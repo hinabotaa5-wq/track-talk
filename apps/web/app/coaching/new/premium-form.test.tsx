@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 // プレミアムの申込（本体 #1053、補足 7231984993・補足2 7231991592）。動画をテーマごとのグループに分けて合計6本まで送る。
 // 意識・目的の欄は全グループにあり、この時のタイム・風速・コンディションはレース全体のグループの動画にだけ出る。
 const apiFetch = vi.fn();
+const upload = vi.hoisted(() => vi.fn());
+const duration = vi.hoisted(() => vi.fn());
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
@@ -14,10 +16,10 @@ const auth = vi.hoisted(() => ({ session: { user: { id: "u1" } } as { user: { id
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ session: auth.session, token: auth.token, loading: false, profile: { purchase_notice_required: false } }),
 }));
-vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: async () => 10 }));
+vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: (...args: unknown[]) => duration(...args) }));
 vi.mock("@/lib/cloudinary-upload", async (original) => ({
   ...await original<typeof import("@/lib/cloudinary-upload")>(),
-  uploadVideoToCloudinary: async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }),
+  uploadVideoToCloudinary: (...args: unknown[]) => upload(...args),
 }));
 const { PremiumRequestForm } = await import("./premium-form");
 
@@ -31,6 +33,10 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   uploads = 0;
+  upload.mockReset();
+  upload.mockImplementation(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }));
+  duration.mockReset();
+  duration.mockResolvedValue(10);
   created.length = 0;
   push.mockReset();
   auth.session = { user: { id: "u1" } }; auth.token = "tok";
@@ -56,8 +62,19 @@ afterEach(async () => {
 });
 
 async function flush() {
-  for (let i = 0; i < 4; i++) await act(async () => { await Promise.resolve(); });
+  for (let i = 0; i < 10; i++) await act(async () => { await Promise.resolve(); });
 }
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+const signCalls = () => apiFetch.mock.calls.filter(([path]) => String(path).startsWith("/v1/uploads/coaching-video")).length;
+const requestCalls = () => apiFetch.mock.calls.filter(([path, options]) => path === "/v1/coaching/requests" && options?.method === "POST").length;
+const uploadCallsFor = (name: string) => upload.mock.calls.filter(([file]) => (file as File).name === name).length;
 
 async function render() {
   await act(async () => root.render(<PremiumRequestForm />));
@@ -101,6 +118,9 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
   for (const g of groups()) expect(g.querySelector('textarea[name="focus_note"]')).not.toBeNull();
   await addVideo(groups()[0], "race.mp4");
   await addVideo(groups()[1], "drill.mp4");
+  expect(signCalls()).toBe(2);
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual(["アップロード完了"]);
   expect(groups()[0].querySelector('input[name="race_time"]')).not.toBeNull();
   expect(groups()[0].querySelector('input[name="wind_speed"]')).not.toBeNull();
   expect(groups()[0].querySelector('textarea[name="body_condition"]')).not.toBeNull();
@@ -115,6 +135,8 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   await addVideo(groups()[0], "race.mp4");
   await addVideo(groups()[1], "drill1.mp4");
   await addVideo(groups()[1], "drill2.mp4");
+  expect(signCalls()).toBe(3);
+  expect(upload).toHaveBeenCalledTimes(3);
   await type(groups()[0].querySelector('input[name="race_time"]') as HTMLInputElement, "11秒02");
   await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "後半の失速を減らしたい");
   await type(groups()[1].querySelector('input[name="title"]') as HTMLInputElement, "ミニハードル");
@@ -128,6 +150,8 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(created).toHaveLength(1);
+  expect(signCalls()).toBe(3);
+  expect(upload).toHaveBeenCalledTimes(3);
   expect(created[0].plan).toBe("premium");
   expect(created[0].videos).toBeUndefined();
   expect(created[0].groups).toEqual([
@@ -139,11 +163,23 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
 it("合計6本で追加の入口が消える。1つのグループに6本入れられる（G4）", async () => {
   await render();
   await addGroup("練習");
-  for (let i = 1; i <= 6; i++) await addVideo(groups()[0], `drill${i}.mp4`);
+  for (let i = 1; i <= 5; i++) await addVideo(groups()[0], `drill${i}.mp4`);
+  const input = groups()[0].querySelector('input[type="file"]') as HTMLInputElement;
+  Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "drill6.mp4", { type: "video/mp4" })] });
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "drill7.mp4", { type: "video/mp4" })] });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await flush();
   expect(groups()[0].querySelectorAll('[data-testid="premium-video"]')).toHaveLength(6);
   expect(container.textContent).toContain("動画（6/6本・1本60秒まで）");
+  expect(container.textContent).toContain("動画は全部で6本までです");
   expect(container.querySelector('input[type="file"]')).toBeNull();
   expect(container.querySelector('[data-testid="premium-add-group"]')).toBeNull();
+  expect(signCalls()).toBe(6);
+  expect(upload).toHaveBeenCalledTimes(6);
+  expect(uploadCallsFor("drill7.mp4")).toBe(0);
 });
 
 it("動画でないファイルを選ぶと「動画ファイルを選んでください」が出て取り込まれず、動画は従来どおり取り込まれる（本体 #1109 T3）", async () => {
@@ -156,6 +192,8 @@ it("動画でないファイルを選ぶと「動画ファイルを選んでく�
   await flush();
   expect(container.textContent).toContain("動画ファイルを選んでください");
   expect(group.querySelector('input[name="race_time"]')).toBeNull();
+  expect(signCalls()).toBe(0);
+  expect(upload).not.toHaveBeenCalled();
   await addVideo(group, "race.mp4");
   expect(container.textContent).not.toContain("動画ファイルを選んでください");
   expect(group.querySelector('input[name="race_time"]')).not.toBeNull();
@@ -182,4 +220,215 @@ it("利用者を切り替えると、前の利用者のクーポン残数は新�
   await act(async () => { resolveTickets({ coupons: { available: 1, amount_yen: 500, next_expires_at: null } }); });
   await flush();
   expect(container.textContent).toContain("¥500クーポン（残り 1 枚）");
+});
+
+it("PT2: 100MB超・61秒超の動画は署名取得もアップロードも始めない", async () => {
+  await render();
+  await addGroup("レース全体");
+  const group = groups()[0];
+  const input = group.querySelector('input[type="file"]') as HTMLInputElement;
+  const tooBig = new File(["x"], "too-big.mp4", { type: "video/mp4" });
+  Object.defineProperty(tooBig, "size", { value: 100 * 1024 * 1024 + 1 });
+  Object.defineProperty(input, "files", { configurable: true, value: [tooBig] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(container.textContent).toContain("100MB以内の動画にしてください");
+  duration.mockResolvedValueOnce(61);
+  await addVideo(group, "too-long.mp4");
+  expect(container.textContent).toContain("動画は60秒以内にしてください");
+  expect(group.querySelectorAll('[data-testid="premium-video"]')).toHaveLength(0);
+  expect(signCalls()).toBe(0);
+  expect(upload).not.toHaveBeenCalled();
+});
+
+it("PT11: テーマ名が重複していると確認へ進めない", async () => {
+  await render();
+  await addGroup("レース全体");
+  await addGroup("レース全体");
+  await addVideo(groups()[0], "race1.mp4");
+  await addVideo(groups()[1], "race2.mp4");
+  await type(groups()[1].querySelector('input[name="title"]') as HTMLInputElement, "レース全体");
+  await act(async () => button("申込み内容を確認する").click());
+  expect(container.textContent).toContain("同じテーマ名のグループがあります");
+  expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
+  expect(requestCalls()).toBe(0);
+});
+
+it("PT4: アップロード・変換待ちの途中で確定すると完了を待ち、二重にアップロードしない", async () => {
+  const pending = deferred<{ public_id: string }>();
+  let progress!: (value: { loaded: number; total: number; percent: number }) => void;
+  upload.mockImplementationOnce((_file: File, _signed: unknown, _token: unknown, onProgress: typeof progress) => {
+    progress = onProgress;
+    return pending.promise;
+  });
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "run.mp4");
+  expect(signCalls()).toBe(1);
+  expect(upload).toHaveBeenCalledTimes(1);
+  await act(async () => progress({ loaded: 5, total: 10, percent: 50 }));
+  expect(groups()[0].querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50");
+  await act(async () => progress({ loaded: 10, total: 10, percent: 100 }));
+  expect(groups()[0].textContent).toContain("取り込み中");
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(0);
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を送っています（0/1本完了）");
+  await act(async () => pending.resolve({ public_id: "coaching/v1" }));
+  await flush();
+  expect(requestCalls()).toBe(1);
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [{ video_public_id: "coaching/v1" }] }]);
+});
+
+it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1本目は上げ直さない", async () => {
+  upload
+    .mockImplementationOnce(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }))
+    .mockImplementationOnce(async () => { throw new Error("failed"); })
+    .mockImplementationOnce(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }));
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "first.mp4");
+  await addVideo(groups()[0], "second.mp4");
+  await flush();
+  expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual([
+    "アップロード完了",
+    "アップロードに失敗しました再試行",
+  ]);
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(uploadCallsFor("first.mp4")).toBe(1);
+  expect(uploadCallsFor("second.mp4")).toBe(2);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [
+    { video_public_id: "coaching/v1" }, { video_public_id: "coaching/v3" },
+  ] }]);
+});
+
+it("PT6: POST が失敗した後の再送信では完了済み動画をアップロードし直さない", async () => {
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "run.mp4");
+  expect(upload).toHaveBeenCalledTimes(1);
+  const baseApi = apiFetch.getMockImplementation()!;
+  let failPost = true;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/coaching/requests" && options?.method === "POST" && failPost) {
+      failPost = false;
+      throw new Error("post failed");
+    }
+    return baseApi(path, options);
+  });
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(container.textContent).toContain("post failed");
+  expect(requestCalls()).toBe(1);
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(2);
+  expect(signCalls()).toBe(1);
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(created).toHaveLength(1);
+});
+
+it.each(["動画", "グループ"])("PT7: 実行中の%sを外すと abort し、残りの動画だけで送る", async (target) => {
+  const pending = deferred<{ public_id: string }>();
+  upload.mockImplementationOnce(() => pending.promise);
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "removed.mp4");
+  const signal = upload.mock.calls[0][4] as AbortSignal;
+  expect(signal.aborted).toBe(false);
+  const remove = target === "動画"
+    ? groups()[0].querySelector('[data-testid="premium-video"] button') as HTMLButtonElement
+    : button("グループを外す");
+  await act(async () => remove.click());
+  expect(signal.aborted).toBe(true);
+  await act(async () => pending.reject(new DOMException("Aborted", "AbortError")));
+  await flush();
+  if (target === "グループ") await addGroup("練習");
+  await addVideo(groups()[0], "kept.mp4");
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [{ video_public_id: "coaching/v2" }] }]);
+  expect(uploadCallsFor("removed.mp4")).toBe(1);
+});
+
+it("PT8: 完了済みの動画を外すと POST に含めず、残りの順序で組み立てる", async () => {
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "removed.mp4");
+  await addVideo(groups()[0], "kept.mp4");
+  const remove = groups()[0].querySelectorAll('[data-testid="premium-video"] button')[0] as HTMLButtonElement;
+  await act(async () => remove.click());
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(signCalls()).toBe(2);
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [{ video_public_id: "coaching/v2" }] }]);
+});
+
+it("PT9: 2本目以降は前の動画の処理が終わるまで署名取得・アップロードを始めない", async () => {
+  const first = deferred<{ public_id: string }>();
+  upload.mockImplementationOnce(() => first.promise);
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "first.mp4");
+  await addVideo(groups()[0], "second.mp4");
+  expect(signCalls()).toBe(1);
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')[1].textContent).toContain("アップロード待ち");
+  await act(async () => first.resolve({ public_id: "coaching/v1" }));
+  await flush();
+  expect(signCalls()).toBe(2);
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual([
+    "アップロード完了", "アップロード完了",
+  ]);
+});
+
+it("PT10: クーポン経由でも完了済み動画を再利用し、checkout_url なしで通常遷移する", async () => {
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path.startsWith("/v1/coaching/nominees")) {
+      return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 500 }] };
+    }
+    if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
+    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 500, next_expires_at: null } };
+    if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
+    if (path === "/v1/coaching/requests" && options?.method === "POST") {
+      created.push(JSON.parse(options.body ?? "{}"));
+      return { id: "r1" };
+    }
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "run.mp4");
+  await act(async () => button("¥500クーポン（残り 1 枚）").click());
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してクーポンで送る").click());
+  await flush();
+  expect(signCalls()).toBe(1);
+  expect(upload).toHaveBeenCalledTimes(1);
+  expect(created[0].method).toBe("card");
+  expect(created[0].use_coupon).toBe(true);
+  expect(push).toHaveBeenCalledWith("/coaching/requests/r1");
+});
+
+it("PT12: コンポーネントの破棄で実行中のアップロードを abort する", async () => {
+  const pending = deferred<{ public_id: string }>();
+  upload.mockImplementationOnce(() => pending.promise);
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "run.mp4");
+  const signal = upload.mock.calls[0][4] as AbortSignal;
+  expect(signal.aborted).toBe(false);
+  await act(async () => root.render(null));
+  expect(signal.aborted).toBe(true);
+  await act(async () => pending.reject(new DOMException("Aborted", "AbortError")));
 });
