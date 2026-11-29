@@ -543,6 +543,7 @@ export function PremiumRequestForm() {
       if (referralCheck !== "ok") {
         setReferralCode("");
         setReferralWarning(referralCheck);
+        release();
         return;
       }
       // 完了済みは使い、実行中は待ち、失敗した動画だけを再試行する。POST は Draft の並び順で組み立てる。
