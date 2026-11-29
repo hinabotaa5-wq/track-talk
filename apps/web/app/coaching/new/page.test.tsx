@@ -15,7 +15,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
-vi.mock("@/lib/cloudinary-upload", () => ({ eagerVideoQuery: "", uploadVideoToCloudinary: (...args: unknown[]) => mocks.upload(...args), videoDuration: async () => 1, tooLong: () => false }));
+vi.mock("@/lib/cloudinary-upload", () => ({ eagerVideoQuery: "", uploadVideoToCloudinary: (...args: unknown[]) => mocks.upload(...args) }));
+vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: async () => 1, tooLong: () => false }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => mocks.auth }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => mocks.api(...args) }));
 
@@ -232,7 +233,7 @@ it("チケットがなければ、販売終了後はお支払い方法にチケ�
   expect(container.querySelector("s, del")).toBeNull();
 });
 
-it("送る前に最終確認を出し、確定を押すまで動画を上げない", async () => {
+it("動画は選択時にアップロードを始め、確認画面では進捗を出さず、依頼は確定まで作らない", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
@@ -240,6 +241,7 @@ it("送る前に最終確認を出し、確定を押すまで動画を上げな�
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", offer_items: ["スタート局面の詳しい分析"] }] };
     if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
+    if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
     throw new Error(`unexpected ${path}`);
   });
   await render();
@@ -269,7 +271,9 @@ it("送る前に最終確認を出し、確定を押すまで動画を上げな�
   expect(textarea.getAttribute("aria-invalid")).toBe("true");
   expect(document.activeElement).toBe(textarea);
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
-  expect(mocks.api.mock.calls.some(([path]) => String(path).startsWith("/v1/uploads"))).toBe(false);
+  expect(mocks.api.mock.calls.filter(([path]) => path === "/v1/uploads/coaching-video")).toHaveLength(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
 
   await enterQuestion("  後半に失速します。\n200mのラップは12.1 12.3です  ");
   expect(container.textContent).not.toContain(contactMessage);
@@ -304,8 +308,8 @@ it("送る前に最終確認を出し、確定を押すまで動画を上げな�
   expect(confirm?.textContent).toContain("回答返却後の返金は利用規約に定める場合に限ります");
   expect(confirm?.textContent).not.toContain("着手前に依頼画面でキャンセルした場合、期限までに添削が返らない場合、またはコーチが例外返却した場合は");
   expect(confirm?.textContent).not.toContain("当社・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。");
-  // 確認画面を開いた時点で署名だけは先取りする（本体 #917）が、確定を押すまで動画は上げず、依頼も作らない。
-  expect(mocks.upload).not.toHaveBeenCalled();
+  // 動画は選択時にアップロード済みだが、依頼は確定を押すまで作らない。
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
   expect([...confirm!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["確定してお支払いへ", "戻って直す"]);
 });
@@ -319,6 +323,8 @@ function mockReviewOpen(nominees: ReturnType<typeof reviewCoach>[]) {
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: nominees };
     if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
+    if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
+    if (path === "/v1/coaching/requests") return { id: "r1" };
     throw new Error(`unexpected ${path}`);
   });
 }
@@ -618,6 +624,8 @@ it("チケット払いで確認画面へ進み、確定で use_tickets: true を
   expect(body.use_tickets).toBe(true);
   expect(body.method).toBe("tickets");
   expect(body.requested_coach_id).toBe("c1");
+  expect(mocks.api.mock.calls.filter(([path]) => path === "/v1/uploads/coaching-video")).toHaveLength(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
@@ -637,6 +645,7 @@ async function renderTicketConfirm(nextExpiry: { expires_at: string; available: 
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
     if (path === "/v1/me/coaching/tickets") return { balance: { available: 2, reserved: 0 }, next_expiry: nextExpiry, can_purchase: false };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
+    if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
     throw new Error(`unexpected ${path}`);
   });
   await render();
@@ -700,7 +709,7 @@ it("チケット版の確認で戻って直すと送信せず入力に戻る", a
   await act(async () => { [...confirm.querySelectorAll("button")].find((b) => b.textContent === "戻って直す")!.click(); });
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
   expect(container.querySelector("form")).not.toBeNull();
-  expect(mocks.upload).not.toHaveBeenCalled();
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
 });
 
@@ -973,7 +982,7 @@ it("英語表示でも未成年の理由文は出ず、支払いのピルは既�
   expect(container.textContent).toMatch(/\/ review/);
 });
 
-// ---- 本体 #917：確定後の待ち表示と、動画の署名の先取り ----
+// ---- 本体 #917 の置き換え（#1115）: 選択時アップロード、結果再利用、確定後の待ち表示 ----
 
 const signPath = "/v1/uploads/coaching-video";
 const signCalls = () => mocks.api.mock.calls.filter(([path]) => path === signPath).length;
@@ -1055,11 +1064,39 @@ it("A4: 送れなかったときは待ち表示が消えてエラー文が出る
   expect(container.textContent).toContain("送信に失敗しました");
 });
 
-it("B1: 動画ありで確認画面を開くと署名を1回だけ先取りし、確定後は取り直さずにその署名で上げる", async () => {
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+it("T1: 動画を選ぶと確定前に署名取得とアップロードを開始し、動画欄の直後に進捗を出す", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await act(async () => {});
+  const pending = deferred<{ public_id: string }>();
+  mocks.upload.mockReturnValueOnce(pending.promise);
+  const video = new File(["x"], "run.mp4", { type: "video/mp4" });
+  await pickVideo(video);
+  expect(signCalls()).toBe(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.upload.mock.calls[0][0]).toBe(video);
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
+  const progress = container.querySelector('[role="progressbar"]');
+  expect(progress).not.toBeNull();
+  expectAfter(progress, container.querySelector('input[type="file"]')?.closest("label"));
+  expectAfter(container.querySelector("#review-question"), progress);
+  await act(async () => pending.resolve({ public_id: "vid1" }));
+});
+
+it("T2: アップロード完了後に確定しても署名・アップロードを再実行せず、保持した payload で申し込む", async () => {
   const video = new File(["x"], "run.mp4", { type: "video/mp4" });
   await openReviewConfirm({ video });
   expect(signCalls()).toBe(1);
-  expect(mocks.upload).not.toHaveBeenCalled();
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
   await pressConfirm();
   expect(signCalls()).toBe(1);
   expect(mocks.upload).toHaveBeenCalledTimes(1);
@@ -1070,66 +1107,204 @@ it("B1: 動画ありで確認画面を開くと署名を1回だけ先取りし�
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
-it("B1: 戻って同じ動画のまま確認を開き直しても、署名は取り直さない", async () => {
+it("T3: アップロード進行中に確定すると完了を待ち、二重アップロードせずに申し込む", async () => {
+  const pending = deferred<{ public_id: string }>();
+  mocks.upload.mockReturnValueOnce(pending.promise);
   await openReviewConfirm({ video: new File(["x"], "run.mp4", { type: "video/mp4" }) });
-  await act(async () => [...confirmSection()!.querySelectorAll("button")].find((b) => b.textContent === "戻って直す")!.click());
-  await act(async () => container.querySelector("form")!.requestSubmit());
-  await act(async () => {});
-  expect(signCalls()).toBe(1);
+  await pressConfirm();
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
+  await act(async () => pending.resolve({ public_id: "pre1" }));
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.api.mock.calls.filter(([path]) => path === "/v1/coaching/requests")).toHaveLength(1);
 });
 
-it("B2: 先取りに失敗しても画面に出さず、確定後に署名を取り直して続ける", async () => {
-  let n = 0;
-  await openReviewConfirm({
-    video: new File(["x"], "run.mp4", { type: "video/mp4" }),
-    sign: async () => { if (++n === 1) throw new Error("署名を取れませんでした"); return { public_id: "late1" }; },
+it("T4: 動画を選び直すと古いアップロードを abort し、新しい payload だけで申し込む", async () => {
+  const first = deferred<{ public_id: string }>();
+  let signCount = 0;
+  let firstSignal: AbortSignal | undefined;
+  mocks.upload.mockImplementationOnce((_file: File, _signed: unknown, _token: unknown, _onProgress: unknown, signal?: AbortSignal) => {
+    firstSignal = signal;
+    return first.promise;
   });
-  expect(signCalls()).toBe(1);
-  expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(container.textContent).not.toContain("署名を取れませんでした");
+  await openReviewConfirm({
+    video: new File(["x"], "first.mp4", { type: "video/mp4" }),
+    sign: async () => ({ public_id: `sig${++signCount}` }),
+  });
+  await act(async () => [...confirmSection()!.querySelectorAll("button")].find((b) => b.textContent === "戻って直す")!.click());
+  const second = new File(["y"], "second.mp4", { type: "video/mp4" });
+  await pickVideo(second);
+  expect(firstSignal?.aborted).toBe(true);
+  expect(signCalls()).toBe(2);
+  expect(mocks.upload).toHaveBeenCalledTimes(2);
+  await act(async () => first.resolve({ public_id: "pre1" }));
+  await act(async () => container.querySelector("form")!.requestSubmit());
+  await act(async () => {});
+  await pressConfirm();
+  expect(mocks.upload).toHaveBeenCalledTimes(2);
+  expect(mocks.upload.mock.calls[1][0]).toBe(second);
+  expect(mocks.upload.mock.calls[1][1]).toEqual({ public_id: "sig2" });
+  const body = JSON.parse(mocks.api.mock.calls.find(([path]) => path === "/v1/coaching/requests")![1].body);
+  expect(body.video_public_id).toBe("sig2");
+});
+
+it("T5: バックグラウンドの失敗をフォーム側に知らせ、確定時には一度だけ再試行する", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await act(async () => {});
+  mocks.upload.mockRejectedValueOnce(new Error("アップロードに失敗しました"));
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  expect(container.querySelector("form")).not.toBeNull();
+  expect(container.textContent).toContain("アップロードに失敗しました");
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
+  const textarea = container.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => container.querySelector("form")!.requestSubmit());
+  await act(async () => {});
   await pressConfirm();
   expect(signCalls()).toBe(2);
-  expect(mocks.upload.mock.calls[0][1]).toEqual({ public_id: "late1" });
-  expect(container.textContent).not.toContain("署名を取れませんでした");
+  expect(mocks.upload).toHaveBeenCalledTimes(2);
+  expect(mocks.api.mock.calls.filter(([path]) => path === "/v1/coaching/requests")).toHaveLength(1);
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
-it("B2: 先取りから50分を過ぎていたら使わず、確定後に取り直す", async () => {
+it("同じ File を再選択しても進行中・完了済みのアップロードは重複しない", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  const video = new File(["x"], "run.mp4", { type: "video/mp4" });
+  await pickVideo(video);
+  await pickVideo(video);
+  expect(signCalls()).toBe(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+});
+
+it("動画の選択を解除すると進行中のアップロードを abort し、結果を破棄する", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  let signal: AbortSignal | undefined;
+  mocks.upload.mockImplementationOnce((_file: File, _signed: unknown, _token: unknown, _onProgress: unknown, value?: AbortSignal) => {
+    signal = value;
+    return new Promise(() => {});
+  });
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, "files", { value: [], configurable: true });
+  await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  expect(signal?.aborted).toBe(true);
+  expect(signCalls()).toBe(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(container.querySelector('[role="progressbar"]')).toBeNull();
+});
+
+it("T10: 入力フォームは種目→動画→相談内容→選手情報→支払い方法の順で、本数欄はない", async () => {
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  const form = container.querySelector("form")!;
+  const eventFieldset = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "種目")!;
+  const video = form.querySelector('input[type="file"]')?.closest("label");
+  const question = form.querySelector("#review-question");
+  const athleteInfo = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
+  expectAfter(video, eventFieldset);
+  expectAfter(question, video);
+  expectAfter(athleteInfo, question);
+  expectAfter(paymentFieldset(), athleteInfo);
+  expect(form.textContent).not.toContain("本数");
+});
+
+it("T15: 離脱すると入力は消え、再訪後は通常どおり動画を選んで申込できる", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await pickVideo(new File(["x"], "first.mp4", { type: "video/mp4" }));
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  mocks.api.mockClear();
+  mocks.upload.mockClear();
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await act(async () => {});
+  expect(container.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("");
+  expect(container.querySelector<HTMLInputElement>('input[type="file"]')?.files?.length).toBe(0);
+  await pickVideo(new File(["y"], "second.mp4", { type: "video/mp4" }));
+  const textarea = container.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => container.querySelector("form")!.requestSubmit());
+  await act(async () => {});
+  await pressConfirm();
+  expect(signCalls()).toBe(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.api.mock.calls.filter(([path]) => path === "/v1/coaching/requests")).toHaveLength(1);
+});
+
+it("T16: 100MB 超は選択時点で弾き、署名・アップロードを開始しない", async () => {
+  await renderCoupons("", 0);
+  const large = new File(["x"], "large.mp4", { type: "video/mp4" });
+  Object.defineProperty(large, "size", { value: 100 * 1024 * 1024 + 1 });
+  await pickVideo(large);
+  expect(container.textContent).toContain("100MB以内の動画にしてください");
+  expect(signCalls()).toBe(0);
+  expect(mocks.upload).not.toHaveBeenCalled();
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  expect(signCalls()).toBe(1);
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+});
+
+it("T17: 画面を離れると進行中のアップロードを abort する", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  let signal: AbortSignal | undefined;
+  mocks.upload.mockImplementationOnce((_file: File, _signed: unknown, _token: unknown, _onProgress: unknown, value?: AbortSignal) => {
+    signal = value;
+    return new Promise(() => {});
+  });
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  expect(signal).toBeDefined();
+  await act(async () => root.unmount());
+  expect(signal?.aborted).toBe(true);
+  root = createRoot(container);
+});
+
+it("T18: アップロード完了だけでは申込を作れず、相談内容未入力なら確認へ進めない", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
+  await act(async () => container.querySelector("form")!.requestSubmit());
+  expect(confirmSection()).toBeNull();
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
+});
+
+it("完了済みの動画は50分を過ぎても署名を取り直さず、資産参照を再利用する", async () => {
   const now = vi.spyOn(Date, "now");
   const start = Date.UTC(2026, 10, 18, 0, 0, 0);
   now.mockReturnValue(start);
-  let n = 0;
   try {
-    await openReviewConfirm({ video: new File(["x"], "run.mp4", { type: "video/mp4" }), sign: async () => ({ public_id: `sig${++n}` }) });
-    expect(signCalls()).toBe(1);
+    await openReviewConfirm({ video: new File(["x"], "run.mp4", { type: "video/mp4" }) });
     now.mockReturnValue(start + 50 * 60 * 1000);
     await pressConfirm();
-    expect(signCalls()).toBe(2);
-    expect(mocks.upload.mock.calls[0][1]).toEqual({ public_id: "sig2" });
+    expect(signCalls()).toBe(1);
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(mocks.upload.mock.calls[0][1]).toEqual({ public_id: "pre1" });
   } finally {
     now.mockRestore();
   }
 });
 
-it("B3: 確認画面を開いた後に動画を選び直すと、先取り分は使わず新しい署名で送る", async () => {
-  let n = 0;
-  await openReviewConfirm({ video: new File(["x"], "first.mp4", { type: "video/mp4" }), sign: async () => ({ public_id: `sig${++n}` }) });
-  expect(signCalls()).toBe(1);
-  await act(async () => [...confirmSection()!.querySelectorAll("button")].find((b) => b.textContent === "戻って直す")!.click());
-  const second = new File(["y"], "second.mp4", { type: "video/mp4" });
-  await pickVideo(second);
-  await act(async () => container.querySelector("form")!.requestSubmit());
-  await act(async () => {});
-  await pressConfirm();
-  expect(signCalls()).toBe(2);
-  expect(mocks.upload).toHaveBeenCalledTimes(1);
-  expect(mocks.upload.mock.calls[0][0]).toBe(second);
-  expect(mocks.upload.mock.calls[0][1]).toEqual({ public_id: "sig2" });
-  const body = JSON.parse(mocks.api.mock.calls.find(([path]) => path === "/v1/coaching/requests")![1].body);
-  expect(body.video_public_id).toBe("sig2");
-});
-
-it("先取りした署名でも、署名と違う public_id で上がったら従来どおり止める", async () => {
+it("署名と違う public_id で上がったら申込を作らず、エラーを出す", async () => {
   mocks.upload.mockImplementation(async () => ({ public_id: "other" }));
   await openReviewConfirm({ video: new File(["x"], "run.mp4", { type: "video/mp4" }) });
   await pressConfirm();
