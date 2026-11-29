@@ -43,20 +43,23 @@ import { PremiumRequestForm } from "./premium-form";
 // フォーム添削の依頼を送る。支払いのある環境では誰でも申し込める（招待コードのゲートは外した。本体 #569）。
 // 依頼するコーチは選手が選ぶ（運営からの割り当てはしない）。料金はどのコーチでも同じ。
 // 送る前に最終確認（内容・回答期限・お支払い／総額・キャンセルと戻り／返金の条件）を出し、
-// 確定を押してから動画を上げて、カードはそのまま支払い画面へ進む。支払いが済んだら選んだコーチに依頼が届く。
+// 動画は選んだ時点で上げ始め、相談内容の入力中に並行して進める。確定後はその結果で申し込む。
 // Stripe の鍵がない検証用の環境では、支払いなしのデモ版（招待コードを入れた人だけ）。
 
 // ¥500クーポンの額面（選択肢の名前に出す額。英語表示ではドルに換算して出す、本体 #1085 補足2）。
 const couponFaceYen = 500;
 const maxBytes = 100 * 1024 * 1024;
-// 先取りした動画の署名を使い回してよい時間。Cloudinary は発行から1時間で署名を断るので、余裕を見て50分にする（本体 #917）。
-const prefetchedSignatureMaxAgeMs = 50 * 60 * 1000;
 
-type PrefetchedSignature = { file: File; requestedAt: number; signed: Promise<CloudinarySignature> };
+type VideoUploadResult = Awaited<ReturnType<typeof uploadVideoToCloudinary>>;
+type PreparedVideoUpload = {
+  file: File;
+  controller: AbortController;
+  promise: Promise<VideoUploadResult>;
+  status: "uploading" | "ready" | "failed";
+};
 
-// 先取りした署名が、この動画のもので、取りに行ってから50分以内か。
-function freshSignatureFor(current: PrefetchedSignature | null, video: File): current is PrefetchedSignature {
-  return !!current && current.file === video && Date.now() - current.requestedAt < prefetchedSignatureMaxAgeMs;
+function isAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
 }
 
 const chip = (on: boolean) =>
@@ -151,27 +154,51 @@ function StandardRequestPage() {
   const needsConfirm = cashPayment || method === "tickets" || method === "coupon";
   // 紹介IDは、定価で払う申込みにだけ入れられる（クーポンを使った申込みは紹介の対象外）。
   const referralEligible = cashPayment && method !== "coupon";
-  // 確認画面を開いた時点で取っておいた動画の署名（本体 #917）。確定後の往復を1つ減らす。1回使ったら捨てる。
-  const prefetchedSignature = useRef<PrefetchedSignature | null>(null);
+  // 選んだ動画のアップロード結果。File と紐付けて持ち、選び直し・離脱時は古い通信を止める。
+  const preparedVideoUpload = useRef<PreparedVideoUpload | null>(null);
+  const fileSelection = useRef(0);
 
-  // 動画ありで確認画面を開いたら、署名を先に取っておく。同じ動画でまだ新しい先取り分があれば取り直さない。
-  // 失敗しても画面には出さない（確定後にこれまでどおり取り直す）。
-  useEffect(() => {
-    if (!confirming || !file || !token) return;
-    if (freshSignatureFor(prefetchedSignature.current, file)) return;
-    const signed = apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, { method: "POST", token });
-    signed.catch(() => { /* 先取りの失敗は出さない。 */ });
-    prefetchedSignature.current = { file, requestedAt: Date.now(), signed };
-  }, [confirming, file, token]);
+  useEffect(() => () => {
+    fileSelection.current += 1;
+    preparedVideoUpload.current?.controller.abort();
+    preparedVideoUpload.current = null;
+  }, []);
 
-  // 先取りした署名が、この動画のもので、取得から50分以内なら使う。それ以外（失敗・期限間近・動画の選び直し）は取り直す。
-  async function signatureFor(video: File): Promise<CloudinarySignature> {
-    const current = prefetchedSignature.current;
-    prefetchedSignature.current = null;
-    if (freshSignatureFor(current, video)) {
-      try { return await current.signed; } catch { /* 取り直す。 */ }
-    }
-    return apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, { method: "POST", token });
+  function startVideoUpload(video: File): PreparedVideoUpload {
+    preparedVideoUpload.current?.controller.abort();
+    const controller = new AbortController();
+    const job: PreparedVideoUpload = {
+      file: video,
+      controller,
+      status: "uploading",
+      promise: apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, {
+        method: "POST",
+        token,
+        signal: controller.signal,
+      }).then(async (signed) => {
+        const payload = await uploadVideoToCloudinary(video, signed, token, (progress) => {
+          if (preparedVideoUpload.current === job) setUpload(progress);
+        }, controller.signal);
+        if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
+        job.status = "ready";
+        if (preparedVideoUpload.current === job) setUpload(null);
+        return payload;
+      }).catch((err: unknown) => {
+        job.status = "failed";
+        if (preparedVideoUpload.current === job) {
+          setUpload(null);
+          if (!isAbortError(err)) {
+            setError(apiErrorText(err, err instanceof Error ? err.message : L("アップロードに失敗しました")));
+          }
+        }
+        throw err;
+      }),
+    };
+    preparedVideoUpload.current = job;
+    setUploadPhase("upload");
+    setUpload({ loaded: 0, total: video.size, percent: 0 });
+    void job.promise.catch(() => undefined);
+    return job;
   }
 
   useEffect(() => {
@@ -288,19 +315,35 @@ function StandardRequestPage() {
   }, [token, tier, event, reviewOpen]);
 
   async function onPickFile(picked: File | null) {
+    const selection = ++fileSelection.current;
+    const current = preparedVideoUpload.current;
+    if (picked && current?.file === picked && current.status !== "failed") {
+      setError("");
+      return;
+    }
+    current?.controller.abort();
+    preparedVideoUpload.current = null;
     setError("");
-    setFile(picked);
+    setFile(null);
+    setUpload(null);
     if (!picked) return;
     // 種別（MIME）が動画でないファイルは、長さを見る前に知らせる（本体 #1109）。
     if (!picked.type.startsWith("video/")) {
       setError(L("動画ファイルを選んでください"));
-      setFile(null);
+      return;
+    }
+    if (picked.size > maxBytes) {
+      setError(L("100MB以内の動画にしてください"));
       return;
     }
     if (tooLong(await videoDuration(picked))) {
+      if (selection !== fileSelection.current) return;
       setError(L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds }));
-      setFile(null);
+      return;
     }
+    if (selection !== fileSelection.current) return;
+    setFile(picked);
+    startVideoUpload(picked);
   }
 
   // 入力を確かめて、最終確認を出す（確認のいらないデモ版はそのまま送る）。
@@ -374,11 +417,9 @@ function StandardRequestPage() {
       }
       let videoPublicID: string | undefined;
       if (file) {
-        const signed = await signatureFor(file);
-        setUploadPhase("upload");
-        setUpload({ loaded: 0, total: file.size, percent: 0 });
-        const payload = await uploadVideoToCloudinary(file, signed, token, setUpload);
-        if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
+        let job = preparedVideoUpload.current;
+        if (!job || job.file !== file || job.status === "failed") job = startVideoUpload(file);
+        const payload = await job.promise;
         videoPublicID = payload.public_id;
       }
       setUploadPhase("saving");
@@ -465,6 +506,21 @@ function StandardRequestPage() {
             </div>
           </fieldset>
 
+          <label className="block space-y-1 text-sm">
+            <span className="font-semibold">{L("動画（{maxReviewSeconds}秒まで）", { maxReviewSeconds })}</span>
+            <input
+              className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm"
+              onChange={(e) => void onPickFile(e.target.files?.[0] ?? null)}
+              disabled={pending}
+            />
+          </label>
+
+          {upload ? (
+            <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} />
+          ) : null}
+
           {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
           {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
           {!coachID ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
@@ -531,20 +587,6 @@ function StandardRequestPage() {
             ))}
           </fieldset>
 
-          <label className="block space-y-1 text-sm">
-            <span className="font-semibold">{L("動画（{maxReviewSeconds}秒まで）", { maxReviewSeconds })}</span>
-            <input
-              className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
-              type="file"
-              accept="video/mp4,video/quicktime,video/webm"
-              onChange={(e) => void onPickFile(e.target.files?.[0] ?? null)}
-              disabled={pending}
-            />
-          </label>
-
-          {upload ? (
-            <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} />
-          ) : null}
           {error ? <p className="text-sm text-red-400">{error}</p> : null}
           {!estimate ? <p role="status" className="text-sm text-slate-300">{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
           {estimate?.payments || ticketsUsable || couponsUsable ? (
