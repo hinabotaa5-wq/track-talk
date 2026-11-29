@@ -16,7 +16,7 @@ import { loginPathFrom } from "@/lib/safe-next";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
-import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, tooLong, videoDuration } from "@/lib/review";
+import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, type TicketSummary } from "@/lib/coaching-tickets";
 import { formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
@@ -43,12 +43,30 @@ const chip = (on: boolean) =>
     on ? "border-blue-400 bg-blue-500/30 text-white" : "border-white/25 bg-white/10 text-slate-200"
   }`;
 
+type VideoUploadStatus = "idle" | "uploading" | "processing" | "complete" | "failed";
+
 type DraftVideo = {
   key: number;
   file: File;
   race_time: string;
   wind_speed: string;
   body_condition: string;
+  upload_status: VideoUploadStatus;
+  upload_progress: CloudinaryUploadProgress;
+  public_id: string | null;
+  upload_error: string | null;
+};
+
+type UploadTask = {
+  key: number;
+  file: File;
+  status: VideoUploadStatus;
+  publicId: string | null;
+  controller: AbortController | null;
+  queued: boolean;
+  promise: Promise<string>;
+  resolve: (publicId: string) => void;
+  reject: (error: unknown) => void;
 };
 
 type DraftGroup = {
@@ -68,6 +86,47 @@ function raceInputs(): { key: VideoTextKey; label: string; placeholder: string; 
     { key: "wind_speed", label: L("風速"), placeholder: L("例：+1.2、向かい風で強い") },
     { key: "body_condition", label: L("その時の体のコンディション"), placeholder: L("例：前日に脚が張っていた"), multiline: true },
   ];
+}
+
+function VideoUploadState({ video, onRetry, disabled }: { video: DraftVideo; onRetry: () => void; disabled: boolean }) {
+  const percent = Math.min(99, Math.round(video.upload_progress.percent));
+  const label = video.upload_status === "idle"
+    ? L("アップロード待ち")
+    : video.upload_status === "uploading"
+      ? L("動画を送っています")
+      : video.upload_status === "processing"
+        ? L("取り込み中")
+        : video.upload_status === "complete"
+          ? L("アップロード完了")
+          : L("アップロードに失敗しました");
+  return (
+    <div className="space-y-1" data-testid="premium-video-upload-status">
+      <div className="flex items-center justify-between gap-2">
+        <p role="status" className={`text-xs ${video.upload_status === "failed" ? "text-red-300" : "text-slate-300"}`}>{label}</p>
+        {video.upload_status === "failed" ? (
+          <button type="button" className="shrink-0 text-xs text-blue-300 underline" disabled={disabled} onClick={onRetry}>{L("再試行")}</button>
+        ) : null}
+      </div>
+      {video.upload_status === "uploading" ? (
+        <div
+          className="h-1.5 overflow-hidden rounded-full bg-white/12"
+          role="progressbar"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          aria-valuetext={L("{shown}パーセント", { shown: percent })}
+        >
+          <div className="h-full rounded-full bg-blue-600 transition-[width] duration-150 ease-out" style={{ width: `${percent}%` }} />
+        </div>
+      ) : null}
+      {video.upload_status === "processing" ? (
+        <div className="upload-indeterminate-track h-1.5 overflow-hidden rounded-full bg-white/12" role="progressbar" aria-label={label}>
+          <div className="upload-indeterminate h-full rounded-full bg-blue-600" />
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 // 送る形：グループの意識・目的と、レース全体のグループの動画の入力だけを送る。空白だけ・未入力は null（サーバーも NULL で保存する）。
@@ -99,8 +158,14 @@ export function PremiumRequestForm() {
   const [pb, setPb] = useState("");
   const [goalTime, setGoalTime] = useState("");
   const [groups, setGroups] = useState<DraftGroup[]>([]);
+  const groupsRef = useRef<DraftGroup[]>([]);
+  const uploadTasks = useRef(new Map<number, UploadTask>());
+  const uploadQueue = useRef<number[]>([]);
+  const queueRunning = useRef(false);
+  const disposed = useRef(false);
   const nextKey = useRef(1);
   const videos = groups.flatMap((group) => group.videos);
+  const completedVideos = videos.filter((video) => video.upload_status === "complete").length;
   const [method, setMethod] = useState<"card" | "coupon">("card");
   const [referralCode, setReferralCode] = useState("");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
@@ -110,9 +175,133 @@ export function PremiumRequestForm() {
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
   const [confirming, setConfirming] = useState(false);
-  const [upload, setUpload] = useState<{ index: number; progress: CloudinaryUploadProgress; file: File } | null>(null);
+  const [upload, setUpload] = useState<{ progress: CloudinaryUploadProgress; file: File } | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const { pending, acquire, release } = useActionLock();
+
+  function updateGroups(updater: (prev: DraftGroup[]) => DraftGroup[]) {
+    const next = updater(groupsRef.current);
+    groupsRef.current = next;
+    setGroups(next);
+  }
+
+  function updateVideoUpload(key: number, patch: Partial<Pick<DraftVideo, "upload_status" | "upload_progress" | "public_id" | "upload_error">>) {
+    updateGroups((prev) => prev.map((group) => ({
+      ...group,
+      videos: group.videos.map((video) => video.key === key ? { ...video, ...patch } : video),
+    })));
+  }
+
+  function makeUploadTask(key: number, file: File): UploadTask {
+    let resolve!: (publicId: string) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<string>((res, rej) => { resolve = res; reject = rej; });
+    void promise.catch(() => {});
+    return { key, file, status: "idle", publicId: null, controller: null, queued: false, promise, resolve, reject };
+  }
+
+  function enqueueUpload(key: number, file: File) {
+    const task = makeUploadTask(key, file);
+    task.queued = true;
+    uploadTasks.current.set(key, task);
+    uploadQueue.current.push(key);
+    void drainUploadQueue();
+  }
+
+  function retryUpload(key: number) {
+    const current = uploadTasks.current.get(key);
+    if (!current || current.status === "uploading" || current.status === "processing" || current.queued) return;
+    const task = makeUploadTask(key, current.file);
+    task.queued = true;
+    uploadTasks.current.set(key, task);
+    uploadQueue.current.push(key);
+    updateVideoUpload(key, {
+      upload_status: "idle",
+      upload_progress: { loaded: 0, total: task.file.size, percent: 0 },
+      public_id: null,
+      upload_error: null,
+    });
+    setError("");
+    void drainUploadQueue();
+  }
+
+  function cancelUpload(key: number) {
+    const task = uploadTasks.current.get(key);
+    if (!task) return;
+    task.controller?.abort();
+    task.reject(new DOMException("Aborted", "AbortError"));
+    uploadTasks.current.delete(key);
+  }
+
+  async function drainUploadQueue() {
+    if (queueRunning.current || disposed.current) return;
+    queueRunning.current = true;
+    try {
+      while (!disposed.current && uploadQueue.current.length > 0) {
+        const key = uploadQueue.current.shift()!;
+        const task = uploadTasks.current.get(key);
+        if (!task || task.status !== "idle") continue;
+        task.queued = false;
+        const controller = new AbortController();
+        task.controller = controller;
+        task.status = "uploading";
+        const initialProgress = { loaded: 0, total: task.file.size, percent: 0 };
+        updateVideoUpload(key, { upload_status: "uploading", upload_progress: initialProgress, upload_error: null });
+        setUpload({ file: task.file, progress: initialProgress });
+        void (async () => {
+          try {
+            const signed = await apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, {
+              method: "POST", token, signal: controller.signal,
+            });
+            if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+            const payload = await uploadVideoToCloudinary(task.file, signed, token, (progress) => {
+              if (disposed.current || controller.signal.aborted || uploadTasks.current.get(key) !== task) return;
+              const status = progress.total > 0 && progress.loaded >= progress.total ? "processing" : "uploading";
+              task.status = status;
+              updateVideoUpload(key, { upload_status: status, upload_progress: progress });
+              setUpload({ file: task.file, progress });
+            }, controller.signal);
+            if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+            if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
+            if (disposed.current || uploadTasks.current.get(key) !== task) return;
+            task.status = "complete";
+            task.publicId = payload.public_id;
+            updateVideoUpload(key, {
+              upload_status: "complete",
+              upload_progress: { loaded: task.file.size, total: task.file.size, percent: 100 },
+              public_id: payload.public_id,
+              upload_error: null,
+            });
+            setUpload(null);
+            task.resolve(payload.public_id);
+          } catch (err) {
+            if (!controller.signal.aborted && !disposed.current && uploadTasks.current.get(key) === task) {
+              task.status = "failed";
+              updateVideoUpload(key, {
+                upload_status: "failed",
+                upload_error: apiErrorText(err, err instanceof Error ? err.message : L("アップロードに失敗しました")),
+              });
+            }
+            task.reject(err);
+          } finally {
+            if (task.controller === controller) task.controller = null;
+          }
+        })();
+        try { await task.promise; } catch { /* 失敗した動画はあとでそのものだけ再試行する。 */ }
+      }
+    } finally {
+      queueRunning.current = false;
+    }
+  }
+
+  async function ensureUploaded(key: number): Promise<string> {
+    const task = uploadTasks.current.get(key);
+    if (!task) throw new Error(L("アップロードに失敗しました"));
+    if (task.status === "complete" && task.publicId) return task.publicId;
+    if (task.status === "uploading" || task.status === "processing" || task.queued) return task.promise;
+    retryUpload(key);
+    return uploadTasks.current.get(key)!.promise;
+  }
 
   const ticketSummary = userKey && ticketLoaded.key === userKey ? ticketLoaded.data : null;
   const priceYen = coach?.premium_price_yen ?? 0;
@@ -127,6 +316,21 @@ export function PremiumRequestForm() {
   useEffect(() => {
     if (!loading && !session) router.replace(loginPathFrom(window.location));
   }, [loading, session, router]);
+
+  useEffect(() => {
+    const tasks = uploadTasks.current;
+    const queue = uploadQueue.current;
+    disposed.current = false;
+    return () => {
+      disposed.current = true;
+      for (const task of tasks.values()) {
+        task.controller?.abort();
+        task.reject(new DOMException("Aborted", "AbortError"));
+      }
+      tasks.clear();
+      queue.length = 0;
+    };
+  }, []);
 
   useEffect(() => {
     // 静的書き出しのため、URL のクエリは表示後にしか読めない。
@@ -211,11 +415,11 @@ export function PremiumRequestForm() {
   function addGroup(kind: PremiumKind) {
     setError("");
     const key = nextKey.current++;
-    setGroups((prev) => [...prev, { key, kind, title: defaultGroupTitle(kind, prev.map((g) => g.title.trim())), focus_note: "", videos: [] }]);
+    updateGroups((prev) => [...prev, { key, kind, title: defaultGroupTitle(kind, prev.map((g) => g.title.trim())), focus_note: "", videos: [] }]);
   }
 
   function updateGroup(key: number, patch: Partial<DraftGroup>) {
-    setGroups((prev) => prev.map((g) => (g.key === key ? { ...g, ...patch } : g)));
+    updateGroups((prev) => prev.map((g) => (g.key === key ? { ...g, ...patch } : g)));
     setContactField(null);
   }
 
@@ -227,8 +431,21 @@ export function PremiumRequestForm() {
   }
 
   function updateVideo(groupKey: number, videoKey: number, patch: Partial<DraftVideo>) {
-    setGroups((prev) => prev.map((g) => (g.key === groupKey ? { ...g, videos: g.videos.map((v) => (v.key === videoKey ? { ...v, ...patch } : v)) } : g)));
+    updateGroups((prev) => prev.map((g) => (g.key === groupKey ? { ...g, videos: g.videos.map((v) => (v.key === videoKey ? { ...v, ...patch } : v)) } : g)));
     setContactField(null);
+  }
+
+  function removeVideo(groupKey: number, videoKey: number) {
+    cancelUpload(videoKey);
+    updateGroups((prev) => prev.map((group) => group.key === groupKey
+      ? { ...group, videos: group.videos.filter((video) => video.key !== videoKey) }
+      : group));
+  }
+
+  function removeGroup(groupKey: number) {
+    const group = groupsRef.current.find((item) => item.key === groupKey);
+    for (const video of group?.videos ?? []) cancelUpload(video.key);
+    updateGroups((prev) => prev.filter((item) => item.key !== groupKey));
   }
 
   async function addVideo(groupKey: number, picked: File | null) {
@@ -247,13 +464,36 @@ export function PremiumRequestForm() {
       setError(L("100MB以内の動画にしてください"));
       return;
     }
-    if (tooLong(await videoDuration(picked))) {
+    const seconds = await videoDuration(picked);
+    if (seconds !== null && seconds > maxReviewSeconds) {
       setError(L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds }));
       return;
     }
+    if (!groupsRef.current.some((group) => group.key === groupKey)) return;
     const key = nextKey.current++;
-    setGroups((prev) => prev.flatMap((g) => g.videos).length >= maxPremiumVideos ? prev
-      : prev.map((g) => (g.key === groupKey ? { ...g, videos: [...g.videos, { key, file: picked, race_time: "", wind_speed: "", body_condition: "" }] } : g)));
+    let added = false;
+    updateGroups((prev) => {
+      if (prev.flatMap((group) => group.videos).length >= maxPremiumVideos) return prev;
+      return prev.map((group) => {
+        if (group.key !== groupKey) return group;
+        added = true;
+        return {
+          ...group,
+          videos: [...group.videos, {
+            key, file: picked, race_time: "", wind_speed: "", body_condition: "",
+            upload_status: "idle",
+            upload_progress: { loaded: 0, total: picked.size, percent: 0 },
+            public_id: null,
+            upload_error: null,
+          }],
+        };
+      });
+    });
+    if (!added) {
+      setError(L("動画は全部で{max}本までです", { max: maxPremiumVideos }));
+      return;
+    }
+    enqueueUpload(key, picked);
   }
 
   function texts(): { field: string; value: string }[] {
@@ -305,20 +545,13 @@ export function PremiumRequestForm() {
         setReferralWarning(referralCheck);
         return;
       }
-      // 動画はグループの順・グループ内の追加した順に1本ずつ上げる。
+      // 完了済みは使い、実行中は待ち、失敗した動画だけを再試行する。POST は Draft の並び順で組み立てる。
       const uploaded: ReturnType<typeof groupBody>[] = [];
+      const draftGroups = groupsRef.current;
       setUploadPhase("upload");
-      let index = 0;
-      for (const group of groups) {
+      for (const group of draftGroups) {
         const ids: string[] = [];
-        for (const video of group.videos) {
-          const at = index++;
-          const signed = await apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, { method: "POST", token });
-          setUpload({ index: at, file: video.file, progress: { loaded: 0, total: video.file.size, percent: 0 } });
-          const payload = await uploadVideoToCloudinary(video.file, signed, token, (progress) => setUpload({ index: at, file: video.file, progress }));
-          if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
-          ids.push(payload.public_id);
-        }
+        for (const video of group.videos) ids.push(await ensureUploaded(video.key));
         uploaded.push(groupBody(group, ids));
       }
       setUploadPhase("saving");
@@ -380,13 +613,15 @@ export function PremiumRequestForm() {
           onConfirm={() => void send()}
           onBack={() => { setConfirming(false); setError(""); }}
           pending={pending}
-          pendingLabel={upload ? L("動画を送っています（{n}/{total}本目）", { n: upload.index + 1, total: videos.length }) : cashPayment ? L("お支払い画面へ移動しています") : undefined}
+          pendingLabel={uploadPhase === "upload"
+            ? L("動画を送っています（{done}/{total}本完了）", { done: completedVideos, total: videos.length })
+            : cashPayment ? L("お支払い画面へ移動しています") : undefined}
         >
           {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
             onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
           <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link>
         </PurchaseConfirm>
-        {upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} /> : null}
+        {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} /> : null}
         {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
       </div>
     );
@@ -438,7 +673,7 @@ export function PremiumRequestForm() {
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-slate-300">{L("グループ{n}", { n: groupIndex + 1 })}</p>
                     <button type="button" className="shrink-0 text-xs text-slate-300 underline" disabled={pending}
-                      onClick={() => setGroups((prev) => prev.filter((g) => g.key !== group.key))}>{L("グループを外す")}</button>
+                      onClick={() => removeGroup(group.key)}>{L("グループを外す")}</button>
                   </div>
                   <div className="flex flex-wrap gap-2" role="group" aria-label={L("テーマ")}>
                     {premiumKinds.map((kind) => (
@@ -466,8 +701,9 @@ export function PremiumRequestForm() {
                         <div className="flex items-center justify-between gap-2">
                           <p className="min-w-0 truncate text-xs text-slate-300">{L("{n}本目：{name}", { n: index + 1, name: video.file.name })}</p>
                           <button type="button" className="shrink-0 text-xs text-slate-300 underline" disabled={pending}
-                            onClick={() => updateGroup(group.key, { videos: group.videos.filter((v) => v.key !== video.key) })}>{L("外す")}</button>
+                            onClick={() => removeVideo(group.key, video.key)}>{L("外す")}</button>
                         </div>
+                        <VideoUploadState video={video} disabled={pending} onRetry={() => retryUpload(video.key)} />
                         {group.kind === "race" ? raceInputs().map((input) => {
                           const field = `${group.key}.${video.key}.${input.key}`;
                           const common = {
