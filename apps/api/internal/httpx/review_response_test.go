@@ -612,3 +612,90 @@ func TestReviewResponseFormV3(t *testing.T) {
 		}
 	}
 }
+
+// 選手側の依頼詳細の coach に、コーチの SNS・ホームページ（sns_urls）が返却時に入る（本体 #1124）。
+// coach を出す条件（返答あり・非表示でない・コーチがいる）は変えない。
+func TestReviewCoachSnsUrls(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setup(t)
+	tadmin := adminToken(t, h)
+	coach, tc := onDutyCoach(t, h, tadmin)
+	execSQLArgs(t, `UPDATE coach_profiles SET sns_urls = $2 WHERE profile_id = $1`,
+		coach, []string{"https://www.instagram.com/tt_coach_sns/", "https://example-club.jp/lesson", "@tt_coach"})
+	_, tu := demoRequester(t, h, tadmin)
+	id := acceptedReview(t, h, tadmin, tc, tu)
+
+	detail := func() map[string]any {
+		t.Helper()
+		rec := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("detail %d %s", rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	// 未返却（返答なし）では coach 自体を出さない。
+	if out := detail(); out["coach"] != nil {
+		t.Fatalf("coach before response %v", out["coach"])
+	}
+
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, responseBody()); rec.Code != http.StatusOK {
+		t.Fatalf("response %d %s", rec.Code, rec.Body.String())
+	}
+	out := detail()
+	c, _ := out["coach"].(map[string]any)
+	if c == nil {
+		t.Fatalf("coach missing %v", out)
+	}
+	got, _ := json.Marshal(c["sns_urls"])
+	if string(got) != `["https://www.instagram.com/tt_coach_sns/","https://example-club.jp/lesson","@tt_coach"]` {
+		t.Fatalf("sns_urls %s", got)
+	}
+
+	// ライブ参照：コーチが後から変えれば返却済みの画面にも反映される。空なら空配列（null にしない）。
+	execSQLArgs(t, `UPDATE coach_profiles SET sns_urls = '{}' WHERE profile_id = $1`, coach)
+	c, _ = detail()["coach"].(map[string]any)
+	if got, _ := json.Marshal(c["sns_urls"]); string(got) != `[]` {
+		t.Fatalf("empty sns_urls %s", got)
+	}
+
+	// コーチ側の依頼詳細には coach（sns_urls）を足さない。
+	if body := doJSON(t, h, http.MethodGet, "/v1/coach/requests/"+id, tc, nil).Body.String(); strings.Contains(body, `"sns_urls"`) {
+		t.Fatalf("coach view has sns_urls %s", body)
+	}
+
+	// 運営が返答を隠すと coach ごと出さない。
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/responses/"+id+"/hide", tadmin, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("hide %d", rec.Code)
+	}
+	if out := detail(); out["coach"] != nil {
+		t.Fatalf("coach after hide %v", out["coach"])
+	}
+}
+
+// コーチのプロフィールが無くなった依頼は、返答があっても coach（sns_urls）を出さない。
+func TestReviewCoachMissingProfile(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setup(t)
+	tadmin := adminToken(t, h)
+	coach, tc := onDutyCoach(t, h, tadmin)
+	execSQLArgs(t, `UPDATE coach_profiles SET sns_urls = $2 WHERE profile_id = $1`, coach, []string{"https://example-club.jp/"})
+	_, tu := demoRequester(t, h, tadmin)
+	id := acceptedReview(t, h, tadmin, tc, tu)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, responseBody()); rec.Code != http.StatusOK {
+		t.Fatalf("response %d %s", rec.Code, rec.Body.String())
+	}
+	execSQLArgs(t, `DELETE FROM coach_profiles WHERE profile_id = $1`, coach)
+	rec := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil)
+	var out map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("detail %d %s", rec.Code, rec.Body.String())
+	}
+	if out["coach"] != nil || strings.Contains(rec.Body.String(), "example-club.jp") {
+		t.Fatalf("coach without profile %s", rec.Body.String())
+	}
+}

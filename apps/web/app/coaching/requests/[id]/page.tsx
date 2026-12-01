@@ -11,6 +11,7 @@ import { reportConfirmOptions, useConfirm } from "@/components/confirm-dialog";
 import { ReviewInfoHistory, ResubmitForm } from "@/components/review-info-request";
 import { ReviewWithdrawalNotice } from "@/components/review-withdraw";
 import { CoachingConsultations } from "@/components/coaching-consultations";
+import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { coachText } from "@/lib/coaching-display";
 import { ReviewResponseView } from "@/components/review-response";
 import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
@@ -354,6 +355,15 @@ function ReviewRequestView() {
       {request.response ? (
         <>
           <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} />
+          {/* 担当コーチの SNS・ホームページ（本体 #1124）。コーチ詳細と同じ部品・同じリンク仕様。登録が無ければ欄ごと出さない。 */}
+          {request.coach?.sns_urls?.length ? (
+            <section aria-label={L("SNS・ホームページ")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4">
+              <h2 className="text-xs text-slate-300">{L("SNS・ホームページ")}</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {request.coach.sns_urls.map((entry) => <CoachSnsEntry key={entry} value={entry} />)}
+              </div>
+            </section>
+          ) : null}
           <ResponseActions request={request} token={token} onChange={setRequest} />
           {/* 追加質問は販売を終了した（本体 #984）。販売終了前に購入した分だけを記録として出す（新規の購入・入力欄は出さない）。 */}
           {id ? <CoachingConsultations rootID={id} kind="review" token={token} /> : null}

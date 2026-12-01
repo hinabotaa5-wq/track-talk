@@ -560,6 +560,7 @@ func (s *Server) reviewCoachJSON(ctx context.Context, out map[string]any, rr db.
 		"best_record":  c.BestRecord,
 		"achievements": c.Achievements,
 		"years":        c.Years,
+		"sns_urls":     nonNilStrings(c.SnsUrls),
 	}, nil
 }
 
