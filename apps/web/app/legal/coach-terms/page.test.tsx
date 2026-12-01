@@ -52,7 +52,7 @@ it("発注サービスだけに規約を適用し、料金はコーチの提案�
   container.innerHTML = renderToStaticMarkup(<CoachTermsPage />);
   const text = container.textContent ?? "";
   expect(text).toContain("The Coach provides only the services confirmed in an individual work order. Paragraphs (a) and (b) describe the services available under these Terms; neither paragraph obliges the Coach to provide, or TrackTalk to order, the other type of service, and a service type not stated in a work order is not part of that engagement.");
-  expect(text).toContain("The fee for each review or premium package is the amount proposed by the Coach and confirmed by the Operator in the individual work order before the Coach starts work. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
+  expect(text).toContain("The fee for each review or premium package is the amount proposed by the Coach and confirmed by TrackTalk in the individual work order before the Coach starts work. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
   // 標準額を定める旧文は残さない（#1126 T2）。
   expect(text).not.toContain("standard fees");
   expect(text).not.toContain("instead of the standard fee");

@@ -33,7 +33,7 @@ export default function CoachTermsPage() {
 
       <Rule title="2. Fees">
         <p>
-          The fee for each review or premium package is the amount proposed by the Coach and confirmed by the Operator in the individual work order before the Coach starts work. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).
+          The fee for each review or premium package is the amount proposed by the Coach and confirmed by TrackTalk in the individual work order before the Coach starts work. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).
         </p>
       </Rule>
 

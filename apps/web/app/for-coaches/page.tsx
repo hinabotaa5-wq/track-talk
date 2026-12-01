@@ -58,7 +58,7 @@ export default function ForCoachesPage() {
             For premium packages too, you set your own fee, confirmed with you before you start.
           </li>
           <li>
-            Paid monthly via <strong>Wise</strong>, in USD: month-end close, paid by the 15th of the following month (during the pilot we aim to send it around the 7th). Both fees are set in US dollars, so the amount you receive does not move with the exchange rate. There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.
+            Paid monthly via <strong>Wise</strong>, in USD: month-end close, paid by the 15th of the following month (during the pilot we aim to send it around the 7th). There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.
           </li>
         </ul>
       </Rule>

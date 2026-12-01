@@ -31,7 +31,8 @@ it("海外コーチ向けの英語の紹介ページ：確定原稿の金額・�
   expect(text.indexOf("1. Single video review (the entry point)")).toBeLessThan(text.indexOf("2. Premium package (the deeper option)"));
   expect(text).not.toContain("is available as an add-on");
   expect(text).toContain("paid by the 15th of the following month (during the pilot we aim to send it around the 7th)");
-  expect(text).toContain("Both fees are set in US dollars, so the amount you receive does not move with the exchange rate.");
+  // 固定の2料金は価格申請制にないので「Both fees are set in US dollars」の文は出さない（#1126 補足 7307663585）。
+  expect(text).not.toContain("Both fees are set in US dollars");
   expect(text).not.toContain("The package fee is set in yen");
   expect(text).toContain("There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.");
   expect(text).toContain("Paid pilot");
