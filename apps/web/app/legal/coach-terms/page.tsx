@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-11-29";
+export const coachTermsVersion = "2026-12-01";
 
 export default function CoachTermsPage() {
   return (
@@ -33,13 +33,13 @@ export default function CoachTermsPage() {
 
       <Rule title="2. Fees">
         <p>
-          (a) Premium package: <strong>$100 per package</strong> (the tax-inclusive athlete price is ¥20,000). The fee is denominated in US dollars. (b) Single review: <strong>$50 per completed review</strong> (the tax-inclusive athlete price is ¥10,000). The amounts in (a) and (b) are the standard fees. If a different fee is agreed with the Coach individually in writing (including by direct message) or is stated in an individual work order, that fee applies instead of the standard fee for that service. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).
+          The fee for each review or premium package is the amount proposed by the Coach and confirmed by the Operator in the individual work order before the Coach starts work. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).
         </p>
       </Rule>
 
       <Rule title="2A. Place of performance and receipt">
         <p>
-          The Coach performs all services online from the state in the United States stated in the individual work order. TrackTalk receives the services and deliverables in the designated workspace for each assignment within the TrackTalk app. Any in-person services in Japan require prior written agreement, as they may change the tax treatment of the related fees.
+          The Coach is a resident of the country stated in the individual work order and is legally able to receive coaching fees in that country, and performs all services online from that country. TrackTalk receives the services and deliverables in the designated workspace for each assignment within the TrackTalk app. Any in-person services in Japan require prior written agreement, as they may change the tax treatment of the related fees.
         </p>
       </Rule>
 
@@ -68,7 +68,7 @@ export default function CoachTermsPage() {
       </Rule>
 
       <Rule title="7. Eligibility declaration">
-        <p>The Coach declares that they are not a current student athlete and are legally able to receive coaching fees in the United States.</p>
+        <p>The Coach declares that they are not a current student athlete and that the Coach is a resident of the country stated in the individual work order and is legally able to receive coaching fees in that country.</p>
       </Rule>
 
       <Rule title="8. No exclusivity">

@@ -52,12 +52,11 @@ export default function ForCoachesPage() {
       <Rule title="Pay">
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            <strong>Reviews: athletes pay $65 (¥10,000) per review — you receive $50 of that.</strong>
+            You set your own fee for each review — there is no standard fee. We confirm your fee with you before you start.
           </li>
           <li>
-            <strong>Premium: athletes pay $127 (¥20,000) per package — you receive $100 of that.</strong>
+            For premium packages too, you set your own fee, confirmed with you before you start.
           </li>
-          <li>These are starting figures — we want to agree the final rates with you directly, not just set them. For reference, in Japan a single review costs the athlete ¥1,000 and the coach receives ¥700; the figures for overseas coaches are set higher.</li>
           <li>
             Paid monthly via <strong>Wise</strong>, in USD: month-end close, paid by the 15th of the following month (during the pilot we aim to send it around the 7th). Both fees are set in US dollars, so the amount you receive does not move with the exchange rate. There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.
           </li>

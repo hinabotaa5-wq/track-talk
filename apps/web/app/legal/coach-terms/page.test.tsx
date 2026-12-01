@@ -10,14 +10,14 @@ vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: s
 it("海外コーチの業務委託条件：決定済みの金額・支払・相殺・為替・期間を英語で示し、個別事項は work order に回す", () => {
   const html = renderToStaticMarkup(<CoachTermsPage />);
   expect(html).toContain('lang="en"');
-  // 海外コーチの新方針（#1007 運営者決定 2026-11-24）：プレミアム $100／¥20,000、スタンダード（単発）$50／¥10,000。コーチ受取はドル固定。
-  expect(html).toContain("$100 per package");
-  expect(html).toContain("the tax-inclusive athlete price is ¥20,000");
+  // 価格申請制（#1126 運営者決定 2026-12-01）：固定の標準額（$100／$50）と選手価格（¥20,000／¥10,000）は第2条に書かない。
+  expect(html).not.toContain("$100 per package");
+  expect(html).not.toContain("the tax-inclusive athlete price is ¥20,000");
   expect(html).not.toContain("$300 per athlete per month");
   expect(html).not.toContain("¥60,000");
   expect(html).not.toContain("cap of 20 videos");
-  expect(html).toContain("$50 per completed review");
-  expect(html).toContain("the tax-inclusive athlete price is ¥10,000");
+  expect(html).not.toContain("$50 per completed review");
+  expect(html).not.toContain("the tax-inclusive athlete price is ¥10,000");
   expect(html).not.toContain("$10 per completed review");
   expect(html).not.toContain("¥16,500 per athlete per month");
   expect(html).not.toContain("75% of the tax-inclusive athlete price of ¥22,000");
@@ -47,24 +47,35 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(showsBackButton("/legal/coach-terms")).toBe(true);
 });
 
-it("発注サービスだけに規約を適用し、標準額より個別の書面合意を優先する", () => {
+it("発注サービスだけに規約を適用し、料金はコーチの提案を work order で確定する（標準額なし）", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(<CoachTermsPage />);
   const text = container.textContent ?? "";
   expect(text).toContain("The Coach provides only the services confirmed in an individual work order. Paragraphs (a) and (b) describe the services available under these Terms; neither paragraph obliges the Coach to provide, or TrackTalk to order, the other type of service, and a service type not stated in a work order is not part of that engagement.");
-  expect(text).toContain("The amounts in (a) and (b) are the standard fees. If a different fee is agreed with the Coach individually in writing (including by direct message) or is stated in an individual work order, that fee applies instead of the standard fee for that service. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
+  expect(text).toContain("The fee for each review or premium package is the amount proposed by the Coach and confirmed by the Operator in the individual work order before the Coach starts work. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
+  // 標準額を定める旧文は残さない（#1126 T2）。
+  expect(text).not.toContain("standard fees");
+  expect(text).not.toContain("instead of the standard fee");
+  expect(text).not.toContain("The amounts in (a) and (b)");
   expect(text).not.toContain("may be revised only for future months by mutual agreement");
   expect(text).not.toContain("revised weekly");
-  expect(text).toContain("(a) Premium package: $100 per package (the tax-inclusive athlete price is ¥20,000). The fee is denominated in US dollars. (b) Single review: $50 per completed review (the tax-inclusive athlete price is ¥10,000).");
+  expect(text).not.toContain("(a) Premium package: $100 per package");
+  expect(text).not.toContain("(b) Single review: $50 per completed review");
   expect(text).toContain("single video reviews in TrackTalk's fixed format, targeted within about 24 hours of receipt");
-  expect(text).toContain("The fee is denominated in US dollars.");
+  expect(text).not.toContain("The fee is denominated in US dollars.");
 });
 
-it("実施州、為替提案の効力、単発を含む終了と相殺先を確定文面で表示する", () => {
+it("実施国・居住国（米国に限定しない）、為替提案の効力、単発を含む終了と相殺先を確定文面で表示する", () => {
   const container = document.createElement("div");
   container.innerHTML = renderToStaticMarkup(<CoachTermsPage />);
   const text = container.textContent ?? "";
-  expect(text).toContain("The Coach performs all services online from the state in the United States stated in the individual work order.");
+  // 居住地・受給資格は米国に限定しない（#1126 運営者決定 2026-12-01）。
+  expect(text).toContain("The Coach is a resident of the country stated in the individual work order and is legally able to receive coaching fees in that country, and performs all services online from that country.");
+  expect(text).toContain("The Coach declares that they are not a current student athlete and that the Coach is a resident of the country stated in the individual work order and is legally able to receive coaching fees in that country.");
+  expect(text).not.toContain("from the state in the United States");
+  expect(text).not.toContain("legally able to receive coaching fees in the United States");
+  // 税務条項（W-9 の言及）は居住地の限定ではないので変えない。
+  expect(text).toContain("any Form W-9 request is limited to a Coach who is eligible to provide it");
   expect(text).not.toContain("The Coach performs all services online from the United States.");
   expect(text).toContain("TrackTalk receives the services and deliverables in the designated workspace for each assignment within the TrackTalk app. Any in-person services in Japan require prior written agreement, as they may change the tax treatment of the related fees.");
   expect(text).toContain("If the USD/JPY rate moves outside a ±15% band around ¥158.5, TrackTalk may propose a fee revision effective from the following month. No revision applies retroactively. A proposal under this clause does not by itself change any fee, and no agreed revision applies to a service already ordered.");
@@ -76,7 +87,7 @@ it("実施州、為替提案の効力、単発を含む終了と相殺先を確�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-11-29");
+  expect(coachTermsVersion).toBe("2026-12-01");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-11-29");
+  expect(html).toContain("Version: 2026-12-01");
 });
