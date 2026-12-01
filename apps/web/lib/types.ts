@@ -1022,6 +1022,8 @@ export type ReviewCoach = {
   best_record: string;
   achievements: string;
   years: number;
+  // 担当コーチの SNS・ホームページ（本体 #1124）。古い API には無いので任意。
+  sns_urls?: string[];
 };
 
 // サポートプランの入口の一覧の1人。人気の指標（★・件数・残り枠）は持たない。

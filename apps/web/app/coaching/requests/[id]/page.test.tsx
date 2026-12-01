@@ -66,7 +66,7 @@ vi.mock("@/lib/features", async (original) => ({
 type RequestFixture = {
   response?: { hidden: boolean } | null;
   rating?: { stars: number | null; helpful: null } | null;
-  coach?: { id?: string } | null;
+  coach?: { id?: string; sns_urls?: string[] } | null;
   extra?: Record<string, unknown>;
 };
 
@@ -103,6 +103,7 @@ function baseRequest(override: RequestFixture = {}) {
         best_record: "10秒台",
         achievements: "実績",
         photo_url: null,
+        ...(override.coach.sns_urls ? { sns_urls: override.coach.sns_urls } : {}),
       }
       : undefined;
   }
@@ -1089,4 +1090,78 @@ it("A4: 英語表示でも右上リンクは出さず、見出しと返答は英
     expect(heading.parentElement!.parentElement!.children).toHaveLength(1);
     expect([...container.querySelectorAll("h3")].some((h) => h.textContent === en["良い点"])).toBe(true);
   } finally { await teardown(root, container); }
+});
+
+// 本体 #1124: 返答のある依頼詳細（選手側）に、担当コーチの SNS・ホームページをコーチ詳細と同じ部品で出す。
+const snsFixture = ["https://www.instagram.com/tt_coach_sns/", "https://example-club.jp/lesson", "tt_coach_account"];
+
+function snsSection(container: HTMLDivElement) {
+  return container.querySelector('section[aria-label="SNS・ホームページ"], section[aria-label="Social media / website"]');
+}
+
+for (const [label, extra] of [
+  ["スタンダードの返却済み", {}],
+  ["プレミアムの返却済み", { plan: "premium" }],
+  ["追加のやりとり中（clarifying）でも回答ブロックに出す", { status: "clarifying" }],
+] as const) {
+  it(`返答のある依頼詳細にコーチの SNS・ホームページを出す（${label}）`, async () => {
+    const { container, root } = await renderWith({ coach: { id: "coach-1", sns_urls: snsFixture }, extra });
+    try {
+      const section = snsSection(container);
+      expect(section).not.toBeNull();
+      expect(section!.querySelector("h2")?.textContent).toBe("SNS・ホームページ");
+      // 回答本文（article）より後に置く。
+      const article = container.querySelector("article")!;
+      expect(article.compareDocumentPosition(section!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const hrefs = [...section!.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+      expect(hrefs).toEqual([snsFixture[0], snsFixture[1]]);
+      // URL でない入力は既存仕様どおりテキストのチップで出す（リンクにしない）。
+      expect(section!.textContent).toContain("tt_coach_account");
+      expect([...section!.querySelectorAll("a")].some((a) => a.textContent?.includes("tt_coach_account"))).toBe(false);
+    } finally {
+      await teardown(root, container);
+    }
+  });
+}
+
+it("コーチの sns_urls が空・未設定なら SNS・ホームページ欄を出さない", async () => {
+  for (const coach of [{ id: "coach-1", sns_urls: [] }, { id: "coach-1" }]) {
+    const { container, root } = await renderWith({ coach });
+    try {
+      expect(container.querySelector("article")).not.toBeNull();
+      expect(snsSection(container)).toBeNull();
+      expect(container.textContent).not.toContain("SNS・ホームページ");
+    } finally {
+      await teardown(root, container);
+    }
+  }
+});
+
+it("未返却の依頼には SNS・ホームページ欄を出さない", async () => {
+  const { container, root } = await renderWith({
+    response: null,
+    coach: { id: "coach-1", sns_urls: snsFixture },
+    extra: { status: "in_review", due_at: new Date().toISOString() },
+  });
+  try {
+    expect(snsSection(container)).toBeNull();
+    expect(container.querySelector('a[href="https://example-club.jp/lesson"]')).toBeNull();
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+it("英語表示では SNS・ホームページ欄の見出しが Social media / website になる", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  let rendered: Awaited<ReturnType<typeof renderWith>> | undefined;
+  try {
+    rendered = await renderWith({ coach: { id: "coach-1", sns_urls: snsFixture } });
+    const section = snsSection(rendered.container);
+    expect(section).not.toBeNull();
+    expect(section!.querySelector("h2")?.textContent).toBe("Social media / website");
+  } finally {
+    setActiveLocale("ja");
+    if (rendered) await teardown(rendered.root, rendered.container);
+  }
 });
