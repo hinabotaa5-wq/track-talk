@@ -22,7 +22,8 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).not.toContain("¥16,500 per athlete per month");
   expect(html).not.toContain("75% of the tax-inclusive athlete price of ¥22,000");
   expect(html).not.toContain("$12 per completed review");
-  expect(html).toContain("(a) premium packages — one overall written assessment covering up to 10 training and race videos submitted by the athlete at once, without a separate review of each video; the delivery deadline for a premium package is confirmed in the individual work order; and (b)");
+  expect(html).toContain("(a) premium packages — the athlete submits up to 6 training and race videos in total, grouped by theme, with a note on what they are focusing on in each group; the Coach writes freely for each group, citing the group by name, and finishes with one overall summary, not a separate review of each video; the delivery deadline for a premium package is confirmed in the individual work order; and (b)");
+  expect(html).not.toContain("up to 10");
   expect(html).not.toContain("36 hours");
   expect(html).not.toContain("no set cap");
   expect(html).not.toContain("up to about 28 videos");
@@ -75,7 +76,7 @@ it("実施州、為替提案の効力、単発を含む終了と相殺先を確�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-11-25");
+  expect(coachTermsVersion).toBe("2026-11-29");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-11-25");
+  expect(html).toContain("Version: 2026-11-29");
 });
