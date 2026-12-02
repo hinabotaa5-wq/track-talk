@@ -334,6 +334,87 @@ it("PT6: POST が失敗した後の再送信では完了済み動画をアップ
   expect(created).toHaveLength(1);
 });
 
+it.each([
+  ["invalid", "この紹介IDは使えません。空欄のまま購入できます。"],
+  ["counted", "この紹介IDの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。"],
+] as const)("紹介IDチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T3・T4）", async (result, warning) => {
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/coaching/referrals/check") return { valid: false, already_counted: result === "counted" };
+    return baseApi(path, options);
+  });
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "run.mp4");
+  await act(async () => button("申込み内容を確認する").click());
+  const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
+  const referralInput = confirm.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await type(referralInput, "BAD-ID");
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(0);
+  expect(referralInput.value).toBe("");
+  expect(confirm.textContent).toContain(warning);
+  expect(confirm.querySelector('[role="status"][aria-busy="true"]')).toBeNull();
+  expect(referralInput.disabled).toBe(false);
+  expect([...confirm.querySelectorAll("button")].map((button) => button.disabled)).toEqual([false, false]);
+
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(1);
+  expect(created).toHaveLength(1);
+  expect(push).toHaveBeenCalledWith("/coaching/requests/r1");
+});
+
+it("有効な紹介IDで checkout_url があればロックを保持して決済へ遷移する（本体 #1120 T5）", async () => {
+  const assign = vi.fn();
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/coaching/referrals/check") return { valid: true };
+    if (path === "/v1/coaching/requests" && options?.method === "POST") return { id: "r1", checkout_url: "https://checkout.stripe.com/test" };
+    return baseApi(path, options);
+  });
+  try {
+    await render();
+    await addGroup("練習");
+    await addVideo(groups()[0], "run.mp4");
+    await act(async () => button("申込み内容を確認する").click());
+    const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
+    await type(confirm.querySelector<HTMLInputElement>('input[type="text"]')!, "GOOD-ID");
+    vi.stubGlobal("location", { ...window.location, assign });
+    await act(async () => button("確定してお支払いへ").click());
+    await flush();
+    const post = apiFetch.mock.calls.find(([path, options]) => path === "/v1/coaching/requests" && options?.method === "POST")!;
+    expect(JSON.parse(post[1].body).referral_code).toBe("GOOD-ID");
+    expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/test");
+    expect(confirm.querySelector('[role="status"][aria-busy="true"]')).not.toBeNull();
+    expect(button("確定してお支払いへ").disabled).toBe(true);
+    expect(push).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("紹介IDチェックの通信失敗は catch でロックを解放し、フォームに戻す（本体 #1120 T5）", async () => {
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/coaching/referrals/check") throw new Error("紹介IDの確認に失敗しました");
+    return baseApi(path, options);
+  });
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "run.mp4");
+  await act(async () => button("申込み内容を確認する").click());
+  const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
+  await type(confirm.querySelector<HTMLInputElement>('input[type="text"]')!, "GOOD-ID");
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(0);
+  expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
+  expect(container.textContent).toContain("紹介IDの確認に失敗しました");
+  expect(button("申込み内容を確認する").disabled).toBe(false);
+});
+
 it.each(["動画", "グループ"])("PT7: 実行中の%sを外すと abort し、残りの動画だけで送る", async (target) => {
   const pending = deferred<{ public_id: string }>();
   upload.mockImplementationOnce(() => pending.promise);
