@@ -413,6 +413,7 @@ function StandardRequestPage() {
       if (referralCheck !== "ok") {
         setReferralCode("");
         setReferralWarning(referralCheck);
+        release();
         return;
       }
       let videoPublicID: string | undefined;

@@ -59,7 +59,9 @@ it("詳細を開いて一覧を作り直しても横位置を復元する", asyn
   await act(async () => root.render(null));
   await act(async () => root.render(content));
   await act(async () => { frames.splice(0).forEach((callback) => callback(0)); });
-  expect((container.querySelector('[role="region"]') as HTMLDivElement).scrollLeft).toBe(400);
+  const restored = (container.querySelector('[role="region"]') as HTMLDivElement).scrollLeft;
+  // jsdom 31 は scrollLeft の読み戻しに小数誤差が出るため、1px 未満の差を許容する。
+  expect(Math.abs(restored - 400)).toBeLessThan(1);
 });
 
 it("ヘッダーに帯が後から出ても、一覧を下部メニューの手前に収める", async () => {
@@ -148,7 +150,9 @@ it("600件でもDOMを表示範囲に絞り、深い位置から戻っても復�
   await act(async () => root.render(null));
   await act(async () => root.render(content));
   await act(async () => { frames.splice(0).forEach((callback) => callback(0)); });
-  expect((container.querySelector('[role="region"]') as HTMLDivElement).scrollLeft).toBe(8000);
+  const restored = (container.querySelector('[role="region"]') as HTMLDivElement).scrollLeft;
+  // jsdom 31 は scrollLeft の読み戻しに小数誤差が出るため、1px 未満の差を許容する。
+  expect(Math.abs(restored - 8000)).toBeLessThan(1);
 });
 
 it("配置の計算後に先頭へ戻す操作を、古い復元位置で上書きしない", async () => {

@@ -1064,6 +1064,71 @@ it("A4: 送れなかったときは待ち表示が消えてエラー文が出る
   expect(container.textContent).toContain("送信に失敗しました");
 });
 
+it.each([
+  ["invalid", "この紹介IDは使えません。空欄のまま購入できます。"],
+  ["counted", "この紹介IDの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。"],
+] as const)("紹介IDチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T1・T2）", async (result, warning) => {
+  await openReviewConfirm({});
+  const baseApi = mocks.api.getMockImplementation()!;
+  mocks.api.mockImplementation(async (path: string, options?: unknown) => {
+    if (path === "/v1/coaching/referrals/check") return { valid: false, already_counted: result === "counted" };
+    return baseApi(path, options);
+  });
+  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, "BAD-ID");
+    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await pressConfirm();
+  expect(mocks.api.mock.calls.filter(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")).toHaveLength(0);
+  expect(referralInput.value).toBe("");
+  expect(confirmSection()?.textContent).toContain(warning);
+  expect(confirmSection()?.querySelector('[role="status"][aria-busy="true"]')).toBeNull();
+  expect(referralInput.disabled).toBe(false);
+  expect([...confirmSection()!.querySelectorAll("button")].map((button) => button.disabled)).toEqual([false, false]);
+
+  await pressConfirm();
+  expect(mocks.api.mock.calls.filter(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")).toHaveLength(1);
+  expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
+});
+
+it("有効な紹介IDはそのまま申込に含め、通常どおり遷移する（本体 #1120 T5）", async () => {
+  await openReviewConfirm({});
+  const baseApi = mocks.api.getMockImplementation()!;
+  mocks.api.mockImplementation(async (path: string, options?: unknown) => {
+    if (path === "/v1/coaching/referrals/check") return { valid: true };
+    return baseApi(path, options);
+  });
+  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, "GOOD-ID");
+    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await pressConfirm();
+  const post = mocks.api.mock.calls.find(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")!;
+  expect(JSON.parse(post[1].body).referral_code).toBe("GOOD-ID");
+  expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
+});
+
+it("紹介IDチェックの通信失敗は catch でロックを解放し、フォームに戻す（本体 #1120 T5）", async () => {
+  await openReviewConfirm({});
+  const baseApi = mocks.api.getMockImplementation()!;
+  mocks.api.mockImplementation(async (path: string, options?: unknown) => {
+    if (path === "/v1/coaching/referrals/check") throw new Error("紹介IDの確認に失敗しました");
+    return baseApi(path, options);
+  });
+  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, "GOOD-ID");
+    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await pressConfirm();
+  expect(mocks.api.mock.calls.filter(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")).toHaveLength(0);
+  expect(confirmSection()).toBeNull();
+  expect(container.textContent).toContain("紹介IDの確認に失敗しました");
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+});
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
