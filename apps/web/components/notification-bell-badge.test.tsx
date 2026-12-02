@@ -27,11 +27,21 @@ vi.mock("@/lib/api", () => ({
 }));
 
 let serverUnread = 3;
+// 役割付きのコーチング未読（ベルには出ないがバッジには入る、#1142）。
+let serverCoaching = 0;
+// false にすると badge_count を含まない旧 API の応答形を返す。
+let serverHasBadge = true;
 let serverItems = [
   { id: "a", kind: "message", title: "お知らせA", read: false, url: "/memo", created_at: "2026-10-23T00:00:00Z" },
   { id: "b", kind: "message", title: "お知らせB", read: false, url: "/memo", created_at: "2026-10-22T00:00:00Z" },
   { id: "c", kind: "message", title: "お知らせC", read: false, url: "/memo", created_at: "2026-10-21T00:00:00Z" },
 ];
+
+function serverFeed() {
+  return serverHasBadge
+    ? { unread_count: serverUnread, badge_count: serverUnread + serverCoaching, notifications: serverItems }
+    : { unread_count: serverUnread, notifications: serverItems };
+}
 
 let root: Root;
 let container: HTMLDivElement;
@@ -43,6 +53,8 @@ beforeEach(() => {
   auth.token = "test-token";
   auth.userId = "user-1";
   serverUnread = 3;
+  serverCoaching = 0;
+  serverHasBadge = true;
   serverItems = [
     { id: "a", kind: "message", title: "お知らせA", read: false, url: "/memo", created_at: "2026-10-23T00:00:00Z" },
     { id: "b", kind: "message", title: "お知らせB", read: false, url: "/memo", created_at: "2026-10-22T00:00:00Z" },
@@ -61,7 +73,7 @@ beforeEach(() => {
       return {};
     }
     if (path.startsWith("/v1/me/notifications")) {
-      return { unread_count: serverUnread, notifications: serverItems };
+      return serverFeed();
     }
     return {};
   });
@@ -124,7 +136,7 @@ describe("通知ベルのアプリアイコンバッジ", () => {
 });
 
 // ---- 本体 #1009：表示中の利用者の分だけを出す ----
-type Feed = { unread_count: number; notifications: typeof serverItems };
+type Feed = { unread_count: number; badge_count?: number; notifications: typeof serverItems };
 function deferredFeed() {
   let resolve!: (value: Feed) => void;
   const promise = new Promise<Feed>((res) => { resolve = res; });
@@ -132,6 +144,7 @@ function deferredFeed() {
 }
 const feedB = (): Feed => ({
   unread_count: 1,
+  badge_count: 4,
   notifications: [{ id: "z", kind: "message", title: "Bさんのお知らせ", read: false, url: "/memo", created_at: "2026-10-24T00:00:00Z" }],
 });
 const bell = () => container.querySelector("button")!;
@@ -151,7 +164,7 @@ function routeByToken(pendingB: Promise<Feed>[]) {
   apiFetch.mockImplementation(async (path: string, init?: { token?: string }) => {
     if (!path.startsWith("/v1/me/notifications") || path.endsWith("/read")) return {};
     if (init?.token === "token-b") return pendingB.shift() ?? feedB();
-    return { unread_count: serverUnread, notifications: serverItems };
+    return serverFeed();
   });
 }
 
@@ -214,7 +227,7 @@ describe("利用者の切替と履歴復帰（本体 #1009）", () => {
   it("T11：切替時にアプリバッジの前の利用者の件数を消し、遅れて返った A の件数を再適用しない", async () => {
     let resolveA!: (value: Feed) => void;
     const b1 = deferredFeed();
-    apiFetch.mockImplementationOnce(async () => ({ unread_count: 3, notifications: serverItems }));
+    apiFetch.mockImplementationOnce(async () => ({ unread_count: 3, badge_count: 3, notifications: serverItems }));
     await act(async () => root.render(<NotificationBell />));
     expect(badge.applyAppBadge).toHaveBeenLastCalledWith(3);
 
@@ -228,12 +241,14 @@ describe("利用者の切替と履歴復帰（本体 #1009）", () => {
     await switchUser("token-b", "user-b");
     expect(badge.clearAppBadge).toHaveBeenCalled();
 
-    await act(async () => { resolveA({ unread_count: 9, notifications: serverItems }); });
+    await act(async () => { resolveA({ unread_count: 9, badge_count: 9, notifications: serverItems }); });
     expect(badge.applyAppBadge).not.toHaveBeenCalled();
     expect(bell().getAttribute("aria-label")).toBe("通知");
 
     await act(async () => { b1.resolve(feedB()); });
-    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(1);
+    // B の適用値は B の badge_count（ベルの未読数 1 ではない）。
+    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(4);
+    expect(badge.applyAppBadge).not.toHaveBeenCalledWith(9);
   });
 
   it("T12：同じ利用者のまま token 文字列だけが変わったら、件数を消さずに取り直し、完了後に新しい値へ更新する", async () => {
@@ -246,7 +261,75 @@ describe("利用者の切替と履歴復帰（本体 #1009）", () => {
     expect(bell().getAttribute("aria-label")).toContain("未読3件");
     expect(badge.clearAppBadge).not.toHaveBeenCalled();
     expect(apiFetch.mock.lastCall?.[1]).toEqual({ token: "test-token-2" });
-    await act(async () => { resolveNext({ unread_count: 4, notifications: serverItems }); });
+    await act(async () => { resolveNext({ unread_count: 4, badge_count: 4, notifications: serverItems }); });
     expect(bell().getAttribute("aria-label")).toContain("未読4件");
+  });
+});
+
+// ---- 本体 #1142：バッジはベル＋コーチングの全未読数（badge_count）、ベルの表示は unread_count のまま ----
+describe("アプリアイコンバッジにコーチング未読を含める（本体 #1142）", () => {
+  it("T-W1：unread_count 1・badge_count 3 なら、ベルは未読1件のまま、バッジは3", async () => {
+    serverItems = serverItems.slice(0, 1);
+    serverUnread = 1;
+    serverCoaching = 2;
+    await act(async () => root.render(<NotificationBell />));
+    expect(bell().getAttribute("aria-label")).toContain("未読1件");
+    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(3);
+    expect(badge.applyAppBadge).not.toHaveBeenCalledWith(1);
+  });
+
+  it("T-W2：ベル全件既読の後の再取得で badge_count 2 が返ると、バッジは2、ベルは0件", async () => {
+    serverCoaching = 2;
+    await act(async () => root.render(<NotificationBell />));
+    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(5);
+    await click(bell());
+    await click([...document.querySelectorAll("button")].find((button) => button.textContent === "すべて既読") ?? null);
+    await act(async () => {});
+    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(2);
+    expect(badge.applyAppBadge).not.toHaveBeenCalledWith(0);
+    expect(bell().getAttribute("aria-label")).toBe("通知");
+  });
+
+  it("T-W3：ベル1件既読の後の再取得でも、適用されるのは badge_count", async () => {
+    serverCoaching = 2;
+    await act(async () => root.render(<NotificationBell />));
+    await click(bell());
+    await act(async () => {});
+    await click(document.querySelector("li a"));
+    await act(async () => {});
+    expect(bell().getAttribute("aria-label")).toContain("未読2件");
+    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(4);
+  });
+
+  it("T-W4：利用者切替では B の badge_count を適用し、遅れて返った A の badge_count は再適用しない", async () => {
+    let resolveA!: (value: Feed) => void;
+    const b1 = deferredFeed();
+    serverCoaching = 4;
+    routeByToken([]);
+    await act(async () => root.render(<NotificationBell />));
+    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(7);
+
+    apiFetch.mockImplementationOnce(() => new Promise<Feed>((res) => { resolveA = res; }));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    routeByToken([b1.promise]);
+    badge.applyAppBadge.mockClear();
+    await switchUser("token-b", "user-b");
+
+    await act(async () => { resolveA({ unread_count: 3, badge_count: 8, notifications: serverItems }); });
+    expect(badge.applyAppBadge).not.toHaveBeenCalled();
+
+    await act(async () => { b1.resolve({ ...feedB(), badge_count: 6 }); });
+    expect(badge.applyAppBadge).toHaveBeenLastCalledWith(6);
+    expect(badge.applyAppBadge).not.toHaveBeenCalledWith(8);
+    expect(bell().getAttribute("aria-label")).toContain("未読1件");
+  });
+
+  it("T-W5：badge_count を含まない応答（旧 API）では、ベルの unread_count をバッジへ渡さない", async () => {
+    serverHasBadge = false;
+    await act(async () => root.render(<NotificationBell />));
+    expect(bell().getAttribute("aria-label")).toContain("未読3件");
+    expect(badge.applyAppBadge).not.toHaveBeenCalledWith(3);
+    for (const call of badge.applyAppBadge.mock.calls) expect(call[0]).toBeUndefined();
   });
 });

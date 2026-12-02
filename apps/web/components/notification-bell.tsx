@@ -102,15 +102,17 @@ export function NotificationBell() {
     (list: boolean) => {
       if (!token || !userKey) return;
       const key = userKey;
-      apiFetch<{ notifications: AppNotification[]; unread_count: number; meta: Meta }>(
+      apiFetch<{ notifications: AppNotification[]; unread_count: number; badge_count?: number; meta: Meta }>(
         `/v1/me/notifications?per_page=${list ? 20 : 1}`,
         { token },
       )
         .then((data) => {
           if (keyRef.current !== key) return;
           setUnread({ key, count: data.unread_count ?? 0 });
-          // バッジはベルの未読数と同じ正本（unread_count）から写す。ローカルで増減を数えない。
-          void applyAppBadge(data.unread_count);
+          // バッジはベルの未読数ではなく、ベル＋コーチングの全未読数（badge_count、#1142）から写す。
+          // ローカルで増減を数えない。badge_count が無い応答（旧 API）では unread_count で代用しない
+          // （プッシュで付いたコーチング込みのバッジを消してしまうため）。その場合は無操作になる。
+          void applyAppBadge(data.badge_count);
           if (list) {
             setItems({ key, list: data.notifications ?? [] });
             setError({ key, text: "" });

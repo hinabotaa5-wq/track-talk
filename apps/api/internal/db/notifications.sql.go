@@ -75,6 +75,31 @@ func (q *Queries) CountUnreadNotifications(ctx context.Context, recipientID uuid
 	return count, err
 }
 
+const countUnreadNotificationsForBadge = `-- name: CountUnreadNotificationsForBadge :one
+SELECT count(*)
+FROM notifications n
+LEFT JOIN posts p ON p.id = n.post_id
+LEFT JOIN comments c ON c.id = n.comment_id
+WHERE n.recipient_id = $1
+  AND n.read_at IS NULL
+  AND p.deleted_at IS NULL
+  AND p.hidden_at IS NULL
+  AND (
+    n.comment_id IS NULL
+    OR (c.deleted_at IS NULL AND c.hidden_at IS NULL)
+  )
+`
+
+// アプリアイコンのバッジ用の未読総数。ベルの未読（役割なし）に加えて、役割付きの
+// コーチング通知の未読も数える。可視性の条件は CountUnreadNotifications と同一で、
+// 違うのは coaching_role IS NULL を外したことだけ（#1142）。
+func (q *Queries) CountUnreadNotificationsForBadge(ctx context.Context, recipientID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnreadNotificationsForBadge, recipientID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteOldNotifications = `-- name: DeleteOldNotifications :execrows
 DELETE FROM notifications
 WHERE (read_at IS NOT NULL AND created_at < now() - interval '90 days')
