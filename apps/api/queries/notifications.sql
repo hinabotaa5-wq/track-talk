@@ -130,6 +130,23 @@ WHERE n.recipient_id = sqlc.arg('recipient_id')
     OR (c.deleted_at IS NULL AND c.hidden_at IS NULL)
   );
 
+-- name: CountUnreadNotificationsForBadge :one
+-- アプリアイコンのバッジ用の未読総数。ベルの未読（役割なし）に加えて、役割付きの
+-- コーチング通知の未読も数える。可視性の条件は CountUnreadNotifications と同一で、
+-- 違うのは coaching_role IS NULL を外したことだけ（#1142）。
+SELECT count(*)
+FROM notifications n
+LEFT JOIN posts p ON p.id = n.post_id
+LEFT JOIN comments c ON c.id = n.comment_id
+WHERE n.recipient_id = sqlc.arg('recipient_id')
+  AND n.read_at IS NULL
+  AND p.deleted_at IS NULL
+  AND p.hidden_at IS NULL
+  AND (
+    n.comment_id IS NULL
+    OR (c.deleted_at IS NULL AND c.hidden_at IS NULL)
+  );
+
 -- name: MarkNotificationRead :execrows
 UPDATE notifications
 SET read_at = COALESCE(read_at, now())

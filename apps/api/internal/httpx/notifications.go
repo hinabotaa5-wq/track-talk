@@ -379,6 +379,12 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// アプリアイコンのバッジ用の全未読数（ベル＋コーチング、#1142）。ベルの件数は unread のまま。
+	badge, err := s.q.CountUnreadNotificationsForBadge(r.Context(), p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	rows, err := s.q.ListMyNotifications(r.Context(), db.ListMyNotificationsParams{
 		RecipientID: p.ID,
 		Limit:       per,
@@ -395,6 +401,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{
 		"notifications": out,
 		"unread_count":  unread,
+		"badge_count":   badge,
 		"meta":          meta{Page: int(page), PerPage: int(per), Total: total},
 	})
 }
