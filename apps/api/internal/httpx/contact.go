@@ -49,6 +49,27 @@ func looksLikeSolicitation(s string) bool {
 	return false
 }
 
+// コーチの添削回答（スタンダード／プレミアム）用の分類（本体 #1153、2026-12-03 運営者決定）。
+// 自分のレッスン・コースや、公開している SNS・ホームページへの案内（個人レッスン・個別指導・SNS 名の言及）は警告しない。
+// 個別に連絡を取り合う私的な誘導だけを警告の対象にする（Web の lib/solicitation.ts の privatePatterns と同じ並び）。
+// 連絡先そのもの（looksLikeContact）は別に送信不可のまま。
+var privateSolicitationPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\bline\b|らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)`),
+	regexp.MustCompile(`(?i)\bDM\b|ＤＭ|メアド|メールアドレス|電話番号|連絡先|直接(連絡|やりとり|やり取り|取引|指導|会)|個別に連絡|(外|ほか|他)で(やりとり|やり取り|連絡|会)`),
+	regexp.MustCompile(`(?i)(instagram|\binsta\b|インスタ|twitter|ツイッター|tiktok|ティックトック|discord|ディスコード|カカオ|kakao|facebook|フェイスブック|threads|スレッズ)\s*(の|で|に|から|へ)?\s*(連絡|メッセージ|メッセ|やりとり|やり取り|話そ|話し|相互フォロー|フォロー返し)`),
+}
+
+// looksLikePrivateSolicitation は、コーチの添削回答に私的な誘導らしき言葉があれば true を返す（警告だけで、送信は止めない）。
+func looksLikePrivateSolicitation(s string) bool {
+	folded := normalizeForContact(s)
+	for _, re := range privateSolicitationPatterns {
+		if re.MatchString(folded) {
+			return true
+		}
+	}
+	return false
+}
+
 // looksLikeContact は、文章に連絡先らしき文字列があれば true を返す。
 func looksLikeContact(s string) bool {
 	folded := normalizeForContact(s)

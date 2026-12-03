@@ -374,6 +374,17 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	if code, raw := respond(map[string]any{"summary": "LINE: abc_123 で連絡ください", "sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
 		t.Fatalf("contact summary %d %s", code, raw)
 	}
+	// 本体 #1153：公開先の案内を解禁しても、連絡先そのもの（URL・メール・電話・@ID）はグループの記入・まとめとも従来どおり弾く。
+	for _, c := range []string{"https://instagram.com/coach_tt", "coach@example.com", "090-1234-5678", "@coach_tt"} {
+		sections := premiumSections(1, 2, 3)
+		sections[1]["body"] = "続きは " + c + " で見られます"
+		if code, raw := respond(map[string]any{"summary": "全体は良い流れです", "sections": sections}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
+			t.Fatalf("#1153 contact section %q: %d %s", c, code, raw)
+		}
+		if code, raw := respond(map[string]any{"summary": "個人レッスンもやっています。" + c, "sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
+			t.Fatalf("#1153 contact summary %q: %d %s", c, code, raw)
+		}
+	}
 	// 旧形の「全体の一言診断」だけではまとめにならない。スタンダードの型で送っても、プレミアムにはグループの記入が要る。
 	if code, raw := respond(map[string]any{"hitokoto": "全体は良い流れです", "sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
 		t.Fatalf("hitokoto as summary %d %s", code, raw)

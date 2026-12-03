@@ -95,3 +95,64 @@ func TestLooksLikeContact(t *testing.T) {
 		}
 	}
 }
+
+// 本体 #1153：コーチの添削回答では、自分のレッスンや公開している SNS・ホームページへの案内は警告しない。
+// 私的な誘導は引き続き警告する。Web の lib/solicitation.test.ts と同じ例で、分類が食い違わないことを確かめる。
+func TestLooksLikePrivateSolicitation(t *testing.T) {
+	allowed := []string{
+		"個人レッスンもやっています",
+		"Instagramで練習動画を公開しています",
+		"続きは私のレッスンでも見ます。プロフィールのリンクを見てください",
+		"個別指導も受け付けています",
+		"個別レッスンでも見られます",
+		"インスタに練習メニューを載せています",
+		"TikTok でドリルの動画を出しています",
+		"Facebook とスレッズでも発信しています",
+		"スタートラインに手をつく位置を、指1本ぶん前にしましょう",
+	}
+	warned := []string{
+		"LINE交換しましょう",
+		"DMください",
+		"直接連絡してください",
+		"連絡先を教えて",
+		"外でやりとりしませんか",
+		"ラインで話そう",
+		"ｌｉｎｅ で送ってください",
+		"インスタのDMで質問してください",
+		"インスタで連絡ください",
+		"Instagram からメッセージをください",
+		"メアドを教えてください",
+		"電話番号を送ります",
+		"直接指導しますよ",
+		"個別に連絡します",
+		"ほかで会いましょう",
+	}
+	for _, s := range allowed {
+		if looksLikePrivateSolicitation(s) {
+			t.Errorf("should not warn in coach response: %q", s)
+		}
+		if looksLikeContact(s) {
+			t.Errorf("should not block: %q", s)
+		}
+	}
+	for _, s := range warned {
+		if !looksLikePrivateSolicitation(s) {
+			t.Errorf("should warn in coach response: %q", s)
+		}
+		if looksLikeContact(s) {
+			t.Errorf("should not block (warn only): %q", s)
+		}
+	}
+	// 既存の全面警告（他の接点）は従来どおり、公開先の案内でも警告する。
+	for _, s := range []string{"個人レッスンもやっています", "Instagramで練習動画を公開しています", "個別指導も受け付けています"} {
+		if !looksLikeSolicitation(s) {
+			t.Errorf("general solicitation should still warn: %q", s)
+		}
+	}
+	// 連絡先そのものは従来どおり送信不可。
+	for _, s := range []string{"https://instagram.com/coach", "coach.jp", "coach@example.com", "090-1234-5678", "@coach_tt", "ID: coach123", "インスタ: coach_tt"} {
+		if !looksLikeContact(s) {
+			t.Errorf("should block: %q", s)
+		}
+	}
+}

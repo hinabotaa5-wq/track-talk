@@ -16,6 +16,22 @@ export function looksLikeSolicitation(text: string): boolean {
   return patterns.some((re) => re.test(t));
 }
 
+// コーチの添削回答（スタンダード／プレミアム）だけで使う判定（本体 #1153、2026-12-03 運営者決定）。
+// 自分のレッスン・コースや、公開している SNS・ホームページへの案内は警告しない（個人レッスン・個別指導・SNS 名の言及）。
+// 個別に連絡を取り合う私的な誘導（LINE、DM、連絡先、直接のやりとり、外でのやりとり、メアド・電話番号、SNS で連絡）は従来どおり警告する。
+// 迷う表現は警告する側に倒す。連絡先そのもの（looksLikeContact）は別に送信不可のまま。
+// 並びは API の contact.go の privateSolicitationPatterns と同じ。
+const privatePatterns = [
+  /\bline\b|らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)/i,
+  /\bDM\b|ＤＭ|メアド|メールアドレス|電話番号|連絡先|直接(連絡|やりとり|やり取り|取引|指導|会)|個別に連絡|(外|ほか|他)で(やりとり|やり取り|連絡|会)/i,
+  /(instagram|\binsta\b|インスタ|twitter|ツイッター|tiktok|ティックトック|discord|ディスコード|カカオ|kakao|facebook|フェイスブック|threads|スレッズ)\s*(の|で|に|から|へ)?\s*(連絡|メッセージ|メッセ|やりとり|やり取り|話そ|話し|相互フォロー|フォロー返し)/i,
+];
+
+export function looksLikePrivateSolicitation(text: string): boolean {
+  const t = normalize(text);
+  return privatePatterns.some((re) => re.test(t));
+}
+
 // 申込みの確認前にも、API の contact.go の looksLikeContact と同じ基準で判定する。
 const contactPatterns = [
   /https?:\/\/|www\./i,
@@ -69,6 +85,10 @@ export function looksLikeContact(text: string): boolean {
 // 各入力欄の近くに常に出す注意文。
 export const contactNoticeText =
   "TrackTalk の外の連絡手段（LINE・SNS など）へ誘うことや、連絡先の交換は規約で禁止されています。URL・メールアドレス・電話番号・SNS の ID は送れません。困ったときはやりとりから通報できます。";
+
+// コーチの添削回答で私的な誘導らしき言葉があるときの警告（本体 #1153）。
+export const coachResponseWarningText =
+  "外で個別に連絡を取り合うように読める言葉が入っています。個人の連絡先の交換や、TrackTalk を通さない直接の取引は規約で禁止されています。問題がなければ、もう一度押すとそのまま送ります。";
 
 export const solicitationWarningText =
   "外の連絡手段へ誘うように読める言葉が入っています。TrackTalk の外でのやりとりや直接の取引は規約で禁止されています。問題がなければ、もう一度押すとそのまま送ります。";
