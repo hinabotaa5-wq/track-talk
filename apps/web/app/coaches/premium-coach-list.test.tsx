@@ -1,0 +1,53 @@
+/** @vitest-environment jsdom */
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { installEnglish, setActiveLocale } from "@/lib/i18n";
+import { en } from "@/lib/i18n-en";
+import type { PublicCoach } from "@/lib/types";
+import { PremiumCoachList } from "./premium-coach-list";
+
+// プレミアムタブの一覧カードの「本人確認済み」バッジ（本体 #1155）。確認済みのコーチにだけ出す。
+const apiFetch = vi.fn();
+vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
+vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
+vi.mock("@/components/coach-photo", () => ({ CoachAvatar: ({ name }: { name: string }) => <span>{name}の顔写真</span> }));
+
+const coach: PublicCoach = {
+  id: "coach-1", nickname: "テストコーチ", photo_url: "", tier: "coach", events: ["100m"],
+  best_record: "", achievements: "", years: 1, sns_urls: [], hitokoto: "", rating_count: 0, rating_average: 0,
+  on_duty: true, country_code: "JP", service_types: ["video_review"], plans: [], premium_price_yen: 20000,
+};
+
+let root: Root;
+let container: HTMLDivElement;
+beforeEach(() => {
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+  apiFetch.mockReset();
+});
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
+
+it("確認済み（stripe・wise）のコーチにだけ、受付状態の下・価格の上に「本人確認済み」を出す", async () => {
+  apiFetch.mockResolvedValue({ coaches: [
+    { ...coach, identity_verifier: "stripe" },
+    { ...coach, id: "coach-2", identity_verifier: "wise", on_duty: false },
+    { ...coach, id: "coach-3", identity_verifier: null },
+    { ...coach, id: "coach-4" },
+  ] });
+  await act(async () => root.render(<PremiumCoachList />));
+  const cards = [...container.querySelectorAll('[data-testid="premium-coach-list"] > li')];
+  expect(cards.map((card) => card.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent ?? null))
+    .toEqual(["本人確認済み", "本人確認済み", null, null]);
+  const badge = cards[1].querySelector('[data-testid="coach-identity-verified-badge"]');
+  expect(badge?.previousElementSibling?.textContent).toBe("受付停止中");
+  expect(badge?.nextElementSibling?.textContent).toContain("20,000");
+});
+
+it("英語表示ではバッジを英語で出す", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, identity_verifier: "wise" }] });
+  await act(async () => root.render(<PremiumCoachList />));
+  expect(container.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent).toBe("Identity verified");
+});

@@ -135,7 +135,11 @@ SELECT
     c.on_duty,
     c.country_code,
     r.rating_count,
-    r.rating_average
+    r.rating_average,
+    -- 買い手側の「本人確認済み」表示の判定に使う（本体 #1155）。
+    c.stripe_account_id,
+    c.payouts_enabled,
+    c.wise_identity_verified_at
 FROM coach_profiles c
 JOIN profiles p ON p.id = c.profile_id
 CROSS JOIN LATERAL (
@@ -162,6 +166,15 @@ ORDER BY c.tier, c.reviewed_at, c.profile_id;
 -- 運営がコーチの国を設定する（本体 #932）。状態は問わない。コーチ本人には変更手段を作らない。
 UPDATE coach_profiles
 SET country_code = sqlc.arg(country_code)::text,
+    updated_at = now()
+WHERE profile_id = sqlc.arg(profile_id)
+RETURNING *;
+
+-- name: SetCoachWiseIdentityVerified :one
+-- 運営が、海外コーチの Wise 口座の登録名を確認した印を付ける・外す（本体 #1155）。
+-- verified が true なら現在時刻、false なら NULL。コーチ本人には変更手段を作らない。
+UPDATE coach_profiles
+SET wise_identity_verified_at = CASE WHEN sqlc.arg(verified)::bool THEN now() ELSE NULL END,
     updated_at = now()
 WHERE profile_id = sqlc.arg(profile_id)
 RETURNING *;

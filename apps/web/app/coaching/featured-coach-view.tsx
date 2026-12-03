@@ -7,7 +7,7 @@ import { CoachAvatar } from "@/components/coach-photo";
 import { PageLoading } from "@/components/page-loading";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { coachDisplayText } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerifiedText } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { markLinkPending } from "@/lib/pending-link";
@@ -196,6 +196,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
   const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
   const hitokoto = coachDisplayText(coach.hitokoto, coach.hitokoto_en);
   const events = coach.events.map((event) => coachEventLabels[event]).join(L("・"));
+  const identityText = coachIdentityVerifiedText(coach.identity_verifier);
 
   return (
     <section aria-labelledby={headingID} className="space-y-3 text-sm">
@@ -207,6 +208,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           ))}
           {events ? <li className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{L("対応種目 {v0}", { v0: events })}</li> : null}
         </ul>
+        {/* 本人確認の担い手（本体 #1155）。確認できているコーチだけに1行で出す。 */}
+        {identityText ? <p data-testid="coach-identity-verified" className="text-center text-xs text-emerald-300">{identityText}</p> : null}
       </div>
       <h2 id={headingID} className="text-lg font-bold">{name ? L("{v0}コーチについて", { v0: name }) : L("コーチについて")}</h2>
       {hitokoto ? <p className="whitespace-pre-wrap break-words text-slate-100">{hitokoto}</p> : null}

@@ -173,31 +173,32 @@ type CoachPriceApplication struct {
 }
 
 type CoachProfile struct {
-	ProfileID       uuid.UUID  `json:"profile_id"`
-	Tier            string     `json:"tier"`
-	Events          []string   `json:"events"`
-	BestRecord      string     `json:"best_record"`
-	Achievements    string     `json:"achievements"`
-	Years           int16      `json:"years"`
-	Status          string     `json:"status"`
-	AppliedAt       time.Time  `json:"applied_at"`
-	ReviewedAt      *time.Time `json:"reviewed_at"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
-	OnDuty          bool       `json:"on_duty"`
-	DailyCap        int16      `json:"daily_cap"`
-	LastOfferedAt   *time.Time `json:"last_offered_at"`
-	RatingResetAt   *time.Time `json:"rating_reset_at"`
-	PhotoPublicID   *string    `json:"photo_public_id"`
-	PledgedAt       *time.Time `json:"pledged_at"`
-	PledgeVersion   *int16     `json:"pledge_version"`
-	StripeAccountID *string    `json:"stripe_account_id"`
-	PayoutsEnabled  bool       `json:"payouts_enabled"`
-	ServiceTypes    []string   `json:"service_types"`
-	SnsUrls         []string   `json:"sns_urls"`
-	Name            string     `json:"name"`
-	Hitokoto        string     `json:"hitokoto"`
-	CountryCode     string     `json:"country_code"`
+	ProfileID              uuid.UUID  `json:"profile_id"`
+	Tier                   string     `json:"tier"`
+	Events                 []string   `json:"events"`
+	BestRecord             string     `json:"best_record"`
+	Achievements           string     `json:"achievements"`
+	Years                  int16      `json:"years"`
+	Status                 string     `json:"status"`
+	AppliedAt              time.Time  `json:"applied_at"`
+	ReviewedAt             *time.Time `json:"reviewed_at"`
+	CreatedAt              time.Time  `json:"created_at"`
+	UpdatedAt              time.Time  `json:"updated_at"`
+	OnDuty                 bool       `json:"on_duty"`
+	DailyCap               int16      `json:"daily_cap"`
+	LastOfferedAt          *time.Time `json:"last_offered_at"`
+	RatingResetAt          *time.Time `json:"rating_reset_at"`
+	PhotoPublicID          *string    `json:"photo_public_id"`
+	PledgedAt              *time.Time `json:"pledged_at"`
+	PledgeVersion          *int16     `json:"pledge_version"`
+	StripeAccountID        *string    `json:"stripe_account_id"`
+	PayoutsEnabled         bool       `json:"payouts_enabled"`
+	ServiceTypes           []string   `json:"service_types"`
+	SnsUrls                []string   `json:"sns_urls"`
+	Name                   string     `json:"name"`
+	Hitokoto               string     `json:"hitokoto"`
+	CountryCode            string     `json:"country_code"`
+	WiseIdentityVerifiedAt *time.Time `json:"wise_identity_verified_at"`
 }
 
 type CoachProfileTranslation struct {

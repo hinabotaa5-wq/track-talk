@@ -297,3 +297,51 @@ it("一覧カードと詳細の単発の価格は、コーチの有効価格を�
   expect(container.textContent).toContain("2,500円");
   expect(container.textContent).not.toContain("1,000円");
 });
+
+// 本人確認済みの表示（本体 #1155）。詳細は種目チップの下に担い手名つきの1行、一覧カードは「本人確認済み」バッジ。未確認には何も出さない。
+it.each([
+  ["stripe", "Stripe による本人確認が完了しています"],
+  ["wise", "Wise による本人確認が完了しています"],
+] as const)("詳細は identity_verifier=%s のとき種目チップ列の下に確認文言を出す", async (verifier, text) => {
+  apiFetch.mockResolvedValue({ ...coach, identity_verifier: verifier });
+  await act(async () => root.render(<CoachDetailPage />));
+  const line = container.querySelector('[data-testid="coach-identity-verified"]');
+  expect(line?.textContent).toBe(text);
+  expect(container.querySelector('ul[aria-label="担当種目"]')?.nextElementSibling).toBe(line);
+});
+
+it.each([["null", null], ["undefined", undefined]] as const)("詳細は identity_verifier が %s なら確認文言を出さない", async (_, verifier) => {
+  apiFetch.mockResolvedValue({ ...coach, identity_verifier: verifier });
+  await act(async () => root.render(<CoachDetailPage />));
+  expect(container.querySelector('[data-testid="coach-identity-verified"]')).toBeNull();
+  expect(container.textContent).not.toContain("本人確認");
+});
+
+it("一覧カードは確認済みのコーチにだけ、受付状態の下・価格の上に「本人確認済み」を出す", async () => {
+  apiFetch.mockResolvedValue({ coaches: [
+    { ...coach, identity_verifier: "stripe", review_price_yen: 1000 },
+    { ...coach, id: "coach-2", nickname: "海外コーチ", identity_verifier: "wise", review_price_yen: 1000 },
+    { ...coach, id: "coach-3", nickname: "未確認コーチ", identity_verifier: null, review_price_yen: 1000 },
+    { ...coach, id: "coach-4", nickname: "古いAPIコーチ", review_price_yen: 1000 },
+  ] });
+  await act(async () => root.render(<CoachList />));
+  const cards = [...container.querySelectorAll("ul > li")];
+  const badges = cards.map((card) => card.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent ?? null);
+  expect(badges).toEqual(["本人確認済み", "本人確認済み", null, null]);
+  const badge = cards[0].querySelector('[data-testid="coach-identity-verified-badge"]');
+  expect(badge?.previousElementSibling?.textContent).toBe("受付中");
+  expect(badge?.nextElementSibling?.textContent).toContain("1,000");
+});
+
+it("英語表示では一覧バッジと詳細の確認文言を英語で出す", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, identity_verifier: "stripe" }] });
+  await act(async () => root.render(<CoachList />));
+  expect(container.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent).toBe("Identity verified");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  apiFetch.mockResolvedValue({ ...coach, identity_verifier: "stripe" });
+  await act(async () => root.render(<CoachDetailPage />));
+  expect(container.querySelector('[data-testid="coach-identity-verified"]')?.textContent).toBe("Identity verification completed by Stripe");
+});

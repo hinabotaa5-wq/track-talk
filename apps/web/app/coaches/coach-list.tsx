@@ -8,7 +8,7 @@ import { apiFetch } from "@/lib/api";
 import { rememberCoachDetailPreview } from "@/lib/coach-detail-preview";
 import { formatDisplayPrice } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
-import { coachDisplayText, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerified, countryFlagEmoji } from "@/lib/coach-display";
 import type { PublicCoach } from "@/lib/types";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -73,6 +73,8 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
                   <p className="text-xs text-slate-200">{c.events.map((e) => coachEventLabels[e]).join(L("、"))}</p>
                   {/* 1回プランの受付状態（本体 #932）。受付停止中も一覧から外さず、表示だけで区別する。 */}
                   <p className={`text-xs font-bold ${c.on_duty ? "text-blue-400" : "text-red-400"}`}>{c.on_duty ? L("受付中") : L("受付停止中")}</p>
+                  {/* 本人確認済みのバッジ（本体 #1155）。未確認のコーチには何も出さない。 */}
+                  {coachIdentityVerified(c.identity_verifier) ? <p data-testid="coach-identity-verified-badge" className="text-xs font-bold text-emerald-300">{L("本人確認済み")}</p> : null}
                   {price ? <p className="font-semibold text-blue-300">{price}</p> : null}
                 </div>
               </Link>

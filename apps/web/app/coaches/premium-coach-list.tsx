@@ -6,7 +6,7 @@ import { CoachAvatar } from "@/components/coach-photo";
 import { apiFetch } from "@/lib/api";
 import { formatDisplayPrice } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
-import { coachDisplayText, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerified, countryFlagEmoji } from "@/lib/coach-display";
 import { maxPremiumVideos, premiumKindLabels, premiumKinds, premiumRequestHref } from "@/lib/premium";
 import type { PublicCoach } from "@/lib/types";
 import Link from "next/link";
@@ -64,6 +64,8 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
                   </p>
                   <p className="text-xs text-slate-200">{c.events.map((e) => coachEventLabels[e]).join(L("、"))}</p>
                   <p className={`text-xs font-bold ${c.on_duty ? "text-blue-400" : "text-red-400"}`}>{c.on_duty ? L("受付中") : L("受付停止中")}</p>
+                  {/* 本人確認済みのバッジ（本体 #1155）。未確認のコーチには何も出さない。 */}
+                  {coachIdentityVerified(c.identity_verifier) ? <p data-testid="coach-identity-verified-badge" className="text-xs font-bold text-emerald-300">{L("本人確認済み")}</p> : null}
                   <p className="font-semibold text-blue-300">{formatDisplayPrice(c.premium_price_yen ?? 0)}</p>
                 </div>
               </>

@@ -14,7 +14,7 @@ import { coachingServiceLabels } from "@/lib/coaching-plan";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { couponCount, ticketKindCounts, type TicketKind, type TicketSummary } from "@/lib/coaching-tickets";
 import { reviewPriceYen } from "@/lib/review-pricing";
-import { coachDisplayText } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerifiedText } from "@/lib/coach-display";
 import type { PublicCoach } from "@/lib/types";
 import { CreditCard, Gift, Ticket, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
@@ -113,6 +113,7 @@ function CoachDetail({ id, context }: { id: string; context: PlanContext }) {
 
   const displayName = coach ? coachDisplayText(coach.nickname, coach.nickname_en) : null;
   const displayBestRecord = coach ? coachDisplayText(coach.best_record, coach.best_record_en) : null;
+  const identityText = coach ? coachIdentityVerifiedText(coach.identity_verifier) : null;
   const displayAchievements = coach ? coachDisplayText(coach.achievements, coach.achievements_en) : null;
   const displayHitokoto = coach ? coachDisplayText(coach.hitokoto, coach.hitokoto_en) : null;
   const achievementLines = displayAchievements ? displayAchievements.split("\n").map((line) => line.trim()).filter(Boolean) : [];
@@ -154,6 +155,8 @@ function CoachDetail({ id, context }: { id: string; context: PlanContext }) {
               {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
                 {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
               </ul> : null}
+              {/* 本人確認の担い手（本体 #1155）。確認できているコーチだけに1行で出す。 */}
+              {identityText ? <p data-testid="coach-identity-verified" className="text-xs text-emerald-300">{identityText}</p> : null}
             </div>
           </div>
           <dl className="space-y-4">

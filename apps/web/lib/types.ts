@@ -1000,6 +1000,8 @@ export type PublicCoach = {
   review_price_yen?: number;
   // プレミアムの価格（本体 #1053）。価格がないコーチは null で、プレミアムタブに出ない。
   premium_price_yen?: number | null;
+  // 本人確認の担い手（本体 #1155）。国内＝Stripe の口座手続き完了、海外＝運営が Wise の登録名を確認済み。未確認は null。古い API では無い。
+  identity_verifier?: "stripe" | "wise" | null;
   // コーチ詳細にだけ入る、いま有効な追加項目のタイトル（原文のまま）と見本動画（本体 #1086）。一覧には無い。
   offer_items?: string[];
   demo_videos?: import("./coach-offer").CoachDemoVideo[];
