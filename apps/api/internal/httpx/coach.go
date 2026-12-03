@@ -102,6 +102,8 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"pledged": pledged(c), "pledged_current": pledgedCurrent(c), "pledge_version": c.PledgeVersion,
 		// 報酬の受け取り口座（Stripe）の登録が済み、受付やパーソナル指導の承諾ができるか。
 		"payouts_ready": s.payoutsReady(c),
+		// 運営が Wise 口座の登録名を確認した時刻（本体 #1155）。未確認は null。運営が設定状態を読み戻すために返す。
+		"wise_identity_verified_at": c.WiseIdentityVerifiedAt,
 	}
 }
 
@@ -638,6 +640,41 @@ func (s *Server) setCoachCountry(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
 }
 
+type coachWiseIdentityReq struct {
+	Verified *bool `json:"verified"`
+}
+
+// setCoachWiseIdentity は、運営が海外コーチの Wise 口座の登録名を確認した印を付ける・外す（本体 #1155）。
+// 印は買い手側の「本人確認済み」表示だけに使い、公開ゲートには使わない。運営のみ。コーチ本人には変更手段を作らない。
+func (s *Server) setCoachWiseIdentity(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := parseUUIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var req coachWiseIdentityReq
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	if req.Verified == nil {
+		FieldError(w, map[string]string{"verified": "true か false を指定してください"})
+		return
+	}
+	c, err := s.q.SetCoachWiseIdentityVerified(r.Context(), db.SetCoachWiseIdentityVerifiedParams{Verified: *req.Verified, ProfileID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+}
+
 func (s *Server) suspendCoach(w http.ResponseWriter, r *http.Request) {
 	s.setCoachSuspended(w, r, true)
 }
@@ -934,7 +971,21 @@ func (s *Server) publicCoachJSON(c db.ListPublicCoachesRow, plans []map[string]a
 		"country_code": c.CountryCode,
 		// パーソナル指導のプラン。安い順。
 		"plans": nonNilPlans(plans),
+		// 買い手側の「本人確認済み」表示の担い手（本体 #1155）。"stripe" / "wise" / null。キーは常に出す。
+		"identity_verifier": publicIdentityVerifier(c),
 	}
+}
+
+// publicIdentityVerifier は、コーチの本人確認の担い手を返す（本体 #1155）。優先順位は固定：
+// Stripe の口座手続きが済んでいれば "stripe"、そうでなく運営が Wise の登録名を確認済みなら "wise"、どちらでもなければ nil。
+func publicIdentityVerifier(c db.ListPublicCoachesRow) any {
+	if c.StripeAccountID != nil && c.PayoutsEnabled {
+		return "stripe"
+	}
+	if c.WiseIdentityVerifiedAt != nil {
+		return "wise"
+	}
+	return nil
 }
 
 func nonNilPlans(p []map[string]any) []map[string]any {

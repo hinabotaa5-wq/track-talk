@@ -520,3 +520,33 @@ it("W8：スライドの文言は英語辞書にあり、英語表示で英語�
   expect(scroller().getAttribute("aria-label")).toBe(en["コーチのプロフィール"]);
   expect(dots().map((dot) => dot.getAttribute("aria-label"))).toEqual(["Show coach 1", "Show coach 2"]);
 });
+
+// 本人確認の担い手の1行（本体 #1155）。チップ列の直下に、見出しなしで1行だけ出す。未確認・古い API では出さない。
+it.each([
+  ["stripe", "Stripe による本人確認が完了しています"],
+  ["wise", "Wise による本人確認が完了しています"],
+] as const)("identity_verifier=%s のとき、チップ列の直下に確認文言の1行を出す", async (verifier, text) => {
+  apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
+  await render();
+  const line = container.querySelector('[data-testid="coach-identity-verified"]');
+  expect(line?.textContent).toBe(text);
+  const chips = container.querySelector('ul[aria-label="記録と対応種目"]');
+  expect(chips?.nextElementSibling).toBe(line);
+  expect(container.textContent).not.toContain("本人確認済み：");
+  expect(container.textContent).not.toContain("Instagram による");
+});
+
+it.each([["null", null], ["undefined", undefined]] as const)("identity_verifier が %s のときは何も出さない", async (_, verifier) => {
+  apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
+  await render();
+  expect(container.querySelector('[data-testid="coach-identity-verified"]')).toBeNull();
+  expect(container.textContent).not.toContain("本人確認");
+});
+
+it("英語表示では確認文言を英語で出す", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: "wise" }));
+  await render();
+  expect(container.querySelector('[data-testid="coach-identity-verified"]')?.textContent).toBe("Identity verification completed by Wise");
+});
