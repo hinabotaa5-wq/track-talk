@@ -575,3 +575,89 @@ it("プレミアム：グループごとに動画と意識・目的・レース�
   expect(text.indexOf("練習の回答")).toBeLessThan(text.indexOf("全体のまとめ"));
   expect(article.querySelector('[data-testid="premium-summary"]')?.textContent).toContain("まとめ");
 });
+
+// 本体 #1153：コーチの添削回答では、自分のレッスンや公開している SNS への案内は警告なしで送れる。私的な誘導は初回だけ警告で止める。
+async function fillStandard(text: string) {
+  const areas = [...responseForm().querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "腕振りが良い");
+  await fillTextarea(areas[1], "接地を直す");
+  await fillTextarea(areas[2], "もも上げ");
+  await fillTextarea(areas[3], text);
+}
+
+const newContactNote = "URL・メールアドレス・電話番号・SNS の ID など、連絡先そのものは書けません。自分のレッスンや、公開している SNS・ホームページへの案内はできます。リンクはプロフィールに登録したものが、回答と一緒に表示されます。";
+
+it("#1153 スタンダード：公開先への案内文は警告なしで送れ、新しい注意文が出る", async () => {
+  const posts: string[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      posts.push(options.body ?? "");
+      return responded;
+    }
+    return base;
+  });
+  await renderPage();
+  expect(responseForm().textContent).toContain(newContactNote);
+  await fillStandard("個人レッスンもやっています。Instagramで練習動画を公開しています。プロフィールのリンクを見てください");
+  await act(async () => submitButton("返答を送る").click());
+  expect(posts).toHaveLength(1);
+  expect(JSON.parse(posts[0]).hitokoto).toContain("個人レッスンもやっています");
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("#1153 スタンダード：私的な誘導は初回だけ警告で止め、同じ文でもう一度押すと送る", async () => {
+  const posts: string[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      posts.push(options.body ?? "");
+      return responded;
+    }
+    return base;
+  });
+  await renderPage();
+  await fillStandard("続きは LINE交換しましょう");
+  await act(async () => submitButton("返答を送る").click());
+  expect(posts).toHaveLength(0);
+  const alert = container.querySelector('[role="alert"]')?.textContent ?? "";
+  expect(alert).toContain("外で個別に連絡を取り合うように読める言葉が入っています。");
+  expect(alert).not.toContain("外の連絡手段へ誘うように読める言葉");
+  await act(async () => submitButton("返答を送る").click());
+  expect(posts).toHaveLength(1);
+});
+
+it("#1153 en：注意文と警告文が英語で出る", async () => {
+  localeState.value = "en";
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    return base;
+  });
+  await renderPage();
+  expect(container.textContent).toContain("You may mention your own lessons and your public social media or website");
+});
+
+it("#1153 プレミアム：新しい注意文が出て、公開先の案内は警告なし・私的な誘導は初回だけ警告", async () => {
+  const sent: unknown[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      sent.push(JSON.parse(options.body ?? "{}"));
+      return { ...premiumRequest, status: "returned", response: { ...responded.response, summary: "まとめ", sections: [] } };
+    }
+    return premiumRequest;
+  });
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+  expect(form.textContent).toContain(newContactNote);
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "レースの回答");
+  await fillTextarea(areas[1], "練習の回答");
+  await fillTextarea(areas[2], "DMください");
+  await act(async () => submitButton("回答を送る").click());
+  expect(sent).toHaveLength(0);
+  expect(form.querySelector('[role="alert"]')?.textContent).toContain("外で個別に連絡を取り合うように読める言葉が入っています。");
+  await fillTextarea(areas[2], "個別指導も受け付けています。TikTok でもドリルを出しています");
+  await act(async () => submitButton("回答を送る").click());
+  expect(sent).toHaveLength(1);
+});

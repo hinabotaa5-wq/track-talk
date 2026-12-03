@@ -12,8 +12,9 @@ import (
 // terms-2026-11-26b: 本体 #1058（価格申請制に合わせ、料金・報酬の一律価格の文言を改める）。同日の terms-2026-11-26 と区別するため枝番にする。
 // terms-2026-11-27・privacy-2026-11-27: 本体 #1091（添削項目・見本動画 #1086 に合わせ、回答の内容・見本動画の扱いと保管の文言を改める）。
 // terms-2026-11-28: 本体 #1114（利用規約プレミアム条文追加）の版上げ追随（本 Issue）。#1114 では版が上がっていなかったため、条文追加日（2026-11-28）の版とする。
+// terms-2026-12-03: 本体 #1153（第6条第8項：コーチが添削の回答で自分のレッスンや公開している SNS・ホームページを案内できる、私的な連絡先の交換は禁止のまま）。
 const (
-	termsDocumentVersion      = "terms-2026-11-28"
+	termsDocumentVersion      = "terms-2026-12-03"
 	guidelinesDocumentVersion = "guidelines-2026-11-25"
 	privacyDocumentVersion    = "privacy-2026-11-27"
 	// Provisional retention approved in #953; replace here after legal confirmation.

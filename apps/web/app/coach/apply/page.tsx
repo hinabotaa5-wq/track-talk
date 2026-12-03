@@ -215,7 +215,7 @@ export default function CoachApplyPage() {
       {editable ? (
         <form onSubmit={onSubmit} className="space-y-5">
           <p className="text-sm text-slate-200">{L("コーチの仕事内容や報酬など、コーチ機能の詳細は")}<Link href="/coach/about" replace className="text-blue-300 underline">{L("コーチ機能について")}</Link>{L("で確認できます。")}</p>
-          <p className="text-sm text-slate-200">{L("TrackTalk で知り合った選手を LINE・SNS など外の連絡手段へ誘うこと、連絡先を交換すること、TrackTalk を通さずに直接取引することは禁止されています。")}</p>
+          <p className="text-sm text-slate-200">{L("TrackTalk で知り合った選手と、個人の連絡先（LINE の ID・メールアドレス・電話番号など）を交換することや、TrackTalk を通さずに同じ内容の指導を直接取引することは禁止されています。自分のレッスンや、公開している SNS・ホームページへの案内は、添削の回答やプロフィールからできます。")}</p>
           <label className="block space-y-1 text-sm">
             <span className="font-semibold">{L("名前")}</span>
             <Input value={draft.name} maxLength={80} autoComplete="name" required

@@ -699,3 +699,30 @@ func TestReviewCoachMissingProfile(t *testing.T) {
 		t.Fatalf("coach without profile %s", rec.Body.String())
 	}
 }
+
+// 本体 #1153：公開先の案内（自分のレッスン・公開 SNS の言及）は送れる。連絡先そのもの（URL・ドメイン・メール・電話・@ID）は
+// 公開先の案内文と一緒でも、従来どおり送信できない（警告の線引きだけを変え、ハードブロックは変えない）。
+func TestReviewResponsePublicReferralKeepsContactBlock(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setup(t)
+	tadmin := adminToken(t, h)
+	_, tc := onDutyCoach(t, h, tadmin)
+	_, tu := demoRequester(t, h, tadmin)
+	id := acceptedReview(t, h, tadmin, tc, tu)
+	post := func(body map[string]any) *httptest.ResponseRecorder {
+		t.Helper()
+		return doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, body)
+	}
+	for _, c := range []string{"https://instagram.com/coach_tt", "coach.jp", "coach@example.com", "090-1234-5678", "@coach_tt"} {
+		bad := responseBody()
+		bad["hitokoto"] = "個人レッスンもやっています。" + c
+		if rec := post(bad); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"hitokoto"`) {
+			t.Fatalf("contact %q: %d %s", c, rec.Code, rec.Body.String())
+		}
+	}
+	ok := responseBody()
+	ok["hitokoto"] = "個人レッスンもやっています。Instagramで練習動画を公開しています。プロフィールのリンクを見てください"
+	if rec := post(ok); rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
+		t.Fatalf("public referral %d %s", rec.Code, rec.Body.String())
+	}
+}

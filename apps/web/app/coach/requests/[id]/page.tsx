@@ -1,6 +1,7 @@
 "use client";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
+import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
 import { WorkOrderView } from "@/components/work-order-terms";
 import { PageLoading } from "@/components/page-loading";
 
@@ -38,6 +39,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 const maxBytes = 100 * 1024 * 1024;
 
+// コーチの添削回答は、自分のレッスンや公開している SNS・ホームページへの案内を警告しない。私的な誘導だけ初回に止める（本体 #1153）。
+const coachResponseGuard = { detect: looksLikePrivateSolicitation, warningText: coachResponseWarningText };
+
 function Field({
   label,
   value,
@@ -71,7 +75,7 @@ function fieldErrors(err: unknown, locale: Locale): Record<string, string> {
 
 function ResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
   const [good, setGood] = useState("");
-  const guard = useSolicitationGuard();
+  const guard = useSolicitationGuard(coachResponseGuard);
   const [fix1, setFix1] = useState("");
   const [drill, setDrill] = useState("");
   const [hitokoto, setHitokoto] = useState("");
@@ -183,7 +187,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
 // 根拠はグループ名（テーマ名）で引用する（依頼内容のグループ表示がそのまま引用になる）。
 function PremiumResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
   const groups = request.premium_groups ?? [];
-  const guard = useSolicitationGuard();
+  const guard = useSolicitationGuard(coachResponseGuard);
   const [summary, setSummary] = useState("");
   const [sections, setSections] = useState<Record<number, string>>({});
   const [file, setFile] = useState<File | null>(null);
