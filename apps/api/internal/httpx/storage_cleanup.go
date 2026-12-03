@@ -136,6 +136,7 @@ const storedMediaInUse = `SELECT
  OR EXISTS(SELECT 1 FROM recruitment_photos rp JOIN posts p ON p.id=rp.post_id WHERE rp.cloudinary_public_id=$1 AND p.deleted_at IS NULL)
  OR EXISTS(SELECT 1 FROM coach_profiles WHERE photo_public_id=$1)
  OR EXISTS(SELECT 1 FROM review_requests WHERE video_public_id=$1)
+ OR EXISTS(SELECT 1 FROM review_request_videos WHERE video_public_id=$1)
  OR EXISTS(SELECT 1 FROM review_responses WHERE demo_video_public_id=$1)
  OR EXISTS(SELECT 1 FROM coaching_messages WHERE video_public_id=$1)
  OR EXISTS(SELECT 1 FROM coaching_consultations WHERE video_public_id=$1 OR answer_video_public_id=$1)
@@ -164,12 +165,21 @@ func (s *Server) retireUnusedAsset(ctx context.Context, id string) (bool, error)
 	if _, err = tx.Exec(ctx, `INSERT INTO cloudinary_retirements(public_id) VALUES($1) ON CONFLICT DO NOTHING`, id); err != nil {
 		return false, err
 	}
+	// 回収が確定した資産は二度と紐づけられないので、署名の発行記録も同じトランザクションで消す。
+	if _, err = tx.Exec(ctx, `DELETE FROM cloudinary_uploads WHERE public_id=$1`, id); err != nil {
+		return false, err
+	}
 	// 削除に失敗しても再利用は禁止したままにし、翌日の一覧から削除を再試行する。
 	return true, tx.Commit(ctx)
 }
 
 func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) (int, error) {
 	deleted := 0
+	// 回収済み（cloudinary_retirements に記録済み）なのに残っている発行記録を消す。
+	// まだ実在し未紐づけのアップロードは retirements に無いので消えない（所有確認と申込時の確認が使う）。
+	if _, err := s.pool.Exec(ctx, `DELETE FROM cloudinary_uploads u USING cloudinary_retirements r WHERE u.public_id=r.public_id`); err != nil {
+		return deleted, err
+	}
 	for _, kind := range []struct{ resource, delivery string }{{"image", "upload"}, {"video", "upload"}, {"video", cloudinary.CoachingVideoType}} {
 		cursor := ""
 		seen := map[string]bool{}

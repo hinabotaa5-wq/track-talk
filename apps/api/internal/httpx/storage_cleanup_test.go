@@ -240,3 +240,74 @@ func TestStorageCleanupDocumentConsents(t *testing.T) {
 		t.Fatalf("cleanup %d %s %v", rec.Code, rec.Body.String(), err)
 	}
 }
+
+// プレミアムの動画（review_request_videos にだけ入る）は使用中として回収しない（本体 #1151 gap-2）。
+// 回収が確定した public_id の発行記録は消し、実在する未紐づけアップロードの発行記録は残す（gap-1）。
+func TestStorageCleanupProtectsPremiumVideosAndDropsRetiredUploadRecords(t *testing.T) {
+	now := time.Now()
+	premiumVideo, orphan, recent, backlog := coachingVideoID(), coachingVideoID(), coachingVideoID(), coachingVideoID()
+	var mu sync.Mutex
+	var deleted []string
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			mu.Lock()
+			defer mu.Unlock()
+			id := r.URL.Query().Get("public_ids[]")
+			deleted = append(deleted, id)
+			json.NewEncoder(w).Encode(map[string]any{"deleted": map[string]string{id: "deleted"}})
+			return
+		}
+		assets := []cloudinary.StoredAsset{}
+		if strings.HasSuffix(r.URL.Path, "/video/"+cloudinary.CoachingVideoType) {
+			for _, id := range []string{premiumVideo, orphan} {
+				assets = append(assets, cloudinary.StoredAsset{PublicID: id, CreatedAt: now.Add(-8 * 24 * time.Hour)})
+			}
+			assets = append(assets, cloudinary.StoredAsset{PublicID: recent, CreatedAt: now.Add(-6 * 24 * time.Hour)})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"resources": assets})
+	}))
+	defer cloud.Close()
+	h := setupConfig(t, func(c *config.Config) {
+		c.StorageCleanupSecret = "storage-secret"
+		c.CloudName = "demo"
+		c.CloudAPIKey = "key"
+		c.CloudAPISecret = "secret"
+		c.CloudAPIBase = cloud.URL
+	})
+	requester, coach, request := uuid.New(), uuid.New(), uuid.New()
+	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,$2),($3,$4)`, requester, requester.String()[:8], coach, coach.String()[:8])
+	execSQLArgs(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, returned_at, plan)
+		VALUES ($1, $2, 'coach', '100m', '{}', NULL, 'returned', now(), $3, now(), 'premium')`, request, requester, coach)
+	execSQLArgs(t, `INSERT INTO review_request_video_groups (request_id, position, kind, title) VALUES ($1, 1, 'race', 'レース全体')`, request)
+	execSQLArgs(t, `INSERT INTO review_request_videos (request_id, position, group_position, video_public_id) VALUES ($1, 1, 1, $2)`, request, premiumVideo)
+	for _, id := range []string{premiumVideo, orphan, recent, backlog} {
+		execSQLArgs(t, `INSERT INTO cloudinary_uploads(public_id, owner_id) VALUES($1, $2)`, id, requester)
+	}
+	// 以前の回収で実資産は消えたが、発行記録だけが残っている分。
+	execSQLArgs(t, `INSERT INTO cloudinary_retirements(public_id) VALUES($1)`, backlog)
+
+	if w := cleanupRequest(h, "storage-secret"); w.Code != 200 {
+		t.Fatalf("cleanup %d %s", w.Code, w.Body.String())
+	}
+	mu.Lock()
+	got := append([]string(nil), deleted...)
+	mu.Unlock()
+	if len(got) != 1 || got[0] != orphan {
+		t.Fatalf("deleted %v, want only %s", got, orphan)
+	}
+	var retired bool
+	queryRowArgs(t, `SELECT EXISTS(SELECT 1 FROM cloudinary_retirements WHERE public_id=$1)`, []any{premiumVideo}, &retired)
+	if retired {
+		t.Fatal("premium video retired")
+	}
+	for _, c := range []struct {
+		id   string
+		want bool
+	}{{premiumVideo, true}, {recent, true}, {orphan, false}, {backlog, false}} {
+		var exists bool
+		queryRowArgs(t, `SELECT EXISTS(SELECT 1 FROM cloudinary_uploads WHERE public_id=$1)`, []any{c.id}, &exists)
+		if exists != c.want {
+			t.Fatalf("upload record %s exists=%v, want %v", c.id, exists, c.want)
+		}
+	}
+}
