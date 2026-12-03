@@ -436,7 +436,7 @@ export const en: Readonly<Record<string, string>> = {
   "都道府県を選んでください": "Please choose a prefecture",
   "同意を記録できませんでした。時間をおいてもう一度お試しください。": "Couldn't record your consent. Please wait a moment and try again.",
   "利用にあたっての同意": "Consent to use the service",
-  "TrackTalk を利用する前に、以下の内容を確認してください。海外への個人情報提供の詳細は、プライバシーポリシー第7条に記載しています。": "Before using TrackTalk, please review the following. Details on providing personal information overseas are in Article 7 of the Privacy Policy.",
+  "TrackTalk を利用する前に、以下の内容を確認してください。": "Before using TrackTalk, please review the following.",
   "同意して続ける": "Agree and continue",
   "同意しない場合は、TrackTalk を使い続けられません。": "If you don't agree, you can't keep using TrackTalk. ",
   "退会の手続き": "Delete your account",

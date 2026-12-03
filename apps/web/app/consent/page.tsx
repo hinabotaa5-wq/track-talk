@@ -47,7 +47,7 @@ function ConsentForm() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">{L("利用にあたっての同意")}</h1>
-      <p className="text-sm leading-7 text-slate-300">{L("TrackTalk を利用する前に、以下の内容を確認してください。海外への個人情報提供の詳細は、プライバシーポリシー第7条に記載しています。")}</p>
+      <p className="text-sm leading-7 text-slate-300">{L("TrackTalk を利用する前に、以下の内容を確認してください。")}</p>
       <label className="flex cursor-pointer items-start gap-2 text-sm">
         <input
           type="checkbox"
