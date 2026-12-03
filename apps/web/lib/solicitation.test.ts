@@ -43,10 +43,42 @@ const coachPrivateWarned = [
   "直接指導しますよ",
   "個別に連絡します",
   "ほかで会いましょう",
+  "インスタのメッセージ機能で相談してね",
+];
+
+// 本体 #1160：言い換え（助詞の違い・間に短い語を挟む形・SNS での相談）でも私的な誘導として警告する。
+// API の contact_test.go の TestLooksLikePrivateSolicitation と同じ例（W16〜W21）。
+const coachPrivateRephrased = [
+  "インスタまで連絡ください",
+  "Instagramにてご連絡ください",
+  "インスタでお話ししましょう",
+  "インスタで気軽にメッセージください",
+  "ツイッターでつながりましょう",
+  "インスタ見てフォローして、そこで相談受けます",
+];
+
+// 本体 #1160：見えない文字（Cf・Me・異体字セレクタ）を挟んでも Go と同じく警告する。
+// API の contact_test.go の TestLooksLikePrivateSolicitation と同じ例（N1〜N9）。
+const invisibleWarned = [
+  "L\u{AD}INE交換しましょう",
+  "D\u{AD}Mください",
+  "連\u{AD}絡先を教えて",
+  "直\u{2061}接連絡して",
+  "L\u{202E}INE交換",
+  "インスタ\u{AD}で連絡ください",
+  "D\u{200B}Mください",
+  "LINE\u{FE0F}交換しましょう",
+  "D\u{20E3}Mください",
+];
+
+// 本体 #1160：公開アカウントへのフォローのお願いや、別の文での公開コメント欄の案内は警告しない（A10・A11）。
+const coachReferralAllowedMore = [
+  "インスタでフォローをお願いします",
+  "Instagramで練習動画を公開しています。質問はコメント欄で受け付けています",
 ];
 
 it("コーチ回答：公開先への案内は警告しない（既存の全面警告では引っかかる）", () => {
-  for (const s of coachReferralAllowed) {
+  for (const s of [...coachReferralAllowed, ...coachReferralAllowedMore]) {
     expect(looksLikePrivateSolicitation(s), s).toBe(false);
     expect(looksLikeContact(s), s).toBe(false);
   }
@@ -56,8 +88,16 @@ it("コーチ回答：公開先への案内は警告しない（既存の全面�
 });
 
 it("コーチ回答：私的な誘導は引き続き警告する（連絡先そのものではないので送信は止めない）", () => {
-  for (const s of coachPrivateWarned) {
+  for (const s of [...coachPrivateWarned, ...coachPrivateRephrased]) {
     expect(looksLikePrivateSolicitation(s), s).toBe(true);
+    expect(looksLikeContact(s), s).toBe(false);
+  }
+});
+
+it("見えない文字を挟んでも、コーチ回答・全面警告の両方で警告する（Go の normalizeForContact と同じ正規化）", () => {
+  for (const s of invisibleWarned) {
+    expect(looksLikePrivateSolicitation(s), s).toBe(true);
+    expect(looksLikeSolicitation(s), s).toBe(true);
     expect(looksLikeContact(s), s).toBe(false);
   }
 });
