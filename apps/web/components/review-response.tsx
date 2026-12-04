@@ -1,5 +1,5 @@
 import { L } from "@/lib/i18n";
-import { coachText, coachTexts, originalTextClass } from "@/lib/coaching-display";
+import { athleteText, coachText, coachTexts, originalTextClass } from "@/lib/coaching-display";
 import { clarifyReasonLabels } from "@/lib/review";
 import type { ReviewResponse } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
@@ -100,18 +100,38 @@ export function ReviewResponseView({ response, viewer = "requester", coach }: { 
           <video src={response.demo_video_url} controls playsInline preload="metadata" className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-lg bg-black" />
         </DocSection>
       ) : null}
-      {response.clarify_reason ? (
-        <DocSection title={L("確認質問（{v0}）", { v0: clarifyReasonLabels[response.clarify_reason] })} tone="text-slate-300">
-          {response.clarify_body ? <p className="whitespace-pre-wrap text-slate-100">{response.clarify_body}</p> : null}
-          {response.clarification ? (
-            <>
-              <h4 className="pt-1 text-xs font-semibold text-slate-300">{L("補足（「{v0}」への答え）", { v0: clarifyReasonLabels[response.clarify_reason] })}</h4>
-              <p className="whitespace-pre-wrap text-slate-100">{response.clarification}</p>
-            </>
-          ) : null}
-        </DocSection>
+      {/* 返却後の無料の確認質問と補足（本体 #1181）。新しい質問は自由記述だけで理由が無く、見出しは「確認質問」だけ。
+          廃止前に保存された理由付きの質問は、従来どおり「確認質問（理由）」で出す。
+          海外コーチのペアでは、質問（選手が書く）は英訳、補足（コーチが書く）は和訳を主に、原文を直下に併記する。 */}
+      {response.clarify_requested_at || response.clarify_reason || response.clarify_body ? (
+        <ClarifySection response={response} viewer={viewer} />
       ) : null}
     </article>
+  );
+}
+
+function ClarifySection({ response, viewer }: { response: Extract<ReviewResponse, { hidden: false }>; viewer: "requester" | "coach" }) {
+  const reason = response.clarify_reason ? clarifyReasonLabels[response.clarify_reason] : null;
+  const question = athleteText(response.clarify_body ?? "", response.clarify_body_en, { mine: viewer === "requester" });
+  const answer = coachText(response.clarification ?? "", response.clarification_ja, { mine: viewer === "coach" });
+  return (
+    <DocSection title={reason ? L("確認質問（{v0}）", { v0: reason }) : L("確認質問")} tone="text-slate-300">
+      {response.clarify_body ? (
+        <>
+          <p className="whitespace-pre-wrap text-slate-100">{question.text}</p>
+          {question.original !== null ? <p lang="ja" className={originalTextClass}>{question.original}</p> : null}
+        </>
+      ) : null}
+      {response.clarification ? (
+        <>
+          <h4 className="pt-1 text-xs font-semibold text-slate-300">{reason ? L("補足（「{v0}」への答え）", { v0: reason }) : L("コーチの補足")}</h4>
+          <p className="whitespace-pre-wrap text-slate-100">{answer.text}</p>
+          {answer.original !== null ? <p lang="en" className={originalTextClass}>{answer.original}</p> : null}
+        </>
+      ) : viewer === "requester" ? (
+        <p className="pt-1 text-sm text-slate-300">{L("コーチの補足を待っています")}</p>
+      ) : null}
+    </DocSection>
   );
 }
 

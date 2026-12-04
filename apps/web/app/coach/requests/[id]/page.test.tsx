@@ -684,3 +684,71 @@ it("#1153 プレミアム：新しい注意文が出て、公開先の案内は�
   await act(async () => submitButton("回答を送る").click());
   expect(sent).toHaveLength(1);
 });
+
+// 本体 #1181 T10：clarifying の依頼に補足フォームを出し、送ると消えて補足が回答の最後に出る。文字数の上限は1000。
+it("T10: 確認質問が届いた依頼で補足フォームが出て、送ると消える", async () => {
+  const clarifying = {
+    ...responded,
+    status: "clarifying",
+    work_order: undefined,
+    response: { ...responded.response, clarify_body: "ドリルの間隔は何mですか", clarify_requested_at: "2026-11-14T10:00:00+09:00" },
+  } as unknown as CoachReviewRequest;
+  const answered = {
+    ...clarifying,
+    status: "returned",
+    response: { ...(clarifying.response as object), clarification: "1.5m 間隔です", clarified_at: "2026-11-14T11:00:00+09:00" },
+  } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST" && path.endsWith("/clarification")) return answered;
+    return clarifying;
+  });
+  await renderPage();
+  const form = container.querySelector('form[aria-label="補足を書く"]') as HTMLFormElement;
+  expect(form).not.toBeNull();
+  expect(form.textContent).toContain("選手から確認質問が届きました");
+  expect(container.querySelector("article")!.textContent).toContain("ドリルの間隔は何mですか");
+  const textarea = form.querySelector("textarea") as HTMLTextAreaElement;
+  const button = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+  expect(form.textContent).toContain("0/1000");
+  expect(button.disabled).toBe(true);
+  await fillTextarea(textarea, "あ".repeat(1001));
+  expect(form.textContent).toContain("1001/1000");
+  expect(button.disabled).toBe(true);
+  await fillTextarea(textarea, "あ".repeat(1000));
+  expect(button.disabled).toBe(false);
+  await fillTextarea(textarea, "1.5m 間隔です");
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  const call = apiFetch.mock.calls.find(([path, options]) => String(path).endsWith("/clarification") && options?.method === "POST")!;
+  expect(JSON.parse(call[1].body)).toEqual({ clarification: "1.5m 間隔です" });
+  expect(container.querySelector('form[aria-label="補足を書く"]')).toBeNull();
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("補足を送りました");
+  const article = container.querySelector("article")!;
+  expect(article.textContent).toContain("コーチの補足");
+  expect(article.textContent).toContain("1.5m 間隔です");
+});
+
+it("T10: 補足の送信で連絡先の指摘が返ると、その文言を出してフォームは残る", async () => {
+  const clarifying = {
+    ...responded,
+    status: "clarifying",
+    response: { ...responded.response, clarify_body: "質問", clarify_requested_at: "2026-11-14T10:00:00+09:00" },
+  } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      throw new ApiRequestError(422, { error: { code: "validation_error", message: "入力内容を確認してください", fields: { clarification: "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません" } } });
+    }
+    return clarifying;
+  });
+  await renderPage();
+  const form = container.querySelector('form[aria-label="補足を書く"]') as HTMLFormElement;
+  await fillTextarea(form.querySelector("textarea") as HTMLTextAreaElement, "詳しくは coach@example.com へ");
+  await act(async () => {
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(container.querySelector('form[aria-label="補足を書く"]')).not.toBeNull();
+  expect(container.textContent).toContain("連絡先らしきものは書けません");
+});

@@ -14,6 +14,7 @@ import { CoachingConsultations } from "@/components/coaching-consultations";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { coachText } from "@/lib/coaching-display";
 import { ReviewResponseView } from "@/components/review-response";
+import { ReviewClarifyForm } from "@/components/review-clarify";
 import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
@@ -355,6 +356,8 @@ function ReviewRequestView() {
       {request.response ? (
         <>
           <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} />
+          {/* 返却後の無料の確認質問（本体 #1181）。返却から7日以内・未使用のときだけ API が clarify_available を立てる。送ると消え、質問は回答の最後に出る。 */}
+          {request.clarify_available ? <ReviewClarifyForm<ReviewRequest> requestID={request.id} token={token} onSent={setRequest} /> : null}
           {/* 担当コーチの SNS・ホームページ（本体 #1124）。コーチ詳細と同じ部品・同じリンク仕様。登録が無ければ欄ごと出さない。 */}
           {request.coach?.sns_urls?.length ? (
             <section aria-label={L("SNS・ホームページ")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4">

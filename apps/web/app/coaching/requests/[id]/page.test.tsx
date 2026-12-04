@@ -1165,3 +1165,78 @@ it("英語表示では SNS・ホームページ欄の見出しが Social media /
     if (rendered) await teardown(rendered.root, rendered.container);
   }
 });
+
+// 本体 #1181 T8：返却後の無料の確認質問。API の clarify_available が立つときだけフォームを出し、送ると消えて質問が回答の最後に出る。
+async function typeInto(textarea: HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+it("T8: 窓内・未使用ならフォームが出て、文字数を数え、送ると消えて質問が回答の最後に出る", async () => {
+  const sent = baseRequest({
+    extra: { status: "clarifying", clarify_available: false },
+  });
+  (sent.response as Record<string, unknown>).clarify_body = "ドリルの間隔は何mですか";
+  (sent.response as Record<string, unknown>).clarify_requested_at = new Date().toISOString();
+  (sent.response as Record<string, unknown>).clarify_reason = null;
+  apiFetch.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
+    const consultations = mockConsultationsEmpty(path);
+    if (consultations !== undefined) return consultations;
+    if (path === "/v1/coaching/requests/review-1/clarify" && init?.method === "POST") return sent;
+    if (path !== "/v1/coaching/requests/review-1") throw new Error(`Unexpected request: ${path}`);
+    return baseRequest({ extra: { clarify_available: true } });
+  });
+  const { container, root } = await renderPage();
+  try {
+    const form = container.querySelector('form[aria-label="回答について質問する"]')!;
+    expect(form).not.toBeNull();
+    expect(form.textContent).toContain("回答について質問する（1回だけ無料）");
+    expect(form.textContent).toContain("返却から7日以内に1回だけ、回答について無料で質問できます。");
+    const textarea = form.querySelector("textarea")!;
+    const button = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(form.textContent).toContain("0/500");
+    expect(button.disabled).toBe(true);
+    await typeInto(textarea, "あ".repeat(501));
+    expect(form.textContent).toContain("501/500");
+    expect(button.disabled).toBe(true);
+    await typeInto(textarea, "あ".repeat(500));
+    expect(form.textContent).toContain("500/500");
+    expect(button.disabled).toBe(false);
+    await typeInto(textarea, "  ドリルの間隔は何mですか  ");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    const call = apiFetch.mock.calls.find(([path]) => String(path).endsWith("/clarify"))!;
+    expect(JSON.parse(call[1].body)).toEqual({ body: "ドリルの間隔は何mですか" });
+    expect(container.querySelector('form[aria-label="回答について質問する"]')).toBeNull();
+    const article = container.querySelector("article")!;
+    expect([...article.querySelectorAll("h3")].map((h) => h.textContent)).toContain("確認質問");
+    expect(article.textContent).toContain("ドリルの間隔は何mですか");
+    expect(article.textContent).toContain("コーチの補足を待っています");
+    expect(article.textContent).not.toContain("undefined");
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+it.each([
+  ["使用済み・窓切れ（clarify_available=false）", { status: "returned", clarify_available: false }],
+  ["古い API（clarify_available なし）", { status: "returned" }],
+  ["返却前", { status: "in_review", due_at: new Date(Date.now() + 3600_000).toISOString(), clarify_available: false }],
+])("T8: %s ではフォームを出さない", async (_label, extra) => {
+  apiFetch.mockImplementation(async (path: string) => {
+    const consultations = mockConsultationsEmpty(path);
+    if (consultations !== undefined) return consultations;
+    if (path !== "/v1/coaching/requests/review-1") throw new Error(`Unexpected request: ${path}`);
+    return baseRequest({ extra });
+  });
+  const { container, root } = await renderPage();
+  try {
+    expect(container.querySelector('form[aria-label="回答について質問する"]')).toBeNull();
+    expect(container.textContent).not.toContain("回答について質問する（1回だけ無料）");
+  } finally {
+    await teardown(root, container);
+  }
+});

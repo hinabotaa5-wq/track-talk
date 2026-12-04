@@ -216,3 +216,43 @@ it("W6: 英語表示では固定項目が英語、追加項目のタイトルと
   expect(headings).toEqual(["Strong point", "What to improve", "Recommended drill", "What I would do starting tomorrow if I were you", "スタート局面の詳しい分析"]);
   expect(container.textContent).toContain("低く出られています");
 });
+
+// 本体 #1181 T9：理由の無い新しい確認質問は「確認質問」の見出しで出し、理由付きの過去データは「確認質問（理由）」で出す。補足が届くとその下に出る。
+it("T9: 理由なしの新しい質問は「確認質問」、補足が届くと「コーチの補足」の下に出る", async () => {
+  const asked = { ...baseResponse, clarify_body: "ドリルの間隔は何mですか", clarify_requested_at: "2026-11-14T10:00:00+09:00" };
+  await act(async () => root.render(<ReviewResponseView response={asked} />));
+  const headings = [...container.querySelectorAll("h3")].map((h) => h.textContent);
+  expect(headings).toContain("確認質問");
+  expect(headings.some((h) => h?.startsWith("確認質問（"))).toBe(false);
+  expect(container.textContent).toContain("ドリルの間隔は何mですか");
+  expect(container.textContent).toContain("コーチの補足を待っています");
+  expect(container.textContent).not.toContain("undefined");
+  await act(async () => root.render(<ReviewResponseView response={{ ...asked, clarification: "1.5m 間隔です", clarified_at: "2026-11-14T11:00:00+09:00" }} />));
+  expect([...container.querySelectorAll("h4")].map((h) => h.textContent)).toEqual(["コーチの補足"]);
+  expect(container.textContent).toContain("1.5m 間隔です");
+  expect(container.textContent).not.toContain("コーチの補足を待っています");
+});
+
+it("T9: 理由付きの過去データは従来どおり「確認質問（理由）」と「補足（「理由」への答え）」で出す", async () => {
+  await act(async () => root.render(<ReviewResponseView response={{ ...baseResponse, clarify_reason: "drill", clarify_body: "ドリルの確認", clarify_requested_at: "2026-11-10T10:00:00+09:00", clarification: "抜き脚だけを意識", clarified_at: "2026-11-10T11:00:00+09:00" }} />));
+  expect([...container.querySelectorAll("h3")].map((h) => h.textContent)).toContain("確認質問（ドリルのやり方がわからない）");
+  expect([...container.querySelectorAll("h4")].map((h) => h.textContent)).toEqual(["補足（「ドリルのやり方がわからない」への答え）"]);
+});
+
+it("T9: 補足待ちの表示は選手だけで、コーチ本人の画面には出さない", async () => {
+  await act(async () => root.render(<ReviewResponseView viewer="coach" response={{ ...baseResponse, clarify_body: "質問", clarify_requested_at: "2026-11-14T10:00:00+09:00" }} />));
+  expect(container.textContent).toContain("質問");
+  expect(container.textContent).not.toContain("コーチの補足を待っています");
+});
+
+// 本体 #1181 D5：海外コーチのペアでは、質問は英訳（コーチの en 画面）、補足は和訳（選手の ja 画面）を主に、原文を直下に併記する。
+it("T9: 補足の和訳は選手（ja）に主で出て英語原文を併記し、コーチ本人の画面は原文だけ", async () => {
+  const translated = { ...baseResponse, clarify_body: "間隔は？", clarify_body_en: "What spacing?", clarify_requested_at: "2026-11-14T10:00:00+09:00", clarification: "About 1.5 m", clarification_ja: "約1.5mです", clarified_at: "2026-11-14T11:00:00+09:00" };
+  await act(async () => root.render(<ReviewResponseView response={translated} />));
+  expect(container.textContent).toContain("約1.5mです");
+  expect([...container.querySelectorAll("p[lang='en']")].map((p) => p.textContent)).toEqual(["About 1.5 m"]);
+  expect(container.textContent).not.toContain("What spacing?");
+  await act(async () => root.render(<ReviewResponseView viewer="coach" response={translated} />));
+  expect(container.textContent).not.toContain("約1.5mです");
+  expect(container.textContent).toContain("About 1.5 m");
+});

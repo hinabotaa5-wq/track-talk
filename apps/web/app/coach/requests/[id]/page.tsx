@@ -8,6 +8,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { CoachInfoRequestForm, ReviewInfoHistory, SentBanner } from "@/components/review-info-request";
 import { ReviewResponseView } from "@/components/review-response";
+import { ReviewClarificationForm } from "@/components/review-clarify";
 import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
 import { isPremium, maxPremiumSectionChars, maxPremiumSummaryChars } from "@/lib/premium";
 import { CoachWithdrawForm } from "@/components/review-withdraw";
@@ -335,7 +336,7 @@ export default function CoachReviewRequestPage() {
   const [startError, setStartError] = useState("");
   const { pending: starting, acquire: acquireStart, release: releaseStart } = useActionLock();
   // 直前に送った種類。完了バナーを画面上部に重ねて表示し、部品内のタイマーで3秒後に消す。
-  const [sent, setSent] = useState<"response" | "info" | null>(null);
+  const [sent, setSent] = useState<"response" | "info" | "clarification" | null>(null);
 
   useEffect(() => {
     if (!loading && !session) {
@@ -447,6 +448,17 @@ export default function CoachReviewRequestPage() {
       {sent === "response" && response ? <SentBanner text={t(locale, "coach.detail.responseSent")} /> : null}
 
       {response ? <ReviewResponseView response={response} viewer="coach" /> : null}
+
+      {/* 選手の確認質問への補足（本体 #1181、1回だけ）。送ると状態が返却済みに戻ってフォームが消え、補足は回答の最後に出る。
+          応答には取引条件が無いので、手元の依頼に重ねて残す。 */}
+      {request.status === "clarifying" && response && !response.hidden && coachingMessagingEnabled ? (
+        <ReviewClarificationForm<CoachReviewRequest>
+          requestID={request.id}
+          token={token}
+          onSent={(r) => { setSent("clarification"); setRequest((prev) => (prev ? { ...prev, ...r } : r)); }}
+        />
+      ) : null}
+      {sent === "clarification" ? <SentBanner text={L("補足を送りました")} /> : null}
 
       {/* 追加質問は販売を終了した（本体 #984）。販売終了前に購入された分だけ、受諾・回答のために出る。 */}
       {response && id ? <CoachingConsultations rootID={id} kind="review" token={token} /> : null}
