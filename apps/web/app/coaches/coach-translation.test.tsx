@@ -57,7 +57,7 @@ it("詳細の名前・記録・成績・ひとこと", async () => {
   setActiveLocale("en");
   apiFetch.mockResolvedValue(coach);
   await act(async () => root.render(<CoachDetailPage />));
-  expect(container.querySelector("h1")?.textContent).toBe("Test Coach");
+  expect(container.querySelector("h1")?.textContent).toBe("🇯🇵 Test Coach");
   expect(container.textContent).toContain("100m 10.95");
   expect(container.textContent).toContain("Result one");
   expect(container.textContent).toContain("Result two");
@@ -65,7 +65,7 @@ it("詳細の名前・記録・成績・ひとこと", async () => {
   await act(async () => root.unmount()); root = createRoot(container);
   apiFetch.mockResolvedValue({ ...coach, achievements_en: null, hitokoto_en: "" });
   await act(async () => root.render(<CoachDetailPage />));
-  expect(container.querySelector("h1")?.textContent).toBe("Test Coach");
+  expect(container.querySelector("h1")?.textContent).toBe("🇯🇵 Test Coach");
   expect(container.textContent).toContain("成績1行目");
   expect(container.textContent).toContain("よろしく");
 });

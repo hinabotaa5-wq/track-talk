@@ -54,7 +54,7 @@ it("詳細URLを直接開いても対象コーチのプロフィールと公開�
   apiFetch.mockResolvedValue(coach);
   await act(async () => root.render(<CoachDetailPage />));
   expect(apiFetch.mock.calls).toEqual([["/v1/coaches/coach-1"]]);
-  expect(container.querySelector("h1")?.textContent).toBe("テストコーチ");
+  expect(container.querySelector("h1")?.textContent).toBe("🇯🇵 テストコーチ");
   expect(container.textContent).toContain("全国大会出場");
   expect(container.textContent).toContain("成績や指導経験");
   expect(container.textContent).not.toContain("公開中の動画添削");
@@ -178,12 +178,12 @@ it("カードで選んだコーチをすぐに表示し、単体 API の応答�
   await act(async () => container.querySelector("li a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
 
   await act(async () => root.render(<CoachDetailPage />));
-  expect(container.querySelector("h1")?.textContent).toBe(coach.nickname);
+  expect(container.querySelector("h1")?.textContent).toBe(`🇯🇵 ${coach.nickname}`);
   expect(container.querySelector(".page-loading-screen")).toBeNull();
   expect(apiFetch.mock.calls).toEqual([["/v1/coaches"], ["/v1/coaches/coach-1"]]);
 
   await act(async () => finish({ ...coach, nickname: "更新後のコーチ" }));
-  expect(container.querySelector("h1")?.textContent).toBe("更新後のコーチ");
+  expect(container.querySelector("h1")?.textContent).toBe("🇯🇵 更新後のコーチ");
 });
 
 it("一覧の公開ゲートで取得に失敗すると、プレビューを取り下げて読み込みエラーを出す", async () => {
