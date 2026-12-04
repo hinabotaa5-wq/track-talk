@@ -43,6 +43,9 @@ function arrowsOf(link: Element | null | undefined) {
   return Array.from(link?.querySelectorAll("svg") ?? []).filter((svg) => (svg.getAttribute("class") ?? "").includes("lucide-arrow-up-right"));
 }
 
+// Threads のホスト（#1167 補足）。URL 判定は正規表現の部分一致でなく hostname の完全一致で行う（CodeQL 指摘）。
+const threadsHosts = ["threads.com", "www.threads.com", "threads.net", "www.threads.net"];
+
 function filled(svg: Element | null, color: string) {
   return Array.from(svg?.querySelectorAll("[fill]") ?? []).some((el) => el.getAttribute("fill")?.toUpperCase() === color);
 }
@@ -180,7 +183,7 @@ it("8プラットフォームのグリフはそれぞれ異なる SVG で、note
       // 字形はパスで描く（<text> は使わない）。
       expect(svg?.querySelector("text")).toBeNull();
     }
-    if (url === "https://www.threads.com/@a") {
+    if (threadsHosts.includes(new URL(url).hostname)) {
       expect(svg?.getAttribute("data-sns-icon")).toBe("Threads");
       expect(svg?.querySelector("text")).toBeNull();
     }
