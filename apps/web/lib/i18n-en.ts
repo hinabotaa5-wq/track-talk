@@ -3346,4 +3346,8 @@ export const en: Readonly<Record<string, string>> = {
   "レース全体": "Race",
   "後半": "Second half",
   "練習": "Practice",
+  "送信にはログインが必要です。入力した内容はこの端末に保存され、ログイン後に続きから入力できます。動画だけ、ログイン後に選び直してください。": "You need to log in to send. What you enter is saved on this device, so you can continue after logging in. Only the video needs to be chosen again after you log in.",
+  "ログイン／新規登録": "Log in / Sign up",
+  "動画（{fileName}）は保存されません。もう一度選んでください。": "The video ({fileName}) is not saved. Please choose it again.",
+  "動画は保存されません。もう一度選んでください。": "The video is not saved. Please choose it again.",
 };

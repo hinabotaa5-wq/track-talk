@@ -421,19 +421,15 @@ func (s *Server) coachingTick(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, out)
 }
 
-// reviewEstimate は、送る画面に出す返却の目安。
+// reviewEstimate は、送る画面に出す返却の目安。未ログインでも同じ形で返す（本体 #1182）。
 func (s *Server) reviewEstimate(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireProfile(w, r)
-	if !ok {
-		return
-	}
 	tier := r.URL.Query().Get("tier")
 	event := r.URL.Query().Get("event")
 	if !validCoachTier(tier) || !validReviewEvent(event) {
 		FieldError(w, map[string]string{"event": "枠と種目を選んでください"})
 		return
 	}
-	due, onDuty, err := s.estimateReviewDue(r.Context(), p.ID, tier, event, time.Now())
+	due, onDuty, err := s.estimateReviewDue(r.Context(), optionalRequester(r.Context()), tier, event, time.Now())
 	if err != nil {
 		MapDBError(w, err)
 		return

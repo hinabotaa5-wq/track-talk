@@ -29,17 +29,23 @@ func (s *Server) reviewNominees(ctx context.Context, q *db.Queries, requester uu
 	return slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return s.coachHiddenByFeature(c.ProfileID) }), nil
 }
 
-func (s *Server) listReviewNominees(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireProfile(w, r)
-	if !ok {
-		return
+// optionalRequester は、候補・目安の自己除外に使う本人の ID。認証の ID から直接取り、profile 行の有無に
+// よらない（登録直後でも自分を外す）。未ログイン（MFA 未完了・不正トークンを含む）は uuid.Nil（本体 #1182）。
+func optionalRequester(ctx context.Context) uuid.UUID {
+	if identity, ok := userIdentity(ctx); ok {
+		return identity.UserID
 	}
+	return uuid.Nil
+}
+
+// listReviewNominees は、申込フォームで選べるコーチ。未ログインでも同じ形で返す（本体 #1182）。
+func (s *Server) listReviewNominees(w http.ResponseWriter, r *http.Request) {
 	event := r.URL.Query().Get("event")
 	if !validReviewEvent(event) {
 		FieldError(w, map[string]string{"event": "対応している種目を選んでください"})
 		return
 	}
-	rows, err := s.reviewNominees(r.Context(), s.q, p.ID, event, nil)
+	rows, err := s.reviewNominees(r.Context(), s.q, optionalRequester(r.Context()), event, nil)
 	if err != nil {
 		MapDBError(w, err)
 		return
