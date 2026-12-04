@@ -19,7 +19,7 @@ func pendingCoachWithPhoto(t *testing.T, h http.Handler) (uuid.UUID, string) {
 	t.Helper()
 	id := uuid.New()
 	tok := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, id)
@@ -108,7 +108,7 @@ func TestAutoFeatureNotOnRejectOrFailedApproval(t *testing.T) {
 	}
 
 	noPhoto := uuid.New()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, noPhoto), coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, token(t, noPhoto), coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := approveCoachApplication(t, h, admin, noPhoto); rec.Code != http.StatusConflict {
@@ -167,7 +167,7 @@ func TestAutoFeatureOnInviteOverwrite(t *testing.T) {
 
 	rejected := uuid.New()
 	tr := token(t, rejected)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tr, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tr, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+rejected.String()+"/reject", admin, nil); rec.Code != http.StatusOK {
@@ -181,7 +181,7 @@ func TestAutoFeatureOnInviteOverwrite(t *testing.T) {
 
 	pending := uuid.New()
 	tp := token(t, pending)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tp, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tp, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	setFeaturedForTest(t, pending, 2)
