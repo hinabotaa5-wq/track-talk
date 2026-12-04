@@ -9,12 +9,12 @@ import { en } from "@/lib/i18n-en";
 // 並び（本体 #1054）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて → 得られるもの → 固定 CTA。
 // 上部の切り替えとよくある質問は #1054 で無くした。
 const apiFetch = vi.fn();
-const auth = { token: null as string | null };
+const auth = { token: null as string | null, loading: false, profile: null as { id: string } | null, session: null as { user: { id: string } } | null };
 // 本人確認表示のフラグ（本体 #1199）は環境変数の生の値で持ち、本物の flagEnabled で読む（未設定＝undefined）。
 const flags = { supportList: false, identityEnv: undefined as string | undefined };
 const nav = { search: "" };
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
-vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: auth.token, loading: false }) }));
+vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: auth.token, loading: auth.loading, profile: auth.profile, session: auth.session }) }));
 vi.mock("@/lib/features", async (original) => {
   const real = await original<typeof import("@/lib/features")>();
   return { ...real, get supportPlanListEnabled() { return flags.supportList; }, get identityVerifiedDisplayEnabled() { return real.flagEnabled(flags.identityEnv); } };
@@ -28,7 +28,7 @@ vi.mock("next/link", () => ({
     return createElement("a", { href, ...props }, children);
   },
 }));
-const { FeaturedCoachView, recordChips, rotateFeaturedCoaches } = await import("./featured-coach-view");
+const { FeaturedCoachView, recordChips, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf } = await import("./featured-coach-view");
 const { ScreenLoader } = await import("@/components/screen-loader");
 const { clearLinkPending } = await import("@/lib/pending-link");
 
@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => now);
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
-  auth.token = null; flags.supportList = false; flags.identityEnv = undefined; nav.search = "";
+  auth.token = null; auth.loading = false; auth.profile = null; auth.session = null; flags.supportList = false; flags.identityEnv = undefined; nav.search = "";
   window.history.replaceState(null, "", "/coaching");
   apiFetch.mockReset(); navigateHandlers.clear(); clearLinkPending();
   apiFetch.mockImplementation(async (path: string) => {
@@ -806,4 +806,130 @@ it("#1191 F4：英語表示ではタグが Active coach になる", async () => 
   const chips = Array.from(about()?.querySelectorAll("ul li") ?? []).map((li) => li.textContent);
   expect(chips).toContain("Active coach");
   expect(container.textContent).not.toContain("現役コーチ");
+});
+
+// 本体 #1183：ログイン中のコーチ本人が特集にいるときは、自分のスライドを初期表示にする（1時間交代より本人を優先）。
+// 本人 ID は profile.id → session.user.id の順で取る。並びは取得完了と認証確定の両方が揃ってから1回だけ決める。
+it("#1183 W1：本人を先頭へ循環回転させる（純関数）。本人なし・並びにいない・0人・1人では不変で、入力は変更しない", () => {
+  const abc = [{ id: "A" }, { id: "B" }, { id: "C" }];
+  expect(rotateFeaturedCoachesToSelf(abc, "B").map((c) => c.id)).toEqual(["B", "C", "A"]);
+  expect(rotateFeaturedCoachesToSelf(abc, "C").map((c) => c.id)).toEqual(["C", "A", "B"]);
+  expect(rotateFeaturedCoachesToSelf(abc, "A").map((c) => c.id)).toEqual(["A", "B", "C"]);
+  expect(rotateFeaturedCoachesToSelf(abc, null).map((c) => c.id)).toEqual(["A", "B", "C"]);
+  expect(rotateFeaturedCoachesToSelf(abc, "Z").map((c) => c.id)).toEqual(["A", "B", "C"]);
+  expect(rotateFeaturedCoachesToSelf([], "A")).toEqual([]);
+  expect(rotateFeaturedCoachesToSelf([{ id: "A" }], "A").map((c) => c.id)).toEqual(["A"]);
+  // 入力の配列は変更しない。
+  expect(abc.map((c) => c.id)).toEqual(["A", "B", "C"]);
+});
+
+it("#1183 W2：offset 1（交代だけなら2人目が先頭）でも、本人が1人目なら初期表示・見出し・CTA・ドットは本人になる", async () => {
+  now = offset1;
+  auth.profile = { id: coach.id };
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(slideNames()).toEqual(["🇯🇵 テスト太郎コーチについて", "🇯🇵 テスト次郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(container.querySelector("#featured-about")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(currentDot()).toBe(0);
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+});
+
+it("#1183 W3：offset 0（交代だけなら1人目が先頭）でも、本人が2人目なら初期表示は本人になる（本人 ID は session からも取る）", async () => {
+  auth.session = { user: { id: second.id } };
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(slideNames()).toEqual(["🇯🇵 テスト次郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
+  expect(container.querySelector("#featured-about")?.textContent).toBe("🇯🇵 テスト次郎コーチについて");
+  expect(currentDot()).toBe(0);
+  // 2人目は受付停止中なので、固定 CTA も本人の停止表示（価格 ¥1,500 の span）になる。
+  expect(cta()?.textContent).toContain("現在は受付を停止しています");
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+});
+
+it("#1183 W4：未ログイン・特集にいないログイン・本人が404で除外された場合は、交代だけの初期表示に戻る", async () => {
+  now = offset1; // 交代だけなら [2人目, 1人目] で2人目が先頭。
+  // (a) 未ログイン。
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
+  await remount();
+  // (b) ログイン中だが特集にいない ID（選手アカウント）。
+  auth.profile = { id: "00000000-0000-4000-8000-000000000000" };
+  await renderIDs(twoIDs);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
+  await remount();
+  // (c) 本人（2人目）が特集にいるが404で除外され、残り2人を交代で回す（offset 1 なら三郎が先頭）。
+  auth.profile = { id: second.id };
+  const { ApiRequestError } = await import("@/lib/api");
+  mockThree(() => { throw new ApiRequestError(404, { error: { code: "coach_not_public", message: "x" } }); });
+  await renderIDs(threeIDs);
+  expect(slideNames()).toEqual(["🇯🇵 テスト三郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
+});
+
+it("#1183 W5：認証が確定するまでは特集ページ全体（バナー・見出し文・スライド・CTA）を出さず、確定後に本人が初期表示になる", async () => {
+  now = offset1; // 交代だけなら2人目が先頭。本人は1人目。
+  auth.loading = true;
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  // 取得だけ先に完了しても、読み込み表示のまま（途中で交代先頭のコーチが描かれていないこと）。
+  expect(container.querySelector('[role="status"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="featured-lead"]')).toBeNull();
+  expect(container.querySelector('a[href="/referral"]')).toBeNull();
+  expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
+  expect(container.querySelector('[data-testid="featured-cta"]')).toBeNull();
+  expect(container.textContent).not.toContain("テスト次郎コーチについて");
+  // 認証が確定して再描画すると、本人が初期表示になる。
+  auth.loading = false;
+  auth.profile = { id: coach.id };
+  await renderIDs(twoIDs);
+  expect(container.querySelector('[data-testid="featured-slides"]')).not.toBeNull();
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+});
+
+it("#1183 W6：確定した後は、認証状態が変わっても・時刻が次の時間帯へ進んでも並びは変わらない", async () => {
+  // offset 0 で本人（2人目）優先の並び [次郎, 太郎] で確定させる。
+  auth.profile = { id: second.id };
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(slideNames()).toEqual(["🇯🇵 テスト次郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  // 別人へ切替＋未ログイン化＋次の時間帯、のどれでも並びはそのまま。
+  auth.profile = { id: coach.id };
+  now = offset1;
+  await renderIDs(twoIDs);
+  expect(slideNames()).toEqual(["🇯🇵 テスト次郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  auth.profile = null;
+  await act(async () => dots()[1].click());
+  expect(slideNames()).toEqual(["🇯🇵 テスト次郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+});
+
+it("#1183 W7：本人優先で確定した並びでも、ドット操作で本人の次のコーチ（循環順）に切り替わり CTA も従う", async () => {
+  auth.profile = { id: second.id };
+  mockTwo(() => ({ ...second, on_duty: true }));
+  await renderIDs(twoIDs);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
+  await act(async () => dots()[1].click());
+  expect(currentDot()).toBe(1);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+});
+
+it("#1183 W8：表示可能1人で本人がそのコーチでも従来表示と同一。0人では認証状態によらず「公開されていません」表示", async () => {
+  auth.profile = { id: coach.id };
+  await render();
+  expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
+  expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  await remount();
+  // 本人が特集にいるが404（未公開）で0人になる場合も、認証の確定を待たず従来表示にする。
+  auth.loading = true;
+  const { ApiRequestError } = await import("@/lib/api");
+  apiFetch.mockImplementation(async () => { throw new ApiRequestError(404, { error: { code: "coach_not_public", message: "x" } }); });
+  await render();
+  expect(container.textContent).toContain("このコーチは現在公開されていません。");
 });

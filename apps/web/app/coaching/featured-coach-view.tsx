@@ -4,6 +4,7 @@ import { L } from "@/lib/i18n";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CoachAvatar } from "@/components/coach-photo";
+import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { apiFetch, ApiRequestError } from "@/lib/api";
@@ -29,7 +30,8 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // 2人以上表示できるときは、プロフィール（写真〜SNS）だけを横スライドで切り替え、写真の上にドットで現在位置を出す。
 // 固定 CTA（価格）は表示中のコーチに連動する。
 // 初期表示は1時間ごとに交代する（本体 #1169）。特集の並びを基準に、エポック時の時間バケットの数だけ左へ回した並びで出す。
-// 並びは取得完了時に1回だけ決め、開いている間は変えない。前回の表示は覚えない。
+// ただしログイン中のコーチ本人が特集にいるときは、本人のスライドを初期表示にする（本体 #1183）。交代の並びを本人が先頭に来るまで循環的に回す。
+// 並びは取得完了と認証確定の両方が揃ったときに1回だけ決め、開いている間は変えない。前回の表示は覚えない。
 // 公開されていない（404）コーチはスライドから外す。1人だけのときはスライドもドットも出さず、従来の表示と同じ。
 
 // 記録の欄は自由記入なので、区切り（改行・読点・スラッシュ・全角スラッシュ）でチップに分ける。
@@ -47,6 +49,15 @@ export function rotateFeaturedCoaches<T>(coaches: readonly T[], nowMs: number): 
   return [...coaches.slice(offset), ...coaches.slice(0, offset)];
 }
 
+// ログイン中のコーチ本人を初期表示にする（本体 #1183）。交代後の並びを、本人が先頭に来るまで循環的に回す（本人の後ろは元の循環順のまま）。
+// 本人がいない・並びにいない・1人以下のときは並びを変えない。入力の配列は変更しない。
+export function rotateFeaturedCoachesToSelf<T extends { id: string }>(coaches: readonly T[], selfID: string | null): T[] {
+  if (!selfID || coaches.length < 2) return [...coaches];
+  const at = coaches.findIndex((coach) => coach.id === selfID);
+  if (at <= 0) return [...coaches];
+  return [...coaches.slice(at), ...coaches.slice(0, at)];
+}
+
 type Loaded = { coaches: PublicCoach[] } | { error: true };
 
 // 1人分の取得。公開されていない（404）ときは null（スライドから外す）、それ以外の失敗はそのまま投げる。
@@ -60,23 +71,46 @@ async function fetchFeaturedCoach(coachID: string): Promise<PublicCoach | null> 
 }
 
 export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] }) {
-  const [result, setResult] = useState<Loaded>();
+  const { profile, session, loading: authLoading } = useAuth();
+  // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
+  const [fetched, setFetched] = useState<Loaded>();
+  const [determined, setDetermined] = useState<{ source: Loaded; result: Loaded }>();
 
   const idsKey = coachIDs.join(",");
   useEffect(() => {
     let cancelled = false;
     Promise.all(idsKey.split(",").map(fetchFeaturedCoach))
       .then((coaches) => {
-        // 公開されていない（404）コーチを外してから、表示可能な人数で回す。時刻はここで1回だけ読み、以後は再計算しない（本体 #1169）。
-        if (!cancelled) setResult({ coaches: rotateFeaturedCoaches(coaches.filter((coach): coach is PublicCoach => coach !== null), Date.now()) });
+        // 公開されていない（404）コーチを外したものが取得結果。並びの確定は下の effect で行う。
+        if (!cancelled) setFetched({ coaches: coaches.filter((coach): coach is PublicCoach => coach !== null) });
       })
       .catch(() => {
-        if (!cancelled) setResult({ error: true });
+        if (!cancelled) setFetched({ error: true });
       });
     return () => { cancelled = true; };
   }, [idsKey]);
 
-  // 初回読み込み中は、通常一覧と同じくストップウォッチだけにする。
+  // 並びの確定（本体 #1183）：取得完了と認証の確定（loading が false）の両方が揃ったときに1回だけ決める。
+  // 認証が確定する前に交代だけの並びを一瞬でも出すと、本人の画面が切り替わる事故になるため、揃うまでは確定しない。
+  // 取得エラーと、表示できるコーチが0人のときは、並びも CTA も無いので認証を待たず確定する（補足）。
+  // 確定した後は、ログインし直しや時間の進行では並びを変えない（同じ取得結果には再確定しない）。
+  /* eslint-disable react-hooks/set-state-in-effect -- 並びの確定は取得と認証の両方が揃った時点で1回だけ行う。描画中に決めると認証確定前の並びが見える事故になるため、effect で確定させる。 */
+  useEffect(() => {
+    if (!fetched || determined?.source === fetched) return;
+    if ("error" in fetched || !fetched.coaches.length) {
+      setDetermined({ source: fetched, result: fetched });
+      return;
+    }
+    if (authLoading) return;
+    // 時刻はここで1回だけ読み、以後は再計算しない（本体 #1169）。
+    const rotated = rotateFeaturedCoaches(fetched.coaches, Date.now());
+    setDetermined({ source: fetched, result: { coaches: rotateFeaturedCoachesToSelf(rotated, profile?.id ?? session?.user?.id ?? null) } });
+  }, [fetched, determined, authLoading, profile, session]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const result = determined && determined.source === fetched ? determined.result : undefined;
+
+  // 初回読み込み中（取得中・認証の確定待ち）は、通常一覧と同じくストップウォッチだけにする。バナーや見出し文も出さない。
   if (!result) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
