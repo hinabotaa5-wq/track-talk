@@ -19,6 +19,13 @@ func setFeaturedForTest(t *testing.T, id uuid.UUID, order int) {
 	execSQLArgs(t, `UPDATE coach_profiles SET is_featured = true, featured_order = $2 WHERE profile_id = $1`, id, order)
 }
 
+// unsetFeaturedForTest は、DB の特集指定をテスト用に直接外す。承認で特集の末尾に自動で入る（本体 #1203）ので、
+// 「承認済みで特集でないコーチ」は、運営が手動で外した状態として作る。
+func unsetFeaturedForTest(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	execSQLArgs(t, `UPDATE coach_profiles SET is_featured = false, featured_order = NULL WHERE profile_id = $1`, id)
+}
+
 func TestFeaturedCoachModeHidesOtherCoaches(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	featured := uuid.New()
@@ -30,6 +37,7 @@ func TestFeaturedCoachModeHidesOtherCoaches(t *testing.T) {
 	onDutyCoachID(t, h, admin, featured)
 	setFeaturedForTest(t, featured, 1)
 	other, _ := onDutyCoach(t, h, admin)
+	unsetFeaturedForTest(t, other)
 	requester, tu := demoRequester(t, h, admin)
 
 	for _, tok := range []string{"", tu} {
@@ -82,6 +90,9 @@ func TestFeaturedCoachModeOffShowsAll(t *testing.T) {
 	admin := adminToken(t, h)
 	a, _ := onDutyCoach(t, h, admin)
 	b, _ := onDutyCoach(t, h, admin)
+	// 承認で特集に自動で入る（本体 #1203）ので、両方外して特集0人にする。
+	unsetFeaturedForTest(t, a)
+	unsetFeaturedForTest(t, b)
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), a.String()) || !strings.Contains(r.Body.String(), b.String()) {
 		t.Fatalf("coaches %d %s", r.Code, r.Body.String())
 	}
@@ -100,6 +111,7 @@ func TestFeaturedCoachNotPublicEligibleStaysHidden(t *testing.T) {
 	}
 	setFeaturedForTest(t, pending, 1)
 	other, _ := onDutyCoach(t, h, admin)
+	unsetFeaturedForTest(t, other)
 	// 特集モード自体は効くので、特集外の承認済みコーチは出ず、未承認の特集コーチも出ない。
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil); r.Code != http.StatusOK || strings.Contains(r.Body.String(), pending.String()) || strings.Contains(r.Body.String(), other.String()) {
 		t.Fatalf("coaches %d %s", r.Code, r.Body.String())
@@ -124,6 +136,7 @@ func TestFeaturedCoachModeMultipleIDs(t *testing.T) {
 	setFeaturedForTest(t, first, 1)
 	setFeaturedForTest(t, second, 2)
 	other, _ := onDutyCoach(t, h, admin)
+	unsetFeaturedForTest(t, other)
 	requester, tu := demoRequester(t, h, admin)
 
 	for _, path := range []string{"/v1/coaches", "/v1/coaching/nominees?event=100m"} {
