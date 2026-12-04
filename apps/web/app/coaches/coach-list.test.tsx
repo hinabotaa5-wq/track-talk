@@ -73,10 +73,10 @@ it("詳細URLを直接開いても対象コーチのプロフィールと公開�
   expect(container.textContent).toContain("よろしくお願いします");
   expect(container.textContent).toContain("SNS・ホームページ");
   expect(container.textContent).not.toContain("SNS・ホームページ・ひとこと");
-  for (const entry of ["@tracktalk.office", "javascript:alert(1)"]) {
-    expect(container.textContent).toContain(entry);
-    expect([...container.querySelectorAll("a")].some((a) => a.textContent === entry)).toBe(false);
-  }
+  expect([...container.querySelectorAll("span")].some((span) => span.textContent === "javascript:alert(1)")).toBe(true);
+  expect([...container.querySelectorAll("a")].some((a) => a.textContent === "javascript:alert(1)")).toBe(false);
+  const instagramHandle = container.querySelector('a[href="https://www.instagram.com/tracktalk.office/"]');
+  expect(instagramHandle?.textContent).toBe("Instagram");
 });
 
 it("詳細内には戻るボタンを重複表示せず、ヘッダーに任せる", async () => {

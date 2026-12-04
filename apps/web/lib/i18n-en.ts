@@ -125,7 +125,7 @@ export const en: Readonly<Record<string, string>> = {
   "SNS・ホームページ・ひとこと": "Social media / website / short message",
   "SNS・ホームページ": "Social media / website",
   "SNSのアカウント名やホームページのURL、ひとことなどを自由に入力できます。1行に1件ずつ、1〜3件（各300文字以内）入力してください。公開後はコーチの紹介に表示されます。": "Enter your social media account names, website URLs, or a short message. One per line, 1–3 entries (up to 300 characters each). After launch, they appear on your coach profile.",
-  "SNSのアカウント名やホームページのURLなどを自由に入力できます。1行に1件ずつ、1〜3件（各300文字以内）入力してください。公開後はコーチの紹介に表示されます。": "Enter your social media account names or website URLs. One per line, 1–3 entries (up to 300 characters each). After launch, they appear on your coach profile.",
+  "SNSのアカウント名やホームページのURLなどを自由に入力できます。@で始まるアカウント名は Instagram へのリンクになります。1行に1件ずつ、1〜3件（各300文字以内）入力してください。公開後はコーチの紹介に表示されます。": "Enter your social media account names or website URLs. An account name starting with @ is linked as your Instagram account. One per line, 1–3 entries (up to 300 characters each). After launch, they appear on your coach profile.",
   "選手へのひとことを入力できます（任意・100文字以内）。公開後はコーチの紹介に表示されます。": "Enter a short message for athletes (optional, up to 100 characters). After launch, it appears on your coach profile.",
   "プロフィールを保存する": "Save profile",
   "プロフィールを更新しました": "Profile updated",
