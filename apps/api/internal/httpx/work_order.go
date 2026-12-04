@@ -25,7 +25,8 @@ import (
 // 5: 極短文面(本体 #625)。委託者・受託者は役割表示のみで個人名を出さない。3条の9要素は8行にまとめる(支払期日と支払方法は「支払」1行)。
 // 7: 表示名を「1回プラン」から「スタンダードプラン」に改めた(本体 #1007)。
 // 8: 表示名から「プラン」を外し「スタンダード」とした(本体 #1018)。
-const workOrderTermsVersion = 8
+// 9: 返却後の確認質問への補足1回を、レビューの内容行に書き戻した(本体 #1181)。
+const workOrderTermsVersion = 9
 
 type workOrderItem struct {
 	Label string `json:"label"`
@@ -99,6 +100,7 @@ func (s *Server) reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.
 		}
 		work = fmt.Sprintf("プレミアム（%s）。%dグループ・動画%d本を見て、グループごとの回答と最後のまとめを文章で返却", rr.Event, len(groups), len(videos))
 	}
+	work += "。返却後の確認質問への補足1回は本件の報酬に含む"
 	return buildWorkOrderTerms(work, price*share/100, rr.DueAt, consignedAt), nil
 }
 
