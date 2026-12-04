@@ -21,7 +21,7 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // コーチタブの特集ページ（本体 #985、表示の手直しは #991）。特集モードの間、/coaching の一覧の代わりに出す。特集の指定は API の DB が正本（本体 #1193）。
 // 名前・写真・記録・種目・紹介文・実績・SNS はプロフィールデータから出し、コードに個人の固定文言を書かない。
 // 固定の文は見出し文・得られるもの・固定 CTA だけ（すべて L() でキー化）。
-// 並び（本体 #1054、#1204、#1222）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて
+// 並び（本体 #1054、#1204、#1222）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール
 // → このコーチの添削で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
 // コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
@@ -255,31 +255,39 @@ function FeaturedOfferItems() {
   );
 }
 
-// プロフィール（写真・記録チップ・対応種目・「◯◯コーチについて」・ひとこと・実績・SNS）。スライドではここだけが切り替わる。
+// プロフィール。スライドではここだけが切り替わる。
+// 上はコーチ詳細のヘッダーと同じ形（本体 #1238）：左に写真、右列に国旗＋名前（h2）・種目チップ（種目ごとに1つ）・本人確認ピル。
+// 下は全幅で 記録チップ → 成績や指導経験 → SNS → ひとこと。担当サービスは特集には出さない。
+// 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
+// 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
   const name = coachDisplayText(coach.nickname, coach.nickname_en);
   const flag = countryFlagEmoji(coach.country_code);
   const records = recordChips(coachRecordPillText(coach));
   const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
   const hitokoto = coachDisplayText(coach.hitokoto, coach.hitokoto_en);
-  const events = coach.events.map((event) => coachEventLabels[event]).join(L("・"));
   const identityText = coachIdentityVerifiedText(coach.identity_verifier);
 
   return (
     <section aria-labelledby={headingID} className="space-y-3 text-sm">
-      <div className="flex flex-col items-center gap-3">
+      <div data-testid="featured-profile-header" className="flex items-start gap-4">
         <CoachAvatar url={coach.photo_url} name={name} size={112} />
-        <ul className="flex flex-wrap justify-center gap-1.5" aria-label={L("記録と対応種目")}>
+        <div data-testid="featured-profile-side" className="min-w-0 flex-1 space-y-1.5 break-words">
+          <h2 id={headingID} className="text-2xl font-bold">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{name || L("名前なし")}</h2>
+          {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
+            {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
+          </ul> : null}
+          {/* 本人確認の担い手（本体 #1155）。種目チップと同じピル枠で出す（#1199）。確認できているコーチ・表示フラグがオンのときだけ。 */}
+          {identityText ? <p data-testid="coach-identity-verified" className="max-w-full break-words text-center rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">{identityText}</p> : null}
+        </div>
+      </div>
+      {records.length ? (
+        <ul className="flex flex-wrap gap-1.5" aria-label={L("記録")}>
           {records.map((record) => (
             <li key={record} className="rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-200">{record}</li>
           ))}
-          {events ? <li className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{L("対応種目 {v0}", { v0: events })}</li> : null}
         </ul>
-        {/* 本人確認の担い手（本体 #1155）。上のチップと同じピル枠で出す（#1199）。確認できているコーチ・表示フラグがオンのときだけ。 */}
-        {identityText ? <p data-testid="coach-identity-verified" className="max-w-full break-words text-center rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">{identityText}</p> : null}
-      </div>
-      <h2 id={headingID} className="text-lg font-bold">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{name ? L("{v0}コーチについて", { v0: name }) : L("コーチについて")}</h2>
-      {hitokoto ? <p className="whitespace-pre-wrap break-words text-slate-100">{hitokoto}</p> : null}
+      ) : null}
       {achievements.length ? (
         <ul className="space-y-1.5" aria-label={L("成績や指導経験")}>
           {achievements.map((line, index) => <li key={index} className="border-l-2 border-blue-400/60 pl-2 break-words text-slate-100">{line}</li>)}
@@ -290,6 +298,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           {(coach.sns_urls ?? []).map((entry) => <CoachSnsEntry key={entry} value={entry} />)}
         </div>
       ) : null}
+      {hitokoto ? <p className="whitespace-pre-wrap break-words text-slate-100">{hitokoto}</p> : null}
     </section>
   );
 }
