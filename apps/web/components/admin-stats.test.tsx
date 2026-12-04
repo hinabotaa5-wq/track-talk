@@ -114,7 +114,7 @@ it("shows sense note usage without names and marks an unmeasurable repeat", asyn
 
 it("shows app-only usage and account counts without Umami operation totals", async () => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const features = ["post:text", "post:youtube", "post:injury", "like", "race_record", "comment", "save", "sense_note", "product_review", "practice_application", "injury_group", "menu_contest_entry", "menu_contest_vote"]
+  const features = ["post:text", "post:youtube", "post:injury", "like", "race_record", "comment", "save", "sense_note", "product_review", "practice_application", "injury_group"]
     .map((feature) => ({ feature, recent: 2, recent_users: 1, total: 3 }));
   vi.mocked(apiFetch)
     .mockResolvedValueOnce({ ...stats, features, weeks: [{ week_start: "2026-10-19", signups: 10, active_users: 4, posts: 8, sense_notes: 3, race_records: 2, deletions: 1 }] })
@@ -126,7 +126,7 @@ it("shows app-only usage and account counts without Umami operation totals", asy
     const sections = Array.from(container.querySelectorAll("section"));
     const usage = sections.find((s) => s.querySelector("h2")?.textContent === "機能ごとの利用")!;
     expect(Array.from(usage.querySelectorAll("tbody tr td:first-child")).map((td) => td.textContent)).toEqual([
-      "コメント", "保存", "感覚メモ", "シューズのレビュー", "練習への参加申請", "ケガのグループに参加", "エグ練グランプリの応募", "エグ練グランプリの投票",
+      "コメント", "保存", "感覚メモ", "シューズのレビュー", "練習への参加申請", "ケガのグループに参加",
     ]);
     const weekly = sections.find((s) => s.querySelector("h2")?.textContent === "週ごとの動き")!;
     expect(Array.from(weekly.querySelectorAll("tbody td")).map((td) => td.textContent)).toEqual(["10/19〜", "4", "3", "1"]);

@@ -108,8 +108,6 @@ WITH usage AS (
     UNION ALL SELECT 'product_review', author_id, created_at FROM product_reviews WHERE deleted_at IS NULL
     UNION ALL SELECT 'practice_application', user_id, created_at FROM practice_applications
     UNION ALL SELECT 'injury_group', user_id, joined_at FROM injury_group_members
-    UNION ALL SELECT 'menu_contest_entry', author_id, created_at FROM menu_contest_entries
-    UNION ALL SELECT 'menu_contest_vote', voter_id, created_at FROM menu_contest_votes
 )
 SELECT
     u.feature::text AS feature,

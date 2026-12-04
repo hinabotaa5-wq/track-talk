@@ -32,7 +32,6 @@ vi.mock("./leave-guard", () => ({
   useGuardedLinkClick: () => guardedClick,
 }));
 vi.mock("./today-meet-balloon", () => ({ TodayMeetBalloon: () => null }));
-vi.mock("./menu-contest-bar", () => ({ MenuContestBar: () => null }));
 vi.mock("@/lib/api", () => ({
   apiFetch: (...args: unknown[]) => apiFetch(...args),
   apiErrorText: (_err: unknown, fallback: string) => fallback,

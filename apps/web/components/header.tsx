@@ -8,7 +8,6 @@ import { HeaderAccountPanel } from "./header-account-panel";
 import { AppLogo } from "./app-icon-mark";
 import { FeedbackBox } from "./feedback-box";
 import { InstagramLink } from "./instagram-link";
-import { MenuContestBar } from "./menu-contest-bar";
 import { NotificationBell } from "./notification-bell";
 import { TodayMeetBalloon } from "./today-meet-balloon";
 import { useCurrentMainTab, headerBackFallback, isCoachChildPage, hasBackOnlyHeader, hidesHeader, mainTabHref, mainTabs, showsBackButton, showsHeaderAccountActions } from "./bottom-nav";
@@ -140,8 +139,6 @@ export function Header() {
           </div>
         )}
       </div>
-      {/* エグ練グランプリの開催中だけ、ホームのヘッダーに締め切りまでの残り時間を出す。 */}
-      {pathname === "/" ? <MenuContestBar /> : null}
     </header>
   );
 }

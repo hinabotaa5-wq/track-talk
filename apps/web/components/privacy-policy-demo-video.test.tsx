@@ -17,8 +17,8 @@ it("T4: 7日での削除は回答に付けた見本動画で、コーチのペ�
   expect(html).toContain("コーチの応募と顔写真、コーチのページの見本動画（回答に付けた見本動画として使われているものを除きます）、");
 });
 
-it("T6: 最終更新日は版（privacy-2026-11-27）の日付", () => {
+it("T6: 最終更新日は版（privacy-2026-12-05）の日付", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  expect(documentConsentVersions.privacy).toBe("privacy-2026-11-27");
-  expect(html).toContain("最終更新日: 2026年11月27日");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-05");
+  expect(html).toContain("最終更新日: 2026年12月5日");
 });
