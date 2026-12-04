@@ -735,6 +735,8 @@ export type ReviewResponse =
       success_criteria?: string | null;
       next_video?: string | null;
       demo_video_url: string | null;
+      // 見本動画の見どころ（本体 #1177）。この欄より前の返答と動画なしの返答は null（古い API では無い）。訳は付かない。
+      demo_video_note?: string | null;
       created_at: string;
       clarify_reason: ClarifyReason | null;
       clarify_body?: string | null;

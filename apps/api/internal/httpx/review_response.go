@@ -53,6 +53,24 @@ func responseTextError(label, value string) string {
 	return ""
 }
 
+// demoVideoNoteField は、見本動画の見どころ（本体 #1177）を確かめ、保存する値を返す。
+// 送られた demo_video_public_id を基準にする（Web が前に上げた動画を使い回す場合も同じ）。
+// 動画があるときは必須・300字以内・連絡先ガード、動画がないときは表示先がないので空でなければ受け付けない。
+func demoVideoNoteField(fields map[string]string, demoPublicID, raw string) *string {
+	note := strings.TrimSpace(raw)
+	if demoPublicID == "" {
+		if note != "" {
+			fields["demo_video_note"] = "見本動画を付けないときは、見どころは書けません"
+		}
+		return nil
+	}
+	if e := responseTextError("見本動画の見どころ", note); e != "" {
+		fields["demo_video_note"] = e
+		return nil
+	}
+	return &note
+}
+
 // reviewResponseJSON は、返答を見せる形。運営が隠した返答は中身を出さない。
 func (s *Server) reviewResponseJSON(rs db.ReviewResponse) map[string]any {
 	if rs.HiddenAt != nil {
@@ -79,6 +97,8 @@ func (s *Server) reviewResponseJSON(rs db.ReviewResponse) map[string]any {
 		"clarified_at":         rs.ClarifiedAt,
 		"helpful_asked":        rs.HelpfulAskedAt != nil,
 		"demo_video_url":       nil,
+		// 見本動画の見どころ（本体 #1177）。000207 より前の返答と動画なしの返答は null。訳は付けない（原文のまま）。
+		"demo_video_note": rs.DemoVideoNote,
 		// 海外コーチの回答の和訳（本体 #916）。withReviewTranslations が入れ、無い・古い・対象外のときは null。
 		"good_point_ja": nil,
 		"fix_points_ja": nil,
@@ -213,6 +233,8 @@ type reviewResponseReq struct {
 	SuccessCriteria   string   `json:"success_criteria"`
 	NextVideo         string   `json:"next_video"`
 	DemoVideoPublicID string   `json:"demo_video_public_id"`
+	// 見本動画の見どころ（本体 #1177）。動画を付けるときは必須、付けないときは空。スタンダード・プレミアム共通。
+	DemoVideoNote string `json:"demo_video_note"`
 	// プレミアムの返却（本体 #1053 補足）：グループごとの記入と最後のまとめ。スタンダードでは使わない。
 	Sections []premiumSectionReq `json:"sections"`
 	Summary  string              `json:"summary"`
@@ -320,6 +342,7 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 			demo = &req.DemoVideoPublicID
 		}
 	}
+	demoNote := demoVideoNoteField(fields, req.DemoVideoPublicID, req.DemoVideoNote)
 	if len(fields) > 0 {
 		FieldError(w, fields)
 		return
@@ -363,6 +386,7 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		FixPoints:         fixes,
 		Drill:             &drill,
 		DemoVideoPublicID: demo,
+		DemoVideoNote:     demoNote,
 		Hitokoto:          &hitokoto,
 		Cue:               optionalText(cue),
 		SuccessCriteria:   optionalText(success),
