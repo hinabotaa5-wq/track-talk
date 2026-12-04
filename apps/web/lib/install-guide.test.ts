@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { detectInstallPlatform, installGuideDismissMs, isDismissed } from "./install-guide";
+import {
+  detectInstallPlatform,
+  installGuideDismissMs,
+  isDismissed,
+  isInstallGuideSecondVisitOrLater,
+  nextInstallGuideVisitCount,
+  parseInstallGuideVisitCount,
+} from "./install-guide";
 
 const iphoneSafari =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -42,5 +49,33 @@ describe("isDismissed", () => {
   });
   it("7日を過ぎたら再表示する", () => {
     expect(isDismissed(now - installGuideDismissMs, now)).toBe(false);
+  });
+});
+
+describe("parseInstallGuideVisitCount", () => {
+  it.each([
+    [null, 0],
+    ["", 0],
+    ["abc", 0],
+    ["0", 0],
+    ["-1", 0],
+    ["1.5", 0],
+    ["1", 1],
+    ["2", 2],
+    ["3", 2],
+  ])("%s → %i", (raw, expected) => {
+    expect(parseInstallGuideVisitCount(raw)).toBe(expected);
+  });
+});
+
+describe("nextInstallGuideVisitCount", () => {
+  it.each([[0, 1], [1, 2], [2, 2]])("%i → %i", (previous, expected) => {
+    expect(nextInstallGuideVisitCount(previous)).toBe(expected);
+  });
+});
+
+describe("isInstallGuideSecondVisitOrLater", () => {
+  it.each([[0, false], [1, false], [2, true]])("%i → %s", (count, expected) => {
+    expect(isInstallGuideSecondVisitOrLater(count)).toBe(expected);
   });
 });
