@@ -166,22 +166,104 @@ func TestReviewResponseFlow(t *testing.T) {
 		t.Fatalf("coach rating %s", body)
 	}
 
-	// メッセージを開放しても、無料の確認質問と補足の送信先は存在しない。
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", tu, map[string]any{"reason": "drill"}); rec.Code != http.StatusNotFound {
-		t.Fatalf("retired clarification request %d %s", rec.Code, rec.Body.String())
+	// 返却後の無料の確認質問（本体 #1181）。返却済みで7日以内・未使用なら、詳細にフォームを出してよい印が付く。
+	if !strings.Contains(doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String(), `"clarify_available":true`) {
+		t.Fatal("clarify should be available right after return")
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tc, map[string]any{"clarification": "補足"}); rec.Code != http.StatusNotFound {
-		t.Fatalf("retired clarification response %d %s", rec.Code, rec.Body.String())
+	// T2：空・501字・連絡先らしき文字列は不可。
+	for _, bad := range []string{"   ", strings.Repeat("あ", 501), "続きは coach@example.com で"} {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", tu, map[string]any{"body": bad}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"body"`) {
+			t.Fatalf("bad clarify %q: %d %s", bad[:min(len(bad), 12)], rec.Code, rec.Body.String())
+		}
+	}
+	// 他人（担当コーチ・別のコーチ）は質問できない。
+	for _, other := range []string{tc, tother} {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", other, map[string]any{"body": "質問"}); rec.Code != http.StatusNotFound {
+			t.Fatalf("other clarify %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	// 質問が来る前は補足を返せない。
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tc, map[string]any{"clarification": "補足"}); rec.Code != http.StatusConflict {
+		t.Fatalf("clarification before clarify %d %s", rec.Code, rec.Body.String())
+	}
+	// T1：500字ちょうどの自由記述で送れる。理由は送らず、保存もされない。
+	question := strings.Repeat("ド", 499) + "？"
+	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", tu, map[string]any{"body": "  " + question + "  "})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"clarifying"`) || !strings.Contains(rec.Body.String(), `"clarify_reason":null`) || !strings.Contains(rec.Body.String(), `"clarify_available":false`) {
+		t.Fatalf("clarify %d %s", rec.Code, rec.Body.String())
+	}
+	var stored string
+	queryRowArgs(t, `SELECT clarify_body FROM review_responses WHERE request_id=$1`, []any{id}, &stored)
+	if stored != question {
+		t.Fatalf("stored clarify body %q", stored)
+	}
+	// 2回目は不可。
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", tu, map[string]any{"body": "もう一度"}); rec.Code != http.StatusConflict {
+		t.Fatalf("second clarify %d %s", rec.Code, rec.Body.String())
+	}
+	foundClarify := false
+	for _, note := range coachingNotifications(t, h, tc) {
+		if note.Kind == "review_clarify" {
+			foundClarify = true
+		}
+	}
+	if !foundClarify {
+		t.Fatal("no clarify notification")
+	}
+	// コーチの対応中一覧に、補足待ちとして出る。
+	reviewing := coachRequests(t, h, tc).Reviewing
+	if len(reviewing) != 1 || reviewing[0].Status != "clarifying" {
+		t.Fatalf("coach reviewing %+v", reviewing)
+	}
+	// 補足待ちのあいだも★はつけ直せる（感想・評価の併用は従来どおり）。
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/rating", tu, map[string]any{"stars": 4}); rec.Code != http.StatusOK {
+		t.Fatalf("rate while clarifying %d", rec.Code)
+	}
+	// T4：空・1001字・連絡先は不可。担当外のコーチと依頼者本人は返せない。
+	for _, bad := range []string{"", strings.Repeat("あ", 1001), "動画は youtube.com で"} {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tc, map[string]any{"clarification": bad}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"clarification"`) {
+			t.Fatalf("bad clarification %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tother, map[string]any{"clarification": "担当外"}); rec.Code != http.StatusConflict {
+		t.Fatalf("other coach clarification %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tu, map[string]any{"clarification": "本人"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("requester clarification %d %s", rec.Code, rec.Body.String())
+	}
+	answer := strings.Repeat("抜", 999) + "。"
+	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tc, map[string]any{"clarification": answer})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"returned"`) || !strings.Contains(rec.Body.String(), answer) {
+		t.Fatalf("clarification %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tc, map[string]any{"clarification": "もう一度"}); rec.Code != http.StatusConflict {
+		t.Fatalf("second clarification %d", rec.Code)
+	}
+	body = doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String()
+	if !strings.Contains(body, answer) || !strings.Contains(body, question) || !strings.Contains(body, `"clarify_available":false`) {
+		t.Fatalf("clarification not shown %s", body)
+	}
+	foundClarified := false
+	for _, note := range coachingNotifications(t, h, tu) {
+		if note.Kind == "review_clarified" {
+			foundClarified = true
+		}
+	}
+	if !foundClarified {
+		t.Fatal("no clarified notification")
+	}
+	if reviewing := coachRequests(t, h, tc).Reviewing; len(reviewing) != 0 {
+		t.Fatalf("coach reviewing after clarification %+v", reviewing)
 	}
 
-	// 廃止前に保存されたやりとりは双方の詳細画面で読める。
+	// T5：廃止前に保存された理由付きのやりとりも、双方の詳細画面で読める。
 	execSQLArgs(t, `UPDATE review_responses SET clarify_reason='drill', clarify_body='ドリルの確認', clarify_requested_at=now(), clarification='抜き脚だけを意識', clarified_at=now() WHERE request_id=$1`, id)
 	for _, viewer := range []struct{ path, token string }{
 		{"/v1/coaching/requests/" + id, tu},
 		{"/v1/coach/requests/" + id, tc},
 	} {
 		rec := doJSON(t, h, http.MethodGet, viewer.path, viewer.token, nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ドリルの確認") || !strings.Contains(rec.Body.String(), "抜き脚だけを意識") {
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ドリルの確認") || !strings.Contains(rec.Body.String(), "抜き脚だけを意識") || !strings.Contains(rec.Body.String(), `"clarify_reason":"drill"`) {
 			t.Fatalf("historical clarification %d %s", rec.Code, rec.Body.String())
 		}
 	}

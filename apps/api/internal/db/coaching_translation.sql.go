@@ -25,7 +25,7 @@ func (q *Queries) GetProfileLocale(ctx context.Context, id uuid.UUID) (string, e
 }
 
 const getReviewTranslation = `-- name: GetReviewTranslation :one
-SELECT request_id, question_en, question_source_hash, good_point_ja, fix_points_ja, drill_ja, response_source_hash, info_request_ja, info_request_source_hash, created_at, updated_at FROM review_translations WHERE request_id = $1
+SELECT request_id, question_en, question_source_hash, good_point_ja, fix_points_ja, drill_ja, response_source_hash, info_request_ja, info_request_source_hash, created_at, updated_at, clarify_body_en, clarify_source_hash, clarification_ja, clarification_source_hash FROM review_translations WHERE request_id = $1
 `
 
 func (q *Queries) GetReviewTranslation(ctx context.Context, requestID uuid.UUID) (ReviewTranslation, error) {
@@ -43,6 +43,10 @@ func (q *Queries) GetReviewTranslation(ctx context.Context, requestID uuid.UUID)
 		&i.InfoRequestSourceHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ClarifyBodyEn,
+		&i.ClarifySourceHash,
+		&i.ClarificationJa,
+		&i.ClarificationSourceHash,
 	)
 	return i, err
 }
@@ -395,6 +399,44 @@ type UpsertConsultationQuestionTranslationParams struct {
 
 func (q *Queries) UpsertConsultationQuestionTranslation(ctx context.Context, arg UpsertConsultationQuestionTranslationParams) error {
 	_, err := q.db.Exec(ctx, upsertConsultationQuestionTranslation, arg.ConsultationID, arg.Text, arg.SourceHash)
+	return err
+}
+
+const upsertReviewClarificationTranslation = `-- name: UpsertReviewClarificationTranslation :exec
+INSERT INTO review_translations (request_id, clarification_ja, clarification_source_hash)
+VALUES ($1, $2, $3::text)
+ON CONFLICT (request_id) DO UPDATE
+SET clarification_ja = EXCLUDED.clarification_ja, clarification_source_hash = EXCLUDED.clarification_source_hash, updated_at = now()
+`
+
+type UpsertReviewClarificationTranslationParams struct {
+	RequestID  uuid.UUID `json:"request_id"`
+	Text       string    `json:"text"`
+	SourceHash string    `json:"source_hash"`
+}
+
+// 添削の確認質問へのコーチの補足（本体 #1181）の和訳。
+func (q *Queries) UpsertReviewClarificationTranslation(ctx context.Context, arg UpsertReviewClarificationTranslationParams) error {
+	_, err := q.db.Exec(ctx, upsertReviewClarificationTranslation, arg.RequestID, arg.Text, arg.SourceHash)
+	return err
+}
+
+const upsertReviewClarifyTranslation = `-- name: UpsertReviewClarifyTranslation :exec
+INSERT INTO review_translations (request_id, clarify_body_en, clarify_source_hash)
+VALUES ($1, $2, $3::text)
+ON CONFLICT (request_id) DO UPDATE
+SET clarify_body_en = EXCLUDED.clarify_body_en, clarify_source_hash = EXCLUDED.clarify_source_hash, updated_at = now()
+`
+
+type UpsertReviewClarifyTranslationParams struct {
+	RequestID  uuid.UUID `json:"request_id"`
+	Text       string    `json:"text"`
+	SourceHash string    `json:"source_hash"`
+}
+
+// 添削の確認質問（選手が書く、本体 #1181）の英訳。
+func (q *Queries) UpsertReviewClarifyTranslation(ctx context.Context, arg UpsertReviewClarifyTranslationParams) error {
+	_, err := q.db.Exec(ctx, upsertReviewClarifyTranslation, arg.RequestID, arg.Text, arg.SourceHash)
 	return err
 }
 

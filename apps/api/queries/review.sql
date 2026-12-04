@@ -141,9 +141,10 @@ WHERE c.status = 'approved'
   AND c.profile_id <> sqlc.arg(requester_id);
 
 -- name: ListCoachReviewing :many
+-- 確認質問への補足待ち（clarifying、本体 #1181）も、コーチが書く番なので対応中に出す。
 SELECT * FROM review_requests
 WHERE coach_id = sqlc.arg(coach_id)::uuid
-  AND status IN ('in_review', 'needs_info')
+  AND status IN ('in_review', 'needs_info', 'clarifying')
 ORDER BY due_at;
 
 -- name: ListCoachCompleted :many

@@ -132,7 +132,7 @@ SELECT
     EXISTS (
         SELECT 1 FROM review_requests r
         WHERE r.coach_id = sqlc.arg('user_id')
-          AND r.status IN ('in_review', 'needs_info')
+          AND r.status IN ('in_review', 'needs_info', 'clarifying')
     )::boolean AS open_review;
 
 -- name: ListAccountMedia :many
