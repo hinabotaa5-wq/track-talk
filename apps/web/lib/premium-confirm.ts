@@ -10,8 +10,8 @@ export type PremiumConfirmInput = {
   coachName?: string;
   pb: string;
   goalTime: string;
-  // グループ（テーマ名と本数）。並びは選手が作った順。
-  groups: { title: string; count: number }[];
+  // グループ（テーマ名と本数）。並びは選手が作った順。subjects はグループ内の動画ごとの「動画の中でどの選手か」（本体 #1175、追加した順）。
+  groups: { title: string; count: number; subjects?: string[] }[];
 };
 
 export function premiumConfirmRows({ priceYen, couponYen = 0, eventLabel, coachName, pb, goalTime, groups }: PremiumConfirmInput): ConfirmRow[] {
@@ -29,6 +29,11 @@ export function premiumConfirmRows({ priceYen, couponYen = 0, eventLabel, coachN
     ...(pb.trim() ? [{ label: L("PB（自己ベスト）"), value: pb.trim() }] : []),
     ...(goalTime.trim() ? [{ label: L("目標タイム"), value: goalTime.trim() }] : []),
     { label: L("グループごとの動画"), value: perGroup },
+    // 動画ごとの「動画の中でどの選手か」（本体 #1175）。誤送信防止のため1本ずつ出す。
+    ...groups.flatMap((group) => (group.subjects ?? []).map((subject, i) => ({
+      label: L("{slot} 動画{n}", { slot: group.title, n: i + 1 }),
+      value: subject.trim(),
+    }))),
     { label: L("回答期限"), value: L("申し込みが確定してから24時間以内に回答とまとめが届きます") },
   ];
   // お支払いの行は、スタンダードの確認と同じもの（回答期限より後ろ）を使う。

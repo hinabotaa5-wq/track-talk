@@ -296,4 +296,17 @@ describe("reviewConfirmRows の「得られるもの」行（本体 #1086 W4、#
       setActiveLocale("ja");
     }
   });
+
+  // 本体 #1175：スタンダードの「動画の中でどの選手か」は、渡したときは常に相談内容の直後・動画の前に1行出す（任意項目と違い値の有無で消さない）。
+  it("動画の中でどの選手かは相談内容の直後に常に1行出し、選手情報より前", () => {
+    setActiveLocale("ja");
+    const input = { method: "card" as const, priceYen: 1000, hasVideo: true, question: "相談", eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 1 };
+    const rows = reviewConfirmRows({ ...input, subjectDescription: "  3レーン、青いユニフォーム ", athleteInfo: { pb: "11秒20" } });
+    const labels = rows.map((r) => r.label);
+    const at = labels.indexOf("相談内容");
+    expect(labels.slice(at, at + 4)).toEqual(["相談内容", "動画の中でどの選手か", "PB（自己ベスト）", "動画"]);
+    expect(rows[at + 1].value).toBe("3レーン、青いユニフォーム");
+    // 渡さない（プレミアムのお支払い行の流用）ときは出さない。
+    expect(reviewConfirmRows(input).map((r) => r.label)).not.toContain("動画の中でどの選手か");
+  });
 });

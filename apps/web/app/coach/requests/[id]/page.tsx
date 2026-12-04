@@ -340,6 +340,8 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
 // 申込で選手が任意で書いた選手情報（本体 #1013 補足）。値のある項目だけを、相談内容と並べて出す。
 function AthleteInfo({ request }: { request: CoachReviewRequest }) {
   const rows = [
+    // 動画の中でどの選手か（本体 #1175）。動画そのものの特定情報なので、意識していることより上の先頭に出す。
+    { label: L("動画の中でどの選手か"), value: request.subject_description },
     // 意識していること（本体 #1093）。動画そのものに関する情報なので先頭に出す。
     { label: L("意識していること"), value: request.focus_note },
     { label: L("PB（自己ベスト）"), value: request.pb },

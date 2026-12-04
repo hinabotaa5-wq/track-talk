@@ -41,6 +41,9 @@ export type ReviewConfirmInput = {
   hasVideo: boolean;
   // 申込内容そのもの（誤送信防止のため確認画面に出す）。
   question: string;
+  // 動画の中でどの選手か（必須・本体 #1175）。スタンダードの申込は常に渡し、相談内容の直後・動画の前に常に1行出す
+  // （任意項目のように値があるときだけ出す形にしない）。プレミアムの確認（premium-confirm.ts）は動画ごとの行を別に出すので渡さない。
+  subjectDescription?: string;
   eventLabel: string;
   videoFileName: string | null;
   videoFileSizeBytes: number | null;
@@ -57,7 +60,7 @@ export type ReviewConfirmInput = {
   offerTitles?: readonly string[];
 };
 
-export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, question, eventLabel, videoFileName, videoFileSizeBytes, coachName, nextExpiry, ticketKind, athleteInfo, offerTitles }: ReviewConfirmInput): ConfirmRow[] {
+export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, nextExpiry, ticketKind, athleteInfo, offerTitles }: ReviewConfirmInput): ConfirmRow[] {
   const content = hasVideo
     ? (coachName ? L("スタンダード（動画1本・担当 {coachName}）", { coachName }) : L("スタンダード（動画1本）"))
     : (coachName ? L("スタンダード（悩みのみ・担当 {coachName}）", { coachName }) : L("スタンダード（悩みのみ）"));
@@ -66,6 +69,7 @@ export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, q
     ...(offerTitles?.length ? [{ label: L("得られるもの"), value: offerTitles.join(L("、")) }] : []),
     { label: L("種目"), value: eventLabel },
     { label: L("相談内容"), value: question.trim(), multiline: true },
+    ...(subjectDescription !== undefined ? [{ label: L("動画の中でどの選手か"), value: subjectDescription.trim() }] : []),
     ...reviewAthleteInfoKeys.flatMap((key) => {
       const value = athleteInfo?.[key]?.trim() ?? "";
       return value ? [{ label: reviewAthleteInfoLabel(key), value, multiline: reviewAthleteInfoMultilineKeys.includes(key) }] : [];

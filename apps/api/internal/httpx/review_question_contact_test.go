@@ -86,7 +86,7 @@ func TestReviewQuestionRejectsContactOnResubmit(t *testing.T) {
 	const original = "大会前の練習について"
 	rec := doJSON(t, h, http.MethodPost, route, owner, map[string]any{
 		"tier": "coach", "event": "100m", "method": "card", "question": original,
-		"requested_coach_id": coachID, "guardian_permission": true,
+		"requested_coach_id": coachID, "guardian_permission": true, "subject_description": "3レーン",
 		"video_public_id": signedCoachingVideo(t, h, owner),
 	})
 	if rec.Code != http.StatusCreated {

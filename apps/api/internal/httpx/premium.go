@@ -60,10 +60,12 @@ func stringOrNil(p *string) any {
 // premiumVideoReq は、グループの中の動画1本。この時のタイム・風速・その時の体のコンディションは任意で、
 // レース全体のグループの動画にだけ書ける。
 type premiumVideoReq struct {
-	VideoPublicID string  `json:"video_public_id"`
-	RaceTime      *string `json:"race_time"`
-	WindSpeed     *string `json:"wind_speed"`
-	BodyCondition *string `json:"body_condition"`
+	VideoPublicID string `json:"video_public_id"`
+	// 動画の中でどの選手か（本体 #1175）。グループの種別を問わず動画1本ごとに必須。
+	SubjectDescription *string `json:"subject_description"`
+	RaceTime           *string `json:"race_time"`
+	WindSpeed          *string `json:"wind_speed"`
+	BodyCondition      *string `json:"body_condition"`
 }
 
 // premiumGroupReq は、動画のグループ1つ。kind はテーマのテンプレ、title はテーマ名（空ならテンプレ名）、
@@ -77,6 +79,7 @@ type premiumGroupReq struct {
 
 type premiumVideo struct {
 	publicID                           string
+	subjectDescription                 *string
 	raceTime, windSpeed, bodyCondition *string
 }
 
@@ -139,7 +142,7 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 				continue
 			}
 			seenVideo[v.VideoPublicID] = true
-			pv := premiumVideo{publicID: v.VideoPublicID}
+			pv := premiumVideo{publicID: v.VideoPublicID, subjectDescription: requiredSubjectDescription(fields, vkey+".subject_description", v.SubjectDescription)}
 			if g.Kind == "race" {
 				pv.raceTime = optionalRequestText(fields, vkey+".race_time", v.RaceTime, 100)
 				pv.windSpeed = optionalRequestText(fields, vkey+".wind_speed", v.WindSpeed, 50)
@@ -329,6 +332,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			_, err := q.CreateReviewRequestVideo(r.Context(), db.CreateReviewRequestVideoParams{
 				RequestID: rr.ID, Position: position, GroupPosition: groupPosition, VideoPublicID: v.publicID,
 				RaceTime: v.raceTime, WindSpeed: v.windSpeed, BodyCondition: v.bodyCondition,
+				SubjectDescription: v.subjectDescription,
 			})
 			var pgErr *pgconn.PgError
 			if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -372,7 +376,8 @@ func (s *Server) premiumGroupsJSON(groups []db.ReviewRequestVideoGroup, rows []d
 			if v.GroupPosition != g.Position {
 				continue
 			}
-			item := map[string]any{"position": v.Position, "video_url": nil, "thumbnail_url": nil}
+			// 動画の中でどの選手か（本体 #1175）はグループの種別を問わず出す。この欄より前の既存依頼は null。
+			item := map[string]any{"position": v.Position, "video_url": nil, "thumbnail_url": nil, "subject_description": v.SubjectDescription}
 			if withVideo && !purged {
 				item["video_url"] = s.cloud.CoachingPlaybackURL(v.VideoPublicID)
 				item["thumbnail_url"] = s.cloud.CoachingThumbnailURL(v.VideoPublicID)

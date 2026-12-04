@@ -84,13 +84,15 @@ func (s *Server) reviewRequestJSON(rr db.ReviewRequest) map[string]any {
 		// 申込で選手が任意で書いた選手情報（本体 #1013 補足）。未入力は null。
 		"pb": rr.Pb, "goal_time": rr.GoalTime, "wind_speed": rr.WindSpeed, "body_condition": rr.BodyCondition,
 		// 申込で選手が任意で書いた「意識していること」（本体 #1093）。未入力は null。
-		"focus_note":         rr.FocusNote,
-		"started_at":         rr.StartedAt,
-		"canceled_at":        rr.CanceledAt,
-		"status":             rr.Status,
-		"due_at":             rr.DueAt,
-		"created_at":         rr.CreatedAt,
-		"requested_coach_id": rr.RequestedCoachID, "requested_coach_name": rr.RequestedCoachName,
+		"focus_note": rr.FocusNote,
+		// 申込で選手が書いた「動画の中でどの選手か」（本体 #1175）。この欄より前の既存依頼は null。
+		"subject_description": rr.SubjectDescription,
+		"started_at":          rr.StartedAt,
+		"canceled_at":         rr.CanceledAt,
+		"status":              rr.Status,
+		"due_at":              rr.DueAt,
+		"created_at":          rr.CreatedAt,
+		"requested_coach_id":  rr.RequestedCoachID, "requested_coach_name": rr.RequestedCoachName,
 		"base_price_yen": rr.BasePriceYen, "use_tickets": rr.UseTickets,
 		// 依頼の作成時に固定した追加項目のタイトル（本体 #1086）。指名コーチのいないスタンダード・プレミアムは空。
 		"offer_items":     nonNilStrings(rr.OfferItems),
@@ -276,6 +278,28 @@ func optionalRequestText(fields map[string]string, key string, value *string, li
 	return &v
 }
 
+// maxSubjectDescriptionChars は、「動画の中でどの選手か」（本体 #1175）の上限。PB・目標タイムと同じ100字。
+const maxSubjectDescriptionChars = 100
+
+// requiredSubjectDescription は、申込の必須欄「動画の中でどの選手か」（本体 #1175）を1つ確かめる。
+// 未入力・空白だけ・記号だけ（意味のある文字が0字）・上限超え・連絡先らしき文字列は fields にその項目の誤りを入れる。
+// 最低文字数は設けない（「私だけ」「真ん中」のような短い特定も正しいため）。
+func requiredSubjectDescription(fields map[string]string, key string, value *string) *string {
+	v := ""
+	if value != nil {
+		v = strings.TrimSpace(*value)
+	}
+	switch {
+	case v == "" || meaningfulRunes(v) == 0:
+		fields[key] = "動画の中でどの選手かを記入してください"
+	case utf8.RuneCountInString(v) > maxSubjectDescriptionChars:
+		fields[key] = fmt.Sprintf("%d文字以内で記入してください", maxSubjectDescriptionChars)
+	case looksLikeContact(v):
+		fields[key] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
+	}
+	return &v
+}
+
 type reviewRequestReq struct {
 	Tier          string   `json:"tier"`
 	Event         string   `json:"event"`
@@ -302,6 +326,8 @@ type reviewRequestReq struct {
 	BodyCondition *string `json:"body_condition"`
 	// いま意識して取り組んでいること（本体 #1093）。任意・300字まで。空白だけ・未入力は NULL。
 	FocusNote *string `json:"focus_note"`
+	// 動画の中でどの選手か（本体 #1175）。必須・100字まで。相談内容の経路・動画のみの経路のどちらでも必須。
+	SubjectDescription *string `json:"subject_description"`
 	// プラン（standard／premium。空はスタンダード）と、プレミアムの動画のグループ（本体 #1053 補足）。スタンダードでは groups を使わない。
 	Plan   string            `json:"plan"`
 	Groups []premiumGroupReq `json:"groups"`
@@ -369,6 +395,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	windSpeed := optionalRequestText(fields, "wind_speed", req.WindSpeed, 50)
 	bodyCondition := optionalRequestText(fields, "body_condition", req.BodyCondition, 300)
 	focusNote := optionalRequestText(fields, "focus_note", req.FocusNote, 300)
+	subjectDescription := requiredSubjectDescription(fields, "subject_description", req.SubjectDescription)
 	// 申込には動画が必須（#1036）。動画なしの依頼は新しく作れない（過去の動画なし依頼の閲覧・返答は変えない）。
 	if req.VideoPublicID == "" || !cloudinary.ValidCoachingPublicID(req.VideoPublicID) {
 		fields["video_public_id"] = "動画を選んでください"
@@ -506,9 +533,10 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		RequestedCoachID: req.RequestedCoachID, RequestedCoachName: coachName,
 		BasePriceYen: basePrice, UseTickets: useTickets, CouponDiscountYen: couponYen,
 		Pb: pb, GoalTime: goalTime, WindSpeed: windSpeed, BodyCondition: bodyCondition,
-		FocusNote:     focusNote,
-		VideoPublicID: video,
-		DueAt:         due,
+		FocusNote:          focusNote,
+		SubjectDescription: subjectDescription,
+		VideoPublicID:      video,
+		DueAt:              due,
 		// 支払いがあるときは、支払いが届いてから割り当てを始める。
 		Status: map[bool]string{true: "awaiting_payment", false: "queued"}[payments],
 		Plan:   planStandard,

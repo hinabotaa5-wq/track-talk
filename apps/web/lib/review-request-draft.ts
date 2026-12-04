@@ -14,6 +14,7 @@ export const reviewRequestDraftKey = `${reviewRequestDraftKeyPrefix}v1`;
 export const reviewRequestDraftMaxAgeMs = 24 * 60 * 60 * 1000;
 
 const questionMax = 1000;
+const subjectDescriptionMax = 100;
 // 選手情報の上限はフォーム・サーバーと同じ。
 const athleteInfoMax: Record<ReviewAthleteInfoKey, number> = { focus_note: 300, pb: 100, goal_time: 100, wind_speed: 50, body_condition: 300 };
 const coachIDMax = 100;
@@ -25,6 +26,7 @@ export type ReviewRequestDraft = {
   event: CoachEvent;
   coachID: string;
   question: string;
+  subjectDescription: string;
   athleteInfo: ReviewAthleteInfo;
   method: ReviewDraftMethod;
   videoName: string | null;
@@ -35,6 +37,7 @@ type StoredDraft = {
   event: string;
   coach_id: string;
   question: string;
+  subject_description: string;
   athlete_info: Partial<Record<ReviewAthleteInfoKey, string>>;
   method: string;
   video_name: string | null;
@@ -44,6 +47,7 @@ type StoredDraft = {
 // それだけでは入力に数えない（開いただけで「動画を選び直して」の案内が出ないように）。
 export function isEmptyReviewDraft(draft: ReviewRequestDraft): boolean {
   return !draft.question
+    && !draft.subjectDescription
     && reviewAthleteInfoKeys.every((key) => !draft.athleteInfo[key])
     && draft.method === "card"
     && !draft.videoName;
@@ -55,6 +59,7 @@ export function serializeReviewDraft(draft: ReviewRequestDraft, now: number): st
     event: draft.event,
     coach_id: draft.coachID,
     question: draft.question,
+    subject_description: draft.subjectDescription,
     athlete_info: Object.fromEntries(reviewAthleteInfoKeys.filter((key) => draft.athleteInfo[key]).map((key) => [key, draft.athleteInfo[key]!])),
     method: draft.method,
     video_name: draft.videoName,
@@ -90,6 +95,7 @@ export function parseReviewDraft(raw: string | null, now: number): ReviewRequest
     event: stored.event as CoachEvent,
     coachID: text(stored.coach_id, coachIDMax).trim(),
     question: text(stored.question, questionMax),
+    subjectDescription: text(stored.subject_description, subjectDescriptionMax),
     athleteInfo,
     method,
     videoName: videoName || null,
