@@ -2,19 +2,20 @@
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import CoachingPage, { metadata } from "./page";
+import { metadata } from "./page";
 
 // /coaching はカードメニューではなく、/coaches と同じ一覧画面を出す（本体 #641）。
 // 旧ハブの文言（カード・利用中の方・準備中の説明）は一覧側に出さない。
 const apiFetch = vi.fn();
-const flags = vi.hoisted(() => ({ coaching: false, list: false, supportList: true, featured: [] as string[] }));
+const flags = vi.hoisted(() => ({ coaching: false, list: false, supportList: true }));
+// 特集の並びは API の DB が正本（本体 #1193）。取得モックで返す並びをテストごとに変える。
+const featuredMock = vi.hoisted(() => ({ ids: [] as string[], error: false }));
 const navigation = { tab: null as string | null };
 vi.mock("@/lib/features", async (original) => ({
   ...await original<typeof import("@/lib/features")>(),
   get coachingEnabled() { return flags.coaching; },
   get coachingCoachListEnabled() { return flags.list; },
   get supportPlanListEnabled() { return flags.supportList; },
-  get featuredCoachIDs() { return flags.featured; },
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
@@ -50,25 +51,27 @@ beforeEach(() => {
   // 特集スライドの初期表示は1時間ごとに交代する（本体 #1169）。並び順に触れるテストが時間帯で揺れないよう、
   // ずらし量 0 の時間バケット（2026-12-04 15:00 JST）に時刻を固定する。
   vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-04T06:00:00.000Z"));
-  flags.coaching = false; flags.list = false; flags.supportList = true; flags.featured = [];
+  flags.coaching = false; flags.list = false; flags.supportList = true;
+  featuredMock.ids = []; featuredMock.error = false;
   navigation.tab = null;
   apiFetch.mockReset();
   apiFetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/coaching/featured-coaches") {
+      if (featuredMock.error) throw new Error("featured fetch failed");
+      return { coach_ids: featuredMock.ids };
+    }
     if (path === "/v1/coaches") return { coaches: [] };
     if (path === "/v1/coaches/support-plan") return { coaches: [] };
     if (path === "/v1/coaches/c-featured") return { id: "c-featured", nickname: "特集", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
+    if (path === "/v1/coaches/c-second") return { id: "c-second", nickname: "二人目", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
     throw new Error(`unexpected ${path}`);
   });
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllEnvs(); vi.mocked(Date.now).mockRestore(); });
-// 特集ページと一覧は、ビルド時の環境変数 NEXT_PUBLIC_COACHING_FEATURED_COACH_ID で使う側だけを読み込む（本体 #1165）。
-// 特集モードの検証は、環境変数を入れてからページを読み込み直す。部品は遅れて読み込まれるので、届くまで待つ。
-async function featuredPage(value = "c-featured") {
-  vi.stubEnv("NEXT_PUBLIC_COACHING_FEATURED_COACH_ID", value);
+// 特集の並びはモジュール単位で取り置く（lib/featured-coaches.ts）ので、テストごとに読み込み直してから描く。
+const render = async () => {
   vi.resetModules();
-  return (await import("./page")).default;
-}
-const render = async (Page: () => ReactNode = CoachingPage) => {
+  const Page = (await import("./page")).default;
   await act(async () => root.render(<Page />));
   // 中身が描かれて落ち着く（3回続けて変わらない）まで待つ。上限は約2秒。
   let last = "";
@@ -81,18 +84,14 @@ const render = async (Page: () => ReactNode = CoachingPage) => {
 };
 const hubWords = ["利用中の方", "コーチを選んで動画を送る", "登録しているコーチを見る", "コーチングは準備中です", "コーチ募集・応募状況の確認", "準備中・公開までお待ちください"];
 
-it("メタ説明は旧ハブ前提（準備中・コーチ募集）をやめ、一覧の実態に合わせる", () => {
+it("メタ説明は特集側の文言に統一し、旧ハブ前提（準備中・コーチ募集）は書かない（本体 #1193）", () => {
   expect(metadata.description).not.toContain("準備中");
   expect(metadata.description).not.toContain("募集");
-  expect(metadata.description).toContain("コーチの一覧");
+  expect(metadata.description).toBe("トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを24時間以内に返します。");
 });
 
-it("特集モードのメタ説明は回答の固定4項目（良い点・直す点・おすすめのドリル・コーチなら明日から何をするか）を全て含む（本体 #1095）", async () => {
-  flags.featured = ["c-featured"];
-  vi.resetModules();
-  const featured = (await import("./page")).metadata;
-  expect(featured.description).toBe("トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを24時間以内に返します。");
-  for (const item of ["良い点", "直す点", "おすすめのドリル", "コーチなら明日から何をするか"]) expect(featured.description).toContain(item);
+it("メタ説明は回答の固定4項目（良い点・直す点・おすすめのドリル・コーチなら明日から何をするか）を全て含む（本体 #1095）", () => {
+  for (const item of ["良い点", "直す点", "おすすめのドリル", "コーチなら明日から何をするか"]) expect(metadata.description).toContain(item);
 });
 
 it("コーチングと一覧の両方を開けると、カードメニューではなく一覧を出す", async () => {
@@ -133,20 +132,20 @@ it("開始の告知がある間も、閉じているときだけ告知と準備�
   expect(container.textContent).toContain("ただいま準備中です");
 });
 
-// 特集モード（本体 #985）：一覧の代わりに特集ページを出し、一覧 API は取らない。切ると一覧に戻る。
+// 特集モード（本体 #985）：一覧の代わりに特集ページを出し、一覧 API は取らない。特集が0人なら一覧に戻る。
 it("特集モードでは一覧の代わりに特集ページを出す", async () => {
   flags.coaching = true;
   flags.list = true;
-  flags.featured = ["c-featured"];
-  await render(await featuredPage());
+  featuredMock.ids = ["c-featured"];
+  await render();
   // 特集ページ（本体 #991）：ヒーローの h1 は無く、「コーチについて」の見出しに名前が出る。
   expect(container.querySelector("h1")).toBeNull();
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集コーチについて");
   expect(container.querySelector('[role="tabpanel"]')).toBeNull();
-  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/c-featured"]);
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured"]);
 });
 
-it("特集モードを切ると従来の一覧に戻る", async () => {
+it("特集コーチが0人なら従来の一覧に戻る", async () => {
   flags.coaching = true;
   flags.list = true;
   await render();
@@ -157,21 +156,19 @@ it("特集モードを切ると従来の一覧に戻る", async () => {
 it("特集コーチが複数なら、並び順に取得してプロフィールを横スライドにする（本体 #1063）", async () => {
   flags.coaching = true;
   flags.list = true;
-  flags.featured = ["c-featured", "c-second"];
-  const base = apiFetch.getMockImplementation()!;
-  apiFetch.mockImplementation(async (path: string) => (path === "/v1/coaches/c-second" ? { id: "c-second", nickname: "二人目", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] } : base(path)));
-  await render(await featuredPage("c-featured,c-second"));
-  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/c-featured", "/v1/coaches/c-second"]);
+  featuredMock.ids = ["c-featured", "c-second"];
+  await render();
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured", "/v1/coaches/c-second"]);
   expect(container.querySelectorAll('[data-testid="featured-slide"]')).toHaveLength(2);
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集コーチについて");
   expect(container.querySelector('[role="tabpanel"]')).toBeNull();
 });
 
-it("特集の環境変数が区切りだけで特集コーチが1人もいないときは、従来どおり一覧を出す（本体 #1165）", async () => {
+it("特集の取得に失敗しても一覧に倒れる（本体 #1193）", async () => {
   flags.coaching = true;
   flags.list = true;
-  flags.featured = [];
-  await render(await featuredPage(","));
+  featuredMock.error = true;
+  await render();
   expect(container.querySelector('[role="tabpanel"]')).not.toBeNull();
   expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coaches")).toBe(true);
 });

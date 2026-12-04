@@ -380,9 +380,14 @@ func (s *Server) getPublicCoachConsult(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	featured, err := s.loadFeaturedSet(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	entry, found := entries[id]
 	// 特集モードで外したコーチは、入口がないときと同じ応答にする（本体 #985）。
-	if !found || s.coachHiddenByFeature(id) {
+	if !found || featured.hidden(id) {
 		JSON(w, http.StatusOK, map[string]any{"consult": nil})
 		return
 	}

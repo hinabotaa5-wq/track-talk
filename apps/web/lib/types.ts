@@ -416,6 +416,9 @@ export type CoachApplication = {
   events: CoachEvent[];
   best_record: string;
   best_record_display?: BestRecordDisplay;
+  // 特集の指定と並び順（本体 #1193）。運営だけが変える。古い API では無い。
+  is_featured?: boolean;
+  featured_order?: number | null;
   achievements: string;
   years: number;
   sns_urls: string[];

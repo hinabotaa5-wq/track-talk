@@ -49,7 +49,15 @@ func (s *Server) getPublicCoachingPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := s.q.GetPublicCoachingPlan(r.Context(), db.GetPublicCoachingPlanParams{ID: id, PledgeVersion: coachPledgeListedVersion})
 	// 特集モードで外したコーチのプランは、申し込めないプランと同じ 404 にする（本体 #985）。
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && s.coachHiddenByFeature(p.CoachID)) {
+	hidden := false
+	if err == nil {
+		var featured featuredSet
+		featured, err = s.loadFeaturedSet(r.Context())
+		if err == nil {
+			hidden = featured.hidden(p.CoachID)
+		}
+	}
+	if errors.Is(err, pgx.ErrNoRows) || hidden {
 		Error(w, http.StatusNotFound, "not_found", "このプランはいま申し込めません")
 		return
 	}

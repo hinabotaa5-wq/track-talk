@@ -26,7 +26,11 @@ func (s *Server) reviewNominees(ctx context.Context, q *db.Queries, requester uu
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return s.coachHiddenByFeature(c.ProfileID) }), nil
+	featured, err := s.loadFeaturedSet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return featured.hidden(c.ProfileID) }), nil
 }
 
 // optionalRequester は、候補・目安の自己除外に使う本人の ID。認証の ID から直接取り、profile 行の有無に
