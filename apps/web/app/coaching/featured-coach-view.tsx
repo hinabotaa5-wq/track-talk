@@ -208,7 +208,7 @@ function FeaturedSteps({ testID, heading, steps }: { testID: string; heading: st
 // このコーチの添削で得られるもの（本体 #1204）。流れの下に、スライドの外に1組だけ置く。
 // タイトルだけをプラン別に出す（説明文・価格は書かない）。スタンダードのチップの見た目はコーチ詳細の CoachOfferItems に揃える。
 // スタンダード：固定4項目だけ。コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。
-// プレミアム：返却形式（グループごとの自由記入＋まとめ、lib/premium.ts）どおりの2つだけで、固定4項目は並べない（提供しない内容になるため）。
+// プレミアム：動画6本・コメント・全体のまとめを、運営者指定の3タイトルで表示する（#1224）。
 // プレミアムのチップは固定 CTA のプレミアムボタン（本体 #1088）と同じ黒×金にして、スタンダードより濃く見せる（2026-12-05 運営者指示）。
 // プレミアム価格の有無・受付停止中でも、流れと同じく常に出す。見本動画は出さない。
 const standardOfferChipClass = "max-w-full break-words rounded-lg border border-white/30 bg-white/5 px-3 py-1.5 text-slate-100";
@@ -217,7 +217,16 @@ function FeaturedOfferItems() {
   const id = useId();
   const plans = [
     { key: "standard", heading: L("スタンダード"), titles: fixedOfferTitles(), chipClass: standardOfferChipClass },
-    { key: "premium", heading: L("プレミアム"), titles: [L("グループごとの回答"), L("全体のまとめ")], chipClass: premiumOfferChipClass },
+    {
+      key: "premium",
+      heading: L("プレミアム"),
+      titles: [
+        L("動画6本を見てもらえる"),
+        L("レース・スタート・後半・練習内容のコメント"),
+        L("全体のまとめ"),
+      ],
+      chipClass: premiumOfferChipClass,
+    },
   ];
   return (
     <section data-testid="featured-offer-items" aria-labelledby={id} className="space-y-3 text-sm">
