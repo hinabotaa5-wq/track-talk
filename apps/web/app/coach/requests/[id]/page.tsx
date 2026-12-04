@@ -33,7 +33,7 @@ import {
 import type { CoachReviewRequest } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 // 引き受けた依頼に返答を書くコーチの画面。
 
@@ -48,18 +48,34 @@ function Field({
   onChange,
   error,
   placeholder,
+  help,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   error?: string;
   placeholder?: string;
+  // 欄の直下に常時出す書き方の補助文。textarea と aria-describedby で紐付ける（本体 #1176）。
+  help?: string;
 }) {
   const over = value.length > maxResponseChars;
+  const helpId = useId();
   return (
     <label className="block space-y-1 text-sm">
       <span className="font-semibold">{label}</span>
-      <Textarea rows={3} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-invalid={Boolean(error) || over} />
+      <Textarea
+        rows={3}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-invalid={Boolean(error) || over}
+        aria-describedby={help ? helpId : undefined}
+      />
+      {help ? (
+        <span id={helpId} className="block text-xs text-slate-300">
+          {help}
+        </span>
+      ) : null}
       <span className={`block text-right text-xs ${over ? "text-red-400" : "text-slate-300"}`}>
         {value.length}/{maxResponseChars}
       </span>
@@ -150,7 +166,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       {/* 回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto 列を流用）。長く書かせず、型で濃くする。 */}
       <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} placeholder={L("残すべき所を1つ")} />
       <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} placeholder={L("一番の課題を1つ。なぜ遅くなるかまで書く")} />
-      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} placeholder={L("ドリル名と回数（例：壁押しドリル 10秒×3本）")} />
+      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} placeholder={L("例：接地の沈みを直す壁押しドリル。壁に両手をつき、片脚ずつ母指球で強く押す。10秒×3本、週3回")} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
       <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} placeholder={L("自分なら明日から何をするか、具体的に書く")} />
       {/* 追加項目（本体 #1086）。タイトルはコーチの自由入力なので原文のまま出す。 */}
       {offerItems.map((title, i) => (

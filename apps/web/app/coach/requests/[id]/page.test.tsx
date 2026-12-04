@@ -408,7 +408,7 @@ it("W1: 回答の型の4欄が順に出て、送信内容に cue・success_crite
   expect([...form.querySelectorAll("textarea")].map((a) => a.getAttribute("placeholder"))).toEqual([
     "残すべき所を1つ",
     "一番の課題を1つ。なぜ遅くなるかまで書く",
-    "ドリル名と回数（例：壁押しドリル 10秒×3本）",
+    "例：接地の沈みを直す壁押しドリル。壁に両手をつき、片脚ずつ母指球で強く押す。10秒×3本、週3回",
     "自分なら明日から何をするか、具体的に書く",
   ]);
   const values = ["良い", "課題", "ドリル 10秒×3本", "明日からこうする"];
@@ -427,6 +427,29 @@ it("W1: 回答の型の4欄が順に出て、送信内容に cue・success_crite
     expect(key in payload).toBe(false);
   }
   expect(document.querySelector('[role="status"]')?.textContent).toContain("返答を送りました");
+});
+
+// 本体 #1176 T1・T2: ドリル欄だけに書き方の補助文が常時出て、aria-describedby でドリル欄と紐付く。他の3欄には補助文が付かない。
+it("T1・T2: ドリル欄に具体的な例の placeholder と補助文が付き、他の3欄には補助文が無い", async () => {
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : base));
+  await renderPage();
+  const form = responseForm();
+  const helpText = "ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください";
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  const drillArea = areas[2];
+  expect(drillArea.closest("label")?.querySelector("span.font-semibold")?.textContent).toBe("おすすめのドリル");
+  expect(drillArea.getAttribute("placeholder")).toBe("例：接地の沈みを直す壁押しドリル。壁に両手をつき、片脚ずつ母指球で強く押す。10秒×3本、週3回");
+  const describedBy = drillArea.getAttribute("aria-describedby");
+  expect(describedBy).toBeTruthy();
+  const help = document.getElementById(describedBy!);
+  expect(help?.textContent).toBe(helpText);
+  // 補助文はドリル欄の label の中（欄の直下）に常時出ている。
+  expect(drillArea.closest("label")?.contains(help!)).toBe(true);
+  expect(form.textContent?.split(helpText).length).toBe(2);
+  for (const i of [0, 1, 3]) {
+    expect(areas[i].hasAttribute("aria-describedby")).toBe(false);
+    expect(areas[i].closest("label")?.textContent).not.toContain(helpText);
+  }
 });
 
 // 本体 #1013 補足 B5: 申込の選手情報は、値のある項目だけが相談内容と並んで出る。
