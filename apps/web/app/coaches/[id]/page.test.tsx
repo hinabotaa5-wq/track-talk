@@ -204,7 +204,9 @@ it("プロフィールは種目チップ・目立つ記録・箇条書きの実�
   expect(sns?.getAttribute("target")).toBe("_blank");
   expect(sns?.getAttribute("aria-label")).toBe("Instagram @testcoach");
   expect(sns?.getAttribute("title")).toBe("Instagram @testcoach");
-  expect(sns?.textContent).toBe("");
+  // D1（#1167）：ピル型リンクで、可視テキストはプラットフォーム名（@ハンドルは aria-label／title だけ）。
+  expect(sns?.textContent).toBe("Instagram");
+  expect(sns?.className).toContain("min-h-11");
   expect(sns?.querySelector("svg")).not.toBeNull();
   expect(container.textContent).not.toContain("utm_source");
   expect(container.textContent).toContain("note-test");
