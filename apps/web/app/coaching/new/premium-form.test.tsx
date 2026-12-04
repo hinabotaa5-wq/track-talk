@@ -127,6 +127,18 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
   expect(groups()[1].querySelector('input[name="race_time"]')).toBeNull();
 });
 
+// 本体 #1178 T2：プレミアムも差し戻しがあり得る（API にプランの制限なし）ので、動画・グループの入力欄の下に同じ案内文を常時出す。
+it("T2: 内容確認の案内文を動画欄（グループ）の下、お支払いの上に常時出す", async () => {
+  await render();
+  const notice = container.querySelector('[data-testid="review-info-request-notice"]');
+  expect(notice?.textContent).toBe("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。");
+  expect(notice?.getAttribute("role")).toBeNull();
+  expect(container.querySelector('[data-testid="premium-add-group"]')!.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await addGroup("レース全体");
+  expect(groups()[0].compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(container.querySelector('button[type="submit"]')!.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+});
+
 it("動画のないグループがあると確認へ進めず、外せば送れる。送る形はグループごとの意識・目的とレースの入力（T2・T3・G3）", async () => {
   await render();
   await addGroup("レース全体");
