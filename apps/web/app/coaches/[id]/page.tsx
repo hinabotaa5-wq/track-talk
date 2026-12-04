@@ -14,7 +14,7 @@ import { coachingServiceLabels } from "@/lib/coaching-plan";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { couponCount, ticketKindCounts, type TicketKind, type TicketSummary } from "@/lib/coaching-tickets";
 import { reviewPriceYen } from "@/lib/review-pricing";
-import { coachDisplayText, coachIdentityVerifiedText } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerifiedText, countryFlagEmoji } from "@/lib/coach-display";
 import type { PublicCoach } from "@/lib/types";
 import { CreditCard, Gift, Ticket, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
@@ -112,6 +112,7 @@ function CoachDetail({ id, context }: { id: string; context: PlanContext }) {
   }, [videoContext, token, coachID]);
 
   const displayName = coach ? coachDisplayText(coach.nickname, coach.nickname_en) : null;
+  const flag = coach ? countryFlagEmoji(coach.country_code) : "";
   const displayBestRecord = coach ? coachDisplayText(coach.best_record, coach.best_record_en) : null;
   const identityText = coach ? coachIdentityVerifiedText(coach.identity_verifier) : null;
   const displayAchievements = coach ? coachDisplayText(coach.achievements, coach.achievements_en) : null;
@@ -151,7 +152,7 @@ function CoachDetail({ id, context }: { id: string; context: PlanContext }) {
           <div className="flex items-start gap-4">
             <CoachAvatar url={coach.photo_url} name={displayName} size={112} />
             <div className="min-w-0 flex-1 space-y-1.5 break-words">
-              <h1 className="text-2xl font-bold text-white">{displayName ?? L("名前なし")}</h1>
+              <h1 className="text-2xl font-bold text-white">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{displayName ?? L("名前なし")}</h1>
               {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
                 {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
               </ul> : null}

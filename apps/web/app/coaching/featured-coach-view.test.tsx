@@ -93,7 +93,7 @@ it("紹介バナー → 見出し文 → コーチについて（顔写真・記
   expect(container.querySelectorAll("img")).toHaveLength(1);
   const chips = Array.from(about()?.querySelectorAll('ul[aria-label="記録と対応種目"] li') ?? []).map((li) => li.textContent);
   expect(chips).toEqual(["100m 10.76", "400m 47.54", "対応種目 100m・200m・400m"]);
-  expect(about()?.querySelector("h2")?.textContent).toBe("テスト太郎コーチについて");
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
   expect(about()?.textContent).toContain("一緒に速くなりましょう。");
   expect(about()?.textContent).toContain("福岡のスプリントコーチ");
   expect(about()?.querySelector('a[href="https://www.instagram.com/example_account/"]')).not.toBeNull();
@@ -425,7 +425,7 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
   await renderIDs(twoIDs);
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([`/v1/coaches/${coach.id}`, `/v1/coaches/${second.id}`]);
   expect(slides()).toHaveLength(2);
-  expect(visibleName()).toBe("テスト太郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
   expect(dots()).toHaveLength(2);
   expect(dots().map((dot) => dot.getAttribute("aria-label"))).toEqual(["1人目のコーチを表示", "2人目のコーチを表示"]);
   expect(currentDot()).toBe(0);
@@ -444,11 +444,11 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
   expect(before(scroller(), steps())).toBe(true);
   // スワイプ（スクロールスナップ）で2人目へ。
   await swipeTo(1);
-  expect(visibleName()).toBe("テスト次郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
   expect(currentDot()).toBe(1);
   // ドットのタップで1人目へ戻る。
   await act(async () => dots()[0].click());
-  expect(visibleName()).toBe("テスト太郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
   expect(currentDot()).toBe(0);
   await act(async () => dots()[1].click());
   expect(currentDot()).toBe(1);
@@ -479,7 +479,7 @@ it("W4：特集1人ではスライドもドットも出さない（従来の表�
   expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
   expect(container.querySelector('[role="region"]')).toBeNull();
-  expect(about()?.querySelector("h2")?.textContent).toBe("テスト太郎コーチについて");
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
 });
 
 it("W5：2人目が非公開（404）ならスライドから外し、1人だけの表示にする（エラーにしない）", async () => {
@@ -489,7 +489,7 @@ it("W5：2人目が非公開（404）ならスライドから外し、1人だけ
   expect(container.querySelector('[role="alert"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
-  expect(about()?.querySelector("h2")?.textContent).toBe("テスト太郎コーチについて");
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
   expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
@@ -500,7 +500,7 @@ it("1人目が非公開なら、取得できた2人目を先頭にする。通�
     return { ...second };
   });
   await renderIDs(twoIDs);
-  expect(about()?.querySelector("h2")?.textContent).toBe("テスト次郎コーチについて");
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト次郎コーチについて");
   await act(async () => root.unmount());
   root = createRoot(container);
   mockTwo(() => { throw new Error("network"); });
@@ -518,7 +518,7 @@ it("W6：2人目を見たあとに開き直しても先頭から出し、表示�
   root = createRoot(container);
   await renderIDs(twoIDs);
   expect(currentDot()).toBe(0);
-  expect(visibleName()).toBe("テスト太郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
   expect(setItem).not.toHaveBeenCalled();
   setItem.mockRestore();
 });
@@ -562,6 +562,54 @@ it("英語表示では確認文言を英語で出す", async () => {
   expect(container.querySelector('[data-testid="coach-identity-verified"]')?.textContent).toBe("Identity verification completed by Wise");
 });
 
+// 国旗（本体 #1170 補足 S2）。「{名前}コーチについて」の h2 の先頭にだけ、一覧・詳細と同じ形の span で出す。
+const aboutFlags = () => [...(about()?.querySelectorAll('[data-testid="coach-flag"]') ?? [])];
+it("F1：特集コーチ（JP）の h2 の先頭に国旗を1つだけ出す（aria-hidden、中身は国旗＋半角スペース）", async () => {
+  await render();
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(aboutFlags()).toHaveLength(1);
+  const flag = aboutFlags()[0];
+  expect(flag.getAttribute("aria-hidden")).toBe("true");
+  expect(flag.textContent).toBe("🇯🇵 ");
+  expect(flag.parentElement?.tagName).toBe("H2");
+  expect(flag.parentElement?.firstChild).toBe(flag);
+  // h2 以外（チップ・本人確認行・固定 CTA）には付けない。
+  expect(container.querySelectorAll('[data-testid="coach-flag"]')).toHaveLength(1);
+  expect(cta()?.textContent).not.toContain("🇯🇵");
+});
+
+it("F2：JP 以外（US）の特集コーチはその国の国旗を出す", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, country_code: "US" }));
+  await render();
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 テスト太郎コーチについて");
+});
+
+it("F3：国コードが空の特集コーチは国旗を出さず、h2 は従来の文だけ", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, country_code: "" }));
+  await render();
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(aboutFlags()).toHaveLength(0);
+  expect(about()?.querySelector("h2")?.textContent).toBe("テスト太郎コーチについて");
+});
+
+it("F4：名前が無い特集コーチでも国旗は h2 の先頭に出す（🇯🇵 コーチについて）", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, nickname: null }));
+  await render();
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 コーチについて");
+});
+
+it("F5：国の異なる2コーチのスライドでは、各スライドの h2 にそのコーチの国旗を出し、表示中の見出しも切り替わる", async () => {
+  mockTwo(() => ({ ...second, country_code: "US" }));
+  await renderIDs(twoIDs);
+  expect(slides().map((slide) => slide.querySelector("h2")?.textContent)).toEqual(["🇯🇵 テスト太郎コーチについて", "🇺🇸 テスト次郎コーチについて"]);
+  expect(slides().map((slide) => slide.querySelectorAll('[data-testid="coach-flag"]').length)).toEqual([1, 1]);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+  await swipeTo(1);
+  expect(visibleName()).toBe("🇺🇸 テスト次郎コーチについて");
+  await act(async () => dots()[0].click());
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+});
+
 // 初期表示の1時間交代（本体 #1169）。並び替えは純関数 rotateFeaturedCoaches で、時刻（エポックミリ秒）を引数で受ける。
 const third = {
   ...coach, id: "9a8b7c6d-3333-4e5f-a0b1-c2d3e4f50617", nickname: "テスト三郎", photo_url: "https://img.example/e.jpg",
@@ -580,17 +628,17 @@ const remount = async () => { await act(async () => root.unmount()); root = crea
 it("#1169 W1：2人なら offset 0 の時間帯は元の1人目、offset 1 の時間帯は元の2人目が初期表示で、固定 CTA も従う", async () => {
   mockTwo(() => ({ ...second, on_duty: true }));
   await renderIDs(twoIDs);
-  expect(visibleName()).toBe("テスト太郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
   expect(currentDot()).toBe(0);
   expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   await remount();
   now = offset1;
   await renderIDs(twoIDs);
-  expect(slideNames()).toEqual(["テスト次郎コーチについて", "テスト太郎コーチについて"]);
-  expect(visibleName()).toBe("テスト次郎コーチについて");
+  expect(slideNames()).toEqual(["🇯🇵 テスト次郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
   expect(currentDot()).toBe(0);
   expect(link("スタンダード ¥1,500")?.getAttribute("href")).toBe(`/coaching/new?coach=${second.id}&pay=card`);
-  expect(container.querySelector("#featured-about")?.textContent).toBe("テスト次郎コーチについて");
+  expect(container.querySelector("#featured-about")?.textContent).toBe("🇯🇵 テスト次郎コーチについて");
 });
 
 it("#1169 W2：3人の並びは offset 0／1／2 で [A,B,C]／[B,C,A]／[C,A,B]、3時間後に [A,B,C] へ戻る（純関数）", () => {
@@ -617,8 +665,8 @@ it.each([
   now = time;
   mockThree();
   await renderIDs(threeIDs);
-  expect(slideNames()).toEqual(names.map((name) => `${name}コーチについて`));
-  expect(visibleName()).toBe(`${names[0]}コーチについて`);
+  expect(slideNames()).toEqual(names.map((name) => `🇯🇵 ${name}コーチについて`));
+  expect(visibleName()).toBe(`🇯🇵 ${names[0]}コーチについて`);
   expect(dots()).toHaveLength(3);
   expect(currentDot()).toBe(0);
 });
@@ -634,16 +682,16 @@ it("#1169 W4：表示したあとに時刻が次の時間帯へ進んでも、�
   mockThree();
   await renderIDs(threeIDs);
   const initial = slideNames();
-  expect(initial[0]).toBe("テスト太郎コーチについて");
+  expect(initial[0]).toBe("🇯🇵 テスト太郎コーチについて");
   now = offset1;
   await renderIDs(threeIDs);
   expect(slideNames()).toEqual(initial);
   await act(async () => dots()[2].click());
   expect(slideNames()).toEqual(initial);
-  expect(visibleName()).toBe("テスト三郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
   await swipeTo(1);
   expect(slideNames()).toEqual(initial);
-  expect(visibleName()).toBe("テスト次郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
   expect(apiFetch).toHaveBeenCalledTimes(3);
 });
 
@@ -652,8 +700,8 @@ it("#1169 W5：404 で外したあとの表示可能な並びで回す（[A,B,C]
   now = offset1;
   mockThree(() => { throw new ApiRequestError(404, { error: { code: "coach_not_public", message: "x" } }); });
   await renderIDs(threeIDs);
-  expect(slideNames()).toEqual(["テスト三郎コーチについて", "テスト太郎コーチについて"]);
-  expect(visibleName()).toBe("テスト三郎コーチについて");
+  expect(slideNames()).toEqual(["🇯🇵 テスト三郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
   expect(dots()).toHaveLength(2);
   expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
 });
@@ -663,7 +711,7 @@ it.each([offset0, offset1, offset2])("#1169 W6：1人ならどの時間帯（%i�
   await render();
   expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
-  expect(about()?.querySelector("h2")?.textContent).toBe("テスト太郎コーチについて");
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
   expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
@@ -673,10 +721,10 @@ it("#1169 W7：ドットは回した並びの順・件数で出て、2つ目の�
   await renderIDs(threeIDs);
   expect(dots()).toHaveLength(3);
   expect(currentDot()).toBe(0);
-  expect(visibleName()).toBe("テスト次郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
   // 回した並び [B,C,A] の2人目は C。
   await act(async () => dots()[1].click());
   expect(currentDot()).toBe(1);
-  expect(visibleName()).toBe("テスト三郎コーチについて");
+  expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
   expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
 });
