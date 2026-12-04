@@ -3370,4 +3370,8 @@ export const en: Readonly<Record<string, string>> = {
   "補足を入力してください": "Enter your follow-up",
   "補足は1000文字以内で入力してください": "Keep your follow-up within 1000 characters",
   "この添削にはもう確認質問を送れません": "You can no longer send a follow-up question for this review",
+  "送信にはログインが必要です。入力した内容はこの端末に保存され、ログイン後に続きから入力できます。動画だけ、ログイン後に選び直してください。": "You need to log in to send. What you enter is saved on this device, so you can continue after logging in. Only the video needs to be chosen again after you log in.",
+  "ログイン／新規登録": "Log in / Sign up",
+  "動画（{fileName}）は保存されません。もう一度選んでください。": "The video ({fileName}) is not saved. Please choose it again.",
+  "動画は保存されません。もう一度選んでください。": "The video is not saved. Please choose it again.",
 };

@@ -26,7 +26,7 @@ bash deploy/smoke/readonly-smoke.sh
 
 1. `GET /health` が 200 で `{"status":"ok"}`
 2. `GET /v1/coaches` がコーチ一覧のフラグの想定どおり（閉じていれば 404）
-3. 未認証で `GET /v1/coaching/nominees`・`POST /v1/coaching/requests`・`GET /v1/me`・`GET /v1/coach/me`・`GET /v1/admin/coaching/payments` が 401
+3. 未認証で `GET /v1/coaching/nominees`・`GET /v1/coaching/estimate` が 200（申込フォームを未ログインで入力できるようにした本体 #1182。コーチング有効・一覧フラグ有効の前提で、一覧フラグが閉じていれば nominees は 404）。未認証で `POST /v1/coaching/requests`・`GET /v1/me`・`GET /v1/coach/me`・`GET /v1/admin/coaching/payments` が 401
 4. 許可していない Origin からの CORS プリフライトに `Access-Control-Allow-Origin` が付かない
 5. 特商法ページ（`/legal/commerce`）に1回プラン 1回 500円（税込）と1回プランの追加質問 1回 500円（税込）の記載がある
 
