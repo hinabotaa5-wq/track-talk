@@ -16,6 +16,7 @@ import {
   type CoachPricePlanState,
   type CoachPrices,
 } from "@/lib/coach-price";
+import { coachOfferExtrasHidden } from "@/lib/coach-offer";
 import { formatDateTime, formatYen } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useRouter } from "next/navigation";
@@ -76,8 +77,8 @@ export default function CoachPricePage() {
           {data.plans.map((plan) => (
             <PlanPrice key={plan.plan} state={plan} token={token} onChange={(d) => setLoaded({ key: userKey, data: d })} />
           ))}
-          {/* 添削項目・見本動画の申請（本体 #1086）。価格とは別に出せる。 */}
-          <CoachOfferSection token={token} />
+          {/* 添削項目・見本動画の申請（本体 #1086）。価格とは別に出せる。当面は非表示（本体 #1234）。 */}
+          {coachOfferExtrasHidden ? null : <CoachOfferSection token={token} />}
         </>
       ) : null}
     </CoachSubpageShell>

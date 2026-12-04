@@ -30,6 +30,12 @@ const (
 	maxCoachDemoVideos     = 3
 )
 
+// coachOffersHidden は、追加項目・見本動画を当面すべて非表示にするためのフラグ（運営者決定 2026-12-05、本体 #1234）。
+// 非表示のあいだは、新規依頼に追加項目を固定しない（表示のどこにも出ていない項目を回答欄にだけ出さないため）。
+// 申請・承認・切り替えと既存データは止めない。再表示はこの値を false にし、
+// Web 側の同名フラグ（lib/coach-offer.ts の coachOfferExtrasHidden）と揃える。
+const coachOffersHidden = true
+
 // fixedOfferTitles は、全コーチの回答に入っている固定の4項目の正式名称（並びは回答の型どおり）。
 var fixedOfferTitles = []string{"良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"}
 
@@ -149,8 +155,9 @@ func coachOfferVideos(ctx context.Context, q *db.Queries, appIDs []uuid.UUID) (m
 }
 
 // coachOfferItemsFor は、依頼に固定する追加項目（指名したコーチのいま有効なタイトル）。コーチが決まっていなければ空。
+// 非表示のあいだ（coachOffersHidden）は、コーチに有効な追加項目があっても固定しない（本体 #1234）。
 func (s *Server) coachOfferItemsFor(ctx context.Context, coachID *uuid.UUID) ([]string, error) {
-	if coachID == nil {
+	if coachOffersHidden || coachID == nil {
 		return []string{}, nil
 	}
 	sets, err := s.effectiveCoachOffers(ctx, s.q, []uuid.UUID{*coachID})
