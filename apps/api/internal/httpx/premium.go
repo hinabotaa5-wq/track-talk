@@ -208,9 +208,6 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		fields["method"] = "プレミアムはチケットでは申し込めません。カードかクーポンで申し込んでください"
 	}
 	useCoupon := req.UseCoupon || req.CouponID != nil
-	if featured, on := s.featuredCoach(); on && req.RequestedCoachID == nil {
-		req.RequestedCoachID = &featured
-	}
 	if req.RequestedCoachID == nil {
 		fields["requested_coach_id"] = "コーチを選んでください"
 	}

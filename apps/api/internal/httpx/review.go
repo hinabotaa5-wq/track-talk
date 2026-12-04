@@ -381,10 +381,6 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if useCoupon && useTickets {
 		fields["use_coupon"] = "クーポンとチケットは一緒に使えません"
 	}
-	// 特集モードでは、コーチを選ばずに送った依頼も特集コーチへの指名として扱う（本体 #985）。指名の確認は下の候補で行う。
-	if featured, on := s.featuredCoach(); on && req.RequestedCoachID == nil {
-		req.RequestedCoachID = &featured
-	}
 	if req.RequestedCoachID == nil && !s.cfg.ReviewRandomAssign {
 		fields["requested_coach_id"] = "コーチを選んでください"
 	}
@@ -413,7 +409,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		basePrice = price
 	}
-	// 添削の追加項目（本体 #1086）。指名したコーチ（特集モードの自動指名を含む）のいま有効なタイトルを依頼に固定する。
+	// 添削の追加項目（本体 #1086）。指名したコーチのいま有効なタイトルを依頼に固定する。
 	// コーチ未定の依頼（ReviewRandomAssign）は空のまま（回答の欄は固定の4項目だけ）。
 	offerItems := []string{}
 	if req.RequestedCoachID != nil && len(fields) == 0 {

@@ -32,16 +32,6 @@ func (s *Server) featuredCoaches() ([]uuid.UUID, bool) {
 	return ids, true
 }
 
-// featuredCoach は、特集モードのときに先頭（初期表示）の特集コーチの ID と true を返す。
-// コーチを選ばずに送った依頼の指名先に使う。特集コーチを読めないときは uuid.Nil（誰とも一致しない）を返す。
-func (s *Server) featuredCoach() (uuid.UUID, bool) {
-	ids, on := s.featuredCoaches()
-	if !on || len(ids) == 0 {
-		return uuid.Nil, on
-	}
-	return ids[0], true
-}
-
 // coachHiddenByFeature は、特集モードで公開面から外すコーチ（特集の並びに含まれないコーチ）なら true。
 func (s *Server) coachHiddenByFeature(id uuid.UUID) bool {
 	ids, on := s.featuredCoaches()
