@@ -44,3 +44,28 @@ it("承認済み以外では編集フォームが出ない", async () => {
   expect(container.querySelector("form")).toBeNull();
   expect(container.textContent).not.toContain("プロフィールを保存する");
 });
+
+// 本体 #1191：プロフィール編集の記録の表示モード。
+it("記録の表示モードを選んで保存すると best_record_display が PUT に乗る（本体 #1191）", async () => {
+  apiFetch.mockImplementation((path: string, options?: { method?: string }) => {
+    if (options?.method === "PUT") return Promise.resolve({ application: { ...application, best_record_display: "active_coach" } });
+    return Promise.resolve({ application });
+  });
+  await act(async () => root.render(<CoachProfilePage />));
+  const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="profile-best-record-display"]')];
+  expect(radios).toHaveLength(2);
+  expect(radios[0].checked).toBe(true);
+  await act(async () => radios[1].click());
+  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  const put = apiFetch.mock.calls.find(([, options]) => options?.method === "PUT");
+  expect(put?.[0]).toBe("/v1/coach/me/profile");
+  expect(JSON.parse(put![1].body)).toMatchObject({ best_record_display: "active_coach" });
+});
+
+it("保存済みの表示モードが active_coach なら編集フォームの選択が復元される（本体 #1191）", async () => {
+  apiFetch.mockResolvedValue({ application: { ...application, best_record_display: "active_coach" } });
+  await act(async () => root.render(<CoachProfilePage />));
+  const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="profile-best-record-display"]')];
+  expect(radios).toHaveLength(2);
+  expect(radios[1].checked).toBe(true);
+});

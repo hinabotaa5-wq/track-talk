@@ -14,17 +14,18 @@ import (
 
 const acceptCoachInvite = `-- name: AcceptCoachInvite :one
 INSERT INTO coach_profiles (
-    profile_id, tier, events, best_record, achievements, years, sns_urls, hitokoto, name,
+    profile_id, tier, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto, name,
     photo_public_id, country_code, status, applied_at, reviewed_at
 ) VALUES (
-    $1, 'coach', $2, $3, $4,
-    $5, $6, $7, $8,
-    $9, $10, 'approved', now(), now()
+    $1, 'coach', $2, $3, $4, $5,
+    $6, $7, $8, $9,
+    $10, $11, 'approved', now(), now()
 )
 ON CONFLICT (profile_id) DO UPDATE
 SET tier = EXCLUDED.tier,
     events = EXCLUDED.events,
     best_record = EXCLUDED.best_record,
+    best_record_display = EXCLUDED.best_record_display,
     achievements = EXCLUDED.achievements,
     years = EXCLUDED.years,
     sns_urls = EXCLUDED.sns_urls,
@@ -37,20 +38,21 @@ SET tier = EXCLUDED.tier,
     reviewed_at = now(),
     updated_at = now()
 WHERE coach_profiles.status IN ('pending', 'rejected', 'withdrawn')
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display
 `
 
 type AcceptCoachInviteParams struct {
-	ProfileID     uuid.UUID `json:"profile_id"`
-	Events        []string  `json:"events"`
-	BestRecord    string    `json:"best_record"`
-	Achievements  string    `json:"achievements"`
-	Years         int16     `json:"years"`
-	SnsUrls       []string  `json:"sns_urls"`
-	Hitokoto      string    `json:"hitokoto"`
-	Name          string    `json:"name"`
-	PhotoPublicID *string   `json:"photo_public_id"`
-	CountryCode   string    `json:"country_code"`
+	ProfileID         uuid.UUID `json:"profile_id"`
+	Events            []string  `json:"events"`
+	BestRecord        string    `json:"best_record"`
+	BestRecordDisplay string    `json:"best_record_display"`
+	Achievements      string    `json:"achievements"`
+	Years             int16     `json:"years"`
+	SnsUrls           []string  `json:"sns_urls"`
+	Hitokoto          string    `json:"hitokoto"`
+	Name              string    `json:"name"`
+	PhotoPublicID     *string   `json:"photo_public_id"`
+	CountryCode       string    `json:"country_code"`
 }
 
 func (q *Queries) AcceptCoachInvite(ctx context.Context, arg AcceptCoachInviteParams) (CoachProfile, error) {
@@ -58,6 +60,7 @@ func (q *Queries) AcceptCoachInvite(ctx context.Context, arg AcceptCoachInvitePa
 		arg.ProfileID,
 		arg.Events,
 		arg.BestRecord,
+		arg.BestRecordDisplay,
 		arg.Achievements,
 		arg.Years,
 		arg.SnsUrls,
@@ -94,6 +97,7 @@ func (q *Queries) AcceptCoachInvite(ctx context.Context, arg AcceptCoachInvitePa
 		&i.Hitokoto,
 		&i.CountryCode,
 		&i.WiseIdentityVerifiedAt,
+		&i.BestRecordDisplay,
 	)
 	return i, err
 }
@@ -113,15 +117,16 @@ func (q *Queries) CountUnusedCoachInvitesWithPhoto(ctx context.Context, photoPub
 
 const createCoachInvite = `-- name: CreateCoachInvite :one
 INSERT INTO coach_invite_codes (
-    code, label, name, events, best_record, achievements, years, sns_urls, hitokoto,
+    code, label, name, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto,
     photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9,
-    $10, $11, $12,
-    $13, $14
+    $6,
+    $7, $8, $9, $10,
+    $11, $12, $13,
+    $14, $15
 )
-RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at
+RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display
 `
 
 type CreateCoachInviteParams struct {
@@ -130,6 +135,7 @@ type CreateCoachInviteParams struct {
 	Name                    string     `json:"name"`
 	Events                  []string   `json:"events"`
 	BestRecord              string     `json:"best_record"`
+	BestRecordDisplay       string     `json:"best_record_display"`
 	Achievements            string     `json:"achievements"`
 	Years                   int16      `json:"years"`
 	SnsUrls                 []string   `json:"sns_urls"`
@@ -148,6 +154,7 @@ func (q *Queries) CreateCoachInvite(ctx context.Context, arg CreateCoachInvitePa
 		arg.Name,
 		arg.Events,
 		arg.BestRecord,
+		arg.BestRecordDisplay,
 		arg.Achievements,
 		arg.Years,
 		arg.SnsUrls,
@@ -177,6 +184,7 @@ func (q *Queries) CreateCoachInvite(ctx context.Context, arg CreateCoachInvitePa
 		&i.CreatedAt,
 		&i.UsedBy,
 		&i.UsedAt,
+		&i.BestRecordDisplay,
 	)
 	return i, err
 }
@@ -195,7 +203,7 @@ func (q *Queries) DeleteUnusedCoachInvite(ctx context.Context, code string) (str
 }
 
 const getCoachInvite = `-- name: GetCoachInvite :one
-SELECT code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at FROM coach_invite_codes
+SELECT code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display FROM coach_invite_codes
 WHERE code = $1
 `
 
@@ -220,6 +228,7 @@ func (q *Queries) GetCoachInvite(ctx context.Context, code string) (CoachInviteC
 		&i.CreatedAt,
 		&i.UsedBy,
 		&i.UsedAt,
+		&i.BestRecordDisplay,
 	)
 	return i, err
 }
@@ -272,7 +281,7 @@ const useCoachInvite = `-- name: UseCoachInvite :one
 UPDATE coach_invite_codes
 SET used_by = $1, used_at = now()
 WHERE code = $2 AND used_at IS NULL
-RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at
+RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display
 `
 
 type UseCoachInviteParams struct {
@@ -301,6 +310,7 @@ func (q *Queries) UseCoachInvite(ctx context.Context, arg UseCoachInviteParams) 
 		&i.CreatedAt,
 		&i.UsedBy,
 		&i.UsedAt,
+		&i.BestRecordDisplay,
 	)
 	return i, err
 }

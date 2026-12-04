@@ -1,5 +1,5 @@
 import { currentLocale, L } from "./i18n";
-import type { PublicCoach } from "./types";
+import type { BestRecordDisplay, PublicCoach } from "./types";
 
 // 英語表示のときだけ、コーチプロフィールの訳文を使う共通ヘルパー（本体 #824）。
 // locale が en で、対応する *_en が空でない文字列のときだけ訳文。それ以外は原文。項目単位でフォールバックする。
@@ -8,6 +8,14 @@ export function coachDisplayText(original: string | null | undefined, translated
     return translated;
   }
   return original ?? null;
+}
+
+// 記録ピルに出す文言（本体 #1191）。表示モードが 'active_coach' のときは記録の代わりに固定文言「現役コーチ」を出す。
+// タグは翻訳パイプライン（coach_profile_translations）ではなく辞書引きの固定文言。記録が空でもタグは出す。
+// それ以外（'best_record'・古い API で未定義）は従来どおり記録の表示文を返す。
+export function coachRecordPillText(coach: { best_record?: string | null; best_record_en?: string | null; best_record_display?: BestRecordDisplay | null }): string | null {
+  if (coach.best_record_display === "active_coach") return L("現役コーチ");
+  return coachDisplayText(coach.best_record, coach.best_record_en);
 }
 
 // コーチの国コード（ISO 3166-1 alpha-2 の大文字2字）から国旗の絵文字を作る（本体 #932）。

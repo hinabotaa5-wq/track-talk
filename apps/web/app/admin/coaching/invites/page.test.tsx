@@ -86,3 +86,27 @@ it("未使用の削除ができる", async () => {
   expect(apiFetch.mock.calls.some(([path, options]) => path === "/v1/admin/coaching/invite-codes/EXISTCD1" && options?.method === "DELETE")).toBe(true);
   expect(container.textContent).not.toContain("EXISTCD1");
 });
+
+// 本体 #1191：招待コード発行の記録の表示モード。
+it("記録の表示で「『現役コーチ』と表示」を選ぶと best_record_display を送る（本体 #1191）", async () => {
+  await render();
+  await fillRequired(true);
+  const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="invite-best-record-display"]')];
+  expect(radios).toHaveLength(2);
+  expect(radios[0].checked).toBe(true);
+  await act(async () => radios[1].click());
+  await submit();
+  await act(async () => { await Promise.resolve(); });
+  const post = apiFetch.mock.calls.find(([path, options]) => path === "/v1/admin/coaching/invite-codes" && options?.method === "POST");
+  expect(post).toBeTruthy();
+  expect(JSON.parse(post![1].body)).toMatchObject({ best_record_display: "active_coach" });
+});
+
+it("一覧では active_coach の招待に「現役コーチ」と表示の印が出る（本体 #1191）", async () => {
+  apiFetch.mockImplementation((path: string) => {
+    if (path === "/v1/admin/coaching/invite-codes") return Promise.resolve({ invites: [{ ...existing, best_record_display: "active_coach" }] });
+    return Promise.resolve({});
+  });
+  await render();
+  expect(container.textContent).toContain("記録の表示：『現役コーチ』と表示");
+});

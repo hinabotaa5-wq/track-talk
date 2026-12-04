@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachApplyPath, coachEventLabels, coachEvents } from "@/lib/coach-recruit";
-import type { CoachApplication, CoachEvent } from "@/lib/types";
+import { BestRecordDisplayField } from "@/components/best-record-display-field";
+import type { BestRecordDisplay, CoachApplication, CoachEvent } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -23,12 +24,13 @@ type ProfileDraft = {
   name: string;
   events: CoachEvent[];
   best_record: string;
+  best_record_display: BestRecordDisplay;
   achievements: string;
   sns_urls: string;
   hitokoto: string;
 };
 
-const emptyProfileDraft: ProfileDraft = { name: "", events: [], best_record: "", achievements: "", sns_urls: "", hitokoto: "" };
+const emptyProfileDraft: ProfileDraft = { name: "", events: [], best_record: "", best_record_display: "best_record", achievements: "", sns_urls: "", hitokoto: "" };
 
 const chip = (on: boolean) =>
   `rounded-full border px-3 py-1.5 text-sm transition active:scale-[0.98] ${
@@ -40,6 +42,7 @@ function draftFrom(a: CoachApplication): ProfileDraft {
     name: a.name ?? "",
     events: a.events,
     best_record: a.best_record,
+    best_record_display: a.best_record_display ?? "best_record",
     achievements: a.achievements,
     sns_urls: (a.sns_urls ?? []).join("\n"),
     hitokoto: a.hitokoto ?? "",
@@ -181,6 +184,9 @@ export default function CoachProfilePage() {
                 />
                 {fieldError("best_record")}
               </label>
+
+              <BestRecordDisplayField name="profile-best-record-display" value={draft.best_record_display} onChange={(v) => setDraft((d) => ({ ...d, best_record_display: v }))} />
+              {fieldError("best_record_display")}
 
               <label className="block space-y-1 text-sm">
                 <span className="font-semibold">{L("成績や指導経験")}</span>

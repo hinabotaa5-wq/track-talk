@@ -7,7 +7,7 @@ import { CoachAvatar } from "@/components/coach-photo";
 import { PageLoading } from "@/components/page-loading";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { coachDisplayText, coachIdentityVerifiedText, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerifiedText, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { markLinkPending } from "@/lib/pending-link";
@@ -206,7 +206,7 @@ function FeaturedSteps({ testID, heading, steps }: { testID: string; heading: st
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
   const name = coachDisplayText(coach.nickname, coach.nickname_en);
   const flag = countryFlagEmoji(coach.country_code);
-  const records = recordChips(coachDisplayText(coach.best_record, coach.best_record_en));
+  const records = recordChips(coachRecordPillText(coach));
   const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
   const hitokoto = coachDisplayText(coach.hitokoto, coach.hitokoto_en);
   const events = coach.events.map((event) => coachEventLabels[event]).join(L("・"));

@@ -27,3 +27,25 @@ it("国コードから国旗の絵文字を作る", () => {
     expect(countryFlagEmoji(bad)).toBe("");
   }
 });
+
+// 本体 #1191: 記録ピルの表示モード。active_coach は記録の代わりに固定文言タグを返す（記録が空でも返す）。
+it("coachRecordPillText: active_coach は記録があっても空でもタグ、他は従来の記録表示", async () => {
+  const { coachRecordPillText } = await import("./coach-display");
+  expect(coachRecordPillText({ best_record: "100m 10.76", best_record_display: "active_coach" })).toBe("現役コーチ");
+  expect(coachRecordPillText({ best_record: "", best_record_display: "active_coach" })).toBe("現役コーチ");
+  expect(coachRecordPillText({ best_record: null, best_record_display: "active_coach" })).toBe("現役コーチ");
+  expect(coachRecordPillText({ best_record: "100m 10.76", best_record_display: "best_record" })).toBe("100m 10.76");
+  expect(coachRecordPillText({ best_record: "100m 10.76" })).toBe("100m 10.76");
+  expect(coachRecordPillText({ best_record: "", best_record_display: "best_record" })).toBe("");
+  expect(coachRecordPillText({ best_record: null })).toBeNull();
+});
+
+it("coachRecordPillText: 英語表示ではタグが Active coach になり、記録は従来どおり訳文優先", async () => {
+  const { coachRecordPillText } = await import("./coach-display");
+  const { installEnglish } = await import("./i18n");
+  const { en } = await import("./i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  expect(coachRecordPillText({ best_record: "100m 10.76", best_record_display: "active_coach" })).toBe("Active coach");
+  expect(coachRecordPillText({ best_record: "100m 10.76", best_record_en: "100m 10.76 EN" })).toBe("100m 10.76 EN");
+});

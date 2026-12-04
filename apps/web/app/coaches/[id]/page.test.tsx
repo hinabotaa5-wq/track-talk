@@ -398,3 +398,56 @@ it("T6：英語表示で英語名を出す場合も、国旗は同じ形で名�
   expect(h1()?.textContent).toBe("🇯🇵 Test Coach");
   expect(flags()[0].textContent).toBe("🇯🇵 ");
 });
+
+// 本体 #1191：コーチ詳細の記録の表示モード。
+const recordDD = () => {
+  const dt = [...container.querySelectorAll("dt")].find((el) => el.textContent === "記録");
+  return dt?.parentElement?.querySelector("dd") ?? null;
+};
+
+it("#1191 D1：active_coach のコーチは記録の位置に「現役コーチ」を出し、記録は出さない", async () => {
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coachID}`) return { ...coach, best_record_display: "active_coach" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  expect(recordDD()?.textContent).toContain("現役コーチ");
+  expect(container.textContent).not.toContain("10秒00");
+});
+
+it("#1191 D2：active_coach で記録が空でも記録の節にタグを出す", async () => {
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coachID}`) return { ...coach, best_record: "", best_record_display: "active_coach" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  expect(recordDD()?.textContent).toContain("現役コーチ");
+});
+
+it("#1191 D2b：best_record モードで記録が空なら記録の節自体を出さない（従来挙動）", async () => {
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coachID}`) return { ...coach, best_record: "" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  expect(recordDD()).toBeNull();
+});
+
+it("#1191 D3：プレビューにモードがあれば、詳細の取得を待たずにタグを出す（補足テスト追加14）", async () => {
+  rememberCoachDetailPreview({ ...coach, best_record_display: "active_coach" }, Date.now());
+  mocks.api.mockImplementation(pending);
+  await render();
+  expect(recordDD()?.textContent).toContain("現役コーチ");
+  expect(container.textContent).not.toContain("10秒00");
+});
+
+it("#1191 D4：モードの無いプレビューでは記録で描画し、取得後にタグへ切り替わる（補足テスト追加14・15）", async () => {
+  rememberCoachDetailPreview({ id: coachID, nickname: "テストコーチ", photo_url: "", events: ["100m"], best_record: "10秒00", achievements: "", plans: [] }, Date.now());
+  let resolve!: (value: PublicCoach) => void;
+  mocks.api.mockImplementation(() => new Promise<PublicCoach>((r) => { resolve = r; }));
+  await render();
+  expect(recordDD()?.textContent).toContain("10秒00");
+  await act(async () => { resolve({ ...coach, best_record_display: "active_coach" }); });
+  expect(recordDD()?.textContent).toContain("現役コーチ");
+  expect(container.textContent).not.toContain("10秒00");
+});

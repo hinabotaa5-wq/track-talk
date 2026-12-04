@@ -26,6 +26,7 @@ import type {
   AdminCoachApplication,
   AdminInquiry,
   AdminReport,
+  BestRecordDisplay,
   CoachProbationResponse,
   CoachStatus,
   DemoCode,
@@ -500,6 +501,21 @@ function CoachesAdmin({ token }: { token: string | null }) {
     }
   }
 
+  // コーチの記録ピルの表示モードを設定する（本体 #1191）。運営だけが設定する。
+  async function setBestRecordDisplay(a: AdminCoachApplication, mode: BestRecordDisplay) {
+    try {
+      const d = await apiFetch<{ application: { best_record_display: BestRecordDisplay } }>(`/v1/admin/coaching/coaches/${a.profile_id}/best-record-display`, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ best_record_display: mode }),
+      });
+      setItems((current) => current.map((x) => (x.profile_id === a.profile_id ? { ...x, best_record_display: d.application.best_record_display } : x)));
+      setMessage("記録の表示を設定しました");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "記録の表示を設定できませんでした");
+    }
+  }
+
   return (
     <div className="space-y-3">
       <DemoCodesAdmin token={token} />
@@ -558,6 +574,7 @@ function CoachesAdmin({ token }: { token: string | null }) {
               </p>
             ) : null}
             <CoachCountryForm key={a.country_code} application={a} onSubmit={(code) => setCountry(a, code)} />
+            <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
             {a.status === "approved" ? (
               <p className="text-xs text-slate-200">
                 受け取り口座: {payoutAccountStatusLabels[payoutAccountStatus(a)]}
@@ -626,6 +643,37 @@ function CoachCountryForm({ application, onSubmit }: { application: AdminCoachAp
       />
       <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
         国を設定
+      </button>
+    </form>
+  );
+}
+
+// コーチの記録ピルの表示モードの表示と設定欄（本体 #1191）。「コーチ」タブの応募行だけに出す。
+function CoachBestRecordDisplayForm({ application, onSubmit }: { application: AdminCoachApplication; onSubmit: (mode: BestRecordDisplay) => Promise<void> }) {
+  const [mode, setMode] = useState<BestRecordDisplay>(application.best_record_display ?? "best_record");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void onSubmit(mode).finally(() => setBusy(false));
+      }}
+    >
+      <span data-testid="coach-best-record-display">
+        記録の表示: {application.best_record_display === "active_coach" ? "『現役コーチ』と表示" : "記録を表示"}
+      </span>
+      <label className="flex items-center gap-1">
+        <input type="radio" name={`best-record-display-${application.profile_id}`} checked={mode === "best_record"} onChange={() => setMode("best_record")} />
+        記録を表示
+      </label>
+      <label className="flex items-center gap-1">
+        <input type="radio" name={`best-record-display-${application.profile_id}`} checked={mode === "active_coach"} onChange={() => setMode("active_coach")} />
+        『現役コーチ』と表示
+      </label>
+      <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
+        表示を設定
       </button>
     </form>
   );

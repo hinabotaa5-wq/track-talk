@@ -5,12 +5,13 @@ WHERE profile_id = $1;
 -- name: SubmitCoachApplication :one
 -- 審査待ちのうちは書き直せる。却下されたら・自分でやめたら出し直せて、また審査待ちに戻る。
 -- 承認済み・停止中は変えられない（行が返らない）。
-INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, sns_urls, hitokoto, name)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO coach_profiles (profile_id, tier, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto, name)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (profile_id) DO UPDATE
 SET tier = EXCLUDED.tier,
     events = EXCLUDED.events,
     best_record = EXCLUDED.best_record,
+    best_record_display = EXCLUDED.best_record_display,
     achievements = EXCLUDED.achievements,
     years = EXCLUDED.years,
     sns_urls = EXCLUDED.sns_urls,
@@ -33,6 +34,7 @@ SELECT
     c.tier,
     c.events,
     c.best_record,
+    c.best_record_display,
     c.achievements,
     c.years,
     c.sns_urls,
@@ -126,6 +128,7 @@ SELECT
     c.tier,
     c.events,
     c.best_record,
+    c.best_record_display,
     c.achievements,
     c.years,
     c.sns_urls,
@@ -166,6 +169,14 @@ ORDER BY c.tier, c.reviewed_at, c.profile_id;
 -- 運営がコーチの国を設定する（本体 #932）。状態は問わない。コーチ本人には変更手段を作らない。
 UPDATE coach_profiles
 SET country_code = sqlc.arg(country_code)::text,
+    updated_at = now()
+WHERE profile_id = sqlc.arg(profile_id)
+RETURNING *;
+
+-- name: SetCoachBestRecordDisplay :one
+-- 運営がコーチの記録ピルの表示モードを設定する（本体 #1191）。状態は問わない。コーチ本人は自分のプロフィール編集からも変えられる。
+UPDATE coach_profiles
+SET best_record_display = sqlc.arg(best_record_display)::text,
     updated_at = now()
 WHERE profile_id = sqlc.arg(profile_id)
 RETURNING *;
@@ -297,6 +308,7 @@ UPDATE coach_profiles
 SET name = COALESCE(NULLIF(sqlc.arg(name)::text, ''), name),
     events = sqlc.arg(events),
     best_record = sqlc.arg(best_record),
+    best_record_display = sqlc.arg(best_record_display),
     achievements = sqlc.arg(achievements),
     sns_urls = sqlc.arg(sns_urls),
     hitokoto = sqlc.arg(hitokoto),
