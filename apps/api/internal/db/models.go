@@ -1514,6 +1514,7 @@ type ReviewResponse struct {
 	SuccessCriteria    *string    `json:"success_criteria"`
 	NextVideo          *string    `json:"next_video"`
 	Summary            *string    `json:"summary"`
+	DemoVideoNote      *string    `json:"demo_video_note"`
 }
 
 type ReviewResponseItem struct {

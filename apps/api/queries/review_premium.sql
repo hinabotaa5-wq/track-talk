@@ -20,9 +20,9 @@ WHERE request_id = $1
 ORDER BY position;
 
 -- name: CreatePremiumReviewResponse :one
--- 最後の「まとめ」（summary）と任意の見本動画。スタンダードの型の欄と一言診断は NULL のまま。
-INSERT INTO review_responses (request_id, coach_id, summary, demo_video_public_id)
-VALUES ($1, $2, $3, $4)
+-- 最後の「まとめ」（summary）と任意の見本動画・その見どころ（本体 #1177）。スタンダードの型の欄と一言診断は NULL のまま。
+INSERT INTO review_responses (request_id, coach_id, summary, demo_video_public_id, demo_video_note)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
 -- name: CreateReviewResponseSection :exec
