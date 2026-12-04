@@ -26,11 +26,28 @@ function isGlobe(svg: Element | null | undefined) {
   return svg?.querySelector("circle") != null && svg?.getAttribute("data-sns-icon") == null;
 }
 
+// ピルの可視テキスト（プラットフォーム名）。SVG の中身は除いた <span> のテキスト（#1167）。
+function visibleText(link: Element | null | undefined) {
+  return link?.querySelector(":scope > span")?.textContent ?? null;
+}
+
+// ピル型ボタンの形（#1167 §2-4）。旧仕様の size-11 の円形アイコンボタンではない。
+function expectPill(link: Element | null | undefined) {
+  expect(link?.className).toContain("rounded-full");
+  expect(link?.className).toContain("border");
+  expect(link?.className).toContain("min-h-11");
+  expect(link?.className).not.toContain("size-11");
+}
+
+function arrowsOf(link: Element | null | undefined) {
+  return Array.from(link?.querySelectorAll("svg") ?? []).filter((svg) => (svg.getAttribute("class") ?? "").includes("lucide-arrow-up-right"));
+}
+
 function filled(svg: Element | null, color: string) {
   return Array.from(svg?.querySelectorAll("[fill]") ?? []).some((el) => el.getAttribute("fill")?.toUpperCase() === color);
 }
 
-it("Instagram の URL は文字なしのアイコンリンクだけを出し、リンク先は元の URL のまま", async () => {
+it("Instagram の URL はピル型リンク（グリフ＋Instagram＋↗）で出し、リンク先は元の URL のまま", async () => {
   await render("https://www.instagram.com/testcoach/?utm_source=qr");
   const link = container.querySelector("a");
   expect(link?.getAttribute("href")).toBe("https://www.instagram.com/testcoach/?utm_source=qr");
@@ -38,10 +55,13 @@ it("Instagram の URL は文字なしのアイコンリンクだけを出し、�
   expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
   expect(link?.getAttribute("aria-label")).toBe("Instagram @testcoach");
   expect(link?.getAttribute("title")).toBe("Instagram @testcoach");
-  expect(link?.textContent).toBe("");
+  // A1（#1167）：可視テキストはプラットフォーム名だけ（@ハンドルは出さない）、ピル型。
+  expect(link?.textContent).toBe("Instagram");
+  expect(visibleText(link)).toBe("Instagram");
+  expectPill(link);
   const { svg, cls } = iconOf(link);
   expect(svg).not.toBeNull();
-  expect(link?.className).toContain("size-11");
+  expect(svg?.getAttribute("data-sns-icon")).toBe("Instagram");
   // A1：現行の線画グリフの形のまま、線の色が #E1306C、大きさは size-7（#951）。
   expect(cls).toContain("size-7");
   expect(cls).not.toContain("size-6");
@@ -55,15 +75,16 @@ it("Instagram の URL は文字なしのアイコンリンクだけを出し、�
 it.each([
   ["https://www.youtube.com/@someteam", "YouTube @someteam"],
   ["https://youtu.be/abc123", "YouTube @abc123"],
-])("YouTube（%s）は Globe ではなく赤い角丸長方形＋白い三角の YouTube グリフを size-7 で出す", async (url, name) => {
+])("YouTube（%s）は Globe ではなく赤い角丸長方形＋白い三角の YouTube グリフを size-7 で出し、ピルに YouTube と書く", async (url, name) => {
   await render(url);
   const link = container.querySelector("a");
   expect(link?.getAttribute("href")).toBe(url);
   expect(link?.getAttribute("aria-label")).toBe(name);
   expect(link?.getAttribute("title")).toBe(name);
-  expect(link?.textContent).toBe("");
+  // A2（#1167）：可視テキストは YouTube、ピル型。
+  expect(link?.textContent).toBe("YouTube");
   expect(link?.textContent).not.toContain("youtube.com");
-  expect(link?.className).toContain("size-11");
+  expectPill(link);
   const { svg, cls } = iconOf(link);
   expect(cls).toContain("size-7");
   expect(isGlobe(svg)).toBe(false);
@@ -84,17 +105,18 @@ const brandCases: [string, string, string, string][] = [
   ["https://note.com/tracktalk?x=1", "note", "note @tracktalk", "#0F172A"],
 ];
 
-it.each(brandCases)("%s は %s 専用のブランド色グリフ（Globe でない）を size-7 で出し、リンクの属性は変わらない", async (url, platform, name, color) => {
+it.each(brandCases)("%s は %s 専用のブランド色グリフ（Globe でない）を size-7 で出し、ピルにその名前を書き、リンクの属性は変わらない", async (url, platform, name, color) => {
   await render(url);
   const link = container.querySelector("a");
-  // C1：href（クエリ込み）・target・rel・aria-label・title は入力どおり、テキストは空。
+  // C1：href（クエリ込み）・target・rel・aria-label・title は入力どおり。A3（#1167）：可視テキストはプラットフォーム名。
   expect(link?.getAttribute("href")).toBe(new URL(url).href);
   expect(link?.getAttribute("target")).toBe("_blank");
   expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
   expect(link?.getAttribute("aria-label")).toBe(name);
   expect(link?.getAttribute("title")).toBe(name);
-  expect(link?.textContent).toBe("");
-  expect(link?.className).toContain("size-11");
+  expect(link?.textContent).toBe(platform);
+  expect(visibleText(link)).toBe(platform);
+  expectPill(link);
   const { svg, cls } = iconOf(link);
   expect(cls).toContain("size-7");
   expect(svg?.getAttribute("data-sns-icon")).toBe(platform);
@@ -179,18 +201,22 @@ it("全プラットフォームの判定（platform／short）は変わらない
   }
 });
 
-it("知らないホストは汎用アイコンで出し、深いパスはドメインに丸める", async () => {
+it("知らないホストは汎用アイコンとドメイン名のピルで出し、深いパスはドメインに丸める", async () => {
   await render("https://example.com/a/b");
   const link = container.querySelector("a");
   expect(link?.getAttribute("href")).toBe("https://example.com/a/b");
   expect(link?.getAttribute("aria-label")).toBe("example.com example.com");
-  expect(link?.textContent).toBe("");
+  // A4（#1167）：可視テキストはドメイン名（汎用語に置き換えない）、ピル型。
+  expect(link?.textContent).toBe("example.com");
+  expect(visibleText(link)).toBe("example.com");
+  expectPill(link);
   const svg = link?.querySelector("svg");
   expect(svg).not.toBeNull();
   // A4：未知ホストは従来どおり Globe（Instagram グリフになっていないこと）で、大きさは size-7。
   expect(isGlobe(svg)).toBe(true);
   expect(svg?.getAttribute("class")).toContain("size-7");
-  expect(link?.className).toContain("text-slate-200");
+  // ピルの文字色は text-slate-100（#1167 §2-4 で固定。旧円形ボタンの text-slate-200 から変更）。
+  expect(link?.className).toContain("text-slate-100");
   expect(svg?.querySelector('rect[rx="5"]')).toBeNull();
   expect(snsLabel("https://example.com/coach")?.platform).toBe("example.com");
   expect(snsLabel("https://example.com/coach")?.short).toBe("@coach");
@@ -202,7 +228,36 @@ it("URL でない入力はリンクにせずチップ風のテキストで出す
   expect(container.querySelector("a")).toBeNull();
   expect(container.textContent).toContain("@tracktalk.office");
   expect(container.querySelector("span")?.className).toContain("rounded-full");
+  // B1（#1167）：URL でない入力にはピル化・↗を付けない。
+  expect(container.querySelector("svg")).toBeNull();
+  expect(container.querySelector("span")?.className).not.toContain("min-h-11");
   await render("javascript:alert(1)");
   expect(container.querySelector("a")).toBeNull();
   expect(container.textContent).toContain("javascript:alert(1)");
+  expect(container.querySelector("span")?.className).toContain("rounded-full");
+  expect(container.querySelector("svg")).toBeNull();
+});
+
+it.each([
+  "https://www.instagram.com/testcoach/?utm_source=qr",
+  "https://www.youtube.com/@someteam",
+  "https://x.com/tracktalk",
+  "https://example.com/a/b",
+])("A5：%s のピルには、ブランドグリフとは別に外部リンク記号（ArrowUpRight）が1つ、aria-hidden・size-4 で付く", async (url) => {
+  await render(url);
+  const link = container.querySelector("a");
+  const svgs = Array.from(link?.querySelectorAll("svg") ?? []);
+  expect(svgs).toHaveLength(2);
+  const arrows = arrowsOf(link);
+  expect(arrows).toHaveLength(1);
+  const [arrow] = arrows;
+  expect(arrow).not.toBe(svgs[0]);
+  expect(arrow).toBe(svgs[1]);
+  expect(arrow.getAttribute("aria-hidden")).toBe("true");
+  expect(arrow.getAttribute("class")).toContain("size-4");
+  expect(arrow.getAttribute("class")).toContain("shrink-0");
+  expect(arrow.getAttribute("data-sns-icon")).toBeNull();
+  // 記号は SVG なので、可視テキストに ↗ 等の文字は入らない（プラットフォーム名のみ）。
+  expect(link?.textContent).toBe(snsLabel(url)?.platform);
+  expect(link?.textContent).not.toMatch(/[↗→]/);
 });

@@ -1,11 +1,12 @@
-import { Globe } from "lucide-react";
+import { ArrowUpRight, Globe } from "lucide-react";
 
-// コーチ詳細の SNS・ホームページ欄の1件分。URL は文字を出さずアイコンだけのリンクにする（本体 #712）。
-// 行き先は aria-label／title（プラットフォーム名＋短いラベル）で伝える。リンク先は変えない。
+// コーチ詳細の SNS・ホームページ欄の1件分。URL はピル型のリンクボタンにする（#1167、旧 #712 のアイコンだけの表示を置換）。
+// ピルの中身はブランドグリフ＋プラットフォーム名（判定できないホストはドメイン名）＋外部リンク記号（ArrowUpRight）。
+// @ハンドル等の短いラベルは可視テキストに出さず、aria-label／title（プラットフォーム名＋短いラベル）で伝える。リンク先は変えない。
 // プロジェクトの lucide-react にはブランドアイコンが無いため、判定できる7プラットフォーム（Instagram／YouTube／
 // X／TikTok／Facebook／LINE／note）はブランド色のグリフをインライン SVG で描く（#951）。判定できない URL は汎用の
-// Globe（色は text-slate-200 のまま）。アイコンはどれも size-7（28px）、タップ領域は size-11（44px）。
-// URL でない入力（アカウント名等）は従来どおりテキストで出すが、見た目はチップに揃える。
+// Globe。アイコンはどれも size-7（28px）、ピルは min-h-11（44px）でタップ領域を確保する。
+// URL でない入力（アカウント名等）は従来どおりテキストで出すが、見た目はチップに揃える（リンク化・ピル化しない）。
 const platformPatterns: [RegExp, string][] = [
   [/^(www\.|m\.)?instagram\.com$/, "Instagram"],
   [/^(www\.)?x\.com$/, "X"],
@@ -172,9 +173,11 @@ export function CoachSnsEntry({ value }: { value: string }) {
       rel="noopener noreferrer"
       aria-label={accessibleName}
       title={accessibleName}
-      className="inline-flex size-11 items-center justify-center rounded-full text-slate-200 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
+      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-white/20 bg-white/10 py-2 pl-2 pr-3 text-sm font-medium text-slate-100 transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
     >
       {BrandGlyph ? <BrandGlyph /> : <Globe className="size-7" aria-hidden="true" />}
+      <span className="break-all">{label.platform}</span>
+      <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
     </a>
   );
 }
