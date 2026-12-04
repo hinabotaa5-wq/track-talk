@@ -1551,17 +1551,21 @@ type ReviewResponseSection struct {
 }
 
 type ReviewTranslation struct {
-	RequestID             uuid.UUID `json:"request_id"`
-	QuestionEn            string    `json:"question_en"`
-	QuestionSourceHash    *string   `json:"question_source_hash"`
-	GoodPointJa           string    `json:"good_point_ja"`
-	FixPointsJa           []string  `json:"fix_points_ja"`
-	DrillJa               string    `json:"drill_ja"`
-	ResponseSourceHash    *string   `json:"response_source_hash"`
-	InfoRequestJa         string    `json:"info_request_ja"`
-	InfoRequestSourceHash *string   `json:"info_request_source_hash"`
-	CreatedAt             time.Time `json:"created_at"`
-	UpdatedAt             time.Time `json:"updated_at"`
+	RequestID               uuid.UUID `json:"request_id"`
+	QuestionEn              string    `json:"question_en"`
+	QuestionSourceHash      *string   `json:"question_source_hash"`
+	GoodPointJa             string    `json:"good_point_ja"`
+	FixPointsJa             []string  `json:"fix_points_ja"`
+	DrillJa                 string    `json:"drill_ja"`
+	ResponseSourceHash      *string   `json:"response_source_hash"`
+	InfoRequestJa           string    `json:"info_request_ja"`
+	InfoRequestSourceHash   *string   `json:"info_request_source_hash"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
+	ClarifyBodyEn           string    `json:"clarify_body_en"`
+	ClarifySourceHash       *string   `json:"clarify_source_hash"`
+	ClarificationJa         string    `json:"clarification_ja"`
+	ClarificationSourceHash *string   `json:"clarification_source_hash"`
 }
 
 type SenseNote struct {

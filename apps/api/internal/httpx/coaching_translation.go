@@ -440,6 +440,46 @@ func (s *Server) ensureReviewResponseTranslation(ctx context.Context, rs db.Revi
 	return translateDone, nil
 }
 
+// ensureReviewClarifyTranslation は選手の確認質問（本体 #1181）の英訳。
+func (s *Server) ensureReviewClarifyTranslation(ctx context.Context, rs db.ReviewResponse, existing *db.ReviewTranslation) (translateOutcome, error) {
+	body := strings.TrimSpace(derefString(rs.ClarifyBody))
+	if rs.HiddenAt != nil || body == "" {
+		return translateNone, nil
+	}
+	hash := coachingSourceHash(body)
+	if existing != nil && hashMatches(existing.ClarifySourceHash, hash) {
+		return translateCurrent, nil
+	}
+	text, err := s.translateText(ctx, toEnglish, body)
+	if err != nil {
+		return translateFailed, err
+	}
+	if err := s.q.UpsertReviewClarifyTranslation(ctx, db.UpsertReviewClarifyTranslationParams{RequestID: rs.RequestID, Text: text, SourceHash: hash}); err != nil {
+		return translateFailed, err
+	}
+	return translateDone, nil
+}
+
+// ensureReviewClarificationTranslation はコーチの補足（本体 #1181）の和訳。
+func (s *Server) ensureReviewClarificationTranslation(ctx context.Context, rs db.ReviewResponse, existing *db.ReviewTranslation) (translateOutcome, error) {
+	text := strings.TrimSpace(derefString(rs.Clarification))
+	if rs.HiddenAt != nil || text == "" {
+		return translateNone, nil
+	}
+	hash := coachingSourceHash(text)
+	if existing != nil && hashMatches(existing.ClarificationSourceHash, hash) {
+		return translateCurrent, nil
+	}
+	ja, err := s.translateText(ctx, toJapanese, text)
+	if err != nil {
+		return translateFailed, err
+	}
+	if err := s.q.UpsertReviewClarificationTranslation(ctx, db.UpsertReviewClarificationTranslationParams{RequestID: rs.RequestID, Text: dropContactLike(ja), SourceHash: hash}); err != nil {
+		return translateFailed, err
+	}
+	return translateDone, nil
+}
+
 func (s *Server) existingReviewTranslation(ctx context.Context, id uuid.UUID) (*db.ReviewTranslation, error) {
 	tr, err := s.q.GetReviewTranslation(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -482,6 +522,11 @@ func (s *Server) translateReviewParts(ctx context.Context, rr db.ReviewRequest, 
 		default:
 			o, err := s.ensureReviewResponseTranslation(ctx, rs, existing)
 			record("response", o, err)
+			// 確認質問と補足（本体 #1181）も回答と一緒に扱う。無い・訳が現行のときは API を呼ばない。
+			o, err = s.ensureReviewClarifyTranslation(ctx, rs, existing)
+			record("clarify", o, err)
+			o, err = s.ensureReviewClarificationTranslation(ctx, rs, existing)
+			record("clarification", o, err)
 		}
 	}
 	return outcomes
@@ -520,6 +565,8 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 		resp["good_point_ja"] = nil
 		resp["fix_points_ja"] = nil
 		resp["drill_ja"] = nil
+		resp["clarify_body_en"] = nil
+		resp["clarification_ja"] = nil
 	}
 	if rr.CoachID == nil || !s.coachIsOverseas(ctx, *rr.CoachID) {
 		return
@@ -540,6 +587,13 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 	}
 	if resp == nil || resp["hidden"] == true {
 		return
+	}
+	// 確認質問（選手→英訳）と補足（コーチ→和訳）は回答3点とは別のハッシュで照合する（本体 #1181）。
+	if body, _ := resp["clarify_body"].(*string); body != nil && tr.ClarifyBodyEn != "" && hashMatches(tr.ClarifySourceHash, coachingSourceHash(strings.TrimSpace(*body))) {
+		resp["clarify_body_en"] = tr.ClarifyBodyEn
+	}
+	if c, _ := resp["clarification"].(*string); c != nil && tr.ClarificationJa != "" && hashMatches(tr.ClarificationSourceHash, coachingSourceHash(strings.TrimSpace(*c))) {
+		resp["clarification_ja"] = tr.ClarificationJa
 	}
 	good, _ := resp["good_point"].(string)
 	fixes, _ := resp["fix_points"].([]string)

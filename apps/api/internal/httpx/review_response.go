@@ -19,7 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// 添削の返答・評価。
+// 添削の返答・評価。確認質問と補足（本体 #1181）は review_clarify.go。
 // コーチは回答の型（本体 #1067）どおり、良い点1つ・改善点（fix_points、UIは1つ・APIは1〜2つ）・おすすめのドリル・
 // コーチなら明日から何をするか（hitokoto 列を流用）の4項目（各300字・必須）と、任意で見本動画を返す。
 // キュー・成功の目安・次に撮る動画（本体 #1013 の型）は任意。旧 Web からの送信の互換のため、値があるときだけ検証して保存し、
@@ -540,6 +540,8 @@ func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr
 		return
 	}
 	s.withReviewTranslations(r.Context(), out, rr)
+	// 返却後の無料の確認質問（本体 #1181）のフォームを出してよいか。
+	out["clarify_available"] = s.reviewClarifyAvailable(rr, out)
 	// プレミアム（本体 #1053 補足）は、グループごとの動画と返却のグループごとの記入・まとめを足す。
 	if err := s.withPremium(r.Context(), s.q, out, rr, true); err != nil {
 		MapDBError(w, err)

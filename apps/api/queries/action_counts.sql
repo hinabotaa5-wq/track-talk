@@ -25,10 +25,11 @@ SELECT (
 -- name: CountCoachActionItems :one
 -- コーチタブの円ボタン（コーチ）に出す件数。条件は ListCoachReviewing・ListCoachConsultations・
 -- コーチ画面の契約タイル（applied）と同じで、無料相談の未返信（requested のみ）だけが新規。
--- clarifying はコーチが確認質問を出して選手の回答待ちなので数えない（#891 補足 2026-11-17）。
+-- 無料相談の clarifying はコーチが確認質問を出して選手の回答待ちなので数えない（#891 補足 2026-11-17）。
+-- 添削の clarifying（選手の確認質問への補足待ち、本体 #1181）はコーチが書く番なので、ListCoachReviewing と同じく数える。
 SELECT (
     (SELECT count(*) FROM review_requests rr
-      WHERE rr.coach_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('in_review', 'needs_info'))
+      WHERE rr.coach_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('in_review', 'needs_info', 'clarifying'))
   + (SELECT count(*) FROM coaching_consultations c
       WHERE c.coach_id = sqlc.arg(profile_id)::uuid AND c.purged_at IS NULL
         AND (c.status IN ('offered', 'in_review')
@@ -41,7 +42,7 @@ SELECT (
       WHERE n.recipient_id = sqlc.arg(profile_id)::uuid AND n.coaching_role = 'coach' AND n.read_at IS NULL
         AND COALESCE(split_part(n.url, '#', 1), '') NOT IN ('/coach/contracts', '/coach/support-consults')
         AND NOT EXISTS (SELECT 1 FROM review_requests rr
-          WHERE rr.coach_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('in_review', 'needs_info')
+          WHERE rr.coach_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('in_review', 'needs_info', 'clarifying')
             AND (rr.id = n.review_request_id OR split_part(n.url, '#', 1) = '/coach/requests/' || rr.id::text))
         AND NOT EXISTS (SELECT 1 FROM coaching_contracts cc
           WHERE cc.coach_id = sqlc.arg(profile_id)::uuid AND cc.status = 'applied'

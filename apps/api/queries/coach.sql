@@ -228,7 +228,7 @@ SELECT
     EXISTS (
         SELECT 1 FROM review_requests r
         WHERE r.coach_id = sqlc.arg('coach_id')
-          AND r.status IN ('in_review', 'needs_info')
+          AND r.status IN ('in_review', 'needs_info', 'clarifying')
     )::boolean AS open_review,
     EXISTS (
         SELECT 1 FROM coaching_consultations c

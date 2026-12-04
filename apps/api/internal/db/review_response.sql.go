@@ -615,11 +615,11 @@ RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public
 
 type RequestReviewClarificationParams struct {
 	Body      *string   `json:"body"`
-	Reason    string    `json:"reason"`
+	Reason    *string   `json:"reason"`
 	RequestID uuid.UUID `json:"request_id"`
 }
 
-// 「わからなかった」は1つの返答に1回だけ。
+// 確認質問は1つの返答に1回だけ。本体 #1181 からは自由記述のみで、理由は送らない（NULL）。
 func (q *Queries) RequestReviewClarification(ctx context.Context, arg RequestReviewClarificationParams) (ReviewResponse, error) {
 	row := q.db.QueryRow(ctx, requestReviewClarification, arg.Body, arg.Reason, arg.RequestID)
 	var i ReviewResponse

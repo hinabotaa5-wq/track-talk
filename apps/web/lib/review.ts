@@ -27,7 +27,7 @@ export const reviewStatusLabels: Record<ReviewStatus, string> = {
   get in_review() { return L("添削中"); },
   get needs_info() { return L("コーチが内容の確認を求めています"); },
   get returned() { return L("返却済み"); },
-  get clarifying() { return L("返却済み"); },
+  get clarifying() { return L("補足を待っています"); },
   get expired() { return L("期限切れ"); },
 };
 
@@ -47,7 +47,12 @@ export const reviewPayNotice: string | null = availableReviewPayMethods.includes
   ? null
   : "現在、お支払いはクレジットカードのみとなります。PayPayでのお支払いにも対応予定です（時期は未定です）。対応が整い次第、この画面でご案内します。";
 
-// 「ここがわからなかった」の選択肢。自由記述は置かない（やりとりは一方通行のまま）。
+// 返却後の確認質問（本体 #1181）。返却から7日以内に1回だけ、無料・自由記述。上限は API と同じ。
+export const reviewClarifyMaxChars = 500;
+export const reviewClarificationMaxChars = 1000;
+
+// 廃止前（〜2026-11-13）の確認質問の理由。過去のデータの表示にだけ使う。
+// 本体 #1181 で復活した確認質問は自由記述だけで、理由は送らない。
 export const clarifyReasonLabels: Record<ClarifyReason, string> = {
   get term() { return L("用語がわからない"); },
   get drill() { return L("ドリルのやり方がわからない"); },

@@ -27,10 +27,10 @@ WHERE id = sqlc.arg(id)
   AND status IN ('in_review', 'needs_info', 'returned', 'clarifying');
 
 -- name: RequestReviewClarification :one
--- 「わからなかった」は1つの返答に1回だけ。
+-- 確認質問は1つの返答に1回だけ。本体 #1181 からは自由記述のみで、理由は送らない（NULL）。
 UPDATE review_responses
 SET clarify_body = sqlc.narg(body)::text,
-    clarify_reason = sqlc.arg(reason)::text,
+    clarify_reason = sqlc.narg(reason)::text,
     clarify_requested_at = now()
 WHERE request_id = sqlc.arg(request_id)
   AND clarify_requested_at IS NULL

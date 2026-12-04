@@ -25,6 +25,20 @@ VALUES (sqlc.arg(request_id), sqlc.arg(info_request_ja), sqlc.arg(source_hash)::
 ON CONFLICT (request_id) DO UPDATE
 SET info_request_ja = EXCLUDED.info_request_ja, info_request_source_hash = EXCLUDED.info_request_source_hash, updated_at = now();
 
+-- name: UpsertReviewClarifyTranslation :exec
+-- 添削の確認質問（選手が書く、本体 #1181）の英訳。
+INSERT INTO review_translations (request_id, clarify_body_en, clarify_source_hash)
+VALUES (sqlc.arg(request_id), sqlc.arg(text), sqlc.arg(source_hash)::text)
+ON CONFLICT (request_id) DO UPDATE
+SET clarify_body_en = EXCLUDED.clarify_body_en, clarify_source_hash = EXCLUDED.clarify_source_hash, updated_at = now();
+
+-- name: UpsertReviewClarificationTranslation :exec
+-- 添削の確認質問へのコーチの補足（本体 #1181）の和訳。
+INSERT INTO review_translations (request_id, clarification_ja, clarification_source_hash)
+VALUES (sqlc.arg(request_id), sqlc.arg(text), sqlc.arg(source_hash)::text)
+ON CONFLICT (request_id) DO UPDATE
+SET clarification_ja = EXCLUDED.clarification_ja, clarification_source_hash = EXCLUDED.clarification_source_hash, updated_at = now();
+
 -- name: ListConsultationTranslations :many
 SELECT * FROM consultation_translations WHERE consultation_id = ANY(sqlc.arg(ids)::uuid[]);
 

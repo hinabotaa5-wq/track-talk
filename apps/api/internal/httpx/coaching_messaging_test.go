@@ -20,6 +20,9 @@ func TestMessagingClosedBlocksPaidOneToOneSending(t *testing.T) {
 	for _, path := range []string{
 		"/v1/coaching/contracts/" + id + "/messages",
 		"/v1/guardian/secret/contracts/" + id + "/messages",
+		// 添削の返却後の確認質問と補足（本体 #1181）も、差し戻しと同じくメッセージ機能と一緒に開ける。
+		"/v1/coaching/requests/" + id + "/clarify",
+		"/v1/coaching/requests/" + id + "/clarification",
 	} {
 		rec := doJSON(t, h, http.MethodPost, path, owner, map[string]any{"body": "フォームについて"})
 		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "messaging_closed") {

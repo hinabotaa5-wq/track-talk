@@ -651,10 +651,11 @@ func (q *Queries) ListCoachCompleted(ctx context.Context, coachID uuid.UUID) ([]
 const listCoachReviewing = `-- name: ListCoachReviewing :many
 SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description FROM review_requests
 WHERE coach_id = $1::uuid
-  AND status IN ('in_review', 'needs_info')
+  AND status IN ('in_review', 'needs_info', 'clarifying')
 ORDER BY due_at
 `
 
+// 確認質問への補足待ち（clarifying、本体 #1181）も、コーチが書く番なので対応中に出す。
 func (q *Queries) ListCoachReviewing(ctx context.Context, coachID uuid.UUID) ([]ReviewRequest, error) {
 	rows, err := q.db.Query(ctx, listCoachReviewing, coachID)
 	if err != nil {

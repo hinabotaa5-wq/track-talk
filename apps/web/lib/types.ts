@@ -739,10 +739,14 @@ export type ReviewResponse =
       demo_video_note?: string | null;
       created_at: string;
       clarify_reason: ClarifyReason | null;
+      // 返却後の確認質問と補足（本体 #1181）。新しい質問は自由記述だけで clarify_reason は null。
       clarify_body?: string | null;
       clarify_requested_at: string | null;
       clarification: string | null;
       clarified_at: string | null;
+      // 海外コーチのペアの訳（本体 #1181）。質問は英訳・補足は和訳。対象外・訳が無い・古いときは null。古い API では無い。
+      clarify_body_en?: string | null;
+      clarification_ja?: string | null;
       helpful_asked: boolean;
       // 海外コーチの回答の和訳（本体 #916）。対象外・訳が無い・古いときは null。
       good_point_ja?: string | null;
@@ -863,6 +867,9 @@ export type ReviewRequest = {
   payment?: ReviewPayment | null;
   // 選手本人の詳細にだけ付く。返却後の匿名の感想を送ったかどうか（本体 #911）。
   feedback_submitted?: boolean;
+  // 選手本人の詳細にだけ付く。返却後の無料の確認質問（本体 #1181）のフォームを出してよいか
+  // （返却済み・返却から7日以内・未使用・返答が隠されていない・メッセージ機能が開いている）。
+  clarify_available?: boolean;
   // 送った直後と、支払い画面を開き直したときだけ付く。
   checkout_url?: string;
 };

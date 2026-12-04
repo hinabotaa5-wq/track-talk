@@ -275,7 +275,7 @@ SELECT
     EXISTS (
         SELECT 1 FROM review_requests r
         WHERE r.coach_id = $1
-          AND r.status IN ('in_review', 'needs_info')
+          AND r.status IN ('in_review', 'needs_info', 'clarifying')
     )::boolean AS open_review
 `
 
