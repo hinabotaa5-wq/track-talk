@@ -25,12 +25,24 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
 // 特集コーチは複数にできる（本体 #1063。NEXT_PUBLIC_COACHING_FEATURED_COACH_ID のカンマ区切りの並び）。
 // 2人以上表示できるときは、プロフィール（写真〜SNS）だけを横スライドで切り替え、写真の上にドットで現在位置を出す。
-// 流れの3ステップはページに1組だけ。固定 CTA（価格）は表示中のコーチに連動する。初期表示は常に先頭（前回の表示は覚えない）。
+// 流れの3ステップはページに1組だけ。固定 CTA（価格）は表示中のコーチに連動する。
+// 初期表示は1時間ごとに交代する（本体 #1169）。env の並びを基準に、エポック時の時間バケットの数だけ左へ回した並びで出す。
+// 並びは取得完了時に1回だけ決め、開いている間は変えない。前回の表示は覚えない。
 // 公開されていない（404）コーチはスライドから外す。1人だけのときはスライドもドットも出さず、従来の表示と同じ。
 
 // 記録の欄は自由記入なので、区切り（改行・読点・スラッシュ・全角スラッシュ）でチップに分ける。
 export function recordChips(text: string | null): string[] {
   return (text ?? "").split(/[\n、,，/／|｜]+/).map((part) => part.trim()).filter(Boolean);
+}
+
+// 特集コーチの並びを1時間ごとに回す（本体 #1169）。ずらし量は floor(エポックミリ秒 / 1時間) % 人数で、元の並びを左へ回す。
+// 時間はエポック時（UTC 基準）で数え、利用者のタイムゾーンに依らない（JST では毎時00分が切り替わり）。乱数は使わない。
+const rotationIntervalMs = 60 * 60 * 1000;
+export function rotateFeaturedCoaches<T>(coaches: readonly T[], nowMs: number): T[] {
+  const n = coaches.length;
+  if (n < 2) return [...coaches];
+  const offset = ((Math.floor(nowMs / rotationIntervalMs) % n) + n) % n;
+  return [...coaches.slice(offset), ...coaches.slice(0, offset)];
 }
 
 type Loaded = { coaches: PublicCoach[] } | { error: true };
@@ -53,7 +65,8 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
     let cancelled = false;
     Promise.all(idsKey.split(",").map(fetchFeaturedCoach))
       .then((coaches) => {
-        if (!cancelled) setResult({ coaches: coaches.filter((coach): coach is PublicCoach => coach !== null) });
+        // 公開されていない（404）コーチを外してから、表示可能な人数で回す。時刻はここで1回だけ読み、以後は再計算しない（本体 #1169）。
+        if (!cancelled) setResult({ coaches: rotateFeaturedCoaches(coaches.filter((coach): coach is PublicCoach => coach !== null), Date.now()) });
       })
       .catch(() => {
         if (!cancelled) setResult({ error: true });
@@ -107,7 +120,7 @@ function PremiumCtaLabel({ label }: { label: string }) {
 }
 
 function FeaturedContent({ result }: { result: Loaded }) {
-  // 表示中のコーチ。初期表示は常に先頭（前回の表示は保存・復元しない）。
+  // 表示中のコーチ。初期表示は回した並びの先頭（本体 #1169。前回の表示は保存・復元しない）。
   const [index, setIndex] = useState(0);
   if ("error" in result) return <p role="alert" className="text-sm text-red-400">{L("読み込みに失敗しました")}</p>;
   const coaches = result.coaches;
