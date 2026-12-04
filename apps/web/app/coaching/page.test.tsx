@@ -47,6 +47,9 @@ let container: HTMLDivElement;
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+  // 特集スライドの初期表示は1時間ごとに交代する（本体 #1169）。並び順に触れるテストが時間帯で揺れないよう、
+  // ずらし量 0 の時間バケット（2026-12-04 15:00 JST）に時刻を固定する。
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-04T06:00:00.000Z"));
   flags.coaching = false; flags.list = false; flags.supportList = true; flags.featured = [];
   navigation.tab = null;
   apiFetch.mockReset();
@@ -57,7 +60,7 @@ beforeEach(() => {
     throw new Error(`unexpected ${path}`);
   });
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllEnvs(); });
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllEnvs(); vi.mocked(Date.now).mockRestore(); });
 // 特集ページと一覧は、ビルド時の環境変数 NEXT_PUBLIC_COACHING_FEATURED_COACH_ID で使う側だけを読み込む（本体 #1165）。
 // 特集モードの検証は、環境変数を入れてからページを読み込み直す。部品は遅れて読み込まれるので、届くまで待つ。
 async function featuredPage(value = "c-featured") {
