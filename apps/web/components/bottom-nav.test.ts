@@ -86,7 +86,6 @@ describe("showsHeaderAccountActions", () => {
     expect(showsHeaderAccountActions("/me/push")).toBe(true);
     expect(showsHeaderAccountActions("/upload")).toBe(false);
     expect(showsHeaderAccountActions("/posts/new")).toBe(false);
-    expect(showsHeaderAccountActions("/menu-contest")).toBe(false);
   });
 });
 

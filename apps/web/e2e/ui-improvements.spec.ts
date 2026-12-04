@@ -278,12 +278,6 @@ test.skip("縦長・横長・写真・YouTubeを同じ4:3の枠で切り抜い�
       created_at: "2026-10-23T00:00:00Z", updated_at: "2026-10-23T00:00:00Z",
     })), meta: { page: 1, per_page: 20, total: 8 },
   } }));
-  let showBanner!: () => void;
-  const bannerReady = new Promise<void>((resolve) => { showBanner = resolve; });
-  await page.route("**/api/v1/menu-contest", async (route) => {
-    await bannerReady;
-    await route.fulfill({ json: { round: { phase: "entry", entry_ends_at: new Date(Date.now() + 86_400_000).toISOString() } } });
-  });
   await page.goto("/?sort=new");
 
   const track = page.getByRole("region", { name: "投稿一覧", exact: true });
@@ -314,11 +308,6 @@ test.skip("縦長・横長・写真・YouTubeを同じ4:3の枠で切り抜い�
   expect((await first.boundingBox())!.x).toBeLessThan(before);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-  const canvas = track.locator(".home-feed-grid-canvas");
-  const initialHeight = (await canvas.boundingBox())!.height;
-  showBanner();
-  await expect(page.getByRole("link", { name: /エグ練グランプリ/ })).toBeVisible();
-  await expect.poll(async () => (await canvas.boundingBox())!.height).toBeLessThan(initialHeight);
   const bottomNav = page.getByRole("navigation", { name: "メイン", exact: true });
   await expect.poll(async () => {
     const nav = (await bottomNav.boundingBox())!;
