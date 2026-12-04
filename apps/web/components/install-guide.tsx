@@ -7,8 +7,13 @@ import { Download, X } from "lucide-react";
 import {
   detectInstallPlatform,
   installGuideOpenEvent,
+  installGuideSessionCountedKey,
   installGuideStorageKey,
+  installGuideVisitCountStorageKey,
   isDismissed,
+  isInstallGuideSecondVisitOrLater,
+  nextInstallGuideVisitCount,
+  parseInstallGuideVisitCount,
   type InstallPlatform,
 } from "@/lib/install-guide";
 import { AppIconMark } from "./app-icon-mark";
@@ -80,14 +85,42 @@ export function InstallGuide() {
   const [platform, setPlatform] = useState<InstallPlatform | null>(null);
   const [standalone, setStandalone] = useState(false);
   const [dismissed, setDismissed] = useState(true);
+  const [visitCount, setVisitCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
 
   useEffect(() => {
+    function countVisit() {
+      try {
+        const previous = parseInstallGuideVisitCount(localStorage.getItem(installGuideVisitCountStorageKey));
+        try {
+          if (sessionStorage.getItem(installGuideSessionCountedKey) === "1") return previous;
+          // タブに記録できることを確認してから訪問回数を進める。
+          sessionStorage.setItem(installGuideSessionCountedKey, "1");
+        } catch {
+          return previous;
+        }
+
+        const next = nextInstallGuideVisitCount(previous);
+        if (next !== previous) {
+          try {
+            localStorage.setItem(installGuideVisitCountStorageKey, String(next));
+          } catch {
+            sessionStorage.removeItem(installGuideSessionCountedKey);
+            return 1;
+          }
+        }
+        return next;
+      } catch {
+        return 1;
+      }
+    }
+
     function sync() {
       setPlatform(detectInstallPlatform(navigator.userAgent, navigator.maxTouchPoints));
       setStandalone(isStandalone());
       setDismissed(isDismissed(readDismissedAt(), Date.now()));
+      setVisitCount(countVisit());
     }
     sync();
 
@@ -143,7 +176,8 @@ export function InstallGuide() {
   if (platform === null || standalone) return null;
 
   const steps = stepsFor(platform);
-  const showBanner = platform !== "other" && !dismissed && !open && pathname !== "/me/install";
+  const showBanner = platform !== "other" && !dismissed && !open && pathname !== "/me/install"
+    && isInstallGuideSecondVisitOrLater(visitCount);
   const navHidden = hidesBottomNav(pathname);
 
   return (

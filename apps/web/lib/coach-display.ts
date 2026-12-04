@@ -1,3 +1,4 @@
+import { identityVerifiedDisplayEnabled } from "./features";
 import { currentLocale, L } from "./i18n";
 import type { BestRecordDisplay, PublicCoach } from "./types";
 
@@ -25,15 +26,20 @@ export function countryFlagEmoji(code: string | null | undefined): string {
   return String.fromCodePoint(...Array.from(code, (ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
 }
 
-// コーチ詳細に出す本人確認の1行（本体 #1155）。担い手の名前（Stripe／Wise）を明示し、見出しは付けない。
-// 未確認（null）や古い API（undefined）では null を返し、何も出さない。
+// 本人確認表示の可否はここ1か所で決める（本体 #1199）。詳細のピルと一覧のバッジは必ずこの2関数を通す。
+// フラグ（NEXT_PUBLIC_IDENTITY_VERIFIED_DISPLAY_ENABLED）が立っていない間は、担い手が分かっていても全員分出さない。
+
+// コーチ詳細に出す本人確認のピルの文言（本体 #1155・#1199）。担い手の名前（Stripe／Wise）を明示し、見出しは付けない。
+// 未確認（null）や古い API（undefined）、表示フラグがオフのときは null を返し、何も出さない。
 export function coachIdentityVerifiedText(verifier: PublicCoach["identity_verifier"]): string | null {
+  if (!identityVerifiedDisplayEnabled) return null;
   if (verifier === "stripe") return L("Stripe による本人確認が完了しています");
   if (verifier === "wise") return L("Wise による本人確認が完了しています");
   return null;
 }
 
-// 一覧カードの「本人確認済み」バッジを出すか（本体 #1155）。担い手が分かっているときだけ。
+// 一覧カードの「本人確認済み」バッジを出すか（本体 #1155・#1199）。表示フラグがオンで、担い手が分かっているときだけ。
 export function coachIdentityVerified(verifier: PublicCoach["identity_verifier"]): boolean {
+  if (!identityVerifiedDisplayEnabled) return false;
   return verifier === "stripe" || verifier === "wise";
 }

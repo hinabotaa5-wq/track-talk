@@ -256,8 +256,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           ))}
           {events ? <li className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{L("対応種目 {v0}", { v0: events })}</li> : null}
         </ul>
-        {/* 本人確認の担い手（本体 #1155）。確認できているコーチだけに1行で出す。 */}
-        {identityText ? <p data-testid="coach-identity-verified" className="text-center text-xs text-emerald-300">{identityText}</p> : null}
+        {/* 本人確認の担い手（本体 #1155）。上のチップと同じピル枠で出す（#1199）。確認できているコーチ・表示フラグがオンのときだけ。 */}
+        {identityText ? <p data-testid="coach-identity-verified" className="max-w-full break-words text-center rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">{identityText}</p> : null}
       </div>
       <h2 id={headingID} className="text-lg font-bold">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{name ? L("{v0}コーチについて", { v0: name }) : L("コーチについて")}</h2>
       {hitokoto ? <p className="whitespace-pre-wrap break-words text-slate-100">{hitokoto}</p> : null}
