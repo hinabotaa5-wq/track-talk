@@ -103,6 +103,8 @@ const brandCases: [string, string, string, string][] = [
   ["https://www.facebook.com/tracktalk", "Facebook", "Facebook @tracktalk", "#1877F2"],
   ["https://line.me/R/ti/p/@tracktalk", "LINE", "LINE line.me", "#06C755"],
   ["https://note.com/tracktalk?x=1", "note", "note @tracktalk", "#0F172A"],
+  // T2（#1167 補足）：Threads も同じ形（可視テキスト・ピル形・属性不変・専用グリフ・#0F172A）。
+  ["https://www.threads.com/@tracktalk", "Threads", "Threads @tracktalk", "#0F172A"],
 ];
 
 it.each(brandCases)("%s は %s 専用のブランド色グリフ（Globe でない）を size-7 で出し、ピルにその名前を書き、リンクの属性は変わらない", async (url, platform, name, color) => {
@@ -130,6 +132,8 @@ it.each([
   ["https://x.com/a", "X"],
   ["https://www.tiktok.com/@a", "TikTok"],
   ["https://note.com/a", "note"],
+  // T4（#1167 補足）：Threads も X／TikTok／note と同じダーク反転。
+  ["https://www.threads.com/@a", "Threads"],
 ])("%s のほぼ黒の部分は、ダーク（端末設定・data-theme 固定の両方）のときだけ白にする", async (url) => {
   await render(url);
   const { svg } = iconOf(container.querySelector("a"));
@@ -154,7 +158,8 @@ it("ブランド色が背景に沈まないもの（Instagram／YouTube／Facebo
   }
 });
 
-it("7プラットフォームのグリフはそれぞれ異なる SVG で、note と LINE は白抜きの字形を持つ", async () => {
+// T3（#1167 補足）：Threads を加えた8プラットフォームで、グリフがすべて異なる。
+it("8プラットフォームのグリフはそれぞれ異なる SVG で、note と LINE は白抜きの字形を持ち、Threads も <text> を使わない", async () => {
   const urls = [
     "https://www.instagram.com/a",
     "https://www.youtube.com/@a",
@@ -163,6 +168,7 @@ it("7プラットフォームのグリフはそれぞれ異なる SVG で、note
     "https://www.facebook.com/a",
     "https://line.me/R/ti/p/@a",
     "https://note.com/a",
+    "https://www.threads.com/@a",
   ];
   const markups = new Set<string>();
   for (const url of urls) {
@@ -172,6 +178,10 @@ it("7プラットフォームのグリフはそれぞれ異なる SVG で、note
     if (/line\.me|note\.com/.test(url)) {
       expect(filled(svg, "#FFFFFF")).toBe(true);
       // 字形はパスで描く（<text> は使わない）。
+      expect(svg?.querySelector("text")).toBeNull();
+    }
+    if (/threads\.com/.test(url)) {
+      expect(svg?.getAttribute("data-sns-icon")).toBe("Threads");
       expect(svg?.querySelector("text")).toBeNull();
     }
   }
@@ -195,9 +205,34 @@ it("全プラットフォームの判定（platform／short）は変わらない
     ["https://facebook.com/a", "Facebook", "@a"],
     ["https://line.me/R/ti/p/@a", "LINE", "line.me"],
     ["https://www.note.com/a", "note", "@a"],
+    // T1（#1167 補足）：Threads（threads.com・旧 threads.net）。投稿 URL はドメインに丸める。
+    ["https://www.threads.com/@a", "Threads", "@a"],
+    ["https://threads.com/@a", "Threads", "@a"],
+    ["https://www.threads.net/@a", "Threads", "@a"],
+    ["https://www.threads.com/@a/post/xyz", "Threads", "threads.com"],
   ];
   for (const [url, platform, short] of cases) {
     expect(snsLabel(url)).toEqual({ platform, short, href: new URL(url).href });
+  }
+});
+
+it("T2（#1167 補足）：Threads のプロフィール URL は Threads グリフと Threads の文字のピルで出す", async () => {
+  await render("https://www.threads.com/@testcoach");
+  const link = container.querySelector("a");
+  expect(link?.getAttribute("href")).toBe("https://www.threads.com/@testcoach");
+  expect(link?.getAttribute("target")).toBe("_blank");
+  expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(link?.getAttribute("aria-label")).toBe("Threads @testcoach");
+  expect(link?.getAttribute("title")).toBe("Threads @testcoach");
+  expect(link?.textContent).toBe("Threads");
+  expectPill(link);
+  const { svg, cls } = iconOf(link);
+  expect(svg?.getAttribute("data-sns-icon")).toBe("Threads");
+  expect(cls).toContain("size-7");
+  expect(isGlobe(svg)).toBe(false);
+  expect(filled(svg, "#0F172A")).toBe(true);
+  for (const el of Array.from(svg?.querySelectorAll('[fill="#0F172A"]') ?? [])) {
+    expect(el.getAttribute("class") ?? "").toContain("[:root[data-theme=dark]_&]:fill-[#FFFFFF]");
   }
 });
 
@@ -243,6 +278,7 @@ it.each([
   "https://www.youtube.com/@someteam",
   "https://x.com/tracktalk",
   "https://example.com/a/b",
+  "https://www.threads.com/@tracktalk",
 ])("A5：%s のピルには、ブランドグリフとは別に外部リンク記号（ArrowUpRight）が1つ、aria-hidden・size-4 で付く", async (url) => {
   await render(url);
   const link = container.querySelector("a");
