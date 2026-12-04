@@ -211,7 +211,7 @@ func (s *Server) coachMe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	w, read := s.coachingReadOnSuccess(w, r, p.ID, "coach", nil, "/coach", "/coach/apply")
+	w, read := s.coachingReadOnSuccess(w, r, p.ID, "coach", nil, "/coach", "/coach/apply", "/coach/reviewing")
 	defer read()
 	c, err := s.q.GetCoachProfile(r.Context(), p.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
