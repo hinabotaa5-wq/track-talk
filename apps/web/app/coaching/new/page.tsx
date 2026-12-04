@@ -546,6 +546,8 @@ function StandardRequestPage() {
               </span>
             ) : null}
             <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
+            {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
+            <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>
 
           {/* 選手情報（任意・本体 #1013 補足）。コーチが回答の型に沿って答えやすくするため。 */}

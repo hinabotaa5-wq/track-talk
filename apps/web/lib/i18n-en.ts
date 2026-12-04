@@ -1857,6 +1857,7 @@ export const en: Readonly<Record<string, string>> = {
   // 申込の「意識していること」（本体 #1093）。
   "意識していること": "What you're focusing on",
   "いま意識して取り組んでいること": "What you're consciously working on right now",
+  "動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。": "If the coach can't tell something from your video and question alone, they may send you a question to confirm the details. Answer within 24 hours and the review continues with your answer. If the deadline passes, the request ends.",
   "例：接地で地面を押すこと": "e.g. pushing the ground at foot contact",
   "おすすめのドリル": "Recommended drill",
   "見本動画": "Demo video",

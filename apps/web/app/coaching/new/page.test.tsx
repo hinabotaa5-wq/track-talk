@@ -392,6 +392,23 @@ it("coach 指定なしの場合はコーチ一覧リンクを出し、送信時�
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
 });
 
+// 本体 #1178 T1：差し戻し（内容確認）の見通しを相談内容欄の直下・選手情報の上に常時出す。コーチの指定の有無で消えない。
+it.each([["?coach=c1", "c1"], ["", "c9"]])("T1: 内容確認の案内文を相談内容欄の直下に常時出す（%s）", async (query, coachID) => {
+  window.history.replaceState(null, "", `/coaching/new${query}`);
+  mockReviewOpen([reviewCoach(coachID)]);
+  await render();
+  await act(async () => {});
+  const notice = container.querySelector('[data-testid="review-info-request-notice"]');
+  expect(notice?.textContent).toBe("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。");
+  expect(notice?.getAttribute("role")).toBeNull();
+  expect(notice?.className).not.toMatch(/red|amber/);
+  const form = container.querySelector("form")!;
+  const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
+  expectAfter(notice, form.querySelector("#review-question"));
+  expectAfter(info, notice);
+  expect(notice!.closest("div")!.contains(form.querySelector("#review-question"))).toBe(true);
+});
+
 it("受付中コーチ引き継ぎ時は種目チップを押しても選択が残る", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c9"), reviewCoach("c1")]);

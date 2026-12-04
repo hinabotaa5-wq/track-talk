@@ -757,6 +757,8 @@ export function PremiumRequestForm() {
               </div>
             </div>
           ) : null}
+          {/* 差し戻し（内容確認）はプレミアムでも起こり得る（再提出は文章で答える。本体 #1178）。 */}
+          <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
         </section>
 
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
