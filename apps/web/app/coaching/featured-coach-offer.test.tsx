@@ -7,6 +7,7 @@ import { en } from "@/lib/i18n-en";
 
 // 本体 #1086 補足 S5・W9：特集ページには見本動画の節を出さない（API がコーチ詳細に demo_videos を返していても）。
 // 「このコーチの添削で得られるもの」は本体 #1204 で特集ページにも出すことにした（流れの下にプラン別、タイトルだけ）。
+// コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。プレミアムのチップは黒×金で濃く見せる。
 const apiFetch = vi.fn();
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: null, loading: false }) }));
@@ -58,11 +59,12 @@ const mockCoaches = (...list: Record<string, unknown>[]) => apiFetch.mockImpleme
   throw new Error(`unexpected ${path}`);
 });
 
-it("W9（本体 #1204 で置き換え）：特集ページに「得られるもの」節が出て、スタンダードに固定4項目＋追加項目が並ぶ。見本動画は出ない", async () => {
+it("W9（本体 #1204 で置き換え）：特集ページに「得られるもの」節が出て、スタンダードは固定4項目だけ（追加項目は出さない）。見本動画は出ない", async () => {
   await render();
   expect(container.textContent).toContain("テスト太郎");
   expect(offer()?.querySelector("h2")?.textContent).toBe("このコーチの添削で得られるもの");
-  expect(planTitles("standard")).toEqual([...fixed, "スタート局面の詳しい分析"]);
+  expect(planTitles("standard")).toEqual(fixed);
+  expect(container.textContent).not.toContain("スタート局面の詳しい分析");
   // コーチ詳細の部品（coach-offer-items）とは別 testid。
   expect(container.querySelector('[data-testid="coach-offer-items"]')).toBeNull();
   // 見本動画は引き続き出さない。
@@ -88,33 +90,35 @@ it("#1204 T2：プロフィール → スタンダードの流れ → プレミ�
   expect(planHeading("standard")).toBe("スタンダード");
   expect(planHeading("premium")).toBe("プレミアム");
   expect(offer()?.querySelectorAll("ul")).toHaveLength(2);
-  // チップはコーチ詳細の CoachOfferItems と同じ流儀（角丸・枠線・折り返し可）。
-  const chip = offer()?.querySelector("li");
+  // スタンダードのチップはコーチ詳細の CoachOfferItems と同じ流儀（角丸・枠線・折り返し可）。
+  const chip = container.querySelector('[data-testid="featured-offer-items-standard"] li');
   expect(chip?.className).toBe("max-w-full break-words rounded-lg border border-white/30 bg-white/5 px-3 py-1.5 text-slate-100");
+  // プレミアムのチップは固定 CTA のプレミアムボタンと同じ黒グラデーション・金の枠・金の文字・影で、スタンダードより濃く見せる。
+  for (const li of container.querySelectorAll('[data-testid="featured-offer-items-premium"] li')) {
+    expect(li.className).toContain("bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)]");
+    expect(li.className).toContain("border-[#C9A227]");
+    expect(li.className).toContain("text-[#E8C766]");
+    expect(li.className).toContain("shadow-[");
+    expect(li.className).toContain("break-words");
+  }
   expect(offer()?.querySelector("ul")?.className).toContain("flex-wrap");
   // 説明文・価格は書かない。
   expect(offer()?.textContent).not.toContain("¥");
   expect(offer()?.querySelectorAll("p")).toHaveLength(0);
 });
 
-it("#1204 T3：追加項目がないコーチ（空配列・未定義）は固定4項目だけで、節は消さない", async () => {
-  mockCoaches({ ...coach, offer_items: [] });
-  await render();
-  expect(planTitles("standard")).toEqual(fixed);
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  const old: Record<string, unknown> = { ...coach };
-  delete old.offer_items;
-  mockCoaches(old);
-  await render();
-  expect(planTitles("standard")).toEqual(fixed);
-  expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
-});
-
-it("#1204 T3：追加項目は登録順で固定4項目の後に続く", async () => {
-  mockCoaches({ ...coach, offer_items: ["B 項目", "A 項目", "C 項目"] });
-  await render();
-  expect(planTitles("standard")).toEqual([...fixed, "B 項目", "A 項目", "C 項目"]);
+it("#1204 T3：スタンダードは固定4項目だけで、追加項目の有無（あり・空配列・未定義）に関係なく同じ", async () => {
+  for (const items of [["B 項目", "A 項目", "C 項目"], [], undefined]) {
+    const c: Record<string, unknown> = { ...coach, offer_items: items };
+    if (items === undefined) delete c.offer_items;
+    mockCoaches(c);
+    await render();
+    expect(planTitles("standard")).toEqual(fixed);
+    expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
+    expect(container.textContent).not.toContain("項目");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+  }
 });
 
 it("#1204 T4：プレミアムは「グループごとの回答」「全体のまとめ」の2つだけで、固定4項目・追加項目は混ざらない", async () => {
@@ -127,7 +131,7 @@ it("#1204 T4：プレミアムは「グループごとの回答」「全体の�
 
 const second = { ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", nickname: "テスト次郎", offer_items: ["中間疾走のピッチ分析"] };
 
-it("#1204 T5：2人の特集でスライドを切り替えると、スタンダードの追加項目が表示中コーチのものに切り替わり、節は1組のまま", async () => {
+it("#1204 T5：2人の特集でスライドを切り替えても、節は1組のまま固定4項目だけで、どちらのコーチの追加項目も出ない", async () => {
   mockCoaches(coach, second);
   await render([coach.id, second.id]);
   expect(container.querySelectorAll('[data-testid="featured-slide"]')).toHaveLength(2);
@@ -135,14 +139,16 @@ it("#1204 T5：2人の特集でスライドを切り替えると、スタンダ�
   // スライド（プロフィール）の中には入れない。
   const scroller = container.querySelector('[data-testid="featured-slides"]');
   expect(scroller?.contains(offer())).toBe(false);
-  expect(planTitles("standard")).toEqual([...fixed, "スタート局面の詳しい分析"]);
+  expect(planTitles("standard")).toEqual(fixed);
   const dots = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="featured-dots"] button')];
   await act(async () => dots()[1].click());
-  expect(planTitles("standard")).toEqual([...fixed, "中間疾走のピッチ分析"]);
+  expect(planTitles("standard")).toEqual(fixed);
+  expect(container.textContent).not.toContain("中間疾走のピッチ分析");
+  expect(container.textContent).not.toContain("スタート局面の詳しい分析");
   expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
   expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
   await act(async () => dots()[0].click());
-  expect(planTitles("standard")).toEqual([...fixed, "スタート局面の詳しい分析"]);
+  expect(planTitles("standard")).toEqual(fixed);
 });
 
 it("#1204 T6：プレミアム価格が null でもプレミアムの小見出しと2タイトルを出し、固定 CTA はスタンダード1つだけ", async () => {
@@ -156,20 +162,21 @@ it("#1204 T6：プレミアム価格が null でもプレミアムの小見出�
 it("#1204 T7：受付停止中のコーチでも節を出し、CTA は従来どおり無効表示", async () => {
   mockCoaches({ ...coach, on_duty: false, premium_price_yen: 6000 });
   await render();
-  expect(planTitles("standard")).toEqual([...fixed, "スタート局面の詳しい分析"]);
+  expect(planTitles("standard")).toEqual(fixed);
   expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
   expect(container.querySelector('[data-testid="featured-cta"] a')).toBeNull();
   expect(container.querySelectorAll('[data-testid="featured-cta"] [aria-disabled="true"]')).toHaveLength(2);
 });
 
-it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プレミアム2タイトルが英語で、追加項目は原文のまま", async () => {
+it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プレミアム2タイトルが英語で、追加項目は出ない", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await render();
   expect(offer()?.querySelector("h2")?.textContent).toBe("What you get from this coach's review");
   expect(planHeading("standard")).toBe("Standard");
   expect(planHeading("premium")).toBe("Premium");
-  expect(planTitles("standard")).toEqual([en["良い点"], en["改善点"], en["おすすめのドリル"], en["コーチなら明日から何をするか"], "スタート局面の詳しい分析"]);
-  expect(planTitles("standard").slice(0, 4).every((t) => t && !/[ぁ-んァ-ン一-龥]/.test(t))).toBe(true);
+  expect(planTitles("standard")).toEqual([en["良い点"], en["改善点"], en["おすすめのドリル"], en["コーチなら明日から何をするか"]]);
+  expect(container.textContent).not.toContain("スタート局面の詳しい分析");
+  expect(planTitles("standard").every((t) => t && !/[ぁ-んァ-ン一-龥]/.test(t))).toBe(true);
   expect(planTitles("premium")).toEqual(["Answers for each group", "Overall summary"]);
 });
