@@ -97,6 +97,8 @@ export function ReviewResponseView({ response, viewer = "requester", coach }: { 
       </>)}
       {response.demo_video_url ? (
         <DocSection title={L("見本動画")} tone="text-slate-300">
+          {/* 見どころ（本体 #1177）。見てから再生できるよう動画の上に出す。無い返答（000207 より前）では文だけ出さない。訳さず原文のまま。 */}
+          {response.demo_video_note ? <p className="whitespace-pre-wrap text-slate-100" data-testid="demo-video-note">{response.demo_video_note}</p> : null}
           <video src={response.demo_video_url} controls playsInline preload="metadata" className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-lg bg-black" />
         </DocSection>
       ) : null}

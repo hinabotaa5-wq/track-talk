@@ -13,9 +13,9 @@ import (
 )
 
 const createReviewResponse = `-- name: CreateReviewResponse :one
-INSERT INTO review_responses (request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, hitokoto, cue, success_criteria, next_video)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary
+INSERT INTO review_responses (request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, hitokoto, cue, success_criteria, next_video, demo_video_note)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary, demo_video_note
 `
 
 type CreateReviewResponseParams struct {
@@ -29,6 +29,7 @@ type CreateReviewResponseParams struct {
 	Cue               *string    `json:"cue"`
 	SuccessCriteria   *string    `json:"success_criteria"`
 	NextVideo         *string    `json:"next_video"`
+	DemoVideoNote     *string    `json:"demo_video_note"`
 }
 
 func (q *Queries) CreateReviewResponse(ctx context.Context, arg CreateReviewResponseParams) (ReviewResponse, error) {
@@ -43,6 +44,7 @@ func (q *Queries) CreateReviewResponse(ctx context.Context, arg CreateReviewResp
 		arg.Cue,
 		arg.SuccessCriteria,
 		arg.NextVideo,
+		arg.DemoVideoNote,
 	)
 	var i ReviewResponse
 	err := row.Scan(
@@ -65,6 +67,7 @@ func (q *Queries) CreateReviewResponse(ctx context.Context, arg CreateReviewResp
 		&i.SuccessCriteria,
 		&i.NextVideo,
 		&i.Summary,
+		&i.DemoVideoNote,
 	)
 	return i, err
 }
@@ -211,7 +214,7 @@ func (q *Queries) GetReviewRating(ctx context.Context, requestID uuid.UUID) (Rev
 }
 
 const getReviewResponse = `-- name: GetReviewResponse :one
-SELECT request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary FROM review_responses
+SELECT request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary, demo_video_note FROM review_responses
 WHERE request_id = $1
 `
 
@@ -238,6 +241,7 @@ func (q *Queries) GetReviewResponse(ctx context.Context, requestID uuid.UUID) (R
 		&i.SuccessCriteria,
 		&i.NextVideo,
 		&i.Summary,
+		&i.DemoVideoNote,
 	)
 	return i, err
 }
@@ -602,7 +606,7 @@ SET clarify_body = $1::text,
 WHERE request_id = $3
   AND clarify_requested_at IS NULL
   AND hidden_at IS NULL
-RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary
+RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary, demo_video_note
 `
 
 type RequestReviewClarificationParams struct {
@@ -635,6 +639,7 @@ func (q *Queries) RequestReviewClarification(ctx context.Context, arg RequestRev
 		&i.SuccessCriteria,
 		&i.NextVideo,
 		&i.Summary,
+		&i.DemoVideoNote,
 	)
 	return i, err
 }
@@ -669,7 +674,7 @@ SET clarification = $1::text,
 WHERE request_id = $2
   AND clarify_requested_at IS NOT NULL
   AND clarification IS NULL
-RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary
+RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary, demo_video_note
 `
 
 type SaveReviewClarificationParams struct {
@@ -700,6 +705,7 @@ func (q *Queries) SaveReviewClarification(ctx context.Context, arg SaveReviewCla
 		&i.SuccessCriteria,
 		&i.NextVideo,
 		&i.Summary,
+		&i.DemoVideoNote,
 	)
 	return i, err
 }

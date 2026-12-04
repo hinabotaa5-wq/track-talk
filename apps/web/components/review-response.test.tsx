@@ -256,3 +256,29 @@ it("T9: 補足の和訳は選手（ja）に主で出て英語原文を併記し�
   expect(container.textContent).not.toContain("約1.5mです");
   expect(container.textContent).toContain("About 1.5 m");
 });
+
+// 本体 #1177 T8：見本動画の見どころは、動画の上に出る。無い返答（000207 より前）では文だけ出さない。プレミアムでも同じ節に出る。
+it("T8: 見どころがある返答では見本動画の上に文が出て、無い返答では出ない", async () => {
+  const withNote = { ...baseResponse, demo_video_url: "https://example.com/demo.mp4", demo_video_note: "接地の瞬間の足の向きを見てください" };
+  await act(async () => root.render(<ReviewResponseView response={withNote} />));
+  const note = container.querySelector('[data-testid="demo-video-note"]')!;
+  expect(note.textContent).toBe("接地の瞬間の足の向きを見てください");
+  const section = note.closest("section")!;
+  expect(section.querySelector("h3")?.textContent).toBe("見本動画");
+  expect(note.compareDocumentPosition(section.querySelector("video")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // コーチ本人の画面でも同じ節に出る。
+  await act(async () => root.render(<ReviewResponseView viewer="coach" response={withNote} />));
+  expect(container.querySelector('[data-testid="demo-video-note"]')?.textContent).toBe("接地の瞬間の足の向きを見てください");
+
+  await act(async () => root.render(<ReviewResponseView response={{ ...baseResponse, demo_video_url: "https://example.com/demo.mp4", demo_video_note: null }} />));
+  expect(container.querySelector('[data-testid="demo-video-note"]')).toBeNull();
+  expect(container.querySelector("video")).not.toBeNull();
+  // 古い API（キー自体が無い）でも壊れない。
+  await act(async () => root.render(<ReviewResponseView response={{ ...baseResponse, demo_video_url: "https://example.com/demo.mp4" }} />));
+  expect(container.querySelector('[data-testid="demo-video-note"]')).toBeNull();
+
+  const premium = { ...baseResponse, good_point: null, fix_points: null, drill: null, hitokoto: null, summary: "まとめ", sections: [],
+    demo_video_url: "https://example.com/demo.mp4", demo_video_note: "腕振りを見てください" } as unknown as ReviewResponse;
+  await act(async () => root.render(<ReviewResponseView response={premium} />));
+  expect(container.querySelector('[data-testid="demo-video-note"]')?.textContent).toBe("腕振りを見てください");
+});

@@ -1843,6 +1843,11 @@ export const en: Readonly<Record<string, string>> = {
   "ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください": "Include the drill name, its purpose (which issue it fixes), how to do it, reps or sets, and what to focus on",
   "成功の目安": "What success looks like",
   "できたら動画でこう見える、を書く": "Describe how it will look on video when done right",
+  // 見本動画の見どころ（本体 #1177）。
+  "見本動画の見どころ（必須）": "What to watch in the demo video (required)",
+  "例：接地の瞬間の足の向きと、腕の振り出しを見てください": "e.g. Watch the direction of the foot at ground contact and how the arm swing starts",
+  "動画を付けるときは、どこを見てほしいかを必ず書いてください": "When you attach a video, always write what the athlete should watch for",
+  "見本動画の見どころを入力してください": "Enter what to watch in the demo video",
   "次に撮る動画": "Next video to film",
   "角度・距離を指定する（例：真横・5m離れて）": "Specify angle and distance (e.g. from the side, 5 m away)",
   "選手情報": "Athlete info",
