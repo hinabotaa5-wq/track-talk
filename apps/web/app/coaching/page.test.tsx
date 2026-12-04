@@ -24,6 +24,21 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: ReactNode; href: string }) => createElement("a", { href, ...props }, children),
 }));
+// next/dynamic は Next の外では描かないので、React.lazy で同じく遅れて読み込む形に置き換える（本体 #1165）。
+vi.mock("next/dynamic", async () => {
+  const { createElement, lazy, Suspense } = await import("react");
+  return {
+    default: (loader: () => Promise<unknown>) => {
+      const Lazy = lazy(async () => {
+        const loaded = await loader();
+        return { default: (typeof loaded === "function" ? loaded : (loaded as { default: unknown }).default) as React.ComponentType };
+      });
+      return function Dynamic(props: Record<string, unknown>) {
+        return createElement(Suspense, { fallback: null }, createElement(Lazy, props));
+      };
+    },
+  };
+});
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: null, loading: false }) }));
 
@@ -43,7 +58,24 @@ beforeEach(() => {
   });
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllEnvs(); });
-const render = async () => { await act(async () => root.render(<CoachingPage />)); await act(async () => { await Promise.resolve(); }); };
+// 特集ページと一覧は、ビルド時の環境変数 NEXT_PUBLIC_COACHING_FEATURED_COACH_ID で使う側だけを読み込む（本体 #1165）。
+// 特集モードの検証は、環境変数を入れてからページを読み込み直す。部品は遅れて読み込まれるので、届くまで待つ。
+async function featuredPage(value = "c-featured") {
+  vi.stubEnv("NEXT_PUBLIC_COACHING_FEATURED_COACH_ID", value);
+  vi.resetModules();
+  return (await import("./page")).default;
+}
+const render = async (Page: () => ReactNode = CoachingPage) => {
+  await act(async () => root.render(<Page />));
+  // 中身が描かれて落ち着く（3回続けて変わらない）まで待つ。上限は約2秒。
+  let last = "";
+  for (let i = 0, stable = 0; i < 200 && stable < 3; i++) {
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    const html = container.innerHTML;
+    stable = html !== "" && html === last ? stable + 1 : 0;
+    last = html;
+  }
+};
 const hubWords = ["利用中の方", "コーチを選んで動画を送る", "登録しているコーチを見る", "コーチングは準備中です", "コーチ募集・応募状況の確認", "準備中・公開までお待ちください"];
 
 it("メタ説明は旧ハブ前提（準備中・コーチ募集）をやめ、一覧の実態に合わせる", () => {
@@ -103,7 +135,7 @@ it("特集モードでは一覧の代わりに特集ページを出す", async (
   flags.coaching = true;
   flags.list = true;
   flags.featured = ["c-featured"];
-  await render();
+  await render(await featuredPage());
   // 特集ページ（本体 #991）：ヒーローの h1 は無く、「コーチについて」の見出しに名前が出る。
   expect(container.querySelector("h1")).toBeNull();
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集コーチについて");
@@ -125,9 +157,18 @@ it("特集コーチが複数なら、並び順に取得してプロフィール�
   flags.featured = ["c-featured", "c-second"];
   const base = apiFetch.getMockImplementation()!;
   apiFetch.mockImplementation(async (path: string) => (path === "/v1/coaches/c-second" ? { id: "c-second", nickname: "二人目", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] } : base(path)));
-  await render();
+  await render(await featuredPage("c-featured,c-second"));
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/c-featured", "/v1/coaches/c-second"]);
   expect(container.querySelectorAll('[data-testid="featured-slide"]')).toHaveLength(2);
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集コーチについて");
   expect(container.querySelector('[role="tabpanel"]')).toBeNull();
+});
+
+it("特集の環境変数が区切りだけで特集コーチが1人もいないときは、従来どおり一覧を出す（本体 #1165）", async () => {
+  flags.coaching = true;
+  flags.list = true;
+  flags.featured = [];
+  await render(await featuredPage(","));
+  expect(container.querySelector('[role="tabpanel"]')).not.toBeNull();
+  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coaches")).toBe(true);
 });

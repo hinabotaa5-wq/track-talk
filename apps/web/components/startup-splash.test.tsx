@@ -6,7 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StartupSplash } from "./startup-splash";
 
 type TestProfile = { nickname: string | null; event: string | null; overseas_consent?: boolean } | null;
-const auth = vi.hoisted(() => ({ loading: true, profile: null as TestProfile }));
+// loading はプロフィール取得の完了まで、sessionLoading はセッション確定まで（本体 #1165 で起動画面は後者で閉じる）。
+const auth = vi.hoisted(() => ({ loading: true, sessionLoading: true, profile: null as TestProfile }));
 const nav = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
@@ -17,6 +18,7 @@ beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.useFakeTimers();
   auth.loading = true;
+  auth.sessionLoading = true;
   auth.profile = null;
   nav.pathname = "/";
   container = document.createElement("div");
@@ -55,14 +57,14 @@ it("準備が済んだらフェードしてから閉じ、その後の再読み�
   expect(container.querySelector("#startup-splash")).not.toBeNull();
   await act(async () => vi.advanceTimersByTimeAsync(500));
   expect(container.querySelector("#startup-splash")).not.toBeNull();
-  auth.loading = false;
+  auth.sessionLoading = false;
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(20));
   // 急に消さず、フェード中の状態を経由する。
   expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("leaving");
   await act(async () => vi.advanceTimersByTimeAsync(400));
   expect(container.querySelector("#startup-splash")).toBeNull();
-  auth.loading = true;
+  auth.sessionLoading = true;
   await act(async () => root.render(<StartupSplash />));
   expect(container.querySelector("#startup-splash")).toBeNull();
 });
@@ -77,7 +79,7 @@ it("認証の応答がない場合もロゴを表示したまま閉じ込めな�
 
 it("ニックネームを決める前の人は、決める画面に移るまでホームを見せずにロゴを出し続ける", async () => {
   await act(async () => root.render(<StartupSplash />));
-  auth.loading = false;
+  auth.sessionLoading = false;
   auth.profile = { nickname: null, event: null, overseas_consent: true };
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(1000));
@@ -92,7 +94,7 @@ it("ニックネームを決める前の人は、決める画面に移るまで�
 
 it("同意を記録するあいだも、ホームを見せずにロゴを出し続ける", async () => {
   await act(async () => root.render(<StartupSplash />));
-  auth.loading = false;
+  auth.sessionLoading = false;
   auth.profile = { nickname: null, event: null, overseas_consent: false };
   nav.pathname = "/me/profile";
   await act(async () => root.render(<StartupSplash />));
@@ -106,9 +108,34 @@ it("同意を記録するあいだも、ホームを見せずにロゴを出し�
 });
 
 it("決める画面に移れないままでも、10秒で閉じて閉じ込めない", async () => {
-  auth.loading = false;
+  auth.sessionLoading = false;
   auth.profile = { nickname: null, event: null, overseas_consent: true };
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(10000));
+  expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("leaving");
+});
+
+it("セッションが確定したら、プロフィールの取得を待たずに閉じる（本体 #1165）", async () => {
+  await act(async () => root.render(<StartupSplash />));
+  auth.sessionLoading = false;
+  auth.loading = true; // /v1/me はまだ届いていない
+  auth.profile = null;
+  await act(async () => root.render(<StartupSplash />));
+  await act(async () => vi.advanceTimersByTimeAsync(20));
+  expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("leaving");
+  await act(async () => vi.advanceTimersByTimeAsync(400));
+  expect(container.querySelector("#startup-splash")).toBeNull();
+});
+
+it("セッションが確定しても、届いたプロフィールで決める画面へ移す前提の間は閉じない（本体 #1165）", async () => {
+  await act(async () => root.render(<StartupSplash />));
+  auth.sessionLoading = false;
+  auth.loading = true;
+  auth.profile = { nickname: null, event: null, overseas_consent: true };
+  await act(async () => root.render(<StartupSplash />));
+  await act(async () => vi.advanceTimersByTimeAsync(1000));
+  expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("shown");
+  // 移し終えなくても10秒で閉じる。
+  await act(async () => vi.advanceTimersByTimeAsync(9000));
   expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("leaving");
 });

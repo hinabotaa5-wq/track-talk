@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
 import { CoachingGate } from "@/components/coaching-gate";
 import { coachingCoachListEnabled, coachingEnabled, featuredCoachIDs } from "@/lib/features";
-import { CoachesView } from "../coaches/page-view";
-import { FeaturedCoachView } from "./featured-coach-view";
+import dynamic from "next/dynamic";
 
-// 開始の告知は環境変数で出し分ける（lib/video-review-start.ts）。アクセスごとに描く設定は従来のまま残す。
-export const dynamic = "force-dynamic";
+// 特集ページとコーチ一覧は、ビルド時の環境変数でどちらか一方だけを出す。出さない側の部品（一覧のタブの
+// アニメーション用ライブラリなど）を起動時の JS に含めないよう、条件をビルド時に決まる環境変数そのものにして
+// 使う側だけを読み込む（本体 #1165）。サーバー側で描くので、初期 HTML の中身と表示は従来と同じ。
+// 特集コーチの並び（カンマ区切りの解釈）は featured-body.tsx が lib/features.ts の featuredCoachIDs で決める。
+const CoachingBody = process.env.NEXT_PUBLIC_COACHING_FEATURED_COACH_ID
+  ? dynamic(() => import("./featured-body"))
+  : dynamic(() => import("../coaches/page-view").then((m) => m.CoachesView));
+
+// 開始の告知・特集コーチ・公開フラグはどれもビルド時の NEXT_PUBLIC_ 環境変数で決まり、サーバー側で利用者や
+// クエリ（?tab= など）によって変わる部分はない。コーチ情報・価格は画面側が開いたあとに API から読む。
+// そのため毎回描かずに静的にし、端（Netlify）でキャッシュする（本体 #1165。next.config.ts の headers も参照）。
 
 // 特集モード（本体 #985）では、一覧ではなく特集コーチの紹介と依頼の入口の説明にする。
 export const metadata: Metadata = {
@@ -22,7 +30,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <CoachingGate announceVideoReviewStart open={coachingEnabled && coachingCoachListEnabled}>
-      {featuredCoachIDs.length ? <FeaturedCoachView coachIDs={featuredCoachIDs} /> : <CoachesView />}
+      <CoachingBody />
     </CoachingGate>
   );
 }
