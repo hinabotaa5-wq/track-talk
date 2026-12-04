@@ -138,9 +138,9 @@ it("特集モードでは一覧の代わりに特集ページを出す", async (
   flags.list = true;
   featuredMock.ids = ["c-featured"];
   await render();
-  // 特集ページ（本体 #991）：ヒーローの h1 は無く、「コーチについて」の見出しに名前が出る。
+  // 特集ページ（本体 #991）：ヒーローの h1 は無く、プロフィールの見出し（h2）は国旗＋名前だけ（本体 #1238）。
   expect(container.querySelector("h1")).toBeNull();
-  expect(container.querySelector("#featured-about")?.textContent).toBe("特集コーチについて");
+  expect(container.querySelector("#featured-about")?.textContent).toBe("特集");
   expect(container.querySelector('[role="tabpanel"]')).toBeNull();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured"]);
 });
@@ -160,7 +160,7 @@ it("特集コーチが複数なら、並び順に取得してプロフィール�
   await render();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured", "/v1/coaches/c-second"]);
   expect(container.querySelectorAll('[data-testid="featured-slide"]')).toHaveLength(2);
-  expect(container.querySelector("#featured-about")?.textContent).toBe("特集コーチについて");
+  expect(container.querySelector("#featured-about")?.textContent).toBe("特集");
   expect(container.querySelector('[role="tabpanel"]')).toBeNull();
 });
 
