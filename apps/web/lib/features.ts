@@ -37,11 +37,6 @@ export const senseSummaryEnabled = flagEnabled(process.env.NEXT_PUBLIC_SENSE_SUM
 // 一覧の API は /v1/coaches/support-plan（COACHING_COACH_LIST_ENABLED の側）。
 export const supportPlanListEnabled = flagEnabled(process.env.NEXT_PUBLIC_SUPPORT_PLAN_LIST_ENABLED);
 
-// コーチタブの特集モード（本体 #985）。空でない間は、/coaching を特集コーチ（プロフィール ID）の特集ページにし、
-// 特集に含まれないコーチの詳細（/coaches/[id]）は特集ページへ戻す。API の COACHING_FEATURED_COACH_ID と同じ値にすること。
-// カンマ区切りで複数の ID を書ける（本体 #1063）。並び順が特集ページのスライドの回転の基準（初期表示は1時間ごとに交代する。本体 #1169）。空の要素は無視する。
-// 空に戻すと従来のコーチ一覧に戻る。コードにコーチの名前などは書かない。
-export function parseFeaturedCoachIDs(value: string | undefined): string[] {
-  return (value ?? "").split(",").map((part) => part.trim()).filter(Boolean);
-}
-export const featuredCoachIDs: string[] = parseFeaturedCoachIDs(process.env.NEXT_PUBLIC_COACHING_FEATURED_COACH_ID);
+// コーチタブの特集モード（本体 #985）の指定は、API の DB が正本（本体 #1193）。
+// Web は lib/featured-coaches.ts が GET /v1/coaching/featured-coaches を実行時に読んで決める。
+// ビルド時の環境変数では指定しない。

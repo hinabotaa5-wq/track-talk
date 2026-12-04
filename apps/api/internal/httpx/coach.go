@@ -122,15 +122,18 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"best_record":   c.BestRecord,
 		// 記録ピルの表示モード（本体 #1191）。キーは常に出す。
 		"best_record_display": c.BestRecordDisplay,
-		"achievements":        c.Achievements,
-		"years":               c.Years,
-		"sns_urls":            nonNilStrings(c.SnsUrls),
-		"hitokoto":            c.Hitokoto,
-		"status":              c.Status,
-		"applied_at":          c.AppliedAt,
-		"reviewed_at":         c.ReviewedAt,
-		"on_duty":             c.OnDuty,
-		"daily_cap":           c.DailyCap,
+		// 特集の指定と並び順（本体 #1193）。運営が読み戻すために返す。公開側には出さない。
+		"is_featured":    c.IsFeatured,
+		"featured_order": c.FeaturedOrder,
+		"achievements":   c.Achievements,
+		"years":          c.Years,
+		"sns_urls":       nonNilStrings(c.SnsUrls),
+		"hitokoto":       c.Hitokoto,
+		"status":         c.Status,
+		"applied_at":     c.AppliedAt,
+		"reviewed_at":    c.ReviewedAt,
+		"on_duty":        c.OnDuty,
+		"daily_cap":      c.DailyCap,
 		// コーチの国（本体 #932）。運営が設定する。コーチ本人は読み取りのみ。
 		"country_code": c.CountryCode,
 		"photo_url":    s.coachPhotoURL(c.PhotoPublicID),
@@ -995,8 +998,12 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 	if err != nil {
 		return nil, err
 	}
-	// 特集モードでは特集コーチ以外を一覧にも詳細（直URL）にも出さない（本体 #985）。
-	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return s.coachHiddenByFeature(c.ProfileID) })
+	// 特集モードでは特集コーチ以外を一覧にも詳細（直URL）にも出さない（本体 #985）。特集の集合はここで1回だけ読む（本体 #1193）。
+	featured, err := s.loadFeaturedSet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return featured.hidden(c.ProfileID) })
 	out := make([]map[string]any, 0, len(rows))
 	if len(rows) == 0 {
 		return out, nil

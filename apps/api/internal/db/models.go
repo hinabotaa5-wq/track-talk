@@ -221,6 +221,8 @@ type CoachProfile struct {
 	CountryCode            string     `json:"country_code"`
 	WiseIdentityVerifiedAt *time.Time `json:"wise_identity_verified_at"`
 	BestRecordDisplay      string     `json:"best_record_display"`
+	IsFeatured             bool       `json:"is_featured"`
+	FeaturedOrder          *int32     `json:"featured_order"`
 }
 
 type CoachProfileTranslation struct {

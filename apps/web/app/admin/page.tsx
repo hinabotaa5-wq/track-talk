@@ -516,6 +516,21 @@ function CoachesAdmin({ token }: { token: string | null }) {
     }
   }
 
+  // コーチの特集指定と並び順を設定する（本体 #1193）。運営だけが設定し、再デプロイなしで公開面に反映される。
+  async function setFeatured(a: AdminCoachApplication, isFeatured: boolean, order: number | null) {
+    try {
+      const d = await apiFetch<{ application: { is_featured: boolean; featured_order: number | null } }>(`/v1/admin/coaching/coaches/${a.profile_id}/featured`, {
+        method: "POST",
+        token,
+        body: JSON.stringify(isFeatured ? { is_featured: true, featured_order: order } : { is_featured: false }),
+      });
+      setItems((current) => current.map((x) => (x.profile_id === a.profile_id ? { ...x, is_featured: d.application.is_featured, featured_order: d.application.featured_order } : x)));
+      setMessage("特集を設定しました");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "特集を設定できませんでした");
+    }
+  }
+
   return (
     <div className="space-y-3">
       <DemoCodesAdmin token={token} />
@@ -575,6 +590,7 @@ function CoachesAdmin({ token }: { token: string | null }) {
             ) : null}
             <CoachCountryForm key={a.country_code} application={a} onSubmit={(code) => setCountry(a, code)} />
             <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
+            <CoachFeaturedForm key={`${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
             {a.status === "approved" ? (
               <p className="text-xs text-slate-200">
                 受け取り口座: {payoutAccountStatusLabels[payoutAccountStatus(a)]}
@@ -674,6 +690,41 @@ function CoachBestRecordDisplayForm({ application, onSubmit }: { application: Ad
       </label>
       <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
         表示を設定
+      </button>
+    </form>
+  );
+}
+
+// コーチの特集指定と並び順の表示と設定欄（本体 #1193）。「コーチ」タブの応募行だけに出す。
+function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachApplication; onSubmit: (isFeatured: boolean, order: number | null) => Promise<void> }) {
+  const [featured, setFeatured] = useState(application.is_featured ?? false);
+  const [order, setOrder] = useState(application.featured_order != null ? String(application.featured_order) : "");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void onSubmit(featured, featured ? Number(order) : null).finally(() => setBusy(false));
+      }}
+    >
+      <span data-testid="coach-featured">
+        特集: {application.is_featured ? `する（${application.featured_order}番目）` : "しない"}
+      </span>
+      <label className="flex items-center gap-1">
+        <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+        特集にする
+      </label>
+      <input
+        aria-label="特集の並び順"
+        value={order}
+        inputMode="numeric"
+        onChange={(e) => setOrder(e.target.value)}
+        className="w-14 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm"
+      />
+      <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
+        特集を設定
       </button>
     </form>
   );

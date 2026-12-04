@@ -266,6 +266,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/coaches/{id}/end", s.endCoachRegistration)
 			r.Post("/admin/coaching/coaches/{id}/country", s.setCoachCountry)
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
+			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
 			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
 			r.Get("/admin/coaching/contracts", s.adminListCoachingContracts)
@@ -299,6 +300,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Get("/coaches/{id}/availability", s.getPublicCoachAvailability)
 			r.Get("/coaches/{id}/support-consult", s.getPublicCoachConsult)
 			r.Get("/coaching/plans/{id}", s.getPublicCoachingPlan)
+			// 特集コーチの並び（本体 #1193）。Web が実行時に特集ページか一覧かを決めるために使う。認証は不要。
+			r.Get("/coaching/featured-coaches", s.listFeaturedCoaches)
 			// 申込フォームの候補コーチと料金・受付の目安は、未ログインでも読める（本体 #1182）。
 			// 返すのは公開コーチ一覧・詳細で既に出している範囲だけ。ログインしていれば本人を候補から外す。
 			r.Get("/coaching/estimate", s.reviewEstimate)
