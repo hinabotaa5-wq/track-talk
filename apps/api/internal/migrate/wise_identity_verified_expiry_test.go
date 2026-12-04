@@ -16,7 +16,7 @@ import (
 )
 
 // Wise 本人確認の印の失効トリガー（migration 000206、本体 #1161）の往復テスト。
-// 000204 まで適用した DB に up を当てると版 206・dirty=false になり、トリガー2つと関数2つができること、
+// 000205 まで適用した DB に up を当てると版 206・dirty=false になり、トリガー2つと関数2つができること、
 // down で作成物だけが消え（列 wise_identity_verified_at は残る）、up の再適用で戻ることを確かめる。
 // 本件は DDL のみで実行ロール（track_talk_api）に依存しない。ロールが無い環境でも通ることは、
 // ロールの無いクラスタ（CI・ローカルの既定）でこのテストが通ることで確かめる。
@@ -116,8 +116,8 @@ func TestWiseIdentityVerifiedExpiryMigration(t *testing.T) {
 	const allTriggers = `SELECT count(*)::int FROM pg_trigger WHERE NOT tgisinternal`
 	const allFunctions = `SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')`
 
-	migrateTo(204)
-	if v, dirty := version(); v != 204 || dirty {
+	migrateTo(205)
+	if v, dirty := version(); v != 205 || dirty {
 		t.Fatalf("baseline version %d dirty=%v", v, dirty)
 	}
 	baseTriggers, baseFunctions := count(allTriggers), count(allFunctions)
@@ -145,8 +145,8 @@ func TestWiseIdentityVerifiedExpiryMigration(t *testing.T) {
 			t.Fatalf("round %d: PUBLIC can execute %d functions", round, n)
 		}
 
-		migrateTo(204)
-		if v, dirty := version(); v != 204 || dirty {
+		migrateTo(205)
+		if v, dirty := version(); v != 205 || dirty {
 			t.Fatalf("round %d down: version %d dirty=%v", round, v, dirty)
 		}
 		if count(triggers) != 0 || count(functions) != 0 {
