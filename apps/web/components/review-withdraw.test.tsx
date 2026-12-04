@@ -51,6 +51,13 @@ it("確認してから理由を添えて辞退を送り、終わった依頼を�
   expect(onWithdrawn).toHaveBeenCalledWith(done);
 });
 
+it("本体 #1200: 返却フォームの説明は割引クーポンの返還として出し、チケットの返還は書かない", async () => {
+  await act(async () => root.render(<CoachWithdrawForm requestID="r1" token="tok" onWithdrawn={vi.fn()} />));
+  const texts = Array.from(container.querySelectorAll("p")).map((p) => p.textContent);
+  expect(texts).toContain("動画を確認できない場合や、添削として扱えない依頼を終了し、お支払いを全額返金・取消します。割引クーポンは返還します。");
+  expect(texts.some((text) => text?.includes("チケット") && text.includes("返還"))).toBe(false);
+});
+
 it("確認で取りやめたら送らない", async () => {
   confirm.mockResolvedValueOnce(false);
   const onWithdrawn = vi.fn();

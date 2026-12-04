@@ -216,7 +216,7 @@ function ReviewRequestView() {
       title: L("スタンダードの依頼をキャンセルしますか？"),
       body: request?.status === "awaiting_payment"
         ? L("まだお支払いは済んでいません。取り消すと、この依頼ではお支払いができなくなります。")
-        : L("お支払いは全額返金・取消し、チケットは返還します。"),
+        : L("お支払いは全額返金・取消し、割引クーポンは返還します。"),
       confirmLabel: L("依頼をキャンセルする"),
       cancelLabel: L("戻る"),
     }) || !acquireCancel()) return;
