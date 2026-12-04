@@ -520,6 +520,8 @@ func (s *Server) getCoachSupportTerms(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	w, read := s.coachingReadOnSuccess(w, r, me.ID, "coach", nil, "/coach/support-contracts/"+id.String())
+	defer read()
 	JSON(w, http.StatusOK, out)
 }
 

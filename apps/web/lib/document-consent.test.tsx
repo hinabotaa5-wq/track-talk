@@ -56,7 +56,7 @@ it.each(["metadata","tab"])("B2: current %s versions are recorded on first read 
 });
 
 it("B2: old metadata is never automatically recorded",async()=>{
-  state.session.user.user_metadata={document_consent_versions:{...documentConsentVersions,privacy:"privacy-old"}};
+  state.session.user.user_metadata={document_consent_versions:{ terms: "terms-2026-12-04", guidelines: "guidelines-2026-11-25", privacy: "privacy-2026-11-27" }};
   await act(async()=>root.render(<ProfileGate />));
   expect(apiFetch).not.toHaveBeenCalled();expect(replace).toHaveBeenCalledWith("/consent?next=%2Fcoaches");
 });
