@@ -74,7 +74,7 @@ func TestReviewWithoutVideo(t *testing.T) {
 	body := func() map[string]any {
 		return map[string]any{
 			"tier": "coach", "event": "100m", "method": "card",
-			"requested_coach_id": coachID, "guardian_permission": true,
+			"requested_coach_id": coachID, "guardian_permission": true, "subject_description": "3レーン",
 		}
 	}
 	for _, input := range []map[string]any{
@@ -181,7 +181,7 @@ func TestReviewWithoutVideoResubmit(t *testing.T) {
 		const route = "/v1/coaching/requests"
 		rec := doJSON(t, h, http.MethodPost, route, owner, map[string]any{
 			"tier": "coach", "event": "100m", "method": "card", "question": "大会前の練習について",
-			"requested_coach_id": coachID, "guardian_permission": true,
+			"requested_coach_id": coachID, "guardian_permission": true, "subject_description": "3レーン",
 			"video_public_id": signedCoachingVideo(t, h, owner),
 		})
 		if rec.Code != 201 {

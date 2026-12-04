@@ -31,7 +31,9 @@ export function PremiumVideoGroups({ groups, purgedNote }: { groups: PremiumVide
           ) : null}
           <ul className="space-y-3">
             {group.videos.map((video, i) => {
+              // 動画の中でどの選手か（本体 #1175）は先頭行。レース情報が無いグループでもこの行だけは出る。
               const inputs = [
+                { label: L("動画の中でどの選手か"), value: video.subject_description },
                 { label: L("この時のタイム"), value: video.race_time },
                 { label: L("風速"), value: video.wind_speed },
                 { label: L("その時の体のコンディション"), value: video.body_condition },

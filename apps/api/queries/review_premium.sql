@@ -10,8 +10,8 @@ WHERE request_id = $1
 ORDER BY position;
 
 -- name: CreateReviewRequestVideo :one
-INSERT INTO review_request_videos (request_id, position, group_position, video_public_id, race_time, wind_speed, body_condition)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO review_request_videos (request_id, position, group_position, video_public_id, race_time, wind_speed, body_condition, subject_description)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: ListReviewRequestVideos :many

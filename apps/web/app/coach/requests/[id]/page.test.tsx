@@ -476,6 +476,23 @@ it("B5: 選手情報が1つも無い依頼（過去の申込）は、選手情�
   expect(container.textContent).toContain("スタートが遅いです");
 });
 
+// 本体 #1175 T9：コーチ側では「動画の中でどの選手か」を選手情報の先頭行に出す（意識していることより上）。値の無い既存依頼では出さない。
+it("T9: 動画の中でどの選手かは選手情報の先頭行に出る", async () => {
+  const withSubject = { ...base, subject_description: "3レーン、青いユニフォーム", focus_note: "接地で地面を押すこと", pb: "11秒20（2025年）" } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : withSubject));
+  await renderPage();
+  const info = container.querySelector('section[aria-label="依頼内容"] dl[aria-label="選手情報"]')!;
+  expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["動画の中でどの選手か", "意識していること", "PB（自己ベスト）"]);
+  expect(info.querySelector("dd")?.textContent).toBe("3レーン、青いユニフォーム");
+});
+
+it("T9: 動画の中でどの選手かだけがある依頼でも選手情報の欄が出て、null の既存依頼では出ない", async () => {
+  const onlySubject = { ...base, subject_description: "私だけが映っています" } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : onlySubject));
+  await renderPage();
+  expect([...container.querySelectorAll('dl[aria-label="選手情報"] dt')].map((d) => d.textContent)).toEqual(["動画の中でどの選手か"]);
+});
+
 // 本体 #1086 W5：依頼に固定した追加項目が、固定の4項目の後に回答欄として出て、送信内容に順に入る。
 it("W5: 依頼に固定した追加項目の欄が固定4項目の後に出て、本文を順に送る", async () => {
   let sentBody = "";
@@ -544,11 +561,11 @@ const premiumRequest = {
   video_count: 3,
   premium_groups: [
     { position: 1, kind: "race", title: "レース全体", focus_note: "後半の失速を減らしたい", videos: [
-      { position: 1, video_url: "https://example.test/1.mp4", thumbnail_url: null, race_time: "11秒02", wind_speed: "+1.2", body_condition: "脚が張っていた" },
+      { position: 1, video_url: "https://example.test/1.mp4", thumbnail_url: null, race_time: "11秒02", wind_speed: "+1.2", body_condition: "脚が張っていた", subject_description: "3レーン、青いユニフォーム" },
     ] },
     { position: 2, kind: "practice", title: "ミニハードル", focus_note: "接地を体の真下に", videos: [
-      { position: 2, video_url: "https://example.test/2.mp4", thumbnail_url: null },
-      { position: 3, video_url: "https://example.test/3.mp4", thumbnail_url: null },
+      { position: 2, video_url: "https://example.test/2.mp4", thumbnail_url: null, subject_description: "画面の手前、黒いスパイク" },
+      { position: 3, video_url: "https://example.test/3.mp4", thumbnail_url: null, subject_description: null },
     ] },
   ],
 } as unknown as CoachReviewRequest;
@@ -578,6 +595,11 @@ it("プレミアム：グループごとに動画と意識・目的・レース�
   expect(race).toContain("+1.2");
   expect(practice).toContain("ミニハードル");
   expect(practice).toContain("接地を体の真下に");
+  // 本体 #1175 T9：動画の中でどの選手かは動画ごとの先頭行。レース情報の無いグループでも出て、null の動画では出ない。
+  const rowLabels = (group: string) => [...groups.querySelectorAll(`[data-testid="${group}"] li`)].map((li) => [...li.querySelectorAll("dt")].map((d) => d.textContent));
+  expect(rowLabels("premium-group-1")).toEqual([["動画の中でどの選手か", "この時のタイム", "風速", "その時の体のコンディション"]]);
+  expect(rowLabels("premium-group-2")).toEqual([["動画の中でどの選手か"], []]);
+  expect(practice).toContain("画面の手前、黒いスパイク");
   expect(practice).not.toContain("この時のタイム");
   expect(container.textContent).toContain("10秒98");
 

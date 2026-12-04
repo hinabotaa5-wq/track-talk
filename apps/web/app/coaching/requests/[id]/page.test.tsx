@@ -1165,3 +1165,29 @@ it("英語表示では SNS・ホームページ欄の見出しが Social media /
     if (rendered) await teardown(rendered.root, rendered.container);
   }
 });
+
+// 本体 #1175 T9：選手側スタンダード詳細では、依頼内容の枠に送った「動画の中でどの選手か」を相談内容の上に出す。値の無い既存依頼では出さない。
+it.each([["3レーン、青いユニフォーム", true], [null, false]] as const)("T9: 選手側の依頼内容に動画の中でどの選手か（%s）", async (value, shown) => {
+  apiFetch.mockImplementation(async (path: string) => {
+    const consultations = mockConsultationsEmpty(path);
+    if (consultations !== undefined) return consultations;
+    return baseRequest({ extra: { subject_description: value } });
+  });
+  const { container, root } = await renderPage();
+  try {
+    const section = container.querySelector('section[aria-label="依頼内容"]')!;
+    const row = section.querySelector('[data-testid="review-subject-description"]');
+    if (shown) {
+      expect(row?.querySelector("dt")?.textContent).toBe("動画の中でどの選手か");
+      expect(row?.querySelector("dd")?.textContent).toBe(value);
+      // 相談内容の本文より前。
+      const question = [...section.querySelectorAll("p")].find((p) => p.textContent === "スタートの姿勢について")!;
+      expect(row!.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } else {
+      expect(row).toBeNull();
+      expect(section.textContent).not.toContain("動画の中でどの選手か");
+    }
+  } finally {
+    await teardown(root, container);
+  }
+});

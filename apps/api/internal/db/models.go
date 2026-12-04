@@ -1470,17 +1470,19 @@ type ReviewRequest struct {
 	Plan                string     `json:"plan"`
 	OfferItems          []string   `json:"offer_items"`
 	FocusNote           *string    `json:"focus_note"`
+	SubjectDescription  *string    `json:"subject_description"`
 }
 
 type ReviewRequestVideo struct {
-	RequestID     uuid.UUID `json:"request_id"`
-	Position      int16     `json:"position"`
-	VideoPublicID string    `json:"video_public_id"`
-	RaceTime      *string   `json:"race_time"`
-	WindSpeed     *string   `json:"wind_speed"`
-	BodyCondition *string   `json:"body_condition"`
-	CreatedAt     time.Time `json:"created_at"`
-	GroupPosition int16     `json:"group_position"`
+	RequestID          uuid.UUID `json:"request_id"`
+	Position           int16     `json:"position"`
+	VideoPublicID      string    `json:"video_public_id"`
+	RaceTime           *string   `json:"race_time"`
+	WindSpeed          *string   `json:"wind_speed"`
+	BodyCondition      *string   `json:"body_condition"`
+	CreatedAt          time.Time `json:"created_at"`
+	GroupPosition      int16     `json:"group_position"`
+	SubjectDescription *string   `json:"subject_description"`
 }
 
 type ReviewRequestVideoGroup struct {
