@@ -298,6 +298,8 @@ func TestCoachOfferValidation(t *testing.T) {
 }
 
 // A3・A4・A5：承認しても対応中の依頼が終わるまで切り替わらない。依頼に固定した追加項目で回答を検証する。
+// 本体 #1234 で追加項目は当面非表示のため、切り替え後の新規依頼には固定されない（その検証を含む）。
+// 回答（A5）の検証は、非表示前に作られて固定済みの依頼を再現するため、固定を DB に直接入れて行う。
 func TestCoachOfferSwitchSnapshotAndResponse(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupCoachChoice(t)
@@ -341,16 +343,27 @@ func TestCoachOfferSwitchSnapshotAndResponse(t *testing.T) {
 		t.Fatalf("applied notifications %d", n)
 	}
 
-	// 切り替え後の依頼は新しいセットで固定され、申込確認用の指名候補にも同じタイトルが出る。
+	// 切り替え自体は従来どおり起き、指名候補（API の応答）にも有効セットのタイトルが出る（表示側で隠すのは Web の役目、本体 #1234）。
+	// ただし非表示のあいだは、新規依頼への固定だけを止める。
 	rec := doJSON(t, h, http.MethodGet, "/v1/coaching/nominees?event=100m", a3, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"offer_items":["スタート局面の詳しい分析","後半の失速の分析"]`) {
 		t.Fatalf("nominees %d %s", rec.Code, rec.Body.String())
 	}
 	after := chosenReview(t, h, a3, coach.String(), "card", false)
-	if items := requestOfferItems(t, after); strings.Join(items, ",") != "スタート局面の詳しい分析,後半の失速の分析" {
-		t.Fatalf("after items %v", items)
+	// 本体 #1234：非表示のあいだは、有効な追加項目があっても新規依頼に固定しない。
+	if items := requestOfferItems(t, after); len(items) != 0 {
+		t.Fatalf("after items while hidden %v", items)
 	}
 	payChosenReview(t, h, after, "card")
+	// 非表示前に作られた依頼（固定済み）を再現する。以降の A4・A5 はこの依頼で検証する。
+	pool, err := pgxpool.New(context.Background(), testDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(context.Background(), `UPDATE review_requests SET offer_items=$1 WHERE id=$2`, []string{"スタート局面の詳しい分析", "後半の失速の分析"}, after); err != nil {
+		t.Fatal(err)
+	}
 
 	// A4：有効セットを変えても、作成済みの依頼の固定は変わらない。
 	applyCoachOffer(t, h, tc, []string{"別の項目"}, nil)

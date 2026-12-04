@@ -14,6 +14,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }
 const auth = vi.hoisted(() => ({ session: { user: { id: "coach" } } as unknown, token: "token" as string | null, loading: false }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("@/lib/features", async (original) => ({ ...await original<typeof import("@/lib/features")>(), coachingEnabled: true }));
+// 添削項目・見本動画の節（本体 #1086）のテストは、非表示フラグ（本体 #1234）を外した状態で従来どおり検証する。
+// 非表示の出し分け自体は page.hidden.test.tsx で検証する。
+vi.mock("@/lib/coach-offer", async (original) => ({ ...await original<typeof import("@/lib/coach-offer")>(), coachOfferExtrasHidden: false }));
 // 見本動画の長さ読みは jsdom では実物が動かないため、プレミアム申込のテストと同じく差し替える（本体 #1109 T3）。
 vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: async () => 10 }));
 const apiFetch = vi.fn();

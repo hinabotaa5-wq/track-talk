@@ -5,6 +5,11 @@ import { L } from "@/lib/i18n";
 // コーチ詳細に常設する見本動画（最大3本）だけを申請で増減する。承認しても、承認の時点で対応中だった依頼が
 // すべて終わるまでは切り替わらない（価格申請 #1052 と同じ）。
 
+// 追加項目・見本動画は当面すべて非表示（運営者決定 2026-12-05、本体 #1234）。
+// 申請セクション（価格ページ）・コーチ詳細の追加項目と見本動画・申込確認の「得られるもの」を出し分ける。
+// 再表示はこの値を false にし、API 側の同名フラグ（coach_offer.go の coachOffersHidden）と揃える。
+export const coachOfferExtrasHidden = true;
+
 export const maxCoachOfferItems = 5;
 export const maxCoachOfferItemChars = 30;
 export const maxCoachDemoVideos = 3;

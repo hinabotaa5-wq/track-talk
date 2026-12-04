@@ -293,8 +293,8 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   const confirmDts = [...confirm!.querySelectorAll("dt")];
   const rowValue = (label: string) => confirmDts.find((d) => d.textContent === label)!.nextElementSibling as HTMLElement;
   expect(confirmDts.slice(0, 7).map((d) => d.textContent)).toEqual(["内容", "得られるもの", "種目", "相談内容", "動画の中でどの選手か", "動画", "回答期限"]);
-  // 「得られるもの」はコーチ詳細と同じ並び（固定4項目→そのコーチの追加項目）を連結して出す（本体 #1086 W4）。
-  expect(rowValue("得られるもの").textContent).toBe("良い点、改善点、おすすめのドリル、コーチなら明日から何をするか、スタート局面の詳しい分析");
+  // 「得られるもの」はコーチ詳細と同じ並びで出す（本体 #1086 W4）。追加項目は当面出さないため、コーチが持っていても固定4項目だけ（本体 #1234）。
+  expect(rowValue("得られるもの").textContent).toBe("良い点、改善点、おすすめのドリル、コーチなら明日から何をするか");
   expect(rowValue("種目").textContent).toBe("100m");
   expect(rowValue("相談内容").textContent).toBe("後半に失速します。\n200mのラップは12.1 12.3です");
   expect(rowValue("動画").textContent).toBe("run.mp4（1 B）");
