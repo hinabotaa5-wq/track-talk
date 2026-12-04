@@ -186,7 +186,8 @@ function FeaturedContent({ result }: { result: Loaded }) {
         <CoachSlides coaches={coaches} current={current} onChange={setIndex} />
       )}
 
-      <FeaturedOfferItems />
+      {/* プレミアムの「得られるもの」は、プレミアムボタンを出すコーチだけに出す（本体 #1242。判定は premiumLabel と同じ）。 */}
+      <FeaturedOfferItems showPremium={premiumLabel !== null} />
 
       <div data-testid="featured-cta" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md flex-col gap-2">
@@ -216,14 +217,16 @@ function FeaturedContent({ result }: { result: Loaded }) {
 // スタンダード：固定4項目だけ。コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。
 // プレミアム：動画6本・コメント・全体のまとめを、運営者指定の3タイトルで表示する（#1224）。
 // プレミアムのチップは固定 CTA のプレミアムボタン（本体 #1088）と同じ黒×金にして、スタンダードより濃く見せる（2026-12-05 運営者指示）。
-// プレミアム価格の有無・受付停止中でも常に出す。見本動画は出さない。
+// プレミアムの部分（小見出し＋3チップ）は、プレミアムを設定している（premium_price_yen が number の）コーチだけに出す。
+// 判定は固定 CTA のプレミアムボタンと同じで、null・フィールドなし（古い API）では DOM に出さない。受付停止中かどうかは条件に入れない（本体 #1242）。
+// 見本動画は出さない。
 const standardOfferChipClass = "max-w-full break-words rounded-lg border border-white/30 bg-white/5 px-3 py-1.5 text-slate-100";
 const premiumOfferChipClass = "max-w-full break-words rounded-lg border border-[#C9A227] bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)] px-3 py-1.5 font-semibold tracking-[0.04em] text-[#E8C766] shadow-[inset_0_1px_0_rgba(255,215,120,0.45),0_2px_8px_rgba(0,0,0,0.35)]";
-function FeaturedOfferItems() {
+function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
   const id = useId();
   const plans = [
     { key: "standard", heading: L("スタンダード"), titles: fixedOfferTitles(), chipClass: standardOfferChipClass },
-    {
+    ...(showPremium ? [{
       key: "premium",
       heading: L("プレミアム"),
       titles: [
@@ -232,7 +235,7 @@ function FeaturedOfferItems() {
         L("全体のまとめ"),
       ],
       chipClass: premiumOfferChipClass,
-    },
+    }] : []),
   ];
   return (
     <section data-testid="featured-offer-items" aria-labelledby={id} className="space-y-3 text-sm">
