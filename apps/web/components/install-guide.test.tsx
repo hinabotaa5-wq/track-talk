@@ -1,12 +1,18 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
-import { InstallInstructions } from "./install-guide";
+import {
+  installGuideOpenEvent,
+  installGuideSessionCountedKey,
+  installGuideStorageKey,
+  installGuideVisitCountStorageKey,
+} from "@/lib/install-guide";
+import { InstallGuide, InstallInstructions } from "./install-guide";
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/me/install" }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/coaching" }));
 
 const iphoneSafari =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
@@ -24,6 +30,8 @@ function setUserAgent(ua: string) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.matchMedia = vi.fn().mockReturnValue({
     matches: false,
@@ -121,4 +129,99 @@ it("Android の手順文面・イラストは従来どおり", async () => {
   expect(text).toContain("「ホーム画面に追加」を選ぶ");
   expect(text).toContain("「アプリをインストール」と表示される場合もあります。");
   expect(svgTexts(1)).toContain("ホーム画面に追加");
+});
+
+const bannerText = "ホーム画面に追加すると、アプリのようにすぐ開けます";
+
+async function renderGuide() {
+  setUserAgent(iphoneSafari);
+  await act(async () => root.render(<InstallGuide />));
+}
+
+async function remountGuide() {
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await renderGuide();
+}
+
+it("初回のタブではバナーを出さず、訪問回数を1にする", async () => {
+  await renderGuide();
+  expect(container.textContent).not.toContain(bannerText);
+  expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe("1");
+  expect(sessionStorage.getItem(installGuideSessionCountedKey)).toBe("1");
+});
+
+it("新しいタブセッションで2回目を数え、バナーを出す", async () => {
+  await renderGuide();
+  sessionStorage.clear();
+
+  await remountGuide();
+  expect(container.textContent).toContain(bannerText);
+  expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe("2");
+});
+
+it("訪問回数が2ならバナーを出し、回数は増やさない", async () => {
+  localStorage.setItem(installGuideVisitCountStorageKey, "2");
+
+  await renderGuide();
+  expect(container.textContent).toContain(bannerText);
+  expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe("2");
+});
+
+it("StrictMode の効果の再実行と同じタブでの再マウントでは回数を増やさない", async () => {
+  setUserAgent(iphoneSafari);
+  await act(async () => root.render(<StrictMode><InstallGuide /></StrictMode>));
+  expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe("1");
+  expect(container.textContent).not.toContain(bannerText);
+
+  await remountGuide();
+  expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe("1");
+  expect(container.textContent).not.toContain(bannerText);
+});
+
+it("訪問回数が2でも、7日以内に閉じたバナーは出さない", async () => {
+  localStorage.setItem(installGuideVisitCountStorageKey, "2");
+  localStorage.setItem(installGuideStorageKey, String(Date.now()));
+
+  await renderGuide();
+  expect(container.textContent).not.toContain(bannerText);
+});
+
+it("初回でも手動でダイアログを開ける", async () => {
+  await renderGuide();
+  await act(async () => window.dispatchEvent(new Event(installGuideOpenEvent)));
+
+  expect(container.querySelector('[role="dialog"]')?.textContent).toContain("ホーム画面に追加して使う");
+  expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe("1");
+});
+
+it.each(["getItem", "setItem"] as const)("localStorage.%s が失敗するとバナーを出さない", async (method) => {
+  localStorage.setItem(installGuideVisitCountStorageKey, method === "getItem" ? "2" : "1");
+  vi.stubGlobal("localStorage", {
+    getItem: localStorage.getItem.bind(localStorage),
+    setItem: localStorage.setItem.bind(localStorage),
+    [method]: () => { throw new Error("localStorage unavailable"); },
+  });
+
+  await renderGuide();
+  expect(container.textContent).not.toContain(bannerText);
+  expect(sessionStorage.getItem(installGuideSessionCountedKey)).toBeNull();
+});
+
+it.each([
+  ["getItem", "1", false],
+  ["setItem", "1", false],
+  ["getItem", "2", true],
+  ["setItem", "2", true],
+] as const)("sessionStorage.%s が失敗すると保存済みの回数 %s を使う", async (method, count, visible) => {
+  localStorage.setItem(installGuideVisitCountStorageKey, count);
+  vi.stubGlobal("sessionStorage", {
+    getItem: sessionStorage.getItem.bind(sessionStorage),
+    setItem: sessionStorage.setItem.bind(sessionStorage),
+    [method]: () => { throw new Error("sessionStorage unavailable"); },
+  });
+
+  await renderGuide();
+  expect(container.textContent?.includes(bannerText)).toBe(visible);
+  expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe(count);
 });
