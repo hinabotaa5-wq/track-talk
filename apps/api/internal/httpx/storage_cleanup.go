@@ -135,6 +135,7 @@ const storedMediaInUse = `SELECT
  EXISTS(SELECT 1 FROM posts WHERE cloudinary_public_id=$1 AND (deleted_at IS NULL OR kind='injury'))
  OR EXISTS(SELECT 1 FROM recruitment_photos rp JOIN posts p ON p.id=rp.post_id WHERE rp.cloudinary_public_id=$1 AND p.deleted_at IS NULL)
  OR EXISTS(SELECT 1 FROM coach_profiles WHERE photo_public_id=$1)
+	OR EXISTS(SELECT 1 FROM coach_invite_codes WHERE photo_public_id=$1 AND used_at IS NULL)
  OR EXISTS(SELECT 1 FROM review_requests WHERE video_public_id=$1)
  OR EXISTS(SELECT 1 FROM review_request_videos WHERE video_public_id=$1)
  OR EXISTS(SELECT 1 FROM review_responses WHERE demo_video_public_id=$1)

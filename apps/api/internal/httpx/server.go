@@ -187,6 +187,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			// 顔写真は審査に必要なので応募の一部分として開けておく。
 			r.Get("/coach/me", s.coachMe)
 			r.Post("/coach/applications", s.submitCoachApplication)
+			r.Post("/coach/invite", s.useCoachInvite)
 			r.Put("/coach/me/photo", s.setCoachPhoto)
 			// コーチをやめるのは、提供を閉じているあいだもできるようにする。
 			r.Post("/coach/me/withdraw", s.withdrawCoach)
@@ -253,6 +254,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/coach-offers/{id}/approve", s.adminApproveCoachOffer)
 			r.Get("/admin/coaching/demo-codes", s.listDemoCodes)
 			r.Post("/admin/coaching/demo-codes", s.createDemoCode)
+			r.Get("/admin/coaching/invite-codes", s.listCoachInvites)
+			r.Post("/admin/coaching/invite-codes", s.createCoachInvite)
+			r.Delete("/admin/coaching/invite-codes/{code}", s.deleteCoachInvite)
 			r.Get("/admin/coaching/probation", s.listCoachProbation)
 			r.Post("/admin/coaching/responses/{id}/hide", s.hideReviewResponse)
 			r.Post("/admin/coaching/coaches/{id}/reset-rating", s.resetCoachRating)

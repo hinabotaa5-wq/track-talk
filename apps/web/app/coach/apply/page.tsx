@@ -5,6 +5,7 @@ import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
 import { CoachPhotoForm, uploadCoachPhoto } from "@/components/coach-photo";
+import { CoachInviteForm } from "@/components/coach-invite";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -211,6 +212,8 @@ export default function CoachApplyPage() {
       ) : null}
 
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
+
+      {editable ? <CoachInviteForm token={token} onAccepted={(next) => { setApplication(next); setDraft(draftFrom(next)); }} /> : null}
 
       {editable ? (
         <form onSubmit={onSubmit} className="space-y-5">
