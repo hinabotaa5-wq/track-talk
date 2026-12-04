@@ -158,9 +158,9 @@ it("見出し文だけをカードに入れ、「フォームや練習内容を�
   // E1：固定幅・最小幅の指定は無い（min-w-0 だけ）。狭幅ではカードが縮んで内側で折り返す。
   expect(classes.filter((c) => /^(w-|min-w-(?!0$)|basis-|shrink-0$)/.test(c))).toEqual([]);
   expect(el?.getAttribute("style")).toBeNull();
-  // A3：行は justify-between で、選手・コーチの2リンクは見出しの子孫ではなく、行の中の兄弟側にある。
+  // A3：行は justify-evenly（左・間・右を均等）で、選手・コーチの2リンクは見出しの子孫ではなく、行の中の兄弟側にある。
   const row = el?.parentElement;
-  expect(row?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-center", "justify-between", "gap-2"]));
+  expect(row?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-center", "justify-evenly", "gap-2"]));
   const player = container.querySelector('a[href="/player"][aria-label="選手"]');
   const coachLink = container.querySelector('a[href="/coach"][aria-label="コーチ"]');
   for (const a of [player, coachLink]) {
