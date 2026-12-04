@@ -17,7 +17,8 @@ import {
   translateTitle,
   type Locale,
 } from "@/lib/i18n";
-import { applyZodLocale } from "@/lib/validators";
+// zod 本体は検証のある画面でだけ読む。ここでは言語を渡すだけにする（本体 #1165）。
+import { setZodLocale } from "@/lib/zod-locale";
 
 const LocaleContext = createContext<Locale>("ja");
 
@@ -63,7 +64,7 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
   setActiveLocale(applied);
 
   useEffect(() => {
-    applyZodLocale(applied);
+    setZodLocale(applied);
     document.documentElement.lang = applied;
     // 起動時に英語の人だけ隠していた画面を見せる（lib/i18n の localeStartupScript）。
     if (applied === wanted) document.documentElement.classList.remove(localePendingClass);

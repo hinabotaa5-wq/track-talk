@@ -40,3 +40,32 @@ describe("redirects", () => {
     for (const { source } of redirects) expect(source).not.toMatch(/:|\*/);
   });
 });
+
+describe("headers", () => {
+  it("/coaching の HTML を端で短くキャッシュし、Cookie やクエリで分けない（本体 #1165）", async () => {
+    const entries = await nextConfig.headers!();
+    const coaching = entries.filter((entry) => entry.source === "/coaching");
+    expect(coaching).toHaveLength(1);
+    expect(coaching[0].headers).toContainEqual({
+      key: "Netlify-CDN-Cache-Control",
+      value: "public, durable, max-age=60, stale-while-revalidate=300",
+    });
+    // ブラウザ向けの Cache-Control は変えない（CDN 側の指定だけ）。
+    expect(coaching[0].headers.some((header) => header.key.toLowerCase() === "cache-control")).toBe(false);
+    // Netlify-Vary を付けるなら cookie もクエリの項目も入れない（現状は付けず、ランタイムの既定に任せる）。
+    for (const header of coaching[0].headers.filter((h) => h.key.toLowerCase() === "netlify-vary")) {
+      expect(header.value).not.toMatch(/cookie/i);
+      expect(header.value).not.toMatch(/query/i);
+    }
+  });
+
+  it("既存のキャッシュ指定と全ページ共通の CSP は残す", async () => {
+    const entries = await nextConfig.headers!();
+    const all = entries.find((entry) => entry.source === "/:path*");
+    expect(all?.headers.some((header) => header.key === "Content-Security-Policy")).toBe(true);
+    for (const source of ["/competitions", "/competitions/major-hosts", "/prefectures/:code"]) {
+      const entry = entries.find((e) => e.source === source);
+      expect(entry?.headers.find((h) => h.key === "Netlify-CDN-Cache-Control")?.value).toBe("public, durable, max-age=300, stale-while-revalidate=3600");
+    }
+  });
+});

@@ -17,11 +17,13 @@ const fadeMs = 400;
 // 初期HTMLにも含め、JavaScriptの読み込み中からロゴを表示する。
 // ルートレイアウトに置くので、アプリ内のタブ移動では表示し直さない。
 export function StartupSplash() {
-  const { loading, profile } = useAuth();
+  const { sessionLoading, profile } = useAuth();
   const pathname = usePathname();
-  // 登録したばかりでニックネームや同意がまだの人は、ProfileGate が決める画面へ移し終えるまで閉じない
-  // (ホームが一瞬見えてから移るのを防ぐ)。移れなかったときも、下の10秒で閉じる。
-  const holding = !loading && profileGateRedirecting(pathname, profile);
+  // ログインの確認(セッションの確定)が済んだら閉じる。プロフィール(/v1/me)の取得完了は待たない(本体 #1165)。
+  // 登録したばかりでニックネームや同意がまだの人は、プロフィールが届いていて ProfileGate が決める画面へ移す
+  // 前提の間は閉じない(ホームが一瞬見えてから移るのを防ぐ)。移れなかったときも、下の10秒で閉じる。
+  // プロフィールがまだ届かないうちに閉じた場合は、届いたあと ProfileGate がすぐ移す。
+  const holding = profileGateRedirecting(pathname, profile);
   const [phase, setPhase] = useState<"shown" | "leaving" | "gone">("shown");
 
   useEffect(() => {
@@ -31,10 +33,10 @@ export function StartupSplash() {
   }, []);
 
   useEffect(() => {
-    if (loading || holding) return;
+    if (sessionLoading || holding) return;
     const frame = window.requestAnimationFrame(() => setPhase((p) => (p === "shown" ? "leaving" : p)));
     return () => window.cancelAnimationFrame(frame);
-  }, [loading, holding]);
+  }, [sessionLoading, holding]);
 
   useEffect(() => {
     if (phase !== "leaving") return;

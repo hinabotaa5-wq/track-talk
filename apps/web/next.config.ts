@@ -87,6 +87,19 @@ const nextConfig: NextConfig = {
           { key: "Netlify-Vary", value: "query=view|month|prefecture" },
         ],
       },
+      // コーチタブ(/coaching)はアプリアイコンの起動先(manifest の start_url)。中身はビルド時の環境変数だけで決まり、
+      // 利用者やクエリで変わらない(コーチ情報・価格は画面側が開いたあとに API から読む)ので、端で短くキャッシュする(本体 #1165)。
+      // Netlify-Vary は足さない: Next のランタイムが既定で付ける形(query は _rsc などの内部用だけ、cookie はプレビュー用の2つだけ)
+      // のままにし、ログイン中の人の Cookie やタブ指定(?tab=)でキャッシュが分かれないようにする。
+      {
+        source: "/coaching",
+        headers: [
+          {
+            key: "Netlify-CDN-Cache-Control",
+            value: "public, durable, max-age=60, stale-while-revalidate=300",
+          },
+        ],
+      },
       // 投稿の詳細も、サーバーはログインなしで読める中身だけを描く(いいね状態などは画面側が開いたあとに読み直す)。
       // 毎回描くとオハイオの関数から東京の API へ2本往復してから画面が開くので、端で短くキャッシュする。
       // 消された・非表示にされた投稿を長く出し続けないよう、ホームより短くする。作成画面(/posts/new など)は ID の形で外す。

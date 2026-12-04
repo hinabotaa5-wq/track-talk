@@ -29,6 +29,7 @@ import { siteDescription, siteName, siteUrl } from "@/lib/site";
 import { JsonLd } from "@/components/json-ld";
 import { umamiBeforeSendName, umamiBeforeSendScript } from "@/lib/analytics";
 import { ProductAnalytics } from "@/components/product-analytics";
+import { ServiceWorkerRegister } from "@/components/service-worker-register";
 
 import { StartupSplash } from "@/components/startup-splash";
 import { startupImages } from "@/lib/startup-images";
@@ -115,6 +116,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {/* ロゴを描画してから復元する。Reactの起動は待たない。 */}
           <script dangerouslySetInnerHTML={{ __html: lastTabStartupScript }} />
           <ProductAnalytics />
+          {/* 静的アセットのキャッシュ用。起動が済んでから登録する（本体 #1165）。 */}
+          <ServiceWorkerRegister />
           <LeaveGuardProvider>
           <ConfirmProvider>
           <ProfileGate />

@@ -1,14 +1,15 @@
 import { L, type Locale } from "./i18n";
 import { z } from "zod";
+import { registerZodLocale } from "./zod-locale";
 import { PREFECTURES } from "./prefectures";
 import { appEventValues } from "./practice-events";
 
-z.config(z.locales.ja());
-
-// zod の既定の文言も表示言語に合わせる（本体 #530）。LocaleProvider が切り替えのたびに呼ぶ。
+// zod の既定の文言も表示言語に合わせる（本体 #530）。いまの言語は LocaleProvider が lib/zod-locale.ts に渡す。
+// このファイルが読み込まれた時点でいまの言語を当て、その後は切り替えのたびに当てる（本体 #1165）。
 export function applyZodLocale(locale: Locale) {
   z.config(locale === "en" ? z.locales.en() : z.locales.ja());
 }
+registerZodLocale(applyZodLocale);
 
 export const postSchema = z.object({
   body: z.string({ error: () => L("詳細を入力してください") }).trim().max(10000, { error: () => L("10000文字以内") }),

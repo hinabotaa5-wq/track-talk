@@ -1,12 +1,67 @@
-// TrackTalk の service worker。いまは Web Push の表示とタップだけを扱う。
-// オフラインキャッシュはしない（古い画面が残る方が困るため）。
+// TrackTalk の service worker。Web Push の表示とタップ、アプリアイコンのバッジ、静的アセットのキャッシュを扱う。
+// 画面（HTML）と API はキャッシュしない（古い画面が残る方が困るため）。キャッシュするのは、内容が変わると
+// URL も変わる JS・CSS・フォント（/_next/static/）と、アイコン・起動画像（/icons/・/startup/）だけ（本体 #1165）。
+
+// 静的アセットのキャッシュ。中身の決め方を変えたときは版を上げる（activate で古い版を消す）。
+const staticCacheName = "tracktalk-static-v1";
+const staticCachePrefix = "tracktalk-static-";
+const staticPathPrefixes = ["/_next/static/", "/icons/", "/startup/"];
 
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    // 自分の版以外の静的アセットのキャッシュだけを消す。通知の紐付け（tracktalk-push）には触らない。
+    try {
+      const names = await caches.keys();
+      await Promise.all(names
+        .filter((name) => name.startsWith(staticCachePrefix) && name !== staticCacheName)
+        .map((name) => caches.delete(name)));
+    } catch {
+      // 消せなくても有効化は止めない。
+    }
+    await self.clients.claim();
+  })());
+});
+
+// キャッシュしてよい要求か。同じオリジンの GET で、上の静的アセットのパスだけ。画面の移動（HTML）は必ず外す。
+function isStaticAssetRequest(request) {
+  if (request.method !== "GET") return false;
+  if (request.mode === "navigate") return false;
+  if (request.headers && request.headers.get("range")) return false;
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return false;
+  }
+  if (url.origin !== self.location.origin) return false;
+  return staticPathPrefixes.some((prefix) => url.pathname.startsWith(prefix));
+}
+
+// 静的アセットは、キャッシュにあればそれを返し、無ければ取りに行って成功したものだけ入れる（cache-first）。
+// それ以外の要求には respondWith しない（ブラウザがそのままネットワークへ送る）。
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (!isStaticAssetRequest(request)) return;
+  event.respondWith((async () => {
+    let cache;
+    try {
+      cache = await caches.open(staticCacheName);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+    } catch {
+      cache = undefined;
+    }
+    const response = await fetch(request);
+    if (cache && response && response.ok && response.type === "basic") {
+      const copy = response.clone();
+      event.waitUntil(cache.put(request, copy).catch(() => undefined));
+    }
+    return response;
+  })());
 });
 
 self.addEventListener("push", (event) => {
