@@ -126,6 +126,42 @@ func TestLooksLikePrivateSolicitation(t *testing.T) {
 		"直接指導しますよ",
 		"個別に連絡します",
 		"ほかで会いましょう",
+		"インスタのメッセージ機能で相談してね",
+		// 本体 #1160：言い換え（助詞の違い・間に短い語を挟む形・SNS での相談）。Web の solicitation.test.ts と同じ例（W16〜W21）。
+		"インスタまで連絡ください",
+		"Instagramにてご連絡ください",
+		"インスタでお話ししましょう",
+		"インスタで気軽にメッセージください",
+		"ツイッターでつながりましょう",
+		"インスタ見てフォローして、そこで相談受けます",
+	}
+	// 本体 #1160：公開アカウントへのフォローのお願いや、別の文での公開コメント欄の案内は警告しない（A10・A11、Web と同じ例）。
+	allowed = append(allowed,
+		"インスタでフォローをお願いします",
+		"Instagramで練習動画を公開しています。質問はコメント欄で受け付けています",
+	)
+	// 本体 #1160：見えない文字（Cf・Me・異体字セレクタ）を挟んでも警告する。Web の solicitation.test.ts と同じ例（N1〜N9）。
+	invisibleWarned := []string{
+		"L\u00adINE交換しましょう",
+		"D\u00adMください",
+		"連\u00ad絡先を教えて",
+		"直\u2061接連絡して",
+		"L\u202eINE交換",
+		"インスタ\u00adで連絡ください",
+		"D\u200bMください",
+		"LINE\ufe0f交換しましょう",
+		"D\u20e3Mください",
+	}
+	for _, s := range invisibleWarned {
+		if !looksLikePrivateSolicitation(s) {
+			t.Errorf("should warn in coach response: %q", s)
+		}
+		if !looksLikeSolicitation(s) {
+			t.Errorf("general solicitation should warn: %q", s)
+		}
+		if looksLikeContact(s) {
+			t.Errorf("should not block (warn only): %q", s)
+		}
 	}
 	for _, s := range allowed {
 		if looksLikePrivateSolicitation(s) {
