@@ -72,6 +72,7 @@ const link = (text: string) => Array.from(container.querySelectorAll("a")).find(
 
 const about = () => container.querySelector('section[aria-labelledby="featured-about"]');
 const lead = () => container.querySelector('[data-testid="featured-lead"]');
+const leadLines = () => Array.from(lead()?.children ?? []).map((el) => el.textContent);
 const expectNoFlowSteps = () => {
   expect(container.querySelector('[data-testid="featured-steps"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-premium-steps"]')).toBeNull();
@@ -143,6 +144,37 @@ it("紹介バナー → 見出し文 → コーチについて（顔写真・記
   expect(container.querySelector('a[href^="/me/coaching/tickets"]')).toBeNull();
   // 一覧の部品（種目チップの絞り込み）は出さない。
   expect(container.querySelector('[role="radiogroup"]')).toBeNull();
+});
+
+// 本体 #1239：見出し文だけを白いカード（app-card、枠線なし）に入れ、改行を2行に固定する。アイコン2つはカードの外・右側。
+it("見出し文だけをカードに入れ、「フォームや練習内容を／診断してもらおう！」の2行に固定する", async () => {
+  await render();
+  const el = lead();
+  // A2：カードはアプリ標準の app-card＋p-4。幅は内容にフィットさせるので flex-1 は付けない。
+  const classes = (el?.className ?? "").split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(["app-card", "p-4", "min-w-0", "text-base", "font-bold"]));
+  expect(classes).not.toContain("flex-1");
+  expect(classes).not.toContain("border");
+  // E1：固定幅・最小幅の指定は無い（min-w-0 だけ）。狭幅ではカードが縮んで内側で折り返す。
+  expect(classes.filter((c) => /^(w-|min-w-(?!0$)|basis-|shrink-0$)/.test(c))).toEqual([]);
+  expect(el?.getAttribute("style")).toBeNull();
+  // A3：行は justify-between で、選手・コーチの2リンクは見出しの子孫ではなく、行の中の兄弟側にある。
+  const row = el?.parentElement;
+  expect(row?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-center", "justify-between", "gap-2"]));
+  const player = container.querySelector('a[href="/player"][aria-label="選手"]');
+  const coachLink = container.querySelector('a[href="/coach"][aria-label="コーチ"]');
+  for (const a of [player, coachLink]) {
+    expect(a).not.toBeNull();
+    expect(el?.contains(a ?? null)).toBe(false);
+    expect(row?.contains(a ?? null)).toBe(true);
+    // E1 (iii)：アイコンは現行どおり 44px（size-11）の円。
+    expect(a?.className).toContain("size-11");
+  }
+  // B1：子要素は block の2行で、上から「フォームや練習内容を」「診断してもらおう！」。
+  expect(leadLines()).toEqual(["フォームや練習内容を", "診断してもらおう！"]);
+  for (const line of Array.from(el?.children ?? [])) expect(line.className.split(/\s+/)).toContain("block");
+  // B2：2行を連結した全文は現行と同一。
+  expect(el?.textContent).toBe("フォームや練習内容を診断してもらおう！");
 });
 
 it("写真が未登録でも、コーチについての先頭に頭文字の丸アバターを出す", async () => {
@@ -370,7 +402,8 @@ it("英語表示では固定文を英語で出す", async () => {
   expect(link("Standard $6.25")?.getAttribute("href")).toBe("/coaching/new?coach=2f6d0a8e-1111-4c2b-9a7e-3c332627b25f&pay=card");
   expect(link("Premium $37.50")?.getAttribute("href")).toBe(premiumHref);
   expect(cta()?.textContent).not.toContain("¥");
-  expect(lead()?.textContent).toBe("Get your form and training diagnosed!");
+  // 本体 #1239 D1：見出しは2行のブロックに分けたので、行ごとに断言する（ブロックの連結では単語間の空白が入らない）。
+  expect(leadLines()).toEqual(["Get your form and training", "diagnosed!"]);
   expectNoFlowSteps();
   for (const text of [
     "Just send one video", "The coach reviews it and replies", "Returned within 24 hours",

@@ -116,8 +116,12 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
   return (
     <div className="mx-auto max-w-md space-y-6 pb-32">
       <ReferralBanner />
-      <div className="flex items-center gap-2">
-        <p data-testid="featured-lead" className="min-w-0 flex-1 text-base font-bold">{L("フォームや練習内容を診断してもらおう！")}</p>
+      <div className="flex items-center justify-between gap-2">
+        {/* 見出し文だけを白いカードに入れ、幅は一番長い行にフィットさせる。改行は2行に固定する（本体 #1239）。 */}
+        <p data-testid="featured-lead" className="app-card min-w-0 p-4 text-base font-bold">
+          <span className="block">{L("フォームや練習内容を")}</span>
+          <span className="block">{L("診断してもらおう！")}</span>
+        </p>
         <CoachSelfButton />
       </div>
       <FeaturedContent result={result} />
