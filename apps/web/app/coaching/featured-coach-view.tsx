@@ -10,6 +10,7 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachDisplayText, coachIdentityVerifiedText, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
+import { fixedOfferTitles } from "@/lib/coach-offer";
 import { markLinkPending } from "@/lib/pending-link";
 import { premiumRequestHref } from "@/lib/premium";
 import type { PublicCoach } from "@/lib/types";
@@ -18,8 +19,9 @@ import { ReferralBanner } from "../coaches/referral-banner";
 
 // コーチタブの特集ページ（本体 #985、表示の手直しは #991）。特集モードの間、/coaching の一覧の代わりに出す。特集の指定は API の DB が正本（本体 #1193）。
 // 名前・写真・記録・種目・紹介文・実績・SNS はプロフィールデータから出し、コードに個人の固定文言を書かない。
-// 固定の文は見出し文・流れ（スタンダード／プレミアムの各3ステップ）・固定 CTA だけ（すべて L() でキー化）。
-// 並び（本体 #1054）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて → スタンダードの流れ → プレミアムの流れ（＋下部固定 CTA）。
+// 固定の文は見出し文・流れ（スタンダード／プレミアムの各3ステップ）・得られるもの・固定 CTA だけ（すべて L() でキー化）。
+// 並び（本体 #1054、#1204）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて → スタンダードの流れ → プレミアムの流れ
+// → このコーチの添削で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
 // コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
@@ -160,6 +162,7 @@ function FeaturedContent({ result }: { result: Loaded }) {
         heading={L("プレミアム")}
         steps={[L("テーマごとに動画を送るだけ（最大6本まで）"), L("コーチがまとめて見て診断"), L("24時間以内に回答とまとめを返却")]}
       />
+      <FeaturedOfferItems />
 
       <div data-testid="featured-cta" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md flex-col gap-2">
@@ -198,6 +201,37 @@ function FeaturedSteps({ testID, heading, steps }: { testID: string; heading: st
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+// このコーチの添削で得られるもの（本体 #1204）。流れの下に、スライドの外に1組だけ置く。
+// タイトルだけをプラン別に出す（説明文・価格は書かない）。スタンダードのチップの見た目はコーチ詳細の CoachOfferItems に揃える。
+// スタンダード：固定4項目だけ。コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。
+// プレミアム：返却形式（グループごとの自由記入＋まとめ、lib/premium.ts）どおりの2つだけで、固定4項目は並べない（提供しない内容になるため）。
+// プレミアムのチップは固定 CTA のプレミアムボタン（本体 #1088）と同じ黒×金にして、スタンダードより濃く見せる（2026-12-05 運営者指示）。
+// プレミアム価格の有無・受付停止中でも、流れと同じく常に出す。見本動画は出さない。
+const standardOfferChipClass = "max-w-full break-words rounded-lg border border-white/30 bg-white/5 px-3 py-1.5 text-slate-100";
+const premiumOfferChipClass = "max-w-full break-words rounded-lg border border-[#C9A227] bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)] px-3 py-1.5 font-semibold tracking-[0.04em] text-[#E8C766] shadow-[inset_0_1px_0_rgba(255,215,120,0.45),0_2px_8px_rgba(0,0,0,0.35)]";
+function FeaturedOfferItems() {
+  const id = useId();
+  const plans = [
+    { key: "standard", heading: L("スタンダード"), titles: fixedOfferTitles(), chipClass: standardOfferChipClass },
+    { key: "premium", heading: L("プレミアム"), titles: [L("グループごとの回答"), L("全体のまとめ")], chipClass: premiumOfferChipClass },
+  ];
+  return (
+    <section data-testid="featured-offer-items" aria-labelledby={id} className="space-y-3 text-sm">
+      <h2 id={id} className="text-sm font-bold text-slate-100">{L("このコーチの添削で得られるもの")}</h2>
+      {plans.map((plan) => (
+        <div key={plan.key} data-testid={`featured-offer-items-${plan.key}`} className="space-y-1.5">
+          <h3 id={`${id}-${plan.key}`} className="text-xs font-bold text-slate-200">{plan.heading}</h3>
+          <ul aria-labelledby={`${id}-${plan.key}`} className="flex flex-wrap gap-2">
+            {plan.titles.map((title, i) => (
+              <li key={`${i}-${title}`} className={plan.chipClass}>{title}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </section>
   );
 }

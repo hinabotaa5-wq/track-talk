@@ -3303,6 +3303,8 @@ export const en: Readonly<Record<string, string>> = {
   "申請の内容を変更する": "Update request",
   "この内容で申請する": "Send this request",
   "このコーチの添削で得られるもの": "What you get from this coach's review",
+  "グループごとの回答": "Answers for each group",
+  "全体のまとめ": "Overall summary",
   "コーチだったら明日から何をするか": "What I would do starting tomorrow as a coach",
   "追加項目は5件までです": "You can add up to 5 extra items",
   "追加項目のタイトルを入力してください": "Enter a title for the extra item",
