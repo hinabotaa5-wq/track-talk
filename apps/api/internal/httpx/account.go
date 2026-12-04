@@ -227,6 +227,7 @@ func finishWithdraw(commit func() error, deleteAuth func() error) (bool, error) 
 func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 	steps := []func(context.Context, uuid.UUID) error{
 		q.ReleaseCommentThreadsForUser,
+		q.ReleaseCommentReplyTosForUser,
 		q.DecrementCommentCountsForUser,
 		q.DecrementLikeCountsForUser,
 		q.DeletePracticeRatingsForUser,
