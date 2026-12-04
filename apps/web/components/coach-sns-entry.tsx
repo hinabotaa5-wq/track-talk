@@ -1,12 +1,12 @@
 import { ArrowUpRight, Globe } from "lucide-react";
 
-// コーチ詳細の SNS・ホームページ欄の1件分。URL はピル型のリンクボタンにする（#1167、旧 #712 のアイコンだけの表示を置換）。
+// コーチ詳細の SNS・ホームページ欄の1件分。URL と Instagram の @ハンドルはピル型のリンクボタンにする。
 // ピルの中身はブランドグリフ＋プラットフォーム名（判定できないホストはドメイン名）＋外部リンク記号（ArrowUpRight）。
-// @ハンドル等の短いラベルは可視テキストに出さず、aria-label／title（プラットフォーム名＋短いラベル）で伝える。リンク先は変えない。
+// @ハンドル等の短いラベルは可視テキストに出さず、aria-label／title（プラットフォーム名＋短いラベル）で伝える。
 // プロジェクトの lucide-react にはブランドアイコンが無いため、判定できる8プラットフォーム（Instagram／YouTube／
 // X／TikTok／Facebook／LINE／note／Threads）はブランド色のグリフをインライン SVG で描く（#951、Threads は #1167 補足）。判定できない URL は汎用の
 // Globe。アイコンはどれも size-7（28px）、ピルは min-h-11（44px）でタップ領域を確保する。
-// URL でない入力（アカウント名等）は従来どおりテキストで出すが、見た目はチップに揃える（リンク化・ピル化しない）。
+// リンクにできない入力はチップ型のテキストで出す。
 const platformPatterns: [RegExp, string][] = [
   [/^(www\.|m\.)?instagram\.com$/, "Instagram"],
   [/^(www\.)?x\.com$/, "X"],
@@ -23,9 +23,18 @@ const platformPatterns: [RegExp, string][] = [
 ];
 
 export function snsLabel(value: string): { platform: string; short: string; href: string } | null {
+  const trimmed = value.trim();
+  if (/^@[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$/.test(trimmed) && !trimmed.includes("..")) {
+    return {
+      platform: "Instagram",
+      short: trimmed,
+      href: `https://www.instagram.com/${trimmed.slice(1)}/`,
+    };
+  }
+
   let url: URL;
   try {
-    url = new URL(value.trim());
+    url = new URL(trimmed);
   } catch {
     return null;
   }
