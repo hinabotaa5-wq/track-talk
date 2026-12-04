@@ -44,6 +44,11 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); vi.restoreAllMocks(); });
 
 const fixed = ["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"];
+const premiumTitles = [
+  "動画6本を見てもらえる",
+  "レース・スタート・後半・練習内容のコメント",
+  "全体のまとめ",
+];
 const render = async (ids: string[] = [id]) => {
   await act(async () => root.render(<FeaturedCoachView coachIDs={ids} />));
   await act(async () => { await Promise.resolve(); });
@@ -92,7 +97,10 @@ it("#1204 T2：プロフィール → 得られるもの → 固定 CTA の順�
   const chip = container.querySelector('[data-testid="featured-offer-items-standard"] li');
   expect(chip?.className).toBe("max-w-full break-words rounded-lg border border-white/30 bg-white/5 px-3 py-1.5 text-slate-100");
   // プレミアムのチップは固定 CTA のプレミアムボタンと同じ黒グラデーション・金の枠・金の文字・影で、スタンダードより濃く見せる。
-  for (const li of container.querySelectorAll('[data-testid="featured-offer-items-premium"] li')) {
+  const premiumChips = container.querySelectorAll('[data-testid="featured-offer-items-premium"] li');
+  expect(premiumChips).toHaveLength(3);
+  for (const li of premiumChips) {
+    expect(li.classList.contains("max-w-full")).toBe(true);
     expect(li.className).toContain("bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)]");
     expect(li.className).toContain("border-[#C9A227]");
     expect(li.className).toContain("text-[#E8C766]");
@@ -112,19 +120,19 @@ it("#1204 T3：スタンダードは固定4項目だけで、追加項目の有�
     mockCoaches(c);
     await render();
     expect(planTitles("standard")).toEqual(fixed);
-    expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
+    expect(planTitles("premium")).toEqual(premiumTitles);
     expect(container.textContent).not.toContain("項目");
     await act(async () => root.unmount());
     root = createRoot(container);
   }
 });
 
-it("#1204 T4：プレミアムは「グループごとの回答」「全体のまとめ」の2つだけで、固定4項目・追加項目は混ざらない", async () => {
+it("#1224 T4：プレミアムは指定の3タイトルを順に出し、旧タイトル・固定4項目・追加項目は混ざらない", async () => {
   mockCoaches({ ...coach, premium_price_yen: 6000 });
   await render();
-  expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
+  expect(planTitles("premium")).toEqual(premiumTitles);
   const premium = container.querySelector('[data-testid="featured-offer-items-premium"]')?.textContent ?? "";
-  for (const title of [...fixed, "スタート局面の詳しい分析"]) expect(premium).not.toContain(title);
+  for (const title of ["グループごとの回答", ...fixed, "スタート局面の詳しい分析"]) expect(premium).not.toContain(title);
 });
 
 const second = { ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", nickname: "テスト次郎", offer_items: ["中間疾走のピッチ分析"] };
@@ -143,17 +151,17 @@ it("#1204 T5：2人の特集でスライドを切り替えても、節は1組の
   expect(planTitles("standard")).toEqual(fixed);
   expect(container.textContent).not.toContain("中間疾走のピッチ分析");
   expect(container.textContent).not.toContain("スタート局面の詳しい分析");
-  expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
+  expect(planTitles("premium")).toEqual(premiumTitles);
   expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
   await act(async () => dots()[0].click());
   expect(planTitles("standard")).toEqual(fixed);
 });
 
-it("#1204 T6：プレミアム価格が null でもプレミアムの小見出しと2タイトルを出し、固定 CTA はスタンダード1つだけ", async () => {
+it("#1204 T6：プレミアム価格が null でもプレミアムの小見出しと3タイトルを出し、固定 CTA はスタンダード1つだけ", async () => {
   mockCoaches({ ...coach, premium_price_yen: null });
   await render();
   expect(planHeading("premium")).toBe("プレミアム");
-  expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
+  expect(planTitles("premium")).toEqual(premiumTitles);
   expect(container.querySelectorAll('[data-testid="featured-cta"] a')).toHaveLength(1);
 });
 
@@ -161,12 +169,12 @@ it("#1204 T7：受付停止中のコーチでも節を出し、CTA は従来ど�
   mockCoaches({ ...coach, on_duty: false, premium_price_yen: 6000 });
   await render();
   expect(planTitles("standard")).toEqual(fixed);
-  expect(planTitles("premium")).toEqual(["グループごとの回答", "全体のまとめ"]);
+  expect(planTitles("premium")).toEqual(premiumTitles);
   expect(container.querySelector('[data-testid="featured-cta"] a')).toBeNull();
   expect(container.querySelectorAll('[data-testid="featured-cta"] [aria-disabled="true"]')).toHaveLength(2);
 });
 
-it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プレミアム2タイトルが英語で、追加項目は出ない", async () => {
+it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プレミアム3タイトルが英語で、追加項目は出ない", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await render();
@@ -176,5 +184,9 @@ it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プ�
   expect(planTitles("standard")).toEqual([en["良い点"], en["改善点"], en["おすすめのドリル"], en["コーチなら明日から何をするか"]]);
   expect(container.textContent).not.toContain("スタート局面の詳しい分析");
   expect(planTitles("standard").every((t) => t && !/[ぁ-んァ-ン一-龥]/.test(t))).toBe(true);
-  expect(planTitles("premium")).toEqual(["Answers for each group", "Overall summary"]);
+  expect(planTitles("premium")).toEqual([
+    "Have 6 videos reviewed",
+    "Comments on your race, start, second half, and training",
+    "Overall summary",
+  ]);
 });

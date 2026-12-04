@@ -3273,6 +3273,8 @@ export const en: Readonly<Record<string, string>> = {
   "この内容で申請する": "Send this request",
   "このコーチの添削で得られるもの": "What you get from this coach's review",
   "グループごとの回答": "Answers for each group",
+  "動画6本を見てもらえる": "Have 6 videos reviewed",
+  "レース・スタート・後半・練習内容のコメント": "Comments on your race, start, second half, and training",
   "全体のまとめ": "Overall summary",
   "コーチだったら明日から何をするか": "What I would do starting tomorrow as a coach",
   "追加項目は5件までです": "You can add up to 5 extra items",
