@@ -31,6 +31,7 @@ import { couponCashPrice, couponCount, initialReviewPayment, parseReviewPayParam
 import { displayPriceAmount, formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { reviewPriceYen } from "@/lib/review-pricing";
 import { offerTitles } from "@/lib/coach-offer";
+import { clearReviewDraft, loadReviewDraft, saveReviewDraft } from "@/lib/review-request-draft";
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
 import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
@@ -45,6 +46,8 @@ import { PremiumRequestForm } from "./premium-form";
 // 送る前に最終確認（内容・回答期限・お支払い／総額・キャンセルと戻り／返金の条件）を出し、
 // 動画は選んだ時点で上げ始め、相談内容の入力中に並行して進める。確定後はその結果で申し込む。
 // Stripe の鍵がない検証用の環境では、支払いなしのデモ版（招待コードを入れた人だけ）。
+// 未ログインでもフォームを最後まで入力でき、ログインは送信の直前にだけ求める（本体 #1182）。
+// ゲストが読むのは指名候補と目安（どちらも公開の範囲）だけで、入力はこの端末の下書きにだけ残す。
 
 // ¥500クーポンの額面（選択肢の名前に出す額。英語表示ではドルに換算して出す、本体 #1085 補足2）。
 const couponFaceYen = 500;
@@ -99,6 +102,8 @@ export default function NewReviewRequestPage() {
 function StandardRequestPage() {
   const { session, token, loading, profile } = useAuth();
   const router = useRouter();
+  // 未ログイン（ゲスト）。認証の判定中はゲストにしない（ログイン済みの人にログインボタンが一瞬見えないように）。
+  const guest = !loading && !session;
   const [me, setMe] = useState<CoachingMe | null>(null);
   const [loadError, setLoadError] = useState("");
   const tier = "coach";
@@ -149,6 +154,14 @@ function StandardRequestPage() {
   const needsDeclaration = cashPayment && purchaseNoticeShown(profile);
   // 申し込めるか。古い API（review_open を返さない）では、これまでどおり招待コードの有無で見る。
   const reviewOpen = !!(me?.review_open ?? me?.demo);
+  // 候補と目安を読むか。ゲストは受付の判定（/v1/me/coaching）を待たずに読む（デモ環境でも候補を見せる）。
+  const fetchReady = guest || (!!token && reviewOpen);
+  // 下書き（本体 #1182）。復元を試すまでは書かない（空の初期値で上書きしないため）。
+  const [draftChecked, setDraftChecked] = useState(false);
+  const draftRestoredRef = useRef(false);
+  const draftEventRef = useRef<CoachEvent | null>(null);
+  // 復元した下書きの動画のファイル名。動画は残せないので、選び直すまで案内を出す。
+  const [restoredVideo, setRestoredVideo] = useState<{ name: string | null } | null>(null);
   // 最終確認を出しているか。お金かチケットが動く申込みだけ確認を挟む（デモ版はそのまま送る）。
   const [confirming, setConfirming] = useState(false);
   const needsConfirm = cashPayment || method === "tickets" || method === "coupon";
@@ -201,29 +214,51 @@ function StandardRequestPage() {
     return job;
   }
 
+  // 下書きの復元（本体 #1182）。読み取りはログイン後も行う（ゲストで書いた分をログイン後に戻すため）。
+  // コーチは URL の ?coach= があればそちらが正（選び直して戻ったケース）。ほかの欄は下書きが正。
+  // 未成年の宣言は下書きに無いので、毎回チェックなしから始まる。
   useEffect(() => {
-    if (!token || !reviewOpen) return;
+    const draft = loadReviewDraft();
+    /* eslint-disable react-hooks/set-state-in-effect -- 端末の保存は表示後にしか読めない。 */
+    if (draft) {
+      draftRestoredRef.current = true;
+      draftEventRef.current = draft.event;
+      setEvent(draft.event);
+      setQuestion(draft.question);
+      setAthleteInfo(draft.athleteInfo);
+      setMethod(draft.method);
+      setRestoredVideo({ name: draft.videoName });
+      const requested = new URLSearchParams(window.location.search).get("coach")?.trim() ?? "";
+      if (!requested && draft.coachID) setCoachID(draft.coachID);
+    }
+    setDraftChecked(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  // 下書きの保存は未ログインの間だけ、入力が変わるたびに行う（ログインボタンは通常のリンクなので押下時に頼らない）。
+  const draftVideoName = file?.name ?? restoredVideo?.name ?? null;
+  useEffect(() => {
+    if (!draftChecked || !guest) return;
+    saveReviewDraft({ event, coachID, question, athleteInfo, method: method === "tickets" || method === "coupon" ? method : "card", videoName: draftVideoName });
+  }, [draftChecked, guest, event, coachID, question, athleteInfo, method, draftVideoName]);
+
+  useEffect(() => {
+    if (!fetchReady) return;
     let cancelled = false;
+    // ゲストはトークンなしで読む（公開の範囲。本体 #1182）。
     apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(event)}`, { token })
       .then((data) => { if (!cancelled) setCoaches(data.coaches); })
       .catch(() => { if (!cancelled) setCoachesError(L("コーチの一覧を読み込めませんでした。ページを開き直してください。")); })
       .finally(() => { if (!cancelled) setCoachesLoading(false); });
     return () => { cancelled = true; };
-  }, [event, token, reviewOpen]);
-
-  useEffect(() => {
-    if (!loading && !session) {
-      // ログインを挟んでも coach 指定が落ちないよう、クエリを含めた戻り先にする。
-      router.replace(loginPathFrom(window.location));
-    }
-  }, [loading, session, router]);
+  }, [event, token, fetchReady]);
 
   // コーチ詳細からの ?coach= の引き継ぎ。受付中（いずれかの担当種目で nominees に含まれる）なら
   // そのコーチを初期選択し、初期の種目はコーチの担当種目の並び順を優先する。
   // 受付中でない場合は明示を出し、他のコーチを選べる状態にする。coach 指定なしの従来動作は変えない。
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("coach")?.trim() ?? "";
-    if (!token || !reviewOpen || !requested || appliedCoachRef.current === requested) return;
+    if (!draftChecked || !fetchReady || !requested || appliedCoachRef.current === requested) return;
     let cancelled = false;
     void (async () => {
       const lists = await Promise.all(reviewEvents.map(async (reviewEvent) => {
@@ -245,7 +280,11 @@ function StandardRequestPage() {
       }
       const record = accepting.flatMap(({ coaches: list }) => list ?? []).find((c) => c.id === requested);
       const acceptingEvents = new Set(accepting.map(({ event: reviewEvent }) => reviewEvent));
-      const preferred = record?.events.find((e) => acceptingEvents.has(e)) ?? accepting[0].event;
+      // 下書きの種目は、このコーチが受け付けている種目なら下書きを優先する（本体 #1182）。
+      const draftEvent = draftEventRef.current;
+      const preferred = draftEvent && acceptingEvents.has(draftEvent)
+        ? draftEvent
+        : record?.events.find((e) => acceptingEvents.has(e)) ?? accepting[0].event;
       setEvent(preferred);
       setCoaches(lists.find(({ event: reviewEvent }) => reviewEvent === preferred)?.coaches ?? []);
       setCoachesLoading(false);
@@ -254,7 +293,7 @@ function StandardRequestPage() {
       setCoachNotice("");
     })();
     return () => { cancelled = true; };
-  }, [token, reviewOpen]);
+  }, [token, fetchReady, draftChecked]);
 
   // 種目切替時の整合：指定コーチが今の種目で受付中にいない（切替後など）ときも、
   // 送信を止めて枠なしの注意で分かるようにする（state を増やさず描画時に判定する）。
@@ -290,6 +329,8 @@ function StandardRequestPage() {
     apiFetch<TicketSummary>("/v1/me/coaching/tickets", { token }).then((data) => {
       if (cancelled) return;
       setTicketSummary(data);
+      // 下書きを復元したときは、復元した支払い方法が正（初期値で上書きしない。本体 #1182）。
+      if (draftRestoredRef.current) return;
       // コーチ詳細の入口（?pay=card|normal|reward）を初期値にする。使えない種別なら使える側に直す（本体 #687）。
       const initial = initialReviewPayment(data, parseReviewPayParam(new URLSearchParams(window.location.search).get("pay")));
       setMethod(initial.method);
@@ -300,7 +341,7 @@ function StandardRequestPage() {
 
   // 枠と種目に対応する料金・支払い情報を取得する。
   useEffect(() => {
-    if (!token || !reviewOpen) return;
+    if (!fetchReady) return;
     let cancelled = false;
     apiFetch<ReviewEstimate>(`/v1/coaching/estimate?tier=${tier}&event=${encodeURIComponent(event)}`, { token })
       .then((d) => {
@@ -312,7 +353,7 @@ function StandardRequestPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, tier, event, reviewOpen]);
+  }, [token, tier, event, fetchReady]);
 
   async function onPickFile(picked: File | null) {
     const selection = ++fileSelection.current;
@@ -343,12 +384,17 @@ function StandardRequestPage() {
     }
     if (selection !== fileSelection.current) return;
     setFile(picked);
+    setRestoredVideo(null);
+    // 未ログインでは署名を取れないので、検証だけして持っておく（上げるのはログイン後の送信時。本体 #1182）。
+    if (guest) return;
     startVideoUpload(picked);
   }
 
   // 入力を確かめて、最終確認を出す（確認のいらないデモ版はそのまま送る）。
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // 未ログインでは確認画面に入れない（送信ボタンは押せない。Enter での送信もここで止める。本体 #1182）。
+    if (guest) return;
     if (looksLikeContact(question)) {
       setError("");
       setContactBlocked(true);
@@ -431,6 +477,8 @@ function StandardRequestPage() {
           method: method === "coupon" ? "card" : method, use_tickets: method === "tickets", use_coupon: method === "coupon", ticket_kind: chosenKind ?? undefined,
           referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration) }),
       });
+      // 申込みができたら下書きは要らない（本体 #1182）。
+      clearReviewDraft();
       if (created.checkout_url) {
         window.location.assign(created.checkout_url);
         return;
@@ -451,10 +499,11 @@ function StandardRequestPage() {
     }
   }
 
-  if (loading || !session || (!me && !loadError)) {
+  // ゲストは /v1/me/coaching を読まないので、その結果を待たずにフォームを出す。
+  if (loading || (!guest && !me && !loadError)) {
     return <PageLoading screen label={L("読み込み中...")} />;
   }
-  if (!me) {
+  if (!guest && !me) {
     return <p className="text-sm text-red-400">{loadError}</p>;
   }
 
@@ -467,7 +516,7 @@ function StandardRequestPage() {
         <h1 className="text-2xl font-bold">{L("フォーム添削や競技に関する悩み")}</h1>
       </div>
 
-      {!reviewOpen ? (
+      {!reviewOpen && !guest ? (
         <DemoCodeForm
           intro={L("スタンダードは準備中です。いまはデモ版として、運営から招待コードを受け取った人だけが使えます。")}
           token={token}
@@ -517,6 +566,13 @@ function StandardRequestPage() {
               disabled={pending}
             />
           </label>
+          {restoredVideo && !file ? (
+            <p role="note" data-testid="review-draft-video-notice" className="text-sm text-amber-200">
+              {restoredVideo.name
+                ? L("動画（{fileName}）は保存されません。もう一度選んでください。", { fileName: restoredVideo.name })
+                : L("動画は保存されません。もう一度選んでください。")}
+            </p>
+          ) : null}
 
           {upload ? (
             <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} />
@@ -659,7 +715,19 @@ function StandardRequestPage() {
           ) : null}
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。チケット・クーポンは返還します。")}</p> : null}
           {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-          <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared)}>
+          {guest ? (
+            <>
+              <p role="status" data-testid="review-guest-login-notice" className="text-sm text-slate-200">
+                {L("送信にはログインが必要です。入力した内容はこの端末に保存され、ログイン後に続きから入力できます。動画だけ、ログイン後に選び直してください。")}
+              </p>
+              {/* ログイン後はクエリ（coach・pay・plan）ごと、このフォームに戻る。 */}
+              <Link href={loginPathFrom(window.location)} data-testid="review-guest-login"
+                className="inline-flex w-full items-center justify-center rounded-full bg-[#0d3d8f] px-4.5 py-2 text-sm font-semibold text-pure-white shadow-xs transition-all duration-150 hover:bg-[#0a49c2] active:scale-[0.98] active:bg-[#0c2654] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                {L("ログイン／新規登録")}
+              </Link>
+            </>
+          ) : null}
+          <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || guest || !estimate || !coach || (needsDeclaration && !declared)}>
             {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}
           </Button>
           {!pending && estimate && !coach ? (

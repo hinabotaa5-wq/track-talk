@@ -646,12 +646,16 @@ it("チケット払いで確認画面へ進み、確定で use_tickets: true を
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
-it("ログインを挟んでも coach 指定が落ちない（戻り先にクエリを残す。本体 #643）", async () => {
+// 未ログインでもフォームを開け、ログイン画面へは飛ばさない（本体 #1182 テスト1）。coach 指定はログインボタンの戻り先に残す（本体 #643）。
+// ゲスト表示の詳細は page.guest.test.tsx。
+it("未ログインでもログインへ飛ばさずフォームを出し、ログインの戻り先に coach 指定を残す（本体 #643・#1182）", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.auth.session = null;
   mocks.auth.token = null;
   await render();
-  expect(mocks.router.replace).toHaveBeenCalledWith("/login?next=%2Fcoaching%2Fnew%3Fcoach%3Dc1");
+  expect(mocks.router.replace).not.toHaveBeenCalled();
+  expect(container.querySelector("form")).not.toBeNull();
+  expect([...container.querySelectorAll("a")].find((a) => a.textContent === "ログイン／新規登録")?.getAttribute("href")).toBe("/login?next=%2Fcoaching%2Fnew%3Fcoach%3Dc1");
 });
 
 async function renderTicketConfirm(nextExpiry: { expires_at: string; available: number } | null) {
