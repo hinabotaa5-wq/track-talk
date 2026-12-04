@@ -7,7 +7,7 @@ import { CoachAvatar } from "@/components/coach-photo";
 import { PageLoading } from "@/components/page-loading";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { coachDisplayText, coachIdentityVerifiedText } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerifiedText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { markLinkPending } from "@/lib/pending-link";
@@ -192,6 +192,7 @@ function FeaturedSteps({ testID, heading, steps }: { testID: string; heading: st
 // プロフィール（写真・記録チップ・対応種目・「◯◯コーチについて」・ひとこと・実績・SNS）。スライドではここだけが切り替わる。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
   const name = coachDisplayText(coach.nickname, coach.nickname_en);
+  const flag = countryFlagEmoji(coach.country_code);
   const records = recordChips(coachDisplayText(coach.best_record, coach.best_record_en));
   const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
   const hitokoto = coachDisplayText(coach.hitokoto, coach.hitokoto_en);
@@ -211,7 +212,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
         {/* 本人確認の担い手（本体 #1155）。確認できているコーチだけに1行で出す。 */}
         {identityText ? <p data-testid="coach-identity-verified" className="text-center text-xs text-emerald-300">{identityText}</p> : null}
       </div>
-      <h2 id={headingID} className="text-lg font-bold">{name ? L("{v0}コーチについて", { v0: name }) : L("コーチについて")}</h2>
+      <h2 id={headingID} className="text-lg font-bold">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{name ? L("{v0}コーチについて", { v0: name }) : L("コーチについて")}</h2>
       {hitokoto ? <p className="whitespace-pre-wrap break-words text-slate-100">{hitokoto}</p> : null}
       {achievements.length ? (
         <ul className="space-y-1.5" aria-label={L("成績や指導経験")}>

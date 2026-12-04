@@ -270,7 +270,7 @@ it.each([
   expect(container.textContent).not.toContain("従来の1ヶ月指導");
   expect(container.textContent).not.toContain("このコーチは受付していません");
   expect(entryKeys()).toEqual(["card", "coupon"]);
-  expect(container.querySelector("h1")?.textContent).toBe("テストコーチ");
+  expect(container.querySelector("h1")?.textContent).toBe("🇯🇵 テストコーチ");
 });
 
 // 本体 #869：買う前に分かる情報（回答までの目安）を動画添削節へ前倒し。
@@ -328,4 +328,71 @@ it("削除した支払い方法の説明文とその英訳が、製品コード�
   const page = readFileSync(path.resolve(process.cwd(), "app/coaches/[id]/page.tsx"), "utf8");
   expect(page).not.toContain(paymentNote);
   expect(page).toContain(replyNote);
+});
+
+// 国旗（本体 #1170）。見出し h1 のコーチ名の前にだけ、一覧（スタンダード）と同じ形の span で出す。
+const h1 = () => container.querySelector("h1");
+const flags = () => [...container.querySelectorAll('[data-testid="coach-flag"]')];
+const pending = () => new Promise<never>(() => {});
+it("T1：JP のコーチは h1 の名前の前に国旗を1つだけ出す（aria-hidden、中身は国旗＋半角スペース）", async () => {
+  await render();
+  expect(h1()?.textContent).toBe("🇯🇵 テストコーチ");
+  expect(flags()).toHaveLength(1);
+  expect(flags()[0].getAttribute("aria-hidden")).toBe("true");
+  expect(flags()[0].textContent).toBe("🇯🇵 ");
+  expect(h1()?.firstChild).toBe(flags()[0]);
+});
+
+it("T2：JP 以外（US）のコーチはその国の国旗を出す", async () => {
+  mocks.api.mockImplementation(async () => ({ ...coach, country_code: "US" }));
+  await render();
+  expect(h1()?.textContent).toBe("🇺🇸 テストコーチ");
+});
+
+it.each([["空文字", ""], ["欠落（undefined）", undefined]] as const)("T3：国コードが %s なら国旗を出さず名前だけを出す", async (_label, code) => {
+  const withoutCode = { ...coach, country_code: undefined } as unknown as PublicCoach;
+  rememberCoachDetailPreview(withoutCode, Date.now());
+  mocks.api.mockImplementation(async () => (code === undefined ? withoutCode : { ...coach, country_code: code }));
+  await render();
+  expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(flags()).toHaveLength(0);
+  expect(h1()?.textContent).toBe("テストコーチ");
+});
+
+it("T4：一覧のプレビューに国コードがあれば、詳細の取得を待たずに国旗を出す", async () => {
+  rememberCoachDetailPreview({ ...coach, country_code: "KE" }, Date.now());
+  mocks.api.mockImplementation(pending);
+  await render();
+  expect(h1()?.textContent).toBe("🇰🇪 テストコーチ");
+  expect(flags()).toHaveLength(1);
+});
+
+it("T4：国コードの無いプレビュー（サポートプラン一覧の手組み形）でも壊れず、詳細の取得後にそのコーチの国旗を出す", async () => {
+  rememberCoachDetailPreview({ id: coachID, nickname: "テストコーチ", photo_url: "", events: ["100m"], best_record: "", achievements: "", plans: [] }, Date.now());
+  let resolve!: (value: PublicCoach) => void;
+  mocks.api.mockImplementation(() => new Promise<PublicCoach>((r) => { resolve = r; }));
+  await render();
+  expect(h1()?.textContent).toBe("テストコーチ");
+  expect(flags()).toHaveLength(0);
+  await act(async () => { resolve({ ...coach, country_code: "US" }); });
+  expect(h1()?.textContent).toBe("🇺🇸 テストコーチ");
+});
+
+it("T5：名前が無いコーチは「国旗＋名前なし」の形で出す", async () => {
+  mocks.api.mockImplementation(async () => ({ ...coach, nickname: null }));
+  await render();
+  expect(h1()?.textContent).toBe("🇯🇵 名前なし");
+  expect(flags()).toHaveLength(1);
+});
+
+it("T6：英語表示で英語名を出す場合も、国旗は同じ形で名前の前に出す", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coachID}`) return { ...coach, nickname_en: "Test Coach" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  expect(h1()?.textContent).toBe("🇯🇵 Test Coach");
+  expect(flags()[0].textContent).toBe("🇯🇵 ");
 });
