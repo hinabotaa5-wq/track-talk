@@ -668,7 +668,7 @@ it("着手前の添削中は従来の返金の本文のまま、着手済みは�
   const first = await renderPage();
   try {
     await click(cancelButton(first.container)!);
-    expect(confirmMock).toHaveBeenLastCalledWith(expect.objectContaining({ body: "お支払いは全額返金・取消し、チケットは返還します。" }));
+    expect(confirmMock).toHaveBeenLastCalledWith(expect.objectContaining({ body: "お支払いは全額返金・取消し、割引クーポンは返還します。" }));
   } finally {
     await unmountPage(first.container, first.root);
   }

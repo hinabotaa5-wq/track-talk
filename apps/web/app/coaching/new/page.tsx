@@ -30,7 +30,7 @@ import {
 import { couponCashPrice, couponCount, initialReviewPayment, parseReviewPayParam, ticketExpiryFor, ticketKindCounts, type TicketKind, type TicketSummary } from "@/lib/coaching-tickets";
 import { displayPriceAmount, formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { reviewPriceYen } from "@/lib/review-pricing";
-import { offerTitles } from "@/lib/coach-offer";
+import { coachOfferExtrasHidden, offerTitles } from "@/lib/coach-offer";
 import { clearReviewDraft, loadReviewDraft, saveReviewDraft } from "@/lib/review-request-draft";
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
 import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewPayMethod, ReviewRequest } from "@/lib/types";
@@ -540,7 +540,7 @@ function StandardRequestPage() {
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
-            rows={reviewConfirmRows({ method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.nickname ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coach.offer_items) : undefined })}
+            rows={reviewConfirmRows({ method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.nickname ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined })}
             confirmLabel={chosenKind === "reward" ? L("確定して無料チケット1枚で送る") : method === "tickets" ? L("確定してチケット1枚で送る") : method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
             onBack={() => { setConfirming(false); setError(""); }}
@@ -754,7 +754,7 @@ function StandardRequestPage() {
               {L("申し込みが確定してから24時間以内に回答が来ます。")}
             </p>
           ) : null}
-          {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。チケット・クーポンは返還します。")}</p> : null}
+          {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
           {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
           {guest ? (
             <>

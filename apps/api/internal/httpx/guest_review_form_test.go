@@ -201,11 +201,12 @@ func TestGuestNomineesFeatureAndFlags(t *testing.T) {
 	h, _ := setupStripeConfig(t, func(c *config.Config) {
 		c.ReviewRandomAssign = false
 		c.CoachingCoachList = true
-		c.FeaturedCoachID = featured.String()
 	})
 	admin := adminToken(t, h)
 	onDutyCoachID(t, h, admin, featured)
+	setFeaturedForTest(t, featured, 1)
 	other, _ := onDutyCoach(t, h, admin)
+	unsetFeaturedForTest(t, other)
 	r := doJSON(t, h, http.MethodGet, "/v1/coaching/nominees?event=100m", "", nil)
 	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), featured.String()) || strings.Contains(r.Body.String(), other.String()) {
 		t.Fatalf("guest featured %d %s", r.Code, r.Body.String())

@@ -24,6 +24,12 @@ export const coachingCoachListEnabled = flagEnabled(process.env.NEXT_PUBLIC_COAC
 // API の COACHING_CONSULTATION_ENABLED と揃えること。空の間は送る欄を出さず、届いた内容と下書きは読める。
 export const coachingConsultationEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_CONSULTATION_ENABLED);
 
+// コーチの本人確認表示（本体 #1155 の詳細ピル・一覧の「本人確認済み」バッジ）の公開（本体 #1199）。
+// 海外コーチの Wise 登録がそろうまでは国内・海外とも全員分を出さない（2026-12-05 運営者決定）。
+// 一斉公開は運営者が判断し、Netlify でこの値を "1" にして Deploy Web するだけ（コード変更不要）。
+// 画面表示の保留であって秘匿ではない。API の identity_verifier はこれまでどおり返る。
+export const identityVerifiedDisplayEnabled = flagEnabled(process.env.NEXT_PUBLIC_IDENTITY_VERIFIED_DISPLAY_ENABLED);
+
 export const consultationClosedNote = "追加質問の受付は準備中です。届いた内容は読めます。";
 
 export const messagingClosedNote = "メッセージのやりとりは準備中です。届いた内容は読めます。";
@@ -37,11 +43,6 @@ export const senseSummaryEnabled = flagEnabled(process.env.NEXT_PUBLIC_SENSE_SUM
 // 一覧の API は /v1/coaches/support-plan（COACHING_COACH_LIST_ENABLED の側）。
 export const supportPlanListEnabled = flagEnabled(process.env.NEXT_PUBLIC_SUPPORT_PLAN_LIST_ENABLED);
 
-// コーチタブの特集モード（本体 #985）。空でない間は、/coaching を特集コーチ（プロフィール ID）の特集ページにし、
-// 特集に含まれないコーチの詳細（/coaches/[id]）は特集ページへ戻す。API の COACHING_FEATURED_COACH_ID と同じ値にすること。
-// カンマ区切りで複数の ID を書ける（本体 #1063）。並び順が特集ページのスライドの回転の基準（初期表示は1時間ごとに交代する。本体 #1169）。空の要素は無視する。
-// 空に戻すと従来のコーチ一覧に戻る。コードにコーチの名前などは書かない。
-export function parseFeaturedCoachIDs(value: string | undefined): string[] {
-  return (value ?? "").split(",").map((part) => part.trim()).filter(Boolean);
-}
-export const featuredCoachIDs: string[] = parseFeaturedCoachIDs(process.env.NEXT_PUBLIC_COACHING_FEATURED_COACH_ID);
+// コーチタブの特集モード（本体 #985）の指定は、API の DB が正本（本体 #1193）。
+// Web は lib/featured-coaches.ts が GET /v1/coaching/featured-coaches を実行時に読んで決める。
+// ビルド時の環境変数では指定しない。

@@ -143,6 +143,13 @@ it("T2: 内容確認の案内文を動画欄（グループ）の下、お支払
   expect(container.querySelector('button[type="submit"]')!.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
 });
 
+it("本体 #1200: 期限切れ時の返金案内は割引クーポンの返還として常時出し、チケットの返還は書かない", async () => {
+  await render();
+  const texts = Array.from(container.querySelectorAll("p")).map((p) => p.textContent);
+  expect(texts).toContain("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
+  expect(texts.some((text) => text?.includes("チケット") && text.includes("返還"))).toBe(false);
+});
+
 it("動画のないグループがあると確認へ進めず、外せば送れる。送る形はグループごとの意識・目的とレースの入力（T2・T3・G3）", async () => {
   await render();
   await addGroup("レース全体");

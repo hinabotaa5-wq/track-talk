@@ -301,3 +301,65 @@ it("コーチタブで記録の表示モードを切り替え、「表示を設�
   expect(modes()).toEqual(["記録の表示: 『現役コーチ』と表示", "記録の表示: 記録を表示"]);
   expect(container.textContent).toContain("記録の表示を設定しました");
 });
+
+// 本体 #1193: コーチタブの各行に特集の現在値を出し、運営が切り替えられる。
+it("コーチタブで特集を設定すると管理エンドポイントを呼んで行の表示を更新する", async () => {
+  const coach = (id: string, name: string) => ({
+    profile_id: id, status: "approved", nickname: name,
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
+    photo_url: "", pledged: true, payouts_ready: true,
+    stripe_linked: true, payouts_enabled: true,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+    best_record_display: "best_record",
+    is_featured: false, featured_order: null,
+  });
+  mocks.api.mockImplementation((path: string, init?: { method?: string; body?: string }) => {
+    if (path === "/v1/admin/coaching/coaches/coach-1/featured" && init?.method === "POST") {
+      const body = JSON.parse(init.body ?? "{}") as { is_featured: boolean; featured_order?: number };
+      return Promise.resolve({ application: { ...coach("coach-1", "特集にするコーチ"), is_featured: body.is_featured, featured_order: body.is_featured ? body.featured_order ?? null : null } });
+    }
+    return Promise.resolve(
+      path.startsWith("/v1/admin/coach-applications")
+        ? { applications: path.includes("status=approved") ? [coach("coach-1", "特集にするコーチ"), coach("coach-2", "そのままのコーチ")] : [], meta: { page: 1, per_page: 50, total: 2 } }
+        : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    );
+  });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => {
+    coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const approvedFilter = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("承認済み"))!;
+  await act(async () => {
+    approvedFilter.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+
+  const rows = () => Array.from(container.querySelectorAll("li")).filter((li) => li.querySelector('[data-testid="coach-featured"]'));
+  const states = () => rows().map((li) => li.querySelector('[data-testid="coach-featured"]')?.textContent);
+  expect(states()).toEqual(["特集: しない", "特集: しない"]);
+  const form = rows()[0].querySelector('[data-testid="coach-featured"]')!.closest("form")!;
+  const checkbox = form.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  await act(async () => { checkbox.click(); });
+  const orderInput = form.querySelector<HTMLInputElement>('input[aria-label="特集の並び順"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(orderInput, "2");
+    orderInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const submit = Array.from(form.querySelectorAll("button")).find((b) => b.textContent === "特集を設定")!;
+  await act(async () => {
+    submit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const call = mocks.api.mock.calls.find((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/featured");
+  expect(call?.[1]).toMatchObject({ method: "POST", token: "admin-token" });
+  expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ is_featured: true, featured_order: 2 });
+  expect(states()).toEqual(["特集: する（2番目）", "特集: しない"]);
+  expect(container.textContent).toContain("特集を設定しました");
+});

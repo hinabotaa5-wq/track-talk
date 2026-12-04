@@ -212,7 +212,7 @@ func TestWiseIdentityExpiresOnReapplication(t *testing.T) {
 		t.Fatalf("status %s", status)
 	}
 	requireWiseKept(t, coach, at, "withdraw")
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("reapply %d %s", rec.Code, rec.Body.String())
 	}
 	if status := coachStatus(t, coach); status != "pending" {
@@ -223,12 +223,12 @@ func TestWiseIdentityExpiresOnReapplication(t *testing.T) {
 	// #8 rejected → pending でも消える。
 	rejected := uuid.New()
 	tr := token(t, rejected)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tr, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tr, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	at = markWise(t, rejected)
 	// #8 pending のままの書き直し：同名なら残る。
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tr, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tr, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("pending rewrite %d %s", rec.Code, rec.Body.String())
 	}
 	requireWiseKept(t, rejected, at, "pending rewrite with same name")
@@ -236,7 +236,7 @@ func TestWiseIdentityExpiresOnReapplication(t *testing.T) {
 		t.Fatalf("reject %d %s", rec.Code, rec.Body.String())
 	}
 	requireWiseKept(t, rejected, at, "reject")
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tr, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tr, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("reapply after reject %d %s", rec.Code, rec.Body.String())
 	}
 	requireWiseCleared(t, rejected, "rejected reapply")
@@ -245,7 +245,7 @@ func TestWiseIdentityExpiresOnReapplication(t *testing.T) {
 	at = markWise(t, rejected)
 	renamed := coachApplicationBody()
 	renamed["name"] = "書き直しコーチ"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tr, renamed); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tr, renamed); rec.Code != http.StatusOK {
 		t.Fatalf("pending rename %d %s", rec.Code, rec.Body.String())
 	}
 	requireWiseCleared(t, rejected, "pending rewrite with new name")
@@ -284,7 +284,7 @@ func TestWiseIdentityKeptAcrossStatusTransitions(t *testing.T) {
 	// 審査待ちで付けた印は、承認で消えない。
 	pending := uuid.New()
 	tp := token(t, pending)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tp, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tp, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, pending)

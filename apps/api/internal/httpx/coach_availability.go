@@ -42,9 +42,14 @@ func (s *Server) getPublicCoachAvailability(w http.ResponseWriter, r *http.Reque
 		MapDBError(w, err)
 		return
 	}
+	featured, err := s.loadFeaturedSet(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	today := availabilityToday(time.Now())
 	// 特集モードで外したコーチは、公開プランがないときと同じ空の応答にする（本体 #985）。
-	if !visible || s.coachHiddenByFeature(id) {
+	if !visible || featured.hidden(id) {
 		JSON(w, http.StatusOK, availabilityJSON(today, nil))
 		return
 	}

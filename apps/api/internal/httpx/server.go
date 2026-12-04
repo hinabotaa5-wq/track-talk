@@ -131,7 +131,6 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 		r.Get("/products/ranking", s.productRanking)
 		r.Get("/products/{id}", s.getProduct)
 		r.Get("/products/{id}/reviews", s.listProductReviews)
-		r.Get("/menu-contest", s.getMenuContest)
 		r.Get("/meet-threads/today", s.todayMeetThreads)
 		r.Get("/meet-resources", s.listMeetResources)
 		r.Get("/posts/{id}/meet-resources", s.getPostMeetResources)
@@ -172,9 +171,6 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/me/race-records", s.createRaceRecord)
 			r.Patch("/me/race-records/{id}", s.updateRaceRecord)
 			r.Delete("/me/race-records/{id}", s.deleteRaceRecord)
-			r.Put("/menu-contest/entry", s.saveMenuContestEntry)
-			r.Delete("/menu-contest/entry", s.deleteMenuContestEntry)
-			r.Put("/menu-contest/vote", s.voteMenuContest)
 			r.Get("/me/saves", s.listSaves)
 			r.Get("/me/inquiries", s.listMyInquiries)
 			r.Post("/me/inquiries", s.createInquiry)
@@ -185,6 +181,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/me/notifications/{id}/read", s.markNotificationRead)
 			// コーチの応募は提供前の準備にも使うので閉じない。応募の状態は /coach/me で読み、
 			// 顔写真は審査に必要なので応募の一部分として開けておく。
+			// 自力応募（POST /coach/applications）は本体 #1202 で 409 を返すようにした。登録は招待コード（/coach/invite）だけ。
 			r.Get("/coach/me", s.coachMe)
 			r.Post("/coach/applications", s.submitCoachApplication)
 			r.Post("/coach/invite", s.useCoachInvite)
@@ -266,6 +263,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/coaches/{id}/end", s.endCoachRegistration)
 			r.Post("/admin/coaching/coaches/{id}/country", s.setCoachCountry)
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
+			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
 			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
 			r.Get("/admin/coaching/contracts", s.adminListCoachingContracts)
@@ -273,10 +271,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/contracts/{id}/suspend", s.adminSuspendCoachingContract)
 			r.Post("/admin/coaching/contracts/{id}/resume", s.adminResumeCoachingContract)
 			r.Post("/admin/coaching/retention-hold", s.adminSetRetentionHold)
-			r.Get("/admin/menu-contest", s.adminMenuContest)
 			r.Get("/admin/stats", s.adminStats)
 			r.Get("/admin/stats/coaching", s.adminCoachingStats)
-			r.Put("/admin/menu-contest/finalists", s.setMenuContestFinalists)
 			r.Get("/admin/announcements", s.adminListAnnouncements)
 			r.Get("/admin/announcements/recipients", s.adminAnnouncementRecipients)
 			r.Post("/admin/announcements/test", s.adminTestAnnouncement)
@@ -299,6 +295,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Get("/coaches/{id}/availability", s.getPublicCoachAvailability)
 			r.Get("/coaches/{id}/support-consult", s.getPublicCoachConsult)
 			r.Get("/coaching/plans/{id}", s.getPublicCoachingPlan)
+			// 特集コーチの並び（本体 #1193）。Web が実行時に特集ページか一覧かを決めるために使う。認証は不要。
+			r.Get("/coaching/featured-coaches", s.listFeaturedCoaches)
 			// 申込フォームの候補コーチと料金・受付の目安は、未ログインでも読める（本体 #1182）。
 			// 返すのは公開コーチ一覧・詳細で既に出している範囲だけ。ログインしていれば本人を候補から外す。
 			r.Get("/coaching/estimate", s.reviewEstimate)

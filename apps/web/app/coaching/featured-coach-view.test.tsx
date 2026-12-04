@@ -6,15 +6,19 @@ import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
 
 // コーチタブの特集ページ（本体 #985、#991 で並びを変更）。特集コーチ1人の詳細だけを取り、一覧・種目チップは出さない。
-// 並び（本体 #1054）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて → スタンダードの流れ → プレミアムの流れ（＋固定 CTA の2ボタン）。
+// 並び（本体 #1054）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて → 得られるもの → 固定 CTA。
 // 上部の切り替えとよくある質問は #1054 で無くした。
 const apiFetch = vi.fn();
 const auth = { token: null as string | null, loading: false, profile: null as { id: string } | null, session: null as { user: { id: string } } | null };
-const flags = { supportList: false };
+// 本人確認表示のフラグ（本体 #1199）は環境変数の生の値で持ち、本物の flagEnabled で読む（未設定＝undefined）。
+const flags = { supportList: false, identityEnv: undefined as string | undefined };
 const nav = { search: "" };
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: auth.token, loading: auth.loading, profile: auth.profile, session: auth.session }) }));
-vi.mock("@/lib/features", async (original) => ({ ...await original<typeof import("@/lib/features")>(), get supportPlanListEnabled() { return flags.supportList; } }));
+vi.mock("@/lib/features", async (original) => {
+  const real = await original<typeof import("@/lib/features")>();
+  return { ...real, get supportPlanListEnabled() { return flags.supportList; }, get identityVerifiedDisplayEnabled() { return real.flagEnabled(flags.identityEnv); } };
+});
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.search), usePathname: () => "/coaching" }));
 // onNavigate は DOM に渡さず、href ごとに捕捉してテストから呼べるようにする（本体 #1041 の T2）。
 const navigateHandlers = new Map<string, () => void>();
@@ -51,7 +55,7 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => now);
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
-  auth.token = null; auth.loading = false; auth.profile = null; auth.session = null; flags.supportList = false; nav.search = "";
+  auth.token = null; auth.loading = false; auth.profile = null; auth.session = null; flags.supportList = false; flags.identityEnv = undefined; nav.search = "";
   window.history.replaceState(null, "", "/coaching");
   apiFetch.mockReset(); navigateHandlers.clear(); clearLinkPending();
   apiFetch.mockImplementation(async (path: string) => {
@@ -67,16 +71,16 @@ const render = async () => {
 const link = (text: string) => Array.from(container.querySelectorAll("a")).find((a) => a.textContent?.includes(text));
 
 const about = () => container.querySelector('section[aria-labelledby="featured-about"]');
-const steps = () => container.querySelector('[data-testid="featured-steps"]');
-const premiumSteps = () => container.querySelector('[data-testid="featured-premium-steps"]');
 const lead = () => container.querySelector('[data-testid="featured-lead"]');
-const stepTexts = (el: Element | null) => Array.from(el?.querySelectorAll("li") ?? []).map((li) => li.textContent);
-const stepHeading = (el: Element | null) => el?.closest("section")?.querySelector("h2")?.textContent;
+const expectNoFlowSteps = () => {
+  expect(container.querySelector('[data-testid="featured-steps"]')).toBeNull();
+  expect(container.querySelector('[data-testid="featured-premium-steps"]')).toBeNull();
+};
 const cta = () => container.querySelector('[data-testid="featured-cta"]');
 const faqSection = () => container.querySelector('section[aria-labelledby="featured-faq"]');
 const before = (a: Element | null | undefined, b: Element | null | undefined) => Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-it("紹介バナー → 見出し文 → コーチについて（顔写真・記録チップ）→ スタンダードの流れ → プレミアムの流れ の順に出し、固定 CTA（¥1,000、特集コーチ指名で依頼へ）を出す", async () => {
+it("紹介バナー → 見出し文 → コーチについて（顔写真・記録チップ）→ 固定 CTA（¥1,000、特集コーチ指名で依頼へ）の順に出す", async () => {
   await render();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);
   // T1'：ヒーロー（コーチの紹介）とキャッチコピー・ページ見出しは出さない。
@@ -97,27 +101,25 @@ it("紹介バナー → 見出し文 → コーチについて（顔写真・記
   expect(about()?.textContent).toContain("一緒に速くなりましょう。");
   expect(about()?.textContent).toContain("福岡のスプリントコーチ");
   expect(about()?.querySelector('a[href="https://www.instagram.com/example_account/"]')).not.toBeNull();
-  // T2（本体 #1054）：流れはスタンダード3点 → プレミアム3点の順で、それぞれ小見出し付き。見出し「どんな添削が返ってくるか」と回答の見本は出さない。
-  expect(steps()?.tagName).toBe("OL");
-  expect(stepTexts(steps())).toEqual(["1動画を1本送るだけ", "2コーチが動画を見て回答", "324時間以内に返却"]);
-  expect(stepHeading(steps())).toBe("スタンダード");
-  expect(premiumSteps()?.tagName).toBe("OL");
-  expect(premiumSteps()?.className).toBe(steps()?.className);
-  expect(stepTexts(premiumSteps())).toEqual(["1テーマごとに動画を送るだけ（最大6本まで）", "2コーチがまとめて見て診断", "324時間以内に回答とまとめを返却"]);
-  expect(stepHeading(premiumSteps())).toBe("プレミアム");
-  expect(before(steps(), premiumSteps())).toBe(true);
+  expectNoFlowSteps();
+  for (const text of [
+    "動画を1本送るだけ", "コーチが動画を見て回答", "24時間以内に返却",
+    "テーマごとに動画を送るだけ（最大6本まで）", "コーチがまとめて見て診断", "24時間以内に回答とまとめを返却",
+  ]) {
+    expect(container.textContent).not.toContain(text);
+  }
   expect(container.textContent).not.toContain("どんな添削が返ってくるか");
   expect(container.querySelector('article[aria-label="回答の見本"]')).toBeNull();
   expect(container.querySelector('[aria-labelledby="featured-sample"], #featured-sample')).toBeNull();
   expect(container.textContent).not.toContain("回答の見本");
-  // T1（本体 #1054）：切り替えは出さず、その位置に見出し文を出す。並び：紹介バナー → 見出し文 → コーチについて → 流れ。
+  // T1（本体 #1054）：切り替えは出さず、その位置に見出し文を出す。並び：紹介バナー → 見出し文 → コーチについて → 固定 CTA。
   const banner = container.querySelector('a[href="/referral"]');
   expect(banner?.textContent).toContain("2人に紹介すると500円分無料！");
   expect(container.querySelector('[role="group"][aria-label="コーチの一覧を切り替える"]')).toBeNull();
   expect(lead()?.textContent).toBe("フォームや練習内容を診断してもらおう！");
   expect(before(banner, lead())).toBe(true);
   expect(before(lead(), about())).toBe(true);
-  expect(before(about(), steps())).toBe(true);
+  expect(before(about(), cta())).toBe(true);
   expect(container.textContent).not.toContain("プレミアムは準備中です");
   // T3（本体 #1054）：よくある質問は見出しも質問も出さない。
   expect(faqSection()).toBeNull();
@@ -163,8 +165,7 @@ for (const search of ["tab=premium", "tab=support"]) {
     expect(container.textContent).not.toContain("プレミアムは準備中です");
     expect(container.textContent).not.toContain("継続プラン");
     expect(about()).not.toBeNull();
-    expect(steps()).not.toBeNull();
-    expect(premiumSteps()).not.toBeNull();
+    expectNoFlowSteps();
     expect(cta()).not.toBeNull();
     expect(link("スタンダード ¥1,000")).not.toBeUndefined();
     expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);
@@ -370,10 +371,13 @@ it("英語表示では固定文を英語で出す", async () => {
   expect(link("Premium $37.50")?.getAttribute("href")).toBe(premiumHref);
   expect(cta()?.textContent).not.toContain("¥");
   expect(lead()?.textContent).toBe("Get your form and training diagnosed!");
-  expect(container.textContent).toContain("Returned within 24 hours");
-  expect(stepHeading(steps())).toBe("Standard");
-  expect(stepHeading(premiumSteps())).toBe("Premium");
-  expect(stepTexts(premiumSteps())).toEqual(["1Just send videos grouped by theme (up to 6)", "2The coach reviews them all and diagnoses", "3Answers and a summary returned within 24 hours"]);
+  expectNoFlowSteps();
+  for (const text of [
+    "Just send one video", "The coach reviews it and replies", "Returned within 24 hours",
+    "Just send videos grouped by theme (up to 6)", "The coach reviews them all and diagnoses", "Answers and a summary returned within 24 hours",
+  ]) {
+    expect(container.textContent).not.toContain(text);
+  }
   expect(container.textContent).not.toContain("FAQ");
 });
 
@@ -393,7 +397,7 @@ it("記録の欄を区切りでチップに分ける", () => {
   expect(recordChips(null)).toEqual([]);
 });
 
-// 特集コーチの横スライド（本体 #1063）。プロフィールだけを切り替え、流れの3ステップ（スタンダード・プレミアム）は1組。固定 CTA（価格）は表示中のコーチに連動する。
+// 特集コーチの横スライド（本体 #1063）。プロフィールだけを切り替える。固定 CTA（価格）は表示中のコーチに連動する。
 const second = {
   ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", nickname: "テスト次郎", photo_url: "https://img.example/d.jpg",
   best_record: "200m 21.50", achievements: "大学の短距離コーチ", hitokoto: "一緒に走りましょう。", sns_urls: [], on_duty: false, review_price_yen: 1500,
@@ -420,7 +424,7 @@ const mockTwo = (secondResult: () => unknown) => apiFetch.mockImplementation(asy
   throw new Error(`unexpected ${path}`);
 });
 
-it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプとドットで2人目に切り替わり、流れの3ステップは1組だけ", async () => {
+it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプとドットで2人目に切り替わり、ステップ節は0組", async () => {
   mockTwo(() => ({ ...second }));
   await renderIDs(twoIDs);
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([`/v1/coaches/${coach.id}`, `/v1/coaches/${second.id}`]);
@@ -432,20 +436,16 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
   // 表示していないスライドは読み上げ・フォーカスから外す。
   expect(slides()[1].getAttribute("aria-hidden")).toBe("true");
   expect(slides()[1].hasAttribute("inert")).toBe(true);
-  // 流れの3ステップ（スタンダード・プレミアム）は1組だけで、スライドの外（下）にある。よくある質問は無い（本体 #1054）。
-  expect(container.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);
-  expect(container.querySelectorAll('[data-testid="featured-premium-steps"]')).toHaveLength(1);
+  expectNoFlowSteps();
   expect(container.querySelectorAll('section[aria-labelledby="featured-faq"]')).toHaveLength(0);
-  expect(scroller().contains(steps())).toBe(false);
-  expect(scroller().contains(premiumSteps())).toBe(false);
-  // ドットは写真（スライド）の上、3ステップはスライドの下。
+  // ドットは写真（スライド）の上。
   expect(before(container.querySelector('[data-testid="featured-dots"]'), scroller())).toBe(true);
   expect(before(container.querySelector('[data-testid="featured-dots"]'), slides()[0].querySelector('span.rounded-full, img'))).toBe(true);
-  expect(before(scroller(), steps())).toBe(true);
   // スワイプ（スクロールスナップ）で2人目へ。
   await swipeTo(1);
   expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
   expect(currentDot()).toBe(1);
+  expectNoFlowSteps();
   // ドットのタップで1人目へ戻る。
   await act(async () => dots()[0].click());
   expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
@@ -532,34 +532,70 @@ it("W8：スライドの文言は英語辞書にあり、英語表示で英語�
   expect(dots().map((dot) => dot.getAttribute("aria-label"))).toEqual(["Show coach 1", "Show coach 2"]);
 });
 
-// 本人確認の担い手の1行（本体 #1155）。チップ列の直下に、見出しなしで1行だけ出す。未確認・古い API では出さない。
+// 本人確認の担い手（本体 #1155）。#1199 でチップと同じピル枠に変え、表示フラグがオンになるまで全員分出さない。
+const identityPill = () => container.querySelector('[data-testid="coach-identity-verified"]');
+const pillClasses = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/);
+
+it.each([
+  ["未設定", undefined],
+  ["\"0\"", "0"],
+] as const)("フラグ%s：stripe・wise のどちらのコーチにも確認文言を出さない（DOM に文字列も無い）", async (_, env) => {
+  for (const verifier of ["stripe", "wise"] as const) {
+    flags.identityEnv = env;
+    apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
+    await render();
+    expect(identityPill()).toBeNull();
+    expect(container.innerHTML).not.toContain("本人確認");
+    expect(container.innerHTML).not.toContain("Stripe による");
+    expect(container.innerHTML).not.toContain("Wise による");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+  }
+});
+
 it.each([
   ["stripe", "Stripe による本人確認が完了しています"],
   ["wise", "Wise による本人確認が完了しています"],
-] as const)("identity_verifier=%s のとき、チップ列の直下に確認文言の1行を出す", async (verifier, text) => {
+] as const)("フラグ \"1\"：identity_verifier=%s のとき、チップ列の直下に確認文言をピル枠で出す", async (verifier, text) => {
+  flags.identityEnv = "1";
   apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
   await render();
-  const line = container.querySelector('[data-testid="coach-identity-verified"]');
-  expect(line?.textContent).toBe(text);
+  const pill = identityPill();
+  expect(pill?.textContent).toBe(text);
   const chips = container.querySelector('ul[aria-label="記録と対応種目"]');
-  expect(chips?.nextElementSibling).toBe(line);
+  expect(chips?.nextElementSibling).toBe(pill);
+  // 既存チップと同じピルの流儀（角丸・枠線・左右余白・文字の太さと大きさ）で、色だけ緑系。
+  const chip = chips?.querySelector("li");
+  for (const cls of ["rounded-full", "border", "px-2.5", "py-0.5", "text-xs", "font-semibold"]) {
+    expect(pillClasses(chip)).toContain(cls);
+    expect(pillClasses(pill)).toContain(cls);
+  }
+  expect(pillClasses(pill)).toEqual(expect.arrayContaining(["border-emerald-400/40", "bg-emerald-500/10", "text-emerald-300", "text-center", "max-w-full", "break-words"]));
   expect(container.textContent).not.toContain("本人確認済み：");
   expect(container.textContent).not.toContain("Instagram による");
 });
 
-it.each([["null", null], ["undefined", undefined]] as const)("identity_verifier が %s のときは何も出さない", async (_, verifier) => {
+it.each([["null", null], ["undefined", undefined]] as const)("フラグ \"1\" でも identity_verifier が %s のときは何も出さない", async (_, verifier) => {
+  flags.identityEnv = "1";
   apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
   await render();
-  expect(container.querySelector('[data-testid="coach-identity-verified"]')).toBeNull();
+  expect(identityPill()).toBeNull();
   expect(container.textContent).not.toContain("本人確認");
 });
 
-it("英語表示では確認文言を英語で出す", async () => {
+it("英語表示：フラグ \"1\" では確認文言を既存の英訳で出し、未設定では出さない", async () => {
   installEnglish(en);
   setActiveLocale("en");
+  flags.identityEnv = "1";
   apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: "wise" }));
   await render();
-  expect(container.querySelector('[data-testid="coach-identity-verified"]')?.textContent).toBe("Identity verification completed by Wise");
+  expect(identityPill()?.textContent).toBe("Identity verification completed by Wise");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  flags.identityEnv = undefined;
+  await render();
+  expect(identityPill()).toBeNull();
+  expect(container.innerHTML).not.toContain("Identity verification");
 });
 
 // 国旗（本体 #1170 補足 S2）。「{名前}コーチについて」の h2 の先頭にだけ、一覧・詳細と同じ形の span で出す。

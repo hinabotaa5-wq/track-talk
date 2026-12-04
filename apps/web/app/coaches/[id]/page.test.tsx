@@ -451,3 +451,20 @@ it("#1191 D4：モードの無いプレビューでは記録で描画し、取�
   expect(recordDD()?.textContent).toContain("現役コーチ");
   expect(container.textContent).not.toContain("10秒00");
 });
+
+// 本体 #1234：追加項目・見本動画を持つコーチでも、詳細の「得られるもの」は固定4項目だけにし、見本動画の節は出さない。
+it("追加項目と見本動画を持つコーチでも、得られるものは固定4項目だけ・見本動画の節なし（本体 #1234）", async () => {
+  const withOffers: PublicCoach = { ...coach, offer_items: ["スタート局面の詳しい分析"], demo_videos: [{ url: "https://example.com/demo.mp4" }] };
+  rememberCoachDetailPreview(withOffers, 0);
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coachID}`) return withOffers;
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  const items = container.querySelector('[data-testid="coach-offer-items"]');
+  expect(items?.textContent).toContain("良い点");
+  expect(items?.textContent).toContain("コーチなら明日から何をするか");
+  expect(items?.textContent).not.toContain("スタート局面の詳しい分析");
+  expect(container.querySelector('[data-testid="coach-demo-videos"]')).toBeNull();
+  expect(container.textContent).not.toContain("見本動画");
+});

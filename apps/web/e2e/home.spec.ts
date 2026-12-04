@@ -54,9 +54,10 @@ test.describe.skip("iPhone 相当のフィード", () => {
     hasTouch: true,
   });
 
-  test("投稿の左端に少し余白を取り、右端から横に送れる", async ({ page }) => {
-    await page.clock.setFixedTime(Date.now() + 120_000);
-    await page.route("**/api/v1/posts?*", (route) => route.fulfill({
+  test("投稿の左端に少し余白を取り、右端から横に送れる", async ({ context, page: firstPage }) => {
+    const fixedTime = Date.now() + 120_000;
+    await firstPage.clock.setFixedTime(fixedTime);
+    await context.route("**/api/v1/posts?*", (route) => route.fulfill({
       json: {
         posts: Array.from({ length: 12 }, (_, index) => ({
           id: `home-sample-${index}`,
@@ -72,7 +73,15 @@ test.describe.skip("iPhone 相当のフィード", () => {
         meta: { page: 1, per_page: 12, total: 12, has_more: false },
       },
     }));
-    await page.route("**/api/v1/meet-threads/today*", (route) => route.fulfill({ json: { meets: [] } }));
+    await context.route("**/api/v1/meet-threads/today*", (route) => route.fulfill({ json: { meets: [] } }));
+    await firstPage.goto("/?sort=new");
+    await expect.poll(() => firstPage.evaluate(
+      () => localStorage.getItem("tracktalk:install-guide-visit-count"),
+    )).toBe("1");
+    await expect(firstPage.locator(".install-guide-banner")).toBeHidden();
+
+    const page = await context.newPage();
+    await page.clock.setFixedTime(fixedTime);
     await page.goto("/?sort=new");
 
     const tabs = page.getByRole("navigation", { name: "投稿の並び替え", exact: true });

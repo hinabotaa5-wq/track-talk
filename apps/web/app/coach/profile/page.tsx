@@ -208,7 +208,7 @@ export default function CoachProfilePage() {
                   value={draft.sns_urls}
                   onChange={(e) => setDraft((d) => ({ ...d, sns_urls: e.target.value }))}
                 />
-                <span className="block text-xs text-slate-300">{L("SNSのアカウント名やホームページのURLなどを自由に入力できます。1行に1件ずつ、1〜3件（各300文字以内）入力してください。公開後はコーチの紹介に表示されます。")}</span>
+                <span className="block text-xs text-slate-300">{L("SNSのアカウント名やホームページのURLなどを自由に入力できます。@で始まるアカウント名は Instagram へのリンクになります。1行に1件ずつ、1〜3件（各300文字以内）入力してください。公開後はコーチの紹介に表示されます。")}</span>
                 {fieldError("sns_urls")}
               </label>
 

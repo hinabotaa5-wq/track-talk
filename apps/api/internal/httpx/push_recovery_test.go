@@ -112,7 +112,7 @@ func onDutyCoachTo(t *testing.T, h http.Handler, tadmin, endpoint string) (uuid.
 	tc := token(t, id)
 	body := coachApplicationBody()
 	body["tier"] = "coach"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, id)

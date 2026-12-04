@@ -8,6 +8,16 @@ WHERE parent_id IN (
        OR c.post_id IN (SELECT id FROM posts WHERE author_id = sqlc.arg('user_id'))
 );
 
+-- name: ReleaseCommentReplyTosForUser :exec
+UPDATE comments
+SET reply_to_id = NULL
+WHERE reply_to_id IN (
+    SELECT c.id
+    FROM comments c
+    WHERE c.author_id = sqlc.arg('user_id')
+       OR c.post_id IN (SELECT id FROM posts WHERE author_id = sqlc.arg('user_id'))
+);
+
 -- name: DecrementCommentCountsForUser :exec
 UPDATE posts AS p
 SET comment_count = GREATEST(p.comment_count - removed.n, 0),

@@ -19,6 +19,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // コーチの担当種目。アプリ内の種目(appEvents)と同じ。並びは画面に出す順。
@@ -122,15 +123,18 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"best_record":   c.BestRecord,
 		// 記録ピルの表示モード（本体 #1191）。キーは常に出す。
 		"best_record_display": c.BestRecordDisplay,
-		"achievements":        c.Achievements,
-		"years":               c.Years,
-		"sns_urls":            nonNilStrings(c.SnsUrls),
-		"hitokoto":            c.Hitokoto,
-		"status":              c.Status,
-		"applied_at":          c.AppliedAt,
-		"reviewed_at":         c.ReviewedAt,
-		"on_duty":             c.OnDuty,
-		"daily_cap":           c.DailyCap,
+		// 特集の指定と並び順（本体 #1193）。運営が読み戻すために返す。公開側には出さない。
+		"is_featured":    c.IsFeatured,
+		"featured_order": c.FeaturedOrder,
+		"achievements":   c.Achievements,
+		"years":          c.Years,
+		"sns_urls":       nonNilStrings(c.SnsUrls),
+		"hitokoto":       c.Hitokoto,
+		"status":         c.Status,
+		"applied_at":     c.AppliedAt,
+		"reviewed_at":    c.ReviewedAt,
+		"on_duty":        c.OnDuty,
+		"daily_cap":      c.DailyCap,
 		// コーチの国（本体 #932）。運営が設定する。コーチ本人は読み取りのみ。
 		"country_code": c.CountryCode,
 		"photo_url":    s.coachPhotoURL(c.PhotoPublicID),
@@ -207,7 +211,7 @@ func (s *Server) coachMe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	w, read := s.coachingReadOnSuccess(w, r, p.ID, "coach", nil, "/coach", "/coach/apply")
+	w, read := s.coachingReadOnSuccess(w, r, p.ID, "coach", nil, "/coach", "/coach/apply", "/coach/reviewing")
 	defer read()
 	c, err := s.q.GetCoachProfile(r.Context(), p.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -334,15 +338,37 @@ func normalizeCoachHitokoto(raw string) (string, string) {
 	return v, ""
 }
 
+// coachSelfApplicationsOpen は、プロフィールを入力する自力応募を受け付けるかどうか。
+// コーチ登録は招待コード（POST /v1/coach/invite）だけにしたので閉じている（本体 #1202、運営者決定 2026-12-04）。
+const coachSelfApplicationsOpen = false
+
+// submitCoachApplication は、自力応募の受け口。本体 #1202 で閉じ、ログイン済みなら検証や DB 書き込みの前に 409 を返す。
+// 旧クライアントに 404 ではなく明示的な理由を返すため、ルートは残す。
 func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireProfile(w, r)
 	if !ok {
 		return
 	}
+	if !coachSelfApplicationsOpen {
+		Error(w, http.StatusConflict, "coach_applications_closed", "コーチの応募は招待コードからのみ受け付けています")
+		return
+	}
+	c, ok := saveCoachApplication(w, r, s.pool, p.ID)
+	if !ok {
+		return
+	}
+	s.notifyCoachApplication(r.Context(), p.ID.String(), c.Name, c.Tier, c.Events, c.AppliedAt)
+	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+}
+
+// saveCoachApplication は、自力応募の従来の検証と保存。本体 #1202 で入口を閉じたので本番からは到達しないが、
+// 再開に備えて削除しない。テストはこれでコーチの応募（pending）を作る（export_test.go）。
+// 失敗したら応答を書いて false を返す。
+func saveCoachApplication(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, profileID uuid.UUID) (db.CoachProfile, bool) {
 	var req coachApplicationReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return
+		return db.CoachProfile{}, false
 	}
 	name := ""
 	if req.Name != nil {
@@ -392,13 +418,14 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 	}
 	if len(fields) > 0 {
 		FieldError(w, fields)
-		return
+		return db.CoachProfile{}, false
 	}
 	var c db.CoachProfile
-	err := s.tx(r.Context(), func(q *db.Queries) error {
+	err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
 		var err error
 		c, err = q.SubmitCoachApplication(r.Context(), db.SubmitCoachApplicationParams{
-			ProfileID:         p.ID,
+			ProfileID:         profileID,
 			Name:              name,
 			Tier:              req.Tier,
 			Events:            events,
@@ -413,18 +440,17 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 			return err
 		}
 		// 希望価格は承認待ちの価格申請として残し、運営の価格申請の一覧で承認する。
-		return recordCoachApplicationPrices(r.Context(), q, p.ID, wantedPrices)
+		return recordCoachApplicationPrices(r.Context(), q, profileID, wantedPrices)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusConflict, "conflict", "審査が済んでいるため、応募内容は変えられません")
-		return
+		return db.CoachProfile{}, false
 	}
 	if err != nil {
 		MapDBError(w, err)
-		return
+		return db.CoachProfile{}, false
 	}
-	s.notifyCoachApplication(r.Context(), p.ID.String(), c.Name, c.Tier, c.Events, c.AppliedAt)
-	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+	return c, true
 }
 
 type coachProfileUpdateReq struct {
@@ -831,6 +857,10 @@ func (s *Server) setCoachSuspended(w http.ResponseWriter, r *http.Request, suspe
 		}
 	} else {
 		c, err = q.ResumeCoach(r.Context(), id)
+		if err == nil {
+			// 戻したら特集の末尾に入れる（本体 #1203）。止める前から特集なら順番はそのまま。
+			c, err = assignFeaturedOnApproval(r.Context(), q, id)
+		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, getErr := s.q.GetCoachProfile(r.Context(), id); errors.Is(getErr, pgx.ErrNoRows) {
@@ -995,8 +1025,12 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 	if err != nil {
 		return nil, err
 	}
-	// 特集モードでは特集コーチ以外を一覧にも詳細（直URL）にも出さない（本体 #985）。
-	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return s.coachHiddenByFeature(c.ProfileID) })
+	// 特集モードでは特集コーチ以外を一覧にも詳細（直URL）にも出さない（本体 #985）。特集の集合はここで1回だけ読む（本体 #1193）。
+	featured, err := s.loadFeaturedSet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return featured.hidden(c.ProfileID) })
 	out := make([]map[string]any, 0, len(rows))
 	if len(rows) == 0 {
 		return out, nil
@@ -1171,6 +1205,13 @@ func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		MapDBError(w, err)
 		return
+	}
+	if c.Status == "approved" {
+		// 承認したら特集の末尾に入れる（本体 #1203）。失敗したら承認ごと取り消す。
+		if c, err = assignFeaturedOnApproval(ctx, q, id); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	var jobs []uuid.UUID
 	if c.Status == "rejected" {

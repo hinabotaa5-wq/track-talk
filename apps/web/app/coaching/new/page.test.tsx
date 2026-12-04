@@ -293,8 +293,8 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   const confirmDts = [...confirm!.querySelectorAll("dt")];
   const rowValue = (label: string) => confirmDts.find((d) => d.textContent === label)!.nextElementSibling as HTMLElement;
   expect(confirmDts.slice(0, 7).map((d) => d.textContent)).toEqual(["内容", "得られるもの", "種目", "相談内容", "動画の中でどの選手か", "動画", "回答期限"]);
-  // 「得られるもの」はコーチ詳細と同じ並び（固定4項目→そのコーチの追加項目）を連結して出す（本体 #1086 W4）。
-  expect(rowValue("得られるもの").textContent).toBe("良い点、改善点、おすすめのドリル、コーチなら明日から何をするか、スタート局面の詳しい分析");
+  // 「得られるもの」はコーチ詳細と同じ並びで出す（本体 #1086 W4）。追加項目は当面出さないため、コーチが持っていても固定4項目だけ（本体 #1234）。
+  expect(rowValue("得られるもの").textContent).toBe("良い点、改善点、おすすめのドリル、コーチなら明日から何をするか");
   expect(rowValue("種目").textContent).toBe("100m");
   expect(rowValue("相談内容").textContent).toBe("後半に失速します。\n200mのラップは12.1 12.3です");
   expect(rowValue("動画").textContent).toBe("run.mp4（1 B）");
@@ -345,7 +345,7 @@ it("?coach= で受付中のコーチを初期選択する（本体 #643）", asy
   await act(async () => {});
   expect(container.textContent).not.toContain("このコーチは現在、スタンダードを受け付けていません");
   expect(container.querySelector('a[href="/coaching"]')).toBeNull();
-  expect(container.textContent).toContain("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。チケット・クーポンは返還します。");
+  expect(container.textContent).toContain("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   expect(container.textContent).not.toContain("受付中のコーチには決済の確認後に依頼が届きます。");
   const textarea = container.querySelector("textarea")!;
   await act(async () => {
@@ -542,7 +542,7 @@ it("コーチ引き継ぎ時は返金注記が単独の文で枠なしに、24�
   await render();
   await act(async () => {});
   const note = [...container.querySelectorAll("p")].find((p) => p.textContent?.includes("期限までに回答が届かなかった場合は"));
-  expect(note?.textContent).toBe("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。チケット・クーポンは返還します。");
+  expect(note?.textContent).toBe("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   expect(note?.className).not.toMatch(/border|bg-/);
   expect(container.textContent).not.toContain("受付中のコーチには決済の確認後に依頼が届きます。");
   expectAfter(note, paymentFieldset());
@@ -563,7 +563,7 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
   await act(async () => {});
   const card = paragraphExactly("カード・Apple Pay・Google Pay");
   const hours = paragraphExactly("申し込みが確定してから24時間以内に回答が来ます。");
-  const refund = paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。チケット・クーポンは返還します。");
+  const refund = paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.closest("label");
   expect(paymentFieldset()?.contains(card!)).toBe(true);
   expectAfter(hours, card);
@@ -587,7 +587,7 @@ it("チケット払いを選んでも24時間お知らせと返金注記はお�
   expect(tickets.getAttribute("aria-pressed")).toBe("true");
   expect(container.textContent).not.toContain("カード・Apple Pay・Google Pay");
   expectAfter(paragraphExactly("申し込みが確定してから24時間以内に回答が来ます。"), paymentFieldset());
-  expectAfter(paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。チケット・クーポンは返還します。"), paymentFieldset());
+  expectAfter(paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。"), paymentFieldset());
 });
 
 it("英語表示では残した2文が英訳で出て、削除した3文の英訳は出ない（本体 #841）", async () => {
@@ -606,7 +606,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   await act(async () => {});
   const text = container.textContent ?? "";
   expect(paragraphExactly("You'll get a reply within 24 hours of your request being confirmed.")).toBeTruthy();
-  expect(paragraphExactly("If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your ticket or coupon.")).toBeTruthy();
+  expect(paragraphExactly("If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your discount coupon.")).toBeTruthy();
   expect(text).not.toContain("Attach a video if you would like form feedback");
   expect(text).not.toContain("per review (");
   expect(text).not.toContain("Paid in advance as a set of");

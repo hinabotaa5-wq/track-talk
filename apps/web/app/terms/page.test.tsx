@@ -329,13 +329,13 @@ it("第7条第7項：単発の返金時の報酬の扱いに、運営者の帰�
   expect(article(9)).toContain("<li>前7項の規定にかかわらず、返金が運営者の責めに帰すべき事由による場合、その事由に対応する部分については、コーチは第2項、第3項及び第6項の返還義務を負わず、第5項の控除の対象にもなりません。</li>");
 });
 
-it("最終更新日が版（terms-2026-12-04）の日付に揃っている（#1181、#1147 の慣行）", () => {
+it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月4日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-04");
+  expect(html).toContain("最終更新日: 2026年12月5日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-05");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
-  expect(documentConsentVersions.guidelines).toBe("guidelines-2026-11-25");
+  expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
   expect(html).not.toContain("2026年11月26日");
   expect(html).not.toContain("2026年11月23日");
   expect(html).not.toContain("2026年11月17日");

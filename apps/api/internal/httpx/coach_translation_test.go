@@ -34,7 +34,7 @@ func applyCoachWithHitokoto(t *testing.T, h http.Handler, ta string) {
 	t.Helper()
 	body := coachApplicationBody()
 	body["hitokoto"] = "よろしくお願いします"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, ta, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -207,7 +207,7 @@ func TestCoachTranslationBudgetExhausted(t *testing.T) {
 	execSQLArgs(t, `INSERT INTO coach_profile_translation_attempts (attempted_at) SELECT clock_timestamp() FROM generate_series(1,100)`)
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, ta, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	withCoachPhoto(t, applicant)
@@ -382,7 +382,7 @@ func approveCoachForTranslation(t *testing.T, h http.Handler, ai *fakeClaude, pr
 	t.Helper()
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, ta, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, applicant)

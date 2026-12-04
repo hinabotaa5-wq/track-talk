@@ -17,7 +17,7 @@ func planCoach(t *testing.T, h http.Handler, capacity int) (uuid.UUID, string, s
 	t.Helper()
 	coach := uuid.New()
 	tc := token(t, coach)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	withCoachPhoto(t, coach)

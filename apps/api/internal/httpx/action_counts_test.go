@@ -685,3 +685,219 @@ func TestPlayerTilesIgnoresOthers(t *testing.T) {
 	seedActionSupport(t, me, coach, "proposed")
 	wantPlayerTiles(t, h, tok, 3, 1, 1, 1, 0)
 }
+
+func TestCoachActionCountsReviewLinks(t *testing.T) {
+	h := setup(t)
+	for _, tc := range []struct {
+		name, status            string
+		coachCount, playerCount int64
+	}{
+		{"T1/returned", "returned", 0, 1},
+		{"T2/expired", "expired", 0, 1},
+		{"T3/in_review", "in_review", 1, 1},
+		{"T4/queued", "queued", 1, 1},
+		{"T5/needs_info", "needs_info", 1, 1},
+		{"T5/clarifying", "clarifying", 1, 1},
+		{"offered", "offered", 1, 1},
+		{"awaiting_payment", "awaiting_payment", 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			player, coach := uuid.New(), uuid.New()
+			id := circleReview(t, player, coach, tc.status)
+			path := "/coach/requests/" + id.String() + "#work-order"
+			if tc.status == "queued" {
+				circleNotice(t, coach, "review_offer", "coach", "", &id)
+			} else {
+				notice := circleNotice(t, coach, "message", "coach", path, nil)
+				circleUnread(t, notice, true)
+			}
+			if tc.status == "returned" || tc.status == "expired" {
+				// 終了状態は URL と依頼 ID のどちらで照合しても除外する。
+				wantActionCounts(t, h, token(t, coach), 0, tc.coachCount)
+				circleNotice(t, coach, "message", "coach", "", &id)
+			}
+			circleNotice(t, player, "message", "player", "/coaching/requests/"+id.String()+"#work-order", nil)
+			wantActionCounts(t, h, token(t, coach), 0, tc.coachCount)
+			t.Run("T10", func(t *testing.T) {
+				wantActionCounts(t, h, token(t, player), tc.playerCount, 0)
+			})
+		})
+	}
+}
+
+func TestCoachActionCountsConsultationLinks(t *testing.T) {
+	h := setup(t)
+	for _, tc := range []struct {
+		name, status, clarify string
+		purged                bool
+		want                  int64
+	}{
+		{"T6/answered", "answered", "none", false, 0},
+		{"T6/clarified", "answered", "done", false, 0},
+		{"T6/declined", "declined", "none", false, 0},
+		{"T6/expired", "expired", "none", false, 0},
+		{"T6/cancelled", "cancelled", "none", false, 0},
+		{"T6/purged", "offered", "none", true, 0},
+		{"T7/in_review", "in_review", "none", false, 1},
+		{"T7/awaiting_clarification", "answered", "asked", false, 1},
+		{"offered", "offered", "none", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			player, coach := uuid.New(), uuid.New()
+			seedActionConsultation(t, player, coach, tc.status, tc.clarify, tc.purged)
+			var root uuid.UUID
+			queryRowArgs(t, `SELECT review_request_id FROM coaching_consultations WHERE requester_id=$1`, []any{player}, &root)
+			circleNotice(t, coach, "message", "coach", "/coach/requests/"+root.String()+"#consultation", nil)
+			circleNotice(t, player, "message", "player", "/coaching/requests/"+root.String()+"#consultation", nil)
+			wantActionCounts(t, h, token(t, coach), 0, tc.want)
+			t.Run("T10", func(t *testing.T) {
+				wantActionCounts(t, h, token(t, player), 1, 0)
+			})
+		})
+	}
+}
+
+func TestCoachActionCountsContractLinks(t *testing.T) {
+	h := setup(t)
+	for _, tc := range []struct {
+		status string
+		want   int64
+	}{
+		{"ended", 0}, {"declined", 0}, {"cancelled", 0}, {"expired", 0},
+		{"active", 1}, {"accepted", 1}, {"applied", 1},
+	} {
+		t.Run("T8/"+tc.status, func(t *testing.T) {
+			player, coach := uuid.New(), uuid.New()
+			seedActionContract(t, player, coach, tc.status)
+			var id uuid.UUID
+			queryRowArgs(t, `SELECT id FROM coaching_contracts WHERE requester_id=$1`, []any{player}, &id)
+			url := "/coaching/personal/" + id.String()
+			circleNotice(t, coach, "message", "coach", url, nil)
+			circleNotice(t, player, "message", "player", url, nil)
+			wantActionCounts(t, h, token(t, coach), 0, tc.want)
+			t.Run("T10", func(t *testing.T) {
+				wantActionCounts(t, h, token(t, player), 1, 0)
+			})
+		})
+	}
+
+	t.Run("T8/completed", func(t *testing.T) {
+		player, coach := uuid.New(), uuid.New()
+		seedActionContract(t, player, coach, "ended")
+		var id uuid.UUID
+		queryRowArgs(t, `SELECT id FROM coaching_contracts WHERE requester_id=$1`, []any{player}, &id)
+		url := "/coaching/personal/" + id.String()
+		circleNotice(t, coach, "message", "coach", url, nil)
+		circleNotice(t, player, "message", "player", url, nil)
+
+		// 現行スキーマでは completed を保存できないため、このトランザクション内だけで検証する。
+		ctx := context.Background()
+		conn, err := pgx.Connect(ctx, testDSN(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close(ctx)
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `ALTER TABLE coaching_contracts DROP CONSTRAINT coaching_contracts_status_check`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE coaching_contracts SET status='completed' WHERE id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+		q := db.New(tx)
+		if count, err := q.CountCoachActionItems(ctx, coach); err != nil || count != 0 {
+			t.Fatalf("coach_count=%d want 0, err=%v", count, err)
+		}
+		t.Run("T10", func(t *testing.T) {
+			if count, err := q.CountPlayerActionItems(ctx, player); err != nil || count != 1 {
+				t.Fatalf("player_count=%d want 1, err=%v", count, err)
+			}
+		})
+	})
+}
+
+func TestCoachActionCountsUnrelatedAndResidualNotices(t *testing.T) {
+	h := setup(t)
+	t.Run("T9", func(t *testing.T) {
+		coach := uuid.New()
+		circleNotice(t, coach, "message", "coach", "/unrelated", nil)
+		circleNotice(t, coach, "message", "player", "/unrelated", nil)
+		wantActionCounts(t, h, token(t, coach), 1, 1) // T10
+	})
+	t.Run("T11", func(t *testing.T) {
+		player, coach := uuid.New(), uuid.New()
+		circleReview(t, player, coach, "returned")
+		circleReview(t, player, coach, "expired")
+		id := circleReview(t, player, coach, "returned")
+		notice := circleNotice(t, coach, "message", "coach", "/coach/requests/"+id.String()+"#work-order", nil)
+		wantActionCounts(t, h, token(t, coach), 0, 0)
+		circleUnread(t, notice, true)
+	})
+}
+
+func TestCoachActionCountsScreenReads(t *testing.T) {
+	h := setup(t)
+	coach, tc := approvedCoachWithServices(t, h, nil)
+	other, otherToken := approvedCoachWithServices(t, h, nil)
+	circleGet(t, h, tc, "/v1/coach/me")
+	circleGet(t, h, otherToken, "/v1/coach/me")
+
+	player := uuid.New()
+	seedActionContract(t, player, coach, "active")
+	var contract uuid.UUID
+	queryRowArgs(t, `SELECT id FROM coaching_contracts WHERE requester_id=$1`, []any{player}, &contract)
+	actionSeed(t, `UPDATE coaching_contracts SET fulfillment_version=1, service_type='competition_support', video_reviews=0 WHERE id=$1`, contract)
+	supportURL := "/coach/support-contracts/" + contract.String()
+	supportPath := "/v1" + supportURL
+	otherSupportNotice := circleNotice(t, other, "message", "coach", supportURL, nil)
+
+	screens := []struct {
+		name, url, path string
+	}{
+		{"T12", "/coach/reviewing", "/v1/coach/me"},
+		{"T13", "/coach/feedback", "/v1/coach/feedback"},
+		{"T14", supportURL, supportPath},
+		{"T15/prices", "/coach/price", "/v1/coach/me/prices"},
+		{"T15/offers", "/coach/price", "/v1/coach/me/offers"},
+	}
+	for _, screen := range screens {
+		t.Run(screen.name, func(t *testing.T) {
+			n := circleNotice(t, coach, "message", "coach", screen.url, nil)
+			wantActionCounts(t, h, tc, 0, 1)
+			switch screen.name {
+			case "T13":
+				circleGet(t, h, otherToken, screen.path)
+				circleUnread(t, n, true)
+			case "T14":
+				r := doJSON(t, h, http.MethodGet, screen.path, otherToken, nil)
+				if r.Code != http.StatusNotFound {
+					t.Fatalf("GET %s: %d %s", screen.path, r.Code, r.Body.String())
+				}
+				circleUnread(t, n, true)
+				circleUnread(t, otherSupportNotice, true)
+			}
+			circleGet(t, h, tc, screen.path)
+			circleUnread(t, n, false)
+			wantActionCounts(t, h, tc, 0, 0)
+		})
+	}
+
+	t.Run("T16", func(t *testing.T) {
+		id := circleReview(t, player, coach, "in_review")
+		unrelated := circleNotice(t, coach, "message", "coach", "/coach/requests/"+id.String()+"#work-order", nil)
+		for _, screen := range screens {
+			t.Run(screen.name, func(t *testing.T) {
+				bell := circleNotice(t, coach, "message", "", screen.url, nil)
+				playerNotice := circleNotice(t, coach, "message", "player", screen.url, nil)
+				circleGet(t, h, tc, screen.path)
+				circleUnread(t, unrelated, true)
+				circleUnread(t, bell, true)
+				circleUnread(t, playerNotice, true)
+			})
+		}
+	})
+}

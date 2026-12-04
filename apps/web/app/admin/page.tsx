@@ -10,7 +10,6 @@ import { CoachingContractsAdmin } from "@/components/coaching-admin";
 import { PayoutsAdmin } from "@/components/coach-payouts";
 import { useAuth } from "@/components/auth-provider";
 import { MeetSessionsAdmin } from "@/components/meet-sessions-admin";
-import { MenuContestAdmin } from "@/components/menu-contest-admin";
 import { ReportHideActions, hideTargets } from "@/components/report-hide-actions";
 import { ViewSwitch } from "@/components/view-switch";
 import { apiFetch } from "@/lib/api";
@@ -65,7 +64,7 @@ const targetLabels: Record<AdminReport["target_type"], string> = {
 
 const perPage = 20;
 
-type Tab = "reports" | "feedback" | "contact" | "requests" | "products" | "coaches" | "personal" | "payouts" | "menu" | "meets" | "stats" | "announce";
+type Tab = "reports" | "feedback" | "contact" | "requests" | "products" | "coaches" | "personal" | "payouts" | "meets" | "stats" | "announce";
 
 function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: boolean, token: string | null) {
   // ページごとに持つ。トークンの更新で同じページを読み直しても、行が二重に足されない。
@@ -516,6 +515,21 @@ function CoachesAdmin({ token }: { token: string | null }) {
     }
   }
 
+  // コーチの特集指定と並び順を設定する（本体 #1193）。運営だけが設定し、再デプロイなしで公開面に反映される。
+  async function setFeatured(a: AdminCoachApplication, isFeatured: boolean, order: number | null) {
+    try {
+      const d = await apiFetch<{ application: { is_featured: boolean; featured_order: number | null } }>(`/v1/admin/coaching/coaches/${a.profile_id}/featured`, {
+        method: "POST",
+        token,
+        body: JSON.stringify(isFeatured ? { is_featured: true, featured_order: order } : { is_featured: false }),
+      });
+      setItems((current) => current.map((x) => (x.profile_id === a.profile_id ? { ...x, is_featured: d.application.is_featured, featured_order: d.application.featured_order } : x)));
+      setMessage("特集を設定しました");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "特集を設定できませんでした");
+    }
+  }
+
   return (
     <div className="space-y-3">
       <DemoCodesAdmin token={token} />
@@ -575,6 +589,7 @@ function CoachesAdmin({ token }: { token: string | null }) {
             ) : null}
             <CoachCountryForm key={a.country_code} application={a} onSubmit={(code) => setCountry(a, code)} />
             <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
+            <CoachFeaturedForm key={`${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
             {a.status === "approved" ? (
               <p className="text-xs text-slate-200">
                 受け取り口座: {payoutAccountStatusLabels[payoutAccountStatus(a)]}
@@ -679,6 +694,41 @@ function CoachBestRecordDisplayForm({ application, onSubmit }: { application: Ad
   );
 }
 
+// コーチの特集指定と並び順の表示と設定欄（本体 #1193）。「コーチ」タブの応募行だけに出す。
+function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachApplication; onSubmit: (isFeatured: boolean, order: number | null) => Promise<void> }) {
+  const [featured, setFeatured] = useState(application.is_featured ?? false);
+  const [order, setOrder] = useState(application.featured_order != null ? String(application.featured_order) : "");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void onSubmit(featured, featured ? Number(order) : null).finally(() => setBusy(false));
+      }}
+    >
+      <span data-testid="coach-featured">
+        特集: {application.is_featured ? `する（${application.featured_order}番目）` : "しない"}
+      </span>
+      <label className="flex items-center gap-1">
+        <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+        特集にする
+      </label>
+      <input
+        aria-label="特集の並び順"
+        value={order}
+        inputMode="numeric"
+        onChange={(e) => setOrder(e.target.value)}
+        className="w-14 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm"
+      />
+      <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
+        特集を設定
+      </button>
+    </form>
+  );
+}
+
 const noContract = "00000000-0000-0000-0000-000000000000";
 
 // やりとり欄の通報。中身は記録が残る画面で開き、確かめたら対応を終える。
@@ -745,7 +795,7 @@ export default function AdminPage() {
   }
 
   const lists = { reports, feedback, contact, requests };
-  const custom = tab === "products" || tab === "coaches" || tab === "personal" || tab === "payouts" || tab === "menu" || tab === "meets" || tab === "stats" || tab === "announce";
+  const custom = tab === "products" || tab === "coaches" || tab === "personal" || tab === "payouts" || tab === "meets" || tab === "stats" || tab === "announce";
   const list = custom ? contact : lists[tab];
   const tabs: { id: Tab; label: string; total: number }[] = [
     { id: "reports", label: "通報", total: visited.reports ? reports.total : -1 },
@@ -757,7 +807,6 @@ export default function AdminPage() {
     { id: "personal", label: "パーソナル", total: -1 },
     // 送金の API はコーチングを提供するまで 404 なので、タブも出さない。
     ...(coachingEnabled ? ([{ id: "payouts", label: "送金", total: -1 }] as { id: Tab; label: string; total: number }[]) : []),
-    { id: "menu", label: "エグ練グランプリ", total: -1 },
     { id: "meets", label: "タイムテーブル", total: -1 },
     { id: "stats", label: "利用状況", total: -1 },
     { id: "announce", label: "お知らせ", total: -1 },
@@ -787,7 +836,6 @@ export default function AdminPage() {
       {tab === "personal" ? <><CoachingContractsAdmin token={token} />
               <Link href="/admin/coaching/reconciliation" className="block text-sm text-blue-300 underline">コーチングの会計照合</Link><Link href="/admin/coaching/tickets" className="block text-sm text-blue-300 underline">チケット購入・返金管理</Link><Link href="/admin/coaching/consultations" className="block text-sm text-blue-300 underline">追加相談・返金管理</Link><Link href="/admin/coaching/identity" className="block text-sm text-blue-300 underline">コーチの特商法の登録情報</Link></> : null}
       {tab === "payouts" ? <><Link href="/admin/coaching/payments" className="block text-sm text-blue-300 underline">スタンダード・追加質問の返金管理</Link><PayoutsAdmin token={token} /></> : null}
-      {tab === "menu" ? <MenuContestAdmin token={token} /> : null}
       {tab === "meets" ? <MeetSessionsAdmin token={token} /> : null}
       {tab === "stats" ? <AdminStatsView token={token} /> : null}
       {tab === "announce" ? <AnnouncementsAdmin token={token} /> : null}

@@ -56,7 +56,11 @@ func (s *Server) assignReview(ctx context.Context, q *db.Queries, rr db.ReviewRe
 			return rr, err
 		}
 		// 特集モードでは、おまかせでも特集コーチ以外には割り当てない（本体 #985）。
-		if s.coachHiddenByFeature(coachID) {
+		featured, err := loadFeaturedSetWith(ctx, q)
+		if err != nil {
+			return rr, err
+		}
+		if featured.hidden(coachID) {
 			return rr, nil
 		}
 	}

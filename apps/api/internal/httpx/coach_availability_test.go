@@ -62,7 +62,7 @@ func TestCoachAvailabilityAuthorizationAndDates(t *testing.T) {
 	// ほかの一般利用者・審査待ちコーチには読み書きさせない。
 	outsider := token(t, uuid.New())
 	pending := token(t, uuid.New())
-	if r := doJSON(t, h, "POST", "/v1/coach/applications", pending, coachApplicationBody()); r.Code != 200 {
+	if r := applyCoach(t, h, pending, coachApplicationBody()); r.Code != 200 {
 		t.Fatal(r.Body.String())
 	}
 	for _, tok := range []string{outsider, pending} {

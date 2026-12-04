@@ -31,7 +31,7 @@ func approvedReviewCoachID(t *testing.T, h http.Handler, tadmin string, id uuid.
 	tc := token(t, id)
 	body := coachApplicationBody()
 	body["tier"] = "coach"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, id)
@@ -402,7 +402,7 @@ func TestCoachRequestsCompletedRequiresApprovedCoach(t *testing.T) {
 	pending := token(t, pendingID)
 	body := coachApplicationBody()
 	body["tier"] = "coach"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", pending, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, pending, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	seedHistoryReview(t, pendingID, "returned", "1 hour")

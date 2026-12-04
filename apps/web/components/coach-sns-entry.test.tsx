@@ -261,18 +261,61 @@ it("知らないホストは汎用アイコンとドメイン名のピルで出�
   expect(snsLabel("https://example.com/a/b")?.short).toBe("example.com");
 });
 
-it("URL でない入力はリンクにせずチップ風のテキストで出す", async () => {
+it.each([
+  ["@tracktalk.office", "tracktalk.office"],
+  ["@a", "a"],
+  ["@TrackTalk_Office", "TrackTalk_Office"],
+  [" \t@TrackTalk_Office\n", "TrackTalk_Office"],
+  [`@${"a".repeat(30)}`, "a".repeat(30)],
+])("%j を Instagram のアカウント名として判定する", (value, handle) => {
+  expect(snsLabel(value)).toEqual({
+    platform: "Instagram",
+    short: `@${handle}`,
+    href: `https://www.instagram.com/${handle}/`,
+  });
+});
+
+it("31文字のアカウント名は Instagram として扱わない", () => {
+  expect(snsLabel(`@${"a".repeat(31)}`)).toBeNull();
+});
+
+it("@tracktalk.office は Instagram のピル型リンクで出す", async () => {
   await render("@tracktalk.office");
+  const links = container.querySelectorAll("a");
+  expect(links).toHaveLength(1);
+  const [link] = links;
+  expect(link.getAttribute("href")).toBe("https://www.instagram.com/tracktalk.office/");
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(link.getAttribute("aria-label")).toBe("Instagram @tracktalk.office");
+  expect(link.getAttribute("title")).toBe("Instagram @tracktalk.office");
+  expect(link.textContent).toBe("Instagram");
+  expectPill(link);
+  const { svg, cls } = iconOf(link);
+  expect(svg?.getAttribute("data-sns-icon")).toBe("Instagram");
+  expect(cls).toContain("size-7");
+  expect(svg?.getAttribute("stroke")).toBe("#E1306C");
+  expect(arrowsOf(link)).toHaveLength(1);
+});
+
+it.each([
+  "javascript:alert(1)",
+  "@",
+  "@.abc",
+  "@abc.",
+  "@a..b",
+  "@a b",
+  "@@abc",
+  "@abc/",
+  "@あいう",
+  "tt_coach_account",
+])("%s はチップ型のテキストで出す", async (value) => {
+  await render(value);
   expect(container.querySelector("a")).toBeNull();
-  expect(container.textContent).toContain("@tracktalk.office");
-  expect(container.querySelector("span")?.className).toContain("rounded-full");
-  // B1（#1167）：URL でない入力にはピル化・↗を付けない。
-  expect(container.querySelector("svg")).toBeNull();
-  expect(container.querySelector("span")?.className).not.toContain("min-h-11");
-  await render("javascript:alert(1)");
-  expect(container.querySelector("a")).toBeNull();
-  expect(container.textContent).toContain("javascript:alert(1)");
-  expect(container.querySelector("span")?.className).toContain("rounded-full");
+  const chip = container.querySelector("span");
+  expect(chip?.textContent).toBe(value);
+  expect(chip?.className).toContain("rounded-full");
+  expect(chip?.className).not.toContain("min-h-11");
   expect(container.querySelector("svg")).toBeNull();
 });
 

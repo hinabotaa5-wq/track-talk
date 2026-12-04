@@ -35,6 +35,8 @@ SELECT
     c.events,
     c.best_record,
     c.best_record_display,
+    c.is_featured,
+    c.featured_order,
     c.achievements,
     c.years,
     c.sns_urls,
@@ -179,6 +181,39 @@ UPDATE coach_profiles
 SET best_record_display = sqlc.arg(best_record_display)::text,
     updated_at = now()
 WHERE profile_id = sqlc.arg(profile_id)
+RETURNING *;
+
+-- name: ListFeaturedCoaches :many
+-- 特集コーチのプロフィール ID を並び順で返す（本体 #1193）。同順なら ID 順で決定的にする。
+SELECT profile_id FROM coach_profiles
+WHERE is_featured
+ORDER BY featured_order ASC, profile_id ASC;
+
+-- name: SetCoachFeatured :one
+-- 運営がコーチの特集指定と並び順を設定する（本体 #1193）。状態は問わない。コーチ本人には変更手段を作らない。
+-- featured_order は、特集でないときは NULL を渡す（列の CHECK と揃える）。
+UPDATE coach_profiles
+SET is_featured = sqlc.arg(is_featured)::bool,
+    featured_order = sqlc.narg(featured_order),
+    updated_at = now()
+WHERE profile_id = sqlc.arg(profile_id)
+RETURNING *;
+
+-- name: LockCoachFeaturedOrder :exec
+-- 承認・招待コードの受理・停止からの復帰で特集の末尾に入れるとき（本体 #1203）、
+-- 並び順の最大値の計算と更新を直列化して featured_order が重ならないようにする。
+SELECT pg_advisory_xact_lock(hashtext('coach_featured_order'));
+
+-- name: AssignCoachFeaturedIfAbsent :one
+-- approved に遷移したコーチを特集の末尾に入れる（本体 #1203）。既に特集なら何も変えず、行は返らない。
+-- 最大値の母集団は状態を問わない（停止中・終了済みで特集指定が残っているコーチも含め、順番を重ねない）。
+-- 特集が0人なら 1。既存の番号の隙間は詰めない。呼び出し前に LockCoachFeaturedOrder を同じトランザクションで取る。
+UPDATE coach_profiles
+SET is_featured = true,
+    featured_order = (SELECT COALESCE(MAX(f.featured_order), 0) + 1 FROM coach_profiles f WHERE f.is_featured),
+    updated_at = now()
+WHERE coach_profiles.profile_id = $1
+  AND NOT coach_profiles.is_featured
 RETURNING *;
 
 -- name: SetCoachWiseIdentityVerified :one

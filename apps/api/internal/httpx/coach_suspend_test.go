@@ -51,7 +51,7 @@ func TestAdminSuspendCoach(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, coachWithdrawPath, tc, withdrawCoachBody()); rec.Code != http.StatusConflict {
 		t.Errorf("suspended coach withdraw %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code == http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code == http.StatusOK {
 		t.Errorf("suspended coach reapplied %s", rec.Body.String())
 	}
 	// アカウントは残る。
@@ -104,7 +104,7 @@ func TestAdminSuspendCoachAuthorization(t *testing.T) {
 	}
 
 	applicant := uuid.New()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, applicant), coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, token(t, applicant), coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, coachSuspendPath(applicant, "suspend"), tadmin, nil); rec.Code != http.StatusConflict {
@@ -238,7 +238,7 @@ func TestAdminEndSuspendedCoachSettlesPayouts(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, coachWithdrawPath, tc, withdrawCoachBody()); rec.Code != http.StatusConflict {
 		t.Errorf("ended coach withdraw %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code == http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code == http.StatusOK {
 		t.Errorf("ended coach reapplied %s", rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, coachSuspendPath(ended, "resume"), tadmin, nil); rec.Code != http.StatusConflict {

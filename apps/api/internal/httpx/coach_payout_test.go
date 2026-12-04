@@ -61,7 +61,7 @@ func TestCoachOnboardingGatesDutyAndContracts(t *testing.T) {
 	tadmin := adminToken(t, h)
 	id := uuid.New()
 	tc := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	withCoachPhoto(t, id)
@@ -356,7 +356,7 @@ func TestStripeWebhookSyncsCoachAccountAndAlertsDispute(t *testing.T) {
 	tadmin := adminToken(t, h)
 	id := uuid.New()
 	tc := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	withCoachPhoto(t, id)

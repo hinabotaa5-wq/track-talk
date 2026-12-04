@@ -9,19 +9,35 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
-// 特集モード（本体 #985）：COACHING_FEATURED_COACH_ID の間は、一覧・詳細・継続プランの一覧・指名候補・申込みの指名を
-// 特集コーチだけに絞る。コーチを選ばずに送った申込みは、特集モードでも通常モードと同じく断る（本体 #1171）。
+// 特集モード（本体 #985）：特集コーチが1人以上いる間は、一覧・詳細・継続プランの一覧・指名候補・申込みの指名を
+// 特集コーチだけに絞る。指定の正本は DB（本体 #1193、以前は環境変数 COACHING_FEATURED_COACH_ID）。
+// コーチを選ばずに送った申込みは、特集モードでも通常モードと同じく断る（本体 #1171）。
+
+// setFeaturedForTest は、DB の特集指定をテスト用に直接入れる。
+func setFeaturedForTest(t *testing.T, id uuid.UUID, order int) {
+	t.Helper()
+	execSQLArgs(t, `UPDATE coach_profiles SET is_featured = true, featured_order = $2 WHERE profile_id = $1`, id, order)
+}
+
+// unsetFeaturedForTest は、DB の特集指定をテスト用に直接外す。承認で特集の末尾に自動で入る（本体 #1203）ので、
+// 「承認済みで特集でないコーチ」は、運営が手動で外した状態として作る。
+func unsetFeaturedForTest(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	execSQLArgs(t, `UPDATE coach_profiles SET is_featured = false, featured_order = NULL WHERE profile_id = $1`, id)
+}
+
 func TestFeaturedCoachModeHidesOtherCoaches(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	featured := uuid.New()
 	h, _ := setupStripeConfig(t, func(c *config.Config) {
 		c.ReviewRandomAssign = false
 		c.CoachingCoachList = true
-		c.FeaturedCoachID = featured.String()
 	})
 	admin := adminToken(t, h)
 	onDutyCoachID(t, h, admin, featured)
+	setFeaturedForTest(t, featured, 1)
 	other, _ := onDutyCoach(t, h, admin)
+	unsetFeaturedForTest(t, other)
 	requester, tu := demoRequester(t, h, admin)
 
 	for _, tok := range []string{"", tu} {
@@ -74,25 +90,38 @@ func TestFeaturedCoachModeOffShowsAll(t *testing.T) {
 	admin := adminToken(t, h)
 	a, _ := onDutyCoach(t, h, admin)
 	b, _ := onDutyCoach(t, h, admin)
+	// 承認で特集に自動で入る（本体 #1203）ので、両方外して特集0人にする。
+	unsetFeaturedForTest(t, a)
+	unsetFeaturedForTest(t, b)
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), a.String()) || !strings.Contains(r.Body.String(), b.String()) {
 		t.Fatalf("coaches %d %s", r.Code, r.Body.String())
 	}
 }
 
-// 特集の値が ID として読めないときは、誰も出さない（他のコーチが出る側には倒さない）。
-func TestFeaturedCoachModeInvalidIDShowsNobody(t *testing.T) {
+// 特集に指定しても、通常の公開条件を満たさないコーチ（未承認など）は公開されない（本体 #1193 §6-5）。
+// env の不正値テスト2件（旧 TestFeaturedCoachModeInvalidIDShowsNobody／InvalidElementShowsNobody）は前提が消えたため本項目に置き換えた。
+func TestFeaturedCoachNotPublicEligibleStaysHidden(t *testing.T) {
 	fakeCoachingCloudinary(t)
-	h, _ := setupStripeConfig(t, func(c *config.Config) {
-		c.CoachingCoachList = true
-		c.FeaturedCoachID = "not-a-uuid"
-	})
-	coach, _ := onDutyCoach(t, h, adminToken(t, h))
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil); r.Code != http.StatusOK || strings.Contains(r.Body.String(), coach.String()) {
+	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
+	admin := adminToken(t, h)
+	// 応募しただけで承認されていないコーチを特集に指定する。
+	pending := uuid.New()
+	if rec := applyCoach(t, h, token(t, pending), coachApplicationBody()); rec.Code != http.StatusOK {
+		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
+	}
+	setFeaturedForTest(t, pending, 1)
+	other, _ := onDutyCoach(t, h, admin)
+	unsetFeaturedForTest(t, other)
+	// 特集モード自体は効くので、特集外の承認済みコーチは出ず、未承認の特集コーチも出ない。
+	if r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil); r.Code != http.StatusOK || strings.Contains(r.Body.String(), pending.String()) || strings.Contains(r.Body.String(), other.String()) {
 		t.Fatalf("coaches %d %s", r.Code, r.Body.String())
+	}
+	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+pending.String(), "", nil); r.Code != http.StatusNotFound || !strings.Contains(r.Body.String(), "coach_not_public") {
+		t.Fatalf("pending detail %d %s", r.Code, r.Body.String())
 	}
 }
 
-// 特集 ID はカンマ区切りで複数書ける（本体 #1063）。並びの全員が一覧・詳細・指名候補に出て、並びの外のコーチは出ない。
+// 特集コーチは複数指定できる（本体 #1063）。並びの全員が一覧・詳細・指名候補に出て、並びの外のコーチは出ない。
 // コーチを選ばずに送った申込みは、先頭の特集コーチへの指名にせず断る（本体 #1171）。
 func TestFeaturedCoachModeMultipleIDs(t *testing.T) {
 	fakeCoachingCloudinary(t)
@@ -100,12 +129,14 @@ func TestFeaturedCoachModeMultipleIDs(t *testing.T) {
 	h, _ := setupStripeConfig(t, func(c *config.Config) {
 		c.ReviewRandomAssign = false
 		c.CoachingCoachList = true
-		c.FeaturedCoachID = first.String() + ", " + second.String() + ","
 	})
 	admin := adminToken(t, h)
 	onDutyCoachID(t, h, admin, first)
 	onDutyCoachID(t, h, admin, second)
+	setFeaturedForTest(t, first, 1)
+	setFeaturedForTest(t, second, 2)
 	other, _ := onDutyCoach(t, h, admin)
+	unsetFeaturedForTest(t, other)
 	requester, tu := demoRequester(t, h, admin)
 
 	for _, path := range []string{"/v1/coaches", "/v1/coaching/nominees?event=100m"} {
@@ -154,26 +185,6 @@ func TestFeaturedCoachModeMultipleIDs(t *testing.T) {
 	}
 }
 
-// 特集 ID の並びに ID として読めない要素が1つでも混ざると、並びの他のコーチも含めて誰も出さない（安全側、本体 #1063）。
-func TestFeaturedCoachModeInvalidElementShowsNobody(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	featured := uuid.New()
-	h, _ := setupStripeConfig(t, func(c *config.Config) {
-		c.CoachingCoachList = true
-		c.FeaturedCoachID = featured.String() + ",not-a-uuid"
-	})
-	admin := adminToken(t, h)
-	onDutyCoachID(t, h, admin, featured)
-	other, _ := onDutyCoach(t, h, admin)
-	r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
-	if r.Code != http.StatusOK || strings.Contains(r.Body.String(), featured.String()) || strings.Contains(r.Body.String(), other.String()) {
-		t.Fatalf("coaches %d %s", r.Code, r.Body.String())
-	}
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+featured.String(), "", nil); r.Code != http.StatusNotFound {
-		t.Fatalf("featured detail %d %s", r.Code, r.Body.String())
-	}
-}
-
 // 特集モードのプレミアム（本体 #1171）：コーチを選ばずに送った申込みは、特集コーチへの指名にせず
 // 「コーチを選んでください」（422、requested_coach_id）で断り、依頼を作らない。
 func TestFeaturedCoachModePremiumWithoutCoachRejected(t *testing.T) {
@@ -182,10 +193,10 @@ func TestFeaturedCoachModePremiumWithoutCoachRejected(t *testing.T) {
 	h, _ := setupStripeConfig(t, func(c *config.Config) {
 		c.ReviewRandomAssign = false
 		c.CoachingCoachList = true
-		c.FeaturedCoachID = featured.String()
 	})
 	admin := adminToken(t, h)
 	onDutyCoachID(t, h, admin, featured)
+	setFeaturedForTest(t, featured, 1)
 	setPremiumPrice(t, featured, 20000)
 	requester, tu := demoRequester(t, h, admin)
 

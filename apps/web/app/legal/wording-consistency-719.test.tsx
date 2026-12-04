@@ -35,9 +35,11 @@ it("SNS欄は、アカウント名またはURLを1〜3件（各300文字以内�
   expect(terms).toContain("SNSのアカウント名またはSNS・所属チームのホームページのURLが必要です。SNS・ホームページ欄は1件以上、最大3件（各300文字以内）です。");
   expect(terms).not.toContain("URLは1件以上");
   expect(article(renderToStaticMarkup(<PrivacyPolicy />), 2)).toContain("SNSのアカウント名またはSNS・所属チームのホームページのURL（1〜3件、各300文字以内、必須）");
-  expect(renderToStaticMarkup(<GuideView />)).toContain("SNSのアカウント名またはSNS・所属チームのホームページのURLが必要です。SNS・ホームページ欄は1件以上、最大3件（各300文字以内）です。");
-  expect(renderToStaticMarkup(<CoachAboutView />)).toContain("SNSのアカウント名またはSNS・所属チームのホームページのURLを入力します。SNS・ホームページ欄は1〜3件必須（各300文字以内）です。");
-  expect(renderToStaticMarkup(<GuidelinesView />)).toContain("確認できるSNSのアカウント名またはSNS・所属チームのホームページのURL（1〜3件）を提出してください。");
+  // 利用ガイドとコーチ機能についてには、自力応募の入力項目を書かない（本体 #1202 でコーチ登録は招待コードだけ。プロフィールは運営が用意する）。
+  for (const html of [renderToStaticMarkup(<GuideView />), renderToStaticMarkup(<CoachAboutView />)]) {
+    expect(html).not.toContain("SNSのアカウント名またはSNS・所属チームのホームページのURL");
+  }
+  expect(renderToStaticMarkup(<GuidelinesView />)).toContain("コーチの登録は招待制です。プロフィールは運営が用意します。名前、担当種目、記録、成績や指導経験、顔写真、SNSの内容が事実と違うときは、運営に知らせてください。登録後は、コーチ画面から自分で直すこともできます。");
   expect(renderToStaticMarkup(<CoachPrivacyPage />)).toContain("1 to 3 entries for your social media account names or the URLs of your social media or team website (up to 300 characters each)");
 });
 
@@ -77,6 +79,6 @@ it("利用ガイド・ガイドライン・コーチ機能について・利用�
   expect(guidelines).toContain("スタンダードは開始していて、申込みとチケットの購入ができます。");
   // 直接取引禁止の範囲は狭めない（「継続プランと同じ内容の指導」は残す）。
   expect(guidelines).toContain("スタンダードや継続プランと同じ内容の指導を、TrackTalkを通さずに直接取引しないでください。");
-  expect(about).toContain("コーチを募集しています。スタンダードは開始していて、申込みとチケットの購入ができます。");
+  expect(about).toContain("コーチの登録は招待制です。運営から招待コードを受け取った方のみ登録できます。");
   expect(terms2).toContain("本サービスでは、スタンダード（フォーム添削や競技に関する悩み）を提供しています。");
 });

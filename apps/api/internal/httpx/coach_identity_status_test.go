@@ -44,7 +44,7 @@ func approvedCoachWithServices(t *testing.T, h http.Handler, services []string) 
 	t.Helper()
 	coach := uuid.New()
 	tc := token(t, coach)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, coach)
@@ -261,7 +261,7 @@ func TestCoachIdentityStatus(t *testing.T) {
 		// 審査待ち。
 		pending := uuid.New()
 		tp := token(t, pending)
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tp, coachApplicationBody()); rec.Code != http.StatusOK {
+		if rec := applyCoach(t, h, tp, coachApplicationBody()); rec.Code != http.StatusOK {
 			t.Fatalf("apply %d", rec.Code)
 		}
 		if rec := doJSON(t, h, http.MethodGet, "/v1/coach/me/identity-status", tp, nil); rec.Code != http.StatusNotFound {
