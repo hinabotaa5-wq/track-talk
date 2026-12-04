@@ -201,7 +201,8 @@ func TestCoachRequestsCompleted(t *testing.T) {
 	seedHistoryReview(t, otherID, "returned", "30 minutes")                                                                         // A4：別のコーチ
 
 	raw := coachRequestsRaw(t, h, coach)
-	// A8：offers・reviewing は従来どおり。reviewing は動画付き、returned_at は null。
+	// A8：offers は従来どおり。reviewing は動画付き。確認質問への補足待ち（clarifying、本体 #1181）はコーチが書く番なので reviewing にも出る。
+	// returned_at は返却前の依頼では null、clarifying では返却時刻のまま。
 	if string(raw["offers"]) != "[]" {
 		t.Fatalf("A8 offers = %s", raw["offers"])
 	}
@@ -209,16 +210,16 @@ func TestCoachRequestsCompleted(t *testing.T) {
 	if err := json.Unmarshal(raw["reviewing"], &reviewing); err != nil {
 		t.Fatal(err)
 	}
-	if len(reviewing) != 2 {
-		t.Fatalf("A8 reviewing = %d件, want 2（in_review・needs_info）", len(reviewing))
+	if len(reviewing) != 3 {
+		t.Fatalf("A8 reviewing = %d件, want 3（in_review・needs_info・clarifying）", len(reviewing))
 	}
 	for _, item := range reviewing {
 		var id string
 		_ = json.Unmarshal(item["id"], &id)
-		if id == returnedOld || id == returnedNew || id == clarifying {
-			t.Fatalf("A1 returned/clarifying in reviewing: %s", id)
+		if id == returnedOld || id == returnedNew {
+			t.Fatalf("A1 returned in reviewing: %s", id)
 		}
-		if v, ok := item["returned_at"]; !ok || string(v) != "null" {
+		if v, ok := item["returned_at"]; !ok || (id != clarifying && string(v) != "null") {
 			t.Fatalf("reviewing returned_at = %s (present %v)", v, ok)
 		}
 		if v := string(item["video_url"]); v == "" || v == "null" {
@@ -309,7 +310,7 @@ func TestCoachRequestsScope(t *testing.T) {
 	if !keys(base) {
 		t.Fatalf("A3 keys = %v", base)
 	}
-	if got := ids(t, base["reviewing"]); !sameSet(got, inReview, needsInfo) {
+	if got := ids(t, base["reviewing"]); !sameSet(got, inReview, needsInfo, clarifying) {
 		t.Fatalf("A3 reviewing = %v", got)
 	}
 	if got := ids(t, base["completed"]); !sameSet(got, returned, clarifying) {
