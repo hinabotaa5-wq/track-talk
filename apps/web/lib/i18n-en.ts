@@ -3112,6 +3112,8 @@ export const en: Readonly<Record<string, string>> = {
   "現在は受付を停止しています": "Requests are paused right now",
   // 本体 #1054：特集ページの見出し文・プレミアムの流れ・2ボタンの固定 CTA。
   "フォームや練習内容を診断してもらおう！": "Get your form and training diagnosed!",
+  "フォームや練習内容を": "Get your form and training",
+  "診断してもらおう！": "diagnosed!",
   "テーマごとに動画を送るだけ（最大6本まで）": "Just send videos grouped by theme (up to 6)",
   "コーチがまとめて見て診断": "The coach reviews them all and diagnoses",
   "24時間以内に回答とまとめを返却": "Answers and a summary returned within 24 hours",
