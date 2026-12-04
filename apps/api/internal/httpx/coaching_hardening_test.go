@@ -111,6 +111,7 @@ func TestEveryReviewCheckoutPathDisablesManagedPayments(t *testing.T) {
 }
 
 // 項目2：未認証では、申込みまわりの API はどれも 401 で、申込みは作られない。
+// 指名候補（nominees）と目安（estimate）は未ログインでも読める公開 GET になった（本体 #1182、guest_review_form_test.go）。
 func TestCoachingEndpointsRejectAnonymous(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripeConfig(t, func(c *config.Config) { c.ReviewRandomAssign = false })
@@ -129,7 +130,6 @@ func TestCoachingEndpointsRejectAnonymous(t *testing.T) {
 		{"GET", "/v1/me", nil},
 		{"GET", "/v1/coach/me", nil},
 		{"GET", "/v1/me/coaching", nil},
-		{"GET", "/v1/coaching/nominees?event=100m", nil},
 		{"POST", "/v1/coaching/requests", map[string]any{}},
 		{"POST", "/v1/coaching/requests", map[string]any{"method": "card", "requested_coach_id": coach.String(), "event": "100m"}},
 		{"GET", "/v1/coaching/requests/" + root, nil},
