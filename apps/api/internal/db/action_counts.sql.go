@@ -27,15 +27,16 @@ SELECT (
       WHERE n.recipient_id = $1::uuid AND n.coaching_role = 'coach' AND n.read_at IS NULL
         AND COALESCE(split_part(n.url, '#', 1), '') NOT IN ('/coach/contracts', '/coach/support-consults')
         AND NOT EXISTS (SELECT 1 FROM review_requests rr
-          WHERE rr.coach_id = $1::uuid AND rr.status IN ('in_review', 'needs_info', 'clarifying')
+          WHERE rr.coach_id = $1::uuid
+            AND rr.status IN ('in_review', 'needs_info', 'clarifying', 'returned', 'expired')
             AND (rr.id = n.review_request_id OR split_part(n.url, '#', 1) = '/coach/requests/' || rr.id::text))
         AND NOT EXISTS (SELECT 1 FROM coaching_contracts cc
-          WHERE cc.coach_id = $1::uuid AND cc.status = 'applied'
+          WHERE cc.coach_id = $1::uuid
+            AND cc.status IN ('applied', 'declined', 'cancelled', 'completed', 'ended', 'expired')
             AND split_part(n.url, '#', 1) = '/coaching/personal/' || cc.id::text)
         AND NOT EXISTS (SELECT 1 FROM coaching_consultations c
-          WHERE c.coach_id = $1::uuid AND c.purged_at IS NULL
-            AND (c.status IN ('offered', 'in_review')
-              OR (c.status = 'answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL))
+          WHERE c.coach_id = $1::uuid
+            AND (c.purged_at IS NOT NULL OR c.status IN ('offered', 'in_review', 'answered', 'declined', 'expired', 'cancelled'))
             AND split_part(n.url, '#', 1) = '/coach/requests/' || c.review_request_id::text))
 )::bigint AS coach_count
 `
