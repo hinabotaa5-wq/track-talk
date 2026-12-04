@@ -10,7 +10,7 @@ import (
 )
 
 // 特集モード（本体 #985）：COACHING_FEATURED_COACH_ID の間は、一覧・詳細・継続プランの一覧・指名候補・申込みの指名を
-// 特集コーチだけに絞る。
+// 特集コーチだけに絞る。コーチを選ばずに送った申込みは、特集モードでも通常モードと同じく断る（本体 #1171）。
 func TestFeaturedCoachModeHidesOtherCoaches(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	featured := uuid.New()
@@ -54,16 +54,16 @@ func TestFeaturedCoachModeHidesOtherCoaches(t *testing.T) {
 	if r := createReviewWith(t, h, tu, "card", body); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "requested_coach_id") {
 		t.Fatalf("nominate other %d %s", r.Code, r.Body.String())
 	}
-	// コーチを選ばずに送った申込みは、特集コーチへの指名になる。
+	// コーチを選ばずに送った申込みは、特集コーチへの指名にせず「コーチを選んでください」で断る（本体 #1171）。
 	body = reviewBodyFor(t, h, tu)
 	body["method"] = "card"
-	if r := createReviewWith(t, h, tu, "card", body); r.Code >= 300 {
+	if r := createReviewWith(t, h, tu, "card", body); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), `"requested_coach_id"`) {
 		t.Fatalf("no nomination %d %s", r.Code, r.Body.String())
 	}
-	var requested string
-	queryRowArgs(t, `SELECT requested_coach_id::text FROM review_requests WHERE requester_id=$1 ORDER BY created_at DESC LIMIT 1`, []any{requester}, &requested)
-	if requested != featured.String() {
-		t.Fatalf("requested %s, want %s", requested, featured)
+	var count int
+	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{requester}, &count)
+	if count != 0 {
+		t.Fatalf("created %d requests, want 0", count)
 	}
 }
 
@@ -93,7 +93,7 @@ func TestFeaturedCoachModeInvalidIDShowsNobody(t *testing.T) {
 }
 
 // 特集 ID はカンマ区切りで複数書ける（本体 #1063）。並びの全員が一覧・詳細・指名候補に出て、並びの外のコーチは出ない。
-// コーチを選ばずに送った申込みは先頭の特集コーチへの指名になる。
+// コーチを選ばずに送った申込みは、先頭の特集コーチへの指名にせず断る（本体 #1171）。
 func TestFeaturedCoachModeMultipleIDs(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	first, second := uuid.New(), uuid.New()
@@ -123,8 +123,19 @@ func TestFeaturedCoachModeMultipleIDs(t *testing.T) {
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+other.String(), "", nil); r.Code != http.StatusNotFound || !strings.Contains(r.Body.String(), "coach_not_public") {
 		t.Fatalf("other detail %d %s", r.Code, r.Body.String())
 	}
-	// 2人目への指名は通り、並びの外のコーチへの指名は断る。
+	// コーチを選ばずに送った申込みは、先頭の特集コーチへの指名にならず 422（requested_coach_id）になる。
 	body := reviewBodyFor(t, h, tu)
+	body["method"] = "card"
+	if r := createReviewWith(t, h, tu, "card", body); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), `"requested_coach_id"`) {
+		t.Fatalf("no nomination %d %s", r.Code, r.Body.String())
+	}
+	var count int
+	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{requester}, &count)
+	if count != 0 {
+		t.Fatalf("created %d requests, want 0", count)
+	}
+	// 2人目への指名は通り、並びの外のコーチへの指名は断る。
+	body = reviewBodyFor(t, h, tu)
 	body["method"] = "card"
 	body["requested_coach_id"] = other.String()
 	if r := createReviewWith(t, h, tu, "card", body); r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), "requested_coach_id") {
@@ -160,5 +171,32 @@ func TestFeaturedCoachModeInvalidElementShowsNobody(t *testing.T) {
 	}
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+featured.String(), "", nil); r.Code != http.StatusNotFound {
 		t.Fatalf("featured detail %d %s", r.Code, r.Body.String())
+	}
+}
+
+// 特集モードのプレミアム（本体 #1171）：コーチを選ばずに送った申込みは、特集コーチへの指名にせず
+// 「コーチを選んでください」（422、requested_coach_id）で断り、依頼を作らない。
+func TestFeaturedCoachModePremiumWithoutCoachRejected(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	featured := uuid.New()
+	h, _ := setupStripeConfig(t, func(c *config.Config) {
+		c.ReviewRandomAssign = false
+		c.CoachingCoachList = true
+		c.FeaturedCoachID = featured.String()
+	})
+	admin := adminToken(t, h)
+	onDutyCoachID(t, h, admin, featured)
+	setPremiumPrice(t, featured, 20000)
+	requester, tu := demoRequester(t, h, admin)
+
+	body := premiumBody(t, h, tu, featured, g("race", 1))
+	delete(body, "requested_coach_id")
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"requested_coach_id"`) {
+		t.Fatalf("premium without coach %d %s", rec.Code, rec.Body.String())
+	}
+	var count int
+	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{requester}, &count)
+	if count != 0 {
+		t.Fatalf("created %d requests, want 0", count)
 	}
 }
