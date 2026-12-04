@@ -61,19 +61,20 @@ func (q *Queries) CreatePremiumReviewResponse(ctx context.Context, arg CreatePre
 }
 
 const createReviewRequestVideo = `-- name: CreateReviewRequestVideo :one
-INSERT INTO review_request_videos (request_id, position, group_position, video_public_id, race_time, wind_speed, body_condition)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING request_id, position, video_public_id, race_time, wind_speed, body_condition, created_at, group_position
+INSERT INTO review_request_videos (request_id, position, group_position, video_public_id, race_time, wind_speed, body_condition, subject_description)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING request_id, position, video_public_id, race_time, wind_speed, body_condition, created_at, group_position, subject_description
 `
 
 type CreateReviewRequestVideoParams struct {
-	RequestID     uuid.UUID `json:"request_id"`
-	Position      int16     `json:"position"`
-	GroupPosition int16     `json:"group_position"`
-	VideoPublicID string    `json:"video_public_id"`
-	RaceTime      *string   `json:"race_time"`
-	WindSpeed     *string   `json:"wind_speed"`
-	BodyCondition *string   `json:"body_condition"`
+	RequestID          uuid.UUID `json:"request_id"`
+	Position           int16     `json:"position"`
+	GroupPosition      int16     `json:"group_position"`
+	VideoPublicID      string    `json:"video_public_id"`
+	RaceTime           *string   `json:"race_time"`
+	WindSpeed          *string   `json:"wind_speed"`
+	BodyCondition      *string   `json:"body_condition"`
+	SubjectDescription *string   `json:"subject_description"`
 }
 
 func (q *Queries) CreateReviewRequestVideo(ctx context.Context, arg CreateReviewRequestVideoParams) (ReviewRequestVideo, error) {
@@ -85,6 +86,7 @@ func (q *Queries) CreateReviewRequestVideo(ctx context.Context, arg CreateReview
 		arg.RaceTime,
 		arg.WindSpeed,
 		arg.BodyCondition,
+		arg.SubjectDescription,
 	)
 	var i ReviewRequestVideo
 	err := row.Scan(
@@ -96,6 +98,7 @@ func (q *Queries) CreateReviewRequestVideo(ctx context.Context, arg CreateReview
 		&i.BodyCondition,
 		&i.CreatedAt,
 		&i.GroupPosition,
+		&i.SubjectDescription,
 	)
 	return i, err
 }
@@ -176,7 +179,7 @@ func (q *Queries) ListReviewRequestVideoGroups(ctx context.Context, requestID uu
 }
 
 const listReviewRequestVideos = `-- name: ListReviewRequestVideos :many
-SELECT request_id, position, video_public_id, race_time, wind_speed, body_condition, created_at, group_position FROM review_request_videos
+SELECT request_id, position, video_public_id, race_time, wind_speed, body_condition, created_at, group_position, subject_description FROM review_request_videos
 WHERE request_id = $1
 ORDER BY position
 `
@@ -199,6 +202,7 @@ func (q *Queries) ListReviewRequestVideos(ctx context.Context, requestID uuid.UU
 			&i.BodyCondition,
 			&i.CreatedAt,
 			&i.GroupPosition,
+			&i.SubjectDescription,
 		); err != nil {
 			return nil, err
 		}

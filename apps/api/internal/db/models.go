@@ -100,6 +100,26 @@ type CoachIdentityAccessLog struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type CoachInviteCode struct {
+	Code                    string     `json:"code"`
+	Label                   string     `json:"label"`
+	Name                    string     `json:"name"`
+	Events                  []string   `json:"events"`
+	BestRecord              string     `json:"best_record"`
+	Achievements            string     `json:"achievements"`
+	Years                   int16      `json:"years"`
+	SnsUrls                 []string   `json:"sns_urls"`
+	Hitokoto                string     `json:"hitokoto"`
+	PhotoPublicID           string     `json:"photo_public_id"`
+	CountryCode             string     `json:"country_code"`
+	DesiredStandardPriceYen *int32     `json:"desired_standard_price_yen"`
+	DesiredPremiumPriceYen  *int32     `json:"desired_premium_price_yen"`
+	CreatedBy               *uuid.UUID `json:"created_by"`
+	CreatedAt               time.Time  `json:"created_at"`
+	UsedBy                  *uuid.UUID `json:"used_by"`
+	UsedAt                  *time.Time `json:"used_at"`
+}
+
 type CoachLegalIdentity struct {
 	CoachID           uuid.UUID  `json:"coach_id"`
 	KeyID             string     `json:"key_id"`
@@ -1470,17 +1490,19 @@ type ReviewRequest struct {
 	Plan                string     `json:"plan"`
 	OfferItems          []string   `json:"offer_items"`
 	FocusNote           *string    `json:"focus_note"`
+	SubjectDescription  *string    `json:"subject_description"`
 }
 
 type ReviewRequestVideo struct {
-	RequestID     uuid.UUID `json:"request_id"`
-	Position      int16     `json:"position"`
-	VideoPublicID string    `json:"video_public_id"`
-	RaceTime      *string   `json:"race_time"`
-	WindSpeed     *string   `json:"wind_speed"`
-	BodyCondition *string   `json:"body_condition"`
-	CreatedAt     time.Time `json:"created_at"`
-	GroupPosition int16     `json:"group_position"`
+	RequestID          uuid.UUID `json:"request_id"`
+	Position           int16     `json:"position"`
+	VideoPublicID      string    `json:"video_public_id"`
+	RaceTime           *string   `json:"race_time"`
+	WindSpeed          *string   `json:"wind_speed"`
+	BodyCondition      *string   `json:"body_condition"`
+	CreatedAt          time.Time `json:"created_at"`
+	GroupPosition      int16     `json:"group_position"`
+	SubjectDescription *string   `json:"subject_description"`
 }
 
 type ReviewRequestVideoGroup struct {

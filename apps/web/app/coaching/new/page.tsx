@@ -35,6 +35,7 @@ import { clearReviewDraft, loadReviewDraft, saveReviewDraft } from "@/lib/review
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
 import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
+import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionHelp, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -111,6 +112,9 @@ function StandardRequestPage() {
   const [question, setQuestion] = useState("");
   const [athleteInfo, setAthleteInfo] = useState<ReviewAthleteInfo>({});
   const [athleteInfoContact, setAthleteInfoContact] = useState<ReviewAthleteInfoKey | null>(null);
+  // 動画の中でどの選手か（必須・本体 #1175）。誤りは欄の下に出す。
+  const [subjectDescription, setSubjectDescription] = useState("");
+  const [subjectError, setSubjectError] = useState<SubjectDescriptionError>(null);
   const [referralCode, setReferralCode] = useState("");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [contactBlocked, setContactBlocked] = useState(false);
@@ -225,6 +229,7 @@ function StandardRequestPage() {
       draftEventRef.current = draft.event;
       setEvent(draft.event);
       setQuestion(draft.question);
+      setSubjectDescription(draft.subjectDescription);
       setAthleteInfo(draft.athleteInfo);
       setMethod(draft.method);
       setRestoredVideo({ name: draft.videoName });
@@ -239,8 +244,8 @@ function StandardRequestPage() {
   const draftVideoName = file?.name ?? restoredVideo?.name ?? null;
   useEffect(() => {
     if (!draftChecked || !guest) return;
-    saveReviewDraft({ event, coachID, question, athleteInfo, method: method === "tickets" || method === "coupon" ? method : "card", videoName: draftVideoName });
-  }, [draftChecked, guest, event, coachID, question, athleteInfo, method, draftVideoName]);
+    saveReviewDraft({ event, coachID, question, subjectDescription, athleteInfo, method: method === "tickets" || method === "coupon" ? method : "card", videoName: draftVideoName });
+  }, [draftChecked, guest, event, coachID, question, subjectDescription, athleteInfo, method, draftVideoName]);
 
   useEffect(() => {
     if (!fetchReady) return;
@@ -393,6 +398,15 @@ function StandardRequestPage() {
   // 入力を確かめて、最終確認を出す（確認のいらないデモ版はそのまま送る）。
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // 動画の中でどの選手か（本体 #1175）。未入力・記号だけ・連絡先らしき文字列では確認へ進めない。
+    const subjectProblem = subjectDescriptionError(subjectDescription);
+    if (subjectProblem) {
+      setError("");
+      setSubjectError(subjectProblem);
+      const input = e.currentTarget.elements.namedItem("subject_description");
+      if (input instanceof HTMLElement) input.focus();
+      return;
+    }
     // 未ログインでは確認画面に入れない（送信ボタンは押せない。Enter での送信もここで止める。本体 #1182）。
     if (guest) return;
     if (looksLikeContact(question)) {
@@ -418,7 +432,8 @@ function StandardRequestPage() {
   function validate(): boolean {
     if (!estimate) { setError(L("料金と受付状況を確認してから送信してください。")); return false; }
     if (!coach) { setError(L("コーチを選んでください。")); return false; }
-    if (question.trim() && !guard.allow([question, ...reviewAthleteInfoKeys.map((key) => athleteInfo[key] ?? "")].join("\n"))) return false;
+    if (subjectDescriptionError(subjectDescription)) { setError(L("動画の中でどの選手かを記入してください")); return false; }
+    if (question.trim() && !guard.allow([question, subjectDescription, ...reviewAthleteInfoKeys.map((key) => athleteInfo[key] ?? "")].join("\n"))) return false;
     if (!question.trim()) {
       setError(L("相談内容を記入してください"));
       return false;
@@ -473,7 +488,7 @@ function StandardRequestPage() {
       const created = await apiFetch<ReviewRequest>("/v1/coaching/requests", {
         method: "POST",
         token,
-        body: JSON.stringify({ tier, event, question: question.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
+        body: JSON.stringify({ tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
           method: method === "coupon" ? "card" : method, use_tickets: method === "tickets", use_coupon: method === "coupon", ticket_kind: chosenKind ?? undefined,
           referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration) }),
       });
@@ -525,7 +540,7 @@ function StandardRequestPage() {
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
-            rows={reviewConfirmRows({ method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.nickname ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coach.offer_items) : undefined })}
+            rows={reviewConfirmRows({ method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.nickname ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coach.offer_items) : undefined })}
             confirmLabel={chosenKind === "reward" ? L("確定して無料チケット1枚で送る") : method === "tickets" ? L("確定してチケット1枚で送る") : method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
             onBack={() => { setConfirming(false); setError(""); }}
@@ -577,6 +592,32 @@ function StandardRequestPage() {
           {upload ? (
             <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} />
           ) : null}
+
+          {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直後・相談内容の前に独立して置く（「選手情報（任意）」には入れない）。 */}
+          <div className="space-y-2 text-sm">
+            <label htmlFor="review-subject-description" className="block font-semibold">
+              {subjectDescriptionLabel()}<span className="ml-1 text-xs font-normal text-red-300">{L("必須")}</span>
+            </label>
+            <span id="review-subject-description-help" className="block text-xs text-slate-300">{subjectDescriptionHelp()}</span>
+            <Input
+              id="review-subject-description"
+              name="subject_description"
+              value={subjectDescription}
+              onChange={(e) => { setSubjectDescription(e.target.value); setSubjectError(null); }}
+              placeholder={subjectDescriptionPlaceholder()}
+              maxLength={maxSubjectDescriptionChars}
+              aria-required
+              aria-invalid={subjectError ? true : undefined}
+              aria-describedby={subjectError ? "review-subject-description-help review-subject-description-error" : "review-subject-description-help"}
+              disabled={pending}
+            />
+            <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); setSubjectError(null); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
+              {subjectDescriptionSoloText()}
+            </button>
+            {subjectError ? (
+              <span id="review-subject-description-error" role="alert" className="block text-sm text-red-400">{subjectDescriptionErrorText(subjectError)}</span>
+            ) : null}
+          </div>
 
           {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
           {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}

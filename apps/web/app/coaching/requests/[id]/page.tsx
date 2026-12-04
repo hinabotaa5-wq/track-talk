@@ -348,6 +348,13 @@ function ReviewRequestView() {
         ) : null}
         {isPremium(request) ? null : (
           <div className="space-y-1">
+            {/* 動画の中でどの選手か（本体 #1175）。自分が何と送ったか確かめられるように、動画の下・相談内容の上に出す。値の無い既存依頼では出さない。 */}
+            {request.subject_description ? (
+              <dl data-testid="review-subject-description" className="space-y-0.5 pb-1">
+                <dt className="text-xs font-semibold text-slate-300">{L("動画の中でどの選手か")}</dt>
+                <dd className="whitespace-pre-wrap break-words text-sm">{request.subject_description}</dd>
+              </dl>
+            ) : null}
             <p className="whitespace-pre-wrap break-words text-sm">{reviewQuestionText(request)}</p>
           </div>
         )}

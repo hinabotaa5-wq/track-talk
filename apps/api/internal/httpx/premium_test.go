@@ -46,7 +46,7 @@ func premiumBody(t *testing.T, h http.Handler, tok string, coach uuid.UUID, spec
 		seen[spec.kind]++
 		videos := []map[string]any{}
 		for i := 0; i < spec.n; i++ {
-			v := map[string]any{"video_public_id": signedCoachingVideo(t, h, tok)}
+			v := map[string]any{"video_public_id": signedCoachingVideo(t, h, tok), "subject_description": fmt.Sprintf("グループ%dの%d本目は3レーン", gi+1, i+1)}
 			if spec.kind == "race" {
 				v["race_time"], v["wind_speed"], v["body_condition"] = fmt.Sprintf("11秒%02d", i), "+1.2", "脚が少し張っていた"
 			}

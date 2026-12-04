@@ -1,4 +1,4 @@
--- 000209 を戻す。旧制約に合わせるため、理由なしの確認質問は理由 other に、300字を超える補足は先頭300字に寄せてから制約を戻す。
+-- 000210 を戻す。旧制約に合わせるため、理由なしの確認質問は理由 other に、300字を超える補足は先頭300字に寄せてから制約を戻す。
 ALTER TABLE review_translations
     DROP COLUMN IF EXISTS clarification_source_hash,
     DROP COLUMN IF EXISTS clarification_ja,

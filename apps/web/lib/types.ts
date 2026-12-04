@@ -786,6 +786,8 @@ export type PremiumVideo = {
   race_time?: string | null;
   wind_speed?: string | null;
   body_condition?: string | null;
+  // 動画の中でどの選手か（本体 #1175）。グループの種別を問わず入る。この欄より前の既存依頼・古い API では null か無い。
+  subject_description?: string | null;
 };
 
 // 動画のグループ。title はテーマ名（返却の見出し・引用単位）、focus_note は何を意識して取り組んでいるか・何が目的か（任意）。
@@ -835,6 +837,8 @@ export type ReviewRequest = {
   body_condition?: string | null;
   // 申込で選手が任意で書いた「意識していること」（本体 #1093）。未入力は null。
   focus_note?: string | null;
+  // 申込で選手が書いた「動画の中でどの選手か」（必須・本体 #1175）。この欄より前の既存依頼・古い API では null か無い。
+  subject_description?: string | null;
   status: ReviewStatus;
   due_at: string;
   created_at: string;
@@ -958,6 +962,25 @@ export type DemoCode = {
   created_at: string;
   used_at: string | null;
   used_by_nickname: string | null;
+};
+
+export type CoachInvite = {
+  code: string;
+  label: string;
+  name: string;
+  events?: CoachEvent[];
+  best_record?: string;
+  achievements?: string;
+  years?: number;
+  sns_urls?: string[];
+  hitokoto?: string;
+  photo_public_id?: string;
+  country_code: string;
+  desired_standard_price_yen?: number | null;
+  desired_premium_price_yen?: number | null;
+  created_at: string;
+  used_by: string | null;
+  used_at: string | null;
 };
 
 export type AdminCoachApplication = Omit<CoachApplication, "status"> & {

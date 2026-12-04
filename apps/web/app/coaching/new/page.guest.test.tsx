@@ -170,17 +170,19 @@ it("7・22：入力のたびに下書きへ保存し（宣言は保存しない�
   await render();
   await typeInto(container.querySelector("textarea[name=question]")!, "後半に失速します");
   expect(storedDraft().question).toBe("後半に失速します");
+  await typeInto(container.querySelector<HTMLInputElement>('input[name="subject_description"]')!, "3レーン、青いユニフォーム");
   await typeInto(container.querySelector<HTMLInputElement>("input[name=pb]")!, "11秒20");
   await pickFile(new File(["x"], "run.mp4", { type: "video/mp4" }));
   const box = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   await act(async () => { box.click(); });
   expect(box.checked).toBe(true);
   const draft = storedDraft();
-  expect(draft).toMatchObject({ event: "100m", coach_id: "c1", question: "後半に失速します", athlete_info: { pb: "11秒20" }, method: "card", video_name: "run.mp4" });
+  expect(draft).toMatchObject({ event: "100m", coach_id: "c1", question: "後半に失速します", subject_description: "3レーン、青いユニフォーム", athlete_info: { pb: "11秒20" }, method: "card", video_name: "run.mp4" });
   expect(JSON.stringify(draft)).not.toMatch(/declar|shown|checked/i);
   await typeInto(container.querySelector("textarea[name=question]")!, "後半に失速します。ラップは12.1");
   await remount();
   expect(container.querySelector<HTMLTextAreaElement>("textarea[name=question]")!.value).toBe("後半に失速します。ラップは12.1");
+  expect(container.querySelector<HTMLInputElement>('input[name="subject_description"]')!.value).toBe("3レーン、青いユニフォーム");
   expect(container.querySelector<HTMLInputElement>("input[name=pb]")!.value).toBe("11秒20");
   expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
 });
@@ -194,12 +196,13 @@ it("開いただけ（入力なし）では下書きを作らない", async () =
 it("8・27：下書きを復元し、動画の再選択（ファイル名入り）を案内する。宣言は未チェックで始まる", async () => {
   window.history.replaceState(null, "", "/coaching/new");
   mockApi({ nominees: () => [coach("c1", ["100m", "200m"])] });
-  seedDraft({ video_name: "run.mp4", athlete_info: { pb: "11秒20", body_condition: "脚が張っていた" } });
+  seedDraft({ video_name: "run.mp4", subject_description: "3レーン、青いユニフォーム", athlete_info: { pb: "11秒20", body_condition: "脚が張っていた" } });
   await render();
   expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("200m");
   expect(container.querySelector<HTMLTextAreaElement>("textarea[name=question]")!.value).toBe("下書きの相談");
   expect(container.querySelector<HTMLInputElement>("input[name=pb]")!.value).toBe("11秒20");
   expect(container.querySelector<HTMLTextAreaElement>("textarea[name=body_condition]")!.value).toBe("脚が張っていた");
+  expect(container.querySelector<HTMLInputElement>('input[name="subject_description"]')!.value).toBe("3レーン、青いユニフォーム");
   expect(container.textContent).not.toContain("このコーチは現在、スタンダードを受け付けていません");
   expect(videoNotice()?.textContent).toBe("動画（run.mp4）は保存されません。もう一度選んでください。");
   expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(false);
@@ -278,7 +281,7 @@ it("16：認証の判定中はログインボタンを出さず、判定後に�
 it("17・10：復元した支払い方法はチケットの初期値で上書きせず、申込みに成功したら下書きを消す", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1&pay=normal");
   mockApi({ tickets: 2 });
-  seedDraft({ event: "100m", method: "card" });
+  seedDraft({ event: "100m", method: "card", subject_description: "3レーン、青いユニフォーム" });
   logIn();
   mocks.auth.profile = { purchase_notice_required: false };
   await render();
@@ -293,7 +296,7 @@ it("17・10：復元した支払い方法はチケットの初期値で上書き
   await act(async () => { go.click(); });
   await act(async () => {});
   const posted = calls((p) => p === "/v1/coaching/requests")[0];
-  expect(JSON.parse(String((posted[1] as { body: string }).body))).toMatchObject({ method: "card", use_tickets: false, question: "下書きの相談", pb: "11秒20" });
+  expect(JSON.parse(String((posted[1] as { body: string }).body))).toMatchObject({ method: "card", use_tickets: false, question: "下書きの相談", subject_description: "3レーン、青いユニフォーム", pb: "11秒20" });
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
   expect(window.localStorage.getItem(reviewRequestDraftKey)).toBeNull();
 });

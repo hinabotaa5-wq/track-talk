@@ -23,6 +23,7 @@ import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKi
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
+import { inheritedSubjectDescription, maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionHelp, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,6 +49,8 @@ type VideoUploadStatus = "idle" | "uploading" | "processing" | "complete" | "fai
 type DraftVideo = {
   key: number;
   file: File;
+  // 動画の中でどの選手か（必須・本体 #1175）。グループの種別を問わず動画1本ごと。
+  subject_description: string;
   race_time: string;
   wind_speed: string;
   body_condition: string;
@@ -138,6 +141,7 @@ function groupBody(group: DraftGroup, publicIDs: string[]) {
     focus_note: text(group.focus_note),
     videos: group.videos.map((video, i) => ({
       video_public_id: publicIDs[i],
+      subject_description: video.subject_description.trim(),
       ...(group.kind === "race" ? { race_time: text(video.race_time), wind_speed: text(video.wind_speed), body_condition: text(video.body_condition) } : {}),
     })),
   };
@@ -171,6 +175,8 @@ export function PremiumRequestForm() {
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [error, setError] = useState("");
   const [contactField, setContactField] = useState<string | null>(null);
+  // 動画ごとの「動画の中でどの選手か」の誤り（動画の key → 誤り。本体 #1175）。
+  const [subjectErrors, setSubjectErrors] = useState<Record<number, Exclude<SubjectDescriptionError, null>>>({});
   const guard = useSolicitationGuard();
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -474,13 +480,15 @@ export function PremiumRequestForm() {
     let added = false;
     updateGroups((prev) => {
       if (prev.flatMap((group) => group.videos).length >= maxPremiumVideos) return prev;
+      // 2本目以降は、フォーム内で並び順が最後の入力済みの値を初期値にする（本体 #1175 補足1）。
+      const inherited = inheritedSubjectDescription(prev.flatMap((group) => group.videos));
       return prev.map((group) => {
         if (group.key !== groupKey) return group;
         added = true;
         return {
           ...group,
           videos: [...group.videos, {
-            key, file: picked, race_time: "", wind_speed: "", body_condition: "",
+            key, file: picked, subject_description: inherited, race_time: "", wind_speed: "", body_condition: "",
             upload_status: "idle",
             upload_progress: { loaded: 0, total: picked.size, percent: 0 },
             public_id: null,
@@ -500,6 +508,7 @@ export function PremiumRequestForm() {
     const list = [{ field: "pb", value: pb }, { field: "goal_time", value: goalTime }];
     for (const group of groups) {
       list.push({ field: `${group.key}.title`, value: group.title }, { field: `${group.key}.focus_note`, value: group.focus_note });
+      for (const video of group.videos) list.push({ field: `${group.key}.${video.key}.subject_description`, value: video.subject_description });
       if (group.kind !== "race") continue;
       for (const video of group.videos) {
         for (const input of raceInputs()) list.push({ field: `${group.key}.${video.key}.${input.key}`, value: video[input.key] });
@@ -513,6 +522,7 @@ export function PremiumRequestForm() {
     if (!coach) { setError(L("このコーチは現在、プレミアムを受け付けていません")); return false; }
     if (!guard.allow(texts().map((t) => t.value).join("\n"))) return false;
     if (videos.length === 0) { setError(L("動画を1本以上追加してください")); return false; }
+    if (Object.keys(subjectProblems()).length > 0) { setError(L("動画の中でどの選手かを記入してください")); return false; }
     if (videos.length > maxPremiumVideos) { setError(L("動画は全部で{max}本までです", { max: maxPremiumVideos })); return false; }
     if (groups.some((g) => g.videos.length === 0)) { setError(L("動画が入っていないグループがあります。動画を入れるか、グループを外してください。")); return false; }
     const titles = groups.map((g) => g.title.trim() || premiumKindLabels[g.kind]);
@@ -523,8 +533,28 @@ export function PremiumRequestForm() {
     return true;
   }
 
+  // 動画ごとの「動画の中でどの選手か」を確かめる（本体 #1175）。誤りのある動画の key と誤り。
+  function subjectProblems(): Record<number, Exclude<SubjectDescriptionError, null>> {
+    const problems: Record<number, Exclude<SubjectDescriptionError, null>> = {};
+    for (const video of groupsRef.current.flatMap((group) => group.videos)) {
+      const problem = subjectDescriptionError(video.subject_description);
+      if (problem) problems[video.key] = problem;
+    }
+    return problems;
+  }
+
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // 1本でも「動画の中でどの選手か」が未入力・記号だけ・連絡先らしき文字列なら確定に進めず、その動画の欄に出す。
+    const problems = subjectProblems();
+    const firstProblem = Object.keys(problems)[0];
+    if (firstProblem !== undefined) {
+      setError("");
+      setSubjectErrors(problems);
+      const input = e.currentTarget.querySelector(`[data-subject-key="${firstProblem}"]`);
+      if (input instanceof HTMLElement) input.focus();
+      return;
+    }
     const contact = texts().find((t) => looksLikeContact(t.value));
     if (contact) {
       setError("");
@@ -608,7 +638,7 @@ export function PremiumRequestForm() {
         <PurchaseConfirm
           rows={premiumConfirmRows({
             priceYen, couponYen, eventLabel: coachEventLabels[event], coachName: coach.nickname ?? undefined, pb, goalTime,
-            groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length })),
+            groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, subjects: g.videos.map((v) => v.subject_description) })),
           })}
           confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
           onConfirm={() => void send()}
@@ -705,6 +735,33 @@ export function PremiumRequestForm() {
                             onClick={() => removeVideo(group.key, video.key)}>{L("外す")}</button>
                         </div>
                         <VideoUploadState video={video} disabled={pending} onRetry={() => retryUpload(video.key)} />
+                        {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直下・レース情報より上、全グループ種別で出す。 */}
+                        <div className="space-y-1">
+                          <label htmlFor={`premium-subject-${video.key}`} className="block text-xs font-semibold text-slate-300">
+                            {subjectDescriptionLabel()}<span className="ml-1 font-normal text-red-300">{L("必須")}</span>
+                          </label>
+                          <span id={`premium-subject-help-${video.key}`} className="block text-xs text-slate-400">{subjectDescriptionHelp()}</span>
+                          <Input
+                            id={`premium-subject-${video.key}`}
+                            name="subject_description"
+                            data-subject-key={video.key}
+                            value={video.subject_description}
+                            onChange={(e) => { updateVideo(group.key, video.key, { subject_description: e.target.value }); setSubjectErrors((prev) => { const next = { ...prev }; delete next[video.key]; return next; }); }}
+                            placeholder={subjectDescriptionPlaceholder()}
+                            maxLength={maxSubjectDescriptionChars}
+                            aria-required
+                            aria-invalid={subjectErrors[video.key] ? true : undefined}
+                            aria-describedby={`premium-subject-help-${video.key}`}
+                            disabled={pending}
+                          />
+                          <button type="button" disabled={pending} className={chip(video.subject_description === subjectDescriptionSoloText())}
+                            onClick={() => { updateVideo(group.key, video.key, { subject_description: subjectDescriptionSoloText() }); setSubjectErrors((prev) => { const next = { ...prev }; delete next[video.key]; return next; }); }}>
+                            {subjectDescriptionSoloText()}
+                          </button>
+                          {subjectErrors[video.key] ? (
+                            <span role="alert" className="block text-sm text-red-400">{subjectDescriptionErrorText(subjectErrors[video.key])}</span>
+                          ) : null}
+                        </div>
                         {group.kind === "race" ? raceInputs().map((input) => {
                           const field = `${group.key}.${video.key}.${input.key}`;
                           const common = {
