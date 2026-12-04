@@ -957,6 +957,25 @@ export type DemoCode = {
   used_by_nickname: string | null;
 };
 
+export type CoachInvite = {
+  code: string;
+  label: string;
+  name: string;
+  events?: CoachEvent[];
+  best_record?: string;
+  achievements?: string;
+  years?: number;
+  sns_urls?: string[];
+  hitokoto?: string;
+  photo_public_id?: string;
+  country_code: string;
+  desired_standard_price_yen?: number | null;
+  desired_premium_price_yen?: number | null;
+  created_at: string;
+  used_by: string | null;
+  used_at: string | null;
+};
+
 export type AdminCoachApplication = Omit<CoachApplication, "status"> & {
   profile_id: string;
   status: CoachStatus;

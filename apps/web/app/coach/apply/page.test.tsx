@@ -19,6 +19,9 @@ beforeEach(() => {
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
+// 招待コードのフォームも同じ画面に出るので、応募フォームは名前の入力欄で見分ける。
+const applyForm = () => [...container.querySelectorAll("form")].find((f) => f.querySelector('input[autocomplete="name"]'))!;
+const submitApplyForm = () => act(async () => applyForm().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
 it("名前を保存し、年数と公開説明文を外して専用の機能紹介へ案内する", async () => {
   apiFetch.mockResolvedValue({ application });
   await act(async () => root.render(<CoachApplyPage />));
@@ -31,7 +34,7 @@ it("名前を保存し、年数と公開説明文を外して専用の機能紹�
   expect(container.textContent).not.toContain("承認されると、ニックネーム");
   expect(container.textContent).toContain("成績や指導経験");
   expect(container.querySelector('a[href="/coach/about"]')?.getAttribute("data-replace")).toBe("true");
-  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await submitApplyForm();
   const submitted = apiFetch.mock.calls.find(([, options]) => options?.method === "POST");
   expect(JSON.parse(submitted![1].body)).toMatchObject({ name: "コーチの名前", sns_urls: ["@tracktalk.office", "https://example-club.jp/"], hitokoto: "よろしくお願いします" });
   expect(JSON.parse(submitted![1].body)).not.toHaveProperty("years");
@@ -58,7 +61,7 @@ it.each([
 ])("%sが未入力なら応募を送らない", async (field, value, message) => {
   apiFetch.mockResolvedValue({ application: { ...application, [field as string]: value } });
   await act(async () => root.render(<CoachApplyPage />));
-  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await submitApplyForm();
   expect(container.textContent).toContain(message);
   expect(apiFetch.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
 });
@@ -76,7 +79,7 @@ it("SNSやホームページが空なら応募を送らず、入力を案内す�
   apiFetch.mockResolvedValue({ application: { ...application, sns_urls: [] } });
   await act(async () => root.render(<CoachApplyPage />));
   expect(container.querySelector('textarea[required]')).not.toBeNull();
-  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await submitApplyForm();
   expect(container.textContent).toContain("SNS・ホームページを1件以上入力してください");
   expect(apiFetch.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
 });
@@ -90,7 +93,7 @@ it("希望価格の欄があり、入力した額を送る。未入力でも応�
   expect(inputs).toHaveLength(2);
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   const type = async (input: HTMLInputElement, value: string) => act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
-  const submit = () => act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  const submit = () => submitApplyForm();
 
   // 未入力でも応募できる（null で送る）。
   await submit();
@@ -119,7 +122,22 @@ it("希望価格に小数（1500.5）を入れると送らずに止める（本�
   const inputs = [...container.querySelectorAll("fieldset input")] as HTMLInputElement[];
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setter.call(inputs[0], "1500.5"); inputs[0].dispatchEvent(new Event("input", { bubbles: true })); });
-  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await submitApplyForm();
   expect(container.textContent).toContain("希望価格は500円以上の整数で入力してください");
   expect(apiFetch.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+});
+
+// 本体 #1188：応募がない状態では招待コードの節が出て、承認済みでは出ない。
+it("応募がない状態では招待コードの節が出る（本体 #1188）", async () => {
+  apiFetch.mockResolvedValue({ application: null });
+  await act(async () => root.render(<CoachApplyPage />));
+  expect(container.textContent).toContain("招待コードでコーチ登録");
+  expect(container.querySelector('input[aria-label="招待コード"]')).not.toBeNull();
+});
+
+it("承認済みでは招待コードの節が出ない（本体 #1188）", async () => {
+  apiFetch.mockResolvedValue({ application: { ...application, status: "approved" } });
+  await act(async () => root.render(<CoachApplyPage />));
+  expect(container.textContent).not.toContain("招待コードでコーチ登録");
+  expect(container.querySelector('input[aria-label="招待コード"]')).toBeNull();
 });

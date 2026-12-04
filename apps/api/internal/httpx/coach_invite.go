@@ -1,0 +1,297 @@
+package httpx
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+type coachInviteReq struct {
+	Label                   string   `json:"label"`
+	Name                    string   `json:"name"`
+	Events                  []string `json:"events"`
+	BestRecord              string   `json:"best_record"`
+	Achievements            string   `json:"achievements"`
+	Years                   *int     `json:"years"`
+	SnsUrls                 []string `json:"sns_urls"`
+	Hitokoto                string   `json:"hitokoto"`
+	PhotoPublicID           string   `json:"photo_public_id"`
+	CountryCode             string   `json:"country_code"`
+	DesiredStandardPriceYen *int64   `json:"desired_standard_price_yen"`
+	DesiredPremiumPriceYen  *int64   `json:"desired_premium_price_yen"`
+}
+
+func coachInviteJSON(i db.CoachInviteCode) map[string]any {
+	return map[string]any{
+		"code": i.Code, "label": i.Label, "name": i.Name, "events": i.Events,
+		"best_record": i.BestRecord, "achievements": i.Achievements, "years": i.Years,
+		"sns_urls": nonNilStrings(i.SnsUrls), "hitokoto": i.Hitokoto,
+		"photo_public_id": i.PhotoPublicID, "country_code": i.CountryCode,
+		"desired_standard_price_yen": i.DesiredStandardPriceYen,
+		"desired_premium_price_yen":  i.DesiredPremiumPriceYen,
+		"created_at":                 i.CreatedAt, "used_by": i.UsedBy, "used_at": i.UsedAt,
+	}
+}
+
+func validateCoachInvite(req *coachInviteReq) (map[string]string, []string, []string, string, map[string]*int64) {
+	fields := map[string]string{}
+	req.Label = strings.TrimSpace(req.Label)
+	req.Name = strings.TrimSpace(req.Name)
+	req.BestRecord = strings.TrimSpace(req.BestRecord)
+	req.Achievements = strings.TrimSpace(req.Achievements)
+	if utf8.RuneCountInString(req.Label) > 80 {
+		fields["label"] = "運営用メモは80文字以内で入力してください"
+	}
+	if e := coachPublicTextError("名前", req.Name, 80); e != "" {
+		fields["name"] = e
+	}
+	events, known := normalizeCoachEvents(req.Events)
+	if !known || len(events) == 0 {
+		fields["events"] = "担当種目を1つ以上選んでください"
+	}
+	if e := coachPublicTextError("記録", req.BestRecord, 200); e != "" {
+		fields["best_record"] = e
+	}
+	if e := coachPublicTextError("成績や指導経験", req.Achievements, 500); e != "" {
+		fields["achievements"] = e
+	}
+	sns, e := normalizeCoachSnsEntries(req.SnsUrls)
+	if e != "" {
+		fields["sns_urls"] = e
+	}
+	hitokoto, e := normalizeCoachHitokoto(req.Hitokoto)
+	if e != "" {
+		fields["hitokoto"] = e
+	}
+	if req.Years == nil {
+		zero := 0
+		req.Years = &zero
+	}
+	if *req.Years < 0 || *req.Years > 60 {
+		fields["years"] = "競技年数は0〜60年で入力してください"
+	}
+	req.CountryCode = strings.ToUpper(strings.TrimSpace(req.CountryCode))
+	if !coachCountryCodeRe.MatchString(req.CountryCode) {
+		fields["country_code"] = "国コードは英字2文字（例：JP、US）で入力してください"
+	}
+	wanted := map[string]*int64{
+		coachPlanStandard: parseCoachApplicationPrice(fields, "desired_standard_price_yen", req.DesiredStandardPriceYen),
+		coachPlanPremium:  parseCoachApplicationPrice(fields, "desired_premium_price_yen", req.DesiredPremiumPriceYen),
+	}
+	return fields, events, sns, hitokoto, wanted
+}
+
+func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var req coachInviteReq
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	fields, events, sns, hitokoto, _ := validateCoachInvite(&req)
+	id := strings.TrimSpace(req.PhotoPublicID)
+	if e := ImagePublicID(id); e != "" {
+		fields["photo_public_id"] = e
+	}
+	if len(fields) > 0 {
+		FieldError(w, fields)
+		return
+	}
+	if !s.uploadIssuedToMe(w, r, admin.ID, id, "photo_public_id", "写真") {
+		return
+	}
+	if err := s.cloud.ImageReady(r.Context(), id); err != nil {
+		s.purgeRejectedUpload(err, "image", id)
+		writeAssetReadyError(w, err, "写真")
+		return
+	}
+	used, err := s.q.CountUnusedCoachInvitesWithPhoto(r.Context(), id)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if used > 0 {
+		FieldError(w, map[string]string{"photo_public_id": "この写真は未使用の招待コードですでに使われています"})
+		return
+	}
+	for range 3 {
+		code, err := newDemoCode()
+		if err != nil {
+			Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
+			return
+		}
+		invite, err := s.q.CreateCoachInvite(r.Context(), db.CreateCoachInviteParams{
+			Code: code, Label: req.Label, Name: req.Name, Events: events, BestRecord: req.BestRecord,
+			Achievements: req.Achievements, Years: int16(*req.Years), SnsUrls: sns, Hitokoto: hitokoto,
+			PhotoPublicID: id, CountryCode: req.CountryCode, DesiredStandardPriceYen: int64ToInt32(req.DesiredStandardPriceYen),
+			DesiredPremiumPriceYen: int64ToInt32(req.DesiredPremiumPriceYen), CreatedBy: &admin.ID,
+		})
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			continue
+		}
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		JSON(w, http.StatusCreated, map[string]any{"invite": coachInviteJSON(invite)})
+		return
+	}
+	Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
+}
+
+func (s *Server) listCoachInvites(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	invites, err := s.q.ListCoachInvites(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if invites == nil {
+		invites = []db.ListCoachInvitesRow{}
+	}
+	JSON(w, http.StatusOK, map[string]any{"invites": invites})
+}
+
+func (s *Server) deleteCoachInvite(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	code := strings.ToUpper(strings.TrimSpace(chi.URLParam(r, "code")))
+	photo, err := s.q.DeleteUnusedCoachInvite(r.Context(), code)
+	if errors.Is(err, pgx.ErrNoRows) {
+		invite, getErr := s.q.GetCoachInvite(r.Context(), code)
+		if errors.Is(getErr, pgx.ErrNoRows) {
+			Error(w, http.StatusNotFound, "not_found", "招待コードが見つかりません")
+			return
+		}
+		if getErr != nil {
+			MapDBError(w, getErr)
+			return
+		}
+		if invite.UsedAt != nil {
+			Error(w, http.StatusConflict, "conflict", "使用済みのコードは削除できません")
+			return
+		}
+		MapDBError(w, err)
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	s.deleteUnusedMedia(r.Context(), postMedia{Images: []string{photo}})
+	JSON(w, http.StatusOK, map[string]any{"code": code, "deleted": true})
+}
+
+type coachInviteUseReq struct {
+	Code string `json:"code"`
+}
+
+func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.requireProfile(w, r)
+	if !ok {
+		return
+	}
+	var req coachInviteUseReq
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	code := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(req.Code), "-", ""))
+	if len(code) != 8 {
+		FieldError(w, map[string]string{"code": "招待コードは8文字です"})
+		return
+	}
+	var accepted db.CoachProfile
+	var oldPhoto *string
+	used := false
+	err := s.tx(r.Context(), func(q *db.Queries) error {
+		current, err := q.LockCoachProfile(r.Context(), p.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			current = db.CoachProfile{}
+		} else if err != nil {
+			return err
+		}
+		if current.Status == "approved" {
+			accepted = current
+			return nil
+		}
+		if current.Status == "suspended" || current.Status == "ended" {
+			return errCoachInviteUnavailable
+		}
+		invite, err := q.UseCoachInvite(r.Context(), db.UseCoachInviteParams{Code: code, UsedBy: &p.ID})
+		if err != nil {
+			return err
+		}
+		used = true
+		if current.PhotoPublicID != nil && *current.PhotoPublicID != invite.PhotoPublicID {
+			oldPhoto = current.PhotoPublicID
+		}
+		accepted, err = q.AcceptCoachInvite(r.Context(), db.AcceptCoachInviteParams{
+			ProfileID: p.ID, Events: invite.Events, BestRecord: invite.BestRecord, Achievements: invite.Achievements,
+			Years: invite.Years, SnsUrls: invite.SnsUrls, Hitokoto: invite.Hitokoto, Name: invite.Name,
+			PhotoPublicID: &invite.PhotoPublicID, CountryCode: invite.CountryCode,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// 書き直せる状態でない応募が残っていたら、コードを消費せず 409 にする。
+			return errCoachInviteUnavailable
+		}
+		if err != nil {
+			return err
+		}
+		return recordCoachApplicationPrices(r.Context(), q, p.ID, map[string]*int64{
+			coachPlanStandard: int32ToInt64(invite.DesiredStandardPriceYen), coachPlanPremium: int32ToInt64(invite.DesiredPremiumPriceYen),
+		})
+	})
+	if errors.Is(err, errCoachInviteUnavailable) {
+		Error(w, http.StatusConflict, "conflict", "このアカウントでは招待コードを使えません")
+		return
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		FieldError(w, map[string]string{"code": "この招待コードは使えません"})
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if used {
+		s.notifyCoachApproved(r.Context(), p.ID)
+		s.generateCoachProfileTranslationFor(r.Context(), p.ID)
+		s.notifyCoachApplication(r.Context(), p.ID.String(), accepted.Name, accepted.Tier, accepted.Events, accepted.AppliedAt)
+	}
+	if oldPhoto != nil {
+		s.deleteUnusedMedia(r.Context(), postMedia{Images: []string{*oldPhoto}})
+	}
+	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(accepted)})
+}
+
+var errCoachInviteUnavailable = errors.New("coach invite unavailable")
+
+func int32ToInt64(v *int32) *int64 {
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
+	return &n
+}
+
+func int64ToInt32(v *int64) *int32 {
+	if v == nil {
+		return nil
+	}
+	n := int32(*v)
+	return &n
+}
