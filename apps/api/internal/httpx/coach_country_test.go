@@ -161,7 +161,7 @@ func TestCoachCountryAndOnDuty(t *testing.T) {
 
 	// 状態は問わない：承認前の応募者にも設定できる。
 	pending := uuid.New()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, pending), coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, token(t, pending), coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/coaches/"+pending.String()+"/country", tadmin, map[string]any{"country_code": "KE"}); rec.Code != http.StatusOK {
@@ -193,7 +193,7 @@ func TestCoachCountryAndOnDuty(t *testing.T) {
 	}
 	app := coachApplicationBody()
 	app["country_code"] = "FR"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, uuid.New()), app); rec.Code != http.StatusBadRequest {
+	if rec := applyCoach(t, h, token(t, uuid.New()), app); rec.Code != http.StatusBadRequest {
 		t.Fatalf("application with country_code %d %s", rec.Code, rec.Body.String())
 	}
 	// 受付の切り替え（PATCH /coach/me）でも国は変わらず、応答にも設定値が出る。

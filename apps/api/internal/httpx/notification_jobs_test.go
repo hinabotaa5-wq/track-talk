@@ -208,7 +208,7 @@ func TestCoachRejectionNotificationRecoversIndependentlyOfIdentity(t *testing.T)
 	})
 	applicant := uuid.New()
 	applicantToken := token(t, applicant)
-	if rec := doJSON(t, h, "POST", "/v1/coach/applications", applicantToken, coachApplicationBody()); rec.Code != 200 {
+	if rec := applyCoach(t, h, applicantToken, coachApplicationBody()); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	subscribeNotificationTest(t, h, applicantToken, endpoint)
@@ -277,7 +277,7 @@ func TestCoachIdentityEndDuplicateJobsRecordOnce(t *testing.T) {
 	})
 	applicant := uuid.New()
 	applicantToken := token(t, applicant)
-	if rec := doJSON(t, h, "POST", "/v1/coach/applications", applicantToken, coachApplicationBody()); rec.Code != 200 {
+	if rec := applyCoach(t, h, applicantToken, coachApplicationBody()); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	admin := adminToken(t, h)
@@ -318,7 +318,7 @@ func TestCoachIdentityEndConflictFinishesWithoutRetry(t *testing.T) {
 	})
 	applicant := uuid.New()
 	applicantToken := token(t, applicant)
-	if rec := doJSON(t, h, "POST", "/v1/coach/applications", applicantToken, coachApplicationBody()); rec.Code != 200 {
+	if rec := applyCoach(t, h, applicantToken, coachApplicationBody()); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	admin := adminToken(t, h)
@@ -353,7 +353,7 @@ func TestCoachIdentityEndGuardSkipsReapprovedCoach(t *testing.T) {
 	})
 	applicant := uuid.New()
 	applicantToken := token(t, applicant)
-	if rec := doJSON(t, h, "POST", "/v1/coach/applications", applicantToken, coachApplicationBody()); rec.Code != 200 {
+	if rec := applyCoach(t, h, applicantToken, coachApplicationBody()); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	admin := adminToken(t, h)
@@ -387,7 +387,7 @@ func TestCoachIdentityEndSkippedWhenVaultUnconfigured(t *testing.T) {
 	})
 	applicant := uuid.New()
 	applicantToken := token(t, applicant)
-	if rec := doJSON(t, h, "POST", "/v1/coach/applications", applicantToken, coachApplicationBody()); rec.Code != 200 {
+	if rec := applyCoach(t, h, applicantToken, coachApplicationBody()); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	admin := adminToken(t, h)
@@ -408,7 +408,7 @@ func TestCoachDutySaveFailureSendsOnlyConnectionTest(t *testing.T) {
 	h := setupConfig(t, configurePush)
 	coach := uuid.New()
 	coachToken := token(t, coach)
-	if rec := doJSON(t, h, "POST", "/v1/coach/applications", coachToken, coachApplicationBody()); rec.Code != 200 {
+	if rec := applyCoach(t, h, coachToken, coachApplicationBody()); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	withCoachPhoto(t, coach)
@@ -458,7 +458,7 @@ func TestReviewResubmissionNotificationMatchesPushSettingsAndDestination(t *test
 			admin := adminToken(t, h)
 			coach := uuid.New()
 			coachToken := token(t, coach)
-			if rec := doJSON(t, h, "POST", "/v1/coach/applications", coachToken, coachApplicationBody()); rec.Code != 200 {
+			if rec := applyCoach(t, h, coachToken, coachApplicationBody()); rec.Code != 200 {
 				t.Fatal(rec.Body.String())
 			}
 			withCoachPhoto(t, coach)

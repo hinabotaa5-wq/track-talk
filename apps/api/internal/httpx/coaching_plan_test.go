@@ -33,7 +33,7 @@ func TestCoachingPlans(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/me/plans", tc, planBody()); rec.Code != http.StatusForbidden {
 		t.Fatalf("not coach %d", rec.Code)
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	withCoachPhoto(t, coach)
@@ -152,7 +152,7 @@ func TestCoachingPlans(t *testing.T) {
 	// 他のコーチのプランは直せない。
 	other := uuid.New()
 	to := token(t, other)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", to, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, to, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply other %d", rec.Code)
 	}
 	withCoachPhoto(t, other)
@@ -175,7 +175,7 @@ func TestCoachingPlanLimitUnderConcurrency(t *testing.T) {
 	h := setup(t)
 	coach := uuid.New()
 	tc := token(t, coach)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	withCoachPhoto(t, coach)

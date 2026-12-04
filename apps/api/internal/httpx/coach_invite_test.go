@@ -106,7 +106,7 @@ func inviteUsedAt(t *testing.T, code string) (used bool) {
 
 func approveApplicant(t *testing.T, h http.Handler, adminTok string, id uuid.UUID, tok string) {
 	t.Helper()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, id)
@@ -255,7 +255,7 @@ func TestCoachInviteOverwritesPending(t *testing.T) {
 	tadmin := adminToken(t, h)
 	user := uuid.New()
 	tu := token(t, user)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tu, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tu, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	oldPhoto := "track-talk/" + uuid.NewString()
@@ -285,7 +285,7 @@ func TestCoachInviteOverwritesRejectedAndWithdrawn(t *testing.T) {
 
 	rejected := uuid.New()
 	tr := token(t, rejected)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tr, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tr, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+rejected.String()+"/reject", tadmin, nil); rec.Code != http.StatusOK {
@@ -298,7 +298,7 @@ func TestCoachInviteOverwritesRejectedAndWithdrawn(t *testing.T) {
 
 	withdrawn := uuid.New()
 	tw := token(t, withdrawn)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tw, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tw, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/me/withdraw", tw, map[string]any{"confirm": "コーチをやめる"}); rec.Code != http.StatusOK {

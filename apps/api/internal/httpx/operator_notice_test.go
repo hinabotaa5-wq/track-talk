@@ -50,64 +50,19 @@ func captureOperatorLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// コーチ応募の新規・書き直し・出し直しで各1通、宛先・件名・本文項目が仕様どおりで、実績文を含まない。
-func TestCoachApplicationNotifiesOperator(t *testing.T) {
+// コーチの自力応募は閉じた（本体 #1202）。POST /v1/coach/applications は 409 を返し、運営者通知も送らない。
+func TestCoachApplicationClosedSendsNoOperatorNotice(t *testing.T) {
 	h := setup(t)
 	applicant := uuid.New()
 	ta := token(t, applicant)
 	before := operatorMailCount()
 
 	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody())
-	if rec.Code != http.StatusOK {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"coach_applications_closed"`) {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
-	if got := operatorMailCount() - before; got != 1 {
-		t.Fatalf("mails after apply = %d, want 1", got)
-	}
-	m := lastOperatorMail(t)
-	if m.Subject != "コーチ応募がありました" {
-		t.Fatalf("subject %q", m.Subject)
-	}
-	for _, want := range []string{"テストコーチ", "coach", "110mh", "JST", "/admin"} {
-		if !strings.Contains(m.Text, want) {
-			t.Fatalf("mail missing %q: %q", want, m.Text)
-		}
-	}
-	for _, leak := range []string{"インターハイ 100m 準決勝", "100m 10秒95（2025年）"} {
-		if strings.Contains(m.Text, leak) {
-			t.Fatalf("mail contains application prose %q: %q", leak, m.Text)
-		}
-	}
-
-	// 審査待ち中の書き直しでも保存のたびに1通。
-	edit := coachApplicationBody()
-	edit["years"] = 9
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, edit); rec.Code != http.StatusOK {
-		t.Fatalf("edit %d %s", rec.Code, rec.Body.String())
-	}
-	if got := operatorMailCount() - before; got != 2 {
-		t.Fatalf("mails after edit = %d, want 2", got)
-	}
-
-	// 見送り後の出し直しでも保存のたびに1通。
-	admin := uuid.New()
-	tadmin := token(t, admin)
-	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tadmin, nil); rec.Code != http.StatusOK {
-		t.Fatalf("admin me %d %s", rec.Code, rec.Body.String())
-	}
-	setAdmin(t, admin)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+applicant.String()+"/reject", tadmin, nil); rec.Code != http.StatusOK {
-		t.Fatalf("reject %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody()); rec.Code != http.StatusOK {
-		t.Fatalf("reapply %d %s", rec.Code, rec.Body.String())
-	}
-	if got := operatorMailCount() - before; got != 3 {
-		t.Fatalf("mails after reapply = %d, want 3", got)
-	}
-	m = lastOperatorMail(t)
-	if m.Subject != "コーチ応募がありました" {
-		t.Fatalf("reapply subject %q", m.Subject)
+	if got := operatorMailCount() - before; got != 0 {
+		t.Fatalf("mails after closed apply = %d, want 0", got)
 	}
 }
 
@@ -194,7 +149,7 @@ func TestOperatorNoticeFailureKeepsSaveWithoutLeak(t *testing.T) {
 		ta := token(t, applicant)
 		apply := coachApplicationBody()
 		apply["achievements"] = achievements
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, apply); rec.Code != http.StatusOK {
+		if rec := applyCoach(t, h, ta, apply); rec.Code != http.StatusOK {
 			t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 		}
 		user := uuid.New()

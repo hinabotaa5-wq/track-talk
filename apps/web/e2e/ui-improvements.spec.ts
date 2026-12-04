@@ -143,17 +143,17 @@ test("リールの詳細は中央に小さく表示する", async ({ page }) => 
   expect(mobile!.x + mobile!.width).toBeLessThanOrEqual(320);
 });
 
-test("コーチ画面はハブを出さず、準備中は応募だけを案内する", async ({ page }) => {
+test("コーチ画面はハブを出さず、準備中は招待コードでの登録だけを案内する", async ({ page }) => {
   // 本体 #641：旧ハブ（3つの入口カード）は廃止し、/coaching は一覧か準備中だけを出す。
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/coaching");
   await expect(page.getByRole("navigation", { name: "コーチングのプランを選ぶ" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "ただいま準備中です" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "コーチに応募する", exact: true })).toHaveAttribute("href", "/coach/apply");
+  await expect(page.getByRole("link", { name: "招待コードを入力する", exact: true })).toHaveAttribute("href", "/coach");
   await expect(page.getByRole("navigation", { name: "メイン", exact: true }).getByRole("link", { name: "コーチ", exact: true })).toHaveAttribute("aria-current", "page");
   await page.screenshot({ path: test.info().outputPath("coaching-recruitment.png") });
-  await page.getByRole("link", { name: "コーチに応募する", exact: true }).click();
-  await expect(page).toHaveURL(/\/login\?next=%2Fcoach%2Fapply$/);
+  await page.getByRole("link", { name: "招待コードを入力する", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?next=%2Fcoach$/);
   await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
 });
 
@@ -165,7 +165,7 @@ test("募集のみの間は直接URLでも準備中を案内し、コーチタ�
     await expect(page.getByRole("heading", { name: "ただいま準備中です" })).toBeVisible();
     await expect(page.getByRole("button", { name: "購入する" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "メイン", exact: true }).getByRole("link", { name: "コーチ", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("link", { name: "コーチに応募する", exact: true })).toHaveAttribute("href", "/coach/apply");
+    await expect(page.getByRole("link", { name: "招待コードを入力する", exact: true })).toHaveAttribute("href", "/coach");
   }
 });
 

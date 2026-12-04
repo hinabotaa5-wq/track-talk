@@ -100,7 +100,7 @@ func TestDeletingAPostKeepsACoachPhoto(t *testing.T) {
 
 	h := setup(t)
 	tc := token(t, uuid.New())
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	photo := "track-talk/" + uuid.NewString()

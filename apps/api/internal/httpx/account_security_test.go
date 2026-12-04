@@ -79,7 +79,7 @@ func TestStaffMFARequiredForAdminOnly(t *testing.T) {
 
 	coach := uuid.New()
 	coach1, coach2 := tokenWithAAL(t, coach, "aal1"), tokenWithAAL(t, coach, "aal2")
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", coach1, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, coach1, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	// 審査待ちのうちはコーチの操作ができないので、二段階認証も求めない。
@@ -136,7 +136,7 @@ func TestStaffMFANotRequiredWhenOff(t *testing.T) {
 
 	coach := uuid.New()
 	tc := tokenWithAAL(t, coach, "aal1")
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, coach)
@@ -230,7 +230,7 @@ func TestMFAEnrolledCoachUnchanged(t *testing.T) {
 	}
 	meMFARequired(t, h, tokenWithAAL(t, admin, "aal2"))
 	setAdmin(t, admin)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", coach2, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, coach2, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, coach)

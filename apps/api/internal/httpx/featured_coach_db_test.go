@@ -161,7 +161,7 @@ func TestFeaturedPreservedAcrossWrites(t *testing.T) {
 	tadmin := adminToken(t, h)
 	id := uuid.New()
 	tok := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	url := "/v1/admin/coaching/coaches/" + id.String() + "/featured"
@@ -169,7 +169,7 @@ func TestFeaturedPreservedAcrossWrites(t *testing.T) {
 		t.Fatalf("set %d %s", rec.Code, rec.Body.String())
 	}
 	// 審査待ちの再応募（SubmitCoachApplication の書き直し）で消えない。
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("reapply %d %s", rec.Code, rec.Body.String())
 	}
 	if isF, order := storedFeatured(t, id); !isF || order == nil || *order != 2 {

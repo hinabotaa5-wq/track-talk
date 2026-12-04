@@ -19,6 +19,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // コーチの担当種目。アプリ内の種目(appEvents)と同じ。並びは画面に出す順。
@@ -337,15 +338,37 @@ func normalizeCoachHitokoto(raw string) (string, string) {
 	return v, ""
 }
 
+// coachSelfApplicationsOpen は、プロフィールを入力する自力応募を受け付けるかどうか。
+// コーチ登録は招待コード（POST /v1/coach/invite）だけにしたので閉じている（本体 #1202、運営者決定 2026-12-04）。
+const coachSelfApplicationsOpen = false
+
+// submitCoachApplication は、自力応募の受け口。本体 #1202 で閉じ、ログイン済みなら検証や DB 書き込みの前に 409 を返す。
+// 旧クライアントに 404 ではなく明示的な理由を返すため、ルートは残す。
 func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireProfile(w, r)
 	if !ok {
 		return
 	}
+	if !coachSelfApplicationsOpen {
+		Error(w, http.StatusConflict, "coach_applications_closed", "コーチの応募は招待コードからのみ受け付けています")
+		return
+	}
+	c, ok := saveCoachApplication(w, r, s.pool, p.ID)
+	if !ok {
+		return
+	}
+	s.notifyCoachApplication(r.Context(), p.ID.String(), c.Name, c.Tier, c.Events, c.AppliedAt)
+	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+}
+
+// saveCoachApplication は、自力応募の従来の検証と保存。本体 #1202 で入口を閉じたので本番からは到達しないが、
+// 再開に備えて削除しない。テストはこれでコーチの応募（pending）を作る（export_test.go）。
+// 失敗したら応答を書いて false を返す。
+func saveCoachApplication(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, profileID uuid.UUID) (db.CoachProfile, bool) {
 	var req coachApplicationReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return
+		return db.CoachProfile{}, false
 	}
 	name := ""
 	if req.Name != nil {
@@ -395,13 +418,14 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 	}
 	if len(fields) > 0 {
 		FieldError(w, fields)
-		return
+		return db.CoachProfile{}, false
 	}
 	var c db.CoachProfile
-	err := s.tx(r.Context(), func(q *db.Queries) error {
+	err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
 		var err error
 		c, err = q.SubmitCoachApplication(r.Context(), db.SubmitCoachApplicationParams{
-			ProfileID:         p.ID,
+			ProfileID:         profileID,
 			Name:              name,
 			Tier:              req.Tier,
 			Events:            events,
@@ -416,18 +440,17 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 			return err
 		}
 		// 希望価格は承認待ちの価格申請として残し、運営の価格申請の一覧で承認する。
-		return recordCoachApplicationPrices(r.Context(), q, p.ID, wantedPrices)
+		return recordCoachApplicationPrices(r.Context(), q, profileID, wantedPrices)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusConflict, "conflict", "審査が済んでいるため、応募内容は変えられません")
-		return
+		return db.CoachProfile{}, false
 	}
 	if err != nil {
 		MapDBError(w, err)
-		return
+		return db.CoachProfile{}, false
 	}
-	s.notifyCoachApplication(r.Context(), p.ID.String(), c.Name, c.Tier, c.Events, c.AppliedAt)
-	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+	return c, true
 }
 
 type coachProfileUpdateReq struct {

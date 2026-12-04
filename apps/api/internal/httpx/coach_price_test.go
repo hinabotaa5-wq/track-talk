@@ -379,13 +379,13 @@ func TestCoachApplicationDesiredPrice(t *testing.T) {
 	ta := token(t, applicant)
 	body := coachApplicationBody()
 	body["desired_standard_price_yen"] = 499
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body); rec.Code != http.StatusUnprocessableEntity ||
+	if rec := applyCoach(t, h, ta, body); rec.Code != http.StatusUnprocessableEntity ||
 		!strings.Contains(rec.Body.String(), "desired_standard_price_yen") {
 		t.Fatalf("499 desired %d %s", rec.Code, rec.Body.String())
 	}
 	body["desired_standard_price_yen"] = 1500
 	body["desired_premium_price_yen"] = 20000
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, ta, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	rec := doJSON(t, h, http.MethodGet, "/v1/admin/coach-applications?status=pending&per_page=100", admin, nil)
@@ -421,7 +421,7 @@ func TestCoachApplicationDesiredPrice(t *testing.T) {
 	// 応募の書き直しで希望価格を変えると、同じ承認待ちの1件を書き換える。
 	body["desired_standard_price_yen"] = 1600
 	delete(body, "desired_premium_price_yen")
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, ta, body); rec.Code != http.StatusOK {
 		t.Fatalf("reapply %d %s", rec.Code, rec.Body.String())
 	}
 	var n, price int

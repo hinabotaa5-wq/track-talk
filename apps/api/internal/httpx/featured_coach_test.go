@@ -95,7 +95,7 @@ func TestFeaturedCoachNotPublicEligibleStaysHidden(t *testing.T) {
 	admin := adminToken(t, h)
 	// 応募しただけで承認されていないコーチを特集に指定する。
 	pending := uuid.New()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, pending), coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, token(t, pending), coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	setFeaturedForTest(t, pending, 1)

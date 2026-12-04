@@ -185,6 +185,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/me/notifications/{id}/read", s.markNotificationRead)
 			// コーチの応募は提供前の準備にも使うので閉じない。応募の状態は /coach/me で読み、
 			// 顔写真は審査に必要なので応募の一部分として開けておく。
+			// 自力応募（POST /coach/applications）は本体 #1202 で 409 を返すようにした。登録は招待コード（/coach/invite）だけ。
 			r.Get("/coach/me", s.coachMe)
 			r.Post("/coach/applications", s.submitCoachApplication)
 			r.Post("/coach/invite", s.useCoachInvite)
