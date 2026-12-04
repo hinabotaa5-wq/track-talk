@@ -15,7 +15,7 @@ import (
 )
 
 func documentVersions() map[string]string {
-	return map[string]string{"terms": "terms-2026-12-04", "guidelines": "guidelines-2026-11-25", "privacy": "privacy-2026-11-27"}
+	return map[string]string{"terms": "terms-2026-12-05", "guidelines": "guidelines-2026-12-05", "privacy": "privacy-2026-12-05"}
 }
 
 func TestDocumentConsentHistoryAndGate(t *testing.T) {
@@ -37,9 +37,9 @@ func TestDocumentConsentHistoryAndGate(t *testing.T) {
 	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents", "", map[string]any{"versions": documentVersions()}); rec.Code != 401 {
 		t.Fatal(rec.Code)
 	}
-	for _, key := range []string{"terms", "guidelines", "privacy"} {
+	for key, oldVersion := range map[string]string{"terms": "terms-2026-12-04", "guidelines": "guidelines-2026-11-25", "privacy": "privacy-2026-11-27"} {
 		versions := documentVersions()
-		versions[key] = "old"
+		versions[key] = oldVersion
 		if rec := doJSON(t, h, "POST", "/v1/me/consents/documents", tok, map[string]any{"versions": versions}); rec.Code != 409 {
 			t.Fatalf("old %s: %d", key, rec.Code)
 		}
@@ -64,7 +64,7 @@ func TestDocumentConsentHistoryAndGate(t *testing.T) {
 	}
 	execSQLArgs(t, `DELETE FROM document_consents WHERE user_id=$1 AND document='privacy'`, id)
 	check(false)
-	execSQLArgs(t, `INSERT INTO document_consents(user_id,document,version) VALUES($1,'privacy','privacy-2000-01-01')`, id)
+	execSQLArgs(t, `INSERT INTO document_consents(user_id,document,version) VALUES($1,'privacy','privacy-2026-11-27')`, id)
 	check(false)
 	// Historical versions stay present when a new version is accepted.
 	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents", tok, map[string]any{"versions": documentVersions()}); rec.Code != 204 {
