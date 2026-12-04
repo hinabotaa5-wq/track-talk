@@ -203,3 +203,77 @@ it("D1/D2: 感想ページは履歴や送信状態によらずコーチ一覧へ
     expect(back).not.toHaveBeenCalled();
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
+
+it("プロフィールからコーチ画面へ戻った後は、次の戻るでコーチタブへ進む", async () => {
+  replace.mockReset();
+  back.mockReset();
+  replace.mockImplementation((href: string) => window.history.replaceState({}, "", href));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const render = async (path: string) => {
+    pathname = path;
+    await act(async () => root.render(<Header />));
+  };
+  const clickBack = () => act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="戻る"]')!.click());
+
+  window.history.replaceState({}, "", "/coaching");
+  try {
+    await render("/coaching");
+    window.history.pushState({}, "", "/coach");
+    await render("/coach");
+    window.history.pushState({}, "", "/coach/profile");
+    await render("/coach/profile");
+
+    await clickBack();
+    expect(window.location.pathname).toBe("/coach");
+    await render("/coach");
+    await clickBack();
+
+    expect(back).not.toHaveBeenCalled();
+    expect(replace.mock.calls).toEqual([["/coach"], ["/coaching"]]);
+    expect(window.location.pathname).toBe("/coaching");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it.each([
+  { name: "コーチ画面が3件続く場合", start: "/coaching", entries: ["/coach", "/coach", "/coach"], usesBack: false },
+  { name: "マイページから開いた場合", start: "/me", entries: ["/coach"], usesBack: true },
+  { name: "直接開いた場合", start: "/coach", entries: [], usesBack: false },
+])("コーチ画面の戻る（$name）", async ({ start, entries, usesBack }) => {
+  replace.mockReset();
+  back.mockReset();
+  replace.mockImplementation((href: string) => window.history.replaceState({}, "", href));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const render = async (path: string) => {
+    pathname = path;
+    await act(async () => root.render(<Header />));
+  };
+
+  window.history.replaceState({}, "", start);
+  try {
+    await render(start);
+    for (const entry of entries) {
+      window.history.pushState({}, "", entry);
+      await render(entry);
+    }
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="戻る"]')!.click());
+
+    if (usesBack) {
+      expect(back).toHaveBeenCalledOnce();
+      expect(replace).not.toHaveBeenCalled();
+    } else {
+      expect(back).not.toHaveBeenCalled();
+      expect(replace.mock.calls).toEqual([["/coaching"]]);
+      expect(window.location.pathname).toBe("/coaching");
+    }
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});

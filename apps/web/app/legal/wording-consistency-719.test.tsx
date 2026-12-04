@@ -39,7 +39,7 @@ it("SNS欄は、アカウント名またはURLを1〜3件（各300文字以内�
   for (const html of [renderToStaticMarkup(<GuideView />), renderToStaticMarkup(<CoachAboutView />)]) {
     expect(html).not.toContain("SNSのアカウント名またはSNS・所属チームのホームページのURL");
   }
-  expect(renderToStaticMarkup(<GuidelinesView />)).toContain("確認できるSNSのアカウント名またはSNS・所属チームのホームページのURL（1〜3件）を提出してください。");
+  expect(renderToStaticMarkup(<GuidelinesView />)).toContain("コーチの登録は招待制です。プロフィールは運営が用意します。名前、担当種目、記録、成績や指導経験、顔写真、SNSの内容が事実と違うときは、運営に知らせてください。登録後は、コーチ画面から自分で直すこともできます。");
   expect(renderToStaticMarkup(<CoachPrivacyPage />)).toContain("1 to 3 entries for your social media account names or the URLs of your social media or team website (up to 300 characters each)");
 });
 

@@ -19,15 +19,15 @@ import { ReferralBanner } from "../coaches/referral-banner";
 
 // コーチタブの特集ページ（本体 #985、表示の手直しは #991）。特集モードの間、/coaching の一覧の代わりに出す。特集の指定は API の DB が正本（本体 #1193）。
 // 名前・写真・記録・種目・紹介文・実績・SNS はプロフィールデータから出し、コードに個人の固定文言を書かない。
-// 固定の文は見出し文・流れ（スタンダード／プレミアムの各3ステップ）・得られるもの・固定 CTA だけ（すべて L() でキー化）。
-// 並び（本体 #1054、#1204）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて → スタンダードの流れ → プレミアムの流れ
+// 固定の文は見出し文・得られるもの・固定 CTA だけ（すべて L() でキー化）。
+// 並び（本体 #1054、#1204、#1222）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチについて
 // → このコーチの添削で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
 // コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
 // 特集コーチは複数にできる（本体 #1063。並びは featured-coaches.ts が API から取る）。
 // 2人以上表示できるときは、プロフィール（写真〜SNS）だけを横スライドで切り替え、写真の上にドットで現在位置を出す。
-// 流れの3ステップはページに1組だけ。固定 CTA（価格）は表示中のコーチに連動する。
+// 固定 CTA（価格）は表示中のコーチに連動する。
 // 初期表示は1時間ごとに交代する（本体 #1169）。特集の並びを基準に、エポック時の時間バケットの数だけ左へ回した並びで出す。
 // 並びは取得完了時に1回だけ決め、開いている間は変えない。前回の表示は覚えない。
 // 公開されていない（404）コーチはスライドから外す。1人だけのときはスライドもドットも出さず、従来の表示と同じ。
@@ -152,16 +152,6 @@ function FeaturedContent({ result }: { result: Loaded }) {
         <CoachSlides coaches={coaches} current={current} onChange={setIndex} />
       )}
 
-      <FeaturedSteps
-        testID="featured-steps"
-        heading={L("スタンダード")}
-        steps={[L("動画を1本送るだけ"), L("コーチが動画を見て回答"), L("24時間以内に返却")]}
-      />
-      <FeaturedSteps
-        testID="featured-premium-steps"
-        heading={L("プレミアム")}
-        steps={[L("テーマごとに動画を送るだけ（最大6本まで）"), L("コーチがまとめて見て診断"), L("24時間以内に回答とまとめを返却")]}
-      />
       <FeaturedOfferItems />
 
       <div data-testid="featured-cta" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -187,37 +177,28 @@ function FeaturedContent({ result }: { result: Loaded }) {
   );
 }
 
-// 流れの3ステップ（本体 #1054）。スタンダードとプレミアムで同じ3列の見た目にし、どちらの流れか小見出しで示す。
-function FeaturedSteps({ testID, heading, steps }: { testID: string; heading: string; steps: string[] }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="text-sm font-bold text-slate-100">{heading}</h2>
-      <ol data-testid={testID} className="grid grid-cols-3 gap-2 text-center text-xs">
-        {steps.map((step, i) => (
-          <li key={i} className="rounded-xl border border-white/15 bg-white/5 p-2">
-            <span className="block text-base font-bold text-blue-300">{i + 1}</span>
-            {step}
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-// このコーチの添削で得られるもの（本体 #1204）。流れの下に、スライドの外に1組だけ置く。
+// このコーチの添削で得られるもの（本体 #1204）。プロフィールの後に、スライドの外に1組だけ置く。
 // タイトルだけをプラン別に出す（説明文・価格は書かない）。スタンダードのチップの見た目はコーチ詳細の CoachOfferItems に揃える。
 // スタンダード：固定4項目だけ。コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。
-// プレミアム：返却形式（グループごとの自由記入＋まとめ、lib/premium.ts）どおりの2つだけで、固定4項目は並べない（提供しない内容になるため）。
+// プレミアム：動画6本・コメント・全体のまとめを、運営者指定の3タイトルで表示する（#1224）。
 // プレミアムのチップは固定 CTA のプレミアムボタン（本体 #1088）と同じ黒×金にして、スタンダードより濃く見せる（2026-12-05 運営者指示）。
-// プレミアム価格の有無・受付停止中でも、流れと同じく常に出す。見本動画は出さない。
+// プレミアム価格の有無・受付停止中でも常に出す。見本動画は出さない。
 const standardOfferChipClass = "max-w-full break-words rounded-lg border border-white/30 bg-white/5 px-3 py-1.5 text-slate-100";
 const premiumOfferChipClass = "max-w-full break-words rounded-lg border border-[#C9A227] bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)] px-3 py-1.5 font-semibold tracking-[0.04em] text-[#E8C766] shadow-[inset_0_1px_0_rgba(255,215,120,0.45),0_2px_8px_rgba(0,0,0,0.35)]";
 function FeaturedOfferItems() {
   const id = useId();
   const plans = [
     { key: "standard", heading: L("スタンダード"), titles: fixedOfferTitles(), chipClass: standardOfferChipClass },
-    { key: "premium", heading: L("プレミアム"), titles: [L("グループごとの回答"), L("全体のまとめ")], chipClass: premiumOfferChipClass },
+    {
+      key: "premium",
+      heading: L("プレミアム"),
+      titles: [
+        L("動画6本を見てもらえる"),
+        L("レース・スタート・後半・練習内容のコメント"),
+        L("全体のまとめ"),
+      ],
+      chipClass: premiumOfferChipClass,
+    },
   ];
   return (
     <section data-testid="featured-offer-items" aria-labelledby={id} className="space-y-3 text-sm">

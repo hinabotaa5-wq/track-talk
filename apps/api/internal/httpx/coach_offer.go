@@ -186,6 +186,8 @@ func (s *Server) myCoachOffers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w, read := s.coachingReadOnSuccess(w, r, p.ID, "coach", nil, "/coach/price")
+	defer read()
 	s.writeMyCoachOffers(w, r, p.ID)
 }
 

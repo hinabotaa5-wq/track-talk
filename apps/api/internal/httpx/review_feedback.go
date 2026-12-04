@@ -100,6 +100,8 @@ func (s *Server) listCoachFeedback(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		out = append(out, item{ID: row.ID, Body: row.Body})
 	}
+	w, read := s.coachingReadOnSuccess(w, r, p.ID, "coach", nil, "/coach/feedback")
+	defer read()
 	JSON(w, http.StatusOK, map[string]any{"feedbacks": out})
 }
 

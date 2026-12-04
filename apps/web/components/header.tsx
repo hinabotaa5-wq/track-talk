@@ -64,9 +64,13 @@ export function Header() {
       else if (pathname === "/coach/apply") router.replace("/coach");
       else if (pathname === "/coach/about") router.replace("/coach/apply");
       else if (isCoachChildPage(pathname)) router.replace("/coach");
-      // 返却済みの依頼詳細など、コーチの子画面の履歴エントリへは戻らず、フォールバック（コーチ画面→コーチタブ）へ進む。
-      else if (history.current?.canGoBack(!!session) && !isCoachChildPage(history.current.previousPath() ?? "")) router.back();
-      else router.replace(headerBackFallback(pathname));
+      else {
+        const previousPath = history.current?.previousPath() ?? "";
+        // 返却済みの依頼詳細や、子画面から戻ったときに重複した /coach へは戻らない。
+        const repeatsCoachDashboard = pathname === "/coach" && previousPath === "/coach";
+        if (history.current?.canGoBack(!!session) && !isCoachChildPage(previousPath) && !repeatsCoachDashboard) router.back();
+        else router.replace(headerBackFallback(pathname));
+      }
     };
     if (!confirmLeave(go)) go();
   }
