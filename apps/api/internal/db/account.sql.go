@@ -189,6 +189,22 @@ func (q *Queries) ListAccountMedia(ctx context.Context, userID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const releaseCommentReplyTosForUser = `-- name: ReleaseCommentReplyTosForUser :exec
+UPDATE comments
+SET reply_to_id = NULL
+WHERE reply_to_id IN (
+    SELECT c.id
+    FROM comments c
+    WHERE c.author_id = $1
+       OR c.post_id IN (SELECT id FROM posts WHERE author_id = $1)
+)
+`
+
+func (q *Queries) ReleaseCommentReplyTosForUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, releaseCommentReplyTosForUser, userID)
+	return err
+}
+
 const releaseCommentThreadsForUser = `-- name: ReleaseCommentThreadsForUser :exec
 UPDATE comments
 SET parent_id = NULL

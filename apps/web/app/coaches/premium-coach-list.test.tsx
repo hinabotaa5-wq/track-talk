@@ -8,6 +8,13 @@ import type { PublicCoach } from "@/lib/types";
 import { PremiumCoachList } from "./premium-coach-list";
 
 // プレミアムタブの一覧カードの「本人確認済み」バッジ（本体 #1155）。確認済みのコーチにだけ出す。
+// #1199 で小さなピルに変え、表示フラグが "1" になるまで全員分出さない。
+// 本人確認表示のフラグ（本体 #1199）は環境変数の生の値で持ち、本物の flagEnabled で読む（未設定＝undefined）。
+const flags = { identityEnv: undefined as string | undefined };
+vi.mock("@/lib/features", async (original) => {
+  const real = await original<typeof import("@/lib/features")>();
+  return { ...real, get identityVerifiedDisplayEnabled() { return real.flagEnabled(flags.identityEnv); } };
+});
 const apiFetch = vi.fn();
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
@@ -25,16 +32,29 @@ beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   apiFetch.mockReset();
+  flags.identityEnv = undefined;
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
 
-it("確認済み（stripe・wise）のコーチにだけ、受付状態の下・価格の上に「本人確認済み」を出す", async () => {
-  apiFetch.mockResolvedValue({ coaches: [
-    { ...coach, identity_verifier: "stripe" },
-    { ...coach, id: "coach-2", identity_verifier: "wise", on_duty: false },
-    { ...coach, id: "coach-3", identity_verifier: null },
-    { ...coach, id: "coach-4" },
-  ] });
+const premiumCoaches = [
+  { ...coach, identity_verifier: "stripe" as const },
+  { ...coach, id: "coach-2", identity_verifier: "wise" as const, on_duty: false },
+  { ...coach, id: "coach-3", identity_verifier: null },
+  { ...coach, id: "coach-4" },
+];
+
+it.each([["未設定", undefined], ["\"0\"", "0"]] as const)("フラグ%s：誰にも「本人確認済み」を出さない", async (_, env) => {
+  flags.identityEnv = env;
+  apiFetch.mockResolvedValue({ coaches: premiumCoaches });
+  await act(async () => root.render(<PremiumCoachList />));
+  expect(container.querySelectorAll('[data-testid="premium-coach-list"] > li')).toHaveLength(4);
+  expect(container.querySelector('[data-testid="coach-identity-verified-badge"]')).toBeNull();
+  expect(container.innerHTML).not.toContain("本人確認済み");
+});
+
+it("フラグ \"1\"：確認済み（stripe・wise）のコーチにだけ、受付状態の下・価格の上に「本人確認済み」を小さなピルで出す", async () => {
+  flags.identityEnv = "1";
+  apiFetch.mockResolvedValue({ coaches: premiumCoaches });
   await act(async () => root.render(<PremiumCoachList />));
   const cards = [...container.querySelectorAll('[data-testid="premium-coach-list"] > li')];
   expect(cards.map((card) => card.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent ?? null))
@@ -42,12 +62,19 @@ it("確認済み（stripe・wise）のコーチにだけ、受付状態の下・
   const badge = cards[1].querySelector('[data-testid="coach-identity-verified-badge"]');
   expect(badge?.previousElementSibling?.textContent).toBe("受付停止中");
   expect(badge?.nextElementSibling?.textContent).toContain("20,000");
+  expect((badge?.getAttribute("class") ?? "").split(/\s+/)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "rounded-full", "border", "border-emerald-400/40", "bg-emerald-500/10", "text-emerald-300"]));
 });
 
-it("英語表示ではバッジを英語で出す", async () => {
+it("英語表示：フラグ \"1\" ではバッジを英語で出し、未設定では出さない", async () => {
   installEnglish(en);
   setActiveLocale("en");
+  flags.identityEnv = "1";
   apiFetch.mockResolvedValue({ coaches: [{ ...coach, identity_verifier: "wise" }] });
   await act(async () => root.render(<PremiumCoachList />));
   expect(container.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent).toBe("Identity verified");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  flags.identityEnv = undefined;
+  await act(async () => root.render(<PremiumCoachList />));
+  expect(container.innerHTML).not.toContain("Identity verified");
 });

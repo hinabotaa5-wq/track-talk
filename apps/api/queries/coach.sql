@@ -199,6 +199,23 @@ SET is_featured = sqlc.arg(is_featured)::bool,
 WHERE profile_id = sqlc.arg(profile_id)
 RETURNING *;
 
+-- name: LockCoachFeaturedOrder :exec
+-- 承認・招待コードの受理・停止からの復帰で特集の末尾に入れるとき（本体 #1203）、
+-- 並び順の最大値の計算と更新を直列化して featured_order が重ならないようにする。
+SELECT pg_advisory_xact_lock(hashtext('coach_featured_order'));
+
+-- name: AssignCoachFeaturedIfAbsent :one
+-- approved に遷移したコーチを特集の末尾に入れる（本体 #1203）。既に特集なら何も変えず、行は返らない。
+-- 最大値の母集団は状態を問わない（停止中・終了済みで特集指定が残っているコーチも含め、順番を重ねない）。
+-- 特集が0人なら 1。既存の番号の隙間は詰めない。呼び出し前に LockCoachFeaturedOrder を同じトランザクションで取る。
+UPDATE coach_profiles
+SET is_featured = true,
+    featured_order = (SELECT COALESCE(MAX(f.featured_order), 0) + 1 FROM coach_profiles f WHERE f.is_featured),
+    updated_at = now()
+WHERE coach_profiles.profile_id = $1
+  AND NOT coach_profiles.is_featured
+RETURNING *;
+
 -- name: SetCoachWiseIdentityVerified :one
 -- 運営が、海外コーチの Wise 口座の登録名を確認した印を付ける・外す（本体 #1155）。
 -- verified が true なら現在時刻、false なら NULL。コーチ本人には変更手段を作らない。

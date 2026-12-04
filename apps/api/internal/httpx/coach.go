@@ -857,6 +857,10 @@ func (s *Server) setCoachSuspended(w http.ResponseWriter, r *http.Request, suspe
 		}
 	} else {
 		c, err = q.ResumeCoach(r.Context(), id)
+		if err == nil {
+			// 戻したら特集の末尾に入れる（本体 #1203）。止める前から特集なら順番はそのまま。
+			c, err = assignFeaturedOnApproval(r.Context(), q, id)
+		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, getErr := s.q.GetCoachProfile(r.Context(), id); errors.Is(getErr, pgx.ErrNoRows) {
@@ -1201,6 +1205,13 @@ func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		MapDBError(w, err)
 		return
+	}
+	if c.Status == "approved" {
+		// 承認したら特集の末尾に入れる（本体 #1203）。失敗したら承認ごと取り消す。
+		if c, err = assignFeaturedOnApproval(ctx, q, id); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	var jobs []uuid.UUID
 	if c.Status == "rejected" {

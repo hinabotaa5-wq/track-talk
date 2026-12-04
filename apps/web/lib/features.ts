@@ -24,6 +24,12 @@ export const coachingCoachListEnabled = flagEnabled(process.env.NEXT_PUBLIC_COAC
 // API の COACHING_CONSULTATION_ENABLED と揃えること。空の間は送る欄を出さず、届いた内容と下書きは読める。
 export const coachingConsultationEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_CONSULTATION_ENABLED);
 
+// コーチの本人確認表示（本体 #1155 の詳細ピル・一覧の「本人確認済み」バッジ）の公開（本体 #1199）。
+// 海外コーチの Wise 登録がそろうまでは国内・海外とも全員分を出さない（2026-12-05 運営者決定）。
+// 一斉公開は運営者が判断し、Netlify でこの値を "1" にして Deploy Web するだけ（コード変更不要）。
+// 画面表示の保留であって秘匿ではない。API の identity_verifier はこれまでどおり返る。
+export const identityVerifiedDisplayEnabled = flagEnabled(process.env.NEXT_PUBLIC_IDENTITY_VERIFIED_DISPLAY_ENABLED);
+
 export const consultationClosedNote = "追加質問の受付は準備中です。届いた内容は読めます。";
 
 export const messagingClosedNote = "メッセージのやりとりは準備中です。届いた内容は読めます。";

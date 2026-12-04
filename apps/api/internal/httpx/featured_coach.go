@@ -138,3 +138,18 @@ func (s *Server) setCoachFeatured(w http.ResponseWriter, r *http.Request) {
 	}
 	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
 }
+
+// assignFeaturedOnApproval は、approved に遷移したコーチを特集の末尾に入れる（本体 #1203）。
+// 遷移と同じトランザクションの q で、遷移クエリの成功直後・コミット前に呼ぶ。
+// 既に特集のコーチは並び順を変えず、現在の行をそのまま返す。エラーは呼び出し側で遷移ごとロールバックする。
+// 特集に入っても公開の条件（口座登録など）は変わらない（特集は公開可否を狭めるだけ、#1193）。
+func assignFeaturedOnApproval(ctx context.Context, q *db.Queries, id uuid.UUID) (db.CoachProfile, error) {
+	if err := q.LockCoachFeaturedOrder(ctx); err != nil {
+		return db.CoachProfile{}, err
+	}
+	c, err := q.AssignCoachFeaturedIfAbsent(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return q.GetCoachProfile(ctx, id)
+	}
+	return c, err
+}

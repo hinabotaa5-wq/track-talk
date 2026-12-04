@@ -156,8 +156,8 @@ function CoachDetail({ id, context }: { id: string; context: PlanContext }) {
               {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
                 {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
               </ul> : null}
-              {/* 本人確認の担い手（本体 #1155）。確認できているコーチだけに1行で出す。 */}
-              {identityText ? <p data-testid="coach-identity-verified" className="text-xs text-emerald-300">{identityText}</p> : null}
+              {/* 本人確認の担い手（本体 #1155）。上の種目チップと同じピル枠で出す（#1199）。確認できているコーチ・表示フラグがオンのときだけ。 */}
+              {identityText ? <p data-testid="coach-identity-verified" className="w-fit max-w-full break-words text-center rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">{identityText}</p> : null}
             </div>
           </div>
           <dl className="space-y-4">

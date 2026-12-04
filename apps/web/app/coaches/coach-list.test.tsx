@@ -13,6 +13,12 @@ import CoachDetailPage from "./[id]/page";
 const apiFetch = vi.fn();
 const routerBack = vi.fn();
 const routerPush = vi.fn();
+// 本人確認表示のフラグ（本体 #1199）は環境変数の生の値で持ち、本物の flagEnabled で読む（未設定＝undefined）。
+const flags = { identityEnv: undefined as string | undefined };
+vi.mock("@/lib/features", async (original) => {
+  const real = await original<typeof import("@/lib/features")>();
+  return { ...real, get identityVerifiedDisplayEnabled() { return real.flagEnabled(flags.identityEnv); } };
+});
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ id: "coach-1" }), useSearchParams: () => new URLSearchParams(), useRouter: () => ({ back: routerBack, push: routerPush }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, onNavigate, ...props }: { href: string; children: ReactNode; onNavigate?: () => void }) => <a href={href} onClick={(event) => { event.preventDefault(); onNavigate?.(); }} {...props}>{children}</a> }));
@@ -34,6 +40,7 @@ beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   apiFetch.mockReset();
+  flags.identityEnv = undefined;
   rememberCoachDetailPreview(coach, 0);
   routerBack.mockReset();
   routerPush.mockReset();
@@ -298,32 +305,67 @@ it("一覧カードと詳細の単発の価格は、コーチの有効価格を�
   expect(container.textContent).not.toContain("1,000円");
 });
 
-// 本人確認済みの表示（本体 #1155）。詳細は種目チップの下に担い手名つきの1行、一覧カードは「本人確認済み」バッジ。未確認には何も出さない。
+// 本人確認済みの表示（本体 #1155）。#1199 で詳細は種目チップと同じピル枠、一覧カードは小さなピルに変え、
+// 表示フラグ（NEXT_PUBLIC_IDENTITY_VERIFIED_DISPLAY_ENABLED）が "1" になるまで全員分出さない。未確認には何も出さない。
+const pillClasses = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/);
+const listCoaches = [
+  { ...coach, identity_verifier: "stripe" as const, review_price_yen: 1000 },
+  { ...coach, id: "coach-2", nickname: "海外コーチ", identity_verifier: "wise" as const, review_price_yen: 1000 },
+  { ...coach, id: "coach-3", nickname: "未確認コーチ", identity_verifier: null, review_price_yen: 1000 },
+  { ...coach, id: "coach-4", nickname: "古いAPIコーチ", review_price_yen: 1000 },
+];
+
+it.each([["未設定", undefined], ["\"0\"", "0"]] as const)("フラグ%s：詳細は stripe・wise とも確認文言を出さない（DOM に文字列も無い）", async (_, env) => {
+  flags.identityEnv = env;
+  for (const verifier of ["stripe", "wise"] as const) {
+    apiFetch.mockResolvedValue({ ...coach, identity_verifier: verifier });
+    await act(async () => root.render(<CoachDetailPage />));
+    expect(container.querySelector('[data-testid="coach-identity-verified"]')).toBeNull();
+    expect(container.innerHTML).not.toContain("本人確認");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+  }
+});
+
+it.each([["未設定", undefined], ["\"0\"", "0"]] as const)("フラグ%s：一覧カードは誰にも「本人確認済み」を出さない", async (_, env) => {
+  flags.identityEnv = env;
+  apiFetch.mockResolvedValue({ coaches: listCoaches });
+  await act(async () => root.render(<CoachList />));
+  expect(container.querySelectorAll("ul > li")).toHaveLength(4);
+  expect(container.querySelector('[data-testid="coach-identity-verified-badge"]')).toBeNull();
+  expect(container.innerHTML).not.toContain("本人確認済み");
+});
+
 it.each([
   ["stripe", "Stripe による本人確認が完了しています"],
   ["wise", "Wise による本人確認が完了しています"],
-] as const)("詳細は identity_verifier=%s のとき種目チップ列の下に確認文言を出す", async (verifier, text) => {
+] as const)("フラグ \"1\"：詳細は identity_verifier=%s のとき種目チップ列の下に確認文言をピル枠で出す", async (verifier, text) => {
+  flags.identityEnv = "1";
   apiFetch.mockResolvedValue({ ...coach, identity_verifier: verifier });
   await act(async () => root.render(<CoachDetailPage />));
-  const line = container.querySelector('[data-testid="coach-identity-verified"]');
-  expect(line?.textContent).toBe(text);
-  expect(container.querySelector('ul[aria-label="担当種目"]')?.nextElementSibling).toBe(line);
+  const pill = container.querySelector('[data-testid="coach-identity-verified"]');
+  expect(pill?.textContent).toBe(text);
+  const chips = container.querySelector('ul[aria-label="担当種目"]');
+  expect(chips?.nextElementSibling).toBe(pill);
+  const chip = chips?.querySelector("li");
+  for (const cls of ["rounded-full", "border", "px-2.5", "py-0.5", "text-xs", "font-semibold"]) {
+    expect(pillClasses(chip)).toContain(cls);
+    expect(pillClasses(pill)).toContain(cls);
+  }
+  expect(pillClasses(pill)).toEqual(expect.arrayContaining(["w-fit", "max-w-full", "break-words", "border-emerald-400/40", "bg-emerald-500/10", "text-emerald-300"]));
 });
 
-it.each([["null", null], ["undefined", undefined]] as const)("詳細は identity_verifier が %s なら確認文言を出さない", async (_, verifier) => {
+it.each([["null", null], ["undefined", undefined]] as const)("フラグ \"1\" でも詳細は identity_verifier が %s なら確認文言を出さない", async (_, verifier) => {
+  flags.identityEnv = "1";
   apiFetch.mockResolvedValue({ ...coach, identity_verifier: verifier });
   await act(async () => root.render(<CoachDetailPage />));
   expect(container.querySelector('[data-testid="coach-identity-verified"]')).toBeNull();
   expect(container.textContent).not.toContain("本人確認");
 });
 
-it("一覧カードは確認済みのコーチにだけ、受付状態の下・価格の上に「本人確認済み」を出す", async () => {
-  apiFetch.mockResolvedValue({ coaches: [
-    { ...coach, identity_verifier: "stripe", review_price_yen: 1000 },
-    { ...coach, id: "coach-2", nickname: "海外コーチ", identity_verifier: "wise", review_price_yen: 1000 },
-    { ...coach, id: "coach-3", nickname: "未確認コーチ", identity_verifier: null, review_price_yen: 1000 },
-    { ...coach, id: "coach-4", nickname: "古いAPIコーチ", review_price_yen: 1000 },
-  ] });
+it("フラグ \"1\"：一覧カードは確認済みのコーチにだけ、受付状態の下・価格の上に「本人確認済み」を小さなピルで出す", async () => {
+  flags.identityEnv = "1";
+  apiFetch.mockResolvedValue({ coaches: listCoaches });
   await act(async () => root.render(<CoachList />));
   const cards = [...container.querySelectorAll("ul > li")];
   const badges = cards.map((card) => card.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent ?? null);
@@ -331,11 +373,13 @@ it("一覧カードは確認済みのコーチにだけ、受付状態の下・�
   const badge = cards[0].querySelector('[data-testid="coach-identity-verified-badge"]');
   expect(badge?.previousElementSibling?.textContent).toBe("受付中");
   expect(badge?.nextElementSibling?.textContent).toContain("1,000");
+  expect(pillClasses(badge)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "rounded-full", "border", "border-emerald-400/40", "bg-emerald-500/10", "text-emerald-300"]));
 });
 
-it("英語表示では一覧バッジと詳細の確認文言を英語で出す", async () => {
+it("英語表示：フラグ \"1\" では一覧バッジと詳細の確認文言を既存の英訳で出す", async () => {
   installEnglish(en);
   setActiveLocale("en");
+  flags.identityEnv = "1";
   apiFetch.mockResolvedValue({ coaches: [{ ...coach, identity_verifier: "stripe" }] });
   await act(async () => root.render(<CoachList />));
   expect(container.querySelector('[data-testid="coach-identity-verified-badge"]')?.textContent).toBe("Identity verified");
@@ -344,4 +388,17 @@ it("英語表示では一覧バッジと詳細の確認文言を英語で出す"
   apiFetch.mockResolvedValue({ ...coach, identity_verifier: "stripe" });
   await act(async () => root.render(<CoachDetailPage />));
   expect(container.querySelector('[data-testid="coach-identity-verified"]')?.textContent).toBe("Identity verification completed by Stripe");
+});
+
+it("英語表示：フラグ未設定では一覧バッジも詳細の確認文言も出さない", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, identity_verifier: "stripe" }] });
+  await act(async () => root.render(<CoachList />));
+  expect(container.innerHTML).not.toContain("Identity verified");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  apiFetch.mockResolvedValue({ ...coach, identity_verifier: "stripe" });
+  await act(async () => root.render(<CoachDetailPage />));
+  expect(container.innerHTML).not.toContain("Identity verification");
 });

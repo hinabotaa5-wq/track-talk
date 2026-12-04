@@ -10,11 +10,15 @@ import { en } from "@/lib/i18n-en";
 // 上部の切り替えとよくある質問は #1054 で無くした。
 const apiFetch = vi.fn();
 const auth = { token: null as string | null };
-const flags = { supportList: false };
+// 本人確認表示のフラグ（本体 #1199）は環境変数の生の値で持ち、本物の flagEnabled で読む（未設定＝undefined）。
+const flags = { supportList: false, identityEnv: undefined as string | undefined };
 const nav = { search: "" };
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: auth.token, loading: false }) }));
-vi.mock("@/lib/features", async (original) => ({ ...await original<typeof import("@/lib/features")>(), get supportPlanListEnabled() { return flags.supportList; } }));
+vi.mock("@/lib/features", async (original) => {
+  const real = await original<typeof import("@/lib/features")>();
+  return { ...real, get supportPlanListEnabled() { return flags.supportList; }, get identityVerifiedDisplayEnabled() { return real.flagEnabled(flags.identityEnv); } };
+});
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.search), usePathname: () => "/coaching" }));
 // onNavigate は DOM に渡さず、href ごとに捕捉してテストから呼べるようにする（本体 #1041 の T2）。
 const navigateHandlers = new Map<string, () => void>();
@@ -51,7 +55,7 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => now);
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
-  auth.token = null; flags.supportList = false; nav.search = "";
+  auth.token = null; flags.supportList = false; flags.identityEnv = undefined; nav.search = "";
   window.history.replaceState(null, "", "/coaching");
   apiFetch.mockReset(); navigateHandlers.clear(); clearLinkPending();
   apiFetch.mockImplementation(async (path: string) => {
@@ -532,34 +536,70 @@ it("W8：スライドの文言は英語辞書にあり、英語表示で英語�
   expect(dots().map((dot) => dot.getAttribute("aria-label"))).toEqual(["Show coach 1", "Show coach 2"]);
 });
 
-// 本人確認の担い手の1行（本体 #1155）。チップ列の直下に、見出しなしで1行だけ出す。未確認・古い API では出さない。
+// 本人確認の担い手（本体 #1155）。#1199 でチップと同じピル枠に変え、表示フラグがオンになるまで全員分出さない。
+const identityPill = () => container.querySelector('[data-testid="coach-identity-verified"]');
+const pillClasses = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/);
+
+it.each([
+  ["未設定", undefined],
+  ["\"0\"", "0"],
+] as const)("フラグ%s：stripe・wise のどちらのコーチにも確認文言を出さない（DOM に文字列も無い）", async (_, env) => {
+  for (const verifier of ["stripe", "wise"] as const) {
+    flags.identityEnv = env;
+    apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
+    await render();
+    expect(identityPill()).toBeNull();
+    expect(container.innerHTML).not.toContain("本人確認");
+    expect(container.innerHTML).not.toContain("Stripe による");
+    expect(container.innerHTML).not.toContain("Wise による");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+  }
+});
+
 it.each([
   ["stripe", "Stripe による本人確認が完了しています"],
   ["wise", "Wise による本人確認が完了しています"],
-] as const)("identity_verifier=%s のとき、チップ列の直下に確認文言の1行を出す", async (verifier, text) => {
+] as const)("フラグ \"1\"：identity_verifier=%s のとき、チップ列の直下に確認文言をピル枠で出す", async (verifier, text) => {
+  flags.identityEnv = "1";
   apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
   await render();
-  const line = container.querySelector('[data-testid="coach-identity-verified"]');
-  expect(line?.textContent).toBe(text);
+  const pill = identityPill();
+  expect(pill?.textContent).toBe(text);
   const chips = container.querySelector('ul[aria-label="記録と対応種目"]');
-  expect(chips?.nextElementSibling).toBe(line);
+  expect(chips?.nextElementSibling).toBe(pill);
+  // 既存チップと同じピルの流儀（角丸・枠線・左右余白・文字の太さと大きさ）で、色だけ緑系。
+  const chip = chips?.querySelector("li");
+  for (const cls of ["rounded-full", "border", "px-2.5", "py-0.5", "text-xs", "font-semibold"]) {
+    expect(pillClasses(chip)).toContain(cls);
+    expect(pillClasses(pill)).toContain(cls);
+  }
+  expect(pillClasses(pill)).toEqual(expect.arrayContaining(["border-emerald-400/40", "bg-emerald-500/10", "text-emerald-300", "text-center", "max-w-full", "break-words"]));
   expect(container.textContent).not.toContain("本人確認済み：");
   expect(container.textContent).not.toContain("Instagram による");
 });
 
-it.each([["null", null], ["undefined", undefined]] as const)("identity_verifier が %s のときは何も出さない", async (_, verifier) => {
+it.each([["null", null], ["undefined", undefined]] as const)("フラグ \"1\" でも identity_verifier が %s のときは何も出さない", async (_, verifier) => {
+  flags.identityEnv = "1";
   apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: verifier }));
   await render();
-  expect(container.querySelector('[data-testid="coach-identity-verified"]')).toBeNull();
+  expect(identityPill()).toBeNull();
   expect(container.textContent).not.toContain("本人確認");
 });
 
-it("英語表示では確認文言を英語で出す", async () => {
+it("英語表示：フラグ \"1\" では確認文言を既存の英訳で出し、未設定では出さない", async () => {
   installEnglish(en);
   setActiveLocale("en");
+  flags.identityEnv = "1";
   apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: "wise" }));
   await render();
-  expect(container.querySelector('[data-testid="coach-identity-verified"]')?.textContent).toBe("Identity verification completed by Wise");
+  expect(identityPill()?.textContent).toBe("Identity verification completed by Wise");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  flags.identityEnv = undefined;
+  await render();
+  expect(identityPill()).toBeNull();
+  expect(container.innerHTML).not.toContain("Identity verification");
 });
 
 // 国旗（本体 #1170 補足 S2）。「{名前}コーチについて」の h2 の先頭にだけ、一覧・詳細と同じ形の span で出す。
