@@ -13,7 +13,7 @@ vi.mock("@/lib/features", async (original) => ({
   get coachingCoachListEnabled() { return flags.list; },
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
-vi.mock("@/components/coach-apply-link", () => ({ CoachApplyLink: () => <a href="/coach/apply">コーチに応募する</a> }));
+vi.mock("@/components/coach-invite-link", () => ({ CoachInviteLink: () => <a href="/coach">招待コードを入力する</a> }));
 
 beforeEach(() => {
   flags.coaching = false;

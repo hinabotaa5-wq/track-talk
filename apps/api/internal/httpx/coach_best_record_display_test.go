@@ -43,7 +43,7 @@ func applicationDisplay(t *testing.T, rec *httptest.ResponseRecorder) string {
 // applyAndApproveDisplay は、モード入りの応募→写真→承認を通し、公開一覧に出るよう受け取り口座も済ませる。
 func applyAndApproveDisplay(t *testing.T, h http.Handler, tadmin string, id uuid.UUID, tok string, body map[string]any) {
 	t.Helper()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	withCoachPhoto(t, id)
@@ -76,7 +76,7 @@ func TestBestRecordDisplayApplicationAndPublic(t *testing.T) {
 	body := coachApplicationBody()
 	body["best_record_display"] = "active_coach"
 	tok := token(t, active)
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, body)
+	rec := applyCoach(t, h, tok, body)
 	if rec.Code != http.StatusOK || applicationDisplay(t, rec) != "active_coach" {
 		t.Fatalf("apply active %d %s", rec.Code, rec.Body.String())
 	}
@@ -109,7 +109,7 @@ func TestBestRecordDisplayInvalidValues(t *testing.T) {
 	ta := token(t, applicant)
 	bad := coachApplicationBody()
 	bad["best_record_display"] = "record"
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, bad)
+	rec := applyCoach(t, h, ta, bad)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"best_record_display"`) {
 		t.Fatalf("apply invalid %d %s", rec.Code, rec.Body.String())
 	}
@@ -120,7 +120,7 @@ func TestBestRecordDisplayInvalidValues(t *testing.T) {
 	for name, value := range map[string]any{"null": nil, "number": 3, "bool": true} {
 		b := coachApplicationBody()
 		b["best_record_display"] = value
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, uuid.New()), b); rec.Code != http.StatusBadRequest {
+		if rec := applyCoach(t, h, token(t, uuid.New()), b); rec.Code != http.StatusBadRequest {
 			t.Fatalf("apply %s: %d %s", name, rec.Code, rec.Body.String())
 		}
 	}
@@ -145,13 +145,13 @@ func TestBestRecordDisplayReapplyUpdates(t *testing.T) {
 	tok := token(t, id)
 	body := coachApplicationBody()
 	body["best_record_display"] = "active_coach"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, body); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	if got := storedBestRecordDisplay(t, id); got != "active_coach" {
 		t.Fatalf("stored %q", got)
 	}
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, coachApplicationBody())
+	rec := applyCoach(t, h, tok, coachApplicationBody())
 	if rec.Code != http.StatusOK || applicationDisplay(t, rec) != "best_record" {
 		t.Fatalf("reapply default %d %s", rec.Code, rec.Body.String())
 	}
@@ -276,7 +276,7 @@ func TestBestRecordDisplayAdminEndpoint(t *testing.T) {
 	}
 	// 状態は問わない：承認前の応募者にも設定できる。
 	pending := uuid.New()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, pending), coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, token(t, pending), coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/coaches/"+pending.String()+"/best-record-display", tadmin, map[string]any{"best_record_display": "active_coach"}); rec.Code != http.StatusOK {

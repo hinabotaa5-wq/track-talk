@@ -1,7 +1,7 @@
 "use client";
 
 import { CoachAvatar } from "@/components/coach-photo";
-import { CoachApplyLink } from "@/components/coach-apply-link";
+import { CoachInviteForm } from "@/components/coach-invite";
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
@@ -200,8 +200,18 @@ export function CoachDashboard() {
     return (
       <div className="mx-auto max-w-md space-y-4">
         <h1 className="text-2xl font-bold">{t(locale, "coach.title")}</h1>
-        <p className="text-sm leading-relaxed text-slate-200">{t(locale, "coach.notReady")}</p>
-        <CoachApplyLink />
+        {/* コーチ登録は招待コードだけ（本体 #1202）。この画面そのものを招待コードの入力画面にする。
+            suspended／ended はコードを使えないので、状態の文言だけを出す（#1188 の衝突規則と同じ）。 */}
+        {coach?.status === "suspended" ? (
+          <p className="text-sm leading-relaxed text-slate-200">{L("コーチの活動を停止しています。詳しくはお問い合わせください。")}</p>
+        ) : coach?.status === "ended" ? (
+          <p className="text-sm leading-relaxed text-slate-200">{L("コーチの登録は終了しました。残りの報酬は次の支払日にお支払いします。詳しくはお問い合わせください。")}</p>
+        ) : (
+          <>
+            <p className="text-sm leading-relaxed text-slate-200">{t(locale, "coach.notReady")}</p>
+            <CoachInviteForm token={token} onAccepted={setCoach} />
+          </>
+        )}
         {coach ? <Link href={coachApplyPath} className="block text-sm text-blue-300 underline">{t(locale, "coach.checkApplication")}</Link> : null}
       </div>
     );

@@ -54,7 +54,7 @@ func TestCoachApplicationFlow(t *testing.T) {
 	bad["best_record"] = " "
 	bad["years"] = 61
 	delete(bad, "achievements")
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, bad)
+	rec = applyCoach(t, h, ta, bad)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid %d %s", rec.Code, rec.Body.String())
 	}
@@ -64,7 +64,7 @@ func TestCoachApplicationFlow(t *testing.T) {
 		}
 	}
 
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody())
+	rec = applyCoach(t, h, ta, coachApplicationBody())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
@@ -77,7 +77,7 @@ func TestCoachApplicationFlow(t *testing.T) {
 	// 審査待ちのうちは書き直せる。
 	edit := coachApplicationBody()
 	edit["years"] = 9
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, edit)
+	rec = applyCoach(t, h, ta, edit)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"years":9`) {
 		t.Fatalf("edit %d %s", rec.Code, rec.Body.String())
 	}
@@ -121,7 +121,7 @@ func TestCoachApplicationFlow(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+applicant.String()+"/approve", tadmin, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("approve rejected %d", rec.Code)
 	}
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody())
+	rec = applyCoach(t, h, ta, coachApplicationBody())
 	_ = json.Unmarshal(rec.Body.Bytes(), &me)
 	if rec.Code != http.StatusOK || me.Application.Status != "pending" || me.Application.ReviewedAt != nil {
 		t.Fatalf("reapply %d %s", rec.Code, rec.Body.String())
@@ -148,7 +148,7 @@ func TestCoachApplicationFlow(t *testing.T) {
 	}
 
 	// 承認された後は応募内容を変えられない。
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, edit); rec.Code != http.StatusConflict {
+	if rec := applyCoach(t, h, ta, edit); rec.Code != http.StatusConflict {
 		t.Fatalf("edit approved %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/coach/me", ta, nil)
@@ -200,7 +200,7 @@ func TestCoachPhoto(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/photo", ta, map[string]any{"photo_public_id": first}); rec.Code != http.StatusConflict {
 		t.Fatalf("before apply %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, ta, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/photo", ta, map[string]any{"photo_public_id": "../x"}); rec.Code != http.StatusUnprocessableEntity {
@@ -282,7 +282,7 @@ func TestCoachApplicationSnsUrls(t *testing.T) {
 	} {
 		body := coachApplicationBody()
 		body["sns_urls"] = urls
-		rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+		rec := applyCoach(t, h, ta, body)
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"sns_urls"`) {
 			t.Fatalf("invalid sns %v: %d %s", urls, rec.Code, rec.Body.String())
 		}
@@ -291,7 +291,7 @@ func TestCoachApplicationSnsUrls(t *testing.T) {
 	// アカウント名や任意のテキストも、空行と重複を除いて保存する。
 	body := coachApplicationBody()
 	body["sns_urls"] = []string{" @tracktalk.office ", "", "https://www.instagram.com/testcoach/", "所属クラブの公式アカウント", "@tracktalk.office"}
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+	rec := applyCoach(t, h, ta, body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("apply with sns %d %s", rec.Code, rec.Body.String())
 	}
@@ -305,13 +305,13 @@ func TestCoachApplicationSnsUrls(t *testing.T) {
 	for _, urls := range [][]string{nil, {}, {" ", ""}} {
 		body := coachApplicationBody()
 		body["sns_urls"] = urls
-		rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+		rec = applyCoach(t, h, ta, body)
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"sns_urls"`) {
 			t.Fatalf("apply without sns %d %s", rec.Code, rec.Body.String())
 		}
 	}
 	// クラブチームのホームページだけでも応募できる。
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody())
+	rec = applyCoach(t, h, ta, coachApplicationBody())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("apply with website %d %s", rec.Code, rec.Body.String())
 	}
@@ -338,7 +338,7 @@ func TestCoachApplicationSnsUrlsSchemeGate(t *testing.T) {
 	} {
 		body := coachApplicationBody()
 		body["sns_urls"] = urls
-		rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+		rec := applyCoach(t, h, ta, body)
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"sns_urls"`) {
 			t.Fatalf("scheme gate %v: %d %s", urls, rec.Code, rec.Body.String())
 		}
@@ -354,7 +354,7 @@ func TestCoachApplicationSnsUrlsSchemeGate(t *testing.T) {
 	} {
 		body := coachApplicationBody()
 		body["sns_urls"] = urls
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body); rec.Code != http.StatusOK {
+		if rec := applyCoach(t, h, ta, body); rec.Code != http.StatusOK {
 			t.Fatalf("scheme allow %v: %d %s", urls, rec.Code, rec.Body.String())
 		}
 	}
@@ -367,7 +367,7 @@ func TestCoachApplicationNameWithoutYears(t *testing.T) {
 	body := coachApplicationBody()
 	delete(body, "years")
 	body["name"] = "  山田 太郎  "
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+	rec := applyCoach(t, h, ta, body)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"山田 太郎"`) {
 		t.Fatalf("name without years %d %s", rec.Code, rec.Body.String())
 	}
@@ -396,7 +396,7 @@ func TestCoachApplicationNameValidation(t *testing.T) {
 	for _, name := range []string{" ", strings.Repeat("あ", 81), "https://example.com"} {
 		body := coachApplicationBody()
 		body["name"] = name
-		rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+		rec := applyCoach(t, h, ta, body)
 		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"name"`) {
 			t.Fatalf("invalid name %d %s", rec.Code, rec.Body.String())
 		}
@@ -408,17 +408,17 @@ func TestCoachApplicationRequiresNameOnCreateAndUpdate(t *testing.T) {
 	ta := token(t, uuid.New())
 	body := coachApplicationBody()
 	delete(body, "name")
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+	rec := applyCoach(t, h, ta, body)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"name"`) {
 		t.Fatalf("missing name on create %d %s", rec.Code, rec.Body.String())
 	}
 	body["name"] = "コーチの公開名"
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+	rec = applyCoach(t, h, ta, body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("new application %d %s", rec.Code, rec.Body.String())
 	}
 	delete(body, "name")
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, body)
+	rec = applyCoach(t, h, ta, body)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"name"`) {
 		t.Fatalf("missing name on update %d %s", rec.Code, rec.Body.String())
 	}
@@ -432,7 +432,7 @@ func TestAdminCoachApplicationIncludesPayoutStatus(t *testing.T) {
 	newApprovedCoach := func() uuid.UUID {
 		t.Helper()
 		id := uuid.New()
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, id), coachApplicationBody()); rec.Code != http.StatusOK {
+		if rec := applyCoach(t, h, token(t, id), coachApplicationBody()); rec.Code != http.StatusOK {
 			t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 		}
 		withCoachPhoto(t, id)

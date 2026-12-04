@@ -50,7 +50,7 @@ func TestCoachWithdrawKeepsAccount(t *testing.T) {
 		t.Fatalf("withdraw twice %d %s", rec.Code, rec.Body.String())
 	}
 	// もう一度応募すると、審査待ちに戻る。
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", tc, coachApplicationBody())
+	rec = applyCoach(t, h, tc, coachApplicationBody())
 	var me coachMeView
 	_ = json.Unmarshal(rec.Body.Bytes(), &me)
 	if rec.Code != http.StatusOK || me.Application == nil || me.Application.Status != "pending" || me.Application.ReviewedAt != nil {
@@ -65,7 +65,7 @@ func TestCoachWithdrawPendingApplication(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, coachWithdrawPath, tu, withdrawCoachBody()); rec.Code != http.StatusConflict {
 		t.Fatalf("no application %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tu, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tu, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, coachWithdrawPath, tu, withdrawCoachBody()); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"withdrawn"`) {

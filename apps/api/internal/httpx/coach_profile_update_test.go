@@ -12,7 +12,7 @@ import (
 // applyApproveCoach は、応募→顔写真→承認まで進めたコーチを作り、管理者のトークンを返す。
 func applyApproveCoach(t *testing.T, h http.Handler, applicant uuid.UUID, ta string) string {
 	t.Helper()
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody())
+	rec := applyCoach(t, h, ta, coachApplicationBody())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
@@ -60,7 +60,7 @@ func TestCoachProfileUpdate(t *testing.T) {
 	// 承認済み以外（審査待ち）は 403。別コーチで確かめる。
 	pending := uuid.New()
 	tpending := token(t, pending)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tpending, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tpending, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("pending apply %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", tpending, profileUpdateBody()); rec.Code != http.StatusForbidden {
@@ -220,21 +220,21 @@ func TestCoachApplicationHitokoto(t *testing.T) {
 
 	with := coachApplicationBody()
 	with["hitokoto"] = "よろしくお願いします"
-	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, with)
+	rec := applyCoach(t, h, ta, with)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"hitokoto":"よろしくお願いします"`) {
 		t.Fatalf("apply with hitokoto %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 審査待ちの再送信で更新できる。
 	with["hitokoto"] = "がんばりましょう"
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, with)
+	rec = applyCoach(t, h, ta, with)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"hitokoto":"がんばりましょう"`) {
 		t.Fatalf("resubmit hitokoto %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 空欄でも応募できる。
 	without := coachApplicationBody()
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, without)
+	rec = applyCoach(t, h, ta, without)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"hitokoto":""`) {
 		t.Fatalf("apply without hitokoto %d %s", rec.Code, rec.Body.String())
 	}
@@ -242,7 +242,7 @@ func TestCoachApplicationHitokoto(t *testing.T) {
 	// 101文字は項目別エラーになり、保存されない。
 	bad := coachApplicationBody()
 	bad["hitokoto"] = strings.Repeat("あ", 101)
-	rec = doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, bad)
+	rec = applyCoach(t, h, ta, bad)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"hitokoto"`) {
 		t.Fatalf("long hitokoto %d %s", rec.Code, rec.Body.String())
 	}

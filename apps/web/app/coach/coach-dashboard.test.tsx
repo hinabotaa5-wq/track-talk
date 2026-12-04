@@ -199,12 +199,77 @@ it("バッジは実件数と一致し、口座未登録の点は条件の時だ�
   expect(tileHrefs()).toHaveLength(7);
 });
 
-it("未承認時はコーチ募集の文言を表示する", async () => {
-  apiFetch.mockResolvedValue({ application: { ...application, status: "pending" } });
+// 本体 #1202：コーチ登録は招待コードだけ。未承認のコーチ画面そのものを招待コードの入力画面にする。
+const inviteInput = () => container.querySelector<HTMLInputElement>('input[aria-label="招待コード"]');
+const inviteButton = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "招待コードで登録する");
+
+it("未承認（応募なし）では招待コードの入力欄と招待制の文言を出し、応募ボタンは出さない（#1202 T1）", async () => {
+  apiFetch.mockResolvedValue({ application: null });
   await act(async () => root.render(<CoachDashboard />));
-  expect(container.textContent).toContain("競技や指導の経験を生かして、選手の次の一歩を支えるコーチを募集しています。");
+  expect(inviteInput()).not.toBeNull();
+  expect(inviteButton()).toBeDefined();
+  expect(container.textContent).toContain("コーチの登録は招待制です。運営から招待コードを受け取った方は、下の欄に入力してください。");
+  expect(container.textContent).not.toContain("コーチを募集しています");
+  expect(container.textContent).not.toContain("コーチに応募する");
+  expect(container.querySelector('a[href="/coach/apply"]')).toBeNull();
   expect(container.textContent).not.toContain("コーチングは準備中です");
   expect(container.querySelector('nav[aria-label="コーチのメニュー"]')).toBeNull();
+});
+
+it.each(["pending", "rejected", "withdrawn"])("未承認（%s）では招待フォームと「応募内容を確認」リンクを出す（#1202 T2）", async (status) => {
+  apiFetch.mockResolvedValue({ application: { ...application, status } });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(inviteInput()).not.toBeNull();
+  expect(container.querySelector('a[href="/coach/apply"]')?.textContent).toBe("応募状況・応募内容を確認する");
+  expect(container.textContent).not.toContain("コーチに応募する");
+});
+
+it.each([
+  ["suspended", "コーチの活動を停止しています。詳しくはお問い合わせください。"],
+  ["ended", "コーチの登録は終了しました。残りの報酬は次の支払日にお支払いします。詳しくはお問い合わせください。"],
+])("%s では招待フォームも応募ボタンも出さず、状態の文言を出す（#1202 T3）", async (status, note) => {
+  apiFetch.mockResolvedValue({ application: { ...application, status } });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(inviteInput()).toBeNull();
+  expect(container.textContent).not.toContain("招待コードでコーチ登録");
+  expect(container.textContent).not.toContain("コーチに応募する");
+  expect(container.textContent).toContain(note);
+  expect(container.textContent).not.toContain("コーチの登録は招待制です");
+});
+
+it("招待コードの送信が成功すると、応答の application で承認済みのタイル画面に切り替わる（#1202 T4）", async () => {
+  mockAll({});
+  const base = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation((path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/coach/me") return Promise.resolve({ application: null });
+    if (path === "/v1/coach/invite") return Promise.resolve({ application });
+    return base(path, options);
+  });
+  await act(async () => root.render(<CoachDashboard />));
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setter.call(inviteInput()!, "ABCD2345"); inviteInput()!.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => inviteInput()!.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  const posted = apiFetch.mock.calls.find(([path]) => path === "/v1/coach/invite");
+  expect(posted?.[1]).toMatchObject({ method: "POST" });
+  expect(JSON.parse(posted![1].body)).toEqual({ code: "ABCD2345" });
+  expect(container.querySelector('nav[aria-label="コーチのメニュー"]')).not.toBeNull();
+  expect(inviteInput()).toBeNull();
+});
+
+it("招待コードの送信が失敗すると、フォーム内にエラーを出し、画面は切り替わらない（#1202 T4）", async () => {
+  const { ApiRequestError } = await import("@/lib/api");
+  apiFetch.mockImplementation((path: string) => {
+    if (path === "/v1/coach/me") return Promise.resolve({ application: null });
+    if (path === "/v1/coach/invite") return Promise.reject(new ApiRequestError(422, { error: { code: "validation_error", message: "入力内容を確認してください", fields: { code: "招待コードが見つかりません" } } }));
+    return Promise.reject(new Error(`unexpected ${path}`));
+  });
+  await act(async () => root.render(<CoachDashboard />));
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setter.call(inviteInput()!, "WRONG123"); inviteInput()!.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => inviteInput()!.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(inviteInput()!.form!.textContent).toContain("招待コードが見つかりません");
+  expect(container.querySelector('nav[aria-label="コーチのメニュー"]')).toBeNull();
+  expect(inviteInput()).not.toBeNull();
 });
 
 it("言語が英語の利用者にはコーチ導線を英語で出す", async () => {

@@ -25,7 +25,7 @@ it("継続プランの article・1ヶ月プランの箇条書き・報酬と精�
   expect(container.querySelectorAll('section[aria-labelledby="coach-ways"] article')).toHaveLength(1);
   expect(container.querySelector('section[aria-labelledby="coach-ways"] h3')?.textContent).toBe("スタンダード");
   for (const word of ["継続プラン", "1ヶ月プラン", "対面プラン", "1ヶ月プランの報酬と精算", "準備中", "無料相談", "継続的な指導"]) expect(text).not.toContain(word);
-  expect(text).toContain("コーチを募集しています。スタンダードは開始していて、申込みとチケットの購入ができます。");
+  expect(text).toContain("コーチの登録は招待制です。運営から招待コードを受け取った方のみ登録できます。");
   expect(text).toContain("動画や文章でのアドバイスを通じて、自分が対応できる形で活動できます。");
   expect(text).toContain("スタンダードは受付のオン・オフで調整できます。期限を過ぎると新規受付は自動でオフになります。届いた依頼は期限まで対応できます。");
 });
@@ -65,4 +65,24 @@ it("料金はコーチごとに異なり、報酬はその依頼の料金の70%�
   const text = container.textContent ?? "";
   expect(text).toContain("料金はコーチごとに異なります（コーチが自分で申請し、運営の承認の後に切り替わります）。コーチの報酬は、その依頼の料金の70％です。利用者がチケットで申し込んだスタンダードの報酬は700円です。");
   for (const word of ["どのコーチでも同じ", "1回1,000円", "（700円）", "報酬は同じ700円"]) expect(text).not.toContain(word);
+});
+
+// 本体 #1202 T9：コーチ登録は招待コードだけ。招待制のバナーと手順を出し、CTA は /coach への「招待コードを入力する」。
+it("招待制のバナー・手順を出し、CTA は /coach への「招待コードを入力する」で、自力応募の手順は出さない（#1202 T9）", async () => {
+  await act(async () => root.render(<CoachAboutView />));
+  const text = container.textContent ?? "";
+  expect(text).toContain("コーチの登録は招待制です。運営から招待コードを受け取った方のみ登録できます。");
+  expect(text).not.toContain("コーチを募集しています");
+  const steps = [...container.querySelectorAll("ol li")].map((li) => li.textContent);
+  expect(steps).toEqual([
+    "運営から招待コードを受け取ります。プロフィールは運営が用意します。",
+    "TrackTalk に登録し、コーチ画面で招待コードを入力すると、用意されたプロフィールで登録が完了します。",
+    "登録後はコーチ画面からプロフィールを変更でき、受付を始められます。",
+  ]);
+  expect(text).not.toContain("応募から活動まで");
+  expect(text).not.toContain("を入力します。SNS・ホームページ欄");
+  expect(text).not.toContain("応募画面");
+  const cta = [...container.querySelectorAll("a")].find((a) => a.textContent === "招待コードを入力する");
+  expect(cta?.getAttribute("href")).toBe("/coach");
+  expect(container.querySelector('a[href="/coach/apply"]')).toBeNull();
 });

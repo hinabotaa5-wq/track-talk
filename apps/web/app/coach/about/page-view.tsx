@@ -10,7 +10,7 @@ export function CoachAboutView() {
     <div className="mx-auto max-w-md space-y-7">
       <section className="space-y-3">
         <p className="text-sm font-semibold text-blue-300">{L("TrackTalkのコーチ機能")}</p>
-        <p className="rounded-xl border border-blue-300/30 bg-blue-500/15 p-3 text-sm font-semibold text-blue-200">{L("コーチを募集しています。スタンダードは開始していて、申込みとチケットの購入ができます。")}</p>
+        <p className="rounded-xl border border-blue-300/30 bg-blue-500/15 p-3 text-sm font-semibold text-blue-200">{L("コーチの登録は招待制です。運営から招待コードを受け取った方のみ登録できます。")}</p>
         <h1 className="text-2xl font-bold leading-relaxed">{L("あなたの陸上経験を、")}<br />{L("誰かの次の一歩に。")}</h1>
         <p className="text-sm leading-relaxed text-slate-200">{L("「フォームを見てほしい」「大会に向けて何をすればいい？」。そんな選手の悩みに、競技や指導で培った経験を生かして応える機能です。動画や文章でのアドバイスを通じて、自分が対応できる形で活動できます。")}</p>
       </section>
@@ -37,14 +37,14 @@ export function CoachAboutView() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-bold">{L("応募から活動まで")}</h2>
+        <h2 className="text-lg font-bold">{L("登録から活動まで")}</h2>
         <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-slate-200">
-          <li>{L("名前、担当種目、記録、成績や指導経験、顔写真と、SNSのアカウント名またはSNS・所属チームのホームページのURLを入力します。SNS・ホームページ欄は1〜3件必須（各300文字以内）です。")}</li>
-          <li>{L("運営が内容を確認します。審査状況は応募画面で確認できます。")}</li>
-          <li>{L("承認後は、コーチ画面から受付を始められます。承認状況や顔写真はコーチ画面で確認できます。")}</li>
+          <li>{L("運営から招待コードを受け取ります。プロフィールは運営が用意します。")}</li>
+          <li>{L("TrackTalk に登録し、コーチ画面で招待コードを入力すると、用意されたプロフィールで登録が完了します。")}</li>
+          <li>{L("登録後はコーチ画面からプロフィールを変更でき、受付を始められます。")}</li>
         </ol>
       </section>
-      <Link href="/coach/apply" replace className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-pure-white transition hover:bg-blue-500">{L("応募画面へ進む")}<ArrowRight className="size-4" aria-hidden />
+      <Link href="/coach" replace className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-pure-white transition hover:bg-blue-500">{L("招待コードを入力する")}<ArrowRight className="size-4" aria-hidden />
       </Link>
     </div>
   );

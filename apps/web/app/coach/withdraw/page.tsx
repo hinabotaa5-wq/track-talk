@@ -73,7 +73,7 @@ export default function CoachWithdrawPage() {
     return (
       <div className="mx-auto max-w-md space-y-4">
         <h1 className="text-2xl font-bold">{L("コーチをやめました")}</h1>
-        <p className="text-sm text-slate-300">{L("アカウントはそのまま使えます。もう一度コーチとして活動したくなったら、応募すると審査からやり直せます。")}</p>
+        <p className="text-sm text-slate-300">{L("アカウントはそのまま使えます。もう一度コーチとして活動するには、運営から招待コードを受け取って登録し直します。")}</p>
         <Link href="/coaching" className="block text-sm text-blue-300 underline">{L("コーチ一覧へ")}</Link>
       </div>
     );
@@ -110,7 +110,7 @@ export default function CoachWithdrawPage() {
           </>
         )}
         <li>{L("顔写真は削除します")}</li>
-        <li>{L("もう一度コーチになるには、応募して審査を受け直します")}</li>
+        <li>{L("もう一度コーチになるには、運営から招待コードを受け取って登録し直します")}</li>
       </ul>
       {pendingOnly ? null : (
         <p className="text-sm text-slate-300">{L("進行中のパーソナル指導、添削中の依頼、対応中の追加相談があるあいだはやめられません。終わってから手続きしてください。")}</p>

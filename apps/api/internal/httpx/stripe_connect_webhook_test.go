@@ -29,7 +29,7 @@ func TestStripeConnectWebhookWhileCoachingIsOff(t *testing.T) {
 	})
 	id := uuid.New()
 	tok := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	account := "acct_" + id.String()
@@ -236,7 +236,7 @@ func TestStripeWebhookConnectAccountAndUnsupportedEvents(t *testing.T) {
 	h, f := setupStripe(t)
 	id := uuid.New()
 	tok := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", tok, coachApplicationBody()); rec.Code != http.StatusOK {
+	if rec := applyCoach(t, h, tok, coachApplicationBody()); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d", rec.Code)
 	}
 	account := "acct_" + id.String()
