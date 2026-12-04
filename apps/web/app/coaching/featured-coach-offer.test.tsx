@@ -6,7 +6,7 @@ import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
 
 // 本体 #1086 補足 S5・W9：特集ページには見本動画の節を出さない（API がコーチ詳細に demo_videos を返していても）。
-// 「このコーチの添削で得られるもの」は本体 #1204 で特集ページにも出すことにした（流れの下にプラン別、タイトルだけ）。
+// 「このコーチの添削で得られるもの」は本体 #1204 で特集ページにも出すことにした（プロフィールの後にプラン別、タイトルだけ）。
 // コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。プレミアムのチップは黒×金で濃く見せる。
 const apiFetch = vi.fn();
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
@@ -74,14 +74,12 @@ it("W9（本体 #1204 で置き換え）：特集ページに「得られるも�
   expect(container.textContent).not.toContain("見本動画");
 });
 
-it("#1204 T2：プロフィール → スタンダードの流れ → プレミアムの流れ → 得られるもの の順で、節は1組・section を見出しでラベル付けし、リストで出す", async () => {
+it("#1204 T2：プロフィール → 得られるもの → 固定 CTA の順で、節は1組・section を見出しでラベル付けし、リストで出す", async () => {
   await render();
   const about = container.querySelector('section[aria-labelledby="featured-about"]');
-  const steps = container.querySelector('[data-testid="featured-steps"]');
-  const premiumSteps = container.querySelector('[data-testid="featured-premium-steps"]');
-  expect(before(about, steps)).toBe(true);
-  expect(before(steps, premiumSteps)).toBe(true);
-  expect(before(premiumSteps, offer())).toBe(true);
+  expect(container.querySelector('[data-testid="featured-steps"]')).toBeNull();
+  expect(container.querySelector('[data-testid="featured-premium-steps"]')).toBeNull();
+  expect(before(about, offer())).toBe(true);
   expect(before(offer(), container.querySelector('[data-testid="featured-cta"]'))).toBe(true);
   expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
   expect(offer()?.tagName).toBe("SECTION");
