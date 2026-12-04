@@ -180,7 +180,7 @@ it("8プラットフォームのグリフはそれぞれ異なる SVG で、note
       // 字形はパスで描く（<text> は使わない）。
       expect(svg?.querySelector("text")).toBeNull();
     }
-    if (/threads\.com/.test(url)) {
+    if (url === "https://www.threads.com/@a") {
       expect(svg?.getAttribute("data-sns-icon")).toBe("Threads");
       expect(svg?.querySelector("text")).toBeNull();
     }
