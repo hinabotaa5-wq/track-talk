@@ -1,9 +1,10 @@
 -- name: CreateCoachInvite :one
 INSERT INTO coach_invite_codes (
-    code, label, name, events, best_record, achievements, years, sns_urls, hitokoto,
+    code, label, name, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto,
     photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by
 ) VALUES (
     sqlc.arg(code), sqlc.arg(label), sqlc.arg(name), sqlc.arg(events), sqlc.arg(best_record),
+    sqlc.arg(best_record_display),
     sqlc.arg(achievements), sqlc.arg(years), sqlc.arg(sns_urls), sqlc.arg(hitokoto),
     sqlc.arg(photo_public_id), sqlc.arg(country_code), sqlc.narg(desired_standard_price_yen),
     sqlc.narg(desired_premium_price_yen), sqlc.narg(created_by)
@@ -32,10 +33,10 @@ RETURNING *;
 
 -- name: AcceptCoachInvite :one
 INSERT INTO coach_profiles (
-    profile_id, tier, events, best_record, achievements, years, sns_urls, hitokoto, name,
+    profile_id, tier, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto, name,
     photo_public_id, country_code, status, applied_at, reviewed_at
 ) VALUES (
-    sqlc.arg(profile_id), 'coach', sqlc.arg(events), sqlc.arg(best_record), sqlc.arg(achievements),
+    sqlc.arg(profile_id), 'coach', sqlc.arg(events), sqlc.arg(best_record), sqlc.arg(best_record_display), sqlc.arg(achievements),
     sqlc.arg(years), sqlc.arg(sns_urls), sqlc.arg(hitokoto), sqlc.arg(name),
     sqlc.arg(photo_public_id), sqlc.arg(country_code), 'approved', now(), now()
 )
@@ -43,6 +44,7 @@ ON CONFLICT (profile_id) DO UPDATE
 SET tier = EXCLUDED.tier,
     events = EXCLUDED.events,
     best_record = EXCLUDED.best_record,
+    best_record_display = EXCLUDED.best_record_display,
     achievements = EXCLUDED.achievements,
     years = EXCLUDED.years,
     sns_urls = EXCLUDED.sns_urls,

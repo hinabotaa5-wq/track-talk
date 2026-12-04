@@ -118,6 +118,7 @@ type CoachInviteCode struct {
 	CreatedAt               time.Time  `json:"created_at"`
 	UsedBy                  *uuid.UUID `json:"used_by"`
 	UsedAt                  *time.Time `json:"used_at"`
+	BestRecordDisplay       string     `json:"best_record_display"`
 }
 
 type CoachLegalIdentity struct {
@@ -219,6 +220,7 @@ type CoachProfile struct {
 	Hitokoto               string     `json:"hitokoto"`
 	CountryCode            string     `json:"country_code"`
 	WiseIdentityVerifiedAt *time.Time `json:"wise_identity_verified_at"`
+	BestRecordDisplay      string     `json:"best_record_display"`
 }
 
 type CoachProfileTranslation struct {

@@ -728,3 +728,46 @@ it("#1169 W7：ドットは回した並びの順・件数で出て、2つ目の�
   expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
   expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
 });
+
+// 本体 #1191：記録ピルの表示モード（active_coach のとき記録の代わりに「現役コーチ」タグを出す）。
+it("#1191 F1：active_coach のコーチは記録チップの位置に「現役コーチ」だけを出し、記録のタイムは出さない", async () => {
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f") return { ...coach, best_record_display: "active_coach" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  const chips = Array.from(about()?.querySelectorAll('ul[aria-label="記録と対応種目"] li') ?? []).map((li) => li.textContent);
+  expect(chips).toContain("現役コーチ");
+  expect(chips.join(" ")).not.toContain("10.76");
+  expect(chips.join(" ")).not.toContain("47.54");
+});
+
+it("#1191 F2：active_coach で記録が空でもタグチップを出す", async () => {
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f") return { ...coach, best_record: "", best_record_display: "active_coach" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  const chips = Array.from(about()?.querySelectorAll('ul[aria-label="記録と対応種目"] li') ?? []).map((li) => li.textContent);
+  expect(chips).toContain("現役コーチ");
+});
+
+it("#1191 F3：best_record モード（モード未定義を含む）では従来どおり記録チップを出し、タグは出さない", async () => {
+  await render();
+  const chips = Array.from(about()?.querySelectorAll('ul[aria-label="記録と対応種目"] li') ?? []).map((li) => li.textContent);
+  expect(chips).toContain("100m 10.76");
+  expect(chips).not.toContain("現役コーチ");
+});
+
+it("#1191 F4：英語表示ではタグが Active coach になる", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f") return { ...coach, best_record_display: "active_coach" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  const chips = Array.from(about()?.querySelectorAll("ul li") ?? []).map((li) => li.textContent);
+  expect(chips).toContain("Active coach");
+  expect(container.textContent).not.toContain("現役コーチ");
+});

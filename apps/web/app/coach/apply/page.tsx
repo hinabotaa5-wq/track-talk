@@ -15,7 +15,8 @@ import { coachEventLabels, coachEvents, coachStatusLabels, coachTierLabels } fro
 import { coachPriceMinYen, parseYenInput } from "@/lib/coach-price";
 import { coachingEnabled } from "@/lib/features";
 import { formatDateTime } from "@/lib/format";
-import type { CoachApplication, CoachEvent, CoachTier } from "@/lib/types";
+import { BestRecordDisplayField } from "@/components/best-record-display-field";
+import type { BestRecordDisplay, CoachApplication, CoachEvent, CoachTier } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ type Draft = {
   tier: CoachTier;
   events: CoachEvent[];
   best_record: string;
+  best_record_display: BestRecordDisplay;
   achievements: string;
   sns_urls: string;
   hitokoto: string;
@@ -37,7 +39,7 @@ type Draft = {
   desired_premium_price: string;
 };
 
-const emptyDraft: Draft = { name: "", tier: "coach", events: [], best_record: "", achievements: "", sns_urls: "", hitokoto: "", desired_standard_price: "", desired_premium_price: "" };
+const emptyDraft: Draft = { name: "", tier: "coach", events: [], best_record: "", best_record_display: "best_record", achievements: "", sns_urls: "", hitokoto: "", desired_standard_price: "", desired_premium_price: "" };
 
 
 const chip = (on: boolean) =>
@@ -60,6 +62,7 @@ function draftFrom(a: CoachApplication): Draft {
     tier: "coach",
     events: a.events,
     best_record: a.best_record,
+    best_record_display: a.best_record_display ?? "best_record",
     achievements: a.achievements,
     sns_urls: (a.sns_urls ?? []).join("\n"),
     hitokoto: a.hitokoto ?? "",
@@ -142,7 +145,7 @@ export default function CoachApplyPage() {
         method: "POST",
         token,
         body: JSON.stringify({
-          name: draft.name, tier: draft.tier, events: draft.events, best_record: draft.best_record,
+          name: draft.name, tier: draft.tier, events: draft.events, best_record: draft.best_record, best_record_display: draft.best_record_display,
           achievements: draft.achievements, hitokoto: draft.hitokoto, sns_urls,
           desired_standard_price_yen: desiredStandard, desired_premium_price_yen: desiredPremium,
         }),
@@ -255,6 +258,9 @@ export default function CoachApplyPage() {
             {fieldError("best_record")}
           </label>
 
+          <BestRecordDisplayField name="best-record-display" value={draft.best_record_display} onChange={(v) => setDraft((d) => ({ ...d, best_record_display: v }))} />
+          {fieldError("best_record_display")}
+
           <label className="block space-y-1 text-sm">
             <span className="font-semibold">{L("成績や指導経験")}</span>
             <Textarea
@@ -361,7 +367,7 @@ export default function CoachApplyPage() {
           </div>
           <div>
             <dt className="text-xs text-slate-300">{L("記録")}</dt>
-            <dd className="whitespace-pre-wrap">{application.best_record}</dd>
+            <dd className="whitespace-pre-wrap">{application.best_record_display === "active_coach" ? L("現役コーチ") : application.best_record}</dd>
           </div>
           <div>
             <dt className="text-xs text-slate-300">{L("成績や指導経験")}</dt>

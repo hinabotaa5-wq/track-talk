@@ -14,7 +14,7 @@ import { coachingServiceLabels } from "@/lib/coaching-plan";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { couponCount, ticketKindCounts, type TicketKind, type TicketSummary } from "@/lib/coaching-tickets";
 import { reviewPriceYen } from "@/lib/review-pricing";
-import { coachDisplayText, coachIdentityVerifiedText, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerifiedText, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import type { PublicCoach } from "@/lib/types";
 import { CreditCard, Gift, Ticket, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
@@ -113,7 +113,7 @@ function CoachDetail({ id, context }: { id: string; context: PlanContext }) {
 
   const displayName = coach ? coachDisplayText(coach.nickname, coach.nickname_en) : null;
   const flag = coach ? countryFlagEmoji(coach.country_code) : "";
-  const displayBestRecord = coach ? coachDisplayText(coach.best_record, coach.best_record_en) : null;
+  const displayBestRecord = coach ? coachRecordPillText(coach) : null;
   const identityText = coach ? coachIdentityVerifiedText(coach.identity_verifier) : null;
   const displayAchievements = coach ? coachDisplayText(coach.achievements, coach.achievements_en) : null;
   const displayHitokoto = coach ? coachDisplayText(coach.hitokoto, coach.hitokoto_en) : null;

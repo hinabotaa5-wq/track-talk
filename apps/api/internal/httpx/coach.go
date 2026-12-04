@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -31,6 +32,39 @@ var coachEvents = func() []string {
 
 func validCoachTier(tier string) bool {
 	return tier == "coach"
+}
+
+// bestRecordDisplay は、記録ピルの表示モードの任意項目（本体 #1191）。
+// 'best_record' = 従来どおり記録を表示、'active_coach' = 記録の代わりに「現役コーチ」タグを表示。
+// 省略（未指定）と空文字は既定の 'best_record'。null の明示は JSON の時点で弾く（§7 の検証項目）。
+type bestRecordDisplay struct {
+	set   bool
+	value string
+}
+
+func (d *bestRecordDisplay) UnmarshalJSON(b []byte) error {
+	if string(b) == "null" {
+		return errors.New("best_record_display must not be null")
+	}
+	var v string
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	d.set = true
+	d.value = v
+	return nil
+}
+
+// resolved は、検証済みの表示モードを返す。不正値ならフィールドエラーの文言を返す。
+func (d bestRecordDisplay) resolved() (string, string) {
+	v := strings.TrimSpace(d.value)
+	if v == "" {
+		return "best_record", ""
+	}
+	if v == "best_record" || v == "active_coach" {
+		return v, ""
+	}
+	return "", "記録の表示方法が不正です"
 }
 
 func validCoachStatus(status string) bool {
@@ -86,15 +120,17 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"events":        c.Events,
 		"service_types": nonNilStrings(c.ServiceTypes),
 		"best_record":   c.BestRecord,
-		"achievements":  c.Achievements,
-		"years":         c.Years,
-		"sns_urls":      nonNilStrings(c.SnsUrls),
-		"hitokoto":      c.Hitokoto,
-		"status":        c.Status,
-		"applied_at":    c.AppliedAt,
-		"reviewed_at":   c.ReviewedAt,
-		"on_duty":       c.OnDuty,
-		"daily_cap":     c.DailyCap,
+		// 記録ピルの表示モード（本体 #1191）。キーは常に出す。
+		"best_record_display": c.BestRecordDisplay,
+		"achievements":        c.Achievements,
+		"years":               c.Years,
+		"sns_urls":            nonNilStrings(c.SnsUrls),
+		"hitokoto":            c.Hitokoto,
+		"status":              c.Status,
+		"applied_at":          c.AppliedAt,
+		"reviewed_at":         c.ReviewedAt,
+		"on_duty":             c.OnDuty,
+		"daily_cap":           c.DailyCap,
 		// コーチの国（本体 #932）。運営が設定する。コーチ本人は読み取りのみ。
 		"country_code": c.CountryCode,
 		"photo_url":    s.coachPhotoURL(c.PhotoPublicID),
@@ -205,14 +241,16 @@ func (s *Server) coachMe(w http.ResponseWriter, r *http.Request) {
 }
 
 type coachApplicationReq struct {
-	Name         *string  `json:"name"`
-	Tier         string   `json:"tier"`
-	Events       []string `json:"events"`
-	BestRecord   string   `json:"best_record"`
-	Achievements string   `json:"achievements"`
-	Years        *int     `json:"years"`
-	SnsUrls      []string `json:"sns_urls"`
-	Hitokoto     string   `json:"hitokoto"`
+	Name       *string  `json:"name"`
+	Tier       string   `json:"tier"`
+	Events     []string `json:"events"`
+	BestRecord string   `json:"best_record"`
+	// 記録ピルの表示モード（任意、本体 #1191）。省略時は 'best_record'。
+	BestRecordDisplay bestRecordDisplay `json:"best_record_display"`
+	Achievements      string            `json:"achievements"`
+	Years             *int              `json:"years"`
+	SnsUrls           []string          `json:"sns_urls"`
+	Hitokoto          string            `json:"hitokoto"`
 	// 希望価格（任意、円）。運営が承認したものが初期価格になる（本体 #1052）。
 	DesiredStandardPriceYen *int64 `json:"desired_standard_price_yen"`
 	DesiredPremiumPriceYen  *int64 `json:"desired_premium_price_yen"`
@@ -326,6 +364,10 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 	if e := coachPublicTextError("記録", req.BestRecord, 200); e != "" {
 		fields["best_record"] = e
 	}
+	display, displayError := req.BestRecordDisplay.resolved()
+	if displayError != "" {
+		fields["best_record_display"] = displayError
+	}
 	if e := coachPublicTextError("成績や指導経験", req.Achievements, 500); e != "" {
 		fields["achievements"] = e
 	}
@@ -356,15 +398,16 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 	err := s.tx(r.Context(), func(q *db.Queries) error {
 		var err error
 		c, err = q.SubmitCoachApplication(r.Context(), db.SubmitCoachApplicationParams{
-			ProfileID:    p.ID,
-			Name:         name,
-			Tier:         req.Tier,
-			Events:       events,
-			BestRecord:   req.BestRecord,
-			Achievements: req.Achievements,
-			Years:        int16(*req.Years),
-			SnsUrls:      snsEntries,
-			Hitokoto:     hitokoto,
+			ProfileID:         p.ID,
+			Name:              name,
+			Tier:              req.Tier,
+			Events:            events,
+			BestRecord:        req.BestRecord,
+			BestRecordDisplay: display,
+			Achievements:      req.Achievements,
+			Years:             int16(*req.Years),
+			SnsUrls:           snsEntries,
+			Hitokoto:          hitokoto,
 		})
 		if err != nil {
 			return err
@@ -385,12 +428,14 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 }
 
 type coachProfileUpdateReq struct {
-	Name         *string  `json:"name"`
-	Events       []string `json:"events"`
-	BestRecord   string   `json:"best_record"`
-	Achievements string   `json:"achievements"`
-	SnsUrls      []string `json:"sns_urls"`
-	Hitokoto     *string  `json:"hitokoto"`
+	Name       *string  `json:"name"`
+	Events     []string `json:"events"`
+	BestRecord string   `json:"best_record"`
+	// 記録ピルの表示モード（任意、本体 #1191）。省略時は 'best_record'。
+	BestRecordDisplay bestRecordDisplay `json:"best_record_display"`
+	Achievements      string            `json:"achievements"`
+	SnsUrls           []string          `json:"sns_urls"`
+	Hitokoto          *string           `json:"hitokoto"`
 }
 
 // changedCoachProfileFields は、自己編集で実際に変わった項目の名前を返す。運営者通知の本文に入れる。
@@ -404,6 +449,9 @@ func changedCoachProfileFields(before, after db.CoachProfile) []string {
 	}
 	if before.BestRecord != after.BestRecord {
 		out = append(out, "記録")
+	}
+	if before.BestRecordDisplay != after.BestRecordDisplay {
+		out = append(out, "記録の表示")
 	}
 	if before.Achievements != after.Achievements {
 		out = append(out, "成績や指導経験")
@@ -459,6 +507,10 @@ func (s *Server) updateCoachProfile(w http.ResponseWriter, r *http.Request) {
 	if e := coachPublicTextError("記録", req.BestRecord, 200); e != "" {
 		fields["best_record"] = e
 	}
+	display, displayError := req.BestRecordDisplay.resolved()
+	if displayError != "" {
+		fields["best_record_display"] = displayError
+	}
 	if e := coachPublicTextError("成績や指導経験", req.Achievements, 500); e != "" {
 		fields["achievements"] = e
 	}
@@ -475,13 +527,14 @@ func (s *Server) updateCoachProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := s.q.UpdateCoachProfile(r.Context(), db.UpdateCoachProfileParams{
-		ProfileID:    p.ID,
-		Name:         name,
-		Events:       events,
-		BestRecord:   req.BestRecord,
-		Achievements: req.Achievements,
-		SnsUrls:      snsEntries,
-		Hitokoto:     hitokoto,
+		ProfileID:         p.ID,
+		Name:              name,
+		Events:            events,
+		BestRecord:        req.BestRecord,
+		BestRecordDisplay: display,
+		Achievements:      req.Achievements,
+		SnsUrls:           snsEntries,
+		Hitokoto:          hitokoto,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusForbidden, "forbidden", "承認されたコーチだけがプロフィールを変更できます")
@@ -629,6 +682,68 @@ func (s *Server) setCoachCountry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := s.q.SetCoachCountry(r.Context(), db.SetCoachCountryParams{CountryCode: code, ProfileID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+}
+
+type coachBestRecordDisplayReq struct {
+	BestRecordDisplay bestRecordDisplay `json:"best_record_display"`
+}
+
+// setCoachBestRecordDisplay は、運営がコーチの記録ピルの表示モードを設定する（本体 #1191）。
+// 状態は問わない（承認前のコーチにも先に設定できる）。setCoachCountry と同じ形。
+func (s *Server) setCoachBestRecordDisplay(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := parseUUIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	// null の明示は、setCoachCountry（文字列項目では null が空扱い）と同じく未指定として
+	// フィールドエラーにする。型付きで受けると JSON の時点で落ちて形が崩れるため、生の値で受ける。
+	var raw map[string]json.RawMessage
+	if err := DecodeJSON(r, &raw); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	var req coachBestRecordDisplayReq
+	if field, present := raw["best_record_display"]; present && string(field) != "null" {
+		if err := json.Unmarshal(field, &req.BestRecordDisplay); err != nil {
+			JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
+				Code:    "validation_error",
+				Message: "入力内容を確認してください",
+				Fields:  map[string]string{"best_record_display": "記録の表示方法が不正です"},
+			}})
+			return
+		}
+	}
+	// このエンドポイントでは表示モードの指定が必須。未指定・空文字はどちらも 400（setCoachCountry と同じ形）。
+	if !req.BestRecordDisplay.set || strings.TrimSpace(req.BestRecordDisplay.value) == "" {
+		JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
+			Code:    "validation_error",
+			Message: "入力内容を確認してください",
+			Fields:  map[string]string{"best_record_display": "記録の表示方法を指定してください"},
+		}})
+		return
+	}
+	display, displayError := req.BestRecordDisplay.resolved()
+	if displayError != "" {
+		JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
+			Code:    "validation_error",
+			Message: "入力内容を確認してください",
+			Fields:  map[string]string{"best_record_display": displayError},
+		}})
+		return
+	}
+	c, err := s.q.SetCoachBestRecordDisplay(r.Context(), db.SetCoachBestRecordDisplayParams{BestRecordDisplay: display, ProfileID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
 		return
@@ -962,10 +1077,12 @@ func (s *Server) publicCoachJSON(c db.ListPublicCoachesRow, plans []map[string]a
 		"events":          c.Events,
 		"service_types":   nonNilStrings(c.ServiceTypes),
 		"best_record":     c.BestRecord,
-		"achievements":    c.Achievements,
-		"years":           c.Years,
-		"sns_urls":        nonNilStrings(c.SnsUrls),
-		"hitokoto":        c.Hitokoto,
+		// 記録ピルの表示モード（本体 #1191）。キーは常に出す。
+		"best_record_display": c.BestRecordDisplay,
+		"achievements":        c.Achievements,
+		"years":               c.Years,
+		"sns_urls":            nonNilStrings(c.SnsUrls),
+		"hitokoto":            c.Hitokoto,
 		// 1回プランの受付状態と、一覧の国旗に使う国（本体 #932）。
 		"on_duty":      c.OnDuty,
 		"country_code": c.CountryCode,

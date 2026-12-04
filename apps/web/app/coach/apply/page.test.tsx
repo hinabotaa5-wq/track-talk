@@ -89,7 +89,8 @@ it("希望価格の欄があり、入力した額を送る。未入力でも応�
   apiFetch.mockResolvedValue({ application });
   await act(async () => root.render(<CoachApplyPage />));
   expect(container.textContent).toContain("希望価格（任意）");
-  const inputs = [...container.querySelectorAll("fieldset input")] as HTMLInputElement[];
+  const priceFieldset = [...container.querySelectorAll("fieldset")].find((fs) => fs.querySelector("legend")?.textContent?.includes("希望価格"))!;
+  const inputs = [...priceFieldset.querySelectorAll("input")] as HTMLInputElement[];
   expect(inputs).toHaveLength(2);
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   const type = async (input: HTMLInputElement, value: string) => act(async () => { setter.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -119,7 +120,8 @@ it("希望価格の欄があり、入力した額を送る。未入力でも応�
 it("希望価格に小数（1500.5）を入れると送らずに止める（本体 #1109 T2）", async () => {
   apiFetch.mockResolvedValue({ application });
   await act(async () => root.render(<CoachApplyPage />));
-  const inputs = [...container.querySelectorAll("fieldset input")] as HTMLInputElement[];
+  const priceFieldset = [...container.querySelectorAll("fieldset")].find((fs) => fs.querySelector("legend")?.textContent?.includes("希望価格"))!;
+  const inputs = [...priceFieldset.querySelectorAll("input")] as HTMLInputElement[];
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setter.call(inputs[0], "1500.5"); inputs[0].dispatchEvent(new Event("input", { bubbles: true })); });
   await submitApplyForm();
@@ -140,4 +142,33 @@ it("承認済みでは招待コードの節が出ない（本体 #1188）", asyn
   await act(async () => root.render(<CoachApplyPage />));
   expect(container.textContent).not.toContain("招待コードでコーチ登録");
   expect(container.querySelector('input[aria-label="招待コード"]')).toBeNull();
+});
+
+// 本体 #1191：応募フォームの記録の表示モード。
+it("記録の表示で「『現役コーチ』と表示」を選ぶと best_record_display を送る（本体 #1191）", async () => {
+  apiFetch.mockResolvedValue({ application });
+  await act(async () => root.render(<CoachApplyPage />));
+  const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="best-record-display"]')];
+  expect(radios).toHaveLength(2);
+  expect(radios[0].checked).toBe(true);
+  await act(async () => radios[1].click());
+  await submitApplyForm();
+  const submitted = apiFetch.mock.calls.find(([, options]) => options?.method === "POST");
+  expect(JSON.parse(submitted![1].body)).toMatchObject({ best_record_display: "active_coach" });
+});
+
+it("応募の表示モードが active_coach なら選択が復元される（本体 #1191）", async () => {
+  apiFetch.mockResolvedValue({ application: { ...application, best_record_display: "active_coach" } });
+  await act(async () => root.render(<CoachApplyPage />));
+  const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="best-record-display"]')];
+  expect(radios).toHaveLength(2);
+  expect(radios[1].checked).toBe(true);
+});
+
+it("承認済みの読み取り表示では active_coach のとき記録の代わりにタグが出る（本体 #1191）", async () => {
+  apiFetch.mockResolvedValue({ application: { ...application, status: "approved", best_record_display: "active_coach" } });
+  await act(async () => root.render(<CoachApplyPage />));
+  expect(container.querySelector("form")).toBeNull();
+  expect(container.textContent).toContain("現役コーチ");
+  expect(container.textContent).not.toContain("10秒95");
 });

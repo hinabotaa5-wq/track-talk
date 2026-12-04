@@ -406,12 +406,16 @@ export type CoachEvent =
   | "decathlon";
 export type CoachStatus = "pending" | "approved" | "rejected" | "suspended" | "withdrawn" | "ended";
 
+// 記録ピルの表示モード（本体 #1191）。'active_coach' のとき記録の代わりに「現役コーチ」タグを出す。古い API では無い。
+export type BestRecordDisplay = "best_record" | "active_coach";
+
 export type CoachApplication = {
   name?: string;
   service_types: CoachingServiceType[];
   tier: CoachTier;
   events: CoachEvent[];
   best_record: string;
+  best_record_display?: BestRecordDisplay;
   achievements: string;
   years: number;
   sns_urls: string[];
@@ -765,7 +769,7 @@ export type ReviewRating = {
 
 // 動画添削で選べるコーチ。料金はどのコーチでも同じなので値段は持たない。人気の指標（件数・評価）も持たない。
 export type ReviewCoachOption = {
-  id: string; nickname: string | null; photo_url: string; events: CoachEvent[]; years: number; best_record: string; achievements: string;
+  id: string; nickname: string | null; photo_url: string; events: CoachEvent[]; years: number; best_record: string; best_record_display?: BestRecordDisplay; achievements: string;
   // このコーチのいま有効なスタンダード価格（本体 #1052）。古い API では無い。
   price_yen?: number;
   // プレミアムの指名候補（?plan=premium）にだけ入る、そのコーチのプレミアム価格（本体 #1053）。
@@ -970,6 +974,7 @@ export type CoachInvite = {
   name: string;
   events?: CoachEvent[];
   best_record?: string;
+  best_record_display?: BestRecordDisplay;
   achievements?: string;
   years?: number;
   sns_urls?: string[];
@@ -1015,6 +1020,7 @@ export type PublicCoach = {
   tier: CoachTier;
   events: CoachEvent[];
   best_record: string;
+  best_record_display?: BestRecordDisplay;
   achievements: string;
   years: number;
   sns_urls: string[];
@@ -1054,6 +1060,7 @@ export type ReviewCoach = {
   tier: CoachTier;
   events: CoachEvent[];
   best_record: string;
+  best_record_display?: BestRecordDisplay;
   achievements: string;
   years: number;
   // 担当コーチの SNS・ホームページ（本体 #1124）。古い API には無いので任意。

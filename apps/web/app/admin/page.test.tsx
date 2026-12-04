@@ -244,3 +244,60 @@ it("W10: 試用期間の返答に追加項目のタイトルと本文が出る",
   const lines = [...item.querySelectorAll("p.whitespace-pre-wrap")].map((p) => p.textContent);
   expect(lines).toEqual(["良い点: 腕振りが良い", "改善点: 接地を直す", "おすすめのドリル: もも上げ", "コーチなら明日から何をするか: 明日から壁押し", "スタート局面の詳しい分析: 低く出られています"]);
 });
+
+// 本体 #1191: コーチタブの各行に記録の表示モードを出し、運営が切り替えられる。
+it("コーチタブで記録の表示モードを切り替え、「表示を設定」で API を呼んで行の表示を更新する", async () => {
+  const coach = (id: string, name: string) => ({
+    profile_id: id, status: "approved", nickname: name,
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
+    photo_url: "", pledged: true, payouts_ready: true,
+    stripe_linked: true, payouts_enabled: true,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+    best_record_display: "best_record",
+  });
+  mocks.api.mockImplementation((path: string, init?: { method?: string; body?: string }) => {
+    if (path === "/v1/admin/coaching/coaches/coach-1/best-record-display" && init?.method === "POST") {
+      const mode = (JSON.parse(init.body ?? "{}") as { best_record_display: string }).best_record_display;
+      return Promise.resolve({ application: { ...coach("coach-1", "表示を変えるコーチ"), best_record_display: mode } });
+    }
+    return Promise.resolve(
+      path.startsWith("/v1/admin/coach-applications")
+        ? { applications: path.includes("status=approved") ? [coach("coach-1", "表示を変えるコーチ"), coach("coach-2", "そのままのコーチ")] : [], meta: { page: 1, per_page: 50, total: 2 } }
+        : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    );
+  });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => {
+    coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const approvedFilter = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("承認済み"))!;
+  await act(async () => {
+    approvedFilter.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+
+  const rows = () => Array.from(container.querySelectorAll("li")).filter((li) => li.querySelector('[data-testid="coach-best-record-display"]'));
+  const modes = () => rows().map((li) => li.querySelector('[data-testid="coach-best-record-display"]')?.textContent);
+  expect(modes()).toEqual(["記録の表示: 記録を表示", "記録の表示: 記録を表示"]);
+  const radios = Array.from(rows()[0].querySelectorAll<HTMLInputElement>('input[type="radio"][name^="best-record-display-"]'));
+  expect(radios).toHaveLength(2);
+  expect(radios[0].checked).toBe(true);
+  await act(async () => { radios[1].click(); });
+  const submit = Array.from(rows()[0].querySelectorAll("button")).find((b) => b.textContent === "表示を設定")!;
+  await act(async () => {
+    submit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const call = mocks.api.mock.calls.find((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/best-record-display");
+  expect(call?.[1]).toMatchObject({ method: "POST", token: "admin-token" });
+  expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ best_record_display: "active_coach" });
+  expect(modes()).toEqual(["記録の表示: 『現役コーチ』と表示", "記録の表示: 記録を表示"]);
+  expect(container.textContent).toContain("記録の表示を設定しました");
+});

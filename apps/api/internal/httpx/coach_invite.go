@@ -13,10 +13,13 @@ import (
 )
 
 type coachInviteReq struct {
-	Label                   string   `json:"label"`
-	Name                    string   `json:"name"`
-	Events                  []string `json:"events"`
-	BestRecord              string   `json:"best_record"`
+	Label      string   `json:"label"`
+	Name       string   `json:"name"`
+	Events     []string `json:"events"`
+	BestRecord string   `json:"best_record"`
+	// 記録ピルの表示モード（任意、本体 #1191）。省略時は 'best_record'。検証済みの値は displayMode に残す。
+	BestRecordDisplay       bestRecordDisplay `json:"best_record_display"`
+	displayMode             string
 	Achievements            string   `json:"achievements"`
 	Years                   *int     `json:"years"`
 	SnsUrls                 []string `json:"sns_urls"`
@@ -30,7 +33,7 @@ type coachInviteReq struct {
 func coachInviteJSON(i db.CoachInviteCode) map[string]any {
 	return map[string]any{
 		"code": i.Code, "label": i.Label, "name": i.Name, "events": i.Events,
-		"best_record": i.BestRecord, "achievements": i.Achievements, "years": i.Years,
+		"best_record": i.BestRecord, "best_record_display": i.BestRecordDisplay, "achievements": i.Achievements, "years": i.Years,
 		"sns_urls": nonNilStrings(i.SnsUrls), "hitokoto": i.Hitokoto,
 		"photo_public_id": i.PhotoPublicID, "country_code": i.CountryCode,
 		"desired_standard_price_yen": i.DesiredStandardPriceYen,
@@ -58,6 +61,11 @@ func validateCoachInvite(req *coachInviteReq) (map[string]string, []string, []st
 	if e := coachPublicTextError("記録", req.BestRecord, 200); e != "" {
 		fields["best_record"] = e
 	}
+	display, displayError := req.BestRecordDisplay.resolved()
+	if displayError != "" {
+		fields["best_record_display"] = displayError
+	}
+	req.displayMode = display
 	if e := coachPublicTextError("成績や指導経験", req.Achievements, 500); e != "" {
 		fields["achievements"] = e
 	}
@@ -131,7 +139,8 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 		}
 		invite, err := s.q.CreateCoachInvite(r.Context(), db.CreateCoachInviteParams{
 			Code: code, Label: req.Label, Name: req.Name, Events: events, BestRecord: req.BestRecord,
-			Achievements: req.Achievements, Years: int16(*req.Years), SnsUrls: sns, Hitokoto: hitokoto,
+			BestRecordDisplay: req.displayMode,
+			Achievements:      req.Achievements, Years: int16(*req.Years), SnsUrls: sns, Hitokoto: hitokoto,
 			PhotoPublicID: id, CountryCode: req.CountryCode, DesiredStandardPriceYen: int64ToInt32(req.DesiredStandardPriceYen),
 			DesiredPremiumPriceYen: int64ToInt32(req.DesiredPremiumPriceYen), CreatedBy: &admin.ID,
 		})
@@ -240,7 +249,7 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 			oldPhoto = current.PhotoPublicID
 		}
 		accepted, err = q.AcceptCoachInvite(r.Context(), db.AcceptCoachInviteParams{
-			ProfileID: p.ID, Events: invite.Events, BestRecord: invite.BestRecord, Achievements: invite.Achievements,
+			ProfileID: p.ID, Events: invite.Events, BestRecord: invite.BestRecord, BestRecordDisplay: invite.BestRecordDisplay, Achievements: invite.Achievements,
 			Years: invite.Years, SnsUrls: invite.SnsUrls, Hitokoto: invite.Hitokoto, Name: invite.Name,
 			PhotoPublicID: &invite.PhotoPublicID, CountryCode: invite.CountryCode,
 		})
