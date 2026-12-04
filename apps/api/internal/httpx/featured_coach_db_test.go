@@ -201,8 +201,11 @@ func TestFeaturedPreservedAcrossWrites(t *testing.T) {
 func TestFeaturedMigration212(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setup(t)
-	tadmin := adminToken(t, h)
-	id, _ := approvedReviewCoach(t, h, tadmin)
+	// 承認すると特集の末尾に自動で入る（本体 #1203）ので、列の既定は応募しただけのコーチで確かめる。
+	id := uuid.New()
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", token(t, id), coachApplicationBody()); rec.Code != http.StatusOK {
+		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
+	}
 	if isF, order := storedFeatured(t, id); isF || order != nil {
 		t.Fatalf("defaults %v %v", isF, order)
 	}

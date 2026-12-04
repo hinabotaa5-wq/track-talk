@@ -260,6 +260,11 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		// 招待コードで承認済みになったら特集の末尾に入れる（本体 #1203）。既に特集なら順番はそのまま。
+		accepted, err = assignFeaturedOnApproval(r.Context(), q, p.ID)
+		if err != nil {
+			return err
+		}
 		return recordCoachApplicationPrices(r.Context(), q, p.ID, map[string]*int64{
 			coachPlanStandard: int32ToInt64(invite.DesiredStandardPriceYen), coachPlanPremium: int32ToInt64(invite.DesiredPremiumPriceYen),
 		})

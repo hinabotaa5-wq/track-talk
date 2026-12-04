@@ -12,6 +12,56 @@ import (
 	"github.com/google/uuid"
 )
 
+const assignCoachFeaturedIfAbsent = `-- name: AssignCoachFeaturedIfAbsent :one
+UPDATE coach_profiles
+SET is_featured = true,
+    featured_order = (SELECT COALESCE(MAX(f.featured_order), 0) + 1 FROM coach_profiles f WHERE f.is_featured),
+    updated_at = now()
+WHERE coach_profiles.profile_id = $1
+  AND NOT coach_profiles.is_featured
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order
+`
+
+// approved に遷移したコーチを特集の末尾に入れる（本体 #1203）。既に特集なら何も変えず、行は返らない。
+// 最大値の母集団は状態を問わない（停止中・終了済みで特集指定が残っているコーチも含め、順番を重ねない）。
+// 特集が0人なら 1。既存の番号の隙間は詰めない。呼び出し前に LockCoachFeaturedOrder を同じトランザクションで取る。
+func (q *Queries) AssignCoachFeaturedIfAbsent(ctx context.Context, profileID uuid.UUID) (CoachProfile, error) {
+	row := q.db.QueryRow(ctx, assignCoachFeaturedIfAbsent, profileID)
+	var i CoachProfile
+	err := row.Scan(
+		&i.ProfileID,
+		&i.Tier,
+		&i.Events,
+		&i.BestRecord,
+		&i.Achievements,
+		&i.Years,
+		&i.Status,
+		&i.AppliedAt,
+		&i.ReviewedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OnDuty,
+		&i.DailyCap,
+		&i.LastOfferedAt,
+		&i.RatingResetAt,
+		&i.PhotoPublicID,
+		&i.PledgedAt,
+		&i.PledgeVersion,
+		&i.StripeAccountID,
+		&i.PayoutsEnabled,
+		&i.ServiceTypes,
+		&i.SnsUrls,
+		&i.Name,
+		&i.Hitokoto,
+		&i.CountryCode,
+		&i.WiseIdentityVerifiedAt,
+		&i.BestRecordDisplay,
+		&i.IsFeatured,
+		&i.FeaturedOrder,
+	)
+	return i, err
+}
+
 const coachWithdrawBlockers = `-- name: CoachWithdrawBlockers :one
 SELECT
     EXISTS (
@@ -516,6 +566,17 @@ func (q *Queries) ListPublicCoaches(ctx context.Context, arg ListPublicCoachesPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCoachFeaturedOrder = `-- name: LockCoachFeaturedOrder :exec
+SELECT pg_advisory_xact_lock(hashtext('coach_featured_order'))
+`
+
+// 承認・招待コードの受理・停止からの復帰で特集の末尾に入れるとき（本体 #1203）、
+// 並び順の最大値の計算と更新を直列化して featured_order が重ならないようにする。
+func (q *Queries) LockCoachFeaturedOrder(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockCoachFeaturedOrder)
+	return err
 }
 
 const lockCoachProfile = `-- name: LockCoachProfile :one
