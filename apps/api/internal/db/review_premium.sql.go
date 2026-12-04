@@ -12,9 +12,9 @@ import (
 )
 
 const createPremiumReviewResponse = `-- name: CreatePremiumReviewResponse :one
-INSERT INTO review_responses (request_id, coach_id, summary, demo_video_public_id)
-VALUES ($1, $2, $3, $4)
-RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary
+INSERT INTO review_responses (request_id, coach_id, summary, demo_video_public_id, demo_video_note)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING request_id, coach_id, good_point, fix_points, drill, demo_video_public_id, created_at, clarify_reason, clarify_requested_at, clarification, clarified_at, helpful_asked_at, hidden_at, clarify_body, hitokoto, cue, success_criteria, next_video, summary, demo_video_note
 `
 
 type CreatePremiumReviewResponseParams struct {
@@ -22,15 +22,17 @@ type CreatePremiumReviewResponseParams struct {
 	CoachID           *uuid.UUID `json:"coach_id"`
 	Summary           *string    `json:"summary"`
 	DemoVideoPublicID *string    `json:"demo_video_public_id"`
+	DemoVideoNote     *string    `json:"demo_video_note"`
 }
 
-// 最後の「まとめ」（summary）と任意の見本動画。スタンダードの型の欄と一言診断は NULL のまま。
+// 最後の「まとめ」（summary）と任意の見本動画・その見どころ（本体 #1177）。スタンダードの型の欄と一言診断は NULL のまま。
 func (q *Queries) CreatePremiumReviewResponse(ctx context.Context, arg CreatePremiumReviewResponseParams) (ReviewResponse, error) {
 	row := q.db.QueryRow(ctx, createPremiumReviewResponse,
 		arg.RequestID,
 		arg.CoachID,
 		arg.Summary,
 		arg.DemoVideoPublicID,
+		arg.DemoVideoNote,
 	)
 	var i ReviewResponse
 	err := row.Scan(
@@ -53,6 +55,7 @@ func (q *Queries) CreatePremiumReviewResponse(ctx context.Context, arg CreatePre
 		&i.SuccessCriteria,
 		&i.NextVideo,
 		&i.Summary,
+		&i.DemoVideoNote,
 	)
 	return i, err
 }

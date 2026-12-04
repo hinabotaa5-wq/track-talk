@@ -84,6 +84,25 @@ function Field({
   );
 }
 
+// 見本動画の見どころ（本体 #1177）。見本動画のファイルを選んだときだけ出す必須欄（300字）。翻訳はせず原文のまま選手に出る。
+function DemoVideoNoteField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
+  return (
+    <Field
+      label={L("見本動画の見どころ（必須）")}
+      value={value}
+      onChange={onChange}
+      error={error}
+      placeholder={L("例：接地の瞬間の足の向きと、腕の振り出しを見てください")}
+      help={L("動画を付けるときは、どこを見てほしいかを必ず書いてください")}
+    />
+  );
+}
+
+// demoNoteMissing は、動画を付けるのに見どころが空なら、アップロードの前に止めるための指摘を返す（API も同じ検証をする）。
+function demoNoteMissing(file: File | null, note: string): Record<string, string> | null {
+  return file && note.trim() === "" ? { demo_video_note: L("見本動画の見どころを入力してください") } : null;
+}
+
 function fieldErrors(err: unknown, locale: Locale): Record<string, string> {
   if (err instanceof ApiRequestError) return err.fields ?? { form: err.message };
   return { form: err instanceof Error ? err.message : t(locale, "common.sendFailed") };
@@ -100,6 +119,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   const [offerBodies, setOfferBodies] = useState<string[]>(() => offerItems.map(() => ""));
   const [file, setFile] = useState<File | null>(null);
   const uploaded = useRef<{ file: File; id: string } | null>(null);
+  const [demoNote, setDemoNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const { pending, acquire, release } = useActionLock();
@@ -119,7 +139,12 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies].join("\n"))) return;
+    const missing = demoNoteMissing(file, demoNote);
+    if (missing) {
+      setErrors(missing);
+      return;
+    }
+    if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies, ...(file ? [demoNote] : [])].join("\n"))) return;
     if (!acquire()) return;
     setErrors({});
     try {
@@ -145,6 +170,8 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
           hitokoto,
           ...(offerItems.length ? { offer_items: offerBodies } : {}),
           demo_video_public_id: demo,
+          // 見どころは動画を送るときだけ付ける（ファイルを取り消したら、欄に残った値は送らない）。
+          ...(demo ? { demo_video_note: demoNote } : {}),
         }),
       });
       onSent(sent);
@@ -190,6 +217,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
         />
         {errors.demo_video_public_id ? <span className="block text-sm text-red-400">{errors.demo_video_public_id}</span> : null}
       </label>
+      {file ? <DemoVideoNoteField value={demoNote} onChange={setDemoNote} error={errors.demo_video_note} /> : null}
       {upload && file ? <UploadProgress noun="動画" phase="upload" progress={upload} fileName={file.name} fileSize={file.size} /> : null}
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
       <Button type="submit" className="w-full" disabled={pending}>
@@ -208,6 +236,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const [sections, setSections] = useState<Record<number, string>>({});
   const [file, setFile] = useState<File | null>(null);
   const uploaded = useRef<{ file: File; id: string } | null>(null);
+  const [demoNote, setDemoNote] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const { pending, acquire, release } = useActionLock();
@@ -227,7 +256,12 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary].join("\n"))) return;
+    const missing = demoNoteMissing(file, demoNote);
+    if (missing) {
+      setErrors(missing);
+      return;
+    }
+    if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary, ...(file ? [demoNote] : [])].join("\n"))) return;
     if (!acquire()) return;
     setErrors({});
     try {
@@ -245,7 +279,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       const sent = await apiFetch<CoachReviewRequest>(`/v1/coaching/requests/${request.id}/response`, {
         method: "POST",
         token,
-        body: JSON.stringify({ sections: groups.map((group) => ({ group_position: group.position, body: sections[group.position] ?? "" })), summary, demo_video_public_id: demo }),
+        body: JSON.stringify({ sections: groups.map((group) => ({ group_position: group.position, body: sections[group.position] ?? "" })), summary, demo_video_public_id: demo, ...(demo ? { demo_video_note: demoNote } : {}) }),
       });
       onSent(sent);
     } catch (err) {
@@ -292,6 +326,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         />
         {errors.demo_video_public_id ? <span className="block text-sm text-red-400">{errors.demo_video_public_id}</span> : null}
       </label>
+      {file ? <DemoVideoNoteField value={demoNote} onChange={setDemoNote} error={errors.demo_video_note} /> : null}
       {upload && file ? <UploadProgress noun="動画" phase="upload" progress={upload} fileName={file.name} fileSize={file.size} /> : null}
       {errors.sections ? <p className="text-sm text-red-400">{errors.sections}</p> : null}
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}

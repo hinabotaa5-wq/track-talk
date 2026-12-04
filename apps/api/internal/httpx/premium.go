@@ -496,7 +496,7 @@ func (s *Server) premiumNomineesJSON(ctx context.Context, rows []db.ListReviewNo
 }
 
 // submitPremiumReviewResponse は、プレミアムの返却。動画があるグループごとの自由記入（各2000字・必須）と、最後のまとめ
-// （2000字・必須）、任意の見本動画。返却期限・確定（capture）・クーポンの消化・通知はスタンダードの返却と同じ。
+// （2000字・必須）、任意の見本動画（付けるときは見どころが必須、本体 #1177）。返却期限・確定（capture）・クーポンの消化・通知はスタンダードの返却と同じ。
 func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Request, p db.Profile, current db.ReviewRequest, req reviewResponseReq) {
 	groups, err := s.q.ListReviewRequestVideoGroups(r.Context(), current.ID)
 	if err != nil {
@@ -522,6 +522,7 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 			demo = &req.DemoVideoPublicID
 		}
 	}
+	demoNote := demoVideoNoteField(fields, req.DemoVideoPublicID, req.DemoVideoNote)
 	if len(fields) > 0 {
 		FieldError(w, fields)
 		return
@@ -559,7 +560,7 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	rs, err := q.CreatePremiumReviewResponse(r.Context(), db.CreatePremiumReviewResponseParams{
-		RequestID: rr.ID, CoachID: &p.ID, Summary: &summary, DemoVideoPublicID: demo,
+		RequestID: rr.ID, CoachID: &p.ID, Summary: &summary, DemoVideoPublicID: demo, DemoVideoNote: demoNote,
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

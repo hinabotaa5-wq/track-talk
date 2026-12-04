@@ -431,6 +431,7 @@ func TestCoachOfferDemoVideoSharedWithResponse(t *testing.T) {
 	}
 	body := responseBody()
 	body["demo_video_public_id"] = shared
+	body["demo_video_note"] = "接地の瞬間の足の向きを見てください"
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, body); rec.Code != http.StatusOK {
 		t.Fatalf("response with shared demo %d %s", rec.Code, rec.Body.String())
 	}
