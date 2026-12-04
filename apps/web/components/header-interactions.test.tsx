@@ -114,6 +114,33 @@ describe("ヘッダーの開閉", () => {
     expect(icon?.getAttribute("class")).toContain("size-5");
   });
 
+  it("Instagramは公式グラデーションの円の中に白い線画で出す", async () => {
+    await act(async () => root.render(<InstagramLink />));
+    const link = container.querySelector("a")!;
+    const badge = link.querySelector("span")!;
+    expect(badge.className).toContain("size-8");
+    expect(badge.className).toContain("rounded-full");
+    expect(badge.className).toContain("text-white");
+    expect(badge.className).toContain(
+      "bg-[linear-gradient(45deg,#feda75_0%,#fa7e1e_25%,#d62976_50%,#962fbf_75%,#4f5bd5_100%)]",
+    );
+    const icon = badge.querySelector("svg")!;
+    expect(icon.getAttribute("stroke")).toBe("currentColor");
+    const rect = icon.querySelector("rect")!;
+    expect(rect.getAttribute("width")).toBe("20");
+    expect(rect.getAttribute("height")).toBe("20");
+    expect(rect.getAttribute("x")).toBe("2");
+    expect(rect.getAttribute("y")).toBe("2");
+    expect(rect.getAttribute("rx")).toBe("5");
+    expect(rect.getAttribute("ry")).toBe("5");
+    expect(icon.querySelector("path")?.getAttribute("d")).toBe("M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z");
+    const line = icon.querySelector("line")!;
+    expect(line.getAttribute("x1")).toBe("17.5");
+    expect(line.getAttribute("x2")).toBe("17.51");
+    expect(line.getAttribute("y1")).toBe("6.5");
+    expect(line.getAttribute("y2")).toBe("6.5");
+  });
+
   it("Instagramはご意見の直左に出る", async () => {
     apiFetch.mockResolvedValue({ unread_count: 0, notifications: [] });
     await act(async () => root.render(<Header />));
