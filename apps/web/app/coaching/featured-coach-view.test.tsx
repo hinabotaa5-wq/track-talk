@@ -24,7 +24,7 @@ vi.mock("next/link", () => ({
     return createElement("a", { href, ...props }, children);
   },
 }));
-const { FeaturedCoachView, recordChips } = await import("./featured-coach-view");
+const { FeaturedCoachView, recordChips, rotateFeaturedCoaches } = await import("./featured-coach-view");
 const { ScreenLoader } = await import("@/components/screen-loader");
 const { clearLinkPending } = await import("@/lib/pending-link");
 
@@ -35,9 +35,20 @@ const coach = {
   plans: [], service_types: [], rating_count: 0, rating_average: 0,
 };
 
+// 特集スライドの初期表示は1時間ごとに交代する（本体 #1169）。表示順に触れるテストが時間帯で揺れないよう、
+// 既定ではずらし量 0 の時間バケット（2026-12-04 15:00 JST）に時刻を固定する。時刻は UTC の絶対時刻で書く。
+const at = (iso: string) => Date.parse(iso);
+const offset0 = at("2026-12-04T06:00:00.000Z"); // 15:00 JST（バケット 498990）
+const offset1 = at("2026-12-04T07:00:00.000Z"); // 16:00 JST（バケット 498991）
+const offset2 = at("2026-12-04T08:00:00.000Z"); // 17:00 JST（バケット 498992）
+const offset3 = at("2026-12-04T09:00:00.000Z"); // 18:00 JST（バケット 498993。3人なら 0 に戻る）
+let now = offset0;
+
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
+  now = offset0;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
   auth.token = null; flags.supportList = false; nav.search = "";
@@ -48,7 +59,7 @@ beforeEach(() => {
     throw new Error(`unexpected ${path}`);
   });
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
+afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); vi.mocked(Date.now).mockRestore(); });
 const render = async () => {
   await act(async () => root.render(<FeaturedCoachView coachIDs={["2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]} />));
   await act(async () => { await Promise.resolve(); });
@@ -597,4 +608,123 @@ it("F5：国の異なる2コーチのスライドでは、各スライドの h2 
   expect(visibleName()).toBe("🇺🇸 テスト次郎コーチについて");
   await act(async () => dots()[0].click());
   expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+});
+
+// 初期表示の1時間交代（本体 #1169）。並び替えは純関数 rotateFeaturedCoaches で、時刻（エポックミリ秒）を引数で受ける。
+const third = {
+  ...coach, id: "9a8b7c6d-3333-4e5f-a0b1-c2d3e4f50617", nickname: "テスト三郎", photo_url: "https://img.example/e.jpg",
+  best_record: "400m 48.00", achievements: "高校の短距離コーチ", hitokoto: "楽しく走りましょう。", sns_urls: [], on_duty: true, review_price_yen: 2000,
+};
+const threeIDs = [coach.id, second.id, third.id];
+const mockThree = (secondResult: () => unknown = () => ({ ...second })) => apiFetch.mockImplementation(async (path: string) => {
+  if (path === `/v1/coaches/${coach.id}`) return { ...coach };
+  if (path === `/v1/coaches/${second.id}`) return secondResult();
+  if (path === `/v1/coaches/${third.id}`) return { ...third };
+  throw new Error(`unexpected ${path}`);
+});
+const slideNames = () => slides().map((slide) => slide.querySelector("h2")?.textContent);
+const remount = async () => { await act(async () => root.unmount()); root = createRoot(container); };
+
+it("#1169 W1：2人なら offset 0 の時間帯は元の1人目、offset 1 の時間帯は元の2人目が初期表示で、固定 CTA も従う", async () => {
+  mockTwo(() => ({ ...second, on_duty: true }));
+  await renderIDs(twoIDs);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(currentDot()).toBe(0);
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  await remount();
+  now = offset1;
+  await renderIDs(twoIDs);
+  expect(slideNames()).toEqual(["🇯🇵 テスト次郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
+  expect(currentDot()).toBe(0);
+  expect(link("スタンダード ¥1,500")?.getAttribute("href")).toBe(`/coaching/new?coach=${second.id}&pay=card`);
+  expect(container.querySelector("#featured-about")?.textContent).toBe("🇯🇵 テスト次郎コーチについて");
+});
+
+it("#1169 W2：3人の並びは offset 0／1／2 で [A,B,C]／[B,C,A]／[C,A,B]、3時間後に [A,B,C] へ戻る（純関数）", () => {
+  const abc = ["A", "B", "C"];
+  expect(rotateFeaturedCoaches(abc, offset0)).toEqual(["A", "B", "C"]);
+  expect(rotateFeaturedCoaches(abc, offset1)).toEqual(["B", "C", "A"]);
+  expect(rotateFeaturedCoaches(abc, offset2)).toEqual(["C", "A", "B"]);
+  expect(rotateFeaturedCoaches(abc, offset3)).toEqual(["A", "B", "C"]);
+  // 元の並びは変えない。
+  expect(abc).toEqual(["A", "B", "C"]);
+  // 2人は交互、1人・0人は時刻に依らずそのまま。
+  expect(rotateFeaturedCoaches(["A", "B"], offset1)).toEqual(["B", "A"]);
+  expect(rotateFeaturedCoaches(["A", "B"], offset2)).toEqual(["A", "B"]);
+  expect(rotateFeaturedCoaches(["A"], offset1)).toEqual(["A"]);
+  expect(rotateFeaturedCoaches([], offset1)).toEqual([]);
+});
+
+it.each([
+  [offset0, ["テスト太郎", "テスト次郎", "テスト三郎"]],
+  [offset1, ["テスト次郎", "テスト三郎", "テスト太郎"]],
+  [offset2, ["テスト三郎", "テスト太郎", "テスト次郎"]],
+  [offset3, ["テスト太郎", "テスト次郎", "テスト三郎"]],
+])("#1169 W2：3人の表示順は時刻 %i で %j になる", async (time, names) => {
+  now = time;
+  mockThree();
+  await renderIDs(threeIDs);
+  expect(slideNames()).toEqual(names.map((name) => `🇯🇵 ${name}コーチについて`));
+  expect(visibleName()).toBe(`🇯🇵 ${names[0]}コーチについて`);
+  expect(dots()).toHaveLength(3);
+  expect(currentDot()).toBe(0);
+});
+
+it("#1169 W3：15:59:59.999 JST と 16:00:00.000 JST の境界で切り替わる（純関数）", () => {
+  expect(rotateFeaturedCoaches(["A", "B"], at("2026-12-04T06:59:59.999Z"))).toEqual(["A", "B"]);
+  expect(rotateFeaturedCoaches(["A", "B"], at("2026-12-04T07:00:00.000Z"))).toEqual(["B", "A"]);
+  expect(rotateFeaturedCoaches(["A", "B", "C"], at("2026-12-04T06:59:59.999Z"))).toEqual(["A", "B", "C"]);
+  expect(rotateFeaturedCoaches(["A", "B", "C"], at("2026-12-04T07:00:00.000Z"))).toEqual(["B", "C", "A"]);
+});
+
+it("#1169 W4：表示したあとに時刻が次の時間帯へ進んでも、再描画・ドット操作・スワイプで並びは変わらない", async () => {
+  mockThree();
+  await renderIDs(threeIDs);
+  const initial = slideNames();
+  expect(initial[0]).toBe("🇯🇵 テスト太郎コーチについて");
+  now = offset1;
+  await renderIDs(threeIDs);
+  expect(slideNames()).toEqual(initial);
+  await act(async () => dots()[2].click());
+  expect(slideNames()).toEqual(initial);
+  expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
+  await swipeTo(1);
+  expect(slideNames()).toEqual(initial);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
+  expect(apiFetch).toHaveBeenCalledTimes(3);
+});
+
+it("#1169 W5：404 で外したあとの表示可能な並びで回す（[A,B,C] で B が非公開なら [A,C] を2人で回し、offset 1 は C が初期表示）", async () => {
+  const { ApiRequestError } = await import("@/lib/api");
+  now = offset1;
+  mockThree(() => { throw new ApiRequestError(404, { error: { code: "coach_not_public", message: "x" } }); });
+  await renderIDs(threeIDs);
+  expect(slideNames()).toEqual(["🇯🇵 テスト三郎コーチについて", "🇯🇵 テスト太郎コーチについて"]);
+  expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
+  expect(dots()).toHaveLength(2);
+  expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
+});
+
+it.each([offset0, offset1, offset2])("#1169 W6：1人ならどの時間帯（%i）でも従来表示で、スライド・ドットを出さない", async (time) => {
+  now = time;
+  await render();
+  expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
+  expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎コーチについて");
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+});
+
+it("#1169 W7：ドットは回した並びの順・件数で出て、2つ目のタップで回した並びの2人目に切り替わり CTA も従う", async () => {
+  now = offset1;
+  mockThree();
+  await renderIDs(threeIDs);
+  expect(dots()).toHaveLength(3);
+  expect(currentDot()).toBe(0);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎コーチについて");
+  // 回した並び [B,C,A] の2人目は C。
+  await act(async () => dots()[1].click());
+  expect(currentDot()).toBe(1);
+  expect(visibleName()).toBe("🇯🇵 テスト三郎コーチについて");
+  expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
 });
