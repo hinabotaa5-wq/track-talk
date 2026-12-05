@@ -7,9 +7,10 @@ import { useAuth } from "@/components/auth-provider";
 import { profileGateRedirecting } from "@/lib/profile-gate";
 import { TrackLanesMark } from "@/components/app-icon-mark";
 
-// 明るい表示の背景と同じ白。manifest の background_color と iOS の起動画像もこの色にそろえ、
-// OSの起動画面からアプリ内の起動画面へ切り替わるときに色が変わらないようにする。
-// アプリ内の起動画面は、端末がダークモードなら暗い背景(globals.css の --background)にする。
+// 起動画面の背景。テーマ(globals.css の --background)には連動させず、白で固定する。
+// 表示中にテーマ(data-theme や端末のダークモード)が切り替わっても、背景の色が変わらないようにするため(本体 #1280)。
+// manifest の background_color と iOS の起動画像の背景も同じ白で、OSの起動画面からアプリ内の起動画面へ
+// 切り替わるときにも色が変わらない。ダーク表示は起動画面が消えたあとのコンテンツから効く。
 export const startupSplashBackground = "#ffffff";
 // 閉じるときのフェードの長さ。globals.css の transition と合わせる。
 const fadeMs = 400;
@@ -58,7 +59,7 @@ export function StartupSplash() {
         position: "fixed", inset: 0, zIndex: 2147483647,
         // 容器は全面を覆うだけにし、中央寄せはしない。容器の高さはモバイルの
         // ツールバーの出入りで変わり、grid 中央のロゴが上下に動いてしまうため。
-        display: "block", background: `var(--background, ${startupSplashBackground})`, pointerEvents: "none",
+        display: "block", background: startupSplashBackground, pointerEvents: "none",
         animation: "startup-splash-release 400ms 10s forwards",
       }}
     >
