@@ -2,13 +2,15 @@
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api";
+import { rememberPostOnboardingNext, takePostOnboardingNext } from "@/lib/post-onboarding-next";
 import { reservedNicknameMessage } from "@/lib/reserved-nickname";
 import { currentJstYear } from "@/lib/validators";
 import ProfilePage from "./page";
 
 const analytics = vi.hoisted(() => ({ track: vi.fn(), save: vi.fn() }));
+const replace = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/analytics", () => ({ trackEvent: analytics.track }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: analytics.save }));
 
@@ -27,7 +29,7 @@ const { state } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace }),
 }));
 
 vi.mock("@/components/auth-provider", () => ({
@@ -61,6 +63,11 @@ async function renderPage() {
 }
 
 describe("ProfilePage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
   beforeEach(() => {
     state.session = { user: { id: "user" } };
     state.token = "token";
@@ -68,6 +75,7 @@ describe("ProfilePage", () => {
     state.loading = false;
     analytics.track.mockReset();
     analytics.save.mockReset().mockResolvedValue(undefined);
+    replace.mockClear();
   });
 
   it("has no public-name choice (#1205) and warns at eleven characters", async () => {
@@ -88,8 +96,15 @@ describe("ProfilePage", () => {
     await view.unmount();
   });
 
-  it.each([false, true])("counts initial profile completion only after a successful save (failure=%s)", async (failure) => {
-    if (failure) analytics.save.mockRejectedValue(new Error("offline"));
+  it.each(["saved", "save failed", "no destination", "storage unavailable"])("handles initial completion when %s", async (outcome) => {
+    const next = "/coaching/new?coach=example&pay=ticket";
+    if (outcome !== "no destination") rememberPostOnboardingNext(next);
+    if (outcome === "save failed") analytics.save.mockRejectedValueOnce(new Error("offline"));
+    if (outcome === "storage unavailable") {
+      const fail = () => { throw new Error("storage unavailable"); };
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(fail);
+      vi.spyOn(Storage.prototype, "removeItem").mockImplementation(fail);
+    }
     const view = await renderPage();
     try {
       const select = view.div.querySelector<HTMLSelectElement>("select[name='event']")!;
@@ -101,8 +116,19 @@ describe("ProfilePage", () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
       expect(analytics.save).toHaveBeenCalledTimes(1);
-      if (failure) expect(analytics.track).not.toHaveBeenCalled();
-      else expect(analytics.track).toHaveBeenCalledExactlyOnceWith("onboarding_completed");
+      if (outcome === "save failed") {
+        expect(analytics.track).not.toHaveBeenCalled();
+        expect(replace).not.toHaveBeenCalled();
+        expect(JSON.parse(localStorage.getItem("post-onboarding-next:v1")!)).toMatchObject({ path: next });
+        await submit(view);
+        expect(analytics.save).toHaveBeenCalledTimes(2);
+        expect(replace).toHaveBeenCalledExactlyOnceWith(next);
+        expect(takePostOnboardingNext()).toBeNull();
+      } else {
+        expect(analytics.track).toHaveBeenCalledExactlyOnceWith("onboarding_completed");
+        expect(replace).toHaveBeenCalledExactlyOnceWith(outcome === "saved" ? next : "/coaching");
+        expect(takePostOnboardingNext()).toBeNull();
+      }
     } finally {
       await view.unmount();
     }
@@ -155,6 +181,8 @@ describe("ProfilePage", () => {
   });
 
   it("does not count an existing complete profile update as onboarding", async () => {
+    const next = "/coaching/new?coach=example&pay=ticket";
+    rememberPostOnboardingNext(next);
     state.profile = { nickname: "ランナー", event: "100m" };
     const view = await renderPage();
     try {
@@ -168,6 +196,8 @@ describe("ProfilePage", () => {
       });
       expect(analytics.save).toHaveBeenCalledTimes(1);
       expect(analytics.track).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
+      expect(takePostOnboardingNext()).toBe(next);
     } finally {
       await view.unmount();
     }

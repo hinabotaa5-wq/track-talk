@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { currentDocumentConsent, signupDocumentConsentVersions, takeDocumentConsent } from "@/lib/document-consent";
 import { overseasConsentVersion, signupConsentVersion, takeOverseasConsent } from "@/lib/overseas-consent";
 import { mustCompleteProfile, mustConsentOverseas } from "@/lib/profile-gate";
+import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
 import { useAuth } from "./auth-provider";
 
 // 海外の事業者に預けることへの同意と、ニックネームと種目を決めるまで、ほかの画面に進ませない。
@@ -43,9 +44,11 @@ export function ProfileGate() {
           });
       }
     }
-    if (recording.current) return;
-    if (needsConsent) router.replace(`/consent?next=${encodeURIComponent(pathname)}`);
-    else if (blocked) router.replace("/me/profile?onboarding=1");
+    if (recording.current || (!needsConsent && !blocked)) return;
+    const next = `${pathname}${window.location.search}`;
+    rememberPostOnboardingNext(next);
+    if (needsConsent) router.replace(`/consent?next=${encodeURIComponent(next)}`);
+    else router.replace("/me/profile?onboarding=1");
   }, [consentMissing, needsConsent, blocked, pathname, router, session, profile, token, refreshProfile]);
 
   return null;

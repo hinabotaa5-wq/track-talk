@@ -45,6 +45,7 @@ export default function LoginPage() {
   const captcha = useCaptcha();
   const code = useSyncExternalStore(subscribeToNothing, callbackErrorCode, () => null);
   const next = useSyncExternalStore(subscribeToNothing, nextParam, () => null);
+  const registerNext = safeNextPath(next);
   const error = submitError || (code ? (callbackErrorMessages[code] ?? "") : "");
   const { session, sessionLoading } = useAuth();
 
@@ -113,7 +114,7 @@ export default function LoginPage() {
       <div className="space-y-2 border-t border-white/15 pt-4">
         <p className="text-sm">{t(shown, "login.noAccount")}</p>
         <Link
-          href="/register"
+          href={registerNext === "/" ? "/register" : `/register?next=${encodeURIComponent(registerNext)}`}
           className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/25 glass bg-white/12 px-4.5 py-2 text-sm font-semibold text-slate-200 shadow-xs transition-all duration-150 hover:bg-white/16 hover:text-white active:scale-[0.98] active:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         >
           {t(shown, "register.title")}
