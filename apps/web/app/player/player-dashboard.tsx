@@ -4,7 +4,7 @@ import { L } from "@/lib/i18n";
 import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { apiFetch } from "@/lib/api";
-import { BellRing, ClipboardCheck, Crown, TicketPercent, type LucideIcon } from "lucide-react";
+import { BellRing, Crown, Star, TicketPercent, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -30,7 +30,7 @@ type CountKey =
 type TileCounts = Partial<Record<CountKey, number>>;
 
 const tiles: { href: string; label: string; Icon: LucideIcon; countKey?: CountKey }[] = [
-  { href: "/me/coaching/requests", label: "スタンダード", Icon: ClipboardCheck, countKey: "player_one_time_count" },
+  { href: "/me/coaching/requests", label: "スタンダード", Icon: Star, countKey: "player_one_time_count" },
   { href: "/me/coaching/requests?plan=premium", label: "プレミアム", Icon: Crown, countKey: "player_premium_count" },
   { href: "/me/coaching/tickets", label: "クーポン", Icon: TicketPercent, countKey: "player_ticket_count" },
   { href: "/me/push", label: "通知", Icon: BellRing },

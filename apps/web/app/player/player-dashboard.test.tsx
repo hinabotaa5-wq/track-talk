@@ -63,6 +63,10 @@ it("ログイン済みでは見出し『選手』と4つのタイル（スタン
   expect(container.querySelector("h1")?.textContent).toBe("選手");
   expect(tiles().map((a) => a.textContent)).toEqual(["スタンダード", "プレミアム", "クーポン", "通知"]);
   expect(tiles().map((a) => a.getAttribute("href"))).toEqual(hrefs);
+  // アイコンは スタンダード＝Star／プレミアム＝Crown／クーポン＝TicketPercent／通知＝BellRing（本体 #1267）。
+  expect(tiles().map((a) => a.querySelector("svg")?.getAttribute("class")?.split(" ").find((c) => c.startsWith("lucide-")))).toEqual([
+    "lucide-star", "lucide-crown", "lucide-ticket-percent", "lucide-bell-ring",
+  ]);
   // チケットは廃止済み（本体 #1267）。チケットのタイルは出さない。
   expect(container.textContent).not.toContain("チケット");
   // 継続プランは休眠。継続プラン・無料相談のタイルは出さない。
