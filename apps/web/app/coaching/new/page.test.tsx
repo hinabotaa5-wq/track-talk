@@ -144,7 +144,8 @@ it("フォーム上部に価格ボックス（動画添削（動画1本））を
 it("デモの招待コード画面には販売者の表記とリンクを出さない", async () => {
   mocks.me = { demo: false, review_open: false, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
-  expect(container.querySelector("h1")?.textContent).toBe("フォーム添削や競技に関する悩み");
+  expect(container.querySelector("h1")).toBeNull();
+  expect(container.textContent).not.toContain("フォーム添削や競技に関する悩み");
   expect(container.textContent).not.toContain("コーチを選んで、動画を送ります");
   expect(container.textContent).toContain("スタンダードは準備中です");
   expect(container.querySelector('input[aria-label="招待コード"]')).not.toBeNull();
@@ -212,6 +213,14 @@ it("チケットの残りがあっても購入・確認の入口（購入画面�
   await renderWithTickets(true);
   expect(container.textContent).not.toContain("チケットを購入・確認する");
   expect(container.querySelector('a[href^="/me/coaching/tickets?return_to"]')).toBeNull();
+});
+
+it("申込フォームの状態でも先頭の見出し（h1）を出さない（本体 #1255）", async () => {
+  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  await render();
+  expect(container.querySelector("form")).not.toBeNull();
+  expect(container.querySelector("h1")).toBeNull();
+  expect(container.textContent).not.toContain("フォーム添削や競技に関する悩み");
 });
 
 it("支払いのある環境では、招待コードなしで申込みの画面を出す（招待コードのゲートを外した。本体 #569）", async () => {
