@@ -262,3 +262,47 @@ func TestFeaturedMigration212(t *testing.T) {
 		t.Fatalf("column after round trip: exists=%v err=%v", exists, err)
 	}
 }
+
+// 本体 #1289：公開エンドポイントは、公開条件（詳細と同じ ListPublicCoaches）を満たさない
+// 特集コーチ（登録終了など）を返さない。特集モードのゲート（特集外を出さない）は従来どおり効く。
+func TestFeaturedPublicEndpointFiltersNonPublic(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
+	admin := adminToken(t, h)
+	live, _ := onDutyCoach(t, h, admin)
+	ended, _ := onDutyCoach(t, h, admin)
+	other, _ := onDutyCoach(t, h, admin)
+	// 承認で特集の末尾に自動で入る（本体 #1203）ので、このテストの3人は明示的に揃える。
+	unsetFeaturedForTest(t, other)
+	setFeaturedForTest(t, live, 1)
+	setFeaturedForTest(t, ended, 2)
+	execSQLArgs(t, `UPDATE coach_profiles SET status = 'ended', on_duty = false WHERE profile_id = $1`, ended)
+	ids := featuredEndpointIDs(t, h, "")
+	contains := func(want uuid.UUID) bool {
+		for _, id := range ids {
+			if id == want.String() {
+				return true
+			}
+		}
+		return false
+	}
+	if !contains(live) || contains(ended) {
+		t.Fatalf("want the public featured coach in and the ended one out, got %v", ids)
+	}
+	// ゲートは不変：特集外のコーチの詳細は 404 のまま。
+	rec := doJSON(t, h, http.MethodGet, "/v1/coaches/"+other.String(), "", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("non-featured coach detail: want 404, got %d", rec.Code)
+	}
+	// 公開条件を満たす特集コーチの詳細は出る。
+	rec = doJSON(t, h, http.MethodGet, "/v1/coaches/"+live.String(), "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("featured public coach detail: want 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	// 公開条件を満たさなくなった特集コーチは、その時点で一覧から消える。
+	execSQLArgs(t, `UPDATE coach_profiles SET status = 'ended', on_duty = false WHERE profile_id = $1`, live)
+	ids = featuredEndpointIDs(t, h, "")
+	if contains(live) || contains(ended) {
+		t.Fatalf("want both ended coaches out, got %v", ids)
+	}
+}
