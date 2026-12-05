@@ -3280,7 +3280,7 @@ export const en: Readonly<Record<string, string>> = {
   "何を意識して取り組んでいるか・何が目的か・何を見てほしいか": "What you are focusing on, the purpose, or what you want the coach to look at",
   "何を意識して取り組んでいるか・何が目的か・何を見てほしいかを記入してください": "Please write what you are focusing on, the purpose, or what you want the coach to look at",
   "記入してください": "Please fill this in",
-  "例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい": "e.g. I'm focusing on keeping a forward lean in the acceleration phase. Please look at my foot strike",
+  "例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい": "e.g. Forward lean in acceleration. Please check my foot strike",
   "このグループに動画を追加する": "Add a video to this group",
   "グループを追加する": "Add a group",
   "＋{label}": "+ {label}",
