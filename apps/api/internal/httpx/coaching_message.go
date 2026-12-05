@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -522,24 +523,40 @@ func (s *Server) exportCoachingMessages(w http.ResponseWriter, r *http.Request) 
 		MapDBError(w, err)
 		return
 	}
+	// 枠組み（見出し・期限行・発言者ラベル・日時・マーカー）だけを表示言語に合わせる（本体 #1295）。
+	// Web が lang=en を渡したときだけ英語にし、本文・メニュー本文などの利用者が書いた内容は原文のまま。
+	en := r.URL.Query().Get("lang") == "en"
 	labels := map[string]string{"requester": "選手", "coach": "コーチ", "guardian": "保護者"}
+	dateTime := jstDateTime
+	header := "TrackTalk やりとりの記録\n"
+	untilLabel := "画面で見られる期限（契約の終わり）: "
+	videoMark := "［動画］\n"
+	menuMark := "［メニュー］"
+	if en {
+		labels = map[string]string{"requester": "Player", "coach": "Coach", "guardian": "Guardian"}
+		dateTime = func(t time.Time) string { return t.In(jst.Zone).Format("Jan 2, 2006, 3:04 PM") }
+		header = "TrackTalk conversation record\n"
+		untilLabel = "Viewable until (end of contract): "
+		videoMark = "[Video]\n"
+		menuMark = "[Menu] "
+	}
 	var b strings.Builder
-	b.WriteString("TrackTalk やりとりの記録\n" + ct.PlanTitle + "\n")
+	b.WriteString(header + ct.PlanTitle + "\n")
 	if until := chatClosesAt(ct); until != nil {
-		b.WriteString("画面で見られる期限（契約の終わり）: " + jstDateTime(*until) + "\n")
+		b.WriteString(untilLabel + dateTime(*until) + "\n")
 	}
 	for _, m := range msgs {
-		b.WriteString("\n---\n" + jstDateTime(m.CreatedAt) + " " + labels[m.SenderRole] + "\n")
+		b.WriteString("\n---\n" + dateTime(m.CreatedAt) + " " + labels[m.SenderRole] + "\n")
 		if m.Body != "" {
 			b.WriteString(m.Body + "\n")
 		}
 		if m.VideoPublicID != nil {
-			b.WriteString("［動画］\n")
+			b.WriteString(videoMark)
 		}
 		if len(m.Menu) > 0 {
 			var menu planMenu
 			if json.Unmarshal(m.Menu, &menu) == nil {
-				b.WriteString("［メニュー］" + menu.text() + "\n")
+				b.WriteString(menuMark + menu.text() + "\n")
 			}
 		}
 	}

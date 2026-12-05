@@ -154,3 +154,44 @@ func TestCoachingChatCloseNoticeBeforeEnd(t *testing.T) {
 		t.Fatalf("later notices %d", got)
 	}
 }
+
+// 本体 #1295：書き出しの枠組み（見出し・期限行・発言者ラベル・マーカー）は lang=en で英語になる。
+// 本文・メニュー本文は原文のまま。lang 無しは従来どおり日本語。
+func TestCoachingExportFramingLanguage(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setup(t)
+	tc, tu, id := activeContract(t, h)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", tu, map[string]any{"body": "よろしくお願いします"}); rec.Code != http.StatusCreated {
+		t.Fatalf("send %d %s", rec.Code, rec.Body.String())
+	}
+	menu := map[string]any{"title": "1週目", "period": "12/1〜12/7", "note": "今週はスタートを固める", "days": []map[string]any{{"day": "月", "content": "スタートダッシュ 30m×6本（8割）"}}}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", tc, map[string]any{"menu": menu}); rec.Code != http.StatusCreated {
+		t.Fatalf("menu %d %s", rec.Code, rec.Body.String())
+	}
+	rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export?lang=en", tu, nil)
+	body := rec.Body.String()
+	if rec.Code != 200 {
+		t.Fatalf("export en %d %s", rec.Code, body)
+	}
+	for _, want := range []string{"TrackTalk conversation record", "Viewable until (end of contract): ", " Player\n", "[Menu] ", "よろしくお願いします", "今週はスタートを固める"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("export en missing %q in:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{"やりとりの記録", "画面で見られる期限", "［メニュー］", "年"} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("export en should not contain %q in:\n%s", unwanted, body)
+		}
+	}
+	rec = doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export", tu, nil)
+	body = rec.Body.String()
+	for _, want := range []string{"TrackTalk やりとりの記録", "画面で見られる期限（契約の終わり）: ", " 選手\n", "［メニュー］"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("export ja missing %q in:\n%s", want, body)
+		}
+	}
+	rec = doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export?lang=fr", tu, nil)
+	if body := rec.Body.String(); !strings.Contains(body, "TrackTalk やりとりの記録") {
+		t.Fatalf("export with unknown lang should stay Japanese:\n%s", body)
+	}
+}
