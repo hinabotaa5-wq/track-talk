@@ -16,7 +16,7 @@ export const reviewRequestDraftMaxAgeMs = 24 * 60 * 60 * 1000;
 const questionMax = 1000;
 const subjectDescriptionMax = 100;
 // 選手情報の上限はフォーム・サーバーと同じ。
-const athleteInfoMax: Record<ReviewAthleteInfoKey, number> = { focus_note: 300, pb: 100, goal_time: 100, wind_speed: 50, body_condition: 300 };
+const athleteInfoMax: Record<ReviewAthleteInfoKey, number> = { focus_note: 300, pb: 100, goal_time: 100, wind_speed: 50 };
 const coachIDMax = 100;
 const videoNameMax = 255;
 

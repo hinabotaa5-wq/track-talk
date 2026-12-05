@@ -201,7 +201,9 @@ it("8・27：下書きを復元し、動画の再選択（ファイル名入り�
   expect(container.querySelector('button[aria-pressed="true"]')?.textContent).toBe("200m");
   expect(container.querySelector<HTMLTextAreaElement>("textarea[name=question]")!.value).toBe("下書きの相談");
   expect(container.querySelector<HTMLInputElement>("input[name=pb]")!.value).toBe("11秒20");
-  expect(container.querySelector<HTMLTextAreaElement>("textarea[name=body_condition]")!.value).toBe("脚が張っていた");
+  // 本体 #1201 T4：変更前の下書きに入っていたコンディションは欄ごと無くなり、復元されない（他の項目は戻る）。
+  expect(container.querySelector("[name=body_condition]")).toBeNull();
+  expect(container.textContent).not.toContain("脚が張っていた");
   expect(container.querySelector<HTMLInputElement>('input[name="subject_description"]')!.value).toBe("3レーン、青いユニフォーム");
   expect(container.textContent).not.toContain("このコーチは現在、スタンダードを受け付けていません");
   expect(videoNotice()?.textContent).toBe("動画（run.mp4）は保存されません。もう一度選んでください。");

@@ -72,14 +72,13 @@ const chip = (on: boolean) =>
   }`;
 
 // 選手情報（任意）の上限と入力例（本体 #1013 補足）。サーバーの上限と同じ。
-const athleteInfoLimits: Record<ReviewAthleteInfoKey, number> = { focus_note: 300, pb: 100, goal_time: 100, wind_speed: 50, body_condition: 300 };
+const athleteInfoLimits: Record<ReviewAthleteInfoKey, number> = { focus_note: 300, pb: 100, goal_time: 100, wind_speed: 50 };
 function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
   switch (key) {
     case "focus_note": return L("例：接地で地面を押すこと");
     case "pb": return L("例：11秒20（2025年）");
     case "goal_time": return L("例：10秒台");
     case "wind_speed": return L("例：+1.2、向かい風で強い");
-    case "body_condition": return L("例：前日に脚が張っていた");
   }
 }
 
