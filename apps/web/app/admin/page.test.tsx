@@ -423,3 +423,52 @@ it("全タブにタイルのアイコンが入り、コーチタブの導線は�
   // フォーム送信ボタンの type は submit のまま。
   expect(buttons.find((b) => b.textContent === "国を設定")!.getAttribute("type")).toBe("submit");
 });
+
+// 本体 #1288：試用期間の返答にプレミアム（スタンダードの欄が null）が入っても落ちず、
+// グループごとの記入とまとめが出る。スタンダードの返答と混在しても両方出る。
+it("W-premium: 試用期間のプレミアム返答はグループごとの記入とまとめが出る", async () => {
+  mocks.api.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.startsWith("/v1/admin/coaching/probation")
+        ? {
+            responses: [
+              {
+                request_id: "r-premium", coach_id: "coach-1", coach_nickname: "審査コーチ", nth: 2, tier: "coach", event: "100m", plan: "premium",
+                good_point: null, fix_points: null, drill: null, clarification: null,
+                created_at: "2026-11-28T00:00:00Z", hidden_at: null, hitokoto: null, cue: null, success_criteria: null, next_video: null,
+                summary: "全体のまとめです",
+                sections: [
+                  { group_position: 1, title: "レース全体", body: "接地が前に流れています" },
+                  { group_position: 2, title: "スタート", body: "一歩目が大きい" },
+                ],
+              },
+              {
+                request_id: "r-standard", coach_id: "coach-1", coach_nickname: "審査コーチ", nth: 1, tier: "coach", event: "100m", plan: "standard",
+                good_point: "腕振りが良い", fix_points: ["接地を直す"], drill: "もも上げ", clarification: null,
+                created_at: "2026-11-27T00:00:00Z", hidden_at: null, hitokoto: null, cue: null, success_criteria: null, next_video: null,
+              },
+            ],
+          }
+        : path.startsWith("/v1/admin/coach-applications")
+          ? { applications: [], meta: { page: 1, per_page: 50, total: 0 } }
+          : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    ),
+  );
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => {
+    coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const items = [...container.querySelectorAll("li")].filter((li) => li.textContent?.includes("審査コーチ"));
+  expect(items).toHaveLength(2);
+  expect(items[0].textContent).toContain("レース全体: 接地が前に流れています");
+  expect(items[0].textContent).toContain("スタート: 一歩目が大きい");
+  expect(items[0].textContent).toContain("まとめ: 全体のまとめです");
+  expect(items[0].textContent).not.toContain("良い点:");
+  expect(items[1].textContent).toContain("良い点: 腕振りが良い");
+  expect(items[1].textContent).toContain("改善点: 接地を直す");
+});

@@ -365,19 +365,33 @@ function CoachProbationAdmin({ token }: { token: string | null }) {
               {formatDateTime(r.created_at)}
               {r.hidden_at ? " · 非表示済み" : ""}
             </p>
-            <p className="whitespace-pre-wrap">良い点: {r.good_point}</p>
-            {r.fix_points.map((f, i) => (
-              <p key={i} className="whitespace-pre-wrap">
-                改善点{r.fix_points.length > 1 ? i + 1 : ""}: {f}
-              </p>
-            ))}
-            {/* 回答の型は本体 #1067 の4項目。キュー・成功の目安・次に撮る動画は 2026-11-25 の型（本体 #1013）の返答だけにあるので、値があるときだけ出す。 */}
-            {r.cue ? <p className="whitespace-pre-wrap">キュー: {r.cue}</p> : null}
-            <p className="whitespace-pre-wrap">おすすめのドリル: {r.drill}</p>
-            {r.success_criteria ? <p className="whitespace-pre-wrap">成功の目安: {r.success_criteria}</p> : null}
-            {r.next_video ? <p className="whitespace-pre-wrap">次に撮る動画: {r.next_video}</p> : null}
-            {/* 第4項目（hitokoto 列を流用）。審査で見えるように出す。無い返答は出さない。 */}
-            {r.hitokoto ? <p className="whitespace-pre-wrap">コーチなら明日から何をするか: {r.hitokoto}</p> : null}
+            {r.plan === "premium" ? (
+              <>
+                {/* プレミアムの返答は、グループごとの記入とまとめで出す（本体 #1288）。スタンダードの欄は null。 */}
+                {(r.sections ?? []).map((sec) => (
+                  <p key={sec.group_position} className="whitespace-pre-wrap">
+                    {sec.title}: {sec.body}
+                  </p>
+                ))}
+                {r.summary ? <p className="whitespace-pre-wrap">まとめ: {r.summary}</p> : null}
+              </>
+            ) : (
+              <>
+                <p className="whitespace-pre-wrap">良い点: {r.good_point}</p>
+                {(r.fix_points ?? []).map((f, i) => (
+                  <p key={i} className="whitespace-pre-wrap">
+                    改善点{(r.fix_points ?? []).length > 1 ? i + 1 : ""}: {f}
+                  </p>
+                ))}
+                {/* 回答の型は本体 #1067 の4項目。キュー・成功の目安・次に撮る動画は 2026-11-25 の型（本体 #1013）の返答だけにあるので、値があるときだけ出す。 */}
+                {r.cue ? <p className="whitespace-pre-wrap">キュー: {r.cue}</p> : null}
+                <p className="whitespace-pre-wrap">おすすめのドリル: {r.drill}</p>
+                {r.success_criteria ? <p className="whitespace-pre-wrap">成功の目安: {r.success_criteria}</p> : null}
+                {r.next_video ? <p className="whitespace-pre-wrap">次に撮る動画: {r.next_video}</p> : null}
+                {/* 第4項目（hitokoto 列を流用）。審査で見えるように出す。無い返答は出さない。 */}
+                {r.hitokoto ? <p className="whitespace-pre-wrap">コーチなら明日から何をするか: {r.hitokoto}</p> : null}
+              </>
+            )}
             {/* 追加項目（本体 #1086 補足 S8）。タイトル＋本文で出し、運営に見えない形にしない。 */}
             {(r.offer_items ?? []).map((item, i) => (
               <p key={`${i}-${item.title}`} className="whitespace-pre-wrap break-words" data-testid="probation-offer-item">{item.title}: {item.body}</p>
