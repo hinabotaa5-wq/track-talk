@@ -109,6 +109,12 @@ func TestLooksLikePrivateSolicitation(t *testing.T) {
 		"TikTok でドリルの動画を出しています",
 		"Facebook とスレッズでも発信しています",
 		"スタートラインに手をつく位置を、指1本ぶん前にしましょう",
+		// 本体 #1291：英語の通常文の "line"（陸上の基本語彙）は警告しない。Web の solicitation.test.ts と同じ例。
+		"Wall push drill: hands on a wall, drive one knee up and hold 2 seconds. Fixes sitting back. 3 sets of 5 each leg, focus on a straight line from head to heel.",
+		"Keep a straight line from head to heel.",
+		"Start behind the line.",
+		"Cross the finish line tall.",
+		"Line up behind the blocks.",
 	}
 	warned := []string{
 		"LINE交換しましょう",
@@ -134,6 +140,10 @@ func TestLooksLikePrivateSolicitation(t *testing.T) {
 		"インスタで気軽にメッセージください",
 		"ツイッターでつながりましょう",
 		"インスタ見てフォローして、そこで相談受けます",
+		// 本体 #1291：アプリの LINE を指す文脈の英語は引き続き警告する。Web の solicitation.test.ts と同じ例。
+		"Message me on LINE.",
+		"Add me on LINE and let's talk there.",
+		"Message me on line after this.",
 	}
 	// 本体 #1160：公開アカウントへのフォローのお願いや、別の文での公開コメント欄の案内は警告しない（A10・A11、Web と同じ例）。
 	allowed = append(allowed,

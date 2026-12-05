@@ -55,7 +55,12 @@ func looksLikeSolicitation(s string) bool {
 // SNS で連絡は、助詞の違い（まで・にて・と）や間に短い語を挟む言い換え、SNS での相談・質問も拾う（本体 #1160）。
 // 連絡先そのもの（looksLikeContact）は別に送信不可のまま。
 var privateSolicitationPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\bline\b|らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)`),
+	regexp.MustCompile(`(?i)らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)`),
+	// 英語の "line" は、アプリの LINE を指す文脈があるときだけ拾う（本体 #1291）。
+	// 陸上の通常文（a straight line / finish line 等）では警告しない。大文字の LINE はアプリ名として書かれた形。
+	regexp.MustCompile(`\bLINE\b`),
+	regexp.MustCompile(`(?i)\bline\b\s*(で|の|に|へ|から|まで|と|を|は|も|交換|追加|教えて|ください)`),
+	regexp.MustCompile(`(?i)\b(on|via|through|over)\s+line\b|\bline\s+(app|account)\b`),
 	regexp.MustCompile(`(?i)\bDM\b|ＤＭ|メアド|メールアドレス|電話番号|連絡先|直接(連絡|やりとり|やり取り|取引|指導|会)|個別に連絡|(外|ほか|他)で(やりとり|やり取り|連絡|会)`),
 	regexp.MustCompile(`(?i)(instagram|\binsta\b|インスタ|twitter|ツイッター|tiktok|ティックトック|discord|ディスコード|カカオ|kakao|facebook|フェイスブック|threads|スレッズ)\s*(の|で|にて|に|から|へ|まで|と)?[^。、\n]{0,6}?(連絡|メッセージ|メッセ|やりとり|やり取り|話そ|話し|相互フォロー|フォロー返し|つなが|相談|質問)`),
 	// 同じ文（。・改行まで）の中に SNS 名と相談・質問がある形。公開投稿の説明でも警告することがあるが、迷う表現は警告側に倒す（本体 #1160）。
