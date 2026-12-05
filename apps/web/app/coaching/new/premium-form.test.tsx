@@ -89,8 +89,12 @@ const button = (text: string) => {
 };
 const groups = () => [...container.querySelectorAll('[data-testid="premium-group"]')] as HTMLElement[];
 
-async function addGroup(label: string) {
+// グループを追加する。必須欄「何を意識して取り組んでいるか・何が目的か・何を見てほしいか」（本体 #1269）を note で埋める（null なら埋めない）。
+const defaultNote = "接地を見てほしい";
+async function addGroup(label: string, note: string | null = defaultNote) {
   await act(async () => button(`＋${label}`).click());
+  const all = groups();
+  if (note !== null) await type(all[all.length - 1].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, note);
 }
 
 // 動画を追加する。必須欄「動画の中でどの選手か」（本体 #1175）が空のまま（1本目など）なら、fill で埋める（null なら埋めない）。
@@ -148,6 +152,38 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
   expect(groups()[0].querySelector('[name="body_condition"]')).toBeNull();
   expect(groups()[0].textContent).not.toContain("コンディション");
   expect(groups()[1].querySelector('input[name="race_time"]')).toBeNull();
+});
+
+// 本体 #1269 T1：グループの記入欄は意識・目的に加えて「何を見てほしいか」も書ける文言にする（欄・キー・上限は不変）。
+it("#1269 T1: グループの記入欄のラベルと入力例に「何を見てほしいか」が含まれ、旧文言は出ない", async () => {
+  await render();
+  await addGroup("練習");
+  const area = groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement;
+  expect(area.closest("label")?.querySelector("span")?.textContent).toBe("何を意識して取り組んでいるか・何が目的か・何を見てほしいか");
+  expect(area.placeholder).toBe("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい");
+  expect(area.maxLength).toBe(300);
+});
+
+it("#1269: 記入欄は必須（必須の表示は出さない）。未記入・空白だけのグループがあると確認へ進めず、その欄に指摘が出る", async () => {
+  await render();
+  await addGroup("練習", null);
+  await addGroup("その他", "   ");
+  await addVideo(groups()[0], "a.mp4");
+  await addVideo(groups()[1], "b.mp4");
+  const label = groups()[0].querySelector('textarea[name="focus_note"]')!.closest("label")!;
+  expect(label.textContent).not.toContain("必須");
+  expect(label.textContent).not.toContain("任意");
+  await submitForm();
+  expect(confirmShown()).toBe(false);
+  const alerts = groups().map((g) => g.querySelector('textarea[name="focus_note"]')!.closest("label")!.querySelector('[role="alert"]')?.textContent);
+  expect(alerts).toEqual(["記入してください", "記入してください"]);
+  expect(groups()[0].querySelector('textarea[name="focus_note"]')!.getAttribute("aria-invalid")).toBe("true");
+  // 書いた欄から指摘が消え、全グループ記入すると確認へ進める。
+  await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "スタートを見てほしい");
+  expect(groups()[0].querySelector('[role="alert"]')).toBeNull();
+  await type(groups()[1].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "腕振りを意識している");
+  await submitForm();
+  expect(confirmShown()).toBe(true);
 });
 
 // 本体 #1178 T2：プレミアムも差し戻しがあり得る（API にプランの制限なし）ので、動画・グループの入力欄の下に同じ案内文を常時出す。
@@ -330,7 +366,7 @@ it("PT4: アップロード・変換待ちの途中で確定すると完了を�
   await flush();
   expect(requestCalls()).toBe(1);
   expect(upload).toHaveBeenCalledTimes(1);
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン" }] }]);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン" }] }]);
 });
 
 it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1本目は上げ直さない", async () => {
@@ -352,7 +388,7 @@ it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1
   await flush();
   expect(uploadCallsFor("first.mp4")).toBe(1);
   expect(uploadCallsFor("second.mp4")).toBe(2);
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [
     { video_public_id: "coaching/v1", subject_description: "3レーン" }, { video_public_id: "coaching/v3", subject_description: "3レーン" },
   ] }]);
 });
@@ -486,7 +522,7 @@ it.each(["動画", "グループ"])("PT7: 実行中の%sを外すと abort し�
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してお支払いへ").click());
   await flush();
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
   expect(uploadCallsFor("removed.mp4")).toBe(1);
 });
 
@@ -502,7 +538,7 @@ it("PT8: 完了済みの動画を外すと POST に含めず、残りの順序�
   await flush();
   expect(signCalls()).toBe(2);
   expect(upload).toHaveBeenCalledTimes(2);
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: null, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
 });
 
 it("PT9: 2本目以降は前の動画の処理が終わるまで署名取得・アップロードを始めない", async () => {

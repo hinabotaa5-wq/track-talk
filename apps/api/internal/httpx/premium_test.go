@@ -236,6 +236,16 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	contact := premiumBody(t, h, tu, coach, g("race", 1), g("other", 1))
 	premiumGroupsOf(contact)[1]["focus_note"] = "詳しくは example@example.com へ"
 	expect422(t, h, tu, contact, "groups.1.focus_note")
+	// 本体 #1269：意識・目的・見てほしいことは必須。未送信・空白だけ・記号だけは弾く。
+	missing := premiumBody(t, h, tu, coach, g("race", 1), g("other", 1))
+	delete(premiumGroupsOf(missing)[0], "focus_note")
+	expect422(t, h, tu, missing, "groups.0.focus_note")
+	blank := premiumBody(t, h, tu, coach, g("race", 1), g("other", 1))
+	premiumGroupsOf(blank)[1]["focus_note"] = "   "
+	expect422(t, h, tu, blank, "groups.1.focus_note")
+	symbols := premiumBody(t, h, tu, coach, g("practice", 1))
+	premiumGroupsOf(symbols)[0]["focus_note"] = "・・・"
+	expect422(t, h, tu, symbols, "groups.0.focus_note")
 	// 返却の引用単位はテーマ名なので、同じテーマ名のグループは作れない（テンプレ名の既定でも）。
 	dup := premiumBody(t, h, tu, coach, g("practice", 1), g("start", 1))
 	premiumGroupsOf(dup)[1]["title"] = "練習"

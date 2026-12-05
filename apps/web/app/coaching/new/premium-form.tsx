@@ -32,8 +32,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 // プレミアムの申込（本体 #1053、補足 7231984993・補足2 7231991592）。/coaching/new?plan=premium&coach=… で開く（コーチ一覧のプレミアムタブから）。
 // 動画をテーマごとのグループに分けて、合わせて1〜6本を送る。グループはテンプレ（レース全体／スタート／後半／練習／その他）から作り、
 // テーマ名は変えられる。グループ数・グループごとの本数に制限はない（練習の動画だけ・1グループに6本でもよい）。
-// 入力はすべて任意：自己ベスト・目標タイムは申込全体に1回、グループごとに「何を意識して取り組んでいるか・何が目的か」、
-// レース全体のグループの動画ごとに「この時のタイム・風速」（コンディションは本体 #1201 で入力をやめた）。相談内容の自由記述は置かない。
+// グループごとの「何を意識して取り組んでいるか・何が目的か・何を見てほしいか」は必須（本体 #1269。必須の表示は付けない）。
+// ほかの入力は任意：自己ベスト・目標タイムは申込全体に1回、レース全体のグループの動画ごとに「この時のタイム・風速」（コンディションは本体 #1201 で入力をやめた）。相談内容の自由記述は置かない。
 // 価格はコーチのプレミアム価格（API の有効価格）。支払いはカード（クーポン併用可）。チケットは使えない。
 // 未成年の宣言・紹介ID・最終確認・カードの仮押さえはスタンダードと同じ流れ。
 
@@ -130,7 +130,7 @@ function VideoUploadState({ video, onRetry, disabled }: { video: DraftVideo; onR
   );
 }
 
-// 送る形：グループの意識・目的と、レース全体のグループの動画の入力だけを送る。空白だけ・未入力は null（サーバーも NULL で保存する）。
+// 送る形：グループの意識・目的・見てほしいことと、レース全体のグループの動画の入力だけを送る。空白だけ・未入力は null（サーバーも NULL で保存する）。
 function groupBody(group: DraftGroup, publicIDs: string[]) {
   const text = (v: string) => v.trim() || null;
   return {
@@ -175,6 +175,8 @@ export function PremiumRequestForm() {
   const [contactField, setContactField] = useState<string | null>(null);
   // 動画ごとの「動画の中でどの選手か」の誤り（動画の key → 誤り。本体 #1175）。
   const [subjectErrors, setSubjectErrors] = useState<Record<number, Exclude<SubjectDescriptionError, null>>>({});
+  // 記入のないグループの key（本体 #1269：意識・目的・見てほしいことは必須）。
+  const [noteErrors, setNoteErrors] = useState<number[]>([]);
   const guard = useSolicitationGuard();
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -521,6 +523,7 @@ export function PremiumRequestForm() {
     if (!guard.allow(texts().map((t) => t.value).join("\n"))) return false;
     if (videos.length === 0) { setError(L("動画を1本以上追加してください")); return false; }
     if (Object.keys(subjectProblems()).length > 0) { setError(L("動画の中でどの選手かを記入してください")); return false; }
+    if (noteProblems().length > 0) { setError(L("何を意識して取り組んでいるか・何が目的か・何を見てほしいかを記入してください")); return false; }
     if (videos.length > maxPremiumVideos) { setError(L("動画は全部で{max}本までです", { max: maxPremiumVideos })); return false; }
     if (groups.some((g) => g.videos.length === 0)) { setError(L("動画が入っていないグループがあります。動画を入れるか、グループを外してください。")); return false; }
     const titles = groups.map((g) => g.title.trim() || premiumKindLabels[g.kind]);
@@ -541,6 +544,11 @@ export function PremiumRequestForm() {
     return problems;
   }
 
+  // グループの「何を意識して取り組んでいるか・何が目的か・何を見てほしいか」が未記入・空白だけ・記号だけのグループの key（本体 #1269）。
+  function noteProblems(): number[] {
+    return groupsRef.current.filter((group) => !/[\p{L}\p{N}]/u.test(group.focus_note)).map((group) => group.key);
+  }
+
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     // 1本でも「動画の中でどの選手か」が未入力・記号だけ・連絡先らしき文字列なら確定に進めず、その動画の欄に出す。
@@ -550,6 +558,15 @@ export function PremiumRequestForm() {
       setError("");
       setSubjectErrors(problems);
       const input = e.currentTarget.querySelector(`[data-subject-key="${firstProblem}"]`);
+      if (input instanceof HTMLElement) input.focus();
+      return;
+    }
+    // 記入のないグループがあれば確定に進めず、そのグループの欄に出す（本体 #1269）。
+    const notes = noteProblems();
+    if (notes.length > 0) {
+      setError("");
+      setNoteErrors(notes);
+      const input = e.currentTarget.querySelector(`[data-note-key="${notes[0]}"]`);
       if (input instanceof HTMLElement) input.focus();
       return;
     }
@@ -718,11 +735,13 @@ export function PremiumRequestForm() {
                     {contactField === titleField ? contactError : null}
                   </label>
                   <label className="block space-y-1">
-                    <span className="block text-xs font-semibold text-slate-300">{L("何を意識して取り組んでいるか・何が目的か（任意）")}</span>
-                    <Textarea rows={2} name="focus_note" value={group.focus_note} onChange={(e) => updateGroup(group.key, { focus_note: e.target.value })}
-                      placeholder={L("例：加速局面で前傾を保つことを意識している")} maxLength={premiumGroupInputLimits.focus_note}
-                      aria-invalid={contactField === noteField || undefined} disabled={pending} />
+                    <span className="block text-xs font-semibold text-slate-300">{L("何を意識して取り組んでいるか・何が目的か・何を見てほしいか")}</span>
+                    <Textarea rows={2} name="focus_note" data-note-key={group.key} value={group.focus_note}
+                      onChange={(e) => { updateGroup(group.key, { focus_note: e.target.value }); setNoteErrors((prev) => prev.filter((k) => k !== group.key)); }}
+                      placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")} maxLength={premiumGroupInputLimits.focus_note}
+                      aria-required aria-invalid={contactField === noteField || noteErrors.includes(group.key) || undefined} disabled={pending} />
                     {contactField === noteField ? contactError : null}
+                    {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("記入してください")}</span> : null}
                   </label>
                   <ol className="space-y-2" data-testid="premium-videos">
                     {group.videos.map((video, index) => (

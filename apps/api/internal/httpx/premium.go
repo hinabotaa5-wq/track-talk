@@ -69,7 +69,7 @@ type premiumVideoReq struct {
 }
 
 // premiumGroupReq は、動画のグループ1つ。kind はテーマのテンプレ、title はテーマ名（空ならテンプレ名）、
-// focus_note は何を意識して取り組んでいるか・何が目的か（任意、全グループ共通の欄）。
+// focus_note は何を意識して取り組んでいるか・何が目的か・何を見てほしいか（必須、全グループ共通の欄。本体 #1269）。
 type premiumGroupReq struct {
 	Kind      string            `json:"kind"`
 	Title     *string           `json:"title"`
@@ -130,7 +130,7 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 			fields[key+".title"] = "同じテーマ名のグループがあります。テーマ名を変えてください"
 		}
 		seenTitle[title] = true
-		pg := premiumGroup{kind: g.Kind, title: title, focusNote: optionalRequestText(fields, key+".focus_note", g.FocusNote, maxPremiumFocusNoteChars)}
+		pg := premiumGroup{kind: g.Kind, title: title, focusNote: requiredPremiumFocusNote(fields, key+".focus_note", g.FocusNote)}
 		for j, v := range g.Videos {
 			vkey := fmt.Sprintf("%s.videos.%d", key, j)
 			if v.VideoPublicID == "" || !cloudinary.ValidCoachingPublicID(v.VideoPublicID) {
@@ -608,4 +608,22 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	JSON(w, http.StatusOK, out)
+}
+
+// requiredPremiumFocusNote は、グループの「何を意識して取り組んでいるか・何が目的か・何を見てほしいか」を必須で受ける（本体 #1269）。
+// 空白だけ・記号だけは未記入と同じに扱う。上限・連絡先ガードは任意だったときと同じ。
+func requiredPremiumFocusNote(fields map[string]string, key string, value *string) *string {
+	v := ""
+	if value != nil {
+		v = strings.TrimSpace(*value)
+	}
+	switch {
+	case v == "" || meaningfulRunes(v) == 0:
+		fields[key] = "何を意識して取り組んでいるか・何が目的か・何を見てほしいかを記入してください"
+	case utf8.RuneCountInString(v) > maxPremiumFocusNoteChars:
+		fields[key] = fmt.Sprintf("%d文字以内で記入してください", maxPremiumFocusNoteChars)
+	case looksLikeContact(v):
+		fields[key] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
+	}
+	return &v
 }
