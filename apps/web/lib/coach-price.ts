@@ -48,6 +48,13 @@ export type AdminCoachPriceApplication = {
 
 export const coachPriceMinYen = 500;
 
+// プレミアム価格が未設定で、本人がまだ何もしていない（承認待ちの申請も、承認済み・切り替え待ちも無い）か（本体 #1233）。
+// 取得できていない・プレミアムの行が無いときは false（不明を未設定と断定しない）。
+export function premiumPriceUnset(prices: CoachPrices | null | undefined): boolean {
+  const premium = prices?.plans?.find((p) => p.plan === "premium");
+  return !!premium && premium.price_yen === null && premium.pending === null && premium.approved === null;
+}
+
 export const coachPricePlanLabels: Record<CoachPricePlan, string> = {
   get standard() { return L("スタンダード"); },
   get premium() { return L("プレミアム"); },

@@ -302,7 +302,11 @@ func TestCoachRequestsScope(t *testing.T) {
 		_, o := raw["offers"]
 		_, r := raw["reviewing"]
 		_, c := raw["completed"]
-		return len(raw) == 3 && o && r && c && string(raw["offers"]) == "[]"
+		n := 3
+		if _, ok := raw["completed_count"]; ok {
+			n = 4 // scope=completed だけに足す件数（本体 #1233）。
+		}
+		return len(raw) == n && o && r && c && string(raw["offers"]) == "[]"
 	}
 
 	// 基準：scope なし（従来どおり両方）。

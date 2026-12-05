@@ -1,7 +1,8 @@
 "use client";
 import { PremiumBadge } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
-import { L } from "@/lib/i18n";
+import { L, t } from "@/lib/i18n";
+import { useLocale } from "@/components/locale-provider";
 
 import { useAuth } from "@/components/auth-provider";
 import { CoachSubpageShell } from "@/components/coach-subpage";
@@ -20,7 +21,11 @@ import { useEffect, useState } from "react";
 export default function CoachHistoryPage() {
   const { session, token, loading } = useAuth();
   const router = useRouter();
+  const locale = useLocale();
   const [rows, setRows] = useState<CoachReviewRequest[] | null>(null);
+  // 今までに返却した添削の件数（本体 #1233、コーチ画面の状態カードから移した）。一覧は最大100件なので、行数ではなく
+  // API の completed_count を使う。キーが無い（古い API）ときは null のままで、行を出さない（0件と偽らない）。
+  const [completedCount, setCompletedCount] = useState<number | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -30,8 +35,12 @@ export default function CoachHistoryPage() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    apiFetch<CoachRequests>("/v1/coach/requests?scope=completed", { token })
-      .then((d) => { if (!cancelled) setRows(d.completed ?? []); })
+    apiFetch<CoachRequests & { completed_count?: number }>("/v1/coach/requests?scope=completed", { token })
+      .then((d) => {
+        if (cancelled) return;
+        setRows(d.completed ?? []);
+        setCompletedCount(typeof d.completed_count === "number" ? d.completed_count : null);
+      })
       .catch(() => { if (!cancelled) setError(L("履歴を読み込めませんでした")); });
     return () => { cancelled = true; };
   }, [token]);
@@ -40,6 +49,9 @@ export default function CoachHistoryPage() {
 
   return (
     <CoachSubpageShell title={L("履歴")}>
+      {!error && completedCount !== null ? (
+        <p className="text-sm text-slate-200">{t(locale, "coach.completedReviews", { count: completedCount })}</p>
+      ) : null}
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("まだ返却した添削はありません。")}</p> : null}
       <ul className="space-y-3">

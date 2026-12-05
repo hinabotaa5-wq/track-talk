@@ -15,6 +15,9 @@ vi.mock("@/lib/features", async (original) => ({
   ...await original<typeof import("@/lib/features")>(),
   coachingEnabled: true,
 }));
+// 表示言語は LocaleProvider が決める。ここでは英語のテストだけ "en" にする（件数の行は t(locale, …) で出す。本体 #1233）。
+const localeState = vi.hoisted(() => ({ locale: "ja" as "ja" | "en" }));
+vi.mock("@/components/locale-provider", () => ({ useLocale: () => localeState.locale }));
 const apiFetch = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...await original<typeof import("@/lib/api")>(),
@@ -39,10 +42,13 @@ function request(overrides: Partial<CoachReviewRequest>): CoachReviewRequest {
   };
 }
 
-function mockCompleted(completed: CoachReviewRequest[]) {
+// completed_count を渡さなければ、古い API と同じくキー自体を返さない（本体 #1233）。
+function mockCompleted(completed: CoachReviewRequest[], completedCount?: number) {
   apiFetch.mockImplementation(async (path: string) => {
     if (path !== "/v1/coach/requests?scope=completed") throw new Error(`Unexpected request: ${path}`);
-    return { offers: [], reviewing: [], completed };
+    return completedCount === undefined
+      ? { offers: [], reviewing: [], completed }
+      : { offers: [], reviewing: [], completed, completed_count: completedCount };
   });
 }
 
@@ -62,6 +68,7 @@ async function teardown(root: Root, container: HTMLDivElement) {
   vi.clearAllMocks();
   auth.session = { user: { id: "coach" } };
   auth.token = "token";
+  localeState.locale = "ja";
 }
 
 function rows(container: HTMLElement) {
@@ -187,6 +194,82 @@ it("英語で0件のときの案内", async () => {
   mockCompleted([]);
   const { container, root } = await renderPage();
   try {
+    expect(container.textContent).toContain("You haven't returned any reviews yet.");
+  } finally {
+    setActiveLocale("ja");
+    await teardown(root, container);
+  }
+});
+
+// 本体 #1233：今までの添削の件数を、タイトルの下・一覧／空表示／エラーより上に出す（コーチ画面の状態カードから移した）。
+function countLine(container: HTMLElement) {
+  return [...container.querySelectorAll("p")].find((p) => p.textContent?.startsWith("今までの添削") || p.textContent?.startsWith("Reviews completed"));
+}
+
+it("件数（completed_count）をタイトルの下、一覧より上に従来の見た目で出す（#1233 W2）", async () => {
+  // 一覧は2行でも、件数は API の completed_count（一覧は最大100件なので行数は使わない）。
+  mockCompleted([request({ id: "r1" }), request({ id: "r2" })], 135);
+  const { container, root } = await renderPage();
+  try {
+    const line = countLine(container);
+    expect(line?.textContent).toBe("今までの添削：135件");
+    expect(line?.className).toBe("text-sm text-slate-200");
+    const h1 = container.querySelector("h1")!;
+    const list = container.querySelector("ul")!;
+    expect(h1.compareDocumentPosition(line!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows(container)).toHaveLength(2);
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+it("0件でも件数の行を出し、空表示と併記する（件数の行が上）（#1233 W2）", async () => {
+  mockCompleted([], 0);
+  const { container, root } = await renderPage();
+  try {
+    const line = countLine(container);
+    expect(line?.textContent).toBe("今までの添削：0件");
+    const empty = [...container.querySelectorAll("p")].find((p) => p.textContent === "まだ返却した添削はありません。")!;
+    expect(empty).toBeDefined();
+    expect(line!.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+it("応答に completed_count が無い（古い API）ときは件数の行を出さない（#1233 W3）", async () => {
+  mockCompleted([request({ id: "r1" })]);
+  const { container, root } = await renderPage();
+  try {
+    expect(countLine(container)).toBeUndefined();
+    expect(container.textContent).not.toContain("今までの添削");
+    expect(rows(container)).toHaveLength(1);
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+it("取得に失敗したときはエラーだけで、件数の行は出さない（#1233 W3）", async () => {
+  apiFetch.mockRejectedValue(new Error("network"));
+  const { container, root } = await renderPage();
+  try {
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("履歴を読み込めませんでした");
+    expect(countLine(container)).toBeUndefined();
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+it("英語では Reviews completed so far: {count} と出す（#1233 W2）", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.locale = "en";
+  mockCompleted([], 3);
+  const { container, root } = await renderPage();
+  try {
+    expect(countLine(container)?.textContent).toBe("Reviews completed so far: 3");
     expect(container.textContent).toContain("You haven't returned any reviews yet.");
   } finally {
     setActiveLocale("ja");

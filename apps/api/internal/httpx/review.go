@@ -169,7 +169,7 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 		if s.push.Configured() {
 			var sent int
 			sent, err = s.sendPush(r.Context(), p.ID, push.Message{
-				Title: "スタンダードの通知テスト",
+				Title: "依頼の通知テスト",
 				Body:  "依頼の受付を始める前の接続テストです",
 				URL:   "/coach",
 				Tag:   "coach-duty-test",
@@ -199,7 +199,7 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 	if c.OnDuty && !current.OnDuty {
 		s.pushQuietly(r.Context(), p.ID, notifyImportant, push.Message{
 			Title: "依頼の受付を始めました",
-			Body:  "スタンダードの依頼が届くと、この端末に通知します",
+			Body:  "依頼が届くと、この端末に通知します",
 			URL:   "/coach",
 			Tag:   "coach-duty",
 		}, 10*time.Minute)
