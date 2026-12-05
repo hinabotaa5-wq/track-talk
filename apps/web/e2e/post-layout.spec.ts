@@ -7,7 +7,7 @@ const post = {
 };
 const longBody = "折り返しのない英数字" + "A".repeat(1000);
 test("実況ルームは大会名、会場、配信、公式サイト、タイムテーブルの順に表示し、運営名を出さない", async ({ page }) => {
-  const meet = { ...post, kind: "meet", title: "秋季陸上大会", body: "会場: 国立競技場", author_name: "TrackTalk", author_post_master: true, playback_url: null, thumbnail_url: null };
+  const meet = { ...post, kind: "meet", title: "秋季陸上大会", body: "会場: 国立競技場", playback_url: null, thumbnail_url: null };
   await page.route(`**/api/v1/posts/${post.id}`, (route) => route.fulfill({ json: meet }));
   await page.route(`**/api/v1/posts/${post.id}/meet-resources`, (route) => route.fulfill({ json: {
     official_url: "https://example.com/", timetable_url: "https://example.com/time.pdf", youtube_video_id: "abcdefghijk",
@@ -17,7 +17,6 @@ test("実況ルームは大会名、会場、配信、公式サイト、タイ�
   const main = page.locator("main");
   await expect(main.getByRole("heading", { name: meet.title, exact: true })).toHaveCount(1);
   await expect(main.getByText("TrackTalk", { exact: true })).toHaveCount(0);
-  await expect(main.getByText("投稿マスター", { exact: true })).toHaveCount(0);
   await expect(main.getByRole("link", { name: "タイムテーブル", exact: true })).toBeVisible();
   const order = await main.evaluate((element) => {
     const nodes = [

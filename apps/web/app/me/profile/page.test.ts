@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api";
 import { reservedNicknameMessage } from "@/lib/reserved-nickname";
+import { currentJstYear } from "@/lib/validators";
 import ProfilePage from "./page";
 
 const analytics = vi.hoisted(() => ({ track: vi.fn(), save: vi.fn() }));
@@ -15,9 +16,8 @@ const { state } = vi.hoisted(() => ({
   state: {
     session: { user: { id: "user" } } as { user: { id: string } } | null,
     token: "token" as string | null,
-    profile: { nickname: "ランナー", nickname_public: false } as {
+    profile: { nickname: "ランナー" } as {
       nickname: string | null;
-      nickname_public: boolean;
       event?: string;
       is_admin?: boolean;
       birth_year_known?: boolean;
@@ -64,17 +64,18 @@ describe("ProfilePage", () => {
   beforeEach(() => {
     state.session = { user: { id: "user" } };
     state.token = "token";
-    state.profile = { nickname: "ランナー", nickname_public: false };
+    state.profile = { nickname: "ランナー" };
     state.loading = false;
     analytics.track.mockReset();
     analytics.save.mockReset().mockResolvedValue(undefined);
   });
 
-  it("shows the public-name choice and warns at eleven characters", async () => {
+  it("has no public-name choice (#1205) and warns at eleven characters", async () => {
     const view = await renderPage();
-    expect(view.div.textContent).toContain("投稿にニックネームを公開する");
+    expect(view.div.textContent).not.toContain("投稿にニックネームを公開する");
+    expect(view.div.querySelector("input[type='checkbox']")).toBeNull();
     expect(view.div.textContent).not.toContain("投稿詳細で");
-    const input = view.div.querySelector("input:not([type='checkbox'])");
+    const input = view.div.querySelector("input[placeholder='ニックネーム']");
     if (!(input instanceof HTMLInputElement)) throw new Error("input missing");
     await act(async () => {
       setInput(input, "あ".repeat(10));
@@ -114,7 +115,7 @@ describe("ProfilePage", () => {
     { current: "運営", nickname: "運営", admin: false, blocked: false },
     { current: "ランナー", nickname: "運営", admin: true, blocked: false },
   ])("validates a nickname from $current to $nickname (admin=$admin)", async ({ current, nickname, admin, blocked }) => {
-    state.profile = { nickname: current, nickname_public: false, event: "100m", is_admin: admin };
+    state.profile = { nickname: current, event: "100m", is_admin: admin };
     const view = await renderPage();
     try {
       await act(async () => {
@@ -135,7 +136,7 @@ describe("ProfilePage", () => {
   });
 
   it("shows the API's reserved nickname error when the displayed role is stale", async () => {
-    state.profile = { nickname: "ランナー", nickname_public: false, event: "100m", is_admin: true };
+    state.profile = { nickname: "ランナー", event: "100m", is_admin: true };
     analytics.save.mockRejectedValue(new ApiRequestError(422, {
       error: { code: "nickname_reserved", message: reservedNicknameMessage },
     }));
@@ -154,7 +155,7 @@ describe("ProfilePage", () => {
   });
 
   it("does not count an existing complete profile update as onboarding", async () => {
-    state.profile = { nickname: "ランナー", nickname_public: false, event: "100m" };
+    state.profile = { nickname: "ランナー", event: "100m" };
     const view = await renderPage();
     try {
       const select = view.div.querySelector<HTMLSelectElement>("select[name='event']")!;
@@ -178,20 +179,26 @@ describe("ProfilePage", () => {
       view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
   }
-  const yearInput = (div: HTMLDivElement) => div.querySelector<HTMLInputElement>("input[inputmode='numeric']");
+  const yearInput = (div: HTMLDivElement) => div.querySelector<HTMLSelectElement>("select[name='birth_year']");
+  function chooseYear(select: HTMLSelectElement, value: string) {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 
-  it("年の情報がない人には、種目の下・公開チェックの上に生まれた年の欄を出す", async () => {
-    state.profile = { nickname: null, nickname_public: false, birth_year_known: false };
+  // 本体 #1205 W1：公開チェックは無くなり、並びは「ニックネーム→種目→生まれた年（select）→保存」。
+  it("年の情報がない人には、種目の下に生まれた年の選択欄を出し、ニックネームの公開チェックは出さない", async () => {
+    state.profile = { nickname: null, birth_year_known: false };
     const view = await renderPage();
     try {
       const nickname = view.div.querySelector("input[placeholder='ニックネーム']")!;
       const event = view.div.querySelector("select[name='event']")!;
       const year = yearInput(view.div)!;
-      const publicBox = view.div.querySelector("input[type='checkbox']")!;
       const save = view.div.querySelector("button[type='submit']")!;
       expect(year).not.toBeNull();
       expect(year.closest("label")?.textContent).toContain("生まれた年");
-      const order = [nickname, event, year, publicBox, save];
+      expect(view.div.querySelector("input[type='checkbox']")).toBeNull();
+      expect(view.div.textContent).not.toContain("投稿にニックネームを公開する");
+      const order = [nickname, event, year, save];
       for (let i = 1; i < order.length; i++) {
         expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       }
@@ -200,47 +207,61 @@ describe("ProfilePage", () => {
     }
   });
 
-  it.each([
-    { value: "", message: "生まれた年を入力してください" },
-    { value: "20", message: "生まれた年は西暦4桁で入力してください" },
-    { value: "abcd", message: "生まれた年は西暦4桁で入力してください" },
-    { value: "1899", message: "生まれた年が正しくありません" },
-    { value: "2999", message: "生まれた年が正しくありません" },
-  ])("生まれた年が「$value」なら保存せず理由を出す", async ({ value, message }) => {
-    state.profile = { nickname: "ランナー", nickname_public: false, event: "100m", birth_year_known: false };
+  // W2：選択肢は空の「選択してください」と、日本時間の今年から 1900 までの降順。
+  it("生まれた年の選択肢は、日本時間の今年から1900までの降順で、先頭が空の「選択してください」", async () => {
+    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: false };
     const view = await renderPage();
     try {
-      await act(async () => {
-        setInput(yearInput(view.div)!, value);
-      });
-      await submit(view);
-      expect(analytics.save).not.toHaveBeenCalled();
-      expect(view.div.querySelector('[role="alert"]')?.textContent).toBe(message);
+      const options = Array.from(yearInput(view.div)!.options);
+      const thisYear = currentJstYear();
+      expect(options[0].value).toBe("");
+      expect(options[0].textContent).toBe("選択してください");
+      const years = options.slice(1).map((o) => Number(o.value));
+      expect(years.length).toBe(thisYear - 1900 + 1);
+      expect(years[0]).toBe(thisYear);
+      expect(years[years.length - 1]).toBe(1900);
+      for (let i = 1; i < years.length; i++) expect(years[i]).toBe(years[i - 1] - 1);
+      expect(view.div.textContent).toContain("西暦で選択してください。");
     } finally {
       await view.unmount();
     }
   });
 
-  it("生まれた年を数値で送り、年だけがまだの既存の人は表示言語を上書きしない", async () => {
-    state.profile = { nickname: "ランナー", nickname_public: false, event: "100m", birth_year_known: false };
+  // W3：未選択では保存せず理由を出す。
+  it("生まれた年を選ばずに保存すると、保存せず「生まれた年を選択してください」を出す", async () => {
+    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: false };
+    const view = await renderPage();
+    try {
+      await submit(view);
+      expect(analytics.save).not.toHaveBeenCalled();
+      expect(view.div.querySelector('[role="alert"]')?.textContent).toBe("生まれた年を選択してください");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  // W4
+  it("選んだ生まれた年を数値で送り、年だけがまだの既存の人は表示言語を上書きしない", async () => {
+    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: false };
     const view = await renderPage();
     try {
       expect(view.div.textContent).toContain("生まれた年を登録してください");
       await act(async () => {
-        setInput(yearInput(view.div)!, "２００８");
+        chooseYear(yearInput(view.div)!, "2008");
       });
       await submit(view);
       expect(analytics.save).toHaveBeenCalledTimes(1);
       const body = JSON.parse(analytics.save.mock.calls[0][1].body);
       expect(body.birth_year).toBe(2008);
       expect(body).not.toHaveProperty("locale");
+      expect(body).not.toHaveProperty("nickname_public");
     } finally {
       await view.unmount();
     }
   });
 
   it("登録直後は、ニックネーム・種目・生まれた年と表示言語をまとめて送る", async () => {
-    state.profile = { nickname: null, nickname_public: false, birth_year_known: false };
+    state.profile = { nickname: null, birth_year_known: false };
     const view = await renderPage();
     try {
       await act(async () => {
@@ -248,7 +269,7 @@ describe("ProfilePage", () => {
         const select = view.div.querySelector<HTMLSelectElement>("select[name='event']")!;
         select.value = select.options[1].value;
         select.dispatchEvent(new Event("change", { bubbles: true }));
-        setInput(yearInput(view.div)!, "2010");
+        chooseYear(yearInput(view.div)!, "2010");
       });
       await submit(view);
       expect(analytics.save).toHaveBeenCalledTimes(1);
@@ -261,7 +282,7 @@ describe("ProfilePage", () => {
   });
 
   it("年を登録済み（旧方式の生年月を含む）の人には欄を出さず、年も送らない", async () => {
-    state.profile = { nickname: "ランナー", nickname_public: false, event: "100m", birth_year_known: true };
+    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: true };
     const view = await renderPage();
     try {
       expect(yearInput(view.div)).toBeNull();

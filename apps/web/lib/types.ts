@@ -52,8 +52,6 @@ export type Post = {
   excerpt_en?: string | null;
   id: string;
   title: string;
-  author_name?: string;
-  author_post_master?: boolean;
   body?: string;
   // 一覧カードに出す詳細の冒頭。写真付きの文章や動画URLの投稿にも使う。
   excerpt?: string;
@@ -275,12 +273,10 @@ export type AdminReport = {
 export type Profile = {
   id: string;
   nickname: string | null;
-  nickname_public: boolean;
   // 登録のときに選ぶ種目(ケガ部の種目と同じコード)。以前から使っている人は、選ぶまで null。
   event?: string | null;
   // 表示言語（ja / en）。未訳の箇所は ja で出す。
   locale?: string | null;
-  post_master_badge_public?: boolean;
   is_admin?: boolean;
   // 管理者で、いまのログインに二段階認証が足りないとき true。
   mfa_required?: boolean;

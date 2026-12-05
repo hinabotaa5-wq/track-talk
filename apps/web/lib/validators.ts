@@ -89,7 +89,6 @@ export const loginSchema = z.object({
 
 export const nicknameSchema = z.object({
   nickname: z.string({ error: () => L("ニックネームを入力してください") }).trim().min(1, { error: () => L("ニックネームを入力してください") }).max(10, { error: () => L("10文字以内で入力してください") }),
-  nickname_public: z.boolean(),
   event: z.enum(appEventValues, { error: () => L("種目を選んでください") }),
 });
 
@@ -106,7 +105,7 @@ export function normalizeBirthYear(raw: string) {
 // 生まれた年（本体 #1045）の入力を確かめる。西暦4桁で、1900〜日本時間の今年。正しければ null、だめなら理由。
 export function birthYearError(raw: string, now: Date = new Date()): string | null {
   const value = normalizeBirthYear(raw);
-  if (!value) return L("生まれた年を入力してください");
+  if (!value) return L("生まれた年を選択してください");
   if (!/^[0-9]{4}$/.test(value)) return L("生まれた年は西暦4桁で入力してください");
   const year = Number(value);
   if (year < 1900 || year > currentJstYear(now)) return L("生まれた年が正しくありません");

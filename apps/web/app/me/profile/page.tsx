@@ -12,7 +12,7 @@ import { appEvents } from "@/lib/practice-events";
 import { birthYearMissing, profileIncomplete } from "@/lib/profile-gate";
 import { trackEvent } from "@/lib/analytics";
 import { isReservedNickname, reservedNicknameMessage } from "@/lib/reserved-nickname";
-import { birthYearError, nicknameSchema, normalizeBirthYear } from "@/lib/validators";
+import { birthYearError, currentJstYear, nicknameSchema } from "@/lib/validators";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -32,7 +32,7 @@ export default function ProfilePage() {
   const [birthYearMessage, setBirthYearMessage] = useState("");
   const form = useForm<z.infer<typeof nicknameSchema>>({
     resolver: zodResolver(nicknameSchema),
-    defaultValues: { nickname: "", nickname_public: false, event: "" as never },
+    defaultValues: { nickname: "", event: "" as never },
   });
   const nickname = useWatch({ control: form.control, name: "nickname" });
   const overLimit = Array.from(nickname).length > 10;
@@ -45,7 +45,6 @@ export default function ProfilePage() {
     if (!profile) return;
     form.reset({
       nickname: profile.nickname ?? "",
-      nickname_public: profile.nickname_public ?? false,
       event: (profile.event ?? "") as never,
     });
   }, [profile, form]);
@@ -73,7 +72,7 @@ export default function ProfilePage() {
     }
     const body: Record<string, unknown> = { ...values };
     if (onboarding) body.locale = locale;
-    if (needsYear) body.birth_year = Number(normalizeBirthYear(birthYear));
+    if (needsYear) body.birth_year = Number(birthYear);
     try {
       await apiFetch("/v1/me", {
         method: "PATCH",
@@ -104,6 +103,8 @@ export default function ProfilePage() {
   const askBirthYear = birthYearMissing(profile);
   // ニックネームと種目は決めてあり、生まれた年だけがまだの人（以前から使っている人）。
   const onlyBirthYear = askBirthYear && !!profile?.nickname?.trim() && !!profile?.event;
+  // 生まれた年の選択肢（本体 #1205）。API と同じく日本時間の今年から 1900 までの降順。
+  const birthYearOptions = askBirthYear ? Array.from({ length: currentJstYear() - 1900 + 1 }, (_, i) => String(currentJstYear() - i)) : [];
 
   if (loading || !session) {
     return <PageLoading screen label={t(locale, "common.loading")} />;
@@ -141,25 +142,28 @@ export default function ProfilePage() {
           <div className="space-y-1">
             <label className="block text-sm font-medium">
               {t(locale, "profile.birthYear")}
-              <Input
-                className="mt-1"
-                inputMode="numeric"
+              <select
+                name="birth_year"
+                className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400"
                 autoComplete="bday-year"
-                maxLength={4}
-                placeholder={t(locale, "profile.birthYearPlaceholder")}
                 value={birthYear}
                 onChange={(e) => setBirthYear(e.target.value)}
                 aria-invalid={birthYearMessage ? true : undefined}
-              />
+              >
+                <option value="" className="text-slate-900">
+                  {t(locale, "profile.birthYearPlaceholder")}
+                </option>
+                {birthYearOptions.map((year) => (
+                  <option key={year} value={year} className="text-slate-900">
+                    {year}
+                  </option>
+                ))}
+              </select>
             </label>
             <p className="text-xs text-slate-300">{t(locale, "profile.birthYearHint")}</p>
             {birthYearMessage ? <p role="alert" className="text-sm text-red-400">{birthYearMessage}</p> : null}
           </div>
         ) : null}
-        <label className="flex items-center gap-2 text-sm text-slate-200">
-          <input type="checkbox" className="size-4 accent-blue-500" {...form.register("nickname_public")} />
-          {t(locale, "profile.nicknamePublic")}
-        </label>
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         {message ? <p className="text-sm text-emerald-400">{message}</p> : null}
         <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>

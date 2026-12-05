@@ -371,47 +371,32 @@ SELECT
     p.source_title,
     p.like_count,
     p.comment_count,
-    profile.nickname AS author_name,
-    -- 投稿マスターのバッジ用。ニックネームとバッジを公開している人だけ数える。
-    -- 自分でつけたいいねは数えない(自分の投稿にいいねを押すだけで付いてしまうので)。
-    CASE WHEN profile.id IS NULL OR NOT profile.post_master_badge_public THEN 0 ELSE (
-        SELECT count(*) FROM posts liked
-        WHERE liked.author_id = p.author_id
-          AND EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = liked.id AND l.user_id <> liked.author_id)
-          AND liked.deleted_at IS NULL
-          AND liked.hidden_at IS NULL
-    ) END::bigint AS author_liked_post_count,
     p.created_at,
     p.updated_at
 FROM posts p
-LEFT JOIN profiles profile
-    ON profile.id = p.author_id
-   AND profile.nickname_public
 WHERE p.id = $1
   AND p.deleted_at IS NULL
   AND p.hidden_at IS NULL
 `
 
 type GetPostRow struct {
-	ID                   uuid.UUID `json:"id"`
-	AuthorID             uuid.UUID `json:"author_id"`
-	Title                string    `json:"title"`
-	Body                 string    `json:"body"`
-	Kind                 string    `json:"kind"`
-	YoutubeVideoID       *string   `json:"youtube_video_id"`
-	YoutubeThumbnailUrl  *string   `json:"youtube_thumbnail_url"`
-	YoutubeShorts        bool      `json:"youtube_shorts"`
-	InstagramType        *string   `json:"instagram_type"`
-	InstagramShortcode   *string   `json:"instagram_shortcode"`
-	XPostID              *string   `json:"x_post_id"`
-	CloudinaryPublicID   *string   `json:"cloudinary_public_id"`
-	SourceTitle          *string   `json:"source_title"`
-	LikeCount            int32     `json:"like_count"`
-	CommentCount         int32     `json:"comment_count"`
-	AuthorName           *string   `json:"author_name"`
-	AuthorLikedPostCount int64     `json:"author_liked_post_count"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	ID                  uuid.UUID `json:"id"`
+	AuthorID            uuid.UUID `json:"author_id"`
+	Title               string    `json:"title"`
+	Body                string    `json:"body"`
+	Kind                string    `json:"kind"`
+	YoutubeVideoID      *string   `json:"youtube_video_id"`
+	YoutubeThumbnailUrl *string   `json:"youtube_thumbnail_url"`
+	YoutubeShorts       bool      `json:"youtube_shorts"`
+	InstagramType       *string   `json:"instagram_type"`
+	InstagramShortcode  *string   `json:"instagram_shortcode"`
+	XPostID             *string   `json:"x_post_id"`
+	CloudinaryPublicID  *string   `json:"cloudinary_public_id"`
+	SourceTitle         *string   `json:"source_title"`
+	LikeCount           int32     `json:"like_count"`
+	CommentCount        int32     `json:"comment_count"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
 }
 
 func (q *Queries) GetPost(ctx context.Context, id uuid.UUID) (GetPostRow, error) {
@@ -433,8 +418,6 @@ func (q *Queries) GetPost(ctx context.Context, id uuid.UUID) (GetPostRow, error)
 		&i.SourceTitle,
 		&i.LikeCount,
 		&i.CommentCount,
-		&i.AuthorName,
-		&i.AuthorLikedPostCount,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

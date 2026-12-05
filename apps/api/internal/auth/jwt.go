@@ -16,9 +16,8 @@ type Verifier struct {
 }
 
 type Identity struct {
-	UserID         uuid.UUID
-	Nickname       string
-	NicknamePublic bool
+	UserID   uuid.UUID
+	Nickname string
 	// Email はログインに使うメールアドレス（Supabase の JWT の email）。ないこともある。
 	Email string
 	// AAL は Supabase の JWT の aal。二段階認証を済ませたログインなら "aal2"。
@@ -61,7 +60,6 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 	identity.SessionID, _ = claims["session_id"].(string)
 	if metadata, ok := claims["user_metadata"].(map[string]any); ok {
 		identity.Nickname, _ = metadata["nickname"].(string)
-		identity.NicknamePublic, _ = metadata["nickname_public"].(bool)
 	}
 	return identity, nil
 }

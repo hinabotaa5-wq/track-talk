@@ -205,11 +205,11 @@ WHERE body_part = $1
 GROUP BY stage;
 
 -- name: ListInjuryGroupFaces :many
--- 段階ごとに、新しく入った順で最大 limit_n 人のニックネーム。
--- 投稿への公開をオンにしていない人は、ニックネームを出さず空にする。
-SELECT stage, COALESCE(nickname, '')::text AS nickname
+-- 段階ごとに、新しく入った順で最大 limit_n 人。
+-- ニックネームは常に非公開（本体 #1205）なので、名前は全員空にする（人数・上限・並びは従来どおり）。
+SELECT stage, ''::text AS nickname
 FROM (
-    SELECT m.stage, CASE WHEN p.nickname_public THEN p.nickname END AS nickname,
+    SELECT m.stage,
            row_number() OVER (PARTITION BY m.stage ORDER BY m.updated_at DESC) AS rn
     FROM injury_group_members m
     JOIN profiles p ON p.id = m.user_id

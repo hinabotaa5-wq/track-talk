@@ -103,3 +103,76 @@ func TestPublicCoachDetailUsesListGate(t *testing.T) {
 		t.Fatalf("list %d %s, detail %d %s", list.Code, list.Body.String(), detail.Code, detail.Body.String())
 	}
 }
+
+func TestPublicCoachDetailListClosedAllowsFeaturedOnly(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	open := setup(t)
+	closed := setupConfig(t, func(cfg *config.Config) { cfg.CoachingCoachList = false })
+	admin := adminToken(t, open)
+	featured, _ := approvedReviewCoach(t, open, admin)
+	other, _ := approvedReviewCoach(t, open, admin)
+	setFeaturedForTest(t, featured, 1)
+	unsetFeaturedForTest(t, other)
+
+	path := "/v1/coaches/" + featured.String()
+	want := doJSON(t, open, http.MethodGet, path, "", nil)
+	got := doJSON(t, closed, http.MethodGet, path, "", nil)
+	if want.Code != http.StatusOK || got.Code != want.Code || !bytes.Equal(got.Body.Bytes(), want.Body.Bytes()) {
+		t.Fatalf("list closed detail %d %s, list open detail %d %s", got.Code, got.Body.String(), want.Code, want.Body.String())
+	}
+	if got.Header().Get("Cache-Control") != "no-store" || !bytes.Contains(got.Body.Bytes(), []byte(featured.String())) ||
+		!bytes.Contains(got.Body.Bytes(), []byte(`"offer_items":`)) || !bytes.Contains(got.Body.Bytes(), []byte(`"demo_videos":`)) {
+		t.Fatalf("unexpected detail headers or response: %v %s", got.Header(), got.Body.String())
+	}
+
+	list := doJSON(t, closed, http.MethodGet, "/v1/coaches", "", nil)
+	if list.Code != http.StatusNotFound {
+		t.Fatalf("list closed %d %s", list.Code, list.Body.String())
+	}
+	for _, closedPath := range []string{
+		"/v1/coaches/" + other.String(),
+		"/v1/coaches/not-a-uuid",
+		"/v1/coaches/support-plan",
+		"/v1/coaching/nominees",
+	} {
+		rec := doJSON(t, closed, http.MethodGet, closedPath, "", nil)
+		if rec.Code != list.Code || !bytes.Equal(rec.Body.Bytes(), list.Body.Bytes()) || bytes.Contains(rec.Body.Bytes(), []byte(other.String())) {
+			t.Errorf("%s returned %d %s, want %d %s", closedPath, rec.Code, rec.Body.String(), list.Code, list.Body.String())
+		}
+	}
+
+	execSQLArgs(t, `UPDATE coach_profiles SET status='suspended', on_duty=false WHERE profile_id=$1`, featured)
+	suspended := doJSON(t, closed, http.MethodGet, path, "", nil)
+	if suspended.Code != http.StatusNotFound || !bytes.Contains(suspended.Body.Bytes(), []byte(`"coach_not_public"`)) {
+		t.Fatalf("suspended featured detail %d %s", suspended.Code, suspended.Body.String())
+	}
+	unsetFeaturedForTest(t, featured)
+	unfeatured := doJSON(t, closed, http.MethodGet, path, "", nil)
+	if unfeatured.Code != list.Code || !bytes.Equal(unfeatured.Body.Bytes(), list.Body.Bytes()) {
+		t.Fatalf("unfeatured detail %d %s, want %d %s", unfeatured.Code, unfeatured.Body.String(), list.Code, list.Body.String())
+	}
+}
+
+func TestPublicCoachDetailCoachingClosedBlocksFeatured(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	open := setup(t)
+	closed := make(map[bool]http.Handler)
+	for _, list := range []bool{false, true} {
+		closed[list] = setupConfig(t, func(cfg *config.Config) {
+			cfg.CoachingEnabled = false
+			cfg.CoachingCoachList = list
+		})
+	}
+	coach, _ := approvedReviewCoach(t, open, adminToken(t, open))
+	setFeaturedForTest(t, coach, 1)
+
+	path := "/v1/coaches/" + coach.String()
+	if rec := doJSON(t, open, http.MethodGet, path, "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("open detail %d %s", rec.Code, rec.Body.String())
+	}
+	for list, handler := range closed {
+		if rec := doJSON(t, handler, http.MethodGet, path, "", nil); rec.Code != http.StatusNotFound {
+			t.Errorf("coaching closed, list=%t: %d %s", list, rec.Code, rec.Body.String())
+		}
+	}
+}
