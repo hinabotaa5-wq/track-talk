@@ -10,7 +10,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import type { CouponSummary, TicketSummary } from "@/lib/coaching-tickets";
-import { formatDateTime } from "@/lib/format";
+import { displayPriceAmount, formatDateTime } from "@/lib/format";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
@@ -22,7 +22,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 function CouponBalance({ coupons }: { coupons: CouponSummary }) {
   return (
     <section className="space-y-1 rounded-xl border border-white/20 bg-white/5 p-3 text-sm" aria-label={L("クーポンの残り")}>
-      <p className="font-semibold">{L("¥{v0}クーポンの残り {n}枚", { v0: coupons.amount_yen.toLocaleString("ja-JP"), n: coupons.available })}</p>
+      <p className="font-semibold">{L("¥{v0}クーポンの残り {n}枚", { v0: displayPriceAmount(coupons.amount_yen), n: coupons.available })}</p>
       {coupons.available > 0 && coupons.next_expires_at ? (
         <p className="text-xs text-slate-200">{L("いちばん早い有効期限：{v0}。過ぎると使えなくなります。", { v0: formatDateTime(coupons.next_expires_at) })}</p>
       ) : null}
