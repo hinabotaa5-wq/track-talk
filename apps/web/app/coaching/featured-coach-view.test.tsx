@@ -1243,3 +1243,81 @@ it("#1248 H1：狭幅でも横スクロールを生まない構造（チップ�
   expect(cls(hitokoto)).toContain("break-words");
   expect(about()?.innerHTML).not.toMatch(/\bwhitespace-nowrap\b|\boverflow-x-|\bmin-w-\[/);
 });
+
+const dotShape = (index: number) => {
+  const classes = dots()[index].querySelector("span")!.classList;
+  return ["h-2", "w-7", "size-2"].filter((token) => classes.contains(token));
+};
+
+it("#1277 A1：特集2人では表示中のドットだけが横長になる", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+
+  expect(currentDot()).toBe(0);
+  expect(dotShape(0)).toEqual(["h-2", "w-7"]);
+  expect(dotShape(1)).toEqual(["size-2"]);
+});
+
+it("#1277 A2：特集3人でも表示中のドットだけが横長になる", async () => {
+  mockThree();
+  await renderIDs(threeIDs);
+
+  expect(currentDot()).toBe(0);
+  expect(dots().map((_, index) => dotShape(index))).toEqual([["h-2", "w-7"], ["size-2"], ["size-2"]]);
+});
+
+it.each([
+  ["タップ", async () => { await act(async () => dots()[1].click()); }],
+  ["スワイプ", async () => { await swipeTo(1); }],
+] as const)("#1277 B1・B2：%sで横長のドットが2人目に移る", async (_, switchToSecond) => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+
+  expect(currentDot()).toBe(0);
+  await switchToSecond();
+
+  expect(currentDot()).toBe(1);
+  expect(dotShape(0)).toEqual(["size-2"]);
+  expect(dotShape(1)).toEqual(["h-2", "w-7"]);
+});
+
+it.each([0, 1])("#1277 C1・C3：表示位置が %i のときもドットの左右に同じ余白を取る", async (activeIndex) => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  if (activeIndex === 1) await act(async () => dots()[1].click());
+
+  expect(currentDot()).toBe(activeIndex);
+  expect(dots()).toHaveLength(2);
+  for (const [index, button] of dots().entries()) {
+    const classes = button.classList;
+    const sizeTokens = ["h-6", "size-6", "w-6", "w-11"].filter((token) => classes.contains(token));
+    expect(sizeTokens).toEqual(["h-6", index === activeIndex ? "w-11" : "w-6"]);
+  }
+});
+
+it("#1277 D1：両方のボタンとドットが200msで遷移し、視差低減設定に従う", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+
+  expect(dots()).toHaveLength(2);
+  for (const button of dots()) {
+    for (const element of [button, button.querySelector("span")!]) {
+      const classes = element.classList;
+      const tokens = ["transition-all", "duration-200", "motion-reduce:transition-none", "transition-colors"];
+      expect(tokens.filter((token) => classes.contains(token))).toEqual(tokens.slice(0, 3));
+    }
+  }
+});
+
+it("#1277 F1・F2：ドットの色・丸みと列の配置を維持する", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+
+  expect(container.querySelector('[data-testid="featured-dots"]')?.className).toBe("flex justify-center gap-2");
+  const active = dots()[0].querySelector("span")!;
+  const inactive = dots()[1].querySelector("span")!;
+  expect(active.className).toContain("bg-[#1f9fff]");
+  expect(inactive.className).toContain("bg-slate-400/50");
+  expect(active.classList.contains("rounded-full")).toBe(true);
+  expect(inactive.classList.contains("rounded-full")).toBe(true);
+});
