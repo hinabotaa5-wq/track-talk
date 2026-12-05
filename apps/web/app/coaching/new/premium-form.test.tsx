@@ -309,6 +309,28 @@ it("利用者を切り替えると、前の利用者のクーポン残数は新�
   expect(container.textContent).toContain("¥500クーポン（残り 1 枚）");
 });
 
+it("英語表示ではプレミアムのクーポン額もドル換算で出す（本体 #1292）", async () => {
+  const { en } = await import("@/lib/i18n-en");
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  installEnglish(en);
+  setActiveLocale("en");
+  try {
+    apiFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/v1/coaching/nominees")) {
+        return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
+      }
+      if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
+      if (path === "/v1/me/coaching/tickets") return { coupons: { available: 2, amount_yen: 500, next_expires_at: null } };
+      throw new Error(`unexpected ${path}`);
+    });
+    await render();
+    expect(container.textContent).toContain("$3.13 coupon (2 left)");
+    expect(container.textContent).not.toContain("¥500 coupon");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
 it("PT2: 100MB超・61秒超の動画は署名取得もアップロードも始めない", async () => {
   await render();
   await addGroup("レース全体");

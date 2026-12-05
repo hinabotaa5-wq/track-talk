@@ -73,6 +73,21 @@ it("¥500 クーポンの枚数といちばん早い有効期限を出し、使�
   expect(section?.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチを選んでクーポンを使う");
 });
 
+it("英語表示ではクーポン額もドル換算で出す（本体 #1292）", async () => {
+  const { en } = await import("@/lib/i18n-en");
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  installEnglish(en);
+  setActiveLocale("en");
+  try {
+    mocks.api.mockImplementation(summaryResponse(withCoupons(2)));
+    await render();
+    expect(container.textContent).toContain("$3.13 coupons left: 2");
+    expect(container.textContent).not.toContain("¥500");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
 it("クーポンが0枚なら有効期限は出さず、紹介の説明ページへ案内する（本体 #1267 テスト11）", async () => {
   mocks.api.mockImplementation(summaryResponse(initial));
   await render();
