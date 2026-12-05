@@ -97,3 +97,13 @@ it("二段階認証が済んでいないときは API の理由をそのまま�
   await clickHide();
   expect(container.textContent).toContain("この操作には二段階認証が必要です");
 });
+
+// 本体 #1278 T12: 非表示ボタンは danger の Button。
+it("非表示ボタンは danger の Button で描画し、下線テキストにしない", async () => {
+  await show(report({ target_type: "post" }));
+  const b = button()!;
+  expect(b.className).toContain("bg-red-600");
+  expect(b.className).toContain("rounded-full");
+  expect(b.className).not.toContain("underline");
+  expect(b.getAttribute("type")).toBe("button");
+});

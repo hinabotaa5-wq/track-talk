@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth-provider";
 import { CoachingGate } from "@/components/coaching-gate";
 import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { ticketStatusLabels, type TicketPurchase } from "@/lib/coaching-tickets";
 import { formatDateTime, formatYen } from "@/lib/format";
@@ -72,7 +73,7 @@ function ReferralOverview({ token }: { token: string | null }) {
     <h2 className="font-semibold">紹介特典</h2>
     <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); void search(code); }}>
       <label className="text-sm">紹介ID
-        <input className="block rounded-lg border border-slate-500 bg-transparent p-2" value={code} maxLength={32}
+        <Input className="block" value={code} maxLength={32}
           onChange={(event) => setCode(event.target.value)} />
       </label>
       <Button type="submit" disabled={pending || !code.trim()}>検索</Button>
@@ -159,7 +160,7 @@ function TicketAdmin() {
   }
 
   return <div className="mx-auto max-w-2xl space-y-4">
-    <h1 className="text-xl font-bold">チケット購入・返金管理</h1>
+    <h1 className="text-2xl font-bold">チケット購入・返金管理</h1>
     <ReferralOverview token={token} />
     <Link href="/admin" className="text-sm text-blue-300 underline">運営画面に戻る</Link>
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
@@ -175,24 +176,24 @@ function TicketAdmin() {
         <ul className="space-y-2">{(data.attention_refunds ?? []).map((r) => {
           const form = manualForm[r.id] ?? { method: "銀行振込", paidOn: todayJst() };
           const open = r.status === "needs_action" || (r.manual_yen > 0 && !r.manual_completed_at);
-          return <li key={r.id} className="space-y-1 rounded-xl border border-amber-400/40 p-3 text-sm">
+          return <li key={r.id} className="space-y-1 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm">
             <p>{r.quantity}枚・合計 {formatYen(r.amount_yen)}（Stripe {formatYen(r.status === "needs_action" ? 0 : r.amount_yen - r.manual_yen)}／Stripe 外 {formatYen(r.status === "needs_action" ? r.amount_yen : r.manual_yen)}）</p>
             <p className="text-xs">{r.status === "needs_action" ? "Stripe が返金を断りました。全額を Stripe の外で返してください" : r.manual_completed_at ? `支払い済み：${r.manual_method ?? ""}・${r.manual_paid_on ?? ""}` : "Stripe 外の分は支払い待ちです"}</p>
             <p className="break-all text-xs text-slate-300">購入 {r.purchase_id}</p>
             {open ? <div className="flex flex-wrap items-center gap-2">
-              <label className="text-xs">支払方法 <input value={form.method} maxLength={40} disabled={pending}
+              <label className="text-xs">支払方法 <Input value={form.method} maxLength={40} disabled={pending}
                 onChange={(e) => setManualForm((prev) => ({ ...prev, [r.id]: { ...form, method: e.target.value } }))}
-                className="w-28 rounded border border-white/30 bg-black/30 px-2 py-1 text-sm" /></label>
-              <label className="text-xs">支払日 <input type="date" value={form.paidOn} disabled={pending}
+                className="w-28" /></label>
+              <label className="text-xs">支払日 <Input type="date" value={form.paidOn} disabled={pending}
                 onChange={(e) => setManualForm((prev) => ({ ...prev, [r.id]: { ...form, paidOn: e.target.value } }))}
-                className="rounded border border-white/30 bg-black/30 px-2 py-1 text-sm" /></label>
+                className="w-40" /></label>
               <Button type="button" disabled={pending} onClick={() => void completeManual(r)}>支払いを記録する</Button>
             </div> : null}
           </li>;
         })}</ul>
       </section> : null}
-      <ul className="space-y-3">{(data.purchases ?? []).map((p) => <li key={p.id} className="space-y-2 rounded-xl border border-white/20 p-3 text-sm">
-        <p className="font-semibold">{p.nickname ?? "退会した利用者"}：{p.quantity}枚・{formatYen(p.amount_yen)}・{ticketStatusLabels[p.status]}</p>
+      <ul className="space-y-3">{(data.purchases ?? []).map((p) => <li key={p.id} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
+        <p className="font-semibold">{p.nickname ?? "退会した利用者"}：{p.quantity}枚・{formatYen(p.amount_yen)}・<span className="inline-flex rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">{ticketStatusLabels[p.status]}</span></p>
         <p>未使用 {p.available}枚／確保中 {p.reserved}枚／失効 {p.expired}枚／返金済み {formatYen(p.refunded_yen)}</p>
         <p className="break-all text-xs text-slate-300">{p.id} · {formatDateTime(p.created_at)}{p.expires_at ? ` · 有効期限 ${formatDateTime(p.expires_at)}` : ""}{p.wording_version ? ` · 文面版 ${p.wording_version}` : ""}</p>
         <Button type="button" disabled={pending || (!p.refund_pending && p.available === 0)} onClick={() => void refund(p)}>
@@ -201,9 +202,9 @@ function TicketAdmin() {
         {p.expired > 0 ? <div className="space-y-2 rounded-lg border border-amber-400/40 bg-amber-500/10 p-2">
           <p className="text-xs text-amber-100">失効済み {p.expired}枚：運営者・コーチの都合で期限内に受けられなかったことを確認できた分だけ、1枚{formatYen(singlePriceYen)}で失効後に返金できます。</p>
           <div className="flex items-center gap-2">
-            <label className="text-xs">枚数 <input type="number" min={1} max={p.expired} value={postExpiryQty[p.id] ?? ""} disabled={pending}
+            <label className="text-xs">枚数 <Input type="number" min={1} max={p.expired} value={postExpiryQty[p.id] ?? ""} disabled={pending}
               onChange={(e) => setPostExpiryQty((prev) => ({ ...prev, [p.id]: e.target.value }))}
-              className="w-20 rounded border border-white/30 bg-black/30 px-2 py-1 text-sm" /></label>
+              className="w-20" /></label>
             <Button type="button" disabled={pending} onClick={() => void refundPostExpiry(p, singlePriceYen)}>失効後に返金する</Button>
           </div>
         </div> : null}

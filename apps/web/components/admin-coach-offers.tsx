@@ -94,7 +94,7 @@ export function AdminCoachOffers({ token }: { token: string | null | undefined }
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("申請はありません")}</p> : null}
       <ul className="space-y-3">
         {rows?.map((r) => (
-          <li key={r.id} className="space-y-2 rounded-xl border border-white/20 p-3 text-sm" data-testid={`offer-application-${r.id}`}>
+          <li key={r.id} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm" data-testid={`offer-application-${r.id}`}>
             <p className="font-semibold">{r.coach_name || L("名前なし")}</p>
             <p>{statusLabels[r.status]} · {L("申請 {v0}", { v0: formatDateTime(r.updated_at) })}</p>
             {r.status !== "applied" ? (

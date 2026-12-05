@@ -322,3 +322,15 @@ it("発行済みの特典チケットの付与は、特典チケットの条件�
   expect(container.textContent).not.toContain("¥500クーポンをプレゼントしました");
   expect(container.textContent).not.toContain("¥500クーポン：");
 });
+
+// 本体 #1278 T9: 紹介IDの入力は共通の Input。
+it("紹介IDの input は共通の Input のクラス（rounded-md・border-white/25）を持ち、属性を引き継ぐ", async () => {
+  await renderInput("ABCDEF", null);
+  const input = container.querySelector("input")!;
+  expect(input.className).toContain("rounded-md");
+  expect(input.className).toContain("border-white/25");
+  expect(input.className).not.toContain("bg-transparent");
+  expect(input.getAttribute("maxlength")).toBe("32");
+  expect(input.getAttribute("autocomplete")).toBe("off");
+  expect(input.type).toBe("text");
+});

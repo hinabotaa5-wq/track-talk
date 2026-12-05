@@ -5,6 +5,7 @@ import { CoachingGate } from "@/components/coaching-gate";
 import { useConfirm } from "@/components/confirm-dialog";
 import { PageLoading } from "@/components/page-loading";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatDateTime, formatYen } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -67,38 +68,38 @@ function PaymentAdmin() {
   finally { release(); }
  }
  return <div className="mx-auto max-w-3xl space-y-5">
-  <h1 className="text-xl font-bold">スタンダード・追加質問の返金管理</h1>
+  <h1 className="text-2xl font-bold">スタンダード・追加質問の返金管理</h1>
   <Link href="/admin" className="text-sm text-blue-300 underline">運営画面に戻る</Link>
   <p className="text-sm">確定済みのカード支払いを全額返金します（一部返金済みの支払いは残額を返金します）。送金済みのコーチ報酬は今後の報酬と相殺します。コーチ・発生元返金で絞り込み、古い記録までページを送って確認できます。</p>
   {error ? <p role="alert" className="text-red-400">{error}</p> : null}
   {message ? <p role="status">{message}</p> : null}
   <Button disabled={pending} onClick={() => void load().catch(() => setError("読み込めませんでした"))}>再読み込み</Button>
-  <form className="space-y-2 rounded border border-white/20 p-3 text-sm" onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft, coach: draft.coach.trim(), refund: draft.refund.trim() }); }}>
-   <label className="block">コーチID<input className="ml-2 rounded border border-white/30 bg-transparent p-1" value={draft.coach} onChange={e => setDraft(d => ({ ...d, coach: e.target.value }))} /></label>
-   <label className="block">発生元の返金ID<input className="ml-2 rounded border border-white/30 bg-transparent p-1" value={draft.refund} onChange={e => setDraft(d => ({ ...d, refund: e.target.value }))} /></label>
+  <form className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm" onSubmit={e => { e.preventDefault(); setPage(1); setFilters({ ...draft, coach: draft.coach.trim(), refund: draft.refund.trim() }); }}>
+   <label className="block">コーチID<Input className="mt-1" value={draft.coach} onChange={e => setDraft(d => ({ ...d, coach: e.target.value }))} /></label>
+   <label className="block">発生元の返金ID<Input className="mt-1" value={draft.refund} onChange={e => setDraft(d => ({ ...d, refund: e.target.value }))} /></label>
    <label className="block"><input type="checkbox" checked={draft.unapplied} onChange={e => setDraft(d => ({ ...d, unapplied: e.target.checked }))} /> 未適用の相殺だけを表示</label>
    <Button type="submit" disabled={pending}>絞り込む</Button>
    <Button type="button" disabled={pending} onClick={() => { const f = { coach: "", refund: "", unapplied: false }; setDraft(f); setFilters(f); setPage(1); }}>条件を解除</Button>
   </form>
   {data ? <>
-   {data.minor_refunds ? <section className="space-y-1 rounded border border-white/20 p-3 text-sm" aria-label="未成年の購入の返金">
+   {data.minor_refunds ? <section className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm" aria-label="未成年の購入の返金">
     <h2 className="font-bold">未成年の購入の返金</h2>
     <p>{minorRefundLine("今月", data.minor_refunds.month)}</p>
     <p>{minorRefundLine("累計", data.minor_refunds.total)}</p>
     <p className="text-xs text-slate-300">18歳未満の本人が自分で払ったスタンダード・追加質問のうち、返金が済んだもの。期限切れなどの自動の返金も含みます。</p>
    </section> : null}
    <h2 className="font-bold">支払い</h2>
-   <ul className="space-y-3">{data.payments.map(p => { const key = `${p.source}:${p.id}`; return <li key={key} className="space-y-2 rounded-xl border border-white/20 p-3 text-sm">
-    <p>{p.source === "review" ? "スタンダード" : "追加質問"} · {formatYen(p.amount_yen)} · {statusLabels[p.status] ?? p.status}{(p.refunded_yen ?? 0) > 0 ? ` · 返金済み ${formatYen(p.refunded_yen ?? 0)}` : ""}{p.minor ? " · 未成年の購入" : ""}</p>
+   <ul className="space-y-3">{data.payments.map(p => { const key = `${p.source}:${p.id}`; return <li key={key} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
+    <p>{p.source === "review" ? "スタンダード" : "追加質問"} · {formatYen(p.amount_yen)} · <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">{statusLabels[p.status] ?? p.status}</span>{(p.refunded_yen ?? 0) > 0 ? ` · 返金済み ${formatYen(p.refunded_yen ?? 0)}` : ""}{p.minor ? " · 未成年の購入" : ""}</p>
     <p className="break-all text-xs">{p.id} · {formatDateTime(p.created_at)}</p>
     {p.status === "captured" || p.status === "paid" || p.status === "partially_refunded" || p.status === "refund_pending" ? <>
-     <label className="block">返金理由<input className="mt-1 block w-full rounded border border-white/30 bg-transparent p-2" maxLength={1000} value={reasons[key] ?? ""} onChange={e => setReasons(old => ({ ...old, [key]: e.target.value }))} /></label>
+     <label className="block">返金理由<Input className="mt-1 block" maxLength={1000} value={reasons[key] ?? ""} onChange={e => setReasons(old => ({ ...old, [key]: e.target.value }))} /></label>
      <Button disabled={pending || !(reasons[key] ?? "").trim()} onClick={() => void refund(p)}>{p.status === "refund_pending" ? "返金状況を照合" : p.status === "partially_refunded" ? "残額を返金する" : "全額返金する"}</Button>
     </> : null}
    </li>; })}</ul>
    <h2 className="font-bold">コーチ報酬の相殺台帳</h2>
    {data.adjustments.length === 0 ? <p className="text-sm">相殺の記録はありません</p> : null}
-   <ul className="space-y-2">{data.adjustments.map(a => <li key={a.id} className="rounded border border-white/20 p-3 text-sm">
+   <ul className="space-y-2">{data.adjustments.map(a => <li key={a.id} className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
     <p className="break-all">コーチ：{a.coach_id ?? "退会済み"}</p>
     <p>相殺額 {formatYen(a.amount_yen)} · 適用済み {formatYen(a.applied_yen)} · 取消 {formatYen(a.canceled_yen ?? 0)} · 未適用 {formatYen(a.remaining_yen)}</p>
     {a.compensation ? <p>支払う補償額 {formatYen(a.compensation.amount_yen)} · {a.compensation.payout_id ? "送金に組込み済み" : "月次送金待ち"}</p> : null}
@@ -106,8 +107,8 @@ function PaymentAdmin() {
     <Button type="button" disabled={pending} onClick={() => { const f = { ...filters, refund: a.refund_id, unapplied: false }; setDraft(f); setFilters(f); setPage(1); }}>発生元の返金・監査を確認</Button>
    </li>)}</ul>
    <h2 className="font-bold">返金の監査記録</h2>
-   <ul className="space-y-2">{data.refunds.map(f => <li key={f.id} className="space-y-1 rounded border border-white/20 p-3 text-sm">
-    <p>{formatYen(f.amount_yen)} · {statusLabels[f.status] ?? f.status} · {formatDateTime(f.created_at)}</p>
+   <ul className="space-y-2">{data.refunds.map(f => <li key={f.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
+    <p>{formatYen(f.amount_yen)} · <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">{statusLabels[f.status] ?? f.status}</span> · {formatDateTime(f.created_at)}</p>
     <p className="break-all">返金：{f.id} · 支払い：{f.payment_id}</p>
     <p>理由：{f.reason}</p><p className="break-all">実行者：{f.origin === "stripe" ? "Stripe ダッシュボード" : f.admin_id ?? "退会済み管理者"}</p>
     {f.stripe_refund_id ? <p className="break-all">Stripe返金：{f.stripe_refund_id}</p> : null}

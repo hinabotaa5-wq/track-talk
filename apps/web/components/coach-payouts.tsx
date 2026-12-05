@@ -2,6 +2,7 @@
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatYen } from "@/lib/format";
 import { payoutAccountStatus, payoutAccountStatusLabels } from "@/lib/payout-account-status";
@@ -182,12 +183,12 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
   return (
     <div className="space-y-4">
       {!payments ? <p className="text-sm text-slate-200">{L("いまは支払いのないデモ版なので、送金はありません。")}</p> : null}
-      <button
+      <Button
         type="button"
         disabled={pending || !payments}
         onClick={() => void run()}
-        className="min-h-11 w-full rounded-md bg-blue-600 px-4 text-sm font-semibold text-pure-white transition active:scale-[0.98] disabled:opacity-50"
-      >{L("前の月までの報酬を送金する")}</button>
+        className="min-h-11 w-full"
+      >{L("前の月までの報酬を送金する")}</Button>
       <p className="text-xs text-slate-300">{L("毎月1日から14日のあいだに押してください。コーチの銀行口座への入金は毎月15日です。前の月までの分（繰り越した分を含む累積）が3,000円に届かないコーチは、届くまで翌月以降に繰り越します（承認済みでなくなったコーチには、届かなくても送ります）。")}</p>
       {message ? <p className="text-sm text-slate-100">{message}</p> : null}
       <section className="space-y-2">
@@ -204,9 +205,9 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">{L("送金の記録")}</h2>
         {payouts.length === 0 ? <p className="text-sm text-slate-300">{L("まだありません")}</p> : null}
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-2 text-sm">
           {payouts.map((p) => (
-            <li key={p.id} className="border-t border-white/10 pt-1">
+            <li key={p.id} className="rounded-xl border border-white/20 glass bg-white/10 p-3">
               <p>{L("{v0} · {v1}まで · {v2} · {v3}", { v0: p.nickname ?? L("退会したコーチ"), v1: monthLabel(p.month), v2: formatYen(p.amount_yen), v3: payoutStatusLabels[p.status] })}</p>
               {p.failure ? <p className="text-xs text-red-300">{p.failure}</p> : null}
             </li>

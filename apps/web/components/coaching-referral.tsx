@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
 import type { Referral } from "@/lib/coaching-tickets";
 import { formatDateTime } from "@/lib/format";
@@ -65,7 +66,7 @@ export function ReferralInput({ code, onChange, warning, disabled, token }: {
   return <div className="space-y-1">
     <label className="block text-sm">
       {L("紹介ID")}
-      <input type="text" className="mt-1 block w-full rounded-lg border border-slate-500/40 bg-transparent p-2"
+      <Input type="text" className="mt-1"
         autoComplete="off" autoCapitalize="characters" maxLength={32} value={code} disabled={disabled}
         onChange={(event) => onChange(event.target.value)} />
     </label>

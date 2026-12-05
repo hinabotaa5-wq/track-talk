@@ -69,3 +69,14 @@ it("受付停止中は送れない", async () => {
   expect(container.textContent).toContain("いま新しい相談を受け付けていません");
   expect((container.querySelector('button[type="submit"]') as HTMLButtonElement).disabled).toBe(true);
 });
+
+// 本体 #1278 T8: 入力区分の fieldset は glass カード。
+it("入力区分の fieldset は glass カードで描画する", async () => {
+  await render();
+  const fieldsets = [...container.querySelectorAll("fieldset")].filter((f) => f.querySelector("legend"));
+  expect(fieldsets.length).toBeGreaterThan(0);
+  for (const f of fieldsets) {
+    if (f.className.includes("rounded-xl")) expect(f.className).toContain("glass");
+  }
+  expect(fieldsets.some((f) => f.className.includes("glass"))).toBe(true);
+});

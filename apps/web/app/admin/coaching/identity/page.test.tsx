@@ -75,3 +75,13 @@ it("表示できなかったときは通知しない", async () => {
   expect(mocks.api).not.toHaveBeenCalled();
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("見つかりません");
 });
+
+// 本体 #1278 T4: 見た目を表の共通デザインにそろえる。
+it("見出しは text-2xl、閲覧結果の section は glass カード", async () => {
+  mocks.identity.mockResolvedValue({ identity, access_logs: [{ id: 9, viewer: "viewer-1", purpose: "開示請求の対応", created_at: viewedAt }] });
+  mocks.api.mockResolvedValue(undefined);
+  await view();
+  expect(container.querySelector("h1")!.className).toContain("text-2xl");
+  const section = Array.from(container.querySelectorAll("section")).find(s => s.textContent?.includes(identity.legal_name))!;
+  expect(section.className).toContain("glass");
+});

@@ -6,7 +6,7 @@ import { ConfirmProvider } from "@/components/confirm-dialog";
 import Page from "./page";
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), replace: vi.fn() }));
-vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
+vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({
@@ -362,4 +362,64 @@ it("コーチタブで特集を設定すると管理エンドポイントを呼�
   expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ is_featured: true, featured_order: 2 });
   expect(states()).toEqual(["特集: する（2番目）", "特集: しない"]);
   expect(container.textContent).toContain("特集を設定しました");
+});
+
+// 本体 #1278 T1: 管理トップの見た目を表の共通デザインにそろえる。
+it("全タブにタイルのアイコンが入り、コーチタブの導線は行リンク形・実行ボタンは下線なしの Button", async () => {
+  const pending = {
+    profile_id: "coach-9", status: "pending", nickname: "審査中のコーチ",
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: false, daily_cap: 5,
+    photo_url: "https://example.com/p.jpg", pledged: true, payouts_ready: false,
+    stripe_linked: false, payouts_enabled: false,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+  };
+  const probation = {
+    request_id: "req-1", coach_nickname: "審査中のコーチ", nth: 1, tier: "coach", event: "100m",
+    created_at: "2026-11-01T00:00:00Z", hidden_at: null, good_point: "良い", fix_points: ["直す"], drill: "ドリル",
+  };
+  mocks.api.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.startsWith("/v1/admin/coach-applications")
+        ? { applications: path.includes("status=pending") ? [pending] : [], meta: { page: 1, per_page: 50, total: 1 } }
+        : path.startsWith("/v1/admin/coaching/probation") ? { responses: [probation] }
+        : path.startsWith("/v1/admin/coaching/demo-codes") ? { codes: [] }
+        : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    ),
+  );
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
+  expect(tabs.length).toBeGreaterThan(0);
+  for (const tab of tabs) {
+    const tile = tab.querySelector(".tile.tile-blue");
+    expect(tile).not.toBeNull();
+    expect(tile!.getAttribute("aria-hidden")).toBe("true");
+    expect(tile!.querySelector("svg")).not.toBeNull();
+  }
+  const coachTab = tabs.find((b) => b.textContent === "コーチ")!;
+  await act(async () => {
+    coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  expect(container.textContent).toContain("審査中のコーチ");
+  for (const href of ["/admin/coaching/prices", "/admin/coaching/invites"]) {
+    const link = Array.from(container.querySelectorAll(`a[href="${href}"]`)).find((a) => a.querySelector("svg"))!;
+    expect(link).toBeDefined();
+    expect(link.className).toContain("rounded-xl");
+    expect(link.className).toContain("bg-white/10");
+    expect(link.className).not.toContain("underline");
+  }
+  const buttons = Array.from(container.querySelectorAll("button")).filter((b) => b.getAttribute("role") !== "tab");
+  for (const label of ["承認する", "見送る", "写真を外す", "国を設定", "表示を設定", "特集を設定", "非表示にする", "コードを作る"]) {
+    expect(buttons.find((b) => b.textContent === label)?.className).toContain("rounded-full");
+  }
+  expect(buttons.filter((b) => b.className.split(/\s+/).includes("underline"))).toEqual([]);
+  expect(buttons.find((b) => b.textContent === "承認する")!.className).toContain("bg-blue-600");
+  expect(buttons.find((b) => b.textContent === "見送る")!.className).toContain("bg-red-600");
+  // フォーム送信ボタンの type は submit のまま。
+  expect(buttons.find((b) => b.textContent === "国を設定")!.getAttribute("type")).toBe("submit");
 });

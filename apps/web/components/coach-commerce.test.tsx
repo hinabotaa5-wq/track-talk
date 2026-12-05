@@ -282,4 +282,16 @@ describe("進み具合と次にやること", () => {
     expect(container.textContent).toContain("あと1件");
     expect(container.textContent).toContain("次にやること：未承認のプランの公開設定をしてください");
   });
+
+  // 本体 #1278 T10: プラン選択 select は表の統一形。
+  it("プラン選択の select は統一形（rounded-md・glass）で bg-slate-900 を使わず、required を保つ", async () => {
+    mocks.identity.mockResolvedValue(commerce({ plans: [{ id: "plan-1", title: "合成プラン1", authorized: false }] }));
+    await renderSection();
+    const select = [...container.querySelectorAll("select")].find((el) => el.closest("label")?.textContent?.includes("表示を設定するプラン"))!;
+    expect(select).toBeDefined();
+    expect(select.className).toContain("rounded-md");
+    expect(select.className).toContain("glass");
+    expect(select.className).not.toContain("bg-slate-900");
+    expect(select.required).toBe(true);
+  });
 });

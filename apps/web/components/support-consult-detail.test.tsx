@@ -149,3 +149,11 @@ it("英訳辞書は新しいコーチ向け文の英訳だけを持ち、旧キ�
   expect(en[coachProposalLine]).toBe("Your earnings after the {fee_percent}% service fee: {v1}. Earnings are finalized at the end of the contract, prorated by days elapsed, and provisionally paid monthly for days through each month-end. Payments are made on the 15th of the following month, covering amounts through the end of the previous month.");
   expect(Object.prototype.hasOwnProperty.call(en, oldCoachProposalLine)).toBe(false);
 });
+
+// 本体 #1278 T8: コーチの提案フォームは glass カード。
+it("コーチの提案フォームは glass カードで描画する", async () => {
+  await render({ ...base, status: "requested", proposal: null } as unknown as SupportConsult, "coach");
+  const form = [...container.querySelectorAll("form")].find((f) => f.className.includes("rounded-xl"))!;
+  expect(form).toBeDefined();
+  expect(form.className).toContain("glass");
+});

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { hideConfirmOptions, useConfirm, type ConfirmOptions } from "@/components/confirm-dialog";
+import { Button } from "@/components/ui/button";
 import { ApiRequestError, apiErrorText, apiFetch } from "@/lib/api";
 import type { AdminReport } from "@/lib/types";
 
@@ -59,9 +60,9 @@ export function ReportHideActions({ report, token }: { report: AdminReport; toke
       {hidden ? (
         <span className="text-slate-300">非表示済み</span>
       ) : (
-        <button type="button" disabled={pending} onClick={() => void hide()} className="text-red-300 underline disabled:opacity-50">
+        <Button type="button" variant="danger" disabled={pending} onClick={() => void hide()} className="px-3 py-1.5 text-xs">
           {hideLabel}
-        </button>
+        </Button>
       )}
       {error ? <span className="text-red-400">{error}</span> : null}
     </div>

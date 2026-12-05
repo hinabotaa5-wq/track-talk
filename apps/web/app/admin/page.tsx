@@ -12,6 +12,8 @@ import { useAuth } from "@/components/auth-provider";
 import { MeetSessionsAdmin } from "@/components/meet-sessions-admin";
 import { ReportHideActions, hideTargets } from "@/components/report-hide-actions";
 import { ViewSwitch } from "@/components/view-switch";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
 import { useConfirm } from "@/components/confirm-dialog";
 import { fetchAllPages } from "@/lib/paging";
@@ -34,6 +36,7 @@ import type {
 } from "@/lib/types";
 import { inquiryCategoryLabels } from "@/lib/validators";
 import { L } from "@/lib/i18n";
+import { Bell, Box, ChevronRight, CreditCard, FileText, Flag, LayoutGrid, Mail, MessageCircle, PersonStanding, Trophy, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -107,19 +110,17 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
 function ProductLinkEditor({
   product,
   onSave,
-  inputClass,
 }: {
   product: Product;
   onSave: (next: { product_url: string; discontinued: boolean }) => void;
-  inputClass: string;
 }) {
   const [url, setUrl] = useState(product.product_url);
   const [discontinued, setDiscontinued] = useState(product.discontinued);
   const dirty = url !== product.product_url || discontinued !== product.discontinued;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <input
-        className={`${inputClass} mt-0 min-w-0 flex-1`}
+      <Input
+        className="min-w-0 flex-1"
         value={url}
         maxLength={500}
         placeholder="公式ページURL（https）"
@@ -130,14 +131,14 @@ function ProductLinkEditor({
         <input type="checkbox" checked={discontinued} onChange={(e) => setDiscontinued(e.target.checked)} />
         旧モデル
       </label>
-      <button
+      <Button
         type="button"
         disabled={!dirty}
         onClick={() => onSave({ product_url: url.trim(), discontinued })}
-        className="rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-pure-white disabled:opacity-40"
+        className="px-3 py-1.5 text-xs"
       >
         保存
-      </button>
+      </Button>
     </div>
   );
 }
@@ -216,7 +217,6 @@ function ProductsAdmin({ token }: { token: string | null }) {
     }
   }
 
-  const input = "mt-1 w-full rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm text-white";
   return (
     <div className="space-y-4">
       <form onSubmit={add} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3">
@@ -229,23 +229,23 @@ function ProductsAdmin({ token }: { token: string | null }) {
         />
         <label className="block text-sm">
           ブランド
-          <input className={input} value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} required />
+          <Input className="mt-1" value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} required />
         </label>
         <label className="block text-sm">
           商品名
-          <input className={input} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
+          <Input className="mt-1" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
         </label>
         <label className="block text-sm">
           画像URL（https、任意）
-          <input className={input} value={imageUrl} maxLength={500} onChange={(e) => setImageUrl(e.target.value)} />
+          <Input className="mt-1" value={imageUrl} maxLength={500} onChange={(e) => setImageUrl(e.target.value)} />
         </label>
         <label className="block text-sm">
           公式ページURL（https、任意）
-          <input className={input} value={productUrl} maxLength={500} onChange={(e) => setProductUrl(e.target.value)} />
+          <Input className="mt-1" value={productUrl} maxLength={500} onChange={(e) => setProductUrl(e.target.value)} />
         </label>
-        <button type="submit" disabled={pending} className="rounded-full bg-blue-600 px-4 py-2 text-sm font-semibold text-pure-white disabled:opacity-50">
+        <Button type="submit" disabled={pending}>
           {pending ? "登録中..." : "商品を登録"}
-        </button>
+        </Button>
         {message ? <p className="text-sm text-slate-200">{message}</p> : null}
       </form>
       <ul className="space-y-2">
@@ -257,11 +257,11 @@ function ProductsAdmin({ token }: { token: string | null }) {
                 {p.discontinued ? <span className="ml-2 text-xs text-amber-300">旧モデル</span> : null}
                 <span className="ml-2 text-xs text-slate-300">レビュー{p.review_count}件</span>
               </span>
-              <button type="button" onClick={() => hide(p.id)} className="shrink-0 text-red-300 underline">
+              <Button type="button" variant="danger" onClick={() => hide(p.id)} className="shrink-0 px-3 py-1.5 text-xs">
                 非表示
-              </button>
+              </Button>
             </div>
-            <ProductLinkEditor product={p} onSave={(next) => save(p, next)} inputClass={input} />
+            <ProductLinkEditor product={p} onSave={(next) => save(p, next)} />
           </li>
         ))}
       </ul>
@@ -302,9 +302,9 @@ function DemoCodesAdmin({ token }: { token: string | null }) {
     <section className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">添削デモの招待コード</h2>
-        <button type="button" onClick={() => void create()} className="rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-pure-white">
+        <Button type="button" onClick={() => void create()} className="px-3 py-1.5 text-xs">
           コードを作る
-        </button>
+        </Button>
       </div>
       <p className="text-xs text-slate-300">1つのコードは1人だけが使えます。相手に送り、「スタンダードを申し込む」の画面で入れてもらいます。</p>
       {message ? <p className="text-sm text-slate-200">{message}</p> : null}
@@ -384,9 +384,9 @@ function CoachProbationAdmin({ token }: { token: string | null }) {
             ))}
             {r.clarification ? <p className="whitespace-pre-wrap">補足: {r.clarification}</p> : null}
             {r.hidden_at ? null : (
-              <button type="button" onClick={() => void hide(r.request_id)} className="text-red-300 underline">
+              <Button type="button" variant="danger" onClick={() => void hide(r.request_id)} className="px-3 py-1.5 text-xs">
                 非表示にする
-              </button>
+              </Button>
             )}
           </li>
         ))}
@@ -559,9 +559,9 @@ function CoachesAdmin({ token }: { token: string | null }) {
               </p>
             </div>
             {a.photo_url ? (
-              <button type="button" onClick={() => void removePhoto(a)} className="text-sm text-red-300 underline">
+              <Button type="button" variant="danger" onClick={() => void removePhoto(a)} className="px-3 py-1.5 text-xs">
                 写真を外す
-              </button>
+              </Button>
             ) : null}
             <p>担当種目: {a.events.map((g) => coachEventLabels[g]).join("、")}</p>
             <p className="whitespace-pre-wrap">記録: {a.best_record}</p>
@@ -596,32 +596,32 @@ function CoachesAdmin({ token }: { token: string | null }) {
               </p>
             ) : null}
             {a.status === "approved" ? (
-              <button type="button" onClick={() => void setSuspended(a, "suspend")} className="text-sm text-red-300 underline">
+              <Button type="button" variant="danger" onClick={() => void setSuspended(a, "suspend")} className="px-3 py-1.5 text-xs">
                 コーチを止める
-              </button>
+              </Button>
             ) : null}
             {a.status === "suspended" ? (
-              <button type="button" onClick={() => void setSuspended(a, "resume")} className="text-sm text-blue-300 underline">
+              <Button type="button" variant="secondary" onClick={() => void setSuspended(a, "resume")} className="px-3 py-1.5 text-xs">
                 承認済みに戻す
-              </button>
+              </Button>
             ) : null}
             {a.status === "suspended" ? (
-              <button type="button" onClick={() => void endRegistration(a)} className="text-sm text-red-300 underline">
+              <Button type="button" variant="danger" onClick={() => void endRegistration(a)} className="px-3 py-1.5 text-xs">
                 戻さずに登録を終える（最終精算）
-              </button>
+              </Button>
             ) : null}
             {a.status === "pending" ? (
               <div className="flex gap-4 pt-1">
                 {a.photo_url ? (
-                  <button type="button" onClick={() => void review(a, "approve")} className="text-blue-300 underline">
+                  <Button type="button" onClick={() => void review(a, "approve")} className="px-3 py-1.5 text-xs">
                     承認する
-                  </button>
+                  </Button>
                 ) : (
                   <span className="text-xs text-amber-300">顔写真がないため、承認できません</span>
                 )}
-                <button type="button" onClick={() => void review(a, "reject")} className="text-red-300 underline">
+                <Button type="button" variant="danger" onClick={() => void review(a, "reject")} className="px-3 py-1.5 text-xs">
                   見送る
-                </button>
+                </Button>
               </div>
             ) : null}
           </li>
@@ -656,9 +656,9 @@ function CoachCountryForm({ application, onSubmit }: { application: AdminCoachAp
         onChange={(e) => setCode(e.target.value)}
         className="w-14 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm uppercase"
       />
-      <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
+      <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
         国を設定
-      </button>
+      </Button>
     </form>
   );
 }
@@ -687,9 +687,9 @@ function CoachBestRecordDisplayForm({ application, onSubmit }: { application: Ad
         <input type="radio" name={`best-record-display-${application.profile_id}`} checked={mode === "active_coach"} onChange={() => setMode("active_coach")} />
         『現役コーチ』と表示
       </label>
-      <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
+      <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
         表示を設定
-      </button>
+      </Button>
     </form>
   );
 }
@@ -722,14 +722,27 @@ function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachA
         onChange={(e) => setOrder(e.target.value)}
         className="w-14 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm"
       />
-      <button type="submit" disabled={busy} className="text-sm text-blue-300 underline disabled:opacity-50">
+      <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
         特集を設定
-      </button>
+      </Button>
     </form>
   );
 }
 
 const noContract = "00000000-0000-0000-0000-000000000000";
+
+// 管理サブページへの導線（本体 #1278 R4）。表の行リンク形にそろえる。
+function AdminNavLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center justify-between gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:bg-white/15 active:scale-[0.98]"
+    >
+      <span className="min-w-0">{children}</span>
+      <ChevronRight className="size-4 shrink-0 text-slate-300" aria-hidden />
+    </Link>
+  );
+}
 
 // やりとり欄の通報。中身は記録が残る画面で開き、確かめたら対応を終える。
 // 対応を終えるまで、そのやりとりは保存期間（期間の終わりから1年）を過ぎても消えない。
@@ -758,9 +771,9 @@ function CoachingReportActions({ report, token }: { report: AdminReport; token: 
         <span className="text-sm text-slate-400">やりとりは消えています</span>
       )}
       {status === "open" ? (
-        <button type="button" onClick={() => void close()} className="text-sm text-blue-300 underline">
+        <Button type="button" variant="secondary" onClick={() => void close()} className="px-3 py-1.5 text-xs">
           対応を終える
-        </button>
+        </Button>
       ) : null}
       {error ? <span className="text-sm text-red-400">{error}</span> : null}
     </div>
@@ -797,19 +810,19 @@ export default function AdminPage() {
   const lists = { reports, feedback, contact, requests };
   const custom = tab === "products" || tab === "coaches" || tab === "personal" || tab === "payouts" || tab === "meets" || tab === "stats" || tab === "announce";
   const list = custom ? contact : lists[tab];
-  const tabs: { id: Tab; label: string; total: number }[] = [
-    { id: "reports", label: "通報", total: visited.reports ? reports.total : -1 },
-    { id: "feedback", label: "なんでも書いてね", total: visited.feedback ? feedback.total : -1 },
-    { id: "contact", label: "お問い合わせ", total: visited.contact ? contact.total : -1 },
-    { id: "requests", label: "商品リクエスト", total: visited.requests ? requests.total : -1 },
-    { id: "products", label: "商品", total: -1 },
-    { id: "coaches", label: "コーチ", total: -1 },
-    { id: "personal", label: "パーソナル", total: -1 },
+  const tabs: { id: Tab; label: string; total: number; icon: LucideIcon }[] = [
+    { id: "reports", label: "通報", total: visited.reports ? reports.total : -1, icon: Flag },
+    { id: "feedback", label: "なんでも書いてね", total: visited.feedback ? feedback.total : -1, icon: MessageCircle },
+    { id: "contact", label: "お問い合わせ", total: visited.contact ? contact.total : -1, icon: Mail },
+    { id: "requests", label: "商品リクエスト", total: visited.requests ? requests.total : -1, icon: FileText },
+    { id: "products", label: "商品", total: -1, icon: Box },
+    { id: "coaches", label: "コーチ", total: -1, icon: UserRound },
+    { id: "personal", label: "パーソナル", total: -1, icon: PersonStanding },
     // 送金の API はコーチングを提供するまで 404 なので、タブも出さない。
-    ...(coachingEnabled ? ([{ id: "payouts", label: "送金", total: -1 }] as { id: Tab; label: string; total: number }[]) : []),
-    { id: "meets", label: "タイムテーブル", total: -1 },
-    { id: "stats", label: "利用状況", total: -1 },
-    { id: "announce", label: "お知らせ", total: -1 },
+    ...(coachingEnabled ? ([{ id: "payouts", label: "送金", total: -1, icon: CreditCard }] as { id: Tab; label: string; total: number; icon: LucideIcon }[]) : []),
+    { id: "meets", label: "タイムテーブル", total: -1, icon: Trophy },
+    { id: "stats", label: "利用状況", total: -1, icon: LayoutGrid },
+    { id: "announce", label: "お知らせ", total: -1, icon: Bell },
   ];
 
   return (
@@ -823,19 +836,22 @@ export default function AdminPage() {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`min-w-0 rounded-xl border px-3 py-2 text-sm font-medium transition active:scale-[0.98] ${
+            className={`flex min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition active:scale-[0.98] ${
               tab === t.id ? "border-blue-400 bg-blue-500/30 text-pure-white" : "border-white/25 bg-white/10 text-slate-200"
             }`}
           >
-            {t.label}{t.total >= 0 ? ` (${t.total})` : ""}
+            <span className="tile tile-blue shrink-0" aria-hidden>
+              <t.icon className="size-4" aria-hidden />
+            </span>
+            <span className="min-w-0 text-left leading-tight">{t.label}{t.total >= 0 ? ` (${t.total})` : ""}</span>
           </button>
         ))}
       </div>
       {tab === "products" ? <ProductsAdmin token={token} /> : null}
-      {tab === "coaches" ? <><Link href="/admin/coaching/prices" className="block text-sm text-blue-300 underline">{L("コーチの価格申請")}</Link><Link href="/admin/coaching/invites" className="block text-sm text-blue-300 underline">{L("コーチ招待コード")}</Link><CoachesAdmin token={token} /></> : null}
+      {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink></div><CoachesAdmin token={token} /></> : null}
       {tab === "personal" ? <><CoachingContractsAdmin token={token} />
-              <Link href="/admin/coaching/reconciliation" className="block text-sm text-blue-300 underline">コーチングの会計照合</Link><Link href="/admin/coaching/tickets" className="block text-sm text-blue-300 underline">チケット購入・返金管理</Link><Link href="/admin/coaching/consultations" className="block text-sm text-blue-300 underline">追加相談・返金管理</Link><Link href="/admin/coaching/identity" className="block text-sm text-blue-300 underline">コーチの特商法の登録情報</Link></> : null}
-      {tab === "payouts" ? <><Link href="/admin/coaching/payments" className="block text-sm text-blue-300 underline">スタンダード・追加質問の返金管理</Link><PayoutsAdmin token={token} /></> : null}
+              <div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/tickets">チケット購入・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink></div></> : null}
+      {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><PayoutsAdmin token={token} /></> : null}
       {tab === "meets" ? <MeetSessionsAdmin token={token} /> : null}
       {tab === "stats" ? <AdminStatsView token={token} /> : null}
       {tab === "announce" ? <AnnouncementsAdmin token={token} /> : null}

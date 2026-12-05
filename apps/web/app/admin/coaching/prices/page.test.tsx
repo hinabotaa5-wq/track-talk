@@ -64,3 +64,12 @@ it("履歴キャッシュから戻ったら（pageshow persisted）申請一覧�
   expect(api.mock.calls.some(([path]) => String(path).includes("coach-prices"))).toBe(true);
   expect(container.textContent).toContain("コーチ乙");
 });
+
+// 本体 #1278 T5: 申請行は glass カード。
+it("価格申請の行は glass カードで描画する", async () => {
+  api.mockImplementation(respond([application("コーチ甲")]));
+  await render();
+  const li = [...container.querySelectorAll("li")].find((el) => el.textContent?.includes("コーチ甲"))!;
+  expect(li.className).toContain("glass");
+  expect(li.className).toContain("bg-white/10");
+});
