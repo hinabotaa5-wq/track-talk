@@ -631,6 +631,40 @@ it("プレミアム：グループごとに動画と意識・目的・レース�
   expect(article.querySelector('[data-testid="premium-summary"]')?.textContent).toContain("まとめ");
 });
 
+// 本体 #1269 T3：グループの記入の見出しは「意識していること・目的・見てほしいこと」。値の無いグループでは見出しごと出ない。
+it("#1269 T3: プレミアムのグループ記入の見出しが新しい文言で、値の無いグループには出ない", async () => {
+  const groupsReq = {
+    ...premiumRequest,
+    premium_groups: [
+      { ...premiumRequest.premium_groups![0], focus_note: "後半の失速を減らしたい。接地の仕方を見てほしい" },
+      { ...premiumRequest.premium_groups![1], focus_note: null },
+    ],
+  } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : groupsReq));
+  await renderPage();
+  const g1 = container.querySelector('[data-testid="premium-group-1"]')!.textContent!;
+  const g2 = container.querySelector('[data-testid="premium-group-2"]')!.textContent!;
+  expect(g1).toContain("意識していること・目的・見てほしいこと");
+  expect(g1).toContain("後半の失速を減らしたい。接地の仕方を見てほしい");
+  expect(g2).not.toContain("意識していること");
+});
+it("#1269 T5: 英語表示では見出しが英訳で出る", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  try {
+    apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : premiumRequest));
+    await renderPage();
+    const g1 = container.querySelector('[data-testid="premium-group-1"]')!.textContent!;
+    expect(g1).toContain("Focus, purpose, or what to look at");
+    expect(g1).not.toContain("見てほしいこと");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
 // 本体 #1153：コーチの添削回答では、自分のレッスンや公開している SNS への案内は警告なしで送れる。私的な誘導は初回だけ警告で止める。
 async function fillStandard(text: string) {
   const areas = [...responseForm().querySelectorAll("textarea")] as HTMLTextAreaElement[];

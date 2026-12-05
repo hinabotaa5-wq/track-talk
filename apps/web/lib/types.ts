@@ -793,7 +793,7 @@ export type PremiumVideo = {
   subject_description?: string | null;
 };
 
-// 動画のグループ。title はテーマ名（返却の見出し・引用単位）、focus_note は何を意識して取り組んでいるか・何が目的か（任意）。
+// 動画のグループ。title はテーマ名（返却の見出し・引用単位）、focus_note は何を意識して取り組んでいるか・何が目的か・何を見てほしいか（任意）。
 export type PremiumVideoGroup = { position: number; kind: PremiumKind; title: string; focus_note: string | null; videos: PremiumVideo[] };
 
 // 返却のグループごとの記入。title はそのグループのテーマ名。

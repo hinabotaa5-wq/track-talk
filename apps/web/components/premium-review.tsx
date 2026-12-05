@@ -12,7 +12,7 @@ export function PremiumBadge() {
   );
 }
 
-// 動画をグループごとにまとめて出す（本体 #1053 補足）。テーマ名を見出しにし、グループの「意識していること・目的」を併記する。
+// 動画をグループごとにまとめて出す（本体 #1053 補足）。テーマ名を見出しにし、グループの「意識していること・目的・見てほしいこと」を併記する。
 // レース全体のグループの動画には、この時のタイム・風速・コンディションを併記する。返却の根拠はテーマ名で引用するので、テーマ名をそのまま見出しにする。
 export function PremiumVideoGroups({ groups, purgedNote }: { groups: PremiumVideoGroup[]; purgedNote?: string | null }) {
   return (
@@ -25,7 +25,7 @@ export function PremiumVideoGroups({ groups, purgedNote }: { groups: PremiumVide
           </h3>
           {group.focus_note ? (
             <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的")}</p>
+              <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
               <p className="whitespace-pre-wrap break-words text-sm">{group.focus_note}</p>
             </div>
           ) : null}

@@ -150,6 +150,17 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
   expect(groups()[1].querySelector('input[name="race_time"]')).toBeNull();
 });
 
+// 本体 #1269 T1：グループの記入欄は意識・目的に加えて「何を見てほしいか」も書ける文言にする（欄・キー・上限は不変）。
+it("#1269 T1: グループの記入欄のラベルと入力例に「何を見てほしいか」が含まれ、旧文言は出ない", async () => {
+  await render();
+  await addGroup("練習");
+  const area = groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement;
+  expect(area.closest("label")?.querySelector("span")?.textContent).toBe("何を意識して取り組んでいるか・何が目的か・何を見てほしいか（任意）");
+  expect(area.placeholder).toBe("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい");
+  expect(area.maxLength).toBe(300);
+  expect(container.textContent).not.toContain("何が目的か（任意）");
+});
+
 // 本体 #1178 T2：プレミアムも差し戻しがあり得る（API にプランの制限なし）ので、動画・グループの入力欄の下に同じ案内文を常時出す。
 // 本体 #1201 T5：選手情報（任意）のラベルは「自己ベスト」（「PB（自己ベスト）」表記はやめた）。
 it("#1201 T5: 選手情報のラベルは「自己ベスト」と「目標タイム」", async () => {
