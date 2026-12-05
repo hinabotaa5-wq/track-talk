@@ -8,8 +8,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const apiFetch = vi.fn();
 const upload = vi.hoisted(() => vi.fn());
 const duration = vi.hoisted(() => vi.fn());
-const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push }) }));
+const router = { replace: vi.fn(), push: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 const auth = vi.hoisted(() => ({ session: { user: { id: "u1" } } as { user: { id: string } } | null, token: "tok" as string | null }));
@@ -38,7 +38,8 @@ beforeEach(() => {
   duration.mockReset();
   duration.mockResolvedValue(10);
   created.length = 0;
-  push.mockReset();
+  router.push.mockReset();
+  router.replace.mockReset();
   auth.session = { user: { id: "u1" } }; auth.token = "tok";
   window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1&pay=card");
   apiFetch.mockReset();
@@ -110,6 +111,15 @@ async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+
+it("未ログインならフォームを描画せず、プラン・コーチ・支払い方法を保持してログインへ誘導する", async () => {
+  auth.session = null;
+  auth.token = null;
+  await render();
+  expect(router.replace).toHaveBeenCalledWith("/login?next=%2Fcoaching%2Fnew%3Fplan%3Dpremium%26coach%3Dc1%26pay%3Dcard");
+  expect(container.querySelector("form")).toBeNull();
+  expect(apiFetch).not.toHaveBeenCalled();
+});
 
 it("グループはテンプレ5つから作れ、同じテンプレの2つ目は番号付きのテーマ名になる。意識・目的は全グループに出て、タイム等はレース全体の動画だけ", async () => {
   await render();
@@ -397,7 +407,7 @@ it.each([
   await flush();
   expect(requestCalls()).toBe(1);
   expect(created).toHaveLength(1);
-  expect(push).toHaveBeenCalledWith("/coaching/requests/r1");
+  expect(router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
 it("有効な紹介IDで checkout_url があればロックを保持して決済へ遷移する（本体 #1120 T5）", async () => {
@@ -423,7 +433,7 @@ it("有効な紹介IDで checkout_url があればロックを保持して決済
     expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/test");
     expect(confirm.querySelector('[role="status"][aria-busy="true"]')).not.toBeNull();
     expect(button("確定してお支払いへ").disabled).toBe(true);
-    expect(push).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
   } finally {
     vi.unstubAllGlobals();
   }
@@ -532,7 +542,7 @@ it("PT10: クーポン経由でも完了済み動画を再利用し、checkout_u
   expect(upload).toHaveBeenCalledTimes(1);
   expect(created[0].method).toBe("card");
   expect(created[0].use_coupon).toBe(true);
-  expect(push).toHaveBeenCalledWith("/coaching/requests/r1");
+  expect(router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
 it("PT12: コンポーネントの破棄で実行中のアップロードを abort する", async () => {
