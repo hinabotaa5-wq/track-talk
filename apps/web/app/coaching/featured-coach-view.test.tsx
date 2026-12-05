@@ -1112,3 +1112,101 @@ it("#1238 I2：プロフィール節で固定幅を持つのは写真（112px）
     expect(ul.className.split(" ")).toContain("flex-wrap");
   }
 });
+
+// 本体 #1248：プロフィール下段（記録・成績・SNS・ひとこと）を中央寄せの塊にする。ヘッダー・得られるもの・CTA は変えない。
+const cls = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+const lowerParts = (scope: Element | null | undefined, labels = { records: "記録", achievements: "成績や指導経験" }) => {
+  const records = scope?.querySelector(`ul[aria-label="${labels.records}"]`);
+  const achievements = scope?.querySelector(`ul[aria-label="${labels.achievements}"]`);
+  const snsLink = scope?.querySelector('a[href^="https://www.instagram.com/"]');
+  const sns = snsLink ? [...(scope?.children ?? [])].find((el) => el.contains(snsLink)) : null;
+  const hitokoto = scope?.lastElementChild?.tagName === "P" ? scope.lastElementChild : null;
+  return { records, achievements, sns, hitokoto };
+};
+const expectLowerCentered = (scope: Element | null | undefined, opts: { sns?: boolean; labels?: { records: string; achievements: string } } = {}) => {
+  const { records, achievements, sns, hitokoto } = lowerParts(scope, opts.labels);
+  expect(cls(records)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-center", "gap-1.5"]));
+  expect(cls(achievements)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "max-w-full", "space-y-1.5"]));
+  expect(cls(hitokoto)).toEqual(expect.arrayContaining(["whitespace-pre-wrap", "break-words", "text-center", "text-slate-100"]));
+  if (opts.sns !== false) expect(cls(sns)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-center", "gap-1.5"]));
+};
+
+it("#1248 A1・B1・C1・D1：下段4要素に中央寄せのクラスが付き、既存クラスも残る。成績の ul・li には text-center を付けない", async () => {
+  await render();
+  expectLowerCentered(about());
+  const { achievements } = lowerParts(about());
+  expect(cls(achievements)).not.toContain("text-center");
+  for (const li of achievements?.querySelectorAll("li") ?? []) {
+    expect(li.className).toBe("border-l-2 border-blue-400/60 pl-2 break-words text-slate-100");
+  }
+});
+
+it("#1248 A2・B2・D2：記録チップの内容・クラスは現行どおり。記録・成績・ひとことが無ければ要素自体が出ない", async () => {
+  await render();
+  const { records } = lowerParts(about());
+  expect(chipTexts("記録")).toEqual(recordChips("100m 10.76／400m 47.54"));
+  for (const li of records?.querySelectorAll("li") ?? []) {
+    expect(li.className).toBe("rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-200");
+  }
+  await remount();
+  apiFetch.mockImplementation(async () => ({ ...coach, best_record: "", achievements: "\n \n", hitokoto: "" }));
+  await render();
+  expect(about()?.querySelector('ul[aria-label="記録"]')).toBeNull();
+  expect(about()?.querySelector('ul[aria-label="成績や指導経験"]')).toBeNull();
+  expect(about()?.querySelector(".text-center.whitespace-pre-wrap")).toBeNull();
+});
+
+it("#1248 E1・E2：並びは 記録 → 成績 → SNS → ひとこと のままで、4要素の親はプロフィールの section（ラッパーなし）", async () => {
+  await render();
+  const { records, achievements, sns, hitokoto } = lowerParts(about());
+  for (const el of [records, achievements, sns, hitokoto]) expect(el?.parentElement).toBe(about());
+  expect([...(about()?.children ?? [])]).toEqual([header(), records, achievements, sns, hitokoto]);
+});
+
+it("#1248 F1・F2：ヘッダー（写真・右列・種目チップ・本人確認ピル）と得られるもの節には中央寄せを足さない", async () => {
+  flags.identityEnv = "1";
+  apiFetch.mockImplementation(async () => ({ ...coach, identity_verifier: "stripe" }));
+  await render();
+  expect(cls(header())).toEqual(["flex", "items-start", "gap-4"]);
+  expect(cls(side())).toEqual(["min-w-0", "flex-1", "space-y-1.5", "break-words"]);
+  expect(side()?.querySelector('ul[aria-label="記録"]')).toBeNull();
+  expect(cls(side()?.querySelector('ul[aria-label="担当種目"]'))).toEqual(["flex", "flex-wrap", "gap-1.5"]);
+  expect(cls(identityPill())).toEqual(["max-w-full", "break-words", "text-center", "rounded-full", "border", "border-emerald-400/40", "bg-emerald-500/10", "px-2.5", "py-0.5", "text-xs", "font-semibold", "text-emerald-300"]);
+  const offer = container.querySelector('[data-testid="featured-offer-items"]');
+  expect(offer).not.toBeNull();
+  for (const ul of offer?.querySelectorAll("ul") ?? []) expect(cls(ul)).toEqual(["flex", "flex-wrap", "gap-2"]);
+  for (const h of offer?.querySelectorAll("h2, h3") ?? []) expect(cls(h)).not.toContain("text-center");
+  expect(cls(offer)).not.toContain("text-center");
+  flags.identityEnv = undefined;
+});
+
+it("#1248 G1：2人のスライドでも各スライドの下段に同じ中央寄せのクラスが付く", async () => {
+  mockTwo(() => ({ ...second, sns_urls: ["https://www.instagram.com/second_account/"] }));
+  await renderIDs(twoIDs);
+  const all = slides();
+  expect(all).toHaveLength(2);
+  for (const slide of all) expectLowerCentered(slide.querySelector("section"));
+});
+
+it("#1248 G2：英語表示でも英語ラベル・英語の内容のまま4要素に同じクラスが付く", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockImplementation(async () => ({
+    ...coach, nickname_en: "Taro Test", best_record_en: "100m 10.76", achievements_en: "Sprint coach in Fukuoka", hitokoto_en: "Let's get faster.",
+  }));
+  await render();
+  expectLowerCentered(about(), { labels: { records: en["記録"], achievements: en["成績や指導経験"] } });
+  expect(about()?.lastElementChild?.textContent).toBe("Let's get faster.");
+});
+
+it("#1248 H1：狭幅でも横スクロールを生まない構造（チップ列は flex-wrap、成績は max-w-full＋li の break-words、ひとことは break-words）", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, achievements: "とても長い成績の行".repeat(20), hitokoto: "長いひとこと".repeat(30) }));
+  await render();
+  const { records, achievements, sns, hitokoto } = lowerParts(about());
+  expect(cls(records)).toContain("flex-wrap");
+  expect(cls(sns)).toContain("flex-wrap");
+  expect(cls(achievements)).toContain("max-w-full");
+  for (const li of achievements?.querySelectorAll("li") ?? []) expect(cls(li)).toContain("break-words");
+  expect(cls(hitokoto)).toContain("break-words");
+  expect(about()?.innerHTML).not.toMatch(/\bwhitespace-nowrap\b|\boverflow-x-|\bmin-w-\[/);
+});
