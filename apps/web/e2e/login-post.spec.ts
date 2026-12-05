@@ -21,7 +21,8 @@ test("login then publish a text post", async ({ page }) => {
   await page.getByPlaceholder("ニックネーム").fill("あされん");
   await page.getByLabel("種目").selectOption("100m");
   // 生まれた年も登録するまで先に進めない（本体 #1045）。欄は種目の下に出る。
-  await page.getByLabel("生まれた年").fill("2000");
+  // 生まれた年は選択形式（本体 #1205）。
+  await page.getByLabel("生まれた年").selectOption("2000");
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL("/coaching", { timeout: 20_000 });
 
