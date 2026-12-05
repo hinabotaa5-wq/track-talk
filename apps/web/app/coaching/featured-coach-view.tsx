@@ -261,6 +261,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 // プロフィール。スライドではここだけが切り替わる。
 // 上はコーチ詳細のヘッダーと同じ形（本体 #1238）：左に写真、右列に国旗＋名前（h2）・種目チップ（種目ごとに1つ）・本人確認ピル。
 // 下は全幅で 記録チップ → 成績や指導経験 → SNS → ひとこと。担当サービスは特集には出さない。
+// 下段4要素は中央の塊に寄せる（本体 #1248）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
 // 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
 // 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
@@ -285,23 +286,23 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
         </div>
       </div>
       {records.length ? (
-        <ul className="flex flex-wrap gap-1.5" aria-label={L("記録")}>
+        <ul className="flex flex-wrap justify-center gap-1.5" aria-label={L("記録")}>
           {records.map((record) => (
             <li key={record} className="rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-200">{record}</li>
           ))}
         </ul>
       ) : null}
       {achievements.length ? (
-        <ul className="space-y-1.5" aria-label={L("成績や指導経験")}>
+        <ul className="mx-auto w-fit max-w-full space-y-1.5" aria-label={L("成績や指導経験")}>
           {achievements.map((line, index) => <li key={index} className="border-l-2 border-blue-400/60 pl-2 break-words text-slate-100">{line}</li>)}
         </ul>
       ) : null}
       {(coach.sns_urls ?? []).length ? (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap justify-center gap-1.5">
           {(coach.sns_urls ?? []).map((entry) => <CoachSnsEntry key={entry} value={entry} />)}
         </div>
       ) : null}
-      {hitokoto ? <p className="whitespace-pre-wrap break-words text-slate-100">{hitokoto}</p> : null}
+      {hitokoto ? <p className="whitespace-pre-wrap break-words text-center text-slate-100">{hitokoto}</p> : null}
     </section>
   );
 }
