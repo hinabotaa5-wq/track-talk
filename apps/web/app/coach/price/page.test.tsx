@@ -22,9 +22,11 @@ vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("
 const apiFetch = vi.fn();
 // 添削項目・見本動画の節（本体 #1086）の呼び出しは offersFetch に分け、価格のテストの呼び出し回数を変えない。
 const offersFetch = vi.fn();
+// 通貨の初期値のための国コード取得（本体 #1251、GET /v1/coach/me）も coachMeFetch に分け、価格のテストの呼び出し回数を変えない。
+const coachMeFetch = vi.fn();
 vi.mock("@/lib/api", async (original) => ({
   ...await original<typeof import("@/lib/api")>(),
-  apiFetch: (...args: unknown[]) => (String(args[0]).startsWith("/v1/coach/me/offers") || String(args[0]).startsWith("/v1/uploads") ? offersFetch(...args) : apiFetch(...args)),
+  apiFetch: (...args: unknown[]) => (String(args[0]) === "/v1/coach/me" ? coachMeFetch(...args) : String(args[0]).startsWith("/v1/coach/me/offers") || String(args[0]).startsWith("/v1/uploads") ? offersFetch(...args) : apiFetch(...args)),
 }));
 
 function prices(overrides: { standard?: Partial<CoachPrices["plans"][number]>; premium?: Partial<CoachPrices["plans"][number]> } = {}): CoachPrices {
@@ -60,6 +62,8 @@ beforeEach(() => {
   apiFetch.mockReset();
   offersFetch.mockReset();
   offersFetch.mockResolvedValue(offers());
+  coachMeFetch.mockReset();
+  coachMeFetch.mockResolvedValue({ application: { country_code: "JP" } });
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -265,4 +269,134 @@ it("履歴キャッシュから戻ったら（pageshow persisted）価格を取�
   await act(async () => { await Promise.resolve(); });
   expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coach/me/prices")).toBe(true);
   expect(section("スタンダード").textContent).toContain("1,500円");
+});
+
+// ---- 本体 #1251：外貨での入力（テスト項目6〜11）----
+function currencySelect(plan: "スタンダード" | "プレミアム") {
+  return section(plan).querySelector<HTMLSelectElement>('select[aria-label="通貨"]')!;
+}
+
+async function choose(select: HTMLSelectElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+it("通貨セレクタの初期値はコーチの国コードから決まり、取得はページで1回だけ（項目6）", async () => {
+  coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
+  apiFetch.mockResolvedValue(prices());
+  await act(async () => root.render(<CoachPricePage />));
+  expect(currencySelect("スタンダード").value).toBe("USD");
+  expect(currencySelect("プレミアム").value).toBe("USD");
+  expect([...currencySelect("スタンダード").options].map((o) => o.textContent)).toEqual(["円（JPY）", "ドル（USD）", "ポンド（GBP）", "カナダドル（CAD）", "オーストラリアドル（AUD）"]);
+  expect(section("スタンダード").textContent).toContain("新しい価格を申請する（ドル）");
+  expect(section("スタンダード").querySelector("input")!.getAttribute("inputmode")).toBe("decimal");
+  expect(coachMeFetch).toHaveBeenCalledTimes(1);
+  expect(coachMeFetch).toHaveBeenCalledWith("/v1/coach/me", { token: "token" });
+});
+
+it("国コードが JP なら JPY、取得失敗・application なしでも JPY（項目6）", async () => {
+  apiFetch.mockResolvedValue(prices());
+  await act(async () => root.render(<CoachPricePage />));
+  expect(currencySelect("スタンダード").value).toBe("JPY");
+  expect(section("スタンダード").textContent).toContain("新しい価格を申請する（円）");
+  expect(section("スタンダード").querySelector("input")!.getAttribute("inputmode")).toBe("numeric");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  coachMeFetch.mockRejectedValue(new Error("network"));
+  await act(async () => root.render(<CoachPricePage />));
+  expect(currencySelect("スタンダード").value).toBe("JPY");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  coachMeFetch.mockResolvedValue({ application: null });
+  await act(async () => root.render(<CoachPricePage />));
+  expect(currencySelect("スタンダード").value).toBe("JPY");
+});
+
+it("USD で 20 と入れると ≒ 3,200円 とレート注記が出て、price_yen 3200 で送る（項目7）", async () => {
+  coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
+  apiFetch.mockResolvedValueOnce(prices());
+  await act(async () => root.render(<CoachPricePage />));
+  const preview = () => section("スタンダード").querySelector('[data-testid="price-preview-standard"]')!;
+  expect(preview().textContent).toBe("換算レート ¥160 = $1（固定）");
+  await typeInto(section("スタンダード").querySelector("input")!, "20");
+  expect(preview().textContent).toContain("≒ 3,200円");
+  expect(preview().textContent).toContain("換算レート ¥160 = $1（固定）");
+  apiFetch.mockResolvedValueOnce(prices({ standard: { pending: application("standard", 3200, "pending") } }));
+  await submit(section("スタンダード").querySelector("form")!);
+  expect(apiFetch).toHaveBeenLastCalledWith("/v1/coach/me/prices/standard", { method: "PUT", token: "token", body: JSON.stringify({ price_yen: 3200 }) });
+  expect(section("スタンダード").textContent).toContain("承認待ち3,200円");
+});
+
+it("JPY ではプレビューもレート注記も出ず、入力した円額をそのまま送る（項目8）", async () => {
+  apiFetch.mockResolvedValueOnce(prices());
+  await act(async () => root.render(<CoachPricePage />));
+  await typeInto(section("スタンダード").querySelector("input")!, "1500");
+  expect(section("スタンダード").querySelector('[data-testid="price-preview-standard"]')).toBeNull();
+  expect(section("スタンダード").textContent).not.toContain("換算レート");
+  apiFetch.mockResolvedValueOnce(prices());
+  await submit(section("スタンダード").querySelector("form")!);
+  expect(apiFetch).toHaveBeenLastCalledWith("/v1/coach/me/prices/standard", { method: "PUT", token: "token", body: JSON.stringify({ price_yen: 1500 }) });
+});
+
+it("換算後 500円未満（USD 3.12）は送らずに止め、読めない値は「正しく入力」で止める（項目9）", async () => {
+  coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
+  apiFetch.mockResolvedValue(prices());
+  await act(async () => root.render(<CoachPricePage />));
+  await typeInto(section("スタンダード").querySelector("input")!, "3.12");
+  expect(section("スタンダード").textContent).toContain("≒ 499円");
+  await submit(section("スタンダード").querySelector("form")!);
+  expect(section("スタンダード").textContent).toContain("価格は500円以上で入力してください");
+  await typeInto(section("スタンダード").querySelector("input")!, "20.505");
+  await submit(section("スタンダード").querySelector("form")!);
+  expect(section("スタンダード").textContent).toContain("金額を正しく入力してください");
+  expect(section("スタンダード").textContent).not.toContain("金額を整数で入力してください");
+  expect(apiFetch).toHaveBeenCalledTimes(1);
+});
+
+it("承認待ちの円額は、初期通貨が外貨なら入力欄に入れず、JPY なら従来どおり入れる（項目10）", async () => {
+  coachMeFetch.mockResolvedValue({ application: { country_code: "GB" } });
+  apiFetch.mockResolvedValue(prices({ standard: { pending: application("standard", 8400, "pending") } }));
+  await act(async () => root.render(<CoachPricePage />));
+  expect(section("スタンダード").querySelector("input")!.value).toBe("");
+  expect(section("スタンダード").textContent).toContain("承認待ち8,400円");
+  expect(section("スタンダード").textContent).toContain("申請の金額を変更する（ポンド）");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  coachMeFetch.mockResolvedValue({ application: { country_code: "JP" } });
+  await act(async () => root.render(<CoachPricePage />));
+  expect(section("スタンダード").querySelector("input")!.value).toBe("8400");
+});
+
+it("通貨を途中で切り替えると、入力はそのままでプレビューを再計算する（項目11）", async () => {
+  coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
+  apiFetch.mockResolvedValueOnce(prices());
+  await act(async () => root.render(<CoachPricePage />));
+  await typeInto(section("スタンダード").querySelector("input")!, "50");
+  expect(section("スタンダード").textContent).toContain("≒ 8,000円");
+  await choose(currencySelect("スタンダード"), "CAD");
+  expect(section("スタンダード").querySelector("input")!.value).toBe("50");
+  expect(section("スタンダード").textContent).toContain("≒ 5,750円");
+  expect(section("スタンダード").textContent).toContain("換算レート ¥115 = C$1（固定）");
+  await choose(currencySelect("スタンダード"), "AUD");
+  expect(section("スタンダード").textContent).toContain("≒ 5,250円");
+  await choose(currencySelect("スタンダード"), "JPY");
+  expect(section("スタンダード").textContent).not.toContain("≒");
+  expect(section("スタンダード").textContent).not.toContain("換算レート");
+  // プレミアムの通貨は独立（スタンダードの切り替えに引きずられない）。
+  expect(currencySelect("プレミアム").value).toBe("USD");
+});
+
+it("英語表示では通貨ラベル・レート注記も英語で出す（本体 #1251）", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
+  apiFetch.mockResolvedValue(prices());
+  await act(async () => root.render(<CoachPricePage />));
+  expect(container.textContent).toContain("Request a new price (USD)");
+  expect(container.textContent).toContain("Conversion rate ¥160 = $1 (fixed)");
+  expect(container.textContent).toContain("US dollar (USD)");
+  expect(container.textContent).not.toMatch(/換算レート|ドル/);
 });
