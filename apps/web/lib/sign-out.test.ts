@@ -23,6 +23,7 @@ describe("clearPersonalStorage", () => {
       "injury-celebrated:jumpers-knee": "1",
       "review-attrs": '{"size":"26.5"}',
       "review-request-draft:v1": '{"question":"x"}',
+      "post-onboarding-next:v1": '{"path":"/coaching/new"}',
       "tracktalk-theme": "dark",
     });
     clearPersonalStorage(storage);

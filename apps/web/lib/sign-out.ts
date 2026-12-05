@@ -5,7 +5,7 @@ import { clearPushBinding, currentPushSession, deletePushBinding, ensurePushWork
 
 // 人ごとの localStorage のキー(ケガの復帰のお祝いを出したか、レビューの足のサイズなど)。端末の設定(言語など)は残す。
 // 動画添削の申込みの下書き（本体 #1182）も、入力した人のものなので消す。
-const personalKeyPrefixes = ["injury-celebrated:", "review-attrs", "review-request-draft:"];
+const personalKeyPrefixes = ["injury-celebrated:", "review-attrs", "review-request-draft:", "post-onboarding-next:"];
 
 export function clearPersonalStorage(storage: Pick<Storage, "length" | "key" | "removeItem">) {
   const keys: string[] = [];
