@@ -651,6 +651,33 @@ func (s *Server) listCoachProbation(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// プレミアムの返答は、スタンダードの欄（null）ではなくグループごとの記入で返す（本体 #1288）。
+	// まとめは行の summary をそのまま出す。形は依頼詳細の応答（withPremium）と同じ。
+	sections := map[uuid.UUID][]map[string]any{}
+	for _, row := range rows {
+		if row.Plan != planPremium {
+			continue
+		}
+		secs, err := s.q.ListReviewResponseSections(r.Context(), row.RequestID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		groups, err := s.q.ListReviewRequestVideoGroups(r.Context(), row.RequestID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		titles := map[int16]string{}
+		for _, g := range groups {
+			titles[g.Position] = g.Title
+		}
+		list := make([]map[string]any, 0, len(secs))
+		for _, sec := range secs {
+			list = append(list, map[string]any{"group_position": sec.GroupPosition, "title": titles[sec.GroupPosition], "body": sec.Body})
+		}
+		sections[row.RequestID] = list
+	}
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		b, err := json.Marshal(row)
@@ -664,6 +691,9 @@ func (s *Server) listCoachProbation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		item["offer_items"] = responseItemsJSON(items[row.RequestID])
+		if list, ok := sections[row.RequestID]; ok {
+			item["sections"] = list
+		}
 		out = append(out, item)
 	}
 	JSON(w, http.StatusOK, map[string]any{"responses": out})

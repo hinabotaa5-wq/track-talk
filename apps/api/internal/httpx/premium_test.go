@@ -671,3 +671,62 @@ func TestPremiumGroupsMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("plan %q %v", plan, err)
 	}
 }
+
+// 本体 #1288：試用期間の一覧（運営用）にプレミアムの返答が入るときは、スタンダードの欄（null）ではなく
+// グループごとの記入（sections）とまとめ（summary）を返す。管理画面はこれで落ちずに中身を読める。
+func TestProbationIncludesPremiumSections(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	coach, tc := onDutyCoach(t, h, admin)
+	setPremiumPrice(t, coach, 8000)
+	_, tu := demoRequester(t, h, admin)
+	body := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1))
+	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
+	created := decodePremium(t, rec.Body.Bytes())
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	authorizeReview(t, h, created.ID, "pi_card_probation_premium")
+	premiumStart(t, h, tc, created.ID)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"summary": "全体のまとめです", "sections": premiumSections(1, 2)}); rec.Code != 200 {
+		t.Fatalf("respond %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/probation", admin, nil)
+	if rec.Code != 200 {
+		t.Fatalf("probation %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Responses []struct {
+			RequestID string   `json:"request_id"`
+			Plan      string   `json:"plan"`
+			FixPoints []string `json:"fix_points"`
+			Summary   *string  `json:"summary"`
+			Sections  []struct {
+				GroupPosition int    `json:"group_position"`
+				Title         string `json:"title"`
+				Body          string `json:"body"`
+			} `json:"sections"`
+		} `json:"responses"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range out.Responses {
+		if r.RequestID != created.ID {
+			continue
+		}
+		if r.Plan != "premium" || r.FixPoints != nil {
+			t.Fatalf("probation premium row plan=%q fix_points=%v", r.Plan, r.FixPoints)
+		}
+		if r.Summary == nil || *r.Summary != "全体のまとめです" {
+			t.Fatalf("probation summary %v", r.Summary)
+		}
+		if len(r.Sections) != 2 || r.Sections[0].Title != "レース全体" || r.Sections[1].Title != "スタート" ||
+			!strings.Contains(r.Sections[0].Body, "グループ1について") || !strings.Contains(r.Sections[1].Body, "グループ2について") {
+			t.Fatalf("probation sections %+v", r.Sections)
+		}
+		return
+	}
+	t.Fatalf("probation is missing the premium response: %s", rec.Body.String())
+}
