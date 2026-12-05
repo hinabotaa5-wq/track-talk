@@ -624,7 +624,7 @@ export function PremiumRequestForm() {
       <div className="mx-auto max-w-md space-y-4">
         {heading}
         <p role="note" className="text-sm text-amber-200">{L("このコーチは現在、プレミアムを受け付けていません")}</p>
-        <Link href="/coaching?tab=premium" className="text-sm text-blue-300 underline">{L("プレミアムのコーチ一覧")}</Link>
+        <Link href="/coaching" className="text-sm text-blue-300 underline">{L("コーチ紹介ページを見る")}</Link>
       </div>
     );
   }

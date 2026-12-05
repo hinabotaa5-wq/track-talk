@@ -4,8 +4,7 @@ import { apiFetch } from "./api";
 // featured_order 順のプロフィール ID を返す。並び順が特集ページのスライドの回転の基準
 // （初期表示は1時間ごとに交代する。本体 #1169）。
 // ページ内で何度呼ばれても取得は1回だけにする（モジュール単位で結果を共有する）。
-// 取得に失敗したら空の並びとして扱う（一覧表示に倒す。コーチ一覧のデータ自体は API のゲートで
-// 守られるため、特集外コーチが一覧に出ることはない）。
+// 取得に失敗したら空の並びとして扱う。特集が0人なら /coaching は準備中表示になる。
 let cached: Promise<string[]> | null = null;
 
 export function loadFeaturedCoachIDs(): Promise<string[]> {
