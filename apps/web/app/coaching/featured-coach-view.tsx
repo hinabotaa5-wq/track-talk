@@ -20,9 +20,9 @@ import { ReferralBanner } from "../coaches/referral-banner";
 
 // コーチタブの特集ページ（本体 #985、表示の手直しは #991）。特集モードの間、/coaching の一覧の代わりに出す。特集の指定は API の DB が正本（本体 #1193）。
 // 名前・写真・記録・種目・紹介文・実績・SNS はプロフィールデータから出し、コードに個人の固定文言を書かない。
-// 固定の文は見出し文・得られるもの・固定 CTA だけ（すべて L() でキー化）。
-// 並び（本体 #1054、#1204、#1222）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール
-// → このコーチの添削で得られるもの（プラン別）（＋下部固定 CTA）。
+// 固定の文は見出し文・流れ・得られるもの・固定 CTA だけ（すべて L() でキー化）。
+// 並び（本体 #1054、#1204、#1247）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール
+// → 流れ（統一1組） → このコーチの診断で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
 // コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
@@ -190,6 +190,8 @@ function FeaturedContent({ result }: { result: Loaded }) {
         <CoachSlides coaches={coaches} current={current} onChange={setIndex} />
       )}
 
+      <FeaturedSteps />
+
       {/* プレミアムの「得られるもの」は、プレミアムボタンを出すコーチだけに出す（本体 #1242。判定は premiumLabel と同じ）。 */}
       <FeaturedOfferItems showPremium={premiumLabel !== null} />
 
@@ -216,7 +218,26 @@ function FeaturedContent({ result }: { result: Loaded }) {
   );
 }
 
-// このコーチの添削で得られるもの（本体 #1204）。プロフィールの後に、スライドの外に1組だけ置く。
+// 流れ（1・2・3ステップ、本体 #1247）。プロフィールの後・得られるものの前に、スライドの外に1組だけ置く。
+// スタンダード／プレミアムに分けず、文言はコーチ・プラン・受付状態によらず共通。見た目は #1222 で削除する前の節と同じ。
+// 可視の見出しは付けず、section のラベルだけ「添削の流れ」にする。
+function FeaturedSteps() {
+  const steps = [L("動画と質問内容を送る"), L("コーチが見て回答"), L("24時間以内に返却")];
+  return (
+    <section aria-label={L("添削の流れ")} className="space-y-2">
+      <ol data-testid="featured-steps" className="grid grid-cols-3 gap-2 text-center text-xs">
+        {steps.map((step, i) => (
+          <li key={i} className="rounded-xl border border-white/15 bg-white/5 p-2">
+            <span className="block text-base font-bold text-blue-300">{i + 1}</span>
+            {step}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// このコーチの診断で得られるもの（本体 #1204、見出しは #1247）。プロフィールの後に、スライドの外に1組だけ置く。
 // タイトルだけをプラン別に出す（説明文・価格は書かない）。スタンダードのチップの見た目はコーチ詳細の CoachOfferItems に揃える。
 // スタンダード：固定4項目だけ。コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。
 // プレミアム：動画6本・コメント・全体のまとめを、運営者指定の3タイトルで表示する（#1224）。
@@ -243,7 +264,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
   ];
   return (
     <section data-testid="featured-offer-items" aria-labelledby={id} className="space-y-3 text-sm">
-      <h2 id={id} className="text-sm font-bold text-slate-100">{L("このコーチの添削で得られるもの")}</h2>
+      <h2 id={id} className="text-sm font-bold text-slate-100">{L("このコーチの診断で得られるもの")}</h2>
       {plans.map((plan) => (
         <div key={plan.key} data-testid={`featured-offer-items-${plan.key}`} className="space-y-1.5">
           <h3 id={`${id}-${plan.key}`} className="text-xs font-bold text-slate-200">{plan.heading}</h3>

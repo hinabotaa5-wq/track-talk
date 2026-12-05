@@ -74,9 +74,20 @@ const link = (text: string) => Array.from(container.querySelectorAll("a")).find(
 const about = () => container.querySelector('section[aria-labelledby="featured-about"]');
 const lead = () => container.querySelector('[data-testid="featured-lead"]');
 const leadLines = () => Array.from(lead()?.children ?? []).map((el) => el.textContent);
-const expectNoFlowSteps = () => {
-  expect(container.querySelector('[data-testid="featured-steps"]')).toBeNull();
+// 流れ（本体 #1247）：統一したステップ節がちょうど1組あり、プラン別の節・プラン名の小見出しは無い。
+const unifiedStepsJa = ["動画と質問内容を送る", "コーチが見て回答", "24時間以内に返却"];
+const unifiedStepsEn = ["Send a video and your questions", "The coach reviews and replies", "Returned within 24 hours"];
+const steps = () => container.querySelector('[data-testid="featured-steps"]');
+const expectUnifiedSteps = (texts: readonly string[] = unifiedStepsJa) => {
+  expect(container.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);
   expect(container.querySelector('[data-testid="featured-premium-steps"]')).toBeNull();
+  const items = Array.from(steps()?.querySelectorAll(":scope > li") ?? []);
+  expect(items).toHaveLength(3);
+  expect(items.map((li) => li.querySelector("span")?.textContent)).toEqual(["1", "2", "3"]);
+  expect(items.map((li) => li.textContent)).toEqual(texts.map((text, i) => `${i + 1}${text}`));
+  const section = steps()?.closest("section");
+  expect(section?.querySelector("h2, h3, h4")).toBeNull();
+  for (const plan of ["スタンダード", "プレミアム", "Standard", "Premium"]) expect(section?.textContent).not.toContain(plan);
 };
 const cta = () => container.querySelector('[data-testid="featured-cta"]');
 const faqSection = () => container.querySelector('section[aria-labelledby="featured-faq"]');
@@ -107,13 +118,16 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(about()?.textContent).toContain("一緒に速くなりましょう。");
   expect(about()?.textContent).toContain("福岡のスプリントコーチ");
   expect(about()?.querySelector('a[href="https://www.instagram.com/example_account/"]')).not.toBeNull();
-  expectNoFlowSteps();
+  expectUnifiedSteps();
+  expect(steps()?.closest("section")?.getAttribute("aria-label")).toBe("添削の流れ");
+  // プラン別の旧ステップ文言は出さない（本体 #1247）。
   for (const text of [
-    "動画を1本送るだけ", "コーチが動画を見て回答", "24時間以内に返却",
+    "動画を1本送るだけ", "コーチが動画を見て回答",
     "テーマごとに動画を送るだけ（最大6本まで）", "コーチがまとめて見て診断", "24時間以内に回答とまとめを返却",
   ]) {
     expect(container.textContent).not.toContain(text);
   }
+  for (const text of unifiedStepsJa) expect(container.textContent).toContain(text);
   expect(container.textContent).not.toContain("どんな添削が返ってくるか");
   expect(container.querySelector('article[aria-label="回答の見本"]')).toBeNull();
   expect(container.querySelector('[aria-labelledby="featured-sample"], #featured-sample')).toBeNull();
@@ -126,6 +140,9 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(before(banner, lead())).toBe(true);
   expect(before(lead(), about())).toBe(true);
   expect(before(about(), cta())).toBe(true);
+  // 本体 #1247：プロフィール → 流れ → 固定 CTA（得られるものとの前後は featured-coach-offer.test.tsx T2 が正本）。
+  expect(before(about(), steps())).toBe(true);
+  expect(before(steps(), cta())).toBe(true);
   expect(container.textContent).not.toContain("プレミアムは準備中です");
   // T3（本体 #1054）：よくある質問は見出しも質問も出さない。
   expect(faqSection()).toBeNull();
@@ -205,7 +222,7 @@ for (const search of ["tab=premium", "tab=support"]) {
     expect(container.textContent).not.toContain("プレミアムは準備中です");
     expect(container.textContent).not.toContain("継続プラン");
     expect(about()).not.toBeNull();
-    expectNoFlowSteps();
+    expectUnifiedSteps();
     expect(cta()).not.toBeNull();
     expect(link("スタンダード ¥1,000")).not.toBeUndefined();
     expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);
@@ -412,9 +429,9 @@ it("英語表示では固定文を英語で出す", async () => {
   expect(cta()?.textContent).not.toContain("¥");
   // 本体 #1239 D1：見出しは2行のブロックに分けたので、行ごとに断言する（ブロックの連結では単語間の空白が入らない）。
   expect(leadLines()).toEqual(["Get your form and training", "diagnosed!"]);
-  expectNoFlowSteps();
+  expectUnifiedSteps(unifiedStepsEn);
   for (const text of [
-    "Just send one video", "The coach reviews it and replies", "Returned within 24 hours",
+    "Just send one video", "The coach reviews it and replies",
     "Just send videos grouped by theme (up to 6)", "The coach reviews them all and diagnoses", "Answers and a summary returned within 24 hours",
   ]) {
     expect(container.textContent).not.toContain(text);
@@ -465,7 +482,7 @@ const mockTwo = (secondResult: () => unknown) => apiFetch.mockImplementation(asy
   throw new Error(`unexpected ${path}`);
 });
 
-it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプとドットで2人目に切り替わり、ステップ節は0組", async () => {
+it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプとドットで2人目に切り替わり、ステップ節は統一1組", async () => {
   mockTwo(() => ({ ...second }));
   await renderIDs(twoIDs);
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([`/v1/coaches/${coach.id}`, `/v1/coaches/${second.id}`]);
@@ -477,7 +494,7 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
   // 表示していないスライドは読み上げ・フォーカスから外す。
   expect(slides()[1].getAttribute("aria-hidden")).toBe("true");
   expect(slides()[1].hasAttribute("inert")).toBe(true);
-  expectNoFlowSteps();
+  expectUnifiedSteps();
   expect(container.querySelectorAll('section[aria-labelledby="featured-faq"]')).toHaveLength(0);
   // ドットは写真（スライド）の上。
   expect(before(container.querySelector('[data-testid="featured-dots"]'), scroller())).toBe(true);
@@ -486,11 +503,12 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
   await swipeTo(1);
   expect(visibleName()).toBe("🇯🇵 テスト次郎");
   expect(currentDot()).toBe(1);
-  expectNoFlowSteps();
+  expectUnifiedSteps();
   // ドットのタップで1人目へ戻る。
   await act(async () => dots()[0].click());
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(currentDot()).toBe(0);
+  expectUnifiedSteps();
   await act(async () => dots()[1].click());
   expect(currentDot()).toBe(1);
   // スライドで取り直さない。
