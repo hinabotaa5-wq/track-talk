@@ -24,9 +24,8 @@ test("login then publish a text post", async ({ page }) => {
   // 生まれた年は選択形式（本体 #1205）。
   await page.getByLabel("生まれた年").selectOption("2000");
   await page.getByRole("button", { name: "保存" }).click();
-  await expect(page).toHaveURL("/coaching", { timeout: 20_000 });
-
-  await page.goto("/posts/new");
+  // 初回設定のあと、ログイン前に開こうとしていた投稿フォームへ戻る（#1261）。
+  await expect(page).toHaveURL("/posts/new", { timeout: 20_000 });
   await expect(page.getByRole("heading", { name: "文章・写真" })).toBeVisible({ timeout: 20_000 });
 
   const body = `朝練の話 ${Date.now()}\n今日のスタートを共有します`;

@@ -10,6 +10,7 @@ import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { appEvents } from "@/lib/practice-events";
 import { birthYearMissing, profileIncomplete } from "@/lib/profile-gate";
+import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 import { trackEvent } from "@/lib/analytics";
 import { isReservedNickname, reservedNicknameMessage } from "@/lib/reserved-nickname";
 import { birthYearError, currentJstYear, nicknameSchema } from "@/lib/validators";
@@ -82,7 +83,7 @@ export default function ProfilePage() {
       if (firstTime) trackEvent("onboarding_completed");
       await refreshProfile();
       if (firstTime) {
-        router.replace("/coaching");
+        router.replace(takePostOnboardingNext() ?? "/coaching");
         return;
       }
       setMessage(t(locale, "profile.saved"));

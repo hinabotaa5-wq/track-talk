@@ -2,7 +2,8 @@
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const signUp = vi.hoisted(() => vi.fn());
@@ -45,6 +46,11 @@ function buttons(div: HTMLElement) {
 }
 
 describe("RegisterPage", () => {
+  afterEach(() => {
+    history.replaceState(null, "", "/");
+    localStorage.clear();
+  });
+
   beforeEach(() => {
     isPwnedPassword.mockResolvedValue(false);
     signUp.mockReset();
@@ -90,10 +96,23 @@ describe("RegisterPage", () => {
     }
   });
 
+  it("無効な次の画面を登録画面のマウント時に保持しない", async () => {
+    history.replaceState(null, "", `/register?next=${encodeURIComponent("https://example.com")}`);
+    const view = await renderPage();
+    try {
+      expect(localStorage.getItem("post-onboarding-next:v1")).toBeNull();
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it("確認メールを送ったら、同意の版を残したまま送信済みの画面へ移す。アドレスは URL に載せない", async () => {
+    const next = "/coaching/new?coach=example&pay=ticket";
+    history.replaceState(null, "", `/register?next=${encodeURIComponent(next)}`);
     signUp.mockResolvedValue({ data: { user: { identities: [{ id: "x" }] }, session: null }, error: null });
     const view = await renderPage();
     try {
+      expect(JSON.parse(localStorage.getItem("post-onboarding-next:v1")!)).toMatchObject({ path: next });
       const setValue = (el: HTMLInputElement, value: string) => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, value);
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -121,6 +140,7 @@ describe("RegisterPage", () => {
       });
       expect(router.push).toHaveBeenCalledWith("/register/sent");
       expect(sessionStorage.getItem("tracktalk-signup-sent-email")).toBe("runner@example.com");
+      expect(takePostOnboardingNext()).toBe(next);
     } finally {
       await view.unmount();
     }

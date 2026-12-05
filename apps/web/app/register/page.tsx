@@ -4,6 +4,7 @@ import { authErrorMessage } from "@/lib/auth-errors";
 import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { rememberNextPath } from "@/lib/safe-next";
+import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
 import { createClient } from "@/lib/supabase";
 import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -48,6 +49,10 @@ export default function RegisterPage() {
 
   const email = useWatch({ control: form.control, name: "email" });
   const password = useWatch({ control: form.control, name: "password" });
+
+  useEffect(() => {
+    rememberPostOnboardingNext(new URLSearchParams(window.location.search).get("next"));
+  }, []);
 
   useEffect(() => {
     saveDraft({ email: email ?? "", password: password ?? "", agreed });

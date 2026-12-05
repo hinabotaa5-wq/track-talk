@@ -39,6 +39,25 @@ function links(div: HTMLElement) {
 }
 
 describe("LoginPage の下部3導線", () => {
+  it.each([
+    { next: "/coaching/new?coach=example&pay=ticket", forwards: true },
+    { next: "https://example.com", forwards: false },
+  ])("新規登録リンクに有効な戻り先を引き継ぐ（$next）", async ({ next, forwards }) => {
+    const encoded = encodeURIComponent(next);
+    history.replaceState(null, "", `/login?next=${encoded}`);
+    try {
+      const view = await renderPage();
+      try {
+        const register = links(view.div).find((a) => a.textContent === "新規登録");
+        expect(register?.getAttribute("href")).toBe(forwards ? `/register?next=${encoded}` : "/register");
+      } finally {
+        await view.unmount();
+      }
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  });
+
   it("「新規登録」のボタン形リンクがあり href が /register", async () => {
     const view = await renderPage();
     try {
