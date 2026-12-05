@@ -12,21 +12,27 @@ import { formatDateTime } from "@/lib/format";
 import { reviewStatusLabels } from "@/lib/review";
 import type { Meta, MyReviewRequestListItem } from "@/lib/types";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 
 // 自分が送ったフォーム添削の依頼の一覧。
-export default function MyReviewRequestsPage() {
+// 運営者決定（2026-12-05、本体 #1267）：?plan=premium ではプレミアムの依頼だけを「プレミアムの依頼」として、
+// それ以外（クエリなし・未知の値）ではプレミアム以外の依頼だけを「スタンダードの依頼」として出す。
+// 取得（per_page=50）は変えず、取得済みの一覧をクライアント側で絞り込む。
+function MyReviewRequestsPage() {
   const { session, token, loading } = useAuth();
   const router = useRouter();
+  const params = useSearchParams();
+  const premiumView = params.get("plan") === "premium";
   const [requests, setRequests] = useState<MyReviewRequestListItem[] | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!loading && !session) {
-      router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+      // 戻り先はクエリを含める（プレミアムの一覧へ戻れるように）。
+      router.replace(`/login?next=${encodeURIComponent("/me/coaching/requests" + (params.toString() ? `?${params}` : ""))}`);
     }
-  }, [loading, session, router]);
+  }, [loading, session, router, params]);
 
   useEffect(() => {
     if (!token) return;
@@ -45,15 +51,16 @@ export default function MyReviewRequestsPage() {
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   if (loading || !session || !requests) return <PageLoading screen label={L("読み込み中...")} />;
+  const shown = requests.filter((r) => isPremium(r) === premiumView);
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <h1 className="text-2xl font-bold">{L("スタンダードの依頼")}</h1>
-      {requests.length === 0 ? (
+      <h1 className="text-2xl font-bold">{premiumView ? L("プレミアムの依頼") : L("スタンダードの依頼")}</h1>
+      {shown.length === 0 ? (
         <p className="text-sm text-slate-200">{L("まだ依頼はありません。")}<Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link>{L("から依頼できます。")}</p>
       ) : null}
       <ul className="space-y-2">
-        {requests.map((r) => (
+        {shown.map((r) => (
           <li key={r.id}>
             <Link
               href={`/coaching/requests/${r.id}`}
@@ -69,5 +76,13 @@ export default function MyReviewRequestsPage() {
         ))}
       </ul>
     </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<PageLoading screen label={L("読み込み中...")} />}>
+      <MyReviewRequestsPage />
+    </Suspense>
   );
 }

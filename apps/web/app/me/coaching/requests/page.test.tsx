@@ -5,10 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MyReviewRequestListItem } from "@/lib/types";
 import Page from "./page";
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), router: { replace: vi.fn() } }));
-vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), router: { replace: vi.fn() }, query: "" }));
+vi.mock("next/navigation", () => ({ useRouter: () => mocks.router, useSearchParams: () => new URLSearchParams(mocks.query) }));
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
-vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: "test", loading: false, session: { user: { id: "athlete" } } }) }));
+const auth = vi.hoisted(() => ({ token: "test" as string | null, loading: false, session: { user: { id: "athlete" } } as { user: { id: string } } | null }));
+vi.mock("@/components/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => mocks.api(...args) }));
 
 // 一覧の応答は6項目＋plan だけ（本体 #1072・#1053）。
@@ -28,6 +29,9 @@ beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   mocks.api.mockReset();
   mocks.router.replace.mockReset();
+  mocks.query = "";
+  auth.token = "test";
+  auth.session = { user: { id: "athlete" } };
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -79,4 +83,71 @@ it("6項目だけの応答で、種目・状態ラベル・キャンセル・コ
   expect(rows[2].textContent).toContain("コーチが依頼を返却しました");
   expect(rows[0].textContent).not.toContain("依頼をキャンセルしました");
   expect(rows[0].textContent).not.toContain("コーチが依頼を返却しました");
+});
+
+// ---- 本体 #1267：プランで出し分ける ----
+const premiumRequest: MyReviewRequestListItem = { ...oneRequest, id: "req-p", plan: "premium" };
+const rowHrefs = () => [...container.querySelectorAll("li a")].map((a) => a.getAttribute("href"));
+
+it("クエリなしはスタンダードの依頼だけを「スタンダードの依頼」として出し、プレミアムを混ぜない（テスト4）", async () => {
+  mocks.api.mockResolvedValue({ requests: [oneRequest, premiumRequest], meta: {} });
+  await render();
+  expect(container.querySelector("h1")?.textContent).toBe("スタンダードの依頼");
+  expect(rowHrefs()).toEqual(["/coaching/requests/req-1"]);
+  expect(container.querySelector('[data-testid="premium-badge"]')).toBeNull();
+  expect(mocks.api.mock.calls[0][0]).toBe("/v1/me/coaching/requests?per_page=50");
+});
+
+it("?plan=premium はプレミアムの依頼だけを「プレミアムの依頼」としてバッジ付きで出す（テスト5）", async () => {
+  mocks.query = "plan=premium";
+  mocks.api.mockResolvedValue({ requests: [oneRequest, premiumRequest], meta: {} });
+  await render();
+  expect(container.querySelector("h1")?.textContent).toBe("プレミアムの依頼");
+  expect(rowHrefs()).toEqual(["/coaching/requests/req-p"]);
+  expect(container.querySelector('li [data-testid="premium-badge"]')).not.toBeNull();
+  // 取得は従来どおり（クライアント側で絞り込む）。
+  expect(mocks.api.mock.calls[0][0]).toBe("/v1/me/coaching/requests?per_page=50");
+});
+
+it("未知の plan（?plan=foo）はスタンダードとして出す（テスト6）", async () => {
+  mocks.query = "plan=foo";
+  mocks.api.mockResolvedValue({ requests: [oneRequest, premiumRequest], meta: {} });
+  await render();
+  expect(container.querySelector("h1")?.textContent).toBe("スタンダードの依頼");
+  expect(rowHrefs()).toEqual(["/coaching/requests/req-1"]);
+});
+
+it("絞り込み後に0件なら、どちらのビューも従来の案内文を出す（テスト7）", async () => {
+  mocks.api.mockResolvedValue({ requests: [premiumRequest], meta: {} });
+  await render();
+  expect(container.querySelector("h1")?.textContent).toBe("スタンダードの依頼");
+  expect(container.textContent).toContain("まだ依頼はありません。");
+  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチ一覧");
+  expect(container.querySelectorAll("li")).toHaveLength(0);
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  mocks.query = "plan=premium";
+  mocks.api.mockResolvedValue({ requests: [oneRequest], meta: {} });
+  await render();
+  expect(container.querySelector("h1")?.textContent).toBe("プレミアムの依頼");
+  expect(container.textContent).toContain("まだ依頼はありません。");
+  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチ一覧");
+  expect(container.querySelectorAll("li")).toHaveLength(0);
+});
+
+it("プレミアムの一覧で未ログインなら、戻り先に plan=premium を含めてログインへ寄せる（テスト8）", async () => {
+  mocks.query = "plan=premium";
+  auth.token = null;
+  auth.session = null;
+  await render();
+  expect(mocks.router.replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent("/me/coaching/requests?plan=premium")}`);
+  expect(mocks.api).not.toHaveBeenCalled();
+});
+
+it("クエリなしで未ログインなら、戻り先はクエリなしの一覧", async () => {
+  auth.token = null;
+  auth.session = null;
+  await render();
+  expect(mocks.router.replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent("/me/coaching/requests")}`);
 });

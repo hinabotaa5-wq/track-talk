@@ -65,9 +65,14 @@ END::bigint AS coach_count;
 -- (b) は CountPlayerActionItems と同じ条件（除外 URL・(a) に紐づく通知の NOT EXISTS）で残った未読だけを、
 -- URL（# より前）と review_request_id で上から順に振り分ける。どれにも当たらない未読（例：/me/coaching ちょうど）は
 -- どのタイルにも入らず、player_count にだけ入る。チケットに (a) は無い。
+-- プラン別（本体 #1267）：スタンダードとプレミアムを別タイルにするため、(a) の依頼は plan で、(b) の未読は
+-- review_request_id から引けた依頼の plan で分け、プレミアムの分を player_premium_count に出す。依頼を引けない未読
+-- （review_request_id が無い・パスだけの通知）は従来どおり one_time 側。不変条件：player_one_time_count +
+-- player_premium_count は変更前の player_one_time_count と一致し、他のタイルの件数と player_count は変わらない。
 WITH unread AS (
-  SELECT split_part(n.url, '#', 1) AS path, n.review_request_id, COALESCE(n.title, '') AS title
+  SELECT split_part(n.url, '#', 1) AS path, n.review_request_id, COALESCE(n.title, '') AS title, rq.plan AS req_plan
     FROM notifications n
+    LEFT JOIN review_requests rq ON rq.id = n.review_request_id
    WHERE n.recipient_id = sqlc.arg(profile_id)::uuid AND n.coaching_role = 'player' AND n.read_at IS NULL
      AND COALESCE(split_part(n.url, '#', 1), '') NOT IN ('/coach/contracts', '/coach/support-consults')
      AND NOT EXISTS (SELECT 1 FROM review_requests rr
@@ -81,6 +86,7 @@ WITH unread AS (
          AND split_part(n.url, '#', 1) = '/coaching/personal/' || cc.id::text)
 ), tiled AS (
   SELECT CASE
+           WHEN u.req_plan = 'premium' THEN 'premium'
            WHEN u.review_request_id IS NOT NULL
              OR u.path = '/coaching/requests' OR starts_with(u.path, '/coaching/requests/') THEN 'one_time'
            WHEN starts_with(u.path, '/coaching/personal/') THEN 'personal'
@@ -91,8 +97,13 @@ WITH unread AS (
 )
 SELECT
   ((SELECT count(*) FROM review_requests rr
-     WHERE rr.requester_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('needs_info', 'awaiting_payment'))
+     WHERE rr.requester_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('needs_info', 'awaiting_payment')
+       AND rr.plan IS DISTINCT FROM 'premium')
    + (SELECT count(*) FROM tiled WHERE tile = 'one_time'))::bigint AS player_one_time_count,
+  ((SELECT count(*) FROM review_requests rr
+     WHERE rr.requester_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('needs_info', 'awaiting_payment')
+       AND rr.plan = 'premium')
+   + (SELECT count(*) FROM tiled WHERE tile = 'premium'))::bigint AS player_premium_count,
   ((SELECT count(*) FROM coaching_contracts cc
      WHERE cc.requester_id = sqlc.arg(profile_id)::uuid AND cc.status = 'accepted')
    + (SELECT count(*) FROM tiled WHERE tile = 'personal'))::bigint AS player_personal_count,
