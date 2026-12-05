@@ -27,7 +27,10 @@ SELECT (
 -- コーチ画面の契約タイル（applied）と同じで、無料相談の未返信（requested のみ）だけが新規。
 -- 無料相談の clarifying はコーチが確認質問を出して選手の回答待ちなので数えない（#891 補足 2026-11-17）。
 -- 添削の clarifying（選手の確認質問への補足待ち、本体 #1181）はコーチが書く番なので、ListCoachReviewing と同じく数える。
-SELECT (
+SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM coach_profiles cp
+    WHERE cp.profile_id = sqlc.arg(profile_id)::uuid AND cp.status = 'approved'
+  ) THEN (
     (SELECT count(*) FROM review_requests rr
       WHERE rr.coach_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('in_review', 'needs_info', 'clarifying'))
   + (SELECT count(*) FROM coaching_consultations c
@@ -53,7 +56,8 @@ SELECT (
           WHERE c.coach_id = sqlc.arg(profile_id)::uuid
             AND (c.purged_at IS NOT NULL OR c.status IN ('offered', 'in_review', 'answered', 'declined', 'expired', 'cancelled'))
             AND split_part(n.url, '#', 1) = '/coach/requests/' || c.review_request_id::text))
-)::bigint AS coach_count;
+  ) ELSE 0
+END::bigint AS coach_count;
 
 -- name: CountPlayerTileItems :one
 -- 選手ページ（/player）のタイル別の件数（本体 #1003）。CountPlayerActionItems（円ボタンの player_count）の

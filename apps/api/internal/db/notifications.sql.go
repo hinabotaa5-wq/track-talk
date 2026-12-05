@@ -82,6 +82,10 @@ LEFT JOIN posts p ON p.id = n.post_id
 LEFT JOIN comments c ON c.id = n.comment_id
 WHERE n.recipient_id = $1
   AND n.read_at IS NULL
+  AND (n.coaching_role IS DISTINCT FROM 'coach' OR EXISTS (
+    SELECT 1 FROM coach_profiles cp
+    WHERE cp.profile_id = $1 AND cp.status = 'approved'
+  ))
   AND p.deleted_at IS NULL
   AND p.hidden_at IS NULL
   AND (
@@ -92,7 +96,7 @@ WHERE n.recipient_id = $1
 
 // アプリアイコンのバッジ用の未読総数。ベルの未読（役割なし）に加えて、役割付きの
 // コーチング通知の未読も数える。可視性の条件は CountUnreadNotifications と同一で、
-// 違うのは coaching_role IS NULL を外したことだけ（#1142）。
+// coach 宛は承認済みコーチだけを数える（#1268 補足）。
 func (q *Queries) CountUnreadNotificationsForBadge(ctx context.Context, recipientID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countUnreadNotificationsForBadge, recipientID)
 	var count int64

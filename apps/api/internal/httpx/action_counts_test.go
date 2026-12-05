@@ -127,6 +127,7 @@ func TestCircleActionNotificationDeduplication(t *testing.T) {
 	h := setup(t)
 	player, coach := uuid.New(), uuid.New()
 	tu, tc := token(t, player), token(t, coach)
+	seedCoachStatus(t, coach, "approved")
 	id := circleReview(t, player, coach, "queued")
 	n := circleNotice(t, coach, "review_offer", "coach", "", &id)
 	wantActionCounts(t, h, tc, 0, 1)
@@ -357,6 +358,21 @@ func actionSeed(t *testing.T, sql string, args ...any) {
 	}
 }
 
+func seedCoachStatus(t *testing.T, id uuid.UUID, status string) {
+	t.Helper()
+	actionSeed(t, `INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, status, reviewed_at)
+		VALUES ($1, 'coach', ARRAY['100m'], '-', '-', 1, $2, CASE WHEN $2 = 'pending' THEN NULL ELSE now() END)`, id, status)
+}
+
+func seedCoachActionResidual(t *testing.T, coach uuid.UUID) uuid.UUID {
+	t.Helper()
+	seedActionReview(t, uuid.New(), coach, "in_review")
+	seedActionConsultation(t, uuid.New(), coach, "offered", "none", false)
+	seedActionContract(t, uuid.New(), coach, "applied")
+	seedActionSupport(t, uuid.New(), coach, "requested")
+	return circleNotice(t, coach, "message", "coach", "/coach/price", nil)
+}
+
 // 添削依頼を1件入れる。requester・coach の相手側は別人のランダムな ID。
 func seedActionReview(t *testing.T, requester, coach uuid.UUID, status string) {
 	t.Helper()
@@ -460,6 +476,7 @@ func TestActionCountsCoach(t *testing.T) {
 	me := uuid.New()
 	tok := token(t, me)
 	athlete := uuid.New()
+	seedCoachStatus(t, me, "approved")
 
 	seedActionReview(t, athlete, me, "in_review")
 	seedActionReview(t, athlete, me, "needs_info")
@@ -482,6 +499,89 @@ func TestActionCountsCoach(t *testing.T) {
 	seedActionReview(t, athlete, me, "returned")
 	seedActionContract(t, uuid.New(), me, "active")
 	wantActionCounts(t, h, tok, 0, 7)
+}
+
+func TestActionCountsT1WithdrawnCoachCountIsZero(t *testing.T) {
+	h := setup(t)
+	me := uuid.New()
+	seedCoachStatus(t, me, "withdrawn")
+	notice := seedCoachActionResidual(t, me)
+
+	wantActionCounts(t, h, token(t, me), 0, 0)
+	circleUnread(t, notice, true)
+	var requested int64
+	queryRowArgs(t, `SELECT count(*) FROM support_consults WHERE coach_id=$1 AND status='requested'`, []any{me}, &requested)
+	if requested != 1 {
+		t.Fatalf("requested support consults=%d, want 1", requested)
+	}
+}
+
+func TestActionCountsT2OtherNonApprovedStatuses(t *testing.T) {
+	h := setup(t)
+	for _, status := range []string{"pending", "rejected", "suspended", "ended"} {
+		t.Run(status, func(t *testing.T) {
+			me := uuid.New()
+			seedCoachStatus(t, me, status)
+			seedActionSupport(t, uuid.New(), me, "requested")
+			circleNotice(t, me, "message", "coach", "/coach/price", nil)
+			wantActionCounts(t, h, token(t, me), 0, 0)
+		})
+	}
+}
+
+func TestActionCountsT3NoCoachRowCountIsZero(t *testing.T) {
+	h := setup(t)
+	me := uuid.New()
+	seedActionReview(t, uuid.New(), me, "in_review")
+	notice := circleNotice(t, me, "message", "coach", "/coach/price", nil)
+
+	wantActionCounts(t, h, token(t, me), 0, 0)
+	circleUnread(t, notice, true)
+}
+
+func TestActionCountsT4ApprovedCoachKeepsCounts(t *testing.T) {
+	h := setup(t)
+	me := uuid.New()
+	seedCoachStatus(t, me, "approved")
+	seedCoachActionResidual(t, me)
+	wantActionCounts(t, h, token(t, me), 0, 5)
+}
+
+func TestActionCountsT5ApprovedOffDutyCoachKeepsCounts(t *testing.T) {
+	h := setup(t)
+	me := uuid.New()
+	seedCoachStatus(t, me, "approved")
+	actionSeed(t, `UPDATE coach_profiles SET on_duty=false WHERE profile_id=$1`, me)
+	seedActionSupport(t, uuid.New(), me, "requested")
+	circleNotice(t, me, "message", "coach", "/coach/price", nil)
+	wantActionCounts(t, h, token(t, me), 0, 2)
+}
+
+func TestActionCountsT6CountsReturnWhenApproved(t *testing.T) {
+	h := setup(t)
+	me := uuid.New()
+	seedCoachStatus(t, me, "withdrawn")
+	notice := circleNotice(t, me, "message", "coach", "/coach/price", nil)
+	seedActionSupport(t, uuid.New(), me, "requested")
+	tok := token(t, me)
+
+	wantActionCounts(t, h, tok, 0, 0)
+	circleUnread(t, notice, true)
+	actionSeed(t, `UPDATE coach_profiles SET status='approved' WHERE profile_id=$1`, me)
+	wantActionCounts(t, h, tok, 0, 2)
+	circleUnread(t, notice, true)
+	actionSeed(t, `UPDATE coach_profiles SET status='withdrawn' WHERE profile_id=$1`, me)
+	wantActionCounts(t, h, tok, 0, 0)
+	circleUnread(t, notice, true)
+}
+
+func TestActionCountsT7WithdrawnPlayerItemsUnaffected(t *testing.T) {
+	h := setup(t)
+	me := uuid.New()
+	seedCoachStatus(t, me, "withdrawn")
+	seedActionReview(t, me, uuid.New(), "needs_info")
+	seedActionSupport(t, me, uuid.New(), "proposed")
+	wantActionCounts(t, h, token(t, me), 2, 0)
 }
 
 // 細目3: 他人の行は数えない。
@@ -508,6 +608,7 @@ func TestActionCountsIgnoresOthers(t *testing.T) {
 	if code, _, _ := getActionCounts(t, h, token(t, someone)); code != http.StatusOK {
 		t.Fatalf("someone %d", code)
 	}
+	seedCoachStatus(t, coach, "approved")
 	wantActionCounts(t, h, token(t, someone), 4, 0)
 	wantActionCounts(t, h, token(t, coach), 0, 3)
 }
@@ -703,6 +804,9 @@ func TestCoachActionCountsReviewLinks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			player, coach := uuid.New(), uuid.New()
+			if tc.coachCount > 0 {
+				seedCoachStatus(t, coach, "approved")
+			}
 			id := circleReview(t, player, coach, tc.status)
 			path := "/coach/requests/" + id.String() + "#work-order"
 			if tc.status == "queued" {
@@ -744,6 +848,9 @@ func TestCoachActionCountsConsultationLinks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			player, coach := uuid.New(), uuid.New()
+			if tc.want > 0 {
+				seedCoachStatus(t, coach, "approved")
+			}
 			seedActionConsultation(t, player, coach, tc.status, tc.clarify, tc.purged)
 			var root uuid.UUID
 			queryRowArgs(t, `SELECT review_request_id FROM coaching_consultations WHERE requester_id=$1`, []any{player}, &root)
@@ -768,6 +875,9 @@ func TestCoachActionCountsContractLinks(t *testing.T) {
 	} {
 		t.Run("T8/"+tc.status, func(t *testing.T) {
 			player, coach := uuid.New(), uuid.New()
+			if tc.want > 0 {
+				seedCoachStatus(t, coach, "approved")
+			}
 			seedActionContract(t, player, coach, tc.status)
 			var id uuid.UUID
 			queryRowArgs(t, `SELECT id FROM coaching_contracts WHERE requester_id=$1`, []any{player}, &id)
@@ -824,6 +934,7 @@ func TestCoachActionCountsUnrelatedAndResidualNotices(t *testing.T) {
 	h := setup(t)
 	t.Run("T9", func(t *testing.T) {
 		coach := uuid.New()
+		seedCoachStatus(t, coach, "approved")
 		circleNotice(t, coach, "message", "coach", "/unrelated", nil)
 		circleNotice(t, coach, "message", "player", "/unrelated", nil)
 		wantActionCounts(t, h, token(t, coach), 1, 1) // T10
