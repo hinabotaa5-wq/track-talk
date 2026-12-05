@@ -26,6 +26,12 @@ const coachReferralAllowed = [
   "TikTok でドリルの動画を出しています",
   "Facebook とスレッズでも発信しています",
   "スタートラインに手をつく位置を、指1本ぶん前にしましょう",
+  // 本体 #1291：英語の通常文の "line"（陸上の基本語彙）は警告しない。
+  "Wall push drill: hands on a wall, drive one knee up and hold 2 seconds. Fixes sitting back. 3 sets of 5 each leg, focus on a straight line from head to heel.",
+  "Keep a straight line from head to heel.",
+  "Start behind the line.",
+  "Cross the finish line tall.",
+  "Line up behind the blocks.",
 ];
 const coachPrivateWarned = [
   "LINE交換しましょう",
@@ -44,6 +50,10 @@ const coachPrivateWarned = [
   "個別に連絡します",
   "ほかで会いましょう",
   "インスタのメッセージ機能で相談してね",
+  // 本体 #1291：アプリの LINE を指す文脈の英語は引き続き警告する。
+  "Message me on LINE.",
+  "Add me on LINE and let's talk there.",
+  "Message me on line after this.",
 ];
 
 // 本体 #1160：言い換え（助詞の違い・間に短い語を挟む形・SNS での相談）でも私的な誘導として警告する。
