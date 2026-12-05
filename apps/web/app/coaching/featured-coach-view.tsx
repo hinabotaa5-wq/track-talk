@@ -332,6 +332,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
 // 2人以上のときのプロフィールの横スライド（本体 #1063）。横スワイプ（スクロールスナップ）とドットのタップで切り替える。
 // ドットはスライドの上（写真の上）に置く（運営者指示 2026-11-26）。
 // 横に動くのはこの領域の中だけ（ページ全体は横スクロールしない）。表示していないスライドは読み上げ・フォーカスの対象から外す。
+// 表示中のスライドのドットだけを幅28pxの横長にする（本体 #1277）。
 function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; current: number; onChange: (index: number) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const baseID = useId();
@@ -360,9 +361,9 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
             onClick={() => show(i)}
             aria-label={L("{v0}人目のコーチを表示", { v0: i + 1 })}
             aria-current={i === current ? "true" : undefined}
-            className="flex size-6 items-center justify-center"
+            className={`flex h-6 ${i === current ? "w-11" : "w-6"} items-center justify-center transition-all duration-200 motion-reduce:transition-none`}
           >
-            <span className={`block size-2 rounded-full transition-colors ${i === current ? "bg-[#1f9fff]" : "bg-slate-400/50"}`} />
+            <span className={`block ${i === current ? "h-2 w-7" : "size-2"} rounded-full transition-all duration-200 motion-reduce:transition-none ${i === current ? "bg-[#1f9fff]" : "bg-slate-400/50"}`} />
           </button>
         ))}
       </div>
