@@ -12,7 +12,10 @@ import (
 )
 
 const countCoachActionItems = `-- name: CountCoachActionItems :one
-SELECT (
+SELECT CASE WHEN EXISTS (
+    SELECT 1 FROM coach_profiles cp
+    WHERE cp.profile_id = $1::uuid AND cp.status = 'approved'
+  ) THEN (
     (SELECT count(*) FROM review_requests rr
       WHERE rr.coach_id = $1::uuid AND rr.status IN ('in_review', 'needs_info', 'clarifying'))
   + (SELECT count(*) FROM coaching_consultations c
@@ -38,7 +41,8 @@ SELECT (
           WHERE c.coach_id = $1::uuid
             AND (c.purged_at IS NOT NULL OR c.status IN ('offered', 'in_review', 'answered', 'declined', 'expired', 'cancelled'))
             AND split_part(n.url, '#', 1) = '/coach/requests/' || c.review_request_id::text))
-)::bigint AS coach_count
+  ) ELSE 0
+END::bigint AS coach_count
 `
 
 // コーチタブの円ボタン（コーチ）に出す件数。条件は ListCoachReviewing・ListCoachConsultations・

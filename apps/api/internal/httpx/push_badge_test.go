@@ -370,3 +370,65 @@ func TestBadgeCountZeroWithoutNotifications(t *testing.T) {
 		t.Fatalf("items=%d unread=%d badge=%d", items, unread, badge)
 	}
 }
+
+func TestPushBadgeT11WithdrawnCoachUnread(t *testing.T) {
+	b := newBadgeHarness(t)
+	seedCoachStatus(t, b.userID, "withdrawn")
+	ordinary := circleNotice(t, b.userID, "message", "", "/admin", nil)
+	player := circleNotice(t, b.userID, "message", "player", "/me/coaching", nil)
+	coach := circleNotice(t, b.userID, "message", "coach", "/coach/price", nil)
+
+	expectCounts(t, b.h, b.tok, 1, 1, 2)
+	circleUnread(t, coach, true)
+	if n := b.announce(t, "お知らせ"); n != 3 {
+		t.Fatalf("T11 payload unread_count %v, want 3", n)
+	}
+	expectCounts(t, b.h, b.tok, 2, 2, 3)
+	circleUnread(t, ordinary, true)
+	circleUnread(t, player, true)
+	circleUnread(t, coach, true)
+}
+
+func TestPushBadgeT12ExcludesOtherNonApprovedCoachUnread(t *testing.T) {
+	for _, status := range []string{"pending", "rejected", "suspended", "ended", "no-coach-row"} {
+		t.Run(status, func(t *testing.T) {
+			b := newBadgeHarness(t)
+			if status != "no-coach-row" {
+				seedCoachStatus(t, b.userID, status)
+			}
+			circleNotice(t, b.userID, "message", "coach", "/coach/price", nil)
+			circleNotice(t, b.userID, "message", "player", "/me/coaching", nil)
+			expectCounts(t, b.h, b.tok, 0, 0, 1)
+		})
+	}
+}
+
+func TestPushBadgeT13ApprovedCoachUnreadRemainsCounted(t *testing.T) {
+	for _, onDuty := range []bool{true, false} {
+		t.Run(map[bool]string{true: "on-duty", false: "off-duty"}[onDuty], func(t *testing.T) {
+			b := newBadgeHarness(t)
+			seedCoachStatus(t, b.userID, "approved")
+			if !onDuty {
+				actionSeed(t, `UPDATE coach_profiles SET on_duty=false WHERE profile_id=$1`, b.userID)
+			}
+			circleNotice(t, b.userID, "message", "coach", "/coach/price", nil)
+			circleNotice(t, b.userID, "message", "player", "/me/coaching", nil)
+			expectCounts(t, b.h, b.tok, 0, 0, 2)
+		})
+	}
+}
+
+func TestPushBadgeT14UnreadCountReturnsWithApproval(t *testing.T) {
+	b := newBadgeHarness(t)
+	seedCoachStatus(t, b.userID, "withdrawn")
+	notice := circleNotice(t, b.userID, "message", "coach", "/coach/price", nil)
+
+	expectCounts(t, b.h, b.tok, 0, 0, 0)
+	circleUnread(t, notice, true)
+	actionSeed(t, `UPDATE coach_profiles SET status='approved' WHERE profile_id=$1`, b.userID)
+	expectCounts(t, b.h, b.tok, 0, 0, 1)
+	circleUnread(t, notice, true)
+	actionSeed(t, `UPDATE coach_profiles SET status='withdrawn' WHERE profile_id=$1`, b.userID)
+	expectCounts(t, b.h, b.tok, 0, 0, 0)
+	circleUnread(t, notice, true)
+}
