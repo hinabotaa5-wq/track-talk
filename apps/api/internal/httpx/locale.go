@@ -52,7 +52,7 @@ var pushTitleEN = map[string]string{
 	"スタンダードの依頼が終了しました":        "Standard request closed",
 	"アドバイスは役に立ちましたか":          "Was the advice helpful?",
 	"依頼の受付を始めました":             "Started accepting requests",
-	"スタンダードの通知テスト":            "Standard notification test",
+	"依頼の通知テスト":                "Request notification test",
 	"コーチの応募の審査が終わりました":        "Coach application review finished",
 	"価格の申請が承認されました":           "Price request approved",
 	"新しい価格に切り替わりました":          "Your new price is now active",
@@ -119,7 +119,7 @@ var pushBodyEN = map[string]string{
 	"わからなかったところに、補足を1回返してください": "Please send one follow-up on what was unclear",
 	"わからなかったところへの補足を見てみましょう":   "See the follow-up on what was unclear",
 	"1週間前のスタンダードについて教えてください":   "Tell us about your Standard request from a week ago",
-	"スタンダードの依頼が届くと、この端末に通知します": "You'll be notified on this device when a review request arrives",
+	"依頼が届くと、この端末に通知します":        "You'll be notified on this device when a review request arrives",
 	"依頼の受付を始める前の接続テストです":       "This is a connection test before accepting requests",
 	// 追加相談
 	// パーソナル指導

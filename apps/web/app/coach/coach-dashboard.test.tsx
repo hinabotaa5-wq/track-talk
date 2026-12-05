@@ -366,42 +366,42 @@ function mockMe(me: unknown) {
     path === "/v1/coach/me" && init?.method !== "PATCH" ? Promise.resolve(me) : base(path, init));
 }
 
-it("今までの添削の件数をステータス欄に出す（#912 B1）", async () => {
+// 本体 #1233 W1：件数は履歴ページの上に移したので、状態カードには出さない（API が completed_review_count を返していても）。
+it("状態カードには件数の行を出さず、受付状態・スイッチだけ（#1233 W1）", async () => {
   mockMe({ application, rating: { count: 3, average: 4.5, paused: false }, completed_review_count: 3 });
   await act(async () => root.render(<CoachDashboard />));
-  expect(statusSection()?.textContent).toContain("今までの添削：3件");
+  expect(container.textContent).not.toContain("今までの添削");
+  expect(statusSection()?.querySelector(".min-w-0")?.textContent).toBe("受付中");
+  expect(statusSection()?.querySelector('[role="switch"][aria-label="受付中"]')?.getAttribute("aria-checked")).toBe("true");
+  expect(statusSection()?.querySelectorAll("p")).toHaveLength(1);
 });
 
-it("0件でも件数の行は隠さない（#912 B2）", async () => {
+it("0件・キーなしでも件数の行は出ず、他は従来どおり（#1233 W1）", async () => {
   mockMe({ application, completed_review_count: 0 });
   await act(async () => root.render(<CoachDashboard />));
-  expect(statusSection()?.textContent).toContain("今までの添削：0件");
-});
-
-it("応答に件数のキーが無いときは行を出さず、他は従来どおり（#912 B3・B5）", async () => {
-  mockAll();
-  await act(async () => root.render(<CoachDashboard />));
   expect(container.textContent).not.toContain("今までの添削");
-  // 受付状態・タイル・バッジ・フッターは従来どおり。
+
+  mockAll();
+  await renderFresh();
+  expect(container.textContent).not.toContain("今までの添削");
   expect(statusSection()?.textContent).toContain("受付中");
-  expect(container.querySelector('[role="switch"][aria-label="受付中"]')?.getAttribute("aria-checked")).toBe("true");
   expect(tileHrefs()).toHaveLength(7);
   expect(tileLabels()).toContain("対応中（1件）");
   expect(tileLabels()).toContain("価格");
   expect(container.textContent).toContain("未払い1,050円");
 });
 
-it("英語では Reviews completed so far と出す（#912 B4）", async () => {
+it("英語でも Reviews completed so far は出さない（#1233 W1）", async () => {
   flags.locale = "en";
   installEnglish(en);
   setActiveLocale("en");
   mockMe({ application, completed_review_count: 3 });
   await act(async () => root.render(<CoachDashboard />));
-  expect(container.textContent).toContain("Reviews completed so far: 3");
+  expect(container.textContent).not.toContain("Reviews completed so far");
   expect(container.textContent).not.toContain("今までの添削");
 });
 
-it("件数があっても、受付トグルの保存は従来どおりで件数の行は残る（#912 B5）", async () => {
+it("受付トグルの保存は従来どおりで、エラーは状態カードに出る（#1233 W1）", async () => {
   mockMe({ application, completed_review_count: 2 });
   const base = apiFetch.getMockImplementation()!;
   apiFetch.mockImplementation((path: string, init?: { method?: string }) =>
@@ -413,11 +413,18 @@ it("件数があっても、受付トグルの保存は従来どおりで件数�
   await act(async () => toggle.click());
   expect(apiFetch).toHaveBeenCalledWith("/v1/coach/me", expect.objectContaining({ method: "PATCH", body: JSON.stringify({ on_duty: false }) }));
   expect(container.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
-  expect(statusSection()?.textContent).toContain("受付停止中");
-  expect(statusSection()?.textContent).toContain("今までの添削：2件");
+  expect(statusSection()?.querySelector(".min-w-0")?.textContent).toBe("受付停止中");
+
+  const { ApiRequestError } = await import("@/lib/api");
+  apiFetch.mockImplementation((path: string, init?: { method?: string }) =>
+    path === "/v1/coach/me" && init?.method === "PATCH"
+      ? Promise.reject(new ApiRequestError(422, { error: { code: "validation_error", message: "依頼は通知で届くので、先にこの端末で通知を受け取れるようにしてください" } }))
+      : base(path, init));
+  await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+  expect(statusSection()?.textContent).toContain("依頼は通知で届くので");
 });
 
-it("未承認・準備中の画面には件数の行を出さない（#912 B5）", async () => {
+it("未承認・準備中の画面にも件数の行を出さない（#912 B5）", async () => {
   apiFetch.mockResolvedValue({ application: { ...application, status: "pending" }, completed_review_count: 4 });
   await act(async () => root.render(<CoachDashboard />));
   expect(container.textContent).not.toContain("今までの添削");
@@ -429,11 +436,90 @@ it("未承認・準備中の画面には件数の行を出さない（#912 B5）
   expect(container.textContent).not.toContain("今までの添削");
 });
 
-// #912（件数の行）と #911（感想タイル）は同じホームで両立する。
-it("件数を含む応答では、件数の行と「選手からの感想」タイルの両方が出る（#911 × #912）", async () => {
+// 本体 #1233 W4・W5：価格タイルの赤丸（プレミアム価格が未設定で、本人の手番のときだけ）。
+type PlanState = { plan: "standard" | "premium"; price_yen: number | null; is_default: boolean; pending: unknown; approved: unknown };
+const standardPlan: PlanState = { plan: "standard", price_yen: 1000, is_default: true, pending: null, approved: null };
+const premiumUnset: PlanState = { plan: "premium", price_yen: null, is_default: false, pending: null, approved: null };
+const application1233 = { id: "a1", plan: "premium", price_yen: 8000, source: "price", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", approved_at: null, applied_at: null };
+function pricesWith(...plans: PlanState[]) {
+  return { "/v1/coach/me/prices": { plans, min_price_yen: 500, default_price_yen: 1000 } };
+}
+function priceTile() {
+  return tileLinks().find((a) => a.getAttribute("href") === "/coach/price")!;
+}
+function payoutsTile() {
+  return tileLinks().find((a) => a.getAttribute("href") === "/coach/payouts")!;
+}
+
+it("プレミアム価格が未設定で申請も切り替え待ちも無いと、価格タイルに赤丸（数字なし）を付ける（#1233 W4・W5）", async () => {
+  mockAll(pricesWith(standardPlan, premiumUnset));
+  await act(async () => root.render(<CoachDashboard />));
+  expect(apiFetch).toHaveBeenCalledWith("/v1/coach/me/prices", { token: "test" });
+  const tile = priceTile();
+  const dot = tile.querySelector("span.rounded-full");
+  expect(dot).not.toBeNull();
+  expect(dot!.className).toContain("bg-red-500");
+  expect(dot!.className).toContain("-right-1");
+  expect(dot!.className).toContain("-top-1");
+  expect(dot!.className).not.toContain("bg-amber-400");
+  expect(dot!.textContent).toBe("");
+  expect(dot!.getAttribute("aria-hidden")).toBe("true");
+  expect(tile.getAttribute("aria-label")).toBe("価格（要確認）");
+  // 口座のオレンジ点は従来どおり（色・条件とも不変）。
+  expect(payoutsTile().querySelector("span.rounded-full")?.className).toContain("bg-amber-400");
+  expect(payoutsTile().getAttribute("aria-label")).toBe("報酬・口座（要確認）");
+  // 対応中の数字（未対応件数）は赤丸に関係なく実件数のまま。
+  expect(tileLabels()).toContain("対応中（1件）");
+  expect(container.querySelectorAll("nav.grid a span.rounded-full")).toHaveLength(3);
+});
+
+it.each([
+  ["承認待ちの申請がある", { ...premiumUnset, pending: { ...application1233, status: "pending" } }],
+  ["承認済み・切り替え待ち", { ...premiumUnset, approved: { ...application1233, status: "approved" } }],
+  ["有効価格がある", { ...premiumUnset, price_yen: 8000 }],
+] as const)("%s ときは価格タイルに赤丸を付けない（#1233 W4）", async (_label, premium) => {
+  mockAll(pricesWith(standardPlan, premium as PlanState));
+  await act(async () => root.render(<CoachDashboard />));
+  expect(priceTile().querySelector("span.rounded-full")).toBeNull();
+  expect(priceTile().getAttribute("aria-label")).toBe("価格");
+});
+
+it("プレミアムの行が無い・価格の取得に失敗したときは赤丸を付けない（#1233 W4）", async () => {
+  mockAll(pricesWith(standardPlan));
+  await act(async () => root.render(<CoachDashboard />));
+  expect(priceTile().querySelector("span.rounded-full")).toBeNull();
+  expect(priceTile().getAttribute("aria-label")).toBe("価格");
+
+  // 価格の取得失敗（mockAll は未知のパスを reject する）。ダッシュボードは通常どおり出る。
+  mockAll();
+  await renderFresh();
+  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coach/me/prices")).toBe(true);
+  expect(priceTile().querySelector("span.rounded-full")).toBeNull();
+  expect(priceTile().getAttribute("aria-label")).toBe("価格");
+  expect(tileHrefs()).toHaveLength(7);
+  expect(statusSection()?.textContent).toContain("受付中");
+});
+
+it("スタンダードが共通価格のままでも、プレミアムに有効価格があれば赤丸は付けない（#1233 B5）", async () => {
+  mockAll(pricesWith({ ...standardPlan, is_default: true }, { ...premiumUnset, price_yen: 12000 }));
+  await act(async () => root.render(<CoachDashboard />));
+  expect(priceTile().querySelector("span.rounded-full")).toBeNull();
+});
+
+it("英語では価格タイルの赤丸を Price (needs attention) で伝える（#1233 W5）", async () => {
+  flags.locale = "en";
+  installEnglish(en);
+  setActiveLocale("en");
+  mockAll(pricesWith(standardPlan, premiumUnset));
+  await act(async () => root.render(<CoachDashboard />));
+  expect(priceTile().getAttribute("aria-label")).toBe("Price (needs attention)");
+});
+
+// #911（感想タイル）は件数の移動（#1233）の後も同じホームで変わらない。
+it("「選手からの感想」タイルは件数の移動後も変わらない（#911 × #1233）", async () => {
   mockMe({ application, rating: { count: 3, average: 4.5, paused: false }, completed_review_count: 3 });
   await act(async () => root.render(<CoachDashboard />));
-  expect(statusSection()?.textContent).toContain("今までの添削：3件");
+  expect(container.textContent).not.toContain("今までの添削");
   const tile = tileLinks().find((a) => a.getAttribute("href") === "/coach/feedback");
   expect(tile?.getAttribute("aria-label")).toBe("選手からの感想");
   expect(tile?.querySelector("span.rounded-full")).toBeNull();

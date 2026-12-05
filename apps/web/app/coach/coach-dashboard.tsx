@@ -7,6 +7,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { CoachPhotoForm } from "@/components/coach-photo";
 import { apiFetch, ApiRequestError } from "@/lib/api";
+import { premiumPriceUnset, type CoachPrices } from "@/lib/coach-price";
 import { coachApplyPath } from "@/lib/coach-recruit";
 import { coachingEnabled } from "@/lib/features";
 import { formatYen } from "@/lib/format";
@@ -47,7 +48,8 @@ function Tile({
   label: string;
   Icon: typeof Inbox;
   badge?: number;
-  dot?: boolean;
+  // 要対応の点。true は従来のオレンジ（口座）、"red" は赤丸（プレミアム価格の未設定、本体 #1233）。どちらも数字は付けない。
+  dot?: boolean | "red";
   locale: Locale;
 }) {
   const count = badge ?? 0;
@@ -69,7 +71,7 @@ function Tile({
         </span>
       ) : null}
       {count === 0 && dot ? (
-        <span aria-hidden className="absolute -right-1 -top-1 size-3 rounded-full bg-amber-400" />
+        <span aria-hidden className={`absolute -right-1 -top-1 size-3 rounded-full ${dot === "red" ? "bg-red-500" : "bg-amber-400"}`} />
       ) : null}
     </Link>
   );
@@ -134,8 +136,8 @@ export function CoachDashboard() {
   const locale = useLocale();
   const router = useRouter();
   const [coach, setCoach] = useState<CoachApplication | null | undefined>(undefined);
-  // 今までに返却した添削の件数（本人だけに出す表示用）。応答にキーが無いときは undefined のままで、行を出さない。
-  const [completedReviews, setCompletedReviews] = useState<number | undefined>(undefined);
+  // 価格の状態（価格タイルの赤丸に使う、本体 #1233）。取れないときは null のままで、赤丸を付けない。
+  const [prices, setPrices] = useState<CoachPrices | null>(null);
   const [offers, setOffers] = useState<CoachRequests | null>(null);
   const [earnings, setEarnings] = useState<CoachEarnings | null>(null);
   const [error, setError] = useState("");
@@ -150,11 +152,11 @@ export function CoachDashboard() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    apiFetch<{ application: CoachApplication | null; completed_review_count?: number }>("/v1/coach/me", { token })
+    // 今までの添削の件数（completed_review_count）は履歴ページの上に移したので、ここでは使わない（本体 #1233）。
+    apiFetch<{ application: CoachApplication | null }>("/v1/coach/me", { token })
       .then((c) => {
         if (cancelled) return;
         setCoach(c.application);
-        setCompletedReviews(typeof c.completed_review_count === "number" ? c.completed_review_count : undefined);
       })
       .catch(() => {
         if (!cancelled) setError(t(locale, "coach.loadError"));
@@ -169,6 +171,11 @@ export function CoachDashboard() {
     apiFetch<CoachEarnings>("/v1/coach/me/earnings", { token })
       .then((d) => {
         if (!cancelled) setEarnings(d);
+      })
+      .catch(() => {});
+    apiFetch<CoachPrices>("/v1/coach/me/prices", { token })
+      .then((d) => {
+        if (!cancelled) setPrices(d);
       })
       .catch(() => {});
     return () => {
@@ -230,6 +237,9 @@ export function CoachDashboard() {
 
   const reviewingCount = offers?.reviewing.length ?? 0;
   const payoutsDot = !coach.payouts_ready;
+  // プレミアム価格が未設定で、申請も切り替え待ちも無い（本人の手番）ときだけ、価格タイルに赤丸（本体 #1233）。
+  // 特集ページではプレミアムのボタンが出ないので、本人に気づいてもらう。未対応件数（コーチボタンの数字）には数えない。
+  const priceDot = premiumPriceUnset(prices) ? "red" : undefined;
   const [, payoutMonth, payoutDay] = earnings?.next_payout_date?.split("-") ?? [];
 
   // スマホでは、ランチャーをヘッダーと下部ナビの間の高さいっぱいに広げる（本体 #580）。
@@ -243,9 +253,6 @@ export function CoachDashboard() {
           <CoachAvatar url={coach.photo_url} name={coach.name || profile?.nickname || null} size={40} />
           <div className="min-w-0 flex-1">
             <p className="text-base font-bold leading-tight">{coach.on_duty ? t(locale, "coach.onDuty") : t(locale, "coach.offDuty")}</p>
-            {completedReviews !== undefined ? (
-              <p className="text-sm text-slate-200">{t(locale, "coach.completedReviews", { count: completedReviews })}</p>
-            ) : null}
           </div>
           <button
             type="button"
@@ -269,13 +276,13 @@ export function CoachDashboard() {
         {/* 継続プランは休眠させたので（本体 #1007）、届いた相談・継続プラン・特商法・身元のタイルは出さない。
             追加相談・契約・申込みのタイルも出さない（本体 #1052）。各ルートは残す。 */}
         {/* 価格の申請（本体 #1052）。 */}
-        <Tile locale={locale} href="/coach/price" label={t(locale, "coach.tile.price")} Icon={JapaneseYen} />
+        <Tile locale={locale} href="/coach/price" label={t(locale, "coach.tile.price")} Icon={JapaneseYen} dot={priceDot} />
         <Tile locale={locale} href="/coach/payouts" label={t(locale, "coach.tile.payouts")} Icon={Wallet} dot={payoutsDot} />
         <Tile locale={locale} href="/coach/profile" label={t(locale, "coach.tile.profile")} Icon={UserRound} />
         <Tile locale={locale} href="/me/push" label={t(locale, "coach.tile.push")} Icon={BellRing} />
         {/* 選手からの匿名の感想（本体 #911）。件数バッジは付けない（届いた時期から特定されないように）。 */}
         <Tile locale={locale} href="/coach/feedback" label={L("選手からの感想")} Icon={MessageSquareText} />
-        {/* 返却済みの添削を見返す履歴（本体 #1014）。件数は状態カードに出ているので、バッジは付けない。 */}
+        {/* 返却済みの添削を見返す履歴（本体 #1014）。件数は履歴ページの上に出すので、バッジは付けない（本体 #1233）。 */}
         <Tile locale={locale} href="/coach/history" label={t(locale, "coach.tile.history")} Icon={History} />
       </CoachTiles>
 

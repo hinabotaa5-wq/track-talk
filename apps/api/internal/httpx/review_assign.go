@@ -490,7 +490,8 @@ func (s *Server) coachRequestJSON(rr db.ReviewRequest, withVideo bool) map[strin
 
 // listCoachRequests は、コーチの対応中一覧と履歴。
 // scope=reviewing なら対応中だけ、scope=completed なら履歴だけを取り、もう片方は空配列で返す（本体 #1071）。
-// scope なし・未知の値は従来どおり両方（ダッシュボードの件数表示が使う）。キー構成と各行の形はどの場合も同じ。
+// scope なし・未知の値は従来どおり両方（ダッシュボードの件数表示が使う）。各行の形はどの場合も同じで、
+// scope=completed のときだけトップレベルに completed_count（返却済みの件数、本体 #1233）を足す。
 func (s *Server) listCoachRequests(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireApprovedReviewCoach(w, r)
 	if !ok {
@@ -523,5 +524,16 @@ func (s *Server) listCoachRequests(w http.ResponseWriter, r *http.Request) {
 			completedOut = append(completedOut, s.coachRequestJSON(rr, false))
 		}
 	}
-	JSON(w, http.StatusOK, map[string]any{"offers": []any{}, "reviewing": reviewOut, "completed": completedOut})
+	out := map[string]any{"offers": []any{}, "reviewing": reviewOut, "completed": completedOut}
+	// 履歴ページ（scope=completed）だけに、今までに返却した件数を足す（本体 #1233）。
+	// 一覧は最大100件なので、行数ではなく CountCoachReturnedReviews（/v1/coach/me の completed_review_count と同じ定義）を使う。
+	if scope == "completed" {
+		count, err := s.q.CountCoachReturnedReviews(r.Context(), &p.ID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		out["completed_count"] = count
+	}
+	JSON(w, http.StatusOK, out)
 }
