@@ -168,25 +168,25 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(container.querySelector('[role="radiogroup"]')).toBeNull();
 });
 
-// 本体 #1274：見出し文は枠なし（app-card・p-4 なし）で残り幅いっぱい（flex-1）に置き、改行を2行に固定する。
-// アイコン2つは見出しの外・行の右端で 56px（size-14・アイコン size-7）。紹介バナーとの間は行の -mt-2 で 24px → 16px に詰める。
+// 本体 #1274：見出し文は枠なし（app-card・p-4 なし）で、左に詰めず行の左・間・右を均等に空ける（justify-evenly、12/05 運営者指示）。改行は2行に固定する。
+// アイコン2つは見出しの外・行の中で 56px（size-14・アイコン size-7）。紹介バナーとの間は行の -mt-2 で 24px → 16px に詰める。
 it("見出し文は枠なしで「フォームや練習内容を／診断してもらおう！」の2行に固定し、56px の円ボタンを右に置き、上を詰める", async () => {
   await render();
   const el = lead();
-  // A2：枠なし。app-card・p-4・border を付けず、min-w-0＋flex-1 で残り幅を取る。
+  // A2：枠なし。app-card・p-4・border を付けない。幅は内容にフィットさせるので flex-1 は付けない。
   const classes = (el?.className ?? "").split(/\s+/);
-  expect(classes).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "text-base", "font-bold"]));
+  expect(classes).toEqual(expect.arrayContaining(["min-w-0", "text-base", "font-bold"]));
+  expect(classes).not.toContain("flex-1");
   expect(classes).not.toContain("app-card");
   expect(classes).not.toContain("p-4");
   expect(classes).not.toContain("border");
   // E1 (i)(ii)：固定幅・最小幅の指定は無い（min-w-0 だけ）。狭幅では見出しが縮んで内側で折り返す。
   expect(classes.filter((c) => /^(w-|min-w-(?!0$)|basis-|shrink-0$)/.test(c))).toEqual([]);
   expect(el?.getAttribute("style")).toBeNull();
-  // A3：行は flex・items-center・gap-2・-mt-2 で、justify-evenly／justify-between は付けない。
+  // A3：行は flex・items-center・justify-evenly・gap-2・-mt-2 で、justify-between は付けない。
   const row = el?.parentElement;
   const rowClasses = row?.className.split(/\s+/) ?? [];
-  expect(rowClasses).toEqual(expect.arrayContaining(["flex", "items-center", "gap-2", "-mt-2"]));
-  expect(rowClasses).not.toContain("justify-evenly");
+  expect(rowClasses).toEqual(expect.arrayContaining(["flex", "items-center", "justify-evenly", "gap-2", "-mt-2"]));
   expect(rowClasses).not.toContain("justify-between");
   // D1：コンテナは space-y-6 のまま（下の間隔 24px を保つ）。上の間隔だけ行の -mt-2 で 16px にする。
   expect(row?.parentElement?.className.split(/\s+/)).toContain("space-y-6");

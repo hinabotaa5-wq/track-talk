@@ -116,9 +116,9 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
   return (
     <div className="mx-auto max-w-md space-y-6 pb-32">
       <ReferralBanner />
-      <div className="flex items-center gap-2 -mt-2">
-        {/* 見出し文は枠なしで残り幅いっぱいに置き、アイコン2つを右端に寄せる。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。 */}
-        <p data-testid="featured-lead" className="min-w-0 flex-1 text-base font-bold">
+      <div className="flex items-center justify-evenly gap-2 -mt-2">
+        {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。 */}
+        <p data-testid="featured-lead" className="min-w-0 text-base font-bold">
           <span className="block">{L("フォームや練習内容を")}</span>
           <span className="block">{L("診断してもらおう！")}</span>
         </p>
