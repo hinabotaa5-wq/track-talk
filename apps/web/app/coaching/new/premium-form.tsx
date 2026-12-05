@@ -18,7 +18,7 @@ import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, type TicketSummary } from "@/lib/coaching-tickets";
-import { formatDateTime, formatDisplayPrice } from "@/lib/format";
+import { displayPriceAmount, formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
@@ -846,7 +846,7 @@ export function PremiumRequestForm() {
               </button>
               {couponsUsable ? (
                 <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} className={chip(method === "coupon")}>
-                  {L("¥500クーポン（残り {n} 枚）", { n: couponsLeft })}
+                  {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayPriceAmount(ticketSummary?.coupons?.amount_yen ?? 500), n: couponsLeft })}
                 </button>
               ) : null}
             </div>
