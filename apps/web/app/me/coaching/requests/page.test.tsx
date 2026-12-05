@@ -80,9 +80,9 @@ it("6項目だけの応答で、種目・状態ラベル・キャンセル・コ
   expect(rows.map((li) => li.querySelector("a")?.getAttribute("href"))).toEqual(["/coaching/requests/req-1", "/coaching/requests/req-2", "/coaching/requests/req-3"]);
   expect(rows[0].textContent).toContain("100m");
   expect(rows[1].textContent).toContain("依頼をキャンセルしました");
-  expect(rows[2].textContent).toContain("コーチが依頼を返却しました");
+  expect(rows[2].textContent).toContain("コーチの都合で終了しました");
   expect(rows[0].textContent).not.toContain("依頼をキャンセルしました");
-  expect(rows[0].textContent).not.toContain("コーチが依頼を返却しました");
+  expect(rows[0].textContent).not.toContain("コーチの都合で終了しました");
 });
 
 // ---- 本体 #1267：プランで出し分ける ----

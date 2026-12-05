@@ -66,6 +66,7 @@ export const en: Readonly<Record<string, string>> = {
   "依頼をキャンセルできませんでした": "Couldn't cancel the request",
   "依頼をキャンセルしました": "Request canceled",
   "コーチが依頼を返却しました": "The coach returned the request",
+  "コーチの都合で終了しました": "Ended due to the coach's circumstances",
   "期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。チケットは返還します。": "If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your ticket.",
   "動画を確認でき、相談内容が分かりにくいときに質問できます。動画を確認できない場合は「この依頼を返却する」を使ってください。差し戻しは1つの依頼に1回だけです。依頼者は24時間以内に再提出し、再提出から24時間が新しい返却期限になります。再提出がなければ依頼は終了します。": "Use this when you can view the video but need more information. If you can't view the video, return the request. You can ask once per request. The athlete has 24 hours to resubmit, and the review is then due within 24 hours of resubmission. The request closes if the athlete doesn't resubmit.",
   "動画を確認できない": "Can't view the video",
@@ -3287,6 +3288,7 @@ export const en: Readonly<Record<string, string>> = {
   "{label}（任意）": "{label} (optional)",
   "プレミアムはチケットでは申し込めません。": "Tickets can't be used for Premium.",
   "申し込みが確定してから24時間以内に、グループごとの回答とまとめが届きます。": "Answers for each group and a summary arrive within 24 hours after your request is confirmed.",
+
   "{slot}の動画{n}": "{slot} video {n}",
   "プレミアム（動画{videos}・担当 {coachName}）": "Premium ({videos}, coach {coachName})",
   "プレミアム（動画{videos}）": "Premium ({videos})",
