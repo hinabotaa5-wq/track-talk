@@ -3267,6 +3267,7 @@ export const en: Readonly<Record<string, string>> = {
   "プレミアムを申し込む": "Request Premium",
   "担当：{name}": "Coach: {name}",
   "プレミアムのコーチ一覧": "Premium coaches",
+  "コーチ紹介ページを見る": "See the coach page",
   "アップロード待ち": "Waiting to upload",
   "アップロード完了": "Upload complete",
   "動画を送っています（{done}/{total}本完了）": "Sending videos ({done}/{total} complete)",

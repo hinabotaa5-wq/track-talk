@@ -4,8 +4,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { metadata } from "./page";
 
-// /coaching はカードメニューではなく、/coaches と同じ一覧画面を出す（本体 #641）。
-// 旧ハブの文言（カード・利用中の方・準備中の説明）は一覧側に出さない。
 const apiFetch = vi.fn();
 const flags = vi.hoisted(() => ({ coaching: false, list: false, supportList: true }));
 // 特集の並びは API の DB が正本（本体 #1193）。取得モックで返す並びをテストごとに変える。
@@ -69,10 +67,13 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllEnvs(); vi.mocked(Date.now).mockRestore(); });
 // 特集の並びはモジュール単位で取り置く（lib/featured-coaches.ts）ので、テストごとに読み込み直してから描く。
-const render = async () => {
+const mount = async () => {
   vi.resetModules();
   const Page = (await import("./page")).default;
   await act(async () => root.render(<Page />));
+};
+const render = async () => {
+  await mount();
   // 中身が描かれて落ち着く（3回続けて変わらない）まで待つ。上限は約2秒。
   let last = "";
   for (let i = 0, stable = 0; i < 200 && stable < 3; i++) {
@@ -94,35 +95,41 @@ it("メタ説明は回答の固定4項目（良い点・直す点・おすすめ
   for (const item of ["良い点", "直す点", "おすすめのドリル", "コーチなら明日から何をするか"]) expect(metadata.description).toContain(item);
 });
 
-it("コーチングと一覧の両方を開けると、カードメニューではなく一覧を出す", async () => {
+const coachListElements = '[role="tablist"], [role="tab"], [role="tabpanel"], li[id^="coach-"]';
+
+function expectPreparingWithoutCoachList() {
+  expect(container.querySelector("h1")?.textContent).toBe("ただいま準備中です");
+  expect(container.textContent).toContain("コーチの登録は招待制です。");
+  expect(container.querySelector('a[href="/coach"]')?.textContent).toBe("招待コードを入力する");
+  expect(container.querySelector(coachListElements)).toBeNull();
+  expect(container.querySelector("#featured-about")).toBeNull();
+  for (const word of hubWords) expect(container.textContent).not.toContain(word);
+  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coaches" || path === "/v1/coaches/support-plan")).toBe(false);
+}
+
+it("特集コーチが0人なら準備中を表示し、コーチ一覧を取得しない", async () => {
   flags.coaching = true;
   flags.list = true;
   await render();
-  // 実リスト（空なので空状態）が出て、旧ハブの文言は出ない。
-  expect(container.textContent).toContain("まだいません");
-  expect(container.querySelector('[role="tabpanel"]')).not.toBeNull();
-  expect(container.querySelector("h1")).toBeNull();
-  for (const word of hubWords) expect(container.textContent).not.toContain(word);
+  expectPreparingWithoutCoachList();
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches"]);
 });
 
-it("?tab=support で直接開くと継続プラン側を出す", async () => {
+it("?tab=support で直接開いても、特集コーチが0人なら準備中を表示する", async () => {
   flags.coaching = true;
   flags.list = true;
   navigation.tab = "support";
   await render();
-  expect(container.querySelector('[role="tabpanel"]')).not.toBeNull();
-  for (const word of hubWords) expect(container.textContent).not.toContain(word);
+  expectPreparingWithoutCoachList();
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches"]);
 });
 
-it.each([[false, true], [true, false], [false, false]])("一覧フラグとコーチングのどちらかが閉じている間は準備中だけを出し、一覧を取得しない（coaching=%s, list=%s）", async (coaching, list) => {
+it.each([[false, true], [true, false], [false, false]])("一覧フラグとコーチングのどちらかが閉じていて特集が0人なら準備中だけを出す（coaching=%s, list=%s）", async (coaching, list) => {
   flags.coaching = coaching;
   flags.list = list;
   await render();
-  expect(container.textContent).toContain("ただいま準備中です");
-  expect(container.querySelector('[role="tabpanel"]')).toBeNull();
-  for (const word of hubWords) expect(container.textContent).not.toContain(word);
-  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coaches")).toBe(false);
-  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coaches/support-plan")).toBe(false);
+  expectPreparingWithoutCoachList();
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(coaching ? ["/v1/coaching/featured-coaches"] : []);
 });
 
 it("開始の告知がある間も、閉じているときだけ告知と準備中を出す", async () => {
@@ -132,25 +139,28 @@ it("開始の告知がある間も、閉じているときだけ告知と準備�
   expect(container.textContent).toContain("ただいま準備中です");
 });
 
-// 特集モード（本体 #985）：一覧の代わりに特集ページを出し、一覧 API は取らない。特集が0人なら一覧に戻る。
-it("特集モードでは一覧の代わりに特集ページを出す", async () => {
+it.each([true, false])("特集コーチがいれば一覧フラグにかかわらず特集ページを出す（list=%s）", async (list) => {
   flags.coaching = true;
-  flags.list = true;
+  flags.list = list;
   featuredMock.ids = ["c-featured"];
   await render();
   // 特集ページ（本体 #991）：ヒーローの h1 は無く、プロフィールの見出し（h2）は国旗＋名前だけ（本体 #1238）。
   expect(container.querySelector("h1")).toBeNull();
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集");
-  expect(container.querySelector('[role="tabpanel"]')).toBeNull();
+  expect(container.querySelector(coachListElements)).toBeNull();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured"]);
 });
 
-it("特集コーチが0人なら従来の一覧に戻る", async () => {
+it("特集の取得中は読み込み表示だけを出す", async () => {
   flags.coaching = true;
   flags.list = true;
-  await render();
-  expect(container.querySelector('[role="tabpanel"]')).not.toBeNull();
-  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coaches")).toBe(true);
+  apiFetch.mockReturnValue(new Promise(() => {}));
+  await mount();
+  await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith("/v1/coaching/featured-coaches"));
+  expect(container.querySelector('[role="status"][aria-busy="true"]')?.textContent).toBe("読み込み中...");
+  expect(container.querySelector("h1, #featured-about")).toBeNull();
+  expect(container.querySelector(coachListElements)).toBeNull();
+  expect(apiFetch).toHaveBeenCalledTimes(1);
 });
 
 it("特集コーチが複数なら、並び順に取得してプロフィールを横スライドにする（本体 #1063）", async () => {
@@ -161,14 +171,14 @@ it("特集コーチが複数なら、並び順に取得してプロフィール�
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured", "/v1/coaches/c-second"]);
   expect(container.querySelectorAll('[data-testid="featured-slide"]')).toHaveLength(2);
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集");
-  expect(container.querySelector('[role="tabpanel"]')).toBeNull();
+  expect(container.querySelector(coachListElements)).toBeNull();
 });
 
-it("特集の取得に失敗しても一覧に倒れる（本体 #1193）", async () => {
+it("特集の取得に失敗したら準備中を表示し、コーチ一覧を取得しない", async () => {
   flags.coaching = true;
   flags.list = true;
   featuredMock.error = true;
   await render();
-  expect(container.querySelector('[role="tabpanel"]')).not.toBeNull();
-  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/coaches")).toBe(true);
+  expectPreparingWithoutCoachList();
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches"]);
 });

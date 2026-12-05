@@ -112,6 +112,13 @@ async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
   });
 }
 
+it("指定したコーチが見つからない場合はコーチ紹介ページへのリンクを出す", async () => {
+  window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=unknown&pay=card");
+  await render();
+  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチ紹介ページを見る");
+  expect(container.textContent).not.toContain("プレミアムのコーチ一覧");
+});
+
 it("未ログインならフォームを描画せず、プラン・コーチ・支払い方法を保持してログインへ誘導する", async () => {
   auth.session = null;
   auth.token = null;

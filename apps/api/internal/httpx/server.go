@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/auth"
 	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
@@ -290,7 +291,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			// コーチ一覧は COACHING_COACH_LIST_ENABLED でも別に閉じる（閉じている間は 404）。
 			r.With(s.requireCoachList).Get("/coaches", s.listCoaches)
 			r.With(s.requireCoachList).Get("/coaches/support-plan", s.listSupportPlanCoaches)
-			r.With(s.requireCoachList).Get("/coaches/{id}", s.getPublicCoach)
+			r.With(s.requireCoachListOrFeatured).Get("/coaches/{id}", s.getPublicCoach)
 			r.Get("/coaches/{id}/availability", s.getPublicCoachAvailability)
 			r.Get("/coaches/{id}/support-consult", s.getPublicCoachConsult)
 			r.Get("/coaching/plans/{id}", s.getPublicCoachingPlan)
@@ -505,6 +506,33 @@ func (s *Server) requireCoachList(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.cfg.CoachingCoachList {
 			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// requireCoachListOrFeatured は、一覧を閉じていても特集ページが掲載コーチの詳細を取得できるようにする。
+// 特集の指定はリクエストごとに読み、公開条件は従来どおり詳細ハンドラに任せる。
+func (s *Server) requireCoachListOrFeatured(next http.Handler) http.Handler {
+	closed := s.requireCoachList(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.CoachingCoachList {
+			next.ServeHTTP(w, r)
+			return
+		}
+		id, err := uuid.Parse(chi.URLParam(r, "id"))
+		if err != nil {
+			closed.ServeHTTP(w, r)
+			return
+		}
+		featured, err := s.loadFeaturedSet(r.Context())
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if !featured.ids[id] {
+			closed.ServeHTTP(w, r)
 			return
 		}
 		next.ServeHTTP(w, r)
