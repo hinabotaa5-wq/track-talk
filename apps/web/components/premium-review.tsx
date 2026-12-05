@@ -1,4 +1,4 @@
-import { L } from "@/lib/i18n";
+import { L, videoCountLabel } from "@/lib/i18n";
 import type { PremiumSection, PremiumVideoGroup } from "@/lib/types";
 
 // プレミアム（本体 #1053）の表示部品。選手・コーチの両方の画面で使う。
@@ -21,7 +21,7 @@ export function PremiumVideoGroups({ groups, purgedNote }: { groups: PremiumVide
         <section key={group.position} data-testid={`premium-group-${group.position}`} aria-label={group.title} className="space-y-2">
           <h3 className="break-words text-sm font-bold text-blue-300">
             {group.title}
-            <span className="ml-1 text-xs font-normal text-slate-300">{L("{n}本", { n: group.videos.length })}</span>
+            <span className="ml-1 text-xs font-normal text-slate-300">{videoCountLabel(group.videos.length)}</span>
           </h3>
           {group.focus_note ? (
             <div className="space-y-0.5">
