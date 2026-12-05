@@ -31,7 +31,6 @@ vi.mock("./leave-guard", () => ({
   useLeaveGuard: () => ({ confirmLeave: () => false }),
   useGuardedLinkClick: () => guardedClick,
 }));
-vi.mock("./today-meet-balloon", () => ({ TodayMeetBalloon: () => null }));
 vi.mock("@/lib/api", () => ({
   apiFetch: (...args: unknown[]) => apiFetch(...args),
   apiErrorText: (_err: unknown, fallback: string) => fallback,

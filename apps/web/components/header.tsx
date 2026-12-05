@@ -9,7 +9,6 @@ import { AppLogo } from "./app-icon-mark";
 import { FeedbackBox } from "./feedback-box";
 import { InstagramLink } from "./instagram-link";
 import { NotificationBell } from "./notification-bell";
-import { TodayMeetBalloon } from "./today-meet-balloon";
 import { useCurrentMainTab, headerBackFallback, isCoachChildPage, hasBackOnlyHeader, hidesHeader, mainTabHref, mainTabs, showsBackButton, showsHeaderAccountActions } from "./bottom-nav";
 import { useGuardedLinkClick, useLeaveGuard } from "./leave-guard";
 import { useHeaderBackDestination } from "./header-back-override";
@@ -129,7 +128,6 @@ export function Header() {
                 );
               })}
             </nav>
-            {showHeaderAccountActions ? <TodayMeetBalloon /> : null}
             {showHeaderAccountActions ? <InstagramLink /> : null}
             {session && showHeaderAccountActions ? (
               <>

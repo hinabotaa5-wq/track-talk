@@ -24,26 +24,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("今日の大会は自動で開かず、タップした時だけ表示する", async ({ page }) => {
+test("未ログインのマイページはログインへ移動し、今日の大会ボタンは出ない", async ({ page }) => {
   await page.goto("/?sort=new");
-  const trophy = page.getByRole("button", { name: "今日開催中の大会", exact: true });
-  const dialog = page.getByRole("dialog", { name: "今日開催中の大会", exact: true });
-  await expect(trophy).toBeVisible();
-  await expect(trophy).toHaveAttribute("aria-expanded", "false");
-  await expect(dialog).toHaveCount(0);
-  await trophy.click();
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "閉じる" })).toHaveCount(0);
-  await page.mouse.click(8, 8);
-  await expect(dialog).toHaveCount(0);
-  await page.reload();
-  await expect(trophy).toBeVisible();
-  await expect(dialog).toHaveCount(0);
-});
-
-test("ホームの大会をヘッダーに集約し、未ログインのマイページはログインへ移動する", async ({ page }) => {
-  await page.goto("/?sort=new");
-  await expect(page.getByRole("button", { name: "今日開催中の大会", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "今日開催中の大会", exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "今日開催中", exact: true })).toHaveCount(0);
   const account = page.getByRole("link", { name: "マイページ", exact: true });
   await expect(account).toHaveAttribute("href", "/login");
@@ -166,13 +149,6 @@ test("募集のみの間は直接URLでも準備中を案内し、コーチタ�
     await expect(page.getByRole("button", { name: "購入する" })).toHaveCount(0);
     await expect(page.getByRole("navigation", { name: "メイン", exact: true }).getByRole("link", { name: "コーチ", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: "招待コードを入力する", exact: true })).toHaveAttribute("href", "/coach");
-  }
-});
-
-test("今日の大会アイコンをホーム以外の通常ページにも表示する", async ({ page }) => {
-  for (const path of ["/coaching", "/competitions", "/injury"]) {
-    await page.goto(path);
-    await expect(page.getByRole("button", { name: "今日開催中の大会", exact: true })).toBeVisible();
   }
 });
 
