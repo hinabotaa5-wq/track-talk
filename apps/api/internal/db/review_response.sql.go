@@ -269,6 +269,7 @@ SELECT
     ranked.n::int AS nth,
     r.tier,
     r.event,
+    r.plan,
     rs.good_point,
     rs.fix_points,
     rs.drill,
@@ -277,6 +278,7 @@ SELECT
     rs.success_criteria,
     rs.next_video,
     rs.clarification,
+    rs.summary,
     rs.created_at,
     rs.hidden_at
 FROM (
@@ -299,6 +301,7 @@ type ListCoachProbationRow struct {
 	Nth             int32      `json:"nth"`
 	Tier            string     `json:"tier"`
 	Event           string     `json:"event"`
+	Plan            string     `json:"plan"`
 	GoodPoint       *string    `json:"good_point"`
 	FixPoints       []string   `json:"fix_points"`
 	Drill           *string    `json:"drill"`
@@ -307,6 +310,7 @@ type ListCoachProbationRow struct {
 	SuccessCriteria *string    `json:"success_criteria"`
 	NextVideo       *string    `json:"next_video"`
 	Clarification   *string    `json:"clarification"`
+	Summary         *string    `json:"summary"`
 	CreatedAt       time.Time  `json:"created_at"`
 	HiddenAt        *time.Time `json:"hidden_at"`
 }
@@ -328,6 +332,7 @@ func (q *Queries) ListCoachProbation(ctx context.Context) ([]ListCoachProbationR
 			&i.Nth,
 			&i.Tier,
 			&i.Event,
+			&i.Plan,
 			&i.GoodPoint,
 			&i.FixPoints,
 			&i.Drill,
@@ -336,6 +341,7 @@ func (q *Queries) ListCoachProbation(ctx context.Context) ([]ListCoachProbationR
 			&i.SuccessCriteria,
 			&i.NextVideo,
 			&i.Clarification,
+			&i.Summary,
 			&i.CreatedAt,
 			&i.HiddenAt,
 		); err != nil {
