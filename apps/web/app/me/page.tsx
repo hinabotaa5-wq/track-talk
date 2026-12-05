@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AtSign, Award, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, LayoutGrid, LogOut, Mail, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
+import { AtSign, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, LayoutGrid, LogOut, Mail, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { signOutOnThisDevice } from "@/lib/sign-out";
@@ -25,7 +25,6 @@ const accountLinks = [
   { href: "/me/email", get label() { return L("メールアドレスの変更"); }, icon: AtSign },
   { href: "/me/password", get label() { return L("パスワードの変更"); }, icon: KeyRound },
   { href: "/me/security", get label() { return L("二段階認証"); }, icon: ShieldCheck },
-  { href: "/me/badge", get label() { return L("バッジ"); }, icon: Award },
 ] as const;
 
 const infoLinks = [

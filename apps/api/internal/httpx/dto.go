@@ -23,10 +23,8 @@ type postDTO struct {
 	sourceBody string
 	Body       string `json:"body,omitempty"`
 	// Excerpt は一覧カードに出す詳細の冒頭。一覧では本文を返さないので、カードに詳細を出す投稿に付ける。
-	Excerpt    string  `json:"excerpt,omitempty"`
-	AuthorName *string `json:"author_name,omitempty"`
-	PostMaster bool    `json:"author_post_master,omitempty"`
-	authorID   uuid.UUID
+	Excerpt  string `json:"excerpt,omitempty"`
+	authorID uuid.UUID
 	// list は一覧用の項目か。一覧では小さな画像を配る。
 	list           bool
 	Mine           bool            `json:"mine"`
@@ -208,21 +206,5 @@ func postFromGet(row db.GetPostRow, liked bool) postDTO {
 		CreatedAt:           row.CreatedAt,
 		UpdatedAt:           row.UpdatedAt,
 	}, liked, false)
-	p.AuthorName = row.AuthorName
-	p.PostMaster = isPostMaster(row)
 	return p
-}
-
-// postMasterLikedPosts は、投稿マスターのバッジに要る「いいねが1つ以上ついた投稿」の数。
-// 数だけで付けると連投が増えるので、いいねのついた投稿だけを数える。
-const postMasterLikedPosts = 30
-
-// isPostMaster は、投稿の詳細で投稿者に投稿マスターのバッジを出すかどうか。
-// 匿名の投稿にバッジを出すと同じ人の投稿だと見分けられてしまうので、
-// ニックネームを公開している人だけにする（本人がバッジを隠していれば数は0になる）。
-// 運営（実況スレッド）には付けない。
-func isPostMaster(row db.GetPostRow) bool {
-	return row.AuthorName != nil &&
-		row.AuthorID != SystemProfileID &&
-		row.AuthorLikedPostCount >= postMasterLikedPosts
 }

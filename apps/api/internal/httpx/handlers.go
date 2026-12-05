@@ -65,10 +65,11 @@ func (s *Server) requireProfile(w http.ResponseWriter, r *http.Request) (db.Prof
 		if value := strings.TrimSpace(identity.Nickname); Nickname(value) == "" && !isReservedNickname(value) {
 			nickname = &value
 		}
+		// ニックネームは常に非公開（本体 #1205）。作成時も false で固定する。
 		p, err = s.q.EnsureProfile(r.Context(), db.EnsureProfileParams{
 			ID:             identity.UserID,
 			Nickname:       nickname,
-			NicknamePublic: nickname != nil && identity.NicknamePublic,
+			NicknamePublic: false,
 		})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -99,16 +100,13 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (db.Profil
 
 func profileJSON(p db.Profile) map[string]any {
 	return map[string]any{
-		"id":              p.ID,
-		"nickname":        p.Nickname,
-		"nickname_public": p.NicknamePublic,
+		"id":       p.ID,
+		"nickname": p.Nickname,
 		// 登録のときに選んだ種目(ケガ部の種目と同じコード)。以前から使っている人は、選ぶまで null。
 		"event": p.Event,
 		// 表示言語（ja / en）。未訳の箇所は ja で出す。
-		"locale": p.Locale,
-		// 投稿マスターのバッジを投稿の詳細に出すかどうか
-		"post_master_badge_public": p.PostMasterBadgePublic,
-		"is_admin":                 p.IsAdmin,
+		"locale":   p.Locale,
+		"is_admin": p.IsAdmin,
 		// 登録した生まれた年（本体 #1045）。未登録なら null。
 		"birth_year": p.BirthYear,
 		// 年の情報（birth_year か、旧方式の birth_month）があれば true。false の人はプロフィール画面で年を登録するまで、ほかの画面へ進めない。
@@ -175,7 +173,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 type profileReq struct {
-	Nickname       string `json:"nickname"`
+	Nickname string `json:"nickname"`
+	// ニックネームは常に非公開（本体 #1205）。DecodeJSON は知らないキーを 400 にするため、
+	// 旧クライアントが送ってきても通るようにフィールドだけ残し、値は使わない。
 	NicknamePublic bool   `json:"nickname_public"`
 	Event          string `json:"event"`
 	// 表示言語。空ならそのまま、ja / en 以外は 400。
@@ -237,7 +237,7 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 	updated, err := s.q.UpdateProfile(r.Context(), db.UpdateProfileParams{
 		ID:               p.ID,
 		Nickname:         &nickname,
-		NicknamePublic:   req.NicknamePublic,
+		NicknamePublic:   false,
 		Event:            event,
 		Locale:           locale,
 		BirthYear:        birthYear,
@@ -289,32 +289,6 @@ func (s *Server) updateLocale(w http.ResponseWriter, r *http.Request) {
 	updated, err := s.q.UpdateProfileLocale(r.Context(), db.UpdateProfileLocaleParams{
 		ID:     p.ID,
 		Locale: req.Locale,
-	})
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	JSON(w, http.StatusOK, profileJSON(updated))
-}
-
-type badgeReq struct {
-	PostMasterBadgePublic *bool `json:"post_master_badge_public"`
-}
-
-// updateBadge は、投稿マスターのバッジを投稿の詳細に出すかどうかを切り替える。
-func (s *Server) updateBadge(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireProfile(w, r)
-	if !ok {
-		return
-	}
-	var req badgeReq
-	if err := DecodeJSON(r, &req); err != nil || req.PostMasterBadgePublic == nil {
-		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return
-	}
-	updated, err := s.q.UpdatePostMasterBadge(r.Context(), db.UpdatePostMasterBadgeParams{
-		ID:                    p.ID,
-		PostMasterBadgePublic: *req.PostMasterBadgePublic,
 	})
 	if err != nil {
 		MapDBError(w, err)

@@ -92,7 +92,7 @@ func TestProfileLocaleOnlyEndpoint(t *testing.T) {
 		if !strings.Contains(body, `"locale":"`+want+`"`) {
 			t.Fatalf("locale did not change to %s: %s", want, body)
 		}
-		for _, keep := range []string{`"nickname":"はしる"`, `"nickname_public":true`, `"event":"100m"`} {
+		for _, keep := range []string{`"nickname":"はしる"`, `"event":"100m"`} {
 			if !strings.Contains(body, keep) {
 				t.Fatalf("PATCH /v1/me/locale changed other fields (%s missing): %s", keep, body)
 			}

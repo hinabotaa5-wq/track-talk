@@ -174,8 +174,12 @@ func TestWiseIdentityExpiresOnNicknameFallback(t *testing.T) {
 	queryRowArgs(t, `SELECT updated_at FROM coach_profiles WHERE profile_id = $1`, []any{blank}, &updatedAt)
 
 	// #6 非発火：nickname が同じまま nickname_public・locale だけを変えても残る。
+	// 本体 #1205 で API は nickname_public を常に false で保存するため、API 経由では列の値が変わらない。
+	// トリガーが列 nickname_public の変化で発火しないことは、DB を直接更新して確かめる。
 	patchMe(tblank, map[string]any{"nickname": "からなまえ", "nickname_public": false})
 	patchMe(tblank, map[string]any{"nickname": "からなまえ", "nickname_public": true, "locale": "en"})
+	execSQLArgs(t, `UPDATE profiles SET nickname_public = true WHERE id = $1`, blank)
+	execSQLArgs(t, `UPDATE profiles SET nickname_public = false WHERE id = $1`, blank)
 	requireWiseKept(t, blank, at, "nickname_public / locale only")
 	if got := identityVerifierOf(t, h, blank); got != "wise" {
 		t.Fatalf("blank coach public before: %v", got)

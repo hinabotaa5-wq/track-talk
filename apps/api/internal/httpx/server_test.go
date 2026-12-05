@@ -211,12 +211,15 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 		t.Fatalf("me %d %s", rec.Code, rec.Body.String())
 	}
 	var profile struct {
-		Nickname       string `json:"nickname"`
-		NicknamePublic bool   `json:"nickname_public"`
+		Nickname string `json:"nickname"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &profile)
-	if profile.Nickname != "初期ネーム" || !profile.NicknamePublic {
-		t.Fatalf("profile %+v", profile)
+	// ニックネームは常に非公開（本体 #1205）。user_metadata に nickname_public=true があっても、作る profile は false で、応答にキー自体を出さない。
+	if profile.Nickname != "初期ネーム" || strings.Contains(rec.Body.String(), "nickname_public") {
+		t.Fatalf("profile %+v %s", profile, rec.Body.String())
+	}
+	if n := scalar(t, `SELECT count(*) FROM profiles WHERE id = $1 AND NOT nickname_public`, userID); n != 1 {
+		t.Fatalf("created profile is public: %d", n)
 	}
 
 	rec = doJSON(t, h, http.MethodPost, "/v1/posts", tok, map[string]string{
@@ -230,13 +233,11 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
 
+	// 投稿の詳細には投稿者のニックネームも投稿マスターのバッジも出さない（本体 #1205）。
 	rec = doJSON(t, h, http.MethodGet, "/v1/posts/"+created.ID, "", nil)
-	var post struct {
-		AuthorName *string `json:"author_name"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &post)
-	if rec.Code != http.StatusOK || post.AuthorName == nil || *post.AuthorName != "初期ネーム" {
-		t.Fatalf("public post %d %+v", rec.Code, post)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "author_name") ||
+		strings.Contains(rec.Body.String(), "author_post_master") || strings.Contains(rec.Body.String(), "初期ネーム") {
+		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
@@ -251,17 +252,22 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("update with unknown event %d %s", rec.Code, rec.Body.String())
 	}
+	// 旧クライアントが nickname_public=true を送っても 400 にならず、保存は false のまま（応答・GET /me・DB）。
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "変更後", "nickname_public": false, "event": "100m", "birth_year": 2000,
+		"nickname": "変更後", "nickname_public": true, "event": "100m", "birth_year": 2000,
 	})
-	if rec.Code != http.StatusOK {
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname_public") {
 		t.Fatalf("update %d %s", rec.Code, rec.Body.String())
 	}
+	if rec = doJSON(t, h, http.MethodGet, "/v1/me", tok, nil); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname_public") {
+		t.Fatalf("me after update %d %s", rec.Code, rec.Body.String())
+	}
+	if n := scalar(t, `SELECT count(*) FROM profiles WHERE id = $1 AND NOT nickname_public`, userID); n != 1 {
+		t.Fatalf("nickname_public=true was saved: %d", n)
+	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/posts/"+created.ID, "", nil)
-	post.AuthorName = nil
-	_ = json.Unmarshal(rec.Body.Bytes(), &post)
-	if rec.Code != http.StatusOK || post.AuthorName != nil {
-		t.Fatalf("private post %d %+v", rec.Code, post)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "変更後") {
+		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 種目を選んだあとは、ニックネームだけ送っても種目は変わらない。

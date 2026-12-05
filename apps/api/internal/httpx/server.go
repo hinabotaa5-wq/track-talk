@@ -146,7 +146,6 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Use(RequireAuth(v, s.mfa, s.authAdmin))
 			r.Get("/me", s.me)
 			r.Patch("/me", s.updateProfile)
-			r.Patch("/me/badge", s.updateBadge)
 			r.Patch("/me/locale", s.updateLocale)
 			r.Delete("/me", s.deleteAccount)
 			r.Post("/me/consents/overseas", s.consentOverseas)

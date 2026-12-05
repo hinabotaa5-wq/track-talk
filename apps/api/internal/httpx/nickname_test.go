@@ -14,7 +14,7 @@ func TestReservedProfileNicknames(t *testing.T) {
 	tok := tokenWithProfile(t, id, "公式アカウント", true)
 	me := doJSON(t, h, http.MethodGet, "/v1/me", tok, nil)
 	if me.Code != http.StatusOK || !strings.Contains(me.Body.String(), `"nickname":null`) ||
-		!strings.Contains(me.Body.String(), `"nickname_public":false`) {
+		strings.Contains(me.Body.String(), `"nickname_public"`) {
 		t.Fatalf("reserved identity nickname was imported: %d %s", me.Code, me.Body)
 	}
 
@@ -47,7 +47,8 @@ func TestReservedProfileNicknames(t *testing.T) {
 	patch(t, other, "管理者", http.StatusUnprocessableEntity, `"code":"nickname_reserved"`)
 
 	execSQLArgs(t, `UPDATE profiles SET nickname = '運営', nickname_public = false WHERE id = $1`, id)
-	patch(t, tok, "運営", http.StatusOK, `"nickname_public":true`)
+	// 予約語の例外（以前から同じ名前の人はそのまま保存できる）は不変。nickname_public は応答に出さなくなった（本体 #1205）。
+	patch(t, tok, "運営", http.StatusOK, `"nickname":"運営"`)
 	patch(t, tok, "運営者", http.StatusUnprocessableEntity, `"code":"nickname_reserved"`)
 
 	admin := adminToken(t, h)
