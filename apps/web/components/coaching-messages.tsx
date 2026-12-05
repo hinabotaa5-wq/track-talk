@@ -1,5 +1,5 @@
 "use client";
-import { L } from "@/lib/i18n";
+import { currentLocale, L } from "@/lib/i18n";
 
 import { ContactNotice, useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -354,7 +354,7 @@ function DownloadChat({ contract, token }: { contract: CoachingContract; token: 
   async function download() {
     setError("");
     try {
-      const text = await apiDownloadText(`/v1/coaching/contracts/${contract.id}/messages/export`, token);
+      const text = await apiDownloadText(`/v1/coaching/contracts/${contract.id}/messages/export${currentLocale() === "en" ? "?lang=en" : ""}`, token);
       const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
       const a = document.createElement("a");
       a.href = url;
