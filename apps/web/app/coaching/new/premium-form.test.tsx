@@ -111,6 +111,13 @@ async function type(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
   });
 }
 
+it("指定したコーチが見つからない場合はコーチ紹介ページへのリンクを出す", async () => {
+  window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=unknown&pay=card");
+  await render();
+  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチ紹介ページを見る");
+  expect(container.textContent).not.toContain("プレミアムのコーチ一覧");
+});
+
 it("グループはテンプレ5つから作れ、同じテンプレの2つ目は番号付きのテーマ名になる。意識・目的は全グループに出て、タイム等はレース全体の動画だけ", async () => {
   await render();
   const templates = [...container.querySelectorAll('[data-testid="premium-add-group"] button')].map((b) => b.textContent);
