@@ -897,9 +897,13 @@ export type CoachProbationResponse = {
   nth: number;
   tier: CoachTier;
   event: CoachEvent;
-  good_point: string;
-  fix_points: string[];
-  drill: string;
+  // 申込の種類（本体 #1288）。プレミアムの返答はスタンダードの欄が null で、代わりに sections と summary が入る。
+  plan?: string;
+  good_point: string | null;
+  fix_points: string[] | null;
+  drill: string | null;
+  summary?: string | null;
+  sections?: PremiumSection[] | null;
   hitokoto?: string | null;
   // 回答の新しい型の3欄（本体 #1013）。この型より前の返答は null。
   cue?: string | null;
