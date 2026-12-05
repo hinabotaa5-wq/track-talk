@@ -48,6 +48,17 @@ it("継続プランの相談は、回答への無料確認と新しい有料相�
  expect(canClarify(c, new Date(c.answered_at).getTime() + 7 * 86400000)).toBe(false);
  expect(canClarify({ ...c, clarify_body: "一度確認済み" })).toBe(false);
 });
+it("購入できない理由（block_reason）は表示言語に合わせて出す（本体 #1296）", async () => {
+ await render({ ...room, can_purchase: false, block_reason: "この契約には追加相談の料金が設定されていません", consultations: [] }, undefined, "contract");
+ expect(container.textContent).toContain("この契約には追加相談の料金が設定されていません");
+ installEnglish(en);
+ setActiveLocale("en");
+ try {
+  await render({ ...room, can_purchase: false, block_reason: "この契約には追加相談の料金が設定されていません", consultations: [] }, undefined, "contract");
+  expect(container.textContent).toContain("No price for additional consultations is set on this contract.");
+  expect(container.textContent).not.toContain("この契約には追加相談の料金が設定されていません");
+ } finally { setActiveLocale("ja"); }
+});
 it("未成年本人には、保護者が払うパーソナル指導の個別決済を開くボタンを表示しない", async () => {
  await render({ ...room, can_purchase: false, funding: "cash", consultations: [{ ...draft, funding: "cash", minor: true, payer: "guardian", status: "awaiting_payment" }] });
  expect(container.textContent).toContain("保護者に");
