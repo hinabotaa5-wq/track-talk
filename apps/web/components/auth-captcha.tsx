@@ -1,5 +1,5 @@
 "use client";
-import { L } from "@/lib/i18n";
+import { detectBrowserLocale, L } from "@/lib/i18n";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -77,7 +77,7 @@ function AuthCaptcha({ onToken, resetKey }: { onToken: (token: string) => void; 
         if (!active || !ref.current || widgetId.current) return;
         widgetId.current = turnstile.render(ref.current, {
           sitekey: captchaSiteKey,
-          language: "ja",
+          language: detectBrowserLocale() === "en" ? "en" : "ja",
           theme: "dark",
           callback: (token: string) => tokenRef.current(token),
           "expired-callback": () => tokenRef.current(""),
