@@ -69,7 +69,7 @@ export function CoachingConsultations({ rootID, kind, token, guardianToken }: { 
     {data.consultations.filter((c) => c.status !== "draft").map((c) => <ConsultationCard key={c.id} consultation={c} kind={kind} sendEnabled={sendEnabled} role={data.role} base={base} token={token} guardian={!!guardianToken} reload={load} needsDeclaration={kind === "review" && c.funding === "cash" && noticeShown} />)}
     {!sendEnabled ? <p className="text-xs text-slate-300">{kind === "review" ? L(consultationClosedNote) : L(messagingClosedNote)}</p> : null}
     {canCompose && (draft || data.can_purchase && !open) ? <ConsultationDraft key={draft?.id ?? "new"} kind={kind} draft={draft} roomPath={roomPath} token={token} minor={draft?.minor ?? !!data.minor} price={draft?.price_yen ?? data.price_yen} requiresVideo={data.requires_video} reload={load} /> : null}
-    {canCompose && !data.can_purchase && !draft && !open ? <p className="text-xs text-slate-300">{data.block_reason}</p> : null}
+    {canCompose && !data.can_purchase && !draft && !open ? <p className="text-xs text-slate-300">{L(data.block_reason)}</p> : null}
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
   </section>;
 }
