@@ -6,7 +6,7 @@ import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
 
 // 本体 #1086 補足 S5・W9：特集ページには見本動画の節を出さない（API がコーチ詳細に demo_videos を返していても）。
-// 「このコーチの添削で得られるもの」は本体 #1204 で特集ページにも出すことにした（プロフィールの後にプラン別、タイトルだけ）。
+// 「このコーチの診断で得られるもの」（見出しは本体 #1247、旧「添削で」）は本体 #1204 で特集ページにも出すことにした（プロフィールの後にプラン別、タイトルだけ）。
 // コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。プレミアムのチップは黒×金で濃く見せる。
 // プレミアムの部分は、プレミアムを設定している（premium_price_yen が number の）コーチだけに出す（本体 #1242）。固定 CTA のプレミアムボタンと同じ条件。
 const apiFetch = vi.fn();
@@ -70,7 +70,7 @@ const expectNoPremium = (texts: { heading: string; premiumHeading: string; title
   expect(section?.children).toHaveLength(2);
   expect(planTitles("standard")).toEqual(texts.standard);
 };
-const jaTexts = { heading: "このコーチの添削で得られるもの", premiumHeading: "プレミアム", titles: premiumTitles, standard: fixed };
+const jaTexts = { heading: "このコーチの診断で得られるもの", premiumHeading: "プレミアム", titles: premiumTitles, standard: fixed };
 const ctaLinks = () => Array.from(container.querySelectorAll('[data-testid="featured-cta"] a')).map((a) => a.getAttribute("href"));
 const before = (a: Element | null | undefined, b: Element | null | undefined) => Boolean(a && b && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const mockCoaches = (...list: Record<string, unknown>[]) => apiFetch.mockImplementation(async (path: string) => {
@@ -82,7 +82,8 @@ const mockCoaches = (...list: Record<string, unknown>[]) => apiFetch.mockImpleme
 it("W9（本体 #1204 で置き換え）：特集ページに「得られるもの」節が出て、スタンダードは固定4項目だけ（追加項目は出さない）。見本動画は出ない", async () => {
   await render();
   expect(container.textContent).toContain("テスト太郎");
-  expect(offer()?.querySelector("h2")?.textContent).toBe("このコーチの添削で得られるもの");
+  expect(offer()?.querySelector("h2")?.textContent).toBe("このコーチの診断で得られるもの");
+  expect(container.textContent).not.toContain("このコーチの添削で得られるもの");
   expect(planTitles("standard")).toEqual(fixed);
   expect(container.textContent).not.toContain("スタート局面の詳しい分析");
   // コーチ詳細の部品（coach-offer-items）とは別 testid。
@@ -94,12 +95,15 @@ it("W9（本体 #1204 で置き換え）：特集ページに「得られるも�
   expect(container.textContent).not.toContain("見本動画");
 });
 
-it("#1204 T2：プロフィール → 得られるもの → 固定 CTA の順で、節は1組・section を見出しでラベル付けし、リストで出す", async () => {
+it("#1204 T2（#1247 で更新）：プロフィール → 流れ → 得られるもの → 固定 CTA の順で、節は1組・section を見出しでラベル付けし、リストで出す", async () => {
   mockCoaches({ ...coach, premium_price_yen: 6000 });
   await render();
   const about = container.querySelector('section[aria-labelledby="featured-about"]');
-  expect(container.querySelector('[data-testid="featured-steps"]')).toBeNull();
+  const steps = container.querySelector('[data-testid="featured-steps"]');
+  expect(container.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);
   expect(container.querySelector('[data-testid="featured-premium-steps"]')).toBeNull();
+  expect(before(about, steps)).toBe(true);
+  expect(before(steps, offer())).toBe(true);
   expect(before(about, offer())).toBe(true);
   expect(before(offer(), container.querySelector('[data-testid="featured-cta"]'))).toBe(true);
   expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
@@ -193,7 +197,7 @@ it("#1242 N1（英語）：未設定のコーチでは英語表示でもプレ�
   mockCoaches({ ...coach, premium_price_yen: null });
   await render();
   expectNoPremium({
-    heading: "What you get from this coach's review",
+    heading: "What you get from this coach's diagnosis",
     premiumHeading: "Premium",
     titles: ["Have 6 videos reviewed", "Comments on your race, start, second half, and training", "Overall summary"],
     standard: [en["良い点"], en["改善点"], en["おすすめのドリル"], en["コーチなら明日から何をするか"]],
@@ -242,7 +246,7 @@ it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プ�
   setActiveLocale("en");
   mockCoaches({ ...coach, premium_price_yen: 6000 });
   await render();
-  expect(offer()?.querySelector("h2")?.textContent).toBe("What you get from this coach's review");
+  expect(offer()?.querySelector("h2")?.textContent).toBe("What you get from this coach's diagnosis");
   expect(planHeading("standard")).toBe("Standard");
   expect(planHeading("premium")).toBe("Premium");
   expect(planTitles("standard")).toEqual([en["良い点"], en["改善点"], en["おすすめのドリル"], en["コーチなら明日から何をするか"]]);
