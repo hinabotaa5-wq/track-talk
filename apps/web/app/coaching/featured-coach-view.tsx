@@ -122,7 +122,8 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
           <span className="block">{L("フォームや練習内容を")}</span>
           <span className="block">{L("診断してもらおう！")}</span>
         </p>
-        <CoachSelfButton />
+        {/* 特集ページの選手・コーチの円ボタンだけ 48px に大きくする。コーチ一覧は 44px のまま（本体 #1252）。 */}
+        <CoachSelfButton large />
       </div>
       <FeaturedContent result={result} />
     </div>

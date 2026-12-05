@@ -143,3 +143,65 @@ it("件数の検証規則と aria-label は従来どおり（正の有限数だ�
   await pageshow(true);
   expect(badges()).toEqual([null, null]);
 });
+
+// 本体 #1252：特集ページだけ large 指定で 48px（size-12・アイコン size-6）にする。既定（コーチ一覧）は 44px（size-11・アイコン size-5）のまま。
+const tokens = (value: string | null | undefined) => (value ?? "").split(/\s+/).filter(Boolean);
+const circleRest = [
+  "relative", "inline-flex", "shrink-0", "items-center", "justify-center", "rounded-full", "border", "border-white/25",
+  "bg-white/10", "text-slate-100", "transition", "hover:border-blue-400/50", "hover:bg-blue-500/15", "active:scale-[0.98]",
+];
+const renderLarge = async () => {
+  await act(async () => root.render(<CoachSelfButton large />));
+  await act(async () => { await Promise.resolve(); });
+};
+const anchors = () => [...container.querySelectorAll("a")];
+
+it("A1：プロパティなし（コーチ一覧の形）は 2リンクとも size-11 の円・size-5 のアイコンのまま", async () => {
+  await render();
+  expect(anchors()).toHaveLength(2);
+  for (const a of anchors()) {
+    const circle = tokens(a.className);
+    expect(circle).toContain("size-11");
+    expect(circle).not.toContain("size-12");
+    expect(circle).toEqual(expect.arrayContaining(circleRest));
+    const icon = tokens(a.querySelector("svg")?.getAttribute("class"));
+    expect(icon).toEqual(expect.arrayContaining(["size-5", "shrink-0", "text-blue-300"]));
+    expect(icon).not.toContain("size-6");
+  }
+});
+
+it("B1・B2・D1：large は 2リンクとも size-12 の円・size-6 のアイコンで、サイズ以外のクラスは既定形と同一・同一順序", async () => {
+  await render();
+  const normal = anchors().map((a) => tokens(a.className));
+  const normalIcons = anchors().map((a) => tokens(a.querySelector("svg")?.getAttribute("class")));
+  await renderLarge();
+  const large = anchors();
+  expect(large).toHaveLength(2);
+  large.forEach((a, i) => {
+    const circle = tokens(a.className);
+    expect(circle).toContain("size-12");
+    expect(circle).not.toContain("size-11");
+    // サイズの1語だけが違い、ほかは同じ並び。
+    expect(circle.filter((c) => c !== "size-12")).toEqual(normal[i].filter((c) => c !== "size-11"));
+    // D1 (i)：固定幅・最小幅の追加指定は無い（大きさは size-12 と shrink-0 だけで決まる）。
+    expect(circle.filter((c) => /^(w-|h-|min-w-|max-w-|basis-|scale-)/.test(c))).toEqual([]);
+    expect(a.getAttribute("style")).toBeNull();
+    const icon = tokens(a.querySelector("svg")?.getAttribute("class"));
+    expect(icon).toContain("size-6");
+    expect(icon).not.toContain("size-5");
+    expect(icon.filter((c) => c !== "size-6")).toEqual(normalIcons[i].filter((c) => c !== "size-5"));
+  });
+  // D1 (iii)：外側は gap-2（8px）のまま。合計幅は 48px×2＋8px＝104px。
+  expect(tokens((container.firstElementChild as HTMLElement | null)?.className)).toEqual(["flex", "items-center", "gap-2"]);
+});
+
+it("B3：large でも件数バッジ・件数つき aria-label・href は既定形と同一", async () => {
+  apiFetch.mockResolvedValue({ player_count: 2, coach_count: 3 });
+  await render();
+  const normalBadges = anchors().map((a) => a.querySelector("span[aria-hidden]")?.className);
+  await renderLarge();
+  expect(badges()).toEqual(["2", "3"]);
+  expect(labels()).toEqual(["選手（未対応2件）", "コーチ（未対応3件）"]);
+  expect(anchors().map((a) => a.getAttribute("href"))).toEqual(["/player", "/coach"]);
+  expect(anchors().map((a) => a.querySelector("span[aria-hidden]")?.className)).toEqual(normalBadges);
+});
