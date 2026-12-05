@@ -1,4 +1,4 @@
-import { L } from "@/lib/i18n";
+import { L, videoCountLabel } from "@/lib/i18n";
 import { reviewConfirmRows, type ConfirmRow } from "@/lib/purchase-confirm";
 
 // プレミアム（本体 #1053）の最終確認の項目。内容（担当・種目・選手情報・グループごとの本数）はプレミアム用に出し、
@@ -17,8 +17,8 @@ export type PremiumConfirmInput = {
 export function premiumConfirmRows({ priceYen, couponYen = 0, eventLabel, coachName, pb, goalTime, groups }: PremiumConfirmInput): ConfirmRow[] {
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   const content = coachName
-    ? L("プレミアム（動画{n}本・担当 {coachName}）", { n: total, coachName })
-    : L("プレミアム（動画{n}本）", { n: total });
+    ? L("プレミアム（動画{videos}・担当 {coachName}）", { videos: videoCountLabel(total), coachName })
+    : L("プレミアム（動画{videos}）", { videos: videoCountLabel(total) });
   const perGroup = groups
     .filter((group) => group.count > 0)
     .map((group) => L("{slot} {n}本", { slot: group.title, n: group.count }))

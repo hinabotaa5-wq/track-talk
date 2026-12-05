@@ -434,6 +434,12 @@ export function hasEnglish(ja: string): boolean {
 export const localePendingClass = "locale-pending";
 export const localeStartupScript = `try{var l=navigator.language||((navigator.languages||[])[0]||"");var e=/^en/i.test(l||"");var d=document.documentElement;d.lang=e?"en":"ja";if(e){d.classList.add(${JSON.stringify(localePendingClass)});setTimeout(function(){d.classList.remove(${JSON.stringify(localePendingClass)})},3000)}}catch(e){}`;
 
+// 動画の本数の表記（本体 #1293）。英語は1本のとき単数形にする。日本語は「{n}本」のまま。
+export function videoCountLabel(n: number): string {
+  if (activeLocale === "en" && english) return n === 1 ? "1 video" : `${n} videos`;
+  return `${n}本`;
+}
+
 // 曜日の短い表記（0 が日曜）。英語は1文字だと火・木などが区別できないので3文字にする。
 const weekdaysEn = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 export function weekdayLabel(index: number): string {
