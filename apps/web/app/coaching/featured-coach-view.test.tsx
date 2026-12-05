@@ -168,34 +168,44 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(container.querySelector('[role="radiogroup"]')).toBeNull();
 });
 
-// 本体 #1239：見出し文だけを白いカード（app-card、枠線なし）に入れ、改行を2行に固定する。アイコン2つはカードの外・右側。
-it("見出し文だけをカードに入れ、「フォームや練習内容を／診断してもらおう！」の2行に固定する", async () => {
+// 本体 #1274：見出し文は枠なし（app-card・p-4 なし）で残り幅いっぱい（flex-1）に置き、改行を2行に固定する。
+// アイコン2つは見出しの外・行の右端で 56px（size-14・アイコン size-7）。紹介バナーとの間は行の -mt-2 で 24px → 16px に詰める。
+it("見出し文は枠なしで「フォームや練習内容を／診断してもらおう！」の2行に固定し、56px の円ボタンを右に置き、上を詰める", async () => {
   await render();
   const el = lead();
-  // A2：カードはアプリ標準の app-card＋p-4。幅は内容にフィットさせるので flex-1 は付けない。
+  // A2：枠なし。app-card・p-4・border を付けず、min-w-0＋flex-1 で残り幅を取る。
   const classes = (el?.className ?? "").split(/\s+/);
-  expect(classes).toEqual(expect.arrayContaining(["app-card", "p-4", "min-w-0", "text-base", "font-bold"]));
-  expect(classes).not.toContain("flex-1");
+  expect(classes).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "text-base", "font-bold"]));
+  expect(classes).not.toContain("app-card");
+  expect(classes).not.toContain("p-4");
   expect(classes).not.toContain("border");
-  // E1：固定幅・最小幅の指定は無い（min-w-0 だけ）。狭幅ではカードが縮んで内側で折り返す。
+  // E1 (i)(ii)：固定幅・最小幅の指定は無い（min-w-0 だけ）。狭幅では見出しが縮んで内側で折り返す。
   expect(classes.filter((c) => /^(w-|min-w-(?!0$)|basis-|shrink-0$)/.test(c))).toEqual([]);
   expect(el?.getAttribute("style")).toBeNull();
-  // A3：行は justify-evenly（左・間・右を均等）で、選手・コーチの2リンクは見出しの子孫ではなく、行の中の兄弟側にある。
+  // A3：行は flex・items-center・gap-2・-mt-2 で、justify-evenly／justify-between は付けない。
   const row = el?.parentElement;
-  expect(row?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-center", "justify-evenly", "gap-2"]));
+  const rowClasses = row?.className.split(/\s+/) ?? [];
+  expect(rowClasses).toEqual(expect.arrayContaining(["flex", "items-center", "gap-2", "-mt-2"]));
+  expect(rowClasses).not.toContain("justify-evenly");
+  expect(rowClasses).not.toContain("justify-between");
+  // D1：コンテナは space-y-6 のまま（下の間隔 24px を保つ）。上の間隔だけ行の -mt-2 で 16px にする。
+  expect(row?.parentElement?.className.split(/\s+/)).toContain("space-y-6");
+  // 選手・コーチの2リンクは見出しの子孫ではなく、行の中の兄弟側にある。
   const player = container.querySelector('a[href="/player"][aria-label="選手"]');
   const coachLink = container.querySelector('a[href="/coach"][aria-label="コーチ"]');
   for (const a of [player, coachLink]) {
     expect(a).not.toBeNull();
     expect(el?.contains(a ?? null)).toBe(false);
     expect(row?.contains(a ?? null)).toBe(true);
-    // E1 (iii)：特集ページの円は 48px（size-12）、アイコンは 24px（size-6）。コーチ一覧の 44px（size-11）とは別（本体 #1252）。
+    // C1・E1 (iii)：特集ページの円は 56px（size-14）、アイコンは 28px（size-7）。コーチ一覧の 44px（size-11）とは別。
     const circle = (a?.className ?? "").split(/\s+/);
-    expect(circle).toContain("size-12");
+    expect(circle).toContain("size-14");
+    expect(circle).not.toContain("size-12");
     expect(circle).not.toContain("size-11");
-    const svg = a?.querySelector("svg");
-    expect(svg?.getAttribute("class")?.split(/\s+/)).toContain("size-6");
-    expect(svg?.getAttribute("class")?.split(/\s+/)).not.toContain("size-5");
+    const icon = a?.querySelector("svg")?.getAttribute("class")?.split(/\s+/) ?? [];
+    expect(icon).toContain("size-7");
+    expect(icon).not.toContain("size-6");
+    expect(icon).not.toContain("size-5");
   }
   // B1：子要素は block の2行で、上から「フォームや練習内容を」「診断してもらおう！」。
   expect(leadLines()).toEqual(["フォームや練習内容を", "診断してもらおう！"]);
