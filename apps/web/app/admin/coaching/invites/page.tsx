@@ -6,8 +6,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/components/auth-provider";
 import { apiErrorText, apiFetch } from "@/lib/api";
 import { uploadToCloudinary, type CloudinarySignature } from "@/lib/cloudinary-upload";
+import { coachPriceMinYen, convertPriceToYen, currencyForCountry, parsePriceInput, previewYen, priceCurrencies, priceCurrencyLabels, priceRateNote, type PriceCurrency } from "@/lib/coach-price";
 import { coachEventLabels, coachEvents } from "@/lib/coach-recruit";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatYen } from "@/lib/format";
 import { L } from "@/lib/i18n";
 import { shrinkImage } from "@/lib/shrink-image";
 import { BestRecordDisplayField } from "@/components/best-record-display-field";
@@ -18,9 +19,25 @@ import { useEffect, useState, type FormEvent } from "react";
 const maxPhotoBytes = 10 * 1024 * 1024;
 const blank = { label: "", name: "", events: [] as CoachEvent[], best_record: "", best_record_display: "best_record" as BestRecordDisplay, achievements: "", years: "", sns_urls: "", hitokoto: "", country_code: "JP", desired_standard_price_yen: "", desired_premium_price_yen: "" };
 
+type PriceField = "desired_standard_price_yen" | "desired_premium_price_yen";
+
+// 希望価格の欄を円に直す（本体 #1251）。空欄は null、読めない値・JPY の小数・換算後 ¥500 未満はエラー文言を返す。
+function desiredPriceYen(raw: string, currency: PriceCurrency): { yen: number | null; error?: string } {
+  if (!raw.trim()) return { yen: null };
+  const amount = parsePriceInput(raw, currency);
+  if (amount === null) return { yen: null };
+  if (Number.isNaN(amount)) return { yen: null, error: currency === "JPY" ? L("金額を整数で入力してください") : L("金額を正しく入力してください") };
+  const yen = convertPriceToYen(amount, currency);
+  if (yen < coachPriceMinYen) return { yen: null, error: L("価格は500円以上で入力してください") };
+  return { yen };
+}
+
 export default function CoachInvitesAdmin() {
   const { token } = useAuth();
   const [draft, setDraft] = useState(blank);
+  // 希望価格2欄で共通の通貨（本体 #1251）。運営が手で変えるまでは国コード欄に追随する。
+  const [currency, setCurrency] = useState<PriceCurrency>(currencyForCountry(blank.country_code));
+  const [currencyTouched, setCurrencyTouched] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [invites, setInvites] = useState<CoachInvite[]>([]);
   const [issued, setIssued] = useState("");
@@ -61,6 +78,10 @@ export default function CoachInvitesAdmin() {
     if (!draft.best_record.trim()) missing.best_record = L("記録を入力してください");
     if (!draft.achievements.trim()) missing.achievements = L("成績や指導経験を入力してください");
     if (!draft.sns_urls.split("\n").some(Boolean)) missing.sns_urls = L("SNS・ホームページを1件以上入力してください");
+    const standardPrice = desiredPriceYen(draft.desired_standard_price_yen, currency);
+    const premiumPrice = desiredPriceYen(draft.desired_premium_price_yen, currency);
+    if (standardPrice.error) missing.desired_standard_price_yen = standardPrice.error;
+    if (premiumPrice.error) missing.desired_premium_price_yen = premiumPrice.error;
     if (Object.keys(missing).length) { setFields(missing); return; }
     if (!photo) return;
     setPending(true); setError(""); setFields({}); setIssued("");
@@ -70,10 +91,11 @@ export default function CoachInvitesAdmin() {
         method: "POST", token,
         body: JSON.stringify({ ...draft, photo_public_id, years: draft.years ? Number(draft.years) : 0,
           sns_urls: draft.sns_urls.split("\n").map((value) => value.trim()).filter(Boolean),
-          desired_standard_price_yen: draft.desired_standard_price_yen ? Number(draft.desired_standard_price_yen) : null,
-          desired_premium_price_yen: draft.desired_premium_price_yen ? Number(draft.desired_premium_price_yen) : null }),
+          desired_standard_price_yen: standardPrice.yen,
+          desired_premium_price_yen: premiumPrice.yen }),
       });
       setIssued(data.invite.code); setInvites((current) => [data.invite, ...current]); setDraft(blank); setPhoto(null);
+      setCurrency(currencyForCountry(blank.country_code)); setCurrencyTouched(false);
     } catch (e) {
       const request = e as { fields?: Record<string, string> };
       if (request.fields) setFields(request.fields); else setError(apiErrorText(e, L("発行できませんでした")));
@@ -88,6 +110,18 @@ export default function CoachInvitesAdmin() {
     finally { setPending(false); }
   }
   const field = (name: string) => fields[name] ? <p className="text-xs text-red-400">{fields[name]}</p> : null;
+  // 外貨選択時の換算プレビュー（送信額と同じ換算関数）。
+  const preview = (name: PriceField) => {
+    if (currency === "JPY") return null;
+    const yen = previewYen(draft[name], currency);
+    return <p data-testid={`invite-price-preview-${name}`} className="mt-1 text-xs text-slate-300">{yen !== null ? <span className="mr-2 text-sm font-semibold text-white">≒ {formatYen(yen)}</span> : null}{priceRateNote(currency)}</p>;
+  };
+  const changeCountry = (value: string) => {
+    const code = value.toUpperCase();
+    setDraft({ ...draft, country_code: code });
+    if (!currencyTouched) setCurrency(currencyForCountry(code));
+  };
+  const priceInputMode = currency === "JPY" ? "numeric" : "decimal";
 
   return <div className="mx-auto max-w-lg space-y-6">
     <div><h1 className="text-2xl font-bold">{L("コーチ招待コード")}</h1><p className="mt-1 text-sm text-slate-200">{L("本人に渡す前に、コーチプロフィールを用意します。")}</p></div>
@@ -102,9 +136,10 @@ export default function CoachInvitesAdmin() {
       <label className="block text-sm">{L("指導歴の年数（任意）")}<Input inputMode="numeric" value={draft.years} onChange={(e) => setDraft({ ...draft, years: e.target.value })} />{field("years")}</label>
       <label className="block text-sm">{L("SNS・ホームページ")}<Textarea required rows={3} value={draft.sns_urls} onChange={(e) => setDraft({ ...draft, sns_urls: e.target.value })} />{field("sns_urls")}</label>
       <label className="block text-sm">{L("ひとこと")}<Input value={draft.hitokoto} maxLength={100} onChange={(e) => setDraft({ ...draft, hitokoto: e.target.value })} />{field("hitokoto")}</label>
-      <label className="block text-sm">{L("国コード")}<Input required value={draft.country_code} maxLength={2} onChange={(e) => setDraft({ ...draft, country_code: e.target.value.toUpperCase() })} />{field("country_code")}</label>
-      <label className="block text-sm">{L("希望価格スタンダード（円・任意）")}<Input inputMode="numeric" value={draft.desired_standard_price_yen} onChange={(e) => setDraft({ ...draft, desired_standard_price_yen: e.target.value })} />{field("desired_standard_price_yen")}</label>
-      <label className="block text-sm">{L("希望価格プレミアム（円・任意）")}<Input inputMode="numeric" value={draft.desired_premium_price_yen} onChange={(e) => setDraft({ ...draft, desired_premium_price_yen: e.target.value })} />{field("desired_premium_price_yen")}</label>
+      <label className="block text-sm">{L("国コード")}<Input required value={draft.country_code} maxLength={2} onChange={(e) => changeCountry(e.target.value)} />{field("country_code")}</label>
+      <label className="block text-sm">{L("希望価格の通貨")}<select value={currency} onChange={(e) => { setCurrency(e.target.value as PriceCurrency); setCurrencyTouched(true); }} className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400">{priceCurrencies.map((c) => <option key={c} value={c} className="text-slate-900">{priceCurrencyLabels[c]}</option>)}</select></label>
+      <label className="block text-sm">{L("希望価格スタンダード（任意）")}<Input inputMode={priceInputMode} value={draft.desired_standard_price_yen} onChange={(e) => setDraft({ ...draft, desired_standard_price_yen: e.target.value })} />{preview("desired_standard_price_yen")}{field("desired_standard_price_yen")}</label>
+      <label className="block text-sm">{L("希望価格プレミアム（任意）")}<Input inputMode={priceInputMode} value={draft.desired_premium_price_yen} onChange={(e) => setDraft({ ...draft, desired_premium_price_yen: e.target.value })} />{preview("desired_premium_price_yen")}{field("desired_premium_price_yen")}</label>
       <label className="block text-sm">{L("顔写真")}<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{field("photo_public_id")}</label>
       <Button type="submit" className="w-full" disabled={pending || !photo}>{L("招待コードを発行する")}</Button>
     </form>

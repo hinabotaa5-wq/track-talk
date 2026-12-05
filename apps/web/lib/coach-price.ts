@@ -1,6 +1,8 @@
+import { displayYenPerUsd } from "@/lib/format";
 import { L } from "@/lib/i18n";
 
-// コーチの価格申請制（本体 #1052）。金額は円のみ。下限500円、上限なし。
+// コーチの価格申請制（本体 #1052）。保存・申請は円のみ。下限500円、上限なし。
+// 入力画面だけ外貨（USD／GBP／CAD／AUD）でも入れられ、送信前に円へ換算する（本体 #1251）。
 
 export type CoachPricePlan = "standard" | "premium";
 
@@ -58,4 +60,96 @@ export function parseYenInput(raw: string): number | null {
   const v = raw.replace(/[,，円¥￥\s]/g, "").replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   if (v === "") return null;
   return /^\d+$/.test(v) ? Number(v) : NaN;
+}
+
+// ---- 外貨での入力（本体 #1251、運営者決定 2026-12-05 案B）----
+// 外貨で入力できるのは入力画面だけ。送信・保存・承認・課金・報酬は従来どおり円の整数のみで、
+// 換算は送信直前に Web 側で行い、換算後の円額を既存の price_yen／desired_*_price_yen に入れて送る。
+// 入力中のプレビューと送信額は同じ convertPriceToYen で計算する（不一致を作らない）。
+
+export type PriceCurrency = "JPY" | "USD" | "GBP" | "CAD" | "AUD";
+
+export const priceCurrencies: PriceCurrency[] = ["JPY", "USD", "GBP", "CAD", "AUD"];
+
+// 1単位あたりの円（固定レート）。USD は表示換算（本体 #1085）の displayYenPerUsd を単一の出典として参照する。
+// レートの変更はこの定数（USD は format.ts）を直す PR でのみ行い、外部 API からは取らない。
+// CAD は補足2（運営者決定 2026-12-05 12:10）で ¥115。
+export const yenPerGbp = 210;
+export const yenPerCad = 115;
+export const yenPerAud = 105;
+
+export const yenPerUnit: Record<PriceCurrency, number> = {
+  JPY: 1,
+  USD: displayYenPerUsd,
+  GBP: yenPerGbp,
+  CAD: yenPerCad,
+  AUD: yenPerAud,
+};
+
+export const priceCurrencyLabels: Record<PriceCurrency, string> = {
+  get JPY() { return L("円（JPY）"); },
+  get USD() { return L("ドル（USD）"); },
+  get GBP() { return L("ポンド（GBP）"); },
+  get CAD() { return L("カナダドル（CAD）"); },
+  get AUD() { return L("オーストラリアドル（AUD）"); },
+};
+
+// ラベルの「（円）」の差し替え用の短い通貨名。
+export const priceCurrencyUnits: Record<PriceCurrency, string> = {
+  get JPY() { return L("円"); },
+  get USD() { return L("ドル"); },
+  get GBP() { return L("ポンド"); },
+  get CAD() { return L("カナダドル"); },
+  get AUD() { return L("オーストラリアドル"); },
+};
+
+const currencySymbols: Record<Exclude<PriceCurrency, "JPY">, string> = { USD: "$", GBP: "£", CAD: "C$", AUD: "A$" };
+
+// 外貨額の入力を数値に直す。正規化は parseYenInput に揃え（全角数字・カンマ・空白）、全角の小数点も許す。
+// 小数は2桁まで。空欄は null、読めない値・負数・0・小数3桁以上は NaN（呼び出し側で入力エラーを出す）。
+export function parseForeignAmountInput(raw: string): number | null {
+  const v = raw
+    .replace(/[,，\s$＄£￡]/g, "")
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/．/g, ".");
+  if (v === "") return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(v)) return NaN;
+  const amount = Number(v);
+  return amount > 0 ? amount : NaN;
+}
+
+// 入力値を通貨に応じて読む。JPY は parseYenInput（整数のみ）、外貨は parseForeignAmountInput（小数2桁まで）。
+export function parsePriceInput(raw: string, currency: PriceCurrency): number | null {
+  return currency === "JPY" ? parseYenInput(raw) : parseForeignAmountInput(raw);
+}
+
+// 外貨額を円に換算する。円額 = 外貨額 × レート を1円単位で四捨五入（キリのいい額へのスナップはしない）。
+// 浮動小数の誤差を避けるため、セント単位の整数にしてから掛ける（例：2.38 × 210 = 499.8 → 500）。
+export function convertPriceToYen(amount: number, currency: PriceCurrency): number {
+  if (currency === "JPY") return Math.round(amount);
+  const cents = Math.round(amount * 100);
+  return Math.round((cents * yenPerUnit[currency]) / 100);
+}
+
+// 国コードから通貨セレクタの初期値を決める。対象外・不正値は JPY。
+export function currencyForCountry(countryCode: string): PriceCurrency {
+  switch ((countryCode ?? "").trim().toUpperCase()) {
+    case "US": return "USD";
+    case "GB": return "GBP";
+    case "CA": return "CAD";
+    case "AU": return "AUD";
+    default: return "JPY";
+  }
+}
+
+// 適用レートの注記（例：「換算レート ¥160 = $1（固定）」）。
+export function priceRateNote(currency: Exclude<PriceCurrency, "JPY">): string {
+  return L("換算レート ¥{v0} = {v1}1（固定）", { v0: yenPerUnit[currency], v1: currencySymbols[currency] });
+}
+
+// 入力中のプレビュー用：外貨で読める値なら換算後の円額、そうでなければ null（JPY は常に null＝プレビューを出さない）。
+export function previewYen(raw: string, currency: PriceCurrency): number | null {
+  if (currency === "JPY") return null;
+  const amount = parseForeignAmountInput(raw);
+  return amount === null || Number.isNaN(amount) ? null : convertPriceToYen(amount, currency);
 }

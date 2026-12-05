@@ -110,3 +110,113 @@ it("一覧では active_coach の招待に「現役コーチ」と表示の印�
   await render();
   expect(container.textContent).toContain("記録の表示：『現役コーチ』と表示");
 });
+
+// ---- 本体 #1251：希望価格の外貨入力（テスト項目12〜15、補足の JPY 小数）----
+function priceInputs() {
+  const form = container.querySelector("form")!;
+  const label = (text: string) => [...form.querySelectorAll("label")].find((l) => l.textContent?.startsWith(text))!;
+  return {
+    country: label("国コード").querySelector("input")!,
+    currency: label("希望価格の通貨").querySelector("select")!,
+    standard: label("希望価格スタンダード（任意）").querySelector("input")!,
+    premium: label("希望価格プレミアム（任意）").querySelector("input")!,
+    standardLabel: label("希望価格スタンダード（任意）"),
+    premiumLabel: label("希望価格プレミアム（任意）"),
+  };
+}
+async function choose(select: HTMLSelectElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+  await act(async () => { set.call(select, value); select.dispatchEvent(new Event("change", { bubbles: true })); });
+}
+function postedBody() {
+  const post = apiFetch.mock.calls.find(([path, options]) => path === "/v1/admin/coaching/invite-codes" && options?.method === "POST");
+  return post ? JSON.parse(post[1].body) : null;
+}
+async function submitAndSettle() {
+  await submit();
+  await act(async () => { await Promise.resolve(); });
+}
+
+it("通貨セレクタは1つで、未操作なら国コードに追随し、手で変えた後は追随しない（項目12）", async () => {
+  await render();
+  expect(container.querySelectorAll("form select")).toHaveLength(1);
+  expect(priceInputs().currency.value).toBe("JPY");
+  await type(priceInputs().country, "us");
+  expect(priceInputs().currency.value).toBe("USD");
+  await type(priceInputs().country, "GB");
+  expect(priceInputs().currency.value).toBe("GBP");
+  // 手で変えたら以後は追随しない。
+  await choose(priceInputs().currency, "AUD");
+  await type(priceInputs().country, "CA");
+  expect(priceInputs().currency.value).toBe("AUD");
+});
+
+it("国コードを変える前に通貨を手で変えた場合は追随しない（項目12）", async () => {
+  await render();
+  await choose(priceInputs().currency, "GBP");
+  await type(priceInputs().country, "US");
+  expect(priceInputs().currency.value).toBe("GBP");
+});
+
+it("USD でスタンダード 20・プレミアム空欄なら 3200／null で送り、各欄の下にプレビューが出る（項目13）", async () => {
+  await render();
+  await fillRequired(true);
+  await type(priceInputs().country, "US");
+  expect(priceInputs().standard.getAttribute("inputmode")).toBe("decimal");
+  await type(priceInputs().standard, "20");
+  expect(priceInputs().standardLabel.textContent).toContain("≒ 3,200円");
+  expect(priceInputs().standardLabel.textContent).toContain("換算レート ¥160 = $1（固定）");
+  expect(priceInputs().premiumLabel.textContent).toContain("換算レート ¥160 = $1（固定）");
+  expect(priceInputs().premiumLabel.textContent).not.toContain("≒");
+  await submitAndSettle();
+  expect(postedBody()).toMatchObject({ country_code: "US", desired_standard_price_yen: 3200, desired_premium_price_yen: null });
+  // 発行後はフォームとともに通貨も初期状態（JPY・未操作）に戻る。
+  expect(priceInputs().currency.value).toBe("JPY");
+  await type(priceInputs().country, "AU");
+  expect(priceInputs().currency.value).toBe("AUD");
+});
+
+it("JPY（初期状態）では円額をそのまま送り、プレビューは出ない（項目14）", async () => {
+  await render();
+  await fillRequired(true);
+  expect(priceInputs().standard.getAttribute("inputmode")).toBe("numeric");
+  await type(priceInputs().standard, "3000");
+  await type(priceInputs().premium, "20,000");
+  expect(container.textContent).not.toContain("換算レート");
+  await submitAndSettle();
+  expect(postedBody()).toMatchObject({ country_code: "JP", desired_standard_price_yen: 3000, desired_premium_price_yen: 20000 });
+});
+
+it("換算後 500円未満の欄があると送らずにその欄へエラーを出す（項目15）", async () => {
+  await render();
+  await fillRequired(true);
+  await choose(priceInputs().currency, "USD");
+  await type(priceInputs().standard, "20");
+  await type(priceInputs().premium, "3.12");
+  await submitAndSettle();
+  expect(postedBody()).toBeNull();
+  expect(priceInputs().premiumLabel.textContent).toContain("価格は500円以上で入力してください");
+  expect(priceInputs().standardLabel.textContent).not.toContain("価格は500円以上");
+});
+
+it("読めない入力（abc）は null で送らず、その欄にエラーを出す（項目15）", async () => {
+  await render();
+  await fillRequired(true);
+  await type(priceInputs().standard, "abc");
+  await submitAndSettle();
+  expect(postedBody()).toBeNull();
+  expect(priceInputs().standardLabel.textContent).toContain("金額を整数で入力してください");
+  await choose(priceInputs().currency, "GBP");
+  await submitAndSettle();
+  expect(postedBody()).toBeNull();
+  expect(priceInputs().standardLabel.textContent).toContain("金額を正しく入力してください");
+});
+
+it("JPY で 3200.5 は送らずにその欄へエラーを出す（補足）", async () => {
+  await render();
+  await fillRequired(true);
+  await type(priceInputs().standard, "3200.5");
+  await submitAndSettle();
+  expect(postedBody()).toBeNull();
+  expect(priceInputs().standardLabel.textContent).toContain("金額を整数で入力してください");
+});
