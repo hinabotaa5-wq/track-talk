@@ -340,6 +340,8 @@ type actionCountsView struct {
 	PlayerPersonalCount *int64 `json:"player_personal_count"`
 	PlayerSupportCount  *int64 `json:"player_support_count"`
 	PlayerTicketCount   *int64 `json:"player_ticket_count"`
+	// プレミアムの依頼の分（本体 #1267）。
+	PlayerPremiumCount *int64 `json:"player_premium_count"`
 }
 
 func actionSeed(t *testing.T, sql string, args ...any) {
@@ -627,11 +629,11 @@ func TestActionCountsNoCoachRowsAndAuth(t *testing.T) {
 	if code != http.StatusOK || got.PlayerCount == nil || got.CoachCount == nil || *got.PlayerCount != 1 || *got.CoachCount != 0 {
 		t.Fatalf("%d %+v", code, got)
 	}
-	// #1003 でタイル別の4キーが加わり6キー（player_count・coach_count の意味と値は不変）。
-	if len(raw) != 6 {
+	// #1003 でタイル別の4キーが加わり6キー、#1267 で player_premium_count が加わり7キー（既存キーの意味と値は不変）。
+	if len(raw) != 7 {
 		t.Fatalf("keys %v", raw)
 	}
-	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_ticket_count"} {
+	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_ticket_count", "player_premium_count"} {
 		v, ok := raw[k]
 		if !ok {
 			t.Fatalf("missing %s", k)
@@ -1011,4 +1013,89 @@ func TestCoachActionCountsScreenReads(t *testing.T) {
 			})
 		}
 	})
+}
+
+// ---- 本体 #1267：スタンダードとプレミアムのタイル別の件数 ----
+
+// 依頼の plan を書き換える（seedActionReview・circleReview は既定の standard で入る）。
+func seedActionReviewPlan(t *testing.T, id uuid.UUID, plan string) {
+	t.Helper()
+	actionSeed(t, `UPDATE review_requests SET plan=$2 WHERE id=$1`, id, plan)
+}
+
+// player_count と各タイルの件数をまとめて確かめ、合計の不変条件（one_time + premium が変更前の one_time）も見る。
+// prevOneTime は変更前の数え方での player_one_time_count。
+func wantPlayerTilesPremium(t *testing.T, h http.Handler, tok string, player, oneTime, premium, personal, support, ticket, prevOneTime int64) {
+	t.Helper()
+	code, got, _ := getActionCounts(t, h, tok)
+	if code != http.StatusOK || got.PlayerCount == nil || got.PlayerOneTimeCount == nil || got.PlayerPremiumCount == nil ||
+		got.PlayerPersonalCount == nil || got.PlayerSupportCount == nil || got.PlayerTicketCount == nil {
+		t.Fatalf("action-counts %d %+v", code, got)
+	}
+	gotAll := []int64{*got.PlayerCount, *got.PlayerOneTimeCount, *got.PlayerPremiumCount, *got.PlayerPersonalCount, *got.PlayerSupportCount, *got.PlayerTicketCount}
+	want := []int64{player, oneTime, premium, personal, support, ticket}
+	for i := range want {
+		if gotAll[i] != want[i] {
+			t.Fatalf("player/one_time/premium/personal/support/ticket=%v want %v", gotAll, want)
+		}
+	}
+	if *got.PlayerOneTimeCount+*got.PlayerPremiumCount != prevOneTime {
+		t.Fatalf("one_time+premium=%d, want previous one_time %d", *got.PlayerOneTimeCount+*got.PlayerPremiumCount, prevOneTime)
+	}
+}
+
+// 細目15＋17: 対応待ち（needs_info／awaiting_payment）の依頼は plan で分かれ、合計は変わらない。
+func TestPlayerTilesPremiumActionItems(t *testing.T) {
+	h := setup(t)
+	player, coach := uuid.New(), uuid.New()
+	tu := token(t, player)
+	circleReview(t, player, coach, "needs_info")
+	premium := circleReview(t, player, uuid.New(), "awaiting_payment")
+	seedActionReviewPlan(t, premium, "premium")
+	// 他のタイルの用事も1件ずつ置き、変わらないことを見る。
+	seedActionContract(t, player, coach, "accepted")
+	seedActionSupport(t, player, coach, "proposed")
+	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 0, 2)
+	// 数えない状態のプレミアムの依頼は増やさない。
+	done := circleReview(t, player, uuid.New(), "in_review")
+	seedActionReviewPlan(t, done, "premium")
+	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 0, 2)
+	// 他人のプレミアムの依頼は数えない。
+	someone := circleReview(t, uuid.New(), coach, "needs_info")
+	seedActionReviewPlan(t, someone, "premium")
+	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 0, 2)
+}
+
+// 細目16＋17: 未読通知は review_request_id で引けた依頼の plan で分かれ、引けない通知は one_time 側のまま。
+func TestPlayerTilesPremiumNotices(t *testing.T) {
+	h := setup(t)
+	player, coach := uuid.New(), uuid.New()
+	tu := token(t, player)
+	standard := circleReview(t, player, coach, "returned")
+	premium := circleReview(t, player, uuid.New(), "returned")
+	seedActionReviewPlan(t, premium, "premium")
+	circleNotice(t, player, "review_returned", "player", "", &standard)
+	circleNotice(t, player, "review_returned", "player", "", &premium)
+	wantPlayerTilesPremium(t, h, tu, 2, 1, 1, 0, 0, 0, 2)
+
+	// 依頼に紐づかない従来の one_time 通知（パスだけ）は、プレミアムの依頼のパスでも one_time 側。
+	circleNotice(t, player, "message", "player", "/coaching/requests/"+premium.String()+"#chat", nil)
+	circleNotice(t, player, "message", "player", "/coaching/requests", nil)
+	wantPlayerTilesPremium(t, h, tu, 4, 3, 1, 0, 0, 0, 4)
+
+	// 実在しない review_request_id の通知（外部キー検査を外して入れる）は plan を引けないので one_time 側。
+	missing := uuid.New()
+	circleNotice(t, player, "review_returned", "player", "", &missing)
+	wantPlayerTilesPremium(t, h, tu, 5, 4, 1, 0, 0, 0, 5)
+
+	// ほかのタイルの未読は変わらない。
+	circleNotice(t, player, "message", "player", "/me/coaching/tickets", nil)
+	wantPlayerTilesPremium(t, h, tu, 6, 4, 1, 0, 0, 1, 5)
+
+	// プレミアムの依頼詳細を開けばその未読だけ消える。
+	circleGet(t, h, tu, "/v1/coaching/requests/"+premium.String())
+	code, got, _ := getActionCounts(t, h, tu)
+	if code != http.StatusOK || got.PlayerPremiumCount == nil || *got.PlayerPremiumCount != 0 {
+		t.Fatalf("after reading premium request %d %+v", code, got)
+	}
 }

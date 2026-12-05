@@ -4,25 +4,35 @@ import { L } from "@/lib/i18n";
 import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { apiFetch } from "@/lib/api";
-import { BellRing, ClipboardCheck, Ticket, type LucideIcon } from "lucide-react";
+import { BellRing, ClipboardCheck, Crown, TicketPercent, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 // 選手用ページ。コーチ画面（/coach）に合わせ、タイルを並べたダッシュボード形式にする。
 // 運営者決定（2026-11-24、本体 #1003）：コーチ画面と同様に、行き先のタイルごとに件数バッジを付ける。
-// 件数は円ボタンと同じ GET /v1/me/coaching/action-counts のタイル別の4フィールド（player_count をタイルごとに分けたもの）で、
+// 件数は円ボタンと同じ GET /v1/me/coaching/action-counts のタイル別のフィールド（player_count をタイルごとに分けたもの）で、
 // ログイン中だけ、マウント時と画面の再表示時（visibilitychange で visible／focus／bfcache 復帰の pageshow）に取り直す。取得を待たずにタイルは出し、
 // 失敗したらバッジを出さないだけ。通知タイル（通知設定）にはバッジを付けない。ドット（オレンジ点）は選手側には付けない。
 // タイル内部の見た目（アイコン・ラベル・角丸・間隔）はコーチ画面と同じ `.coach-tiles` の CSS 規則に乗せて揃える。
 // コーチ画面の縦の余り配分（CoachTiles の ResizeObserver）は持ち込まない（#940）。
 // 継続プランは休眠させたので（本体 #1007）、「継続プラン」「無料相談」のタイルは出さない。件数の取得と CountKey はそのまま残す。
-type CountKey = "player_one_time_count" | "player_personal_count" | "player_support_count" | "player_ticket_count";
+// 運営者決定（2026-12-05、本体 #1267）：タイルは スタンダード／プレミアム／クーポン／通知 の4つ。プレミアムは依頼一覧の
+// ?plan=premium（プレミアムの依頼だけ）へ飛び、件数は player_premium_count。チケットは廃止済みなので旧チケットタイルは
+// クーポンタイルに置き換える（URL と件数 player_ticket_count はそのまま）。player_premium_count を返さない API
+// （デプロイ順の途中）では 0 扱いでバッジを出さないだけ。
+type CountKey =
+  | "player_one_time_count"
+  | "player_premium_count"
+  | "player_personal_count"
+  | "player_support_count"
+  | "player_ticket_count";
 type TileCounts = Partial<Record<CountKey, number>>;
 
 const tiles: { href: string; label: string; Icon: LucideIcon; countKey?: CountKey }[] = [
   { href: "/me/coaching/requests", label: "スタンダード", Icon: ClipboardCheck, countKey: "player_one_time_count" },
-  { href: "/me/coaching/tickets", label: "チケット", Icon: Ticket, countKey: "player_ticket_count" },
+  { href: "/me/coaching/requests?plan=premium", label: "プレミアム", Icon: Crown, countKey: "player_premium_count" },
+  { href: "/me/coaching/tickets", label: "クーポン", Icon: TicketPercent, countKey: "player_ticket_count" },
   { href: "/me/push", label: "通知", Icon: BellRing },
 ];
 
@@ -75,6 +85,7 @@ export function PlayerDashboard() {
             key: userKey,
             counts: {
               player_one_time_count: validCount(data?.player_one_time_count),
+              player_premium_count: validCount(data?.player_premium_count),
               player_personal_count: validCount(data?.player_personal_count),
               player_support_count: validCount(data?.player_support_count),
               player_ticket_count: validCount(data?.player_ticket_count),
