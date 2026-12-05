@@ -51,12 +51,6 @@ export function nextHomeFeedPath(sort: FeedSort, q: string, page: number, cursor
   return `${base}?${params}`;
 }
 
-export function savedFeedPath(q: string, page: number) {
-  const qs = new URLSearchParams({ page: String(page), per_page: "20" });
-  if (q) qs.set("q", q);
-  return `/v1/me/saves?${qs}`;
-}
-
 export function readFeed(path: string) {
   return cache.get(path)?.data;
 }
@@ -135,10 +129,6 @@ export function loadHomeFeed(path: string, retry = false): Promise<PostsPage> {
   if (pending) return retry ? pending.catch(run) : pending;
   if (!retry && isFeedFresh(path)) return Promise.resolve(readFeed(path)!);
   return run();
-}
-
-export function loadSavedFeed(path: string, token: string): Promise<PostsPage> {
-  return inflight.get(path) ?? start(path, () => apiFetch<PostsPage>(path, { token }));
 }
 
 export function prefetchHomeFeeds(q: string) {
