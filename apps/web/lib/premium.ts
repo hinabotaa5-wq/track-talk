@@ -21,7 +21,7 @@ export const maxPremiumVideos = 6;
 export const maxPremiumSectionChars = 2000;
 export const maxPremiumSummaryChars = 2000;
 
-// グループの入力の上限（テーマ名以外は任意）。意識・目的・見てほしいことは全グループ共通、タイム・風速はレース全体のグループの動画だけ（コンディションは本体 #1201 で入力をやめた。API の上限は休眠で残る）。
+// グループの入力の上限。意識・目的・見てほしいことは全グループ共通で必須（本体 #1269）、タイム・風速はレース全体のグループの動画だけ（コンディションは本体 #1201 で入力をやめた。API の上限は休眠で残る）。
 export const premiumGroupInputLimits = { title: 30, focus_note: 300 } as const;
 export const premiumVideoInputLimits = { race_time: 100, wind_speed: 50 } as const;
 
