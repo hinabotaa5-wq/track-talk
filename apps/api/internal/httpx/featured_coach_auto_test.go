@@ -87,6 +87,12 @@ func TestAutoFeatureOnApprovalFirstTurnsModeOn(t *testing.T) {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
 	wantFeatured(t, "first", id, rec, 1)
+	// 特集モードは ON になるが、公開エンドポイントに出るのは公開条件を満たすコーチだけ
+	// （§5-12・本体 #1289）。このコーチは受け取り口座の手続きがまだで、今は空のはず。
+	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 0 {
+		t.Fatalf("featured endpoint before payouts %v", ids)
+	}
+	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1`, id, "acct_"+id.String())
 	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 1 || ids[0] != id.String() {
 		t.Fatalf("featured endpoint %v", ids)
 	}
