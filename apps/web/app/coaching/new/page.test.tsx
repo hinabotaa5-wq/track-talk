@@ -669,16 +669,43 @@ it("チケット払いで確認画面へ進み、確定で use_tickets: true を
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
-// 未ログインでもフォームを開け、ログイン画面へは飛ばさない（本体 #1182 テスト1）。coach 指定はログインボタンの戻り先に残す（本体 #643）。
-// ゲスト表示の詳細は page.guest.test.tsx。
-it("未ログインでもログインへ飛ばさずフォームを出し、ログインの戻り先に coach 指定を残す（本体 #643・#1182）", async () => {
+it("未ログインならフォームを描画せず、coach 指定を保持してログインへ誘導する", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.auth.session = null;
   mocks.auth.token = null;
   await render();
+  expect(mocks.router.replace).toHaveBeenCalledWith("/login?next=%2Fcoaching%2Fnew%3Fcoach%3Dc1");
+  expect(container.querySelector("form")).toBeNull();
+  expect(mocks.api).not.toHaveBeenCalled();
+});
+
+it("認証判定中は読み込み表示だけを出し、未ログインと分かってからログインへ誘導する", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1&pay=coupon");
+  mocks.auth.session = null;
+  mocks.auth.token = null;
+  mocks.auth.loading = true;
+  await render();
   expect(mocks.router.replace).not.toHaveBeenCalled();
-  expect(container.querySelector("form")).not.toBeNull();
-  expect([...container.querySelectorAll("a")].find((a) => a.textContent === "ログイン／新規登録")?.getAttribute("href")).toBe("/login?next=%2Fcoaching%2Fnew%3Fcoach%3Dc1");
+  expect(container.querySelector("form")).toBeNull();
+  expect(container.querySelector('[role="status"][aria-busy="true"]')?.textContent).toContain("読み込み中...");
+  expect(mocks.api).not.toHaveBeenCalled();
+
+  mocks.auth.loading = false;
+  await render();
+  expect(mocks.router.replace).toHaveBeenCalledWith("/login?next=%2Fcoaching%2Fnew%3Fcoach%3Dc1%26pay%3Dcoupon");
+  expect(container.querySelector("form")).toBeNull();
+  expect(mocks.api).not.toHaveBeenCalled();
+});
+
+it("ログイン済みで入力しても端末に下書きを保存しない", async () => {
+  mocks.me = { demo: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  await render();
+  const input = container.querySelector<HTMLInputElement>('input[name="subject_description"]')!;
+  const description = "3レーン、青いユニフォーム";
+  await act(async () => fillSubject(description));
+  expect(input.value).toBe(description);
+  const storageKeys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+  expect(storageKeys.some((key) => key?.startsWith("review-request-draft:"))).toBe(false);
 });
 
 async function renderTicketConfirm(nextExpiry: { expires_at: string; available: number } | null) {

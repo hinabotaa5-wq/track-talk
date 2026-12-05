@@ -133,7 +133,6 @@ func TestPublicCoachDetailListClosedAllowsFeaturedOnly(t *testing.T) {
 		"/v1/coaches/" + other.String(),
 		"/v1/coaches/not-a-uuid",
 		"/v1/coaches/support-plan",
-		"/v1/coaching/nominees",
 	} {
 		rec := doJSON(t, closed, http.MethodGet, closedPath, "", nil)
 		if rec.Code != list.Code || !bytes.Equal(rec.Body.Bytes(), list.Body.Bytes()) || bytes.Contains(rec.Body.Bytes(), []byte(other.String())) {

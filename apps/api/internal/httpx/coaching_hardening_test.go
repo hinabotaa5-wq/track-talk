@@ -111,7 +111,7 @@ func TestEveryReviewCheckoutPathDisablesManagedPayments(t *testing.T) {
 }
 
 // 項目2：未認証では、申込みまわりの API はどれも 401 で、申込みは作られない。
-// 指名候補（nominees）と目安（estimate）は未ログインでも読める公開 GET になった（本体 #1182、guest_review_form_test.go）。
+// 指名候補（nominees）と目安（estimate）も認証が必要（本体 #1258）。
 func TestCoachingEndpointsRejectAnonymous(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripeConfig(t, func(c *config.Config) { c.ReviewRandomAssign = false })
@@ -130,6 +130,8 @@ func TestCoachingEndpointsRejectAnonymous(t *testing.T) {
 		{"GET", "/v1/me", nil},
 		{"GET", "/v1/coach/me", nil},
 		{"GET", "/v1/me/coaching", nil},
+		{"GET", "/v1/coaching/nominees?event=100m", nil},
+		{"GET", "/v1/coaching/estimate?tier=coach&event=100m", nil},
 		{"POST", "/v1/coaching/requests", map[string]any{}},
 		{"POST", "/v1/coaching/requests", map[string]any{"method": "card", "requested_coach_id": coach.String(), "event": "100m"}},
 		{"GET", "/v1/coaching/requests/" + root, nil},
@@ -165,6 +167,42 @@ func TestCoachListClosedIsNotFoundForEveryone(t *testing.T) {
 		if r := doJSON(t, h, http.MethodGet, "/v1/coaches", tok, nil); r.Code != http.StatusNotFound {
 			t.Fatalf("coaches token=%v %d %s", tok != "", r.Code, r.Body.String())
 		}
+	}
+}
+
+// 本体 #1258：コーチングのフラグは認証より先で、一覧のフラグは認証より後。
+func TestReviewFormEndpointFlagOrder(t *testing.T) {
+	const nominees = "/v1/coaching/nominees?event=100m"
+	const estimate = "/v1/coaching/estimate?tier=coach&event=100m"
+
+	for _, tc := range []struct {
+		name                string
+		coaching, coachList bool
+		anonymous, signedIn [2]int
+	}{
+		{"coaching disabled", false, true, [2]int{http.StatusNotFound, http.StatusNotFound}, [2]int{http.StatusNotFound, http.StatusNotFound}},
+		{"coach list disabled", true, false, [2]int{http.StatusUnauthorized, http.StatusUnauthorized}, [2]int{http.StatusNotFound, http.StatusOK}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := setupConfig(t, func(c *config.Config) {
+				c.CoachingEnabled = tc.coaching
+				c.CoachingCoachList = tc.coachList
+			})
+			requester := token(t, uuid.New())
+			if r := doJSON(t, h, http.MethodGet, "/v1/me", requester, nil); r.Code != http.StatusOK {
+				t.Fatalf("create requester profile: %d %s", r.Code, r.Body.String())
+			}
+			for i, path := range []string{nominees, estimate} {
+				for _, auth := range []struct {
+					token string
+					want  int
+				}{{"", tc.anonymous[i]}, {"not-a-jwt", tc.anonymous[i]}, {requester, tc.signedIn[i]}} {
+					if r := doJSON(t, h, http.MethodGet, path, auth.token, nil); r.Code != auth.want {
+						t.Errorf("GET %s: got %d, want %d (%s)", path, r.Code, auth.want, r.Body.String())
+					}
+				}
+			}
+		})
 	}
 }
 

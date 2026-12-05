@@ -79,9 +79,9 @@ fi
 # 2. コーチ一覧はフラグの状態どおり。
 expect_status "GET /v1/coaches（一覧 $EXPECT_COACH_LIST）" "$coaches_want" GET "$API_URL/v1/coaches"
 
-# 3. 申込フォームの指名候補と目安は未認証でも読める（本体 #1182）。指名候補は一覧のフラグに従う（閉じていれば 404）。
-expect_status "GET /v1/coaching/nominees（未認証・一覧 $EXPECT_COACH_LIST）" "$coaches_want" GET "$API_URL/v1/coaching/nominees?event=100m"
-expect_status "GET /v1/coaching/estimate（未認証）" 200 GET "$API_URL/v1/coaching/estimate?tier=coach&event=100m"
+# 3. コーチング有効時、申込フォームの指名候補と目安は未認証で 401（一覧フラグの設定を問わない）。
+expect_status "GET /v1/coaching/nominees（未認証）" 401 GET "$API_URL/v1/coaching/nominees?event=100m"
+expect_status "GET /v1/coaching/estimate（未認証）" 401 GET "$API_URL/v1/coaching/estimate?tier=coach&event=100m"
 #    作成・本人の情報・管理系は未認証で 401（申込みは作られない）。
 expect_status "POST /v1/coaching/requests（未認証・空の本文）" 401 POST "$API_URL/v1/coaching/requests" \
 	-H 'Content-Type: application/json' --data '{}'

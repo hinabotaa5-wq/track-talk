@@ -297,10 +297,6 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Get("/coaching/plans/{id}", s.getPublicCoachingPlan)
 			// 特集コーチの並び（本体 #1193）。Web が実行時に特集ページか一覧かを決めるために使う。認証は不要。
 			r.Get("/coaching/featured-coaches", s.listFeaturedCoaches)
-			// 申込フォームの候補コーチと料金・受付の目安は、未ログインでも読める（本体 #1182）。
-			// 返すのは公開コーチ一覧・詳細で既に出している範囲だけ。ログインしていれば本人を候補から外す。
-			r.Get("/coaching/estimate", s.reviewEstimate)
-			r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
 			// 保護者の同意のページ。ログインはいらず、リンクのトークンで本人を確かめる。
 			r.Get("/guardian/{token}", s.getGuardian)
 			r.Post("/guardian/{token}/consent", s.consentGuardian)
@@ -378,6 +374,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 				r.Post("/coaching/contracts/{id}/rating", s.rateCoachingContract)
 				r.Get("/me/coaching/contracts", s.listMyCoachingContracts)
 				// フォーム添削（利用者側）
+				r.Get("/coaching/estimate", s.reviewEstimate)
+				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
 				r.Post("/coaching/demo", s.joinCoachingDemo)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)
