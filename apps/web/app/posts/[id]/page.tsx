@@ -68,7 +68,8 @@ function postJsonLd(post: Post, comments: Comment[]) {
     text: snippet(post.body, 500) || post.title,
     datePublished: post.created_at,
     dateModified: post.updated_at,
-    author: { "@type": "Person", name: post.author_name || L("匿名") },
+    // ニックネームは常に非公開（本体 #1205）なので、投稿者は匿名で出す。
+    author: { "@type": "Person", name: L("匿名") },
     ...(post.thumbnail_url ? { image: post.thumbnail_url } : {}),
     interactionStatistic: [
       { "@type": "InteractionCounter", interactionType: "https://schema.org/LikeAction", userInteractionCount: post.like_count },

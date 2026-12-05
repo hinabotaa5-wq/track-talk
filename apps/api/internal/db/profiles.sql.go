@@ -74,40 +74,6 @@ func (q *Queries) GetProfileByID(ctx context.Context, id uuid.UUID) (Profile, er
 	return i, err
 }
 
-const updatePostMasterBadge = `-- name: UpdatePostMasterBadge :one
-UPDATE profiles
-SET post_master_badge_public = $2,
-    updated_at = now()
-WHERE id = $1
-RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, coaching_demo, post_master_badge_public, event, push_ever_subscribed, locale, birth_year
-`
-
-type UpdatePostMasterBadgeParams struct {
-	ID                    uuid.UUID `json:"id"`
-	PostMasterBadgePublic bool      `json:"post_master_badge_public"`
-}
-
-func (q *Queries) UpdatePostMasterBadge(ctx context.Context, arg UpdatePostMasterBadgeParams) (Profile, error) {
-	row := q.db.QueryRow(ctx, updatePostMasterBadge, arg.ID, arg.PostMasterBadgePublic)
-	var i Profile
-	err := row.Scan(
-		&i.ID,
-		&i.IsAdmin,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.Nickname,
-		&i.NicknamePublic,
-		&i.BirthMonth,
-		&i.CoachingDemo,
-		&i.PostMasterBadgePublic,
-		&i.Event,
-		&i.PushEverSubscribed,
-		&i.Locale,
-		&i.BirthYear,
-	)
-	return i, err
-}
-
 const updateProfile = `-- name: UpdateProfile :one
 UPDATE profiles
 SET nickname = $2,

@@ -57,7 +57,8 @@ func TestWriteSessionActivePasses(t *testing.T) {
 	h, f := setupFakeAuth(t, http.StatusOK, `{}`)
 	id := uuid.New()
 	tok := tokenWithSession(t, id, uuid.NewString())
-	rec := doJSON(t, h, http.MethodPatch, "/v1/me/badge", tok, map[string]any{"post_master_badge_public": false})
+	// 書き込みのプローブ。投稿マスターのバッジ（PATCH /v1/me/badge）は本体 #1205 で廃止したので、表示言語の変更を使う。
+	rec := doJSON(t, h, http.MethodPatch, "/v1/me/locale", tok, map[string]any{"locale": "en"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("write %d %s", rec.Code, rec.Body.String())
 	}
