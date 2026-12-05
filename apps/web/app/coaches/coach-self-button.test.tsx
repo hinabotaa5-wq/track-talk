@@ -144,7 +144,7 @@ it("件数の検証規則と aria-label は従来どおり（正の有限数だ�
   expect(badges()).toEqual([null, null]);
 });
 
-// 本体 #1252：特集ページだけ large 指定で 48px（size-12・アイコン size-6）にする。既定（コーチ一覧）は 44px（size-11・アイコン size-5）のまま。
+// 本体 #1252・#1274：特集ページだけ large 指定で 56px（size-14・アイコン size-7）にする。既定（コーチ一覧）は 44px（size-11・アイコン size-5）のまま。
 const tokens = (value: string | null | undefined) => (value ?? "").split(/\s+/).filter(Boolean);
 const circleRest = [
   "relative", "inline-flex", "shrink-0", "items-center", "justify-center", "rounded-full", "border", "border-white/25",
@@ -162,15 +162,15 @@ it("A1：プロパティなし（コーチ一覧の形）は 2リンクとも si
   for (const a of anchors()) {
     const circle = tokens(a.className);
     expect(circle).toContain("size-11");
-    expect(circle).not.toContain("size-12");
+    expect(circle).not.toContain("size-14");
     expect(circle).toEqual(expect.arrayContaining(circleRest));
     const icon = tokens(a.querySelector("svg")?.getAttribute("class"));
     expect(icon).toEqual(expect.arrayContaining(["size-5", "shrink-0", "text-blue-300"]));
-    expect(icon).not.toContain("size-6");
+    expect(icon).not.toContain("size-7");
   }
 });
 
-it("B1・B2・D1：large は 2リンクとも size-12 の円・size-6 のアイコンで、サイズ以外のクラスは既定形と同一・同一順序", async () => {
+it("B1・B2・D1：large は 2リンクとも size-14 の円・size-7 のアイコンで、サイズ以外のクラスは既定形と同一・同一順序", async () => {
   await render();
   const normal = anchors().map((a) => tokens(a.className));
   const normalIcons = anchors().map((a) => tokens(a.querySelector("svg")?.getAttribute("class")));
@@ -179,19 +179,19 @@ it("B1・B2・D1：large は 2リンクとも size-12 の円・size-6 のアイ�
   expect(large).toHaveLength(2);
   large.forEach((a, i) => {
     const circle = tokens(a.className);
-    expect(circle).toContain("size-12");
+    expect(circle).toContain("size-14");
     expect(circle).not.toContain("size-11");
     // サイズの1語だけが違い、ほかは同じ並び。
-    expect(circle.filter((c) => c !== "size-12")).toEqual(normal[i].filter((c) => c !== "size-11"));
-    // D1 (i)：固定幅・最小幅の追加指定は無い（大きさは size-12 と shrink-0 だけで決まる）。
+    expect(circle.filter((c) => c !== "size-14")).toEqual(normal[i].filter((c) => c !== "size-11"));
+    // D1 (i)：固定幅・最小幅の追加指定は無い（大きさは size-14 と shrink-0 だけで決まる）。
     expect(circle.filter((c) => /^(w-|h-|min-w-|max-w-|basis-|scale-)/.test(c))).toEqual([]);
     expect(a.getAttribute("style")).toBeNull();
     const icon = tokens(a.querySelector("svg")?.getAttribute("class"));
-    expect(icon).toContain("size-6");
+    expect(icon).toContain("size-7");
     expect(icon).not.toContain("size-5");
-    expect(icon.filter((c) => c !== "size-6")).toEqual(normalIcons[i].filter((c) => c !== "size-5"));
+    expect(icon.filter((c) => c !== "size-7")).toEqual(normalIcons[i].filter((c) => c !== "size-5"));
   });
-  // D1 (iii)：外側は gap-2（8px）のまま。合計幅は 48px×2＋8px＝104px。
+  // D1 (iii)：外側は gap-2（8px）のまま。合計幅は 56px×2＋8px＝120px。
   expect(tokens((container.firstElementChild as HTMLElement | null)?.className)).toEqual(["flex", "items-center", "gap-2"]);
 });
 

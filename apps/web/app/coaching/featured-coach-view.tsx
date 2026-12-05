@@ -116,13 +116,13 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
   return (
     <div className="mx-auto max-w-md space-y-6 pb-32">
       <ReferralBanner />
-      <div className="flex items-center justify-evenly gap-2">
-        {/* 見出し文だけを白いカードに入れ、幅は一番長い行にフィットさせる。改行は2行に固定する。カードとアイコンの左・間・右は均等に空ける（本体 #1239）。 */}
-        <p data-testid="featured-lead" className="app-card min-w-0 p-4 text-base font-bold">
+      <div className="flex items-center justify-evenly gap-2 -mt-2">
+        {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。 */}
+        <p data-testid="featured-lead" className="min-w-0 text-base font-bold">
           <span className="block">{L("フォームや練習内容を")}</span>
           <span className="block">{L("診断してもらおう！")}</span>
         </p>
-        {/* 特集ページの選手・コーチの円ボタンだけ 48px に大きくする。コーチ一覧は 44px のまま（本体 #1252）。 */}
+        {/* 特集ページの選手・コーチの円ボタンだけ 56px に大きくする。コーチ一覧は 44px のまま（本体 #1274）。 */}
         <CoachSelfButton large />
       </div>
       <FeaturedContent result={result} />

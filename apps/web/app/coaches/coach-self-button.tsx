@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api";
 
 // 一覧の右上に置く選手・コーチへの入口。運営者決定（2026-11-14／2026-11-17）で、ログイン状態・応募有無によらず常時出す。
 // 文字ボタン2つでは切り替えピルが窮屈になるため、両方ともアイコンだけの円ボタンにする。既定は 44px（size-11・アイコン size-5）で、コーチ一覧はこの形。
-// 運営者決定（2026-12-05、本体 #1252）：特集ページだけ large 指定で 48px（size-12・アイコン size-6）に大きくする。件数バッジ・遷移先・ラベルは両形とも同じ。
+// 運営者決定（2026-12-05、本体 #1274）：特集ページだけ large 指定で 56px（size-14・アイコン size-7）に大きくする。件数バッジ・遷移先・ラベルは両形とも同じ。
 // 未ログインで押した場合は遷移先（/player・/coach）側のガードでログイン画面へ出る。応募状態などの取得はしない。
 // 運営者決定（2026-11-17、本体 #891）：自分が対応しないと進まない用事があるときだけ、その件数を円の右上にバッジで出す。
 // 通知ベルの未読数とは別系統で、件数は GET /v1/me/coaching/action-counts（ログイン中だけ取得）。取得に失敗したらバッジを出さないだけ。
@@ -17,9 +17,9 @@ const circleButtonClassRest =
   "shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-slate-100 transition hover:border-blue-400/50 hover:bg-blue-500/15 active:scale-[0.98]";
 // 円の大きさだけを切り替える（本体 #1252）。サイズ以外のクラスは両形で同一・同一順序。
 const circleButtonClass = "relative inline-flex size-11 " + circleButtonClassRest;
-const circleButtonClassLarge = "relative inline-flex size-12 " + circleButtonClassRest;
+const circleButtonClassLarge = "relative inline-flex size-14 " + circleButtonClassRest;
 const iconClass = "size-5 shrink-0 text-blue-300";
-const iconClassLarge = "size-6 shrink-0 text-blue-300";
+const iconClassLarge = "size-7 shrink-0 text-blue-300";
 
 type ActionCounts = { player_count: number; coach_count: number };
 
