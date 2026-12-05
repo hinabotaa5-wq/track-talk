@@ -189,8 +189,13 @@ it("見出し文だけをカードに入れ、「フォームや練習内容を�
     expect(a).not.toBeNull();
     expect(el?.contains(a ?? null)).toBe(false);
     expect(row?.contains(a ?? null)).toBe(true);
-    // E1 (iii)：アイコンは現行どおり 44px（size-11）の円。
-    expect(a?.className).toContain("size-11");
+    // E1 (iii)：特集ページの円は 48px（size-12）、アイコンは 24px（size-6）。コーチ一覧の 44px（size-11）とは別（本体 #1252）。
+    const circle = (a?.className ?? "").split(/\s+/);
+    expect(circle).toContain("size-12");
+    expect(circle).not.toContain("size-11");
+    const svg = a?.querySelector("svg");
+    expect(svg?.getAttribute("class")?.split(/\s+/)).toContain("size-6");
+    expect(svg?.getAttribute("class")?.split(/\s+/)).not.toContain("size-5");
   }
   // B1：子要素は block の2行で、上から「フォームや練習内容を」「診断してもらおう！」。
   expect(leadLines()).toEqual(["フォームや練習内容を", "診断してもらおう！"]);
