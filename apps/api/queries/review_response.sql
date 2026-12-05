@@ -121,6 +121,7 @@ SELECT
     ranked.n::int AS nth,
     r.tier,
     r.event,
+    r.plan,
     rs.good_point,
     rs.fix_points,
     rs.drill,
@@ -129,6 +130,7 @@ SELECT
     rs.success_criteria,
     rs.next_video,
     rs.clarification,
+    rs.summary,
     rs.created_at,
     rs.hidden_at
 FROM (
