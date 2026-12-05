@@ -223,3 +223,18 @@ it("B3・B4: 訳が null（国内コーチ）のときは原文だけで、併�
   expect(container.textContent).toContain("よろしく");
   expect(container.textContent).toContain("お願いします");
 });
+
+// 本体 #1278 T7: サポート用の動画選択 select は表の統一形。
+it("サポート用の「回答する動画」select は統一形（rounded-md・glass）で bg-slate-900 を使わない", async () => {
+  apiFetch.mockImplementation(async (url: string) => {
+    if (url.endsWith("/support")) return { role: "coach", minor: false, calls: [], videos: [], usage: { video_submitted: 0, video_answered: 0, calls_reserved: 0, calls_completed: 0 }, total_units: 0, delivered_units: 0, fulfillment_state: "", refund_amount_yen: null, call_count: 0, call_minutes: 0, video_reviews: 0 };
+    return { messages: [], view_closed: false, view_until: null };
+  });
+  await render({ ...base, role: "coach", minor: false, fulfillment_version: 1 } as unknown as CoachingContract);
+  await act(async () => { await Promise.resolve(); });
+  const select = container.querySelector('select[aria-label="回答する動画"]')!;
+  expect(select).not.toBeNull();
+  expect(select.className).toContain("rounded-md");
+  expect(select.className).toContain("glass");
+  expect(select.className).not.toContain("bg-slate-900");
+});

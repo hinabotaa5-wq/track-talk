@@ -2,6 +2,8 @@
 
 import { PageLoading } from "@/components/page-loading";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { contractStatusLabel } from "@/lib/coaching-plan";
 import { formatDateTime, formatYen } from "@/lib/format";
@@ -47,9 +49,9 @@ export function SuspendToggle({
 
   return (
     <span className="inline-flex items-center gap-2">
-      <button type="button" disabled={pending} onClick={() => void run()} className={`text-sm underline ${suspend ? "text-red-300" : "text-blue-300"}`}>
+      <Button type="button" variant={suspend ? "danger" : "secondary"} disabled={pending} onClick={() => void run()} className="px-3 py-1.5 text-xs">
         {suspend ? "やりとりを止める" : "再開する"}
-      </button>
+      </Button>
       {error ? <span className="text-xs text-red-400">{error}</span> : null}
     </span>
   );
@@ -100,13 +102,13 @@ function RefundButtons({
 
   return (
     <span className="flex flex-wrap items-center gap-3">
-      <button type="button" disabled={pending} onClick={() => void refund("full")} className="text-sm text-red-300 underline">
+      <Button type="button" variant="danger" disabled={pending} onClick={() => void refund("full")} className="px-3 py-1.5 text-xs">
         全額を返金
-      </button>
+      </Button>
       {running || contract.fulfillment_version === 1 ? (
-        <button type="button" disabled={pending} onClick={() => void refund("remaining")} className="text-sm text-red-300 underline">
+        <Button type="button" variant="danger" disabled={pending} onClick={() => void refund("remaining")} className="px-3 py-1.5 text-xs">
           {contract.fulfillment_version === 1 ? "未提供分を返金・再試行" : "残りの日数分を返金"}
-        </button>
+        </Button>
       ) : null}
       {error ? <span className="text-xs text-red-400">{error}</span> : null}
     </span>
@@ -142,21 +144,21 @@ export function RetentionHoldForm({ token }: { token: string | null }) {
   }
 
   return (
-    <section className="space-y-2">
+    <section className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3">
       <h2 className="font-bold">動画とやりとりの保全</h2>
       <p className="text-xs text-slate-300">
         通報・紛争（チャージバックなど）の対応中に立て、対応を終えたら外してください。立っている間は動画ファイル（添削はやりとりの終わりから7日、継続プランは契約の終わりから30日で消す）を消さず、継続プランのやりとり欄は終わった後も閉じません。
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="保全の対象" value={target} onChange={(e) => setTarget(e.target.value as "review" | "contract")} className="rounded border border-white/25 bg-slate-900 p-2 text-sm">
+        <select aria-label="保全の対象" value={target} onChange={(e) => setTarget(e.target.value as "review" | "contract")} className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400">
           <option value="contract">継続プランの契約</option>
           <option value="review">スタンダードの依頼</option>
         </select>
-        <input aria-label="対象の ID" value={id} onChange={(e) => setId(e.target.value)} placeholder="ID" className="min-w-0 flex-1 rounded border border-white/25 bg-slate-900 p-2 text-sm" />
+        <Input aria-label="対象の ID" value={id} onChange={(e) => setId(e.target.value)} placeholder="ID" className="flex-1" />
       </div>
       <div className="flex gap-3">
-        <button type="button" disabled={pending} onClick={() => void run(true)} className="text-sm text-amber-200 underline">保全する</button>
-        <button type="button" disabled={pending} onClick={() => void run(false)} className="text-sm text-blue-300 underline">保全を外す</button>
+        <Button type="button" disabled={pending} onClick={() => void run(true)}>保全する</Button>
+        <Button type="button" variant="secondary" disabled={pending} onClick={() => void run(false)}>保全を外す</Button>
       </div>
       {message ? <p className="text-xs text-slate-200">{message}</p> : null}
     </section>
@@ -245,7 +247,7 @@ export function CoachingContractsAdmin({ token }: { token: string | null }) {
         {data.blocked_accounts.length === 0 ? <p className="text-sm text-slate-300">いまはありません</p> : null}
         <ul className="space-y-1">
           {data.blocked_accounts.map((b) => (
-            <li key={b.profile_id} className="flex items-center justify-between gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm">
+            <li key={b.profile_id} className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm">
               <span className="text-slate-100">{b.nickname ?? "名前なし"}</span>
               <span className="text-xs text-slate-300">
                 {b.blocked}回 · 最後 {formatDateTime(b.last_blocked_at)}

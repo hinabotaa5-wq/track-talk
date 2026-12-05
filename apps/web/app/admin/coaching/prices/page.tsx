@@ -83,7 +83,7 @@ export default function CoachPricesAdmin() {
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("申請はありません")}</p> : null}
       <ul className="space-y-3">
         {rows?.map((r) => (
-          <li key={r.id} className="space-y-1 rounded-xl border border-white/20 p-3 text-sm">
+          <li key={r.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
             <p className="font-semibold">
               {r.coach_name || L("名前なし")} · {coachPricePlanLabels[r.plan]} · {formatYen(r.price_yen)}
             </p>

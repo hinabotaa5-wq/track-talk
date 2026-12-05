@@ -83,7 +83,7 @@ function IdentityAdmin({ token }: { token: string }) {
     </div>}
     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
     {message && <p role="status" className="text-sm text-blue-300">{message}</p>}
-    {viewed && <section className="space-y-3 rounded-xl border border-white/20 p-3 text-sm">
+    {viewed && <section className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
       <dl className="space-y-1">
         <div><dt className="text-xs text-slate-300">氏名</dt><dd>{viewed.identity.legal_name}</dd></div>
         <div><dt className="text-xs text-slate-300">住所</dt><dd>{viewed.identity.address}</dd></div>
@@ -99,7 +99,7 @@ function IdentityAdmin({ token }: { token: string }) {
 
 export default function Page() {
   return <CoachingGate><main className="mx-auto max-w-md space-y-5">
-    <h1 className="text-xl font-bold">コーチの特商法の登録情報</h1>
+    <h1 className="text-2xl font-bold">コーチの特商法の登録情報</h1>
     <IdentitySession>{(token) => <IdentityAdmin token={token} />}</IdentitySession>
   </main></CoachingGate>;
 }

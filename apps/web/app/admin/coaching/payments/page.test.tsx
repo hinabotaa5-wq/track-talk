@@ -101,3 +101,32 @@ it("未成年の購入に印を付け、未成年の購入の返金の件数と�
  expect(container.textContent).toContain("累計：スタンダード 5件");
  expect(container.textContent).toContain("· 未成年の購入");
 });
+
+// 本体 #1278 T2: 見た目を表の共通デザインにそろえる。
+it("見出しは text-2xl、絞り込みは Input、支払い・監査の行は glass カードで状態はピル", async () => {
+ mocks.api.mockResolvedValue(data);
+ await act(async () => root.render(<Page />));
+ expect(container.querySelector("h1")!.className).toContain("text-2xl");
+ const form = container.querySelector("form")!;
+ expect(form.className).toContain("glass");
+ const filterInputs = Array.from(form.querySelectorAll("input")).filter(i => i.type !== "checkbox");
+ expect(filterInputs.length).toBe(2);
+ for (const input of filterInputs) {
+  expect(input.className).toContain("rounded-md");
+  expect(input.className).toContain("px-3");
+  expect(input.className).not.toContain("bg-transparent");
+ }
+ const reason = container.querySelector('input[maxlength="1000"]')!;
+ expect(reason.className).toContain("rounded-md");
+ const items = Array.from(container.querySelectorAll("li"));
+ const paymentRow = items.find(li => li.textContent?.includes("payment-1"))!;
+ const auditRow = items.find(li => li.textContent?.includes("支払い：older-payment"))!;
+ const adjustmentRow = items.find(li => li.textContent?.includes("相殺額"))!;
+ for (const row of [paymentRow, auditRow, adjustmentRow]) expect(row.className).toContain("glass");
+ for (const row of [paymentRow, auditRow]) {
+  const pill = Array.from(row.querySelectorAll("span")).find(s => s.className.includes("rounded-full"))!;
+  expect(pill).toBeDefined();
+  expect(pill.className).toContain("inline-flex");
+  expect(pill.textContent).not.toBe("");
+ }
+});

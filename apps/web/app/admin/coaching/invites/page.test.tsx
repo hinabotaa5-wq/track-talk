@@ -220,3 +220,15 @@ it("JPY で 3200.5 は送らずにその欄へエラーを出す（補足）", a
   expect(postedBody()).toBeNull();
   expect(priceInputs().standardLabel.textContent).toContain("金額を整数で入力してください");
 });
+
+// 本体 #1278 T6: 発行済みコードの行は glass カード、削除は danger の Button。
+it("発行済みコードの行は glass カードで、削除は danger の Button", async () => {
+  await render();
+  const li = [...container.querySelectorAll("li")].find((el) => el.textContent?.includes("EXISTCD1"))!;
+  expect(li.className).toContain("glass");
+  const remove = [...li.querySelectorAll("button")].find((b) => b.textContent === "削除")!;
+  expect(remove.className).toContain("bg-red-600");
+  expect(remove.className).toContain("rounded-full");
+  expect(remove.className).not.toContain("underline");
+  expect(remove.getAttribute("type")).toBe("button");
+});

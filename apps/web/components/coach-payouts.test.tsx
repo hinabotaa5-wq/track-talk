@@ -3,7 +3,7 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { CoachEarningsSection } from "./coach-payouts";
+import { CoachEarningsSection, PayoutsAdmin } from "./coach-payouts";
 
 const apiFetch = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", () => ({ apiFetch }));
@@ -124,6 +124,44 @@ it.each([
     }
   } finally {
     await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+// 本体 #1278 T11: 送金の管理画面だけ表の共通デザインにそろえ、コーチ本人側は変えない。
+it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード。コーチ本人側は現行のまま", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const payout = { id: "po-1", month: "2026-11", amount_yen: 5000, status: "paid", paid_at: "2026-12-15T00:00:00Z", coach_id: "c1", nickname: "合成コーチ", failure: null };
+  apiFetch.mockResolvedValue({ payments: true, coaches: [], payouts: [payout] });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<PayoutsAdmin token="admin" />));
+    const run = [...container.querySelectorAll("button")].find((b) => b.textContent === "前の月までの報酬を送金する")!;
+    expect(run.className).toContain("rounded-full");
+    expect(run.className).toContain("min-h-11");
+    expect(run.className).toContain("w-full");
+    expect(run.getAttribute("type")).toBe("button");
+    const li = [...container.querySelectorAll("li")].find((el) => el.textContent?.includes("合成コーチ"))!;
+    expect(li.className).toContain("glass");
+    expect(li.className).not.toContain("border-t");
+
+    apiFetch.mockResolvedValue({
+      payments: true, payouts_enabled: false, stripe_linked: false, this_month_yen: 0, unpaid_yen: 0,
+      review_share: 70, personal_fee: 25, min_payout_yen: 3000, payouts: [{ id: "po-2", month: "2026-11", amount_yen: 5000, status: "paid", paid_at: null }],
+      next_payout_date: null, next_payout_yen: null,
+    });
+    await act(async () => root.render(<CoachEarningsSection token="test" onReady={() => {}} />));
+    const onboard = [...container.querySelectorAll("button")].find((b) => b.textContent === "受け取り口座を登録する")!;
+    expect(onboard.className).toContain("rounded-md");
+    expect(onboard.className).not.toContain("rounded-full");
+    const coachLi = container.querySelector("li")!;
+    expect(coachLi.className).toContain("border-t");
+    expect(coachLi.className).not.toContain("glass");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
     vi.unstubAllGlobals();
   }
 });

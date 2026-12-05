@@ -56,7 +56,7 @@ export function SupportConsultForm({
   }
 
   const section = (title: string, children: React.ReactNode) => (
-    <fieldset className="space-y-4 rounded-xl border border-white/20 p-3"><legend className="px-1 text-sm font-bold">{title}</legend>{children}</fieldset>
+    <fieldset className="space-y-4 rounded-xl border border-white/20 glass bg-white/10 p-3"><legend className="px-1 text-sm font-bold">{title}</legend>{children}</fieldset>
   );
 
   return (

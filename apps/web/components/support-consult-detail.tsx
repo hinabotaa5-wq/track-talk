@@ -159,7 +159,7 @@ function ProposalForm({ consult, token, onChange }: { consult: SupportConsult; t
   }
   const fee = Number.isFinite(price) && price > 0 ? price - Math.floor((price * 25) / 100) : null;
   return (
-    <form className="space-y-3 rounded-xl border border-white/20 p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+    <form className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <h3 className="font-bold">{L("提案を出す")}</h3>
       <ContactNotice />
       {guard.warning}

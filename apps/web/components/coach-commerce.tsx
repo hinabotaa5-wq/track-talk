@@ -157,7 +157,7 @@ function CoachCommerceEditor({ token }: { token: string }) {
           void send(`/v1/coach/disclosures/${planID}`, { confirm: confirmed, identity_revision: data.identity_revision }, L("公開設定を保存しました"));
         }}>
           <p className="text-sm font-semibold">{L("ステップ3 プランの公開設定")}<StepChip>{step3Chip}</StepChip></p>
-          <label className="block">{L("表示を設定するプラン")}<select className="block rounded bg-slate-900 p-2" required value={planID} onChange={(e) => {
+          <label className="block">{L("表示を設定するプラン")}<select className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400" required value={planID} onChange={(e) => {
               setPlanID(e.target.value); setConfirmed(false);
             }}>
               <option value="">{L("プランを選択")}</option>

@@ -91,3 +91,12 @@ it("履歴キャッシュから戻ったら（pageshow persisted）申請一覧�
   expect(apiFetch).toHaveBeenCalledWith("/v1/admin/coaching/coach-offers", { token: "tok-a" });
   expect(container.textContent).toContain("新しいコーチ");
 });
+
+// 本体 #1278 T5: 申請行は glass カード。
+it("添削項目・見本動画の申請行は glass カードで描画する", async () => {
+  apiFetch.mockResolvedValue({ applications: [row("pending")] });
+  await act(async () => root.render(<AdminCoachOffers token="admin" />));
+  const li = container.querySelector('li[data-testid^="offer-application-"]')!;
+  expect(li.className).toContain("glass");
+  expect(li.className).toContain("bg-white/10");
+});

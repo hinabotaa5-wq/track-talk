@@ -5,6 +5,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { SuspendToggle } from "@/components/coaching-admin";
 import { ContractDetails, contractPeriod } from "@/components/coaching-contracts";
+import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { contractStatusLabel } from "@/lib/coaching-plan";
 import { formatDateTime } from "@/lib/format";
@@ -62,14 +63,14 @@ function OpenContract() {
         <p className="text-sm text-slate-200">
           通報の確認のために、この契約のやりとりを開きます。開いた人と日時は記録され、あとから消せません。確認に必要なときだけ開いてください。
         </p>
-        <button
+        <Button
           type="button"
           disabled={pending || !report}
           onClick={() => void open()}
-          className="min-h-11 w-full rounded-md bg-blue-600 px-4 text-sm font-semibold text-pure-white transition active:scale-[0.98] disabled:opacity-50"
+          className="min-h-11 w-full"
         >
           記録を残して開く
-        </button>
+        </Button>
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         <Link href="/admin" className="block text-center text-sm text-blue-300 underline">
           アプリ管理へ

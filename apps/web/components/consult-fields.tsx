@@ -60,4 +60,4 @@ export function MultiChoice({ label, choices, values, onChange, error }: { label
   );
 }
 
-export const selectClass = "rounded border border-white/25 bg-slate-900 p-2 text-sm";
+export const selectClass = "mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400";
