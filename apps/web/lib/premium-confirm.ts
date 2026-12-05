@@ -26,7 +26,7 @@ export function premiumConfirmRows({ priceYen, couponYen = 0, eventLabel, coachN
   const rows: ConfirmRow[] = [
     { label: L("内容"), value: content },
     { label: L("種目"), value: eventLabel },
-    ...(pb.trim() ? [{ label: L("PB（自己ベスト）"), value: pb.trim() }] : []),
+    ...(pb.trim() ? [{ label: L("自己ベスト"), value: pb.trim() }] : []),
     ...(goalTime.trim() ? [{ label: L("目標タイム"), value: goalTime.trim() }] : []),
     { label: L("グループごとの動画"), value: perGroup },
     // 動画ごとの「動画の中でどの選手か」（本体 #1175）。誤送信防止のため1本ずつ出す。

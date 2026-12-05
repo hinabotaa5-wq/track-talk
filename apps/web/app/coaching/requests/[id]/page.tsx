@@ -387,10 +387,10 @@ function ReviewRequestView() {
   );
 }
 
-// プレミアムの申込全体の入力（PB・目標タイム）。値のある項目だけ出す。
+// プレミアムの申込全体の入力（自己ベスト・目標タイム）。値のある項目だけ出す。
 function PremiumAthleteInfo({ request }: { request: ReviewRequest }) {
   const rows = [
-    { label: L("PB（自己ベスト）"), value: request.pb },
+    { label: L("自己ベスト"), value: request.pb },
     { label: L("目標タイム"), value: request.goal_time },
   ].filter((row): row is { label: string; value: string } => Boolean(row.value));
   if (rows.length === 0) return null;

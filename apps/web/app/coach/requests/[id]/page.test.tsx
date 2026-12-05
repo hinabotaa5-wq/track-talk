@@ -459,13 +459,23 @@ it("B5: 値のある選手情報だけが相談内容と並んで表示される
   await renderPage();
   const request = container.querySelector('section[aria-label="依頼内容"]')!;
   const info = request.querySelector('dl[aria-label="選手情報"]')!;
-  // 本体 #1093 W2：「意識していること」は値があるときだけ、選手情報の先頭に出る。
-  expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["意識していること", "PB（自己ベスト）", "風速"]);
-  expect([...info.querySelectorAll("dd")].map((d) => d.textContent)).toEqual(["接地で地面を押すこと", "11秒20（2025年）", "+1.2"]);
+  // 本体 #1201 T7：並びはフォームと同じ「自己ベスト → 風速 → 目標タイム → 意識していること」。値のある項目だけ出る。
+  expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["自己ベスト", "風速", "意識していること"]);
+  expect([...info.querySelectorAll("dd")].map((d) => d.textContent)).toEqual(["11秒20（2025年）", "+1.2", "接地で地面を押すこと"]);
   expect(request.textContent).toContain("スタートが遅いです");
   expect(questionHeadings()).not.toContain("相談内容");
   expect(request.textContent).not.toContain("目標タイム");
   expect(request.textContent).not.toContain("その時の体のコンディション");
+});
+
+// 本体 #1201 T7：コンディションは入力をやめたが、値のある既存依頼では従来どおり最後の行に出る。
+it("#1201 T7: 全項目のある既存依頼は（どの選手か）→自己ベスト→風速→目標タイム→意識していること→コンディションの順", async () => {
+  const legacy = { ...base, subject_description: "3レーン", focus_note: "接地で地面を押すこと", pb: "11秒20（2025年）", goal_time: "10秒台", wind_speed: "+1.2", body_condition: "前日に脚が張っていた" } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : legacy));
+  await renderPage();
+  const info = container.querySelector('section[aria-label="依頼内容"] dl[aria-label="選手情報"]')!;
+  expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["動画の中でどの選手か", "自己ベスト", "風速", "目標タイム", "意識していること", "その時の体のコンディション"]);
+  expect([...info.querySelectorAll("dd")].at(-1)?.textContent).toBe("前日に脚が張っていた");
 });
 
 it("B5: 選手情報が1つも無い依頼（過去の申込）は、選手情報の欄を出さない", async () => {
@@ -482,7 +492,7 @@ it("T9: 動画の中でどの選手かは選手情報の先頭行に出る", asy
   apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : withSubject));
   await renderPage();
   const info = container.querySelector('section[aria-label="依頼内容"] dl[aria-label="選手情報"]')!;
-  expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["動画の中でどの選手か", "意識していること", "PB（自己ベスト）"]);
+  expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["動画の中でどの選手か", "自己ベスト", "意識していること"]);
   expect(info.querySelector("dd")?.textContent).toBe("3レーン、青いユニフォーム");
 });
 

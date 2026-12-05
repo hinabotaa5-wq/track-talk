@@ -32,8 +32,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 // プレミアムの申込（本体 #1053、補足 7231984993・補足2 7231991592）。/coaching/new?plan=premium&coach=… で開く（コーチ一覧のプレミアムタブから）。
 // 動画をテーマごとのグループに分けて、合わせて1〜6本を送る。グループはテンプレ（レース全体／スタート／後半／練習／その他）から作り、
 // テーマ名は変えられる。グループ数・グループごとの本数に制限はない（練習の動画だけ・1グループに6本でもよい）。
-// 入力はすべて任意：PB・目標タイムは申込全体に1回、グループごとに「何を意識して取り組んでいるか・何が目的か」、
-// レース全体のグループの動画ごとに「この時のタイム・風速・その時の体のコンディション」。相談内容の自由記述は置かない。
+// 入力はすべて任意：自己ベスト・目標タイムは申込全体に1回、グループごとに「何を意識して取り組んでいるか・何が目的か」、
+// レース全体のグループの動画ごとに「この時のタイム・風速」（コンディションは本体 #1201 で入力をやめた）。相談内容の自由記述は置かない。
 // 価格はコーチのプレミアム価格（API の有効価格）。支払いはカード（クーポン併用可）。チケットは使えない。
 // 未成年の宣言・紹介ID・最終確認・カードの仮押さえはスタンダードと同じ流れ。
 
@@ -53,7 +53,6 @@ type DraftVideo = {
   subject_description: string;
   race_time: string;
   wind_speed: string;
-  body_condition: string;
   upload_status: VideoUploadStatus;
   upload_progress: CloudinaryUploadProgress;
   public_id: string | null;
@@ -80,14 +79,13 @@ type DraftGroup = {
   videos: DraftVideo[];
 };
 
-type VideoTextKey = "race_time" | "wind_speed" | "body_condition";
+type VideoTextKey = "race_time" | "wind_speed";
 
-// レース全体のグループの動画にだけ出す入力。
+// レース全体のグループの動画にだけ出す入力。「その時の体のコンディション」は本体 #1201 で入力をやめた（API・DB・既存表示は休眠で残す）。
 function raceInputs(): { key: VideoTextKey; label: string; placeholder: string; multiline?: boolean }[] {
   return [
     { key: "race_time", label: L("この時のタイム"), placeholder: L("例：11秒02") },
     { key: "wind_speed", label: L("風速"), placeholder: L("例：+1.2、向かい風で強い") },
-    { key: "body_condition", label: L("その時の体のコンディション"), placeholder: L("例：前日に脚が張っていた"), multiline: true },
   ];
 }
 
@@ -142,7 +140,7 @@ function groupBody(group: DraftGroup, publicIDs: string[]) {
     videos: group.videos.map((video, i) => ({
       video_public_id: publicIDs[i],
       subject_description: video.subject_description.trim(),
-      ...(group.kind === "race" ? { race_time: text(video.race_time), wind_speed: text(video.wind_speed), body_condition: text(video.body_condition) } : {}),
+      ...(group.kind === "race" ? { race_time: text(video.race_time), wind_speed: text(video.wind_speed) } : {}),
     })),
   };
 }
@@ -488,7 +486,7 @@ export function PremiumRequestForm() {
         return {
           ...group,
           videos: [...group.videos, {
-            key, file: picked, subject_description: inherited, race_time: "", wind_speed: "", body_condition: "",
+            key, file: picked, subject_description: inherited, race_time: "", wind_speed: "",
             upload_status: "idle",
             upload_progress: { loaded: 0, total: picked.size, percent: 0 },
             public_id: null,
@@ -679,7 +677,7 @@ export function PremiumRequestForm() {
           <legend className="font-semibold">{L("選手情報（任意）")}</legend>
           {guard.warning}
           <label className="block space-y-1">
-            <span className="block text-xs font-semibold text-slate-300">{L("PB（自己ベスト）")}</span>
+            <span className="block text-xs font-semibold text-slate-300">{L("自己ベスト")}</span>
             <Input name="pb" value={pb} onChange={(e) => { setPb(e.target.value); setContactField(null); }} placeholder={L("例：11秒20（2025年）")} maxLength={100} aria-invalid={contactField === "pb" || undefined} disabled={pending} />
             {contactField === "pb" ? contactError : null}
           </label>

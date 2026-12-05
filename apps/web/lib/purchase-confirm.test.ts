@@ -254,15 +254,18 @@ describe("reviewConfirmRows の申込内容の行（本体 #845）", () => {
     };
     const labelsOf = (rows: ReturnType<typeof reviewConfirmRows>) => rows.map((r) => r.label);
     const none = labelsOf(reviewConfirmRows(input));
-    for (const label of ["意識していること", "PB（自己ベスト）", "目標タイム", "風速", "その時の体のコンディション"]) expect(none).not.toContain(label);
+    for (const label of ["意識していること", "自己ベスト", "PB（自己ベスト）", "目標タイム", "風速", "その時の体のコンディション"]) expect(none).not.toContain(label);
     expect(labelsOf(reviewConfirmRows({ ...input, athleteInfo: { pb: " ", goal_time: "" } }))).toEqual(none);
-    const rows = reviewConfirmRows({ ...input, athleteInfo: { focus_note: "接地で地面を押すこと", pb: "11秒20", goal_time: "10秒台", wind_speed: "+1.2", body_condition: "脚が張っていた" } });
+    const rows = reviewConfirmRows({ ...input, athleteInfo: { focus_note: "接地で地面を押すこと", pb: "11秒20", goal_time: "10秒台", wind_speed: "+1.2" } });
     const labels = labelsOf(rows);
     const at = labels.indexOf("相談内容");
-    // 本体 #1093：「意識していること」は相談内容の直下・PB の上。複数行で出す。
-    expect(labels.slice(at, at + 6)).toEqual(["相談内容", "意識していること", "PB（自己ベスト）", "目標タイム", "風速", "その時の体のコンディション"]);
-    expect(rows.slice(at + 1, at + 6).map((r) => r.value)).toEqual(["接地で地面を押すこと", "11秒20", "10秒台", "+1.2", "脚が張っていた"]);
-    expect(rows[at + 1].multiline).toBe(true);
+    // 本体 #1201 T3：並びは「自己ベスト → 風速 → 目標タイム → 意識していること」。意識していることは複数行で出す。
+    expect(labels.slice(at, at + 5)).toEqual(["相談内容", "自己ベスト", "風速", "目標タイム", "意識していること"]);
+    expect(rows.slice(at + 1, at + 5).map((r) => r.value)).toEqual(["11秒20", "+1.2", "10秒台", "接地で地面を押すこと"]);
+    expect(rows.slice(at + 1, at + 5).map((r) => Boolean(r.multiline))).toEqual([false, false, false, true]);
+    // 本体 #1201：コンディションは入力をやめた。型の外の値が紛れ込んでも確認行には出さない。
+    const legacy = labelsOf(reviewConfirmRows({ ...input, athleteInfo: { pb: "11秒20", body_condition: "脚が張っていた" } as never }));
+    expect(legacy).not.toContain("その時の体のコンディション");
     const partial = labelsOf(reviewConfirmRows({ ...input, athleteInfo: { wind_speed: "+1.2" } }));
     expect(partial.slice(at, at + 2)).toEqual(["相談内容", "風速"]);
     expect(partial).toHaveLength(none.length + 1);
@@ -304,7 +307,7 @@ describe("reviewConfirmRows の「得られるもの」行（本体 #1086 W4、#
     const rows = reviewConfirmRows({ ...input, subjectDescription: "  3レーン、青いユニフォーム ", athleteInfo: { pb: "11秒20" } });
     const labels = rows.map((r) => r.label);
     const at = labels.indexOf("相談内容");
-    expect(labels.slice(at, at + 4)).toEqual(["相談内容", "動画の中でどの選手か", "PB（自己ベスト）", "動画"]);
+    expect(labels.slice(at, at + 4)).toEqual(["相談内容", "動画の中でどの選手か", "自己ベスト", "動画"]);
     expect(rows[at + 1].value).toBe("3レーン、青いユニフォーム");
     // 渡さない（プレミアムのお支払い行の流用）ときは出さない。
     expect(reviewConfirmRows(input).map((r) => r.label)).not.toContain("動画の中でどの選手か");

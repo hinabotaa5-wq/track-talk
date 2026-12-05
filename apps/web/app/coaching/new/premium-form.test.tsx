@@ -127,11 +127,22 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
   expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual(["アップロード完了"]);
   expect(groups()[0].querySelector('input[name="race_time"]')).not.toBeNull();
   expect(groups()[0].querySelector('input[name="wind_speed"]')).not.toBeNull();
-  expect(groups()[0].querySelector('textarea[name="body_condition"]')).not.toBeNull();
+  // 本体 #1201 T5：レース全体の動画の入力は「この時のタイム／風速」だけで、コンディションの欄は無い。
+  expect(groups()[0].querySelector('[name="body_condition"]')).toBeNull();
+  expect(groups()[0].textContent).not.toContain("コンディション");
   expect(groups()[1].querySelector('input[name="race_time"]')).toBeNull();
 });
 
 // 本体 #1178 T2：プレミアムも差し戻しがあり得る（API にプランの制限なし）ので、動画・グループの入力欄の下に同じ案内文を常時出す。
+// 本体 #1201 T5：選手情報（任意）のラベルは「自己ベスト」（「PB（自己ベスト）」表記はやめた）。
+it("#1201 T5: 選手情報のラベルは「自己ベスト」と「目標タイム」", async () => {
+  await render();
+  const info = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
+  expect(info.querySelector('input[name="pb"]')!.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト");
+  expect(info.textContent).toContain("目標タイム");
+  expect(container.textContent).not.toContain("PB（自己ベスト）");
+});
+
 it("T2: 内容確認の案内文を動画欄（グループ）の下、お支払いの上に常時出す", async () => {
   await render();
   const notice = container.querySelector('[data-testid="review-info-request-notice"]');
@@ -178,7 +189,7 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   expect(created[0].plan).toBe("premium");
   expect(created[0].videos).toBeUndefined();
   expect(created[0].groups).toEqual([
-    { kind: "race", title: "レース全体", focus_note: "後半の失速を減らしたい", videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン", race_time: "11秒02", wind_speed: null, body_condition: null }] },
+    { kind: "race", title: "レース全体", focus_note: "後半の失速を減らしたい", videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン", race_time: "11秒02", wind_speed: null }] },
     { kind: "practice", title: "ミニハードル", focus_note: "接地を体の真下に", videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }, { video_public_id: "coaching/v3", subject_description: "3レーン" }] },
   ]);
 });

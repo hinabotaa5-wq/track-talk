@@ -41,4 +41,13 @@ describe("premiumConfirmRows", () => {
     ]);
     expect(rows[at + 4].label).toBe("回答期限");
   });
+
+  // 本体 #1201 T6：PB 行のラベルは「自己ベスト」（「PB（自己ベスト）」表記はやめた）。
+  it("自己ベストの行は「自己ベスト」のラベルで、種目の直後に出す", () => {
+    const rows = premiumConfirmRows({ priceYen: 8000, eventLabel: "100m", pb: " 11秒20 ", goalTime: "", groups: [{ title: "レース全体", count: 1, subjects: ["3レーン"] }] });
+    const labels = rows.map((r) => r.label);
+    expect(labels.slice(labels.indexOf("種目"), labels.indexOf("種目") + 2)).toEqual(["種目", "自己ベスト"]);
+    expect(rows.find((r) => r.label === "自己ベスト")?.value).toBe("11秒20");
+    expect(labels).not.toContain("PB（自己ベスト）");
+  });
 });

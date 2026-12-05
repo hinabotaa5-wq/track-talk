@@ -15,20 +15,20 @@ function formatVideoSize(bytes: number): string {
 }
 
 // 申込で選手が任意で書ける選手情報（本体 #1013 補足）。並びは申込フォームと確認画面の順。
-// 「意識していること」（focus_note、本体 #1093）は動画そのものに関する情報なので、相談内容の直下・PB の上に置く。
-export const reviewAthleteInfoKeys = ["focus_note", "pb", "goal_time", "wind_speed", "body_condition"] as const;
+// 並びは運営者指定の「自己ベスト → 風速 → 目標タイム → 意識していること」（本体 #1201。#1093 の「PB の上」配置を置き換え）。
+// 「その時の体のコンディション」（body_condition）は #1201 で入力をやめた。API・DB の列と既存依頼の表示は残す（休眠）。
+export const reviewAthleteInfoKeys = ["pb", "wind_speed", "goal_time", "focus_note"] as const;
 // 複数行で書ける（確認画面でも改行を残す）項目。
-export const reviewAthleteInfoMultilineKeys: readonly ReviewAthleteInfoKey[] = ["focus_note", "body_condition"];
+export const reviewAthleteInfoMultilineKeys: readonly ReviewAthleteInfoKey[] = ["focus_note"];
 export type ReviewAthleteInfoKey = (typeof reviewAthleteInfoKeys)[number];
 export type ReviewAthleteInfo = Partial<Record<ReviewAthleteInfoKey, string>>;
 
 export function reviewAthleteInfoLabel(key: ReviewAthleteInfoKey): string {
   switch (key) {
     case "focus_note": return L("意識していること");
-    case "pb": return L("PB（自己ベスト）");
+    case "pb": return L("自己ベスト");
     case "goal_time": return L("目標タイム");
     case "wind_speed": return L("風速");
-    case "body_condition": return L("その時の体のコンディション");
   }
 }
 

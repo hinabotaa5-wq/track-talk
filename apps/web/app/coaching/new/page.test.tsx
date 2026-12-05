@@ -1502,8 +1502,10 @@ it("#959: 動画送信・取り込み・保存からStripe遷移まで確認画�
   } finally { vi.unstubAllGlobals(); }
 });
 
-// 本体 #1013 補足 B4: 申込フォームに任意4欄（PB・目標タイム・風速・その時の体のコンディション）が出て、
-// 入力した項目だけが確認画面の行と送信内容に入る。未入力の項目は確認行に出ず、送信内容では null。
+// 本体 #1013 補足 B4: 申込フォームに任意の選手情報欄が出て、入力した項目だけが確認画面の行と送信内容に入る。
+// 未入力の項目は確認行に出ず、送信内容では null。
+// 本体 #1201 T1・T2・T3：並びは「自己ベスト／風速／目標タイム／意識していること」。「PB（自己ベスト）」表記と
+// 「その時の体のコンディション」の欄は無く、送信内容に body_condition キーを含めない。
 it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内容に渡す（入力あり=%s）", async (filled) => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
@@ -1516,15 +1518,20 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   await render();
   const form = container.querySelector("form")!;
   const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
-  // 本体 #1093：「意識していること」（補助文つき）を相談内容の直下・PB の上に置く。
-  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["意識していること", "いま意識して取り組んでいること", "PB（自己ベスト）", "目標タイム", "風速", "その時の体のコンディション"]);
+  // 本体 #1201：「意識していること」（補助文つき）は最後尾に移っても補助文が付いたまま。
+  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト", "風速", "目標タイム", "意識していること", "いま意識して取り組んでいること"]);
+  expect(info.textContent).not.toContain("PB");
+  expect(info.textContent).not.toContain("コンディション");
+  expect(info.querySelector('[name="body_condition"]')).toBeNull();
   // 相談内容の下に置く。
   expectAfter(info, form.querySelector("#review-question"));
   const inputs = [...info.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")];
-  expect(inputs.map((i) => i.name)).toEqual(["focus_note", "pb", "goal_time", "wind_speed", "body_condition"]);
-  expect(inputs.map((i) => i.required)).toEqual([false, false, false, false, false]);
-  expect(inputs.map((i) => i.maxLength)).toEqual([300, 100, 100, 50, 300]);
-  expect(inputs[0].getAttribute("placeholder")).toBe("例：接地で地面を押すこと");
+  expect(inputs.map((i) => i.name)).toEqual(["pb", "wind_speed", "goal_time", "focus_note"]);
+  expect(inputs.map((i) => i.tagName)).toEqual(["INPUT", "INPUT", "INPUT", "TEXTAREA"]);
+  expect(inputs.map((i) => i.required)).toEqual([false, false, false, false]);
+  expect(inputs.map((i) => i.maxLength)).toEqual([100, 50, 100, 300]);
+  expect(inputs[0].getAttribute("placeholder")).toBe("例：11秒20（2025年）");
+  expect(inputs[3].getAttribute("placeholder")).toBe("例：接地で地面を押すこと");
   const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     await act(async () => {
       const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -1535,10 +1542,9 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   await setValue(form.querySelector("textarea")!, "大会前の練習について相談したいです");
   await setValue(form.querySelector<HTMLInputElement>('input[name="subject_description"]')!, "3レーン、青いユニフォーム");
   if (filled) {
-    await setValue(inputs[0], "接地で地面を押すこと");
-    await setValue(inputs[1], "11秒20（2025年）");
-    await setValue(inputs[3], "+1.2");
-    await setValue(inputs[4], "前日に脚が張っていた");
+    await setValue(inputs[0], "11秒20（2025年）");
+    await setValue(inputs[1], "+1.2");
+    await setValue(inputs[3], "接地で地面を押すこと");
   }
   // 申込の動画は必須（#1036）。
   await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
@@ -1548,25 +1554,25 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   const labels = [...confirm.querySelectorAll("dt")].map((d) => d.textContent);
   const at = labels.indexOf("相談内容");
   if (filled) {
-    expect(labels.slice(at, at + 6)).toEqual(["相談内容", "動画の中でどの選手か", "意識していること", "PB（自己ベスト）", "風速", "その時の体のコンディション"]);
+    expect(labels.slice(at, at + 5)).toEqual(["相談内容", "動画の中でどの選手か", "自己ベスト", "風速", "意識していること"]);
     const value = (label: string) => [...confirm.querySelectorAll("dt")].find((d) => d.textContent === label)!.nextElementSibling!.textContent;
     expect(value("意識していること")).toBe("接地で地面を押すこと");
-    expect(value("PB（自己ベスト）")).toBe("11秒20（2025年）");
+    expect(value("自己ベスト")).toBe("11秒20（2025年）");
     expect(value("風速")).toBe("+1.2");
-    expect(value("その時の体のコンディション")).toBe("前日に脚が張っていた");
   }
-  for (const label of filled ? ["目標タイム"] : ["意識していること", "PB（自己ベスト）", "目標タイム", "風速", "その時の体のコンディション"]) {
+  for (const label of filled ? ["目標タイム", "PB（自己ベスト）", "その時の体のコンディション"] : ["意識していること", "自己ベスト", "PB（自己ベスト）", "目標タイム", "風速", "その時の体のコンディション"]) {
     expect(labels).not.toContain(label);
   }
   await act(async () => confirm.querySelector("button")!.click());
   const request = mocks.api.mock.calls.find(([path]) => path === "/v1/coaching/requests")!;
   const body = JSON.parse(request[1].body);
   expect(body.question).toBe("大会前の練習について相談したいです");
-  expect({ focus_note: body.focus_note, pb: body.pb, goal_time: body.goal_time, wind_speed: body.wind_speed, body_condition: body.body_condition }).toEqual(
+  expect({ focus_note: body.focus_note, pb: body.pb, goal_time: body.goal_time, wind_speed: body.wind_speed }).toEqual(
     filled
-      ? { focus_note: "接地で地面を押すこと", pb: "11秒20（2025年）", goal_time: null, wind_speed: "+1.2", body_condition: "前日に脚が張っていた" }
-      : { focus_note: null, pb: null, goal_time: null, wind_speed: null, body_condition: null },
+      ? { focus_note: "接地で地面を押すこと", pb: "11秒20（2025年）", goal_time: null, wind_speed: "+1.2" }
+      : { focus_note: null, pb: null, goal_time: null, wind_speed: null },
   );
+  expect(body).not.toHaveProperty("body_condition");
   expect(body).not.toHaveProperty("goal_meet");
   expect(body).not.toHaveProperty("filming_context");
 });

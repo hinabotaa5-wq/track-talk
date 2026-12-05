@@ -343,11 +343,12 @@ function AthleteInfo({ request }: { request: CoachReviewRequest }) {
   const rows = [
     // 動画の中でどの選手か（本体 #1175）。動画そのものの特定情報なので、意識していることより上の先頭に出す。
     { label: L("動画の中でどの選手か"), value: request.subject_description },
-    // 意識していること（本体 #1093）。動画そのものに関する情報なので先頭に出す。
-    { label: L("意識していること"), value: request.focus_note },
-    { label: L("PB（自己ベスト）"), value: request.pb },
-    { label: L("目標タイム"), value: request.goal_time },
+    // 以降は申込フォームと同じ並び（本体 #1201）：自己ベスト → 風速 → 目標タイム → 意識していること。
+    { label: L("自己ベスト"), value: request.pb },
     { label: L("風速"), value: request.wind_speed },
+    { label: L("目標タイム"), value: request.goal_time },
+    { label: L("意識していること"), value: request.focus_note },
+    // その時の体のコンディション：#1201 で入力をやめた。値のある既存依頼でだけ、従来どおり最後に出す。
     { label: L("その時の体のコンディション"), value: request.body_condition },
   ].filter((row): row is { label: string; value: string } => Boolean(row.value));
   if (rows.length === 0) return null;

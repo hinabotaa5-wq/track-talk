@@ -21,9 +21,9 @@ export const maxPremiumVideos = 6;
 export const maxPremiumSectionChars = 2000;
 export const maxPremiumSummaryChars = 2000;
 
-// グループの入力の上限（テーマ名以外は任意）。意識・目的は全グループ共通、タイム・風速・コンディションはレース全体のグループの動画だけ。
+// グループの入力の上限（テーマ名以外は任意）。意識・目的は全グループ共通、タイム・風速はレース全体のグループの動画だけ（コンディションは本体 #1201 で入力をやめた。API の上限は休眠で残る）。
 export const premiumGroupInputLimits = { title: 30, focus_note: 300 } as const;
-export const premiumVideoInputLimits = { race_time: 100, wind_speed: 50, body_condition: 300 } as const;
+export const premiumVideoInputLimits = { race_time: 100, wind_speed: 50 } as const;
 
 // defaultGroupTitle は、テンプレを選んだときのテーマ名。同じ名前がもうあれば番号を付ける（返却の引用単位はテーマ名なので重ねない）。
 export function defaultGroupTitle(kind: PremiumKind, taken: string[]): string {
