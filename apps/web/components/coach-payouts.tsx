@@ -63,17 +63,24 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
   if (!data) return error ? <p className="text-sm text-red-400">{error}</p> : null;
   if (!data.payments) return null;
 
+  const usesWise = (data.country_code ?? "JP") !== "JP";
   const [year, month, day] = data.next_payout_date?.split("-") ?? [];
 
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
       <h2 className="font-bold">{L("報酬")}</h2>
-      {payoutAccountStatus(data) === "registered" ? (
+      {usesWise || payoutAccountStatus(data) === "registered" ? (
         <div className="space-y-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 p-3">
           <p>
-            <span className="inline-block rounded-full border border-emerald-300/50 bg-emerald-500/25 px-3 py-1 text-sm font-bold text-white">{L("● 受け取り口座: {registered}", { registered: payoutAccountStatusLabels.registered })}</span>
+            <span className="inline-block rounded-full border border-emerald-300/50 bg-emerald-500/25 px-3 py-1 text-sm font-bold text-white">
+              {usesWise ? L("● 受け取り方法: Wise（運営から送金）") : L("● 受け取り口座: {registered}", { registered: payoutAccountStatusLabels.registered })}
+            </span>
           </p>
-          <p className="text-sm text-white">{L("報酬は登録済みの口座に振り込まれます。")}</p>
+          <p className="text-sm text-white">
+            {usesWise
+              ? L("報酬は TrackTalk の運営が Wise で送金します。Stripe の口座登録は不要です。送金先の情報は運営から別途ご案内します。")
+              : L("報酬は登録済みの口座に振り込まれます。")}
+          </p>
         </div>
       ) : (
         <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3">
@@ -117,7 +124,9 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
         <p>{L("スタンダードの報酬は、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。返却した時に報酬が確定します。")}</p>
         <p>{L("プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。グループごとの回答とまとめを返却した時に報酬が確定します。")}</p>
         <p>{L("継続プランの受取額は、代金から手数料{personal_fee}%を差し引いた額です。プランの期間が終了した時に確定します。途中で返金して終了した場合は、その時点で確定します。", { personal_fee: data.personal_fee })}</p>
-        <p>{L("確定した報酬は月末で締め、翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。各締切時点の支払額が{v0}未満の場合は翌月以降に繰り越し、累積した支払額が{v0}以上となった締切月の翌月15日に支払います。コーチとの取引が終了した場合は、金額にかかわらず、終了月の翌月15日に未払額の全額を支払います。", { v0: formatYen(data.min_payout_yen) })}</p>
+        {!usesWise ? (
+          <p>{L("確定した報酬は月末で締め、翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。各締切時点の支払額が{v0}未満の場合は翌月以降に繰り越し、累積した支払額が{v0}以上となった締切月の翌月15日に支払います。コーチとの取引が終了した場合は、金額にかかわらず、終了月の翌月15日に未払額の全額を支払います。", { v0: formatYen(data.min_payout_yen) })}</p>
+        ) : null}
       </div>
       {data.payouts.length > 0 ? (
         <ul className="space-y-1 text-sm">

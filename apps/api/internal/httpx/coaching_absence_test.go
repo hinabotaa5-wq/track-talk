@@ -75,7 +75,12 @@ func TestAbsenceExtensionNeedsEveryonesExplicitConsent(t *testing.T) {
 	if code != http.StatusCreated || ab.Status != "declared" || ab.AbsentDays != 3 {
 		t.Fatalf("declare %d %s", code, body)
 	}
-	if want := original.Add(72 * time.Hour); !strings.HasPrefix(ab.ProposedEndsAt, want.UTC().Format("2006-01-02T15:04")) {
+	want := original.Add(72 * time.Hour)
+	proposed, err := time.Parse(time.RFC3339, ab.ProposedEndsAt)
+	if err != nil {
+		t.Fatalf("proposed %s parse: %v", ab.ProposedEndsAt, err)
+	}
+	if proposed.UTC().Format("2006-01-02T15:04") != want.UTC().Format("2006-01-02T15:04") {
 		t.Fatalf("proposed %s want %v", ab.ProposedEndsAt, want)
 	}
 	if ab.RefundEstimateYen != 8100 || ab.PriceYen != 9000 { // 開始から3日目（今日）で終えた場合: 9,000円×27/30

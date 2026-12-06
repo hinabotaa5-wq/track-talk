@@ -175,12 +175,13 @@ it("バッジは実件数と一致し、口座未登録の点は条件の時だ�
   await act(async () => root.render(<CoachDashboard />));
   expect(tileLabels()).toContain("対応中（1件）");
   expect(tileLabels()).toContain("報酬・口座（要確認）");
+  expect(container.querySelector('a[href="/coach/payouts"] span.bg-amber-400')).not.toBeNull();
   // 特商法・身元のタイルは出さない（本体 #1007）。
   expect(tileLabels().some((label) => label?.startsWith("特商法・身元"))).toBe(false);
 
-  // 口座が登録済みなら点を出さない。
+  // 海外コーチでも payouts_ready が true なら報酬タイルに注意の点を出さない（#1365 T7）。
   apiFetch.mockImplementation((path: string) => {
-    if (path === "/v1/coach/me") return Promise.resolve({ application: { ...application, payouts_ready: true } });
+    if (path === "/v1/coach/me") return Promise.resolve({ application: { ...application, country_code: "US", payouts_ready: true } });
     if (path === "/v1/coach/requests") return Promise.resolve({ offers: [], reviewing: [] });
     if (path === "/v1/coach/consultations") return Promise.resolve({ consultations: [] });
     if (path === "/v1/coach/contracts") return Promise.resolve({ contracts: [] });
@@ -188,7 +189,8 @@ it("バッジは実件数と一致し、口座未登録の点は条件の時だ�
     return Promise.reject(new Error(`unexpected ${path}`));
   });
   await renderFresh();
-  expect(tileLabels()).not.toContain("報酬・口座（要確認）");
+  expect(container.querySelector('a[href="/coach/payouts"]')?.getAttribute("aria-label")).toBe("報酬・口座");
+  expect(container.querySelector('a[href="/coach/payouts"] span.bg-amber-400')).toBeNull();
 
   // 取得失敗でも入口は壊れない。
   apiFetch.mockImplementation((path: string) => {

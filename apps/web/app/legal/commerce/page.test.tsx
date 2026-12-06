@@ -127,6 +127,27 @@ it("海外コーチ スタンダード（パイロット）の分を表示する
   expect(single).not.toContain("PayPay");
 });
 
+it("海外コーチ プレミアム（パイロット）の冒頭段落に未開始の注記を表示する", () => {
+  const page = document.createElement("template");
+  page.innerHTML = renderToStaticMarkup(<CommercePage />);
+  const premium = Array.from(page.content.querySelectorAll("p")).find((paragraph) =>
+    paragraph.textContent?.startsWith("運営者が販売する「海外コーチ プレミアム（パイロット）」についての表記です。"),
+  );
+  expect(premium?.textContent).toMatch(/このパイロットは、まだ始めていません。$/);
+});
+
+it("販売価格の行に海外パイロット2種の為替見直しの注記を独立した段落で表示する", () => {
+  const page = document.createElement("template");
+  page.innerHTML = renderToStaticMarkup(<CommercePage />);
+  const price = Array.from(page.content.querySelectorAll("dt")).find((term) =>
+    term.textContent === "販売価格",
+  );
+  const paragraphs = Array.from(price?.parentElement?.querySelectorAll("dd > p") ?? []);
+  expect(paragraphs.map((paragraph) => paragraph.textContent)).toContain(
+    "海外コーチ プレミアム（パイロット）と海外コーチ スタンダード（パイロット）の価格は、為替相場の変動により、見直すことがあります。",
+  );
+});
+
 // 本体 #1148：海外パイロットも申請制（運営者決定 2026-12-03）。固定額の表記が残っていない。
 it("海外パイロットの固定額（1件 20,000円・1回 10,000円）が残っていない（#1148）", () => {
   const html = renderToStaticMarkup(<CommercePage />);

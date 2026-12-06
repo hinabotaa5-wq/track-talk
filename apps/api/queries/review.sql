@@ -155,12 +155,13 @@ SELECT pg_advisory_xact_lock(hashtext('review_requester:' || sqlc.arg(requester_
 
 -- name: ListReviewNominees :many
 -- 動画添削で選べるコーチ。受付中で、担当種目・報酬口座の条件を満たす人。
+-- 海外コーチは運営が Wise で送金するため、Stripe の口座状態を条件にしない (本体 #1155)。
 -- 並びは人気や実績によらず日替わり(コーチの ID と今日の日付から決める)にし、全員が上に来る日が同じように回る。
 SELECT c.profile_id, COALESCE(NULLIF(c.name, ''),p.nickname, 'コーチ')::text AS nickname, c.events, c.years, c.best_record, c.achievements, c.photo_public_id
 FROM coach_profiles c JOIN profiles p ON p.id = c.profile_id
 WHERE c.status = 'approved'
   AND c.on_duty
-  AND (NOT sqlc.arg(payments)::boolean OR c.payouts_enabled)
+  AND (NOT sqlc.arg(payments)::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
   AND c.tier = sqlc.arg(tier)
   AND (sqlc.narg(requested_coach_id)::uuid IS NULL OR c.profile_id = sqlc.narg(requested_coach_id)::uuid)
   AND sqlc.arg(event)::text = ANY (c.events)

@@ -456,6 +456,7 @@ export type CoachEarning = {
 export type CoachEarnings = {
   // false のあいだは支払いなしのデモ版。
   payments: boolean;
+  country_code?: string;
   stripe_linked: boolean;
   payouts_enabled: boolean;
   review_share: number;
