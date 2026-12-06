@@ -1,7 +1,7 @@
 "use client";
 import { L, localizeJaDate } from "@/lib/i18n";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight, Globe, MessageCircle } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
@@ -33,7 +33,7 @@ const entries = [
   { href: "/competitions/major-hosts", get label() { return L("世界陸上・オリンピック"); }, icon: Globe },
 ];
 
-export function CompetitionsHome({ initialMajors = null }: { initialMajors?: DomesticMajor[] | null }) {
+export function CompetitionsHome({ initialMajors }: { initialMajors: Promise<DomesticMajor[] | null> }) {
   const sp = useSearchParams();
   const view: View = sp.get("view") === "international" ? "international" : "domestic";
   // 一度開いた一覧は消さずに隠しておき、行き来しても読み込み直さない。
@@ -94,7 +94,9 @@ export function CompetitionsHome({ initialMajors = null }: { initialMajors?: Dom
               transition={{ duration: 0.22, ease: "easeOut" }}
             >
               {item.id === "domestic" ? (
-                <DomesticSchedule initial={initialMajors} meets={meets} resources={resources} />
+                <Suspense fallback={<CompetitionLoadingFrame />}>
+                  <DomesticSchedule initial={initialMajors} meets={meets} resources={resources} />
+                </Suspense>
               ) : (
                 <InternationalSchedule meets={meets} resources={resources} />
               )}
@@ -106,8 +108,9 @@ export function CompetitionsHome({ initialMajors = null }: { initialMajors?: Dom
   );
 }
 
-function DomesticSchedule({ initial, meets, resources }: { initial: DomesticMajor[] | null; meets: MeetThread[]; resources: MeetResources[] }) {
-  const [majors, setMajors] = useState<DomesticMajor[] | null>(() => peekDomesticMajors() ?? initial);
+function DomesticSchedule({ initial, meets, resources }: { initial: Promise<DomesticMajor[] | null>; meets: MeetThread[]; resources: MeetResources[] }) {
+  const serverMajors = use(initial);
+  const [majors, setMajors] = useState<DomesticMajor[] | null>(() => peekDomesticMajors() ?? serverMajors);
   const [error, setError] = useState("");
 
   useEffect(() => {

@@ -215,6 +215,7 @@ export function BottomNav() {
               <li key={tab.id}>
                 <MainTabLink
                   pendingDelay={200}
+                  prefetch={tab.id === "competitions" ? true : undefined}
                   href={href}
                   onClick={(event) => guardedClick(event, href)}
                   className={`flex h-14 min-h-11 flex-col items-center justify-center gap-0.5 text-xs transition-colors duration-150 active:bg-slate-500/15 ${
