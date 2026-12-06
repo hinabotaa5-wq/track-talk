@@ -286,58 +286,6 @@ func (q *Queries) CreateTicketLot(ctx context.Context, arg CreateTicketLotParams
 	return err
 }
 
-const createTicketPurchase = `-- name: CreateTicketPurchase :one
-INSERT INTO coaching_ticket_purchases (id, owner_id, request_key, product_id, quantity, amount_yen, session_expires_at, return_path, referral_code)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, owner_id, request_key, product_id, quantity, amount_yen, status, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, return_path, paid_at, refunded_yen, created_at, wording_version, referral_code
-`
-
-type CreateTicketPurchaseParams struct {
-	ID               uuid.UUID  `json:"id"`
-	OwnerID          *uuid.UUID `json:"owner_id"`
-	RequestKey       uuid.UUID  `json:"request_key"`
-	ProductID        string     `json:"product_id"`
-	Quantity         int32      `json:"quantity"`
-	AmountYen        int32      `json:"amount_yen"`
-	SessionExpiresAt time.Time  `json:"session_expires_at"`
-	ReturnPath       string     `json:"return_path"`
-	ReferralCode     *string    `json:"referral_code"`
-}
-
-func (q *Queries) CreateTicketPurchase(ctx context.Context, arg CreateTicketPurchaseParams) (CoachingTicketPurchase, error) {
-	row := q.db.QueryRow(ctx, createTicketPurchase,
-		arg.ID,
-		arg.OwnerID,
-		arg.RequestKey,
-		arg.ProductID,
-		arg.Quantity,
-		arg.AmountYen,
-		arg.SessionExpiresAt,
-		arg.ReturnPath,
-		arg.ReferralCode,
-	)
-	var i CoachingTicketPurchase
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.RequestKey,
-		&i.ProductID,
-		&i.Quantity,
-		&i.AmountYen,
-		&i.Status,
-		&i.CheckoutSessionID,
-		&i.CheckoutUrl,
-		&i.SessionExpiresAt,
-		&i.PaymentIntentID,
-		&i.ReturnPath,
-		&i.PaidAt,
-		&i.RefundedYen,
-		&i.CreatedAt,
-		&i.WordingVersion,
-		&i.ReferralCode,
-	)
-	return i, err
-}
-
 const createTicketRefund = `-- name: CreateTicketRefund :one
 INSERT INTO coaching_ticket_refunds (id,purchase_id,quantity,amount_yen) VALUES ($1,$2,$3,$4) RETURNING id, purchase_id, quantity, amount_yen, status, stripe_refund_id, created_at, updated_at, post_expiry, manual_yen, manual_method, manual_paid_on, manual_completed_at
 `
@@ -507,63 +455,12 @@ func (q *Queries) GetTicketLot(ctx context.Context, id uuid.UUID) (CoachingTicke
 	return i, err
 }
 
-const getTicketProduct = `-- name: GetTicketProduct :one
-SELECT id, title, quantity, amount_yen, active FROM coaching_ticket_products WHERE id = $1 AND active
-`
-
-func (q *Queries) GetTicketProduct(ctx context.Context, id string) (CoachingTicketProduct, error) {
-	row := q.db.QueryRow(ctx, getTicketProduct, id)
-	var i CoachingTicketProduct
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Quantity,
-		&i.AmountYen,
-		&i.Active,
-	)
-	return i, err
-}
-
 const getTicketPurchase = `-- name: GetTicketPurchase :one
 SELECT id, owner_id, request_key, product_id, quantity, amount_yen, status, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, return_path, paid_at, refunded_yen, created_at, wording_version, referral_code FROM coaching_ticket_purchases WHERE id = $1
 `
 
 func (q *Queries) GetTicketPurchase(ctx context.Context, id uuid.UUID) (CoachingTicketPurchase, error) {
 	row := q.db.QueryRow(ctx, getTicketPurchase, id)
-	var i CoachingTicketPurchase
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.RequestKey,
-		&i.ProductID,
-		&i.Quantity,
-		&i.AmountYen,
-		&i.Status,
-		&i.CheckoutSessionID,
-		&i.CheckoutUrl,
-		&i.SessionExpiresAt,
-		&i.PaymentIntentID,
-		&i.ReturnPath,
-		&i.PaidAt,
-		&i.RefundedYen,
-		&i.CreatedAt,
-		&i.WordingVersion,
-		&i.ReferralCode,
-	)
-	return i, err
-}
-
-const getTicketPurchaseByKey = `-- name: GetTicketPurchaseByKey :one
-SELECT id, owner_id, request_key, product_id, quantity, amount_yen, status, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, return_path, paid_at, refunded_yen, created_at, wording_version, referral_code FROM coaching_ticket_purchases WHERE owner_id = $1 AND request_key = $2
-`
-
-type GetTicketPurchaseByKeyParams struct {
-	OwnerID    *uuid.UUID `json:"owner_id"`
-	RequestKey uuid.UUID  `json:"request_key"`
-}
-
-func (q *Queries) GetTicketPurchaseByKey(ctx context.Context, arg GetTicketPurchaseByKeyParams) (CoachingTicketPurchase, error) {
-	row := q.db.QueryRow(ctx, getTicketPurchaseByKey, arg.OwnerID, arg.RequestKey)
 	var i CoachingTicketPurchase
 	err := row.Scan(
 		&i.ID,
@@ -927,36 +824,6 @@ func (q *Queries) ListTicketLotsToRemind(ctx context.Context, days int32) ([]Lis
 	return items, nil
 }
 
-const listTicketProducts = `-- name: ListTicketProducts :many
-SELECT id, title, quantity, amount_yen, active FROM coaching_ticket_products WHERE active ORDER BY quantity
-`
-
-func (q *Queries) ListTicketProducts(ctx context.Context) ([]CoachingTicketProduct, error) {
-	rows, err := q.db.Query(ctx, listTicketProducts)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CoachingTicketProduct
-	for rows.Next() {
-		var i CoachingTicketProduct
-		if err := rows.Scan(
-			&i.ID,
-			&i.Title,
-			&i.Quantity,
-			&i.AmountYen,
-			&i.Active,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listTicketReservationsToRelease = `-- name: ListTicketReservationsToRelease :many
 SELECT t.id, t.owner_id, t.request_id, t.quantity, t.nominal_yen, t.share_percent, t.status, t.created_at, t.settled_at, t.consultation_id FROM coaching_ticket_reservations t LEFT JOIN review_requests r ON r.id = t.request_id
 WHERE t.status = 'reserved' AND t.consultation_id IS NULL AND (r.id IS NULL OR r.status = 'expired') ORDER BY t.created_at LIMIT 100
@@ -1308,22 +1175,6 @@ ON CONFLICT (review_request_id) DO NOTHING
 
 func (q *Queries) RecordTicketReviewEarnings(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, recordTicketReviewEarnings, id)
-	return err
-}
-
-const saveTicketCheckout = `-- name: SaveTicketCheckout :exec
-UPDATE coaching_ticket_purchases SET checkout_session_id = $2, checkout_url = $3
-WHERE id = $1 AND (checkout_session_id IS NULL OR checkout_session_id = $2)
-`
-
-type SaveTicketCheckoutParams struct {
-	ID                uuid.UUID `json:"id"`
-	CheckoutSessionID *string   `json:"checkout_session_id"`
-	CheckoutUrl       *string   `json:"checkout_url"`
-}
-
-func (q *Queries) SaveTicketCheckout(ctx context.Context, arg SaveTicketCheckoutParams) error {
-	_, err := q.db.Exec(ctx, saveTicketCheckout, arg.ID, arg.CheckoutSessionID, arg.CheckoutUrl)
 	return err
 }
 
