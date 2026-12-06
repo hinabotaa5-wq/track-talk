@@ -1,4 +1,5 @@
-import { apiFetch } from "./api";
+import { apiFetch, ApiRequestError } from "./api";
+import type { PublicCoach } from "./types";
 
 // 特集コーチの並び（本体 #1193）。指定の正本は API の DB で、GET /v1/coaching/featured-coaches が
 // featured_order 順のプロフィール ID を返す。並び順が特集ページのスライドの回転の基準
@@ -6,12 +7,57 @@ import { apiFetch } from "./api";
 // ページ内で何度呼ばれても取得は1回だけにする（モジュール単位で結果を共有する）。
 // 取得に失敗したら空の並びとして扱う。特集が0人なら /coaching は準備中表示になる。
 let cached: Promise<string[]> | null = null;
+let preloaded: Promise<{ ids: string[]; details: Promise<PublicCoach[] | null> } | null> | undefined;
+
+async function fetchFeaturedCoachIDs(): Promise<string[]> {
+  const data = await apiFetch<{ coach_ids: string[] }>("/v1/coaching/featured-coaches");
+  return Array.isArray(data.coach_ids) ? data.coach_ids : [];
+}
 
 export function loadFeaturedCoachIDs(): Promise<string[]> {
   if (!cached) {
-    cached = apiFetch<{ coach_ids: string[] }>("/v1/coaching/featured-coaches")
-      .then((d) => (Array.isArray(d.coach_ids) ? d.coach_ids : []))
-      .catch(() => []);
+    cached = (preloaded
+      ? preloaded.then((request) => request?.ids ?? fetchFeaturedCoachIDs())
+      : fetchFeaturedCoachIDs()
+    ).catch(() => []);
   }
   return cached;
+}
+
+// 公開されていない（404）コーチを除き、ほかの失敗は画面側に伝える。
+async function fetchFeaturedCoachDetails(ids: readonly string[]): Promise<PublicCoach[]> {
+  const coaches = await Promise.all(ids.map(async (id) => {
+    try {
+      return await apiFetch<PublicCoach>(`/v1/coaches/${encodeURIComponent(id)}`);
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 404) return null;
+      throw error;
+    }
+  }));
+  return coaches.filter((coach) => coach !== null);
+}
+
+// ログアウトの処理中に、遷移先で必要な公開データを取り始める。
+// 先読みは次の表示で使い切る。失敗時は通常の取得に戻す。
+export function preloadFeaturedCoachDetails(): () => void {
+  const request = (cached ?? fetchFeaturedCoachIDs())
+    .then((ids) => ({ ids, details: fetchFeaturedCoachDetails(ids).catch(() => null) }))
+    .catch(() => null);
+  preloaded = request;
+  return () => {
+    if (preloaded === request) preloaded = undefined;
+  };
+}
+
+export async function loadFeaturedCoachDetails(ids: readonly string[]): Promise<PublicCoach[]> {
+  const pending = preloaded;
+  preloaded = undefined;
+  if (pending) {
+    const request = await pending;
+    if (request && request.ids.length === ids.length && request.ids.every((id, i) => id === ids[i])) {
+      const coaches = await request.details;
+      if (coaches) return coaches;
+    }
+  }
+  return fetchFeaturedCoachDetails(ids);
 }

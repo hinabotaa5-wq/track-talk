@@ -109,6 +109,23 @@ it("アプリ内の確認からこの端末をログアウトしてホームへ�
   expect(mock.signOut).toHaveBeenCalledWith({ scope: "local" });
   expect(mock.replace).toHaveBeenCalledWith("/coaching");
 });
+it("公開の特集データをログアウト中に取り始め、端末の処理が完了してから遷移する", async () => {
+  flags.coaching = true;
+  mock.apiFetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/coaching/featured-coaches") return { coach_ids: ["featured"] };
+    return { id: path === "/v1/me" ? "user-1" : "featured" };
+  });
+  let finishSignOut!: (result: { error: null }) => void;
+  mock.signOut.mockImplementation(() => new Promise((resolve) => { finishSignOut = resolve; }));
+  await renderSignedIn();
+  await logout();
+
+  expect(mock.apiFetch).toHaveBeenCalledWith("/v1/coaches/featured");
+  expect(mock.replace).not.toHaveBeenCalled();
+
+  await act(async () => finishSignOut({ error: null }));
+  expect(mock.replace).toHaveBeenCalledWith("/coaching");
+});
 it("認証サーバーがエラーでも端末のセッションが消えていればホームへ戻る", async () => {
   mock.signOut.mockResolvedValue({ error: new Error("offline") });
   await renderSignedIn(); await logout();
