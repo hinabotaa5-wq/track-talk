@@ -21,7 +21,6 @@ const pushOutboxBatch = 100
 
 // last_result に残す名前。送信失敗・購読なし・プロバイダ受理を区別して追えるようにする。
 const (
-	pushOutboxSent           = "sent"
 	pushOutboxNoSubscription = "no_subscription"
 	pushOutboxGone           = "gone"
 	pushOutboxFailed         = "failed"

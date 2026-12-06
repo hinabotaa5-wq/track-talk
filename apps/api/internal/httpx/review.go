@@ -26,8 +26,7 @@ import (
 var reviewFocusOptions = []string{"start", "acceleration", "top-speed", "takeoff", "arm", "contact", "rhythm", "other"}
 
 const (
-	defaultDailyCap = 5
-	maxDailyCap     = 20
+	maxDailyCap = 20
 )
 
 // 招待コードに使う文字。読み違えやすい 0/O と 1/I は外す。

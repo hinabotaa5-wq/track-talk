@@ -19,13 +19,6 @@ func supportUnlimited(ct db.CoachingContract) bool {
 	return ct.VideoReviews != nil && *ct.VideoReviews == 0
 }
 
-// supportRemainingByDays は、動画が無制限の契約の未提供分。契約価格 ÷ 期間日数 × 未経過日数（円未満は切り捨て）。
-// 期間日数は、開始日〜目標大会の日（両端を含む・日本時間の日付）。開始日は実際に始まった日で、まだ始まっていなければ全額。
-// 返金を決める日（今日）は経過した日に数える。通話や動画の回数は数えない（返金の単位は期間で一本化）。
-func supportRemainingByDays(ct db.CoachingContract, now time.Time) int32 {
-	return supportUnprovidedAsOf(ct, supportDay(now))
-}
-
 func supportRemaining(ct db.CoachingContract, usage db.SupportUsageRow) int32 {
 	if supportUnlimited(ct) {
 		// 途中で終えた契約は終了の日、それ以外は今日を経過扱いにする。
