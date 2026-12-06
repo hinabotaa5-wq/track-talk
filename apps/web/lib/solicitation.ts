@@ -91,10 +91,6 @@ export function looksLikeContact(text: string): boolean {
   return contactPatterns.some((re) => re.test(folded)) || looksLikePhone(folded);
 }
 
-// 各入力欄の近くに常に出す注意文。
-export const contactNoticeText =
-  "TrackTalk の外の連絡手段（LINE・SNS など）へ誘うことや、連絡先の交換は規約で禁止されています。URL・メールアドレス・電話番号・SNS の ID は送れません。困ったときはやりとりから通報できます。";
-
 // コーチの添削回答で私的な誘導らしき言葉があるときの警告（本体 #1153）。
 export const coachResponseWarningText =
   "外で個別に連絡を取り合うように読める言葉が入っています。個人の連絡先の交換や、TrackTalk を通さない直接の取引は規約で禁止されています。問題がなければ、もう一度押すとそのまま送ります。";

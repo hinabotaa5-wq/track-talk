@@ -10,11 +10,6 @@
 
 export type Locale = "ja" | "en";
 
-// 言語設定の値を ja / en に正規化する。en 以外はすべて ja。
-export function parseLocale(value: unknown): Locale {
-  return value === "en" ? "en" : "ja";
-}
-
 // 表示言語の唯一の決め方：ブラウザ言語の自動判定（運営者決定 2026-11-13）。
 // ログイン状態・端末保存・プロフィール locale は表示言語に使わない。
 // 対応言語は ja / en のみ。en で始まる値（en, en-US, en-GB 等）だけ英語にし、それ以外は日本語。
@@ -462,15 +457,6 @@ export function translateTitle(title: string): string {
     .split("｜")
     .map((part) => titleParts.get(part) ?? L(part))
     .join(" | ");
-}
-
-// 文の途中に要素（強調した数字やリンク）を挟むときに、差し込み位置の前後の文言を返す。
-// 例：L("まであと {days} 日") を英語で "{days} days to go" にすると、語順が変わっても正しく並ぶ。
-export function splitAround(ja: string, slot: string): [string, string] {
-  const text = L(ja);
-  const marker = `{${slot}}`;
-  const index = text.indexOf(marker);
-  return index < 0 ? [text, ""] : [text.slice(0, index), text.slice(index + marker.length)];
 }
 
 // API が日本語で作った日付や範囲（「2026年11月10日」「9月11日〜19日」「25.0〜25.5cm」など）を、英語表示のときは数字の形にする。

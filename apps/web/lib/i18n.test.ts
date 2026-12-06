@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   detectBrowserLocale,
   mainTabLabel,
-  parseLocale,
   t,
 } from "./i18n";
 
@@ -22,17 +21,6 @@ function setBrowserLanguage(language: unknown, languages?: unknown) {
     Object.defineProperty(window.navigator, "languages", { value: languages, configurable: true });
   }
 }
-
-describe("parseLocale", () => {
-  it("en だけ en、ほかは ja", () => {
-    expect(parseLocale("en")).toBe("en");
-    expect(parseLocale("ja")).toBe("ja");
-    expect(parseLocale("")).toBe("ja");
-    expect(parseLocale("EN")).toBe("ja");
-    expect(parseLocale(undefined)).toBe("ja");
-    expect(parseLocale(null)).toBe("ja");
-  });
-});
 
 describe("t", () => {
   it("ja は日本語を返す", () => {

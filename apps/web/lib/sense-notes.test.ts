@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  groupSenseNotesByDay,
   senseCheer,
   senseDayLabel,
   senseJarLevel,
@@ -39,14 +38,6 @@ describe("sense notes", () => {
     { total: 5, days: 3, streak: 1, today: 2 },
   ])("drops the streak count on the first day ($total notes)", (stats) => {
     expect(senseCheer(stats)).toBe("また明日も書こう！");
-  });
-
-  it("groups notes by day keeping the order", () => {
-    const groups = groupSenseNotesByDay([note("a", "2026-10-16"), note("b", "2026-10-16"), note("c", "2026-10-14")]);
-    expect(groups.map((g) => [g.day, g.notes.map((n) => n.id)])).toEqual([
-      ["2026-10-16", ["a", "b"]],
-      ["2026-10-14", ["c"]],
-    ]);
   });
 
   it("labels days with the weekday and the year only for other years", () => {

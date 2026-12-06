@@ -2364,7 +2364,6 @@ export const en: Readonly<Record<string, string>> = {
   "沖縄県": "Okinawa",
   "青森県": "Aomori",
   "岩手県": "Iwate",
-  "{name}陸協の競技会一覧": "{name} Athletics Association meet list",
   "宮城県": "Miyagi",
   "秋田県": "Akita",
   "レビューなし": "No reviews",

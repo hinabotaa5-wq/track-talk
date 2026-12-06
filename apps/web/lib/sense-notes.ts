@@ -58,17 +58,6 @@ export function sortSenseNotes(notes: SenseNote[]) {
   return [...notes].sort((a, b) => b.day.localeCompare(a.day) || b.created_at.localeCompare(a.created_at));
 }
 
-// 一覧を日ごとにまとめる。notes は新しい順のまま渡す。
-export function groupSenseNotesByDay(notes: SenseNote[]) {
-  const groups: { day: string; notes: SenseNote[] }[] = [];
-  for (const note of notes) {
-    const last = groups[groups.length - 1];
-    if (last && last.day === note.day) last.notes.push(note);
-    else groups.push({ day: note.day, notes: [note] });
-  }
-  return groups;
-}
-
 // "2026-10-16" を "10月16日(金)" にする。年が今年でなければ年も付ける。
 export function senseDayLabel(day: string, now = new Date()) {
   const [y, m, d] = day.split("-").map(Number);
