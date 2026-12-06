@@ -32,52 +32,6 @@ var contactPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(\bline\b|ライン|らいん)\s*(id|ｉｄ)`),
 }
 
-// 外部の連絡手段への誘導に使われやすい言葉。送信は止めず、画面で送る前に警告する（Web の lib/solicitation.ts と同じ並び）。
-var solicitationPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\bline\b|らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)|instagram|\binsta\b|インスタ|twitter|ツイッター|tiktok|ティックトック|discord|ディスコード|カカオ|kakao|facebook|フェイスブック|threads|スレッズ`),
-	regexp.MustCompile(`(?i)\bDM\b|ＤＭ|メアド|メールアドレス|電話番号|連絡先|直接(連絡|やりとり|やり取り|取引|指導|会)|個人レッスン|個別(レッスン|指導|に連絡)|(外|ほか|他)で(やりとり|やり取り|連絡|会)`),
-}
-
-// looksLikeSolicitation は、外部の連絡手段への誘導に使われやすい言葉があれば true を返す（警告だけで、送信は止めない）。
-func looksLikeSolicitation(s string) bool {
-	folded := normalizeForContact(s)
-	for _, re := range solicitationPatterns {
-		if re.MatchString(folded) {
-			return true
-		}
-	}
-	return false
-}
-
-// コーチの添削回答（スタンダード／プレミアム）用の分類（本体 #1153、2026-12-03 運営者決定）。
-// 自分のレッスン・コースや、公開している SNS・ホームページへの案内（個人レッスン・個別指導・SNS 名の言及）は警告しない。
-// 個別に連絡を取り合う私的な誘導だけを警告の対象にする（Web の lib/solicitation.ts の privatePatterns と同じ並び）。
-// SNS で連絡は、助詞の違い（まで・にて・と）や間に短い語を挟む言い換え、SNS での相談・質問も拾う（本体 #1160）。
-// 連絡先そのもの（looksLikeContact）は別に送信不可のまま。
-var privateSolicitationPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)`),
-	// 英語の "line" は、アプリの LINE を指す文脈があるときだけ拾う（本体 #1291）。
-	// 陸上の通常文（a straight line / finish line 等）では警告しない。大文字の LINE はアプリ名として書かれた形。
-	regexp.MustCompile(`\bLINE\b`),
-	regexp.MustCompile(`(?i)\bline\b\s*(で|の|に|へ|から|まで|と|を|は|も|交換|追加|教えて|ください)`),
-	regexp.MustCompile(`(?i)\b(on|via|through|over)\s+line\b|\bline\s+(app|account)\b`),
-	regexp.MustCompile(`(?i)\bDM\b|ＤＭ|メアド|メールアドレス|電話番号|連絡先|直接(連絡|やりとり|やり取り|取引|指導|会)|個別に連絡|(外|ほか|他)で(やりとり|やり取り|連絡|会)`),
-	regexp.MustCompile(`(?i)(instagram|\binsta\b|インスタ|twitter|ツイッター|tiktok|ティックトック|discord|ディスコード|カカオ|kakao|facebook|フェイスブック|threads|スレッズ)\s*(の|で|にて|に|から|へ|まで|と)?[^。、\n]{0,6}?(連絡|メッセージ|メッセ|やりとり|やり取り|話そ|話し|相互フォロー|フォロー返し|つなが|相談|質問)`),
-	// 同じ文（。・改行まで）の中に SNS 名と相談・質問がある形。公開投稿の説明でも警告することがあるが、迷う表現は警告側に倒す（本体 #1160）。
-	regexp.MustCompile(`(?i)(instagram|\binsta\b|インスタ|twitter|ツイッター|tiktok|ティックトック|discord|ディスコード|カカオ|kakao|facebook|フェイスブック|threads|スレッズ)[^。\n]*(相談|質問)`),
-}
-
-// looksLikePrivateSolicitation は、コーチの添削回答に私的な誘導らしき言葉があれば true を返す（警告だけで、送信は止めない）。
-func looksLikePrivateSolicitation(s string) bool {
-	folded := normalizeForContact(s)
-	for _, re := range privateSolicitationPatterns {
-		if re.MatchString(folded) {
-			return true
-		}
-	}
-	return false
-}
-
 // looksLikeContact は、文章に連絡先らしき文字列があれば true を返す。
 func looksLikeContact(s string) bool {
 	folded := normalizeForContact(s)
