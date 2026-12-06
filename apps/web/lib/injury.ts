@@ -117,16 +117,6 @@ export function injuryProgressMedianText(stage: InjuryProgressStage, minSample: 
   return stage.median_days === 0 ? L("当日") : L("{median_days}日", { median_days: stage.median_days });
 }
 
-// 同じ部位のケガが複数あるとき、その部位名と件数を返す（再発の振り返り用）。
-export function injuryRepeatedParts(items: { body_part: string; body_part_label: string }[]) {
-  const counts = new Map<string, { label: string; count: number }>();
-  for (const item of items) {
-    const current = counts.get(item.body_part);
-    counts.set(item.body_part, { label: L(item.body_part_label), count: (current?.count ?? 0) + 1 });
-  }
-  return [...counts.values()].filter((item) => item.count >= 2);
-}
-
 export function injuryBodyPartLabel(code: string) {
   return injuryBodyParts.find((item) => item.value === code)?.label ?? code;
 }

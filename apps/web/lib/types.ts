@@ -1048,13 +1048,6 @@ export type PublicCoach = {
   demo_videos?: import("./coach-offer").CoachDemoVideo[];
 };
 
-// コーチが受けた★の件数と平均。paused は、評価が低くて依頼が回ってこない状態。
-export type CoachRatingSummary = {
-  count: number;
-  average: number;
-  paused: boolean;
-};
-
 // 返答と一緒に利用者へ見せるコーチのプロフィール。
 export type ReviewCoach = {
   id?: string;

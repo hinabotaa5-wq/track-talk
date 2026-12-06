@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canPostInStage, injuryCelebrationKey, injuryFaceHue, injuryFaceInitial, injuryFaceOverflow, shouldCelebrate, isCurrentInjuryStage, emptyInjuryJoinAnswers, injuryGroupPath, injuryJoinPayload, injuryJoinStepError, injuryJoinStepsFor, jstToday, togglePreChange,
-  toggleHindsight, sortInjuryGroups, injuryHistoryStageText, injuryRepeatedParts, injuryStageStatText, injuryTypicalStages, isInjuryBodyPart, isInjuryStage, emptyInjuryStageChangeAnswers, injuryStageChangeError, injuryStageChangeStepError, injuryStageChangePayload, toggleInjuryAction, injuryGroupDescriptions, injuryGroupTitle, injuryPercent, injuryRecoveryRangeText, injuryBodyParts, injuryPartFigures, injuryPartFigure, injuryGroupsByRegion, defaultInjuryRegion, type InjuryGroupMember } from "./injury";
+  toggleHindsight, sortInjuryGroups, injuryHistoryStageText, injuryStageStatText, injuryTypicalStages, isInjuryBodyPart, isInjuryStage, emptyInjuryStageChangeAnswers, injuryStageChangeError, injuryStageChangeStepError, injuryStageChangePayload, toggleInjuryAction, injuryGroupDescriptions, injuryGroupTitle, injuryPercent, injuryRecoveryRangeText, injuryBodyParts, injuryPartFigures, injuryPartFigure, injuryGroupsByRegion, defaultInjuryRegion, type InjuryGroupMember } from "./injury";
 
 describe("injury", () => {
   it("validates body part codes", () => {
@@ -46,16 +46,6 @@ describe("injury", () => {
   it("formats the days to a stage in the personal history", () => {
     expect(injuryHistoryStageText({ stage_label: "ジョグ再開", days: 45 })).toBe("ジョグ再開（45日後）");
     expect(injuryHistoryStageText({ stage_label: "安静中", days: 0 })).toBe("安静中（投稿の当日）");
-  });
-
-  it("finds body parts injured more than once", () => {
-    const items = [
-      { body_part: "knee", body_part_label: "膝" },
-      { body_part: "calf", body_part_label: "ふくらはぎ" },
-      { body_part: "knee", body_part_label: "膝" },
-    ];
-    expect(injuryRepeatedParts(items)).toEqual([{ label: "膝", count: 2 }]);
-    expect(injuryRepeatedParts([])).toEqual([]);
   });
 });
 

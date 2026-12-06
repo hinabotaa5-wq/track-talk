@@ -1,5 +1,4 @@
 import { L } from "@/lib/i18n";
-import { todayInTokyo } from "./format";
 
 export const PREFECTURES = [
   { code: "01", get name() { return L("北海道"); } },
@@ -53,28 +52,6 @@ export const PREFECTURES = [
 
 export const INTERNATIONAL = "00";
 
-export function prefectureCode(raw: string | undefined) {
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n < 0 || n > 47) return "";
-  return String(n).padStart(2, "0");
-}
-
-export function monthNumber(raw: string | undefined) {
-  const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > 12) return 0;
-  return n;
-}
-
-export function associationListLabel(code: string) {
-  const prefecture = PREFECTURES.find((item) => item.code === code);
-  const name = (prefecture?.name ?? "").replace(/[都府県]$/, "");
-  return L("{name}陸協の競技会一覧", { name });
-}
-
 export function prefectureName(code: string) {
   return PREFECTURES.find((item) => item.code === code)?.name ?? code;
-}
-
-export function currentMonthInTokyo(now = new Date()) {
-  return Number(todayInTokyo(now).slice(5, 7));
 }
