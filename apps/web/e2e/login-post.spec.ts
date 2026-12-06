@@ -19,7 +19,9 @@ test("login then publish a text post", async ({ page }) => {
   // はじめてのログインは、ニックネーム・種目・生まれた年を決めるまで先に進めない。
   await expect(page.getByRole("heading", { name: "ニックネームと種目を決めよう" })).toBeVisible({ timeout: 20_000 });
   await page.getByPlaceholder("ニックネーム").fill("あされん");
-  await page.getByLabel("種目").selectOption("100m");
+  // 種目は複数選択のチップになった（本体 #1362）。100m のチップを押して選ぶ。
+  await page.getByRole("button", { name: "100m", exact: true }).click();
+  await expect(page.getByRole("button", { name: "100m", exact: true })).toHaveAttribute("aria-pressed", "true");
   // 生まれた年も登録するまで先に進めない（本体 #1045）。欄は種目の下に出る。
   // 生まれた年は選択形式（本体 #1205）。
   await page.getByLabel("生まれた年").selectOption("2000");
