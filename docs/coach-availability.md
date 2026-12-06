@@ -35,7 +35,7 @@ NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED=true \
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 \
 NEXT_PUBLIC_SUPABASE_ANON_KEY=availability-preview npm run dev
 # 別のターミナルで実行します。
-PLAYWRIGHT_COACHING_ENABLED=1 npx playwright test e2e/coach-availability.spec.ts --workers=1
+# 注：e2e/coach-availability.spec.ts は現行のリポジトリに存在しないため、このコマンドは実行できない。
 ```
 
 `PLAYWRIGHT_SCREENSHOTS=1` を付けると `docs/screenshots/coach-availability/` にサンプルデータの画面を保存します。既に起動した別ポートのプレビューを使う場合は、`PLAYWRIGHT_SKIP_WEBSERVER=1` と `PLAYWRIGHT_BASE_URL` を指定します。

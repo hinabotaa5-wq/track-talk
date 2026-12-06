@@ -68,13 +68,13 @@ API は、Stripe の鍵だけ入れて Webhook の鍵が無いときや、本番
 |---|---|
 | `COACHING_ENABLED=1` | APIの既存契約・会話・手動返金・定期処理を稼働する（Webhookはこのフラグによらず受信） |
 | `NEXT_PUBLIC_COACHING_ENABLED=1` | Webのコーチング画面を表示する（ビルド時に設定） |
-| `COACHING_NEW_ACCEPTANCE_ENABLED=1` | 新しい動画添削の依頼・追加質問の送信／支払いを受け付ける（旧チケット購入には別の販売フラグも必要） |
+| `COACHING_NEW_ACCEPTANCE_ENABLED=1` | 新しい動画添削の依頼の送信／支払いを受け付ける。追加質問の新規購入は #984 で販売終了しており、このフラグでは開かない。チケット購入は #1031 で販売終了し、どのフラグでも再開しない |
 | `COACH_IDENTITY_KEY` | コーチの本名・住所・電話番号を暗号化する鍵（`openssl rand -base64 32`）。DB とは別に Secret Manager に置く。変えると登録済みの情報が読めなくなる。空の間はコーチの特商法の登録ができず、プランを公開できない |
 | `COACHING_TICKET_SALES_ENABLED` | 廃止（本体 #1031）。API はこの値を読まず、どの値でもチケットの購入は `409 ticket_sales_closed` になる（再開の経路はない）。購入済みチケットの残高・履歴・返金・申込みでの利用は使える |
 | `REVIEW_RANDOM_ASSIGN_ENABLED=1` | 技術的には動画添削のおまかせ（受付中のコーチへの割り当て・再割り当て）を許可する設定。選手がコーチを選ぶ方式だけにしたので、空（停止）のままにする |
 | `COACHING_MESSAGING_ENABLED=1` / `NEXT_PUBLIC_COACHING_MESSAGING_ENABLED=1` | 有料の1対1のやりとり（契約のやりとり欄・サポートプランの追加相談・添削の確認質問と補足）の送信を開く。**電気通信事業の届出が受理されてから立てる**。空の間は大会サポート・対面指導のプランを公開できない |
-| `COACHING_COACH_LIST_ENABLED=1` / `NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED=1` | コーチ一覧（`/coaches` とコーチの詳細、`GET /v1/coaches`）を公開する。`COACHING_ENABLED` も立っているときだけ効く。空の間は一覧だけ準備中（API は 404）で、動画添削の申込み（指名候補 `GET /v1/coaching/nominees`）は使える。開ける時期は運営者が決める。コーチングが開いている間、特集ページ用の特集コーチのプロフィール取得（`GET /v1/coaches/{id}`）は一覧フラグ OFF でも有効 |
-| `COACHING_CONSULTATION_ENABLED=1` / `NEXT_PUBLIC_COACHING_CONSULTATION_ENABLED=1` | 動画添削のあとの追加質問（質問1回・回答1回の一方通行、1つの添削につき1回、1回500円の都度払いのみ。回答がないまま終わった場合だけ1回買い直せる）の送信・支払い・回答を開く。`COACHING_MESSAGING_ENABLED` とは別に切り替える。開ける時期は運営者が決める |
+| `COACHING_COACH_LIST_ENABLED=1` / `NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED=1` | コーチ一覧（`/coaching` とコーチの詳細、`GET /v1/coaches`）を公開する。`/coaches` は `/coaching` へリダイレクトする（2026-11-17 に統一）。`COACHING_ENABLED` も立っているときだけ効く。空の間は一覧だけ準備中（API は 404）で、動画添削の申込み（指名候補 `GET /v1/coaching/nominees`）は使える。開ける時期は運営者が決める。コーチングが開いている間、特集ページ用の特集コーチのプロフィール取得（`GET /v1/coaches/{id}`）は一覧フラグ OFF でも有効 |
+| `COACHING_CONSULTATION_ENABLED=1` / `NEXT_PUBLIC_COACHING_CONSULTATION_ENABLED=1` | 動画添削のあとの追加質問（質問1回・回答1回の一方通行、1つの添削につき1回、1回500円の都度払いのみ。回答がないまま終わった場合だけ1回買い直せる）の送信・支払い・回答の開閉を制御する。ただし新規購入は #984 で販売終了しており、本番では `ReviewConsultationSales` がつねに false のため、このフラグを立てても新規の送信・支払いは始まらない。購入済みの追加質問の閲覧・受諾・回答・返金と、継続プランの追加相談は従来どおり。`COACHING_MESSAGING_ENABLED` とは別に切り替える |
 
 - 新規受付は既定で停止。APIを更新した後に既存の公開設定だけでは受付が再開しないことに注意する。
 - 問題時は `COACHING_NEW_ACCEPTANCE_ENABLED` だけを空にしてAPIを再デプロイする。APIとWebの `COACHING_ENABLED` は維持し、購入済みの履行と返金を続ける。
