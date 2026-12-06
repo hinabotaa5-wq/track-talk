@@ -19,10 +19,6 @@ export const coachingServiceLabels: Record<CoachingServiceType, string> = {
   get in_person() { return L("対面プラン"); },
 };
 
-export function serviceReady(service: CoachingServiceType | null | undefined): boolean {
-  return service !== "video_review";
-}
-
 function serviceLabel(service: CoachingServiceType | null | undefined): string {
   return service ? coachingServiceLabels[service] : L("従来の継続プラン");
 }
@@ -33,18 +29,8 @@ export const planKindLabels: Record<CoachingPlanKind, string> = {
   get trial() { return L("お試し"); },
 };
 
-// 種類ごとに選べる日数。単発とお試しは7日だけ。
-export const planDurations: Record<CoachingPlanKind, number[]> = {
-  period: [14, 30],
-  single: [7],
-  trial: [7],
-};
-
-export const minPlanPriceYen = 2000;
 // これを超える値段は、保存する前に打ち間違いでないか確かめる。
 export const highPlanPriceYen = 30000;
-// お試しの値段の上限。
-export const maxTrialPriceYen = 3000;
 
 export function planDurationLabel(kind: CoachingPlanKind, days: number): string {
   if (kind === "single" || kind === "trial") return L("{days}日以内", { days });
@@ -67,9 +53,6 @@ export const planReplyFormatLabels: Record<PlanReplyFormat, string> = {
   get text() { return L("文章"); },
   get video() { return L("解説の動画"); },
 };
-
-// フォームで選べる動画への返答の回数。0 は回数を決めない。
-export const planVideoReviewChoices = [1, 2, 4, 8, 0];
 
 export function videoReviewsLabel(n: number): string {
   return n === 0 ? L("回数を決めない（期間中いつでも）") : L("{n}回まで", { n });
@@ -97,9 +80,6 @@ export function planIncludes(p: PlanIncludes): { label: string; value: string }[
   if (p.start_on_first_video) out.push({ label: L("期間"), value: L("最初の動画を送った日から数える") });
   return out;
 }
-
-// 最初の動画から数えるプランで、動画を待つ日数。API（coaching_contract.sql）と合わせる。
-export const firstVideoWaitDays = 7;
 
 // contractPeriodLabel は、期間中・終わった申し込みの期間の表示。
 // 最初の動画から数えるプランで、まだ動画を待っているあいだは、いつまでに送ればよいかを出す。
