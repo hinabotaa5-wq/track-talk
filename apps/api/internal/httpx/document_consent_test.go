@@ -15,7 +15,7 @@ import (
 )
 
 func documentVersions() map[string]string {
-	return map[string]string{"terms": "terms-2026-12-05", "guidelines": "guidelines-2026-12-05", "privacy": "privacy-2026-12-05b"}
+	return map[string]string{"terms": "terms-2026-12-05", "guidelines": "guidelines-2026-12-05", "privacy": "privacy-2026-12-07"}
 }
 
 func TestDocumentConsentHistoryAndGate(t *testing.T) {

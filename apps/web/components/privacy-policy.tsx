@@ -3,7 +3,7 @@ import { Article } from "@/components/legal-prose";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { JapaneseOfficialNote } from "@/components/japanese-official-note";
 
-const privacyUpdated = "2026年12月5日";
+const privacyUpdated = "2026年12月7日";
 
 export function PrivacyPolicy({ titleId }: { titleId?: string }) {
   return (
@@ -39,6 +39,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         <p>
           一般のプロフィールに氏名や自己紹介を登録する項目はありません。コーチの登録では、コーチとして表示する名前を取得します。投稿の本文や画像に書かれた内容は、投稿として扱います。
         </p>
+        <p>コーチのマイナンバー（個人番号）は、第14条に定める場合に限り取得します。</p>
       </Article>
 
       <Article n={3} title="オンラインコーチング">
@@ -221,6 +222,17 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         <p>
           このポリシーは、法令や機能の変更に合わせて改定します。改定後の内容は本ページに掲載し、最終更新日を改めます。
         </p>
+      </Article>
+
+      <Article n={14} title="マイナンバー（個人番号）の取り扱い">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>運営者は、法令により支払調書の作成・提出が必要になる場合（コーチ1人への1年間の支払額の合計が5万円を超える場合）に限り、そのコーチにマイナンバー（個人番号）の提供を求めます。求めるときは、その前に、利用目的をそのコーチに知らせます。</li>
+          <li>マイナンバーの収集、番号と身元の確認、保管と削除は、運営者が選んだ外部の事業者に委託します。コーチには、委託先の仕組みを通じて提供してもらいます。運営者は、委託先の仕組み以外ではマイナンバーを受け取らず、自前のデータベースに保存しません。</li>
+          <li>マイナンバーは、支払調書の作成・提出のためだけに使います。それ以外の目的には使いません。委託先にも、この目的の範囲を超えて使わせません。</li>
+          <li>運営者は、委託先を適切に選び、委託先との契約などで、安全に取り扱うこと、目的の範囲を超えて使わないこと、運営者の許諾なく再委託しないことを求め、委託先の取り扱いの状況を把握して監督します。</li>
+          <li>マイナンバーの第三者への提供は、法令に基づいて支払調書を税務署に提出するときだけです。</li>
+          <li>マイナンバーは、支払調書の作成・提出に必要な期間だけ委託先に保管させ、その期間が終わったときは、委託先に削除させ、削除されたことを確認します。運営者は、委託先を決め、このポリシーに委託先の名前を記載するまで、マイナンバーの提供を求めません。</li>
+        </ul>
       </Article>
     </div>
   );
