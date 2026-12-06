@@ -249,20 +249,6 @@ func (q *Queries) CountOnDutyCoaches(ctx context.Context, arg CountOnDutyCoaches
 	return count, err
 }
 
-const countReviewRequestsByRequester = `-- name: CountReviewRequestsByRequester :one
-SELECT count(*) FROM review_requests
-WHERE requester_id = $1
-`
-
-// 送った依頼の数。支払いがまだのものも数える（数えないと、保護者の同意前に何本でも作ってから払える）。
-// 払わないまま閉じたものは tick が消すので、そのあとは数に入らない。
-func (q *Queries) CountReviewRequestsByRequester(ctx context.Context, requesterID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countReviewRequestsByRequester, requesterID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createDemoCode = `-- name: CreateDemoCode :one
 INSERT INTO coaching_demo_codes (code)
 VALUES ($1)

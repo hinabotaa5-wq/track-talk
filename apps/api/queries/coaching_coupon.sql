@@ -21,10 +21,6 @@ WHERE id = $1 AND status = 'unused';
 -- name: GetReservedCouponForReview :one
 SELECT * FROM coaching_coupons WHERE request_id = $1 AND status = 'reserved' FOR UPDATE;
 
--- name: GetCouponForReview :one
--- 依頼に使った（確保中・使用済の）クーポン。
-SELECT * FROM coaching_coupons WHERE request_id = $1 AND status IN ('reserved', 'used');
-
 -- name: LockCoupon :one
 SELECT * FROM coaching_coupons WHERE id = $1 FOR UPDATE;
 
