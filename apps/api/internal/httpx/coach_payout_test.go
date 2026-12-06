@@ -705,6 +705,7 @@ func TestCoachEarningsFullResponse(t *testing.T) {
 			"paid": payoutID != nil, "created_at": createdAt, "confirmed_at": confirmedAt}
 	}
 	expected := map[string]any{
+		"country_code": "JP",
 		"payments": true, "stripe_linked": true, "payouts_enabled": true,
 		"review_share": 70, "personal_fee": 25, "min_payout_yen": 3000,
 		"this_month_yen": 700, "unpaid_yen": 4000,
