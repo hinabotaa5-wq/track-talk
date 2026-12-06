@@ -58,9 +58,9 @@ export default function CommercePage() {
         <Row term="開示の請求">
           <p>
             ログインしている場合はマイページの<Link href="/me/contact?category=disclosure" className="text-blue-300 underline">お問い合わせ</Link>で種類「特商法表記の開示請求」を選んでください。ログインしていない場合は、件名を「特商法表記の開示請求」として<a href={`mailto:${supportEmail}`} className="text-blue-300 underline">{supportEmail}</a>へ送ってください。
+          
           <p>氏名・所在地・電話番号を開示します。</p>
-          </p>
-        </Row>
+         Row>
         <Row term="メールアドレス">
           <a href={`mailto:${supportEmail}`} className="text-blue-300 underline">{supportEmail}</a>
         </Row>
