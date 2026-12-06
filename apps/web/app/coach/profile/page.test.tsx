@@ -22,7 +22,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
 
 it("承認済みでは現在値入りの編集フォームが出て保存できる", async () => {
-  apiFetch.mockImplementation((path: string, options?: { method?: string }) => {
+  apiFetch.mockImplementation((_path: string, options?: { method?: string }) => {
     if (options?.method === "PUT") return Promise.resolve({ application: { ...application, best_record: "10秒94" } });
     return Promise.resolve({ application });
   });
@@ -47,7 +47,7 @@ it("承認済み以外では編集フォームが出ない", async () => {
 
 // 本体 #1191：プロフィール編集の記録の表示モード。
 it("記録の表示モードを選んで保存すると best_record_display が PUT に乗る（本体 #1191）", async () => {
-  apiFetch.mockImplementation((path: string, options?: { method?: string }) => {
+  apiFetch.mockImplementation((_path: string, options?: { method?: string }) => {
     if (options?.method === "PUT") return Promise.resolve({ application: { ...application, best_record_display: "active_coach" } });
     return Promise.resolve({ application });
   });

@@ -285,7 +285,7 @@ describe("ヘッダーの開閉", () => {
   it("未読と既読を表示し、すべて既読で状態と件数が変わる", async () => {
     // 既読化のあとは正本を取り直すので、サーバー側も既読化を反映する。
     let readAll = false;
-    apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    apiFetch.mockImplementation(async (_path: string, options?: { method?: string }) => {
       if (options?.method === "POST") {
         readAll = true;
         return {};
