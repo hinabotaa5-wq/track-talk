@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-const updated = "November 11, 2026";
+const updated = "December 6, 2026";
 
 export default function CoachPrivacyPage() {
   return (
@@ -88,7 +88,7 @@ export default function CoachPrivacyPage() {
 
       <Rule title="7. How long we keep it">
         <p>
-          Messages, videos and menus of a support plan become unavailable to both you and the athlete when the plan ends. Videos are deleted 30 days after the plan ends, and messages and menus are deleted 1 year after the end of the coaching period. Videos for video reviews are deleted 7 days after the review exchange ends. Records needed for payments, refunds and disputes are kept until those purposes are fulfilled. Items under an open report or dispute are kept until we finish handling it.
+          Videos for video reviews are deleted 7 days after the review exchange ends. Records needed for payments, refunds and disputes are kept until those purposes are fulfilled. Items under an open report or dispute are kept until we finish handling it.
         </p>
       </Rule>
 

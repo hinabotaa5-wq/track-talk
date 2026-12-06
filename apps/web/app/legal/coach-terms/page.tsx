@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-01";
+export const coachTermsVersion = "2026-12-06";
 
 export default function CoachTermsPage() {
   return (
@@ -45,7 +45,7 @@ export default function CoachTermsPage() {
 
       <Rule title="3. Payment">
         <p>
-          TrackTalk closes accounts on the last calendar day of each month (Japan Standard Time) and pays the fees for that month by the <strong>15th of the following month</strong> via <strong>Wise</strong> to the Coach&apos;s designated bank account. There is no minimum payout. TrackTalk bears the Wise transfer fees and any intermediary charges; if such a charge reduces the credited amount below the agreed fee after the stated currency conversion, TrackTalk will promptly pay the shortfall. The applicable payment date for each engagement is confirmed in its work order.
+          TrackTalk closes accounts on the last calendar day of each month (Japan Standard Time) and pays the fees for that month by the <strong>15th of the following month</strong> via <strong>Wise</strong> to the Coach&apos;s own Wise account (identified by the email address or Wisetag the Coach provides for payment). Fees are paid in USD, or in GBP if the Coach is resident in the United Kingdom. TrackTalk does not collect or store the Coach&apos;s bank account details; if a Coach cannot hold a Wise account, TrackTalk may instead send the payment via Wise to that Coach&apos;s local bank account. There is no minimum payout. TrackTalk bears the Wise transfer fees and any intermediary charges; if such a charge reduces the credited amount below the agreed fee after the stated currency conversion, TrackTalk will promptly pay the shortfall. The applicable payment date for each engagement is confirmed in its work order.
         </p>
       </Rule>
 
