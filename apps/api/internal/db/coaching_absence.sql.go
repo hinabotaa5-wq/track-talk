@@ -425,57 +425,6 @@ func (q *Queries) ListAbsenceExtensions(ctx context.Context, contractID *uuid.UU
 	return items, nil
 }
 
-const listLapsedAbsenceExtensions = `-- name: ListLapsedAbsenceExtensions :many
-SELECT id, contract_id, coach_id, requester_id, status, absent_from, return_on, absent_days, reason, minor, price_yen, original_ends_at, proposed_ends_at, refund_estimate_yen, declared_at, player_consented_by, player_consented_at, guardian_consented_at, coach_consented_by, coach_consented_at, agreed_at, agreed_original_ends_at, agreed_new_ends_at, coach_terms, closed_at FROM coaching_absence_extensions WHERE status = 'declared' AND return_on <= $1::date ORDER BY declared_at LIMIT 100
-`
-
-// 復帰予定日を過ぎても合意がそろわなかった申告。
-func (q *Queries) ListLapsedAbsenceExtensions(ctx context.Context, dollar_1 time.Time) ([]CoachingAbsenceExtension, error) {
-	rows, err := q.db.Query(ctx, listLapsedAbsenceExtensions, dollar_1)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CoachingAbsenceExtension
-	for rows.Next() {
-		var i CoachingAbsenceExtension
-		if err := rows.Scan(
-			&i.ID,
-			&i.ContractID,
-			&i.CoachID,
-			&i.RequesterID,
-			&i.Status,
-			&i.AbsentFrom,
-			&i.ReturnOn,
-			&i.AbsentDays,
-			&i.Reason,
-			&i.Minor,
-			&i.PriceYen,
-			&i.OriginalEndsAt,
-			&i.ProposedEndsAt,
-			&i.RefundEstimateYen,
-			&i.DeclaredAt,
-			&i.PlayerConsentedBy,
-			&i.PlayerConsentedAt,
-			&i.GuardianConsentedAt,
-			&i.CoachConsentedBy,
-			&i.CoachConsentedAt,
-			&i.AgreedAt,
-			&i.AgreedOriginalEndsAt,
-			&i.AgreedNewEndsAt,
-			&i.CoachTerms,
-			&i.ClosedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const setAbsenceCoachConsent = `-- name: SetAbsenceCoachConsent :one
 UPDATE coaching_absence_extensions SET coach_consented_by = $2, coach_consented_at = now()
 WHERE id = $1 AND status = 'declared' RETURNING id, contract_id, coach_id, requester_id, status, absent_from, return_on, absent_days, reason, minor, price_yen, original_ends_at, proposed_ends_at, refund_estimate_yen, declared_at, player_consented_by, player_consented_at, guardian_consented_at, coach_consented_by, coach_consented_at, agreed_at, agreed_original_ends_at, agreed_new_ends_at, coach_terms, closed_at

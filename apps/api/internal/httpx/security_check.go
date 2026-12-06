@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 )
 
@@ -18,9 +19,9 @@ import (
 
 // 自前の名札。完全一致でだけ認める（"track-talk-api-2" のような偽装を通さない）。
 var ownDBApplicationNames = map[string]bool{
-	"track-talk-api":     true,
-	"track-talk-import":  true,
-	"track-talk-migrate": true,
+	db.AppNameAPI:     true,
+	db.AppNameImport:  true,
+	db.AppNameMigrate: true,
 }
 
 // Supabase 内部の接続。pg_stat_activity での実測で増えたらここへ足す。

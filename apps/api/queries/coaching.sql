@@ -102,11 +102,6 @@ VALUES ($1, $2, $3);
 INSERT INTO guardian_consent_events (minor_id, event, guardian_email, guardian_name, relationship, self_pay_limit_yen, previous_self_pay_limit_yen, terms_version, ip)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
--- name: ListGuardianConsentEvents :many
-SELECT * FROM guardian_consent_events
-WHERE minor_id = $1
-ORDER BY id;
-
 -- name: SumMinorSelfPaidSpend :one
 -- 18歳未満が自分で払う動画添削と追加相談（添削のあとの相談）の、今月（日本時間）の合計。
 -- 確定した支払い（カードの仮押さえを含む）と、まだ閉じていない支払い画面を数える。返金・取り消しは数えない。
@@ -155,11 +150,6 @@ WHERE n.status <> 'sent'
   AND NOT EXISTS (SELECT 1 FROM guardian_consents gc WHERE gc.minor_id = n.minor_id AND gc.account_deleted_at IS NOT NULL)
 ORDER BY n.updated_at
 LIMIT 50;
-
--- name: ListGuardianNotices :many
-SELECT * FROM guardian_notices
-WHERE minor_id = $1
-ORDER BY created_at, id;
 
 -- name: KeepGuardianRecordsOnWithdraw :exec
 -- 退会の時に、保護者同意の証跡を残すための印を付ける。退会した日時と、その時点での最後の完了した取引の日時を書き留める

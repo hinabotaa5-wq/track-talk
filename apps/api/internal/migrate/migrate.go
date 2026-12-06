@@ -7,6 +7,7 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/migrations"
 )
 
@@ -19,7 +20,7 @@ func withAppName(databaseURL string) string {
 	}
 	q := u.Query()
 	if q.Get("application_name") == "" {
-		q.Set("application_name", "track-talk-migrate")
+		q.Set("application_name", db.AppNameMigrate)
 		u.RawQuery = q.Encode()
 	}
 	return u.String()
