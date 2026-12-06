@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import { CoachingGate } from "@/components/coaching-gate";
 import { coachingEnabled } from "@/lib/features";
-import dynamic from "next/dynamic";
-
-// 特集コーチの解決は featured-body.tsx が実行時に行う（本体 #1193）。
-const CoachingBody = dynamic(() => import("./featured-body"));
+import FeaturedBody from "./featured-body";
 
 export const metadata: Metadata = {
   title: "コーチング",
@@ -17,7 +14,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <CoachingGate announceVideoReviewStart open={coachingEnabled}>
-      <CoachingBody />
+      <FeaturedBody />
     </CoachingGate>
   );
 }

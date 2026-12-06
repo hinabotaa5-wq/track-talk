@@ -23,21 +23,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: ReactNode; href: string }) => createElement("a", { href, ...props }, children),
 }));
-// next/dynamic は Next の外では描かないので、React.lazy で同じく遅れて読み込む形に置き換える（本体 #1165）。
-vi.mock("next/dynamic", async () => {
-  const { createElement, lazy, Suspense } = await import("react");
-  return {
-    default: (loader: () => Promise<unknown>) => {
-      const Lazy = lazy(async () => {
-        const loaded = await loader();
-        return { default: (typeof loaded === "function" ? loaded : (loaded as { default: unknown }).default) as React.ComponentType };
-      });
-      return function Dynamic(props: Record<string, unknown>) {
-        return createElement(Suspense, { fallback: null }, createElement(Lazy, props));
-      };
-    },
-  };
-});
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: null, loading: false }) }));
 
