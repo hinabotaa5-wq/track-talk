@@ -37,10 +37,11 @@ it("links to the payout guide from the unregistered notice", async () => {
   }
 });
 
-async function renderEarnings(payouts_enabled: boolean, stripe_linked: boolean) {
+async function renderEarnings(payouts_enabled: boolean, stripe_linked: boolean, country_code?: string) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   apiFetch.mockResolvedValue({
     payments: true,
+    country_code,
     payouts_enabled,
     stripe_linked,
     this_month_yen: 0,
@@ -58,7 +59,11 @@ async function renderEarnings(payouts_enabled: boolean, stripe_linked: boolean) 
   const root = createRoot(container);
   try {
     await act(async () => root.render(<CoachEarningsSection token="test" onReady={() => {}} />));
-    return container.textContent ?? "";
+    return {
+      text: container.textContent ?? "",
+      buttons: [...container.querySelectorAll("button")].map((button) => button.textContent),
+      hasGuide: container.querySelector('a[href="/coach/payout-guide"]') !== null,
+    };
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -71,7 +76,7 @@ it.each([
   { payouts_enabled: false, stripe_linked: true, label: "受け取り口座: 登録の途中・確認中", button: "登録を続ける" },
   { payouts_enabled: true, stripe_linked: true, label: "受け取り口座: 登録済み", button: null },
 ])("shows the payout account status clearly ($label)", async ({ payouts_enabled, stripe_linked, label, button }) => {
-  const text = await renderEarnings(payouts_enabled, stripe_linked);
+  const { text } = await renderEarnings(payouts_enabled, stripe_linked, "JP");
   expect(text).toContain(label);
   if (button) {
     expect(text).toContain(button);
@@ -79,6 +84,16 @@ it.each([
     expect(text).not.toContain("受け取り口座を登録する");
     expect(text).not.toContain("登録を続ける");
   }
+});
+
+it.each([false, true])("shows Wise instead of Stripe for an overseas coach (stripe_linked=%s)", async (stripeLinked) => {
+  const { text, buttons, hasGuide } = await renderEarnings(false, stripeLinked, "US");
+  expect(text).toContain("● 受け取り方法: Wise（運営から送金）");
+  expect(text).toContain("報酬は TrackTalk の運営が Wise で送金します。Stripe の口座登録は不要です。送金先の情報は運営から別途ご案内します。");
+  expect(text).not.toContain("受け取り口座:");
+  expect(text).not.toContain("翌月15日にStripeを通じて");
+  expect(buttons).toEqual([]);
+  expect(hasGuide).toBe(false);
 });
 
 it.each([

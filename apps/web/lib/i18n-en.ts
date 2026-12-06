@@ -1102,6 +1102,8 @@ export const en: Readonly<Record<string, string>> = {
   "登録の画面を開けませんでした": "Couldn't open the registration screen",
   "報酬": "Earnings",
   "● 受け取り口座: {registered}": "● Payout account: {registered}",
+  "● 受け取り方法: Wise（運営から送金）": "● Payout method: Wise (sent by TrackTalk)",
+  "報酬は TrackTalk の運営が Wise で送金します。Stripe の口座登録は不要です。送金先の情報は運営から別途ご案内します。": "The TrackTalk team sends your earnings through Wise. You do not need to register a Stripe account. We will contact you separately about your payout details.",
   "● 受け取り口座: {v0}": "● Payout account: {v0}",
   "報酬は Stripe を通して銀行口座に振り込みます。受付を始めたり、パーソナル指導の申し込みを承諾したりする前に、本人確認と口座を登録してください。": "Earnings are transferred to your bank account through Stripe. Before you start accepting requests or accept personal coaching applications, register your identity and bank account.",
   "登録の途中か、Stripe で確認中です。済んでいなければ続きから登録できます。": "Registration is in progress or under review by Stripe. If it isn't finished, you can continue where you left off.",

@@ -34,8 +34,9 @@ const (
 )
 
 // payoutsReady は、コーチが報酬を受け取れる状態か。Stripe の鍵がないデモ版では、いつでも受け取れる扱いにする。
+// 海外コーチの報酬は運営が Wise で手動送金するため、Stripe の口座状態を条件にしない（本体 #1155）。
 func (s *Server) payoutsReady(c db.CoachProfile) bool {
-	return !s.stripe.Configured() || c.PayoutsEnabled
+	return !s.stripe.Configured() || c.PayoutsEnabled || c.CountryCode != "JP"
 }
 
 const payoutsNotReadyMessage = "報酬の受け取り口座を登録してから使えます（コーチの画面の「報酬」から登録できます）"
@@ -238,6 +239,7 @@ func (s *Server) coachEarnings(w http.ResponseWriter, r *http.Request) {
 		"payments":         s.stripe.Configured(),
 		"stripe_linked":    coach.StripeAccountID != nil,
 		"payouts_enabled":  coach.PayoutsEnabled,
+		"country_code":     coach.CountryCode,
 		"review_share":     reviewSharePercent,
 		"personal_fee":     personalFeePercent,
 		"min_payout_yen":   minPayoutYen,
