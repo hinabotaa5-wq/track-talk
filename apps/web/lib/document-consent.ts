@@ -2,7 +2,7 @@
 export const documentConsentVersions = {
   terms: "terms-2026-12-05",
   guidelines: "guidelines-2026-12-05",
-  privacy: "privacy-2026-12-05b",
+  privacy: "privacy-2026-12-07",
 } as const;
 
 export type DocumentConsentVersions = Record<keyof typeof documentConsentVersions, string>;
