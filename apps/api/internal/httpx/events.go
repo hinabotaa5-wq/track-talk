@@ -53,6 +53,24 @@ func validEvent(code string) bool {
 	return false
 }
 
+// normalizeProfileEvents は、指定された種目を appEvents の順にそろえ、重複を除く。
+func normalizeProfileEvents(codes []string) ([]string, bool) {
+	selected := make(map[string]bool, len(appEvents))
+	for _, code := range codes {
+		if !validEvent(code) {
+			return nil, false
+		}
+		selected[code] = true
+	}
+	out := make([]string, 0, len(selected))
+	for _, event := range appEvents {
+		if selected[event.Code] {
+			out = append(out, event.Code)
+		}
+	}
+	return out, true
+}
+
 // eventLabel は種目の表示名。選べなくなった種目も、保存してある値なら表示できる。知らない値はそのまま返す。
 func eventLabel(code string) string {
 	for _, event := range appEvents {

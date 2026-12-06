@@ -102,8 +102,9 @@ func profileJSON(p db.Profile) map[string]any {
 	return map[string]any{
 		"id":       p.ID,
 		"nickname": p.Nickname,
-		// 登録のときに選んだ種目(ケガ部の種目と同じコード)。以前から使っている人は、選ぶまで null。
-		"event": p.Event,
+		// 互換用の event は必ず events の先頭。未選択の場合はどちらも null。
+		"event":  p.Event,
+		"events": p.Events,
 		// 表示言語（ja / en）。未訳の箇所は ja で出す。
 		"locale":   p.Locale,
 		"is_admin": p.IsAdmin,
@@ -176,8 +177,9 @@ type profileReq struct {
 	Nickname string `json:"nickname"`
 	// ニックネームは常に非公開（本体 #1205）。DecodeJSON は知らないキーを 400 にするため、
 	// 旧クライアントが送ってきても通るようにフィールドだけ残し、値は使わない。
-	NicknamePublic bool   `json:"nickname_public"`
-	Event          string `json:"event"`
+	NicknamePublic bool      `json:"nickname_public"`
+	Event          *string   `json:"event"`
+	Events         *[]string `json:"events"`
 	// 表示言語。空ならそのまま、ja / en 以外は 400。
 	Locale string `json:"locale"`
 	// 生まれた年（本体 #1045）。年の情報がまだない人は必須、ある人が送ると 409（本人は変えられない）。
@@ -189,7 +191,8 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req profileReq
+	// 未送信は nil スライスへのポインタ、明示的な null は nil ポインタになる。
+	req := profileReq{Events: new([]string)}
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
@@ -200,13 +203,32 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 種目は、まだ選んでいない人は必ず選ぶ。選んだ人は、送らなければそのまま。
-	var event *string
-	if req.Event != "" || p.Event == nil {
-		if !validEvent(req.Event) {
+	const eventsRequired = "種目を1つ以上選んでください"
+	var events []string
+	switch {
+	case req.Events == nil:
+		FieldError(w, map[string]string{"events": eventsRequired})
+		return
+	case *req.Events != nil:
+		if len(*req.Events) == 0 {
+			FieldError(w, map[string]string{"events": eventsRequired})
+			return
+		}
+		var valid bool
+		events, valid = normalizeProfileEvents(*req.Events)
+		if !valid {
+			FieldError(w, map[string]string{"events": "種目を選んでください"})
+			return
+		}
+	case req.Event != nil:
+		if !validEvent(*req.Event) {
 			FieldError(w, map[string]string{"event": "種目を選んでください"})
 			return
 		}
-		event = &req.Event
+		events = []string{*req.Event}
+	case len(p.Events) == 0:
+		FieldError(w, map[string]string{"events": eventsRequired})
+		return
 	}
 	// 表示言語は、送らなければそのまま。ja / en 以外は受け付けない。
 	var locale *string
@@ -238,7 +260,7 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		ID:               p.ID,
 		Nickname:         &nickname,
 		NicknamePublic:   false,
-		Event:            event,
+		Events:           events,
 		Locale:           locale,
 		BirthYear:        birthYear,
 		ReservedNickname: reserved,

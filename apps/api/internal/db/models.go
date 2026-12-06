@@ -1297,6 +1297,7 @@ type Profile struct {
 	PushEverSubscribed    bool       `json:"push_ever_subscribed"`
 	Locale                string     `json:"locale"`
 	BirthYear             *int32     `json:"birth_year"`
+	Events                []string   `json:"events"`
 }
 
 type PushOutbox struct {

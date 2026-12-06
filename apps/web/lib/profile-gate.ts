@@ -1,12 +1,20 @@
-import type { Profile } from "./types";
+import { appEventValues } from "./practice-events";
+import type { CoachEvent, Profile } from "./types";
 
-type GateProfile = Pick<Profile, "nickname" | "event"> & Partial<Pick<Profile, "birth_year_known">>;
+type GateProfile = Pick<Profile, "nickname" | "event" | "events" | "birth_year_known">;
+
+export function profileEvents(profile: Pick<Profile, "event" | "events"> | null): CoachEvent[] {
+  if (profile?.events != null) return profile.events;
+  // 旧 API の単一種目から選択状態を復元する。
+  const legacyEvent = appEventValues.find((event) => event === profile?.event);
+  return legacyEvent ? [legacyEvent] : [];
+}
 
 // ニックネームと種目は、全員が決める。どちらかがまだなら true。
 // 生まれた年（本体 #1045）も全員が登録する。年の情報（birth_year か旧方式の birth_month）がない人も true。
 // 古い API が birth_year_known を返さないとき（undefined）は、年では止めない。
 export function profileIncomplete(profile: GateProfile | null) {
-  return !!profile && (!profile.nickname?.trim() || !profile.event || profile.birth_year_known === false);
+  return !!profile && (!profile.nickname?.trim() || profileEvents(profile).length === 0 || profile.birth_year_known === false);
 }
 
 // 生まれた年をまだ登録していない人なら true（プロフィール画面に年の欄を出す）。

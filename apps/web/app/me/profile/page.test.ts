@@ -5,6 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError } from "@/lib/api";
 import { rememberPostOnboardingNext, takePostOnboardingNext } from "@/lib/post-onboarding-next";
+import { appEvents } from "@/lib/practice-events";
+import type { CoachEvent } from "@/lib/types";
 import { reservedNicknameMessage } from "@/lib/reserved-nickname";
 import { currentJstYear } from "@/lib/validators";
 import ProfilePage from "./page";
@@ -20,7 +22,8 @@ const { state } = vi.hoisted(() => ({
     token: "token" as string | null,
     profile: { nickname: "ランナー" } as {
       nickname: string | null;
-      event?: string;
+      event?: string | null;
+      events?: CoachEvent[] | null;
       is_admin?: boolean;
       birth_year_known?: boolean;
     } | null,
@@ -60,6 +63,16 @@ async function renderPage() {
       div.remove();
     },
   };
+}
+
+function eventChips(div: HTMLDivElement) {
+  return Array.from(div.querySelectorAll<HTMLButtonElement>("fieldset button[aria-pressed]"));
+}
+
+function eventChip(div: HTMLDivElement, label: string) {
+  const chip = eventChips(div).find((button) => button.textContent === label);
+  if (!chip) throw new Error(`Missing event chip: ${label}`);
+  return chip;
 }
 
 describe("ProfilePage", () => {
@@ -107,11 +120,7 @@ describe("ProfilePage", () => {
     }
     const view = await renderPage();
     try {
-      const select = view.div.querySelector<HTMLSelectElement>("select[name='event']")!;
-      await act(async () => {
-        select.value = select.options[1].value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+      await act(async () => { eventChip(view.div, "200m").click(); });
       await act(async () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
@@ -186,11 +195,7 @@ describe("ProfilePage", () => {
     state.profile = { nickname: "ランナー", event: "100m" };
     const view = await renderPage();
     try {
-      const select = view.div.querySelector<HTMLSelectElement>("select[name='event']")!;
-      await act(async () => {
-        select.value = select.options[1].value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+      await act(async () => { eventChip(view.div, "200m").click(); });
       await act(async () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
@@ -198,6 +203,59 @@ describe("ProfilePage", () => {
       expect(analytics.track).not.toHaveBeenCalled();
       expect(replace).not.toHaveBeenCalled();
       expect(takePostOnboardingNext()).toBe(next);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("renders all 23 chips in order, restores multiple choices and saves the toggled choices as an array", async () => {
+    state.profile = { nickname: "ランナー", event: "400m", events: ["100m", "200m"] };
+    const view = await renderPage();
+    try {
+      const chips = eventChips(view.div);
+      expect(chips).toHaveLength(23);
+      expect(chips.map((chip) => chip.textContent)).toEqual(appEvents.map((event) => event.label));
+      expect(chips.filter((chip) => chip.getAttribute("aria-pressed") === "true").map((chip) => chip.textContent))
+        .toEqual(["100m", "200m"]);
+
+      await act(async () => { eventChip(view.div, "100m").click(); });
+      await act(async () => { eventChip(view.div, "400m").click(); });
+      expect(eventChip(view.div, "100m").getAttribute("aria-pressed")).toBe("false");
+      expect(eventChip(view.div, "400m").getAttribute("aria-pressed")).toBe("true");
+
+      await submit(view);
+      expect(analytics.save).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(analytics.save.mock.calls[0][1].body)).toEqual({ nickname: "ランナー", events: ["200m", "400m"] });
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("restores a legacy single event and blocks submission when the last chip is deselected", async () => {
+    state.profile = { nickname: "ランナー", event: "100m" };
+    const view = await renderPage();
+    try {
+      expect(eventChip(view.div, "100m").getAttribute("aria-pressed")).toBe("true");
+      await act(async () => { eventChip(view.div, "100m").click(); });
+      await submit(view);
+      expect(analytics.save).not.toHaveBeenCalled();
+      expect(view.div.querySelector('fieldset [role="alert"]')?.textContent).toBe("種目を1つ以上選んでください");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("shows the API field error below the event chips", async () => {
+    state.profile = { nickname: "ランナー", events: ["100m"] };
+    analytics.save.mockRejectedValueOnce(new ApiRequestError(422, {
+      error: { code: "validation_error", message: "入力内容を確認してください", fields: { events: "種目を選んでください" } },
+    }));
+    const view = await renderPage();
+    try {
+      await submit(view);
+      const alert = view.div.querySelector('fieldset [role="alert"]')!;
+      expect(alert.textContent).toBe("種目を選んでください");
+      expect(eventChips(view.div).at(-1)!.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally {
       await view.unmount();
     }
@@ -221,7 +279,7 @@ describe("ProfilePage", () => {
     const view = await renderPage();
     try {
       const nickname = view.div.querySelector("input[placeholder='ニックネーム']")!;
-      const event = view.div.querySelector("select[name='event']")!;
+      const event = view.div.querySelector("fieldset")!;
       const year = yearInput(view.div)!;
       const save = view.div.querySelector("button[type='submit']")!;
       expect(year).not.toBeNull();
@@ -296,15 +354,14 @@ describe("ProfilePage", () => {
     try {
       await act(async () => {
         setInput(view.div.querySelector("input[placeholder='ニックネーム']")!, "はしる");
-        const select = view.div.querySelector<HTMLSelectElement>("select[name='event']")!;
-        select.value = select.options[1].value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
+        eventChip(view.div, "100m").click();
         chooseYear(yearInput(view.div)!, "2010");
       });
       await submit(view);
       expect(analytics.save).toHaveBeenCalledTimes(1);
       const body = JSON.parse(analytics.save.mock.calls[0][1].body);
-      expect(body).toMatchObject({ nickname: "はしる", birth_year: 2010 });
+      expect(body).toMatchObject({ nickname: "はしる", events: ["100m"], birth_year: 2010 });
+      expect(body).not.toHaveProperty("event");
       expect(body).toHaveProperty("locale");
     } finally {
       await view.unmount();
