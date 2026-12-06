@@ -53,6 +53,3 @@ INSERT INTO coaching_messages (id, contract_id, sender_id, sender_role, body, sy
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
--- name: ListLapsedAbsenceExtensions :many
--- 復帰予定日を過ぎても合意がそろわなかった申告。
-SELECT * FROM coaching_absence_extensions WHERE status = 'declared' AND return_on <= $1::date ORDER BY declared_at LIMIT 100;
