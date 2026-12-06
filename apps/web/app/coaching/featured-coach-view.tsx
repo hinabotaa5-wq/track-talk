@@ -7,7 +7,7 @@ import { CoachAvatar } from "@/components/coach-photo";
 import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
-import { apiFetch, ApiRequestError } from "@/lib/api";
+import { loadFeaturedCoachDetails } from "@/lib/featured-coaches";
 import { coachDisplayText, coachIdentityVerifiedText, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
@@ -60,16 +60,6 @@ export function rotateFeaturedCoachesToSelf<T extends { id: string }>(coaches: r
 
 type Loaded = { coaches: PublicCoach[] } | { error: true };
 
-// 1人分の取得。公開されていない（404）ときは null（スライドから外す）、それ以外の失敗はそのまま投げる。
-async function fetchFeaturedCoach(coachID: string): Promise<PublicCoach | null> {
-  try {
-    return await apiFetch<PublicCoach>(`/v1/coaches/${encodeURIComponent(coachID)}`);
-  } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 404) return null;
-    throw error;
-  }
-}
-
 export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] }) {
   const { profile, session, loading: authLoading } = useAuth();
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
@@ -79,10 +69,10 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
   const idsKey = coachIDs.join(",");
   useEffect(() => {
     let cancelled = false;
-    Promise.all(idsKey.split(",").map(fetchFeaturedCoach))
+    loadFeaturedCoachDetails(idsKey.split(","))
       .then((coaches) => {
         // 公開されていない（404）コーチを外したものが取得結果。並びの確定は下の effect で行う。
-        if (!cancelled) setFetched({ coaches: coaches.filter((coach): coach is PublicCoach => coach !== null) });
+        if (!cancelled) setFetched({ coaches });
       })
       .catch(() => {
         if (!cancelled) setFetched({ error: true });

@@ -9,6 +9,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AtSign, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, LayoutGrid, LogOut, Mail, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase";
+import { coachingEnabled } from "@/lib/features";
+import { preloadFeaturedCoachDetails } from "@/lib/featured-coaches";
 import { useActionLock } from "@/lib/use-action-lock";
 import { signOutOnThisDevice } from "@/lib/sign-out";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -68,9 +70,11 @@ export default function MePage() {
     if (!logoutLock.acquire()) return;
     leaving.current = true;
     setLogoutError("");
+    let discardFeaturedPreload: (() => void) | undefined;
     try {
       const supabase = createClient();
       if (!supabase) throw new Error(L("認証を読み込めませんでした"));
+      if (coachingEnabled) discardFeaturedPreload = preloadFeaturedCoachDetails();
       await signOutOnThisDevice(userId, async () => {
         const { error } = await supabase.auth.signOut({ scope: "local" });
         // SDK は通信エラーでも端末のセッションを削除する。残っている場合だけ再試行を案内する。
@@ -79,6 +83,7 @@ export default function MePage() {
       router.replace("/coaching");
       router.refresh();
     } catch {
+      discardFeaturedPreload?.();
       leaving.current = false;
       setLogoutError(L("ログアウトできませんでした。もう一度お試しください。"));
       logoutLock.release();
