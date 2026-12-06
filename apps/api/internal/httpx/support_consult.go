@@ -1378,7 +1378,6 @@ func (s *Server) declineGuardianSupportConsult(w http.ResponseWriter, r *http.Re
 	JSON(w, http.StatusOK, map[string]any{"consult": s.consultViewJSON(out)})
 }
 
-func ptrInt16(v int16) *int16    { return &v }
 func ptrString(v string) *string { return &v }
 
 func truncateRunes(s string, n int) string {

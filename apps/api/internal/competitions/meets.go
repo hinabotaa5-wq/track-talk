@@ -38,9 +38,3 @@ func parseDay(raw string) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
-
-func inSeason(day time.Time, season int) bool {
-	start := time.Date(season, time.April, 1, 0, 0, 0, 0, time.UTC)
-	end := time.Date(season+1, time.April, 1, 0, 0, 0, 0, time.UTC)
-	return !day.Before(start) && day.Before(end)
-}
