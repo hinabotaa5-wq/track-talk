@@ -58,14 +58,14 @@ export default function ForCoachesPage() {
             For premium packages too, you set your own fee, confirmed with you before you start.
           </li>
           <li>
-            Paid monthly via <strong>Wise</strong>, in USD: month-end close, paid by the 15th of the following month (during the pilot we aim to send it around the 7th). There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.
+            Paid monthly via <strong>Wise</strong>, in USD (in GBP if you are resident in the United Kingdom): month-end close, paid by the 15th of the following month. During the pilot we aim to send it around the 7th, but the 15th is the deadline that applies, as set out in the Terms of Engagement. There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.
           </li>
         </ul>
       </Rule>
 
       <Rule title="Paid pilot">
         <ul className="list-disc space-y-2 pl-5">
-          <li>We start small with a paid pilot, run manually with a few athletes.</li>
+          <li>The pilot has not started yet. When it starts, we start small — a paid pilot, run manually with a few athletes.</li>
           <li>You can decline any request.</li>
           <li>Pilot coaches are first in line when the full service opens.</li>
         </ul>
