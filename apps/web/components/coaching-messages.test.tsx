@@ -130,7 +130,7 @@ it("細目3・4・5: 名前日時なし、日付区切り、吹き出し色、�
 });
 
 it("細目7: 入力バーから送信でき、空では送れない。動画添付の入口がある", async () => {
-  apiFetch.mockImplementation(async (url: string, opts?: { method?: string }) => {
+  apiFetch.mockImplementation(async (_url: string, opts?: { method?: string }) => {
     if (opts?.method === "POST") return { message: { ...mineMsg, id: "m9", body: "送った文" } };
     return { messages: [], view_closed: false, view_until: null };
   });

@@ -27,7 +27,7 @@ async function click(text: string) { const b = [...container.querySelectorAll("b
 async function render(data: ConsultationRoom = room, guardianToken?: string, kind: "review" | "contract" = guardianToken ? "contract" : "review") { apiFetch.mockResolvedValue(data); await act(async () => root.render(<CoachingConsultations rootID="review-room" kind={kind} token={guardianToken ? null : "token"} guardianToken={guardianToken} />)); }
 it("継続プランの追加相談は、購入前に下書きを保存し、送信後は同じ部屋で再開できる", async () => {
  await render(room, undefined, "contract");
- apiFetch.mockImplementation(async (path: string, options?: { method: string }) => { if (!options?.method) return { ...room, consultations: [{ ...draft, question: draft.question }] }; return { consultation: draft }; });
+ apiFetch.mockImplementation(async (_path: string, options?: { method: string }) => { if (!options?.method) return { ...room, consultations: [{ ...draft, question: draft.question }] }; return { consultation: draft }; });
  await click("質問する（500円）");
  const writes = apiFetch.mock.calls.filter(([, opt]) => opt?.method === "POST");
  expect(writes[0][0]).toBe("/v1/coaching/contracts/review-room/consultations");
@@ -65,7 +65,6 @@ it("未成年本人には、保護者が払うパーソナル指導の個別決�
  expect([...container.querySelectorAll("button")].some((b) => b.textContent === "お支払いへ")).toBe(false);
 });
 function button(text: string) { return [...container.querySelectorAll("button")].find((b) => b.textContent === text); }
-async function check() { const box = container.querySelector<HTMLInputElement>('input[type="checkbox"]'); if (!box) throw new Error("missing checkbox"); await act(async () => box.click()); }
 // 本体 #984: 1回プランの追加質問は販売終了。支払い前のものは支払いに進めず、取り下げだけができる。
 it("販売終了前に作られた支払い前の追加質問は、支払いへ進めず取り下げだけができる", async () => {
  await render({ ...room, funding: "cash", consultations: [{ ...draft, funding: "cash", minor: true, payer: "requester", status: "awaiting_payment" }] });
@@ -85,7 +84,7 @@ it("保護者は閲覧と支払いができ、新しい有料質問は作れな�
  await render({ ...room, role: "guardian", funding: "cash", can_purchase: false, consultations: [{ ...draft, funding: "cash", minor: true, payer: "guardian", status: "awaiting_payment" }] }, "guardian-secret");
  expect(container.querySelector("textarea")).toBeNull();
  expect(container.textContent).toContain("お支払いへ");
- apiFetch.mockImplementation(async (path: string, options?: { method: string }) => options?.method ? {} : { ...room, role: "guardian", consultations: [] }); await click("お支払いへ");
+ apiFetch.mockImplementation(async (_path: string, options?: { method: string }) => options?.method ? {} : { ...room, role: "guardian", consultations: [] }); await click("お支払いへ");
  expect(apiFetch.mock.calls.some(([path]) => path === "/v1/guardian/guardian-secret/consultations/consultation/checkout")).toBe(true);
 });
 it("担当コーチには受諾と辞退を表示する", async () => {
