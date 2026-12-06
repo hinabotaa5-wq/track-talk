@@ -3,7 +3,7 @@ import { safeNextPath } from "./safe-next";
 
 const storageKey = "post-onboarding-next:v1";
 const ttlMs = 24 * 60 * 60 * 1000;
-const incompleteProfile = { nickname: null, event: "" };
+const incompleteProfile = { nickname: null, birth_year_known: false };
 
 function validPath(raw: unknown) {
   if (typeof raw !== "string") return null;

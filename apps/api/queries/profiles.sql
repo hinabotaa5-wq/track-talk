@@ -19,7 +19,6 @@ RETURNING *;
 UPDATE profiles
 SET nickname = $2,
     nickname_public = $3,
-    event = COALESCE(sqlc.narg(event)::text, event),
     locale = COALESCE(sqlc.narg(locale)::text, locale),
     birth_year = COALESCE(sqlc.narg(birth_year)::int, birth_year),
     updated_at = now()

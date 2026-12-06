@@ -9,7 +9,7 @@ import { mustCompleteProfile, mustConsentOverseas } from "@/lib/profile-gate";
 import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
 import { useAuth } from "./auth-provider";
 
-// 海外の事業者に預けることへの同意と、ニックネームと種目を決めるまで、ほかの画面に進ませない。
+// 海外の事業者に預けることへの同意と、ニックネームと生まれた年を登録するまで、ほかの画面に進ませない。
 // 以前から使っている人は、次に開いたときにここで止まる。
 export function ProfileGate() {
   const { session, profile, loading, token, refreshProfile } = useAuth();

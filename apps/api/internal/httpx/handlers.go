@@ -102,8 +102,6 @@ func profileJSON(p db.Profile) map[string]any {
 	return map[string]any{
 		"id":       p.ID,
 		"nickname": p.Nickname,
-		// 登録のときに選んだ種目(ケガ部の種目と同じコード)。以前から使っている人は、選ぶまで null。
-		"event": p.Event,
 		// 表示言語（ja / en）。未訳の箇所は ja で出す。
 		"locale":   p.Locale,
 		"is_admin": p.IsAdmin,
@@ -176,8 +174,9 @@ type profileReq struct {
 	Nickname string `json:"nickname"`
 	// ニックネームは常に非公開（本体 #1205）。DecodeJSON は知らないキーを 400 にするため、
 	// 旧クライアントが送ってきても通るようにフィールドだけ残し、値は使わない。
-	NicknamePublic bool   `json:"nickname_public"`
-	Event          string `json:"event"`
+	NicknamePublic bool `json:"nickname_public"`
+	// 旧クライアントが送るキーを受け付けるために残し、値は使わない。
+	Event string `json:"event"`
 	// 表示言語。空ならそのまま、ja / en 以外は 400。
 	Locale string `json:"locale"`
 	// 生まれた年（本体 #1045）。年の情報がまだない人は必須、ある人が送ると 409（本人は変えられない）。
@@ -198,15 +197,6 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 	if message := Nickname(nickname); message != "" {
 		FieldError(w, map[string]string{"nickname": message})
 		return
-	}
-	// 種目は、まだ選んでいない人は必ず選ぶ。選んだ人は、送らなければそのまま。
-	var event *string
-	if req.Event != "" || p.Event == nil {
-		if !validEvent(req.Event) {
-			FieldError(w, map[string]string{"event": "種目を選んでください"})
-			return
-		}
-		event = &req.Event
 	}
 	// 表示言語は、送らなければそのまま。ja / en 以外は受け付けない。
 	var locale *string
@@ -238,7 +228,6 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		ID:               p.ID,
 		Nickname:         &nickname,
 		NicknamePublic:   false,
-		Event:            event,
 		Locale:           locale,
 		BirthYear:        birthYear,
 		ReservedNickname: reserved,

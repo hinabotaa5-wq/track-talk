@@ -59,10 +59,14 @@ func TestInjuryPublicGroupShowsAggregatesFromFivePeople(t *testing.T) {
 
 	members := make([]string, 0, 5)
 	for i := 0; i < 5; i++ {
-		tok := token(t, uuid.New())
-		setProfileEvent(t, h, tok, "100m")
+		userID := uuid.New()
+		tok := token(t, userID)
 		if rec := doJSON(t, h, http.MethodPost, "/v1/injury/groups/shin-splints/join", tok, joinBody("rehab")); rec.Code != http.StatusOK {
 			t.Fatalf("join %d %s", rec.Code, rec.Body.String())
+		}
+		if i == 0 {
+			// 種目付きで参加済みだったメンバーの表示を引き続き確かめる。
+			execSQLArgs(t, `UPDATE injury_group_members SET event = '100m' WHERE user_id = $1 AND body_part = 'shin-splints'`, userID)
 		}
 		members = append(members, tok)
 		if i == 3 {

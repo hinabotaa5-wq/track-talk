@@ -6,7 +6,7 @@ import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 import { ProfileGate } from "./profile-gate";
 
 const { auth, replace } = vi.hoisted(() => ({
-  auth: { loading: false, profile: { nickname: null, event: "", overseas_consent: true, documents_consent: true } },
+  auth: { loading: false, profile: { nickname: null, birth_year_known: false, overseas_consent: true, documents_consent: true } },
   replace: vi.fn(),
 }));
 

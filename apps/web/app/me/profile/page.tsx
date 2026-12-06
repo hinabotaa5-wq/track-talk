@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
-import { appEvents } from "@/lib/practice-events";
 import { birthYearMissing, profileIncomplete } from "@/lib/profile-gate";
 import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 import { trackEvent } from "@/lib/analytics";
@@ -33,7 +32,7 @@ export default function ProfilePage() {
   const [birthYearMessage, setBirthYearMessage] = useState("");
   const form = useForm<z.infer<typeof nicknameSchema>>({
     resolver: zodResolver(nicknameSchema),
-    defaultValues: { nickname: "", event: "" as never },
+    defaultValues: { nickname: "" },
   });
   const nickname = useWatch({ control: form.control, name: "nickname" });
   const overLimit = Array.from(nickname).length > 10;
@@ -44,10 +43,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!profile) return;
-    form.reset({
-      nickname: profile.nickname ?? "",
-      event: (profile.event ?? "") as never,
-    });
+    form.reset({ nickname: profile.nickname ?? "" });
   }, [profile, form]);
 
   async function onSubmit(values: z.infer<typeof nicknameSchema>) {
@@ -58,10 +54,10 @@ export default function ProfilePage() {
       form.setError("nickname", { type: "reserved", message: reservedNicknameMessage });
       return;
     }
-    // ニックネーム・種目・生まれた年のどれかがまだの人が決め終えたら、ほかの画面へ進めるのでホームへ送る。
+    // ニックネームか生まれた年のどちらかがまだの人が決め終えたら、ほかの画面へ進めるのでホームへ送る。
     const firstTime = profileIncomplete(profile);
-    // 表示言語の初期値は、ニックネームか種目がまだの登録直後だけ保存する（年だけがまだの既存の人は変えない）。
-    const onboarding = !profile?.nickname?.trim() || !profile?.event;
+    // 表示言語の初期値は、ニックネームがまだの登録直後だけ保存する（年だけがまだの既存の人は変えない）。
+    const onboarding = !profile?.nickname?.trim();
     const needsYear = birthYearMissing(profile);
     setBirthYearMessage("");
     if (needsYear) {
@@ -71,7 +67,7 @@ export default function ProfilePage() {
         return;
       }
     }
-    const body: Record<string, unknown> = { ...values };
+    const body: Record<string, unknown> = { nickname: values.nickname };
     if (onboarding) body.locale = locale;
     if (needsYear) body.birth_year = Number(birthYear);
     try {
@@ -102,8 +98,8 @@ export default function ProfilePage() {
 
   const incomplete = profileIncomplete(profile);
   const askBirthYear = birthYearMissing(profile);
-  // ニックネームと種目は決めてあり、生まれた年だけがまだの人（以前から使っている人）。
-  const onlyBirthYear = askBirthYear && !!profile?.nickname?.trim() && !!profile?.event;
+  // ニックネームは決めてあり、生まれた年だけがまだの人（以前から使っている人）。
+  const onlyBirthYear = askBirthYear && !!profile?.nickname?.trim();
   // 生まれた年の選択肢（本体 #1205）。API と同じく日本時間の今年から 1900 までの降順。
   const birthYearOptions = askBirthYear ? Array.from({ length: currentJstYear() - 1900 + 1 }, (_, i) => String(currentJstYear() - i)) : [];
 
@@ -122,23 +118,6 @@ export default function ProfilePage() {
         ) : form.formState.errors.nickname ? (
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.nickname.message}</p>
         ) : null}
-        <label className="block text-sm font-medium">
-          {t(locale, "profile.event")}
-          <select
-            className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400"
-            {...form.register("event")}
-          >
-            <option value="" className="text-slate-900">
-              {t(locale, "profile.eventPlaceholder")}
-            </option>
-            {appEvents.map((item) => (
-              <option key={item.value} value={item.value} className="text-slate-900">
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {form.formState.errors.event ? <p className="text-sm text-red-400">{form.formState.errors.event.message}</p> : null}
         {askBirthYear ? (
           <div className="space-y-1">
             <label className="block text-sm font-medium">

@@ -9,7 +9,7 @@ import ConsentPage from "@/app/consent/page";
 const { state, apiFetch, replace, refreshProfile } = vi.hoisted(() => ({
   state: {
     session: { user: { id: "runner", user_metadata: {} as Record<string, unknown> } },
-    profile: { overseas_consent: true, documents_consent: false, nickname: "runner", event: "100m" },
+    profile: { overseas_consent: true, documents_consent: false, nickname: "runner", birth_year_known: true },
     loading: false, token: "token",
   },
   apiFetch: vi.fn(), replace: vi.fn(), refreshProfile: vi.fn(),
@@ -22,7 +22,7 @@ let div: HTMLDivElement;
 beforeEach(() => {
   sessionStorage.clear();vi.clearAllMocks();
   state.session.user.user_metadata = {};
-  state.profile = { overseas_consent: true, documents_consent: false, nickname: "runner", event: "100m" };
+  state.profile = { overseas_consent: true, documents_consent: false, nickname: "runner", birth_year_known: true };
   apiFetch.mockImplementation(async (path: string) => { if(path.endsWith("/documents")) state.profile={...state.profile,documents_consent:true}; });
   refreshProfile.mockResolvedValue(undefined);
   div=document.createElement("div");document.body.append(div);root=createRoot(div);

@@ -16,11 +16,17 @@ test("login then publish a text post", async ({ page }) => {
   await expect(page.getByRole("button", { name: "同意して続ける" })).toBeDisabled();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "同意して続ける" }).click();
-  // はじめてのログインは、ニックネーム・種目・生まれた年を決めるまで先に進めない。
-  await expect(page.getByRole("heading", { name: "ニックネームと種目を決めよう" })).toBeVisible({ timeout: 20_000 });
+  // はじめてのログインは、ニックネーム・生まれた年を決めるまで先に進めない。
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByRole("heading", { name: "ニックネームを決めよう" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("textbox", { name: "ニックネーム" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "生まれた年" })).toBeVisible();
+    await expect(page.getByRole("combobox")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
   await page.getByPlaceholder("ニックネーム").fill("あされん");
-  await page.getByLabel("種目").selectOption("100m");
-  // 生まれた年も登録するまで先に進めない（本体 #1045）。欄は種目の下に出る。
   // 生まれた年は選択形式（本体 #1205）。
   await page.getByLabel("生まれた年").selectOption("2000");
   await page.getByRole("button", { name: "保存" }).click();
@@ -37,4 +43,14 @@ test("login then publish a text post", async ({ page }) => {
     const url = new URL(page.url());
     return `${url.pathname}?${url.searchParams.toString()}`;
   }, { timeout: 20_000 }).toBe("/coaching?sort=new");
+
+  await page.goto("/me/profile");
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByRole("heading", { name: "ニックネームの変更" })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("textbox", { name: "ニックネーム" })).toHaveValue("あされん");
+    await expect(page.getByRole("combobox")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "保存" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 });

@@ -24,7 +24,7 @@ func TestProfileLocaleDefaultAndUpdate(t *testing.T) {
 		t.Fatalf("default locale is not ja: %s", rec.Body.String())
 	}
 
-	body := map[string]any{"nickname": "はしる", "nickname_public": true, "event": "100m", "locale": "en", "birth_year": 2000}
+	body := map[string]any{"nickname": "はしる", "nickname_public": true, "locale": "en", "birth_year": 2000}
 	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, body); rec.Code != http.StatusOK {
 		t.Fatalf("PATCH locale en = %d %s", rec.Code, rec.Body.String())
 	}
@@ -34,7 +34,7 @@ func TestProfileLocaleDefaultAndUpdate(t *testing.T) {
 	}
 
 	// locale を送らなければそのまま。
-	keep := map[string]any{"nickname": "はしる", "nickname_public": true, "event": "100m"}
+	keep := map[string]any{"nickname": "はしる", "nickname_public": true}
 	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, keep); rec.Code != http.StatusOK {
 		t.Fatalf("PATCH without locale = %d %s", rec.Code, rec.Body.String())
 	}
@@ -48,7 +48,7 @@ func TestProfileLocaleRejectsUnknown(t *testing.T) {
 	h := setupConfig(t, func(c *config.Config) {})
 	tok := token(t, uuid.New())
 
-	body := map[string]any{"nickname": "はしる", "nickname_public": true, "event": "100m", "locale": "fr"}
+	body := map[string]any{"nickname": "はしる", "nickname_public": true, "locale": "fr"}
 	rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, body)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("PATCH locale fr = %d %s, want 422", rec.Code, rec.Body.String())
@@ -63,13 +63,13 @@ func TestProfileLocaleRejectsUnknown(t *testing.T) {
 }
 
 // マイページの「表示言語」の保存（本体 #535）。PATCH /v1/me/locale は言語だけを変え、
-// ニックネーム・公開設定・種目には触れない。PATCH /v1/me に言語だけを送ると
+// ニックネーム・生まれた年には触れない。PATCH /v1/me に言語だけを送ると
 // ニックネーム必須で 422 になり、本番で保存できなかった。
 func TestProfileLocaleOnlyEndpoint(t *testing.T) {
 	h := setupConfig(t, func(c *config.Config) {})
 	tok := token(t, uuid.New())
 
-	setup := map[string]any{"nickname": "はしる", "nickname_public": true, "event": "100m", "birth_year": 2000}
+	setup := map[string]any{"nickname": "はしる", "nickname_public": true, "birth_year": 2000}
 	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, setup); rec.Code != http.StatusOK {
 		t.Fatalf("PATCH /v1/me setup = %d %s", rec.Code, rec.Body.String())
 	}
@@ -92,7 +92,7 @@ func TestProfileLocaleOnlyEndpoint(t *testing.T) {
 		if !strings.Contains(body, `"locale":"`+want+`"`) {
 			t.Fatalf("locale did not change to %s: %s", want, body)
 		}
-		for _, keep := range []string{`"nickname":"はしる"`, `"event":"100m"`} {
+		for _, keep := range []string{`"nickname":"はしる"`, `"birth_year":2000`} {
 			if !strings.Contains(body, keep) {
 				t.Fatalf("PATCH /v1/me/locale changed other fields (%s missing): %s", keep, body)
 			}

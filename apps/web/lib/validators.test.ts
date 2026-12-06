@@ -9,6 +9,7 @@ import {
   isYouTubeUrl,
   loginSchema,
   nicknameSchema,
+  birthYearError,
   postSchema,
   practiceSchema,
   recruitmentSchema,
@@ -120,15 +121,19 @@ describe("validators", () => {
     }
   });
 
-  it("validates nicknames and events without a visibility setting (#1205)", () => {
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", event: "100m" }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: " ", event: "100m" }).success).toBe(false);
-    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(10), event: "5000m" }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(11), event: "5000m" }).success).toBe(false);
-    expect(nicknameSchema.safeParse({ nickname: "ランナー" }).success).toBe(false);
-    // 種目は、コーチの担当種目と同じ一覧(リレーも選べる)。以前の区分や「その他」は選べない。
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", event: "relay" }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", event: "sprint" }).success).toBe(false);
+  it("validates profile nicknames without an event", () => {
+    expect(nicknameSchema.safeParse({ nickname: "ランナー" }).success).toBe(true);
+    expect(nicknameSchema.safeParse({ nickname: " " }).success).toBe(false);
+    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(10) }).success).toBe(true);
+    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(11) }).success).toBe(false);
+  });
+
+  it("rejects missing, malformed and out-of-range birth years", () => {
+    const now = new Date("2026-12-06T00:00:00Z");
+    for (const invalid of ["", "20", "1899", "2027"]) {
+      expect(birthYearError(invalid, now)).not.toBeNull();
+    }
+    expect(birthYearError("2000", now)).toBeNull();
   });
 
   it("translates auth and upload errors", () => {

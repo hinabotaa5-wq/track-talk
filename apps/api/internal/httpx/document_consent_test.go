@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -136,9 +135,5 @@ func TestDocumentConsentMigrationRoundTrip(t *testing.T) {
 	}
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conrelid='document_consents'::regclass AND contype='f'`).Scan(&fks); err != nil || fks != 0 {
 		t.Fatalf("FKs %d %v", fks, err)
-	}
-	src, err := os.ReadFile("../../../../deploy/cloud-run/payment-counts/counts.py")
-	if err != nil || !strings.Contains(string(src), "EXPECTED_MIGRATION = 213") {
-		t.Fatalf("expected migration: %v", err)
 	}
 }

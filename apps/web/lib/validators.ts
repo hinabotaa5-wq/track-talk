@@ -89,7 +89,6 @@ export const loginSchema = z.object({
 
 export const nicknameSchema = z.object({
   nickname: z.string({ error: () => L("ニックネームを入力してください") }).trim().min(1, { error: () => L("ニックネームを入力してください") }).max(10, { error: () => L("10文字以内で入力してください") }),
-  event: z.enum(appEventValues, { error: () => L("種目を選んでください") }),
 });
 
 // 日本時間の今年（生まれた年の上限。API と同じく日本時間で数える）。

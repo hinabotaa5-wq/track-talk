@@ -728,7 +728,7 @@ export const en: Readonly<Record<string, string>> = {
   "通知を受け取る": "Get notifications",
   "自分の投稿": "Your posts",
   "保存した投稿": "Saved posts",
-  "ニックネームと種目の変更": "Edit nickname and event",
+  "ニックネームの変更": "Edit nickname",
   "パスワードの変更": "Change password",
   "二段階認証": " Two-factor authentication",
   "ガイドライン": "Guidelines",

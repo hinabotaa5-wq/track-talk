@@ -240,26 +240,23 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "変更後", "nickname_public": false,
-	})
-	if rec.Code != http.StatusUnprocessableEntity {
+	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{"nickname": "変更後"})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"birth_year":"生まれた年を入力してください"`) {
+		t.Fatalf("update without birth year %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{"nickname": "変更後", "birth_year": 2000})
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"event"`) {
 		t.Fatalf("update without event %d %s", rec.Code, rec.Body.String())
 	}
+	// 旧クライアントが送る event と nickname_public は受け付けて無視する。
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "変更後", "nickname_public": false, "event": "marathon",
+		"nickname": "変更後", "nickname_public": true, "event": "marathon",
 	})
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("update with unknown event %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"event"`) || strings.Contains(rec.Body.String(), `"nickname_public"`) {
+		t.Fatalf("update from legacy client %d %s", rec.Code, rec.Body.String())
 	}
-	// 旧クライアントが nickname_public=true を送っても 400 にならず、保存は false のまま（応答・GET /me・DB）。
-	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "変更後", "nickname_public": true, "event": "100m", "birth_year": 2000,
-	})
-	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname_public") {
-		t.Fatalf("update %d %s", rec.Code, rec.Body.String())
-	}
-	if rec = doJSON(t, h, http.MethodGet, "/v1/me", tok, nil); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname_public") {
+	rec = doJSON(t, h, http.MethodGet, "/v1/me", tok, nil)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"event"`) || strings.Contains(rec.Body.String(), `"nickname_public"`) {
 		t.Fatalf("me after update %d %s", rec.Code, rec.Body.String())
 	}
 	if n := scalar(t, `SELECT count(*) FROM profiles WHERE id = $1 AND NOT nickname_public`, userID); n != 1 {
@@ -270,13 +267,6 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 種目を選んだあとは、ニックネームだけ送っても種目は変わらない。
-	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "また変更", "nickname_public": false,
-	})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"event":"100m"`) {
-		t.Fatalf("keep event %d %s", rec.Code, rec.Body.String())
-	}
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
 		"nickname": "", "nickname_public": true,
 	})

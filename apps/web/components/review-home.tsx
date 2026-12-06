@@ -3,7 +3,6 @@ import { L } from "@/lib/i18n";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useAuth } from "@/components/auth-provider";
 import { apiFetch } from "@/lib/api";
 import { homeHref, type ProductKind } from "@/lib/home-sort";
 import { currentRanking, productKindLabels, ratingText } from "@/lib/product";
@@ -20,7 +19,7 @@ const kinds: ProductKind[] = ["shoe", "spike"];
 
 type Ranking = { event: string; event_label: string; min_reviews: number; products: Product[] };
 
-// 種目ごとのランキング。その種目の人のレビューだけで平均★を出す。種目を絞り込んでいないときは、登録した種目で出す。
+// 種目ごとのランキング。その種目の人のレビューだけで平均★を出す。
 function EventRanking({ kind, event, filters }: { kind: ProductKind; event: string; filters: ReviewFilters }) {
   const [loaded, setLoaded] = useState<(Ranking & { kind: ProductKind }) | null>(null);
 
@@ -69,8 +68,7 @@ export function ReviewHome({ kind, q, page, filters }: { kind: ProductKind; q: s
   const [products, setProducts] = useState<Product[] | null>(null);
   const [meta, setMeta] = useState<Meta>({ page, per_page: 20, total: 0 });
   const [error, setError] = useState("");
-  const { profile } = useAuth();
-  const rankingEvent = filters.event ?? profile?.event ?? null;
+  const rankingEvent = filters.event ?? null;
   const filterQuery = reviewFiltersApiQuery(filters).toString();
 
   useEffect(() => {

@@ -13,7 +13,7 @@ for (const age of ["unregistered", "adult", "minor"]) {
   await page.route("**/api/v1/**", async route => {
    const p = new URL(route.request().url()).pathname;
    let body: unknown = {};
-   if (p.endsWith("/me")) body = { id:userID,nickname:"テスト選手",event:"100m",mfa_required:false,overseas_consent:true };
+   if (p.endsWith("/me")) body = { id:userID,nickname:"テスト選手",birth_year_known:true,mfa_required:false,overseas_consent:true };
    else if (p.endsWith("/me/coaching")) body = { demo:true,review_open:true,birth_month:age==="unregistered"?null:age==="adult"?"1995-01":"2012-01",is_minor:age==="unregistered"?null:age==="minor",guardian:null,push_devices:0 };
    else if (p.endsWith("/tickets")) body = { balance:{available:0,reserved:0},products:[],purchases:[],ledger:[],can_purchase:false,sales_open:false,single_price_yen:500,review_units:1,validity_months:6 };
    else if (p.endsWith("/estimate")) body = { due_at:new Date(Date.now()+86400000).toISOString(),coaches_on_duty:true,payments:true,price_yen:500 };

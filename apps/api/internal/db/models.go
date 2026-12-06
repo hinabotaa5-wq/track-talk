@@ -1293,7 +1293,6 @@ type Profile struct {
 	BirthMonth            *time.Time `json:"birth_month"`
 	CoachingDemo          bool       `json:"coaching_demo"`
 	PostMasterBadgePublic bool       `json:"post_master_badge_public"`
-	Event                 *string    `json:"event"`
 	PushEverSubscribed    bool       `json:"push_ever_subscribed"`
 	Locale                string     `json:"locale"`
 	BirthYear             *int32     `json:"birth_year"`

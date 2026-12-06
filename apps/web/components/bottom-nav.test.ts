@@ -64,7 +64,7 @@ describe("hasBackOnlyHeader", () => {
 });
 
 describe("hidesHeader", () => {
-  it("はじめのニックネーム・種目の画面と、新しいパスワードの画面ではヘッダーを出さない", () => {
+  it("はじめのニックネーム・生まれた年の画面と、新しいパスワードの画面ではヘッダーを出さない", () => {
     expect(hidesHeader("/me/profile", "?onboarding=1")).toBe(true);
     expect(hidesHeader("/reset-password/update")).toBe(true);
     expect(hidesHeader("/reset-password/update", "?code=x")).toBe(true);

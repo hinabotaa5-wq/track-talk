@@ -82,19 +82,10 @@ func TestInjuryGroupJoinValidation(t *testing.T) {
 	}
 }
 
-// 種目は登録のときに選ぶので、ケガのグループに入る前に、プロフィールに種目を入れておく。
-func setProfileEvent(t *testing.T, h http.Handler, tok, event string) {
-	t.Helper()
-	body := map[string]any{"nickname": "テスト", "nickname_public": false, "event": event, "birth_year": 2000}
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, body); rec.Code != http.StatusOK {
-		t.Fatalf("set event %d %s", rec.Code, rec.Body.String())
-	}
-}
-
 func TestInjuryGroupJoinAnswers(t *testing.T) {
 	h := setup(t)
-	tok := token(t, uuid.New())
-	setProfileEvent(t, h, tok, "100m")
+	userID := uuid.New()
+	tok := token(t, userID)
 
 	// 「その他」では、グループ名がケガを表さないので、ケガの名前を書いてもらう。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/injury/groups/other/join", tok, joinBody("resting")); rec.Code != http.StatusUnprocessableEntity {
@@ -119,8 +110,12 @@ func TestInjuryGroupJoinAnswers(t *testing.T) {
 	}
 	if me.InjuredOn != "2026-09-20" || me.Diagnosis != "脛骨の疲労骨折" || me.SeverityLabel != "中くらい(練習を数週間休む)" ||
 		me.SawDoctor == nil || !*me.SawDoctor || me.PlaceLabel != "タータン" || me.ActivityLabel != "中間から後半を全力疾走" ||
-		len(me.PreChanges) != 2 || me.EventLabel != "100m" {
+		len(me.PreChanges) != 2 || me.EventLabel != "" {
 		t.Fatalf("answers %+v", me)
+	}
+
+	if n := scalar(t, `SELECT count(*) FROM injury_group_members WHERE user_id = $1 AND body_part = 'other' AND event IS NULL`, userID); n != 1 {
+		t.Fatalf("expected a member with NULL event, got %d", n)
 	}
 
 	// ケガの名前を聞くのは「その他」だけ。ほかのグループでは送られても保存しない。
@@ -373,10 +368,10 @@ func TestInjuryGroupFacesHidePrivateNicknames(t *testing.T) {
 	h := setup(t)
 	public, private := token(t, uuid.New()), token(t, uuid.New())
 
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", public, map[string]any{"nickname": "こうかい", "nickname_public": true, "event": "100m", "birth_year": 2000}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", public, map[string]any{"nickname": "こうかい", "nickname_public": true, "birth_year": 2000}); rec.Code != http.StatusOK {
 		t.Fatalf("public nickname %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", private, map[string]any{"nickname": "ひみつ", "nickname_public": false, "event": "100m", "birth_year": 2000}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", private, map[string]any{"nickname": "ひみつ", "nickname_public": false, "birth_year": 2000}); rec.Code != http.StatusOK {
 		t.Fatalf("private nickname %d %s", rec.Code, rec.Body.String())
 	}
 	for _, tok := range []string{public, private} {

@@ -21,7 +21,7 @@ const accountLinks = [
   { href: "/me/posts", get label() { return L("自分の投稿"); }, icon: LayoutGrid },
   { href: "/me/saved", get label() { return L("保存した投稿"); }, icon: Bookmark },
   { href: "/me/injury", get label() { return L("自分のケガ履歴"); }, icon: HeartPulse },
-  { href: "/me/profile", get label() { return L("ニックネームと種目の変更"); }, icon: UserRoundPen },
+  { href: "/me/profile", get label() { return L("ニックネームの変更"); }, icon: UserRoundPen },
   { href: "/me/email", get label() { return L("メールアドレスの変更"); }, icon: AtSign },
   { href: "/me/password", get label() { return L("パスワードの変更"); }, icon: KeyRound },
   { href: "/me/security", get label() { return L("二段階認証"); }, icon: ShieldCheck },

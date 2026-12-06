@@ -2,7 +2,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   detectBrowserLocale,
+  L,
+  loadEnglish,
   mainTabLabel,
+  setActiveLocale,
   t,
 } from "./i18n";
 
@@ -77,6 +80,26 @@ describe("mainTabLabel", () => {
     expect(mainTabLabel("home", "ja")).toBe("フィード");
     expect(mainTabLabel("home", "en")).toBe("Feed");
     expect(mainTabLabel("me", "en")).toBe("My Page");
+  });
+});
+
+describe("プロフィール画面の文言", () => {
+  it("新しい文言を日英の両方で表示する", async () => {
+    expect(t("ja", "profile.settingsTitle")).toBe("ニックネームの変更");
+    expect(t("en", "profile.settingsTitle")).toBe("Edit nickname");
+    expect(t("ja", "profile.onboardingTitle")).toBe("ニックネームを決めよう");
+    expect(t("en", "profile.onboardingTitle")).toBe("Choose your nickname");
+    expect(t("ja", "profile.onboardingHint")).toBe("どれも、使い始めるのに必要です。ニックネームはあとから変えられます。");
+    expect(t("en", "profile.onboardingHint")).toBe("All of these are needed to get started. You can change your nickname later.");
+    await loadEnglish();
+    try {
+      setActiveLocale("ja");
+      expect(L("ニックネームの変更")).toBe("ニックネームの変更");
+      setActiveLocale("en");
+      expect(L("ニックネームの変更")).toBe("Edit nickname");
+    } finally {
+      setActiveLocale("ja");
+    }
   });
 });
 

@@ -24,7 +24,7 @@ func TestReservedProfileNicknames(t *testing.T) {
 		doJSON(t, h, http.MethodGet, "/v1/me", auth, nil)
 		execSQLArgs(t, `UPDATE profiles SET birth_year = 2000 WHERE birth_year IS NULL AND birth_month IS NULL`)
 		rec := doJSON(t, h, http.MethodPatch, "/v1/me", auth, map[string]any{
-			"nickname": nickname, "nickname_public": true, "event": "100m",
+			"nickname": nickname, "nickname_public": true,
 		})
 		if rec.Code != status || !strings.Contains(rec.Body.String(), fragment) {
 			t.Fatalf("nickname %q: %d %s", nickname, rec.Code, rec.Body)
