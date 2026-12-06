@@ -11,6 +11,8 @@ import { AtSign, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, L
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { signOutOnThisDevice } from "@/lib/sign-out";
+import { coachingEnabled } from "@/lib/features";
+import { loadFeaturedCoachIDs } from "@/lib/featured-coaches";
 import { useConfirm } from "@/components/confirm-dialog";
 import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
@@ -71,13 +73,15 @@ export default function MePage() {
     try {
       const supabase = createClient();
       if (!supabase) throw new Error(L("認証を読み込めませんでした"));
+      // 遷移先は公開ページ。端末の片付けと認証の完了を待つ間に先読みする。
+      router.prefetch("/coaching");
+      if (coachingEnabled) void loadFeaturedCoachIDs();
       await signOutOnThisDevice(userId, async () => {
         const { error } = await supabase.auth.signOut({ scope: "local" });
         // SDK は通信エラーでも端末のセッションを削除する。残っている場合だけ再試行を案内する。
         if (error && (await supabase.auth.getSession()).data.session) throw error;
       });
       router.replace("/coaching");
-      router.refresh();
     } catch {
       leaving.current = false;
       setLogoutError(L("ログアウトできませんでした。もう一度お試しください。"));
