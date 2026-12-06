@@ -61,7 +61,7 @@ it("旧商品の追加相談の経過措置と、現行の追加質問・継続�
   const art3 = article(renderToStaticMarkup(<PrivacyPolicy />), 3);
   expect(art3).toContain("スタンダードとその追加質問（販売を終了した旧商品の「追加相談」を含みます。以下この段落で同じです）の動画のファイル");
   expect(art3).toContain("追加質問のやりとりが終わる時は");
-  expect(art3).toContain("継続プランの契約に付随する追加相談（スタンダードの追加質問とは別のものです）の動画のファイル");
+  expect(art3).toContain("継続プランの追加相談（スタンダードの追加質問とは別のものです）の動画のファイル");
   expect(art3).not.toContain("フォーム添削とその追加相談");
 });
 
