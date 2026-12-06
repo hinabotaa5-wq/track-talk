@@ -5,14 +5,6 @@ import { offerTitles, type CoachDemoVideo } from "@/lib/coach-offer";
 // 得られるものはタイトルだけ（説明文は付けない）。1項目ずつ枠で囲んで横に並べ、入りきらなければ折り返す。固定4項目→追加項目（登録順、英語表示でも原文のまま）の順。
 // 見本動画は別の節にし、0本なら節自体を出さない。
 // コーチ詳細では、得られるものを申込みの入口の前に、見本動画を入口の後に置く（入口を下に押しやらない）。
-export function CoachOfferSections({ items, videos }: { items?: readonly string[] | null; videos?: readonly CoachDemoVideo[] | null }) {
-  return (
-    <>
-      <CoachOfferItems items={items} />
-      <CoachDemoVideos videos={videos} />
-    </>
-  );
-}
 
 export function CoachOfferItems({ items }: { items?: readonly string[] | null }) {
   const titles = offerTitles(items);
