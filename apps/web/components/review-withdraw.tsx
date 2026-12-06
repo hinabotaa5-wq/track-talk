@@ -110,7 +110,7 @@ export function ReviewWithdrawalNotice({ withdrawal, paid }: { withdrawal: Revie
       <p className="text-xs text-slate-300">{formatDateTime(withdrawal.withdrawn_at)}</p>
       {reasonLabel ? <p>{L(reasonLabel)}</p> : null}
       {withdrawal.reason ? <p className="whitespace-pre-wrap break-words">{L("コーチからのひとこと: {reason}", { reason: withdrawal.reason })}</p> : null}
-      <p className="text-slate-100">{L("{v0}別のコーチには回りません。必要なら、コーチを選んで申し込み直せます。", { v0: paid ? L("お支払いは取り消します（PayPay は返金します）。") : "" })}</p>
+      <p className="text-slate-100">{L("{v0}別のコーチには回りません。必要なら、コーチを選んで申し込み直せます。", { v0: paid ? L("お支払いは取り消します。") : "" })}</p>
     </section>
   );
 }

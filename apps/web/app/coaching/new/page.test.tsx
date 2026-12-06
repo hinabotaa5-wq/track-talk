@@ -325,7 +325,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect(confirm?.textContent).not.toContain("決済が確定していない場合は仮押さえを取り消し（請求は確定しません）、確定している場合は返金します");
   expect(confirm?.textContent).toContain("回答返却後の返金は利用規約に定める場合に限ります");
   expect(confirm?.textContent).not.toContain("着手前に依頼画面でキャンセルした場合、期限までに添削が返らない場合、またはコーチが例外返却した場合は");
-  expect(confirm?.textContent).not.toContain("当社・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。");
+  expect(confirm?.textContent).not.toContain("運営者・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。");
   // 動画は選択時にアップロード済みだが、依頼は確定を押すまで作らない。
   expect(mocks.upload).toHaveBeenCalledTimes(1);
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
@@ -772,7 +772,7 @@ it("チケット版の確認は4項目で、有効期限はお支払い行の中
 it("チケット版の利用規約第6条は項目ではなく小さい文字の注記で出る", async () => {
   const confirm = await renderTicketConfirm({ expires_at: "2027-05-01T00:00:00Z", available: 2 });
   const note = [...confirm.querySelectorAll("p")].find((p) => p.textContent?.includes("利用規約第6条のとおりです"));
-  expect(note?.textContent).toBe("当社・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。");
+  expect(note?.textContent).toBe("運営者・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。");
   expect(note?.className).toContain("text-xs");
   expect(note?.tagName).toBe("P");
 });
