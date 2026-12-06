@@ -6,7 +6,7 @@ import { AuthProvider } from "@/components/auth-provider";
 import { ConfirmProvider } from "@/components/confirm-dialog";
 import MePage from "./page";
 const mock = vi.hoisted(() => ({
-  signOut: vi.fn(), getSession: vi.fn(), unsubscribe: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), refresh: vi.fn(),
+  signOut: vi.fn(), getSession: vi.fn(), unsubscribe: vi.fn(), replace: vi.fn(), refresh: vi.fn(),
   apiFetch: vi.fn(), referral: vi.fn(),
   onAuthStateChange: vi.fn(),
 }));
@@ -27,7 +27,7 @@ vi.mock("@/lib/sign-out", () => ({
   signOutOnThisDevice: mock.unsubscribe,
   clearPersonalStorage: vi.fn(),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mock.replace, prefetch: mock.prefetch, refresh: mock.refresh }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mock.replace, refresh: mock.refresh }) }));
 let root: Root, container: HTMLDivElement;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -107,9 +107,24 @@ it("アプリ内の確認からこの端末をログアウトしてホームへ�
   await renderSignedIn(); await logout();
   expect(mock.unsubscribe).toHaveBeenCalledWith("user-1", expect.any(Function));
   expect(mock.signOut).toHaveBeenCalledWith({ scope: "local" });
-  expect(mock.prefetch).toHaveBeenCalledWith("/coaching");
   expect(mock.replace).toHaveBeenCalledWith("/coaching");
-  expect(mock.refresh).not.toHaveBeenCalled();
+});
+it("公開の特集データをログアウト中に取り始め、端末の処理が完了してから遷移する", async () => {
+  flags.coaching = true;
+  mock.apiFetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/coaching/featured-coaches") return { coach_ids: ["featured"] };
+    return { id: path === "/v1/me" ? "user-1" : "featured" };
+  });
+  let finishSignOut!: (result: { error: null }) => void;
+  mock.signOut.mockImplementation(() => new Promise((resolve) => { finishSignOut = resolve; }));
+  await renderSignedIn();
+  await logout();
+
+  expect(mock.apiFetch).toHaveBeenCalledWith("/v1/coaches/featured");
+  expect(mock.replace).not.toHaveBeenCalled();
+
+  await act(async () => finishSignOut({ error: null }));
+  expect(mock.replace).toHaveBeenCalledWith("/coaching");
 });
 it("認証サーバーがエラーでも端末のセッションが消えていればホームへ戻る", async () => {
   mock.signOut.mockResolvedValue({ error: new Error("offline") });
