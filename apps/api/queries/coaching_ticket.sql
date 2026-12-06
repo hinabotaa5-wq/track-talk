@@ -1,25 +1,8 @@
--- name: ListTicketProducts :many
-SELECT * FROM coaching_ticket_products WHERE active ORDER BY quantity;
-
--- name: GetTicketProduct :one
-SELECT * FROM coaching_ticket_products WHERE id = $1 AND active;
-
--- name: GetTicketPurchaseByKey :one
-SELECT * FROM coaching_ticket_purchases WHERE owner_id = $1 AND request_key = $2;
-
 -- name: GetTicketPurchase :one
 SELECT * FROM coaching_ticket_purchases WHERE id = $1;
 
 -- name: LockTicketPurchase :one
 SELECT * FROM coaching_ticket_purchases WHERE id = $1 FOR UPDATE;
-
--- name: CreateTicketPurchase :one
-INSERT INTO coaching_ticket_purchases (id, owner_id, request_key, product_id, quantity, amount_yen, session_expires_at, return_path, referral_code)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *;
-
--- name: SaveTicketCheckout :exec
-UPDATE coaching_ticket_purchases SET checkout_session_id = $2, checkout_url = $3
-WHERE id = $1 AND (checkout_session_id IS NULL OR checkout_session_id = $2);
 
 -- name: MarkTicketPurchasePaid :one
 UPDATE coaching_ticket_purchases SET status = 'paid', payment_intent_id = $2,
