@@ -207,7 +207,7 @@ describe("reviewConfirmRows の申込内容の行（本体 #845）", () => {
     setActiveLocale("en");
     try {
       const withVideo = reviewConfirmRows({ ...base, hasVideo: true, question: "後半に失速します", eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 13107200 });
-      expect(withVideo.slice(1, 4).map((r) => r.label)).toEqual(["Event ", "Your question", "Video"]);
+      expect(withVideo.slice(1, 4).map((r) => r.label)).toEqual(["Event", "Your question", "Video"]);
       expect(withVideo[2].value).toBe("後半に失速します");
       expect(withVideo[3].value).toBe("run.mp4 (12.5 MB)");
       const without = reviewConfirmRows({ ...base, hasVideo: false, question: "x", eventLabel: "100m", videoFileName: null, videoFileSizeBytes: null });

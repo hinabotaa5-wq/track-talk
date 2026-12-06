@@ -57,7 +57,7 @@ export function BackButton() {
     if (!confirmLeave(go)) go();
   }
   return (
-    <Button type="button" variant="secondary" className="h-11 w-full md:w-fit" onClick={goBack}>
+    <Button type="button" variant="secondary" className="h-11 w-full gap-1 md:w-fit" onClick={goBack}>
       <ChevronLeft className="size-5" aria-hidden />{L("戻る")}</Button>
   );
 }
