@@ -121,14 +121,15 @@ describe("validators", () => {
   });
 
   it("validates nicknames and events without a visibility setting (#1205)", () => {
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", event: "100m" }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: " ", event: "100m" }).success).toBe(false);
-    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(10), event: "5000m" }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(11), event: "5000m" }).success).toBe(false);
+    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: ["100m", "200m"] }).success).toBe(true);
+    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: [] }).success).toBe(false);
+    expect(nicknameSchema.safeParse({ nickname: " ", events: ["100m"] }).success).toBe(false);
+    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(10), events: ["5000m"] }).success).toBe(true);
+    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(11), events: ["5000m"] }).success).toBe(false);
     expect(nicknameSchema.safeParse({ nickname: "ランナー" }).success).toBe(false);
     // 種目は、コーチの担当種目と同じ一覧(リレーも選べる)。以前の区分や「その他」は選べない。
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", event: "relay" }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", event: "sprint" }).success).toBe(false);
+    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: ["relay"] }).success).toBe(true);
+    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: ["sprint"] }).success).toBe(false);
   });
 
   it("translates auth and upload errors", () => {

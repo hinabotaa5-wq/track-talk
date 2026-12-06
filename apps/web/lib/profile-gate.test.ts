@@ -10,6 +10,14 @@ describe("profileIncomplete", () => {
     expect(profileIncomplete({ nickname: "ラン", event: "100m" })).toBe(false);
   });
 
+  it("複数種目を優先し、旧 API の単一種目にも対応する", () => {
+    expect(profileIncomplete({ nickname: "ラン", events: ["100m", "200m"] })).toBe(false);
+    expect(profileIncomplete({ nickname: "ラン", events: [] })).toBe(true);
+    expect(profileIncomplete({ nickname: "ラン", events: [], event: "100m" })).toBe(true);
+    expect(profileIncomplete({ nickname: "ラン", events: null, event: null })).toBe(true);
+    expect(profileIncomplete({ nickname: "ラン", event: "100m" })).toBe(false);
+  });
+
   it("生まれた年の情報がない人も、決めていないとみなす（本体 #1045）。値が来ない古い API では止めない", () => {
     expect(profileIncomplete({ nickname: "ラン", event: "100m", birth_year_known: false })).toBe(true);
     expect(profileIncomplete({ nickname: "ラン", event: "100m", birth_year_known: true })).toBe(false);

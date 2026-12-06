@@ -154,7 +154,7 @@ func TestWiseIdentityExpiresOnNicknameFallback(t *testing.T) {
 	// #6 非発火：名前のあるコーチ。
 	named, tnamed := onDutyCoach(t, h, admin)
 	setCoachIdentityState(t, named, false, false, false)
-	execSQLArgs(t, `UPDATE profiles SET event = '100m', birth_year = 1990 WHERE id = $1`, named)
+	execSQLArgs(t, `UPDATE profiles SET event = '100m', events = ARRAY['100m'], birth_year = 1990 WHERE id = $1`, named)
 	namedAt := markWise(t, named)
 	patchMe(tnamed, map[string]any{"nickname": "なまえあり1", "nickname_public": true})
 	patchMe(tnamed, map[string]any{"nickname": "なまえあり2", "nickname_public": true})
@@ -166,7 +166,7 @@ func TestWiseIdentityExpiresOnNicknameFallback(t *testing.T) {
 	// 名前が空のコーチ（名前を空にしてから印を付ける。空にする更新そのものは T1 で消えるため順序を守る）。
 	blank, tblank := onDutyCoach(t, h, admin)
 	setCoachIdentityState(t, blank, false, false, false)
-	execSQLArgs(t, `UPDATE profiles SET event = '100m', birth_year = 1990 WHERE id = $1`, blank)
+	execSQLArgs(t, `UPDATE profiles SET event = '100m', events = ARRAY['100m'], birth_year = 1990 WHERE id = $1`, blank)
 	patchMe(tblank, map[string]any{"nickname": "からなまえ", "nickname_public": true})
 	execSQLArgs(t, `UPDATE coach_profiles SET name = '' WHERE profile_id = $1`, blank)
 	at := markWise(t, blank)

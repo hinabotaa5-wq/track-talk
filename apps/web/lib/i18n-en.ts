@@ -2532,6 +2532,8 @@ export const en: Readonly<Record<string, string>> = {
   "練習場所を入力してください": "Please enter the practice location",
   "練習場所は80文字以内で入力してください": "Please keep the practice location within 80 characters",
   "種目を選んでください": "Please choose an event",
+  "種目を1つ以上選んでください": "Please choose at least one event",
+  "複数選べます": "You can choose more than one",
   "募集人数は1〜99で入力してください": "Please enter 1–99 for the number of spots",
   "詳細は2000文字以内で入力してください": "Please keep the details within 2,000 characters",
   "2000文字以内": "Up to 2,000 characters",

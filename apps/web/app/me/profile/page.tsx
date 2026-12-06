@@ -9,7 +9,7 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { appEvents } from "@/lib/practice-events";
-import { birthYearMissing, profileIncomplete } from "@/lib/profile-gate";
+import { birthYearMissing, profileEvents, profileIncomplete } from "@/lib/profile-gate";
 import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 import { trackEvent } from "@/lib/analytics";
 import { isReservedNickname, reservedNicknameMessage } from "@/lib/reserved-nickname";
@@ -33,9 +33,12 @@ export default function ProfilePage() {
   const [birthYearMessage, setBirthYearMessage] = useState("");
   const form = useForm<z.infer<typeof nicknameSchema>>({
     resolver: zodResolver(nicknameSchema),
-    defaultValues: { nickname: "", event: "" as never },
+    defaultValues: { nickname: "", events: [] },
   });
   const nickname = useWatch({ control: form.control, name: "nickname" });
+  const events = useWatch({ control: form.control, name: "events" });
+  const eventsMessage = form.formState.errors.events?.message;
+  const hasProfileEvents = profileEvents(profile).length > 0;
   const overLimit = Array.from(nickname).length > 10;
 
   useEffect(() => {
@@ -46,7 +49,7 @@ export default function ProfilePage() {
     if (!profile) return;
     form.reset({
       nickname: profile.nickname ?? "",
-      event: (profile.event ?? "") as never,
+      events: profileEvents(profile),
     });
   }, [profile, form]);
 
@@ -61,7 +64,7 @@ export default function ProfilePage() {
     // ニックネーム・種目・生まれた年のどれかがまだの人が決め終えたら、ほかの画面へ進めるのでホームへ送る。
     const firstTime = profileIncomplete(profile);
     // 表示言語の初期値は、ニックネームか種目がまだの登録直後だけ保存する（年だけがまだの既存の人は変えない）。
-    const onboarding = !profile?.nickname?.trim() || !profile?.event;
+    const onboarding = !profile?.nickname?.trim() || !hasProfileEvents;
     const needsYear = birthYearMissing(profile);
     setBirthYearMessage("");
     if (needsYear) {
@@ -96,6 +99,10 @@ export default function ProfilePage() {
         setBirthYearMessage(e.fields.birth_year);
         return;
       }
+      if (e instanceof ApiRequestError && e.fields?.events) {
+        form.setError("events", { type: "server", message: e.fields.events });
+        return;
+      }
       setError(e instanceof ApiRequestError ? e.message : L("更新に失敗しました。"));
     }
   }
@@ -103,7 +110,7 @@ export default function ProfilePage() {
   const incomplete = profileIncomplete(profile);
   const askBirthYear = birthYearMissing(profile);
   // ニックネームと種目は決めてあり、生まれた年だけがまだの人（以前から使っている人）。
-  const onlyBirthYear = askBirthYear && !!profile?.nickname?.trim() && !!profile?.event;
+  const onlyBirthYear = askBirthYear && !!profile?.nickname?.trim() && hasProfileEvents;
   // 生まれた年の選択肢（本体 #1205）。API と同じく日本時間の今年から 1900 までの降順。
   const birthYearOptions = askBirthYear ? Array.from({ length: currentJstYear() - 1900 + 1 }, (_, i) => String(currentJstYear() - i)) : [];
 
@@ -122,23 +129,34 @@ export default function ProfilePage() {
         ) : form.formState.errors.nickname ? (
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.nickname.message}</p>
         ) : null}
-        <label className="block text-sm font-medium">
-          {t(locale, "profile.event")}
-          <select
-            className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400"
-            {...form.register("event")}
-          >
-            <option value="" className="text-slate-900">
-              {t(locale, "profile.eventPlaceholder")}
-            </option>
-            {appEvents.map((item) => (
-              <option key={item.value} value={item.value} className="text-slate-900">
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {form.formState.errors.event ? <p className="text-sm text-red-400">{form.formState.errors.event.message}</p> : null}
+        <fieldset
+          className="min-w-0 space-y-1"
+          aria-describedby={eventsMessage ? "profile-events-hint profile-events-error" : "profile-events-hint"}
+        >
+          <legend className="text-sm font-medium">{t(locale, "profile.event")}</legend>
+          <p id="profile-events-hint" className="text-xs text-slate-300">{L("複数選べます")}</p>
+          <div className="flex flex-wrap gap-2">
+            {appEvents.map(({ value, label }) => {
+              const selected = events.includes(value);
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => form.setValue("events", selected ? events.filter((event) => event !== value) : [...events, value], {
+                    shouldValidate: form.formState.isSubmitted,
+                  })}
+                  className={`rounded-full border px-3 py-1.5 text-sm transition active:scale-[0.98] ${
+                    selected ? "border-blue-400 bg-blue-500/30 text-pure-white" : "border-white/25 bg-white/10 text-slate-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {eventsMessage ? <p id="profile-events-error" role="alert" className="text-sm text-red-400">{eventsMessage}</p> : null}
+        </fieldset>
         {askBirthYear ? (
           <div className="space-y-1">
             <label className="block text-sm font-medium">

@@ -273,8 +273,9 @@ export type AdminReport = {
 export type Profile = {
   id: string;
   nickname: string | null;
-  // 登録のときに選ぶ種目(ケガ部の種目と同じコード)。以前から使っている人は、選ぶまで null。
+  // 互換用。events の先頭の種目を返す。
   event?: string | null;
+  events?: CoachEvent[] | null;
   // 表示言語（ja / en）。未訳の箇所は ja で出す。
   locale?: string | null;
   is_admin?: boolean;
