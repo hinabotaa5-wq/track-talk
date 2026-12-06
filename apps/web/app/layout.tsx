@@ -15,6 +15,7 @@ import { ResumeRecovery } from "@/components/resume-recovery";
 import { lastTabStartupScript } from "@/lib/last-tab";
 import { pendingLinkStartupScript } from "@/lib/pending-link-startup";
 import { themeColors, themeStartupScript } from "@/lib/theme";
+import { headCleanupScript } from "@/lib/head-cleanup";
 import { PendingLinkReset } from "@/components/pending-link-reset";
 import { ScreenLoader } from "@/components/screen-loader";
 import { CompetitionPrefetch } from "@/components/competition-prefetch";
@@ -93,6 +94,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ja" suppressHydrationWarning className={`${geistSans.variable} h-full antialiased`}>
       <head>
+        {/* 配信側(Netlify)が head に差し込む改行を取り除く。最初に実行する(本体 #1290)。 */}
+                <script dangerouslySetInnerHTML={{ __html: headCleanupScript }} />
         {/* マイページで選んだ表示(ライト・ダーク)を、画面を描く前に当てる。 */}
         <script dangerouslySetInnerHTML={{ __html: themeStartupScript }} />
         <script dangerouslySetInnerHTML={{ __html: pendingLinkStartupScript }} />
