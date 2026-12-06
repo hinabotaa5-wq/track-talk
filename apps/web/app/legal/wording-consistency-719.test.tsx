@@ -75,8 +75,8 @@ it("利用ガイド・ガイドライン・コーチ機能について・利用�
     expect(html).not.toMatch(/継続プラン[^。]*準備中/);
     expect(html).not.toContain("1回プラン");
   }
-  expect(guide).toContain("スタンダードは開始していて、コーチを選んで申し込めます。チケットの購入もできます。");
-  expect(guidelines).toContain("スタンダードは開始していて、申込みとチケットの購入ができます。");
+  expect(guide).toContain("スタンダードは開始していて、コーチを選んで申し込めます。チケットの販売は終了しました。");
+  expect(guidelines).toContain("スタンダードは開始していて、申込みができます。チケットの販売は終了しました。");
   // 直接取引禁止の範囲は狭めない（「継続プランと同じ内容の指導」は残す）。
   expect(guidelines).toContain("スタンダードや継続プランと同じ内容の指導を、TrackTalkを通さずに直接取引しないでください。");
   expect(about).toContain("コーチの登録は招待制です。運営から招待コードを受け取った方のみ登録できます。");
