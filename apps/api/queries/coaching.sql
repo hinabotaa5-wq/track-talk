@@ -107,22 +107,6 @@ SELECT * FROM guardian_consent_events
 WHERE minor_id = $1
 ORDER BY id;
 
--- name: ClaimGuardianLimitRequest :one
--- 上限変更のお願いは、同じ子について12時間に1回まで。送ってよいときだけ行を返す。
-UPDATE guardian_consents
-SET limit_request_sent_at = now()
-WHERE minor_id = $1
-  AND status = 'consented'
-  AND guardian_email IS NOT NULL
-  AND (limit_request_sent_at IS NULL OR limit_request_sent_at < now() - interval '12 hours')
-RETURNING *;
-
--- name: ReleaseGuardianLimitRequest :exec
--- 上限変更のお願いを送れなかったときは、次の購入の時にまた送れるようにする。
-UPDATE guardian_consents
-SET limit_request_sent_at = NULL
-WHERE minor_id = $1;
-
 -- name: SumMinorSelfPaidSpend :one
 -- 18歳未満が自分で払う動画添削と追加相談（添削のあとの相談）の、今月（日本時間）の合計。
 -- 確定した支払い（カードの仮押さえを含む）と、まだ閉じていない支払い画面を数える。返金・取り消しは数えない。

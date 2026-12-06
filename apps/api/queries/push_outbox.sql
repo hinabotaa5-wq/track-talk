@@ -62,10 +62,6 @@ SET status = 'discarded',
 WHERE id = sqlc.arg('id')
   AND status = 'pending';
 
--- name: CountPendingPushOutbox :one
-SELECT count(*) FROM push_outbox
-WHERE status = 'pending';
-
 -- name: CountPushOutboxByPrefix :one
 -- 一斉配信の進み具合。送り待ちと送り済みを数え、再開の要否と送った人数に使う。
 SELECT

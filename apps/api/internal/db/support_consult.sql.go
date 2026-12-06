@@ -370,22 +370,6 @@ func (q *Queries) HasOpenCoachingContract(ctx context.Context, arg HasOpenCoachi
 	return column_1, err
 }
 
-const hasOpenSupportConsult = `-- name: HasOpenSupportConsult :one
-SELECT EXISTS(SELECT 1 FROM support_consults WHERE athlete_id = $1 AND coach_id = $2 AND status IN ('requested', 'clarifying', 'proposed'))::boolean
-`
-
-type HasOpenSupportConsultParams struct {
-	AthleteID uuid.UUID `json:"athlete_id"`
-	CoachID   uuid.UUID `json:"coach_id"`
-}
-
-func (q *Queries) HasOpenSupportConsult(ctx context.Context, arg HasOpenSupportConsultParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasOpenSupportConsult, arg.AthleteID, arg.CoachID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const listAthleteSupportConsults = `-- name: ListAthleteSupportConsults :many
 SELECT sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
 FROM support_consults sc

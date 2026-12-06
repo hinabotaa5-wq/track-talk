@@ -12,49 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const claimGuardianLimitRequest = `-- name: ClaimGuardianLimitRequest :one
-UPDATE guardian_consents
-SET limit_request_sent_at = now()
-WHERE minor_id = $1
-  AND status = 'consented'
-  AND guardian_email IS NOT NULL
-  AND (limit_request_sent_at IS NULL OR limit_request_sent_at < now() - interval '12 hours')
-RETURNING minor_id, token_hash, status, guardian_name, relationship, monthly_limit_yen, allow_publish, consented_at, declined_at, revoked_at, created_at, updated_at, guardian_email, link_sent_on, link_sends, link_issued_at, self_pay_limit_yen, consent_ip, terms_version, consent_token_hash, limit_request_sent_at, account_deleted_at, last_transaction_at, birth_month
-`
-
-// 上限変更のお願いは、同じ子について12時間に1回まで。送ってよいときだけ行を返す。
-func (q *Queries) ClaimGuardianLimitRequest(ctx context.Context, minorID uuid.UUID) (GuardianConsent, error) {
-	row := q.db.QueryRow(ctx, claimGuardianLimitRequest, minorID)
-	var i GuardianConsent
-	err := row.Scan(
-		&i.MinorID,
-		&i.TokenHash,
-		&i.Status,
-		&i.GuardianName,
-		&i.Relationship,
-		&i.MonthlyLimitYen,
-		&i.AllowPublish,
-		&i.ConsentedAt,
-		&i.DeclinedAt,
-		&i.RevokedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.GuardianEmail,
-		&i.LinkSentOn,
-		&i.LinkSends,
-		&i.LinkIssuedAt,
-		&i.SelfPayLimitYen,
-		&i.ConsentIp,
-		&i.TermsVersion,
-		&i.ConsentTokenHash,
-		&i.LimitRequestSentAt,
-		&i.AccountDeletedAt,
-		&i.LastTransactionAt,
-		&i.BirthMonth,
-	)
-	return i, err
-}
-
 const consentGuardian = `-- name: ConsentGuardian :one
 UPDATE guardian_consents
 SET status = 'consented',
@@ -677,18 +634,6 @@ type MarkGuardianNoticeParams struct {
 
 func (q *Queries) MarkGuardianNotice(ctx context.Context, arg MarkGuardianNoticeParams) error {
 	_, err := q.db.Exec(ctx, markGuardianNotice, arg.ID, arg.Status, arg.LastError)
-	return err
-}
-
-const releaseGuardianLimitRequest = `-- name: ReleaseGuardianLimitRequest :exec
-UPDATE guardian_consents
-SET limit_request_sent_at = NULL
-WHERE minor_id = $1
-`
-
-// 上限変更のお願いを送れなかったときは、次の購入の時にまた送れるようにする。
-func (q *Queries) ReleaseGuardianLimitRequest(ctx context.Context, minorID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, releaseGuardianLimitRequest, minorID)
 	return err
 }
 

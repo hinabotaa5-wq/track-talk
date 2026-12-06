@@ -67,9 +67,6 @@ WHERE sc.coach_id = $1
 ORDER BY (sc.status IN ('requested', 'clarifying', 'proposed')) DESC, sc.created_at DESC
 LIMIT 100;
 
--- name: HasOpenSupportConsult :one
-SELECT EXISTS(SELECT 1 FROM support_consults WHERE athlete_id = $1 AND coach_id = $2 AND status IN ('requested', 'clarifying', 'proposed'))::boolean;
-
 -- name: HasOpenCoachingContract :one
 -- そのコーチとの契約が進行中か。進行中の契約があるあいだは、新しい無料相談は起こさない。
 SELECT EXISTS(SELECT 1 FROM coaching_contracts WHERE requester_id = $1 AND coach_id = $2 AND status IN ('applied', 'accepted', 'active', 'suspended'))::boolean;

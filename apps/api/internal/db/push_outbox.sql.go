@@ -70,18 +70,6 @@ func (q *Queries) ClaimPendingPushOutbox(ctx context.Context, limit int32) ([]Cl
 	return items, nil
 }
 
-const countPendingPushOutbox = `-- name: CountPendingPushOutbox :one
-SELECT count(*) FROM push_outbox
-WHERE status = 'pending'
-`
-
-func (q *Queries) CountPendingPushOutbox(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countPendingPushOutbox)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countPushOutboxByPrefix = `-- name: CountPushOutboxByPrefix :one
 SELECT
     (SELECT count(*) FROM push_outbox WHERE status = 'pending' AND push_outbox.dedup_key LIKE $1) AS pending,

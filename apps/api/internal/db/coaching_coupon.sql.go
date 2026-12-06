@@ -105,30 +105,6 @@ func (q *Queries) ExpireUnusedCoupons(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const getCouponForReview = `-- name: GetCouponForReview :one
-SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at FROM coaching_coupons WHERE request_id = $1 AND status IN ('reserved', 'used')
-`
-
-// 依頼に使った（確保中・使用済の）クーポン。
-func (q *Queries) GetCouponForReview(ctx context.Context, requestID *uuid.UUID) (CoachingCoupon, error) {
-	row := q.db.QueryRow(ctx, getCouponForReview, requestID)
-	var i CoachingCoupon
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.Source,
-		&i.AmountYen,
-		&i.Status,
-		&i.RequestID,
-		&i.GrantedAt,
-		&i.ExpiresAt,
-		&i.ReservedAt,
-		&i.UsedAt,
-		&i.EndedAt,
-	)
-	return i, err
-}
-
 const getReservedCouponForReview = `-- name: GetReservedCouponForReview :one
 SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at FROM coaching_coupons WHERE request_id = $1 AND status = 'reserved' FOR UPDATE
 `

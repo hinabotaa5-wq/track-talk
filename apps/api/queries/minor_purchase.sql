@@ -7,11 +7,6 @@ INSERT INTO minor_purchase_declarations (
 )
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
--- name: HasMinorPurchaseDeclaration :one
-SELECT EXISTS (
-    SELECT 1 FROM minor_purchase_declarations WHERE ref_type = $1 AND ref_id = $2
-)::boolean;
-
 -- name: KeepMinorPurchaseDeclarationsOnWithdraw :exec
 -- 退会の時に、宣言の記録を残すための印を付ける。退会した日時と、その時点での最後の完了した取引の日時を書き留める
 -- （KeepGuardianRecordsOnWithdraw と同じ数え方。退会のあとは支払いの記録から本人が外れるため）。

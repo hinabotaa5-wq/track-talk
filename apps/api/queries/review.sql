@@ -35,12 +35,6 @@ SET coaching_demo = true,
     updated_at = now()
 WHERE id = $1;
 
--- name: CountReviewRequestsByRequester :one
--- 送った依頼の数。支払いがまだのものも数える（数えないと、保護者の同意前に何本でも作ってから払える）。
--- 払わないまま閉じたものは tick が消すので、そのあとは数に入らない。
-SELECT count(*) FROM review_requests
-WHERE requester_id = $1;
-
 -- name: CountCoachReturnedReviews :one
 -- コーチ本人が今までに返却した1回プランの依頼の数（コーチ画面の表示用）。
 -- returned_at は返却時に入り、その後の追加質問（clarifying）でも消えないので、これを完了の目印にする。

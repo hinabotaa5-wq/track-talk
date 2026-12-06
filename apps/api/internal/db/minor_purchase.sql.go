@@ -42,24 +42,6 @@ func (q *Queries) DeleteExpiredMinorPurchaseDeclarations(ctx context.Context, ar
 	return result.RowsAffected(), nil
 }
 
-const hasMinorPurchaseDeclaration = `-- name: HasMinorPurchaseDeclaration :one
-SELECT EXISTS (
-    SELECT 1 FROM minor_purchase_declarations WHERE ref_type = $1 AND ref_id = $2
-)::boolean
-`
-
-type HasMinorPurchaseDeclarationParams struct {
-	RefType string    `json:"ref_type"`
-	RefID   uuid.UUID `json:"ref_id"`
-}
-
-func (q *Queries) HasMinorPurchaseDeclaration(ctx context.Context, arg HasMinorPurchaseDeclarationParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasMinorPurchaseDeclaration, arg.RefType, arg.RefID)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const insertMinorPurchaseDeclaration = `-- name: InsertMinorPurchaseDeclaration :exec
 INSERT INTO minor_purchase_declarations (
     id, minor_id, ref_type, ref_id, text_version, declaration_text, notice_text,
