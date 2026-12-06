@@ -16,10 +16,11 @@ import (
 // terms-2026-12-04: 本体 #1181（第6条第7項：返却から7日以内に1回だけ無料の確認質問とコーチの補足。第10項の有料の追加質問とは別のものと明記）。
 // terms-2026-12-05・guidelines-2026-12-05・privacy-2026-12-05: 本体 #1218（コーチ登録の招待制に合わせ、利用規約 第5条・プライバシーポリシー・ガイドラインのコーチ応募の文言を改める）。privacy は本体 #1206（メニューコンテストの廃止に伴い、利用内容と退会時の削除項目の記載を改める）も同版に含む。
 // privacy-2026-12-05b: 本体 #1205（ニックネームを常に非公開にし、収集項目からニックネームの公開設定を外し、公開範囲の記載を「ニックネームは投稿には表示しません」に改める）。同日の privacy-2026-12-05 が公開済みのため、枝番で改める。
+// privacy-2026-12-06: 本体 #1351（プライバシーポリシーにマイナンバーの取扱いと本人確認を追加）。
 const (
 	termsDocumentVersion      = "terms-2026-12-05"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-05b"
+	privacyDocumentVersion    = "privacy-2026-12-06"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )
