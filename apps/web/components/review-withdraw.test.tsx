@@ -75,6 +75,6 @@ it("依頼者には辞退で終わったことと、コーチのひとことを�
   );
   expect(container.textContent).toContain("担当のコーチの都合で、この依頼は終了しました");
   expect(container.textContent).toContain("コーチからのひとこと: 体調不良のため");
-  expect(container.textContent).toContain("お支払いは取り消します（PayPay は返金します）");
+  expect(container.textContent).toContain("お支払いは取り消します。");
   expect(container.textContent).toContain("別のコーチには回りません");
 });

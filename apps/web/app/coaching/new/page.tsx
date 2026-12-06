@@ -501,7 +501,7 @@ function StandardRequestPage() {
               {L("特定商取引法に基づく表記")}
             </Link>
             {method === "tickets" ? (
-              <p className="text-xs text-slate-300">{L("当社・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。")}</p>
+              <p className="text-xs text-slate-300">{L("運営者・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。")}</p>
             ) : null}
           </PurchaseConfirm>
           {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
