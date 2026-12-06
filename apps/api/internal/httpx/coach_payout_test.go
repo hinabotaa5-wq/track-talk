@@ -23,6 +23,7 @@ const previousMonthEndJST = `(date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo
 
 type earningsView struct {
 	Payments       bool    `json:"payments"`
+	CountryCode    string  `json:"country_code"`
 	StripeLinked   bool    `json:"stripe_linked"`
 	NextPayoutDate *string `json:"next_payout_date"`
 	NextPayoutYen  *int    `json:"next_payout_yen"`
@@ -86,7 +87,7 @@ func TestCoachOnboardingGatesDutyAndContracts(t *testing.T) {
 		f.accounts[0].Get("settings[payouts][schedule][interval]") != "monthly" || f.accounts[0].Get("settings[payouts][schedule][monthly_anchor]") != "15" {
 		t.Fatalf("accounts %v", f.accounts)
 	}
-	if e := coachEarnings(t, h, tc); !e.Payments || !e.StripeLinked || e.PayoutsEnabled {
+	if e := coachEarnings(t, h, tc); !e.Payments || e.CountryCode != "JP" || !e.StripeLinked || e.PayoutsEnabled {
 		t.Fatalf("before enabled %+v", e)
 	}
 	// Stripe で登録が済んだら、画面を開いたときに読みにいく。
@@ -102,6 +103,33 @@ func TestCoachOnboardingGatesDutyAndContracts(t *testing.T) {
 	_, tu := demoUser(t, h, time.Date(1995, 4, 1, 0, 0, 0, 0, time.UTC))
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/stripe/onboarding", tu, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("not coach %d", rec.Code)
+	}
+}
+
+func TestOverseasCoachCanStartDutyWithoutStripeAccount(t *testing.T) {
+	h, _ := setupStripe(t)
+	id, tc := approvedReviewCoach(t, h, adminToken(t, h))
+	execSQLArgs(t, `UPDATE coach_profiles SET country_code = 'US', stripe_account_id = NULL, payouts_enabled = false WHERE profile_id = $1`, id)
+	execSQLArgs(t, `INSERT INTO push_subscriptions (id, profile_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, 'key', 'auth')`,
+		uuid.New(), id, "https://push.example.com/"+uuid.NewString())
+
+	rec := doJSON(t, h, http.MethodPatch, "/v1/coach/me", tc, map[string]any{"on_duty": true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("on duty %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, h, http.MethodGet, "/v1/coach/me", tc, nil)
+	var me struct {
+		Application struct {
+			OnDuty       bool `json:"on_duty"`
+			PayoutsReady bool `json:"payouts_ready"`
+		} `json:"application"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &me) != nil ||
+		!me.Application.OnDuty || !me.Application.PayoutsReady {
+		t.Fatalf("coach me %d %s", rec.Code, rec.Body.String())
+	}
+	if e := coachEarnings(t, h, tc); !e.Payments || e.CountryCode != "US" || e.StripeLinked || e.PayoutsEnabled {
+		t.Fatalf("overseas earnings %+v", e)
 	}
 }
 

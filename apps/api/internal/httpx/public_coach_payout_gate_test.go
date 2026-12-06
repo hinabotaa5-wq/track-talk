@@ -9,37 +9,44 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
-// 口座ゲート（本体 #1063）：Stripe 設定済みの環境では、承認済みでも受け取り口座の手続きが済んでいない
-// （payouts_enabled = false）コーチを公開面（一覧・詳細・継続プランの一覧）に出さない。
-
 func setCoachPayoutsEnabled(t *testing.T, coach uuid.UUID, enabled bool) {
 	t.Helper()
 	execSQLArgs(t, `UPDATE coach_profiles SET payouts_enabled = $2 WHERE profile_id = $1`, coach, enabled)
 }
 
-// A1・A2：Stripe 設定あり。口座未完了は一覧に出ず詳細は 404、口座済みは従来どおり出る。
-func TestPublicCoachesHideCoachWithoutPayouts(t *testing.T) {
+// Stripe 設定時も、運営が Wise で送金する海外コーチは公開・指名できる。
+func TestPublicCoachesAndNomineesPayoutGate(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
 	admin := adminToken(t, h)
 	ready, _ := onDutyCoach(t, h, admin)
 	notReady, _ := onDutyCoach(t, h, admin)
 	setCoachPayoutsEnabled(t, notReady, false)
+	overseas, _ := onDutyCoach(t, h, admin)
+	execSQLArgs(t, `UPDATE coach_profiles SET country_code = 'US', stripe_account_id = NULL, payouts_enabled = false WHERE profile_id = $1`, overseas)
 
-	r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
-	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), ready.String()) || strings.Contains(r.Body.String(), notReady.String()) {
-		t.Fatalf("coaches %d %s", r.Code, r.Body.String())
+	for _, path := range []string{"/v1/coaches", "/v1/coaching/featured-coaches"} {
+		r := doJSON(t, h, http.MethodGet, path, "", nil)
+		body := r.Body.String()
+		if r.Code != http.StatusOK || !strings.Contains(body, ready.String()) ||
+			!strings.Contains(body, overseas.String()) || strings.Contains(body, notReady.String()) {
+			t.Fatalf("%s %d %s", path, r.Code, body)
+		}
 	}
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+notReady.String(), "", nil); r.Code != http.StatusNotFound || !strings.Contains(r.Body.String(), "coach_not_public") {
 		t.Fatalf("not ready detail %d %s", r.Code, r.Body.String())
 	}
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+ready.String(), "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), ready.String()) {
-		t.Fatalf("ready detail %d %s", r.Code, r.Body.String())
+	for _, coach := range []uuid.UUID{ready, overseas} {
+		if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+coach.String(), "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), coach.String()) {
+			t.Fatalf("detail for %s: %d %s", coach, r.Code, r.Body.String())
+		}
 	}
-	// A8：指名候補の既存ゲート（口座未完了は候補に出ない）も従来どおり。
 	_, tu := demoRequester(t, h, admin)
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaching/nominees?event=100m", tu, nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), ready.String()) || strings.Contains(r.Body.String(), notReady.String()) {
-		t.Fatalf("nominees %d %s", r.Code, r.Body.String())
+	r := doJSON(t, h, http.MethodGet, "/v1/coaching/nominees?event=100m", tu, nil)
+	body := r.Body.String()
+	if r.Code != http.StatusOK || !strings.Contains(body, ready.String()) ||
+		!strings.Contains(body, overseas.String()) || strings.Contains(body, notReady.String()) {
+		t.Fatalf("nominees %d %s", r.Code, body)
 	}
 	// 口座の手続きが済めば（webhook で payouts_enabled が立てば）次から出る。
 	setCoachPayoutsEnabled(t, notReady, true)

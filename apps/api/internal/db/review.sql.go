@@ -896,7 +896,7 @@ SELECT c.profile_id, COALESCE(NULLIF(c.name, ''),p.nickname, 'コーチ')::text 
 FROM coach_profiles c JOIN profiles p ON p.id = c.profile_id
 WHERE c.status = 'approved'
   AND c.on_duty
-  AND (NOT $1::boolean OR c.payouts_enabled)
+  AND (NOT $1::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
   AND c.tier = $2
   AND ($3::uuid IS NULL OR c.profile_id = $3::uuid)
   AND $4::text = ANY (c.events)
@@ -925,6 +925,7 @@ type ListReviewNomineesRow struct {
 }
 
 // 動画添削で選べるコーチ。受付中で、担当種目・報酬口座の条件を満たす人。
+// 海外コーチは運営が Wise で送金するため、Stripe の口座状態を条件にしない (本体 #1155)。
 // 並びは人気や実績によらず日替わり(コーチの ID と今日の日付から決める)にし、全員が上に来る日が同じように回る。
 func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNomineesParams) ([]ListReviewNomineesRow, error) {
 	rows, err := q.db.Query(ctx, listReviewNominees,
