@@ -10,8 +10,6 @@ import { isInstagramShortcode } from "@/lib/instagram";
 import { CardPending } from "@/components/card-pending";
 import { prefectureName } from "@/lib/prefectures";
 
-export const feedGridClass = "columns-2 gap-3";
-
 const cardClass =
   "group relative mb-3 block w-full break-inside-avoid overflow-hidden rounded-2xl border border-white/20 glass bg-white/10 shadow-md backdrop-blur-xs transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-xl hover:border-white/40 hover:shadow-blue-950/30 active:scale-[0.98]";
 

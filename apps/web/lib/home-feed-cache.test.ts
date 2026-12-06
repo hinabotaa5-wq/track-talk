@@ -5,18 +5,7 @@ vi.mock("./api", () => ({
   apiFetch: vi.fn(() => new Promise((r) => (resolve = r))),
 }));
 
-import { clearHomeFeeds, clearSavedFeeds, isRenderFresh, loadSavedFeed, readFeed, renderSeedTime, savedFeedPath, readHomeFeedChunks, saveHomeFeedChunks, homeFeedGeneration } from "./home-feed-cache";
-
-describe("saved feed cache", () => {
-  it("does not write back a request that started before clearing", async () => {
-    const path = savedFeedPath("", 1);
-    const pending = loadSavedFeed(path, "old-token");
-    clearSavedFeeds();
-    resolve({ posts: [{ id: "p1" }], meta: { page: 1, per_page: 20, total: 1 } });
-    await pending;
-    expect(readFeed(path)).toBeUndefined();
-  });
-});
+import { clearHomeFeeds, clearSavedFeeds, isRenderFresh, readFeed, renderSeedTime, readHomeFeedChunks, saveHomeFeedChunks, homeFeedGeneration } from "./home-feed-cache";
 
 describe("server-rendered home feed", () => {
   it("is stale once the feeds were cleared after it was rendered", () => {
