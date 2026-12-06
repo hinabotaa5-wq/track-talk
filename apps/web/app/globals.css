@@ -784,14 +784,6 @@ select,
     background-color: color-mix(in oklab, var(--tt-purple-500) 16%, transparent);
     color: var(--tt-purple-300);
   }
-  .tile-green {
-    background-color: color-mix(in oklab, var(--tt-green-500) 16%, transparent);
-    color: var(--tt-green-300);
-  }
-  .tile-orange {
-    background-color: color-mix(in oklab, var(--tt-orange-500) 16%, transparent);
-    color: var(--tt-orange-300);
-  }
 }
 
 body {
