@@ -45,6 +45,16 @@ export default function ProfilePage() {
     if (!loading && !session) router.replace("/login?next=/me/profile");
   }, [loading, session, router]);
 
+  // 決め終えた人を初回の行き先へ送る処理（onSubmit）と、下の「?onboarding を外す」処理が競合しないための印。
+  const [leavingAfterOnboarding, setLeavingAfterOnboarding] = useState(false);
+
+  // 完成済みの人が「?onboarding=1」付きで開いたときは、ヘッダーが消えて出口が無くなる（UX-1）。
+  // クエリを外した通常のプロフィール画面に置き換え、ヘッダーを出す。未完成の人は初回の流れなので、そのまま残す。
+  useEffect(() => {
+    if (loading || !profile || leavingAfterOnboarding || profileIncomplete(profile)) return;
+    if (new URLSearchParams(window.location.search).has("onboarding")) router.replace("/me/profile");
+  }, [loading, profile, leavingAfterOnboarding, router]);
+
   useEffect(() => {
     if (!profile) return;
     form.reset({
@@ -83,7 +93,10 @@ export default function ProfilePage() {
         token,
         body: JSON.stringify(body),
       });
-      if (firstTime) trackEvent("onboarding_completed");
+      if (firstTime) {
+        trackEvent("onboarding_completed");
+        setLeavingAfterOnboarding(true);
+      }
       await refreshProfile();
       if (firstTime) {
         router.replace(takePostOnboardingNext() ?? "/coaching");

@@ -109,6 +109,43 @@ describe("ProfilePage", () => {
     await view.unmount();
   });
 
+  describe("?onboarding 付きで開いたとき（UX-1）", () => {
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("完成済みの人は、クエリを外した /me/profile に置き換える", async () => {
+      window.history.replaceState(null, "", "/me/profile?onboarding=1");
+      state.profile = { nickname: "ランナー", events: ["100m"], birth_year_known: true };
+      const view = await renderPage();
+      expect(replace).toHaveBeenCalledWith("/me/profile");
+      await view.unmount();
+    });
+
+    it("未完成の人（初回の流れ）は置き換えない", async () => {
+      window.history.replaceState(null, "", "/me/profile?onboarding=1");
+      state.profile = { nickname: "ランナー" };
+      const view = await renderPage();
+      expect(replace).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+
+    it("クエリが無い完成済みの人は置き換えない", async () => {
+      window.history.replaceState(null, "", "/me/profile");
+      state.profile = { nickname: "ランナー", events: ["100m"], birth_year_known: true };
+      const view = await renderPage();
+      expect(replace).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+
+    it("読み込み中は置き換えない", async () => {
+      window.history.replaceState(null, "", "/me/profile?onboarding=1");
+      state.profile = { nickname: "ランナー", events: ["100m"], birth_year_known: true };
+      state.loading = true;
+      const view = await renderPage();
+      expect(replace).not.toHaveBeenCalledWith("/me/profile");
+      await view.unmount();
+    });
+  });
+
   it.each(["saved", "save failed", "no destination", "storage unavailable"])("handles initial completion when %s", async (outcome) => {
     const next = "/coaching/new?coach=example&pay=ticket";
     if (outcome !== "no destination") rememberPostOnboardingNext(next);
