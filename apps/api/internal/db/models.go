@@ -10,6 +10,19 @@ import (
 	"github.com/google/uuid"
 )
 
+type AdminAction struct {
+	ID          uuid.UUID `json:"id"`
+	ActorID     uuid.UUID `json:"actor_id"`
+	Action      string    `json:"action"`
+	TargetType  *string   `json:"target_type"`
+	TargetID    *string   `json:"target_id"`
+	Params      []byte    `json:"params"`
+	BeforeState []byte    `json:"before_state"`
+	AfterState  []byte    `json:"after_state"`
+	Source      string    `json:"source"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type Announcement struct {
 	ID             uuid.UUID  `json:"id"`
 	SenderID       *uuid.UUID `json:"sender_id"`

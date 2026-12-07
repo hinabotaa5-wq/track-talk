@@ -146,7 +146,8 @@ func (s *Server) adminResumeCoachingContract(w http.ResponseWriter, r *http.Requ
 
 // adminSetCoachingContract は、期間中のやりとりを止めるか、止めていたものを再開する。両方に知らせる。
 func (s *Server) adminSetCoachingContract(w http.ResponseWriter, r *http.Request, suspend bool) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	id, ok := parseUUIDParam(w, r, "id")
@@ -154,13 +155,34 @@ func (s *Server) adminSetCoachingContract(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var ct db.CoachingContract
-	var err error
 	msg := push.Message{Title: "パーソナル指導のやりとりを再開しました", Body: "止めていた日数の分、期間を延ばしました"}
+	action := "coaching_contract.resume"
 	if suspend {
-		ct, err = s.q.SuspendCoachingContract(r.Context(), id)
 		msg = push.Message{Title: "パーソナル指導のやりとりを止めました", Body: "運営が確認しています。終わるまで送れません"}
-	} else {
-		ct, err = s.q.ResumeCoachingContract(r.Context(), id)
+		action = "coaching_contract.suspend"
+	}
+	// 変更前の読み取り（行ロック）・変更・履歴を1つのトランザクションにする（本体 #1379）。
+	// 契約が無いときは、以前と同じく変更できなかった扱い（409）にする。
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	q := s.q.WithTx(tx)
+	before, err := q.LockCoachingContract(r.Context(), id)
+	if err == nil {
+		if suspend {
+			ct, err = q.SuspendCoachingContract(r.Context(), id)
+		} else {
+			ct, err = q.ResumeCoachingContract(r.Context(), id)
+		}
+	}
+	if err == nil {
+		err = recordAdminAction(r.Context(), q, r, admin.ID, action, "coaching_contract", id, contractAuditState(before), contractAuditState(ct))
+	}
+	if err == nil {
+		err = tx.Commit(r.Context())
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		if suspend {

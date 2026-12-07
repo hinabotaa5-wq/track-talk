@@ -91,7 +91,8 @@ func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 // setCoachFeatured は、運営がコーチの特集指定と並び順を設定する（本体 #1193）。
 // setCoachCountry と同じ形。状態は問わない（承認前のコーチにも先に設定できる）。
 func (s *Server) setCoachFeatured(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	id, ok := parseUUIDParam(w, r, "id")
@@ -141,7 +142,9 @@ func (s *Server) setCoachFeatured(w http.ResponseWriter, r *http.Request) {
 		order = &parsed
 	}
 	// 特集でないとき featured_order は無視し、保存値は NULL にする（列の CHECK と揃える）。
-	c, err := s.q.SetCoachFeatured(r.Context(), db.SetCoachFeaturedParams{IsFeatured: isFeatured, FeaturedOrder: order, ProfileID: id})
+	c, err := s.withAdminCoachTx(r, admin.ID, "coach.featured", id, func(q *db.Queries) (db.CoachProfile, error) {
+		return q.SetCoachFeatured(r.Context(), db.SetCoachFeaturedParams{IsFeatured: isFeatured, FeaturedOrder: order, ProfileID: id})
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
 		return

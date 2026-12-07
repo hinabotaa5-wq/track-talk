@@ -1948,6 +1948,82 @@ func (q *Queries) ListMyCoachingContracts(ctx context.Context, requesterID uuid.
 	return items, nil
 }
 
+const lockCoachingContract = `-- name: LockCoachingContract :one
+SELECT id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days FROM coaching_contracts
+WHERE id = $1
+FOR UPDATE
+`
+
+// 運営が止める・再開する前の状態を、変更と同じトランザクションで読む（本体 #1379 の履歴の「変更前」）。
+func (q *Queries) LockCoachingContract(ctx context.Context, id uuid.UUID) (CoachingContract, error) {
+	row := q.db.QueryRow(ctx, lockCoachingContract, id)
+	var i CoachingContract
+	err := row.Scan(
+		&i.ID,
+		&i.PlanID,
+		&i.CoachID,
+		&i.RequesterID,
+		&i.PlanKind,
+		&i.PlanTitle,
+		&i.DurationDays,
+		&i.PriceYen,
+		&i.Event,
+		&i.Goal,
+		&i.CurrentRecord,
+		&i.Message,
+		&i.Minor,
+		&i.Status,
+		&i.RespondBy,
+		&i.RespondedAt,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartBy,
+		&i.SuspendedAt,
+		&i.PaymentRequired,
+		&i.MessagesPurgedAt,
+		&i.VideoReviews,
+		&i.MenuUpdates,
+		&i.ReplyFormats,
+		&i.StartOnFirstVideo,
+		&i.ClockStartedAt,
+		&i.ServiceType,
+		&i.PlanDescription,
+		&i.AdditionalConsultationPriceYen,
+		&i.CompetitionName,
+		&i.CompetitionDate,
+		&i.SupportStartDate,
+		&i.CallCount,
+		&i.CallMinutes,
+		&i.FulfillmentVersion,
+		&i.FulfillmentState,
+		&i.SupportRefundAmountYen,
+		&i.SupportRefundAttemptID,
+		&i.SupportRefundReason,
+		&i.DeliveredVideoCount,
+		&i.DeliveredCallCount,
+		&i.VenueArea,
+		&i.VenueName,
+		&i.SessionCount,
+		&i.SessionMinutes,
+		&i.TravelFeeYen,
+		&i.MaxParticipants,
+		&i.DeliveredSessionCount,
+		&i.PreferredDates,
+		&i.SupportEndCause,
+		&i.SupportEndOn,
+		&i.SupportCoachHold,
+		&i.VideosPurgedAt,
+		&i.RetentionHoldAt,
+		&i.CloseNoticeAt,
+		&i.AbsenceFrom,
+		&i.AbsenceReturnOn,
+		&i.AbsenceDays,
+	)
+	return i, err
+}
+
 const lockContractPlan = `-- name: LockContractPlan :exec
 SELECT pl.id FROM coaching_plans pl
 JOIN coaching_contracts ct ON ct.plan_id = pl.id
