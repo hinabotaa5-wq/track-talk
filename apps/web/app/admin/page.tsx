@@ -783,6 +783,7 @@ function CoachProofForm({
   const [url, setURL] = useState(application.proof_url ?? "");
   const [imageID, setImageID] = useState<string | null>(application.proof_image_public_id ?? null);
   const [preview, setPreview] = useState(application.proof_image_url ?? "");
+  const [picked, setPicked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -793,7 +794,9 @@ function CoachProofForm({
     try {
       const id = await uploadImageFile(file, token);
       setImageID(id);
-      setPreview(URL.createObjectURL(file));
+      // 選んだファイルをその場で表示に使わず（ファイル由来の値を DOM に入れない）、保存後に API の証拠画像 URL で表示する。
+      setPreview("");
+      setPicked(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "画像を上げられませんでした");
     } finally {
@@ -826,10 +829,10 @@ function CoachProofForm({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={preview} alt="証拠画像" className="h-16 w-auto rounded-md border border-white/15 object-contain" />
         ) : (
-          <span className="text-xs text-slate-300">証拠画像なし</span>
+          <span className="text-xs text-slate-300">{picked ? "新しい証拠画像を選びました（保存で反映）" : "証拠画像なし"}</span>
         )}
         <label className="inline-flex cursor-pointer rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-slate-100">
-          {preview ? "証拠画像を変える" : "証拠画像を選ぶ"}
+          {preview || picked ? "証拠画像を変える" : "証拠画像を選ぶ"}
           <input
             type="file"
             aria-label="証拠画像"
@@ -842,8 +845,8 @@ function CoachProofForm({
             }}
           />
         </label>
-        {preview ? (
-          <Button type="button" variant="secondary" disabled={busy} onClick={() => { setImageID(null); setPreview(""); }} className="px-3 py-1.5 text-xs">
+        {preview || picked ? (
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => { setImageID(null); setPreview(""); setPicked(false); }} className="px-3 py-1.5 text-xs">
             証拠画像を外す
           </Button>
         ) : null}
