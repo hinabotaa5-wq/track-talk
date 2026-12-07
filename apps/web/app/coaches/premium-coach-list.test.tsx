@@ -78,3 +78,27 @@ it("英語表示：フラグ \"1\" ではバッジを英語で出し、未設定
   await act(async () => root.render(<PremiumCoachList />));
   expect(container.innerHTML).not.toContain("Identity verified");
 });
+
+// 本体 #1404：プレミアム一覧でも読みの中心を国旗を除いた名前の中心に合わせる（構造とクラスで主張し、実測は PR の T5）。
+const classList1404 = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+
+it("#1404 T1・T2：読みのあるカードは名前を国旗の列＋名前の列に分けて塊ごと中央に置く。国旗に testid は付けない。読みの無いカードは従来どおり", async () => {
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, id: "coach-g", nickname: "Glenn Smith", country_code: "US" }, coach] });
+  await act(async () => root.render(<PremiumCoachList />));
+  const [glenn, plain] = [...container.querySelectorAll('[data-testid="premium-coach-list"] > li')];
+  const kana = glenn.querySelector('[data-testid="coach-kana"]');
+  const wrapper = kana?.parentElement;
+  expect(wrapper?.getAttribute("data-testid")).toBe("coach-name-kana");
+  expect(classList1404(wrapper)).toEqual(expect.arrayContaining(["grid", "w-fit", "max-w-full", "grid-cols-[auto_minmax(0,1fr)]", "gap-y-1", "mx-auto"]));
+  const name = wrapper?.firstElementChild;
+  expect(name?.textContent).toBe("🇺🇸 Glenn Smith");
+  expect(classList1404(name)).toEqual(["font-bold", "text-white", "col-span-2", "grid", "grid-cols-subgrid", "items-baseline"]);
+  expect(name?.querySelector('[data-testid="coach-flag"]')).toBeNull();
+  expect(classList1404(name?.firstElementChild)).toEqual(["col-start-1", "whitespace-pre"]);
+  expect(classList1404(name?.querySelector('[data-testid="coach-name-text"]'))).toEqual(expect.arrayContaining(["col-start-2", "justify-self-center"]));
+  expect(classList1404(kana)).toEqual(["col-start-2", "flex", "justify-center", "whitespace-nowrap", "text-xs", "text-slate-300", "[contain:inline-size]"]);
+  expect(plain.querySelector('[data-testid="coach-name-kana"]')).toBeNull();
+  const plainName = plain.querySelector("a > div > p");
+  expect(plainName?.getAttribute("class")).toBe("font-bold text-white");
+  expect(plainName?.innerHTML).toBe('<span aria-hidden="true">🇯🇵 </span>テストコーチ');
+});

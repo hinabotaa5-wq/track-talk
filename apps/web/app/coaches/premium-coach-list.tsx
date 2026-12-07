@@ -3,6 +3,7 @@ import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
 import { CoachAvatar } from "@/components/coach-photo";
+import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { apiFetch } from "@/lib/api";
 import { formatDisplayPrice } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
@@ -59,12 +60,8 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
               <>
                 <CoachAvatar url={c.photo_url} name={displayName} size={80} />
                 <div className="w-full min-w-0 space-y-1 break-words">
-                  <p className="font-bold text-white">
-                    {flag ? <span aria-hidden="true">{flag} </span> : null}
-                    {displayName ?? L("名前なし")}
-                  </p>
-                  {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。 */}
-                  {kana ? <p data-testid="coach-kana" className="text-xs text-slate-300">{kana}</p> : null}
+                  {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。 */}
+                  <CoachNameWithKana as="p" nameClassName="font-bold text-white" flag={flag} flagTestID={false} name={displayName ?? L("名前なし")} kana={kana} gapClassName="gap-y-1" centered />
                   <p className="text-xs text-slate-200">{c.events.map((e) => coachEventLabels[e]).join(L("、"))}</p>
                   <p className={`text-xs font-bold ${c.on_duty ? "text-blue-400" : "text-red-400"}`}>{c.on_duty ? L("受付中") : L("受付停止中")}</p>
                   {/* 本人確認済みのバッジ（本体 #1155）。小さなピルで出す（#1199）。未確認のコーチ・表示フラグがオフのときは何も出さない。 */}

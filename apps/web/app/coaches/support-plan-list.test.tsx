@@ -101,3 +101,27 @@ it("継続プラン一覧から選んだコーチの公開情報を詳細に渡�
   });
   expect(getCoachDetailPreview(paused.id)).toBeUndefined();
 });
+
+// 本体 #1404：継続プラン一覧（国旗なし）でも読みの中心を名前の中心に合わせる（構造とクラスで主張し、実測は PR の T5）。
+const classList1404 = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+
+it("#1404 T1・T2・T3：読みのあるカードは名前と読みを同じ列で中央に揃え、国旗は出さない。読みの無いカードは従来どおり", async () => {
+  apiFetch.mockResolvedValue({ coaches: [{ ...competition, id: "m", nickname: "松尾祐輝" }, paused] });
+  await render();
+  const [matsuo, plain] = [...container.querySelectorAll("li")];
+  const kana = matsuo.querySelector('[data-testid="coach-kana"]');
+  const wrapper = kana?.parentElement;
+  expect(kana?.textContent).toBe("マツオ ユウキ");
+  expect(wrapper?.getAttribute("data-testid")).toBe("coach-name-kana");
+  expect(classList1404(wrapper)).toEqual(expect.arrayContaining(["grid", "w-fit", "max-w-full", "grid-cols-[auto_minmax(0,1fr)]", "gap-y-1.5"]));
+  expect(classList1404(wrapper)).not.toContain("mx-auto");
+  const name = wrapper?.firstElementChild;
+  expect(name?.textContent).toBe("松尾祐輝");
+  expect(matsuo.querySelector('[data-testid="coach-flag"]')).toBeNull();
+  expect(classList1404(name?.querySelector('[data-testid="coach-name-text"]'))).toEqual(expect.arrayContaining(["col-start-2", "justify-self-center"]));
+  expect(classList1404(kana)).toEqual(["col-start-2", "flex", "justify-center", "whitespace-nowrap", "text-xs", "text-slate-300"]);
+  expect(plain.querySelector('[data-testid="coach-name-kana"]')).toBeNull();
+  const plainName = plain.querySelector("a > div > p");
+  expect(plainName?.getAttribute("class")).toBe("font-bold text-white");
+  expect(plainName?.textContent).toBe("停止中コーチ");
+});

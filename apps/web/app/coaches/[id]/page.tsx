@@ -5,6 +5,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 
 import { CoachAvatar } from "@/components/coach-photo";
+import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachDemoVideos, CoachOfferItems } from "@/components/coach-offer-view";
 import { apiFetch, ApiRequestError } from "@/lib/api";
@@ -154,9 +155,8 @@ function CoachDetail({ id, context }: { id: string; context: PlanContext }) {
           <div className="flex items-start gap-4">
             <CoachAvatar url={coach.photo_url} name={displayName} size={112} />
             <div className="min-w-0 flex-1 space-y-1.5 break-words">
-              <h1 className="text-2xl font-bold text-white">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{displayName ?? L("名前なし")}</h1>
-              {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。 */}
-              {kana ? <p data-testid="coach-kana" className="text-xs text-slate-300">{kana}</p> : null}
+              {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。 */}
+              <CoachNameWithKana as="h1" nameClassName="text-2xl font-bold text-white" flag={flag} name={displayName ?? L("名前なし")} kana={kana} gapClassName="gap-y-1.5" />
               {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
                 {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
               </ul> : null}
