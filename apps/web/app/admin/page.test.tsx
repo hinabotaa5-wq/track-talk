@@ -364,6 +364,73 @@ it("コーチタブで特集を設定すると管理エンドポイントを呼�
   expect(container.textContent).toContain("特集を設定しました");
 });
 
+// 本体 #1413 T13: コーチタブの各行に証拠リンク・証拠画像の現在値を出し、運営が設定・解除できる。応答の application で行を更新する。
+it("コーチタブの証拠設定で、現在値を表示し、URL と画像を保存・解除できる", async () => {
+  const proofURL = "https://worldathletics.org/athletes/japan/example-14728195";
+  const proofImage = "https://res.cloudinary.com/demo/image/upload/c_limit,w_1600/track-talk/proof-1";
+  const coach = {
+    profile_id: "coach-1", status: "approved", nickname: "証拠のあるコーチ",
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
+    photo_url: "", pledged: true, payouts_ready: true,
+    stripe_linked: true, payouts_enabled: true,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+    best_record_display: "best_record", is_featured: true, featured_order: 1,
+    proof_url: proofURL, proof_image_public_id: "track-talk/proof-1", proof_image_url: proofImage,
+  };
+  mocks.api.mockImplementation((path: string, init?: { method?: string; body?: string }) => {
+    if (path === "/v1/admin/coaching/coaches/coach-1/proof" && init?.method === "POST") {
+      const body = JSON.parse(init.body ?? "{}") as { proof_url: string; proof_image_public_id: string | null };
+      return Promise.resolve({ application: { ...coach, proof_url: body.proof_url, proof_image_url: body.proof_image_public_id ? proofImage : "" } });
+    }
+    return Promise.resolve(
+      path.startsWith("/v1/admin/coach-applications")
+        ? { applications: path.includes("status=approved") ? [coach] : [], meta: { page: 1, per_page: 50, total: 1 } }
+        : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    );
+  });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => { coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  const approvedFilter = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("承認済み"))!;
+  await act(async () => { approvedFilter.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+
+  const form = () => container.querySelector<HTMLFormElement>('[data-testid="coach-proof-form"]')!;
+  const state = () => form().querySelector('[data-testid="coach-proof"]')?.textContent;
+  expect(state()).toBe(`証拠リンク: ${proofURL} ／ 証拠画像: 設定済み`);
+  expect(form().querySelector<HTMLInputElement>('input[aria-label="証拠リンク"]')?.value).toBe(proofURL);
+  expect(form().querySelector("img")?.getAttribute("src")).toBe(proofImage);
+  const submit = () => Array.from(form().querySelectorAll("button")).find((b) => b.textContent === "証拠を保存")!;
+
+  // 現在の値のまま保存すると、URL と現在の画像の public_id を送る。
+  await act(async () => { submit().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  let call = mocks.api.mock.calls.filter((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/proof").at(-1);
+  expect(call?.[1]).toMatchObject({ method: "POST", token: "admin-token" });
+  expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ proof_url: proofURL, proof_image_public_id: "track-talk/proof-1" });
+  expect(container.textContent).toContain("証拠を設定しました");
+
+  // 画像を外し、リンクを空にして保存すると解除になり、行の表示も更新される。
+  const remove = Array.from(form().querySelectorAll("button")).find((b) => b.textContent === "証拠画像を外す")!;
+  await act(async () => { remove.click(); });
+  const input = form().querySelector<HTMLInputElement>('input[aria-label="証拠リンク"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => { submit().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  call = mocks.api.mock.calls.filter((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/proof").at(-1);
+  expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ proof_url: "", proof_image_public_id: null });
+  expect(state()).toBe("証拠リンク: 未設定 ／ 証拠画像: 未設定");
+});
+
 // 本体 #1278 T1: 管理トップの見た目を表の共通デザインにそろえる。
 it("全タブにタイルのアイコンが入り、コーチタブの導線は行リンク形・実行ボタンは下線なしの Button", async () => {
   const pending = {

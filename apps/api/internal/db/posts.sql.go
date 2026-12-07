@@ -896,9 +896,19 @@ UNION
 SELECT cp.photo_public_id::text AS public_id
 FROM coach_profiles cp
 WHERE cp.photo_public_id = ANY($1::text[])
+UNION
+SELECT cp.proof_image_public_id::text AS public_id
+FROM coach_profiles cp
+WHERE cp.proof_image_public_id = ANY($1::text[])
+UNION
+SELECT pp.public_id::text AS public_id
+FROM coach_profiles cp
+CROSS JOIN LATERAL unnest(cp.profile_photo_public_ids) AS pp(public_id)
+WHERE pp.public_id = ANY($1::text[])
 `
 
 // コーチの顔写真も同じフォルダにあり、一覧で公開 ID が見えるので、使っているものとして数える。
+// 特集ページの証拠画像とコーチが選んだ写真（本体 #1413）も同じフォルダの公開画像なので、使っているものとして数える。
 func (q *Queries) ListMediaInUse(ctx context.Context, publicIds []string) ([]string, error) {
 	rows, err := q.db.Query(ctx, listMediaInUse, publicIds)
 	if err != nil {

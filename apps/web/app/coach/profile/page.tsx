@@ -2,7 +2,7 @@
 import { L } from "@/lib/i18n";
 
 import { useAuth } from "@/components/auth-provider";
-import { CoachPhotoForm } from "@/components/coach-photo";
+import { CoachGalleryForm, CoachPhotoForm } from "@/components/coach-photo";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
 import { Button } from "@/components/ui/button";
@@ -147,6 +147,8 @@ export default function CoachProfilePage() {
             token={token}
             onSaved={setCoach}
           />
+          {/* 特集ページの写真（最大4枚、本体 #1413）。顔写真と同じく承認済み限定フォームの外に置く（応募中から設定できる）。 */}
+          <CoachGalleryForm application={coach} token={token} onSaved={setCoach} />
           <Link href={coachApplyPath} className="block text-sm text-blue-300 underline">{L("応募内容を確認する")}</Link>
           {coach.status === "approved" ? (
             <form onSubmit={onSubmit} className="space-y-5">

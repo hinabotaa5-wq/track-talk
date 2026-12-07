@@ -140,6 +140,8 @@ func TestCoachingRoutesAreHiddenUntilEnabled(t *testing.T) {
 		{http.MethodGet, "/v1/coach/me"},
 		{http.MethodPost, "/v1/coach/applications"},
 		{http.MethodPut, "/v1/coach/me/photo"},
+		{http.MethodPut, "/v1/coach/me/photos"},
+		{http.MethodPost, "/v1/admin/coaching/coaches/00000000-0000-0000-0000-000000000000/proof"},
 		{http.MethodGet, "/v1/admin/coach-applications"},
 		{http.MethodGet, "/v1/admin/coaching/demo-codes"},
 	} {

@@ -236,6 +236,9 @@ type CoachProfile struct {
 	BestRecordDisplay      string     `json:"best_record_display"`
 	IsFeatured             bool       `json:"is_featured"`
 	FeaturedOrder          *int32     `json:"featured_order"`
+	ProofUrl               *string    `json:"proof_url"`
+	ProofImagePublicID     *string    `json:"proof_image_public_id"`
+	ProfilePhotoPublicIds  []string   `json:"profile_photo_public_ids"`
 }
 
 type CoachProfileTranslation struct {
@@ -1627,6 +1630,12 @@ type SenseNoteSummaryClaim struct {
 type SenseSummaryAttempt struct {
 	ID          int64     `json:"id"`
 	AttemptedAt time.Time `json:"attempted_at"`
+}
+
+type SignupProofConsumption struct {
+	JtiSha256  []byte    `json:"jti_sha256"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	ConsumedAt time.Time `json:"consumed_at"`
 }
 
 type SupportCoachAdvance struct {

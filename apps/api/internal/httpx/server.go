@@ -200,6 +200,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/coach/applications", s.submitCoachApplication)
 			r.Post("/coach/invite", s.useCoachInvite)
 			r.Put("/coach/me/photo", s.setCoachPhoto)
+			// コーチが選ぶ写真（最大4枚、本体 #1413）。顔写真と同じく応募中から設定できるので、閉じない方に置く。
+			r.Put("/coach/me/photos", s.setCoachProfilePhotos)
 			// コーチをやめるのは、提供を閉じているあいだもできるようにする。
 			r.Post("/coach/me/withdraw", s.withdrawCoach)
 			r.Post("/posts", s.createPost)
@@ -278,6 +280,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/coaches/{id}/country", s.setCoachCountry)
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
 			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
+			r.Post("/admin/coaching/coaches/{id}/proof", s.setCoachProof)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
 			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
 			r.Get("/admin/coaching/contracts", s.adminListCoachingContracts)

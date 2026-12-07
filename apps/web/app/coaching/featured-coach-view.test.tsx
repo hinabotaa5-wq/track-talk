@@ -1209,7 +1209,7 @@ it("#1238 I2：プロフィール節で固定幅を持つのは写真（112px）
   }
 });
 
-// 本体 #1248：プロフィール下段（記録・成績・SNS・ひとこと）を中央寄せの塊にする。ヘッダー・得られるもの・CTA は変えない。
+// 本体 #1248：プロフィール下段（記録・成績・SNS・ひとこと）を中央寄せの塊にする（SNS 行だけは #1413 で左詰め）。ヘッダー・得られるもの・CTA は変えない。
 const cls = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 const lowerParts = (scope: Element | null | undefined, labels = { achievements: "成績や指導経験" }) => {
   const records = recordBlock(scope);
@@ -1225,7 +1225,11 @@ const expectLowerCentered = (scope: Element | null | undefined, opts: { sns?: bo
   expect(cls(records)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "max-w-full", "flex", "items-center", "justify-center", "text-center"]));
   expect(cls(achievements)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "max-w-full", "space-y-1.5"]));
   expect(cls(hitokoto)).toEqual(expect.arrayContaining(["whitespace-pre-wrap", "break-words", "text-center", "text-slate-100"]));
-  if (opts.sns !== false) expect(cls(sns)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-center", "gap-1.5"]));
+  // SNS 行は本体 #1413 で左詰め（justify-start）に変えた。記録・成績・ひとことの寄せは変えない。
+  if (opts.sns !== false) {
+    expect(cls(sns)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-start", "gap-1.5"]));
+    expect(cls(sns)).not.toContain("justify-center");
+  }
 };
 
 it("#1248 A1・B1・C1・D1：下段4要素に中央寄せのクラスが付き、既存クラスも残る。成績の ul・li には text-center を付けない", async () => {
@@ -1906,4 +1910,195 @@ it("#1405 中断3：スクロールが一度も起きないまま静まったと
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
   expect(visibleName()).toBe("🇯🇵 テスト次郎");
   expect(currentDot()).toBe(1);
+});
+
+// 本体 #1413（補足1・3・4・5）：SNS 行の左詰め、先頭の証拠リンク（公式記録）、SNS 直下の写真列と拡大表示。
+const proofURL = "https://worldathletics.org/athletes/japan/example-14728195";
+const proofImage = "https://res.cloudinary.com/demo/image/upload/c_limit,w_1600,q_auto,f_auto/track-talk/proof";
+const photoURL = (n: number) => `https://res.cloudinary.com/demo/image/upload/c_limit,w_1600,q_auto,f_auto/track-talk/p${n}`;
+const withGallery = (extra: Record<string, unknown>) => apiFetch.mockImplementation(async () => ({ ...coach, ...extra }));
+const snsRow = () => about()?.querySelector('[data-testid="coach-sns-row"]');
+const strip = () => about()?.querySelector('[data-testid="coach-photo-strip"]');
+const stripImages = () => [...(strip()?.querySelectorAll("img") ?? [])];
+const lightbox = () => document.body.querySelector('[data-testid="coach-photo-lightbox"]');
+const lightboxCounter = () => document.body.querySelector('[data-testid="coach-photo-lightbox-counter"]')?.textContent;
+const frames = async () => {
+  await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
+};
+
+it("#1413 T8・T9：SNS 行は左詰めで、証拠リンクのあるコーチだけ先頭に「公式記録」ピルを出し、href は proof_url（別タブ・noopener）", async () => {
+  withGallery({ proof_url: proofURL });
+  await render();
+  const row = snsRow();
+  expect(cls(row)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-start", "gap-1.5"]));
+  expect(cls(row)).not.toContain("justify-center");
+  const pill = row?.firstElementChild as HTMLAnchorElement | null;
+  expect(pill?.getAttribute("data-testid")).toBe("coach-proof-link");
+  expect(pill?.getAttribute("href")).toBe(proofURL);
+  expect(pill?.textContent).toContain("公式記録");
+  expect(pill?.textContent).not.toContain("worldathletics");
+  expect(pill?.getAttribute("target")).toBe("_blank");
+  expect(pill?.getAttribute("rel")).toBe("noopener noreferrer");
+  // 記録・成績・ひとことの寄せは変えない。
+  expectLowerCentered(about());
+});
+
+it("#1413 T9：proof_url の無いコーチには証拠リンクを出さない", async () => {
+  await render();
+  expect(about()?.querySelector('[data-testid="coach-proof-link"]')).toBeNull();
+  expect(snsRow()?.querySelectorAll("a")).toHaveLength(1);
+});
+
+it("#1413 T16：sns_urls が空で proof_url だけのコーチでも SNS 行を出し、証拠リンクのピルだけが並ぶ", async () => {
+  withGallery({ sns_urls: [], proof_url: proofURL });
+  await render();
+  const links = [...(snsRow()?.querySelectorAll("a") ?? [])];
+  expect(links).toHaveLength(1);
+  expect(links[0].getAttribute("href")).toBe(proofURL);
+});
+
+it("#1413 T10：写真列は SNS 行の直下・ひとことより上で、証拠画像→選択写真の順。合計5枚を超えない", async () => {
+  withGallery({ proof_url: proofURL, proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2), photoURL(3), photoURL(4), photoURL(5)] });
+  await render();
+  expect(snsRow()?.nextElementSibling).toBe(strip());
+  expect(before(strip(), about()?.lastElementChild)).toBe(true);
+  expect(about()?.lastElementChild?.textContent).toBe("一緒に速くなりましょう。");
+  expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([proofImage, photoURL(1), photoURL(2), photoURL(3), photoURL(4)]);
+  expect(stripImages()[0].getAttribute("alt")).toBe("テスト太郎の公式記録の証拠画像");
+  expect(stripImages()[1].getAttribute("alt")).toBe("テスト太郎の写真1");
+  expect(strip()?.querySelector('[data-photo-kind="proof"]')).not.toBeNull();
+});
+
+it("#1413 T10：写真列は1行の横スクロール（折り返さない・スクロールバーは隠す）で、サムネイルは高さ80px固定・縦横比のまま", async () => {
+  withGallery({ proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2)] });
+  await render();
+  expect(cls(strip())).toEqual(expect.arrayContaining(["flex", "flex-nowrap", "overflow-x-auto", "overscroll-x-contain", "[scrollbar-width:none]"]));
+  expect(cls(strip())).not.toContain("flex-wrap");
+  for (const img of stripImages()) {
+    expect(cls(img)).toEqual(expect.arrayContaining(["h-20", "w-auto", "max-w-none", "object-contain"]));
+    expect(cls(img)).not.toContain("w-full");
+  }
+  for (const li of strip()?.children ?? []) expect(cls(li)).toContain("shrink-0");
+});
+
+it("#1413 T10：証拠画像も写真も無ければ写真列を出さない。証拠画像だけなら1枚、写真だけなら写真だけを出す", async () => {
+  await render();
+  expect(strip()).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  withGallery({ proof_image_url: proofImage, profile_photo_urls: [] });
+  await render();
+  expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([proofImage]);
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  withGallery({ profile_photo_urls: [photoURL(1)] });
+  await render();
+  expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([photoURL(1)]);
+});
+
+it("#1413 T11（補足3・4・5）：タップで拡大表示が滑らかに開き、上部に ○/総数、前後へスライドで移れて、Esc・閉じる・背景タップで滑らかに閉じる", async () => {
+  withGallery({ proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2)] });
+  await render();
+  await act(async () => (strip()?.querySelectorAll("button")[0] as HTMLButtonElement).click());
+  // 開くときは透明→不透明の opacity トランジションで出す（瞬時に切り替えない。実ブラウザでの見え方は PR の動画・画像で確認）。
+  const dialog = lightbox();
+  expect(dialog?.getAttribute("role")).toBe("dialog");
+  expect(cls(dialog)).toEqual(expect.arrayContaining(["fixed", "inset-0", "bg-black/90", "transition-opacity"]));
+  await frames();
+  expect(lightbox()?.getAttribute("data-state")).toBe("open");
+  expect(cls(lightbox())).toContain("opacity-100");
+  expect(lightboxCounter()).toBe("1/3");
+  // 画像は contain で、上下に余白を残した領域の中に収める（補足5）。
+  const cells = [...(lightbox()?.querySelector('[data-testid="coach-photo-lightbox-track"]')?.children ?? [])];
+  expect(cells).toHaveLength(3);
+  expect(cls(cells[0].querySelector("img"))).toEqual(expect.arrayContaining(["max-h-full", "max-w-full", "object-contain"]));
+  expect(cells[0].className).toMatch(/py-\[max\(15dvh/);
+  // 前後の移動はトラックの transform のトランジション（瞬時に切り替えない）。
+  const track = () => lightbox()?.querySelector<HTMLElement>('[data-testid="coach-photo-lightbox-track"]');
+  expect(cls(track())).toContain("transition-transform");
+  const next = () => [...(lightbox()?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === "次の画像") as HTMLButtonElement;
+  const prev = () => [...(lightbox()?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === "前の画像") as HTMLButtonElement;
+  expect(prev().disabled).toBe(true);
+  await act(async () => next().click());
+  expect(track()?.style.transform).toBe("translateX(calc(-100% + 0px))");
+  expect(lightboxCounter()).toBe("2/3");
+  await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })));
+  expect(lightboxCounter()).toBe("3/3");
+  expect(next().disabled).toBe(true);
+  await act(async () => prev().click());
+  expect(lightboxCounter()).toBe("2/3");
+  // 横スワイプは指に追従し（追従中はトランジションなし）、離すと隣へ移る。
+  await act(async () => {
+    lightbox()?.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [{ clientX: 300, clientY: 300 } as Touch] }));
+    lightbox()?.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, touches: [{ clientX: 220, clientY: 302 } as Touch] }));
+  });
+  expect(track()?.style.transform).toBe("translateX(calc(-100% - 80px))");
+  expect(cls(track())).not.toContain("transition-transform");
+  await act(async () => lightbox()?.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [] })));
+  expect(lightboxCounter()).toBe("3/3");
+  // Esc で閉じる：まず閉じた形へトランジションし、遷移の後で消える。
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  try {
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(lightbox()?.getAttribute("data-state")).toBe("closed");
+    expect(cls(lightbox())).toContain("opacity-0");
+    await act(async () => { vi.advanceTimersByTime(260); });
+    expect(lightbox()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+  // 閉じるボタン・背景タップでも閉じる。
+  for (const how of ["button", "backdrop"] as const) {
+    await act(async () => (strip()?.querySelectorAll("button")[1] as HTMLButtonElement).click());
+    await frames();
+    expect(lightboxCounter()).toBe("2/3");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      if (how === "button") {
+        const close = [...(lightbox()?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === "閉じる") as HTMLButtonElement;
+        await act(async () => close.click());
+      } else {
+        const cell = lightbox()?.querySelector('[data-testid="coach-photo-lightbox-track"]')?.children[1] as HTMLElement;
+        await act(async () => cell.click());
+      }
+      await act(async () => { vi.advanceTimersByTime(260); });
+      expect(lightbox()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+});
+
+it("#1413 T11：写真が1枚だけなら前後ボタンを出さず、カウンタは 1/1", async () => {
+  withGallery({ proof_image_url: proofImage });
+  await render();
+  await act(async () => (strip()?.querySelector("button") as HTMLButtonElement).click());
+  expect(lightboxCounter()).toBe("1/1");
+  expect([...(lightbox()?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"))).toEqual(["閉じる"]);
+});
+
+it("#1413：2人のスライドで写真列のあるコーチ・無いコーチが混ざっても、各スライドに自分の写真列だけが出る（#1406 の高さ揃えと干渉しない）", async () => {
+  mockTwo(() => ({ ...second }));
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coach.id}`) return { ...coach, proof_url: proofURL, proof_image_url: proofImage, profile_photo_urls: [photoURL(1)] };
+    if (path === `/v1/coaches/${second.id}`) return { ...second };
+    throw new Error(`unexpected ${path}`);
+  });
+  await renderIDs(twoIDs);
+  expect(slides()).toHaveLength(2);
+  expect(slides()[0].querySelectorAll('[data-testid="coach-photo-strip"] img')).toHaveLength(2);
+  expect(slides()[1].querySelector('[data-testid="coach-photo-strip"]')).toBeNull();
+  expect(slides()[1].querySelector('[data-testid="coach-sns-row"]')).toBeNull();
+  // 写真列はスライドの中（section の中）にあり、スクロールする領域の外に置かない。
+  expect(scroller()?.contains(slides()[0].querySelector('[data-testid="coach-photo-strip"]') ?? null)).toBe(true);
+});
+
+it("#1413：英語表示では「公式記録」と alt・ボタン名を英語で出す", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  withGallery({ proof_url: proofURL, proof_image_url: proofImage, profile_photo_urls: [photoURL(1)] });
+  await render();
+  expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.textContent).toContain("Official record");
+  expect(stripImages()[0].getAttribute("alt")).toContain("Official record of");
+  expect(stripImages()[1].getAttribute("alt")).toContain("Photo 1 of");
 });

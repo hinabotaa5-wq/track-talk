@@ -182,6 +182,9 @@ func coachAuditState(c db.CoachProfile) map[string]any {
 		"wise_identity_verified_at": c.WiseIdentityVerifiedAt,
 		"rating_reset_at":           c.RatingResetAt,
 		"reviewed_at":               c.ReviewedAt,
+		// 証拠リンク・証拠画像（本体 #1413）。
+		"proof_url":             c.ProofUrl,
+		"proof_image_public_id": c.ProofImagePublicID,
 	}
 }
 
