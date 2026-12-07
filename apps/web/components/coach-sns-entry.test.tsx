@@ -343,3 +343,76 @@ it.each([
   expect(link?.textContent).toBe(snsLabel(url)?.platform);
   expect(link?.textContent).not.toMatch(/[↗→]/);
 });
+
+// #1387 接頭辞つきの値（「Instagram https://…」「Instagram @handle」）の追加解釈。
+it("T1: 「Instagram https://…」は文中の URL を Instagram のリンクとして解釈し、a 要素で描画する", async () => {
+  const value = "Instagram https://www.instagram.com/flash.cray/";
+  expect(snsLabel(value)).toEqual({ platform: "Instagram", short: "@flash.cray", href: "https://www.instagram.com/flash.cray/" });
+  await render(value);
+  const link = container.querySelector("a");
+  expect(link?.getAttribute("href")).toBe("https://www.instagram.com/flash.cray/");
+  expect(link?.getAttribute("aria-label")).toBe("Instagram @flash.cray");
+  expectPill(link);
+  expect(iconOf(link).svg?.getAttribute("data-sns-icon")).toBe("Instagram");
+});
+
+it("T2: 他プラットフォームの接頭辞つき URL もそのプラットフォームとして解釈する", () => {
+  expect(snsLabel("YouTube https://www.youtube.com/@tracktalk")).toEqual({
+    platform: "YouTube",
+    short: "@tracktalk",
+    href: "https://www.youtube.com/@tracktalk",
+  });
+  expect(snsLabel("X：https://x.com/tracktalk。")).toEqual({ platform: "X", short: "@tracktalk", href: "https://x.com/tracktalk" });
+});
+
+it("T3: 「Instagram @flash.cray」は Instagram のハンドルとしてリンクになる", async () => {
+  expect(snsLabel("Instagram @flash.cray")).toEqual({
+    platform: "Instagram",
+    short: "@flash.cray",
+    href: "https://www.instagram.com/flash.cray/",
+  });
+  await render("Instagram @flash.cray");
+  expect(container.querySelector("a")?.getAttribute("href")).toBe("https://www.instagram.com/flash.cray/");
+});
+
+it("T4: userinfo つき URL を含む値はリンクにしない", async () => {
+  expect(snsLabel("Instagram https://user:pass@example.com/x")).toBeNull();
+  await render("Instagram https://user:pass@example.com/x");
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.querySelector("span")?.textContent).toBe("Instagram https://user:pass@example.com/x");
+});
+
+it("T5: URL もハンドルも含まない文章はテキストチップのまま", async () => {
+  expect(snsLabel("Instagramやってます")).toBeNull();
+  await render("Instagramやってます");
+  expect(container.querySelector("a")).toBeNull();
+  expect(container.querySelector("span")?.textContent).toBe("Instagramやってます");
+});
+
+it("T6: URL が2つ含まれる場合は最初の1つだけを使う", () => {
+  expect(snsLabel("Instagram https://www.instagram.com/first/ YouTube https://www.youtube.com/@second")).toEqual({
+    platform: "Instagram",
+    short: "@first",
+    href: "https://www.instagram.com/first/",
+  });
+  // 最初の URL が検証に通らなければ、2つ目は探さない。
+  expect(snsLabel("ftp https://user@example.com/a https://www.instagram.com/second/")).toBeNull();
+});
+
+it("T7: 値の前後に空白があっても解釈できる", () => {
+  expect(snsLabel(" Instagram https://www.instagram.com/flash.cray/ ")).toEqual({
+    platform: "Instagram",
+    short: "@flash.cray",
+    href: "https://www.instagram.com/flash.cray/",
+  });
+  expect(snsLabel("　Instagram @flash.cray　")?.href).toBe("https://www.instagram.com/flash.cray/");
+});
+
+it("接頭辞つき @ハンドルは、ちょうど1つで検証に通るときだけリンクにする", () => {
+  expect(snsLabel("Instagram @a @b")).toBeNull();
+  expect(snsLabel("Instagram @a..b")).toBeNull();
+  expect(snsLabel("Instagram @")).toBeNull();
+  // 接頭辞の後ろ（最後のトークン）にあるときだけ。先頭・途中の @ トークンは解釈しない。
+  expect(snsLabel("@a b")).toBeNull();
+  expect(snsLabel("Instagram @a b")).toBeNull();
+});
