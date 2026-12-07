@@ -640,14 +640,18 @@ func (s *Server) listCoachApplications(w http.ResponseWriter, r *http.Request) {
 
 // resetCoachRating は、評価で打診の順番から外れたコーチを戻す。それより前の★は外す判定に数えなくなる。
 func (s *Server) resetCoachRating(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	id, ok := parseUUIDParam(w, r, "id")
 	if !ok {
 		return
 	}
-	c, err := s.q.ResetCoachRating(r.Context(), id)
+	// 戻した記録を残すため、変更前の読み取り・変更・履歴を1つのトランザクションにする（本体 #1379）。
+	c, err := s.withAdminCoachTx(r, admin.ID, "coach.reset_rating", id, func(q *db.Queries) (db.CoachProfile, error) {
+		return q.ResetCoachRating(r.Context(), id)
+	})
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -788,7 +792,8 @@ type coachWiseIdentityReq struct {
 // setCoachWiseIdentity は、運営が海外コーチの Wise 口座の登録名を確認した印を付ける・外す（本体 #1155）。
 // 印は買い手側の「本人確認済み」表示だけに使い、公開ゲートには使わない。運営のみ。コーチ本人には変更手段を作らない。
 func (s *Server) setCoachWiseIdentity(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	id, ok := parseUUIDParam(w, r, "id")
@@ -804,7 +809,9 @@ func (s *Server) setCoachWiseIdentity(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"verified": "true か false を指定してください"})
 		return
 	}
-	c, err := s.q.SetCoachWiseIdentityVerified(r.Context(), db.SetCoachWiseIdentityVerifiedParams{Verified: *req.Verified, ProfileID: id})
+	c, err := s.withAdminCoachTx(r, admin.ID, "coach.wise_identity", id, func(q *db.Queries) (db.CoachProfile, error) {
+		return q.SetCoachWiseIdentityVerified(r.Context(), db.SetCoachWiseIdentityVerifiedParams{Verified: *req.Verified, ProfileID: id})
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
 		return
@@ -829,7 +836,8 @@ func (s *Server) resumeCoach(w http.ResponseWriter, r *http.Request) {
 // 返事をしていない添削の打診は、コーチをやめたときと同じく断った扱いにする。止めているあいだは報酬を送金しない。
 // 本人がやめた扱いにはしないので、自分で応募し直したりやめたりはできない。
 func (s *Server) setCoachSuspended(w http.ResponseWriter, r *http.Request, suspend bool) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	id, ok := parseUUIDParam(w, r, "id")
@@ -850,16 +858,20 @@ func (s *Server) setCoachSuspended(w http.ResponseWriter, r *http.Request, suspe
 	}
 	var c db.CoachProfile
 	var requeued []uuid.UUID
-	if suspend {
-		c, err = q.SuspendCoach(r.Context(), id)
-		if err == nil {
-			requeued, err = q.DeclineCoachOpenOffers(r.Context(), id)
-		}
-	} else {
-		c, err = q.ResumeCoach(r.Context(), id)
-		if err == nil {
-			// 戻したら特集の末尾に入れる（本体 #1203）。止める前から特集なら順番はそのまま。
-			c, err = assignFeaturedOnApproval(r.Context(), q, id)
+	// 履歴の「変更前」を、変更と同じトランザクションで読む（本体 #1379）。無ければ下の ErrNoRows の分岐で 404。
+	before, err := q.LockCoachProfile(r.Context(), id)
+	if err == nil {
+		if suspend {
+			c, err = q.SuspendCoach(r.Context(), id)
+			if err == nil {
+				requeued, err = q.DeclineCoachOpenOffers(r.Context(), id)
+			}
+		} else {
+			c, err = q.ResumeCoach(r.Context(), id)
+			if err == nil {
+				// 戻したら特集の末尾に入れる（本体 #1203）。止める前から特集なら順番はそのまま。
+				c, err = assignFeaturedOnApproval(r.Context(), q, id)
+			}
 		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -873,6 +885,14 @@ func (s *Server) setCoachSuspended(w http.ResponseWriter, r *http.Request, suspe
 		return
 	}
 	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	action := "coach.resume"
+	if suspend {
+		action = "coach.suspend"
+	}
+	if err := recordAdminAction(r.Context(), q, r, admin.ID, action, "coach", id, coachAuditState(before), coachAuditState(c)); err != nil {
 		MapDBError(w, err)
 		return
 	}
@@ -1155,7 +1175,8 @@ func (s *Server) rejectCoachApplication(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, status string) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	id, ok := parseUUIDParam(w, r, "id")
@@ -1170,7 +1191,12 @@ func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, 
 	}
 	defer tx.Rollback(ctx)
 	q := s.q.WithTx(tx)
-	c, err := q.ReviewCoachApplication(ctx, db.ReviewCoachApplicationParams{Status: status, ProfileID: id})
+	// 履歴の「変更前」を、審査と同じトランザクションで読む（本体 #1379）。無ければ下の ErrNoRows の分岐で 404。
+	before, err := q.LockCoachProfile(ctx, id)
+	var c db.CoachProfile
+	if err == nil {
+		c, err = q.ReviewCoachApplication(ctx, db.ReviewCoachApplicationParams{Status: status, ProfileID: id})
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(ctx)
 		current, getErr := s.q.GetCoachProfile(ctx, id)
@@ -1225,6 +1251,14 @@ func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, 
 			}
 			jobs = append(jobs, jobID)
 		}
+	}
+	action := "coach_application.approve"
+	if status == "rejected" {
+		action = "coach_application.reject"
+	}
+	if err := recordAdminAction(ctx, q, r, admin.ID, action, "coach", id, coachAuditState(before), coachAuditState(c)); err != nil {
+		MapDBError(w, err)
+		return
 	}
 	if err := tx.Commit(ctx); err != nil {
 		MapDBError(w, err)

@@ -264,3 +264,9 @@ WHERE id = $1
   AND start_on_first_video
   AND clock_started_at IS NULL
   AND now() < ends_at - make_interval(days => duration_days);
+
+-- name: LockCoachingContract :one
+-- 運営が止める・再開する前の状態を、変更と同じトランザクションで読む（本体 #1379 の履歴の「変更前」）。
+SELECT * FROM coaching_contracts
+WHERE id = $1
+FOR UPDATE;
