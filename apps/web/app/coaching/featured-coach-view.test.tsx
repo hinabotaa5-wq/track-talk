@@ -29,7 +29,7 @@ vi.mock("next/link", () => ({
     return createElement("a", { href, ...props }, children);
   },
 }));
-const { FeaturedCoachView, recordChips, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf, slideViewportHeight } = await import("./featured-coach-view");
+const { FeaturedCoachView, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf, slideViewportHeight } = await import("./featured-coach-view");
 const { ScreenLoader } = await import("@/components/screen-loader");
 const { clearLinkPending } = await import("@/lib/pending-link");
 
@@ -96,6 +96,9 @@ const before = (a: Element | null | undefined, b: Element | null | undefined) =>
 const header = () => about()?.querySelector('[data-testid="featured-profile-header"]');
 const side = () => about()?.querySelector('[data-testid="featured-profile-side"]');
 const chipTexts = (label: string) => Array.from(about()?.querySelectorAll(`ul[aria-label="${label}"] li`) ?? []).map((li) => li.textContent);
+// 記録（または「現役コーチ」）のブロック（本体 #1404 補足1：ピルの列をやめ、Trophy＋太字の1ブロックにした）。
+const recordBlock = (scope: Element | null | undefined = about()) => scope?.querySelector('[data-testid="coach-record"]');
+const recordText = (scope: Element | null | undefined = about()) => recordBlock(scope)?.textContent ?? null;
 
 it("紹介バナー → 見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000、特集コーチ指名で依頼へ）の順に出す", async () => {
   await render();
@@ -112,7 +115,7 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(photo?.getAttribute("style")).toContain("width: 112px");
   expect(container.querySelector(".aspect-\\[4\\/5\\]")).toBeNull();
   expect(container.querySelectorAll("img")).toHaveLength(1);
-  expect(chipTexts("記録")).toEqual(["100m 10.76", "400m 47.54"]);
+  expect(recordText()).toBe("100m 10.76／400m 47.54");
   expect(chipTexts("担当種目")).toEqual(["100m", "200m", "400m"]);
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎");
   expect(about()?.textContent).toContain("一緒に速くなりましょう。");
@@ -463,11 +466,6 @@ it("英語表示の受付停止中も、固定 CTA の2つの span はドルで�
   expect(disabled.map((el) => [el.tagName, el.textContent])).toEqual([["SPAN", "Standard $6.25"], ["SPAN", "Premium $37.50"]]);
   expect(cta()?.querySelector("a")).toBeNull();
   expect(cta()?.textContent).not.toContain("¥");
-});
-
-it("記録の欄を区切りでチップに分ける", () => {
-  expect(recordChips("100m 10.76、400m 47.54\n200m 21.9")).toEqual(["100m 10.76", "400m 47.54", "200m 21.9"]);
-  expect(recordChips(null)).toEqual([]);
 });
 
 // 特集コーチの横スライド（本体 #1063）。プロフィールだけを切り替える。固定 CTA（価格）は表示中のコーチに連動する。
@@ -909,16 +907,15 @@ it("#1169 W7：ドットは回した並びの順・件数で出て、2つ目の�
 });
 
 // 本体 #1191：記録ピルの表示モード（active_coach のとき記録の代わりに「現役コーチ」タグを出す）。
-it("#1191 F1：active_coach のコーチは記録チップの位置に「現役コーチ」だけを出し、記録のタイムは出さない", async () => {
+it("#1191 F1：active_coach のコーチは記録の位置に「現役コーチ」だけを出し、記録のタイムは出さない（#1404 で Trophy＋太字のブロックに）", async () => {
   apiFetch.mockImplementation(async (path: string) => {
     if (path === "/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f") return { ...coach, best_record_display: "active_coach" };
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  const chips = chipTexts("記録");
-  expect(chips).toContain("現役コーチ");
-  expect(chips.join(" ")).not.toContain("10.76");
-  expect(chips.join(" ")).not.toContain("47.54");
+  expect(recordText()).toBe("現役コーチ");
+  expect(about()?.textContent).not.toContain("10.76");
+  expect(about()?.textContent).not.toContain("47.54");
 });
 
 it("#1191 F2：active_coach で記録が空でもタグチップを出す", async () => {
@@ -927,15 +924,13 @@ it("#1191 F2：active_coach で記録が空でもタグチップを出す", asyn
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  const chips = chipTexts("記録");
-  expect(chips).toContain("現役コーチ");
+  expect(recordText()).toBe("現役コーチ");
 });
 
-it("#1191 F3：best_record モード（モード未定義を含む）では従来どおり記録チップを出し、タグは出さない", async () => {
+it("#1191 F3：best_record モード（モード未定義を含む）では従来どおり記録を出し、タグは出さない", async () => {
   await render();
-  const chips = chipTexts("記録");
-  expect(chips).toContain("100m 10.76");
-  expect(chips).not.toContain("現役コーチ");
+  expect(recordText()).toBe("100m 10.76／400m 47.54");
+  expect(about()?.textContent).not.toContain("現役コーチ");
 });
 
 it("#1191 F4：英語表示ではタグが Active coach になる", async () => {
@@ -946,8 +941,7 @@ it("#1191 F4：英語表示ではタグが Active coach になる", async () => 
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  const chips = Array.from(about()?.querySelectorAll("ul li") ?? []).map((li) => li.textContent);
-  expect(chips).toContain("Active coach");
+  expect(recordText()).toBe("Active coach");
   expect(container.textContent).not.toContain("現役コーチ");
 });
 
@@ -1122,7 +1116,8 @@ it("#1238 A3：紹介バナー → 見出し文 → プロフィール → 得�
 
 it("#1238 D1・D3・D4：記録はヘッダー行の外（下段）、種目は右列に種目ごとに1チップ。結合チップは出ず、記録・種目が無ければ列ごと出さない", async () => {
   await render();
-  const records = about()?.querySelector('ul[aria-label="記録"]');
+  const records = recordBlock();
+  expect(records).not.toBeNull();
   expect(header()?.contains(records ?? null)).toBe(false);
   expect(records?.parentElement).toBe(about());
   expect(side()?.querySelector('ul[aria-label="担当種目"]')).not.toBeNull();
@@ -1136,7 +1131,7 @@ it("#1238 D1・D3・D4：記録はヘッダー行の外（下段）、種目は�
   root = createRoot(container);
   apiFetch.mockImplementation(async () => ({ ...coach, best_record: "", events: [] }));
   await render();
-  expect(about()?.querySelector('ul[aria-label="記録"]')).toBeNull();
+  expect(recordBlock()).toBeNull();
   expect(about()?.querySelector('ul[aria-label="担当種目"]')).toBeNull();
   expect(about()?.querySelectorAll("ul")).toHaveLength(1); // 成績リストだけ
 });
@@ -1144,7 +1139,7 @@ it("#1238 D1・D3・D4：記録はヘッダー行の外（下段）、種目は�
 it("#1238 E1・E2・F1：下段は 記録チップ → 成績リスト → SNS ピル → ひとこと の順。成績は改行分割・空行除去、ひとことは pre-wrap", async () => {
   apiFetch.mockImplementation(async () => ({ ...coach, achievements: "福岡のスプリントコーチ\n\n全国大会 優勝\n", hitokoto: "一緒に\n速くなりましょう。" }));
   await render();
-  const records = about()?.querySelector('ul[aria-label="記録"]');
+  const records = recordBlock();
   const achievements = about()?.querySelector('ul[aria-label="成績や指導経験"]');
   const sns = about()?.querySelector('a[href="https://www.instagram.com/example_account/"]');
   const hitokoto = [...(about()?.querySelectorAll("p") ?? [])].find((p) => p.textContent === "一緒に\n速くなりましょう。");
@@ -1196,7 +1191,7 @@ it("#1238 H1：英語表示では名前行は国旗＋英語名そのまま、�
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 Taro Test");
   expect(chipTexts(en["担当種目"])).toEqual(["100m", en["110mハードル"]]);
-  expect(about()?.querySelector(`ul[aria-label="${en["記録"]}"]`)).not.toBeNull();
+  expect(recordText()).toBe("100m 10.76");
   expect(about()?.querySelector(`ul[aria-label="${en["成績や指導経験"]}"]`)).not.toBeNull();
   expect(about()?.textContent).toContain("Let's get faster.");
   expect(about()?.textContent).not.toMatch(/About/);
@@ -1209,24 +1204,25 @@ it("#1238 I2：プロフィール節で固定幅を持つのは写真（112px）
   expect(fixed).toHaveLength(1);
   expect(fixed[0].tagName).toBe("IMG");
   expect(about()?.innerHTML).not.toMatch(/\bw-\[|\bmin-w-\[|\bwhitespace-nowrap\b|\boverflow-x-/);
-  for (const ul of about()?.querySelectorAll('ul[aria-label="記録"], ul[aria-label="担当種目"]') ?? []) {
+  for (const ul of about()?.querySelectorAll('ul[aria-label="担当種目"]') ?? []) {
     expect(ul.className.split(" ")).toContain("flex-wrap");
   }
 });
 
 // 本体 #1248：プロフィール下段（記録・成績・SNS・ひとこと）を中央寄せの塊にする。ヘッダー・得られるもの・CTA は変えない。
 const cls = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
-const lowerParts = (scope: Element | null | undefined, labels = { records: "記録", achievements: "成績や指導経験" }) => {
-  const records = scope?.querySelector(`ul[aria-label="${labels.records}"]`);
+const lowerParts = (scope: Element | null | undefined, labels = { achievements: "成績や指導経験" }) => {
+  const records = recordBlock(scope);
   const achievements = scope?.querySelector(`ul[aria-label="${labels.achievements}"]`);
   const snsLink = scope?.querySelector('a[href^="https://www.instagram.com/"]');
   const sns = snsLink ? [...(scope?.children ?? [])].find((el) => el.contains(snsLink)) : null;
   const hitokoto = scope?.lastElementChild?.tagName === "P" ? scope.lastElementChild : null;
   return { records, achievements, sns, hitokoto };
 };
-const expectLowerCentered = (scope: Element | null | undefined, opts: { sns?: boolean; labels?: { records: string; achievements: string } } = {}) => {
+const expectLowerCentered = (scope: Element | null | undefined, opts: { sns?: boolean; labels?: { achievements: string } } = {}) => {
   const { records, achievements, sns, hitokoto } = lowerParts(scope, opts.labels);
-  expect(cls(records)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-center", "gap-1.5"]));
+  // 記録は中央寄せの1ブロック（本体 #1404 補足1）。
+  expect(cls(records)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "max-w-full", "flex", "items-center", "justify-center", "text-center"]));
   expect(cls(achievements)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "max-w-full", "space-y-1.5"]));
   expect(cls(hitokoto)).toEqual(expect.arrayContaining(["whitespace-pre-wrap", "break-words", "text-center", "text-slate-100"]));
   if (opts.sns !== false) expect(cls(sns)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-center", "gap-1.5"]));
@@ -1242,17 +1238,13 @@ it("#1248 A1・B1・C1・D1：下段4要素に中央寄せのクラスが付き�
   }
 });
 
-it("#1248 A2・B2・D2：記録チップの内容・クラスは現行どおり。記録・成績・ひとことが無ければ要素自体が出ない", async () => {
+it("#1248 A2・B2・D2（#1404 で記録は Trophy＋太字の1ブロック）：記録・成績・ひとことが無ければ要素自体が出ない", async () => {
   await render();
-  const { records } = lowerParts(about());
-  expect(chipTexts("記録")).toEqual(recordChips("100m 10.76／400m 47.54"));
-  for (const li of records?.querySelectorAll("li") ?? []) {
-    expect(li.className).toBe("rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-200");
-  }
+  expect(recordText()).toBe("100m 10.76／400m 47.54");
   await remount();
   apiFetch.mockImplementation(async () => ({ ...coach, best_record: "", achievements: "\n \n", hitokoto: "" }));
   await render();
-  expect(about()?.querySelector('ul[aria-label="記録"]')).toBeNull();
+  expect(recordBlock()).toBeNull();
   expect(about()?.querySelector('ul[aria-label="成績や指導経験"]')).toBeNull();
   expect(about()?.querySelector(".text-center.whitespace-pre-wrap")).toBeNull();
 });
@@ -1270,7 +1262,7 @@ it("#1248 F1・F2：ヘッダー（写真・右列・種目チップ・本人確
   await render();
   expect(cls(header())).toEqual(["flex", "items-start", "gap-4"]);
   expect(cls(side())).toEqual(["min-w-0", "flex-1", "space-y-1.5", "break-words"]);
-  expect(side()?.querySelector('ul[aria-label="記録"]')).toBeNull();
+  expect(side()?.querySelector('[data-testid="coach-record"]')).toBeNull();
   expect(cls(side()?.querySelector('ul[aria-label="担当種目"]'))).toEqual(["flex", "flex-wrap", "gap-1.5"]);
   expect(cls(identityPill())).toEqual(["max-w-full", "break-words", "text-center", "rounded-full", "border", "border-emerald-400/40", "bg-emerald-500/10", "px-2.5", "py-0.5", "text-xs", "font-semibold", "text-emerald-300"]);
   const offer = container.querySelector('[data-testid="featured-offer-items"]');
@@ -1296,7 +1288,7 @@ it("#1248 G2：英語表示でも英語ラベル・英語の内容のまま4要�
     ...coach, nickname_en: "Taro Test", best_record_en: "100m 10.76", achievements_en: "Sprint coach in Fukuoka", hitokoto_en: "Let's get faster.",
   }));
   await render();
-  expectLowerCentered(about(), { labels: { records: en["記録"], achievements: en["成績や指導経験"] } });
+  expectLowerCentered(about(), { labels: { achievements: en["成績や指導経験"] } });
   expect(about()?.lastElementChild?.textContent).toBe("Let's get faster.");
 });
 
@@ -1304,7 +1296,8 @@ it("#1248 H1：狭幅でも横スクロールを生まない構造（チップ�
   apiFetch.mockImplementation(async () => ({ ...coach, achievements: "とても長い成績の行".repeat(20), hitokoto: "長いひとこと".repeat(30) }));
   await render();
   const { records, achievements, sns, hitokoto } = lowerParts(about());
-  expect(cls(records)).toContain("flex-wrap");
+  expect(cls(records)).toContain("max-w-full");
+  expect(cls(records?.querySelector("span"))).toContain("break-words");
   expect(cls(sns)).toContain("flex-wrap");
   expect(cls(achievements)).toContain("max-w-full");
   for (const li of achievements?.querySelectorAll("li") ?? []) expect(cls(li)).toContain("break-words");
@@ -1415,6 +1408,110 @@ it("T6：en の特集表示では読みのあるコーチでも coach-kana を�
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 Cravon Gillespie");
   expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
+});
+
+// 本体 #1404 第1部：読みの水平中心を国旗を除いた名前の中心に合わせる。jsdom では実測できないので、配置を担う構造とクラスを主張する（実測は PR の T5）。
+const classesOf = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+
+it("#1404 T1：読みのあるコーチ（国旗あり）は h2 を国旗の列＋名前の列に分け、読みを名前の列の中央に置く。h2 のテキストは国旗＋名前のまま", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Glenn Smith", country_code: "US" }));
+  await render();
+  const kana = about()?.querySelector('[data-testid="coach-kana"]');
+  const wrapper = kana?.parentElement;
+  const h2 = about()?.querySelector("h2");
+  expect(wrapper?.getAttribute("data-testid")).toBe("coach-name-kana");
+  expect(wrapper?.parentElement).toBe(side());
+  expect(classesOf(wrapper)).toEqual(expect.arrayContaining(["grid", "w-fit", "max-w-full", "grid-cols-[auto_minmax(0,1fr)]", "gap-y-1.5"]));
+  expect(classesOf(wrapper)).not.toContain("mx-auto");
+  expect(h2?.parentElement).toBe(wrapper);
+  expect(h2?.getAttribute("id")).toBe("featured-about");
+  expect(h2?.textContent).toBe("🇺🇸 Glenn Smith");
+  expect(h2?.contains(kana ?? null)).toBe(false);
+  expect(classesOf(h2)).toEqual(["text-2xl", "font-bold", "col-span-2", "grid", "grid-cols-subgrid", "items-baseline"]);
+  expect(classesOf(h2?.querySelector('[data-testid="coach-flag"]'))).toEqual(["col-start-1", "whitespace-pre"]);
+  const nameText = h2?.querySelector('[data-testid="coach-name-text"]');
+  expect(nameText?.textContent).toBe("Glenn Smith");
+  expect(classesOf(nameText)).toEqual(expect.arrayContaining(["col-start-2", "justify-self-center"]));
+  expect(kana?.textContent).toBe("グレン・スミス");
+  expect(classesOf(kana)).toEqual(["col-start-2", "flex", "justify-center", "whitespace-nowrap", "text-xs", "text-slate-300", "[contain:inline-size]"]);
+});
+
+it("#1404 T2：読みの無いコーチ・英語表示では h2 は従来と同じ形（ラッパー・列分けなし）で、読みは出ない", async () => {
+  await render();
+  const h2 = about()?.querySelector("h2");
+  expect(h2?.parentElement).toBe(side());
+  expect(h2?.getAttribute("class")).toBe("text-2xl font-bold");
+  expect(h2?.innerHTML).toBe('<span aria-hidden="true" data-testid="coach-flag">🇯🇵 </span>テスト太郎');
+  expect(container.querySelector('[data-testid="coach-name-kana"]')).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Glenn Smith", country_code: "US" }));
+  await render();
+  expect(about()?.querySelector("h2")?.getAttribute("class")).toBe("text-2xl font-bold");
+  expect(about()?.querySelector("h2")?.parentElement).toBe(side());
+  expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
+  expect(container.querySelector('[data-testid="coach-name-kana"]')).toBeNull();
+});
+
+it("#1404 T3：国旗の無いコーチでも読みは名前の列の中央に置き、読みの幅も列に数える（写真側へはみ出さない）", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "松尾祐輝", country_code: null }));
+  await render();
+  const kana = about()?.querySelector('[data-testid="coach-kana"]');
+  const h2 = about()?.querySelector("h2");
+  expect(kana?.textContent).toBe("マツオ ユウキ");
+  expect(h2?.textContent).toBe("松尾祐輝");
+  expect(h2?.querySelector('[data-testid="coach-flag"]')).toBeNull();
+  expect(classesOf(h2?.querySelector('[data-testid="coach-name-text"]'))).toEqual(expect.arrayContaining(["col-start-2", "justify-self-center"]));
+  expect(classesOf(kana)).toEqual(["col-start-2", "flex", "justify-center", "whitespace-nowrap", "text-xs", "text-slate-300"]);
+});
+
+// 本体 #1404 補足1（第2部）：特集の記録はピルをやめ、Trophy＋太字・枠なし・中央寄せの1ブロックにする。
+it("#1404 T6：記録は coach-record の1ブロックに全文を分けずに出し、Trophy を添え、ピルは出さない。ブロックは中央寄せ", async () => {
+  await render();
+  const blocks = about()?.querySelectorAll('[data-testid="coach-record"]') ?? [];
+  expect(blocks).toHaveLength(1);
+  const block = blocks[0];
+  expect(block.textContent).toBe("100m 10.76／400m 47.54");
+  expect(block.querySelector("svg")?.getAttribute("class")).toContain("lucide-trophy");
+  expect(block.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  expect(classesOf(block.querySelector("svg"))).toEqual(expect.arrayContaining(["size-5", "shrink-0", "text-amber-400"]));
+  expect(classesOf(block)).toEqual(expect.arrayContaining(["mx-auto", "w-fit", "max-w-full", "flex", "items-center", "justify-center", "gap-2", "text-center", "text-lg", "font-bold", "text-white"]));
+  expect(classesOf(block)).not.toEqual(expect.arrayContaining(["rounded-full"]));
+  expect(classesOf(block.querySelector("span"))).toContain("break-words");
+  expect(about()?.querySelector(".border-amber-400\\/40")).toBeNull();
+  expect(about()?.querySelector('ul[aria-label="記録"]')).toBeNull();
+  expect(block.previousElementSibling).toBe(header());
+});
+
+it("#1404 T7：active_coach は記録が空でも「現役コーチ」だけを出し、best_record モードで記録が空・空白・無いときはブロックごと出さない", async () => {
+  for (const best_record of ["", "100m 10.76"]) {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    apiFetch.mockImplementation(async () => ({ ...coach, best_record, best_record_display: "active_coach" }));
+    await render();
+    expect(about()?.querySelector('[data-testid="coach-record"]')?.textContent).toBe("現役コーチ");
+    expect(about()?.textContent).not.toContain("10.76");
+  }
+  for (const best_record of ["", "   ", null]) {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    apiFetch.mockImplementation(async () => ({ ...coach, best_record, best_record_display: "best_record" }));
+    await render();
+    expect(about()?.querySelector('[data-testid="coach-record"]')).toBeNull();
+    expect([...(about()?.children ?? [])][1]?.getAttribute("aria-label")).toBe("成績や指導経験");
+  }
+});
+
+it("#1404 T8：英語表示では英語の記録全文を同じ形で出す", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockImplementation(async () => ({ ...coach, best_record_en: "100m 10.76 / 400m 47.54" }));
+  await render();
+  const block = about()?.querySelector('[data-testid="coach-record"]');
+  expect(block?.textContent).toBe("100m 10.76 / 400m 47.54");
+  expect(block?.querySelector("svg")?.getAttribute("class")).toContain("lucide-trophy");
 });
 
 // 本体 #1406：スライド領域の高さを、最も高いスライドではなく見えているスライドの実測の高さに合わせる。

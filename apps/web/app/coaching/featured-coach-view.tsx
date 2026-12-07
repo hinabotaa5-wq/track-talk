@@ -2,9 +2,10 @@
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trophy } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CoachAvatar } from "@/components/coach-photo";
+import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
@@ -34,11 +35,6 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // ただしログイン中のコーチ本人が特集にいるときは、本人のスライドを初期表示にする（本体 #1183）。交代の並びを本人が先頭に来るまで循環的に回す。
 // 並びは取得完了と認証確定の両方が揃ったときに1回だけ決め、開いている間は変えない。前回の表示は覚えない。
 // 公開されていない（404）コーチはスライドから外す。1人だけのときはスライドもドットも出さず、従来の表示と同じ。
-
-// 記録の欄は自由記入なので、区切り（改行・読点・スラッシュ・全角スラッシュ）でチップに分ける。
-export function recordChips(text: string | null): string[] {
-  return (text ?? "").split(/[\n、,，/／|｜]+/).map((part) => part.trim()).filter(Boolean);
-}
 
 // 特集コーチの並びを1時間ごとに回す（本体 #1169）。ずらし量は floor(エポックミリ秒 / 1時間) % 人数で、元の並びを左へ回す。
 // 時間はエポック時（UTC 基準）で数え、利用者のタイムゾーンに依らない（JST では毎時00分が切り替わり）。乱数は使わない。
@@ -273,7 +269,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 
 // プロフィール。スライドではここだけが切り替わる。
 // 上はコーチ詳細のヘッダーと同じ形（本体 #1238）：左に写真、右列に国旗＋名前（h2）・種目チップ（種目ごとに1つ）・本人確認ピル。
-// 下は全幅で 記録チップ → 成績や指導経験 → SNS → ひとこと。担当サービスは特集には出さない。
+// 下は全幅で 記録（Trophy＋太字、#1404） → 成績や指導経験 → SNS → ひとこと。担当サービスは特集には出さない。
 // 下段4要素は中央の塊に寄せる（本体 #1248）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
 // 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
 // 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
@@ -281,7 +277,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
   const name = coachDisplayText(coach.nickname, coach.nickname_en);
   const kana = coachKanaReading(coach.nickname);
   const flag = countryFlagEmoji(coach.country_code);
-  const records = recordChips(coachRecordPillText(coach));
+  const record = coachRecordPillText(coach)?.trim() ?? "";
   const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
   const hitokoto = coachDisplayText(coach.hitokoto, coach.hitokoto_en);
   const identityText = coachIdentityVerifiedText(coach.identity_verifier);
@@ -291,9 +287,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
       <div data-testid="featured-profile-header" className="flex items-start gap-4">
         <CoachAvatar url={coach.photo_url} name={name} size={112} />
         <div data-testid="featured-profile-side" className="min-w-0 flex-1 space-y-1.5 break-words">
-          <h2 id={headingID} className="text-2xl font-bold">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{name || L("名前なし")}</h2>
-          {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。無いときは何も描かない。 */}
-          {kana ? <p data-testid="coach-kana" className="text-xs text-slate-300">{kana}</p> : null}
+          {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。 */}
+          <CoachNameWithKana as="h2" nameProps={{ id: headingID }} nameClassName="text-2xl font-bold" flag={flag} name={name || L("名前なし")} kana={kana} gapClassName="gap-y-1.5" />
           {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
             {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
           </ul> : null}
@@ -301,12 +296,12 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           {identityText ? <p data-testid="coach-identity-verified" className="max-w-full break-words text-center rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">{identityText}</p> : null}
         </div>
       </div>
-      {records.length ? (
-        <ul className="flex flex-wrap justify-center gap-1.5" aria-label={L("記録")}>
-          {records.map((record) => (
-            <li key={record} className="rounded-full border border-amber-400/40 bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-200">{record}</li>
-          ))}
-        </ul>
+      {/* 記録（または「現役コーチ」）は枠なしの Trophy＋太字で、全文を分けずに中央寄せで出す（本体 #1404 補足1、詳細の記録と同じ形）。 */}
+      {record ? (
+        <p data-testid="coach-record" className="mx-auto flex w-fit max-w-full items-center justify-center gap-2 text-center text-lg font-bold text-white">
+          <Trophy className="size-5 shrink-0 text-amber-400" aria-hidden />
+          <span className="min-w-0 break-words">{record}</span>
+        </p>
       ) : null}
       {achievements.length ? (
         <ul className="mx-auto w-fit max-w-full space-y-1.5" aria-label={L("成績や指導経験")}>

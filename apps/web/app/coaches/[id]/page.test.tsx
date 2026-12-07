@@ -468,3 +468,60 @@ it("追加項目と見本動画を持つコーチでも、得られるものは�
   expect(container.querySelector('[data-testid="coach-demo-videos"]')).toBeNull();
   expect(container.textContent).not.toContain("見本動画");
 });
+
+// 本体 #1404：読みの水平中心を国旗を除いた名前の中心に合わせる（jsdom では構造とクラスで主張し、実測は PR の T5）。
+const classList = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+async function renderCoach(over: Partial<PublicCoach>) {
+  const next = { ...coach, ...over };
+  rememberCoachDetailPreview(next, 0);
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coachID}`) return next;
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+}
+
+it("#1404 T1：読みのあるコーチ（国旗あり）は h1 を国旗の列＋名前の列に分け、読みを名前の列の中央に置く。h1 のテキストは国旗＋名前のまま", async () => {
+  await renderCoach({ nickname: "Glenn Smith", country_code: "US" });
+  const kana = container.querySelector('[data-testid="coach-kana"]');
+  const h1 = container.querySelector("h1");
+  const wrapper = kana?.parentElement;
+  expect(wrapper?.getAttribute("data-testid")).toBe("coach-name-kana");
+  expect(classList(wrapper)).toEqual(expect.arrayContaining(["grid", "w-fit", "max-w-full", "grid-cols-[auto_minmax(0,1fr)]", "gap-y-1.5"]));
+  expect(classList(wrapper)).not.toContain("mx-auto");
+  expect(h1?.parentElement).toBe(wrapper);
+  expect(h1?.textContent).toBe("🇺🇸 Glenn Smith");
+  expect(h1?.contains(kana ?? null)).toBe(false);
+  expect(classList(h1)).toEqual(["text-2xl", "font-bold", "text-white", "col-span-2", "grid", "grid-cols-subgrid", "items-baseline"]);
+  expect(classList(h1?.querySelector('[data-testid="coach-flag"]'))).toEqual(["col-start-1", "whitespace-pre"]);
+  expect(h1?.querySelector('[data-testid="coach-name-text"]')?.textContent).toBe("Glenn Smith");
+  expect(classList(h1?.querySelector('[data-testid="coach-name-text"]'))).toEqual(expect.arrayContaining(["col-start-2", "justify-self-center"]));
+  expect(kana?.textContent).toBe("グレン・スミス");
+  expect(classList(kana)).toEqual(["col-start-2", "flex", "justify-center", "whitespace-nowrap", "text-xs", "text-slate-300", "[contain:inline-size]"]);
+});
+
+it("#1404 T2：読みの無いコーチ・英語表示では h1 は従来と同じ形で、ラッパーも読みも出ない", async () => {
+  await render();
+  const h1 = container.querySelector("h1");
+  expect(h1?.getAttribute("class")).toBe("text-2xl font-bold text-white");
+  expect(h1?.innerHTML).toBe('<span aria-hidden="true" data-testid="coach-flag">🇯🇵 </span>テストコーチ');
+  expect(classList(h1?.parentElement)).toEqual(["min-w-0", "flex-1", "space-y-1.5", "break-words"]);
+  expect(container.querySelector('[data-testid="coach-name-kana"]')).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  installEnglish(en);
+  setActiveLocale("en");
+  await renderCoach({ nickname: "Glenn Smith", country_code: "US" });
+  expect(container.querySelector("h1")?.getAttribute("class")).toBe("text-2xl font-bold text-white");
+  expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
+  expect(container.querySelector('[data-testid="coach-name-kana"]')).toBeNull();
+});
+
+it("#1404 T3：国旗の無いコーチでも読みは名前の列の中央に置き、読みの幅も列に数える", async () => {
+  await renderCoach({ nickname: "松尾祐輝", country_code: undefined });
+  const kana = container.querySelector('[data-testid="coach-kana"]');
+  expect(container.querySelector("h1")?.textContent).toBe("松尾祐輝");
+  expect(container.querySelector('[data-testid="coach-flag"]')).toBeNull();
+  expect(kana?.textContent).toBe("マツオ ユウキ");
+  expect(classList(kana)).toEqual(["col-start-2", "flex", "justify-center", "whitespace-nowrap", "text-xs", "text-slate-300"]);
+});
