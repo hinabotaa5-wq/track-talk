@@ -11,6 +11,7 @@ import { rememberNextPath } from "@/lib/safe-next";
 import { confirmCurrentPassword } from "@/lib/confirm-password";
 import { createClient } from "@/lib/supabase";
 import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
+import { revokeOtherSessions } from "@/lib/revoke-other-sessions";
 import { useCaptcha } from "./auth-captcha";
 import { useActionLock } from "@/lib/use-action-lock";
 import { changeEmailSchema, changePasswordSchema } from "@/lib/validators";
@@ -124,6 +125,8 @@ export function PasswordSection({ email }: { email: string }) {
         setError(authErrorMessage(err));
         return;
       }
+      // 変えたら、他の端末のセッションは失効させる（防御監査 AUT-FULL-09）。
+      await revokeOtherSessions(supabase);
       form.reset();
       setMessage(L("パスワードを変更しました。"));
     } finally {

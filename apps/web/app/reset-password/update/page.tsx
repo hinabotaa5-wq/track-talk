@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
 import { isRecentRecoverySession } from "@/lib/password-recovery";
+import { revokeOtherSessions } from "@/lib/revoke-other-sessions";
 import { newPasswordSchema } from "@/lib/validators";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -65,6 +66,8 @@ export default function UpdatePasswordPage() {
       setMessage(authErrorMessage(error));
       return;
     }
+    // 設定したら、他の端末のセッションは失効させる（防御監査 AUT-FULL-09）。
+    await revokeOtherSessions(supabase);
     setDone(true);
   }
 
