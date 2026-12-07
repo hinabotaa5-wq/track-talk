@@ -2,6 +2,7 @@
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CoachAvatar } from "@/components/coach-photo";
 import { useAuth } from "@/components/auth-provider";
@@ -326,6 +327,10 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
 // ドットはスライドの上（写真の上）に置く（運営者指示 2026-11-26）。
 // 横に動くのはこの領域の中だけ（ページ全体は横スクロールしない）。表示していないスライドは読み上げ・フォーカスの対象から外す。
 // 表示中のスライドのドットだけを幅28pxの横長にする（本体 #1277）。
+// 前へ／次へボタン。コーチ一覧の種目チップ列の矢印（#676）と同じ見た目で、PC幅だけに出す。
+const slideArrowClass =
+  "hidden shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 p-1.5 text-slate-300 hover:bg-white/16 hover:text-white disabled:opacity-30 disabled:hover:bg-white/10 disabled:hover:text-slate-300 md:inline-flex";
+
 function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; current: number; onChange: (index: number) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const baseID = useId();
@@ -346,19 +351,39 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
 
   return (
     <div data-testid="featured-slides" className="space-y-3">
-      <div className="flex justify-center gap-2" data-testid="featured-dots">
-        {coaches.map((coach, i) => (
-          <button
-            key={coach.id}
-            type="button"
-            onClick={() => show(i)}
-            aria-label={L("{v0}人目のコーチを表示", { v0: i + 1 })}
-            aria-current={i === current ? "true" : undefined}
-            className={`flex h-6 ${i === current ? "w-11" : "w-6"} items-center justify-center transition-all duration-200 motion-reduce:transition-none`}
-          >
-            <span className={`block ${i === current ? "h-2 w-7" : "size-2"} rounded-full transition-all duration-200 motion-reduce:transition-none ${i === current ? "bg-[#1f9fff]" : "bg-slate-400/50"}`} />
-          </button>
-        ))}
+      <div className="flex items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={() => show(current - 1)}
+          disabled={current === 0}
+          aria-label={L("前のコーチを表示")}
+          className={slideArrowClass}
+        >
+          <ChevronLeft className="size-5" aria-hidden />
+        </button>
+        <div className="flex justify-center gap-2" data-testid="featured-dots">
+          {coaches.map((coach, i) => (
+            <button
+              key={coach.id}
+              type="button"
+              onClick={() => show(i)}
+              aria-label={L("{v0}人目のコーチを表示", { v0: i + 1 })}
+              aria-current={i === current ? "true" : undefined}
+              className={`flex h-6 ${i === current ? "w-11" : "w-6"} items-center justify-center transition-all duration-200 motion-reduce:transition-none`}
+            >
+              <span className={`block ${i === current ? "h-2 w-7" : "size-2"} rounded-full transition-all duration-200 motion-reduce:transition-none ${i === current ? "bg-[#1f9fff]" : "bg-slate-400/50"}`} />
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => show(current + 1)}
+          disabled={current === coaches.length - 1}
+          aria-label={L("次のコーチを表示")}
+          className={slideArrowClass}
+        >
+          <ChevronRight className="size-5" aria-hidden />
+        </button>
       </div>
       <div
         ref={scroller}
