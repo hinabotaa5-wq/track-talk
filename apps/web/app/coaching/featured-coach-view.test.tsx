@@ -1321,3 +1321,30 @@ it("#1277 F1・F2：ドットの色・丸みと列の配置を維持する", asy
   expect(active.classList.contains("rounded-full")).toBe(true);
   expect(inactive.classList.contains("rounded-full")).toBe(true);
 });
+
+// 本体 #1386: コーチ名の下にカタカナの読み（表示側の対応表）。
+it("T5：ja で読みのあるコーチは h2 の直下に coach-kana を出し、読みの無いコーチでは出さない（本体 #1386）", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Glenn Smith", country_code: "US" }));
+  await render();
+  const kana = about()?.querySelector('[data-testid="coach-kana"]');
+  expect(kana?.textContent).toBe("グレン・スミス");
+  expect(kana?.tagName).toBe("P");
+  expect(kana?.previousElementSibling?.tagName).toBe("H2");
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 Glenn Smith");
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  apiFetch.mockImplementation(async () => ({ ...coach }));
+  await render();
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎");
+  expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
+});
+
+it("T6：en の特集表示では読みのあるコーチでも coach-kana を出さない（本体 #1386）", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Cravon Gillespie", country_code: "US" }));
+  await render();
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 Cravon Gillespie");
+  expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
+});

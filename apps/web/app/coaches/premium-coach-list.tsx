@@ -6,7 +6,7 @@ import { CoachAvatar } from "@/components/coach-photo";
 import { apiFetch } from "@/lib/api";
 import { formatDisplayPrice } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
-import { coachDisplayText, coachIdentityVerified, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerified, coachKanaReading, countryFlagEmoji } from "@/lib/coach-display";
 import { maxPremiumVideos, premiumKindLabels, premiumKinds, premiumRequestHref } from "@/lib/premium";
 import type { PublicCoach } from "@/lib/types";
 import Link from "next/link";
@@ -54,6 +54,7 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
           {coaches.map((c) => {
             const displayName = coachDisplayText(c.nickname, c.nickname_en);
             const flag = countryFlagEmoji(c.country_code);
+            const kana = coachKanaReading(c.nickname);
             const body = (
               <>
                 <CoachAvatar url={c.photo_url} name={displayName} size={80} />
@@ -62,6 +63,8 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
                     {flag ? <span aria-hidden="true">{flag} </span> : null}
                     {displayName ?? L("名前なし")}
                   </p>
+                  {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。 */}
+                  {kana ? <p data-testid="coach-kana" className="text-xs text-slate-300">{kana}</p> : null}
                   <p className="text-xs text-slate-200">{c.events.map((e) => coachEventLabels[e]).join(L("、"))}</p>
                   <p className={`text-xs font-bold ${c.on_duty ? "text-blue-400" : "text-red-400"}`}>{c.on_duty ? L("受付中") : L("受付停止中")}</p>
                   {/* 本人確認済みのバッジ（本体 #1155）。小さなピルで出す（#1199）。未確認のコーチ・表示フラグがオフのときは何も出さない。 */}

@@ -49,3 +49,35 @@ it("coachRecordPillText: 英語表示ではタグが Active coach になり、�
   expect(coachRecordPillText({ best_record: "100m 10.76", best_record_display: "active_coach" })).toBe("Active coach");
   expect(coachRecordPillText({ best_record: "100m 10.76", best_record_en: "100m 10.76 EN" })).toBe("100m 10.76 EN");
 });
+
+// 本体 #1386: コーチ名の読み（表示側の対応表）。
+it("coachKanaReading: ja では対応表の3名の読みを返す（T1）", async () => {
+  const { coachKanaReading } = await import("./coach-display");
+  setActiveLocale("ja");
+  expect(coachKanaReading("松尾祐輝")).toBe("マツオ ユウキ");
+  expect(coachKanaReading("Glenn Smith")).toBe("グレン・スミス");
+  expect(coachKanaReading("Cravon Gillespie")).toBe("クレイボン・ギレスピー");
+});
+
+it("coachKanaReading: 対応表に無い名前・null・undefined・空文字は null（T2）", async () => {
+  const { coachKanaReading } = await import("./coach-display");
+  setActiveLocale("ja");
+  for (const name of ["テスト太郎", "glenn smith", "Glenn  Smith", "", "   ", null, undefined]) {
+    expect(coachKanaReading(name)).toBeNull();
+  }
+});
+
+it("coachKanaReading: en では3名とも null（T3）", async () => {
+  const { coachKanaReading } = await import("./coach-display");
+  setActiveLocale("en");
+  for (const name of ["松尾祐輝", "Glenn Smith", "Cravon Gillespie"]) {
+    expect(coachKanaReading(name)).toBeNull();
+  }
+});
+
+it("coachKanaReading: 前後の空白は取り除いて一致させる（T4）", async () => {
+  const { coachKanaReading } = await import("./coach-display");
+  setActiveLocale("ja");
+  expect(coachKanaReading("  松尾祐輝 ")).toBe("マツオ ユウキ");
+  expect(coachKanaReading("\tGlenn Smith\n")).toBe("グレン・スミス");
+});
