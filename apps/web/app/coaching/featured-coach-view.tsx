@@ -356,11 +356,19 @@ function applySlideViewportHeight(el: HTMLDivElement, heights: readonly (number 
   if (el.style.height !== next) el.style.height = next;
 }
 
+// 矢印・ドット起点のスムーズスクロールが静まったとみなすまでの間隔（ミリ秒）。スクロール中は毎フレーム scroll が来るので、これだけ途切れたら止まったとみなす。
+const slideSettleMs = 150;
+
 function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; current: number; onChange: (index: number) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const slideEls = useRef<(HTMLDivElement | null)[]>([]);
   const slideHeights = useRef<(number | undefined)[]>([]);
   const baseID = useId();
+  // 矢印・ドットで始めたスクロールの目標（本体 #1405）。目標がある間は表示中のコーチを目標に固定し、
+  // スクロール途中の位置で前のコーチへ巻き戻さない（クリック起点と位置起点の2系統が競合して 新→旧→新 と往復していた）。
+  const target = useRef<number | null>(null);
+  const moved = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // 各スライドの高さを ResizeObserver で測る（本体 #1406）。内容の変化・画面幅の変更による折り返しにも追随する。
   // 描画前に1回だけ測って反映し、最も高いスライドの高さが一瞬見えないようにする。ResizeObserver が無い環境では何もしない（従来の高さ）。
@@ -387,20 +395,64 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
     };
   }, [coaches]);
 
-  // スワイプでスナップした位置から、表示中のコーチを決める。
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  // スクロール位置に最も近いスライド。
+  function positionIndex(el: HTMLDivElement) {
+    return Math.min(coaches.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
+  }
+
+  // 目標を外し、以後は位置から表示中のコーチを決める。
+  function release() {
+    target.current = null;
+    clearTimeout(settleTimer.current);
+  }
+
+  // スクロールが静まったら目標を外す。実際に動いていたなら、止まった位置（スナップ先）のコーチに合わせる。
+  // 途中でスワイプ等に上書きされて目標と違う位置で止まっても、表示が目標のまま固まらない。
+  function scheduleSettle() {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      if (target.current === null) return;
+      release();
+      const el = scroller.current;
+      // 閉じ込めた current は古いことがあるので比べずに渡す（同じ値なら描き直さない）。
+      if (moved.current && el && el.clientWidth) onChange(positionIndex(el));
+    }, slideSettleMs);
+  }
+
+  // スワイプでは、スクロール位置（隣との半分を過ぎたか）から表示中のコーチを決める。
   function handleScroll() {
     const el = scroller.current;
     if (!el || !el.clientWidth) return;
     // 高さはスクロール位置から決める（本体 #1406）。保持した実測値だけを使い、ここでは DOM を実測しない。
+    // 矢印・ドットの目標（本体 #1405）の有無に関わらず、見えているスライドに合わせる。
     if (typeof ResizeObserver !== "undefined") applySlideViewportHeight(el, slideHeights.current, coaches.length);
-    const next = Math.min(coaches.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
+    if (target.current !== null) {
+      moved.current = true;
+      // 目標に着いたら確定。着くまでは途中の位置で表示を変えない。
+      if (Math.abs(el.scrollLeft - target.current * el.clientWidth) < 1) {
+        const reached = target.current;
+        release();
+        onChange(reached);
+      } else {
+        scheduleSettle();
+      }
+      return;
+    }
+    const next = positionIndex(el);
     if (next !== current) onChange(next);
   }
 
   function show(next: number) {
     onChange(next);
     const el = scroller.current;
-    if (el && typeof el.scrollTo === "function") el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+    if (el && typeof el.scrollTo === "function") {
+      target.current = next;
+      moved.current = false;
+      scheduleSettle();
+      el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+    }
   }
 
   return (
@@ -442,6 +494,11 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
       <div
         ref={scroller}
         onScroll={handleScroll}
+        // スワイプ・ホイール・キー操作でスクロールを上書きしたら、矢印・ドットの目標を外して位置に従う。
+        onTouchStart={release}
+        onPointerDown={release}
+        onWheel={release}
+        onKeyDown={release}
         aria-label={L("コーチのプロフィール")}
         role="region"
         // 高さを表示中のスライドに合わせたとき、より高い非表示スライドがはみ出したり縦スクロールバーが出たりしないよう、縦は切り取る（本体 #1406）。

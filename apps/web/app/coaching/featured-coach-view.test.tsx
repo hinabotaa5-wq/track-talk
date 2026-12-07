@@ -1605,3 +1605,208 @@ it("本体 #1406：slideViewportHeight は位置をクランプし、スナッ�
   expect(slideViewportHeight([400, undefined, 520], 3, 0, 360)).toBe(400);
   expect(slideViewportHeight([], 0, 0, 360)).toBeNull();
 });
+
+// 本体 #1405：矢印・ドット起点のスムーズスクロール中に、スクロール途中の位置で表示中のコーチが前のコーチへ巻き戻らない
+// （固定 CTA などが 新→旧→新 と往復してチカチカしていた）。jsdom には smooth スクロールのアニメーションが無いので、
+// scrollTo をモックして目標を捕まえ、途中の scrollLeft で scroll イベントを dispatch して途中経過を再現する。
+const programmaticScroll = () => {
+  const el = scroller();
+  Object.defineProperty(el, "clientWidth", { configurable: true, value: 360 });
+  const scrollTo = vi.fn();
+  el.scrollTo = scrollTo as unknown as typeof el.scrollTo;
+  // 途中（または目標）の位置まで動いたことにして scroll を1回発火する。
+  const scrollAt = async (left: number) => {
+    el.scrollLeft = left;
+    await act(async () => { el.dispatchEvent(new Event("scroll")); });
+  };
+  return { el, scrollTo, scrollAt };
+};
+// 表示中のコーチに連動する要素をまとめて読む（固定 CTA・ドット・表示中スライド・得られるもののプレミアム節）。
+const shown = () => ({
+  name: visibleName(),
+  dot: currentDot(),
+  cta: cta()?.textContent,
+  ctaButtons: cta()?.querySelectorAll('a, [aria-disabled="true"]').length,
+  premiumOffer: container.querySelector('[data-testid="featured-offer-items-premium"]') !== null,
+});
+
+it("#1405 T1：次へのあとスクロール途中の scroll が来ても1人目に戻らず、目標位置で2人目に確定し CTA は2人目に従う", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  const { scrollTo, scrollAt } = programmaticScroll();
+  const first = shown();
+  expect(first.name).toBe("🇯🇵 テスト太郎");
+
+  await act(async () => nextArrow()!.click());
+  expect(scrollTo).toHaveBeenCalledWith({ left: 360, behavior: "smooth" });
+  const target = shown();
+  expect(target.name).toBe("🇯🇵 テスト次郎");
+  // アニメーション序盤（半分より手前＝位置だけなら1人目）の scroll を何度受けても、2人目のまま。
+  for (const left of [10, 60, 120, 179, 200, 300]) {
+    await scrollAt(left);
+    expect(shown()).toEqual(target);
+    expect(slides()[0].getAttribute("aria-hidden")).toBe("true");
+    expect(slides()[1].getAttribute("aria-hidden")).toBe("false");
+  }
+  await scrollAt(360);
+  expect(shown()).toEqual(target);
+  // 2人目は受付停止中・¥1,500。
+  expect(link("スタンダード")).toBeUndefined();
+  expect(cta()?.textContent).toContain("現在は受付を停止しています");
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+});
+
+it("#1405 T2：2人目で前へのあとスクロール途中の scroll が来ても2人目に戻らず、目標位置で1人目に確定する", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  const { scrollTo, scrollAt } = programmaticScroll();
+  await swipeTo(1);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+
+  await act(async () => prevArrow()!.click());
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: "smooth" });
+  const target = shown();
+  expect(target.name).toBe("🇯🇵 テスト太郎");
+  for (const left of [350, 300, 240, 181, 150]) {
+    await scrollAt(left);
+    expect(shown()).toEqual(target);
+  }
+  await scrollAt(0);
+  expect(shown()).toEqual(target);
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(cta()?.textContent).not.toContain("現在は受付を停止しています");
+});
+
+it("#1405 T3：ドットのタップでも途中で巻き戻らず、目標のコーチで確定する（往復しても毎回1回だけ切り替わる）", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  const { scrollAt } = programmaticScroll();
+  const seen: (string | null | undefined)[] = [cta()?.textContent];
+  const record = () => { if (seen[seen.length - 1] !== cta()?.textContent) seen.push(cta()?.textContent); };
+
+  await act(async () => dots()[1].click());
+  record();
+  for (const left of [20, 90, 170, 260, 360]) { await scrollAt(left); record(); }
+  expect(currentDot()).toBe(1);
+  await act(async () => dots()[0].click());
+  record();
+  for (const left of [340, 270, 190, 100, 0]) { await scrollAt(left); record(); }
+  expect(currentDot()).toBe(0);
+  // CTA は 1人目 → 2人目 → 1人目 とちょうど2回だけ変わり、途中の一瞬の巻き戻りが無い。
+  expect(seen).toHaveLength(3);
+  expect(seen[0]).toBe(seen[2]);
+  expect(seen[1]).toContain("スタンダード ¥1,500");
+});
+
+it("#1405 T4：矢印・ドットを経ないスワイプは従来どおり、位置が半分を過ぎた時点で表示中のコーチが切り替わる", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  const { scrollTo, scrollAt } = programmaticScroll();
+  await scrollAt(100);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  await scrollAt(181);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  expect(currentDot()).toBe(1);
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+  await scrollAt(179);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it("#1405 T5：プレミアムのある1人目から無い2人目へ切り替えても、CTA のボタン数とプレミアムの得られるもの節が途中で反転しない", async () => {
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path === `/v1/coaches/${coach.id}`) return { ...coach, premium_price_yen: 6000 };
+    if (path === `/v1/coaches/${second.id}`) return { ...second, on_duty: true, premium_price_yen: null };
+    throw new Error(`unexpected ${path}`);
+  });
+  await renderIDs(twoIDs);
+  const { scrollAt } = programmaticScroll();
+  expect(shown()).toMatchObject({ ctaButtons: 2, premiumOffer: true });
+
+  await act(async () => nextArrow()!.click());
+  expect(shown()).toMatchObject({ ctaButtons: 1, premiumOffer: false });
+  for (const left of [15, 80, 150, 250]) {
+    await scrollAt(left);
+    expect(shown()).toMatchObject({ ctaButtons: 1, premiumOffer: false, dot: 1 });
+  }
+  await scrollAt(360);
+  expect(shown()).toMatchObject({ ctaButtons: 1, premiumOffer: false, dot: 1 });
+
+  await act(async () => prevArrow()!.click());
+  for (const left of [345, 280, 200, 120]) {
+    await scrollAt(left);
+    expect(shown()).toMatchObject({ ctaButtons: 2, premiumOffer: true, dot: 0 });
+  }
+  await scrollAt(0);
+  expect(shown()).toMatchObject({ ctaButtons: 2, premiumOffer: true, dot: 0 });
+});
+
+it("#1405 T6：次へを素早く2回押して3人目へ行くとき、途中の scroll を挟んでも1人目・2人目に戻らず3人目で確定する", async () => {
+  mockThree();
+  await renderIDs(threeIDs);
+  const { scrollTo, scrollAt } = programmaticScroll();
+
+  await act(async () => nextArrow()!.click());
+  await scrollAt(40);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  await act(async () => nextArrow()!.click());
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 720, behavior: "smooth" });
+  expect(visibleName()).toBe("🇯🇵 テスト三郎");
+  for (const left of [90, 170, 250, 400, 530, 700]) {
+    await scrollAt(left);
+    expect(visibleName()).toBe("🇯🇵 テスト三郎");
+    expect(currentDot()).toBe(2);
+  }
+  await scrollAt(720);
+  expect(visibleName()).toBe("🇯🇵 テスト三郎");
+  expect(currentDot()).toBe(2);
+  expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
+});
+
+it("#1405 中断1：矢印のスクロール中にスワイプ（タッチ）で上書きされたら、実際の位置のコーチに従う", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  const { el, scrollAt } = programmaticScroll();
+
+  await act(async () => nextArrow()!.click());
+  await scrollAt(120);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  // 途中でタッチして1人目へ戻した。以後は位置に従う。
+  await act(async () => { el.dispatchEvent(new Event("touchstart", { bubbles: true })); });
+  await scrollAt(60);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  await scrollAt(0);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  expect(currentDot()).toBe(0);
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+});
+
+it("#1405 中断2：目標に着かずにスクロールが止まったら、止まった位置のコーチに合わせ、表示が目標のまま固まらない", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  const { scrollAt } = programmaticScroll();
+
+  await act(async () => nextArrow()!.click());
+  await scrollAt(100);
+  await scrollAt(30);
+  await scrollAt(0);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  // scroll が途切れて静まったら、止まった位置（1人目）に合わせる。
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  expect(currentDot()).toBe(0);
+  // そのあとのスワイプは従来どおり位置に従う。
+  await scrollAt(300);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+});
+
+it("#1405 中断3：スクロールが一度も起きないまま静まったときは、押したコーチのまま変えない", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  programmaticScroll();
+
+  await act(async () => dots()[1].click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  expect(currentDot()).toBe(1);
+});
