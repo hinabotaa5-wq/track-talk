@@ -35,6 +35,16 @@ WITH due AS (
     ON CONFLICT (coach_id, plan) DO UPDATE
     SET price_yen = EXCLUDED.price_yen, application_id = EXCLUDED.application_id, effective_at = EXCLUDED.effective_at
     RETURNING coach_id
+), first_standard AS (
+    SELECT DISTINCT applied.coach_id FROM applied
+    WHERE applied.plan = 'standard'
+      AND NOT EXISTS (SELECT 1 FROM coach_prices p WHERE p.coach_id = applied.coach_id AND p.plan = 'standard')
+), started AS (
+    UPDATE coach_profiles c
+    SET on_duty = true, updated_at = now()
+    FROM first_standard f
+    WHERE c.profile_id = f.coach_id AND c.status = 'approved' AND NOT c.on_duty
+    RETURNING c.profile_id
 )
 SELECT applied.id, applied.coach_id, applied.plan, applied.price_yen, applied.applied_at FROM applied
 `
@@ -50,6 +60,9 @@ type ApplyDueCoachPricesRow struct {
 // 承認済みの申請のうち、承認の時点でそのコーチが対応中だった依頼（承認日時以前に作られ、まだ終わっていない依頼）が
 // 残っていないものを有効にする。返却・追加質問待ち（clarifying）・期限切れ・取り消し（削除）は終わったものとして数える。
 // coach_ids が空なら全コーチを対象にする（tick）。
+// スタンダード価格が初めて有効になる（この文の適用前にスタンダードの有効価格が無い）承認済みのコーチは、
+// 同じ文で受付中にする（本体 #1388）。2回目以降の価格変更と premium だけの適用では受付を変えない。
+// 各 CTE は同じスナップショットを見るので、first_standard の coach_prices は upserted の書き込み前の内容。
 func (q *Queries) ApplyDueCoachPrices(ctx context.Context, coachIds []uuid.UUID) ([]ApplyDueCoachPricesRow, error) {
 	rows, err := q.db.Query(ctx, applyDueCoachPrices, coachIds)
 	if err != nil {

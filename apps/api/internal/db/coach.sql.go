@@ -752,6 +752,12 @@ func (q *Queries) ResumeCoach(ctx context.Context, profileID uuid.UUID) (CoachPr
 const reviewCoachApplication = `-- name: ReviewCoachApplication :one
 UPDATE coach_profiles
 SET status = $1,
+    on_duty = CASE
+        WHEN $1::text = 'approved' THEN EXISTS (
+            SELECT 1 FROM coach_prices p WHERE p.coach_id = coach_profiles.profile_id AND p.plan = 'standard'
+        )
+        ELSE coach_profiles.on_duty
+    END,
     reviewed_at = now(),
     updated_at = now()
 WHERE profile_id = $2
@@ -766,6 +772,7 @@ type ReviewCoachApplicationParams struct {
 }
 
 // 審査待ちのものだけ承認・却下できる。顔写真がないと承認できない。
+// 承認の時点で有効なスタンダード価格があるコーチだけ、受付中で始める（本体 #1388）。却下では受付を変えない。
 func (q *Queries) ReviewCoachApplication(ctx context.Context, arg ReviewCoachApplicationParams) (CoachProfile, error) {
 	row := q.db.QueryRow(ctx, reviewCoachApplication, arg.Status, arg.ProfileID)
 	var i CoachProfile
