@@ -29,6 +29,10 @@ export function contentSecurityPolicy() {
     // 漏洩済みパスワードの照合(HIBP range API、先頭5文字だけを送る。本体 #429・#436)
     "https://api.pwnedpasswords.com",
   ];
+  // script-src に 'unsafe-inline' を残す理由（防御監査 INF-FULL-25）: Next.js がハイドレーション用に
+  // 出すインラインスクリプトを、現行構成では nonce 化できておらず、外すと本番の画面が動かなくなる。
+  // 外部スクリプトの読み込み先は Umami と Turnstile の2ドメインに限定している。
+  // nonce／hash 化が揃ったら外すこと（別 Issue で扱う）。
   const script = ["'self'", "'unsafe-inline'", "https://cloud.umami.is", "https://challenges.cloudflare.com"];
   if (process.env.NODE_ENV !== "production") script.push("'unsafe-eval'");
   const directives = [
