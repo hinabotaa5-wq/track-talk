@@ -1082,7 +1082,6 @@ it("A4: 英語表示でも右上リンクは出さず、見出しと返答は英
   const { container, root } = await renderPage();
   try {
     expect(container.querySelector('a[href^="/coaches/"]')).toBeNull();
-    expect(container.textContent).not.toContain(en["このコーチのプロフィールを見る"]);
     expect(container.textContent).not.toContain("View this coach's profile");
     const heading = container.querySelector("h1")!;
     expect(heading.textContent).toBe(en["スタンダード"]);
