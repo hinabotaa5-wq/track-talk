@@ -6,16 +6,24 @@ import { expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { showsBackButton } from "@/components/bottom-nav";
 import { coachingEnabled } from "@/lib/features";
+import { operatorName } from "@/lib/operator";
 import CommercePage from "./page";
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
-it("コーチングのフラグが閉じていても表示し、住所・電話番号は請求時の開示にする", () => {
+it("コーチングのフラグが閉じていても氏名を表示し、所在地・電話番号は請求時に開示する", () => {
   expect(coachingEnabled).toBe(false);
   const html = renderToStaticMarkup(<CommercePage />);
   expect(html).toContain("特定商取引法に基づく表記");
-  expect(html).toContain("TrackTalk運営者（個人）");
-  expect(html).not.toContain("中窪日向");
-  expect(html).toContain("請求があれば遅滞なく開示します。");
+  const page = document.createElement("template");
+  page.innerHTML = html;
+  const rows = new Map(Array.from(page.content.querySelectorAll("dt"), (term) => [term.textContent, term.nextElementSibling]));
+  expect(rows.get("販売事業者")?.innerHTML).toBe(`TrackTalk運営者（個人）<p>${operatorName}</p>`);
+  expect(rows.get("運営統括責任者")?.innerHTML).toBe(`<p>${operatorName}</p>`);
+  expect(html).not.toContain("氏名は請求があれば遅滞なく開示します。");
+  expect(rows.get("所在地")?.innerHTML).toBe("<p>請求があれば遅滞なく開示します。</p>");
+  expect(rows.get("電話番号")?.innerHTML).toBe("<p>請求があれば遅滞なく開示します。</p>");
+  expect(rows.get("開示の請求")?.lastElementChild?.textContent).toBe("所在地・電話番号を開示します。");
+  expect(html).not.toContain("氏名・所在地・電話番号を開示します。");
   expect(html).toContain("mailto:tracktalk.office@gmail.com");
   expect(showsBackButton("/legal/commerce")).toBe(true);
 });
