@@ -230,7 +230,7 @@ function RaceRecordChart({ records, kind, label, box = raceChartBox, showLegend 
             aria-pressed={active === p.record.id}
             onClick={() => toggle(p.record.id)}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(p.record.id); } }}
-            className="cursor-pointer outline-none"
+            className="cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
           >
             <circle cx={p.x} cy={p.y} r={12} fill="transparent" />
             <circle

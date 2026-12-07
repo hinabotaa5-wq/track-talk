@@ -158,7 +158,7 @@ export function HomeFeed({
       {posts.length > 0 ? (
         <HomeFeedGrid onVisibleIndices={onVisibleIndices} storageKey={path} onEndReached={hasNext && !moreError ? loadMore : undefined}>
           {posts.map((post) => unloadedIDs.has(post.id)
-            ? <div key={post.id} aria-busy="true" className="aspect-[4/3] rounded-2xl glass bg-white/10 animate-pulse" />
+            ? <div key={post.id} aria-busy="true" className="aspect-[4/3] rounded-2xl glass bg-white/10 motion-safe:animate-pulse" />
             : unavailableIDs.has(post.id) ? <div key={post.id} className="flex aspect-[4/3] items-center justify-center rounded-2xl glass p-4 text-sm text-slate-300">{L("この投稿は現在表示できません")}</div>
             : <FeedCard key={post.id} post={post} />)}
           {hasNext ? (

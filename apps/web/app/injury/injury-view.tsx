@@ -48,9 +48,9 @@ export function InjuryView() {
       ) : groups === null ? (
         <div role="status" aria-busy="true" className="space-y-3">
           <p className="sr-only">{L("グループを読み込んでいます")}</p>
-          <div className="mx-auto h-60 w-64 animate-pulse rounded-2xl glass bg-white/12" />
+          <div className="mx-auto h-60 w-64 motion-safe:animate-pulse rounded-2xl glass bg-white/12" />
           {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className="h-16 animate-pulse rounded-2xl glass bg-white/12" />
+            <div key={i} className="h-16 motion-safe:animate-pulse rounded-2xl glass bg-white/12" />
           ))}
         </div>
       ) : groups.length === 0 ? (
