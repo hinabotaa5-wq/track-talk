@@ -15,11 +15,13 @@ import (
 const acceptCoachInvite = `-- name: AcceptCoachInvite :one
 INSERT INTO coach_profiles (
     profile_id, tier, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto, name,
-    photo_public_id, country_code, status, applied_at, reviewed_at
+    photo_public_id, country_code, status, on_duty, applied_at, reviewed_at
 ) VALUES (
     $1, 'coach', $2, $3, $4, $5,
     $6, $7, $8, $9,
-    $10, $11, 'approved', now(), now()
+    $10, $11, 'approved',
+    EXISTS (SELECT 1 FROM coach_prices p WHERE p.coach_id = $1 AND p.plan = 'standard'),
+    now(), now()
 )
 ON CONFLICT (profile_id) DO UPDATE
 SET tier = EXCLUDED.tier,
@@ -34,6 +36,7 @@ SET tier = EXCLUDED.tier,
     photo_public_id = EXCLUDED.photo_public_id,
     country_code = EXCLUDED.country_code,
     status = 'approved',
+    on_duty = EXCLUDED.on_duty,
     applied_at = now(),
     reviewed_at = now(),
     updated_at = now()
@@ -55,6 +58,8 @@ type AcceptCoachInviteParams struct {
 	CountryCode       string    `json:"country_code"`
 }
 
+// 承認の時点で有効なスタンダード価格があるコーチだけ、受付中で始める（本体 #1388）。
+// 価格が無ければ受付停止のまま承認し、スタンダード価格が初めて有効になった時点で受付中にする（ApplyDueCoachPrices）。
 func (q *Queries) AcceptCoachInvite(ctx context.Context, arg AcceptCoachInviteParams) (CoachProfile, error) {
 	row := q.db.QueryRow(ctx, acceptCoachInvite,
 		arg.ProfileID,

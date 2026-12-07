@@ -330,7 +330,7 @@ func diamondCard(n *html.Node, base *url.URL, year int) (diamondMeeting, bool) {
 	return diamondMeeting{StartsOn: start, EndsOn: end, Location: place, URL: absolute}, true
 }
 
-// BuildInternationalMeets は、世界選手権、Diamond League、World Athletics の上位のパーミット区分の大会を残す。
+// BuildInternationalMeets は、世界陸上、Diamond League、World Athletics の上位のパーミット区分の大会を残す。
 func BuildInternationalMeets(events []waEvent, meetings []diamondMeeting, from, to time.Time) ([]Meet, error) {
 	unused := map[string][]diamondMeeting{}
 	for _, meeting := range meetings {

@@ -32,13 +32,17 @@ WHERE code = sqlc.arg(code) AND used_at IS NULL
 RETURNING *;
 
 -- name: AcceptCoachInvite :one
+-- 承認の時点で有効なスタンダード価格があるコーチだけ、受付中で始める（本体 #1388）。
+-- 価格が無ければ受付停止のまま承認し、スタンダード価格が初めて有効になった時点で受付中にする（ApplyDueCoachPrices）。
 INSERT INTO coach_profiles (
     profile_id, tier, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto, name,
-    photo_public_id, country_code, status, applied_at, reviewed_at
+    photo_public_id, country_code, status, on_duty, applied_at, reviewed_at
 ) VALUES (
     sqlc.arg(profile_id), 'coach', sqlc.arg(events), sqlc.arg(best_record), sqlc.arg(best_record_display), sqlc.arg(achievements),
     sqlc.arg(years), sqlc.arg(sns_urls), sqlc.arg(hitokoto), sqlc.arg(name),
-    sqlc.arg(photo_public_id), sqlc.arg(country_code), 'approved', now(), now()
+    sqlc.arg(photo_public_id), sqlc.arg(country_code), 'approved',
+    EXISTS (SELECT 1 FROM coach_prices p WHERE p.coach_id = sqlc.arg(profile_id) AND p.plan = 'standard'),
+    now(), now()
 )
 ON CONFLICT (profile_id) DO UPDATE
 SET tier = EXCLUDED.tier,
@@ -53,6 +57,7 @@ SET tier = EXCLUDED.tier,
     photo_public_id = EXCLUDED.photo_public_id,
     country_code = EXCLUDED.country_code,
     status = 'approved',
+    on_duty = EXCLUDED.on_duty,
     applied_at = now(),
     reviewed_at = now(),
     updated_at = now()
