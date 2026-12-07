@@ -1,5 +1,5 @@
 // 外部の連絡手段（SNS・LINE 等）への誘導に使われやすい言葉。見つけても送信は止めず、送る前に警告する（本体 #485）。
-// 並びは API の contact.go の solicitationPatterns と同じ。
+// パターンは画面側だけにある（API に勧誘警告のパターンは無く、送信不可の判定は API の looksLikeContact が担う）。
 
 const patterns = [
   /\bline\b|らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)|instagram|\binsta\b|インスタ|twitter|ツイッター|tiktok|ティックトック|discord|ディスコード|カカオ|kakao|facebook|フェイスブック|threads|スレッズ/i,
@@ -22,7 +22,7 @@ export function looksLikeSolicitation(text: string): boolean {
 // 個別に連絡を取り合う私的な誘導（LINE、DM、連絡先、直接のやりとり、外でのやりとり、メアド・電話番号、SNS で連絡）は従来どおり警告する。
 // SNS で連絡は、助詞の違い（まで・にて・と）や間に短い語を挟む言い換え、SNS での相談・質問も拾う（本体 #1160）。
 // 迷う表現は警告する側に倒す。連絡先そのもの（looksLikeContact）は別に送信不可のまま。
-// 並びは API の contact.go の privateSolicitationPatterns と同じ。
+// パターンは画面側だけにある（API には無い）。
 const privatePatterns = [
   /らいん|ライン\s*(交換|教え|追加|やって|で話|でやり|で連絡|で送)/i,
   // 英語の "line" は、アプリの LINE を指す文脈があるときだけ拾う（本体 #1291）。
