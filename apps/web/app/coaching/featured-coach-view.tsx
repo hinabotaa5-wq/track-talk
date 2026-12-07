@@ -3,7 +3,7 @@ import { L } from "@/lib/i18n";
 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CoachAvatar } from "@/components/coach-photo";
 import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
@@ -331,14 +331,68 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
 const slideArrowClass =
   "hidden shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 p-1.5 text-slate-300 hover:bg-white/16 hover:text-white disabled:opacity-30 disabled:hover:bg-white/10 disabled:hover:text-slate-300 md:inline-flex";
 
+// スライド領域の高さ（本体 #1406）。横一列の flex スクローラは、そのままだと最も高いスライドの高さになり、
+// 短いコーチを表示するとプロフィールの下（ステップ節との間）に高さの差分だけ空白が残る。
+// そこで領域の高さを、スクロール位置で見えているスライドの実測の高さに合わせる。
+// - 位置は scrollLeft / clientWidth（先頭〜最後のスライドの範囲にクランプ）。表示中 index ではなく位置から決めるので、
+//   index の一時的な巻き戻り（本体 #1405）の影響を受けない。
+// - スナップした位置（誤差 1px 以内）では、そのスライドの高さ。スワイプ途中など2枚にまたがるときは、見えている2枚のうち高い方にして、
+//   入りかけのスライドの下部を切り取らない。
+// - まだ測れていないスライドがあるときは null（高さを指定せず、従来どおり最も高いスライドの高さ）。
+// 各スライドの高さは ResizeObserver で測って保持し、スクロール中は保持した値と位置だけから計算する（スクロールのたびに DOM を実測しない）。
+export function slideViewportHeight(heights: readonly (number | undefined)[], count: number, scrollLeft: number, clientWidth: number): number | null {
+  if (count < 1 || !(clientWidth > 0)) return null;
+  const pos = Math.min(count - 1, Math.max(0, scrollLeft / clientWidth));
+  const nearest = Math.round(pos);
+  const indexes = Math.abs(pos - nearest) * clientWidth <= 1 ? [nearest] : [Math.floor(pos), Math.ceil(pos)];
+  const values = indexes.map((i) => heights[i]);
+  if (values.some((value) => typeof value !== "number" || !(value > 0))) return null;
+  return Math.max(...(values as number[]));
+}
+
+function applySlideViewportHeight(el: HTMLDivElement, heights: readonly (number | undefined)[], count: number) {
+  const height = slideViewportHeight(heights, count, el.scrollLeft, el.clientWidth);
+  const next = height === null ? "" : `${height}px`;
+  if (el.style.height !== next) el.style.height = next;
+}
+
 function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; current: number; onChange: (index: number) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const slideEls = useRef<(HTMLDivElement | null)[]>([]);
+  const slideHeights = useRef<(number | undefined)[]>([]);
   const baseID = useId();
+
+  // 各スライドの高さを ResizeObserver で測る（本体 #1406）。内容の変化・画面幅の変更による折り返しにも追随する。
+  // 描画前に1回だけ測って反映し、最も高いスライドの高さが一瞬見えないようにする。ResizeObserver が無い環境では何もしない（従来の高さ）。
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const count = coaches.length;
+    const measure = (slide: Element) => {
+      const i = slideEls.current.indexOf(slide as HTMLDivElement);
+      if (i >= 0 && i < count) slideHeights.current[i] = (slide as HTMLElement).offsetHeight;
+    };
+    slideHeights.current = [];
+    const targets = slideEls.current.slice(0, count).filter((slide): slide is HTMLDivElement => slide !== null);
+    targets.forEach(measure);
+    applySlideViewportHeight(el, slideHeights.current, count);
+    const observer = new ResizeObserver((entries) => {
+      entries.forEach((entry) => measure(entry.target));
+      applySlideViewportHeight(el, slideHeights.current, count);
+    });
+    targets.forEach((slide) => observer.observe(slide));
+    return () => {
+      observer.disconnect();
+      el.style.height = "";
+    };
+  }, [coaches]);
 
   // スワイプでスナップした位置から、表示中のコーチを決める。
   function handleScroll() {
     const el = scroller.current;
     if (!el || !el.clientWidth) return;
+    // 高さはスクロール位置から決める（本体 #1406）。保持した実測値だけを使い、ここでは DOM を実測しない。
+    if (typeof ResizeObserver !== "undefined") applySlideViewportHeight(el, slideHeights.current, coaches.length);
     const next = Math.min(coaches.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
     if (next !== current) onChange(next);
   }
@@ -390,10 +444,11 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
         onScroll={handleScroll}
         aria-label={L("コーチのプロフィール")}
         role="region"
-        className="flex snap-x snap-mandatory items-start overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        // 高さを表示中のスライドに合わせたとき、より高い非表示スライドがはみ出したり縦スクロールバーが出たりしないよう、縦は切り取る（本体 #1406）。
+        className="flex snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {coaches.map((coach, i) => (
-          <div key={coach.id} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className="w-full shrink-0 snap-start snap-always">
+          <div key={coach.id} ref={(node) => { slideEls.current[i] = node; }} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className="w-full shrink-0 snap-start snap-always">
             <CoachProfile coach={coach} headingID={i === 0 ? "featured-about" : `${baseID}-about-${i}`} />
           </div>
         ))}
