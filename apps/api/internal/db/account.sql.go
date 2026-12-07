@@ -148,12 +148,6 @@ UNION ALL
 SELECT 'image'::text, cp.photo_public_id::text
 FROM coach_profiles cp WHERE cp.profile_id = $1 AND cp.photo_public_id IS NOT NULL
 UNION ALL
-SELECT 'image'::text, cp.proof_image_public_id::text
-FROM coach_profiles cp WHERE cp.profile_id = $1 AND cp.proof_image_public_id IS NOT NULL
-UNION ALL
-SELECT 'image'::text, pp.public_id::text
-FROM coach_profiles cp CROSS JOIN LATERAL unnest(cp.profile_photo_public_ids) AS pp(public_id) WHERE cp.profile_id = $1
-UNION ALL
 SELECT 'coaching'::text, r.video_public_id
 FROM review_requests r WHERE r.requester_id = $1 AND r.video_public_id IS NOT NULL
 UNION ALL
@@ -172,7 +166,6 @@ type ListAccountMediaRow struct {
 }
 
 // 退会で消える行が使っている Cloudinary の写真・動画。resource は image / video / coaching（非公開の添削動画）。
-// 特集ページの証拠画像とコーチが選んだ写真（本体 #1413）。コーチの行と一緒に消えるので消す。
 // プレミアムの動画（本体 #1053）。依頼と一緒に消えるので、依頼の動画と同じく退会で消す。
 // コーチ詳細の見本動画（本体 #1086）。申請ごとコーチと一緒に消えるので消す。ただし同じ動画を回答の見本動画にも使っていて、
 // その回答が残る（選手の依頼は消えない）ときは消さない。
