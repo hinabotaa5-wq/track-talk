@@ -22,19 +22,25 @@ const platformPatterns: [RegExp, string][] = [
   [/^(www\.)?threads\.net$/, "Threads"],
 ];
 
-export function snsLabel(value: string): { platform: string; short: string; href: string } | null {
-  const trimmed = value.trim();
-  if (/^@[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$/.test(trimmed) && !trimmed.includes("..")) {
-    return {
-      platform: "Instagram",
-      short: trimmed,
-      href: `https://www.instagram.com/${trimmed.slice(1)}/`,
-    };
-  }
+type SnsLabel = { platform: string; short: string; href: string };
 
+const handlePattern = /^@[A-Za-z0-9_](?:[A-Za-z0-9._]{0,28}[A-Za-z0-9_])?$/;
+
+// Instagram の @ハンドルとして解釈できれば結果を返す（形式が合い、".." を含まないこと）。
+function handleLabel(handle: string): SnsLabel | null {
+  if (!handlePattern.test(handle) || handle.includes("..")) return null;
+  return {
+    platform: "Instagram",
+    short: handle,
+    href: `https://www.instagram.com/${handle.slice(1)}/`,
+  };
+}
+
+// URL として解釈でき、http/https で userinfo が無ければ、プラットフォーム判定して結果を返す。
+function urlLabel(value: string): SnsLabel | null {
   let url: URL;
   try {
-    url = new URL(trimmed);
+    url = new URL(value);
   } catch {
     return null;
   }
@@ -46,6 +52,29 @@ export function snsLabel(value: string): { platform: string; short: string; href
   // プロフィールのような1階層のパスはハンドルとして出す（@ を付けていなくても付ける）。
   const short = parts.length === 1 ? `@${parts[0].replace(/^@/, "")}` : bare;
   return { platform, short, href: url.href };
+}
+
+// 値全体が @ハンドルか URL ならそのまま解釈する。どちらでもないときだけ、
+// 「Instagram https://…」「Instagram @handle」のような接頭辞つきの値を解釈する（#1387）。
+//   追加解釈1：最初に現れる http(s):// の非空白文字列（末尾の句読点・閉じ括弧は除く）を同じ URL 検証にかける。
+//              通らなければそれ以上探さず null。
+//   追加解釈2：URL が無く、@ で始まるトークンがちょうど1つで、それが接頭辞の後ろ（2番目以降の最後のトークン）に
+//              あるなら、同じハンドル検証にかける。先頭や途中の @ トークン（「@a b」など）は従来どおり null。
+export function snsLabel(value: string): SnsLabel | null {
+  const trimmed = value.trim();
+  const whole = handleLabel(trimmed) ?? urlLabel(trimmed);
+  if (whole) return whole;
+
+  const embeddedUrl = trimmed.match(/https?:\/\/\S+/i)?.[0];
+  if (embeddedUrl !== undefined) {
+    return urlLabel(embeddedUrl.replace(/[。、）」』】.,;:!?]+$/, ""));
+  }
+
+  const tokens = trimmed.split(/\s+/);
+  const handles = tokens.filter((token) => token.startsWith("@"));
+  const last = tokens[tokens.length - 1];
+  if (handles.length !== 1 || tokens.length < 2 || !last.startsWith("@")) return null;
+  return handleLabel(last);
 }
 
 const chipClass =
