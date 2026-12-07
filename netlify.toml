@@ -28,4 +28,4 @@
   NEXT_PUBLIC_TURNSTILE_SITE_KEY = "0x4AAAAAAFn-wwNGiE8fdc4e"
 
 [[plugins]]
-  package = "@netlify/plugin-nextjs@5.16.10"
+  package = "@netlify/plugin-nextjs"
