@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
 
@@ -29,7 +29,7 @@ vi.mock("next/link", () => ({
     return createElement("a", { href, ...props }, children);
   },
 }));
-const { FeaturedCoachView, recordChips, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf } = await import("./featured-coach-view");
+const { FeaturedCoachView, recordChips, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf, slideViewportHeight } = await import("./featured-coach-view");
 const { ScreenLoader } = await import("@/components/screen-loader");
 const { clearLinkPending } = await import("@/lib/pending-link");
 
@@ -1415,6 +1415,195 @@ it("T6：en の特集表示では読みのあるコーチでも coach-kana を�
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 Cravon Gillespie");
   expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
+});
+
+// 本体 #1406：スライド領域の高さを、最も高いスライドではなく見えているスライドの実測の高さに合わせる。
+// jsdom にはレイアウトも ResizeObserver も無いので、各スライドの高さ（offsetHeight）・幅（clientWidth）・ResizeObserver・scrollTo をモックする。
+describe("本体 #1406：特集スライドの高さを表示中のコーチに合わせる", () => {
+  // スライドの高さは名前（h2）ごとに与える。テスト太郎 400px、テスト次郎 300px（最も短い）、テスト三郎 520px（最も高い）。
+  const slideHeightsByName = new Map<string, number>();
+  let observers: { callback: ResizeObserverCallback; targets: Element[] }[];
+  const fireResize = async (targets?: Element[]) => {
+    await act(async () => {
+      for (const observer of observers) {
+        const hit = targets ? observer.targets.filter((target) => targets.includes(target)) : observer.targets;
+        if (hit.length) observer.callback(hit.map((target) => ({ target }) as ResizeObserverEntry), {} as ResizeObserver);
+      }
+    });
+  };
+  const viewportHeight = () => scroller().style.height;
+  let restoreSpies: (() => void)[] = [];
+  beforeEach(() => {
+    slideHeightsByName.clear();
+    slideHeightsByName.set("🇯🇵 テスト太郎", 400).set("🇯🇵 テスト次郎", 300).set("🇯🇵 テスト三郎", 520);
+    observers = [];
+    vi.stubGlobal("ResizeObserver", class {
+      private readonly entry: { callback: ResizeObserverCallback; targets: Element[] };
+      constructor(callback: ResizeObserverCallback) { this.entry = { callback, targets: [] }; observers.push(this.entry); }
+      observe(target: Element) { this.entry.targets.push(target); }
+      unobserve() {}
+      disconnect() { this.entry.targets = []; }
+    });
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      if (this.getAttribute("data-testid") !== "featured-slide") return 0;
+      return slideHeightsByName.get(this.querySelector("h2")?.textContent ?? "") ?? 0;
+    });
+    const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+    restoreSpies = [() => offsetHeight.mockRestore(), () => clientWidth.mockRestore()];
+    // ドット・矢印の切替は scrollTo でスクロールする。ここでは即時に位置を変えて scroll イベントを出す（スナップ確定後と同じ状態）。
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", {
+      configurable: true, writable: true,
+      value: function (this: HTMLElement, options: ScrollToOptions) {
+        this.scrollLeft = options.left ?? 0;
+        this.dispatchEvent(new Event("scroll"));
+      },
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    restoreSpies.forEach((restore) => restore());
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+  });
+
+  it("T1・T6：初期表示では領域の高さが最も高いスライドではなく表示中（先頭）のスライドの高さになり、縦ははみ出さない", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    expect(slideNames()).toEqual(["🇯🇵 テスト太郎", "🇯🇵 テスト次郎", "🇯🇵 テスト三郎"]);
+    expect(viewportHeight()).toBe("400px");
+    // T6：非表示の高いスライドが下にはみ出したり、領域内に縦スクロールバーが出たりしないよう縦を切り取る。各スライドは自分の高さのまま（上揃え）。
+    const classes = scroller().className.split(/\s+/);
+    expect(classes).toContain("overflow-y-hidden");
+    expect(classes).toContain("overflow-x-auto");
+    expect(classes).toContain("items-start");
+    // スライド側には高さを指定しない（内容を切り取らない）。
+    for (const slide of slides()) expect((slide as HTMLElement).style.height).toBe("");
+    // 各スライドを ResizeObserver で見ている。
+    expect(observers.flatMap((observer) => observer.targets)).toEqual(slides());
+  });
+
+  it("T2：ドットで切り替えると、領域の高さが切替先のスライドの高さになる", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    await act(async () => dots()[1].click());
+    expect(visibleName()).toBe("🇯🇵 テスト次郎");
+    expect(viewportHeight()).toBe("300px");
+    await act(async () => dots()[0].click());
+    expect(viewportHeight()).toBe("400px");
+  });
+
+  it("T3：横スクロールで表示中のコーチが切り替わると、高さも追随する", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    await swipeTo(1);
+    expect(visibleName()).toBe("🇯🇵 テスト次郎");
+    expect(viewportHeight()).toBe("300px");
+    await swipeTo(0);
+    expect(visibleName()).toBe("🇯🇵 テスト太郎");
+    expect(viewportHeight()).toBe("400px");
+  });
+
+  it("T4：表示中スライドの内容の高さが変わる（ResizeObserver が発火する）と、領域の高さも新しい高さになる", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    expect(viewportHeight()).toBe("400px");
+    // 画面幅の変更で折り返しが増えた想定。
+    slideHeightsByName.set("🇯🇵 テスト太郎", 460);
+    await fireResize([slides()[0]]);
+    expect(viewportHeight()).toBe("460px");
+    // 非表示スライドの高さが変わっても、表示中の高さのまま。
+    slideHeightsByName.set("🇯🇵 テスト次郎", 900);
+    await fireResize([slides()[1]]);
+    expect(viewportHeight()).toBe("460px");
+    // 切り替えた先では、新しく測った高さを使う。
+    await swipeTo(1);
+    expect(viewportHeight()).toBe("900px");
+  });
+
+  it("T5：最も高いコーチを表示すると、その高さがそのまま領域の高さになる（切り取らない）", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    await swipeTo(2);
+    expect(visibleName()).toBe("🇯🇵 テスト三郎");
+    expect(viewportHeight()).toBe("520px");
+    expect(viewportHeight()).toBe(`${Math.max(...slideHeightsByName.values())}px`);
+  });
+
+  it("T11：前へ／次への矢印で切り替えたときも、高さが切替先のスライドに合う", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    await act(async () => nextArrow()!.click());
+    expect(visibleName()).toBe("🇯🇵 テスト次郎");
+    expect(viewportHeight()).toBe("300px");
+    await act(async () => nextArrow()!.click());
+    expect(visibleName()).toBe("🇯🇵 テスト三郎");
+    expect(viewportHeight()).toBe("520px");
+    await act(async () => prevArrow()!.click());
+    expect(viewportHeight()).toBe("300px");
+  });
+
+  it("T12：スクロール途中（2枚の中間）では2枚のうち高い方の高さにして入りかけのスライドを切り取らず、確定後は表示中の高さになる", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    const el = scroller();
+    // テスト太郎（400）→ テスト次郎（300）の途中：高い方の 400。
+    el.scrollLeft = 0.5 * 360;
+    await act(async () => { el.dispatchEvent(new Event("scroll")); });
+    expect(viewportHeight()).toBe("400px");
+    // テスト次郎（300）→ テスト三郎（520）の途中：入りかけの三郎の 520。
+    el.scrollLeft = 1.3 * 360;
+    await act(async () => { el.dispatchEvent(new Event("scroll")); });
+    expect(viewportHeight()).toBe("520px");
+    // 確定（スナップ）後は表示中の高さ。
+    await swipeTo(1);
+    expect(viewportHeight()).toBe("300px");
+    // 1px 以内の端数はスナップ済みとみなす。
+    el.scrollLeft = 360 + 0.5;
+    await act(async () => { el.dispatchEvent(new Event("scroll")); });
+    expect(viewportHeight()).toBe("300px");
+    // バウンスで範囲外になっても、先頭〜最後にクランプする（補足2 の2）。
+    el.scrollLeft = -40;
+    await act(async () => { el.dispatchEvent(new Event("scroll")); });
+    expect(viewportHeight()).toBe("400px");
+    el.scrollLeft = 3 * 360 + 40;
+    await act(async () => { el.dispatchEvent(new Event("scroll")); });
+    expect(viewportHeight()).toBe("520px");
+  });
+
+  it("T7：特集1人ではスライドが無く、高さの制御も付かない", async () => {
+    await render();
+    expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
+    expect(container.querySelector('[role="region"]')).toBeNull();
+    expect(observers.flatMap((observer) => observer.targets)).toEqual([]);
+    // プロフィール節とその親には高さを指定しない（写真の 112px 指定は従来からのもので対象外）。
+    expect((about() as HTMLElement).style.height).toBe("");
+    expect((about()?.parentElement as HTMLElement).style.height).toBe("");
+  });
+});
+
+it("本体 #1406：ResizeObserver が無い環境では高さを指定せず（従来どおり）、スクロールしても落ちない", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(typeof (globalThis as { ResizeObserver?: unknown }).ResizeObserver).toBe("undefined");
+  expect(scroller().style.height).toBe("");
+  await swipeTo(1);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  expect(scroller().style.height).toBe("");
+});
+
+it("本体 #1406：slideViewportHeight は位置をクランプし、スナップ位置ではそのスライド・途中では高い方・未計測では null を返す", () => {
+  const h = [400, 300, 520];
+  expect(slideViewportHeight(h, 3, 0, 360)).toBe(400);
+  expect(slideViewportHeight(h, 3, 360, 360)).toBe(300);
+  expect(slideViewportHeight(h, 3, 720, 360)).toBe(520);
+  expect(slideViewportHeight(h, 3, 180, 360)).toBe(400);
+  expect(slideViewportHeight(h, 3, 540, 360)).toBe(520);
+  expect(slideViewportHeight(h, 3, 360.8, 360)).toBe(300);
+  expect(slideViewportHeight(h, 3, -100, 360)).toBe(400);
+  expect(slideViewportHeight(h, 3, 5000, 360)).toBe(520);
+  expect(slideViewportHeight(h, 3, 0, 0)).toBeNull();
+  expect(slideViewportHeight([400, undefined, 520], 3, 360, 360)).toBeNull();
+  expect(slideViewportHeight([400, undefined, 520], 3, 0, 360)).toBe(400);
+  expect(slideViewportHeight([], 0, 0, 360)).toBeNull();
 });
 
 // 本体 #1405：矢印・ドット起点のスムーズスクロール中に、スクロール途中の位置で表示中のコーチが前のコーチへ巻き戻らない
