@@ -93,6 +93,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 	r.Use(SecurityHeaders)
 	r.Use(Recover)
 	r.Use(RequestLog)
+	// 運営の書き込みを、誰が・何に行ったか履歴に残す（本体 #1379）。requireAdmin が通った書き込みだけが対象。
+	r.Use(s.adminAudit)
 	// JSON を gzip で縮めて、Cloud Run から外への通信量を減らす。トークンはヘッダーで送り Cookie を使わないので、
 	// 圧縮の長さから中身を当てる攻撃（BREACH）の前提は成り立たない。
 	r.Use(middleware.Compress(5, "application/json"))

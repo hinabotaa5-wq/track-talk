@@ -95,6 +95,8 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (db.Profil
 	if !s.requireStaffMFA(w, r) {
 		return db.Profile{}, false
 	}
+	// 書き込みなら、この要求の実行者として履歴に残す（本体 #1379、adminAudit）。
+	markAdminActor(r, p.ID)
 	return p, true
 }
 
