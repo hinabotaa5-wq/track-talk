@@ -326,22 +326,73 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
 const slideArrowClass =
   "hidden shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 p-1.5 text-slate-300 hover:bg-white/16 hover:text-white disabled:opacity-30 disabled:hover:bg-white/10 disabled:hover:text-slate-300 md:inline-flex";
 
+// 矢印・ドット起点のスムーズスクロールが静まったとみなすまでの間隔（ミリ秒）。スクロール中は毎フレーム scroll が来るので、これだけ途切れたら止まったとみなす。
+const slideSettleMs = 150;
+
 function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; current: number; onChange: (index: number) => void }) {
   const scroller = useRef<HTMLDivElement>(null);
   const baseID = useId();
+  // 矢印・ドットで始めたスクロールの目標（本体 #1405）。目標がある間は表示中のコーチを目標に固定し、
+  // スクロール途中の位置で前のコーチへ巻き戻さない（クリック起点と位置起点の2系統が競合して 新→旧→新 と往復していた）。
+  const target = useRef<number | null>(null);
+  const moved = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // スワイプでスナップした位置から、表示中のコーチを決める。
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  // スクロール位置に最も近いスライド。
+  function positionIndex(el: HTMLDivElement) {
+    return Math.min(coaches.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
+  }
+
+  // 目標を外し、以後は位置から表示中のコーチを決める。
+  function release() {
+    target.current = null;
+    clearTimeout(settleTimer.current);
+  }
+
+  // スクロールが静まったら目標を外す。実際に動いていたなら、止まった位置（スナップ先）のコーチに合わせる。
+  // 途中でスワイプ等に上書きされて目標と違う位置で止まっても、表示が目標のまま固まらない。
+  function scheduleSettle() {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      if (target.current === null) return;
+      release();
+      const el = scroller.current;
+      // 閉じ込めた current は古いことがあるので比べずに渡す（同じ値なら描き直さない）。
+      if (moved.current && el && el.clientWidth) onChange(positionIndex(el));
+    }, slideSettleMs);
+  }
+
+  // スワイプでは、スクロール位置（隣との半分を過ぎたか）から表示中のコーチを決める。
   function handleScroll() {
     const el = scroller.current;
     if (!el || !el.clientWidth) return;
-    const next = Math.min(coaches.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
+    if (target.current !== null) {
+      moved.current = true;
+      // 目標に着いたら確定。着くまでは途中の位置で表示を変えない。
+      if (Math.abs(el.scrollLeft - target.current * el.clientWidth) < 1) {
+        const reached = target.current;
+        release();
+        onChange(reached);
+      } else {
+        scheduleSettle();
+      }
+      return;
+    }
+    const next = positionIndex(el);
     if (next !== current) onChange(next);
   }
 
   function show(next: number) {
     onChange(next);
     const el = scroller.current;
-    if (el && typeof el.scrollTo === "function") el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+    if (el && typeof el.scrollTo === "function") {
+      target.current = next;
+      moved.current = false;
+      scheduleSettle();
+      el.scrollTo({ left: next * el.clientWidth, behavior: "smooth" });
+    }
   }
 
   return (
@@ -383,6 +434,11 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
       <div
         ref={scroller}
         onScroll={handleScroll}
+        // スワイプ・ホイール・キー操作でスクロールを上書きしたら、矢印・ドットの目標を外して位置に従う。
+        onTouchStart={release}
+        onPointerDown={release}
+        onWheel={release}
+        onKeyDown={release}
         aria-label={L("コーチのプロフィール")}
         role="region"
         className="flex snap-x snap-mandatory items-start overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
