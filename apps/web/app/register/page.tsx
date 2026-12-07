@@ -1,6 +1,6 @@
 "use client";
 
-import { authErrorMessage } from "@/lib/auth-errors";
+import { passwordAuthError, prepareSignupChallenge, signupWithPassword } from "@/lib/password-auth-api";
 import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { rememberNextPath } from "@/lib/safe-next";
@@ -74,50 +74,48 @@ export default function RegisterPage() {
     }
     if (!acquire()) return;
     setError("");
-    // 漏洩済みパスワードは Supabase に送らずここで止める（本体 #429）。HIBP に届かなくても通す。
-    if (await isPwnedPassword(values.password)) {
-      captcha.reset();
-      release();
-      setError(L(pwnedPasswordMessage));
-      return;
-    }
-    rememberNextPath("/me/profile?onboarding=1", 86400);
-    rememberOverseasConsent();
-    rememberDocumentConsent();
-    const { data, error: err } = await supabase.auth
-      .signUp({
+    let pkce: Awaited<ReturnType<typeof prepareSignupChallenge>> | undefined;
+    try {
+      if (await isPwnedPassword(values.password)) {
+        setError(L(pwnedPasswordMessage));
+        return;
+      }
+      rememberNextPath("/me/profile?onboarding=1", 86400);
+      rememberOverseasConsent();
+      rememberDocumentConsent();
+      pkce = await prepareSignupChallenge();
+      const data = await signupWithPassword({
         email: values.email,
         password: values.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-          captchaToken: captcha.captchaToken,
-          // 確認メールを別のタブで開いても、ここでの同意をもう一度聞かずに記録できるよう、同意した版を残す。
-          data: { ...signupConsentMetadata(), ...documentConsentMetadata() },
-        },
-      })
-      .finally(() => {
-        // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
-        captcha.reset();
-        release();
+        captcha_token: captcha.captchaToken,
+        code_challenge: pkce.challenge,
+        data: { ...signupConsentMetadata(), ...documentConsentMetadata() },
       });
-    if (err) {
-      setError(authErrorMessage(err));
-      return;
+      saveDraft(emptyDraft);
+      if (data.access_token && data.refresh_token) {
+        pkce.clear();
+        const { error } = await supabase.auth.setSession({
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+        });
+        if (error) throw error;
+        router.replace("/me/profile?onboarding=1");
+        return;
+      }
+      if ((data.user?.identities ?? data.identities)?.length === 0) {
+        pkce.clear();
+        setError(L("このメールアドレスはすでに登録されています。ログインするか、パスワードを再設定してください。"));
+        return;
+      }
+      rememberSignupSentEmail(values.email);
+      router.push("/register/sent");
+    } catch (error) {
+      pkce?.clear();
+      setError(passwordAuthError(error));
+    } finally {
+      captcha.reset();
+      release();
     }
-    saveDraft(emptyDraft);
-    if (data.session) {
-      router.replace("/me/profile?onboarding=1");
-      return;
-    }
-    // 登録済みのアドレスでも、Supabase はアドレスの有無を隠すためにエラーを返さず、メールも送らない。
-    // そのときは identities が空で返ってくるので、待たせずにログインへ案内する。
-    if (data.user && data.user.identities?.length === 0) {
-      setError(L("このメールアドレスはすでに登録されています。ログインするか、パスワードを再設定してください。"));
-      return;
-    }
-    // 送ったアドレスと届かないときの案内は、送信済みの画面で出す(アドレスは URL に載せない)。
-    rememberSignupSentEmail(values.email);
-    router.push("/register/sent");
   }
 
   return (

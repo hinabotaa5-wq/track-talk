@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
@@ -23,7 +24,8 @@ type Identity struct {
 	// AAL は Supabase の JWT の aal。二段階認証を済ませたログインなら "aal2"。
 	AAL string
 	// SessionID は Supabase の JWT の session_id。このトークンを発行したログインのセッション。
-	SessionID string
+	SessionID  string
+	recoveryAt time.Time
 }
 
 func NewVerifier(secret, supabaseURL, aud string) (*Verifier, error) {
@@ -58,10 +60,28 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 	identity.Email, _ = claims["email"].(string)
 	identity.AAL, _ = claims["aal"].(string)
 	identity.SessionID, _ = claims["session_id"].(string)
+	if entries, ok := claims["amr"].([]any); ok {
+		for _, entry := range entries {
+			method, ok := entry.(map[string]any)
+			if !ok || method["method"] != "recovery" {
+				continue
+			}
+			if timestamp, ok := method["timestamp"].(float64); ok {
+				at := time.Unix(int64(timestamp), 0)
+				if at.After(identity.recoveryAt) {
+					identity.recoveryAt = at
+				}
+			}
+		}
+	}
 	if metadata, ok := claims["user_metadata"].(map[string]any); ok {
 		identity.Nickname, _ = metadata["nickname"].(string)
 	}
 	return identity, nil
+}
+
+func (i Identity) IsRecentRecovery(now time.Time) bool {
+	return !i.recoveryAt.After(now) && now.Sub(i.recoveryAt) <= time.Hour
 }
 
 func (v *Verifier) parseClaims(tokenString string) (jwt.MapClaims, error) {

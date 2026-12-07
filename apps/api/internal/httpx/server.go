@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/push"
+	"github.com/hinata/track-talk/apps/api/internal/pwned"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -35,6 +37,11 @@ type Server struct {
 	mail      mail.Client
 	ai        claude.Client
 	mfa       *MFAEnrollment
+
+	passwordAPI        auth.PasswordAPI
+	pwnedPasswords     pwned.Checker
+	consumeSignupProof func(context.Context, [32]byte, time.Time) (bool, error)
+
 	// securitySeen は、見慣れない DB 接続を同じ接続で繰り返し知らせないための記録。
 	securityMu   sync.Mutex
 	securitySeen map[string]bool
@@ -53,8 +60,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			BaseURL: cfg.SupabaseURL,
 			APIKey:  cfg.SupabaseServiceRoleKey,
 		},
-		limit: NewRateLimiter(v),
-		mfa:   NewMFAEnrollment(pool),
+		passwordAPI: auth.PasswordAPI{BaseURL: cfg.SupabaseURL, AnonKey: cfg.SupabaseAnonKey},
+		limit:       NewRateLimiter(v),
+		mfa:         NewMFAEnrollment(pool),
 		cloud: cloudinary.Client{
 			Cloud:        cfg.CloudName,
 			Key:          cfg.CloudAPIKey,
@@ -86,6 +94,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			Endpoint:  cfg.AnthropicEndpoint,
 		},
 	}
+	s.consumeSignupProof = s.storeSignupProofConsumption
 	if cfg.PushHTTP != nil {
 		s.push.HTTP = cfg.PushHTTP
 	}
@@ -107,6 +116,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 	}))
 	r.Use(s.limit.Middleware)
 	r.Get("/health", s.health)
+	r.Post(signupHookPath, s.beforeUserCreated)
 	// Cloud Scheduler から1分ごとに呼ばれる。秘密のヘッダーで確かめる。
 	// コーチングを提供していない間は、tick も無いものとして扱う。
 	r.With(s.requireCoaching).Post("/internal/coaching/tick", s.coachingTick)
@@ -122,6 +132,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(OptionalAuth(v, s.mfa))
+		r.Post(signupRoute, s.signup)
 		r.Get("/posts", s.listPosts)
 		r.Get("/posts/{id}", s.getPost)
 		r.Get("/posts/{id}/comments", s.listComments)
@@ -149,6 +160,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Use(RequireAuth(v, s.mfa, s.authAdmin))
 			r.Get("/me", s.me)
 			r.Patch("/me", s.updateProfile)
+			r.Post("/me/password", s.updatePassword)
 			r.Patch("/me/locale", s.updateLocale)
 			r.Delete("/me", s.deleteAccount)
 			r.Post("/me/consents/overseas", s.consentOverseas)

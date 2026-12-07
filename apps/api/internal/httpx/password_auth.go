@@ -1,0 +1,258 @@
+package httpx
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf16"
+
+	"github.com/hinata/track-talk/apps/api/internal/auth"
+	"github.com/hinata/track-talk/apps/api/internal/pwned"
+)
+
+const (
+	signupRoute     = "/auth/signup"
+	signupPath      = "/v1" + signupRoute
+	signupHookPath  = "/internal/auth/before-user-created"
+	passwordPwned   = "このパスワードは漏洩情報に含まれているため使えません。別のパスワードを設定してください。"
+	authUnavailable = "いまは確認できません。しばらくしてからもう一度試してください"
+)
+
+type signupRequest struct {
+	Email         string                     `json:"email"`
+	Password      string                     `json:"password"`
+	CaptchaToken  string                     `json:"captcha_token"`
+	Data          map[string]json.RawMessage `json:"data"`
+	CodeChallenge string                     `json:"code_challenge"`
+}
+
+func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
+	var in signupRequest
+	if DecodeJSON(r, &in) != nil {
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
+	}
+	email := auth.NormalizeSignupEmail(in.Email)
+	if msg := ContactEmail(email); msg != "" {
+		FieldError(w, map[string]string{"email": msg})
+		return
+	}
+	if !validPasswordLength(w, in.Password) {
+		return
+	}
+	if in.CodeChallenge != "" {
+		digest, err := base64.RawURLEncoding.Strict().DecodeString(in.CodeChallenge)
+		if err != nil || len(in.CodeChallenge) != 43 || len(digest) != 32 {
+			Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+			return
+		}
+	}
+	data, valid := signupConsentData(in.Data)
+	if !valid {
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
+	}
+	if !s.requireCleanPassword(w, r, in.Password) {
+		return
+	}
+	if !s.passwordAuthConfigured() || s.cfg.WebBaseURL == "" || s.cfg.SignupProofSecret == "" {
+		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
+		return
+	}
+	proof, err := auth.NewSignupProof(s.cfg.SignupProofSecret, email, time.Now())
+	if err != nil {
+		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
+		return
+	}
+	data[auth.SignupProofMetadataKey] = proof
+	params := auth.SignupParams{Email: email, Password: in.Password, Data: data}
+	if in.CaptchaToken != "" {
+		params.Captcha = &auth.SignupCaptcha{Token: in.CaptchaToken}
+	}
+	if in.CodeChallenge != "" {
+		params.CodeChallenge = in.CodeChallenge
+		params.CodeChallengeMethod = "s256"
+	}
+	body, status, err := s.passwordAPI.Signup(r.Context(), strings.TrimRight(s.cfg.WebBaseURL, "/")+"/auth/callback", params, proof)
+	if err != nil || (status != http.StatusOK && status != http.StatusCreated) {
+		writePasswordAuthError(w, status)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	JSON(w, http.StatusOK, json.RawMessage(body))
+}
+
+func signupConsentData(input map[string]json.RawMessage) (map[string]any, bool) {
+	out := make(map[string]any, len(input)+1)
+	for name, raw := range input {
+		switch name {
+		case "overseas_consent_version":
+			var version string
+			if json.Unmarshal(raw, &version) != nil || version == "" {
+				return nil, false
+			}
+			out[name] = version
+		case "document_consent_versions":
+			var versions map[string]string
+			if json.Unmarshal(raw, &versions) != nil || !maps.Equal(versions, currentDocumentVersions()) {
+				return nil, false
+			}
+			out[name] = versions
+		default:
+			return nil, false
+		}
+	}
+	return out, true
+}
+
+func (s *Server) updatePassword(w http.ResponseWriter, r *http.Request) {
+	var in auth.PasswordUpdate
+	if DecodeJSON(r, &in) != nil {
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
+	}
+	if !validPasswordLength(w, in.Password) {
+		return
+	}
+	identity, _ := userIdentity(r.Context())
+	if in.CurrentPassword == "" && !identity.IsRecentRecovery(time.Now()) {
+		FieldError(w, map[string]string{"current_password": "いまのパスワードを入力してください"})
+		return
+	}
+	if !s.requireCleanPassword(w, r, in.Password) {
+		return
+	}
+	if !s.passwordAuthConfigured() {
+		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
+		return
+	}
+	status, code, err := s.passwordAPI.Update(r.Context(), bearer(r), in)
+	if err != nil || (status != http.StatusOK && status != http.StatusNoContent) {
+		switch code {
+		case "current_password_invalid", "current_password_mismatch":
+			FieldError(w, map[string]string{"current_password": "いまのパスワードが違います。"})
+		case "same_password":
+			FieldError(w, map[string]string{"password": "いまのパスワードとは別のパスワードにしてください。"})
+		default:
+			writePasswordAuthError(w, status)
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func validPasswordLength(w http.ResponseWriter, password string) bool {
+	// Zod measures JavaScript string length in UTF-16 code units.
+	if len(utf16.Encode([]rune(password))) >= 8 {
+		return true
+	}
+	FieldError(w, map[string]string{"password": "パスワードは8文字以上で入力してください"})
+	return false
+}
+
+func (s *Server) passwordAuthConfigured() bool {
+	return strings.TrimSpace(s.passwordAPI.BaseURL) != "" &&
+		strings.TrimSpace(s.passwordAPI.AnonKey) != "" && !s.authAdmin.Misconfigured()
+}
+
+func (s *Server) requireCleanPassword(w http.ResponseWriter, r *http.Request, password string) bool {
+	switch s.pwnedPasswords.Check(r.Context(), password) {
+	case pwned.Clean:
+		return true
+	case pwned.Pwned:
+		Error(w, http.StatusUnprocessableEntity, "password_pwned", passwordPwned)
+	default:
+		Error(w, http.StatusServiceUnavailable, "pwned_check_unavailable", authUnavailable)
+	}
+	return false
+}
+
+func writePasswordAuthError(w http.ResponseWriter, status int) {
+	switch status {
+	case http.StatusTooManyRequests:
+		Error(w, status, "rate_limited", "リクエストが多すぎます")
+	case http.StatusUnauthorized, http.StatusForbidden:
+		Error(w, status, "auth_rejected", "認証を確認できませんでした")
+	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
+		Error(w, http.StatusUnprocessableEntity, "auth_rejected", "入力内容を確認してください")
+	default:
+		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
+	}
+}
+
+func (s *Server) beforeUserCreated(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.BeforeUserCreatedHookSecret == "" {
+		http.NotFound(w, r)
+		return
+	}
+	payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	now := time.Now()
+	if err != nil || !auth.VerifyAuthHook(s.cfg.BeforeUserCreatedHookSecret, r.Header, payload, now) {
+		Error(w, http.StatusUnauthorized, "unauthorized", "Invalid webhook signature.")
+		return
+	}
+	var event struct {
+		User struct {
+			Email       string `json:"email"`
+			AppMetadata struct {
+				Provider string `json:"provider"`
+			} `json:"app_metadata"`
+			UserMetadata json.RawMessage `json:"user_metadata"`
+		} `json:"user"`
+	}
+	if json.Unmarshal(payload, &event) != nil || event.User.AppMetadata.Provider == "" {
+		rejectSignupHook(w, http.StatusBadRequest)
+		return
+	}
+	if event.User.AppMetadata.Provider == "email" {
+		var metadata struct {
+			Proof string `json:"tt_signup_proof"`
+		}
+		if json.Unmarshal(event.User.UserMetadata, &metadata) != nil {
+			rejectSignupHook(w, http.StatusBadRequest)
+			return
+		}
+		digest, expiry, ok := auth.VerifySignupProof(s.cfg.SignupProofSecret, event.User.Email, metadata.Proof, now)
+		if !ok {
+			rejectSignupHook(w, http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		consumed, err := s.consumeSignupProof(ctx, digest, expiry)
+		if err != nil {
+			slog.Warn("signup proof store unavailable")
+			rejectSignupHook(w, http.StatusServiceUnavailable)
+			return
+		}
+		if !consumed {
+			rejectSignupHook(w, http.StatusBadRequest)
+			return
+		}
+	}
+	JSON(w, http.StatusOK, struct{}{})
+}
+
+func rejectSignupHook(w http.ResponseWriter, status int) {
+	JSON(w, status, map[string]any{"error": map[string]any{
+		"http_code": status,
+		"message":   "This signup request could not be verified.",
+	}})
+}
+
+func (s *Server) storeSignupProofConsumption(ctx context.Context, digest [32]byte, expiry time.Time) (bool, error) {
+	result, err := s.pool.Exec(ctx, `
+		WITH expired AS (
+			DELETE FROM public.signup_proof_consumptions WHERE expires_at <= statement_timestamp()
+		)
+		INSERT INTO public.signup_proof_consumptions (jti_sha256, expires_at)
+		SELECT $1, $2::timestamptz WHERE $2::timestamptz > statement_timestamp()
+		ON CONFLICT (jti_sha256) DO NOTHING`, digest[:], expiry)
+	return err == nil && result.RowsAffected() == 1, err
+}

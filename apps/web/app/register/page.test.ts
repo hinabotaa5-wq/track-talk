@@ -7,12 +7,20 @@ import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const signUp = vi.hoisted(() => vi.fn());
+const setSession = vi.hoisted(() => vi.fn());
+const signupWithPassword = vi.hoisted(() => vi.fn());
+const clearChallenge = vi.hoisted(() => vi.fn());
 const isPwnedPassword = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
 vi.mock("@/lib/supabase", () => ({
-  createClient: () => ({ auth: { signUp } }),
+  createClient: () => ({ auth: { signUp, setSession } }),
+}));
+vi.mock("@/lib/password-auth-api", async (original) => ({
+  ...await original<typeof import("@/lib/password-auth-api")>(),
+  prepareSignupChallenge: async () => ({ challenge: "test-challenge", clear: clearChallenge }),
+  signupWithPassword,
 }));
 // HIBP の実通信をしない。既定は通過、必要なテストだけ漏洩ありにする。
 vi.mock("@/lib/pwned-password", () => ({
@@ -45,6 +53,21 @@ function buttons(div: HTMLElement) {
   return Array.from(div.querySelectorAll("button"));
 }
 
+async function submitRegistration(div: HTMLElement) {
+  await act(async () => {
+    for (const [type, value] of [["email", "runner@example.com"], ["password", "password1234"]]) {
+      const input = div.querySelector(`input[type="${type}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    const checkbox = div.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    if (!checkbox.checked) checkbox.click();
+  });
+  await act(async () => {
+    div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+}
+
 describe("RegisterPage", () => {
   afterEach(() => {
     history.replaceState(null, "", "/");
@@ -53,7 +76,7 @@ describe("RegisterPage", () => {
 
   beforeEach(() => {
     isPwnedPassword.mockResolvedValue(false);
-    signUp.mockReset();
+    signupWithPassword.mockReset();
     router.push.mockClear();
     router.replace.mockClear();
   });
@@ -109,7 +132,7 @@ describe("RegisterPage", () => {
   it("確認メールを送ったら、同意の版を残したまま送信済みの画面へ移す。アドレスは URL に載せない", async () => {
     const next = "/coaching/new?coach=example&pay=ticket";
     history.replaceState(null, "", `/register?next=${encodeURIComponent(next)}`);
-    signUp.mockResolvedValue({ data: { user: { identities: [{ id: "x" }] }, session: null }, error: null });
+    signupWithPassword.mockResolvedValue({ identities: [{ id: "x" }] });
     const view = await renderPage();
     try {
       expect(JSON.parse(localStorage.getItem("post-onboarding-next:v1")!)).toMatchObject({ path: next });
@@ -129,8 +152,9 @@ describe("RegisterPage", () => {
       });
 
       await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
-      expect(signUp).toHaveBeenCalledTimes(1);
-      expect(signUp.mock.calls[0][0].options.data).toEqual({
+      expect(signupWithPassword).toHaveBeenCalledTimes(1);
+      expect(signUp).not.toHaveBeenCalled();
+      expect(signupWithPassword.mock.calls[0][0].data).toEqual({
         overseas_consent_version: "overseas-2026-10",
         document_consent_versions: {
           terms: "terms-2026-12-05",
@@ -141,6 +165,44 @@ describe("RegisterPage", () => {
       expect(router.push).toHaveBeenCalledWith("/register/sent");
       expect(sessionStorage.getItem("tracktalk-signup-sent-email")).toBe("runner@example.com");
       expect(takePostOnboardingNext()).toBe(next);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it.each([
+    { result: { access_token: "test-access", refresh_token: "test-refresh" }, duplicate: false },
+    { result: { identities: [] }, duplicate: true },
+  ])("登録 API の結果に応じてセッション保存または登録済みの案内を出す", async ({ result, duplicate }) => {
+    signupWithPassword.mockResolvedValue(result);
+    setSession.mockReset().mockResolvedValue({ error: null });
+    const view = await renderPage();
+    try {
+      await submitRegistration(view.div);
+      await vi.waitFor(() => expect(signupWithPassword).toHaveBeenCalledTimes(1));
+      if (duplicate) {
+        expect(view.div.textContent).toContain("すでに登録されています");
+        expect(setSession).not.toHaveBeenCalled();
+      } else {
+        expect(setSession).toHaveBeenCalledWith({ access_token: "test-access", refresh_token: "test-refresh" });
+        expect(router.replace).toHaveBeenCalledWith("/me/profile?onboarding=1");
+      }
+      expect(router.push).not.toHaveBeenCalled();
+      expect(signUp).not.toHaveBeenCalled();
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("API が漏洩済みと判定したら既存の案内を表示する", async () => {
+    const { ApiRequestError } = await import("@/lib/api");
+    signupWithPassword.mockRejectedValue(new ApiRequestError(422, { error: { code: "password_pwned", message: "unused" } }));
+    const view = await renderPage();
+    try {
+      await submitRegistration(view.div);
+      await vi.waitFor(() => expect(view.div.textContent).toContain("漏洩情報に含まれている"));
+      expect(router.push).not.toHaveBeenCalled();
+      expect(signUp).not.toHaveBeenCalled();
     } finally {
       await view.unmount();
     }
@@ -165,6 +227,7 @@ describe("RegisterPage", () => {
       });
 
       await vi.waitFor(() => expect(view.div.textContent).toContain("漏洩情報"));
+      expect(signupWithPassword).not.toHaveBeenCalled();
       expect(signUp).not.toHaveBeenCalled();
       expect(router.push).not.toHaveBeenCalled();
     } finally {
@@ -178,7 +241,7 @@ describe("RegisterPage のフィールドエラー表示", () => {
   beforeEach(() => {
     // 上の describe の beforeEach はここには効かない。漏洩テストの true が残らないよう戻す。
     isPwnedPassword.mockResolvedValue(false);
-    signUp.mockReset();
+    signupWithPassword.mockReset();
   });
   function setValue(div: HTMLElement, type: string, value: string) {
     const el = div.querySelector(`input[type="${type}"]`) as HTMLInputElement;
@@ -207,6 +270,7 @@ describe("RegisterPage のフィールドエラー表示", () => {
       const error = fieldError(view.div, "メールアドレスを確認してください")!;
       expect(error.className).toContain("text-sm");
       expect(error.className).toContain("text-red-400");
+      expect(signupWithPassword).not.toHaveBeenCalled();
       expect(signUp).not.toHaveBeenCalled();
     } finally {
       await view.unmount();
@@ -227,6 +291,7 @@ describe("RegisterPage のフィールドエラー表示", () => {
       });
 
       await vi.waitFor(() => expect(fieldError(view.div, "8文字以上にしてください")).not.toBeUndefined());
+      expect(signupWithPassword).not.toHaveBeenCalled();
       expect(signUp).not.toHaveBeenCalled();
     } finally {
       await view.unmount();
@@ -234,7 +299,7 @@ describe("RegisterPage のフィールドエラー表示", () => {
   });
 
   it("正常な入力ではフィールドエラーが表示されず送信に進む", async () => {
-    signUp.mockResolvedValue({ data: { user: { identities: [{ id: "x" }] }, session: null }, error: null });
+    signupWithPassword.mockResolvedValue({ identities: [{ id: "x" }] });
     const view = await renderPage();
     try {
       await act(async () => {
@@ -247,7 +312,7 @@ describe("RegisterPage のフィールドエラー表示", () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
 
-      await vi.waitFor(() => expect(signUp).toHaveBeenCalled());
+      await vi.waitFor(() => expect(signupWithPassword).toHaveBeenCalled());
       expect(view.div.textContent).not.toContain("メールアドレスを確認してください");
       expect(view.div.textContent).not.toContain("パスワードを入力してください");
       expect(view.div.textContent).not.toContain("8文字以上にしてください");

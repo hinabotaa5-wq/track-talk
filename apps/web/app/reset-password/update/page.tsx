@@ -3,7 +3,7 @@ import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
 
-import { authErrorMessage } from "@/lib/auth-errors";
+import { passwordAuthError, updatePassword } from "@/lib/password-auth-api";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
@@ -54,21 +54,26 @@ export default function UpdatePasswordPage() {
 
   async function onSubmit(values: z.infer<typeof newPasswordSchema>) {
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
-    // 漏洩済みパスワードは Supabase に送らずここで止める（本体 #429）。HIBP に届かなくても通す。
-    if (await isPwnedPassword(values.password)) {
+    if (!supabase || ready !== "ok" || !acquire()) return;
+    setMessage("");
+    try {
+      if (await isPwnedPassword(values.password)) {
+        setMessage(L(pwnedPasswordMessage));
+        return;
+      }
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || !isRecentRecoverySession(session.access_token)) {
+        setReady("expired");
+        return;
+      }
+      await updatePassword(session.access_token, values.password);
+      await revokeOtherSessions(supabase);
+      setDone(true);
+    } catch (error) {
+      setMessage(passwordAuthError(error));
+    } finally {
       release();
-      setMessage(L(pwnedPasswordMessage));
-      return;
     }
-    const { error } = await supabase.auth.updateUser({ password: values.password }).finally(release);
-    if (error) {
-      setMessage(authErrorMessage(error));
-      return;
-    }
-    // 設定したら、他の端末のセッションは失効させる（防御監査 AUT-FULL-09）。
-    await revokeOtherSessions(supabase);
-    setDone(true);
   }
 
   return (

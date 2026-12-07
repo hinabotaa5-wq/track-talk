@@ -36,6 +36,11 @@ type Config struct {
 	VAPIDPublicKey         string
 	VAPIDPrivateKey        string
 	VAPIDSubject           string
+
+	SupabaseAnonKey             string
+	SignupProofSecret           string
+	BeforeUserCreatedHookSecret string
+
 	// CoachingEnabled が false の間は、オンラインコーチングの API（年齢・保護者の同意・
 	// プッシュ通知・添削動画・パーソナル指導・コーチの報酬）を 404 にする。
 	// 提供を始めるまで本番では立てない。
@@ -149,6 +154,9 @@ func Load() (Config, error) {
 		DatabaseURL:                    os.Getenv("DATABASE_URL"),
 		SupabaseURL:                    os.Getenv("SUPABASE_URL"),
 		SupabaseServiceRoleKey:         os.Getenv("SUPABASE_SERVICE_ROLE_KEY"),
+		SupabaseAnonKey:                strings.TrimSpace(os.Getenv("SUPABASE_ANON_KEY")),
+		SignupProofSecret:              strings.TrimSpace(os.Getenv("SIGNUP_PROOF_SECRET")),
+		BeforeUserCreatedHookSecret:    strings.TrimSpace(os.Getenv("BEFORE_USER_CREATED_HOOK_SECRET")),
 		JWTSecret:                      os.Getenv("SUPABASE_JWT_SECRET"),
 		JWTAUD:                         env("SUPABASE_JWT_AUD", "authenticated"),
 		LogLevel:                       env("LOG_LEVEL", "info"),
