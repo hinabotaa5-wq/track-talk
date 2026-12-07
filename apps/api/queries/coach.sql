@@ -46,6 +46,9 @@ SELECT
     c.reviewed_at,
     COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS nickname,
     c.photo_public_id,
+    -- 証拠リンク・証拠画像（本体 #1413）。運営が管理画面で現在の値を見るために返す。
+    c.proof_url,
+    c.proof_image_public_id,
     (c.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
     c.payouts_enabled,
     c.country_code,
@@ -152,7 +155,11 @@ SELECT
     -- 買い手側の「本人確認済み」表示の判定に使う（本体 #1155）。
     c.stripe_account_id,
     c.payouts_enabled,
-    c.wise_identity_verified_at
+    c.wise_identity_verified_at,
+    -- 特集ページの証拠リンク・証拠画像（運営のみ設定）とコーチが選んだ写真（本体 #1413）。
+    c.proof_url,
+    c.proof_image_public_id,
+    c.profile_photo_public_ids
 FROM coach_profiles c
 JOIN profiles p ON p.id = c.profile_id
 CROSS JOIN LATERAL (
@@ -242,6 +249,27 @@ FROM (SELECT photo_public_id AS old_photo_public_id FROM coach_profiles WHERE pr
 WHERE c.profile_id = sqlc.arg(profile_id)
   AND c.status IN ('pending', 'approved')
 RETURNING o.old_photo_public_id;
+
+-- name: SetCoachProfilePhotos :one
+-- コーチが選ぶ写真（最大4枚、本体 #1413）を全置換する。応募中か承認済みだけ（SetCoachPhoto と同じ）。
+-- 前の並びを返すので、外れた写真を Cloudinary から消す。
+UPDATE coach_profiles c
+SET profile_photo_public_ids = sqlc.arg(photo_public_ids)::text[],
+    updated_at = now()
+FROM (SELECT profile_photo_public_ids AS old_photo_public_ids FROM coach_profiles WHERE profile_id = sqlc.arg(profile_id)) o
+WHERE c.profile_id = sqlc.arg(profile_id)
+  AND c.status IN ('pending', 'approved')
+RETURNING o.old_photo_public_ids;
+
+-- name: SetCoachProof :one
+-- 運営がコーチの証拠リンク・証拠画像を設定・解除する（本体 #1413）。状態は問わない。コーチ本人には変更手段を作らない。
+-- 呼び出し前に LockCoachProfile で行を取り、前の証拠画像はそこで読む。
+UPDATE coach_profiles
+SET proof_url = sqlc.narg(proof_url),
+    proof_image_public_id = sqlc.narg(proof_image_public_id),
+    updated_at = now()
+WHERE profile_id = sqlc.arg(profile_id)
+RETURNING *;
 
 -- name: RemoveCoachPhoto :one
 -- 運営が顔写真を外す。外した写真の ID を返すので、Cloudinary から消す。

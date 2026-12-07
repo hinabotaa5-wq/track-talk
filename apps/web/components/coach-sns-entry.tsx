@@ -1,4 +1,5 @@
-import { ArrowUpRight, Globe } from "lucide-react";
+import { L } from "@/lib/i18n";
+import { ArrowUpRight, BadgeCheck, Globe } from "lucide-react";
 
 // コーチ詳細の SNS・ホームページ欄の1件分。URL と Instagram の @ハンドルはピル型のリンクボタンにする。
 // ピルの中身はブランドグリフ＋プラットフォーム名（判定できないホストはドメイン名）＋外部リンク記号（ArrowUpRight）。
@@ -233,6 +234,32 @@ export function CoachSnsEntry({ value }: { value: string }) {
     >
       {BrandGlyph ? <BrandGlyph /> : <Globe className="size-7" aria-hidden="true" />}
       <span className="break-all">{label.platform}</span>
+      <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+    </a>
+  );
+}
+
+// 証拠リンク（本体 #1413）。運営だけが設定する公式記録（World Athletics など）へのリンク。特集ページの SNS 行の先頭に出す。
+// 見た目は CoachSnsEntry のピルに揃えるが、コーチの SNS とは別物だと分かるよう、ドメイン名ではなく「公式記録」と出す。
+export function CoachProofEntry({ href }: { href: string }) {
+  let safe: string | null = null;
+  try {
+    const url = new URL(href);
+    if ((url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password) safe = url.href;
+  } catch {
+    safe = null;
+  }
+  if (!safe) return null;
+  return (
+    <a
+      href={safe}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid="coach-proof-link"
+      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/10 py-2 pl-2 pr-3 text-sm font-medium text-slate-100 transition hover:bg-amber-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
+    >
+      <BadgeCheck className="size-7 text-amber-300" aria-hidden="true" />
+      <span className="break-all">{L("公式記録")}</span>
       <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
     </a>
   );

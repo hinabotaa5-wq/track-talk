@@ -4,7 +4,7 @@ import { PageLoading } from "@/components/page-loading";
 
 import { AdminStatsView } from "@/components/admin-stats";
 import { AnnouncementsAdmin } from "@/components/announcements-admin";
-import { CoachAvatar } from "@/components/coach-photo";
+import { CoachAvatar, uploadImageFile } from "@/components/coach-photo";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachingContractsAdmin } from "@/components/coaching-admin";
 import { PayoutsAdmin } from "@/components/coach-payouts";
@@ -14,7 +14,7 @@ import { ReportHideActions, hideTargets } from "@/components/report-hide-actions
 import { ViewSwitch } from "@/components/view-switch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, ApiRequestError } from "@/lib/api";
 import { useConfirm } from "@/components/confirm-dialog";
 import { fetchAllPages } from "@/lib/paging";
 import { formatDateTime, formatYen } from "@/lib/format";
@@ -544,6 +544,31 @@ function CoachesAdmin({ token }: { token: string | null }) {
     }
   }
 
+  // コーチの証拠リンク・証拠画像を設定・解除する（本体 #1413）。運営だけが設定し、特集ページの SNS 行と写真列の左端に出る。
+  // 応答の application（coachProfileJSON）で一覧の行を更新する。2項目とも全置換（空・null で解除）。
+  async function setProof(a: AdminCoachApplication, proofURL: string, imagePublicID: string | null): Promise<boolean> {
+    try {
+      const d = await apiFetch<{ application: { proof_url: string; proof_image_url: string } }>(`/v1/admin/coaching/coaches/${a.profile_id}/proof`, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ proof_url: proofURL, proof_image_public_id: imagePublicID }),
+      });
+      setItems((current) =>
+        current.map((x) =>
+          x.profile_id === a.profile_id
+            ? { ...x, proof_url: d.application.proof_url, proof_image_url: d.application.proof_image_url, proof_image_public_id: d.application.proof_image_url ? imagePublicID : null }
+            : x,
+        ),
+      );
+      setMessage("証拠を設定しました");
+      return true;
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.fields) setMessage(Object.values(err.fields).join(" "));
+      else setMessage(err instanceof Error ? err.message : "証拠を設定できませんでした");
+      return false;
+    }
+  }
+
   return (
     <div className="space-y-3">
       <DemoCodesAdmin token={token} />
@@ -604,6 +629,7 @@ function CoachesAdmin({ token }: { token: string | null }) {
             <CoachCountryForm key={a.country_code} application={a} onSubmit={(code) => setCountry(a, code)} />
             <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
             <CoachFeaturedForm key={`${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
+            <CoachProofForm key={`${a.proof_url ?? ""}-${a.proof_image_public_id ?? ""}`} application={a} token={token} onSubmit={(url, image) => setProof(a, url, image)} />
             {a.status === "approved" ? (
               <p className="text-xs text-slate-200">
                 受け取り口座: {payoutAccountStatusLabels[payoutAccountStatus(a)]}
@@ -739,6 +765,94 @@ function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachA
       <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
         特集を設定
       </Button>
+    </form>
+  );
+}
+
+// コーチの証拠リンク・証拠画像の表示と設定欄（本体 #1413）。「コーチ」タブの応募行だけに出す。コーチ本人の画面には置かない。
+// 証拠画像は既存の署名付きアップロード（POST /v1/uploads/image）を運営者のトークンで使い、保存時に public_id を送る。
+function CoachProofForm({
+  application,
+  token,
+  onSubmit,
+}: {
+  application: AdminCoachApplication;
+  token: string | null;
+  onSubmit: (proofURL: string, imagePublicID: string | null) => Promise<boolean>;
+}) {
+  const [url, setURL] = useState(application.proof_url ?? "");
+  const [imageID, setImageID] = useState<string | null>(application.proof_image_public_id ?? null);
+  const [preview, setPreview] = useState(application.proof_image_url ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function pick(file: File | null) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const id = await uploadImageFile(file, token);
+      setImageID(id);
+      setPreview(URL.createObjectURL(file));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "画像を上げられませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      data-testid="coach-proof-form"
+      className="space-y-2 rounded-lg border border-white/15 p-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void onSubmit(url.trim(), imageID).finally(() => setBusy(false));
+      }}
+    >
+      <p data-testid="coach-proof">
+        証拠リンク: {application.proof_url ? application.proof_url : "未設定"} ／ 証拠画像: {application.proof_image_url ? "設定済み" : "未設定"}
+      </p>
+      <input
+        aria-label="証拠リンク"
+        value={url}
+        placeholder="https://worldathletics.org/athletes/…"
+        onChange={(e) => setURL(e.target.value)}
+        className="w-full rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={preview} alt="証拠画像" className="h-16 w-auto rounded-md border border-white/15 object-contain" />
+        ) : (
+          <span className="text-xs text-slate-300">証拠画像なし</span>
+        )}
+        <label className="inline-flex cursor-pointer rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-slate-100">
+          {preview ? "証拠画像を変える" : "証拠画像を選ぶ"}
+          <input
+            type="file"
+            aria-label="証拠画像"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              void pick(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {preview ? (
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => { setImageID(null); setPreview(""); }} className="px-3 py-1.5 text-xs">
+            証拠画像を外す
+          </Button>
+        ) : null}
+      </div>
+      {error ? <p className="text-xs text-red-400">{error}</p> : null}
+      <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
+        証拠を保存
+      </Button>
+      <p className="text-xs text-slate-300">リンクを空にして保存すると解除します。特集ページの SNS 欄の先頭（公式記録）と写真列の左端に出ます。</p>
     </form>
   );
 }

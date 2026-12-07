@@ -41,7 +41,7 @@ SET tier = EXCLUDED.tier,
     reviewed_at = now(),
     updated_at = now()
 WHERE coach_profiles.status IN ('pending', 'rejected', 'withdrawn')
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids
 `
 
 type AcceptCoachInviteParams struct {
@@ -105,6 +105,9 @@ func (q *Queries) AcceptCoachInvite(ctx context.Context, arg AcceptCoachInvitePa
 		&i.BestRecordDisplay,
 		&i.IsFeatured,
 		&i.FeaturedOrder,
+		&i.ProofUrl,
+		&i.ProofImagePublicID,
+		&i.ProfilePhotoPublicIds,
 	)
 	return i, err
 }

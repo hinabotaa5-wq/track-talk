@@ -522,7 +522,17 @@ UNION
 -- コーチの顔写真も同じフォルダにあり、一覧で公開 ID が見えるので、使っているものとして数える。
 SELECT cp.photo_public_id::text AS public_id
 FROM coach_profiles cp
-WHERE cp.photo_public_id = ANY(sqlc.arg('public_ids')::text[]);
+WHERE cp.photo_public_id = ANY(sqlc.arg('public_ids')::text[])
+UNION
+-- 特集ページの証拠画像とコーチが選んだ写真（本体 #1413）も同じフォルダの公開画像なので、使っているものとして数える。
+SELECT cp.proof_image_public_id::text AS public_id
+FROM coach_profiles cp
+WHERE cp.proof_image_public_id = ANY(sqlc.arg('public_ids')::text[])
+UNION
+SELECT pp.public_id::text AS public_id
+FROM coach_profiles cp
+CROSS JOIN LATERAL unnest(cp.profile_photo_public_ids) AS pp(public_id)
+WHERE pp.public_id = ANY(sqlc.arg('public_ids')::text[]);
 
 -- name: ListHomePostsNew :many
 SELECT

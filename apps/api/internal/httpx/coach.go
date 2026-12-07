@@ -144,6 +144,12 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"payouts_ready": s.payoutsReady(c),
 		// 運営が Wise 口座の登録名を確認した時刻（本体 #1155）。未確認は null。運営が設定状態を読み戻すために返す。
 		"wise_identity_verified_at": c.WiseIdentityVerifiedAt,
+		// コーチが選んだ写真（最大4枚、本体 #1413）。編集画面が現状を出すために、ID と URL を同じ並びで返す。
+		"profile_photo_public_ids": nonNilStrings(c.ProfilePhotoPublicIds),
+		"profile_photo_urls":       s.coachGalleryImageURLs(c.ProfilePhotoPublicIds),
+		// 証拠リンク・証拠画像（本体 #1413）。運営だけが設定し、コーチ本人は読み取りのみ（変更の経路はない）。
+		"proof_url":       derefString(c.ProofUrl),
+		"proof_image_url": s.coachGalleryImageURL(c.ProofImagePublicID),
 	}
 }
 
@@ -606,6 +612,8 @@ func (s *Server) listCoachApplications(w http.ResponseWriter, r *http.Request) {
 		// 評価制度は廃止。除外は行わないため常に false（形状は後方互換のため維持）。
 		RatingPaused bool   `json:"rating_paused"`
 		PhotoURL     string `json:"photo_url"`
+		// 証拠画像の URL（本体 #1413）。運営が管理画面で現在の画像を見るため。未設定は空。
+		ProofImageURL string `json:"proof_image_url"`
 		// 応募フォームの希望価格（本体 #1052）。未入力なら null。承認は価格申請の一覧で行う。
 		DesiredStandardPriceYen *int32 `json:"desired_standard_price_yen"`
 		DesiredPremiumPriceYen  *int32 `json:"desired_premium_price_yen"`
@@ -621,7 +629,7 @@ func (s *Server) listCoachApplications(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]application, 0, len(rows))
 	for _, row := range rows {
-		a := application{ListCoachApplicationsRow: row, PhotoURL: s.coachPhotoURL(row.PhotoPublicID)}
+		a := application{ListCoachApplicationsRow: row, PhotoURL: s.coachPhotoURL(row.PhotoPublicID), ProofImageURL: s.coachGalleryImageURL(row.ProofImagePublicID)}
 		for _, w := range wanted {
 			if w.CoachID != row.ProfileID {
 				continue
@@ -1144,6 +1152,10 @@ func (s *Server) publicCoachJSON(c db.ListPublicCoachesRow, plans []map[string]a
 		"plans": nonNilPlans(plans),
 		// 買い手側の「本人確認済み」表示の担い手（本体 #1155）。"stripe" / "wise" / null。キーは常に出す。
 		"identity_verifier": publicIdentityVerifier(c),
+		// 特集ページの証拠リンク・証拠画像（運営のみ設定）とコーチが選んだ写真（本体 #1413）。未設定は空文字・空の配列。
+		"proof_url":          derefString(c.ProofUrl),
+		"proof_image_url":    s.coachGalleryImageURL(c.ProofImagePublicID),
+		"profile_photo_urls": s.coachGalleryImageURLs(c.ProfilePhotoPublicIds),
 	}
 }
 

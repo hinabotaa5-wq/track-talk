@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("@/lib/features", () => ({ coachingEnabled: true }));
-vi.mock("@/components/coach-photo", () => ({ CoachPhotoForm: () => null }));
+vi.mock("@/components/coach-photo", () => ({ CoachPhotoForm: () => null, CoachGalleryForm: () => <div data-testid="coach-gallery-form" /> }));
 const application = { name: "コーチの名前", tier: "coach", events: ["100m"], best_record: "10秒95", achievements: "全国大会", sns_urls: ["@tracktalk.office"], hitokoto: "よろしくお願いします", status: "approved", applied_at: "2026-10-24T00:00:00Z", photo_url: "photo", years: 8 };
 let root: Root;
 let container: HTMLDivElement;
@@ -68,4 +68,15 @@ it("保存済みの表示モードが active_coach なら編集フォームの�
   const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="profile-best-record-display"]')];
   expect(radios).toHaveLength(2);
   expect(radios[1].checked).toBe(true);
+});
+
+// 本体 #1413 補足2-3：写真（最大4枚）の節は顔写真と同じく承認済み限定フォームの外に置き、応募中でも出す。証拠の設定欄は出さない。
+it("写真の節は承認済みフォームの外にあり、応募中でも出る。証拠リンク・証拠画像の欄は無い", async () => {
+  apiFetch.mockResolvedValue({ application: { ...application, status: "pending", proof_url: "https://worldathletics.org/x", proof_image_url: "https://img/proof" } });
+  await act(async () => root.render(<CoachProfilePage />));
+  const gallery = container.querySelector('[data-testid="coach-gallery-form"]');
+  expect(gallery).not.toBeNull();
+  expect(gallery?.closest("form")).toBeNull();
+  expect(container.textContent).not.toContain("証拠");
+  expect(container.innerHTML).not.toContain("worldathletics");
 });

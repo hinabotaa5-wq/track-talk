@@ -8,7 +8,8 @@ import { CoachAvatar } from "@/components/coach-photo";
 import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
-import { CoachSnsEntry } from "@/components/coach-sns-entry";
+import { CoachProofEntry, CoachSnsEntry } from "@/components/coach-sns-entry";
+import { CoachPhotoStrip } from "@/components/coach-photo-strip";
 import { loadFeaturedCoachDetails } from "@/lib/featured-coaches";
 import { coachDisplayText, coachIdentityVerifiedText, coachKanaReading, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
@@ -269,8 +270,8 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 
 // プロフィール。スライドではここだけが切り替わる。
 // 上はコーチ詳細のヘッダーと同じ形（本体 #1238）：左に写真、右列に国旗＋名前（h2）・種目チップ（種目ごとに1つ）・本人確認ピル。
-// 下は全幅で 記録（Trophy＋太字、#1404） → 成績や指導経験 → SNS → ひとこと。担当サービスは特集には出さない。
-// 下段4要素は中央の塊に寄せる（本体 #1248）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
+// 下は全幅で 記録（Trophy＋太字、#1404） → 成績や指導経験 → SNS → 写真列（#1413） → ひとこと。担当サービスは特集には出さない。
+// 下段の記録・成績・ひとことは中央の塊に寄せる（本体 #1248）。SNS 行と写真列は左詰め（本体 #1413）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
 // 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
 // 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
@@ -308,11 +309,16 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           {achievements.map((line, index) => <li key={index} className="border-l-2 border-blue-400/60 pl-2 break-words text-slate-100">{line}</li>)}
         </ul>
       ) : null}
-      {(coach.sns_urls ?? []).length ? (
-        <div className="flex flex-wrap justify-center gap-1.5">
+      {/* SNS 行は左詰め（本体 #1413）。先頭に運営が設定した証拠リンク（「公式記録」ピル）を出す。
+          証拠リンクだけのコーチ（sns_urls が空）でも行を出す。 */}
+      {(coach.sns_urls ?? []).length || coach.proof_url ? (
+        <div data-testid="coach-sns-row" className="flex flex-wrap justify-start gap-1.5">
+          {coach.proof_url ? <CoachProofEntry href={coach.proof_url} /> : null}
           {(coach.sns_urls ?? []).map((entry) => <CoachSnsEntry key={entry} value={entry} />)}
         </div>
       ) : null}
+      {/* SNS 行の直下の写真列（本体 #1413）：左端に証拠画像、続いてコーチが選んだ写真（最大4枚）。どちらも無ければ出さない。 */}
+      <CoachPhotoStrip name={name || L("コーチ")} proofImageUrl={coach.proof_image_url} photoUrls={coach.profile_photo_urls} />
       {hitokoto ? <p className="whitespace-pre-wrap break-words text-center text-slate-100">{hitokoto}</p> : null}
     </section>
   );

@@ -433,6 +433,12 @@ export type CoachApplication = {
   pledge_version?: number | null;
   // 報酬の受け取り口座の登録が済み、受付やパーソナル指導の承諾ができるか。
   payouts_ready: boolean;
+  // コーチが選んだ写真（最大4枚、本体 #1413）。ID と URL は同じ並び。古い API では無い。
+  profile_photo_public_ids?: string[];
+  profile_photo_urls?: string[];
+  // 証拠リンク・証拠画像（本体 #1413）。運営だけが設定し、コーチ本人は読み取りのみ。未設定は空（管理一覧では null）。
+  proof_url?: string | null;
+  proof_image_url?: string;
 };
 
 // コーチへの報酬と、月ごとの送金。
@@ -1004,6 +1010,8 @@ export type AdminCoachApplication = Omit<CoachApplication, "status"> & {
   // 応募フォームの希望価格（円、本体 #1052）。未入力なら null。承認は価格申請の一覧で行う。
   desired_standard_price_yen?: number | null;
   desired_premium_price_yen?: number | null;
+  // 証拠画像の public_id（本体 #1413）。運営が現在の値を保ったまま保存し直すために返る。未設定は null。
+  proof_image_public_id?: string | null;
 };
 
 // 依頼する前に見られるコーチ一覧の1人。★はこれまでの全部。
@@ -1024,6 +1032,10 @@ export type PublicCoach = {
   years: number;
   sns_urls: string[];
   hitokoto: string;
+  // 特集ページの証拠リンク・証拠画像（運営のみ設定）とコーチが選んだ写真（最大4枚、本体 #1413）。未設定は空文字・空の配列。
+  proof_url?: string;
+  proof_image_url?: string;
+  profile_photo_urls?: string[];
   rating_count: number;
   rating_average: number;
   // 1回プランの受付状態と、一覧の国旗に使う国（ISO 3166-1 alpha-2、本体 #932）。
