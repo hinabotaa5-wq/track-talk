@@ -143,6 +143,7 @@ func (s pgStore) ConsumeRecovery(ctx context.Context, tokenHash string) (uuid.UU
 type server struct {
 	store       store
 	secret      []byte
+	jwtIssuer   string
 	externalURL string // ブラウザから見たこのサービスの URL(末尾 /auth/v1 まで含む)
 	serviceKey  string
 	seedEmail   string
@@ -208,10 +209,15 @@ func main() {
 		slog.Error("auth migrate", "err", err)
 		os.Exit(1)
 	}
+	var jwtIssuer string
+	if base := strings.TrimRight(os.Getenv("SUPABASE_URL"), "/"); base != "" {
+		jwtIssuer = base + "/auth/v1"
+	}
 	s := &server{
 		store:       pgStore{pool},
 		secret:      []byte(secret),
 		externalURL: strings.TrimRight(env("LOCALAUTH_EXTERNAL_URL", "http://localhost:9998/auth/v1"), "/"),
+		jwtIssuer:   jwtIssuer,
 		serviceKey:  os.Getenv("SUPABASE_SERVICE_ROLE_KEY"),
 		seedEmail:   strings.ToLower(strings.TrimSpace(os.Getenv("LOCALAUTH_SEED_EMAIL"))),
 		seedPass:    os.Getenv("LOCALAUTH_SEED_PASSWORD"),
@@ -379,27 +385,38 @@ func randomToken() (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-func (s *server) accessToken(u user) (string, int64, error) {
+func (s *server) accessToken(u user, recovery bool) (string, int64, error) {
 	now := time.Now()
 	exp := now.Add(time.Hour)
+	issuer := s.externalURL
+	if s.jwtIssuer != "" {
+		issuer = s.jwtIssuer
+	}
 	claims := jwt.MapClaims{
 		"sub":           u.ID.String(),
 		"email":         u.Email,
 		"session_id":    uuid.NewString(),
 		"aud":           "authenticated",
 		"role":          "authenticated",
-		"iss":           s.externalURL,
+		"iss":           issuer,
 		"iat":           now.Unix(),
 		"exp":           exp.Unix(),
 		"app_metadata":  map[string]any{"provider": "email", "providers": []string{"email"}},
 		"user_metadata": map[string]any{},
+	}
+	if recovery {
+		claims["amr"] = []map[string]any{{"method": "recovery", "timestamp": now.Unix()}}
 	}
 	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
 	return signed, exp.Unix(), err
 }
 
 func (s *server) session(ctx context.Context, u user) (map[string]any, error) {
-	access, exp, err := s.accessToken(u)
+	return s.sessionWithRecovery(ctx, u, false)
+}
+
+func (s *server) sessionWithRecovery(ctx context.Context, u user, recovery bool) (map[string]any, error) {
+	access, exp, err := s.accessToken(u, recovery)
 	if err != nil {
 		return nil, err
 	}
@@ -639,7 +656,7 @@ func (s *server) verify(w http.ResponseWriter, r *http.Request) {
 		authError(w, http.StatusBadRequest, "user_not_found", "ユーザーが見つかりません")
 		return
 	}
-	sess, err := s.session(r.Context(), u)
+	sess, err := s.sessionWithRecovery(r.Context(), u, true)
 	if err != nil {
 		authError(w, http.StatusInternalServerError, "unexpected_failure", "再設定に失敗しました")
 		return

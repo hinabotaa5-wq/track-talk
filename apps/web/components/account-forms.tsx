@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { authErrorMessage } from "@/lib/auth-errors";
+import { passwordAuthError, updatePassword } from "@/lib/password-auth-api";
 import { rememberNextPath } from "@/lib/safe-next";
 import { confirmCurrentPassword } from "@/lib/confirm-password";
 import { createClient } from "@/lib/supabase";
@@ -92,11 +93,10 @@ export function EmailSection({ email }: { email: string }) {
   );
 }
 
-export function PasswordSection({ email }: { email: string }) {
+export function PasswordSection() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
-  const captcha = useCaptcha();
   const form = useForm<z.infer<typeof changePasswordSchema>>({
     resolver: zodResolver(changePasswordSchema),
     defaultValues: { current: "", password: "", confirm: "" },
@@ -104,34 +104,27 @@ export function PasswordSection({ email }: { email: string }) {
 
   async function onSubmit(values: z.infer<typeof changePasswordSchema>) {
     const supabase = createClient();
-    if (!supabase || !captcha.ready || !acquire()) return;
+    if (!supabase || !acquire()) return;
     setError("");
     setMessage("");
     try {
-      // 変える前に、いまのパスワードで本人かどうかを確かめる。
-      const wrong = await confirmCurrentPassword(email, values.current, captcha.captchaToken);
-      if (wrong) {
-        setError(wrong);
-        return;
-      }
-      // Supabase の「Require current password when updating」が有効なときは、サーバーもいまのパスワードを確かめる。
-      // 漏洩済みパスワードは Supabase に送らずここで止める（本体 #429）。HIBP に届かなくても通す。
       if (await isPwnedPassword(values.password)) {
         setError(L(pwnedPasswordMessage));
         return;
       }
-      const { error: err } = await supabase.auth.updateUser({ password: values.password, current_password: values.current });
-      if (err) {
-        setError(authErrorMessage(err));
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        setError(L("ログインの有効期限が切れました。もう一度ログインしてください。"));
         return;
       }
+      await updatePassword(session.access_token, values.password, values.current);
       // 変えたら、他の端末のセッションは失効させる（防御監査 AUT-FULL-09）。
       await revokeOtherSessions(supabase);
       form.reset();
       setMessage(L("パスワードを変更しました。"));
+    } catch (error) {
+      setError(passwordAuthError(error));
     } finally {
-      // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
-      captcha.reset();
       release();
     }
   }
@@ -146,10 +139,9 @@ export function PasswordSection({ email }: { email: string }) {
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
         <Input type="password" autoComplete="new-password" placeholder={L("もう一度")} {...form.register("confirm")} />
         {form.formState.errors.confirm ? <p className="text-sm text-red-400">{form.formState.errors.confirm.message}</p> : null}
-        {captcha.widget}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         {message ? <p className="text-sm text-emerald-300">{message}</p> : null}
-        <Button type="submit" className="w-full" disabled={pending || !captcha.ready}>{L("変更する")}</Button>
+        <Button type="submit" className="w-full" disabled={pending}>{L("変更する")}</Button>
       </form>
     </section>
   );

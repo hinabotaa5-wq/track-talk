@@ -243,6 +243,7 @@ type RateLimiter struct {
 	writes    map[string][]time.Time
 	reports   map[string][]time.Time
 	inquiries map[string][]time.Time
+	signups   map[string][]time.Time
 	// lastSweep は、来なくなった IP の行を最後にまとめて消した時刻。
 	lastSweep time.Time
 }
@@ -253,13 +254,14 @@ func NewRateLimiter(v *auth.Verifier) *RateLimiter {
 		writes:    map[string][]time.Time{},
 		reports:   map[string][]time.Time{},
 		inquiries: map[string][]time.Time{},
+		signups:   map[string][]time.Time{},
 	}
 }
 
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Stripe の Webhook は Stripe のサーバーからまとめて届くので数えない（署名で確かめる）。
-		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || r.URL.Path == "/webhooks/stripe" {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || r.URL.Path == "/webhooks/stripe" || r.URL.Path == signupHookPath {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -267,6 +269,18 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 		now := time.Now()
 		l.mu.Lock()
 		l.sweep(now)
+		if r.URL.Path == signupPath {
+			l.signups[ip] = prune(l.signups[ip], now.Add(-time.Hour))
+			if len(l.signups[ip]) >= 60 {
+				l.mu.Unlock()
+				Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
+				return
+			}
+			l.signups[ip] = append(l.signups[ip], now)
+			l.mu.Unlock()
+			next.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/v1/reports") {
 			l.reports[ip] = prune(l.reports[ip], now.Add(-time.Hour))
 			if len(l.reports[ip]) >= 10 {
@@ -322,7 +336,7 @@ func (l *RateLimiter) sweep(now time.Time) {
 		return
 	}
 	l.lastSweep = now
-	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour} {
+	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour, &l.signups: time.Hour} {
 		for ip, times := range *m {
 			if times = prune(times, now.Add(-window)); len(times) == 0 {
 				delete(*m, ip)

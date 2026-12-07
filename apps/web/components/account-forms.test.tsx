@@ -5,14 +5,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   updateUser: vi.fn(),
+  updatePassword: vi.fn(),
+  confirmCurrentPassword: vi.fn(),
   signOut: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
-  createClient: () => ({ auth: { updateUser: h.updateUser, signOut: h.signOut } }),
+  createClient: () => ({ auth: {
+    updateUser: h.updateUser, signOut: h.signOut,
+    getSession: async () => ({ data: { session: { access_token: "tok" } } }),
+  } }),
 }));
 vi.mock("@/lib/confirm-password", () => ({
-  confirmCurrentPassword: async () => "",
+  confirmCurrentPassword: h.confirmCurrentPassword,
 }));
 vi.mock("@/lib/pwned-password", () => ({
   isPwnedPassword: async () => false,
@@ -23,6 +28,11 @@ vi.mock("@/components/auth-provider", () => ({
 }));
 vi.mock("./auth-captcha", () => ({
   useCaptcha: () => ({ required: false, token: "", ready: true, captchaToken: undefined, reset: () => {}, widget: null }),
+}));
+
+vi.mock("@/lib/password-auth-api", async (original) => ({
+  ...await original<typeof import("@/lib/password-auth-api")>(),
+  updatePassword: h.updatePassword,
 }));
 
 import { PasswordSection } from "./account-forms";
@@ -41,7 +51,7 @@ async function renderAndFill() {
   let root: Root | undefined;
   await act(async () => {
     root = createRoot(div);
-    root.render(<PasswordSection email="a@example.com" />);
+    root.render(<PasswordSection />);
   });
   const inputs = div.querySelectorAll("input[type='password']");
   await act(async () => {
@@ -69,17 +79,22 @@ async function renderAndFill() {
 
 describe("PasswordSection のパスワード変更（防御監査 AUT-FULL-09）", () => {
   beforeEach(() => {
+    h.updatePassword.mockReset();
     h.updateUser.mockReset();
+    h.confirmCurrentPassword.mockReset();
     h.signOut.mockReset();
     h.signOut.mockResolvedValue({ error: null });
   });
 
   it("変更が成功したら他のセッションを失効させる", async () => {
-    h.updateUser.mockResolvedValue({ error: null });
+    h.updatePassword.mockResolvedValue(undefined);
     const view = await renderAndFill();
     try {
       await view.submit();
-      expect(h.updateUser).toHaveBeenCalledTimes(1);
+      expect(h.updatePassword).toHaveBeenCalledTimes(1);
+      expect(h.updatePassword).toHaveBeenCalledWith("tok", "new-password-1", "current-password");
+      expect(h.updateUser).not.toHaveBeenCalled();
+      expect(h.confirmCurrentPassword).not.toHaveBeenCalled();
       expect(h.signOut).toHaveBeenCalledTimes(1);
       expect(h.signOut).toHaveBeenCalledWith({ scope: "others" });
       expect(view.div.textContent).toContain("パスワードを変更しました。");
@@ -89,11 +104,14 @@ describe("PasswordSection のパスワード変更（防御監査 AUT-FULL-09）
   });
 
   it("変更が失敗したら失効させず、エラー表示になる", async () => {
-    h.updateUser.mockResolvedValue({ error: { message: "weak password" } });
+    h.updatePassword.mockRejectedValue(new Error("upstream error"));
     const view = await renderAndFill();
     try {
       await view.submit();
-      expect(h.updateUser).toHaveBeenCalledTimes(1);
+      expect(h.updatePassword).toHaveBeenCalledTimes(1);
+      expect(h.updatePassword).toHaveBeenCalledWith("tok", "new-password-1", "current-password");
+      expect(h.updateUser).not.toHaveBeenCalled();
+      expect(h.confirmCurrentPassword).not.toHaveBeenCalled();
       expect(h.signOut).not.toHaveBeenCalled();
     } finally {
       await view.unmount();
@@ -101,7 +119,7 @@ describe("PasswordSection のパスワード変更（防御監査 AUT-FULL-09）
   });
 
   it("失効に失敗しても変更の成功表示は出る", async () => {
-    h.updateUser.mockResolvedValue({ error: null });
+    h.updatePassword.mockResolvedValue(undefined);
     h.signOut.mockResolvedValue({ error: { message: "network" } });
     const view = await renderAndFill();
     try {

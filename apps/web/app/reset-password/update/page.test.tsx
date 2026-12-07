@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   updateUser: vi.fn(),
+  updatePassword: vi.fn(),
+  recentRecovery: vi.fn(),
   signOut: vi.fn(),
 }));
 
@@ -19,12 +21,17 @@ vi.mock("@/lib/supabase", () => ({
   }),
 }));
 vi.mock("@/lib/password-recovery", () => ({
-  isRecentRecoverySession: () => true,
+  isRecentRecoverySession: h.recentRecovery,
   recoveryWindowSeconds: 3600,
 }));
 vi.mock("@/lib/pwned-password", () => ({
   isPwnedPassword: async () => false,
   pwnedPasswordMessage: "このパスワードは漏洩しています",
+}));
+
+vi.mock("@/lib/password-auth-api", async (original) => ({
+  ...await original<typeof import("@/lib/password-auth-api")>(),
+  updatePassword: h.updatePassword,
 }));
 
 import UpdatePasswordPage from "./page";
@@ -47,7 +54,7 @@ async function renderAndFill() {
   });
   await act(async () => {});
   const inputs = div.querySelectorAll("input[type='password']");
-  await act(async () => {
+  if (inputs.length) await act(async () => {
     setValue(inputs[0] as HTMLInputElement, "new-password-1");
     setValue(inputs[1] as HTMLInputElement, "new-password-1");
   });
@@ -71,17 +78,20 @@ async function renderAndFill() {
 
 describe("パスワード再設定ページ（防御監査 AUT-FULL-09）", () => {
   beforeEach(() => {
+    h.recentRecovery.mockReset().mockReturnValue(true);
+    h.updatePassword.mockReset();
     h.updateUser.mockReset();
     h.signOut.mockReset();
     h.signOut.mockResolvedValue({ error: null });
   });
 
   it("再設定が成功したら他のセッションを失効させる", async () => {
-    h.updateUser.mockResolvedValue({ error: null });
+    h.updatePassword.mockResolvedValue(undefined);
     const view = await renderAndFill();
     try {
       await view.submit();
-      expect(h.updateUser).toHaveBeenCalledTimes(1);
+      expect(h.updatePassword).toHaveBeenCalledWith("tok", "new-password-1");
+      expect(h.updateUser).not.toHaveBeenCalled();
       expect(h.signOut).toHaveBeenCalledTimes(1);
       expect(h.signOut).toHaveBeenCalledWith({ scope: "others" });
       expect(view.div.textContent).toContain("パスワードを変更しました。");
@@ -91,14 +101,27 @@ describe("パスワード再設定ページ（防御監査 AUT-FULL-09）", () =
   });
 
   it("再設定が失敗したら失効させない", async () => {
-    h.updateUser.mockResolvedValue({ error: { message: "weak password" } });
+    h.updatePassword.mockRejectedValue(new Error("upstream error"));
     const view = await renderAndFill();
     try {
       await view.submit();
-      expect(h.updateUser).toHaveBeenCalledTimes(1);
+      expect(h.updatePassword).toHaveBeenCalledWith("tok", "new-password-1");
+      expect(h.updateUser).not.toHaveBeenCalled();
       expect(h.signOut).not.toHaveBeenCalled();
     } finally {
       await view.unmount();
     }
   });
+  it("再設定用のセッションが無ければ期限切れを表示する", async () => {
+    h.recentRecovery.mockReturnValue(false);
+    const view = await renderAndFill();
+    try {
+      expect(view.div.querySelector("form")).toBeNull();
+      expect(view.div.textContent).toContain("有効期限が切れた");
+      expect(h.updatePassword).not.toHaveBeenCalled();
+    } finally {
+      await view.unmount();
+    }
+  });
+
 });

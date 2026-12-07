@@ -43,6 +43,7 @@ services:
       # API と同じ鍵で JWT に署名する(ローカル専用の値。本番の鍵は使わない)
       SUPABASE_JWT_SECRET: local-dev-jwt-secret-change-me-not-for-production
       SUPABASE_SERVICE_ROLE_KEY: local-service-role-key
+      SUPABASE_URL: http://auth:9999
       LOCALAUTH_EXTERNAL_URL: http://localhost:9998/auth/v1
       # デモユーザー。アプリ DB のサンプル投稿(local_demo.sql)の投稿者と ID を合わせる
       LOCALAUTH_SEED_EMAIL: demo@tracktalk.local
@@ -67,6 +68,9 @@ services:
       DATABASE_URL: postgres://tracktalk:tracktalk@preview-db:5432/tracktalk?sslmode=disable
       SUPABASE_JWT_SECRET: local-dev-jwt-secret-change-me-not-for-production
       SUPABASE_SERVICE_ROLE_KEY: local-service-role-key
+      SUPABASE_URL: http://auth:9999
+      SUPABASE_ANON_KEY: local-anon-key
+      SIGNUP_PROOF_SECRET: preview-only-signup-proof
       CORS_ORIGINS: http://localhost:3000
       # サンプル動画(apps/web/public/samples/)を再生するためのローカル専用 URL
       LOCAL_MEDIA_BASE_URL: http://localhost:3000/samples
