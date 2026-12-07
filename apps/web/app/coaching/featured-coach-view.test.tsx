@@ -556,6 +556,74 @@ it("W4：特集1人ではスライドもドットも出さない（従来の表�
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎");
 });
 
+const arrow = (label: string) => container.querySelector<HTMLButtonElement>(`[data-testid="featured-slides"] button[aria-label="${label}"]`);
+const prevArrow = () => arrow("前のコーチを表示");
+const nextArrow = () => arrow("次のコーチを表示");
+
+it("本体 #1389 T1：特集2人では前へ／次へボタンを出し、1人目では前へだけ押せない", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(prevArrow()).not.toBeNull();
+  expect(nextArrow()).not.toBeNull();
+  expect(prevArrow()?.type).toBe("button");
+  expect(nextArrow()?.type).toBe("button");
+  expect(prevArrow()?.disabled).toBe(true);
+  expect(nextArrow()?.disabled).toBe(false);
+  // ドット列の左に前へ、右に次へ（ドット列の外側）。
+  const dotsRow = container.querySelector('[data-testid="featured-dots"]');
+  expect(dotsRow?.contains(prevArrow())).toBe(false);
+  expect(before(prevArrow(), dotsRow)).toBe(true);
+  expect(before(dotsRow, nextArrow())).toBe(true);
+  expect(dots()).toHaveLength(2);
+});
+
+it("本体 #1389 T2・T3：次へで2人目に切り替わり（ドット・CTA も連動）、前へで1人目に戻る", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  await act(async () => nextArrow()!.click());
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  expect(currentDot()).toBe(1);
+  expect(prevArrow()?.disabled).toBe(false);
+  expect(nextArrow()?.disabled).toBe(true);
+  // 2人目は受付停止中・¥1,500。固定 CTA は2人目に従う。
+  expect(link("スタンダード")).toBeUndefined();
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+  await act(async () => prevArrow()!.click());
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  expect(currentDot()).toBe(0);
+  expect(prevArrow()?.disabled).toBe(true);
+  expect(nextArrow()?.disabled).toBe(false);
+  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(apiFetch).toHaveBeenCalledTimes(2);
+});
+
+it("本体 #1389 T4：特集1人では前へ／次へボタンを出さない", async () => {
+  await render();
+  expect(container.querySelector('button[aria-label="前のコーチを表示"]')).toBeNull();
+  expect(container.querySelector('button[aria-label="次のコーチを表示"]')).toBeNull();
+});
+
+it("本体 #1389 T5：前へ／次へボタンはスマホ幅で出さず PC 幅（md）だけに出す", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  for (const button of [prevArrow(), nextArrow()]) {
+    const classes = button?.className.split(/\s+/) ?? [];
+    expect(classes).toContain("hidden");
+    expect(classes).toContain("md:inline-flex");
+    expect(button?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
+});
+
+it("本体 #1389：英語表示では前へ／次へボタンのラベルを英語で出す", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  mockTwo(() => ({ ...second }));
+  await renderIDs(twoIDs);
+  expect(arrow("Show previous coach")).not.toBeNull();
+  expect(arrow("Show next coach")).not.toBeNull();
+});
+
 it("W5：2人目が非公開（404）ならスライドから外し、1人だけの表示にする（エラーにしない）", async () => {
   const { ApiRequestError } = await import("@/lib/api");
   mockTwo(() => { throw new ApiRequestError(404, { error: { code: "coach_not_public", message: "x" } }); });
