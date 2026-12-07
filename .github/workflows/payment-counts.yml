@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   update:
+    environment: Production
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

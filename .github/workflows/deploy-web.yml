@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   deploy:
+    environment: Production
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
