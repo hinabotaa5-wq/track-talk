@@ -102,6 +102,11 @@ jobs:
       - name: Install
         working-directory: apps/web
         run: npm ci
+      - name: Dependency audit (report only)
+        # 脆弱性検査は可視化のみ（防御監査 INF-FULL-06）。検出時は運営者が見て判断する。ゲート化は別途判断。
+        working-directory: apps/web
+        run: npm audit --audit-level=high
+        continue-on-error: true
       - name: Lint
         working-directory: apps/web
         run: npm run lint

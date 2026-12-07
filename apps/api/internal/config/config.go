@@ -231,12 +231,11 @@ func Load() (Config, error) {
 	if cfg.JWTSecret == "" && cfg.SupabaseURL == "" {
 		return Config{}, fmt.Errorf("SUPABASE_JWT_SECRET or SUPABASE_URL is required")
 	}
-	origins := env("CORS_ORIGINS", "http://localhost:3000")
-	for _, o := range strings.Split(origins, ",") {
-		if v := strings.TrimSpace(o); v != "" {
-			cfg.CORSOrigins = append(cfg.CORSOrigins, v)
-		}
+	origins, err := parseCORSOrigins(env("CORS_ORIGINS", "http://localhost:3000"))
+	if err != nil {
+		return Config{}, err
 	}
+	cfg.CORSOrigins = origins
 	if cfg.WebBaseURL == "" && len(cfg.CORSOrigins) > 0 {
 		cfg.WebBaseURL = strings.TrimRight(cfg.CORSOrigins[0], "/")
 	}
@@ -255,6 +254,28 @@ func (c Config) StripeMode() string {
 		return "live"
 	}
 	return "test"
+}
+
+// parseCORSOrigins は CORS_ORIGINS（カンマ区切り）を検証して origin の列にする（防御監査 INF-FULL-29）。
+// `*` や http(s) でない値を起動時に止める。`*` を通すと、資格情報つきの跨ぎ通信を
+// 全サイトに開く設定ミスに気づけなくなるため。値そのものの解釈（末尾スラッシュ等）は変えない。
+func parseCORSOrigins(raw string) ([]string, error) {
+	var out []string
+	for _, o := range strings.Split(raw, ",") {
+		v := strings.TrimSpace(o)
+		if v == "" {
+			continue
+		}
+		if strings.Contains(v, "*") {
+			return nil, fmt.Errorf("CORS_ORIGINS must not contain '*': %q", v)
+		}
+		u, err := url.Parse(v)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return nil, fmt.Errorf("CORS_ORIGINS entries must be http(s) origins: %q", v)
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }
 
 // ValidateStripe は、Stripe の設定の取り違えを起動のときに止める。鍵だけ入れて Webhook の鍵を入れ忘れると、
