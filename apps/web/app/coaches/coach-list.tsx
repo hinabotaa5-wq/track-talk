@@ -8,7 +8,7 @@ import { apiFetch } from "@/lib/api";
 import { rememberCoachDetailPreview } from "@/lib/coach-detail-preview";
 import { formatDisplayPrice } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
-import { coachDisplayText, coachIdentityVerified, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerified, coachKanaReading, countryFlagEmoji } from "@/lib/coach-display";
 import type { PublicCoach } from "@/lib/types";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -61,6 +61,7 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
             const price = coachPrice(c);
             const displayName = coachDisplayText(c.nickname, c.nickname_en);
             const flag = countryFlagEmoji(c.country_code);
+            const kana = coachKanaReading(c.nickname);
             return (
             <li id={`coach-${c.id}`} key={c.id} className="min-w-0">
               <Link href={`/coaches/${encodeURIComponent(c.id)}`} onNavigate={() => rememberCoachDetailPreview(c, result.fetchedAt)} className="app-card flex h-full flex-col items-center gap-3 border border-transparent p-4 text-center text-sm transition-all hover:border-blue-400/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-400">
@@ -70,6 +71,8 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
                     {flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}
                     {displayName ?? L("名前なし")}
                   </p>
+                  {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。 */}
+                  {kana ? <p data-testid="coach-kana" className="text-xs text-slate-300">{kana}</p> : null}
                   <p className="text-xs text-slate-200">{c.events.map((e) => coachEventLabels[e]).join(L("、"))}</p>
                   {/* 1回プランの受付状態（本体 #932）。受付停止中も一覧から外さず、表示だけで区別する。 */}
                   <p className={`text-xs font-bold ${c.on_duty ? "text-blue-400" : "text-red-400"}`}>{c.on_duty ? L("受付中") : L("受付停止中")}</p>

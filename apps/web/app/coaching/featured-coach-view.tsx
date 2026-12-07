@@ -8,7 +8,7 @@ import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { loadFeaturedCoachDetails } from "@/lib/featured-coaches";
-import { coachDisplayText, coachIdentityVerifiedText, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayText, coachIdentityVerifiedText, coachKanaReading, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { fixedOfferTitles } from "@/lib/coach-offer";
@@ -278,6 +278,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 // 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
   const name = coachDisplayText(coach.nickname, coach.nickname_en);
+  const kana = coachKanaReading(coach.nickname);
   const flag = countryFlagEmoji(coach.country_code);
   const records = recordChips(coachRecordPillText(coach));
   const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
@@ -290,6 +291,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
         <CoachAvatar url={coach.photo_url} name={name} size={112} />
         <div data-testid="featured-profile-side" className="min-w-0 flex-1 space-y-1.5 break-words">
           <h2 id={headingID} className="text-2xl font-bold">{flag ? <span aria-hidden="true" data-testid="coach-flag">{flag} </span> : null}{name || L("名前なし")}</h2>
+          {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。無いときは何も描かない。 */}
+          {kana ? <p data-testid="coach-kana" className="text-xs text-slate-300">{kana}</p> : null}
           {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
             {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
           </ul> : null}
