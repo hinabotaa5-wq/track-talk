@@ -68,4 +68,8 @@ describe("headers", () => {
       expect(entry?.headers.find((h) => h.key === "Netlify-CDN-Cache-Control")?.value).toBe("public, durable, max-age=300, stale-while-revalidate=3600");
     }
   });
+
+  it("x-powered-by ヘッダーを出さない", () => {
+    expect(nextConfig.poweredByHeader).toBe(false);
+  });
 });
