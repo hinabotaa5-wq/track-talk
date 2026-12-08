@@ -1,0 +1,68 @@
+package httpx_test
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/httpx"
+)
+
+// 運営の書き込みのうち、URL に対象の ID を持たないルート（本体 #1420 OBS-1）。
+// source=request の後追い記録では対象（target_type/target_id）が NULL になるので、
+// 作成系などは source=handler で対象つきに記録し、残すものは理由つきでここに並べる。
+// ルートを足し引きしたらこの表も直す（直さないとこのテストが落ちる）。
+var adminWriteRoutesWithoutTarget = map[string]string{
+	// source=handler で対象つきに記録するもの（本体 #1420）。
+	"POST /v1/admin/coaching/invite-codes":   "handler: coach_invite（作ったコード）",
+	"POST /v1/admin/coaching/demo-codes":     "handler: demo_code（作ったコード）",
+	"POST /v1/admin/products":                "handler: product（作った商品の ID）",
+	"POST /v1/admin/announcements":           "handler: announcement（本文の id）",
+	"POST /v1/admin/coaching/retention-hold": "handler: review_request / coaching_contract（本文の id）",
+	// source=request のまま、対象 NULL で残すもの。
+	"PUT /v1/admin/meet-sessions":                       "request: 大会の日程表を丸ごと置き換える一括操作で、対象が1件に決まらない",
+	"PUT /v1/admin/meet-resources":                      "request: 大会の資料一覧を丸ごと置き換える一括操作で、対象が1件に決まらない",
+	"POST /v1/admin/coach-profile-translations/backfill": "request: 未翻訳分をまとめて翻訳する一括処理で、対象が1件に決まらない",
+	"POST /v1/admin/post-translations/backfill":          "request: 同上（投稿の翻訳）",
+	"POST /v1/admin/coaching-translations/backfill":      "request: 同上（コーチングの翻訳）",
+	"POST /v1/admin/announcements/test":                 "request: 運営者自身にだけ届く試し送信で、作るものの記録は要らない",
+	"POST /v1/admin/coaching/payouts/run":               "request: 送金対象をまとめて処理する一括操作で、外部への送金は巻き戻せない（送金ごとの記録は coach_payouts）",
+}
+
+func TestAdminWriteRoutesWithoutTargetAreListed(t *testing.T) {
+	h := httpx.New(config.Config{}, nil, nil)
+	routes, ok := h.(chi.Routes)
+	if !ok {
+		t.Fatalf("handler is %T, not chi.Routes", h)
+	}
+	var got []string
+	err := chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+			return nil
+		}
+		if !strings.Contains(route, "/admin/") || strings.Contains(route, "{") {
+			return nil
+		}
+		got = append(got, method+" "+route)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(got)
+	var want []string
+	for k := range adminWriteRoutesWithoutTarget {
+		want = append(want, k)
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("URL に対象の ID を持たない運営の書き込みルートが表と違う\n got: %q\nwant: %q", got, want)
+	}
+	if len(got) != 12 {
+		t.Fatalf("routes %d", len(got))
+	}
+}

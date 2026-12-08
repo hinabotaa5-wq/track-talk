@@ -278,7 +278,8 @@ type createProductReq struct {
 }
 
 func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	var req createProductReq
@@ -310,7 +311,7 @@ func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, fields)
 		return
 	}
-	id, err := s.q.CreateProduct(r.Context(), db.CreateProductParams{
+	id, err := s.createProductTx(r, admin.ID, db.CreateProductParams{
 		ID:         uuid.New(),
 		Kind:       req.Kind,
 		Brand:      req.Brand,
@@ -474,4 +475,28 @@ func (s *Server) hideProductReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// createProductTx は、商品の作成と運営の履歴（source=handler、対象は作った商品の ID）を
+// 1つのトランザクションで行う（本体 #1420）。履歴が書けなければ商品も作らない。
+func (s *Server) createProductTx(r *http.Request, actor uuid.UUID, arg db.CreateProductParams) (uuid.UUID, error) {
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	id, err := q.CreateProduct(ctx, arg)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	after := map[string]any{"kind": arg.Kind, "brand": arg.Brand, "name": arg.Name, "product_url": arg.ProductUrl}
+	if err := recordAdminAction(ctx, q, r, actor, "product.create", "product", id, nil, after); err != nil {
+		return uuid.Nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
 }

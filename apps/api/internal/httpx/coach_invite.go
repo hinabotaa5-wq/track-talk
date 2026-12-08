@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -137,7 +138,7 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 			Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
 			return
 		}
-		invite, err := s.q.CreateCoachInvite(r.Context(), db.CreateCoachInviteParams{
+		invite, err := s.createCoachInviteTx(r, admin.ID, db.CreateCoachInviteParams{
 			Code: code, Label: req.Label, Name: req.Name, Events: events, BestRecord: req.BestRecord,
 			BestRecordDisplay: req.displayMode,
 			Achievements:      req.Achievements, Years: int16(*req.Years), SnsUrls: sns, Hitokoto: hitokoto,
@@ -156,6 +157,42 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
+}
+
+// createCoachInviteTx は、招待コードの作成と運営の履歴（source=handler、対象は作ったコード）を
+// 1つのトランザクションで行う（本体 #1420）。履歴が書けなければコードも作らない。
+// コードの重なり（23505）はトランザクションごと捨てて、呼び出し側が別のコードで作り直す。
+func (s *Server) createCoachInviteTx(r *http.Request, actor uuid.UUID, arg db.CreateCoachInviteParams) (db.CoachInviteCode, error) {
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.CoachInviteCode{}, err
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	invite, err := q.CreateCoachInvite(ctx, arg)
+	if err != nil {
+		return db.CoachInviteCode{}, err
+	}
+	if err := recordAdminActionKey(ctx, q, r, actor, "coach_invite.create", "coach_invite", invite.Code, nil, coachInviteAuditState(invite)); err != nil {
+		return db.CoachInviteCode{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return db.CoachInviteCode{}, err
+	}
+	return invite, nil
+}
+
+// coachInviteAuditState は、招待コードの履歴に残す形。名前・記録・自己紹介などの文面と写真は残さない
+// （本文を履歴に複製しない設計。中身は coach_invite_codes の行で引ける）。
+func coachInviteAuditState(i db.CoachInviteCode) map[string]any {
+	return map[string]any{
+		"code":                       i.Code,
+		"country_code":               i.CountryCode,
+		"desired_standard_price_yen": i.DesiredStandardPriceYen,
+		"desired_premium_price_yen":  i.DesiredPremiumPriceYen,
+		"created_at":                 i.CreatedAt,
+	}
 }
 
 func (s *Server) listCoachInvites(w http.ResponseWriter, r *http.Request) {

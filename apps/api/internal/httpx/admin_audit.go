@@ -26,6 +26,16 @@ import (
 // どちらで記録するかは「その要求で requireAdmin が通ったか」で決まり、ルートの一覧を別に持たない。
 // 新しい運営の書き込みハンドラを足しても、requireAdmin を使う限り source=request で必ず残る。
 // リクエスト本文は残さない（お知らせ本文・問い合わせの回答などの文面や個人情報を履歴に複製しないため）。
+//
+// URL に対象の ID を持たない作成系（招待コード発行・デモコード発行・商品作成・お知らせ送信）と、
+// 対象を本文で受ける保全ホールドは、source=request では対象が NULL になり何を作ったか分からないため、
+// source=handler で作成した行の ID を対象にして記録する（本体 #1420 OBS-1）。
+// source=request のまま残すルート（対象が1件に決まらない一括操作など）は admin_audit_routes_test.go に列挙する。
+
+// adminActionNotRecordedLog は、source=request の履歴が書けなかったときの ERROR ログのメッセージ。
+// Cloud Logging のログベースのアラートはこの文字列で拾う（本体 #1420 OBS-2、条件は docs/admin-actions.md）。
+// 文字列を変えるときは、アラートの条件も同時に変えること。
+const adminActionNotRecordedLog = "admin action not recorded"
 
 type adminAuditKey struct{}
 
@@ -77,7 +87,7 @@ func (s *Server) adminAudit(next http.Handler) http.Handler {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 		defer cancel()
 		if err := s.q.InsertAdminAction(ctx, arg); err != nil {
-			slog.Error("admin action not recorded",
+			slog.Error(adminActionNotRecordedLog,
 				"err", err,
 				"actor_id", arg.ActorID.String(),
 				"action", arg.Action,
@@ -146,8 +156,13 @@ func mustAuditJSON(v any) []byte {
 // recordAdminAction は、ハンドラが操作と同じトランザクション（q）で履歴を1件書く（source=handler）。
 // 失敗したら呼び出し側で操作ごとロールバックする。書けたら adminAudit の後追い記録は付けない。
 func recordAdminAction(ctx context.Context, q *db.Queries, r *http.Request, actor uuid.UUID, action, targetType string, targetID uuid.UUID, before, after any) error {
+	return recordAdminActionKey(ctx, q, r, actor, action, targetType, targetID.String(), before, after)
+}
+
+// recordAdminActionKey は recordAdminAction の、対象の ID が UUID でないもの（招待コード・デモコードのコード）用。
+func recordAdminActionKey(ctx context.Context, q *db.Queries, r *http.Request, actor uuid.UUID, action, targetType, targetID string, before, after any) error {
 	_, params := routeOf(r)
-	typ, id := targetType, targetID.String()
+	typ, id := targetType, targetID
 	arg := db.InsertAdminActionParams{
 		ID:         uuid.New(),
 		ActorID:    actor,
