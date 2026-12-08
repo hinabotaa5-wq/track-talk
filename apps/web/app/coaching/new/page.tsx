@@ -691,7 +691,7 @@ function StandardRequestPage() {
           )}
           {estimate ? (
             <p className="text-sm text-slate-100">
-              {L("申し込みが確定してから24時間以内に回答が来ます。")}
+              {L("申し込みが確定してから48時間以内に回答が来ます。")}
             </p>
           ) : null}
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}

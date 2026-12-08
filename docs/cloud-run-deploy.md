@@ -83,7 +83,7 @@ gcloud run services describe track-talk-api --region asia-northeast1 \
 
 ## フォーム添削の tick
 
-フォーム添削の24時間の期限切れ・残り12時間と4時間のリマインドは、Cloud Scheduler が1分ごとに API を呼んで処理します。setup.sh のあと、Cloud Shell で一度だけ流します。
+フォーム添削の48時間の期限切れ・残り24時間と4時間のリマインドは、Cloud Scheduler が1分ごとに API を呼んで処理します。setup.sh のあと、Cloud Shell で一度だけ流します。
 
 ```bash
 PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/coaching-tick.sh

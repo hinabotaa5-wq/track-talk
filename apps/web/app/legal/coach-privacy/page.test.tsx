@@ -26,15 +26,15 @@ it("プライバシーポリシー：翻訳と Wise を委託先に加え、改�
   expect(html).toContain("個人を特定できない形にして、翻訳の用語集と指示文の改善に使います");
   expect(html).toContain("ケガや体調についての情報は使いません");
   expect(html).toContain("やりとりを自動で集めることはしません");
-  expect(html).toContain("Wise Payments Japan（日本）: 海外コーチへの委託費の送金。海外コーチとのやりとりを始めるまで使いません");
-  expect(html).toContain("海外コーチとのやりとりの翻訳（第3条）。送った内容は、AI の学習には使われません。海外コーチとのやりとりを始めるまで使いません");
+  expect(html).toContain("Wise Payments Japan（日本）: 海外コーチへの委託費の送金");
+  expect(html).toContain("海外コーチとのやりとりの翻訳（第3条）。送った内容は、AI の学習には使われません");
   expect(html).toContain('href="/legal/coach-privacy"');
 });
 
 it("プライバシーポリシー：スタンダードは提供中、継続プランは提供していない、海外コーチとのやりとりは未開始と読め、Stripe に開始前の断りがない", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   // 本体 #1007 C5-2：冒頭の現況文。継続プランは休眠（提供していない）。
-  expect(html).toContain("オンラインコーチングのうち、スタンダード（単発・チケット）は提供しています。継続プランは提供していません。海外コーチとのやりとり（翻訳と委託費の送金）は、まだ始めていません。");
+  expect(html).toContain("オンラインコーチングのうち、スタンダード（単発）とプレミアムは提供しています。チケットは販売を終了し、提供していません。継続プランは提供していません。海外コーチとのやりとり（翻訳と委託費の送金）は、始めています。");
   expect(html).not.toContain("継続プランは準備中です");
   expect(html).not.toContain("準備中のオンラインコーチング");
   expect(html).not.toContain("購入は受け付けていません");

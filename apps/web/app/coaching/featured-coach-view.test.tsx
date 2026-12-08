@@ -75,8 +75,8 @@ const about = () => container.querySelector('section[aria-labelledby="featured-a
 const lead = () => container.querySelector('[data-testid="featured-lead"]');
 const leadLines = () => Array.from(lead()?.children ?? []).map((el) => el.textContent);
 // 流れ（本体 #1247）：統一したステップ節がちょうど1組あり、プラン別の節・プラン名の小見出しは無い。
-const unifiedStepsJa = ["動画と質問内容を送る", "コーチが見て回答", "24時間以内に返却"];
-const unifiedStepsEn = ["Send a video and your questions", "The coach reviews and replies", "Returned within 24 hours"];
+const unifiedStepsJa = ["動画と質問内容を送る", "コーチが見て回答", "48時間以内に返却"];
+const unifiedStepsEn = ["Send a video and your questions", "The coach reviews and replies", "Returned within 48 hours"];
 const steps = () => container.querySelector('[data-testid="featured-steps"]');
 const expectUnifiedSteps = (texts: readonly string[] = unifiedStepsJa) => {
   expect(container.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);

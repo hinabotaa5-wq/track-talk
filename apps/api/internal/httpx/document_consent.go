@@ -17,10 +17,11 @@ import (
 // terms-2026-12-05・guidelines-2026-12-05・privacy-2026-12-05: 本体 #1218（コーチ登録の招待制に合わせ、利用規約 第5条・プライバシーポリシー・ガイドラインのコーチ応募の文言を改める）。privacy は本体 #1206（メニューコンテストの廃止に伴い、利用内容と退会時の削除項目の記載を改める）も同版に含む。
 // privacy-2026-12-05b: 本体 #1205（ニックネームを常に非公開にし、収集項目からニックネームの公開設定を外し、公開範囲の記載を「ニックネームは投稿には表示しません」に改める）。同日の privacy-2026-12-05 が公開済みのため、枝番で改める。
 // privacy-2026-12-07: 本体 #1358（マイナンバーの取り扱いを外部委託の形に改める）。
+// terms-2026-12-08・privacy-2026-12-08: 本体 #1438（スタンダード／プレミアムの回答期限を48時間に変更し、チケット・海外コーチ・保持期間の記述を実態に合わせる）。
 const (
-	termsDocumentVersion      = "terms-2026-12-05"
+	termsDocumentVersion      = "terms-2026-12-08"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-07"
+	privacyDocumentVersion    = "privacy-2026-12-08"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

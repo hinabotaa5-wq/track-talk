@@ -88,7 +88,7 @@ const hubWords = ["利用中の方", "コーチを選んで動画を送る", "�
 it("メタ説明は特集側の文言に統一し、旧ハブ前提（準備中・コーチ募集）は書かない（本体 #1193）", () => {
   expect(metadata.description).not.toContain("準備中");
   expect(metadata.description).not.toContain("募集");
-  expect(metadata.description).toBe("トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを24時間以内に返します。");
+  expect(metadata.description).toBe("トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。");
 });
 
 it("メタ説明は回答の固定4項目（良い点・直す点・おすすめのドリル・コーチなら明日から何をするか）を全て含む（本体 #1095）", () => {

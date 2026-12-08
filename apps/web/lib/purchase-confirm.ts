@@ -80,7 +80,7 @@ export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, q
         ? L("{fileName}（{size}）", { fileName: videoFileName, size: formatVideoSize(videoFileSizeBytes ?? 0) })
         : L("なし"),
     },
-    { label: L("回答期限"), value: L("申し込みが確定してから24時間以内に回答が来ます（再提出時は再提出から24時間以内）") },
+    { label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答が来ます（再提出時は再提出から48時間以内）") },
   ];
   if (method === "tickets") {
     const expiry = nextExpiry ? formatDateTime(nextExpiry.expires_at) : L("期限なし（以前に購入した分）");
