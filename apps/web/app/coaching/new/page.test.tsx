@@ -1663,19 +1663,18 @@ it("クーポンを持っている人にはクーポンの選択肢を出し、�
 });
 
 // 本体 #1085 T4：英語表示では単価と内訳の金額をドルだけ（¥160=$1）で出す。各金額は独立に換算するので1セント差が出るのは仕様。
-it("英語表示では単価・クーポンの選択肢・内訳をドルで出す（$6.25 − $3.13 ＝ $3.13、#1085 T4・T9）", async () => {
+// ただしクーポンの額面は #1435 後半（運営者決定 2026-12-08）で換算の対象外になり、英語でも ¥500 で出す。
+it("英語表示では単価・内訳をドルで出し、クーポン額面は円で出す（$6.25 − ¥500 ＝ $3.13、#1085 T4・#1435）", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await renderCoupons("", 2);
   const unit = [...container.querySelectorAll("button")].find((b) => b.textContent === "$6.25 / review");
   expect(unit).toBeDefined();
-  // 補足2 T9：支払い方法のクーポン選択肢も、額面（¥500）をドルに換算して出す。残数は保持数のまま。
-  const couponChip = [...container.querySelectorAll("button")].find((b) => b.textContent === "$3.13 coupon (2 left)");
+  // 補足2 T9 のドル換算は #1435 後半で置き換え：支払い方法のクーポン選択肢は、額面（¥500）を円のまま出す。残数は保持数のまま。
+  const couponChip = [...container.querySelectorAll("button")].find((b) => b.textContent === "¥500 coupon (2 left)");
   expect(couponChip?.getAttribute("aria-pressed")).toBe("true");
-  const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "Payment method");
-  expect(payment?.querySelector(".flex")?.textContent).not.toContain("¥");
   const breakdown = container.querySelector('[aria-label="Coupon breakdown"]');
-  expect(breakdown?.textContent).toContain("Price $6.25 − coupon $3.13 = you pay $3.13");
+  expect(breakdown?.textContent).toContain("Price $6.25 − coupon ¥500 = you pay $3.13");
   expect(breakdown?.textContent).not.toContain("円");
   expect(container.textContent).not.toContain("1,000");
 });

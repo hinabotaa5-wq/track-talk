@@ -324,8 +324,8 @@ it("英語表示ではプレミアムのクーポン額もドル換算で出す�
       throw new Error(`unexpected ${path}`);
     });
     await render();
-    expect(container.textContent).toContain("$3.13 coupon (2 left)");
-    expect(container.textContent).not.toContain("¥500 coupon");
+    expect(container.textContent).toContain("¥500 coupon (2 left)");
+    expect(container.textContent).not.toContain("$3.13 coupon");
   } finally {
     setActiveLocale("ja");
   }
