@@ -266,6 +266,8 @@ gcloud run jobs execute track-talk-payment-counts --region asia-northeast1 --wai
 
 新しい migration を本番に当てたあとは、`counts.py` の `EXPECTED_MIGRATION` を同じ版に上げ、イメージを作り直してジョブのイメージを差し替えます。差し替えるまでは終了コード2で止まります。
 
+migration 000219 のバッチでは、db-migrate → API → Web の順に反映します。payment-counts は `EXPECTED_MIGRATION = 219` でビルドした新しいタグに差し替え、旧タグ `20261111-1d603eb` を入力に使わず、新しいタグ指定で再実行します。
+
 ```bash
 gcloud run jobs update track-talk-payment-counts --region asia-northeast1 \
   --image asia-northeast1-docker.pkg.dev/<プロジェクトID>/track-talk/payment-counts:<日付-版>
