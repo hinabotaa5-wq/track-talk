@@ -178,7 +178,10 @@ it("見出し文は枠なしで「フォームや練習内容を／診断して�
   const el = lead();
   // A2：枠なし。app-card・p-4・border を付けない。幅は内容にフィットさせるので flex-1 は付けない。
   const classes = (el?.className ?? "").split(/\s+/);
-  expect(classes).toEqual(expect.arrayContaining(["min-w-0", "text-base", "font-bold"]));
+  // 本体 #1415：文字は 20px（text-xl）。16px（text-base）・18px（text-lg）・任意値・行間の個別指定は使わない。
+  expect(classes).toEqual(expect.arrayContaining(["min-w-0", "text-xl", "font-bold"]));
+  for (const c of ["text-base", "text-lg", "text-2xl"]) expect(classes).not.toContain(c);
+  expect(classes.filter((c) => /^text-\[|^leading-/.test(c))).toEqual([]);
   expect(classes).not.toContain("flex-1");
   expect(classes).not.toContain("app-card");
   expect(classes).not.toContain("p-4");
@@ -215,6 +218,10 @@ it("見出し文は枠なしで「フォームや練習内容を／診断して�
   for (const line of Array.from(el?.children ?? [])) expect(line.className.split(/\s+/)).toContain("block");
   // B2：2行を連結した全文は現行と同一。
   expect(el?.textContent).toBe("フォームや練習内容を診断してもらおう！");
+  // 本体 #1415 T4：見出しの大きさ変更にステップ番号（1・2・3）を巻き込まない。番号は text-base のまま。
+  const stepNumbers = Array.from(steps()?.querySelectorAll(":scope > li > span:first-child") ?? []);
+  expect(stepNumbers.map((n) => n.textContent)).toEqual(["1", "2", "3"]);
+  for (const n of stepNumbers) expect(n.className.split(/\s+/)).toContain("text-base");
 });
 
 it("写真が未登録でも、プロフィールの左に頭文字の丸アバターを出す", async () => {
