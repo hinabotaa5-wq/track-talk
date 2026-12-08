@@ -141,6 +141,10 @@ jobs:
           result=$(psql "$DATABASE_URL" -Atc "SELECT r.status || '/' || p.status FROM review_requests r JOIN review_payments p ON p.request_id = r.id")
           echo "$result"
           [ "$result" = "in_review/authorized" ]
+      - name: Show error context
+        # 失敗時のページの様子（error-context.md）をログにも出す。アーティファクトを開けない環境からも原因を読めるようにする。
+        if: failure() && steps.key.outputs.run == 'true'
+        run: find apps/web/test-results -name error-context.md -exec cat {} \; || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.key.outputs.run == 'true'
         with:
