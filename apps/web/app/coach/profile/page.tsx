@@ -4,6 +4,7 @@ import { L } from "@/lib/i18n";
 import { useAuth } from "@/components/auth-provider";
 import { CoachGalleryForm, CoachPhotoForm } from "@/components/coach-photo";
 import { CoachSubpageShell } from "@/components/coach-subpage";
+import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -134,8 +135,7 @@ export default function CoachProfilePage() {
 
   if (loading || !session || coach === undefined) return <PageLoading screen label={L("読み込み中...")} />;
 
-  const fieldError = (key: string) =>
-    fieldErrors[key] ? <p className="text-sm text-red-400">{fieldErrors[key]}</p> : null;
+  const fieldError = (key: string) => <FormError message={fieldErrors[key]} />;
 
   return (
     <CoachSubpageShell title={L("プロフィール")}>
@@ -230,7 +230,7 @@ export default function CoachProfilePage() {
                   <p className="text-sm font-semibold text-green-300">{message}</p>
                 </div>
               ) : null}
-              {error ? <p className="text-sm text-red-400">{error}</p> : null}
+              <FormError message={error} />
               <Button type="submit" className="w-full" disabled={pending}>
                 {L("プロフィールを保存する")}
               </Button>
@@ -238,7 +238,7 @@ export default function CoachProfilePage() {
           ) : null}
         </>
       ) : (
-        <p className="text-sm text-red-400">{L("プロフィールを読み込めませんでした")}</p>
+        <FormError message={L("プロフィールを読み込めませんでした")} />
       )}
     </CoachSubpageShell>
   );

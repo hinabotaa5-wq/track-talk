@@ -3,6 +3,7 @@ import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/compo
 import { L } from "@/lib/i18n";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
+import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
@@ -468,7 +469,7 @@ function StandardRequestPage() {
     return <PageLoading screen label={L("読み込み中...")} />;
   }
   if (!me) {
-    return <p className="text-sm text-red-400">{loadError}</p>;
+    return <FormError message={loadError} />;
   }
 
   return (
@@ -627,7 +628,7 @@ function StandardRequestPage() {
             ))}
           </fieldset>
 
-          {error ? <p className="text-sm text-red-400">{error}</p> : null}
+          <FormError message={error} />
           {!estimate ? <p role="status" className="text-sm text-slate-300">{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
           {estimate?.payments || ticketsUsable || couponsUsable ? (
             <fieldset disabled={pending} className="space-y-2">

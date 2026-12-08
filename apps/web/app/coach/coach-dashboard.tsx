@@ -2,6 +2,7 @@
 
 import { CoachAvatar } from "@/components/coach-photo";
 import { CoachInviteForm } from "@/components/coach-invite";
+import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
@@ -200,7 +201,7 @@ export function CoachDashboard() {
     }
   }
 
-  if (error && coach === undefined) return <p className="text-sm text-red-400">{error}</p>;
+  if (error && coach === undefined) return <FormError message={error} />;
   if (loading || !session || coach === undefined) return <PageLoading screen label={t(locale, "common.loading")} />;
 
   if (!coach || coach.status !== "approved") {
@@ -268,7 +269,7 @@ export function CoachDashboard() {
             />
           </button>
         </div>
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        <FormError message={error} />
       </section>
 
       <CoachTiles label={t(locale, "coach.menu")}>
