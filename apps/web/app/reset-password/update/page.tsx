@@ -14,6 +14,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { GateSignOutButton } from "@/components/gate-sign-out-button";
+import { LeaveGuardArea, useLeaveGuard } from "@/components/leave-guard";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { z } from "zod";
@@ -28,6 +30,7 @@ export default function UpdatePasswordPage() {
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
   const { pending, acquire, release } = useActionLock();
+  const { confirmLeave } = useLeaveGuard();
   const form = useForm<z.infer<typeof newPasswordSchema>>({
     resolver: zodResolver(newPasswordSchema),
     defaultValues: { password: "", confirm: "" },
@@ -87,6 +90,7 @@ export default function UpdatePasswordPage() {
       ) : ready === "expired" ? (
         <p className="text-sm">{L("リンクの有効期限が切れたか、リセットを申し込んだのとは別のブラウザで開いています。")}<Link href="/reset-password" className="underline">{L("もう一度メールを送ってください")}</Link>{L("。 ログイン中に変えるときは、")}<Link href="/me/password" className="underline">{L("マイページのパスワードの変更")}</Link>{L("から変えられます。")}</p>
       ) : (
+        <LeaveGuardArea className="space-y-4">
         <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
           <Input type="password" autoComplete="new-password" placeholder={L("新しいパスワード(8文字以上)")} {...form.register("password")} />
           {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
@@ -95,6 +99,10 @@ export default function UpdatePasswordPage() {
           {message ? <p className="text-sm text-red-400">{message}</p> : null}
           <Button type="submit" className="w-full" disabled={pending}>{L("変更する")}</Button>
         </form>
+        {/* ヘッダーも下のメニューも出ない画面なので、ここに出口を置く（全体監査 #1418）。
+            再設定リンクでログインした状態のままでは /login から戻されるため、この端末だけログアウトしてから移る。 */}
+        <GateSignOutButton label={L("ログイン画面へ戻る")} beforeLeave={confirmLeave} />
+        </LeaveGuardArea>
       )}
     </div>
   );

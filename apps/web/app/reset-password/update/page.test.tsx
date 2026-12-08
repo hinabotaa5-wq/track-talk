@@ -34,6 +34,9 @@ vi.mock("@/lib/password-auth-api", async (original) => ({
   updatePassword: h.updatePassword,
 }));
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+
+import { LeaveGuardProvider } from "@/components/leave-guard";
 import UpdatePasswordPage from "./page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -50,7 +53,7 @@ async function renderAndFill() {
   let root: Root | undefined;
   await act(async () => {
     root = createRoot(div);
-    root.render(<UpdatePasswordPage />);
+    root.render(<LeaveGuardProvider><UpdatePasswordPage /></LeaveGuardProvider>);
   });
   await act(async () => {});
   const inputs = div.querySelectorAll("input[type='password']");
@@ -112,6 +115,16 @@ describe("パスワード再設定ページ（防御監査 AUT-FULL-09）", () =
       await view.unmount();
     }
   });
+  it("入力中の画面にもログイン画面へ戻る出口がある（全体監査 #1418）", async () => {
+    const view = await renderAndFill();
+    try {
+      const exit = [...view.div.querySelectorAll("button")].find((b) => b.textContent === "ログイン画面へ戻る");
+      expect(exit).toBeDefined();
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it("再設定用のセッションが無ければ期限切れを表示する", async () => {
     h.recentRecovery.mockReturnValue(false);
     const view = await renderAndFill();

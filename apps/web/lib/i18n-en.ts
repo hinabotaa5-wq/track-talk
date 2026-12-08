@@ -917,6 +917,7 @@ export const en: Readonly<Record<string, string>> = {
   "確認する": "Verify",
   "認証アプリを使えなくなったときは、": "If you can no longer use your authenticator app, ",
   "ログアウトする": "Log out",
+  "ログイン画面へ戻る": "Back to log in",
   "二段階認証の設定が必要です": " Two-factor authentication required",
   "管理者の画面は、アカウントの乗っ取りを防ぐため、二段階認証を設定してから使えます。認証アプリ(Google Authenticator など)を用意して、設定してください。": "To prevent account takeover, admin screens are available only after setting up two-factor authentication. Get an authenticator app (such as Google Authenticator) and set it up.",
   "二段階認証を設定する": "Set up two-factor authentication",

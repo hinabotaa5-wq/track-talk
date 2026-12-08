@@ -1,6 +1,8 @@
 "use client";
 
 import { PageLoading } from "@/components/page-loading";
+import { GateSignOutButton } from "@/components/gate-sign-out-button";
+import Link from "next/link";
 
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -202,6 +204,13 @@ export default function ProfilePage() {
           {t(locale, "common.save")}
         </Button>
       </form>
+      {/* 登録が済むまでヘッダーが出ず、ほかの画面にも進めないので、この画面に出口を置く（全体監査 #1418）。 */}
+      {incomplete ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" data-testid="profile-gate-exits">
+          <GateSignOutButton />
+          <Link href="/me/delete" className="text-sm text-slate-400 underline transition active:scale-[0.98]">{L("退会の手続き")}</Link>
+        </div>
+      ) : null}
     </div>
   );
 }

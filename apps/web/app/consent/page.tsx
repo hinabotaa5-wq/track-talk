@@ -6,6 +6,7 @@ import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
 import { ServiceConsentText } from "@/components/service-consent-text";
+import { GateSignOutButton } from "@/components/gate-sign-out-button";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { loginPathFrom, safeNextPath } from "@/lib/safe-next";
@@ -60,6 +61,8 @@ function ConsentForm() {
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" className="w-full" disabled={!checked || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
       <p className="text-sm text-slate-300">{L("同意しない場合は、TrackTalk を使い続けられません。")}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
+      {/* 同意せずにこの端末から離れられるようにする（全体監査 #1418）。 */}
+      <GateSignOutButton />
     </div>
   );
 }
