@@ -46,3 +46,16 @@ func TestInjuryDataOverallDoesNotRevealSmallGroups(t *testing.T) {
 		t.Fatalf("overall should still show the five-person group: %s", overall)
 	}
 }
+
+// 本体 #1436：公開集計の応答には公開キャッシュの指定を付ける（本番の応答時間が 500ms を超えたため）。
+func TestInjuryDataAllowsPublicCaching(t *testing.T) {
+	h := setup(t)
+	rec := doJSON(t, h, http.MethodGet, "/v1/injury/data", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("data %d %s", rec.Code, rec.Body.String())
+	}
+	cache := rec.Header().Get("Cache-Control")
+	if !strings.Contains(cache, "public") || !strings.Contains(cache, "s-maxage=300") {
+		t.Fatalf("Cache-Control = %q, want public caching with s-maxage=300", cache)
+	}
+}
