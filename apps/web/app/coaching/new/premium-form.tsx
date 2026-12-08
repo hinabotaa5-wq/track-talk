@@ -17,7 +17,7 @@ import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
-import { couponCashPrice, couponCount, type TicketSummary } from "@/lib/coaching-tickets";
+import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, referralCouponFaceYen, type TicketSummary } from "@/lib/coaching-tickets";
 import { displayCouponAmount, formatCouponPrice, formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
 import { premiumConfirmRows } from "@/lib/premium-confirm";
@@ -168,7 +168,7 @@ export function PremiumRequestForm() {
   const nextKey = useRef(1);
   const videos = groups.flatMap((group) => group.videos);
   const completedVideos = videos.filter((video) => video.upload_status === "complete").length;
-  const [method, setMethod] = useState<"card" | "coupon">("card");
+  const [chosenMethod, setMethod] = useState<"card" | "coupon">("card");
   const [referralCode, setReferralCode] = useState("");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [error, setError] = useState("");
@@ -313,7 +313,11 @@ export function PremiumRequestForm() {
   const priceYen = coach?.premium_price_yen ?? 0;
   const couponsLeft = couponCount(ticketSummary);
   const couponsUsable = couponsLeft >= 1;
-  const couponYen = method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? 500, priceYen) : 0;
+  // クーポンは ¥3,000 以上の申込みだけで使える（本体 #1453）。コーチを選んで価格が決まってから判定する。
+  const couponBlocked = !!coach && !couponUsableForPrice(priceYen);
+  // 選んだコーチの価格が ¥3,000 未満なら、クーポンの選択を外してカードとして扱う（?pay=coupon で開いた場合も。本体 #1453）。
+  const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
+  const couponYen = method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? referralCouponFaceYen, priceYen) : 0;
   const cashPrice = couponCashPrice(priceYen, couponYen);
   const cashPayment = !!estimate?.payments && cashPrice > 0;
   const needsDeclaration = cashPayment && purchaseNoticeShown(profile);
@@ -529,6 +533,7 @@ export function PremiumRequestForm() {
     const titles = groups.map((g) => g.title.trim() || premiumKindLabels[g.kind]);
     if (new Set(titles).size !== titles.length) { setError(L("同じテーマ名のグループがあります。テーマ名を変えてください")); return false; }
     if (method === "coupon" && !couponsUsable) { setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。")); return false; }
+    if (method === "coupon" && priceYen < couponMinPriceYen) { setError(L("クーポンは3,000円以上の申込みで使えます")); return false; }
     if (needsDeclaration && !declared) { setError(L("購入前の注意事項を確認して、チェックを入れてください。")); return false; }
     setError("");
     return true;
@@ -845,11 +850,14 @@ export function PremiumRequestForm() {
                 {L("{v0}／回", { v0: formatDisplayPrice(priceYen) })}
               </button>
               {couponsUsable ? (
-                <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} className={chip(method === "coupon")}>
-                  {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(ticketSummary?.coupons?.amount_yen ?? 500), n: couponsLeft })}
+                <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} aria-describedby={couponBlocked ? "premium-coupon-min-price" : undefined} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>
+                  {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(ticketSummary?.coupons?.amount_yen ?? referralCouponFaceYen), n: couponsLeft })}
                 </button>
               ) : null}
             </div>
+            {couponsUsable && couponBlocked ? (
+              <p id="premium-coupon-min-price" className="text-xs text-slate-300">{L("クーポンは3,000円以上の申込みで使えます")}</p>
+            ) : null}
             {method === "card" ? <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p> : (
               <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
                 <p>{L("価格 {price} − クーポン {coupon} ＝ お支払い {pay}", { price: formatDisplayPrice(priceYen), coupon: formatCouponPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>

@@ -112,15 +112,15 @@ describe("purchase-confirm", () => {
     }
   });
 
-  // 本体 #1031：クーポンを使うときは、価格・クーポン（−¥500）・お支払い額の内訳を見せる。
+  // 本体 #1031：クーポンを使うときは、価格・クーポン（−¥2,000、#1453）・お支払い額の内訳を見せる。
   it("クーポン適用の確認は、価格・クーポン・お支払い額の内訳を出す", () => {
     setActiveLocale("ja");
     const base = { hasVideo: true, question: "相談", eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 1 };
-    const rows = reviewConfirmRows({ ...base, method: "card", priceYen: 1000, couponYen: 500 });
+    const rows = reviewConfirmRows({ ...base, method: "card", priceYen: 3000, couponYen: 2000 });
     const value = (label: string) => rows.find((r) => r.label === label)?.value;
-    expect(value("価格")).toBe("1,000円（税込）");
-    expect(value("クーポン")).toBe("−500円（¥500クーポン1枚）");
-    expect(value("お支払い額")).toBe("500円（税込）");
+    expect(value("価格")).toBe("3,000円（税込）");
+    expect(value("クーポン")).toBe("−2,000円（¥2,000クーポン1枚）");
+    expect(value("お支払い額")).toBe("1,000円（税込）");
     expect(value("総額")).toBeUndefined();
     expect(value("お支払い方法")).toBeDefined();
     expect(value("クーポンの戻り")).toContain("クーポンが戻ります");
@@ -146,12 +146,12 @@ describe("purchase-confirm", () => {
     setActiveLocale("en");
     try {
       const base = { hasVideo: true, question: "相談", eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 1 };
-      const rows = reviewConfirmRows({ ...base, method: "card", priceYen: 1000, couponYen: 500 });
+      const rows = reviewConfirmRows({ ...base, method: "card", priceYen: 3000, couponYen: 2000 });
       const value = (ja: string) => rows.find((r) => r.label === en[ja])?.value;
-      expect(value("価格")).toBe(en["{v0}（税込）"].replace("{v0}", "$6.25"));
-      expect(value("クーポン")).toBe(en["−{v0}（¥500クーポン1枚）"].replace("{v0}", "¥500"));
-      expect(value("クーポン")).toContain("¥500");
-      expect(value("お支払い額")).toBe(en["{v0}（税込）"].replace("{v0}", "$3.13"));
+      expect(value("価格")).toBe(en["{v0}（税込）"].replace("{v0}", "$18.75"));
+      expect(value("クーポン")).toBe(en["−{v0}（¥2,000クーポン1枚）"].replace("{v0}", "¥2,000"));
+      expect(value("クーポン")).toContain("¥2,000");
+      expect(value("お支払い額")).toBe(en["{v0}（税込）"].replace("{v0}", "$6.25"));
       const plain = reviewConfirmRows({ ...base, method: "card", priceYen: 1000 });
       expect(plain.find((r) => r.label === en["総額"])?.value).toBe(en["{v0}（税込）"].replace("{v0}", "$6.25"));
       const amounts = [...rows, ...plain].map((r) => r.value).filter((v) => v.includes("$"));
@@ -294,7 +294,7 @@ describe("reviewConfirmRows の「得られるもの」行（本体 #1086 W4、#
     try {
       const rows = reviewConfirmRows({ ...base, offerTitles: titles });
       expect(rows.find((r) => r.label === en["得られるもの"])?.value).toContain("スタート局面の詳しい分析");
-      expect(rows.find((r) => r.label === en["クーポン"])?.value).toBe(en["−{v0}（¥500クーポン1枚）"].replace("{v0}", "¥500"));
+      expect(rows.find((r) => r.label === en["クーポン"])?.value).toBe(en["−{v0}（¥2,000クーポン1枚）"].replace("{v0}", "¥500"));
       expect(rows.find((r) => r.label === en["お支払い額"])?.value).toBe(en["{v0}（税込）"].replace("{v0}", "$3.13"));
     } finally {
       setActiveLocale("ja");

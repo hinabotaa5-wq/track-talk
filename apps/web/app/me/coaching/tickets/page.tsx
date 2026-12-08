@@ -15,10 +15,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
 // クーポンの画面（運営者決定 2026-12-05、本体 #1267）。チケットは廃止済み（本体 #1031）で残高は全員0枚のため、
-// チケットの残高・購入履歴・販売終了文は出さず、紹介特典の ¥500 クーポンの保有状況と紹介カードを見るだけにする
+// チケットの残高・購入履歴・販売終了文は出さず、紹介特典のクーポンの保有状況と紹介カードを見るだけにする
 // （購入の導線は置かない）。URL（/me/coaching/tickets）と取得（GET /v1/me/coaching/tickets）は従来どおり。
 
-// CouponBalance は、¥500 クーポンの枚数といちばん早い失効日。
+// CouponBalance は、紹介特典のクーポンの枚数といちばん早い失効日。
 function CouponBalance({ coupons }: { coupons: CouponSummary }) {
   return (
     <section className="space-y-1 rounded-xl border border-white/20 bg-white/5 p-3 text-sm" aria-label={L("クーポンの残り")}>

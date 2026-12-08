@@ -35,7 +35,7 @@ type CouponBalanceRow struct {
 	AmountYen     int32     `json:"amount_yen"`
 }
 
-// 紹介特典の ¥500 クーポン（本体 #1031）。
+// 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000）。
 // 使える（未使用で期限内の）クーポンの枚数と、いちばん早い有効期限。期限切れは tick を待たずに外す。
 func (q *Queries) CouponBalance(ctx context.Context, ownerID *uuid.UUID) (CouponBalanceRow, error) {
 	row := q.db.QueryRow(ctx, couponBalance, ownerID)
@@ -239,13 +239,18 @@ func (q *Queries) RecordCouponReviewEarnings(ctx context.Context, arg RecordCoup
 }
 
 const releaseCoupon = `-- name: ReleaseCoupon :exec
-UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL
-WHERE id = $1 AND status = 'reserved'
+UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL, amount_yen = $1::integer
+WHERE id = $2::uuid AND status = 'reserved'
 `
 
-// 不成立で終わった依頼のクーポンを未使用に戻す。
-func (q *Queries) ReleaseCoupon(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, releaseCoupon, id)
+type ReleaseCouponParams struct {
+	AmountYen int32     `json:"amount_yen"`
+	ID        uuid.UUID `json:"id"`
+}
+
+// 不成立で終わった依頼のクーポンを未使用に戻す。額面は現行の額面（API の referralCouponYen）に揃える（本体 #1453 補足1）。
+func (q *Queries) ReleaseCoupon(ctx context.Context, arg ReleaseCouponParams) error {
+	_, err := q.db.Exec(ctx, releaseCoupon, arg.AmountYen, arg.ID)
 	return err
 }
 

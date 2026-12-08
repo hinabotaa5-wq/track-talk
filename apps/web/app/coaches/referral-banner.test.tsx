@@ -30,14 +30,14 @@ vi.mock("./support-plan-list", async () => {
 const { ReferralBanner } = await import("./referral-banner");
 const { CoachesView } = await import("./page-view");
 
-// 本体 #1031：紹介特典を ¥500 クーポンに変え、バナー・説明ページ・紹介カードの見出しを揃える。
+// 本体 #1031：紹介特典を ¥500 クーポン（#1453 で ¥2,000）に変え、バナー・説明ページ・紹介カードの見出しを揃える。
 // 旧見出し（1回無料・1,000円無料・無料チケット）はどこにも残さない。
-const HEADLINE_JA = "2人に紹介すると500円分無料！";
+const HEADLINE_JA = "2人に紹介すると2,000円分無料！";
 const OLD_HEADLINES_JA = ["2人に紹介すると、1回(1000円)無料！", "友達2人に紹介すると、1回分(1,000円)無料！", "友達2人に紹介すると、1回無料！"];
-const BODY_JA = "購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥500クーポンがプレゼントされます。";
-const HEADLINE_EN = "Refer 2 friends, get ¥500 off!";
+const BODY_JA = "購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥2,000クーポンがプレゼントされます。";
+const HEADLINE_EN = "Refer 2 friends, get ¥2,000 off!";
 const OLD_HEADLINES_EN = ["Refer 2 people, get 1 free (¥1,000)!", "Refer two friends and get one free review (¥1,000)!", "Refer two friends and get a free review!"];
-const BODY_EN = "When you make a purchase, you get a referral code. When 2 friends buy with that code, the person who referred them gets a ¥500 coupon.";
+const BODY_EN = "When you make a purchase, you get a referral code. When 2 friends buy with that code, the person who referred them gets a ¥2,000 coupon.";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -172,7 +172,7 @@ it("英語表示では見出しの英訳だけが出て、本文は出ない", a
   expect(container.querySelector('a[href="/referral"]')?.getAttribute("aria-label")).toBe(HEADLINE_EN);
 });
 
-it("バナー・説明ページ・紹介カードは同じ ¥500 クーポンの見出しで、旧見出しと「無料チケット」は残さない（本体 #1031）", () => {
+it("バナー・説明ページ・紹介カードは同じ ¥2,000 クーポンの見出しで、旧見出しと「無料チケット」は残さない（本体 #1031）", () => {
   for (const old of OLD_HEADLINES_JA) expect(Object.hasOwn(en, old)).toBe(false);
   for (const old of OLD_HEADLINES_EN) expect(Object.values(en)).not.toContain(old);
   expect(en[HEADLINE_JA]).toBe(HEADLINE_EN);

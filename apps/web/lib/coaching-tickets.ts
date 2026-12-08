@@ -17,7 +17,7 @@ export type TicketSummary = {
   can_purchase: boolean; purchase_block_reason: string; unit_yen: number;
   // チケットの販売は終了した（本体 #1031、API は常に false）。発行済みの残高・履歴・返金はそのまま。
   sales_open?: boolean;
-  // 本体 #1031：紹介特典の ¥500 クーポンの保有状況。古い API では返らない。
+  // 本体 #1031：紹介特典のクーポンの保有状況。古い API では返らない。
   coupons?: CouponSummary | null;
   next_expiry?: TicketNextExpiry | null;
   is_minor?: boolean | null;
@@ -28,7 +28,7 @@ export type TicketSummary = {
   balance_by_kind?: Record<TicketKind, TicketKindBalance> | null;
 };
 
-// 紹介特典の ¥500 クーポン（本体 #1031）。使える枚数・いちばん早い有効期限・額面・条件。
+// 紹介特典のクーポン（本体 #1031、額面は #1453 で ¥2,000）。使える枚数・いちばん早い有効期限・額面・条件。
 export type CouponSummary = { available: number; next_expires_at: string | null; amount_yen: number; terms?: string };
 
 // 使えるクーポンの枚数（サマリが取れない・古い API では 0）。
@@ -45,7 +45,15 @@ export function couponCashPrice(priceYen: number, couponYen: number): number {
 export type TicketKind = "normal" | "reward";
 export type TicketKindBalance = { available: number; next_expires_at: string | null };
 
-// コーチ詳細の入口から申込画面へ渡す支払いの初期値（?pay=）。coupon は ¥500 クーポン（本体 #1031）。
+// 紹介特典クーポンの額面と、クーポンを使える申込金額（割引前の価格）の下限（本体 #1453）。
+// API の referralCouponYen・couponMinPriceYen と揃える。残高が取れないときの額面もこの値で出す。
+export const referralCouponFaceYen = 2000;
+export const couponMinPriceYen = 3000;
+export function couponUsableForPrice(priceYen: number) {
+  return priceYen >= couponMinPriceYen;
+}
+
+// コーチ詳細の入口から申込画面へ渡す支払いの初期値（?pay=）。coupon は紹介特典のクーポン（本体 #1031）。
 export type ReviewPayParam = "card" | "coupon" | TicketKind;
 export function parseReviewPayParam(value: string | null | undefined): ReviewPayParam | null {
   return value === "card" || value === "coupon" || value === "normal" || value === "reward" ? value : null;
@@ -101,6 +109,6 @@ export type Referral = {
   friend_count: number;
   granted_at: string | null;
   expires_at: string | null;
-  // 本体 #1031：付与した特典の種類（coupon＝¥500 クーポン、ticket＝発行済みの特典チケット）。古い API では返らない。
+  // 本体 #1031：付与した特典の種類（coupon＝紹介特典のクーポン、ticket＝発行済みの特典チケット）。古い API では返らない。
   reward_kind?: "coupon" | "ticket" | null;
 };

@@ -69,10 +69,10 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	assertCount(2)
-	// 本体 #1031 G1・G2：周の達成で ¥500 クーポンが1枚付与され（付与から6か月有効・未使用）、特典チケットのロットは付与されない。
+	// 本体 #1031 G1・G2（#1453 T1）：周の達成で ¥2,000 クーポンが1枚付与され（付与から6か月有効・未使用）、特典チケットのロットは付与されない。
 	var coupon uuid.UUID
 	var correctExpiry bool
-	queryRowArgs(t, `SELECT c.id, c.expires_at=r.granted_at + interval '6 months' AND c.status='unused' AND c.amount_yen=500 AND c.source='referral' AND c.owner_id=$1
+	queryRowArgs(t, `SELECT c.id, c.expires_at=r.granted_at + interval '6 months' AND c.status='unused' AND c.amount_yen=2000 AND c.source='referral' AND c.owner_id=$1
 		FROM coaching_referral_rewards r JOIN coaching_coupons c ON c.id=r.coupon_id
 		WHERE r.referrer_id=$1 AND r.lot_id IS NULL`,
 		[]any{ownerID}, &coupon, &correctExpiry)
@@ -90,7 +90,7 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 	for _, n := range notices {
 		if strings.Contains(n.Title, "紹介特典") {
 			count++
-			if n.Title != "紹介特典：¥500クーポンをプレゼントしました" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
+			if n.Title != "紹介特典：¥2,000クーポンをプレゼントしました" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
 				t.Fatalf("reward notification %+v", n)
 			}
 		}

@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from "react";
 import { Copy, Gift, GraduationCap, Keyboard, Ticket } from "lucide-react";
 import { L } from "@/lib/i18n";
 
-// 紹介特典（¥500 クーポン、本体 #1031）の説明ページ（本体 #823）。ログイン不要の静的ページで、データ取得はしない。
+// 紹介特典（¥2,000 クーポン、本体 #1031・#1453）の説明ページ（本体 #823）。ログイン不要の静的ページで、データ取得はしない。
 type Step = { icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; title: string; body: string };
 
 function StepCard({ step, index, children }: { step: Step; index: number; children?: ReactNode }) {
@@ -34,7 +34,7 @@ const steps: Step[] = [
   { icon: Copy, title: "紹介IDを友達に伝える", body: "マイページで、紹介IDをコピーしたり共有ボタンで送ったりできます。" },
   { icon: GraduationCap, title: "友達がコーチを選んで、申し込みに進む", body: "友達は、スタンダードの都度払いか、プレミアムの定価でのカード購入で申し込みます。" },
   { icon: Keyboard, title: "友達が、購入の手続きで紹介IDを入力して購入を完了する", body: "「紹介ID」の欄に、受け取ったIDを入力します。入力しないと、紹介として数えられません。購入が完了すると、紹介してくれた方に「1人分」として数えられます。" },
-  { icon: Gift, title: "友達2人が購入すると、¥500クーポンをプレゼント", body: "あと何人かは、マイページで確認できます。クーポンは申込みで使うと、お支払いの額から500円差し引かれます。" },
+  { icon: Gift, title: "友達2人が購入すると、¥2,000クーポンをプレゼント", body: "あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から2,000円差し引かれます。" },
 ];
 
 const notes = [
@@ -45,16 +45,16 @@ const notes = [
   "同じ友達は、同じ紹介者には1回だけ数えられます。",
   "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みと追加質問は対象外です。",
   "クーポンを使って申し込んだ分は、紹介の人数には数えません。",
-  "¥500クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
+  "¥2,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
   "1回の申込みに使えるクーポンは1枚までです。チケットとは一緒に使えません。",
-  "¥500クーポンは、500円以上の申込みで使えます。",
+  "¥2,000クーポンは、3,000円以上の申込みで使えます。",
 ];
 
 export function ReferralGuideView() {
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">{L("2人に紹介すると500円分無料！")}</h1>
+        <h1 className="text-2xl font-bold">{L("2人に紹介すると2,000円分無料！")}</h1>
       </div>
 
       <section className="space-y-3">

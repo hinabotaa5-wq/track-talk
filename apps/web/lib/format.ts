@@ -112,8 +112,8 @@ export function displayPriceAmount(yen: number) {
   return showsUsd() ? usdAmount.format(yenToDisplayUsd(yen)) : yen.toLocaleString("ja-JP");
 }
 
-// クーポンの額面は #1085 のドル換算の対象外（#1435 後半・運営者決定 2026-12-08）。額面 ¥500 は紹介バナー等でも
-// ¥500 と出すので、英語表示でも換算せず円のまま見せて表記を揃える。
+// クーポンの額面は #1085 のドル換算の対象外（#1435 後半・運営者決定 2026-12-08）。額面 ¥2,000（#1453）は紹介バナー等でも
+// ¥2,000 と出すので、英語表示でも換算せず円のまま見せて表記を揃える。
 export function formatCouponPrice(yen: number) {
   return formatYen(yen);
 }

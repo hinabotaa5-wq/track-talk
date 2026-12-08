@@ -1,4 +1,4 @@
--- 紹介特典の ¥500 クーポン（本体 #1031）。
+-- 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000）。
 
 -- name: CouponBalance :one
 -- 使える（未使用で期限内の）クーポンの枚数と、いちばん早い有効期限。期限切れは tick を待たずに外す。
@@ -28,9 +28,9 @@ SELECT * FROM coaching_coupons WHERE id = $1 FOR UPDATE;
 UPDATE coaching_coupons SET status = 'used', used_at = now() WHERE id = $1 AND status = 'reserved';
 
 -- name: ReleaseCoupon :exec
--- 不成立で終わった依頼のクーポンを未使用に戻す。
-UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL
-WHERE id = $1 AND status = 'reserved';
+-- 不成立で終わった依頼のクーポンを未使用に戻す。額面は現行の額面（API の referralCouponYen）に揃える（本体 #1453 補足1）。
+UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL, amount_yen = sqlc.arg(amount_yen)::integer
+WHERE id = sqlc.arg(id)::uuid AND status = 'reserved';
 
 -- name: EndCoupon :exec
 -- 失効（expired）か取り消し（canceled）で終える。

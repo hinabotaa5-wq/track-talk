@@ -312,7 +312,7 @@ type reviewRequestReq struct {
 	// 空なら従来どおり種別を区別せず失効の早いものから使う。
 	TicketKind   string `json:"ticket_kind"`
 	ReferralCode string `json:"referral_code"`
-	// 紹介特典の ¥500 クーポンを1枚使うか（本体 #1031）。coupon_id を指定したらその1枚、なければ期限の早いもの。
+	// 紹介特典のクーポンを1枚使うか（本体 #1031。¥2,000、¥3,000 以上の申込みだけ＝#1453）。coupon_id を指定したらその1枚、なければ期限の早いもの。
 	// チケットとは併用できない。
 	UseCoupon bool       `json:"use_coupon"`
 	CouponID  *uuid.UUID `json:"coupon_id"`
@@ -448,6 +448,10 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	cashPrice := int32(0)
 	couponYen := int32(0)
+	// クーポンは申込金額が下限以上のときだけ使える。黙って外したり適用したりせず、フィールドエラーで断る（本体 #1453）。
+	if useCoupon && len(fields) == 0 && !couponUsableFor(basePrice) {
+		fields["use_coupon"] = couponMinPriceMessage
+	}
 	if useCoupon {
 		couponYen = couponDiscount(basePrice, referralCouponYen)
 	}

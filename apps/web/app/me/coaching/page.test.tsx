@@ -16,7 +16,7 @@ const me: CoachingMe = { birth_month: "1995-04", is_minor: false, guardian: null
 const summary = (available: number): TicketSummary => ({
   balance: { available, reserved: 0 }, products: [], purchases: [], ledger: [], can_purchase: false, sales_open: false,
   purchase_block_reason: "", unit_yen: 1000, single_price_yen: 1000, review_units: 1, validity_months: 6, is_minor: false, next_expiry: null,
-  coupons: { available: 0, next_expires_at: null, amount_yen: 500, terms: "" },
+  coupons: { available: 0, next_expires_at: null, amount_yen: 2000, terms: "" },
 });
 const respond = (tickets: TicketSummary) => (path: string) => Promise.resolve(path === "/v1/me/coaching/tickets" ? tickets : me);
 

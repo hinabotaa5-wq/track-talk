@@ -227,6 +227,11 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		FieldError(w, map[string]string{"requested_coach_id": "このコーチはいまプレミアムを受け付けていません。別のコーチを選んでください"})
 		return
 	}
+	// クーポンは申込金額が下限以上のときだけ使える（スタンダードと同じ。本体 #1453）。
+	if useCoupon && !couponUsableFor(price) {
+		FieldError(w, map[string]string{"use_coupon": couponMinPriceMessage})
+		return
+	}
 	couponYen := int32(0)
 	if useCoupon {
 		couponYen = couponDiscount(price, referralCouponYen)
