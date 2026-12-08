@@ -19,11 +19,16 @@ describe("formatDateTime の表示言語（本体 #944）", () => {
     expect(formatDateTime("2026-11-18T02:05:00Z")).toBe("2026/11/18 11:05");
   });
 
-  it("英語表示では英語の書式で、日本時間で出す", () => {
+  it("英語表示では英語の書式で、日本時間で出し、JST を明示する（#1434）", () => {
     installEnglish(en);
     setActiveLocale("en");
-    expect(formatDateTime("2026-11-18T02:05:00Z")).toBe("Nov 18, 2026, 11:05 AM");
-    expect(formatDateTime("2026-11-18T14:30:00Z")).toBe("Nov 18, 2026, 11:30 PM");
+    expect(formatDateTime("2026-11-18T02:05:00Z")).toBe("Nov 18, 2026, 11:05 AM JST");
+    expect(formatDateTime("2026-11-18T14:30:00Z")).toBe("Nov 18, 2026, 11:30 PM JST");
+  });
+
+  it("日本語表示では JST を付けない", () => {
+    setActiveLocale("ja");
+    expect(formatDateTime("2026-11-18T02:05:00Z")).not.toContain("JST");
   });
 });
 

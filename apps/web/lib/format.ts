@@ -11,13 +11,16 @@ export function formatChatDateTime(iso: string) {
   return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
-// 英語表示のときは英語の書式（"Nov 18, 2026, 11:05 AM"）にする。日本語表示は従来どおり（本体 #944、運営者決定 2026-11-18）。
+// 英語表示のときは英語の書式（"Nov 18, 2026, 11:05 AM JST"）にする。日本語表示は従来どおり（本体 #944、運営者決定 2026-11-18）。
+// 時刻は常に日本時間（Asia/Tokyo）で出すため、英語表示では現地時刻と読み違えないよう "JST" を明示する（#1434）。
 export function formatDateTime(iso: string) {
-  return new Intl.DateTimeFormat(currentLocale() === "en" && englishLoaded() ? "en-US" : "ja-JP", {
+  const english = currentLocale() === "en" && englishLoaded();
+  const formatted = new Intl.DateTimeFormat(english ? "en-US" : "ja-JP", {
     timeZone: jst,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(iso));
+  return english ? `${formatted} JST` : formatted;
 }
 
 export function formatRelativeTime(iso: string, now = Date.now()) {
