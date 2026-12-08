@@ -18,6 +18,9 @@ on:
         default: competitions
 
 # リポジトリは読むだけ。GITHUB_TOKEN に書き込みの権限を持たせない。
+# 本番 DB の接続先（DATABASE_URL）は、リポジトリ全体ではなく Environment「Imports」のシークレットに置く（#1423 項目6）。
+# 「Imports」は main からの実行だけに限り、承認（Required reviewers）は付けない（毎日の定期実行が承認待ちで止まらないように）。
+# Environment に DATABASE_URL が無い間は、同名のリポジトリのシークレットが使われる。
 permissions:
   contents: read
 
@@ -28,6 +31,7 @@ concurrency:
 jobs:
   competitions:
     if: github.event.schedule == '0 21 * * *' || inputs.job == 'competitions'
+    environment: Imports
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -44,6 +48,7 @@ jobs:
 
   major-hosts:
     if: github.event.schedule == '0 0 1 4,10 *' || inputs.job == 'major-hosts'
+    environment: Imports
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -60,6 +65,7 @@ jobs:
 
   domestic-majors:
     if: github.event.schedule == '0 0 1 * *' || inputs.job == 'domestic-majors'
+    environment: Imports
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
