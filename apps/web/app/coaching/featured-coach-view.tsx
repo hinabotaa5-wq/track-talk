@@ -30,7 +30,7 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
 // 特集コーチは複数にできる（本体 #1063。並びは featured-coaches.ts が API から取る）。
-// 2人以上表示できるときは、プロフィール（写真〜SNS）だけを横スライドで切り替え、写真の上にドットで現在位置を出す。
+// 2人以上表示できるときは、プロフィール・流れ・得られるものを一体で横スライドさせ、写真の上にドットで現在位置を出す。
 // 固定 CTA（価格）は表示中のコーチに連動する。
 // 初期表示は1時間ごとに交代する（本体 #1169）。特集の並びを基準に、エポック時の時間バケットの数だけ左へ回した並びで出す。
 // ただしログイン中のコーチ本人が特集にいるときは、本人のスライドを初期表示にする（本体 #1183）。交代の並びを本人が先頭に来るまで循環的に回す。
@@ -174,15 +174,10 @@ function FeaturedContent({ result }: { result: Loaded }) {
   return (
     <>
       {coaches.length === 1 ? (
-        <CoachProfile coach={coach} headingID="featured-about" />
+        <CoachPanel coach={coach} headingID="featured-about" />
       ) : (
         <CoachSlides coaches={coaches} current={current} onChange={setIndex} />
       )}
-
-      <FeaturedSteps />
-
-      {/* プレミアムの「得られるもの」は、プレミアムボタンを出すコーチだけに出す（本体 #1242。判定は premiumLabel と同じ）。 */}
-      <FeaturedOfferItems showPremium={premiumLabel !== null} />
 
       <div data-testid="featured-cta" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md flex-col gap-2">
@@ -207,7 +202,17 @@ function FeaturedContent({ result }: { result: Loaded }) {
   );
 }
 
-// 流れ（1・2・3ステップ、本体 #1247）。プロフィールの後・得られるものの前に、スライドの外に1組だけ置く。
+function CoachPanel({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
+  return (
+    <>
+      <CoachProfile coach={coach} headingID={headingID} />
+      <FeaturedSteps />
+      <FeaturedOfferItems showPremium={typeof coach.premium_price_yen === "number"} />
+    </>
+  );
+}
+
+// 流れ（1・2・3ステップ、本体 #1247）。各スライドのプロフィールと得られるものの間に1組ずつ置く。
 // スタンダード／プレミアムに分けず、文言はコーチ・プラン・受付状態によらず共通。見た目は #1222 で削除する前の節と同じ。
 // 可視の見出しは付けず、section のラベルだけ「添削の流れ」にする。
 function FeaturedSteps() {
@@ -226,7 +231,7 @@ function FeaturedSteps() {
   );
 }
 
-// このコーチの診断で得られるもの（本体 #1204、見出しは #1247）。プロフィールの後に、スライドの外に1組だけ置く。
+// このコーチの診断で得られるもの（本体 #1204、見出しは #1247）。各スライドの流れの後に、そのコーチ用の節を1組ずつ置く。
 // タイトルだけをプラン別に出す（説明文・価格は書かない）。スタンダードのチップの見た目はコーチ詳細の CoachOfferItems に揃える。
 // スタンダード：固定4項目だけ。コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。
 // プレミアム：動画6本・コメント・全体のまとめを、運営者指定の3タイトルで表示する（#1224）。
@@ -268,7 +273,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
   );
 }
 
-// プロフィール。スライドではここだけが切り替わる。
+// プロフィール。流れ・得られるものと一緒にスライドする。
 // 上はコーチ詳細のヘッダーと同じ形（本体 #1238）：左に写真、右列に国旗＋名前（h2）・種目チップ（種目ごとに1つ）・本人確認ピル。
 // 下は全幅で 記録（Trophy＋太字、#1404） → 成績や指導経験 → SNS → 写真列（#1413） → ひとこと。担当サービスは特集には出さない。
 // 下段の記録・成績・ひとことは中央の塊に寄せる（本体 #1248）。SNS 行と写真列は左詰め（本体 #1413）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
@@ -324,7 +329,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
   );
 }
 
-// 2人以上のときのプロフィールの横スライド（本体 #1063）。横スワイプ（スクロールスナップ）とドットのタップで切り替える。
+// 2人以上のときの横スライド。プロフィール・流れ・得られるものを、横スワイプ（スクロールスナップ）やドット・矢印で切り替える。
 // ドットはスライドの上（写真の上）に置く（運営者指示 2026-11-26）。
 // 横に動くのはこの領域の中だけ（ページ全体は横スクロールしない）。表示していないスライドは読み上げ・フォーカスの対象から外す。
 // 表示中のスライドのドットだけを幅28pxの横長にする（本体 #1277）。
@@ -506,8 +511,8 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
         className="flex snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {coaches.map((coach, i) => (
-          <div key={coach.id} ref={(node) => { slideEls.current[i] = node; }} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className="w-full shrink-0 snap-start snap-always">
-            <CoachProfile coach={coach} headingID={i === 0 ? "featured-about" : `${baseID}-about-${i}`} />
+          <div key={coach.id} ref={(node) => { slideEls.current[i] = node; }} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className="w-full shrink-0 snap-start snap-always space-y-6">
+            <CoachPanel coach={coach} headingID={i === 0 ? "featured-about" : `${baseID}-about-${i}`} />
           </div>
         ))}
       </div>

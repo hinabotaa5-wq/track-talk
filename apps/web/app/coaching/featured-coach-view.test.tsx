@@ -74,18 +74,19 @@ const link = (text: string) => Array.from(container.querySelectorAll("a")).find(
 const about = () => container.querySelector('section[aria-labelledby="featured-about"]');
 const lead = () => container.querySelector('[data-testid="featured-lead"]');
 const leadLines = () => Array.from(lead()?.children ?? []).map((el) => el.textContent);
-// 流れ（本体 #1247）：統一したステップ節がちょうど1組あり、プラン別の節・プラン名の小見出しは無い。
+// 流れ（本体 #1247）：コーチごとに共通のステップ節が1組あり、プラン別の節・プラン名の小見出しは無い。
 const unifiedStepsJa = ["動画と質問内容を送る", "コーチが見て回答", "48時間以内に返却"];
 const unifiedStepsEn = ["Send a video and your questions", "The coach reviews and replies", "Returned within 48 hours"];
 const steps = () => container.querySelector('[data-testid="featured-steps"]');
-const expectUnifiedSteps = (texts: readonly string[] = unifiedStepsJa) => {
-  expect(container.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);
-  expect(container.querySelector('[data-testid="featured-premium-steps"]')).toBeNull();
-  const items = Array.from(steps()?.querySelectorAll(":scope > li") ?? []);
+const expectUnifiedSteps = (texts: readonly string[] = unifiedStepsJa, scope: Element = container) => {
+  const lists = scope.querySelectorAll('[data-testid="featured-steps"]');
+  expect(lists).toHaveLength(1);
+  expect(scope.querySelector('[data-testid="featured-premium-steps"]')).toBeNull();
+  const items = Array.from(lists[0].querySelectorAll(":scope > li"));
   expect(items).toHaveLength(3);
   expect(items.map((li) => li.querySelector("span")?.textContent)).toEqual(["1", "2", "3"]);
   expect(items.map((li) => li.textContent)).toEqual(texts.map((text, i) => `${i + 1}${text}`));
-  const section = steps()?.closest("section");
+  const section = lists[0].closest("section");
   expect(section?.querySelector("h2, h3, h4")).toBeNull();
   for (const plan of ["スタンダード", "プレミアム", "Standard", "Premium"]) expect(section?.textContent).not.toContain(plan);
 };
@@ -475,7 +476,7 @@ it("英語表示の受付停止中も、固定 CTA の2つの span はドルで�
   expect(cta()?.textContent).not.toContain("¥");
 });
 
-// 特集コーチの横スライド（本体 #1063）。プロフィールだけを切り替える。固定 CTA（価格）は表示中のコーチに連動する。
+// 特集コーチの横スライド。プロフィール・流れ・得られるものが一体で切り替わり、固定 CTA は表示中のコーチに連動する。
 const second = {
   ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", nickname: "テスト次郎", photo_url: "https://img.example/d.jpg",
   best_record: "200m 21.50", achievements: "大学の短距離コーチ", hitokoto: "一緒に走りましょう。", sns_urls: [], on_duty: false, review_price_yen: 1500,
@@ -502,7 +503,7 @@ const mockTwo = (secondResult: () => unknown) => apiFetch.mockImplementation(asy
   throw new Error(`unexpected ${path}`);
 });
 
-it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプとドットで2人目に切り替わり、ステップ節は統一1組", async () => {
+it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプとドットでステップ節を含むスライドごと切り替わる", async () => {
   mockTwo(() => ({ ...second }));
   await renderIDs(twoIDs);
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([`/v1/coaches/${coach.id}`, `/v1/coaches/${second.id}`]);
@@ -514,7 +515,17 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
   // 表示していないスライドは読み上げ・フォーカスから外す。
   expect(slides()[1].getAttribute("aria-hidden")).toBe("true");
   expect(slides()[1].hasAttribute("inert")).toBe(true);
-  expectUnifiedSteps();
+  const expectSlideSections = () => {
+    expect(container.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(2);
+    for (const slide of slides()) {
+      expectUnifiedSteps(unifiedStepsJa, slide);
+      const [profile, flow, offer] = Array.from(slide.children);
+      expect(profile?.querySelector('[data-testid="featured-profile-header"]')).toBeTruthy();
+      expect(flow?.querySelector('[data-testid="featured-steps"]')).toBeTruthy();
+      expect(offer?.getAttribute("data-testid")).toBe("featured-offer-items");
+    }
+  };
+  expectSlideSections();
   expect(container.querySelectorAll('section[aria-labelledby="featured-faq"]')).toHaveLength(0);
   // ドットは写真（スライド）の上。
   expect(before(container.querySelector('[data-testid="featured-dots"]'), scroller())).toBe(true);
@@ -523,12 +534,12 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
   await swipeTo(1);
   expect(visibleName()).toBe("🇯🇵 テスト次郎");
   expect(currentDot()).toBe(1);
-  expectUnifiedSteps();
+  expectSlideSections();
   // ドットのタップで1人目へ戻る。
   await act(async () => dots()[0].click());
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(currentDot()).toBe(0);
-  expectUnifiedSteps();
+  expectSlideSections();
   await act(async () => dots()[1].click());
   expect(currentDot()).toBe(1);
   // スライドで取り直さない。
@@ -1528,7 +1539,8 @@ it("#1404 T8：英語表示では英語の記録全文を同じ形で出す", as
 // 本体 #1406：スライド領域の高さを、最も高いスライドではなく見えているスライドの実測の高さに合わせる。
 // jsdom にはレイアウトも ResizeObserver も無いので、各スライドの高さ（offsetHeight）・幅（clientWidth）・ResizeObserver・scrollTo をモックする。
 describe("本体 #1406：特集スライドの高さを表示中のコーチに合わせる", () => {
-  // スライドの高さは名前（h2）ごとに与える。テスト太郎 400px、テスト次郎 300px（最も短い）、テスト三郎 520px（最も高い）。
+  // プロフィール・流れ・得られるものを含む高さを、コーチの名前（最初の h2）ごとに与える。
+  // テスト太郎 400px、テスト次郎 300px（最も短い）、テスト三郎 520px（最も高い）。
   const slideHeightsByName = new Map<string, number>();
   let observers: { callback: ResizeObserverCallback; targets: Element[] }[];
   const fireResize = async (targets?: Element[]) => {
@@ -1585,8 +1597,13 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
     expect(classes).toContain("items-start");
     // スライド側には高さを指定しない（内容を切り取らない）。
     for (const slide of slides()) expect((slide as HTMLElement).style.height).toBe("");
-    // 各スライドを ResizeObserver で見ている。
-    expect(observers.flatMap((observer) => observer.targets)).toEqual(slides());
+    // 各スライド全体を ResizeObserver で見ている。
+    const targets = observers.flatMap((observer) => observer.targets);
+    expect(targets).toEqual(slides());
+    for (const target of targets) {
+      expect(target.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);
+      expect(target.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
+    }
   });
 
   it("T2：ドットで切り替えると、領域の高さが切替先のスライドの高さになる", async () => {
@@ -1735,7 +1752,7 @@ const shown = () => ({
   dot: currentDot(),
   cta: cta()?.textContent,
   ctaButtons: cta()?.querySelectorAll('a, [aria-disabled="true"]').length,
-  premiumOffer: container.querySelector('[data-testid="featured-offer-items-premium"]') !== null,
+  premiumOffer: container.querySelector('[data-testid="featured-slide"][aria-hidden="false"] [data-testid="featured-offer-items-premium"]') !== null,
 });
 
 it("#1405 T1：次へのあとスクロール途中の scroll が来ても1人目に戻らず、目標位置で2人目に確定し CTA は2人目に従う", async () => {
