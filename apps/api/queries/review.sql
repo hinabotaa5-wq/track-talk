@@ -189,14 +189,14 @@ RETURNING *;
 
 -- name: ResubmitReviewRequest :one
 -- 依頼者が、差し戻された依頼の相談内容を直して（動画は差し替えてもよい）再提出する。再提出期限までに1回だけ。
--- 返却期限は再提出から24時間に数え直し、差し戻す前の状態（引受前・引受後）に戻す。
+-- 返却期限は再提出から48時間に数え直し、差し戻す前の状態（引受前・引受後）に戻す。
 UPDATE review_requests
 SET status = 'in_review',
     original_question = question,
     question = sqlc.arg(question)::text,
     video_public_id = COALESCE(sqlc.narg(video_public_id)::text, video_public_id),
     video_replaced = (sqlc.narg(video_public_id)::text IS NOT NULL AND sqlc.narg(video_public_id)::text IS DISTINCT FROM video_public_id),
-    due_at = statement_timestamp() + interval '24 hours',
+    due_at = statement_timestamp() + interval '48 hours',
     resubmitted_at = now(),
     reminder_12h_at = NULL,
     reminder_4h_at = NULL,
@@ -258,7 +258,7 @@ UPDATE review_requests r
 SET status = 'in_review',
     coach_id = sqlc.arg(coach_id)::uuid,
     assigned_at = statement_timestamp(),
-    due_at = statement_timestamp() + interval '24 hours',
+    due_at = statement_timestamp() + interval '48 hours',
     updated_at = statement_timestamp()
 WHERE id = sqlc.arg(id) AND status = 'queued'
   AND EXISTS (
@@ -298,14 +298,15 @@ WHERE coach_id = $1 AND (timed_out_at IS NOT NULL OR returned_at IS NOT NULL)
 ORDER BY COALESCE(timed_out_at, returned_at) DESC, id DESC
 LIMIT 4;
 
+-- reminder_12h_at は列名が旧仕様（24時間期限時代）の名残で、48時間化以降は「残り24時間リマインド送信済み」の印として使う（rename しない決定。Issue #1438 補足1）。
 -- name: ClaimReviewDueReminders :many
 UPDATE review_requests
-SET reminder_12h_at = CASE WHEN sqlc.arg(hours_left)::int = 12 THEN now() ELSE reminder_12h_at END,
+SET reminder_12h_at = CASE WHEN sqlc.arg(hours_left)::int = 24 THEN now() ELSE reminder_12h_at END,
     reminder_4h_at = CASE WHEN sqlc.arg(hours_left)::int = 4 THEN now() ELSE reminder_4h_at END
 WHERE status = 'in_review' AND coach_id IS NOT NULL
   AND due_at > now()
   AND due_at <= now() + make_interval(hours => sqlc.arg(hours_left)::int)
-  AND CASE WHEN sqlc.arg(hours_left)::int = 12
+  AND CASE WHEN sqlc.arg(hours_left)::int = 24
            THEN reminder_12h_at IS NULL AND due_at > now() + interval '4 hours'
            ELSE reminder_4h_at IS NULL END
 RETURNING id, coach_id, due_at;

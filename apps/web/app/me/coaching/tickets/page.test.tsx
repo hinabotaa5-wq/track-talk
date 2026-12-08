@@ -73,7 +73,7 @@ it("¥500 クーポンの枚数といちばん早い有効期限を出し、使�
   expect(section?.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチを選んでクーポンを使う");
 });
 
-it("英語表示ではクーポン額もドル換算で出す（本体 #1292）", async () => {
+it("英語表示でもクーポン額面は円で出す（本体 #1292 のドル換算を #1435 後半で置き換え）", async () => {
   const { en } = await import("@/lib/i18n-en");
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   installEnglish(en);
@@ -81,8 +81,8 @@ it("英語表示ではクーポン額もドル換算で出す（本体 #1292）"
   try {
     mocks.api.mockImplementation(summaryResponse(withCoupons(2)));
     await render();
-    expect(container.textContent).toContain("$3.13 coupons left: 2");
-    expect(container.textContent).not.toContain("¥500");
+    expect(container.textContent).toContain("¥500 coupons left: 2");
+    expect(container.textContent).not.toContain("$3.13");
   } finally {
     setActiveLocale("ja");
   }

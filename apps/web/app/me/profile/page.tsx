@@ -1,5 +1,6 @@
 "use client";
 
+import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 import { GateSignOutButton } from "@/components/gate-sign-out-button";
 import Link from "next/link";
@@ -140,7 +141,7 @@ export default function ProfilePage() {
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <Input placeholder={t(locale, "profile.nickname")} aria-label={t(locale, "profile.nickname")} {...form.register("nickname")} />
         {overLimit ? (
-          <p className="text-sm text-red-400">{L("10文字以内で入力してください")}</p>
+          <FormError message={L("10文字以内で入力してください")} />
         ) : form.formState.errors.nickname ? (
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.nickname.message}</p>
         ) : null}
@@ -198,7 +199,7 @@ export default function ProfilePage() {
             {birthYearMessage ? <p role="alert" className="text-sm text-red-400">{birthYearMessage}</p> : null}
           </div>
         ) : null}
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        <FormError message={error} />
         {message ? <p className="text-sm text-emerald-400">{message}</p> : null}
         <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
           {t(locale, "common.save")}

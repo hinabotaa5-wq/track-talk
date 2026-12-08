@@ -11,13 +11,16 @@ export function formatChatDateTime(iso: string) {
   return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
-// 英語表示のときは英語の書式（"Nov 18, 2026, 11:05 AM"）にする。日本語表示は従来どおり（本体 #944、運営者決定 2026-11-18）。
+// 英語表示のときは英語の書式（"Nov 18, 2026, 11:05 AM JST"）にする。日本語表示は従来どおり（本体 #944、運営者決定 2026-11-18）。
+// 時刻は常に日本時間（Asia/Tokyo）で出すため、英語表示では現地時刻と読み違えないよう "JST" を明示する（#1434）。
 export function formatDateTime(iso: string) {
-  return new Intl.DateTimeFormat(currentLocale() === "en" && englishLoaded() ? "en-US" : "ja-JP", {
+  const english = currentLocale() === "en" && englishLoaded();
+  const formatted = new Intl.DateTimeFormat(english ? "en-US" : "ja-JP", {
     timeZone: jst,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(iso));
+  return english ? `${formatted} JST` : formatted;
 }
 
 export function formatRelativeTime(iso: string, now = Date.now()) {
@@ -107,4 +110,15 @@ export function formatDisplayPrice(yen: number) {
 // 記号を文言側に持つ鍵（"スタンダード ¥{v0}" ↔ "Standard ${v0}"）に差し込む数字だけ。英語表示は "6.25"、日本語表示は "1,000"。
 export function displayPriceAmount(yen: number) {
   return showsUsd() ? usdAmount.format(yenToDisplayUsd(yen)) : yen.toLocaleString("ja-JP");
+}
+
+// クーポンの額面は #1085 のドル換算の対象外（#1435 後半・運営者決定 2026-12-08）。額面 ¥500 は紹介バナー等でも
+// ¥500 と出すので、英語表示でも換算せず円のまま見せて表記を揃える。
+export function formatCouponPrice(yen: number) {
+  return formatYen(yen);
+}
+
+// 記号を文言側に持つ鍵（"¥{v0}クーポン" ↔ "¥{v0} coupon"）に差し込む数字だけ。クーポンは換算しないため、英語表示でも円の数字を返す。
+export function displayCouponAmount(yen: number) {
+  return yen.toLocaleString("ja-JP");
 }

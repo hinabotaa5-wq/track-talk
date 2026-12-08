@@ -9,6 +9,7 @@ import { PREFECTURES } from "@/lib/prefectures";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Button } from "./ui/button";
+import { FormError } from "./form-error";
 import { UploadProgress } from "./upload-progress";
 import { SubmittingProgress } from "./submitting-progress";
 import type { Post } from "@/lib/types";
@@ -267,7 +268,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
       </label>
       <div className="space-y-2">
         <p className="text-sm font-medium">{L("チームの写真")}</p>
-        {photoNotice ? <p className="text-sm text-red-400">{photoNotice}</p> : null}
+        <FormError message={photoNotice} />
         {kept.length > 0 || files.length > 0 ? (
           <ul className="grid grid-cols-3 gap-2">
             {kept.map((photo) => (
@@ -303,6 +304,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
         ) : null}
         {photoCount < maxPhotos ? (
           <input
+            aria-label={L("チームの写真")}
             className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif"
@@ -325,7 +327,7 @@ export function RecruitmentForm({ initial, returnTo }: { initial?: Post; returnT
         />
       ) : submitting ? <SubmittingProgress label={initial ? L("投稿を更新しています") : L("投稿を送信しています")} /> : null}
       {status ? <p className="text-sm text-slate-200">{status}</p> : null}
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      <FormError message={error} />
       <Button type="submit" className="w-full" disabled={submitting}>
         {submitting ? (initial ? L("更新しています") : L("送っています")) : initial ? L("更新する") : L("投稿する")}
       </Button>

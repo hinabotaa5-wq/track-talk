@@ -80,6 +80,9 @@ func (s *Server) injuryData(w http.ResponseWriter, r *http.Request) {
 		out.Groups = append(out.Groups, group)
 	}
 	out.Overall = injuryOverall(out.Groups)
+	// 公開集計だけ（5人未満は出さない）で個人の値は含まないため、公開キャッシュを許可する。
+	// 集計はケガ12種ごとに最大3本のクエリを投げており、本番の応答時間の中央値が 500ms を超えたため（本体 #1436、2026-12-08 計測で約0.75〜0.98秒）。
+	w.Header().Set("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=60")
 	JSON(w, http.StatusOK, out)
 }
 

@@ -1,5 +1,5 @@
 import { L } from "@/lib/i18n";
-import { formatDateTime, formatDisplayPrice } from "@/lib/format";
+import { formatCouponPrice, formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { reviewPayMethodLabels } from "@/lib/review";
 import type { TicketKind, TicketNextExpiry } from "@/lib/coaching-tickets";
 
@@ -80,7 +80,7 @@ export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, q
         ? L("{fileName}（{size}）", { fileName: videoFileName, size: formatVideoSize(videoFileSizeBytes ?? 0) })
         : L("なし"),
     },
-    { label: L("回答期限"), value: L("申し込みが確定してから24時間以内に回答が来ます（再提出時は再提出から24時間以内）") },
+    { label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答が来ます（再提出時は再提出から48時間以内）") },
   ];
   if (method === "tickets") {
     const expiry = nextExpiry ? formatDateTime(nextExpiry.expires_at) : L("期限なし（以前に購入した分）");
@@ -103,7 +103,7 @@ export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, q
     const payYen = Math.max(priceYen - couponYen, 0);
     rows.push(
       { label: L("価格"), value: L("{v0}（税込）", { v0: formatDisplayPrice(priceYen) }) },
-      { label: L("クーポン"), value: L("−{v0}（¥500クーポン1枚）", { v0: formatDisplayPrice(couponYen) }) },
+      { label: L("クーポン"), value: L("−{v0}（¥500クーポン1枚）", { v0: formatCouponPrice(couponYen) }) },
       { label: L("お支払い額"), value: L("{v0}（税込）", { v0: formatDisplayPrice(payYen) }) },
     );
     const couponCancel = L("送信時にクーポン1枚を確保し、回答の返却時に使います。着手前のキャンセル、期限までに返らない場合、コーチが返却した場合はクーポンが戻ります（有効期限を過ぎた分は失効します。運営者またはコーチの都合で終了した場合は出し直します）。");

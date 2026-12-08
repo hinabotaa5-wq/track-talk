@@ -157,9 +157,9 @@ describe("RegisterPage", () => {
       expect(signupWithPassword.mock.calls[0][0].data).toEqual({
         overseas_consent_version: "overseas-2026-10",
         document_consent_versions: {
-          terms: "terms-2026-12-05",
+          terms: "terms-2026-12-08",
           guidelines: "guidelines-2026-12-05",
-          privacy: "privacy-2026-12-07",
+          privacy: "privacy-2026-12-08",
         },
       });
       expect(router.push).toHaveBeenCalledWith("/register/sent");

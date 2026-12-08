@@ -3,6 +3,7 @@ import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/compo
 import { L } from "@/lib/i18n";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
+import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
@@ -28,7 +29,7 @@ import {
   videoDuration,
 } from "@/lib/review";
 import { couponCashPrice, couponCount, initialReviewPayment, parseReviewPayParam, ticketExpiryFor, ticketKindCounts, type TicketKind, type TicketSummary } from "@/lib/coaching-tickets";
-import { displayPriceAmount, formatDateTime, formatDisplayPrice } from "@/lib/format";
+import { displayCouponAmount, formatCouponPrice, formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { reviewPriceYen } from "@/lib/review-pricing";
 import { coachOfferExtrasHidden, offerTitles } from "@/lib/coach-offer";
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
@@ -468,7 +469,7 @@ function StandardRequestPage() {
     return <PageLoading screen label={L("読み込み中...")} />;
   }
   if (!me) {
-    return <p className="text-sm text-red-400">{loadError}</p>;
+    return <FormError message={loadError} />;
   }
 
   return (
@@ -627,7 +628,7 @@ function StandardRequestPage() {
             ))}
           </fieldset>
 
-          {error ? <p className="text-sm text-red-400">{error}</p> : null}
+          <FormError message={error} />
           {!estimate ? <p role="status" className="text-sm text-slate-300">{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
           {estimate?.payments || ticketsUsable || couponsUsable ? (
             <fieldset disabled={pending} className="space-y-2">
@@ -638,7 +639,7 @@ function StandardRequestPage() {
                 </button>
                 {couponsUsable ? (
                   <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} className={chip(method === "coupon")}>
-                    {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayPriceAmount(couponFaceYen), n: couponsLeft })}
+                    {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(couponFaceYen), n: couponsLeft })}
                   </button>
                 ) : null}
                 {ticketsUsable ? (
@@ -652,7 +653,7 @@ function StandardRequestPage() {
               ) : null}
               {method === "coupon" && couponsUsable ? (
                 <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
-                  <p>{L("価格 {price} − クーポン {coupon} ＝ お支払い {pay}", { price: formatDisplayPrice(totalPrice), coupon: formatDisplayPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>
+                  <p>{L("価格 {price} − クーポン {coupon} ＝ お支払い {pay}", { price: formatDisplayPrice(totalPrice), coupon: formatCouponPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>
                   {ticketSummary?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(ticketSummary.coupons.next_expires_at) })}</p> : null}
                   <p className="text-xs text-slate-300">{cashPrice > 0 ? reviewPayMethodLabels.card : L("クーポンで全額を払うので、このあとのお支払いはありません。")}</p>
                 </div>
@@ -691,7 +692,7 @@ function StandardRequestPage() {
           )}
           {estimate ? (
             <p className="text-sm text-slate-100">
-              {L("申し込みが確定してから24時間以内に回答が来ます。")}
+              {L("申し込みが確定してから48時間以内に回答が来ます。")}
             </p>
           ) : null}
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}

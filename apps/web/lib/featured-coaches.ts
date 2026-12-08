@@ -5,7 +5,8 @@ import type { PublicCoach } from "./types";
 // featured_order 順のプロフィール ID を返す。並び順が特集ページのスライドの回転の基準
 // （初期表示は1時間ごとに交代する。本体 #1169）。
 // ページ内で何度呼ばれても取得は1回だけにする（モジュール単位で結果を共有する）。
-// 取得に失敗したら空の並びとして扱う。特集が0人なら /coaching は準備中表示になる。
+// 取得に失敗したら失敗を呼び出し側へ伝え、結果は取り置かない（再試行で取り直す。本体 #1433）。
+// 特集が0人（正常な空）なら /coaching は準備中表示になる。
 let cached: Promise<string[]> | null = null;
 let preloaded: Promise<{ ids: string[]; details: Promise<PublicCoach[] | null> } | null> | undefined;
 
@@ -16,10 +17,15 @@ async function fetchFeaturedCoachIDs(): Promise<string[]> {
 
 export function loadFeaturedCoachIDs(): Promise<string[]> {
   if (!cached) {
-    cached = (preloaded
-      ? preloaded.then((request) => request?.ids ?? fetchFeaturedCoachIDs())
+    const request: Promise<string[]> = (preloaded
+      ? preloaded.then((pending) => pending?.ids ?? fetchFeaturedCoachIDs())
       : fetchFeaturedCoachIDs()
-    ).catch(() => []);
+    ).catch((error) => {
+      // 失敗は取り置かない。次の呼び出し（再試行）で取り直す（本体 #1433）。
+      if (cached === request) cached = null;
+      throw error;
+    });
+    cached = request;
   }
   return cached;
 }

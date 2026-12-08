@@ -18,7 +18,7 @@ import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, type TicketSummary } from "@/lib/coaching-tickets";
-import { displayPriceAmount, formatDateTime, formatDisplayPrice } from "@/lib/format";
+import { displayCouponAmount, formatCouponPrice, formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
@@ -846,20 +846,20 @@ export function PremiumRequestForm() {
               </button>
               {couponsUsable ? (
                 <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} className={chip(method === "coupon")}>
-                  {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayPriceAmount(ticketSummary?.coupons?.amount_yen ?? 500), n: couponsLeft })}
+                  {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(ticketSummary?.coupons?.amount_yen ?? 500), n: couponsLeft })}
                 </button>
               ) : null}
             </div>
             {method === "card" ? <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p> : (
               <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
-                <p>{L("価格 {price} − クーポン {coupon} ＝ お支払い {pay}", { price: formatDisplayPrice(priceYen), coupon: formatDisplayPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>
+                <p>{L("価格 {price} − クーポン {coupon} ＝ お支払い {pay}", { price: formatDisplayPrice(priceYen), coupon: formatCouponPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>
                 {ticketSummary?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(ticketSummary.coupons.next_expires_at) })}</p> : null}
               </div>
             )}
             <p className="text-xs text-slate-300">{L("プレミアムはチケットでは申し込めません。")}</p>
           </fieldset>
         ) : null}
-        {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから24時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
+        {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから48時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
         <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared)}>

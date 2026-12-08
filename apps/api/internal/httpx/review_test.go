@@ -189,7 +189,7 @@ func TestReviewRequestNeedsDemoCode(t *testing.T) {
 	}
 	var created reviewRequestView
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
-	if created.Status != "queued" || strings.Join(created.Focus, ",") != "start,rhythm" || !dueAtIn24h(created.DueAt, sentAt, time.Now()) || !strings.Contains(created.VideoURL, "/video/authenticated/s--") {
+	if created.Status != "queued" || strings.Join(created.Focus, ",") != "start,rhythm" || !dueAtIn48h(created.DueAt, sentAt, time.Now()) || !strings.Contains(created.VideoURL, "/video/authenticated/s--") {
 		t.Fatalf("created %+v", created)
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusConflict {
@@ -291,13 +291,13 @@ func withCoachPhoto(t *testing.T, id uuid.UUID) {
 	execSQLArgs(t, `UPDATE coach_profiles SET photo_public_id = $2 WHERE profile_id = $1`, id, "track-talk/"+uuid.NewString())
 }
 
-// dueAtIn24h は、返却期限が送った時刻（before〜after のあいだ）の24時間後か。DB から読んだ時刻はマシンのタイムゾーンで返るので、文字列ではなく時刻で比べる。
-func dueAtIn24h(s string, before, after time.Time) bool {
+// dueAtIn48h は、返却期限が送った時刻（before〜after のあいだ）の48時間後か。DB から読んだ時刻はマシンのタイムゾーンで返るので、文字列ではなく時刻で比べる。
+func dueAtIn48h(s string, before, after time.Time) bool {
 	t, err := time.Parse(time.RFC3339, s)
 	if err != nil {
 		return false
 	}
-	return dueIn24h(t, before, after)
+	return dueIn48h(t, before, after)
 }
 
 // 通知を使えるときは、登録があっても実際に届かない宛先だけでは受付中にできない。

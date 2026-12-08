@@ -211,7 +211,7 @@ function FeaturedContent({ result }: { result: Loaded }) {
 // スタンダード／プレミアムに分けず、文言はコーチ・プラン・受付状態によらず共通。見た目は #1222 で削除する前の節と同じ。
 // 可視の見出しは付けず、section のラベルだけ「添削の流れ」にする。
 function FeaturedSteps() {
-  const steps = [L("動画と質問内容を送る"), L("コーチが見て回答"), L("24時間以内に返却")];
+  const steps = [L("動画と質問内容を送る"), L("コーチが見て回答"), L("48時間以内に返却")];
   return (
     <section aria-label={L("添削の流れ")} className="space-y-2">
       <ol data-testid="featured-steps" className="grid grid-cols-3 gap-2 text-center text-xs">

@@ -1,6 +1,7 @@
 "use client";
 import { L } from "@/lib/i18n";
 
+import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 
 import { GuardianConsultationReviews } from "@/components/guardian-consultation-reviews";
@@ -150,7 +151,7 @@ export default function GuardianPage() {
       </section>
 
       {notice ? <p className="rounded-md bg-emerald-500/15 p-3 text-sm text-emerald-200">{notice}</p> : null}
-      {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      <FormError message={error} />
 
       {consent.status === "consented" ? <><GuardianSupportConsultSection token={token} /><GuardianPersonalSection token={token} /><GuardianConsultationReviews token={token} /></> : null}
 
@@ -175,7 +176,7 @@ export default function GuardianPage() {
           <label className="block space-y-1 text-sm">
             <span className="text-slate-300">{L("保護者のお名前")}</span>
             <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="name" />
-            {fields.guardian_name ? <span className="text-red-400">{fields.guardian_name}</span> : null}
+            <FormError message={fields.guardian_name} className="text-red-400" />
           </label>
           <fieldset className="space-y-2">
             <legend className="text-sm text-slate-300">{L("お子さまとの続柄")}</legend>
@@ -197,7 +198,7 @@ export default function GuardianPage() {
                 </label>
               ))}
             </div>
-            {fields.relationship ? <p className="text-sm text-red-400">{fields.relationship}</p> : null}
+            <FormError message={fields.relationship} />
           </fieldset>
           <label className="flex items-start gap-2 text-sm text-slate-200">
             <input type="checkbox" checked={allowPublish} onChange={(e) => setAllowPublish(e.target.checked)} className="mt-1" />{L("添削の内容を、お子さまが選んだときに他の利用者の参考として公開することを認める（任意。名前などは出ません）")}</label>
@@ -205,7 +206,7 @@ export default function GuardianPage() {
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1" />
             <span>{L("上記の内容と、利用規約・プライバシーポリシーを確認し、お子さまの継続プランの利用に同意します。")}</span>
           </label>
-          {fields.agree ? <p className="text-sm text-red-400">{fields.agree}</p> : null}
+          <FormError message={fields.agree} />
           <Button type="submit" className="w-full" disabled={pending}>{L("同意する")}</Button>
           {consent.status === "pending" ? (
             <Button type="button" variant="ghost" className="w-full" disabled={pending} onClick={onDecline}>{L("同意しない")}</Button>

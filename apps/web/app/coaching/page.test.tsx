@@ -88,7 +88,7 @@ const hubWords = ["利用中の方", "コーチを選んで動画を送る", "�
 it("メタ説明は特集側の文言に統一し、旧ハブ前提（準備中・コーチ募集）は書かない（本体 #1193）", () => {
   expect(metadata.description).not.toContain("準備中");
   expect(metadata.description).not.toContain("募集");
-  expect(metadata.description).toBe("トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを24時間以内に返します。");
+  expect(metadata.description).toBe("トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。");
 });
 
 it("メタ説明は回答の固定4項目（良い点・直す点・おすすめのドリル・コーチなら明日から何をするか）を全て含む（本体 #1095）", () => {
@@ -174,11 +174,21 @@ it("特集コーチが複数なら、並び順に取得してプロフィール�
   expect(container.querySelector(coachListElements)).toBeNull();
 });
 
-it("特集の取得に失敗したら準備中を表示し、コーチ一覧を取得しない", async () => {
+it("特集の取得に失敗したら準備中ではなく失敗と再試行を出し、再試行で特集が出る（本体 #1433）", async () => {
   flags.coaching = true;
   flags.list = true;
   featuredMock.error = true;
   await render();
-  expectPreparingWithoutCoachList();
+  expect(container.querySelector("h1")?.textContent).not.toBe("ただいま準備中です");
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("読み込みに失敗しました");
+  const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "もう一度読み込む");
+  expect(retry).toBeTruthy();
+  expect(container.querySelector(coachListElements)).toBeNull();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches"]);
+
+  featuredMock.error = false;
+  featuredMock.ids = ["c-featured"];
+  await act(async () => { retry?.click(); });
+  await vi.waitFor(() => expect(container.querySelector("#featured-about")?.textContent).toBe("特集"));
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaching/featured-coaches", "/v1/coaches/c-featured"]);
 });

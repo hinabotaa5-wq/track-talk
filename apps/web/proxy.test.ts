@@ -80,4 +80,39 @@ describe("proxy session cookies", () => {
       }
     });
   });
+
+  describe("CSP（#1423 項目7）", () => {
+    function scriptSrc(policy: string): string {
+      const directive = policy
+        .split(";")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith("script-src "));
+      if (!directive) throw new Error("script-src がありません");
+      return directive;
+    }
+
+    it("ログイン済みの応答には nonce 付き CSP を付け、script-src に 'unsafe-inline' を入れない", async () => {
+      getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+      const response = await proxy(new NextRequest("https://tracktalk.example/me"));
+      const csp = response.headers.get("content-security-policy");
+      expect(csp).toBeTruthy();
+      const script = scriptSrc(csp!);
+      expect(script).toMatch(/'nonce-[^']+'/);
+      expect(script).not.toContain("'unsafe-inline'");
+      // レイアウトの固定インラインスクリプト6本ぶんの hash が入る。
+      expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
+    });
+
+    it("nonce はリクエストごとに変わる", async () => {
+      getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+      const nonces = new Set<string>();
+      for (let i = 0; i < 3; i++) {
+        const response = await proxy(new NextRequest("https://tracktalk.example/me"));
+        const matched = response.headers.get("content-security-policy")?.match(/'nonce-([^']+)'/);
+        expect(matched).toBeTruthy();
+        nonces.add(matched![1]);
+      }
+      expect(nonces.size).toBe(3);
+    });
+  });
 });

@@ -59,7 +59,7 @@ func within(t time.Time, want time.Time, slack time.Duration) bool {
 	return !t.Before(want.Add(-slack)) && !t.After(want.Add(slack))
 }
 
-// 引受後に差し戻すと、再提出まで支払いはそのまま。元の返却期限を過ぎていても、再提出から24時間で添削に戻れる。
+// 引受後に差し戻すと、再提出まで支払いはそのまま。元の返却期限を過ぎていても、再提出から48時間で添削に戻れる。
 func TestReviewInfoRequestAfterAccept(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupCoachChoice(t)
@@ -129,8 +129,8 @@ func TestReviewInfoRequestAfterAccept(t *testing.T) {
 	}
 	var resubmitted infoReviewView
 	_ = json.Unmarshal(rec.Body.Bytes(), &resubmitted)
-	// 元の期限を過ぎていても、返却期限は再提出から24時間。引き受けたまま添削に戻る。
-	if resubmitted.Status != "in_review" || !within(resubmitted.DueAt, before.Add(24*time.Hour), time.Minute) ||
+	// 元の期限を過ぎていても、返却期限は再提出から48時間。引き受けたまま添削に戻る。
+	if resubmitted.Status != "in_review" || !within(resubmitted.DueAt, before.Add(48*time.Hour), time.Minute) ||
 		resubmitted.InfoRequest == nil || resubmitted.InfoRequest.OriginalQuestion == nil || resubmitted.InfoRequest.ResubmittedAt == nil || resubmitted.InfoRequest.VideoReplaced {
 		t.Fatalf("resubmitted %+v", resubmitted)
 	}
