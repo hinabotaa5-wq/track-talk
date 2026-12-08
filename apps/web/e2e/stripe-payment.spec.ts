@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Frame, type Page } from "@playwright/test";
 
 // 決済 E2E（#1423 項目1、2026-12-08 運営者決定）：スタンダードの申込みを、Stripe テストモードの支払い画面まで画面から通す。
 // 申込み → 確認 → Stripe Checkout（テストカード）→ 申込みページに戻る → 支払いの同期で依頼がコーチに届く、までを確かめる。
@@ -41,28 +41,41 @@ async function signInAsNewAdult(page: Page) {
   await expect(page).not.toHaveURL(/\/me\/profile/, { timeout: 20_000 });
 }
 
-// Stripe Checkout（checkout.stripe.com）のカード欄を埋めて支払う。欄の名前は Stripe の画面のもの。
+// Stripe Checkout（checkout.stripe.com）で支払う。
+// 実画面では、メール・カード・請求先・Link の欄と「支払う」ボタンが、ページの中の iframe の中にある（run 48017458714 で確認）。
+// トップの文書からは届かないので、「カード番号」の欄がある frame を探して、その中で操作する。欄は Stripe の画面の表示名（日本語）で探す。
+async function checkoutFormFrame(page: Page): Promise<Frame> {
+  let found: Frame | undefined;
+  await expect.poll(async () => {
+    for (const frame of page.frames()) {
+      if (await frame.getByRole("textbox", { name: "カード番号" }).count().catch(() => 0)) {
+        found = frame;
+        return true;
+      }
+    }
+    return false;
+  }, { timeout: 60_000 }).toBe(true);
+  return found!;
+}
+
 async function payOnStripeCheckout(page: Page) {
   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
-  // DIAG(一時): 実画面の構造をログに出す。
-  await page.waitForLoadState("networkidle").catch(() => {});
-  await page.waitForTimeout(5_000);
-  for (const f of page.frames()) {
-    const fields = await f.evaluate(() => Array.from(document.querySelectorAll("input,select,button,[role=radio],[role=button]")).map((e) => `${e.tagName}#${e.id}[name=${e.getAttribute("name")}][type=${e.getAttribute("type")}][testid=${e.getAttribute("data-testid")}][aria=${e.getAttribute("aria-label")}] vis=${(e as HTMLElement).offsetParent !== null} ${((e as HTMLElement).innerText || "").slice(0, 40).replace(/\n/g, " ")}`)).catch((err) => [`ERR ${err}`]);
-    console.log(`DIAG frame ${f.url()}\n  ${fields.join("\n  ")}`);
-  }
-  console.log("DIAG aria\n" + (await page.locator("body").ariaSnapshot().catch((e) => `ERR ${e}`)));
-  const email = page.locator("#email");
-  if (await email.isVisible({ timeout: 10_000 }).catch(() => false)) await email.fill("runner@example.com");
-  await page.locator("#cardNumber").fill(jpTestCard);
-  await page.locator("#cardExpiry").fill("12 / 34");
-  await page.locator("#cardCvc").fill("123");
-  const name = page.locator("#billingName");
-  if (await name.isVisible().catch(() => false)) await name.fill("TrackTalk E2E");
-  const country = page.locator("#billingCountry");
-  if (await country.isVisible().catch(() => false)) await country.selectOption("JP");
-  // Link（Stripe の保存機能）の登録欄が出ても、チェックは入れない。
-  await page.getByTestId("hosted-payment-submit-button").click();
+  const form = await checkoutFormFrame(page);
+  await form.getByRole("textbox", { name: "メールアドレス" }).fill("runner@example.com");
+  await form.getByRole("textbox", { name: "カード番号" }).fill(jpTestCard);
+  await form.getByRole("textbox", { name: "有効期限 (月/年)" }).fill("12 / 34");
+  await form.getByRole("textbox", { name: "セキュリティコード" }).fill("123");
+  const name = form.getByRole("textbox", { name: "カードに記載された名前" });
+  if (await name.count()) await name.fill("TrackTalk E2E");
+  // 請求先の国は接続元から推定される（CI は米国）。日本にそろえる。
+  const country = form.getByRole("combobox", { name: "国", exact: true });
+  if (await country.count()) await country.selectOption({ label: "日本" });
+  const postal = form.getByRole("textbox", { name: "郵便番号" });
+  if (await postal.isVisible()) await postal.fill("1000001");
+  // Link（Stripe の情報保存）は最初からチェックが入っていて、電話番号を求められる。外して使わない。
+  const save = form.getByRole("checkbox", { name: "次回以降のチェックアウトを迅速にするために情報を保存" });
+  if (await save.isChecked().catch(() => false)) await save.uncheck();
+  await form.getByRole("button", { name: "支払う", exact: true }).click();
 }
 
 test("スタンダードの申込みを Stripe テストモードで支払い、依頼がコーチに届く", async ({ page }) => {
