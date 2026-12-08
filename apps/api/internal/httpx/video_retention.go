@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -135,7 +136,8 @@ type retentionHoldReq struct {
 // 対応を終えたら外す。立っている間は動画を消さず、サポートプランのやりとり欄は終わった後も閉じない。
 // target は review（動画添削の依頼の ID）か contract（契約の ID）。
 func (s *Server) adminSetRetentionHold(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	var req retentionHoldReq
@@ -143,22 +145,66 @@ func (s *Server) adminSetRetentionHold(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "validation_error", "対象の ID を指定してください")
 		return
 	}
-	switch req.Target {
-	case "review":
-		row, err := s.q.SetReviewRetentionHold(r.Context(), db.SetReviewRetentionHoldParams{ID: req.ID, Hold: req.Hold})
-		if err != nil {
-			MapDBError(w, err)
-			return
-		}
-		JSON(w, http.StatusOK, map[string]any{"target": req.Target, "id": row.ID, "retention_hold_at": row.RetentionHoldAt, "videos_purged_at": row.VideosPurgedAt})
-	case "contract":
-		row, err := s.q.SetContractRetentionHold(r.Context(), db.SetContractRetentionHoldParams{ID: req.ID, Hold: req.Hold})
-		if err != nil {
-			MapDBError(w, err)
-			return
-		}
-		JSON(w, http.StatusOK, map[string]any{"target": req.Target, "id": row.ID, "retention_hold_at": row.RetentionHoldAt, "videos_purged_at": row.VideosPurgedAt})
-	default:
+	if req.Target != "review" && req.Target != "contract" {
 		Error(w, http.StatusBadRequest, "validation_error", "対象は review か contract です")
+		return
 	}
+	// 対象は本文で受けるので、URL からは分からない。変更と同じトランザクションで、
+	// 対象つき・前後の状態つきで履歴に残す（本体 #1420）。書けなければホールドも変えない。
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	var (
+		targetType   string
+		beforeHold   *time.Time
+		holdAt       *time.Time
+		purgedAt     *time.Time
+		targetID     uuid.UUID
+		errOperation error
+	)
+	if req.Target == "review" {
+		targetType = "review_request"
+		var cur db.ReviewRequest
+		if cur, errOperation = q.GetReviewRequest(ctx, req.ID); errOperation == nil {
+			beforeHold = cur.RetentionHoldAt
+			var row db.SetReviewRetentionHoldRow
+			if row, errOperation = q.SetReviewRetentionHold(ctx, db.SetReviewRetentionHoldParams{ID: req.ID, Hold: req.Hold}); errOperation == nil {
+				targetID, holdAt, purgedAt = row.ID, row.RetentionHoldAt, row.VideosPurgedAt
+			}
+		}
+	} else {
+		targetType = "coaching_contract"
+		var cur db.CoachingContract
+		if cur, errOperation = q.LockCoachingContract(ctx, req.ID); errOperation == nil {
+			beforeHold = cur.RetentionHoldAt
+			var row db.SetContractRetentionHoldRow
+			if row, errOperation = q.SetContractRetentionHold(ctx, db.SetContractRetentionHoldParams{ID: req.ID, Hold: req.Hold}); errOperation == nil {
+				targetID, holdAt, purgedAt = row.ID, row.RetentionHoldAt, row.VideosPurgedAt
+			}
+		}
+	}
+	if errOperation != nil {
+		MapDBError(w, errOperation)
+		return
+	}
+	action := targetType + ".retention_hold"
+	if !req.Hold {
+		action = targetType + ".retention_release"
+	}
+	if err := recordAdminAction(ctx, q, r, admin.ID, action, targetType, targetID,
+		map[string]any{"retention_hold_at": beforeHold},
+		map[string]any{"retention_hold_at": holdAt, "videos_purged_at": purgedAt}); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"target": req.Target, "id": targetID, "retention_hold_at": holdAt, "videos_purged_at": purgedAt})
 }

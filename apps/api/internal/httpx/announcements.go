@@ -213,6 +213,12 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 		} else {
 			inApp = n
 		}
+		// 送り直しも運営の操作として、送る前に対象つきで残す（本体 #1420）。書けなければ送らない。
+		before := map[string]any{"in_app_count": inApp, "push_recipients": existing.PushRecipients}
+		if err := recordAdminAction(r.Context(), s.q, r, p.ID, "announcement.resend", "announcement", id, before, nil); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	} else {
 		if n, err := s.q.RecentSameAnnouncement(r.Context(), db.RecentSameAnnouncementParams{Title: in.title, Body: in.body}); err != nil {
 			MapDBError(w, err)
@@ -228,6 +234,12 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := q.SetAnnouncementInAppCount(r.Context(), db.SetAnnouncementInAppCountParams{ID: id, InAppCount: int32(inApp)}); err != nil {
+			MapDBError(w, err)
+			return
+		}
+		// 作ったお知らせを対象に、ベルへ入れたのと同じトランザクションで残す（本体 #1420）。
+		// 書けなければベルにも入れず、プッシュも送らない。本文・題名は残さない（announcements の行で引ける）。
+		if err := recordAdminAction(r.Context(), q, r, p.ID, "announcement.send", "announcement", id, nil, map[string]any{"in_app_count": inApp}); err != nil {
 			MapDBError(w, err)
 			return
 		}

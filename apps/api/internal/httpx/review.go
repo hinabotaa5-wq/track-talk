@@ -717,7 +717,8 @@ func (s *Server) getReviewRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createDemoCode(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	// 重なる確率はほぼないが、重なったら作り直す。
@@ -727,7 +728,7 @@ func (s *Server) createDemoCode(w http.ResponseWriter, r *http.Request) {
 			Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
 			return
 		}
-		row, err := s.q.CreateDemoCode(r.Context(), code)
+		row, err := s.createDemoCodeTx(r, admin.ID, code)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			continue
@@ -740,6 +741,30 @@ func (s *Server) createDemoCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
+}
+
+// createDemoCodeTx は、デモコードの作成と運営の履歴（source=handler、対象は作ったコード）を
+// 1つのトランザクションで行う（本体 #1420）。コードの重なり（23505）は呼び出し側が作り直す。
+func (s *Server) createDemoCodeTx(r *http.Request, actor uuid.UUID, code string) (db.CoachingDemoCode, error) {
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return db.CoachingDemoCode{}, err
+	}
+	defer tx.Rollback(ctx)
+	q := s.q.WithTx(tx)
+	row, err := q.CreateDemoCode(ctx, code)
+	if err != nil {
+		return db.CoachingDemoCode{}, err
+	}
+	after := map[string]any{"code": row.Code, "created_at": row.CreatedAt}
+	if err := recordAdminActionKey(ctx, q, r, actor, "demo_code.create", "demo_code", row.Code, nil, after); err != nil {
+		return db.CoachingDemoCode{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return db.CoachingDemoCode{}, err
+	}
+	return row, nil
 }
 
 func (s *Server) listDemoCodes(w http.ResponseWriter, r *http.Request) {

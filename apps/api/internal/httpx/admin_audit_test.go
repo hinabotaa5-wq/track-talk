@@ -351,3 +351,171 @@ func uuidIdent(id uuid.UUID) string {
 	}
 	return string(out)
 }
+
+// adminRequestRowsFor は、ある運営者の source=request の行のうち、指定の操作のものを数える。
+func adminRequestRowsFor(t *testing.T, actor uuid.UUID, action string) int {
+	t.Helper()
+	var n int
+	queryRowArgs(t, `SELECT count(*)::int FROM admin_actions WHERE actor_id = $1 AND action = $2 AND source = 'request'`, []any{actor, action}, &n)
+	return n
+}
+
+// URL に ID を持たない作成系は、作ったものを対象に source=handler で1行だけ残す（本体 #1420 OBS-1）。
+func TestAdminActionsCreateRecordsCreatedTarget(t *testing.T) {
+	var deleted []string
+	fakeInviteCloud(t, &deleted)
+	h := setup(t)
+	adminID, tadmin := auditAdmin(t, h)
+
+	// 招待コード発行：対象は作ったコード。名前などの文面は残さない。削除は従来どおり URL の対象で残る。
+	code := createInvite(t, h, tadmin, inviteBody(signInvitePhoto(t, h, tadmin)))
+	got := adminActionsFor(t, code)
+	if len(got) != 1 {
+		t.Fatalf("invite history %+v", got)
+	}
+	wantAdminAction(t, "invite", got[0], adminID, "coach_invite.create", "coach_invite", code, "handler")
+	if got[0].Before != nil || got[0].After["code"] != code || got[0].After["country_code"] != "US" {
+		t.Fatalf("invite state %v %v", got[0].Before, got[0].After)
+	}
+	if _, ok := got[0].After["name"]; ok {
+		t.Fatalf("invite name copied to history %v", got[0].After)
+	}
+	if n := adminRequestRowsFor(t, adminID, "POST /v1/admin/coaching/invite-codes"); n != 0 {
+		t.Fatalf("invite recorded twice (request rows %d)", n)
+	}
+	if rec := doJSON(t, h, http.MethodDelete, "/v1/admin/coaching/invite-codes/"+code, tadmin, nil); rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+		t.Fatalf("delete invite %d %s", rec.Code, rec.Body.String())
+	}
+	got = adminActionsFor(t, code)
+	if len(got) != 2 {
+		t.Fatalf("invite history after delete %+v", got)
+	}
+	wantAdminAction(t, "invite delete", got[1], adminID, "DELETE /v1/admin/coaching/invite-codes/{code}", "invite-codes", code, "request")
+
+	// デモコード発行。
+	demo := newDemoCodeFor(t, h, tadmin)
+	got = adminActionsFor(t, demo)
+	if len(got) != 1 {
+		t.Fatalf("demo history %+v", got)
+	}
+	wantAdminAction(t, "demo", got[0], adminID, "demo_code.create", "demo_code", demo, "handler")
+	if n := adminRequestRowsFor(t, adminID, "POST /v1/admin/coaching/demo-codes"); n != 0 {
+		t.Fatalf("demo recorded twice (request rows %d)", n)
+	}
+
+	// 商品作成：対象は作った商品の ID。
+	rec := doJSON(t, h, http.MethodPost, "/v1/admin/products", tadmin, map[string]string{"kind": "shoe", "brand": "AuditBrand", "name": uuid.NewString()})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("product %d %s", rec.Code, rec.Body.String())
+	}
+	var product struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &product)
+	got = adminActionsFor(t, product.ID)
+	if len(got) != 1 {
+		t.Fatalf("product history %+v", got)
+	}
+	wantAdminAction(t, "product", got[0], adminID, "product.create", "product", product.ID, "handler")
+	if got[0].After["brand"] != "AuditBrand" {
+		t.Fatalf("product state %v", got[0].After)
+	}
+	if n := adminRequestRowsFor(t, adminID, "POST /v1/admin/products"); n != 0 {
+		t.Fatalf("product recorded twice (request rows %d)", n)
+	}
+
+	// お知らせ送信：対象は本文の id。題名・本文は残さない。
+	annID := uuid.NewString()
+	msg := map[string]any{"title": "監査テスト " + annID[:8], "body": "履歴の確認です", "url": "/coaches"}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", tadmin, withAnnouncement(msg, annID, "送信")); rec.Code != http.StatusOK {
+		t.Fatalf("announcement %d %s", rec.Code, rec.Body.String())
+	}
+	got = adminActionsFor(t, annID)
+	if len(got) != 1 {
+		t.Fatalf("announcement history %+v", got)
+	}
+	wantAdminAction(t, "announcement", got[0], adminID, "announcement.send", "announcement", annID, "handler")
+	if _, ok := got[0].After["in_app_count"]; !ok || len(got[0].After) != 1 {
+		t.Fatalf("announcement state %v", got[0].After)
+	}
+	if n := adminRequestRowsFor(t, adminID, "POST /v1/admin/announcements"); n != 0 {
+		t.Fatalf("announcement recorded twice (request rows %d)", n)
+	}
+}
+
+// 保全ホールドは対象を本文で受けるので、対象・前後の状態つきで source=handler に残す（本体 #1420）。
+func TestAdminActionsRetentionHoldRecordsTarget(t *testing.T) {
+	h := setup(t)
+	adminID, tadmin := auditAdmin(t, h)
+	requesterID, coachID := uuid.New(), uuid.New()
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me", token(t, requesterID), nil); rec.Code != http.StatusOK {
+		t.Fatalf("me %d", rec.Code)
+	}
+	execSQLArgs(t, `INSERT INTO profiles(id, nickname) VALUES ($1, 'coach-au')`, coachID)
+	rv := seedReview(t, requesterID, coachID, "returned", "1 day", "", "1 day")
+
+	for _, hold := range []bool{true, false} {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/retention-hold", tadmin, map[string]any{"target": "review", "id": rv.id, "hold": hold}); rec.Code != http.StatusOK {
+			t.Fatalf("hold %v %d %s", hold, rec.Code, rec.Body.String())
+		}
+	}
+	got := adminActionsFor(t, rv.id)
+	if len(got) != 2 {
+		t.Fatalf("hold history %+v", got)
+	}
+	wantAdminAction(t, "hold", got[0], adminID, "review_request.retention_hold", "review_request", rv.id, "handler")
+	wantAdminAction(t, "release", got[1], adminID, "review_request.retention_release", "review_request", rv.id, "handler")
+	if got[0].Before["retention_hold_at"] != nil || got[0].After["retention_hold_at"] == nil ||
+		got[1].Before["retention_hold_at"] == nil || got[1].After["retention_hold_at"] != nil {
+		t.Fatalf("hold states %+v", got)
+	}
+	if n := adminRequestRowsFor(t, adminID, "POST /v1/admin/coaching/retention-hold"); n != 0 {
+		t.Fatalf("hold recorded twice (request rows %d)", n)
+	}
+	// 無い対象は 404 で、何も残さない。
+	missing := uuid.NewString()
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/retention-hold", tadmin, map[string]any{"target": "contract", "id": missing, "hold": true}); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing contract %d %s", rec.Code, rec.Body.String())
+	}
+	if got := adminActionsFor(t, missing); len(got) != 0 {
+		t.Fatalf("missing history %+v", got)
+	}
+}
+
+// 作成系で履歴が書けないときは、作成ごと取り消す（招待コードは作られず、お知らせはベルにも入らない）。
+func TestAdminActionsCreateWriteFailureRollsBack(t *testing.T) {
+	var deleted []string
+	fakeInviteCloud(t, &deleted)
+	h := setup(t)
+	adminID, tadmin := auditAdmin(t, h)
+	fn := "admin_actions_fail_" + uuidIdent(adminID)
+	execSQL(t, `CREATE FUNCTION `+fn+`() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'injected'; END; $$ LANGUAGE plpgsql`)
+	execSQL(t, `CREATE TRIGGER `+fn+` BEFORE INSERT ON admin_actions FOR EACH ROW WHEN (NEW.actor_id = '`+adminID.String()+`') EXECUTE FUNCTION `+fn+`()`)
+	t.Cleanup(func() {
+		execSQL(t, `DROP TRIGGER IF EXISTS `+fn+` ON admin_actions`)
+		execSQL(t, `DROP FUNCTION IF EXISTS `+fn+`()`)
+	})
+
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/invite-codes", tadmin, inviteBody(signInvitePhoto(t, h, tadmin))); rec.Code < 500 {
+		t.Fatalf("invite with broken history %d %s", rec.Code, rec.Body.String())
+	}
+	var n int
+	queryRowArgs(t, `SELECT count(*)::int FROM coach_invite_codes WHERE created_by = $1`, []any{adminID}, &n)
+	if n != 0 {
+		t.Fatalf("invite created without history: %d", n)
+	}
+
+	annID := uuid.New()
+	msg := map[string]any{"title": "監査失敗 " + annID.String()[:8], "body": "届かないはず", "url": "/coaches"}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", tadmin, withAnnouncement(msg, annID.String(), "送信")); rec.Code < 500 {
+		t.Fatalf("announcement with broken history %d %s", rec.Code, rec.Body.String())
+	}
+	queryRowArgs(t, `SELECT count(*)::int FROM announcements WHERE id = $1`, []any{annID}, &n)
+	if n != 0 {
+		t.Fatalf("announcement created without history: %d", n)
+	}
+	queryRowArgs(t, `SELECT count(*)::int FROM notifications WHERE announcement_id = $1`, []any{annID}, &n)
+	if n != 0 {
+		t.Fatalf("announcement bell without history: %d", n)
+	}
+}
