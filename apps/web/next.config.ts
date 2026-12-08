@@ -135,7 +135,7 @@ const nextConfig: NextConfig = {
       { source: "/posts", destination: "/coaching", permanent: false },
       // コーチの空き日カレンダーは廃止（2026-11-13）。古いリンク・ブックマークはコーチ画面のトップへ。
       { source: "/coach/availability", destination: "/coach", permanent: false },
-      // コーチ一覧は /coaching に統一（2026-11-17）。/coaches ちょうどだけ。詳細 /coaches/[id] は巻き込まない。
+      // コーチ一覧は /coaching に統一（2026-11-17）。/coaches ちょうどだけ。
       { source: "/coaches", destination: "/coaching", permanent: false },
       // フィードは当面閉じる（#1008）。/ はクエリ付きも含めてコーチへ。フィードのコードは残し、復帰時はこの行を外す。
       { source: "/", destination: "/coaching", permanent: false },
