@@ -44,6 +44,14 @@ async function signInAsNewAdult(page: Page) {
 // Stripe Checkout（checkout.stripe.com）のカード欄を埋めて支払う。欄の名前は Stripe の画面のもの。
 async function payOnStripeCheckout(page: Page) {
   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
+  // DIAG(一時): 実画面の構造をログに出す。
+  await page.waitForLoadState("networkidle").catch(() => {});
+  await page.waitForTimeout(5_000);
+  for (const f of page.frames()) {
+    const fields = await f.evaluate(() => Array.from(document.querySelectorAll("input,select,button,[role=radio],[role=button]")).map((e) => `${e.tagName}#${e.id}[name=${e.getAttribute("name")}][type=${e.getAttribute("type")}][testid=${e.getAttribute("data-testid")}][aria=${e.getAttribute("aria-label")}] vis=${(e as HTMLElement).offsetParent !== null} ${((e as HTMLElement).innerText || "").slice(0, 40).replace(/\n/g, " ")}`)).catch((err) => [`ERR ${err}`]);
+    console.log(`DIAG frame ${f.url()}\n  ${fields.join("\n  ")}`);
+  }
+  console.log("DIAG aria\n" + (await page.locator("body").ariaSnapshot().catch((e) => `ERR ${e}`)));
   const email = page.locator("#email");
   if (await email.isVisible({ timeout: 10_000 }).catch(() => false)) await email.fill("runner@example.com");
   await page.locator("#cardNumber").fill(jpTestCard);
