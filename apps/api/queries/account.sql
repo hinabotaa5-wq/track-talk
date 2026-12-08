@@ -77,6 +77,10 @@ ON CONFLICT (id) DO NOTHING;
 -- 同じ更新で identity_coach_change が epoch を付け替えるが、同一トランザクション内の
 -- 中間状態で、直後の DeleteCoachProfileForUser で coach_epochs 行ごと消えるため無害。
 -- approved／pending へは戻さない（retirement 行を消す分岐を踏まない）。
+-- reviewed_at は pending の行では空で、そのまま withdrawn へ動かすと
+-- coach_profiles_check（status='pending' OR reviewed_at IS NOT NULL）に
+-- 違反する。WithdrawCoach と同じく COALESCE で埋める（行は同一
+-- トランザクション内で直後に削除されるため、値自体は残らない）。
 UPDATE coach_profiles
 SET status = CASE status
     WHEN 'approved' THEN 'withdrawn'
@@ -88,6 +92,7 @@ SET status = CASE status
     ELSE status
 END,
     on_duty = false,
+    reviewed_at = COALESCE(reviewed_at, now()),
     updated_at = now()
 WHERE profile_id = sqlc.arg('user_id');
 
