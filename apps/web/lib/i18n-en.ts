@@ -2910,8 +2910,8 @@ export const en: Readonly<Record<string, string>> = {
   "確定してクーポンで送る": "Confirm and send with a coupon",
 
   // 本体 #1085 補足2：申込画面の支払い方法のクーポン選択肢だけ、英語表示は額面をドルで出す（¥160=$1）。
-  "¥{v0}クーポン（残り {n} 枚）": "${v0} coupon ({n} left)",
-  "¥{v0}クーポン": "${v0} coupon",
+  "¥{v0}クーポン（残り {n} 枚）": "¥{v0} coupon ({n} left)",
+  "¥{v0}クーポン": "¥{v0} coupon",
   "チケット（残り {n} 枚）": "Ticket ({n} left)",
   "クーポンの内訳": "Coupon breakdown",
   "価格 {price} − クーポン {coupon} ＝ お支払い {pay}": "Price {price} − coupon {coupon} = you pay {pay}",
@@ -2920,7 +2920,7 @@ export const en: Readonly<Record<string, string>> = {
   "チケット・クーポン": "Tickets & coupons",
   "期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。": "If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your discount coupon.",
   "クーポンの残り": "Coupons left",
-  "¥{v0}クーポンの残り {n}枚": "${v0} coupons left: {n}",
+  "¥{v0}クーポンの残り {n}枚": "¥{v0} coupons left: {n}",
   "いちばん早い有効期限：{v0}。過ぎると使えなくなります。": "Earliest expiry: {v0}. After that it can no longer be used.",
   "コーチを選んでクーポンを使う": "Choose a coach and use a coupon",
   "紹介でクーポンをもらう方法": "How to get a coupon by referring friends",
