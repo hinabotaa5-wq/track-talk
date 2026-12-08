@@ -215,8 +215,9 @@ jobs:
           fi
           ./gitleaks git --redact --config .gitleaks.toml --log-opts="$range" .
 
-  # Dependabot の更新 PR は、上のテストがすべて通ったら自動でマージする。
-  # 大きな変更が入りうるメジャー更新(1.x → 2.x など)だけは人が見る。
+  # Dependabot の更新 PR は、パッチ更新(1.2.3 → 1.2.4 など)だけ、上のテストがすべて通ったら自動でマージする。
+  # マイナー更新以上(1.2 → 1.3、1.x → 2.x など)は人が見てマージする(#1423、2026-12-08 運営者決定)。
+  # まとめた PR(groups)は、中でいちばん大きい更新の種類で判定される。マイナーが1件でも混ざれば手動になる。
   # 本番へは自動で出さない。デプロイは main 全体が出るので、マージ済みで未投入の変更も事前確認なしに本番に入ってしまうため。
   # 本番に出すときは、Actions の「Deploy API」「Deploy Web」を手で流す。
   dependabot-merge:
@@ -231,7 +232,7 @@ jobs:
       - id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
       - name: Merge
-        if: steps.meta.outputs.update-type != 'version-update:semver-major'
+        if: steps.meta.outputs.update-type == 'version-update:semver-patch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
