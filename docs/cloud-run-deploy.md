@@ -80,6 +80,15 @@ gcloud run services describe track-talk-api --region asia-northeast1 \
 - **予算を変える**: コンソールの「お支払い → 予算とアラート」で `track-talk` を編集する
 - **ロールバック**: コンソールの Cloud Run → `track-talk-api` → リビジョンで、前のリビジョンにトラフィックを戻す
 
+### Web（Netlify）のロールバック
+
+画面（Web）は Netlify のプロジェクト `track-talk` で公開します。公開中のデプロイは、Netlify の Deploys 画面の上部に「Published / main / <コミット>」と出ます（2026-12-08 の確認時点では `0b1e21b`）。
+
+- **Auto Publishing はロックされています**（Deploys 画面に「Auto Publishing Locked」と出ます）。ロック中に作られた Production デプロイは、ビルドが終わっても「Canceled」になり（Deploying が Skipped になる）、公開されません。GitHub の Deploy Web ワークフローが成功しても、公開中のデプロイは変わりません。
+- **戻し方**: Deploys の一覧から戻したいコミットの Production デプロイを開き、デプロイ詳細の Publish で公開します。2026-12-07 には deploy `6b169924` を「Publish & lock」で公開して `0b1e21b` を live にしました。公開後も Auto Publishing のロックはそのままです。
+- **Canceled のデプロイはそのままでは公開できません**（デプロイ詳細にあるのは Retry と Delete deploy だけです。2026-12-08 確認）。戻したいデプロイが Canceled のときは、先に Deploys 画面の「Unlock to start auto publishing」でロックを外してから Retry するのが画面上の経路ですが、公開まで進むことは未検証です。実行したら、Deploys 上部の Published のコミットが切り替わったかを必ず確認してください。
+- Web だけを戻すと、その間に当たった migration や API の変更と組み合わせがずれることがあります。戻す範囲は API 側の状態と合わせて判断してください。
+
 
 ## フォーム添削の tick
 
