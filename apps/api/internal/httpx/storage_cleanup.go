@@ -153,26 +153,34 @@ func (s *Server) retireUnusedAsset(ctx context.Context, id string) (bool, error)
 		return false, err
 	}
 	defer tx.Rollback(ctx)
+	retired, err := retireMediaIfUnused(ctx, tx, id)
+	if err != nil || !retired {
+		return false, err
+	}
+	// 削除に失敗しても再利用は禁止したままにし、翌日の一覧から削除を再試行する。
+	return true, tx.Commit(ctx)
+}
+
+func retireMediaIfUnused(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
 	// 投稿の書き込みトリガーと同じロック。ロック後の新しいスナップショットで使用を確認する。
-	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('media-retire:' || $1,0))`, id); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('media-retire:' || $1,0))`, id); err != nil {
 		return false, err
 	}
 	var used bool
-	if err = tx.QueryRow(ctx, storedMediaInUse, id).Scan(&used); err != nil {
+	if err := tx.QueryRow(ctx, storedMediaInUse, id).Scan(&used); err != nil {
 		return false, err
 	}
 	if used {
 		return false, nil
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO cloudinary_retirements(public_id) VALUES($1) ON CONFLICT DO NOTHING`, id); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO cloudinary_retirements(public_id) VALUES($1) ON CONFLICT DO NOTHING`, id); err != nil {
 		return false, err
 	}
 	// 回収が確定した資産は二度と紐づけられないので、署名の発行記録も同じトランザクションで消す。
-	if _, err = tx.Exec(ctx, `DELETE FROM cloudinary_uploads WHERE public_id=$1`, id); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM cloudinary_uploads WHERE public_id=$1`, id); err != nil {
 		return false, err
 	}
-	// 削除に失敗しても再利用は禁止したままにし、翌日の一覧から削除を再試行する。
-	return true, tx.Commit(ctx)
+	return true, nil
 }
 
 func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) (int, error) {

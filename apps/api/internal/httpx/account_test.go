@@ -241,7 +241,7 @@ func TestDeleteAccountKeepsPurgeWhenAuthDeleteFails(t *testing.T) {
 	if deleted.AuthDeleted {
 		t.Fatal("auth user deleted after supabase error")
 	}
-	if !strings.Contains(logs.String(), authorID.String()) || !strings.Contains(logs.String(), "auth user remains after account purge") {
+	if !strings.Contains(logs.String(), authorID.String()) || !strings.Contains(logs.String(), `level=ERROR msg="auth user remains after account purge"`) {
 		t.Fatalf("retry log %s", logs.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/posts/"+created.ID, "", nil)

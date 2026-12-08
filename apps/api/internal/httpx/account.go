@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/auth"
@@ -14,7 +15,10 @@ import (
 
 var errAuthDelete = errors.New("auth delete")
 
-const withdrawConfirm = "退会する"
+const (
+	withdrawConfirm             = "退会する"
+	withdrawAuthDeleteFailedLog = "auth user remains after account purge"
+)
 
 type deleteAccountReq struct {
 	Confirm string `json:"confirm"`
@@ -138,6 +142,22 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 同一資産を共有する書き込みと直列化して、退会で参照が消えたものだけ再利用を止める。
+	// 複数資産のロックは一定の順序で取り、重複は一度だけ台帳に書く。
+	mediaIDs := make([]string, 0, len(mediaRows))
+	for _, row := range mediaRows {
+		if row.PublicID != "" {
+			mediaIDs = append(mediaIDs, row.PublicID)
+		}
+	}
+	slices.Sort(mediaIDs)
+	for _, id := range slices.Compact(mediaIDs) {
+		if _, err := retireMediaIfUnused(r.Context(), tx, id); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
+
 	var deleteAuth func() error
 	if s.authAdmin.Enabled() {
 		deleteAuth = func() error {
@@ -170,7 +190,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	s.purgeMedia(media)
 	s.purgeCoachingVideos(coachingVideos)
 	if errors.Is(err, errAuthDelete) {
-		slog.Error("auth user remains after account purge", "err", err, "user_id", uid.String())
+		slog.Error(withdrawAuthDeleteFailedLog, "err", err, "user_id", uid.String())
 	}
 	JSON(w, http.StatusOK, map[string]bool{"auth_deleted": authDeleted})
 }
