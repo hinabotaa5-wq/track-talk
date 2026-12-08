@@ -26,12 +26,17 @@ func TestWithdrawRetiresUnusedMediaForStorageCleanup(t *testing.T) {
 	var mu sync.Mutex
 	listed := false
 	collected := make(map[string]bool)
+	fastAttempted := make(chan struct{}, 1)
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodDelete {
 			if !listed {
+				select {
+				case fastAttempted <- struct{}{}:
+				default:
+				}
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
@@ -40,10 +45,10 @@ func TestWithdrawRetiresUnusedMediaForStorageCleanup(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"deleted": map[string]string{id: "deleted"}})
 			return
 		}
-		listed = true
 		var out []cloudinary.StoredAsset
 		for endpoint, ids := range assets {
 			if strings.HasSuffix(r.URL.Path, endpoint) {
+				listed = true
 				for _, id := range ids {
 					out = append(out, cloudinary.StoredAsset{PublicID: id, CreatedAt: now.Add(-8 * 24 * time.Hour)})
 				}
@@ -58,8 +63,8 @@ func TestWithdrawRetiresUnusedMediaForStorageCleanup(t *testing.T) {
 		c.Clock = func() time.Time { return now }
 		c.CloudName, c.CloudAPIKey, c.CloudAPISecret, c.CloudAPIBase = "demo", "key", "secret", cloud.URL
 	})
-	uid, other := uuid.New(), uuid.New()
-	tok := token(t, uid)
+	uid, tok, _ := planCoach(t, h, 5)
+	other := uuid.New()
 	for _, id := range []string{image, coaching} {
 		grantUpload(t, h, tok, id)
 	}
@@ -67,8 +72,9 @@ func TestWithdrawRetiresUnusedMediaForStorageCleanup(t *testing.T) {
 	otherToken := token(t, other)
 	grantUpload(t, h, otherToken, video)
 	grantUpload(t, h, otherToken, shared)
-	seedCoachStatus(t, uid, "pending")
-	seedCoachStatus(t, other, "pending")
+	if rec := applyCoach(t, h, otherToken, coachApplicationBody()); rec.Code != http.StatusOK {
+		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
+	}
 	execSQLArgs(t, `UPDATE coach_profiles SET photo_public_id=$2 WHERE profile_id=$1`, uid, image)
 	execSQLArgs(t, `UPDATE coach_profiles SET photo_public_id=$2 WHERE profile_id=$1`, other, shared)
 	t.Cleanup(func() {
@@ -98,6 +104,11 @@ func TestWithdrawRetiresUnusedMediaForStorageCleanup(t *testing.T) {
 
 	// 即時経路には失敗を返し、日次回収の一覧取得以降に削除を受け付ける。
 	// 日次回収は既に退役した ID を同じ台帳に記録し直しても進行できる。
+	select {
+	case <-fastAttempted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("immediate deletion was not attempted")
+	}
 	rec := cleanupRequest(h, "storage-secret")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("cleanup %d %s", rec.Code, rec.Body.String())
