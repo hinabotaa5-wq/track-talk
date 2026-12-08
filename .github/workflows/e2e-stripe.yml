@@ -1,0 +1,148 @@
+name: E2E Stripe
+
+# 決済 E2E（#1423 項目1、2026-12-08 運営者決定）。スタンダードの申込みを、Stripe テストモードの支払い画面まで画面から通す。
+# 本番には何も触れない。使い捨ての DB・API・Web をこのジョブの中で立て、Stripe はテストモードの鍵だけを使う。
+#
+# 鍵は Environment「Stripe test」のシークレット STRIPE_TEST_SECRET_KEY に置く（運営者が登録する）。
+#   - テストモードの鍵だけ（sk_test_… か、権限を絞った rk_test_…）。本番の鍵（sk_live_・rk_live_）を入れると、このジョブは最初に止まる。
+#   - 権限を絞る場合に要るのは、Checkout Sessions（書き込み）と PaymentIntents（読み取り）。
+#   - 鍵が無い間は、ジョブは何もせずに成功で終わる（PR の画面が赤くならないように）。
+# 動画の送信先（Cloudinary）は e2e/stripe/fake-cloudinary.mjs とテスト内の差し替えで代える。Webhook は使わず、戻った画面の同期で完了させる。
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/api/internal/stripe/**"
+      - "apps/api/internal/httpx/review*.go"
+      - "apps/api/internal/httpx/coaching_payment.go"
+      - "apps/web/app/coaching/new/**"
+      - "apps/web/app/coaching/requests/**"
+      - "apps/web/e2e/stripe-payment.spec.ts"
+      - "apps/web/e2e/stripe/**"
+      - ".github/workflows/e2e-stripe.yml"
+
+# リポジトリは読むだけ。GITHUB_TOKEN に書き込みの権限を持たせない。
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-stripe-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checkout:
+    # Dependabot の PR にはシークレットが渡らないので走らせない。
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    environment: Stripe test
+    # psql を使う。ubuntu-latest の PG クライアントの版の変化を避けて 24.04 に固定する（ci.yml の vault-export と同じ）。
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tracktalk
+          POSTGRES_PASSWORD: tracktalk
+          POSTGRES_DB: tracktalk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tracktalk -d tracktalk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://tracktalk:tracktalk@localhost:5432/tracktalk?sslmode=disable
+      SUPABASE_JWT_SECRET: test-jwt-secret-for-ci-only
+      SUPABASE_JWT_AUD: authenticated
+      SUPABASE_URL: ""
+      CORS_ORIGINS: http://localhost:3000
+      WEB_BASE_URL: http://localhost:3000
+      COACHING_ENABLED: "1"
+      COACHING_NEW_ACCEPTANCE_ENABLED: "1"
+      COACHING_COACH_LIST_ENABLED: "1"
+      STRIPE_API_VERSION: 2026-08-26.dahlia
+      # Webhook は使わないが、鍵があるときは API の起動に必要。
+      STRIPE_WEBHOOK_SECRET: whsec_e2e_unused
+      CLOUDINARY_CLOUD_NAME: e2e
+      CLOUDINARY_API_KEY: e2e
+      CLOUDINARY_API_SECRET: e2e
+      CLOUDINARY_API_BASE: http://127.0.0.1:54322
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_COACHING_ENABLED: "1"
+      NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED: "1"
+      STRIPE_E2E: "1"
+    steps:
+      - name: Check key
+        id: key
+        env:
+          KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::Environment「Stripe test」に STRIPE_TEST_SECRET_KEY がないため、決済 E2E を飛ばします"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$KEY" in
+            sk_test_*|rk_test_*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::STRIPE_TEST_SECRET_KEY はテストモードの鍵（sk_test_ か rk_test_）にしてください"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        if: steps.key.outputs.run == 'true'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+        if: steps.key.outputs.run == 'true'
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.key.outputs.run == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install
+        if: steps.key.outputs.run == 'true'
+        working-directory: apps/web
+        run: npm ci
+      - name: Install browser
+        if: steps.key.outputs.run == 'true'
+        timeout-minutes: 5
+        working-directory: apps/web
+        run: |
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          fi
+          npx playwright install --with-deps chromium
+      - name: Pay with Stripe test mode
+        if: steps.key.outputs.run == 'true'
+        working-directory: apps/web
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: |
+          node e2e/auth-stub.mjs &
+          node e2e/stripe/fake-cloudinary.mjs &
+          (cd ../api && go run ./cmd/api) &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8080/health && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8080/health
+          # API が起動時に migration を当てたあとで、選べるコーチを1人入れる。
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f e2e/stripe/seed.sql
+          # Web には鍵を渡さない（STRIPE_SECRET_KEY は API の起動にだけ使う）。
+          STRIPE_SECRET_KEY= npx playwright test e2e/stripe-payment.spec.ts
+      - name: Check DB
+        # 依頼がコーチに届き（in_review）、カードが仮押さえ（authorized）になったことを DB で確かめる。
+        if: steps.key.outputs.run == 'true'
+        run: |
+          result=$(psql "$DATABASE_URL" -Atc "SELECT r.status || '/' || p.status FROM review_requests r JOIN review_payments p ON p.request_id = r.id")
+          echo "$result"
+          [ "$result" = "in_review/authorized" ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.key.outputs.run == 'true'
+        with:
+          name: stripe-e2e
+          path: apps/web/test-results
