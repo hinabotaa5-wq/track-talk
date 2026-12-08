@@ -60,17 +60,24 @@ func TestWithdrawRetiresUnusedMediaForStorageCleanup(t *testing.T) {
 	})
 	uid, other := uuid.New(), uuid.New()
 	tok := token(t, uid)
-	for _, id := range []string{image, video, coaching} {
+	for _, id := range []string{image, coaching} {
 		grantUpload(t, h, tok, id)
 	}
-	grantUpload(t, h, token(t, other), shared)
+	// Keep these issuance rows outside the withdrawn profile's FK cascade.
+	otherToken := token(t, other)
+	grantUpload(t, h, otherToken, video)
+	grantUpload(t, h, otherToken, shared)
+	seedCoachStatus(t, uid, "pending")
+	seedCoachStatus(t, other, "pending")
+	execSQLArgs(t, `UPDATE coach_profiles SET photo_public_id=$2 WHERE profile_id=$1`, uid, image)
+	execSQLArgs(t, `UPDATE coach_profiles SET photo_public_id=$2 WHERE profile_id=$1`, other, shared)
 	t.Cleanup(func() {
 		execSQLArgs(t, `DELETE FROM cloudinary_retirements WHERE public_id = ANY($1)`, []string{image, video, coaching, shared})
 	})
 	for _, row := range []struct {
 		uid      uuid.UUID
 		kind, id string
-	}{{uid, "text", image}, {uid, "text", image}, {uid, "video", video}, {uid, "text", shared}, {other, "text", shared}} {
+	}{{uid, "text", image}, {uid, "video", video}, {uid, "text", shared}} {
 		execSQLArgs(t, `INSERT INTO posts(id,author_id,kind,title,body,cloudinary_public_id)
 			VALUES (gen_random_uuid(),$1,$2,'退会の回収テスト','本文',$3)`, row.uid, row.kind, row.id)
 	}
