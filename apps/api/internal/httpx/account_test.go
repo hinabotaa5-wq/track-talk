@@ -316,3 +316,42 @@ func TestDeleteAccountRemovesApprovedCoach(t *testing.T) {
 		t.Fatalf("coach remains in support-plan list after withdraw: %s", body)
 	}
 }
+
+// 審査待ち（pending）のコーチが退会できること（Issue #1448 の回帰テスト）。
+// pending の行は reviewed_at が空で、RetireCoachProfileForWithdraw がそのまま
+// withdrawn へ動かすと coach_profiles_check に違反して 500 になっていた。
+// 顔写真あり・なしの両方で、退会が成功し行が消えることを確かめる。
+func TestDeleteAccountRemovesPendingCoach(t *testing.T) {
+	h := setup(t)
+
+	for _, withPhoto := range []bool{true, false} {
+		coach := uuid.New()
+		tc := token(t, coach)
+		if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
+			t.Fatalf("apply (photo=%v) %d %s", withPhoto, rec.Code, rec.Body.String())
+		}
+		if withPhoto {
+			withCoachPhoto(t, coach)
+		}
+
+		// 退会前の前提：審査待ちで reviewed_at が空の行がある。
+		var status string
+		var reviewedAt *time.Time
+		queryRowArgs(t, `SELECT status, reviewed_at FROM coach_profiles WHERE profile_id = $1`, []any{coach}, &status, &reviewedAt)
+		if status != "pending" || reviewedAt != nil {
+			t.Fatalf("precondition (photo=%v): status=%s reviewed_at=%v", withPhoto, status, reviewedAt)
+		}
+
+		rec := doJSON(t, h, http.MethodDelete, "/v1/me", tc, map[string]string{"confirm": "退会する"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("delete (photo=%v) %d %s", withPhoto, rec.Code, rec.Body.String())
+		}
+
+		var profiles, coachProfiles int
+		queryRowArgs(t, `SELECT count(*) FROM profiles WHERE id = $1`, []any{coach}, &profiles)
+		queryRowArgs(t, `SELECT count(*) FROM coach_profiles WHERE profile_id = $1`, []any{coach}, &coachProfiles)
+		if profiles != 0 || coachProfiles != 0 {
+			t.Fatalf("rows remain after withdraw (photo=%v): profiles=%d coach_profiles=%d", withPhoto, profiles, coachProfiles)
+		}
+	}
+}
