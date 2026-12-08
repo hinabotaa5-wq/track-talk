@@ -54,21 +54,21 @@ const render = async (ids: string[] = [id]) => {
   await act(async () => root.render(<FeaturedCoachView coachIDs={ids} />));
   await act(async () => { await Promise.resolve(); });
 };
-const offer = () => container.querySelector('[data-testid="featured-offer-items"]');
-const planTitles = (plan: "standard" | "premium") =>
-  Array.from(container.querySelectorAll(`[data-testid="featured-offer-items-${plan}"] ul > li`)).map((li) => li.textContent);
-const planHeading = (plan: "standard" | "premium") => container.querySelector(`[data-testid="featured-offer-items-${plan}"] h3`)?.textContent;
+const offer = (scope: Element = container) => scope.querySelector('[data-testid="featured-offer-items"]');
+const planTitles = (plan: "standard" | "premium", scope: Element = container) =>
+  Array.from(scope.querySelectorAll(`[data-testid="featured-offer-items-${plan}"] ul > li`)).map((li) => li.textContent);
+const planHeading = (plan: "standard" | "premium", scope: Element = container) => scope.querySelector(`[data-testid="featured-offer-items-${plan}"] h3`)?.textContent;
 // プレミアムの部分（容器・小見出し・3チップの文言）が節に一切無く、節の見出しとスタンダード固定4項目は出ている（本体 #1242 §5-2）。
-const expectNoPremium = (texts: { heading: string; premiumHeading: string; titles: string[]; standard: string[] }) => {
-  const section = offer();
+const expectNoPremium = (texts: { heading: string; premiumHeading: string; titles: string[]; standard: string[] }, scope: Element = container) => {
+  const section = offer(scope);
   expect(section).not.toBeNull();
-  expect(container.querySelector('[data-testid="featured-offer-items-premium"]')).toBeNull();
+  expect(scope.querySelector('[data-testid="featured-offer-items-premium"]')).toBeNull();
   expect(section?.querySelector("h2")?.textContent).toBe(texts.heading);
   expect(Array.from(section?.querySelectorAll("h3") ?? []).map((h) => h.textContent)).not.toContain(texts.premiumHeading);
   for (const title of texts.titles) expect(section?.textContent).not.toContain(title);
   expect(section?.querySelectorAll("ul")).toHaveLength(1);
   expect(section?.children).toHaveLength(2);
-  expect(planTitles("standard")).toEqual(texts.standard);
+  expect(planTitles("standard", scope)).toEqual(texts.standard);
 };
 const jaTexts = { heading: "このコーチの診断で得られるもの", premiumHeading: "プレミアム", titles: premiumTitles, standard: fixed };
 const ctaLinks = () => Array.from(container.querySelectorAll('[data-testid="featured-cta"] a')).map((a) => a.getAttribute("href"));
@@ -157,24 +157,43 @@ it("#1224 T4：プレミアムは指定の3タイトルを順に出し、旧タ�
 
 const second = { ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", nickname: "テスト次郎", offer_items: ["中間疾走のピッチ分析"] };
 
-it("#1204 T5：2人の特集でスライドを切り替えても、節は1組のまま固定4項目だけで、どちらのコーチの追加項目も出ない", async () => {
+it("#1204 T5：得られるものは各スライドに1組ずつあり、切り替えても所属とスタンダードの固定4項目は変わらない", async () => {
   mockCoaches({ ...coach, premium_price_yen: 6000 }, { ...second, premium_price_yen: 6000 });
   await render([coach.id, second.id]);
-  expect(container.querySelectorAll('[data-testid="featured-slide"]')).toHaveLength(2);
-  expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
-  // スライド（プロフィール）の中には入れない。
+  const slides = Array.from(container.querySelectorAll('[data-testid="featured-slide"]'));
+  expect(slides).toHaveLength(2);
+  expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(2);
   const scroller = container.querySelector('[data-testid="featured-slides"]');
-  expect(scroller?.contains(offer())).toBe(false);
-  expect(planTitles("standard")).toEqual(fixed);
-  const dots = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="featured-dots"] button')];
-  await act(async () => dots()[1].click());
-  expect(planTitles("standard")).toEqual(fixed);
-  expect(container.textContent).not.toContain("中間疾走のピッチ分析");
-  expect(container.textContent).not.toContain("スタート局面の詳しい分析");
-  expect(planTitles("premium")).toEqual(premiumTitles);
-  expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
-  await act(async () => dots()[0].click());
-  expect(planTitles("standard")).toEqual(fixed);
+  const sections = slides.map(offer);
+  const headingIDs = slides.map((slide, i) => {
+    const section = sections[i];
+    expect(scroller?.contains(section)).toBe(true);
+    expect(slide.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
+    expect(planTitles("standard", slide)).toEqual(fixed);
+    expect(planTitles("premium", slide)).toEqual(premiumTitles);
+    expect(section?.textContent).not.toContain("中間疾走のピッチ分析");
+    expect(section?.textContent).not.toContain("スタート局面の詳しい分析");
+    const heading = section?.querySelector("h2");
+    expect(heading?.id).toBeTruthy();
+    expect(section?.getAttribute("aria-labelledby")).toBe(heading?.id);
+    return heading?.id;
+  });
+  expect(new Set(headingIDs).size).toBe(2);
+  const dots = container.querySelectorAll<HTMLButtonElement>('[data-testid="featured-dots"] button');
+  await act(async () => dots[1].click());
+  expect(dots[1].getAttribute("aria-current")).toBe("true");
+  slides.forEach((slide, i) => expect(offer(slide)).toBe(sections[i]));
+  await act(async () => dots[0].click());
+  expect(dots[0].getAttribute("aria-current")).toBe("true");
+  slides.forEach((slide, i) => expect(offer(slide)).toBe(sections[i]));
+});
+
+it("2人ともプレミアム未設定なら、どちらのスライドにもプレミアム節は出ない", async () => {
+  mockCoaches({ ...coach, premium_price_yen: null }, second);
+  await render([coach.id, second.id]);
+  const slides = container.querySelectorAll('[data-testid="featured-slide"]');
+  expect(slides).toHaveLength(2);
+  for (const slide of slides) expectNoPremium(jaTexts, slide);
 });
 
 it("#1242 T6：プレミアム価格が null のコーチではプレミアムの小見出しと3タイトルを出さず、固定 CTA はスタンダード1つだけ", async () => {
@@ -204,24 +223,33 @@ it("#1242 N1（英語）：未設定のコーチでは英語表示でもプレ�
   });
 });
 
-it("#1242 N2：プレミアム設定ありと null の2人の特集で、スライド切替に合わせてプレミアムの部分が出る→消える→出る（節は常に1組）", async () => {
+it("#1242 N2：プレミアム節は設定ありのコーチに属し続け、切り替えに合わせて表示中のスライドとCTAが変わる", async () => {
   mockCoaches({ ...coach, premium_price_yen: 6000 }, { ...second, premium_price_yen: null });
   await render([coach.id, second.id]);
-  const dots = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="featured-dots"] button')];
-  // 初期表示は設定ありのコーチ（時間バケット固定でずらし量 0）。
-  expect(dots()[0].getAttribute("aria-current")).toBe("true");
-  expect(planTitles("premium")).toEqual(premiumTitles);
-  expect(ctaLinks()).toHaveLength(2);
-  await act(async () => dots()[1].click());
-  expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
-  expectNoPremium(jaTexts);
-  expect(ctaLinks()).toHaveLength(1);
-  await act(async () => dots()[0].click());
-  expect(container.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
-  expect(planHeading("premium")).toBe("プレミアム");
-  expect(planTitles("premium")).toEqual(premiumTitles);
-  expect(planTitles("standard")).toEqual(fixed);
-  expect(ctaLinks()).toHaveLength(2);
+  const slides = container.querySelectorAll('[data-testid="featured-slide"]');
+  expect(slides).toHaveLength(2);
+  const [withPremium, withoutPremium] = slides;
+  const premium = withPremium.querySelector('[data-testid="featured-offer-items-premium"]');
+  expect(premium).not.toBeNull();
+  const dots = container.querySelectorAll<HTMLButtonElement>('[data-testid="featured-dots"] button');
+  const expectCurrent = (current: number) => {
+    expect(dots[current].getAttribute("aria-current")).toBe("true");
+    slides.forEach((slide, i) => {
+      expect(slide.getAttribute("aria-hidden")).toBe(String(i !== current));
+      expect(slide.hasAttribute("inert")).toBe(i !== current);
+    });
+    expect(withPremium.querySelector('[data-testid="featured-offer-items-premium"]')).toBe(premium);
+    expect(planHeading("premium", withPremium)).toBe("プレミアム");
+    expect(planTitles("premium", withPremium)).toEqual(premiumTitles);
+    expect(planTitles("standard", withPremium)).toEqual(fixed);
+    expectNoPremium(jaTexts, withoutPremium);
+    expect(ctaLinks()).toHaveLength(current === 0 ? 2 : 1);
+  };
+  expectCurrent(0);
+  await act(async () => dots[1].click());
+  expectCurrent(1);
+  await act(async () => dots[0].click());
+  expectCurrent(0);
 });
 
 it("#1242 N3：受付停止中で null のコーチは、CTA の無効表示がスタンダード1つだけで、プレミアムの部分も出さない", async () => {
