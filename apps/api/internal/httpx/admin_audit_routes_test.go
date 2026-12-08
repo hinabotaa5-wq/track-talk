@@ -24,13 +24,13 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/announcements":           "handler: announcement（本文の id）",
 	"POST /v1/admin/coaching/retention-hold": "handler: review_request / coaching_contract（本文の id）",
 	// source=request のまま、対象 NULL で残すもの。
-	"PUT /v1/admin/meet-sessions":                       "request: 大会の日程表を丸ごと置き換える一括操作で、対象が1件に決まらない",
-	"PUT /v1/admin/meet-resources":                      "request: 大会の資料一覧を丸ごと置き換える一括操作で、対象が1件に決まらない",
+	"PUT /v1/admin/meet-sessions":                        "request: 大会の日程表を丸ごと置き換える一括操作で、対象が1件に決まらない",
+	"PUT /v1/admin/meet-resources":                       "request: 大会の資料一覧を丸ごと置き換える一括操作で、対象が1件に決まらない",
 	"POST /v1/admin/coach-profile-translations/backfill": "request: 未翻訳分をまとめて翻訳する一括処理で、対象が1件に決まらない",
 	"POST /v1/admin/post-translations/backfill":          "request: 同上（投稿の翻訳）",
 	"POST /v1/admin/coaching-translations/backfill":      "request: 同上（コーチングの翻訳）",
-	"POST /v1/admin/announcements/test":                 "request: 運営者自身にだけ届く試し送信で、作るものの記録は要らない",
-	"POST /v1/admin/coaching/payouts/run":               "request: 送金対象をまとめて処理する一括操作で、外部への送金は巻き戻せない（送金ごとの記録は coach_payouts）",
+	"POST /v1/admin/announcements/test":                  "request: 運営者自身にだけ届く試し送信で、作るものの記録は要らない",
+	"POST /v1/admin/coaching/payouts/run":                "request: 送金対象をまとめて処理する一括操作で、外部への送金は巻き戻せない（送金ごとの記録は coach_payouts）",
 }
 
 func TestAdminWriteRoutesWithoutTargetAreListed(t *testing.T) {
