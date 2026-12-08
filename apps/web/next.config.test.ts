@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { publicCspSource } from "./lib/csp";
 import nextConfig, { contentSecurityPolicy } from "./next.config";
+import { config as proxyConfig } from "./proxy";
 
 function connectSrc(policy: string): string {
   const directive = policy
@@ -59,10 +61,13 @@ describe("headers", () => {
     }
   });
 
-  it("既存のキャッシュ指定と全ページ共通の CSP は残す", async () => {
+  it("既存のキャッシュ指定と公開ページ向けの CSP は残す", async () => {
     const entries = await nextConfig.headers!();
     const all = entries.find((entry) => entry.source === "/:path*");
-    expect(all?.headers.some((header) => header.key === "Content-Security-Policy")).toBe(true);
+    // CSP はログイン必須エリアには掛けないので、全ページ共通の枠には入れない（下の範囲テストで担保）。
+    expect(all?.headers.some((header) => header.key === "Content-Security-Policy")).toBe(false);
+    const cspEntry = entries.find((entry) => entry.source === publicCspSource);
+    expect(cspEntry?.headers).toContainEqual({ key: "Content-Security-Policy", value: contentSecurityPolicy() });
     for (const source of ["/competitions", "/competitions/major-hosts", "/prefectures/:code"]) {
       const entry = entries.find((e) => e.source === source);
       expect(entry?.headers.find((h) => h.key === "Netlify-CDN-Cache-Control")?.value).toBe("public, durable, max-age=300, stale-while-revalidate=3600");
@@ -71,5 +76,35 @@ describe("headers", () => {
 
   it("x-powered-by ヘッダーを出さない", () => {
     expect(nextConfig.poweredByHeader).toBe(false);
+  });
+});
+
+describe("CSP の範囲（#1423 項目7）", () => {
+  const cspPattern = new RegExp(`^${publicCspSource}$`);
+
+  it("公開ページには一律 CSP が掛かる", () => {
+    for (const path of [
+      "/",
+      "/coaching",
+      "/competitions",
+      "/login",
+      "/guide",
+      "/posts/123e4567-e89b-12d3-a456-426614174000",
+      "/media",
+      "/uploads",
+    ]) {
+      expect(cspPattern.test(path)).toBe(true);
+    }
+  });
+
+  it("proxy の matcher の範囲には一律 CSP が掛からない（proxy が nonce 付きで返す）", () => {
+    const samples = proxyConfig.matcher.flatMap((pattern) => {
+      const base = pattern
+        .replace("/:path*", "")
+        .replace(":id", "123e4567-e89b-12d3-a456-426614174000");
+      return pattern.includes(":path*") ? [base, `${base}/child`] : [base];
+    });
+    expect(samples.length).toBeGreaterThan(0);
+    for (const path of samples) expect(cspPattern.test(path)).toBe(false);
   });
 });
