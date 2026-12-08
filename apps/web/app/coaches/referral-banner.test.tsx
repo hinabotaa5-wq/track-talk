@@ -80,20 +80,23 @@ it("バナーは56pxの高さで、横パディングと間隔を狭める", asy
   expect(link?.classList.contains("p-4")).toBe(false);
 });
 
-// 本体 #1065：枠（h-14）はそのままで見出しだけを大きくする。390px未満は16px、390px以上は18px。
-// 390px幅で20pxだと日英とも省略されたため、枠内に収まる18pxにした（実測は PR 本文）。
-it("見出しは16pxで、390px以上では18pxの1行表示にする（本体 #1065）", async () => {
-  setActiveLocale("ja");
-  await act(async () => root.render(<ReferralBanner />));
-  const headline = container.querySelector('a[href="/referral"] > span > span');
-  expect(headline?.textContent).toBe(HEADLINE_JA);
-  for (const name of ["text-base", "min-[390px]:text-[18px]", "block", "truncate", "text-center", "font-semibold"]) {
-    expect(headline?.classList.contains(name)).toBe(true);
-  }
-  for (const name of ["text-[13px]", "min-[390px]:text-base", "min-[390px]:text-xl"]) {
-    expect(headline?.classList.contains(name)).toBe(false);
-  }
-});
+// 本体 #1065 で 16px／390px以上18px にしたが、#1453 で見出しが「2,000円分」に伸びて 393px 幅で省略された。
+// 本体 #1461：枠（h-14）はそのままで見出しを2px下げ、既定14px・390px以上で16px にする（実測は PR 本文）。
+// クラスは空白区切りのトークン単位で確認する（min-[390px]:text-base と単独の text-base を取り違えないため）。
+const HEADLINE_INCLUDES = ["text-sm", "min-[390px]:text-base", "block", "truncate", "text-center", "font-semibold"];
+const HEADLINE_EXCLUDES = ["text-base", "text-[18px]", "min-[390px]:text-[18px]", "text-xs", "text-lg", "text-xl", "min-[390px]:text-xl"];
+for (const [locale, expected] of [["ja", HEADLINE_JA], ["en", HEADLINE_EN]] as const) {
+  it(`見出しは既定14px・390px以上で16pxの1行表示にする（本体 #1461、${locale}）`, async () => {
+    if (locale === "en") installEnglish(en);
+    setActiveLocale(locale);
+    await act(async () => root.render(<ReferralBanner />));
+    const headline = container.querySelector('a[href="/referral"] > span > span');
+    expect(headline?.textContent).toBe(expected);
+    const tokens = (headline?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+    for (const name of HEADLINE_INCLUDES) expect(tokens).toContain(name);
+    for (const name of HEADLINE_EXCLUDES) expect(tokens).not.toContain(name);
+  });
+}
 
 it("見出しは左右アイコンの間で中央寄せにし、既存クラスと文言は変えない（本体 #1043）", async () => {
   setActiveLocale("ja");
@@ -101,7 +104,7 @@ it("見出しは左右アイコンの間で中央寄せにし、既存クラス�
   const headline = container.querySelector('a[href="/referral"] > span > span');
   expect(headline?.textContent).toBe(HEADLINE_JA);
   expect(headline?.classList.contains("text-center")).toBe(true);
-  for (const name of ["block", "truncate", "text-base", "font-semibold", "min-[390px]:text-[18px]"]) {
+  for (const name of ["block", "truncate", "text-sm", "font-semibold", "min-[390px]:text-base"]) {
     expect(headline?.classList.contains(name)).toBe(true);
   }
   // 外側の span は従来どおり左右アイコンの間の全幅を占める。
