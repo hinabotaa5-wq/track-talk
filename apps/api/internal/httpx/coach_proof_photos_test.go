@@ -17,6 +17,8 @@ import (
 
 // fakeGalleryCloudinary は、写真が Cloudinary に届いているように答え、消した ID を記録する。
 // ID に "notready" を含む写真だけは届いていない（404）ことにする。
+// 本体 #1456：UUID が 00000404- で始まる写真は届いていない（404）、badf0000- で始まる写真は届いているが
+// 形式が許可外（拒否→purge の対象）ということにする（どちらも ID の形式は正しい）。
 func fakeGalleryCloudinary(t *testing.T) func() []string {
 	t.Helper()
 	var mu sync.Mutex
@@ -30,11 +32,15 @@ func fakeGalleryCloudinary(t *testing.T) func() []string {
 			_, _ = w.Write([]byte(`{"deleted":{}}`))
 			return
 		}
-		if !strings.Contains(r.URL.Path, "/resources/image/upload/track-talk/") || strings.Contains(r.URL.Path, "notready") {
+		if !strings.Contains(r.URL.Path, "/resources/image/upload/track-talk/") || strings.Contains(r.URL.Path, "notready") || strings.Contains(r.URL.Path, "/00000404-") {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "/badf0000-") {
+			_, _ = w.Write([]byte(`{"resource_type":"image","format":"exe","bytes":1024}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"resource_type":"image","format":"jpg","bytes":1024}`))
 	}))
 	t.Cleanup(srv.Close)
@@ -402,5 +408,197 @@ func TestCoachProofAdmin(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, url, tadmin, map[string]any{"proof_url": 3}); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("number %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func postAdminPhotos(t *testing.T, h http.Handler, tok string, id uuid.UUID, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return doJSON(t, h, http.MethodPost, "/v1/admin/coaching/coaches/"+id.String()+"/photos", tok, body)
+}
+
+// 本体 #1456 T1〜T13：運営がコーチの写真（最大4枚）を設定する。
+// T14（コーチ側 PUT /v1/coach/me/photos の挙動不変）は TestCoachProfilePhotos が無変更で通ることで確かめる。
+func TestCoachProfilePhotosAdmin(t *testing.T) {
+	deleted := fakeGalleryCloudinary(t)
+	h := setup(t)
+	tadmin := adminToken(t, h)
+	id, tc := approvedReviewCoach(t, h, tadmin)
+	ids := func(v ...string) map[string]any { return map[string]any{"photo_public_ids": append([]string{}, v...)} }
+
+	// T10：コーチ本人・一般ユーザー・未認証は拒否され、値は変わらない。
+	img := grantedImage(t, h, tadmin)
+	if rec := postAdminPhotos(t, h, tc, id, ids(img)); rec.Code != http.StatusForbidden {
+		t.Fatalf("coach %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := postAdminPhotos(t, h, token(t, uuid.New()), id, ids(img)); rec.Code != http.StatusForbidden {
+		t.Fatalf("player %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := postAdminPhotos(t, h, "", id, ids(img)); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous %d %s", rec.Code, rec.Body.String())
+	}
+	if got := storedProfilePhotos(t, id); len(got) != 0 {
+		t.Fatalf("changed by non-admin %v", got)
+	}
+
+	// T1：2枚を設定。応答の ids・URL が並び順どおりで、DB とも一致する。
+	a, b := img, grantedImage(t, h, tadmin)
+	rec := postAdminPhotos(t, h, tadmin, id, ids(a, b))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("set %d %s", rec.Code, rec.Body.String())
+	}
+	app := applicationOf(t, rec)
+	if got := stringsOf(t, app["profile_photo_public_ids"]); strings.Join(got, ",") != a+","+b {
+		t.Fatalf("response ids %v", got)
+	}
+	urls := stringsOf(t, app["profile_photo_urls"])
+	if len(urls) != 2 || !strings.HasSuffix(urls[0], "/"+a) || !strings.HasSuffix(urls[1], "/"+b) {
+		t.Fatalf("response urls %v", urls)
+	}
+	if got := storedProfilePhotos(t, id); strings.Join(got, ",") != a+","+b {
+		t.Fatalf("stored %v", got)
+	}
+	// 管理画面の一覧にも現在の ids と URL が並び順で出る（補足1）。
+	var list struct {
+		Applications []map[string]any `json:"applications"`
+	}
+	if err := json.Unmarshal(doJSON(t, h, http.MethodGet, "/v1/admin/coach-applications?status=approved", tadmin, nil).Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, x := range list.Applications {
+		if x["profile_id"] != id.String() {
+			continue
+		}
+		found = true
+		if got := stringsOf(t, x["profile_photo_public_ids"]); strings.Join(got, ",") != a+","+b {
+			t.Fatalf("list ids %v", got)
+		}
+		if got := stringsOf(t, x["profile_photo_urls"]); len(got) != 2 || !strings.HasSuffix(got[0], "/"+a) || !strings.HasSuffix(got[1], "/"+b) {
+			t.Fatalf("list urls %v", got)
+		}
+	}
+	if !found {
+		t.Fatalf("coach not in admin list")
+	}
+
+	// T12：admin_actions に coach.photos で変更前後が残る。
+	var source, before, after string
+	queryRowArgs(t, `SELECT source, before_state::text, after_state::text FROM admin_actions WHERE target_id = $1 AND action = 'coach.photos' ORDER BY created_at DESC LIMIT 1`, []any{id.String()}, &source, &before, &after)
+	if source != "handler" || !strings.Contains(before, `"profile_photo_public_ids": []`) || !strings.Contains(after, a) || !strings.Contains(after, b) {
+		t.Fatalf("audit %s before=%s after=%s", source, before, after)
+	}
+
+	// T2：並び替え。既に並んでいる写真は発行記録が無くても残せる。
+	execSQLArgs(t, `DELETE FROM cloudinary_uploads WHERE public_id = ANY($1)`, []string{a, b})
+	if rec := postAdminPhotos(t, h, tadmin, id, ids(b, a)); rec.Code != http.StatusOK {
+		t.Fatalf("reorder %d %s", rec.Code, rec.Body.String())
+	}
+	if got := storedProfilePhotos(t, id); strings.Join(got, ",") != b+","+a {
+		t.Fatalf("stored after reorder %v", got)
+	}
+	if got := deleted(); len(got) != 0 {
+		t.Fatalf("deleted on reorder %v", got)
+	}
+
+	// T4〜T8：エラーでは値が変わらない。
+	want := b + "," + a
+	five := []string{b, a, grantedImage(t, h, tadmin), grantedImage(t, h, tadmin), grantedImage(t, h, tadmin)}
+	other := token(t, uuid.New())
+	notReady := "track-talk/00000404-" + uuid.NewString()[9:]
+	grantUpload(t, h, tadmin, notReady)
+	for _, c := range []struct {
+		name string
+		body any
+		code int
+		msg  string
+	}{
+		{"T4 five", ids(five...), http.StatusUnprocessableEntity, "写真は4枚まで登録できます"},
+		{"T5 duplicate", ids(b, b), http.StatusUnprocessableEntity, "同じ写真が重なっています"},
+		{"T6 bad id", ids("../x"), http.StatusUnprocessableEntity, "photo_public_ids"},
+		{"T7 missing", map[string]any{}, http.StatusUnprocessableEntity, "写真を指定してください"},
+		{"T7 null", map[string]any{"photo_public_ids": nil}, http.StatusUnprocessableEntity, "写真を指定してください"},
+		{"T8 other's upload", ids(b, grantedImage(t, h, other)), http.StatusUnprocessableEntity, "photo_public_ids"},
+		{"T8 coach's upload", ids(grantedImage(t, h, tc)), http.StatusUnprocessableEntity, "photo_public_ids"},
+		{"bad json type", map[string]any{"photo_public_ids": []any{1}}, http.StatusBadRequest, "JSONが不正です"},
+	} {
+		rec := postAdminPhotos(t, h, tadmin, id, c.body)
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.msg) {
+			t.Fatalf("%s: %d %s", c.name, rec.Code, rec.Body.String())
+		}
+		if got := storedProfilePhotos(t, id); strings.Join(got, ",") != want {
+			t.Fatalf("%s: stored changed %v", c.name, got)
+		}
+	}
+	// T8：Cloudinary 未到達は資産準備エラーで、値は変わらない。
+	if rec := postAdminPhotos(t, h, tadmin, id, ids(b, notReady)); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "写真が見つかりません") {
+		t.Fatalf("not ready %d %s", rec.Code, rec.Body.String())
+	}
+	if got := storedProfilePhotos(t, id); strings.Join(got, ",") != want {
+		t.Fatalf("not ready: stored changed %v", got)
+	}
+	// T8：拒否される写真（許可外の形式）は資産準備エラーで、Cloudinary から purge される。
+	bad := "track-talk/badf0000-" + uuid.NewString()[9:]
+	grantUpload(t, h, tadmin, bad)
+	if rec := postAdminPhotos(t, h, tadmin, id, ids(b, bad)); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "対応していないファイル形式です") {
+		t.Fatalf("rejected %d %s", rec.Code, rec.Body.String())
+	}
+	if got := storedProfilePhotos(t, id); strings.Join(got, ",") != want {
+		t.Fatalf("rejected: stored changed %v", got)
+	}
+	if got := waitDeleted(deleted, 1); len(got) != 1 || got[0] != bad {
+		t.Fatalf("rejected upload not purged %v", got)
+	}
+	purgedCount := len(deleted())
+
+	// T9：存在しないコーチは 404。
+	if rec := postAdminPhotos(t, h, tadmin, uuid.New(), ids()); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "コーチが見つかりません") {
+		t.Fatalf("missing coach %d %s", rec.Code, rec.Body.String())
+	}
+
+	// T13：他で使用中の写真は並びから外しても消えない。T3：空配列で全解除し、未使用の写真は消える。
+	grantUpload(t, h, other, a)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/posts", other, map[string]any{"title": "写真の投稿", "body": "", "image_public_id": a}); rec.Code != http.StatusCreated {
+		t.Fatalf("other's post %d %s", rec.Code, rec.Body.String())
+	}
+	rec = postAdminPhotos(t, h, tadmin, id, ids())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear %d %s", rec.Code, rec.Body.String())
+	}
+	if got := stringsOf(t, applicationOf(t, rec)["profile_photo_public_ids"]); len(got) != 0 {
+		t.Fatalf("response after clear %v", got)
+	}
+	if got := storedProfilePhotos(t, id); len(got) != 0 {
+		t.Fatalf("stored after clear %v", got)
+	}
+	waitDeleted(deleted, purgedCount+1)
+	time.Sleep(100 * time.Millisecond)
+	got := deleted()[purgedCount:]
+	if !contains(got, b) || contains(got, a) {
+		t.Fatalf("deleted after clear %v (a=%s in use, b=%s unused)", got, a, b)
+	}
+
+	// T11：審査中（pending）のコーチにも設定できる。
+	pending := uuid.New()
+	tp := token(t, pending)
+	if rec := applyCoach(t, h, tp, coachApplicationBody()); rec.Code != http.StatusOK {
+		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
+	}
+	var status string
+	queryRowArgs(t, `SELECT status FROM coach_profiles WHERE profile_id = $1`, []any{pending}, &status)
+	if status != "pending" {
+		t.Fatalf("status %s", status)
+	}
+	pimg := grantedImage(t, h, tadmin)
+	if rec := postAdminPhotos(t, h, tadmin, pending, ids(pimg)); rec.Code != http.StatusOK {
+		t.Fatalf("pending %d %s", rec.Code, rec.Body.String())
+	}
+	if got := storedProfilePhotos(t, pending); len(got) != 1 || got[0] != pimg {
+		t.Fatalf("pending stored %v", got)
+	}
+	// 停止中でも運営は触れる（状態を問わない）。
+	execSQLArgs(t, `UPDATE coach_profiles SET status = 'suspended' WHERE profile_id = $1`, id)
+	s1 := grantedImage(t, h, tadmin)
+	if rec := postAdminPhotos(t, h, tadmin, id, ids(s1)); rec.Code != http.StatusOK {
+		t.Fatalf("suspended %d %s", rec.Code, rec.Body.String())
 	}
 }

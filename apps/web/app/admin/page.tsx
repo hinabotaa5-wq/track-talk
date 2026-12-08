@@ -569,6 +569,30 @@ function CoachesAdmin({ token }: { token: string | null }) {
     }
   }
 
+  // コーチの写真（最大4枚）を全置換する（本体 #1456）。コーチ本人も自分の画面で変更できる（所有の区別はない）。
+  // 応答の application（coachProfileJSON）の ids・URL で一覧の行を更新する。失敗時は行の値を変えない。
+  async function setPhotos(a: AdminCoachApplication, ids: string[]): Promise<boolean> {
+    try {
+      const d = await apiFetch<{ application: { profile_photo_public_ids?: string[]; profile_photo_urls?: string[] } }>(
+        `/v1/admin/coaching/coaches/${a.profile_id}/photos`,
+        { method: "POST", token, body: JSON.stringify({ photo_public_ids: ids }) },
+      );
+      setItems((current) =>
+        current.map((x) =>
+          x.profile_id === a.profile_id
+            ? { ...x, profile_photo_public_ids: d.application.profile_photo_public_ids ?? [], profile_photo_urls: d.application.profile_photo_urls ?? [] }
+            : x,
+        ),
+      );
+      setMessage("写真を設定しました");
+      return true;
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.fields) setMessage(Object.values(err.fields).join(" "));
+      else setMessage(err instanceof Error ? err.message : "写真を設定できませんでした");
+      return false;
+    }
+  }
+
   return (
     <div className="space-y-3">
       <DemoCodesAdmin token={token} />
@@ -630,6 +654,7 @@ function CoachesAdmin({ token }: { token: string | null }) {
             <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
             <CoachFeaturedForm key={`${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
             <CoachProofForm key={`${a.proof_url ?? ""}-${a.proof_image_public_id ?? ""}`} application={a} token={token} onSubmit={(url, image) => setProof(a, url, image)} />
+            <CoachGalleryAdminForm key={(a.profile_photo_public_ids ?? []).join(",")} application={a} token={token} onSubmit={(ids) => setPhotos(a, ids)} />
             {a.status === "approved" ? (
               <p className="text-xs text-slate-200">
                 受け取り口座: {payoutAccountStatusLabels[payoutAccountStatus(a)]}
@@ -856,6 +881,111 @@ function CoachProofForm({
         証拠を保存
       </Button>
       <p className="text-xs text-slate-300">リンクを空にして保存すると解除します。特集ページの SNS 欄の先頭（公式記録）と写真列の左端に出ます。</p>
+    </form>
+  );
+}
+
+// コーチの写真（最大4枚）の表示と設定欄（本体 #1456）。特集ページの写真列で証拠画像の右に並ぶ。
+// 編集はローカルの並びだけを変え、「写真を保存」で全置換を送る。新しい写真は既存の署名付きアップロードを
+// 運営者のトークンで使い、ファイル由来の値を DOM に入れない（プレビューは保存後に API の URL で出す）。
+function CoachGalleryAdminForm({
+  application,
+  token,
+  onSubmit,
+}: {
+  application: AdminCoachApplication;
+  token: string | null;
+  onSubmit: (ids: string[]) => Promise<boolean>;
+}) {
+  const savedIDs = application.profile_photo_public_ids ?? [];
+  const savedURLs = application.profile_photo_urls ?? [];
+  const [ids, setIDs] = useState<string[]>(savedIDs);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const urlOf = (id: string) => {
+    const i = savedIDs.indexOf(id);
+    return i >= 0 ? savedURLs[i] ?? "" : "";
+  };
+  const full = ids.length >= 4;
+
+  async function pick(file: File | null) {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const id = await uploadImageFile(file, token);
+      setIDs((current) => (current.includes(id) || current.length >= 4 ? current : [...current, id]));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "写真を上げられませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      data-testid="coach-gallery-admin-form"
+      className="space-y-2 rounded-lg border border-white/15 p-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void onSubmit(ids).finally(() => setBusy(false));
+      }}
+    >
+      <p data-testid="coach-gallery-admin">写真: {savedIDs.length > 0 ? `${savedIDs.length}枚` : "写真なし"}</p>
+      {ids.length > 0 ? (
+        <ul className="flex flex-wrap gap-2">
+          {ids.map((id, i) => {
+            const url = urlOf(id);
+            return (
+              <li key={id} data-testid="coach-gallery-admin-item" className="flex flex-col items-center gap-1">
+                {url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={url} alt={`写真${i + 1}`} className="size-16 rounded-md border border-white/15 object-cover" />
+                ) : (
+                  <span className="flex size-16 items-center justify-center rounded-md border border-dashed border-white/25 p-1 text-center text-[10px] text-slate-300">
+                    新しい写真を選びました（保存で反映）
+                  </span>
+                )}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => setIDs((current) => current.filter((x) => x !== id))}
+                  className="px-2 py-1 text-xs"
+                >
+                  削除
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {full ? (
+        <p className="text-xs text-amber-300">写真は4枚まで登録できます。追加するには、先にどれかを削除してください。</p>
+      ) : (
+        <label className="inline-flex cursor-pointer rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold text-slate-100">
+          写真を追加
+          <input
+            type="file"
+            aria-label="写真を追加"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => {
+              void pick(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
+        </label>
+      )}
+      {error ? <p className="text-xs text-red-400">{error}</p> : null}
+      <div>
+        <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
+          写真を保存
+        </Button>
+      </div>
+      <p className="text-xs text-slate-300">特集ページの写真列に、証拠画像の右へこの順番で並びます。コーチ本人も自分のプロフィール画面で変更できます。</p>
     </form>
   );
 }

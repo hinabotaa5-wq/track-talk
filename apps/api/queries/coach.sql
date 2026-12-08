@@ -49,6 +49,8 @@ SELECT
     -- 証拠リンク・証拠画像（本体 #1413）。運営が管理画面で現在の値を見るために返す。
     c.proof_url,
     c.proof_image_public_id,
+    -- コーチが選んだ写真（最大4枚、本体 #1456）。運営が管理画面で現在の写真を見て設定するために返す。
+    c.profile_photo_public_ids,
     (c.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
     c.payouts_enabled,
     c.country_code,
@@ -259,6 +261,16 @@ SET profile_photo_public_ids = sqlc.arg(photo_public_ids)::text[],
 FROM (SELECT profile_photo_public_ids AS old_photo_public_ids FROM coach_profiles WHERE profile_id = sqlc.arg(profile_id)) o
 WHERE c.profile_id = sqlc.arg(profile_id)
   AND c.status IN ('pending', 'approved')
+RETURNING o.old_photo_public_ids;
+
+-- name: SetCoachProfilePhotosAdmin :one
+-- 運営がコーチの写真（最大4枚）を全置換する（本体 #1456）。状態は問わない（SetCoachProof と同じ）。
+-- それ以外は SetCoachProfilePhotos と同形で、前の並びを返す（外れた写真を Cloudinary から消すため）。
+UPDATE coach_profiles c
+SET profile_photo_public_ids = sqlc.arg(photo_public_ids)::text[],
+    updated_at = now()
+FROM (SELECT profile_photo_public_ids AS old_photo_public_ids FROM coach_profiles WHERE profile_id = sqlc.arg(profile_id)) o
+WHERE c.profile_id = sqlc.arg(profile_id)
 RETURNING o.old_photo_public_ids;
 
 -- name: SetCoachProof :one

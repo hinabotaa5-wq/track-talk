@@ -200,6 +200,8 @@ func coachAuditState(c db.CoachProfile) map[string]any {
 		// 証拠リンク・証拠画像（本体 #1413）。
 		"proof_url":             c.ProofUrl,
 		"proof_image_public_id": c.ProofImagePublicID,
+		// コーチが選んだ写真（本体 #1456）。運営の coach.photos で変更前後が読めるように。
+		"profile_photo_public_ids": c.ProfilePhotoPublicIds,
 	}
 }
 

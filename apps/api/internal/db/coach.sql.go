@@ -311,6 +311,8 @@ SELECT
     -- 証拠リンク・証拠画像（本体 #1413）。運営が管理画面で現在の値を見るために返す。
     c.proof_url,
     c.proof_image_public_id,
+    -- コーチが選んだ写真（最大4枚、本体 #1456）。運営が管理画面で現在の写真を見て設定するために返す。
+    c.profile_photo_public_ids,
     (c.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
     c.payouts_enabled,
     c.country_code,
@@ -338,29 +340,30 @@ type ListCoachApplicationsParams struct {
 }
 
 type ListCoachApplicationsRow struct {
-	ProfileID          uuid.UUID  `json:"profile_id"`
-	Tier               string     `json:"tier"`
-	Events             []string   `json:"events"`
-	BestRecord         string     `json:"best_record"`
-	BestRecordDisplay  string     `json:"best_record_display"`
-	IsFeatured         bool       `json:"is_featured"`
-	FeaturedOrder      *int32     `json:"featured_order"`
-	Achievements       string     `json:"achievements"`
-	Years              int16      `json:"years"`
-	SnsUrls            []string   `json:"sns_urls"`
-	Hitokoto           string     `json:"hitokoto"`
-	Status             string     `json:"status"`
-	AppliedAt          time.Time  `json:"applied_at"`
-	ReviewedAt         *time.Time `json:"reviewed_at"`
-	Nickname           string     `json:"nickname"`
-	PhotoPublicID      *string    `json:"photo_public_id"`
-	ProofUrl           *string    `json:"proof_url"`
-	ProofImagePublicID *string    `json:"proof_image_public_id"`
-	StripeLinked       bool       `json:"stripe_linked"`
-	PayoutsEnabled     bool       `json:"payouts_enabled"`
-	CountryCode        string     `json:"country_code"`
-	RatingCount        int32      `json:"rating_count"`
-	RatingAverage      float64    `json:"rating_average"`
+	ProfileID             uuid.UUID  `json:"profile_id"`
+	Tier                  string     `json:"tier"`
+	Events                []string   `json:"events"`
+	BestRecord            string     `json:"best_record"`
+	BestRecordDisplay     string     `json:"best_record_display"`
+	IsFeatured            bool       `json:"is_featured"`
+	FeaturedOrder         *int32     `json:"featured_order"`
+	Achievements          string     `json:"achievements"`
+	Years                 int16      `json:"years"`
+	SnsUrls               []string   `json:"sns_urls"`
+	Hitokoto              string     `json:"hitokoto"`
+	Status                string     `json:"status"`
+	AppliedAt             time.Time  `json:"applied_at"`
+	ReviewedAt            *time.Time `json:"reviewed_at"`
+	Nickname              string     `json:"nickname"`
+	PhotoPublicID         *string    `json:"photo_public_id"`
+	ProofUrl              *string    `json:"proof_url"`
+	ProofImagePublicID    *string    `json:"proof_image_public_id"`
+	ProfilePhotoPublicIds []string   `json:"profile_photo_public_ids"`
+	StripeLinked          bool       `json:"stripe_linked"`
+	PayoutsEnabled        bool       `json:"payouts_enabled"`
+	CountryCode           string     `json:"country_code"`
+	RatingCount           int32      `json:"rating_count"`
+	RatingAverage         float64    `json:"rating_average"`
 }
 
 func (q *Queries) ListCoachApplications(ctx context.Context, arg ListCoachApplicationsParams) ([]ListCoachApplicationsRow, error) {
@@ -391,6 +394,7 @@ func (q *Queries) ListCoachApplications(ctx context.Context, arg ListCoachApplic
 			&i.PhotoPublicID,
 			&i.ProofUrl,
 			&i.ProofImagePublicID,
+			&i.ProfilePhotoPublicIds,
 			&i.StripeLinked,
 			&i.PayoutsEnabled,
 			&i.CountryCode,
@@ -1055,6 +1059,29 @@ type SetCoachProfilePhotosParams struct {
 // 前の並びを返すので、外れた写真を Cloudinary から消す。
 func (q *Queries) SetCoachProfilePhotos(ctx context.Context, arg SetCoachProfilePhotosParams) ([]string, error) {
 	row := q.db.QueryRow(ctx, setCoachProfilePhotos, arg.PhotoPublicIds, arg.ProfileID)
+	var old_photo_public_ids []string
+	err := row.Scan(&old_photo_public_ids)
+	return old_photo_public_ids, err
+}
+
+const setCoachProfilePhotosAdmin = `-- name: SetCoachProfilePhotosAdmin :one
+UPDATE coach_profiles c
+SET profile_photo_public_ids = $1::text[],
+    updated_at = now()
+FROM (SELECT profile_photo_public_ids AS old_photo_public_ids FROM coach_profiles WHERE profile_id = $2) o
+WHERE c.profile_id = $2
+RETURNING o.old_photo_public_ids
+`
+
+type SetCoachProfilePhotosAdminParams struct {
+	PhotoPublicIds []string  `json:"photo_public_ids"`
+	ProfileID      uuid.UUID `json:"profile_id"`
+}
+
+// 運営がコーチの写真（最大4枚）を全置換する（本体 #1456）。状態は問わない（SetCoachProof と同じ）。
+// それ以外は SetCoachProfilePhotos と同形で、前の並びを返す（外れた写真を Cloudinary から消すため）。
+func (q *Queries) SetCoachProfilePhotosAdmin(ctx context.Context, arg SetCoachProfilePhotosAdminParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, setCoachProfilePhotosAdmin, arg.PhotoPublicIds, arg.ProfileID)
 	var old_photo_public_ids []string
 	err := row.Scan(&old_photo_public_ids)
 	return old_photo_public_ids, err

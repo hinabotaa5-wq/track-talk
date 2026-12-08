@@ -614,6 +614,8 @@ func (s *Server) listCoachApplications(w http.ResponseWriter, r *http.Request) {
 		PhotoURL     string `json:"photo_url"`
 		// 証拠画像の URL（本体 #1413）。運営が管理画面で現在の画像を見るため。未設定は空。
 		ProofImageURL string `json:"proof_image_url"`
+		// コーチが選んだ写真の URL（並び順のまま、本体 #1456）。運営が管理画面で現在の写真を見るため。無ければ空の配列。
+		ProfilePhotoURLs []string `json:"profile_photo_urls"`
 		// 応募フォームの希望価格（本体 #1052）。未入力なら null。承認は価格申請の一覧で行う。
 		DesiredStandardPriceYen *int32 `json:"desired_standard_price_yen"`
 		DesiredPremiumPriceYen  *int32 `json:"desired_premium_price_yen"`
@@ -629,7 +631,7 @@ func (s *Server) listCoachApplications(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]application, 0, len(rows))
 	for _, row := range rows {
-		a := application{ListCoachApplicationsRow: row, PhotoURL: s.coachPhotoURL(row.PhotoPublicID), ProofImageURL: s.coachGalleryImageURL(row.ProofImagePublicID)}
+		a := application{ListCoachApplicationsRow: row, PhotoURL: s.coachPhotoURL(row.PhotoPublicID), ProofImageURL: s.coachGalleryImageURL(row.ProofImagePublicID), ProfilePhotoURLs: s.coachGalleryImageURLs(row.ProfilePhotoPublicIds)}
 		for _, w := range wanted {
 			if w.CoachID != row.ProfileID {
 				continue
