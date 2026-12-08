@@ -10,7 +10,7 @@ import { L } from "@/lib/i18n";
 // ログイン状態・購入実績によらず常時表示し、タップでログイン不要の説明ページ /referral へ移動する。閉じるボタンは付けない。
 // 見出しは左右アイコンの間の領域で中央寄せにする（本体 #1043）。アイコンは両端のまま動かさない。
 export function ReferralBanner() {
-  const headline = L("2人に紹介すると500円分無料！");
+  const headline = L("2人に紹介すると2,000円分無料！");
   return (
     <Link
       href="/referral"

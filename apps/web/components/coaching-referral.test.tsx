@@ -82,7 +82,7 @@ it("特典付与済みで終了した周でも同じ見た目にし、付与済�
   const strong = await renderCard({ code: "K7M3QX", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z" });
   expect(strong.textContent).toBe("K7M3QX");
   for (const c of [...endedClasses, "font-mono", "tracking-wider"]) expect(strong.classList).toContain(c);
-  expect(container.textContent).toContain("¥500クーポンをプレゼントしました");
+  expect(container.textContent).toContain("¥2,000クーポンをプレゼントしました");
   expect(container.textContent).toContain(endedNotice);
   expect(copyButton()).toBeUndefined();
 });
@@ -101,11 +101,11 @@ it("compact は見出し・ID・コピー・状態だけでコピー結果も表
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
   mocks.api.mockResolvedValue({ referral: { code: "ABC123", active: true, friend_count: 1, granted_at: null, expires_at: null } });
   await act(async () => root.render(<LoadedReferralCard token="test" variant="compact" />));
-  expect(container.querySelector("h2")?.textContent).toBe("2人に紹介すると500円分無料！");
+  expect(container.querySelector("h2")?.textContent).toBe("2人に紹介すると2,000円分無料！");
   expect(container.querySelector("h2")?.classList).toContain("text-sm");
   expect(container.querySelector("section")?.classList).toContain("p-3");
   expect(container.textContent).toContain("あなたの紹介ID ABC123");
-  expect(container.textContent).toContain("あと1人で¥500クーポン");
+  expect(container.textContent).toContain("あと1人で¥2,000クーポン");
   expect(container.textContent).not.toContain("購入すると、紹介IDが発行されます。");
   await act(async () => copyButton()!.click());
   expect(writeText).toHaveBeenCalledWith("ABC123");
@@ -117,8 +117,8 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
   await act(async () => root.render(<LoadedReferralCard token="test" variant={variant} />));
   for (const c of endedClasses) expect(container.querySelector("strong")?.classList).toContain(c);
   expect(copyButton()).toBeUndefined();
-  expect(container.textContent).toContain("¥500クーポンをプレゼントしました");
-  for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限", "¥500クーポン：付与日から6か月有効", endedNotice]) {
+  expect(container.textContent).toContain("¥2,000クーポンをプレゼントしました");
+  for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限", "¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
     expect(container.textContent?.includes(text)).toBe(variant === "full");
   }
 });
@@ -229,13 +229,13 @@ it("T5（カード）：A の紹介IDのあと B に切り替えると、B の�
   mocks.api.mockResolvedValueOnce({ referral: referralA });
   await act(async () => root.render(<LoadedReferralCard token="tok-a" />));
   expect(container.textContent).toContain("AAAAAA");
-  expect(container.textContent).toContain("あと1人で¥500クーポン");
+  expect(container.textContent).toContain("あと1人で¥2,000クーポン");
 
   const b = deferredReferral();
   mocks.api.mockReturnValueOnce(b.promise);
   await act(async () => root.render(<LoadedReferralCard token="tok-b" />));
   expect(container.textContent).not.toContain("AAAAAA");
-  expect(container.textContent).not.toContain("あと1人で¥500クーポン");
+  expect(container.textContent).not.toContain("あと1人で¥2,000クーポン");
   expect(container.querySelector("section")).toBeNull();
   expect(mocks.api).toHaveBeenLastCalledWith("/v1/me/coaching/referral", { token: "tok-b" });
 
@@ -319,8 +319,8 @@ it("発行済みの特典チケットの付与は、特典チケットの条件�
   await act(async () => root.render(<LoadedReferralCard token="test" variant="full" />));
   expect(container.textContent).toContain("紹介特典をプレゼントしました");
   expect(container.textContent).toContain("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません");
-  expect(container.textContent).not.toContain("¥500クーポンをプレゼントしました");
-  expect(container.textContent).not.toContain("¥500クーポン：");
+  expect(container.textContent).not.toContain("¥2,000クーポンをプレゼントしました");
+  expect(container.textContent).not.toContain("¥2,000クーポン：");
 });
 
 // 本体 #1278 T9: 紹介IDの入力は共通の Input。
@@ -333,4 +333,27 @@ it("紹介IDの input は共通の Input のクラス（rounded-md・border-whit
   expect(input.getAttribute("maxlength")).toBe("32");
   expect(input.getAttribute("autocomplete")).toBe("off");
   expect(input.type).toBe("text");
+});
+
+// 本体 #1453 T9：マイページの進捗ラベルと条件文は ¥2,000 表記。英語表示でも ¥2,000 のまま（ドル換算しない）。
+it.each([
+  { friend_count: 0, ja: "あと2人で¥2,000クーポン", en: "2 more friends for a ¥2,000 coupon" },
+  { friend_count: 1, ja: "あと1人で¥2,000クーポン", en: "1 more friend for a ¥2,000 coupon" },
+])("進捗ラベルは ¥2,000 クーポンで、英語表示でも円のまま（friend_count=$friend_count）", async ({ friend_count, ja, en: label }) => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  mocks.api.mockResolvedValue({ referral: { code: "ABC123", active: true, friend_count, granted_at: null, expires_at: null } });
+  await act(async () => root.render(<LoadedReferralCard token="test" variant="compact" />));
+  expect(container.textContent).toContain(ja);
+  expect(container.textContent).not.toContain("¥500");
+  installEnglish(en);
+  setActiveLocale("en");
+  try {
+    await act(async () => root.render(<LoadedReferralCard token="test" variant="compact" key="en" />));
+    expect(container.textContent).toContain(label);
+    expect(container.textContent).toContain("Refer 2 friends, get ¥2,000 off!");
+    expect(container.textContent).not.toContain("$");
+  } finally {
+    setActiveLocale("ja");
+  }
 });

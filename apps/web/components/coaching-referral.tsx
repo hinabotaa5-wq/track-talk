@@ -79,11 +79,11 @@ export function ReferralInput({ code, onChange, warning, disabled, token }: {
 // 共有ボタンで送る、紹介の流れの公開ページ（本体 #996）。
 const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
 
-// 紹介の訴求文面（本体 #1031）。特典は ¥500 クーポン。
-const referralHeadline = () => L("2人に紹介すると500円分無料！");
-const referralBody = () => L("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥500クーポンがプレゼントされます。");
-// クーポンの条件。API の referralRewardTerms と同じ。
-const couponTerms = () => L("¥500クーポン：付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
+// 紹介の訴求文面（本体 #1031）。特典は ¥2,000 クーポン（#1453）。
+const referralHeadline = () => L("2人に紹介すると2,000円分無料！");
+const referralBody = () => L("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥2,000クーポンがプレゼントされます。");
+// クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
+const couponTerms = () => L("¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
 
 export function LoadedReferralCard({ token, variant = "full" }: { token: string | null; variant?: "full" | "compact" }) {
   const { referral } = useMyReferral(token);
@@ -130,8 +130,8 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
       }}>{L("共有")}</Button> : null}
     </div>
     {copyStatus ? <p role="status" className="text-xs">{copyStatus}</p> : null}
-    {granted_at ? <p className="text-sm font-semibold">{legacyTicket ? L("紹介特典をプレゼントしました") : L("¥500クーポンをプレゼントしました")}</p>
-      : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で¥500クーポン") : L("あと2人で¥500クーポン")}</p> : null}
+    {granted_at ? <p className="text-sm font-semibold">{legacyTicket ? L("紹介特典をプレゼントしました") : L("¥2,000クーポンをプレゼントしました")}</p>
+      : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で¥2,000クーポン") : L("あと2人で¥2,000クーポン")}</p> : null}
     {!compact && granted_at && expires_at ? <div className="space-y-1 text-xs">
       <p>{L("付与日 {v0}", { v0: formatDateTime(granted_at) })}</p>
       <p>{L("有効期限 {v0}", { v0: formatDateTime(expires_at) })}</p>

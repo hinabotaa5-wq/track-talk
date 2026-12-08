@@ -352,10 +352,10 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	body["use_coupon"] = true
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
 	created := decodePremium(t, rec.Body.Bytes())
-	if rec.Code != http.StatusCreated || created.BasePriceYen != 8000 || created.CashPriceYen != 7500 {
+	if rec.Code != http.StatusCreated || created.BasePriceYen != 8000 || created.CashPriceYen != 6000 {
 		t.Fatalf("coupon create %d %s", rec.Code, rec.Body.String())
 	}
-	if form := f.lastSession(); form.Get("line_items[0][price_data][unit_amount]") != "7500" {
+	if form := f.lastSession(); form.Get("line_items[0][price_data][unit_amount]") != "6000" {
 		t.Fatalf("checkout amount %v", form)
 	}
 	if s := couponStatus(t, coupon); s != "reserved" {
@@ -433,8 +433,47 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	queryRowArgs(t, `SELECT p.amount_yen, e.gross_yen, e.amount_yen, e.platform_subsidy_yen FROM coach_earnings e
 		JOIN review_payments p ON p.request_id=e.review_request_id AND p.status='captured'
 		WHERE e.review_request_id=$1 AND e.coach_id=$2`, []any{created.ID, coach}, &paid, &gross, &share, &subsidy)
-	if paid != 7500 || gross != 8000 || share != 5600 || subsidy != 500 {
+	if paid != 6000 || gross != 8000 || share != 5600 || subsidy != 2000 {
 		t.Fatalf("paid=%d gross=%d earnings=%d subsidy=%d", paid, gross, share, subsidy)
+	}
+}
+
+// 本体 #1453 T4：プレミアムでも ¥3,000 未満の申込みは use_coupon のフィールドエラーで断り、依頼もクーポンも残さない。
+// ¥3,000 以上はスタンダードと同じ割引（¥2,000）になる。
+func TestPremiumCouponMinimumPrice(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, f := setupStripe(t)
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	userID, tu := demoRequester(t, h, admin)
+	coupon := grantTestCoupon(t, userID, "6 months")
+
+	setPremiumPrice(t, coach, 2999)
+	body := premiumBody(t, h, tu, coach, g("race", 1))
+	body["use_coupon"] = true
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(rec.Body.String(), `"use_coupon":"クーポンは3,000円以上の申込みで使えます"`) {
+		t.Fatalf("below minimum %d %s", rec.Code, rec.Body.String())
+	}
+	var requests int
+	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{userID}, &requests)
+	if requests != 0 || couponStatus(t, coupon) != "unused" {
+		t.Fatalf("rejected: requests=%d coupon=%s", requests, couponStatus(t, coupon))
+	}
+
+	setPremiumPrice(t, coach, 3000)
+	body = premiumBody(t, h, tu, coach, g("race", 1))
+	body["use_coupon"] = true
+	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
+	created := decodePremium(t, rec.Body.Bytes())
+	if rec.Code != http.StatusCreated || created.BasePriceYen != 3000 || created.CashPriceYen != 1000 {
+		t.Fatalf("at minimum %d %s", rec.Code, rec.Body.String())
+	}
+	if form := f.lastSession(); form.Get("line_items[0][price_data][unit_amount]") != "1000" {
+		t.Fatalf("checkout amount %v", form)
+	}
+	if s := couponStatus(t, coupon); s != "reserved" {
+		t.Fatalf("coupon %s", s)
 	}
 }
 

@@ -137,7 +137,7 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(container.textContent).not.toContain("回答の見本");
   // T1（本体 #1054）：切り替えは出さず、その位置に見出し文を出す。並び：紹介バナー → 見出し文 → プロフィール → 固定 CTA。
   const banner = container.querySelector('a[href="/referral"]');
-  expect(banner?.textContent).toContain("2人に紹介すると500円分無料！");
+  expect(banner?.textContent).toContain("2人に紹介すると2,000円分無料！");
   expect(container.querySelector('[role="group"][aria-label="コーチの一覧を切り替える"]')).toBeNull();
   expect(lead()?.textContent).toBe("フォームや練習内容を診断してもらおう！");
   expect(before(banner, lead())).toBe(true);

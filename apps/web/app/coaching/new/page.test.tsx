@@ -1461,9 +1461,9 @@ it("署名と違う public_id で上がったら申込を作らず、エラー�
 
 // W3（#1036）: 申込の動画は必須。動画を選ばないと確認画面へ進まず、署名も申込も送らない。カード・チケット・クーポンのどれでも同じ。
 it.each([
-  ["カード", "", 0, 0, "1,000円"],
+  ["カード", "", 0, 0, "8,000円"],
   ["チケット", "", 0, 2, "チケット（残り"],
-  ["クーポン", "&pay=coupon", 1, 0, "¥500クーポン"],
+  ["クーポン", "&pay=coupon", 1, 0, "¥2,000クーポン"],
 ] as const)("W3: 動画未選択では確認画面へ進まず「動画を選んでください」を出す（%s）", async (_label, search, coupons, tickets, chip) => {
   await renderCoupons(search, coupons, tickets);
   expect(pressed(chip)).toBe("true");
@@ -1626,8 +1626,8 @@ it("B4: 選手情報に連絡先らしき文字列があると確認画面に進
   expect(goal.closest("label")!.querySelector('[role="alert"]')?.textContent).toContain("外部の連絡先");
 });
 
-// ---- 本体 #1031：紹介特典の ¥500 クーポン ----
-async function renderCoupons(search: string, coupons: number, tickets = 0, price = 1000) {
+// ---- 本体 #1031：紹介特典のクーポン（#1453 で ¥2,000、申込金額 ¥3,000 以上だけ）----
+async function renderCoupons(search: string, coupons: number, tickets = 0, price = 8000, amount = 2000) {
   window.history.replaceState(null, "", `/coaching/new?coach=c1${search}`);
   mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
@@ -1635,7 +1635,7 @@ async function renderCoupons(search: string, coupons: number, tickets = 0, price
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
     if (path === "/v1/me/coaching/tickets") return {
       ...kindSummary(tickets, 0), can_purchase: false, sales_open: false,
-      coupons: { available: coupons, next_expires_at: coupons ? "2027-05-14T09:00:00Z" : null, amount_yen: 500 },
+      coupons: { available: coupons, next_expires_at: coupons ? "2027-05-14T09:00:00Z" : null, amount_yen: amount },
     };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: price, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: "vid1" };
@@ -1648,53 +1648,53 @@ async function renderCoupons(search: string, coupons: number, tickets = 0, price
 
 it("クーポンを持っている人にはクーポンの選択肢を出し、選ぶと内訳（価格−クーポン＝お支払い）を出す", async () => {
   await renderCoupons("", 2);
-  const chipButton = button("¥500クーポン（残り 2 枚）");
+  const chipButton = button("¥2,000クーポン（残り 2 枚）");
   expect(chipButton).toBeDefined();
   // 入口の指定がなければ、チケット→クーポン→単発の順に使えるものを選ぶ。
   expect(chipButton!.getAttribute("aria-pressed")).toBe("true");
-  await act(async () => { button("1,000円")!.click(); });
+  await act(async () => { button("8,000円")!.click(); });
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
   await act(async () => { chipButton!.click(); });
   expect(chipButton!.getAttribute("aria-pressed")).toBe("true");
   const breakdown = container.querySelector('[aria-label="クーポンの内訳"]');
-  expect(breakdown?.textContent).toContain("価格 1,000円 − クーポン 500円 ＝ お支払い 500円");
+  expect(breakdown?.textContent).toContain("価格 8,000円 − クーポン 2,000円 ＝ お支払い 6,000円");
   expect(breakdown?.textContent).toContain("使うクーポンの有効期限：");
   expect(breakdown?.textContent).toContain("カード・Apple Pay・Google Pay");
 });
 
 // 本体 #1085 T4：英語表示では単価と内訳の金額をドルだけ（¥160=$1）で出す。各金額は独立に換算するので1セント差が出るのは仕様。
-// ただしクーポンの額面は #1435 後半（運営者決定 2026-12-08）で換算の対象外になり、英語でも ¥500 で出す。
-it("英語表示では単価・内訳をドルで出し、クーポン額面は円で出す（$6.25 − ¥500 ＝ $3.13、#1085 T4・#1435）", async () => {
+// ただしクーポンの額面は #1435 後半（運営者決定 2026-12-08）で換算の対象外になり、英語でも ¥2,000（#1453）で出す。
+it("英語表示では単価・内訳をドルで出し、クーポン額面は円で出す（$50.00 − ¥2,000 ＝ $37.50、#1085 T4・#1435・#1453）", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await renderCoupons("", 2);
-  const unit = [...container.querySelectorAll("button")].find((b) => b.textContent === "$6.25 / review");
+  const unit = [...container.querySelectorAll("button")].find((b) => b.textContent === "$50.00 / review");
   expect(unit).toBeDefined();
-  // 補足2 T9 のドル換算は #1435 後半で置き換え：支払い方法のクーポン選択肢は、額面（¥500）を円のまま出す。残数は保持数のまま。
-  const couponChip = [...container.querySelectorAll("button")].find((b) => b.textContent === "¥500 coupon (2 left)");
+  // 補足2 T9 のドル換算は #1435 後半で置き換え：支払い方法のクーポン選択肢は、額面（¥2,000）を円のまま出す。残数は保持数のまま。
+  const couponChip = [...container.querySelectorAll("button")].find((b) => b.textContent === "¥2,000 coupon (2 left)");
   expect(couponChip?.getAttribute("aria-pressed")).toBe("true");
   const breakdown = container.querySelector('[aria-label="Coupon breakdown"]');
-  expect(breakdown?.textContent).toContain("Price $6.25 − coupon ¥500 = you pay $3.13");
+  expect(breakdown?.textContent).toContain("Price $50.00 − coupon ¥2,000 = you pay $37.50");
   expect(breakdown?.textContent).not.toContain("円");
-  expect(container.textContent).not.toContain("1,000");
+  expect(container.textContent).not.toContain("8,000");
 });
 
 it("クーポンがなければクーポンの選択肢を出さない", async () => {
   await renderCoupons("", 0);
-  expect(button("¥500クーポン")).toBeUndefined();
+  expect(button("¥2,000クーポン")).toBeUndefined();
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
 });
 
 it("?pay=coupon はクーポンを初期選択し、確認画面に内訳を出して use_coupon で送る（紹介IDは入れない）", async () => {
   await renderCoupons("&pay=coupon", 1);
-  expect(pressed("¥500クーポン")).toBe("true");
+  expect(pressed("¥2,000クーポン")).toBe("true");
   // 差額をカードで払うので、購入ごとの確認のチェックが要る。
   await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
   const rows = confirm.textContent ?? "";
-  expect(rows).toContain("価格1,000円（税込）");
-  expect(rows).toContain("クーポン−500円（¥500クーポン1枚）");
-  expect(rows).toContain("お支払い額500円（税込）");
+  expect(rows).toContain("価格8,000円（税込）");
+  expect(rows).toContain("クーポン−2,000円（¥2,000クーポン1枚）");
+  expect(rows).toContain("お支払い額6,000円（税込）");
   expect(confirm.querySelector('input[aria-label="紹介ID"]')).toBeNull();
   const body = await postedBody(confirm, "確定してお支払いへ");
   expect(body.method).toBe("card");
@@ -1703,8 +1703,10 @@ it("?pay=coupon はクーポンを初期選択し、確認画面に内訳を出�
   expect(body.referral_code).toBeUndefined();
 });
 
+// 現行の額面（¥2,000）と下限（¥3,000）では支払いが0円になる申込みは起きないが、0円の経路は残している（#1453）。
+// 額面が価格以上のクーポン（API の amount_yen）で、その経路が従来どおり動くことを確かめる。
 it("価格の全額をクーポンで割り引くときは、このあとのお支払いがないと示し、クーポンで送る", async () => {
-  await renderCoupons("&pay=coupon", 1, 0, 500);
+  await renderCoupons("&pay=coupon", 1, 0, 3000, 3000);
   expect(container.querySelector('[aria-label="クーポンの内訳"]')?.textContent).toContain("お支払い 0円");
   expect(container.textContent).toContain("クーポンで全額を払うので、このあとのお支払いはありません。");
   const confirm = await fillAndConfirm();
@@ -1716,12 +1718,50 @@ it("価格の全額をクーポンで割り引くときは、このあとのお�
 
 it("チケットとクーポンの両方があるときは、どちらか一方だけを選べる（併用しない）", async () => {
   await renderCoupons("&pay=coupon", 1, 2);
-  expect(pressed("¥500クーポン")).toBe("true");
+  expect(pressed("¥2,000クーポン")).toBe("true");
   expect(pressed("チケット（残り")).toBe("false");
   await act(async () => { button("チケット（残り")!.click(); });
-  expect(pressed("¥500クーポン")).toBe("false");
+  expect(pressed("¥2,000クーポン")).toBe("false");
   expect(pressed("チケット（残り")).toBe("true");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
+});
+
+// 本体 #1453 T8：クーポンは ¥3,000 以上の申込みだけで使える。¥3,000 未満のコーチでは選べず、理由を出す。
+it("金額が ¥3,000 未満のコーチではクーポンを選べず、理由を出す（#1453 T8）", async () => {
+  await renderCoupons("", 2, 0, 2999);
+  const chipButton = button("¥2,000クーポン（残り 2 枚）");
+  expect(chipButton?.disabled).toBe(true);
+  expect(chipButton?.getAttribute("aria-pressed")).toBe("false");
+  expect(pressed("2,999円")).toBe("true");
+  expect(paymentFieldset()?.textContent).toContain("クーポンは3,000円以上の申込みで使えます");
+  expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
+});
+
+it("金額がちょうど ¥3,000 ならクーポンを選べて、確認画面の内訳に −¥2,000 が載る（#1453 T8）", async () => {
+  await renderCoupons("", 1, 0, 3000);
+  const chipButton = button("¥2,000クーポン（残り 1 枚）");
+  expect(chipButton?.disabled).toBe(false);
+  expect(chipButton?.getAttribute("aria-pressed")).toBe("true");
+  expect(paymentFieldset()?.textContent).not.toContain("クーポンは3,000円以上の申込みで使えます");
+  expect(container.querySelector('[aria-label="クーポンの内訳"]')?.textContent).toContain("価格 3,000円 − クーポン 2,000円 ＝ お支払い 1,000円");
+  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  const confirm = await fillAndConfirm();
+  expect(confirm.textContent).toContain("クーポン−2,000円（¥2,000クーポン1枚）");
+  expect(confirm.textContent).toContain("お支払い額1,000円（税込）");
+  const body = await postedBody(confirm, "確定してお支払いへ");
+  expect(body.use_coupon).toBe(true);
+});
+
+it("?pay=coupon で開いても金額が ¥3,000 未満ならクーポンの選択を外し、カードで送る（#1453 T8）", async () => {
+  await renderCoupons("&pay=coupon", 1, 0, 2999);
+  expect(pressed("¥2,000クーポン")).toBe("false");
+  expect(pressed("2,999円")).toBe("true");
+  expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
+  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  const confirm = await fillAndConfirm();
+  expect(confirm.textContent).not.toContain("¥2,000クーポン1枚");
+  const body = await postedBody(confirm, "確定してお支払いへ");
+  expect(body.use_coupon).toBe(false);
 });
 
 // 本体 #1052 T10：申込画面の料金は、選んだコーチのいま有効な価格（指名候補の price_yen）に追随する。

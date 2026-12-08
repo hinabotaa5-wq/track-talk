@@ -220,7 +220,7 @@ func grantRewardLot(t *testing.T, h http.Handler, admin string) (uuid.UUID, stri
 	return referrerID, referrer, legacyRewardLotFromCoupon(t, referrerID)
 }
 
-// legacyRewardLotFromCoupon は、紹介者に付与された ¥500 クーポンの特典を、本体 #1031 より前の形
+// legacyRewardLotFromCoupon は、紹介者に付与された紹介特典クーポンの特典を、本体 #1031 より前の形
 // （特典チケットのロット1枚＋台帳の referral_grant 1行＋特典行の lot_id）に置き換え、ロットIDを返す。
 // 発行済みの無料チケット（1名分）が、発行時の条件のまま使えることを確かめるための前提づくり。
 func legacyRewardLotFromCoupon(t *testing.T, referrerID uuid.UUID) string {

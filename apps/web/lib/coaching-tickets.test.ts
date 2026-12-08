@@ -10,7 +10,7 @@ it("クーポンの支払額は価格から額面を引き、0円未満にしな
 });
 
 it("?pay=coupon はクーポンがあるときだけクーポンにし、なければ単発に直す", () => {
-  const withCoupons = (n: number) => ({ balance: { available: 0, reserved: 0 }, balance_by_kind: null, coupons: { available: n, next_expires_at: null, amount_yen: 500 } });
+  const withCoupons = (n: number) => ({ balance: { available: 0, reserved: 0 }, balance_by_kind: null, coupons: { available: n, next_expires_at: null, amount_yen: 2000 } });
   expect(parseReviewPayParam("coupon")).toBe("coupon");
   expect(initialReviewPayment(withCoupons(1), "coupon").method).toBe("coupon");
   expect(initialReviewPayment(withCoupons(0), "coupon").method).toBe("card");

@@ -45,14 +45,17 @@ it("フォーム添削とチケットは運営者が提供者で、料金・返�
   expect(text).not.toContain("スタンダードは1回1,000円（税込）");
   expect(text).not.toContain("一律1,000円");
   expect(text).not.toContain("料金1,000円の場合は500円");
-  expect(text).toContain("選んだコーチの料金から500円を割り引いた額を支払います。");
+  expect(text).toContain("選んだコーチの料金から2,000円を割り引いた額を支払います。");
   // 本体 #1031：チケットの販売は終了し、販売済みのチケットは購入時の条件のまま有効期限まで使える。
   expect(text).toContain("チケットの販売は終了しました。販売の終了前に6枚を1組として5,000円（税込）で販売し、6枚をまとめて先に支払っていただいたチケットは、購入時の条件のとおり、有効期限まで使えます。");
   expect(text).not.toContain("6枚を1組として5,000円（税込）で販売し、6枚をまとめて先に支払います");
-  // 紹介特典は ¥500 クーポン（付与から6か月・本人限定・払戻しなし・1回1枚・チケットと併用不可・運営負担）。
+  // 紹介特典は ¥2,000 クーポン（#1453：申込金額 ¥3,000 以上だけ・付与から6か月・本人限定・払戻しなし・1回1枚・チケットと併用不可・運営負担）。
   expect(text).toContain("紹介特典クーポンについて");
+  expect(text).toContain("(3) クーポンは、申込金額が3,000円以上の申込みで使えます。1回の申込みに使えるクーポンは1枚までです。");
+  expect(text).not.toContain("代金から500円を割り引く");
+  expect(text).not.toContain("料金から500円を割り引いた額");
   // 本体 #1101 T1：クーポンの対象にプレミアムを加える（実装はプレミアムにも使える）。
-  expect(text).toContain("スタンダードまたはプレミアムの代金から500円を割り引くクーポン（以下「クーポン」）を無償で付与します");
+  expect(text).toContain("スタンダードまたはプレミアムの代金から2,000円を割り引くクーポン（以下「クーポン」）を無償で付与します");
   // 本体 #1101 T3：旧定義（スタンダードだけ）の文言を残さない。
   expect(text).not.toContain("スタンダードの代金から500円を割り引く");
   // 本体 #1101 T2：(5) の終了時の扱いはスタンダードとプレミアムの両方が対象。
@@ -331,8 +334,8 @@ it("第7条第7項：単発の返金時の報酬の扱いに、運営者の帰�
 
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月5日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-08");
+  expect(html).toContain("最終更新日: 2026年12月8日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-08b");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -442,7 +445,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は据え置き（版上げは #1318 の範囲外）。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-08");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-08b");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
