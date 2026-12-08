@@ -11,17 +11,42 @@ const FeaturedCoachView = dynamic(() => import("./featured-coach-view").then((m)
 
 // 特集コーチの並びを API から実行時に解決する（本体 #1193）。
 // 解決中は読み込み表示、特集が0人なら準備中表示を出す。
+// 取得に失敗したときは準備中と区別し、失敗の表示と再試行を出す（本体 #1433）。
 export default function FeaturedBody() {
   const [coachIDs, setCoachIDs] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    loadFeaturedCoachIDs().then((ids) => {
-      if (!cancelled) setCoachIDs(ids);
-    });
+    loadFeaturedCoachIDs().then(
+      (ids) => {
+        if (!cancelled) setCoachIDs(ids);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
+  if (failed) {
+    return (
+      <div className="mx-auto max-w-md space-y-4">
+        <p role="alert" className="text-sm text-red-400">{L("読み込みに失敗しました")}</p>
+        <button
+          type="button"
+          className="rounded-full border border-slate-500 px-4 py-2 text-sm text-slate-100 transition-colors hover:border-blue-400 hover:text-white"
+          onClick={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          {L("もう一度読み込む")}
+        </button>
+      </div>
+    );
+  }
   if (!coachIDs) return <PageLoading screen label={L("読み込み中...")} />;
   if (coachIDs.length === 0) return <CoachingGate open={false}>{null}</CoachingGate>;
   return <FeaturedCoachView coachIDs={coachIDs} />;
