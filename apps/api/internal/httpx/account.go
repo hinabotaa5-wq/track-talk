@@ -14,6 +14,10 @@ import (
 
 var errAuthDelete = errors.New("auth delete")
 
+// withdrawAuthOrphanEvent は、退会でデータを消したあと認証ユーザーの削除に失敗したときのログの目印。
+// ログベースのアラート（docs/runbooks/withdraw-auth-orphan.md）がこの文字列で拾うので変えない。
+const withdrawAuthOrphanEvent = "withdraw_auth_orphan"
+
 const withdrawConfirm = "退会する"
 
 type deleteAccountReq struct {
@@ -137,6 +141,13 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// 消えた行が使っていたファイルを、同じトランザクションで回収テーブルに削除待ちとして積む（本体 #1422）。
+	// 応答後の削除が失敗・打ち切りになっても、日次 storage cleanup が削除待ちから消す。
+	purgeIDs, err := queueWithdrawnMedia(r.Context(), tx, mediaRows)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 
 	var deleteAuth func() error
 	if s.authAdmin.Enabled() {
@@ -155,22 +166,11 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	var media postMedia
-	var coachingVideos []string
-	for _, m := range mediaRows {
-		switch m.Resource {
-		case "image":
-			media.Images = append(media.Images, m.PublicID)
-		case "video":
-			media.Videos = append(media.Videos, m.PublicID)
-		case "coaching":
-			coachingVideos = append(coachingVideos, m.PublicID)
-		}
-	}
-	s.purgeMedia(media)
-	s.purgeCoachingVideos(coachingVideos)
+	s.purgeQueuedMediaSoon(purgeIDs)
 	if errors.Is(err, errAuthDelete) {
-		slog.Error("auth user remains after account purge", "err", err, "user_id", uid.String())
+		// データは消えて認証ユーザーだけが残った（孤児）。自動では消さず、このログをログベースのアラートで検知して
+		// 運営者が手動で回収する（本体 #1422、手順は docs/runbooks/withdraw-auth-orphan.md）。event の値は変えない。
+		slog.Error("auth user remains after account purge", "event", withdrawAuthOrphanEvent, "err", err, "user_id", uid.String())
 	}
 	JSON(w, http.StatusOK, map[string]bool{"auth_deleted": authDeleted})
 }

@@ -31,6 +31,8 @@ type storageCleanupResult struct {
 	Consultations              int   `json:"consultations_purged"`
 	Messages                   int   `json:"message_rooms_purged"`
 	Assets                     int   `json:"unused_assets_deleted"`
+	// 退会のときに回収テーブルへ積んだ削除待ちのうち、Cloudinary から消せた数（本体 #1422）。
+	QueuedMedia int `json:"queued_media_deleted"`
 	// 縮めずに保存していた動画のうち、縮めた版へ置き換えた数（本体 #497）。
 	Originals int `json:"original_videos_replaced"`
 	// 保持期間（動画添削7日・サポートプラン30日）を過ぎて消した動画ファイル（本体 #506）。
@@ -121,6 +123,10 @@ func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, e
 		return out, err
 	}
 	if out.Videos, err = s.purgeExpiredVideos(ctx); err != nil {
+		return out, err
+	}
+	// 退会で積んだ削除待ちを先に消す。応答後の削除が失敗・打ち切りになった分はここで回収する。
+	if out.QueuedMedia, err = s.drainMediaPurgeQueue(ctx, nil, queuedMediaPurgeLimit); err != nil {
 		return out, err
 	}
 	if out.Assets, err = s.purgeUnusedStoredAssets(ctx, now.Add(-7*24*time.Hour)); err != nil {
