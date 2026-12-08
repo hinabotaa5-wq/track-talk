@@ -94,8 +94,8 @@ func tick(t *testing.T, h http.Handler, secret string) *httptest.ResponseRecorde
 	return rec
 }
 
-func dueIn24h(due, before, after time.Time) bool {
-	return !due.Before(before.Add(24*time.Hour).Truncate(time.Second)) && !due.After(after.Add(24*time.Hour))
+func dueIn48h(due, before, after time.Time) bool {
+	return !due.Before(before.Add(48*time.Hour).Truncate(time.Second)) && !due.After(after.Add(48*time.Hour))
 }
 
 func TestReviewStartLocksCancellation(t *testing.T) {
@@ -112,7 +112,7 @@ func TestReviewStartLocksCancellation(t *testing.T) {
 	}
 	var assigned, due time.Time
 	queryRowArgs(t, "SELECT assigned_at, due_at FROM review_requests WHERE id=$1", []any{id}, &assigned, &due)
-	if due.Sub(assigned) != 24*time.Hour {
+	if due.Sub(assigned) != 48*time.Hour {
 		t.Fatalf("due %s, assigned %s", due, assigned)
 	}
 	athletePath := "/v1/coaching/requests/" + id

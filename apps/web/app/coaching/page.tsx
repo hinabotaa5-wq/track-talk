@@ -8,7 +8,7 @@ const CoachingBody = dynamic(() => import("./featured-body"));
 
 export const metadata: Metadata = {
   title: "コーチング",
-  description: "トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを24時間以内に返します。", // i18n-data
+  description: "トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。", // i18n-data
 };
 
 // 文言は表示言語に合わせて画面側で描く（本体 #530）。

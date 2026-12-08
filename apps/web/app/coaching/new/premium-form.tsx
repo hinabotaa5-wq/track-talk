@@ -859,7 +859,7 @@ export function PremiumRequestForm() {
             <p className="text-xs text-slate-300">{L("プレミアムはチケットでは申し込めません。")}</p>
           </fieldset>
         ) : null}
-        {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから24時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
+        {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから48時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
         <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared)}>

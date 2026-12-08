@@ -7,8 +7,8 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/jst"
 )
 
-// 添削の返却期限は依頼が対応中一覧に表示されてから24時間。
-const reviewReturnWindow = 24 * time.Hour
+// 添削の返却期限は依頼が対応中一覧に表示されてから48時間。
+const reviewReturnWindow = 48 * time.Hour
 
 func reviewDueAt(now time.Time) time.Time {
 	return now.Add(reviewReturnWindow)

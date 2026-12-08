@@ -61,7 +61,7 @@ it("発注サービスだけに規約を適用し、料金はコーチの提案�
   expect(text).not.toContain("revised weekly");
   expect(text).not.toContain("(a) Premium package: $100 per package");
   expect(text).not.toContain("(b) Single review: $50 per completed review");
-  expect(text).toContain("single video reviews in TrackTalk's fixed format, targeted within about 24 hours of receipt");
+  expect(text).toContain("single video reviews in TrackTalk's fixed format, with a delivery deadline of 48 hours from receipt");
   expect(text).not.toContain("The fee is denominated in US dollars.");
 });
 

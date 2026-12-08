@@ -22,7 +22,7 @@ func dayStart(now time.Time) time.Time {
 	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, jst.Zone)
 }
 
-// estimateReviewDue は返却期限の見込み。いつ送っても、送った時刻から24時間後。
+// estimateReviewDue は返却期限の見込み。いつ送っても、送った時刻から48時間後。
 // 2つ目の戻り値は、いま受付中のコーチがいるかどうか。
 func (s *Server) estimateReviewDue(ctx context.Context, requester uuid.UUID, tier, event string, now time.Time) (time.Time, bool, error) {
 	coaches, err := s.q.CountOnDutyCoaches(ctx, db.CountOnDutyCoachesParams{
@@ -155,7 +155,7 @@ func (s *Server) offerReview(ctx context.Context, id uuid.UUID) (bool, error) {
 
 func (s *Server) remindReviews(ctx context.Context) error {
 	return s.tx(ctx, func(q *db.Queries) error {
-		for _, hours := range []int32{12, 4} {
+		for _, hours := range []int32{24, 4} {
 			requests, err := q.ClaimReviewDueReminders(ctx, hours)
 			if err != nil {
 				return err

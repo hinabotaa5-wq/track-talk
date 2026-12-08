@@ -58,7 +58,7 @@ it("公開文面に開発中の注記や販売を終えた追加相談を表示�
   expect(html).toContain("販売の終了前に購入したスタンダードのチケットは、購入の時に代金を決済済みです。");
   expect(html).toContain("コーチが対応を始める前は依頼画面からキャンセルできます。");
   expect(html).toContain("スタンダードの契約は申込み時に成立し");
-  expect(html).toContain("コーチの対応中一覧に表示された時刻から24時間以内");
+  expect(html).toContain("コーチの対応中一覧に表示された時刻から48時間以内");
   // チケットの条件（先払い・6枚一括・有効期限・原則払戻し不可と例外・本人限定。本体 #569）。
   expect(html).toContain("有効期限は決済完了の日時から6か月");
   expect(html).toContain("購入者の都合による払戻しを原則として行いません");
@@ -85,7 +85,7 @@ it("公開文面に開発中の注記や販売を終えた追加相談を表示�
   expect(html).not.toContain("いかなる理由があっても");
   expect(html).not.toContain("添削・追加相談が返却された時に確定");
   // 内容確認のための差し戻しの例外（再提出から24時間・再提出がないときの終了と返金）。
-  expect(html).toContain("再提出から24時間後が新しい返却期限です");
+  expect(html).toContain("再提出から48時間後が新しい返却期限です");
   expect(html).toContain("差し戻しの間は代金の確保の取消しや返金はしません");
   expect(html).toContain("差し戻しから24時間以内（夜間も含めて数えます）に再提出がなかった場合、申込みは終了し");
   expect(html).toContain("着手後は利用者都合でキャンセルできません");
@@ -126,7 +126,7 @@ it("海外コーチ スタンダード（パイロット）の分を表示する
   expect(html).toContain("海外コーチ スタンダード（パイロット）もインターネットの通信料は利用者の負担です。");
   expect(html).toContain("海外コーチ スタンダード（パイロット）はクレジットカード（決済リンク経由。1回ごとのお支払いです）。");
   expect(html).toContain("海外コーチ スタンダード（パイロット）はお申込み（決済リンクでのお支払い）の時に決済が完了します。");
-  expect(html).toContain("コーチが受け取ってから約24時間以内の回答を目安として提供します");
+  expect(html).toContain("コーチの対応中一覧に表示されてから48時間以内に回答を返却します");
   expect(html).toContain("海外コーチ スタンダード（パイロット）は、回答が提供される前であれば、お問い合わせから取り消すことができ、その場合は全額を返金します。コーチ側の事情で回答が提供できなかった場合も、全額を返金します。回答が提供された後は、利用者の都合による返金はできません。");
   // スタンダード（単発）分の段落は、各 Row で海外プレミアム分の段落の直後に置く。
   expect(html.indexOf("海外コーチ スタンダード（パイロット）の価格（1回・税込）はコーチごとに異なります")).toBeGreaterThan(html.indexOf("海外コーチ プレミアム（パイロット）の価格（1件・税込）はコーチごとに異なります"));
@@ -136,13 +136,13 @@ it("海外コーチ スタンダード（パイロット）の分を表示する
   expect(single).not.toContain("PayPay");
 });
 
-it("海外コーチ プレミアム（パイロット）の冒頭段落に未開始の注記を表示する", () => {
+it("海外コーチ プレミアム（パイロット）の冒頭段落に開始済みの注記を表示する", () => {
   const page = document.createElement("template");
   page.innerHTML = renderToStaticMarkup(<CommercePage />);
   const premium = Array.from(page.content.querySelectorAll("p")).find((paragraph) =>
     paragraph.textContent?.startsWith("運営者が販売する「海外コーチ プレミアム（パイロット）」についての表記です。"),
   );
-  expect(premium?.textContent).toMatch(/このパイロットは、まだ始めていません。$/);
+  expect(premium?.textContent).toMatch(/このパイロットは、始めています。$/);
 });
 
 it("販売価格の行に海外パイロット2種の為替見直しの注記を独立した段落で表示する", () => {
@@ -216,14 +216,14 @@ it("T2: プレミアムの価格はコーチごとに異なり、表示場所を
   expect(html).not.toMatch(/<p>プレミアム[^<]*\d[\d,]*円/);
 });
 
-it("T3: プレミアムの役務の内容・提供時期は再設計後の仕様（グループ・合計最大6本・まとめ・24時間以内）", () => {
+it("T3: プレミアムの役務の内容・提供時期は再設計後の仕様（グループ・合計最大6本・まとめ・48時間以内）", () => {
   const html = renderToStaticMarkup(<CommercePage />);
   const content = "<p>プレミアムでは、動画をテーマごとにグループに分けて、合計最大6本までまとめて送れます。グループごとに、何を意識して取り組んでいるか・何が目的か・何を見てほしいかを書けます。コーチは、グループごとの回答と、全体の「まとめ」を返却します。</p>";
   expect(html).toContain(content);
   for (const word of ["合計最大6本", "グループ", "まとめ"]) expect(content).toContain(word);
-  const timing = "<p>プレミアムの契約は申込み時に成立し、受付中のコーチが担当します。決済を確認した依頼がコーチの対応中一覧に表示された時刻から24時間以内に、グループごとの回答とまとめを返却します。夜間も含めて数えます。補足のため再提出した場合は、再提出から24時間後が新しい返却期限です。</p>";
+  const timing = "<p>プレミアムの契約は申込み時に成立し、受付中のコーチが担当します。決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に、グループごとの回答とまとめを返却します。夜間も含めて数えます。補足のため再提出した場合は、再提出から48時間後が新しい返却期限です。</p>";
   expect(html).toContain(timing);
-  expect(timing).toContain("24時間以内");
+  expect(timing).toContain("48時間以内");
   // 旧仕様（固定5枠・最大10本）はプレミアムの段落に書かない。
   expect(html).not.toMatch(/<p>プレミアム[^<]*(10本|5枠)/);
 });

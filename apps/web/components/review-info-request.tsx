@@ -85,7 +85,7 @@ export function CoachInfoRequestForm({
     <details className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
       <summary className="cursor-pointer font-semibold">{L("内容確認のため差し戻す（1回だけ）")}</summary>
       <form onSubmit={onSubmit} className="mt-3 space-y-3">
-        <p className="text-xs text-slate-300">{L("動画を確認でき、相談内容が分かりにくいときに質問できます。動画を確認できない場合は「この依頼を返却する」を使ってください。差し戻しは1つの依頼に1回だけです。依頼者は24時間以内に再提出し、再提出から24時間が新しい返却期限になります。再提出がなければ依頼は終了します。")}</p>
+        <p className="text-xs text-slate-300">{L("動画を確認でき、相談内容が分かりにくいときに質問できます。動画を確認できない場合は「この依頼を返却する」を使ってください。差し戻しは1つの依頼に1回だけです。依頼者は24時間以内に再提出し、再提出から48時間が新しい返却期限になります。再提出がなければ依頼は終了します。")}</p>
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("分からない点の種類（任意）")}</span>
           <select
@@ -207,7 +207,7 @@ export function ResubmitForm({ request, token, onChange }: { request: ReviewRequ
   return (
     <form onSubmit={onSubmit} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
       <h2 className="font-semibold">{L("相談内容を直して再提出する")}</h2>
-      <p className="text-xs text-slate-300">{L("コーチの質問に答えるように相談内容を直してください。再提出すると、返却期限は再提出から24時間後になります。")}</p>
+      <p className="text-xs text-slate-300">{L("コーチの質問に答えるように相談内容を直してください。再提出すると、返却期限は再提出から48時間後になります。")}</p>
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("相談内容")}</span>
         <Textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={5} maxLength={1000} required disabled={pending} />

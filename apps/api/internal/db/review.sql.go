@@ -17,7 +17,7 @@ UPDATE review_requests r
 SET status = 'in_review',
     coach_id = $1::uuid,
     assigned_at = statement_timestamp(),
-    due_at = statement_timestamp() + interval '24 hours',
+    due_at = statement_timestamp() + interval '48 hours',
     updated_at = statement_timestamp()
 WHERE id = $2 AND status = 'queued'
   AND EXISTS (
@@ -163,12 +163,12 @@ func (q *Queries) CancelUnstartedReview(ctx context.Context, arg CancelUnstarted
 
 const claimReviewDueReminders = `-- name: ClaimReviewDueReminders :many
 UPDATE review_requests
-SET reminder_12h_at = CASE WHEN $1::int = 12 THEN now() ELSE reminder_12h_at END,
+SET reminder_12h_at = CASE WHEN $1::int = 24 THEN now() ELSE reminder_12h_at END,
     reminder_4h_at = CASE WHEN $1::int = 4 THEN now() ELSE reminder_4h_at END
 WHERE status = 'in_review' AND coach_id IS NOT NULL
   AND due_at > now()
   AND due_at <= now() + make_interval(hours => $1::int)
-  AND CASE WHEN $1::int = 12
+  AND CASE WHEN $1::int = 24
            THEN reminder_12h_at IS NULL AND due_at > now() + interval '4 hours'
            ELSE reminder_4h_at IS NULL END
 RETURNING id, coach_id, due_at
@@ -180,6 +180,7 @@ type ClaimReviewDueRemindersRow struct {
 	DueAt   time.Time  `json:"due_at"`
 }
 
+// reminder_12h_at は列名が旧仕様（24時間期限時代）の名残で、48時間化以降は「残り24時間リマインド送信済み」の印として使う（rename しない決定。Issue #1438 補足1）。
 func (q *Queries) ClaimReviewDueReminders(ctx context.Context, hoursLeft int32) ([]ClaimReviewDueRemindersRow, error) {
 	rows, err := q.db.Query(ctx, claimReviewDueReminders, hoursLeft)
 	if err != nil {
@@ -1182,7 +1183,7 @@ SET status = 'in_review',
     question = $1::text,
     video_public_id = COALESCE($2::text, video_public_id),
     video_replaced = ($2::text IS NOT NULL AND $2::text IS DISTINCT FROM video_public_id),
-    due_at = statement_timestamp() + interval '24 hours',
+    due_at = statement_timestamp() + interval '48 hours',
     resubmitted_at = now(),
     reminder_12h_at = NULL,
     reminder_4h_at = NULL,
@@ -1202,7 +1203,7 @@ type ResubmitReviewRequestParams struct {
 }
 
 // 依頼者が、差し戻された依頼の相談内容を直して（動画は差し替えてもよい）再提出する。再提出期限までに1回だけ。
-// 返却期限は再提出から24時間に数え直し、差し戻す前の状態（引受前・引受後）に戻す。
+// 返却期限は再提出から48時間に数え直し、差し戻す前の状態（引受前・引受後）に戻す。
 func (q *Queries) ResubmitReviewRequest(ctx context.Context, arg ResubmitReviewRequestParams) (ReviewRequest, error) {
 	row := q.db.QueryRow(ctx, resubmitReviewRequest,
 		arg.Question,

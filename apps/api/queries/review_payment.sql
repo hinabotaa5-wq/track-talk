@@ -29,7 +29,7 @@ RETURNING *;
 -- 支払い受付の期限内なら割り当てへ進む。添削期限はコーチへの割り当て時に設定する。
 UPDATE review_requests
 SET status = 'queued',
-    due_at = now() + interval '24 hours',
+    due_at = now() + interval '48 hours',
     updated_at = now()
 WHERE id = $1 AND status = 'awaiting_payment' AND due_at > now()
 RETURNING *;
