@@ -6,12 +6,10 @@ import { PageLoading } from "@/components/page-loading";
 import { CoachAvatar } from "@/components/coach-photo";
 import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { apiFetch } from "@/lib/api";
-import { rememberCoachDetailPreview } from "@/lib/coach-detail-preview";
 import { formatDisplayPrice } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { coachDisplayText, coachIdentityVerified, coachKanaReading, countryFlagEmoji } from "@/lib/coach-display";
 import type { PublicCoach } from "@/lib/types";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
 // スタンダードの一覧なので、価格はコーチのいま有効なスタンダード価格を出す（本体 #1052）。
@@ -25,7 +23,7 @@ function coachPrice(coach: PublicCoach): string | null {
 }
 
 export function CoachList({ onSettled }: { onSettled?: () => void }) {
-  const [result, setResult] = useState<{ coaches: PublicCoach[]; fetchedAt: number } | null>(null);
+  const [coaches, setCoaches] = useState<PublicCoach[] | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -33,7 +31,7 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
     apiFetch<{ coaches: PublicCoach[] }>("/v1/coaches")
       .then((d) => {
         if (cancelled) return;
-        setResult({ coaches: d.coaches, fetchedAt: Date.now() });
+        setCoaches(d.coaches);
         onSettled?.();
       })
       .catch(() => {
@@ -49,9 +47,9 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
   }, []);
 
   if (error) return <p role="alert" className="text-sm text-red-400">{error}</p>;
-  if (!result) return <PageLoading screen label={L("読み込み中...")} />;
+  if (!coaches) return <PageLoading screen label={L("読み込み中...")} />;
   // 並びは API の公平なローテーションのまま。種目の絞り込みは置かない（本体 #991）。
-  const shown = result.coaches;
+  const shown = coaches;
 
   return (
     <div className="space-y-3">
@@ -65,7 +63,7 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
             const kana = coachKanaReading(c.nickname);
             return (
             <li id={`coach-${c.id}`} key={c.id} className="min-w-0">
-              <Link href={`/coaches/${encodeURIComponent(c.id)}`} onNavigate={() => rememberCoachDetailPreview(c, result.fetchedAt)} className="app-card flex h-full flex-col items-center gap-3 border border-transparent p-4 text-center text-sm transition-all hover:border-blue-400/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-400">
+              <div className="app-card flex h-full flex-col items-center gap-3 border border-transparent p-4 text-center text-sm transition-all hover:border-blue-400/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-400">
                 <CoachAvatar url={c.photo_url} name={displayName} size={80} />
                 <div className="w-full min-w-0 space-y-1 break-words">
                   {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。 */}
@@ -77,7 +75,7 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
                   {coachIdentityVerified(c.identity_verifier) ? <p data-testid="coach-identity-verified-badge" className="mx-auto w-fit rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-xs font-bold text-emerald-300">{L("本人確認済み")}</p> : null}
                   {price ? <p className="font-semibold text-blue-300">{price}</p> : null}
                 </div>
-              </Link>
+              </div>
             </li>
             );
           })}
