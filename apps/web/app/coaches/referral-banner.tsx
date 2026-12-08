@@ -9,6 +9,7 @@ import { L } from "@/lib/i18n";
 // バナーには見出しだけを出し、説明は移動先の /referral に置く。背景の黄色は半透明にする。
 // ログイン状態・購入実績によらず常時表示し、タップでログイン不要の説明ページ /referral へ移動する。閉じるボタンは付けない。
 // 見出しは左右アイコンの間の領域で中央寄せにする（本体 #1043）。アイコンは両端のまま動かさない。
+// 見出しは既定14px・390px以上で16px（本体 #1461：¥2,000 化で長くなった見出しが途切れないよう2px下げた）。
 export function ReferralBanner() {
   const headline = L("2人に紹介すると2,000円分無料！");
   return (
@@ -19,7 +20,7 @@ export function ReferralBanner() {
     >
       <Gift className="size-6 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-center text-base font-semibold min-[390px]:text-[18px]">{headline}</span>
+        <span className="block truncate text-center text-sm font-semibold min-[390px]:text-base">{headline}</span>
       </span>
       <ChevronRight className="size-5 shrink-0" aria-hidden />
     </Link>
