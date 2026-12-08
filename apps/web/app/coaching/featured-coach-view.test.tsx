@@ -2101,6 +2101,170 @@ it("#1413 T11：写真が1枚だけなら前後ボタンを出さず、カウン
   expect([...(lightbox()?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"))).toEqual(["閉じる"]);
 });
 
+const zoomTrack = () => lightbox()!.querySelector<HTMLElement>('[data-testid="coach-photo-lightbox-track"]')!;
+const zoomImage = () => zoomTrack().querySelector<HTMLImageElement>('[aria-hidden="false"] img')!;
+const lightboxButton = (label: string) => lightbox()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+
+function expectZoom(scale: number, x = 0, y = 0) {
+  const expected = document.createElement("img").style;
+  expected.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+  expect(zoomImage().style.transform).toBe(expected.transform);
+}
+
+function touchLightbox(type: string, ...points: [number, number][]) {
+  const event = new TouchEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    touches: points.map(([clientX, clientY]) => ({ clientX, clientY }) as Touch),
+  });
+  lightbox()!.dispatchEvent(event);
+  return event;
+}
+
+async function openZoomGallery(extra: Record<string, unknown> = { profile_photo_urls: [photoURL(1)] }) {
+  withGallery({ proof_image_url: proofImage, ...extra });
+  await render();
+  await act(async () => strip()!.querySelector("button")!.click());
+  await frames();
+  // jsdom は画像のレイアウトを計算しないので、パンのクランプに使う寸法を与える。
+  Object.defineProperties(zoomImage(), { clientWidth: { value: 300 }, clientHeight: { value: 200 } });
+}
+
+async function pinchOut() {
+  await act(async () => {
+    touchLightbox("touchstart", [100, 100], [200, 100]);
+    touchLightbox("touchmove", [50, 100], [250, 100]);
+    touchLightbox("touchend");
+  });
+}
+
+it("#1459 Z1：ピンチはスライドの追従を取り消し、表示中の画像だけを最大4倍まで拡大する", async () => {
+  await openZoomGallery();
+  await act(async () => {
+    touchLightbox("touchstart", [200, 100]);
+    touchLightbox("touchmove", [120, 100]);
+  });
+  expect(zoomTrack().style.transform).toBe("translateX(calc(0% - 80px))");
+  await act(async () => { touchLightbox("touchstart", [120, 100], [220, 100]); });
+  expect(zoomTrack().style.transform).toBe("translateX(calc(0% + 0px))");
+  await act(async () => {
+    expect(touchLightbox("touchmove", [70, 100], [270, 100]).defaultPrevented).toBe(true);
+  });
+  expectZoom(2);
+  await act(async () => {
+    touchLightbox("touchmove", [0, 100], [600, 100]);
+    touchLightbox("touchend");
+  });
+  expectZoom(4);
+  expect(zoomTrack().querySelector<HTMLImageElement>('[aria-hidden="true"] img')!.style.transform).toBe("");
+  expect(lightboxCounter()).toBe("1/2");
+});
+
+it("#1459 Z2：ピンチから1本指に移っても画像は飛ばず、拡大中のドラッグはパンだけを行う", async () => {
+  await openZoomGallery();
+  await act(async () => {
+    touchLightbox("touchstart", [100, 100], [200, 100]);
+    touchLightbox("touchmove", [50, 100], [250, 100]);
+    touchLightbox("touchend", [250, 100]);
+    touchLightbox("touchmove", [250, 100]);
+  });
+  expectZoom(2);
+  await act(async () => {
+    touchLightbox("touchmove", [170, 115]);
+    touchLightbox("touchend");
+  });
+  expectZoom(2, -80, 15);
+  await act(async () => {
+    touchLightbox("touchstart", [300, 200]);
+    touchLightbox("touchmove", [50, 310]);
+    touchLightbox("touchend");
+  });
+  expectZoom(2, -150, 100);
+  expect(lightboxCounter()).toBe("1/2");
+});
+
+it("#1459 Z3：ピンチインで1倍に戻ると、次の横スワイプで写真を切り替えられる", async () => {
+  await openZoomGallery();
+  await pinchOut();
+  await act(async () => {
+    touchLightbox("touchstart", [100, 100], [200, 100]);
+    touchLightbox("touchmove", [125, 100], [165, 100]);
+    touchLightbox("touchend", [165, 100]);
+    touchLightbox("touchmove", [65, 100]);
+    touchLightbox("touchend");
+  });
+  expectZoom(1);
+  expect(lightboxCounter()).toBe("1/2");
+  await act(async () => {
+    touchLightbox("touchstart", [200, 100]);
+    touchLightbox("touchmove", [120, 100]);
+  });
+  await act(async () => { touchLightbox("touchend"); });
+  expect(lightboxCounter()).toBe("2/2");
+});
+
+it("#1459 Z4：次ボタンで写真を切り替えると拡大率とパンがリセットされる", async () => {
+  await openZoomGallery();
+  await pinchOut();
+  await act(async () => {
+    touchLightbox("touchstart", [200, 150]);
+    touchLightbox("touchmove", [150, 140]);
+    touchLightbox("touchend");
+  });
+  expectZoom(2, -50, -10);
+  await act(async () => lightboxButton("次の画像")!.click());
+  expect(zoomImage().getAttribute("src")).toBe(photoURL(1));
+  expectZoom(1);
+  await pinchOut();
+  expectZoom(2);
+  await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" })));
+  expect(zoomImage().getAttribute("src")).toBe(proofImage);
+  expectZoom(1);
+});
+
+it.each(["閉じる", "Escape"])("#1459 Z5：拡大中は背景で閉じず %s で閉じられ、開き直すと1倍になる", async (how) => {
+  await openZoomGallery();
+  await pinchOut();
+  const backdrop = zoomImage().parentElement!;
+  await act(async () => backdrop.click());
+  expect(lightbox()!.getAttribute("data-state")).toBe("open");
+  await act(async () => backdrop.click());
+  expect(lightbox()!.getAttribute("data-state")).toBe("open");
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  try {
+    await act(async () => {
+      if (how === "Escape") window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      else lightboxButton(how)!.click();
+    });
+    expect(lightbox()!.getAttribute("data-state")).toBe("closed");
+    await act(async () => { vi.advanceTimersByTime(260); });
+    expect(lightbox()).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+  const thumb = strip()!.querySelector("button")!;
+  expect(document.activeElement).toBe(thumb);
+  await act(async () => thumb.click());
+  expectZoom(1);
+});
+
+it("#1459 Z7：証拠画像1枚だけでもピンチとパンを使える", async () => {
+  await openZoomGallery({});
+  expect(lightboxCounter()).toBe("1/1");
+  expect(lightboxButton("前の画像")).toBeNull();
+  expect(lightboxButton("次の画像")).toBeNull();
+  expect(zoomImage().getAttribute("src")).toBe(proofImage);
+  await pinchOut();
+  expectZoom(2);
+  await act(async () => {
+    touchLightbox("touchstart", [200, 100]);
+    touchLightbox("touchmove", [120, 130]);
+    touchLightbox("touchend");
+  });
+  expectZoom(2, -80, 30);
+  expect(lightboxCounter()).toBe("1/1");
+});
+
 it("#1413：2人のスライドで写真列のあるコーチ・無いコーチが混ざっても、各スライドに自分の写真列だけが出る（#1406 の高さ揃えと干渉しない）", async () => {
   mockTwo(() => ({ ...second }));
   apiFetch.mockImplementation(async (path: string) => {

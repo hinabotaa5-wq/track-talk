@@ -1,4 +1,5 @@
 "use client";
+import { usePinchZoom } from "@/components/zoomable-image";
 import { L } from "@/lib/i18n";
 
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -80,6 +81,7 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
   const [index, setIndex] = useState(initial);
   const [shown, setShown] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
+  const { overlayRef, imgRef, view, viewRef, reset } = usePinchZoom(true);
   const closing = useRef(false);
   const touch = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
   const swiped = useRef(false);
@@ -93,9 +95,14 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
 
   const go = useCallback(
     (next: number) => {
-      setIndex(Math.min(photos.length - 1, Math.max(0, next)));
+      const target = Math.min(photos.length - 1, Math.max(0, next));
+      if (target === indexRef.current) return;
+      touch.current = null;
+      setDrag(null);
+      reset();
+      setIndex(target);
     },
-    [photos.length],
+    [photos.length, reset],
   );
 
   const close = useCallback(() => {
@@ -131,7 +138,13 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
   }, [close, go]);
 
   function onTouchStart(e: ReactTouchEvent) {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1 || viewRef.current.scale > 1) {
+      // 2本目が触れたらスライドの追従を取り消し、指を離すまで再開しない。
+      touch.current = null;
+      setDrag(null);
+      swiped.current = true;
+      return;
+    }
     touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, horizontal: null };
     swiped.current = false;
   }
@@ -166,9 +179,10 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
       role="dialog"
       aria-modal="true"
       aria-label={current.alt}
+      ref={overlayRef}
       data-testid="coach-photo-lightbox"
       data-state={shown ? "open" : "closed"}
-      className={`fixed inset-0 z-[100] touch-none select-none bg-black/90 ${fade}`}
+      className={`fixed inset-0 z-[100] touch-none select-none overflow-hidden bg-black/90 ${fade}`}
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
@@ -191,15 +205,17 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
                 swiped.current = false;
                 return;
               }
-              if (e.target === e.currentTarget) close();
+              if (viewRef.current.scale === 1 && e.target === e.currentTarget) close();
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              ref={i === index ? imgRef : undefined}
               src={photo.src}
               alt={photo.alt}
               draggable={false}
-              className={`max-h-full max-w-full object-contain transition-transform duration-[250ms] ease-out motion-reduce:transition-none ${shown ? "scale-100" : "scale-95"}`}
+              className={`max-h-full max-w-full object-contain transition-[scale] duration-[250ms] ease-out motion-reduce:transition-none ${shown ? "scale-100" : "scale-95"}`}
+              style={i === index ? { transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` } : undefined}
             />
           </div>
         ))}
