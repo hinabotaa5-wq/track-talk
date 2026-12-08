@@ -1,56 +1,8 @@
 import type { NextConfig } from "next";
 
-function origin(raw: string | undefined) {
-  if (!raw) return [];
-  try {
-    return [new URL(raw).origin];
-  } catch {
-    return [];
-  }
-}
+import { contentSecurityPolicy, publicCspSource } from "./lib/csp";
 
-export function contentSecurityPolicy() {
-  const api = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
-  const connect = [
-    "'self'",
-    ...origin(api),
-    ...origin(process.env.NEXT_PUBLIC_IDENTITY_API_URL),
-    ...origin(process.env.NEXT_PUBLIC_IDENTITY_AUTH_URL),
-    ...origin(process.env.NEXT_PUBLIC_SUPABASE_URL),
-    "https://*.supabase.co",
-    "wss://*.supabase.co",
-    "https://api.cloudinary.com",
-    "https://res.cloudinary.com",
-    "https://cloud.umami.is",
-    "https://gateway.umami.is",
-    ...origin(process.env.NEXT_PUBLIC_POSTHOG_HOST),
-    // 登録・ログインの自動操作対策(Cloudflare Turnstile)
-    "https://challenges.cloudflare.com",
-    // 漏洩済みパスワードの照合(HIBP range API、先頭5文字だけを送る。本体 #429・#436)
-    "https://api.pwnedpasswords.com",
-  ];
-  // script-src に 'unsafe-inline' を残す理由（防御監査 INF-FULL-25）: Next.js がハイドレーション用に
-  // 出すインラインスクリプトを、現行構成では nonce 化できておらず、外すと本番の画面が動かなくなる。
-  // 外部スクリプトの読み込み先は Umami と Turnstile の2ドメインに限定している。
-  // nonce／hash 化が揃ったら外すこと（別 Issue で扱う）。
-  const script = ["'self'", "'unsafe-inline'", "https://cloud.umami.is", "https://challenges.cloudflare.com"];
-  if (process.env.NODE_ENV !== "production") script.push("'unsafe-eval'");
-  const directives = [
-    "default-src 'self'",
-    "base-uri 'self'",
-    "object-src 'none'",
-    "frame-ancestors 'none'",
-    "form-action 'self'",
-    `script-src ${script.join(" ")}`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https://res.cloudinary.com https://i.ytimg.com https://img.youtube.com https://upload.wikimedia.org https://thumb.wikimedia.org https://www.instagram.com https://*.cdninstagram.com https://*.fbcdn.net",
-    "media-src 'self' blob: https://res.cloudinary.com",
-    "font-src 'self'",
-    "frame-src https://www.youtube-nocookie.com https://www.instagram.com https://challenges.cloudflare.com",
-    `connect-src ${connect.join(" ")}`,
-  ];
-  return directives.join("; ");
-}
+export { contentSecurityPolicy };
 
 const nextConfig: NextConfig = {
   // 応答に「x-powered-by: Next.js」を付けない（使っている技術を不要に知らせない）。
@@ -73,7 +25,6 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Content-Security-Policy", value: contentSecurityPolicy() },
           // カメラ・マイク・位置情報などは使わないので、埋め込みや混入したスクリプトからも使えないようにする。
           // 動画はファイルを選んで送るだけで、カメラの API は使わない。
           {
@@ -81,6 +32,11 @@ const nextConfig: NextConfig = {
             value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=()",
           },
         ],
+      },
+      // CSP はログイン必須エリアには掛けない（proxy が nonce 付きで返す。範囲は lib/csp.ts の publicCspSource）。
+      {
+        source: publicCspSource,
+        headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy() }],
       },
       // 大会の日程と県ページも、ログインに関係なく同じ中身なので端で短くキャッシュする(ホームと同じ理由)。
       {

@@ -1,15 +1,28 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { contentSecurityPolicy } from "./lib/csp";
 
 // ログインが必要なページは、画面を返す前にサーバー側で弾く。
 // 表示してから client 側で /login に飛ばす方式では、中身の枠が一瞬見えてしまう。
+// この範囲のページの CSP はここで返す（リクエストごとの nonce 付きで、script-src の
+// 'unsafe-inline' を外す。#1423 項目7）。公開ページの CSP は next.config 側が返す。
 export async function proxy(request: NextRequest) {
   const url = process.env.SUPABASE_INTERNAL_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   // https のときだけ Secure を付ける。http（ローカル開発など）で付けるとセッションを保存できない。
   const secure = request.nextUrl.protocol === "https:";
-  let response = NextResponse.next({ request });
+  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const csp = contentSecurityPolicy(nonce);
+  // Next はリクエスト側の CSP ヘッダーから nonce を読み、描くスクリプトに付ける。
+  // Cookie の更新を取りこぼさないよう、レスポンスを作るたびに現在のヘッダーから組み直す。
+  const next = () => {
+    const headers = new Headers(request.headers);
+    headers.set("x-nonce", nonce);
+    headers.set("Content-Security-Policy", csp);
+    return NextResponse.next({ request: { headers } });
+  };
+  let response = next();
   let claims: unknown = null;
 
   if (url && key) {
@@ -24,7 +37,7 @@ export async function proxy(request: NextRequest) {
         setAll(cookiesToSet, headers) {
           // リクエスト側は名前と値だけを更新する。ブラウザ向けの属性はレスポンス側で設定する。
           cookiesToSet.forEach(({ name, value }) => request.cookies.set({ name, value }));
-          response = NextResponse.next({ request });
+          response = next();
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, { ...options, sameSite: "lax", ...(secure ? { secure: true } : {}) }),
           );
@@ -37,7 +50,10 @@ export async function proxy(request: NextRequest) {
     claims = data?.claims ?? null;
   }
 
-  if (claims) return response;
+  if (claims) {
+    response.headers.set("Content-Security-Policy", csp);
+    return response;
+  }
 
   const login = new URL("/login", request.nextUrl.origin);
   if (!url || !key) login.searchParams.set("error", "config");
