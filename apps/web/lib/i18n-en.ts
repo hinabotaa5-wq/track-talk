@@ -2923,7 +2923,7 @@ export const en: Readonly<Record<string, string>> = {
   "いちばん早い有効期限：{v0}。過ぎると使えなくなります。": "Earliest expiry: {v0}. After that it can no longer be used.",
   "コーチを選んでクーポンを使う": "Choose a coach and use a coupon",
   "紹介でクーポンをもらう方法": "How to get a coupon by referring friends",
-  "友達は、スタンダードの都度払いか、プレミアムの定価でのカード購入で申し込みます。": "Your friends sign up with a pay-per-request Standard purchase or a full-price Premium card purchase.",
+  "友達は、スタンダードかプレミアムの購入で申し込めます。": "Your friend can sign up by purchasing Standard or Premium.",
   "友達2人が購入すると、¥2,000クーポンをプレゼント": "When 2 friends buy, you get a ¥2,000 coupon",
   "あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から2,000円差し引かれます。": "You can check how many more are needed on My Page. When you use the coupon on a request of ¥3,000 or more, ¥2,000 is deducted from the amount you pay.",
   "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みと追加質問は対象外です。": "Pay-per-request Standard purchases and full-price Premium card purchases count. Requests using a coupon and follow-up questions don't count.",

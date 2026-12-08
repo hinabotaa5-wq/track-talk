@@ -23,7 +23,7 @@ const JA_TEXTS = [
   "紹介IDを友達に伝える",
   "マイページで、紹介IDをコピーしたり共有ボタンで送ったりできます。",
   "友達がコーチを選んで、申し込みに進む",
-  "友達は、スタンダードの都度払いか、プレミアムの定価でのカード購入で申し込みます。",
+  "友達は、スタンダードかプレミアムの購入で申し込めます。",
   "友達が、購入の手続きで紹介IDを入力して購入を完了する",
   "「紹介ID」の欄に、受け取ったIDを入力します。入力しないと、紹介として数えられません。購入が完了すると、紹介してくれた方に「1人分」として数えられます。",
   "友達2人が購入すると、¥2,000クーポンをプレゼント",
@@ -151,4 +151,35 @@ it("英訳辞書は新キーだけを持ち、旧キーは無い（本体 #1060�
     "You can check how many more are needed on My Page. When you use the coupon on a request of ¥3,000 or more, ¥2,000 is deducted from the amount you pay.",
   );
   expect(Object.keys(en).some((k) => k.includes("1,000円の申込みなら"))).toBe(false);
+});
+
+const STEP3_BODY = "友達は、スタンダードかプレミアムの購入で申し込めます。";
+const STEP3_BODY_OLD = "友達は、スタンダードの都度払いか、プレミアムの定価でのカード購入で申し込みます。";
+const STEP3_BODY_EN = "Your friend can sign up by purchasing Standard or Premium.";
+const STEP3_BODY_EN_OLD = "Your friends sign up with a pay-per-request Standard purchase or a full-price Premium card purchase.";
+
+it("ステップ3の本文は新文で、旧文は出ない（本体 #1460 T1・T2）", async () => {
+  setActiveLocale("ja");
+  await act(async () => root.render(<ReferralGuideView />));
+  const text = container.textContent ?? "";
+  expect(text).toContain(STEP3_BODY);
+  expect(text).not.toContain(STEP3_BODY_OLD);
+  const third = container.querySelectorAll("ol > li")[2]?.textContent ?? "";
+  expect(third).toContain("友達がコーチを選んで、申し込みに進む");
+  expect(third).toContain(STEP3_BODY);
+});
+
+it("英語表示ではステップ3の新英訳が出て、旧英訳と日本語は出ない（本体 #1460 T3）", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  await act(async () => root.render(<ReferralGuideView />));
+  const text = container.textContent ?? "";
+  expect(text).toContain(STEP3_BODY_EN);
+  expect(text).not.toContain(STEP3_BODY_EN_OLD);
+  expect(text).not.toContain(STEP3_BODY);
+});
+
+it("英訳辞書はステップ3の新キーだけを持ち、旧キーは無い（本体 #1460 T4）", () => {
+  expect(en[STEP3_BODY]).toBe(STEP3_BODY_EN);
+  expect(Object.prototype.hasOwnProperty.call(en, STEP3_BODY_OLD)).toBe(false);
 });
