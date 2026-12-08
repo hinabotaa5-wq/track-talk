@@ -41,6 +41,16 @@ it("特集 ID の先読みが失敗しても、表示時に取り直す", async 
   expect(fetch.mock.calls).toEqual([[idsPath], [idsPath], [detailPath]]);
 });
 
+it("取得に失敗したら失敗が伝わり、取り置かずに再試行で取り直す（本体 #1433）", async () => {
+  fetch.mockRejectedValueOnce(new Error("取得失敗"))
+    .mockResolvedValueOnce({ coach_ids: [coach.id] });
+  const featured = await import("./featured-coaches");
+
+  await expect(featured.loadFeaturedCoachIDs()).rejects.toThrow("取得失敗");
+  await expect(featured.loadFeaturedCoachIDs()).resolves.toEqual([coach.id]);
+  expect(fetch.mock.calls).toEqual([[idsPath], [idsPath]]);
+});
+
 it("コーチ詳細の先読みが失敗しても、表示時に取り直す", async () => {
   fetch.mockResolvedValueOnce({ coach_ids: [coach.id] })
     .mockRejectedValueOnce(new Error("先読み失敗"))
