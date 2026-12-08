@@ -1,13 +1,11 @@
 /** @vitest-environment jsdom */
-import { act, type ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { getCoachDetailPreview } from "@/lib/coach-detail-preview";
 import { loadEnglish, setActiveLocale } from "@/lib/i18n";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const apiFetch = vi.fn();
 const flags = { list: true };
-vi.mock("next/link", () => ({ default: ({ href, children, onNavigate }: { href: string; children: ReactNode; onNavigate?: () => void }) => <a href={href} onClick={(event) => { event.preventDefault(); onNavigate?.(); }}>{children}</a> }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 vi.mock("@/lib/features", async (original) => ({ ...await original<typeof import("@/lib/features")>(), get supportPlanListEnabled() { return flags.list; } }));
 const { SupportPlanList } = await import("./support-plan-list");
@@ -84,22 +82,10 @@ it("該当0人の種目では空状態と「すべて」へ戻る導線を出す
   expect(ids()).toEqual(["support-coach-a", "support-coach-b"]);
 });
 
-it("カードの詳細リンクは継続プランの文脈（?tab=support）で開く（本体 #694）", async () => {
+it("継続プランのカードをリンクなしで表示する", async () => {
   apiFetch.mockResolvedValue({ coaches: [competition, paused] });
   await render();
-  expect([...container.querySelectorAll("li a")].map((a) => a.getAttribute("href"))).toEqual(["/coaches/a?tab=support", "/coaches/b?tab=support"]);
-});
-
-it("継続プラン一覧から選んだコーチの公開情報を詳細に渡す", async () => {
-  apiFetch.mockResolvedValue({ coaches: [competition, paused] });
-  await render();
-  await act(async () => container.querySelector("li a")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
-
-  expect(getCoachDetailPreview(competition.id)).toEqual({
-    id: competition.id, nickname: competition.nickname, photo_url: competition.photo_url,
-    events: competition.events, support_consult: competition.competition_support,
-  });
-  expect(getCoachDetailPreview(paused.id)).toBeUndefined();
+  expect(container.querySelectorAll("li a")).toHaveLength(0);
 });
 
 // 本体 #1404：継続プラン一覧（国旗なし）でも読みの中心を名前の中心に合わせる（構造とクラスで主張し、実測は PR の T5）。
@@ -121,7 +107,7 @@ it("#1404 T1・T2・T3：読みのあるカードは名前と読みを同じ列�
   expect(classList1404(name?.querySelector('[data-testid="coach-name-text"]'))).toEqual(expect.arrayContaining(["col-start-2", "justify-self-center"]));
   expect(classList1404(kana)).toEqual(["col-start-2", "flex", "justify-center", "whitespace-nowrap", "text-xs", "text-slate-300"]);
   expect(plain.querySelector('[data-testid="coach-name-kana"]')).toBeNull();
-  const plainName = plain.querySelector("a > div > p");
+  const plainName = plain.querySelector(":scope > div > div > p");
   expect(plainName?.getAttribute("class")).toBe("font-bold text-white");
   expect(plainName?.textContent).toBe("停止中コーチ");
 });

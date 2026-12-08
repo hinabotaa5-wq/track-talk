@@ -18,14 +18,13 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 async function render(plans: CoachingPlan[] = [plan], coachID = "c1", c: PublicSupportConsult | null = consult) {
   await act(async () => root.render(<CoachServicePlans plans={plans} coachID={coachID} consult={c} />));
 }
-it("単一の「継続プラン」セクションに、受付状況・価格目安・無料相談ボタンを出す。種別の切り分けはしない", async () => {
+it("単一の「継続プラン」セクションに、受付状況・価格目安を出す。種別の切り分けはしない", async () => {
   await render();
   expect(container.querySelectorAll("button").length).toBe(0);
   expect(container.textContent).toContain("継続プラン");
   expect(container.textContent).toContain("受付中");
   expect(container.textContent).toContain("5,000円〜12,000円");
-  expect(container.querySelector("a")?.getAttribute("href")).toBe("/coaches/c1/consult");
-  expect(container.querySelector("a")?.textContent).toBe("無料相談をする");
+  expect(container.querySelector("a")).toBeNull();
   // 価格の決まった完成品のプランは出さない。
   expect(container.textContent).not.toContain("スタートを改善する");
 });
@@ -33,7 +32,7 @@ it("単一の「継続プラン」セクションに、受付状況・価格目�
 it("対面プランは出さない", async () => {
   await render([{ ...plan, id: "in-person", title: "競技場での指導", service_type: "in_person" }]);
   expect(container.textContent).not.toContain("競技場での指導");
-  expect(container.textContent).toContain("無料相談をする");
+  expect(container.textContent).not.toContain("無料相談をする");
 });
 
 it("相談の入口がないコーチは受付停止の表示になり、分類のない既存プランは残す", async () => {

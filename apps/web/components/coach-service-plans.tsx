@@ -7,7 +7,7 @@ import { PublicPlanList } from "./coaching-plans";
 import { SupportConsultEntry } from "./support-consult-entry";
 
 // コーチ詳細の「サポートプラン」。種別ごとの切り分けはしない。単一のセクションに、受け入れステータス・
-// 価格目安・標準形・無料相談ボタンを出す。対面プランは出さない（コード・データは残し、表示だけしない）。
+// 価格目安・標準形を出す。対面プランは出さない（コード・データは残し、表示だけしない）。
 export function CoachServicePlans({ plans, coachID, consult }: { plans: CoachingPlan[]; coachID?: string; consult?: PublicSupportConsult | null }) {
   const consultEntry = coachID && consult ? consult : null;
   const legacy = plans.filter((plan) => plan.published && !plan.service_type);
@@ -17,7 +17,7 @@ export function CoachServicePlans({ plans, coachID, consult }: { plans: Coaching
       {consultEntry ? (
         <section aria-label={L("継続プラン")} className="space-y-3">
           <h3 className="font-bold text-white">{L("継続プラン")}</h3>
-          <SupportConsultEntry coachID={coachID!} consult={consultEntry} />
+          <SupportConsultEntry consult={consultEntry} />
         </section>
       ) : (
         <p className="text-sm text-slate-200">{L("このコーチは受付していません")}</p>

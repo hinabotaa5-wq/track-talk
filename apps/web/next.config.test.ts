@@ -35,7 +35,7 @@ describe("redirects", () => {
     ]);
   });
 
-  it("詳細 /coaches/[id] と無料相談を巻き込むワイルドカードを使わない", async () => {
+  it("個別 URL を巻き込むワイルドカードを使わない", async () => {
     const redirects = await nextConfig.redirects!();
     for (const { source } of redirects) expect(source).not.toMatch(/:|\*/);
   });
