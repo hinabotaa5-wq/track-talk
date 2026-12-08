@@ -1029,7 +1029,7 @@ it("B1: 英語でも既存キーの返却期限が送った日時の直下に出
     rendered = await renderWith({ response: null, extra: { status: "in_review", due_at: "2026-11-20T21:00:00Z" } });
     const sent = rendered.container.querySelector("h1")?.nextElementSibling;
     expect(sent?.textContent).toMatch(/^Sent /);
-    expect(sent?.nextElementSibling?.textContent).toBe(en["返却期限: {v0}"].replace("{v0}", "Nov 21, 2026, 6:00 AM"));
+    expect(sent?.nextElementSibling?.textContent).toBe(en["返却期限: {v0}"].replace("{v0}", "Nov 21, 2026, 6:00 AM JST"));
   } finally {
     setActiveLocale("ja");
     if (rendered) await teardown(rendered.root, rendered.container);
