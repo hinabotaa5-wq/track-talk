@@ -281,6 +281,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
 			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
 			r.Post("/admin/coaching/coaches/{id}/proof", s.setCoachProof)
+			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
 			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
 			r.Get("/admin/coaching/contracts", s.adminListCoachingContracts)

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "@/components/confirm-dialog";
 import Page from "./page";
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ api: vi.fn(), replace: vi.fn(), upload: vi.fn() }));
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/components/auth-provider", () => ({
@@ -17,6 +17,8 @@ vi.mock("@/components/auth-provider", () => ({
   }),
 }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => mocks.api(...args) }));
+// 本体 #1456：写真フォームのアップロードだけ差し替える（署名・Cloudinary への送信はここでは確かめない）。
+vi.mock("@/components/coach-photo", async (original) => ({ ...await original<typeof import("@/components/coach-photo")>(), uploadImageFile: (...args: unknown[]) => mocks.upload(...args) }));
 
 function emptyList(key: string) {
   return { [key]: [], meta: { page: 1, per_page: 20, total: 0 } };
@@ -32,6 +34,7 @@ beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   mocks.api.mockReset();
   mocks.replace.mockReset();
+  mocks.upload.mockReset();
   mocks.api.mockImplementation((path: string) =>
     Promise.resolve(path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries")),
   );
@@ -538,4 +541,130 @@ it("W-premium: 試用期間のプレミアム返答はグループごとの記�
   expect(items[0].textContent).not.toContain("良い点:");
   expect(items[1].textContent).toContain("良い点: 腕振りが良い");
   expect(items[1].textContent).toContain("改善点: 接地を直す");
+});
+
+// 本体 #1456 W1〜W5：コーチ行の写真フォーム（最大4枚）。運営が追加・削除・並びの保存をし、応答の application で行を更新する。
+const galleryURL = (id: string) => `https://res.cloudinary.com/demo/image/upload/c_limit,w_1600/${id}`;
+function galleryCoach(profileID: string, ids: string[]) {
+  return {
+    profile_id: profileID, status: "approved", nickname: `写真のコーチ${profileID}`,
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
+    photo_url: "", pledged: true, payouts_ready: true,
+    stripe_linked: true, payouts_enabled: true,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+    best_record_display: "best_record", is_featured: true, featured_order: 1,
+    proof_url: null, proof_image_public_id: null, proof_image_url: "",
+    profile_photo_public_ids: ids, profile_photo_urls: ids.map(galleryURL),
+  };
+}
+
+async function openApprovedCoaches(coaches: ReturnType<typeof galleryCoach>[], onPhotos?: (path: string, body: { photo_public_ids: string[] }) => Promise<unknown>) {
+  mocks.api.mockImplementation((path: string, init?: { method?: string; body?: string }) => {
+    if (path.endsWith("/photos") && init?.method === "POST") {
+      const body = JSON.parse(init.body ?? "{}") as { photo_public_ids: string[] };
+      if (onPhotos) return onPhotos(path, body);
+      const id = path.split("/").at(-2)!;
+      const c = coaches.find((x) => x.profile_id === id)!;
+      return Promise.resolve({ application: { ...c, profile_photo_public_ids: body.photo_public_ids, profile_photo_urls: body.photo_public_ids.map(galleryURL) } });
+    }
+    return Promise.resolve(
+      path.startsWith("/v1/admin/coach-applications")
+        ? { applications: path.includes("status=approved") ? coaches : [], meta: { page: 1, per_page: 50, total: coaches.length } }
+        : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    );
+  });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => { coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  const approvedFilter = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("承認済み"))!;
+  await act(async () => { approvedFilter.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+}
+
+const galleryForms = () => Array.from(container.querySelectorAll<HTMLFormElement>('[data-testid="coach-gallery-admin-form"]'));
+const galleryState = (form: HTMLFormElement) => form.querySelector('[data-testid="coach-gallery-admin"]')?.textContent;
+const galleryButton = (form: HTMLFormElement, label: string) => Array.from(form.querySelectorAll("button")).filter((b) => b.textContent === label);
+const photoCalls = (id: string) => mocks.api.mock.calls.filter((c) => c[0] === `/v1/admin/coaching/coaches/${id}/photos`);
+const sentIDs = (call: unknown[] | undefined) => (JSON.parse(String((call?.[1] as { body: string }).body)) as { photo_public_ids: string[] }).photo_public_ids;
+
+it("W1: コーチ行に写真フォームが出て、現在の写真をサムネイルと枚数で表示する。写真が無いコーチは「写真なし」", async () => {
+  await openApprovedCoaches([galleryCoach("coach-1", ["track-talk/p1", "track-talk/p2"]), galleryCoach("coach-2", [])]);
+  const [withPhotos, without] = galleryForms();
+  // 証拠フォームの直後に置く。
+  expect(withPhotos.previousElementSibling?.getAttribute("data-testid")).toBe("coach-proof-form");
+  expect(galleryState(withPhotos)).toBe("写真: 2枚");
+  expect(Array.from(withPhotos.querySelectorAll("img")).map((img) => img.getAttribute("src"))).toEqual([galleryURL("track-talk/p1"), galleryURL("track-talk/p2")]);
+  expect(galleryButton(withPhotos, "削除")).toHaveLength(2);
+  expect(galleryState(without)).toBe("写真: 写真なし");
+  expect(without.querySelectorAll("img")).toHaveLength(0);
+  expect(without.querySelector('input[type="file"]')?.getAttribute("accept")).toBe("image/jpeg,image/png,image/webp,image/heic,image/heif");
+});
+
+it("W2: ファイルを選ぶと上げ、保存で ids を送り、「写真を設定しました」と出て行が応答の値で更新される", async () => {
+  await openApprovedCoaches([galleryCoach("coach-1", ["track-talk/p1"])]);
+  mocks.upload.mockResolvedValue("track-talk/new-1");
+  let form = galleryForms()[0];
+  const input = form.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await act(async () => {});
+  expect(mocks.upload).toHaveBeenCalledWith(file, "admin-token");
+  // 未保存の追加分はファイル由来のプレビューを出さず、案内文で示す。
+  expect(form.textContent).toContain("新しい写真を選びました（保存で反映）");
+  expect(form.querySelectorAll("img")).toHaveLength(1);
+  expect(photoCalls("coach-1")).toHaveLength(0);
+
+  await act(async () => { galleryButton(form, "写真を保存")[0].dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  const call = photoCalls("coach-1").at(-1);
+  expect(call?.[1]).toMatchObject({ method: "POST", token: "admin-token" });
+  expect(sentIDs(call)).toEqual(["track-talk/p1", "track-talk/new-1"]);
+  expect(container.textContent).toContain("写真を設定しました");
+  form = galleryForms()[0];
+  expect(galleryState(form)).toBe("写真: 2枚");
+  expect(Array.from(form.querySelectorAll("img")).map((img) => img.getAttribute("src"))).toEqual([galleryURL("track-talk/p1"), galleryURL("track-talk/new-1")]);
+});
+
+it("W3: 削除ボタンでローカルから外して保存すると、送る ids からその写真が消える", async () => {
+  await openApprovedCoaches([galleryCoach("coach-1", ["track-talk/p1", "track-talk/p2", "track-talk/p3"])]);
+  let form = galleryForms()[0];
+  await act(async () => { galleryButton(form, "削除")[1].click(); });
+  // 保存するまでサーバーには送らない。
+  expect(photoCalls("coach-1")).toHaveLength(0);
+  await act(async () => { galleryButton(form, "写真を保存")[0].dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  expect(sentIDs(photoCalls("coach-1").at(-1))).toEqual(["track-talk/p1", "track-talk/p3"]);
+  form = galleryForms()[0];
+  expect(galleryState(form)).toBe("写真: 2枚");
+});
+
+it("W4: 4枚ある状態では追加欄を出さず、上限の注記を出す", async () => {
+  await openApprovedCoaches([galleryCoach("coach-1", ["track-talk/p1", "track-talk/p2", "track-talk/p3", "track-talk/p4"])]);
+  const form = galleryForms()[0];
+  expect(form.querySelector('input[type="file"]')).toBeNull();
+  expect(form.textContent).toContain("写真は4枚まで登録できます。追加するには、先にどれかを削除してください。");
+  // 1枚外すと追加欄が戻る。
+  await act(async () => { galleryButton(form, "削除")[0].click(); });
+  expect(form.querySelector('input[type="file"]')).not.toBeNull();
+});
+
+it("W5: 保存がフィールドエラーで失敗すると、エラーを表示し、行の値は変えない", async () => {
+  const { ApiRequestError } = await import("@/lib/api");
+  await openApprovedCoaches([galleryCoach("coach-1", ["track-talk/p1", "track-talk/p2"])], () =>
+    Promise.reject(new ApiRequestError(422, { error: { code: "validation_error", message: "入力内容を確認してください", fields: { photo_public_ids: "同じ写真が重なっています" } } })),
+  );
+  const form = galleryForms()[0];
+  await act(async () => { galleryButton(form, "削除")[0].click(); });
+  await act(async () => { galleryButton(form, "写真を保存")[0].dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  expect(container.textContent).toContain("同じ写真が重なっています");
+  expect(container.textContent).not.toContain("写真を設定しました");
+  expect(galleryState(galleryForms()[0])).toBe("写真: 2枚");
 });
