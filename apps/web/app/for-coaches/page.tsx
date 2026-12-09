@@ -65,7 +65,7 @@ export default function ForCoachesPage() {
 
       <Rule title="Paid pilot">
         <ul className="list-disc space-y-2 pl-5">
-          <li>The pilot has not started yet. When it starts, we start small — a paid pilot, run manually with a few athletes.</li>
+          <li>The pilot has started. We are starting small — a paid pilot, run manually with a few athletes. Some coaches may not be taking requests at a given time.</li>
           <li>You can decline any request.</li>
           <li>Pilot coaches are first in line when the full service opens.</li>
         </ul>
