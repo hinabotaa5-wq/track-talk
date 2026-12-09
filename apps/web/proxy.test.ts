@@ -91,9 +91,18 @@ describe("proxy session cookies", () => {
       return directive;
     }
 
-    it("ログイン済みの応答には nonce 付き CSP を付け、script-src に 'unsafe-inline' を入れない", async () => {
+    it.each([
+      "/me",
+      "/admin",
+      "/admin/coaching/payments",
+      "/coach",
+      "/coach/requests/123e4567-e89b-12d3-a456-426614174000",
+      "/coaching/requests/123e4567-e89b-12d3-a456-426614174000",
+      "/player",
+      "/consent",
+    ])("ログイン済みの応答（%s）には nonce 付き CSP を付け、script-src に 'unsafe-inline' を入れない", async (path) => {
       getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
-      const response = await proxy(new NextRequest("https://tracktalk.example/me"));
+      const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
       const csp = response.headers.get("content-security-policy");
       expect(csp).toBeTruthy();
       const script = scriptSrc(csp!);
@@ -101,6 +110,17 @@ describe("proxy session cookies", () => {
       expect(script).not.toContain("'unsafe-inline'");
       // レイアウトの固定インラインスクリプト6本ぶんの hash が入る。
       expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
+    });
+
+    it("未ログインで /admin・/coach を開くと、元の URL を next に付けてログインへ送る（#1466）", async () => {
+      getClaims.mockResolvedValue({ data: { claims: null } });
+      for (const [path, next] of [
+        ["/admin", "%2Fadmin"],
+        ["/coach/apply?code=ABC", "%2Fcoach%2Fapply%3Fcode%3DABC"],
+      ]) {
+        const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
+        expect(response.headers.get("location")).toBe(`https://tracktalk.example/login?next=${next}`);
+      }
     });
 
     it("nonce はリクエストごとに変わる", async () => {

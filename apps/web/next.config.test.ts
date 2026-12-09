@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { publicCspSource } from "./lib/csp";
 import nextConfig, { contentSecurityPolicy } from "./next.config";
@@ -92,6 +94,21 @@ describe("CSP の範囲（#1423 項目7）", () => {
       "/posts/123e4567-e89b-12d3-a456-426614174000",
       "/media",
       "/uploads",
+      // #1466：/coach・/coaching の公開ページと、未ログインでも開ける画面は一律 CSP のまま。
+      "/coaching/new",
+      "/coach/about",
+      "/coach/payout-guide",
+      "/coaches",
+      "/coaching-x",
+      "/coachx",
+      "/memo",
+      "/reviews/123e4567-e89b-12d3-a456-426614174000",
+      "/guardian/token",
+      "/guardian/paid",
+      "/injury",
+      "/practice",
+      "/referral",
+      "/register",
     ]) {
       expect(cspPattern.test(path)).toBe(true);
     }
@@ -106,5 +123,56 @@ describe("CSP の範囲（#1423 項目7）", () => {
     });
     expect(samples.length).toBeGreaterThan(0);
     for (const path of samples) expect(cspPattern.test(path)).toBe(false);
+  });
+});
+
+// proxy の範囲のページは nonce を描画時に使うので、静的描画のままだと Next のインラインスクリプトに
+// nonce が付かず CSP で止まる。範囲内の全ページが force-dynamic（ページか上位レイアウト）であることを確かめる（#1466）。
+describe("nonce 対象ページの動的描画（#1466）", () => {
+  const appDir = join(__dirname, "app");
+  const cspPattern = new RegExp(`^${publicCspSource}$`);
+  const forceDynamic = /export const dynamic = "force-dynamic"/;
+
+  function pages(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return pages(full);
+      return entry.name === "page.tsx" ? [full] : [];
+    });
+  }
+
+  function routeOf(page: string): string {
+    const segments = relative(appDir, dirname(page))
+      .split(sep)
+      .filter((segment) => segment && !/^\(.*\)$/.test(segment))
+      .map((segment) => (/^\[.*\]$/.test(segment) ? "123e4567-e89b-12d3-a456-426614174000" : segment));
+    return `/${segments.join("/")}`;
+  }
+
+  function isDynamic(page: string): boolean {
+    if (forceDynamic.test(readFileSync(page, "utf8"))) return true;
+    for (let dir = dirname(page); dir.startsWith(appDir); dir = dirname(dir)) {
+      const layout = join(dir, "layout.tsx");
+      if (existsSync(layout) && forceDynamic.test(readFileSync(layout, "utf8"))) return true;
+      if (dir === appDir) break;
+    }
+    return false;
+  }
+
+  const covered = pages(appDir).filter((page) => !cspPattern.test(routeOf(page)));
+
+  it("/admin・/coach を含む範囲のページがある", () => {
+    const routes = covered.map(routeOf);
+    expect(routes).toContain("/admin");
+    expect(routes).toContain("/coach");
+    expect(routes).toContain("/coach/requests/123e4567-e89b-12d3-a456-426614174000");
+    expect(routes).toContain("/me");
+    expect(routes).not.toContain("/coach/about");
+    expect(routes).not.toContain("/coach/payout-guide");
+  });
+
+  it("範囲内のページはすべて force-dynamic", () => {
+    const missing = covered.filter((page) => !isDynamic(page)).map(routeOf);
+    expect(missing).toEqual([]);
   });
 });
