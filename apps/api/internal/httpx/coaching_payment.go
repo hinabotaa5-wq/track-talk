@@ -8,10 +8,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
@@ -302,9 +304,17 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case "charge.dispute.created":
-		s.alertDispute(r.Context(), ev)
+		// 先に証拠の動画を保全し、その結果と証拠の提出期限を通知に載せる（本体 #1471）。
+		// ホールドが立てられなくても、通知と紹介の取り消しは続ける。立てられなかったときは
+		// 通知で手動を促したうえで 500 を返し、Stripe の再送でやり直す（ホールドは何度立てても同じ）。
+		hold := s.holdDisputedVideos(r.Context(), ev)
+		s.alertDispute(r.Context(), ev, hold)
 		if err := s.cancelDisputedReferral(r.Context(), ev); err != nil {
 			slog.Error("dispute referral cancel", "event", ev.ID, "err", err)
+			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+			return
+		}
+		if hold.err != nil {
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
@@ -431,28 +441,71 @@ func (s *Server) syncCoachAccount(ctx context.Context, ev stripe.Event) error {
 
 // alertDispute は、チャージバック（利用者がカード会社に異議を申し立てた）を運営に知らせる。中身は載せない。
 // 対応は Stripe のダッシュボードで期限までに行うので、読めない知らせでも落とさず記録だけ残す。
-func (s *Server) alertDispute(ctx context.Context, ev stripe.Event) {
-	var d struct {
-		ID            string `json:"id"`
-		Amount        int    `json:"amount"`
-		Reason        string `json:"reason"`
-		PaymentIntent string `json:"payment_intent"`
+// 証拠の提出期限（evidence_details.due_by）と、動画の保全ホールドの結果を通知とログに載せる（本体 #1471）。
+// 期限が読めなかったときも、その旨を書いて知らせる。
+func (s *Server) alertDispute(ctx context.Context, ev stripe.Event, hold disputeHoldResult) {
+	d := parseDispute(ev)
+	due := "unknown"
+	if !d.dueBy.IsZero() {
+		due = d.dueBy.In(jst.Zone).Format(time.RFC3339)
 	}
-	_ = json.Unmarshal(ev.Data.Object, &d)
-	slog.Error("stripe dispute", "dispute", d.ID, "amount", d.Amount, "reason", d.Reason, "payment_intent", d.PaymentIntent)
+	slog.Error("stripe dispute", "dispute", d.ID, "amount", d.Amount, "reason", d.Reason, "payment_intent", d.PaymentIntent,
+		"evidence_due_by", due, "retention_hold", hold.logValue())
+	body := disputeAlertBody(d.dueBy, hold)
 	ids, err := s.q.ListAdminProfileIDs(ctx)
 	if err != nil {
 		slog.Warn("dispute notify", "err", err)
 		return
 	}
+	// 未読の同じ見出し・同じ行き先の知らせは1件にまとまる（本文が上書きされる）。異議ごとに行き先を分け、
+	// 未読のうちに次の異議が来ても前の期限が消えないようにする。同じ異議の再送は1件のまま。
 	for _, id := range ids {
 		s.notify(ctx, id, notifyImportant, push.Message{
 			Title: "支払いに異議が申し立てられました",
-			Body:  "Stripe のダッシュボードで、期限までに対応してください",
-			URL:   "/admin",
+			Body:  body,
+			URL:   "/admin#stripe-dispute-" + d.ID,
 			Tag:   "stripe-dispute-" + d.ID,
 		}, 7*24*time.Hour)
 	}
+}
+
+// disputeInfo は、charge.dispute.created の中で使うところ。
+type disputeInfo struct {
+	ID            string
+	Amount        int
+	Reason        string
+	PaymentIntent string
+	dueBy         time.Time // 証拠の提出期限。取れなければゼロ。
+}
+
+func parseDispute(ev stripe.Event) disputeInfo {
+	var d struct {
+		ID              string `json:"id"`
+		Amount          int    `json:"amount"`
+		Reason          string `json:"reason"`
+		PaymentIntent   string `json:"payment_intent"`
+		EvidenceDetails *struct {
+			DueBy int64 `json:"due_by"`
+		} `json:"evidence_details"`
+	}
+	_ = json.Unmarshal(ev.Data.Object, &d)
+	out := disputeInfo{ID: d.ID, Amount: d.Amount, Reason: d.Reason, PaymentIntent: d.PaymentIntent}
+	if d.EvidenceDetails != nil && d.EvidenceDetails.DueBy > 0 {
+		out.dueBy = time.Unix(d.EvidenceDetails.DueBy, 0)
+	}
+	return out
+}
+
+// disputeAlertBody は、運営への通知の本文。期限（日本時間）とホールドの結果を1つにまとめる。
+func disputeAlertBody(dueBy time.Time, hold disputeHoldResult) string {
+	var b strings.Builder
+	if dueBy.IsZero() {
+		b.WriteString("証拠の提出期限を取得できませんでした。Stripe のダッシュボードで期限を確かめて対応してください。")
+	} else {
+		b.WriteString("証拠の提出期限は " + dueBy.In(jst.Zone).Format("2006年1月2日 15:04") + "（日本時間）です。Stripe のダッシュボードで、期限までに対応してください。")
+	}
+	b.WriteString(hold.message())
+	return b.String()
 }
 
 // cancelDisputedReferral は、チャージバックで失効した支払いを返金と同じに扱い、その支払いの

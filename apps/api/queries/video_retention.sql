@@ -118,3 +118,21 @@ RETURNING id, retention_hold_at, videos_purged_at;
 UPDATE coaching_contracts SET close_notice_at = now()
 WHERE status = 'active' AND close_notice_at IS NULL AND ends_at > now() AND ends_at <= now() + interval '3 days'
 RETURNING id, requester_id, coach_id, plan_title, ends_at;
+
+-- name: ListDisputeRetentionTargets :many
+-- チャージバック（異議の申立て）を受けた支払いから、保全ホールドを立てる対象を引く（本体 #1471）。
+-- 動画添削（スタンダード・プレミアム）の支払いは依頼、サポートプランの支払いは契約。
+-- 追加相談の支払いは、相談の元の依頼か契約（追加相談の動画は元の依頼・契約のホールドで止まる）。
+-- チケットの購入など動画のない支払いは対象なし。
+SELECT 'review'::text AS target, p.request_id::uuid AS id FROM review_payments p
+WHERE p.payment_intent_id = sqlc.arg(payment_intent)::text AND p.request_id IS NOT NULL
+UNION
+SELECT 'review'::text, c.review_request_id::uuid FROM coaching_consultations c
+WHERE c.payment_intent_id = sqlc.arg(payment_intent)::text AND c.review_request_id IS NOT NULL
+UNION
+SELECT 'contract'::text, p.contract_id::uuid FROM coaching_payments p
+WHERE p.payment_intent_id = sqlc.arg(payment_intent)::text AND p.contract_id IS NOT NULL
+UNION
+SELECT 'contract'::text, c.contract_id::uuid FROM coaching_consultations c
+WHERE c.payment_intent_id = sqlc.arg(payment_intent)::text AND c.contract_id IS NOT NULL
+ORDER BY 1, 2;

@@ -155,6 +155,50 @@ func (q *Queries) ListContractVideosToPurge(ctx context.Context) ([]uuid.UUID, e
 	return items, nil
 }
 
+const listDisputeRetentionTargets = `-- name: ListDisputeRetentionTargets :many
+SELECT 'review'::text AS target, p.request_id::uuid AS id FROM review_payments p
+WHERE p.payment_intent_id = $1::text AND p.request_id IS NOT NULL
+UNION
+SELECT 'review'::text, c.review_request_id::uuid FROM coaching_consultations c
+WHERE c.payment_intent_id = $1::text AND c.review_request_id IS NOT NULL
+UNION
+SELECT 'contract'::text, p.contract_id::uuid FROM coaching_payments p
+WHERE p.payment_intent_id = $1::text AND p.contract_id IS NOT NULL
+UNION
+SELECT 'contract'::text, c.contract_id::uuid FROM coaching_consultations c
+WHERE c.payment_intent_id = $1::text AND c.contract_id IS NOT NULL
+ORDER BY 1, 2
+`
+
+type ListDisputeRetentionTargetsRow struct {
+	Target string    `json:"target"`
+	ID     uuid.UUID `json:"id"`
+}
+
+// チャージバック（異議の申立て）を受けた支払いから、保全ホールドを立てる対象を引く（本体 #1471）。
+// 動画添削（スタンダード・プレミアム）の支払いは依頼、サポートプランの支払いは契約。
+// 追加相談の支払いは、相談の元の依頼か契約（追加相談の動画は元の依頼・契約のホールドで止まる）。
+// チケットの購入など動画のない支払いは対象なし。
+func (q *Queries) ListDisputeRetentionTargets(ctx context.Context, paymentIntent string) ([]ListDisputeRetentionTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listDisputeRetentionTargets, paymentIntent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDisputeRetentionTargetsRow
+	for rows.Next() {
+		var i ListDisputeRetentionTargetsRow
+		if err := rows.Scan(&i.Target, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReviewVideoIDs = `-- name: ListReviewVideoIDs :many
 SELECT r.video_public_id::text FROM review_requests r WHERE r.id = $1 AND r.video_public_id IS NOT NULL
 UNION ALL
