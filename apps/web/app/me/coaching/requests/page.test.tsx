@@ -39,14 +39,14 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
 async function render() { await act(async () => root.render(<Page />)); }
 
-it("依頼0件では案内文とコーチ一覧リンクを出し、新しく頼むと /coaching/new リンクは出さない", async () => {
+it("依頼0件では案内文とコーチング（/coaching）へのリンクを出し、新しく頼むと /coaching/new リンクは出さない", async () => {
   mocks.api.mockResolvedValue({ requests: [], meta: {} });
   await render();
   expect(container.querySelector("h1")?.textContent).toBe("スタンダードの依頼");
   expect(container.textContent).toContain("まだ依頼はありません。");
   expect(container.textContent).toContain("から依頼できます。");
   const coachList = container.querySelector('a[href="/coaching"]');
-  expect(coachList?.textContent).toBe("コーチ一覧");
+  expect(coachList?.textContent).toBe("コーチング");
   expect(coachList?.className).toContain("text-blue-300");
   expect(coachList?.className).toContain("underline");
   expect(container.textContent).not.toContain("新しく頼む");
@@ -122,7 +122,7 @@ it("絞り込み後に0件なら、どちらのビューも従来の案内文を
   await render();
   expect(container.querySelector("h1")?.textContent).toBe("スタンダードの依頼");
   expect(container.textContent).toContain("まだ依頼はありません。");
-  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチ一覧");
+  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチング");
   expect(container.querySelectorAll("li")).toHaveLength(0);
 
   await act(async () => root.unmount());
@@ -132,7 +132,7 @@ it("絞り込み後に0件なら、どちらのビューも従来の案内文を
   await render();
   expect(container.querySelector("h1")?.textContent).toBe("プレミアムの依頼");
   expect(container.textContent).toContain("まだ依頼はありません。");
-  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチ一覧");
+  expect(container.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチング");
   expect(container.querySelectorAll("li")).toHaveLength(0);
 });
 
