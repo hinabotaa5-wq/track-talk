@@ -3,7 +3,7 @@ import { Article } from "@/components/legal-prose";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { JapaneseOfficialNote } from "@/components/japanese-official-note";
 
-const privacyUpdated = "2026年12月7日";
+const privacyUpdated = "2026年12月8日";
 
 export function PrivacyPolicy({ titleId }: { titleId?: string }) {
   return (
@@ -44,7 +44,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
 
       <Article n={3} title="オンラインコーチング">
         <p>
-          オンラインコーチングのうち、スタンダード（単発）とプレミアムは提供しています。チケットは販売を終了し、提供していません。継続プランは提供していません。海外コーチとのやりとり（翻訳と委託費の送金）は、始めています。
+          オンラインコーチングのうち、スタンダード（単発）とプレミアムは提供しています。チケットは販売を終了し、提供していません。継続プランは提供していません。海外コーチとのやりとり（翻訳と委託費の送金）は、始めています。なお、コーチによっては、受付を停止している場合があります。
         </p>
         <p>
           オンラインコーチングの情報は、次のとおりに取り扱います。継続プランに関する部分は、提供を始めたときから適用します。
