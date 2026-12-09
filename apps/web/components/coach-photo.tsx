@@ -45,7 +45,7 @@ export async function uploadImageFile(file: File, token: string | null): Promise
 }
 
 // uploadCoachPhoto は、選んだ写真を縮めて上げ、コーチの顔写真として登録する。失敗したら理由を Error で投げる。
-export async function uploadCoachPhoto(file: File, token: string | null): Promise<CoachApplication> {
+async function uploadCoachPhoto(file: File, token: string | null): Promise<CoachApplication> {
   try {
     const publicID = await uploadImageFile(file, token);
     const d = await apiFetch<{ application: CoachApplication }>("/v1/coach/me/photo", {
@@ -117,7 +117,7 @@ export function CoachPhotoForm({
 }
 
 // コーチが選べる写真の上限（本体 #1413）。特集ページの写真列は、運営が設定する証拠画像と合わせて最大5枚。
-export const maxCoachGalleryPhotos = 4;
+const maxCoachGalleryPhotos = 4;
 
 // saveCoachGalleryPhotos は、写真の並びを全置換で保存し、更新後の応募を返す。
 async function saveCoachGalleryPhotos(ids: string[], token: string | null): Promise<CoachApplication> {

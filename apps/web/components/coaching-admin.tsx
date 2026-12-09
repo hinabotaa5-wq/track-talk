@@ -117,7 +117,7 @@ function RefundButtons({
 
 // RetentionHoldForm は、運営の保全ホールド。通報・紛争（チャージバックなど）の対応中に立て、対応を終えたら外す。
 // 立っている間は動画ファイルを消さず、サポートプランのやりとり欄は終わった後も閉じない。未対応の通報があるものは、立てなくても保全する。
-export function RetentionHoldForm({ token }: { token: string | null }) {
+function RetentionHoldForm({ token }: { token: string | null }) {
   const [target, setTarget] = useState<"review" | "contract">("contract");
   const [id, setId] = useState("");
   const [message, setMessage] = useState("");

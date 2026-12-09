@@ -5,7 +5,7 @@ import { L } from "@/lib/i18n";
 // lucide-react に Instagram が無いため、線画の描き方を他アイコンに揃えたインライン SVG を使う
 // （24x24・stroke 2・round）。見分けやすくするため、Instagram 公式グラデーション（左下→右上、
 // #1196 で固定）の円の中に白い線画を入れる。
-export const instagramProfileUrl = "https://www.instagram.com/tracktalk.office/";
+const instagramProfileUrl = "https://www.instagram.com/tracktalk.office/";
 
 export function InstagramLink() {
   return (

@@ -9,7 +9,7 @@ export const japanese = /[぀-ヿ㐀-鿿、。「」『』（）：！？]/;
 
 // 英語化の対象外（運営者決定 2026-11-11、本体 #530）：管理画面（運営者専用）と規約類の本文。
 // ほかに、どちらの言語でも同じに出すもの（言語名はその言語自身の表記で、行末の「// i18n-data」で外す）。
-export const exemptPatterns: readonly RegExp[] = [
+const exemptPatterns: readonly RegExp[] = [
   /^app\/admin\//,
   /^components\/(admin-stats|announcements-admin|coaching-admin|meet-sessions-admin|report-hide-actions)\.tsx$/,
   /^app\/terms\//,
@@ -37,7 +37,7 @@ export function listSourceFiles(root: string): string[] {
   return out.sort();
 }
 
-export function isExempt(file: string): boolean {
+function isExempt(file: string): boolean {
   return exemptPatterns.some((pattern) => pattern.test(file));
 }
 

@@ -1,6 +1,6 @@
 import { L } from "./i18n";
 export type SupportCall = { id: string; starts_at: string; ends_at: string; join_url: string; status: "proposed" | "confirmed" | "completion_pending" | "completed" | "cancelled" };
-export type SupportVideo = { question_id: string; answer_id: string | null; created_at: string; answered_at: string | null };
+type SupportVideo = { question_id: string; answer_id: string | null; created_at: string; answered_at: string | null };
 export type CoachingSupport = {
  role: "coach" | "requester" | "guardian"; minor: boolean; calls: SupportCall[]; videos: SupportVideo[];
  usage: { video_submitted: number; video_answered: number; calls_reserved: number; calls_completed: number };

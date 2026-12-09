@@ -18,15 +18,14 @@ import { createPortal } from "react-dom";
 // - 証拠画像も写真も無いコーチでは列自体を出さない。
 
 // 開閉と画像移動の遷移の長さ（ミリ秒）。補足3の目安（200〜350ms）の中で、反応が鈍く感じない長さにする。
-export const lightboxFadeMs = 250;
-export const lightboxSlideMs = 300;
+const lightboxFadeMs = 250;
 // これ以上指を横に動かして離したら、前後の画像へ移る（px）。
 const swipeThreshold = 50;
 
 export type CoachStripPhoto = { src: string; alt: string; kind: "proof" | "photo" };
 
 // stripPhotos は、写真列に出す画像を並び順で返す（証拠画像→コーチの写真、合計最大5枚）。
-export function stripPhotos(name: string, proofImageUrl: string | null | undefined, photoUrls: readonly string[] | null | undefined): CoachStripPhoto[] {
+function stripPhotos(name: string, proofImageUrl: string | null | undefined, photoUrls: readonly string[] | null | undefined): CoachStripPhoto[] {
   const out: CoachStripPhoto[] = [];
   if (proofImageUrl) out.push({ src: proofImageUrl, alt: L("{v0}の公式記録の証拠画像", { v0: name }), kind: "proof" });
   (photoUrls ?? []).filter(Boolean).slice(0, 4).forEach((src, i) => {

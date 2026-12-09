@@ -8,7 +8,7 @@ export const pwnedPasswordMessage =
   "このパスワードは漏洩情報に含まれているため使えません。別のパスワードを設定してください。";
 
 // Issue の目安（2〜3秒）の範囲内。登録フローを遅くしない。
-export const pwnedCheckTimeoutMs = 2500;
+const pwnedCheckTimeoutMs = 2500;
 
 async function sha1HexText(text: string): Promise<string> {
   const bytes = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(text));

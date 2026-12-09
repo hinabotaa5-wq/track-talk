@@ -49,7 +49,7 @@
 - 公開ホームのAPIは `pagination=cursor`、`meta.has_more`、`meta.next_cursor` を使用し、毎回の総件数集計と深いOFFSETを避けます。通常のページ番号方式も残しています。
 - 人気順は閲覧中のいいね増減で境界が変わるため、固定順位のスナップショットではありません。
 
-実装は `apps/web/lib/masonry-feed.ts`・`fetch-posts.ts`・`home-feed-cache.ts`、APIは `apps/api/internal/httpx/home_feed.go` を参照してください。画面付近のカードと600件を目安にした本文の保持、取得キャッシュ48ページ・15分の上限を設けます。全座標・IDは閲覧件数に応じて増えるため、全体の保持量が一定になる方式ではありません。
+実装は `apps/web/lib/fetch-posts.ts`・`home-feed-cache.ts`、APIは `apps/api/internal/httpx/home_feed.go` を参照してください。画面付近のカードと600件を目安にした本文の保持、取得キャッシュ48ページ・15分の上限を設けます。全座標・IDは閲覧件数に応じて増えるため、全体の保持量が一定になる方式ではありません。
 
 ## 構成
 

@@ -339,8 +339,8 @@ function Composer({
 }
 
 // 返答の目安（全コーチ一律、強制の期限ではない）。
-export const replyGuideline = "コーチからの返答は24時間以内を目安としています。";
-export const coachReplyGuideline = "選手への返答は24時間以内を目安にしてください（目安で、期限ではありません）。";
+const replyGuideline = "コーチからの返答は24時間以内を目安としています。";
+const coachReplyGuideline = "選手への返答は24時間以内を目安にしてください（目安で、期限ではありません）。";
 
 // 期間中に出す、終わったら見られなくなることの案内。保護者はダウンロードできないので、ダウンロードの案内は出さない。
 function closeNote(until: string | null | undefined, guardian: boolean): string {

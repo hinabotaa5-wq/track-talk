@@ -15,9 +15,9 @@ export const maxCoachOfferItemChars = 30;
 export const maxCoachDemoVideos = 3;
 
 // 固定の4項目の正式名称（日本語）。API の fixedOfferTitles と同じ並び。追加項目のタイトルにはできない。
-export const fixedOfferTitlesJa = ["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"] as const;
+const fixedOfferTitlesJa = ["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"] as const;
 // 固定4項目目の言い換え（旧入力例）。これも追加項目のタイトルにはできない（Issue 補足2 T2）。
-export const reservedOfferTitlesJa: readonly string[] = [...fixedOfferTitlesJa, "コーチだったら明日から何をするか"];
+const reservedOfferTitlesJa: readonly string[] = [...fixedOfferTitlesJa, "コーチだったら明日から何をするか"];
 
 // 表示用の固定4項目（回答表示の訳を使う）。
 export function fixedOfferTitles(): string[] {
@@ -31,7 +31,7 @@ export function offerTitles(items: readonly string[] | null | undefined): string
 
 export type CoachDemoVideo = { url: string; thumbnail_url?: string; public_id?: string };
 
-export type CoachOfferApplication = {
+type CoachOfferApplication = {
   id: string;
   items: string[];
   demo_videos: CoachDemoVideo[];
