@@ -83,7 +83,7 @@ export default function CoachPrivacyPage() {
           <li>Wise Payments Japan (Japan): sending your fees.</li>
           <li>Google, Mozilla, Apple and Microsoft (United States): delivering notifications to devices where you turned them on.</li>
         </ul>
-        <p>Translation and Wise transfers are not used until the overseas coach program starts.</p>
+        <p>The overseas coach program has started. We use Anthropic for translation as described in section 5, and we send your fees by Wise transfer.</p>
       </Rule>
 
       <Rule title="7. How long we keep it">

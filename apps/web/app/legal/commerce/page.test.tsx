@@ -146,7 +146,17 @@ it("海外コーチ プレミアム（パイロット）の冒頭段落に開始
   const premium = Array.from(page.content.querySelectorAll("p")).find((paragraph) =>
     paragraph.textContent?.startsWith("運営者が販売する「海外コーチ プレミアム（パイロット）」についての表記です。"),
   );
-  expect(premium?.textContent).toMatch(/このパイロットは、始めています。$/);
+  // 開始の記述は残し、受付停止がありうる旨の注記を続ける（本体 #1489、M-095）。
+  expect(premium?.textContent).toMatch(/このパイロットは、始めています。なお、コーチによっては、受付を停止している場合があります。$/);
+});
+
+it("本体 #1489（M-095）：海外コーチ スタンダード（パイロット）の冒頭段落も、開始の記述に受付停止の注記を続ける", () => {
+  const page = document.createElement("template");
+  page.innerHTML = renderToStaticMarkup(<CommercePage />);
+  const standard = Array.from(page.content.querySelectorAll("p")).find((paragraph) =>
+    paragraph.textContent?.startsWith("運営者が販売する「海外コーチ スタンダード（パイロット）」についての表記です。"),
+  );
+  expect(standard?.textContent).toMatch(/このパイロットは、始めています。なお、コーチによっては、受付を停止している場合があります。$/);
 });
 
 it("販売価格の行に海外パイロット2種の為替見直しの注記を独立した段落で表示する", () => {

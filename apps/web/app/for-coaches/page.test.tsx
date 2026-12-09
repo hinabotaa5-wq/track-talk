@@ -36,7 +36,9 @@ it("海外コーチ向けの英語の紹介ページ：確定原稿の金額・�
   expect(text).not.toContain("The package fee is set in yen");
   expect(text).toContain("There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.");
   expect(text).toContain("Paid pilot");
-  expect(text).toContain("The pilot has not started yet. When it starts, we start small — a paid pilot, run manually with a few athletes.");
+  // パイロットは開始済み。受付を停止しているコーチがいることと矛盾しない書き方にする（本体 #1489、M-073）。
+  expect(text).toContain("The pilot has started. We are starting small — a paid pilot, run manually with a few athletes. Some coaches may not be taking requests at a given time.");
+  expect(text).not.toContain("not started");
   expect(text).not.toMatch(/November|December/i);
   expect(html).toContain('href="/legal/coach-terms"');
   expect(html).toContain('href="/legal/coach-privacy"');
