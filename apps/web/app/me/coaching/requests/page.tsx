@@ -57,7 +57,7 @@ function MyReviewRequestsPage() {
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{premiumView ? L("プレミアムの依頼") : L("スタンダードの依頼")}</h1>
       {shown.length === 0 ? (
-        <p className="text-sm text-slate-200">{L("まだ依頼はありません。")}<Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link>{L("から依頼できます。")}</p>
+        <p className="text-sm text-slate-200">{L("まだ依頼はありません。")}<Link href="/coaching" className="text-blue-300 underline">{L("コーチング")}</Link>{L("から依頼できます。")}</p>
       ) : null}
       <ul className="space-y-2">
         {shown.map((r) => (
