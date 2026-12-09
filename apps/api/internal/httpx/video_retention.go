@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -230,14 +231,14 @@ func (h disputeHoldResult) message() string {
 	}
 	var parts []string
 	if h.reviews > 0 {
-		parts = append(parts, fmt.Sprintf("動画添削 %d件", h.reviews))
+		parts = append(parts, "動画添削 "+strconv.Itoa(h.reviews)+"件")
 	}
 	if h.contracts > 0 {
-		parts = append(parts, fmt.Sprintf("サポートプラン %d件", h.contracts))
+		parts = append(parts, "サポートプラン "+strconv.Itoa(h.contracts)+"件")
 	}
 	msg := "動画の保全ホールドを自動で立てました（" + strings.Join(parts, "・") + "）。"
 	if h.purged > 0 {
-		msg += fmt.Sprintf("うち %d件は動画が既に削除されています。", h.purged)
+		msg += "うち " + strconv.Itoa(h.purged) + "件は動画が既に削除されています。"
 	}
 	return msg
 }
