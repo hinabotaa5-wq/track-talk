@@ -5,16 +5,28 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "@/components/confirm-dialog";
 import Page from "./page";
 
-const mocks = vi.hoisted(() => ({ api: vi.fn(), replace: vi.fn(), upload: vi.fn() }));
+const mocks = vi.hoisted(() => {
+  const auth: {
+    session: { access_token: string; user: { id: string } } | null;
+    profile: { is_admin: boolean } | null;
+    profileLoading: boolean;
+    token: string | null;
+    loading: boolean;
+    ensureProfile: () => void;
+  } = {
+    session: { access_token: "admin-token", user: { id: "admin-1" } },
+    profile: { is_admin: true },
+    profileLoading: false,
+    token: "admin-token",
+    loading: false,
+    ensureProfile: () => {},
+  };
+  return { api: vi.fn(), replace: vi.fn(), upload: vi.fn(), auth };
+});
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("@/components/auth-provider", () => ({
-  useAuth: () => ({
-    session: { access_token: "admin-token" },
-    profile: { is_admin: true },
-    token: "admin-token",
-    loading: false,
-  }),
+  useAuth: () => mocks.auth,
 }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => mocks.api(...args) }));
 // 本体 #1456：写真フォームのアップロードだけ差し替える（署名・Cloudinary への送信はここでは確かめない）。
@@ -35,6 +47,11 @@ beforeEach(() => {
   mocks.api.mockReset();
   mocks.replace.mockReset();
   mocks.upload.mockReset();
+  mocks.auth.session = { access_token: "admin-token", user: { id: "admin-1" } };
+  mocks.auth.profile = { is_admin: true };
+  mocks.auth.profileLoading = false;
+  mocks.auth.token = "admin-token";
+  mocks.auth.loading = false;
   mocks.api.mockImplementation((path: string) =>
     Promise.resolve(path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries")),
   );
@@ -667,4 +684,47 @@ it("W5: 保存がフィールドエラーで失敗すると、エラーを表示
   expect(container.textContent).toContain("同じ写真が重なっています");
   expect(container.textContent).not.toContain("写真を設定しました");
   expect(galleryState(galleryForms()[0])).toBe("写真: 2枚");
+});
+
+it("直開き相当: プロフィール取得中は管理者判定をせず、届いたら管理画面が出る", async () => {
+  // 直開き・再読み込みの直後は、セッションがあってもプロフィール取得が終わっていない
+  // (初回の401や一時的な失敗からの取り直し待ち)。この間に「非管理者」と誤判定して
+  // /coaching へ送らないことを固定する。
+  mocks.auth.profile = null;
+  mocks.auth.profileLoading = true;
+  await act(async () => {
+    root.render(<Page />);
+  });
+  await act(async () => {});
+  expect(mocks.replace).not.toHaveBeenCalled();
+  // プロフィールが届いたら、やはり戻されずに管理画面の読み込みが始まる。
+  mocks.auth.profile = { is_admin: true };
+  mocks.auth.profileLoading = false;
+  await act(async () => {
+    root.render(<Page />);
+  });
+  await act(async () => {});
+  expect(mocks.replace).not.toHaveBeenCalled();
+  expect(calledPaths()).toContainEqual(expect.stringContaining("/v1/admin/reports"));
+});
+
+it("プロフィール取得が終わった非管理者は /coaching へ送られる", async () => {
+  mocks.auth.profile = { is_admin: false };
+  mocks.auth.profileLoading = false;
+  await act(async () => {
+    root.render(<Page />);
+  });
+  await act(async () => {});
+  expect(mocks.replace).toHaveBeenCalledWith("/coaching");
+});
+
+it("未ログインは /login へ送られる", async () => {
+  mocks.auth.session = null;
+  mocks.auth.profile = null;
+  mocks.auth.token = null;
+  await act(async () => {
+    root.render(<Page />);
+  });
+  await act(async () => {});
+  expect(mocks.replace).toHaveBeenCalledWith("/login");
 });

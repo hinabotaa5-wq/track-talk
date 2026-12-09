@@ -1042,7 +1042,7 @@ function CoachingReportActions({ report, token }: { report: AdminReport; token: 
 }
 
 export default function AdminPage() {
-  const { session, profile, token, loading } = useAuth();
+  const { session, profile, profileLoading, token, loading, ensureProfile } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("reports");
   // 初期表示では開いているタブだけ読み、隠れているタブは開いたときに読む。
@@ -1058,11 +1058,20 @@ export default function AdminPage() {
   const contact = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=contact", "inquiries", isAdmin && Boolean(visited.contact), token);
   const requests = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=product_request", "inquiries", isAdmin && Boolean(visited.requests), token);
 
+  // マイページと同じく、プロフィールが未取得のまま止まっていれば取り直す(#504)。
+  const userId = session?.user?.id;
   useEffect(() => {
-    if (loading) return;
+    if (userId) ensureProfile();
+  }, [userId, ensureProfile]);
+
+  useEffect(() => {
+    // プロフィールの取得が終わるまでは管理者かどうかを判定しない。取得の途中
+    // (初回の401や一時的な失敗からの取り直し待ち)で profile が無いことを非管理者と
+    // 誤判定すると、直開き・再読み込みのときだけ /coaching へ戻されてしまう。
+    if (loading || profileLoading) return;
     if (!session) router.replace("/login");
     else if (!profile?.is_admin) router.replace("/coaching");
-  }, [loading, session, profile, router]);
+  }, [loading, profileLoading, session, profile, router]);
 
   if (loading || !isAdmin) {
     return <PageLoading screen label="読み込み中..." />;
