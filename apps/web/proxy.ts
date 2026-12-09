@@ -50,7 +50,9 @@ export async function proxy(request: NextRequest) {
     claims = data?.claims ?? null;
   }
 
-  if (claims) {
+  // #1466 で足した範囲は nonce 付き CSP を返すだけで、未ログインでも通す（ログインへの誘導や
+  // コーチング準備中の案内は従来どおり画面側が行う）。サーバー側でログインへ送るのは #1447 までの範囲だけ。
+  if (claims || !serverLoginGate(request.nextUrl.pathname)) {
     response.headers.set("Content-Security-Policy", csp);
     return response;
   }
@@ -62,6 +64,14 @@ export async function proxy(request: NextRequest) {
   response.cookies.getAll().forEach((cookie) => redirect.cookies.set({ ...cookie, sameSite: "lax" }));
   redirect.headers.set("Cache-Control", "no-store");
   return redirect;
+}
+
+// サーバー側でログインへ送る範囲（#1447 までの matcher と同じ）。
+const serverLoginGatePattern =
+  /^\/(?:upload|me|posts\/(?:new|video|url|youtube|instagram|practice|recruit))(?:\/|$)|^\/posts\/[^/]+\/edit\/?$/;
+
+export function serverLoginGate(pathname: string): boolean {
+  return serverLoginGatePattern.test(pathname);
 }
 
 export const config = {
@@ -76,7 +86,8 @@ export const config = {
     "/posts/practice/:path*",
     "/posts/recruit/:path*",
     "/posts/:id/edit",
-    // 以下は #1466 で追加（/admin・/coach ほか、ログインしないと使えない残りの画面）。
+    // 以下は #1466 で追加（/admin・/coach ほか、ログインしないと使えない残りの画面）。nonce 付き CSP のみで、
+    // 未ログイン時の扱いは画面側のまま（serverLoginGate の対象外）。
     // /coach/about・/coach/payout-guide は未ログインでも読める説明ページなので含めない。
     "/admin/:path*",
     "/coach",

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import type { CookieMethodsServer } from "@supabase/ssr";
-import { proxy } from "./proxy";
+import { proxy, serverLoginGate } from "./proxy";
 
 const { getClaims, sessionOptions } = vi.hoisted(() => ({
   getClaims: vi.fn(),
@@ -112,14 +112,21 @@ describe("proxy session cookies", () => {
       expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
     });
 
-    it("未ログインで /admin・/coach を開くと、元の URL を next に付けてログインへ送る（#1466）", async () => {
+    it("#1466 で足した範囲は未ログインでもログインへ送らず、nonce 付き CSP を返す（案内は画面側のまま）", async () => {
       getClaims.mockResolvedValue({ data: { claims: null } });
-      for (const [path, next] of [
-        ["/admin", "%2Fadmin"],
-        ["/coach/apply?code=ABC", "%2Fcoach%2Fapply%3Fcode%3DABC"],
-      ]) {
+      for (const path of ["/admin", "/coach", "/coach/apply", "/coaching/personal/plans/example", "/coaching/requests/x", "/player", "/consent"]) {
         const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
-        expect(response.headers.get("location")).toBe(`https://tracktalk.example/login?next=${next}`);
+        expect(response.headers.get("location")).toBeNull();
+        expect(scriptSrc(response.headers.get("content-security-policy")!)).toMatch(/'nonce-[^']+'/);
+      }
+    });
+
+    it("サーバー側のログイン誘導は #1447 までの範囲だけ", () => {
+      for (const path of ["/me", "/me/coaching", "/upload", "/posts/new", "/posts/recruit/x", "/posts/abc/edit"]) {
+        expect(serverLoginGate(path)).toBe(true);
+      }
+      for (const path of ["/admin", "/coach", "/coach/apply", "/coaching/personal/x", "/player", "/consent", "/posts/abc", "/memo"]) {
+        expect(serverLoginGate(path)).toBe(false);
       }
     });
 
