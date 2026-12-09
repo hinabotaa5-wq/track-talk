@@ -490,7 +490,7 @@ function StandardRequestPage() {
 
       {!reviewOpen ? (
         <DemoCodeForm
-          intro={L("スタンダードは準備中です。いまはデモ版として、運営から招待コードを受け取った人だけが使えます。")}
+          intro={L("この環境では支払いを受け付けていません。運営から招待コードを受け取った人だけが、デモ版として使えます。")}
           token={token}
           onJoined={() => void loadMe()}
         />
