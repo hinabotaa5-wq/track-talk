@@ -244,6 +244,8 @@ type RateLimiter struct {
 	reports   map[string][]time.Time
 	inquiries map[string][]time.Time
 	signups   map[string][]time.Time
+	// guardianReads は、保護者トークンの URL（/v1/guardian/...）への GET を IP ごとに数える。
+	guardianReads map[string][]time.Time
 	// lastSweep は、来なくなった IP の行を最後にまとめて消した時刻。
 	lastSweep time.Time
 }
@@ -255,11 +257,31 @@ func NewRateLimiter(v *auth.Verifier) *RateLimiter {
 		reports:   map[string][]time.Time{},
 		inquiries: map[string][]time.Time{},
 		signups:   map[string][]time.Time{},
+
+		guardianReads: map[string][]time.Time{},
 	}
 }
 
+// guardianPathPrefix は、保護者のトークンを URL に含む公開の経路。ログインはいらず、トークンだけで本人を確かめる。
+const guardianPathPrefix = "/v1/guardian/"
+
+// guardianReadLimit は、保護者トークンの URL への GET を1分あたり IP ごとに何回まで受けるか。
+// 保護者のページは1回開くと数本の GET を出し、メッセージは30秒ごとに読み直す。再読み込みを
+// 何度か重ねても届かず、トークンの総当たり・列挙には層になる水準にする（監査 S9-02）。
+const guardianReadLimit = 60
+
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 保護者トークンの URL への GET は、トークンの総当たり・列挙を抑えるため IP ごとに数える（監査 S9-02）。
+		// ほかの GET は今までどおり数えない。
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, guardianPathPrefix) {
+			if !l.allowGuardianRead(r) {
+				Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		// Stripe の Webhook は Stripe のサーバーからまとめて届くので数えない（署名で確かめる）。
 		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || r.URL.Path == "/webhooks/stripe" || r.URL.Path == signupHookPath {
 			next.ServeHTTP(w, r)
@@ -313,6 +335,21 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	})
 }
 
+// allowGuardianRead は、保護者トークンの URL への GET をこの IP からもう1回受けてよいかを返し、受けるなら数える。
+func (l *RateLimiter) allowGuardianRead(r *http.Request) bool {
+	ip := rateKey(clientIP(r))
+	now := time.Now()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.sweep(now)
+	l.guardianReads[ip] = prune(l.guardianReads[ip], now.Add(-time.Minute))
+	if len(l.guardianReads[ip]) >= guardianReadLimit {
+		return false
+	}
+	l.guardianReads[ip] = append(l.guardianReads[ip], now)
+	return true
+}
+
 // writeKey は、書き込みの回数を数える単位を返す。正しいトークンがあれば利用者、なければ IP。
 func (l *RateLimiter) writeKey(r *http.Request, ip string) string {
 	if l.auth == nil {
@@ -336,7 +373,7 @@ func (l *RateLimiter) sweep(now time.Time) {
 		return
 	}
 	l.lastSweep = now
-	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour, &l.signups: time.Hour} {
+	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour, &l.signups: time.Hour, &l.guardianReads: time.Minute} {
 		for ip, times := range *m {
 			if times = prune(times, now.Add(-window)); len(times) == 0 {
 				delete(*m, ip)
