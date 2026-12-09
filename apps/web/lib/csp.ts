@@ -36,7 +36,9 @@ export function inlineScriptHashes(): string[] {
 // ログイン必須エリア（proxy.ts の matcher の範囲）では proxy が nonce 付きの CSP を返すので、
 // next.config の一律 CSP はその範囲に掛けない。matcher と範囲を揃えること（next.config.test.ts で担保）。
 export const publicCspSource =
-  "/((?!upload(?:/|$)|me(?:/|$)|posts/(?:new|video|url|youtube|instagram|practice|recruit)(?:/|$)|posts/[^/]+/edit(?:/|$)).*)";
+  "/((?!upload(?:/|$)|me(?:/|$)|posts/(?:new|video|url|youtube|instagram|practice|recruit)(?:/|$)|posts/[^/]+/edit(?:/|$)" +
+  "|admin(?:/|$)|coach$|coach/(?:apply|commerce|consultations|contracts|feedback|history|offers|payouts|plans|price|profile|requests|reviewing|support-consults|withdraw)(?:/|$)" +
+  "|coaching/(?:personal|requests|support-consults)(?:/|$)|player(?:/|$)|consent(?:/|$)).*)";
 
 // nonce を渡すとログイン必須エリア向け（script-src から 'unsafe-inline' を外し、
 // Next が描くスクリプトは nonce、レイアウトの固定スクリプトは hash で許可する）。
