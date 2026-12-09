@@ -18,18 +18,37 @@ type Props = {
 const MAX_SCALE = 4;
 const initialView = { scale: 1, x: 0, y: 0 };
 
+type View = typeof initialView;
+
+/**
+ * つまんだ位置を中心に拡大する（本体 #1491）。
+ * 画像は transform `translate(x, y) scale(s)`（原点は画像の中心）で描くので、画像の中心から見た点 p は
+ * 画面上で「画像のレイアウト上の中心 + (x, y) + s·p」に来る。
+ * ピンチ開始時の2本指の中点 focal（画像のレイアウト上の中心から見た位置）の下にある点 p = (focal − 開始時の x/y) / 開始時の倍率 が、
+ * 倍率 scale になっても focal の下に留まるよう、x/y = focal − scale·p にする。上限・移動範囲のクランプは呼び出し側で行う。
+ * 中心（focal が 0, 0）でつまんだ場合、開始時に x/y が 0 なら x/y は 0 のまま（従来どおり）。
+ */
+export function pinchViewAt(start: View, focal: { x: number; y: number }, scale: number): View {
+  const ratio = scale / start.scale;
+  return {
+    scale,
+    x: focal.x - (focal.x - start.x) * ratio,
+    y: focal.y - (focal.y - start.y) * ratio,
+  };
+}
+
 /** ブラウザ全体ではなく写真だけをピンチ拡大・ドラッグ移動できるようにする */
 export function usePinchZoom(open: boolean) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const [view, setView] = useState(initialView);
+  const [view, setView] = useState<View>(initialView);
   const viewRef = useRef(view);
   const gestureRef = useRef<{
-    pinch: { dist: number; scale: number } | null;
+    pinch: { dist: number; start: View; focal: { x: number; y: number } } | null;
     pan: { x: number; y: number; vx: number; vy: number } | null;
   }>({ pinch: null, pan: null });
 
-  const updateView = useCallback((next: typeof initialView) => {
+  const updateView = useCallback((next: View) => {
     viewRef.current = next;
     setView(next);
   }, []);
@@ -54,6 +73,14 @@ export function usePinchZoom(open: boolean) {
       return { scale: s, x: Math.min(maxX, Math.max(-maxX, x)), y: Math.min(maxY, Math.max(-maxY, y)) };
     };
     const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    // 2本指の中点を、画像のレイアウト上の中心（transform を除いた中心）から見た位置で返す（本体 #1491）。
+    // 描画中の矩形は transform を含むが、倍率は中心が原点なので中心は動かず、平行移動の分だけずれている。
+    const focalOf = (t: TouchList, v: View) => {
+      const rect = imgRef.current?.getBoundingClientRect();
+      const cx = rect ? rect.left + rect.width / 2 - v.x : 0;
+      const cy = rect ? rect.top + rect.height / 2 - v.y : 0;
+      return { x: (t[0].clientX + t[1].clientX) / 2 - cx, y: (t[0].clientY + t[1].clientY) / 2 - cy };
+    };
     const startPan = (t: Touch) => {
       gesture.pan = { x: t.clientX, y: t.clientY, vx: viewRef.current.x, vy: viewRef.current.y };
     };
@@ -61,7 +88,8 @@ export function usePinchZoom(open: boolean) {
     const onStart = (e: TouchEvent) => {
       if (e.touches.length === 2) {
         const distance = dist(e.touches);
-        gesture.pinch = distance > 0 ? { dist: distance, scale: viewRef.current.scale } : null;
+        const start = viewRef.current;
+        gesture.pinch = distance > 0 ? { dist: distance, start, focal: focalOf(e.touches, start) } : null;
         gesture.pan = null;
       } else if (e.touches.length === 1 && viewRef.current.scale > 1) {
         startPan(e.touches[0]);
@@ -72,7 +100,10 @@ export function usePinchZoom(open: boolean) {
       const { pinch, pan } = gesture;
       if (pinch && e.touches.length === 2) {
         e.preventDefault();
-        updateView(clamp((pinch.scale * dist(e.touches)) / pinch.dist, v.x, v.y));
+        // 倍率を先に 1〜4 に収めてから、つまんだ位置を中心にした x/y を求め、移動範囲に収める。
+        const scale = Math.min(MAX_SCALE, Math.max(1, (pinch.start.scale * dist(e.touches)) / pinch.dist));
+        const next = pinchViewAt(pinch.start, pinch.focal, scale);
+        updateView(clamp(next.scale, next.x, next.y));
       } else if (pan && e.touches.length === 1) {
         e.preventDefault();
         updateView(clamp(v.scale, pan.vx + e.touches[0].clientX - pan.x, pan.vy + e.touches[0].clientY - pan.y));
