@@ -24,8 +24,8 @@ const render = async () => { await act(async () => root.render(<SupportPlanList 
 const ids = () => [...container.querySelectorAll("li")].map((li) => li.id);
 
 it.each([
-  ["ja", "継続プランは準備中です"],
-  ["en", "Ongoing plans are in preparation"],
+  ["ja", "継続プランは提供していません"],
+  ["en", "Ongoing plans are not offered"],
 ] as const)("開始前は準備中だけを表示し、一覧を取得しない (%s)", async (locale, message) => {
   flags.list = false;
   if (locale === "en") await loadEnglish();

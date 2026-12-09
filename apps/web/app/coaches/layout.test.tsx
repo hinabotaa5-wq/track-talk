@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import NewReviewRequestLayout from "../coaching/new/layout";
-import CoachesLayout from "./layout";
 import CoachingPage from "../coaching/page";
 
 // コーチ一覧の公開は、コーチングの開放（NEXT_PUBLIC_COACHING_ENABLED）とは別のフラグで切り替える。
@@ -29,17 +28,16 @@ afterEach(() => vi.unstubAllEnvs());
 // 開始の告知は日付で自動に出さず、環境変数で文言ごと差し替える。既定（未設定）は出さない（本体 #569）。
 it("告知の環境変数が空の間は、どの画面にも開始の告知を出さない", () => {
   vi.stubEnv("NEXT_PUBLIC_VIDEO_REVIEW_NOTICE", "");
-  for (const html of [renderToStaticMarkup(<CoachingPage />), renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>), renderToStaticMarkup(<CoachesLayout>{page}</CoachesLayout>)]) {
+  for (const html of [renderToStaticMarkup(<CoachingPage />), renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>)]) {
     expect(html).not.toContain(startNotice);
     expect(html).not.toContain("開始予定");
   }
 });
 
-it("告知の環境変数に文言を入れると、その文言を3画面に出す", () => {
+it("告知の環境変数に文言を入れると、その文言を2画面に出す", () => {
   vi.stubEnv("NEXT_PUBLIC_VIDEO_REVIEW_NOTICE", startNotice);
   expect(renderToStaticMarkup(<CoachingPage />)).toContain(startNotice);
   expect(renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>)).toContain(startNotice);
-  expect(renderToStaticMarkup(<CoachesLayout>{page}</CoachesLayout>)).toContain(startNotice);
 });
 
 it("告知を出していても、コーチングが開いていれば申込みはそのまま開く", () => {
@@ -48,29 +46,15 @@ it("告知を出していても、コーチングが開いていれば申込み�
   expect(renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>)).toBe("<p>中身</p>");
 });
 
-it.each([false, true])("コーチングを閉じている間は、一覧のフラグ（%s）によらず一覧も申込みも準備中（現行どおり）", (list) => {
+it.each([false, true])("コーチングを閉じている間は、一覧のフラグ（%s）によらず申込みは準備中（現行どおり）", (list) => {
   flags.list = list;
-  for (const html of [renderToStaticMarkup(<CoachesLayout>{page}</CoachesLayout>), renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>)]) {
-    expect(html).toContain(preparing);
-    expect(html).not.toContain("中身");
-  }
+  const html = renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>);
+  expect(html).toContain(preparing);
+  expect(html).not.toContain("中身");
 });
 
-it("コーチングを開けて一覧を閉じている間は、一覧だけ同じ準備中にし、申込みは開く", () => {
+it.each([false, true])("コーチングを開けると、一覧のフラグ（%s）によらず申込みを開く", (list) => {
   flags.coaching = true;
-  const closed = renderToStaticMarkup(<CoachesLayout>{page}</CoachesLayout>);
-  flags.coaching = false;
-  // 文言はコーチングを閉じたときの準備中と同じ。
-  expect(closed).toBe(renderToStaticMarkup(<CoachesLayout>{page}</CoachesLayout>));
-  expect(closed).toContain(preparing);
-  expect(closed).not.toContain("中身");
-  flags.coaching = true;
-  expect(renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>)).toBe("<p>中身</p>");
-});
-
-it("コーチングと一覧の両方を開けると、一覧を表示する", () => {
-  flags.coaching = true;
-  flags.list = true;
-  expect(renderToStaticMarkup(<CoachesLayout>{page}</CoachesLayout>)).toBe("<p>中身</p>");
+  flags.list = list;
   expect(renderToStaticMarkup(<NewReviewRequestLayout>{page}</NewReviewRequestLayout>)).toBe("<p>中身</p>");
 });

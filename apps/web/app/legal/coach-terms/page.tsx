@@ -52,6 +52,7 @@ export default function CoachTermsPage() {
       <Rule title="4. FX review">
         <p>
           If the USD/JPY rate moves outside a ±15% band around ¥158.5, TrackTalk may propose a fee revision effective from the following month. No revision applies retroactively. A proposal under this clause does not by itself change any fee, and no agreed revision applies to a service already ordered.
+          The ¥158.5 figure in this clause is the reference rate for fee reviews only. The fixed rates shown on the price-setting screen (for example, ¥160 = $1), which are also used to show prices to athletes in US dollars in English, are only for entering and displaying amounts. Prices are set and charged in yen, and those fixed rates are not the reference rate for this clause.
         </p>
       </Rule>
 

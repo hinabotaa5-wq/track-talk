@@ -1,5 +1,5 @@
 import { L } from "./i18n";
-export type TicketProduct = { id: string; title: string; quantity: number; amount_yen: number };
+type TicketProduct = { id: string; title: string; quantity: number; amount_yen: number };
 export type TicketPurchase = {
   id: string; request_key: string; quantity: number; amount_yen: number;
   status: "pending" | "paid" | "partially_refunded" | "refunded";
@@ -43,7 +43,7 @@ export function couponCashPrice(priceYen: number, couponYen: number): number {
 
 // チケットの種別（本体 #687）。normal＝通常チケット（購入分）、reward＝無料チケット（紹介特典）。
 export type TicketKind = "normal" | "reward";
-export type TicketKindBalance = { available: number; next_expires_at: string | null };
+type TicketKindBalance = { available: number; next_expires_at: string | null };
 
 // 紹介特典クーポンの額面と、クーポンを使える申込金額（割引前の価格）の下限（本体 #1453）。
 // API の referralCouponYen・couponMinPriceYen と揃える。残高が取れないときの額面もこの値で出す。

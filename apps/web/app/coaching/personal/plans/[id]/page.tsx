@@ -152,7 +152,7 @@ export default function ApplyCoachingPlanPage() {
 
       {!me.demo ? (
         <DemoCodeForm
-          intro={L("パーソナル指導は準備中です。いまはデモ版として、運営から招待コードを受け取った人だけが申し込めます。")}
+          intro={L("パーソナル指導（継続プラン）は提供していません。運営から招待コードを受け取った人だけが、デモ版として申し込めます。")}
           token={token}
           onJoined={loadMe}
         />

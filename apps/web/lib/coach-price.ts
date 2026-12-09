@@ -6,7 +6,7 @@ import { L } from "@/lib/i18n";
 
 export type CoachPricePlan = "standard" | "premium";
 
-export type CoachPriceApplication = {
+type CoachPriceApplication = {
   id: string;
   plan: CoachPricePlan;
   price_yen: number;
@@ -81,9 +81,9 @@ export const priceCurrencies: PriceCurrency[] = ["JPY", "USD", "GBP", "CAD", "AU
 // 1単位あたりの円（固定レート）。USD は表示換算（本体 #1085）の displayYenPerUsd を単一の出典として参照する。
 // レートの変更はこの定数（USD は format.ts）を直す PR でのみ行い、外部 API からは取らない。
 // CAD は補足2（運営者決定 2026-12-05 12:10）で ¥115。
-export const yenPerGbp = 210;
-export const yenPerCad = 115;
-export const yenPerAud = 105;
+const yenPerGbp = 210;
+const yenPerCad = 115;
+const yenPerAud = 105;
 
 export const yenPerUnit: Record<PriceCurrency, number> = {
   JPY: 1,

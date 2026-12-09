@@ -67,7 +67,7 @@ export function SupportPlanList({ onSettled }: { onSettled?: () => void }) {
   }, []);
 
   if (!supportPlanListEnabled) {
-    return <p className="rounded-xl border border-blue-400/40 bg-blue-500/10 p-4 text-center font-semibold text-slate-100">{L("継続プランは準備中です")}</p>;
+    return <p className="rounded-xl border border-blue-400/40 bg-blue-500/10 p-4 text-center font-semibold text-slate-100">{L("継続プランは提供していません")}</p>;
   }
   // 初回の取得が終わるまでは種目チップも出さず、ストップウォッチだけにする（screen 扱い）。
   if (!coaches && !error) return <PageLoading screen label={L("読み込み中...")} />;

@@ -204,6 +204,16 @@ gcloud run jobs update track-talk-db-migrate --region asia-northeast1 \
 
 結果はジョブのログ（`textPayload` の1行 JSON）で読みます。`result` が `ok` で、`after_version` が `expected_version` と同じ、`after_dirty` が `false` なら成功です。000154 以降は `checks` に、000154 の2つの関数（メール一致・合成コーチ ID）（`identity_boundary.coach_matches_email`）が SECURITY DEFINER・search_path 固定で、公開 API 用ロールと PUBLIC から実行できず、身元専用サービスの本体読み取りロール（`identity_boundary.mark_retired` の実行権を持つロール）だけが実行できることが出ます。手元のテストは `cd apps/api && DATABASE_URL=<ローカル DB> go test ./cmd/dbmigrate` です。
 
+### migration を書くときの決まり：制約の追加と検証は別の migration に分ける
+
+既存の表に CHECK・外部キーを足すときは、`NOT VALID` で追加する migration と、`VALIDATE CONSTRAINT` で既存行を検証する migration を別の番号に分けます（本体 #1468、監査 S9-07）。
+
+- 1つの migration ファイルは1回の実行（1トランザクション）で当たるので、同じファイルに追加と検証を書くと、`ALTER TABLE ... ADD CONSTRAINT` が取る強いロックを持ったまま全行の検証が走ります。行の多い表では、その間その表への書き込みが止まり、ジョブの `--task-timeout` に掛かるおそれもあります
+- 分けると、追加（`NOT VALID`）はすぐ終わり、検証（`VALIDATE CONSTRAINT`）は書き込みを止めない弱いロックで走ります。検証で違反行が見つかっても、追加は当たったまま新しい行には効いているので、違反行を直してから検証の migration だけを流し直せます
+- 番号は続けて取り（例：`0002xx_<名前>_add` と `0002xx+1_<名前>_validate`）、同じデプロイのバッチで続けて当ててかまいません。`EXPECTED_MIGRATION` は後ろの番号に合わせます
+- 新しく作る表や、空であることが確かな表への制約は、この決まりの対象外です（ふつうに `ADD CONSTRAINT` で足します）
+- 適用済みの migration は書き換えません。000219（`docs/db-constraints.md`）は追加と検証を1つのファイルで行っていますが、適用済みで実害はなかったので、そのままにしています
+
 ## 金庫 DB の migration（コマンドで適用）
 
 Cloud Run Job `track-talk-identity-vault-migrate` が、`deploy/identity-vault/migrations/*.sql` を名前順に1ファイルずつのトランザクションで金庫 DB に当て、適用後の確認を1行の JSON（`event: identity_vault_migrate`）で出します。SQL Editor の手作業は要りません。migration はどれも何度流しても同じ結果になるように書きます（このジョブは毎回すべてのファイルを流します）。コードは `deploy/identity-vault/migrate/` にあります。

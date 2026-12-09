@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
 )
@@ -141,7 +142,7 @@ Rules:
 	b.WriteString("\n\n")
 	b.WriteString(format)
 	b.WriteString("\n\nsource:\n<<<\n")
-	b.WriteString(source)
+	b.WriteString(claude.EscapeDelimiters(source))
 	b.WriteString("\n>>>")
 	return b.String()
 }
