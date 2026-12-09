@@ -47,7 +47,8 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          queries: security-extended
+          # クエリの範囲（security-extended）と Go の抑制コメントの読み取りは設定ファイルにまとめる（#1490）。
+          config-file: ./.github/codeql/codeql-config.yml
       - if: matrix.build-mode == 'autobuild'
         uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
