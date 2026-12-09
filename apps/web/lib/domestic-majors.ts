@@ -2,7 +2,7 @@ import { L } from "./i18n";
 import { apiFetch } from "./api";
 import type { DomesticMajor } from "./types";
 
-export type DomesticCategory = DomesticMajor["category"];
+type DomesticCategory = DomesticMajor["category"];
 
 export type DomesticMeet = { slug: string; label: string; category: DomesticCategory };
 

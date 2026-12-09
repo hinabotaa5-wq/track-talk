@@ -1,4 +1,4 @@
-export const lastTabStorageKey = "tracktalk:last-tab";
+const lastTabStorageKey = "tracktalk:last-tab";
 const storageKey = lastTabStorageKey;
 export const lastTabChangedEvent = "tracktalk:last-tab-changed";
 
@@ -26,7 +26,7 @@ export function isLastTabStartupRedirecting() {
   return !!(window as Window & { __tracktalkLastTabRedirect?: boolean }).__tracktalkLastTabRedirect;
 }
 
-export function lastTabHref(pathname: string, search: string) {
+function lastTabHref(pathname: string, search: string) {
   if (!Object.hasOwn(tabParams, pathname)) return null;
   const current = new URLSearchParams(search);
   const params = new URLSearchParams();

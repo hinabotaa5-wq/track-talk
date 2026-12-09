@@ -13,7 +13,7 @@ import type {
 
 // パーソナル指導のプランの表示と入力のきまり。API（coaching_plan.go）の値と合わせる。
 
-export const coachingServiceLabels: Record<CoachingServiceType, string> = {
+const coachingServiceLabels: Record<CoachingServiceType, string> = {
   get video_review() { return L("スタンダード"); },
   get competition_support() { return L("1ヶ月プラン"); },
   get in_person() { return L("対面プラン"); },
@@ -43,18 +43,18 @@ export function planSummary(plan: Pick<CoachingPlan, "kind" | "duration_days" | 
   return `${planKindLabels[plan.kind]} · ${planDurationLabel(plan.kind, plan.duration_days)} · ${formatYen(plan.price_yen)}`;
 }
 
-export const planMenuUpdatesLabels: Record<PlanMenuUpdates, string> = {
+const planMenuUpdatesLabels: Record<PlanMenuUpdates, string> = {
   get none() { return L("なし"); },
   get once() { return L("最初に1回作る"); },
   get weekly() { return L("毎週見直す"); },
 };
 
-export const planReplyFormatLabels: Record<PlanReplyFormat, string> = {
+const planReplyFormatLabels: Record<PlanReplyFormat, string> = {
   get text() { return L("文章"); },
   get video() { return L("解説の動画"); },
 };
 
-export function videoReviewsLabel(n: number): string {
+function videoReviewsLabel(n: number): string {
   return n === 0 ? L("回数を決めない（期間中いつでも）") : L("{n}回まで", { n });
 }
 

@@ -121,7 +121,6 @@ const ja = {
   "coach.onDuty": "受付中",
   "coach.completedReviews": "今までの添削：{count}件",
   "coach.offDuty": "受付停止中",
-  "coach.newOffers": "新しい依頼が{count}件あります — あと{minutes}分で終了",
   "coach.status": "受付の状態",
   "coach.menu": "コーチのメニュー",
   "coach.tile.reviewing": "対応中",
@@ -138,7 +137,6 @@ const ja = {
   "coach.saveError": "保存できませんでした",
   "coach.reviewingTitle": "対応中",
 
-  "coach.offers.accept": "引き受ける",
   "coach.offers.loadError": "依頼を読み込めませんでした",
   "coach.reviewing.empty": "添削中の依頼はありません",
   "coach.reviewing.writeFollowup": "補足を書く",
@@ -257,7 +255,6 @@ const en: Record<I18nKey, string> = {
   "coach.onDuty": "Accepting",
   "coach.completedReviews": "Reviews completed so far: {count}",
   "coach.offDuty": "Paused",
-  "coach.newOffers": "{count} new request(s) — closing in {minutes} min",
   "coach.status": "Availability",
   "coach.menu": "Coach menu",
   "coach.tile.reviewing": "Reviewing",
@@ -274,7 +271,6 @@ const en: Record<I18nKey, string> = {
   "coach.saveError": "Couldn't save. Please try again.",
   "coach.reviewingTitle": "In progress",
 
-  "coach.offers.accept": "Accept",
   "coach.offers.loadError": "Couldn't load requests",
   "coach.reviewing.empty": "No reviews in progress",
   "coach.reviewing.writeFollowup": "Write a follow-up",
