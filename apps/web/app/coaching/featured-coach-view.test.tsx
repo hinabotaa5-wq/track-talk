@@ -29,7 +29,7 @@ vi.mock("next/link", () => ({
     return createElement("a", { href, ...props }, children);
   },
 }));
-const { FeaturedCoachView, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf, slideViewportHeight } = await import("./featured-coach-view");
+const { FeaturedCoachView, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf, slideGutterClass, slideScrollerGutterClass, slideViewportHeight } = await import("./featured-coach-view");
 const { ScreenLoader } = await import("@/components/screen-loader");
 const { clearLinkPending } = await import("@/lib/pending-link");
 
@@ -1604,6 +1604,34 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
       expect(target.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);
       expect(target.querySelectorAll('[data-testid="featured-offer-items"]')).toHaveLength(1);
     }
+  });
+
+  it("本体 #1488：隣のスライドの縁が覗かないよう、各スライドの左右に透明の余白を置き、領域を同じだけ外へ広げる（内容の位置と幅は変わらない）", async () => {
+    mockThree();
+    await renderIDs(threeIDs);
+    const scrollerClasses = scroller().className.split(/\s+/);
+    // 領域は左右に 2px 広げる。スライドは領域の幅のまま（w-full）で、内側に同じ 2px の余白を持つ。
+    expect(scrollerClasses).toContain("-mx-0.5");
+    for (const slide of slides()) {
+      const classes = slide.className.split(/\s+/);
+      expect(classes).toContain("w-full");
+      expect(classes).toContain("shrink-0");
+      expect(classes).toContain("px-0.5");
+      // 狭い幅で内容がスライドを超えても隣の側に描かれないよう、横だけ切り取る。縦は切り取らない（高さは #1406 の仕組みに任せる）。
+      expect(classes).toContain("overflow-x-clip");
+      expect(classes).not.toContain("overflow-hidden");
+      expect(classes).not.toContain("overflow-y-hidden");
+    }
+    // 余白は左右対称で、領域の外への広げ幅と一致する（内容の位置が変わらないことの裏付け）。
+    expect(slideGutterClass.split(/\s+/)).toContain("px-0.5");
+    expect(slideScrollerGutterClass).toBe("-mx-0.5");
+    // 位置と高さの算出は従来どおり（領域の幅で割る）。2枚目へ動かすと 2枚目の高さになる。
+    await act(async () => {
+      scroller().scrollLeft = 360;
+      scroller().dispatchEvent(new Event("scroll"));
+    });
+    expect(viewportHeight()).toBe("300px");
+    expect(slides().map((slide) => slide.getAttribute("aria-hidden"))).toEqual(["true", "false", "true"]);
   });
 
   it("T2：ドットで切り替えると、領域の高さが切替先のスライドの高さになる", async () => {
