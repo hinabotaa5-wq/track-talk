@@ -28,6 +28,8 @@ var contactGuardedRoutes = map[string]string{
 	"PUT /v1/coach/me/offers":                                          "添削項目・見本動画の見どころ（変更申請）",
 	"POST /v1/coach/me/plans":                                          "継続プランの公開欄",
 	"PATCH /v1/coach/me/plans/{id}":                                    "継続プランの公開欄",
+	"POST /v1/coaching/contracts/{id}/in-person":                       "対面サポートの会場名・地域・集合方法（本体 #1483）",
+	"POST /v1/coaching/requests/{id}/feedback":                         "返却後の匿名の感想（本体 #911・#1483）",
 	"PUT /v1/coach/me/profile":                                         "コーチの公開プロフィール（ひとことなど）",
 	"PUT /v1/coach/me/support-consult":                                 "追加相談の受付設定の説明文",
 	"POST /v1/coach/requests/{id}/info-request":                        "コーチからの内容確認（差し戻し）の本文",
@@ -143,9 +145,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	// オンライン通話の参加 URL を渡す欄で、URL を書くこと自体が目的
 	"POST /v1/coaching/contracts/{id}/calls": "オンライン通話の参加 URL を渡す欄で、URL を書くこと自体が目的",
 	// 対面サポートの会場名・地域・集合方法。継続プランは提供終了（#1321）で新規の利用がなく、本 Issue ではガードの挙動を変えない
-	"POST /v1/coaching/contracts/{id}/in-person": "対面サポートの会場名・地域・集合方法。継続プランは提供終了（#1321）で新規の利用がなく、本 Issue ではガードの挙動を変えない",
 	// 返却後の匿名の感想（本体 #911）。本 Issue ではガードの挙動を変えない
-	"POST /v1/coaching/requests/{id}/feedback":                          "返却後の匿名の感想（本体 #911）。本 Issue ではガードの挙動を変えない",
 	"PATCH /v1/comments/{id}":                                           noGuardOutsideCoaching,
 	"DELETE /v1/comments/{id}":                                          noGuardOutsideCoaching,
 	"POST /v1/injury/groups/{part}/join":                                noGuardOutsideCoaching,
@@ -229,7 +229,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 26 || len(got) != 142 {
+	if len(contactGuardedRoutes) != 28 || len(got) != 142 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }
