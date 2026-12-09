@@ -17,7 +17,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 const maxPhotoBytes = 10 * 1024 * 1024;
-const blank = { label: "", name: "", events: [] as CoachEvent[], best_record: "", best_record_display: "best_record" as BestRecordDisplay, achievements: "", years: "", sns_urls: "", hitokoto: "", country_code: "JP", desired_standard_price_yen: "", desired_premium_price_yen: "" };
+const blank = { label: "", intended_for: "", name: "", events: [] as CoachEvent[], best_record: "", best_record_display: "best_record" as BestRecordDisplay, achievements: "", years: "", sns_urls: "", hitokoto: "", country_code: "JP", desired_standard_price_yen: "", desired_premium_price_yen: "" };
 
 type PriceField = "desired_standard_price_yen" | "desired_premium_price_yen";
 
@@ -30,6 +30,11 @@ function desiredPriceYen(raw: string, currency: PriceCurrency): { yen: number | 
   const yen = convertPriceToYen(amount, currency);
   if (yen < coachPriceMinYen) return { yen: null, error: L("価格は500円以上で入力してください") };
   return { yen };
+}
+
+// 未使用のまま有効期限を過ぎたコード（本体 #1465）。使用済みは期限を問わない。
+function inviteExpired(invite: CoachInvite) {
+  return !invite.used_at && !!invite.expires_at && new Date(invite.expires_at).getTime() <= Date.now();
 }
 
 export default function CoachInvitesAdmin() {
@@ -127,6 +132,7 @@ export default function CoachInvitesAdmin() {
     <div><h1 className="text-2xl font-bold">{L("コーチ招待コード")}</h1><p className="mt-1 text-sm text-slate-200">{L("本人に渡す前に、コーチプロフィールを用意します。")}</p></div>
     <form onSubmit={submit} className="space-y-4 rounded-xl border border-white/20 bg-white/10 p-4">
       <label className="block text-sm">{L("運営用メモ（任意）")}<Input value={draft.label} maxLength={80} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />{field("label")}</label>
+      <label className="block text-sm">{L("渡す相手（任意）")}<Input data-testid="invite-intended-for" value={draft.intended_for} maxLength={200} onChange={(e) => setDraft({ ...draft, intended_for: e.target.value })} /><span className="mt-1 block text-xs text-slate-300">{L("誰に・どの方法で渡すかを記録します。使われたときの運営への通知に載ります。本人確認には使いません。")}</span>{field("intended_for")}</label>
       <label className="block text-sm">{L("名前")}<Input required value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />{field("name")}</label>
       <fieldset><legend className="text-sm">{L("担当種目(複数可)")}</legend><div className="mt-2 flex flex-wrap gap-2">{coachEvents.map((event) => <button key={event} type="button" aria-pressed={draft.events.includes(event)} onClick={() => toggle(event)} className={`rounded-full border px-3 py-1 text-sm ${draft.events.includes(event) ? "border-blue-400 bg-blue-500/30" : "border-white/25"}`}>{coachEventLabels[event]}</button>)}</div>{field("events")}</fieldset>
       <label className="block text-sm">{L("記録")}<Input required value={draft.best_record} maxLength={200} onChange={(e) => setDraft({ ...draft, best_record: e.target.value })} />{field("best_record")}</label>
@@ -145,7 +151,7 @@ export default function CoachInvitesAdmin() {
     </form>
     {issued ? <div className="rounded-xl border border-green-400/40 bg-green-500/15 p-4"><p className="text-sm">{L("発行した招待コード")}</p><code className="mt-1 block text-xl font-bold tracking-widest">{issued}</code><Button type="button" className="mt-3" onClick={() => void navigator.clipboard.writeText(issued)}>{L("コードをコピー")}</Button></div> : null}
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
-    <section className="space-y-3"><h2 className="text-lg font-semibold">{L("発行済みの招待コード")}</h2>{invites.length === 0 ? <p className="text-sm text-slate-200">{L("発行済みのコードはありません")}</p> : <ul className="space-y-2">{invites.map((invite) => <li key={invite.code} className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm"><p className="font-semibold">{invite.code} · {invite.name} ({invite.country_code})</p><p className="text-xs text-slate-300">{L("発行 {v0}", { v0: formatDateTime(invite.created_at) })} · {invite.used_at ? L("使用済み {v0}", { v0: formatDateTime(invite.used_at) }) : L("未使用")}{invite.best_record_display === "active_coach" ? <> · {L("記録の表示：『現役コーチ』と表示")}</> : null}</p>{!invite.used_at ? <Button type="button" variant="danger" disabled={pending} onClick={() => void remove(invite.code)} className="mt-2 px-3 py-1.5 text-xs">{L("削除")}</Button> : null}</li>)}</ul>}</section>
+    <section className="space-y-3"><h2 className="text-lg font-semibold">{L("発行済みの招待コード")}</h2>{invites.length === 0 ? <p className="text-sm text-slate-200">{L("発行済みのコードはありません")}</p> : <ul className="space-y-2">{invites.map((invite) => <li key={invite.code} className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm"><p className="font-semibold">{invite.code} · {invite.name} ({invite.country_code})</p>{invite.label ? <p className="text-xs text-slate-200">{L("メモ：{v0}", { v0: invite.label })}</p> : null}<p data-testid="invite-intended-for-row" className="text-xs text-slate-200">{L("渡す相手：{v0}", { v0: invite.intended_for || L("記録なし") })}</p><p className="text-xs text-slate-300">{L("発行 {v0}", { v0: formatDateTime(invite.created_at) })} · {invite.used_at ? L("使用済み {v0}", { v0: formatDateTime(invite.used_at) }) : inviteExpired(invite) ? <span className="font-semibold text-red-400">{L("期限切れ")}</span> : L("未使用")}{invite.expires_at ? <> · {L("期限 {v0}", { v0: formatDateTime(invite.expires_at) })}</> : null}{invite.best_record_display === "active_coach" ? <> · {L("記録の表示：『現役コーチ』と表示")}</> : null}</p>{!invite.used_at ? <Button type="button" variant="danger" disabled={pending} onClick={() => void remove(invite.code)} className="mt-2 px-3 py-1.5 text-xs">{L("削除")}</Button> : null}</li>)}</ul>}</section>
     <Link href="/admin" className="text-sm text-blue-300 underline">{L("管理画面へ")}</Link>
   </div>;
 }

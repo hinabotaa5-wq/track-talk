@@ -976,6 +976,8 @@ export type DemoCode = {
 export type CoachInvite = {
   code: string;
   label: string;
+  /** 誰に渡すかの運営用メモ（本体 #1465）。本人確認には使わない。 */
+  intended_for?: string;
   name: string;
   events?: CoachEvent[];
   best_record?: string;
@@ -989,6 +991,8 @@ export type CoachInvite = {
   desired_standard_price_yen?: number | null;
   desired_premium_price_yen?: number | null;
   created_at: string;
+  /** 有効期限（発行から180日、本体 #1465）。過ぎた未使用コードは使えない。 */
+  expires_at?: string;
   used_by: string | null;
   used_at: string | null;
 };

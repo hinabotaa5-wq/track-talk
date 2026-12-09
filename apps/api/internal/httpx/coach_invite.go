@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -14,10 +15,12 @@ import (
 )
 
 type coachInviteReq struct {
-	Label      string   `json:"label"`
-	Name       string   `json:"name"`
-	Events     []string `json:"events"`
-	BestRecord string   `json:"best_record"`
+	Label string `json:"label"`
+	// 誰に渡すかの運営用メモ（任意、本体 #1465）。本人確認には使わず、記録と抑止のためだけに持つ。
+	IntendedFor string   `json:"intended_for"`
+	Name        string   `json:"name"`
+	Events      []string `json:"events"`
+	BestRecord  string   `json:"best_record"`
 	// 記録ピルの表示モード（任意、本体 #1191）。省略時は 'best_record'。検証済みの値は displayMode に残す。
 	BestRecordDisplay       bestRecordDisplay `json:"best_record_display"`
 	displayMode             string
@@ -40,17 +43,22 @@ func coachInviteJSON(i db.CoachInviteCode) map[string]any {
 		"desired_standard_price_yen": i.DesiredStandardPriceYen,
 		"desired_premium_price_yen":  i.DesiredPremiumPriceYen,
 		"created_at":                 i.CreatedAt, "used_by": i.UsedBy, "used_at": i.UsedAt,
+		"expires_at": i.ExpiresAt, "intended_for": i.IntendedFor,
 	}
 }
 
 func validateCoachInvite(req *coachInviteReq) (map[string]string, []string, []string, string, map[string]*int64) {
 	fields := map[string]string{}
 	req.Label = strings.TrimSpace(req.Label)
+	req.IntendedFor = strings.TrimSpace(req.IntendedFor)
 	req.Name = strings.TrimSpace(req.Name)
 	req.BestRecord = strings.TrimSpace(req.BestRecord)
 	req.Achievements = strings.TrimSpace(req.Achievements)
 	if utf8.RuneCountInString(req.Label) > 80 {
 		fields["label"] = "運営用メモは80文字以内で入力してください"
+	}
+	if utf8.RuneCountInString(req.IntendedFor) > 200 {
+		fields["intended_for"] = "渡す相手のメモは200文字以内で入力してください"
 	}
 	if e := coachPublicTextError("名前", req.Name, 80); e != "" {
 		fields["name"] = e
@@ -144,6 +152,7 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 			Achievements:      req.Achievements, Years: int16(*req.Years), SnsUrls: sns, Hitokoto: hitokoto,
 			PhotoPublicID: id, CountryCode: req.CountryCode, DesiredStandardPriceYen: int64ToInt32(req.DesiredStandardPriceYen),
 			DesiredPremiumPriceYen: int64ToInt32(req.DesiredPremiumPriceYen), CreatedBy: &admin.ID,
+			IntendedFor: req.IntendedFor,
 		})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -192,6 +201,7 @@ func coachInviteAuditState(i db.CoachInviteCode) map[string]any {
 		"desired_standard_price_yen": i.DesiredStandardPriceYen,
 		"desired_premium_price_yen":  i.DesiredPremiumPriceYen,
 		"created_at":                 i.CreatedAt,
+		"expires_at":                 i.ExpiresAt,
 	}
 }
 
@@ -255,6 +265,12 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
 	}
+	// 連続失敗の上限（本体 #1465 実装4）。上限に達したら、コードを確かめる前に断る。
+	failKeys := coachInviteFailureKeys(r, p.ID)
+	if s.inviteFails.blocked(failKeys, time.Now()) {
+		Error(w, http.StatusTooManyRequests, "rate_limited", "招待コードの入力に続けて失敗したため、しばらく時間をおいてからお試しください")
+		return
+	}
 	code := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(req.Code), "-", ""))
 	if len(code) != 8 {
 		FieldError(w, map[string]string{"code": "招待コードは8文字です"})
@@ -262,6 +278,7 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	var accepted db.CoachProfile
 	var oldPhoto *string
+	var usedInvite db.CoachInviteCode
 	used := false
 	err := s.tx(r.Context(), func(q *db.Queries) error {
 		current, err := q.LockCoachProfile(r.Context(), p.ID)
@@ -278,10 +295,19 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 			return errCoachInviteUnavailable
 		}
 		invite, err := q.UseCoachInvite(r.Context(), db.UseCoachInviteParams{Code: code, UsedBy: &p.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// 未使用のまま期限が過ぎたコードは、存在しない・使用済みと分けて期限切れと返す（本体 #1465 実装1）。
+			// 招待コードは運営が本人に渡すもののため、コードの存在を隠す設計にはしない。
+			if stale, getErr := q.GetCoachInvite(r.Context(), code); getErr == nil && stale.UsedAt == nil && !stale.ExpiresAt.After(time.Now()) {
+				return errCoachInviteExpired
+			}
+			return err
+		}
 		if err != nil {
 			return err
 		}
 		used = true
+		usedInvite = invite
 		if current.PhotoPublicID != nil && *current.PhotoPublicID != invite.PhotoPublicID {
 			oldPhoto = current.PhotoPublicID
 		}
@@ -302,6 +328,11 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		// 使用の記録（本体 #1465 実装3）。運営操作の履歴 admin_actions に、作成（coach_invite.create）と同じ形
+		// （source=handler、対象は招待コード）で残す。実行者は使ったアカウント。書けなければ使用ごと取り消す。
+		if err := recordAdminActionKey(r.Context(), q, r, p.ID, "coach_invite.use", "coach_invite", invite.Code, nil, coachInviteUseAuditState(invite)); err != nil {
+			return err
+		}
 		return recordCoachApplicationPrices(r.Context(), q, p.ID, map[string]*int64{
 			coachPlanStandard: int32ToInt64(invite.DesiredStandardPriceYen), coachPlanPremium: int32ToInt64(invite.DesiredPremiumPriceYen),
 		})
@@ -310,7 +341,13 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusConflict, "conflict", "このアカウントでは招待コードを使えません")
 		return
 	}
+	if errors.Is(err, errCoachInviteExpired) {
+		s.inviteFails.fail(failKeys, time.Now())
+		Error(w, http.StatusGone, "invite_expired", "この招待コードは有効期限が切れています。運営に新しいコードを依頼してください")
+		return
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
+		s.inviteFails.fail(failKeys, time.Now())
 		FieldError(w, map[string]string{"code": "この招待コードは使えません"})
 		return
 	}
@@ -322,6 +359,11 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		s.notifyCoachApproved(r.Context(), p.ID)
 		s.generateCoachProfileTranslationFor(r.Context(), p.ID)
 		s.notifyCoachApplication(r.Context(), p.ID.String(), accepted.Name, accepted.Tier, accepted.Events, accepted.AppliedAt)
+		nickname := ""
+		if p.Nickname != nil {
+			nickname = *p.Nickname
+		}
+		s.notifyAdminsCoachInviteUsed(r.Context(), usedInvite, nickname)
 	}
 	if oldPhoto != nil {
 		s.deleteUnusedMedia(r.Context(), postMedia{Images: []string{*oldPhoto}})
@@ -330,6 +372,8 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 var errCoachInviteUnavailable = errors.New("coach invite unavailable")
+
+var errCoachInviteExpired = errors.New("coach invite expired")
 
 func int32ToInt64(v *int32) *int64 {
 	if v == nil {
