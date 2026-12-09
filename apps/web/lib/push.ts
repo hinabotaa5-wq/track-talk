@@ -48,7 +48,7 @@ export async function ensurePushWorker(): Promise<ServiceWorkerRegistration> {
   return registration;
 }
 
-export async function subscribePush(publicKey: string): Promise<PushSubscriptionJSON> {
+async function subscribePush(publicKey: string): Promise<PushSubscriptionJSON> {
   const registration = await ensurePushWorker();
   const existing = await registration.pushManager.getSubscription();
   if (existing && subscriptionMatchesKey(existing, publicKey, rememberedPushKey())) {
@@ -215,7 +215,7 @@ export async function readPushSubscription(): Promise<PushSubscription | null> {
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
-export async function currentPushSubscription(): Promise<PushSubscription | null> {
+async function currentPushSubscription(): Promise<PushSubscription | null> {
   if (!pushSupported() || Notification.permission !== "granted") return null;
   return readPushSubscription();
 }

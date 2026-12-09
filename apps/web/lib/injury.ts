@@ -49,7 +49,7 @@ export type InjuryStageStat = {
   median_days: number | null;
 };
 
-export type InjuryPartStat = {
+type InjuryPartStat = {
   body_part: string;
   body_part_label: string;
   posts: number;
@@ -93,7 +93,7 @@ export type InjuryProgressStage = {
   median_days: number | null;
 };
 
-export type InjuryProgressPost = {
+type InjuryProgressPost = {
   post_id: string;
   body_part: string;
   body_part_label: string;
@@ -170,7 +170,7 @@ export const injurySeverities = [
   { value: "moderate", get label() { return L("中くらい"); }, get detail() { return L("練習を数週間休む"); } },
   { value: "severe", get label() { return L("重い"); }, get detail() { return L("1か月以上休む、または手術"); } },
 ] as const;
-export type InjurySeverity = (typeof injurySeverities)[number]["value"];
+type InjurySeverity = (typeof injurySeverities)[number]["value"];
 
 export const injuryPlaces = [
   { value: "tartan", get label() { return L("タータン"); } },
@@ -180,7 +180,7 @@ export const injuryPlaces = [
   { value: "stairs", get label() { return L("階段"); } },
   { value: "weight-room", get label() { return L("ジム"); } },
 ] as const;
-export type InjuryPlace = (typeof injuryPlaces)[number]["value"];
+type InjuryPlace = (typeof injuryPlaces)[number]["value"];
 
 export const injuryActivities = [
   { value: "jog", get label() { return L("ジョグ"); } },
@@ -191,7 +191,7 @@ export const injuryActivities = [
   { value: "weights", get label() { return L("ウエイト"); } },
   { value: "outside", get label() { return L("練習以外"); } },
 ] as const;
-export type InjuryActivity = (typeof injuryActivities)[number]["value"];
+type InjuryActivity = (typeof injuryActivities)[number]["value"];
 
 export const injuryPreChanges = [
   { value: "more-volume", get label() { return L("練習量を増やした"); } },
@@ -535,7 +535,7 @@ export function injuryGroupTitle(part: string) {
   return part === "other" ? L("その他のケガの仲間") : L("{v0}の仲間", { v0: injuryBodyPartLabel(part) });
 }
 
-export type InjuryCount = { code: string; label: string; people: number };
+type InjuryCount = { code: string; label: string; people: number };
 export type InjuryTally = { people: number; items: InjuryCount[] };
 
 export type InjuryPublicGroup = {

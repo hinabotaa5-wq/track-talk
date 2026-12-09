@@ -25,25 +25,19 @@ function setBrowserLanguage(language: unknown, languages?: unknown) {
 describe("t", () => {
   it("ja は日本語を返す", () => {
     expect(t("ja", "nav.home")).toBe("フィード");
-    expect(t("ja", "coach.offers.accept")).toBe("引き受ける");
   });
 
   it("en は英語を返す", () => {
     expect(t("en", "nav.home")).toBe("Feed");
-    expect(t("en", "coach.offers.accept")).toBe("Accept");
   });
 
   it("{name} を置き換える", () => {
-    expect(t("ja", "coach.newOffers", { count: 2, minutes: 30 })).toBe(
-      "新しい依頼が2件あります — あと30分で終了",
-    );
-    expect(t("en", "coach.newOffers", { count: 2, minutes: 30 })).toBe(
-      "2 new request(s) — closing in 30 min",
-    );
+    expect(t("ja", "coach.nextPayout", { month: 12, day: 25 })).toBe("次回12月25日");
+    expect(t("en", "coach.nextPayout", { month: 12, day: 25 })).toBe("Next 12/25");
   });
 
   it("足りない変数は {name} のまま残す", () => {
-    expect(t("en", "coach.newOffers", { count: 1 })).toContain("{minutes}");
+    expect(t("en", "coach.nextPayout", { month: 12 })).toContain("{day}");
   });
 });
 

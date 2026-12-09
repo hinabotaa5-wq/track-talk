@@ -94,7 +94,7 @@ export type MeetThread = {
   competition_id: string;
 };
 
-export type Injury = {
+type Injury = {
   body_part: string;
   body_part_label: string;
   stage?: string;
@@ -102,7 +102,7 @@ export type Injury = {
   updates?: InjuryUpdate[];
 };
 
-export type InjuryUpdate = {
+type InjuryUpdate = {
   id: string;
   stage: string;
   stage_label: string;
@@ -110,12 +110,12 @@ export type InjuryUpdate = {
   created_at: string;
 };
 
-export type RecruitmentPhoto = {
+type RecruitmentPhoto = {
   public_id: string;
   url: string;
 };
 
-export type Recruitment = {
+type Recruitment = {
   prefectures: string[];
   venue: string;
   schedule: string;
@@ -126,7 +126,7 @@ export type Recruitment = {
   photos: RecruitmentPhoto[];
 };
 
-export type PracticeReputationComment = {
+type PracticeReputationComment = {
   id: string;
   score: "good" | "ok" | "bad" | "no_show";
   comment: string;
@@ -145,7 +145,7 @@ export type PracticeAttendance = {
   no_show: number;
 };
 
-export type PracticeApplication = {
+type PracticeApplication = {
   id: string;
   status: "pending" | "accepted" | "declined";
   created_at: string;
@@ -333,12 +333,12 @@ export type ProductReview = {
   usage_label?: string | null;
 };
 
-export type GuardianStatus = "pending" | "consented" | "declined" | "revoked";
+type GuardianStatus = "pending" | "consented" | "declined" | "revoked";
 
-export type GuardianLimitYen = 1000 | 3000 | 5000 | null;
+type GuardianLimitYen = 1000 | 3000 | 5000 | null;
 
 // 本人が自分で払う動画添削・追加相談の月の上限で、保護者が選べる金額。
-export type SelfPayLimitYen = 1500 | 3000 | 5000 | 10000;
+type SelfPayLimitYen = 1500 | 3000 | 5000 | 10000;
 
 export type CoachingGuardian = {
   status: GuardianStatus;
@@ -443,14 +443,14 @@ export type CoachApplication = {
 
 // コーチへの報酬と、月ごとの送金。
 export type CoachPayoutStatus = "pending" | "paid" | "failed";
-export type CoachPayout = {
+type CoachPayout = {
   id: string;
   month: string;
   amount_yen: number;
   status: CoachPayoutStatus;
   paid_at: string | null;
 };
-export type CoachEarning = {
+type CoachEarning = {
   id: string;
   source: "review" | "personal" | "consultation" | "refund_compensation";
   gross_yen: number;
@@ -761,9 +761,9 @@ export type ReviewResponse =
       offer_items?: ReviewResponseItem[];
     };
 
-export type ReviewResponseItem = { title: string; body: string };
+type ReviewResponseItem = { title: string; body: string };
 
-export type ReviewRating = {
+type ReviewRating = {
   stars: number | null;
   helpful: HelpfulAnswer | null;
 };
@@ -781,10 +781,10 @@ export type ReviewCoachOption = {
 
 // プレミアム（本体 #1053 補足）。動画をテーマごとのグループに分けて送る。kind はテーマのテンプレ：レース全体／スタート／後半／練習／その他。
 export type PremiumKind = "race" | "start" | "second_half" | "practice" | "other";
-export type ReviewPlan = "standard" | "premium";
+type ReviewPlan = "standard" | "premium";
 
 // プレミアムの動画1本。レース全体のグループの動画だけタイム・風速・コンディションが入る（未入力は null）。
-export type PremiumVideo = {
+type PremiumVideo = {
   position: number;
   video_url: string | null;
   thumbnail_url: string | null;
@@ -882,7 +882,7 @@ export type ReviewRequest = {
 // 支払い方法。card は Apple Pay・Google Pay を含む（仮押さえして返却で確定）。paypay はその場で払う。
 export type ReviewPayMethod = "card" | "paypay";
 
-export type ReviewPayment = {
+type ReviewPayment = {
   method: ReviewPayMethod;
   amount_yen: number;
   // authorized: 仮押さえ中。captured: 確定。canceled: 取り消し。refunded: 返金。
@@ -944,7 +944,7 @@ export type CoachReviewRequest = Omit<ReviewRequest, "video_url" | "thumbnail_ur
   work_order?: WorkOrder;
 };
 
-export type ReviewOffer = {
+type ReviewOffer = {
   id: string;
   expires_at: string;
   request: CoachReviewRequest;
@@ -1057,7 +1057,7 @@ export type PublicCoach = {
 };
 
 // 返答と一緒に利用者へ見せるコーチのプロフィール。
-export type ReviewCoach = {
+type ReviewCoach = {
   id?: string;
   nickname: string | null;
   photo_url: string;

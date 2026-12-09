@@ -4,7 +4,7 @@ import type { CoachEvent } from "./types";
 // 1ヶ月プランの無料相談。API（support_consult.go）の値と合わせる。
 // 相談はチャットにせず、運営が用意した質問への選択と、必要最小限の記入だけで行う。
 
-export type ReceptionStatus = "open" | "paused";
+type ReceptionStatus = "open" | "paused";
 
 // コーチ一覧・詳細に出す入口。受付中か受付停止中だけ（コーチが手で切り替える）。契約件数・残り枠・満枠は出さない。
 export type PublicSupportConsult = {
@@ -79,26 +79,24 @@ export type Choice = { value: string; label: string };
 // 表示の文言は使うときに引く（英語表示に切り替えても、読み込み時の日本語のまま残らないように。本体 #530）。
 const c = (pairs: [string, string][]): Choice[] => pairs.map(([value, label]) => ({ value, get label() { return L(label); } }));
 
-export const timingHintChoices = c([["within_1m", "1か月以内"], ["1_3m", "1〜3か月先"], ["3_6m", "3〜6か月先"], ["over_6m", "半年より先"]]);
-export const goalChoices = c([["pb", "自己ベストを出す"], ["final", "決勝・上位大会に進む"], ["qualify", "標準記録・参加資格を取る"], ["podium", "入賞・優勝をねらう"], ["experience", "経験を積む・楽しむ"]]);
-export const pbWhenChoices = c([["within_3m", "3か月以内"], ["within_6m", "半年以内"], ["within_1y", "1年以内"], ["older", "それより前"]]);
-export const formChoices = c([["good", "良い"], ["normal", "ふつう"], ["poor", "あまり良くない"]]);
-export const menuByChoices = c([["self", "自分で決めている"], ["coach", "顧問・コーチが決めている"], ["other_person", "その他の人（先輩・家族など）"]]);
-export const practiceDaysChoices = [1, 2, 3, 4, 5, 6, 7];
-export const sessionMinutesChoices: Choice[] = c([["30", "30分"], ["60", "60分"], ["90", "90分"], ["120", "120分"], ["150", "150分以上"]]);
-export const accessChoices = c([["yes", "使える"], ["sometimes", "ときどき使える"], ["no", "使えない"]]);
-export const filmChoices = c([["yes", "撮れる"], ["sometimes", "ときどき撮れる"], ["no", "撮れない"]]);
-export const injuryPartChoices = c([["foot_ankle", "足・足首"], ["lower_leg", "すね・ふくらはぎ"], ["knee", "ひざ"], ["thigh", "もも"], ["hip_groin", "股関節・そけい部"], ["back", "腰・背中"], ["upper_body", "肩・腕"], ["other", "その他"]]);
-export const injuryPastChoices = c([["none", "なし"], ["minor", "軽い怪我があった"], ["major", "大きな怪我があった"]]);
-export const focusChoices = c([["start", "スタート"], ["acceleration", "加速"], ["midrace", "中盤"], ["finish", "後半・フィニッシュ"], ["ground_contact", "接地"], ["arm_swing", "腕振り"], ["posture", "姿勢"], ["pitch_stride", "ピッチとストライド"], ["blocks", "スタートブロック"], ["other", "その他"]]);
-export const videoReplyChoices = c([["none", "いらない"], ["sometimes", "ときどき"], ["often", "こまめに"]]);
-export const startTimingChoices = c([["asap", "できるだけ早く"], ["date", "日付を指定する"]]);
-export const budgetChoices = c([["under_5000", "5,000円未満"], ["5000_10000", "5,000〜10,000円"], ["10000_20000", "10,000〜20,000円"], ["over_20000", "20,000円より上"]]);
+const timingHintChoices = c([["within_1m", "1か月以内"], ["1_3m", "1〜3か月先"], ["3_6m", "3〜6か月先"], ["over_6m", "半年より先"]]);
+const goalChoices = c([["pb", "自己ベストを出す"], ["final", "決勝・上位大会に進む"], ["qualify", "標準記録・参加資格を取る"], ["podium", "入賞・優勝をねらう"], ["experience", "経験を積む・楽しむ"]]);
+const pbWhenChoices = c([["within_3m", "3か月以内"], ["within_6m", "半年以内"], ["within_1y", "1年以内"], ["older", "それより前"]]);
+const formChoices = c([["good", "良い"], ["normal", "ふつう"], ["poor", "あまり良くない"]]);
+const menuByChoices = c([["self", "自分で決めている"], ["coach", "顧問・コーチが決めている"], ["other_person", "その他の人（先輩・家族など）"]]);
+const sessionMinutesChoices: Choice[] = c([["30", "30分"], ["60", "60分"], ["90", "90分"], ["120", "120分"], ["150", "150分以上"]]);
+const accessChoices = c([["yes", "使える"], ["sometimes", "ときどき使える"], ["no", "使えない"]]);
+const filmChoices = c([["yes", "撮れる"], ["sometimes", "ときどき撮れる"], ["no", "撮れない"]]);
+const injuryPartChoices = c([["foot_ankle", "足・足首"], ["lower_leg", "すね・ふくらはぎ"], ["knee", "ひざ"], ["thigh", "もも"], ["hip_groin", "股関節・そけい部"], ["back", "腰・背中"], ["upper_body", "肩・腕"], ["other", "その他"]]);
+const injuryPastChoices = c([["none", "なし"], ["minor", "軽い怪我があった"], ["major", "大きな怪我があった"]]);
+const focusChoices = c([["start", "スタート"], ["acceleration", "加速"], ["midrace", "中盤"], ["finish", "後半・フィニッシュ"], ["ground_contact", "接地"], ["arm_swing", "腕振り"], ["posture", "姿勢"], ["pitch_stride", "ピッチとストライド"], ["blocks", "スタートブロック"], ["other", "その他"]]);
+const videoReplyChoices = c([["none", "いらない"], ["sometimes", "ときどき"], ["often", "こまめに"]]);
+const budgetChoices = c([["under_5000", "5,000円未満"], ["5000_10000", "5,000〜10,000円"], ["10000_20000", "10,000〜20,000円"], ["over_20000", "20,000円より上"]]);
 
-export function choiceLabel(choices: Choice[], value: string | number | null | undefined): string {
+function choiceLabel(choices: Choice[], value: string | number | null | undefined): string {
   return choices.find((x) => x.value === String(value))?.label ?? "";
 }
-export function choiceLabels(choices: Choice[], values: string[]): string {
+function choiceLabels(choices: Choice[], values: string[]): string {
   return values.map((v) => choiceLabel(choices, v)).filter(Boolean).join(L("・"));
 }
 
@@ -214,7 +212,7 @@ export function supportProrationExample(priceYen: number, days: number) {
 
 // 契約が終わったあと、チャットの動画ファイルを消すまでの日数（運営者決定 2026-11-10、本体 #506）。
 // チャット（文章・動画・メニュー）は、契約が終わった時点で見られなくなる。
-export const supportChatVideoRetentionDays = 30;
+const supportChatVideoRetentionDays = 30;
 
 // 提案画面と最終確認画面に出す、途中で終わる場合のお金とチャットの扱い。
 export function supportTermsLines(priceYen: number, days: number): { label: string; text: string }[] {

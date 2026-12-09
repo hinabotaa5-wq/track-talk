@@ -17,7 +17,7 @@ const inflight = new Map<string, Promise<CompetitionList>>();
 let generation = 0;
 
 // month が 0 ならシーズン全体。
-export function competitionCacheKey(prefecture: string, month: number) {
+function competitionCacheKey(prefecture: string, month: number) {
   return `${prefecture}:${month || "season"}`;
 }
 

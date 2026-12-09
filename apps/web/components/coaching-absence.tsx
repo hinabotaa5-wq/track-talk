@@ -37,14 +37,14 @@ export type Absence = {
 type AbsenceList = { absences: Absence[]; eligible: boolean; max_total_days: number };
 
 // "2026-11-20" を日本の日付の表示にする。
-export function absenceDay(day: string): string {
+function absenceDay(day: string): string {
   const [y, m, d] = day.split("-").map(Number);
   if (!y || !m || !d) return day;
   return L("{y}年{m}月{d}日", { y, m, d });
 }
 
 // 契約の終了日（終了の時刻の1秒前の日）の表示。
-export function absenceEndDay(iso: string): string {
+function absenceEndDay(iso: string): string {
   return absenceDay(todayInTokyo(new Date(new Date(iso).getTime() - 1000)));
 }
 
