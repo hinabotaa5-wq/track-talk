@@ -362,6 +362,16 @@ function applySlideViewportHeight(el: HTMLDivElement, heights: readonly (number 
   if (el.style.height !== next) el.style.height = next;
 }
 
+// スライドの左右の透明の余白（本体 #1488）。スライドは隙間なく横に並ぶので、内容が縁に接していると
+// （幅いっぱいの実績リストの左の罫線、流れの枠など）、静止位置のわずかなずれで隣のスライドの縁がスライド領域の端に覗く。
+// ずれは、実機で幅が CSS の小数ピクセルになると、スクロール位置がピクセル単位に丸められて起きる（ズーム表示などで最大 1px 弱）。
+// 各スライドの左右に 2px の余白を置き、領域を同じだけ外へ広げるので、内容の位置と幅は変わらない。
+// 隣の内容は領域の端から 2px 以上離れるため、丸めのずれでは覗かない。スライドの幅は領域の幅のまま（w-full）なので、
+// 位置の算出（scrollLeft / clientWidth）と高さ調整（本体 #1406）はそのまま使える。
+// また、ごく狭い表示幅で内容（長い名前など）がスライドの幅を超えても隣のスライドの側に描かれないよう、横だけ切り取る（縦は切り取らない）。
+export const slideGutterClass = "px-0.5 overflow-x-clip";
+export const slideScrollerGutterClass = "-mx-0.5";
+
 // 矢印・ドット起点のスムーズスクロールが静まったとみなすまでの間隔（ミリ秒）。スクロール中は毎フレーム scroll が来るので、これだけ途切れたら止まったとみなす。
 const slideSettleMs = 150;
 
@@ -508,10 +518,11 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
         aria-label={L("コーチのプロフィール")}
         role="region"
         // 高さを表示中のスライドに合わせたとき、より高い非表示スライドがはみ出したり縦スクロールバーが出たりしないよう、縦は切り取る（本体 #1406）。
-        className="flex snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        // 隣のスライドの縁が覗かないよう、スライドの左右に透明の余白（slideGutterClass）を置き、その分だけ領域を外へ広げる（本体 #1488）。
+        className={`${slideScrollerGutterClass} flex snap-x snap-mandatory items-start overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
       >
         {coaches.map((coach, i) => (
-          <div key={coach.id} ref={(node) => { slideEls.current[i] = node; }} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className="w-full shrink-0 snap-start snap-always space-y-6">
+          <div key={coach.id} ref={(node) => { slideEls.current[i] = node; }} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className={`${slideGutterClass} w-full shrink-0 snap-start snap-always space-y-6`}>
             <CoachPanel coach={coach} headingID={i === 0 ? "featured-about" : `${baseID}-about-${i}`} />
           </div>
         ))}
