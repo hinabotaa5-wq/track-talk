@@ -450,6 +450,7 @@ func (s *Server) alertDispute(ctx context.Context, ev stripe.Event, hold dispute
 	if !d.dueBy.IsZero() {
 		due = d.dueBy.In(jst.Zone).Format(time.RFC3339)
 	}
+	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
 	slog.Error("stripe dispute", "dispute", logval.String(d.ID), "amount", d.Amount, "reason", logval.String(d.Reason), "payment_intent", logval.String(d.PaymentIntent),
 		"evidence_due_by", due, "retention_hold", hold.logValue())
 	body := disputeAlertBody(d.dueBy, hold)

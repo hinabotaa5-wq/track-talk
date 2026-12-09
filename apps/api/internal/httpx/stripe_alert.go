@@ -165,6 +165,7 @@ func (s *Server) alertUnknownRefund(ctx context.Context, n refundNotice, when ti
 	if !s.markSecurityConnectionSeen(key) {
 		return
 	}
+	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
 	slog.Warn("unknown stripe refund", "refund", logval.String(n.RefundID), "payment_intent", logval.String(n.PaymentIntent), "amount", n.Amount)
 	s.alertOps(ctx, "見覚えのない返金がありました",
 		fmt.Sprintf("種類: 返金\nStripe ID: %s\n支払い: %s\n金額: %d円\n日時: %s\nダッシュボード: https://dashboard.stripe.com/payments/%s\n\n心当たりがなければ、Stripe のセキュリティ履歴を確認し、APIキーを入れ替えてください。",
@@ -186,6 +187,7 @@ func (s *Server) alertUnknownTransfer(ctx context.Context, n transferNotice, whe
 	if !s.markSecurityConnectionSeen(key) {
 		return
 	}
+	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
 	slog.Warn("unknown stripe transfer", "transfer", logval.String(n.ID), "amount", n.Amount, "destination", logval.String(n.Destination))
 	s.alertOps(ctx, "見覚えのない送金がありました",
 		fmt.Sprintf("種類: 送金\nStripe ID: %s\n金額: %d円\n日時: %s\nダッシュボード: https://dashboard.stripe.com/connect/transfers/%s\n\n心当たりがなければ、Stripe のセキュリティ履歴を確認し、APIキーを入れ替えてください。",
@@ -219,6 +221,7 @@ func (s *Server) handleStripeMoneyAlert(ctx context.Context, ev stripe.Event) {
 		// アプリは送金を取り消さない。取り消し自体を見覚えのない動きとして知らせる。
 		key := "transfer-reversed:" + n.ID
 		if s.markSecurityConnectionSeen(key) {
+			// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
 			slog.Warn("stripe transfer reversed", "transfer", logval.String(n.ID), "amount", n.Amount)
 			s.alertOps(ctx, "送金が取り消されました",
 				fmt.Sprintf("種類: 送金の取り消し\nStripe ID: %s\n金額: %d円\n日時: %s\nダッシュボード: https://dashboard.stripe.com/connect/transfers/%s",
@@ -244,6 +247,7 @@ func payoutLast4Mismatch(expected, actual string) bool {
 // 設定時は宛先の末尾4桁だけを Stripe から読み、違えば運営へ知らせる。
 // メール本文には末尾4桁も含めず、種類・ID・金額・日時・ダッシュボード URL だけを入れる。
 func (s *Server) checkPayout(ctx context.Context, payoutID string, amount int, when time.Time) bool {
+	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
 	slog.Info("stripe payout", "payout", logval.String(payoutID), "amount", amount)
 	expected := s.cfg.OpsPayoutExpectedLast4
 	if expected == "" {
@@ -262,6 +266,7 @@ func (s *Server) checkPayout(ctx context.Context, payoutID string, amount int, w
 	if !s.markSecurityConnectionSeen(key) {
 		return false
 	}
+	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
 	slog.Warn("stripe payout destination mismatch", "payout", logval.String(payoutID), "amount", amount)
 	return s.alertOps(ctx, "入金先の口座がいつもと違います",
 		fmt.Sprintf("種類: 銀行への入金\nStripe ID: %s\n金額: %d円\n日時: %s\nダッシュボード: https://dashboard.stripe.com/payouts/%s\n\n心当たりがなければ、Stripe のセキュリティ履歴と入金先口座を確認してください。",
