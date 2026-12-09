@@ -2,13 +2,16 @@ package httpx
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/stripe"
 )
 
 // 動画ファイルの保持（運営者決定 2026-11-10、本体 #506）。
@@ -207,4 +210,95 @@ func (s *Server) adminSetRetentionHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	JSON(w, http.StatusOK, map[string]any{"target": req.Target, "id": targetID, "retention_hold_at": holdAt, "videos_purged_at": purgedAt})
+}
+
+// disputeHoldResult は、チャージバックを受けて立てた保全ホールドの結果（本体 #1471）。
+type disputeHoldResult struct {
+	reviews   int   // ホールドを立てた（立っていた）動画添削の依頼
+	contracts int   // 同じく、サポートプランの契約
+	purged    int   // そのうち、動画が既に消えていたもの
+	err       error // 立てられなかった（読めない・DB の失敗）
+}
+
+// message は、運営への通知に足す一文。対象が無い・失敗したときも黙らずに書く。
+func (h disputeHoldResult) message() string {
+	switch {
+	case h.err != nil:
+		return "動画の保全ホールドを立てられませんでした。管理画面から手動で立ててください。"
+	case h.reviews+h.contracts == 0:
+		return "動画の保全ホールドの対象を特定できませんでした。必要なら管理画面から手動で立ててください。"
+	}
+	var parts []string
+	if h.reviews > 0 {
+		parts = append(parts, fmt.Sprintf("動画添削 %d件", h.reviews))
+	}
+	if h.contracts > 0 {
+		parts = append(parts, fmt.Sprintf("サポートプラン %d件", h.contracts))
+	}
+	msg := "動画の保全ホールドを自動で立てました（" + strings.Join(parts, "・") + "）。"
+	if h.purged > 0 {
+		msg += fmt.Sprintf("うち %d件は動画が既に削除されています。", h.purged)
+	}
+	return msg
+}
+
+func (h disputeHoldResult) logValue() string {
+	switch {
+	case h.err != nil:
+		return "failed"
+	case h.reviews+h.contracts == 0:
+		return "no_target"
+	}
+	return fmt.Sprintf("reviews=%d contracts=%d purged=%d", h.reviews, h.contracts, h.purged)
+}
+
+// holdDisputedVideos は、チャージバックを受けた支払いに紐づく依頼・契約に保全ホールドを立てる（本体 #1471）。
+// 管理画面の手動ホールドと同じ列（retention_hold_at）を立てるので、外すのも管理画面の同じ操作。
+// 追加相談の支払いは元の依頼・契約に立てる（追加相談の動画は元のホールドで止まる）。
+// 日次の削除と同じ鍵を取ってから立て、削除と行き違わないようにする。
+func (s *Server) holdDisputedVideos(ctx context.Context, ev stripe.Event) disputeHoldResult {
+	var out disputeHoldResult
+	d := parseDispute(ev)
+	if d.PaymentIntent == "" {
+		return out
+	}
+	err := s.tx(ctx, func(q *db.Queries) error {
+		out = disputeHoldResult{}
+		targets, err := q.ListDisputeRetentionTargets(ctx, d.PaymentIntent)
+		if err != nil {
+			return err
+		}
+		for _, t := range targets {
+			if err := q.LockConsultationRoot(ctx, t.ID); err != nil {
+				return err
+			}
+			var purgedAt *time.Time
+			switch t.Target {
+			case "review":
+				row, err := q.SetReviewRetentionHold(ctx, db.SetReviewRetentionHoldParams{ID: t.ID, Hold: true})
+				if err != nil {
+					return err
+				}
+				purgedAt = row.VideosPurgedAt
+				out.reviews++
+			case "contract":
+				row, err := q.SetContractRetentionHold(ctx, db.SetContractRetentionHoldParams{ID: t.ID, Hold: true})
+				if err != nil {
+					return err
+				}
+				purgedAt = row.VideosPurgedAt
+				out.contracts++
+			}
+			if purgedAt != nil {
+				out.purged++
+			}
+			slog.Info("dispute retention hold", "dispute", d.ID, "target", t.Target, "id", t.ID, "videos_purged", purgedAt != nil)
+		}
+		return nil
+	})
+	if err != nil {
+		slog.Error("dispute retention hold", "dispute", d.ID, "payment_intent", d.PaymentIntent, "err", err)
+		return disputeHoldResult{err: err}
+	}
+	return out
 }
