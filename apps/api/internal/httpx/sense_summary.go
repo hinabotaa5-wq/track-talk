@@ -331,7 +331,8 @@ func senseSummaryPrompt(notes []db.ListSenseNotesBetweenRow) string {
 		if n.Event != nil {
 			event = practiceLabel(*n.Event, "その他")
 		}
-		fmt.Fprintf(&b, "%d/%d(%c) [%s] %s\n", day.Month(), day.Day(), week, event, strings.Join(strings.Fields(n.Body), " "))
+		b.WriteString(claude.EscapeDelimiters(fmt.Sprintf("%d/%d(%c) [%s] %s", day.Month(), day.Day(), week, event, strings.Join(strings.Fields(n.Body), " "))))
+		b.WriteString("\n")
 	}
 	b.WriteString(">>>")
 	return b.String()
