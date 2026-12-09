@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/auth"
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 )
 
 type ctxKey int
@@ -99,6 +100,8 @@ func RequestLog(next http.Handler) http.Handler {
 // logPath は、ログに残すパス。保護者のリンクのトークンは、知っていれば保護者として
 // 同意やメッセージができてしまうので、ログには残さない。
 func logPath(path string) string {
+	// ログに渡す値なので改行を取り除く（本体 #1490）。
+	path = logval.String(path)
 	const prefix = "/v1/guardian/"
 	rest, ok := strings.CutPrefix(path, prefix)
 	if !ok {

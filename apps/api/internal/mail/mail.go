@@ -19,6 +19,8 @@ import (
 	"net/smtp"
 	"strings"
 	"time"
+
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 )
 
 const defaultAPIBase = "https://api.resend.com"
@@ -79,7 +81,7 @@ func (c Client) Send(ctx context.Context, m Message, idempotencyKey string) erro
 		return ErrNotConfigured
 	}
 	if c.DevLog {
-		slog.Info("mail (dev log, not sent)", "to", m.To, "subject", m.Subject, "text", m.Text)
+		slog.Info("mail (dev log, not sent)", "to", logval.String(m.To), "subject", logval.String(m.Subject), "text", m.Text)
 		return nil
 	}
 	if c.useSMTP() {
