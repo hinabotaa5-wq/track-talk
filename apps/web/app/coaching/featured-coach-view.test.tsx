@@ -30,6 +30,7 @@ vi.mock("next/link", () => ({
   },
 }));
 const { FeaturedCoachView, rotateFeaturedCoaches, rotateFeaturedCoachesToSelf, slideViewportHeight } = await import("./featured-coach-view");
+const { pinchViewAt } = await import("@/components/zoomable-image");
 const { ScreenLoader } = await import("@/components/screen-loader");
 const { clearLinkPending } = await import("@/lib/pending-link");
 
@@ -2101,6 +2102,22 @@ it("#1413 T11：写真が1枚だけなら前後ボタンを出さず、カウン
   expect([...(lightbox()?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"))).toEqual(["閉じる"]);
 });
 
+it("本体 #1491 T1：pinchViewAt は中点の下の点を留める x/y を返し、中心でつまむと x/y を変えない", () => {
+  expect(pinchViewAt({ scale: 1, x: 0, y: 0 }, { x: 0, y: 0 }, 3)).toEqual({ scale: 3, x: 0, y: 0 });
+  expect(pinchViewAt({ scale: 1, x: 0, y: 0 }, { x: 40, y: -20 }, 2)).toEqual({ scale: 2, x: -40, y: 20 });
+  // 拡大中（2倍・x=−40）から同じ点でさらに4倍へ：点 p = (40 − (−40)) / 2 = 40、x = 40 − 4×40 = −120。
+  expect(pinchViewAt({ scale: 2, x: -40, y: 20 }, { x: 40, y: -20 }, 4)).toEqual({ scale: 4, x: -120, y: 60 });
+  // 縮小（ピンチイン）でも同じ点が留まる。
+  expect(pinchViewAt({ scale: 4, x: -120, y: 60 }, { x: 40, y: -20 }, 2)).toEqual({ scale: 2, x: -40, y: 20 });
+  // 留まることの確認：画面上の位置 = x + scale·p が focal に一致する。
+  const start = { scale: 1.5, x: 12, y: -7 };
+  const focal = { x: -33, y: 51 };
+  const p = { x: (focal.x - start.x) / start.scale, y: (focal.y - start.y) / start.scale };
+  const next = pinchViewAt(start, focal, 3.2);
+  expect(next.x + next.scale * p.x).toBeCloseTo(focal.x, 10);
+  expect(next.y + next.scale * p.y).toBeCloseTo(focal.y, 10);
+});
+
 const zoomTrack = () => lightbox()!.querySelector<HTMLElement>('[data-testid="coach-photo-lightbox-track"]')!;
 const zoomImage = () => zoomTrack().querySelector<HTMLImageElement>('[aria-hidden="false"] img')!;
 const lightboxButton = (label: string) => lightbox()!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
@@ -2128,6 +2145,23 @@ async function openZoomGallery(extra: Record<string, unknown> = { profile_photo_
   await frames();
   // jsdom は画像のレイアウトを計算しないので、パンのクランプに使う寸法を与える。
   Object.defineProperties(zoomImage(), { clientWidth: { value: 300 }, clientHeight: { value: 200 } });
+  // つまんだ位置の計算（本体 #1491）に使う描画中の矩形。各画像は 300×200 で、レイアウト上の中心は (150, 100)。
+  // ブラウザと同じく transform（translate と中心原点の scale）を反映した矩形を返す。
+  for (const img of zoomTrack().querySelectorAll<HTMLImageElement>("img")) mockZoomRect(img);
+}
+
+function mockZoomRect(img: HTMLImageElement, center = { x: 150, y: 100 }, size = { width: 300, height: 200 }) {
+  img.getBoundingClientRect = () => {
+    const m = /translate\((-?[\d.]+)px(?:, (-?[\d.]+)px)?\) scale\(([\d.]+)\)/.exec(img.style.transform);
+    const x = m ? Number(m[1]) : 0;
+    const y = m?.[2] ? Number(m[2]) : 0;
+    const scale = m ? Number(m[3]) : 1;
+    const width = size.width * scale;
+    const height = size.height * scale;
+    const left = center.x + x - width / 2;
+    const top = center.y + y - height / 2;
+    return { left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) } as DOMRect;
+  };
 }
 
 async function pinchOut() {
@@ -2150,14 +2184,64 @@ it("#1459 Z1：ピンチはスライドの追従を取り消し、表示中の�
   await act(async () => {
     expect(touchLightbox("touchmove", [70, 100], [270, 100]).defaultPrevented).toBe(true);
   });
-  expectZoom(2);
+  // つまんだ中点 (170, 100) は画像の中心 (150, 100) から右に 20px。その点が中点の下に留まるよう左へ寄せる（本体 #1491）。
+  expectZoom(2, -20);
   await act(async () => {
     touchLightbox("touchmove", [0, 100], [600, 100]);
     touchLightbox("touchend");
   });
-  expectZoom(4);
+  expectZoom(4, -60);
   expect(zoomTrack().querySelector<HTMLImageElement>('[aria-hidden="true"] img')!.style.transform).toBe("");
   expect(lightboxCounter()).toBe("1/2");
+});
+
+it("本体 #1491 P1：つまんだ位置を中心に拡大し、その点が指の中点の下に留まる", async () => {
+  await openZoomGallery();
+  // 画像の左上寄り (90, 60)（中心から -60, -40）を中点にして2倍へ。
+  await act(async () => {
+    touchLightbox("touchstart", [70, 60], [110, 60]);
+    touchLightbox("touchmove", [50, 60], [130, 60]);
+  });
+  expectZoom(2, 60, 40);
+  // 中点の下の点（画像の中心から -60, -40）は、画面上で 150 + 60 + 2×(-60) = 90、100 + 40 + 2×(-40) = 60 のまま。
+  const rect = zoomImage().getBoundingClientRect();
+  expect(rect.left + rect.width / 2 + 2 * -60).toBe(90);
+  expect(rect.top + rect.height / 2 + 2 * -40).toBe(60);
+  // 続けて3倍へ。同じ点がまだ中点の下にある。
+  await act(async () => { touchLightbox("touchmove", [30, 60], [150, 60]); });
+  expectZoom(3, 120, 80);
+  await act(async () => { touchLightbox("touchend"); });
+  // 拡大した状態から別の位置でつまみ直しても、そこを中心に拡大する（開始時の x/y を引き継ぐ）。
+  // 中点 (210, 120) の下の点は、画像の中心から ((210 − 150) − 120) / 3 = −20、((120 − 100) − 80) / 3 = −20。
+  // 4倍で x = 60 − 4×(−20) = 140、y = 20 − 4×(−20) = 100。
+  await act(async () => {
+    touchLightbox("touchstart", [180, 120], [240, 120]);
+    touchLightbox("touchmove", [170, 120], [250, 120]);
+    touchLightbox("touchend");
+  });
+  expectZoom(4, 140, 100);
+});
+
+it("本体 #1491 P2：端をつまんで拡大しても、倍率は4倍まで・移動は画像の端が抜けない範囲までに収まる", async () => {
+  await openZoomGallery();
+  // 右下の角 (300, 200) を中心に大きく広げる。計算上は 10倍・x/y は −1350／−900 になるが、4倍・±450／±300 に収まる。
+  await act(async () => {
+    touchLightbox("touchstart", [290, 200], [310, 200]);
+    touchLightbox("touchmove", [200, 200], [400, 200]);
+  });
+  expectZoom(4, -450, -300);
+  // 1倍まで戻すと位置も中央に戻る（従来どおり）。
+  await act(async () => {
+    touchLightbox("touchmove", [295, 200], [305, 200]);
+    touchLightbox("touchend");
+  });
+  expectZoom(1);
+});
+
+it("本体 #1491：画像の中心でつまんだときは、従来どおり位置は動かず倍率だけが変わる", async () => {
+  await openZoomGallery();
+  await pinchOut();
+  expectZoom(2);
 });
 
 it("#1459 Z2：ピンチから1本指に移っても画像は飛ばず、拡大中のドラッグはパンだけを行う", async () => {
