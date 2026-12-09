@@ -128,15 +128,18 @@ func (q *Queries) CountUnusedCoachInvitesWithPhoto(ctx context.Context, photoPub
 const createCoachInvite = `-- name: CreateCoachInvite :one
 INSERT INTO coach_invite_codes (
     code, label, name, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto,
-    photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by
+    photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by,
+    intended_for, expires_at
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6,
     $7, $8, $9, $10,
     $11, $12, $13,
-    $14, $15
+    $14, $15,
+    -- 新規発行の有効期限は発行から180日（本体 #1465）。
+    $16, now() + interval '180 days'
 )
-RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display
+RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display, expires_at, intended_for
 `
 
 type CreateCoachInviteParams struct {
@@ -155,6 +158,7 @@ type CreateCoachInviteParams struct {
 	DesiredStandardPriceYen *int32     `json:"desired_standard_price_yen"`
 	DesiredPremiumPriceYen  *int32     `json:"desired_premium_price_yen"`
 	CreatedBy               *uuid.UUID `json:"created_by"`
+	IntendedFor             string     `json:"intended_for"`
 }
 
 func (q *Queries) CreateCoachInvite(ctx context.Context, arg CreateCoachInviteParams) (CoachInviteCode, error) {
@@ -174,6 +178,7 @@ func (q *Queries) CreateCoachInvite(ctx context.Context, arg CreateCoachInvitePa
 		arg.DesiredStandardPriceYen,
 		arg.DesiredPremiumPriceYen,
 		arg.CreatedBy,
+		arg.IntendedFor,
 	)
 	var i CoachInviteCode
 	err := row.Scan(
@@ -195,6 +200,8 @@ func (q *Queries) CreateCoachInvite(ctx context.Context, arg CreateCoachInvitePa
 		&i.UsedBy,
 		&i.UsedAt,
 		&i.BestRecordDisplay,
+		&i.ExpiresAt,
+		&i.IntendedFor,
 	)
 	return i, err
 }
@@ -213,7 +220,7 @@ func (q *Queries) DeleteUnusedCoachInvite(ctx context.Context, code string) (str
 }
 
 const getCoachInvite = `-- name: GetCoachInvite :one
-SELECT code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display FROM coach_invite_codes
+SELECT code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display, expires_at, intended_for FROM coach_invite_codes
 WHERE code = $1
 `
 
@@ -239,12 +246,14 @@ func (q *Queries) GetCoachInvite(ctx context.Context, code string) (CoachInviteC
 		&i.UsedBy,
 		&i.UsedAt,
 		&i.BestRecordDisplay,
+		&i.ExpiresAt,
+		&i.IntendedFor,
 	)
 	return i, err
 }
 
 const listCoachInvites = `-- name: ListCoachInvites :many
-SELECT code, label, name, country_code, created_at, used_by, used_at
+SELECT code, label, intended_for, name, country_code, created_at, expires_at, used_by, used_at
 FROM coach_invite_codes
 ORDER BY created_at DESC
 `
@@ -252,9 +261,11 @@ ORDER BY created_at DESC
 type ListCoachInvitesRow struct {
 	Code        string     `json:"code"`
 	Label       string     `json:"label"`
+	IntendedFor string     `json:"intended_for"`
 	Name        string     `json:"name"`
 	CountryCode string     `json:"country_code"`
 	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
 	UsedBy      *uuid.UUID `json:"used_by"`
 	UsedAt      *time.Time `json:"used_at"`
 }
@@ -271,9 +282,11 @@ func (q *Queries) ListCoachInvites(ctx context.Context) ([]ListCoachInvitesRow, 
 		if err := rows.Scan(
 			&i.Code,
 			&i.Label,
+			&i.IntendedFor,
 			&i.Name,
 			&i.CountryCode,
 			&i.CreatedAt,
+			&i.ExpiresAt,
 			&i.UsedBy,
 			&i.UsedAt,
 		); err != nil {
@@ -290,8 +303,8 @@ func (q *Queries) ListCoachInvites(ctx context.Context) ([]ListCoachInvitesRow, 
 const useCoachInvite = `-- name: UseCoachInvite :one
 UPDATE coach_invite_codes
 SET used_by = $1, used_at = now()
-WHERE code = $2 AND used_at IS NULL
-RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display
+WHERE code = $2 AND used_at IS NULL AND expires_at > now()
+RETURNING code, label, name, events, best_record, achievements, years, sns_urls, hitokoto, photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by, created_at, used_by, used_at, best_record_display, expires_at, intended_for
 `
 
 type UseCoachInviteParams struct {
@@ -299,6 +312,7 @@ type UseCoachInviteParams struct {
 	Code   string     `json:"code"`
 }
 
+// 期限切れのコードは使えない（本体 #1465）。行が返らなければ、呼び出し側が GetCoachInvite で期限切れかを見分ける。
 func (q *Queries) UseCoachInvite(ctx context.Context, arg UseCoachInviteParams) (CoachInviteCode, error) {
 	row := q.db.QueryRow(ctx, useCoachInvite, arg.UsedBy, arg.Code)
 	var i CoachInviteCode
@@ -321,6 +335,8 @@ func (q *Queries) UseCoachInvite(ctx context.Context, arg UseCoachInviteParams) 
 		&i.UsedBy,
 		&i.UsedAt,
 		&i.BestRecordDisplay,
+		&i.ExpiresAt,
+		&i.IntendedFor,
 	)
 	return i, err
 }

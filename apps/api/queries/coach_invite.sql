@@ -1,18 +1,21 @@
 -- name: CreateCoachInvite :one
 INSERT INTO coach_invite_codes (
     code, label, name, events, best_record, best_record_display, achievements, years, sns_urls, hitokoto,
-    photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by
+    photo_public_id, country_code, desired_standard_price_yen, desired_premium_price_yen, created_by,
+    intended_for, expires_at
 ) VALUES (
     sqlc.arg(code), sqlc.arg(label), sqlc.arg(name), sqlc.arg(events), sqlc.arg(best_record),
     sqlc.arg(best_record_display),
     sqlc.arg(achievements), sqlc.arg(years), sqlc.arg(sns_urls), sqlc.arg(hitokoto),
     sqlc.arg(photo_public_id), sqlc.arg(country_code), sqlc.narg(desired_standard_price_yen),
-    sqlc.narg(desired_premium_price_yen), sqlc.narg(created_by)
+    sqlc.narg(desired_premium_price_yen), sqlc.narg(created_by),
+    -- 新規発行の有効期限は発行から180日（本体 #1465）。
+    sqlc.arg(intended_for), now() + interval '180 days'
 )
 RETURNING *;
 
 -- name: ListCoachInvites :many
-SELECT code, label, name, country_code, created_at, used_by, used_at
+SELECT code, label, intended_for, name, country_code, created_at, expires_at, used_by, used_at
 FROM coach_invite_codes
 ORDER BY created_at DESC;
 
@@ -26,9 +29,10 @@ SELECT * FROM coach_invite_codes
 WHERE code = $1;
 
 -- name: UseCoachInvite :one
+-- 期限切れのコードは使えない（本体 #1465）。行が返らなければ、呼び出し側が GetCoachInvite で期限切れかを見分ける。
 UPDATE coach_invite_codes
 SET used_by = sqlc.arg(used_by), used_at = now()
-WHERE code = sqlc.arg(code) AND used_at IS NULL
+WHERE code = sqlc.arg(code) AND used_at IS NULL AND expires_at > now()
 RETURNING *;
 
 -- name: AcceptCoachInvite :one

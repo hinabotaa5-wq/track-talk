@@ -132,6 +132,8 @@ type CoachInviteCode struct {
 	UsedBy                  *uuid.UUID `json:"used_by"`
 	UsedAt                  *time.Time `json:"used_at"`
 	BestRecordDisplay       string     `json:"best_record_display"`
+	ExpiresAt               time.Time  `json:"expires_at"`
+	IntendedFor             string     `json:"intended_for"`
 }
 
 type CoachLegalIdentity struct {

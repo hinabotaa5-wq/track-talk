@@ -3154,6 +3154,16 @@ export const en: Readonly<Record<string, string>> = {
   "発行 {v0}": "Issued {v0}",
   "使用済み {v0}": "Used {v0}",
   "未使用": "Unused",
+  // 招待コードの有効期限・渡す相手・使用時の通知（本体 #1465）。
+  "渡す相手（任意）": "Recipient (optional)",
+  "誰に・どの方法で渡すかを記録します。使われたときの運営への通知に載ります。本人確認には使いません。": "Record who you're giving the code to and how. It appears in the operator notice when the code is used. It isn't used for identity checks.",
+  "メモ：{v0}": "Note: {v0}",
+  "渡す相手：{v0}": "Recipient: {v0}",
+  "記録なし": "Not recorded",
+  "期限 {v0}": "Expires {v0}",
+  "渡す相手のメモは200文字以内で入力してください": "Keep the recipient note to 200 characters or fewer",
+  "この招待コードは有効期限が切れています。運営に新しいコードを依頼してください": "This invite code has expired. Ask the operator for a new code.",
+  "招待コードの入力に続けて失敗したため、しばらく時間をおいてからお試しください": "Too many failed invite code attempts. Please wait a while and try again.",
   // 特集ページの証拠リンク・写真列とコーチの写真編集（本体 #1413）。
   "{v0}の公式記録の証拠画像": "Official record of {v0} (proof image)",
   "{v0}の写真{v1}": "Photo {v1} of {v0}",

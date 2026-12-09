@@ -40,10 +40,10 @@ async function fillRequired(withPhoto: boolean) {
   const form = container.querySelector("form")!;
   const inputs = [...form.querySelectorAll("input")];
   const areas = [...form.querySelectorAll("textarea")];
-  await type(inputs[1], "新規コーチ");
+  await type(inputs[2], "新規コーチ");
   const eventButton = [...form.querySelectorAll("button")].find((b) => b.textContent === "100m")!;
   await act(async () => eventButton.click());
-  await type(inputs[2], "100m 10秒00");
+  await type(inputs[3], "100m 10秒00");
   await type(areas[0], "全国大会の実績");
   await type(areas[1], "https://example.com/coach");
   if (withPhoto) {
@@ -231,4 +231,40 @@ it("発行済みコードの行は glass カードで、削除は danger の But
   expect(remove.className).toContain("rounded-full");
   expect(remove.className).not.toContain("underline");
   expect(remove.getAttribute("type")).toBe("button");
+});
+
+// ---- 本体 #1465：渡す相手のメモと有効期限（テスト項目 T8）----
+it("渡す相手を入力して発行すると intended_for を送る", async () => {
+  await render();
+  await fillRequired(true);
+  const intended = container.querySelector<HTMLInputElement>('[data-testid="invite-intended-for"]')!;
+  expect(intended.maxLength).toBe(200);
+  await type(intended, "山田さん（Instagram DM）");
+  await submit();
+  await act(async () => { await Promise.resolve(); });
+  const post = apiFetch.mock.calls.find(([path, options]) => path === "/v1/admin/coaching/invite-codes" && options?.method === "POST");
+  expect(JSON.parse(post![1].body)).toMatchObject({ intended_for: "山田さん（Instagram DM）", name: "新規コーチ" });
+});
+
+it("一覧で渡す相手・メモ・期限が見られ、未使用で期限を過ぎたコードは期限切れと出る", async () => {
+  const future = new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString();
+  const past = new Date(Date.now() - 1000).toISOString();
+  apiFetch.mockImplementation((path: string) => {
+    if (path === "/v1/admin/coaching/invite-codes") return Promise.resolve({ invites: [
+      { ...existing, code: "LIVECD01", label: "海外勧誘", intended_for: "Elliot 本人（メール）", expires_at: future },
+      { ...existing, code: "OLDCD001", intended_for: "", expires_at: past },
+      { ...existing, code: "USEDCD01", expires_at: past, used_by: "u", used_at: "2026-12-02T00:00:00Z" },
+    ] });
+    return Promise.resolve({});
+  });
+  await render();
+  const rows = [...container.querySelectorAll("li")];
+  expect(rows[0].textContent).toContain("メモ：海外勧誘");
+  expect(rows[0].textContent).toContain("渡す相手：Elliot 本人（メール）");
+  expect(rows[0].textContent).toContain("未使用");
+  expect(rows[0].textContent).toContain("期限 ");
+  expect(rows[1].textContent).toContain("渡す相手：記録なし");
+  expect(rows[1].textContent).toContain("期限切れ");
+  expect(rows[2].textContent).toContain("使用済み");
+  expect(rows[2].textContent).not.toContain("期限切れ");
 });

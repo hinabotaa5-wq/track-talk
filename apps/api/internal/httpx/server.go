@@ -47,6 +47,8 @@ type Server struct {
 	securitySeen map[string]bool
 	// stripeReconciledDay は、Stripe の日次照合を最後に走らせた日（1日1回にするため）。
 	stripeReconciledDay string
+	// inviteFails は、招待コード入力の連続失敗の記録（本体 #1465）。ゼロ値のまま使える。
+	inviteFails coachInviteFailureLimiter
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
