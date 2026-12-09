@@ -110,6 +110,23 @@ func TestReviewFeedback(t *testing.T) {
 		t.Fatalf("saved invalid: %d", n)
 	}
 
+	// 本体 #1483 T1: URL・@ID・メール・電話番号を含む感想は、ほかの欄と同じ 422 と文言で止まり、保存されない。
+	for _, bad := range []string{
+		"ありがとうございました https://example.com",
+		"続きは @trackcoach_01 まで",
+		"連絡は coach@example.com へ",
+		"090-1234-5678 に電話ください",
+		"ありがとうございました。www.example.jp も見ます",
+	} {
+		rec := doJSON(t, h, http.MethodPost, url, tu, map[string]any{"body": bad})
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"validation_error"`) || !strings.Contains(rec.Body.String(), "連絡先らしきものは書けません") || !strings.Contains(rec.Body.String(), `"body"`) {
+			t.Fatalf("contact body %q: %d %s", bad, rec.Code, rec.Body.String())
+		}
+	}
+	if n := feedbackCount(t, id); n != 0 {
+		t.Fatalf("saved contact feedback: %d", n)
+	}
+
 	// A1: 返却済みの自分の依頼に送れて、表示開始は送信の7日後。担当コーチはサーバ側で決まる。
 	before := time.Now()
 	rec := doJSON(t, h, http.MethodPost, url, tu, map[string]any{"body": "  " + text + "  "})

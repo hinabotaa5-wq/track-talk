@@ -54,6 +54,11 @@ func (s *Server) submitReviewFeedback(w http.ResponseWriter, r *http.Request) {
 		}})
 		return
 	}
+	// 感想はコーチに届くので、ほかの書き込み欄と同じ連絡先ガードをかける（本体 #1483）。
+	if looksLikeContact(body) {
+		FieldError(w, map[string]string{"body": "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"})
+		return
+	}
 	if rr.Status != "returned" && rr.Status != "clarifying" {
 		Error(w, http.StatusConflict, "conflict", "返答が届いてから感想を送れます")
 		return

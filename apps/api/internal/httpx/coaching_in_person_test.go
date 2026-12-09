@@ -216,3 +216,41 @@ func TestInPersonGuardianConfirmsForMinor(t *testing.T) {
 		t.Fatal(r.Body.String())
 	}
 }
+
+// 本体 #1483 T3: 会場名・地域・集合方法に連絡先を書くと、ほかの欄と同じ 422 と文言で止まり、候補は作られない。
+// 連絡先を含まない通常の文は従来どおり登録できる。
+func TestInPersonSessionContactGuard(t *testing.T) {
+	h := setup(t)
+	coach, plan := inPersonPlan(t, h)
+	_, owner := demoUser(t, h, time.Date(1995, 1, 1, 0, 0, 0, 0, time.UTC))
+	root := applyInPerson(t, h, owner, coach, plan)
+	at := time.Now().Add(time.Hour).Format(time.RFC3339Nano)
+	base := func() map[string]any {
+		return map[string]any{"request_key": uuid.NewString(), "starts_at": at, "venue_name": "国立競技場", "venue_area": "東京都", "meeting_note": "正門前に集合", "participants": 1}
+	}
+	for _, c := range []struct{ field, value string }{
+		{"meeting_note", "着いたら LINE ID: coach_tokyo に連絡ください"},
+		{"meeting_note", "地図は https://maps.example.com/x を見てください"},
+		{"meeting_note", "当日は 090-1234-5678 に電話してください"},
+		{"meeting_note", "質問は @trackcoach_01 へ"},
+		{"venue_name", "国立競技場（予約は coach@example.com）"},
+		{"venue_area", "東京都 www.example.jp"},
+	} {
+		body := base()
+		body[c.field] = c.value
+		r := doJSON(t, h, "POST", "/v1/coaching/contracts/"+root+"/in-person", coach, body)
+		if r.Code != http.StatusUnprocessableEntity || !strings.Contains(r.Body.String(), `"validation_error"`) || !strings.Contains(r.Body.String(), "連絡先らしきものは書けません") || !strings.Contains(r.Body.String(), `"`+c.field+`"`) {
+			t.Fatalf("%s=%q: %d %s", c.field, c.value, r.Code, r.Body.String())
+		}
+	}
+	if n := scalar(t, `SELECT count(*) FROM coaching_in_person_sessions WHERE contract_id = $1`, root); n != 0 {
+		t.Fatalf("contact session saved: %d", n)
+	}
+	r := doJSON(t, h, "POST", "/v1/coaching/contracts/"+root+"/in-person", coach, base())
+	if r.Code != 200 {
+		t.Fatalf("plain session %d %s", r.Code, r.Body.String())
+	}
+	if r := doJSON(t, h, "GET", "/v1/coaching/contracts/"+root+"/in-person", owner, nil); r.Code != 200 || !strings.Contains(r.Body.String(), "正門前に集合") {
+		t.Fatalf("owner view %d %s", r.Code, r.Body.String())
+	}
+}

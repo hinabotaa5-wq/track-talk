@@ -83,6 +83,17 @@ func (s *Server) createInPersonSession(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"venue_name": "日時・地域・会場を入力してください"})
 		return
 	}
+	// 会場名・地域・集合方法は相手に届くので、ほかの書き込み欄と同じ連絡先ガードをかける（本体 #1483）。
+	contactFields := map[string]string{}
+	for key, text := range map[string]string{"venue_name": req.VenueName, "venue_area": req.VenueArea, "meeting_note": req.MeetingNote} {
+		if looksLikeContact(text) {
+			contactFields[key] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
+		}
+	}
+	if len(contactFields) > 0 {
+		FieldError(w, contactFields)
+		return
+	}
 	var sess db.CoachingInPersonSession
 	err := s.tx(r.Context(), func(q *db.Queries) error {
 		if err := q.LockCallCalendar(r.Context()); err != nil {

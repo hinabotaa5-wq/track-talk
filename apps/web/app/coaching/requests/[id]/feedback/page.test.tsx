@@ -78,6 +78,15 @@ it.each([new Error("network"), new ApiRequestError(500, "送信エラー")])("B2
   expect(container.textContent).toContain(error instanceof ApiRequestError ? error.message : "送信に失敗しました");
   expect(send().disabled).toBe(false);
 });
+it("B2: 連絡先で止められたときは欄の理由を出し、フォームを残す（本体 #1483）", async () => {
+  const reason = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません";
+  await render(); await input("続きは @trackcoach_01 まで"); apiFetch.mockRejectedValueOnce(new ApiRequestError(422, { error: { code: "validation_error", message: "入力内容を確認してください", fields: { body: reason } } }));
+  await act(async () => send().click());
+  expect(textarea()?.value).toBe("続きは @trackcoach_01 まで");
+  expect(container.textContent).toContain(reason);
+  expect(container.textContent).not.toContain("入力内容を確認してください");
+  expect(send().disabled).toBe(false);
+});
 it.each([
   { feedback_submitted: true }, { response: null },
   ...["awaiting_payment", "queued", "offered", "in_review", "needs_info", "expired"].map(status => ({ status })),

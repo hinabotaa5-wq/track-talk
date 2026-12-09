@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
 import { Button } from "@/components/ui/button";
-import { apiFetch, ApiRequestError } from "@/lib/api";
+import { apiErrorText, apiFetch } from "@/lib/api";
 import { L } from "@/lib/i18n";
 import type { ReviewRequest } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -27,7 +27,8 @@ function FeedbackForm({ request, token, onSubmitted }: { request: ReviewRequest;
       await apiFetch(`/v1/coaching/requests/${request.id}/feedback`, { method: "POST", token, body: JSON.stringify({ body: trimmed }) });
       onSubmitted();
     } catch (err) {
-      setError(err instanceof ApiRequestError ? err.message : L("送信に失敗しました"));
+      // 欄ごとの理由（連絡先らしきもの・文字数など）があればそれを出す（本体 #1483）。
+      setError(apiErrorText(err, L("送信に失敗しました")));
     } finally {
       release();
     }
