@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
 )
@@ -71,13 +72,13 @@ Rules:
 nickname:
 <<<
 `)
-	b.WriteString(c.Nickname)
+	b.WriteString(claude.EscapeDelimiters(c.Nickname))
 	b.WriteString("\n>>>\nhitokoto:\n<<<\n")
-	b.WriteString(c.Hitokoto)
+	b.WriteString(claude.EscapeDelimiters(c.Hitokoto))
 	b.WriteString("\n>>>\nachievements:\n<<<\n")
-	b.WriteString(c.Achievements)
+	b.WriteString(claude.EscapeDelimiters(c.Achievements))
 	b.WriteString("\n>>>\nbest_record:\n<<<\n")
-	b.WriteString(c.BestRecord)
+	b.WriteString(claude.EscapeDelimiters(c.BestRecord))
 	b.WriteString("\n>>>")
 	return b.String()
 }

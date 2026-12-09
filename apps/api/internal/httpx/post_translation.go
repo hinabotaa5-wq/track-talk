@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
 )
@@ -54,7 +55,7 @@ Rules:
 
 title:
 <<<
-` + title + "\n>>>\nbody:\n<<<\n" + body + "\n>>>"
+` + claude.EscapeDelimiters(title) + "\n>>>\nbody:\n<<<\n" + claude.EscapeDelimiters(body) + "\n>>>"
 }
 
 func parsePostTranslation(raw string) (postTranslationContent, error) {
