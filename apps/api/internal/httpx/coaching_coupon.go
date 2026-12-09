@@ -15,7 +15,8 @@ import (
 // 1回の申込に使えるのは1枚まで、チケットとの併用はできない。依頼が不成立で終わったら、
 // チケットと同じ時点・条件（settleReviewTickets の戻し）で未使用に戻す。
 
-// referralCouponYen は、紹介特典のクーポンの額面。DB の coaching_grant_referral（000222）と揃える。
+// referralCouponYen は、紹介特典のクーポンの額面。DB の coaching_grant_referral（000222）と揃える
+// （一致は TestReferralCouponFaceMatchesGrantFunction が migration 適用後の関数本体と照合する。本体 #1468）。
 // 出し直し（reissueExpiredCoupon）と未使用への戻し（releaseReviewCoupon）もこの額面に揃える（本体 #1453）。
 const referralCouponYen int32 = 2000
 
