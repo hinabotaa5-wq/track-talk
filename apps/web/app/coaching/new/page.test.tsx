@@ -147,7 +147,7 @@ it("デモの招待コード画面には販売者の表記とリンクを出さ�
   expect(container.querySelector("h1")).toBeNull();
   expect(container.textContent).not.toContain("フォーム添削や競技に関する悩み");
   expect(container.textContent).not.toContain("コーチを選んで、動画を送ります");
-  expect(container.textContent).toContain("スタンダードは準備中です");
+  expect(container.textContent).toContain("この環境では支払いを受け付けていません");
   expect(container.querySelector('input[aria-label="招待コード"]')).not.toBeNull();
   expect(container.querySelector('button[type="submit"]')?.textContent).toBe("デモに参加する");
   expect(container.textContent).not.toContain("販売者:");
@@ -228,7 +228,7 @@ it("支払いのある環境では、招待コードなしで申込みの画面�
   await render();
   expect(container.querySelector("form")).not.toBeNull();
   expect(container.querySelector('input[aria-label="招待コード"]')).toBeNull();
-  expect(container.textContent).not.toContain("スタンダードは準備中です");
+  expect(container.textContent).not.toContain("この環境では支払いを受け付けていません");
 });
 
 it("チケットがなければ、販売終了後はお支払い方法にチケットの購入の入口を出さない（本体 #1031 S3）", async () => {

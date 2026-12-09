@@ -24,7 +24,7 @@ export function CoachingGate({
     <div className="mx-auto max-w-md space-y-6">
       <div className="space-y-3">
         <h1 className="text-2xl font-bold">{L("ただいま準備中です")}</h1>
-        <p className="text-sm leading-relaxed text-slate-200">{L("スタンダードと継続プランは準備中です。いまは指導の申込み・チケットの購入を受け付けていません。コーチの登録は招待制です。")}</p>
+        <p className="text-sm leading-relaxed text-slate-200">{L("この画面は、いまは使えません。継続プランは提供していません。チケットの販売は終了しました。コーチの登録は招待制です。")}</p>
         {startNotice && <p className="text-sm leading-relaxed text-slate-200">{startNotice}</p>}
       </div>
       <CoachInviteLink />

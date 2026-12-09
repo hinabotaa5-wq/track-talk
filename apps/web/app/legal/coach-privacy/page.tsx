@@ -79,7 +79,7 @@ export default function CoachPrivacyPage() {
           <li>Cloudinary (United States; stored in the United States, delivered through a CDN): photos and videos.</li>
           <li>Netlify (United States; CDN): hosting of the web app.</li>
           <li>Google (United States; API processed in Japan): API hosting on Google Cloud and Google sign-in.</li>
-          <li>Anthropic (United States): translation of messages between you and athletes.</li>
+          <li>Anthropic (United States): translation of messages between you and athletes, and translation of coach profiles for display in English. For the profile translation, when a coach is approved and when a coach changes their profile after approval, we send the coach&apos;s name, profile comment, achievements and coaching experience, and records. Anthropic does not use the content we send to train its AI models.</li>
           <li>Wise Payments Japan (Japan): sending your fees.</li>
           <li>Google, Mozilla, Apple and Microsoft (United States): delivering notifications to devices where you turned them on.</li>
         </ul>
