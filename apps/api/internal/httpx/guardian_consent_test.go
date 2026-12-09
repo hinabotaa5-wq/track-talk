@@ -85,3 +85,27 @@ func TestGuardianConsentLinkIsSingleUseAndExpires(t *testing.T) {
 		t.Fatalf("expired manage link %d", rec.Code)
 	}
 }
+
+// 保護者トークンの URL への GET の回数制限（監査 S9-02）は、使えないトークンへの今までの応答を変えず、
+// 閾値を超えたときだけ 429 にする。ほかの公開 GET は数えない。
+func TestGuardianPublicGetRateLimit(t *testing.T) {
+	h := setup(t)
+	const gone = `{"error":{"code":"not_found","message":"このリンクは使えません。お子さんに頼んで、新しいリンクをメールで送ってもらってください"}}`
+	for i := 0; i < 60; i++ {
+		path := "/v1/guardian/" + strings.Repeat("A", 43)
+		if i%2 == 1 {
+			path = "/v1/guardian/short/contracts"
+		}
+		rec := doJSON(t, h, "GET", path, "", nil)
+		if rec.Code != 404 || strings.TrimSpace(rec.Body.String()) != gone {
+			t.Fatalf("read %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+	}
+	rec := doJSON(t, h, "GET", "/v1/guardian/"+strings.Repeat("A", 43), "", nil)
+	if rec.Code != 429 || !strings.Contains(rec.Body.String(), `"code":"rate_limited"`) {
+		t.Fatalf("over limit %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, "GET", "/health", "", nil); rec.Code != 200 {
+		t.Fatalf("health %d", rec.Code)
+	}
+}
