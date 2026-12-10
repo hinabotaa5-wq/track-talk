@@ -69,10 +69,12 @@ it("フォームから発行でき、一覧に未使用として出る", async (
   expect(container.textContent).toContain("NEWCD123");
 });
 
-it("写真未選択では発行できない", async () => {
+it("写真未選択でも送信でき、顔写真のエラーを表示する", async () => {
   await render();
   await fillRequired(false);
-  await submit();
+  const issueButton = [...container.querySelectorAll("button")].find((button) => button.textContent === "招待コードを発行する")!;
+  expect(issueButton.disabled).toBe(false);
+  await act(async () => issueButton.click());
   expect(container.textContent).toContain("顔写真を選んでください");
   expect(apiFetch.mock.calls.some(([path, options]) => path === "/v1/admin/coaching/invite-codes" && options?.method === "POST")).toBe(false);
 });
