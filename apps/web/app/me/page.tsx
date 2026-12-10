@@ -137,9 +137,9 @@ export default function MePage() {
                   </span>
                   <span className="flex-1">
                     <span className="block">{L("通知設定")}</span>
-                    <span className="text-xs text-slate-300">
-                      {status === "denied" ? L("通知がオフになっています") : L("通知を受け取る")}
-                    </span>
+                    {status === "denied" ? (
+                      <span className="text-xs text-slate-300">{L("通知がオフになっています")}</span>
+                    ) : null}
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden />
                 </button>
