@@ -310,10 +310,11 @@ it("第6条の料金と追加質問は国内コーチに適用し、海外単発
   expect(six).toContain("スタンダードの追加質問は、販売を終了しました。");
 });
 
-it("第11条：感覚メモは本人だけに表示し、継続プラン共有の例外文は置かない（#1516、旧 #878 の前提消滅）", () => {
+it("第11条：感覚メモは本人だけに表示し、ケガは閉鎖中は表示しない（#1563）", () => {
   const text = article(11);
-  // （a）従来文はそのまま。
-  expect(text).toContain("感覚メモと競技会の記録の内容は本人だけに、ケガのグループの投稿はその参加者に表示します。");
+  // （a）ケガの閉鎖を明記する。
+  expect(text).toContain("感覚メモと競技会の記録の内容は本人だけに表示します。");
+  expect(text).toContain("ケガのグループの投稿は、機能を閉鎖している間は表示しません。");
   // （b）例外文は第11条にもページ全体にも含まれない（継続プランは提供終了し、契約も存在しない）。
   const exception = "ただし、継続プランの契約期間中は、選手が共有をやめていない感覚メモを担当コーチが見ることができます。";
   expect(text).not.toContain(exception);
@@ -339,8 +340,8 @@ it("第7条第7項：単発の返金時の報酬の扱いに、運営者の帰�
 
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月10日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-10b");
+  expect(html).toContain("最終更新日: 2026年12月11日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-11");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -450,7 +451,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-10b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-11");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。

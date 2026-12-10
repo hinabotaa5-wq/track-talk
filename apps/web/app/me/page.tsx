@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { AtSign, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, LayoutGrid, LogOut, Mail, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase";
-import { coachingEnabled } from "@/lib/features";
+import { coachingEnabled, injuryEnabled } from "@/lib/features";
 import { preloadFeaturedCoachDetails } from "@/lib/featured-coaches";
 import { useActionLock } from "@/lib/use-action-lock";
 import { signOutOnThisDevice } from "@/lib/sign-out";
@@ -119,7 +119,7 @@ export default function MePage() {
             <span className="sr-only">{L("プロフィールを確認中")}</span>
           </div>
         ) : null}
-        {accountLinks.map((item) => (
+        {accountLinks.filter((item) => injuryEnabled || item.href !== "/me/injury").map((item) => (
           <MenuLink key={item.href} {...item} />
         ))}
         {token && userId ? (

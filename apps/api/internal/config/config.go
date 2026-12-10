@@ -45,6 +45,9 @@ type Config struct {
 	// プッシュ通知・添削動画・パーソナル指導・コーチの報酬）を 404 にする。
 	// 提供を始めるまで本番では立てない。
 	CoachingEnabled bool
+	// InjuryEnabled が false の間は、ケガタブ・グループ・集計・履歴・経過報告の API を 404 にする。
+	// 既存データと管理用の非表示・通報・退会はこのフラグの対象外。既定は停止。
+	InjuryEnabled bool
 	// CoachingNewAcceptance が false の間は、新しい申し込み・購入だけを止める。
 	// 既存の契約・会話・決済の処理は CoachingEnabled の側で続ける。
 	CoachingNewAcceptance bool
@@ -181,6 +184,7 @@ func Load() (Config, error) {
 		VAPIDPrivateKey:                  os.Getenv("VAPID_PRIVATE_KEY"),
 		VAPIDSubject:                     os.Getenv("VAPID_SUBJECT"),
 		CoachingEnabled:                  enabled(os.Getenv("COACHING_ENABLED")),
+		InjuryEnabled:                    enabled(os.Getenv("INJURY_ENABLED")),
 		CoachingNewAcceptance:            enabled(os.Getenv("COACHING_NEW_ACCEPTANCE_ENABLED")),
 		CoachingMessaging:                enabled(os.Getenv("COACHING_MESSAGING_ENABLED")),
 		CoachingConsultation:             enabled(os.Getenv("COACHING_CONSULTATION_ENABLED")),

@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const flags = vi.hoisted(() => ({ injuryEnabled: false }));
+vi.mock("@/lib/features", () => ({ get injuryEnabled() { return flags.injuryEnabled; } }));
 import { activeMainTab, headerBackFallback, isCoachChildPage, hasBackOnlyHeader, hidesHeader, mainTabs, mainTabHref, showsBackButton, showsHeaderAccountActions } from "./bottom-nav";
 
 describe("mainTabHref", () => {
@@ -16,9 +19,17 @@ describe("mainTabHref", () => {
   it("URLだけで所属を判断できない詳細や対象外のパスは、従来どおり所属なし（#1028）", () => {
     for (const path of ["/posts/post-1", "/referral/x", "/referrals", "/login", "/me/profile", "/admin"]) expect(activeMainTab(path), path).toBe("");
   });
-  it("下のメニューは コーチ→メモ→大会→ケガ の順（フィードは当面閉じる #1008）", () => {
-    expect(mainTabs.map((tab) => tab.label)).toEqual(["コーチ", "メモ", "大会", "ケガ"]);
-    expect(mainTabs.map((tab) => tab.id)).toEqual(["coaching", "memo", "competitions", "injury"]);
+  it("下のメニューは コーチ→メモ→大会 の順（ケガは閉鎖中）", () => {
+    expect(mainTabs.map((tab) => tab.label)).toEqual(["コーチ", "メモ", "大会"]);
+    expect(mainTabs.map((tab) => tab.id)).toEqual(["coaching", "memo", "competitions"]);
+  });
+
+  it("ケガフラグが有効なら4件に戻る", async () => {
+    flags.injuryEnabled = true;
+    vi.resetModules();
+    const enabled = await import("./bottom-nav");
+    expect(enabled.mainTabs.map((tab) => tab.id)).toEqual(["coaching", "memo", "competitions", "injury"]);
+    flags.injuryEnabled = false;
   });
 
   it("ログインしていなくても、マイページ以外のタブはそのまま開ける", () => {
@@ -26,7 +37,7 @@ describe("mainTabHref", () => {
     expect(mainTabHref("memo", false)).toBe("/memo");
     expect(mainTabHref("competitions", false)).toBe("/competitions");
     expect(mainTabHref("coaching", false)).toBe("/coaching");
-    expect(mainTabHref("injury", false)).toBe("/injury");
+    expect(mainTabHref("injury", false)).toBe("/");
   });
 
   it("マイページは、ログインしていなければログイン画面に向ける", () => {
@@ -141,7 +152,7 @@ describe("下部タブの位置（本体 #1506）", () => {
   });
   it("合計高さの前提（スペーサー・ul・リンクの h-14）は変えない（T4）", () => {
     expect(source).toContain('<div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />');
-    expect(source).toContain('<ul className="mx-auto grid h-14 max-w-5xl grid-cols-4">');
+    expect(source).toContain('mainTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"');
     expect(source).toContain("flex h-14 min-h-11 flex-col items-center justify-center gap-0.5 text-xs");
   });
 });

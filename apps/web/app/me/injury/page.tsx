@@ -15,6 +15,7 @@ import { formatDateTime } from "@/lib/format";
 import { clearHomeFeeds, clearSavedFeeds } from "@/lib/home-feed-cache";
 import { injuryHistoryStageText, type InjuryHistoryItem } from "@/lib/injury";
 import { deleteConfirmOptions, useConfirm } from "@/components/confirm-dialog";
+import { injuryEnabled } from "@/lib/features";
 
 export default function MyInjuryHistoryPage() {
   const { session, token, sessionLoading: loading } = useAuth();
@@ -35,11 +36,15 @@ export default function MyInjuryHistoryPage() {
   const confirmDialog = useConfirm();
 
   useEffect(() => {
-    if (!loading && !session) router.replace("/login?next=/me/injury");
+    if (!injuryEnabled) {
+      router.replace("/coaching");
+    } else if (!loading && !session) {
+      router.replace("/login?next=/me/injury");
+    }
   }, [loading, session, router]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!injuryEnabled || !token) return;
     let active = true;
     const effectGeneration = ++generation.current;
     apiFetch<{ items: InjuryHistoryItem[]; repeated: { label: string; count: number }[]; meta: Meta }>("/v1/me/injury-history?pagination=cursor&per_page=24", { token })
@@ -61,6 +66,8 @@ export default function MyInjuryHistoryPage() {
       generation.current = effectGeneration + 1;
     };
   }, [token, reload]);
+
+  if (!injuryEnabled) return null;
 
   async function loadMore() {
     if (!next || requestPending.current) return;

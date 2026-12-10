@@ -2,7 +2,7 @@ import { devices, expect, test } from "@playwright/test";
 
 
 
-// フィードは当面閉じる（#1008）。/ はクエリ付きも含めて /coaching へリダイレクトし、下部バーは4タブ。
+// フィードは当面閉じる（#1008）。/ はクエリ付きも含めて /coaching へリダイレクトし、下部バーは3タブ。
 // Next の redirects はクエリを引き継ぐため、着地の判定は pathname だけで行う（/coaching は sort 等を読まない）。
 for (const path of ["/", "/?sort=new"]) {
   test(`${path} を開くとコーチに着地し、フィードは表示しない`, async ({ page }) => {
@@ -14,7 +14,7 @@ for (const path of ["/", "/?sort=new"]) {
   });
 }
 
-test("ヘッダーとモバイルナビを4タブで表示する", async ({ page }) => {
+test("ヘッダーとモバイルナビを3タブで表示する", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/coaching");
   await expect(page.getByRole("link", { name: "TrackTalk", exact: true })).toBeVisible();
@@ -22,18 +22,18 @@ test("ヘッダーとモバイルナビを4タブで表示する", async ({ page
   await expect(page.getByRole("link", { name: "Instagram（@tracktalk.office）" })).toBeVisible();
   // 下のメニューから主な画面へ行ける。
   const nav = page.getByRole("navigation", { name: "メイン" });
-  await expect(nav.getByRole("link")).toHaveText(["コーチ", "メモ", "大会", "ケガ"]);
+  await expect(nav.getByRole("link")).toHaveText(["コーチ", "メモ", "大会"]);
   await expect(nav.getByRole("link", { name: "フィード", exact: true })).toHaveCount(0);
 });
 
 test.describe("英語のデスクトップナビ", () => {
   test.use({ locale: "en-US", viewport: { width: 1280, height: 720 } });
 
-  test("Feed を出さず4タブで表示する", async ({ page }) => {
+  test("Feed を出さず3タブで表示する", async ({ page }) => {
     await page.goto("/coaching");
     const nav = page.locator("header nav[data-main-nav]");
     await expect(nav).toBeVisible();
-    await expect(nav.getByRole("link")).toHaveText(["Coach", "Notes", "Meets", "Injury"]);
+    await expect(nav.getByRole("link")).toHaveText(["Coach", "Notes", "Meets"]);
     await expect(nav.getByRole("link", { name: "Feed", exact: true })).toHaveCount(0);
   });
 });

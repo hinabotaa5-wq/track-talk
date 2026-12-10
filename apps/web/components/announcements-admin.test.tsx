@@ -63,10 +63,10 @@ it("人数を見て「送信」と入力するまで、全員には送れない"
   expect(container.textContent).toContain("ベル 120人、プッシュ 44人に送りました");
 });
 
-it("下部バーと同じ4つのアイコンから通知の移動先を選べる", async () => {
+it("下部バーと同じ3つのアイコンから通知の移動先を選べる", async () => {
   await act(async () => root.render(<AnnouncementsAdmin token="t" />));
   const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
-  expect([...radios].map((input) => input.value)).toEqual(["/coaching", "/memo", "/competitions", "/injury"]);
+  expect([...radios].map((input) => input.value)).toEqual(["/coaching", "/memo", "/competitions"]);
   expect(container.textContent).not.toContain("サイト内のパス");
   await act(async () => {
     type(container.querySelector("input")!, "お知らせ");
