@@ -61,8 +61,10 @@ type CapturedRefundEarning struct {
 }
 
 type CloudinaryRetirement struct {
-	PublicID  string    `json:"public_id"`
-	RetiredAt time.Time `json:"retired_at"`
+	PublicID      string    `json:"public_id"`
+	RetiredAt     time.Time `json:"retired_at"`
+	PurgeResource *string   `json:"purge_resource"`
+	PurgeDelivery *string   `json:"purge_delivery"`
 }
 
 type CloudinaryUpload struct {
@@ -285,13 +287,14 @@ type CoachRefundAdjustment struct {
 }
 
 type CoachRefundApplication struct {
-	ID                 uuid.UUID  `json:"id"`
-	AdjustmentID       uuid.UUID  `json:"adjustment_id"`
-	EarningID          *uuid.UUID `json:"earning_id"`
-	AmountYen          int32      `json:"amount_yen"`
-	PayoutID           *uuid.UUID `json:"payout_id"`
-	CreatedAt          time.Time  `json:"created_at"`
-	EarningReferenceID uuid.UUID  `json:"earning_reference_id"`
+	ID           uuid.UUID  `json:"id"`
+	AdjustmentID uuid.UUID  `json:"adjustment_id"`
+	EarningID    *uuid.UUID `json:"earning_id"`
+	AmountYen    int32      `json:"amount_yen"`
+	PayoutID     *uuid.UUID `json:"payout_id"`
+	CreatedAt    time.Time  `json:"created_at"`
+	// 元報酬の照合用控え。報酬が削除され earning_id が NULL になっても精算履歴を残すため FK を張らない。
+	EarningReferenceID uuid.UUID `json:"earning_reference_id"`
 }
 
 type CoachRefundApplicationReversal struct {
@@ -1022,16 +1025,17 @@ type InjuryGroupMember struct {
 }
 
 type InjuryGroupStageLog struct {
-	ID         int64      `json:"id"`
-	UserID     uuid.UUID  `json:"user_id"`
-	BodyPart   string     `json:"body_part"`
-	Stage      string     `json:"stage"`
-	CreatedAt  time.Time  `json:"created_at"`
-	Actions    []string   `json:"actions"`
-	Note       *string    `json:"note"`
-	NotePublic bool       `json:"note_public"`
-	NoteID     uuid.UUID  `json:"note_id"`
-	HiddenAt   *time.Time `json:"hidden_at"`
+	ID         int64     `json:"id"`
+	UserID     uuid.UUID `json:"user_id"`
+	BodyPart   string    `json:"body_part"`
+	Stage      string    `json:"stage"`
+	CreatedAt  time.Time `json:"created_at"`
+	Actions    []string  `json:"actions"`
+	Note       *string   `json:"note"`
+	NotePublic bool      `json:"note_public"`
+	// この記録自身の次の人への一言を指す公開用 ID。他表の親 ID ではない。
+	NoteID   uuid.UUID  `json:"note_id"`
+	HiddenAt *time.Time `json:"hidden_at"`
 }
 
 type InjuryUpdate struct {
@@ -1414,6 +1418,7 @@ type Report struct {
 	ID         uuid.UUID `json:"id"`
 	ReporterID uuid.UUID `json:"reporter_id"`
 	TargetType string    `json:"target_type"`
+	// target_type に対応する多態 ID。対象が削除されたあとも通報の記録に残すため FK を張らない。
 	TargetID   uuid.UUID `json:"target_id"`
 	Reason     string    `json:"reason"`
 	Detail     string    `json:"detail"`
@@ -1423,8 +1428,9 @@ type Report struct {
 }
 
 type ReviewFeedback struct {
-	ID         uuid.UUID  `json:"id"`
-	RequestID  uuid.UUID  `json:"request_id"`
+	ID        uuid.UUID `json:"id"`
+	RequestID uuid.UUID `json:"request_id"`
+	// 返却時の担当コーチ。感想は依頼の削除に従い、コーチの退会ではこの控えを消さない。
 	CoachID    uuid.UUID  `json:"coach_id"`
 	Body       string     `json:"body"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -1479,19 +1485,20 @@ type ReviewRating struct {
 }
 
 type ReviewRequest struct {
-	ID                  uuid.UUID  `json:"id"`
-	RequesterID         uuid.UUID  `json:"requester_id"`
-	Tier                string     `json:"tier"`
-	Event               string     `json:"event"`
-	Focus               []string   `json:"focus"`
-	VideoPublicID       *string    `json:"video_public_id"`
-	Status              string     `json:"status"`
-	DueAt               time.Time  `json:"due_at"`
-	CoachID             *uuid.UUID `json:"coach_id"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
-	ReturnedAt          *time.Time `json:"returned_at"`
-	Question            string     `json:"question"`
+	ID            uuid.UUID  `json:"id"`
+	RequesterID   uuid.UUID  `json:"requester_id"`
+	Tier          string     `json:"tier"`
+	Event         string     `json:"event"`
+	Focus         []string   `json:"focus"`
+	VideoPublicID *string    `json:"video_public_id"`
+	Status        string     `json:"status"`
+	DueAt         time.Time  `json:"due_at"`
+	CoachID       *uuid.UUID `json:"coach_id"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	ReturnedAt    *time.Time `json:"returned_at"`
+	Question      string     `json:"question"`
+	// 申込み時の指名先。退会後も指名の記録と、指名ありの場合の期限切れ処理を維持するため FK を張らない。
 	RequestedCoachID    *uuid.UUID `json:"requested_coach_id"`
 	RequestedCoachName  string     `json:"requested_coach_name"`
 	BasePriceYen        int32      `json:"base_price_yen"`
