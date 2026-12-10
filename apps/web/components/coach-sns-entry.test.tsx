@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { CoachSnsEntry, snsLabel } from "./coach-sns-entry";
+import { CoachProofEntry, CoachSnsEntry, snsLabel } from "./coach-sns-entry";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -14,6 +14,10 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 
 async function render(value: string) {
   await act(async () => root.render(<CoachSnsEntry value={value} />));
+}
+
+async function renderProof(href: string) {
+  await act(async () => root.render(<CoachProofEntry href={href} />));
 }
 
 function iconOf(link: Element | null | undefined) {
@@ -35,8 +39,17 @@ function visibleText(link: Element | null | undefined) {
 function expectPill(link: Element | null | undefined) {
   expect(link?.className).toContain("rounded-full");
   expect(link?.className).toContain("border");
-  expect(link?.className).toContain("min-h-11");
   expect(link?.className).not.toContain("size-11");
+  // #1509：高さ 36px（min-h-9）に小さくした。旧 44px（min-h-11）・text-sm には戻らない。
+  expectPillSize(link);
+}
+
+// ピルの大きさ（#1509）。SNS ピルと公式記録ピルで共通。
+function expectPillSize(link: Element | null | undefined) {
+  const cls = link?.className ?? "";
+  for (const c of ["min-h-9", "gap-1.5", "py-1.5", "pl-1.5", "pr-2.5", "text-[13px]"]) expect(cls.split(/\s+/)).toContain(c);
+  expect(cls).not.toContain("min-h-11");
+  expect(cls.split(/\s+/)).not.toContain("text-sm");
 }
 
 function arrowsOf(link: Element | null | undefined) {
@@ -65,9 +78,10 @@ it("Instagram の URL はピル型リンク（グリフ＋Instagram＋↗）で�
   const { svg, cls } = iconOf(link);
   expect(svg).not.toBeNull();
   expect(svg?.getAttribute("data-sns-icon")).toBe("Instagram");
-  // A1：現行の線画グリフの形のまま、線の色が #E1306C、大きさは size-7（#951）。
-  expect(cls).toContain("size-7");
+  // A1：現行の線画グリフの形のまま、線の色が #E1306C、大きさは size-5（#1509）。
+  expect(cls).toContain("size-5");
   expect(cls).not.toContain("size-6");
+  expect(cls).not.toContain("size-7");
   expect(svg?.getAttribute("stroke")?.toUpperCase()).toBe("#E1306C");
   expect(svg?.querySelector('rect[rx="5"]')).not.toBeNull();
   expect(svg?.querySelector("path")?.getAttribute("d")).toContain("11.37");
@@ -78,7 +92,7 @@ it("Instagram の URL はピル型リンク（グリフ＋Instagram＋↗）で�
 it.each([
   ["https://www.youtube.com/@someteam", "YouTube @someteam"],
   ["https://youtu.be/abc123", "YouTube @abc123"],
-])("YouTube（%s）は Globe ではなく赤い角丸長方形＋白い三角の YouTube グリフを size-7 で出し、ピルに YouTube と書く", async (url, name) => {
+])("YouTube（%s）は Globe ではなく赤い角丸長方形＋白い三角の YouTube グリフを size-5 で出し、ピルに YouTube と書く", async (url, name) => {
   await render(url);
   const link = container.querySelector("a");
   expect(link?.getAttribute("href")).toBe(url);
@@ -89,7 +103,7 @@ it.each([
   expect(link?.textContent).not.toContain("youtube.com");
   expectPill(link);
   const { svg, cls } = iconOf(link);
-  expect(cls).toContain("size-7");
+  expect(cls).toContain("size-5");
   expect(isGlobe(svg)).toBe(false);
   expect(svg?.querySelector("circle")).toBeNull();
   // A2：赤 #FF0000 の角丸長方形と、白い再生三角。
@@ -110,7 +124,7 @@ const brandCases: [string, string, string, string][] = [
   ["https://www.threads.com/@tracktalk", "Threads", "Threads @tracktalk", "#0F172A"],
 ];
 
-it.each(brandCases)("%s は %s 専用のブランド色グリフ（Globe でない）を size-7 で出し、ピルにその名前を書き、リンクの属性は変わらない", async (url, platform, name, color) => {
+it.each(brandCases)("%s は %s 専用のブランド色グリフ（Globe でない）を size-5 で出し、ピルにその名前を書き、リンクの属性は変わらない", async (url, platform, name, color) => {
   await render(url);
   const link = container.querySelector("a");
   // C1：href（クエリ込み）・target・rel・aria-label・title は入力どおり。A3（#1167）：可視テキストはプラットフォーム名。
@@ -123,7 +137,7 @@ it.each(brandCases)("%s は %s 専用のブランド色グリフ（Globe でな�
   expect(visibleText(link)).toBe(platform);
   expectPill(link);
   const { svg, cls } = iconOf(link);
-  expect(cls).toContain("size-7");
+  expect(cls).toContain("size-5");
   expect(svg?.getAttribute("data-sns-icon")).toBe(platform);
   expect(isGlobe(svg)).toBe(false);
   expect(svg?.querySelector("circle")).toBeNull();
@@ -231,7 +245,7 @@ it("T2（#1167 補足）：Threads のプロフィール URL は Threads グリ�
   expectPill(link);
   const { svg, cls } = iconOf(link);
   expect(svg?.getAttribute("data-sns-icon")).toBe("Threads");
-  expect(cls).toContain("size-7");
+  expect(cls).toContain("size-5");
   expect(isGlobe(svg)).toBe(false);
   expect(filled(svg, "#0F172A")).toBe(true);
   for (const el of Array.from(svg?.querySelectorAll('[fill="#0F172A"]') ?? [])) {
@@ -250,9 +264,9 @@ it("知らないホストは汎用アイコンとドメイン名のピルで出�
   expectPill(link);
   const svg = link?.querySelector("svg");
   expect(svg).not.toBeNull();
-  // A4：未知ホストは従来どおり Globe（Instagram グリフになっていないこと）で、大きさは size-7。
+  // A4：未知ホストは従来どおり Globe（Instagram グリフになっていないこと）で、大きさは size-5。
   expect(isGlobe(svg)).toBe(true);
-  expect(svg?.getAttribute("class")).toContain("size-7");
+  expect(svg?.getAttribute("class")).toContain("size-5");
   // ピルの文字色は text-slate-100（#1167 §2-4 で固定。旧円形ボタンの text-slate-200 から変更）。
   expect(link?.className).toContain("text-slate-100");
   expect(svg?.querySelector('rect[rx="5"]')).toBeNull();
@@ -293,7 +307,7 @@ it("@tracktalk.office は Instagram のピル型リンクで出す", async () =>
   expectPill(link);
   const { svg, cls } = iconOf(link);
   expect(svg?.getAttribute("data-sns-icon")).toBe("Instagram");
-  expect(cls).toContain("size-7");
+  expect(cls).toContain("size-5");
   expect(svg?.getAttribute("stroke")).toBe("#E1306C");
   expect(arrowsOf(link)).toHaveLength(1);
 });
@@ -325,7 +339,7 @@ it.each([
   "https://x.com/tracktalk",
   "https://example.com/a/b",
   "https://www.threads.com/@tracktalk",
-])("A5：%s のピルには、ブランドグリフとは別に外部リンク記号（ArrowUpRight）が1つ、aria-hidden・size-4 で付く", async (url) => {
+])("A5：%s のピルには、ブランドグリフとは別に外部リンク記号（ArrowUpRight）が1つ、aria-hidden・size-3.5 で付く", async (url) => {
   await render(url);
   const link = container.querySelector("a");
   const svgs = Array.from(link?.querySelectorAll("svg") ?? []);
@@ -336,7 +350,7 @@ it.each([
   expect(arrow).not.toBe(svgs[0]);
   expect(arrow).toBe(svgs[1]);
   expect(arrow.getAttribute("aria-hidden")).toBe("true");
-  expect(arrow.getAttribute("class")).toContain("size-4");
+  expect(arrow.getAttribute("class")).toContain("size-3.5");
   expect(arrow.getAttribute("class")).toContain("shrink-0");
   expect(arrow.getAttribute("data-sns-icon")).toBeNull();
   // 記号は SVG なので、可視テキストに ↗ 等の文字は入らない（プラットフォーム名のみ）。
@@ -415,4 +429,42 @@ it("接頭辞つき @ハンドルは、ちょうど1つで検証に通るとき�
   // 接頭辞の後ろ（最後のトークン）にあるときだけ。先頭・途中の @ トークンは解釈しない。
   expect(snsLabel("@a b")).toBeNull();
   expect(snsLabel("Instagram @a b")).toBeNull();
+});
+
+// #1509：公式記録ピル（CoachProofEntry、本体 #1413）を直接テストする。locale は既定の ja のまま。
+it("P1: 公式記録ピルは有効な https URL でピル型リンクを出し、大きさは SNS ピルと同じ 36px 仕様", async () => {
+  const href = "https://worldathletics.org/athletes/japan/example-14728195";
+  await renderProof(href);
+  const link = container.querySelector('a[data-testid="coach-proof-link"]');
+  expect(link).not.toBeNull();
+  expect(link?.getAttribute("href")).toBe(href);
+  expect(link?.getAttribute("target")).toBe("_blank");
+  expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(link?.textContent).toBe("公式記録");
+  expect(link?.className).toContain("rounded-full");
+  expectPillSize(link);
+});
+
+it("P2: 公式記録ピルの BadgeCheck は size-5・text-amber-300、外部リンク記号は size-3.5", async () => {
+  await renderProof("https://worldathletics.org/athletes/japan/example-14728195");
+  const link = container.querySelector('a[data-testid="coach-proof-link"]');
+  const svgs = Array.from(link?.querySelectorAll("svg") ?? []);
+  expect(svgs).toHaveLength(2);
+  const badge = svgs[0].getAttribute("class") ?? "";
+  expect(badge).toContain("size-5");
+  expect(badge).toContain("text-amber-300");
+  expect(badge).not.toContain("size-7");
+  const arrows = arrowsOf(link);
+  expect(arrows).toHaveLength(1);
+  expect(arrows[0].getAttribute("class")).toContain("size-3.5");
+  expect(arrows[0].getAttribute("class")).toContain("shrink-0");
+});
+
+it.each([
+  "javascript:alert(1)",
+  "https://user:pass@worldathletics.org/athletes/x",
+  "not a url",
+])("P3: 公式記録ピルは不正な href（%s）では何も描画しない", async (href) => {
+  await renderProof(href);
+  expect(container.innerHTML).toBe("");
 });
