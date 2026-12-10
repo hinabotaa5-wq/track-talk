@@ -32,6 +32,21 @@ type MajorHost struct {
 	PageURL       string
 	CityPageURL   string
 	ImageURL      string
+	// 写真の表示情報（#1553）。ImageURL と組で入れ、組で空にする。
+	ImageAuthor     string
+	ImageLicense    string
+	ImageLicenseURL string
+	ImageSourceURL  string
+	ImageTitle      string
+}
+
+func (h *MajorHost) setPhoto(photo CityPhoto) {
+	h.ImageURL = photo.URL
+	h.ImageAuthor = photo.Author
+	h.ImageLicense = photo.License
+	h.ImageLicenseURL = photo.LicenseURL
+	h.ImageSourceURL = photo.SourceURL
+	h.ImageTitle = photo.Title
 }
 
 type wikiLink struct {

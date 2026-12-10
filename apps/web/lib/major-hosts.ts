@@ -34,3 +34,41 @@ export function loadMajorHosts() {
   }
   return hostsRequest;
 }
+
+// 開催都市の写真1枚と、その作者・ライセンス・出典（#1553）。
+export type HostPhotoCredit = {
+  url: string;
+  author: string;
+  title: string;
+  license: string;
+  licenseUrl: string;
+  sourceUrl: string;
+};
+
+function field(value: string | null | undefined) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+// displayableHostPhoto は、表示してよい写真だけを返す（fail closed）。
+// ライセンス名か出典が空の行（移行直後の既存行・旧 API の応答など）は、写真ごと出さない。
+// 作者が空なのはパブリックドメイン等であり得るので、それだけでは隠さない。
+export function displayableHostPhoto(host: MajorHost): HostPhotoCredit | null {
+  const url = field(host.image_url);
+  const license = field(host.image_license);
+  const sourceUrl = field(host.image_source_url);
+  if (!url || !license || !sourceUrl.startsWith("https://")) return null;
+  const licenseUrl = field(host.image_license_url);
+  return {
+    url,
+    author: field(host.image_author),
+    title: field(host.image_title),
+    license,
+    licenseUrl: licenseUrl.startsWith("https://") ? licenseUrl : "",
+    sourceUrl,
+  };
+}
+
+// 先読みは、表示する写真だけにする。
+export function displayableHostPhotoUrls(hosts: MajorHost[]) {
+  return hosts.map((host) => displayableHostPhoto(host)?.url ?? "").filter((url) => url !== "");
+}

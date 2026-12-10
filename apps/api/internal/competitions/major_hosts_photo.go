@@ -18,13 +18,14 @@ const (
 
 // cityLandscape は、英語版 Wikipedia の都市の記事で、編集者がいちばん上に置いている風景写真。
 // その画像は Wikimedia Commons にある。なければ風景のカテゴリから選ぶ。
-func cityLandscape(ctx context.Context, host MajorHost) string {
+// どちらも、作者・ライセンス・出典を確かめられた写真だけを使う（#1553）。
+func cityLandscape(ctx context.Context, host MajorHost) (CityPhoto, bool) {
 	english := englishCityName(ctx, host)
 	if english == "" {
-		return ""
+		return CityPhoto{}, false
 	}
-	if image := englishSkyline(ctx, english); image != "" {
-		return image
+	if photo, ok := englishSkyline(ctx, english); ok {
+		return photo, true
 	}
 	return commonsSkyline(ctx, english)
 }
@@ -78,7 +79,7 @@ func englishLangTitle(body []byte) string {
 	return ""
 }
 
-func englishSkyline(ctx context.Context, english string) string {
+func englishSkyline(ctx context.Context, english string) (CityPhoto, bool) {
 	query := url.Values{}
 	query.Set("action", "parse")
 	query.Set("page", english)
@@ -89,11 +90,11 @@ func englishSkyline(ctx context.Context, english string) string {
 	query.Set("formatversion", "2")
 	body, err := getBody(ctx, englishWiki+"?"+query.Encode())
 	if err != nil {
-		return ""
+		return CityPhoto{}, false
 	}
 	file, ok := leadCityFile(leadWikitext(body))
 	if !ok {
-		return ""
+		return CityPhoto{}, false
 	}
 	return commonsThumbnail(ctx, file)
 }
@@ -211,7 +212,7 @@ func photoTokens(name string) []string {
 	return tokens
 }
 
-func commonsSkyline(ctx context.Context, english string) string {
+func commonsSkyline(ctx context.Context, english string) (CityPhoto, bool) {
 	for _, category := range []string{
 		"Category:Skylines of " + english,
 		"Category:Views of " + english,
@@ -219,8 +220,8 @@ func commonsSkyline(ctx context.Context, english string) string {
 		"Category:Skylines in " + english,
 		"Category:Views in " + english,
 	} {
-		if image := chooseCityPhoto(commonsCategory(ctx, category)); image != "" {
-			return image
+		if photo, ok := chooseCityPhoto(commonsCategory(ctx, category)); ok {
+			return photo, true
 		}
 	}
 	return chooseCityPhoto(commonsSearch(ctx, `"`+english+`" skyline`))
@@ -233,7 +234,7 @@ func commonsCategory(ctx context.Context, category string) []commonsImage {
 		"gcmtype":    {"file"},
 		"gcmlimit":   {"40"},
 		"prop":       {"imageinfo"},
-		"iiprop":     {"url|size|mime"},
+		"iiprop":     {commonsInfoProps},
 		"iiurlwidth": {thumbWidth},
 	})
 }
@@ -245,22 +246,26 @@ func commonsSearch(ctx context.Context, search string) []commonsImage {
 		"gsrnamespace": {"6"},
 		"gsrlimit":     {"20"},
 		"prop":         {"imageinfo"},
-		"iiprop":       {"url|size|mime"},
+		"iiprop":       {commonsInfoProps},
 		"iiurlwidth":   {thumbWidth},
 	})
 }
 
-func commonsThumbnail(ctx context.Context, fileName string) string {
-	images := commonsImages(ctx, url.Values{
+func commonsThumbnail(ctx context.Context, fileName string) (CityPhoto, bool) {
+	images := commonsFile(ctx, fileName)
+	if len(images) == 0 || !photoMIME(images[0].MIME) || rejectedPhotoName(images[0].Title) {
+		return CityPhoto{}, false
+	}
+	return images[0].photo()
+}
+
+func commonsFile(ctx context.Context, fileName string) []commonsImage {
+	return commonsImages(ctx, url.Values{
 		"titles":     {"File:" + fileName},
 		"prop":       {"imageinfo"},
-		"iiprop":     {"url|size|mime"},
+		"iiprop":     {commonsInfoProps},
 		"iiurlwidth": {thumbWidth},
 	})
-	if len(images) == 0 || !photoMIME(images[0].MIME) || rejectedPhotoName(images[0].Title) {
-		return ""
-	}
-	return images[0].URL
 }
 
 type commonsImage struct {
@@ -269,9 +274,18 @@ type commonsImage struct {
 	Width  int
 	Height int
 	MIME   string
+	// 以下は Commons のファイルページの表示情報（extmetadata）。整形前の値のまま持つ。
+	SourceURL           string
+	Artist              string
+	Attribution         string
+	LicenseShortName    string
+	LicenseURL          string
+	AttributionRequired string
+	ObjectName          string
 }
 
 func commonsImages(ctx context.Context, query url.Values) []commonsImage {
+	query.Set("iiextmetadatafilter", commonsMetadataFields)
 	query.Set("action", "query")
 	query.Set("format", "json")
 	query.Set("formatversion", "2")
@@ -289,11 +303,13 @@ func parseCommonsImages(body []byte) []commonsImage {
 				Title     string `json:"title"`
 				Missing   bool   `json:"missing"`
 				ImageInfo []struct {
-					ThumbURL string `json:"thumburl"`
-					URL      string `json:"url"`
-					Width    int    `json:"width"`
-					Height   int    `json:"height"`
-					MIME     string `json:"mime"`
+					ThumbURL       string                          `json:"thumburl"`
+					URL            string                          `json:"url"`
+					DescriptionURL string                          `json:"descriptionurl"`
+					Width          int                             `json:"width"`
+					Height         int                             `json:"height"`
+					MIME           string                          `json:"mime"`
+					ExtMetadata    map[string]commonsMetadataEntry `json:"extmetadata"`
 				} `json:"imageinfo"`
 			} `json:"pages"`
 		} `json:"query"`
@@ -311,27 +327,42 @@ func parseCommonsImages(body []byte) []commonsImage {
 		if photoURL == "" {
 			photoURL = info.URL
 		}
+		meta := func(key string) string { return info.ExtMetadata[key].text() }
 		images = append(images, commonsImage{
 			Title: page.Title, URL: canonicalPhotoURL(photoURL), Width: info.Width, Height: info.Height, MIME: info.MIME,
+			SourceURL:           strings.TrimSpace(info.DescriptionURL),
+			Artist:              meta("Artist"),
+			Attribution:         meta("Attribution"),
+			LicenseShortName:    meta("LicenseShortName"),
+			LicenseURL:          meta("LicenseUrl"),
+			AttributionRequired: meta("AttributionRequired"),
+			ObjectName:          meta("ObjectName"),
 		})
 	}
 	return images
 }
 
-func chooseCityPhoto(images []commonsImage) string {
+// chooseCityPhoto は、作者・ライセンス・出典を確かめられた候補の中から、いちばん点の高い写真を選ぶ。
+// 点の高い候補がライセンスで外れても、次点の適合候補に繰り上げる（不適合で写真なしに倒さない）。
+func chooseCityPhoto(images []commonsImage) (CityPhoto, bool) {
 	bestScore := -1
-	bestURL := ""
+	var best CityPhoto
 	for _, image := range images {
 		score := cityPhotoScore(image)
-		if score > bestScore {
-			bestScore = score
-			bestURL = image.URL
+		if score <= bestScore {
+			continue
 		}
+		photo, ok := image.photo()
+		if !ok {
+			continue
+		}
+		bestScore = score
+		best = photo
 	}
 	if bestScore < 0 {
-		return ""
+		return CityPhoto{}, false
 	}
-	return bestURL
+	return best, true
 }
 
 func cityPhotoScore(image commonsImage) int {
@@ -378,22 +409,71 @@ func photoMIME(mime string) bool {
 	}
 }
 
-func wikiCityLead(ctx context.Context, host MajorHost) string {
-	for _, page := range photoPages(host) {
-		image, err := wikiThumbnail(ctx, page)
+// wikiCityLead は日本語版 Wikipedia の代表画像。Commons のファイルで、作者・ライセンス・出典を
+// 確かめられたときだけ使う。合わなければ次のページ、最後に都市名で引き直す。
+func wikiCityLead(ctx context.Context, host MajorHost) (CityPhoto, bool) {
+	try := func(image string, err error) (CityPhoto, bool) {
 		if err != nil || !usableLeadPhoto(image) {
-			continue
+			return CityPhoto{}, false
 		}
-		return image
+		return leadPhotoFromCommons(ctx, image)
+	}
+	for _, page := range photoPages(host) {
+		if photo, ok := try(wikiThumbnail(ctx, page)); ok {
+			return photo, true
+		}
 	}
 	if host.City == "" {
-		return ""
+		return CityPhoto{}, false
 	}
-	image, err := wikiSummaryThumbnail(ctx, host.City)
-	if err != nil || !usableLeadPhoto(image) {
-		return ""
+	return try(wikiSummaryThumbnail(ctx, host.City))
+}
+
+// leadPhotoFromCommons は、代表画像の URL のファイルを Commons で引き、表示情報が揃えば採用する。
+// URL は代表画像のもの（同じファイルのサムネイル）をそのまま使う。
+func leadPhotoFromCommons(ctx context.Context, image string) (CityPhoto, bool) {
+	name, ok := commonsFileFromURL(image)
+	if !ok {
+		return CityPhoto{}, false
 	}
-	return image
+	images := commonsFile(ctx, name)
+	if len(images) == 0 {
+		return CityPhoto{}, false
+	}
+	photo, ok := images[0].photo()
+	if !ok {
+		return CityPhoto{}, false
+	}
+	photo.URL = canonicalPhotoURL(image)
+	return photo, true
+}
+
+// commonsFileFromURL は upload.wikimedia.org の Commons の画像 URL からファイル名を取り出す。
+// サムネイル形 /wikipedia/commons/thumb/a/ab/<名前>/<幅>px-<名前> と直接形 /wikipedia/commons/a/ab/<名前> の両方。
+// 日本語版ローカルのファイル（/wikipedia/ja/...）は Commons に同名の別ファイルがあり得るので引かない。
+func commonsFileFromURL(raw string) (string, bool) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Host != "upload.wikimedia.org" {
+		return "", false
+	}
+	parts := strings.Split(strings.TrimPrefix(parsed.EscapedPath(), "/"), "/")
+	if len(parts) < 5 || parts[0] != "wikipedia" || parts[1] != "commons" {
+		return "", false
+	}
+	var escaped string
+	switch {
+	case parts[2] == "thumb" && len(parts) == 7:
+		escaped = parts[5]
+	case parts[2] != "thumb" && len(parts) == 5:
+		escaped = parts[4]
+	default:
+		return "", false
+	}
+	name, err := url.PathUnescape(escaped)
+	if err != nil || strings.TrimSpace(name) == "" {
+		return "", false
+	}
+	return name, true
 }
 
 func usableLeadPhoto(raw string) bool {

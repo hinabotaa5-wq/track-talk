@@ -6,7 +6,7 @@ import { useAuth } from "@/components/auth-provider";
 import { preloadCityPhotos } from "@/lib/city-photo";
 import { loadCompetitions } from "@/lib/competition-list";
 import { loadDomesticMajors } from "@/lib/domestic-majors";
-import { loadMajorHosts } from "@/lib/major-hosts";
+import { displayableHostPhotoUrls, loadMajorHosts } from "@/lib/major-hosts";
 import { INTERNATIONAL } from "@/lib/prefectures";
 import { afterStartup } from "@/lib/after-startup";
 
@@ -25,7 +25,7 @@ export function CompetitionPrefetch() {
       // 先読みの失敗は、使うときに読み直すので捨てる（未処理の拒否にしない）。
       loadMajorHosts()
         .then((hosts) => {
-          preloadCityPhotos(hosts.map((host) => host.image_url));
+          preloadCityPhotos(displayableHostPhotoUrls(hosts));
         })
         .catch(() => {});
     });
