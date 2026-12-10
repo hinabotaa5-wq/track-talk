@@ -105,6 +105,18 @@ type CoachEarning struct {
 	PlatformSubsidyYen int32      `json:"platform_subsidy_yen"`
 }
 
+type CoachEmailLoginCode struct {
+	ID           uuid.UUID  `json:"id"`
+	UserID       uuid.UUID  `json:"user_id"`
+	SessionID    string     `json:"session_id"`
+	CodeDigest   []byte     `json:"code_digest"`
+	Attempts     int32      `json:"attempts"`
+	ExpiresAt    time.Time  `json:"expires_at"`
+	VerifiedAt   *time.Time `json:"verified_at"`
+	SupersededAt *time.Time `json:"superseded_at"`
+	CreatedAt    time.Time  `json:"created_at"`
+}
+
 type CoachIdentityAccessLog struct {
 	ID        uuid.UUID  `json:"id"`
 	CoachID   uuid.UUID  `json:"coach_id"`

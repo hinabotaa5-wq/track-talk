@@ -133,6 +133,12 @@ func mfaPending(ctx context.Context, mfa *MFAEnrollment, identity auth.Identity)
 
 // OptionalAuth は、ログインしていれば利用者を入れる。二段階認証のコードを入れる前のログインは、ログインしていないものとして扱う。
 func OptionalAuth(v *auth.Verifier, mfa *MFAEnrollment) func(http.Handler) http.Handler {
+	return optionalAuth(v, mfa, nil)
+}
+
+// optionalAuth は OptionalAuth に、コーチのメールの確認コード（本体 #1505）を加えたもの。
+// 確認コードを入れる前の対象のコーチも、ログインしていないものとして扱う（TOTP の mfaPending と同じ）。
+func optionalAuth(v *auth.Verifier, mfa *MFAEnrollment, coachEmail *CoachEmailGate) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if raw := bearer(r); raw != "" {
@@ -140,6 +146,10 @@ func OptionalAuth(v *auth.Verifier, mfa *MFAEnrollment) func(http.Handler) http.
 				if err == nil {
 					if pending, err := mfaPending(r.Context(), mfa, identity); err != nil {
 						slog.Error("mfa check", "err", err)
+					} else if pending {
+						// TOTP のコードを入れる前のログイン。ログインしていないものとして扱う。
+					} else if pending, err := coachEmail.Pending(r.Context(), identity); err != nil {
+						slog.Error("coach email gate check", "err", err)
 					} else if !pending {
 						r = r.WithContext(withUser(r.Context(), identity))
 					}
@@ -155,6 +165,14 @@ func OptionalAuth(v *auth.Verifier, mfa *MFAEnrollment) func(http.Handler) http.
 // 書き込み(POST／PUT／PATCH／DELETE)の前には、トークンのセッションがまだ有効かも確かめる。
 // 読み取りは従来どおり JWT のみで、セッションの確認はしない。
 func RequireAuth(v *auth.Verifier, mfa *MFAEnrollment, admin auth.Admin) func(http.Handler) http.Handler {
+	return requireAuth(v, mfa, nil, admin)
+}
+
+// requireAuth は RequireAuth に、コーチのメールの確認コード（本体 #1505）を加えたもの。
+// TOTP を設定済みの人は先に TOTP(mfa_required)を求め、そのあとで対象のコーチに確認コード
+// (coach_email_verification_required)を求める。確認コードの発行・照合と GET /v1/me だけは、確認の前でも呼べる。
+// 免除するのは確認コードの判定だけで、書き込みのセッションの確認などは従来どおり受ける。
+func requireAuth(v *auth.Verifier, mfa *MFAEnrollment, coachEmail *CoachEmailGate, admin auth.Admin) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw := bearer(r)
@@ -178,6 +196,19 @@ func RequireAuth(v *auth.Verifier, mfa *MFAEnrollment, admin auth.Admin) func(ht
 			if pending {
 				Error(w, http.StatusForbidden, "mfa_required", "二段階認証のコードを入れてください")
 				return
+			}
+			if !coachEmailGateExempt(r) {
+				pending, err := coachEmail.Pending(r.Context(), identity)
+				if err != nil {
+					// 調べられないときは通さない（mfaPending と同じ）。
+					slog.Error("coach email gate check", "err", err)
+					Error(w, http.StatusServiceUnavailable, "unavailable", "いまは確認できません。しばらくしてからもう一度試してください")
+					return
+				}
+				if pending {
+					Error(w, http.StatusForbidden, "coach_email_verification_required", "コーチの確認コードを入力してください")
+					return
+				}
 			}
 			if !checkWriteSession(w, r, admin, identity, raw) {
 				return

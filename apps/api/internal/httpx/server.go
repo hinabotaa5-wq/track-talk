@@ -37,6 +37,8 @@ type Server struct {
 	mail      mail.Client
 	ai        claude.Client
 	mfa       *MFAEnrollment
+	// coachEmail は、コーチのログインのメール確認コード（本体 #1505）。
+	coachEmail *CoachEmailGate
 
 	passwordAPI        auth.PasswordAPI
 	pwnedPasswords     pwned.Checker
@@ -65,6 +67,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 		passwordAPI: auth.PasswordAPI{BaseURL: cfg.SupabaseURL, AnonKey: cfg.SupabaseAnonKey},
 		limit:       NewRateLimiter(v),
 		mfa:         NewMFAEnrollment(pool),
+		coachEmail:  NewCoachEmailGate(cfg.CoachEmail2FARequired, db.New(pool)),
 		cloud: cloudinary.Client{
 			Cloud:        cfg.CloudName,
 			Key:          cfg.CloudAPIKey,
@@ -133,7 +136,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 	r.Post("/internal/security/check", s.securityCheck)
 
 	r.Route("/v1", func(r chi.Router) {
-		r.Use(OptionalAuth(v, s.mfa))
+		r.Use(optionalAuth(v, s.mfa, s.coachEmail))
 		r.Post(signupRoute, s.signup)
 		r.Get("/posts", s.listPosts)
 		r.Get("/posts/{id}", s.getPost)
@@ -159,8 +162,11 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 		r.Get("/prefectures/{code}", s.getPrefecturePage)
 
 		r.Group(func(r chi.Router) {
-			r.Use(RequireAuth(v, s.mfa, s.authAdmin))
+			r.Use(requireAuth(v, s.mfa, s.coachEmail, s.authAdmin))
 			r.Get("/me", s.me)
+			// コーチのログインの確認コード（本体 #1505）。確認の前でも呼べる（requireAuth の coachEmailGateExempt）。
+			r.Post("/me/coach-email-code", s.issueCoachEmailCode)
+			r.Post("/me/coach-email-code/verify", s.verifyCoachEmailCode)
 			r.Patch("/me", s.updateProfile)
 			r.Post("/me/password", s.updatePassword)
 			r.Patch("/me/locale", s.updateLocale)
@@ -348,7 +354,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/guardian/{token}/consultations/{id}/report", s.reportGuardianConsultation)
 
 			r.Group(func(r chi.Router) {
-				r.Use(RequireAuth(v, s.mfa, s.authAdmin))
+				r.Use(requireAuth(v, s.mfa, s.coachEmail, s.authAdmin))
 				// 利用者の準備（年齢・保護者リンク・プッシュ通知・添削用の動画）
 				r.Get("/me/coaching", s.coachingMe)
 				r.Get("/me/coaching/action-counts", s.coachingActionCounts)

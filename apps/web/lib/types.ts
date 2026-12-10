@@ -281,6 +281,10 @@ export type Profile = {
   is_admin?: boolean;
   // 管理者で、いまのログインに二段階認証が足りないとき true。
   mfa_required?: boolean;
+  // 承認済みのコーチで、いまのログインでメールの確認コードをまだ入れていないとき true（本体 #1505）。
+  coach_email_verification_required?: boolean;
+  // 承認済みのコーチで、ログインのたびにメールの確認コードが要る人なら true（確認の有無によらない）。
+  coach_email_login_code?: boolean;
   // いまの版の説明で、海外の事業者に預けることに同意済みなら true。
   overseas_consent?: boolean;
   documents_consent?: boolean;

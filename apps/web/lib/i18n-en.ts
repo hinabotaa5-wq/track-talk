@@ -2,6 +2,21 @@
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // コーチのログイン確認コード（本体 #1505）。
+  "コーチの確認コードを入力してください": "Please enter your coach sign-in code",
+  "コードが違うか、有効期限が切れています": "The code is incorrect or has expired",
+  "まずコードを受け取ってください": "Please get a code first",
+  "コードの再送は60秒待ってからにしてください": "Please wait 60 seconds before requesting another code",
+  "コードの送信回数の上限に達しました。しばらくしてから試してください": "You've reached the limit for sending codes. Please try again later.",
+  "ログイン確認コード": "Sign-in code",
+  "登録メールアドレスに6桁の確認コードを送りました。コードを入力してください。（有効期限は10分です）": "We sent a 6-digit code to your registered email address. Enter the code below. (It expires in 10 minutes.)",
+  "コードを再送する": "Resend code",
+  "新しいコードを送りました。": "We sent a new code.",
+  "送信できませんでした。もう一度お試しください。": "Couldn't send. Please try again.",
+  "メールに届いた6桁の数字を入れてください。": "Enter the 6-digit number from the email.",
+  "まず「コードを再送する」からコードを受け取ってください。": "First, get a code with “Resend code”.",
+  "メールが届かないときは、迷惑メールフォルダを確認してください。それでも届かない場合は": "If the email doesn't arrive, check your spam folder. If it still doesn't arrive, use ",
+  "コーチは、ログインのたびに登録メールアドレスへ送られる確認コードの入力が必要です。認証アプリの二段階認証は任意のままです（設定した場合は両方が必要です）。": "Coaches must enter a code sent to their registered email address each time they sign in. Two-step login with an authenticator app remains optional (if you set it up, both are required).",
   "依頼内容": "Your request",
   "新しい動画で依頼する": "Request a review of a new video",
   "継続プランを見る": "See ongoing plans",
