@@ -3,10 +3,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { en } from "@/lib/i18n-en";
+import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import CoachFeedbackPage from "./page";
 
 const replace = vi.fn();
+const flags = vi.hoisted(() => ({ locale: "ja" as "ja" | "en" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
+vi.mock("@/components/locale-provider", () => ({ useLocale: () => flags.locale }));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ session: { user: { id: "coach" } }, token: "token", loading: false }),
 }));
@@ -34,6 +37,8 @@ async function teardown(root: Root, container: HTMLDivElement) {
   container.remove();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  flags.locale = "ja";
+  setActiveLocale("ja");
 }
 
 // C1: 感想の本文だけが並び、日付・選手名・依頼へのリンクは出さない。
@@ -45,7 +50,7 @@ it("一覧には感想の本文だけを並べ、日付・選手・依頼への�
   const { container, root } = await renderPage();
   try {
     expect(apiFetch).toHaveBeenCalledWith("/v1/coach/feedback", { token: "token" });
-    expect(container.querySelector("h1")?.textContent).toBe("選手からの感想");
+    expect(container.querySelector("h1")?.textContent).toBe("感想");
     const items = Array.from(container.querySelectorAll("li")).map((li) => li.textContent);
     expect(items).toEqual(["とても分かりやすかったです", "ドリルを続けます\n2行目"]);
     expect(container.querySelectorAll("a")).toHaveLength(0);
@@ -79,8 +84,21 @@ it("読み込めなかったときはエラーを出す", async () => {
   }
 });
 
+it("英語では見出しが Feedback になる", async () => {
+  flags.locale = "en";
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockResolvedValue({ feedbacks: [] });
+  const { container, root } = await renderPage();
+  try {
+    expect(container.querySelector("h1")?.textContent).toBe("Feedback");
+  } finally {
+    await teardown(root, container);
+  }
+});
+
 it("新しい文言には英訳がある", () => {
-  for (const key of ["選手からの感想", "まだ感想はありません。", "感想を読み込めませんでした"]) {
+  for (const key of ["まだ感想はありません。", "感想を読み込めませんでした"]) {
     expect(en[key]).toBeTruthy();
   }
 });

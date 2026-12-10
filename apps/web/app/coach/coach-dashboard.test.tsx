@@ -292,7 +292,7 @@ it("言語が英語の利用者にはコーチ導線を英語で出す", async (
   await act(async () => root.render(<CoachDashboard />));
   expect(container.querySelector('nav[aria-label="Coach menu"]')).not.toBeNull();
   expect(tileLabels()).toContain("Reviewing (1)");
-  expect(tileLabels()).toContain("Feedback from athletes");
+  expect(tileLabels()).toContain("Feedback");
   // 日本語の文言は出ない。
   expect(container.textContent).not.toContain("届いた依頼");
   expect(container.textContent).not.toContain("新しい依頼が");
@@ -322,13 +322,13 @@ it("タイルは横幅駆動で固定の大きさを持たず、ラベルは折�
 });
 
 // 選手からの匿名の感想（本体 #911）。既存タイルの後ろに1つ足し、件数バッジは付けない。
-it("「選手からの感想」タイルがあり、/coach/feedback へ遷移する", async () => {
+it("「感想」タイルがあり、/coach/feedback へ遷移する", async () => {
   mockAll();
   await act(async () => root.render(<CoachDashboard />));
   const tile = tileLinks().find((a) => a.getAttribute("href") === "/coach/feedback");
   expect(tile).toBeDefined();
-  expect(tile!.getAttribute("aria-label")).toBe("選手からの感想");
-  expect(tile!.querySelector("span.coach-tile-label")?.textContent).toBe("選手からの感想");
+  expect(tile!.getAttribute("aria-label")).toBe("感想");
+  expect(tile!.querySelector("span.coach-tile-label")?.textContent).toBe("感想");
   expect(tile!.querySelector("span.rounded-full")).toBeNull();
   // 本体 #1014 で「履歴」を最後尾に足したので、感想はその1つ前。
   expect(tileLinks().at(-2)).toBe(tile);
@@ -352,7 +352,7 @@ it("「履歴」タイルが最後尾にあり、/coach/history へ遷移し、�
     "報酬・口座（要確認）",
     "プロフィール",
     "通知設定",
-    "選手からの感想",
+    "感想",
   ]);
   expect(container.querySelectorAll("nav.grid a span.rounded-full")).toHaveLength(2);
 });
@@ -364,6 +364,9 @@ it("英語では History と出す（#1014）", async () => {
   mockAll();
   await act(async () => root.render(<CoachDashboard />));
   expect(tileLinks().at(-1)?.getAttribute("aria-label")).toBe("History");
+  const feedbackTile = tileLinks().find((a) => a.getAttribute("href") === "/coach/feedback");
+  expect(feedbackTile?.getAttribute("aria-label")).toBe("Feedback");
+  expect(feedbackTile?.querySelector("span.coach-tile-label")?.textContent).toBe("Feedback");
 });
 
 function statusSection() {
@@ -528,12 +531,12 @@ it("英語では価格タイルの赤丸を Price (needs attention) で伝える
 });
 
 // #911（感想タイル）は件数の移動（#1233）の後も同じホームで変わらない。
-it("「選手からの感想」タイルは件数の移動後も変わらない（#911 × #1233）", async () => {
+it("「感想」タイルは件数の移動後も変わらない（#911 × #1233）", async () => {
   mockMe({ application, rating: { count: 3, average: 4.5, paused: false }, completed_review_count: 3 });
   await act(async () => root.render(<CoachDashboard />));
   expect(container.textContent).not.toContain("今までの添削");
   const tile = tileLinks().find((a) => a.getAttribute("href") === "/coach/feedback");
-  expect(tile?.getAttribute("aria-label")).toBe("選手からの感想");
+  expect(tile?.getAttribute("aria-label")).toBe("感想");
   expect(tile?.querySelector("span.rounded-full")).toBeNull();
   // 最後尾は「履歴」（本体 #1014）、感想はその1つ前。
   expect(tileLinks().at(-2)).toBe(tile);

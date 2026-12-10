@@ -331,7 +331,6 @@ export const en: Readonly<Record<string, string>> = {
   "感想は匿名で、7日後にコーチへ届きます。どの添削への感想かはコーチには分かりません。": "Your feedback is anonymous and reaches the coach after 7 days. The coach cannot tell which review it is about.",
   "感想を送る": "Send feedback",
   "感想を送りました": "Feedback sent",
-  "選手からの感想": "Feedback from athletes",
   "まだ感想はありません。": "No feedback yet.",
   "感想を読み込めませんでした": "Couldn't load feedback",
   "履歴": "History",

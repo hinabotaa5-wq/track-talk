@@ -287,7 +287,7 @@ export function CoachDashboard() {
         <Tile locale={locale} href="/coach/profile" label={t(locale, "coach.tile.profile")} Icon={UserRound} />
         <Tile locale={locale} href="/me/push" label={t(locale, "coach.tile.push")} Icon={BellRing} />
         {/* 選手からの匿名の感想（本体 #911）。件数バッジは付けない（届いた時期から特定されないように）。 */}
-        <Tile locale={locale} href="/coach/feedback" label={L("選手からの感想")} Icon={MessageSquareText} />
+        <Tile locale={locale} href="/coach/feedback" label={t(locale, "coach.feedback")} Icon={MessageSquareText} />
         {/* 返却済みの添削を見返す履歴（本体 #1014）。件数は履歴ページの上に出すので、バッジは付けない（本体 #1233）。 */}
         <Tile locale={locale} href="/coach/history" label={t(locale, "coach.tile.history")} Icon={History} />
       </CoachTiles>
