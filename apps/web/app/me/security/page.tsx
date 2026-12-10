@@ -147,6 +147,9 @@ export default function SecurityPage() {
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{L("二段階認証")}</h1>
       <p className="text-sm text-slate-300">{L("ログインのときに、パスワードに加えて認証アプリ(Google Authenticator・Microsoft Authenticator など)の6桁のコードを入れます。パスワードが漏れても、他人にログインされにくくなります。")}</p>
+      {profile?.coach_email_login_code ? (
+        <p className="text-sm text-slate-300">{L("コーチは、ログインのたびに登録メールアドレスへ送られる確認コードの入力が必要です。認証アプリの二段階認証は任意のままです（設定した場合は両方が必要です）。")}</p>
+      ) : null}
       {profile?.mfa_required ? (
         <p className="rounded-md border border-amber-300/40 bg-amber-400/10 p-3 text-sm text-amber-100">{L("管理の画面と操作は、二段階認証を設定してから使えます。")}</p>
       ) : null}

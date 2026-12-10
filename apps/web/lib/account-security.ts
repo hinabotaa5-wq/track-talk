@@ -16,6 +16,11 @@ function under(pathname: string, prefixes: string[]) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+// 確認(二段階認証・コーチの確認コード)がなくても開ける画面か。コーチの確認コードのゲートも同じ集合を使う。
+export function isAccountGateOpenPath(pathname: string): boolean {
+  return under(pathname, openPrefixes);
+}
+
 // いまの画面で、二段階認証のコードを求めるか(verify)、設定を求めるか(setup)を決める。
 // - 設定済みの人は、ログインのたびにコードを確かめるまでどの画面も開けない。
 // - 管理者で未設定の人(mfaRequired)は、管理の画面だけ止めて設定へ案内する。

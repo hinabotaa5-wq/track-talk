@@ -123,8 +123,13 @@ type Config struct {
 	// 感覚メモを Claude(Anthropic)に送るので、プライバシーポリシーに委託先を書くまで本番では立てない。
 	SenseSummaryEnabled bool
 	// StaffMFARequired が true なら、管理者の API は二段階認証(aal2)を済ませたログインでしか使えない。
-	// 必須は管理者だけで、コーチには求めない。管理者が二段階認証を設定し終えるまで、本番では立てない。
+	// 認証アプリ(TOTP)を必須にするのは管理者だけ。管理者が二段階認証を設定し終えるまで、本番では立てない。
+	// コーチの必須の確認は、下の CoachEmail2FARequired(メールの確認コード)で行う。
 	StaffMFARequired bool
+	// CoachEmail2FARequired が true なら、承認済みのコーチ(管理者を除く)は、ログインのたびに登録メールへ送る
+	// 確認コードを入れるまで、ログインが要る API を使えない（本体 #1505、2026-12-10 運営者決定）。
+	// 本番でのメール送信の疎通を確かめてから立てる。問題があれば外せば従来の動きに戻る。
+	CoachEmail2FARequired bool
 	// Anthropic の API キー。感覚メモのまとめに使う。空ならまとめは作れない。
 	AnthropicAPIKey string
 	// SenseSummaryModel は、感覚メモのまとめに使う Claude のモデル。空なら claude.DefaultModel(Haiku)。
@@ -204,6 +209,7 @@ func Load() (Config, error) {
 		CoachingTranslationEnabled:     enabled(os.Getenv("COACHING_TRANSLATION_ENABLED")),
 		SenseSummaryEnabled:            enabled(os.Getenv("SENSE_SUMMARY_ENABLED")),
 		StaffMFARequired:               enabled(os.Getenv("STAFF_MFA_REQUIRED")),
+		CoachEmail2FARequired:          enabled(os.Getenv("COACH_EMAIL_2FA_REQUIRED")),
 		LocalMediaBaseURL:              strings.TrimRight(os.Getenv("LOCAL_MEDIA_BASE_URL"), "/"),
 		AnthropicAPIKey:                os.Getenv("ANTHROPIC_API_KEY"),
 		AnthropicEndpoint:              os.Getenv("ANTHROPIC_ENDPOINT"),

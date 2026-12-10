@@ -161,9 +161,18 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	coachEmailTarget, coachEmailRequired, err := s.coachEmailMeState(r)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	body := profileJSON(p)
 	// 管理者で、いまのログインに二段階認証が足りないとき true。
 	body["mfa_required"] = mfaRequired
+	// 承認済みのコーチで、いまのログインでメールの確認コードを入れていないとき true（本体 #1505）。
+	body["coach_email_verification_required"] = coachEmailRequired
+	// 承認済みのコーチで、ログインのたびに確認コードが要る人なら true（確認の有無によらない）。/me/security の説明に使う。
+	body["coach_email_login_code"] = coachEmailTarget
 	// いまの版の説明で、海外の委託先への提供に同意済みなら true。false の人には同意の画面を出す。
 	body["overseas_consent"] = overseasConsent
 	documentsConsent, err := s.hasDocumentConsents(r, p)

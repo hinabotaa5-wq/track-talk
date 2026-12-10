@@ -113,7 +113,8 @@ Webは `http://localhost:3000`、APIは `http://localhost:8080/health`。Makefil
 | `ANTHROPIC_API_KEY` / `SENSE_SUMMARY_MODEL` | 感覚メモのAI振り返り(Claude。既定は `claude-haiku-5-5`) |
 | `SMTP_*` / `RESEND_API_KEY` / `MAIL_FROM` | 提供中のメール送信 |
 | `REMINDER_SECRET` / `STORAGE_CLEANUP_SECRET` | 月1回のお知らせ・保存期限の毎日の整理を Cloud Scheduler から呼ぶときの秘密の値。`deploy/cloud-run/monthly-reminder.sh`・`storage-cleanup.sh` が作って入れる。空なら呼べない(404) |
-| `STAFF_MFA_REQUIRED` | `1` で管理者・承認済みコーチの API に二段階認証を求める。全員が `/me/security` で設定してから立てる |
+| `STAFF_MFA_REQUIRED` | `1` で管理者の API に二段階認証（認証アプリ）を求める。管理者全員が `/me/security` で設定してから立てる |
+| `COACH_EMAIL_2FA_REQUIRED` | `1` で承認済みコーチ（管理者を除く）に、ログインのたびにメールの確認コードを求める。手順は `docs/account-security.md` の 4 |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | 登録・ログイン・パスワード再設定の自動操作対策(Cloudflare Turnstile)。先にこれを入れて Web を出し直し、そのあと Supabase の CAPTCHA を有効にする |
 
 募集だけを提供する場合は、`netlify.toml` の `NEXT_PUBLIC_COACHING_ENABLED` を `"0"` にします。APIは「Configure Coaching Availability」ワークフローを `enabled=false` で実行して閉じます。画面のフラグだけでAPIを保護しないでください。再公開時は説明・規約・プライバシーポリシー、決済・返金・未成年者の同意を確認し、両側の設定を合わせます。
