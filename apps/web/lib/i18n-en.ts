@@ -2971,7 +2971,9 @@ export const en: Readonly<Record<string, string>> = {
   // コーチの価格申請制（本体 #1052）
   "{v0}に承認されました。承認の時点で対応中だった依頼がすべて終わると切り替わります。": "Approved on {v0}. It takes effect once all the requests you were handling at approval are finished.",
   "いまの価格": "Current price",
-  "プランごとに1回あたりの価格を申請できます（{v0}以上）。運営が承認したあと、承認の時点で対応中だった依頼がすべて終わってから新しい価格に切り替わります。進行中の依頼は申し込まれたときの価格のままです。": "You can request a price per request for each plan ({v0} or more). After the team approves it, your new price takes effect once all the requests you were handling at approval are finished. Requests in progress keep the price they were made at.",
+  "プランごとに価格を申請できます（{v0}以上）。運営が承認したあと、承認の時点で対応中だった依頼がすべて終わってから新しい価格に切り替わります。進行中の依頼は申し込まれたときの価格のままです。": "You can request a price for each plan ({v0} or more). After the team approves it, your new price takes effect once all the requests you were handling at approval are finished. Requests in progress keep the price they were made at.",
+  "動画1本への添削です。良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを、48時間以内に文章で返します。価格は1回分の金額です。": "One video review. You reply in writing within 48 hours: what is good, what to fix, recommended drills, and what you would do from tomorrow. The price is for one review.",
+  "動画を合計6本まで、テーマ（スタートや練習内容など）ごとに分けて送ってもらいます。テーマごとに文章で回答し、最後に全体のまとめを返します。価格は6本分まとめての金額です。": "Up to 6 videos in total, sent in groups by theme (for example, starts or training sessions). You reply to each group in writing and finish with an overall summary. The price covers all 6 videos together.",
   "価格は500円以上で入力してください": "Enter a price of ¥500 or more",
   "価格を申請しました。運営の承認をお待ちください。": "Price requested. Please wait for the team to approve it.",
   "価格を読み込めませんでした": "Couldn't load your price",
