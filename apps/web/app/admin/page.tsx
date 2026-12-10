@@ -10,6 +10,7 @@ import { CoachingContractsAdmin } from "@/components/coaching-admin";
 import { PayoutsAdmin } from "@/components/coach-payouts";
 import { useAuth } from "@/components/auth-provider";
 import { MeetSessionsAdmin } from "@/components/meet-sessions-admin";
+import { ReportCloseActions } from "@/components/report-close-actions";
 import { ReportHideActions, hideTargets } from "@/components/report-hide-actions";
 import { ViewSwitch } from "@/components/view-switch";
 import { Button } from "@/components/ui/button";
@@ -975,21 +976,7 @@ function AdminNavLink({ href, children }: { href: string; children: React.ReactN
 
 // やりとり欄の通報。中身は記録が残る画面で開き、確かめたら対応を終える。
 // 対応を終えるまで、そのやりとりは保存期間（期間の終わりから1年）を過ぎても消えない。
-function CoachingReportActions({ report, token }: { report: AdminReport; token: string | null }) {
-  const [status, setStatus] = useState(report.status);
-  const [error, setError] = useState("");
-
-  async function close() {
-    if (!confirm("この通報の対応を終えますか？保存期間を過ぎたやりとりは、このあと消えます。")) return;
-    setError("");
-    try {
-      await apiFetch(`/v1/admin/reports/${report.id}/close`, { method: "POST", token });
-      setStatus("reviewed");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "できませんでした");
-    }
-  }
-
+function CoachingReportActions({ report, token, onClosed }: { report: AdminReport; token: string | null; onClosed: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       {report.coaching_contract_id !== noContract ? (
@@ -999,13 +986,50 @@ function CoachingReportActions({ report, token }: { report: AdminReport; token: 
       ) : (
         <span className="text-sm text-slate-400">やりとりは消えています</span>
       )}
-      {status === "open" ? (
-        <Button type="button" variant="secondary" onClick={() => void close()} className="px-3 py-1.5 text-xs">
-          対応を終える
-        </Button>
-      ) : null}
-      {error ? <span className="text-sm text-red-400">{error}</span> : null}
+      <ReportCloseActions report={report} token={token} onClosed={onClosed} />
     </div>
+  );
+}
+
+// 通報1行。対応を終えたら、再読み込みなしで見出しの状態が「確認済み」に変わる。
+// 「対応を終える」は対象種別・対象の有無・非表示済みかどうかを問わず、
+// 未対応の通報すべてに出す（対象削除済みでも出す。本体 #1555）。
+function ReportRow({ report: r, token }: { report: AdminReport; token: string | null }) {
+  const [status, setStatus] = useState(r.status);
+  const onClosed = () => setStatus("reviewed");
+  return (
+    <li className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3">
+      <p className="text-xs text-slate-200">
+        {targetLabels[r.target_type]} · {reasonLabels[r.reason]} · {statusLabels[status]} ·{" "}
+        {formatDateTime(r.created_at)}
+        {r.target_hidden ? " · 非表示済み" : ""}
+      </p>
+      {r.target_title ? <p className="font-medium">{r.target_title}</p> : null}
+      {r.target_type === "coaching_message" || r.target_type === "coaching_consultation" ? (
+        <p className="text-sm text-slate-300">中身は、開くと記録が残る画面で確認します。</p>
+      ) : r.target_body ? (
+        <p className="line-clamp-4 whitespace-pre-wrap text-sm text-slate-300">{r.target_body}</p>
+      ) : r.target_title ? null : (
+        <p className="text-sm text-slate-400">対象は削除されています</p>
+      )}
+      {r.detail ? <p className="whitespace-pre-wrap text-sm">通報内容: {r.detail}</p> : null}
+      <p className="text-xs text-slate-300">
+        通報者: {r.by_guardian ? `保護者（${r.reporter_nickname ?? "名前なし"}さんの）` : (r.reporter_nickname ?? "名前なし")}
+      </p>
+      {r.target_type === "coaching_consultation" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`/admin/coaching/consultations/${r.target_id}?report=${r.id}`} className="text-sm text-blue-300 underline">記録を残して追加相談を開く</Link>
+          <ReportCloseActions report={r} token={token} onClosed={onClosed} />
+        </div>
+      ) : r.target_type === "coaching_message" ? (
+        <CoachingReportActions report={r} token={token} onClosed={onClosed} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          {(r.target_body || r.target_title) && hideTargets[r.target_type] ? <ReportHideActions report={r} token={token} /> : null}
+          <ReportCloseActions report={r} token={token} onClosed={onClosed} />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -1097,30 +1121,7 @@ export default function AdminPage() {
       {custom ? null : tab === "reports" ? (
         <ul className="space-y-3">
           {reports.items.map((r) => (
-            <li key={r.id} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3">
-              <p className="text-xs text-slate-200">
-                {targetLabels[r.target_type]} · {reasonLabels[r.reason]} · {statusLabels[r.status]} ·{" "}
-                {formatDateTime(r.created_at)}
-                {r.target_hidden ? " · 非表示済み" : ""}
-              </p>
-              {r.target_title ? <p className="font-medium">{r.target_title}</p> : null}
-              {r.target_type === "coaching_message" || r.target_type === "coaching_consultation" ? (
-                <p className="text-sm text-slate-300">中身は、開くと記録が残る画面で確認します。</p>
-              ) : r.target_body ? (
-                <p className="line-clamp-4 whitespace-pre-wrap text-sm text-slate-300">{r.target_body}</p>
-              ) : r.target_title ? null : (
-                <p className="text-sm text-slate-400">対象は削除されています</p>
-              )}
-              {r.detail ? <p className="whitespace-pre-wrap text-sm">通報内容: {r.detail}</p> : null}
-              <p className="text-xs text-slate-300">
-                通報者: {r.by_guardian ? `保護者（${r.reporter_nickname ?? "名前なし"}さんの）` : (r.reporter_nickname ?? "名前なし")}
-              </p>
-              {r.target_type === "coaching_consultation" ? <Link href={`/admin/coaching/consultations/${r.target_id}?report=${r.id}`} className="text-sm text-blue-300 underline">記録を残して追加相談を開く</Link> : r.target_type === "coaching_message" ? (
-                <CoachingReportActions report={r} token={token} />
-              ) : r.target_body || r.target_title ? (
-                hideTargets[r.target_type] ? <ReportHideActions report={r} token={token} /> : null
-              ) : null}
-            </li>
+            <ReportRow key={r.id} report={r} token={token} />
           ))}
         </ul>
       ) : (
