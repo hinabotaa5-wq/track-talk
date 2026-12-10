@@ -20,7 +20,8 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { coachingMessagingEnabled } from "@/lib/features";
-import { athleteText, originalTextClass } from "@/lib/coaching-display";
+import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
+import { TranslationNotices } from "@/components/translation-notice";
 import { formatDateTime } from "@/lib/format";
 import { t, type Locale, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
@@ -340,26 +341,33 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
 
 // 申込で選手が任意で書いた選手情報（本体 #1013 補足）。値のある項目だけを、相談内容と並べて出す。
 function AthleteInfo({ request }: { request: CoachReviewRequest }) {
-  const rows = [
+  // 選手が書いた欄は、海外コーチ画面では英訳があれば英訳を主に・原文を併記する（本体 #1567）。
+  const shown = (value: string | null | undefined, en: string | null | undefined, state: CoachReviewRequest["subject_description_en_translation_state"]): DisplayedText | null =>
+    value ? athleteText(value, en, { mine: false, state }) : null;
+  const rows: { label: string; value?: string; shown?: DisplayedText }[] = [
     // 動画の中でどの選手か（本体 #1175）。動画そのものの特定情報なので、意識していることより上の先頭に出す。
-    { label: L("動画の中でどの選手か"), value: request.subject_description },
+    { label: L("動画の中でどの選手か"), shown: shown(request.subject_description, request.subject_description_en, request.subject_description_en_translation_state) ?? undefined },
     // 以降は申込フォームと同じ並び（本体 #1201）：自己ベスト → 風速 → 目標タイム → 意識していること。
-    { label: L("自己ベスト"), value: request.pb },
-    { label: L("風速"), value: request.wind_speed },
-    { label: L("目標タイム"), value: request.goal_time },
-    { label: L("意識していること"), value: request.focus_note },
+    { label: L("自己ベスト"), value: request.pb ?? undefined },
+    { label: L("風速"), value: request.wind_speed ?? undefined },
+    { label: L("目標タイム"), value: request.goal_time ?? undefined },
+    { label: L("意識していること"), shown: shown(request.focus_note, request.focus_note_en, request.focus_note_en_translation_state) ?? undefined },
     // その時の体のコンディション：#1201 で入力をやめた。値のある既存依頼でだけ、従来どおり最後に出す。
-    { label: L("その時の体のコンディション"), value: request.body_condition },
-  ].filter((row): row is { label: string; value: string } => Boolean(row.value));
+    { label: L("その時の体のコンディション"), shown: shown(request.body_condition, request.body_condition_en, request.body_condition_en_translation_state) ?? undefined },
+  ].filter((row) => Boolean(row.value || row.shown));
   if (rows.length === 0) return null;
   return (
     <dl aria-label={L("選手情報")} className="space-y-2">
       {rows.map((row) => (
         <div key={row.label} className="space-y-0.5">
           <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
-          <dd className="whitespace-pre-wrap break-words text-sm">{row.value}</dd>
+          <dd className="whitespace-pre-wrap break-words text-sm">
+            {row.shown ? row.shown.text : row.value}
+            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{row.shown.original}</span> : null}
+          </dd>
         </div>
       ))}
+      <TranslationNotices states={rows.flatMap((row) => (row.shown ? [row.shown.state] : []))} />
     </dl>
   );
 }
@@ -414,7 +422,7 @@ export default function CoachReviewRequestPage() {
 
   const response = request.response;
   // 海外コーチ向けに、選手の相談文の英訳があれば英訳を主に・原文を直下に併記する（本体 #916）。
-  const question = request.question ? athleteText(request.question, request.question_en, { mine: false, locale }) : null;
+  const question = request.question ? athleteText(request.question, request.question_en, { mine: false, locale, state: request.question_en_translation_state }) : null;
 
   return (
     <div className="mx-auto max-w-md space-y-6">
@@ -434,7 +442,7 @@ export default function CoachReviewRequestPage() {
         {isPremium(request) ? (
           <>
             <AthleteInfo request={request} />
-            <PremiumVideoGroups groups={request.premium_groups ?? []} />
+            <PremiumVideoGroups groups={request.premium_groups ?? []} viewer="coach" />
             <p className="text-xs text-slate-300"><time dateTime={request.created_at}>{formatDateTime(request.created_at)}</time></p>
           </>
         ) : null}
@@ -451,7 +459,8 @@ export default function CoachReviewRequestPage() {
         {isPremium(request) ? null : (<>
         <div className="space-y-1">
           <p className="whitespace-pre-wrap break-words text-sm">{question ? question.text : reviewQuestionText(request)}</p>
-          {question?.original != null ? <p lang="ja" className={originalTextClass}>{question.original}</p> : null}
+          {question?.original != null ? <p lang={question.originalLang} className={originalTextClass}>{question.original}</p> : null}
+          {question ? <TranslationNotices states={[question.state]} /> : null}
           <p className="text-xs text-slate-300"><time dateTime={request.created_at}>{formatDateTime(request.created_at)}</time></p>
         </div>
         <AthleteInfo request={request} />

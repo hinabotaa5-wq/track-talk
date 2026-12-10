@@ -282,3 +282,23 @@ it("T8: 見どころがある返答では見本動画の上に文が出て、無
   await act(async () => root.render(<ReviewResponseView response={premium} />));
   expect(container.querySelector('[data-testid="demo-video-note"]')?.textContent).toBe("腕振りを見てください");
 });
+
+// 本体 #1567: 自動翻訳ラベルは回答ブロックで1回だけ。pending／failed の文言も出す。
+it("訳がある回答には自動翻訳ラベルが1回だけ出る", async () => {
+  await act(async () => root.render(<ReviewResponseView response={{ ...shownResponse, good_point_ja: "良い点の訳", good_point_ja_translation_state: "ready", fix_points_ja: ["訳1", "訳2"], fix_points_ja_translation_state: "ready", drill_ja: "訳3", drill_ja_translation_state: "ready" }} />));
+  const label = "自動翻訳です。気になるときは原文も確認してください。";
+  expect(container.textContent?.split(label)).toHaveLength(2);
+});
+it("pending／failed の項目には準備中・失敗の文言が出て、原文が主表示になる", async () => {
+  await act(async () => root.render(<ReviewResponseView response={{ ...shownResponse, good_point_ja: null, good_point_ja_translation_state: "pending", fix_points_ja: null, fix_points_ja_translation_state: "failed", drill_ja: null, drill_ja_translation_state: "not_applicable" }} />));
+  expect(container.textContent).toContain("翻訳を準備中です。");
+  expect(container.textContent).toContain("この部分は自動翻訳できませんでした。");
+  expect(container.textContent).toContain("Stable first 8 steps");
+  expect(container.textContent).not.toContain("自動翻訳です");
+});
+it("コーチ本人の画面にはラベルも準備中も出ない", async () => {
+  await act(async () => root.render(<ReviewResponseView viewer="coach" response={{ ...shownResponse, good_point_ja: "訳", good_point_ja_translation_state: "ready", fix_points_ja: null, fix_points_ja_translation_state: "pending", drill_ja: null, drill_ja_translation_state: "failed" }} />));
+  expect(container.textContent).not.toContain("自動翻訳です");
+  expect(container.textContent).not.toContain("翻訳を準備中です");
+  expect(container.textContent).not.toContain("自動翻訳できませんでした");
+});

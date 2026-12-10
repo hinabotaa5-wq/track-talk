@@ -1,7 +1,10 @@
 import { L, videoCountLabel } from "@/lib/i18n";
+import { athleteText, coachText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
+import { TranslationNotices } from "@/components/translation-notice";
 import type { PremiumSection, PremiumVideoGroup } from "@/lib/types";
 
 // プレミアム（本体 #1053）の表示部品。選手・コーチの両方の画面で使う。
+// 選手が書いたテーマ名・意識・選手情報はコーチ画面で英訳を主に、コーチの記入は選手画面で和訳を主に出す（本体 #1567）。
 
 // 一覧・詳細で、その依頼がプレミアムだと分かる印。
 export function PremiumBadge() {
@@ -12,35 +15,57 @@ export function PremiumBadge() {
   );
 }
 
+function Shown({ shown, className }: { shown: DisplayedText; className: string }) {
+  return (
+    <>
+      <p className={className}>{shown.text}</p>
+      {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{shown.original}</p> : null}
+    </>
+  );
+}
+
 // 動画をグループごとにまとめて出す（本体 #1053 補足）。テーマ名を見出しにし、グループの「意識していること・目的・見てほしいこと」を併記する。
 // レース全体のグループの動画には、この時のタイム・風速・コンディションを併記する。返却の根拠はテーマ名で引用するので、テーマ名をそのまま見出しにする。
-export function PremiumVideoGroups({ groups, purgedNote }: { groups: PremiumVideoGroup[]; purgedNote?: string | null }) {
+// viewer は見る人の役割。選手本人の文は原文だけ、コーチ画面では英訳があれば英訳を主に・原文を併記する。
+export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }: { groups: PremiumVideoGroup[]; purgedNote?: string | null; viewer?: "requester" | "coach" }) {
+  const mine = viewer === "requester";
   return (
     <div data-testid="premium-video-groups" className="space-y-4">
-      {groups.map((group) => (
+      {groups.map((group) => {
+        const title = athleteText(group.title, group.title_en, { mine, state: group.title_en_translation_state });
+        const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, { mine, state: group.focus_note_en_translation_state }) : null;
+        const videoShown = group.videos.map((video) => ({
+          subject: video.subject_description ? athleteText(video.subject_description, video.subject_description_en, { mine, state: video.subject_description_en_translation_state }) : null,
+          condition: video.body_condition ? athleteText(video.body_condition, video.body_condition_en, { mine, state: video.body_condition_en_translation_state }) : null,
+        }));
+        const states = [title.state, ...(focus ? [focus.state] : []),
+          ...videoShown.flatMap((v) => [v.subject?.state, v.condition?.state].filter((s) => s !== undefined))];
+        return (
         <section key={group.position} data-testid={`premium-group-${group.position}`} aria-label={group.title} className="space-y-2">
           <h3 className="break-words text-sm font-bold text-blue-300">
-            {group.title}
+            {title.text}
             <span className="ml-1 text-xs font-normal text-slate-300">{videoCountLabel(group.videos.length)}</span>
           </h3>
-          {group.focus_note ? (
+          {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
+          <TranslationNotices states={states} />
+          {focus ? (
             <div className="space-y-0.5">
               <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
-              <p className="whitespace-pre-wrap break-words text-sm">{group.focus_note}</p>
+              <Shown shown={focus} className="whitespace-pre-wrap break-words text-sm" />
             </div>
           ) : null}
           <ul className="space-y-3">
             {group.videos.map((video, i) => {
-              // 動画の中でどの選手か（本体 #1175）は先頭行。レース情報が無いグループでもこの行だけは出る。
-              const inputs = [
-                { label: L("動画の中でどの選手か"), value: video.subject_description },
-                { label: L("この時のタイム"), value: video.race_time },
-                { label: L("風速"), value: video.wind_speed },
-                { label: L("その時の体のコンディション"), value: video.body_condition },
-              ].filter((row): row is { label: string; value: string } => Boolean(row.value));
+              const shown = videoShown[i];
+              const rows: { label: string; shown?: DisplayedText; value?: string }[] = [
+                ...(shown.subject ? [{ label: L("動画の中でどの選手か"), shown: shown.subject }] : []),
+                ...(video.race_time ? [{ label: L("この時のタイム"), value: video.race_time }] : []),
+                ...(video.wind_speed ? [{ label: L("風速"), value: video.wind_speed }] : []),
+                ...(shown.condition ? [{ label: L("その時の体のコンディション"), shown: shown.condition }] : []),
+              ];
               return (
                 <li key={video.position} className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
-                  <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: group.title, n: i + 1 })}</p>
+                  <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>
                   {video.video_url ? (
                     <video
                       src={video.video_url}
@@ -53,12 +78,15 @@ export function PremiumVideoGroups({ groups, purgedNote }: { groups: PremiumVide
                   ) : purgedNote ? (
                     <p className="text-xs text-slate-300">{purgedNote}</p>
                   ) : null}
-                  {inputs.length > 0 ? (
+                  {rows.length > 0 ? (
                     <dl className="space-y-1">
-                      {inputs.map((row) => (
+                      {rows.map((row) => (
                         <div key={row.label} className="space-y-0.5">
                           <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
-                          <dd className="whitespace-pre-wrap break-words text-sm">{row.value}</dd>
+                          <dd className="whitespace-pre-wrap break-words text-sm">
+                            {row.shown ? row.shown.text : row.value}
+                            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{row.shown.original}</span> : null}
+                          </dd>
                         </div>
                       ))}
                     </dl>
@@ -68,21 +96,28 @@ export function PremiumVideoGroups({ groups, purgedNote }: { groups: PremiumVide
             })}
           </ul>
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
 // 返却のグループごとの記入。テーマ名を見出しにして、API が返した分だけ（動画があるグループの順に）出す。
-export function PremiumSummarySections({ sections }: { sections: PremiumSection[] }) {
+// テーマ名は選手の文（コーチ画面で英訳）、本文はコーチの文（選手画面で和訳）。
+export function PremiumSummarySections({ sections, viewer = "requester" }: { sections: PremiumSection[]; viewer?: "requester" | "coach" }) {
   return (
     <>
-      {sections.map((section) => (
-        <section key={section.group_position} data-testid={`premium-section-${section.group_position}`} className="space-y-1 text-sm break-words">
-          <h3 className="text-xs font-semibold text-blue-300">{section.title}</h3>
-          <p className="whitespace-pre-wrap text-slate-100">{section.body}</p>
-        </section>
-      ))}
+      {sections.map((section) => {
+        const title = athleteText(section.title, section.title_en, { mine: viewer === "requester", state: section.title_en_translation_state });
+        const body = coachText(section.body, section.body_ja, { mine: viewer === "coach", state: section.body_ja_translation_state });
+        return (
+          <section key={section.group_position} data-testid={`premium-section-${section.group_position}`} className="space-y-1 text-sm break-words">
+            <h3 className="text-xs font-semibold text-blue-300">{title.text}</h3>
+            {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
+            <Shown shown={body} className="whitespace-pre-wrap text-slate-100" />
+          </section>
+        );
+      })}
     </>
   );
 }

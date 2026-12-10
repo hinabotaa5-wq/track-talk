@@ -795,18 +795,26 @@ type CoachingTicketReservation struct {
 type CoachingTranslationAttempt struct {
 	ID          int64     `json:"id"`
 	AttemptedAt time.Time `json:"attempted_at"`
+	Purpose     string    `json:"purpose"`
+	PairKey     *string   `json:"pair_key"`
 }
 
 type CoachingTranslationItem struct {
-	RefType            string    `json:"ref_type"`
-	RefID              uuid.UUID `json:"ref_id"`
-	ItemKey            string    `json:"item_key"`
-	SourceHash         string    `json:"source_hash"`
-	Translation        *string   `json:"translation"`
-	State              string    `json:"state"`
-	TranslationVersion int32     `json:"translation_version"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	RefType            string     `json:"ref_type"`
+	RefID              uuid.UUID  `json:"ref_id"`
+	ItemKey            string     `json:"item_key"`
+	SourceHash         string     `json:"source_hash"`
+	Translation        *string    `json:"translation"`
+	State              string     `json:"state"`
+	TranslationVersion int32      `json:"translation_version"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
+	AttemptCount       int32      `json:"attempt_count"`
+	FailedAt           *time.Time `json:"failed_at"`
+	NextRetryAt        *time.Time `json:"next_retry_at"`
+	ClaimToken         *uuid.UUID `json:"claim_token"`
+	ClaimExpiresAt     *time.Time `json:"claim_expires_at"`
+	FailureKind        *string    `json:"failure_kind"`
 }
 
 type CoachingVideoReview struct {

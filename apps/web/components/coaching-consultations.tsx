@@ -15,6 +15,7 @@ import { apiFetch, apiErrorText, ApiRequestError } from "@/lib/api";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature } from "@/lib/cloudinary-upload";
 import { canClarify, consultationStatus, type Consultation, type ConsultationRoom } from "@/lib/coaching-consultations";
 import { athleteText, coachText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
+import { TranslationNotices } from "@/components/translation-notice";
 import { coachingConsultationEnabled, coachingMessagingEnabled, consultationClosedNote, messagingClosedNote } from "@/lib/features";
 import { formatChatDateTime, formatDateTime, formatDisplayPrice, formatYen } from "@/lib/format";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
@@ -167,10 +168,12 @@ function ChatBubble({ side, at, children }: { side: "right" | "left"; at?: strin
   </div>;
 }
 // 訳があれば訳を主に、原文を直下に小さく併記する（本体 #916）。
-function Translated({ shown, lang }: { shown: DisplayedText; lang: "ja" | "en" }) {
+// 自動翻訳ラベル・準備中・失敗は吹き出し（ブロック）ごとに1回だけ出す（本体 #1567）。
+function Translated({ shown }: { shown: DisplayedText }) {
   return <>
     <p className="whitespace-pre-wrap text-sm">{shown.text}</p>
-    {shown.original !== null ? <p lang={lang} className={originalTextClass}>{shown.original}</p> : null}
+    {shown.original !== null ? <p lang={shown.originalLang} className={originalTextClass}>{shown.original}</p> : null}
+    <TranslationNotices states={[shown.state]} />
   </>;
 }
 function ConsultationCard({ consultation: c, kind, sendEnabled, role, base, token, guardian, reload, needsDeclaration }: { consultation: Consultation; kind: "review" | "contract"; sendEnabled: boolean; role: ConsultationRoom["role"]; base: string; token: string | null; guardian: boolean; reload: () => Promise<void>; needsDeclaration: boolean }) {
@@ -210,32 +213,36 @@ function ConsultationCard({ consultation: c, kind, sendEnabled, role, base, toke
   const askerSide = role === "coach" ? "left" : "right";
   const coachSide = role === "coach" ? "right" : "left";
   // 選手の質問・確認は選手本人の文、コーチの回答・補足はコーチ本人の文。保護者にとってはどちらも相手の文。
-  const question = athleteText(c.question, c.question_en, { mine: role === "requester" });
-  const answer = coachText(c.answer, c.answer_ja, { mine: role === "coach" });
-  const clarifyText = athleteText(c.clarify_body ?? "", c.clarify_body_en, { mine: role === "requester" });
-  const clarificationText = coachText(c.clarification ?? "", c.clarification_ja, { mine: role === "coach" });
+  const question = athleteText(c.question, c.question_en, { mine: role === "requester", state: c.question_en_translation_state });
+  const answer = coachText(c.answer, c.answer_ja, { mine: role === "coach", state: c.answer_ja_translation_state });
+  const clarifyText = athleteText(c.clarify_body ?? "", c.clarify_body_en, { mine: role === "requester", state: c.clarify_body_en_translation_state });
+  const clarificationText = coachText(c.clarification ?? "", c.clarification_ja, { mine: role === "coach", state: c.clarification_ja_translation_state });
   return <article className="space-y-3 border-t border-white/20 pt-3">
     <p className="text-sm font-semibold">{statusText} · {consultationPrice(kind, role, c.price_yen)}</p>
     {c.hidden || c.purged ? <p className="text-sm text-slate-300">{c.hidden ? L("運営が確認のため非表示にしています") : L("保存期間が終了しました")}</p> : <>
       <ChatBubble side={askerSide} at={c.created_at}>
-        <Translated shown={question} lang="ja" />
+        <Translated shown={question} />
         {c.video_url ? <video src={c.video_url} controls playsInline preload="metadata" className="mt-1 w-full max-w-[260px] max-h-[300px] rounded-lg" /> : null}
       </ChatBubble>
       {c.answer ? <ChatBubble side={coachSide} at={c.answered_at}>
-        <Translated shown={answer} lang="en" />
+        <Translated shown={answer} />
         {c.answer_video_url ? <video src={c.answer_video_url} controls playsInline preload="metadata" className="mt-1 w-full max-w-[260px] max-h-[300px] rounded-lg" /> : null}
       </ChatBubble> : null}
       {c.videos_purged ? <p className="text-xs text-slate-300">{L("動画は保存期間を過ぎたため削除しました（文章は引き続き見られます）。")}</p> : null}
       {kind === "contract" ? <>
         {c.clarify_body ? <ChatBubble side={askerSide} at={c.clarify_requested_at}>
-          <Translated shown={clarifyText} lang="ja" />
+          <Translated shown={clarifyText} />
         </ChatBubble> : null}
         {c.clarification ? <ChatBubble side={coachSide} at={c.clarified_at}>
-          <Translated shown={clarificationText} lang="en" />
+          <Translated shown={clarificationText} />
         </ChatBubble> : null}
       </> : <>
-        {c.clarify_body ? <p className="whitespace-pre-wrap text-sm">{L("回答への確認：{clarify_body}", { clarify_body: c.clarify_body })}</p> : null}
-        {c.clarification ? <p className="whitespace-pre-wrap text-sm">{L("補足：{clarification}", { clarification: c.clarification })}</p> : null}
+        {c.clarify_body ? <div className="text-sm"><p className="whitespace-pre-wrap">{L("回答への確認：{clarify_body}", { clarify_body: clarifyText.text })}</p>
+          {clarifyText.original !== null ? <p lang={clarifyText.originalLang} className={originalTextClass}>{clarifyText.original}</p> : null}
+          <TranslationNotices states={[clarifyText.state]} /></div> : null}
+        {c.clarification ? <div className="text-sm"><p className="whitespace-pre-wrap">{L("補足：{clarification}", { clarification: clarificationText.text })}</p>
+          {clarificationText.original !== null ? <p lang={clarificationText.originalLang} className={originalTextClass}>{clarificationText.original}</p> : null}
+          <TranslationNotices states={[clarificationText.state]} /></div> : null}
       </>}
       {c.status === "offered" && c.respond_by ? <p className="text-xs text-slate-300">{L("受諾期限：{v0}", { v0: formatDateTime(c.respond_by) })}</p> : null}
       {c.status === "in_review" && c.answer_by ? <p className="text-xs text-slate-300">{L("回答期限：{v0}", { v0: formatDateTime(c.answer_by) })}</p> : null}
