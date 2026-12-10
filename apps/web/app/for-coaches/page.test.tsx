@@ -30,11 +30,13 @@ it("海外コーチ向けの英語の紹介ページ：確定原稿の金額・�
   expect(text).toContain("A single review has no paid follow-up add-on; an athlete who wants a deeper look across several videos books the premium package.");
   expect(text.indexOf("1. Single video review (the entry point)")).toBeLessThan(text.indexOf("2. Premium package (the deeper option)"));
   expect(text).not.toContain("is available as an add-on");
-  expect(text).toContain("paid by the 15th of the following month. During the pilot we aim to send it around the 7th, but the 15th is the deadline that applies");
+  expect(text).toContain("no later than the earlier of the 15th of the month following completion and 30 days after you submit your response");
+  expect(text).not.toContain("month-end close");
+  expect(text).not.toContain("around the 7th");
   // 固定の2料金は価格申請制にないので「Both fees are set in US dollars」の文は出さない（#1126 補足 7307663585）。
   expect(text).not.toContain("Both fees are set in US dollars");
   expect(text).not.toContain("The package fee is set in yen");
-  expect(text).toContain("There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.");
+  expect(text).toContain("There is no minimum payout and no carry-over — everything you earn is paid by its deadline, and we cover the Wise transfer fees.");
   expect(text).toContain("Paid pilot");
   // パイロットは開始済み。受付を停止しているコーチがいることと矛盾しない書き方にする（本体 #1489、M-073）。
   expect(text).toContain("The pilot has started. We are starting small — a paid pilot, run manually with a few athletes. Some coaches may not be taking requests at a given time.");

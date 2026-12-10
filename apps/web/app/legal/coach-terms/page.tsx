@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-06";
+export const coachTermsVersion = "2026-12-10";
 
 export default function CoachTermsPage() {
   return (
@@ -45,7 +45,7 @@ export default function CoachTermsPage() {
 
       <Rule title="3. Payment">
         <p>
-          TrackTalk closes accounts on the last calendar day of each month (Japan Standard Time) and pays the fees for that month by the <strong>15th of the following month</strong> via <strong>Wise</strong> to the Coach&apos;s own Wise account (identified by the email address or Wisetag the Coach provides for payment). Fees are paid in USD, or in GBP if the Coach is resident in the United Kingdom. TrackTalk does not collect or store the Coach&apos;s bank account details; if a Coach cannot hold a Wise account, TrackTalk may instead send the payment via Wise to that Coach&apos;s local bank account. There is no minimum payout. TrackTalk bears the Wise transfer fees and any intermediary charges; if such a charge reduces the credited amount below the agreed fee after the stated currency conversion, TrackTalk will promptly pay the shortfall. The applicable payment date for each engagement is confirmed in its work order.
+          TrackTalk pays the fee for each engagement via <strong>Wise</strong> to the Coach&apos;s own Wise account (identified by the email address or Wisetag the Coach provides for payment), no later than the earlier of (a) the <strong>15th day of the month following the month in which the Coach completed the engagement</strong> (Japan Standard Time) and (b) the <strong>30th day after the date of completion</strong>. Completion means the date the Coach submits the response in the TrackTalk app (for a premium package, the date the group responses and the overall summary are submitted; for a follow-up question, the date the answer is submitted). If that deadline falls on a Saturday, Sunday, or a public holiday in Japan, TrackTalk will initiate the transfer no later than the preceding business day. The deadline is met when TrackTalk initiates the Wise transfer. Fees are paid in USD, or in GBP if the Coach is resident in the United Kingdom. TrackTalk does not collect or store the Coach&apos;s bank account details; if a Coach cannot hold a Wise account, TrackTalk may instead send the payment via Wise to that Coach&apos;s local bank account. There is no minimum payout and no carry-over: every completed engagement is paid by its deadline regardless of the amount. TrackTalk bears the Wise transfer fees and any intermediary charges; if such a charge reduces the credited amount below the agreed fee after the stated currency conversion, TrackTalk will promptly pay the shortfall. The payment deadline for each engagement, determined as above, is confirmed in its work order.
         </p>
       </Rule>
 
@@ -58,7 +58,7 @@ export default function CoachTermsPage() {
 
       <Rule title="5. Refunds and offsets">
         <p>
-          If a refund to an athlete results from the Coach&apos;s material failure to perform an express work-order obligation, TrackTalk will give the Coach a written explanation and a calculation of the amount attributable to the undelivered services, with prior notice before any offset. A response-time target alone does not establish a failure. The amount so determined — capped at the Coach&apos;s fee attributable to the undelivered services — may be offset against fees later payable to the Coach (including fees for later single reviews); any excess carries forward as a negative balance on the same basis. Amounts the Coach disputes are excluded from offset until the dispute is resolved. A balance remaining when the Coach&apos;s engagement ends is absorbed by TrackTalk.
+          If a refund to an athlete results from the Coach&apos;s material failure to perform an express work-order obligation, TrackTalk will give the Coach a written explanation and a calculation of the amount attributable to the undelivered services, with prior notice before any offset. A response-time target alone does not establish a failure. The amount so determined — capped at the Coach&apos;s fee attributable to the undelivered services — may be offset against fees later payable to the Coach (including fees for later single reviews); any excess carries forward as a negative balance on the same basis. Amounts the Coach disputes are excluded from offset until the dispute is resolved. A balance remaining when the Coach&apos;s engagement ends is absorbed by TrackTalk. An offset under this clause does not delay payment of any undisputed amount beyond the deadline in clause 3.
         </p>
       </Rule>
 
@@ -73,7 +73,7 @@ export default function CoachTermsPage() {
       </Rule>
 
       <Rule title="8. No exclusivity">
-        <p>The Coach may continue all of their own coaching and other work without restriction.</p>
+        <p>The Coach may continue all of their own coaching and other work without restriction. The Coach may decline any individual request, and declining a request does not affect the Coach&apos;s standing or future requests. Nothing in these Terms restricts the Coach from coaching athletes or clients outside TrackTalk.</p>
       </Rule>
 
       <Rule title="9. Term and ending">
@@ -82,8 +82,8 @@ export default function CoachTermsPage() {
 
       <Rule title="10. Work orders and written delivery">
         <p>
-          Each engagement is confirmed in an individual work order (by email or addressed in-app message) stating the date the order was agreed, the services, the service period or delivery deadline, the fee, and the payment due date, under the version of these Terms identified in the order. The Coach may request a paper copy of these Terms and of any work order through the{" "}
-          <Link href="/contact" className="text-blue-300 underline">contact page</Link>, including after account closure, and TrackTalk will provide it without delay where required by applicable law.
+          Each engagement is confirmed in an individual work order (by email or addressed in-app message) stating: the names of both parties (TrackTalk&apos;s operator and the Coach); the date the order was agreed; an itemization of the services; the service period or delivery deadline; the fee and the currency and method of payment (clause 3); and the payment deadline or the mechanism by which it is determined (clause 3), under the version of these Terms identified in the order. Submitting the response in the TrackTalk app is the Coach&apos;s submission of the completed services; no separate invoice or list of services is required for payment to be made by the deadline. The Coach may request a paper copy of these Terms and of any work order through the{" "}
+          <Link href="/contact" className="text-blue-300 underline">contact page</Link>, including after account closure, and TrackTalk will provide it without delay where required by applicable law. TrackTalk keeps a copy of these Terms (each version) and of each work order for at least six years.
         </p>
       </Rule>
 

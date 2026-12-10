@@ -1,10 +1,12 @@
 package httpx
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/jst"
 )
 
 func TestConsultationDeliveryIndependentOfDeadlineGeneration(t *testing.T) {
@@ -56,5 +58,51 @@ func TestConsultationWorkOrderTwelveHoursAndSavedDeadline(t *testing.T) {
 	c.AnswerBy = &legacy
 	if got := consultationWorkOrderTerms(c, now).DeliverBy; !got.Equal(legacy) {
 		t.Fatalf("saved legacy deadline changed: %v", got)
+	}
+}
+
+func TestOverseasWorkOrderPaymentDeadlineBoundaries(t *testing.T) {
+	tests := []struct {
+		deliverBy time.Time
+		wantDay   int
+		wantMonth time.Month
+	}{
+		{time.Date(2026, time.January, 1, 0, 0, 0, 0, jst.Zone), 31, time.January},
+		{time.Date(2026, time.January, 15, 0, 0, 0, 0, jst.Zone), 14, time.February},
+		{time.Date(2026, time.January, 31, 0, 0, 0, 0, jst.Zone), 15, time.February},
+	}
+	for _, tt := range tests {
+		got := overseasPayoutDate(tt.deliverBy)
+		if got.Day() != tt.wantDay || got.Month() != tt.wantMonth {
+			t.Errorf("deliverBy=%v got=%v want %v/%d", tt.deliverBy, got, tt.wantMonth, tt.wantDay)
+		}
+	}
+}
+
+func TestOverseasWorkOrderTermsCurrencyAndParty(t *testing.T) {
+	now := time.Date(2026, time.December, 10, 13, 45, 0, 0, jst.Zone)
+	deliverBy := time.Date(2026, time.December, 20, 12, 0, 0, 0, jst.Zone)
+	for _, tt := range []struct {
+		country  string
+		currency string
+	}{
+		{"US", "USD"},
+		{"GB", "GBP"},
+	} {
+		terms := buildOverseasWorkOrderTerms("Standard (100m). Answer the athlete's question in writing.", 700, deliverBy, now, tt.country, "Coach Alex")
+		if len(terms.Items) != 8 {
+			t.Fatalf("country=%s items=%d", tt.country, len(terms.Items))
+		}
+		parties := terms.Items[0].Value
+		payment := terms.Items[7].Value
+		if !strings.Contains(parties, "中窪日向") || !strings.Contains(parties, "Coach Alex") {
+			t.Fatalf("country=%s parties=%q", tt.country, parties)
+		}
+		if !strings.Contains(payment, "in "+tt.currency) || !strings.Contains(payment, "earlier of") || !strings.Contains(payment, "30 days") || !strings.Contains(payment, "No minimum payout") || !strings.Contains(payment, "no carry-over") {
+			t.Fatalf("country=%s payment=%q", tt.country, payment)
+		}
+		if strings.Contains(payment, "Stripe") || strings.Contains(payment, "¥3,000") || strings.Contains(payment, "繰り越し") {
+			t.Fatalf("country=%s leaked domestic payment text: %q", tt.country, payment)
+		}
 	}
 }
