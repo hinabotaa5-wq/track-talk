@@ -4,7 +4,9 @@ import type { Profile } from "./types";
 // (1) の購入前チェック。未成年（の可能性がある人）にだけ出す（本体 #1045、2026-11-13 の全員表示を置き換え）。
 // 文案は運営者が 2026-11-13 に確定（#1045 でも不変）。変えたら API の purchaseNoticeVersion と文面の定数も上げる・直す
 // （API は記録に文面を写し、テストでこのファイルの文面と突き合わせる）。
-export const purchaseNoticeLabel = "未成年の方は保護者に許可を取ってください";
+export const purchaseNoticeText = "未成年の方は、購入前に保護者の許可を取ってください。許可がない場合は購入できません。";
+export const purchaseNoticeLabel = "保護者に許可をもらいました";
+export const minorRefundNotice = "許可なく購入した場合は、本人または保護者の申立てで取り消して全額を返金します。";
 
 // purchaseNoticeShown は、購入前チェックを画面に出す相手か。判定は API が profile から行い（purchase_notice_required）、
 // 支払いのときにも API が同じ判定で検証する。値が来ない（読み込み前・古い API）ときは安全側で出す。

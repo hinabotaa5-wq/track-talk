@@ -193,9 +193,10 @@ it("追加質問の購入画面は、1回限りであることと契約の相手
 
 it("未成年者の購入は、全員への購入前チェックと、申立てによる取消し・返金で定め、同意・上限・通知を前提にしない", () => {
   const text = article(4);
-  expect(text).toContain("事前に親権者その他の法定代理人の許可を得るものとします。スタンダード（単発・チケット）とその追加質問、およびプレミアムの購入では、未成年者（登録された生まれた年から未成年の可能性がある利用者、および年齢を確認できない利用者を含みます）に、購入の都度、決済に進む前に「未成年の方は保護者に許可を取ってください」の注意事項へのチェックを求めます。成年であることを確認できる利用者の購入では、このチェックを求めません");
-  expect(text).not.toContain("年齢にかかわらず");
-  expect(text).toContain("当該購入を取り消し、代金を返金します");
+  expect(text).toContain("事前に親権者その他の法定代理人の許可を得るものとします");
+  expect(text).toContain("「保護者に許可をもらいました」という宣言へのチェックを求めます");
+  expect(text).toContain("本人または法定代理人が、許可なく購入した旨を申立てた場合");
+  expect(text).toContain("支払った代金の全額を返金します");
   expect(text).toContain("保護者を契約および支払いの当事者として取り扱います");
   for (const word of ["支払い上限", "購入内容を通知", "同意を撤回"]) expect(text).not.toContain(word);
 });
@@ -339,7 +340,7 @@ it("第7条第7項：単発の返金時の報酬の扱いに、運営者の帰�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月10日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-10");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-10b");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -449,7 +450,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-10");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-10b");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。

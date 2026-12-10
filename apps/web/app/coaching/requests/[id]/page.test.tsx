@@ -599,7 +599,7 @@ it.each([
   try {
     const box = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
     const pay = [...container.querySelectorAll("button")].find((b) => b.textContent === "確定してお支払いへ")!;
-    expect(container.textContent?.includes("未成年の方は保護者に許可を取ってください")).toBe(shown);
+    expect(container.textContent?.includes("保護者に許可をもらいました")).toBe(shown);
     expect(!!box).toBe(shown);
     expect(pay.disabled).toBe(shown);
     if (!shown) {

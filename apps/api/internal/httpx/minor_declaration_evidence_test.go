@@ -61,7 +61,7 @@ func TestMinorDeclarationTextMatchesWeb(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"未成年の方は保護者に許可を取ってください"`} {
+	for _, want := range []string{`"保護者に許可をもらいました"`} {
 		if !strings.Contains(string(src), want) {
 			t.Fatalf("web text %s not found", want)
 		}

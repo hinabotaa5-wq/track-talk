@@ -88,7 +88,13 @@ func (q *Queries) InsertMinorPurchaseDeclaration(ctx context.Context, arg Insert
 const keepMinorPurchaseDeclarationsOnWithdraw = `-- name: KeepMinorPurchaseDeclarationsOnWithdraw :exec
 UPDATE minor_purchase_declarations d
 SET account_deleted_at = now(),
-    birth_month = CASE WHEN d.text_version IN ('purchase-notice-2026-11-13', 'purchase-notice-2026-11-26') THEN NULL ELSE (SELECT pr.birth_month FROM profiles pr WHERE pr.id = d.minor_id) END,
+    birth_month = CASE
+        WHEN d.text_version IN ('purchase-notice-2026-11-13', 'purchase-notice-2026-11-26') THEN NULL
+        ELSE (
+            SELECT COALESCE(pr.birth_month, CASE WHEN pr.birth_year IS NULL THEN NULL ELSE make_date(pr.birth_year::int, 12, 1)::date END)
+            FROM profiles pr WHERE pr.id = d.minor_id
+        )
+    END,
     last_transaction_at = (
         SELECT max(t) FROM (
             SELECT max(GREATEST(p.captured_at, p.refunded_at)) AS t FROM review_payments p
