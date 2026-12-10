@@ -26,16 +26,17 @@ WHERE coach_id = sqlc.arg(coach_id) AND plan = sqlc.arg(plan) AND status = 'pend
 RETURNING *;
 
 -- name: ListAdminCoachPriceApplications :many
--- 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済みを新しい順に。
+-- 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済み・却下を新しい順に（本体 #1551）。
 SELECT a.*, cp.name AS coach_name, cp.status AS coach_status, cp.country_code AS coach_country_code,
-       approver.nickname AS approved_by_nickname
+       approver.nickname AS approved_by_nickname, rejecter.nickname AS rejected_by_nickname
 FROM coach_price_applications a
 JOIN coach_profiles cp ON cp.profile_id = a.coach_id
 LEFT JOIN profiles approver ON approver.id = a.approved_by
-WHERE a.status IN ('pending', 'approved', 'applied')
+LEFT JOIN profiles rejecter ON rejecter.id = a.rejected_by
+WHERE a.status IN ('pending', 'approved', 'applied', 'rejected')
 ORDER BY (a.status = 'pending') DESC,
          CASE WHEN a.status = 'pending' THEN a.created_at END ASC,
-         COALESCE(a.approved_at, a.created_at) DESC
+         COALESCE(a.rejected_at, a.approved_at, a.created_at) DESC
 LIMIT 200;
 
 -- name: LockCoachPrices :exec
@@ -52,6 +53,20 @@ UPDATE coach_price_applications
 SET status = 'approved', approved_at = now(), approved_by = sqlc.arg(approved_by), updated_at = now()
 WHERE id = sqlc.arg(id) AND status = 'pending'
 RETURNING *;
+
+-- name: RejectCoachPrice :one
+-- 承認待ちの申請を却下する（本体 #1551）。有効価格・受付状態・切り替え待ちの申請には触れない。
+UPDATE coach_price_applications
+SET status = 'rejected', rejected_at = now(), rejected_by = sqlc.arg(rejected_by),
+    rejection_reason = sqlc.narg(rejection_reason), updated_at = now()
+WHERE id = sqlc.arg(id) AND status = 'pending'
+RETURNING *;
+
+-- name: ListLatestRejectedCoachPrices :many
+-- コーチ本人に見せる、プランごとの最新の却下（本体 #1551）。却下の履歴全件は返さない。
+SELECT DISTINCT ON (plan) * FROM coach_price_applications
+WHERE coach_id = sqlc.arg(coach_id) AND status = 'rejected'
+ORDER BY plan, rejected_at DESC;
 
 -- name: GetCoachPriceApplication :one
 SELECT * FROM coach_price_applications WHERE id = $1;
@@ -99,8 +114,8 @@ WITH due AS (
 SELECT applied.id, applied.coach_id, applied.plan, applied.price_yen, applied.applied_at FROM applied;
 
 -- name: ListCoachApplyPrices :many
--- コーチ応募の審査画面に出す希望価格（応募フォームから出した申請の最新）。
+-- コーチ応募の審査画面に出す希望価格（応募フォームから出した申請の最新。取り下げ・却下したものは除く）。
 SELECT DISTINCT ON (coach_id, plan) coach_id, plan, price_yen, status
 FROM coach_price_applications
-WHERE coach_id = ANY(sqlc.arg(coach_ids)::uuid[]) AND source = 'coach_apply' AND status <> 'withdrawn'
+WHERE coach_id = ANY(sqlc.arg(coach_ids)::uuid[]) AND source = 'coach_apply' AND status NOT IN ('withdrawn', 'rejected')
 ORDER BY coach_id, plan, created_at DESC;

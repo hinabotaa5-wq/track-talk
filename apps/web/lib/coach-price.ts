@@ -11,11 +11,14 @@ type CoachPriceApplication = {
   plan: CoachPricePlan;
   price_yen: number;
   source: "price" | "coach_apply";
-  status: "pending" | "approved" | "applied" | "withdrawn" | "superseded";
+  status: "pending" | "approved" | "applied" | "withdrawn" | "superseded" | "rejected";
   created_at: string;
   updated_at: string;
   approved_at: string | null;
   applied_at: string | null;
+  // 却下（本体 #1551）。理由は任意。
+  rejected_at?: string | null;
+  rejection_reason?: string | null;
 };
 
 export type CoachPricePlanState = {
@@ -26,6 +29,8 @@ export type CoachPricePlanState = {
   is_default: boolean;
   pending: CoachPriceApplication | null;
   approved: CoachPriceApplication | null;
+  // そのプランの最新の却下（本体 #1551）。承認待ちがあるときは画面で出さない。
+  rejected?: CoachPriceApplication | null;
 };
 
 export type CoachPrices = { plans: CoachPricePlanState[]; min_price_yen: number; default_price_yen: number };
@@ -40,12 +45,15 @@ export type AdminCoachPriceApplication = {
   price_yen: number;
   current_price_yen: number | null;
   source: "price" | "coach_apply";
-  status: "pending" | "approved" | "applied";
+  status: "pending" | "approved" | "applied" | "rejected";
   created_at: string;
   updated_at: string;
   approved_at: string | null;
   approved_by_nickname: string | null;
   applied_at: string | null;
+  rejected_at: string | null;
+  rejected_by_nickname: string | null;
+  rejection_reason: string | null;
 };
 
 export const coachPriceMinYen = 500;
