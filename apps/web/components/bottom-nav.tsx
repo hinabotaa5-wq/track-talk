@@ -12,6 +12,7 @@ import { createLucideIcon, GraduationCap, HeartPulse, Trophy, UserRound } from "
 import { useGuardedLinkClick } from "./leave-guard";
 import { useAuth } from "./auth-provider";
 import { isInjuryBodyPart } from "@/lib/injury";
+import { injuryEnabled } from "@/lib/features";
 
 // メモのアイコン。lucide の NotebookPen から、左の4本線(ノートのリング)を外した形。
 const MemoIcon = createLucideIcon("memo", [
@@ -29,7 +30,7 @@ export const mainTabs = [
   { id: "coaching", href: "/coaching", get label() { return L("コーチ"); }, icon: GraduationCap },
   { id: "memo", href: "/memo", get label() { return L("メモ"); }, icon: MemoIcon },
   { id: "competitions", href: "/competitions", get label() { return L("大会"); }, icon: Trophy },
-  { id: "injury", href: "/injury", get label() { return L("ケガ"); }, icon: HeartPulse },
+  ...(injuryEnabled ? [{ id: "injury" as const, href: "/injury", get label() { return L("ケガ"); }, icon: HeartPulse }] : []),
 ] as const;
 
 // mainTabs の label は日本語のまま（互換のため）。表示は mainTabLabel(id, locale) を使う（本体 #521）。
@@ -210,7 +211,7 @@ export function BottomNav() {
         aria-label={t(locale, "nav.main")}
         data-main-nav=""
       >
-        <ul className="mx-auto grid h-14 max-w-5xl grid-cols-4">
+        <ul className={`mx-auto grid h-14 max-w-5xl ${mainTabs.length === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
           {mainTabs.map((tab) => {
             const Icon = tab.icon;
             const active = current === tab.id;

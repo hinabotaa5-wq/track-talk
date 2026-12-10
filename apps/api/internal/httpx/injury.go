@@ -447,14 +447,31 @@ func (s *Server) getReadablePost(w http.ResponseWriter, r *http.Request, id uuid
 	if post.Kind != "injury" {
 		return post, true
 	}
+	if !s.cfg.InjuryEnabled {
+		uid, ok := UserID(r.Context())
+		if ok {
+			admin, err := s.q.IsProfileAdmin(r.Context(), uid)
+			if err != nil {
+				MapDBError(w, err)
+				return db.GetPostRow{}, false
+			}
+			if admin {
+				return post, true
+			}
+		}
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+		return db.GetPostRow{}, false
+	}
 	uid, ok := UserID(r.Context())
 	if !ok {
 		Error(w, http.StatusUnauthorized, "unauthorized", "ログインすると読めます")
 		return db.GetPostRow{}, false
 	}
+
 	if uid == post.AuthorID {
 		return post, true
 	}
+
 	admin, err := s.q.IsProfileAdmin(r.Context(), uid)
 	if err != nil {
 		MapDBError(w, err)
@@ -463,6 +480,7 @@ func (s *Server) getReadablePost(w http.ResponseWriter, r *http.Request, id uuid
 	if admin {
 		return post, true
 	}
+
 	detail, err := s.q.GetInjuryDetail(r.Context(), id)
 	if err != nil {
 		MapDBError(w, err)
@@ -478,4 +496,14 @@ func (s *Server) getReadablePost(w http.ResponseWriter, r *http.Request, id uuid
 		return db.GetPostRow{}, false
 	}
 	return post, true
+}
+
+func filterClosedInjuryPosts(items []postDTO) []postDTO {
+	filtered := make([]postDTO, 0, len(items))
+	for _, item := range items {
+		if item.Kind != "injury" {
+			filtered = append(filtered, item)
+		}
+	}
+	return filtered
 }

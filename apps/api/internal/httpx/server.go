@@ -141,11 +141,11 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 		r.Get("/posts", s.listPosts)
 		r.Get("/posts/{id}", s.getPost)
 		r.Get("/posts/{id}/comments", s.listComments)
-		r.Get("/injury/stats", s.injuryStats)
-		r.Get("/injury/data", s.injuryData)
+		r.With(s.requireInjury).Get("/injury/stats", s.injuryStats)
+		r.With(s.requireInjury).Get("/injury/data", s.injuryData)
 		r.Get("/practice", s.listUpcomingPractice)
-		r.Get("/injury/groups", s.listInjuryGroups)
-		r.Get("/injury/groups/{part}/public", s.getPublicInjuryGroup)
+		r.With(s.requireInjury).Get("/injury/groups", s.listInjuryGroups)
+		r.With(s.requireInjury).Get("/injury/groups/{part}/public", s.getPublicInjuryGroup)
 		r.Get("/products", s.listProducts)
 		r.Get("/products/ranking", s.productRanking)
 		r.Get("/products/{id}", s.getProduct)
@@ -175,8 +175,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/me/consents/documents", s.consentDocuments)
 			r.Get("/me/practice-reputation", s.practiceReputation)
 			r.Get("/me/posts", s.listMyPosts)
-			r.Get("/me/injury-history", s.myInjuryHistory)
-			r.Get("/injury/me/progress", s.myInjuryProgress)
+			r.With(s.requireInjury).Get("/me/injury-history", s.myInjuryHistory)
+			r.With(s.requireInjury).Get("/injury/me/progress", s.myInjuryProgress)
 			r.Get("/me/sense-notes", s.listSenseNotes)
 			// 感覚メモの1週間のまとめ（AI）。提供を始めるまで 404。
 			r.With(s.requireSenseSummary).Get("/me/sense-notes/summary", s.getSenseSummary)
@@ -226,15 +226,15 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/posts/{id}/saves", s.savePost)
 			r.Delete("/posts/{id}/saves", s.unsavePost)
 			r.Post("/posts/{id}/comments", s.createComment)
-			r.Get("/injury/groups/{part}", s.getInjuryGroup)
-			r.Post("/injury/groups/{part}/join", s.joinInjuryGroup)
-			r.Patch("/injury/groups/{part}/me", s.updateInjuryGroupStage)
-			r.Delete("/injury/groups/{part}/me", s.leaveInjuryGroup)
-			r.Get("/injury/groups/{part}/posts", s.listInjuryGroupPosts)
-			r.Post("/injury/groups/{part}/posts", s.createInjuryGroupPost)
-			r.Post("/posts/{id}/injury/updates", s.createInjuryUpdate)
-			r.Patch("/posts/{id}/injury/updates/{updateID}", s.updateInjuryUpdate)
-			r.Delete("/posts/{id}/injury/updates/{updateID}", s.deleteInjuryUpdate)
+			r.With(s.requireInjury).Get("/injury/groups/{part}", s.getInjuryGroup)
+			r.With(s.requireInjury).Post("/injury/groups/{part}/join", s.joinInjuryGroup)
+			r.With(s.requireInjury).Patch("/injury/groups/{part}/me", s.updateInjuryGroupStage)
+			r.With(s.requireInjury).Delete("/injury/groups/{part}/me", s.leaveInjuryGroup)
+			r.With(s.requireInjury).Get("/injury/groups/{part}/posts", s.listInjuryGroupPosts)
+			r.With(s.requireInjury).Post("/injury/groups/{part}/posts", s.createInjuryGroupPost)
+			r.With(s.requireInjury).Post("/posts/{id}/injury/updates", s.createInjuryUpdate)
+			r.With(s.requireInjury).Patch("/posts/{id}/injury/updates/{updateID}", s.updateInjuryUpdate)
+			r.With(s.requireInjury).Delete("/posts/{id}/injury/updates/{updateID}", s.deleteInjuryUpdate)
 			r.Post("/posts/{id}/practice/applications", s.applyPractice)
 			r.Post("/posts/{id}/practice/applications/{applicationID}/accept", s.acceptPractice)
 			r.Post("/posts/{id}/practice/applications/{applicationID}/decline", s.declinePractice)
@@ -518,6 +518,17 @@ func (s *Server) requireMessaging(next http.Handler) http.Handler {
 func (s *Server) requireCoaching(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.cfg.CoachingEnabled {
+			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// requireInjury は、ケガ機能を休眠している間、その API を無いものとして扱う。
+func (s *Server) requireInjury(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.cfg.InjuryEnabled {
 			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 			return
 		}

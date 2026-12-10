@@ -5,6 +5,7 @@ import { isPrefecturePageCode, prefecturePageHref } from "@/lib/prefecture-page"
 import { PREFECTURES } from "@/lib/prefectures";
 import { siteUrl } from "@/lib/site";
 import type { Meta, Post } from "@/lib/types";
+import { injuryEnabled } from "@/lib/features";
 
 // 1時間ごとに作り直す。API が落ちていても固定ページだけは返す。
 export const revalidate = 3600;
@@ -12,9 +13,7 @@ export const revalidate = 3600;
 // ケガ部のグループページはログインなしで読める集計ページなので載せる(会話は参加者だけ)。
 const staticPages = [
   "/",
-  "/injury",
-  ...injuryBodyParts.map((part) => `/injury/${part.value}`),
-  "/injury/data",
+  ...(injuryEnabled ? ["/injury", ...injuryBodyParts.map((part) => `/injury/${part.value}`), "/injury/data"] : []),
   // 大会の日程と県ページは、ログインなしで読める。県ページはクラブチームの募集の入口にする。
   "/competitions",
   "/competitions/major-hosts",

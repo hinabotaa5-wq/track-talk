@@ -75,6 +75,7 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 		// 本番は空（コーチングを閉じた状態）が既定だが、テストはコーチングの機能を
 		// 確かめるものがほとんどなので開けておく。閉じたときの 404 は coaching_test.go で確かめる。
 		CoachingEnabled:       true,
+		InjuryEnabled:         true,
 		CoachingNewAcceptance: true,
 		CoachingMessaging:     true,
 		// 動画添削のあとの追加質問の送信も、確かめるテストが多いので開けておく。閉じたときの動きは coaching_consultation_test.go で確かめる。

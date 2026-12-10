@@ -82,6 +82,9 @@ func (s *Server) listSavedPostsCursor(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	if !s.cfg.InjuryEnabled {
+		items = filterClosedInjuryPosts(items)
+	}
 	JSON(w, http.StatusOK, map[string]any{"posts": items, "meta": pageMeta(c, per, more)})
 }
 

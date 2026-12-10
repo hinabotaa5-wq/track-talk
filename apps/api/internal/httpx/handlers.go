@@ -494,6 +494,9 @@ func (s *Server) listPostsFiltered(w http.ResponseWriter, r *http.Request, sort 
 		MapDBError(w, err)
 		return
 	}
+	if author != nil && !s.cfg.InjuryEnabled {
+		items = filterClosedInjuryPosts(items)
+	}
 	if byCursor {
 		next := ""
 		if hasMore {
@@ -901,6 +904,10 @@ func (s *Server) updatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if existing.Kind == "injury" {
+		if !s.cfg.InjuryEnabled {
+			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+			return
+		}
 		s.updateInjury(w, r, p, id)
 		return
 	}
@@ -1011,6 +1018,9 @@ func (s *Server) listSaves(w http.ResponseWriter, r *http.Request) {
 	if err := s.attachInjurySummaries(r.Context(), items); err != nil {
 		MapDBError(w, err)
 		return
+	}
+	if !s.cfg.InjuryEnabled {
+		items = filterClosedInjuryPosts(items)
 	}
 	JSON(w, http.StatusOK, map[string]any{"posts": items, "meta": meta{Page: int(page), PerPage: int(per), Total: count}})
 }

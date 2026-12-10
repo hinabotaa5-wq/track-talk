@@ -12,6 +12,7 @@ import type { NotificationCategory, NotificationSetting } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { injuryEnabled } from "@/lib/features";
 
 function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiRequestError ? err.message : fallback;
@@ -89,7 +90,7 @@ function NotificationSettings({ token }: { token: string | null }) {
             <span className="w-12 text-center">{L("アプリ内")}</span>
             <span className="w-12 text-center">{L("プッシュ")}</span>
           </li>
-          {settings.map((item) => {
+          {settings.filter((item) => injuryEnabled || item.category !== "injury").map((item) => {
             const label = categoryLabels[item.category] ?? { title: item.category, detail: "" };
             return (
               <li key={item.category} className="flex items-center gap-3 py-3">

@@ -7,6 +7,11 @@ export function flagEnabled(value: string | undefined): boolean {
 // から説明・応募・審査状況の確認を行える。APIのCOACHING_ENABLEDと揃えること。
 export const coachingEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_ENABLED);
 
+// ケガ機能（ケガタブ・グループ・集計・自分のケガ履歴）。2026-12-11 運営者決定で機能ごと閉鎖・休眠。
+// 空の間はタブと入口を出さず、ルートは /coaching へ戻す。復活は運営者の指示で
+// この値と API の INJURY_ENABLED の両方を "1" にしてから Deploy する。
+export const injuryEnabled = flagEnabled(process.env.NEXT_PUBLIC_INJURY_ENABLED);
+
 // 有料の1対1のやりとり(契約のやりとり欄・追加相談・添削の確認質問と補足)。電気通信事業の届出が
 // 受理されるまで立てない。空の間は読むだけにして、送る欄は出さない。APIのCOACHING_MESSAGING_ENABLEDと揃えること。
 export const coachingMessagingEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_MESSAGING_ENABLED);
