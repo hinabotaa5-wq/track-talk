@@ -3,7 +3,7 @@ import { ArrowUpRight, BadgeCheck, Globe } from "lucide-react";
 
 // コーチ詳細の SNS・ホームページ欄の1件分。URL と Instagram の @ハンドルはピル型のリンクボタンにする。
 // ピルの中身はブランドグリフ＋プラットフォーム名（判定できないホストはドメイン名）＋外部リンク記号（ArrowUpRight）。
-// @ハンドル等の短いラベルは可視テキストに出さず、aria-label／title（プラットフォーム名＋短いラベル）で伝える。
+// @ハンドル等の短いラベルは可視テキストに出さず、aria-label／title（プラットフォーム名＋短いラベル。重複時は1回）で伝える。
 // プロジェクトの lucide-react にはブランドアイコンが無いため、判定できる8プラットフォーム（Instagram／YouTube／
 // X／TikTok／Facebook／LINE／note／Threads）はブランド色のグリフをインライン SVG で描く（#951、Threads は #1167 補足）。判定できない URL は汎用の
 // Globe。アイコンはどれも size-5（20px）、ピルは min-h-9（36px）。
@@ -222,7 +222,8 @@ export function CoachSnsEntry({ value }: { value: string }) {
   if (!label) {
     return <span className={`${chipClass} text-slate-100`}>{value}</span>;
   }
-  const accessibleName = `${label.platform} ${label.short}`;
+  const accessibleName =
+    label.platform === label.short ? label.platform : `${label.platform} ${label.short}`;
   const BrandGlyph = Object.hasOwn(brandGlyphs, label.platform) ? brandGlyphs[label.platform] : null;
   return (
     <a

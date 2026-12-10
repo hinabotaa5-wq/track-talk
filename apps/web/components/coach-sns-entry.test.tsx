@@ -257,7 +257,8 @@ it("知らないホストは汎用アイコンとドメイン名のピルで出�
   await render("https://example.com/a/b");
   const link = container.querySelector("a");
   expect(link?.getAttribute("href")).toBe("https://example.com/a/b");
-  expect(link?.getAttribute("aria-label")).toBe("example.com example.com");
+  expect(link?.getAttribute("aria-label")).toBe("example.com");
+  expect(link?.getAttribute("title")).toBe("example.com");
   // A4（#1167）：可視テキストはドメイン名（汎用語に置き換えない）、ピル型。
   expect(link?.textContent).toBe("example.com");
   expect(visibleText(link)).toBe("example.com");
@@ -273,6 +274,11 @@ it("知らないホストは汎用アイコンとドメイン名のピルで出�
   expect(snsLabel("https://example.com/coach")?.platform).toBe("example.com");
   expect(snsLabel("https://example.com/coach")?.short).toBe("@coach");
   expect(snsLabel("https://example.com/a/b")?.short).toBe("example.com");
+
+  await render("https://example.com/");
+  const rootLink = container.querySelector("a");
+  expect(rootLink?.getAttribute("aria-label")).toBe("example.com");
+  expect(rootLink?.getAttribute("title")).toBe("example.com");
 });
 
 it.each([
