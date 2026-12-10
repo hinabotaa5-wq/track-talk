@@ -160,7 +160,7 @@ describe("DeleteAccountPage", () => {
       expect(text).not.toContain("settlement records are kept as transaction records after account deletion.");
       const paragraphs = Array.from(view.div.querySelectorAll("p"), (p) => p.textContent ?? "");
       const purchaseNotice = paragraphs.find((p) => p.includes("guardian-consent records"));
-      expect(purchaseNotice).toContain("past per-purchase declaration records");
+      expect(purchaseNotice).toContain("legacy per-purchase declaration records");
       expect(purchaseNotice).toContain("for 5 years from the last transaction");
       expect(text).not.toContain("Regardless of age");
       expect(text).not.toContain("If you're providing online coaching");
