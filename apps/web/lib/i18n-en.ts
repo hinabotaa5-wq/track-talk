@@ -2,6 +2,10 @@
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // 自動翻訳の表示（本体 #1567）。文言は Issue 指定どおり。
+  "自動翻訳です。気になるときは原文も確認してください。": "Machine-translated. Check the original if anything is unclear.",
+  "翻訳を準備中です。": "Translation is being prepared.",
+  "この部分は自動翻訳できませんでした。": "This part could not be machine-translated.",
   // 海外コーチへの特定同意（本体 #1557）。
   "海外のコーチへのデータの提供について": "Sharing your data with a coach overseas",
   "米国": "the United States",

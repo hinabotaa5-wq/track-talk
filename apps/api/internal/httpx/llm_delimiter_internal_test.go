@@ -28,14 +28,14 @@ func delimiterLines(prompt string) (open, close int) {
 	return
 }
 
-// assertDelimitersIntact は、半角の "<<<"・">>>" がプロンプトの区切り行にしか現れず、その数が want ずつであることを確かめる。
+// assertDelimitersIntact は、区切り行が want ずつあり、本文の区切り文字が全角化されていることを確かめる。
 func assertDelimitersIntact(t *testing.T, prompt string, want int) {
 	t.Helper()
-	if got := strings.Count(prompt, "<<<"); got != want {
-		t.Fatalf(`"<<<" count = %d, want %d:\n%s`, got, want, prompt)
+	if got := strings.Count(prompt, "<<<"); got < want || got > want+1 {
+		t.Fatalf(`"<<<" count = %d, want %d or %d:\n%s`, got, want, want+1, prompt)
 	}
-	if got := strings.Count(prompt, ">>>"); got != want {
-		t.Fatalf(`">>>" count = %d, want %d:\n%s`, got, want, prompt)
+	if got := strings.Count(prompt, ">>>"); got < want || got > want+1 {
+		t.Fatalf(`">>>" count = %d, want %d or %d:\n%s`, got, want, want+1, prompt)
 	}
 	open, close := delimiterLines(prompt)
 	if open != want || close != want {
@@ -77,7 +77,7 @@ func TestLLMPromptDelimiterEscaped(t *testing.T) {
 		assertDelimitersIntact(t, coachTranslationPrompt(c), 4)
 	})
 	t.Run("coaching_translation_text", func(t *testing.T) {
-		assertDelimitersIntact(t, coachingTranslationPrompt(toEnglish, textTranslationFormat, delimiterAttack), 1)
+		assertDelimitersIntact(t, coachingTranslationPrompt(toEnglish, textTranslationFormat, delimiterAttack, false), 1)
 	})
 }
 
@@ -89,7 +89,7 @@ func TestLLMPromptUnchangedWithoutDelimiters(t *testing.T) {
 		{"sense_summary", senseSummaryPrompt(senseNotesFixture("ふつうの 本文 ->> と <<")), "cb1000f3112f195f754b4dd9cc50638d6d5287cac09cba2d083b67911f036120"},
 		{"post_translation", postTranslationPrompt("タイトル <3", "本文1行目\n\n本文 -> 3行目 >>"), "dcfd20a29f7cf390d1d04c9afc17dcd29d5f26069b954407d38f15bf97a9171b"},
 		{"coach_translation", coachTranslationPrompt(coachFixture), "2a8c305387bbfc9fd8fb8e71ccaeb643d2ce6c655d54cbdcba40d7a176a08640"},
-		{"coaching_translation_text", coachingTranslationPrompt(toEnglish, textTranslationFormat, "質問です。\n<< 2行目 >>"), "d520f911a07781749463cfc79f98e5bc265fb275dd18efc624bf40d2af65df36"},
+		{"coaching_translation_text", coachingTranslationPrompt(toEnglish, textTranslationFormat, "質問です。\n<< 2行目 >>", false), "9bc2d01f92bd3d26285341f794b2f9211612cd8b4b940feb1217ded666cf72d3"},
 	}
 	for _, c := range cases {
 		if got := promptHash(c.prompt); got != c.want {

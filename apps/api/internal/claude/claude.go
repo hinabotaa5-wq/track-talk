@@ -18,6 +18,12 @@ const DefaultModel = "claude-haiku-5-5"
 // ErrRateLimited は、回数の上限(429)や混雑(529)で断られたとき。時間をおけば作れる。
 var ErrRateLimited = errors.New("claude rate limit")
 
+// ErrRefusal は、モデルが生成を拒否したとき（stop_reason = refusal）。
+var ErrRefusal = errors.New("claude refusal")
+
+// ErrTruncated は、出力上限で途中で切れたとき（stop_reason = max_tokens）。
+var ErrTruncated = errors.New("claude truncated")
+
 type Client struct {
 	Key   string
 	Model string
@@ -27,17 +33,38 @@ type Client struct {
 	Endpoint string
 }
 
+type Effort = anthropic.OutputConfigEffort
+
+const EffortLow = anthropic.OutputConfigEffortLow
+const EffortMedium = anthropic.OutputConfigEffortMedium
+
+type GenerateOptions struct {
+	Model  string
+	Effort Effort
+}
+
 // GenerateJSON は、prompt を送り、schema の形の JSON の文字列を返す。
 func (c Client) GenerateJSON(ctx context.Context, prompt string, schema map[string]any) (string, error) {
+	return c.GenerateJSONWithOptions(ctx, prompt, schema, GenerateOptions{
+		Model: c.Model, Effort: EffortLow,
+	})
+}
+
+// GenerateJSONWithOptions は、用途ごとのモデル・effort を上書きできる。
+func (c Client) GenerateJSONWithOptions(ctx context.Context, prompt string, schema map[string]any, generateOpts GenerateOptions) (string, error) {
 	// 失敗は呼び出し側が回数に数えて、自動ではやり直さない。
 	opts := []option.RequestOption{option.WithAPIKey(c.Key), option.WithMaxRetries(0)}
 	if c.Endpoint != "" {
 		opts = append(opts, option.WithBaseURL(c.Endpoint))
 	}
 	client := anthropic.NewClient(opts...)
-	model := c.Model
+	model := generateOpts.Model
 	if model == "" {
 		model = DefaultModel
+	}
+	effort := generateOpts.Effort
+	if effort == "" {
+		effort = EffortLow
 	}
 	res, err := client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     anthropic.Model(model),
@@ -45,7 +72,7 @@ func (c Client) GenerateJSON(ctx context.Context, prompt string, schema map[stri
 		Messages:  []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(prompt))},
 		// まとめは深く考えなくてよいので、考える量を減らして早く安く返す。
 		OutputConfig: anthropic.OutputConfigParam{
-			Effort: anthropic.OutputConfigEffortLow,
+			Effort: effort,
 			Format: anthropic.JSONOutputFormatParam{Schema: schema},
 		},
 	})
@@ -56,8 +83,11 @@ func (c Client) GenerateJSON(ctx context.Context, prompt string, schema map[stri
 		}
 		return "", err
 	}
-	if res.StopReason == anthropic.StopReasonRefusal || res.StopReason == anthropic.StopReasonMaxTokens {
-		return "", fmt.Errorf("claude stop_reason %s", res.StopReason)
+	if res.StopReason == anthropic.StopReasonRefusal {
+		return "", ErrRefusal
+	}
+	if res.StopReason == anthropic.StopReasonMaxTokens {
+		return "", ErrTruncated
 	}
 	var text string
 	for _, block := range res.Content {

@@ -1,5 +1,5 @@
 import { L } from "./i18n";
-import type { WorkOrder, WorkOrderTerms } from "@/lib/types";
+import type { TranslationState, WorkOrder, WorkOrderTerms } from "@/lib/types";
 export type Consultation = {
   id: string; request_key: string; status: "draft" | "awaiting_payment" | "offered" | "in_review" | "answered" | "declined" | "expired" | "cancelled";
   funding: "ticket" | "cash"; price_yen: number; payment_state: "unpaid" | "paid" | "refund_pending" | "partially_refunded" | "refunded"; refunded_yen?: number;
@@ -10,6 +10,8 @@ export type Consultation = {
   clarify_body: string | null; clarification: string | null; clarify_requested_at: string | null; clarified_at: string | null;
   // 海外コーチとのやり取りの訳（本体 #916）。選手の質問・確認は英訳、コーチの回答・補足は和訳。対象外・訳が無い・古いときは null。
   question_en?: string | null; answer_ja?: string | null; clarify_body_en?: string | null; clarification_ja?: string | null;
+  question_en_translation_state?: TranslationState; answer_ja_translation_state?: TranslationState;
+  clarify_body_en_translation_state?: TranslationState; clarification_ja_translation_state?: TranslationState;
   answered_at: string | null; respond_by: string | null; answer_by: string | null; expires_at: string; created_at: string; purged: boolean; hidden: boolean;
   // 保存期間（添削の相談は終わりから7日、契約の相談は30日）を過ぎて動画ファイルを消した。
   videos_purged?: boolean;
