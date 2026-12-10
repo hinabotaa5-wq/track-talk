@@ -797,6 +797,18 @@ type CoachingTranslationAttempt struct {
 	AttemptedAt time.Time `json:"attempted_at"`
 }
 
+type CoachingTranslationItem struct {
+	RefType            string    `json:"ref_type"`
+	RefID              uuid.UUID `json:"ref_id"`
+	ItemKey            string    `json:"item_key"`
+	SourceHash         string    `json:"source_hash"`
+	Translation        *string   `json:"translation"`
+	State              string    `json:"state"`
+	TranslationVersion int32     `json:"translation_version"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
+}
+
 type CoachingVideoReview struct {
 	QuestionID uuid.UUID  `json:"question_id"`
 	ContractID uuid.UUID  `json:"contract_id"`

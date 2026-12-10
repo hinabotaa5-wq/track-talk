@@ -72,7 +72,7 @@ func TestCoachingTranslationBackfillDeliveredConsultations(t *testing.T) {
 	assertCounts(0, wantCalls)
 	for id, want := range expectedTranslations {
 		var got bool
-		queryRowArgs(t, `SELECT EXISTS (SELECT 1 FROM consultation_translations WHERE consultation_id=$1)`, []any{id}, &got)
+		queryRowArgs(t, `SELECT EXISTS (SELECT 1 FROM coaching_translation_items WHERE ref_type='consultation' AND ref_id=$1)`, []any{id}, &got)
 		if got != want {
 			t.Errorf("translation for consultation %s exists=%t, want %t", id, got, want)
 		}

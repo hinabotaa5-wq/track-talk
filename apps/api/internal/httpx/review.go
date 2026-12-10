@@ -602,14 +602,15 @@ func (s *Server) finishReviewRequestCreate(w http.ResponseWriter, r *http.Reques
 	s.sendPendingOutbox(r.Context(), pushOutboxBatch)
 	// 指名でコーチが決まった依頼は、ここで相談文を訳す（海外コーチのときだけ。失敗しても依頼は成功のまま）。
 	if rr.CoachID != nil {
-		s.translateReviewAfterWrite(r.Context(), rr, true, false, false)
+		s.translateReviewAfterWrite(r.Context(), rr)
 	}
 	out := s.reviewRequestJSON(rr)
-	s.withReviewTranslations(r.Context(), out, rr)
+	// プレミアム（本体 #1053）のグループの記入欄を足してから、訳を付ける（本体 #916・#1565）。
 	if err := s.withPremium(r.Context(), s.q, out, rr, true); err != nil {
 		MapDBError(w, err)
 		return
 	}
+	s.withReviewTranslations(r.Context(), out, rr)
 	JSON(w, http.StatusCreated, out)
 }
 

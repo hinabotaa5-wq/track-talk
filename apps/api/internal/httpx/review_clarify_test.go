@@ -109,10 +109,8 @@ func TestCoachingTranslationReviewClarify(t *testing.T) {
 	if ai.calls() != before+1 {
 		t.Fatalf("clarify calls = %d, want %d", ai.calls(), before+1)
 	}
-	var en, enHash string
-	queryRowArgs(t, `SELECT clarify_body_en, coalesce(clarify_source_hash,'') FROM review_translations WHERE request_id=$1`, []any{id}, &en, &enHash)
-	if en != "EN<"+question+">" || enHash != sourceHash(question) {
-		t.Fatalf("clarify translation %q %q", en, enHash)
+	if got := storedItem(t, trReview, id, "clarify_body"); got.Translation != "EN<"+question+">" || got.SourceHash != sourceHash(question) || got.State != trDone {
+		t.Fatalf("clarify item %+v", got)
 	}
 	if raw := doJSON(t, h, http.MethodGet, "/v1/coach/requests/"+id, coach, nil).Body.String(); !strings.Contains(raw, `"clarify_body_en":`+jsonText("EN<"+question+">")) {
 		t.Fatalf("coach view clarify_body_en %s", raw)
@@ -124,10 +122,8 @@ func TestCoachingTranslationReviewClarify(t *testing.T) {
 	if ai.calls() != before+2 {
 		t.Fatalf("clarification calls = %d, want %d", ai.calls(), before+2)
 	}
-	var ja, jaHash string
-	queryRowArgs(t, `SELECT clarification_ja, coalesce(clarification_source_hash,'') FROM review_translations WHERE request_id=$1`, []any{id}, &ja, &jaHash)
-	if ja != "JA<"+answer+">" || jaHash != sourceHash(answer) {
-		t.Fatalf("clarification translation %q %q", ja, jaHash)
+	if got := storedItem(t, trReview, id, "clarification"); got.Translation != "JA<"+answer+">" || got.SourceHash != sourceHash(answer) || got.State != trDone {
+		t.Fatalf("clarification item %+v", got)
 	}
 	if raw := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, owner, nil).Body.String(); !strings.Contains(raw, `"clarification_ja":`+jsonText("JA<"+answer+">")) || !strings.Contains(raw, `"clarify_body_en":`+jsonText("EN<"+question+">")) {
 		t.Fatalf("requester view translations %s", raw)
