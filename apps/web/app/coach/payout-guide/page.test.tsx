@@ -13,7 +13,9 @@ it("そのまま入力できる形で業種・URL・商品説明を載せる", (
   expect(html).toContain("個人事業主");
   expect(html).toContain("教育 ＞ その他の教育サービス");
   expect(html).toContain("https://track-talk.netlify.app");
-  expect(html).toContain("陸上競技のフォーム添削や競技に関する悩みを相談できるスタンダードです。");
+  expect(html).toContain("陸上競技のフォーム添削や競技に関する悩みを相談できるサービスです。");
+  expect(html).not.toContain("相談できるスタンダードです");
+  expect(html.split("陸上競技のフォーム添削や競技に関する悩みを相談できるサービスです。")).toHaveLength(3);
 });
 
 it("完了確認と真っ白時の対処・単体URLでの案内を含む", () => {

@@ -148,7 +148,7 @@ export const en: Readonly<Record<string, string>> = {
   "口座名義は本人名義のものを使います。": "Use a bank account in your own name.",
   "入力中に Stripe から追加の確認を求められることがあります。その場合は画面の指示に従ってください。": "Stripe may ask for additional verification while you enter details. If so, follow the on-screen instructions.",
   "TrackTalk に戻って「登録済み」を確認する": "Return to TrackTalk and confirm \"Registered\"",
-  "陸上競技のフォーム添削や競技に関する悩みを相談できるスタンダードです。": "Standard is for track and field form feedback or advice about competing.",
+  "陸上競技のフォーム添削や競技に関する悩みを相談できるサービスです。": "A service for track and field form feedback or advice about competing.",
   "登録が終わったら TrackTalk に戻り、コーチ画面の「報酬」が緑色の表示になっていることを確認します。": "After registering, return to TrackTalk and check that \"Payouts\" on the coach screen is shown in green.",
   "模式図：登録が済んだときの表示": "Diagram: what you see when registration is complete",
   "● 受け取り口座： 登録済み": "● Payout account: Registered",
