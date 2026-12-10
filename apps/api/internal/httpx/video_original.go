@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 )
 
 // 縮めずに保存した動画は、配信用の派生ができたら縮めた版へ置き換える（本体 #497）。
@@ -47,16 +48,16 @@ func (s *Server) shrinkOriginal(ctx context.Context, publicID string, delays []t
 		err := s.cloud.ShrinkOriginal(ctx, publicID)
 		switch {
 		case err == nil:
-			slog.Info("cloudinary original replaced", "public_id", publicID)
+			slog.Info("cloudinary original replaced", "public_id", logval.String(publicID))
 			return
 		case errors.Is(err, cloudinary.ErrNotOriginal), errors.Is(err, cloudinary.ErrNotFound):
 			return
 		case !errors.Is(err, cloudinary.ErrProcessing):
-			slog.Warn("cloudinary original replace failed", "public_id", publicID, "error", err)
+			slog.Warn("cloudinary original replace failed", "public_id", logval.String(publicID), "error", err)
 			return
 		}
 		if attempt >= len(delays) {
-			slog.Info("cloudinary original still processing; left for daily cleanup", "public_id", publicID)
+			slog.Info("cloudinary original still processing; left for daily cleanup", "public_id", logval.String(publicID))
 			return
 		}
 		select {

@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 )
 
 // 運営の状態変更操作の実行者と履歴（本体 #1379、防御監査 ACC-FULL-22）。
@@ -90,10 +91,10 @@ func (s *Server) adminAudit(next http.Handler) http.Handler {
 			slog.Error(adminActionNotRecordedLog,
 				"err", err,
 				"actor_id", arg.ActorID.String(),
-				"action", arg.Action,
-				"target_type", derefString(arg.TargetType),
-				"target_id", derefString(arg.TargetID),
-				"params", string(arg.Params),
+				"action", logval.String(arg.Action),
+				"target_type", logval.String(derefString(arg.TargetType)),
+				"target_id", logval.String(derefString(arg.TargetID)),
+				"params", logval.String(string(arg.Params)),
 			)
 		}
 	})

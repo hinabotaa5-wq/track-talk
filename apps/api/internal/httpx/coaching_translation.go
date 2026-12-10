@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -699,7 +700,7 @@ func (s *Server) translateConsultationParts(ctx context.Context, c db.CoachingCo
 	for _, name := range parts {
 		o, err := s.ensureConsultationPart(ctx, c, existing, consultationParts[name])
 		if err != nil {
-			slog.Error("coaching translation: consultation", "part", name, "err", err, "consultation_id", c.ID)
+			slog.Error("coaching translation: consultation", "part", logval.String(name), "err", err, "consultation_id", c.ID)
 		}
 		outcomes = append(outcomes, o)
 	}

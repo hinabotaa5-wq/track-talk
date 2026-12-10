@@ -1,0 +1,10 @@
+# CodeQL の設定（本体 #1490）。
+# クエリの範囲は従来どおり security-extended。それに加えて、Go だけ CodeQL 標準の
+# アラート抑制クエリ（AlertSuppression.ql）を走らせ、コード中の `// codeql[<クエリID>]`
+# コメント（直後の行の指摘を、根拠つきで誤検知として扱う）を解析結果に反映させる。
+# このクエリは指摘を出すものではなく、抑制コメントの位置を読み取るだけ。解析の範囲は変えない。
+queries:
+  - uses: security-extended
+packs:
+  go:
+    - codeql/go-queries:AlertSuppression.ql

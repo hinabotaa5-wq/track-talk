@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 )
 
 // postMedia は投稿に付いている Cloudinary の写真と動画。
@@ -131,7 +132,7 @@ func (s *Server) deleteUnusedMedia(ctx context.Context, m postMedia) {
 		pending, err = s.deleteUnusedMediaOnce(ctx, pending)
 		return err
 	}); err != nil {
-		slog.Warn("cloudinary cleanup failed after retries", "images", pending.Images, "videos", pending.Videos, "error", err)
+		slog.Warn("cloudinary cleanup failed after retries", "images", logval.Strings(pending.Images), "videos", logval.Strings(pending.Videos), "error", err)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/jst"
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
@@ -269,7 +270,7 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 	// Connect 用の鍵で署名されたイベントは、口座の同期と金銭の異常検知にだけ使う。
 	// 決済の完了・異議申し立てなど、本体用の鍵で届くべきイベントは出所が合わないので処理しない。
 	if fromConnectKey && !connectKeyEventAllowed(ev.Type) {
-		slog.Warn("stripe webhook origin mismatch", "event", ev.ID, "type", ev.Type)
+		slog.Warn("stripe webhook origin mismatch", "event", logval.String(ev.ID), "type", logval.String(ev.Type))
 		Error(w, http.StatusBadRequest, "unsupported_event", "この通知は受け付けていません")
 		return
 	}
@@ -293,13 +294,13 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if err := s.syncCapturedRefund(r.Context(), ev); err != nil {
-			slog.Error("stripe refund sync", "event", ev.ID, "err", err)
+			slog.Error("stripe refund sync", "event", logval.String(ev.ID), "err", err)
 			Error(w, 500, "internal_error", "返金を同期できませんでした")
 			return
 		}
 	case "account.updated":
 		if err := s.syncCoachAccount(r.Context(), ev); err != nil {
-			slog.Error("stripe webhook", "event", ev.ID, "err", err)
+			slog.Error("stripe webhook", "event", logval.String(ev.ID), "err", err)
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
@@ -310,7 +311,7 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		hold := s.holdDisputedVideos(r.Context(), ev)
 		s.alertDispute(r.Context(), ev, hold)
 		if err := s.cancelDisputedReferral(r.Context(), ev); err != nil {
-			slog.Error("dispute referral cancel", "event", ev.ID, "err", err)
+			slog.Error("dispute referral cancel", "event", logval.String(ev.ID), "err", err)
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
@@ -344,7 +345,7 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 				Error(w, http.StatusUnprocessableEntity, ruleErr.code, ruleErr.message)
 				return
 			}
-			slog.Error("stripe webhook", "event", ev.ID, "err", err)
+			slog.Error("stripe webhook", "event", logval.String(ev.ID), "err", err)
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
@@ -449,7 +450,8 @@ func (s *Server) alertDispute(ctx context.Context, ev stripe.Event, hold dispute
 	if !d.dueBy.IsZero() {
 		due = d.dueBy.In(jst.Zone).Format(time.RFC3339)
 	}
-	slog.Error("stripe dispute", "dispute", d.ID, "amount", d.Amount, "reason", d.Reason, "payment_intent", d.PaymentIntent,
+	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
+	slog.Error("stripe dispute", "dispute", logval.String(d.ID), "amount", d.Amount, "reason", logval.String(d.Reason), "payment_intent", logval.String(d.PaymentIntent),
 		"evidence_due_by", due, "retention_hold", hold.logValue())
 	body := disputeAlertBody(d.dueBy, hold)
 	ids, err := s.q.ListAdminProfileIDs(ctx)
@@ -543,7 +545,7 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 		}
 		// 金額・通貨・参照は、契約の版にかかわらず一致を求める（旧形式の契約も同じ）。合わないものは完了させない。
 		if sess.AmountTotal != int(pay.AmountYen) || sess.Currency != "jpy" || sess.ClientReferenceID != pay.ID.String() {
-			slog.Warn("stripe checkout mismatch", "payment", pay.ID, "want", pay.AmountYen, "got", sess.AmountTotal, "currency", sess.Currency)
+			slog.Warn("stripe checkout mismatch", "payment", pay.ID, "want", pay.AmountYen, "got", sess.AmountTotal, "currency", logval.String(sess.Currency))
 			return errors.New("support checkout mismatch")
 		}
 		if pay.ContractID == nil {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 )
 
@@ -32,7 +33,7 @@ func (s *Server) stripeConnectWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.syncCoachAccount(r.Context(), ev); err != nil {
-		slog.Error("stripe connect webhook", "event", ev.ID, "err", err)
+		slog.Error("stripe connect webhook", "event", logval.String(ev.ID), "err", err)
 		Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 		return
 	}

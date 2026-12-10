@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 )
 
@@ -293,12 +294,12 @@ func (s *Server) holdDisputedVideos(ctx context.Context, ev stripe.Event) disput
 			if purgedAt != nil {
 				out.purged++
 			}
-			slog.Info("dispute retention hold", "dispute", d.ID, "target", t.Target, "id", t.ID, "videos_purged", purgedAt != nil)
+			slog.Info("dispute retention hold", "dispute", logval.String(d.ID), "target", logval.String(t.Target), "id", t.ID, "videos_purged", purgedAt != nil)
 		}
 		return nil
 	})
 	if err != nil {
-		slog.Error("dispute retention hold", "dispute", d.ID, "payment_intent", d.PaymentIntent, "err", err)
+		slog.Error("dispute retention hold", "dispute", logval.String(d.ID), "payment_intent", logval.String(d.PaymentIntent), "err", err)
 		return disputeHoldResult{err: err}
 	}
 	return out

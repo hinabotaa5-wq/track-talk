@@ -19,6 +19,8 @@ import (
 	"net/smtp"
 	"strings"
 	"time"
+
+	"github.com/hinata/track-talk/apps/api/internal/logval"
 )
 
 const defaultAPIBase = "https://api.resend.com"
@@ -79,7 +81,8 @@ func (c Client) Send(ctx context.Context, m Message, idempotencyKey string) erro
 		return ErrNotConfigured
 	}
 	if c.DevLog {
-		slog.Info("mail (dev log, not sent)", "to", m.To, "subject", m.Subject, "text", m.Text)
+		// codeql[go/log-injection] 開発環境でのみ使うログ（メールを送らずに中身を出す）。本文は改行を含む文面をそのまま読めるよう残す。宛先・件名は logval.String を通している（本体 #1490）。
+		slog.Info("mail (dev log, not sent)", "to", logval.String(m.To), "subject", logval.String(m.Subject), "text", m.Text)
 		return nil
 	}
 	if c.useSMTP() {
