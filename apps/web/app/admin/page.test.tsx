@@ -840,3 +840,114 @@ it("T7: コーチタブに添削デモの招待コードを出さない", async 
   expect(container.textContent).not.toContain("添削デモの招待コード");
   expect(mocks.api.mock.calls.some(([path]) => String(path).includes("demo-codes"))).toBe(false);
 });
+
+// 本体 #1555 T2〜T4：通報タブの全対象種別で「対応を終える」を出す。
+function reportRow(over: Record<string, unknown>) {
+  return {
+    id: "r1", target_type: "post", target_id: "t1", reason: "spam", detail: "",
+    status: "open", created_at: "2026-12-10T00:00:00Z", reporter_nickname: "通報者",
+    by_guardian: false, coaching_contract_id: "00000000-0000-0000-0000-000000000000",
+    post_id: "p1", target_title: "", target_body: "", target_hidden: false, injury_part: "",
+    ...over,
+  };
+}
+
+async function showReports(reports: Record<string, unknown>[]) {
+  mocks.api.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.startsWith("/v1/admin/reports?") || path === "/v1/admin/reports"
+        ? { reports, meta: { page: 1, per_page: 20, total: reports.length } }
+        : path.startsWith("/v1/admin/reports")
+          ? { report: {} }
+          : emptyList("inquiries"),
+    ),
+  );
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+}
+
+function rows() {
+  return Array.from(container.querySelectorAll("li"));
+}
+function rowButton(row: Element, label: string) {
+  return Array.from(row.querySelectorAll("button")).find((b) => b.textContent === label);
+}
+async function clickAndConfirm(button: HTMLButtonElement, confirmLabel: string) {
+  await act(async () => {
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  const dialog = container.querySelector('[role="alertdialog"]')!;
+  const confirmButton = Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === confirmLabel)!;
+  await act(async () => {
+    confirmButton.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+}
+
+it("T2: 対象削除済みの通報でも「対応を終える」が出て、終えると見出しが確認済みになる", async () => {
+  await showReports([
+    reportRow({ id: "r-post", target_type: "post" }),
+    reportRow({ id: "r-review", target_type: "review_response" }),
+  ]);
+  const [postRow, reviewRow] = rows();
+  for (const row of [postRow, reviewRow]) {
+    expect(row.textContent).toContain("対象は削除されています");
+    expect(row.textContent).toContain("未対応");
+    expect(rowButton(row, "対応を終える")).toBeDefined();
+  }
+  await clickAndConfirm(rowButton(postRow, "対応を終える")!, "対応を終える");
+  expect(mocks.api).toHaveBeenCalledWith("/v1/admin/reports/r-post/close", expect.objectContaining({ method: "POST" }));
+  expect(postRow.textContent).toContain("確認済み");
+  expect(postRow.textContent).not.toContain("未対応");
+  expect(rowButton(postRow, "対応を終える")).toBeUndefined();
+  // もう一方は未対応のまま残る。
+  expect(rowButton(reviewRow, "対応を終える")).toBeDefined();
+});
+
+it("T3: 非表示にしても「対応を終える」が残り、非表示済みでも出る", async () => {
+  await showReports([
+    reportRow({ id: "r-review", target_type: "review_response", target_body: "返答の本文" }),
+    reportRow({ id: "r-hidden", target_type: "review_response", target_body: "隠れた返答", target_hidden: true }),
+  ]);
+  const [row, hiddenRow] = rows();
+  expect(rowButton(row, "非表示にする")).toBeDefined();
+  expect(rowButton(row, "対応を終える")).toBeDefined();
+  expect(rowButton(hiddenRow, "対応を終える")).toBeDefined();
+  await clickAndConfirm(rowButton(row, "非表示にする")!, "非表示にする");
+  expect(row.textContent).toContain("非表示済み");
+  expect(row.textContent).toContain("未対応");
+  expect(rowButton(row, "対応を終える")).toBeDefined();
+});
+
+it("T3: 対応を終えても「非表示にする」が残る", async () => {
+  await showReports([
+    reportRow({ id: "r-review", target_type: "review_response", target_body: "返答の本文" }),
+  ]);
+  const [row] = rows();
+  await clickAndConfirm(rowButton(row, "対応を終える")!, "対応を終える");
+  expect(row.textContent).toContain("確認済み");
+  expect(rowButton(row, "対応を終える")).toBeUndefined();
+  expect(rowButton(row, "非表示にする")).toBeDefined();
+});
+
+it("T4: 追加相談・やりとりの通報にも「対応を終える」が出て、終えると見出しが確認済みになる", async () => {
+  await showReports([
+    reportRow({ id: "r-consult", target_type: "coaching_consultation", target_id: "c1" }),
+    reportRow({ id: "r-msg", target_type: "coaching_message", coaching_contract_id: "contract-1" }),
+    reportRow({ id: "r-gone", target_type: "coaching_message" }),
+  ]);
+  const [consultRow, msgRow, goneRow] = rows();
+  expect(consultRow.textContent).toContain("記録を残して追加相談を開く");
+  expect(rowButton(consultRow, "対応を終える")).toBeDefined();
+  expect(msgRow.textContent).toContain("やりとりを開く");
+  expect(rowButton(msgRow, "対応を終える")).toBeDefined();
+  expect(goneRow.textContent).toContain("やりとりは消えています");
+  expect(rowButton(goneRow, "対応を終える")).toBeDefined();
+  await clickAndConfirm(rowButton(msgRow, "対応を終える")!, "対応を終える");
+  expect(mocks.api).toHaveBeenCalledWith("/v1/admin/reports/r-msg/close", expect.objectContaining({ method: "POST" }));
+  expect(msgRow.textContent).toContain("確認済み");
+  expect(rowButton(msgRow, "対応を終える")).toBeUndefined();
+  expect(msgRow.textContent).toContain("やりとりを開く");
+});
