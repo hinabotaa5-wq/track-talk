@@ -102,7 +102,8 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
   if (!result) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
-    <div className="mx-auto max-w-md space-y-6 pb-32">
+    // 上の隙間は main の py-6（24px）から -mt-2 で 8px 詰め、バナーから下全部を上げる（2026-12-10 運営者指示）（本体 #1506）。
+    <div className="mx-auto -mt-2 max-w-md space-y-6 pb-32">
       <ReferralBanner />
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
