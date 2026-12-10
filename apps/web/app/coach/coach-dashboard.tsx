@@ -153,32 +153,37 @@ export function CoachDashboard() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    // 今までの添削の件数（completed_review_count）は履歴ページの上に移したので、ここでは使わない（本体 #1233）。
-    apiFetch<{ application: CoachApplication | null }>("/v1/coach/me", { token })
-      .then((c) => {
+    async function loadDashboard() {
+      try {
+        // /v1/coach/me は非コーチにも 200 で application: null を返す。
+        // 今までの添削の件数（completed_review_count）は履歴ページの上に移したので、ここでは使わない（本体 #1233）。
+        const { application } = await apiFetch<{ application: CoachApplication | null }>("/v1/coach/me", { token });
         if (cancelled) return;
-        setCoach(c.application);
-      })
-      .catch(() => {
+        setCoach(application);
+        if (application?.status !== "approved") return;
+
+        // コーチ本人だけが使う取得は、承認済みと確認してから開始する。
+        // バッジの件数は、既存の一覧取得の再利用で賄う。取れなくても入口は出す。
+        apiFetch<CoachRequests>("/v1/coach/requests", { token })
+          .then((d) => {
+            if (!cancelled) setOffers(d);
+          })
+          .catch(() => {});
+        apiFetch<CoachEarnings>("/v1/coach/me/earnings", { token })
+          .then((d) => {
+            if (!cancelled) setEarnings(d);
+          })
+          .catch(() => {});
+        apiFetch<CoachPrices>("/v1/coach/me/prices", { token })
+          .then((d) => {
+            if (!cancelled) setPrices(d);
+          })
+          .catch(() => {});
+      } catch {
         if (!cancelled) setError(t(locale, "coach.loadError"));
-      });
-    // バッジの件数は、既存の一覧取得の再利用で賄う。取れなくても入口は出す。
-    apiFetch<CoachRequests>("/v1/coach/requests", { token })
-      .then((d) => {
-        if (cancelled) return;
-        setOffers(d);
-      })
-      .catch(() => {});
-    apiFetch<CoachEarnings>("/v1/coach/me/earnings", { token })
-      .then((d) => {
-        if (!cancelled) setEarnings(d);
-      })
-      .catch(() => {});
-    apiFetch<CoachPrices>("/v1/coach/me/prices", { token })
-      .then((d) => {
-        if (!cancelled) setPrices(d);
-      })
-      .catch(() => {});
+      }
+    }
+    void loadDashboard();
     return () => {
       cancelled = true;
     };
