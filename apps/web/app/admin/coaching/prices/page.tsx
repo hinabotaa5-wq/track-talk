@@ -4,19 +4,24 @@ import { L } from "@/lib/i18n";
 import { AdminCoachOffers } from "@/components/admin-coach-offers";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { apiErrorText, apiFetch } from "@/lib/api";
 import { coachPricePlanLabels, type AdminCoachPriceApplication } from "@/lib/coach-price";
 import { formatDateTime, formatYen } from "@/lib/format";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-// コーチの価格申請の一覧と承認（本体 #1052）。申請はすべて承認する方針（却下はしない。承認は確認・記録の場）。
+// コーチの価格申請の一覧と承認・却下（本体 #1052・#1551）。承認待ちの申請を承認または却下する
+// （運営者決定 2026-12-10 で却下できるようにした。却下はコーチに通知され、コーチはすぐに申請し直せる）。
 // 承認しても即時には切り替わらず、承認の時点でそのコーチが対応中だった依頼がすべて終わってから有効になる。
 const statusLabels: Record<AdminCoachPriceApplication["status"], string> = {
   get pending() { return L("承認待ち"); },
   get approved() { return L("承認済み・切り替え待ち"); },
   get applied() { return L("有効"); },
+  get rejected() { return L("却下"); },
 };
+
+const rejectionReasonMax = 500;
 
 const sourceLabels: Record<AdminCoachPriceApplication["source"], string> = {
   get price() { return L("コーチ画面から"); },
@@ -32,6 +37,8 @@ export default function CoachPricesAdmin() {
   const rows = userKey && rowsLoaded.key === userKey ? rowsLoaded.rows : null;
   const error = userKey && errorLoaded.key === userKey ? errorLoaded.message : "";
   const [pending, setPending] = useState(false);
+  // 却下の確認を開いている申請（誤操作防止の2段階目）と、その理由の入力。
+  const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
 
   const fetchRows = useCallback(
     () => apiFetch<{ applications: AdminCoachPriceApplication[] }>("/v1/admin/coaching/coach-prices", { token }).then((d) => d.applications),
@@ -75,10 +82,25 @@ export default function CoachPricesAdmin() {
     }
   }
 
+  async function reject(id: string, reason: string) {
+    if (pending) return;
+    setPending(true);
+    setErrorLoaded({ key: userKey, message: "" });
+    try {
+      await apiFetch(`/v1/admin/coaching/coach-prices/${id}/reject`, { method: "POST", token, body: JSON.stringify({ reason }) });
+      setRejecting(null);
+      setRowsLoaded({ key: userKey, rows: await fetchRows() });
+    } catch (e) {
+      setErrorLoaded({ key: userKey, message: apiErrorText(e, L("却下できませんでした")) });
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <div className="mx-auto max-w-lg space-y-4">
       <h1 className="text-2xl font-bold">{L("コーチの価格申請")}</h1>
-      <p className="text-sm">{L("申請はすべて承認します。承認しても、承認の時点でそのコーチが対応中だった依頼がすべて終わるまでは、いまの価格のままです。")}</p>
+      <p className="text-sm">{L("申請を承認または却下します。承認しても、承認の時点でそのコーチが対応中だった依頼がすべて終わるまでは、いまの価格のままです。却下した申請はコーチに通知され、申請し直すことができます。")}</p>
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("申請はありません")}</p> : null}
       <ul className="space-y-3">
@@ -99,8 +121,37 @@ export default function CoachPricesAdmin() {
                 {r.applied_at ? ` · ${L("切り替え {v0}", { v0: formatDateTime(r.applied_at) })}` : ""}
               </p>
             ) : null}
-            {r.status === "pending" ? (
-              <Button type="button" disabled={pending} onClick={() => void approve(r.id)}>{L("承認する")}</Button>
+            {r.status === "rejected" ? (
+              <>
+                <p className="text-xs text-slate-300">
+                  {L("却下 {v0}（{v1}）", { v0: r.rejected_at ? formatDateTime(r.rejected_at) : L("不明"), v1: r.rejected_by_nickname ?? L("不明") })}
+                </p>
+                {r.rejection_reason ? (
+                  <p className="whitespace-pre-wrap break-words text-xs text-slate-300">{L("理由：{v0}", { v0: r.rejection_reason })}</p>
+                ) : null}
+              </>
+            ) : null}
+            {r.status === "pending" && rejecting?.id !== r.id ? (
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={pending} onClick={() => void approve(r.id)}>{L("承認する")}</Button>
+                <Button type="button" variant="secondary" disabled={pending} onClick={() => setRejecting({ id: r.id, reason: "" })}>{L("却下する")}</Button>
+              </div>
+            ) : null}
+            {r.status === "pending" && rejecting?.id === r.id ? (
+              <div className="space-y-2">
+                <Textarea
+                  aria-label={L("却下理由")}
+                  rows={3}
+                  maxLength={rejectionReasonMax}
+                  placeholder={L("却下理由（任意・コーチに表示されます）")}
+                  value={rejecting.reason}
+                  onChange={(e) => setRejecting({ id: r.id, reason: e.target.value })}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="danger" disabled={pending} onClick={() => void reject(r.id, rejecting.reason)}>{L("却下を確定する")}</Button>
+                  <Button type="button" variant="secondary" disabled={pending} onClick={() => setRejecting(null)}>{L("やめる")}</Button>
+                </div>
+              </div>
             ) : null}
           </li>
         ))}

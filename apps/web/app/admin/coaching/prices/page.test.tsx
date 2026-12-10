@@ -16,6 +16,7 @@ function application(coachName: string): AdminCoachPriceApplication {
     id: `app-${coachName}`, coach_id: "coach-1", coach_name: coachName, coach_status: "approved", coach_country_code: "JP",
     plan: "standard", price_yen: 2000, current_price_yen: 1000, source: "price", status: "pending",
     created_at: "2026-11-26T00:00:00Z", updated_at: "2026-11-26T00:00:00Z", approved_at: null, approved_by_nickname: null, applied_at: null,
+    rejected_at: null, rejected_by_nickname: null, rejection_reason: null,
   };
 }
 const respond = (apps: AdminCoachPriceApplication[]) => (path: string) =>
@@ -72,4 +73,94 @@ it("価格申請の行は glass カードで描画する", async () => {
   const li = [...container.querySelectorAll("li")].find((el) => el.textContent?.includes("コーチ甲"))!;
   expect(li.className).toContain("glass");
   expect(li.className).toContain("bg-white/10");
+});
+
+// 本体 #1551 T10：承認待ちの行の却下（2段階）と、却下した行の表示。
+function buttonByText(scope: ParentNode, text: string) {
+  return [...scope.querySelectorAll("button")].find((b) => b.textContent === text) as HTMLButtonElement | undefined;
+}
+
+async function typeReason(textarea: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(textarea, value);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+it("冒頭文は承認・却下の両方を案内する（本体 #1551）", async () => {
+  api.mockImplementation(respond([]));
+  await render();
+  expect(container.textContent).toContain("申請を承認または却下します。");
+  expect(container.textContent).toContain("却下した申請はコーチに通知され、申請し直すことができます。");
+  expect(container.textContent).not.toContain("申請はすべて承認します。承認しても");
+});
+
+it("却下するを押すと理由欄と確定・やめるが出て、やめるでは何も送らない（本体 #1551 T10）", async () => {
+  api.mockImplementation(respond([application("コーチ甲")]));
+  await render();
+  const li = container.querySelector("li")!;
+  expect(buttonByText(li, "承認する")).toBeTruthy();
+  await act(async () => buttonByText(li, "却下する")!.click());
+  const textarea = li.querySelector("textarea")!;
+  expect(textarea.maxLength).toBe(500);
+  expect(textarea.placeholder).toBe("却下理由（任意・コーチに表示されます）");
+  expect(buttonByText(li, "承認する")).toBeUndefined();
+  api.mockClear();
+  await act(async () => buttonByText(li, "やめる")!.click());
+  expect(li.querySelector("textarea")).toBeNull();
+  expect(buttonByText(li, "承認する")).toBeTruthy();
+  expect(api.mock.calls.some(([path]) => String(path).includes("/reject"))).toBe(false);
+});
+
+it("理由を入れて却下を確定すると API を呼び、一覧を取り直して却下の行を出す（本体 #1551 T10）", async () => {
+  api.mockImplementation(respond([application("コーチ甲")]));
+  await render();
+  const li = container.querySelector("li")!;
+  await act(async () => buttonByText(li, "却下する")!.click());
+  await typeReason(li.querySelector("textarea")!, "相場から大きく外れています");
+  const rejected: AdminCoachPriceApplication = {
+    ...application("コーチ甲"), status: "rejected", rejected_at: "2026-12-10T03:00:00Z", rejected_by_nickname: "運営さん", rejection_reason: "相場から大きく外れています",
+  };
+  api.mockImplementation((path: string) => Promise.resolve(path.includes("/reject") ? { application: rejected } : path.includes("coach-prices") ? { applications: [rejected] } : { applications: [] }));
+  await act(async () => buttonByText(li, "却下を確定する")!.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(api).toHaveBeenCalledWith("/v1/admin/coaching/coach-prices/app-コーチ甲/reject", { method: "POST", token: "tok-a", body: JSON.stringify({ reason: "相場から大きく外れています" }) });
+  const row = container.querySelector("li")!;
+  expect(row.textContent).toContain("却下");
+  expect(row.textContent).toContain("運営さん");
+  expect(row.textContent).toContain("理由：相場から大きく外れています");
+  expect(row.querySelector("button")).toBeNull();
+  expect(row.querySelector("textarea")).toBeNull();
+});
+
+it("却下の送信中は承認・却下のボタンを押せず、二重に送らない。失敗はエラーに出す（本体 #1551 T10）", async () => {
+  const other = { ...application("コーチ乙"), id: "app-other" };
+  api.mockImplementation(respond([application("コーチ甲"), other]));
+  await render();
+  const [first, second] = [...container.querySelectorAll("li")];
+  await act(async () => buttonByText(first, "却下する")!.click());
+  let fail!: (e: Error) => void;
+  const inflight = new Promise((_, rej) => { fail = rej; });
+  api.mockImplementation((path: string) => (path.includes("/reject") ? inflight : Promise.resolve({ applications: [] })));
+  const confirm = buttonByText(first, "却下を確定する")!;
+  await act(async () => confirm.click());
+  expect(confirm.disabled).toBe(true);
+  expect(buttonByText(second, "承認する")!.disabled).toBe(true);
+  expect(buttonByText(second, "却下する")!.disabled).toBe(true);
+  await act(async () => confirm.click());
+  expect(api.mock.calls.filter(([path]) => String(path).includes("/reject"))).toHaveLength(1);
+  await act(async () => { fail(new Error("boom")); await Promise.resolve(); });
+  await act(async () => { await Promise.resolve(); });
+  expect(container.querySelector('[role="alert"]')).toBeTruthy();
+  expect(first.querySelector("textarea")).toBeTruthy();
+});
+
+it("理由なしの却下の行は理由を出さない（本体 #1551 T10）", async () => {
+  api.mockImplementation(respond([{ ...application("コーチ甲"), status: "rejected", rejected_at: "2026-12-10T03:00:00Z", rejected_by_nickname: null }]));
+  await render();
+  const row = container.querySelector("li")!;
+  expect(row.textContent).toContain("却下");
+  expect(row.textContent).not.toContain("理由：");
+  expect(row.querySelector("button")).toBeNull();
 });

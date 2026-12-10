@@ -35,6 +35,7 @@ import { useEffect, useState, type FormEvent } from "react";
 // 価格の申請（本体 #1052）。プラン（スタンダード／プレミアム）ごとに、いまの価格と申請の状態を見て、価格を申請する。
 // 承認待ちのあいだは金額の上書きと取り下げができる。承認後はコーチからは変えられず、
 // 承認の時点で対応中だった依頼がすべて終わってから新しい価格に切り替わる。
+// 運営が却下した申請（本体 #1551）は、承認待ちが無いあいだだけ「却下されました」と理由を出す。申請フォームはそのまま使える。
 export default function CoachPricePage() {
   const { session, token, loading } = useAuth();
   const router = useRouter();
@@ -181,6 +182,15 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
           </div>
         ) : null}
       </dl>
+      {state.rejected && !state.pending ? (
+        <div data-testid={`rejected-price-${state.plan}`} className="space-y-1 rounded-lg border border-red-400/40 bg-red-500/10 p-2 text-sm">
+          <p className="text-red-200">{L("前回の申請（{v0}）は却下されました", { v0: formatYen(state.rejected.price_yen) })}</p>
+          {state.rejected.rejection_reason ? (
+            <p className="whitespace-pre-wrap break-words text-xs text-slate-200">{L("理由：{v0}", { v0: state.rejected.rejection_reason })}</p>
+          ) : null}
+          <p className="text-xs text-slate-300">{L("新しい価格で申請し直すことができます")}</p>
+        </div>
+      ) : null}
       {state.approved?.approved_at ? (
         <p className="text-xs text-slate-300">
           {L("{v0}に承認されました。承認の時点で対応中だった依頼がすべて終わると切り替わります。", { v0: formatDateTime(state.approved.approved_at) })}

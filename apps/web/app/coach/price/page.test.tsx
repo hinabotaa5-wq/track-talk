@@ -406,3 +406,51 @@ it("英語表示では通貨ラベル・レート注記も英語で出す（本�
   expect(container.textContent).toContain("US dollar (USD)");
   expect(container.textContent).not.toMatch(/換算レート|ドル/);
 });
+
+// 本体 #1551 T11：却下された申請。
+function rejectedApplication(plan: "standard" | "premium", price: number, reason: string | null) {
+  return { ...application(plan, price, "pending"), id: `${plan}-${price}-rejected`, status: "rejected" as const, rejected_at: "2026-12-10T00:00:00Z", rejection_reason: reason };
+}
+
+it("却下された申請は金額と理由を出し、そのまま申請し直せる。申請し直して承認待ちになると却下の表示は消える（本体 #1551 T11）", async () => {
+  apiFetch.mockResolvedValueOnce(prices({ standard: { rejected: rejectedApplication("standard", 9000, "相場から大きく外れています") } }));
+  await act(async () => root.render(<CoachPricePage />));
+  const shown = container.querySelector('[data-testid="rejected-price-standard"]')!;
+  expect(shown.textContent).toContain("前回の申請（9,000円）は却下されました");
+  expect(shown.textContent).toContain("理由：相場から大きく外れています");
+  expect(shown.textContent).toContain("新しい価格で申請し直すことができます");
+  expect(container.querySelector('[data-testid="rejected-price-premium"]')).toBeNull();
+  // 申請フォームは通常どおり（承認待ちがないので「申請する」）。
+  expect(section("スタンダード").querySelector('button[type="submit"]')!.textContent).toBe("申請する");
+
+  apiFetch.mockResolvedValueOnce(prices({
+    standard: { pending: application("standard", 2000, "pending"), rejected: rejectedApplication("standard", 9000, "相場から大きく外れています") },
+  }));
+  await typeInto(section("スタンダード").querySelector("input")!, "2000");
+  await submit(section("スタンダード").querySelector("form")!);
+  expect(apiFetch).toHaveBeenLastCalledWith("/v1/coach/me/prices/standard", { method: "PUT", token: "token", body: JSON.stringify({ price_yen: 2000 }) });
+  expect(container.querySelector('[data-testid="rejected-price-standard"]')).toBeNull();
+  expect(section("スタンダード").textContent).toContain("承認待ち2,000円");
+});
+
+it("理由なしの却下は理由の行を出さず、切り替え待ちの表示と並べて出せる（本体 #1551 T11）", async () => {
+  apiFetch.mockResolvedValue(prices({
+    premium: { approved: application("premium", 30000, "approved"), rejected: rejectedApplication("premium", 50000, null) },
+  }));
+  await act(async () => root.render(<CoachPricePage />));
+  const shown = container.querySelector('[data-testid="rejected-price-premium"]')!;
+  expect(shown.textContent).toContain("前回の申請（50,000円）は却下されました");
+  expect(shown.textContent).not.toContain("理由：");
+  expect(section("プレミアム").textContent).toContain("切り替え待ち30,000円");
+});
+
+it("英語表示では却下の表示も英語で出す（本体 #1551）", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  apiFetch.mockResolvedValue(prices({ standard: { rejected: rejectedApplication("standard", 9000, "too high") } }));
+  await act(async () => root.render(<CoachPricePage />));
+  const shown = container.querySelector('[data-testid="rejected-price-standard"]')!;
+  expect(shown.textContent).toContain("was declined");
+  expect(shown.textContent).toContain("Reason: too high");
+  expect(shown.textContent).not.toMatch(/[ぁ-んァ-ン]/);
+});

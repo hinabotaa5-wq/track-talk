@@ -3,10 +3,12 @@ package httpx
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -16,7 +18,9 @@ import (
 )
 
 // コーチの価格申請制（本体 #1052、運営者決定 2026-11-25／2026-11-26）。
-// コーチはプラン（スタンダード／プレミアム）ごとに価格を申請し、運営が承認する（却下はしない方針。承認は確認・記録の場）。
+// コーチはプラン（スタンダード／プレミアム）ごとに価格を申請し、運営が承認または却下する。
+// 当初は却下しない方針だったが、運営者決定（2026-12-10、本体 #1551）で承認待ちの申請だけを却下できるようにした。
+// 却下は pending → rejected のみで、有効価格・受付状態・切り替え待ちの承認済み申請には影響しない。却下のあとはすぐに申請し直せる。
 // 承認しても即時には切り替えない。承認の時点でそのコーチが対応中だった依頼がすべて終わってから有効になる
 // （ApplyDueCoachPrices）。切り替えまでの新規申込みは旧価格で受け付け、進行中の依頼は作成時の base_price_yen のまま完走する。
 // 金額は円のみ。海外コーチも円で申請する（公開ページの $ 表示は変えない）。
@@ -28,6 +32,10 @@ const (
 	coachPriceMinYen int32 = 500
 	// 入力の桁あふれを防ぐだけの技術的な上限（int32 に収まる範囲）。運営の方針としての上限ではない。
 	coachPriceInputMaxYen int64 = 2_000_000_000
+	// 却下理由の上限（ルーン数、本体 #1551）。
+	coachPriceRejectionReasonMax = 500
+	// 却下の push 本文に載せる理由の上限（ルーン数）。全文は価格画面で読める。
+	coachPriceRejectionPushReasonMax = 100
 )
 
 func validCoachPlan(plan string) bool { return plan == coachPlanStandard || plan == coachPlanPremium }
@@ -128,6 +136,8 @@ func coachPriceApplicationJSON(a db.CoachPriceApplication) map[string]any {
 	return map[string]any{
 		"id": a.ID, "plan": a.Plan, "price_yen": a.PriceYen, "source": a.Source, "status": a.Status,
 		"created_at": a.CreatedAt, "updated_at": a.UpdatedAt, "approved_at": a.ApprovedAt, "applied_at": a.AppliedAt,
+		// 却下（本体 #1551）。却下した運営の ID（rejected_by）はコーチに見せない。
+		"rejected_at": a.RejectedAt, "rejection_reason": a.RejectionReason,
 	}
 }
 
@@ -149,7 +159,7 @@ func (s *Server) requireApprovedCoach(w http.ResponseWriter, r *http.Request) (d
 	return p, true
 }
 
-// myCoachPrices は、コーチ本人の価格（プランごとの有効価格と、承認待ち・切り替え待ちの申請）。
+// myCoachPrices は、コーチ本人の価格（プランごとの有効価格と、承認待ち・切り替え待ちの申請、最新の却下）。
 func (s *Server) myCoachPrices(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireApprovedCoach(w, r)
 	if !ok {
@@ -171,10 +181,16 @@ func (s *Server) writeMyCoachPrices(w http.ResponseWriter, r *http.Request, coac
 		MapDBError(w, err)
 		return
 	}
+	rejected, err := s.q.ListLatestRejectedCoachPrices(r.Context(), coachID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	set := prices[coachID]
 	plans := make([]map[string]any, 0, 2)
 	for _, plan := range []string{coachPlanStandard, coachPlanPremium} {
-		entry := map[string]any{"plan": plan, "pending": nil, "approved": nil}
+		// rejected は、そのプランの最新の却下（本体 #1551）。承認待ちがあっても返し、出し分けは画面側で行う。
+		entry := map[string]any{"plan": plan, "pending": nil, "approved": nil, "rejected": nil}
 		if plan == coachPlanStandard {
 			entry["price_yen"] = set.Standard
 			// 未設定のコーチは共通の価格（reviewPriceYen）で受け付けている。
@@ -192,6 +208,11 @@ func (s *Server) writeMyCoachPrices(w http.ResponseWriter, r *http.Request, coac
 				entry["pending"] = coachPriceApplicationJSON(a)
 			case "approved":
 				entry["approved"] = coachPriceApplicationJSON(a)
+			}
+		}
+		for _, a := range rejected {
+			if a.Plan == plan {
+				entry["rejected"] = coachPriceApplicationJSON(a)
 			}
 		}
 		plans = append(plans, entry)
@@ -273,7 +294,7 @@ func recordCoachApplicationPrices(ctx context.Context, q *db.Queries, coachID uu
 	return nil
 }
 
-// adminCoachPrices は、運営の価格申請の一覧（承認待ちを先に）。
+// adminCoachPrices は、運営の価格申請の一覧（承認待ちを先に。却下したものも含む）。
 func (s *Server) adminCoachPrices(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
@@ -313,6 +334,7 @@ func (s *Server) adminCoachPrices(w http.ResponseWriter, r *http.Request) {
 			"current_price_yen": currentPrice, "source": row.Source, "status": row.Status,
 			"created_at": row.CreatedAt, "updated_at": row.UpdatedAt,
 			"approved_at": row.ApprovedAt, "approved_by_nickname": row.ApprovedByNickname, "applied_at": row.AppliedAt,
+			"rejected_at": row.RejectedAt, "rejected_by_nickname": row.RejectedByNickname, "rejection_reason": row.RejectionReason,
 		})
 	}
 	JSON(w, http.StatusOK, map[string]any{"applications": out})
@@ -353,7 +375,7 @@ func (s *Server) adminApproveCoachPrice(w http.ResponseWriter, r *http.Request) 
 			Error(w, http.StatusNotFound, "not_found", "申請が見つかりません")
 			return
 		}
-		Error(w, http.StatusConflict, "conflict", "この申請は承認待ちではありません（取り下げ済みか、承認済みです）")
+		Error(w, http.StatusConflict, "conflict", "この申請は承認待ちではありません（取り下げ済みか、承認済みか、却下済みです）")
 		return
 	}
 	if err != nil {
@@ -368,6 +390,106 @@ func (s *Server) adminApproveCoachPrice(w http.ResponseWriter, r *http.Request) 
 		approved = latest
 	}
 	JSON(w, http.StatusOK, map[string]any{"application": coachPriceApplicationJSON(approved)})
+}
+
+type coachPriceRejectReq struct {
+	Reason *string `json:"reason"`
+}
+
+// coachPriceAuditState は、価格申請の履歴（admin_actions）に残す状態。理由の文面は複製しない。
+func coachPriceAuditState(a db.CoachPriceApplication) map[string]any {
+	return map[string]any{"status": a.Status, "plan": a.Plan, "price_yen": a.PriceYen}
+}
+
+// adminRejectCoachPrice は、承認待ちの申請を却下する（本体 #1551）。理由は任意（空なら理由なし）。
+// 承認と同じく、コーチ単位のロックを取ってから pending の行だけを rejected にする。
+// 有効価格・受付状態・切り替え待ちの承認済み申請には触れない。
+func (s *Server) adminRejectCoachPrice(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, ok := parseUUIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var req coachPriceRejectReq
+	if err := DecodeJSON(r, &req); err != nil && !errors.Is(err, io.EOF) {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	var reason *string
+	if req.Reason != nil {
+		if v := strings.TrimSpace(*req.Reason); v != "" {
+			reason = &v
+		}
+	}
+	if reason != nil && utf8.RuneCountInString(*reason) > coachPriceRejectionReasonMax {
+		Error(w, http.StatusBadRequest, "validation_error", "却下理由は500文字以内で入力してください")
+		return
+	}
+	ctx := r.Context()
+	var rejected db.CoachPriceApplication
+	err := s.tx(ctx, func(q *db.Queries) error {
+		a, err := q.GetCoachPriceApplication(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := q.LockCoachPrices(ctx, a.CoachID); err != nil {
+			return err
+		}
+		rejected, err = q.RejectCoachPrice(ctx, db.RejectCoachPriceParams{ID: id, RejectedBy: &admin.ID, RejectionReason: reason})
+		if err != nil {
+			return err
+		}
+		return recordAdminAction(ctx, q, r, admin.ID, "coach_price.reject", "coach_price_application", id,
+			coachPriceAuditState(a), coachPriceAuditState(rejected))
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, getErr := s.q.GetCoachPriceApplication(ctx, id); errors.Is(getErr, pgx.ErrNoRows) {
+			Error(w, http.StatusNotFound, "not_found", "申請が見つかりません")
+			return
+		}
+		Error(w, http.StatusConflict, "conflict", "この申請は承認待ちではありません（取り下げ済みか、承認済みか、却下済みです）")
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	// まだ承認されていないコーチ（応募フォームの希望価格など）は価格画面を開けないので、知らせない。
+	if c, err := s.q.GetCoachProfile(ctx, rejected.CoachID); err == nil && c.Status == "approved" {
+		s.notifyCoachPriceRejected(ctx, rejected.CoachID, rejected.RejectionReason)
+	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		slog.Warn("coach price reject notify", "err", err)
+	}
+	JSON(w, http.StatusOK, map[string]any{"application": coachPriceApplicationJSON(rejected)})
+}
+
+// coachPriceRejectedBody は、却下の push 本文。理由が長ければ切り詰める（全文は価格画面で読める）。
+func coachPriceRejectedBody(reason *string) string {
+	const retry = "新しい価格で申請し直すことができます"
+	if reason == nil || *reason == "" {
+		return retry
+	}
+	// 理由が「。」で終わっていても、本文で「。」を重ねない。
+	text := strings.TrimRight(*reason, "。")
+	if text == "" {
+		return retry
+	}
+	if utf8.RuneCountInString(text) > coachPriceRejectionPushReasonMax {
+		text = string([]rune(text)[:coachPriceRejectionPushReasonMax]) + "…"
+	}
+	return "理由：" + text + "。" + retry
+}
+
+func (s *Server) notifyCoachPriceRejected(ctx context.Context, coachID uuid.UUID, reason *string) {
+	s.notify(ctx, coachID, notifyCoaching, push.Message{
+		Title: "価格の申請が却下されました",
+		Body:  coachPriceRejectedBody(reason),
+		URL:   "/coach/price",
+		Tag:   "coach-price",
+	}, 24*time.Hour)
 }
 
 func (s *Server) notifyCoachPriceApproved(ctx context.Context, coachID uuid.UUID) {

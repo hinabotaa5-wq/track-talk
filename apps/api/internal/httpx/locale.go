@@ -53,10 +53,11 @@ var pushTitleEN = map[string]string{
 	"アドバイスは役に立ちましたか":          "Was the advice helpful?",
 	"依頼の受付を始めました":             "Started accepting requests",
 	"依頼の通知テスト":                "Request notification test",
-	"コーチ登録の審査が完了しました":          "Coach registration review completed",
+	"コーチ登録の審査が完了しました":         "Coach registration review completed",
 	"価格の申請が承認されました":           "Price request approved",
 	"新しい価格に切り替わりました":          "Your new price is now active",
-	"コーチ登録が完了しました":              "Coach registration completed",
+	"価格の申請が却下されました":           "Price request declined",
+	"コーチ登録が完了しました":            "Coach registration completed",
 	// 追加相談
 	"追加相談が届きました":     "New consultation received",
 	"追加相談が更新されました":   "Consultation updated",
@@ -111,6 +112,7 @@ var pushTitleEN = map[string]string{
 var pushBodyEN = map[string]string{
 	"対応中の依頼がすべて終わると、新しい価格に切り替わります": "Your new price takes effect once all your current requests are finished",
 	"これからの申込みは新しい価格で受け付けます":        "New requests will use your new price",
+	"新しい価格で申請し直すことができます":           "You can submit a new price request",
 	// 添削ワークフロー
 	"返答が届くまでお待ちください":           "Please wait for the response",
 	"この依頼の引受受付は終了しました":         "Accepting for this request has ended",

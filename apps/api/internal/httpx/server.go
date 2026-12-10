@@ -271,6 +271,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			// コーチの価格申請（本体 #1052）。応募フォームの希望価格もここで承認するので、閉じない方に置く。
 			r.Get("/admin/coaching/coach-prices", s.adminCoachPrices)
 			r.Post("/admin/coaching/coach-prices/{id}/approve", s.adminApproveCoachPrice)
+			r.Post("/admin/coaching/coach-prices/{id}/reject", s.adminRejectCoachPrice)
 			r.Get("/admin/coaching/coach-offers", s.adminCoachOffers)
 			r.Post("/admin/coaching/coach-offers/{id}/approve", s.adminApproveCoachOffer)
 			r.Get("/admin/coaching/invite-codes", s.listCoachInvites)

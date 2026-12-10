@@ -28,7 +28,7 @@ WITH due AS (
     UPDATE coach_price_applications a
     SET status = 'applied', applied_at = now(), updated_at = now()
     FROM due WHERE a.id = due.id AND a.status = 'approved'
-    RETURNING a.id, a.coach_id, a.plan, a.price_yen, a.source, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at
+    RETURNING a.id, a.coach_id, a.plan, a.price_yen, a.source, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at, a.rejected_at, a.rejected_by, a.rejection_reason
 ), upserted AS (
     INSERT INTO coach_prices (coach_id, plan, price_yen, application_id, effective_at)
     SELECT coach_id, plan, price_yen, id, applied_at FROM applied
@@ -93,7 +93,7 @@ const approveCoachPrice = `-- name: ApproveCoachPrice :one
 UPDATE coach_price_applications
 SET status = 'approved', approved_at = now(), approved_by = $1, updated_at = now()
 WHERE id = $2 AND status = 'pending'
-RETURNING id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at
+RETURNING id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at, rejected_at, rejected_by, rejection_reason
 `
 
 type ApproveCoachPriceParams struct {
@@ -117,12 +117,15 @@ func (q *Queries) ApproveCoachPrice(ctx context.Context, arg ApproveCoachPricePa
 		&i.ApprovedBy,
 		&i.AppliedAt,
 		&i.WithdrawnAt,
+		&i.RejectedAt,
+		&i.RejectedBy,
+		&i.RejectionReason,
 	)
 	return i, err
 }
 
 const getCoachPriceApplication = `-- name: GetCoachPriceApplication :one
-SELECT id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at FROM coach_price_applications WHERE id = $1
+SELECT id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at, rejected_at, rejected_by, rejection_reason FROM coach_price_applications WHERE id = $1
 `
 
 func (q *Queries) GetCoachPriceApplication(ctx context.Context, id uuid.UUID) (CoachPriceApplication, error) {
@@ -141,20 +144,24 @@ func (q *Queries) GetCoachPriceApplication(ctx context.Context, id uuid.UUID) (C
 		&i.ApprovedBy,
 		&i.AppliedAt,
 		&i.WithdrawnAt,
+		&i.RejectedAt,
+		&i.RejectedBy,
+		&i.RejectionReason,
 	)
 	return i, err
 }
 
 const listAdminCoachPriceApplications = `-- name: ListAdminCoachPriceApplications :many
-SELECT a.id, a.coach_id, a.plan, a.price_yen, a.source, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at, cp.name AS coach_name, cp.status AS coach_status, cp.country_code AS coach_country_code,
-       approver.nickname AS approved_by_nickname
+SELECT a.id, a.coach_id, a.plan, a.price_yen, a.source, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at, a.rejected_at, a.rejected_by, a.rejection_reason, cp.name AS coach_name, cp.status AS coach_status, cp.country_code AS coach_country_code,
+       approver.nickname AS approved_by_nickname, rejecter.nickname AS rejected_by_nickname
 FROM coach_price_applications a
 JOIN coach_profiles cp ON cp.profile_id = a.coach_id
 LEFT JOIN profiles approver ON approver.id = a.approved_by
-WHERE a.status IN ('pending', 'approved', 'applied')
+LEFT JOIN profiles rejecter ON rejecter.id = a.rejected_by
+WHERE a.status IN ('pending', 'approved', 'applied', 'rejected')
 ORDER BY (a.status = 'pending') DESC,
          CASE WHEN a.status = 'pending' THEN a.created_at END ASC,
-         COALESCE(a.approved_at, a.created_at) DESC
+         COALESCE(a.rejected_at, a.approved_at, a.created_at) DESC
 LIMIT 200
 `
 
@@ -171,13 +178,17 @@ type ListAdminCoachPriceApplicationsRow struct {
 	ApprovedBy         *uuid.UUID `json:"approved_by"`
 	AppliedAt          *time.Time `json:"applied_at"`
 	WithdrawnAt        *time.Time `json:"withdrawn_at"`
+	RejectedAt         *time.Time `json:"rejected_at"`
+	RejectedBy         *uuid.UUID `json:"rejected_by"`
+	RejectionReason    *string    `json:"rejection_reason"`
 	CoachName          string     `json:"coach_name"`
 	CoachStatus        string     `json:"coach_status"`
 	CoachCountryCode   string     `json:"coach_country_code"`
 	ApprovedByNickname *string    `json:"approved_by_nickname"`
+	RejectedByNickname *string    `json:"rejected_by_nickname"`
 }
 
-// 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済みを新しい順に。
+// 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済み・却下を新しい順に（本体 #1551）。
 func (q *Queries) ListAdminCoachPriceApplications(ctx context.Context) ([]ListAdminCoachPriceApplicationsRow, error) {
 	rows, err := q.db.Query(ctx, listAdminCoachPriceApplications)
 	if err != nil {
@@ -200,10 +211,14 @@ func (q *Queries) ListAdminCoachPriceApplications(ctx context.Context) ([]ListAd
 			&i.ApprovedBy,
 			&i.AppliedAt,
 			&i.WithdrawnAt,
+			&i.RejectedAt,
+			&i.RejectedBy,
+			&i.RejectionReason,
 			&i.CoachName,
 			&i.CoachStatus,
 			&i.CoachCountryCode,
 			&i.ApprovedByNickname,
+			&i.RejectedByNickname,
 		); err != nil {
 			return nil, err
 		}
@@ -218,7 +233,7 @@ func (q *Queries) ListAdminCoachPriceApplications(ctx context.Context) ([]ListAd
 const listCoachApplyPrices = `-- name: ListCoachApplyPrices :many
 SELECT DISTINCT ON (coach_id, plan) coach_id, plan, price_yen, status
 FROM coach_price_applications
-WHERE coach_id = ANY($1::uuid[]) AND source = 'coach_apply' AND status <> 'withdrawn'
+WHERE coach_id = ANY($1::uuid[]) AND source = 'coach_apply' AND status NOT IN ('withdrawn', 'rejected')
 ORDER BY coach_id, plan, created_at DESC
 `
 
@@ -229,7 +244,7 @@ type ListCoachApplyPricesRow struct {
 	Status   string    `json:"status"`
 }
 
-// コーチ応募の審査画面に出す希望価格（応募フォームから出した申請の最新）。
+// コーチ応募の審査画面に出す希望価格（応募フォームから出した申請の最新。取り下げ・却下したものは除く）。
 func (q *Queries) ListCoachApplyPrices(ctx context.Context, coachIds []uuid.UUID) ([]ListCoachApplyPricesRow, error) {
 	rows, err := q.db.Query(ctx, listCoachApplyPrices, coachIds)
 	if err != nil {
@@ -256,7 +271,7 @@ func (q *Queries) ListCoachApplyPrices(ctx context.Context, coachIds []uuid.UUID
 }
 
 const listCoachPriceApplicationsFor = `-- name: ListCoachPriceApplicationsFor :many
-SELECT id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at FROM coach_price_applications
+SELECT id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at, rejected_at, rejected_by, rejection_reason FROM coach_price_applications
 WHERE coach_id = $1 AND status IN ('pending', 'approved')
 ORDER BY plan, created_at
 `
@@ -284,6 +299,9 @@ func (q *Queries) ListCoachPriceApplicationsFor(ctx context.Context, coachID uui
 			&i.ApprovedBy,
 			&i.AppliedAt,
 			&i.WithdrawnAt,
+			&i.RejectedAt,
+			&i.RejectedBy,
+			&i.RejectionReason,
 		); err != nil {
 			return nil, err
 		}
@@ -335,6 +353,49 @@ func (q *Queries) ListCoachPrices(ctx context.Context, coachIds []uuid.UUID) ([]
 	return items, nil
 }
 
+const listLatestRejectedCoachPrices = `-- name: ListLatestRejectedCoachPrices :many
+SELECT DISTINCT ON (plan) id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at, rejected_at, rejected_by, rejection_reason FROM coach_price_applications
+WHERE coach_id = $1 AND status = 'rejected'
+ORDER BY plan, rejected_at DESC
+`
+
+// コーチ本人に見せる、プランごとの最新の却下（本体 #1551）。却下の履歴全件は返さない。
+func (q *Queries) ListLatestRejectedCoachPrices(ctx context.Context, coachID uuid.UUID) ([]CoachPriceApplication, error) {
+	rows, err := q.db.Query(ctx, listLatestRejectedCoachPrices, coachID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoachPriceApplication
+	for rows.Next() {
+		var i CoachPriceApplication
+		if err := rows.Scan(
+			&i.ID,
+			&i.CoachID,
+			&i.Plan,
+			&i.PriceYen,
+			&i.Source,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ApprovedAt,
+			&i.ApprovedBy,
+			&i.AppliedAt,
+			&i.WithdrawnAt,
+			&i.RejectedAt,
+			&i.RejectedBy,
+			&i.RejectionReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCoachPrices = `-- name: LockCoachPrices :exec
 SELECT pg_advisory_xact_lock(hashtextextended('coach_prices:' || $1::uuid::text, 0))
 `
@@ -343,6 +404,44 @@ SELECT pg_advisory_xact_lock(hashtextextended('coach_prices:' || $1::uuid::text,
 func (q *Queries) LockCoachPrices(ctx context.Context, coachID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockCoachPrices, coachID)
 	return err
+}
+
+const rejectCoachPrice = `-- name: RejectCoachPrice :one
+UPDATE coach_price_applications
+SET status = 'rejected', rejected_at = now(), rejected_by = $1,
+    rejection_reason = $2, updated_at = now()
+WHERE id = $3 AND status = 'pending'
+RETURNING id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at, rejected_at, rejected_by, rejection_reason
+`
+
+type RejectCoachPriceParams struct {
+	RejectedBy      *uuid.UUID `json:"rejected_by"`
+	RejectionReason *string    `json:"rejection_reason"`
+	ID              uuid.UUID  `json:"id"`
+}
+
+// 承認待ちの申請を却下する（本体 #1551）。有効価格・受付状態・切り替え待ちの申請には触れない。
+func (q *Queries) RejectCoachPrice(ctx context.Context, arg RejectCoachPriceParams) (CoachPriceApplication, error) {
+	row := q.db.QueryRow(ctx, rejectCoachPrice, arg.RejectedBy, arg.RejectionReason, arg.ID)
+	var i CoachPriceApplication
+	err := row.Scan(
+		&i.ID,
+		&i.CoachID,
+		&i.Plan,
+		&i.PriceYen,
+		&i.Source,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ApprovedAt,
+		&i.ApprovedBy,
+		&i.AppliedAt,
+		&i.WithdrawnAt,
+		&i.RejectedAt,
+		&i.RejectedBy,
+		&i.RejectionReason,
+	)
+	return i, err
 }
 
 const supersedeApprovedCoachPrice = `-- name: SupersedeApprovedCoachPrice :exec
@@ -366,7 +465,7 @@ INSERT INTO coach_price_applications (id, coach_id, plan, price_yen, source)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (coach_id, plan) WHERE status = 'pending'
 DO UPDATE SET price_yen = EXCLUDED.price_yen, source = EXCLUDED.source, updated_at = now()
-RETURNING id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at
+RETURNING id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at, rejected_at, rejected_by, rejection_reason
 `
 
 type UpsertPendingCoachPriceParams struct {
@@ -400,6 +499,9 @@ func (q *Queries) UpsertPendingCoachPrice(ctx context.Context, arg UpsertPending
 		&i.ApprovedBy,
 		&i.AppliedAt,
 		&i.WithdrawnAt,
+		&i.RejectedAt,
+		&i.RejectedBy,
+		&i.RejectionReason,
 	)
 	return i, err
 }
@@ -408,7 +510,7 @@ const withdrawPendingCoachPrice = `-- name: WithdrawPendingCoachPrice :one
 UPDATE coach_price_applications
 SET status = 'withdrawn', withdrawn_at = now(), updated_at = now()
 WHERE coach_id = $1 AND plan = $2 AND status = 'pending'
-RETURNING id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at
+RETURNING id, coach_id, plan, price_yen, source, status, created_at, updated_at, approved_at, approved_by, applied_at, withdrawn_at, rejected_at, rejected_by, rejection_reason
 `
 
 type WithdrawPendingCoachPriceParams struct {
@@ -432,6 +534,9 @@ func (q *Queries) WithdrawPendingCoachPrice(ctx context.Context, arg WithdrawPen
 		&i.ApprovedBy,
 		&i.AppliedAt,
 		&i.WithdrawnAt,
+		&i.RejectedAt,
+		&i.RejectedBy,
+		&i.RejectionReason,
 	)
 	return i, err
 }
