@@ -1,7 +1,8 @@
 "use client";
-import { L } from "@/lib/i18n";
+import { L, t } from "@/lib/i18n";
 
 import { useAuth } from "@/components/auth-provider";
+import { useLocale } from "@/components/locale-provider";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
 import { apiFetch } from "@/lib/api";
@@ -13,6 +14,7 @@ import { useEffect, useState } from "react";
 // どの添削・どの選手への感想かが分からないよう、日付・選手名・依頼へのリンクは出さない。
 export default function CoachFeedbackPage() {
   const { session, token, loading } = useAuth();
+  const locale = useLocale();
   const router = useRouter();
   const [rows, setRows] = useState<CoachFeedback[] | null>(null);
   const [error, setError] = useState("");
@@ -33,7 +35,7 @@ export default function CoachFeedbackPage() {
   if (loading || !session || (rows === null && !error)) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
-    <CoachSubpageShell title={L("選手からの感想")}>
+    <CoachSubpageShell title={t(locale, "coach.feedback")}>
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("まだ感想はありません。")}</p> : null}
       <ul className="space-y-2">
