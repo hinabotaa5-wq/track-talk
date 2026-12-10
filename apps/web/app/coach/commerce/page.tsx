@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth-provider";
 import { CoachCommerceSection } from "@/components/coach-commerce";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
+import { supportPlanCoachEnabled } from "@/lib/features";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
@@ -14,12 +15,16 @@ export default function CoachCommercePage() {
   const router = useRouter();
 
   useEffect(() => {
+    if (!supportPlanCoachEnabled) {
+      router.replace("/coach");
+      return;
+    }
     if (!loading && !session) {
       router.replace(`/login?next=${encodeURIComponent("/coach/commerce")}`);
     }
   }, [loading, session, router]);
 
-  if (loading || !session) return <PageLoading screen label={L("読み込み中...")} />;
+  if (!supportPlanCoachEnabled || loading || !session) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
     <CoachSubpageShell title={L("特商法・身元")}>

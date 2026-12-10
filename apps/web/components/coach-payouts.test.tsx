@@ -119,11 +119,12 @@ it.each([
   try {
     await act(async () => root.render(<CoachEarningsSection token="test" onReady={() => {}} />));
     expect(container.textContent).toContain("スタンダードの報酬は、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。返却した時に報酬が確定します。");
+    expect(container.textContent).toContain("プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。");
+    expect(container.textContent).not.toContain("継続プランの受取額");
     expect(container.textContent).not.toContain("チケットで申し込んだスタンダードは1件700円");
     expect(container.textContent).not.toContain("スタンダードの報酬は1件700円");
     expect(container.textContent).toContain("プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。グループごとの回答とまとめを返却した時に報酬が確定します。");
     expect(container.textContent?.match(/クーポンが使われた場合も、割引前の料金をもとに計算します。/g)).toHaveLength(2);
-    expect(container.textContent).toContain("継続プランの受取額は、代金から手数料25%を差し引いた額です。");
     expect(container.textContent).toContain("翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。");
     // 本体 #1501：繰り越しは1回まで（累積型から戻した）。
     expect(container.textContent).toContain("確定した報酬は月末で締め、翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。繰り越し分を含む支払対象額が3,000円未満の場合は1回だけ繰り越し、翌々月15日に金額にかかわらず支払います。");

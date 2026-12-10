@@ -6,6 +6,7 @@ import { CoachPlansSection } from "@/components/coaching-plans";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
 import { apiFetch } from "@/lib/api";
+import { supportPlanCoachEnabled } from "@/lib/features";
 import type { CoachApplication } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -17,13 +18,17 @@ export default function CoachPlansPage() {
   const [coach, setCoach] = useState<CoachApplication | null | undefined>(undefined);
 
   useEffect(() => {
+    if (!supportPlanCoachEnabled) {
+      router.replace("/coach");
+      return;
+    }
     if (!loading && !session) {
       router.replace(`/login?next=${encodeURIComponent("/coach/plans")}`);
     }
   }, [loading, session, router]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!supportPlanCoachEnabled || !token) return;
     let cancelled = false;
     apiFetch<{ application: CoachApplication | null }>("/v1/coach/me", { token })
       .then((d) => {
@@ -37,7 +42,7 @@ export default function CoachPlansPage() {
     };
   }, [token]);
 
-  if (loading || !session || coach === undefined) return <PageLoading screen label={L("読み込み中...")} />;
+  if (!supportPlanCoachEnabled || loading || !session || coach === undefined) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
     <CoachSubpageShell title={L("継続プラン")}>

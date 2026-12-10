@@ -6,6 +6,7 @@ import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
 import { SupportConsultDetail } from "@/components/support-consult-detail";
 import { apiFetch } from "@/lib/api";
+import { supportPlanCoachEnabled } from "@/lib/features";
 import { formatDateTime } from "@/lib/format";
 import { supportConsultStatusLabels, type SupportConsult } from "@/lib/support-consult";
 import { useRouter } from "next/navigation";
@@ -20,11 +21,15 @@ export default function CoachSupportConsultsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    if (!supportPlanCoachEnabled) {
+      router.replace("/coach");
+      return;
+    }
     if (!loading && !session) router.replace(`/login?next=${encodeURIComponent("/coach/support-consults")}`);
   }, [loading, session, router]);
 
   useEffect(() => {
-    if (!token) return;
+    if (!supportPlanCoachEnabled || !token) return;
     let cancelled = false;
     apiFetch<{ consults: SupportConsult[] }>("/v1/coach/me/support-consults", { token })
       .then((d) => { if (!cancelled) setRows(d.consults); })
@@ -32,7 +37,7 @@ export default function CoachSupportConsultsPage() {
     return () => { cancelled = true; };
   }, [token]);
 
-  if (loading || !session || (rows === null && !error)) return <PageLoading screen label={L("読み込み中...")} />;
+  if (!supportPlanCoachEnabled || loading || !session || (rows === null && !error)) return <PageLoading screen label={L("読み込み中...")} />;
 
   // 詳細（質問・提案つき）は開いたときに取る。一覧に出す形と同じ id で置き換える。
   async function open(id: string) {
