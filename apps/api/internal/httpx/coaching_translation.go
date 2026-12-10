@@ -78,6 +78,11 @@ func itemSourceHash(source string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func coachingSourceHash(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
 func derefString(p *string) string {
 	if p == nil {
 		return ""
@@ -367,8 +372,9 @@ func (s *Server) loadTranslationItems(ctx context.Context, refType string, ids [
 	return out, nil
 }
 
-// translationValues は、表示に使える訳（状態 done・版が現行・訳が空でない）だけを refID → item_key → 訳文 で返す。
-func (s *Server) translationValues(ctx context.Context, refType string, ids []uuid.UUID) map[uuid.UUID]map[string]string {
+// translationValues は、現在の原文ハッシュに一致する done の訳を返す。版が古いものも、
+// 新訳ができるまで旧訳を表示するため許容する。
+func (s *Server) translationValues(ctx context.Context, refType string, ids []uuid.UUID, current map[uuid.UUID]map[string]string) map[uuid.UUID]map[string]string {
 	out := map[uuid.UUID]map[string]string{}
 	if len(ids) == 0 {
 		return out
@@ -379,7 +385,8 @@ func (s *Server) translationValues(ctx context.Context, refType string, ids []uu
 		return out
 	}
 	for _, r := range rows {
-		if r.State != itemStateDone || r.TranslationVersion != translationVersion || strings.TrimSpace(derefString(r.Translation)) == "" {
+		if r.State != itemStateDone || r.TranslationVersion > translationVersion ||
+			strings.TrimSpace(derefString(r.Translation)) == "" || current[r.RefID][r.ItemKey] != r.SourceHash {
 			continue
 		}
 		m := out[r.RefID]
@@ -388,6 +395,14 @@ func (s *Server) translationValues(ctx context.Context, refType string, ids []uu
 			out[r.RefID] = m
 		}
 		m[r.ItemKey] = derefString(r.Translation)
+	}
+	return out
+}
+
+func sourceHashesForUnits(units []translationUnit) map[string]string {
+	out := make(map[string]string, len(units))
+	for _, u := range units {
+		out[u.key] = itemSourceHash(u.source)
 	}
 	return out
 }
@@ -406,8 +421,8 @@ func (s *Server) reviewUnits(ctx context.Context, rr db.ReviewRequest) ([]transl
 			return nil, err
 		}
 		for _, v := range videos {
-			units = unit(units, fmt.Sprintf("video.%d.subject_description", v.Position), toEnglish, derefString(v.SubjectDescription))
-			units = unit(units, fmt.Sprintf("video.%d.body_condition", v.Position), toEnglish, derefString(v.BodyCondition))
+			units = unit(units, fmt.Sprintf("video.%s.subject_description", v.VideoPublicID), toEnglish, derefString(v.SubjectDescription))
+			units = unit(units, fmt.Sprintf("video.%s.body_condition", v.VideoPublicID), toEnglish, derefString(v.BodyCondition))
 		}
 		groups, err := s.q.ListReviewRequestVideoGroups(ctx, rr.ID)
 		if err != nil {
@@ -520,10 +535,13 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 	if rr.CoachID == nil || !s.coachIsOverseas(ctx, *rr.CoachID) {
 		return
 	}
-	values := s.translationValues(ctx, refTypeReview, []uuid.UUID{rr.ID})[rr.ID]
-	if len(values) == 0 {
+	units, err := s.reviewUnits(ctx, rr)
+	if err != nil {
+		slog.Warn("coaching translation: review units unavailable", "err", err, "request_id", rr.ID)
 		return
 	}
+	current := map[uuid.UUID]map[string]string{rr.ID: sourceHashesForUnits(units)}
+	values := s.translationValues(ctx, refTypeReview, []uuid.UUID{rr.ID}, current)[rr.ID]
 	get := func(key string) string { return values[key] }
 
 	if v := get("question"); v != "" {
@@ -533,6 +551,15 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 		out["info_request_ja"] = v
 	}
 	if rr.Plan == planPremium {
+		videoIDs := map[int16]string{}
+		videos, err := s.q.ListReviewRequestVideos(ctx, rr.ID)
+		if err != nil {
+			slog.Warn("coaching translation: review videos unavailable", "err", err, "request_id", rr.ID)
+			return
+		}
+		for _, v := range videos {
+			videoIDs[v.Position] = v.VideoPublicID
+		}
 		for _, g := range mapSlice(out["premium_groups"]) {
 			pos, ok := g["position"].(int16)
 			if !ok {
@@ -549,10 +576,14 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 				if !ok {
 					continue
 				}
-				if v := get(fmt.Sprintf("video.%d.subject_description", vp)); v != "" {
+				videoID := videoIDs[vp]
+				if videoID == "" {
+					continue
+				}
+				if v := get(fmt.Sprintf("video.%s.subject_description", videoID)); v != "" {
 					vid["subject_description_en"] = v
 				}
-				if v := get(fmt.Sprintf("video.%d.body_condition", vp)); v != "" {
+				if v := get(fmt.Sprintf("video.%s.body_condition", videoID)); v != "" {
 					vid["body_condition_en"] = v
 				}
 			}
@@ -651,6 +682,30 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 			sec["body_ja"] = v
 		}
 	}
+
+	// 旧形式の回答3点は、migration で項目単位へ移せないため旧テーブルを残し、
+	// 原文ハッシュが一致する場合だけフォールバック表示する。
+	if resp["good_point_ja"] == nil || resp["fix_points_ja"] == nil || resp["drill_ja"] == nil {
+		tr, err := s.q.GetReviewTranslation(ctx, rr.ID)
+		if err == nil {
+			good, _ := resp["good_point"].(string)
+			fixes, _ := resp["fix_points"].([]string)
+			drill, _ := resp["drill"].(string)
+			if hashMatches(tr.ResponseSourceHash, coachingSourceHash(good, strings.Join(fixes, "\x00"), drill)) {
+				if resp["good_point_ja"] == nil && tr.GoodPointJa != "" {
+					resp["good_point_ja"] = tr.GoodPointJa
+				}
+				if resp["fix_points_ja"] == nil && len(tr.FixPointsJa) == len(fixes) {
+					resp["fix_points_ja"] = tr.FixPointsJa
+				}
+				if resp["drill_ja"] == nil && tr.DrillJa != "" {
+					resp["drill_ja"] = tr.DrillJa
+				}
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			slog.Warn("coaching translation: legacy review translations unavailable", "err", err, "request_id", rr.ID)
+		}
+	}
 }
 
 // setResponseTranslationKeys は、返答の訳のキーを null で初期化する（足すのは withReviewTranslations）。
@@ -723,7 +778,13 @@ func (s *Server) withConsultationTranslations(ctx context.Context, rows []db.Coa
 	if len(ids) == 0 {
 		return
 	}
-	values := s.translationValues(ctx, refTypeConsultation, ids)
+	current := map[uuid.UUID]map[string]string{}
+	for _, c := range rows {
+		if _, ok := byID[c.ID]; ok {
+			current[c.ID] = sourceHashesForUnits(consultationUnits(c))
+		}
+	}
+	values := s.translationValues(ctx, refTypeConsultation, ids, current)
 	for id, i := range byID {
 		v := values[id]
 		for key, jsonKey := range consultationTranslationJSONKeys {
@@ -800,7 +861,11 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 	for _, m := range msgs {
 		ids = append(ids, m.ID)
 	}
-	values := s.translationValues(ctx, refTypeMessage, ids)
+	current := map[uuid.UUID]map[string]string{}
+	for _, m := range msgs {
+		current[m.ID] = sourceHashesForUnits(messageUnits(m))
+	}
+	values := s.translationValues(ctx, refTypeMessage, ids, current)
 	for i, m := range msgs {
 		v := values[m.ID]
 		if v == nil {
@@ -815,6 +880,32 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 			}
 		} else if v["body"] != "" {
 			items[i]["body_en"] = v["body"]
+		}
+	}
+
+	trs, err := s.q.ListCoachingMessageTranslations(ctx, ids)
+	if err != nil {
+		slog.Warn("coaching translation: legacy message translations unavailable", "err", err)
+		return
+	}
+	legacy := map[uuid.UUID]db.CoachingMessageTranslation{}
+	for _, tr := range trs {
+		legacy[tr.MessageID] = tr
+	}
+	for i, m := range msgs {
+		tr, ok := legacy[m.ID]
+		if !ok || tr.SourceHash != coachingSourceHash(m.Body, string(m.Menu)) {
+			continue
+		}
+		if m.SenderRole == "coach" {
+			if items[i]["body_ja"] == nil && tr.BodyJa != "" {
+				items[i]["body_ja"] = tr.BodyJa
+			}
+			if items[i]["menu_ja"] == nil && len(tr.MenuJa) > 0 {
+				items[i]["menu_ja"] = json.RawMessage(tr.MenuJa)
+			}
+		} else if items[i]["body_en"] == nil && tr.BodyEn != "" {
+			items[i]["body_en"] = tr.BodyEn
 		}
 	}
 }

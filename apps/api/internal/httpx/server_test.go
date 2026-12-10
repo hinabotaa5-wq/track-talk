@@ -62,7 +62,7 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 	// 退会で積まれた削除待ち（本体 #1422）は表に残るので、前のテストの分を次のテストの cleanup が消しにいかないよう外しておく。
 	// 応答後の削除がテストの終了（接続の切断）に間に合わず、削除待ちが残ることもある。
 	_, _ = pool.Exec(ctx, `UPDATE cloudinary_retirements SET purge_resource=NULL, purge_delivery=NULL WHERE purge_resource IS NOT NULL`)
-	_, _ = pool.Exec(ctx, `TRUNCATE sense_note_contract_exclusions, sense_summary_attempts, coach_profile_translation_attempts, coaching_translation_attempts, coaching_translation_items, notifications, inquiries, reports, post_saves, post_likes, comments, practice_ratings, practice_applications, posts, profiles CASCADE`)
+	_, _ = pool.Exec(ctx, `TRUNCATE sense_note_contract_exclusions, sense_summary_attempts, coach_profile_translation_attempts, coaching_translation_attempts, coaching_translation_items, review_translations, coaching_message_translations, notifications, inquiries, reports, post_saves, post_likes, comments, practice_ratings, practice_applications, posts, profiles CASCADE`)
 	v, err := auth.NewVerifier(secret, "", "authenticated")
 	if err != nil {
 		t.Fatal(err)

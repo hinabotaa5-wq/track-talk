@@ -24,6 +24,65 @@ func (q *Queries) GetProfileLocale(ctx context.Context, id uuid.UUID) (string, e
 	return locale, err
 }
 
+const getReviewTranslation = `-- name: GetReviewTranslation :one
+SELECT request_id, question_en, question_source_hash, good_point_ja, fix_points_ja, drill_ja, response_source_hash, info_request_ja, info_request_source_hash, created_at, updated_at, clarify_body_en, clarify_source_hash, clarification_ja, clarification_source_hash FROM review_translations WHERE request_id = $1
+`
+
+func (q *Queries) GetReviewTranslation(ctx context.Context, requestID uuid.UUID) (ReviewTranslation, error) {
+	row := q.db.QueryRow(ctx, getReviewTranslation, requestID)
+	var i ReviewTranslation
+	err := row.Scan(
+		&i.RequestID,
+		&i.QuestionEn,
+		&i.QuestionSourceHash,
+		&i.GoodPointJa,
+		&i.FixPointsJa,
+		&i.DrillJa,
+		&i.ResponseSourceHash,
+		&i.InfoRequestJa,
+		&i.InfoRequestSourceHash,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ClarifyBodyEn,
+		&i.ClarifySourceHash,
+		&i.ClarificationJa,
+		&i.ClarificationSourceHash,
+	)
+	return i, err
+}
+
+const listCoachingMessageTranslations = `-- name: ListCoachingMessageTranslations :many
+SELECT message_id, body_en, body_ja, menu_ja, source_hash, created_at, updated_at FROM coaching_message_translations WHERE message_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListCoachingMessageTranslations(ctx context.Context, ids []uuid.UUID) ([]CoachingMessageTranslation, error) {
+	rows, err := q.db.Query(ctx, listCoachingMessageTranslations, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoachingMessageTranslation
+	for rows.Next() {
+		var i CoachingMessageTranslation
+		if err := rows.Scan(
+			&i.MessageID,
+			&i.BodyEn,
+			&i.BodyJa,
+			&i.MenuJa,
+			&i.SourceHash,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEnCoachConsultations = `-- name: ListEnCoachConsultations :many
 SELECT c.id, c.requester_id, c.coach_id, c.request_key, c.review_request_id, c.contract_id, c.minor, c.funding, c.price_yen, c.share_percent, c.status, c.question, c.video_public_id, c.answer, c.answer_video_public_id, c.clarify_body, c.clarification, c.clarify_requested_at, c.clarified_at, c.respond_by, c.answer_by, c.answered_at, c.closed_at, c.expires_at, c.payment_state, c.checkout_session_id, c.checkout_url, c.session_expires_at, c.payment_intent_id, c.paid_at, c.hidden_at, c.purged_at, c.created_at, c.updated_at, c.videos_purged_at, c.offered_at, c.refunded_yen FROM coaching_consultations c
 JOIN profiles p ON p.id = c.coach_id

@@ -8,6 +8,12 @@ SELECT locale FROM profiles WHERE id = $1;
 SELECT * FROM coaching_translation_items
 WHERE ref_type = sqlc.arg(ref_type) AND ref_id = ANY(sqlc.arg(ids)::uuid[]);
 
+-- name: GetReviewTranslation :one
+SELECT * FROM review_translations WHERE request_id = $1;
+
+-- name: ListCoachingMessageTranslations :many
+SELECT * FROM coaching_message_translations WHERE message_id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: UpsertTranslationItem :exec
 -- 1項目の訳を保存する。原文が変わった・版が古い・訳が空だった場合は同じキーを上書きする。
 INSERT INTO coaching_translation_items (ref_type, ref_id, item_key, source_hash, translation, state, translation_version)

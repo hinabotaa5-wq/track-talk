@@ -56,6 +56,5 @@ WHERE clarification_source_hash IS NOT NULL AND btrim(clarification_ja) <> '';
 -- 回答3点（good_point／fix_points／drill）とやりとり欄（本文・メニュー）は、
 -- 訳の単位と source_hash の持ち方が変わるため写さず、backfill で項目ごとに作り直す。
 
-DROP TABLE review_translations;
-DROP TABLE consultation_translations;
-DROP TABLE coaching_message_translations;
+-- 旧テーブルは残す。回答3点とやりとり欄は項目単位への移行ができないため、
+-- 旧形式の読み取りをフォールバックとして残し、既存訳がデプロイ直後に消えないようにする。

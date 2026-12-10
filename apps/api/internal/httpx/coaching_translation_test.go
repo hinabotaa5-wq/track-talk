@@ -382,13 +382,21 @@ func TestCoachingTranslationReview(t *testing.T) {
 		t.Fatalf("requester question_en %s", raw)
 	}
 
+	// 版数だけ古い項目は、新訳ができるまで旧訳を表示し続ける。
+	execSQLArgs(t, `UPDATE coaching_translation_items SET translation_version=0
+		WHERE ref_type=$1 AND ref_id=$2 AND item_key='question'`, trReview, id)
+	v, raw = getReviewTranslationView(t, h, "/v1/coach/requests/"+id, coach)
+	if v.QuestionEn == nil || *v.QuestionEn != "EN<"+revised+">" {
+		t.Fatalf("old-version question should remain visible %s", raw)
+	}
+
 	// A5・A11: 原文が変わらなければ backfill でも API を呼ばない（全て skipped）。対象外は無い。
 	tadmin := adminToken(t, h)
 	rep := runBackfill(t, h, tadmin)
-	if rep.Translated != 0 || rep.Skipped != 11 || rep.Failed != 0 || rep.None != 0 {
+	if rep.Translated != 1 || rep.Skipped != 10 || rep.Failed != 0 || rep.None != 0 {
 		t.Fatalf("backfill %+v", rep)
 	}
-	if ai.calls() != 12 {
+	if ai.calls() != 13 {
 		t.Fatalf("backfill called API: %d", ai.calls())
 	}
 
@@ -407,6 +415,56 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	if rv.Response == nil || rv.Response.GoodPointJa == nil {
 		t.Fatalf("current response translation should remain %s", raw)
+	}
+}
+
+func TestCoachingTranslationLegacyFallback(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslationStripe(t, ai, nil)
+	owner, coach, _, id := translationReview(t, h, "en")
+	body := translationResponseBody()
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, body); r.Code != http.StatusOK {
+		t.Fatalf("response %d %s", r.Code, r.Body.String())
+	}
+
+	execSQLArgs(t, `DELETE FROM coaching_translation_items
+		WHERE ref_type=$1 AND ref_id=$2 AND item_key LIKE 'response.%'`, trReview, id)
+	good := body["good_point"].(string)
+	fixes := body["fix_points"].([]string)
+	drill := body["drill"].(string)
+	execSQLArgs(t, `INSERT INTO review_translations
+		(request_id, good_point_ja, fix_points_ja, drill_ja, response_source_hash)
+		VALUES ($1, 'LEGACY_GOOD', $2, 'LEGACY_DRILL', $3)`,
+		id, fixes, sourceHash(good, strings.Join(fixes, "\x00"), drill))
+
+	v, raw := getReviewTranslationView(t, h, "/v1/coaching/requests/"+id, owner)
+	if v.Response == nil || v.Response.GoodPointJa == nil || *v.Response.GoodPointJa != "LEGACY_GOOD" ||
+		v.Response.DrillJa == nil || *v.Response.DrillJa != "LEGACY_DRILL" ||
+		len(v.Response.FixPointsJa) != len(fixes) {
+		t.Fatalf("legacy response fallback %s", raw)
+	}
+}
+
+func TestCoachingTranslationPremiumVideoIDKeys(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslationStripe(t, ai, nil)
+	admin := adminToken(t, h)
+	coachID, coach := onDutyCoach(t, h, admin)
+	setPremiumPrice(t, coachID, 8000)
+	setLocale(t, coachID, "en")
+	_, owner := demoRequester(t, h, admin)
+	body := premiumBody(t, h, owner, coachID, g("race", 1))
+	created := createPremium(t, h, owner, body, "pi_card_premium_translation_video_id")
+	premiumStart(t, h, coach, created.ID)
+
+	videoID := premiumVideosOf(body)[0]
+	if got := storedItem(t, trReview, created.ID, "video."+videoID+".subject_description"); got.State != trDone {
+		t.Fatalf("video-id subject item %+v", got)
+	}
+	if n := countItems(t, trReview, created.ID, "video.1.subject_description", trDone); n != 0 {
+		t.Fatalf("position-based subject item count %d", n)
 	}
 }
 
@@ -649,9 +707,9 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 		t.Fatalf("calls %d, want 4", ai.calls())
 	}
 	for key, want := range map[string]string{
-		"question":     "EN<" + question + ">",
-		"answer":       "JA<" + answer + ">",
-		"clarify_body": "EN<" + clarify + ">",
+		"question":      "EN<" + question + ">",
+		"answer":        "JA<" + answer + ">",
+		"clarify_body":  "EN<" + clarify + ">",
 		"clarification": "JA<" + clarification + ">",
 	} {
 		if got := storedItem(t, trConsultation, c.ID, key); got.Translation != want || got.State != trDone {
@@ -793,6 +851,30 @@ func TestCoachingTranslationMessages(t *testing.T) {
 	}
 	if menuJa2.Title != "JA<Week 2>" || len(menuJa2.Days) != 2 || menuJa2.Days[0].Day != "Thu" || menuJa2.Days[1].Day != "JA<Fri>" {
 		t.Fatalf("menu_ja with one failed item %s", sent.Message.MenuJa)
+	}
+}
+
+func TestCoachingTranslationLegacyMessageFallback(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslation(t, ai, nil)
+	_, tu, id := activeContract(t, h)
+	var coachID uuid.UUID
+	queryRowArgs(t, `SELECT coach_id FROM coaching_contracts WHERE id=$1`, []any{id}, &coachID)
+	setLocale(t, coachID, "en")
+	body := "今週は流しを5本やりました"
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", tu, map[string]any{"body": body}); r.Code != http.StatusCreated {
+		t.Fatalf("send %d %s", r.Code, r.Body.String())
+	}
+	var messageID uuid.UUID
+	queryRowArgs(t, `SELECT id FROM coaching_messages WHERE contract_id=$1 AND sender_role='requester'`, []any{id}, &messageID)
+	execSQLArgs(t, `DELETE FROM coaching_translation_items WHERE ref_type=$1 AND ref_id=$2`, trMessage, messageID)
+	execSQLArgs(t, `INSERT INTO coaching_message_translations (message_id, body_en, source_hash)
+		VALUES ($1, 'LEGACY_BODY', $2)`, messageID, sourceHash(body, ""))
+
+	msgs, raw := messageTranslations(t, h, tu, id)
+	if len(msgs) != 1 || msgs[0].BodyEn == nil || *msgs[0].BodyEn != "LEGACY_BODY" {
+		t.Fatalf("legacy message fallback %s", raw)
 	}
 }
 
