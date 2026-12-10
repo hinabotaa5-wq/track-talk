@@ -75,14 +75,14 @@ func TestCapturedLateFailureCompensation(t *testing.T) {
 				if scalar(t, `SELECT amount_yen FROM coach_payouts WHERE stripe_transfer_id='tr_offset_historical'`) != 3000 {
 					t.Fatal("historical payout changed")
 				}
-				execSQLArgs(t, `UPDATE coach_earnings SET confirmed_at=now()-interval '3 months' WHERE source='refund_compensation'`)
-				// 3,000円未満なので、承認済みのあいだは何か月たっても繰り越す（累積型・#357）。
+				execSQLArgs(t, `UPDATE coach_earnings SET confirmed_at=`+lastMonthJST+` WHERE source='refund_compensation'`)
+				// 3,000円未満なので、前の月の分は1回だけ繰り越す（本体 #1501）。
 				x.run(t)
 				if len(x.f.transferList()) != 0 {
-					t.Fatal("compensation below minimum paid while approved")
+					t.Fatal("compensation below minimum paid before carry over")
 				}
-				// 取引が終わったら、金額にかかわらず月次の送金で全額を送る。
-				execSQLArgs(t, `UPDATE coach_profiles SET status='ended', on_duty=false WHERE profile_id=$1`, x.coach)
+				// 1回繰り越した翌月は、金額にかかわらず月次の送金で全額を送る。
+				execSQLArgs(t, `UPDATE coach_earnings SET confirmed_at=now()-interval '3 months' WHERE source='refund_compensation'`)
 				x.run(t)
 				if len(x.f.transferList()) != 1 || x.f.transferList()[0].Get("amount") != "1050" {
 					t.Fatal("compensation not paid monthly")

@@ -185,8 +185,13 @@ func TestCapturedRefundNetBelowMinimumAndZero(t *testing.T) {
 			x.paid(t)
 			x.refund(t)
 			x.addEarning(t, n)
-			// 差し引き後が3,000円未満なので繰り越し、累積が届くまで支払予定日は出さない（累積型・#357）。
-			assertPayoutPreview(t, coachEarnings(t, x.h, token(t, x.coach)), 0, false)
+			// 差し引き後が3,000円未満なので1回だけ繰り越し、翌々月15日に差し引き後の額を送る予定にする（本体 #1501）。
+			// 1050 は差し引き後が0円なので、予定も送金もない。
+			expected := 0
+			if n == 4000 {
+				expected = 2950
+			}
+			assertPayoutPreview(t, coachEarnings(t, x.h, token(t, x.coach)), expected, true)
 			if scalar(t, `SELECT applied_yen FROM coach_refund_adjustments`) != 0 {
 				t.Fatal("preview applied debt")
 			}
@@ -200,6 +205,19 @@ func TestCapturedRefundNetBelowMinimumAndZero(t *testing.T) {
 			x.run(t)
 			if scalar(t, `SELECT applied_yen FROM coach_refund_adjustments`) != 1050 {
 				t.Fatal("double applied")
+			}
+			// 1回繰り越した翌月は、差し引き後の額が3,000円未満でも全額を送る（本体 #1501、T3）。
+			execSQLArgs(t, `UPDATE coach_earnings SET confirmed_at = confirmed_at - interval '1 month' WHERE payout_id IS NULL AND coach_id = $1`, x.coach)
+			x.run(t)
+			want := 0
+			if n == 4000 {
+				want = 1
+			}
+			if got := x.f.transferList(); len(got) != want || (want == 1 && got[0].Get("amount") != "2950") {
+				t.Fatalf("carried net payout %v", got)
+			}
+			if scalar(t, `SELECT applied_yen FROM coach_refund_adjustments`) != 1050 {
+				t.Fatal("double applied after carry over")
 			}
 		})
 	}

@@ -19,7 +19,7 @@ type workOrderTermsView struct {
 	PaymentDue string `json:"payment_due"`
 }
 
-// フォーム添削を打診するときは、引き受ける前に極短の取引条件(8行・版9)を見せ、引き受けたら書き留める。
+// フォーム添削を打診するときは、引き受ける前に極短の取引条件(8行・版10)を見せ、引き受けたら書き留める。
 func TestReviewOfferShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripeConfig(t, nil)
@@ -39,7 +39,7 @@ func TestReviewOfferShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &accepted); err != nil || rec.Code != 200 {
 		t.Fatalf("accept %d %s", rec.Code, rec.Body.String())
 	}
-	if accepted.WorkOrder.TermsVersion != 9 || accepted.WorkOrder.Terms.AmountYen != 700 || len(accepted.WorkOrder.Terms.Items) != 8 {
+	if accepted.WorkOrder.TermsVersion != 10 || accepted.WorkOrder.Terms.AmountYen != 700 || len(accepted.WorkOrder.Terms.Items) != 8 {
 		t.Fatalf("work order after accept: %s", rec.Body.String())
 	}
 
@@ -53,7 +53,7 @@ func TestReviewOfferShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	if got := terms.Items[6]; got.Label != "報酬" || got.Value != "¥700" {
 		t.Fatalf("reward terms: %+v", got)
 	}
-	if got := terms.Items[7]; got.Label != "支払" || !strings.Contains(got.Value, "累積") {
+	if got := terms.Items[7]; got.Label != "支払" || got.Value != "月末締・翌月15日、¥3,000未満は繰越1回まで（翌々月15日に全額）。Stripe→登録口座、手数料運営負担。未登録分は登録後の支払日" || !strings.Contains(got.Value, "繰越1回まで") || strings.Contains(got.Value, "累積") {
 		t.Fatalf("payment terms: %+v", got)
 	}
 	// 後から依頼の画面で見返せる。
@@ -156,11 +156,11 @@ func TestReviewConsultationShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("work orders %d", count)
 	}
-	// 本体 #1007 D4・#1018：書き留める版は8で、保存される委託内容はスタンダード表記（旧「1回プラン」を含まない）。
+	// 本体 #1007 D4・#1018・#1501：書き留める版は10で、保存される委託内容はスタンダード表記（旧「1回プラン」を含まない）。
 	var version int
 	var saved string
 	queryRowArgs(t, `SELECT terms_version, terms::text FROM coach_work_orders WHERE consultation_id=$1`, []any{c.ID}, &version, &saved)
-	if version != 9 || !strings.Contains(saved, "スタンダードの追加質問") || strings.Contains(saved, "1回プラン") || strings.Contains(saved, "補足") {
+	if version != 10 || !strings.Contains(saved, "スタンダードの追加質問") || strings.Contains(saved, "1回プラン") || strings.Contains(saved, "補足") {
 		t.Fatalf("saved work order version %d terms %s", version, saved)
 	}
 	assertWorkOrderDelivered(t, h, coach, "consultation_id", c.ID, "/coach/requests/"+root+"#work-order", "追加質問が届きました")
