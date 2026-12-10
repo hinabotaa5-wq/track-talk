@@ -74,10 +74,11 @@ it("18歳未満は保護者の同意がなくても依頼の画面を開け、�
   await render();
   expect(container.querySelector("form")).not.toBeNull();
   expect(container.textContent).not.toContain("保護者の方の同意が必要です");
-  expect(container.textContent).toContain("未成年の方は保護者に許可を取ってください");
+  expect(container.textContent).toContain("未成年の方は、購入前に保護者の許可を取ってください。許可がない場合は購入できません。");
+  expect(container.textContent).toContain("保護者に許可をもらいました");
   const box = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
   expect(box?.checked).toBe(false);
-  expect(box?.closest("label")?.textContent).toBe("未成年の方は保護者に許可を取ってください");
+  expect(box?.closest("label")?.textContent).toBe("保護者に許可をもらいました");
 });
 
 it("成人と確定できる人には購入前チェックを出さない。未成年の可能性がある人には出す（本体 #1045）", async () => {
@@ -86,14 +87,14 @@ it("成人と確定できる人には購入前チェックを出さない。未�
   await render();
   expect(container.querySelector("form")).not.toBeNull();
   expect(container.querySelector('input[type="checkbox"]')).toBeNull();
-  expect(container.textContent).not.toContain("未成年の方は保護者に許可を取ってください");
+  expect(container.textContent).not.toContain("保護者に許可をもらいました");
   expect(container.textContent).not.toContain("未成年の方は、保護者の同意のチェックが必要です。");
   await act(async () => root.unmount());
   root = createRoot(container);
   mocks.auth.profile = { purchase_notice_required: true };
   await render();
   expect(container.querySelector('input[type="checkbox"]')).not.toBeNull();
-  expect(container.textContent).toContain("未成年の方は保護者に許可を取ってください");
+  expect(container.textContent).toContain("保護者に許可をもらいました");
 });
 
 it("支払い方法は単発だけを出し、PayPay の案内は出さない", async () => {
@@ -1003,7 +1004,7 @@ it("未成年宣言が必要で未チェックでも理由文や空の理由領�
   await act(async () => {});
   const box = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   expect(box).not.toBeNull();
-  expect(box.closest("label")?.textContent).toBe("未成年の方は保護者に許可を取ってください");
+  expect(box.closest("label")?.textContent).toBe("保護者に許可をもらいました");
   expect(box.checked).toBe(false);
   const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   expect(submit.disabled).toBe(true);

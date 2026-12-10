@@ -21,8 +21,9 @@ import (
 // privacy-2026-12-10: 本体 #1557（海外コーチへの提供の特定同意と、提供記録を最後の提供から3年保存し退会後も保持する旨を第8条・第10条に追加）。
 // terms-2026-12-08b: 本体 #1453（紹介特典クーポンを ¥2,000 に増額し、申込金額 ¥3,000 以上の申込みでのみ使えると明記する）。同日の terms-2026-12-08 と区別するため枝番にする。
 // terms-2026-12-10: 本体 #1501（第7条第3号・第4号・第8条：国内コーチ報酬の3,000円未満の繰り越しを、累積型から「1回まで、翌々月15日に金額にかかわらず支払う」に戻す）。
+// terms-2026-12-10・privacy-2026-12-10: 本体 #1554（未成年購入の注意＋宣言、取消し・全額返金、記録保持を23歳基準に統一）。
 const (
-	termsDocumentVersion      = "terms-2026-12-10"
+	termsDocumentVersion      = "terms-2026-12-10b"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
 	privacyDocumentVersion    = "privacy-2026-12-10"
 	// Provisional retention approved in #953; replace here after legal confirmation.

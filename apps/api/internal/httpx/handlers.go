@@ -116,6 +116,7 @@ func profileJSON(p db.Profile) map[string]any {
 		"birth_year_known": birthYearKnown(p),
 		// 購入前チェック「未成年の方は保護者に許可を取ってください」を出す相手なら true（API でも同じ判定で検証する）。
 		"purchase_notice_required": purchaseNoticeRequired(p, time.Now()),
+		"minor_under_16_required":  minorUnder16Required(p, time.Now()),
 		"created_at":               p.CreatedAt,
 		"updated_at":               p.UpdatedAt,
 	}

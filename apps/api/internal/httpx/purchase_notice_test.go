@@ -81,7 +81,7 @@ func TestPurchaseNoticeOnlyForMinors(t *testing.T) {
 				t.Fatalf("purchase: %d %s", rec.Code, rec.Body.String())
 			}
 			var count, all int
-			queryRowArgs(t, `SELECT count(*) FROM minor_purchase_declarations WHERE minor_id=$1 AND ref_type='review' AND text_version='purchase-notice-2026-11-26' AND ref_id IS NOT NULL AND declared_at IS NOT NULL AND client_checked_at IS NOT NULL AND declared_birth_month IS NULL`, []any{account}, &count)
+			queryRowArgs(t, `SELECT count(*) FROM minor_purchase_declarations WHERE minor_id=$1 AND ref_type='review' AND text_version='purchase-notice-2026-12-10' AND ref_id IS NOT NULL AND declared_at IS NOT NULL AND client_checked_at IS NOT NULL AND declared_birth_month IS NULL`, []any{account}, &count)
 			queryRowArgs(t, `SELECT count(*) FROM minor_purchase_declarations WHERE minor_id=$1`, []any{account}, &all)
 			want := 0
 			if c.required {

@@ -55,6 +55,36 @@ func purchaseNoticeRequired(p db.Profile, now time.Time) bool {
 	return true
 }
 
+const minorPurchaseAmountLimitYen int32 = 10000
+
+var errMinorPurchaseAmountLimit = &ticketRuleError{"minor_purchase_amount_limit", "この金額の申込みは、保護者と相談のうえ、お問い合わせからご連絡ください。"}
+
+// minorUnder16Required は、令和8年改正の16歳未満の判定を先取りする。
+// birth_month 優先。birth_year のみは今年−生年≦16を安全側で対象とする。
+func minorUnder16Required(p db.Profile, now time.Time) bool {
+	jstNow := now.In(jst.Zone)
+	if p.BirthMonth != nil {
+		birth := *p.BirthMonth
+		age := jstNow.Year() - birth.Year()
+		todayMonth, todayDay := jstNow.Month(), jstNow.Day()
+		if birth.Month() > todayMonth || (birth.Month() == todayMonth && birth.Day() > todayDay) {
+			age--
+		}
+		return age < 16
+	}
+	if p.BirthYear != nil {
+		return jstNow.Year()-int(*p.BirthYear) <= 16
+	}
+	return true
+}
+
+func requireMinorPurchaseAmount(p db.Profile, amount int32, now time.Time) error {
+	if purchaseNoticeRequired(p, now) && amount > minorPurchaseAmountLimitYen {
+		return errMinorPurchaseAmountLimit
+	}
+	return nil
+}
+
 // requirePurchaseNotice は、決済前のチェックが必要なのにないときにエラーを返す。
 // required には「支払いがあり、かつ purchaseNoticeRequired」の結果を渡す。
 func requirePurchaseNotice(required, declared bool) error {
@@ -94,9 +124,8 @@ func (s *Server) consultationEligibility(ctx context.Context, q *db.Queries, own
 	return s.ticketEligibility(ctx, q, owner)
 }
 
-// purchaseNoticeVersion は購入前チェックの版。2026-11-13 版は全員に表示、2026-11-26 版から未成年（の可能性がある人）だけに表示する（本体 #1045）。
-// 旧宣言（purchase-notice より前の版）とは保持方法を区別する。
-const purchaseNoticeVersion = "purchase-notice-2026-11-26"
+// purchaseNoticeVersion は購入前チェックの版。注意文と宣言を別々に記録する。
+const purchaseNoticeVersion = "purchase-notice-2026-12-10"
 
 // recordPurchaseNotice は、チェックを求めた購入だけ記録を残す。成人と確定できる人の購入では記録を作らない（本体 #1045）。
 func recordPurchaseNotice(ctx context.Context, q *db.Queries, account db.Profile, purchase minorPurchase, decl minorDeclarationReq) error {
@@ -104,11 +133,12 @@ func recordPurchaseNotice(ctx context.Context, q *db.Queries, account db.Profile
 	if !purchaseNoticeRequired(account, now) {
 		return nil
 	}
-	label := "未成年の方は保護者に許可を取ってください"
+	declarationText := "保護者に許可をもらいました"
+	noticeText := "未成年の方は、購入前に保護者の許可を取ってください。許可がない場合は購入できません。"
 	amount := purchase.amount
 	return q.InsertMinorPurchaseDeclaration(ctx, db.InsertMinorPurchaseDeclarationParams{
 		ID: uuid.New(), MinorID: account.ID, RefType: purchase.refType, RefID: purchase.refID, TextVersion: purchaseNoticeVersion,
-		DeclarationText: &label, AmountYen: &amount, CoachID: purchase.coachID,
+		DeclarationText: &declarationText, NoticeText: &noticeText, AmountYen: &amount, CoachID: purchase.coachID,
 		ClientShownAt: clientTime(decl.ShownAt, now), ClientCheckedAt: clientTime(decl.CheckedAt, now),
 	})
 }

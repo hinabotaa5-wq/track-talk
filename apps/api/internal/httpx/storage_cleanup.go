@@ -84,7 +84,7 @@ func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, e
 		*target.count = tag.RowsAffected()
 	}
 	// 退会した未成年の保護者同意の証跡と購入の記録、購入のたびの宣言は、本人が23歳になる月の終わりまで残してから消す
-	// （未成年者取消しの取消権の行使期間に合わせる）。生まれた年月を書き写す前に退会した分は、最後の取引から5年で消す。
+	// （生まれた年だけの人は12月末日まで）。生年月・生まれた年を確認できない退会済みの旧記録だけ、最後の取引から5年で消す。
 	legacyCutoff := now.AddDate(-guardianRecordRetentionYears, 0, 0)
 	if out.GuardianRecord, err = s.q.DeleteExpiredGuardianRecords(ctx, db.DeleteExpiredGuardianRecordsParams{
 		KeepUntilAge: minorRecordRetentionAge, Now: now, Cutoff: legacyCutoff,

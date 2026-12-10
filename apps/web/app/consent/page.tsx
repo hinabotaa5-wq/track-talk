@@ -22,6 +22,7 @@ function ConsentForm() {
   const router = useRouter();
   const next = safeNextPath(useSearchParams().get("next"));
   const [checked, setChecked] = useState(false);
+  const [guardianChecked, setGuardianChecked] = useState(false);
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
 
@@ -32,10 +33,10 @@ function ConsentForm() {
   }, [loading, session, profile, next, router]);
 
   async function onConsent() {
-    if (!checked || !acquire()) return;
+    if (!checked || (profile?.minor_under_16_required && !guardianChecked) || !acquire()) return;
     setError("");
     try {
-      await apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token });
+      await apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version: "overseas-2026-12-10", guardian_permission: guardianChecked }) });
       await apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ versions: documentConsentVersions }) });
       await refreshProfile();
     } catch (err) {
@@ -58,8 +59,14 @@ function ConsentForm() {
         />
         <ServiceConsentText />
       </label>
+      {profile?.minor_under_16_required ? (
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={guardianChecked} onChange={(e) => setGuardianChecked(e.target.checked)} />
+          <span>{L("保護者も同意しています")}</span>
+        </label>
+      ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
-      <Button type="button" className="w-full" disabled={!checked || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
+      <Button type="button" className="w-full" disabled={!checked || (profile?.minor_under_16_required === true && !guardianChecked) || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
       <p className="text-sm text-slate-300">{L("同意しない場合は、TrackTalk を使い続けられません。")}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
       {/* 同意せずにこの端末から離れられるようにする（全体監査 #1418）。 */}
       <GateSignOutButton />

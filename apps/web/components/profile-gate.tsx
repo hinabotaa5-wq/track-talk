@@ -44,7 +44,7 @@ export function ProfileGate() {
       }
       const { version, documents } = sources.current;
       const requests: Promise<void>[] = [];
-      if (!profile?.overseas_consent && version) requests.push(apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version }) }));
+      if (!profile?.minor_under_16_required && !profile?.overseas_consent && version) requests.push(apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version, guardian_permission: true }) }));
       if (!profile?.documents_consent && currentDocumentConsent(documents)) requests.push(apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ versions: documents }) }));
       if (requests.length && !recording.current && attempts.current < maxRecordAttempts) {
         attempts.current += 1;

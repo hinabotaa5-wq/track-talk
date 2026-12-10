@@ -219,6 +219,10 @@ func (s *Server) joinInjuryGroup(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, fields)
 		return
 	}
+	if minorUnder16Required(p, time.Now()) && !req.GuardianPermission {
+		FieldError(w, map[string]string{"guardian_permission": "保護者も同意していますにチェックしてください"})
+		return
+	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		MapDBError(w, err)
@@ -255,6 +259,14 @@ func (s *Server) joinInjuryGroup(w http.ResponseWriter, r *http.Request) {
 	if err := q.AddInjuryGroupStageLog(r.Context(), db.AddInjuryGroupStageLogParams{UserID: p.ID, BodyPart: part, Stage: in.Stage, Actions: []string{}}); err != nil {
 		MapDBError(w, err)
 		return
+	}
+	if minorUnder16Required(p, time.Now()) {
+		if err := q.RecordPrivacyConsent(r.Context(), db.RecordPrivacyConsentParams{
+			UserID: p.ID, Kind: "injury-health", Version: injuryGuardianConsentVersion,
+		}); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)

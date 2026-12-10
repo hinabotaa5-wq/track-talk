@@ -47,6 +47,7 @@ func TestDBConstraints219RoundTrip(t *testing.T) {
 	exec(migrationSQL(t, up))
 	exec(migrationSQL(t, down))
 	exec(migrationSQL(t, up))
+	exec(migrationSQL(t, "000229_minor_guardian_consent_kinds.up.sql"))
 
 	// Apply each installed CHECK to a fixture with just the affected column,
 	// so the result depends on the migration and not an unrelated column or FK.
@@ -97,6 +98,8 @@ func TestDBConstraints219RoundTrip(t *testing.T) {
 	reject(notification, "notification_jobs_kind_check", "unknown", profile)
 	const consent = `INSERT INTO privacy_consents (user_id,kind,version) VALUES ($1,$2,'migration-test')`
 	exec(consent, profile, "overseas")
+	exec(consent, profile, "overseas-guardian")
+	exec(consent, profile, "injury-health")
 	reject(consent, "privacy_consents_kind_check", profile, "unknown")
 
 	for _, name := range []string{"coach_prices_application_id_fkey", "coaching_messages_review_submission_id_fkey"} {

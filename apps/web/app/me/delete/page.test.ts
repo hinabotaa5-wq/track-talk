@@ -137,11 +137,9 @@ describe("DeleteAccountPage", () => {
     expect(text).not.toContain("取引に関する記録として退会後も保管します。");
     const paragraphs = Array.from(view.div.querySelectorAll("p"), (p) => p.textContent ?? "");
     expect(paragraphs.find((p) => p.includes("23歳になる月の末日まで"))).toContain("従来の購入の都度の申告の記録");
-    const purchaseNotice = paragraphs.find((p) => p.includes("新しい購入前チェックの記録"));
-    expect(purchaseNotice).toContain("最後の完了した取引から5年間（完了した取引がない場合は、最後のチェックの記録から5年間）");
-    expect(purchaseNotice).not.toContain("23歳になる月の末日まで");
-    // 購入前チェックは未成年（の可能性がある人）だけに求める（本体 #1045）。
-    expect(purchaseNotice).toContain("未成年の方・年齢を確認できない方の購入で残したもの");
+    const purchaseNotice = paragraphs.find((p) => p.includes("新しい購入前チェックを含む購入の都度の申告の記録"));
+    expect(purchaseNotice).toContain("生まれた年だけ登録した方");
+    expect(purchaseNotice).toContain("最後の取引（取引がない場合は最後の宣言）から5年間");
     expect(text).not.toContain("年齢にかかわらず");
     expect(text).not.toContain("オンラインコーチングの提供中は、あなたの指導の契約とやりとりも削除されます");
     await view.unmount();
@@ -161,11 +159,9 @@ describe("DeleteAccountPage", () => {
       expect(text).toContain("The statement of transaction terms (the terms shown for each ongoing coaching contract) and settlement records are kept as transaction records after account deletion, and are deleted once the later of the following periods has passed: seven years from March 16 of the year following their creation, and seven years from the day the contract ended.");
       expect(text).not.toContain("settlement records are kept as transaction records after account deletion.");
       const paragraphs = Array.from(view.div.querySelectorAll("p"), (p) => p.textContent ?? "");
-      expect(paragraphs.find((p) => p.includes("until the last day of the month you turn 23"))).toContain("past per-purchase declarations");
-      const purchaseNotice = paragraphs.find((p) => p.includes("the new pre-purchase check records"));
-      expect(purchaseNotice).toContain("for 5 years from the last completed transaction (or from the last check record if no transaction was completed)");
-      expect(purchaseNotice).not.toContain("until the last day of the month you turn 23");
-      expect(purchaseNotice).toContain("made only for purchases by minors and by users whose age could not be confirmed");
+      const purchaseNotice = paragraphs.find((p) => p.includes("guardian-consent records"));
+      expect(purchaseNotice).toContain("legacy per-purchase declaration records");
+      expect(purchaseNotice).toContain("for 5 years from the last transaction");
       expect(text).not.toContain("Regardless of age");
       expect(text).not.toContain("If you're providing online coaching");
       await view.unmount();

@@ -249,6 +249,10 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		FieldError(w, map[string]string{"method": "支払い方法を選んでください"})
 		return
 	}
+	if err := requireMinorPurchaseAmount(p, cashPrice, time.Now()); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	if err := requirePurchaseNotice(payments && purchaseNoticeRequired(p, time.Now()), req.GuardianPermission); err != nil {
 		writeCheckoutError(w, err)
 		return

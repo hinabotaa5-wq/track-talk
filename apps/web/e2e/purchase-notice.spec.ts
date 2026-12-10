@@ -32,7 +32,7 @@ for (const c of cases) {
    await route.fulfill({json:body});
   });
   await page.goto("/coaching/new");
-  const checkbox = page.getByRole("checkbox",{name:"未成年の方は保護者に許可を取ってください"});
+  const checkbox = page.getByRole("checkbox",{name:"保護者に許可をもらいました"});
   // 申込フォームが出たことを、支払いの手前の動画欄で確かめてから判定する。
   await expect(page.getByText("動画の中でどの選手か").first()).toBeVisible({ timeout: 30_000 });
   if (!c.shown) {

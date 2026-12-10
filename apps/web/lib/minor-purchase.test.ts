@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { minorDeclarationBody, purchaseNoticeShown } from "./minor-purchase";
+import { minorDeclarationBody, minorPurchaseAmountLimitExceeded, purchaseNoticeShown } from "./minor-purchase";
 
 it("購入前チェックは、API が成人と判定した人（false）にだけ出さない。値がなければ安全側で出す（本体 #1045）", () => {
   expect(purchaseNoticeShown({ purchase_notice_required: false })).toBe(false);
@@ -25,4 +25,9 @@ it("チェックがないときは、チェックの時刻を送らない", () =
     guardian_permission: false,
     guardian_permission_shown_at: "2026-11-05T00:00:00.000Z",
   });
+});
+
+it("未成年の申込額は¥10,000以下なら通り、¥10,001で案内対象になる", () => {
+  expect(minorPurchaseAmountLimitExceeded(10000)).toBe(false);
+  expect(minorPurchaseAmountLimitExceeded(10001)).toBe(true);
 });
