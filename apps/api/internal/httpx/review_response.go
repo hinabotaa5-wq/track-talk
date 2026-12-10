@@ -97,15 +97,13 @@ func (s *Server) reviewResponseJSON(rs db.ReviewResponse) map[string]any {
 		"clarified_at":         rs.ClarifiedAt,
 		"helpful_asked":        rs.HelpfulAskedAt != nil,
 		"demo_video_url":       nil,
-		// 見本動画の見どころ（本体 #1177）。000207 より前の返答と動画なしの返答は null。訳は付けない（原文のまま）。
+		// 見本動画の見どころ（本体 #1177）。000207 より前の返答と動画なしの返答は null。
 		"demo_video_note": rs.DemoVideoNote,
-		// 海外コーチの回答の和訳（本体 #916）。withReviewTranslations が入れ、無い・古い・対象外のときは null。
-		"good_point_ja": nil,
-		"fix_points_ja": nil,
-		"drill_ja":      nil,
 		// 依頼に固定した追加項目の回答（本体 #1086、タイトル＋本文）。withResponse・返却の応答が入れる。
 		"offer_items": []map[string]any{},
 	}
+	// 海外コーチの回答の訳（本体 #916、項目単位の状態管理は #1565）。withReviewTranslations が入れ、無い・古い・対象外のときは null。
+	setResponseTranslationKeys(out)
 	if rs.DemoVideoPublicID != nil {
 		out["demo_video_url"] = s.cloud.CoachingPlaybackURL(*rs.DemoVideoPublicID)
 	}
@@ -200,12 +198,13 @@ func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	s.withReviewTranslations(r.Context(), out, rr)
 	// プレミアム（本体 #1053 補足）は、グループごとの動画（意識・目的とレースの入力つき）と返却のグループごとの記入・まとめを足す。
 	if err := s.withPremium(r.Context(), s.q, out, rr, coachSeesVideo(rr)); err != nil {
 		MapDBError(w, err)
 		return
 	}
+	// 訳は、回答（offer_items・sections）と premium_groups を足した最後に付ける（本体 #916・#1565）。
+	s.withReviewTranslations(r.Context(), out, rr)
 	delete(out, "rating")
 	// 引き受けた時に書き留めた取引条件。引き受ける前の版のコードで受けた依頼には無い。
 	wo, err := s.q.GetReviewWorkOrder(r.Context(), db.GetReviewWorkOrderParams{ReviewRequestID: &rr.ID, CoachID: &p.ID})
@@ -448,8 +447,8 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		URL:   "/coaching/requests/" + rr.ID.String(),
 		Tag:   "review-" + rr.ID.String(),
 	}, 24*time.Hour, time.Now().Add(24*time.Hour), "review_returned:"+rr.ID.String())
-	// 返却した回答3点を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
-	s.translateReviewAfterWrite(r.Context(), rr, false, false, true)
+	// 返却した回答を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
+	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
 	resp := s.reviewResponseJSON(rs)
 	resp["offer_items"] = responseItemsJSON(responseItems)
@@ -539,7 +538,6 @@ func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr
 		MapDBError(w, err)
 		return
 	}
-	s.withReviewTranslations(r.Context(), out, rr)
 	// 返却後の無料の確認質問（本体 #1181）のフォームを出してよいか。
 	out["clarify_available"] = s.reviewClarifyAvailable(rr, out)
 	// プレミアム（本体 #1053 補足）は、グループごとの動画と返却のグループごとの記入・まとめを足す。
@@ -547,6 +545,8 @@ func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr
 		MapDBError(w, err)
 		return
 	}
+	// 訳は、回答（offer_items・sections）と premium_groups を足した最後に付ける（本体 #916・#1565）。
+	s.withReviewTranslations(r.Context(), out, rr)
 	coach, err := s.reviewCoachJSON(r.Context(), out, rr)
 	if err != nil {
 		MapDBError(w, err)

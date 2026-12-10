@@ -108,7 +108,7 @@ func (s *Server) clarifyReview(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	// 海外コーチの依頼では質問を英訳する（失敗しても送信は成功のまま）。
-	s.translateReviewAfterWrite(r.Context(), updated, false, false, true)
+	s.translateReviewAfterWrite(r.Context(), updated)
 	s.writeRequesterReview(w, r, updated)
 }
 
@@ -174,7 +174,7 @@ func (s *Server) submitClarification(w http.ResponseWriter, r *http.Request) {
 		Tag:   "review-" + rr.ID.String(),
 	})
 	// 海外コーチの補足は和訳する（失敗しても送信は成功のまま）。
-	s.translateReviewAfterWrite(r.Context(), rr, false, false, true)
+	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
 	out["pb"], out["goal_time"], out["wind_speed"], out["body_condition"] = rr.Pb, rr.GoalTime, rr.WindSpeed, rr.BodyCondition
 	out["focus_note"] = rr.FocusNote
@@ -182,11 +182,12 @@ func (s *Server) submitClarification(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	s.withReviewTranslations(r.Context(), out, rr)
 	if err := s.withPremium(r.Context(), s.q, out, rr, coachSeesVideo(rr)); err != nil {
 		MapDBError(w, err)
 		return
 	}
+	// 訳は、回答と premium_groups を足した最後に付ける（本体 #916・#1565）。
+	s.withReviewTranslations(r.Context(), out, rr)
 	delete(out, "rating")
 	JSON(w, http.StatusOK, out)
 }

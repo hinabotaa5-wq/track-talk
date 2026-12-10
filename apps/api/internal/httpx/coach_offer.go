@@ -463,11 +463,11 @@ func (s *Server) notifyCoachOfferApplied(ctx context.Context, coachID uuid.UUID)
 	}, 24*time.Hour)
 }
 
-// responseItemsJSON は、回答の追加項目（タイトル＋本文、依頼に固定した順）。
+// responseItemsJSON は、回答の追加項目（タイトル＋本文、依頼に固定した順）。position は訳を項目へ対応付けるのに使う（本体 #1565）。
 func responseItemsJSON(items []db.ReviewResponseItem) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, it := range items {
-		out = append(out, map[string]any{"title": it.Title, "body": it.Body})
+		out = append(out, map[string]any{"position": it.Position, "title": it.Title, "body": it.Body})
 	}
 	return out
 }

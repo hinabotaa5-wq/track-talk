@@ -622,12 +622,16 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		URL:   "/coaching/requests/" + rr.ID.String(),
 		Tag:   "review-" + rr.ID.String(),
 	}, 24*time.Hour, time.Now().Add(24*time.Hour), "review_returned:"+rr.ID.String())
+	// 返却した回答（グループごとの記入とまとめ）を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
+	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
 	out["response"] = s.reviewResponseJSON(rs)
 	if err := s.withPremium(r.Context(), s.q, out, rr, true); err != nil {
 		MapDBError(w, err)
 		return
 	}
+	// 訳は、回答（sections・summary）と premium_groups を足した最後に付ける（本体 #916・#1565）。
+	s.withReviewTranslations(r.Context(), out, rr)
 	JSON(w, http.StatusOK, out)
 }
 

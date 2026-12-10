@@ -16,17 +16,22 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/hinata/track-talk/apps/api/internal/logval"
 	"github.com/jackc/pgx/v5"
 )
 
-// 海外コーチとのやり取りの自動翻訳（本体 #916）。
+// 海外コーチとのやり取りの自動翻訳（本体 #916、項目単位の状態管理は #1565）。
 // 対象はコーチの profiles.locale が 'en' のペアだけ。選手側（選手・保護者）が書いた文は英語へ、コーチが書いた文は日本語へ訳す。
-// 訳は書き込みの直後にだけ作り（読み取り時には作らない）、原文とは別のテーブルに source_hash と一緒に置く。
-// 生成の失敗は本体の書き込みを失敗させない（fail-open）。自動のやり直しはしない。
-// 添削の確認は実物に合わせ、コーチの差し戻しの質問（review_requests.info_request）を訳す。
-// 選手の補足は再提出で書き換わる相談文なので、question_en を作り直して扱う（2026-11-18 運営者判断）。
-// 追加質問の確認も同じく実物の書き手に合わせ、clarify_body（選手）は英訳、clarification（コーチ）は和訳する。
+// 訳は書き込みの直後にだけ作り（読み取り時には作らない）、原文とは別のテーブル（coaching_translation_items）に置く。
+//
+// 訳は「対象レコード（種類＋ID）＋欄名」の安定キーごとの項目に分けて持つ。各項目は
+// 訳文・訳したときの原文のハッシュ（source_hash）・状態（done／failed）・訳の版（translation_version）を持つ。
+// ・原文が空の項目は行を作らない。
+// ・原文が同じでも、状態が failed か訳が空・空白なら作り直す（空訳を「現行」と数えない）。
+// ・訳の版が古い項目は作り直す（本変更では版を上げないので、既存訳はそのまま使う）。
+// ・原文が変われば source_hash が変わり、その項目だけ作り直す。
+// 生成の失敗・上限で諦めたときは失敗として記録し、本体の書き込みは失敗させない（fail-open）。自動のやり直しはしない。
+// 連絡先らしさによる訳の空化（旧 dropContactLike）は、競技の表記（@100%・ID: 2 など）を誤検出して
+// 訳全体を消す害があるため廃止した。原文は送信前に連絡先ガードを通っているので、訳を消す必要はない。
 
 const (
 	coachingTranslationDailyLimit  = 300
@@ -35,6 +40,18 @@ const (
 	coachingTranslationMaxRunes    = 30000
 	// メニュー（最大14日分）やチャット本文（最大2000字）の訳が切れないよう、出力の上限だけ広げる。モデルは s.ai の設定のまま。
 	coachingTranslationMaxTokens = 8192
+
+	// translationVersion は、プロンプト・用語集・モデルの版。本変更（#1565）では上げない（既存訳を無効化しない）。
+	translationVersion int32 = 1
+
+	// 訳の対象レコードの種類。
+	refTypeReview       = "review"
+	refTypeConsultation = "consultation"
+	refTypeMessage      = "message"
+
+	// 項目の状態。done は訳ができている、failed は原文が空でないのに訳が空・失敗だった（作り直す対象）。
+	itemStateDone   = "done"
+	itemStateFailed = "failed"
 )
 
 type translationDir int
@@ -44,7 +61,7 @@ const (
 	toJapanese
 )
 
-// translateOutcome は1つの文のまとまりの結果。backfill の数え方に使う。
+// translateOutcome は1つの項目の結果。backfill の数え方に使う。
 type translateOutcome int
 
 const (
@@ -54,10 +71,18 @@ const (
 	translateFailed                          // 失敗、または上限で諦めた
 )
 
-// coachingSourceHash は対象原文を NUL 区切りでつないだ sha256 hex（#824 の coachProfileSourceHash と同じ作り）。
-func coachingSourceHash(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+// itemSourceHash は、項目の原文（1つの文字列）の sha256 hex。
+// 項目ごとに原文は1つの文字列なので、つなぎ目の境界は曖昧にならない（複数の値を1つに混ぜない）。
+func itemSourceHash(source string) string {
+	sum := sha256.Sum256([]byte(source))
 	return hex.EncodeToString(sum[:])
+}
+
+func derefString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func hashMatches(stored *string, current string) bool {
@@ -112,7 +137,6 @@ Drills -> ドリル
 Next video -> 次の動画`
 
 // coachingTranslationPrompt は、方向ごとの規則・用語集・指示に従わない一文と、対象の原文を1つのプロンプトにする。
-// format は返す JSON の形の説明、source は原文（構造のあるものは JSON の文字列）。
 func coachingTranslationPrompt(dir translationDir, format, source string) string {
 	var b strings.Builder
 	if dir == toEnglish {
@@ -155,42 +179,7 @@ var textTranslationSchema = map[string]any{
 	"additionalProperties": false,
 }
 
-var responseTranslationSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"good_point": map[string]any{"type": "string"},
-		"fix_points": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-		"drill":      map[string]any{"type": "string"},
-	},
-	"required":             []string{"good_point", "fix_points", "drill"},
-	"additionalProperties": false,
-}
-
-var menuTranslationSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"title":  map[string]any{"type": "string"},
-		"period": map[string]any{"type": "string"},
-		"note":   map[string]any{"type": "string"},
-		"days": map[string]any{"type": "array", "items": map[string]any{
-			"type": "object",
-			"properties": map[string]any{
-				"day":     map[string]any{"type": "string"},
-				"content": map[string]any{"type": "string"},
-			},
-			"required":             []string{"day", "content"},
-			"additionalProperties": false,
-		}},
-	},
-	"required":             []string{"title", "period", "note", "days"},
-	"additionalProperties": false,
-}
-
-const (
-	textTranslationFormat     = `Return only a JSON object {"text": "<translation>"}.`
-	responseTranslationFormat = `The source is a JSON object with good_point, fix_points (an array) and drill. Return only a JSON object with the same keys: good_point (string), fix_points (array of strings with exactly the same number of items in the same order), drill (string).`
-	menuTranslationFormat     = `The source is a JSON training menu with title, period, note and days (each day has day and content). Return only a JSON object with the same keys and the same structure: title, period, note (empty string if the source is empty) and days with exactly the same number of items in the same order, each with day and content translated.`
-)
+const textTranslationFormat = `Return only a JSON object {"text": "<translation>"}.`
 
 func trimJSONFence(raw string) string {
 	raw = strings.TrimSpace(raw)
@@ -233,82 +222,6 @@ func parseTextTranslation(raw string) (string, error) {
 	return translationString(fields, "text")
 }
 
-type responseTranslation struct {
-	GoodPoint string
-	FixPoints []string
-	Drill     string
-}
-
-func parseResponseTranslation(raw string, fixCount int) (responseTranslation, error) {
-	fields, err := decodeTranslationFields(raw, "good_point", "fix_points", "drill")
-	if err != nil {
-		return responseTranslation{}, err
-	}
-	var out responseTranslation
-	if out.GoodPoint, err = translationString(fields, "good_point"); err != nil {
-		return responseTranslation{}, err
-	}
-	if out.Drill, err = translationString(fields, "drill"); err != nil {
-		return responseTranslation{}, err
-	}
-	if err := json.Unmarshal(fields["fix_points"], &out.FixPoints); err != nil {
-		return responseTranslation{}, errors.New("coaching translation: fix_points は文字列の配列ではありません")
-	}
-	if len(out.FixPoints) != fixCount {
-		return responseTranslation{}, fmt.Errorf("coaching translation: fix_points の数が原文と違います（%d／%d）", len(out.FixPoints), fixCount)
-	}
-	for _, f := range out.FixPoints {
-		if utf8.RuneCountInString(f) > coachingTranslationMaxRunes {
-			return responseTranslation{}, errors.New("coaching translation: fix_points が長すぎます")
-		}
-	}
-	return out, nil
-}
-
-func parseMenuTranslation(raw string, dayCount int) (planMenu, error) {
-	fields, err := decodeTranslationFields(raw, "title", "period", "note", "days")
-	if err != nil {
-		return planMenu{}, err
-	}
-	var out planMenu
-	for key, dst := range map[string]*string{"title": &out.Title, "period": &out.Period, "note": &out.Note} {
-		if *dst, err = translationString(fields, key); err != nil {
-			return planMenu{}, err
-		}
-	}
-	var days []map[string]json.RawMessage
-	if err := json.Unmarshal(fields["days"], &days); err != nil {
-		return planMenu{}, errors.New("coaching translation: days は配列ではありません")
-	}
-	if len(days) != dayCount {
-		return planMenu{}, fmt.Errorf("coaching translation: days の数が原文と違います（%d／%d）", len(days), dayCount)
-	}
-	for _, d := range days {
-		for _, key := range []string{"day", "content"} {
-			if _, ok := d[key]; !ok {
-				return planMenu{}, fmt.Errorf("coaching translation: days の %s がありません", key)
-			}
-		}
-		var day planMenuDay
-		if day.Day, err = translationString(d, "day"); err != nil {
-			return planMenu{}, err
-		}
-		if day.Content, err = translationString(d, "content"); err != nil {
-			return planMenu{}, err
-		}
-		out.Days = append(out.Days, day)
-	}
-	return out, nil
-}
-
-// dropContactLike は、連絡先らしい訳文を空にする（#824 の dropContactLikeTranslation と同じ looksLikeContact）。空の項目は表示側で原文だけになる。
-func dropContactLike(s string) string {
-	if looksLikeContact(s) {
-		return ""
-	}
-	return s
-}
-
 // coachingTranslationOn は、このコーチとのやり取りを訳すか。フラグ・API キー・コーチの locale を見る。
 func (s *Server) coachingTranslationOn(ctx context.Context, coachID *uuid.UUID) bool {
 	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || coachID == nil {
@@ -349,202 +262,237 @@ func (s *Server) callCoachingTranslation(ctx context.Context, prompt string, sch
 	return ai.GenerateJSON(callCtx, prompt, schema)
 }
 
-func (s *Server) translateText(ctx context.Context, dir translationDir, text string) (string, error) {
-	raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(dir, textTranslationFormat, text), textTranslationSchema)
+// translateOne は1つの原文を1回の呼び出しで訳す。訳が空・失敗のときはエラーにはせず、呼び出し側で失敗として扱う。
+func (s *Server) translateOne(ctx context.Context, dir translationDir, source string) (string, error) {
+	raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(dir, textTranslationFormat, source), textTranslationSchema)
 	if err != nil {
 		return "", err
 	}
-	out, err := parseTextTranslation(raw)
-	if err != nil {
-		return "", err
-	}
-	return dropContactLike(out), nil
+	return parseTextTranslation(raw)
 }
 
-// ---- 添削（1回プラン）----
+// ---- 項目単位の保存と読み出し ----
 
-// ensureReviewQuestionTranslation は選手の相談文の英訳。再提出で相談文が変わったら作り直す。
-func (s *Server) ensureReviewQuestionTranslation(ctx context.Context, rr db.ReviewRequest, existing *db.ReviewTranslation) (translateOutcome, error) {
-	if strings.TrimSpace(rr.Question) == "" {
-		return translateNone, nil
-	}
-	hash := coachingSourceHash(rr.Question)
-	if existing != nil && hashMatches(existing.QuestionSourceHash, hash) {
-		return translateCurrent, nil
-	}
-	text, err := s.translateText(ctx, toEnglish, rr.Question)
-	if err != nil {
-		return translateFailed, err
-	}
-	if err := s.q.UpsertReviewQuestionTranslation(ctx, db.UpsertReviewQuestionTranslationParams{RequestID: rr.ID, QuestionEn: text, SourceHash: hash}); err != nil {
-		return translateFailed, err
-	}
-	return translateDone, nil
+// translationUnit は、1つの項目の訳すべきまとまり（安定キー・方向・原文）。
+type translationUnit struct {
+	key    string
+	dir    translationDir
+	source string
 }
 
-// ensureReviewInfoTranslation はコーチの差し戻しの質問（確認）の和訳。
-func (s *Server) ensureReviewInfoTranslation(ctx context.Context, rr db.ReviewRequest, existing *db.ReviewTranslation) (translateOutcome, error) {
-	if rr.InfoRequest == nil || strings.TrimSpace(*rr.InfoRequest) == "" {
-		return translateNone, nil
+func unit(units []translationUnit, key string, dir translationDir, source string) []translationUnit {
+	if strings.TrimSpace(source) == "" {
+		return units
 	}
-	hash := coachingSourceHash(*rr.InfoRequest)
-	if existing != nil && hashMatches(existing.InfoRequestSourceHash, hash) {
-		return translateCurrent, nil
-	}
-	text, err := s.translateText(ctx, toJapanese, *rr.InfoRequest)
-	if err != nil {
-		return translateFailed, err
-	}
-	if err := s.q.UpsertReviewInfoRequestTranslation(ctx, db.UpsertReviewInfoRequestTranslationParams{RequestID: rr.ID, InfoRequestJa: text, SourceHash: hash}); err != nil {
-		return translateFailed, err
-	}
-	return translateDone, nil
+	return append(units, translationUnit{key: key, dir: dir, source: source})
 }
 
-func reviewResponseSourceHash(rs db.ReviewResponse) string {
-	return coachingSourceHash(derefString(rs.GoodPoint), strings.Join(rs.FixPoints, "\x00"), derefString(rs.Drill))
+// arrayKeys は、配列の各要素に安定キーを振る。原文のハッシュに、同じ原文の出現順（0始まり）を付ける。
+// 並び替えてもキーは変わらず（同じ要素には同じ訳が付く）、要素の原文が変わればキーが変わるので、
+// 編集で対応を失った旧行は表示にも再生成にも使われない（本体 #1565）。
+func arrayKeys(prefix string, sources []string) []string {
+	seen := make(map[string]int, len(sources))
+	keys := make([]string, len(sources))
+	for i, s := range sources {
+		occ := seen[s]
+		seen[s]++
+		keys[i] = fmt.Sprintf("%s.%s.%d", prefix, itemSourceHash(s)[:16], occ)
+	}
+	return keys
 }
 
-// ensureReviewResponseTranslation はコーチの回答3点（良い点・直す点・ドリル）を1回の呼び出しで和訳する。
-func (s *Server) ensureReviewResponseTranslation(ctx context.Context, rs db.ReviewResponse, existing *db.ReviewTranslation) (translateOutcome, error) {
-	// プレミアムの返却（本体 #1053）には回答3点がないので訳さない（グループごとの記入・まとめの訳は対象外）。
-	if rs.HiddenAt != nil || rs.GoodPoint == nil {
-		return translateNone, nil
+// indexUnits は、配列の各要素を内容ハッシュの安定キーで項目にする。原文が空の要素は含めない。
+func indexUnits(units []translationUnit, prefix string, dir translationDir, sources []string) []translationUnit {
+	keys := arrayKeys(prefix, sources)
+	for i, s := range sources {
+		units = unit(units, keys[i], dir, s)
 	}
-	hash := reviewResponseSourceHash(rs)
-	if existing != nil && hashMatches(existing.ResponseSourceHash, hash) {
-		return translateCurrent, nil
-	}
-	fixes := rs.FixPoints
-	if fixes == nil {
-		fixes = []string{}
-	}
-	source, err := json.Marshal(map[string]any{"good_point": *rs.GoodPoint, "fix_points": fixes, "drill": derefString(rs.Drill)})
-	if err != nil {
-		return translateFailed, err
-	}
-	raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(toJapanese, responseTranslationFormat, string(source)), responseTranslationSchema)
-	if err != nil {
-		return translateFailed, err
-	}
-	tr, err := parseResponseTranslation(raw, len(fixes))
-	if err != nil {
-		return translateFailed, err
-	}
-	for i := range tr.FixPoints {
-		tr.FixPoints[i] = dropContactLike(tr.FixPoints[i])
-	}
-	if err := s.q.UpsertReviewResponseTranslation(ctx, db.UpsertReviewResponseTranslationParams{
-		RequestID: rs.RequestID, GoodPointJa: dropContactLike(tr.GoodPoint), FixPointsJa: tr.FixPoints, DrillJa: dropContactLike(tr.Drill), SourceHash: hash,
-	}); err != nil {
-		return translateFailed, err
-	}
-	return translateDone, nil
+	return units
 }
 
-// ensureReviewClarifyTranslation は選手の確認質問（本体 #1181）の英訳。
-func (s *Server) ensureReviewClarifyTranslation(ctx context.Context, rs db.ReviewResponse, existing *db.ReviewTranslation) (translateOutcome, error) {
-	body := strings.TrimSpace(derefString(rs.ClarifyBody))
-	if rs.HiddenAt != nil || body == "" {
-		return translateNone, nil
-	}
-	hash := coachingSourceHash(body)
-	if existing != nil && hashMatches(existing.ClarifySourceHash, hash) {
-		return translateCurrent, nil
-	}
-	text, err := s.translateText(ctx, toEnglish, body)
-	if err != nil {
-		return translateFailed, err
-	}
-	if err := s.q.UpsertReviewClarifyTranslation(ctx, db.UpsertReviewClarifyTranslationParams{RequestID: rs.RequestID, Text: text, SourceHash: hash}); err != nil {
-		return translateFailed, err
-	}
-	return translateDone, nil
-}
-
-// ensureReviewClarificationTranslation はコーチの補足（本体 #1181）の和訳。
-func (s *Server) ensureReviewClarificationTranslation(ctx context.Context, rs db.ReviewResponse, existing *db.ReviewTranslation) (translateOutcome, error) {
-	text := strings.TrimSpace(derefString(rs.Clarification))
-	if rs.HiddenAt != nil || text == "" {
-		return translateNone, nil
-	}
-	hash := coachingSourceHash(text)
-	if existing != nil && hashMatches(existing.ClarificationSourceHash, hash) {
-		return translateCurrent, nil
-	}
-	ja, err := s.translateText(ctx, toJapanese, text)
-	if err != nil {
-		return translateFailed, err
-	}
-	if err := s.q.UpsertReviewClarificationTranslation(ctx, db.UpsertReviewClarificationTranslationParams{RequestID: rs.RequestID, Text: dropContactLike(ja), SourceHash: hash}); err != nil {
-		return translateFailed, err
-	}
-	return translateDone, nil
-}
-
-func (s *Server) existingReviewTranslation(ctx context.Context, id uuid.UUID) (*db.ReviewTranslation, error) {
-	tr, err := s.q.GetReviewTranslation(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &tr, nil
-}
-
-// reviewTranslationParts は1件の添削の訳すべきまとまり。response が無ければ回答は数えない。
-func (s *Server) translateReviewParts(ctx context.Context, rr db.ReviewRequest, question, info, response bool) []translateOutcome {
-	existing, err := s.existingReviewTranslation(ctx, rr.ID)
-	if err != nil {
-		slog.Error("coaching translation: review lookup", "err", err, "request_id", rr.ID)
-		return []translateOutcome{translateFailed}
-	}
-	var outcomes []translateOutcome
-	record := func(kind string, o translateOutcome, err error) {
+// ensureTranslationUnits は、原文が空でない項目のうち、未生成・失敗・空訳・版が古いものだけを訳して保存する。
+func (s *Server) ensureTranslationUnits(ctx context.Context, refType string, refID uuid.UUID, units []translationUnit, existing map[string]db.CoachingTranslationItem) []translateOutcome {
+	outcomes := make([]translateOutcome, 0, len(units))
+	for _, u := range units {
+		hash := itemSourceHash(u.source)
+		if ex, ok := existing[u.key]; ok && ex.State == itemStateDone && ex.SourceHash == hash &&
+			ex.TranslationVersion == translationVersion && strings.TrimSpace(derefString(ex.Translation)) != "" {
+			outcomes = append(outcomes, translateCurrent)
+			continue
+		}
+		text, err := s.translateOne(ctx, u.dir, u.source)
 		if err != nil {
-			slog.Error("coaching translation: review", "part", kind, "err", err, "request_id", rr.ID)
+			slog.Error("coaching translation", "err", err, "ref_type", refType, "ref_id", refID, "item", u.key)
 		}
-		outcomes = append(outcomes, o)
-	}
-	if question {
-		o, err := s.ensureReviewQuestionTranslation(ctx, rr, existing)
-		record("question", o, err)
-	}
-	if info {
-		o, err := s.ensureReviewInfoTranslation(ctx, rr, existing)
-		record("info_request", o, err)
-	}
-	if response {
-		rs, err := s.q.GetReviewResponse(ctx, rr.ID)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-		case err != nil:
-			record("response", translateFailed, err)
-		default:
-			o, err := s.ensureReviewResponseTranslation(ctx, rs, existing)
-			record("response", o, err)
-			// 確認質問と補足（本体 #1181）も回答と一緒に扱う。無い・訳が現行のときは API を呼ばない。
-			o, err = s.ensureReviewClarifyTranslation(ctx, rs, existing)
-			record("clarify", o, err)
-			o, err = s.ensureReviewClarificationTranslation(ctx, rs, existing)
-			record("clarification", o, err)
+		if err != nil || strings.TrimSpace(text) == "" {
+			// 原文が空でないのに訳が空・失敗。失敗として記録し、次の backfill で作り直す。
+			if markErr := s.q.UpsertTranslationItem(ctx, db.UpsertTranslationItemParams{
+				RefType: refType, RefID: refID, ItemKey: u.key, SourceHash: hash, State: itemStateFailed, TranslationVersion: translationVersion,
+			}); markErr != nil {
+				slog.Error("coaching translation: mark failed", "err", markErr, "ref_id", refID, "item", u.key)
+			}
+			outcomes = append(outcomes, translateFailed)
+			continue
 		}
+		if err := s.q.UpsertTranslationItem(ctx, db.UpsertTranslationItemParams{
+			RefType: refType, RefID: refID, ItemKey: u.key, SourceHash: hash, Translation: &text, State: itemStateDone, TranslationVersion: translationVersion,
+		}); err != nil {
+			slog.Error("coaching translation: save", "err", err, "ref_id", refID, "item", u.key)
+			outcomes = append(outcomes, translateFailed)
+			continue
+		}
+		outcomes = append(outcomes, translateDone)
 	}
 	return outcomes
 }
 
-// translateReviewAfterWrite は添削の書き込みの直後に呼ぶ。失敗はログだけ（fail-open）。
-func (s *Server) translateReviewAfterWrite(ctx context.Context, rr db.ReviewRequest, question, info, response bool) {
+// loadTranslationItems は、対象レコードの保存済みの項目を refID → item_key → 行 で引く。
+func (s *Server) loadTranslationItems(ctx context.Context, refType string, ids []uuid.UUID) (map[uuid.UUID]map[string]db.CoachingTranslationItem, error) {
+	out := map[uuid.UUID]map[string]db.CoachingTranslationItem{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ListTranslationItems(ctx, db.ListTranslationItemsParams{RefType: refType, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		m := out[r.RefID]
+		if m == nil {
+			m = map[string]db.CoachingTranslationItem{}
+			out[r.RefID] = m
+		}
+		m[r.ItemKey] = r
+	}
+	return out, nil
+}
+
+// translationValues は、表示に使える訳（状態 done・版が現行・訳が空でない）だけを refID → item_key → 訳文 で返す。
+func (s *Server) translationValues(ctx context.Context, refType string, ids []uuid.UUID) map[uuid.UUID]map[string]string {
+	out := map[uuid.UUID]map[string]string{}
+	if len(ids) == 0 {
+		return out
+	}
+	rows, err := s.q.ListTranslationItems(ctx, db.ListTranslationItemsParams{RefType: refType, Ids: ids})
+	if err != nil {
+		slog.Warn("coaching translation: items unavailable", "err", err, "ref_type", refType)
+		return out
+	}
+	for _, r := range rows {
+		if r.State != itemStateDone || r.TranslationVersion != translationVersion || strings.TrimSpace(derefString(r.Translation)) == "" {
+			continue
+		}
+		m := out[r.RefID]
+		if m == nil {
+			m = map[string]string{}
+			out[r.RefID] = m
+		}
+		m[r.ItemKey] = derefString(r.Translation)
+	}
+	return out
+}
+
+// ---- 添削（スタンダード／プレミアム）----
+
+// reviewUnits は、1件の添削で訳すべき項目を集める。原文が空の項目は含めない。
+// 選手→コーチ（英訳）：相談文、申込の自由記述（subject_description・focus_note・body_condition。プレミアムは動画・グループごと）、
+// 確認質問。コーチ→選手（和訳）：差し戻しの質問、回答の3点・ひとこと・新しい型の3欄・見どころ・まとめ・追加項目・グループごとの記入・補足。
+func (s *Server) reviewUnits(ctx context.Context, rr db.ReviewRequest) ([]translationUnit, error) {
+	var units []translationUnit
+	units = unit(units, "question", toEnglish, rr.Question)
+	if rr.Plan == planPremium {
+		videos, err := s.q.ListReviewRequestVideos(ctx, rr.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range videos {
+			units = unit(units, fmt.Sprintf("video.%d.subject_description", v.Position), toEnglish, derefString(v.SubjectDescription))
+			units = unit(units, fmt.Sprintf("video.%d.body_condition", v.Position), toEnglish, derefString(v.BodyCondition))
+		}
+		groups, err := s.q.ListReviewRequestVideoGroups(ctx, rr.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range groups {
+			units = unit(units, fmt.Sprintf("group.%d.focus_note", g.Position), toEnglish, derefString(g.FocusNote))
+			// グループのテーマ名は返却の見出しになる。テンプレのラベル（固定）は訳さず、自由記述のときだけ訳す（本体 #1565）。
+			if g.Title != premiumKindLabels[g.Kind] {
+				units = unit(units, fmt.Sprintf("group.%d.title", g.Position), toEnglish, g.Title)
+			}
+		}
+	} else {
+		units = unit(units, "subject_description", toEnglish, derefString(rr.SubjectDescription))
+		units = unit(units, "focus_note", toEnglish, derefString(rr.FocusNote))
+		units = unit(units, "body_condition", toEnglish, derefString(rr.BodyCondition))
+	}
+	units = unit(units, "info_request", toJapanese, derefString(rr.InfoRequest))
+
+	rs, err := s.q.GetReviewResponse(ctx, rr.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return units, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if rs.HiddenAt != nil {
+		return units, nil
+	}
+	units = unit(units, "clarify_body", toEnglish, derefString(rs.ClarifyBody))
+	units = unit(units, "response.good_point", toJapanese, derefString(rs.GoodPoint))
+	units = indexUnits(units, "response.fix_points", toJapanese, rs.FixPoints)
+	units = unit(units, "response.drill", toJapanese, derefString(rs.Drill))
+	units = unit(units, "response.hitokoto", toJapanese, derefString(rs.Hitokoto))
+	units = unit(units, "response.cue", toJapanese, derefString(rs.Cue))
+	units = unit(units, "response.success_criteria", toJapanese, derefString(rs.SuccessCriteria))
+	units = unit(units, "response.next_video", toJapanese, derefString(rs.NextVideo))
+	units = unit(units, "response.demo_video_note", toJapanese, derefString(rs.DemoVideoNote))
+	units = unit(units, "response.summary", toJapanese, derefString(rs.Summary))
+	units = unit(units, "clarification", toJapanese, derefString(rs.Clarification))
+	items, err := s.q.ListReviewResponseItems(ctx, []uuid.UUID{rr.ID})
+	if err != nil {
+		return nil, err
+	}
+	titles := make([]string, len(items))
+	bodies := make([]string, len(items))
+	for i, it := range items {
+		titles[i] = it.Title
+		bodies[i] = it.Body
+	}
+	units = indexUnits(units, "response.offer_items.title", toJapanese, titles)
+	units = indexUnits(units, "response.offer_items.body", toJapanese, bodies)
+	sections, err := s.q.ListReviewResponseSections(ctx, rr.ID)
+	if err != nil {
+		return nil, err
+	}
+	sectionBodies := make([]string, len(sections))
+	for i, sec := range sections {
+		sectionBodies[i] = sec.Body
+	}
+	units = indexUnits(units, "response.sections.body", toJapanese, sectionBodies)
+	return units, nil
+}
+
+// translateReviewAfterWrite は添削の書き込みの直後に呼ぶ。原文が変わった・無い・空訳の項目だけを作る。失敗はログだけ（fail-open）。
+func (s *Server) translateReviewAfterWrite(ctx context.Context, rr db.ReviewRequest) {
 	ctx = context.WithoutCancel(ctx)
 	if !s.coachingTranslationOn(ctx, rr.CoachID) {
 		return
 	}
-	s.translateReviewParts(ctx, rr, question, info, response)
+	units, err := s.reviewUnits(ctx, rr)
+	if err != nil {
+		slog.Error("coaching translation: review units", "err", err, "request_id", rr.ID)
+		return
+	}
+	existing, err := s.loadTranslationItems(ctx, refTypeReview, []uuid.UUID{rr.ID})
+	if err != nil {
+		slog.Error("coaching translation: review lookup", "err", err, "request_id", rr.ID)
+		return
+	}
+	s.ensureTranslationUnits(ctx, refTypeReview, rr.ID, units, existing[rr.ID])
 }
 
-// translateReviewByID は、割り当ての直後など手元の行が古いときに取り直して相談文を訳す。
-func (s *Server) translateReviewQuestionByID(ctx context.Context, id uuid.UUID) {
+// translateReviewByID は、割り当ての直後など手元の行が古いときに取り直して訳す。
+func (s *Server) translateReviewByID(ctx context.Context, id uuid.UUID) {
 	ctx = context.WithoutCancel(ctx)
 	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" {
 		return
@@ -554,173 +502,210 @@ func (s *Server) translateReviewQuestionByID(ctx context.Context, id uuid.UUID) 
 		slog.Warn("coaching translation: review request lookup", "err", err, "request_id", id)
 		return
 	}
-	s.translateReviewAfterWrite(ctx, rr, true, false, false)
+	s.translateReviewAfterWrite(ctx, rr)
 }
 
-// withReviewTranslations は、依頼の JSON（返答を足したあと）に訳の項目を足す。対象外・無い・古いときは null のまま。
-// 依頼の JSON の question_en・info_request_ja と、返答の good_point_ja・fix_points_ja・drill_ja。
+// withReviewTranslations は、依頼の JSON（返答・プレミアムの追加を足したあと）に訳を足す。対象外・無い・古いときは null のまま。
+// 訳を主・原文併記にするため、原文はそのまま残し、訳だけを別のキー（*_ja／*_en）で入れる。
 func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any, rr db.ReviewRequest) {
 	out["question_en"] = nil
 	out["info_request_ja"] = nil
+	out["subject_description_en"] = nil
+	out["focus_note_en"] = nil
+	out["body_condition_en"] = nil
 	resp, _ := out["response"].(map[string]any)
 	if resp != nil && resp["hidden"] != true {
-		resp["good_point_ja"] = nil
-		resp["fix_points_ja"] = nil
-		resp["drill_ja"] = nil
-		resp["clarify_body_en"] = nil
-		resp["clarification_ja"] = nil
+		setResponseTranslationKeys(resp)
 	}
 	if rr.CoachID == nil || !s.coachIsOverseas(ctx, *rr.CoachID) {
 		return
 	}
-	tr, err := s.existingReviewTranslation(ctx, rr.ID)
-	if err != nil {
-		slog.Warn("coaching translation: review translations unavailable", "err", err, "request_id", rr.ID)
+	values := s.translationValues(ctx, refTypeReview, []uuid.UUID{rr.ID})[rr.ID]
+	if len(values) == 0 {
 		return
 	}
-	if tr == nil {
-		return
+	get := func(key string) string { return values[key] }
+
+	if v := get("question"); v != "" {
+		out["question_en"] = v
 	}
-	if q, _ := out["question"].(string); q != "" && hashMatches(tr.QuestionSourceHash, coachingSourceHash(q)) && tr.QuestionEn != "" {
-		out["question_en"] = tr.QuestionEn
+	if v := get("info_request"); v != "" {
+		out["info_request_ja"] = v
 	}
-	if rr.InfoRequest != nil && hashMatches(tr.InfoRequestSourceHash, coachingSourceHash(*rr.InfoRequest)) && tr.InfoRequestJa != "" {
-		out["info_request_ja"] = tr.InfoRequestJa
+	if rr.Plan == planPremium {
+		for _, g := range mapSlice(out["premium_groups"]) {
+			pos, ok := g["position"].(int16)
+			if !ok {
+				continue
+			}
+			if v := get(fmt.Sprintf("group.%d.focus_note", pos)); v != "" {
+				g["focus_note_en"] = v
+			}
+			if v := get(fmt.Sprintf("group.%d.title", pos)); v != "" {
+				g["title_en"] = v
+			}
+			for _, vid := range mapSlice(g["videos"]) {
+				vp, ok := vid["position"].(int16)
+				if !ok {
+					continue
+				}
+				if v := get(fmt.Sprintf("video.%d.subject_description", vp)); v != "" {
+					vid["subject_description_en"] = v
+				}
+				if v := get(fmt.Sprintf("video.%d.body_condition", vp)); v != "" {
+					vid["body_condition_en"] = v
+				}
+			}
+		}
+	} else {
+		if v := get("subject_description"); v != "" {
+			out["subject_description_en"] = v
+		}
+		if v := get("focus_note"); v != "" {
+			out["focus_note_en"] = v
+		}
+		if v := get("body_condition"); v != "" {
+			out["body_condition_en"] = v
+		}
 	}
 	if resp == nil || resp["hidden"] == true {
 		return
 	}
-	// 確認質問（選手→英訳）と補足（コーチ→和訳）は回答3点とは別のハッシュで照合する（本体 #1181）。
-	if body, _ := resp["clarify_body"].(*string); body != nil && tr.ClarifyBodyEn != "" && hashMatches(tr.ClarifySourceHash, coachingSourceHash(strings.TrimSpace(*body))) {
-		resp["clarify_body_en"] = tr.ClarifyBodyEn
+	if v := get("clarify_body"); v != "" {
+		resp["clarify_body_en"] = v
 	}
-	if c, _ := resp["clarification"].(*string); c != nil && tr.ClarificationJa != "" && hashMatches(tr.ClarificationSourceHash, coachingSourceHash(strings.TrimSpace(*c))) {
-		resp["clarification_ja"] = tr.ClarificationJa
+	if v := get("clarification"); v != "" {
+		resp["clarification_ja"] = v
 	}
-	good, _ := resp["good_point"].(string)
-	fixes, _ := resp["fix_points"].([]string)
-	drill, _ := resp["drill"].(string)
-	if !hashMatches(tr.ResponseSourceHash, coachingSourceHash(good, strings.Join(fixes, "\x00"), drill)) {
-		return
+	if v := get("response.good_point"); v != "" {
+		resp["good_point_ja"] = v
 	}
-	if tr.GoodPointJa != "" {
-		resp["good_point_ja"] = tr.GoodPointJa
+	if fixes, ok := resp["fix_points"].([]string); ok && len(fixes) > 0 {
+		keys := arrayKeys("response.fix_points", fixes)
+		translated := make([]string, 0, len(fixes))
+		all := true
+		for i := range fixes {
+			if v := get(keys[i]); v != "" {
+				translated = append(translated, v)
+			} else {
+				all = false
+				break
+			}
+		}
+		if all {
+			resp["fix_points_ja"] = translated
+		}
 	}
-	if len(tr.FixPointsJa) == len(fixes) {
-		resp["fix_points_ja"] = tr.FixPointsJa
+	if v := get("response.drill"); v != "" {
+		resp["drill_ja"] = v
 	}
-	if tr.DrillJa != "" {
-		resp["drill_ja"] = tr.DrillJa
+	if v := get("response.hitokoto"); v != "" {
+		resp["hitokoto_ja"] = v
 	}
+	if v := get("response.cue"); v != "" {
+		resp["cue_ja"] = v
+	}
+	if v := get("response.success_criteria"); v != "" {
+		resp["success_criteria_ja"] = v
+	}
+	if v := get("response.next_video"); v != "" {
+		resp["next_video_ja"] = v
+	}
+	if v := get("response.demo_video_note"); v != "" {
+		resp["demo_video_note_ja"] = v
+	}
+	if v := get("response.summary"); v != "" {
+		resp["summary_ja"] = v
+	}
+	items := mapSlice(resp["offer_items"])
+	titles := make([]string, len(items))
+	bodies := make([]string, len(items))
+	for i, it := range items {
+		titles[i], _ = it["title"].(string)
+		bodies[i], _ = it["body"].(string)
+	}
+	titleKeys := arrayKeys("response.offer_items.title", titles)
+	bodyKeys := arrayKeys("response.offer_items.body", bodies)
+	for i, it := range items {
+		if v := get(titleKeys[i]); v != "" {
+			it["title_ja"] = v
+		}
+		if v := get(bodyKeys[i]); v != "" {
+			it["body_ja"] = v
+		}
+	}
+	sections := mapSlice(resp["sections"])
+	sectionBodies := make([]string, len(sections))
+	for i, sec := range sections {
+		sectionBodies[i], _ = sec["body"].(string)
+	}
+	sectionKeys := arrayKeys("response.sections.body", sectionBodies)
+	for i, sec := range sections {
+		// 返却の見出しは申込のグループのテーマ名。自由記述なら英訳を出す（固定ラベルは訳が無いので原文のまま）。
+		if gp, ok := sec["group_position"].(int16); ok {
+			if v := get(fmt.Sprintf("group.%d.title", gp)); v != "" {
+				sec["title_en"] = v
+			}
+		}
+		if v := get(sectionKeys[i]); v != "" {
+			sec["body_ja"] = v
+		}
+	}
+}
+
+// setResponseTranslationKeys は、返答の訳のキーを null で初期化する（足すのは withReviewTranslations）。
+func setResponseTranslationKeys(resp map[string]any) {
+	for _, key := range []string{
+		"good_point_ja", "fix_points_ja", "drill_ja", "hitokoto_ja", "cue_ja", "success_criteria_ja",
+		"next_video_ja", "demo_video_note_ja", "summary_ja", "clarify_body_en", "clarification_ja",
+	} {
+		resp[key] = nil
+	}
+}
+
+func mapSlice(v any) []map[string]any {
+	m, _ := v.([]map[string]any)
+	return m
 }
 
 // ---- 追加質問 ----
 
-type consultationPart struct {
-	name   string
-	dir    translationDir
-	source func(db.CoachingConsultation) string
-	stored func(db.ConsultationTranslation) (*string, string)
-	save   func(ctx context.Context, q *db.Queries, id uuid.UUID, text, hash string) error
-}
-
-func derefString(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
-}
-
-var consultationParts = map[string]consultationPart{
-	"question": {"question", toEnglish, func(c db.CoachingConsultation) string { return c.Question },
-		func(t db.ConsultationTranslation) (*string, string) { return t.QuestionSourceHash, t.QuestionEn },
-		func(ctx context.Context, q *db.Queries, id uuid.UUID, text, hash string) error {
-			return q.UpsertConsultationQuestionTranslation(ctx, db.UpsertConsultationQuestionTranslationParams{ConsultationID: id, Text: text, SourceHash: hash})
-		}},
-	"answer": {"answer", toJapanese, func(c db.CoachingConsultation) string { return c.Answer },
-		func(t db.ConsultationTranslation) (*string, string) { return t.AnswerSourceHash, t.AnswerJa },
-		func(ctx context.Context, q *db.Queries, id uuid.UUID, text, hash string) error {
-			return q.UpsertConsultationAnswerTranslation(ctx, db.UpsertConsultationAnswerTranslationParams{ConsultationID: id, Text: text, SourceHash: hash})
-		}},
-	// 確認（clarify_body）は選手が書き、補足回答（clarification）はコーチが書く（実物の向き）。
-	"clarify": {"clarify", toEnglish, func(c db.CoachingConsultation) string { return derefString(c.ClarifyBody) },
-		func(t db.ConsultationTranslation) (*string, string) { return t.ClarifySourceHash, t.ClarifyBodyEn },
-		func(ctx context.Context, q *db.Queries, id uuid.UUID, text, hash string) error {
-			return q.UpsertConsultationClarifyTranslation(ctx, db.UpsertConsultationClarifyTranslationParams{ConsultationID: id, Text: text, SourceHash: hash})
-		}},
-	"clarification": {"clarification", toJapanese, func(c db.CoachingConsultation) string { return derefString(c.Clarification) },
-		func(t db.ConsultationTranslation) (*string, string) {
-			return t.ClarificationSourceHash, t.ClarificationJa
-		},
-		func(ctx context.Context, q *db.Queries, id uuid.UUID, text, hash string) error {
-			return q.UpsertConsultationClarificationTranslation(ctx, db.UpsertConsultationClarificationTranslationParams{ConsultationID: id, Text: text, SourceHash: hash})
-		}},
-}
-
-var consultationPartOrder = []string{"question", "answer", "clarify", "clarification"}
-
-// consultationJSONKeys は、返却 JSON の訳の項目名（部分 → キー）。
-var consultationJSONKeys = map[string]string{"question": "question_en", "answer": "answer_ja", "clarify": "clarify_body_en", "clarification": "clarification_ja"}
-
-func (s *Server) ensureConsultationPart(ctx context.Context, c db.CoachingConsultation, existing *db.ConsultationTranslation, part consultationPart) (translateOutcome, error) {
-	source := part.source(c)
-	if strings.TrimSpace(source) == "" {
-		return translateNone, nil
-	}
-	hash := coachingSourceHash(source)
-	if existing != nil {
-		if stored, _ := part.stored(*existing); hashMatches(stored, hash) {
-			return translateCurrent, nil
-		}
-	}
-	text, err := s.translateText(ctx, part.dir, source)
-	if err != nil {
-		return translateFailed, err
-	}
-	if err := part.save(ctx, s.q, c.ID, text, hash); err != nil {
-		return translateFailed, err
-	}
-	return translateDone, nil
-}
-
-func (s *Server) translateConsultationParts(ctx context.Context, c db.CoachingConsultation, parts ...string) []translateOutcome {
-	if c.HiddenAt != nil || c.PurgedAt != nil {
-		return nil
-	}
-	var existing *db.ConsultationTranslation
-	rows, err := s.q.ListConsultationTranslations(ctx, []uuid.UUID{c.ID})
-	if err != nil {
-		slog.Error("coaching translation: consultation lookup", "err", err, "consultation_id", c.ID)
-		return []translateOutcome{translateFailed}
-	}
-	if len(rows) > 0 {
-		existing = &rows[0]
-	}
-	var outcomes []translateOutcome
-	for _, name := range parts {
-		o, err := s.ensureConsultationPart(ctx, c, existing, consultationParts[name])
-		if err != nil {
-			slog.Error("coaching translation: consultation", "part", logval.String(name), "err", err, "consultation_id", c.ID)
-		}
-		outcomes = append(outcomes, o)
-	}
-	return outcomes
+func consultationUnits(c db.CoachingConsultation) []translationUnit {
+	var units []translationUnit
+	units = unit(units, "question", toEnglish, c.Question)
+	units = unit(units, "answer", toJapanese, c.Answer)
+	units = unit(units, "clarify_body", toEnglish, derefString(c.ClarifyBody))
+	units = unit(units, "clarification", toJapanese, derefString(c.Clarification))
+	return units
 }
 
 // translateConsultationAfterWrite は追加質問の書き込みの直後に呼ぶ。失敗はログだけ（fail-open）。
-func (s *Server) translateConsultationAfterWrite(ctx context.Context, c db.CoachingConsultation, parts ...string) {
+func (s *Server) translateConsultationAfterWrite(ctx context.Context, c db.CoachingConsultation) {
 	ctx = context.WithoutCancel(ctx)
+	if c.HiddenAt != nil || c.PurgedAt != nil {
+		return
+	}
 	if !s.coachingTranslationOn(ctx, c.CoachID) {
 		return
 	}
-	s.translateConsultationParts(ctx, c, parts...)
+	existing, err := s.loadTranslationItems(ctx, refTypeConsultation, []uuid.UUID{c.ID})
+	if err != nil {
+		slog.Error("coaching translation: consultation lookup", "err", err, "consultation_id", c.ID)
+		return
+	}
+	s.ensureTranslationUnits(ctx, refTypeConsultation, c.ID, consultationUnits(c), existing[c.ID])
+}
+
+// consultationTranslationJSONKeys は、項目の安定キー → 返却 JSON の訳の項目名。
+var consultationTranslationJSONKeys = map[string]string{
+	"question": "question_en", "answer": "answer_ja", "clarify_body": "clarify_body_en", "clarification": "clarification_ja",
 }
 
 // withConsultationTranslations は、追加質問の JSON に訳を足す（1回の取得でまとめて引く）。対象外・無い・古いときは null のまま。
 func (s *Server) withConsultationTranslations(ctx context.Context, rows []db.CoachingConsultation, items []map[string]any) {
-	ids := []uuid.UUID{}
-	byID := map[uuid.UUID]int{}
 	overseas := map[uuid.UUID]bool{}
+	var ids []uuid.UUID
+	byID := map[uuid.UUID]int{}
 	for i, c := range rows {
 		if c.CoachID == nil || c.HiddenAt != nil || c.PurgedAt != nil {
 			continue
@@ -738,100 +723,57 @@ func (s *Server) withConsultationTranslations(ctx context.Context, rows []db.Coa
 	if len(ids) == 0 {
 		return
 	}
-	trs, err := s.q.ListConsultationTranslations(ctx, ids)
-	if err != nil {
-		slog.Warn("coaching translation: consultation translations unavailable", "err", err)
-		return
-	}
-	for _, tr := range trs {
-		i, ok := byID[tr.ConsultationID]
-		if !ok {
-			continue
-		}
-		for _, name := range consultationPartOrder {
-			part := consultationParts[name]
-			source := part.source(rows[i])
-			stored, text := part.stored(tr)
-			if source != "" && text != "" && hashMatches(stored, coachingSourceHash(source)) {
-				items[i][consultationJSONKeys[name]] = text
+	values := s.translationValues(ctx, refTypeConsultation, ids)
+	for id, i := range byID {
+		v := values[id]
+		for key, jsonKey := range consultationTranslationJSONKeys {
+			if v[key] != "" {
+				items[i][jsonKey] = v[key]
 			}
 		}
 	}
 }
 
 func setConsultationTranslationKeys(out map[string]any) {
-	for _, key := range consultationJSONKeys {
+	for _, key := range consultationTranslationJSONKeys {
 		out[key] = nil
 	}
 }
 
 // ---- 継続プランのやりとり欄 ----
 
-func coachingMessageSourceHash(m db.CoachingMessage) string {
-	return coachingSourceHash(m.Body, string(m.Menu))
-}
-
-// ensureCoachingMessageTranslation は本文とメニューを訳して1行に保存する。どちらかが失敗したら保存しない。
-func (s *Server) ensureCoachingMessageTranslation(ctx context.Context, m db.CoachingMessage, existing *db.CoachingMessageTranslation) (translateOutcome, error) {
-	if m.SystemKind != nil || (strings.TrimSpace(m.Body) == "" && len(m.Menu) == 0) {
-		return translateNone, nil
+// messageUnits は、やりとり欄のメッセージで訳すべき項目を集める。本文は送った人の役割で向きが決まり、メニューは項目ごとに和訳する。
+func messageUnits(m db.CoachingMessage) []translationUnit {
+	var units []translationUnit
+	if m.SystemKind != nil {
+		return nil
 	}
-	hash := coachingMessageSourceHash(m)
-	if existing != nil && existing.SourceHash == hash {
-		return translateCurrent, nil
-	}
-	params := db.UpsertCoachingMessageTranslationParams{MessageID: m.ID, SourceHash: hash}
 	if strings.TrimSpace(m.Body) != "" {
+		dir := toEnglish
 		if m.SenderRole == "coach" {
-			text, err := s.translateText(ctx, toJapanese, m.Body)
-			if err != nil {
-				return translateFailed, err
-			}
-			params.BodyJa = text
-		} else {
-			text, err := s.translateText(ctx, toEnglish, m.Body)
-			if err != nil {
-				return translateFailed, err
-			}
-			params.BodyEn = text
+			dir = toJapanese
 		}
+		units = unit(units, "body", dir, m.Body)
 	}
 	if len(m.Menu) > 0 && m.SenderRole == "coach" {
 		var menu planMenu
 		if err := json.Unmarshal(m.Menu, &menu); err != nil {
-			return translateFailed, err
+			return units
 		}
-		source, err := json.Marshal(map[string]any{"title": menu.Title, "period": menu.Period, "note": menu.Note, "days": menu.Days})
-		if err != nil {
-			return translateFailed, err
+		units = unit(units, "menu.title", toJapanese, menu.Title)
+		units = unit(units, "menu.period", toJapanese, menu.Period)
+		units = unit(units, "menu.note", toJapanese, menu.Note)
+		// 日ごとの欄は内容の安定キーで対応付ける（並び替え・入れ替えで別の日の訳が付かない。本体 #1565）。
+		days := make([]string, len(menu.Days))
+		contents := make([]string, len(menu.Days))
+		for i, d := range menu.Days {
+			days[i] = d.Day
+			contents[i] = d.Content
 		}
-		raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(toJapanese, menuTranslationFormat, string(source)), menuTranslationSchema)
-		if err != nil {
-			return translateFailed, err
-		}
-		tr, err := parseMenuTranslation(raw, len(menu.Days))
-		if err != nil {
-			return translateFailed, err
-		}
-		// 原文に無い項目は訳でも空にし、連絡先らしい項目だけ空にする（表示側はその項目だけ原文にする）。
-		if menu.Period == "" {
-			tr.Period = ""
-		}
-		if menu.Note == "" {
-			tr.Note = ""
-		}
-		tr.Title, tr.Period, tr.Note = dropContactLike(tr.Title), dropContactLike(tr.Period), dropContactLike(tr.Note)
-		for i := range tr.Days {
-			tr.Days[i].Day, tr.Days[i].Content = dropContactLike(tr.Days[i].Day), dropContactLike(tr.Days[i].Content)
-		}
-		if params.MenuJa, err = json.Marshal(tr); err != nil {
-			return translateFailed, err
-		}
+		units = indexUnits(units, "menu.day", toJapanese, days)
+		units = indexUnits(units, "menu.content", toJapanese, contents)
 	}
-	if err := s.q.UpsertCoachingMessageTranslation(ctx, params); err != nil {
-		return translateFailed, err
-	}
-	return translateDone, nil
+	return units
 }
 
 // translateCoachingMessageAfterWrite はやりとり欄の送信の直後に呼ぶ。失敗はログだけ（fail-open）。
@@ -840,9 +782,12 @@ func (s *Server) translateCoachingMessageAfterWrite(ctx context.Context, ct db.C
 	if !s.coachingTranslationOn(ctx, &ct.CoachID) {
 		return
 	}
-	if _, err := s.ensureCoachingMessageTranslation(ctx, m, nil); err != nil {
-		slog.Error("coaching translation: message", "err", err, "message_id", m.ID)
+	existing, err := s.loadTranslationItems(ctx, refTypeMessage, []uuid.UUID{m.ID})
+	if err != nil {
+		slog.Error("coaching translation: message lookup", "err", err, "message_id", m.ID)
+		return
 	}
+	s.ensureTranslationUnits(ctx, refTypeMessage, m.ID, messageUnits(m), existing[m.ID])
 }
 
 // withCoachingMessageTranslations は、やりとり欄の JSON に訳を足す（message_id = ANY(...) の1回の取得）。
@@ -855,36 +800,73 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 	for _, m := range msgs {
 		ids = append(ids, m.ID)
 	}
-	trs, err := s.q.ListCoachingMessageTranslations(ctx, ids)
-	if err != nil {
-		slog.Warn("coaching translation: message translations unavailable", "err", err)
-		return
-	}
-	byID := map[uuid.UUID]db.CoachingMessageTranslation{}
-	for _, tr := range trs {
-		byID[tr.MessageID] = tr
-	}
+	values := s.translationValues(ctx, refTypeMessage, ids)
 	for i, m := range msgs {
-		tr, ok := byID[m.ID]
-		if !ok || tr.SourceHash != coachingMessageSourceHash(m) {
+		v := values[m.ID]
+		if v == nil {
 			continue
 		}
 		if m.SenderRole == "coach" {
-			if tr.BodyJa != "" {
-				items[i]["body_ja"] = tr.BodyJa
+			if v["body"] != "" {
+				items[i]["body_ja"] = v["body"]
 			}
-			if len(tr.MenuJa) > 0 && len(m.Menu) > 0 {
-				items[i]["menu_ja"] = json.RawMessage(tr.MenuJa)
+			if menuJa, ok := translatedMenuJSON(m, v); ok {
+				items[i]["menu_ja"] = menuJa
 			}
-		} else if tr.BodyEn != "" {
-			items[i]["body_en"] = tr.BodyEn
+		} else if v["body"] != "" {
+			items[i]["body_en"] = v["body"]
 		}
 	}
 }
 
+// translatedMenuJSON は、項目ごとの訳からメニューの全体を組み立てる。訳が無い項目は原文のままにし、
+// 1つも訳が無いときは返さない（表示側は原文だけを出す）。
+func translatedMenuJSON(m db.CoachingMessage, values map[string]string) (json.RawMessage, bool) {
+	var menu planMenu
+	if err := json.Unmarshal(m.Menu, &menu); err != nil {
+		return nil, false
+	}
+	translated := false
+	pick := func(source, key string) string {
+		if v := values[key]; v != "" {
+			translated = true
+			return v
+		}
+		return source
+	}
+	out := planMenu{
+		Title:  pick(menu.Title, "menu.title"),
+		Period: pick(menu.Period, "menu.period"),
+		Note:   pick(menu.Note, "menu.note"),
+	}
+	days := make([]string, len(menu.Days))
+	contents := make([]string, len(menu.Days))
+	for i, d := range menu.Days {
+		days[i] = d.Day
+		contents[i] = d.Content
+	}
+	dayKeys := arrayKeys("menu.day", days)
+	contentKeys := arrayKeys("menu.content", contents)
+	for i, d := range menu.Days {
+		out.Days = append(out.Days, planMenuDay{
+			Day:     pick(d.Day, dayKeys[i]),
+			Content: pick(d.Content, contentKeys[i]),
+		})
+	}
+	if !translated {
+		return nil, false
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return nil, false
+	}
+	return b, true
+}
+
 // ---- 既存分の backfill ----
 
-type backfillCounts struct{ translated, skipped, failed int }
+// backfillCounts は backfill の内訳（生成・現行・失敗・対象外）。対象外は原文が空の項目（訳す対象が無い）。
+type backfillCounts struct{ translated, skipped, failed, none int }
 
 func (c *backfillCounts) add(outcomes ...translateOutcome) {
 	for _, o := range outcomes {
@@ -895,68 +877,95 @@ func (c *backfillCounts) add(outcomes ...translateOutcome) {
 			c.skipped++
 		case translateFailed:
 			c.failed++
+		case translateNone:
+			c.none++
 		}
 	}
 }
 
-// backfillCoachingTranslations は、コーチの locale が en のペアについて、無い・古い訳だけを作る（管理者のみ）。
-// 1件失敗しても残りを続ける。フラグが閉じているか API キーが無いときは何も作らない。
+// backfillCoachingTranslations は、コーチの locale が en のペアについて、無い・失敗・空訳・古い訳だけを作る（管理者のみ）。
+// 既存の空訳は「現行」と数えず作り直す。1件失敗しても残りを続ける。
+// フラグが閉じているか API キーが無いときは生成せず、対象の項目を対象外として数える（全て0の報告にしない）。
 func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
 	var counts backfillCounts
-	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" {
-		JSON(w, http.StatusOK, map[string]any{"translated": 0, "skipped": 0, "failed": 0})
-		return
-	}
+	enabled := s.cfg.CoachingTranslationEnabled && s.cfg.AnthropicAPIKey != ""
 	ctx := r.Context()
 	reviews, err := s.q.ListEnCoachReviewRequests(ctx)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
+	reviewIDs := make([]uuid.UUID, 0, len(reviews))
 	for _, rr := range reviews {
-		counts.add(s.translateReviewParts(ctx, rr, true, true, true)...)
+		reviewIDs = append(reviewIDs, rr.ID)
+	}
+	reviewItems, err := s.loadTranslationItems(ctx, refTypeReview, reviewIDs)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	for _, rr := range reviews {
+		units, err := s.reviewUnits(ctx, rr)
+		if err != nil {
+			slog.Error("coaching translation backfill: review units", "err", err, "request_id", rr.ID)
+			counts.failed++
+			continue
+		}
+		if !enabled {
+			counts.addNone(len(units))
+			continue
+		}
+		counts.add(s.ensureTranslationUnits(ctx, refTypeReview, rr.ID, units, reviewItems[rr.ID])...)
 	}
 	consultations, err := s.q.ListEnCoachConsultations(ctx)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
+	consultationIDs := make([]uuid.UUID, 0, len(consultations))
 	for _, c := range consultations {
-		counts.add(s.translateConsultationParts(ctx, c, consultationPartOrder...)...)
+		consultationIDs = append(consultationIDs, c.ID)
+	}
+	consultationItems, err := s.loadTranslationItems(ctx, refTypeConsultation, consultationIDs)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	for _, c := range consultations {
+		units := consultationUnits(c)
+		if !enabled {
+			counts.addNone(len(units))
+			continue
+		}
+		counts.add(s.ensureTranslationUnits(ctx, refTypeConsultation, c.ID, units, consultationItems[c.ID])...)
 	}
 	msgs, err := s.q.ListEnCoachMessages(ctx)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
-	existing := map[uuid.UUID]db.CoachingMessageTranslation{}
-	ids := make([]uuid.UUID, 0, len(msgs))
+	messageIDs := make([]uuid.UUID, 0, len(msgs))
 	for _, m := range msgs {
-		ids = append(ids, m.ID)
+		messageIDs = append(messageIDs, m.ID)
 	}
-	if len(ids) > 0 {
-		trs, err := s.q.ListCoachingMessageTranslations(ctx, ids)
-		if err != nil {
-			MapDBError(w, err)
-			return
-		}
-		for _, tr := range trs {
-			existing[tr.MessageID] = tr
-		}
+	messageItems, err := s.loadTranslationItems(ctx, refTypeMessage, messageIDs)
+	if err != nil {
+		MapDBError(w, err)
+		return
 	}
 	for _, m := range msgs {
-		var ex *db.CoachingMessageTranslation
-		if tr, ok := existing[m.ID]; ok {
-			ex = &tr
+		units := messageUnits(m)
+		if !enabled {
+			counts.addNone(len(units))
+			continue
 		}
-		o, err := s.ensureCoachingMessageTranslation(ctx, m, ex)
-		if err != nil {
-			slog.Error("coaching translation backfill: message", "err", err, "message_id", m.ID)
-		}
-		counts.add(o)
+		counts.add(s.ensureTranslationUnits(ctx, refTypeMessage, m.ID, units, messageItems[m.ID])...)
 	}
-	JSON(w, http.StatusOK, map[string]any{"translated": counts.translated, "skipped": counts.skipped, "failed": counts.failed})
+	JSON(w, http.StatusOK, map[string]any{"translated": counts.translated, "skipped": counts.skipped, "failed": counts.failed, "none": counts.none})
 }
+
+// addNone は、原文が空などで訳す対象が無い項目を数える。
+func (c *backfillCounts) addNone(n int) { c.none += n }

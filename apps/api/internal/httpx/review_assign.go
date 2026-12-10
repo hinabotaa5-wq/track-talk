@@ -176,7 +176,7 @@ func (s *Server) offerReview(ctx context.Context, id uuid.UUID) (bool, error) {
 	})
 	// コーチが決まったら相談文を訳す（海外コーチのときだけ。失敗しても割り当ては成功のまま）。
 	if err == nil && assigned {
-		s.translateReviewQuestionByID(ctx, id)
+		s.translateReviewByID(ctx, id)
 	}
 	return assigned, err
 }

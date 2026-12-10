@@ -730,14 +730,14 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// 送信した質問を訳す（海外コーチのときだけ。失敗しても送信は成功のまま）。下書き保存では訳さない。
-		s.translateConsultationAfterWrite(r.Context(), saved, "question")
+		s.translateConsultationAfterWrite(r.Context(), saved)
 		JSON(w, 200, map[string]any{"consultation": s.consultationOut(r.Context(), saved, "requester"), "checkout_url": url})
 		return
 	}
 	if saved.Status == "offered" {
 		s.notifyConsultation(r.Context(), saved, true, "追加質問が届きました")
 	}
-	s.translateConsultationAfterWrite(r.Context(), saved, "question")
+	s.translateConsultationAfterWrite(r.Context(), saved)
 	JSON(w, 200, map[string]any{"consultation": s.consultationOut(r.Context(), saved, "requester")})
 }
 func (s *Server) reserveConsultationTickets(ctx context.Context, q *db.Queries, p db.Profile, c db.CoachingConsultation) error {
@@ -923,7 +923,7 @@ func (s *Server) actConsultation(w http.ResponseWriter, r *http.Request) {
 	// コーチの回答・確認文と選手の補足回答を訳す（海外コーチのときだけ。失敗しても操作は成功のまま）。
 	switch action {
 	case "answer", "clarify", "clarification":
-		s.translateConsultationAfterWrite(r.Context(), saved, action)
+		s.translateConsultationAfterWrite(r.Context(), saved)
 	}
 	JSON(w, 200, map[string]any{"consultation": s.consultationOut(r.Context(), saved, role)})
 }

@@ -16,107 +16,12 @@ const getProfileLocale = `-- name: GetProfileLocale :one
 SELECT locale FROM profiles WHERE id = $1
 `
 
-// 海外コーチとのやり取りの自動翻訳（本体 #916）。対象はコーチの profiles.locale が 'en' のペアだけ。
+// 海外コーチとのやり取りの自動翻訳（本体 #916、項目単位の状態管理は #1565）。対象はコーチの profiles.locale が 'en' のペアだけ。
 func (q *Queries) GetProfileLocale(ctx context.Context, id uuid.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, getProfileLocale, id)
 	var locale string
 	err := row.Scan(&locale)
 	return locale, err
-}
-
-const getReviewTranslation = `-- name: GetReviewTranslation :one
-SELECT request_id, question_en, question_source_hash, good_point_ja, fix_points_ja, drill_ja, response_source_hash, info_request_ja, info_request_source_hash, created_at, updated_at, clarify_body_en, clarify_source_hash, clarification_ja, clarification_source_hash FROM review_translations WHERE request_id = $1
-`
-
-func (q *Queries) GetReviewTranslation(ctx context.Context, requestID uuid.UUID) (ReviewTranslation, error) {
-	row := q.db.QueryRow(ctx, getReviewTranslation, requestID)
-	var i ReviewTranslation
-	err := row.Scan(
-		&i.RequestID,
-		&i.QuestionEn,
-		&i.QuestionSourceHash,
-		&i.GoodPointJa,
-		&i.FixPointsJa,
-		&i.DrillJa,
-		&i.ResponseSourceHash,
-		&i.InfoRequestJa,
-		&i.InfoRequestSourceHash,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.ClarifyBodyEn,
-		&i.ClarifySourceHash,
-		&i.ClarificationJa,
-		&i.ClarificationSourceHash,
-	)
-	return i, err
-}
-
-const listCoachingMessageTranslations = `-- name: ListCoachingMessageTranslations :many
-SELECT message_id, body_en, body_ja, menu_ja, source_hash, created_at, updated_at FROM coaching_message_translations WHERE message_id = ANY($1::uuid[])
-`
-
-func (q *Queries) ListCoachingMessageTranslations(ctx context.Context, ids []uuid.UUID) ([]CoachingMessageTranslation, error) {
-	rows, err := q.db.Query(ctx, listCoachingMessageTranslations, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CoachingMessageTranslation
-	for rows.Next() {
-		var i CoachingMessageTranslation
-		if err := rows.Scan(
-			&i.MessageID,
-			&i.BodyEn,
-			&i.BodyJa,
-			&i.MenuJa,
-			&i.SourceHash,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listConsultationTranslations = `-- name: ListConsultationTranslations :many
-SELECT consultation_id, question_en, question_source_hash, answer_ja, answer_source_hash, clarify_body_en, clarify_source_hash, clarification_ja, clarification_source_hash, created_at, updated_at FROM consultation_translations WHERE consultation_id = ANY($1::uuid[])
-`
-
-func (q *Queries) ListConsultationTranslations(ctx context.Context, ids []uuid.UUID) ([]ConsultationTranslation, error) {
-	rows, err := q.db.Query(ctx, listConsultationTranslations, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ConsultationTranslation
-	for rows.Next() {
-		var i ConsultationTranslation
-		if err := rows.Scan(
-			&i.ConsultationID,
-			&i.QuestionEn,
-			&i.QuestionSourceHash,
-			&i.AnswerJa,
-			&i.AnswerSourceHash,
-			&i.ClarifyBodyEn,
-			&i.ClarifySourceHash,
-			&i.ClarificationJa,
-			&i.ClarificationSourceHash,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const listEnCoachConsultations = `-- name: ListEnCoachConsultations :many
@@ -305,201 +210,75 @@ func (q *Queries) ListEnCoachReviewRequests(ctx context.Context) ([]ReviewReques
 	return items, nil
 }
 
-const upsertCoachingMessageTranslation = `-- name: UpsertCoachingMessageTranslation :exec
-INSERT INTO coaching_message_translations (message_id, body_en, body_ja, menu_ja, source_hash)
-VALUES ($1, $2, $3, $4::jsonb, $5)
-ON CONFLICT (message_id) DO UPDATE
-SET body_en = EXCLUDED.body_en, body_ja = EXCLUDED.body_ja, menu_ja = EXCLUDED.menu_ja, source_hash = EXCLUDED.source_hash, updated_at = now()
+const listTranslationItems = `-- name: ListTranslationItems :many
+SELECT ref_type, ref_id, item_key, source_hash, translation, state, translation_version, created_at, updated_at FROM coaching_translation_items
+WHERE ref_type = $1 AND ref_id = ANY($2::uuid[])
 `
 
-type UpsertCoachingMessageTranslationParams struct {
-	MessageID  uuid.UUID `json:"message_id"`
-	BodyEn     string    `json:"body_en"`
-	BodyJa     string    `json:"body_ja"`
-	MenuJa     []byte    `json:"menu_ja"`
-	SourceHash string    `json:"source_hash"`
+type ListTranslationItemsParams struct {
+	RefType string      `json:"ref_type"`
+	Ids     []uuid.UUID `json:"ids"`
 }
 
-func (q *Queries) UpsertCoachingMessageTranslation(ctx context.Context, arg UpsertCoachingMessageTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertCoachingMessageTranslation,
-		arg.MessageID,
-		arg.BodyEn,
-		arg.BodyJa,
-		arg.MenuJa,
+// 対象レコード（種類＋ID）の訳の項目をまとめて引く。
+func (q *Queries) ListTranslationItems(ctx context.Context, arg ListTranslationItemsParams) ([]CoachingTranslationItem, error) {
+	rows, err := q.db.Query(ctx, listTranslationItems, arg.RefType, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoachingTranslationItem
+	for rows.Next() {
+		var i CoachingTranslationItem
+		if err := rows.Scan(
+			&i.RefType,
+			&i.RefID,
+			&i.ItemKey,
+			&i.SourceHash,
+			&i.Translation,
+			&i.State,
+			&i.TranslationVersion,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const upsertTranslationItem = `-- name: UpsertTranslationItem :exec
+INSERT INTO coaching_translation_items (ref_type, ref_id, item_key, source_hash, translation, state, translation_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (ref_type, ref_id, item_key) DO UPDATE
+SET source_hash = EXCLUDED.source_hash, translation = EXCLUDED.translation, state = EXCLUDED.state,
+    translation_version = EXCLUDED.translation_version, updated_at = now()
+`
+
+type UpsertTranslationItemParams struct {
+	RefType            string    `json:"ref_type"`
+	RefID              uuid.UUID `json:"ref_id"`
+	ItemKey            string    `json:"item_key"`
+	SourceHash         string    `json:"source_hash"`
+	Translation        *string   `json:"translation"`
+	State              string    `json:"state"`
+	TranslationVersion int32     `json:"translation_version"`
+}
+
+// 1項目の訳を保存する。原文が変わった・版が古い・訳が空だった場合は同じキーを上書きする。
+func (q *Queries) UpsertTranslationItem(ctx context.Context, arg UpsertTranslationItemParams) error {
+	_, err := q.db.Exec(ctx, upsertTranslationItem,
+		arg.RefType,
+		arg.RefID,
+		arg.ItemKey,
 		arg.SourceHash,
-	)
-	return err
-}
-
-const upsertConsultationAnswerTranslation = `-- name: UpsertConsultationAnswerTranslation :exec
-INSERT INTO consultation_translations (consultation_id, answer_ja, answer_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (consultation_id) DO UPDATE
-SET answer_ja = EXCLUDED.answer_ja, answer_source_hash = EXCLUDED.answer_source_hash, updated_at = now()
-`
-
-type UpsertConsultationAnswerTranslationParams struct {
-	ConsultationID uuid.UUID `json:"consultation_id"`
-	Text           string    `json:"text"`
-	SourceHash     string    `json:"source_hash"`
-}
-
-func (q *Queries) UpsertConsultationAnswerTranslation(ctx context.Context, arg UpsertConsultationAnswerTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertConsultationAnswerTranslation, arg.ConsultationID, arg.Text, arg.SourceHash)
-	return err
-}
-
-const upsertConsultationClarificationTranslation = `-- name: UpsertConsultationClarificationTranslation :exec
-INSERT INTO consultation_translations (consultation_id, clarification_ja, clarification_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (consultation_id) DO UPDATE
-SET clarification_ja = EXCLUDED.clarification_ja, clarification_source_hash = EXCLUDED.clarification_source_hash, updated_at = now()
-`
-
-type UpsertConsultationClarificationTranslationParams struct {
-	ConsultationID uuid.UUID `json:"consultation_id"`
-	Text           string    `json:"text"`
-	SourceHash     string    `json:"source_hash"`
-}
-
-func (q *Queries) UpsertConsultationClarificationTranslation(ctx context.Context, arg UpsertConsultationClarificationTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertConsultationClarificationTranslation, arg.ConsultationID, arg.Text, arg.SourceHash)
-	return err
-}
-
-const upsertConsultationClarifyTranslation = `-- name: UpsertConsultationClarifyTranslation :exec
-INSERT INTO consultation_translations (consultation_id, clarify_body_en, clarify_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (consultation_id) DO UPDATE
-SET clarify_body_en = EXCLUDED.clarify_body_en, clarify_source_hash = EXCLUDED.clarify_source_hash, updated_at = now()
-`
-
-type UpsertConsultationClarifyTranslationParams struct {
-	ConsultationID uuid.UUID `json:"consultation_id"`
-	Text           string    `json:"text"`
-	SourceHash     string    `json:"source_hash"`
-}
-
-func (q *Queries) UpsertConsultationClarifyTranslation(ctx context.Context, arg UpsertConsultationClarifyTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertConsultationClarifyTranslation, arg.ConsultationID, arg.Text, arg.SourceHash)
-	return err
-}
-
-const upsertConsultationQuestionTranslation = `-- name: UpsertConsultationQuestionTranslation :exec
-INSERT INTO consultation_translations (consultation_id, question_en, question_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (consultation_id) DO UPDATE
-SET question_en = EXCLUDED.question_en, question_source_hash = EXCLUDED.question_source_hash, updated_at = now()
-`
-
-type UpsertConsultationQuestionTranslationParams struct {
-	ConsultationID uuid.UUID `json:"consultation_id"`
-	Text           string    `json:"text"`
-	SourceHash     string    `json:"source_hash"`
-}
-
-func (q *Queries) UpsertConsultationQuestionTranslation(ctx context.Context, arg UpsertConsultationQuestionTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertConsultationQuestionTranslation, arg.ConsultationID, arg.Text, arg.SourceHash)
-	return err
-}
-
-const upsertReviewClarificationTranslation = `-- name: UpsertReviewClarificationTranslation :exec
-INSERT INTO review_translations (request_id, clarification_ja, clarification_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (request_id) DO UPDATE
-SET clarification_ja = EXCLUDED.clarification_ja, clarification_source_hash = EXCLUDED.clarification_source_hash, updated_at = now()
-`
-
-type UpsertReviewClarificationTranslationParams struct {
-	RequestID  uuid.UUID `json:"request_id"`
-	Text       string    `json:"text"`
-	SourceHash string    `json:"source_hash"`
-}
-
-// 添削の確認質問へのコーチの補足（本体 #1181）の和訳。
-func (q *Queries) UpsertReviewClarificationTranslation(ctx context.Context, arg UpsertReviewClarificationTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertReviewClarificationTranslation, arg.RequestID, arg.Text, arg.SourceHash)
-	return err
-}
-
-const upsertReviewClarifyTranslation = `-- name: UpsertReviewClarifyTranslation :exec
-INSERT INTO review_translations (request_id, clarify_body_en, clarify_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (request_id) DO UPDATE
-SET clarify_body_en = EXCLUDED.clarify_body_en, clarify_source_hash = EXCLUDED.clarify_source_hash, updated_at = now()
-`
-
-type UpsertReviewClarifyTranslationParams struct {
-	RequestID  uuid.UUID `json:"request_id"`
-	Text       string    `json:"text"`
-	SourceHash string    `json:"source_hash"`
-}
-
-// 添削の確認質問（選手が書く、本体 #1181）の英訳。
-func (q *Queries) UpsertReviewClarifyTranslation(ctx context.Context, arg UpsertReviewClarifyTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertReviewClarifyTranslation, arg.RequestID, arg.Text, arg.SourceHash)
-	return err
-}
-
-const upsertReviewInfoRequestTranslation = `-- name: UpsertReviewInfoRequestTranslation :exec
-INSERT INTO review_translations (request_id, info_request_ja, info_request_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (request_id) DO UPDATE
-SET info_request_ja = EXCLUDED.info_request_ja, info_request_source_hash = EXCLUDED.info_request_source_hash, updated_at = now()
-`
-
-type UpsertReviewInfoRequestTranslationParams struct {
-	RequestID     uuid.UUID `json:"request_id"`
-	InfoRequestJa string    `json:"info_request_ja"`
-	SourceHash    string    `json:"source_hash"`
-}
-
-func (q *Queries) UpsertReviewInfoRequestTranslation(ctx context.Context, arg UpsertReviewInfoRequestTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertReviewInfoRequestTranslation, arg.RequestID, arg.InfoRequestJa, arg.SourceHash)
-	return err
-}
-
-const upsertReviewQuestionTranslation = `-- name: UpsertReviewQuestionTranslation :exec
-INSERT INTO review_translations (request_id, question_en, question_source_hash)
-VALUES ($1, $2, $3::text)
-ON CONFLICT (request_id) DO UPDATE
-SET question_en = EXCLUDED.question_en, question_source_hash = EXCLUDED.question_source_hash, updated_at = now()
-`
-
-type UpsertReviewQuestionTranslationParams struct {
-	RequestID  uuid.UUID `json:"request_id"`
-	QuestionEn string    `json:"question_en"`
-	SourceHash string    `json:"source_hash"`
-}
-
-func (q *Queries) UpsertReviewQuestionTranslation(ctx context.Context, arg UpsertReviewQuestionTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertReviewQuestionTranslation, arg.RequestID, arg.QuestionEn, arg.SourceHash)
-	return err
-}
-
-const upsertReviewResponseTranslation = `-- name: UpsertReviewResponseTranslation :exec
-INSERT INTO review_translations (request_id, good_point_ja, fix_points_ja, drill_ja, response_source_hash)
-VALUES ($1, $2, $3::text[], $4, $5::text)
-ON CONFLICT (request_id) DO UPDATE
-SET good_point_ja = EXCLUDED.good_point_ja, fix_points_ja = EXCLUDED.fix_points_ja, drill_ja = EXCLUDED.drill_ja,
-    response_source_hash = EXCLUDED.response_source_hash, updated_at = now()
-`
-
-type UpsertReviewResponseTranslationParams struct {
-	RequestID   uuid.UUID `json:"request_id"`
-	GoodPointJa string    `json:"good_point_ja"`
-	FixPointsJa []string  `json:"fix_points_ja"`
-	DrillJa     string    `json:"drill_ja"`
-	SourceHash  string    `json:"source_hash"`
-}
-
-func (q *Queries) UpsertReviewResponseTranslation(ctx context.Context, arg UpsertReviewResponseTranslationParams) error {
-	_, err := q.db.Exec(ctx, upsertReviewResponseTranslation,
-		arg.RequestID,
-		arg.GoodPointJa,
-		arg.FixPointsJa,
-		arg.DrillJa,
-		arg.SourceHash,
+		arg.Translation,
+		arg.State,
+		arg.TranslationVersion,
 	)
 	return err
 }

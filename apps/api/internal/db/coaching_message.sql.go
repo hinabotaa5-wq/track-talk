@@ -90,10 +90,15 @@ func (q *Queries) CreateCoachingMessage(ctx context.Context, arg CreateCoachingM
 }
 
 const deleteContractMessages = `-- name: DeleteContractMessages :execrows
-DELETE FROM coaching_messages
-WHERE contract_id = $1
+WITH del_translations AS (
+    DELETE FROM coaching_translation_items
+    WHERE ref_type = 'message' AND ref_id IN (SELECT id FROM coaching_messages WHERE contract_id = $1)
+)
+DELETE FROM coaching_messages WHERE coaching_messages.contract_id = $1
 `
 
+// 期間が終わった契約のやり取りを消す。訳は項目行（ref_type='message'・ref_id=メッセージID）で持つため、
+// 外部キーでは消えないのでここで一緒に消す（本体 #1565）。
 func (q *Queries) DeleteContractMessages(ctx context.Context, contractID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteContractMessages, contractID)
 	if err != nil {
