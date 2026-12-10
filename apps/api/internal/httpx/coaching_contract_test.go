@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/httpx"
 )
 
 // planCoach は、誓約をしてプランを1つ公開した承認済みのコーチを作る。プランの ID を返す。
@@ -43,7 +44,8 @@ func planCoach(t *testing.T, h http.Handler, capacity int) (uuid.UUID, string, s
 	return coach, tc, out.Plan.ID
 }
 
-// demoUser は、デモ版に入った利用者を作る。birth は生まれた月。
+// demoUser は、パーソナル指導のゲートをテストだけの仕組みで開けた利用者を作る。birth は生まれた月。
+// 本番ではパーソナル指導は全員一律で閉じている（本体 #1546。撤去したデモ参加フラグの代わり）。
 func demoUser(t *testing.T, h http.Handler, birth time.Time) (uuid.UUID, string) {
 	t.Helper()
 	id := uuid.New()
@@ -51,7 +53,8 @@ func demoUser(t *testing.T, h http.Handler, birth time.Time) (uuid.UUID, string)
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
 		t.Fatalf("me %d", rec.Code)
 	}
-	execSQLArgs(t, `UPDATE profiles SET coaching_demo = true, birth_month = $2 WHERE id = $1`, id, birth)
+	execSQLArgs(t, `UPDATE profiles SET birth_month = $2 WHERE id = $1`, id, birth)
+	httpx.OpenCoachingForTest(id)
 	return id, tu
 }
 
@@ -86,6 +89,35 @@ func decodeContract(t *testing.T, body []byte) contractView {
 	return out.Contract
 }
 
+// T3（本体 #1546）：パーソナル指導（継続プラン）の契約作成・相談作成・相談承諾は、支払いのある環境でも、
+// 生まれた年月を登録した大人でも、運営でも、一律 403「パーソナル指導は準備中です」。
+func TestPersonalCoachingClosedForEveryone(t *testing.T) {
+	h, _ := setupStripe(t)
+	_, _, planID := planCoach(t, h, 1)
+	coach, _ := consultCoach(t, h)
+	adult := uuid.New()
+	ta := token(t, adult)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me", ta, nil); rec.Code != http.StatusOK {
+		t.Fatalf("me %d", rec.Code)
+	}
+	execSQLArgs(t, `UPDATE profiles SET birth_month = $2 WHERE id = $1`, adult, time.Date(1995, 4, 1, 0, 0, 0, 0, time.UTC))
+	for _, tok := range []string{ta, token(t, uuid.New()), adminToken(t, h)} {
+		for _, rt := range []struct {
+			path string
+			body map[string]any
+		}{
+			{"/v1/coaching/contracts", contractBody(planID)},
+			{"/v1/support-consults", map[string]any{"coach_id": coach, "answers": consultAnswersBody()}},
+			{"/v1/support-consults/" + uuid.NewString() + "/accept", map[string]any{"agree_report": true, "agree_detection": true}},
+		} {
+			rec := doJSON(t, h, http.MethodPost, rt.path, tok, rt.body)
+			if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "パーソナル指導は準備中です") {
+				t.Fatalf("%s %d %s", rt.path, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
 func TestCoachingContractFlow(t *testing.T) {
 	h := setupConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
 	_, tc, planID := planCoach(t, h, 1)
@@ -96,10 +128,10 @@ func TestCoachingContractFlow(t *testing.T) {
 		t.Fatalf("public plan %d %s", rec.Code, rec.Body.String())
 	}
 
-	// デモ版に入っていないと申し込めない。
+	// ゲートを開けていない利用者（本番では全員。本体 #1546）は申し込めない。
 	outsider := uuid.New()
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts", token(t, outsider), contractBody(planID)); rec.Code != http.StatusForbidden {
-		t.Fatalf("not demo %d", rec.Code)
+		t.Fatalf("not open %d", rec.Code)
 	}
 
 	_, tu := demoUser(t, h, time.Date(1995, 4, 1, 0, 0, 0, 0, time.UTC))

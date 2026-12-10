@@ -96,7 +96,6 @@ func TestCoachingRoutesAreHiddenUntilEnabled(t *testing.T) {
 		{http.MethodGet, "/v1/me/coaching/contracts", ta},
 		// フォーム添削（利用者側とコーチの返却）
 		{http.MethodGet, "/v1/coaching/estimate", ta},
-		{http.MethodPost, "/v1/coaching/demo", ta},
 		{http.MethodPost, "/v1/coaching/requests", ta},
 		{http.MethodGet, "/v1/coaching/requests/" + id, ta},
 		{http.MethodPost, "/v1/coaching/requests/" + id + "/checkout", ta},
@@ -143,7 +142,6 @@ func TestCoachingRoutesAreHiddenUntilEnabled(t *testing.T) {
 		{http.MethodPut, "/v1/coach/me/photos"},
 		{http.MethodPost, "/v1/admin/coaching/coaches/00000000-0000-0000-0000-000000000000/proof"},
 		{http.MethodGet, "/v1/admin/coach-applications"},
-		{http.MethodGet, "/v1/admin/coaching/demo-codes"},
 	} {
 		if rec := doJSON(t, h, rt.method, rt.path, ta, map[string]any{}); rec.Code == http.StatusNotFound {
 			t.Errorf("%s %s = 404（閉じないはず）%s", rt.method, rt.path, rec.Body.String())

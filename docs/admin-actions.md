@@ -18,7 +18,6 @@
 | ルート | 記録 | action / target_type |
 |---|---|---|
 | `POST /v1/admin/coaching/invite-codes` | handler | `coach_invite.create` / `coach_invite`（コード） |
-| `POST /v1/admin/coaching/demo-codes` | handler | `demo_code.create` / `demo_code`（コード） |
 | `POST /v1/admin/products` | handler | `product.create` / `product` |
 | `POST /v1/admin/announcements` | handler | `announcement.send`（同じ id の送り直しは `announcement.resend`）/ `announcement` |
 | `POST /v1/admin/coaching/retention-hold` | handler | `review_request.retention_hold` / `…retention_release`（契約は `coaching_contract.…`） |
@@ -26,6 +25,8 @@
 | `POST /v1/admin/*-translations/backfill`（3本） | request（対象 NULL） | まとめて翻訳する一括処理 |
 | `POST /v1/admin/announcements/test` | request（対象 NULL） | 運営者自身にだけ届く試し送信 |
 | `POST /v1/admin/coaching/payouts/run` | request（対象 NULL） | 送金の一括実行（外部への送金は巻き戻せない。送金ごとの記録は `coach_payouts`） |
+
+添削デモの招待コード（`POST /v1/admin/coaching/demo-codes`）は本体 #1546 で撤去した。発行時に書いた過去の `demo_code.create` 行はそのまま残る（追記専用で消さない）。`action` は自由文字列で、履歴を読む側（SQL での確認）は知らない action があっても壊れない。
 
 ## 記録失敗のアラート（本体 #1420 OBS-2）
 

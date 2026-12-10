@@ -471,7 +471,6 @@ it("全タブにタイルのアイコンが入り、コーチタブの導線は�
       path.startsWith("/v1/admin/coach-applications")
         ? { applications: path.includes("status=pending") ? [pending] : [], meta: { page: 1, per_page: 50, total: 1 } }
         : path.startsWith("/v1/admin/coaching/probation") ? { responses: [probation] }
-        : path.startsWith("/v1/admin/coaching/demo-codes") ? { codes: [] }
         : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
     ),
   );
@@ -501,7 +500,7 @@ it("全タブにタイルのアイコンが入り、コーチタブの導線は�
     expect(link.className).not.toContain("underline");
   }
   const buttons = Array.from(container.querySelectorAll("button")).filter((b) => b.getAttribute("role") !== "tab");
-  for (const label of ["承認する", "見送る", "写真を外す", "国を設定", "表示を設定", "特集を設定", "非表示にする", "コードを作る"]) {
+  for (const label of ["承認する", "見送る", "写真を外す", "国を設定", "表示を設定", "特集を設定", "非表示にする"]) {
     expect(buttons.find((b) => b.textContent === label)?.className).toContain("rounded-full");
   }
   expect(buttons.filter((b) => b.className.split(/\s+/).includes("underline"))).toEqual([]);
@@ -727,4 +726,29 @@ it("未ログインは /login へ送られる", async () => {
   });
   await act(async () => {});
   expect(mocks.replace).toHaveBeenCalledWith("/login");
+});
+
+// T7（本体 #1546）：コーチタブに「添削デモの招待コード」を出さず、デモコードの API も呼ばない。試用期間の欄はそのまま出る。
+it("T7: コーチタブに添削デモの招待コードを出さない", async () => {
+  mocks.api.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.startsWith("/v1/admin/coaching/probation")
+        ? { responses: [] }
+        : path.startsWith("/v1/admin/coach-applications")
+          ? { applications: [], meta: { page: 1, per_page: 50, total: 0 } }
+          : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    ),
+  );
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => {
+    coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  expect(container.textContent).toContain("試用期間の返答");
+  expect(container.textContent).not.toContain("添削デモの招待コード");
+  expect(mocks.api.mock.calls.some(([path]) => String(path).includes("demo-codes"))).toBe(false);
 });

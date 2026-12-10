@@ -7,7 +7,6 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { CoachAvatar } from "@/components/coach-photo";
 import { ContractConsentChecks, noConsents, type ContractConsents } from "@/components/coaching-contracts";
-import { DemoCodeForm } from "@/components/coaching-demo";
 import { PlanIncludesList, TrialBadge } from "@/components/coaching-plans";
 import { SellerNote } from "@/components/seller-note";
 import { CoachCommerceDisclosure } from "@/components/coach-commerce";
@@ -22,9 +21,13 @@ import type { CoachEvent, CoachingContract, CoachingMe, PublicCoachingPlan } fro
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-// パーソナル指導に申し込む。いまは招待コードを入れた人だけが申し込める。
+// パーソナル指導（継続プラン）の申込みを受け付けるか。提供していないので閉じる（本体 #1546）。
+const personalCoachingOpen: boolean = false;
+
+// パーソナル指導に申し込む。いまは提供しておらず、全員に「提供していません」だけを出す（本体 #1546。
+// API も契約作成を全員 403 で閉じている）。申込フォームは将来の提供開始に備えて残す。
 // コーチが48時間以内に承諾し、72時間以内に支払う（18歳未満は保護者が同意して支払う）と期間が始まる。
 // Stripe の鍵がない間は支払いなしのデモ版で、承諾したら始まる。
 
@@ -69,13 +72,6 @@ export default function ApplyCoachingPlanPage() {
       cancelled = true;
     };
   }, [id]);
-
-  const loadMe = useCallback(() => {
-    if (!token) return;
-    apiFetch<CoachingMe>("/v1/me/coaching", { token })
-      .then(setMe)
-      .catch(() => setLoadError(L("読み込みに失敗しました")));
-  }, [token]);
 
   useEffect(() => {
     if (!token) return;
@@ -150,12 +146,8 @@ export default function ApplyCoachingPlanPage() {
         </div>
       </section>
 
-      {!me.demo ? (
-        <DemoCodeForm
-          intro={L("パーソナル指導（継続プラン）は提供していません。運営から招待コードを受け取った人だけが、デモ版として申し込めます。")}
-          token={token}
-          onJoined={loadMe}
-        />
+      {!personalCoachingOpen ? (
+        <p className="text-sm text-slate-200" data-testid="personal-closed">{L("パーソナル指導（継続プラン）は提供していません。")}</p>
       ) : !me.birth_month ? (
         <div className="space-y-3">
           <p className="text-sm text-slate-200">{L("先に生まれた年月を登録してください。18歳未満の人は、コーチが引き受けたあとに保護者の同意が必要です。")}</p>

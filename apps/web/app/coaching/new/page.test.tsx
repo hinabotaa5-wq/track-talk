@@ -9,7 +9,7 @@ import NewReviewRequestPage from "./page";
 const mocks = vi.hoisted(() => ({
   api: vi.fn(),
   upload: vi.fn(),
-  me: { demo: true, birth_month: "2011-01", is_minor: true, guardian: null, push_devices: 0 } as Record<string, unknown>,
+  me: { review_open: true, birth_month: "2011-01", is_minor: true, guardian: null, push_devices: 0 } as Record<string, unknown>,
   router: { replace: vi.fn(), push: vi.fn() },
   auth: { session: {} as Record<string, unknown> | null, token: "token" as string | null, loading: false, profile: null as Record<string, unknown> | null },
 }));
@@ -70,7 +70,7 @@ function expectAfter(a: Node | null | undefined, b: Node | null | undefined) {
 }
 
 it("18歳未満は保護者の同意がなくても依頼の画面を開け、支払いの前に保護者の許可のチェックが出る", async () => {
-  mocks.me = { demo: true, birth_month: "2011-01", is_minor: true, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "2011-01", is_minor: true, guardian: null, push_devices: 0 };
   await render();
   expect(container.querySelector("form")).not.toBeNull();
   expect(container.textContent).not.toContain("保護者の方の同意が必要です");
@@ -81,7 +81,7 @@ it("18歳未満は保護者の同意がなくても依頼の画面を開け、�
 });
 
 it("成人と確定できる人には購入前チェックを出さない。未成年の可能性がある人には出す（本体 #1045）", async () => {
-  mocks.me = { demo: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.auth.profile = { purchase_notice_required: false };
   await render();
   expect(container.querySelector("form")).not.toBeNull();
@@ -97,7 +97,7 @@ it("成人と確定できる人には購入前チェックを出さない。未�
 });
 
 it("支払い方法は単発だけを出し、PayPay の案内は出さない", async () => {
-  mocks.me = { demo: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
@@ -115,7 +115,7 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
 });
 
 it("「コーチを選ぶ」の見出しと選択ラジオを出さない", async () => {
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   expect(container.textContent).not.toContain("コーチを選ぶ");
   expect(container.querySelector('input[name="review-coach"]')).toBeNull();
@@ -123,7 +123,7 @@ it("「コーチを選ぶ」の見出しと選択ラジオを出さない", asyn
 });
 
 it("動画欄には補足文を出さず、ファイル入力に aria-describedby を付けない（本体 #841）", async () => {
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   // 申込の動画は必須で、上限は60秒（#1036）。ラベルに「任意」は付けない。
   expect(container.textContent).toContain("動画（60秒まで）");
@@ -136,26 +136,28 @@ it("動画欄には補足文を出さず、ファイル入力に aria-describedb
 });
 
 it("フォーム上部に価格ボックス（動画添削（動画1本））を出さない", async () => {
-  mocks.me = { demo: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   expect(container.textContent).not.toContain("動画添削（動画1本）");
 });
 
-it("デモの招待コード画面には販売者の表記とリンクを出さない", async () => {
-  mocks.me = { demo: false, review_open: false, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+it("支払いのない環境では、招待コードの入力を出さず受け付けていない旨だけを出し、販売者の表記とリンクも出さない（本体 #1546）", async () => {
+  mocks.me = { review_open: false, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   expect(container.querySelector("h1")).toBeNull();
   expect(container.textContent).not.toContain("フォーム添削や競技に関する悩み");
   expect(container.textContent).not.toContain("コーチを選んで、動画を送ります");
-  expect(container.textContent).toContain("この環境では支払いを受け付けていません");
-  expect(container.querySelector('input[aria-label="招待コード"]')).not.toBeNull();
-  expect(container.querySelector('button[type="submit"]')?.textContent).toBe("デモに参加する");
+  expect(container.querySelector('[data-testid="review-closed"]')?.textContent).toBe("この環境では支払いを受け付けていないため、申し込めません。");
+  expect(container.querySelector('input[aria-label="招待コード"]')).toBeNull();
+  expect(container.querySelector("form")).toBeNull();
+  expect(container.textContent).not.toContain("デモに参加する");
+  expect(container.textContent).not.toContain("デモ版");
   expect(container.textContent).not.toContain("販売者:");
   expect(container.querySelector('a[href="/terms"], a[href="/legal/commerce"]')).toBeNull();
 });
 
 async function renderWithTickets(canPurchase: boolean) {
-  mocks.me = { demo: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [] };
@@ -200,7 +202,7 @@ it("チケット残高があるときは単発とチケットの二択で、切�
 });
 
 it("チケットがなく購入不可のときはチケットの選択肢が出ず、単発のみになる", async () => {
-  mocks.me = { demo: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
@@ -216,23 +218,23 @@ it("チケットの残りがあっても購入・確認の入口（購入画面�
 });
 
 it("申込フォームの状態でも先頭の見出し（h1）を出さない（本体 #1255）", async () => {
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   expect(container.querySelector("form")).not.toBeNull();
   expect(container.querySelector("h1")).toBeNull();
   expect(container.textContent).not.toContain("フォーム添削や競技に関する悩み");
 });
 
-it("支払いのある環境では、招待コードなしで申込みの画面を出す（招待コードのゲートを外した。本体 #569）", async () => {
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+it("支払いのある環境（review_open）では申込みの画面を出す（本体 #569、#1546）", async () => {
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   expect(container.querySelector("form")).not.toBeNull();
   expect(container.querySelector('input[aria-label="招待コード"]')).toBeNull();
-  expect(container.textContent).not.toContain("この環境では支払いを受け付けていません");
+  expect(container.querySelector('[data-testid="review-closed"]')).toBeNull();
 });
 
 it("チケットがなければ、販売終了後はお支払い方法にチケットの購入の入口を出さない（本体 #1031 S3）", async () => {
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [] };
@@ -252,7 +254,7 @@ it("チケットがなければ、販売終了後はお支払い方法にチケ�
 
 it("動画は選択時にアップロードを始め、確認画面では進捗を出さず、依頼は確定まで作らない", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", offer_items: ["スタート局面の詳しい分析"] }] };
@@ -335,7 +337,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
 const reviewCoach = (id: string) => ({ id, nickname: `コーチ${id}`, photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" });
 
 function mockReviewOpen(nominees: ReturnType<typeof reviewCoach>[]) {
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: nominees };
@@ -447,7 +449,7 @@ it("受付中コーチ引き継ぎ時は種目チップを押しても選択が�
 // nominees は申込種目を担当するコーチだけを返す（API の ListReviewNominees と同じ条件）。
 const sprintCoach = (id: string, events: string[]) => ({ ...reviewCoach(id), events });
 function mockReviewByEvent(coaches: ReturnType<typeof reviewCoach>[]) {
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) {
@@ -560,7 +562,7 @@ it("コーチ引き継ぎ時は返金注記が単独の文で枠なしに、48�
 
 it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→返金注記→未成年チェックの順に並ぶ（本体 #841）", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
@@ -582,7 +584,7 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
 
 it("チケット払いを選んでも48時間お知らせと返金注記はお支払い方法の下に出る（本体 #841）", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
@@ -603,7 +605,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   installEnglish(en);
   setActiveLocale("en");
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
@@ -624,7 +626,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
 
 it("チケット払いで確認画面へ進み、確定で use_tickets: true を送る", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" }] };
@@ -698,7 +700,7 @@ it("認証判定中は読み込み表示だけを出し、未ログインと分�
 });
 
 it("ログイン済みで入力しても端末に下書きを保存しない", async () => {
-  mocks.me = { demo: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   const input = container.querySelector<HTMLInputElement>('input[name="subject_description"]')!;
   const description = "3レーン、青いユニフォーム";
@@ -710,7 +712,7 @@ it("ログイン済みで入力しても端末に下書きを保存しない", a
 
 async function renderTicketConfirm(nextExpiry: { expires_at: string; available: number } | null) {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
@@ -807,7 +809,7 @@ function kindSummary(normal: number, reward: number) {
 }
 async function renderKinds(search: string, normal: number, reward: number) {
   window.history.replaceState(null, "", `/coaching/new?coach=c1${search}`);
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
@@ -1069,7 +1071,7 @@ const pendingStatus = () => confirmSection()?.querySelector('[role="status"]');
 // 申込の動画は必須（#1036）なので、既定で動画を1本選んでから確認画面を開く。
 async function openReviewConfirm({ tickets = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
@@ -1629,7 +1631,7 @@ it("B4: 選手情報に連絡先らしき文字列があると確認画面に進
 // ---- 本体 #1031：紹介特典のクーポン（#1453 で ¥2,000、申込金額 ¥3,000 以上だけ）----
 async function renderCoupons(search: string, coupons: number, tickets = 0, price = 8000, amount = 2000) {
   window.history.replaceState(null, "", `/coaching/new?coach=c1${search}`);
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
@@ -1767,7 +1769,7 @@ it("?pay=coupon で開いても金額が ¥3,000 未満ならクーポンの選�
 // 本体 #1052 T10：申込画面の料金は、選んだコーチのいま有効な価格（指名候補の price_yen）に追随する。
 it("選んだコーチの有効価格を料金に出す（#1052 T10）", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { demo: false, review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", price_yen: 2500 }] };

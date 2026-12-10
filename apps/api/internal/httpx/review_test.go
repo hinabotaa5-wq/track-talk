@@ -13,6 +13,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/httpx"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -94,22 +95,6 @@ func reviewBodyFor(t *testing.T, h http.Handler, tok string) map[string]any {
 	}
 }
 
-func newDemoCodeFor(t *testing.T, h http.Handler, adminToken string) string {
-	t.Helper()
-	rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/demo-codes", adminToken, nil)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("demo code %d %s", rec.Code, rec.Body.String())
-	}
-	var out struct {
-		Code string `json:"code"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if len(out.Code) != 8 {
-		t.Fatalf("code %q", out.Code)
-	}
-	return out.Code
-}
-
 func adminToken(t *testing.T, h http.Handler) string {
 	t.Helper()
 	admin := uuid.New()
@@ -121,41 +106,38 @@ func adminToken(t *testing.T, h http.Handler) string {
 	return ta
 }
 
-func TestReviewRequestNeedsDemoCode(t *testing.T) {
+// 申込みの可否（本体 #1546 で旧 TestReviewRequestNeedsDemoCode を置き換え）。デモ招待コードの入力・発行の
+// ルートはもうなく、Stripe 未設定の環境では申し込めない。支払いのある環境で誰でも申し込めることは
+// review_open_test.go の TestReviewOpenWithoutInviteCodeWhenPaymentsConfigured で確かめる。
+// ここから下は、テストだけのゲートで開けた利用者で、決済なしの依頼の流れを確かめる。
+func TestReviewRequestClosedWithoutPayments(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setup(t)
 	user := uuid.New()
 	tu := token(t, user)
 	tadmin := adminToken(t, h)
 
-	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/demo-codes", tu, nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("non-admin code %d", rec.Code)
+	// 撤去したルートは、運営にも利用者にも 404。
+	for _, rt := range []struct{ method, path, tok string }{
+		{http.MethodPost, "/v1/admin/coaching/demo-codes", tadmin},
+		{http.MethodGet, "/v1/admin/coaching/demo-codes", tadmin},
+		{http.MethodPost, "/v1/coaching/demo", tu},
+	} {
+		if rec := doJSON(t, h, rt.method, rt.path, rt.tok, map[string]any{"code": "ABCDEFGH"}); rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("%s %s = %d %s", rt.method, rt.path, rec.Code, rec.Body.String())
+		}
 	}
+	// Stripe 未設定の環境では、誰も申し込めない。
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, reviewBodyFor(t, h, tu))
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("before demo %d %s", rec.Code, rec.Body.String())
-	}
-
-	code := newDemoCodeFor(t, h, tadmin)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/demo", tu, map[string]any{"code": "ZZZZZZZZ"}); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("wrong code %d", rec.Code)
-	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/demo", tu, map[string]any{"code": strings.ToLower(code[:4]) + "-" + code[4:]}); rec.Code != http.StatusOK {
-		t.Fatalf("join %d %s", rec.Code, rec.Body.String())
-	}
-	// 1つのコードは1人だけが使える。
-	other := token(t, uuid.New())
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/demo", other, map[string]any{"code": code}); rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("reuse %d", rec.Code)
-	}
-	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/demo-codes", tadmin, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), code) || !strings.Contains(rec.Body.String(), `"used_at":"`) {
-		t.Fatalf("codes %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("without payments %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/me/coaching", tu, nil)
-	if !strings.Contains(rec.Body.String(), `"demo":true`) {
-		t.Fatalf("me demo %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `"review_open":false`) || strings.Contains(rec.Body.String(), `"demo"`) {
+		t.Fatalf("me coaching %s", rec.Body.String())
 	}
+	httpx.OpenCoachingForTest(user)
+	other := token(t, uuid.New())
 
 	// 生まれた年月がなくても送れる。
 	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, reviewBodyFor(t, h, tu))

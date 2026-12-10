@@ -273,8 +273,6 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/coach-prices/{id}/approve", s.adminApproveCoachPrice)
 			r.Get("/admin/coaching/coach-offers", s.adminCoachOffers)
 			r.Post("/admin/coaching/coach-offers/{id}/approve", s.adminApproveCoachOffer)
-			r.Get("/admin/coaching/demo-codes", s.listDemoCodes)
-			r.Post("/admin/coaching/demo-codes", s.createDemoCode)
 			r.Get("/admin/coaching/invite-codes", s.listCoachInvites)
 			r.Post("/admin/coaching/invite-codes", s.createCoachInvite)
 			r.Delete("/admin/coaching/invite-codes/{code}", s.deleteCoachInvite)
@@ -402,7 +400,6 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 				// フォーム添削（利用者側）
 				r.Get("/coaching/estimate", s.reviewEstimate)
 				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
-				r.Post("/coaching/demo", s.joinCoachingDemo)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)
 				r.Post("/coaching/requests/{id}/consultations", s.saveConsultationDraft)

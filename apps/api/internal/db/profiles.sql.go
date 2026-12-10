@@ -17,7 +17,7 @@ SELECT $1::uuid, $2::text, $3::boolean
 WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.id = $1::uuid)
 ON CONFLICT (id) DO UPDATE
 SET updated_at = profiles.updated_at
-RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, coaching_demo, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
 `
 
 type EnsureProfileParams struct {
@@ -38,7 +38,6 @@ func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (P
 		&i.Nickname,
 		&i.NicknamePublic,
 		&i.BirthMonth,
-		&i.CoachingDemo,
 		&i.PostMasterBadgePublic,
 		&i.Event,
 		&i.PushEverSubscribed,
@@ -50,7 +49,7 @@ func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (P
 }
 
 const getProfileByID = `-- name: GetProfileByID :one
-SELECT id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, coaching_demo, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events FROM profiles WHERE id = $1
+SELECT id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events FROM profiles WHERE id = $1
 `
 
 // ほぼ全リクエストで呼ぶので、既存の行を更新せずに読むだけにする（行ロックや dead tuple を作らない）。
@@ -65,7 +64,6 @@ func (q *Queries) GetProfileByID(ctx context.Context, id uuid.UUID) (Profile, er
 		&i.Nickname,
 		&i.NicknamePublic,
 		&i.BirthMonth,
-		&i.CoachingDemo,
 		&i.PostMasterBadgePublic,
 		&i.Event,
 		&i.PushEverSubscribed,
@@ -88,7 +86,7 @@ SET nickname = $2,
 WHERE id = $1
   AND (NOT $7::boolean OR is_admin OR nickname = $2)
   AND ($6::int IS NULL OR (birth_year IS NULL AND birth_month IS NULL))
-RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, coaching_demo, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
 `
 
 type UpdateProfileParams struct {
@@ -124,7 +122,6 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.Nickname,
 		&i.NicknamePublic,
 		&i.BirthMonth,
-		&i.CoachingDemo,
 		&i.PostMasterBadgePublic,
 		&i.Event,
 		&i.PushEverSubscribed,
@@ -140,7 +137,7 @@ UPDATE profiles
 SET locale = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, coaching_demo, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
 `
 
 type UpdateProfileLocaleParams struct {
@@ -160,7 +157,6 @@ func (q *Queries) UpdateProfileLocale(ctx context.Context, arg UpdateProfileLoca
 		&i.Nickname,
 		&i.NicknamePublic,
 		&i.BirthMonth,
-		&i.CoachingDemo,
 		&i.PostMasterBadgePublic,
 		&i.Event,
 		&i.PushEverSubscribed,

@@ -564,13 +564,6 @@ type CoachingCoupon struct {
 	EndedAt    *time.Time `json:"ended_at"`
 }
 
-type CoachingDemoCode struct {
-	Code      string     `json:"code"`
-	CreatedAt time.Time  `json:"created_at"`
-	UsedBy    *uuid.UUID `json:"used_by"`
-	UsedAt    *time.Time `json:"used_at"`
-}
-
 type CoachingInPersonSession struct {
 	ID           uuid.UUID  `json:"id"`
 	ContractID   uuid.UUID  `json:"contract_id"`
@@ -1321,7 +1314,6 @@ type Profile struct {
 	Nickname              *string    `json:"nickname"`
 	NicknamePublic        bool       `json:"nickname_public"`
 	BirthMonth            *time.Time `json:"birth_month"`
-	CoachingDemo          bool       `json:"coaching_demo"`
 	PostMasterBadgePublic bool       `json:"post_master_badge_public"`
 	Event                 *string    `json:"event"`
 	PushEverSubscribed    bool       `json:"push_ever_subscribed"`
