@@ -7,7 +7,6 @@ import { FormError } from "@/components/form-error";
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
-import { DemoCodeForm } from "@/components/coaching-demo";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { TicketBalance } from "@/components/ticket-balance";
@@ -46,7 +45,7 @@ import { PremiumRequestForm } from "./premium-form";
 // 依頼するコーチは選手が選ぶ（運営からの割り当てはしない）。料金はどのコーチでも同じ。
 // 送る前に最終確認（内容・回答期限・お支払い／総額・キャンセルと戻り／返金の条件）を出し、
 // 動画は選んだ時点で上げ始め、相談内容の入力中に並行して進める。確定後はその結果で申し込む。
-// Stripe の鍵がない検証用の環境では、支払いなしのデモ版（招待コードを入れた人だけ）。
+// Stripe の鍵がない検証用の環境では申し込めない（デモ招待コードは本体 #1546 で撤去）。
 // 未ログインでもフォームを最後まで入力でき、ログインは送信の直前にだけ求める（本体 #1182）。
 // ゲストが読むのは指名候補と目安（どちらも公開の範囲）だけで、入力はこの端末の下書きにだけ残す。
 
@@ -157,8 +156,8 @@ function StandardRequestPage() {
   const cashPayment = !!estimate?.payments && cashPrice > 0;
   // 未成年（の可能性がある人）が自分で払うときだけ、宣言のチェックを出して必須にする（本体 #1045）。
   const needsDeclaration = cashPayment && purchaseNoticeShown(profile);
-  // 申し込めるか。古い API（review_open を返さない）では、これまでどおり招待コードの有無で見る。
-  const reviewOpen = !!(me?.review_open ?? me?.demo);
+  // 申し込めるか（支払いのある環境では誰でも。本体 #569、#1546）。
+  const reviewOpen = !!me?.review_open;
   const fetchReady = !!token && reviewOpen;
   // 最終確認を出しているか。お金かチケットが動く申込みだけ確認を挟む（デモ版はそのまま送る）。
   const [confirming, setConfirming] = useState(false);
@@ -268,14 +267,6 @@ function StandardRequestPage() {
   // 送信を止めて枠なしの注意で分かるようにする（state を増やさず描画時に判定する）。
   const coachInactiveForEvent = !!coachID && !coachesLoading && !coachesError && !coaches.some((c) => c.id === coachID);
   const visibleCoachNotice = coachNotice || (coachInactiveForEvent ? L("このコーチは現在、スタンダードを受け付けていません") : "");
-
-  async function loadMe() {
-    try {
-      setMe(await apiFetch<CoachingMe>("/v1/me/coaching", { token }));
-    } catch {
-      setLoadError(L("読み込みに失敗しました"));
-    }
-  }
 
   useEffect(() => {
     if (!token) return;
@@ -483,17 +474,13 @@ function StandardRequestPage() {
   return (
     <div className="mx-auto max-w-md space-y-6">
       <div className="space-y-2">
-        {!estimate || estimate.payments ? null : (
+        {!reviewOpen || !estimate || estimate.payments ? null : (
           <p className="inline-flex rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">{L("デモ版")}</p>
         )}
       </div>
 
       {!reviewOpen ? (
-        <DemoCodeForm
-          intro={L("この環境では支払いを受け付けていません。運営から招待コードを受け取った人だけが、デモ版として使えます。")}
-          token={token}
-          onJoined={() => void loadMe()}
-        />
+        <p className="text-sm text-slate-200" data-testid="review-closed">{L("この環境では支払いを受け付けていないため、申し込めません。")}</p>
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm

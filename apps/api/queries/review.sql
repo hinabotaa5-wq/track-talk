@@ -8,33 +8,6 @@ WHERE profile_id = sqlc.arg(profile_id)
   AND status = 'approved'
 RETURNING *;
 
--- name: CreateDemoCode :one
-INSERT INTO coaching_demo_codes (code)
-VALUES ($1)
-RETURNING *;
-
--- name: ListDemoCodes :many
-SELECT c.code, c.created_at, c.used_at, p.nickname AS used_by_nickname
-FROM coaching_demo_codes c
-LEFT JOIN profiles p ON p.id = c.used_by
-ORDER BY c.created_at DESC
-LIMIT 100;
-
--- name: UseDemoCode :one
--- まだ使われていないコードだけを使える。
-UPDATE coaching_demo_codes
-SET used_by = $2,
-    used_at = now()
-WHERE code = $1
-  AND used_at IS NULL
-RETURNING *;
-
--- name: SetCoachingDemo :exec
-UPDATE profiles
-SET coaching_demo = true,
-    updated_at = now()
-WHERE id = $1;
-
 -- name: CountCoachReturnedReviews :one
 -- コーチ本人が今までに返却した1回プランの依頼の数（コーチ画面の表示用）。
 -- returned_at は返却時に入り、その後の追加質問（clarifying）でも消えないので、これを完了の目印にする。

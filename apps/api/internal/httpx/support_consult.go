@@ -425,7 +425,7 @@ func (s *Server) createSupportConsult(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !me.CoachingDemo {
+	if !personalCoachingOpenTo(me) {
 		Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
 		return
 	}
@@ -1091,7 +1091,7 @@ func (s *Server) acceptSupportConsult(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !me.CoachingDemo {
+	if !personalCoachingOpenTo(me) {
 		Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
 		return
 	}

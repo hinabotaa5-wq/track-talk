@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,10 +49,28 @@ func writeTicketRuleError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-// reviewOpenTo は、動画添削（単発・チケット）を申し込めるか。支払いのある環境では誰でも、
-// 支払いのない検証用のデモ版では招待コードを入れた人だけ（本体 #569 で招待コードのゲートを正規の購入導線に置き換えた）。
+// reviewOpenTo は、動画添削（スタンダード）を申し込めるか。支払いのある環境（Stripe 設定済み）では誰でも申し込め、
+// Stripe 未設定の検証環境では申し込めない（デモ招待コードで開ける手段は本体 #1546 で撤去）。
 func (s *Server) reviewOpenTo(p db.Profile) bool {
-	return s.stripe.Configured() || p.CoachingDemo
+	return s.stripe.Configured() || testCoachingOpened(p.ID)
+}
+
+// personalCoachingOpenTo は、パーソナル指導（継続プラン）の契約作成・相談作成・相談承諾を受け付けるか。
+// 提供していないため、本番では全員一律で閉じる（本体 #1546。以前はデモ参加者だけ通していた）。
+// 契約・相談の本体ロジックは将来の提供開始に備えて残し、ここで閉じる。
+func personalCoachingOpenTo(p db.Profile) bool {
+	return testCoachingOpened(p.ID)
+}
+
+// testCoachingOpenProfiles は、テストだけが登録する「申込みを開ける利用者」（キーは profiles.id）。
+// 書き込むのは export_test.go（go test のビルドにだけ入る）だけなので、本番のビルドでは常に空で、
+// 上の2つのゲートは本番に何の影響も持たない。撤去したデモ参加フラグの代わりに、決済なしの申込み・
+// 継続プランの流れを既存のテストで動かすために使う（本体 #1546）。
+var testCoachingOpenProfiles sync.Map
+
+func testCoachingOpened(id uuid.UUID) bool {
+	_, ok := testCoachingOpenProfiles.Load(id)
+	return ok
 }
 
 // ticketEligibility はサポートプランの追加相談に使う既存の年齢・保護者同意確認。

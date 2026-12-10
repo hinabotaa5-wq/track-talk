@@ -338,7 +338,7 @@ export function AdminStatsView({ token }: { token: string | null }) {
       <Section
         title="コーチングの需要と供給(種目ごと)"
         note={`コーチは承認済みの人数(1人が複数の種目を担当するので、合計は人数より多くなります)。依頼と申し込みは直近${coaching.days}日。${
-          coachingEnabled ? "" : "提供前なので、デモの招待コードで試した分だけが入ります。"
+          coachingEnabled ? "" : "提供前なので、検証で試した分だけが入ります。"
         }`}
       >
         <Table

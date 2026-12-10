@@ -19,7 +19,6 @@ import (
 var adminWriteRoutesWithoutTarget = map[string]string{
 	// source=handler で対象つきに記録するもの（本体 #1420）。
 	"POST /v1/admin/coaching/invite-codes":   "handler: coach_invite（作ったコード）",
-	"POST /v1/admin/coaching/demo-codes":     "handler: demo_code（作ったコード）",
 	"POST /v1/admin/products":                "handler: product（作った商品の ID）",
 	"POST /v1/admin/announcements":           "handler: announcement（本文の id）",
 	"POST /v1/admin/coaching/retention-hold": "handler: review_request / coaching_contract（本文の id）",
@@ -62,7 +61,7 @@ func TestAdminWriteRoutesWithoutTargetAreListed(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("URL に対象の ID を持たない運営の書き込みルートが表と違う\n got: %q\nwant: %q", got, want)
 	}
-	if len(got) != 12 {
+	if len(got) != 11 {
 		t.Fatalf("routes %d", len(got))
 	}
 }
