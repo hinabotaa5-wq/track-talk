@@ -47,6 +47,7 @@ func TestDBConstraints219RoundTrip(t *testing.T) {
 	exec(migrationSQL(t, up))
 	exec(migrationSQL(t, down))
 	exec(migrationSQL(t, up))
+	exec(migrationSQL(t, "000229_minor_guardian_consent_kinds.up.sql"))
 
 	// Apply each installed CHECK to a fixture with just the affected column,
 	// so the result depends on the migration and not an unrelated column or FK.
