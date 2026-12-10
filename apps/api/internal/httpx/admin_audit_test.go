@@ -392,16 +392,8 @@ func TestAdminActionsCreateRecordsCreatedTarget(t *testing.T) {
 	}
 	wantAdminAction(t, "invite delete", got[1], adminID, "DELETE /v1/admin/coaching/invite-codes/{code}", "invite-codes", code, "request")
 
-	// デモコード発行。
-	demo := newDemoCodeFor(t, h, tadmin)
-	got = adminActionsFor(t, demo)
-	if len(got) != 1 {
-		t.Fatalf("demo history %+v", got)
-	}
-	wantAdminAction(t, "demo", got[0], adminID, "demo_code.create", "demo_code", demo, "handler")
-	if n := adminRequestRowsFor(t, adminID, "POST /v1/admin/coaching/demo-codes"); n != 0 {
-		t.Fatalf("demo recorded twice (request rows %d)", n)
-	}
+	// デモコード発行（demo_code.create）は本体 #1546 で撤去した。作成系の handler 記録が1回だけになることは、
+	// 上のコーチ招待コード（coach_invite.create）で確かめている。
 
 	// 商品作成：対象は作った商品の ID。
 	rec := doJSON(t, h, http.MethodPost, "/v1/admin/products", tadmin, map[string]string{"kind": "shoe", "brand": "AuditBrand", "name": uuid.NewString()})

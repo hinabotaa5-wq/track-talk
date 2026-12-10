@@ -110,8 +110,7 @@ func (s *Server) writeCoachingMe(w http.ResponseWriter, r *http.Request, p db.Pr
 		"is_minor":     nil,
 		"guardian":     nil,
 		"push_devices": int64(0),
-		"demo":         p.CoachingDemo,
-		// 動画添削を申し込めるか（支払いのある環境では誰でも。本体 #569）。サポートプランは demo のまま。
+		// 動画添削を申し込めるか（支払いのある環境では誰でも。本体 #569、#1546）。
 		"review_open": s.reviewOpenTo(p),
 		// 購入前チェックを出す相手か（本体 #1045）。profileJSON と同じ判定。
 		"purchase_notice_required": purchaseNoticeRequired(p, time.Now()),

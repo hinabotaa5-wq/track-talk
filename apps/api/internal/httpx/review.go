@@ -19,8 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// おまかせ添削の依頼（決済なしのデモ版）。
-// 決済ができるまでは、運営が配った招待コードを入れた人（profiles.coaching_demo）だけが依頼できる。
+// スタンダード（動画添削）の依頼。支払いのある環境（Stripe 設定済み）では誰でも依頼できる。
 
 // 見てほしい点。並びは画面に出す順。
 var reviewFocusOptions = []string{"start", "acceleration", "top-speed", "takeoff", "arm", "contact", "rhythm", "other"}
@@ -29,7 +28,7 @@ const (
 	maxDailyCap = 20
 )
 
-// 招待コードに使う文字。読み違えやすい 0/O と 1/I は外す。
+// コーチ招待コード（coach_invite.go）に使う文字。読み違えやすい 0/O と 1/I は外す。
 const demoCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 // 添削を受け付ける種目。いまは100m・200m・400m（Web の reviewEvents と同じ種目・同じ並びにする）。
@@ -60,6 +59,8 @@ func reviewWaiting(status string) bool {
 	return status == "queued" || status == "offered" || status == "in_review"
 }
 
+// newDemoCode は8文字のコードを作る。コーチ招待コード（coach_invite.go）が使う。
+// 名前は旧デモ招待コード（本体 #1546 で撤去）の名残。
 func newDemoCode() (string, error) {
 	buf := make([]byte, 8)
 	if _, err := rand.Read(buf); err != nil {
@@ -210,55 +211,6 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
 }
 
-type demoCodeReq struct {
-	Code string `json:"code"`
-}
-
-// joinCoachingDemo は、運営が配った招待コードでデモの参加者になる。
-func (s *Server) joinCoachingDemo(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireProfile(w, r)
-	if !ok {
-		return
-	}
-	var req demoCodeReq
-	if err := DecodeJSON(r, &req); err != nil {
-		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return
-	}
-	if p.CoachingDemo {
-		JSON(w, http.StatusOK, map[string]any{"demo": true})
-		return
-	}
-	code := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(req.Code), "-", ""))
-	if len(code) != 8 {
-		FieldError(w, map[string]string{"code": "招待コードは8文字です"})
-		return
-	}
-	tx, err := s.pool.Begin(r.Context())
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	defer tx.Rollback(r.Context())
-	q := s.q.WithTx(tx)
-	if _, err := q.UseDemoCode(r.Context(), db.UseDemoCodeParams{Code: code, UsedBy: &p.ID}); errors.Is(err, pgx.ErrNoRows) {
-		FieldError(w, map[string]string{"code": "この招待コードは使えません"})
-		return
-	} else if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	if err := q.SetCoachingDemo(r.Context(), p.ID); err != nil {
-		MapDBError(w, err)
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		MapDBError(w, err)
-		return
-	}
-	JSON(w, http.StatusOK, map[string]any{"demo": true})
-}
-
 // optionalRequestText は、申込の任意入力を1つ確かめる。空白だけ・未入力は nil（NULL で保存）。
 // 上限を超える・連絡先らしき文字列があるときは fields にその項目の誤りを入れる。
 func optionalRequestText(fields map[string]string, key string, value *string, limit int) *string {
@@ -339,8 +291,8 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// 招待コードのゲートは、支払いのない検証用（Stripe の鍵がない環境）のデモ版にだけ残す。
-	// 支払いがある環境では、正規の購入（単発・チケット）で誰でも申し込める（本体 #569）。
+	// 支払いがある環境では、正規の購入で誰でも申し込める（本体 #569）。
+	// Stripe 未設定の環境では申し込めない（デモ招待コードは本体 #1546 で撤去）。
 	if !s.reviewOpenTo(p) {
 		Error(w, http.StatusForbidden, "forbidden", "スタンダードは準備中です")
 		return
@@ -718,70 +670,4 @@ func (s *Server) getReviewRequest(w http.ResponseWriter, r *http.Request) {
 	w, read := s.coachingReadOnSuccess(w, r, p.ID, "player", &id, "/coaching/requests/"+id.String())
 	defer read()
 	s.writeRequesterReview(w, r, rr)
-}
-
-func (s *Server) createDemoCode(w http.ResponseWriter, r *http.Request) {
-	admin, ok := s.requireAdmin(w, r)
-	if !ok {
-		return
-	}
-	// 重なる確率はほぼないが、重なったら作り直す。
-	for range 3 {
-		code, err := newDemoCode()
-		if err != nil {
-			Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
-			return
-		}
-		row, err := s.createDemoCodeTx(r, admin.ID, code)
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			continue
-		}
-		if err != nil {
-			MapDBError(w, err)
-			return
-		}
-		JSON(w, http.StatusCreated, map[string]any{"code": row.Code, "created_at": row.CreatedAt, "used_at": nil, "used_by_nickname": nil})
-		return
-	}
-	Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
-}
-
-// createDemoCodeTx は、デモコードの作成と運営の履歴（source=handler、対象は作ったコード）を
-// 1つのトランザクションで行う（本体 #1420）。コードの重なり（23505）は呼び出し側が作り直す。
-func (s *Server) createDemoCodeTx(r *http.Request, actor uuid.UUID, code string) (db.CoachingDemoCode, error) {
-	ctx := r.Context()
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return db.CoachingDemoCode{}, err
-	}
-	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
-	row, err := q.CreateDemoCode(ctx, code)
-	if err != nil {
-		return db.CoachingDemoCode{}, err
-	}
-	after := map[string]any{"code": row.Code, "created_at": row.CreatedAt}
-	if err := recordAdminActionKey(ctx, q, r, actor, "demo_code.create", "demo_code", row.Code, nil, after); err != nil {
-		return db.CoachingDemoCode{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return db.CoachingDemoCode{}, err
-	}
-	return row, nil
-}
-
-func (s *Server) listDemoCodes(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireAdmin(w, r); !ok {
-		return
-	}
-	rows, err := s.q.ListDemoCodes(r.Context())
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	if rows == nil {
-		rows = []db.ListDemoCodesRow{}
-	}
-	JSON(w, http.StatusOK, map[string]any{"codes": rows})
 }

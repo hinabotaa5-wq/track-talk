@@ -250,24 +250,6 @@ func (q *Queries) CountOnDutyCoaches(ctx context.Context, arg CountOnDutyCoaches
 	return count, err
 }
 
-const createDemoCode = `-- name: CreateDemoCode :one
-INSERT INTO coaching_demo_codes (code)
-VALUES ($1)
-RETURNING code, created_at, used_by, used_at
-`
-
-func (q *Queries) CreateDemoCode(ctx context.Context, code string) (CoachingDemoCode, error) {
-	row := q.db.QueryRow(ctx, createDemoCode, code)
-	var i CoachingDemoCode
-	err := row.Scan(
-		&i.Code,
-		&i.CreatedAt,
-		&i.UsedBy,
-		&i.UsedAt,
-	)
-	return i, err
-}
-
 const createReviewRequest = `-- name: CreateReviewRequest :one
 INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, due_at, status, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, focus_note, subject_description)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
@@ -700,46 +682,6 @@ func (q *Queries) ListCoachReviewing(ctx context.Context, coachID uuid.UUID) ([]
 			&i.OfferItems,
 			&i.FocusNote,
 			&i.SubjectDescription,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listDemoCodes = `-- name: ListDemoCodes :many
-SELECT c.code, c.created_at, c.used_at, p.nickname AS used_by_nickname
-FROM coaching_demo_codes c
-LEFT JOIN profiles p ON p.id = c.used_by
-ORDER BY c.created_at DESC
-LIMIT 100
-`
-
-type ListDemoCodesRow struct {
-	Code           string     `json:"code"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UsedAt         *time.Time `json:"used_at"`
-	UsedByNickname *string    `json:"used_by_nickname"`
-}
-
-func (q *Queries) ListDemoCodes(ctx context.Context) ([]ListDemoCodesRow, error) {
-	rows, err := q.db.Query(ctx, listDemoCodes)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListDemoCodesRow
-	for rows.Next() {
-		var i ListDemoCodesRow
-		if err := rows.Scan(
-			&i.Code,
-			&i.CreatedAt,
-			&i.UsedAt,
-			&i.UsedByNickname,
 		); err != nil {
 			return nil, err
 		}
@@ -1264,18 +1206,6 @@ func (q *Queries) ResubmitReviewRequest(ctx context.Context, arg ResubmitReviewR
 	return i, err
 }
 
-const setCoachingDemo = `-- name: SetCoachingDemo :exec
-UPDATE profiles
-SET coaching_demo = true,
-    updated_at = now()
-WHERE id = $1
-`
-
-func (q *Queries) SetCoachingDemo(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, setCoachingDemo, id)
-	return err
-}
-
 const startReviewWork = `-- name: StartReviewWork :one
 UPDATE review_requests
 SET started_at = COALESCE(started_at, statement_timestamp()),
@@ -1411,33 +1341,6 @@ func (q *Queries) UpdateCoachDuty(ctx context.Context, arg UpdateCoachDutyParams
 		&i.ProofUrl,
 		&i.ProofImagePublicID,
 		&i.ProfilePhotoPublicIds,
-	)
-	return i, err
-}
-
-const useDemoCode = `-- name: UseDemoCode :one
-UPDATE coaching_demo_codes
-SET used_by = $2,
-    used_at = now()
-WHERE code = $1
-  AND used_at IS NULL
-RETURNING code, created_at, used_by, used_at
-`
-
-type UseDemoCodeParams struct {
-	Code   string     `json:"code"`
-	UsedBy *uuid.UUID `json:"used_by"`
-}
-
-// まだ使われていないコードだけを使える。
-func (q *Queries) UseDemoCode(ctx context.Context, arg UseDemoCodeParams) (CoachingDemoCode, error) {
-	row := q.db.QueryRow(ctx, useDemoCode, arg.Code, arg.UsedBy)
-	var i CoachingDemoCode
-	err := row.Scan(
-		&i.Code,
-		&i.CreatedAt,
-		&i.UsedBy,
-		&i.UsedAt,
 	)
 	return i, err
 }

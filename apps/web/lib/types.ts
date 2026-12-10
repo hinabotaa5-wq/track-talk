@@ -363,8 +363,7 @@ export type CoachingMe = {
   is_minor: boolean | null;
   guardian: CoachingGuardian | null;
   push_devices: number;
-  demo: boolean;
-  // 動画添削を申し込めるか。支払いのある環境では誰でも true、支払いのない検証用では招待コードを入れた人だけ（本体 #569）。
+  // 動画添削を申し込めるか。支払いのある環境では誰でも true、支払いのない検証用では false（本体 #569、#1546）。
   review_open?: boolean;
 };
 
@@ -968,13 +967,6 @@ export type ReviewEstimate = {
   // false のあいだは支払いなしのデモ版。
   payments: boolean;
   price_yen: number;
-};
-
-export type DemoCode = {
-  code: string;
-  created_at: string;
-  used_at: string | null;
-  used_by_nickname: string | null;
 };
 
 export type CoachInvite = {

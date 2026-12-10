@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/httpx"
 )
 
 // acceptedReview は、コーチが引き受けて添削中になった依頼を1つ作る。
@@ -32,13 +33,17 @@ func acceptedReview(t *testing.T, h http.Handler, tadmin, tc, tu string) string 
 	return created.ID
 }
 
-func demoRequester(t *testing.T, h http.Handler, tadmin string) (uuid.UUID, string) {
+// demoRequester は、生まれた年月を登録してスタンダードの申込みを開けた利用者を作る。
+// 3つ目の引数（運営のトークン）はデモコード発行に使っていた名残で、いまは使わない（本体 #1546）。
+func demoRequester(t *testing.T, h http.Handler, _ string) (uuid.UUID, string) {
 	t.Helper()
 	id := uuid.New()
 	tu := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/demo", tu, map[string]any{"code": newDemoCodeFor(t, h, tadmin)}); rec.Code != http.StatusOK {
-		t.Fatalf("join %d", rec.Code)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
+		t.Fatalf("me %d", rec.Code)
 	}
+	// 撤去したデモ参加フラグの代わりに、テストだけのゲートで申込みを開ける（本体 #1546）。
+	httpx.OpenCoachingForTest(id)
 	if rec := doJSON(t, h, http.MethodPut, "/v1/me/birth-month", tu, map[string]any{"birth_month": "1995-04"}); rec.Code != http.StatusOK {
 		t.Fatalf("birth month %d", rec.Code)
 	}
