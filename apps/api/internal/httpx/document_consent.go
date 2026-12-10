@@ -18,12 +18,13 @@ import (
 // privacy-2026-12-05b: 本体 #1205（ニックネームを常に非公開にし、収集項目からニックネームの公開設定を外し、公開範囲の記載を「ニックネームは投稿には表示しません」に改める）。同日の privacy-2026-12-05 が公開済みのため、枝番で改める。
 // privacy-2026-12-07: 本体 #1358（マイナンバーの取り扱いを外部委託の形に改める）。
 // terms-2026-12-08・privacy-2026-12-08: 本体 #1438（スタンダード／プレミアムの回答期限を48時間に変更し、チケット・海外コーチ・保持期間の記述を実態に合わせる）。
+// privacy-2026-12-10: 本体 #1557（海外コーチへの提供の特定同意と、提供記録を最後の提供から3年保存し退会後も保持する旨を第8条・第10条に追加）。
 // terms-2026-12-08b: 本体 #1453（紹介特典クーポンを ¥2,000 に増額し、申込金額 ¥3,000 以上の申込みでのみ使えると明記する）。同日の terms-2026-12-08 と区別するため枝番にする。
 // terms-2026-12-10: 本体 #1501（第7条第3号・第4号・第8条：国内コーチ報酬の3,000円未満の繰り越しを、累積型から「1回まで、翌々月15日に金額にかかわらず支払う」に戻す）。
 const (
 	termsDocumentVersion      = "terms-2026-12-10"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-08"
+	privacyDocumentVersion    = "privacy-2026-12-10"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

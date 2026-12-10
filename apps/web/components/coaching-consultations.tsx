@@ -7,6 +7,8 @@ import { reportConfirmOptions, useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
+import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
+import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { useAuth } from "@/components/auth-provider";
 import { ReviewPayNotice } from "@/components/review-pay-notice";
 import { apiFetch, apiErrorText, ApiRequestError } from "@/lib/api";
@@ -68,7 +70,7 @@ export function CoachingConsultations({ rootID, kind, token, guardianToken }: { 
     </> : null}
     {data.consultations.filter((c) => c.status !== "draft").map((c) => <ConsultationCard key={c.id} consultation={c} kind={kind} sendEnabled={sendEnabled} role={data.role} base={base} token={token} guardian={!!guardianToken} reload={load} needsDeclaration={kind === "review" && c.funding === "cash" && noticeShown} />)}
     {!sendEnabled ? <p className="text-xs text-slate-300">{kind === "review" ? L(consultationClosedNote) : L(messagingClosedNote)}</p> : null}
-    {canCompose && (draft || data.can_purchase && !open) ? <ConsultationDraft key={draft?.id ?? "new"} kind={kind} draft={draft} roomPath={roomPath} token={token} minor={draft?.minor ?? !!data.minor} price={draft?.price_yen ?? data.price_yen} requiresVideo={data.requires_video} reload={load} /> : null}
+    {canCompose && (draft || data.can_purchase && !open) ? <ConsultationDraft key={draft?.id ?? "new"} kind={kind} draft={draft} roomPath={roomPath} token={token} minor={draft?.minor ?? !!data.minor} price={draft?.price_yen ?? data.price_yen} requiresVideo={data.requires_video} coachName={data.coach_display_name} coachCountry={data.coach_country_code} reload={load} /> : null}
     {canCompose && !data.can_purchase && !draft && !open ? <p className="text-xs text-slate-300">{L(data.block_reason)}</p> : null}
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
   </section>;
@@ -88,8 +90,8 @@ async function uploadVideo(file: File, token: string | null): Promise<string> {
   if (uploaded.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
   return uploaded.public_id;
 }
-function ConsultationDraft({ kind, draft, roomPath, token, price, requiresVideo, reload }: {
-  kind: "review" | "contract"; draft?: Consultation; roomPath: string; token: string | null; minor: boolean; price: number; requiresVideo: boolean; reload: () => Promise<void>;
+function ConsultationDraft({ kind, draft, roomPath, token, price, requiresVideo, coachName, coachCountry, reload }: {
+  kind: "review" | "contract"; draft?: Consultation; roomPath: string; token: string | null; minor: boolean; price: number; requiresVideo: boolean; coachName?: string; coachCountry?: string; reload: () => Promise<void>;
 }) {
   // 未成年（の可能性がある人）が動画添削のあとの追加質問をその場で払うときは、購入のたびの宣言が要る（本体 #1045）。
   // 送るたびにチェックなしから始める。動画添削のあとの追加質問は都度払いのみ（チケット不可）なので funding はつねに cash。
@@ -97,6 +99,8 @@ function ConsultationDraft({ kind, draft, roomPath, token, price, requiresVideo,
   const needsDeclaration = kind === "review" && purchaseNoticeShown(profile);
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
+  const [foreignConsent, setForeignConsent] = useState(false);
+  const needsForeignConsent = isForeignCoach(coachCountry);
   const [body, setBody] = useState(draft?.question ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [videoID, setVideoID] = useState(draft?.video_public_id ?? "");
@@ -107,13 +111,14 @@ function ConsultationDraft({ kind, draft, roomPath, token, price, requiresVideo,
   async function submit() {
     if (!guard.allow(body)) return;
     if (needsDeclaration && !declared) { setError(L("購入前の注意事項を確認して、チェックを入れてください。")); return; }
+    if (needsForeignConsent && !foreignConsent) { setError(L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。")); return; }
     if (!acquire()) return;
     setError("");
     try {
       let video = videoID;
       if (file) { video = await uploadVideo(file, token); setVideoID(video); setFile(null); }
-      const saved = await apiFetch<{ consultation: Consultation }>(roomPath, { method: "POST", token, body: JSON.stringify({ request_key: requestKey.current, body, video_public_id: video }) });
-      const result = await apiFetch<{ checkout_url?: string }>(`/v1/coaching/consultations/${saved.consultation.id}/submit`, { method: "POST", token, body: JSON.stringify(declaration.body(needsDeclaration)) });
+      const saved = await apiFetch<{ consultation: Consultation }>(roomPath, { method: "POST", token, body: JSON.stringify({ request_key: requestKey.current, body, video_public_id: video, ...foreignCoachConsentBody(needsForeignConsent, foreignConsent) }) });
+      const result = await apiFetch<{ checkout_url?: string }>(`/v1/coaching/consultations/${saved.consultation.id}/submit`, { method: "POST", token, body: JSON.stringify({ ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(needsForeignConsent, foreignConsent) }) });
       if (result.checkout_url) { window.location.assign(result.checkout_url); return; }
       await reload();
     } catch (e) {
@@ -130,8 +135,9 @@ function ConsultationDraft({ kind, draft, roomPath, token, price, requiresVideo,
     {videoID && !file ? <p className="text-xs text-slate-300">{L("保存済みの動画を添付します。")}<button type="button" disabled={pending} onClick={() => setVideoID("")} className="underline">{L("外す")}</button></p> : null}
     <p className="text-xs text-slate-300">{kind === "review" ? L("下書きは7日間保存します。送信後は変更できません。") : L("購入前に下書きを7日間保存します。送信後は内容を変更できません。{v0}", { v0: L("18歳未満の方のパーソナル指導の相談は、保護者が支払います。") })}</p>
     {kind === "review" ? <ReviewPayNotice /> : null}
+    <ForeignCoachConsent coachName={coachName ?? L("名前なし")} countryCode={coachCountry} kind="consultation" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} />
     {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-    <Button type="button" disabled={pending || !body.trim() && !file && !videoID || (needsDeclaration && !declared)} onClick={() => void submit()}>{pending ? L("保存・送信中…") : L("質問する（{v0}）", { v0: consultationPrice(kind, "requester", price) })}</Button>
+    <Button type="button" disabled={pending || !body.trim() && !file && !videoID || (needsDeclaration && !declared) || (needsForeignConsent && !foreignConsent)} onClick={() => void submit()}>{pending ? L("保存・送信中…") : L("質問する（{v0}）", { v0: consultationPrice(kind, "requester", price) })}</Button>
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
   </div>;
 }

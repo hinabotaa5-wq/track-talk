@@ -392,8 +392,20 @@ func (s *Server) sendCoachingMessage(w http.ResponseWriter, r *http.Request, ct 
 				m.ReviewSubmissionID = req.ReviewSubmissionID
 			}
 		}
-		if err != nil || role != "requester" || videoID == nil || !ct.StartOnFirstVideo {
+		if err != nil {
 			return err
+		}
+		// 選手発チャットは契約申込時の同意の範囲内。最終提供だけ進める（本体 #1557。
+		// 国内コーチでは記録が無いので何もしない）。
+		if role == "requester" {
+			if err := q.TouchForeignProvision(r.Context(), db.TouchForeignProvisionParams{
+				RefType: "contract", RefID: ct.ID, CoachID: ct.CoachID, DataItems: []string{"chat_messages"},
+			}); err != nil {
+				return err
+			}
+		}
+		if role != "requester" || videoID == nil || !ct.StartOnFirstVideo {
+			return nil
 		}
 		// 最初の動画から数えるプランは、利用者の最初の動画が届いた時から期間を数え直す。
 		return q.StartCoachingClock(r.Context(), ct.ID)

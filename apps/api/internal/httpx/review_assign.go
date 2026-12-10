@@ -64,11 +64,39 @@ func (s *Server) assignReview(ctx context.Context, q *db.Queries, rr db.ReviewRe
 			return rr, nil
 		}
 	}
+	// 海外コーチへは、その申込×そのコーチの特定同意の記録があるときだけ割り当てる（本体 #1557）。
+	// 同意が無い・対象外の国・（フラグ有効時に）身元未登録の場合は割り当てず、依頼は未割当のまま
+	// 既存の期限切れ・返金等の流れに委ねる。同意していない海外コーチへ読み替えて割り当てない。
+	coachProfile, err := q.GetCoachProfile(ctx, coachID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return rr, nil
+	}
+	if err != nil {
+		return rr, err
+	}
+	if isForeignCoach(coachProfile.CountryCode) {
+		if !s.foreignCoachGateAllows(ctx, coachID, coachProfile.CountryCode) {
+			return rr, nil
+		}
+		consented, err := hasForeignProvisionConsent(ctx, q, "review", rr.ID, coachID)
+		if err != nil {
+			return rr, err
+		}
+		if !consented {
+			return rr, nil
+		}
+	}
 	assigned, err := q.AssignReviewRequest(ctx, db.AssignReviewRequestParams{ID: rr.ID, CoachID: coachID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return rr, nil
 	}
 	if err != nil {
+		return rr, err
+	}
+	// コーチが見られるようになった時刻を提供開始として記録する（国内コーチでは記録が無いので何もしない）。
+	if err := q.MarkForeignProvisionProvided(ctx, db.MarkForeignProvisionProvidedParams{
+		RefType: "review", RefID: rr.ID, CoachID: coachID,
+	}); err != nil {
 		return rr, err
 	}
 	terms, err := s.reviewWorkOrderTerms(ctx, q, assigned, rr.CreatedAt)

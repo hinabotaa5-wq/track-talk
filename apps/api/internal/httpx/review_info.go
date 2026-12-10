@@ -262,6 +262,15 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// 補足（再提出）は元の申込の同意の範囲内。最終提供だけ進める（本体 #1557）。
+	if updated.CoachID != nil {
+		if err := q.TouchForeignProvision(r.Context(), db.TouchForeignProvisionParams{
+			RefType: "review", RefID: rr.ID, CoachID: *updated.CoachID, DataItems: []string{"supplement_text"},
+		}); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return

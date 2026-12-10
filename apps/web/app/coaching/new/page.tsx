@@ -8,6 +8,8 @@ import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
+import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
+import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { TicketBalance } from "@/components/ticket-balance";
 import { ArrowRight } from "lucide-react";
@@ -120,6 +122,8 @@ function StandardRequestPage() {
   // 18歳未満の購入のたびの宣言。毎回チェックなしから始める。
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
+  // 海外コーチ指名の特定同意（本体 #1557）。コーチを変えたらチェックは外す。
+  const [foreignConsent, setForeignConsent] = useState(false);
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const [estimate, setEstimate] = useState<ReviewEstimate | null>(null);
@@ -414,6 +418,10 @@ function StandardRequestPage() {
       setError(L("購入前の注意事項を確認して、チェックを入れてください。"));
       return false;
     }
+    if (isForeignCoach(coach.country_code) && !foreignConsent) {
+      setError(L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。"));
+      return false;
+    }
     setError("");
     return true;
   }
@@ -442,7 +450,7 @@ function StandardRequestPage() {
         token,
         body: JSON.stringify({ tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
           method: method === "coupon" ? "card" : method, use_tickets: method === "tickets", use_coupon: method === "coupon", ticket_kind: chosenKind ?? undefined,
-          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration) }),
+          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent) }),
       });
       if (created.checkout_url) {
         window.location.assign(created.checkout_url);
@@ -694,8 +702,9 @@ function StandardRequestPage() {
             </p>
           ) : null}
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
+          {coach ? <ForeignCoachConsent coachName={coach.nickname ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
           {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-          <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared)}>
+          <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
             {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}
           </Button>
           {!pending && estimate && !coach ? (

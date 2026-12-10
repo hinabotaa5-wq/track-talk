@@ -19,7 +19,7 @@ it("T4: 7日での削除は回答に付けた見本動画で、コーチのペ�
 
 it("T6: 最終更新日は同意版の日付（本体 #1489、M-027：版 privacy-2026-12-08 に表示日を合わせる。版は上げない）", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-08");
-  expect(html).toContain("最終更新日: 2026年12月8日");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-10");
+  expect(html).toContain("最終更新日: 2026年12月10日");
   expect(html).not.toContain("2026年12月7日");
 });

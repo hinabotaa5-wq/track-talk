@@ -30,7 +30,19 @@ func (s *Server) reviewNominees(ctx context.Context, q *db.Queries, requester uu
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return featured.hidden(c.ProfileID) }), nil
+	rows = slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return featured.hidden(c.ProfileID) })
+	// 住所必須の身元登録ガード（法務確認待ち、既定 OFF）が立っている間は、身元未登録・
+	// 保管庫無応答の海外コーチを指名候補から外す。国内コーチは止めない（本体 #1557）。
+	if s.cfg.ForeignCoachIdentityGateRequired {
+		kept := rows[:0]
+		for _, c := range rows {
+			if s.foreignCoachGateAllows(ctx, c.ProfileID, c.CountryCode) {
+				kept = append(kept, c)
+			}
+		}
+		rows = kept
+	}
+	return rows, nil
 }
 
 // listReviewNominees は、申込フォームで選べるコーチ。
@@ -80,7 +92,7 @@ func (s *Server) listReviewNominees(w http.ResponseWriter, r *http.Request) {
 		// 選ぶ材料は種目・経験年数・記録・紹介文だけ。添削の件数・評価・売上などの人気の指標は出さない。
 		out = append(out, map[string]any{"id": c.ProfileID, "nickname": c.Nickname, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
 			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements,
-			"price_yen": prices[c.ProfileID].Standard, "offer_items": offers[c.ProfileID].Items})
+			"price_yen": prices[c.ProfileID].Standard, "offer_items": offers[c.ProfileID].Items, "country_code": c.CountryCode})
 	}
 	JSON(w, http.StatusOK, map[string]any{"coaches": out, "price_yen": reviewPriceYen})
 }
