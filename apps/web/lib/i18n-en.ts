@@ -1024,6 +1024,7 @@ export const en: Readonly<Record<string, string>> = {
   "前の月までの報酬を送金する": "Pay out earnings up to last month",
   "送金できませんでした": "Couldn't pay out",
   "毎月1日から14日のあいだに押してください。コーチの銀行口座への入金は毎月15日です。前の月までの分が3,000円に届かないコーチは翌月に1回だけ繰り越します（繰り越した翌月と、承認済みでなくなったコーチには、届かなくても送ります）。": "Press between the 1st and 14th of each month. Coaches receive deposits on the 15th. Coaches with less than ¥3,000 through last month are carried over once to the next month (after one carryover, or for coaches no longer approved, it's paid even if below the minimum).",
+  "前の月の末日までの仮払い・確定分を、翌月15日（日本時間）にまとめて送金します（合計3000円未満は翌月へ繰越）": "Provisional and finalized amounts through the end of the previous month are sent together on the 15th of the next month (Japan time) (if the total is under ¥3,000, it's carried over to the next month).",
   "口座: {v0} · まだ送金していない分: {v1}": "Account: {v0} · Not yet paid out: {v1}",
   "送金の記録": "Payout history",
   "まだありません": "None yet",
