@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import {
   coachPriceMinYen,
+  coachPricePlanDescriptions,
   coachPricePlanLabels,
   convertPriceToYen,
   currencyForCountry,
@@ -95,7 +96,7 @@ export default function CoachPricePage() {
       {data ? (
         <>
           <p className="text-sm leading-relaxed text-slate-200">
-            {L("プランごとに1回あたりの価格を申請できます（{v0}以上）。運営が承認したあと、承認の時点で対応中だった依頼がすべて終わってから新しい価格に切り替わります。進行中の依頼は申し込まれたときの価格のままです。", { v0: formatYen(data.min_price_yen ?? coachPriceMinYen) })}
+            {L("プランごとに価格を申請できます（{v0}以上）。運営が承認したあと、承認の時点で対応中だった依頼がすべて終わってから新しい価格に切り替わります。進行中の依頼は申し込まれたときの価格のままです。", { v0: formatYen(data.min_price_yen ?? coachPriceMinYen) })}
           </p>
           {data.plans.map((plan) => (
             <PlanPrice key={plan.plan} state={plan} token={token} initialCurrency={initialCurrency ?? "JPY"} onChange={(d) => setLoaded({ key: userKey, data: d })} />
@@ -116,6 +117,7 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
   const [message, setMessage] = useState("");
   const { pending, acquire, release } = useActionLock();
   const label = coachPricePlanLabels[state.plan];
+  const description = coachPricePlanDescriptions[state.plan];
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -157,6 +159,7 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
   return (
     <section aria-label={label} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3">
       <h2 className="font-semibold text-white">{label}</h2>
+      <p className="text-sm leading-relaxed text-slate-200">{description}</p>
       <dl className="space-y-1 text-sm">
         <div className="flex justify-between gap-3">
           <dt className="text-slate-300">{L("いまの価格")}</dt>
