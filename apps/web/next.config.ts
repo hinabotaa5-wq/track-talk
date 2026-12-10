@@ -83,6 +83,15 @@ const nextConfig: NextConfig = {
         source: "/prefectures/:code",
         headers: [{ key: "Netlify-CDN-Cache-Control", value: "public, durable, max-age=300, stale-while-revalidate=3600" }],
       },
+      // ファイル名にフィンガープリントがないため、差し替えが伝わる上限を設けてキャッシュする（#1519）。
+      {
+        source: "/icons/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
+      },
+      {
+        source: "/manifest.webmanifest",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
+      },
     ];
   },
   async redirects() {

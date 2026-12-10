@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { publicCspSource } from "./lib/csp";
 import nextConfig, { contentSecurityPolicy } from "./next.config";
 import { config as proxyConfig } from "./proxy";
+import manifest from "./app/manifest";
 
 function connectSrc(policy: string): string {
   const directive = policy
@@ -60,6 +61,21 @@ describe("headers", () => {
     for (const header of coaching[0].headers.filter((h) => h.key.toLowerCase() === "netlify-vary")) {
       expect(header.value).not.toMatch(/cookie/i);
       expect(header.value).not.toMatch(/query/i);
+    }
+  });
+
+  it("PWA のアイコンと manifest は指定期間ブラウザにキャッシュさせる（#1519）", async () => {
+    const entries = await nextConfig.headers!();
+    for (const [source, value] of [
+      ["/icons/:path*", "public, max-age=604800, stale-while-revalidate=86400"],
+      ["/manifest.webmanifest", "public, max-age=86400, stale-while-revalidate=604800"],
+    ]) {
+      const matched = entries.filter((entry) => entry.source === source);
+      expect(matched).toHaveLength(1);
+      expect(matched[0].headers).toContainEqual({
+        key: "Cache-Control",
+        value,
+      });
     }
   });
 
@@ -174,5 +190,16 @@ describe("nonce 対象ページの動的描画（#1466）", () => {
   it("範囲内のページはすべて force-dynamic", () => {
     const missing = covered.filter((page) => !isDynamic(page)).map(routeOf);
     expect(missing).toEqual([]);
+  });
+});
+
+describe("PWA アイコンの先読み（#1519）", () => {
+  it("ルートレイアウトが manifest のアイコンをすべて preload する", () => {
+    const layout = readFileSync(join(__dirname, "app/layout.tsx"), "utf8");
+    const srcs = [...new Set((manifest().icons ?? []).map((icon) => icon.src))];
+    expect(srcs).toEqual(["/icons/tracktalk-192.png", "/icons/tracktalk-512.png"]);
+    for (const src of srcs) {
+      expect(layout).toContain(`preload("${src}", { as: "image" })`);
+    }
   });
 });
