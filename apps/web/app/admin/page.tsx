@@ -36,10 +36,10 @@ import type {
 } from "@/lib/types";
 import { inquiryCategoryLabels } from "@/lib/validators";
 import { L } from "@/lib/i18n";
-import { Bell, Box, ChevronRight, CreditCard, FileText, Flag, LayoutGrid, Mail, MessageCircle, PersonStanding, Trophy, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, Box, ChevronDown, ChevronRight, CreditCard, FileText, Flag, LayoutGrid, Mail, MessageCircle, PersonStanding, Trophy, UserRound, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 const reasonLabels: Record<AdminReport["reason"], string> = {
   spam: "スパム",
@@ -322,10 +322,13 @@ function DemoCodesAdmin({ token }: { token: string | null }) {
   );
 }
 
-// 試用期間: 各コーチの最初の20本の返答を運営が読み、問題があれば隠す。
+// 試用期間: 各コーチの最初の10本の返答を運営が読み、問題があれば隠す。
+// 一覧は増えるほど長くなるので、初期状態は閉じて見出しに件数だけ出す（本体 #1545）。
 function CoachProbationAdmin({ token }: { token: string | null }) {
   const [items, setItems] = useState<CoachProbationResponse[]>([]);
   const [message, setMessage] = useState("");
+  const [open, setOpen] = useState(false);
+  const panelID = useId();
 
   const load = useCallback(async () => {
     try {
@@ -354,57 +357,77 @@ function CoachProbationAdmin({ token }: { token: string | null }) {
 
   return (
     <section className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3">
-      <h2 className="text-sm font-semibold">試用期間の返答（各コーチの最初の20本）</h2>
+      <h2 className="text-sm font-semibold">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelID}
+          onClick={() => setOpen((current) => !current)}
+          className="flex w-full items-center justify-between gap-2 text-left"
+          data-testid="probation-toggle"
+        >
+          <span>試用期間の返答（各コーチの最初の10本）· {items.length}件</span>
+          <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      </h2>
+      {/* 取得失敗・非表示の結果は閉じていても見えるよう、開閉の外に置く。 */}
       {message ? <p className="text-sm text-slate-200">{message}</p> : null}
-      {items.length === 0 ? <p className="text-sm text-slate-300">まだありません</p> : null}
-      <ul className="space-y-3">
-        {items.map((r) => (
-          <li key={r.request_id} className="space-y-1 border-t border-white/10 pt-2 text-sm">
-            <p className="text-xs text-slate-300">
-              {r.coach_nickname ?? "名前なし"} · {r.nth}本目 · {coachTierLabels[r.tier]} · {coachEventLabels[r.event]} ·{" "}
-              {formatDateTime(r.created_at)}
-              {r.hidden_at ? " · 非表示済み" : ""}
-            </p>
-            {r.plan === "premium" ? (
-              <>
-                {/* プレミアムの返答は、グループごとの記入とまとめで出す（本体 #1288）。スタンダードの欄は null。 */}
-                {(r.sections ?? []).map((sec) => (
-                  <p key={sec.group_position} className="whitespace-pre-wrap">
-                    {sec.title}: {sec.body}
+      {/* 閉じている間は中身を描画しない。開いた後の表示内容は従来のまま。 */}
+      <div id={panelID} hidden={!open} className="space-y-2">
+        {open ? (
+          <>
+            {items.length === 0 ? <p className="text-sm text-slate-300">まだありません</p> : null}
+            <ul className="space-y-3">
+              {items.map((r) => (
+                <li key={r.request_id} className="space-y-1 border-t border-white/10 pt-2 text-sm">
+                  <p className="text-xs text-slate-300">
+                    {r.coach_nickname ?? "名前なし"} · {r.nth}本目 · {coachTierLabels[r.tier]} · {coachEventLabels[r.event]} ·{" "}
+                    {formatDateTime(r.created_at)}
+                    {r.hidden_at ? " · 非表示済み" : ""}
                   </p>
-                ))}
-                {r.summary ? <p className="whitespace-pre-wrap">まとめ: {r.summary}</p> : null}
-              </>
-            ) : (
-              <>
-                <p className="whitespace-pre-wrap">良い点: {r.good_point}</p>
-                {(r.fix_points ?? []).map((f, i) => (
-                  <p key={i} className="whitespace-pre-wrap">
-                    改善点{(r.fix_points ?? []).length > 1 ? i + 1 : ""}: {f}
-                  </p>
-                ))}
-                {/* 回答の型は本体 #1067 の4項目。キュー・成功の目安・次に撮る動画は 2026-11-25 の型（本体 #1013）の返答だけにあるので、値があるときだけ出す。 */}
-                {r.cue ? <p className="whitespace-pre-wrap">キュー: {r.cue}</p> : null}
-                <p className="whitespace-pre-wrap">おすすめのドリル: {r.drill}</p>
-                {r.success_criteria ? <p className="whitespace-pre-wrap">成功の目安: {r.success_criteria}</p> : null}
-                {r.next_video ? <p className="whitespace-pre-wrap">次に撮る動画: {r.next_video}</p> : null}
-                {/* 第4項目（hitokoto 列を流用）。審査で見えるように出す。無い返答は出さない。 */}
-                {r.hitokoto ? <p className="whitespace-pre-wrap">コーチなら明日から何をするか: {r.hitokoto}</p> : null}
-              </>
-            )}
-            {/* 追加項目（本体 #1086 補足 S8）。タイトル＋本文で出し、運営に見えない形にしない。 */}
-            {(r.offer_items ?? []).map((item, i) => (
-              <p key={`${i}-${item.title}`} className="whitespace-pre-wrap break-words" data-testid="probation-offer-item">{item.title}: {item.body}</p>
-            ))}
-            {r.clarification ? <p className="whitespace-pre-wrap">補足: {r.clarification}</p> : null}
-            {r.hidden_at ? null : (
-              <Button type="button" variant="danger" onClick={() => void hide(r.request_id)} className="px-3 py-1.5 text-xs">
-                非表示にする
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
+                  {r.plan === "premium" ? (
+                    <>
+                      {/* プレミアムの返答は、グループごとの記入とまとめで出す（本体 #1288）。スタンダードの欄は null。 */}
+                      {(r.sections ?? []).map((sec) => (
+                        <p key={sec.group_position} className="whitespace-pre-wrap">
+                          {sec.title}: {sec.body}
+                        </p>
+                      ))}
+                      {r.summary ? <p className="whitespace-pre-wrap">まとめ: {r.summary}</p> : null}
+                    </>
+                  ) : (
+                    <>
+                      <p className="whitespace-pre-wrap">良い点: {r.good_point}</p>
+                      {(r.fix_points ?? []).map((f, i) => (
+                        <p key={i} className="whitespace-pre-wrap">
+                          改善点{(r.fix_points ?? []).length > 1 ? i + 1 : ""}: {f}
+                        </p>
+                      ))}
+                      {/* 回答の型は本体 #1067 の4項目。キュー・成功の目安・次に撮る動画は 2026-11-25 の型（本体 #1013）の返答だけにあるので、値があるときだけ出す。 */}
+                      {r.cue ? <p className="whitespace-pre-wrap">キュー: {r.cue}</p> : null}
+                      <p className="whitespace-pre-wrap">おすすめのドリル: {r.drill}</p>
+                      {r.success_criteria ? <p className="whitespace-pre-wrap">成功の目安: {r.success_criteria}</p> : null}
+                      {r.next_video ? <p className="whitespace-pre-wrap">次に撮る動画: {r.next_video}</p> : null}
+                      {/* 第4項目（hitokoto 列を流用）。審査で見えるように出す。無い返答は出さない。 */}
+                      {r.hitokoto ? <p className="whitespace-pre-wrap">コーチなら明日から何をするか: {r.hitokoto}</p> : null}
+                    </>
+                  )}
+                  {/* 追加項目（本体 #1086 補足 S8）。タイトル＋本文で出し、運営に見えない形にしない。 */}
+                  {(r.offer_items ?? []).map((item, i) => (
+                    <p key={`${i}-${item.title}`} className="whitespace-pre-wrap break-words" data-testid="probation-offer-item">{item.title}: {item.body}</p>
+                  ))}
+                  {r.clarification ? <p className="whitespace-pre-wrap">補足: {r.clarification}</p> : null}
+                  {r.hidden_at ? null : (
+                    <Button type="button" variant="danger" onClick={() => void hide(r.request_id)} className="px-3 py-1.5 text-xs">
+                      非表示にする
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -628,7 +628,7 @@ func (s *Server) hideReviewResponse(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// listCoachProbation は、各コーチの最初の20本の返答（試用期間）を運営に見せる。
+// listCoachProbation は、各コーチの最初の10本の返答（試用期間）を運営に見せる。
 func (s *Server) listCoachProbation(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
