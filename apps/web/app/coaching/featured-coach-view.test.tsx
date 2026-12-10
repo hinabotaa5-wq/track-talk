@@ -226,6 +226,19 @@ it("見出し文は枠なしで「フォームや練習内容を／診断して�
   for (const n of stepNumbers) expect(n.className.split(/\s+/)).toContain("text-base");
 });
 
+it("ルートに -mt-2 を足し、紹介バナーから下全部を 8px 上げる（要素同士の間隔は不変）（本体 #1506 T1）", async () => {
+  await render();
+  const row = lead()?.parentElement;
+  const root = row?.parentElement;
+  const rootClasses = root?.className.split(/\s+/) ?? [];
+  expect(rootClasses).toEqual(expect.arrayContaining(["mx-auto", "-mt-2", "max-w-md", "space-y-6", "pb-32"]));
+  // 最初の子は紹介バナーのまま、次が見出し行。
+  expect(root?.firstElementChild?.matches('a[href="/referral"]')).toBe(true);
+  expect(root?.children[1]).toBe(row);
+  // 見出し行は現行形（-mt-2 でバナー→見出し 16px）のまま。
+  expect(row?.className).toBe("flex items-center justify-evenly gap-2 -mt-2");
+});
+
 it("写真が未登録でも、プロフィールの左に頭文字の丸アバターを出す", async () => {
   apiFetch.mockImplementation(async () => ({ ...coach, photo_url: "" }));
   await render();

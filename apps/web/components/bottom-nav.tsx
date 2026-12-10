@@ -202,7 +202,11 @@ export function BottomNav() {
       <div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />
       <nav
         className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-500/25 bg-surface/90 backdrop-blur-md md:hidden [body[data-comment-typing]_&]:hidden"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        // タブの内容は、セーフエリアの下余白から最大6pxを上へ回して 6px 下げる。合計高さは変えない（2026-12-10 運営者指示）（本体 #1506）。
+        style={{
+          paddingTop: "min(6px, env(safe-area-inset-bottom))",
+          paddingBottom: "calc(env(safe-area-inset-bottom) - min(6px, env(safe-area-inset-bottom)))",
+        }}
         aria-label={t(locale, "nav.main")}
         data-main-nav=""
       >

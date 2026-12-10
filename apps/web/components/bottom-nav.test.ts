@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { activeMainTab, headerBackFallback, isCoachChildPage, hasBackOnlyHeader, hidesHeader, mainTabs, mainTabHref, showsBackButton, showsHeaderAccountActions } from "./bottom-nav";
 
@@ -128,4 +130,18 @@ it("選手ページ（/player）は戻るだけのヘッダーで、履歴がな
   expect(headerBackFallback("/coach")).toBe("/coaching");
   expect(activeMainTab("/player")).toBe("coaching");
   for (const path of ["/", "/coaching", "/competitions", "/memo", "/injury"]) expect(showsBackButton(path), path).toBe(false);
+});
+
+describe("下部タブの位置（本体 #1506）", () => {
+  const source = readFileSync(path.resolve(process.cwd(), "components/bottom-nav.tsx"), "utf8");
+  it("セーフエリアの下余白から最大6pxを上へ回し、タブの内容を 6px 下げる（T3）", () => {
+    expect(source).toContain('paddingTop: "min(6px, env(safe-area-inset-bottom))"');
+    expect(source).toContain('paddingBottom: "calc(env(safe-area-inset-bottom) - min(6px, env(safe-area-inset-bottom)))"');
+    expect(source).not.toContain('style={{ paddingBottom: "env(safe-area-inset-bottom)" }}');
+  });
+  it("合計高さの前提（スペーサー・ul・リンクの h-14）は変えない（T4）", () => {
+    expect(source).toContain('<div className="h-[calc(3.5rem+env(safe-area-inset-bottom))] md:hidden [body[data-comment-typing]_&]:hidden" aria-hidden />');
+    expect(source).toContain('<ul className="mx-auto grid h-14 max-w-5xl grid-cols-4">');
+    expect(source).toContain("flex h-14 min-h-11 flex-col items-center justify-center gap-0.5 text-xs");
+  });
 });

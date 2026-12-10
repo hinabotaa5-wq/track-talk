@@ -187,3 +187,13 @@ it("バナー・説明ページ・紹介カードは同じ ¥2,000 クーポン�
     expect(source).not.toMatch(/L\("[^"]*無料チケット/);
   }
 });
+
+it("特集ページ以外の上余白は変えない：layout の main は py-6、一覧 CoachesView のルートに -mt-2 は付けない（本体 #1506 T2）", () => {
+  const layout = readFileSync(path.resolve(process.cwd(), "app/layout.tsx"), "utf8");
+  const main = layout.match(/<main className="([^"]*)"/)?.[1] ?? "";
+  expect(main.split(/\s+/)).toContain("py-6");
+  const view = readFileSync(path.resolve(process.cwd(), "app/coaches/page-view.tsx"), "utf8");
+  const root = view.match(/<div className="(mx-auto max-w-md space-y-6[^"]*)"/)?.[1] ?? "";
+  expect(root).not.toBe("");
+  expect(root.split(/\s+/)).not.toContain("-mt-2");
+});
