@@ -2153,6 +2153,47 @@ it("#1413 T11：写真が1枚だけなら前後ボタンを出さず、カウン
   expect([...(lightbox()?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"))).toEqual(["閉じる"]);
 });
 
+it("#1513 V1・V2・V3：カウンタは text-2xl で大きく、前後ボタンは hidden md:flex でPC表示だけになり、クリック移動は従来どおり", async () => {
+  withGallery({ proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2)] });
+  await render();
+  await act(async () => (strip()?.querySelector("button") as HTMLButtonElement).click());
+  await frames();
+  const counter = document.body.querySelector('[data-testid="coach-photo-lightbox-counter"]');
+  expect(lightboxCounter()).toBe("1/3");
+  expect(cls(counter)).toEqual(expect.arrayContaining(["text-2xl", "font-semibold", "tabular-nums"]));
+  expect(cls(counter)).not.toContain("text-base");
+  const btn = (label: string) => lightbox()?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
+  const prev = btn("前の画像");
+  const next = btn("次の画像");
+  expect(prev).not.toBeNull();
+  expect(next).not.toBeNull();
+  for (const b of [prev!, next!]) {
+    expect(cls(b)).toEqual(expect.arrayContaining(["hidden", "md:flex", "size-11", "rounded-full", "bg-black/50", "disabled:opacity-30"]));
+    expect(cls(b)).not.toContain("flex");
+  }
+  expect(prev!.disabled).toBe(true);
+  expect(next!.disabled).toBe(false);
+  await act(async () => next!.click());
+  expect(lightboxCounter()).toBe("2/3");
+  await act(async () => next!.click());
+  expect(lightboxCounter()).toBe("3/3");
+  expect(next!.disabled).toBe(true);
+  await act(async () => prev!.click());
+  expect(lightboxCounter()).toBe("2/3");
+});
+
+it("#1513 V4：写真が1枚だけなら前後ボタンは無く、カウンタは 1/1 で text-2xl", async () => {
+  withGallery({ proof_image_url: proofImage });
+  await render();
+  await act(async () => (strip()?.querySelector("button") as HTMLButtonElement).click());
+  expect(lightboxCounter()).toBe("1/1");
+  const labels = [...(lightbox()?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label"));
+  expect(labels).toEqual(["閉じる"]);
+  const counter = document.body.querySelector('[data-testid="coach-photo-lightbox-counter"]');
+  expect(cls(counter)).toContain("text-2xl");
+  expect(cls(counter)).not.toContain("text-base");
+});
+
 it("本体 #1491 T1：pinchViewAt は中点の下の点を留める x/y を返し、中心でつまむと x/y を変えない", () => {
   expect(pinchViewAt({ scale: 1, x: 0, y: 0 }, { x: 0, y: 0 }, 3)).toEqual({ scale: 3, x: 0, y: 0 });
   expect(pinchViewAt({ scale: 1, x: 0, y: 0 }, { x: 40, y: -20 }, 2)).toEqual({ scale: 2, x: -40, y: 20 });

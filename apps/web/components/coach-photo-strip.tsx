@@ -11,9 +11,9 @@ import { createPortal } from "react-dom";
 // - サムネイルは高さ80px固定・縦横比のまま・角丸。1行だけで折り返さず、はみ出す分は列の中だけで横にスクロールする
 //   （ページ全体は横スクロールしない。スクロールバーは特集の横スライドと同じく隠す）。
 // - タップで拡大表示（ビューポート全体を覆う暗い背景）。画像は画面いっぱいには広げず、上下に帯状の余白を残して
-//   その間に contain で中央に収める（補足5）。上部に「○/総数」のカウンタを出し、画像の移動に追従させる（補足5）。
+//   その間に contain で中央に収める（補足5）。上部に「○/総数」のカウンタ（24px、本体 #1513）を出し、画像の移動に追従させる（補足5）。
 //   開く・前後の画像へ移る・閉じるのどれも瞬時に切り替えず、CSS トランジションで滑らかに遷移させる（目安 200〜350ms）。
-//   横スワイプは指に追従し、離した位置で前後の画像へスライドする。前後ボタン・←→キーでも移れる。
+//   横スワイプは指に追従し、離した位置で前後の画像へスライドする。前後ボタン（PC表示＝幅768px以上のときだけ出す、本体 #1513）・←→キーでも移れる。
 //   閉じるボタン・背景のタップ・Esc で閉じる。1倍のときは下スワイプでも閉じる（本体 #1502）：縦が支配的な下向きの
 //   ドラッグで写真が指に追従し、離した位置で下へ80px以上なら閉じ、未満なら元の位置へ戻る（速度判定はしない）。
 //   拡大中・上スワイプ・2本目の指・touchcancel では閉じない。新しい依存は足さない（zoomable-image.tsx と同じく自前の overlay）。
@@ -273,7 +273,7 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
             aria-label={L("前の画像")}
             onClick={() => go(index - 1)}
             disabled={index === 0}
-            className="absolute left-2 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-pure-white disabled:opacity-30"
+            className="absolute left-2 top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-pure-white disabled:opacity-30 md:flex"
           >
             <ChevronLeft className="size-6" aria-hidden />
           </button>
@@ -282,14 +282,14 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
             aria-label={L("次の画像")}
             onClick={() => go(index + 1)}
             disabled={index === photos.length - 1}
-            className="absolute right-2 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-pure-white disabled:opacity-30"
+            className="absolute right-2 top-1/2 hidden size-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-pure-white disabled:opacity-30 md:flex"
           >
             <ChevronRight className="size-6" aria-hidden />
           </button>
         </>
       ) : null}
       {/* 上部のカウンタ「○/総数」（補足5）。総数は証拠画像＋選択写真の実枚数。 */}
-      <p data-testid="coach-photo-lightbox-counter" className="pointer-events-none absolute inset-x-0 top-[calc(1.5rem+env(safe-area-inset-top))] text-center text-base font-semibold tabular-nums text-pure-white" aria-live="polite">
+      <p data-testid="coach-photo-lightbox-counter" className="pointer-events-none absolute inset-x-0 top-[calc(1.5rem+env(safe-area-inset-top))] text-center text-2xl font-semibold tabular-nums text-pure-white" aria-live="polite">
         {index + 1}/{photos.length}
       </p>
     </div>
