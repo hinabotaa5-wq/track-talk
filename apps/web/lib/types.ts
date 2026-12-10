@@ -698,7 +698,7 @@ export type PublicCoachingPlan = {
   // false のあいだは支払いなしのデモ版。
   payments: boolean;
   plan: CoachingPlan;
-  coach: { id: string; nickname: string | null; nickname_en?: string | null; photo_url: string; tier: CoachTier; events: CoachEvent[] };
+  coach: { id: string; nickname: string | null; nickname_en?: string | null; photo_url: string; tier: CoachTier; events: CoachEvent[]; country_code?: string };
   commerce?: PublicCommerce;
 };
 
@@ -786,6 +786,8 @@ export type ReviewCoachOption = {
   premium_price_yen?: number;
   // スタンダードの指名候補にだけ入る、このコーチのいま有効な追加項目のタイトル（本体 #1086）。申込確認の「得られるもの」に使う。
   offer_items?: string[];
+  // コーチの所在国（本体 #1557。海外コーチの特定同意の表示に使う）。古い API では無い。
+  country_code?: string;
 };
 
 // プレミアム（本体 #1053 補足）。動画をテーマごとのグループに分けて送る。kind はテーマのテンプレ：レース全体／スタート／後半／練習／その他。

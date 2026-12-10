@@ -2,6 +2,26 @@
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // 海外コーチへの特定同意（本体 #1557）。
+  "海外のコーチへのデータの提供について": "Sharing your data with a coach overseas",
+  "米国": "the United States",
+  "英国": "the United Kingdom",
+  "担当コーチの{name}さんは{country}に住んでいます。申し込むと、次のデータをこのコーチへ渡します：{items}。": "Your coach, {name}, lives in {country}. When you apply, the following data will be shared with this coach: {items}.",
+  "動画、種目、相談内容・見てほしい点、PB、目標タイム、風速、体のコンディション（ケガ・体調に関する情報を含む場合があります）、意識していること、動画の中でどの選手か": "your video, event, what you want reviewed, personal best, goal time, wind speed, body condition (which may include information about injuries or health), what you are focusing on, and which athlete you are in the video",
+  "動画、種目、PB、目標タイム、グループのテーマと意識・目的、レースタイム、風速、体のコンディション（ケガ・体調に関する情報を含む場合があります）、練習の目的、動画の中でどの選手か": "your videos, event, personal best, goal time, group themes and focus/goals, race times, wind speed, body condition (which may include information about injuries or health), practice purpose, and which athlete you are in each video",
+  "ニックネーム、種目、目標、いまの記録、申込みのメッセージ、18歳未満かどうか、やりとりの文章と動画、大会名・日程・会場などの申込み項目": "your nickname, event, goal, current record, application message, whether you are under 18, messages and videos you exchange, and application details such as competition name, dates, and venue",
+  "質問の文章、動画、回答への確認の文章": "your question, video, and follow-up message about the answer",
+  "やりとりの翻訳のため、文章は米国の Anthropic（Claude API）を経由します。提供の記録（同意の内容、提供先のコーチと所在国、渡した項目、提供した日）は、最後の提供から3年間保存し、退会したあともその期間は保持します。": "Your messages pass through Anthropic (Claude API) in the United States for translation. We keep a record of this sharing (your consent, the coach and their country, the items shared, and the date) for three years after the last sharing, including after you delete your account.",
+  "米国の個人情報の制度については、": "For information about personal data protection in the United States, see ",
+  "英国は、日本の個人情報保護法と同等水準の保護がある国として定められています。": "The United Kingdom is designated as a country with a level of personal data protection equivalent to Japan's.",
+  "上記の内容を確認し、このコーチへ私のデータを渡すことに同意します": "I have read the above and agree to share my data with this coach.",
+  "海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。": "Your consent is required to share your data with a coach overseas. Please read the explanation and tick the box.",
+  "海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください": "Your consent is required to share your data with a coach overseas. Please read the explanation and tick the box.",
+  "この国のコーチの受付はまだ始められません。運営へお問い合わせください": "Coaches in this country cannot start accepting requests yet. Please contact the operator.",
+  "このコーチへの追加相談は現在受け付けていません": "Additional consultations with this coach are not currently available.",
+  "IDの形式が正しくありません": "The ID format is incorrect.",
+  "user_id か coach_id のどちらかで絞り込んでください": "Please filter by user_id or coach_id.",
+
   // コーチのログイン確認コード（本体 #1505）。
   "コーチの確認コードを入力してください": "Please enter your coach sign-in code",
   "コードが違うか、有効期限が切れています": "The code is incorrect or has expired",

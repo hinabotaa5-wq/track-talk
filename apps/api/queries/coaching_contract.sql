@@ -6,6 +6,7 @@ SELECT
     c.photo_public_id AS coach_photo_public_id,
     c.tier AS coach_tier,
     c.events AS coach_events,
+    c.country_code AS coach_country_code,
     (SELECT count(*) FROM coaching_contracts ct WHERE ct.plan_id = pl.id AND ct.status IN ('accepted', 'active', 'suspended'))::int AS active_count
 FROM coaching_plans pl
 JOIN coach_profiles c ON c.profile_id = pl.coach_id

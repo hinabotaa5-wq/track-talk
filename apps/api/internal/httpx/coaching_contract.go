@@ -88,12 +88,13 @@ func (s *Server) getPublicCoachingPlan(w http.ResponseWriter, r *http.Request) {
 		"payments": s.stripe.Configured(),
 		"plan":     plan,
 		"coach": map[string]any{
-			"id":          p.CoachID,
-			"nickname":    p.CoachNickname,
-			"nickname_en": s.coachNicknameEnFor(r.Context(), p.CoachID),
-			"photo_url":   s.coachPhotoURL(p.CoachPhotoPublicID),
-			"tier":        p.CoachTier,
-			"events":      p.CoachEvents,
+			"id":           p.CoachID,
+			"nickname":     p.CoachNickname,
+			"nickname_en":  s.coachNicknameEnFor(r.Context(), p.CoachID),
+			"photo_url":    s.coachPhotoURL(p.CoachPhotoPublicID),
+			"tier":         p.CoachTier,
+			"events":       p.CoachEvents,
+			"country_code": p.CoachCountryCode,
 		},
 	})
 }
@@ -106,6 +107,8 @@ type coachingContractReq struct {
 	CurrentRecord  string    `json:"current_record"`
 	Message        string    `json:"message"`
 	contractConsentReq
+	// 海外コーチのプランのときの特定同意（foreign_provision.go、本体 #1557）。
+	foreignCoachConsentReq
 }
 
 func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) {
@@ -142,10 +145,17 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 		Error(w, http.StatusConflict, "commerce_unregistered", "このプランはいま申し込めません")
 		return
 	}
+	// 対象外の国のコーチへは新規提供しない（本体 #1557、fail closed）。
+	if isForeignCoach(plan.CoachCountryCode) && !foreignCoachCountrySupported(plan.CoachCountryCode) {
+		Error(w, http.StatusConflict, "coach_country_unsupported", "このプランはいま申し込めません")
+		return
+	}
 	req.Goal = strings.TrimSpace(req.Goal)
 	req.CurrentRecord = strings.TrimSpace(req.CurrentRecord)
 	req.Message = strings.TrimSpace(req.Message)
 	fields := req.fields()
+	// 海外コーチのプランでは担当コーチを特定した同意が必須（本体 #1557）。
+	validateForeignCoachConsent(fields, plan.CoachCountryCode, req.foreignCoachConsentReq)
 	preferredDates := make([]time.Time, 0, len(req.PreferredDates))
 	today := availabilityToday(time.Now())
 	seenDates := map[string]bool{}
@@ -270,8 +280,18 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 				return err
 			}
 		}
-		return q.InsertContractConsent(r.Context(), db.InsertContractConsentParams{
+		if err := q.InsertContractConsent(r.Context(), db.InsertContractConsentParams{
 			ContractID: ct.ID, Party: "requester", ProfileID: &me.ID, Version: contractConsentVersion,
+		}); err != nil {
+			return err
+		}
+		// 契約作成時点でコーチが申込内容を見られるため、同意記録と提供開始を同じ
+		// トランザクションで記録する（国内コーチでは何もしない。本体 #1557）。
+		if err := recordForeignProvisionConsent(r.Context(), q, me.ID, me.ID, plan.CoachID, plan.CoachNickname, plan.CoachCountryCode, "contract", ct.ID, foreignProvisionContractItems); err != nil {
+			return err
+		}
+		return q.MarkForeignProvisionProvided(r.Context(), db.MarkForeignProvisionProvidedParams{
+			RefType: "contract", RefID: ct.ID, CoachID: plan.CoachID,
 		})
 	})
 	if errors.Is(err, errPreferredDates) {

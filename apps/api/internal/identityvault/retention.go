@@ -104,6 +104,15 @@ func (s *Service) cleanupCoach(ctx context.Context, coach uuid.UUID, cutoff time
 			last_transaction_at=GREATEST(last_transaction_at,$3::timestamptz) WHERE coach_id=$1`, coach, ended, latest); err != nil {
 			return err
 		}
+		// 海外コーチへの提供記録（29条記録）が未期限切れで残っている間は、第三者の氏名・住所を
+		// 消さない（現行5年保持との遅い方。本体 #1557）。主DBが読めないときは消さない（fail closed）。
+		var provisionActive bool
+		if err := s.main.QueryRow(ctx, "SELECT identity_boundary.foreign_provision_active($1)", coach).Scan(&provisionActive); err != nil {
+			return err
+		}
+		if provisionActive {
+			return nil
+		}
 		_, err = tx.Exec(ctx, "DELETE FROM identity_vault.identities WHERE coach_id=$1 AND GREATEST(ended_at,last_transaction_at)<$2", coach, cutoff)
 		return err
 	})

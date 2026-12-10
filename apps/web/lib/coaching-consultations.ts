@@ -21,6 +21,9 @@ export type ConsultationRoom = {
   price_yen: number; can_purchase: boolean; block_reason: string; requires_video: boolean;
   // 依頼した本人が18歳未満か（購入のたびの宣言を出すかどうか）。
   minor?: boolean;
+  // 担当コーチの表示名と所在国（本体 #1557。海外コーチの特定同意の表示に使う）。
+  coach_display_name?: string;
+  coach_country_code?: string;
 };
 export const consultationStatus: Record<Consultation["status"], string> = {
   get draft() { return L("下書き"); }, get awaiting_payment() { return L("お支払い待ち"); }, get offered() { return L("コーチの受諾待ち"); }, get in_review() { return L("回答待ち"); }, get answered() { return L("回答済み"); }, get declined() { return L("辞退されました"); }, get expired() { return L("期限切れ"); }, get cancelled() { return L("取り下げ済み"); },

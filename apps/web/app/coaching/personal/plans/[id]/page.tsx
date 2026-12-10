@@ -7,6 +7,8 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { CoachAvatar } from "@/components/coach-photo";
 import { ContractConsentChecks, noConsents, type ContractConsents } from "@/components/coaching-contracts";
+import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
+import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { PlanIncludesList, TrialBadge } from "@/components/coaching-plans";
 import { SellerNote } from "@/components/seller-note";
 import { CoachCommerceDisclosure } from "@/components/coach-commerce";
@@ -49,6 +51,7 @@ export default function ApplyCoachingPlanPage() {
   const [message, setMessage] = useState("");
   const guard = useSolicitationGuard();
   const [consents, setConsents] = useState<ContractConsents>(noConsents);
+  const [foreignConsent, setForeignConsent] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
@@ -98,7 +101,7 @@ export default function ApplyCoachingPlanPage() {
       const d = await apiFetch<{ contract: CoachingContract }>("/v1/coaching/contracts", {
         method: "POST",
         token,
-        body: JSON.stringify({ plan_id: id, event, goal, current_record: record, message, preferred_dates: [], ...consents }),
+        body: JSON.stringify({ plan_id: id, event, goal, current_record: record, message, preferred_dates: [], ...consents, ...foreignCoachConsentBody(isForeignCoach(data?.coach.country_code), foreignConsent) }),
       });
       router.push(`/coaching/personal/${d.contract.id}`);
     } catch (err) {
@@ -193,6 +196,8 @@ export default function ApplyCoachingPlanPage() {
             {fieldError("message")}
           </label>
           <ContractConsentChecks value={consents} onChange={setConsents} errors={fields} />
+          <ForeignCoachConsent coachName={displayName ?? L("名前なし")} countryCode={coach.country_code} kind="contract" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} />
+          {fieldError("foreign_coach_consent")}
           <p className="text-xs text-slate-300">
             {!data.payments
               ? L("コーチが48時間以内に引き受けると、その時から期間が始まります。デモ版なので支払いはありません。")
@@ -204,7 +209,7 @@ export default function ApplyCoachingPlanPage() {
           <Button
             type="submit"
             className="w-full"
-            disabled={pending || !event || !consents.agree_report || !consents.agree_detection}
+            disabled={pending || !event || !consents.agree_report || !consents.agree_detection || (isForeignCoach(coach.country_code) && !foreignConsent)}
           >{L("申し込む")}</Button>
         </form>
       )}

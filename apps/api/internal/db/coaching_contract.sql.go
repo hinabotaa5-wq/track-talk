@@ -1023,6 +1023,7 @@ SELECT
     c.photo_public_id AS coach_photo_public_id,
     c.tier AS coach_tier,
     c.events AS coach_events,
+    c.country_code AS coach_country_code,
     (SELECT count(*) FROM coaching_contracts ct WHERE ct.plan_id = pl.id AND ct.status IN ('accepted', 'active', 'suspended'))::int AS active_count
 FROM coaching_plans pl
 JOIN coach_profiles c ON c.profile_id = pl.coach_id
@@ -1074,6 +1075,7 @@ type GetPublicCoachingPlanRow struct {
 	CoachPhotoPublicID             *string    `json:"coach_photo_public_id"`
 	CoachTier                      string     `json:"coach_tier"`
 	CoachEvents                    []string   `json:"coach_events"`
+	CoachCountryCode               string     `json:"coach_country_code"`
 	ActiveCount                    int32      `json:"active_count"`
 }
 
@@ -1115,6 +1117,7 @@ func (q *Queries) GetPublicCoachingPlan(ctx context.Context, arg GetPublicCoachi
 		&i.CoachPhotoPublicID,
 		&i.CoachTier,
 		&i.CoachEvents,
+		&i.CoachCountryCode,
 		&i.ActiveCount,
 	)
 	return i, err

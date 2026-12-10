@@ -65,6 +65,7 @@ func TestIdentityIsolation(t *testing.T) {
 	execTest(t, main, "GRANT USAGE ON SCHEMA identity_boundary TO "+readerRole)
 	execTest(t, main, "GRANT SELECT ON identity_boundary.published_plans,identity_boundary.approved_coaches,identity_boundary.retention TO "+readerRole)
 	execTest(t, main, "GRANT EXECUTE ON FUNCTION identity_boundary.last_transaction(uuid) TO "+readerRole)
+	execTest(t, main, "GRANT EXECUTE ON FUNCTION identity_boundary.foreign_provision_active(uuid) TO "+readerRole)
 	// 終了記録の実行権限だけは、配備時に vault 用ロールへ個別に付与する想定で、
 	// 試験の読取ロールにも同じ付与を再現する（公開 API の実行ロールには付与しない）。
 	execTest(t, main, "GRANT EXECUTE ON FUNCTION identity_boundary.mark_retired(uuid) TO "+readerRole)

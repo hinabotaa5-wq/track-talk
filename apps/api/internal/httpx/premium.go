@@ -227,6 +227,13 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		FieldError(w, map[string]string{"requested_coach_id": "このコーチはいまプレミアムを受け付けていません。別のコーチを選んでください"})
 		return
 	}
+	// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
+	consentFields := map[string]string{}
+	validateForeignCoachConsent(consentFields, nominee.CountryCode, req.foreignCoachConsentReq)
+	if len(consentFields) > 0 {
+		FieldError(w, consentFields)
+		return
+	}
 	// クーポンは申込金額が下限以上のときだけ使える（スタンダードと同じ。本体 #1453）。
 	if useCoupon && !couponUsableFor(price) {
 		FieldError(w, map[string]string{"use_coupon": couponMinPriceMessage})
@@ -349,6 +356,11 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 				return
 			}
 		}
+	}
+	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
+	if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, nominee.Nickname, nominee.CountryCode, "review", rr.ID, foreignProvisionPremiumItems); err != nil {
+		MapDBError(w, err)
+		return
 	}
 	if useCoupon {
 		if err := reserveReviewCoupon(r.Context(), q, p.ID, req.CouponID, rr); err != nil {
@@ -500,7 +512,7 @@ func (s *Server) premiumNomineesJSON(ctx context.Context, rows []db.ListReviewNo
 			continue
 		}
 		out = append(out, map[string]any{"id": c.ProfileID, "nickname": c.Nickname, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
-			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price})
+			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price, "country_code": c.CountryCode})
 	}
 	return out, nil
 }

@@ -23,6 +23,8 @@ type storageCleanupResult struct {
 	GuardianRecord   int64 `json:"guardian_records_deleted"`
 	// 退会した未成年の、購入のたびの宣言の記録（保護者同意の記録と同じく、本人が23歳になる月の終わりまで）。
 	MinorDeclaration int64 `json:"minor_purchase_declarations_deleted"`
+	// 海外コーチへの提供記録のうち、最後の提供（未提供は同意）から3年を過ぎたもの（本体 #1557）。
+	ForeignProvision int64 `json:"foreign_provision_records_deleted"`
 	// 契約が消えたあとの取引条件の明示と精算記録（仮払い・確定・帰責判定）のうち、保存期限を過ぎたもの（本体 #981）。
 	SupportContractStatements  int64 `json:"support_contract_statements_deleted"`
 	SupportCoachSettlements    int64 `json:"support_coach_settlements_deleted"`
@@ -95,6 +97,10 @@ func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, e
 		return out, err
 	}
 	if out.DocumentConsents, err = s.q.DeleteExpiredDocumentConsents(ctx, now.AddDate(-documentConsentRetentionYears, 0, 0)); err != nil {
+		return out, err
+	}
+	// 提供記録は最後の提供から3年（未提供の同意行は同意から3年）を過ぎたら消す。ちょうど3年は残す。
+	if out.ForeignProvision, err = s.q.DeleteExpiredForeignProvisionRecords(ctx, now.AddDate(-3, 0, 0)); err != nil {
 		return out, err
 	}
 	// 取引条件の明示と精算記録は、契約が消えたものだけを、作成年の税務期限と契約終了＋7年の遅い方を過ぎてから消す。
