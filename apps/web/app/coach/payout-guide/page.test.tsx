@@ -19,7 +19,13 @@ it("そのまま入力できる形で業種・URL・商品説明を載せる", (
 it("完了確認と真っ白時の対処・単体URLでの案内を含む", () => {
   const html = renderToStaticMarkup(<CoachPayoutGuidePage />);
   expect(html).toContain("登録済み");
-  expect(html).toContain("アプリを完全に閉じて");
+  expect(html).toContain("戻った後に画面が真っ白になったら");
+  expect(html).toContain("コーチ画面が真っ白");
+  expect(html).toContain("少し待ってください");
+  expect(html).toContain("再読み込みしても「未登録」");
+  expect(html).not.toContain("フィードや大会の画面が真っ白");
+  expect(html).not.toContain("アプリを完全に閉じて");
+  expect(html).not.toContain("開き直しても「未登録」");
   expect(html).toContain('href="/coach"');
   expect(html).toContain('href="/contact"');
   expect(html).not.toMatch(/TODO|要確認|未確定/);
