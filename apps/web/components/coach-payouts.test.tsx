@@ -90,6 +90,9 @@ it.each([false, true])("shows Wise instead of Stripe for an overseas coach (stri
   const { text, buttons, hasGuide } = await renderEarnings(false, stripeLinked, "US");
   expect(text).toContain("● 受け取り方法: Wise（運営から送金）");
   expect(text).toContain("報酬は TrackTalk の運営が Wise で送金します。Stripe の口座登録は不要です。送金先の情報は運営から別途ご案内します。");
+  expect(text).toContain("確定した報酬は、返却した月の翌月15日と返却から30日目の早い方までに、運営が Wise で送金します。最低額や繰り越しはありません。");
+  expect(text).not.toContain("翌々月15日");
+  expect(text).not.toContain("月末で締め");
   expect(text).not.toContain("受け取り口座:");
   expect(text).not.toContain("翌月15日にStripeを通じて");
   expect(buttons).toEqual([]);

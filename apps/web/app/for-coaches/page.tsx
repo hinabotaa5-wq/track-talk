@@ -58,7 +58,7 @@ export default function ForCoachesPage() {
             For premium packages too, you set your own fee, confirmed with you before you start.
           </li>
           <li>
-            Paid monthly via <strong>Wise</strong>, in USD (in GBP if you are resident in the United Kingdom): month-end close, paid by the 15th of the following month. During the pilot we aim to send it around the 7th, but the 15th is the deadline that applies, as set out in the Terms of Engagement. There is no minimum payout — everything you earn is paid out each month, and we cover the Wise transfer fees.
+            Paid via <strong>Wise</strong>, in USD (in GBP if you are resident in the United Kingdom), no later than the earlier of the 15th of the month following completion and 30 days after you submit your response. There is no minimum payout and no carry-over — everything you earn is paid by its deadline, and we cover the Wise transfer fees. The exact deadline for each request is confirmed in its work order, as set out in the Terms of Engagement.
           </li>
         </ul>
       </Rule>
