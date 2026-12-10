@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
 import { Geist } from "next/font/google";
-import { preconnect } from "react-dom";
+import { preconnect, preload } from "react-dom";
 import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "@/components/auth-provider";
@@ -91,6 +91,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   preconnect("https://upload.wikimedia.org");
   preconnect("https://thumb.wikimedia.org");
+  // ホーム画面に追加するダイアログが使うアプリアイコンを先読みする。通常の画面表示では
+  // どこからも参照されないため、ダイアログを開いた瞬間に取りに行くと汎用の「T」アイコンが
+  // 先に出てしまう（#1519）。manifest の icons と同じ2点を温める。
+  preload("/icons/tracktalk-192.png", { as: "image" });
+  preload("/icons/tracktalk-512.png", { as: "image" });
 
   return (
     <html lang="ja" suppressHydrationWarning className={`${geistSans.variable} h-full antialiased`}>
