@@ -14,14 +14,6 @@ SELECT * FROM review_translations WHERE request_id = $1;
 -- name: ListCoachingMessageTranslations :many
 SELECT * FROM coaching_message_translations WHERE message_id = ANY(sqlc.arg(ids)::uuid[]);
 
--- name: UpsertTranslationItem :exec
--- 1項目の訳を保存する。原文が変わった・版が古い・訳が空だった場合は同じキーを上書きする。
-INSERT INTO coaching_translation_items (ref_type, ref_id, item_key, source_hash, translation, state, translation_version)
-VALUES (sqlc.arg(ref_type), sqlc.arg(ref_id), sqlc.arg(item_key), sqlc.arg(source_hash), sqlc.narg(translation), sqlc.arg(state), sqlc.arg(translation_version))
-ON CONFLICT (ref_type, ref_id, item_key) DO UPDATE
-SET source_hash = EXCLUDED.source_hash, translation = EXCLUDED.translation, state = EXCLUDED.state,
-    translation_version = EXCLUDED.translation_version, updated_at = now();
-
 -- name: ListEnCoachReviewRequests :many
 -- backfill の対象：担当コーチの locale が 'en' の添削依頼。
 SELECT r.* FROM review_requests r
