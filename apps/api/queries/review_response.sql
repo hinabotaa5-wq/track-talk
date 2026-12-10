@@ -113,7 +113,7 @@ SET hidden_at = COALESCE(hidden_at, now())
 WHERE request_id = $1;
 
 -- name: ListCoachProbation :many
--- 各コーチの最初の20本の返答。運営が読んで、問題がないかを確かめる（試用期間）。
+-- 各コーチの最初の10本の返答。運営が読んで、問題がないかを確かめる（試用期間）。
 SELECT
     rs.request_id,
     rs.coach_id,
@@ -141,7 +141,7 @@ FROM (
 JOIN review_responses rs ON rs.request_id = ranked.request_id
 JOIN review_requests r ON r.id = rs.request_id
 LEFT JOIN profiles p ON p.id = rs.coach_id
-WHERE ranked.n <= 20
+WHERE ranked.n <= 10
 ORDER BY rs.created_at DESC
 LIMIT 100;
 

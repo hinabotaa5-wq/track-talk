@@ -289,7 +289,7 @@ FROM (
 JOIN review_responses rs ON rs.request_id = ranked.request_id
 JOIN review_requests r ON r.id = rs.request_id
 LEFT JOIN profiles p ON p.id = rs.coach_id
-WHERE ranked.n <= 20
+WHERE ranked.n <= 10
 ORDER BY rs.created_at DESC
 LIMIT 100
 `
@@ -315,7 +315,7 @@ type ListCoachProbationRow struct {
 	HiddenAt        *time.Time `json:"hidden_at"`
 }
 
-// 各コーチの最初の20本の返答。運営が読んで、問題がないかを確かめる（試用期間）。
+// 各コーチの最初の10本の返答。運営が読んで、問題がないかを確かめる（試用期間）。
 func (q *Queries) ListCoachProbation(ctx context.Context) ([]ListCoachProbationRow, error) {
 	rows, err := q.db.Query(ctx, listCoachProbation)
 	if err != nil {

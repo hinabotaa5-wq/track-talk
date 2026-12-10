@@ -40,6 +40,16 @@ function calledPaths() {
   return mocks.api.mock.calls.map((call) => String(call[0]));
 }
 
+// 本体 #1545：試用期間の一覧は初期状態で閉じている。中身を確かめるテストは見出しのボタンで開いてから見る。
+function probationToggle() {
+  return container.querySelector<HTMLButtonElement>('[data-testid="probation-toggle"]')!;
+}
+async function toggleProbation() {
+  await act(async () => {
+    probationToggle().dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+}
+
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -224,6 +234,7 @@ it("W6: 試用期間の返答に改善点・おすすめのドリル・コーチ
     coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
   await act(async () => {});
+  await toggleProbation();
   const items = [...container.querySelectorAll("li")].filter((li) => li.textContent?.includes("審査コーチ"));
   expect(items).toHaveLength(3);
   const lines = (li: Element) => [...li.querySelectorAll("p.whitespace-pre-wrap")].map((p) => p.textContent);
@@ -260,6 +271,7 @@ it("W10: 試用期間の返答に追加項目のタイトルと本文が出る",
     coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
   await act(async () => {});
+  await toggleProbation();
   const item = [...container.querySelectorAll("li")].find((li) => li.textContent?.includes("審査コーチ"))!;
   const lines = [...item.querySelectorAll("p.whitespace-pre-wrap")].map((p) => p.textContent);
   expect(lines).toEqual(["良い点: 腕振りが良い", "改善点: 接地を直す", "おすすめのドリル: もも上げ", "コーチなら明日から何をするか: 明日から壁押し", "スタート局面の詳しい分析: 低く出られています"]);
@@ -492,6 +504,7 @@ it("全タブにタイルのアイコンが入り、コーチタブの導線は�
   });
   await act(async () => {});
   expect(container.textContent).toContain("審査中のコーチ");
+  await toggleProbation();
   for (const href of ["/admin/coaching/prices", "/admin/coaching/invites"]) {
     const link = Array.from(container.querySelectorAll(`a[href="${href}"]`)).find((a) => a.querySelector("svg"))!;
     expect(link).toBeDefined();
@@ -549,6 +562,7 @@ it("W-premium: 試用期間のプレミアム返答はグループごとの記�
     coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
   await act(async () => {});
+  await toggleProbation();
   const items = [...container.querySelectorAll("li")].filter((li) => li.textContent?.includes("審査コーチ"));
   expect(items).toHaveLength(2);
   expect(items[0].textContent).toContain("レース全体: 接地が前に流れています");
@@ -557,6 +571,80 @@ it("W-premium: 試用期間のプレミアム返答はグループごとの記�
   expect(items[0].textContent).not.toContain("良い点:");
   expect(items[1].textContent).toContain("良い点: 腕振りが良い");
   expect(items[1].textContent).toContain("改善点: 接地を直す");
+});
+
+// 本体 #1545 T4・T5・T7：試用期間の一覧は「最初の10本」表記で件数を見出しに出し、初期状態は閉じている。
+async function openCoachTabWithProbation(responses: unknown[] | "fail") {
+  mocks.api.mockImplementation((path: string) =>
+    path.startsWith("/v1/admin/coaching/probation")
+      ? (responses === "fail" ? Promise.reject(new Error("boom")) : Promise.resolve({ responses }))
+      : Promise.resolve(
+          path.startsWith("/v1/admin/coach-applications")
+            ? { applications: [], meta: { page: 1, per_page: 50, total: 0 } }
+            : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+        ),
+  );
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => {
+    coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+}
+const probationRow = (id: string, nth: number) => ({
+  request_id: id, coach_id: "coach-1", coach_nickname: "審査コーチ", nth, tier: "coach", event: "100m",
+  good_point: `良い点の本文${id}`, fix_points: ["接地を直す"], drill: "もも上げ", clarification: null,
+  created_at: "2026-11-27T00:00:00Z", hidden_at: null, hitokoto: null, cue: null, success_criteria: null, next_video: null,
+});
+
+it("T4・T5: 試用期間の見出しは「最初の10本」と件数を出し、初期は閉じて見出しの操作で開閉する", async () => {
+  await openCoachTabWithProbation([probationRow("r1", 1), probationRow("r2", 2), probationRow("r3", 3)]);
+  const toggle = probationToggle();
+  // T4：見出しは10本表記で件数つき。20本の表記は残らない。
+  expect(toggle.closest("h2")).not.toBeNull();
+  expect(toggle.textContent).toBe("試用期間の返答（各コーチの最初の10本）· 3件");
+  expect(container.textContent).not.toContain("最初の20本");
+  expect(toggle.getAttribute("type")).toBe("button");
+  // T5：初期状態は閉じていて、返答本文も非表示ボタンも出ない。
+  const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+  expect(panel).not.toBeNull();
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(panel.hidden).toBe(true);
+  expect(container.textContent).not.toContain("良い点の本文r1");
+  expect([...container.querySelectorAll("button")].some((b) => b.textContent === "非表示にする")).toBe(false);
+  // 開くと本文が見える。
+  await toggleProbation();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(panel.hidden).toBe(false);
+  expect(panel.textContent).toContain("良い点: 良い点の本文r1");
+  expect(panel.textContent).toContain("良い点: 良い点の本文r3");
+  expect(panel.querySelectorAll("li")).toHaveLength(3);
+  // もう一度操作すると閉じる。
+  await toggleProbation();
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(panel.hidden).toBe(true);
+  expect(container.textContent).not.toContain("良い点の本文r1");
+});
+
+it("T7: 試用期間の返答が0件なら見出しに0件と出て、開くと「まだありません」が出る", async () => {
+  await openCoachTabWithProbation([]);
+  expect(probationToggle().textContent).toBe("試用期間の返答（各コーチの最初の10本）· 0件");
+  await toggleProbation();
+  const panel = document.getElementById(probationToggle().getAttribute("aria-controls")!)!;
+  expect(panel.textContent).toContain("まだありません");
+  expect(panel.querySelectorAll("li")).toHaveLength(0);
+});
+
+it("試用期間の取得に失敗したら、閉じたままでもメッセージが見える", async () => {
+  await openCoachTabWithProbation("fail");
+  const section = probationToggle().closest("section")!;
+  expect(probationToggle().getAttribute("aria-expanded")).toBe("false");
+  const message = [...section.querySelectorAll("p")].find((p) => p.textContent === "取得に失敗しました");
+  expect(message).toBeDefined();
+  expect(message!.closest("[hidden]")).toBeNull();
 });
 
 // 本体 #1456 W1〜W5：コーチ行の写真フォーム（最大4枚）。運営が追加・削除・並びの保存をし、応答の application で行を更新する。
