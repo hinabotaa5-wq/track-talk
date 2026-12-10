@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-const updated = "December 6, 2026";
+const updated = "December 10, 2026";
 
 export default function CoachPrivacyPage() {
   return (
