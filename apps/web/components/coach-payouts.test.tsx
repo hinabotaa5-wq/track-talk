@@ -125,9 +125,9 @@ it.each([
     expect(container.textContent?.match(/クーポンが使われた場合も、割引前の料金をもとに計算します。/g)).toHaveLength(2);
     expect(container.textContent).toContain("継続プランの受取額は、代金から手数料25%を差し引いた額です。");
     expect(container.textContent).toContain("翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。");
-    expect(container.textContent).toContain("各締切時点の支払額が3,000円未満の場合は翌月以降に繰り越し、累積した支払額が3,000円以上となった締切月の翌月15日に支払います。");
-    expect(container.textContent).toContain("コーチとの取引が終了した場合は、金額にかかわらず、終了月の翌月15日に未払額の全額を支払います。");
-    expect(container.textContent).not.toContain("1回だけ繰り越し");
+    // 本体 #1501：繰り越しは1回まで（累積型から戻した）。
+    expect(container.textContent).toContain("確定した報酬は月末で締め、翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。繰り越し分を含む支払対象額が3,000円未満の場合は1回だけ繰り越し、翌々月15日に金額にかかわらず支払います。");
+    expect(container.textContent).not.toContain("累積");
     expect(container.textContent).not.toContain("チケットのまとめ買い割引");
     if (date) {
       expect(container.textContent).toContain("次回のお支払い予定日：2026年12月15日");
@@ -153,6 +153,9 @@ it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード�
   const root = createRoot(container);
   try {
     await act(async () => root.render(<PayoutsAdmin token="admin" />));
+    // 本体 #1501：送金画面の説明も繰り越し1回までに戻す。
+    expect(container.textContent).toContain("毎月1日から14日のあいだに押してください。コーチの銀行口座への入金は毎月15日です。前の月までの分が3,000円に届かないコーチは翌月に1回だけ繰り越します（繰り越した翌月と、承認済みでなくなったコーチには、届かなくても送ります）。");
+    expect(container.textContent).not.toContain("累積");
     const run = [...container.querySelectorAll("button")].find((b) => b.textContent === "前の月までの報酬を送金する")!;
     expect(run.className).toContain("rounded-full");
     expect(run.className).toContain("min-h-11");

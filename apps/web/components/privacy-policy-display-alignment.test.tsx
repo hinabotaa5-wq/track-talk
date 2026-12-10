@@ -9,7 +9,7 @@ import { PrivacyPolicy } from "./privacy-policy";
 it("T1・T5：プライバシーの表示日は版 privacy-2026-12-08 に合わせ、同意の版はどれも変えない", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).toContain("最終更新日: 2026年12月8日");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-08b", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-08" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-10", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-08" });
 });
 
 it("T4（M-095）：プライバシー第3条は、海外コーチとのやりとりの開始の記述を残し、受付停止がありうる旨の注記を続ける（コーチ名は出さない）", () => {
@@ -31,5 +31,5 @@ it("#1489 の追随：コーチ向けプライバシーの最終更新日は、�
   const html = renderToStaticMarkup(<CoachPrivacyPage />);
   expect(html).toContain("Last updated: December 10, 2026");
   expect(html).not.toContain("December 6, 2026");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-08b", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-08" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-10", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-08" });
 });

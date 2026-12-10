@@ -119,12 +119,16 @@ it("コーチ向けの業務委託は、報酬・支払期日・返金時の扱�
   expect(text).toContain("スタンダードの追加質問への回答の報酬は、1件につき350円（税込、料金500円の70%）です");
   expect(text).not.toContain("1,050円");
   expect(text).not.toContain("420円");
-  expect(text).toContain("報酬の支払期日：毎月末日を締切とし、翌月15日に支払います。ただし、各締切時点の支払額（税込）が金3,000円未満の場合は翌月以降に繰り越し、累積した支払額が金3,000円以上となった締切月の翌月15日に支払います。なお、コーチとの取引が終了した場合は、金額にかかわらず、終了月の翌月15日に未払額の全額を支払います。");
+  // 本体 #1501：繰り越しは累積型から「1回まで、翌々月15日に金額にかかわらず支払う」に戻した（第7条第3号・第4号、第8条）。
+  expect(text).toContain("報酬の支払期日：毎月末日を締切とし、翌月15日に支払います。ただし、各締切時点の支払額（税込）が金3,000円未満の場合は翌月に1回に限り繰り越し、翌々月15日に金額にかかわらず支払います。なお、コーチとの取引が終了した場合は、金額にかかわらず、終了月の翌月15日に未払額の全額を支払います。Stripeを通じてコーチが登録した銀行口座に支払います。支払いの手数料は運営者が負担します。");
   expect(text).not.toContain("15日ごろ");
-  expect(text).toContain("3,000円に満たない場合");
-  expect(text).not.toContain("繰り越しは1回まで");
-  expect(text).not.toContain("翌々月15日");
-  expect(text).toContain("累積が3,000円以上となるまで、翌月以降に繰り越します");
+  expect(text).toContain("前号の支払額は、送金のたびにかかる費用を抑えるため、次条の継続プランの支払額と合わせたコーチごとの合計で判定します。3,000円に満たない場合はその月は支払わず、翌月の支払いに繰り越します。繰り越しは1回までで、翌月は3,000円に満たなくても支払います。");
+  expect(article(8)).toContain("前の月の末日までに確定したコーチへの支払額の合計（前条の報酬を含みます）が3,000円に満たない場合は、少額の送金のたびにかかる費用と事務の負担を抑えて毎月まとめて支払うため、その月は支払わず、翌月の支払いに繰り越します。繰り越しは1回までで、翌月は3,000円に満たなくても支払います。コーチとの取引が終了した場合は、金額にかかわらず、終了月の翌月15日に未払額の全額を支払います。");
+  expect(text).not.toContain("累積した支払額が金3,000円以上となった");
+  expect(text).not.toContain("累積した支払額が3,000円以上となった");
+  expect(text).not.toContain("累積が3,000円以上となるまで");
+  expect(text).not.toContain("翌月以降に繰り越し");
+  expect(article(8)).not.toContain("累積した支払額が3,000円以上となった");
   expect(text).toContain("まだ支払っていない報酬の全額を、金額にかかわらず終了月の翌月15日に支払います");
   expect(text).toContain("その後に支払う報酬から差し引きます");
   expect(text).toContain("第三者に開示せず");
@@ -334,8 +338,8 @@ it("第7条第7項：単発の返金時の報酬の扱いに、運営者の帰�
 
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月8日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-08b");
+  expect(html).toContain("最終更新日: 2026年12月10日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-10");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -444,8 +448,8 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   expect(tax).toContain("報酬についての税務申告（確定申告など）は、コーチ本人が行います。");
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
-  // 同意版は据え置き（版上げは #1318 の範囲外）。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-08b");
+  // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-10");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。

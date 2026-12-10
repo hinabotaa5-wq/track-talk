@@ -26,7 +26,8 @@ import (
 // 7: 表示名を「1回プラン」から「スタンダードプラン」に改めた(本体 #1007)。
 // 8: 表示名から「プラン」を外し「スタンダード」とした(本体 #1018)。
 // 9: 返却後の確認質問への補足1回を、レビューの内容行に書き戻した(本体 #1181)。
-const workOrderTermsVersion = 9
+// 10: コーチ報酬の繰り越しを累積型から「1回まで(翌々月15日に金額にかかわらず支払う)」に戻した(本体 #1501)。
+const workOrderTermsVersion = 10
 
 type workOrderItem struct {
 	Label string `json:"label"`
@@ -46,14 +47,14 @@ func jstDateTime(t time.Time) string {
 }
 
 // payoutDate は、deliverBy までに確定した報酬を支払う日(日本時間の翌月15日)。
-// 3,000円未満で繰り越したときの支払日は、累積が3,000円以上になる月で決まるので、ここでは出さない。
+// 3,000円未満で繰り越したとき(1回まで)の支払日は翌々月15日で、「支払」行の文面で示す。
 func payoutDate(deliverBy time.Time) time.Time {
 	local := deliverBy.In(jst.Zone)
 	return time.Date(local.Year(), local.Month()+1, 15, 0, 0, 0, 0, jst.Zone)
 }
 
 // workOrderPaymentShort は、3条の明示の「支払期日」と「支払方法」を1行にまとめた極短文面(本体 #625)。
-const workOrderPaymentShort = "月末締・翌月15日、累積¥3,000未満は繰越。Stripe→登録口座、手数料運営負担。未登録分は登録後の支払日"
+const workOrderPaymentShort = "月末締・翌月15日、¥3,000未満は繰越1回まで（翌々月15日に全額）。Stripe→登録口座、手数料運営負担。未登録分は登録後の支払日"
 
 // buildWorkOrderTerms は、委託の内容から極短の8行を作る(本体 #625)。個人名は入れない。consignedAt は引き受けた時(打診中は今)。
 func buildWorkOrderTerms(work string, amount int32, deliverBy, consignedAt time.Time) workOrderTerms {

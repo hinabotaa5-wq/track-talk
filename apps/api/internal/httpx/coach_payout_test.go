@@ -491,16 +491,15 @@ func TestFullRefundAfterEndRemovesEarning(t *testing.T) {
 	}
 }
 
-// 3,000円に届かない報酬の繰り越しは1回まで。前の前の月の分が残っていれば、届かなくても送る。
-// 3,000円に届かない分は、回数に上限なく繰り越し、累積が届いた締切月の翌月に送る（累積型・#357）。
+// 3,000円に届かない報酬の繰り越しは1回まで。前の前の月の分が残っていれば、届かなくても全額を送る（本体 #1501）。
 // 取引が終わった（承認済みでなくなった）コーチには、届かなくても残りを全額送る。
-func TestCoachPayoutCarriesOverUntilAccumulated(t *testing.T) {
+func TestCoachPayoutCarriesOverOnce(t *testing.T) {
 	h, f := setupStripe(t)
 	tadmin := adminToken(t, h)
 	coach, _ := onDutyCoach(t, h, tadmin)
-	earn := func(when string) {
+	earn := func(coach uuid.UUID, amount int, when string) {
 		execSQLArgs(t, `INSERT INTO coach_earnings (id, coach_id, source, gross_yen, share_percent, amount_yen, confirmed_at)
-			VALUES (gen_random_uuid(), $1, 'review', 1200, 70, 840, `+when+`)`, coach)
+			VALUES (gen_random_uuid(), $1, 'review', $2, 100, $2, `+when+`)`, coach, amount)
 	}
 	run := func() string {
 		rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/payouts/run", tadmin, nil)
@@ -509,45 +508,49 @@ func TestCoachPayoutCarriesOverUntilAccumulated(t *testing.T) {
 		}
 		return rec.Body.String()
 	}
-	earn(lastMonthJST)
+	// (a) 前の月に確定した分だけでは3,000円に届かない承認済みのコーチは、その月の送金では払わない（初回の繰り越し）。
+	earn(coach, 1400, lastMonthJST)
 	if out := run(); !strings.Contains(out, `"created":0`) || len(f.transferList()) != 0 {
-		t.Fatalf("carry over %s", out)
+		t.Fatalf("first carry over %s", out)
 	}
-	// 繰り越した分（前の前の月・さらに前の月の報酬）が残っていても、累積が届かなければ繰り越しを続ける。
-	earn(lastMonthJST + ` - interval '1 month'`)
-	if out := run(); !strings.Contains(out, `"created":0`) || len(f.transferList()) != 0 {
-		t.Fatalf("carry over twice %s", out)
-	}
-	earn(lastMonthJST + ` - interval '2 month'`)
-	if out := run(); !strings.Contains(out, `"created":0`) || len(f.transferList()) != 0 {
-		t.Fatalf("carry over three times %s", out)
-	}
-	// 今月の分は締切前なので、累積に入れない。
-	earn("now()")
-	if out := run(); !strings.Contains(out, `"created":0`) || len(f.transferList()) != 0 {
-		t.Fatalf("open month counted %s", out)
-	}
-	// 締切済みの累積が3,000円に届いたら、まとめて送る（840円×4＝3,360円）。
-	earn(lastMonthJST)
+	// 移行の再現（T2）：11月に確定した1,400円を12月の送金では払わず、1月の送金で全額払う。
+	// 時刻を進める代わりに、確定日を1か月前へずらして「前の前の月に確定し、1回繰り越した分」にする。
+	execSQLArgs(t, `UPDATE coach_earnings SET confirmed_at = confirmed_at - interval '1 month' WHERE coach_id = $1`, coach)
+	// (b) 前の前の月の分を含む未払いの合計が3,000円未満でも、繰り越した分と前の月の分をまとめて全額送る。
+	earn(coach, 840, lastMonthJST)
+	// 今月の分は締切前なので、送らない。
+	earn(coach, 700, "now()")
 	if out := run(); !strings.Contains(out, `"created":1,"paid":1`) {
-		t.Fatalf("pay after accumulated %s", out)
+		t.Fatalf("pay after one carry over %s", out)
 	}
-	if got := f.transferList(); len(got) != 1 || got[0].Get("amount") != "3360" {
+	if got := f.transferList(); len(got) != 1 || got[0].Get("amount") != "2240" {
+		t.Fatalf("transfers %v", got)
+	}
+	if out := run(); !strings.Contains(out, `"created":0`) || len(f.transferList()) != 1 {
+		t.Fatalf("open month paid %s", out)
+	}
+
+	// (c) 前の月の分だけで3,000円以上なら、繰り越さずに送る（変更なし）。
+	enough, _ := onDutyCoach(t, h, tadmin)
+	earn(enough, 3150, lastMonthJST)
+	if out := run(); !strings.Contains(out, `"created":1,"paid":1`) {
+		t.Fatalf("pay at minimum %s", out)
+	}
+	if got := f.transferList(); len(got) != 2 || got[1].Get("destination") != "acct_"+enough.String() || got[1].Get("amount") != "3150" {
 		t.Fatalf("transfers %v", got)
 	}
 
-	// 取引が終わったコーチには、累積が届かなくても残りを全額送る。
+	// (d) 取引が終わったコーチには、繰り越しの前でも届かなくても残りを全額送る（変更なし）。
 	ended, _ := onDutyCoach(t, h, tadmin)
-	execSQLArgs(t, `INSERT INTO coach_earnings (id, coach_id, source, gross_yen, share_percent, amount_yen, confirmed_at)
-		VALUES (gen_random_uuid(), $1, 'review', 1200, 70, 840, `+lastMonthJST+`)`, ended)
-	if out := run(); !strings.Contains(out, `"created":0`) || len(f.transferList()) != 1 {
+	earn(ended, 840, lastMonthJST)
+	if out := run(); !strings.Contains(out, `"created":0`) || len(f.transferList()) != 2 {
 		t.Fatalf("approved coach below minimum %s", out)
 	}
 	execSQLArgs(t, `UPDATE coach_profiles SET status='ended', on_duty=false WHERE profile_id=$1`, ended)
 	if out := run(); !strings.Contains(out, `"created":1,"paid":1`) {
 		t.Fatalf("final payout for ended coach %s", out)
 	}
-	if got := f.transferList(); len(got) != 2 || got[1].Get("destination") != "acct_"+ended.String() || got[1].Get("amount") != "840" {
+	if got := f.transferList(); len(got) != 3 || got[2].Get("destination") != "acct_"+ended.String() || got[2].Get("amount") != "840" {
 		t.Fatalf("transfers %v", got)
 	}
 }
@@ -629,9 +632,10 @@ func TestCoachPayoutPreviewCases(t *testing.T) {
 		deferred, unlinked        bool
 	}{
 		{name: "A", confirmedAt: lastMonthJST, amount: 3150, expected: 3150},
-		// 累積が3,000円に届いていない分は、いつ支払うかが決まらないので予定日を出さない（累積型・#357）。
-		{name: "B", confirmedAt: lastMonthJST, amount: 1050},
-		{name: "C", confirmedAt: lastMonthJST + ` - interval '1 month'`, amount: 1050},
+		// 3,000円に届かない前の月の分は1回だけ繰り越し、翌々月15日（＝来月15日）を予定日にする（本体 #1501）。
+		{name: "B", confirmedAt: lastMonthJST, amount: 1050, expected: 1050, deferred: true},
+		// 1回繰り越した分は、届かなくても今月15日に送る。
+		{name: "C", confirmedAt: lastMonthJST + ` - interval '1 month'`, amount: 1050, expected: 1050},
 		{name: "C2", confirmedAt: lastMonthJST + ` - interval '1 month'`, amount: 3150, expected: 3150},
 		{name: "D", confirmedAt: previousMonthEndJST, amount: 3150, expected: 3150},
 		{name: "open month", confirmedAt: "now()", amount: 3150},
@@ -706,7 +710,7 @@ func TestCoachEarningsFullResponse(t *testing.T) {
 	}
 	expected := map[string]any{
 		"country_code": "JP",
-		"payments": true, "stripe_linked": true, "payouts_enabled": true,
+		"payments":     true, "stripe_linked": true, "payouts_enabled": true,
 		"review_share": 70, "personal_fee": 25, "min_payout_yen": 3000,
 		"this_month_yen": 700, "unpaid_yen": 4000,
 		"next_payout_date": date, "next_payout_yen": 3300,
