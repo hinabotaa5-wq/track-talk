@@ -36,7 +36,10 @@ type Server struct {
 	stripe    stripe.Client
 	mail      mail.Client
 	ai        claude.Client
-	mfa       *MFAEnrollment
+	// 翻訳専用の設定。実効値は既定の要約用モデル・Effort Low と同じ。
+	coachingTranslationModel  string
+	coachingTranslationEffort claude.Effort
+	mfa                       *MFAEnrollment
 	// coachEmail は、コーチのログインのメール確認コード（本体 #1505）。
 	coachEmail *CoachEmailGate
 
@@ -98,6 +101,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			Model:     cfg.SenseSummaryModel,
 			Endpoint:  cfg.AnthropicEndpoint,
 		},
+		coachingTranslationModel:  cfg.SenseSummaryModel,
+		coachingTranslationEffort: claude.EffortLow,
 	}
 	s.consumeSignupProof = s.storeSignupProofConsumption
 	if cfg.PushHTTP != nil {

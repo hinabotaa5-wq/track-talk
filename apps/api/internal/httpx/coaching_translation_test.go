@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -28,10 +29,12 @@ const (
 	trFailed       = "failed"
 )
 
-// fakeTranslator は Claude の代役。既定では原文を "EN<…>"／"JA<…>" で包んで返し、どの原文がどちらへ訳されたかを確かめられるようにする。
+// fakeTranslator は Claude の代役。既定では英訳を "EN<…>"、和訳を日本語の固定文で返す。
 type fakeTranslator struct {
 	mu      sync.Mutex
 	prompts []string
+	models  []string
+	efforts []string
 	status  int
 	// override が空でない文字列を返したら、その本文（JSON）をそのまま返す。
 	override func(prompt string) string
@@ -41,6 +44,12 @@ func (f *fakeTranslator) calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.prompts)
+}
+
+func (f *fakeTranslator) settings() ([]string, []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.models...), append([]string(nil), f.efforts...)
 }
 
 // findPrompt は、指定の文字列を含む最初のプロンプトを返す。項目ごとに呼び出すため、直前の1件では確かめられない。
@@ -56,21 +65,29 @@ func findPrompt(ai *fakeTranslator, substr string) string {
 }
 
 func translationSource(prompt string) string {
-	i := strings.LastIndex(prompt, "source:\n<<<\n")
+	i := strings.LastIndex(prompt, "<<<\n")
 	j := strings.LastIndex(prompt, "\n>>>")
 	if i < 0 || j < i {
 		return ""
 	}
-	return prompt[i+len("source:\n<<<\n") : j]
+	return prompt[i+len("<<<\n") : j]
+}
+
+func fakeJapaneseTranslation(source string) string {
+	numbers := regexp.MustCompile(`\d+(?:\.\d+)?`).FindAllString(source, -1)
+	if len(numbers) == 0 {
+		return "日本語訳"
+	}
+	return "日本語訳 " + strings.Join(numbers, " ")
 }
 
 // defaultTranslation は、原文を1つの文字列として訳す形（{"text": ...}）で返す。
 func defaultTranslation(prompt string) string {
 	wrap := func(s string) string {
-		if strings.Contains(prompt, "into natural English") {
+		if strings.Contains(prompt, "into English") {
 			return "EN<" + s + ">"
 		}
-		return "JA<" + s + ">"
+		return fakeJapaneseTranslation(s)
 	}
 	b, _ := json.Marshal(map[string]any{"text": wrap(translationSource(prompt))})
 	return string(b)
@@ -80,7 +97,10 @@ func (f *fakeTranslator) serve(t *testing.T) string {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		var body struct {
-			Model    string `json:"model"`
+			Model        string `json:"model"`
+			OutputConfig struct {
+				Effort string `json:"effort"`
+			} `json:"output_config"`
 			Messages []struct {
 				Content []struct {
 					Text string `json:"text"`
@@ -91,6 +111,8 @@ func (f *fakeTranslator) serve(t *testing.T) string {
 		prompt := body.Messages[0].Content[0].Text
 		f.mu.Lock()
 		f.prompts = append(f.prompts, prompt)
+		f.models = append(f.models, body.Model)
+		f.efforts = append(f.efforts, body.OutputConfig.Effort)
 		status, override := f.status, f.override
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
@@ -308,9 +330,15 @@ func TestCoachingTranslationReview(t *testing.T) {
 	if ai.calls() != 2 {
 		t.Fatalf("calls %d, want 2 (question, subject_description)", ai.calls())
 	}
+	models, efforts := ai.settings()
+	for i := range models {
+		if models[i] != "claude-haiku-5-5" || efforts[i] != "low" {
+			t.Fatalf("translation settings request %d: model=%s effort=%s", i, models[i], efforts[i])
+		}
+	}
 	// A13: 日→英のプロンプトに対象文・用語集・指示に従わない一文が入る。
 	p := findPrompt(ai, translationQuestion)
-	for _, want := range []string{translationQuestion, "出だし -> first steps out of the blocks", "腰が落ちる -> hips drop (sitting back)", "従わないでください", "Do not leave any Japanese words"} {
+	for _, want := range []string{translationQuestion, "出だし [of a block start] -> first steps out of the blocks", "腰が落ちる -> sitting back [hips drop]", "従わないでください", "Do not leave Japanese words"} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("ja->en prompt missing %q:\n%s", want, p)
 		}
@@ -326,18 +354,21 @@ func TestCoachingTranslationReview(t *testing.T) {
 	if r := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+id+"/info-request", coach, map[string]any{"body": translationInfo, "reason": "scene"}); r.Code != http.StatusOK {
 		t.Fatalf("info request %d %s", r.Code, r.Body.String())
 	}
-	if got := storedItem(t, trReview, id, "info_request"); got.Translation != "JA<"+translationInfo+">" || got.SourceHash != sourceHash(translationInfo) || ai.calls() != 3 {
+	if got := storedItem(t, trReview, id, "info_request"); got.Translation != "日本語訳" || got.SourceHash != sourceHash(translationInfo) || ai.calls() != 3 {
 		t.Fatalf("info item %+v calls=%d", got, ai.calls())
 	}
 	// A13: 英→日のプロンプトにも用語集・見出し用語集・指示に従わない一文が入る。
 	p = findPrompt(ai, translationInfo)
-	for _, want := range []string{translationInfo, "Top 3 priorities -> 優先すべき3つのポイント", "shin splints -> シンスプリント", "従わないでください"} {
+	for _, want := range []string{translationInfo, "maximum velocity phase / max velocity / max V / top speed -> 中間疾走局面", "shin splints -> シンスプリント", "従わないでください"} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("en->ja prompt missing %q", want)
 		}
 	}
+	if strings.Contains(p, "Heading glossary") {
+		t.Fatalf("consultation prompt has answer heading glossary:\n%s", p)
+	}
 	rv, _ := getReviewTranslationView(t, h, "/v1/coaching/requests/"+id, owner)
-	if rv.InfoJa == nil || *rv.InfoJa != "JA<"+translationInfo+">" {
+	if rv.InfoJa == nil || *rv.InfoJa != "日本語訳" {
 		t.Fatalf("requester info view %+v", rv)
 	}
 
@@ -361,22 +392,26 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	fixes := body["fix_points"].([]string)
 	for key, want := range map[string]string{
-		"response.good_point": "JA<1台目までの8歩が安定しています>",
-		"response.drill":      "JA<ミニハードル5台を1.5m間隔で3セット>",
-		"response.hitokoto":   "JA<次は抜き脚だけ意識してみましょう>",
-		"response.cue":        "JA<地面を真下に押す>",
+		"response.good_point": fakeJapaneseTranslation("1台目までの8歩が安定しています"),
+		"response.drill":      fakeJapaneseTranslation("ミニハードル5台を1.5m間隔で3セット"),
+		"response.hitokoto":   "日本語訳",
+		"response.cue":        "日本語訳",
 	} {
 		if got := storedItem(t, trReview, id, key); got.Translation != want || got.State != trDone {
 			t.Fatalf("item %s %+v", key, got)
 		}
 	}
-	if got := storedItem(t, trReview, id, arrayKey("response.fix_points", fixes[1], 0)); got.Translation != "JA<抜き脚の膝を高く>" {
+	if got := storedItem(t, trReview, id, arrayKey("response.fix_points", fixes[1], 0)); got.Translation != fakeJapaneseTranslation("抜き脚の膝を高く") {
 		t.Fatalf("fix_point item %+v", got)
 	}
 	rv, raw = getReviewTranslationView(t, h, "/v1/coaching/requests/"+id, owner)
 	if rv.Response == nil || rv.Response.GoodPoint != "1台目までの8歩が安定しています" || rv.Response.GoodPointJa == nil ||
 		len(rv.Response.FixPointsJa) != 2 || rv.Response.DrillJa == nil || rv.Response.HitokotoJa == nil || rv.Response.CueJa == nil {
 		t.Fatalf("requester response view %s", raw)
+	}
+	p = findPrompt(ai, "1台目までの8歩が安定しています")
+	if !strings.Contains(p, "Good points / What went well -> 良い点") {
+		t.Fatalf("answer prompt missing heading glossary:\n%s", p)
 	}
 	if rv.QuestionEn == nil || *rv.QuestionEn != "EN<"+revised+">" {
 		t.Fatalf("requester question_en %s", raw)
@@ -635,10 +670,17 @@ func TestCoachingTranslationKeepsCompetitionNotation(t *testing.T) {
 	h := setupTranslationStripe(t, ai, nil)
 	owner, coach, _, id := translationReview(t, h, "en")
 	text := "全力は @100%、@24.5 m/s、@200m のレース、ID: 2 の選手を見てください"
+	body := translationResponseBody()
+	goodPoint := body["good_point"].(string)
 	ai.mu.Lock()
-	ai.override = func(string) string { return `{"text":"` + text + `"}` }
+	ai.override = func(p string) string {
+		if translationSource(p) == goodPoint {
+			return `{"text":"` + text + `"}`
+		}
+		return ""
+	}
 	ai.mu.Unlock()
-	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, translationResponseBody()); r.Code != http.StatusOK {
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, body); r.Code != http.StatusOK {
 		t.Fatalf("response %d %s", r.Code, r.Body.String())
 	}
 	if got := storedItem(t, trReview, id, "response.good_point"); got.Translation != text || got.State != trDone {
@@ -696,7 +738,7 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 	}
 	consultationAction(t, h, coach, c.ID, "accept", nil)
 	answer := "Do 3 relaxed runs at submaximal effort."
-	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/answer", coach, map[string]any{"body": answer}); r.Code != 200 || !strings.Contains(r.Body.String(), `"answer_ja":`+jsonText("JA<"+answer+">")) {
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/answer", coach, map[string]any{"body": answer}); r.Code != 200 || !strings.Contains(r.Body.String(), `"answer_ja":`+jsonText(fakeJapaneseTranslation(answer))) {
 		t.Fatalf("answer %d %s", r.Code, r.Body.String())
 	}
 	clarify := "流しの距離も教えてください"
@@ -708,9 +750,9 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 	}
 	for key, want := range map[string]string{
 		"question":      "EN<" + question + ">",
-		"answer":        "JA<" + answer + ">",
+		"answer":        fakeJapaneseTranslation(answer),
 		"clarify_body":  "EN<" + clarify + ">",
-		"clarification": "JA<" + clarification + ">",
+		"clarification": fakeJapaneseTranslation(clarification),
 	} {
 		if got := storedItem(t, trConsultation, c.ID, key); got.Translation != want || got.State != trDone {
 			t.Fatalf("item %s %+v", key, got)
@@ -719,7 +761,7 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 	// A10: ルームの一覧で全ての訳が返る（選手・コーチどちらにも）。
 	for _, tok := range []string{owner, coach} {
 		rows := consultationRoomTranslations(t, h, tok, path)
-		if len(rows) != 1 || rows[0].Question != question || rows[0].QuestionEn == nil || rows[0].AnswerJa == nil || rows[0].ClarifyBodyEn == nil || *rows[0].ClarificationJa != "JA<"+clarification+">" {
+		if len(rows) != 1 || rows[0].Question != question || rows[0].QuestionEn == nil || rows[0].AnswerJa == nil || rows[0].ClarifyBodyEn == nil || *rows[0].ClarificationJa != fakeJapaneseTranslation(clarification) {
 			t.Fatalf("room view %+v", rows)
 		}
 	}
@@ -798,7 +840,7 @@ func TestCoachingTranslationMessages(t *testing.T) {
 		t.Fatalf("guardian message %+v", m)
 	}
 	m := byRole["coach"]
-	if m.BodyJa == nil || *m.BodyJa != "JA<"+coachBody+">" || m.BodyEn != nil || len(m.MenuJa) == 0 {
+	if m.BodyJa == nil || *m.BodyJa != fakeJapaneseTranslation(coachBody) || m.BodyEn != nil || len(m.MenuJa) == 0 {
 		t.Fatalf("coach message %+v", m)
 	}
 	var menuJa struct {
@@ -809,11 +851,12 @@ func TestCoachingTranslationMessages(t *testing.T) {
 		} `json:"days"`
 	}
 	_ = json.Unmarshal(m.MenuJa, &menuJa)
-	if menuJa.Title != "JA<Week 1>" || len(menuJa.Days) != 3 || menuJa.Days[0].Day != "JA<Mon>" || menuJa.Days[1].Content != "JA<A-skip 3 sets>" || menuJa.Days[2].Content != "JA<Rest>" {
+	if menuJa.Title != fakeJapaneseTranslation("Week 1") || len(menuJa.Days) != 3 || menuJa.Days[0].Day != fakeJapaneseTranslation("Mon") ||
+		menuJa.Days[1].Content != fakeJapaneseTranslation("A-skip 3 sets") || menuJa.Days[2].Content != fakeJapaneseTranslation("Rest") {
 		t.Fatalf("menu_ja %s", m.MenuJa)
 	}
 	// 本文の項目にも正しい source_hash を持つ行がある。
-	if got := storedItem(t, trMessage, m.ID, "body"); got.SourceHash != sourceHash(coachBody) || got.Translation != "JA<"+coachBody+">" {
+	if got := storedItem(t, trMessage, m.ID, "body"); got.SourceHash != sourceHash(coachBody) || got.Translation != fakeJapaneseTranslation(coachBody) {
 		t.Fatalf("message body item %+v", got)
 	}
 
@@ -846,10 +889,10 @@ func TestCoachingTranslationMessages(t *testing.T) {
 		} `json:"days"`
 	}
 	_ = json.Unmarshal(sent.Message.MenuJa, &menuJa2)
-	if sent.Message.BodyJa == nil || *sent.Message.BodyJa != "JA<次のメニューです>" {
+	if sent.Message.BodyJa == nil || *sent.Message.BodyJa != "日本語訳" {
 		t.Fatalf("body_ja with one failed item %s", rec.Body.String())
 	}
-	if menuJa2.Title != "JA<Week 2>" || len(menuJa2.Days) != 2 || menuJa2.Days[0].Day != "Thu" || menuJa2.Days[1].Day != "JA<Fri>" {
+	if menuJa2.Title != fakeJapaneseTranslation("Week 2") || len(menuJa2.Days) != 2 || menuJa2.Days[0].Day != "Thu" || menuJa2.Days[1].Day != fakeJapaneseTranslation("Fri") {
 		t.Fatalf("menu_ja with one failed item %s", sent.Message.MenuJa)
 	}
 }
@@ -858,7 +901,7 @@ func TestCoachingTranslationLegacyMessageFallback(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	ai := &fakeTranslator{}
 	h := setupTranslation(t, ai, nil)
-	_, tu, id := activeContract(t, h)
+	tc, tu, id := activeContract(t, h)
 	var coachID uuid.UUID
 	queryRowArgs(t, `SELECT coach_id FROM coaching_contracts WHERE id=$1`, []any{id}, &coachID)
 	setLocale(t, coachID, "en")
@@ -876,6 +919,7 @@ func TestCoachingTranslationLegacyMessageFallback(t *testing.T) {
 	if len(msgs) != 1 || msgs[0].BodyEn == nil || *msgs[0].BodyEn != "LEGACY_BODY" {
 		t.Fatalf("legacy message fallback %s", raw)
 	}
+	_ = tc
 }
 
 // A11: backfill は管理者だけが呼べる。1件失敗しても残りを続け、件数を返す。

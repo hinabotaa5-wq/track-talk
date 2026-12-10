@@ -122,10 +122,10 @@ func TestCoachingTranslationReviewClarify(t *testing.T) {
 	if ai.calls() != before+2 {
 		t.Fatalf("clarification calls = %d, want %d", ai.calls(), before+2)
 	}
-	if got := storedItem(t, trReview, id, "clarification"); got.Translation != "JA<"+answer+">" || got.SourceHash != sourceHash(answer) || got.State != trDone {
+	if got := storedItem(t, trReview, id, "clarification"); got.Translation != fakeJapaneseTranslation(answer) || got.SourceHash != sourceHash(answer) || got.State != trDone {
 		t.Fatalf("clarification item %+v", got)
 	}
-	if raw := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, owner, nil).Body.String(); !strings.Contains(raw, `"clarification_ja":`+jsonText("JA<"+answer+">")) || !strings.Contains(raw, `"clarify_body_en":`+jsonText("EN<"+question+">")) {
+	if raw := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, owner, nil).Body.String(); !strings.Contains(raw, `"clarification_ja":`+jsonText(fakeJapaneseTranslation(answer))) || !strings.Contains(raw, `"clarify_body_en":`+jsonText("EN<"+question+">")) {
 		t.Fatalf("requester view translations %s", raw)
 	}
 	// 原文が変わらなければ backfill でも API を呼ばない。
