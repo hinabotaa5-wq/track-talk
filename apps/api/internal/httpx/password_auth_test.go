@@ -116,7 +116,7 @@ func TestSignupRelayAndSanitization(t *testing.T) {
 				"password":       "password",
 				"code_challenge": challenge,
 				"data": map[string]any{
-					"overseas_consent_version":  "overseas-2026-10",
+					"overseas_consent_version":  "overseas-2026-12-10",
 					"document_consent_versions": currentDocumentVersions(),
 				},
 			}

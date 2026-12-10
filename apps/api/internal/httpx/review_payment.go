@@ -154,6 +154,9 @@ func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
 // 支払い画面を作るのと同じトランザクションで宣言を残す。保護者同意の有無と月の上限では止めない。
 // 本人・依頼のロック内で記録する。成人と確定できる人はチェックを求めず、記録も作らない（本体 #1045）。
 func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p db.Profile, method, referralCode string, decl minorDeclarationReq) (string, error) {
+	if err := requireMinorPurchaseAmount(p, reviewCashPrice(rr), time.Now()); err != nil {
+		return "", err
+	}
 	if err := requirePurchaseNotice(purchaseNoticeRequired(p, time.Now()), decl.GuardianPermission); err != nil {
 		return "", err
 	}

@@ -60,7 +60,7 @@ func TestOverseasConsentWithVersion(t *testing.T) {
 	if me.OverseasConsent {
 		t.Fatal("古い版の同意で true になった")
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, map[string]string{"version": "overseas-2026-10"}); rec.Code != 204 {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, map[string]any{"version": "overseas-2026-12-10", "guardian_permission": true}); rec.Code != 204 {
 		t.Fatalf("current version %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/me", user, nil)

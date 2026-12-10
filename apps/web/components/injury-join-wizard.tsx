@@ -9,6 +9,7 @@ import { PrivacyPolicy } from "./privacy-policy";
 import { apiFetch, apiErrorText } from "@/lib/api";
 import { LeaveGuardArea, useLeaveGuard } from "./leave-guard";
 import { useActionLock } from "@/lib/use-action-lock";
+import { useAuth } from "@/components/auth-provider";
 import {
   emptyInjuryJoinAnswers,
   injuryActivities,
@@ -63,6 +64,8 @@ export function InjuryJoinWizard({
   const [answers, setAnswers] = useState<InjuryJoinAnswers>(emptyInjuryJoinAnswers);
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
+  const [guardianConsent, setGuardianConsent] = useState(false);
+  const { profile } = useAuth();
   const privacyDialog = useRef<HTMLDialogElement>(null);
   const { pending, acquire, release } = useActionLock();
   const { setDirty } = useLeaveGuard();
@@ -92,12 +95,16 @@ export function InjuryJoinWizard({
       setError(L("ケガの情報の取り扱いに同意してください"));
       return;
     }
+    if (profile?.minor_under_16_required && !guardianConsent) {
+      setError(L("保護者も同意していますにチェックしてください"));
+      return;
+    }
     if (!acquire()) return;
     try {
       const member = await apiFetch<InjuryGroupMember>(`/v1/injury/groups/${part}/join`, {
         method: "POST",
         token,
-        body: JSON.stringify(injuryJoinPayload(part, answers)),
+        body: JSON.stringify({ ...injuryJoinPayload(part, answers), guardian_permission: profile?.minor_under_16_required ? guardianConsent : true }),
       });
       setDirty(false);
       onJoined(member);
@@ -243,9 +250,15 @@ export function InjuryJoinWizard({
                   className="text-left text-blue-400 underline"
                   onClick={() => privacyDialog.current?.showModal()}
                 >{L("プライバシーポリシー")}</button>
-                <label htmlFor="injury-privacy-consent">{L("第4条のとおり扱うことに同意します。15歳以下の人は、保護者も同意しています。")}</label>
+                <label htmlFor="injury-privacy-consent">{L("第4条のとおり扱うことに同意します。")}</label>
               </span>
             </div>
+            {profile?.minor_under_16_required ? (
+              <label className="flex items-start gap-2 text-sm text-slate-100">
+                <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={guardianConsent} onChange={(e) => setGuardianConsent(e.target.checked)} />
+                <span>{L("保護者も同意しています")}</span>
+              </label>
+            ) : null}
           </div>
         ) : null}
 

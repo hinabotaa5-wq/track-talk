@@ -58,6 +58,7 @@ var (
 )
 
 const injuryDiagnosisMaxLength = 40
+const injuryGuardianConsentVersion = "injury-guardian-2026-12-10"
 
 func injuryOptionLabel(options []injuryOption, code string) string {
 	for _, item := range options {
@@ -85,7 +86,8 @@ type injuryJoinReq struct {
 	Hindsight []string `json:"hindsight"`
 	Stage     string   `json:"stage"`
 	// HealthConsent は、ケガの情報を健康に関する情報として扱うことへの同意(要配慮個人情報なので、取る前に同意がいる)。
-	HealthConsent bool `json:"health_consent"`
+	HealthConsent      bool `json:"health_consent"`
+	GuardianPermission bool `json:"guardian_permission"`
 }
 
 type injuryJoin struct {

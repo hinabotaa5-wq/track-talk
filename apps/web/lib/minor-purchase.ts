@@ -7,6 +7,10 @@ import type { Profile } from "./types";
 export const purchaseNoticeText = "未成年の方は、購入前に保護者の許可を取ってください。許可がない場合は購入できません。";
 export const purchaseNoticeLabel = "保護者に許可をもらいました";
 export const minorRefundNotice = "許可なく購入した場合は、本人または保護者の申立てで取り消して全額を返金します。";
+export const minorPurchaseAmountLimitNotice = "この金額の申込みは、保護者と相談のうえ、お問い合わせからご連絡ください。";
+export function minorPurchaseAmountLimitExceeded(amountYen: number) {
+  return amountYen > 10000;
+}
 
 // purchaseNoticeShown は、購入前チェックを画面に出す相手か。判定は API が profile から行い（purchase_notice_required）、
 // 支払いのときにも API が同じ判定で検証する。値が来ない（読み込み前・古い API）ときは安全側で出す。
