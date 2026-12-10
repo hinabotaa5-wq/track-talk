@@ -240,6 +240,8 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		q.KeepDocumentConsentsOnWithdraw,
 		// 未成年の購入のたびの宣言も、同じく本人が23歳になる月の終わりまで残す。
 		q.KeepMinorPurchaseDeclarationsOnWithdraw,
+		// 海外コーチへの提供記録は退会後も最後の提供から3年残し、退会の印だけ付ける（本体 #1557）。
+		q.MarkForeignProvisionAccountDeleted,
 		q.RememberDeletedAccount,
 		// コーチの契約が残っていると、DeleteCoachProfileForUser からの coaching_plans の
 		// CASCADE 削除が coaching_contracts.plan_id の ON DELETE RESTRICT に当たる（#730）。

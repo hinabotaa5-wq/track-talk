@@ -14,7 +14,8 @@ func joinBody(stage string) map[string]any {
 	return map[string]any{
 		"severity": "moderate", "saw_doctor": true, "injured_on": "2026-09-20", "place": "tartan",
 		"activity": "sprint", "pre_changes": []string{"more-volume", "new-shoes"}, "stage": stage,
-		"health_consent": true,
+		"health_consent":      true,
+		"guardian_permission": true,
 	}
 }
 

@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -437,6 +438,12 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 	if role == "coach" {
 		// コーチの対応には使わないので載せない。
 		delete(out, "minor")
+	} else if room.coach != nil {
+		// 海外コーチへの特定同意の表示に使う担当コーチの表示名と所在国（本体 #1557）。
+		if name, country, err := coachDisplayNameFor(r.Context(), s.q, *room.coach); err == nil {
+			out["coach_display_name"] = name
+			out["coach_country_code"] = country
+		}
 	}
 	JSON(w, 200, out)
 }
@@ -484,6 +491,9 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 		RequestKey    uuid.UUID `json:"request_key"`
 		Body          string    `json:"body"`
 		VideoPublicID string    `json:"video_public_id"`
+		// 海外コーチのときの特定同意（本体 #1557）。下書き保存時に同意があれば記録を作り、
+		// 無ければ送信時に求める。下書きの間はコーチに見えないので提供扱いにしない。
+		foreignCoachConsentReq
 	}
 	if err := DecodeJSON(r, &req); err != nil || req.RequestKey == uuid.Nil {
 		FieldError(w, map[string]string{"body": "質問を保存し直してください"})
@@ -547,7 +557,10 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			saved, err = q.UpdateConsultationDraft(r.Context(), db.UpdateConsultationDraftParams{ID: old.ID, Question: req.Body, VideoPublicID: video})
-			return err
+			if err != nil {
+				return err
+			}
+			return s.recordConsultationForeignConsent(r.Context(), q, saved, req.foreignCoachConsentReq)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -566,7 +579,10 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 			params.ContractID = &room.id
 		}
 		saved, err = q.CreateConsultationDraft(r.Context(), params)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.recordConsultationForeignConsent(r.Context(), q, saved, req.foreignCoachConsentReq)
 	})
 	if err != nil {
 		writeCheckoutError(w, err)
@@ -610,13 +626,17 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 	if !s.requireConsultationSend(w, c) {
 		return
 	}
-	declared, err := decodeMinorDeclaration(r)
-	if err != nil {
+	var submitReq struct {
+		minorDeclarationReq
+		foreignCoachConsentReq
+	}
+	if err := DecodeJSON(r, &submitReq); err != nil && !errors.Is(err, io.EOF) {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
 	}
+	declared := submitReq.minorDeclarationReq
 	var saved db.CoachingConsultation
-	err = s.tx(r.Context(), func(q *db.Queries) error {
+	err := s.tx(r.Context(), func(q *db.Queries) error {
 		if err := q.LockReviewRequester(r.Context(), *c.RequesterID); err != nil {
 			return err
 		}
@@ -637,6 +657,11 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 		}
 		if videoRequired && current.VideoPublicID == nil {
 			return &ticketRuleError{"video_required", "追加の動画を選んでください"}
+		}
+		// 海外コーチへは特定同意の記録があるときだけ送る（本体 #1557）。下書き保存時に
+		// 記録が無ければ、送信時の同意でここで作る。どちらも無ければ送らせない。
+		if err := s.requireConsultationForeignConsent(r.Context(), q, current, submitReq.foreignCoachConsentReq); err != nil {
+			return err
 		}
 		owner, err := q.GetProfileByID(r.Context(), *current.RequesterID)
 		if err != nil {
@@ -663,7 +688,16 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			saved, err = q.SubmitTicketConsultation(r.Context(), current.ID)
-			return err
+			if err != nil {
+				return err
+			}
+			// チケット送信でコーチに見えるようになるので提供開始を記録する（本体 #1557）。
+			if saved.CoachID != nil {
+				return q.MarkForeignProvisionProvided(r.Context(), db.MarkForeignProvisionProvidedParams{
+					RefType: "consultation", RefID: saved.ID, CoachID: *saved.CoachID,
+				})
+			}
+			return nil
 		}
 		if !s.stripe.Configured() {
 			return &ticketRuleError{"payment_unavailable", "追加質問の決済は準備中です"}
@@ -818,7 +852,7 @@ func (s *Server) actConsultation(w http.ResponseWriter, r *http.Request) {
 			// フォーム添削の追加質問は、引き受けた時点の取引条件を書き留める(フリーランス保護法3条の明示)。
 			// サポートプランの追加相談はコーチが販売者なので、要否は弁護士の回答(Q9)を待つ。
 			if err == nil && saved.ReviewRequestID != nil {
-				err = saveWorkOrder(r.Context(), q, "consultation", nil, &saved.ID, *saved.CoachID, *saved.ReviewRequestID, consultationWorkOrderTerms(saved, time.Now()))
+				err = saveWorkOrder(r.Context(), q, "consultation", nil, &saved.ID, *saved.CoachID, *saved.ReviewRequestID, s.consultationWorkOrderTermsForCoach(r.Context(), q, saved, time.Now()))
 			}
 		case "decline":
 			if current.Status != "offered" {
@@ -859,6 +893,12 @@ func (s *Server) actConsultation(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			saved, err = q.RequestConsultationClarification(r.Context(), db.RequestConsultationClarificationParams{ID: c.ID, ClarifyBody: &req.Body})
+			if err == nil && saved.CoachID != nil {
+				// 回答への確認は元の同意の範囲内。最終提供だけ進める（本体 #1557）。
+				err = q.TouchForeignProvision(r.Context(), db.TouchForeignProvisionParams{
+					RefType: "consultation", RefID: saved.ID, CoachID: *saved.CoachID, DataItems: []string{"clarify_text"},
+				})
+			}
 		case "clarification":
 			saved, err = q.AnswerConsultationClarification(r.Context(), db.AnswerConsultationClarificationParams{ID: c.ID, Clarification: &req.Body})
 		default:

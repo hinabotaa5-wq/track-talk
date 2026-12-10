@@ -157,6 +157,16 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"daily_cap": "1日の上限は1〜20本で選んでください"})
 		return
 	}
+	if onDuty && !current.OnDuty && isForeignCoach(current.CountryCode) && !s.foreignCoachGateAllows(r.Context(), p.ID, current.CountryCode) {
+		// 対象外の国は制度説明を用意するまで受付中にできない。住所必須の身元登録ガードは
+		// 法務確認待ちのためフラグ（ForeignCoachIdentityGateRequired）が立ったときだけ効く。
+		if !foreignCoachCountrySupported(current.CountryCode) {
+			Error(w, http.StatusUnprocessableEntity, "coach_country_unsupported", "この国のコーチの受付はまだ始められません。運営へお問い合わせください")
+		} else {
+			FieldError(w, map[string]string{"on_duty": "先に身元情報の専用画面で氏名・住所・電話番号を登録してください"})
+		}
+		return
+	}
 	if onDuty && !current.OnDuty && !s.payoutsReady(s.refreshPayoutsEnabled(r.Context(), current)) {
 		Error(w, http.StatusUnprocessableEntity, "payouts_required", payoutsNotReadyMessage)
 		return
@@ -284,6 +294,8 @@ type reviewRequestReq struct {
 	Groups []premiumGroupReq `json:"groups"`
 	// 18歳未満が自分で払うときの、購入のたびの宣言（minor_purchase.go）。
 	minorDeclarationReq
+	// 海外コーチ指名のときの特定同意（foreign_provision.go、本体 #1557）。国内指名・指名なしでは使わない。
+	foreignCoachConsentReq
 }
 
 func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
@@ -363,6 +375,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		fields["requested_coach_id"] = "コーチを選んでください"
 	}
 	coachName := ""
+	coachCountry := ""
 	if req.RequestedCoachID != nil && len(fields) == 0 {
 		nominees, err := s.reviewNominees(r.Context(), s.q, p.ID, req.Event, req.RequestedCoachID)
 		if err != nil {
@@ -374,6 +387,9 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		coachName = nominees[0].Nickname
+		coachCountry = nominees[0].CountryCode
+		// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
+		validateForeignCoachConsent(fields, coachCountry, req.foreignCoachConsentReq)
 	}
 	// 料金は指名したコーチのいま有効なスタンダード価格（本体 #1052。未設定のコーチは reviewPriceYen）。
 	// チケットで払うときは現金の支払いはなく、報酬の元になる額も従来どおり reviewPriceYen（チケットの扱いは変えない）。
@@ -515,6 +531,13 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rr.OfferItems = offerItems
+	}
+	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
+	if req.RequestedCoachID != nil {
+		if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, coachName, coachCountry, "review", rr.ID, foreignProvisionStandardItems); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	if useTickets {
 		if err := s.reserveReviewTickets(r.Context(), q, p, rr, req.TicketKind); err != nil {

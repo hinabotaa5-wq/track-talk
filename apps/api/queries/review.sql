@@ -56,10 +56,13 @@ FOR UPDATE;
 
 -- name: PickCoachForRequest :one
 -- 種目が合う受付中のコーチのうち、最後の割り当てが一番古い人。
+-- おまかせ割当の候補は国内コーチだけ（本体 #1557）。海外コーチへの提供は担当コーチを
+-- 特定した同意が前提なので、同意していない海外コーチへ自動割当しない。
 SELECT c.profile_id
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND c.country_code = 'JP'
   AND c.tier = sqlc.arg(tier)
   AND (sqlc.narg(requested_coach_id)::uuid IS NULL OR c.profile_id = sqlc.narg(requested_coach_id)::uuid)
   AND sqlc.arg(event)::text = ANY (c.events)
@@ -130,10 +133,13 @@ SELECT pg_advisory_xact_lock(hashtext('review_requester:' || sqlc.arg(requester_
 -- 動画添削で選べるコーチ。受付中で、担当種目・報酬口座の条件を満たす人。
 -- 海外コーチは運営が Wise で送金するため、Stripe の口座状態を条件にしない (本体 #1155)。
 -- 並びは人気や実績によらず日替わり(コーチの ID と今日の日付から決める)にし、全員が上に来る日が同じように回る。
-SELECT c.profile_id, COALESCE(NULLIF(c.name, ''),p.nickname, 'コーチ')::text AS nickname, c.events, c.years, c.best_record, c.achievements, c.photo_public_id
+SELECT c.profile_id, COALESCE(NULLIF(c.name, ''),p.nickname, 'コーチ')::text AS nickname, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code
 FROM coach_profiles c JOIN profiles p ON p.id = c.profile_id
 WHERE c.status = 'approved'
   AND c.on_duty
+  -- 受付可能な海外コーチの国は当面 US と GB のみ（本体 #1557）。それ以外の国の制度説明を
+  -- 用意するまで指名候補に出さない（fail closed）。
+  AND c.country_code IN ('JP', 'US', 'GB')
   AND (NOT sqlc.arg(payments)::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
   AND c.tier = sqlc.arg(tier)
   AND (sqlc.narg(requested_coach_id)::uuid IS NULL OR c.profile_id = sqlc.narg(requested_coach_id)::uuid)

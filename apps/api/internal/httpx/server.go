@@ -296,6 +296,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/admin/coaching/contracts/{id}/suspend", s.adminSuspendCoachingContract)
 			r.Post("/admin/coaching/contracts/{id}/resume", s.adminResumeCoachingContract)
 			r.Post("/admin/coaching/retention-hold", s.adminSetRetentionHold)
+			r.Get("/admin/foreign-provision-records", s.listForeignProvisionRecords)
 			r.Get("/admin/stats", s.adminStats)
 			r.Get("/admin/stats/coaching", s.adminCoachingStats)
 			r.Get("/admin/announcements", s.adminListAnnouncements)

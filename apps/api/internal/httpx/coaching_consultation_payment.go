@@ -225,6 +225,15 @@ func (s *Server) completeConsultationCheckout(ctx context.Context, sess stripe.C
 		if err := q.RecordCashConsultationOffer(ctx, id); err != nil {
 			return err
 		}
+		// 支払い成立でコーチに見えるようになるので提供開始を記録する（本体 #1557。
+		// 国内コーチでは記録が無いので何もしない）。
+		if c.CoachID != nil {
+			if err := q.MarkForeignProvisionProvided(ctx, db.MarkForeignProvisionProvidedParams{
+				RefType: "consultation", RefID: c.ID, CoachID: *c.CoachID,
+			}); err != nil {
+				return err
+			}
+		}
 		notify = true
 		return nil
 	})

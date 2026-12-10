@@ -6,6 +6,8 @@ import { useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
+import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
+import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -180,6 +182,7 @@ export function PremiumRequestForm() {
   const guard = useSolicitationGuard();
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
+  const [foreignConsent, setForeignConsent] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [upload, setUpload] = useState<{ progress: CloudinaryUploadProgress; file: File } | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
@@ -535,6 +538,7 @@ export function PremiumRequestForm() {
     if (method === "coupon" && !couponsUsable) { setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。")); return false; }
     if (method === "coupon" && priceYen < couponMinPriceYen) { setError(L("クーポンは3,000円以上の申込みで使えます")); return false; }
     if (needsDeclaration && !declared) { setError(L("購入前の注意事項を確認して、チェックを入れてください。")); return false; }
+    if (isForeignCoach(coach.country_code) && !foreignConsent) { setError(L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。")); return false; }
     setError("");
     return true;
   }
@@ -612,7 +616,7 @@ export function PremiumRequestForm() {
         body: JSON.stringify({
           plan: "premium", tier, event, pb: pb.trim() || null, goal_time: goalTime.trim() || null, groups: uploaded,
           method: "card", use_coupon: method === "coupon",
-          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration),
+          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent),
         }),
       });
       if (created.checkout_url) {
@@ -869,8 +873,9 @@ export function PremiumRequestForm() {
         ) : null}
         {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから48時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
+        {coach ? <ForeignCoachConsent coachName={coach.nickname ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
         {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-        <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared)}>
+        <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
           {pending ? L("送っています") : L("申込み内容を確認する")}
         </Button>
       </form>

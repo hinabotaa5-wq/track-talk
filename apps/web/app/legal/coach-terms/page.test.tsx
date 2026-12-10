@@ -27,13 +27,16 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).not.toContain("36 hours");
   expect(html).not.toContain("no set cap");
   expect(html).not.toContain("up to about 28 videos");
-  expect(html).toContain("15th of the following month");
+  expect(html).toContain("15th day of the month following the month");
+  expect(html).toContain("30th day after the date of completion");
+  expect(html).toContain("no minimum payout and no carry-over");
   expect(html).toContain("TrackTalk bears the Wise transfer fees");
   expect(html).toContain("±15% band around ¥158.5");
   expect(html).toContain("Amounts the Coach disputes are excluded from offset");
   expect(html).toContain("absorbed by TrackTalk");
   expect(html).toContain("no payment is conditional on a form the Coach cannot truthfully complete");
-  expect(html).toContain("the date the order was agreed, the services, the service period or delivery deadline, the fee, and the payment due date");
+  expect(html).toContain("the date the order was agreed");
+  expect(html).toContain("the payment deadline or the mechanism by which it is determined");
   expect(html).toContain(`These Terms are issued by <span lang="ja">${operatorName}</span>, the operator of TrackTalk`);
   expect(html).toContain('href="/legal/coach-privacy"');
   expect(html).toContain("11. Athlete data.");
@@ -87,7 +90,7 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-06");
+  expect(coachTermsVersion).toBe("2026-12-10");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-06");
+  expect(html).toContain("Version: 2026-12-10");
 });

@@ -123,9 +123,11 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
       <div className="space-y-2 text-xs text-slate-300">
         <p>{L("スタンダードの報酬は、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。返却した時に報酬が確定します。")}</p>
         <p>{L("プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。グループごとの回答とまとめを返却した時に報酬が確定します。")}</p>
-        {!usesWise ? (
+        {usesWise ? (
+          <p>{L("確定した報酬は、返却した月の翌月15日と返却から30日目の早い方までに、運営が Wise で送金します。最低額や繰り越しはありません。")}</p>
+        ) : (
           <p>{L("確定した報酬は月末で締め、翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。繰り越し分を含む支払対象額が{v0}未満の場合は1回だけ繰り越し、翌々月15日に金額にかかわらず支払います。", { v0: formatYen(data.min_payout_yen) })}</p>
-        ) : null}
+        )}
       </div>
       {data.payouts.length > 0 ? (
         <ul className="space-y-1 text-sm">

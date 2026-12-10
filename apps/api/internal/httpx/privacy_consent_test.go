@@ -35,7 +35,7 @@ func TestOverseasConsent(t *testing.T) {
 		t.Fatalf("anon %d", rec.Code)
 	}
 	for range 2 {
-		if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, nil); rec.Code != 204 {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, map[string]any{"guardian_permission": true}); rec.Code != 204 {
 			t.Fatalf("consent %d %s", rec.Code, rec.Body.String())
 		}
 	}

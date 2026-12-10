@@ -887,6 +887,25 @@ type DomesticMajor struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
+type ForeignProvisionRecord struct {
+	ID               uuid.UUID  `json:"id"`
+	UserID           uuid.UUID  `json:"user_id"`
+	CoachID          uuid.UUID  `json:"coach_id"`
+	RecipientKind    string     `json:"recipient_kind"`
+	CoachDisplayName string     `json:"coach_display_name"`
+	CoachCountryCode string     `json:"coach_country_code"`
+	RefType          string     `json:"ref_type"`
+	RefID            uuid.UUID  `json:"ref_id"`
+	ConsentVersion   string     `json:"consent_version"`
+	ConsentLabel     string     `json:"consent_label"`
+	DataItems        []string   `json:"data_items"`
+	ConsentedBy      uuid.UUID  `json:"consented_by"`
+	ConsentedAt      time.Time  `json:"consented_at"`
+	ProvidedAt       *time.Time `json:"provided_at"`
+	LastProvidedAt   *time.Time `json:"last_provided_at"`
+	AccountDeletedAt *time.Time `json:"account_deleted_at"`
+}
+
 type GuardianConsent struct {
 	MinorID            uuid.UUID  `json:"minor_id"`
 	TokenHash          string     `json:"token_hash"`

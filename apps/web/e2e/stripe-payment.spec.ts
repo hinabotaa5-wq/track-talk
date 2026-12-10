@@ -30,7 +30,8 @@ async function signInAsNewAdult(page: Page) {
   await page.getByPlaceholder("パスワード").fill("password1");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByRole("heading", { name: "利用にあたっての同意" })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーに同意する" }).check();
+  await page.getByRole("checkbox", { name: "保護者も同意しています" }).check();
   await page.getByRole("button", { name: "同意して続ける" }).click();
   await expect(page.getByRole("heading", { name: "ニックネームと種目を決めよう" })).toBeVisible({ timeout: 20_000 });
   await page.getByPlaceholder("ニックネーム").fill("けっさい");

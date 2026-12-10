@@ -86,6 +86,15 @@ func (s *Server) clarifyReview(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// 確認質問は元の申込の同意の範囲内。新たな同意は求めず、最終提供だけ進める（本体 #1557）。
+	if updated.CoachID != nil {
+		if err := q.TouchForeignProvision(r.Context(), db.TouchForeignProvisionParams{
+			RefType: "review", RefID: rr.ID, CoachID: *updated.CoachID, DataItems: []string{"clarify_text"},
+		}); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return

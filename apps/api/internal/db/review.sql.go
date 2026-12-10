@@ -835,10 +835,13 @@ func (q *Queries) ListRecentReviewOutcomes(ctx context.Context, coachID *uuid.UU
 }
 
 const listReviewNominees = `-- name: ListReviewNominees :many
-SELECT c.profile_id, COALESCE(NULLIF(c.name, ''),p.nickname, 'コーチ')::text AS nickname, c.events, c.years, c.best_record, c.achievements, c.photo_public_id
+SELECT c.profile_id, COALESCE(NULLIF(c.name, ''),p.nickname, 'コーチ')::text AS nickname, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code
 FROM coach_profiles c JOIN profiles p ON p.id = c.profile_id
 WHERE c.status = 'approved'
   AND c.on_duty
+  -- 受付可能な海外コーチの国は当面 US と GB のみ（本体 #1557）。それ以外の国の制度説明を
+  -- 用意するまで指名候補に出さない（fail closed）。
+  AND c.country_code IN ('JP', 'US', 'GB')
   AND (NOT $1::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
   AND c.tier = $2
   AND ($3::uuid IS NULL OR c.profile_id = $3::uuid)
@@ -865,6 +868,7 @@ type ListReviewNomineesRow struct {
 	BestRecord    string    `json:"best_record"`
 	Achievements  string    `json:"achievements"`
 	PhotoPublicID *string   `json:"photo_public_id"`
+	CountryCode   string    `json:"country_code"`
 }
 
 // 動画添削で選べるコーチ。受付中で、担当種目・報酬口座の条件を満たす人。
@@ -894,6 +898,7 @@ func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNominees
 			&i.BestRecord,
 			&i.Achievements,
 			&i.PhotoPublicID,
+			&i.CountryCode,
 		); err != nil {
 			return nil, err
 		}
@@ -1002,6 +1007,7 @@ SELECT c.profile_id
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND c.country_code = 'JP'
   AND c.tier = $1
   AND ($2::uuid IS NULL OR c.profile_id = $2::uuid)
   AND $3::text = ANY (c.events)
@@ -1018,6 +1024,8 @@ type PickCoachForRequestParams struct {
 }
 
 // 種目が合う受付中のコーチのうち、最後の割り当てが一番古い人。
+// おまかせ割当の候補は国内コーチだけ（本体 #1557）。海外コーチへの提供は担当コーチを
+// 特定した同意が前提なので、同意していない海外コーチへ自動割当しない。
 func (q *Queries) PickCoachForRequest(ctx context.Context, arg PickCoachForRequestParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, pickCoachForRequest,
 		arg.Tier,
