@@ -28,24 +28,30 @@ func (q *Queries) DeleteMajorHostsNotInYears(ctx context.Context, arg DeleteMajo
 }
 
 const listUpcomingMajorHosts = `-- name: ListUpcomingMajorHosts :many
-SELECT kind, year, name, city, country, venue, starts_on, ends_on, schedule_label, image_url, page_url
+SELECT kind, year, name, city, country, venue, starts_on, ends_on, schedule_label, image_url, page_url,
+       image_author, image_license, image_license_url, image_source_url, image_title
 FROM major_hosts
 WHERE ends_on >= $1::date
 ORDER BY starts_on ASC, name ASC
 `
 
 type ListUpcomingMajorHostsRow struct {
-	Kind          string    `json:"kind"`
-	Year          int32     `json:"year"`
-	Name          string    `json:"name"`
-	City          string    `json:"city"`
-	Country       string    `json:"country"`
-	Venue         string    `json:"venue"`
-	StartsOn      time.Time `json:"starts_on"`
-	EndsOn        time.Time `json:"ends_on"`
-	ScheduleLabel string    `json:"schedule_label"`
-	ImageUrl      string    `json:"image_url"`
-	PageUrl       string    `json:"page_url"`
+	Kind            string    `json:"kind"`
+	Year            int32     `json:"year"`
+	Name            string    `json:"name"`
+	City            string    `json:"city"`
+	Country         string    `json:"country"`
+	Venue           string    `json:"venue"`
+	StartsOn        time.Time `json:"starts_on"`
+	EndsOn          time.Time `json:"ends_on"`
+	ScheduleLabel   string    `json:"schedule_label"`
+	ImageUrl        string    `json:"image_url"`
+	PageUrl         string    `json:"page_url"`
+	ImageAuthor     string    `json:"image_author"`
+	ImageLicense    string    `json:"image_license"`
+	ImageLicenseUrl string    `json:"image_license_url"`
+	ImageSourceUrl  string    `json:"image_source_url"`
+	ImageTitle      string    `json:"image_title"`
 }
 
 func (q *Queries) ListUpcomingMajorHosts(ctx context.Context, today time.Time) ([]ListUpcomingMajorHostsRow, error) {
@@ -69,6 +75,11 @@ func (q *Queries) ListUpcomingMajorHosts(ctx context.Context, today time.Time) (
 			&i.ScheduleLabel,
 			&i.ImageUrl,
 			&i.PageUrl,
+			&i.ImageAuthor,
+			&i.ImageLicense,
+			&i.ImageLicenseUrl,
+			&i.ImageSourceUrl,
+			&i.ImageTitle,
 		); err != nil {
 			return nil, err
 		}
@@ -82,10 +93,12 @@ func (q *Queries) ListUpcomingMajorHosts(ctx context.Context, today time.Time) (
 
 const upsertMajorHost = `-- name: UpsertMajorHost :exec
 INSERT INTO major_hosts (
-    kind, year, name, city, country, venue, starts_on, ends_on, schedule_label, image_url, page_url
+    kind, year, name, city, country, venue, starts_on, ends_on, schedule_label, image_url, page_url,
+    image_author, image_license, image_license_url, image_source_url, image_title
 ) VALUES (
     $1, $2, $3, $4, $5, $6,
-    $7, $8, $9, $10, $11
+    $7, $8, $9, $10, $11,
+    $12, $13, $14, $15, $16
 )
 ON CONFLICT (kind, year) DO UPDATE
 SET name = EXCLUDED.name,
@@ -95,10 +108,35 @@ SET name = EXCLUDED.name,
     starts_on = EXCLUDED.starts_on,
     ends_on = EXCLUDED.ends_on,
     schedule_label = EXCLUDED.schedule_label,
-    -- 写真が取れなかったとき（Wikimedia の一時的な失敗など）は、同じ開催地の前回の写真を残す。
+    -- 写真が取れなかったとき（Wikimedia の一時的な失敗など）は、同じ開催地の前回の写真を表示情報ごと残す。
     image_url = CASE
         WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_url
         WHEN major_hosts.city = EXCLUDED.city THEN major_hosts.image_url
+        ELSE ''
+    END,
+    image_author = CASE
+        WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_author
+        WHEN major_hosts.city = EXCLUDED.city THEN major_hosts.image_author
+        ELSE ''
+    END,
+    image_license = CASE
+        WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_license
+        WHEN major_hosts.city = EXCLUDED.city THEN major_hosts.image_license
+        ELSE ''
+    END,
+    image_license_url = CASE
+        WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_license_url
+        WHEN major_hosts.city = EXCLUDED.city THEN major_hosts.image_license_url
+        ELSE ''
+    END,
+    image_source_url = CASE
+        WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_source_url
+        WHEN major_hosts.city = EXCLUDED.city THEN major_hosts.image_source_url
+        ELSE ''
+    END,
+    image_title = CASE
+        WHEN EXCLUDED.image_url <> '' THEN EXCLUDED.image_title
+        WHEN major_hosts.city = EXCLUDED.city THEN major_hosts.image_title
         ELSE ''
     END,
     page_url = EXCLUDED.page_url,
@@ -106,19 +144,26 @@ SET name = EXCLUDED.name,
 `
 
 type UpsertMajorHostParams struct {
-	Kind          string    `json:"kind"`
-	Year          int32     `json:"year"`
-	Name          string    `json:"name"`
-	City          string    `json:"city"`
-	Country       string    `json:"country"`
-	Venue         string    `json:"venue"`
-	StartsOn      time.Time `json:"starts_on"`
-	EndsOn        time.Time `json:"ends_on"`
-	ScheduleLabel string    `json:"schedule_label"`
-	ImageUrl      string    `json:"image_url"`
-	PageUrl       string    `json:"page_url"`
+	Kind            string    `json:"kind"`
+	Year            int32     `json:"year"`
+	Name            string    `json:"name"`
+	City            string    `json:"city"`
+	Country         string    `json:"country"`
+	Venue           string    `json:"venue"`
+	StartsOn        time.Time `json:"starts_on"`
+	EndsOn          time.Time `json:"ends_on"`
+	ScheduleLabel   string    `json:"schedule_label"`
+	ImageUrl        string    `json:"image_url"`
+	PageUrl         string    `json:"page_url"`
+	ImageAuthor     string    `json:"image_author"`
+	ImageLicense    string    `json:"image_license"`
+	ImageLicenseUrl string    `json:"image_license_url"`
+	ImageSourceUrl  string    `json:"image_source_url"`
+	ImageTitle      string    `json:"image_title"`
 }
 
+// 写真の URL と表示情報（作者・ライセンス・出典・タイトル、#1553）は常に組で扱う。
+// 新しい写真が取れたら組ごと置き換え、取れず同じ開催地なら前回の組を残し、開催地が変われば組ごと空にする。
 func (q *Queries) UpsertMajorHost(ctx context.Context, arg UpsertMajorHostParams) error {
 	_, err := q.db.Exec(ctx, upsertMajorHost,
 		arg.Kind,
@@ -132,6 +177,11 @@ func (q *Queries) UpsertMajorHost(ctx context.Context, arg UpsertMajorHostParams
 		arg.ScheduleLabel,
 		arg.ImageUrl,
 		arg.PageUrl,
+		arg.ImageAuthor,
+		arg.ImageLicense,
+		arg.ImageLicenseUrl,
+		arg.ImageSourceUrl,
+		arg.ImageTitle,
 	)
 	return err
 }

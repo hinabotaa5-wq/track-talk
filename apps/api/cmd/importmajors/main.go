@@ -81,6 +81,12 @@ func storeMajorHosts(ctx context.Context, pool *pgxpool.Pool, kind string, hosts
 			ScheduleLabel: host.ScheduleLabel,
 			ImageUrl:      host.ImageURL,
 			PageUrl:       host.PageURL,
+			// 写真の表示情報は ImageURL と組で渡す（#1553）。
+			ImageAuthor:     host.ImageAuthor,
+			ImageLicense:    host.ImageLicense,
+			ImageLicenseUrl: host.ImageLicenseURL,
+			ImageSourceUrl:  host.ImageSourceURL,
+			ImageTitle:      host.ImageTitle,
 		}); err != nil {
 			return err
 		}

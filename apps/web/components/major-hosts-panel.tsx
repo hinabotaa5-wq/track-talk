@@ -3,14 +3,14 @@ import { L, localizeJaDate } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLeaveGuard } from "@/components/leave-guard";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { cityPhotoSrc, preloadCityPhotos } from "@/lib/city-photo";
-import { loadMajorHosts, peekMajorHosts } from "@/lib/major-hosts";
+import { displayableHostPhoto, displayableHostPhotoUrls, loadMajorHosts, peekMajorHosts, type HostPhotoCredit } from "@/lib/major-hosts";
 import type { MajorHost } from "@/lib/types";
 
 export function MajorHostsPanel({ initialHosts = null }: { initialHosts?: MajorHost[] | null }) {
@@ -23,7 +23,7 @@ export function MajorHostsPanel({ initialHosts = null }: { initialHosts?: MajorH
     loadMajorHosts()
       .then((next) => {
         if (!active) return;
-        preloadCityPhotos(next.map((host) => host.image_url), "high");
+        preloadCityPhotos(displayableHostPhotoUrls(next), "high");
         setHosts(next);
         setError("");
       })
@@ -77,7 +77,7 @@ function MajorHostList({ hosts, error }: { hosts: MajorHost[]; error: string }) 
         ].filter((row) => row !== null);
         return (
           <article key={`${host.kind}-${host.year}`} className="space-y-6">
-            <HostPhoto url={host.image_url} alt={cityName(host)} />
+            <HostPhoto photo={displayableHostPhoto(host)} alt={cityName(host)} />
             <h2 className="text-3xl font-bold text-slate-100">{cityName(host)}</h2>
             <p className="text-sm text-slate-200">{L("{year}年・{v1}", { year: host.year, v1: kindLabel(host.kind) })}</p>
             <div>
@@ -121,34 +121,74 @@ function scheduleRange(label: string) {
   return L("日程未定");
 }
 
-function HostPhoto({ url, alt }: { url: string; alt: string }) {
-  const preferred = cityPhotoSrc(url);
-  const [src, setSrc] = useState(preferred);
-  const [failed, setFailed] = useState(false);
-  const visible = src !== "" && !failed;
+function HostPhoto({ photo, alt }: { photo: HostPhotoCredit | null; alt: string }) {
   return (
     <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-black/25">
-      {visible ? (
-        <>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={src}
-            alt={alt}
-            decoding="async"
-            fetchPriority="high"
-            className="h-full w-full object-cover"
-            onError={() => {
-              if (src !== url && url !== "") {
-                setSrc(url);
-                return;
-              }
-              setFailed(true);
-            }}
-          />
-          <p className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/55 to-transparent px-4 pb-2 pt-8 text-xs text-pure-white">{L("写真: Wikimedia Commons")}</p>
-        </>
-      ) : null}
+      {/* 表示してよい写真が無ければ、背景だけ残して写真も表記も出さない（#1553）。 */}
+      {photo ? <HostPhotoImage key={photo.url} photo={photo} alt={alt} /> : null}
     </div>
+  );
+}
+
+function HostPhotoImage({ photo, alt }: { photo: HostPhotoCredit; alt: string }) {
+  const url = photo.url;
+  const [src, setSrc] = useState(() => cityPhotoSrc(url));
+  const [failed, setFailed] = useState(false);
+  if (src === "" || failed) return null;
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        decoding="async"
+        fetchPriority="high"
+        className="h-full w-full object-cover"
+        onError={() => {
+          if (src !== url && url !== "") {
+            setSrc(url);
+            return;
+          }
+          setFailed(true);
+        }}
+      />
+      <PhotoCredit photo={photo} />
+    </>
+  );
+}
+
+const creditLink = "underline decoration-white/60 underline-offset-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pure-white";
+
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  if (!href) return <>{children}</>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={creditLink}>
+      {children}
+    </a>
+  );
+}
+
+// 写真ごとの表示：写真: {作者}「{タイトル}」/ {ライセンス}（Wikimedia Commons、表示用に切り抜き）。
+// 作者（無ければタイトル、どちらも無ければ「Wikimedia Commons」）を出典へ、ライセンス名をライセンスへリンクする。
+// 作者・タイトル・ライセンス名は取得値のまま（翻訳しない）、テキストとして差し込む。
+function PhotoCredit({ photo }: { photo: HostPhotoCredit }) {
+  const { author, title, license } = photo;
+  const quotedTitle = title ? L("「{title}」", { title }) : "";
+  const source = (children: ReactNode) => <ExternalLink href={photo.sourceUrl}>{children}</ExternalLink>;
+  return (
+    <p
+      data-testid="host-photo-credit"
+      className="absolute inset-x-0 bottom-0 break-words bg-gradient-to-t from-black/55 to-transparent px-4 pb-2 pt-8 text-xs text-pure-white [overflow-wrap:anywhere]"
+    >
+      {L("写真:")}{" "}
+      {author ? source(author) : null}
+      {author ? quotedTitle : title ? source(quotedTitle) : null}
+      {author || title ? (title ? "/ " : " / ") : null}
+      <ExternalLink href={photo.licenseUrl}>{license}</ExternalLink>
+      {L("（")}
+      {author || title ? "Wikimedia Commons" : source("Wikimedia Commons")}
+      {L("、表示用に切り抜き）")}
+    </p>
   );
 }
 

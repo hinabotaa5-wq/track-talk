@@ -1057,18 +1057,23 @@ type Inquiry struct {
 }
 
 type MajorHost struct {
-	Kind          string    `json:"kind"`
-	Year          int32     `json:"year"`
-	Name          string    `json:"name"`
-	City          string    `json:"city"`
-	Country       string    `json:"country"`
-	Venue         string    `json:"venue"`
-	StartsOn      time.Time `json:"starts_on"`
-	EndsOn        time.Time `json:"ends_on"`
-	ScheduleLabel string    `json:"schedule_label"`
-	ImageUrl      string    `json:"image_url"`
-	PageUrl       string    `json:"page_url"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	Kind            string    `json:"kind"`
+	Year            int32     `json:"year"`
+	Name            string    `json:"name"`
+	City            string    `json:"city"`
+	Country         string    `json:"country"`
+	Venue           string    `json:"venue"`
+	StartsOn        time.Time `json:"starts_on"`
+	EndsOn          time.Time `json:"ends_on"`
+	ScheduleLabel   string    `json:"schedule_label"`
+	ImageUrl        string    `json:"image_url"`
+	PageUrl         string    `json:"page_url"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	ImageAuthor     string    `json:"image_author"`
+	ImageLicense    string    `json:"image_license"`
+	ImageLicenseUrl string    `json:"image_license_url"`
+	ImageSourceUrl  string    `json:"image_source_url"`
+	ImageTitle      string    `json:"image_title"`
 }
 
 type MeetResource struct {
