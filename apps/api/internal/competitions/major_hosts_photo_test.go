@@ -75,11 +75,15 @@ func TestChooseCityPhotoPrefersLandscapeSkyline(t *testing.T) {
 		{Title: "File:Beijing Skyline.jpg", URL: "https://example.test/skyline.jpg", Width: 3000, Height: 2000, MIME: "image/jpeg"},
 		{Title: "File:Location map Beijing.png", URL: "https://example.test/map.png", Width: 3000, Height: 2000, MIME: "image/png"},
 	}
-	if got := chooseCityPhoto(images); got != "https://example.test/skyline.jpg" {
-		t.Fatalf("chosen: %s", got)
+	// 選定スコアは変えない（#1553）：表示情報がすべて揃っていれば、前と同じ写真が選ばれる。
+	for i := range images {
+		images[i] = licensed(images[i])
 	}
-	wide := []commonsImage{{Title: "File:Thin panorama.jpg", URL: "https://example.test/thin.jpg", Width: 5000, Height: 1000, MIME: "image/jpeg"}}
-	if chooseCityPhoto(wide) != "" {
+	if got, ok := chooseCityPhoto(images); !ok || got.URL != "https://example.test/skyline.jpg" {
+		t.Fatalf("chosen: %+v", got)
+	}
+	wide := []commonsImage{licensed(commonsImage{Title: "File:Thin panorama.jpg", URL: "https://example.test/thin.jpg", Width: 5000, Height: 1000, MIME: "image/jpeg"})}
+	if _, ok := chooseCityPhoto(wide); ok {
 		t.Fatal("very wide panorama should be skipped")
 	}
 }

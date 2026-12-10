@@ -70,3 +70,73 @@ func TestStoreMajorHostsKeepsPreviousImageWhenFetchFails(t *testing.T) {
 		t.Fatalf("image for a different city = %q", got)
 	}
 }
+
+// #1553 T6：写真の URL と表示情報（作者・ライセンス・出典・タイトル）は常に組で置き換え・残し・空にする。
+func TestStoreMajorHostsKeepsPhotoAttributionAsPair(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL is not set")
+	}
+	if err := config.RequireLocalDatabase(dsn); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.Up(dsn); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	const kind = "worlds"
+	// プールを閉じる前に消す（defer は後に書いたものから動く）。
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM major_hosts WHERE kind = $1 AND year >= 2090`, kind) }()
+	type pair struct{ URL, Author, License, LicenseURL, Source, Title string }
+	host := func(city string, p pair) competitions.MajorHost {
+		return competitions.MajorHost{
+			Kind: kind, Year: 2092, Name: "大会", City: city, Country: "日本", Venue: "競技場",
+			StartsOn: time.Date(2092, 8, 1, 0, 0, 0, 0, time.UTC), EndsOn: time.Date(2092, 8, 5, 0, 0, 0, 0, time.UTC),
+			ScheduleLabel: "2092年8月", PageURL: "https://example.com/",
+			ImageURL: p.URL, ImageAuthor: p.Author, ImageLicense: p.License, ImageLicenseURL: p.LicenseURL,
+			ImageSourceURL: p.Source, ImageTitle: p.Title,
+		}
+	}
+	stored := func() pair {
+		var p pair
+		if err := pool.QueryRow(ctx, `SELECT image_url, image_author, image_license, image_license_url, image_source_url, image_title
+			FROM major_hosts WHERE kind = $1 AND year = 2092`, kind).Scan(&p.URL, &p.Author, &p.License, &p.LicenseURL, &p.Source, &p.Title); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := pair{"https://img/a.jpg", "Taro", "CC BY 4.0", "https://creativecommons.org/licenses/by/4.0", "https://commons.wikimedia.org/wiki/File:A.jpg", "A"}
+	second := pair{"https://img/b.jpg", "", "Public domain", "", "https://commons.wikimedia.org/wiki/File:B.jpg", ""}
+	if err := storeMajorHosts(ctx, pool, kind, []competitions.MajorHost{host("東京", first)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); got != first {
+		t.Fatalf("first = %+v", got)
+	}
+	// (a) 新しい写真が取れたら、表示情報ごと置き換わる（作者・タイトル・ライセンス URL が空の組でも前の値を残さない）。
+	if err := storeMajorHosts(ctx, pool, kind, []competitions.MajorHost{host("東京", second)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); got != second {
+		t.Fatalf("replaced = %+v", got)
+	}
+	// (b) 取れず同じ開催地なら、前回の組がそのまま残る。
+	if err := storeMajorHosts(ctx, pool, kind, []competitions.MajorHost{host("東京", pair{})}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); got != second {
+		t.Fatalf("kept = %+v", got)
+	}
+	// (c) 開催地が変わって写真が無ければ、組全体が空になる。
+	if err := storeMajorHosts(ctx, pool, kind, []competitions.MajorHost{host("福岡", pair{})}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stored(); got != (pair{}) {
+		t.Fatalf("cleared = %+v", got)
+	}
+}

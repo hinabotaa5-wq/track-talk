@@ -18,6 +18,12 @@ export type MajorHost = {
   schedule_label: string;
   image_url: string;
   page_url: string;
+  // 写真の作者・ライセンス・出典（#1553）。旧 API の応答には無いことがあるので、使う側は欠落を空として扱う。
+  image_author: string;
+  image_license: string;
+  image_license_url: string;
+  image_source_url: string;
+  image_title: string;
 };
 
 export type DomesticMajor = {

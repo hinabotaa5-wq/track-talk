@@ -13,7 +13,7 @@ import (
 const wikiAPI = "https://ja.wikipedia.org/w/api.php"
 
 // FetchMajorHosts は、Wikipedia の開催地の表を1つ読み、まだ終わっていない回を残す。
-// 写真は Wikimedia Commons の都市の風景。見つからなければ空のままにする。
+// 写真は Wikimedia Commons の都市の風景。作者・ライセンスを確かめられなければ空のままにする。
 func FetchMajorHosts(ctx context.Context, kind string, now time.Time) ([]MajorHost, error) {
 	page, heading, parse := wikiSource(kind)
 	if parse == nil {
@@ -113,13 +113,18 @@ func sectionIndex(body []byte, heading string) (string, error) {
 	return "", fmt.Errorf("%s の節が見つかりません", heading)
 }
 
+// attachThumbnails は、英語版の代表写真 → Commons のカテゴリ／検索 → 日本語版の代表画像の順に、
+// 作者・ライセンス・出典を確かめられた写真を付ける。どれも合わなければ写真なし（組ごと空）。
 func attachThumbnails(ctx context.Context, hosts []MajorHost) {
 	for i := range hosts {
-		if image := cityLandscape(ctx, hosts[i]); image != "" {
-			hosts[i].ImageURL = image
-			continue
+		photo, ok := cityLandscape(ctx, hosts[i])
+		if !ok {
+			photo, ok = wikiCityLead(ctx, hosts[i])
 		}
-		hosts[i].ImageURL = wikiCityLead(ctx, hosts[i])
+		if !ok {
+			photo = CityPhoto{}
+		}
+		hosts[i].setPhoto(photo)
 	}
 }
 
