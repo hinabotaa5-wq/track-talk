@@ -129,7 +129,7 @@ func (s *Server) writeNotificationJob(ctx context.Context, q *db.Queries, job db
 
 func coachRejectionMessage() push.Message {
 	return push.Message{
-		Title: "コーチの応募の審査が終わりました",
+		Title: "コーチ登録の審査が完了しました",
 		URL:   "/coach/apply",
 	}
 }

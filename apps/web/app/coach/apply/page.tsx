@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 
 const statusNotes: Record<CoachApplication["status"], string> = {
   get pending() { return L("運営が内容を確認しています。"); },
-  get approved() { return coachingEnabled ? L("応募が承認されました。コーチ画面で受付を始められます。") : L("応募が承認されました。コーチングは準備中です。活動の開始は公開後にご案内します。"); },
+  get approved() { return coachingEnabled ? L("コーチ登録が完了しました。コーチ画面で受付を始められます。") : L("コーチ登録が完了しました。コーチングは準備中です。活動の開始は公開後にご案内します。"); },
   get rejected() { return L("今回は見送りになりました。"); },
   get suspended() { return L("コーチの活動を停止しています。詳しくはお問い合わせください。"); },
   get withdrawn() { return L("コーチをやめました。"); },
@@ -77,14 +77,14 @@ export default function CoachApplyPage() {
         <section className="space-y-1 rounded-xl border border-blue-400/40 bg-blue-500/15 p-3">
           <p className="text-sm font-semibold text-white">
             {coachStatusLabels[application.status]}
-            <span className="ml-2 text-xs font-normal text-slate-300">{L("応募日 {v0}", { v0: formatDateTime(application.applied_at) })}</span>
+            <span className="ml-2 text-xs font-normal text-slate-300">{L("登録日 {v0}", { v0: formatDateTime(application.applied_at) })}</span>
           </p>
           <p className="text-sm text-slate-100">{statusNotes[application.status]}</p>
           {application.status === "approved" ? (
             <Link href="/coach" className="text-sm text-blue-300 underline">{L("コーチ画面へ")}</Link>
           ) : null}
           {application.status === "pending" ? (
-            <Link href="/coach/withdraw" className="block text-sm text-blue-300 underline">{L("応募を取り下げる")}</Link>
+            <Link href="/coach/withdraw" className="block text-sm text-blue-300 underline">{L("登録を取り下げる")}</Link>
           ) : null}
           {application.status === "pending" && coachingEnabled ? (
             <p className="text-xs text-slate-300">{L("結果を通知で受け取るには、")}<Link href="/me/push" className="text-blue-300 underline">{L("通知の設定")}</Link>{L("をしてください。")}</p>

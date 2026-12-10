@@ -191,7 +191,7 @@ func (s *Server) setCoachPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	old, err := s.q.SetCoachPhoto(r.Context(), db.SetCoachPhotoParams{PhotoPublicID: id, ProfileID: p.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusConflict, "conflict", "応募してから写真を登録してください")
+		Error(w, http.StatusConflict, "conflict", "コーチ登録をしてから写真を登録してください")
 		return
 	}
 	if err != nil {
@@ -356,7 +356,7 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !coachSelfApplicationsOpen {
-		Error(w, http.StatusConflict, "coach_applications_closed", "コーチの応募は招待コードからのみ受け付けています")
+		Error(w, http.StatusConflict, "coach_applications_closed", "コーチ登録は招待コードからのみ受け付けています")
 		return
 	}
 	c, ok := saveCoachApplication(w, r, s.pool, p.ID)
@@ -449,7 +449,7 @@ func saveCoachApplication(w http.ResponseWriter, r *http.Request, pool *pgxpool.
 		return recordCoachApplicationPrices(r.Context(), q, profileID, wantedPrices)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusConflict, "conflict", "審査が済んでいるため、応募内容は変えられません")
+		Error(w, http.StatusConflict, "conflict", "登録が完了しているため、登録内容は変えられません")
 		return db.CoachProfile{}, false
 	}
 	if err != nil {
@@ -1215,7 +1215,7 @@ func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, 
 		_ = tx.Rollback(ctx)
 		current, getErr := s.q.GetCoachProfile(ctx, id)
 		if errors.Is(getErr, pgx.ErrNoRows) {
-			Error(w, http.StatusNotFound, "not_found", "応募が見つかりません")
+			Error(w, http.StatusNotFound, "not_found", "コーチ登録が見つかりません")
 			return
 		}
 		if getErr != nil {
@@ -1239,7 +1239,7 @@ func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, 
 			JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(current)})
 			return
 		}
-		Error(w, http.StatusConflict, "conflict", "この応募は審査済みです")
+		Error(w, http.StatusConflict, "conflict", "このコーチ登録は確認済みです")
 		return
 	}
 	if err != nil {
@@ -1291,7 +1291,7 @@ func (s *Server) reviewCoachApplication(w http.ResponseWriter, r *http.Request, 
 // notifyCoachApproved は、審査に通ったことを応募者に知らせる。
 func (s *Server) notifyCoachApproved(ctx context.Context, id uuid.UUID) {
 	s.notify(ctx, id, notifyCoaching, push.Message{
-		Title: "コーチの応募が承認されました",
+		Title: "コーチ登録が完了しました",
 		URL:   "/coach/apply",
 		Tag:   "coach-review",
 	}, 24*time.Hour)

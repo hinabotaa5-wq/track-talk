@@ -68,7 +68,7 @@ it("pending は状態バナー・読み取り専用の内容・取り下げリ�
   await act(async () => root.render(<CoachApplyPage />));
   expect(container.textContent).toContain("運営が内容を確認しています。");
   expect(container.textContent).not.toContain("書き直せます");
-  expect(container.querySelector('a[href="/coach/withdraw"]')?.textContent).toBe("応募を取り下げる");
+  expect(container.querySelector('a[href="/coach/withdraw"]')?.textContent).toBe("登録を取り下げる");
   const dl = container.querySelector("dl")!;
   expect(dl.textContent).toContain("コーチの名前");
   expect(dl.textContent).toContain("全国大会");
@@ -116,7 +116,7 @@ it("招待コードの受け取りに成功すると、承認済みの表示に�
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setter.call(input, "ABCD2345"); input.dispatchEvent(new Event("input", { bubbles: true })); });
   await act(async () => input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
-  expect(container.textContent).toContain("応募が承認されました");
+  expect(container.textContent).toContain("コーチ登録が完了しました");
   expect(inviteInput()).toBeNull();
   expect(container.querySelector("dl")).not.toBeNull();
 });
