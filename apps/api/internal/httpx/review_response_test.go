@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/httpx"
 )
 
 // acceptedReview は、コーチが引き受けて添削中になった依頼を1つ作る。
@@ -32,13 +33,17 @@ func acceptedReview(t *testing.T, h http.Handler, tadmin, tc, tu string) string 
 	return created.ID
 }
 
-func demoRequester(t *testing.T, h http.Handler, tadmin string) (uuid.UUID, string) {
+// demoRequester は、生まれた年月を登録してスタンダードの申込みを開けた利用者を作る。
+// 3つ目の引数（運営のトークン）はデモコード発行に使っていた名残で、いまは使わない（本体 #1546）。
+func demoRequester(t *testing.T, h http.Handler, _ string) (uuid.UUID, string) {
 	t.Helper()
 	id := uuid.New()
 	tu := token(t, id)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/demo", tu, map[string]any{"code": newDemoCodeFor(t, h, tadmin)}); rec.Code != http.StatusOK {
-		t.Fatalf("join %d", rec.Code)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
+		t.Fatalf("me %d", rec.Code)
 	}
+	// 撤去したデモ参加フラグの代わりに、テストだけのゲートで申込みを開ける（本体 #1546）。
+	httpx.OpenCoachingForTest(id)
 	if rec := doJSON(t, h, http.MethodPut, "/v1/me/birth-month", tu, map[string]any{"birth_month": "1995-04"}); rec.Code != http.StatusOK {
 		t.Fatalf("birth month %d", rec.Code)
 	}
@@ -366,6 +371,84 @@ func TestReviewResponseReportAndProbation(t *testing.T) {
 	body := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String()
 	if !strings.Contains(body, `"hidden":true`) || strings.Contains(body, "1台目までの8歩") {
 		t.Fatalf("hidden response shown %s", body)
+	}
+}
+
+// 本体 #1545：試用期間は各コーチの最初の10本。11本目以降は出ず、コーチごとに独立して数える。
+func TestProbationFirstTenPerCoach(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setup(t)
+	tadmin := adminToken(t, h)
+	coachA, ta := onDutyCoach(t, h, tadmin)
+	_, tu := demoRequester(t, h, tadmin)
+	first := acceptedReview(t, h, tadmin, ta, tu)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+first+"/response", ta, responseBody()); rec.Code != http.StatusOK {
+		t.Fatalf("response %d %s", rec.Code, rec.Body.String())
+	}
+	// 同じコーチの返却済み依頼をあと11本足し、合計12本にする。作成時刻をずらして順番を決める。
+	nthByID := map[string]int{first: 1}
+	for i := 2; i <= 12; i++ {
+		copied := uuid.New()
+		execSQLArgs(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id)
+			SELECT $1::uuid, requester_id, tier, event, focus, video_public_id || $1::text, 'returned', due_at, coach_id FROM review_requests WHERE id = $2`, copied, first)
+		execSQLArgs(t, `INSERT INTO review_responses (request_id, coach_id, good_point, fix_points, drill, created_at)
+			SELECT $1, coach_id, good_point, fix_points, drill, created_at + make_interval(mins => $3) FROM review_responses WHERE request_id = $2`, copied, first, i)
+		nthByID[copied.String()] = i
+	}
+	// 別のコーチの1本目は、A の本数と関係なく1本目として入る。
+	coachB, tb := onDutyCoach(t, h, tadmin)
+	_, tu2 := demoRequester(t, h, tadmin)
+	other := acceptedReview(t, h, tadmin, tb, tu2)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+other+"/response", tb, responseBody()); rec.Code != http.StatusOK {
+		t.Fatalf("response B %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/probation", tadmin, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("probation %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Responses []struct {
+			RequestID string `json:"request_id"`
+			CoachID   string `json:"coach_id"`
+			Nth       int    `json:"nth"`
+		} `json:"responses"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	gotA := map[int]bool{}
+	gotB := 0
+	for _, r := range out.Responses {
+		switch r.CoachID {
+		case coachA.String():
+			if want, ok := nthByID[r.RequestID]; !ok || want != r.Nth {
+				t.Fatalf("coach A row %s nth=%d want %d", r.RequestID, r.Nth, want)
+			}
+			if r.Nth > 10 {
+				t.Fatalf("coach A nth %d listed", r.Nth)
+			}
+			gotA[r.Nth] = true
+		case coachB.String():
+			if r.RequestID != other || r.Nth != 1 {
+				t.Fatalf("coach B row %s nth=%d", r.RequestID, r.Nth)
+			}
+			gotB++
+		}
+	}
+	if len(gotA) != 10 {
+		t.Fatalf("coach A rows %v, want nth 1..10", gotA)
+	}
+	for n := 1; n <= 10; n++ {
+		if !gotA[n] {
+			t.Fatalf("coach A nth %d missing", n)
+		}
+	}
+	if gotB != 1 {
+		t.Fatalf("coach B rows %d, want 1", gotB)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/probation", tu, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("probation non-admin %d", rec.Code)
 	}
 }
 
