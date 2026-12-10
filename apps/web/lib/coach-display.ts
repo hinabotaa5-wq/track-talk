@@ -18,6 +18,7 @@ const coachKanaReadings: ReadonlyMap<string, string> = new Map([
   ["松尾祐輝", "マツオ ユウキ"], // i18n-data
   ["Glenn Smith", "グレン・スミス"], // i18n-data
   ["Cravon Gillespie", "クレイボン・ギレスピー"], // i18n-data
+  ["Elliot Jones", "エリオット・ジョーンズ"], // i18n-data
 ]);
 
 // コーチ名の下に出す読み（本体 #1386）。日本語表示のときだけ、nickname の前後の空白を除いた完全一致で引く。

@@ -1424,6 +1424,16 @@ it("T5：ja で読みのあるコーチは h2 の直下に coach-kana を出し�
   expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
 });
 
+// 本体 #1507 第1部：Elliot Jones の読み（対応表に追加）が特集に出る。
+it("#1507 T5：ja の特集表示で Elliot Jones の coach-kana は「エリオット・ジョーンズ」", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Elliot Jones", country_code: "GB" }));
+  await render();
+  const kana = about()?.querySelector('[data-testid="coach-kana"]');
+  expect(kana?.textContent).toBe("エリオット・ジョーンズ");
+  expect(kana?.tagName).toBe("P");
+  expect(about()?.querySelector("h2")?.textContent).toBe("🇬🇧 Elliot Jones");
+});
+
 it("T6：en の特集表示では読みのあるコーチでも coach-kana を出さない（本体 #1386）", async () => {
   installEnglish(en);
   setActiveLocale("en");
