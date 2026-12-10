@@ -218,6 +218,16 @@ it("未承認（応募なし）では招待コードの入力欄と招待制の�
   expect(container.querySelector('nav[aria-label="コーチのメニュー"]')).toBeNull();
 });
 
+it("非コーチにはコーチ専用の依頼・収益・価格を取得しない", async () => {
+  apiFetch.mockResolvedValue({ application: null });
+  await act(async () => root.render(<CoachDashboard />));
+
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coach/me"]);
+  for (const path of ["/v1/coach/requests", "/v1/coach/me/earnings", "/v1/coach/me/prices"]) {
+    expect(apiFetch).not.toHaveBeenCalledWith(path, expect.anything());
+  }
+});
+
 it.each(["pending", "rejected", "withdrawn"])("未承認（%s）では招待フォームと「応募内容を確認」リンクを出す（#1202 T2）", async (status) => {
   apiFetch.mockResolvedValue({ application: { ...application, status } });
   await act(async () => root.render(<CoachDashboard />));

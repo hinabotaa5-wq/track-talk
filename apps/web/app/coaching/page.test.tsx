@@ -6,6 +6,12 @@ import { metadata } from "./page";
 
 const apiFetch = vi.fn();
 const flags = vi.hoisted(() => ({ coaching: false, list: false, supportList: true }));
+const auth = vi.hoisted(() => ({
+  token: null as string | null,
+  profile: null as { id: string } | null,
+  session: null as { user: { id: string } } | null,
+  loading: false,
+}));
 // 特集の並びは API の DB が正本（本体 #1193）。取得モックで返す並びをテストごとに変える。
 const featuredMock = vi.hoisted(() => ({ ids: [] as string[], error: false }));
 const navigation = { tab: null as string | null };
@@ -39,7 +45,7 @@ vi.mock("next/dynamic", async () => {
   };
 });
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
-vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: null, loading: false }) }));
+vi.mock("@/components/auth-provider", () => ({ useAuth: () => auth }));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -50,6 +56,7 @@ beforeEach(() => {
   // ずらし量 0 の時間バケット（2026-12-04 15:00 JST）に時刻を固定する。
   vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-04T06:00:00.000Z"));
   flags.coaching = false; flags.list = false; flags.supportList = true;
+  auth.token = null; auth.profile = null; auth.session = null; auth.loading = false;
   featuredMock.ids = []; featuredMock.error = false;
   navigation.tab = null;
   apiFetch.mockReset();
@@ -60,6 +67,7 @@ beforeEach(() => {
     }
     if (path === "/v1/coaches") return { coaches: [] };
     if (path === "/v1/coaches/support-plan") return { coaches: [] };
+    if (path === "/v1/me/coaching/action-counts") return { player_count: 0, coach_count: 0 };
     if (path === "/v1/coaches/c-featured") return { id: "c-featured", nickname: "特集", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
     if (path === "/v1/coaches/c-second") return { id: "c-second", nickname: "二人目", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
     throw new Error(`unexpected ${path}`);
@@ -149,6 +157,25 @@ it.each([true, false])("特集コーチがいれば一覧フラグにかかわ�
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集");
   expect(container.querySelector(coachListElements)).toBeNull();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured"]);
+});
+
+it("選手がログイン中に /coaching を開いてもコーチ専用エンドポイントを呼ばない", async () => {
+  flags.coaching = true;
+  auth.token = "player-token";
+  auth.profile = { id: "player-1" };
+  auth.session = { user: { id: "player-1" } };
+  featuredMock.ids = ["c-featured"];
+
+  await render();
+
+  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([
+    "/v1/coaching/featured-coaches",
+    "/v1/coaches/c-featured",
+    "/v1/me/coaching/action-counts",
+  ]);
+  for (const path of ["/v1/coach/requests", "/v1/coach/me/earnings", "/v1/coach/me/prices"]) {
+    expect(apiFetch).not.toHaveBeenCalledWith(path, expect.anything());
+  }
 });
 
 it("特集の取得中は読み込み表示だけを出す", async () => {
