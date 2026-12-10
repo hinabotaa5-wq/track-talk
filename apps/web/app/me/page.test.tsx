@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AuthProvider } from "@/components/auth-provider";
@@ -9,6 +9,18 @@ const mock = vi.hoisted(() => ({
   signOut: vi.fn(), getSession: vi.fn(), unsubscribe: vi.fn(), replace: vi.fn(), refresh: vi.fn(),
   apiFetch: vi.fn(), referral: vi.fn(),
   onAuthStateChange: vi.fn(),
+  pushGuideStatus: "granted" as NotificationPermission | "install" | "unsupported" | null,
+  pushGuideActivate: vi.fn(),
+  pushGuideBusy: false,
+}));
+vi.mock("@/components/push-permission-guide", () => ({
+  PushPermissionGuide: ({ renderControl }: {
+    renderControl: (
+      status: NotificationPermission | "install" | "unsupported" | null,
+      activate: () => void,
+      busy: boolean,
+    ) => ReactNode;
+  }) => renderControl(mock.pushGuideStatus, mock.pushGuideActivate, mock.pushGuideBusy),
 }));
 vi.mock("@/lib/supabase", () => ({ createClient: () => ({ auth: {
   signOut: mock.signOut, getSession: mock.getSession, onAuthStateChange: mock.onAuthStateChange,
@@ -33,6 +45,8 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   flags.coaching = false;
   vi.clearAllMocks();
+  mock.pushGuideStatus = "granted";
+  mock.pushGuideBusy = false;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
   mock.apiFetch.mockResolvedValue({ id: "user-1", is_admin: false });
@@ -62,6 +76,29 @@ async function renderSignedIn() {
   await render();
   await signIn();
 }
+it.each(["default", "install"] as const)("通知設定行は %s のとき副文を表示しない", async (status) => {
+  mock.pushGuideStatus = status;
+  await renderSignedIn();
+  const button = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("通知設定"));
+  expect(button?.textContent).toContain("通知設定");
+  expect(button?.textContent).not.toContain("通知を受け取る");
+  expect(button?.querySelectorAll("span.text-xs")).toHaveLength(0);
+});
+it("通知設定行は denied のときだけ通知オフの副文を表示する", async () => {
+  mock.pushGuideStatus = "denied";
+  await renderSignedIn();
+  const button = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("通知設定"));
+  expect(button?.textContent).toContain("通知設定");
+  expect(button?.textContent).toContain("通知がオフになっています");
+  expect(button?.textContent).not.toContain("通知を受け取る");
+});
+it("通知設定行をタップすると activate を呼ぶ", async () => {
+  mock.pushGuideStatus = "default";
+  await renderSignedIn();
+  const button = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("通知設定"));
+  await act(async () => button?.click());
+  expect(mock.pushGuideActivate).toHaveBeenCalledOnce();
+});
 async function logout() {
   await act(async () => [...container.querySelectorAll("button")].find((b) => b.textContent === "ログアウト")!.click());
   await act(async () => container.querySelector<HTMLButtonElement>('[role="alertdialog"] button')!.click());
