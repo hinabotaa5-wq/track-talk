@@ -39,6 +39,7 @@ import { startupImages } from "@/lib/startup-images";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  preload: false,
 });
 
 const siteNameKatakana = "トラックトーク"; // i18n-data
