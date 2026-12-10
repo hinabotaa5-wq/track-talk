@@ -18,6 +18,12 @@ const DefaultModel = "claude-haiku-5-5"
 // ErrRateLimited は、回数の上限(429)や混雑(529)で断られたとき。時間をおけば作れる。
 var ErrRateLimited = errors.New("claude rate limit")
 
+// ErrRefusal は、モデルが生成を拒否したとき（stop_reason = refusal）。
+var ErrRefusal = errors.New("claude refusal")
+
+// ErrTruncated は、出力上限で途中で切れたとき（stop_reason = max_tokens）。
+var ErrTruncated = errors.New("claude truncated")
+
 type Client struct {
 	Key   string
 	Model string
@@ -30,6 +36,7 @@ type Client struct {
 type Effort = anthropic.OutputConfigEffort
 
 const EffortLow = anthropic.OutputConfigEffortLow
+const EffortMedium = anthropic.OutputConfigEffortMedium
 
 type GenerateOptions struct {
 	Model  string
@@ -76,8 +83,11 @@ func (c Client) GenerateJSONWithOptions(ctx context.Context, prompt string, sche
 		}
 		return "", err
 	}
-	if res.StopReason == anthropic.StopReasonRefusal || res.StopReason == anthropic.StopReasonMaxTokens {
-		return "", fmt.Errorf("claude stop_reason %s", res.StopReason)
+	if res.StopReason == anthropic.StopReasonRefusal {
+		return "", ErrRefusal
+	}
+	if res.StopReason == anthropic.StopReasonMaxTokens {
+		return "", ErrTruncated
 	}
 	var text string
 	for _, block := range res.Content {

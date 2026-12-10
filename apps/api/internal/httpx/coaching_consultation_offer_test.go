@@ -56,13 +56,26 @@ func TestCoachingTranslationBackfillDeliveredConsultations(t *testing.T) {
 		}
 	}
 	path := "/v1/admin/coaching-translations/backfill"
+	// backfill は分次上限で区切られるため、続きは次回実行で処理する（本体 #1567）。
+	// 分次枠の経過を模して再実行し、合計で確かめる。
 	assertCounts := func(translated, skipped int) {
 		t.Helper()
-		rec := doJSON(t, h, http.MethodPost, path, admin, nil)
-		var counts struct{ Translated, Skipped, Failed int }
-		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &counts) != nil ||
-			counts.Translated != translated || counts.Skipped != skipped || counts.Failed != 0 {
-			t.Fatalf("backfill %d %s, want translated=%d skipped=%d failed=0", rec.Code, rec.Body.String(), translated, skipped)
+		gotTranslated, gotSkipped := 0, 0
+		for i := 0; i < 10; i++ {
+			rec := doJSON(t, h, http.MethodPost, path, admin, nil)
+			var counts struct{ Translated, Skipped, Failed, Deferred, Remaining int }
+			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &counts) != nil || counts.Failed != 0 {
+				t.Fatalf("backfill %d %s", rec.Code, rec.Body.String())
+			}
+			gotTranslated += counts.Translated
+			gotSkipped = counts.Skipped
+			if counts.Deferred == 0 && counts.Remaining == 0 {
+				break
+			}
+			execSQLArgs(t, `UPDATE coaching_translation_attempts SET attempted_at = now() - interval '2 minutes' WHERE purpose='backfill'`)
+		}
+		if gotTranslated != translated || (translated == 0 && gotSkipped != skipped) {
+			t.Fatalf("backfill totals translated=%d skipped=%d, want %d/%d", gotTranslated, gotSkipped, translated, skipped)
 		}
 		if ai.calls() != wantCalls {
 			t.Fatalf("translator calls=%d, want %d", ai.calls(), wantCalls)

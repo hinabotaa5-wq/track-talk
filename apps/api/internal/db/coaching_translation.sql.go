@@ -270,7 +270,7 @@ func (q *Queries) ListEnCoachReviewRequests(ctx context.Context) ([]ReviewReques
 }
 
 const listTranslationItems = `-- name: ListTranslationItems :many
-SELECT ref_type, ref_id, item_key, source_hash, translation, state, translation_version, created_at, updated_at FROM coaching_translation_items
+SELECT ref_type, ref_id, item_key, source_hash, translation, state, translation_version, created_at, updated_at, attempt_count, failed_at, next_retry_at, claim_token, claim_expires_at, failure_kind FROM coaching_translation_items
 WHERE ref_type = $1 AND ref_id = ANY($2::uuid[])
 `
 
@@ -299,6 +299,12 @@ func (q *Queries) ListTranslationItems(ctx context.Context, arg ListTranslationI
 			&i.TranslationVersion,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AttemptCount,
+			&i.FailedAt,
+			&i.NextRetryAt,
+			&i.ClaimToken,
+			&i.ClaimExpiresAt,
+			&i.FailureKind,
 		); err != nil {
 			return nil, err
 		}
@@ -308,36 +314,4 @@ func (q *Queries) ListTranslationItems(ctx context.Context, arg ListTranslationI
 		return nil, err
 	}
 	return items, nil
-}
-
-const upsertTranslationItem = `-- name: UpsertTranslationItem :exec
-INSERT INTO coaching_translation_items (ref_type, ref_id, item_key, source_hash, translation, state, translation_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (ref_type, ref_id, item_key) DO UPDATE
-SET source_hash = EXCLUDED.source_hash, translation = EXCLUDED.translation, state = EXCLUDED.state,
-    translation_version = EXCLUDED.translation_version, updated_at = now()
-`
-
-type UpsertTranslationItemParams struct {
-	RefType            string    `json:"ref_type"`
-	RefID              uuid.UUID `json:"ref_id"`
-	ItemKey            string    `json:"item_key"`
-	SourceHash         string    `json:"source_hash"`
-	Translation        *string   `json:"translation"`
-	State              string    `json:"state"`
-	TranslationVersion int32     `json:"translation_version"`
-}
-
-// 1項目の訳を保存する。原文が変わった・版が古い・訳が空だった場合は同じキーを上書きする。
-func (q *Queries) UpsertTranslationItem(ctx context.Context, arg UpsertTranslationItemParams) error {
-	_, err := q.db.Exec(ctx, upsertTranslationItem,
-		arg.RefType,
-		arg.RefID,
-		arg.ItemKey,
-		arg.SourceHash,
-		arg.Translation,
-		arg.State,
-		arg.TranslationVersion,
-	)
-	return err
 }
