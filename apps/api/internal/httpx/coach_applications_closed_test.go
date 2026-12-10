@@ -32,7 +32,7 @@ func TestCoachSelfApplicationIsClosed(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
 			t.Fatal(err)
 		}
-		if res.Error.Code != "coach_applications_closed" || res.Error.Message != "コーチの応募は招待コードからのみ受け付けています" {
+		if res.Error.Code != "coach_applications_closed" || res.Error.Message != "コーチ登録は招待コードからのみ受け付けています" {
 			t.Fatalf("error %+v", res.Error)
 		}
 	}

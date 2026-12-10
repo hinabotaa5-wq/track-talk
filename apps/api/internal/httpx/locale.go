@@ -53,10 +53,10 @@ var pushTitleEN = map[string]string{
 	"アドバイスは役に立ちましたか":          "Was the advice helpful?",
 	"依頼の受付を始めました":             "Started accepting requests",
 	"依頼の通知テスト":                "Request notification test",
-	"コーチの応募の審査が終わりました":        "Coach application review finished",
+	"コーチ登録の審査が完了しました":          "Coach registration review completed",
 	"価格の申請が承認されました":           "Price request approved",
 	"新しい価格に切り替わりました":          "Your new price is now active",
-	"コーチの応募が承認されました":          "Coach application approved",
+	"コーチ登録が完了しました":              "Coach registration completed",
 	// 追加相談
 	"追加相談が届きました":     "New consultation received",
 	"追加相談が更新されました":   "Consultation updated",

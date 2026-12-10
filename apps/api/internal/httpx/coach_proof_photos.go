@@ -68,7 +68,7 @@ func (s *Server) setCoachProfilePhotos(w http.ResponseWriter, r *http.Request) {
 	}
 	current, err := s.q.GetCoachProfile(r.Context(), p.ID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && current.Status != "pending" && current.Status != "approved") {
-		Error(w, http.StatusConflict, "conflict", "応募してから写真を登録してください")
+		Error(w, http.StatusConflict, "conflict", "コーチ登録をしてから写真を登録してください")
 		return
 	}
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Server) setCoachProfilePhotos(w http.ResponseWriter, r *http.Request) {
 	}
 	old, err := s.q.SetCoachProfilePhotos(r.Context(), db.SetCoachProfilePhotosParams{PhotoPublicIds: ids, ProfileID: p.ID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusConflict, "conflict", "応募してから写真を登録してください")
+		Error(w, http.StatusConflict, "conflict", "コーチ登録をしてから写真を登録してください")
 		return
 	}
 	if err != nil {

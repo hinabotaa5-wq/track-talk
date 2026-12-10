@@ -96,12 +96,12 @@ export default function CoachWithdrawPage() {
   return (
     <div className="mx-auto max-w-md space-y-6">
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">{pendingOnly ? L("コーチの応募を取り下げる") : L("コーチをやめる")}</h1>
+        <h1 className="text-2xl font-bold">{pendingOnly ? L("コーチ登録を取り下げる") : L("コーチをやめる")}</h1>
         <p className="text-sm text-slate-300">{L("コーチだけをやめます。アカウントは残り、投稿や記録もそのままで、一般の利用者として使い続けられます。")}</p>
       </div>
       <ul className="list-disc space-y-1 pl-5 text-sm text-slate-300">
         {pendingOnly ? (
-          <li>{L("審査中の応募を取り下げます")}</li>
+          <li>{L("確認中のコーチ登録を取り下げます")}</li>
         ) : (
           <>
             <li>{L("コーチ一覧・プランから外れ、新しい依頼は届かなくなります")}</li>
@@ -122,7 +122,7 @@ export default function CoachWithdrawPage() {
         </label>
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         <Button type="submit" variant="danger" className="w-full" disabled={!ready || submitting}>
-          {pendingOnly ? L("応募を取り下げる") : L("コーチをやめる")}
+          {pendingOnly ? L("登録を取り下げる") : L("コーチをやめる")}
         </Button>
       </form>
       <p className="text-xs text-slate-400">{L("アカウントごと削除したいときは、")}<Link href="/me/delete" className="text-blue-300 underline">{L("退会")}</Link>{L("の手続きをしてください。")}</p>

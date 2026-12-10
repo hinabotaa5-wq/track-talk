@@ -20,7 +20,7 @@ const statusLabels: Record<AdminCoachPriceApplication["status"], string> = {
 
 const sourceLabels: Record<AdminCoachPriceApplication["source"], string> = {
   get price() { return L("コーチ画面から"); },
-  get coach_apply() { return L("応募フォームの希望価格"); },
+  get coach_apply() { return L("招待時の希望価格"); },
 };
 
 export default function CoachPricesAdmin() {

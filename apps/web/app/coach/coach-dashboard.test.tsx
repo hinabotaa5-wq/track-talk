@@ -232,7 +232,7 @@ it.each(["pending", "rejected", "withdrawn"])("未承認（%s）では招待フ�
   apiFetch.mockResolvedValue({ application: { ...application, status } });
   await act(async () => root.render(<CoachDashboard />));
   expect(inviteInput()).not.toBeNull();
-  expect(container.querySelector('a[href="/coach/apply"]')?.textContent).toBe("応募状況・応募内容を確認する");
+  expect(container.querySelector('a[href="/coach/apply"]')?.textContent).toBe("登録状況・登録内容を確認する");
   expect(container.textContent).not.toContain("コーチに応募する");
 });
 
