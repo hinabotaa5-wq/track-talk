@@ -6,7 +6,8 @@ import { ArrowUpRight, BadgeCheck, Globe } from "lucide-react";
 // @ハンドル等の短いラベルは可視テキストに出さず、aria-label／title（プラットフォーム名＋短いラベル）で伝える。
 // プロジェクトの lucide-react にはブランドアイコンが無いため、判定できる8プラットフォーム（Instagram／YouTube／
 // X／TikTok／Facebook／LINE／note／Threads）はブランド色のグリフをインライン SVG で描く（#951、Threads は #1167 補足）。判定できない URL は汎用の
-// Globe。アイコンはどれも size-7（28px）、ピルは min-h-11（44px）でタップ領域を確保する。
+// Globe。アイコンはどれも size-5（20px）、ピルは min-h-9（36px）。
+// 運営者決定（#1509）で、特集ページの SNS 行が目立ちすぎないよう 44px から 36px に小さくした（公式記録ピルも同じ大きさ）。
 // リンクにできない入力はチップ型のテキストで出す。
 const platformPatterns: [RegExp, string][] = [
   [/^(www\.|m\.)?instagram\.com$/, "Instagram"],
@@ -82,7 +83,7 @@ const chipClass =
   "inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 break-all";
 
 // ブランドグリフ。色は各プラットフォームのブランド色で固定する（#951 §2）。どれも viewBox 24x24、aria-hidden。
-const glyphClass = "size-7";
+const glyphClass = "size-5";
 const INK = "#0F172A";
 const WHITE = "#FFFFFF";
 
@@ -230,11 +231,11 @@ export function CoachSnsEntry({ value }: { value: string }) {
       rel="noopener noreferrer"
       aria-label={accessibleName}
       title={accessibleName}
-      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-white/20 bg-white/10 py-2 pl-2 pr-3 text-sm font-medium text-slate-100 transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
+      className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-white/20 bg-white/10 py-1.5 pl-1.5 pr-2.5 text-[13px] font-medium text-slate-100 transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
     >
-      {BrandGlyph ? <BrandGlyph /> : <Globe className="size-7" aria-hidden="true" />}
+      {BrandGlyph ? <BrandGlyph /> : <Globe className="size-5" aria-hidden="true" />}
       <span className="break-all">{label.platform}</span>
-      <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+      <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
     </a>
   );
 }
@@ -256,11 +257,11 @@ export function CoachProofEntry({ href }: { href: string }) {
       target="_blank"
       rel="noopener noreferrer"
       data-testid="coach-proof-link"
-      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-amber-300/40 bg-amber-400/10 py-2 pl-2 pr-3 text-sm font-medium text-slate-100 transition hover:bg-amber-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
+      className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/10 py-1.5 pl-1.5 pr-2.5 text-[13px] font-medium text-slate-100 transition hover:bg-amber-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
     >
-      <BadgeCheck className="size-7 text-amber-300" aria-hidden="true" />
+      <BadgeCheck className="size-5 text-amber-300" aria-hidden="true" />
       <span className="break-all">{L("公式記録")}</span>
-      <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+      <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
     </a>
   );
 }
