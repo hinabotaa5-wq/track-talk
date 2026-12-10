@@ -2073,7 +2073,7 @@ it("#1413 T11（補足3・4・5）：タップで拡大表示が滑らかに開�
   const prev = () => [...(lightbox()?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === "前の画像") as HTMLButtonElement;
   expect(prev().disabled).toBe(true);
   await act(async () => next().click());
-  expect(track()?.style.transform).toBe("translateX(calc(-100% + 0px))");
+  expect(track()?.style.transform).toBe("translateX(calc(-100% + 0px)) translateY(0px)");
   expect(lightboxCounter()).toBe("2/3");
   await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })));
   expect(lightboxCounter()).toBe("3/3");
@@ -2085,7 +2085,7 @@ it("#1413 T11（補足3・4・5）：タップで拡大表示が滑らかに開�
     lightbox()?.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [{ clientX: 300, clientY: 300 } as Touch] }));
     lightbox()?.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, touches: [{ clientX: 220, clientY: 302 } as Touch] }));
   });
-  expect(track()?.style.transform).toBe("translateX(calc(-100% - 80px))");
+  expect(track()?.style.transform).toBe("translateX(calc(-100% - 80px)) translateY(0px)");
   expect(cls(track())).not.toContain("transition-transform");
   await act(async () => lightbox()?.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [] })));
   expect(lightboxCounter()).toBe("3/3");
@@ -2206,9 +2206,9 @@ it("#1459 Z1：ピンチはスライドの追従を取り消し、表示中の�
     touchLightbox("touchstart", [200, 100]);
     touchLightbox("touchmove", [120, 100]);
   });
-  expect(zoomTrack().style.transform).toBe("translateX(calc(0% - 80px))");
+  expect(zoomTrack().style.transform).toBe("translateX(calc(0% - 80px)) translateY(0px)");
   await act(async () => { touchLightbox("touchstart", [120, 100], [220, 100]); });
-  expect(zoomTrack().style.transform).toBe("translateX(calc(0% + 0px))");
+  expect(zoomTrack().style.transform).toBe("translateX(calc(0% + 0px)) translateY(0px)");
   await act(async () => {
     expect(touchLightbox("touchmove", [70, 100], [270, 100]).defaultPrevented).toBe(true);
   });
@@ -2401,4 +2401,150 @@ it("#1413：英語表示では「公式記録」と alt・ボタン名を英語�
   expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.textContent).toContain("Official record");
   expect(stripImages()[0].getAttribute("alt")).toContain("Official record of");
   expect(stripImages()[1].getAttribute("alt")).toContain("Photo 1 of");
+});
+
+// 本体 #1502：1倍のときは下スワイプで閉じる。縦の追従量はトラックの translateY に出る。
+const trackPull = () => /translateY\((-?[\d.]+)px\)/.exec(zoomTrack().style.transform)?.[1];
+
+async function swipe(...moves: [number, number][]) {
+  await act(async () => {
+    touchLightbox("touchstart", [150, 100]);
+    for (const p of moves) touchLightbox("touchmove", p);
+  });
+}
+
+async function release() {
+  await act(async () => { touchLightbox("touchend"); });
+}
+
+describe("本体 #1502 下スワイプで閉じる", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("D1：下へ120px引くと写真が追従し、離すと閉じて表示していた写真のサムネイルへフォーカスが戻る", async () => {
+    await openZoomGallery({ profile_photo_urls: [photoURL(1), photoURL(2)] });
+    await act(async () => lightboxButton("次の画像")!.click());
+    expect(lightboxCounter()).toBe("2/3");
+    await swipe([150, 160], [150, 220]);
+    expect(zoomTrack().style.transform).toBe("translateX(calc(-100% + 0px)) translateY(120px)");
+    expect(cls(zoomTrack())).not.toContain("transition-transform");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("closed");
+    expect(lightboxCounter()).toBe("2/3");
+    await act(async () => { vi.advanceTimersByTime(260); });
+    expect(lightbox()).toBeNull();
+    expect(document.activeElement).toBe(strip()!.querySelectorAll("button")[1]);
+  });
+
+  it("D2：80px未満（40px）で離すと閉じずに元の位置へ戻る", async () => {
+    await openZoomGallery();
+    await swipe([150, 140]);
+    expect(trackPull()).toBe("40");
+    await release();
+    expect(trackPull()).toBe("0");
+    expect(cls(zoomTrack())).toContain("transition-transform");
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    expect(lightboxCounter()).toBe("1/2");
+  });
+
+  it("D3：120px引いてから40pxの位置まで戻して離すと閉じない（最終位置で判定）", async () => {
+    await openZoomGallery();
+    await swipe([150, 220], [150, 140]);
+    expect(trackPull()).toBe("40");
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    expect(trackPull()).toBe("0");
+  });
+
+  it("D4：上スワイプは追従せず閉じない。上向きで確定したタッチは下へ動かしても閉じる操作にならない", async () => {
+    await openZoomGallery();
+    await swipe([150, 40], [150, -20]);
+    expect(trackPull()).toBe("0");
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    expect(lightboxCounter()).toBe("1/2");
+    await swipe([150, 90], [150, 220]);
+    expect(trackPull()).toBe("0");
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    expect(lightboxCounter()).toBe("1/2");
+  });
+
+  it("D5：横が支配的な斜めは写真を切り替え、縦が支配的な斜めは閉じる", async () => {
+    await openZoomGallery();
+    await swipe([70, 130]);
+    expect(trackPull()).toBe("0");
+    await release();
+    expect(lightboxCounter()).toBe("2/2");
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    await swipe([170, 220]);
+    expect(trackPull()).toBe("120");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("closed");
+    expect(lightboxCounter()).toBe("2/2");
+    await act(async () => { vi.advanceTimersByTime(260); });
+    expect(lightbox()).toBeNull();
+  });
+
+  it("D6：2倍に拡大中の下ドラッグはパンだけで閉じない", async () => {
+    await openZoomGallery();
+    await pinchOut();
+    expectZoom(2);
+    await swipe([150, 220]);
+    await release();
+    expectZoom(2, 0, 100);
+    expect(trackPull()).toBe("0");
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    expect(lightboxCounter()).toBe("1/2");
+  });
+
+  it("D7：写真が1枚だけでも下スワイプで閉じられる", async () => {
+    await openZoomGallery({});
+    expect(lightboxCounter()).toBe("1/1");
+    expect(lightboxButton("次の画像")).toBeNull();
+    await swipe([150, 220]);
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("closed");
+    await act(async () => { vi.advanceTimersByTime(260); });
+    expect(lightbox()).toBeNull();
+  });
+
+  it("D8：下へ120px引いた後の touchcancel では閉じず、元の位置へ戻る", async () => {
+    await openZoomGallery();
+    await swipe([150, 220]);
+    expect(trackPull()).toBe("120");
+    await act(async () => { touchLightbox("touchcancel"); });
+    expect(trackPull()).toBe("0");
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+  });
+
+  it("D9：下スワイプ中に2本目の指が触れると追従を取り消し、離しても閉じない", async () => {
+    await openZoomGallery();
+    await swipe([150, 220]);
+    await act(async () => { touchLightbox("touchstart", [150, 220], [250, 220]); });
+    expect(trackPull()).toBe("0");
+    await act(async () => { touchLightbox("touchmove", [150, 260]); });
+    expect(trackPull()).toBe("0");
+    await release();
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    expect(lightboxCounter()).toBe("1/2");
+  });
+
+  it("D10：スナップバック直後の背景クリック1回は無視し、次の背景クリックで閉じる", async () => {
+    await openZoomGallery();
+    await swipe([150, 140]);
+    await release();
+    const backdrop = zoomImage().parentElement!;
+    await act(async () => backdrop.click());
+    expect(lightbox()!.getAttribute("data-state")).toBe("open");
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    await act(async () => backdrop.click());
+    expect(lightbox()!.getAttribute("data-state")).toBe("closed");
+    await act(async () => { vi.advanceTimersByTime(260); });
+    expect(lightbox()).toBeNull();
+  });
 });

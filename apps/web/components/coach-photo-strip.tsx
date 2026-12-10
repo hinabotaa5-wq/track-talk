@@ -14,13 +14,20 @@ import { createPortal } from "react-dom";
 //   その間に contain で中央に収める（補足5）。上部に「○/総数」のカウンタを出し、画像の移動に追従させる（補足5）。
 //   開く・前後の画像へ移る・閉じるのどれも瞬時に切り替えず、CSS トランジションで滑らかに遷移させる（目安 200〜350ms）。
 //   横スワイプは指に追従し、離した位置で前後の画像へスライドする。前後ボタン・←→キーでも移れる。
-//   閉じるボタン・背景のタップ・Esc で閉じる。新しい依存は足さない（zoomable-image.tsx と同じく自前の overlay）。
+//   閉じるボタン・背景のタップ・Esc で閉じる。1倍のときは下スワイプでも閉じる（本体 #1502）：縦が支配的な下向きの
+//   ドラッグで写真が指に追従し、離した位置で下へ80px以上なら閉じ、未満なら元の位置へ戻る（速度判定はしない）。
+//   拡大中・上スワイプ・2本目の指・touchcancel では閉じない。新しい依存は足さない（zoomable-image.tsx と同じく自前の overlay）。
 // - 証拠画像も写真も無いコーチでは列自体を出さない。
 
 // 開閉と画像移動の遷移の長さ（ミリ秒）。補足3の目安（200〜350ms）の中で、反応が鈍く感じない長さにする。
 const lightboxFadeMs = 250;
 // これ以上指を横に動かして離したら、前後の画像へ移る（px）。
 const swipeThreshold = 50;
+// これ以上指を下へ動かして離したら、拡大表示を閉じる（px、本体 #1502）。横の swipeThreshold とは独立。
+const swipeDownCloseThreshold = 80;
+// タッチの方向。最初に6pxを超えて動いた時点で一度だけ決め、そのタッチの間は変えない。
+// h＝横（写真の切り替え）、down＝下向き（閉じる操作）、ignore＝上向き（何もしない）。
+type TouchMode = "h" | "down" | "ignore";
 
 export type CoachStripPhoto = { src: string; alt: string; kind: "proof" | "photo" };
 
@@ -80,9 +87,11 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
   const [index, setIndex] = useState(initial);
   const [shown, setShown] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
+  // 下スワイプの追従量（y方向 px、0以上）。null は追従していない。
+  const [pull, setPull] = useState<number | null>(null);
   const { overlayRef, imgRef, view, viewRef, reset } = usePinchZoom(true);
   const closing = useRef(false);
-  const touch = useRef<{ x: number; y: number; horizontal: boolean | null } | null>(null);
+  const touch = useRef<{ x: number; y: number; mode: TouchMode | null; pull: number } | null>(null);
   const swiped = useRef(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -98,6 +107,7 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
       if (target === indexRef.current) return;
       touch.current = null;
       setDrag(null);
+      setPull(null);
       reset();
       setIndex(target);
     },
@@ -138,13 +148,14 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
 
   function onTouchStart(e: ReactTouchEvent) {
     if (e.touches.length !== 1 || viewRef.current.scale > 1) {
-      // 2本目が触れたらスライドの追従を取り消し、指を離すまで再開しない。
+      // 2本目が触れたらスライド・下スワイプの追従を取り消し、指を離すまで再開しない。
       touch.current = null;
       setDrag(null);
+      setPull(null);
       swiped.current = true;
       return;
     }
-    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, horizontal: null };
+    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, mode: null, pull: 0 };
     swiped.current = false;
   }
   function onTouchMove(e: ReactTouchEvent) {
@@ -152,8 +163,17 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
     if (!t || e.touches.length !== 1) return;
     const dx = e.touches[0].clientX - t.x;
     const dy = e.touches[0].clientY - t.y;
-    if (t.horizontal === null && Math.abs(dx) + Math.abs(dy) > 6) t.horizontal = Math.abs(dx) > Math.abs(dy);
-    if (!t.horizontal) return;
+    if (t.mode === null && Math.abs(dx) + Math.abs(dy) > 6) {
+      // 縦の中でも向きは確定時点で固定する。上向きで確定したタッチは、後で下へ動いても閉じる操作にしない。
+      t.mode = Math.abs(dx) > Math.abs(dy) ? "h" : dy > 0 ? "down" : "ignore";
+    }
+    if (t.mode === "down") {
+      // 上へは動かさない。判定は離した時点の位置で行うので、最後の追従量を覚えておく。
+      t.pull = Math.max(0, dy);
+      setPull(t.pull);
+      return;
+    }
+    if (t.mode !== "h") return;
     // 端では引っぱりを弱めて、先が無いことを伝える。
     const atEdge = (dx > 0 && indexRef.current === 0) || (dx < 0 && indexRef.current === photos.length - 1);
     setDrag(atEdge ? dx / 3 : dx);
@@ -161,7 +181,15 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
   function onTouchEnd() {
     const t = touch.current;
     touch.current = null;
-    if (!t?.horizontal || drag === null) {
+    if (t?.mode === "down") {
+      swiped.current = true;
+      // 閉じるときは写真を引いた位置のままフェードさせる（元へ戻してから消えないように追従量を残す）。
+      if (t.pull >= swipeDownCloseThreshold) close();
+      else setPull(null);
+      return;
+    }
+    setPull(null);
+    if (t?.mode !== "h" || drag === null) {
       setDrag(null);
       return;
     }
@@ -169,6 +197,16 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
     if (drag <= -swipeThreshold) go(indexRef.current + 1);
     else if (drag >= swipeThreshold) go(indexRef.current - 1);
     setDrag(null);
+  }
+  function onTouchCancel() {
+    // 横は従来どおり指を離したのと同じ扱い。縦（下スワイプ）は閉じる操作にせず、元の位置へ戻すだけ。
+    if (touch.current?.mode === "h") {
+      onTouchEnd();
+      return;
+    }
+    touch.current = null;
+    setDrag(null);
+    setPull(null);
   }
 
   const current = photos[index];
@@ -185,12 +223,12 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
-      onTouchCancel={onTouchEnd}
+      onTouchCancel={onTouchCancel}
     >
       <div
         data-testid="coach-photo-lightbox-track"
-        className={`flex h-full w-full ${drag === null ? "transition-transform duration-[300ms] ease-out motion-reduce:transition-none" : ""}`}
-        style={{ transform: `translateX(calc(${-index * 100}% + ${drag ?? 0}px))` }}
+        className={`flex h-full w-full ${drag === null && pull === null ? "transition-transform duration-[300ms] ease-out motion-reduce:transition-none" : ""}`}
+        style={{ transform: `translateX(calc(${-index * 100}% + ${drag ?? 0}px)) translateY(${pull ?? 0}px)` }}
       >
         {photos.map((photo, i) => (
           <div
