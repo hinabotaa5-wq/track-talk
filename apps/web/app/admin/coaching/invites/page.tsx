@@ -147,7 +147,7 @@ export default function CoachInvitesAdmin() {
       <label className="block text-sm">{L("希望価格スタンダード（任意）")}<Input inputMode={priceInputMode} value={draft.desired_standard_price_yen} onChange={(e) => setDraft({ ...draft, desired_standard_price_yen: e.target.value })} />{preview("desired_standard_price_yen")}{field("desired_standard_price_yen")}</label>
       <label className="block text-sm">{L("希望価格プレミアム（任意）")}<Input inputMode={priceInputMode} value={draft.desired_premium_price_yen} onChange={(e) => setDraft({ ...draft, desired_premium_price_yen: e.target.value })} />{preview("desired_premium_price_yen")}{field("desired_premium_price_yen")}</label>
       <label className="block text-sm">{L("顔写真")}<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{field("photo_public_id")}</label>
-      <Button type="submit" className="w-full" disabled={pending || !photo}>{L("招待コードを発行する")}</Button>
+      <Button type="submit" className="w-full" disabled={pending}>{L("招待コードを発行する")}</Button>
     </form>
     {issued ? <div className="rounded-xl border border-green-400/40 bg-green-500/15 p-4"><p className="text-sm">{L("発行した招待コード")}</p><code className="mt-1 block text-xl font-bold tracking-widest">{issued}</code><Button type="button" className="mt-3" onClick={() => void navigator.clipboard.writeText(issued)}>{L("コードをコピー")}</Button></div> : null}
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
