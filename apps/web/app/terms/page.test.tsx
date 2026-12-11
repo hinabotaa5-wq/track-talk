@@ -344,7 +344,7 @@ it("第7条第7項：単発の返金時の報酬の扱いに、運営者の帰�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月11日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-11b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-11c");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -434,7 +434,7 @@ it("T5（#1113）: 第7条にプレミアムの報酬（割引前の70%・クー
   expect(a7).toContain("利用者が紹介特典クーポンを使って申し込んだプレミアムも、割引前の料金をもとに、その70%です。");
 });
 
-// 本体 #1318（監査 B-4）：第7条の末尾に国内コーチの税務の取扱い（源泉徴収・支払調書・確定申告）の項を追加する。
+// 本体 #1318（監査 B-4）：第7条の末尾に国内コーチの税務の取扱い（源泉徴収・マイナンバー・確定申告）の項を追加する。#1595 で年間5万円超の旧前提を削除。
 it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定め、税率を書かない（#1318）", () => {
   const seven = article(7);
   const items = [...seven.matchAll(/<li>(.*?)<\/li>/g)].map((m) => m[1]);
@@ -446,15 +446,16 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // (a) 源泉徴収をしないこと（運営者が給与等を支払わない個人である間）と、必要になった場合の対応。
   expect(tax).toContain("報酬は、運営者が給与等の支払いをしない個人である間は、所得税の源泉徴収をせずに支払います。");
   expect(tax).toContain("法令により源泉徴収が必要になった場合は、法令に従って報酬から源泉徴収し、その旨をあらかじめコーチに知らせます。");
-  // (b) 支払調書（年間5万円超）とマイナンバーの提供。
-  expect(tax).toContain("法令により支払調書の作成・提出が必要になる場合（コーチ1人への1年間の支払額の合計が5万円を超える場合）は、コーチにマイナンバー（個人番号）の提供を求めることがあります。");
-  expect(tax).toContain("マイナンバーは支払調書の作成・提出のためだけに使い、提供を求める前に、その利用目的をコーチに知らせ、取扱いをプライバシーポリシーに追加します。");
+  // (b) マイナンバーの提供は求めない（#1595。年間5万円超の旧前提は削除）。
+  expect(tax).toContain("コーチのマイナンバー（個人番号）の提供は求めません。");
+  expect(tax).not.toContain("5万円");
+  expect(tax).not.toContain("支払調書");
   // (c) 税務申告はコーチ本人。
   expect(tax).toContain("報酬についての税務申告（確定申告など）は、コーチ本人が行います。");
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-11b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-11c");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
