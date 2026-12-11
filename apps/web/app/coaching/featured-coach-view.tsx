@@ -294,10 +294,11 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
       <div data-testid="featured-profile-header" className="flex items-start gap-4">
         <CoachAvatar url={coach.photo_url} name={name} size={112} />
         <div data-testid="featured-profile-side" className="min-w-0 flex-1 space-y-1.5 break-words">
-          {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。 */}
-          <CoachNameWithKana as="h2" nameProps={{ id: headingID }} nameClassName="text-2xl font-bold" flag={flag} name={name || L("名前なし")} kana={kana} gapClassName="gap-y-1.5" />
+          {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。長い名前（13文字以上）は1行に収まるよう文字を小さくする（本体 #1588）。 */}
+          <CoachNameWithKana as="h2" nameProps={{ id: headingID }} nameClassName={`${(name || L("名前なし")).length >= 13 ? "text-xl" : "text-2xl"} font-bold`} flag={flag} name={name || L("名前なし")} kana={kana} gapClassName="gap-y-1.5" />
           {coach.events.length ? <ul className="flex flex-wrap gap-1.5" aria-label={L("担当種目")}>
-            {coach.events.map((event) => <li key={event} className="rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-200">{coachEventLabels[event]}</li>)}
+            {/* 種目が多いとき（4個以上）はチップの文字と余白を小さくして行数を抑える（本体 #1589）。 */}
+            {coach.events.map((event) => <li key={event} className={`rounded-full border border-blue-400/40 bg-blue-500/15 py-0.5 font-semibold text-blue-200 ${coach.events.length >= 4 ? "px-2 text-[11px]" : "px-2.5 text-xs"}`}>{coachEventLabels[event]}</li>)}
           </ul> : null}
           {/* 本人確認の担い手（本体 #1155）。種目チップと同じピル枠で出す（#1199）。確認できているコーチ・表示フラグがオンのときだけ。 */}
           {identityText ? <p data-testid="coach-identity-verified" className="max-w-full break-words text-center rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">{identityText}</p> : null}
