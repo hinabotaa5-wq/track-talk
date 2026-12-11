@@ -557,6 +557,16 @@ func (c Client) deleteResources(ctx context.Context, resource, deliveryType stri
 	return nil
 }
 
+// deleteOversized は、上限を超えた資産をその場で Cloudinary から消す。
+// アップロードの署名・プリセットではファイルサイズを強制できないため、
+// サーバーが実サイズを確かめたこの時点で消して、保存・帯域の消費を止める。
+// 削除に失敗しても資産は上限超過のまま利用できず、次回の確認で再び削除を試みる。
+// 呼び出し側は形式・種別・フォルダ（ValidPublicID / ValidCoachingPublicID）を
+// 確かめた後にだけここへ来るので、対象外の資産を消すことはない。
+func (c Client) deleteOversized(ctx context.Context, resource, deliveryType, publicID string) {
+	_ = c.deleteResources(ctx, resource, deliveryType, []string{publicID})
+}
+
 func (c Client) Ready(ctx context.Context, publicID string) error {
 	return c.ready(ctx, "video", publicID)
 }
@@ -605,7 +615,11 @@ func (c Client) ready(ctx context.Context, resource, publicID string) error {
 	if info.ResourceType != resource || !formatAllowed(info.Format, formats) {
 		return ErrRejected
 	}
-	if info.Bytes <= 0 || info.Bytes > maxBytes {
+	if info.Bytes <= 0 {
+		return ErrTooLarge
+	}
+	if info.Bytes > maxBytes {
+		c.deleteOversized(ctx, resource, "upload", publicID)
 		return ErrTooLarge
 	}
 	if resource == "video" && !derivedReady(info.Bytes, info.Derived, publicVideoDerived) {
@@ -653,7 +667,11 @@ func (c Client) CoachingVideoReady(ctx context.Context, publicID string) error {
 	if info.ResourceType != "video" || info.Type != CoachingVideoType || !formatAllowed(info.Format, VideoFormats) {
 		return ErrRejected
 	}
-	if info.Bytes <= 0 || info.Bytes > MaxVideoBytes {
+	if info.Bytes <= 0 {
+		return ErrTooLarge
+	}
+	if info.Bytes > MaxVideoBytes {
+		c.deleteOversized(ctx, "video", CoachingVideoType, publicID)
 		return ErrTooLarge
 	}
 	// 長さが返ってこないときは配信側の du_60 に任せる。

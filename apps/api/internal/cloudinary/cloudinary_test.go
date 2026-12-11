@@ -477,3 +477,74 @@ func TestReadyWaitsForEagerDerivedOnLargeVideos(t *testing.T) {
 		t.Fatalf("coaching large with derived: %v", err)
 	}
 }
+
+// 上限を超えた資産は、確認の時点でその場で消す。署名・プリセットでは
+// サイズを強制できないため、保存・帯域の消費をここで止める（S5-06）。
+func TestReadyDeletesOversizedAsset(t *testing.T) {
+	var payload string
+	var deletes []string
+	deleteStatus := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deletes = append(deletes, r.URL.Path+"?"+r.URL.RawQuery)
+			w.WriteHeader(deleteStatus)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+	c := Client{Cloud: "demo", Key: "key", Secret: "secret", APIBase: srv.URL}
+	ctx := context.Background()
+	id := "track-talk/11111111-1111-4111-8111-111111111111"
+	coachingID := "track-talk-coaching/11111111-1111-4111-8111-111111111111"
+
+	// 上限内は消さない。
+	payload = `{"resource_type":"image","format":"jpg","bytes":1024}`
+	if err := c.ImageReady(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if len(deletes) != 0 {
+		t.Fatalf("within limit must not delete: %v", deletes)
+	}
+
+	// 画像の上限超過は即時削除し、利用は成立させない。
+	payload = `{"resource_type":"image","format":"jpg","bytes":10485761}`
+	if err := c.ImageReady(ctx, id); err != ErrTooLarge {
+		t.Fatalf("oversized image: %v", err)
+	}
+	if len(deletes) != 1 || !strings.Contains(deletes[0], "/resources/image/upload") ||
+		!strings.Contains(deletes[0], "public_ids%5B%5D=track-talk%2F11111111-1111-4111-8111-111111111111") {
+		t.Fatalf("oversized image delete: %v", deletes)
+	}
+
+	// 削除に失敗しても上限超過として拒否し、次回の確認で再び削除を試みる。
+	deleteStatus = http.StatusInternalServerError
+	if err := c.ImageReady(ctx, id); err != ErrTooLarge {
+		t.Fatalf("delete failure still rejects: %v", err)
+	}
+	if len(deletes) != 2 {
+		t.Fatalf("delete retried on next check: %v", deletes)
+	}
+	deleteStatus = http.StatusOK
+
+	// 添削動画の上限超過も、非公開の種別で即時削除する。
+	payload = `{"resource_type":"video","type":"authenticated","format":"mp4","bytes":104857601,"duration":10}`
+	if err := c.CoachingVideoReady(ctx, coachingID); err != ErrTooLarge {
+		t.Fatalf("oversized coaching video: %v", err)
+	}
+	if len(deletes) != 3 || !strings.Contains(deletes[2], "/resources/video/authenticated") {
+		t.Fatalf("oversized coaching delete: %v", deletes)
+	}
+
+	// 対象フォルダ外の資産は、確認自体が通らず削除もされない。
+	if err := c.ImageReady(ctx, "other/11111111-1111-4111-8111-111111111111"); err != ErrInvalid {
+		t.Fatalf("foreign folder: %v", err)
+	}
+	if err := c.CoachingVideoReady(ctx, id); err != ErrInvalid {
+		t.Fatalf("public folder as coaching: %v", err)
+	}
+	if len(deletes) != 3 {
+		t.Fatalf("foreign asset must not be deleted: %v", deletes)
+	}
+}
