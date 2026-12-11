@@ -47,8 +47,10 @@ const (
 	// メニュー（最大14日分）やチャット本文（最大2000字）の訳が切れないよう、出力の上限だけ広げる。モデルは s.ai の設定のまま。
 	coachingTranslationMaxTokens = 8192
 
-	// translationVersion は、プロンプト・用語集・モデルの版。プロンプト・用語集を置換したため1つ上げる。
-	translationVersion int32 = 2
+	// translationVersion は、プロンプト・用語集・モデルの版。日→英プロンプトに
+	// レーン等の番号表記の規則を足したため1つ上げる（#1591）。版が古い項目は
+	// 旧訳を表示し続けながら遅延再生成で置き換わる。
+	translationVersion int32 = 3
 
 	// 訳の対象レコードの種類。
 	refTypeReview       = "review"
@@ -190,6 +192,7 @@ const coachingTranslationRulesToEnglish = `Rules:
 - Do not add advice, encouragement, praise, apologies, medical opinions, safety warnings or disclaimers that are not in the source. Do not remove, shorten or soften any warning, stop condition or recommendation to see a doctor or physio.
 - Pain and injury words: keep the body part, the side (left/right) and the severity exactly. 痛み = pain, 張り = tightness, 違和感 = discomfort, しびれ = numbness, 腫れ = swelling, 肉離れ = muscle strain. Never translate tightness or discomfort as pain, or pain as tightness or discomfort.
 - Keep every number exactly as written, with the same precision: 11秒2 = 11.2 (never 11.20), 11秒20 = 11.20, 1分58秒3 = 1:58.3. Keep wind readings with their sign (+1.2, -0.3). Keep records, times, distances, reps, sets, rest times, percentages, paces and dates exactly. Do not convert units and do not round. Rep notation: 150m×4本 = 4x150m, 3分休息 = 3 min rest, 30秒 = 30s. Keep numeric dates exactly as written (1/12 stays 1/12); write 12月1日 as December 1.
+- Numbers that identify which one, not how many, keep that meaning: 3レーン / 第3レーン / レーン3 = lane 3 (never 3 lanes), 2コース when it means a lane = lane 2, 第3組 / 予選3組 = heat 3 / heat 3 of the qualifying round (never 3 heats), 3着 / 3位 = third place / finished third, ゼッケン5番 = bib number 5, and 5番 identifying a number = number 5. Ordinal counters use ordinals: 1台目 (hurdle) = the first hurdle, 3本目 = the third rep, 2セット目 = the second set. Counts stay counts: 3本 = 3 reps, レーンが3つある = there are three lanes, and 3組に分かれる (split into groups) keeps the count. The same applies to full-width or kanji numerals (３レーン, 三レーン).
 - Write natural, polite English suitable for a message to a coach. Keep casual wording casual, but never make it ruder, more demanding or more abrupt than the source, and do not add slang that is not in the source. Keep emoji as they are.
 - Do not leave Japanese words in the output, except personal names, school names, club names and competition names, which you write in romanized or established English form. Do not guess an English meaning for a personal name. Keep URLs, e-mail addresses, @handles, hashtags and emoji exactly as in the source.
 - If the source, or part of it, is already in English, keep that part unchanged and translate only the rest.

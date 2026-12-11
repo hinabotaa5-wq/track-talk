@@ -32,6 +32,24 @@ func TestCoachingTranslationPrompt(t *testing.T) {
 		t.Fatalf("ja->en prompt lost unit rule:\n%s", jaToEn)
 	}
 
+	// 番号表記（#1591）：特定は lane 3 / heat 3、個数は 3 reps のまま。
+	for _, want := range []string{
+		"3レーン / 第3レーン / レーン3 = lane 3 (never 3 lanes)",
+		"第3組 / 予選3組 = heat 3",
+		"3着 / 3位 = third place / finished third",
+		"ゼッケン5番 = bib number 5",
+		"3本目 = the third rep",
+		"Counts stay counts: 3本 = 3 reps",
+		"レーンが3つある = there are three lanes",
+	} {
+		if !strings.Contains(jaToEn, want) {
+			t.Fatalf("ja->en prompt missing lane-number rule %q:\n%s", want, jaToEn)
+		}
+	}
+	if translationVersion != 3 {
+		t.Fatalf("translationVersion = %d, want 3", translationVersion)
+	}
+
 	enToJa := coachingTranslationPrompt(toJapanese, textTranslationFormat, "Run fast", true)
 	for _, want := range []string{
 		coachingTranslationToJapaneseIntro,
@@ -47,6 +65,9 @@ func TestCoachingTranslationPrompt(t *testing.T) {
 		if !strings.Contains(enToJa, want) {
 			t.Fatalf("en->ja prompt missing %q:\n%s", want, enToJa)
 		}
+	}
+	if strings.Contains(enToJa, "lane 3 (never 3 lanes)") {
+		t.Fatalf("en->ja prompt has ja->en lane-number rule:\n%s", enToJa)
 	}
 	if strings.Contains(enToJa, "Do not convert units (m, ft, yd, kg, lb, mph stay as they are)") {
 		t.Fatalf("en->ja prompt still has old unit rule:\n%s", enToJa)
@@ -88,6 +109,7 @@ func TestValidateCoachingTranslation(t *testing.T) {
 		{name: "abbreviation and URL allowed", source: "RPE and https://example.com", translation: "RPEを確認してください。https://example.com", dir: toJapanese},
 		{name: "contact added", source: "連絡してください", translation: "Please visit example.com", dir: toEnglish, wantErr: true},
 		{name: "competition notation", source: "ペースは@24.5です", translation: "Pace is @24.5", dir: toEnglish},
+		{name: "lane number", source: "3レーン、青いユニフォーム、黒いスパイク", translation: "lane 3, blue uniform, black spikes", dir: toEnglish},
 		{name: "unit annotation yd mph", source: "Run 10 yd at 20 mph.", translation: "10 yd（約9.1m）を20 mph（約32km/h）で走ってください。", dir: toJapanese},
 		{name: "unit annotation ft lb", source: "He is 6 ft and 150 lb.", translation: "6 ft（約1.8m）、150 lb（約68kg）です。", dir: toJapanese},
 		{name: "unit annotation in oz", source: "Move 2 in and eat 4 oz.", translation: "2 in（約5.1cm）動かして、4 oz（約113g）食べてください。", dir: toJapanese},

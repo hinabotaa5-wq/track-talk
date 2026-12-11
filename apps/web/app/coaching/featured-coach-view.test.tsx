@@ -2078,16 +2078,28 @@ it("#1576 T2：写真列は SNS 行の直下・ひとことより上で、API �
   expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.getAttribute("href")).toBe(proofURL);
 });
 
-it("#1413 T10：写真列は1行の横スクロール（折り返さない・スクロールバーは隠す）で、サムネイルは高さ80px固定・縦横比のまま", async () => {
-  withGallery({ profile_photo_urls: [photoURL(1), photoURL(2)] });
-  await render();
-  expect(cls(strip())).toEqual(expect.arrayContaining(["flex", "flex-nowrap", "overflow-x-auto", "overscroll-x-contain", "[scrollbar-width:none]"]));
-  expect(cls(strip())).not.toContain("flex-wrap");
-  for (const img of stripImages()) {
-    expect(cls(img)).toEqual(expect.arrayContaining(["h-20", "w-auto", "max-w-none", "object-contain"]));
-    expect(cls(img)).not.toContain("w-full");
+it("#1598 T1・T2・T3：写真列は横スクロールせず、各写真が等幅で横幅いっぱいに広がる（高さ80px固定・切り抜き）", async () => {
+  // 写真は最大4枚しか選択できない前提。1〜4枚のどれでも同じ規則で全幅を等分する。
+  for (const count of [4, 1, 2, 3]) {
+    withGallery({ profile_photo_urls: Array.from({ length: count }, (_, i) => photoURL(i + 1)) });
+    await render();
+    expect(cls(strip())).toEqual(expect.arrayContaining(["flex", "flex-nowrap", "gap-2"]));
+    for (const banned of ["flex-wrap", "overflow-x-auto", "overscroll-x-contain", "[scrollbar-width:none]"]) {
+      expect(cls(strip())).not.toContain(banned);
+    }
+    expect(stripImages()).toHaveLength(count);
+    for (const img of stripImages()) {
+      expect(cls(img)).toEqual(expect.arrayContaining(["h-20", "w-full", "object-cover"]));
+      for (const banned of ["w-auto", "max-w-none", "object-contain"]) expect(cls(img)).not.toContain(banned);
+    }
+    for (const li of strip()?.children ?? []) {
+      expect(cls(li)).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
+      expect(cls(li)).not.toContain("shrink-0");
+      expect(cls(li.querySelector("button"))).toContain("w-full");
+    }
+    await act(async () => root.unmount());
+    root = createRoot(container);
   }
-  for (const li of strip()?.children ?? []) expect(cls(li)).toContain("shrink-0");
 });
 
 it("#1576 T2：写真が無ければ写真列を出さない。証拠画像だけでも出さず、写真だけなら写真だけを出す", async () => {

@@ -8,8 +8,9 @@ import { createPortal } from "react-dom";
 
 // 特集ページの写真列（本体 #1413 補足1・補足3・補足4）。SNS 行の直下に置く。
 // - コーチが選んだ写真（最大4枚）のみを並べる。公式プロフィール切り抜きの証拠画像は出さない（本体 #1576）。
-// - サムネイルは高さ80px固定・縦横比のまま・角丸。1行だけで折り返さず、はみ出す分は列の中だけで横にスクロールする
-//   （ページ全体は横スクロールしない。スクロールバーは特集の横スライドと同じく隠す）。
+// - サムネイルは高さ80px固定・角丸。写真は最大4枚しか選択できない（選択UI・APIとも上限4枚）ため横スクロールはせず、
+//   1行のまま各写真を等幅でコンテナ幅いっぱいに広げて右の隙間を埋める（#1598）。画像は歪ませず object-cover で
+//   中央切り抜きし、切れた部分はタップした拡大表示で全体が見られる。
 // - タップで拡大表示（ビューポート全体を覆う暗い背景）。画像は画面いっぱいには広げず、上下に帯状の余白を残して
 //   その間に contain で中央に収める（補足5）。上部に「○/総数」のカウンタ（24px、本体 #1513）を出し、画像の移動に追従させる（補足5）。
 //   開く・前後の画像へ移る・閉じるのどれも瞬時に切り替えず、CSS トランジションで滑らかに遷移させる（目安 200〜350ms）。
@@ -55,19 +56,19 @@ export function CoachPhotoStrip({ name, photoUrls }: { name: string; photoUrls?:
       <ul
         data-testid="coach-photo-strip"
         aria-label={L("写真")}
-        className="flex flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex flex-nowrap items-center gap-2"
       >
         {photos.map((photo, i) => (
-          <li key={`${i}-${photo.src}`} className="shrink-0">
+          <li key={`${i}-${photo.src}`} className="min-w-0 flex-1">
             <button
               type="button"
               ref={(node) => { thumbs.current[i] = node; }}
               onClick={() => setOpen(i)}
               aria-label={L("{v0}を全画面で表示", { v0: photo.alt })}
-              className="block cursor-zoom-in overflow-hidden rounded-lg border border-white/15 bg-white/10 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 motion-reduce:transition-none"
+              className="block w-full cursor-zoom-in overflow-hidden rounded-lg border border-white/15 bg-white/10 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 motion-reduce:transition-none"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.src} alt={photo.alt} loading="lazy" decoding="async" className="block h-20 w-auto max-w-none object-contain" />
+              <img src={photo.src} alt={photo.alt} loading="lazy" decoding="async" className="block h-20 w-full object-cover" />
             </button>
           </li>
         ))}
