@@ -100,7 +100,25 @@ export default function MePage() {
   }, [loading, session, router]);
 
   const locale = useLocale();
-  if (loading || !session) {
+  if (loading) {
+    // セッション確認中も静的メニューは先に出す（#1573）。個人情報・管理者項目は出さない。
+    return (
+      <div className="mx-auto max-w-2xl space-y-4" aria-busy="true">
+        <h1 className="text-xl font-bold text-slate-100">{t(locale, "mypage.title")}</h1>
+        <ThemeSwitch />
+        <nav aria-label={L("アカウント")} className="divide-y divide-slate-500/20 app-card overflow-hidden">
+          {accountLinks.filter((item) => injuryEnabled || item.href !== "/me/injury").map((item) => (
+            <MenuLink key={item.href} {...item} />
+          ))}
+          {infoLinks.map((item) => (
+            <MenuLink key={item.href} {...item} />
+          ))}
+        </nav>
+        <p role="status" className="sr-only">{t(locale, "common.loading")}</p>
+      </div>
+    );
+  }
+  if (!session) {
     return <PageLoading screen label={t(locale, "common.loading")} />;
   }
 
