@@ -2035,33 +2035,35 @@ const frames = async () => {
   await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
 };
 
-it("#1413 T8・T9・#1601 T-C1：SNS 行は左詰めで、proof_url のあるコーチだけ先頭に「公式記録（World Athletics）」ラベルを出し、リンクにはしない", async () => {
+it("#1413 T8・T9：SNS 行は左詰めで、証拠リンクのあるコーチだけ先頭に「公式記録」ピルを出し、href は proof_url（別タブ・noopener）", async () => {
   withGallery({ proof_url: proofURL });
   await render();
   const row = snsRow();
   expect(cls(row)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-start", "gap-1.5"]));
   expect(cls(row)).not.toContain("justify-center");
-  const pill = row?.firstElementChild as HTMLElement | null;
-  expect(pill?.tagName).toBe("SPAN");
-  expect(pill?.getAttribute("data-testid")).toBe("coach-proof-label");
-  expect(pill?.getAttribute("href")).toBeNull();
-  expect(pill?.textContent).toBe("公式記録（World Athletics）");
-  expect(row?.innerHTML).not.toContain(proofURL);
+  const pill = row?.firstElementChild as HTMLAnchorElement | null;
+  expect(pill?.getAttribute("data-testid")).toBe("coach-proof-link");
+  expect(pill?.getAttribute("href")).toBe(proofURL);
+  expect(pill?.textContent).toContain("公式記録");
+  expect(pill?.textContent).not.toContain("worldathletics");
+  expect(pill?.getAttribute("target")).toBe("_blank");
+  expect(pill?.getAttribute("rel")).toBe("noopener noreferrer");
   // 記録・成績・ひとことの寄せは変えない。
   expectLowerCentered(about());
 });
 
-it("#1413 T9：proof_url の無いコーチには出典ラベルを出さない", async () => {
+it("#1413 T9：proof_url の無いコーチには証拠リンクを出さない", async () => {
   await render();
-  expect(about()?.querySelector('[data-testid="coach-proof-label"]')).toBeNull();
+  expect(about()?.querySelector('[data-testid="coach-proof-link"]')).toBeNull();
   expect(snsRow()?.querySelectorAll("a")).toHaveLength(1);
 });
 
-it("#1413 T16・#1601 T-C2：sns_urls が空で proof_url だけのコーチでも SNS 行を出し、出典ラベルだけが並ぶ（リンクなし）", async () => {
+it("#1413 T16：sns_urls が空で proof_url だけのコーチでも SNS 行を出し、証拠リンクのピルだけが並ぶ", async () => {
   withGallery({ sns_urls: [], proof_url: proofURL });
   await render();
-  expect(snsRow()?.querySelectorAll("a")).toHaveLength(0);
-  expect(snsRow()?.querySelector('[data-testid="coach-proof-label"]')?.textContent).toBe("公式記録（World Athletics）");
+  const links = [...(snsRow()?.querySelectorAll("a") ?? [])];
+  expect(links).toHaveLength(1);
+  expect(links[0].getAttribute("href")).toBe(proofURL);
 });
 
 it("#1576 T2：写真列は SNS 行の直下・ひとことより上で、API が proof_image_url を返しても証拠画像は出ず選択写真のみ最大4枚。「公式記録」ピルは出る", async () => {
@@ -2072,7 +2074,7 @@ it("#1576 T2：写真列は SNS 行の直下・ひとことより上で、API �
   expect(about()?.lastElementChild?.textContent).toBe("一緒に速くなりましょう。");
   expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([photoURL(1), photoURL(2), photoURL(3), photoURL(4)]);
   expect(stripImages()[0].getAttribute("alt")).toBe("テスト太郎の写真1");
-  expect(about()?.querySelector('[data-testid="coach-proof-label"]')?.textContent).toBe("公式記録（World Athletics）");
+  expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.getAttribute("href")).toBe(proofURL);
 });
 
 it("#1598 T1・T2・T3：写真列は横スクロールせず、各写真が等幅で横幅いっぱいに広がる（高さ80px固定・切り抜き）", async () => {
@@ -2500,12 +2502,12 @@ it("#1413：2人のスライドで写真列のあるコーチ・無いコーチ�
   expect(scroller()?.contains(slides()[0].querySelector('[data-testid="coach-photo-strip"]') ?? null)).toBe(true);
 });
 
-it("#1413・#1601 T-C1：英語表示では「公式記録（World Athletics）」と alt・ボタン名を英語で出す", async () => {
+it("#1413：英語表示では「公式記録」と alt・ボタン名を英語で出す", async () => {
   installEnglish(en);
   setActiveLocale("en");
   withGallery({ proof_url: proofURL, proof_image_url: proofImage, profile_photo_urls: [photoURL(1)] });
   await render();
-  expect(about()?.querySelector('[data-testid="coach-proof-label"]')?.textContent).toBe("Official record (World Athletics)");
+  expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.textContent).toContain("Official record");
   expect(stripImages()).toHaveLength(1);
   expect(stripImages()[0].getAttribute("alt")).toContain("Photo 1 of");
 });

@@ -323,8 +323,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           {achievements.map((line, index) => <li key={index} className="border-l-2 border-blue-400/60 pl-2 break-words text-slate-100">{line}</li>)}
         </ul>
       ) : null}
-      {/* SNS 行は左詰め（本体 #1413）。先頭に運営が設定した出典ラベル（「公式記録（World Athletics）」ピル、本体 #1601）を出す。
-          出典ラベルだけのコーチ（sns_urls が空）でも行を出す。 */}
+      {/* SNS 行は左詰め（本体 #1413）。先頭に運営が設定した証拠リンク（「公式記録」ピル）を出す。
+          証拠リンクだけのコーチ（sns_urls が空）でも行を出す。 */}
       {(coach.sns_urls ?? []).length || coach.proof_url ? (
         <div data-testid="coach-sns-row" className="flex flex-wrap justify-start gap-1.5">
           {coach.proof_url ? <CoachProofEntry href={coach.proof_url} /> : null}
