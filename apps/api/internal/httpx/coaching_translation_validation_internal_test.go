@@ -28,9 +28,17 @@ func TestCoachingTranslationPrompt(t *testing.T) {
 		t.Fatalf("ja->en prompt order:\n%s", jaToEn)
 	}
 
+	if !strings.Contains(jaToEn, "Do not convert units and do not round.") {
+		t.Fatalf("ja->en prompt lost unit rule:\n%s", jaToEn)
+	}
+
 	enToJa := coachingTranslationPrompt(toJapanese, textTranslationFormat, "Run fast", true)
 	for _, want := range []string{
 		coachingTranslationToJapaneseIntro,
+		"Keep imperial units as written, and add a metric approximation in parentheses",
+		"1 yd = 0.9144 m",
+		"10 yd = 10 yd（約9.1m）",
+		"Do not annotate metric units",
 		"Translate \"@\" used for a pace or a percentage",
 		"Glossary (English -> Japanese).",
 		"maximum velocity phase / max velocity / max V / top speed -> 中間疾走局面",
@@ -39,6 +47,9 @@ func TestCoachingTranslationPrompt(t *testing.T) {
 		if !strings.Contains(enToJa, want) {
 			t.Fatalf("en->ja prompt missing %q:\n%s", want, enToJa)
 		}
+	}
+	if strings.Contains(enToJa, "Do not convert units (m, ft, yd, kg, lb, mph stay as they are)") {
+		t.Fatalf("en->ja prompt still has old unit rule:\n%s", enToJa)
 	}
 	if order := []string{coachingTranslationToJapaneseIntro, "Rules:", "Glossary (English -> Japanese).", "Heading glossary:", textTranslationFormat, coachingTranslationInjectionRule, "<<<\nRun fast\n>>>"}; !inOrder(enToJa, order) {
 		t.Fatalf("en->ja prompt order:\n%s", enToJa)
@@ -77,6 +88,12 @@ func TestValidateCoachingTranslation(t *testing.T) {
 		{name: "abbreviation and URL allowed", source: "RPE and https://example.com", translation: "RPEを確認してください。https://example.com", dir: toJapanese},
 		{name: "contact added", source: "連絡してください", translation: "Please visit example.com", dir: toEnglish, wantErr: true},
 		{name: "competition notation", source: "ペースは@24.5です", translation: "Pace is @24.5", dir: toEnglish},
+		{name: "unit annotation yd mph", source: "Run 10 yd at 20 mph.", translation: "10 yd（約9.1m）を20 mph（約32km/h）で走ってください。", dir: toJapanese},
+		{name: "unit annotation ft lb", source: "He is 6 ft and 150 lb.", translation: "6 ft（約1.8m）、150 lb（約68kg）です。", dir: toJapanese},
+		{name: "unit annotation in oz", source: "Move 2 in and eat 4 oz.", translation: "2 in（約5.1cm）動かして、4 oz（約113g）食べてください。", dir: toJapanese},
+		{name: "number changed with annotation", source: "Run 10.5 yd.", translation: "12.5 yd（約11.4m）を走ってください。", dir: toJapanese, wantErr: true},
+		{name: "annotation without yaku not stripped", source: "Run 10 yd.", translation: "10 yd（9.1m）を走ってください。", dir: toJapanese, wantErr: true},
+		{name: "annotation not stripped to english", source: "10 yd走ってください。", translation: "Run 10 yd（約9.1m）.", dir: toEnglish, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
