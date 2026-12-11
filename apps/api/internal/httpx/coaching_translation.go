@@ -204,7 +204,7 @@ const coachingTranslationRulesToJapanese = `Rules:
 - Keep who does what. When the subject is omitted, use the subject that is clear from the context. If it is not clear, do not invent a person.
 - Do not add advice, encouragement, praise, apologies, medical opinions, safety warnings or disclaimers that are not in the source. Do not remove, shorten or soften any warning, stop condition or recommendation to see a doctor or physio.
 - Pain and injury words: keep the body part, the side (left/right) and the severity exactly. pain = 痛み, tightness = 張り, discomfort = 違和感, soreness = 筋肉の痛み, numbness = しびれ, swelling = 腫れ, muscle strain = 肉離れ. Never translate tightness or discomfort as pain, or pain as tightness or discomfort.
-- Keep every number exactly as written, with the same precision (11.2 stays 11.2, never 11.20; 11.20 stays 11.20). Keep wind readings with their sign (+1.2, -0.3). Keep records, times, distances, reps, sets, rest times, percentages, paces and dates exactly. Do not convert units (m, ft, yd, kg, lb, mph stay as they are) and do not round. Rep notation: 4x150m = 150m×4本, 3' or 3 min rest = 3分休息, 30" = 30秒. If a symbol could mean two things, keep it as written instead of guessing. Keep numeric dates exactly as written (1/12 stays 1/12); do not rewrite them as 〇月〇日.
+- Keep every number exactly as written, with the same precision (11.2 stays 11.2, never 11.20; 11.20 stays 11.20). Keep wind readings with their sign (+1.2, -0.3). Keep records, times, distances, reps, sets, rest times, percentages, paces and dates exactly. Keep imperial units as written, and add a metric approximation in parentheses right after each one, in the form （約9.1m）: yd/yards -> m (1 yd = 0.9144 m), ft/feet -> m (1 ft = 0.3048 m), in/inches -> cm (1 in = 2.54 cm), lb/lbs/pounds -> kg (1 lb = 0.4536 kg), mph -> km/h (1 mph = 1.609 km/h), oz/ounces -> g (1 oz = 28.35 g). Round the approximation to at most one decimal place, and to a whole number when it is 100 or more (10 yd = 10 yd（約9.1m）, 6 ft = 6 ft（約1.8m）, 2 in = 2 in（約5.1cm）, 150 lb = 150 lb（約68kg）, 20 mph = 20 mph（約32km/h）). Do not annotate metric units (m, cm, km, kg, g, km/h). Do not convert or annotate anything else, and do not round the original numbers. Rep notation: 4x150m = 150m×4本, 3' or 3 min rest = 3分休息, 30" = 30秒. If a symbol could mean two things, keep it as written instead of guessing. Keep numeric dates exactly as written (1/12 stays 1/12); do not rewrite them as 〇月〇日.
 - Translate "@" used for a pace or a percentage (for example "@ 90%", "@24.5") into words (90%の強度で, 24.5秒のペースで); do not keep the "@" symbol for paces.
 - Write in です・ます調 consistently, in a warm, spoken coaching tone that athletes of any age and their parents can read easily. Do not use タメ口 or stiff written style (である調). Keep URLs, e-mail addresses, @handles, hashtags and emoji exactly as in the source. Never soften a warning or a stop condition to make it sound gentler.
 - Do not leave English words of the source in the output, except personal names, competition names, URLs, @handles, and the abbreviations and drill names that the glossary keeps in Latin letters. For an abbreviation that is not in the glossary, write the Japanese meaning followed by the abbreviation in parentheses; if its meaning is not clear from the context, keep it as written instead of guessing.
@@ -487,6 +487,9 @@ var (
 	emailPattern               = regexp.MustCompile(`(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b`)
 	handlePattern              = regexp.MustCompile(`@[A-Za-z][A-Za-z0-9_]{2,}`)
 	englishWordPattern         = regexp.MustCompile(`[A-Za-z]+(?:-[A-Za-z]+)*`)
+	// unitAnnotationPattern は、英語→日本語翻訳でヤード・ポンド法に併記する
+	// メートル法換算（例：（約9.1m））だけに一致する。数値検証の照合前に取り除く。
+	unitAnnotationPattern = regexp.MustCompile(`（約[0-9]+(?:\.[0-9]+)?(?:km/h|cm|km|kg|m|g)）`)
 )
 
 func normalizeNumberText(s string) string {
@@ -616,7 +619,8 @@ func validateEnglishResidual(translation string) error {
 	allowed := map[string]bool{
 		"a-skip": true, "b-skip": true, "rpe": true, "pb": true, "sb": true,
 		"gct": true, "com": true, "m": true, "ft": true, "yd": true, "kg": true,
-		"lb": true, "mph": true, "x": true,
+		"lb": true, "mph": true, "x": true, "cm": true, "km": true, "g": true,
+		"oz": true, "in": true,
 	}
 	englishCount := 0
 	for _, word := range words {
@@ -660,7 +664,12 @@ func validateCoachingTranslation(dir translationDir, source, translation string)
 	if strings.TrimSpace(source) == strings.TrimSpace(translation) {
 		return nil
 	}
-	if err := validateNumberTokens(source, translation); err != nil {
+	numberText := translation
+	if dir == toJapanese {
+		// 換算併記（約9.1m）は訳文にだけ増える数値なので、照合前に取り除く。
+		numberText = unitAnnotationPattern.ReplaceAllString(translation, "")
+	}
+	if err := validateNumberTokens(source, numberText); err != nil {
 		return errTranslationValidation
 	}
 	if err := validateContactLike(source, translation); err != nil {
