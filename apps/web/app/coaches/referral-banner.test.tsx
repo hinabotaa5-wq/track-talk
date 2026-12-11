@@ -51,13 +51,12 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
 
-it("見出しと条件行を表示し、本文は表示しない（本体 #1601 T-A1）", async () => {
+it("タイトルだけを表示し、条件行と本文は表示しない（本体 #1612 T1）", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralBanner />));
   const text = container.textContent ?? "";
-  expect(text).toBe(HEADLINE_JA + CONDITIONS_JA);
-  const conditions = [...container.querySelectorAll("span")].find((el) => el.textContent === CONDITIONS_JA);
-  expect(conditions?.classList.contains("truncate")).toBe(false);
+  expect(text).toBe(HEADLINE_JA);
+  expect(text).not.toContain(CONDITIONS_JA);
   for (const old of OLD_HEADLINES_JA) expect(text).not.toContain(old);
   expect(text).not.toContain(BODY_JA);
 });
@@ -67,11 +66,11 @@ it("バナー全体が /referral へのリンクである", async () => {
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
   expect(link).not.toBeNull();
-  expect(link?.getAttribute("aria-label")).toBe(`${HEADLINE_JA} ${CONDITIONS_JA}`);
+  expect(link?.getAttribute("aria-label")).toBe(HEADLINE_JA);
   expect(container.querySelector('a[href="/me"]')).toBeNull();
 });
 
-it("バナーは2行が収まる高さ（min-h-14）で、横パディングと間隔を狭める（本体 #1601）", async () => {
+it("バナーはタイトル1行でも高さ（min-h-14）と横パディング・間隔を維持する（本体 #1612）", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
@@ -120,7 +119,7 @@ it("バナーの構造は変えず、アイコンは Gift が左端・ChevronRig
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
-  expect(link?.getAttribute("aria-label")).toBe(`${HEADLINE_JA} ${CONDITIONS_JA}`);
+  expect(link?.getAttribute("aria-label")).toBe(HEADLINE_JA);
   for (const name of ["flex", "items-center", "min-h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-slate-900", "rounded-xl"]) {
     expect(link?.classList.contains(name)).toBe(true);
   }
@@ -166,18 +165,18 @@ it("CoachesView ではバナーがタブ行より前に描画される", async (
   expect(link!.compareDocumentPosition(tabs!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-it("英語表示では見出しと条件行の英訳が出て、本文は出ない（本体 #1601 T-A1）", async () => {
+it("英語表示ではタイトルの英訳だけが出て、条件行と本文は出ない（本体 #1612 T2）", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await act(async () => root.render(<ReferralBanner />));
   const text = container.textContent ?? "";
-  expect(text).toContain(HEADLINE_EN);
-  expect(text).toContain(CONDITIONS_EN);
+  expect(text).toBe(HEADLINE_EN);
+  expect(text).not.toContain(CONDITIONS_EN);
   expect(text).not.toContain(BODY_EN);
   expect(text).not.toContain(HEADLINE_JA);
   expect(text).not.toContain(BODY_JA);
   for (const old of OLD_HEADLINES_EN) expect(text).not.toContain(old);
-  expect(container.querySelector('a[href="/referral"]')?.getAttribute("aria-label")).toBe(`${HEADLINE_EN} ${CONDITIONS_EN}`);
+  expect(container.querySelector('a[href="/referral"]')?.getAttribute("aria-label")).toBe(HEADLINE_EN);
 });
 
 it("バナー・説明ページ・紹介カードは同じ ¥2,000 クーポンの見出しで、旧見出しと「無料チケット」は残さない（本体 #1031）", () => {

@@ -190,3 +190,32 @@ it("#1601 T-A3: メタデータ description にクーポンの3,000円条件と�
   expect(metadata.description).toContain("クーポンは3,000円以上の申込みで使えます");
   expect(metadata.description).toContain("有効期限は、プレゼントされてから6か月です");
 });
+
+// 本体 #1612 T3・T4：バナーから移した条件文を、タイトル直下・紹介の流れの前に表示する。
+const CONDITIONS_JA = "3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ";
+const CONDITIONS_EN = "¥2,000 coupon for requests of ¥3,000 or more · valid for 6 months · recipient only";
+
+it("#1612 T3: 条件文をタイトル直下・紹介の流れの前に表示する（JA）", async () => {
+  setActiveLocale("ja");
+  await act(async () => root.render(<ReferralGuideView />));
+  const h1 = container.querySelector("h1");
+  const conditions = [...container.querySelectorAll("p")].find((el) => el.textContent === CONDITIONS_JA);
+  const flow = [...container.querySelectorAll("h2")].find((el) => el.textContent === "紹介の流れ");
+  expect(conditions).toBeDefined();
+  expect(h1?.compareDocumentPosition(conditions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(conditions!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+it("#1612 T4: 条件文の英訳をタイトル直下・紹介の流れの前に表示し、日本語は残らない（EN）", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  await act(async () => root.render(<ReferralGuideView />));
+  const h1 = container.querySelector("h1");
+  const conditions = [...container.querySelectorAll("p")].find((el) => el.textContent === CONDITIONS_EN);
+  const flow = [...container.querySelectorAll("h2")].find((el) => el.textContent === "How it works");
+  expect(conditions).toBeDefined();
+  expect(h1?.compareDocumentPosition(conditions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(conditions!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(container.textContent).not.toContain(CONDITIONS_JA);
+  expect(en[CONDITIONS_JA]).toBe(CONDITIONS_EN);
+});

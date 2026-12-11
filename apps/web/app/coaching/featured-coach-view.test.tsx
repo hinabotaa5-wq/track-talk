@@ -2660,11 +2660,11 @@ describe("本体 #1502 下スワイプで閉じる", () => {
 
 // 本体 #1601 T-A4〜T-A6：特集ページの紹介バナーは、受付中かつ標準／プレミアムのどちらかが3,000円以上のコーチがいるときだけ出す。
 const referralBanner = () => container.querySelector('a[href="/referral"]');
-it("#1601 T-A4：受付中で標準3,000円ちょうどのコーチがいれば、条件行つき紹介バナーを出す", async () => {
+it("#1601 T-A4・#1612：受付中で標準3,000円ちょうどのコーチがいれば、タイトルだけの紹介バナーを出す", async () => {
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 3000 }));
   await render();
   expect(referralBanner()?.textContent).toContain("2人に紹介すると2,000円分無料！");
-  expect(referralBanner()?.textContent).toContain("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ");
+  expect(referralBanner()?.textContent).not.toContain("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ");
   expect(before(referralBanner(), lead())).toBe(true);
 });
 

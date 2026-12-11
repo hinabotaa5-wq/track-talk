@@ -55,6 +55,8 @@ export function ReferralGuideView() {
     <div className="mx-auto max-w-2xl space-y-8">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("2人に紹介すると2,000円分無料！")}</h1>
+        {/* 本体 #1612：バナーから移した条件文。タイトル直下・紹介の流れの前に置く。 */}
+        <p className="text-sm leading-relaxed">{L("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ")}</p>
       </div>
 
       <section className="space-y-3">
