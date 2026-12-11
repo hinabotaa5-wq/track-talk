@@ -1,6 +1,6 @@
 // Keep these in sync with document_consent.go; bump the changed document on revision.
 export const documentConsentVersions = {
-  terms: "terms-2026-12-11b",
+  terms: "terms-2026-12-11c",
   guidelines: "guidelines-2026-12-05",
   privacy: "privacy-2026-12-11c",
 } as const;
