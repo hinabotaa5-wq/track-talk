@@ -125,6 +125,13 @@ it("コーチやプランなどの詳細は共通ヘッダーに戻るを表示�
   for (const path of ["/coach", "/coach/apply", "/coach/about", "/coach/payout-guide"]) expect(isCoachChildPage(path), path).toBe(false);
 });
 
+it("ホーム画面追加の説明ページ（/me/install）は、未ログインならコーチタブへ、ログイン済みならマイページへ戻る", () => {
+  expect(headerBackFallback("/me/install", false)).toBe("/coaching");
+  expect(headerBackFallback("/me/install", true)).toBe("/me");
+  expect(headerBackFallback("/me/install")).toBe("/me");
+  expect(headerBackFallback("/me/profile", false)).toBe("/me");
+});
+
 it("紹介ページ（/referral）は戻るだけのヘッダーで、履歴がないときはコーチタブへ戻る", () => {
   expect(showsBackButton("/referral")).toBe(true);
   expect(hasBackOnlyHeader("/referral")).toBe(true);

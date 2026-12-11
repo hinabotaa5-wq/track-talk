@@ -38,6 +38,17 @@ test.describe("英語のデスクトップナビ", () => {
   });
 });
 
+test("未ログインでもホーム画面追加の説明ページを開けて、戻るでコーチタブへ戻る", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/me/install");
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/me/install");
+  await expect(page.getByRole("heading", { name: "ホーム画面に追加して使う", exact: true })).toBeVisible();
+  // 手順文は画面側で描かれる。これが見えてから押さないと、描画前のクリックが空振りする。
+  await expect(page.getByText("スマホのブラウザ(iPhone は Safari、Android は Chrome)でこのページを開くと、ホーム画面に追加できます。")).toBeVisible();
+  await page.getByRole("button", { name: "戻る", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).pathname, { timeout: 15000 }).toBe("/coaching");
+});
+
 test("legal pages are reachable", async ({ page }) => {
   await page.goto("/terms");
   await expect(page.getByRole("heading", { name: "利用規約" })).toBeVisible();

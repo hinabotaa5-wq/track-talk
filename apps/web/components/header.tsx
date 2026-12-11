@@ -68,7 +68,7 @@ export function Header() {
         // 返却済みの依頼詳細や、子画面から戻ったときに重複した /coach へは戻らない。
         const repeatsCoachDashboard = pathname === "/coach" && previousPath === "/coach";
         if (history.current?.canGoBack(!!session) && !isCoachChildPage(previousPath) && !repeatsCoachDashboard) router.back();
-        else router.replace(headerBackFallback(pathname));
+        else router.replace(headerBackFallback(pathname, !!session));
       }
     };
     if (!confirmLeave(go)) go();
