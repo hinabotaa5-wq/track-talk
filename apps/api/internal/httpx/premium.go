@@ -253,6 +253,10 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		writeCheckoutError(w, err)
 		return
 	}
+	if err := requireMinorMonthlyCumulative(r.Context(), s.pool, p, cashPrice, time.Now(), nil, nil); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	if err := requirePurchaseNotice(payments && purchaseNoticeRequired(p, time.Now()), req.GuardianPermission); err != nil {
 		writeCheckoutError(w, err)
 		return

@@ -46,9 +46,13 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 			return err
 		}
 		if current.ContractID == nil {
-			// 添削のあとの追加質問は、本人が自分で払う。保護者同意と月の上限では止めず、未成年（の可能性がある人）だけ
+			// 添削のあとの追加質問は、本人が自分で払う。保護者同意とその月の上限では止めず（未成年の当月累計上限は別に判定する）、未成年（の可能性がある人）だけ
 			// 購入のたびの宣言をこのロックの中で確かめて残す（本体 #1045）。
 			if err := requirePurchaseNotice(purchaseNoticeRequired(owner, time.Now()), decl.GuardianPermission); err != nil {
+				return err
+			}
+			// 当月累計上限（本体 #1594）。追加質問500円も累計に含める。自分自身は除いて数える。
+			if err := requireMinorMonthlyCumulative(ctx, s.pool, owner, current.PriceYen, time.Now(), nil, &current.ID); err != nil {
 				return err
 			}
 			if err := recordPurchaseNotice(ctx, q, owner, minorPurchase{refType: "consultation", refID: current.ID, amount: current.PriceYen, coachID: current.CoachID}, decl); err != nil {

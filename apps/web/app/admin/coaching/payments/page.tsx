@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from "react";
 type Payment = { id: string; source: "review" | "consultation"; amount_yen: number; refunded_yen?: number; status: string; created_at: string; minor?: boolean };
 // 18歳未満の本人が自分で払った動画添削・追加質問の返金（自動の返金を含む）。admin_* は管理画面から返金した分。
 type MinorRefundCounts = { review_count: number; review_amount_yen: number; consultation_count: number; consultation_amount_yen: number; admin_count: number; admin_amount_yen: number };
-type Refund = { id: string; payment_id: string; source: string; amount_yen: number; reason: string; admin_id: string | null; origin: string; status: string; failure: string | null; stripe_refund_id: string | null; created_at: string };
+type Refund = { id: string; payment_id: string; source: string; amount_yen: number; reason: string; reason_category?: string | null; admin_id: string | null; origin: string; status: string; failure: string | null; stripe_refund_id: string | null; created_at: string };
 type Adjustment = { id: string; coach_id: string | null; refund_id: string; amount_yen: number; applied_yen: number; remaining_yen: number; canceled_yen?: number; compensation?: { amount_yen: number; earning_id: string; payout_id: string | null } | null };
 type Data = { payments: Payment[]; refunds: Refund[]; adjustments: Adjustment[]; has_more?: boolean; page?: number; minor_refunds?: { month: MinorRefundCounts; total: MinorRefundCounts } };
 
@@ -24,6 +24,8 @@ function minorRefundLine(label: string, c: MinorRefundCounts) {
  return `${label}：スタンダード ${c.review_count}件 ${formatYen(c.review_amount_yen)} · 追加質問 ${c.consultation_count}件 ${formatYen(c.consultation_amount_yen)}（うち管理画面から ${c.admin_count}件 ${formatYen(c.admin_amount_yen)}）`;
 }
 const statusLabels: Record<string, string> = { captured: "確定済み", paid: "支払い済み", refund_pending: "返金処理中", partially_refunded: "一部返金", refunded: "返金済み", pending: "処理中", succeeded: "完了", failed: "失敗" };
+// 返金の理由区分（本体 #1594）。区分でコーチ報酬の差引きが決まる。
+const categoryLabels: Record<string, string> = { coach_or_undelivered: "コーチ起因または未提供（報酬を差し引く）", other: "それ以外（運営者起因・利用者都合・未成年取消し等。提供済み分の報酬は差し引かない）" };
 
 function PaymentAdmin() {
  const { token } = useAuth();
@@ -31,6 +33,7 @@ function PaymentAdmin() {
  const [error, setError] = useState("");
  const [message, setMessage] = useState("");
  const [reasons, setReasons] = useState<Record<string, string>>({});
+ const [categories, setCategories] = useState<Record<string, string>>({});
  const [page, setPage] = useState(1);
  const [filters, setFilters] = useState({ coach: "", refund: "", unapplied: false });
  const [draft, setDraft] = useState(filters);
@@ -53,16 +56,18 @@ function PaymentAdmin() {
   const key = `${p.source}:${p.id}`;
   const reason = (reasons[key] ?? "").trim();
   if (!reason) { setError("返金理由を入力してください"); return; }
+  const category = categories[key] ?? "";
+  if (!categoryLabels[category]) { setError("返金の理由区分を選んでください"); return; }
   const remaining = p.amount_yen - (p.refunded_yen ?? 0);
   const partial = p.status === "partially_refunded";
   const ok = partial
-   ? await confirmDialog({ title: "残額を返金しますか？", body: `返金済み${formatYen(p.refunded_yen ?? 0)}を除いた残り${formatYen(remaining)}を返金します。理由：${reason}`, confirmLabel: "残額を返金する" })
-   : await confirmDialog({ title: "全額返金しますか？", body: `${formatYen(p.amount_yen)}を返金します。理由：${reason}`, confirmLabel: "全額返金する" });
+   ? await confirmDialog({ title: "残額を返金しますか？", body: `返金済み${formatYen(p.refunded_yen ?? 0)}を除いた残り${formatYen(remaining)}を返金します。理由区分：${categoryLabels[category]}。理由：${reason}`, confirmLabel: "残額を返金する" })
+   : await confirmDialog({ title: "全額返金しますか？", body: `${formatYen(p.amount_yen)}を返金します。理由区分：${categoryLabels[category]}。理由：${reason}`, confirmLabel: "全額返金する" });
   if (!ok) return;
   if (!acquire()) return;
   setError(""); setMessage("");
   try {
-   const result = await apiFetch<{ message: string }>(`/v1/admin/coaching/payments/${p.id}/refund`, { method: "POST", token, body: JSON.stringify({ source: p.source, reason }) });
+   const result = await apiFetch<{ message: string }>(`/v1/admin/coaching/payments/${p.id}/refund`, { method: "POST", token, body: JSON.stringify({ source: p.source, reason, reason_category: category }) });
    setMessage(result.message); await load();
   } catch (err) { setError(err instanceof ApiRequestError ? err.message : "返金を受け付けられませんでした"); }
   finally { release(); }
@@ -70,7 +75,7 @@ function PaymentAdmin() {
  return <div className="mx-auto max-w-3xl space-y-5">
   <h1 className="text-2xl font-bold">スタンダード・追加質問の返金管理</h1>
   <Link href="/admin" className="text-sm text-blue-300 underline">運営画面に戻る</Link>
-  <p className="text-sm">確定済みのカード支払いを全額返金します（一部返金済みの支払いは残額を返金します）。送金済みのコーチ報酬は今後の報酬と相殺します。コーチ・発生元返金で絞り込み、古い記録までページを送って確認できます。</p>
+  <p className="text-sm">確定済みのカード支払いを全額返金します（一部返金済みの支払いは残額を返金します）。返金の理由区分を選んでください。「コーチ起因または未提供」ではコーチ報酬を差し引き（送金済みは今後の報酬と相殺）、「それ以外」では提供済み分の報酬を差し引きません。コーチ・発生元返金で絞り込み、古い記録までページを送って確認できます。</p>
   {error ? <p role="alert" className="text-red-400">{error}</p> : null}
   {message ? <p role="status">{message}</p> : null}
   <Button disabled={pending} onClick={() => void load().catch(() => setError("読み込めませんでした"))}>再読み込み</Button>
@@ -93,8 +98,11 @@ function PaymentAdmin() {
     <p>{p.source === "review" ? "スタンダード" : "追加質問"} · {formatYen(p.amount_yen)} · <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">{statusLabels[p.status] ?? p.status}</span>{(p.refunded_yen ?? 0) > 0 ? ` · 返金済み ${formatYen(p.refunded_yen ?? 0)}` : ""}{p.minor ? " · 未成年の購入" : ""}</p>
     <p className="break-all text-xs">{p.id} · {formatDateTime(p.created_at)}</p>
     {p.status === "captured" || p.status === "paid" || p.status === "partially_refunded" || p.status === "refund_pending" ? <>
+     <fieldset className="space-y-1"><legend>返金の理由区分（必須）</legend>
+      {Object.entries(categoryLabels).map(([value, label]) => <label key={value} className="block"><input type="radio" name={`category-${key}`} value={value} checked={categories[key] === value} onChange={() => setCategories(old => ({ ...old, [key]: value }))} /> {label}</label>)}
+     </fieldset>
      <label className="block">返金理由<Input className="mt-1 block" maxLength={1000} value={reasons[key] ?? ""} onChange={e => setReasons(old => ({ ...old, [key]: e.target.value }))} /></label>
-     <Button disabled={pending || !(reasons[key] ?? "").trim()} onClick={() => void refund(p)}>{p.status === "refund_pending" ? "返金状況を照合" : p.status === "partially_refunded" ? "残額を返金する" : "全額返金する"}</Button>
+     <Button disabled={pending || !(reasons[key] ?? "").trim() || !categoryLabels[categories[key] ?? ""]} onClick={() => void refund(p)}>{p.status === "refund_pending" ? "返金状況を照合" : p.status === "partially_refunded" ? "残額を返金する" : "全額返金する"}</Button>
     </> : null}
    </li>; })}</ul>
    <h2 className="font-bold">コーチ報酬の相殺台帳</h2>
@@ -110,6 +118,7 @@ function PaymentAdmin() {
    <ul className="space-y-2">{data.refunds.map(f => <li key={f.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
     <p>{formatYen(f.amount_yen)} · <span className="inline-flex rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">{statusLabels[f.status] ?? f.status}</span> · {formatDateTime(f.created_at)}</p>
     <p className="break-all">返金：{f.id} · 支払い：{f.payment_id}</p>
+    <p>理由区分：{f.reason_category ? categoryLabels[f.reason_category] ?? f.reason_category : "区分なし（従来扱い・報酬を差し引く）"}</p>
     <p>理由：{f.reason}</p><p className="break-all">実行者：{f.origin === "stripe" ? "Stripe ダッシュボード" : f.admin_id ?? "退会済み管理者"}</p>
     {f.stripe_refund_id ? <p className="break-all">Stripe返金：{f.stripe_refund_id}</p> : null}
     {f.failure ? <p role="alert">{f.failure}</p> : null}
