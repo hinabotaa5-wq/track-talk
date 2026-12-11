@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   detectInstallPlatform,
+  installBannerStackedBottomPx,
   installGuideDismissMs,
   isDismissed,
   isInstallGuideSecondVisitOrLater,
@@ -77,5 +78,32 @@ describe("nextInstallGuideVisitCount", () => {
 describe("isInstallGuideSecondVisitOrLater", () => {
   it.each([[0, false], [1, false], [2, true]])("%i → %s", (count, expected) => {
     expect(isInstallGuideSecondVisitOrLater(count)).toBe(expected);
+  });
+});
+
+describe("installBannerStackedBottomPx", () => {
+  it("バーが無ければ通常位置（null）", () => {
+    expect(installBannerStackedBottomPx([])).toBeNull();
+  });
+  it("バー1件は bottom＋高さ＋8px に積む", () => {
+    expect(installBannerStackedBottomPx([{ bottomPx: 56, heightPx: 68, visible: true }])).toBe(132);
+  });
+  it("バーが複数なら一番上にあるものに合わせる", () => {
+    expect(installBannerStackedBottomPx([
+      { bottomPx: 56, heightPx: 68, visible: true },
+      { bottomPx: 56, heightPx: 92, visible: true },
+      { bottomPx: 0, heightPx: 68, visible: true },
+    ])).toBe(156);
+  });
+  it("bottom が数値でない・高さ0・非表示のバーは除く", () => {
+    expect(installBannerStackedBottomPx([
+      { bottomPx: Number.NaN, heightPx: 68, visible: true },
+      { bottomPx: 56, heightPx: 0, visible: true },
+      { bottomPx: 56, heightPx: 92, visible: false },
+    ])).toBeNull();
+    expect(installBannerStackedBottomPx([
+      { bottomPx: Number.NaN, heightPx: 200, visible: true },
+      { bottomPx: 56, heightPx: 68, visible: true },
+    ])).toBe(132);
   });
 });
