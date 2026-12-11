@@ -271,3 +271,13 @@ it("冒頭の適用範囲の段落に継続プランを提供していない旨�
   const html = renderToStaticMarkup(<CommercePage />);
   expect(html).toContain("各プランのページにあるコーチの表記を確認してください。継続プランは現在提供していません。");
 });
+
+// 本体 #1574 T2：支払方法の欄の最後に、対象・日本発行カードのみの段落を置く。
+it("#1574 T2: 支払方法の欄に申込み対象と日本発行カードのみの段落が一字一句そのまま出る", () => {
+  const html = renderToStaticMarkup(<CommercePage />);
+  const paragraph = "<p>いずれも、新規の申込みは選手が日本人の方のみを対象とし、お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでの申込みは受け付けず、代金の確保を取り消します（決済が確定している場合は全額返金します）。</p>";
+  expect(html).toContain(paragraph);
+  expect(html.split(paragraph).length - 1).toBe(1);
+  expect(html.indexOf("海外コーチ スタンダード（パイロット）はクレジットカード（決済リンク経由。")).toBeLessThan(html.indexOf(paragraph));
+  expect(html.indexOf(paragraph)).toBeLessThan(html.indexOf("支払時期"));
+});

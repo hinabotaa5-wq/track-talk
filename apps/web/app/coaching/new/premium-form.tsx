@@ -674,6 +674,10 @@ export function PremiumRequestForm() {
         >
           {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
             onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
+          <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
+            {L("申込みは、選手が日本人の方のみを対象とします。")}
+            {cashPayment ? <>{" "}{L("お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。")}</> : null}
+          </p>
           <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link>
         </PurchaseConfirm>
         {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} /> : null}
