@@ -1,7 +1,10 @@
 import { L } from "./i18n";
 const messages: Record<string, string> = {
-  get invalid_credentials() { return L("メールアドレスまたはパスワードが違います。"); },
-  get email_not_confirmed() { return L("確認メールのリンクをまだ開いていません。"); },
+  // パスワード違い・確認メール未開封・利用停止は、同じ文言にする。分けると、
+  // そのアドレスのアカウントがあるかどうか・状態がログイン画面から分かってしまうため。
+  // 確認メールの案内は全員向けの一般文として含める（正規の利用者が進めるように）。
+  get invalid_credentials() { return L("メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。"); },
+  get email_not_confirmed() { return L("メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。"); },
   get user_already_exists() { return L("このメールアドレスはすでに登録されています。"); },
   get email_exists() { return L("このメールアドレスはすでに登録されています。"); },
   get weak_password() { return L("パスワードは8文字以上にしてください。"); },
@@ -12,7 +15,7 @@ const messages: Record<string, string> = {
   get email_address_invalid() { return L("メールアドレスを確認してください。"); },
   get email_address_not_authorized() { return L("このメールアドレスでは登録できません。"); },
   get validation_failed() { return L("入力内容を確認してください。"); },
-  get user_banned() { return L("このアカウントは利用できません。"); },
+  get user_banned() { return L("メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。"); },
   get otp_expired() { return L("リンクの有効期限が切れています。もう一度やり直してください。"); },
   get provider_disabled() { return L("このログイン方法は現在使えません。"); },
   get email_provider_disabled() { return L("メールでのログインは現在使えません。"); },
@@ -38,6 +41,7 @@ export function authErrorMessage(error: { message?: string; code?: string }): st
   const message = (error.message ?? "").toLowerCase();
   if (message.includes("invalid login credentials")) return messages.invalid_credentials;
   if (message.includes("email not confirmed")) return messages.email_not_confirmed;
+  if (message.includes("banned")) return messages.user_banned;
   if (
     message.includes("already registered") ||
     message.includes("already been registered") ||

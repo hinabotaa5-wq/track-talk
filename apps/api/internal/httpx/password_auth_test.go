@@ -162,14 +162,17 @@ func TestSignupRelayAndSanitization(t *testing.T) {
 			if rec.Code != 200 || checks != 1 || proof == "" || strings.Contains(got, proof) || strings.Contains(got, auth.SignupProofMetadataKey) {
 				t.Fatalf("unexpected sanitized signup reply, status = %d", rec.Code)
 			}
-			if name == "duplicate" && !strings.Contains(got, `"identities":[]`) {
-				t.Fatal("missing duplicate signup marker")
+			// 新規（user）でも既存（duplicate）でも、応答は同じ固定形で、認証基盤の本文は漏れない。
+			if name != "session" && strings.TrimSpace(got) != `{"status":"accepted"}` {
+				t.Fatalf("signup reply must be the fixed shape, got %s", got)
 			}
-			if name != "duplicate" && !strings.Contains(got, `"consent":"retain"`) {
-				t.Fatal("unrelated metadata was not preserved")
+			if strings.Contains(got, "identities") || strings.Contains(got, "consent") || strings.Contains(got, "runner@example.test") {
+				t.Fatalf("upstream signup body leaked: %s", got)
 			}
-			if name == "session" && !strings.Contains(got, `"access_token":"test-access"`) {
-				t.Fatal("session missing")
+			// セッションが返る設定では、トークンだけを渡してログインを続けられるようにする。
+			if name == "session" && (!strings.Contains(got, `"access_token":"test-access"`) ||
+				!strings.Contains(got, `"refresh_token":"test-refresh"`) || !strings.Contains(got, `"status":"accepted"`)) {
+				t.Fatalf("session reply %s", got)
 			}
 		})
 	}

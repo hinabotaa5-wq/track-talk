@@ -384,3 +384,133 @@ func TestCancelAwaitingPaymentReview(t *testing.T) {
 		t.Fatalf("cancel paid %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// 申込みから返金までの通し：仮押さえ→コーチ開始→回答で確定→報酬記録→運営返金→
+// charge.refunded の知らせと返金の再送でも二重にならず、報酬は送金から外れ、管理一覧に残る。
+func TestReviewPurchaseReturnRefundThrough(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, f := setupStripe(t)
+	tadmin := adminToken(t, h)
+	coach, tc := onDutyCoach(t, h, tadmin)
+	_, tu := demoRequester(t, h, tadmin)
+
+	id := paidReview(t, h, tu, "card", "pi_card_through_refund")
+	if reviewPaymentStatus(t, id) != "authorized" {
+		t.Fatalf("authorized %s", reviewPaymentStatus(t, id))
+	}
+	offers := coachRequests(t, h, tc).Reviewing
+	if len(offers) != 1 || offers[0].ID != id {
+		t.Fatalf("offers %+v", offers)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+id+"/start", tc, nil); rec.Code != http.StatusOK {
+		t.Fatalf("start %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, responseBody()); rec.Code != http.StatusOK {
+		t.Fatalf("response %d %s", rec.Code, rec.Body.String())
+	}
+	if captured, _ := f.calls(); len(captured) != 1 || captured[0] != "pi_card_through_refund" {
+		t.Fatalf("captured %v", captured)
+	}
+	if reviewPaymentStatus(t, id) != "captured" {
+		t.Fatalf("captured status %s", reviewPaymentStatus(t, id))
+	}
+
+	// tick でコーチ報酬（1,000円の70%）が記録される。
+	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+		t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
+	}
+	var earnings, earningYen int
+	queryRowArgs(t, `SELECT count(*)::int, COALESCE(sum(amount_yen),0)::int FROM coach_earnings WHERE coach_id=$1 AND review_request_id=$2`, []any{coach, id}, &earnings, &earningYen)
+	if earnings != 1 || earningYen != 700 {
+		t.Fatalf("earnings %d rows %d yen", earnings, earningYen)
+	}
+
+	var payment string
+	queryRowArgs(t, `SELECT id FROM review_payments WHERE request_id=$1 AND status='captured'`, []any{id}, &payment)
+	refund := func() {
+		t.Helper()
+		rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/payments/"+payment+"/refund", tadmin,
+			map[string]any{"source": "review", "reason": "通しテストの返金", "reason_category": "coach_or_undelivered"})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("refund %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	refund()
+	if reviewPaymentStatus(t, id) != "refunded" {
+		t.Fatalf("refunded %s", reviewPaymentStatus(t, id))
+	}
+	if refunds := f.refundList(); len(refunds) != 1 || refunds[0].Get("payment_intent") != "pi_card_through_refund" || refunds[0].Get("amount") != "1000" {
+		t.Fatalf("refunds %v", refunds)
+	}
+
+	// Stripe からの charge.refunded と、運営の返金の再送で、二重に返金しない。
+	rec := stripeWebhook(t, h, testWebhookSecret, "charge.refunded", map[string]any{
+		"id": "ch_through", "currency": "jpy", "payment_intent": "pi_card_through_refund", "amount_refunded": 1000,
+		"refunds": map[string]any{"data": []map[string]any{{"id": "re_through", "amount": 1000, "status": "succeeded"}}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("charge.refunded webhook %d %s", rec.Code, rec.Body.String())
+	}
+	refund()
+	if len(f.refundList()) != 1 || reviewPaymentStatus(t, id) != "refunded" {
+		t.Fatalf("duplicate refund %v status %s", f.refundList(), reviewPaymentStatus(t, id))
+	}
+
+	// 依頼は返却済みのまま、支払いは返金済みとして見える。
+	rec = doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil)
+	var view struct {
+		Status  string `json:"status"`
+		Payment struct {
+			Status     string  `json:"status"`
+			AmountYen  int     `json:"amount_yen"`
+			RefundedAt *string `json:"refunded_at"`
+		} `json:"payment"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &view) != nil ||
+		view.Status != "returned" || view.Payment.Status != "refunded" || view.Payment.AmountYen != 1000 || view.Payment.RefundedAt == nil {
+		t.Fatalf("detail %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 返金した分の報酬は送金から外れる。繰り越し期間を過ぎていても送金されない。
+	var excluded int
+	queryRowArgs(t, `SELECT count(*)::int FROM captured_refund_earnings x
+		JOIN coach_earnings e ON e.id=x.earning_id
+		WHERE e.coach_id=$1 AND e.review_request_id=$2 AND x.excluded`, []any{coach, id}, &excluded)
+	if excluded != 1 {
+		t.Fatalf("excluded earnings %d", excluded)
+	}
+	execSQLArgs(t, `UPDATE coach_earnings SET confirmed_at=now()-interval '3 months' WHERE coach_id=$1 AND review_request_id=$2`, coach, id)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/payouts/run", tadmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("payouts/run %d %s", rec.Code, rec.Body.String())
+	}
+	if transfers := f.transferList(); len(transfers) != 0 {
+		t.Fatalf("refunded earning was paid %v", transfers)
+	}
+
+	// 管理一覧に、この支払いの返金記録が1件残る。
+	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/payments", tadmin, nil)
+	var list struct {
+		Refunds []struct {
+			PaymentID string `json:"payment_id"`
+			Status    string `json:"status"`
+			AmountYen int    `json:"amount_yen"`
+			Reason    string `json:"reason"`
+			AdminID   string `json:"admin_id"`
+		} `json:"refunds"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil {
+		t.Fatalf("admin payments %d %s", rec.Code, rec.Body.String())
+	}
+	found := 0
+	for _, r := range list.Refunds {
+		if r.PaymentID == payment {
+			found++
+			if r.Status != "succeeded" || r.AmountYen != 1000 || r.Reason != "通しテストの返金" || r.AdminID == "" {
+				t.Fatalf("refund record %+v", r)
+			}
+		}
+	}
+	if found != 1 {
+		t.Fatalf("refund records for the payment = %d in %s", found, rec.Body.String())
+	}
+}

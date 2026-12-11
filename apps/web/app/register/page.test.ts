@@ -132,7 +132,7 @@ describe("RegisterPage", () => {
   it("確認メールを送ったら、同意の版を残したまま送信済みの画面へ移す。アドレスは URL に載せない", async () => {
     const next = "/coaching/new?coach=example&pay=ticket";
     history.replaceState(null, "", `/register?next=${encodeURIComponent(next)}`);
-    signupWithPassword.mockResolvedValue({ identities: [{ id: "x" }] });
+    signupWithPassword.mockResolvedValue({ status: "accepted" });
     const view = await renderPage();
     try {
       expect(JSON.parse(localStorage.getItem("post-onboarding-next:v1")!)).toMatchObject({ path: next });
@@ -171,23 +171,25 @@ describe("RegisterPage", () => {
   });
 
   it.each([
-    { result: { access_token: "test-access", refresh_token: "test-refresh" }, duplicate: false },
-    { result: { identities: [] }, duplicate: true },
-  ])("登録 API の結果に応じてセッション保存または登録済みの案内を出す", async ({ result, duplicate }) => {
+    { result: { status: "accepted", access_token: "test-access", refresh_token: "test-refresh" }, session: true },
+    // 既存アドレスでも API の応答は新規と同じ形で、画面も分けずに送信済みの画面へ進める。
+    { result: { status: "accepted" }, session: false },
+  ])("登録 API の結果に応じてセッション保存または送信済みの画面へ進める", async ({ result, session }) => {
     signupWithPassword.mockResolvedValue(result);
     setSession.mockReset().mockResolvedValue({ error: null });
     const view = await renderPage();
     try {
       await submitRegistration(view.div);
       await vi.waitFor(() => expect(signupWithPassword).toHaveBeenCalledTimes(1));
-      if (duplicate) {
-        expect(view.div.textContent).toContain("すでに登録されています");
+      expect(view.div.textContent).not.toContain("すでに登録されています");
+      if (!session) {
         expect(setSession).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(router.push).toHaveBeenCalledWith("/register/sent"));
       } else {
         expect(setSession).toHaveBeenCalledWith({ access_token: "test-access", refresh_token: "test-refresh" });
         expect(router.replace).toHaveBeenCalledWith("/me/profile?onboarding=1");
       }
-      expect(router.push).not.toHaveBeenCalled();
+      if (session) expect(router.push).not.toHaveBeenCalled();
       expect(signUp).not.toHaveBeenCalled();
     } finally {
       await view.unmount();
@@ -299,7 +301,7 @@ describe("RegisterPage のフィールドエラー表示", () => {
   });
 
   it("正常な入力ではフィールドエラーが表示されず送信に進む", async () => {
-    signupWithPassword.mockResolvedValue({ identities: [{ id: "x" }] });
+    signupWithPassword.mockResolvedValue({ status: "accepted" });
     const view = await renderPage();
     try {
       await act(async () => {

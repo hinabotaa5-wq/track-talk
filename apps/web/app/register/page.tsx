@@ -102,11 +102,8 @@ export default function RegisterPage() {
         router.replace("/me/profile?onboarding=1");
         return;
       }
-      if ((data.user?.identities ?? data.identities)?.length === 0) {
-        pkce.clear();
-        setError(L("このメールアドレスはすでに登録されています。ログインするか、パスワードを再設定してください。"));
-        return;
-      }
+      // すでに登録済みのアドレスでも、新規と同じく送信済みの画面へ進める。
+      // ここで分けると、登録済みかどうかが画面から分かってしまうため。
       rememberSignupSentEmail(values.email);
       router.push("/register/sent");
     } catch (error) {

@@ -85,7 +85,23 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	JSON(w, http.StatusOK, json.RawMessage(body))
+	// 新規でも既存のアドレスでも、応答は同じ形の固定文にする。認証基盤の本文をそのまま返すと、
+	// 中身（identities など）で登録済みかどうかが分かってしまうため。
+	// 確認メールなしでセッションが返る設定のときだけ、ログインを続けられるようトークンを渡す。
+	var upstream struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	_ = json.Unmarshal(body, &upstream)
+	if upstream.AccessToken != "" && upstream.RefreshToken != "" {
+		JSON(w, http.StatusOK, map[string]any{
+			"status":        "accepted",
+			"access_token":  upstream.AccessToken,
+			"refresh_token": upstream.RefreshToken,
+		})
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"status": "accepted"})
 }
 
 func signupConsentData(input map[string]json.RawMessage) (map[string]any, bool) {

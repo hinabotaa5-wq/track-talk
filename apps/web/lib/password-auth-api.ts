@@ -1,11 +1,12 @@
-import type { Session, User } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
 import { ApiRequestError, apiErrorText, apiFetch } from "./api";
 import { L } from "./i18n";
 import { pwnedPasswordMessage } from "./pwned-password";
 
+// 登録APIの応答は、新規でも既存のアドレスでも同じ形（status のみ）。
+// 確認メールなしでセッションが返る設定のときだけトークンが付く。
 type SignupResponse = Partial<Pick<Session, "access_token" | "refresh_token">> & {
-  user?: User;
-  identities?: User["identities"];
+  status: string;
 };
 
 function encodePKCE(bytes: Uint8Array) {
