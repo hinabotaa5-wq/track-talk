@@ -31,6 +31,26 @@ const PROFILE_TIMEOUT_MS = 15_000;
 // 一時的な失敗のあとの取り直しの間隔。使い切ったら、アプリの復帰・通信の回復・マイページの表示で取り直す。
 const PROFILE_RETRY_DELAYS_MS = [1_000, 3_000, 10_000];
 
+const PROFILE_CACHE_KEY = "tracktalk-profile-cache";
+
+// プロフィールをタブ内だけに残し、次回表示では即描画して裏で再検証する（#1573）。
+// 保存するのはプロフィール本体だけで、トークン等の認証情報は含めない。
+function readProfileCache(userId: string | null): Profile | null {
+  if (!userId) return null;
+  try {
+    const raw = window.sessionStorage.getItem(PROFILE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Profile;
+    return parsed && parsed.id === userId ? parsed : null;
+  } catch { return null; }
+}
+function writeProfileCache(profile: Profile | null) {
+  try {
+    if (profile) window.sessionStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profile));
+    else window.sessionStorage.removeItem(PROFILE_CACHE_KEY);
+  } catch { /* 保存領域が使えない端末ではキャッシュなしで動く。 */ }
+}
+
 function isTransientProfileError(err: unknown) {
   const status = (err as { status?: unknown } | null)?.status;
   if (typeof status !== "number") return true;
@@ -90,12 +110,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     userIdRef.current = token ? userId : null;
     if (!token) {
       profileInFlight.current = false;
+      writeProfileCache(null);
       applyProfile(null);
       setProfileLoading(false);
       return;
     }
     // 別のアカウントの取得済みプロフィールは持ち越さない。
     if (profileRef.current && userId && profileRef.current.id !== userId) applyProfile(null);
+    // 同じアカウントのキャッシュがあれば先に描画し、取得結果で上書きする。
+    if (!profileRef.current) {
+      const cached = readProfileCache(userId);
+      if (cached) applyProfile(cached);
+    }
     profileInFlight.current = true;
     setProfileLoading(true);
     const controller = new AbortController();
@@ -103,6 +129,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await apiFetch<Profile>("/v1/me", { token, signal: controller.signal });
       if (seq !== profileSeq.current) return;
+      writeProfileCache(me);
       applyProfile(me);
     } catch (err) {
       if (seq !== profileSeq.current) return;
@@ -110,6 +137,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const retryUnauthorized = retryInitialUnauthorized && attempt === 0 && !profileRef.current
         && (err as { status?: unknown } | null)?.status === 401;
       if (!retryUnauthorized && !isTransientProfileError(err)) {
+        writeProfileCache(null);
         applyProfile(null);
       } else if (attempt < PROFILE_RETRY_DELAYS_MS.length) {
         // 取り直しの間は確認中のまま。同じアカウントの取得済みプロフィールは消さない。
