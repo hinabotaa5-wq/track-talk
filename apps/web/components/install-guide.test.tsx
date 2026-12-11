@@ -225,3 +225,29 @@ it.each([
   expect(container.textContent?.includes(bannerText)).toBe(visible);
   expect(localStorage.getItem(installGuideVisitCountStorageKey)).toBe(count);
 });
+
+it("固定バーがあるとバナーをその上に積み、バーが消えると通常位置に戻る", async () => {
+  localStorage.setItem(installGuideVisitCountStorageKey, "2");
+  await renderGuide();
+  const banner = () => container.querySelector<HTMLElement>(".install-guide-banner");
+  expect(banner()).not.toBeNull();
+  expect(banner()!.style.bottom).toBe("");
+
+  const bar = document.createElement("div");
+  bar.setAttribute("data-bottom-action-bar", "");
+  bar.style.bottom = "56px";
+  // jsdom にはレイアウトが無く offsetHeight は常に0のため、実測値を差し替える。
+  Object.defineProperty(bar, "offsetHeight", { configurable: true, get: () => 68 });
+  await act(async () => {
+    document.body.appendChild(bar);
+    // MutationObserver の通知（microtask）を流す。
+    await Promise.resolve();
+  });
+  expect(banner()!.style.bottom).toBe("132px");
+
+  await act(async () => {
+    bar.remove();
+    await Promise.resolve();
+  });
+  expect(banner()!.style.bottom).toBe("");
+});
