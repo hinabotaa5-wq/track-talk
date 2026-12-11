@@ -1447,13 +1447,47 @@ it("#1507 T5：ja の特集表示で Elliot Jones の coach-kana は「エリオ
   expect(about()?.querySelector("h2")?.textContent).toBe("🇬🇧 Elliot Jones");
 });
 
-it("T6：en の特集表示では読みのあるコーチでも coach-kana を出さない（本体 #1386）", async () => {
-  installEnglish(en);
+it("T6：en の特集表示では読みのあるコーチでも coach-kana を出さない（本体 #1386）", async () => {  installEnglish(en);
   setActiveLocale("en");
   apiFetch.mockImplementation(async () => ({ ...coach, name: "Cravon Gillespie", country_code: "US" }));
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 Cravon Gillespie");
   expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
+});
+
+// 本体 #1588：長い名前（13文字以上）は文字を小さくして1行に収める。短い名前は従来どおり。
+it("#1588 T1：16文字の名前（Cravon Gillespie）は h2 が text-xl で text-2xl ではない", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Cravon Gillespie", country_code: "US" }));
+  await render();
+  const classes = (about()?.querySelector("h2")?.getAttribute("class") ?? "").split(/\s+/);
+  expect(classes).toContain("text-xl");
+  expect(classes).not.toContain("text-2xl");
+});
+
+it("#1588 T2：12文字の名前（Elliot Jones）は従来どおり h2 が text-2xl", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Elliot Jones", country_code: "GB" }));
+  await render();
+  const classes = (about()?.querySelector("h2")?.getAttribute("class") ?? "").split(/\s+/);
+  expect(classes).toContain("text-2xl");
+  expect(classes).not.toContain("text-xl");
+});
+
+// 本体 #1589：種目が多いとき（4個以上）はチップの文字を小さくする。少ないときは従来どおり。
+it("#1589 T1：13種目のコーチは種目チップが text-[11px] で text-xs ではない", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US", events: ["100m", "200m", "400m", "800m", "1500m", "5000m", "10000m", "110mh", "100mh", "400mh", "3000msc", "hj", "pv"] }));
+  await render();
+  const chip = about()?.querySelector('ul[aria-label="担当種目"] li');
+  const classes = (chip?.getAttribute("class") ?? "").split(/\s+/);
+  expect(classes).toContain("text-[11px]");
+  expect(classes).not.toContain("text-xs");
+});
+
+it("#1589 T2：3種目のコーチは種目チップが従来どおり text-xs", async () => {
+  await render();
+  const chip = about()?.querySelector('ul[aria-label="担当種目"] li');
+  const classes = (chip?.getAttribute("class") ?? "").split(/\s+/);
+  expect(classes).toContain("text-xs");
+  expect(classes).not.toContain("text-[11px]");
 });
 
 // 本体 #1404 第1部：読みの水平中心を国旗を除いた名前の中心に合わせる。jsdom では実測できないので、配置を担う構造とクラスを主張する（実測は PR の T5）。
