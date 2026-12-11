@@ -31,7 +31,7 @@ func foreignOnDutyCoach(t *testing.T, h http.Handler, tadmin, country string) (u
 
 func withForeignConsent(body map[string]any) map[string]any {
 	body["foreign_coach_consent"] = true
-	body["foreign_coach_consent_version"] = "foreign-coach-2026-12b"
+	body["foreign_coach_consent_version"] = "foreign-coach-2026-12c"
 	return body
 }
 
@@ -93,7 +93,7 @@ func TestForeignProvisionStandardConsent(t *testing.T) {
 		},
 		func(b map[string]any) {
 			b["foreign_coach_consent"] = false
-			b["foreign_coach_consent_version"] = "foreign-coach-2026-12b"
+			b["foreign_coach_consent_version"] = "foreign-coach-2026-12c"
 		},
 	} {
 		b := standardBodyFor(t, h, athlete, coachID)
@@ -126,7 +126,7 @@ func TestForeignProvisionStandardConsent(t *testing.T) {
 	wantItems := []string{"video", "event", "question_or_focus", "pb", "goal_time", "wind_speed",
 		"body_condition", "focus_note", "subject_description", "translation_via_anthropic"}
 	if r.UserID != athleteID.String() || r.CoachID != coachID.String() || r.Country != "US" ||
-		r.RefType != "review" || r.ConsentVer != "foreign-coach-2026-12b" || r.ConsentLabel == "" ||
+		r.RefType != "review" || r.ConsentVer != "foreign-coach-2026-12c" || r.ConsentLabel == "" ||
 		r.ConsentedBy != athleteID.String() || !slices.Equal(r.DataItems, wantItems) {
 		t.Fatalf("record %+v", r)
 	}
@@ -319,6 +319,9 @@ func TestForeignProvisionIdentityGateFlag(t *testing.T) {
 		uuid.New(), coachID, "https://push.example.com/"+uuid.NewString())
 	if rec := doJSON(t, h, http.MethodPatch, "/v1/coach/me", tc, map[string]any{"on_duty": true}); rec.Code == http.StatusOK {
 		t.Fatalf("gate on on_duty must fail: %s", rec.Body.String())
+	} else if !strings.Contains(rec.Body.String(), "/coach/commerce") || strings.Contains(rec.Body.String(), "電話番号を登録") {
+		// 本体 #1593：エラー文は身元情報画面へ案内し、電話登録は求めない。
+		t.Fatalf("gate on on_duty error must point to /coach/commerce without requiring a phone: %s", rec.Body.String())
 	}
 	// 受付中状態を直接作っても指名候補には出ない。
 	execSQLArgs(t, `UPDATE coach_profiles SET on_duty = true WHERE profile_id = $1`, coachID)

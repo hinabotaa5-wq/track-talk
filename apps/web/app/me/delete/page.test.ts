@@ -118,6 +118,7 @@ describe("DeleteAccountPage", () => {
     // ページ本文と同じテーマ対応の文字色を使うこと。
     expect(notice.className).not.toContain("text-pure-white");
     expect(notice.className).toContain("text-slate-300");
+    expect(view.div.textContent).toContain("提供記録の保存期間が終わるまでは保持する場合があり");
     const link = notice.querySelector('a[href="/coach/withdraw"]');
     if (!link) throw new Error("withdraw link missing");
     expect(link.className).toContain("text-blue-300");

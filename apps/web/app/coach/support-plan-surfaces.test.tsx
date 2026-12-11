@@ -36,7 +36,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: state.replace }
 const routes = [
   { path: "/coach/plans", Page: CoachPlansPage, section: "plans-section" },
   { path: "/coach/contracts", Page: CoachContractsPage, section: "contracts-section" },
-  { path: "/coach/commerce", Page: CoachCommercePage, section: "commerce-section" },
   { path: "/coach/support-consults", Page: CoachSupportConsultsPage, section: null },
 ];
 
@@ -86,4 +85,21 @@ it.each(routes)("keeps $path available when enabled", async ({ Page, section }) 
   expect(container.querySelector('[data-testid="coach-shell"]')).not.toBeNull();
   if (section) expect(container.querySelector(`[data-testid="${section}"]`)).not.toBeNull();
   else expect(container.querySelector('[data-testid="page-loading"]')).toBeNull();
+});
+
+// 本体 #1593：身元情報画面は継続プランの休眠フラグから切り離す。
+it("/coach/commerce renders even when the support-plan flag is disabled", async () => {
+  state.enabled = false;
+  state.session = {};
+  await act(async () => root.render(<CoachCommercePage />));
+  expect(state.replace).not.toHaveBeenCalledWith("/coach");
+  expect(container.querySelector('[data-testid="commerce-section"]')).not.toBeNull();
+});
+
+it("/coach/commerce sends a signed-out visitor to login, not to /coach", async () => {
+  state.enabled = false;
+  state.session = null;
+  await act(async () => root.render(<CoachCommercePage />));
+  expect(state.replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent("/coach/commerce")}`);
+  expect(container.querySelector('[data-testid="commerce-section"]')).toBeNull();
 });

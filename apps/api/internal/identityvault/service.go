@@ -216,7 +216,8 @@ func (s *Service) locked(ctx context.Context, coach uuid.UUID, apply func(pgx.Tx
 
 // identityFields は金庫に暗号化して持つ身元情報。電話番号は (2) の開示請求への
 // 応答と重大な緊急連絡にだけ使い、表記要のコーチが公開を確認したプランにだけ出す。
-// 電話番号のない行は、#440 の移行前に登録されたもの。
+// 電話番号は身元登録のみでは任意で、特商法表記を公開する場合にのみ必須（本体 #1593）。
+// 電話番号のない行は、#440 の移行前の登録か、電話任意化後に電話なしで登録したもの。
 type identityFields struct {
 	LegalName string `json:"legal_name"`
 	Address   string `json:"address"`
@@ -284,7 +285,7 @@ func (s *Service) saveIdentity(w http.ResponseWriter, r *http.Request, coach uui
 	input.LegalName = strings.TrimSpace(input.LegalName)
 	input.Address = strings.TrimSpace(input.Address)
 	input.Phone = strings.TrimSpace(input.Phone)
-	if !validText(input.LegalName, 80) || !validText(input.Address, 200) || !phonePattern.MatchString(input.Phone) {
+	if !validText(input.LegalName, 80) || !validText(input.Address, 200) || (input.Phone != "" && !phonePattern.MatchString(input.Phone)) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		return
 	}
@@ -298,9 +299,14 @@ func (s *Service) saveIdentity(w http.ResponseWriter, r *http.Request, coach uui
 		if err != nil {
 			return err
 		}
-		phone, err := s.seal(coach, "phone", input.Phone)
-		if err != nil {
-			return err
+		// 電話番号が空なら phone_enc は NULL（特商法表記の公開承認側で必須を担保する）。
+		var phone []byte
+		if input.Phone != "" {
+			var err error
+			phone, err = s.seal(coach, "phone", input.Phone)
+			if err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO identity_vault.identities (coach_id,key_id,legal_name_enc,address_enc,phone_enc)
 			VALUES ($1,'v1',$2,$3,$4) ON CONFLICT (coach_id) DO UPDATE

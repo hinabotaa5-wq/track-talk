@@ -227,9 +227,15 @@ func TestIdentityIsolation(t *testing.T) {
 	unknown := uuid.New()
 	request("POST", endPath, end, `{"coach_id":"`+unknown.String()+`"}`, 204)
 	execTest(t, main, "DELETE FROM identity_boundary.retirement WHERE coach_id=$1", unknown)
-	// 電話番号は (2) の身元登録で必須。形式が合わない値・欠けた登録・未知の項目は受け付けない。
-	request("PUT", save, coachToken, `{"legal_name":"test","address":"test"}`, 422)
-	request("PUT", save, coachToken, `{"legal_name":"test","address":"test","phone":""}`, 422)
+	// 電話番号は身元登録のみでは任意（本体 #1593）。空・欠落を受け付け phone_enc は NULL で、
+	// 登録済みとして判定される。形式が合わない値・未知の項目は受け付けない。
+	request("PUT", save, coachToken, `{"legal_name":"test","address":"test"}`, 204)
+	request("PUT", save, coachToken, `{"legal_name":"test","address":"test","phone":""}`, 204)
+	var emptyPhone []byte
+	if err := vault.QueryRow(ctx, "SELECT phone_enc FROM identity_vault.identities WHERE coach_id=$1", coach).Scan(&emptyPhone); err != nil || emptyPhone != nil {
+		t.Fatal("empty phone was not stored as NULL")
+	}
+	request("GET", "/internal/registration/"+coach.String(), machine, "", 204)
 	request("PUT", save, coachToken, `{"legal_name":"test","address":"test","phone":"not-a-phone"}`, 422)
 	request("PUT", save, coachToken, `{"legal_name":"test","address":"test","phone":"0000000000","email":"x"}`, 400)
 	request("PUT", save, coachToken, syntheticIdentity, 204)

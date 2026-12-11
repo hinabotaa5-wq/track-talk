@@ -44,8 +44,9 @@ export const senseSummaryEnabled = flagEnabled(process.env.NEXT_PUBLIC_SENSE_SUM
 export const supportPlanListEnabled = flagEnabled(process.env.NEXT_PUBLIC_SUPPORT_PLAN_LIST_ENABLED);
 
 // 継続プラン（サポートプラン）のコーチ側画面。2026-11-24 に商品廃止・休眠。
-// 空の間は /coach/plans・/coach/contracts・/coach/commerce・/coach/support-consults を
+// 空の間は /coach/plans・/coach/contracts・/coach/support-consults を
 // 開けず /coach へ戻す。復活させる場合は運営者の指示でこの値を "1" にする。
+// /coach/commerce（身元情報）は本体 #1593 でこのフラグから切り離した。
 export const supportPlanCoachEnabled = flagEnabled(process.env.NEXT_PUBLIC_SUPPORT_PLAN_COACH_ENABLED);
 
 // コーチタブの特集モード（本体 #985）の指定は、API の DB が正本（本体 #1193）。

@@ -82,17 +82,32 @@ describe("進み具合と次にやること", () => {
     expect(container.textContent).toContain("次にやること：身元情報を登録してください");
   });
 
-  it("電話番号だけ欠ける登録は未完了で登録し直しを促す", async () => {
+  it("電話番号が空でも身元登録は完了で、表記公開前の電話登録だけ注意する（#1593）", async () => {
     mocks.identity.mockResolvedValue(commerce({ identity: { legal_name: "合成太郎", address: "合成県合成市1-2-3", phone: "" } }));
     await renderSection();
-    expect(container.textContent).toContain("電話番号の登録し直しが必要です");
-    expect(container.textContent).toContain("次にやること：身元情報を登録してください");
+    expect(container.textContent).toContain("特定商取引法の表記を公開する場合は、電話番号の登録が必要です");
+    expect(container.textContent).not.toContain("次にやること：身元情報を登録してください");
+    const phone = container.querySelector('input[aria-label="電話番号"]') as HTMLInputElement;
+    expect(phone.required).toBe(false);
+  });
+
+  it("29条の用途・非公開・開示・業務用住所・私書箱不可・保存期間延長を明示する（#1593）", async () => {
+    mocks.identity.mockResolvedValue(commerce({ identity: null }));
+    await renderSection();
+    const text = container.textContent ?? "";
+    expect(text).toContain("個人情報保護法第29条に基づく提供記録のために保持します");
+    expect(text).toContain("選手や一般には表示しません");
+    expect(text).toContain("法令に基づく開示請求等により開示され得ます");
+    expect(text).toContain("実際に機能する事業拠点の業務用住所でもかまいません");
+    expect(text).toContain("私書箱単独は使えません");
+    expect(text).toContain("電話番号はその場合にのみ必須で、身元情報の登録だけでは任意です");
+    expect(text).toContain("提供記録の保存期間が終わるまでは保持する場合があります");
   });
 
   it("表記不要なら電話番号が空でもステップ1は完了", async () => {
     mocks.identity.mockResolvedValue(commerce({ required: false, identity: { legal_name: "合成太郎", address: "合成県合成市1-2-3", phone: "" } }));
     await renderSection();
-    expect(container.textContent).not.toContain("電話番号の登録し直しが必要です");
+    expect(container.textContent).not.toContain("特定商取引法の表記を公開する場合は、電話番号の登録が必要です");
     expect(container.textContent).not.toContain("次はこれ");
   });
 

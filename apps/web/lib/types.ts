@@ -431,6 +431,8 @@ export type CoachApplication = {
   sns_urls: string[];
   hitokoto: string;
   status: CoachStatus;
+  // コーチの国（ISO 3166-1 alpha-2）。海外コーチ判定に使う（本体 #1593）。古い API では無い。
+  country_code?: string;
   applied_at: string;
   reviewed_at: string | null;
   on_duty: boolean;

@@ -16,6 +16,7 @@ describe("ForeignCoachConsent", () => {
     expect(html).toContain("Anthropic");
     expect(html).toContain("3年間保存");
     expect(html).toContain("退会したあとも");
+    expect(html).toContain("提供が行われなかった同意の記録は、同意から3年で削除します");
     expect(html).toContain("ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america");
     expect(html).toContain('type="checkbox"');
   });
@@ -39,10 +40,10 @@ describe("ForeignCoachConsent", () => {
   });
 
   it("同意 body は版と真偽を送り、海外判定は JP 以外", () => {
-    expect(foreignCoachConsentVersion).toBe("foreign-coach-2026-12b");
+    expect(foreignCoachConsentVersion).toBe("foreign-coach-2026-12c");
     expect(foreignCoachConsentBody(true, true)).toEqual({
       foreign_coach_consent: true,
-      foreign_coach_consent_version: "foreign-coach-2026-12b",
+      foreign_coach_consent_version: "foreign-coach-2026-12c",
     });
     expect(foreignCoachConsentBody(false, true)).toEqual({});
     expect(isForeignCoach("US")).toBe(true);

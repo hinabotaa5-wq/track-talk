@@ -48,7 +48,7 @@ export function ForeignCoachConsent({ coachName, countryCode, kind, checked, onC
         {L("担当コーチの{name}さんは{country}に住んでいます。申し込むと、次のデータをこのコーチへ渡します：{items}。", { name: coachName, country, items: itemsText(kind) })}
       </p>
       <p className="leading-6 text-slate-200">
-        {L("やりとりの翻訳のため、文章は米国の Anthropic（Claude API）を経由します。提供の記録（同意の内容、提供先のコーチと所在国、渡した項目、提供した日）は、最後の提供から3年間保存し、退会したあともその期間は保持します。")}
+        {L("やりとりの翻訳のため、文章は米国の Anthropic（Claude API）を経由します。提供の記録（同意の内容、提供先のコーチと所在国、渡した項目、提供した日）は、最後の提供から3年間保存し、退会したあともその期間は保持します。提供が行われなかった同意の記録は、同意から3年で削除します。")}
       </p>
       {countryCode === "US" ? (
         <p className="leading-6 text-slate-200">

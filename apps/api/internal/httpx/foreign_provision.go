@@ -24,7 +24,7 @@ import (
 // 特定同意文の版。文面の正本は Web（components/foreign-coach-consent.tsx）に置き、
 // API は版とチェック有無だけを検証する（未成年購入宣言と同じ分担）。
 // 文面を変えたら版を上げ、Web 側の定数も合わせる。
-const foreignCoachConsentVersion = "foreign-coach-2026-12b"
+const foreignCoachConsentVersion = "foreign-coach-2026-12c"
 
 // consent_label に写すチェック文言。Web 側の表示文言と一致させる。
 const foreignCoachConsentLabel = "上記の内容を確認し、このコーチへ私のデータを渡すことに同意します"
