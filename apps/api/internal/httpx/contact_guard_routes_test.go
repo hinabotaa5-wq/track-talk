@@ -66,6 +66,7 @@ const (
 var contactUnguardedWriteRoutes = map[string]string{
 	"POST /internal/auth/before-user-created":                           noGuardInternal,
 	"POST /internal/coaching/tick":                                      noGuardInternal,
+	"POST /internal/daily-usage-summary":                                noGuardInternal,
 	"POST /internal/monthly-reminder":                                   noGuardInternal,
 	"POST /internal/security/check":                                     noGuardInternal,
 	"POST /internal/storage/cleanup":                                    noGuardInternal,
@@ -230,7 +231,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 28 || len(got) != 143 {
+	if len(contactGuardedRoutes) != 28 || len(got) != 144 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }
