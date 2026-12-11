@@ -42,11 +42,9 @@ RETURNING *;
 
 -- name: ListAdminCoachOfferApplications :many
 -- 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済みを新しい順に。
-SELECT a.*, cp.name AS coach_name, cp.status AS coach_status,
-       approver.nickname AS approved_by_nickname
+SELECT a.*, cp.name AS coach_name, cp.status AS coach_status
 FROM coach_offer_applications a
 JOIN coach_profiles cp ON cp.profile_id = a.coach_id
-LEFT JOIN profiles approver ON approver.id = a.approved_by
 WHERE a.status IN ('pending', 'approved', 'applied')
 ORDER BY (a.status = 'pending') DESC,
          CASE WHEN a.status = 'pending' THEN a.created_at END ASC,

@@ -18,7 +18,7 @@ vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/l
 vi.mock("@/components/coach-photo", () => ({ CoachAvatar: ({ name }: { name: string }) => <span>{name}の顔写真</span> }));
 
 const coach: PublicCoach = {
-  id: "coach-1", nickname: "テストコーチ", photo_url: "", tier: "coach", events: ["100m"],
+  id: "coach-1", name: "テストコーチ", photo_url: "", tier: "coach", events: ["100m"],
   best_record: "10秒台", achievements: "全国大会出場", years: 10, sns_urls: ["https://www.instagram.com/testcoach/", "@tracktalk.office", "javascript:alert(1)"], hitokoto: "よろしくお願いします", rating_count: 0, rating_average: 0,
   on_duty: true, country_code: "JP",
   service_types: ["video_review"],
@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
 
 it("一覧は2列でカードをリンクなしで表示し、プランは一覧に出さない", async () => {
-  apiFetch.mockResolvedValue({ coaches: [coach, { ...coach, id: "coach-2", nickname: "別のコーチ" }] });
+  apiFetch.mockResolvedValue({ coaches: [coach, { ...coach, id: "coach-2", name: "別のコーチ" }] });
   await act(async () => root.render(<CoachList />));
   expect(container.querySelector("ul")?.classList.contains("grid-cols-2")).toBe(true);
   expect(container.querySelectorAll("li a")).toHaveLength(0);
@@ -67,7 +67,7 @@ it("公開中の継続プランがあるコーチのカードには価格を従�
   const supportPlan = { id: "plan-s", title: "1ヶ月プラン", kind: "single", description: "説明", duration_days: 30,
     price_yen: 5000, capacity: 3, published: true, service_type: "competition_support",
     video_reviews: 0, menu_updates: null, reply_formats: [], start_on_first_video: false };
-  const varied = { ...coach, id: "coach-2", nickname: "幅ありコーチ", plans: [supportPlan, { ...supportPlan, id: "plan-s2", price_yen: 12000 }] };
+  const varied = { ...coach, id: "coach-2", name: "幅ありコーチ", plans: [supportPlan, { ...supportPlan, id: "plan-s2", price_yen: 12000 }] };
   apiFetch.mockResolvedValue({ coaches: [{ ...coach, plans: [supportPlan] }, varied] });
   await act(async () => root.render(<CoachList />));
   const cards = [...container.querySelectorAll("li")];
@@ -80,9 +80,9 @@ it("公開中の継続プランがあるコーチのカードには価格を従�
 // 本体 #991 補足6 §2：一覧の種目チップと絞り込みは置かない。全コーチを API の順のまま出す。
 it("一覧に種目チップを出さず、絞り込みなしで全コーチを API の順のまま出す", async () => {
   apiFetch.mockResolvedValue({ coaches: [
-    { ...coach, id: "coach-2", nickname: "跳躍", events: ["long-jump"] },
+    { ...coach, id: "coach-2", name: "跳躍", events: ["long-jump"] },
     { ...coach, id: "coach-1", events: ["100m", "200m", "400m"] },
-    { ...coach, id: "coach-3", nickname: "200", events: ["200m"] },
+    { ...coach, id: "coach-3", name: "200", events: ["200m"] },
   ] });
   await act(async () => root.render(<CoachList />));
   expect(container.querySelector('[role="radiogroup"]')).toBeNull();
@@ -101,8 +101,8 @@ it("コーチが0人なら「まだいません」を出す", async () => {
 // 本体 #932 B1: 受付 ON は「受付中」、OFF は「受付停止中」。OFF のコーチも一覧に残り、並びは API の順のまま。
 it("受付状態のバッジを出し、受付停止中のコーチも API の順のまま一覧に残す", async () => {
   apiFetch.mockResolvedValue({ coaches: [
-    { ...coach, id: "coach-off", nickname: "停止中のコーチ", on_duty: false },
-    { ...coach, id: "coach-on", nickname: "受付中のコーチ", on_duty: true },
+    { ...coach, id: "coach-off", name: "停止中のコーチ", on_duty: false },
+    { ...coach, id: "coach-on", name: "受付中のコーチ", on_duty: true },
   ] });
   await act(async () => root.render(<CoachList />));
   const cards = [...container.querySelectorAll("li")];
@@ -128,10 +128,10 @@ it("一覧カードにひとことを出さない", async () => {
 // 本体 #932 B3: 名前の前に国旗。不正なコードでは国旗も余分な空白も出さない。
 it("名前の前に国旗を出し、不正なコードでは名前だけを出す", async () => {
   apiFetch.mockResolvedValue({ coaches: [
-    { ...coach, id: "jp", nickname: "日本のコーチ", country_code: "JP" },
-    { ...coach, id: "us", nickname: "米国のコーチ", country_code: "US" },
-    { ...coach, id: "empty", nickname: "空のコーチ", country_code: "" },
-    { ...coach, id: "three", nickname: "三字のコーチ", country_code: "USA" },
+    { ...coach, id: "jp", name: "日本のコーチ", country_code: "JP" },
+    { ...coach, id: "us", name: "米国のコーチ", country_code: "US" },
+    { ...coach, id: "empty", name: "空のコーチ", country_code: "" },
+    { ...coach, id: "three", name: "三字のコーチ", country_code: "USA" },
   ] });
   await act(async () => root.render(<CoachList />));
   const names = [...container.querySelectorAll("li p.font-bold.text-white")].map((p) => p.textContent);
@@ -160,7 +160,7 @@ it("英語表示では Accepting／Paused を出し、国旗はそのまま", as
 it("英語表示では一覧カードの単発の価格をドルで出し、¥ を残さない（#1085 T3）", async () => {
   installEnglish(en);
   setActiveLocale("en");
-  apiFetch.mockResolvedValue({ coaches: [{ ...coach, review_price_yen: 2500 }, { ...coach, id: "coach-2", nickname: "共通価格のコーチ", review_price_yen: 1000 }] });
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, review_price_yen: 2500 }, { ...coach, id: "coach-2", name: "共通価格のコーチ", review_price_yen: 1000 }] });
   await act(async () => root.render(<CoachList />));
   const cards = [...container.querySelectorAll("li")];
   expect(cards[0].textContent).toContain("$15.63");
@@ -170,7 +170,7 @@ it("英語表示では一覧カードの単発の価格をドルで出し、¥ �
 
 // 本体 #1052 T10：一覧の価格はコーチのいま有効なスタンダード価格（API の review_price_yen）に追随する。
 it("一覧カードの単発の価格は、コーチの有効価格を出す（#1052 T10）", async () => {
-  apiFetch.mockResolvedValue({ coaches: [{ ...coach, review_price_yen: 2500 }, { ...coach, id: "coach-2", nickname: "共通価格のコーチ", review_price_yen: 1000 }] });
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, review_price_yen: 2500 }, { ...coach, id: "coach-2", name: "共通価格のコーチ", review_price_yen: 1000 }] });
   await act(async () => root.render(<CoachList />));
   const cards = [...container.querySelectorAll("li")];
   expect(cards[0].textContent).toContain("2,500円");
@@ -182,9 +182,9 @@ it("一覧カードの単発の価格は、コーチの有効価格を出す（#
 const pillClasses = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/);
 const listCoaches = [
   { ...coach, identity_verifier: "stripe" as const, review_price_yen: 1000 },
-  { ...coach, id: "coach-2", nickname: "海外コーチ", identity_verifier: "wise" as const, review_price_yen: 1000 },
-  { ...coach, id: "coach-3", nickname: "未確認コーチ", identity_verifier: null, review_price_yen: 1000 },
-  { ...coach, id: "coach-4", nickname: "古いAPIコーチ", review_price_yen: 1000 },
+  { ...coach, id: "coach-2", name: "海外コーチ", identity_verifier: "wise" as const, review_price_yen: 1000 },
+  { ...coach, id: "coach-3", name: "未確認コーチ", identity_verifier: null, review_price_yen: 1000 },
+  { ...coach, id: "coach-4", name: "古いAPIコーチ", review_price_yen: 1000 },
 ];
 
 it.each([["未設定", undefined], ["\"0\"", "0"]] as const)("フラグ%s：一覧カードは誰にも「本人確認済み」を出さない", async (_, env) => {
@@ -230,7 +230,7 @@ it("英語表示：フラグ未設定では一覧バッジを出さない", asyn
 const classList1404 = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
 it("#1404 T1・T2：読みのあるカードは名前を国旗の列＋名前の列に分けて塊ごと中央に置き、読みを名前の列の中央に置く。読みの無いカードは従来どおり", async () => {
-  apiFetch.mockResolvedValue({ coaches: [{ ...coach, id: "coach-g", nickname: "Glenn Smith", country_code: "US" }, coach] });
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, id: "coach-g", name: "Glenn Smith", country_code: "US" }, coach] });
   await act(async () => root.render(<CoachList />));
   const [glenn, plain] = [...container.querySelectorAll("li")];
   const kana = glenn.querySelector('[data-testid="coach-kana"]');

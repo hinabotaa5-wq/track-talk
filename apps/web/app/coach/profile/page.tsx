@@ -51,7 +51,7 @@ function draftFrom(a: CoachApplication): ProfileDraft {
 }
 
 export default function CoachProfilePage() {
-  const { session, profile, token, loading } = useAuth();
+  const { session, token, loading } = useAuth();
   const router = useRouter();
   const [coach, setCoach] = useState<CoachApplication | null | undefined>(undefined);
   const [draft, setDraft] = useState<ProfileDraft>(emptyProfileDraft);
@@ -143,7 +143,7 @@ export default function CoachProfilePage() {
         <>
           <CoachPhotoForm
             application={coach}
-            nickname={coach.name || profile?.nickname || null}
+            name={coach.name || null}
             token={token}
             onSaved={setCoach}
           />

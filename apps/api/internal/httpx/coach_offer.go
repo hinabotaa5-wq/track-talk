@@ -382,7 +382,7 @@ func (s *Server) adminCoachOffers(w http.ResponseWriter, r *http.Request) {
 			"items": nonNilStrings(row.Items), "demo_videos": s.demoVideosJSON(videos[row.ID], false),
 			"current_items": set.Items, "current_demo_videos": s.demoVideosJSON(set.Videos, false),
 			"status": row.Status, "created_at": row.CreatedAt, "updated_at": row.UpdatedAt,
-			"approved_at": row.ApprovedAt, "approved_by_nickname": row.ApprovedByNickname, "applied_at": row.AppliedAt,
+			"approved_at": row.ApprovedAt, "approved_by_id": row.ApprovedBy, "applied_at": row.AppliedAt,
 		})
 	}
 	JSON(w, http.StatusOK, map[string]any{"applications": out, "fixed_items": fixedOfferTitles})

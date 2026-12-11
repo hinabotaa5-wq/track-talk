@@ -18,8 +18,8 @@ const exemptPatterns: readonly RegExp[] = [
   // 規約の条の見出し（第n条）。Rule は見出しを呼び出し側で訳す。
   /^components\/legal-prose\.tsx$/,
   /^lib\/i18n(-en|-scan)?\.ts$/,
-  // 画面の文言ではなくデータ：運営者の氏名（特商法の表記などに出す本名）と、ニックネームに使えない語の照合用の一覧。
-  /^lib\/(operator|reserved-nickname)\.ts$/,
+  // 画面の文言ではなくデータ：運営者の氏名（特商法の表記などに出す本名）。
+  /^lib\/operator\.ts$/,
 ];
 
 const sourceRoots = ["app", "components", "lib"];

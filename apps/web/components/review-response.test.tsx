@@ -70,7 +70,7 @@ it("B4: 訳の項目が null（国内コーチ）やコーチ本人の画面で�
 
 // 本体 #984: 1回プランの回答は、項目ごとの吹き出しではなく1枚の回答ドキュメント（コーチ名・顔写真・回答日＋各項目）で出す。
 it.each(["requester", "coach"] as const)("%s には回答を1枚のドキュメントとして、項目の見出し順に出す", async (viewer) => {
-  await act(async () => root.render(<ReviewResponseView viewer={viewer} coach={{ nickname: "テストコーチ", photo_url: "https://example.com/c.jpg" }} response={{ ...baseResponse, fix_points: ["接地を直す", "姿勢を保つ"], demo_video_url: "https://example.com/demo.mp4" }} />));
+  await act(async () => root.render(<ReviewResponseView viewer={viewer} coach={{ name: "テストコーチ", photo_url: "https://example.com/c.jpg" }} response={{ ...baseResponse, fix_points: ["接地を直す", "姿勢を保つ"], demo_video_url: "https://example.com/demo.mp4" }} />));
   const doc = container.querySelector("article")!;
   expect(container.children).toHaveLength(1);
   expect(doc.querySelector("h2")?.textContent).toBe(viewer === "coach" ? "あなたの回答" : "テストコーチコーチの回答");
@@ -173,7 +173,7 @@ it("W7: 英語表示では見出しが英訳で出る", async () => {
 
 // 本体 #1067 補足 W8: 回答表示の文字サイズ（節の見出し18px・本文16px・タイトル18px・回答日14px・節の間隔 space-y-5）。
 it("W8: 回答表示の文字サイズのクラスが付く", async () => {
-  await act(async () => root.render(<ReviewResponseView coach={{ nickname: "テストコーチ", photo_url: "" }} response={{ ...baseResponse, clarify_reason: "term", clarify_body: "用語が分かりません", clarification: "説明" }} />));
+  await act(async () => root.render(<ReviewResponseView coach={{ name: "テストコーチ", photo_url: "" }} response={{ ...baseResponse, clarify_reason: "term", clarify_body: "用語が分かりません", clarification: "説明" }} />));
   const doc = container.querySelector("article")!;
   expect(doc.classList).toContain("space-y-5");
   expect(doc.classList).not.toContain("space-y-4");

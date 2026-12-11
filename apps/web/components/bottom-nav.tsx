@@ -140,9 +140,9 @@ export function hasBackOnlyHeader(pathname: string, search = "") {
   return isInjuryGroupPath(pathname);
 }
 
-// ヘッダーを何も出さない画面。はじめにニックネームと種目を決める画面と、新しいパスワードを決める画面
+// ヘッダーを何も出さない画面。はじめに種目を決める画面と、新しいパスワードを決める画面
 // (リンクの有効期限切れの案内も含む)は、ほかへ移らずにその場で済ませてもらう。
-// mustSetProfile は、まだニックネームか種目を決めていない人のとき true。
+// mustSetProfile は、まだ種目を決めていない人のとき true。
 export function hidesHeader(pathname: string, search = "", mustSetProfile = false) {
   if (pathname === "/reset-password/update") return true;
   return pathname === "/me/profile" && (mustSetProfile || new URLSearchParams(search).has("onboarding"));

@@ -90,7 +90,7 @@ func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
 		t.Fatalf("me %d", rec.Code)
 	}
-	execSQLArgs(t, `INSERT INTO profiles(id, nickname) VALUES ($1, 'coach-r')`, coachID)
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES ($1)`, coachID)
 
 	// 動画添削。確認を頼めるのは返却から7日なので、頼まれなかったときは返却から7日でスレッドが終わる。
 	returned15 := seedReview(t, requesterID, coachID, "returned", "15 days", "", "15 days")      // 終わって8日 → 消す

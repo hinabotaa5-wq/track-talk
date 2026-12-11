@@ -150,7 +150,7 @@ it.each([
 // 本体 #1278 T11: 送金の管理画面だけ表の共通デザインにそろえ、コーチ本人側は変えない。
 it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード。コーチ本人側は現行のまま", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  const payout = { id: "po-1", month: "2026-11", amount_yen: 5000, status: "paid", paid_at: "2026-12-15T00:00:00Z", coach_id: "c1", nickname: "合成コーチ", failure: null };
+  const payout = { id: "po-1", month: "2026-11", amount_yen: 5000, status: "paid", paid_at: "2026-12-15T00:00:00Z", coach_id: "c1", name: "合成コーチ", failure: null };
   apiFetch.mockResolvedValue({ payments: true, coaches: [], payouts: [payout] });
   const container = document.createElement("div");
   document.body.appendChild(container);

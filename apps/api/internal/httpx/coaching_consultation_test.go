@@ -43,6 +43,11 @@ func TestConsultationDeadlinesAndExpiry(t *testing.T) {
 				if code := payConsultation(t, h, c.ID, price); code != 200 {
 					t.Fatalf("pay %d", code)
 				}
+				// 本体 #1577 T5：コーチの対応待ち一覧に選手の識別名は含まれない。
+				if r := doJSON(t, h, http.MethodGet, "/v1/coach/consultations", coach, nil); r.Code != 200 ||
+					!strings.Contains(r.Body.String(), c.ID) || strings.Contains(r.Body.String(), "nickname") {
+					t.Fatalf("coach consultations %d %s", r.Code, r.Body.String())
+				}
 				var hours float64
 				queryRowArgs(t, `SELECT extract(epoch FROM respond_by-paid_at)::float8/3600 FROM coaching_consultations WHERE id=$1`, []any{c.ID}, &hours)
 				if hours != 24 {

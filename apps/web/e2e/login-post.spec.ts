@@ -18,9 +18,8 @@ test("login then publish a text post", async ({ page }) => {
   await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーに同意する" }).check();
   await page.getByRole("checkbox", { name: "保護者も同意しています" }).check();
   await page.getByRole("button", { name: "同意して続ける" }).click();
-  // はじめてのログインは、ニックネーム・種目・生まれた年を決めるまで先に進めない。
-  await expect(page.getByRole("heading", { name: "ニックネームと種目を決めよう" })).toBeVisible({ timeout: 20_000 });
-  await page.getByPlaceholder("ニックネーム").fill("あされん");
+  // はじめてのログインは、種目・生まれた年を決めるまで先に進めない。
+  await expect(page.getByRole("heading", { name: "種目を決めよう" })).toBeVisible({ timeout: 20_000 });
   // 種目は複数選択のチップになった（本体 #1362）。100m のチップを押して選ぶ。
   await page.getByRole("button", { name: "100m", exact: true }).click();
   await expect(page.getByRole("button", { name: "100m", exact: true })).toHaveAttribute("aria-pressed", "true");

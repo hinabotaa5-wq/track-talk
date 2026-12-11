@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StartupSplash } from "./startup-splash";
 
-type TestProfile = { nickname: string | null; event: string | null; overseas_consent?: boolean } | null;
+type TestProfile = { event: string | null; overseas_consent?: boolean } | null;
 // loading はプロフィール取得の完了まで、sessionLoading はセッション確定まで（本体 #1165 で起動画面は後者で閉じる）。
 const auth = vi.hoisted(() => ({ loading: true, sessionLoading: true, profile: null as TestProfile }));
 const nav = vi.hoisted(() => ({ pathname: "/" }));
@@ -91,10 +91,10 @@ it("認証の応答がない場合もロゴを表示したまま閉じ込めな�
   expect(container.querySelector("#startup-splash")).toBeNull();
 });
 
-it("ニックネームを決める前の人は、決める画面に移るまでホームを見せずにロゴを出し続ける", async () => {
+it("種目を決める前の人は、決める画面に移るまでホームを見せずにロゴを出し続ける", async () => {
   await act(async () => root.render(<StartupSplash />));
   auth.sessionLoading = false;
-  auth.profile = { nickname: null, event: null, overseas_consent: true };
+  auth.profile = { event: null, overseas_consent: true };
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("shown");
@@ -109,13 +109,13 @@ it("ニックネームを決める前の人は、決める画面に移るまで�
 it("同意を記録するあいだも、ホームを見せずにロゴを出し続ける", async () => {
   await act(async () => root.render(<StartupSplash />));
   auth.sessionLoading = false;
-  auth.profile = { nickname: null, event: null, overseas_consent: false };
+  auth.profile = { event: null, overseas_consent: false };
   nav.pathname = "/me/profile";
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("shown");
   // 記録できてプロフィールを読み直すと、決める画面のまま閉じる。
-  auth.profile = { nickname: null, event: null, overseas_consent: true };
+  auth.profile = { event: null, overseas_consent: true };
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(20));
   expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("leaving");
@@ -123,7 +123,7 @@ it("同意を記録するあいだも、ホームを見せずにロゴを出し�
 
 it("決める画面に移れないままでも、10秒で閉じて閉じ込めない", async () => {
   auth.sessionLoading = false;
-  auth.profile = { nickname: null, event: null, overseas_consent: true };
+  auth.profile = { event: null, overseas_consent: true };
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(10000));
   expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("leaving");
@@ -145,7 +145,7 @@ it("セッションが確定しても、届いたプロフィールで決める�
   await act(async () => root.render(<StartupSplash />));
   auth.sessionLoading = false;
   auth.loading = true;
-  auth.profile = { nickname: null, event: null, overseas_consent: true };
+  auth.profile = { event: null, overseas_consent: true };
   await act(async () => root.render(<StartupSplash />));
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(container.querySelector("#startup-splash")?.getAttribute("data-state")).toBe("shown");

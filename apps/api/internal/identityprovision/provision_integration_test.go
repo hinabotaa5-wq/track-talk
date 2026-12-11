@@ -145,7 +145,7 @@ func setup(t *testing.T) *env {
 	mustExec(t, e.mainAdmin, readRepo(t, "apps/api/migrations/000154_identity_coach_email_match.down.sql"))
 	mustExec(t, e.mainAdmin, readRepo(t, "apps/api/migrations/000154_identity_coach_email_match.up.sql"))
 	e.synthCoach, e.realCoach, e.pendCoach = uuid.New(), uuid.New(), uuid.New()
-	for i, c := range []struct {
+	for _, c := range []struct {
 		id            uuid.UUID
 		status, email string
 	}{
@@ -153,7 +153,7 @@ func setup(t *testing.T) *env {
 		{e.realCoach, "approved", "real.coach@example.test"},
 		{e.pendCoach, "pending", "ops.inbox+synthetic-ppp@example.test"},
 	} {
-		mustExec(t, e.mainAdmin, `INSERT INTO profiles (id, nickname) VALUES ($1, $2)`, c.id, "prov"+string(rune('a'+i)))
+		mustExec(t, e.mainAdmin, `INSERT INTO profiles (id) VALUES ($1)`, c.id)
 		mustExec(t, e.mainAdmin, `INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, status, reviewed_at)
 			VALUES ($1, 'coach', ARRAY['100m'], '-', '-', 1, $2, CASE WHEN $2 = 'pending' THEN NULL ELSE now() END)`, c.id, c.status)
 		mustExec(t, e.mainAdmin, `INSERT INTO auth.users (id, email) VALUES ($1, $2)`, c.id, c.email)
@@ -230,7 +230,7 @@ func setup(t *testing.T) *env {
 	e.runner.IdentityURL = identitySrv.URL
 	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"coach":{"nickname":"合成","events":["100m"]}}`))
+		_, _ = w.Write([]byte(`{"coach":{"name":"合成","events":["100m"]}}`))
 	}))
 	t.Cleanup(public.Close)
 	e.runner.PublicURL = public.URL

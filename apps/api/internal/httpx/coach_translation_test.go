@@ -12,10 +12,10 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
-const coachTranslationReply = `{"nickname_en":"Test Coach","hitokoto_en":"Happy to help","achievements_en":"National semifinalist","best_record_en":"100m 10.95 (2025)"}`
+const coachTranslationReply = `{"name_en":"Test Coach","hitokoto_en":"Happy to help","achievements_en":"National semifinalist","best_record_en":"100m 10.95 (2025)"}`
 
-func coachTranslationHash(nickname, hitokoto, achievements, bestRecord string) string {
-	sum := sha256.Sum256([]byte(nickname + "\x00" + hitokoto + "\x00" + achievements + "\x00" + bestRecord))
+func coachTranslationHash(name, hitokoto, achievements, bestRecord string) string {
+	sum := sha256.Sum256([]byte(name + "\x00" + hitokoto + "\x00" + achievements + "\x00" + bestRecord))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -39,9 +39,9 @@ func applyCoachWithHitokoto(t *testing.T, h http.Handler, ta string) {
 	}
 }
 
-func storedTranslation(t *testing.T, coach uuid.UUID) (hash, nicknameEn string, count int) {
+func storedTranslation(t *testing.T, coach uuid.UUID) (hash, nameEn string, count int) {
 	t.Helper()
-	queryRowArgs(t, `SELECT coalesce((SELECT source_hash FROM coach_profile_translations WHERE coach_id=$1),''), coalesce((SELECT nickname_en FROM coach_profile_translations WHERE coach_id=$1),''), (SELECT count(*)::int FROM coach_profile_translations WHERE coach_id=$1)`, []any{coach}, &hash, &nicknameEn, &count)
+	queryRowArgs(t, `SELECT coalesce((SELECT source_hash FROM coach_profile_translations WHERE coach_id=$1),''), coalesce((SELECT name_en FROM coach_profile_translations WHERE coach_id=$1),''), (SELECT count(*)::int FROM coach_profile_translations WHERE coach_id=$1)`, []any{coach}, &hash, &nameEn, &count)
 	return
 }
 
@@ -60,14 +60,14 @@ func TestCoachTranslationOnApprove(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+applicant.String()+"/approve", tadmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
-	hash, nicknameEn, count := storedTranslation(t, applicant)
+	hash, nameEn, count := storedTranslation(t, applicant)
 	want := coachTranslationHash("テストコーチ", "よろしくお願いします", "インターハイ 100m 準決勝", "100m 10秒95（2025年）")
-	if count != 1 || hash != want || nicknameEn != "Test Coach" {
-		t.Fatalf("stored hash=%q nickname_en=%q count=%d want hash %q", hash, nicknameEn, count, want)
+	if count != 1 || hash != want || nameEn != "Test Coach" {
+		t.Fatalf("stored hash=%q name_en=%q count=%d want hash %q", hash, nameEn, count, want)
 	}
 	rec := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
 	body := rec.Body.String()
-	for _, want := range []string{`"nickname_en":"Test Coach"`, `"hitokoto_en":"Happy to help"`, `"achievements_en":"National semifinalist"`, `"best_record_en":"100m 10.95 (2025)"`, `"nickname":"テストコーチ"`} {
+	for _, want := range []string{`"name_en":"Test Coach"`, `"hitokoto_en":"Happy to help"`, `"achievements_en":"National semifinalist"`, `"best_record_en":"100m 10.95 (2025)"`, `"name":"テストコーチ"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("public coaches missing %s: %s", want, body)
 		}
@@ -104,7 +104,7 @@ func TestCoachTranslationOnProfileUpdate(t *testing.T) {
 	doJSON(t, h, http.MethodGet, "/v1/me", tadmin, nil)
 	setAdmin(t, admin)
 	doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+applicant.String()+"/approve", tadmin, nil)
-	ai.reply = `{"nickname_en":"Test Coach","hitokoto_en":"Updated note","achievements_en":"National semifinalist","best_record_en":"100m 10.95 (2025)"}`
+	ai.reply = `{"name_en":"Test Coach","hitokoto_en":"Updated note","achievements_en":"National semifinalist","best_record_en":"100m 10.95 (2025)"}`
 	edit := profileUpdateBody()
 	edit["hitokoto"] = "新しいひとこと"
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, edit); rec.Code != http.StatusOK {
@@ -138,7 +138,7 @@ func TestCoachTranslationFailureFailOpen(t *testing.T) {
 	if _, _, count := storedTranslation(t, applicant); count != 0 {
 		t.Fatalf("translation stored on failure")
 	}
-	if body := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil).Body.String(); !strings.Contains(body, `"nickname_en":null`) {
+	if body := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil).Body.String(); !strings.Contains(body, `"name_en":null`) {
 		t.Fatalf("expected null *_en: %s", body)
 	}
 	// 成功させてから原文を変えて失敗させると、古い訳は出ない。
@@ -154,7 +154,7 @@ func TestCoachTranslationFailureFailOpen(t *testing.T) {
 		t.Fatalf("update with failing AI = %d %s", rec.Code, rec.Body.String())
 	}
 	body := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil).Body.String()
-	if strings.Contains(body, `"nickname_en":"Test Coach"`) || !strings.Contains(body, `"nickname_en":null`) {
+	if strings.Contains(body, `"name_en":"Test Coach"`) || !strings.Contains(body, `"name_en":null`) {
 		t.Fatalf("stale translation leaked: %s", body)
 	}
 	// 不正JSON・上限超えでも保存は成功する。
@@ -164,7 +164,7 @@ func TestCoachTranslationFailureFailOpen(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, edit); rec.Code != http.StatusOK {
 		t.Fatalf("update invalid json = %d", rec.Code)
 	}
-	ai.reply = `{"nickname_en":"` + strings.Repeat("a", 101) + `","hitokoto_en":"","achievements_en":"","best_record_en":""}`
+	ai.reply = `{"name_en":"` + strings.Repeat("a", 101) + `","hitokoto_en":"","achievements_en":"","best_record_en":""}`
 	edit["hitokoto"] = "さらに変わった"
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, edit); rec.Code != http.StatusOK {
 		t.Fatalf("update over limit = %d", rec.Code)
@@ -182,7 +182,7 @@ func TestCoachTranslationFlagOffAndNoKey(t *testing.T) {
 	applicant := uuid.New()
 	ta := token(t, applicant)
 	applyApproveCoach(t, h, applicant, ta)
-	if body := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil).Body.String(); !strings.Contains(body, `"nickname_en":null`) {
+	if body := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil).Body.String(); !strings.Contains(body, `"name_en":null`) {
 		t.Fatalf("flag off body %s", body)
 	}
 	h2 := setupConfig(t, func(c *config.Config) {
@@ -232,12 +232,12 @@ func TestCoachTranslationSupportAndPlanAndBackfill(t *testing.T) {
 	h, _ := setupCoachTranslation(t, ai)
 	consultID, _ := consultCoach(t, h)
 	_, _, planID := planCoach(t, h, 5)
-	if body := doJSON(t, h, http.MethodGet, "/v1/coaches/support-plan", "", nil).Body.String(); !strings.Contains(body, `"nickname_en":"Test Coach"`) {
-		t.Fatalf("support-plan nickname_en missing: %s", body)
+	if body := doJSON(t, h, http.MethodGet, "/v1/coaches/support-plan", "", nil).Body.String(); !strings.Contains(body, `"name_en":"Test Coach"`) {
+		t.Fatalf("support-plan name_en missing: %s", body)
 	}
 	_ = consultID
-	if body := doJSON(t, h, http.MethodGet, "/v1/coaching/plans/"+planID, "", nil).Body.String(); !strings.Contains(body, `"nickname_en":"Test Coach"`) {
-		t.Fatalf("plan nickname_en missing: %s", body)
+	if body := doJSON(t, h, http.MethodGet, "/v1/coaching/plans/"+planID, "", nil).Body.String(); !strings.Contains(body, `"name_en":"Test Coach"`) {
+		t.Fatalf("plan name_en missing: %s", body)
 	}
 	// 管理者以外は backfill を呼べない。
 	plain := token(t, uuid.New())
@@ -283,11 +283,11 @@ func TestCoachTranslationCascade(t *testing.T) {
 	}
 }
 
-const coachTranslationContactReply = `{"nickname_en":"Test Coach","hitokoto_en":"DM me @coach_taro or 090-0000-0000","achievements_en":"See https://example.com/coach","best_record_en":"100m 10.95 (2025)"}`
+const coachTranslationContactReply = `{"name_en":"Test Coach","hitokoto_en":"DM me @coach_taro or 090-0000-0000","achievements_en":"See https://example.com/coach","best_record_en":"100m 10.95 (2025)"}`
 
-func storedTranslationFields(t *testing.T, coach uuid.UUID) (nickname, hitokoto, achievements, bestRecord string) {
+func storedTranslationFields(t *testing.T, coach uuid.UUID) (name, hitokoto, achievements, bestRecord string) {
 	t.Helper()
-	queryRowArgs(t, `SELECT nickname_en, hitokoto_en, achievements_en, best_record_en FROM coach_profile_translations WHERE coach_id=$1`, []any{coach}, &nickname, &hitokoto, &achievements, &bestRecord)
+	queryRowArgs(t, `SELECT name_en, hitokoto_en, achievements_en, best_record_en FROM coach_profile_translations WHERE coach_id=$1`, []any{coach}, &name, &hitokoto, &achievements, &bestRecord)
 	return
 }
 

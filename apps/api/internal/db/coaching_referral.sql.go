@@ -13,13 +13,12 @@ import (
 )
 
 const adminCoachingReferralOverview = `-- name: AdminCoachingReferralOverview :many
-SELECT c.code, p.id AS owner_id, p.nickname, c.issued_at, c.closed_at,
+SELECT c.code, c.owner_id, c.issued_at, c.closed_at,
     ARRAY(SELECT a.buyer_id::text FROM coaching_referral_counts a
           WHERE a.referral_code = c.code AND a.canceled_at IS NULL AND a.buyer_id IS NOT NULL
           ORDER BY a.counted_at)::text[] AS buyers,
     r.granted_at, r.canceled_at, r.qualifying_refund_at
 FROM coaching_referral_codes c
-JOIN profiles p ON p.id = c.owner_id
 LEFT JOIN LATERAL (
     SELECT x.granted_at, x.canceled_at, x.qualifying_refund_at FROM coaching_referral_rewards x WHERE x.referral_code = c.code
     ORDER BY x.canceled_at IS NULL DESC, x.granted_at DESC LIMIT 1) r ON true
@@ -31,7 +30,6 @@ LIMIT 200
 type AdminCoachingReferralOverviewRow struct {
 	Code               string     `json:"code"`
 	OwnerID            uuid.UUID  `json:"owner_id"`
-	Nickname           *string    `json:"nickname"`
 	IssuedAt           time.Time  `json:"issued_at"`
 	ClosedAt           *time.Time `json:"closed_at"`
 	Buyers             []string   `json:"buyers"`
@@ -52,7 +50,6 @@ func (q *Queries) AdminCoachingReferralOverview(ctx context.Context, code string
 		if err := rows.Scan(
 			&i.Code,
 			&i.OwnerID,
-			&i.Nickname,
 			&i.IssuedAt,
 			&i.ClosedAt,
 			&i.Buyers,

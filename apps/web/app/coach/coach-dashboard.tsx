@@ -133,7 +133,7 @@ function CoachTiles({ label, children }: { label: string; children: ReactNode })
 }
 
 export function CoachDashboard() {
-  const { session, profile, token, loading } = useAuth();
+  const { session, token, loading } = useAuth();
   const locale = useLocale();
   const router = useRouter();
   const [coach, setCoach] = useState<CoachApplication | null | undefined>(undefined);
@@ -234,7 +234,7 @@ export function CoachDashboard() {
     <div className="mx-auto max-w-md space-y-5">
       <h1 className="text-2xl font-bold">{t(locale, "coach.title")}</h1>
       <p className="text-sm leading-relaxed text-slate-200">{t(locale, "coach.preparing")}</p>
-      <CoachPhotoForm application={coach} nickname={coach.name || profile?.nickname || null} token={token} onSaved={setCoach} />
+      <CoachPhotoForm application={coach} name={coach.name || null} token={token} onSaved={setCoach} />
       <Link href="/coach/about" className="block text-sm text-blue-300 underline">{t(locale, "coach.about")}</Link>
       <Link href="/coach/apply" className="block text-sm text-blue-300 underline">{t(locale, "coach.viewApplication")}</Link>
       <CoachWithdrawLink locale={locale} />
@@ -256,7 +256,7 @@ export function CoachDashboard() {
     <div className="coach-launcher mx-auto flex w-full max-w-md flex-col gap-3 max-md:flex-1">
       <section aria-label={t(locale, "coach.status")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/10 p-3">
         <div className="flex items-center gap-3">
-          <CoachAvatar url={coach.photo_url} name={coach.name || profile?.nickname || null} size={40} />
+          <CoachAvatar url={coach.photo_url} name={coach.name || null} size={40} />
           <div className="min-w-0 flex-1">
             <p className="text-base font-bold leading-tight">{coach.on_duty ? t(locale, "coach.onDuty") : t(locale, "coach.offDuty")}</p>
           </div>

@@ -65,7 +65,7 @@ export type AdminCoachOfferApplication = {
   created_at: string;
   updated_at: string;
   approved_at: string | null;
-  approved_by_nickname: string | null;
+  approved_by_id: string | null;
   applied_at: string | null;
 };
 

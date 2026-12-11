@@ -258,7 +258,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", offer_items: ["スタート局面の詳しい分析"] }] };
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", offer_items: ["スタート局面の詳しい分析"] }] };
     if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
@@ -335,7 +335,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect([...confirm!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["確定してお支払いへ", "戻って直す"]);
 });
 
-const reviewCoach = (id: string) => ({ id, nickname: `コーチ${id}`, photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" });
+const reviewCoach = (id: string) => ({ id, name: `コーチ${id}`, photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" });
 
 function mockReviewOpen(nominees: ReturnType<typeof reviewCoach>[]) {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
@@ -630,7 +630,7 @@ it("チケット払いで確認画面へ進み、確定で use_tickets: true を
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" }] };
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" }] };
     if (path === "/v1/me/coaching/tickets") return { balance: { available: 2, reserved: 0 }, next_expiry: { expires_at: "2027-05-01T00:00:00Z", available: 2 }, can_purchase: true };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: "vid1" };
@@ -1773,7 +1773,7 @@ it("選んだコーチの有効価格を料金に出す（#1052 T10）", async (
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", nickname: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", price_yen: 2500 }] };
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", price_yen: 2500 }] };
     if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false, sales_open: false, products: [] };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1000, payments: true, due_at: "2026-11-06T00:00:00Z" };
     throw new Error(`unexpected ${path}`);

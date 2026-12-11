@@ -27,12 +27,9 @@ RETURNING *;
 
 -- name: ListAdminCoachPriceApplications :many
 -- 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済み・却下を新しい順に（本体 #1551）。
-SELECT a.*, cp.name AS coach_name, cp.status AS coach_status, cp.country_code AS coach_country_code,
-       approver.nickname AS approved_by_nickname, rejecter.nickname AS rejected_by_nickname
+SELECT a.*, cp.name AS coach_name, cp.status AS coach_status, cp.country_code AS coach_country_code
 FROM coach_price_applications a
 JOIN coach_profiles cp ON cp.profile_id = a.coach_id
-LEFT JOIN profiles approver ON approver.id = a.approved_by
-LEFT JOIN profiles rejecter ON rejecter.id = a.rejected_by
 WHERE a.status IN ('pending', 'approved', 'applied', 'rejected')
 ORDER BY (a.status = 'pending') DESC,
          CASE WHEN a.status = 'pending' THEN a.created_at END ASC,

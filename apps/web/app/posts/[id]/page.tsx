@@ -56,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-// 掲示板の投稿だと検索エンジンに伝える。ニックネームを公開していない人は「匿名」にする。
+// 掲示板の投稿だと検索エンジンに伝える。投稿者は「匿名」にする。
 function postJsonLd(post: Post, comments: Comment[]) {
   const url = `${siteUrl}/posts/${post.id}`;
   return {
@@ -68,7 +68,7 @@ function postJsonLd(post: Post, comments: Comment[]) {
     text: snippet(post.body, 500) || post.title,
     datePublished: post.created_at,
     dateModified: post.updated_at,
-    // ニックネームは常に非公開（本体 #1205）なので、投稿者は匿名で出す。
+    // 投稿者は匿名で出す。
     author: { "@type": "Person", name: L("匿名") },
     ...(post.thumbnail_url ? { image: post.thumbnail_url } : {}),
     interactionStatistic: [

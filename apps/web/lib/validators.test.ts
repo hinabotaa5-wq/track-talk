@@ -8,7 +8,7 @@ import {
   inquirySchema,
   isYouTubeUrl,
   loginSchema,
-  nicknameSchema,
+  profileSchema,
   postSchema,
   practiceSchema,
   recruitmentSchema,
@@ -120,16 +120,14 @@ describe("validators", () => {
     }
   });
 
-  it("validates nicknames and events without a visibility setting (#1205)", () => {
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: ["100m", "200m"] }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: [] }).success).toBe(false);
-    expect(nicknameSchema.safeParse({ nickname: " ", events: ["100m"] }).success).toBe(false);
-    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(10), events: ["5000m"] }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: "あ".repeat(11), events: ["5000m"] }).success).toBe(false);
-    expect(nicknameSchema.safeParse({ nickname: "ランナー" }).success).toBe(false);
+  it("validates profile events only (at least one event is required)", () => {
+    expect(profileSchema.safeParse({ events: ["100m", "200m"] }).success).toBe(true);
+    expect(profileSchema.safeParse({ events: [] }).success).toBe(false);
+    expect(profileSchema.safeParse({ events: ["5000m"] }).success).toBe(true);
+    expect(profileSchema.safeParse({}).success).toBe(false);
     // 種目は、コーチの担当種目と同じ一覧(リレーも選べる)。以前の区分や「その他」は選べない。
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: ["relay"] }).success).toBe(true);
-    expect(nicknameSchema.safeParse({ nickname: "ランナー", events: ["sprint"] }).success).toBe(false);
+    expect(profileSchema.safeParse({ events: ["relay"] }).success).toBe(true);
+    expect(profileSchema.safeParse({ events: ["sprint"] }).success).toBe(false);
   });
 
   it("translates auth and upload errors", () => {

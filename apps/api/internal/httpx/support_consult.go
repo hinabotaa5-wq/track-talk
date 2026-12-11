@@ -600,7 +600,7 @@ func (s *Server) listMySupportConsults(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		v := s.consultViewJSON(db.SupportConsult{ID: row.ID, AthleteID: row.AthleteID, CoachID: row.CoachID, Status: row.Status, Minor: row.Minor, Event: row.Event,
 			Answers: row.Answers, AnswerBy: row.AnswerBy, ContractID: row.ContractID, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt})
-		v["coach_id"], v["coach_nickname"], v["coach_photo_url"] = row.CoachID, row.CoachNickname, s.coachPhotoURL(row.CoachPhotoPublicID)
+		v["coach_id"], v["coach_name"], v["coach_photo_url"] = row.CoachID, row.CoachName, s.coachPhotoURL(row.CoachPhotoPublicID)
 		out = append(out, v)
 	}
 	JSON(w, http.StatusOK, map[string]any{"consults": out})
@@ -620,7 +620,6 @@ func (s *Server) listCoachSupportConsults(w http.ResponseWriter, r *http.Request
 	for _, row := range rows {
 		v := s.consultViewJSON(db.SupportConsult{ID: row.ID, AthleteID: row.AthleteID, CoachID: row.CoachID, Status: row.Status, Minor: row.Minor, Event: row.Event,
 			Answers: row.Answers, AnswerBy: row.AnswerBy, ContractID: row.ContractID, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt})
-		v["athlete_nickname"] = row.AthleteNickname
 		out = append(out, v)
 	}
 	JSON(w, http.StatusOK, map[string]any{"consults": out})
@@ -1257,7 +1256,7 @@ func (s *Server) listGuardianSupportConsults(w http.ResponseWriter, r *http.Requ
 			MapDBError(w, err)
 			return
 		}
-		v["coach_id"], v["coach_nickname"], v["coach_photo_url"] = row.CoachID, row.CoachNickname, s.coachPhotoURL(row.CoachPhotoPublicID)
+		v["coach_id"], v["coach_name"], v["coach_photo_url"] = row.CoachID, row.CoachName, s.coachPhotoURL(row.CoachPhotoPublicID)
 		out = append(out, v)
 	}
 	JSON(w, http.StatusOK, map[string]any{"consults": out})

@@ -115,7 +115,7 @@ export default function ApplyCoachingPlanPage() {
   if (loading || !session || !data || !me) return <PageLoading screen label={L("読み込み中...")} />;
 
   const { plan, coach } = data;
-  const displayName = coachDisplayText(coach.nickname, coach.nickname_en);
+  const displayName = coachDisplayText(coach.name, coach.name_en);
   const fieldError = (key: string) => (fields[key] ? <p className="text-sm text-red-400">{fields[key]}</p> : null);
 
   return (

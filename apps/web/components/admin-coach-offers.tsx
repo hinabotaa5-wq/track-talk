@@ -111,7 +111,7 @@ export function AdminCoachOffers({ token }: { token: string | null | undefined }
             </div>
             {r.approved_at ? (
               <p className="text-xs text-slate-300">
-                {L("承認 {v0}（{v1}）", { v0: formatDateTime(r.approved_at), v1: r.approved_by_nickname ?? L("不明") })}
+                {L("承認 {v0}（{v1}）", { v0: formatDateTime(r.approved_at), v1: r.approved_by_id ?? L("不明") })}
                 {r.applied_at ? ` · ${L("切り替え {v0}", { v0: formatDateTime(r.applied_at) })}` : ""}
               </p>
             ) : null}

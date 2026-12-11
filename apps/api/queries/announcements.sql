@@ -59,9 +59,8 @@ SELECT
      WHERE COALESCE(ns.push, sqlc.arg('push_default')::boolean))::bigint AS push;
 
 -- name: ListAnnouncements :many
-SELECT a.*, p.nickname AS sender_name
+SELECT a.*
 FROM announcements a
-LEFT JOIN profiles p ON p.id = a.sender_id
 ORDER BY a.created_at DESC
 LIMIT 20;
 

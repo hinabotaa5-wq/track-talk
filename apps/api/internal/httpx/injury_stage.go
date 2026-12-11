@@ -23,7 +23,7 @@ const injuryStageNoteMaxLength = 300
 type injuryGroupStageReq struct {
 	Stage   string   `json:"stage"`
 	Actions []string `json:"actions"`
-	// Note is the optional "気づいたこと・次の人へ一言". NotePublic lets it appear, without a nickname, on the public group page.
+	// Note is the optional "気づいたこと・次の人へ一言". NotePublic lets it appear, without any identifier, on the public group page.
 	Note       string `json:"note"`
 	NotePublic bool   `json:"note_public"`
 }

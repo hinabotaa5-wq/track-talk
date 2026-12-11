@@ -20,8 +20,8 @@ import { useEffect, useState } from "react";
 function CoachCard({ c }: { c: SupportPlanCoach }) {
   const cs = c.competition_support;
   if (!cs) return null;
-  const displayName = coachDisplayText(c.nickname, c.nickname_en);
-  const kana = coachKanaReading(c.nickname);
+  const displayName = coachDisplayText(c.name, c.name_en);
+  const kana = coachKanaReading(c.name);
   return (
     <li id={`support-coach-${c.id}`} className="min-w-0">
       <div className="glass flex h-full gap-3 rounded-xl border border-white/20 bg-white/10 p-3 text-sm transition-colors hover:border-blue-400/50 hover:bg-white/15">

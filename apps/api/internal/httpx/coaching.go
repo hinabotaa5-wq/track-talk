@@ -253,7 +253,7 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := s.mail.Send(r.Context(), guardianLinkMail(email, accountNameText(p.Nickname), s.cfg.WebBaseURL+"/guardian/"+token), "guardian-link-"+hash); err != nil {
+		if err := s.mail.Send(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token), "guardian-link-"+hash); err != nil {
 			slog.Warn("guardian link mail", "err", err)
 			return errMail
 		}
@@ -283,12 +283,12 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 }
 
 // guardianLinkMail は、保護者に送る同意のお願い。保護者のページ（サポートプランの同意）の確定文面に合わせている。
-func guardianLinkMail(to, child, link string) mail.Message {
+func guardianLinkMail(to, link string) mail.Message {
 	return mail.Message{
 		To:      to,
 		Subject: "お子さまの継続プラン利用についての同意のお願い",
 		Text: guardianMailGreeting +
-			"お子さま（アカウント名：" + child + "）から、継続プラン（1ヶ月の継続サポート）を利用するための同意依頼が届いています。\n\n" +
+			"お子さまのアカウントから、継続プラン（1ヶ月の継続サポート）を利用するための同意依頼が届いています。\n\n" +
 			"未成年のお子さまが継続プランを利用するには、保護者の方の同意が必要です。下記のリンクから、内容をご確認のうえ、同意のお手続きをお願いいたします。\n\n" +
 			"同意手続きはこちら：" + link + "\n" +
 			"（リンクの有効期限は30日です。このリンクからは1回だけ同意できます。）\n\n" +

@@ -68,8 +68,8 @@ beforeEach(() => {
     if (path === "/v1/coaches") return { coaches: [] };
     if (path === "/v1/coaches/support-plan") return { coaches: [] };
     if (path === "/v1/me/coaching/action-counts") return { player_count: 0, coach_count: 0 };
-    if (path === "/v1/coaches/c-featured") return { id: "c-featured", nickname: "特集", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
-    if (path === "/v1/coaches/c-second") return { id: "c-second", nickname: "二人目", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
+    if (path === "/v1/coaches/c-featured") return { id: "c-featured", name: "特集", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
+    if (path === "/v1/coaches/c-second") return { id: "c-second", name: "二人目", photo_url: "", events: ["100m"], best_record: "", achievements: "", hitokoto: "", sns_urls: [], on_duty: true, plans: [] };
     throw new Error(`unexpected ${path}`);
   });
 });

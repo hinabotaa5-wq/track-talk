@@ -174,8 +174,7 @@ export type SupportConsult = {
   updated_at: string;
   role?: "athlete" | "coach";
   coach_id?: string;
-  coach_nickname?: string;
-  athlete_nickname?: string;
+  coach_name?: string;
   questions?: { id: string; question: string; answer: string | null; asked_at: string; answered_at: string | null }[];
   proposal?: SupportConsultProposal | null;
 };

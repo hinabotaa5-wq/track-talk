@@ -35,8 +35,8 @@ WHERE review_request_id=sqlc.narg(review_request_id)::uuid OR contract_id=sqlc.n
 ORDER BY created_at,id;
 
 -- name: ListCoachConsultations :many
-SELECT c.id,c.review_request_id,c.contract_id,c.status,c.price_yen,c.respond_by,c.answer_by,c.clarify_requested_at,c.clarified_at,p.nickname
-FROM coaching_consultations c LEFT JOIN profiles p ON p.id=c.requester_id
+SELECT c.id,c.review_request_id,c.contract_id,c.status,c.price_yen,c.respond_by,c.answer_by,c.clarify_requested_at,c.clarified_at
+FROM coaching_consultations c
 WHERE c.coach_id=$1 AND c.purged_at IS NULL
 AND (c.status IN ('offered','in_review') OR (c.status='answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL))
 ORDER BY c.created_at LIMIT 100;
@@ -151,8 +151,8 @@ INSERT INTO coaching_consultation_access_logs(id,admin_id,consultation_id,report
 
 -- name: AdminConsultations :many
 SELECT c.id,c.review_request_id,c.contract_id,c.status,c.funding,c.price_yen,c.payment_state,c.created_at,
- p.nickname AS requester_nickname,cp.nickname AS coach_nickname
-FROM coaching_consultations c LEFT JOIN profiles p ON p.id=c.requester_id LEFT JOIN profiles cp ON cp.id=c.coach_id
+ c.requester_id, NULLIF(cp.name,'')::text AS coach_name
+FROM coaching_consultations c LEFT JOIN coach_profiles cp ON cp.profile_id=c.coach_id
 WHERE c.status<>'draft' ORDER BY c.created_at DESC LIMIT 200;
 
 -- name: ListConsultationsToPurge :many

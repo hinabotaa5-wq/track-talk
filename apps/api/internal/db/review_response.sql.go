@@ -162,14 +162,13 @@ func (q *Queries) GetCoachReviewRequest(ctx context.Context, arg GetCoachReviewR
 }
 
 const getReviewCoach = `-- name: GetReviewCoach :one
-SELECT COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS nickname, c.photo_public_id, c.tier, c.events, c.best_record, c.achievements, c.years, c.sns_urls
+SELECT COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.photo_public_id, c.tier, c.events, c.best_record, c.achievements, c.years, c.sns_urls
 FROM coach_profiles c
-JOIN profiles p ON p.id = c.profile_id
 WHERE c.profile_id = $1
 `
 
 type GetReviewCoachRow struct {
-	Nickname      string   `json:"nickname"`
+	Name          string   `json:"name"`
 	PhotoPublicID *string  `json:"photo_public_id"`
 	Tier          string   `json:"tier"`
 	Events        []string `json:"events"`
@@ -184,7 +183,7 @@ func (q *Queries) GetReviewCoach(ctx context.Context, profileID uuid.UUID) (GetR
 	row := q.db.QueryRow(ctx, getReviewCoach, profileID)
 	var i GetReviewCoachRow
 	err := row.Scan(
-		&i.Nickname,
+		&i.Name,
 		&i.PhotoPublicID,
 		&i.Tier,
 		&i.Events,
@@ -265,7 +264,7 @@ const listCoachProbation = `-- name: ListCoachProbation :many
 SELECT
     rs.request_id,
     rs.coach_id,
-    p.nickname AS coach_nickname,
+    NULLIF(cp.name, '')::text AS coach_name,
     ranked.n::int AS nth,
     r.tier,
     r.event,
@@ -288,7 +287,7 @@ FROM (
 ) ranked
 JOIN review_responses rs ON rs.request_id = ranked.request_id
 JOIN review_requests r ON r.id = rs.request_id
-LEFT JOIN profiles p ON p.id = rs.coach_id
+LEFT JOIN coach_profiles cp ON cp.profile_id = rs.coach_id
 WHERE ranked.n <= 10
 ORDER BY rs.created_at DESC
 LIMIT 100
@@ -297,7 +296,7 @@ LIMIT 100
 type ListCoachProbationRow struct {
 	RequestID       uuid.UUID  `json:"request_id"`
 	CoachID         *uuid.UUID `json:"coach_id"`
-	CoachNickname   *string    `json:"coach_nickname"`
+	CoachName       string     `json:"coach_name"`
 	Nth             int32      `json:"nth"`
 	Tier            string     `json:"tier"`
 	Event           string     `json:"event"`
@@ -328,7 +327,7 @@ func (q *Queries) ListCoachProbation(ctx context.Context) ([]ListCoachProbationR
 		if err := rows.Scan(
 			&i.RequestID,
 			&i.CoachID,
-			&i.CoachNickname,
+			&i.CoachName,
 			&i.Nth,
 			&i.Tier,
 			&i.Event,

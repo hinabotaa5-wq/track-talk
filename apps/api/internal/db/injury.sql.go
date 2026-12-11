@@ -462,7 +462,7 @@ func (q *Queries) ListInjuryGroupAnswers(ctx context.Context, bodyPart string) (
 }
 
 const listInjuryGroupFaces = `-- name: ListInjuryGroupFaces :many
-SELECT stage, ''::text AS nickname
+SELECT stage
 FROM (
     SELECT m.stage,
            row_number() OVER (PARTITION BY m.stage ORDER BY m.updated_at DESC) AS rn
@@ -479,26 +479,21 @@ type ListInjuryGroupFacesParams struct {
 	LimitN   int32  `json:"limit_n"`
 }
 
-type ListInjuryGroupFacesRow struct {
-	Stage    string `json:"stage"`
-	Nickname string `json:"nickname"`
-}
-
 // 段階ごとに、新しく入った順で最大 limit_n 人。
-// ニックネームは常に非公開（本体 #1205）なので、名前は全員空にする（人数・上限・並びは従来どおり）。
-func (q *Queries) ListInjuryGroupFaces(ctx context.Context, arg ListInjuryGroupFacesParams) ([]ListInjuryGroupFacesRow, error) {
+// 選手の識別名は出さない。段階だけ返し、画面の顔は空文字から決める（人数・上限・並びは従来どおり）。
+func (q *Queries) ListInjuryGroupFaces(ctx context.Context, arg ListInjuryGroupFacesParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, listInjuryGroupFaces, arg.BodyPart, arg.LimitN)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListInjuryGroupFacesRow
+	var items []string
 	for rows.Next() {
-		var i ListInjuryGroupFacesRow
-		if err := rows.Scan(&i.Stage, &i.Nickname); err != nil {
+		var stage string
+		if err := rows.Scan(&stage); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, stage)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -863,7 +858,7 @@ type ListPublicInjuryGroupNotesRow struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// 公開してよいと選ばれた一言。ニックネームは返さず、その時の段階と種目だけをつける。
+// 公開してよいと選ばれた一言。識別名は返さず、その時の段階と種目だけをつける。
 func (q *Queries) ListPublicInjuryGroupNotes(ctx context.Context, arg ListPublicInjuryGroupNotesParams) ([]ListPublicInjuryGroupNotesRow, error) {
 	rows, err := q.db.Query(ctx, listPublicInjuryGroupNotes, arg.BodyPart, arg.Limit)
 	if err != nil {

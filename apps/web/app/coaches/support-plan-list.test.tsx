@@ -10,8 +10,8 @@ vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/l
 vi.mock("@/lib/features", async (original) => ({ ...await original<typeof import("@/lib/features")>(), get supportPlanListEnabled() { return flags.list; } }));
 const { SupportPlanList } = await import("./support-plan-list");
 
-const competition = { id: "a", nickname: "大会コーチ", photo_url: "", events: ["100m"], kinds: ["competition_support"], competition_support: { events: ["100m"], description: "", price_min_yen: 5000, price_max_yen: 12000, reception: { status: "open", resume_on: null } } };
-const paused = { id: "b", nickname: "停止中コーチ", photo_url: "", events: ["200m"], kinds: ["competition_support"], competition_support: { events: ["200m"], description: "", price_min_yen: null, price_max_yen: null, reception: { status: "paused", resume_on: null } } };
+const competition = { id: "a", name: "大会コーチ", photo_url: "", events: ["100m"], kinds: ["competition_support"], competition_support: { events: ["100m"], description: "", price_min_yen: 5000, price_max_yen: 12000, reception: { status: "open", resume_on: null } } };
+const paused = { id: "b", name: "停止中コーチ", photo_url: "", events: ["200m"], kinds: ["competition_support"], competition_support: { events: ["200m"], description: "", price_min_yen: null, price_max_yen: null, reception: { status: "paused", resume_on: null } } };
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
@@ -49,7 +49,7 @@ it("種別の絞り込みは置かず、初期表示は対象コーチ全員。1
   expect(text).not.toMatch(/★|件|ランキング|人気|残り/);
 });
 
-const jump = { ...paused, id: "c", nickname: "跳躍コーチ", events: ["long-jump", "triple-jump"] };
+const jump = { ...paused, id: "c", name: "跳躍コーチ", events: ["long-jump", "triple-jump"] };
 const radios = (group: string) => [...container.querySelectorAll(`[role="radiogroup"][aria-label="${group}"] [role="radio"]`)];
 const pick = (group: string, label: string) => act(async () => { (radios(group).find((r) => r.textContent?.replace("✓", "") === label) as HTMLButtonElement).click(); });
 
@@ -92,7 +92,7 @@ it("継続プランのカードをリンクなしで表示する", async () => {
 const classList1404 = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
 it("#1404 T1・T2・T3：読みのあるカードは名前と読みを同じ列で中央に揃え、国旗は出さない。読みの無いカードは従来どおり", async () => {
-  apiFetch.mockResolvedValue({ coaches: [{ ...competition, id: "m", nickname: "松尾祐輝" }, paused] });
+  apiFetch.mockResolvedValue({ coaches: [{ ...competition, id: "m", name: "松尾祐輝" }, paused] });
   await render();
   const [matsuo, plain] = [...container.querySelectorAll("li")];
   const kana = matsuo.querySelector('[data-testid="coach-kana"]');

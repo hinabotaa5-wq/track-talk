@@ -328,7 +328,7 @@ function CoachProbationAdmin({ token }: { token: string | null }) {
               {items.map((r) => (
                 <li key={r.request_id} className="space-y-1 border-t border-white/10 pt-2 text-sm">
                   <p className="text-xs text-slate-300">
-                    {r.coach_nickname ?? "名前なし"} · {r.nth}本目 · {coachTierLabels[r.tier]} · {coachEventLabels[r.event]} ·{" "}
+                    {r.coach_name ?? "名前なし"} · {r.nth}本目 · {coachTierLabels[r.tier]} · {coachEventLabels[r.event]} ·{" "}
                     {formatDateTime(r.created_at)}
                     {r.hidden_at ? " · 非表示済み" : ""}
                   </p>
@@ -585,9 +585,9 @@ function CoachesAdmin({ token }: { token: string | null }) {
         {items.map((a) => (
           <li key={a.profile_id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
             <div className="flex items-center gap-3">
-              <CoachAvatar url={a.photo_url} name={a.nickname} size={48} />
+              <CoachAvatar url={a.photo_url} name={a.name ?? null} size={48} />
               <p className="text-xs text-slate-200">
-                {coachTierLabels[a.tier]} · {a.nickname ?? "名前なし"} · 応募 {formatDateTime(a.applied_at)}
+                {coachTierLabels[a.tier]} · {a.name || "名前なし"} · 応募 {formatDateTime(a.applied_at)}
               </p>
             </div>
             {a.photo_url ? (
@@ -962,7 +962,7 @@ function ReportRow({ report: r, token }: { report: AdminReport; token: string | 
       )}
       {r.detail ? <p className="whitespace-pre-wrap text-sm">通報内容: {r.detail}</p> : null}
       <p className="text-xs text-slate-300">
-        通報者: {r.by_guardian ? `保護者（${r.reporter_nickname ?? "名前なし"}さんの）` : (r.reporter_nickname ?? "名前なし")}
+        通報者: {r.by_guardian ? `保護者（子のユーザーID ${r.reporter_id ?? "名前なし"}）` : <span className="font-mono break-all">{r.reporter_id ?? "名前なし"}</span>}
       </p>
       {r.target_type === "coaching_consultation" ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -1077,7 +1077,7 @@ export default function AdminPage() {
           {lists[tab as "feedback" | "contact" | "requests"].items.map((i) => (
             <li key={i.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3">
               <p className="text-xs text-slate-200">
-                {inquiryCategoryLabels[i.category]} · {i.user_nickname ?? "名前なし"} · {formatDateTime(i.created_at)}
+                {inquiryCategoryLabels[i.category]} · <span className="font-mono break-all">{i.user_id ?? "名前なし"}</span> · {formatDateTime(i.created_at)}
                 {i.contact_email ? ` · ${i.contact_email}` : ""}
               </p>
               {i.body.startsWith(i.subject) ? null : <p className="font-medium">{i.subject}</p>}

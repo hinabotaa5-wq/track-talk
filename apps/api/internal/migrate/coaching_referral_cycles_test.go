@@ -69,10 +69,10 @@ func TestCoachingReferralCyclesMigration(t *testing.T) {
 	}
 	// A：友達2人で付与済み。B：友達1人で進行中。C〜E：友達（パック購入）。
 	_, err = conn.Exec(ctx, `
- INSERT INTO profiles(id,nickname) VALUES
- ('00000000-0000-0000-0000-00000000000a','A'),('00000000-0000-0000-0000-00000000000b','B'),
- ('00000000-0000-0000-0000-00000000000c','C'),('00000000-0000-0000-0000-00000000000d','D'),
- ('00000000-0000-0000-0000-00000000000e','E');
+ INSERT INTO profiles(id) VALUES
+ ('00000000-0000-0000-0000-00000000000a'),('00000000-0000-0000-0000-00000000000b'),
+ ('00000000-0000-0000-0000-00000000000c'),('00000000-0000-0000-0000-00000000000d'),
+ ('00000000-0000-0000-0000-00000000000e');
  SELECT coaching_issue_referral('00000000-0000-0000-0000-00000000000a', 'purchase');
  SELECT coaching_issue_referral('00000000-0000-0000-0000-00000000000b', 'purchase');
  INSERT INTO coaching_ticket_purchases(id,owner_id,request_key,product_id,quantity,amount_yen,status,session_expires_at,return_path,payment_intent_id,paid_at)

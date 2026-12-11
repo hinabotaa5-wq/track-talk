@@ -90,7 +90,7 @@ func (s *Server) listReviewNominees(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(rows))
 	for _, c := range rows {
 		// 選ぶ材料は種目・経験年数・記録・紹介文だけ。添削の件数・評価・売上などの人気の指標は出さない。
-		out = append(out, map[string]any{"id": c.ProfileID, "nickname": c.Nickname, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
+		out = append(out, map[string]any{"id": c.ProfileID, "name": c.Name, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
 			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements,
 			"price_yen": prices[c.ProfileID].Standard, "offer_items": offers[c.ProfileID].Items, "country_code": c.CountryCode})
 	}

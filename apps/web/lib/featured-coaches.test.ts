@@ -65,7 +65,7 @@ it("コーチ詳細の先読みが失敗しても、表示時に取り直す", a
 
 it("ログアウト失敗で破棄した先読み結果を再利用しない", async () => {
   fetch.mockResolvedValueOnce({ coach_ids: [coach.id] })
-    .mockResolvedValueOnce({ ...coach, nickname: "先読み" })
+    .mockResolvedValueOnce({ ...coach, name: "先読み" })
     .mockResolvedValueOnce({ coach_ids: [coach.id] })
     .mockResolvedValueOnce(coach);
   const featured = await import("./featured-coaches");

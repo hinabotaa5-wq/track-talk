@@ -77,14 +77,14 @@ describe("hasBackOnlyHeader", () => {
 });
 
 describe("hidesHeader", () => {
-  it("はじめのニックネーム・種目の画面と、新しいパスワードの画面ではヘッダーを出さない", () => {
+  it("はじめの種目の画面と、新しいパスワードの画面ではヘッダーを出さない", () => {
     expect(hidesHeader("/me/profile", "?onboarding=1")).toBe(true);
     expect(hidesHeader("/reset-password/update")).toBe(true);
     expect(hidesHeader("/reset-password/update", "?code=x")).toBe(true);
     expect(hidesHeader("/me/profile", "", true)).toBe(true);
   });
 
-  it("マイページから開いたニックネームの変更や、ほかの画面では出す", () => {
+  it("マイページから開いた種目の変更や、ほかの画面では出す", () => {
     expect(hidesHeader("/me/profile")).toBe(false);
     expect(hidesHeader("/reset-password")).toBe(false);
     expect(hidesHeader("/")).toBe(false);

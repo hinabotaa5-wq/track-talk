@@ -11,8 +11,8 @@ DELETE FROM posts WHERE id IN (
 );
 DELETE FROM profiles WHERE id = '00000000-0000-4000-8000-000000000001';
 
-INSERT INTO profiles (id, nickname, nickname_public, event, events)
-VALUES ('00000000-0000-4000-8000-000000000001', 'サンプル走者', true, '100m', ARRAY['100m']);
+INSERT INTO profiles (id, event, events)
+VALUES ('00000000-0000-4000-8000-000000000001', '100m', ARRAY['100m']);
 
 -- 縦動画(720x1280)。cloudinary_public_id の local/vertical が
 -- apps/web/public/samples/vertical.mp4 に対応する(API の LOCAL_MEDIA_BASE_URL)。

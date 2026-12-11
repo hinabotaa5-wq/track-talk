@@ -88,7 +88,7 @@ func assertPublicCoachShape(t *testing.T, raw []byte) {
 			t.Fatalf("%s must not be exposed: %s", k, raw)
 		}
 	}
-	for _, k := range []string{"id", "nickname", "photo_url", "tier", "events", "service_types", "best_record", "achievements", "years", "sns_urls", "hitokoto", "plans", "support_consult"} {
+	for _, k := range []string{"id", "name", "name_en", "photo_url", "tier", "events", "service_types", "best_record", "achievements", "years", "sns_urls", "hitokoto", "plans", "support_consult"} {
 		if _, ok := m[k]; !ok {
 			t.Fatalf("%s missing: %s", k, raw)
 		}

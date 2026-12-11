@@ -333,8 +333,8 @@ func (s *Server) adminCoachPrices(w http.ResponseWriter, r *http.Request) {
 			"coach_country_code": row.CoachCountryCode, "plan": row.Plan, "price_yen": row.PriceYen,
 			"current_price_yen": currentPrice, "source": row.Source, "status": row.Status,
 			"created_at": row.CreatedAt, "updated_at": row.UpdatedAt,
-			"approved_at": row.ApprovedAt, "approved_by_nickname": row.ApprovedByNickname, "applied_at": row.AppliedAt,
-			"rejected_at": row.RejectedAt, "rejected_by_nickname": row.RejectedByNickname, "rejection_reason": row.RejectionReason,
+			"approved_at": row.ApprovedAt, "approved_by_id": row.ApprovedBy, "applied_at": row.AppliedAt,
+			"rejected_at": row.RejectedAt, "rejected_by_id": row.RejectedBy, "rejection_reason": row.RejectionReason,
 		})
 	}
 	JSON(w, http.StatusOK, map[string]any{"applications": out})

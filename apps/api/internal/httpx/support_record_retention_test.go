@@ -116,7 +116,7 @@ func strp(s string) *string { return &s }
 func TestSupportRecordRetentionDetachedBoundaries(t *testing.T) {
 	h, clock := retentionCleanupHarness(t, false)
 	coach := uuid.New()
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,'retention')`, coach)
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1)`, coach)
 
 	type row struct {
 		name    string
@@ -220,7 +220,7 @@ func TestSupportRecordRetentionRunsWithoutCloudinary(t *testing.T) {
 		c.Clock = func() time.Time { return now }
 	})
 	coach := uuid.New()
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,'retention')`, coach)
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1)`, coach)
 	keys := map[string]string{}
 	for _, target := range supportRecordTables {
 		keys[target.table] = seedDetachedSupportRecord(t, target.table, coach, atJST(2026, 6, 1, 0, 0, 0), strp("2026-07-01"))
@@ -512,7 +512,7 @@ func TestStorageCleanupReachesStepsAfterSupportRecords(t *testing.T) {
 		c.CloudAPIBase = cloud.URL
 	})
 	coach := uuid.New()
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,'retention')`, coach)
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1)`, coach)
 	keys := map[string]string{}
 	for _, target := range supportRecordTables {
 		keys[target.table] = seedDetachedSupportRecord(t, target.table, coach, atJST(2026, 6, 1, 0, 0, 0), strp("2026-07-01"))

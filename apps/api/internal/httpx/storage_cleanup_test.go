@@ -65,7 +65,7 @@ func TestStorageCleanupPreservesUserDataAndRecoversFailedDeletion(t *testing.T) 
 		c.CloudAPIBase = cloud.URL
 	})
 	author := uuid.New()
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,$2)`, author, author.String()[:8])
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1)`, author)
 	for _, item := range []struct {
 		id      string
 		deleted bool
@@ -164,7 +164,7 @@ func TestStorageCleanupWaitsForConcurrentPostBeforeDeleting(t *testing.T) {
 		c.CloudAPIBase = cloud.URL
 	})
 	author := uuid.New()
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,$2)`, author, author.String()[:8])
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1)`, author)
 	pool := openPool(t)
 	tx, err := pool.Begin(context.Background())
 	if err != nil {
@@ -275,7 +275,7 @@ func TestStorageCleanupProtectsPremiumVideosAndDropsRetiredUploadRecords(t *test
 		c.CloudAPIBase = cloud.URL
 	})
 	requester, coach, request := uuid.New(), uuid.New(), uuid.New()
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,$2),($3,$4)`, requester, requester.String()[:8], coach, coach.String()[:8])
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1),($2)`, requester, coach)
 	execSQLArgs(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, returned_at, plan)
 		VALUES ($1, $2, 'coach', '100m', '{}', NULL, 'returned', now(), $3, now(), 'premium')`, request, requester, coach)
 	execSQLArgs(t, `INSERT INTO review_request_video_groups (request_id, position, kind, title) VALUES ($1, 1, 'race', 'レース全体')`, request)

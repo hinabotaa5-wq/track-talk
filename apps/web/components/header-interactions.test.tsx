@@ -13,7 +13,7 @@ import { SenseNoteComposer } from "./sense-notes";
 
 const apiFetch = vi.fn();
 let pathname = "/";
-let profile: { nickname: string; event: string } | null = null;
+let profile: { event: string } | null = null;
 const replace = vi.fn();
 const back = vi.fn();
 vi.mock("next/navigation", () => ({ usePathname: () => pathname, useRouter: () => ({ replace, back }) }));
@@ -346,7 +346,7 @@ it.each([false, true])("プロフィール設定画面からコーチ一覧へ�
   const originalURL = window.location.href;
   pathname = "/me/profile";
   window.history.replaceState(null, "", "/me/profile?onboarding=1");
-  profile = incomplete ? { nickname: "", event: "" } : null;
+  profile = incomplete ? { event: "" } : null;
   await act(async () => root.render(<Header />));
   expect(container.querySelector("header")).toBeNull();
   // URL のクエリが残った場合でも、パスが /coaching なら非表示条件にならない。
@@ -354,7 +354,7 @@ it.each([false, true])("プロフィール設定画面からコーチ一覧へ�
   window.history.replaceState(null, "", "/coaching?onboarding=1");
   await act(async () => root.render(<Header />));
   expect(container.querySelector('header a[aria-label="TrackTalk"]')).not.toBeNull();
-  profile = { nickname: "選手", event: "100m" };
+  profile = { event: "100m" };
   await act(async () => root.render(<Header />));
   expect(container.querySelector('header a[aria-label="マイページ"]')).not.toBeNull();
   window.history.replaceState(null, "", originalURL);

@@ -106,7 +106,7 @@ func (s *Server) adminListAnnouncements(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if rows == nil {
-		rows = []db.ListAnnouncementsRow{}
+		rows = []db.Announcement{}
 	}
 	JSON(w, http.StatusOK, map[string]any{"announcements": rows})
 }

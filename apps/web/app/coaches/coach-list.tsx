@@ -58,9 +58,9 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
         <ul className="grid grid-cols-2 gap-3">
           {shown.map((c) => {
             const price = coachPrice(c);
-            const displayName = coachDisplayText(c.nickname, c.nickname_en);
+            const displayName = coachDisplayText(c.name, c.name_en);
             const flag = countryFlagEmoji(c.country_code);
-            const kana = coachKanaReading(c.nickname);
+            const kana = coachKanaReading(c.name);
             return (
             <li id={`coach-${c.id}`} key={c.id} className="min-w-0">
               <div className="app-card flex h-full flex-col items-center gap-3 border border-transparent p-4 text-center text-sm transition-all hover:border-blue-400/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-400">

@@ -13,7 +13,6 @@ const { auth, replace, apiFetch, posted } = vi.hoisted(() => ({
     token: "test-token",
     session: null as null | { user: { id: string; user_metadata: Record<string, unknown> } },
     profile: {
-      nickname: null as string | null,
       event: "",
       events: [] as string[],
       birth_year_known: true,
@@ -53,7 +52,6 @@ function metadataSession(versions: Record<string, string> = { ...documentConsent
 
 function completeProfile(consents: { overseas_consent: boolean; documents_consent: boolean }) {
   return {
-    nickname: "runner",
     event: "100m",
     events: ["100m"],
     birth_year_known: true,
@@ -113,7 +111,7 @@ it.each([
 ])("redirects with consent=$consent and storageAvailable=$storageAvailable", async ({ consent, storageAvailable }) => {
   const next = "/coaching/new?coach=example&pay=ticket";
   history.replaceState(null, "", next);
-  auth.profile = { nickname: null, event: "", events: [], birth_year_known: true, overseas_consent: consent, documents_consent: true };
+  auth.profile = { event: "", events: [], birth_year_known: true, overseas_consent: consent, documents_consent: true };
   if (!storageAvailable) {
     const fail = () => { throw new Error("storage unavailable"); };
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(fail);

@@ -649,7 +649,7 @@ func TestPremiumGroupsMigrationRoundTrip(t *testing.T) {
 	}
 	requester, coach := uuid.New(), uuid.New()
 	standard, premium := uuid.New(), uuid.New()
-	exec(`INSERT INTO profiles (id, nickname) VALUES ($1, 'p'), ($2, 'c')`, requester, coach)
+	exec(`INSERT INTO profiles (id) VALUES ($1), ($2)`, requester, coach)
 	insertRequests := func() {
 		exec(`INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, returned_at, plan)
 			VALUES ($1, $3, 'coach', '100m', ARRAY['start'], $4, 'returned', now(), $5, now(), DEFAULT),

@@ -19,7 +19,7 @@ func seedSystemProfile(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO profiles (id, nickname, nickname_public, is_admin) VALUES ($1, 'TrackTalk', true, false) ON CONFLICT (id) DO NOTHING`,
+		`INSERT INTO profiles (id, is_admin) VALUES ($1, false) ON CONFLICT (id) DO NOTHING`,
 		httpx.SystemProfileID); err != nil {
 		t.Fatal(err)
 	}

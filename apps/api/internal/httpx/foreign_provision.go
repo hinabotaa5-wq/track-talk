@@ -24,7 +24,7 @@ import (
 // 特定同意文の版。文面の正本は Web（components/foreign-coach-consent.tsx）に置き、
 // API は版とチェック有無だけを検証する（未成年購入宣言と同じ分担）。
 // 文面を変えたら版を上げ、Web 側の定数も合わせる。
-const foreignCoachConsentVersion = "foreign-coach-2026-12"
+const foreignCoachConsentVersion = "foreign-coach-2026-12b"
 
 // consent_label に写すチェック文言。Web 側の表示文言と一致させる。
 const foreignCoachConsentLabel = "上記の内容を確認し、このコーチへ私のデータを渡すことに同意します"
@@ -47,7 +47,7 @@ func foreignCoachCountrySupported(countryCode string) bool {
 }
 
 // 提供データ項目の列挙（項目コードの固定集合）。コーチ画面の実表示に合わせる。
-// スタンダード／プレミアム／追加相談ではニックネームは渡らないので項目に入れない。
+// 選手の識別名はどの種別でも渡らないので項目に入れない。
 var (
 	foreignProvisionStandardItems = []string{
 		"video", "event", "question_or_focus", "pb", "goal_time", "wind_speed",
@@ -59,7 +59,7 @@ var (
 		"body_condition", "practice_purpose", "subject_description", "translation_via_anthropic",
 	}
 	foreignProvisionContractItems = []string{
-		"nickname", "event", "goal", "current_record", "application_message", "minor_flag",
+		"event", "goal", "current_record", "application_message", "minor_flag",
 		"chat_messages", "video", "service_details", "translation_via_anthropic",
 	}
 	foreignProvisionConsultationItems = []string{
@@ -100,15 +100,6 @@ func coachDisplayNameFor(ctx context.Context, q *db.Queries, coachID uuid.UUID) 
 		return "", "", err
 	}
 	name := cp.Name
-	if name == "" {
-		p, err := q.GetProfileByID(ctx, coachID)
-		if err != nil {
-			return "", "", err
-		}
-		if p.Nickname != nil {
-			name = *p.Nickname
-		}
-	}
 	if name == "" {
 		name = "コーチ"
 	}

@@ -206,8 +206,8 @@ GROUP BY stage;
 
 -- name: ListInjuryGroupFaces :many
 -- 段階ごとに、新しく入った順で最大 limit_n 人。
--- ニックネームは常に非公開（本体 #1205）なので、名前は全員空にする（人数・上限・並びは従来どおり）。
-SELECT stage, ''::text AS nickname
+-- 選手の識別名は出さない。段階だけ返し、画面の顔は空文字から決める（人数・上限・並びは従来どおり）。
+SELECT stage
 FROM (
     SELECT m.stage,
            row_number() OVER (PARTITION BY m.stage ORDER BY m.updated_at DESC) AS rn
@@ -248,7 +248,7 @@ WHERE l.body_part = $1
 ORDER BY l.created_at;
 
 -- name: ListPublicInjuryGroupNotes :many
--- 公開してよいと選ばれた一言。ニックネームは返さず、その時の段階と種目だけをつける。
+-- 公開してよいと選ばれた一言。識別名は返さず、その時の段階と種目だけをつける。
 SELECT l.note_id, l.note::text AS note, l.stage, m.event, l.created_at
 FROM injury_group_stage_log l
 JOIN injury_group_members m ON m.user_id = l.user_id AND m.body_part = l.body_part

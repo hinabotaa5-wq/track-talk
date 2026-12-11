@@ -7,7 +7,6 @@ import Link from "next/link";
 
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
@@ -15,8 +14,7 @@ import { appEvents } from "@/lib/practice-events";
 import { birthYearMissing, profileEvents, profileIncomplete } from "@/lib/profile-gate";
 import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 import { trackEvent } from "@/lib/analytics";
-import { isReservedNickname, reservedNicknameMessage } from "@/lib/reserved-nickname";
-import { birthYearError, currentJstYear, nicknameSchema } from "@/lib/validators";
+import { birthYearError, currentJstYear, profileSchema } from "@/lib/validators";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -34,15 +32,13 @@ export default function ProfilePage() {
   // 生まれた年（本体 #1045）。年の情報がまだない人にだけ欄を出し、登録したら二度と出さない。
   const [birthYear, setBirthYear] = useState("");
   const [birthYearMessage, setBirthYearMessage] = useState("");
-  const form = useForm<z.infer<typeof nicknameSchema>>({
-    resolver: zodResolver(nicknameSchema),
-    defaultValues: { nickname: "", events: [] },
+  const form = useForm<z.infer<typeof profileSchema>>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: { events: [] },
   });
-  const nickname = useWatch({ control: form.control, name: "nickname" });
   const events = useWatch({ control: form.control, name: "events" });
   const eventsMessage = form.formState.errors.events?.message;
   const hasProfileEvents = profileEvents(profile).length > 0;
-  const overLimit = Array.from(nickname).length > 10;
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login?next=/me/profile");
@@ -61,23 +57,18 @@ export default function ProfilePage() {
   useEffect(() => {
     if (!profile) return;
     form.reset({
-      nickname: profile.nickname ?? "",
       events: profileEvents(profile),
     });
   }, [profile, form]);
 
-  async function onSubmit(values: z.infer<typeof nicknameSchema>) {
+  async function onSubmit(values: z.infer<typeof profileSchema>) {
     if (!token) return;
     setMessage("");
     setError("");
-    if (!profile?.is_admin && values.nickname !== profile?.nickname && isReservedNickname(values.nickname)) {
-      form.setError("nickname", { type: "reserved", message: reservedNicknameMessage });
-      return;
-    }
-    // ニックネーム・種目・生まれた年のどれかがまだの人が決め終えたら、ほかの画面へ進めるのでホームへ送る。
+    // 種目・生まれた年のどちらかがまだの人が決め終えたら、ほかの画面へ進めるのでホームへ送る。
     const firstTime = profileIncomplete(profile);
-    // 表示言語の初期値は、ニックネームか種目がまだの登録直後だけ保存する（年だけがまだの既存の人は変えない）。
-    const onboarding = !profile?.nickname?.trim() || !hasProfileEvents;
+    // 表示言語の初期値は、種目がまだの登録直後だけ保存する（年だけがまだの既存の人は変えない）。
+    const onboarding = !hasProfileEvents;
     const needsYear = birthYearMissing(profile);
     setBirthYearMessage("");
     if (needsYear) {
@@ -107,10 +98,6 @@ export default function ProfilePage() {
       }
       setMessage(t(locale, "profile.saved"));
     } catch (e) {
-      if (e instanceof ApiRequestError && e.code === "nickname_reserved") {
-        form.setError("nickname", { type: "reserved", message: e.message });
-        return;
-      }
       if (e instanceof ApiRequestError && e.fields?.birth_year) {
         setBirthYearMessage(e.fields.birth_year);
         return;
@@ -125,8 +112,8 @@ export default function ProfilePage() {
 
   const incomplete = profileIncomplete(profile);
   const askBirthYear = birthYearMissing(profile);
-  // ニックネームと種目は決めてあり、生まれた年だけがまだの人（以前から使っている人）。
-  const onlyBirthYear = askBirthYear && !!profile?.nickname?.trim() && hasProfileEvents;
+  // 種目は決めてあり、生まれた年だけがまだの人（以前から使っている人）。
+  const onlyBirthYear = askBirthYear && hasProfileEvents;
   // 生まれた年の選択肢（本体 #1205）。API と同じく日本時間の今年から 1900 までの降順。
   const birthYearOptions = askBirthYear ? Array.from({ length: currentJstYear() - 1900 + 1 }, (_, i) => String(currentJstYear() - i)) : [];
 
@@ -139,12 +126,6 @@ export default function ProfilePage() {
       <h1 className="text-2xl font-bold">{onlyBirthYear ? t(locale, "profile.birthYearTitle") : incomplete ? t(locale, "profile.onboardingTitle") : t(locale, "profile.settingsTitle")}</h1>
       {onlyBirthYear ? <p className="text-sm text-slate-200">{t(locale, "profile.birthYearOnlyHint")}</p> : incomplete ? <p className="text-sm text-slate-200">{t(locale, "profile.onboardingHint")}</p> : null}
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-        <Input placeholder={t(locale, "profile.nickname")} aria-label={t(locale, "profile.nickname")} {...form.register("nickname")} />
-        {overLimit ? (
-          <FormError message={L("10文字以内で入力してください")} />
-        ) : form.formState.errors.nickname ? (
-          <p role="alert" className="text-sm text-red-400">{form.formState.errors.nickname.message}</p>
-        ) : null}
         <fieldset
           className="min-w-0 space-y-1"
           aria-describedby={eventsMessage ? "profile-events-hint profile-events-error" : "profile-events-hint"}

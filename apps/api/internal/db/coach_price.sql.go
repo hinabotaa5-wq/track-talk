@@ -152,12 +152,9 @@ func (q *Queries) GetCoachPriceApplication(ctx context.Context, id uuid.UUID) (C
 }
 
 const listAdminCoachPriceApplications = `-- name: ListAdminCoachPriceApplications :many
-SELECT a.id, a.coach_id, a.plan, a.price_yen, a.source, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at, a.rejected_at, a.rejected_by, a.rejection_reason, cp.name AS coach_name, cp.status AS coach_status, cp.country_code AS coach_country_code,
-       approver.nickname AS approved_by_nickname, rejecter.nickname AS rejected_by_nickname
+SELECT a.id, a.coach_id, a.plan, a.price_yen, a.source, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at, a.rejected_at, a.rejected_by, a.rejection_reason, cp.name AS coach_name, cp.status AS coach_status, cp.country_code AS coach_country_code
 FROM coach_price_applications a
 JOIN coach_profiles cp ON cp.profile_id = a.coach_id
-LEFT JOIN profiles approver ON approver.id = a.approved_by
-LEFT JOIN profiles rejecter ON rejecter.id = a.rejected_by
 WHERE a.status IN ('pending', 'approved', 'applied', 'rejected')
 ORDER BY (a.status = 'pending') DESC,
          CASE WHEN a.status = 'pending' THEN a.created_at END ASC,
@@ -166,26 +163,24 @@ LIMIT 200
 `
 
 type ListAdminCoachPriceApplicationsRow struct {
-	ID                 uuid.UUID  `json:"id"`
-	CoachID            uuid.UUID  `json:"coach_id"`
-	Plan               string     `json:"plan"`
-	PriceYen           int32      `json:"price_yen"`
-	Source             string     `json:"source"`
-	Status             string     `json:"status"`
-	CreatedAt          time.Time  `json:"created_at"`
-	UpdatedAt          time.Time  `json:"updated_at"`
-	ApprovedAt         *time.Time `json:"approved_at"`
-	ApprovedBy         *uuid.UUID `json:"approved_by"`
-	AppliedAt          *time.Time `json:"applied_at"`
-	WithdrawnAt        *time.Time `json:"withdrawn_at"`
-	RejectedAt         *time.Time `json:"rejected_at"`
-	RejectedBy         *uuid.UUID `json:"rejected_by"`
-	RejectionReason    *string    `json:"rejection_reason"`
-	CoachName          string     `json:"coach_name"`
-	CoachStatus        string     `json:"coach_status"`
-	CoachCountryCode   string     `json:"coach_country_code"`
-	ApprovedByNickname *string    `json:"approved_by_nickname"`
-	RejectedByNickname *string    `json:"rejected_by_nickname"`
+	ID               uuid.UUID  `json:"id"`
+	CoachID          uuid.UUID  `json:"coach_id"`
+	Plan             string     `json:"plan"`
+	PriceYen         int32      `json:"price_yen"`
+	Source           string     `json:"source"`
+	Status           string     `json:"status"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+	ApprovedAt       *time.Time `json:"approved_at"`
+	ApprovedBy       *uuid.UUID `json:"approved_by"`
+	AppliedAt        *time.Time `json:"applied_at"`
+	WithdrawnAt      *time.Time `json:"withdrawn_at"`
+	RejectedAt       *time.Time `json:"rejected_at"`
+	RejectedBy       *uuid.UUID `json:"rejected_by"`
+	RejectionReason  *string    `json:"rejection_reason"`
+	CoachName        string     `json:"coach_name"`
+	CoachStatus      string     `json:"coach_status"`
+	CoachCountryCode string     `json:"coach_country_code"`
 }
 
 // 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済み・却下を新しい順に（本体 #1551）。
@@ -217,8 +212,6 @@ func (q *Queries) ListAdminCoachPriceApplications(ctx context.Context) ([]ListAd
 			&i.CoachName,
 			&i.CoachStatus,
 			&i.CoachCountryCode,
-			&i.ApprovedByNickname,
-			&i.RejectedByNickname,
 		); err != nil {
 			return nil, err
 		}

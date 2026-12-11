@@ -77,7 +77,7 @@ func (s *Server) listGuardianContracts(w http.ResponseWriter, r *http.Request) {
 			CompetitionName: row.CompetitionName, CompetitionDate: row.CompetitionDate, SupportStartDate: row.SupportStartDate, CallCount: row.CallCount, CallMinutes: row.CallMinutes, FulfillmentVersion: row.FulfillmentVersion, FulfillmentState: row.FulfillmentState,
 			ServiceType: row.ServiceType, PlanDescription: row.PlanDescription, AdditionalConsultationPriceYen: row.AdditionalConsultationPriceYen,
 		})
-		c["coach"] = map[string]any{"id": row.CoachID, "nickname": row.CoachNickname, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
+		c["coach"] = map[string]any{"id": row.CoachID, "name": row.CoachName, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
 		c["guardian_consented"] = false
 		if row.Status == "accepted" {
 			consented, err := s.q.HasGuardianContractConsent(r.Context(), row.ID)
@@ -111,8 +111,7 @@ func (s *Server) guardianContractJSON(ctx context.Context, id uuid.UUID) (map[st
 		ServiceType: row.ServiceType, PlanDescription: row.PlanDescription, AdditionalConsultationPriceYen: row.AdditionalConsultationPriceYen,
 	})
 	c["role"] = "guardian"
-	c["coach"] = map[string]any{"id": row.CoachID, "nickname": row.CoachNickname, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
-	c["requester"] = map[string]any{"nickname": row.RequesterNickname}
+	c["coach"] = map[string]any{"id": row.CoachID, "name": row.CoachName, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
 	consented, err := s.q.HasGuardianContractConsent(ctx, row.ID)
 	if err != nil {
 		return nil, err

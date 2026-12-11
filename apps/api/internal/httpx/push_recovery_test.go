@@ -346,9 +346,9 @@ func TestMonthlyReminderResumesAfterInterruption(t *testing.T) {
 	}
 }
 
-func mustTokenWithSubscription(t *testing.T, h http.Handler, nickname, endpoint string) string {
+func mustTokenWithSubscription(t *testing.T, h http.Handler, name, endpoint string) string {
 	t.Helper()
-	tok := tokenWithProfile(t, uuid.New(), nickname, true)
+	tok := tokenWithProfile(t, uuid.New(), name, true)
 	subscribeFakePush(t, h, tok, endpoint)
 	return tok
 }
@@ -461,7 +461,8 @@ func TestInjuryUpdatePushAfterRead(t *testing.T) {
 	gate := newPushGate(t, 0)
 	h := setupPushVAPID(t, gate, nil)
 	author := tokenWithProfile(t, uuid.New(), "報告する人", true)
-	follower := tokenWithProfile(t, uuid.New(), "見守る人", true)
+	followerID := uuid.New()
+	follower := tokenWithProfile(t, followerID, "見守る人", true)
 	rec := postInjury(t, h, author, map[string]any{"kind": "injury", "title": "プッシュの確認", "body": "本文", "body_part": "achilles-tendinitis"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
@@ -498,7 +499,7 @@ func TestInjuryUpdatePushAfterRead(t *testing.T) {
 		t.Fatalf("pushes after update2 = %d, want 2", got)
 	}
 	var bells int
-	queryRowArgs(t, `SELECT count(*) FROM notifications n JOIN profiles p ON p.id=n.recipient_id WHERE n.kind='injury_update' AND n.post_id=$1 AND p.nickname='見守る人'`, []any{post.ID}, &bells)
+	queryRowArgs(t, `SELECT count(*) FROM notifications n WHERE n.kind='injury_update' AND n.post_id=$1 AND n.recipient_id=$2`, []any{post.ID, followerID}, &bells)
 	if bells != 1 {
 		t.Fatalf("bells %d, want 1", bells)
 	}

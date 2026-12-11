@@ -36,7 +36,7 @@ SELECT
     r.detail,
     r.status,
     r.created_at,
-    rp.nickname AS reporter_nickname,
+    r.reporter_id,
     r.by_guardian,
     -- やりとり欄の通報は中身を出さず、契約の ID だけ返す（開くと記録が残る）。
     COALESCE(cm.contract_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS coaching_contract_id,
@@ -46,7 +46,6 @@ SELECT
     (COALESCE(p.hidden_at, c.hidden_at, n.hidden_at, rr.hidden_at, pr.hidden_at) IS NOT NULL)::boolean AS target_hidden,
     COALESCE(n.body_part, ''::text)::text AS injury_part
 FROM recent r
-JOIN profiles rp ON rp.id = r.reporter_id
 LEFT JOIN posts p ON r.target_type = 'post' AND p.id = r.target_id
 LEFT JOIN comments c ON r.target_type = 'comment' AND c.id = r.target_id
 LEFT JOIN injury_group_stage_log n ON r.target_type = 'injury_note' AND n.note_id = r.target_id

@@ -252,7 +252,8 @@ export type Inquiry = {
 };
 
 export type AdminInquiry = Inquiry & {
-  user_nickname: string | null;
+  // 送信者のユーザーID。退会済みなら null。
+  user_id: string | null;
 };
 
 export type AdminReport = {
@@ -263,8 +264,8 @@ export type AdminReport = {
   detail: string;
   status: "open" | "reviewed" | "actioned" | "dismissed";
   created_at: string;
-  reporter_nickname: string | null;
-  // 保護者のページからの通報。reporter_nickname は子のニックネーム。
+  reporter_id: string | null;
+  // 保護者のページからの通報。reporter_id は子のユーザーID。
   by_guardian: boolean;
   // やりとり欄の通報のとき、その契約。中身は返らないので、開いて確かめる。
   coaching_contract_id: string;
@@ -278,7 +279,6 @@ export type AdminReport = {
 
 export type Profile = {
   id: string;
-  nickname: string | null;
   // 互換用。events の先頭の種目を返す。
   event?: string | null;
   events?: CoachEvent[] | null;
@@ -487,7 +487,7 @@ export type CoachEarnings = {
 };
 export type AdminPayoutCoach = {
   profile_id: string;
-  nickname: string | null;
+  name: string | null;
   tier: CoachTier;
   stripe_linked: boolean;
   payouts_enabled: boolean;
@@ -495,7 +495,7 @@ export type AdminPayoutCoach = {
 };
 export type AdminCoachPayout = CoachPayout & {
   coach_id: string | null;
-  nickname: string | null;
+  name: string | null;
   failure: string | null;
   created_at: string;
 };
@@ -591,8 +591,9 @@ export type CoachingContract = PlanIncludes & {
   videos_purged_at?: string | null;
   role?: "requester" | "coach" | "guardian";
   rating?: { stars: number; rated_at: string } | null;
-  coach?: { id: string; nickname: string | null; photo_url: string };
-  requester?: { nickname: string | null };
+  // 申し込んだ選手のユーザーID（運営の契約詳細だけに付く。コーチ・選手本人・保護者向けには出さない）。
+  requester_id?: string;
+  coach?: { id: string; name: string | null; photo_url: string };
   // 支払い画面を開いただけのものは含まない。
   payment?: CoachingPayment | null;
   // 保護者のページだけ: 保護者がこの申し込みに同意したか。
@@ -627,8 +628,8 @@ export type AdminCoachingContract = {
   // 空文字はまだ支払いがない。
   payment_status: "" | CoachingPayment["status"];
   refunded_yen: number;
-  requester_nickname: string | null;
-  coach_nickname: string | null;
+  requester_id: string | null;
+  coach_name: string | null;
   report_count: number;
   requester_blocked: number;
   coach_blocked: number;
@@ -636,7 +637,6 @@ export type AdminCoachingContract = {
 
 export type CoachingBlockedAccount = {
   profile_id: string;
-  nickname: string | null;
   blocked: number;
   last_blocked_at: string;
 };
@@ -646,7 +646,6 @@ export type CoachingAccessLog = {
   admin_id: string;
   report_id: string;
   opened_at: string;
-  admin_nickname: string | null;
 };
 
 // コーチが送る練習メニュー。
@@ -705,7 +704,7 @@ export type PublicCoachingPlan = {
   // false のあいだは支払いなしのデモ版。
   payments: boolean;
   plan: CoachingPlan;
-  coach: { id: string; nickname: string | null; nickname_en?: string | null; photo_url: string; tier: CoachTier; events: CoachEvent[]; country_code?: string };
+  coach: { id: string; name: string | null; name_en?: string | null; photo_url: string; tier: CoachTier; events: CoachEvent[]; country_code?: string };
   commerce?: PublicCommerce;
 };
 
@@ -808,7 +807,7 @@ type ReviewRating = {
 
 // 動画添削で選べるコーチ。料金はどのコーチでも同じなので値段は持たない。人気の指標（件数・評価）も持たない。
 export type ReviewCoachOption = {
-  id: string; nickname: string | null; photo_url: string; events: CoachEvent[]; years: number; best_record: string; best_record_display?: BestRecordDisplay; achievements: string;
+  id: string; name: string | null; photo_url: string; events: CoachEvent[]; years: number; best_record: string; best_record_display?: BestRecordDisplay; achievements: string;
   // このコーチのいま有効なスタンダード価格（本体 #1052）。古い API では無い。
   price_yen?: number;
   // プレミアムの指名候補（?plan=premium）にだけ入る、そのコーチのプレミアム価格（本体 #1053）。
@@ -955,7 +954,7 @@ type ReviewPayment = {
 export type CoachProbationResponse = {
   request_id: string;
   coach_id: string;
-  coach_nickname: string | null;
+  coach_name: string | null;
   nth: number;
   tier: CoachTier;
   event: CoachEvent;
@@ -1053,7 +1052,6 @@ export type CoachInvite = {
 export type AdminCoachApplication = Omit<CoachApplication, "status"> & {
   profile_id: string;
   status: CoachStatus;
-  nickname: string | null;
   // 受け取り口座の登録状態。承認済みカードで表示する。
   stripe_linked: boolean;
   payouts_enabled: boolean;
@@ -1075,8 +1073,8 @@ export type AdminCoachApplication = Omit<CoachApplication, "status"> & {
 export type PublicCoach = {
   service_types: CoachingServiceType[];
   id: string;
-  nickname: string | null;
-  nickname_en?: string | null;
+  name: string | null;
+  name_en?: string | null;
   hitokoto_en?: string | null;
   achievements_en?: string | null;
   best_record_en?: string | null;
@@ -1116,7 +1114,7 @@ export type PublicCoach = {
 // 返答と一緒に利用者へ見せるコーチのプロフィール。
 type ReviewCoach = {
   id?: string;
-  nickname: string | null;
+  name: string | null;
   photo_url: string;
   tier: CoachTier;
   events: CoachEvent[];
@@ -1131,8 +1129,8 @@ type ReviewCoach = {
 // サポートプランの入口の一覧の1人。人気の指標（★・件数・残り枠）は持たない。
 export type SupportPlanCoach = {
   id: string;
-  nickname: string | null;
-  nickname_en?: string | null;
+  name: string | null;
+  name_en?: string | null;
   photo_url: string;
   events: CoachEvent[];
   kinds: ("competition_support" | "in_person")[];

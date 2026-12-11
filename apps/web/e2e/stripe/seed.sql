@@ -3,8 +3,8 @@
 -- 何度流しても同じ結果になる。
 BEGIN;
 
-INSERT INTO profiles (id, nickname, event, events)
-VALUES ('22222222-2222-4222-8222-222222222222', 'E2Eコーチ', '100m', ARRAY['100m'])
+INSERT INTO profiles (id, event, events)
+VALUES ('22222222-2222-4222-8222-222222222222', '100m', ARRAY['100m'])
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, status, reviewed_at, on_duty, payouts_enabled, name)

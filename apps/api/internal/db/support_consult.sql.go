@@ -371,9 +371,8 @@ func (q *Queries) HasOpenCoachingContract(ctx context.Context, arg HasOpenCoachi
 }
 
 const listAthleteSupportConsults = `-- name: ListAthleteSupportConsults :many
-SELECT sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+SELECT sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM support_consults sc
-JOIN profiles p ON p.id = sc.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = sc.coach_id
 WHERE sc.athlete_id = $1
 ORDER BY sc.created_at DESC
@@ -392,7 +391,7 @@ type ListAthleteSupportConsultsRow struct {
 	ContractID         *uuid.UUID `json:"contract_id"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
-	CoachNickname      string     `json:"coach_nickname"`
+	CoachName          string     `json:"coach_name"`
 	CoachPhotoPublicID *string    `json:"coach_photo_public_id"`
 }
 
@@ -417,7 +416,7 @@ func (q *Queries) ListAthleteSupportConsults(ctx context.Context, athleteID uuid
 			&i.ContractID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.CoachNickname,
+			&i.CoachName,
 			&i.CoachPhotoPublicID,
 		); err != nil {
 			return nil, err
@@ -431,38 +430,22 @@ func (q *Queries) ListAthleteSupportConsults(ctx context.Context, athleteID uuid
 }
 
 const listCoachSupportConsults = `-- name: ListCoachSupportConsults :many
-SELECT sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at, COALESCE(p.nickname, '')::text AS athlete_nickname
+SELECT sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at
 FROM support_consults sc
-JOIN profiles p ON p.id = sc.athlete_id
 WHERE sc.coach_id = $1
 ORDER BY (sc.status IN ('requested', 'clarifying', 'proposed')) DESC, sc.created_at DESC
 LIMIT 100
 `
 
-type ListCoachSupportConsultsRow struct {
-	ID              uuid.UUID  `json:"id"`
-	AthleteID       uuid.UUID  `json:"athlete_id"`
-	CoachID         uuid.UUID  `json:"coach_id"`
-	Status          string     `json:"status"`
-	Minor           bool       `json:"minor"`
-	Event           string     `json:"event"`
-	Answers         []byte     `json:"answers"`
-	AnswerBy        *time.Time `json:"answer_by"`
-	ContractID      *uuid.UUID `json:"contract_id"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
-	AthleteNickname string     `json:"athlete_nickname"`
-}
-
-func (q *Queries) ListCoachSupportConsults(ctx context.Context, coachID uuid.UUID) ([]ListCoachSupportConsultsRow, error) {
+func (q *Queries) ListCoachSupportConsults(ctx context.Context, coachID uuid.UUID) ([]SupportConsult, error) {
 	rows, err := q.db.Query(ctx, listCoachSupportConsults, coachID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListCoachSupportConsultsRow
+	var items []SupportConsult
 	for rows.Next() {
-		var i ListCoachSupportConsultsRow
+		var i SupportConsult
 		if err := rows.Scan(
 			&i.ID,
 			&i.AthleteID,
@@ -475,7 +458,6 @@ func (q *Queries) ListCoachSupportConsults(ctx context.Context, coachID uuid.UUI
 			&i.ContractID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.AthleteNickname,
 		); err != nil {
 			return nil, err
 		}
@@ -517,9 +499,8 @@ func (q *Queries) ListConsultTemplatePlans(ctx context.Context, coachIds []uuid.
 }
 
 const listGuardianSupportConsults = `-- name: ListGuardianSupportConsults :many
-SELECT sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+SELECT sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM support_consults sc
-JOIN profiles p ON p.id = sc.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = sc.coach_id
 WHERE sc.athlete_id = $1 AND sc.minor AND sc.status IN ('sent_to_guardian', 'accepted')
 ORDER BY sc.created_at DESC
@@ -538,7 +519,7 @@ type ListGuardianSupportConsultsRow struct {
 	ContractID         *uuid.UUID `json:"contract_id"`
 	CreatedAt          time.Time  `json:"created_at"`
 	UpdatedAt          time.Time  `json:"updated_at"`
-	CoachNickname      string     `json:"coach_nickname"`
+	CoachName          string     `json:"coach_name"`
 	CoachPhotoPublicID *string    `json:"coach_photo_public_id"`
 }
 
@@ -564,7 +545,7 @@ func (q *Queries) ListGuardianSupportConsults(ctx context.Context, athleteID uui
 			&i.ContractID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.CoachNickname,
+			&i.CoachName,
 			&i.CoachPhotoPublicID,
 		); err != nil {
 			return nil, err

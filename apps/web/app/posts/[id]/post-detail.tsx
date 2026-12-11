@@ -263,7 +263,7 @@ export function PostDetail({
     }
   }
 
-  // 返信先コメントの投稿者名(API が「あなた」「投稿者」「ニックネーム/匿名」に解決済み)。
+  // 返信先コメントの投稿者名(API が「あなた」「投稿者」/匿名に解決済み)。
   function replyTargetName(c: Comment) {
     return c.author_name ?? L("匿名");
   }
