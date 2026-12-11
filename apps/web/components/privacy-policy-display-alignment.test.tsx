@@ -74,3 +74,17 @@ it("#1576 T5: 外部送信の節に両事業者の正式名称・送信情報・
   expect(documentConsentVersions.privacy).toBe("privacy-2026-12-11c");
   expect(html).toContain("最終更新日: 2026年12月11日");
 });
+
+// 本体 #1601 T-D1・T-D2：第7条「外部送信について」に5事業者を追加し、privacy 版は privacy-2026-12-11c。
+it("#1601 T-D1: 外部送信の節に YouTube・Instagram・Wikimedia・Have I Been Pwned・Cloudflare Turnstile の正式名称・送信情報・利用目的が出る", () => {
+  const html = renderToStaticMarkup(<PrivacyPolicy />);
+  for (const text of [
+    "YouTube（Google LLC、米国）", "動画IDを含む接続先", "再生を押す前から接続します", "利用目的は、動画の表紙・プレーヤーの表示と再生です",
+    "Instagram（Meta Platforms, Inc.、米国）", "投稿を特定する接続先", "利用目的は、投稿の表示です",
+    "Wikimedia Foundation（Wikimedia Foundation, Inc.、米国）", "画像の接続先", "利用目的は、画像の表示です",
+    "Have I Been Pwned（Pwned Passwords）", "SHA-1ハッシュの先頭5文字だけ", "パスワード自体やハッシュ全体は送信されません",
+    "Cloudflare Turnstile（Cloudflare, Inc.、米国）", "自動操作の確認のため", "利用目的は、自動操作（ボット）の確認です",
+  ]) expect(html).toContain(text);
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11c", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11c" });
+  expect(html).toContain("最終更新日: 2026年12月11日");
+});
