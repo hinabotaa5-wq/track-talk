@@ -42,12 +42,12 @@ it("preserves the PKCE verifier for the Supabase SSR confirmation callback", asy
 
 it("uses the signup API and distinguishes password change from recovery", async () => {
   const upstream = vi.fn<typeof fetch>()
-    .mockResolvedValueOnce(new Response('{"identities":[]}', { status: 200 }))
+    .mockResolvedValueOnce(new Response('{"status":"accepted"}', { status: 200 }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", upstream);
   const signup = { email: "runner@example.test", password: "test-password", code_challenge: "test-challenge", data: {} };
-  await expect(signupWithPassword(signup)).resolves.toEqual({ identities: [] });
+  await expect(signupWithPassword(signup)).resolves.toEqual({ status: "accepted" });
   await updatePassword("test-access", "test-new-password", "test-current-password");
   await updatePassword("test-recovery-access", "test-new-password");
   const [[signupURL, signupInit], [changeURL, changeInit], [resetURL, resetInit]] = upstream.mock.calls;

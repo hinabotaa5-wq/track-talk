@@ -132,8 +132,17 @@ describe("validators", () => {
 
   it("translates auth and upload errors", () => {
     expect(authErrorMessage({ code: "invalid_credentials", message: "Invalid login credentials" })).toBe(
-      "メールアドレスまたはパスワードが違います。",
+      "メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。",
     );
+    // 確認メール未開封・利用停止も同じ文言（アカウントの有無・状態をログイン画面で分けない）。
+    expect(authErrorMessage({ code: "email_not_confirmed", message: "Email not confirmed" })).toBe(
+      "メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。",
+    );
+    expect(authErrorMessage({ code: "user_banned", message: "User is banned" })).toBe(
+      "メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。",
+    );
+    expect(authErrorMessage({ message: "Email not confirmed" })).toBe("メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。");
+    expect(authErrorMessage({ message: "User is banned" })).toBe("メールアドレスまたはパスワードが違います。登録したばかりの場合は、確認メールのリンクを開いてからもう一度試してください。");
     expect(authErrorMessage({ message: "User already registered" })).toBe(
       "このメールアドレスはすでに登録されています。",
     );

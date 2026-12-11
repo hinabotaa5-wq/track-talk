@@ -204,6 +204,17 @@ func TestCoachPriceApplyOverwriteWithdraw(t *testing.T) {
 	if status != "applied" || approvedBy == nil {
 		t.Fatalf("status=%s approved_by=%v", status, approvedBy)
 	}
+	// 承認の監査記録：この申請を対象に、承認した運営を actor とする行が残る。
+	// 承認はハンドラ記録ではなく adminAudit ミドルウェアの source=request 記録で、
+	// target_type はルートの区切り（coach-prices）、target_id は申請 ID の文字列。
+	var auditRows int
+	queryRowArgs(t, `SELECT count(*) FROM admin_actions
+		WHERE actor_id=$1 AND target_type='coach-prices' AND target_id=$2
+		  AND action='POST /v1/admin/coaching/coach-prices/{id}/approve' AND source='request'`,
+		[]any{*approvedBy, id}, &auditRows)
+	if auditRows != 1 {
+		t.Fatalf("admin_actions for the approval = %d, want 1", auditRows)
+	}
 
 	// 承認されていないコーチ・知らないプランは断る。
 	_, stranger := demoRequester(t, h, admin)
