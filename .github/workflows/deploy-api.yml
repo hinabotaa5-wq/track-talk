@@ -47,3 +47,23 @@ jobs:
       - name: Route traffic to latest
         run: |
           gcloud run services update-traffic track-talk-api --to-latest --region "$REGION" --project "$GCP_PROJECT_ID" --quiet
+      # デプロイ直後はコールドスタートやトラフィック切替の影響で一時的に応答しないことがあるため、間隔を空けて繰り返し確認し、最後まで応答しなければ run を失敗させる。
+      - name: Health check
+        run: |
+          API_URL=$(gcloud run services describe track-talk-api --region "$REGION" --project "$GCP_PROJECT_ID" --format='value(status.url)')
+          test -n "$API_URL"
+          for attempt in $(seq 1 10); do
+            response=$(curl -sS --max-time 10 -w '\n%{http_code}' "$API_URL/health") || response=""
+            code=$(printf '%s' "$response" | tail -n 1)
+            body=$(printf '%s' "$response" | sed '$d')
+            if [ "$code" = "200" ] && printf '%s' "$body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'; then
+              echo "Health check passed: $API_URL/health -> $body"
+              exit 0
+            fi
+            echo "Health check attempt $attempt/10 failed (status: ${code:-none})"
+            if [ "$attempt" -lt 10 ]; then
+              sleep 10
+            fi
+          done
+          echo "::error::Health check failed: $API_URL/health did not return 200 with {\"status\":\"ok\"} after 10 attempts"
+          exit 1
