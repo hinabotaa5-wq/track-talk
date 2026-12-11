@@ -34,8 +34,10 @@ func TestOverseasConsent(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", "", nil); rec.Code != 401 {
 		t.Fatalf("anon %d", rec.Code)
 	}
-	for range 2 {
-		if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, map[string]any{"guardian_permission": true}); rec.Code != 204 {
+	// 宣言チェック廃止後(#1604)は guardian_permission なしでも同意できる。
+	// true を送る旧 Web バンドルとの互換も、同じく 204 になることで確かめる。
+	for _, body := range []any{nil, map[string]any{"guardian_permission": true}} {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, body); rec.Code != 204 {
 			t.Fatalf("consent %d %s", rec.Code, rec.Body.String())
 		}
 	}
@@ -70,5 +72,28 @@ func TestOverseasConsentWithVersion(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, map[string]any{"unknown": 1}); rec.Code != 400 {
 		t.Fatalf("unknown field %d", rec.Code)
+	}
+}
+
+// 16歳未満の生年でも、宣言チェックなしで海外同意が記録され、同意済みとして扱われる(#1604)。
+// 既存の overseas 記録だけで通過し、overseas-guardian 記録は要求されない。
+func TestOverseasConsentMinorWithoutGuardianDeclaration(t *testing.T) {
+	h := setup(t)
+	user := token(t, uuid.New())
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", user, map[string]any{"event": "100m", "birth_year": 2015}); rec.Code != http.StatusOK {
+		t.Fatalf("patch profile %d %s", rec.Code, rec.Body.String())
+	}
+	for _, body := range []any{map[string]any{"guardian_permission": false}, nil} {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, body); rec.Code != 204 {
+			t.Fatalf("minor consent %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	rec := doJSON(t, h, http.MethodGet, "/v1/me", user, nil)
+	var me struct {
+		OverseasConsent bool `json:"overseas_consent"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if !me.OverseasConsent {
+		t.Fatal("16歳未満でも海外同意済みになっていない")
 	}
 }

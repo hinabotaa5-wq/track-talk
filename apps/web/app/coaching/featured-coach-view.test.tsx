@@ -102,7 +102,7 @@ const chipTexts = (label: string) => Array.from(about()?.querySelectorAll(`ul[ar
 const recordBlock = (scope: Element | null | undefined = about()) => scope?.querySelector('[data-testid="coach-record"]');
 const recordText = (scope: Element | null | undefined = about()) => recordBlock(scope)?.textContent ?? null;
 
-it("紹介バナー → 見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000、特集コーチ指名で依頼へ）の順に出す", async () => {
+it("見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000（税込）、特集コーチ指名で依頼へ）の順に出し、3,000円以上の受付中コーチがいないので紹介バナーは出さない（本体 #1601）", async () => {
   await render();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);
   // T1'：ヒーロー（コーチの紹介）とキャッチコピー・ページ見出しは出さない。
@@ -137,12 +137,12 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(container.querySelector('article[aria-label="回答の見本"]')).toBeNull();
   expect(container.querySelector('[aria-labelledby="featured-sample"], #featured-sample')).toBeNull();
   expect(container.textContent).not.toContain("回答の見本");
-  // T1（本体 #1054）：切り替えは出さず、その位置に見出し文を出す。並び：紹介バナー → 見出し文 → プロフィール → 固定 CTA。
+  // T1（本体 #1054）：切り替えは出さず、その位置に見出し文を出す。並び：見出し文 → プロフィール → 固定 CTA。
+  // 本体 #1601 T-A5：受付中でも標準¥1,000・プレミアムなしでは、クーポンを使える申込みが無いのでバナーを出さない。
   const banner = container.querySelector('a[href="/referral"]');
-  expect(banner?.textContent).toContain("2人に紹介すると2,000円分無料！");
+  expect(banner).toBeNull();
   expect(container.querySelector('[role="group"][aria-label="コーチの一覧を切り替える"]')).toBeNull();
   expect(lead()?.textContent).toBe("フォームや練習内容を診断してもらおう！");
-  expect(before(banner, lead())).toBe(true);
   expect(before(lead(), about())).toBe(true);
   expect(before(about(), cta())).toBe(true);
   // 本体 #1247：プロフィール → 流れ → 固定 CTA（得られるものとの前後は featured-coach-offer.test.tsx T2 が正本）。
@@ -162,7 +162,7 @@ it("紹介バナー → 見出し文 → コーチのプロフィール（顔写
   expect(link("継続プランを見る")).toBeUndefined();
   // 価格のないコーチ（premium_price_yen なし）はスタンダードの1ボタンだけ。
   expect(cta()?.querySelectorAll("a")).toHaveLength(1);
-  const requestLink = link("スタンダード ¥1,000");
+  const requestLink = link("スタンダード ¥1,000（税込）");
   expect(requestLink?.getAttribute("href")).toBe("/coaching/new?coach=2f6d0a8e-1111-4c2b-9a7e-3c332627b25f&pay=card");
   expect(requestLink?.className).toContain("bg-[#EF442D]");
   expect(requestLink?.className).not.toContain("bg-blue-600");
@@ -232,9 +232,9 @@ it("ルートに -mt-2 を足し、紹介バナーから下全部を 8px 上げ�
   const root = row?.parentElement;
   const rootClasses = root?.className.split(/\s+/) ?? [];
   expect(rootClasses).toEqual(expect.arrayContaining(["mx-auto", "-mt-2", "max-w-md", "space-y-6", "pb-32"]));
-  // 最初の子は紹介バナーのまま、次が見出し行。
-  expect(root?.firstElementChild?.matches('a[href="/referral"]')).toBe(true);
-  expect(root?.children[1]).toBe(row);
+  // 本体 #1601：標準¥1,000・プレミアムなしでは紹介バナーを出さないので、最初の子は見出し行。
+  expect(root?.querySelector('a[href="/referral"]')).toBeNull();
+  expect(root?.firstElementChild).toBe(row);
   // 見出し行は現行形（-mt-2 でバナー→見出し 16px）のまま。
   expect(row?.className).toBe("flex items-center justify-evenly gap-2 -mt-2");
 });
@@ -264,7 +264,7 @@ for (const search of ["tab=premium", "tab=support"]) {
     expect(about()).not.toBeNull();
     expectUnifiedSteps();
     expect(cta()).not.toBeNull();
-    expect(link("スタンダード ¥1,000")).not.toBeUndefined();
+    expect(link("スタンダード ¥1,000（税込）")).not.toBeUndefined();
     expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);
   });
 }
@@ -276,7 +276,7 @@ it("プレミアム価格のあるコーチは、固定 CTA に左スタンダ�
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 1200, premium_price_yen: 6000 }));
   await render();
   const buttons = [...(cta()?.querySelectorAll("a") ?? [])];
-  expect(buttons.map((a) => a.textContent)).toEqual(["スタンダード ¥1,200", "プレミアム ¥6,000"]);
+  expect(buttons.map((a) => a.textContent)).toEqual(["スタンダード ¥1,200（税込）", "プレミアム ¥6,000（税込）"]);
   expect(buttons.map((a) => a.getAttribute("href"))).toEqual(["/coaching/new?coach=2f6d0a8e-1111-4c2b-9a7e-3c332627b25f&pay=card", premiumHref]);
   expect(buttons[0].parentElement).toBe(buttons[1].parentElement);
   expect(buttons[0].parentElement?.className).toContain("flex gap-2");
@@ -292,7 +292,7 @@ it("プレミアム価格が null のコーチは、プレミアムボタンを�
   apiFetch.mockImplementation(async () => ({ ...coach, premium_price_yen: null }));
   await render();
   const buttons = [...(cta()?.querySelectorAll("a") ?? [])];
-  expect(buttons.map((a) => a.textContent)).toEqual(["スタンダード ¥1,000"]);
+  expect(buttons.map((a) => a.textContent)).toEqual(["スタンダード ¥1,000（税込）"]);
   expect(buttons[0].className).toContain("flex-1");
   expect(cta()?.textContent).not.toContain("プレミアム");
   expect(container.querySelector(`a[href="${premiumHref}"]`)).toBeNull();
@@ -316,7 +316,7 @@ it("受付停止中は、スタンダード・プレミアムの両ボタンと�
   expect(container.textContent).toContain("現在は受付を停止しています");
   expect(cta()?.querySelector("a")).toBeNull();
   const disabled = [...(cta()?.querySelectorAll('[aria-disabled="true"]') ?? [])];
-  expect(disabled.map((el) => [el.tagName, el.textContent])).toEqual([["SPAN", "スタンダード ¥1,000"], ["SPAN", "プレミアム ¥6,000"]]);
+  expect(disabled.map((el) => [el.tagName, el.textContent])).toEqual([["SPAN", "スタンダード ¥1,000（税込）"], ["SPAN", "プレミアム ¥6,000（税込）"]]);
   expect(cta()?.querySelector("[data-pending-link], [data-screen-loader]")).toBeNull();
 });
 
@@ -352,8 +352,8 @@ it("プレミアムボタンは名称を金、価格を白の別要素で描き�
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 1200, premium_price_yen: 6000 }));
   await render();
   const premium = cta()?.querySelectorAll("a")[1];
-  expect(premium?.textContent).toBe("プレミアム ¥6,000");
-  expect(premiumParts(premium)).toEqual([["プレミアム", "tracking-[0.06em] text-[#E8C766]"], ["¥6,000", "text-pure-white"]]);
+  expect(premium?.textContent).toBe("プレミアム ¥6,000（税込）");
+  expect(premiumParts(premium)).toEqual([["プレミアム", "tracking-[0.06em] text-[#E8C766]"], ["¥6,000（税込）", "text-pure-white"]]);
 });
 
 it("英語表示でもプレミアムボタンは名称 Premium を金、価格を白で描く（本体 #1088 T3）", async () => {
@@ -384,7 +384,7 @@ it("受付停止中のプレミアムは黒系背景と薄い金の枠で区別�
   const [standard, premium] = [...(cta()?.querySelectorAll('[aria-disabled="true"]') ?? [])];
   expect([standard.tagName, premium.tagName]).toEqual(["SPAN", "SPAN"]);
   expect(standard.className).toBe("flex min-h-11 flex-1 cursor-not-allowed items-center justify-center rounded-md bg-white/10 px-3 text-sm font-semibold text-slate-400");
-  expect(premium.textContent).toBe("プレミアム ¥6,000");
+  expect(premium.textContent).toBe("プレミアム ¥6,000（税込）");
   expect(premium.children).toHaveLength(0);
   for (const cls of ["bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)]", "border", "border-[#C9A227]/40", "text-slate-400", "cursor-not-allowed"]) {
     expect(premium.className.split(" ")).toContain(cls);
@@ -397,7 +397,7 @@ it("受付停止中は、CTA を停止表示にし、依頼へ進めない", asy
   await render();
   expect(container.textContent).toContain("現在は受付を停止しています");
   expect(link("スタンダード")).toBeUndefined();
-  expect(container.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,000");
+  expect(container.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,000（税込）");
   // T3（本体 #1041）：停止中の span はリンクにせず、移動中表示の属性も付けない。
   const disabled = cta()?.querySelector('[aria-disabled="true"]');
   expect(disabled?.tagName).toBe("SPAN");
@@ -412,7 +412,7 @@ const ctaHref = "/coaching/new?coach=2f6d0a8e-1111-4c2b-9a7e-3c332627b25f&pay=ca
 it("固定 CTA の価格は特集コーチのいま有効な価格（API の応答）に追随する（本体 #1052 T10）", async () => {
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 2500 }));
   await render();
-  expect(cta()?.querySelector("a")?.textContent).toBe("スタンダード ¥2,500");
+  expect(cta()?.querySelector("a")?.textContent).toBe("スタンダード ¥2,500（税込）");
   expect(container.textContent).not.toContain("¥1,000");
 });
 
@@ -422,7 +422,7 @@ it("受付中の固定 CTA は、href・色はそのままで、移動中表示�
   expect(a?.hasAttribute("data-pending-link")).toBe(true);
   expect(a?.hasAttribute("data-screen-loader")).toBe(true);
   expect(a?.getAttribute("href")).toBe(ctaHref);
-  expect(a?.textContent).toBe("スタンダード ¥1,000");
+  expect(a?.textContent).toBe("スタンダード ¥1,000（税込）");
   expect(a?.className).toBe("flex min-h-11 flex-1 items-center justify-center rounded-md bg-[#EF442D] px-3 text-sm font-semibold text-pure-white transition active:scale-[0.98]");
   expect(a?.hasAttribute("prefetch")).toBe(false);
 });
@@ -464,8 +464,8 @@ it("英語表示では固定文を英語で出す", async () => {
   apiFetch.mockImplementation(async () => ({ ...coach, premium_price_yen: 6000 }));
   await render();
   // 英語表示の価格は固定レート ¥160=$1 のドルだけ（本体 #1085 T2）。¥1,000 → $6.25、¥6,000 → $37.50。
-  expect(link("Standard $6.25")?.getAttribute("href")).toBe("/coaching/new?coach=2f6d0a8e-1111-4c2b-9a7e-3c332627b25f&pay=card");
-  expect(link("Premium $37.50")?.getAttribute("href")).toBe(premiumHref);
+  expect(link("Standard $6.25 (tax included)")?.getAttribute("href")).toBe("/coaching/new?coach=2f6d0a8e-1111-4c2b-9a7e-3c332627b25f&pay=card");
+  expect(link("Premium $37.50 (tax included)")?.getAttribute("href")).toBe(premiumHref);
   expect(cta()?.textContent).not.toContain("¥");
   // 本体 #1239 D1：見出しは2行のブロックに分けたので、行ごとに断言する（ブロックの連結では単語間の空白が入らない）。
   expect(leadLines()).toEqual(["Get your form and training", "diagnosed!"]);
@@ -485,7 +485,7 @@ it("英語表示の受付停止中も、固定 CTA の2つの span はドルで�
   apiFetch.mockImplementation(async () => ({ ...coach, on_duty: false, premium_price_yen: 6000 }));
   await render();
   const disabled = [...(cta()?.querySelectorAll('[aria-disabled="true"]') ?? [])];
-  expect(disabled.map((el) => [el.tagName, el.textContent])).toEqual([["SPAN", "Standard $6.25"], ["SPAN", "Premium $37.50"]]);
+  expect(disabled.map((el) => [el.tagName, el.textContent])).toEqual([["SPAN", "Standard $6.25 (tax included)"], ["SPAN", "Premium $37.50 (tax included)"]]);
   expect(cta()?.querySelector("a")).toBeNull();
   expect(cta()?.textContent).not.toContain("¥");
 });
@@ -563,19 +563,19 @@ it("W1・W2・W6：特集2人では初期表示が1人目で、スワイプと�
 it("W3：固定 CTA の依頼リンク・価格と受付状態は表示中のコーチに従う", async () => {
   mockTwo(() => ({ ...second }));
   await renderIDs(twoIDs);
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   expect(container.textContent).not.toContain("現在は受付を停止しています");
   await act(async () => dots()[1].click());
   // 2人目は受付停止中。価格は2人目のいま有効な価格（本体 #1052）。
   expect(link("スタンダード")).toBeUndefined();
   expect(cta()?.textContent).toContain("現在は受付を停止しています");
-  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500（税込）");
   mockTwo(() => ({ ...second, on_duty: true }));
   await act(async () => root.unmount());
   root = createRoot(container);
   await renderIDs(twoIDs);
   await swipeTo(1);
-  expect(link("スタンダード ¥1,500")?.getAttribute("href")).toBe(`/coaching/new?coach=${second.id}&pay=card`);
+  expect(link("スタンダード ¥1,500（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${second.id}&pay=card`);
 });
 
 it("W4：特集1人ではスライドもドットも出さない（従来の表示と同じ）", async () => {
@@ -610,7 +610,7 @@ it("本体 #1389 T1：特集2人では前へ／次へボタンを出し、1人�
 it("本体 #1389 T2・T3：次へで2人目に切り替わり（ドット・CTA も連動）、前へで1人目に戻る", async () => {
   mockTwo(() => ({ ...second }));
   await renderIDs(twoIDs);
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   await act(async () => nextArrow()!.click());
   expect(visibleName()).toBe("🇯🇵 テスト次郎");
   expect(currentDot()).toBe(1);
@@ -618,13 +618,13 @@ it("本体 #1389 T2・T3：次へで2人目に切り替わり（ドット・CTA 
   expect(nextArrow()?.disabled).toBe(true);
   // 2人目は受付停止中・¥1,500。固定 CTA は2人目に従う。
   expect(link("スタンダード")).toBeUndefined();
-  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500（税込）");
   await act(async () => prevArrow()!.click());
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(currentDot()).toBe(0);
   expect(prevArrow()?.disabled).toBe(true);
   expect(nextArrow()?.disabled).toBe(false);
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   expect(apiFetch).toHaveBeenCalledTimes(2);
 });
 
@@ -662,7 +662,7 @@ it("W5：2人目が非公開（404）ならスライドから外し、1人だけ
   expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎");
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
 it("1人目が非公開なら、取得できた2人目を先頭にする。通信エラーは従来のエラー表示", async () => {
@@ -839,14 +839,14 @@ it("#1169 W1：2人なら offset 0 の時間帯は元の1人目、offset 1 の�
   await renderIDs(twoIDs);
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(currentDot()).toBe(0);
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   await remount();
   now = offset1;
   await renderIDs(twoIDs);
   expect(slideNames()).toEqual(["🇯🇵 テスト次郎", "🇯🇵 テスト太郎"]);
   expect(visibleName()).toBe("🇯🇵 テスト次郎");
   expect(currentDot()).toBe(0);
-  expect(link("スタンダード ¥1,500")?.getAttribute("href")).toBe(`/coaching/new?coach=${second.id}&pay=card`);
+  expect(link("スタンダード ¥1,500（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${second.id}&pay=card`);
   expect(container.querySelector("#featured-about")?.textContent).toBe("🇯🇵 テスト次郎");
 });
 
@@ -912,7 +912,7 @@ it("#1169 W5：404 で外したあとの表示可能な並びで回す（[A,B,C]
   expect(slideNames()).toEqual(["🇯🇵 テスト三郎", "🇯🇵 テスト太郎"]);
   expect(visibleName()).toBe("🇯🇵 テスト三郎");
   expect(dots()).toHaveLength(2);
-  expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
+  expect(link("スタンダード ¥2,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
 });
 
 it.each([offset0, offset1, offset2])("#1169 W6：1人ならどの時間帯（%i）でも従来表示で、スライド・ドットを出さない", async (time) => {
@@ -921,7 +921,7 @@ it.each([offset0, offset1, offset2])("#1169 W6：1人ならどの時間帯（%i�
   expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎");
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
 it("#1169 W7：ドットは回した並びの順・件数で出て、2つ目のタップで回した並びの2人目に切り替わり CTA も従う", async () => {
@@ -935,7 +935,7 @@ it("#1169 W7：ドットは回した並びの順・件数で出て、2つ目の�
   await act(async () => dots()[1].click());
   expect(currentDot()).toBe(1);
   expect(visibleName()).toBe("🇯🇵 テスト三郎");
-  expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
+  expect(link("スタンダード ¥2,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
 });
 
 // 本体 #1191：記録ピルの表示モード（active_coach のとき記録の代わりに「現役コーチ」タグを出す）。
@@ -1001,7 +1001,7 @@ it("#1183 W2：offset 1（交代だけなら2人目が先頭）でも、本人�
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(container.querySelector("#featured-about")?.textContent).toBe("🇯🇵 テスト太郎");
   expect(currentDot()).toBe(0);
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
 it("#1183 W3：offset 0（交代だけなら1人目が先頭）でも、本人が2人目なら初期表示は本人になる（本人 ID は session からも取る）", async () => {
@@ -1014,7 +1014,7 @@ it("#1183 W3：offset 0（交代だけなら1人目が先頭）でも、本人�
   expect(currentDot()).toBe(0);
   // 2人目は受付停止中なので、固定 CTA も本人の停止表示（価格 ¥1,500 の span）になる。
   expect(cta()?.textContent).toContain("現在は受付を停止しています");
-  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500（税込）");
 });
 
 it("#1183 W4：未ログイン・特集にいないログイン・本人が404で除外された場合は、交代だけの初期表示に戻る", async () => {
@@ -1056,7 +1056,7 @@ it("#1183 W5：認証が確定するまでは特集ページ全体（バナー�
   await renderIDs(twoIDs);
   expect(container.querySelector('[data-testid="featured-slides"]')).not.toBeNull();
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
 it("#1183 W6：確定した後は、認証状態が変わっても・時刻が次の時間帯へ進んでも並びは変わらない", async () => {
@@ -1084,7 +1084,7 @@ it("#1183 W7：本人優先で確定した並びでも、ドット操作で本�
   await act(async () => dots()[1].click());
   expect(currentDot()).toBe(1);
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
 it("#1183 W8：表示可能1人で本人がそのコーチでも従来表示と同一。0人では認証状態によらず「公開されていません」表示", async () => {
@@ -1093,7 +1093,7 @@ it("#1183 W8：表示可能1人で本人がそのコーチでも従来表示と�
   expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
   expect(container.querySelector('[data-testid="featured-dots"]')).toBeNull();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 テスト太郎");
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   await remount();
   // 本人が特集にいるが404（未公開）で0人になる場合も、認証の確定を待たず従来表示にする。
   auth.loading = true;
@@ -1135,11 +1135,10 @@ it("#1238 A2：h1 は無く、名前行は h2（id=featured-about）で section 
   expect(h2?.textContent).not.toContain("コーチについて");
 });
 
-it("#1238 A3：紹介バナー → 見出し文 → プロフィール → 得られるもの → 固定 CTA の並びは変わらない", async () => {
+it("#1238 A3：見出し文 → プロフィール → 得られるもの → 固定 CTA の並びは変わらない（本体 #1601：3,000円以上の受付中コーチがいないので紹介バナーは出ない）", async () => {
   await render();
-  const banner = container.querySelector('a[href="/referral"]');
+  expect(container.querySelector('a[href="/referral"]')).toBeNull();
   const offer = container.querySelector('[data-testid="featured-offer-items"]');
-  expect(before(banner, lead())).toBe(true);
   expect(before(lead(), about())).toBe(true);
   expect(before(about(), offer)).toBe(true);
   expect(before(offer, cta())).toBe(true);
@@ -1864,7 +1863,7 @@ it("#1405 T1：次へのあとスクロール途中の scroll が来ても1人�
   // 2人目は受付停止中・¥1,500。
   expect(link("スタンダード")).toBeUndefined();
   expect(cta()?.textContent).toContain("現在は受付を停止しています");
-  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500（税込）");
 });
 
 it("#1405 T2：2人目で前へのあとスクロール途中の scroll が来ても2人目に戻らず、目標位置で1人目に確定する", async () => {
@@ -1884,7 +1883,7 @@ it("#1405 T2：2人目で前へのあとスクロール途中の scroll が来�
   }
   await scrollAt(0);
   expect(shown()).toEqual(target);
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   expect(cta()?.textContent).not.toContain("現在は受付を停止しています");
 });
 
@@ -1906,7 +1905,7 @@ it("#1405 T3：ドットのタップでも途中で巻き戻らず、目標の�
   // CTA は 1人目 → 2人目 → 1人目 とちょうど2回だけ変わり、途中の一瞬の巻き戻りが無い。
   expect(seen).toHaveLength(3);
   expect(seen[0]).toBe(seen[2]);
-  expect(seen[1]).toContain("スタンダード ¥1,500");
+  expect(seen[1]).toContain("スタンダード ¥1,500（税込）");
 });
 
 it("#1405 T4：矢印・ドットを経ないスワイプは従来どおり、位置が半分を過ぎた時点で表示中のコーチが切り替わる", async () => {
@@ -1918,7 +1917,7 @@ it("#1405 T4：矢印・ドットを経ないスワイプは従来どおり、�
   await scrollAt(181);
   expect(visibleName()).toBe("🇯🇵 テスト次郎");
   expect(currentDot()).toBe(1);
-  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500");
+  expect(cta()?.querySelector('[aria-disabled="true"]')?.textContent).toBe("スタンダード ¥1,500（税込）");
   await scrollAt(179);
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(scrollTo).not.toHaveBeenCalled();
@@ -1971,7 +1970,7 @@ it("#1405 T6：次へを素早く2回押して3人目へ行くとき、途中の
   await scrollAt(720);
   expect(visibleName()).toBe("🇯🇵 テスト三郎");
   expect(currentDot()).toBe(2);
-  expect(link("スタンダード ¥2,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
+  expect(link("スタンダード ¥2,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${third.id}&pay=card`);
 });
 
 it("#1405 中断1：矢印のスクロール中にスワイプ（タッチ）で上書きされたら、実際の位置のコーチに従う", async () => {
@@ -1989,7 +1988,7 @@ it("#1405 中断1：矢印のスクロール中にスワイプ（タッチ）で
   await scrollAt(0);
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(currentDot()).toBe(0);
-  expect(link("スタンダード ¥1,000")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  expect(link("スタンダード ¥1,000（税込）")?.getAttribute("href")).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
 });
 
 it("#1405 中断2：目標に着かずにスクロールが止まったら、止まった位置のコーチに合わせ、表示が目標のまま固まらない", async () => {
@@ -2036,35 +2035,33 @@ const frames = async () => {
   await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
 };
 
-it("#1413 T8・T9：SNS 行は左詰めで、証拠リンクのあるコーチだけ先頭に「公式記録」ピルを出し、href は proof_url（別タブ・noopener）", async () => {
+it("#1413 T8・T9・#1601 T-C1：SNS 行は左詰めで、proof_url のあるコーチだけ先頭に「公式記録（World Athletics）」ラベルを出し、リンクにはしない", async () => {
   withGallery({ proof_url: proofURL });
   await render();
   const row = snsRow();
   expect(cls(row)).toEqual(expect.arrayContaining(["flex", "flex-wrap", "justify-start", "gap-1.5"]));
   expect(cls(row)).not.toContain("justify-center");
-  const pill = row?.firstElementChild as HTMLAnchorElement | null;
-  expect(pill?.getAttribute("data-testid")).toBe("coach-proof-link");
-  expect(pill?.getAttribute("href")).toBe(proofURL);
-  expect(pill?.textContent).toContain("公式記録");
-  expect(pill?.textContent).not.toContain("worldathletics");
-  expect(pill?.getAttribute("target")).toBe("_blank");
-  expect(pill?.getAttribute("rel")).toBe("noopener noreferrer");
+  const pill = row?.firstElementChild as HTMLElement | null;
+  expect(pill?.tagName).toBe("SPAN");
+  expect(pill?.getAttribute("data-testid")).toBe("coach-proof-label");
+  expect(pill?.getAttribute("href")).toBeNull();
+  expect(pill?.textContent).toBe("公式記録（World Athletics）");
+  expect(row?.innerHTML).not.toContain(proofURL);
   // 記録・成績・ひとことの寄せは変えない。
   expectLowerCentered(about());
 });
 
-it("#1413 T9：proof_url の無いコーチには証拠リンクを出さない", async () => {
+it("#1413 T9：proof_url の無いコーチには出典ラベルを出さない", async () => {
   await render();
-  expect(about()?.querySelector('[data-testid="coach-proof-link"]')).toBeNull();
+  expect(about()?.querySelector('[data-testid="coach-proof-label"]')).toBeNull();
   expect(snsRow()?.querySelectorAll("a")).toHaveLength(1);
 });
 
-it("#1413 T16：sns_urls が空で proof_url だけのコーチでも SNS 行を出し、証拠リンクのピルだけが並ぶ", async () => {
+it("#1413 T16・#1601 T-C2：sns_urls が空で proof_url だけのコーチでも SNS 行を出し、出典ラベルだけが並ぶ（リンクなし）", async () => {
   withGallery({ sns_urls: [], proof_url: proofURL });
   await render();
-  const links = [...(snsRow()?.querySelectorAll("a") ?? [])];
-  expect(links).toHaveLength(1);
-  expect(links[0].getAttribute("href")).toBe(proofURL);
+  expect(snsRow()?.querySelectorAll("a")).toHaveLength(0);
+  expect(snsRow()?.querySelector('[data-testid="coach-proof-label"]')?.textContent).toBe("公式記録（World Athletics）");
 });
 
 it("#1576 T2：写真列は SNS 行の直下・ひとことより上で、API が proof_image_url を返しても証拠画像は出ず選択写真のみ最大4枚。「公式記録」ピルは出る", async () => {
@@ -2075,7 +2072,7 @@ it("#1576 T2：写真列は SNS 行の直下・ひとことより上で、API �
   expect(about()?.lastElementChild?.textContent).toBe("一緒に速くなりましょう。");
   expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([photoURL(1), photoURL(2), photoURL(3), photoURL(4)]);
   expect(stripImages()[0].getAttribute("alt")).toBe("テスト太郎の写真1");
-  expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.getAttribute("href")).toBe(proofURL);
+  expect(about()?.querySelector('[data-testid="coach-proof-label"]')?.textContent).toBe("公式記録（World Athletics）");
 });
 
 it("#1598 T1・T2・T3：写真列は横スクロールせず、各写真が等幅で横幅いっぱいに広がる（高さ80px固定・切り抜き）", async () => {
@@ -2503,12 +2500,12 @@ it("#1413：2人のスライドで写真列のあるコーチ・無いコーチ�
   expect(scroller()?.contains(slides()[0].querySelector('[data-testid="coach-photo-strip"]') ?? null)).toBe(true);
 });
 
-it("#1413：英語表示では「公式記録」と alt・ボタン名を英語で出す", async () => {
+it("#1413・#1601 T-C1：英語表示では「公式記録（World Athletics）」と alt・ボタン名を英語で出す", async () => {
   installEnglish(en);
   setActiveLocale("en");
   withGallery({ proof_url: proofURL, proof_image_url: proofImage, profile_photo_urls: [photoURL(1)] });
   await render();
-  expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.textContent).toContain("Official record");
+  expect(about()?.querySelector('[data-testid="coach-proof-label"]')?.textContent).toBe("Official record (World Athletics)");
   expect(stripImages()).toHaveLength(1);
   expect(stripImages()[0].getAttribute("alt")).toContain("Photo 1 of");
 });
@@ -2657,4 +2654,51 @@ describe("本体 #1502 下スワイプで閉じる", () => {
     await act(async () => { vi.advanceTimersByTime(260); });
     expect(lightbox()).toBeNull();
   });
+});
+
+// 本体 #1601 T-A4〜T-A6：特集ページの紹介バナーは、受付中かつ標準／プレミアムのどちらかが3,000円以上のコーチがいるときだけ出す。
+const referralBanner = () => container.querySelector('a[href="/referral"]');
+it("#1601 T-A4：受付中で標準3,000円ちょうどのコーチがいれば、条件行つき紹介バナーを出す", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 3000 }));
+  await render();
+  expect(referralBanner()?.textContent).toContain("2人に紹介すると2,000円分無料！");
+  expect(referralBanner()?.textContent).toContain("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ");
+  expect(before(referralBanner(), lead())).toBe(true);
+});
+
+it("#1601 T-A4：受付中でプレミアムだけ3,000円以上でも紹介バナーを出す", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 1000, premium_price_yen: 3000 }));
+  await render();
+  expect(referralBanner()).not.toBeNull();
+});
+
+it("#1601 T-A5：3,000円以上でも受付停止中だけなら紹介バナーを出さない", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, on_duty: false, review_price_yen: 8000, premium_price_yen: 8000 }));
+  await render();
+  expect(referralBanner()).toBeNull();
+});
+
+it("#1601 T-A5：価格未設定・null のコーチだけでは紹介バナーを出さない", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: undefined, premium_price_yen: null }));
+  await render();
+  expect(referralBanner()).toBeNull();
+});
+
+it("#1601 T-A6：取得エラー・0人のとき紹介バナーを出さない", async () => {
+  apiFetch.mockImplementation(async () => { throw new Error("network"); });
+  await render();
+  expect(referralBanner()).toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  const { ApiRequestError } = await import("@/lib/api");
+  apiFetch.mockImplementation(async () => { throw new ApiRequestError(404, { error: { code: "coach_not_public", message: "x" } }); });
+  await render();
+  expect(referralBanner()).toBeNull();
+});
+
+it("#1601 T-A6：複数コーチのうち表示中でない1人だけが該当しても紹介バナーを出す", async () => {
+  mockTwo(() => ({ ...second, on_duty: true, review_price_yen: 3000 }));
+  await renderIDs(twoIDs);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  expect(referralBanner()).not.toBeNull();
 });

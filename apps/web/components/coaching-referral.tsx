@@ -82,6 +82,8 @@ const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
 // 紹介の訴求文面（本体 #1031）。特典は ¥2,000 クーポン（#1453）。
 const referralHeadline = () => L("2人に紹介すると2,000円分無料！");
 const referralBody = () => L("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥2,000クーポンがプレゼントされます。");
+// 本体 #1601：見出しに隣接させる短い条件行（バナーと同じ文言）。full / compact・付与前後を問わず出す。
+const referralConditions = () => L("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ");
 // クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
 const couponTerms = () => L("¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
 
@@ -100,6 +102,7 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
   return <section className={compact ? "app-card space-y-1 rounded-xl p-3" : "app-card space-y-2 rounded-xl p-4"}>
     <h2 className={compact ? "text-sm font-semibold" : "font-semibold"}>{referralHeadline()}</h2>
     {compact ? null : <p className="text-sm">{referralBody()}</p>}
+    <p className="text-xs">{legacyTicket ? L("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません") : referralConditions()}</p>
     <div className="flex items-center gap-3">
       <p className="text-sm">{L("あなたの紹介ID")} <strong className={active ? "font-mono tracking-wider" : "font-mono tracking-wider text-slate-500 line-through decoration-red-500 decoration-2"}>{code}</strong></p>
       {active ? <Button type="button" variant="secondary" onClick={async () => {

@@ -98,13 +98,20 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
 
   const result = determined && determined.source === fetched ? determined.result : undefined;
 
+  // 本体 #1601：紹介バナーは、クーポンを使える申込みが実際に存在するときだけ出す。
+  // 受付中（on_duty）で、標準・プレミアムのどちらかが3,000円以上のコーチが1人以上いる場合に限る。
+  // 取得エラー・0人・価格未設定（null・古いAPI）のコーチだけのときは出さない。判定は表示中のスライドによらない。
+  const showReferralBanner = result !== undefined && !("error" in result) && result.coaches.some((coach) =>
+    coach.on_duty && ((typeof coach.review_price_yen === "number" && coach.review_price_yen >= 3000)
+      || (typeof coach.premium_price_yen === "number" && coach.premium_price_yen >= 3000)));
+
   // 初回読み込み中（取得中・認証の確定待ち）は、通常一覧と同じくストップウォッチだけにする。バナーや見出し文も出さない。
   if (!result) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
     // 上の隙間は main の py-6（24px）から -mt-2 で 8px 詰め、バナーから下全部を上げる（2026-12-10 運営者指示）（本体 #1506）。
     <div className="mx-auto -mt-2 max-w-md space-y-6 pb-32">
-      <ReferralBanner />
+      {showReferralBanner ? <ReferralBanner /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
         <p data-testid="featured-lead" className="min-w-0 text-xl font-bold">
@@ -160,11 +167,11 @@ function FeaturedContent({ result }: { result: Loaded }) {
 
   // 固定 CTA の価格は、表示中の特集コーチのいま有効な価格（API の応答。本体 #1052／#1054）。古い API でスタンダード価格が無いときは価格を出さない。
   const standardLabel = typeof coach.review_price_yen === "number"
-    ? L("スタンダード ¥{v0}", { v0: displayPriceAmount(coach.review_price_yen) })
+    ? L("スタンダード ¥{v0}（税込）", { v0: displayPriceAmount(coach.review_price_yen) })
     : L("スタンダード");
   // プレミアム価格がないコーチ（null・古い API で無い）はプレミアムボタンを出さず、スタンダードだけを全幅にする（本体 #1054）。
   const premiumLabel = typeof coach.premium_price_yen === "number"
-    ? L("プレミアム ¥{v0}", { v0: displayPriceAmount(coach.premium_price_yen) })
+    ? L("プレミアム ¥{v0}（税込）", { v0: displayPriceAmount(coach.premium_price_yen) })
     : null;
   const ctas = [
     { label: standardLabel, href: `/coaching/new?coach=${encodeURIComponent(coach.id)}&pay=card`, premium: false },
@@ -316,8 +323,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           {achievements.map((line, index) => <li key={index} className="border-l-2 border-blue-400/60 pl-2 break-words text-slate-100">{line}</li>)}
         </ul>
       ) : null}
-      {/* SNS 行は左詰め（本体 #1413）。先頭に運営が設定した証拠リンク（「公式記録」ピル）を出す。
-          証拠リンクだけのコーチ（sns_urls が空）でも行を出す。 */}
+      {/* SNS 行は左詰め（本体 #1413）。先頭に運営が設定した出典ラベル（「公式記録（World Athletics）」ピル、本体 #1601）を出す。
+          出典ラベルだけのコーチ（sns_urls が空）でも行を出す。 */}
       {(coach.sns_urls ?? []).length || coach.proof_url ? (
         <div data-testid="coach-sns-row" className="flex flex-wrap justify-start gap-1.5">
           {coach.proof_url ? <CoachProofEntry href={coach.proof_url} /> : null}
