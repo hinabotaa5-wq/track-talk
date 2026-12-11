@@ -28,3 +28,26 @@ jobs:
           fi
           curl -fsS -X POST -d '{}' "${{ secrets.NETLIFY_BUILD_HOOK }}?trigger_title=github-actions"
           echo "Netlify のビルドを始めました"
+      # 公開サイトが応答していることの確認。Auto Publishing がロックされている間は新しいデプロイの Published 切替の証明にはならないため、Netlify 画面での手動 Publish と Published コミットの確認は従来どおり必要。
+      - name: Health check
+        run: |
+          for attempt in $(seq 1 6); do
+            failed=""
+            for url in "https://track-talk.netlify.app/" "https://track-talk.netlify.app/coaching"; do
+              code=$(curl -sS -L -o /dev/null --max-time 10 -w '%{http_code}' "$url") || code="000"
+              if [ "$code" != "200" ]; then
+                echo "Health check failed: $url (status: $code)"
+                failed="$url"
+              fi
+            done
+            if [ -z "$failed" ]; then
+              echo "Health check passed: https://track-talk.netlify.app/ and /coaching returned 200"
+              exit 0
+            fi
+            echo "Health check attempt $attempt/6 failed"
+            if [ "$attempt" -lt 6 ]; then
+              sleep 10
+            fi
+          done
+          echo "::error::Health check failed: $failed did not return 200 after 6 attempts"
+          exit 1

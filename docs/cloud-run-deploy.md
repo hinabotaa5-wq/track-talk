@@ -80,6 +80,11 @@ gcloud run services describe track-talk-api --region asia-northeast1 \
 - **予算を変える**: コンソールの「お支払い → 予算とアラート」で `track-talk` を編集する
 - **ロールバック**: コンソールの Cloud Run → `track-talk-api` → リビジョンで、前のリビジョンにトラフィックを戻す
 
+### デプロイ後の自動確認
+
+- **Deploy API**: 末尾の Health check ステップが本番 API の `/health` を確認します。200 かつ `{"status":"ok"}` が返らなければ（間隔を空けて最大10回試行）、run は失敗します。失敗したら Cloud Run のリビジョンとログを確認し、必要なら前のリビジョンへトラフィックを戻してください（上記ロールバック）。
+- **Deploy Web**: 末尾の Health check ステップが公開 URL（`https://track-talk.netlify.app/` と `/coaching`）の 200 を確認します（最大6回試行）。失敗すると run は失敗します。ただしこれは公開サイトが応答していることの確認で、新しいデプロイが Published になったことの証明ではありません。Auto Publishing がロックされている間は、Netlify 画面での手動 Publish と Published コミットの確認が従来どおり必要です。失敗したら Netlify の Deploys 画面でビルド結果と Published コミットを確認してください。
+
 ### Web（Netlify）のロールバック
 
 画面（Web）は Netlify のプロジェクト `track-talk` で公開します。公開中のデプロイは、Netlify の Deploys 画面の上部に「Published / main / <コミット>」と出ます（2026-12-08 の確認時点では `0b1e21b`）。
