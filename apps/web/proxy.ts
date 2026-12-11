@@ -71,6 +71,9 @@ const serverLoginGatePattern =
   /^\/(?:upload|me|posts\/(?:new|video|url|youtube|instagram|practice|recruit))(?:\/|$)|^\/posts\/[^/]+\/edit\/?$/;
 
 export function serverLoginGate(pathname: string): boolean {
+  // /me/install は未登録の人へ DM で送るホーム画面追加の説明ページで、個人情報を使わないため
+  // 完全一致だけ例外にする。配下パスや前方一致の紛れ（/me/install/child・/me/installx）は対象のまま。
+  if (pathname === "/me/install" || pathname === "/me/install/") return false;
   return serverLoginGatePattern.test(pathname);
 }
 

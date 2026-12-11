@@ -117,7 +117,10 @@ export function isCoachChildPage(pathname: string) {
   return coachChildPaths.has(path) || /^\/coach\/requests\/[^/]+$/.test(path);
 }
 
-export function headerBackFallback(pathname: string) {
+export function headerBackFallback(pathname: string, signedIn = true) {
+  // /me/install は未ログインでも開ける説明ページ。DM から直接着地した未ログインの人は
+  // /me（ログイン画面行き）ではなくコーチタブへ戻す。
+  if (pathname === "/me/install") return signedIn ? "/me" : "/coaching";
   if (pathname === "/admin") return "/me";
   if (pathname.startsWith("/admin/")) return "/admin";
   if (/^\/coaching\/personal\/plans\/[^/]+$/.test(pathname) || pathname.startsWith("/coaches/")) return "/coaching";

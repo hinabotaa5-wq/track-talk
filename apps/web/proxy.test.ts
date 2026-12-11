@@ -122,12 +122,43 @@ describe("proxy session cookies", () => {
     });
 
     it("サーバー側のログイン誘導は #1447 までの範囲だけ", () => {
-      for (const path of ["/me", "/me/coaching", "/upload", "/posts/new", "/posts/recruit/x", "/posts/abc/edit"]) {
-        expect(serverLoginGate(path)).toBe(true);
+      for (const path of ["/me", "/me/", "/me/coaching", "/me/profile", "/me/install/child", "/me/installx", "/me/install-foo", "/upload", "/posts/new", "/posts/recruit/x", "/posts/abc/edit"]) {
+        expect(serverLoginGate(path), path).toBe(true);
       }
-      for (const path of ["/admin", "/coach", "/coach/apply", "/coaching/personal/x", "/player", "/consent", "/posts/abc", "/memo"]) {
-        expect(serverLoginGate(path)).toBe(false);
+      for (const path of ["/admin", "/coach", "/coach/apply", "/coaching/personal/x", "/player", "/consent", "/posts/abc", "/memo", "/me/install", "/me/install/"]) {
+        expect(serverLoginGate(path), path).toBe(false);
       }
+    });
+
+    it("未ログインでも /me/install はログインへ送らず、nonce 付き CSP を返す（クエリ付きも）", async () => {
+      getClaims.mockResolvedValue({ data: { claims: null } });
+      for (const path of ["/me/install", "/me/install?from=dm"]) {
+        const response = await proxy(new NextRequest(`https://tracktalk.example${path}`));
+        expect(response.headers.get("location"), path).toBeNull();
+        const script = scriptSrc(response.headers.get("content-security-policy")!);
+        expect(script).toMatch(/'nonce-[^']+'/);
+        expect(script).not.toContain("'unsafe-inline'");
+      }
+    });
+
+    it("未ログインの /me/profile は従来どおりログインへ送る", async () => {
+      getClaims.mockResolvedValue({ data: { claims: null } });
+      const response = await proxy(new NextRequest("https://tracktalk.example/me/profile"));
+      expect(response.headers.get("location")).toBe("https://tracktalk.example/login?next=%2Fme%2Fprofile");
+    });
+
+    it("ログイン済みの /me/install はリダイレクトされず、nonce 付き CSP を返す", async () => {
+      getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+      const response = await proxy(new NextRequest("https://tracktalk.example/me/install"));
+      expect(response.headers.get("location")).toBeNull();
+      expect(scriptSrc(response.headers.get("content-security-policy")!)).toMatch(/'nonce-[^']+'/);
+    });
+
+    it("Supabase の設定が無くても未ログインの /me/install はログインへ送らない", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+      const response = await proxy(new NextRequest("https://tracktalk.example/me/install"));
+      expect(response.headers.get("location")).toBeNull();
     });
 
     it("nonce はリクエストごとに変わる", async () => {
