@@ -97,7 +97,7 @@ function baseRequest(override: RequestFixture = {}) {
     request.coach = override.coach
       ? {
         id: override.coach.id,
-        nickname: "テストコーチ",
+        name: "テストコーチ",
         tier: "coach",
         events: ["100m"],
         best_record: "10秒台",
@@ -403,7 +403,7 @@ const returnedResponse = () => ({
 });
 
 const returnedCoach = () => ({
-  nickname: "デモコーチ",
+  name: "デモコーチ",
   photo_url: "",
   tier: "coach",
   events: ["100m"],

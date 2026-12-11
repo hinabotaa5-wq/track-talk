@@ -164,19 +164,18 @@ FROM coach_earnings e WHERE e.coach_id=$1 AND NOT EXISTS(SELECT 1 FROM captured_
 
 -- name: AdminListPayoutCoaches :many
 -- 運営の送金の画面に出す、承認済みのコーチ。
-SELECT cp.profile_id, p.nickname, cp.tier, (cp.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
+SELECT cp.profile_id, NULLIF(cp.name, '')::text AS name, cp.tier, (cp.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
        cp.payouts_enabled,
        COALESCE((SELECT sum(e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)) FROM coach_earnings e WHERE e.coach_id = cp.profile_id AND e.payout_id IS NULL AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)), 0)::int AS unpaid_yen
 FROM coach_profiles cp
-JOIN profiles p ON p.id = cp.profile_id
 WHERE cp.status = 'approved'
 ORDER BY unpaid_yen DESC, cp.reviewed_at
 LIMIT 200;
 
 -- name: AdminListCoachPayouts :many
-SELECT cpo.*, p.nickname
+SELECT cpo.*, NULLIF(cp.name, '')::text AS name
 FROM coach_payouts cpo
-LEFT JOIN profiles p ON p.id = cpo.coach_id
+LEFT JOIN coach_profiles cp ON cp.profile_id = cpo.coach_id
 ORDER BY cpo.created_at DESC
 LIMIT 100;
 

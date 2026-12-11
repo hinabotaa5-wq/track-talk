@@ -15,8 +15,8 @@ function application(coachName: string): AdminCoachPriceApplication {
   return {
     id: `app-${coachName}`, coach_id: "coach-1", coach_name: coachName, coach_status: "approved", coach_country_code: "JP",
     plan: "standard", price_yen: 2000, current_price_yen: 1000, source: "price", status: "pending",
-    created_at: "2026-11-26T00:00:00Z", updated_at: "2026-11-26T00:00:00Z", approved_at: null, approved_by_nickname: null, applied_at: null,
-    rejected_at: null, rejected_by_nickname: null, rejection_reason: null,
+    created_at: "2026-11-26T00:00:00Z", updated_at: "2026-11-26T00:00:00Z", approved_at: null, approved_by_id: null, applied_at: null,
+    rejected_at: null, rejected_by_id: null, rejection_reason: null,
   };
 }
 const respond = (apps: AdminCoachPriceApplication[]) => (path: string) =>
@@ -120,7 +120,7 @@ it("理由を入れて却下を確定すると API を呼び、一覧を取り�
   await act(async () => buttonByText(li, "却下する")!.click());
   await typeReason(li.querySelector("textarea")!, "相場から大きく外れています");
   const rejected: AdminCoachPriceApplication = {
-    ...application("コーチ甲"), status: "rejected", rejected_at: "2026-12-10T03:00:00Z", rejected_by_nickname: "運営さん", rejection_reason: "相場から大きく外れています",
+    ...application("コーチ甲"), status: "rejected", rejected_at: "2026-12-10T03:00:00Z", rejected_by_id: "admin-1", rejection_reason: "相場から大きく外れています",
   };
   api.mockImplementation((path: string) => Promise.resolve(path.includes("/reject") ? { application: rejected } : path.includes("coach-prices") ? { applications: [rejected] } : { applications: [] }));
   await act(async () => buttonByText(li, "却下を確定する")!.click());
@@ -128,7 +128,7 @@ it("理由を入れて却下を確定すると API を呼び、一覧を取り�
   expect(api).toHaveBeenCalledWith("/v1/admin/coaching/coach-prices/app-コーチ甲/reject", { method: "POST", token: "tok-a", body: JSON.stringify({ reason: "相場から大きく外れています" }) });
   const row = container.querySelector("li")!;
   expect(row.textContent).toContain("却下");
-  expect(row.textContent).toContain("運営さん");
+  expect(row.textContent).toContain("admin-1");
   expect(row.textContent).toContain("理由：相場から大きく外れています");
   expect(row.querySelector("button")).toBeNull();
   expect(row.querySelector("textarea")).toBeNull();
@@ -157,7 +157,7 @@ it("却下の送信中は承認・却下のボタンを押せず、二重に送�
 });
 
 it("理由なしの却下の行は理由を出さない（本体 #1551 T10）", async () => {
-  api.mockImplementation(respond([{ ...application("コーチ甲"), status: "rejected", rejected_at: "2026-12-10T03:00:00Z", rejected_by_nickname: null }]));
+  api.mockImplementation(respond([{ ...application("コーチ甲"), status: "rejected", rejected_at: "2026-12-10T03:00:00Z", rejected_by_id: null }]));
   await render();
   const row = container.querySelector("li")!;
   expect(row.textContent).toContain("却下");

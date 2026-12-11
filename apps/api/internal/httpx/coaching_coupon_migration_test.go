@@ -60,7 +60,7 @@ func TestReferralCoupon2000MigrationRoundTrip(t *testing.T) {
 		return out
 	}
 	owner := uuid.New()
-	exec(`INSERT INTO profiles (id, nickname) VALUES ($1, 'p')`, owner)
+	exec(`INSERT INTO profiles (id) VALUES ($1)`, owner)
 	newCoupon := func(amount int, status, extra string) uuid.UUID {
 		t.Helper()
 		id := uuid.New()

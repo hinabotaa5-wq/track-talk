@@ -188,7 +188,7 @@ func TestDemoVideoNoteMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("after up %d", n)
 	}
 	requester, coach, request := uuid.New(), uuid.New(), uuid.New()
-	if _, err := tx.Exec(ctx, `INSERT INTO profiles (id, nickname) VALUES ($1, 'p'), ($2, 'c')`, requester, coach); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO profiles (id) VALUES ($1), ($2)`, requester, coach); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, returned_at)

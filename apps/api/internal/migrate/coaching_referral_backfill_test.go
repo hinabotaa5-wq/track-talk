@@ -76,10 +76,10 @@ func TestCoachingReferralBackfillReviewOnlyPayer(t *testing.T) {
 	// A: 確定済み¥500レビューだけ（パック購入なし）。B: 未確定（authorized）の¥500。
 	// C: 確定済みだが金額が¥500ではない。B と C にはコードが出てはならない。
 	_, err = conn.Exec(ctx, `
- INSERT INTO profiles(id,nickname) VALUES
- ('00000000-0000-0000-0000-000000000011','レビューのみ'),
- ('00000000-0000-0000-0000-000000000012','未確定レビュー'),
- ('00000000-0000-0000-0000-000000000013','金額違いレビュー');
+ INSERT INTO profiles(id) VALUES
+ ('00000000-0000-0000-0000-000000000011'),
+ ('00000000-0000-0000-0000-000000000012'),
+ ('00000000-0000-0000-0000-000000000013');
  INSERT INTO review_payments(id,request_id,payer_id,method,amount_yen,checkout_session_id,checkout_url,session_expires_at,payment_intent_id,status,authorized_at,captured_at)
  VALUES ('00000000-0000-0000-0000-000000000021',NULL,'00000000-0000-0000-0000-000000000011','card',500,'cs_backfill_a','https://example.test',now(),'pi_backfill_a','captured',now(),now()),
  ('00000000-0000-0000-0000-000000000022',NULL,'00000000-0000-0000-0000-000000000012','card',500,'cs_backfill_b','https://example.test',now(),'pi_backfill_b','authorized',now(),NULL),

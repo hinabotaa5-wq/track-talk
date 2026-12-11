@@ -173,6 +173,11 @@ func TestCoachingAdminReview(t *testing.T) {
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "ひみつ") || !strings.Contains(rec.Body.String(), `"report_count":0`) {
 		t.Fatalf("admin list %d %s", rec.Code, rec.Body.String())
 	}
+	// 本体 #1577 T11：運営の一覧は選手をユーザーID、コーチをコーチ名で識別する。
+	if !strings.Contains(rec.Body.String(), `"requester_id":`) || !strings.Contains(rec.Body.String(), `"coach_name":`) ||
+		strings.Contains(rec.Body.String(), "nickname") {
+		t.Fatalf("admin list identifiers %s", rec.Body.String())
+	}
 	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/contracts", tu, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("non-admin list %d", rec.Code)
 	}
@@ -191,6 +196,9 @@ func TestCoachingAdminReview(t *testing.T) {
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "ひみつ") || !strings.Contains(rec.Body.String(), `"coaching_contract_id":"`+id+`"`) {
 		t.Fatalf("admin reports %d %s", rec.Code, rec.Body.String())
 	}
+	if !strings.Contains(rec.Body.String(), `"reporter_id":`) || strings.Contains(rec.Body.String(), "nickname") {
+		t.Fatalf("admin reports reporter %s", rec.Body.String())
+	}
 
 	// 別の契約の通報では開けない。
 	_, _, other := activeContract(t, h)
@@ -200,6 +208,10 @@ func TestCoachingAdminReview(t *testing.T) {
 	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/contracts/"+id+"?report="+reportID, ta, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "ひみつ") || !strings.Contains(rec.Body.String(), `"access_logs":[{`) {
 		t.Fatalf("open %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"requester_id":`) || !strings.Contains(rec.Body.String(), `"admin_id":`) ||
+		strings.Contains(rec.Body.String(), "nickname") {
+		t.Fatalf("open identifiers %s", rec.Body.String())
 	}
 	var logs int
 	queryRowArgs(t, `SELECT count(*)::int FROM coaching_access_logs WHERE contract_id = $1`, []any{id}, &logs)

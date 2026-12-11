@@ -199,13 +199,13 @@ func TestCoachMatchesEmail(t *testing.T) {
 		t.Fatalf("apply exit %d: %s", code, buf.String())
 	}
 	approved, pending, deleted, plain := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	for i, c := range []struct {
+	for _, c := range []struct {
 		id     uuid.UUID
 		status string
 		email  string
 		gone   bool
 	}{{approved, "approved", "ops+synthetic-a@example.test", false}, {pending, "pending", "ops+synthetic-b@example.test", false}, {deleted, "approved", "ops+synthetic-c@example.test", true}, {plain, "approved", "plain.coach@example.test", false}} {
-		if _, err := conn.Exec(ctx, `INSERT INTO profiles (id, nickname) VALUES ($1, $2)`, c.id, "合成"+string(rune('A'+i))); err != nil {
+		if _, err := conn.Exec(ctx, `INSERT INTO profiles (id) VALUES ($1)`, c.id); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := conn.Exec(ctx, `INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, status, reviewed_at)

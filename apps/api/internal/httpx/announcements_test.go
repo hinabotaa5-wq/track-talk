@@ -139,6 +139,10 @@ func TestAnnouncementReachesEveryoneOnce(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Announcements) != 1 || list.Announcements[0].ID != id || list.Announcements[0].InAppCount != 3 || list.Announcements[0].PushRecipients != 1 {
 		t.Fatalf("list %d %s", rec.Code, rec.Body.String())
 	}
+	// 本体 #1577 T11：送信者は sender_id で識別し、表示名のフィールドは無い。
+	if !strings.Contains(rec.Body.String(), `"sender_id":`) || strings.Contains(rec.Body.String(), "sender_name") {
+		t.Fatalf("list sender %s", rec.Body.String())
+	}
 
 	// 取り消すと、ベルから消える。二度は取り消せない。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements/"+id+"/cancel", a, nil); rec.Code != http.StatusForbidden {

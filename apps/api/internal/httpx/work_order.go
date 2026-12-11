@@ -96,7 +96,7 @@ func jstEnglishDateTime(t time.Time) string {
 	return t.In(jst.Zone).Format("2006-01-02 15:04 JST")
 }
 
-// overseasCoachForWorkOrder は既存の coach_profiles / profiles から国と氏名を読む。
+// overseasCoachForWorkOrder は既存の coach_profiles から国と氏名を読む。名前が空なら空のまま返し、表示側の既定（Coach）に任せる。
 // 読み取り失敗時は国内扱いを返し、個別の委託処理は止めない。
 func overseasCoachForWorkOrder(ctx context.Context, q *db.Queries, coachID uuid.UUID) (countryCode, coachName string, found bool) {
 	cp, err := q.GetCoachProfile(ctx, coachID)
@@ -105,12 +105,6 @@ func overseasCoachForWorkOrder(ctx context.Context, q *db.Queries, coachID uuid.
 	}
 	countryCode = cp.CountryCode
 	coachName = cp.Name
-	if coachName == "" {
-		p, err := q.GetProfileByID(ctx, coachID)
-		if err == nil && p.Nickname != nil {
-			coachName = *p.Nickname
-		}
-	}
 	return countryCode, coachName, true
 }
 

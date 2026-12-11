@@ -1124,15 +1124,15 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 
 func (s *Server) publicCoachJSON(c db.ListPublicCoachesRow, plans []map[string]any, consult map[string]any, translations map[uuid.UUID]db.CoachProfileTranslation) map[string]any {
 	// translations は hash 一致分だけ入る。無い・古い場合は null（キーは常に出す、#824）。
-	var nicknameEn, hitokotoEn, achievementsEn, bestRecordEn any
+	var nameEn, hitokotoEn, achievementsEn, bestRecordEn any
 	if tr, ok := translations[c.ProfileID]; ok {
-		nicknameEn, hitokotoEn, achievementsEn, bestRecordEn = tr.NicknameEn, tr.HitokotoEn, tr.AchievementsEn, tr.BestRecordEn
+		nameEn, hitokotoEn, achievementsEn, bestRecordEn = tr.NameEn, tr.HitokotoEn, tr.AchievementsEn, tr.BestRecordEn
 	}
 	return map[string]any{
 		"support_consult": consult,
 		"id":              c.ProfileID,
-		"nickname":        c.Nickname,
-		"nickname_en":     nicknameEn,
+		"name":            c.Name,
+		"name_en":         nameEn,
 		"hitokoto_en":     hitokotoEn,
 		"achievements_en": achievementsEn,
 		"best_record_en":  bestRecordEn,

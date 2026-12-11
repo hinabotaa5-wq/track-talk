@@ -44,7 +44,7 @@ SELECT
     c.status,
     c.applied_at,
     c.reviewed_at,
-    COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS nickname,
+    COALESCE(c.name, '')::text AS name,
     c.photo_public_id,
     -- 証拠リンク・証拠画像（本体 #1413）。運営が管理画面で現在の値を見るために返す。
     c.proof_url,
@@ -57,7 +57,6 @@ SELECT
     r.rating_count,
     r.rating_average
 FROM coach_profiles c
-JOIN profiles p ON p.id = c.profile_id
 CROSS JOIN LATERAL (
     -- 打診の順番から外す判定に使う★（運営が戻したあとのものだけ）。
     SELECT count(rt.stars)::int AS rating_count, coalesce(avg(rt.stars), 0)::float8 AS rating_average
@@ -138,7 +137,7 @@ VALUES (sqlc.arg(coach_id), sqlc.arg(ended_by));
 -- 翻訳などの内部処理は false を渡して従来どおり承認済み全員を対象にする。
 SELECT
     c.profile_id,
-    COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS nickname,
+    COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name,
     c.photo_public_id,
     c.tier,
     c.events,
@@ -163,7 +162,6 @@ SELECT
     c.proof_image_public_id,
     c.profile_photo_public_ids
 FROM coach_profiles c
-JOIN profiles p ON p.id = c.profile_id
 CROSS JOIN LATERAL (
     -- 添削の★とパーソナル指導の★を合わせて数える。打診の順番から外す判定(SelectReviewCoach など)は添削の★だけを使う。
     SELECT count(x.stars)::int AS rating_count, coalesce(avg(x.stars), 0)::float8 AS rating_average
@@ -373,11 +371,11 @@ SELECT * FROM coach_profile_translations
 WHERE coach_id = ANY($1::uuid[]);
 
 -- name: UpsertCoachProfileTranslation :one
-INSERT INTO coach_profile_translations (coach_id, source_hash, nickname_en, hitokoto_en, achievements_en, best_record_en)
+INSERT INTO coach_profile_translations (coach_id, source_hash, name_en, hitokoto_en, achievements_en, best_record_en)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (coach_id) DO UPDATE
 SET source_hash = EXCLUDED.source_hash,
-    nickname_en = EXCLUDED.nickname_en,
+    name_en = EXCLUDED.name_en,
     hitokoto_en = EXCLUDED.hitokoto_en,
     achievements_en = EXCLUDED.achievements_en,
     best_record_en = EXCLUDED.best_record_en,

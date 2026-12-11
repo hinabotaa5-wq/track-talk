@@ -16,9 +16,8 @@ SELECT count(*) FROM inquiries WHERE user_id = $1;
 
 -- name: ListAdminInquiries :many
 SELECT i.id, i.category, i.subject, i.body, i.source, i.contact_email, i.created_at,
-    i.responded_at, i.response_body, i.responder_id, p.nickname AS user_nickname
+    i.responded_at, i.response_body, i.responder_id, i.user_id
 FROM inquiries i
-JOIN profiles p ON p.id = i.user_id
 WHERE i.source = $1
 ORDER BY i.created_at DESC
 LIMIT $2 OFFSET $3;

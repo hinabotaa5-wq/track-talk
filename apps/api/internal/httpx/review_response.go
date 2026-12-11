@@ -580,7 +580,7 @@ func (s *Server) reviewCoachJSON(ctx context.Context, out map[string]any, rr db.
 	}
 	return map[string]any{
 		"id":           *rr.CoachID,
-		"nickname":     c.Nickname,
+		"name":         c.Name,
 		"photo_url":    s.coachPhotoURL(c.PhotoPublicID),
 		"tier":         c.Tier,
 		"events":       c.Events,

@@ -31,7 +31,7 @@ func foreignOnDutyCoach(t *testing.T, h http.Handler, tadmin, country string) (u
 
 func withForeignConsent(body map[string]any) map[string]any {
 	body["foreign_coach_consent"] = true
-	body["foreign_coach_consent_version"] = "foreign-coach-2026-12"
+	body["foreign_coach_consent_version"] = "foreign-coach-2026-12b"
 	return body
 }
 
@@ -93,7 +93,7 @@ func TestForeignProvisionStandardConsent(t *testing.T) {
 		},
 		func(b map[string]any) {
 			b["foreign_coach_consent"] = false
-			b["foreign_coach_consent_version"] = "foreign-coach-2026-12"
+			b["foreign_coach_consent_version"] = "foreign-coach-2026-12b"
 		},
 	} {
 		b := standardBodyFor(t, h, athlete, coachID)
@@ -126,7 +126,7 @@ func TestForeignProvisionStandardConsent(t *testing.T) {
 	wantItems := []string{"video", "event", "question_or_focus", "pb", "goal_time", "wind_speed",
 		"body_condition", "focus_note", "subject_description", "translation_via_anthropic"}
 	if r.UserID != athleteID.String() || r.CoachID != coachID.String() || r.Country != "US" ||
-		r.RefType != "review" || r.ConsentVer != "foreign-coach-2026-12" || r.ConsentLabel == "" ||
+		r.RefType != "review" || r.ConsentVer != "foreign-coach-2026-12b" || r.ConsentLabel == "" ||
 		r.ConsentedBy != athleteID.String() || !slices.Equal(r.DataItems, wantItems) {
 		t.Fatalf("record %+v", r)
 	}
@@ -440,7 +440,7 @@ func TestForeignProvisionTouchOnSupplementAndClarify(t *testing.T) {
 	}
 }
 
-// T11：パーソナル指導の契約作成で同意必須・記録が提供済みで作られ、nickname を含む。
+// T11：パーソナル指導の契約作成で同意必須・記録が提供済みで作られ、選手の識別名は含まない（本体 #1577）。
 // 選手発チャットで last_provided_at が進む。
 func TestForeignProvisionContractConsent(t *testing.T) {
 	fakeCoachingCloudinary(t)
@@ -460,7 +460,7 @@ func TestForeignProvisionContractConsent(t *testing.T) {
 	ct := decodeContract(t, rec.Body.Bytes())
 	recs := foreignRecordsFor(t, ct.ID)
 	if len(recs) != 1 || recs[0].RefType != "contract" || recs[0].ProvidedAt == nil ||
-		!slices.Contains(recs[0].DataItems, "nickname") || !slices.Contains(recs[0].DataItems, "chat_messages") {
+		slices.Contains(recs[0].DataItems, "nickname") || !slices.Contains(recs[0].DataItems, "chat_messages") {
 		t.Fatalf("contract record %+v", recs)
 	}
 
@@ -571,7 +571,7 @@ func TestForeignProvisionCleanupRetention(t *testing.T) {
 		execSQLArgs(t, `INSERT INTO foreign_provision_records
 			(id, user_id, coach_id, coach_display_name, coach_country_code, ref_type, ref_id,
 			 consent_version, consent_label, data_items, consented_by, consented_at, provided_at, last_provided_at)
-			VALUES ($1,$2,$3,'Coach','US','review',$4,'foreign-coach-2026-12','label',ARRAY['video'],$2,
+			VALUES ($1,$2,$3,'Coach','US','review',$4,'foreign-coach-2026-12b','label',ARRAY['video'],$2,
 				`+consented+`,`+lastProvided+`,`+lastProvided+`)`, uuid.New(), user, coach, ref)
 	}
 	expiredProvided, exactProvided, freshProvided := uuid.New(), uuid.New(), uuid.New()

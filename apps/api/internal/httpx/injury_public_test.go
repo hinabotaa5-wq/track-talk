@@ -112,7 +112,7 @@ func TestInjuryPublicGroupShowsAggregatesFromFivePeople(t *testing.T) {
 		t.Fatalf("recovery %+v", g.Recovery)
 	}
 
-	// 公開してよいと選んだ一言だけが出て、ニックネームは出ない。
+	// 公開してよいと選んだ一言だけが出て、識別名は出ない。
 	if len(g.Notes) != 1 || g.Notes[0]["note"] != "焦らずに週3から" || g.Notes[0]["stage_label"] != "ジョグ再開" || g.Notes[0]["event_label"] != "100m" {
 		t.Fatalf("notes %+v", g.Notes)
 	}

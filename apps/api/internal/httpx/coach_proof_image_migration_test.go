@@ -49,7 +49,7 @@ func TestClearCoachProofImageMigrationRoundTrip(t *testing.T) {
 
 	withImage, withoutImage := uuid.New(), uuid.New()
 	for _, id := range []uuid.UUID{withImage, withoutImage} {
-		exec(`INSERT INTO profiles (id, nickname) VALUES ($1, 'p')`, id)
+		exec(`INSERT INTO profiles (id) VALUES ($1)`, id)
 	}
 	exec(`INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, status, reviewed_at, proof_image_public_id)
 		VALUES ($1, 'coach', ARRAY['100m'], '-', '-', 1, 'approved', now(), 'track-talk/proof-1')`, withImage)

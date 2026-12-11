@@ -37,7 +37,7 @@ func TestProfileBirthYearRegistration(t *testing.T) {
 	}
 
 	thisYear := time.Now().In(time.FixedZone("JST", 9*60*60)).Year()
-	base := map[string]any{"nickname": "はしる", "nickname_public": false, "event": "100m"}
+	base := map[string]any{"event": "100m"}
 	with := func(v any) map[string]any {
 		body := map[string]any{}
 		for k, x := range base {
@@ -102,7 +102,7 @@ func TestProfileBirthYearKnownFromBirthMonth(t *testing.T) {
 	if me := readBirthYearMe(t, h, tok); me.BirthYear != nil || !*me.BirthYearKnown {
 		t.Fatalf("birth_month user: %+v", me)
 	}
-	body := map[string]any{"nickname": "はしる", "nickname_public": false, "event": "100m"}
+	body := map[string]any{"event": "100m"}
 	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, body); rec.Code != http.StatusOK {
 		t.Fatalf("save without birth_year: %d %s", rec.Code, rec.Body.String())
 	}

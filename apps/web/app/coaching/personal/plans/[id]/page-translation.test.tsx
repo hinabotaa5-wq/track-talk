@@ -21,7 +21,7 @@ beforeEach(() => {
   apiFetch.mockImplementation((path: string) => {
     if (path.startsWith("/v1/coaching/plans/")) return Promise.resolve({
       payments: true,
-      coach: { id: "coach-1", nickname: "テストコーチ", nickname_en: "Test Coach", photo_url: "", tier: "coach", events: ["100m"] },
+      coach: { id: "coach-1", name: "テストコーチ", name_en: "Test Coach", photo_url: "", tier: "coach", events: ["100m"] },
       plan: { id: "plan-1", coach_id: "coach-1", title: "プラン", kind: "period", description: "説明", duration_days: 30, price_yen: 10000, capacity: 3, published: true, service_type: "competition_support", video_reviews: 1, menu_updates: null, reply_formats: [], start_on_first_video: false },
     });
     return Promise.resolve({ birth_month: "2000-01", is_minor: false, guardian: null, push_devices: 0 });

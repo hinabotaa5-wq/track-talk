@@ -641,7 +641,7 @@ export function PremiumRequestForm() {
     <div className="space-y-2">
       <p className="inline-flex rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">{L("プレミアム")}</p>
       <h1 className="text-2xl font-bold">{L("プレミアムを申し込む")}</h1>
-      {coach ? <p className="text-sm text-slate-200">{L("担当：{name}", { name: coach.nickname ?? L("名前なし") })}</p> : null}
+      {coach ? <p className="text-sm text-slate-200">{L("担当：{name}", { name: coach.name ?? L("名前なし") })}</p> : null}
     </div>
   );
 
@@ -661,7 +661,7 @@ export function PremiumRequestForm() {
         {heading}
         <PurchaseConfirm
           rows={premiumConfirmRows({
-            priceYen, couponYen, eventLabel: coachEventLabels[event], coachName: coach.nickname ?? undefined, pb, goalTime,
+            priceYen, couponYen, eventLabel: coachEventLabels[event], coachName: coach.name ?? undefined, pb, goalTime,
             groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, subjects: g.videos.map((v) => v.subject_description) })),
           })}
           confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
@@ -877,7 +877,7 @@ export function PremiumRequestForm() {
         ) : null}
         {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから48時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
-        {coach ? <ForeignCoachConsent coachName={coach.nickname ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
+        {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
         {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
         <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
           {pending ? L("送っています") : L("申込み内容を確認する")}

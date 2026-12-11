@@ -268,7 +268,7 @@ func TestAdminActionsRequestLevelFallback(t *testing.T) {
 	// 一般利用者の書き込みは残らない（requireAdmin を通らない）。
 	user := uuid.New()
 	tu := token(t, user)
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tu, map[string]any{"nickname": "てすと", "events": []string{"100m"}, "birth_year": 1995}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tu, map[string]any{"events": []string{"100m"}, "birth_year": 1995}); rec.Code != http.StatusOK {
 		t.Fatalf("user patch %d %s", rec.Code, rec.Body.String())
 	}
 	var n int
@@ -443,7 +443,7 @@ func TestAdminActionsRetentionHoldRecordsTarget(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", token(t, requesterID), nil); rec.Code != http.StatusOK {
 		t.Fatalf("me %d", rec.Code)
 	}
-	execSQLArgs(t, `INSERT INTO profiles(id, nickname) VALUES ($1, 'coach-au')`, coachID)
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES ($1)`, coachID)
 	rv := seedReview(t, requesterID, coachID, "returned", "1 day", "", "1 day")
 
 	for _, hold := range []bool{true, false} {

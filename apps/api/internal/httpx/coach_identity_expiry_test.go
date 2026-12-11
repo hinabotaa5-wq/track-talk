@@ -3,6 +3,7 @@ package httpx_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,11 +12,12 @@ import (
 )
 
 // Wise 本人確認の印の失効（本体 #1161、migration 000206）。
-// 失効は DB トリガーだけで行い、次の3つでだけ消える：
+// 失効は DB トリガーだけで行い、次の2つでだけ消える：
 //   T1 実効の公表名（coach_profiles.name）が変わったとき
 //   T2 rejected／withdrawn から pending へ戻る再応募のとき
-//   T3 coach_profiles.name が空のコーチが profiles.nickname を変えたとき
-// それ以外（名前以外の項目、同名の再送、承認・停止・再開、nickname_public・locale）では消えない。
+// それ以外（名前以外の項目、同名の再送、承認・停止・再開、選手プロフィールの更新）では消えない。
+// 本体 #1577 で選手の表示名が廃止され、名前が空のコーチの表示は「コーチ」に統一されたため、
+// 表示名の変更で失効する経路（旧 T3）は無い。
 
 func wiseVerifiedAt(t *testing.T, coach uuid.UUID) *time.Time {
 	t.Helper()
@@ -139,8 +141,9 @@ func TestWiseIdentityExpiresOnCoachNameChange(t *testing.T) {
 	}
 }
 
-// #5・#6：名前が空のコーチは表示名が nickname に倒れるので、nickname の変更で消える。名前があるコーチは消えない。
-func TestWiseIdentityExpiresOnNicknameFallback(t *testing.T) {
+// #5・#6（本体 #1577 で読み替え）：名前が空のコーチの公開表示は「コーチ」で、
+// 選手プロフィールの更新（旧フィールドの受け捨て含む）では印は消えない。名前があるコーチも消えない。
+func TestWiseIdentityKeptOnProfileUpdate(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setupConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
 	admin := adminToken(t, h)
@@ -151,14 +154,14 @@ func TestWiseIdentityExpiresOnNicknameFallback(t *testing.T) {
 		}
 	}
 
-	// #6 非発火：名前のあるコーチ。
+	// 名前のあるコーチ。
 	named, tnamed := onDutyCoach(t, h, admin)
 	setCoachIdentityState(t, named, false, false, false)
 	execSQLArgs(t, `UPDATE profiles SET event = '100m', events = ARRAY['100m'], birth_year = 1990 WHERE id = $1`, named)
 	namedAt := markWise(t, named)
-	patchMe(tnamed, map[string]any{"nickname": "なまえあり1", "nickname_public": true})
-	patchMe(tnamed, map[string]any{"nickname": "なまえあり2", "nickname_public": true})
-	requireWiseKept(t, named, namedAt, "named coach nickname change")
+	patchMe(tnamed, map[string]any{"locale": "en"})
+	patchMe(tnamed, map[string]any{"nickname": "旧フィールド", "nickname_public": true})
+	requireWiseKept(t, named, namedAt, "named coach profile update")
 	if got := identityVerifierOf(t, h, named); got != "wise" {
 		t.Fatalf("named coach public: %v", got)
 	}
@@ -167,28 +170,29 @@ func TestWiseIdentityExpiresOnNicknameFallback(t *testing.T) {
 	blank, tblank := onDutyCoach(t, h, admin)
 	setCoachIdentityState(t, blank, false, false, false)
 	execSQLArgs(t, `UPDATE profiles SET event = '100m', events = ARRAY['100m'], birth_year = 1990 WHERE id = $1`, blank)
-	patchMe(tblank, map[string]any{"nickname": "からなまえ", "nickname_public": true})
 	execSQLArgs(t, `UPDATE coach_profiles SET name = '' WHERE profile_id = $1`, blank)
 	at := markWise(t, blank)
 	var updatedAt time.Time
 	queryRowArgs(t, `SELECT updated_at FROM coach_profiles WHERE profile_id = $1`, []any{blank}, &updatedAt)
 
-	// #6 非発火：nickname が同じまま nickname_public・locale だけを変えても残る。
-	// 本体 #1205 で API は nickname_public を常に false で保存するため、API 経由では列の値が変わらない。
-	// トリガーが列 nickname_public の変化で発火しないことは、DB を直接更新して確かめる。
-	patchMe(tblank, map[string]any{"nickname": "からなまえ", "nickname_public": false})
-	patchMe(tblank, map[string]any{"nickname": "からなまえ", "nickname_public": true, "locale": "en"})
-	execSQLArgs(t, `UPDATE profiles SET nickname_public = true WHERE id = $1`, blank)
-	execSQLArgs(t, `UPDATE profiles SET nickname_public = false WHERE id = $1`, blank)
-	requireWiseKept(t, blank, at, "nickname_public / locale only")
+	// 公開表示は「コーチ」で、本人確認の印も出る。
+	if row := publicCoach(t, h, blank); row["name"] != "コーチ" {
+		t.Fatalf("blank coach public name: %v", row["name"])
+	}
+	// 審査一覧では名前が空であること自体が審査情報なので、空のまま返す（本体 #1577 T6）。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/coach-applications?status=approved", admin, nil); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), blank.String()) || !strings.Contains(rec.Body.String(), `"name":""`) {
+		t.Fatalf("admin applications blank name: %d %s", rec.Code, rec.Body.String())
+	}
 	if got := identityVerifierOf(t, h, blank); got != "wise" {
 		t.Fatalf("blank coach public before: %v", got)
 	}
 
-	// #5 T3：nickname を変えると消え、公開面は null。coach_profiles.updated_at は変えない。
+	// プロフィール更新・旧フィールド送信・locale 変更では消えない。
+	patchMe(tblank, map[string]any{"locale": "en"})
 	patchMe(tblank, map[string]any{"nickname": "あたらしいなまえ", "nickname_public": true})
-	requireWiseCleared(t, blank, "nickname change with blank name")
-	if got := identityVerifierOf(t, h, blank); got != nil {
+	requireWiseKept(t, blank, at, "blank coach profile update")
+	if got := identityVerifierOf(t, h, blank); got != "wise" {
 		t.Fatalf("blank coach public after: %v", got)
 	}
 	var updatedAfter time.Time
@@ -331,13 +335,13 @@ func TestWiseIdentityExpiryIsDatabaseTrigger(t *testing.T) {
 	execSQLArgs(t, `UPDATE coach_profiles SET hitokoto = 'ひとこと', name = name WHERE profile_id = $1`, coach)
 	requireWiseKept(t, coach, at, "direct same-name update")
 
-	// 名前が空なら、nickname の直接更新で消える。名前が入っていれば消えない。
-	execSQLArgs(t, `UPDATE profiles SET nickname = 'ちょくせつ1' WHERE id = $1`, coach)
-	requireWiseKept(t, coach, at, "direct nickname update with name")
+	// 本体 #1577：名前を空にする更新自体は T1 で消えるが、その後の選手プロフィールの
+	// 直接更新では消えない（表示名の変更で失効する経路は無い）。
 	execSQLArgs(t, `UPDATE coach_profiles SET name = '' WHERE profile_id = $1`, coach)
-	markWise(t, coach)
-	execSQLArgs(t, `UPDATE profiles SET nickname = 'ちょくせつ2' WHERE id = $1`, coach)
-	requireWiseCleared(t, coach, "direct nickname update with blank name")
+	requireWiseCleared(t, coach, "direct name blanking")
+	at = markWise(t, coach)
+	execSQLArgs(t, `UPDATE profiles SET locale = 'en' WHERE id = $1`, coach)
+	requireWiseKept(t, coach, at, "direct profile update with blank name")
 
 	// 直接の status 更新でも、withdrawn → pending で消え、pending → approved では消えない。
 	at = markWise(t, coach)

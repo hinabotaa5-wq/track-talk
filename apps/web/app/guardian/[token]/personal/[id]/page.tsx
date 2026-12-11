@@ -51,8 +51,8 @@ export default function GuardianContractPage() {
       <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
         {contract.coach ? (
           <div className="flex items-center gap-3">
-            <CoachAvatar url={contract.coach.photo_url} name={contract.coach.nickname} />
-            <p className="font-bold text-white">{contract.coach.nickname ?? L("名前なし")}</p>
+            <CoachAvatar url={contract.coach.photo_url} name={contract.coach.name} />
+            <p className="font-bold text-white">{contract.coach.name ?? L("名前なし")}</p>
           </div>
         ) : null}
         <ContractDetails contract={contract} />

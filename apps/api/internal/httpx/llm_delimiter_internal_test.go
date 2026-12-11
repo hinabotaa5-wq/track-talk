@@ -62,7 +62,7 @@ func senseNotesFixture(body string) []db.ListSenseNotesBetweenRow {
 	}
 }
 
-var coachFixture = db.ListPublicCoachesRow{Nickname: "松尾祐輝", Hitokoto: "ひとこと -> 本文 >>", Achievements: "成績1行目\n成績2行目", BestRecord: "100m 10秒95"}
+var coachFixture = db.ListPublicCoachesRow{Name: "松尾祐輝", Hitokoto: "ひとこと -> 本文 >>", Achievements: "成績1行目\n成績2行目", BestRecord: "100m 10秒95"}
 
 func TestLLMPromptDelimiterEscaped(t *testing.T) {
 	t.Run("sense_summary", func(t *testing.T) {
@@ -82,13 +82,14 @@ func TestLLMPromptDelimiterEscaped(t *testing.T) {
 }
 
 // T2: 期待値は変更前（main b1089b5）の各関数が同じ入力で返したプロンプトの sha256。
+// coach_translation だけは本体 #1577 でフィールド名を nickname_en から name_en に改名したため更新した。
 func TestLLMPromptUnchangedWithoutDelimiters(t *testing.T) {
 	cases := []struct {
 		name, prompt, want string
 	}{
 		{"sense_summary", senseSummaryPrompt(senseNotesFixture("ふつうの 本文 ->> と <<")), "cb1000f3112f195f754b4dd9cc50638d6d5287cac09cba2d083b67911f036120"},
 		{"post_translation", postTranslationPrompt("タイトル <3", "本文1行目\n\n本文 -> 3行目 >>"), "dcfd20a29f7cf390d1d04c9afc17dcd29d5f26069b954407d38f15bf97a9171b"},
-		{"coach_translation", coachTranslationPrompt(coachFixture), "2a8c305387bbfc9fd8fb8e71ccaeb643d2ce6c655d54cbdcba40d7a176a08640"},
+		{"coach_translation", coachTranslationPrompt(coachFixture), "c364f6304decc8120f224f8e30ee81b302446fc72301591b99a35b8a82d17729"},
 		{"coaching_translation_text", coachingTranslationPrompt(toEnglish, textTranslationFormat, "質問です。\n<< 2行目 >>", false), "9bc2d01f92bd3d26285341f794b2f9211612cd8b4b940feb1217ded666cf72d3"},
 	}
 	for _, c := range cases {

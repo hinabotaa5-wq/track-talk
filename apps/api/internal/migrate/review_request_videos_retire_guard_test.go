@@ -95,7 +95,7 @@ func TestReviewRequestVideosRetireGuardMigration(t *testing.T) {
 	migrateTo(204)
 	// プレミアムの依頼と、その1つ目のグループ（動画行の親）。
 	requester, coach, request := uuid.New(), uuid.New(), uuid.New()
-	exec(`INSERT INTO profiles(id,nickname) VALUES($1,'p'),($2,'c')`, requester, coach)
+	exec(`INSERT INTO profiles(id) VALUES($1),($2)`, requester, coach)
 	exec(`INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, plan)
 		VALUES ($1, $2, 'coach', '100m', '{}', NULL, 'awaiting_payment', now(), $3, 'premium')`, request, requester, coach)
 	exec(`INSERT INTO review_request_video_groups (request_id, position, kind, title) VALUES ($1, 1, 'race', 'レース全体')`, request)

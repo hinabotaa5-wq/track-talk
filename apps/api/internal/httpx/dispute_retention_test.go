@@ -43,7 +43,7 @@ func TestDisputeHoldsVideosAndShowsEvidenceDue(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
 		t.Fatalf("me %d", rec.Code)
 	}
-	execSQLArgs(t, `INSERT INTO profiles(id, nickname) VALUES ($1, 'coach-d')`, coachID)
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES ($1)`, coachID)
 
 	// 依頼の支払い（返却から30日、本来は消える）。
 	paidReview := seedReview(t, requesterID, coachID, "returned", "30 days", "", "30 days")

@@ -465,7 +465,7 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 	outPayouts := make([]map[string]any, 0, len(payouts))
 	for _, p := range payouts {
 		outPayouts = append(outPayouts, map[string]any{
-			"id": p.ID, "coach_id": p.CoachID, "nickname": p.Nickname, "month": p.Month.Format("2006-01"),
+			"id": p.ID, "coach_id": p.CoachID, "name": p.Name, "month": p.Month.Format("2006-01"),
 			"amount_yen": p.AmountYen, "status": p.Status, "failure": p.Failure, "paid_at": p.PaidAt, "created_at": p.CreatedAt,
 		})
 	}

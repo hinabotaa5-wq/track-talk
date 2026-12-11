@@ -21,7 +21,7 @@ export function StartupSplash() {
   const { sessionLoading, profile } = useAuth();
   const pathname = usePathname();
   // ログインの確認(セッションの確定)が済んだら閉じる。プロフィール(/v1/me)の取得完了は待たない(本体 #1165)。
-  // 登録したばかりでニックネームや同意がまだの人は、プロフィールが届いていて ProfileGate が決める画面へ移す
+  // 登録したばかりで種目や同意がまだの人は、プロフィールが届いていて ProfileGate が決める画面へ移す
   // 前提の間は閉じない(ホームが一瞬見えてから移るのを防ぐ)。移れなかったときも、下の10秒で閉じる。
   // プロフィールがまだ届かないうちに閉じた場合は、届いたあと ProfileGate がすぐ移す。
   const holding = profileGateRedirecting(pathname, profile);

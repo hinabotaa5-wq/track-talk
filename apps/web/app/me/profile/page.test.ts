@@ -7,7 +7,6 @@ import { ApiRequestError } from "@/lib/api";
 import { rememberPostOnboardingNext, takePostOnboardingNext } from "@/lib/post-onboarding-next";
 import { appEvents } from "@/lib/practice-events";
 import type { CoachEvent } from "@/lib/types";
-import { reservedNicknameMessage } from "@/lib/reserved-nickname";
 import { currentJstYear } from "@/lib/validators";
 import ProfilePage from "./page";
 
@@ -20,8 +19,7 @@ const { state } = vi.hoisted(() => ({
   state: {
     session: { user: { id: "user" } } as { user: { id: string } } | null,
     token: "token" as string | null,
-    profile: { nickname: "ランナー" } as {
-      nickname: string | null;
+    profile: {} as {
       event?: string | null;
       events?: CoachEvent[] | null;
       is_admin?: boolean;
@@ -38,13 +36,6 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ ...state, refreshProfile: vi.fn() }),
 }));
-
-function setInput(input: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-  setter?.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
-  input.dispatchEvent(new Event("change", { bubbles: true }));
-}
 
 async function renderPage() {
   const div = document.createElement("div");
@@ -84,28 +75,18 @@ describe("ProfilePage", () => {
   beforeEach(() => {
     state.session = { user: { id: "user" } };
     state.token = "token";
-    state.profile = { nickname: "ランナー" };
+    state.profile = {};
     state.loading = false;
     analytics.track.mockReset();
     analytics.save.mockReset().mockResolvedValue(undefined);
     replace.mockClear();
   });
 
-  it("has no public-name choice (#1205) and warns at eleven characters", async () => {
+  it("T1: 登録直後は種目だけを決める画面で、名前の入力欄がない", async () => {
     const view = await renderPage();
-    expect(view.div.textContent).not.toContain("投稿にニックネームを公開する");
-    expect(view.div.querySelector("input[type='checkbox']")).toBeNull();
-    expect(view.div.textContent).not.toContain("投稿詳細で");
-    const input = view.div.querySelector("input[placeholder='ニックネーム']");
-    if (!(input instanceof HTMLInputElement)) throw new Error("input missing");
-    await act(async () => {
-      setInput(input, "あ".repeat(10));
-    });
-    expect(view.div.textContent).not.toContain("10文字以内で入力してください");
-    await act(async () => {
-      setInput(input, "あ".repeat(11));
-    });
-    expect(view.div.textContent).toContain("10文字以内で入力してください");
+    expect(view.div.querySelector("h1")?.textContent).toBe("種目を決めよう");
+    expect(view.div.querySelector("input")).toBeNull();
+    expect(view.div.textContent).toContain("使い始めるのに必要です。種目はあとから変えられます。");
     await view.unmount();
   });
 
@@ -114,7 +95,7 @@ describe("ProfilePage", () => {
 
     it("完成済みの人は、クエリを外した /me/profile に置き換える", async () => {
       window.history.replaceState(null, "", "/me/profile?onboarding=1");
-      state.profile = { nickname: "ランナー", events: ["100m"], birth_year_known: true };
+      state.profile = { events: ["100m"], birth_year_known: true };
       const view = await renderPage();
       expect(replace).toHaveBeenCalledWith("/me/profile");
       await view.unmount();
@@ -122,7 +103,7 @@ describe("ProfilePage", () => {
 
     it("未完成の人（初回の流れ）は置き換えない", async () => {
       window.history.replaceState(null, "", "/me/profile?onboarding=1");
-      state.profile = { nickname: "ランナー" };
+      state.profile = {};
       const view = await renderPage();
       expect(replace).not.toHaveBeenCalled();
       await view.unmount();
@@ -130,7 +111,7 @@ describe("ProfilePage", () => {
 
     it("クエリが無い完成済みの人は置き換えない", async () => {
       window.history.replaceState(null, "", "/me/profile");
-      state.profile = { nickname: "ランナー", events: ["100m"], birth_year_known: true };
+      state.profile = { events: ["100m"], birth_year_known: true };
       const view = await renderPage();
       expect(replace).not.toHaveBeenCalled();
       await view.unmount();
@@ -138,7 +119,7 @@ describe("ProfilePage", () => {
 
     it("読み込み中は置き換えない", async () => {
       window.history.replaceState(null, "", "/me/profile?onboarding=1");
-      state.profile = { nickname: "ランナー", events: ["100m"], birth_year_known: true };
+      state.profile = { events: ["100m"], birth_year_known: true };
       state.loading = true;
       const view = await renderPage();
       expect(replace).not.toHaveBeenCalledWith("/me/profile");
@@ -180,56 +161,10 @@ describe("ProfilePage", () => {
     }
   });
 
-  it.each([
-    { current: null, nickname: "ａｄｍｉｎ", admin: false, blocked: true },
-    { current: "ランナー", nickname: "公式戦運営", admin: false, blocked: true },
-    { current: "ランナー", nickname: "公式戦がんばる", admin: false, blocked: false },
-    { current: "運営", nickname: "運営", admin: false, blocked: false },
-    { current: "ランナー", nickname: "運営", admin: true, blocked: false },
-  ])("validates a nickname from $current to $nickname (admin=$admin)", async ({ current, nickname, admin, blocked }) => {
-    state.profile = { nickname: current, event: "100m", is_admin: admin };
-    const view = await renderPage();
-    try {
-      await act(async () => {
-        setInput(view.div.querySelector("input[placeholder='ニックネーム']")!, nickname);
-      });
-      await act(async () => {
-        view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      });
-      if (blocked) {
-        expect(analytics.save).not.toHaveBeenCalled();
-        expect(view.div.querySelector('[role="alert"]')?.textContent).toBe(reservedNicknameMessage);
-      } else {
-        expect(analytics.save).toHaveBeenCalledTimes(1);
-      }
-    } finally {
-      await view.unmount();
-    }
-  });
-
-  it("shows the API's reserved nickname error when the displayed role is stale", async () => {
-    state.profile = { nickname: "ランナー", event: "100m", is_admin: true };
-    analytics.save.mockRejectedValue(new ApiRequestError(422, {
-      error: { code: "nickname_reserved", message: reservedNicknameMessage },
-    }));
-    const view = await renderPage();
-    try {
-      await act(async () => {
-        setInput(view.div.querySelector("input[placeholder='ニックネーム']")!, "運営");
-      });
-      await act(async () => {
-        view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-      });
-      expect(view.div.querySelector('[role="alert"]')?.textContent).toBe(reservedNicknameMessage);
-    } finally {
-      await view.unmount();
-    }
-  });
-
   it("does not count an existing complete profile update as onboarding", async () => {
     const next = "/coaching/new?coach=example&pay=ticket";
     rememberPostOnboardingNext(next);
-    state.profile = { nickname: "ランナー", event: "100m" };
+    state.profile = { event: "100m" };
     const view = await renderPage();
     try {
       await act(async () => { eventChip(view.div, "200m").click(); });
@@ -246,7 +181,7 @@ describe("ProfilePage", () => {
   });
 
   it("renders all 23 chips in order, restores multiple choices and saves the toggled choices as an array", async () => {
-    state.profile = { nickname: "ランナー", event: "400m", events: ["100m", "200m"] };
+    state.profile = { event: "400m", events: ["100m", "200m"] };
     const view = await renderPage();
     try {
       const chips = eventChips(view.div);
@@ -262,14 +197,14 @@ describe("ProfilePage", () => {
 
       await submit(view);
       expect(analytics.save).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(analytics.save.mock.calls[0][1].body)).toEqual({ nickname: "ランナー", events: ["200m", "400m"] });
+      expect(JSON.parse(analytics.save.mock.calls[0][1].body)).toEqual({ events: ["200m", "400m"] });
     } finally {
       await view.unmount();
     }
   });
 
   it("restores a legacy single event and blocks submission when the last chip is deselected", async () => {
-    state.profile = { nickname: "ランナー", event: "100m" };
+    state.profile = { event: "100m" };
     const view = await renderPage();
     try {
       expect(eventChip(view.div, "100m").getAttribute("aria-pressed")).toBe("true");
@@ -283,7 +218,7 @@ describe("ProfilePage", () => {
   });
 
   it("shows the API field error below the event chips", async () => {
-    state.profile = { nickname: "ランナー", events: ["100m"] };
+    state.profile = { events: ["100m"] };
     analytics.save.mockRejectedValueOnce(new ApiRequestError(422, {
       error: { code: "validation_error", message: "入力内容を確認してください", fields: { events: "種目を選んでください" } },
     }));
@@ -310,20 +245,19 @@ describe("ProfilePage", () => {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  // 本体 #1205 W1：公開チェックは無くなり、並びは「ニックネーム→種目→生まれた年（select）→保存」。
-  it("年の情報がない人には、種目の下に生まれた年の選択欄を出し、ニックネームの公開チェックは出さない", async () => {
-    state.profile = { nickname: null, birth_year_known: false };
+  // 並びは「種目→生まれた年（select）→保存」。名前の入力欄はない。
+  it("年の情報がない人には、種目の下に生まれた年の選択欄を出す", async () => {
+    state.profile = { birth_year_known: false };
     const view = await renderPage();
     try {
-      const nickname = view.div.querySelector("input[placeholder='ニックネーム']")!;
+      expect(view.div.querySelector("input")).toBeNull();
       const event = view.div.querySelector("fieldset")!;
       const year = yearInput(view.div)!;
       const save = view.div.querySelector("button[type='submit']")!;
       expect(year).not.toBeNull();
       expect(year.closest("label")?.textContent).toContain("生まれた年");
       expect(view.div.querySelector("input[type='checkbox']")).toBeNull();
-      expect(view.div.textContent).not.toContain("投稿にニックネームを公開する");
-      const order = [nickname, event, year, save];
+      const order = [event, year, save];
       for (let i = 1; i < order.length; i++) {
         expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       }
@@ -334,7 +268,7 @@ describe("ProfilePage", () => {
 
   // W2：選択肢は空の「選択してください」と、日本時間の今年から 1900 までの降順。
   it("生まれた年の選択肢は、日本時間の今年から1900までの降順で、先頭が空の「選択してください」", async () => {
-    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: false };
+    state.profile = { event: "100m", birth_year_known: false };
     const view = await renderPage();
     try {
       const options = Array.from(yearInput(view.div)!.options);
@@ -354,7 +288,7 @@ describe("ProfilePage", () => {
 
   // W3：未選択では保存せず理由を出す。
   it("生まれた年を選ばずに保存すると、保存せず「生まれた年を選択してください」を出す", async () => {
-    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: false };
+    state.profile = { event: "100m", birth_year_known: false };
     const view = await renderPage();
     try {
       await submit(view);
@@ -366,8 +300,8 @@ describe("ProfilePage", () => {
   });
 
   // W4
-  it("選んだ生まれた年を数値で送り、年だけがまだの既存の人は表示言語を上書きしない", async () => {
-    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: false };
+  it("T2: 選んだ生まれた年を数値で送り、種目済みで年だけがまだの既存の人は表示言語を上書きしない", async () => {
+    state.profile = { event: "100m", birth_year_known: false };
     const view = await renderPage();
     try {
       expect(view.div.textContent).toContain("生まれた年を登録してください");
@@ -379,25 +313,25 @@ describe("ProfilePage", () => {
       const body = JSON.parse(analytics.save.mock.calls[0][1].body);
       expect(body.birth_year).toBe(2008);
       expect(body).not.toHaveProperty("locale");
-      expect(body).not.toHaveProperty("nickname_public");
+      expect(Object.keys(body).sort()).toEqual(["birth_year", "events"]);
     } finally {
       await view.unmount();
     }
   });
 
-  it("登録直後は、ニックネーム・種目・生まれた年と表示言語をまとめて送る", async () => {
-    state.profile = { nickname: null, birth_year_known: false };
+  it("T1: 登録直後は、種目・生まれた年と表示言語をまとめて送る", async () => {
+    state.profile = { birth_year_known: false };
     const view = await renderPage();
     try {
       await act(async () => {
-        setInput(view.div.querySelector("input[placeholder='ニックネーム']")!, "はしる");
         eventChip(view.div, "100m").click();
         chooseYear(yearInput(view.div)!, "2010");
       });
       await submit(view);
       expect(analytics.save).toHaveBeenCalledTimes(1);
       const body = JSON.parse(analytics.save.mock.calls[0][1].body);
-      expect(body).toMatchObject({ nickname: "はしる", events: ["100m"], birth_year: 2010 });
+      expect(body).toMatchObject({ events: ["100m"], birth_year: 2010 });
+      expect(Object.keys(body).sort()).toEqual(["birth_year", "events", "locale"]);
       expect(body).not.toHaveProperty("event");
       expect(body).toHaveProperty("locale");
     } finally {
@@ -406,7 +340,7 @@ describe("ProfilePage", () => {
   });
 
   it("年を登録済み（旧方式の生年月を含む）の人には欄を出さず、年も送らない", async () => {
-    state.profile = { nickname: "ランナー", event: "100m", birth_year_known: true };
+    state.profile = { event: "100m", birth_year_known: true };
     const view = await renderPage();
     try {
       expect(yearInput(view.div)).toBeNull();

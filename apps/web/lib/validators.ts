@@ -87,8 +87,7 @@ export const loginSchema = z.object({
   password: z.string({ error: () => L("パスワードを入力してください") }).min(8, { error: () => L("8文字以上にしてください") }),
 });
 
-export const nicknameSchema = z.object({
-  nickname: z.string({ error: () => L("ニックネームを入力してください") }).trim().min(1, { error: () => L("ニックネームを入力してください") }).max(10, { error: () => L("10文字以内で入力してください") }),
+export const profileSchema = z.object({
   events: z.array(z.enum(appEventValues, { error: () => L("種目を選んでください") }))
     .min(1, { error: () => L("種目を1つ以上選んでください") }),
 });

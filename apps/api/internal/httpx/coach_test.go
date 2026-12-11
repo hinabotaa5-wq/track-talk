@@ -385,7 +385,7 @@ func TestCoachApplicationNameWithoutYears(t *testing.T) {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
-	if !strings.Contains(rec.Body.String(), `"nickname":"山田 太郎"`) {
+	if !strings.Contains(rec.Body.String(), `"name":"山田 太郎"`) {
 		t.Fatalf("public name %s", rec.Body.String())
 	}
 }

@@ -121,15 +121,13 @@ SELECT
     COALESCE((SELECT pay.status FROM coaching_payments pay WHERE pay.contract_id = ct.id AND pay.status <> 'pending'
      ORDER BY pay.refund_reason IS NOT DISTINCT FROM 'not_started', pay.paid_at DESC LIMIT 1), '')::text AS payment_status,
     COALESCE((SELECT sum(pay.refunded_yen) FROM coaching_payments pay WHERE pay.contract_id = ct.id), 0)::int AS refunded_yen,
-    rp.nickname AS requester_nickname,
-    COALESCE(NULLIF(c.name, ''), cp.nickname, '')::text AS coach_nickname,
+    ct.requester_id, ct.coach_id,
+    COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name,
     (SELECT count(*) FROM reports r JOIN coaching_messages m ON m.id = r.target_id
      WHERE r.target_type = 'coaching_message' AND m.contract_id = ct.id)::int AS report_count,
     COALESCE((SELECT b.count FROM coaching_blocked_counts b WHERE b.contract_id = ct.id AND b.profile_id = ct.requester_id), 0)::int AS requester_blocked,
     COALESCE((SELECT b.count FROM coaching_blocked_counts b WHERE b.contract_id = ct.id AND b.profile_id = ct.coach_id), 0)::int AS coach_blocked
 FROM coaching_contracts ct
-JOIN profiles rp ON rp.id = ct.requester_id
-JOIN profiles cp ON cp.id = ct.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 ORDER BY ct.created_at DESC
 LIMIT 100
@@ -153,8 +151,9 @@ type AdminListCoachingContractsRow struct {
 	DeliveredUnits     int32      `json:"delivered_units"`
 	PaymentStatus      string     `json:"payment_status"`
 	RefundedYen        int32      `json:"refunded_yen"`
-	RequesterNickname  *string    `json:"requester_nickname"`
-	CoachNickname      string     `json:"coach_nickname"`
+	RequesterID        uuid.UUID  `json:"requester_id"`
+	CoachID            uuid.UUID  `json:"coach_id"`
+	CoachName          string     `json:"coach_name"`
 	ReportCount        int32      `json:"report_count"`
 	RequesterBlocked   int32      `json:"requester_blocked"`
 	CoachBlocked       int32      `json:"coach_blocked"`
@@ -188,8 +187,9 @@ func (q *Queries) AdminListCoachingContracts(ctx context.Context) ([]AdminListCo
 			&i.DeliveredUnits,
 			&i.PaymentStatus,
 			&i.RefundedYen,
-			&i.RequesterNickname,
-			&i.CoachNickname,
+			&i.RequesterID,
+			&i.CoachID,
+			&i.CoachName,
 			&i.ReportCount,
 			&i.RequesterBlocked,
 			&i.CoachBlocked,
@@ -866,12 +866,9 @@ func (q *Queries) GetCoachingContract(ctx context.Context, id uuid.UUID) (Coachi
 
 const getCoachingContractDetail = `-- name: GetCoachingContractDetail :one
 SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days,
-    COALESCE(NULLIF(c.name, ''), cp.nickname, '')::text AS coach_nickname,
-    c.photo_public_id AS coach_photo_public_id,
-    rp.nickname AS requester_nickname
+    COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name,
+    c.photo_public_id AS coach_photo_public_id
 FROM coaching_contracts ct
-JOIN profiles cp ON cp.id = ct.coach_id
-JOIN profiles rp ON rp.id = ct.requester_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 WHERE ct.id = $1
 `
@@ -938,12 +935,11 @@ type GetCoachingContractDetailRow struct {
 	AbsenceFrom                    *time.Time  `json:"absence_from"`
 	AbsenceReturnOn                *time.Time  `json:"absence_return_on"`
 	AbsenceDays                    int32       `json:"absence_days"`
-	CoachNickname                  string      `json:"coach_nickname"`
+	CoachName                      string      `json:"coach_name"`
 	CoachPhotoPublicID             *string     `json:"coach_photo_public_id"`
-	RequesterNickname              *string     `json:"requester_nickname"`
 }
 
-// 申し込みの中身と、両方のニックネーム、コーチの顔写真。
+// 申し込みの中身と、コーチ名、コーチの顔写真。選手の識別名は出さない。
 func (q *Queries) GetCoachingContractDetail(ctx context.Context, id uuid.UUID) (GetCoachingContractDetailRow, error) {
 	row := q.db.QueryRow(ctx, getCoachingContractDetail, id)
 	var i GetCoachingContractDetailRow
@@ -1009,9 +1005,8 @@ func (q *Queries) GetCoachingContractDetail(ctx context.Context, id uuid.UUID) (
 		&i.AbsenceFrom,
 		&i.AbsenceReturnOn,
 		&i.AbsenceDays,
-		&i.CoachNickname,
+		&i.CoachName,
 		&i.CoachPhotoPublicID,
-		&i.RequesterNickname,
 	)
 	return i, err
 }
@@ -1019,7 +1014,7 @@ func (q *Queries) GetCoachingContractDetail(ctx context.Context, id uuid.UUID) (
 const getPublicCoachingPlan = `-- name: GetPublicCoachingPlan :one
 SELECT
     pl.id, pl.coach_id, pl.kind, pl.title, pl.description, pl.duration_days, pl.price_yen, pl.capacity, pl.published, pl.created_at, pl.updated_at, pl.video_reviews, pl.menu_updates, pl.reply_formats, pl.start_on_first_video, pl.service_type, pl.additional_consultation_price_yen, pl.competition_name, pl.competition_date, pl.support_start_date, pl.call_count, pl.call_minutes, pl.venue_area, pl.venue_name, pl.session_count, pl.session_minutes, pl.travel_fee_yen, pl.max_participants, pl.consult_template,
-    COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname,
+    COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name,
     c.photo_public_id AS coach_photo_public_id,
     c.tier AS coach_tier,
     c.events AS coach_events,
@@ -1027,7 +1022,6 @@ SELECT
     (SELECT count(*) FROM coaching_contracts ct WHERE ct.plan_id = pl.id AND ct.status IN ('accepted', 'active', 'suspended'))::int AS active_count
 FROM coaching_plans pl
 JOIN coach_profiles c ON c.profile_id = pl.coach_id
-JOIN profiles p ON p.id = pl.coach_id
 WHERE pl.id = $1
   AND pl.published AND NOT pl.consult_template
   AND c.status = 'approved'
@@ -1071,7 +1065,7 @@ type GetPublicCoachingPlanRow struct {
 	TravelFeeYen                   int32      `json:"travel_fee_yen"`
 	MaxParticipants                int16      `json:"max_participants"`
 	ConsultTemplate                bool       `json:"consult_template"`
-	CoachNickname                  string     `json:"coach_nickname"`
+	CoachName                      string     `json:"coach_name"`
 	CoachPhotoPublicID             *string    `json:"coach_photo_public_id"`
 	CoachTier                      string     `json:"coach_tier"`
 	CoachEvents                    []string   `json:"coach_events"`
@@ -1113,7 +1107,7 @@ func (q *Queries) GetPublicCoachingPlan(ctx context.Context, arg GetPublicCoachi
 		&i.TravelFeeYen,
 		&i.MaxParticipants,
 		&i.ConsultTemplate,
-		&i.CoachNickname,
+		&i.CoachName,
 		&i.CoachPhotoPublicID,
 		&i.CoachTier,
 		&i.CoachEvents,
@@ -1381,95 +1375,28 @@ func (q *Queries) ListAdminProfileIDs(ctx context.Context) ([]uuid.UUID, error) 
 }
 
 const listCoachContracts = `-- name: ListCoachContracts :many
-(SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, p.nickname AS requester_nickname
+(SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days
  FROM coaching_contracts ct
- JOIN profiles p ON p.id = ct.requester_id
  WHERE ct.coach_id = $1 AND ct.status IN ('applied', 'accepted', 'active', 'suspended'))
 UNION ALL
-(SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, p.nickname AS requester_nickname
+(SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days
  FROM coaching_contracts ct
- JOIN profiles p ON p.id = ct.requester_id
  WHERE ct.coach_id = $1 AND ct.status NOT IN ('applied', 'accepted', 'active', 'suspended')
  ORDER BY ct.updated_at DESC
  LIMIT 30)
 ORDER BY created_at DESC
 `
 
-type ListCoachContractsRow struct {
-	ID                             uuid.UUID   `json:"id"`
-	PlanID                         uuid.UUID   `json:"plan_id"`
-	CoachID                        uuid.UUID   `json:"coach_id"`
-	RequesterID                    uuid.UUID   `json:"requester_id"`
-	PlanKind                       string      `json:"plan_kind"`
-	PlanTitle                      string      `json:"plan_title"`
-	DurationDays                   int16       `json:"duration_days"`
-	PriceYen                       int32       `json:"price_yen"`
-	Event                          string      `json:"event"`
-	Goal                           string      `json:"goal"`
-	CurrentRecord                  string      `json:"current_record"`
-	Message                        string      `json:"message"`
-	Minor                          bool        `json:"minor"`
-	Status                         string      `json:"status"`
-	RespondBy                      time.Time   `json:"respond_by"`
-	RespondedAt                    *time.Time  `json:"responded_at"`
-	StartsAt                       *time.Time  `json:"starts_at"`
-	EndsAt                         *time.Time  `json:"ends_at"`
-	CreatedAt                      time.Time   `json:"created_at"`
-	UpdatedAt                      time.Time   `json:"updated_at"`
-	StartBy                        *time.Time  `json:"start_by"`
-	SuspendedAt                    *time.Time  `json:"suspended_at"`
-	PaymentRequired                bool        `json:"payment_required"`
-	MessagesPurgedAt               *time.Time  `json:"messages_purged_at"`
-	VideoReviews                   *int16      `json:"video_reviews"`
-	MenuUpdates                    *string     `json:"menu_updates"`
-	ReplyFormats                   []string    `json:"reply_formats"`
-	StartOnFirstVideo              bool        `json:"start_on_first_video"`
-	ClockStartedAt                 *time.Time  `json:"clock_started_at"`
-	ServiceType                    *string     `json:"service_type"`
-	PlanDescription                *string     `json:"plan_description"`
-	AdditionalConsultationPriceYen *int32      `json:"additional_consultation_price_yen"`
-	CompetitionName                *string     `json:"competition_name"`
-	CompetitionDate                *time.Time  `json:"competition_date"`
-	SupportStartDate               *time.Time  `json:"support_start_date"`
-	CallCount                      int16       `json:"call_count"`
-	CallMinutes                    int16       `json:"call_minutes"`
-	FulfillmentVersion             int16       `json:"fulfillment_version"`
-	FulfillmentState               string      `json:"fulfillment_state"`
-	SupportRefundAmountYen         *int32      `json:"support_refund_amount_yen"`
-	SupportRefundAttemptID         *uuid.UUID  `json:"support_refund_attempt_id"`
-	SupportRefundReason            *string     `json:"support_refund_reason"`
-	DeliveredVideoCount            int32       `json:"delivered_video_count"`
-	DeliveredCallCount             int32       `json:"delivered_call_count"`
-	VenueArea                      *string     `json:"venue_area"`
-	VenueName                      *string     `json:"venue_name"`
-	SessionCount                   int16       `json:"session_count"`
-	SessionMinutes                 int16       `json:"session_minutes"`
-	TravelFeeYen                   int32       `json:"travel_fee_yen"`
-	MaxParticipants                int16       `json:"max_participants"`
-	DeliveredSessionCount          int32       `json:"delivered_session_count"`
-	PreferredDates                 []time.Time `json:"preferred_dates"`
-	SupportEndCause                *string     `json:"support_end_cause"`
-	SupportEndOn                   *time.Time  `json:"support_end_on"`
-	SupportCoachHold               bool        `json:"support_coach_hold"`
-	VideosPurgedAt                 *time.Time  `json:"videos_purged_at"`
-	RetentionHoldAt                *time.Time  `json:"retention_hold_at"`
-	CloseNoticeAt                  *time.Time  `json:"close_notice_at"`
-	AbsenceFrom                    *time.Time  `json:"absence_from"`
-	AbsenceReturnOn                *time.Time  `json:"absence_return_on"`
-	AbsenceDays                    int32       `json:"absence_days"`
-	RequesterNickname              *string     `json:"requester_nickname"`
-}
-
-// コーチに届いた申し込み。利用者はニックネームだけ見せる。終わったものは新しい順に30件まで。
-func (q *Queries) ListCoachContracts(ctx context.Context, coachID uuid.UUID) ([]ListCoachContractsRow, error) {
+// コーチに届いた申し込み。選手の識別名は出さない。終わったものは新しい順に30件まで。
+func (q *Queries) ListCoachContracts(ctx context.Context, coachID uuid.UUID) ([]CoachingContract, error) {
 	rows, err := q.db.Query(ctx, listCoachContracts, coachID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListCoachContractsRow
+	var items []CoachingContract
 	for rows.Next() {
-		var i ListCoachContractsRow
+		var i CoachingContract
 		if err := rows.Scan(
 			&i.ID,
 			&i.PlanID,
@@ -1532,7 +1459,6 @@ func (q *Queries) ListCoachContracts(ctx context.Context, coachID uuid.UUID) ([]
 			&i.AbsenceFrom,
 			&i.AbsenceReturnOn,
 			&i.AbsenceDays,
-			&i.RequesterNickname,
 		); err != nil {
 			return nil, err
 		}
@@ -1545,20 +1471,18 @@ func (q *Queries) ListCoachContracts(ctx context.Context, coachID uuid.UUID) ([]
 }
 
 const listCoachingAccessLogs = `-- name: ListCoachingAccessLogs :many
-SELECT l.id, l.admin_id, l.report_id, l.opened_at, p.nickname AS admin_nickname
+SELECT l.id, l.admin_id, l.report_id, l.opened_at
 FROM coaching_access_logs l
-LEFT JOIN profiles p ON p.id = l.admin_id
 WHERE l.contract_id = $1
 ORDER BY l.opened_at DESC
 LIMIT 100
 `
 
 type ListCoachingAccessLogsRow struct {
-	ID            uuid.UUID `json:"id"`
-	AdminID       uuid.UUID `json:"admin_id"`
-	ReportID      uuid.UUID `json:"report_id"`
-	OpenedAt      time.Time `json:"opened_at"`
-	AdminNickname *string   `json:"admin_nickname"`
+	ID       uuid.UUID `json:"id"`
+	AdminID  uuid.UUID `json:"admin_id"`
+	ReportID uuid.UUID `json:"report_id"`
+	OpenedAt time.Time `json:"opened_at"`
 }
 
 func (q *Queries) ListCoachingAccessLogs(ctx context.Context, contractID uuid.UUID) ([]ListCoachingAccessLogsRow, error) {
@@ -1575,7 +1499,6 @@ func (q *Queries) ListCoachingAccessLogs(ctx context.Context, contractID uuid.UU
 			&i.AdminID,
 			&i.ReportID,
 			&i.OpenedAt,
-			&i.AdminNickname,
 		); err != nil {
 			return nil, err
 		}
@@ -1588,17 +1511,15 @@ func (q *Queries) ListCoachingAccessLogs(ctx context.Context, contractID uuid.UU
 }
 
 const listCoachingBlockedAccounts = `-- name: ListCoachingBlockedAccounts :many
-SELECT b.profile_id, p.nickname, sum(b.count)::int AS blocked, max(b.last_blocked_at)::timestamptz AS last_blocked_at
+SELECT b.profile_id, sum(b.count)::int AS blocked, max(b.last_blocked_at)::timestamptz AS last_blocked_at
 FROM coaching_blocked_counts b
-JOIN profiles p ON p.id = b.profile_id
-GROUP BY b.profile_id, p.nickname
+GROUP BY b.profile_id
 ORDER BY blocked DESC, last_blocked_at DESC
 LIMIT 50
 `
 
 type ListCoachingBlockedAccountsRow struct {
 	ProfileID     uuid.UUID `json:"profile_id"`
-	Nickname      *string   `json:"nickname"`
 	Blocked       int32     `json:"blocked"`
 	LastBlockedAt time.Time `json:"last_blocked_at"`
 }
@@ -1613,12 +1534,7 @@ func (q *Queries) ListCoachingBlockedAccounts(ctx context.Context) ([]ListCoachi
 	var items []ListCoachingBlockedAccountsRow
 	for rows.Next() {
 		var i ListCoachingBlockedAccountsRow
-		if err := rows.Scan(
-			&i.ProfileID,
-			&i.Nickname,
-			&i.Blocked,
-			&i.LastBlockedAt,
-		); err != nil {
+		if err := rows.Scan(&i.ProfileID, &i.Blocked, &i.LastBlockedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1630,9 +1546,8 @@ func (q *Queries) ListCoachingBlockedAccounts(ctx context.Context) ([]ListCoachi
 }
 
 const listGuardianContracts = `-- name: ListGuardianContracts :many
-SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM coaching_contracts ct
-JOIN profiles p ON p.id = ct.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 WHERE ct.requester_id = $1 AND ct.minor
 ORDER BY ct.created_at DESC
@@ -1701,7 +1616,7 @@ type ListGuardianContractsRow struct {
 	AbsenceFrom                    *time.Time  `json:"absence_from"`
 	AbsenceReturnOn                *time.Time  `json:"absence_return_on"`
 	AbsenceDays                    int32       `json:"absence_days"`
-	CoachNickname                  string      `json:"coach_nickname"`
+	CoachName                      string      `json:"coach_name"`
 	CoachPhotoPublicID             *string     `json:"coach_photo_public_id"`
 }
 
@@ -1777,7 +1692,7 @@ func (q *Queries) ListGuardianContracts(ctx context.Context, requesterID uuid.UU
 			&i.AbsenceFrom,
 			&i.AbsenceReturnOn,
 			&i.AbsenceDays,
-			&i.CoachNickname,
+			&i.CoachName,
 			&i.CoachPhotoPublicID,
 		); err != nil {
 			return nil, err
@@ -1791,9 +1706,8 @@ func (q *Queries) ListGuardianContracts(ctx context.Context, requesterID uuid.UU
 }
 
 const listMyCoachingContracts = `-- name: ListMyCoachingContracts :many
-SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM coaching_contracts ct
-JOIN profiles p ON p.id = ct.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 WHERE ct.requester_id = $1
 ORDER BY ct.created_at DESC
@@ -1862,11 +1776,11 @@ type ListMyCoachingContractsRow struct {
 	AbsenceFrom                    *time.Time  `json:"absence_from"`
 	AbsenceReturnOn                *time.Time  `json:"absence_return_on"`
 	AbsenceDays                    int32       `json:"absence_days"`
-	CoachNickname                  string      `json:"coach_nickname"`
+	CoachName                      string      `json:"coach_name"`
 	CoachPhotoPublicID             *string     `json:"coach_photo_public_id"`
 }
 
-// 利用者が申し込んだもの。コーチのニックネームと顔写真をつける。
+// 利用者が申し込んだもの。コーチ名と顔写真をつける。
 func (q *Queries) ListMyCoachingContracts(ctx context.Context, requesterID uuid.UUID) ([]ListMyCoachingContractsRow, error) {
 	rows, err := q.db.Query(ctx, listMyCoachingContracts, requesterID)
 	if err != nil {
@@ -1938,7 +1852,7 @@ func (q *Queries) ListMyCoachingContracts(ctx context.Context, requesterID uuid.
 			&i.AbsenceFrom,
 			&i.AbsenceReturnOn,
 			&i.AbsenceDays,
-			&i.CoachNickname,
+			&i.CoachName,
 			&i.CoachPhotoPublicID,
 		); err != nil {
 			return nil, err

@@ -64,7 +64,7 @@ func TestWithdrawQueuesMediaAndStorageCleanupRecoversFailedPurge(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tok, nil); rec.Code != http.StatusOK {
 		t.Fatalf("me %d %s", rec.Code, rec.Body.String())
 	}
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,$2)`, other, other.String()[:8])
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1)`, other)
 	execSQLArgs(t, `INSERT INTO posts(id,author_id,kind,title,body,cloudinary_public_id) VALUES
 		(gen_random_uuid(),$1,'text','写真','退会で消える',$2),
 		(gen_random_uuid(),$1,'video','動画','退会で消える',$3),

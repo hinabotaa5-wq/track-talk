@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -90,7 +89,7 @@ func (s *Server) sendGuardianNotice(ctx context.Context, n db.GuardianNotice) bo
 		slog.Error("guardian purchase month spend", "err", err)
 		return false
 	}
-	m := guardianPurchaseMail(n, guardianChildName(ctx, s.q, n.MinorID), used, consent.SelfPayLimitYen, link)
+	m := guardianPurchaseMail(n, used, consent.SelfPayLimitYen, link)
 	if err := s.mail.Send(ctx, m, "guardian-purchase-"+n.ID.String()); err != nil {
 		slog.Warn("guardian purchase mail", "notice", n.ID, "err", err)
 		if err := s.q.MarkGuardianNotice(ctx, db.MarkGuardianNoticeParams{ID: n.ID, Status: "failed", LastError: optionalText(err.Error())}); err != nil {
@@ -135,7 +134,7 @@ func (s *Server) sendGuardianConsentedMail(ctx context.Context, consent db.Guard
 	}
 	id := uuid.New()
 	status, lastErr := "sent", (*string)(nil)
-	if err := s.mail.Send(ctx, guardianConsentedMail(*consent.GuardianEmail, guardianChildName(ctx, s.q, consent.MinorID), consent, link), "guardian-consented-"+id.String()); err != nil {
+	if err := s.mail.Send(ctx, guardianConsentedMail(*consent.GuardianEmail, consent, link), "guardian-consented-"+id.String()); err != nil {
 		slog.Warn("guardian consented mail", "err", err)
 		status, lastErr = "failed", optionalText(err.Error())
 	}
@@ -146,23 +145,6 @@ func (s *Server) sendGuardianConsentedMail(ctx context.Context, consent db.Guard
 	} else if lastErr != nil {
 		_ = s.q.MarkGuardianNotice(ctx, db.MarkGuardianNoticeParams{ID: id, Status: "failed", LastError: lastErr})
 	}
-}
-
-// guardianChildName は、保護者へのメールに書くお子さまのアカウント名（ニックネーム）。
-func guardianChildName(ctx context.Context, q *db.Queries, minorID uuid.UUID) string {
-	p, err := q.GetProfileByID(ctx, minorID)
-	if err != nil {
-		slog.Warn("guardian mail child name", "err", err)
-		return accountNameText(nil)
-	}
-	return accountNameText(p.Nickname)
-}
-
-func accountNameText(nickname *string) string {
-	if nickname == nil || strings.TrimSpace(*nickname) == "" {
-		return "未設定"
-	}
-	return *nickname
 }
 
 func guardianItemText(refType string) string {
@@ -193,7 +175,7 @@ const guardianMailGreeting = "TrackTalkをご利用いただきありがとう�
 const guardianMailSignature = "\nTrackTalk 運営者\n"
 
 // guardianConsentedMail は、同意を受け付けたことの確認。link は保護者のページ（プランごとの同意・お支払いと、同意の取り消し）。
-func guardianConsentedMail(to, child string, c db.GuardianConsent, link string) mail.Message {
+func guardianConsentedMail(to string, c db.GuardianConsent, link string) mail.Message {
 	when := ""
 	if c.ConsentedAt != nil {
 		when = guardianMailTime(*c.ConsentedAt)
@@ -202,7 +184,7 @@ func guardianConsentedMail(to, child string, c db.GuardianConsent, link string) 
 		To:      to,
 		Subject: "保護者同意を受け付けました",
 		Text: guardianMailGreeting +
-			"お子さま（アカウント名：" + child + "）の継続プラン（1ヶ月の継続サポート）利用について、保護者の方の同意を受け付けました。\n\n" +
+			"お子さまのアカウントの継続プラン（1ヶ月の継続サポート）利用について、保護者の方の同意を受け付けました。\n\n" +
 			"・同意日時：" + when + "\n\n" +
 			"コーチがお子さまのお申し込みを引き受けると、下記のリンクのページの「パーソナル指導」に表示されます。プランごとに内容を確認して、同意とお支払いをしてください。お支払いがあるプランは、クレジットカードでお支払いいただきます。\n" +
 			"同意の取り消しも、下記のリンクからいつでも行えます。\n\n" +
@@ -212,7 +194,7 @@ func guardianConsentedMail(to, child string, c db.GuardianConsent, link string) 
 }
 
 // guardianPurchaseMail は、お子さまの購入の通知。used は今月の利用合計（この購入を含む）。
-func guardianPurchaseMail(n db.GuardianNotice, child string, used int64, limit int32, link string) mail.Message {
+func guardianPurchaseMail(n db.GuardianNotice, used int64, limit int32, link string) mail.Message {
 	what := guardianItemText("")
 	if n.RefType != nil {
 		what = guardianItemText(*n.RefType)
@@ -233,7 +215,7 @@ func guardianPurchaseMail(n db.GuardianNotice, child string, used int64, limit i
 		To:      n.GuardianEmail,
 		Subject: "お子さまの購入のお知らせ（" + formatYenNumber(amount) + "円）",
 		Text: guardianMailGreeting +
-			"お子さま（アカウント名：" + child + "）が有料サービスを購入しました。\n\n" +
+			"お子さまのアカウントが有料サービスを購入しました。\n\n" +
 			"・内容：" + what + "（担当コーチ：" + guardianCoachText(coach) + "）\n" +
 			"・金額：" + formatYenNumber(amount) + "円\n" +
 			"・日時：" + guardianMailTime(at) + "\n" +

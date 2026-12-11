@@ -2,7 +2,7 @@
 -- 申し込む画面に出すプランとコーチ。公開中で、承認済みで、いまの版の誓約をしたコーチのものだけ。
 SELECT
     pl.*,
-    COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname,
+    COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name,
     c.photo_public_id AS coach_photo_public_id,
     c.tier AS coach_tier,
     c.events AS coach_events,
@@ -10,7 +10,6 @@ SELECT
     (SELECT count(*) FROM coaching_contracts ct WHERE ct.plan_id = pl.id AND ct.status IN ('accepted', 'active', 'suspended'))::int AS active_count
 FROM coaching_plans pl
 JOIN coach_profiles c ON c.profile_id = pl.coach_id
-JOIN profiles p ON p.id = pl.coach_id
 WHERE pl.id = sqlc.arg(id)
   AND pl.published AND NOT pl.consult_template
   AND c.status = 'approved'
@@ -35,25 +34,22 @@ SELECT * FROM coaching_contracts
 WHERE id = $1;
 
 -- name: ListMyCoachingContracts :many
--- 利用者が申し込んだもの。コーチのニックネームと顔写真をつける。
-SELECT ct.*, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+-- 利用者が申し込んだもの。コーチ名と顔写真をつける。
+SELECT ct.*, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM coaching_contracts ct
-JOIN profiles p ON p.id = ct.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 WHERE ct.requester_id = $1
 ORDER BY ct.created_at DESC
 LIMIT 100;
 
 -- name: ListCoachContracts :many
--- コーチに届いた申し込み。利用者はニックネームだけ見せる。終わったものは新しい順に30件まで。
-(SELECT ct.*, p.nickname AS requester_nickname
+-- コーチに届いた申し込み。選手の識別名は出さない。終わったものは新しい順に30件まで。
+(SELECT ct.*
  FROM coaching_contracts ct
- JOIN profiles p ON p.id = ct.requester_id
  WHERE ct.coach_id = sqlc.arg(coach_id) AND ct.status IN ('applied', 'accepted', 'active', 'suspended'))
 UNION ALL
-(SELECT ct.*, p.nickname AS requester_nickname
+(SELECT ct.*
  FROM coaching_contracts ct
- JOIN profiles p ON p.id = ct.requester_id
  WHERE ct.coach_id = sqlc.arg(coach_id) AND ct.status NOT IN ('applied', 'accepted', 'active', 'suspended')
  ORDER BY ct.updated_at DESC
  LIMIT 30)
@@ -132,22 +128,18 @@ WHERE (status='active' OR (status='suspended' AND fulfillment_version=1)) AND en
 RETURNING *;
 
 -- name: GetCoachingContractDetail :one
--- 申し込みの中身と、両方のニックネーム、コーチの顔写真。
+-- 申し込みの中身と、コーチ名、コーチの顔写真。選手の識別名は出さない。
 SELECT ct.*,
-    COALESCE(NULLIF(c.name, ''), cp.nickname, '')::text AS coach_nickname,
-    c.photo_public_id AS coach_photo_public_id,
-    rp.nickname AS requester_nickname
+    COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name,
+    c.photo_public_id AS coach_photo_public_id
 FROM coaching_contracts ct
-JOIN profiles cp ON cp.id = ct.coach_id
-JOIN profiles rp ON rp.id = ct.requester_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 WHERE ct.id = $1;
 
 -- name: ListGuardianContracts :many
 -- 保護者のページに出す、子の申し込み（申し込んだとき18歳未満だったもの）。
-SELECT ct.*, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+SELECT ct.*, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM coaching_contracts ct
-JOIN profiles p ON p.id = ct.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 WHERE ct.requester_id = $1 AND ct.minor
 ORDER BY ct.created_at DESC
@@ -201,25 +193,22 @@ SELECT
     COALESCE((SELECT pay.status FROM coaching_payments pay WHERE pay.contract_id = ct.id AND pay.status <> 'pending'
      ORDER BY pay.refund_reason IS NOT DISTINCT FROM 'not_started', pay.paid_at DESC LIMIT 1), '')::text AS payment_status,
     COALESCE((SELECT sum(pay.refunded_yen) FROM coaching_payments pay WHERE pay.contract_id = ct.id), 0)::int AS refunded_yen,
-    rp.nickname AS requester_nickname,
-    COALESCE(NULLIF(c.name, ''), cp.nickname, '')::text AS coach_nickname,
+    ct.requester_id, ct.coach_id,
+    COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name,
     (SELECT count(*) FROM reports r JOIN coaching_messages m ON m.id = r.target_id
      WHERE r.target_type = 'coaching_message' AND m.contract_id = ct.id)::int AS report_count,
     COALESCE((SELECT b.count FROM coaching_blocked_counts b WHERE b.contract_id = ct.id AND b.profile_id = ct.requester_id), 0)::int AS requester_blocked,
     COALESCE((SELECT b.count FROM coaching_blocked_counts b WHERE b.contract_id = ct.id AND b.profile_id = ct.coach_id), 0)::int AS coach_blocked
 FROM coaching_contracts ct
-JOIN profiles rp ON rp.id = ct.requester_id
-JOIN profiles cp ON cp.id = ct.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = ct.coach_id
 ORDER BY ct.created_at DESC
 LIMIT 100;
 
 -- name: ListCoachingBlockedAccounts :many
 -- 連絡先の検出で止めた回数が多いアカウント。
-SELECT b.profile_id, p.nickname, sum(b.count)::int AS blocked, max(b.last_blocked_at)::timestamptz AS last_blocked_at
+SELECT b.profile_id, sum(b.count)::int AS blocked, max(b.last_blocked_at)::timestamptz AS last_blocked_at
 FROM coaching_blocked_counts b
-JOIN profiles p ON p.id = b.profile_id
-GROUP BY b.profile_id, p.nickname
+GROUP BY b.profile_id
 ORDER BY blocked DESC, last_blocked_at DESC
 LIMIT 50;
 
@@ -236,9 +225,8 @@ INSERT INTO coaching_access_logs (id, admin_id, contract_id, report_id)
 VALUES ($1, $2, $3, $4);
 
 -- name: ListCoachingAccessLogs :many
-SELECT l.id, l.admin_id, l.report_id, l.opened_at, p.nickname AS admin_nickname
+SELECT l.id, l.admin_id, l.report_id, l.opened_at
 FROM coaching_access_logs l
-LEFT JOIN profiles p ON p.id = l.admin_id
 WHERE l.contract_id = $1
 ORDER BY l.opened_at DESC
 LIMIT 100;

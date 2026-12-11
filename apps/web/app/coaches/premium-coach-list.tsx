@@ -53,9 +53,9 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
       {coaches.length === 0 ? <p className="text-sm text-slate-200">{L("まだいません")}</p> : (
         <ul data-testid="premium-coach-list" className="grid grid-cols-2 gap-3">
           {coaches.map((c) => {
-            const displayName = coachDisplayText(c.nickname, c.nickname_en);
+            const displayName = coachDisplayText(c.name, c.name_en);
             const flag = countryFlagEmoji(c.country_code);
-            const kana = coachKanaReading(c.nickname);
+            const kana = coachKanaReading(c.name);
             const body = (
               <>
                 <CoachAvatar url={c.photo_url} name={displayName} size={80} />

@@ -23,7 +23,7 @@ async function stubCloudinaryUpload(page: Page) {
   });
 }
 
-// 最初のログインで、同意・ニックネーム・種目・生まれた年を済ませる（login-post.spec.ts と同じ流れ）。
+// 最初のログインで、同意・種目・生まれた年を済ませる（login-post.spec.ts と同じ流れ）。
 async function signInAsNewAdult(page: Page) {
   await page.goto("/login?next=/coaching");
   await page.getByPlaceholder("メール").fill("runner@example.com");
@@ -33,8 +33,7 @@ async function signInAsNewAdult(page: Page) {
   await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーに同意する" }).check();
   await page.getByRole("checkbox", { name: "保護者も同意しています" }).check();
   await page.getByRole("button", { name: "同意して続ける" }).click();
-  await expect(page.getByRole("heading", { name: "ニックネームと種目を決めよう" })).toBeVisible({ timeout: 20_000 });
-  await page.getByPlaceholder("ニックネーム").fill("けっさい");
+  await expect(page.getByRole("heading", { name: "種目を決めよう" })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "100m", exact: true }).click();
   // 成人で登録する（未成年の購入前チェックはこのテストの対象外。purchase-notice.spec.ts で見る）。
   await page.getByLabel("生まれた年").selectOption("1995");

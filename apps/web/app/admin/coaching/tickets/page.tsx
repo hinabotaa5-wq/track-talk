@@ -17,7 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 
 type Data = {
   purchases: (TicketPurchase & {
-    nickname: string | null; refund_pending: boolean;
+    owner_id: string | null; refund_pending: boolean;
     wording_version: string | null; expired: number; expires_at: string | null;
   })[] | null;
   balance_issues: string[] | null;
@@ -40,7 +40,6 @@ function todayJst(): string {
 type ReferralRow = {
   code: string;
   owner_id: string;
-  nickname: string | null;
   buyers: string[];
   granted_at: string | null;
   canceled_at: string | null;
@@ -83,7 +82,7 @@ function ReferralOverview({ token }: { token: string | null }) {
     {rows?.length === 0 ? <p>該当する記録はありません</p> : null}
     {rows?.map((row) => <div className="space-y-1 break-all border-t border-slate-500/40 pt-2 text-sm"
       key={`${row.owner_id}:${row.granted_at}`}>
-      <p>{row.code}　{row.nickname ?? row.owner_id}</p>
+      <p>{row.code}　<span className="font-mono break-all">{row.owner_id}</span></p>
       <p>購入者ID {row.buyers.join("、") || "なし"}</p>
       <p>{row.granted_at ? `付与 ${formatDateTime(row.granted_at)}` : "未付与"}
         {row.canceled_at ? ` ／ 取消し ${formatDateTime(row.canceled_at)}` : row.qualifying_refund_at ? " ／ 紹介購入の返金あり" : ""}
@@ -193,7 +192,7 @@ function TicketAdmin() {
         })}</ul>
       </section> : null}
       <ul className="space-y-3">{(data.purchases ?? []).map((p) => <li key={p.id} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
-        <p className="font-semibold">{p.nickname ?? "退会した利用者"}：{p.quantity}枚・{formatYen(p.amount_yen)}・<span className="inline-flex rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">{ticketStatusLabels[p.status]}</span></p>
+        <p className="font-semibold">{p.owner_id ? <span className="font-mono break-all">{p.owner_id}</span> : "退会した利用者"}：{p.quantity}枚・{formatYen(p.amount_yen)}・<span className="inline-flex rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-semibold text-slate-100">{ticketStatusLabels[p.status]}</span></p>
         <p>未使用 {p.available}枚／確保中 {p.reserved}枚／失効 {p.expired}枚／返金済み {formatYen(p.refunded_yen)}</p>
         <p className="break-all text-xs text-slate-300">{p.id} · {formatDateTime(p.created_at)}{p.expires_at ? ` · 有効期限 ${formatDateTime(p.expires_at)}` : ""}{p.wording_version ? ` · 文面版 ${p.wording_version}` : ""}</p>
         <Button type="button" disabled={pending || (!p.refund_pending && p.available === 0)} onClick={() => void refund(p)}>

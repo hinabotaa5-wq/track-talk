@@ -157,9 +157,10 @@ func TestCoachingContractFlow(t *testing.T) {
 		t.Fatalf("duplicate %d", rec.Code)
 	}
 
-	// コーチの一覧に届く。利用者はニックネームだけ。
+	// コーチの一覧に届く。選手の識別名は含まれない。
 	rec = doJSON(t, h, http.MethodGet, "/v1/coach/contracts", tc, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), first.ID) || strings.Contains(rec.Body.String(), "requester_id") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), first.ID) || strings.Contains(rec.Body.String(), "requester_id") ||
+		strings.Contains(rec.Body.String(), `"requester":`) || strings.Contains(rec.Body.String(), "nickname") {
 		t.Fatalf("coach list %d %s", rec.Code, rec.Body.String())
 	}
 
@@ -198,6 +199,14 @@ func TestCoachingContractFlow(t *testing.T) {
 	rec = doJSON(t, h, http.MethodGet, "/v1/me/coaching/contracts", tu, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), first.ID) {
 		t.Fatalf("my list %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 本体 #1577 T5：コーチが見ても選手の識別名は無く、requester オブジェクトも無い。コーチ名は name で返る。
+	rec = doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+first.ID, tc, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"role":"coach"`) ||
+		strings.Contains(rec.Body.String(), `"requester":`) || strings.Contains(rec.Body.String(), "nickname") ||
+		!strings.Contains(rec.Body.String(), `"coach":{"id":`) || !strings.Contains(rec.Body.String(), `"name":`) {
+		t.Fatalf("coach detail %d %s", rec.Code, rec.Body.String())
 	}
 
 	// 期間が過ぎたら、定期処理で終わる。

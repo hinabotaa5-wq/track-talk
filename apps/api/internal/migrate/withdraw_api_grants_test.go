@@ -151,7 +151,7 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		t.Helper()
 		exec(`SET session_replication_role=replica`)
 		defer exec(`SET session_replication_role=origin`)
-		exec(`INSERT INTO profiles(id,nickname) VALUES($1,'選手'),($2,'コーチ'),($3,'依頼者'),($4,'大会コーチ')`, player, coach, requester, supportCoach)
+		exec(`INSERT INTO profiles(id) VALUES($1),($2),($3),($4)`, player, coach, requester, supportCoach)
 		exec(`INSERT INTO posts(id,author_id,kind,title,body) VALUES($1,$2,'text','投稿','本文')`, postID, player)
 		exec(`INSERT INTO comments(id,post_id,author_id,body) VALUES(gen_random_uuid(),$1,$2,'コメント')`, postID, player)
 		exec(`INSERT INTO post_likes(post_id,user_id) VALUES($1,$2)`, postID, player)

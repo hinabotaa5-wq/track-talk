@@ -87,9 +87,8 @@ func (q *Queries) CreateInquiry(ctx context.Context, arg CreateInquiryParams) (C
 
 const listAdminInquiries = `-- name: ListAdminInquiries :many
 SELECT i.id, i.category, i.subject, i.body, i.source, i.contact_email, i.created_at,
-    i.responded_at, i.response_body, i.responder_id, p.nickname AS user_nickname
+    i.responded_at, i.response_body, i.responder_id, i.user_id
 FROM inquiries i
-JOIN profiles p ON p.id = i.user_id
 WHERE i.source = $1
 ORDER BY i.created_at DESC
 LIMIT $2 OFFSET $3
@@ -112,7 +111,7 @@ type ListAdminInquiriesRow struct {
 	RespondedAt  *time.Time `json:"responded_at"`
 	ResponseBody *string    `json:"response_body"`
 	ResponderID  *uuid.UUID `json:"responder_id"`
-	UserNickname *string    `json:"user_nickname"`
+	UserID       uuid.UUID  `json:"user_id"`
 }
 
 func (q *Queries) ListAdminInquiries(ctx context.Context, arg ListAdminInquiriesParams) ([]ListAdminInquiriesRow, error) {
@@ -135,7 +134,7 @@ func (q *Queries) ListAdminInquiries(ctx context.Context, arg ListAdminInquiries
 			&i.RespondedAt,
 			&i.ResponseBody,
 			&i.ResponderID,
-			&i.UserNickname,
+			&i.UserID,
 		); err != nil {
 			return nil, err
 		}

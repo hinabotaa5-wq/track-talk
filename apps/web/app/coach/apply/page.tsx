@@ -30,7 +30,7 @@ const statusNotes: Record<CoachApplication["status"], string> = {
 };
 
 export default function CoachApplyPage() {
-  const { session, profile, token, loading } = useAuth();
+  const { session, token, loading } = useAuth();
   const router = useRouter();
   const [application, setApplication] = useState<CoachApplication | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -100,7 +100,7 @@ export default function CoachApplyPage() {
         <dl className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
           <div>
             <dt className="text-xs text-slate-300">{L("名前")}</dt>
-            <dd>{application.name || profile?.nickname || L("未登録")}</dd>
+            <dd>{application.name || L("未登録")}</dd>
           </div>
           <div>
             <dt className="text-xs text-slate-300">{L("枠")}</dt>

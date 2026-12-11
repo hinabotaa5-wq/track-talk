@@ -42,27 +42,24 @@ SELECT * FROM support_consults WHERE id = $1 FOR UPDATE;
 
 -- name: ListGuardianSupportConsults :many
 -- 保護者のページに出す、子の無料相談のうち、保護者に提案が送られたもの。
-SELECT sc.*, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+SELECT sc.*, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM support_consults sc
-JOIN profiles p ON p.id = sc.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = sc.coach_id
 WHERE sc.athlete_id = $1 AND sc.minor AND sc.status IN ('sent_to_guardian', 'accepted')
 ORDER BY sc.created_at DESC
 LIMIT 50;
 
 -- name: ListAthleteSupportConsults :many
-SELECT sc.*, COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS coach_nickname, c.photo_public_id AS coach_photo_public_id
+SELECT sc.*, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS coach_name, c.photo_public_id AS coach_photo_public_id
 FROM support_consults sc
-JOIN profiles p ON p.id = sc.coach_id
 LEFT JOIN coach_profiles c ON c.profile_id = sc.coach_id
 WHERE sc.athlete_id = $1
 ORDER BY sc.created_at DESC
 LIMIT 100;
 
 -- name: ListCoachSupportConsults :many
-SELECT sc.*, COALESCE(p.nickname, '')::text AS athlete_nickname
+SELECT sc.*
 FROM support_consults sc
-JOIN profiles p ON p.id = sc.athlete_id
 WHERE sc.coach_id = $1
 ORDER BY (sc.status IN ('requested', 'clarifying', 'proposed')) DESC, sc.created_at DESC
 LIMIT 100;

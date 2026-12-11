@@ -89,8 +89,8 @@ func (s *Server) getPublicCoachingPlan(w http.ResponseWriter, r *http.Request) {
 		"plan":     plan,
 		"coach": map[string]any{
 			"id":           p.CoachID,
-			"nickname":     p.CoachNickname,
-			"nickname_en":  s.coachNicknameEnFor(r.Context(), p.CoachID),
+			"name":         p.CoachName,
+			"name_en":      s.coachNameEnFor(r.Context(), p.CoachID),
 			"photo_url":    s.coachPhotoURL(p.CoachPhotoPublicID),
 			"tier":         p.CoachTier,
 			"events":       p.CoachEvents,
@@ -287,7 +287,7 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 		}
 		// 契約作成時点でコーチが申込内容を見られるため、同意記録と提供開始を同じ
 		// トランザクションで記録する（国内コーチでは何もしない。本体 #1557）。
-		if err := recordForeignProvisionConsent(r.Context(), q, me.ID, me.ID, plan.CoachID, plan.CoachNickname, plan.CoachCountryCode, "contract", ct.ID, foreignProvisionContractItems); err != nil {
+		if err := recordForeignProvisionConsent(r.Context(), q, me.ID, me.ID, plan.CoachID, plan.CoachName, plan.CoachCountryCode, "contract", ct.ID, foreignProvisionContractItems); err != nil {
 			return err
 		}
 		return q.MarkForeignProvisionProvided(r.Context(), db.MarkForeignProvisionProvidedParams{
@@ -384,7 +384,7 @@ func (s *Server) listMyCoachingContracts(w http.ResponseWriter, r *http.Request)
 			CompetitionName: row.CompetitionName, CompetitionDate: row.CompetitionDate, SupportStartDate: row.SupportStartDate, CallCount: row.CallCount, CallMinutes: row.CallMinutes, VenueArea: row.VenueArea, VenueName: row.VenueName, SessionCount: row.SessionCount, SessionMinutes: row.SessionMinutes, TravelFeeYen: row.TravelFeeYen, MaxParticipants: row.MaxParticipants, DeliveredSessionCount: row.DeliveredSessionCount, FulfillmentVersion: row.FulfillmentVersion, FulfillmentState: row.FulfillmentState,
 			ServiceType: row.ServiceType, PlanDescription: row.PlanDescription, AdditionalConsultationPriceYen: row.AdditionalConsultationPriceYen,
 		})
-		c["coach"] = map[string]any{"id": row.CoachID, "nickname": row.CoachNickname, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
+		c["coach"] = map[string]any{"id": row.CoachID, "name": row.CoachName, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
 		out = append(out, c)
 	}
 	JSON(w, http.StatusOK, map[string]any{"contracts": out})
@@ -414,8 +414,6 @@ func (s *Server) listCoachContracts(w http.ResponseWriter, r *http.Request) {
 			CompetitionName: row.CompetitionName, CompetitionDate: row.CompetitionDate, SupportStartDate: row.SupportStartDate, CallCount: row.CallCount, CallMinutes: row.CallMinutes, VenueArea: row.VenueArea, VenueName: row.VenueName, SessionCount: row.SessionCount, SessionMinutes: row.SessionMinutes, TravelFeeYen: row.TravelFeeYen, MaxParticipants: row.MaxParticipants, DeliveredSessionCount: row.DeliveredSessionCount, FulfillmentVersion: row.FulfillmentVersion, FulfillmentState: row.FulfillmentState,
 			ServiceType: row.ServiceType, PlanDescription: row.PlanDescription, AdditionalConsultationPriceYen: row.AdditionalConsultationPriceYen,
 		})
-		// コーチには利用者のニックネームだけを見せる。
-		c["requester"] = map[string]any{"nickname": row.RequesterNickname}
 		out = append(out, c)
 	}
 	JSON(w, http.StatusOK, map[string]any{"contracts": out})
@@ -460,8 +458,7 @@ func (s *Server) getCoachingContract(w http.ResponseWriter, r *http.Request) {
 		role = "coach"
 	}
 	c["role"] = role
-	c["coach"] = map[string]any{"id": row.CoachID, "nickname": row.CoachNickname, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
-	c["requester"] = map[string]any{"nickname": row.RequesterNickname}
+	c["coach"] = map[string]any{"id": row.CoachID, "name": row.CoachName, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
 	if err := s.attachPayment(r.Context(), c, row.ID); err != nil {
 		MapDBError(w, err)
 		return

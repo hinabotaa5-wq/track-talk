@@ -6,8 +6,7 @@ import { foreignCoachConsentLabel, isForeignCoach } from "@/lib/foreign-coach-co
 // 海外コーチへの選手データ提供の特定同意（本体 #1557）。指名コーチが海外コーチのときだけ
 // 申込画面に出し、チェックなしでは申し込めない。文面が正本で、版は
 // lib/foreign-coach-consent.ts（API の foreignCoachConsentVersion と一致させる）。
-// 渡す項目は申込みの種類（kind）ごとの実表示に合わせる。ニックネームはパーソナル指導
-// （contract）でのみ渡る。
+// 渡す項目は申込みの種類（kind）ごとの実表示に合わせる。
 
 export type ForeignCoachConsentKind = "standard" | "premium" | "contract" | "consultation";
 
@@ -26,7 +25,7 @@ function itemsText(kind: ForeignCoachConsentKind): string {
     case "premium":
       return L("動画、種目、PB、目標タイム、グループのテーマと意識・目的、レースタイム、風速、体のコンディション（ケガ・体調に関する情報を含む場合があります）、練習の目的、動画の中でどの選手か");
     case "contract":
-      return L("ニックネーム、種目、目標、いまの記録、申込みのメッセージ、18歳未満かどうか、やりとりの文章と動画、大会名・日程・会場などの申込み項目");
+      return L("種目、目標、いまの記録、申込みのメッセージ、18歳未満かどうか、やりとりの文章と動画、大会名・日程・会場などの申込み項目");
     case "consultation":
       return L("質問の文章、動画、回答への確認の文章");
   }

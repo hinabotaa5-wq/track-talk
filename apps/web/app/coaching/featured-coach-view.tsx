@@ -281,8 +281,8 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 // 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
 // 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
-  const name = coachDisplayText(coach.nickname, coach.nickname_en);
-  const kana = coachKanaReading(coach.nickname);
+  const name = coachDisplayText(coach.name, coach.name_en);
+  const kana = coachKanaReading(coach.name);
   const flag = countryFlagEmoji(coach.country_code);
   const record = coachRecordPillText(coach)?.trim() ?? "";
   const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);

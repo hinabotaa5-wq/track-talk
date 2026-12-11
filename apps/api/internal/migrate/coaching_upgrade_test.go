@@ -74,9 +74,9 @@ func TestCoachingUpgradePreservesLegacyData(t *testing.T) {
 	}
 	m.Close()
 	_, err = conn.Exec(ctx, `
- INSERT INTO profiles(id,nickname) VALUES
- ('00000000-0000-0000-0000-000000000001','旧コーチ'),
- ('00000000-0000-0000-0000-000000000002','旧利用者');
+ INSERT INTO profiles(id) VALUES
+ ('00000000-0000-0000-0000-000000000001'),
+ ('00000000-0000-0000-0000-000000000002');
  INSERT INTO coach_profiles(profile_id,tier,events,best_record,achievements,years,pledged_at,pledge_version)
  VALUES ('00000000-0000-0000-0000-000000000001','senpai',ARRAY['100m'],'10秒','実績',10,now(),1);
  INSERT INTO coaching_plans(id,coach_id,kind,title,description,duration_days,price_yen,capacity,video_reviews,reply_formats)

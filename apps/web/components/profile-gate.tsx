@@ -16,7 +16,7 @@ const maxRecordAttempts = 3;
 
 type ConsentSources = { version: string | null; documents: DocumentConsentVersions | null };
 
-// 海外の事業者に預けることへの同意と、ニックネームと種目を決めるまで、ほかの画面に進ませない。
+// 海外の事業者に預けることへの同意と、種目を決めるまで、ほかの画面に進ませない。
 // 以前から使っている人は、次に開いたときにここで止まる。
 export function ProfileGate() {
   const { session, profile, loading, token, refreshProfile } = useAuth();

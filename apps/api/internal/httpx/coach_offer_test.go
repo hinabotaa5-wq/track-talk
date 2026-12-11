@@ -47,9 +47,9 @@ type adminCoachOffersView struct {
 		CurrentDemoVideos []struct {
 			URL string `json:"url"`
 		} `json:"current_demo_videos"`
-		Status             string  `json:"status"`
-		ApprovedAt         *string `json:"approved_at"`
-		ApprovedByNickname *string `json:"approved_by_nickname"`
+		Status       string  `json:"status"`
+		ApprovedAt   *string `json:"approved_at"`
+		ApprovedByID *string `json:"approved_by_id"`
 	} `json:"applications"`
 }
 
@@ -417,7 +417,7 @@ func TestCoachOfferSwitchSnapshotAndResponse(t *testing.T) {
 	}
 	// 試用期間の管理表示にも追加項目（タイトル＋本文）が出る（補足 S8）。
 	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/probation", admin, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"title":"後半の失速の分析"`) || !strings.Contains(rec.Body.String(), `"coach_nickname"`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"title":"後半の失速の分析"`) || !strings.Contains(rec.Body.String(), `"coach_name"`) {
 		t.Fatalf("probation %d %s", rec.Code, rec.Body.String())
 	}
 

@@ -49,10 +49,10 @@ export type AdminCoachPriceApplication = {
   created_at: string;
   updated_at: string;
   approved_at: string | null;
-  approved_by_nickname: string | null;
+  approved_by_id: string | null;
   applied_at: string | null;
   rejected_at: string | null;
-  rejected_by_nickname: string | null;
+  rejected_by_id: string | null;
   rejection_reason: string | null;
 };
 

@@ -117,7 +117,7 @@ func TestInquiryNotifiesOperator(t *testing.T) {
 		if m.Subject != "お問い合わせがありました" {
 			t.Fatalf("source %s subject %q", tc.source, m.Subject)
 		}
-		for _, want := range []string{tc.source, tc.category, tc.subject, "合成利用者", "JST", "/admin"} {
+		for _, want := range []string{tc.source, tc.category, tc.subject, "ユーザーID：" + user.String(), "JST", "/admin"} {
 			if !strings.Contains(m.Text, want) {
 				t.Fatalf("source %s mail missing %q: %q", tc.source, want, m.Text)
 			}

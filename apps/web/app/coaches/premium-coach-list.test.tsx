@@ -21,7 +21,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: st
 vi.mock("@/components/coach-photo", () => ({ CoachAvatar: ({ name }: { name: string }) => <span>{name}の顔写真</span> }));
 
 const coach: PublicCoach = {
-  id: "coach-1", nickname: "テストコーチ", photo_url: "", tier: "coach", events: ["100m"],
+  id: "coach-1", name: "テストコーチ", photo_url: "", tier: "coach", events: ["100m"],
   best_record: "", achievements: "", years: 1, sns_urls: [], hitokoto: "", rating_count: 0, rating_average: 0,
   on_duty: true, country_code: "JP", service_types: ["video_review"], plans: [], premium_price_yen: 20000,
 };
@@ -83,7 +83,7 @@ it("英語表示：フラグ \"1\" ではバッジを英語で出し、未設定
 const classList1404 = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
 it("#1404 T1・T2：読みのあるカードは名前を国旗の列＋名前の列に分けて塊ごと中央に置く。国旗に testid は付けない。読みの無いカードは従来どおり", async () => {
-  apiFetch.mockResolvedValue({ coaches: [{ ...coach, id: "coach-g", nickname: "Glenn Smith", country_code: "US" }, coach] });
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, id: "coach-g", name: "Glenn Smith", country_code: "US" }, coach] });
   await act(async () => root.render(<PremiumCoachList />));
   const [glenn, plain] = [...container.querySelectorAll('[data-testid="premium-coach-list"] > li')];
   const kana = glenn.querySelector('[data-testid="coach-kana"]');
