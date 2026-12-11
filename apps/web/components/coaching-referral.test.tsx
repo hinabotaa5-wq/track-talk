@@ -57,6 +57,7 @@ it("入力欄のラベルは「紹介ID」だけで、「友達からもらっ�
   expect(container.textContent).not.toContain("友達からもらった場合");
 });
 
+const conditions = "3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ";
 const endedNotice = "このIDは終了しました。紹介IDを使わずに購入すると、新しい紹介IDが発行されます。";
 const endedClasses = ["line-through", "decoration-red-500", "text-slate-500"];
 
@@ -106,6 +107,7 @@ it("compact は見出し・ID・コピー・状態だけでコピー結果も表
   expect(container.querySelector("section")?.classList).toContain("p-3");
   expect(container.textContent).toContain("あなたの紹介ID ABC123");
   expect(container.textContent).toContain("あと1人で¥2,000クーポン");
+  expect(container.textContent).toContain(conditions);
   expect(container.textContent).not.toContain("購入すると、紹介IDが発行されます。");
   await act(async () => copyButton()!.click());
   expect(writeText).toHaveBeenCalledWith("ABC123");
@@ -118,6 +120,7 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
   for (const c of endedClasses) expect(container.querySelector("strong")?.classList).toContain(c);
   expect(copyButton()).toBeUndefined();
   expect(container.textContent).toContain("¥2,000クーポンをプレゼントしました");
+  expect(container.textContent).toContain(conditions);
   for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限", "¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
     expect(container.textContent?.includes(text)).toBe(variant === "full");
   }
@@ -356,4 +359,17 @@ it.each([
   } finally {
     setActiveLocale("ja");
   }
+});
+
+// 本体 #1601 T-A2：full（付与前）にも条件行を出し、旧特典チケットではクーポン条件ではなく特典チケット条件を出す。
+it("full の付与前カードに条件行を出す（本体 #1601）", async () => {
+  await renderActive("full");
+  expect(container.textContent).toContain(conditions);
+});
+
+it("旧特典チケットのカードでは特典チケット条件を出し、クーポン条件は出さない（本体 #1601）", async () => {
+  mocks.api.mockResolvedValue({ referral: { code: "ABC123", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z", reward_kind: "ticket" } });
+  await act(async () => root.render(<LoadedReferralCard token="test" variant="compact" />));
+  expect(container.textContent).toContain("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません");
+  expect(container.textContent).not.toContain(conditions);
 });

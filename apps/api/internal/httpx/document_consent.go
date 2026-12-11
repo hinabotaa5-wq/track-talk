@@ -25,10 +25,11 @@ import (
 // terms-2026-12-11・privacy-2026-12-11: 本体 #1563（ケガ機能を閉鎖・休眠し、過去データの保持と閉鎖中の扱いを文書に追記）。
 // terms-2026-12-11b: 本体 #1574（申込み対象は日本人のみ・支払いは日本発行カードのみの条件を利用規約第2条に明記）。同日の terms-2026-12-11 と区別するため枝番にする。本体 #1576（チャージバックの報酬扱いを第7条第7号に明記）も同じデプロイバッチのため同版に含む。
 // privacy-2026-12-11b: 本体 #1576（解析の外部送信の公表を第7条に追加）と本体 #1577（選手の表示名を廃止し、収集項目・海外コーチへの提供項目等から表示名の記載を外す）を同じデプロイバッチのため同版に含む。同日の privacy-2026-12-11 と区別するため枝番にする。
+// privacy-2026-12-11c: 本体 #1601（第7条「外部送信について」に YouTube・Instagram・Wikimedia Foundation・Have I Been Pwned・Cloudflare Turnstile を追加）。同日の privacy-2026-12-11b と区別するため枝番にする。PR #1600 も同じ版を使うため、競合時は後発rebaseでこの版に一本化し、再同意は次回一括バッチで1回だけ発生させる。
 const (
 	termsDocumentVersion      = "terms-2026-12-11b"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-11b"
+	privacyDocumentVersion    = "privacy-2026-12-11c"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )
