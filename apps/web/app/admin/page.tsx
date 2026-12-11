@@ -1,6 +1,5 @@
 "use client";
 
-import { PageLoading } from "@/components/page-loading";
 
 import { AdminStatsView } from "@/components/admin-stats";
 import { AnnouncementsAdmin } from "@/components/announcements-admin";
