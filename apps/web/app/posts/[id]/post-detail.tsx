@@ -651,6 +651,7 @@ export function PostDetail({
                 document.body.removeAttribute("data-comment-typing");
               }
             }}
+            data-bottom-action-bar=""
             className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] [body[data-comment-typing]_&]:bottom-0 z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:static lg:bottom-auto lg:rounded-xl lg:border lg:p-3 lg:pb-3"
           >
             {roomReplyTo ? (

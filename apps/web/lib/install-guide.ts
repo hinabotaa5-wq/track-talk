@@ -39,3 +39,26 @@ export function nextInstallGuideVisitCount(previous: number): number {
 export function isInstallGuideSecondVisitOrLater(count: number): boolean {
   return count >= 2;
 }
+
+// 画面下部に固定された主操作バー（申し込みボタン等）の実測値。
+export type BottomActionBarMeasure = {
+  // computed style の bottom（px、safe-area 込みで解決済み）。
+  bottomPx: number;
+  heightPx: number;
+  visible: boolean;
+};
+
+// バナーとバーの隙間。下部ナビとの既存の隙間（4rem - 3.5rem = 0.5rem）と統一する。
+export const installBannerStackGapPx = 8;
+
+// バナーをバーの上に積むときの bottom（px）。対象バーが無ければ null（通常位置）。
+// バーの高さは受付状態・言語・折り返しで変わるため、固定値ではなく実測から決める（本体 #1614）。
+export function installBannerStackedBottomPx(bars: readonly BottomActionBarMeasure[]): number | null {
+  let stacked: number | null = null;
+  for (const bar of bars) {
+    if (!bar.visible || !Number.isFinite(bar.bottomPx) || !(bar.heightPx > 0)) continue;
+    const candidate = bar.bottomPx + bar.heightPx + installBannerStackGapPx;
+    if (stacked === null || candidate > stacked) stacked = candidate;
+  }
+  return stacked;
+}

@@ -9,6 +9,7 @@ import {
   installGuideOpenEvent,
   installGuideSessionCountedKey,
   installGuideStorageKey,
+  installBannerStackedBottomPx,
   installGuideVisitCountStorageKey,
   isDismissed,
   isInstallGuideSecondVisitOrLater,
@@ -88,6 +89,8 @@ export function InstallGuide() {
   const [visitCount, setVisitCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
+  // 固定バー（申し込みボタン等）の上に積むときの bottom（px）。バーが無い画面では null（通常位置）。
+  const [stackedBottomPx, setStackedBottomPx] = useState<number | null>(null);
 
   useEffect(() => {
     function countVisit() {
@@ -173,12 +176,64 @@ export function InstallGuide() {
     if (outcome === "accepted") setOpen(false);
   }
 
+  const showBanner = platform !== null && platform !== "other" && !standalone && !dismissed && !open
+    && pathname !== "/me/install" && isInstallGuideSecondVisitOrLater(visitCount);
+  const navHidden = hidesBottomNav(pathname);
+
+  // 固定バー（data-bottom-action-bar）の出現・消滅・高さ変化に追随して、バナーをその上に積む（本体 #1614）。
+  // バーが無い画面では null に戻し、従来のクラス指定の位置を使う。
+  useEffect(() => {
+    if (!showBanner) return;
+    const observed = new Set<Element>();
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    function measure() {
+      const bars = [...document.querySelectorAll("[data-bottom-action-bar]")];
+      if (resizeObserver) {
+        for (const el of observed) {
+          if (!bars.includes(el)) {
+            resizeObserver.unobserve(el);
+            observed.delete(el);
+          }
+        }
+        for (const el of bars) {
+          if (!observed.has(el)) {
+            resizeObserver.observe(el);
+            observed.add(el);
+          }
+        }
+      }
+      const next = installBannerStackedBottomPx(bars.map((el) => {
+        const style = getComputedStyle(el);
+        return {
+          bottomPx: Number.parseFloat(style.bottom),
+          heightPx: (el as HTMLElement).offsetHeight,
+          visible: style.display !== "none",
+        };
+      }));
+      setStackedBottomPx((prev) => (prev === next ? prev : next));
+    }
+    // 出現・消滅は childList、コメント入力の開始・終了（bottom だけが変わる）は body の属性で拾う。
+    // バナー自身の位置変更は style 属性なので監視対象に含まれず、自己発火しない。
+    const mutationObserver = new MutationObserver(measure);
+    mutationObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-comment-typing"],
+    });
+    // md 境界を跨ぐとバーの bottom だけが変わる（高さ不変）ため、幅の変化でも測り直す。
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [showBanner, pathname]);
+
   if (platform === null || standalone) return null;
 
   const steps = stepsFor(platform);
-  const showBanner = platform !== "other" && !dismissed && !open && pathname !== "/me/install"
-    && isInstallGuideSecondVisitOrLater(visitCount);
-  const navHidden = hidesBottomNav(pathname);
 
   return (
     <>
@@ -187,6 +242,7 @@ export function InstallGuide() {
           className={`install-guide-banner fixed inset-x-0 z-40 px-3 md:hidden [body[data-comment-typing]_&]:hidden ${navHidden
             ? "bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"
             : "bottom-[calc(4rem+env(safe-area-inset-bottom))]"}`}
+          style={stackedBottomPx === null ? undefined : { bottom: stackedBottomPx }}
         >
           <div className="mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-white/25 glass bg-slate-900/80 p-3 shadow-lg backdrop-blur-xl">
             <AppIconMark className="size-10" />
