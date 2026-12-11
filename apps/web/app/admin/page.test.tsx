@@ -396,8 +396,9 @@ it("コーチタブで特集を設定すると管理エンドポイントを呼�
   expect(container.textContent).toContain("特集を設定しました");
 });
 
-// 本体 #1413 T13: コーチタブの各行に証拠リンク・証拠画像の現在値を出し、運営が設定・解除できる。応答の application で行を更新する。
-it("コーチタブの証拠設定で、現在値を表示し、URL と画像を保存・解除できる", async () => {
+// 本体 #1413 T13・#1576 T3: コーチタブの各行に証拠リンクの現在値だけを出し、運営が設定・解除できる。
+// 証拠画像の UI は無く、保存では proof_image_public_id: null を送って既存値を解除する。応答の application で行を更新する。
+it("コーチタブの証拠設定で、現在値を表示し、URL を保存・解除できる（画像 UI なし）", async () => {
   const proofURL = "https://worldathletics.org/athletes/japan/example-14728195";
   const proofImage = "https://res.cloudinary.com/demo/image/upload/c_limit,w_1600/track-talk/proof-1";
   const coach = {
@@ -435,22 +436,23 @@ it("コーチタブの証拠設定で、現在値を表示し、URL と画像を
 
   const form = () => container.querySelector<HTMLFormElement>('[data-testid="coach-proof-form"]')!;
   const state = () => form().querySelector('[data-testid="coach-proof"]')?.textContent;
-  expect(state()).toBe(`証拠リンク: ${proofURL} ／ 証拠画像: 設定済み`);
+  expect(state()).toBe(`証拠リンク: ${proofURL}`);
   expect(form().querySelector<HTMLInputElement>('input[aria-label="証拠リンク"]')?.value).toBe(proofURL);
-  expect(form().querySelector("img")?.getAttribute("src")).toBe(proofImage);
+  expect(form().querySelector("img")).toBeNull();
+  expect(form().querySelector('input[type="file"]')).toBeNull();
+  expect(form().textContent).not.toContain("証拠画像");
   const submit = () => Array.from(form().querySelectorAll("button")).find((b) => b.textContent === "証拠を保存")!;
 
-  // 現在の値のまま保存すると、URL と現在の画像の public_id を送る。
+  // 現在の値のまま保存すると、URL と proof_image_public_id: null（既存の証拠画像の解除）を送る。
   await act(async () => { submit().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
   await act(async () => {});
   let call = mocks.api.mock.calls.filter((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/proof").at(-1);
   expect(call?.[1]).toMatchObject({ method: "POST", token: "admin-token" });
-  expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ proof_url: proofURL, proof_image_public_id: "track-talk/proof-1" });
+  expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ proof_url: proofURL, proof_image_public_id: null });
+  expect(state()).toBe(`証拠リンク: ${proofURL}`);
   expect(container.textContent).toContain("証拠を設定しました");
 
-  // 画像を外し、リンクを空にして保存すると解除になり、行の表示も更新される。
-  const remove = Array.from(form().querySelectorAll("button")).find((b) => b.textContent === "証拠画像を外す")!;
-  await act(async () => { remove.click(); });
+  // リンクを空にして保存すると解除になり、行の表示も更新される。
   const input = form().querySelector<HTMLInputElement>('input[aria-label="証拠リンク"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "");
@@ -460,7 +462,7 @@ it("コーチタブの証拠設定で、現在値を表示し、URL と画像を
   await act(async () => {});
   call = mocks.api.mock.calls.filter((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/proof").at(-1);
   expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ proof_url: "", proof_image_public_id: null });
-  expect(state()).toBe("証拠リンク: 未設定 ／ 証拠画像: 未設定");
+  expect(state()).toBe("証拠リンク: 未設定");
 });
 
 // 本体 #1278 T1: 管理トップの見た目を表の共通デザインにそろえる。

@@ -323,8 +323,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
           {(coach.sns_urls ?? []).map((entry) => <CoachSnsEntry key={entry} value={entry} />)}
         </div>
       ) : null}
-      {/* SNS 行の直下の写真列（本体 #1413）：左端に証拠画像、続いてコーチが選んだ写真（最大4枚）。どちらも無ければ出さない。 */}
-      <CoachPhotoStrip name={name || L("コーチ")} proofImageUrl={coach.proof_image_url} photoUrls={coach.profile_photo_urls} />
+      {/* SNS 行の直下の写真列（本体 #1413）：コーチが選んだ写真（最大4枚）のみ。証拠画像は出さない（本体 #1576）。写真が無ければ出さない。 */}
+      <CoachPhotoStrip name={name || L("コーチ")} photoUrls={coach.profile_photo_urls} />
       {hitokoto ? <p className="whitespace-pre-wrap break-words text-center text-slate-100">{hitokoto}</p> : null}
     </section>
   );

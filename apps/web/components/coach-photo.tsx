@@ -30,7 +30,7 @@ export function CoachAvatar({ url, name, size = 56 }: { url: string; name: strin
   );
 }
 
-// uploadImageFile は、選んだ写真を縮めて署名付きで Cloudinary に上げ、public_id を返す（顔写真・写真列・証拠画像で共通）。
+// uploadImageFile は、選んだ写真を縮めて署名付きで Cloudinary に上げ、public_id を返す（顔写真・写真列で共通）。
 // 失敗したら理由を Error で投げる。API のフィールドエラーは呼び出し側で読む。
 export async function uploadImageFile(file: File, token: string | null): Promise<string> {
   if (!file.type.startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif)$/i.test(file.name)) {
@@ -116,7 +116,7 @@ export function CoachPhotoForm({
   );
 }
 
-// コーチが選べる写真の上限（本体 #1413）。特集ページの写真列は、運営が設定する証拠画像と合わせて最大5枚。
+// コーチが選べる写真の上限（本体 #1413）。特集ページの写真列は最大4枚（証拠画像は #1576 で撤去）。
 const maxCoachGalleryPhotos = 4;
 
 // saveCoachGalleryPhotos は、写真の並びを全置換で保存し、更新後の応募を返す。
@@ -130,7 +130,7 @@ async function saveCoachGalleryPhotos(ids: string[], token: string | null): Prom
 }
 
 // CoachGalleryForm は、応募中か承認済みのコーチが特集ページの写真（最大4枚）を追加・削除する（本体 #1413）。
-// 並び替えは作らない（順番を変えたいときは削除して追加し直す）。証拠リンク・証拠画像は運営だけが設定するので、ここには置かない。
+// 並び替えは作らない（順番を変えたいときは削除して追加し直す）。証拠リンクは運営だけが設定するので、ここには置かない。
 export function CoachGalleryForm({
   application,
   token,

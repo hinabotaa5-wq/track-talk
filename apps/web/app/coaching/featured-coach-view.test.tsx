@@ -2033,20 +2033,19 @@ it("#1413 T16：sns_urls が空で proof_url だけのコーチでも SNS 行を
   expect(links[0].getAttribute("href")).toBe(proofURL);
 });
 
-it("#1413 T10：写真列は SNS 行の直下・ひとことより上で、証拠画像→選択写真の順。合計5枚を超えない", async () => {
+it("#1576 T2：写真列は SNS 行の直下・ひとことより上で、API が proof_image_url を返しても証拠画像は出ず選択写真のみ最大4枚。「公式記録」ピルは出る", async () => {
   withGallery({ proof_url: proofURL, proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2), photoURL(3), photoURL(4), photoURL(5)] });
   await render();
   expect(snsRow()?.nextElementSibling).toBe(strip());
   expect(before(strip(), about()?.lastElementChild)).toBe(true);
   expect(about()?.lastElementChild?.textContent).toBe("一緒に速くなりましょう。");
-  expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([proofImage, photoURL(1), photoURL(2), photoURL(3), photoURL(4)]);
-  expect(stripImages()[0].getAttribute("alt")).toBe("テスト太郎の公式記録の証拠画像");
-  expect(stripImages()[1].getAttribute("alt")).toBe("テスト太郎の写真1");
-  expect(strip()?.querySelector('[data-photo-kind="proof"]')).not.toBeNull();
+  expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([photoURL(1), photoURL(2), photoURL(3), photoURL(4)]);
+  expect(stripImages()[0].getAttribute("alt")).toBe("テスト太郎の写真1");
+  expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.getAttribute("href")).toBe(proofURL);
 });
 
 it("#1413 T10：写真列は1行の横スクロール（折り返さない・スクロールバーは隠す）で、サムネイルは高さ80px固定・縦横比のまま", async () => {
-  withGallery({ proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2)] });
+  withGallery({ profile_photo_urls: [photoURL(1), photoURL(2)] });
   await render();
   expect(cls(strip())).toEqual(expect.arrayContaining(["flex", "flex-nowrap", "overflow-x-auto", "overscroll-x-contain", "[scrollbar-width:none]"]));
   expect(cls(strip())).not.toContain("flex-wrap");
@@ -2057,14 +2056,14 @@ it("#1413 T10：写真列は1行の横スクロール（折り返さない・ス
   for (const li of strip()?.children ?? []) expect(cls(li)).toContain("shrink-0");
 });
 
-it("#1413 T10：証拠画像も写真も無ければ写真列を出さない。証拠画像だけなら1枚、写真だけなら写真だけを出す", async () => {
+it("#1576 T2：写真が無ければ写真列を出さない。証拠画像だけでも出さず、写真だけなら写真だけを出す", async () => {
   await render();
   expect(strip()).toBeNull();
   await act(async () => root.unmount());
   root = createRoot(container);
   withGallery({ proof_image_url: proofImage, profile_photo_urls: [] });
   await render();
-  expect(stripImages().map((img) => img.getAttribute("src"))).toEqual([proofImage]);
+  expect(strip()).toBeNull();
   await act(async () => root.unmount());
   root = createRoot(container);
   withGallery({ profile_photo_urls: [photoURL(1)] });
@@ -2073,7 +2072,7 @@ it("#1413 T10：証拠画像も写真も無ければ写真列を出さない。�
 });
 
 it("#1413 T11（補足3・4・5）：タップで拡大表示が滑らかに開き、上部に ○/総数、前後へスライドで移れて、Esc・閉じる・背景タップで滑らかに閉じる", async () => {
-  withGallery({ proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2)] });
+  withGallery({ profile_photo_urls: [photoURL(1), photoURL(2), photoURL(3)] });
   await render();
   await act(async () => (strip()?.querySelectorAll("button")[0] as HTMLButtonElement).click());
   // 開くときは透明→不透明の opacity トランジションで出す（瞬時に切り替えない。実ブラウザでの見え方は PR の動画・画像で確認）。
@@ -2146,7 +2145,7 @@ it("#1413 T11（補足3・4・5）：タップで拡大表示が滑らかに開�
 });
 
 it("#1413 T11：写真が1枚だけなら前後ボタンを出さず、カウンタは 1/1", async () => {
-  withGallery({ proof_image_url: proofImage });
+  withGallery({ profile_photo_urls: [photoURL(1)] });
   await render();
   await act(async () => (strip()?.querySelector("button") as HTMLButtonElement).click());
   expect(lightboxCounter()).toBe("1/1");
@@ -2154,7 +2153,7 @@ it("#1413 T11：写真が1枚だけなら前後ボタンを出さず、カウン
 });
 
 it("#1513 V1・V2・V3：カウンタは text-2xl で大きく、前後ボタンは hidden md:flex でPC表示だけになり、クリック移動は従来どおり", async () => {
-  withGallery({ proof_image_url: proofImage, profile_photo_urls: [photoURL(1), photoURL(2)] });
+  withGallery({ profile_photo_urls: [photoURL(1), photoURL(2), photoURL(3)] });
   await render();
   await act(async () => (strip()?.querySelector("button") as HTMLButtonElement).click());
   await frames();
@@ -2183,7 +2182,7 @@ it("#1513 V1・V2・V3：カウンタは text-2xl で大きく、前後ボタン
 });
 
 it("#1513 V4：写真が1枚だけなら前後ボタンは無く、カウンタは 1/1 で text-2xl", async () => {
-  withGallery({ proof_image_url: proofImage });
+  withGallery({ profile_photo_urls: [photoURL(1)] });
   await render();
   await act(async () => (strip()?.querySelector("button") as HTMLButtonElement).click());
   expect(lightboxCounter()).toBe("1/1");
@@ -2230,8 +2229,8 @@ function touchLightbox(type: string, ...points: [number, number][]) {
   return event;
 }
 
-async function openZoomGallery(extra: Record<string, unknown> = { profile_photo_urls: [photoURL(1)] }) {
-  withGallery({ proof_image_url: proofImage, ...extra });
+async function openZoomGallery(extra: Record<string, unknown> = { profile_photo_urls: [photoURL(1), photoURL(2)] }) {
+  withGallery({ ...extra });
   await render();
   await act(async () => strip()!.querySelector("button")!.click());
   await frames();
@@ -2389,12 +2388,12 @@ it("#1459 Z4：次ボタンで写真を切り替えると拡大率とパンが�
   });
   expectZoom(2, -50, -10);
   await act(async () => lightboxButton("次の画像")!.click());
-  expect(zoomImage().getAttribute("src")).toBe(photoURL(1));
+  expect(zoomImage().getAttribute("src")).toBe(photoURL(2));
   expectZoom(1);
   await pinchOut();
   expectZoom(2);
   await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" })));
-  expect(zoomImage().getAttribute("src")).toBe(proofImage);
+  expect(zoomImage().getAttribute("src")).toBe(photoURL(1));
   expectZoom(1);
 });
 
@@ -2424,12 +2423,12 @@ it.each(["閉じる", "Escape"])("#1459 Z5：拡大中は背景で閉じず %s �
   expectZoom(1);
 });
 
-it("#1459 Z7：証拠画像1枚だけでもピンチとパンを使える", async () => {
-  await openZoomGallery({});
+it("#1459 Z7：写真1枚だけでもピンチとパンを使える", async () => {
+  await openZoomGallery({ profile_photo_urls: [photoURL(1)] });
   expect(lightboxCounter()).toBe("1/1");
   expect(lightboxButton("前の画像")).toBeNull();
   expect(lightboxButton("次の画像")).toBeNull();
-  expect(zoomImage().getAttribute("src")).toBe(proofImage);
+  expect(zoomImage().getAttribute("src")).toBe(photoURL(1));
   await pinchOut();
   expectZoom(2);
   await act(async () => {
@@ -2450,7 +2449,8 @@ it("#1413：2人のスライドで写真列のあるコーチ・無いコーチ�
   });
   await renderIDs(twoIDs);
   expect(slides()).toHaveLength(2);
-  expect(slides()[0].querySelectorAll('[data-testid="coach-photo-strip"] img')).toHaveLength(2);
+  // 証拠画像は出さず、選択写真1枚だけ（本体 #1576）。
+  expect(slides()[0].querySelectorAll('[data-testid="coach-photo-strip"] img')).toHaveLength(1);
   expect(slides()[1].querySelector('[data-testid="coach-photo-strip"]')).toBeNull();
   expect(slides()[1].querySelector('[data-testid="coach-sns-row"]')).toBeNull();
   // 写真列はスライドの中（section の中）にあり、スクロールする領域の外に置かない。
@@ -2463,8 +2463,8 @@ it("#1413：英語表示では「公式記録」と alt・ボタン名を英語�
   withGallery({ proof_url: proofURL, proof_image_url: proofImage, profile_photo_urls: [photoURL(1)] });
   await render();
   expect(about()?.querySelector('[data-testid="coach-proof-link"]')?.textContent).toContain("Official record");
-  expect(stripImages()[0].getAttribute("alt")).toContain("Official record of");
-  expect(stripImages()[1].getAttribute("alt")).toContain("Photo 1 of");
+  expect(stripImages()).toHaveLength(1);
+  expect(stripImages()[0].getAttribute("alt")).toContain("Photo 1 of");
 });
 
 // 本体 #1502：1倍のときは下スワイプで閉じる。縦の追従量はトラックの translateY に出る。
@@ -2485,7 +2485,7 @@ describe("本体 #1502 下スワイプで閉じる", () => {
   afterEach(() => vi.useRealTimers());
 
   it("D1：下へ120px引くと写真が追従し、離すと閉じて表示していた写真のサムネイルへフォーカスが戻る", async () => {
-    await openZoomGallery({ profile_photo_urls: [photoURL(1), photoURL(2)] });
+    await openZoomGallery({ profile_photo_urls: [photoURL(1), photoURL(2), photoURL(3)] });
     await act(async () => lightboxButton("次の画像")!.click());
     expect(lightboxCounter()).toBe("2/3");
     await swipe([150, 160], [150, 220]);
@@ -2564,7 +2564,7 @@ describe("本体 #1502 下スワイプで閉じる", () => {
   });
 
   it("D7：写真が1枚だけでも下スワイプで閉じられる", async () => {
-    await openZoomGallery({});
+    await openZoomGallery({ profile_photo_urls: [photoURL(1)] });
     expect(lightboxCounter()).toBe("1/1");
     expect(lightboxButton("次の画像")).toBeNull();
     await swipe([150, 220]);
