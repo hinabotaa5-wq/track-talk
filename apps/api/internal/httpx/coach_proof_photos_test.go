@@ -342,8 +342,8 @@ func TestCoachProofAdmin(t *testing.T) {
 		t.Fatalf("audit %s %s %s", action, source, after)
 	}
 
-	// T5：http/https 以外・userinfo 付き・ホスト無し・長すぎる URL はエラー。
-	for _, bad := range []string{"javascript:alert(1)", "ftp://example.com/x", "https://user:pw@example.com/", "https://", "example.com/x", "https://example.com/" + strings.Repeat("a", 300)} {
+	// T5：https 以外（http 含む）・userinfo 付き・ホスト無し・長すぎる URL はエラー。
+	for _, bad := range []string{"javascript:alert(1)", "http://worldathletics.org/athletes/x", "ftp://example.com/x", "https://user:pw@example.com/", "https://", "example.com/x", "https://example.com/" + strings.Repeat("a", 300)} {
 		if rec := doJSON(t, h, http.MethodPost, url, tadmin, map[string]any{"proof_url": bad, "proof_image_public_id": img}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "proof_url") {
 			t.Fatalf("bad url %q %d %s", bad, rec.Code, rec.Body.String())
 		}

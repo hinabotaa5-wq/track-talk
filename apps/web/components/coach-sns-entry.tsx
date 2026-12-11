@@ -245,9 +245,14 @@ export function CoachSnsEntry({ value }: { value: string }) {
 // 見た目は CoachSnsEntry のピルに揃えるが、コーチの SNS とは別物だと分かるよう、ドメイン名ではなく「公式記録」と出す。
 export function CoachProofEntry({ href }: { href: string }) {
   let safe: string | null = null;
+  let host = "";
   try {
     const url = new URL(href);
-    if ((url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password) safe = url.href;
+    // 「公式記録」として出すので https のみ。リンク先ホストは title と読み上げ名で示す（監査 C-03）。
+    if (url.protocol === "https:" && url.hostname && !url.username && !url.password) {
+      safe = url.href;
+      host = url.hostname;
+    }
   } catch {
     safe = null;
   }
@@ -257,6 +262,8 @@ export function CoachProofEntry({ href }: { href: string }) {
       href={safe}
       target="_blank"
       rel="noopener noreferrer"
+      title={`${L("公式記録")}（${host}）`}
+      aria-label={`${L("公式記録")}（${host}）`}
       data-testid="coach-proof-link"
       className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/10 py-1.5 pl-1.5 pr-2.5 text-[13px] font-medium text-slate-100 transition hover:bg-amber-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
     >

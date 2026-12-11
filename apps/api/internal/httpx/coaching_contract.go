@@ -686,3 +686,16 @@ func (s *Server) tx(ctx context.Context, fn func(q *db.Queries) error) error {
 	}
 	return tx.Commit(ctx)
 }
+
+// txRaw は tx と同じだが、生の SQL（集計など）も同じトランザクションで実行できるよう tx も渡す。
+func (s *Server) txRaw(ctx context.Context, fn func(q *db.Queries, tx pgx.Tx) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(s.q.WithTx(tx), tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

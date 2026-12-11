@@ -200,3 +200,61 @@ func TestAdultMonthlyCumulativeNotLimited(t *testing.T) {
 		t.Fatalf("adult create %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// 監査 B-01: 決済画面の期限を過ぎてから遅れて届いた正規通知は、成立時点で
+// 当月累計上限を再検査する。間に別の購入が成立していて上限を超える場合は
+// 依頼を始めず、仮押さえを取り消す。上限内なら従来どおり始まる。
+func TestMinorDelayedPaymentCompletionRechecksMonthlyLimit(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	setStandardPrice(t, coach, 6000)
+
+	create := func(tm string) string {
+		t.Helper()
+		body := reviewBodyFor(t, h, tm)
+		body["method"] = "card"
+		body["guardian_permission"] = true
+		body["requested_coach_id"] = coach.String()
+		rec := createReviewWith(t, h, tm, "card", body)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+		}
+		var id string
+		queryRowArgs(t, `SELECT id FROM review_requests ORDER BY created_at DESC LIMIT 1`, nil, &id)
+		// 決済画面の期限を過ぎた状態にする（支払い自体は期限内に成立し、通知だけ遅れた想定）。
+		execSQLArgs(t, `UPDATE review_payments SET session_expires_at = now() - interval '1 hour' WHERE request_id=$1`, id)
+		return id
+	}
+	requestStatus := func(id string) string {
+		t.Helper()
+		var status string
+		queryRowArgs(t, `SELECT status FROM review_requests WHERE id=$1`, []any{id}, &status)
+		return status
+	}
+
+	// 超過する側: 6,000円の画面を開いたあと、別の購入5,000円が成立してから遅延通知が届く。
+	minor, tm := demoUser(t, h, time.Date(time.Now().Year()-14, 1, 1, 0, 0, 0, 0, time.UTC))
+	id := create(tm)
+	seedMinorCardPayment(t, minor, 5000, 0, "captured", `now()`)
+	authorizeReview(t, h, id, "pi_minor_delayed_over")
+	if s := requestStatus(id); s != "awaiting_payment" {
+		t.Fatalf("over-limit request started: %s", s)
+	}
+	if s := reviewPaymentStatus(t, id); s != "canceled" {
+		t.Fatalf("over-limit payment not released: %s", s)
+	}
+
+	// 上限内の側: 別の購入が3,000円なら、遅延通知でも合計9,000円で始まる。
+	minor2, tm2 := demoUser(t, h, time.Date(time.Now().Year()-14, 1, 1, 0, 0, 0, 0, time.UTC))
+	id2 := create(tm2)
+	seedMinorCardPayment(t, minor2, 3000, 0, "captured", `now()`)
+	authorizeReview(t, h, id2, "pi_minor_delayed_ok")
+	if s := requestStatus(id2); s == "awaiting_payment" {
+		t.Fatalf("within-limit request not started: %s", s)
+	}
+	if s := reviewPaymentStatus(t, id2); s != "authorized" {
+		t.Fatalf("within-limit payment status: %s", s)
+	}
+}

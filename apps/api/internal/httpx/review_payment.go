@@ -242,9 +242,28 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 		return nil
 	}
 	var started *db.ReviewRequest
-	err = s.tx(ctx, func(q *db.Queries) error {
+	err = s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		if err := q.LockReviewAssignment(ctx); err != nil {
 			return err
+		}
+		// 未成年の当月累計上限は、成立した時点でも本人ロックの中で再検査する（監査 B-01）。
+		// 期限を過ぎて遅れて届いた正規通知が、間の別購入と合わせて上限を超える場合は
+		// 依頼を始めず、started が nil のまま下の解放経路（仮押さえ取消・返金）に回す。
+		exceeds := false
+		if pay.PayerID != nil {
+			if err := q.LockReviewRequester(ctx, *pay.PayerID); err != nil {
+				return err
+			}
+			payer, err := q.GetProfileByID(ctx, *pay.PayerID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				exceeds, err = minorCompletionExceedsLimit(ctx, tx, payer, pay.AmountYen, time.Now())
+				if err != nil {
+					return err
+				}
+			}
 		}
 		var err error
 		pay, err = q.MarkReviewPaymentPaid(ctx, db.MarkReviewPaymentPaidParams{
@@ -252,6 +271,10 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 		})
 		if err != nil {
 			return err
+		}
+		if exceeds {
+			slog.Warn("minor monthly limit exceeded at payment completion", "payment", pay.ID)
+			return nil
 		}
 		if pay.RequestID == nil {
 			return nil
