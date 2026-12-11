@@ -438,28 +438,32 @@ it("接頭辞つき @ハンドルは、ちょうど1つで検証に通るとき�
 });
 
 // #1509：公式記録ピル（CoachProofEntry、本体 #1413）を直接テストする。locale は既定の ja のまま。
-it("P1・#1601 T-C1: 公式記録ピルは有効な https URL で出典ラベルを出し、リンクにせず、大きさは SNS ピルと同じ 36px 仕様", async () => {
+it("P1: 公式記録ピルは有効な https URL でピル型リンクを出し、大きさは SNS ピルと同じ 36px 仕様", async () => {
   const href = "https://worldathletics.org/athletes/japan/example-14728195";
   await renderProof(href);
-  const label = container.querySelector('[data-testid="coach-proof-label"]');
-  expect(label?.tagName).toBe("SPAN");
-  expect(container.querySelector("a")).toBeNull();
-  expect(container.innerHTML).not.toContain(href);
-  expect(label?.textContent).toBe("公式記録（World Athletics）");
-  expect(label?.className).toContain("rounded-full");
-  expectPillSize(label);
+  const link = container.querySelector('a[data-testid="coach-proof-link"]');
+  expect(link).not.toBeNull();
+  expect(link?.getAttribute("href")).toBe(href);
+  expect(link?.getAttribute("target")).toBe("_blank");
+  expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+  expect(link?.textContent).toBe("公式記録");
+  expect(link?.className).toContain("rounded-full");
+  expectPillSize(link);
 });
 
-it("P2・#1601 T-C1: 公式記録ピルの BadgeCheck は size-5・text-amber-300、外部リンク記号は出さない", async () => {
+it("P2: 公式記録ピルの BadgeCheck は size-5・text-amber-300、外部リンク記号は size-3.5", async () => {
   await renderProof("https://worldathletics.org/athletes/japan/example-14728195");
-  const label = container.querySelector('[data-testid="coach-proof-label"]');
-  const svgs = Array.from(label?.querySelectorAll("svg") ?? []);
-  expect(svgs).toHaveLength(1);
+  const link = container.querySelector('a[data-testid="coach-proof-link"]');
+  const svgs = Array.from(link?.querySelectorAll("svg") ?? []);
+  expect(svgs).toHaveLength(2);
   const badge = svgs[0].getAttribute("class") ?? "";
   expect(badge).toContain("size-5");
   expect(badge).toContain("text-amber-300");
   expect(badge).not.toContain("size-7");
-  expect(arrowsOf(label)).toHaveLength(0);
+  const arrows = arrowsOf(link);
+  expect(arrows).toHaveLength(1);
+  expect(arrows[0].getAttribute("class")).toContain("size-3.5");
+  expect(arrows[0].getAttribute("class")).toContain("shrink-0");
 });
 
 it.each([

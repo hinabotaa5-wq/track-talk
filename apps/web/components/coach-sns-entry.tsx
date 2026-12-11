@@ -241,27 +241,28 @@ export function CoachSnsEntry({ value }: { value: string }) {
   );
 }
 
-// 出典ラベル（本体 #1413・#1601）。運営だけが設定する公式記録（World Athletics）の出典表示。特集ページの SNS 行の先頭に出す。
-// World Athletics の規約7.4.1は事前の書面承認を要するため、承認が取得できるまで proof_url へのリンクにはせず、
-// 出典名ラベル「公式記録（World Athletics）」として表示する。承認取得後はリンク表示に戻す。
-// proof_url のデータ・管理画面の入力は維持し、表示可否の判定（有効な http/https URL のときだけ出す）も従来どおり。
-// URL自体は画面に出さない。見た目は CoachSnsEntry のピルに揃える。
+// 証拠リンク（本体 #1413）。運営だけが設定する公式記録（World Athletics など）へのリンク。特集ページの SNS 行の先頭に出す。
+// 見た目は CoachSnsEntry のピルに揃えるが、コーチの SNS とは別物だと分かるよう、ドメイン名ではなく「公式記録」と出す。
 export function CoachProofEntry({ href }: { href: string }) {
-  let safe = false;
+  let safe: string | null = null;
   try {
     const url = new URL(href);
-    safe = (url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password;
+    if ((url.protocol === "http:" || url.protocol === "https:") && !url.username && !url.password) safe = url.href;
   } catch {
-    safe = false;
+    safe = null;
   }
   if (!safe) return null;
   return (
-    <span
-      data-testid="coach-proof-label"
-      className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/10 py-1.5 pl-1.5 pr-2.5 text-[13px] font-medium text-slate-100"
+    <a
+      href={safe}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid="coach-proof-link"
+      className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/10 py-1.5 pl-1.5 pr-2.5 text-[13px] font-medium text-slate-100 transition hover:bg-amber-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 active:scale-95"
     >
       <BadgeCheck className="size-5 text-amber-300" aria-hidden="true" />
-      <span className="break-all">{L("公式記録（World Athletics）")}</span>
-    </span>
+      <span className="break-all">{L("公式記録")}</span>
+      <ArrowUpRight className="size-3.5 shrink-0" aria-hidden="true" />
+    </a>
   );
 }
