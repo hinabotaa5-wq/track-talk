@@ -122,13 +122,16 @@ func TestAbolishNicknameMigration(t *testing.T) {
 		t.Fatalf("baseline version %d dirty=%v", v, dirty)
 	}
 	coach := uuid.New()
-	if _, err := conn.Exec(ctx, `
-		INSERT INTO profiles (id, nickname, nickname_public) VALUES ($1, 'そら', true);
-		INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, pledged_at, pledge_version, name)
-		VALUES ($1, 'coach', ARRAY['100m'], '10.00', '実績', 5, now(), 1, '山田太郎');
-		INSERT INTO coach_profile_translations (coach_id, source_hash, nickname_en)
-		VALUES ($1, 'hash', 'Taro Yamada');`, coach); err != nil {
-		t.Fatalf("seed before 233: %v", err)
+	for _, seed := range []string{
+		`INSERT INTO profiles (id, nickname, nickname_public) VALUES ($1, 'そら', true)`,
+		`INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, pledged_at, pledge_version, name)
+		 VALUES ($1, 'coach', ARRAY['100m'], '10.00', '実績', 5, now(), 1, '山田太郎')`,
+		`INSERT INTO coach_profile_translations (coach_id, source_hash, nickname_en)
+		 VALUES ($1, 'hash', 'Taro Yamada')`,
+	} {
+		if _, err := conn.Exec(ctx, seed, coach); err != nil {
+			t.Fatalf("seed before 233: %v", err)
+		}
 	}
 	if count(profileColumns) != 2 || count(nicknameEnColumn) != 1 || count(t3Trigger) != 1 || count(t3Function) != 1 {
 		t.Fatal("precondition objects missing before 233")
