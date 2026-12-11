@@ -1,7 +1,8 @@
 -- 000230 の down。000182 の項目別テーブルを作り直す（項目行に入っている訳の値は戻せない）。
-DROP TABLE coaching_translation_items;
+-- up は旧テーブルを意図的に残すため、既にあれば作り直さずそのまま使う。
+DROP TABLE IF EXISTS coaching_translation_items;
 
-CREATE TABLE review_translations (
+CREATE TABLE IF NOT EXISTS review_translations (
     request_id uuid PRIMARY KEY REFERENCES review_requests(id) ON DELETE CASCADE,
     question_en text NOT NULL DEFAULT '',
     question_source_hash text,
@@ -20,7 +21,7 @@ CREATE TABLE review_translations (
 );
 ALTER TABLE review_translations ENABLE ROW LEVEL SECURITY;
 
-CREATE TABLE consultation_translations (
+CREATE TABLE IF NOT EXISTS consultation_translations (
     consultation_id uuid PRIMARY KEY REFERENCES coaching_consultations(id) ON DELETE CASCADE,
     question_en text NOT NULL DEFAULT '',
     question_source_hash text,
@@ -35,7 +36,7 @@ CREATE TABLE consultation_translations (
 );
 ALTER TABLE consultation_translations ENABLE ROW LEVEL SECURITY;
 
-CREATE TABLE coaching_message_translations (
+CREATE TABLE IF NOT EXISTS coaching_message_translations (
     message_id uuid PRIMARY KEY REFERENCES coaching_messages(id) ON DELETE CASCADE,
     body_en text NOT NULL DEFAULT '',
     body_ja text NOT NULL DEFAULT '',
