@@ -141,7 +141,7 @@ func TestCoachingEndpointsRejectAnonymous(t *testing.T) {
 		{"POST", "/v1/coaching/consultations/" + uuid.NewString() + "/submit", nil},
 		{"POST", "/v1/coaching/consultations/" + uuid.NewString() + "/checkout", nil},
 		{"GET", "/v1/admin/coaching/payments", nil},
-		{"POST", "/v1/admin/coaching/payments/" + uuid.NewString() + "/refund", map[string]any{"source": "review", "reason": "x"}},
+		{"POST", "/v1/admin/coaching/payments/" + uuid.NewString() + "/refund", map[string]any{"source": "review", "reason": "x", "reason_category": "coach_or_undelivered"}},
 	} {
 		for _, tok := range []string{"", "not-a-jwt"} {
 			if r := doJSON(t, h, c.method, c.path, tok, c.body); r.Code != http.StatusUnauthorized {
@@ -242,7 +242,7 @@ func TestOthersReviewConsultationAndPaymentAreOffLimits(t *testing.T) {
 			{"POST", "/v1/coaching/consultations/" + c.ID + "/cancel", nil},
 			{"POST", "/v1/coaching/requests/" + root + "/rating", map[string]any{"stars": 1}},
 			{"GET", "/v1/admin/coaching/payments", nil},
-			{"POST", "/v1/admin/coaching/payments/" + uuid.NewString() + "/refund", map[string]any{"source": "review", "reason": "x"}},
+			{"POST", "/v1/admin/coaching/payments/" + uuid.NewString() + "/refund", map[string]any{"source": "review", "reason": "x", "reason_category": "coach_or_undelivered"}},
 		} {
 			r := doJSON(t, h, call.method, call.path, tok.tok, call.body)
 			if !denied(r.Code) {

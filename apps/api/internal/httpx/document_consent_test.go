@@ -15,7 +15,7 @@ import (
 )
 
 func documentVersions() map[string]string {
-	return map[string]string{"terms": "terms-2026-12-11b", "guidelines": "guidelines-2026-12-05", "privacy": "privacy-2026-12-11b"}
+	return map[string]string{"terms": "terms-2026-12-11c", "guidelines": "guidelines-2026-12-05", "privacy": "privacy-2026-12-11b"}
 }
 
 func TestDocumentConsentHistoryAndGate(t *testing.T) {
@@ -138,7 +138,7 @@ func TestDocumentConsentMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("FKs %d %v", fks, err)
 	}
 	src, err := os.ReadFile("../../../../deploy/cloud-run/payment-counts/counts.py")
-	if err != nil || !strings.Contains(string(src), "EXPECTED_MIGRATION = 233") {
+	if err != nil || !strings.Contains(string(src), "EXPECTED_MIGRATION = 234") {
 		t.Fatalf("expected migration: %v", err)
 	}
 }

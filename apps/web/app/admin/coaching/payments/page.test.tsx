@@ -34,11 +34,16 @@ it("返金理由が必要で、確認後に支払い単位の全額返金を送�
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "提供内容を確認して返金");
   input.dispatchEvent(new Event("input", { bubbles: true }));
  });
+ // 理由区分が未選択の間は返金できない（本体 #1594）
+ expect(button.disabled).toBe(true);
+ const radio = container.querySelector('input[type="radio"][value="other"]')! as HTMLInputElement;
+ await act(async () => radio.click());
  expect(button.disabled).toBe(false);
  mocks.api.mockResolvedValueOnce({ message: "受け付けました" }).mockResolvedValueOnce(data);
  await act(async () => button.click());
- expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "全額返金しますか？" }));
- expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/payments/payment-1/refund", expect.objectContaining({ method: "POST", token: "admin", body: JSON.stringify({ source: "review", reason: "提供内容を確認して返金" }) }));
+ expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "全額返金しますか？", body: expect.stringContaining("それ以外") }));
+ expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/payments/payment-1/refund", expect.objectContaining({ method: "POST", token: "admin", body: JSON.stringify({ source: "review", reason: "提供内容を確認して返金", reason_category: "other" }) }));
+ expect(container.textContent).toContain("区分なし（従来扱い・報酬を差し引く）");
  expect(container.querySelector('[role="status"]')?.textContent).toContain("受け付けました");
  expect(container.textContent).toContain("未適用 650円");
  expect(container.textContent).toContain("発生元の返金：refund-1");
@@ -55,10 +60,12 @@ it("一部返金の支払いは「一部返金」と返金済みの累計を表�
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "残りも返金");
   input.dispatchEvent(new Event("input", { bubbles: true }));
  });
+ const radio = container.querySelector('input[type="radio"][value="coach_or_undelivered"]')! as HTMLInputElement;
+ await act(async () => radio.click());
  mocks.api.mockResolvedValueOnce({ message: "受け付けました" }).mockResolvedValueOnce(partial);
  await act(async () => button.click());
  expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "残額を返金しますか？", body: expect.stringContaining("残り300円") }));
- expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/payments/payment-2/refund", expect.objectContaining({ method: "POST", body: JSON.stringify({ source: "consultation", reason: "残りも返金" }) }));
+ expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/payments/payment-2/refund", expect.objectContaining({ method: "POST", body: JSON.stringify({ source: "consultation", reason: "残りも返金", reason_category: "coach_or_undelivered" }) }));
 });
 
 it("権限エラーの場合は監査記録や返金ボタンを表示しない", async () => {

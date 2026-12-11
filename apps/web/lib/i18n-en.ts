@@ -2500,6 +2500,7 @@ export const en: Readonly<Record<string, string>> = {
   "開くページは / から始まるサイト内のパスで入力してください": "Enter a site path that starts with /",
   "種類と理由を入力してください": "Enter a type and a reason",
   "種類と1000文字以内の理由を入力してください": "Enter a type and a reason of up to 1000 characters",
+  "返金の理由区分（コーチ起因または未提供／それ以外）を選んでください": "Select a refund reason category (coach-caused or undelivered / other)",
   "決済が無効です": "Payment is not valid",
   "IDが不正です": "Invalid ID",
   "コーチ登録をしてから写真を登録してください": "Register as a coach first, then add your photo",

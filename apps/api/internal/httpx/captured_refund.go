@@ -39,11 +39,20 @@ type capturedRefund struct {
 	Amount    int       `json:"amount_yen"`
 	Status    string    `json:"status"`
 	Remote    *string   `json:"stripe_refund_id"`
+	// Category は返金の理由区分（本体 #1594）。'coach_or_undelivered' は報酬を差し引き、
+	// 'other'（運営者起因・利用者都合・未成年取消し等）は提供済み分の報酬を差し引かない。
+	// nil（既存行・Stripe ダッシュボード直接返金）は従来どおり差引き対象。
+	Category *string `json:"reason_category"`
+}
+
+// refundDeductsEarnings は、この返金でコーチ報酬を差し引くか（区分2だけ差し引かない）。
+func (f capturedRefund) refundDeductsEarnings() bool {
+	return f.Category == nil || *f.Category != "other"
 }
 
 func loadCapturedRefund(ctx context.Context, tx pgx.Tx, id uuid.UUID) (capturedRefund, error) {
 	var f capturedRefund
-	err := tx.QueryRow(ctx, `SELECT id,source,payment_id,payment_intent_id,amount_yen,status,stripe_refund_id FROM captured_payment_refunds WHERE id=$1 FOR UPDATE`, id).Scan(&f.ID, &f.Source, &f.PaymentID, &f.Intent, &f.Amount, &f.Status, &f.Remote)
+	err := tx.QueryRow(ctx, `SELECT id,source,payment_id,payment_intent_id,amount_yen,status,stripe_refund_id,reason_category FROM captured_payment_refunds WHERE id=$1 FOR UPDATE`, id).Scan(&f.ID, &f.Source, &f.PaymentID, &f.Intent, &f.Amount, &f.Status, &f.Remote, &f.Category)
 	return f, err
 }
 
@@ -126,7 +135,7 @@ func rebalanceCapturedRefundEarnings(ctx context.Context, tx pgx.Tx, source stri
 	_, err := tx.Exec(ctx, `SELECT rebalance_captured_refund_earnings($1,$2,$3)`, source, id, anchor)
 	return err
 }
-func (s *Server) prepareCapturedRefund(ctx context.Context, source string, id, admin uuid.UUID, reason string) (uuid.UUID, error) {
+func (s *Server) prepareCapturedRefund(ctx context.Context, source string, id, admin uuid.UUID, reason, category string) (uuid.UUID, error) {
 	var operation uuid.UUID
 	err := s.refundTx(ctx, func(tx pgx.Tx) error {
 		intent, status, method, amount, err := capturedPayment(ctx, tx, source, id)
@@ -175,7 +184,7 @@ func (s *Server) prepareCapturedRefund(ctx context.Context, source string, id, a
 			}
 		}
 		operation = uuid.New()
-		_, err = tx.Exec(ctx, `INSERT INTO captured_payment_refunds(id,source,payment_id,payment_intent_id,amount_yen,reason,admin_id,origin) VALUES($1,$2,$3,$4,$5,$6,$7,'admin')`, operation, source, id, intent, amount, reason, admin)
+		_, err = tx.Exec(ctx, `INSERT INTO captured_payment_refunds(id,source,payment_id,payment_intent_id,amount_yen,reason,admin_id,origin,reason_category) VALUES($1,$2,$3,$4,$5,$6,$7,'admin',$8)`, operation, source, id, intent, amount, reason, admin, category)
 		if err != nil {
 			return err
 		}
@@ -263,6 +272,11 @@ func finalizeCapturedRefund(ctx context.Context, tx pgx.Tx, f capturedRefund, re
 			return err
 		}
 		return enqueueCapturedRefundNotice(ctx, tx, f, settled != "refunded")
+	}
+	if !f.refundDeductsEarnings() {
+		// 区分2（運営者起因・利用者都合・未成年取消し等）の全額返金では、提供済み分の
+		// 報酬を差し引かない（未送金は通常支払い、送金済みは相殺台帳を作らない。本体 #1594）。
+		return enqueueCapturedRefundNotice(ctx, tx, f, false)
 	}
 	rows, err := tx.Query(ctx, `SELECT e.id,e.coach_id,e.amount_yen,e.payout_id FROM coach_earnings e WHERE
  ($1='review' AND e.source='review' AND e.id IN (SELECT earning_id FROM review_payment_earning_links WHERE payment_id=$2)) OR
@@ -403,8 +417,9 @@ func (s *Server) adminCapturedRefund(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Source string `json:"source"`
-		Reason string `json:"reason"`
+		Source   string `json:"source"`
+		Reason   string `json:"reason"`
+		Category string `json:"reason_category"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body); err != nil {
 		Error(w, 422, "validation_error", "種類と理由を入力してください")
@@ -415,11 +430,16 @@ func (s *Server) adminCapturedRefund(w http.ResponseWriter, r *http.Request) {
 		Error(w, 422, "validation_error", "種類と1000文字以内の理由を入力してください")
 		return
 	}
+	// 理由区分は必須（本体 #1594）。区分で報酬の差引きが決まるため、未選択のまま返金させない。
+	if body.Category != "coach_or_undelivered" && body.Category != "other" {
+		Error(w, 422, "validation_error", "返金の理由区分（コーチ起因または未提供／それ以外）を選んでください")
+		return
+	}
 	if !s.stripe.Configured() {
 		Error(w, 409, "payments_disabled", "決済が無効です")
 		return
 	}
-	operation, err := s.prepareCapturedRefund(r.Context(), body.Source, id, admin.ID, body.Reason)
+	operation, err := s.prepareCapturedRefund(r.Context(), body.Source, id, admin.ID, body.Reason, body.Category)
 	if err != nil {
 		writeCheckoutError(w, err)
 		return
@@ -746,7 +766,7 @@ func planCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, 
 	var plan []coachRefundOffset
 	allocated := make(map[uuid.UUID]int)
 	for _, d := range debts {
-		rows, err := tx.Query(ctx, `SELECT e.id,e.amount_yen-COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)::int FROM coach_earnings e WHERE e.coach_id=$1 AND e.payout_id IS NULL AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AND e.confirmed_at<date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo' AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded) ORDER BY e.created_at,e.id`+lockClause, d.coach)
+		rows, err := tx.Query(ctx, `SELECT e.id,e.amount_yen-COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)::int FROM coach_earnings e WHERE e.coach_id=$1 AND e.payout_id IS NULL AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AND e.confirmed_at<date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo' AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded) ORDER BY e.created_at,e.id`+lockClause, d.coach)
 		if err != nil {
 			return nil, err
 		}

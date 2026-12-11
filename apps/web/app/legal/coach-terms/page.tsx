@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-10";
+export const coachTermsVersion = "2026-12-11";
 
 export default function CoachTermsPage() {
   return (
@@ -58,7 +58,7 @@ export default function CoachTermsPage() {
 
       <Rule title="5. Refunds and offsets">
         <p>
-          If a refund to an athlete results from the Coach&apos;s material failure to perform an express work-order obligation, TrackTalk will give the Coach a written explanation and a calculation of the amount attributable to the undelivered services, with prior notice before any offset. A response-time target alone does not establish a failure. The amount so determined — capped at the Coach&apos;s fee attributable to the undelivered services — may be offset against fees later payable to the Coach (including fees for later single reviews); any excess carries forward as a negative balance on the same basis. Amounts the Coach disputes are excluded from offset until the dispute is resolved. A balance remaining when the Coach&apos;s engagement ends is absorbed by TrackTalk. An offset under this clause does not delay payment of any undisputed amount beyond the deadline in clause 3.
+          If a refund to an athlete results from the Coach&apos;s material failure to perform an express work-order obligation, TrackTalk will give the Coach a written explanation and a calculation of the amount attributable to the undelivered services, with prior notice before any offset. A response-time target alone does not establish a failure. The amount so determined — capped at the Coach&apos;s fee attributable to the undelivered services — may be offset against fees later payable to the Coach (including fees for later single reviews); any excess carries forward as a negative balance on the same basis. Amounts the Coach disputes are excluded from offset until the dispute is resolved. A balance remaining when the Coach&apos;s engagement ends is absorbed by TrackTalk. An offset under this clause does not delay payment of any undisputed amount beyond the deadline in clause 3. TrackTalk (the operator) bears any card-network dispute (chargeback) fees; such fees are not deducted from the Coach&apos;s fees and are not charged to the athlete.
         </p>
       </Rule>
 
