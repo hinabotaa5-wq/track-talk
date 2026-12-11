@@ -26,12 +26,13 @@ import (
 // terms-2026-12-11b: 本体 #1574（申込み対象は日本人のみ・支払いは日本発行カードのみの条件を利用規約第2条に明記）。同日の terms-2026-12-11 と区別するため枝番にする。本体 #1576（チャージバックの報酬扱いを第7条第7号に明記）も同じデプロイバッチのため同版に含む。
 // terms-2026-12-11c・privacy-2026-12-11c: 本体 #1595（マイナンバー文言の前提整理。年間5万円超で提供を求める旧前提を削除し、現在取得しない旨に改める）。#1593・#1594 と同じデプロイバッチのため同版に含む。
 // privacy-2026-12-11c には本体 #1601（第7条「外部送信について」に YouTube・Instagram・Wikimedia Foundation・Have I Been Pwned・Cloudflare Turnstile を追加）も同じデプロイバッチのため含む。再同意は次回一括バッチで1回だけ発生させる。
+// terms-2026-12-11d・privacy-2026-12-11d: 本体 #1597（児童安全の開示例外を規約第7条第8号に、保護事案の記録保持をプライバシーポリシー第10条に追加）。次回一括バッチで再同意を1回だけ発生させる。
 // privacy-2026-12-11b: 本体 #1576（解析の外部送信の公表を第7条に追加）と本体 #1577（選手の表示名を廃止し、収集項目・海外コーチへの提供項目等から表示名の記載を外す）を同じデプロイバッチのため同版に含む。同日の privacy-2026-12-11 と区別するため枝番にする。
 // privacy-2026-12-11c: 本体 #1593（コーチの本名・住所・電話番号の取得・保持を第2条・第3条・第5条・第6条・第8条・第10条に追加し、提供記録の保存期間までの保持延長と未提供同意の同意から3年削除を明記）。同日の privacy-2026-12-11b と区別するため枝番にする。
 const (
-	termsDocumentVersion      = "terms-2026-12-11c"
+	termsDocumentVersion      = "terms-2026-12-11d"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-11c"
+	privacyDocumentVersion    = "privacy-2026-12-11d"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

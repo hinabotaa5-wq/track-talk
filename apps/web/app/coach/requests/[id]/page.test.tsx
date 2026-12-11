@@ -818,3 +818,18 @@ it("T10: 補足の送信で連絡先の指摘が返ると、その文言を出�
   expect(container.querySelector('form[aria-label="補足を書く"]')).not.toBeNull();
   expect(container.textContent).toContain("連絡先らしきものは書けません");
 });
+
+// 本体 #1597 T4：児童安全の運営連絡導線（依頼ID入り mailto）。
+it("#1597 T4: 運営連絡導線の mailto に依頼IDと添付しない注意が入る", async () => {
+  apiFetch.mockImplementation(async (path: string) => path.includes("/consultations") ? emptyRoom : { ...base, id: "req-1597" });
+  await renderPage();
+  expect(container.textContent).toContain("児童安全に関する運営への連絡");
+  expect(container.textContent).toContain("当局へ直接通報し、運営へは並行して知らせてください（運営の返信を待たないでください）");
+  expect(container.textContent).toContain("ダウンロード・スクリーンショット・保存・転送をしないでください");
+  const link = [...container.querySelectorAll("a")].find((a) => a.getAttribute("href")?.startsWith("mailto:tracktalk.office@gmail.com"));
+  expect(link).toBeTruthy();
+  const href = decodeURIComponent(link!.getAttribute("href")!);
+  expect(href).toContain("児童安全に関する連絡（依頼ID: req-1597）");
+  expect(href).toContain("依頼ID: req-1597");
+  expect(href).toContain("ファイルを添付しないでください");
+});
