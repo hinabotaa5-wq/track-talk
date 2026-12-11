@@ -9,8 +9,9 @@ import type { CoachCommerce, CoachIdentity, PublicCommerce } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useEffect, useState, type FormEvent } from "react";
 
-// サポートプランはコーチが販売者なので、コーチごとに特定商取引法の表記を出す。
-// 氏名と住所の登録と、公開するプランの表記の確認を分ける。
+// 身元情報（本名・住所・電話番号）の登録画面（本体 #1593）。
+// 海外コーチについては個人情報保護法第29条の提供記録のために保持する用途を主とし、
+// 継続プランの特定商取引法の表記（サポートプランはコーチが販売者）の用途とは分けて説明する。
 
 const emptyIdentity: CoachIdentity = { legal_name: "", address: "", phone: "" };
 
@@ -20,7 +21,7 @@ function StepChip({ children }: { children: string }) {
 
 export function CoachCommerceSection() {
   return <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
-    <h2 className="font-bold">{L("継続プランの特定商取引法の表記")}</h2>
+    <h2 className="font-bold">{L("身元情報の登録")}</h2>
     <IdentitySession>{(token) => <CoachCommerceEditor token={token} />}</IdentitySession>
   </section>;
 }
@@ -77,8 +78,9 @@ function CoachCommerceEditor({ token }: { token: string }) {
   const nameDone = (data.identity?.legal_name ?? "").trim() !== "";
   const addressDone = (data.identity?.address ?? "").trim() !== "";
   const phoneDone = (data.identity?.phone ?? "").trim() !== "";
-  const identityDone = data.identity !== null && nameDone && addressDone && (!data.required || phoneDone);
-  const phoneReregister = data.identity !== null && nameDone && addressDone && data.required && !phoneDone;
+  // 身元登録の完了は氏名・住所のみで判定する。電話番号は特商法表記を公開する場合のみ必須（本体 #1593）。
+  const identityDone = data.identity !== null && nameDone && addressDone;
+  const phoneNeededForDisclosure = identityDone && data.required && !phoneDone;
   const unauthorized = data.plans.filter((plan) => !plan.authorized).length;
   const step3Chip = data.plans.length === 0 ? L("待ち") : unauthorized === 0 ? L("完了") : L("あと{v0}件", { v0: unauthorized });
   const nextAction = !identityDone
@@ -99,18 +101,19 @@ function CoachCommerceEditor({ token }: { token: string }) {
         <p className="text-sm font-semibold">{L("次にやること：{v0}", { v0: nextAction })}</p>
         <ol className="space-y-1 text-sm">
           <li>{L("ステップ1 身元情報の登録")}<StepChip>{identityDone ? L("完了") : L("次はこれ")}</StepChip>
-            {phoneReregister ? <span className="ml-2 text-xs text-amber-200">{L("電話番号の登録し直しが必要です")}</span> : null}</li>
+            {phoneNeededForDisclosure ? <span className="ml-2 text-xs text-amber-200">{L("特定商取引法の表記を公開する場合は、電話番号の登録が必要です")}</span> : null}</li>
           <li>{L("ステップ2 表記の要否")}<StepChip>{L("完了")}</StepChip><span className="ml-2 text-xs text-slate-300">{step2Detail}</span></li>
           <li>{L("ステップ3 プランの公開設定")}<StepChip>{step3Chip}</StepChip></li>
         </ol>
       </div>
-      <p className="text-sm text-slate-300">{L("継続プランは、あなたが販売者になります。プランを公開する前に、氏名・住所・電話番号を登録してください。表記が必要な場合は、プランごとに公開表示を確認します。")}</p>
+      <p className="text-sm text-slate-300">{L("海外コーチの本名・住所は、個人情報保護法第29条に基づく提供記録のために保持します。選手のデータを海外コーチへ渡すとき、提供先を特定できるよう記録するもので、選手や一般には表示しません。ただし、法令に基づく開示請求等により開示され得ます。住所は、実際に機能する事業拠点の業務用住所でもかまいません。私書箱単独は使えません。")}</p>
+      <p className="text-sm text-slate-300">{L("これとは別に、継続プランで特定商取引法の表記を公開する場合は、本人が確認したプランに氏名・住所・電話番号が表示されます。電話番号はその場合にのみ必須で、身元情報の登録だけでは任意です。")}</p>
       <p className="text-sm font-semibold">{L("ステップ1 身元情報の登録")}<StepChip>{identityDone ? L("完了") : L("次はこれ")}</StepChip></p>
       <form method="post" onSubmit={onSaveIdentity} className="space-y-2">
         <label className="block text-sm">{L("氏名（本名）")}<Input value={identity.legal_name} maxLength={80} onChange={(e) => setIdentity({ ...identity, legal_name: e.target.value })} aria-label={L("氏名")} /></label>
         <label className="block text-sm">{L("住所")}<Input value={identity.address} maxLength={200} onChange={(e) => setIdentity({ ...identity, address: e.target.value })} aria-label={L("住所")} /></label>
-        <label className="block text-sm">{L("電話番号")}<Input value={identity.phone} inputMode="tel" maxLength={20} required onChange={(e) => setIdentity({ ...identity, phone: e.target.value })} aria-label={L("電話番号")} /></label>
-        <p className="text-xs text-slate-300">{L("暗号化して保存します。表記不要と申告した場合は表示せず、開示請求と紛争の対応にだけ使います。電話番号は、このほか重大な緊急の連絡にだけ使い、ふだんの連絡には使いません。コーチをやめたり退会したりしても、最後の取引とやめた時の遅いほうから5年間は保管し、その後に削除します。")}</p>
+        <label className="block text-sm">{L("電話番号（任意）")}<Input value={identity.phone} inputMode="tel" maxLength={20} onChange={(e) => setIdentity({ ...identity, phone: e.target.value })} aria-label={L("電話番号")} /></label>
+        <p className="text-xs text-slate-300">{L("暗号化して保存します。表記を公開しない場合は表示せず、提供記録・開示請求・紛争の対応にだけ使います。電話番号を登録した場合は、このほか重大な緊急の連絡にだけ使い、ふだんの連絡には使いません。コーチをやめたり退会したりしても、最後の取引とやめた時の遅いほうから5年間は保管し、提供記録の保存期間が終わるまでは保持する場合があります。その後に削除します。")}</p>
         <Button type="submit" disabled={pending}>{data.identity ? L("登録内容を更新する") : L("登録する")}</Button>
       </form>
 

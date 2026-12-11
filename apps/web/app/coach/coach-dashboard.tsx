@@ -11,6 +11,7 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { premiumPriceUnset, type CoachPrices } from "@/lib/coach-price";
 import { coachApplyPath } from "@/lib/coach-recruit";
 import { coachingEnabled } from "@/lib/features";
+import { isForeignCoach } from "@/lib/foreign-coach-consent";
 import { formatYen } from "@/lib/format";
 import { L, t, type Locale } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
@@ -27,6 +28,7 @@ import {
   JapaneseYen,
   MessageSquareText,
   PenLine,
+  ShieldCheck,
   UserRound,
   Wallet,
 } from "lucide-react";
@@ -237,6 +239,7 @@ export function CoachDashboard() {
       <CoachPhotoForm application={coach} name={coach.name || null} token={token} onSaved={setCoach} />
       <Link href="/coach/about" className="block text-sm text-blue-300 underline">{t(locale, "coach.about")}</Link>
       <Link href="/coach/apply" className="block text-sm text-blue-300 underline">{t(locale, "coach.viewApplication")}</Link>
+      {isForeignCoach(coach.country_code) ? <Link href="/coach/commerce" className="block text-sm text-blue-300 underline">{t(locale, "coach.tile.identity")}</Link> : null}
       <CoachWithdrawLink locale={locale} />
     </div>
   );
@@ -275,12 +278,16 @@ export function CoachDashboard() {
           </button>
         </div>
         <FormError message={error} />
+        {error.includes("/coach/commerce") ? (
+          <Link href="/coach/commerce" className="block text-sm text-blue-300 underline">{t(locale, "coach.tile.identity")}</Link>
+        ) : null}
       </section>
 
       <CoachTiles label={t(locale, "coach.menu")}>
         <Tile locale={locale} href="/coach/reviewing" label={t(locale, "coach.tile.reviewing")} Icon={PenLine} badge={reviewingCount} />
-        {/* 継続プランは休眠させたので（本体 #1007）、届いた相談・継続プラン・特商法・身元のタイルは出さない。
-            追加相談・契約・申込みのタイルも出さない（本体 #1052）。各ルートは残す。 */}
+        {/* 継続プランは休眠させたので（本体 #1007）、届いた相談・継続プランのタイルは出さない。
+            追加相談・契約・申込みのタイルも出さない（本体 #1052）。各ルートは残す。
+            身元情報のタイルは海外コーチにだけ出す（本体 #1593）。 */}
         {/* 価格の申請（本体 #1052）。 */}
         <Tile locale={locale} href="/coach/price" label={t(locale, "coach.tile.price")} Icon={JapaneseYen} dot={priceDot} />
         <Tile locale={locale} href="/coach/payouts" label={t(locale, "coach.tile.payouts")} Icon={Wallet} dot={payoutsDot} />
@@ -290,6 +297,9 @@ export function CoachDashboard() {
         <Tile locale={locale} href="/coach/feedback" label={t(locale, "coach.feedback")} Icon={MessageSquareText} />
         {/* 返却済みの添削を見返す履歴（本体 #1014）。件数は履歴ページの上に出すので、バッジは付けない（本体 #1233）。 */}
         <Tile locale={locale} href="/coach/history" label={t(locale, "coach.tile.history")} Icon={History} />
+        {isForeignCoach(coach.country_code) ? (
+          <Tile locale={locale} href="/coach/commerce" label={t(locale, "coach.tile.identity")} Icon={ShieldCheck} />
+        ) : null}
       </CoachTiles>
 
       <footer className="space-y-1 border-t border-white/15 pt-3">

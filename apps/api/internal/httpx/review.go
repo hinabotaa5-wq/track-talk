@@ -163,7 +163,7 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 		if !foreignCoachCountrySupported(current.CountryCode) {
 			Error(w, http.StatusUnprocessableEntity, "coach_country_unsupported", "この国のコーチの受付はまだ始められません。運営へお問い合わせください")
 		} else {
-			FieldError(w, map[string]string{"on_duty": "先に身元情報の専用画面で氏名・住所・電話番号を登録してください"})
+			FieldError(w, map[string]string{"on_duty": "先に「身元情報」画面（/coach/commerce）で氏名・住所を登録してください"})
 		}
 		return
 	}

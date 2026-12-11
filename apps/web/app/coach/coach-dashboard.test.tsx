@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CoachDashboard } from "./coach-dashboard";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
+import { ApiRequestError } from "@/lib/api";
 
 const apiFetch = vi.fn();
 const flags = vi.hoisted(() => ({ enabled: true, locale: undefined as string | undefined }));
@@ -143,7 +144,8 @@ it("ランチャーは7タイルの入口だけで（カレンダーは廃止）
   expect(container.textContent).not.toContain("対応待ちの追加相談");
   expect(container.textContent).not.toContain("受け取り口座を登録する");
   expect(container.querySelector('a[href="/me/coaching"]')).toBeNull();
-  // 本体 #1007 B5・B11：継続プランは休眠。届いた相談・継続プラン・特商法・身元のタイルは出さず、身元登録の状態も取りに行かない。
+  // 本体 #1007 B5・B11：継続プランは休眠。届いた相談・継続プランのタイルは出さない。
+  // 本体 #1593：身元情報タイルは海外コーチのみ（この国内コーチには出ない）。
   for (const href of ["/coach/plans", "/coach/support-consults", "/coach/commerce"]) expect(container.querySelector(`a[href="${href}"]`)).toBeNull();
   // 本体 #1052 T9：追加相談・契約・申込みのタイルは出さず、件数も取りに行かない（各ルートは残す）。
   for (const href of ["/coach/consultations", "/coach/contracts"]) expect(container.querySelector(`a[href="${href}"]`)).toBeNull();
@@ -176,8 +178,8 @@ it("バッジは実件数と一致し、口座未登録の点は条件の時だ�
   expect(tileLabels()).toContain("対応中（1件）");
   expect(tileLabels()).toContain("報酬・口座（要確認）");
   expect(container.querySelector('a[href="/coach/payouts"] span.bg-amber-400')).not.toBeNull();
-  // 特商法・身元のタイルは出さない（本体 #1007）。
-  expect(tileLabels().some((label) => label?.startsWith("特商法・身元"))).toBe(false);
+  // 身元情報タイルは国内コーチには出さない（本体 #1593）。
+  expect(tileLabels().some((label) => label?.startsWith("身元情報"))).toBe(false);
 
   // 海外コーチでも payouts_ready が true なら報酬タイルに注意の点を出さない（#1365 T7）。
   apiFetch.mockImplementation((path: string) => {
@@ -191,6 +193,9 @@ it("バッジは実件数と一致し、口座未登録の点は条件の時だ�
   await renderFresh();
   expect(container.querySelector('a[href="/coach/payouts"]')?.getAttribute("aria-label")).toBe("報酬・口座");
   expect(container.querySelector('a[href="/coach/payouts"] span.bg-amber-400')).toBeNull();
+  // 本体 #1593：海外コーチには身元情報タイルを出す。
+  const identity = tileLinks().find((a) => a.getAttribute("href") === "/coach/commerce");
+  expect(identity?.getAttribute("aria-label")).toBe("身元情報");
 
   // 取得失敗でも入口は壊れない。
   apiFetch.mockImplementation((path: string) => {
@@ -541,4 +546,22 @@ it("「感想」タイルは件数の移動後も変わらない（#911 × #1233
   // 最後尾は「履歴」（本体 #1014）、感想はその1つ前。
   expect(tileLinks().at(-2)).toBe(tile);
   expect(tileLabels()).toContain("対応中（1件）");
+});
+
+// 本体 #1593：受付中化エラーが身元情報画面を指すときはリンクを出す。
+it("受付中化エラーで身元情報画面へのリンクを出す（#1593）", async () => {
+  apiFetch.mockImplementation((path: string, opts?: { method?: string }) => {
+    if (path === "/v1/coach/me" && opts?.method === "PATCH") {
+      return Promise.reject(new ApiRequestError(422, { error: { code: "validation_error", message: "先に「身元情報」画面（/coach/commerce）で氏名・住所を登録してください", fields: { on_duty: "先に「身元情報」画面（/coach/commerce）で氏名・住所を登録してください" } } }));
+    }
+    if (path === "/v1/coach/me") return Promise.resolve({ application: { ...application, country_code: "US", on_duty: false } });
+    if (path === "/v1/coach/requests") return Promise.resolve({ offers: [], reviewing: [] });
+    if (path === "/v1/coach/me/earnings") return Promise.resolve({ unpaid_yen: 0 });
+    return Promise.reject(new Error(`unexpected ${path}`));
+  });
+  await act(async () => root.render(<CoachDashboard />));
+  const toggle = container.querySelector('[role="switch"]') as HTMLButtonElement;
+  await act(async () => { toggle.click(); });
+  expect(container.textContent).toContain("/coach/commerce");
+  expect(container.querySelector('a[href="/coach/commerce"]')).not.toBeNull();
 });

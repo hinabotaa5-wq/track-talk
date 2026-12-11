@@ -52,3 +52,19 @@ it("第3条のダウンロードの一般記述に海外コーチの例外が表
   expect(html).toContain("契約が終わるまでのあいだ、選手とコーチは文章とメニューをダウンロードできます。");
   expect(html).toContain("ただし、海外コーチについては、海外コーチ利用規約（Terms of Engagement for Overseas Coaches）の定め（アプリの外へのダウンロード・複写・保存の禁止）が優先し、アプリ外へのダウンロードや保存はできません。");
 });
+
+it("身元情報の取得・29条記録・非公開・保持期間を日英両方に書く（#1593）", () => {
+  const en = renderToStaticMarkup(<CoachPrivacyPage />);
+  expect(en).toContain("your legal name and address");
+  expect(en).toContain("Article 29");
+  expect(en).toContain("not made public");
+  expect(en).toContain("post office box alone is not accepted");
+  expect(en).toContain("kept for five years");
+  expect(en).toContain("deleted three years after that consent");
+  const ja = renderToStaticMarkup(<PrivacyPolicy />);
+  expect(ja).toContain("コーチの身元情報");
+  expect(ja).toContain("個人情報保護法第29条に基づく提供記録");
+  expect(ja).toContain("私書箱単独は受け付けません");
+  expect(ja).toContain("提供記録の保存期間が終わるまでは保持する場合があります");
+  expect(ja).toContain("提供が行われなかった同意の記録は、同意から3年で削除します");
+});

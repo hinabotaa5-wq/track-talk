@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-const updated = "December 10, 2026";
+const updated = "December 11, 2026";
 
 export default function CoachPrivacyPage() {
   return (
@@ -41,6 +41,7 @@ export default function CoachPrivacyPage() {
           <li>Application: the name you coach under, your events, records, achievements and coaching experience, 1 to 3 entries for your social media account names or the URLs of your social media or team website (up to 300 characters each), your profile photo, and the status of your application.</li>
           <li>Coaching: your plans and the messages, videos and training menus you exchange with athletes, together with their translations.</li>
           <li>Payment: the recipient details that Wise needs to send your fees, and the records of your fees, any offsets and the amounts sent.</li>
+          <li>Identity information: your legal name and address, which we collect from approved coaches and store encrypted. Your phone number is required only if you publish a notice under Japan&apos;s Specified Commercial Transactions Act; registering your identity information alone does not require it.</li>
           <li>Technical data: the cookie that keeps you signed in, and the notification address of a device where you turned on notifications.</li>
         </ul>
       </Rule>
@@ -51,6 +52,7 @@ export default function CoachPrivacyPage() {
           <li>To show your coach profile to athletes and let them request your coaching.</li>
           <li>To deliver coaching between you and athletes, including translating messages between Japanese and English.</li>
           <li>To pay your fees by Wise transfer and keep the records we need for payments, refunds and disputes.</li>
+          <li>To identify you as the recipient in the records of provision of athletes&apos; data to overseas coaches that we keep under Article 29 of Japan&apos;s Act on the Protection of Personal Information, and to respond to disclosure requests and disputes. A phone number you register is also used only for serious emergencies, never for routine contact.</li>
           <li>To prevent misuse of the service, handle reports, and respond to your requests.</li>
           <li>To improve translation quality, as explained in section 5.</li>
         </ul>
@@ -58,7 +60,7 @@ export default function CoachPrivacyPage() {
 
       <Rule title="4. What athletes see">
         <p>
-          Athletes can see the name you coach under, your events, records, achievements and coaching experience, your profile photo, what you entered for social media or website, and your profile comment (the short message to athletes). Your email address and payment details are not shown to athletes.
+          Athletes can see the name you coach under, your events, records, achievements and coaching experience, your profile photo, what you entered for social media or website, and your profile comment (the short message to athletes). Your email address and payment details are not shown to athletes. Your legal name, address and phone number are not made public, except that they are shown as the statutory notice on a plan whose publication you have confirmed. They may be disclosed where a disclosure request or other legal obligation requires it. The address may be a business address of a place of business that actually functions; a post office box alone is not accepted.
         </p>
       </Rule>
 
@@ -89,6 +91,9 @@ export default function CoachPrivacyPage() {
       <Rule title="7. How long we keep it">
         <p>
           Videos for video reviews are deleted 7 days after the review exchange ends. Records needed for payments, refunds and disputes are kept until those purposes are fulfilled. Items under an open report or dispute are kept until we finish handling it.
+        </p>
+        <p>
+          Your legal name, address and any phone number you registered are kept for five years after the later of your last transaction and the time you stop coaching or delete your account, and may be kept until the retention period for the records of provision of athletes&apos; data has ended. They are then deleted. A record of an athlete&apos;s consent where no provision took place is deleted three years after that consent.
         </p>
       </Rule>
 
