@@ -1671,13 +1671,13 @@ it("英語表示では単価・内訳をドルで出し、クーポン額面は�
   installEnglish(en);
   setActiveLocale("en");
   await renderCoupons("", 2);
-  const unit = [...container.querySelectorAll("button")].find((b) => b.textContent === "$50.00 / review");
+  const unit = [...container.querySelectorAll("button")].find((b) => b.textContent === "$50.00 / review (tax included)");
   expect(unit).toBeDefined();
   // 補足2 T9 のドル換算は #1435 後半で置き換え：支払い方法のクーポン選択肢は、額面（¥2,000）を円のまま出す。残数は保持数のまま。
   const couponChip = [...container.querySelectorAll("button")].find((b) => b.textContent === "¥2,000 coupon (2 left)");
   expect(couponChip?.getAttribute("aria-pressed")).toBe("true");
   const breakdown = container.querySelector('[aria-label="Coupon breakdown"]');
-  expect(breakdown?.textContent).toContain("Price $50.00 − coupon ¥2,000 = you pay $37.50");
+  expect(breakdown?.textContent).toContain("Price $50.00 (tax included) − coupon ¥2,000 = you pay $37.50 (tax included)");
   expect(breakdown?.textContent).not.toContain("円");
   expect(container.textContent).not.toContain("8,000");
 });

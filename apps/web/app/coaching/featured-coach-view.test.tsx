@@ -232,9 +232,9 @@ it("ルートに -mt-2 を足し、紹介バナーから下全部を 8px 上げ�
   const root = row?.parentElement;
   const rootClasses = root?.className.split(/\s+/) ?? [];
   expect(rootClasses).toEqual(expect.arrayContaining(["mx-auto", "-mt-2", "max-w-md", "space-y-6", "pb-32"]));
-  // 最初の子は紹介バナーのまま、次が見出し行。
-  expect(root?.firstElementChild?.matches('a[href="/referral"]')).toBe(true);
-  expect(root?.children[1]).toBe(row);
+  // 本体 #1601：標準¥1,000・プレミアムなしでは紹介バナーを出さないので、最初の子は見出し行。
+  expect(root?.querySelector('a[href="/referral"]')).toBeNull();
+  expect(root?.firstElementChild).toBe(row);
   // 見出し行は現行形（-mt-2 でバナー→見出し 16px）のまま。
   expect(row?.className).toBe("flex items-center justify-evenly gap-2 -mt-2");
 });
@@ -1135,9 +1135,9 @@ it("#1238 A2：h1 は無く、名前行は h2（id=featured-about）で section 
   expect(h2?.textContent).not.toContain("コーチについて");
 });
 
-it("#1238 A3：紹介バナー → 見出し文 → プロフィール → 得られるもの → 固定 CTA の並びは変わらない", async () => {
+it("#1238 A3：見出し文 → プロフィール → 得られるもの → 固定 CTA の並びは変わらない（本体 #1601：3,000円以上の受付中コーチがいないので紹介バナーは出ない）", async () => {
   await render();
-  const banner = container.querySelector('a[href="/referral"]');
+  expect(container.querySelector('a[href="/referral"]')).toBeNull();
   const offer = container.querySelector('[data-testid="featured-offer-items"]');
   expect(before(lead(), about())).toBe(true);
   expect(before(about(), offer)).toBe(true);

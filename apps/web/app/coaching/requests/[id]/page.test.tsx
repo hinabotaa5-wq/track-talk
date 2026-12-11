@@ -957,7 +957,9 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
     expect(container.textContent).toContain("あなたの紹介ID ABC123");
     expect(container.textContent).toContain("¥2,000クーポンをプレゼントしました");
     expect(container.querySelector("section h2")?.classList).toContain("text-sm");
-    for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限", "このIDは終了しました。"]) expect(container.textContent).not.toContain(text);
+    for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限 2027", "このIDは終了しました。"]) expect(container.textContent).not.toContain(text);
+    // 本体 #1601：compact でも紹介条件（3,000円以上・有効期限6か月・本人のみ）は出す。
+    expect(container.textContent).toContain("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ");
   } finally { searchState.paid = false; await teardown(root, container); }
 });
 

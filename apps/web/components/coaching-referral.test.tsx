@@ -121,7 +121,7 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
   expect(copyButton()).toBeUndefined();
   expect(container.textContent).toContain("¥2,000クーポンをプレゼントしました");
   expect(container.textContent).toContain(conditions);
-  for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限", "¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
+  for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限 2027", "¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
     expect(container.textContent?.includes(text)).toBe(variant === "full");
   }
 });
