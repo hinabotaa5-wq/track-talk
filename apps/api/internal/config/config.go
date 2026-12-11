@@ -89,6 +89,8 @@ type Config struct {
 	ReminderSecret string
 	// SecurityCheckSecret は Cloud Scheduler が見慣れない DB 接続の見回りを呼ぶときのヘッダーの値。空なら使えない。
 	SecurityCheckSecret string
+	// DailyUsageSecret は日次報告が内部集計を呼ぶときのヘッダーの値。空なら使えない。
+	DailyUsageSecret string
 	// OpsAlertEmail は、見覚えのないお金の動きや DB 接続などを運営へ知らせる宛先。秘密情報ではない。空ならメールは送らない。
 	OpsAlertEmail string
 	// OpsPayoutExpectedLast4 は、Stripe から運営の銀行へ入金されるときの宛先口座の末尾4桁（数字4桁だけ）。
@@ -198,6 +200,7 @@ func Load() (Config, error) {
 		StorageCleanupSecret:             os.Getenv("STORAGE_CLEANUP_SECRET"),
 		ReminderSecret:                   os.Getenv("REMINDER_SECRET"),
 		SecurityCheckSecret:              os.Getenv("SECURITY_CHECK_SECRET"),
+		DailyUsageSecret:                 os.Getenv("DAILY_USAGE_SECRET"),
 		OpsAlertEmail:                    strings.TrimSpace(os.Getenv("OPS_ALERT_EMAIL")),
 		OpsPayoutExpectedLast4:           strings.TrimSpace(os.Getenv("OPS_PAYOUT_EXPECTED_LAST4")),
 		StripeSecretKey:                  os.Getenv("STRIPE_SECRET_KEY"),

@@ -88,3 +88,74 @@ func (q *Queries) DailyUsageCollectionStart(ctx context.Context) (time.Time, err
 	err := row.Scan(&started_at)
 	return started_at, err
 }
+
+const dailyUsageSummary = `-- name: DailyUsageSummary :one
+SELECT
+    (EXISTS (SELECT 1 FROM daily_usage_collection WHERE singleton)
+        AND ($1::timestamptz AT TIME ZONE 'Asia/Tokyo')::date >= (SELECT (started_at AT TIME ZONE 'Asia/Tokyo')::date
+            FROM daily_usage_collection WHERE singleton)) AS signups_collected,
+    COALESCE((SELECT sum(count) FROM daily_usage_counts
+        WHERE day = ($1::timestamptz AT TIME ZONE 'Asia/Tokyo')::date AND metric = 'signup'), 0)::bigint AS signups_yesterday,
+    (SELECT count(*) FROM review_requests
+        WHERE created_at >= $2::timestamptz
+            AND created_at < $3::timestamptz)::bigint AS review_requests_created_yesterday,
+    (SELECT count(*) FROM review_requests
+        WHERE returned_at >= $2::timestamptz
+            AND returned_at < $3::timestamptz)::bigint AS review_returned_yesterday,
+    (SELECT count(*) FROM review_requests
+        WHERE status IN ('queued', 'offered', 'in_review'))::bigint AS review_pending,
+    (SELECT count(*) FROM review_requests
+        WHERE status IN ('queued', 'offered', 'in_review')
+            AND due_at <= $4::timestamptz)::bigint AS review_overdue,
+    (SELECT count(*) FROM review_requests
+        WHERE status IN ('queued', 'offered', 'in_review')
+            AND due_at > $4::timestamptz
+            AND due_at <= $4::timestamptz + interval '12 hours')::bigint AS review_due_within_12h,
+    (SELECT count(*) FROM coach_profiles
+        WHERE status = 'pending')::bigint AS coach_applications_pending,
+    (SELECT count(*) FROM coach_profiles
+        WHERE status = 'approved' AND on_duty)::bigint AS coaches_on_duty
+`
+
+type DailyUsageSummaryParams struct {
+	Day      time.Time `json:"day"`
+	DayStart time.Time `json:"day_start"`
+	DayEnd   time.Time `json:"day_end"`
+	Now      time.Time `json:"now"`
+}
+
+type DailyUsageSummaryRow struct {
+	SignupsCollected               *bool `json:"signups_collected"`
+	SignupsYesterday               int64 `json:"signups_yesterday"`
+	ReviewRequestsCreatedYesterday int64 `json:"review_requests_created_yesterday"`
+	ReviewReturnedYesterday        int64 `json:"review_returned_yesterday"`
+	ReviewPending                  int64 `json:"review_pending"`
+	ReviewOverdue                  int64 `json:"review_overdue"`
+	ReviewDueWithin12h             int64 `json:"review_due_within_12h"`
+	CoachApplicationsPending       int64 `json:"coach_applications_pending"`
+	CoachesOnDuty                  int64 `json:"coaches_on_duty"`
+}
+
+// 日次報告用の集計だけを返す。個人情報は含めない。
+// signups_yesterday は収集開始日より前なら NULL（未収集を0と混同しない）。
+func (q *Queries) DailyUsageSummary(ctx context.Context, arg DailyUsageSummaryParams) (DailyUsageSummaryRow, error) {
+	row := q.db.QueryRow(ctx, dailyUsageSummary,
+		arg.Day,
+		arg.DayStart,
+		arg.DayEnd,
+		arg.Now,
+	)
+	var i DailyUsageSummaryRow
+	err := row.Scan(
+		&i.SignupsCollected,
+		&i.SignupsYesterday,
+		&i.ReviewRequestsCreatedYesterday,
+		&i.ReviewReturnedYesterday,
+		&i.ReviewPending,
+		&i.ReviewOverdue,
+		&i.ReviewDueWithin12h,
+		&i.CoachApplicationsPending,
+		&i.CoachesOnDuty,
+	)
+	return i, err
+}

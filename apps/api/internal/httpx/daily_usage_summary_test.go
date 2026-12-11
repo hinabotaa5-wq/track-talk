@@ -1,0 +1,182 @@
+package httpx_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/jst"
+)
+
+// 日次報告用の内部集計。秘密ヘッダーが無い・違う・未設定なら404で、集計値は漏れない。
+func TestDailyUsageSummaryRejectsBadSecret(t *testing.T) {
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, jst.Zone)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.DailyUsageSecret = "test-daily-usage-secret"
+		cfg.Clock = func() time.Time { return now }
+	})
+	for _, header := range []string{"", "wrong"} {
+		req := httptest.NewRequest(http.MethodPost, "/internal/daily-usage-summary", nil)
+		if header != "" {
+			req.Header.Set("X-Daily-Usage-Secret", header)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("header %q: status = %d, want 404 (%s)", header, rec.Code, rec.Body.String())
+		}
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := body["review_pending"]; ok {
+			t.Fatalf("header %q: counts leaked in %s", header, rec.Body.String())
+		}
+	}
+	// GET では成功応答にならない。
+	req := httptest.NewRequest(http.MethodGet, "/internal/daily-usage-summary", nil)
+	req.Header.Set("X-Daily-Usage-Secret", "test-daily-usage-secret")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code == http.StatusOK {
+		t.Fatalf("GET: status = 200, want not 200")
+	}
+
+	// 秘密が未設定なら、ヘッダーがあっても使えない。
+	h = setupConfig(t, func(cfg *config.Config) {
+		cfg.DailyUsageSecret = ""
+		cfg.Clock = func() time.Time { return now }
+	})
+	req = httptest.NewRequest(http.MethodPost, "/internal/daily-usage-summary", nil)
+	req.Header.Set("X-Daily-Usage-Secret", "test-daily-usage-secret")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unset secret: status = %d, want 404", rec.Code)
+	}
+}
+
+func dailyUsageSummaryGet(t *testing.T, h http.Handler, path string) map[string]any {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	req.Header.Set("X-Daily-Usage-Secret", "test-daily-usage-secret")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST %s: status = %d (%s)", path, rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", got)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+// 前日の境界・未回答の定義・コーチ件数・登録数の3通りを確かめる。
+// コーチング提供フラグが閉じていても集計は返る。
+func TestDailyUsageSummaryCounts(t *testing.T) {
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, jst.Zone)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.DailyUsageSecret = "test-daily-usage-secret"
+		cfg.CoachingEnabled = false
+		cfg.Clock = func() time.Time { return now }
+	})
+
+	// daily_usage_* は setupConfig の TRUNCATE 対象外なので、元の値を戻せるよう控える。
+	var origStarted time.Time
+	queryRowArgs(t, `SELECT started_at FROM daily_usage_collection WHERE singleton`, nil, &origStarted)
+	var origSignups *int64
+	queryRowArgs(t, `SELECT (SELECT count FROM daily_usage_counts WHERE day = DATE '2026-12-11' AND metric = 'signup')`, nil, &origSignups)
+	t.Cleanup(func() {
+		actionSeed(t, `UPDATE daily_usage_collection SET started_at = $1 WHERE singleton`, origStarted)
+		actionSeed(t, `DELETE FROM daily_usage_counts WHERE day = DATE '2026-12-11' AND metric = 'signup'`)
+		if origSignups != nil {
+			actionSeed(t, `INSERT INTO daily_usage_counts (day, metric, count) VALUES (DATE '2026-12-11', 'signup', $1)`, *origSignups)
+		}
+	})
+	actionSeed(t, `UPDATE daily_usage_collection SET started_at = $1 WHERE singleton`,
+		time.Date(2026, 12, 1, 0, 0, 0, 0, jst.Zone))
+	actionSeed(t, `INSERT INTO daily_usage_counts (day, metric, count) VALUES (DATE '2026-12-11', 'signup', 3)
+		ON CONFLICT (day, metric) DO UPDATE SET count = 3`)
+
+	seedReview := func(status string, created, due time.Time, returned *time.Time) {
+		t.Helper()
+		actionSeed(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, question, due_at, status, created_at, returned_at)
+			VALUES (gen_random_uuid(), $1, 'coach', '100m', '{}', 'q', $2, $3, $4, $5)`,
+			uuid.New(), due, status, created, returned)
+	}
+	at := func(day, hour, min, sec int) time.Time {
+		return time.Date(2026, 12, day, hour, min, sec, 0, jst.Zone)
+	}
+	returnedLate := at(11, 23, 59, 59)
+	returnedNoon := at(11, 12, 0, 0)
+	// 前日00:00ちょうどに作成（未回答・期限は先）。
+	seedReview("queued", at(11, 0, 0, 0), at(14, 0, 0, 0), nil)
+	// 前日23:59:59に作成・返却。
+	seedReview("returned", returnedLate, at(13, 0, 0, 0), &returnedLate)
+	// 当日00:00ちょうどに作成（前日には入らない。未回答・12時間以内に期限）。
+	seedReview("queued", at(12, 0, 0, 0), at(12, 10, 0, 0), nil)
+	// 前々日作成・添削中で期限超過。
+	seedReview("in_review", at(10, 23, 59, 59), at(12, 2, 0, 0), nil)
+	// 打診中・ちょうど12時間後に期限。
+	seedReview("offered", at(10, 0, 0, 0), at(12, 15, 0, 0), nil)
+	// 返却後の追加質問中（未回答には入らない。前日の返却には入る）。
+	seedReview("clarifying", at(10, 0, 0, 0), at(13, 0, 0, 0), &returnedNoon)
+	// 前日作成・期限切れ（作成には入り、未回答には入らない）。
+	seedReview("expired", at(11, 10, 0, 0), at(11, 20, 0, 0), nil)
+
+	seedCoach := func(status string, onDuty bool, events string) {
+		t.Helper()
+		actionSeed(t, `INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements, years, status, on_duty, reviewed_at)
+			VALUES ($1, 'coach', $2::text[], '-', '-', 1, $3, $4, CASE WHEN $3 = 'pending' THEN NULL ELSE now() END)`, uuid.New(), events, status, onDuty)
+	}
+	seedCoach("pending", false, "{100m}")
+	seedCoach("pending", false, "{200m}")
+	seedCoach("approved", true, "{100m,200m}") // 複数種目でも人数は1
+	seedCoach("approved", false, "{100m}")
+	seedCoach("suspended", false, "{100m}") // 承認済みでなければ受付中に入らない（on_duty はDB制約で承認済みのみ）
+
+	body := dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary?date=2020-01-01")
+	if len(body) != 10 {
+		t.Fatalf("fields = %d, want 10 (%v)", len(body), body)
+	}
+	want := map[string]any{
+		"date":                              "2026-12-11",
+		"generated_at":                      "2026-12-12T03:00:00+09:00",
+		"signups_yesterday":                 float64(3),
+		"review_requests_created_yesterday": float64(3),
+		"review_returned_yesterday":         float64(2),
+		"review_pending":                    float64(4),
+		"review_overdue":                    float64(1),
+		"review_due_within_12h":             float64(2),
+		"coach_applications_pending":        float64(2),
+		"coaches_on_duty":                   float64(1),
+	}
+	for k, v := range want {
+		if body[k] != v {
+			t.Errorf("%s = %v, want %v", k, body[k], v)
+		}
+	}
+
+	// 登録の行が無ければ0。
+	actionSeed(t, `DELETE FROM daily_usage_counts WHERE day = DATE '2026-12-11' AND metric = 'signup'`)
+	body = dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary")
+	if body["signups_yesterday"] != float64(0) {
+		t.Errorf("signups without row = %v, want 0", body["signups_yesterday"])
+	}
+
+	// 収集開始日より前なら null。
+	actionSeed(t, `UPDATE daily_usage_collection SET started_at = $1 WHERE singleton`,
+		time.Date(2026, 12, 12, 0, 0, 0, 0, jst.Zone))
+	body = dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary")
+	if body["signups_yesterday"] != nil {
+		t.Errorf("signups before collection = %v, want null", body["signups_yesterday"])
+	}
+}

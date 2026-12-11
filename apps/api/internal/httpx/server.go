@@ -141,6 +141,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 	r.Post("/internal/storage/cleanup", s.storageCleanup)
 	// Cloud Scheduler から定期的に呼ばれる、見慣れない DB 接続の見回り。秘密のヘッダーで確かめる。
 	r.Post("/internal/security/check", s.securityCheck)
+	// 日次報告用の集計だけを返す。秘密のヘッダーで確かめる。コーチングの公開状態には寄せない。
+	r.Post("/internal/daily-usage-summary", s.dailyUsageSummary)
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(optionalAuth(v, s.mfa, s.coachEmail))
