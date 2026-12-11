@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
 import { ReferralGuideView } from "./page-view";
+import { metadata } from "./page";
 
 // 本体 #823 の説明ページの描画テスト。未ログイン前提の静的ページとして固定する。
 let root: Root;
@@ -182,4 +183,10 @@ it("英語表示ではステップ3の新英訳が出て、旧英訳と日本語
 it("英訳辞書はステップ3の新キーだけを持ち、旧キーは無い（本体 #1460 T4）", () => {
   expect(en[STEP3_BODY]).toBe(STEP3_BODY_EN);
   expect(Object.prototype.hasOwnProperty.call(en, STEP3_BODY_OLD)).toBe(false);
+});
+
+// 本体 #1601 T-A3：メタデータ description に3,000円条件と有効期限6か月を含める。
+it("#1601 T-A3: メタデータ description にクーポンの3,000円条件と有効期限6か月が含まれる", () => {
+  expect(metadata.description).toContain("クーポンは3,000円以上の申込みで使えます");
+  expect(metadata.description).toContain("有効期限は、プレゼントされてから6か月です");
 });

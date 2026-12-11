@@ -102,7 +102,7 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   await render();
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  expect(choices).toEqual(["1,500円／回"]);
+  expect(choices).toEqual(["1,500円／回（税込）"]);
   expect(payment?.querySelector("legend")?.textContent).toBe("お支払い方法");
   expect(container.textContent).not.toContain("販売者:");
   expect(container.querySelector('a[href="/terms"], a[href="/legal/commerce"]')).toBeNull();
@@ -186,7 +186,7 @@ it("チケット残高があるときは単発とチケットの二択で、切�
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const single = [...(payment?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("1,500円"))!;
   const tickets = [...(payment?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("チケット（残り"))!;
-  expect(single.textContent).toBe("1,500円／回");
+  expect(single.textContent).toBe("1,500円／回（税込）");
   expect(tickets.getAttribute("aria-pressed")).toBe("true");
   expect(single.getAttribute("aria-pressed")).toBe("false");
   expect(container.textContent).not.toContain("カード・Apple Pay・Google Pay");
@@ -207,7 +207,7 @@ it("チケットがなく購入不可のときはチケットの選択肢が出�
   await render();
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  expect(choices).toEqual(["1,500円／回"]);
+  expect(choices).toEqual(["1,500円／回（税込）"]);
   expect(payment?.querySelector("a")).toBeNull();
   expect(container.textContent).not.toContain("チケット（6枚）");
 });
@@ -246,7 +246,7 @@ it("チケットがなければ、販売終了後はお支払い方法にチケ�
   await render();
   const payment = paymentFieldset();
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  expect(choices).toEqual(["1,000円／回"]);
+  expect(choices).toEqual(["1,000円／回（税込）"]);
   expect(payment?.querySelector("a")).toBeNull();
   expect(container.textContent).not.toContain("チケット（6枚）");
   expect(container.textContent).not.toContain("通常価格");
@@ -1660,7 +1660,7 @@ it("クーポンを持っている人にはクーポンの選択肢を出し、�
   await act(async () => { chipButton!.click(); });
   expect(chipButton!.getAttribute("aria-pressed")).toBe("true");
   const breakdown = container.querySelector('[aria-label="クーポンの内訳"]');
-  expect(breakdown?.textContent).toContain("価格 8,000円 − クーポン 2,000円 ＝ お支払い 6,000円");
+  expect(breakdown?.textContent).toContain("価格 8,000円（税込） − クーポン 2,000円 ＝ お支払い 6,000円（税込）");
   expect(breakdown?.textContent).toContain("使うクーポンの有効期限：");
   expect(breakdown?.textContent).toContain("カード・Apple Pay・Google Pay");
 });
@@ -1671,13 +1671,13 @@ it("英語表示では単価・内訳をドルで出し、クーポン額面は�
   installEnglish(en);
   setActiveLocale("en");
   await renderCoupons("", 2);
-  const unit = [...container.querySelectorAll("button")].find((b) => b.textContent === "$50.00 / review");
+  const unit = [...container.querySelectorAll("button")].find((b) => b.textContent === "$50.00 / review (tax included)");
   expect(unit).toBeDefined();
   // 補足2 T9 のドル換算は #1435 後半で置き換え：支払い方法のクーポン選択肢は、額面（¥2,000）を円のまま出す。残数は保持数のまま。
   const couponChip = [...container.querySelectorAll("button")].find((b) => b.textContent === "¥2,000 coupon (2 left)");
   expect(couponChip?.getAttribute("aria-pressed")).toBe("true");
   const breakdown = container.querySelector('[aria-label="Coupon breakdown"]');
-  expect(breakdown?.textContent).toContain("Price $50.00 − coupon ¥2,000 = you pay $37.50");
+  expect(breakdown?.textContent).toContain("Price $50.00 (tax included) − coupon ¥2,000 = you pay $37.50 (tax included)");
   expect(breakdown?.textContent).not.toContain("円");
   expect(container.textContent).not.toContain("8,000");
 });
@@ -1746,7 +1746,7 @@ it("金額がちょうど ¥3,000 ならクーポンを選べて、確認画面�
   expect(chipButton?.disabled).toBe(false);
   expect(chipButton?.getAttribute("aria-pressed")).toBe("true");
   expect(paymentFieldset()?.textContent).not.toContain("クーポンは3,000円以上の申込みで使えます");
-  expect(container.querySelector('[aria-label="クーポンの内訳"]')?.textContent).toContain("価格 3,000円 − クーポン 2,000円 ＝ お支払い 1,000円");
+  expect(container.querySelector('[aria-label="クーポンの内訳"]')?.textContent).toContain("価格 3,000円（税込） − クーポン 2,000円 ＝ お支払い 1,000円（税込）");
   await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
   expect(confirm.textContent).toContain("クーポン−2,000円（¥2,000クーポン1枚）");
@@ -1780,7 +1780,7 @@ it("選んだコーチの有効価格を料金に出す（#1052 T10）", async (
   });
   await render();
   const choices = [...(paymentFieldset()?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  expect(choices).toEqual(["2,500円／回"]);
+  expect(choices).toEqual(["2,500円／回（税込）"]);
 });
 
 // 本体 #1109 T3：動画でないファイルは、種別チェックで早期に知らせて先へ進ませない。

@@ -642,7 +642,7 @@ function StandardRequestPage() {
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <div className="flex flex-wrap gap-2">
                 <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
-                  {L("{v0}／回", { v0: formatDisplayPrice(totalPrice) })}
+                  {L("{v0}／回（税込）", { v0: formatDisplayPrice(totalPrice) })}
                 </button>
                 {couponsUsable ? (
                   <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} aria-describedby={couponBlocked ? "coupon-min-price" : undefined} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>
@@ -663,7 +663,7 @@ function StandardRequestPage() {
               ) : null}
               {method === "coupon" && couponsUsable ? (
                 <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
-                  <p>{L("価格 {price} − クーポン {coupon} ＝ お支払い {pay}", { price: formatDisplayPrice(totalPrice), coupon: formatCouponPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>
+                  <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: formatDisplayPrice(totalPrice), coupon: formatCouponPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>
                   {ticketSummary?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(ticketSummary.coupons.next_expires_at) })}</p> : null}
                   <p className="text-xs text-slate-300">{cashPrice > 0 ? reviewPayMethodLabels.card : L("クーポンで全額を払うので、このあとのお支払いはありません。")}</p>
                 </div>

@@ -37,6 +37,8 @@ const OLD_HEADLINES_JA = ["2人に紹介すると、1回(1000円)無料！", "�
 const BODY_JA = "購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥2,000クーポンがプレゼントされます。";
 const HEADLINE_EN = "Refer 2 friends, get ¥2,000 off!";
 const OLD_HEADLINES_EN = ["Refer 2 people, get 1 free (¥1,000)!", "Refer two friends and get one free review (¥1,000)!", "Refer two friends and get a free review!"];
+const CONDITIONS_JA = "3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ";
+const CONDITIONS_EN = "¥2,000 coupon for requests of ¥3,000 or more · valid for 6 months · recipient only";
 const BODY_EN = "When you make a purchase, you get a referral code. When 2 friends buy with that code, the person who referred them gets a ¥2,000 coupon.";
 
 let root: Root;
@@ -49,11 +51,13 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
 
-it("見出しだけを表示し、本文は表示しない", async () => {
+it("見出しと条件行を表示し、本文は表示しない（本体 #1601 T-A1）", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralBanner />));
   const text = container.textContent ?? "";
-  expect(text).toBe(HEADLINE_JA);
+  expect(text).toBe(HEADLINE_JA + CONDITIONS_JA);
+  const conditions = [...container.querySelectorAll("span")].find((el) => el.textContent === CONDITIONS_JA);
+  expect(conditions?.classList.contains("truncate")).toBe(false);
   for (const old of OLD_HEADLINES_JA) expect(text).not.toContain(old);
   expect(text).not.toContain(BODY_JA);
 });
@@ -63,15 +67,15 @@ it("バナー全体が /referral へのリンクである", async () => {
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
   expect(link).not.toBeNull();
-  expect(link?.getAttribute("aria-label")).toBe(HEADLINE_JA);
+  expect(link?.getAttribute("aria-label")).toBe(`${HEADLINE_JA} ${CONDITIONS_JA}`);
   expect(container.querySelector('a[href="/me"]')).toBeNull();
 });
 
-it("バナーは56pxの高さで、横パディングと間隔を狭める", async () => {
+it("バナーは2行が収まる高さ（min-h-14）で、横パディングと間隔を狭める（本体 #1601）", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
-  for (const name of ["h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-slate-900", "rounded-xl"]) {
+  for (const name of ["min-h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-slate-900", "rounded-xl"]) {
     expect(link?.classList.contains(name)).toBe(true);
   }
   for (const name of ["h-12", "px-4", "gap-3"]) {
@@ -116,8 +120,8 @@ it("バナーの構造は変えず、アイコンは Gift が左端・ChevronRig
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
-  expect(link?.getAttribute("aria-label")).toBe(HEADLINE_JA);
-  for (const name of ["flex", "items-center", "h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-slate-900", "rounded-xl"]) {
+  expect(link?.getAttribute("aria-label")).toBe(`${HEADLINE_JA} ${CONDITIONS_JA}`);
+  for (const name of ["flex", "items-center", "min-h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-slate-900", "rounded-xl"]) {
     expect(link?.classList.contains(name)).toBe(true);
   }
   expect(link?.classList.contains("justify-center")).toBe(false);
@@ -162,17 +166,18 @@ it("CoachesView ではバナーがタブ行より前に描画される", async (
   expect(link!.compareDocumentPosition(tabs!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-it("英語表示では見出しの英訳だけが出て、本文は出ない", async () => {
+it("英語表示では見出しと条件行の英訳が出て、本文は出ない（本体 #1601 T-A1）", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await act(async () => root.render(<ReferralBanner />));
   const text = container.textContent ?? "";
   expect(text).toContain(HEADLINE_EN);
+  expect(text).toContain(CONDITIONS_EN);
   expect(text).not.toContain(BODY_EN);
   expect(text).not.toContain(HEADLINE_JA);
   expect(text).not.toContain(BODY_JA);
   for (const old of OLD_HEADLINES_EN) expect(text).not.toContain(old);
-  expect(container.querySelector('a[href="/referral"]')?.getAttribute("aria-label")).toBe(HEADLINE_EN);
+  expect(container.querySelector('a[href="/referral"]')?.getAttribute("aria-label")).toBe(`${HEADLINE_EN} ${CONDITIONS_EN}`);
 });
 
 it("バナー・説明ページ・紹介カードは同じ ¥2,000 クーポンの見出しで、旧見出しと「無料チケット」は残さない（本体 #1031）", () => {
