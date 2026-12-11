@@ -209,10 +209,11 @@ func (s *Server) setCoachProfilePhotosAdmin(w http.ResponseWriter, r *http.Reque
 	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
 }
 
-// coachProofURLError は、証拠リンクを確かめる。http/https でホストがあり、userinfo の無い URL だけ許す
-// （coachSnsSchemeError と同じ条件。証拠リンクは URL 以外のテキストを許さない）。問題がなければ空文字。
+// coachProofURLError は、証拠リンクを確かめる。「公式記録」として出すリンクなので
+// https でホストがあり、userinfo の無い URL だけ許す（監査 C-03）。
+// 証拠リンクは URL 以外のテキストを許さない。問題がなければ空文字。
 func coachProofURLError(v string) string {
-	const schemeErr = "証拠リンクは http:// または https:// で始まる URL を入力してください"
+	const schemeErr = "証拠リンクは https:// で始まる URL を入力してください"
 	if utf8.RuneCountInString(v) > maxCoachProofURLLength {
 		return "証拠リンクは300文字以内で入力してください"
 	}
@@ -223,7 +224,7 @@ func coachProofURLError(v string) string {
 	if err != nil {
 		return schemeErr
 	}
-	if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+	if !strings.EqualFold(u.Scheme, "https") {
 		return schemeErr
 	}
 	if u.Host == "" || u.User != nil {

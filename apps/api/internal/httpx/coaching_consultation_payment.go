@@ -169,7 +169,14 @@ func (s *Server) completeConsultationCheckout(ctx context.Context, sess stripe.C
 	}
 	var saved db.CoachingConsultation
 	notify := false
-	err = s.tx(ctx, func(q *db.Queries) error {
+	err = s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		// 未成年の当月累計上限の再検査（監査 B-01）で使う本人ロックは、購入開始時と
+		// 同じ順序（本人→相談）で取る。保護者契約分は累計の対象外なので取らない。
+		if initial.ContractID == nil && initial.RequesterID != nil {
+			if err := q.LockReviewRequester(ctx, *initial.RequesterID); err != nil {
+				return err
+			}
+		}
 		root, _ := consultationParent(initial)
 		if err := q.LockConsultationRoot(ctx, root); err != nil {
 			return err
@@ -183,6 +190,21 @@ func (s *Server) completeConsultationCheckout(ctx context.Context, sess stripe.C
 		}
 		if c.PaymentState != "unpaid" {
 			return nil
+		}
+		// 成立時点で未成年の当月累計上限を超える場合は提供を始めず、
+		// 既存の「閉じて返金」経路に回す（監査 B-01）。
+		exceeds := false
+		if c.ContractID == nil && c.RequesterID != nil {
+			payer, err := q.GetProfileByID(ctx, *c.RequesterID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				exceeds, err = minorCompletionExceedsLimit(ctx, tx, payer, c.PriceYen, time.Now())
+				if err != nil {
+					return err
+				}
+			}
 		}
 		c, err = q.MarkConsultationPaid(ctx, db.MarkConsultationPaidParams{ID: id, PaymentIntentID: &sess.PaymentIntent, CheckoutSessionID: &sess.ID})
 		if err != nil {
@@ -213,6 +235,10 @@ func (s *Server) completeConsultationCheckout(ctx context.Context, sess stripe.C
 		}
 		if nonJP {
 			slog.Warn("non-jp card blocked", "consultation", c.ID, "country", country)
+			valid = false
+		}
+		if exceeds {
+			slog.Warn("minor monthly limit exceeded at payment completion", "consultation", c.ID)
 			valid = false
 		}
 		if !valid && c.Status == "offered" {

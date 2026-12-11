@@ -97,6 +97,15 @@ type minorCumulativeQuerier interface {
 // 決済画面を開いて未失効の分も数え、複数画面を開いて後からまとめて払う回避を防ぐ。
 // excludeReviewRequestID / excludeConsultationID は、いま決済画面を作り直している申込み自身を二重に数えないための除外。
 func minorMonthlyCardTotal(ctx context.Context, q minorCumulativeQuerier, userID uuid.UUID, now time.Time, excludeReviewRequestID, excludeConsultationID *uuid.UUID) (int32, error) {
+	return minorMonthlyCardTotalMode(ctx, q, userID, now, excludeReviewRequestID, excludeConsultationID, true)
+}
+
+// minorMonthlyCardTotalMode は includePending のとき決済画面を開いた分（未失効）も数える。
+// 決済完了時の再検査では、成立した支払いだけを数える（includePending=false）。
+// 未失効の予約は購入開始時の判定で既に枠を押さえており、完了時に他人の予約まで数えると
+// 先に払った分が後から開いた画面のせいで取り消されてしまう。完了した分同士は、
+// 完了のたびに本人ロックの中で再検査することで上限を超えない。
+func minorMonthlyCardTotalMode(ctx context.Context, q minorCumulativeQuerier, userID uuid.UUID, now time.Time, excludeReviewRequestID, excludeConsultationID *uuid.UUID, includePending bool) (int32, error) {
 	jstNow := now.In(jst.Zone)
 	monthStart := time.Date(jstNow.Year(), jstNow.Month(), 1, 0, 0, 0, 0, jst.Zone)
 	monthEnd := monthStart.AddDate(0, 1, 0)
@@ -109,7 +118,7 @@ SELECT (
     AND ($4::uuid IS NULL OR request_id IS DISTINCT FROM $4)
     AND ((status IN ('authorized','captured','partially_refunded','refunded','refund_pending')
           AND COALESCE(captured_at,authorized_at) >= $2 AND COALESCE(captured_at,authorized_at) < $3)
-      OR (status='pending' AND session_expires_at > now()))
+      OR ($6 AND status='pending' AND session_expires_at > now()))
 ) + (
   SELECT COALESCE(sum(CASE WHEN payment_state='unpaid' THEN price_yen ELSE price_yen-refunded_yen END),0)
   FROM coaching_consultations
@@ -118,8 +127,8 @@ SELECT (
     AND ((payment_state IN ('paid','partially_refunded','refunded','refund_pending')
           AND paid_at >= $2 AND paid_at < $3)
       OR (payment_state='unpaid' AND status='awaiting_payment'
-          AND checkout_session_id IS NOT NULL AND session_expires_at > now()))
-)`, userID, monthStart, monthEnd, excludeReviewRequestID, excludeConsultationID).Scan(&total)
+          AND checkout_session_id IS NOT NULL AND $6 AND session_expires_at > now()))
+)`, userID, monthStart, monthEnd, excludeReviewRequestID, excludeConsultationID, includePending).Scan(&total)
 	return total, err
 }
 
@@ -137,6 +146,22 @@ func requireMinorMonthlyCumulative(ctx context.Context, q minorCumulativeQuerier
 		return errMinorPurchaseAmountLimit
 	}
 	return nil
+}
+
+// minorCompletionExceedsLimit は、決済が成立した時点で未成年の当月累計上限を超えるか（監査 B-01）。
+// 決済画面の期限を過ぎてから正規の支払い通知が遅れて届くと、購入開始時の予約集計からは
+// 外れた分がそのまま成立し、間に別の購入が入っていると上限を超え得た。
+// 呼び出し側は本人ロック（LockReviewRequester）を持ったトランザクションの中で呼ぶこと。
+// 超える場合は提供を始めず、既存の解放経路（仮押さえ取消・返金）に回す。
+func minorCompletionExceedsLimit(ctx context.Context, q minorCumulativeQuerier, p db.Profile, amount int32, now time.Time) (bool, error) {
+	if amount <= 0 || !purchaseNoticeRequired(p, now) {
+		return false, nil
+	}
+	total, err := minorMonthlyCardTotalMode(ctx, q, p.ID, now, nil, nil, false)
+	if err != nil {
+		return false, err
+	}
+	return total+amount > minorPurchaseAmountLimitYen, nil
 }
 
 // requirePurchaseNotice は、決済前のチェックが必要なのにないときにエラーを返す。

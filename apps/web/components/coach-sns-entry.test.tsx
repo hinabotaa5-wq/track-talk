@@ -447,6 +447,8 @@ it("P1: 公式記録ピルは有効な https URL でピル型リンクを出し�
   expect(link?.getAttribute("target")).toBe("_blank");
   expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
   expect(link?.textContent).toBe("公式記録");
+  expect(link?.getAttribute("title")).toBe("公式記録（worldathletics.org）");
+  expect(link?.getAttribute("aria-label")).toBe("公式記録（worldathletics.org）");
   expect(link?.className).toContain("rounded-full");
   expectPillSize(link);
 });
@@ -468,6 +470,7 @@ it("P2: 公式記録ピルの BadgeCheck は size-5・text-amber-300、外部リ
 
 it.each([
   "javascript:alert(1)",
+  "http://worldathletics.org/athletes/x",
   "https://user:pass@worldathletics.org/athletes/x",
   "not a url",
 ])("P3: 公式記録ピルは不正な href（%s）では何も描画しない", async (href) => {
