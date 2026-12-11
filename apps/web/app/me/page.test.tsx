@@ -42,6 +42,7 @@ vi.mock("@/lib/sign-out", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mock.replace, refresh: mock.refresh }) }));
 let root: Root, container: HTMLDivElement;
 beforeEach(() => {
+  window.sessionStorage.clear();
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   flags.coaching = false;
   vi.clearAllMocks();

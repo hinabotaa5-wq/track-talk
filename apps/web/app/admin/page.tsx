@@ -1,6 +1,5 @@
 "use client";
 
-import { PageLoading } from "@/components/page-loading";
 
 import { AdminStatsView } from "@/components/admin-stats";
 import { AnnouncementsAdmin } from "@/components/announcements-admin";
@@ -1066,7 +1065,18 @@ export default function AdminPage() {
   }, [loading, profileLoading, session, profile, router]);
 
   if (loading || !isAdmin) {
-    return <PageLoading screen label="読み込み中..." />;
+    // 管理者判定の間も見出しとタブの枠は先に出す（#1573）。データは管理者確定後に読む。
+    return (
+      <div className="mx-auto min-w-0 max-w-2xl space-y-4" aria-busy="true">
+        <h1 className="text-2xl font-bold">アプリ管理</h1>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-hidden="true">
+          {["通報", "なんでも書いてね", "お問い合わせ", "商品リクエスト", "商品", "コーチ", "パーソナル", "送金", "タイムテーブル", "利用状況", "お知らせ"].map((label) => (
+            <div key={label} className="rounded-xl border border-white/25 bg-white/10 px-3 py-2 text-sm font-medium text-slate-400">{label}</div>
+          ))}
+        </div>
+        <p role="status" className="text-sm text-slate-300">読み込み中...</p>
+      </div>
+    );
   }
 
   const lists = { reports, feedback, contact, requests };
