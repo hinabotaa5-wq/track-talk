@@ -20,3 +20,32 @@ FROM days d
 LEFT JOIN daily_usage_counts c ON c.day = d.day
 GROUP BY d.day
 ORDER BY d.day DESC;
+
+-- name: DailyUsageSummary :one
+-- 日次報告用の集計だけを返す。個人情報は含めない。
+-- signups_yesterday は収集開始日より前なら NULL（未収集を0と混同しない）。
+SELECT
+    (EXISTS (SELECT 1 FROM daily_usage_collection WHERE singleton)
+        AND (sqlc.arg(day)::timestamptz AT TIME ZONE 'Asia/Tokyo')::date >= (SELECT (started_at AT TIME ZONE 'Asia/Tokyo')::date
+            FROM daily_usage_collection WHERE singleton)) AS signups_collected,
+    COALESCE((SELECT sum(count) FROM daily_usage_counts
+        WHERE day = (sqlc.arg(day)::timestamptz AT TIME ZONE 'Asia/Tokyo')::date AND metric = 'signup'), 0)::bigint AS signups_yesterday,
+    (SELECT count(*) FROM review_requests
+        WHERE created_at >= sqlc.arg(day_start)::timestamptz
+            AND created_at < sqlc.arg(day_end)::timestamptz)::bigint AS review_requests_created_yesterday,
+    (SELECT count(*) FROM review_requests
+        WHERE returned_at >= sqlc.arg(day_start)::timestamptz
+            AND returned_at < sqlc.arg(day_end)::timestamptz)::bigint AS review_returned_yesterday,
+    (SELECT count(*) FROM review_requests
+        WHERE status IN ('queued', 'offered', 'in_review'))::bigint AS review_pending,
+    (SELECT count(*) FROM review_requests
+        WHERE status IN ('queued', 'offered', 'in_review')
+            AND due_at <= sqlc.arg(now)::timestamptz)::bigint AS review_overdue,
+    (SELECT count(*) FROM review_requests
+        WHERE status IN ('queued', 'offered', 'in_review')
+            AND due_at > sqlc.arg(now)::timestamptz
+            AND due_at <= sqlc.arg(now)::timestamptz + interval '12 hours')::bigint AS review_due_within_12h,
+    (SELECT count(*) FROM coach_profiles
+        WHERE status = 'pending')::bigint AS coach_applications_pending,
+    (SELECT count(*) FROM coach_profiles
+        WHERE status = 'approved' AND on_duty)::bigint AS coaches_on_duty;
