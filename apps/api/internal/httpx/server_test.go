@@ -26,6 +26,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// testJWTSecret はテスト用 JWT の署名・検証に使う秘密を返す。
+// 環境変数があればそれを使い、無ければ従来のダミー値に倒す。
+// 署名側と検証側で同じ値を使うため、ここに一本化する。
+func testJWTSecret() string {
+	if secret := os.Getenv("SUPABASE_JWT_SECRET"); secret != "" {
+		return secret
+	}
+	return "test-jwt-secret-for-ci-only"
+}
+
 func setup(t *testing.T) http.Handler {
 	return setupConfig(t, nil)
 }
@@ -36,10 +46,7 @@ var testPoolMaxConns int32
 func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 	t.Helper()
 	dsn := testDSN(t)
-	secret := os.Getenv("SUPABASE_JWT_SECRET")
-	if secret == "" {
-		secret = "test-jwt-secret-for-ci-only"
-	}
+	secret := testJWTSecret()
 	ctx := context.Background()
 	poolCfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -127,10 +134,7 @@ func token(t *testing.T, id uuid.UUID) string {
 
 func tokenAt(t *testing.T, id uuid.UUID, authTime time.Time) string {
 	t.Helper()
-	secret := os.Getenv("SUPABASE_JWT_SECRET")
-	if secret == "" {
-		secret = "test-jwt-secret-for-ci-only"
-	}
+	secret := testJWTSecret()
 	claims := jwt.MapClaims{
 		"sub": id.String(),
 		"aud": "authenticated",
@@ -150,10 +154,7 @@ func tokenAt(t *testing.T, id uuid.UUID, authTime time.Time) string {
 // tokenWithProfile は user_metadata に旧表示名を持つトークン。本体 #1577 で取り込まれないことの確認にも使う。
 func tokenWithProfile(t *testing.T, id uuid.UUID, name string, public bool) string {
 	t.Helper()
-	secret := os.Getenv("SUPABASE_JWT_SECRET")
-	if secret == "" {
-		secret = "test-jwt-secret-for-ci-only"
-	}
+	secret := testJWTSecret()
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"sub": id.String(),
 		"aud": "authenticated",

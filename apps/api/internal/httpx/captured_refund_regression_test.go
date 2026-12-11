@@ -254,7 +254,7 @@ func TestCapturedMultipleCoachesDatabaseFailureAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	v, err := auth.NewVerifier("test-jwt-secret-for-ci-only", "", "authenticated")
+	v, err := auth.NewVerifier(testJWTSecret(), "", "authenticated")
 	if err != nil {
 		t.Fatal(err)
 	}
