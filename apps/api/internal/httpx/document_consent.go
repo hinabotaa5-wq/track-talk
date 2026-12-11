@@ -23,11 +23,12 @@ import (
 // terms-2026-12-10: 本体 #1501（第7条第3号・第4号・第8条：国内コーチ報酬の3,000円未満の繰り越しを、累積型から「1回まで、翌々月15日に金額にかかわらず支払う」に戻す）。
 // terms-2026-12-10・privacy-2026-12-10: 本体 #1554（未成年購入の注意＋宣言、取消し・全額返金、記録保持を23歳基準に統一）。
 // terms-2026-12-11・privacy-2026-12-11: 本体 #1563（ケガ機能を閉鎖・休眠し、過去データの保持と閉鎖中の扱いを文書に追記）。
-// terms-2026-12-11b: 本体 #1574（申込み対象は日本人のみ・支払いは日本発行カードのみの条件を利用規約第2条に明記）。同日の terms-2026-12-11 と区別するため枝番にする。
+// terms-2026-12-11b: 本体 #1574（申込み対象は日本人のみ・支払いは日本発行カードのみの条件を利用規約第2条に明記）。同日の terms-2026-12-11 と区別するため枝番にする。本体 #1576（チャージバックの報酬扱いを第7条第7号に明記）も同じデプロイバッチのため同版に含む。
+// privacy-2026-12-11b: 本体 #1576（解析の外部送信の公表を第7条に追加）。同日の privacy-2026-12-11 と区別するため枝番にする。
 const (
 	termsDocumentVersion      = "terms-2026-12-11b"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-11"
+	privacyDocumentVersion    = "privacy-2026-12-11b"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type TouchEvent as ReactTouch
 import { createPortal } from "react-dom";
 
 // 特集ページの写真列（本体 #1413 補足1・補足3・補足4）。SNS 行の直下に置く。
-// - 並びは左端が証拠画像（運営のみ設定、あるときだけ）、続いてコーチが選んだ写真（最大4枚）。合計最大5枚。
+// - コーチが選んだ写真（最大4枚）のみを並べる。公式プロフィール切り抜きの証拠画像は出さない（本体 #1576）。
 // - サムネイルは高さ80px固定・縦横比のまま・角丸。1行だけで折り返さず、はみ出す分は列の中だけで横にスクロールする
 //   （ページ全体は横スクロールしない。スクロールバーは特集の横スライドと同じく隠す）。
 // - タップで拡大表示（ビューポート全体を覆う暗い背景）。画像は画面いっぱいには広げず、上下に帯状の余白を残して
@@ -17,7 +17,7 @@ import { createPortal } from "react-dom";
 //   閉じるボタン・背景のタップ・Esc で閉じる。1倍のときは下スワイプでも閉じる（本体 #1502）：縦が支配的な下向きの
 //   ドラッグで写真が指に追従し、離した位置で下へ80px以上なら閉じ、未満なら元の位置へ戻る（速度判定はしない）。
 //   拡大中・上スワイプ・2本目の指・touchcancel では閉じない。新しい依存は足さない（zoomable-image.tsx と同じく自前の overlay）。
-// - 証拠画像も写真も無いコーチでは列自体を出さない。
+// - 写真が無いコーチでは列自体を出さない。
 
 // 開閉と画像移動の遷移の長さ（ミリ秒）。補足3の目安（200〜350ms）の中で、反応が鈍く感じない長さにする。
 const lightboxFadeMs = 250;
@@ -29,20 +29,17 @@ const swipeDownCloseThreshold = 80;
 // h＝横（写真の切り替え）、down＝下向き（閉じる操作）、ignore＝上向き（何もしない）。
 type TouchMode = "h" | "down" | "ignore";
 
-export type CoachStripPhoto = { src: string; alt: string; kind: "proof" | "photo" };
+export type CoachStripPhoto = { src: string; alt: string };
 
-// stripPhotos は、写真列に出す画像を並び順で返す（証拠画像→コーチの写真、合計最大5枚）。
-function stripPhotos(name: string, proofImageUrl: string | null | undefined, photoUrls: readonly string[] | null | undefined): CoachStripPhoto[] {
-  const out: CoachStripPhoto[] = [];
-  if (proofImageUrl) out.push({ src: proofImageUrl, alt: L("{v0}の公式記録の証拠画像", { v0: name }), kind: "proof" });
-  (photoUrls ?? []).filter(Boolean).slice(0, 4).forEach((src, i) => {
-    out.push({ src, alt: L("{v0}の写真{v1}", { v0: name, v1: i + 1 }), kind: "photo" });
-  });
-  return out;
+// stripPhotos は、写真列に出す画像を並び順で返す（コーチの写真、最大4枚）。
+function stripPhotos(name: string, photoUrls: readonly string[] | null | undefined): CoachStripPhoto[] {
+  return (photoUrls ?? []).filter(Boolean).slice(0, 4).map((src, i) => ({
+    src, alt: L("{v0}の写真{v1}", { v0: name, v1: i + 1 }),
+  }));
 }
 
-export function CoachPhotoStrip({ name, proofImageUrl, photoUrls }: { name: string; proofImageUrl?: string | null; photoUrls?: readonly string[] | null }) {
-  const photos = stripPhotos(name, proofImageUrl, photoUrls);
+export function CoachPhotoStrip({ name, photoUrls }: { name: string; photoUrls?: readonly string[] | null }) {
+  const photos = stripPhotos(name, photoUrls);
   const [open, setOpen] = useState<number | null>(null);
   const thumbs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -66,7 +63,6 @@ export function CoachPhotoStrip({ name, proofImageUrl, photoUrls }: { name: stri
               type="button"
               ref={(node) => { thumbs.current[i] = node; }}
               onClick={() => setOpen(i)}
-              data-photo-kind={photo.kind}
               aria-label={L("{v0}を全画面で表示", { v0: photo.alt })}
               className="block cursor-zoom-in overflow-hidden rounded-lg border border-white/15 bg-white/10 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 motion-reduce:transition-none"
             >
@@ -288,7 +284,7 @@ function PhotoLightbox({ photos, initial, onClosed }: { photos: CoachStripPhoto[
           </button>
         </>
       ) : null}
-      {/* 上部のカウンタ「○/総数」（補足5）。総数は証拠画像＋選択写真の実枚数。 */}
+      {/* 上部のカウンタ「○/総数」（補足5）。総数は選択写真の実枚数。 */}
       <p data-testid="coach-photo-lightbox-counter" className="pointer-events-none absolute inset-x-0 top-[calc(1.5rem+env(safe-area-inset-top))] text-center text-2xl font-semibold tabular-nums text-pure-white" aria-live="polite">
         {index + 1}/{photos.length}
       </p>

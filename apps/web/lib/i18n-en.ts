@@ -3236,7 +3236,6 @@ export const en: Readonly<Record<string, string>> = {
   "この招待コードは有効期限が切れています。運営に新しいコードを依頼してください": "This invite code has expired. Ask the operator for a new code.",
   "招待コードの入力に続けて失敗したため、しばらく時間をおいてからお試しください": "Too many failed invite code attempts. Please wait a while and try again.",
   // 特集ページの証拠リンク・写真列とコーチの写真編集（本体 #1413）。
-  "{v0}の公式記録の証拠画像": "Official record of {v0} (proof image)",
   "{v0}の写真{v1}": "Photo {v1} of {v0}",
   "{v0}を全画面で表示": "Show {v0} full screen",
   "前の画像": "Previous image",
