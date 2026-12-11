@@ -90,7 +90,7 @@ func TestDBConstraints219RoundTrip(t *testing.T) {
 	}
 
 	profile := uuid.New()
-	exec(`INSERT INTO profiles(id,nickname) VALUES ($1,'CHECK test')`, profile)
+	exec(`INSERT INTO profiles(id) VALUES ($1)`, profile)
 	const notification = `INSERT INTO notification_jobs (id,kind,recipient_id) VALUES (gen_random_uuid(),$1,$2)`
 	for _, kind := range []string{"recruitment_post", "practice_application", "practice_accepted", "practice_rate", "post_like", "comment_reply", "comment", "coach_rejected", "coach_identity_end", "review_offer"} {
 		exec(notification, kind, profile)

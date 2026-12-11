@@ -17,10 +17,9 @@ SELECT p.id,p.owner_id,p.quantity,p.amount_yen,p.status,p.refunded_yen,p.created
     p.wording_version,
     COALESCE(l.available,0)::integer AS available,COALESCE(l.reserved,0)::integer AS reserved,
     COALESCE(l.expired,0)::integer AS expired,l.expires_at,
-    pr.nickname,
     EXISTS(SELECT 1 FROM coaching_ticket_refunds r WHERE r.purchase_id = p.id AND r.status = 'pending')::boolean AS refund_pending
 FROM coaching_ticket_purchases p LEFT JOIN coaching_ticket_lots l ON l.purchase_id = p.id
-LEFT JOIN profiles pr ON pr.id = p.owner_id ORDER BY p.created_at DESC LIMIT 200
+ORDER BY p.created_at DESC LIMIT 200
 `
 
 type AdminTicketPurchasesRow struct {
@@ -37,7 +36,6 @@ type AdminTicketPurchasesRow struct {
 	Reserved       int32      `json:"reserved"`
 	Expired        int32      `json:"expired"`
 	ExpiresAt      *time.Time `json:"expires_at"`
-	Nickname       *string    `json:"nickname"`
 	RefundPending  bool       `json:"refund_pending"`
 }
 
@@ -64,7 +62,6 @@ func (q *Queries) AdminTicketPurchases(ctx context.Context) ([]AdminTicketPurcha
 			&i.Reserved,
 			&i.Expired,
 			&i.ExpiresAt,
-			&i.Nickname,
 			&i.RefundPending,
 		); err != nil {
 			return nil, err

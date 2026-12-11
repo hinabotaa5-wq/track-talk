@@ -9,7 +9,7 @@ let pathname = "/";
 let search = "";
 const refresh = vi.fn();
 const router = { refresh };
-let profile: { nickname: string; event: string } | null = null;
+let profile: { event: string } | null = null;
 vi.mock("./auth-provider", () => ({ useAuth: () => ({ profile }) }));
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
@@ -223,7 +223,7 @@ it.each([
 ])("正当に非表示の %s?%s では誤検出しない", async (path, query, incomplete) => {
   pathname = path;
   search = query;
-  if (incomplete) profile = { nickname: "", event: "" };
+  if (incomplete) profile = { event: "" };
   pastPageHide();
   document.body.insertAdjacentHTML("afterbegin", "<main><p>入力</p></main>");
   await render();
@@ -232,7 +232,7 @@ it.each([
   expect(container.querySelector('[role="alert"]')).toBeNull();
   // 認証・プロフィール復元後も判定は最新の状態を使う。
   if (incomplete) {
-    profile = { nickname: "選手", event: "100m" };
+    profile = { event: "100m" };
     await render();
   }
   await navigate("/coaching");

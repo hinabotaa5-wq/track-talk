@@ -18,7 +18,6 @@ describe("ForeignCoachConsent", () => {
     expect(html).toContain("退会したあとも");
     expect(html).toContain("ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america");
     expect(html).toContain('type="checkbox"');
-    expect(html).not.toContain("ニックネーム");
   });
 
   it("GB のコーチでは同等水準の文を出し、米国の導線は出さない", () => {
@@ -34,16 +33,16 @@ describe("ForeignCoachConsent", () => {
     expect(renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode={undefined} />)).toBe("");
   });
 
-  it("パーソナル指導ではニックネームを項目に含める", () => {
+  it("パーソナル指導の提供項目は種目から始まり、選手の識別名を含まない", () => {
     const html = renderToStaticMarkup(<ForeignCoachConsent {...base} kind="contract" countryCode="US" />);
-    expect(html).toContain("ニックネーム");
+    expect(html).toContain("種目、目標、いまの記録、申込みのメッセージ、18歳未満かどうか、やりとりの文章と動画、大会名・日程・会場などの申込み項目");
   });
 
   it("同意 body は版と真偽を送り、海外判定は JP 以外", () => {
-    expect(foreignCoachConsentVersion).toBe("foreign-coach-2026-12");
+    expect(foreignCoachConsentVersion).toBe("foreign-coach-2026-12b");
     expect(foreignCoachConsentBody(true, true)).toEqual({
       foreign_coach_consent: true,
-      foreign_coach_consent_version: "foreign-coach-2026-12",
+      foreign_coach_consent_version: "foreign-coach-2026-12b",
     });
     expect(foreignCoachConsentBody(false, true)).toEqual({});
     expect(isForeignCoach("US")).toBe(true);

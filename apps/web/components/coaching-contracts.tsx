@@ -130,7 +130,7 @@ function ApplicationCard({ contract, token, onDone }: { contract: CoachingContra
   return (
     <li className="space-y-3 rounded-xl border border-blue-400/40 bg-blue-500/15 p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-semibold text-white">{L("{v0}さん", { v0: contract.requester?.nickname ?? L("名前なし") })}</p>
+        <p className="font-semibold text-white">{L("選手")}</p>
         {contract.minor ? <span className="rounded-full bg-amber-500/30 px-2 py-0.5 text-xs text-pure-white">{L("18歳未満")}</span> : null}
       </div>
       <ContractDetails contract={contract} />
@@ -209,7 +209,7 @@ export function CoachContractsSection({ token }: { token: string | null }) {
                 href={`/coaching/personal/${c.id}`}
                 className="block space-y-0.5 rounded-xl border border-white/20 glass bg-white/10 p-3"
               >
-                <span className="block text-sm font-semibold text-white">{L("{v0}さん · {plan_title}", { v0: c.requester?.nickname ?? L("名前なし"), plan_title: c.plan_title })}</span>
+                <span className="block text-sm font-semibold text-white">{L("選手") + " · " + c.plan_title}</span>
                 <span className="block text-xs text-slate-300">
                   {c.status === "active" ? contractPeriod(c) : contractStatusLabel(c)}
                 </span>

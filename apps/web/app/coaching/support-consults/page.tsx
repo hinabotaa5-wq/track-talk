@@ -40,7 +40,7 @@ export default function MySupportConsultsPage() {
         {rows?.map((c) => (
           <li key={c.id}>
             <Link href={`/coaching/support-consults/${c.id}`} className="block rounded-xl border border-white/20 bg-white/10 p-3 text-sm hover:bg-white/15">
-              <span className="block font-semibold">{c.coach_nickname || L("コーチ")}</span>
+              <span className="block font-semibold">{c.coach_name || L("コーチ")}</span>
               <span className="block text-slate-200">{supportConsultStatusLabels[c.status]}</span>
               <span className="block text-xs text-slate-300">{formatDateTime(c.created_at)}</span>
             </Link>

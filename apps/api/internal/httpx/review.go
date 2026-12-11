@@ -386,7 +386,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 			FieldError(w, map[string]string{"requested_coach_id": "このコーチはいま依頼を受け付けていません。別のコーチを選んでください"})
 			return
 		}
-		coachName = nominees[0].Nickname
+		coachName = nominees[0].Name
 		coachCountry = nominees[0].CountryCode
 		// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 		validateForeignCoachConsent(fields, coachCountry, req.foreignCoachConsentReq)

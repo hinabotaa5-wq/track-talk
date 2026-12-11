@@ -69,22 +69,22 @@ func (q *Queries) AcceptConsultation(ctx context.Context, arg AcceptConsultation
 
 const adminConsultations = `-- name: AdminConsultations :many
 SELECT c.id,c.review_request_id,c.contract_id,c.status,c.funding,c.price_yen,c.payment_state,c.created_at,
- p.nickname AS requester_nickname,cp.nickname AS coach_nickname
-FROM coaching_consultations c LEFT JOIN profiles p ON p.id=c.requester_id LEFT JOIN profiles cp ON cp.id=c.coach_id
+ c.requester_id, NULLIF(cp.name,'')::text AS coach_name
+FROM coaching_consultations c LEFT JOIN coach_profiles cp ON cp.profile_id=c.coach_id
 WHERE c.status<>'draft' ORDER BY c.created_at DESC LIMIT 200
 `
 
 type AdminConsultationsRow struct {
-	ID                uuid.UUID  `json:"id"`
-	ReviewRequestID   *uuid.UUID `json:"review_request_id"`
-	ContractID        *uuid.UUID `json:"contract_id"`
-	Status            string     `json:"status"`
-	Funding           string     `json:"funding"`
-	PriceYen          int32      `json:"price_yen"`
-	PaymentState      string     `json:"payment_state"`
-	CreatedAt         time.Time  `json:"created_at"`
-	RequesterNickname *string    `json:"requester_nickname"`
-	CoachNickname     *string    `json:"coach_nickname"`
+	ID              uuid.UUID  `json:"id"`
+	ReviewRequestID *uuid.UUID `json:"review_request_id"`
+	ContractID      *uuid.UUID `json:"contract_id"`
+	Status          string     `json:"status"`
+	Funding         string     `json:"funding"`
+	PriceYen        int32      `json:"price_yen"`
+	PaymentState    string     `json:"payment_state"`
+	CreatedAt       time.Time  `json:"created_at"`
+	RequesterID     *uuid.UUID `json:"requester_id"`
+	CoachName       string     `json:"coach_name"`
 }
 
 func (q *Queries) AdminConsultations(ctx context.Context) ([]AdminConsultationsRow, error) {
@@ -105,8 +105,8 @@ func (q *Queries) AdminConsultations(ctx context.Context) ([]AdminConsultationsR
 			&i.PriceYen,
 			&i.PaymentState,
 			&i.CreatedAt,
-			&i.RequesterNickname,
-			&i.CoachNickname,
+			&i.RequesterID,
+			&i.CoachName,
 		); err != nil {
 			return nil, err
 		}
@@ -632,8 +632,8 @@ func (q *Queries) HideConsultation(ctx context.Context, id uuid.UUID) error {
 }
 
 const listCoachConsultations = `-- name: ListCoachConsultations :many
-SELECT c.id,c.review_request_id,c.contract_id,c.status,c.price_yen,c.respond_by,c.answer_by,c.clarify_requested_at,c.clarified_at,p.nickname
-FROM coaching_consultations c LEFT JOIN profiles p ON p.id=c.requester_id
+SELECT c.id,c.review_request_id,c.contract_id,c.status,c.price_yen,c.respond_by,c.answer_by,c.clarify_requested_at,c.clarified_at
+FROM coaching_consultations c
 WHERE c.coach_id=$1 AND c.purged_at IS NULL
 AND (c.status IN ('offered','in_review') OR (c.status='answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL))
 ORDER BY c.created_at LIMIT 100
@@ -649,7 +649,6 @@ type ListCoachConsultationsRow struct {
 	AnswerBy           *time.Time `json:"answer_by"`
 	ClarifyRequestedAt *time.Time `json:"clarify_requested_at"`
 	ClarifiedAt        *time.Time `json:"clarified_at"`
-	Nickname           *string    `json:"nickname"`
 }
 
 func (q *Queries) ListCoachConsultations(ctx context.Context, coachID *uuid.UUID) ([]ListCoachConsultationsRow, error) {
@@ -671,7 +670,6 @@ func (q *Queries) ListCoachConsultations(ctx context.Context, coachID *uuid.UUID
 			&i.AnswerBy,
 			&i.ClarifyRequestedAt,
 			&i.ClarifiedAt,
-			&i.Nickname,
 		); err != nil {
 			return nil, err
 		}

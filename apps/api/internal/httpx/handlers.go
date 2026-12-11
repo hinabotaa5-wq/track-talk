@@ -61,16 +61,7 @@ func (s *Server) requireProfile(w http.ResponseWriter, r *http.Request) (db.Prof
 	// ほとんどは作成済みなので、まず読むだけで済ませ、無いときだけ作る。
 	p, err := s.q.GetProfileByID(r.Context(), identity.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		var nickname *string
-		if value := strings.TrimSpace(identity.Nickname); Nickname(value) == "" && !isReservedNickname(value) {
-			nickname = &value
-		}
-		// ニックネームは常に非公開（本体 #1205）。作成時も false で固定する。
-		p, err = s.q.EnsureProfile(r.Context(), db.EnsureProfileParams{
-			ID:             identity.UserID,
-			Nickname:       nickname,
-			NicknamePublic: false,
-		})
+		p, err = s.q.EnsureProfile(r.Context(), identity.UserID)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusUnauthorized, "unauthorized", "このアカウントは退会済みです")
@@ -102,8 +93,7 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (db.Profil
 
 func profileJSON(p db.Profile) map[string]any {
 	return map[string]any{
-		"id":       p.ID,
-		"nickname": p.Nickname,
+		"id": p.ID,
 		// 互換用の event は必ず events の先頭。未選択の場合はどちらも null。
 		"event":  p.Event,
 		"events": p.Events,
@@ -186,9 +176,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 type profileReq struct {
-	Nickname string `json:"nickname"`
-	// ニックネームは常に非公開（本体 #1205）。DecodeJSON は知らないキーを 400 にするため、
-	// 旧クライアントが送ってきても通るようにフィールドだけ残し、値は使わない。
+	// 旧クライアント互換の受け捨てシム（本体 #1577）。DecodeJSON は知らないキーを 400 にするため、
+	// 旧 Web（Service Worker キャッシュ含む）が送る nickname / nickname_public を受け付けて捨てる。
+	// 値は保存しない。デプロイ後に別 Issue で削除する。
+	Nickname       string    `json:"nickname"`
 	NicknamePublic bool      `json:"nickname_public"`
 	Event          *string   `json:"event"`
 	Events         *[]string `json:"events"`
@@ -207,11 +198,6 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 	req := profileReq{Events: new([]string)}
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return
-	}
-	nickname := strings.TrimSpace(req.Nickname)
-	if message := Nickname(nickname); message != "" {
-		FieldError(w, map[string]string{"nickname": message})
 		return
 	}
 	// 種目は、まだ選んでいない人は必ず選ぶ。選んだ人は、送らなければそのまま。
@@ -267,15 +253,11 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		birthYear = &year
 	}
-	reserved := isReservedNickname(nickname)
 	updated, err := s.q.UpdateProfile(r.Context(), db.UpdateProfileParams{
-		ID:               p.ID,
-		Nickname:         &nickname,
-		NicknamePublic:   false,
-		Events:           events,
-		Locale:           locale,
-		BirthYear:        birthYear,
-		ReservedNickname: reserved,
+		ID:        p.ID,
+		Events:    events,
+		Locale:    locale,
+		BirthYear: birthYear,
 	})
 	// 同時に年を登録した別のリクエストが先に通ったときも、行が返らない。
 	if birthYear != nil && errors.Is(err, pgx.ErrNoRows) {
@@ -284,10 +266,6 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 			Error(w, http.StatusConflict, "conflict", birthYearRegisteredMessage)
 			return
 		}
-	}
-	if reserved && errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusUnprocessableEntity, "nickname_reserved", reservedNicknameMessage)
-		return
 	}
 	if err != nil {
 		MapDBError(w, err)
@@ -304,8 +282,8 @@ type localeReq struct {
 }
 
 // updateLocale は、表示言語（profiles.locale）だけを変える（本体 #535）。
-// マイページの「表示言語」から使う。PATCH /v1/me はニックネームを必須とするため、
-// 言語だけを送ると 422 になり保存できなかった。
+// マイページの「表示言語」から使う。PATCH /v1/me は種目・生まれた年の条件を伴うため、
+// 言語だけを変えたい画面向けに互換のため残す。
 func (s *Server) updateLocale(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireProfile(w, r)
 	if !ok {
@@ -1161,7 +1139,7 @@ func commentJSON(r *http.Request, id, postID, authorID uuid.UUID, body string, c
 
 // replyToName は返信先コメントの投稿者を表示用の名前にする。
 // 投稿者は「投稿者」、閲覧者本人は「あなた」、それ以外は「匿名」。
-// コメントは匿名の場なので、ニックネームを公開にしていても出さない。
+// コメントは匿名の場なので、識別名は出さない。
 func replyToName(viewer uuid.UUID, viewerOK bool, postAuthor, target uuid.UUID) string {
 	switch {
 	case viewerOK && target == viewer:
@@ -1644,7 +1622,7 @@ func (s *Server) createInquiry(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	s.notifyInquiry(r.Context(), row.ID.String(), source, row.Category, row.Subject, accountNameText(p.Nickname), row.ContactEmail, row.CreatedAt)
+	s.notifyInquiry(r.Context(), row.ID.String(), source, row.Category, row.Subject, p.ID.String(), row.ContactEmail, row.CreatedAt)
 	JSON(w, http.StatusCreated, row)
 }
 

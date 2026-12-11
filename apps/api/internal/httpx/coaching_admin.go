@@ -111,8 +111,9 @@ func (s *Server) adminOpenCoachingContract(w http.ResponseWriter, r *http.Reques
 		CompetitionName: row.CompetitionName, CompetitionDate: row.CompetitionDate, SupportStartDate: row.SupportStartDate, CallCount: row.CallCount, CallMinutes: row.CallMinutes, FulfillmentVersion: row.FulfillmentVersion, FulfillmentState: row.FulfillmentState,
 		ServiceType: row.ServiceType, PlanDescription: row.PlanDescription, AdditionalConsultationPriceYen: row.AdditionalConsultationPriceYen,
 	})
-	c["coach"] = map[string]any{"id": row.CoachID, "nickname": row.CoachNickname, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
-	c["requester"] = map[string]any{"nickname": row.RequesterNickname}
+	c["coach"] = map[string]any{"id": row.CoachID, "name": row.CoachName, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
+	// 運営画面では選手をユーザーIDで識別する（本体 #1577）。コーチ・選手本人・保護者向けには出さない。
+	c["requester_id"] = row.RequesterID
 	out := make([]map[string]any, 0, len(msgs))
 	for _, m := range msgs {
 		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, uuid.Nil, "admin"), row.VideosPurgedAt != nil))

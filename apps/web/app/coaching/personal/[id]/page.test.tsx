@@ -44,8 +44,8 @@ const base = {
   message: "相談X",
   service_type: "competition_support",
   fulfillment_version: 0,
-  coach: { id: "coach1", nickname: "コーチA", photo_url: "https://example.com/a.jpg" },
-  requester: { nickname: "選手B" },
+  coach: { id: "coach1", name: "コーチA", photo_url: "https://example.com/a.jpg" },
+  requester_id: "athlete-1",
   payment: null,
   messages_purged_at: null,
   messages_view_until: null,
@@ -101,7 +101,7 @@ it("細目9: 選手表示ではヘッダーにコーチのアバター・名前�
 
 it("細目9: コーチ表示では「{選手名}さん」と頭文字アバターが出て、戻る先はコーチ画面", async () => {
   await render({ ...base, role: "coach" } as CoachingContract);
-  expect(container.querySelector("h1")?.textContent).toBe("選手Bさん");
+  expect(container.querySelector("h1")?.textContent).toBe("選手");
   const back = container.querySelector('a[aria-label="コーチ画面へ"]') as HTMLAnchorElement;
   expect(back.getAttribute("href")).toBe("/coach");
   expect(container.querySelectorAll('a[href="/coach"]')).toHaveLength(1);

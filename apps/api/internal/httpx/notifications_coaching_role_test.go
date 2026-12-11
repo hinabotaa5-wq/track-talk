@@ -74,7 +74,7 @@ func TestCoachingNotificationDatabaseRoles(t *testing.T) {
 	}
 	exec(`SET LOCAL session_replication_role=replica`)
 	player, coach, contract, review := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	exec(`INSERT INTO profiles(id,nickname) VALUES($1,'player'),($2,'coach')`, player, coach)
+	exec(`INSERT INTO profiles(id) VALUES($1),($2)`, player, coach)
 	exec(`INSERT INTO coaching_contracts(id,plan_id,coach_id,requester_id,plan_kind,plan_title,duration_days,price_yen,event,goal,current_record,message,minor,respond_by,status)
  VALUES($1,gen_random_uuid(),$2,$3,'period','plan',30,10000,'100m','goal','12','hello',false,now()+interval '1 day','applied')`, contract, coach, player)
 	s := &Server{q: db.New(tx)}

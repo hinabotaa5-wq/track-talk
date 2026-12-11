@@ -12,31 +12,23 @@ import (
 )
 
 const ensureProfile = `-- name: EnsureProfile :one
-INSERT INTO profiles (id, nickname, nickname_public)
-SELECT $1::uuid, $2::text, $3::boolean
+INSERT INTO profiles (id)
+SELECT $1::uuid
 WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.id = $1::uuid)
 ON CONFLICT (id) DO UPDATE
 SET updated_at = profiles.updated_at
-RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
 `
 
-type EnsureProfileParams struct {
-	ID             uuid.UUID `json:"id"`
-	Nickname       *string   `json:"nickname"`
-	NicknamePublic bool      `json:"nickname_public"`
-}
-
 // 退会したアカウントでは作らない（行が返らない）。
-func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (Profile, error) {
-	row := q.db.QueryRow(ctx, ensureProfile, arg.ID, arg.Nickname, arg.NicknamePublic)
+func (q *Queries) EnsureProfile(ctx context.Context, id uuid.UUID) (Profile, error) {
+	row := q.db.QueryRow(ctx, ensureProfile, id)
 	var i Profile
 	err := row.Scan(
 		&i.ID,
 		&i.IsAdmin,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.Nickname,
-		&i.NicknamePublic,
 		&i.BirthMonth,
 		&i.PostMasterBadgePublic,
 		&i.Event,
@@ -49,7 +41,7 @@ func (q *Queries) EnsureProfile(ctx context.Context, arg EnsureProfileParams) (P
 }
 
 const getProfileByID = `-- name: GetProfileByID :one
-SELECT id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events FROM profiles WHERE id = $1
+SELECT id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events FROM profiles WHERE id = $1
 `
 
 // ほぼ全リクエストで呼ぶので、既存の行を更新せずに読むだけにする（行ロックや dead tuple を作らない）。
@@ -61,8 +53,6 @@ func (q *Queries) GetProfileByID(ctx context.Context, id uuid.UUID) (Profile, er
 		&i.IsAdmin,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.Nickname,
-		&i.NicknamePublic,
 		&i.BirthMonth,
 		&i.PostMasterBadgePublic,
 		&i.Event,
@@ -76,42 +66,32 @@ func (q *Queries) GetProfileByID(ctx context.Context, id uuid.UUID) (Profile, er
 
 const updateProfile = `-- name: UpdateProfile :one
 UPDATE profiles
-SET nickname = $2,
-    nickname_public = $3,
-    events = COALESCE($4::text[], events),
-    event = CASE WHEN $4::text[] IS NOT NULL THEN ($4::text[])[1] ELSE event END,
-    locale = COALESCE($5::text, locale),
-    birth_year = COALESCE($6::int, birth_year),
+SET events = COALESCE($2::text[], events),
+    event = CASE WHEN $2::text[] IS NOT NULL THEN ($2::text[])[1] ELSE event END,
+    locale = COALESCE($3::text, locale),
+    birth_year = COALESCE($4::int, birth_year),
     updated_at = now()
 WHERE id = $1
-  AND (NOT $7::boolean OR is_admin OR nickname = $2)
-  AND ($6::int IS NULL OR (birth_year IS NULL AND birth_month IS NULL))
-RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+  AND ($4::int IS NULL OR (birth_year IS NULL AND birth_month IS NULL))
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
 `
 
 type UpdateProfileParams struct {
-	ID               uuid.UUID `json:"id"`
-	Nickname         *string   `json:"nickname"`
-	NicknamePublic   bool      `json:"nickname_public"`
-	Events           []string  `json:"events"`
-	Locale           *string   `json:"locale"`
-	BirthYear        *int32    `json:"birth_year"`
-	ReservedNickname bool      `json:"reserved_nickname"`
+	ID        uuid.UUID `json:"id"`
+	Events    []string  `json:"events"`
+	Locale    *string   `json:"locale"`
+	BirthYear *int32    `json:"birth_year"`
 }
 
-// 予約語の例外は書き込み時点の管理者権限と保存値で判定する。
 // locale は送らなければそのまま、送ったら ja / en だけ受け付ける（判定はハンドラ側）。
 // 生まれた年（本体 #1045）は、年の情報（birth_year か birth_month）がまだない人だけが一度だけ登録できる。
 // 送ったのに年の情報がすでにあるときは行を返さない（ハンドラが 409 にする）。
 func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (Profile, error) {
 	row := q.db.QueryRow(ctx, updateProfile,
 		arg.ID,
-		arg.Nickname,
-		arg.NicknamePublic,
 		arg.Events,
 		arg.Locale,
 		arg.BirthYear,
-		arg.ReservedNickname,
 	)
 	var i Profile
 	err := row.Scan(
@@ -119,8 +99,6 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.IsAdmin,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.Nickname,
-		&i.NicknamePublic,
 		&i.BirthMonth,
 		&i.PostMasterBadgePublic,
 		&i.Event,
@@ -137,7 +115,7 @@ UPDATE profiles
 SET locale = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, is_admin, created_at, updated_at, nickname, nickname_public, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
 `
 
 type UpdateProfileLocaleParams struct {
@@ -145,7 +123,7 @@ type UpdateProfileLocaleParams struct {
 	Locale string    `json:"locale"`
 }
 
-// 表示言語だけを変える（本体 #535）。ニックネームなど他の項目には触れない。
+// 表示言語だけを変える（本体 #535）。他の項目には触れない。
 func (q *Queries) UpdateProfileLocale(ctx context.Context, arg UpdateProfileLocaleParams) (Profile, error) {
 	row := q.db.QueryRow(ctx, updateProfileLocale, arg.ID, arg.Locale)
 	var i Profile
@@ -154,8 +132,6 @@ func (q *Queries) UpdateProfileLocale(ctx context.Context, arg UpdateProfileLoca
 		&i.IsAdmin,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.Nickname,
-		&i.NicknamePublic,
 		&i.BirthMonth,
 		&i.PostMasterBadgePublic,
 		&i.Event,

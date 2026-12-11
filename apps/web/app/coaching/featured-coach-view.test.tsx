@@ -35,7 +35,7 @@ const { ScreenLoader } = await import("@/components/screen-loader");
 const { clearLinkPending } = await import("@/lib/pending-link");
 
 const coach = {
-  id: "2f6d0a8e-1111-4c2b-9a7e-3c332627b25f", nickname: "テスト太郎", nickname_en: null, photo_url: "https://img.example/c.jpg", tier: "coach",
+  id: "2f6d0a8e-1111-4c2b-9a7e-3c332627b25f", name: "テスト太郎", name_en: null, photo_url: "https://img.example/c.jpg", tier: "coach",
   events: ["100m", "200m", "400m"], best_record: "100m 10.76／400m 47.54", achievements: "福岡のスプリントコーチ\n全国大会 優勝",
   years: 5, sns_urls: ["https://www.instagram.com/example_account/"], hitokoto: "一緒に速くなりましょう。", on_duty: true, country_code: "JP", review_price_yen: 1000,
   plans: [], service_types: [], rating_count: 0, rating_average: 0,
@@ -492,7 +492,7 @@ it("英語表示の受付停止中も、固定 CTA の2つの span はドルで�
 
 // 特集コーチの横スライド。プロフィール・流れ・得られるものが一体で切り替わり、固定 CTA は表示中のコーチに連動する。
 const second = {
-  ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", nickname: "テスト次郎", photo_url: "https://img.example/d.jpg",
+  ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", name: "テスト次郎", photo_url: "https://img.example/d.jpg",
   best_record: "200m 21.50", achievements: "大学の短距離コーチ", hitokoto: "一緒に走りましょう。", sns_urls: [], on_duty: false, review_price_yen: 1500,
 };
 const twoIDs = [coach.id, second.id];
@@ -802,7 +802,7 @@ it("F3：国コードが空の特集コーチは国旗を出さず、h2 は名�
 });
 
 it("F4：名前が無い特集コーチでも国旗は h2 の先頭に出す（🇯🇵 名前なし）", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, nickname: null }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: null }));
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 名前なし");
 });
@@ -821,7 +821,7 @@ it("F5：国の異なる2コーチのスライドでは、各スライドの h2 
 
 // 初期表示の1時間交代（本体 #1169）。並び替えは純関数 rotateFeaturedCoaches で、時刻（エポックミリ秒）を引数で受ける。
 const third = {
-  ...coach, id: "9a8b7c6d-3333-4e5f-a0b1-c2d3e4f50617", nickname: "テスト三郎", photo_url: "https://img.example/e.jpg",
+  ...coach, id: "9a8b7c6d-3333-4e5f-a0b1-c2d3e4f50617", name: "テスト三郎", photo_url: "https://img.example/e.jpg",
   best_record: "400m 48.00", achievements: "高校の短距離コーチ", hitokoto: "楽しく走りましょう。", sns_urls: [], on_duty: true, review_price_yen: 2000,
 };
 const threeIDs = [coach.id, second.id, third.id];
@@ -1218,7 +1218,7 @@ it("#1238 H1：英語表示では名前行は国旗＋英語名そのまま、�
   installEnglish(en);
   setActiveLocale("en");
   apiFetch.mockImplementation(async () => ({
-    ...coach, nickname_en: "Taro Test", events: ["100m", "110mh"], best_record_en: "100m 10.76", achievements_en: "Sprint coach in Fukuoka", hitokoto_en: "Let's get faster.",
+    ...coach, name_en: "Taro Test", events: ["100m", "110mh"], best_record_en: "100m 10.76", achievements_en: "Sprint coach in Fukuoka", hitokoto_en: "Let's get faster.",
   }));
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇯🇵 Taro Test");
@@ -1321,7 +1321,7 @@ it("#1248 G2：英語表示でも英語ラベル・英語の内容のまま4要�
   installEnglish(en);
   setActiveLocale("en");
   apiFetch.mockImplementation(async () => ({
-    ...coach, nickname_en: "Taro Test", best_record_en: "100m 10.76", achievements_en: "Sprint coach in Fukuoka", hitokoto_en: "Let's get faster.",
+    ...coach, name_en: "Taro Test", best_record_en: "100m 10.76", achievements_en: "Sprint coach in Fukuoka", hitokoto_en: "Let's get faster.",
   }));
   await render();
   expectLowerCentered(about(), { labels: { achievements: en["成績や指導経験"] } });
@@ -1421,7 +1421,7 @@ it("#1277 F1・F2：ドットの色・丸みと列の配置を維持する", asy
 
 // 本体 #1386: コーチ名の下にカタカナの読み（表示側の対応表）。
 it("T5：ja で読みのあるコーチは h2 の直下に coach-kana を出し、読みの無いコーチでは出さない（本体 #1386）", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Glenn Smith", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US" }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   expect(kana?.textContent).toBe("グレン・スミス");
@@ -1439,7 +1439,7 @@ it("T5：ja で読みのあるコーチは h2 の直下に coach-kana を出し�
 
 // 本体 #1507 第1部：Elliot Jones の読み（対応表に追加）が特集に出る。
 it("#1507 T5：ja の特集表示で Elliot Jones の coach-kana は「エリオット・ジョーンズ」", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Elliot Jones", country_code: "GB" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Elliot Jones", country_code: "GB" }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   expect(kana?.textContent).toBe("エリオット・ジョーンズ");
@@ -1450,7 +1450,7 @@ it("#1507 T5：ja の特集表示で Elliot Jones の coach-kana は「エリオ
 it("T6：en の特集表示では読みのあるコーチでも coach-kana を出さない（本体 #1386）", async () => {
   installEnglish(en);
   setActiveLocale("en");
-  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Cravon Gillespie", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Cravon Gillespie", country_code: "US" }));
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 Cravon Gillespie");
   expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
@@ -1460,7 +1460,7 @@ it("T6：en の特集表示では読みのあるコーチでも coach-kana を�
 const classesOf = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
 it("#1404 T1：読みのあるコーチ（国旗あり）は h2 を国旗の列＋名前の列に分け、読みを名前の列の中央に置く。h2 のテキストは国旗＋名前のまま", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Glenn Smith", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US" }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   const wrapper = kana?.parentElement;
@@ -1493,7 +1493,7 @@ it("#1404 T2：読みの無いコーチ・英語表示では h2 は従来と同�
   root = createRoot(container);
   installEnglish(en);
   setActiveLocale("en");
-  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "Glenn Smith", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US" }));
   await render();
   expect(about()?.querySelector("h2")?.getAttribute("class")).toBe("text-2xl font-bold");
   expect(about()?.querySelector("h2")?.parentElement).toBe(side());
@@ -1502,7 +1502,7 @@ it("#1404 T2：読みの無いコーチ・英語表示では h2 は従来と同�
 });
 
 it("#1404 T3：国旗の無いコーチでも読みは名前の列の中央に置き、読みの幅も列に数える（写真側へはみ出さない）", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, nickname: "松尾祐輝", country_code: null }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "松尾祐輝", country_code: null }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   const h2 = about()?.querySelector("h2");

@@ -86,7 +86,7 @@ it("初期表示では開いている通報タブだけを読む", async () => {
 
 it("コーチタブでは評価の平均・件数・停止表示と「順番に戻す」が出ない", async () => {
   const approved = {
-    profile_id: "coach-1", status: "approved", nickname: "テストコーチ",
+    profile_id: "coach-1", status: "approved", name: "テストコーチ",
     service_types: ["video_review"], tier: "coach", events: ["100m"],
     best_record: "", achievements: "", years: 3, sns_urls: [], hitokoto: "",
     applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
@@ -146,7 +146,7 @@ it("隠れていたタブは開いたときに読む", async () => {
 // 本体 #932 B5: コーチタブの各行に今の国（コードと国旗）を出し、運営が国を設定できる。
 it("コーチタブで国を表示し、「国を設定」で API を呼んで行の表示を更新する", async () => {
   const coach = (id: string, name: string) => ({
-    profile_id: id, status: "approved", nickname: name,
+    profile_id: id, status: "approved", name: name,
     service_types: ["video_review"], tier: "coach", events: ["100m"],
     best_record: "", achievements: "", years: 3, sns_urls: [], hitokoto: "",
     applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
@@ -207,7 +207,7 @@ it("コーチタブで国を表示し、「国を設定」で API を呼んで�
 // 本体 #1067 W6: 試用期間の返答は 良い点→改善点→キュー→おすすめのドリル→成功の目安→次に撮る動画→コーチなら明日から何をするか→補足 の順で出る。
 it("W6: 試用期間の返答に改善点・おすすめのドリル・コーチなら明日から何をするかが順に出る", async () => {
   const response = (id: string, extra: Record<string, unknown>) => ({
-    request_id: id, coach_id: "coach-1", coach_nickname: "審査コーチ", nth: 1, tier: "coach", event: "100m",
+    request_id: id, coach_id: "coach-1", coach_name: "審査コーチ", nth: 1, tier: "coach", event: "100m",
     good_point: "腕振りが良い", fix_points: ["接地を直す"], drill: "もも上げ", clarification: null,
     created_at: "2026-11-27T00:00:00Z", hidden_at: null, hitokoto: null, cue: null, success_criteria: null, next_video: null, ...extra,
   });
@@ -252,7 +252,7 @@ it("W10: 試用期間の返答に追加項目のタイトルと本文が出る",
       path.startsWith("/v1/admin/coaching/probation")
         ? {
             responses: [{
-              request_id: "r1", coach_id: "coach-1", coach_nickname: "審査コーチ", nth: 1, tier: "coach", event: "100m",
+              request_id: "r1", coach_id: "coach-1", coach_name: "審査コーチ", nth: 1, tier: "coach", event: "100m",
               good_point: "腕振りが良い", fix_points: ["接地を直す"], drill: "もも上げ", clarification: null,
               created_at: "2026-11-27T00:00:00Z", hidden_at: null, hitokoto: "明日から壁押し", cue: null, success_criteria: null, next_video: null,
               offer_items: [{ title: "スタート局面の詳しい分析", body: "低く出られています" }],
@@ -281,7 +281,7 @@ it("W10: 試用期間の返答に追加項目のタイトルと本文が出る",
 // 本体 #1191: コーチタブの各行に記録の表示モードを出し、運営が切り替えられる。
 it("コーチタブで記録の表示モードを切り替え、「表示を設定」で API を呼んで行の表示を更新する", async () => {
   const coach = (id: string, name: string) => ({
-    profile_id: id, status: "approved", nickname: name,
+    profile_id: id, status: "approved", name: name,
     service_types: ["video_review"], tier: "coach", events: ["100m"],
     best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
     applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
@@ -338,7 +338,7 @@ it("コーチタブで記録の表示モードを切り替え、「表示を設�
 // 本体 #1193: コーチタブの各行に特集の現在値を出し、運営が切り替えられる。
 it("コーチタブで特集を設定すると管理エンドポイントを呼んで行の表示を更新する", async () => {
   const coach = (id: string, name: string) => ({
-    profile_id: id, status: "approved", nickname: name,
+    profile_id: id, status: "approved", name: name,
     service_types: ["video_review"], tier: "coach", events: ["100m"],
     best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
     applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
@@ -403,7 +403,7 @@ it("コーチタブの証拠設定で、現在値を表示し、URL を保存・
   const proofURL = "https://worldathletics.org/athletes/japan/example-14728195";
   const proofImage = "https://res.cloudinary.com/demo/image/upload/c_limit,w_1600/track-talk/proof-1";
   const coach = {
-    profile_id: "coach-1", status: "approved", nickname: "証拠のあるコーチ",
+    profile_id: "coach-1", status: "approved", name: "証拠のあるコーチ",
     service_types: ["video_review"], tier: "coach", events: ["100m"],
     best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
     applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
@@ -469,7 +469,7 @@ it("コーチタブの証拠設定で、現在値を表示し、URL を保存・
 // 本体 #1278 T1: 管理トップの見た目を表の共通デザインにそろえる。
 it("全タブにタイルのアイコンが入り、コーチタブの導線は行リンク形・実行ボタンは下線なしの Button", async () => {
   const pending = {
-    profile_id: "coach-9", status: "pending", nickname: "審査中のコーチ",
+    profile_id: "coach-9", status: "pending", name: "審査中のコーチ",
     service_types: ["video_review"], tier: "coach", events: ["100m"],
     best_record: "", achievements: "", years: 3, sns_urls: [], hitokoto: "",
     applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: false, daily_cap: 5,
@@ -478,7 +478,7 @@ it("全タブにタイルのアイコンが入り、コーチタブの導線は�
     rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
   };
   const probation = {
-    request_id: "req-1", coach_nickname: "審査中のコーチ", nth: 1, tier: "coach", event: "100m",
+    request_id: "req-1", coach_name: "審査中のコーチ", nth: 1, tier: "coach", event: "100m",
     created_at: "2026-11-01T00:00:00Z", hidden_at: null, good_point: "良い", fix_points: ["直す"], drill: "ドリル",
   };
   mocks.api.mockImplementation((path: string) =>
@@ -535,7 +535,7 @@ it("W-premium: 試用期間のプレミアム返答はグループごとの記�
         ? {
             responses: [
               {
-                request_id: "r-premium", coach_id: "coach-1", coach_nickname: "審査コーチ", nth: 2, tier: "coach", event: "100m", plan: "premium",
+                request_id: "r-premium", coach_id: "coach-1", coach_name: "審査コーチ", nth: 2, tier: "coach", event: "100m", plan: "premium",
                 good_point: null, fix_points: null, drill: null, clarification: null,
                 created_at: "2026-11-28T00:00:00Z", hidden_at: null, hitokoto: null, cue: null, success_criteria: null, next_video: null,
                 summary: "全体のまとめです",
@@ -545,7 +545,7 @@ it("W-premium: 試用期間のプレミアム返答はグループごとの記�
                 ],
               },
               {
-                request_id: "r-standard", coach_id: "coach-1", coach_nickname: "審査コーチ", nth: 1, tier: "coach", event: "100m", plan: "standard",
+                request_id: "r-standard", coach_id: "coach-1", coach_name: "審査コーチ", nth: 1, tier: "coach", event: "100m", plan: "standard",
                 good_point: "腕振りが良い", fix_points: ["接地を直す"], drill: "もも上げ", clarification: null,
                 created_at: "2026-11-27T00:00:00Z", hidden_at: null, hitokoto: null, cue: null, success_criteria: null, next_video: null,
               },
@@ -598,7 +598,7 @@ async function openCoachTabWithProbation(responses: unknown[] | "fail") {
   await act(async () => {});
 }
 const probationRow = (id: string, nth: number) => ({
-  request_id: id, coach_id: "coach-1", coach_nickname: "審査コーチ", nth, tier: "coach", event: "100m",
+  request_id: id, coach_id: "coach-1", coach_name: "審査コーチ", nth, tier: "coach", event: "100m",
   good_point: `良い点の本文${id}`, fix_points: ["接地を直す"], drill: "もも上げ", clarification: null,
   created_at: "2026-11-27T00:00:00Z", hidden_at: null, hitokoto: null, cue: null, success_criteria: null, next_video: null,
 });
@@ -654,7 +654,7 @@ it("試用期間の取得に失敗したら、閉じたままでもメッセー�
 const galleryURL = (id: string) => `https://res.cloudinary.com/demo/image/upload/c_limit,w_1600/${id}`;
 function galleryCoach(profileID: string, ids: string[]) {
   return {
-    profile_id: profileID, status: "approved", nickname: `写真のコーチ${profileID}`,
+    profile_id: profileID, status: "approved", name: `写真のコーチ${profileID}`,
     service_types: ["video_review"], tier: "coach", events: ["100m"],
     best_record: "10秒00", achievements: "", years: 3, sns_urls: [], hitokoto: "",
     applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
@@ -848,7 +848,7 @@ it("T7: コーチタブに添削デモの招待コードを出さない", async 
 function reportRow(over: Record<string, unknown>) {
   return {
     id: "r1", target_type: "post", target_id: "t1", reason: "spam", detail: "",
-    status: "open", created_at: "2026-12-10T00:00:00Z", reporter_nickname: "通報者",
+    status: "open", created_at: "2026-12-10T00:00:00Z", reporter_id: "reporter-1",
     by_guardian: false, coaching_contract_id: "00000000-0000-0000-0000-000000000000",
     post_id: "p1", target_title: "", target_body: "", target_hidden: false, injury_part: "",
     ...over,

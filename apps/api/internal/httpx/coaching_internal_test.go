@@ -65,13 +65,26 @@ func TestFormatYenNumber(t *testing.T) {
 // サポートプランでは使わない PayPay には触れない。
 func TestGuardianMailsAreForTheSupportPlan(t *testing.T) {
 	at := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.UTC)
+	amount := int32(1000)
 	mails := map[string]string{
-		"link": guardianLinkMail("parent@example.com", "たろう", "https://example.com/guardian/x").Text,
-		"consented": guardianConsentedMail("parent@example.com", "たろう",
+		"link": guardianLinkMail("parent@example.com", "https://example.com/guardian/x").Text,
+		"consented": guardianConsentedMail("parent@example.com",
 			db.GuardianConsent{ConsentedAt: &at, SelfPayLimitYen: 1500}, "https://example.com/guardian/y").Text,
+		"purchase": guardianPurchaseMail(db.GuardianNotice{GuardianEmail: "parent@example.com", AmountYen: &amount, CreatedAt: at},
+			1000, 1500, "https://example.com/guardian/z").Text,
 	}
+	// 本体 #1577：保護者メール3通ともアカウント名を示さず「お子さまのアカウント」とだけ書く。
 	for name, text := range mails {
-		for _, want := range []string{"継続プラン", "クレジットカード", "たろう"} {
+		if !strings.Contains(text, "お子さまのアカウント") {
+			t.Errorf("%s mail should contain お子さまのアカウント:\n%s", name, text)
+		}
+		if strings.Contains(text, "アカウント名") {
+			t.Errorf("%s mail should not contain アカウント名:\n%s", name, text)
+		}
+	}
+	for _, name := range []string{"link", "consented"} {
+		text := mails[name]
+		for _, want := range []string{"継続プラン", "クレジットカード"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s mail should contain %q:\n%s", name, want, text)
 			}

@@ -30,14 +30,14 @@ type coachPricesView struct {
 
 type adminCoachPricesView struct {
 	Applications []struct {
-		ID                 string  `json:"id"`
-		CoachID            string  `json:"coach_id"`
-		Plan               string  `json:"plan"`
-		PriceYen           int     `json:"price_yen"`
-		Source             string  `json:"source"`
-		Status             string  `json:"status"`
-		ApprovedAt         *string `json:"approved_at"`
-		ApprovedByNickname *string `json:"approved_by_nickname"`
+		ID           string  `json:"id"`
+		CoachID      string  `json:"coach_id"`
+		Plan         string  `json:"plan"`
+		PriceYen     int     `json:"price_yen"`
+		Source       string  `json:"source"`
+		Status       string  `json:"status"`
+		ApprovedAt   *string `json:"approved_at"`
+		ApprovedByID *string `json:"approved_by_id"`
 	} `json:"applications"`
 }
 

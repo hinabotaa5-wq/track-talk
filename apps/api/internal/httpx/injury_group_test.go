@@ -86,7 +86,7 @@ func TestInjuryGroupJoinValidation(t *testing.T) {
 // 種目は登録のときに選ぶので、ケガのグループに入る前に、プロフィールに種目を入れておく。
 func setProfileEvent(t *testing.T, h http.Handler, tok, event string) {
 	t.Helper()
-	body := map[string]any{"nickname": "テスト", "nickname_public": false, "event": event, "birth_year": 2000}
+	body := map[string]any{"event": event, "birth_year": 2000}
 	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, body); rec.Code != http.StatusOK {
 		t.Fatalf("set event %d %s", rec.Code, rec.Body.String())
 	}
@@ -368,17 +368,15 @@ func TestInjuryGroupStageChangeAnswers(t *testing.T) {
 	}
 }
 
-// ケガのグループの顔には、ニックネームを出さない（本体 #1205 で常に非公開）。
-// 以前の公開設定を送ってきた人も含めて全員が名前なしで、人数は従来どおり。
-func TestInjuryGroupFacesHidePrivateNicknames(t *testing.T) {
+// ケガのグループの顔には識別名を出さない（本体 #1577）。全員が空文字で、人数は従来どおり。
+func TestInjuryGroupFacesHideIdentifiers(t *testing.T) {
 	h := setup(t)
 	public, private := token(t, uuid.New()), token(t, uuid.New())
 
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", public, map[string]any{"nickname": "こうかい", "nickname_public": true, "event": "100m", "birth_year": 2000}); rec.Code != http.StatusOK {
-		t.Fatalf("public nickname %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", private, map[string]any{"nickname": "ひみつ", "nickname_public": false, "event": "100m", "birth_year": 2000}); rec.Code != http.StatusOK {
-		t.Fatalf("private nickname %d %s", rec.Code, rec.Body.String())
+	for _, tok := range []string{public, private} {
+		if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{"event": "100m", "birth_year": 2000}); rec.Code != http.StatusOK {
+			t.Fatalf("profile %d %s", rec.Code, rec.Body.String())
+		}
 	}
 	for _, tok := range []string{public, private} {
 		if rec := doJSON(t, h, http.MethodPost, "/v1/injury/groups/sprain/join", tok, joinBody("rehab")); rec.Code != http.StatusOK {
@@ -396,7 +394,7 @@ func TestInjuryGroupFacesHidePrivateNicknames(t *testing.T) {
 	}
 	for _, face := range faces {
 		if face != "" {
-			t.Fatalf("faces show a nickname: %q", faces)
+			t.Fatalf("faces show an identifier: %q", faces)
 		}
 	}
 }

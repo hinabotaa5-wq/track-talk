@@ -40,9 +40,6 @@ DECLARE
         '最初の1週間は何もしないで寝るのがいちばんつらかった。',
         '段階を戻したくなったけど、一度戻して整えたら安定した。'
     ];
-    -- 漢字・ひらがな・カタカナ・アルファベットと、それを組み合わせた名前。
-    -- ニックネームは全員で重ならない決まりなので、本物の利用者が同じ名前を使っていたら後ろに番号を付ける。
-    nicknames text[] := ARRAY['そら', 'Haru', '陽', 'ミナト', 'kei', 'ゆい', 'リク', '蒼', 'Mio', 'はるき', 'ソウタ', '凛', 'yuto', 'あおい', 'ケンタ', '楓', 'Sora', 'ひなこ', 'カイ', '湊', 'リク07', 'めい', 'ユウキ', '大地', 'Nao', 'こはる', 'タクミ', '結衣', 'めいRun', '陽ちゃん'];
     n int := 0;
     g int;
     i int;
@@ -68,8 +65,7 @@ BEGIN
             n := n + 1;
             uid := ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
 
-            INSERT INTO profiles (id, nickname, nickname_public)
-            VALUES (uid, CASE WHEN EXISTS (SELECT 1 FROM profiles WHERE nickname = nicknames[n]) THEN nicknames[n] || n ELSE nicknames[n] END, true);
+            INSERT INTO profiles (id) VALUES (uid);
 
             r := random();
             sev := CASE WHEN r < 0.45 THEN 'mild' WHEN r < 0.85 THEN 'moderate' ELSE 'severe' END;

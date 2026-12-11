@@ -37,7 +37,7 @@ func TestHomeFeedCursor(t *testing.T) {
 			}
 			defer pool.Close()
 			author := uuid.New()
-			if _, err := pool.Exec(ctx, `INSERT INTO profiles(id,nickname) VALUES($1,'cursor')`, author); err != nil {
+			if _, err := pool.Exec(ctx, `INSERT INTO profiles(id) VALUES($1)`, author); err != nil {
 				t.Fatal(err)
 			}
 			stamp := time.Now().Add(-time.Hour).UTC().Truncate(time.Microsecond)
@@ -159,7 +159,7 @@ func TestMyPostsCursor(t *testing.T) {
 			defer pool.Close()
 			author, other := uuid.New(), uuid.New()
 			for _, id := range []uuid.UUID{author, other} {
-				if _, err := pool.Exec(ctx, `INSERT INTO profiles(id,nickname) VALUES($1,'mine')`, id); err != nil {
+				if _, err := pool.Exec(ctx, `INSERT INTO profiles(id) VALUES($1)`, id); err != nil {
 					t.Fatal(err)
 				}
 			}

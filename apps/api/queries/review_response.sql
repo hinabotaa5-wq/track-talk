@@ -117,7 +117,7 @@ WHERE request_id = $1;
 SELECT
     rs.request_id,
     rs.coach_id,
-    p.nickname AS coach_nickname,
+    NULLIF(cp.name, '')::text AS coach_name,
     ranked.n::int AS nth,
     r.tier,
     r.event,
@@ -140,16 +140,15 @@ FROM (
 ) ranked
 JOIN review_responses rs ON rs.request_id = ranked.request_id
 JOIN review_requests r ON r.id = rs.request_id
-LEFT JOIN profiles p ON p.id = rs.coach_id
+LEFT JOIN coach_profiles cp ON cp.profile_id = rs.coach_id
 WHERE ranked.n <= 10
 ORDER BY rs.created_at DESC
 LIMIT 100;
 
 -- name: GetReviewCoach :one
 -- 返答と一緒に利用者へ見せるコーチのプロフィール。
-SELECT COALESCE(NULLIF(c.name, ''), p.nickname, '')::text AS nickname, c.photo_public_id, c.tier, c.events, c.best_record, c.achievements, c.years, c.sns_urls
+SELECT COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.photo_public_id, c.tier, c.events, c.best_record, c.achievements, c.years, c.sns_urls
 FROM coach_profiles c
-JOIN profiles p ON p.id = c.profile_id
 WHERE c.profile_id = $1;
 
 -- name: GetCoachRatingSummary :one

@@ -27,7 +27,7 @@ func TestCleanupKeepsIdentityWhileForeignProvisionActive(t *testing.T) {
 	execTest(t, main, `INSERT INTO foreign_provision_records
 		(id,user_id,coach_id,coach_display_name,coach_country_code,ref_type,ref_id,
 		 consent_version,consent_label,data_items,consented_by,consented_at,provided_at,last_provided_at)
-		VALUES ($1,$2,$3,'Coach','US','review',$4,'foreign-coach-2026-12','label',ARRAY['video'],$2,
+		VALUES ($1,$2,$3,'Coach','US','review',$4,'foreign-coach-2026-12b','label',ARRAY['video'],$2,
 			now()-interval '1 year',now()-interval '1 year',now()-interval '1 year')`,
 		uuid.New(), uuid.New(), coach, uuid.New())
 

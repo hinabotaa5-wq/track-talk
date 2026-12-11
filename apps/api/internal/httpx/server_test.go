@@ -147,7 +147,8 @@ func tokenAt(t *testing.T, id uuid.UUID, authTime time.Time) string {
 	return s
 }
 
-func tokenWithProfile(t *testing.T, id uuid.UUID, nickname string, public bool) string {
+// tokenWithProfile は user_metadata に旧表示名を持つトークン。本体 #1577 で取り込まれないことの確認にも使う。
+func tokenWithProfile(t *testing.T, id uuid.UUID, name string, public bool) string {
 	t.Helper()
 	secret := os.Getenv("SUPABASE_JWT_SECRET")
 	if secret == "" {
@@ -158,7 +159,7 @@ func tokenWithProfile(t *testing.T, id uuid.UUID, nickname string, public bool) 
 		"aud": "authenticated",
 		"exp": time.Now().Add(time.Hour).Unix(),
 		"user_metadata": map[string]any{
-			"nickname":        nickname,
+			"nickname":        name,
 			"nickname_public": public,
 		},
 	})
@@ -205,7 +206,10 @@ func TestUnauthorized(t *testing.T) {
 	}
 }
 
-func TestProfileNicknameAndPostVisibility(t *testing.T) {
+// 本体 #1577：選手の表示名は廃止。認証メタデータに旧表示名があっても取り込まず（T4）、
+// GET /v1/me に表示名のキーは出ない。旧クライアントが送る nickname / nickname_public は
+// 受け捨てシムで成功し、値は保存されない（T3）。
+func TestProfileWithoutNicknameAndPostVisibility(t *testing.T) {
 	h := setup(t)
 	userID := uuid.New()
 	tok := tokenWithProfile(t, userID, "初期ネーム", true)
@@ -214,16 +218,8 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("me %d %s", rec.Code, rec.Body.String())
 	}
-	var profile struct {
-		Nickname string `json:"nickname"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &profile)
-	// ニックネームは常に非公開（本体 #1205）。user_metadata に nickname_public=true があっても、作る profile は false で、応答にキー自体を出さない。
-	if profile.Nickname != "初期ネーム" || strings.Contains(rec.Body.String(), "nickname_public") {
-		t.Fatalf("profile %+v %s", profile, rec.Body.String())
-	}
-	if n := scalar(t, `SELECT count(*) FROM profiles WHERE id = $1 AND NOT nickname_public`, userID); n != 1 {
-		t.Fatalf("created profile is public: %d", n)
+	if strings.Contains(rec.Body.String(), "nickname") || strings.Contains(rec.Body.String(), "初期ネーム") {
+		t.Fatalf("profile shows a display name: %s", rec.Body.String())
 	}
 
 	rec = doJSON(t, h, http.MethodPost, "/v1/posts", tok, map[string]string{
@@ -237,13 +233,14 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
 
-	// 投稿の詳細には投稿者のニックネームも投稿マスターのバッジも出さない（本体 #1205）。
+	// 投稿の詳細には投稿者の識別名も投稿マスターのバッジも出さない。
 	rec = doJSON(t, h, http.MethodGet, "/v1/posts/"+created.ID, "", nil)
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "author_name") ||
 		strings.Contains(rec.Body.String(), "author_post_master") || strings.Contains(rec.Body.String(), "初期ネーム") {
 		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
+	// 種目が未選択のうちは、旧フィールドだけ送っても保存できない（種目必須）。
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
 		"nickname": "変更後", "nickname_public": false,
 	})
@@ -251,47 +248,38 @@ func TestProfileNicknameAndPostVisibility(t *testing.T) {
 		t.Fatalf("update without event %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "変更後", "nickname_public": false, "event": "marathon",
+		"event": "marathon",
 	})
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("update with unknown event %d %s", rec.Code, rec.Body.String())
 	}
-	// 旧クライアントが nickname_public=true を送っても 400 にならず、保存は false のまま（応答・GET /me・DB）。
+	// T3：旧クライアントが nickname / nickname_public を送っても 400 にならず、値は保存されない。
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
 		"nickname": "変更後", "nickname_public": true, "event": "100m", "birth_year": 2000,
 	})
-	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname_public") {
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname") || strings.Contains(rec.Body.String(), "変更後") {
 		t.Fatalf("update %d %s", rec.Code, rec.Body.String())
 	}
-	if rec = doJSON(t, h, http.MethodGet, "/v1/me", tok, nil); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname_public") {
+	if rec = doJSON(t, h, http.MethodGet, "/v1/me", tok, nil); rec.Code != http.StatusOK ||
+		strings.Contains(rec.Body.String(), "nickname") || strings.Contains(rec.Body.String(), "変更後") {
 		t.Fatalf("me after update %d %s", rec.Code, rec.Body.String())
-	}
-	if n := scalar(t, `SELECT count(*) FROM profiles WHERE id = $1 AND NOT nickname_public`, userID); n != 1 {
-		t.Fatalf("nickname_public=true was saved: %d", n)
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/posts/"+created.ID, "", nil)
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "変更後") {
 		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 種目を選んだあとは、ニックネームだけ送っても種目は変わらない。
-	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "また変更", "nickname_public": false,
-	})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"event":"100m"`) {
-		t.Fatalf("keep event %d %s", rec.Code, rec.Body.String())
-	}
-	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "", "nickname_public": true,
-	})
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("invalid nickname %d %s", rec.Code, rec.Body.String())
-	}
-	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "12345678901", "nickname_public": true,
-	})
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("long nickname %d %s", rec.Code, rec.Body.String())
+	// 種目を選んだあとは、旧フィールドだけ送っても種目は変わらず、空・長すぎる値でも成功する（受け捨て）。
+	for _, old := range []map[string]any{
+		{"nickname": "また変更", "nickname_public": false},
+		{"nickname": "", "nickname_public": true},
+		{"nickname": "12345678901", "nickname_public": true},
+	} {
+		rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, old)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"event":"100m"`) ||
+			strings.Contains(rec.Body.String(), "nickname") {
+			t.Fatalf("legacy fields %v: %d %s", old, rec.Code, rec.Body.String())
+		}
 	}
 }
 

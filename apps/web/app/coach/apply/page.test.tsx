@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import CoachApplyPage from "./page";
 const apiFetch = vi.fn();
 const session = {};
-vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ session, profile: { nickname: "普段の名前" }, token: "test", loading: false }) }));
+vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ session, profile: {}, token: "test", loading: false }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, replace, ...props }: { href: string; children: ReactNode; replace?: boolean }) => <a href={href} data-replace={replace} {...props}>{children}</a> }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));

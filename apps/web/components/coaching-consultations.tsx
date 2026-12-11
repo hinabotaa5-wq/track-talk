@@ -274,12 +274,12 @@ function ConsultationCard({ consultation: c, kind, sendEnabled, role, base, toke
 
 // コーチの対応待ち一覧は動画添削の追加質問とサポートプランの追加相談の両方を出すので、呼び名は共通の「追加相談」のままにする。
 export function CoachConsultationQueue({ token }: { token: string | null }) {
-  const [rows, setRows] = useState<{ id: string; review_request_id: string | null; contract_id: string | null; nickname: string | null; status: Consultation["status"] }[]>([]);
+  const [rows, setRows] = useState<{ id: string; review_request_id: string | null; contract_id: string | null; status: Consultation["status"] }[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
     const refresh = () => { apiFetch<{ consultations: typeof rows }>("/v1/coach/consultations", { token }).then((d) => { if (live) setRows(d.consultations); }).catch(() => { if (live) setError(L("追加相談を読み込めませんでした")); }); };
     refresh(); const t = window.setInterval(refresh, 30000); return () => { live = false; window.clearInterval(t); };
   }, [token]);
-  return <section className="space-y-2"><h2 className="font-bold">{L("対応待ちの追加相談")}</h2>{rows.length ? rows.map((r) => <Link key={r.id} href={r.contract_id ? `/coaching/personal/${r.contract_id}` : `/coach/requests/${r.review_request_id}`} className="block text-sm text-blue-300 underline">{L("{v0}さん · {v1}", { v0: r.nickname ?? L("利用者"), v1: consultationStatus[r.status] })}</Link>) : <p className="text-sm text-slate-300">{L("現在はありません")}</p>}{error ? <p className="text-sm text-red-400">{error}</p> : null}</section>;
+  return <section className="space-y-2"><h2 className="font-bold">{L("対応待ちの追加相談")}</h2>{rows.length ? rows.map((r) => <Link key={r.id} href={r.contract_id ? `/coaching/personal/${r.contract_id}` : `/coach/requests/${r.review_request_id}`} className="block text-sm text-blue-300 underline">{L("選手") + " · " + consultationStatus[r.status]}</Link>) : <p className="text-sm text-slate-300">{L("現在はありません")}</p>}{error ? <p className="text-sm text-red-400">{error}</p> : null}</section>;
 }

@@ -167,11 +167,9 @@ func (q *Queries) InsertCoachOfferApplicationVideo(ctx context.Context, arg Inse
 }
 
 const listAdminCoachOfferApplications = `-- name: ListAdminCoachOfferApplications :many
-SELECT a.id, a.coach_id, a.items, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at, cp.name AS coach_name, cp.status AS coach_status,
-       approver.nickname AS approved_by_nickname
+SELECT a.id, a.coach_id, a.items, a.status, a.created_at, a.updated_at, a.approved_at, a.approved_by, a.applied_at, a.withdrawn_at, cp.name AS coach_name, cp.status AS coach_status
 FROM coach_offer_applications a
 JOIN coach_profiles cp ON cp.profile_id = a.coach_id
-LEFT JOIN profiles approver ON approver.id = a.approved_by
 WHERE a.status IN ('pending', 'approved', 'applied')
 ORDER BY (a.status = 'pending') DESC,
          CASE WHEN a.status = 'pending' THEN a.created_at END ASC,
@@ -180,19 +178,18 @@ LIMIT 200
 `
 
 type ListAdminCoachOfferApplicationsRow struct {
-	ID                 uuid.UUID  `json:"id"`
-	CoachID            uuid.UUID  `json:"coach_id"`
-	Items              []string   `json:"items"`
-	Status             string     `json:"status"`
-	CreatedAt          time.Time  `json:"created_at"`
-	UpdatedAt          time.Time  `json:"updated_at"`
-	ApprovedAt         *time.Time `json:"approved_at"`
-	ApprovedBy         *uuid.UUID `json:"approved_by"`
-	AppliedAt          *time.Time `json:"applied_at"`
-	WithdrawnAt        *time.Time `json:"withdrawn_at"`
-	CoachName          string     `json:"coach_name"`
-	CoachStatus        string     `json:"coach_status"`
-	ApprovedByNickname *string    `json:"approved_by_nickname"`
+	ID          uuid.UUID  `json:"id"`
+	CoachID     uuid.UUID  `json:"coach_id"`
+	Items       []string   `json:"items"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	ApprovedAt  *time.Time `json:"approved_at"`
+	ApprovedBy  *uuid.UUID `json:"approved_by"`
+	AppliedAt   *time.Time `json:"applied_at"`
+	WithdrawnAt *time.Time `json:"withdrawn_at"`
+	CoachName   string     `json:"coach_name"`
+	CoachStatus string     `json:"coach_status"`
 }
 
 // 運営の一覧。承認待ちを古い順に先に、そのあと承認済み・切り替え済みを新しい順に。
@@ -218,7 +215,6 @@ func (q *Queries) ListAdminCoachOfferApplications(ctx context.Context) ([]ListAd
 			&i.WithdrawnAt,
 			&i.CoachName,
 			&i.CoachStatus,
-			&i.ApprovedByNickname,
 		); err != nil {
 			return nil, err
 		}

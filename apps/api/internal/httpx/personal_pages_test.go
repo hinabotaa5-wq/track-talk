@@ -25,7 +25,7 @@ func TestPersonalPagesAreBoundedAndPrivate(t *testing.T) {
 			defer pool.Close()
 			mine, other := uuid.New(), uuid.New()
 			for _, user := range []uuid.UUID{mine, other} {
-				if _, err := pool.Exec(ctx, `INSERT INTO profiles(id,nickname) VALUES($1,'runner')`, user); err != nil {
+				if _, err := pool.Exec(ctx, `INSERT INTO profiles(id) VALUES($1)`, user); err != nil {
 					t.Fatal(err)
 				}
 			}

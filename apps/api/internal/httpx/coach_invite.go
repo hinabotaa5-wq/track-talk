@@ -359,11 +359,7 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		s.notifyCoachApproved(r.Context(), p.ID)
 		s.generateCoachProfileTranslationFor(r.Context(), p.ID)
 		s.notifyCoachApplication(r.Context(), p.ID.String(), accepted.Name, accepted.Tier, accepted.Events, accepted.AppliedAt)
-		nickname := ""
-		if p.Nickname != nil {
-			nickname = *p.Nickname
-		}
-		s.notifyAdminsCoachInviteUsed(r.Context(), usedInvite, nickname)
+		s.notifyAdminsCoachInviteUsed(r.Context(), usedInvite, p.ID)
 	}
 	if oldPhoto != nil {
 		s.deleteUnusedMedia(r.Context(), postMedia{Images: []string{*oldPhoto}})

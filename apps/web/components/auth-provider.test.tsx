@@ -23,12 +23,12 @@ it("keeps the page usable during auth startup, loads the initial profile once, a
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
-  state.fetch.mockResolvedValue({ id: "user-1", nickname: "runner" });
+  state.fetch.mockResolvedValue({ id: "user-1", event: "100m" });
   const container = document.createElement("div");
   const root = createRoot(container);
   function Page() {
     const { token, profile, loading } = useAuth();
-    return <><button>検索</button><span>{loading ? "loading" : `${token}:${profile?.nickname ?? "guest"}`}</span></>;
+    return <><button>検索</button><span>{loading ? "loading" : `${token}:${profile?.id ?? "guest"}`}</span></>;
   }
   try {
     await act(async () => root.render(<AuthProvider><Page /></AuthProvider>));
@@ -37,7 +37,7 @@ it("keeps the page usable during auth startup, loads the initial profile once, a
     expect(state.callback).toBeTypeOf("function");
     await act(async () => state.callback?.("INITIAL_SESSION", { user: { id: "fixture" }, access_token: "token-1" }));
     expect(state.fetch).toHaveBeenCalledExactlyOnceWith("/v1/me", { token: "token-1", signal: expect.any(AbortSignal) });
-    expect(container.textContent).toContain("token-1:runner");
+    expect(container.textContent).toContain("token-1:user-1");
     await act(async () => state.callback?.("SIGNED_OUT", null));
     expect(container.textContent).toContain("null:guest");
   } finally {
@@ -56,14 +56,14 @@ it("プロフィールが遅くてもセッションを先に使え、ログア�
   const root = createRoot(container);
   function Page() {
     const { sessionLoading, loading, token, profile } = useAuth();
-    return <span>{`${sessionLoading}:${loading}:${token}:${profile?.nickname ?? "none"}`}</span>;
+    return <span>{`${sessionLoading}:${loading}:${token}:${profile?.id ?? "none"}`}</span>;
   }
   try {
     await act(async () => root.render(<AuthProvider><Page /></AuthProvider>));
     await act(async () => state.callback?.("INITIAL_SESSION", { user: { id: "fixture" }, access_token: "token-1" }));
     expect(container.textContent).toBe("false:true:token-1:none");
     await act(async () => state.callback?.("SIGNED_OUT", null));
-    await act(async () => finish({ nickname: "previous-user" }));
+    await act(async () => finish({ id: "previous-user" }));
     expect(container.textContent).toBe("false:false:null:none");
   } finally { await act(async () => root.unmount()); }
 });

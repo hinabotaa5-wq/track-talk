@@ -206,7 +206,7 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
         <ul className="space-y-2">
           {coaches.map((c) => (
             <li key={c.profile_id} className="space-y-1 rounded-xl border border-white/20 bg-white/10 p-3 text-sm">
-              <p className="font-semibold text-white">{c.nickname ?? L("名前なし")}</p>
+              <p className="font-semibold text-white">{c.name ?? L("名前なし")}</p>
               <p className="text-xs text-slate-300">{L("口座: {v0} · まだ送金していない分: {v1}", { v0: payoutAccountStatusLabels[payoutAccountStatus(c)], v1: formatYen(c.unpaid_yen) })}</p>
             </li>
           ))}
@@ -218,7 +218,7 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
         <ul className="space-y-2 text-sm">
           {payouts.map((p) => (
             <li key={p.id} className="rounded-xl border border-white/20 glass bg-white/10 p-3">
-              <p>{L("{v0} · {v1}まで · {v2} · {v3}", { v0: p.nickname ?? L("退会したコーチ"), v1: monthLabel(p.month), v2: formatYen(p.amount_yen), v3: payoutStatusLabels[p.status] })}</p>
+              <p>{L("{v0} · {v1}まで · {v2} · {v3}", { v0: p.name ?? L("退会したコーチ"), v1: monthLabel(p.month), v2: formatYen(p.amount_yen), v3: payoutStatusLabels[p.status] })}</p>
               {p.failure ? <p className="text-xs text-red-300">{p.failure}</p> : null}
             </li>
           ))}

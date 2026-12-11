@@ -48,13 +48,13 @@ func coachApplicationNoticeMail(name, tier string, events []string, appliedAt ti
 	}
 }
 
-func inquiryNoticeMail(source, category, subject, nickname string, contactEmail *string, receivedAt time.Time, adminLink string) mail.Message {
+func inquiryNoticeMail(source, category, subject, userID string, contactEmail *string, receivedAt time.Time, adminLink string) mail.Message {
 	lines := []string{
 		"お問い合わせがありました。",
 		"送信元：" + source,
 		"種類：" + category,
 		"件名：" + subject,
-		"送信者：" + nickname,
+		"ユーザーID：" + userID,
 	}
 	if contactEmail != nil && strings.TrimSpace(*contactEmail) != "" {
 		lines = append(lines, "連絡先メール："+strings.TrimSpace(*contactEmail))
@@ -124,9 +124,9 @@ func (s *Server) notifyCoachProfileUpdate(ctx context.Context, profileID, name s
 }
 
 // notifyInquiry は問い合わせの保存成功後に運営者へ1通送る。応答を失敗させない。
-func (s *Server) notifyInquiry(ctx context.Context, inquiryID, source, category, subject, nickname string, contactEmail *string, receivedAt time.Time) {
+func (s *Server) notifyInquiry(ctx context.Context, inquiryID, source, category, subject, userID string, contactEmail *string, receivedAt time.Time) {
 	s.notifyOperatorNotice(ctx,
-		inquiryNoticeMail(source, category, subject, nickname, contactEmail, receivedAt, s.operatorAdminLink()),
+		inquiryNoticeMail(source, category, subject, userID, contactEmail, receivedAt, s.operatorAdminLink()),
 		inquiryNoticeKey(inquiryID),
 		"inquiry_id", inquiryID)
 }

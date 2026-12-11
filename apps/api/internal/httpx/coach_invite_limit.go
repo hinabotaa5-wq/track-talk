@@ -77,8 +77,8 @@ func (l *coachInviteFailureLimiter) sweep(now time.Time) {
 }
 
 // coachInviteUsedNotice は、招待コードが使われたときの運営向け通知の文面（本体 #1465 実装3）。
-// 誰に渡したコード（label・intended_for）を、どのアカウント（表示名）が、いつ使ったかを載せる。
-func coachInviteUsedNotice(invite db.CoachInviteCode, displayName string, usedAt time.Time) push.Message {
+// 誰に渡したコード（label・intended_for）を、どのアカウント（ユーザーID）が、いつ使ったかを載せる。
+func coachInviteUsedNotice(invite db.CoachInviteCode, userID uuid.UUID, usedAt time.Time) push.Message {
 	label := strings.TrimSpace(invite.Label)
 	if label == "" {
 		label = "（なし）"
@@ -87,16 +87,12 @@ func coachInviteUsedNotice(invite db.CoachInviteCode, displayName string, usedAt
 	if intended == "" {
 		intended = "（記録なし）"
 	}
-	name := strings.TrimSpace(displayName)
-	if name == "" {
-		name = "（ニックネーム未設定）"
-	}
 	return push.Message{
 		Title: "招待コードが使われました",
 		Body: strings.Join([]string{
 			"コード：" + invite.Code + "（" + label + "）",
 			"宛先：" + intended,
-			"使用者：" + name,
+			"使用者：ユーザーID " + userID.String(),
 			"日時：" + operatorNoticeTime(usedAt),
 		}, "\n"),
 		URL: "/admin/coaching/invites",
@@ -106,7 +102,7 @@ func coachInviteUsedNotice(invite db.CoachInviteCode, displayName string, usedAt
 
 // notifyAdminsCoachInviteUsed は、チャージバックの知らせ（alertDispute）と同じ経路で運営全員に知らせる。
 // 送れなくても使用の結果は変えない。
-func (s *Server) notifyAdminsCoachInviteUsed(ctx context.Context, invite db.CoachInviteCode, displayName string) {
+func (s *Server) notifyAdminsCoachInviteUsed(ctx context.Context, invite db.CoachInviteCode, userID uuid.UUID) {
 	usedAt := time.Now()
 	if invite.UsedAt != nil {
 		usedAt = *invite.UsedAt
@@ -115,7 +111,7 @@ func (s *Server) notifyAdminsCoachInviteUsed(ctx context.Context, invite db.Coac
 	if err != nil {
 		return
 	}
-	msg := coachInviteUsedNotice(invite, displayName, usedAt)
+	msg := coachInviteUsedNotice(invite, userID, usedAt)
 	for _, id := range ids {
 		s.notify(ctx, id, notifyImportant, msg, 7*24*time.Hour)
 	}

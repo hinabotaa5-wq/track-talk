@@ -20,7 +20,6 @@ import (
 type profileEventsResponse struct {
 	Event     *string  `json:"event"`
 	Events    []string `json:"events"`
-	Nickname  string   `json:"nickname"`
 	BirthYear int      `json:"birth_year"`
 }
 
@@ -80,13 +79,13 @@ func TestProfileEvents(t *testing.T) {
 	const invalid = "種目を選んでください"
 
 	decodeProfileEvents(t, read())
-	requireProfileEventError(t, patch(map[string]any{"nickname": "走者"}), "events", required)
+	requireProfileEventError(t, patch(map[string]any{}), "events", required)
 	decodeProfileEvents(t, read())
 
 	registered := decodeProfileEvents(t, patch(map[string]any{
-		"nickname": "走者", "events": []string{"200m", "100m", "100m"}, "birth_year": 2000,
+		"events": []string{"200m", "100m", "100m"}, "birth_year": 2000,
 	}), "100m", "200m")
-	if registered.Nickname != "走者" || registered.BirthYear != 2000 {
+	if registered.BirthYear != 2000 {
 		t.Fatalf("incomplete registration: %+v", registered)
 	}
 	requireStored("100m", "200m")
@@ -104,22 +103,18 @@ func TestProfileEvents(t *testing.T) {
 		{"invalid legacy", "event", "marathon", invalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			requireProfileEventError(t, patch(map[string]any{"nickname": "更新テスト", tc.field: tc.value}), tc.field, tc.message)
+			requireProfileEventError(t, patch(map[string]any{tc.field: tc.value}), tc.field, tc.message)
 			requireStored("100m", "200m")
-			if body := decodeProfileEvents(t, read(), "100m", "200m"); body.Nickname != "走者" {
-				t.Fatalf("nickname changed after validation error: %q", body.Nickname)
-			}
+			decodeProfileEvents(t, read(), "100m", "200m")
 		})
 	}
-	preserved := decodeProfileEvents(t, patch(map[string]any{"nickname": "変更後"}), "100m", "200m")
-	if preserved.Nickname != "変更後" {
-		t.Fatalf("nickname not updated: %+v", preserved)
-	}
+	// 種目を送らなければそのまま（表示名の入力は無い）。
+	decodeProfileEvents(t, patch(map[string]any{}), "100m", "200m")
 	requireStored("100m", "200m")
-	decodeProfileEvents(t, patch(map[string]any{"nickname": "走者", "event": "200m"}), "200m")
+	decodeProfileEvents(t, patch(map[string]any{"event": "200m"}), "200m")
 	requireStored("200m")
 	decodeProfileEvents(t, patch(map[string]any{
-		"nickname": "走者", "event": "marathon", "events": []string{"400m", "200m"},
+		"event": "marathon", "events": []string{"400m", "200m"},
 	}), "200m", "400m")
 	requireStored("200m", "400m")
 }
@@ -129,7 +124,7 @@ func TestProfileEventsCopiedToInjuryGroup(t *testing.T) {
 	id := uuid.New()
 	tok := token(t, id)
 	decodeProfileEvents(t, doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "走者", "events": []string{"200m", "100m"}, "birth_year": 2000,
+		"events": []string{"200m", "100m"}, "birth_year": 2000,
 	}), "100m", "200m")
 
 	body := joinBody("rehab")
@@ -148,7 +143,7 @@ func TestProfileEventsCopiedToInjuryGroup(t *testing.T) {
 	requireMemberEvent()
 
 	decodeProfileEvents(t, doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "走者", "events": []string{"200m", "400m"},
+		"events": []string{"200m", "400m"},
 	}), "200m", "400m")
 	requireMemberEvent()
 }

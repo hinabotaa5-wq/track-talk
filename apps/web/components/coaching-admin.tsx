@@ -216,7 +216,7 @@ export function CoachingContractsAdmin({ token }: { token: string | null }) {
               <p className="font-semibold text-white">{c.plan_title}</p>
               {c.fulfillment_version === 1 ? <p className="text-xs text-slate-300">提供済み {c.delivered_units} / {c.total_units}単位 · 精算 {c.fulfillment_state}</p> : null}
               <p className="text-slate-200">
-                {c.requester_nickname ?? "名前なし"}さん → コーチ {c.coach_nickname ?? "名前なし"}
+                <span className="font-mono break-all">{c.requester_id ?? "名前なし"}</span> → コーチ {c.coach_name ?? "名前なし"}
               </p>
               {c.starts_at && c.ends_at ? (
                 <p className="text-xs text-slate-300">
@@ -248,7 +248,7 @@ export function CoachingContractsAdmin({ token }: { token: string | null }) {
         <ul className="space-y-1">
           {data.blocked_accounts.map((b) => (
             <li key={b.profile_id} className="flex items-center justify-between gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm">
-              <span className="text-slate-100">{b.nickname ?? "名前なし"}</span>
+              <span className="font-mono break-all text-slate-100">{b.profile_id}</span>
               <span className="text-xs text-slate-300">
                 {b.blocked}回 · 最後 {formatDateTime(b.last_blocked_at)}
               </span>

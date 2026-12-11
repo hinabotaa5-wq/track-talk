@@ -122,8 +122,8 @@ function CoachingContractView() {
   const backHref = isCoach ? "/coach" : "/me/coaching/personal";
   const backLabel = isCoach ? L("コーチ画面へ") : L("申し込みの一覧へ");
   const partnerName = isCoach
-    ? L("{v0}さん", { v0: contract.requester?.nickname ?? L("名前なし") })
-    : (contract.coach?.nickname ?? L("名前なし"));
+    ? L("選手")
+    : (contract.coach?.name ?? L("名前なし"));
   return (
     <div className="mx-auto max-w-md space-y-6">
       <header className="sticky top-0 z-10 -mx-4 flex items-center gap-3 bg-background/80 px-4 py-3 backdrop-blur">
@@ -131,9 +131,9 @@ function CoachingContractView() {
           ‹
         </Link>
         {isCoach ? (
-          <CoachAvatar url="" name={contract.requester?.nickname ?? null} size={36} />
+          <CoachAvatar url="" name="選手" size={36} />
         ) : contract.coach ? (
-          <CoachAvatar url={contract.coach.photo_url} name={contract.coach.nickname} size={36} />
+          <CoachAvatar url={contract.coach.photo_url} name={contract.coach.name} size={36} />
         ) : null}
         <div className="min-w-0">
           <h1 className="truncate text-base font-bold text-white">{partnerName}</h1>

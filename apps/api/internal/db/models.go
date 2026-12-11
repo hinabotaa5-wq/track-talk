@@ -263,7 +263,7 @@ type CoachProfile struct {
 type CoachProfileTranslation struct {
 	CoachID        uuid.UUID `json:"coach_id"`
 	SourceHash     string    `json:"source_hash"`
-	NicknameEn     string    `json:"nickname_en"`
+	NameEn         string    `json:"name_en"`
 	HitokotoEn     string    `json:"hitokoto_en"`
 	AchievementsEn string    `json:"achievements_en"`
 	BestRecordEn   string    `json:"best_record_en"`
@@ -1362,8 +1362,6 @@ type Profile struct {
 	IsAdmin               bool       `json:"is_admin"`
 	CreatedAt             time.Time  `json:"created_at"`
 	UpdatedAt             time.Time  `json:"updated_at"`
-	Nickname              *string    `json:"nickname"`
-	NicknamePublic        bool       `json:"nickname_public"`
 	BirthMonth            *time.Time `json:"birth_month"`
 	PostMasterBadgePublic bool       `json:"post_master_badge_public"`
 	Event                 *string    `json:"event"`

@@ -124,6 +124,15 @@ func TestSupportConsultFullFlow(t *testing.T) {
 	}
 
 	id := sendConsult(t, h, ta, coach, consultAnswersBody())
+	// 本体 #1577 T5：コーチ用一覧に選手の識別名は無く、選手用一覧のコーチ名は coach_name で返る。
+	if r := doJSON(t, h, "GET", "/v1/coach/me/support-consults", tc, nil); r.Code != 200 ||
+		!strings.Contains(r.Body.String(), id) || strings.Contains(r.Body.String(), "nickname") {
+		t.Fatalf("coach consults %d %s", r.Code, r.Body.String())
+	}
+	if r := doJSON(t, h, "GET", "/v1/me/support-consults", ta, nil); r.Code != 200 ||
+		!strings.Contains(r.Body.String(), `"coach_name":`) || strings.Contains(r.Body.String(), "nickname") {
+		t.Fatalf("athlete consults %d %s", r.Code, r.Body.String())
+	}
 	// 同じコーチへの相談は進行中は重ねられない。
 	if r := doJSON(t, h, "POST", "/v1/support-consults", ta, map[string]any{"coach_id": coach, "answers": consultAnswersBody()}); r.Code != 409 {
 		t.Fatalf("dup %d", r.Code)

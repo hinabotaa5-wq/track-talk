@@ -23,7 +23,7 @@ const { FeaturedCoachView } = await import("./featured-coach-view");
 
 const id = "2f6d0a8e-1111-4c2b-9a7e-3c332627b25f";
 const coach = {
-  id, nickname: "テスト太郎", nickname_en: null, photo_url: "https://img.example/c.jpg", tier: "coach",
+  id, name: "テスト太郎", name_en: null, photo_url: "https://img.example/c.jpg", tier: "coach",
   events: ["100m"], best_record: "100m 10.76", achievements: "", years: 5, sns_urls: [], hitokoto: "", on_duty: true, country_code: "JP",
   review_price_yen: 1000, plans: [], service_types: [], rating_count: 0, rating_average: 0,
   offer_items: ["スタート局面の詳しい分析"], demo_videos: [{ url: "https://example.com/demo.mp4" }],
@@ -155,7 +155,7 @@ it("#1224 T4：プレミアムは指定の3タイトルを順に出し、旧タ�
   for (const title of ["グループごとの回答", ...fixed, "スタート局面の詳しい分析"]) expect(premium).not.toContain(title);
 });
 
-const second = { ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", nickname: "テスト次郎", offer_items: ["中間疾走のピッチ分析"] };
+const second = { ...coach, id: "7c1e9b20-2222-4d3a-8b6f-5e4433221100", name: "テスト次郎", offer_items: ["中間疾走のピッチ分析"] };
 
 it("#1204 T5：得られるものは各スライドに1組ずつあり、切り替えても所属とスタンダードの固定4項目は変わらない", async () => {
   mockCoaches({ ...coach, premium_price_yen: 6000 }, { ...second, premium_price_yen: 6000 });

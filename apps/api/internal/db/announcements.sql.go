@@ -7,7 +7,6 @@ package db
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -181,36 +180,21 @@ func (q *Queries) InsertAnnouncementNotifications(ctx context.Context, announcem
 }
 
 const listAnnouncements = `-- name: ListAnnouncements :many
-SELECT a.id, a.sender_id, a.title, a.body, a.url, a.created_at, a.in_app_count, a.finished_at, a.push_recipients, a.canceled_at, p.nickname AS sender_name
+SELECT a.id, a.sender_id, a.title, a.body, a.url, a.created_at, a.in_app_count, a.finished_at, a.push_recipients, a.canceled_at
 FROM announcements a
-LEFT JOIN profiles p ON p.id = a.sender_id
 ORDER BY a.created_at DESC
 LIMIT 20
 `
 
-type ListAnnouncementsRow struct {
-	ID             uuid.UUID  `json:"id"`
-	SenderID       *uuid.UUID `json:"sender_id"`
-	Title          string     `json:"title"`
-	Body           string     `json:"body"`
-	Url            string     `json:"url"`
-	CreatedAt      time.Time  `json:"created_at"`
-	InAppCount     int32      `json:"in_app_count"`
-	FinishedAt     *time.Time `json:"finished_at"`
-	PushRecipients int32      `json:"push_recipients"`
-	CanceledAt     *time.Time `json:"canceled_at"`
-	SenderName     *string    `json:"sender_name"`
-}
-
-func (q *Queries) ListAnnouncements(ctx context.Context) ([]ListAnnouncementsRow, error) {
+func (q *Queries) ListAnnouncements(ctx context.Context) ([]Announcement, error) {
 	rows, err := q.db.Query(ctx, listAnnouncements)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListAnnouncementsRow
+	var items []Announcement
 	for rows.Next() {
-		var i ListAnnouncementsRow
+		var i Announcement
 		if err := rows.Scan(
 			&i.ID,
 			&i.SenderID,
@@ -222,7 +206,6 @@ func (q *Queries) ListAnnouncements(ctx context.Context) ([]ListAnnouncementsRow
 			&i.FinishedAt,
 			&i.PushRecipients,
 			&i.CanceledAt,
-			&i.SenderName,
 		); err != nil {
 			return nil, err
 		}

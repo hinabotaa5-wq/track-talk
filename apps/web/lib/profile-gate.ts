@@ -1,7 +1,7 @@
 import { appEventValues } from "./practice-events";
 import type { CoachEvent, Profile } from "./types";
 
-type GateProfile = Pick<Profile, "nickname" | "event" | "events" | "birth_year_known">;
+type GateProfile = Pick<Profile, "event" | "events" | "birth_year_known">;
 
 export function profileEvents(profile: Pick<Profile, "event" | "events"> | null): CoachEvent[] {
   if (profile?.events != null) return profile.events;
@@ -10,11 +10,11 @@ export function profileEvents(profile: Pick<Profile, "event" | "events"> | null)
   return legacyEvent ? [legacyEvent] : [];
 }
 
-// ニックネームと種目は、全員が決める。どちらかがまだなら true。
+// 種目は、全員が決める。まだなら true。
 // 生まれた年（本体 #1045）も全員が登録する。年の情報（birth_year か旧方式の birth_month）がない人も true。
 // 古い API が birth_year_known を返さないとき（undefined）は、年では止めない。
 export function profileIncomplete(profile: GateProfile | null) {
-  return !!profile && (!profile.nickname?.trim() || profileEvents(profile).length === 0 || profile.birth_year_known === false);
+  return !!profile && (profileEvents(profile).length === 0 || profile.birth_year_known === false);
 }
 
 // 生まれた年をまだ登録していない人なら true（プロフィール画面に年の欄を出す）。
@@ -22,7 +22,7 @@ export function birthYearMissing(profile: Partial<Pick<Profile, "birth_year_know
   return profile?.birth_year_known === false;
 }
 
-// ニックネーム・種目・生まれた年を決める前でも開ける画面。ここ以外は、決める画面に送り返す。
+// 種目・生まれた年を決める前でも開ける画面。ここ以外は、決める画面に送り返す。
 // 年を登録したくない人が退会できるよう、退会の画面と退会後の画面も開ける（本体 #1045）。
 const openPrefixes = ["/me/profile", "/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/goodbye"];
 
@@ -44,7 +44,7 @@ export function mustConsentOverseas(pathname: string, profile: Pick<Profile, "ov
   return !under(pathname, consentOpenPrefixes);
 }
 
-// いまの画面を、同意かニックネームを決める画面へ移す前提の状態なら true。
+// いまの画面を、同意か種目を決める画面へ移す前提の状態なら true。
 // 移すまでのあいだ起動画面を閉じずに残し、ホームなどが一瞬見えないようにする。
 export function profileGateRedirecting(
   pathname: string,

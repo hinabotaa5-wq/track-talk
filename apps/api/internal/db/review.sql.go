@@ -835,8 +835,8 @@ func (q *Queries) ListRecentReviewOutcomes(ctx context.Context, coachID *uuid.UU
 }
 
 const listReviewNominees = `-- name: ListReviewNominees :many
-SELECT c.profile_id, COALESCE(NULLIF(c.name, ''),p.nickname, 'コーチ')::text AS nickname, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code
-FROM coach_profiles c JOIN profiles p ON p.id = c.profile_id
+SELECT c.profile_id, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code
+FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
   -- 受付可能な海外コーチの国は当面 US と GB のみ（本体 #1557）。それ以外の国の制度説明を
@@ -862,7 +862,7 @@ type ListReviewNomineesParams struct {
 
 type ListReviewNomineesRow struct {
 	ProfileID     uuid.UUID `json:"profile_id"`
-	Nickname      string    `json:"nickname"`
+	Name          string    `json:"name"`
 	Events        []string  `json:"events"`
 	Years         int16     `json:"years"`
 	BestRecord    string    `json:"best_record"`
@@ -892,7 +892,7 @@ func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNominees
 		var i ListReviewNomineesRow
 		if err := rows.Scan(
 			&i.ProfileID,
-			&i.Nickname,
+			&i.Name,
 			&i.Events,
 			&i.Years,
 			&i.BestRecord,

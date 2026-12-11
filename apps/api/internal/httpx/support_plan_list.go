@@ -104,12 +104,12 @@ func (s *Server) listSupportPlanCoaches(w http.ResponseWriter, r *http.Request) 
 	for _, id := range rotateCoaches(ids, now) {
 		c := byID[id]
 		kinds := []string{}
-		var nicknameEn any
+		var nameEn any
 		if tr, ok := translations[id]; ok {
-			nicknameEn = tr.NicknameEn
+			nameEn = tr.NameEn
 		}
 		entry := map[string]any{
-			"id": id, "nickname": c.Nickname, "nickname_en": nicknameEn, "photo_url": s.coachPhotoURL(c.PhotoPublicID), "events": c.Events,
+			"id": id, "name": c.Name, "name_en": nameEn, "photo_url": s.coachPhotoURL(c.PhotoPublicID), "events": c.Events,
 		}
 		if cs := consults[id]; cs != nil {
 			kinds = append(kinds, "competition_support")

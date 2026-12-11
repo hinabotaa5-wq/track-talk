@@ -59,7 +59,7 @@ export default function MyCoachingContractsPage() {
               <span className="min-w-0 space-y-0.5">
                 <span className="block text-sm font-semibold text-white">{c.plan_title}</span>
                 <span className="block text-xs text-slate-300">
-                  {c.coach?.nickname ?? L("名前なし")} · {formatDateTime(c.created_at)}
+                  {c.coach?.name ?? L("名前なし")} · {formatDateTime(c.created_at)}
                 </span>
               </span>
               <span className="shrink-0 text-xs text-blue-300">{contractStatusLabel(c)}</span>

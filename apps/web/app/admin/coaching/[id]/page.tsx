@@ -25,8 +25,8 @@ const roleLabels: Record<CoachingMessage["sender_role"], string> = { requester: 
 function senderLabel(m: CoachingMessage, c: CoachingContract): string {
   if (m.sender_role === "guardian") return "保護者";
   if (!m.sender_active) return `${roleLabels[m.sender_role]}（退会）`;
-  const name = m.sender_role === "coach" ? c.coach?.nickname : c.requester?.nickname;
-  return `${roleLabels[m.sender_role]} ${name ?? "名前なし"}`;
+  const name = m.sender_role === "coach" ? (c.coach?.name ?? "名前なし") : c.requester_id;
+  return `${roleLabels[m.sender_role]} ${name}`;
 }
 
 function OpenContract() {
@@ -91,7 +91,7 @@ function OpenContract() {
       </div>
       <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
         <p className="text-sm text-white">
-          {c.requester?.nickname ?? "名前なし"}さん → コーチ {c.coach?.nickname ?? "名前なし"}
+          <span className="font-mono break-all">{c.requester_id}</span> → コーチ {c.coach?.name ?? "名前なし"}
         </p>
         <ContractDetails contract={c} />
         {c.starts_at ? <p className="text-sm text-slate-200">期間: {contractPeriod(c)}</p> : null}
@@ -128,7 +128,7 @@ function OpenContract() {
         <ul className="space-y-1 text-xs text-slate-300">
           {opened.access_logs.map((l) => (
             <li key={l.id}>
-              {formatDateTime(l.opened_at)} · {l.admin_nickname ?? "名前なし"}
+              {formatDateTime(l.opened_at)} · <span className="font-mono break-all">{l.admin_id}</span>
             </li>
           ))}
         </ul>

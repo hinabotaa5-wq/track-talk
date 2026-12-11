@@ -19,7 +19,7 @@ vi.mock("@/lib/features", async (original) => ({
   },
 }));
 vi.mock("@/components/auth-provider", () => ({
-  useAuth: () => ({ session: {}, profile: { nickname: "テスト", locale: flags.locale }, token: "test", loading: false }),
+  useAuth: () => ({ session: {}, profile: { locale: flags.locale }, token: "test", loading: false }),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 // 表示言語は LocaleProvider が決める。ここでは利用者の言語（flags.locale）をそのまま使う。

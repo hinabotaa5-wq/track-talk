@@ -9,7 +9,7 @@ import { useActionLock } from "@/lib/use-action-lock";
 import { useState } from "react";
 
 // コーチの顔写真。コーチ一覧・返答と一緒に届くプロフィール・コーチ画面で使う。
-// 写真がなければ、ニックネームの1文字目を丸の中に出す。
+// 写真がなければ、名前の1文字目を丸の中に出す。
 
 const maxPhotoBytes = 10 * 1024 * 1024;
 
@@ -63,12 +63,12 @@ async function uploadCoachPhoto(file: File, token: string | null): Promise<Coach
 // CoachPhotoForm は、応募中か承認済みのコーチが顔写真を選んで登録する。
 export function CoachPhotoForm({
   application,
-  nickname,
+  name,
   token,
   onSaved,
 }: {
   application: CoachApplication;
-  nickname: string | null;
+  name: string | null;
   token: string | null;
   onSaved: (a: CoachApplication) => void;
 }) {
@@ -92,7 +92,7 @@ export function CoachPhotoForm({
 
   return (
     <div className="flex items-center gap-3">
-      <CoachAvatar url={application.photo_url} name={nickname} size={64} />
+      <CoachAvatar url={application.photo_url} name={name} size={64} />
       <div className="min-w-0 space-y-1 text-sm">
         <p className="font-semibold">{L("顔写真")}</p>
         <label className="inline-flex cursor-pointer rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold text-slate-100">

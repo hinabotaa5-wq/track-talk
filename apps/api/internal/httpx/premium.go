@@ -323,7 +323,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		Event:            req.Event,
 		Focus:            []string{},
 		Question:         "",
-		RequestedCoachID: req.RequestedCoachID, RequestedCoachName: nominee.Nickname,
+		RequestedCoachID: req.RequestedCoachID, RequestedCoachName: nominee.Name,
 		BasePriceYen: price, UseTickets: false, CouponDiscountYen: couponYen,
 		Pb: pb, GoalTime: goalTime,
 		DueAt:  due,
@@ -362,7 +362,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
-	if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, nominee.Nickname, nominee.CountryCode, "review", rr.ID, foreignProvisionPremiumItems); err != nil {
+	if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, nominee.Name, nominee.CountryCode, "review", rr.ID, foreignProvisionPremiumItems); err != nil {
 		MapDBError(w, err)
 		return
 	}
@@ -515,7 +515,7 @@ func (s *Server) premiumNomineesJSON(ctx context.Context, rows []db.ListReviewNo
 		if price == nil {
 			continue
 		}
-		out = append(out, map[string]any{"id": c.ProfileID, "nickname": c.Nickname, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
+		out = append(out, map[string]any{"id": c.ProfileID, "name": c.Name, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
 			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price, "country_code": c.CountryCode})
 	}
 	return out, nil

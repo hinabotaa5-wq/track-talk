@@ -107,7 +107,7 @@ func TestCoachInviteExpiredIsRejected(t *testing.T) {
 }
 
 // T3・T4・T5：期限内の未使用コードは従来どおり使え（希望価格の申請も作られる）、使用時に運営全員へ通知が届き、
-// label・intended_for・使用者の表示名・日時が載る。使用の記録が admin_actions に残る。使用済みの再使用は従来どおり不可。
+// label・intended_for・使用者のユーザーID・日時が載る。使用の記録が admin_actions に残る。使用済みの再使用は従来どおり不可。
 func TestCoachInviteUseNotifiesAdminsAndRecords(t *testing.T) {
 	var deleted []string
 	fakeInviteCloud(t, &deleted)
@@ -121,7 +121,7 @@ func TestCoachInviteUseNotifiesAdminsAndRecords(t *testing.T) {
 
 	user := uuid.New()
 	tu := token(t, user)
-	execSQLArgs(t, `INSERT INTO profiles (id, nickname) VALUES ($1, 'えりお') ON CONFLICT (id) DO UPDATE SET nickname = EXCLUDED.nickname`, user)
+	execSQLArgs(t, `INSERT INTO profiles (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`, user)
 	rec := useInvite(t, h, tu, code)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"approved"`) {
 		t.Fatalf("use %d %s", rec.Code, rec.Body.String())
@@ -135,7 +135,7 @@ func TestCoachInviteUseNotifiesAdminsAndRecords(t *testing.T) {
 
 	var title, msgBody string
 	queryRowArgs(t, `SELECT title, body FROM notifications WHERE recipient_id=$1 AND title='招待コードが使われました'`, []any{admin}, &title, &msgBody)
-	for _, want := range []string{"コード：" + code + "（Elliot Jones 向け）", "宛先：Elliot 本人（メールで送付）", "使用者：えりお", "日時：", " JST"} {
+	for _, want := range []string{"コード：" + code + "（Elliot Jones 向け）", "宛先：Elliot 本人（メールで送付）", "使用者：ユーザーID " + user.String(), "日時：", " JST"} {
 		if !strings.Contains(msgBody, want) {
 			t.Fatalf("notice body lacks %q: %s", want, msgBody)
 		}
@@ -263,7 +263,7 @@ func TestCoachInviteExpiryMigrationRoundTrip(t *testing.T) {
 	}
 	// 変更前の形で、1年前に発行した未使用コードと使用済みコードを入れておく。
 	user := uuid.New()
-	exec(`INSERT INTO profiles (id, nickname) VALUES ($1, 'p')`, user)
+	exec(`INSERT INTO profiles (id) VALUES ($1)`, user)
 	exec(`INSERT INTO coach_invite_codes (code, name, events, best_record, achievements, photo_public_id, created_at)
 		VALUES ('OLDUNUSE', 'a', '{100m}', 'r', 'x', 'track-talk/a', now() - interval '365 days'),
 		       ('OLDUSED1', 'b', '{100m}', 'r', 'x', 'track-talk/b', now() - interval '365 days')`)

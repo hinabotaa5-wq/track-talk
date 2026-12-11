@@ -151,9 +151,9 @@ export function GuardianPersonalSection({ token }: { token: string }) {
         {contracts.map((c) => (
           <li key={c.id} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
             <div className="flex items-center gap-3">
-              {c.coach ? <CoachAvatar url={c.coach.photo_url} name={c.coach.nickname} size={44} /> : null}
+              {c.coach ? <CoachAvatar url={c.coach.photo_url} name={c.coach.name} size={44} /> : null}
               <div className="min-w-0">
-                <p className="font-semibold text-white">{c.coach?.nickname ?? L("コーチ")}</p>
+                <p className="font-semibold text-white">{c.coach?.name ?? L("コーチ")}</p>
                 <p className="text-xs text-blue-300">{contractStatusLabel(c)}</p>
               </div>
             </div>
@@ -180,7 +180,7 @@ export function GuardianPersonalSection({ token }: { token: string }) {
 
 // GuardianSupportConsultSection は、お子さんが保護者に送った1ヶ月プランの提案。
 // 保護者が内容を確認して同意し、お支払いをすると契約が成立して始まる（コーチの引き受けはもう挟まない）。
-function ConsultCard({ consult, token, onDone }: { consult: SupportConsult & { coach_nickname?: string }; token: string; onDone: () => void }) {
+function ConsultCard({ consult, token, onDone }: { consult: SupportConsult & { coach_name?: string }; token: string; onDone: () => void }) {
   const [consents, setConsents] = useState<ContractConsents>(noConsents);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -231,11 +231,11 @@ function ConsultCard({ consult, token, onDone }: { consult: SupportConsult & { c
 }
 
 export function GuardianSupportConsultSection({ token }: { token: string }) {
-  const [consults, setConsults] = useState<(SupportConsult & { coach_nickname?: string; coach_photo_url?: string | null })[] | null>(null);
+  const [consults, setConsults] = useState<(SupportConsult & { coach_name?: string; coach_photo_url?: string | null })[] | null>(null);
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ consults: (SupportConsult & { coach_nickname?: string; coach_photo_url?: string | null })[] }>(`/v1/guardian/${encodeURIComponent(token)}/support-consults`)
+    apiFetch<{ consults: (SupportConsult & { coach_name?: string; coach_photo_url?: string | null })[] }>(`/v1/guardian/${encodeURIComponent(token)}/support-consults`)
       .then((d) => { if (!cancelled) setConsults(d.consults); })
       .catch(() => { if (!cancelled) setConsults([]); });
     return () => { cancelled = true; };
@@ -252,8 +252,8 @@ export function GuardianSupportConsultSection({ token }: { token: string }) {
         {waiting.map((c) => (
           <li key={c.id} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
             <div className="flex items-center gap-3">
-              <CoachAvatar url={c.coach_photo_url ?? ""} name={c.coach_nickname ?? null} size={44} />
-              <p className="font-semibold text-white">{c.coach_nickname ?? L("コーチ")}</p>
+              <CoachAvatar url={c.coach_photo_url ?? ""} name={c.coach_name ?? null} size={44} />
+              <p className="font-semibold text-white">{c.coach_name ?? L("コーチ")}</p>
             </div>
             <ConsultCard consult={c} token={token} onDone={() => setReload((n) => n + 1)} />
           </li>

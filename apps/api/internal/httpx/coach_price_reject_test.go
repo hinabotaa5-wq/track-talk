@@ -308,7 +308,6 @@ func TestCoachPriceRejectLists(t *testing.T) {
 	applyPrice(t, h, tc, "standard", 1100)
 	r1 := pendingPriceID(t, h, admin, coach, "standard")
 	rejectCoachPrice(t, h, admin, r1, map[string]any{"reason": "古い却下"})
-	execSQLArgs(t, `UPDATE profiles SET nickname='却下した運営' WHERE id=(SELECT rejected_by FROM coach_price_applications WHERE id=$1)`, r1)
 	applyPrice(t, h, tc, "standard", 1200)
 	a := pendingPriceID(t, h, admin, coach, "standard")
 	approveCoachPrice(t, h, admin, a)
@@ -334,7 +333,7 @@ func TestCoachPriceRejectLists(t *testing.T) {
 	if want := []string{p, r2, a, r1}; strings.Join(order, ",") != strings.Join(want, ",") {
 		t.Fatalf("order %v want %v", order, want)
 	}
-	if x := byID[r1]; x["status"] != "rejected" || x["rejection_reason"] != "古い却下" || x["rejected_at"] == nil || x["rejected_by_nickname"] != "却下した運営" {
+	if x := byID[r1]; x["status"] != "rejected" || x["rejection_reason"] != "古い却下" || x["rejected_at"] == nil || x["rejected_by_id"] == nil {
 		t.Fatalf("rejected row %v", x)
 	}
 	if x := byID[r2]; x["rejection_reason"] != nil {

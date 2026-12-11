@@ -142,8 +142,8 @@ func TestWorldsWordingMigration(t *testing.T) {
 		{uuid.New(), "日本選手権 優勝、世界リレー 出場", "NCAA全米大学選手権 2位", "世界陸上（東京）に出場",
 			"日本選手権 優勝、世界リレー 出場", "NCAA全米大学選手権 2位", "世界陸上（東京）に出場"},
 	}
-	for i, c := range coaches {
-		exec(`INSERT INTO profiles(id,nickname) VALUES($1,$2)`, c.id, "コーチ"+string(rune('A'+i)))
+	for _, c := range coaches {
+		exec(`INSERT INTO profiles(id) VALUES($1)`, c.id)
 		exec(`INSERT INTO coach_profiles(profile_id,tier,events,best_record,achievements,years,hitokoto,status,updated_at)
 			VALUES($1,'coach',ARRAY['100m'],$2,$3,5,$4,'pending','2026-01-02T03:04:05Z')`, c.id, c.bestRecord, c.achievements, c.hitokoto)
 	}

@@ -56,8 +56,8 @@ const playerButton = () => [...container.querySelectorAll('a[href="/player"]')].
 const options = () => [...container.querySelectorAll('[role="group"] a')].map((a) => a.textContent);
 const premiumText = "プレミアムは準備中です";
 // プレミアムタブの一覧（本体 #1053）。価格のあるコーチだけを出す。
-const coach = (id: string, nickname: string, premium: number | null, onDuty = true) => ({
-  id, nickname, photo_url: "", tier: "coach", events: ["100m"], best_record: "", achievements: "", years: 1, sns_urls: [], hitokoto: "",
+const coach = (id: string, name: string, premium: number | null, onDuty = true) => ({
+  id, name, photo_url: "", tier: "coach", events: ["100m"], best_record: "", achievements: "", years: 1, sns_urls: [], hitokoto: "",
   rating_count: 0, rating_average: 0, on_duty: onDuty, country_code: "JP", plans: [], service_types: [], premium_price_yen: premium,
 });
 const premiumCoaches = [coach("c-priced", "価格ありコーチ", 8000), coach("c-plain", "価格なしコーチ", null), coach("c-paused", "停止中コーチ", 12000, false)];

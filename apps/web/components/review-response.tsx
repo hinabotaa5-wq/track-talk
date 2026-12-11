@@ -8,7 +8,7 @@ import { PremiumSummarySections } from "@/components/premium-review";
 import type { ReactNode } from "react";
 
 // 回答ドキュメントに出すコーチ（顔写真と名前）。コーチ本人の画面では渡さない。
-export type ReviewResponseCoach = { nickname: string | null; photo_url: string } | null | undefined;
+export type ReviewResponseCoach = { name: string | null; photo_url: string } | null | undefined;
 
 // コーチの返答。利用者とコーチの両方の画面で使う。
 // 並びは回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto）→見本動画（→確認質問と補足）。
@@ -52,7 +52,7 @@ export function ReviewResponseView({ response, viewer = "requester", coach }: { 
     : [good.state, ...fixes.map((f) => f.state), drill.state,
        ...[cue, success, nextVideo, hitokoto, demoNote].flatMap((d) => (d ? [d.state] : [])),
        ...offerItems.flatMap((i) => [i.title.state, i.body.state])];
-  const name = mine ? L("あなたの回答") : coach?.nickname ? L("{v0}コーチの回答", { v0: coach.nickname }) : L("コーチの回答");
+  const name = mine ? L("あなたの回答") : coach?.name ? L("{v0}コーチの回答", { v0: coach.name }) : L("コーチの回答");
   return (
     <article aria-label={L("コーチの回答")} className="space-y-5 rounded-2xl border border-white/20 glass bg-white/5 p-4">
       <header className="flex items-center gap-3 border-b border-white/15 pb-3">

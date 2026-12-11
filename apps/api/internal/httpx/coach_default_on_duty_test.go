@@ -346,9 +346,9 @@ func TestWorldsWordingMigrationTranslationRegenerates(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+applicant.String()+"/approve", tadmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
-	before, nicknameEn, _ := storedTranslation(t, applicant)
-	if before != coachTranslationHash("テストコーチ", "よろしくお願いします", "2023年世界選手権 100m 出場", "100m 10秒95（2025年）") || nicknameEn != "Test Coach" {
-		t.Fatalf("precondition hash %q nickname_en %q", before, nicknameEn)
+	before, nameEn, _ := storedTranslation(t, applicant)
+	if before != coachTranslationHash("テストコーチ", "よろしくお願いします", "2023年世界選手権 100m 出場", "100m 10秒95（2025年）") || nameEn != "Test Coach" {
+		t.Fatalf("precondition hash %q name_en %q", before, nameEn)
 	}
 
 	src, err := migrations.FS.ReadFile("000215_worlds_wording.up.sql")
@@ -366,7 +366,7 @@ func TestWorldsWordingMigrationTranslationRegenerates(t *testing.T) {
 		t.Fatalf("translation row touched: hash=%q count=%d", hash, count)
 	}
 	row := publicCoach(t, h, applicant)
-	if row["nickname_en"] != nil || row["achievements_en"] != nil {
+	if row["name_en"] != nil || row["achievements_en"] != nil {
 		t.Fatalf("stale translation leaked: %v", row)
 	}
 
@@ -378,7 +378,7 @@ func TestWorldsWordingMigrationTranslationRegenerates(t *testing.T) {
 	if hash, _, _ := storedTranslation(t, applicant); hash != want {
 		t.Fatalf("hash after backfill %q want %q", hash, want)
 	}
-	if row := publicCoach(t, h, applicant); row["nickname_en"] != "Test Coach" {
+	if row := publicCoach(t, h, applicant); row["name_en"] != "Test Coach" {
 		t.Fatalf("regenerated translation not public: %v", row)
 	}
 }

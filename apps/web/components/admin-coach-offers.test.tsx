@@ -15,7 +15,7 @@ function row(status: AdminCoachOfferApplication["status"], extra: Partial<AdminC
     items: ["スタート局面の詳しい分析"], demo_videos: [{ url: "https://example.com/after.mp4" }],
     current_items: ["接地の分析"], current_demo_videos: [{ url: "https://example.com/before.mp4" }],
     status, created_at: "2026-11-27T00:00:00Z", updated_at: "2026-11-27T00:00:00Z",
-    approved_at: null, approved_by_nickname: null, applied_at: null, ...extra,
+    approved_at: null, approved_by_id: null, applied_at: null, ...extra,
   };
 }
 
@@ -48,11 +48,11 @@ it("W2: 承認すると API に承認を送り、承認者・日時が出る", a
   apiFetch.mockResolvedValueOnce({ applications: [row("pending")] });
   await act(async () => root.render(<AdminCoachOffers token="admin" />));
   apiFetch.mockResolvedValueOnce({ application: {} });
-  apiFetch.mockResolvedValueOnce({ applications: [row("applied", { approved_at: "2026-11-27T01:00:00Z", approved_by_nickname: "運営A", applied_at: "2026-11-27T01:00:00Z" })] });
+  apiFetch.mockResolvedValueOnce({ applications: [row("applied", { approved_at: "2026-11-27T01:00:00Z", approved_by_id: "admin-a", applied_at: "2026-11-27T01:00:00Z" })] });
   const approve = [...container.querySelectorAll("button")].find((b) => b.textContent === "承認する")!;
   await act(async () => approve.click());
   expect(apiFetch).toHaveBeenCalledWith("/v1/admin/coaching/coach-offers/app-pending/approve", { method: "POST", token: "admin" });
-  expect(container.textContent).toContain("運営A");
+  expect(container.textContent).toContain("admin-a");
   expect(container.textContent).toContain("有効");
   expect(container.querySelector("button")).toBeNull();
 });

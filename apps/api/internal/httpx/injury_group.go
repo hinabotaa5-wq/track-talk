@@ -3,7 +3,6 @@ package httpx
 import (
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -11,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// injuryGroupFaces は、ロードマップの段階ごとにニックネームを出すメンバーの数。
+// injuryGroupFaces は、ロードマップの段階ごとに顔を出すメンバーの数。
 const injuryGroupFaces = 5
 
 type injuryGroupMemberDTO struct {
@@ -174,9 +173,9 @@ func (s *Server) getInjuryGroup(w http.ResponseWriter, r *http.Request) {
 		total += row.Members
 	}
 	facesByStage := map[string][]string{}
-	for _, row := range faces {
-		// 画面に出すのは頭文字だけ。ニックネームそのものを返すと、誰がどのケガかが結びつく。
-		facesByStage[row.Stage] = append(facesByStage[row.Stage], firstRune(row.Nickname))
+	for _, stage := range faces {
+		// 識別名は返さない。1行につき空文字を積み、画面は空文字から「?」と色を決める。
+		facesByStage[stage] = append(facesByStage[stage], "")
 	}
 	out := injuryGroupDTO{
 		BodyPart:      part,
@@ -368,12 +367,4 @@ func (s *Server) leaveInjuryGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// firstRune は、空白を除いた最初の1文字を返す。空なら空。
-func firstRune(s string) string {
-	for _, r := range strings.TrimSpace(s) {
-		return string(r)
-	}
-	return ""
 }

@@ -11,7 +11,7 @@ export function coachDisplayText(original: string | null | undefined, translated
   return original ?? null;
 }
 
-// コーチ名の読み（カタカナ）の対応表（本体 #1386）。プロフィールにカナ欄は作らず、表示側で nickname の原文から引く
+// コーチ名の読み（カタカナ）の対応表（本体 #1386）。プロフィールにカナ欄は作らず、表示側で名前の原文から引く
 // （2026-12-07 運営者決定）。新しいコーチが増えたらここに追加する。画面文言ではなくデータなので各行に i18n-data を付ける。
 // Cravon Gillespie は日本語版 Wikipedia の表記（2019年パンアメリカン競技大会・2018年NCAA選手権の各記事、Wikidata 日本語ラベル）。
 const coachKanaReadings: ReadonlyMap<string, string> = new Map([
@@ -21,11 +21,11 @@ const coachKanaReadings: ReadonlyMap<string, string> = new Map([
   ["Elliot Jones", "エリオット・ジョーンズ"], // i18n-data
 ]);
 
-// コーチ名の下に出す読み（本体 #1386）。日本語表示のときだけ、nickname の前後の空白を除いた完全一致で引く。
+// コーチ名の下に出す読み（本体 #1386）。日本語表示のときだけ、名前の前後の空白を除いた完全一致で引く。
 // 英語表示・名前なし・対応表に無い名前では null（自動推定やフォールバック文言は作らない）。
-export function coachKanaReading(nickname: string | null | undefined): string | null {
-  if (currentLocale() !== "ja" || typeof nickname !== "string") return null;
-  return coachKanaReadings.get(nickname.trim()) ?? null;
+export function coachKanaReading(name: string | null | undefined): string | null {
+  if (currentLocale() !== "ja" || typeof name !== "string") return null;
+  return coachKanaReadings.get(name.trim()) ?? null;
 }
 
 // 記録ピルに出す文言（本体 #1191）。表示モードが 'active_coach' のときは記録の代わりに固定文言「現役コーチ」を出す。

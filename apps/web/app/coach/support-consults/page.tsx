@@ -59,7 +59,7 @@ export default function CoachSupportConsultsPage() {
         {rows?.map((c) => (
           <li key={c.id} className="rounded-xl border border-white/20 bg-white/10 p-3">
             <button type="button" className="w-full text-left text-sm" aria-expanded={openID === c.id} onClick={() => void open(c.id)}>
-              <span className="block font-semibold">{c.athlete_nickname || L("選手")}{c.minor ? L("（未成年）") : ""}</span>
+              <span className="block font-semibold">{L("選手")}{c.minor ? L("（未成年）") : ""}</span>
               <span className="block text-slate-200">{supportConsultStatusLabels[c.status]}</span>
               <span className="block text-xs text-slate-300">{formatDateTime(c.created_at)}</span>
             </button>

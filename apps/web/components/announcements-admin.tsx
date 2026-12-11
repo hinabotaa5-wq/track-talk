@@ -21,7 +21,7 @@ type Announcement = {
   finished_at: string | null;
   push_recipients: number;
   canceled_at: string | null;
-  sender_name: string | null;
+  sender_id: string | null;
 };
 
 type Recipients = { in_app: number; push: number; push_configured: boolean };
@@ -228,7 +228,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
                 <p className="text-sm font-semibold">{a.title}</p>
                 <p className="whitespace-pre-wrap text-sm text-slate-200">{a.body}</p>
                 <p className="text-xs text-slate-400">
-                  {formatDateTime(a.created_at)} ・ {a.sender_name ?? "退会した管理者"} ・ 開く: {a.url}
+                  {formatDateTime(a.created_at)} ・ {a.sender_id ? <span className="font-mono break-all">{a.sender_id}</span> : "退会した管理者"} ・ 開く: {a.url}
                 </p>
                 <p className="text-xs text-slate-300">
                   ベル {a.in_app_count}人 ／ プッシュ {a.finished_at ? `${a.push_recipients}人` : "送信中または中断"}

@@ -49,6 +49,16 @@ it("#1515：継続プランの感覚メモ共有文2か所は置かず、前後�
   expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11b", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11b" });
 });
 
+it("T12（本体 #1577）：プライバシー本文の収集・集計・委託・海外提供の各項目に選手の識別名はなく、版は privacy-2026-12-11b", () => {
+  const html = renderToStaticMarkup(<PrivacyPolicy />);
+  expect(html).toContain("プロフィール: 種目。");
+  expect(html).toContain("集計には、アカウントは含めません。");
+  expect(html).toContain("見られます。お問い合わせ、通報、メールアドレスは公開しません。");
+  expect(html).toContain("メールアドレスなど、あなたを特定する情報は送りません。");
+  expect(html).toContain("動画の中でどの選手か、申込みのメッセージ、やりとりの文章などです。");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-11b");
+});
+
 // 本体 #1576 T5：第7条の事業者一覧の後に外部送信の節を置く。既存の条番号・記載は不変。
 it("#1576 T5: 外部送信の節に両事業者の正式名称・送信情報・利用目的が出る", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);

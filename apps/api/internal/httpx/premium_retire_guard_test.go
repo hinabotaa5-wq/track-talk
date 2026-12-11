@@ -63,7 +63,7 @@ func seedPremiumParent(t *testing.T, video string) (request uuid.UUID) {
 	t.Helper()
 	requester, coach := uuid.New(), uuid.New()
 	request = uuid.New()
-	execSQLArgs(t, `INSERT INTO profiles(id,nickname) VALUES($1,$2),($3,$4)`, requester, requester.String()[:8], coach, coach.String()[:8])
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1),($2)`, requester, coach)
 	execSQLArgs(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, plan)
 		VALUES ($1, $2, 'coach', '100m', '{}', NULL, 'awaiting_payment', now(), $3, 'premium')`, request, requester, coach)
 	execSQLArgs(t, `INSERT INTO review_request_video_groups (request_id, position, kind, title) VALUES ($1, 1, 'race', 'レース全体')`, request)
