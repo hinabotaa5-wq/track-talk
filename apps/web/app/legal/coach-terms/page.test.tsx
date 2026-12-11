@@ -90,12 +90,36 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-11");
+  expect(coachTermsVersion).toBe("2026-12-11b");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-11");
+  expect(html).toContain("Version: 2026-12-11b");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {
   const html = renderToStaticMarkup(<CoachTermsPage />);
   expect(html).toContain("TrackTalk (the operator) bears any card-network dispute (chargeback) fees; such fees are not deducted from the Coach&#x27;s fees and are not charged to the athlete.");
+});
+
+// 本体 #1597 T2：child safety 条項。
+it("#1597 T2: child safety 条項の趣旨が読み取れ、無条件の匿名可がない", () => {
+  const html = renderToStaticMarkup(<CoachTermsPage />);
+  for (const phrase of [
+    "14. Child safety",
+    "must not investigate, must not contact the parent or anyone who may be involved, and must not promise the athlete secrecy",
+    "report directly to the competent authorities and notify TrackTalk in parallel, without waiting for TrackTalk",
+    "give the request ID (not the athlete",
+    "must not attach files",
+    "does not discharge any legal duty the Coach personally has",
+    "stop viewing immediately and must not download, screenshot, save, or forward",
+    "NCMEC CyberTipline (report.cybertip.org)",
+    "United Kingdom must report to the police and the Internet Watch Foundation",
+    "only the request ID and the time",
+    "will not penalise the Coach for a good-faith report",
+    "This is TrackTalk",
+    "not a guarantee about how any authority will treat a report",
+    "depends on the law where the Coach lives and on the Coach",
+    "is not a material failure to perform under clause 5",
+  ]) expect(html).toContain(phrase);
+  expect(html).not.toContain("You may report anonymously");
+  expect(html).not.toContain("anonymous reporting is available");
 });

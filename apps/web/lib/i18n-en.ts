@@ -2,6 +2,14 @@
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // 児童安全の開示例外・運営連絡導線（本体 #1597）。規約・プライバシー本文は日本語が正本で、英訳は辞書に置く。
+  "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。": "However, reporting to the authorities and notifying the operator when you learn of suspected abuse, neglect, or sexual abuse of a minor is not a breach of this duty of confidentiality. Report without waiting for the operator's reply (notify the operator in parallel).",
+  "児童安全（未成年への虐待・ネグレクト・性的被害の疑い）に関する通報・通告の記録は、関係機関の対応への協力と、通報・通告を行ったことの証明のために保持します。この記録へのアクセスは運営者に限ります。保持はその目的の範囲で必要な期間とし、目的が消滅したものは削除します。保持の要否は定期的に見直します。": "We keep records of child-safety reports (suspected abuse, neglect, or sexual abuse of a minor) to cooperate with the authorities and to prove that a report was made. Access to these records is limited to the operator. We keep them only as long as needed for that purpose, delete them when the purpose ends, and review regularly whether they still need to be kept.",
+  "児童安全に関する運営への連絡": "Contact the operator about child safety",
+  "未成年への虐待・ネグレクト・性的被害の疑いを知った場合は、当局へ直接通報し、運営へは並行して知らせてください（運営の返信を待たないでください）。未成年が関わる性的内容は、閲覧を止め、ダウンロード・スクリーンショット・保存・転送をしないでください。": "If you learn of suspected abuse, neglect, or sexual abuse of a minor, report directly to the authorities and notify the operator in parallel — do not wait for our reply. For sexual content involving a minor, stop viewing and do not download, screenshot, save, or forward it.",
+  "依頼IDを入れて運営へメールする": "Email the operator with the request ID",
+  "児童安全に関する連絡（依頼ID: {id}）": "Child safety report (request ID: {id})",
+  "依頼ID: {id}\n日時:\n見聞きした内容（本人の言葉のまま）:\n通報した当局と日時:\n\nファイルを添付しないでください。": "Request ID: {id}\nDate and time:\nWhat you saw or read (in their own words where possible):\nAuthority reported to and time:\n\nDo not attach files.",
   // 自動翻訳の表示（本体 #1567）。文言は Issue 指定どおり。
   "自動翻訳です。気になるときは原文も確認してください。": "Machine-translated. Check the original if anything is unclear.",
   "翻訳を準備中です。": "Translation is being prepared.",

@@ -23,6 +23,7 @@ import { coachingMessagingEnabled } from "@/lib/features";
 import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
 import { formatDateTime } from "@/lib/format";
+import { supportEmail } from "@/lib/operator";
 import { t, type Locale, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import {
@@ -339,6 +340,25 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   );
 }
 
+
+// 児童安全の保護事案を運営へ知らせる導線（本体 #1597）。依頼ID入りの mailto を最低限とし、当局への直接通報が先・並行であることを添える。
+function ChildSafetyContact({ requestID }: { requestID: string }) {
+  const subject = L("児童安全に関する連絡（依頼ID: {id}）", { id: requestID });
+  const body = L("依頼ID: {id}\n日時:\n見聞きした内容（本人の言葉のまま）:\n通報した当局と日時:\n\nファイルを添付しないでください。", { id: requestID });
+  const href = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return (
+    <section aria-label={L("児童安全に関する運営への連絡")} className="space-y-2 rounded-2xl border border-amber-300/40 bg-amber-300/10 p-4">
+      <h2 className="text-sm font-semibold">{L("児童安全に関する運営への連絡")}</h2>
+      <p className="text-xs leading-6 text-slate-200">
+        {L("未成年への虐待・ネグレクト・性的被害の疑いを知った場合は、当局へ直接通報し、運営へは並行して知らせてください（運営の返信を待たないでください）。未成年が関わる性的内容は、閲覧を止め、ダウンロード・スクリーンショット・保存・転送をしないでください。")}
+      </p>
+      <a href={href} className="inline-block rounded-full border border-amber-200/60 px-4 py-2 text-sm font-semibold text-amber-100 underline">
+        {L("依頼IDを入れて運営へメールする")}
+      </a>
+    </section>
+  );
+}
+
 // 申込で選手が任意で書いた選手情報（本体 #1013 補足）。値のある項目だけを、相談内容と並べて出す。
 function AthleteInfo({ request }: { request: CoachReviewRequest }) {
   // 選手が書いた欄は、海外コーチ画面では英訳があれば英訳を主に・原文を併記する（本体 #1567）。
@@ -466,6 +486,8 @@ export default function CoachReviewRequestPage() {
         <AthleteInfo request={request} />
         </>)}
       </section>
+
+      <ChildSafetyContact requestID={request.id} />
 
       {sent === "info" && request.info_request ? <SentBanner text={t(locale, "coach.detail.infoSent")} /> : null}
 

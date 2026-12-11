@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-11";
+export const coachTermsVersion = "2026-12-11b";
 
 export default function CoachTermsPage() {
   return (
@@ -129,6 +129,24 @@ export default function CoachTermsPage() {
       <Rule title="13. Governing law and jurisdiction.">
         <p>
           These Terms, and each work order issued under them, are governed by the laws of Japan. The Tokyo District Court shall have exclusive jurisdiction as the court of first instance over any dispute arising out of or in connection with these Terms or any work order.
+        </p>
+      </Rule>
+
+      <Rule title="14. Child safety">
+        <p>
+          (a) Some TrackTalk athletes are minors. If, through a video, a written question, or any message on TrackTalk, the Coach learns of — or has reasonable cause to suspect — abuse, neglect, abandonment, or sexual abuse of a minor, the Coach must not investigate, must not contact the parent or anyone who may be involved, and must not promise the athlete secrecy.
+        </p>
+        <p>
+          (b) The Coach must report directly to the competent authorities and notify TrackTalk in parallel, without waiting for TrackTalk&apos;s reply. The notification to TrackTalk must give the request ID (not the athlete&apos;s name), the date and time, and what the Coach saw or read, in the athlete&apos;s own words where possible. The Coach must not attach files. A report by TrackTalk does not discharge any legal duty the Coach personally has, and the Coach&apos;s report does not replace TrackTalk&apos;s notification to the Japanese authorities. Reporting to the authorities and notifying TrackTalk under this clause is not a breach of clause 11.
+        </p>
+        <p>
+          (c) Sexual content involving a minor: the Coach must stop viewing immediately and must not download, screenshot, save, or forward the material. The Coach must report directly to local law enforcement and to the NCMEC CyberTipline (report.cybertip.org); a Coach in the United Kingdom must report to the police and the Internet Watch Foundation. The Coach must then notify TrackTalk with only the request ID and the time, with no files and no description beyond what is needed to identify the request.
+        </p>
+        <p>
+          (d) TrackTalk will not penalise the Coach for a good-faith report, for pausing a review for this reason, or for declining to continue a review that raises a child-safety concern. This is TrackTalk&apos;s own commitment; it is not a guarantee about how any authority will treat a report. Whether the Coach may report anonymously, or must give their name, depends on the law where the Coach lives and on the Coach&apos;s occupation.
+        </p>
+        <p>
+          (e) Fees follow clauses 3, 5, 8, and 9: a fee is earned on completion as defined in clause 3, declining a request does not affect the Coach&apos;s standing under clause 8, and pausing or declining for a child-safety reason under this clause is not a material failure to perform under clause 5.
         </p>
       </Rule>
 

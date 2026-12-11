@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { ConsultationTermsNote } from "@/components/coaching-consultations";
 import { documentConsentVersions } from "@/lib/document-consent";
 import TermsPage from "./page";
+import { en } from "@/lib/i18n-en";
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
 // 条ごとの本文。見出し「第n条（…）」から次の条の見出しまで。
@@ -357,7 +358,7 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月11日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-11c");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-11d");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -468,7 +469,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-11c");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-11d");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -540,4 +541,14 @@ it("#1574 T1: 第2条に申込み対象と日本発行カードのみの段落�
 it("#1583: 第7条に非専属・辞退自由・受付切替自由の段落が出る", () => {
   const text = article(7);
   expect(text).toContain("コーチは、本サービス以外の指導その他の業務を行うことができます（第6条に定める、本サービスで知り合った相手との直接取引の禁止は除きます）。コーチは個別の依頼を辞退することができ、辞退したことにより不利益な扱いを受けることはありません。受付の開始・停止はコーチが自由に切り替えることができます。");
+});
+
+// 本体 #1597 T1・T6：児童安全の開示例外と英訳、版。
+it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英訳が存在する", () => {
+  const text = article(7);
+  expect(text).toContain("未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。");
+  const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
+  expect(en[key]).toContain("not a breach of this duty of confidentiality");
+  expect(en[key]).toContain("without waiting for the operator");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-11d");
 });
