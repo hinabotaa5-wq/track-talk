@@ -414,6 +414,10 @@ export const en: Readonly<Record<string, string>> = {
   "利用規約": "Terms of Service",
   "プライバシーポリシー": "Privacy Policy",
   "特定商取引法に基づく表記": "Specified Commercial Transactions Act notice",
+  // 申込み対象と日本発行カードのみの条件（本体 #1574）。
+  "申込みは、選手が日本人の方のみを対象とします。": "Applications are open only where the athlete is a Japanese national.",
+  "お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。": "Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be cancelled.",
+  "海外で発行されたカードはご利用いただけません。日本で発行された別のカードでお申し込みください。": "Cards issued outside Japan cannot be used. Please apply with a card issued in Japan.",
   "運営者・お問い合わせ": "Operator & contact",
   "TrackTalkの運営者と、ログインせずに利用できるお問い合わせ先。": "TrackTalk's operator and how to contact us without logging in.",
   "しばらくしてからもう一度試してください。": "Please try again in a little while.",
