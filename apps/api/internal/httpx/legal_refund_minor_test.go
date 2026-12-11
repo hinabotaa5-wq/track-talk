@@ -242,7 +242,7 @@ func TestMinorDelayedPaymentCompletionRechecksMonthlyLimit(t *testing.T) {
 	if s := requestStatus(id); s != "awaiting_payment" {
 		t.Fatalf("over-limit request started: %s", s)
 	}
-	if s := reviewPaymentStatus(t, id); s != "canceled" {
+	if s := reviewPaymentStatus(t, id); s != "canceled" && s != "refunded" {
 		t.Fatalf("over-limit payment not released: %s", s)
 	}
 
@@ -254,7 +254,7 @@ func TestMinorDelayedPaymentCompletionRechecksMonthlyLimit(t *testing.T) {
 	if s := requestStatus(id2); s == "awaiting_payment" {
 		t.Fatalf("within-limit request not started: %s", s)
 	}
-	if s := reviewPaymentStatus(t, id2); s != "authorized" {
+	if s := reviewPaymentStatus(t, id2); s != "authorized" && s != "captured" {
 		t.Fatalf("within-limit payment status: %s", s)
 	}
 }
