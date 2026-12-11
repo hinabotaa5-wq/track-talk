@@ -5,8 +5,10 @@ package mail
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -93,6 +95,7 @@ func (c Client) Send(ctx context.Context, m Message, idempotencyKey string) erro
 		"to":      []string{m.To},
 		"subject": m.Subject,
 		"text":    m.Text,
+		"html":    htmlBody(m.Subject, m.Text),
 	})
 	if err != nil {
 		return err
@@ -120,23 +123,61 @@ func (c Client) Send(ctx context.Context, m Message, idempotencyKey string) erro
 }
 
 // smtpMessage はメール本体(ヘッダーと本文)を組み立てる。件名と本文は UTF-8 で、件名は RFC 2047 で包む。
+// 本文はテキスト＋HTMLの multipart/alternative。テキスト版は入力そのまま。
 func smtpMessage(from, to, subject, text string) []byte {
 	header := func(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
+	htmlText := htmlBody(subject, text)
+	boundary := newBoundary(text, htmlText)
 	var b bytes.Buffer
 	b.WriteString("From: " + header(from) + "\r\n")
 	b.WriteString("To: " + header(to) + "\r\n")
 	b.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", header(subject)) + "\r\n")
 	b.WriteString("Date: " + time.Now().Format(time.RFC1123Z) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
-	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
-	b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
-	enc := base64.StdEncoding.EncodeToString([]byte(text))
-	for len(enc) > 76 {
-		b.WriteString(enc[:76] + "\r\n")
-		enc = enc[76:]
+	b.WriteString("Content-Type: multipart/alternative; boundary=\"" + boundary + "\"\r\n\r\n")
+	writePart := func(contentType, body string) {
+		b.WriteString("--" + boundary + "\r\n")
+		b.WriteString("Content-Type: " + contentType + "; charset=UTF-8\r\n")
+		b.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+		enc := base64.StdEncoding.EncodeToString([]byte(body))
+		for len(enc) > 76 {
+			b.WriteString(enc[:76] + "\r\n")
+			enc = enc[76:]
+		}
+		b.WriteString(enc + "\r\n")
 	}
-	b.WriteString(enc + "\r\n")
+	writePart("text/plain", text)
+	writePart("text/html", htmlText)
+	b.WriteString("--" + boundary + "--\r\n")
 	return b.Bytes()
+}
+
+// newBoundary は本文・HTMLのどちらにも現れない一意な boundary を作る。
+func newBoundary(bodies ...string) string {
+	for {
+		var raw [18]byte
+		if _, err := rand.Read(raw[:]); err != nil {
+			// 乱数が取れない環境でも衝突しないよう時刻で代用する。
+			candidate := fmt.Sprintf("tt-mail-%d", time.Now().UnixNano())
+			if !containsAny(candidate, bodies) {
+				return candidate
+			}
+			continue
+		}
+		candidate := "tt-mail-" + hex.EncodeToString(raw[:])
+		if !containsAny(candidate, bodies) {
+			return candidate
+		}
+	}
+}
+
+func containsAny(s string, bodies []string) bool {
+	for _, body := range bodies {
+		if strings.Contains(body, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c Client) sendSMTP(ctx context.Context, m Message) error {

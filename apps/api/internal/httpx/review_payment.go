@@ -151,7 +151,7 @@ func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 // reviewCheckoutFor は、未成年（の可能性がある人）の購入前チェック（decl）を確かめ、支払い画面の URL を返す。
-// 支払い画面を作るのと同じトランザクションで宣言を残す。保護者同意の有無と月の上限では止めない。
+// 支払い画面を作るのと同じトランザクションで宣言を残す。保護者同意の有無とその月の上限では止めない（未成年の当月累計上限は別に判定する）。
 // 本人・依頼のロック内で記録する。成人と確定できる人はチェックを求めず、記録も作らない（本体 #1045）。
 func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p db.Profile, method, referralCode string, decl minorDeclarationReq) (string, error) {
 	if err := requireMinorPurchaseAmount(p, reviewCashPrice(rr), time.Now()); err != nil {
@@ -172,6 +172,11 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 		return "", err
 	}
 	if err := q.LockReviewRequester(ctx, p.ID); err != nil {
+		return "", err
+	}
+	// 当月累計上限（本体 #1594）は本人ロックの中で判定し、同時購入で上限をすり抜けないようにする。
+	// 同じ依頼の既存の決済画面は累計から除き、二重に数えない。
+	if err := requireMinorMonthlyCumulative(ctx, tx, p, reviewCashPrice(rr), time.Now(), &rr.ID, nil); err != nil {
 		return "", err
 	}
 	coach := rr.RequestedCoachID

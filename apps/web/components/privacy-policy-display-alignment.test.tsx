@@ -10,7 +10,7 @@ import { PrivacyPolicy } from "./privacy-policy";
 it("T1・T5：プライバシーの表示日は版 privacy-2026-12-08 に合わせ、同意の版はどれも変えない", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).toContain("最終更新日: 2026年12月11日");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11b", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11c" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11c", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11c" });
 });
 
 it("T4（M-095）：プライバシー第3条は、海外コーチとのやりとりの開始の記述を残し、受付停止がありうる旨の注記を続ける（コーチ名は出さない）", () => {
@@ -32,7 +32,7 @@ it("#1489 の追随：コーチ向けプライバシーの最終更新日は、�
   const html = renderToStaticMarkup(<CoachPrivacyPage />);
   expect(html).toContain("Last updated: December 11, 2026");
   expect(html).not.toContain("December 6, 2026");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11b", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11c" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11c", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11c" });
 });
 
 it("#1515：継続プランの感覚メモ共有文2か所は置かず、前後の文・表示日・同意版は変えない", () => {
@@ -46,7 +46,7 @@ it("#1515：継続プランの感覚メモ共有文2か所は置かず、前後�
   expect(html).toContain("その6個のメモを第7条の委託先の Anthropic へ送って作ります。");
   // 表示日と同意版は変えない（版上げ・再同意なし）。
   expect(html).toContain("最終更新日: 2026年12月11日");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11b", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11c" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-11c", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-11c" });
 });
 
 it("T12（本体 #1577）：プライバシー本文の収集・集計・委託・海外提供の各項目に選手の識別名はなく、版は privacy-2026-12-11c", () => {

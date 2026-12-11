@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/jst"
+	"github.com/jackc/pgx/v5"
 )
 
 // (1) 動画添削・追加質問の購入前チェック。未成年（の可能性がある人）にだけ求める（本体 #1045）。
@@ -80,6 +81,59 @@ func minorUnder16Required(p db.Profile, now time.Time) bool {
 
 func requireMinorPurchaseAmount(p db.Profile, amount int32, now time.Time) error {
 	if purchaseNoticeRequired(p, now) && amount > minorPurchaseAmountLimitYen {
+		return errMinorPurchaseAmountLimit
+	}
+	return nil
+}
+
+// minorCumulativeQuerier は累計の集計に使う最小の接続（pool でもトランザクションでもよい）。
+type minorCumulativeQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// minorMonthlyCardTotal は、本人の当月（日本時間の暦月）のカード請求累計を返す（本体 #1594）。
+// スタンダード・プレミアム（review_payments）と追加質問（coaching_consultations、保護者契約分を除く）を数える。
+// 金額はクーポン適用後の請求額で、返金確定分（refunded_yen）は除く（返金処理中は除かない）。
+// 決済画面を開いて未失効の分も数え、複数画面を開いて後からまとめて払う回避を防ぐ。
+// excludeReviewRequestID / excludeConsultationID は、いま決済画面を作り直している申込み自身を二重に数えないための除外。
+func minorMonthlyCardTotal(ctx context.Context, q minorCumulativeQuerier, userID uuid.UUID, now time.Time, excludeReviewRequestID, excludeConsultationID *uuid.UUID) (int32, error) {
+	jstNow := now.In(jst.Zone)
+	monthStart := time.Date(jstNow.Year(), jstNow.Month(), 1, 0, 0, 0, 0, jst.Zone)
+	monthEnd := monthStart.AddDate(0, 1, 0)
+	var total int32
+	err := q.QueryRow(ctx, `
+SELECT (
+  SELECT COALESCE(sum(CASE WHEN status='pending' THEN amount_yen ELSE amount_yen-refunded_yen END),0)
+  FROM review_payments
+  WHERE payer_id=$1 AND method='card'
+    AND ($4::uuid IS NULL OR request_id IS DISTINCT FROM $4)
+    AND ((status IN ('authorized','captured','partially_refunded','refunded','refund_pending')
+          AND COALESCE(captured_at,authorized_at) >= $2 AND COALESCE(captured_at,authorized_at) < $3)
+      OR (status='pending' AND session_expires_at > now()))
+) + (
+  SELECT COALESCE(sum(CASE WHEN payment_state='unpaid' THEN price_yen ELSE price_yen-refunded_yen END),0)
+  FROM coaching_consultations
+  WHERE requester_id=$1 AND funding='cash' AND contract_id IS NULL
+    AND ($5::uuid IS NULL OR id <> $5)
+    AND ((payment_state IN ('paid','partially_refunded','refunded','refund_pending')
+          AND paid_at >= $2 AND paid_at < $3)
+      OR (payment_state='unpaid' AND status='awaiting_payment'
+          AND checkout_session_id IS NOT NULL AND session_expires_at > now()))
+)`, userID, monthStart, monthEnd, excludeReviewRequestID, excludeConsultationID).Scan(&total)
+	return total, err
+}
+
+// requireMinorMonthlyCumulative は、未成年（の可能性がある人）の当月累計上限（本体 #1594）。
+// 当月累計 + 今回の請求額が上限を超える購入を遮断する（ちょうど上限は可）。現金0円は対象外。
+func requireMinorMonthlyCumulative(ctx context.Context, q minorCumulativeQuerier, p db.Profile, amount int32, now time.Time, excludeReviewRequestID, excludeConsultationID *uuid.UUID) error {
+	if amount <= 0 || !purchaseNoticeRequired(p, now) {
+		return nil
+	}
+	total, err := minorMonthlyCardTotal(ctx, q, p.ID, now, excludeReviewRequestID, excludeConsultationID)
+	if err != nil {
+		return err
+	}
+	if total+amount > minorPurchaseAmountLimitYen {
 		return errMinorPurchaseAmountLimit
 	}
 	return nil

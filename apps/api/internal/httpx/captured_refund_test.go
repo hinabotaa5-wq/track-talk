@@ -56,7 +56,7 @@ func legacyReviewAmount(t *testing.T, request string) {
 
 func (x capturedFixture) refund(t *testing.T) {
 	t.Helper()
-	rec := doJSON(t, x.h, http.MethodPost, "/v1/admin/coaching/payments/"+x.payment+"/refund", x.admin, map[string]any{"source": "review", "reason": "運営確認済み"})
+	rec := doJSON(t, x.h, http.MethodPost, "/v1/admin/coaching/payments/"+x.payment+"/refund", x.admin, map[string]any{"source": "review", "reason": "運営確認済み", "reason_category": "coach_or_undelivered"})
 	if rec.Code != 202 {
 		t.Fatalf("refund %d %s", rec.Code, rec.Body.String())
 	}
@@ -92,7 +92,7 @@ func TestCapturedRefundPendingSuccessAndAuthorization(t *testing.T) {
 		if method == http.MethodPost {
 			p = path
 		}
-		rec := doJSON(t, x.h, method, p, x.user, map[string]any{"source": "review", "reason": "test"})
+		rec := doJSON(t, x.h, method, p, x.user, map[string]any{"source": "review", "reason": "test", "reason_category": "coach_or_undelivered"})
 		if rec.Code != 403 {
 			t.Fatalf("authorization %d", rec.Code)
 		}
@@ -312,7 +312,7 @@ func TestCapturedRefundConsultationFiveHundred(t *testing.T) {
 	id := uuid.New()
 	execSQLArgs(t, `INSERT INTO coaching_consultations(id,requester_id,coach_id,request_key,review_request_id,minor,funding,price_yen,share_percent,status,payment_state,payment_intent_id,paid_at,answered_at) SELECT $1,payer_id,$2,gen_random_uuid(),request_id,false,'cash',500,70,'answered','paid','pi_extra_500',now(),now() FROM review_payments WHERE id=$3`, id, x.coach, x.payment)
 	execSQLArgs(t, `INSERT INTO coach_earnings(id,coach_id,source,consultation_id,gross_yen,share_percent,amount_yen, confirmed_at) VALUES(gen_random_uuid(),$1,'consultation',$2,500,70,350, now())`, x.coach, id)
-	rec := doJSON(t, x.h, "POST", "/v1/admin/coaching/payments/"+id.String()+"/refund", x.admin, map[string]any{"source": "consultation", "reason": "追加質問の返金"})
+	rec := doJSON(t, x.h, "POST", "/v1/admin/coaching/payments/"+id.String()+"/refund", x.admin, map[string]any{"source": "consultation", "reason": "追加質問の返金", "reason_category": "coach_or_undelivered"})
 	if rec.Code != 202 {
 		t.Fatal(rec.Body.String())
 	}
@@ -399,7 +399,7 @@ func TestCapturedRefundOrphanRequiresReconciliation(t *testing.T) {
 	x := newCapturedFixture(t)
 	execSQLArgs(t, `DELETE FROM review_payment_earning_links WHERE payment_id=$1`, x.payment)
 	execSQLArgs(t, `DELETE FROM review_requests WHERE id=$1`, x.request)
-	rec := doJSON(t, x.h, "POST", "/v1/admin/coaching/payments/"+x.payment+"/refund", x.admin, map[string]any{"source": "review", "reason": "test"})
+	rec := doJSON(t, x.h, "POST", "/v1/admin/coaching/payments/"+x.payment+"/refund", x.admin, map[string]any{"source": "review", "reason": "test", "reason_category": "coach_or_undelivered"})
 	if rec.Code == 202 || len(x.f.refundList()) != 0 {
 		t.Fatal("orphaned payment refunded without reconciliation")
 	}
