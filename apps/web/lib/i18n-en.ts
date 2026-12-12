@@ -3475,10 +3475,6 @@ export const en: Readonly<Record<string, string>> = {
   "金額が大きすぎます": "The amount is too large.",
   "価格未確定のため、このコーチには申し込めません": "This coach's price is unconfirmed, so purchases are unavailable.",
   "この価格は{date}から適用されます。成立済みの注文の価格は変わりません。": "This price applies from {date}. Existing orders keep their confirmed price.",
-  // 年齢判定（CM-04 #1685）のAPIエラー文。
-  "生年月日を入力してください": "Please enter your date of birth",
-  "しばらくしてからもう一度お試しください": "Please wait a while and try again",
-  "ご利用いただけません": "This service is not available to you",
   // 最終画面アクセシビリティ（CM-13）。
   "本文へ移動": "Skip to main content",
   "状態: {v0}": "Status: {v0}",
@@ -3487,6 +3483,10 @@ export const en: Readonly<Record<string, string>> = {
   "取消・返金・品質・苦情について": "About cancellations, refunds, quality, and complaints",
   "取消・返金・苦情はお問い合わせください": "Contact us about cancellations, refunds, or complaints",
   "プライバシーについて": "About privacy",
+  // 年齢判定（CM-04 #1685）のAPIエラー文。
+  "生年月日を入力してください": "Please enter your date of birth",
+  "しばらくしてからもう一度お試しください": "Please wait a while and try again",
+  "ご利用いただけません": "This service is not available to you",
   // 米国向けメール文面（US-06 #1700）。us-copy.ts の日英ペアと同文。
   "申込みを受け付けました": "Your request has been received",
   "申込みを受け付けました。48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。この申込みは1回分で、自動更新や定期課金はありません。フォーム診断は医療上の診断ではありません。": "Your request has been received. The 48-hour answer period starts when your paid request appears in the coach's queue. This is a one-time purchase with no automatic renewal or recurring charge. Form diagnosis is not a medical diagnosis.",
