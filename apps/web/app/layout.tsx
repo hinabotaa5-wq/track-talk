@@ -9,6 +9,7 @@ import { ProfileGate } from "@/components/profile-gate";
 import { AccountMfaGate } from "@/components/account-mfa-gate";
 import { CoachEmailCodeGate } from "@/components/coach-email-code-gate";
 import { Header } from "@/components/header";
+import { SkipLink } from "@/components/skip-link";
 import { BottomNav } from "@/components/bottom-nav";
 import { ScrollTopOnTabChange } from "@/components/scroll-top-on-tab-change";
 import { LastTabRestorer } from "@/components/last-tab-restorer";
@@ -149,8 +150,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <ThemeSync />
           <CompetitionPrefetch />
           <LocaleProvider>
+          <SkipLink />
           <Header />
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 has-[>.home-layout]:max-w-none max-md:has-[>.coach-launcher]:flex max-md:has-[>.coach-launcher]:flex-col">
+          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 has-[>.home-layout]:max-w-none max-md:has-[>.coach-launcher]:flex max-md:has-[>.coach-launcher]:flex-col" id="main-content" tabIndex={-1}>
             <AccountMfaGate><CoachEmailCodeGate>{children}</CoachEmailCodeGate></AccountMfaGate>
           </main>
           <ScreenLoader />
