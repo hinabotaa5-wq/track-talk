@@ -83,7 +83,7 @@ export default function CoachPricesAdmin() {
   }
 
   async function reject(id: string, reason: string) {
-    if (pending) return;
+    if (pending || reason.trim() === "") return;
     setPending(true);
     setErrorLoaded({ key: userKey, message: "" });
     try {
@@ -143,12 +143,12 @@ export default function CoachPricesAdmin() {
                   aria-label={L("却下理由")}
                   rows={3}
                   maxLength={rejectionReasonMax}
-                  placeholder={L("却下理由（任意・コーチに表示されます）")}
+                  placeholder={L("却下理由（必須・コーチに表示されます）")}
                   value={rejecting.reason}
                   onChange={(e) => setRejecting({ id: r.id, reason: e.target.value })}
                 />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="danger" disabled={pending} onClick={() => void reject(r.id, rejecting.reason)}>{L("却下を確定する")}</Button>
+                  <Button type="button" variant="danger" disabled={pending || rejecting.reason.trim() === ""} onClick={() => void reject(r.id, rejecting.reason)}>{L("却下を確定する")}</Button>
                   <Button type="button" variant="secondary" disabled={pending} onClick={() => setRejecting(null)}>{L("やめる")}</Button>
                 </div>
               </div>

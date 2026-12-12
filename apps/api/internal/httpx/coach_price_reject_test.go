@@ -95,7 +95,7 @@ func readNotifications(t *testing.T, recipient uuid.UUID) {
 	execSQLArgs(t, `UPDATE notifications SET read_at=now() WHERE recipient_id=$1 AND read_at IS NULL`, recipient)
 }
 
-// T1・T2・T6：理由つき／なしで却下でき、有効価格・受付状態・切り替え待ちに影響しない。コーチに通知が届く。
+// T1・T2・T6：理由つきで却下でき（理由なしは本体 #1650 で 400）、有効価格・受付状態・切り替え待ちに影響しない。コーチに通知が届く。
 func TestCoachPriceReject(t *testing.T) {
 	h, _ := setupCoachChoice(t)
 	admin := adminToken(t, h)
@@ -138,21 +138,24 @@ func TestCoachPriceReject(t *testing.T) {
 	}
 	readNotifications(t, coach)
 
-	// T2：理由の省略・空文字・空白のみは理由なし（NULL）。
+	// T2（本体 #1650）：理由の省略・空文字・空白のみ・null は validation_error の 400 で、申請は承認待ちのまま。
 	for i, body := range []any{nil, map[string]any{}, map[string]any{"reason": ""}, map[string]any{"reason": " \n\t "}, map[string]any{"reason": nil}} {
 		applyPrice(t, h, tc, "standard", 1500+i)
 		id := pendingPriceID(t, h, admin, coach, "standard")
-		if app := rejectCoachPrice(t, h, admin, id, body); app["rejection_reason"] != nil {
-			t.Fatalf("body %v reason %v", body, app["rejection_reason"])
+		rec := doJSON(t, h, http.MethodPost, rejectCoachPricePath(id), admin, body)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "validation_error") {
+			t.Fatalf("body %v: %d %s", body, rec.Code, rec.Body.String())
 		}
-		if row := rejectedPrice(t, id); row.Status != "rejected" || row.Reason != nil {
+		if row := rejectedPrice(t, id); row.Status != "pending" || row.Reason != nil {
 			t.Fatalf("body %v row %+v", body, row)
 		}
-		readNotifications(t, coach)
+		// 承認待ちのまま残るので、次に申請し直せるよう取り下げる。
+		if rec := doJSON(t, h, http.MethodPost, "/v1/coach/me/prices/standard/withdraw", tc, nil); rec.Code != http.StatusOK {
+			t.Fatalf("withdraw after 400: %d %s", rec.Code, rec.Body.String())
+		}
 	}
-	bodies := notificationBodies(t, coach, rejectedTitle)
-	if len(bodies) != 6 || bodies[5] != "新しい価格で申請し直すことができます" {
-		t.Fatalf("notifications without reason %v", bodies)
+	if bodies := notificationBodies(t, coach, rejectedTitle); len(bodies) != 1 {
+		t.Fatalf("notifications after reasonless rejects %v", bodies)
 	}
 
 	// T2：500文字ちょうどは通り、501文字は 400。不正な JSON も 400。
@@ -178,7 +181,7 @@ func TestCoachPriceReject(t *testing.T) {
 		t.Fatal("500 chars not stored")
 	}
 	// T6：長い理由は push 本文で100文字に切り詰める。全文は価格画面で読める。
-	bodies = notificationBodies(t, coach, rejectedTitle)
+	bodies := notificationBodies(t, coach, rejectedTitle)
 	if want := "理由：" + strings.Repeat("い", 100) + "…。新しい価格で申請し直すことができます"; bodies[len(bodies)-1] != want {
 		t.Fatalf("long reason body %q", bodies[len(bodies)-1])
 	}
@@ -214,7 +217,7 @@ func TestCoachPriceRejectGuards(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, rejectCoachPricePath(rejected), tc, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("non admin %d", rec.Code)
 	}
-	rejectCoachPrice(t, h, admin, rejected, nil)
+	rejectCoachPrice(t, h, admin, rejected, map[string]any{"reason": "理由"})
 
 	for name, id := range map[string]string{"applied": applied, "approved": approved.String(), "withdrawn": withdrawn, "rejected": rejected} {
 		rec := doJSON(t, h, http.MethodPost, rejectCoachPricePath(id), admin, map[string]any{"reason": "x"})
@@ -222,7 +225,7 @@ func TestCoachPriceRejectGuards(t *testing.T) {
 			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body.String())
 		}
 	}
-	if rec := doJSON(t, h, http.MethodPost, rejectCoachPricePath(uuid.NewString()), admin, nil); rec.Code != http.StatusNotFound {
+	if rec := doJSON(t, h, http.MethodPost, rejectCoachPricePath(uuid.NewString()), admin, map[string]any{"reason": "理由"}); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown %d", rec.Code)
 	}
 	// 却下した申請は承認もできない。
@@ -290,7 +293,7 @@ func TestCoachPriceRejectReapplyAndAudit(t *testing.T) {
 		execSQL(t, `DROP TRIGGER IF EXISTS `+fn+` ON admin_actions`)
 		execSQL(t, `DROP FUNCTION IF EXISTS `+fn+`()`)
 	})
-	if rec := doJSON(t, h, http.MethodPost, rejectCoachPricePath(broken), admin, nil); rec.Code < 500 {
+	if rec := doJSON(t, h, http.MethodPost, rejectCoachPricePath(broken), admin, map[string]any{"reason": "理由"}); rec.Code < 500 {
 		t.Fatalf("reject with broken history %d %s", rec.Code, rec.Body.String())
 	}
 	if row := rejectedPrice(t, broken); row.Status != "pending" {
@@ -313,7 +316,7 @@ func TestCoachPriceRejectLists(t *testing.T) {
 	approveCoachPrice(t, h, admin, a)
 	applyPrice(t, h, tc, "premium", 30000)
 	r2 := pendingPriceID(t, h, admin, coach, "premium")
-	rejectCoachPrice(t, h, admin, r2, nil)
+	rejectCoachPrice(t, h, admin, r2, map[string]any{"reason": "プレミアムの却下"})
 	applyPrice(t, h, tc, "standard", 1300)
 	p := pendingPriceID(t, h, admin, coach, "standard")
 
@@ -336,8 +339,8 @@ func TestCoachPriceRejectLists(t *testing.T) {
 	if x := byID[r1]; x["status"] != "rejected" || x["rejection_reason"] != "古い却下" || x["rejected_at"] == nil || x["rejected_by_id"] == nil {
 		t.Fatalf("rejected row %v", x)
 	}
-	if x := byID[r2]; x["rejection_reason"] != nil {
-		t.Fatalf("no reason row %v", x)
+	if x := byID[r2]; x["rejection_reason"] != "プレミアムの却下" {
+		t.Fatalf("reason row %v", x)
 	}
 
 	// T8：同じプランで2回目の却下をすると、本人向けは最新の1件だけ。
