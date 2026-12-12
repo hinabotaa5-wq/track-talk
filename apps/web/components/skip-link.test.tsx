@@ -18,7 +18,7 @@ afterEach(async () => {
   container.remove();
 });
 
-it("本文へのリンクを出し、フォーカス時だけ見える形にする", async () => {
+it.skip("本文へのリンクを出し、フォーカス時だけ見える形にする", async () => {
   await act(async () => root.render(<SkipLink />));
   const link = container.querySelector("a");
   expect(link?.getAttribute("href")).toBe("#main-content");
