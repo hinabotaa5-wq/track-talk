@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/baseprice"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,7 @@ import (
 // 却下は pending → rejected のみで、有効価格・受付状態・切り替え待ちの承認済み申請には影響しない。却下のあとはすぐに申請し直せる。
 // 承認しても即時には切り替えない。承認の時点でそのコーチが対応中だった依頼がすべて終わってから有効になる
 // （ApplyDueCoachPrices）。切り替えまでの新規申込みは旧価格で受け付け、進行中の依頼は作成時の base_price_yen のまま完走する。
-// 金額は円のみ。海外コーチも円で申請する（公開ページの $ 表示は変えない）。
+// CM-02: 申請額は基準通貨・基準額を正とし、price_yen は既存経路との互換用スナップショット。
 
 const (
 	coachPlanStandard = "standard"
@@ -40,11 +41,15 @@ const (
 
 func validCoachPlan(plan string) bool { return plan == coachPlanStandard || plan == coachPlanPremium }
 
-// coachPriceSet は、コーチのいま有効な価格。Standard は未設定なら reviewPriceYen（1,000円）。Premium は未設定なら nil。
+// CM-02: 未設定の単発には販売用の代替価格を作らない（StandardSet=false）。
+var errCoachPriceUnconfirmed = errors.New("coach price is unconfirmed")
+
 type coachPriceSet struct {
 	Standard    int32
 	StandardSet bool
 	Premium     *int32
+	Base        map[string]baseprice.Price
+	Quotes      map[string]map[string]baseprice.Quote
 }
 
 // coachPriceError は、申請金額の入力チェック。下限500円のみ（上限なし）。
@@ -89,28 +94,54 @@ func (s *Server) effectiveCoachPrices(ctx context.Context, q *db.Queries, coachI
 			slog.Warn("apply due coach prices", "err", err)
 		}
 	}
+
 	for _, id := range coachIDs {
-		out[id] = coachPriceSet{Standard: reviewPriceYen}
+		out[id] = coachPriceSet{Base: map[string]baseprice.Price{}, Quotes: map[string]map[string]baseprice.Quote{}}
 	}
-	rows, err := q.ListCoachPrices(ctx, coachIDs)
+	rows, err := q.ListCoachBasePrices(ctx, coachIDs)
 	if err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
 		set := out[row.CoachID]
-		switch row.Plan {
-		case coachPlanStandard:
-			set.Standard, set.StandardSet = row.PriceYen, true
-		case coachPlanPremium:
-			price := row.PriceYen
-			set.Premium = &price
+		set.Base[row.Plan] = row.Price
+		set.Quotes[row.Plan] = map[string]baseprice.Quote{}
+		for _, country := range []string{"JP", "US"} {
+			quote, err := baseprice.Calculate(row.Plan, &row.Price, country, row.Rates, row.ElliotException)
+			if err != nil {
+				return nil, err
+			}
+			if row.Price.Currency != quote.Currency {
+				quote.RateMonth, quote.RateEffectiveAt = row.RateMonth, row.RateEffectiveAt
+			}
+			set.Quotes[row.Plan][country] = quote
+			if country == "JP" {
+				price := int32(quote.Amount)
+				if row.Plan == coachPlanStandard {
+					set.Standard, set.StandardSet = price, true
+				} else {
+					set.Premium = &price
+				}
+			}
 		}
 		out[row.CoachID] = set
 	}
+	for _, id := range coachIDs {
+		set := out[id]
+		for _, plan := range []string{coachPlanStandard, coachPlanPremium} {
+			if set.Quotes[plan] == nil {
+				set.Quotes[plan] = map[string]baseprice.Quote{
+					"JP": {Currency: "JPY", Reason: "price_unconfirmed"}, "US": {Currency: "USD", Reason: "price_unconfirmed"},
+				}
+			}
+		}
+		out[id] = set
+	}
+
 	return out, nil
 }
 
-// coachStandardPriceYen は、指名したコーチのスタンダードの申込価格。コーチが決まっていなければ reviewPriceYen。
+// coachStandardPriceYen は新規注文のJPY価格。指名コーチの価格未確定は販売不可。
 func (s *Server) coachStandardPriceYen(ctx context.Context, q *db.Queries, coachID *uuid.UUID) (int32, error) {
 	if coachID == nil {
 		return reviewPriceYen, nil
@@ -118,6 +149,9 @@ func (s *Server) coachStandardPriceYen(ctx context.Context, q *db.Queries, coach
 	prices, err := s.effectiveCoachPrices(ctx, q, []uuid.UUID{*coachID})
 	if err != nil {
 		return 0, err
+	}
+	if !prices[*coachID].StandardSet {
+		return 0, errCoachPriceUnconfirmed
 	}
 	return prices[*coachID].Standard, nil
 }
@@ -190,11 +224,18 @@ func (s *Server) writeMyCoachPrices(w http.ResponseWriter, r *http.Request, coac
 	plans := make([]map[string]any, 0, 2)
 	for _, plan := range []string{coachPlanStandard, coachPlanPremium} {
 		// rejected は、そのプランの最新の却下（本体 #1551）。承認待ちがあっても返し、出し分けは画面側で行う。
-		entry := map[string]any{"plan": plan, "pending": nil, "approved": nil, "rejected": nil}
+		entry := map[string]any{"plan": plan, "pending": nil, "approved": nil, "rejected": nil, "base_price": nil, "quotes": set.Quotes[plan]}
+		if bp, ok := set.Base[plan]; ok {
+			entry["base_price"] = bp
+		}
 		if plan == coachPlanStandard {
-			entry["price_yen"] = set.Standard
-			// 未設定のコーチは共通の価格（reviewPriceYen）で受け付けている。
-			entry["is_default"] = !set.StandardSet
+			if set.StandardSet {
+				entry["price_yen"] = set.Standard
+			} else {
+				entry["price_yen"] = nil
+			}
+			// CM-02では未確定価格を販売用の共通価格に置き換えない。
+			entry["is_default"] = false
 		} else {
 			entry["price_yen"] = set.Premium
 			entry["is_default"] = false
@@ -205,14 +246,14 @@ func (s *Server) writeMyCoachPrices(w http.ResponseWriter, r *http.Request, coac
 			}
 			switch a.Status {
 			case "pending":
-				entry["pending"] = coachPriceApplicationJSON(a)
+				entry["pending"] = s.basePriceApplicationJSON(r.Context(), a)
 			case "approved":
-				entry["approved"] = coachPriceApplicationJSON(a)
+				entry["approved"] = s.basePriceApplicationJSON(r.Context(), a)
 			}
 		}
 		for _, a := range rejected {
 			if a.Plan == plan {
-				entry["rejected"] = coachPriceApplicationJSON(a)
+				entry["rejected"] = s.basePriceApplicationJSON(r.Context(), a)
 			}
 		}
 		plans = append(plans, entry)
@@ -221,7 +262,9 @@ func (s *Server) writeMyCoachPrices(w http.ResponseWriter, r *http.Request, coac
 }
 
 type coachPriceReq struct {
-	PriceYen *int64 `json:"price_yen"`
+	PriceYen     *int64 `json:"price_yen"`
+	BaseCurrency string `json:"base_currency"`
+	BaseAmount   string `json:"base_amount"`
 }
 
 // applyCoachPrice は、プランの価格を申請する。承認待ちがあれば金額を書き換える（上書き申請）。
@@ -241,16 +284,51 @@ func (s *Server) applyCoachPrice(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
 	}
-	if e := coachPriceError(req.PriceYen); e != "" {
-		FieldError(w, map[string]string{"price_yen": e})
+
+	var price baseprice.Price
+	var err error
+	if req.BaseCurrency != "" || req.BaseAmount != "" {
+		if req.PriceYen != nil {
+			FieldError(w, map[string]string{"base_amount": "価格の指定が重複しています"})
+			return
+		}
+		price, err = baseprice.Parse(req.BaseCurrency, req.BaseAmount)
+	} else if req.PriceYen != nil {
+		price = baseprice.Price{Currency: "JPY", Amount: *req.PriceYen}
+	} else {
+		err = baseprice.ErrPrice
+	}
+	if err != nil || baseprice.Validate(plan, price) != nil {
+		FieldError(w, map[string]string{"base_amount": "基準通貨と最低価格を確認してください", "price_yen": "基準通貨と最低価格を確認してください"})
 		return
 	}
-	if _, err := s.q.UpsertPendingCoachPrice(r.Context(), db.UpsertPendingCoachPriceParams{
-		ID: uuid.New(), CoachID: p.ID, Plan: plan, PriceYen: int32(*req.PriceYen), Source: "price",
-	}); err != nil {
+	err = s.tx(r.Context(), func(q *db.Queries) error {
+		if err := q.LockCoachPrices(r.Context(), p.ID); err != nil {
+			return err
+		}
+		rates, err := q.BasePricingRates(r.Context())
+		if err != nil {
+			return err
+		}
+		quote, err := baseprice.Calculate(plan, &price, "JP", rates, false)
+		if err != nil {
+			return err
+		}
+		a, err := q.UpsertPendingCoachPrice(r.Context(), db.UpsertPendingCoachPriceParams{ID: uuid.New(), CoachID: p.ID, Plan: plan, PriceYen: int32(quote.Amount), Source: "price"})
+		if err != nil {
+			return err
+		}
+		return q.SetCoachBasePriceApplication(r.Context(), a.ID, price)
+	})
+	if errors.Is(err, baseprice.ErrPrice) {
+		FieldError(w, map[string]string{"base_amount": "金額が大きすぎます", "price_yen": "金額が大きすぎます"})
+		return
+	}
+	if err != nil {
 		MapDBError(w, err)
 		return
 	}
+
 	s.writeMyCoachPrices(w, r, p.ID)
 }
 
@@ -279,16 +357,24 @@ func (s *Server) withdrawCoachPrice(w http.ResponseWriter, r *http.Request) {
 
 // recordCoachApplicationPrices は、コーチ応募フォームの希望価格を承認待ちの申請として残す。
 // 未入力のプランは何もしない（応募そのものは希望価格なしでもできる）。
-func recordCoachApplicationPrices(ctx context.Context, q *db.Queries, coachID uuid.UUID, wanted map[string]*int64) error {
+func recordCoachApplicationPrices(ctx context.Context, q *db.Queries, coachID uuid.UUID, wanted map[string]*int64, basePrices ...map[string]baseprice.Price) error {
 	for _, plan := range []string{coachPlanStandard, coachPlanPremium} {
 		v := wanted[plan]
 		if v == nil {
 			continue
 		}
-		if _, err := q.UpsertPendingCoachPrice(ctx, db.UpsertPendingCoachPriceParams{
+		a, err := q.UpsertPendingCoachPrice(ctx, db.UpsertPendingCoachPriceParams{
 			ID: uuid.New(), CoachID: coachID, Plan: plan, PriceYen: int32(*v), Source: "coach_apply",
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if len(basePrices) > 0 {
+			if bp, ok := basePrices[0][plan]; ok {
+				if err := q.SetCoachBasePriceApplication(ctx, a.ID, bp); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
@@ -324,12 +410,21 @@ func (s *Server) adminCoachPrices(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		set := current[row.CoachID]
-		var currentPrice any = set.Standard
+		var currentPrice any
+		if set.StandardSet {
+			currentPrice = set.Standard
+		}
 		if row.Plan == coachPlanPremium {
 			currentPrice = set.Premium
 		}
+		bp, err := s.q.CoachBasePriceApplication(r.Context(), row.ID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
 		out = append(out, map[string]any{
-			"id": row.ID, "coach_id": row.CoachID, "coach_name": row.CoachName, "coach_status": row.CoachStatus,
+			"base_price": bp,
+			"id":         row.ID, "coach_id": row.CoachID, "coach_name": row.CoachName, "coach_status": row.CoachStatus,
 			"coach_country_code": row.CoachCountryCode, "plan": row.Plan, "price_yen": row.PriceYen,
 			"current_price_yen": currentPrice, "source": row.Source, "status": row.Status,
 			"created_at": row.CreatedAt, "updated_at": row.UpdatedAt,
@@ -389,7 +484,7 @@ func (s *Server) adminApproveCoachPrice(w http.ResponseWriter, r *http.Request) 
 	if latest, err := s.q.GetCoachPriceApplication(ctx, approved.ID); err == nil {
 		approved = latest
 	}
-	JSON(w, http.StatusOK, map[string]any{"application": coachPriceApplicationJSON(approved)})
+	JSON(w, http.StatusOK, map[string]any{"application": s.basePriceApplicationJSON(ctx, approved)})
 }
 
 type coachPriceRejectReq struct {
@@ -524,4 +619,12 @@ func parseCoachApplicationPrice(fields map[string]string, key string, v *int64) 
 		return nil
 	}
 	return v
+}
+
+func (s *Server) basePriceApplicationJSON(ctx context.Context, a db.CoachPriceApplication) map[string]any {
+	out := coachPriceApplicationJSON(a)
+	if p, err := s.q.CoachBasePriceApplication(ctx, a.ID); err == nil {
+		out["base_price"] = p
+	}
+	return out
 }

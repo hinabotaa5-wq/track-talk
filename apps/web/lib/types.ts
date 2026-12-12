@@ -809,6 +809,7 @@ type ReviewRating = {
 
 // 動画添削で選べるコーチ。料金はどのコーチでも同じなので値段は持たない。人気の指標（件数・評価）も持たない。
 export type ReviewCoachOption = {
+ prices?: import("@/lib/base-price").PriceQuotes;
   id: string; name: string | null; photo_url: string; events: CoachEvent[]; years: number; best_record: string; best_record_display?: BestRecordDisplay; achievements: string;
   // このコーチのいま有効なスタンダード価格（本体 #1052）。古い API では無い。
   price_yen?: number;
@@ -1073,6 +1074,8 @@ export type AdminCoachApplication = Omit<CoachApplication, "status"> & {
 
 // 依頼する前に見られるコーチ一覧の1人。★はこれまでの全部。
 export type PublicCoach = {
+ prices?: import("@/lib/base-price").PriceQuotes;
+ standard_available?: boolean;
   service_types: CoachingServiceType[];
   id: string;
   name: string | null;
@@ -1103,7 +1106,7 @@ export type PublicCoach = {
   // 1ヶ月プランの無料相談の入口。相談を受け付けていないコーチは null。
   support_consult?: import("./support-consult").PublicSupportConsult | null;
   // いま有効な価格（本体 #1052）。スタンダードは未設定のコーチでも共通の価格が入る。プレミアムは未設定なら null。古い API では無い。
-  review_price_yen?: number;
+  review_price_yen?: number | null;
   // プレミアムの価格（本体 #1053）。価格がないコーチは null で、プレミアムタブに出ない。
   premium_price_yen?: number | null;
   // 本人確認の担い手（本体 #1155）。国内＝Stripe の口座手続き完了、海外＝運営が Wise の登録名を確認済み。未確認は null。古い API では無い。
