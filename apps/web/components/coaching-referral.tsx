@@ -79,13 +79,13 @@ export function ReferralInput({ code, onChange, warning, disabled, token }: {
 // 共有ボタンで送る、紹介の流れの公開ページ（本体 #996）。
 const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
 
-// 紹介の訴求文面（本体 #1031）。特典は ¥2,000 クーポン（#1453）。
+// 紹介の訴求文面（本体 #1031）。特典は ¥1,000 クーポン2枚（合計2,000円分、#1623）。
 const referralHeadline = () => L("2人に紹介すると2,000円分無料！");
-const referralBody = () => L("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥2,000クーポンがプレゼントされます。");
+const referralBody = () => L("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。");
 // 本体 #1601：見出しに隣接させる短い条件行（バナーと同じ文言）。full / compact・付与前後を問わず出す。
-const referralConditions = () => L("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ");
+const referralConditions = () => L("3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
 // クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
-const couponTerms = () => L("¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
+const couponTerms = () => L("¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
 
 export function LoadedReferralCard({ token, variant = "full" }: { token: string | null; variant?: "full" | "compact" }) {
   const { referral } = useMyReferral(token);
@@ -133,8 +133,8 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
       }}>{L("共有")}</Button> : null}
     </div>
     {copyStatus ? <p role="status" className="text-xs">{copyStatus}</p> : null}
-    {granted_at ? <p className="text-sm font-semibold">{legacyTicket ? L("紹介特典をプレゼントしました") : L("¥2,000クーポンをプレゼントしました")}</p>
-      : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で¥2,000クーポン") : L("あと2人で¥2,000クーポン")}</p> : null}
+    {granted_at ? <p className="text-sm font-semibold">{legacyTicket ? L("紹介特典をプレゼントしました") : L("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました")}</p>
+      : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で¥1,000クーポン2枚（合計2,000円分）") : L("あと2人で¥1,000クーポン2枚（合計2,000円分）")}</p> : null}
     {!compact && granted_at && expires_at ? <div className="space-y-1 text-xs">
       <p>{L("付与日 {v0}", { v0: formatDateTime(granted_at) })}</p>
       <p>{L("有効期限 {v0}", { v0: formatDateTime(expires_at) })}</p>

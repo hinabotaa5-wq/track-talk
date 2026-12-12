@@ -696,6 +696,7 @@ type CoachingReferralReward struct {
 	QualifyingRefundAt *time.Time `json:"qualifying_refund_at"`
 	ReferralCode       *string    `json:"referral_code"`
 	CouponID           *uuid.UUID `json:"coupon_id"`
+	CouponID2          *uuid.UUID `json:"coupon_id_2"`
 }
 
 type CoachingTicketAllocation struct {

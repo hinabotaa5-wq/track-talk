@@ -235,7 +235,7 @@ func legacyRewardLotFromCoupon(t *testing.T, referrerID uuid.UUID) string {
 		SELECT $1::uuid, owner_id, 1, 1, expires_at, 'referral_reward' FROM coaching_coupons WHERE id = $2::uuid`, lotID, couponID)
 	execSQLArgs(t, `INSERT INTO coaching_ticket_ledger(id, lot_id, operation_key, kind, available_delta)
 		VALUES (gen_random_uuid(), $1::uuid, 'referral-grant-' || $1::text, 'referral_grant', 1)`, lotID)
-	execSQLArgs(t, `UPDATE coaching_referral_rewards SET lot_id = $1::uuid, coupon_id = NULL WHERE coupon_id = $2::uuid`, lotID, couponID)
+	execSQLArgs(t, `UPDATE coaching_referral_rewards SET lot_id = $1::uuid, coupon_id = NULL, coupon_id_2 = NULL WHERE coupon_id = $2::uuid`, lotID, couponID)
 	execSQLArgs(t, `DELETE FROM coaching_coupons WHERE id = $1::uuid`, couponID)
 	return lotID
 }

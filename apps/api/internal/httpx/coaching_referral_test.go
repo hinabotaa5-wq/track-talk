@@ -69,15 +69,19 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	assertCount(2)
-	// 本体 #1031 G1・G2（#1453 T1）：周の達成で ¥2,000 クーポンが1枚付与され（付与から6か月有効・未使用）、特典チケットのロットは付与されない。
-	var coupon uuid.UUID
+	// 本体 #1031 G1・G2（#1623 T1）：周の達成で ¥1,000 クーポンが2枚付与され（付与から6か月有効・未使用・同じ期限）、特典チケットのロットは付与されない。
+	var coupon, coupon2 uuid.UUID
 	var correctExpiry bool
-	queryRowArgs(t, `SELECT c.id, c.expires_at=r.granted_at + interval '6 months' AND c.status='unused' AND c.amount_yen=2000 AND c.source='referral' AND c.owner_id=$1
-		FROM coaching_referral_rewards r JOIN coaching_coupons c ON c.id=r.coupon_id
+	queryRowArgs(t, `SELECT r.coupon_id, r.coupon_id_2,
+		c1.expires_at=r.granted_at + interval '6 months' AND c2.expires_at=c1.expires_at
+		AND c1.status='unused' AND c2.status='unused' AND c1.amount_yen=1000 AND c2.amount_yen=1000
+		AND c1.source='referral' AND c2.source='referral' AND c1.owner_id=$1 AND c2.owner_id=$1
+		FROM coaching_referral_rewards r
+		JOIN coaching_coupons c1 ON c1.id=r.coupon_id JOIN coaching_coupons c2 ON c2.id=r.coupon_id_2
 		WHERE r.referrer_id=$1 AND r.lot_id IS NULL`,
-		[]any{ownerID}, &coupon, &correctExpiry)
+		[]any{ownerID}, &coupon, &coupon2, &correctExpiry)
 	if !correctExpiry {
-		t.Fatal("wrong reward coupon")
+		t.Fatal("wrong reward coupons")
 	}
 	var rewardLots int
 	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_lots WHERE owner_id=$1 AND kind='referral_reward'`, []any{ownerID}, &rewardLots)
@@ -90,7 +94,7 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 	for _, n := range notices {
 		if strings.Contains(n.Title, "紹介特典") {
 			count++
-			if n.Title != "紹介特典：¥2,000クーポンをプレゼントしました" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
+			if n.Title != "紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
 				t.Fatalf("reward notification %+v", n)
 			}
 		}
@@ -111,10 +115,11 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 	// This is the purchase status transition made by the completed refund.
 	execSQLArgs(t, "UPDATE coaching_ticket_purchases SET refunded_yen=amount_yen, status='refunded' WHERE id=$1", pack)
 	assertCount(1)
-	var couponStatus string
+	var couponStatus, coupon2Status string
 	queryRowArgs(t, "SELECT status FROM coaching_coupons WHERE id=$1", []any{coupon}, &couponStatus)
-	if couponStatus != "canceled" {
-		t.Fatalf("canceled reward coupon is %s", couponStatus)
+	queryRowArgs(t, "SELECT status FROM coaching_coupons WHERE id=$1", []any{coupon2}, &coupon2Status)
+	if couponStatus != "canceled" || coupon2Status != "canceled" {
+		t.Fatalf("canceled reward coupons are %s / %s", couponStatus, coupon2Status)
 	}
 	checkout(afterReward, code)
 	assertCount(2)
