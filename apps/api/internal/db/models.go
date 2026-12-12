@@ -23,6 +23,19 @@ type AdminAction struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type AgeAssessment struct {
+	ID              int64      `json:"id"`
+	UserID          *uuid.UUID `json:"user_id"`
+	DeclaredCountry string     `json:"declared_country"`
+	DeclaredState   *string    `json:"declared_state"`
+	ThresholdAge    int32      `json:"threshold_age"`
+	Result          string     `json:"result"`
+	Method          string     `json:"method"`
+	TermsVersion    string     `json:"terms_version"`
+	IdentifierHash  *string    `json:"identifier_hash"`
+	AssessedAt      time.Time  `json:"assessed_at"`
+}
+
 type Announcement struct {
 	ID             uuid.UUID  `json:"id"`
 	SenderID       *uuid.UUID `json:"sender_id"`
@@ -223,6 +236,18 @@ type CoachPriceApplication struct {
 	RejectedAt      *time.Time `json:"rejected_at"`
 	RejectedBy      *uuid.UUID `json:"rejected_by"`
 	RejectionReason *string    `json:"rejection_reason"`
+}
+
+type ConsentLog struct {
+	ID             int64     `json:"id"`
+	UserID         uuid.UUID `json:"user_id"`
+	Kind           string    `json:"kind"`
+	Version        string    `json:"version"`
+	Language       *string   `json:"language"`
+	DeclaredValue  []byte    `json:"declared_value"`
+	JudgmentResult *string   `json:"judgment_result"`
+	OrderID        *string   `json:"order_id"`
+	ConsentedAt    time.Time `json:"consented_at"`
 }
 
 type CoachProfile struct {
@@ -1232,6 +1257,53 @@ type NotificationSetting struct {
 	InApp     bool      `json:"in_app"`
 	Push      bool      `json:"push"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type OrderRecord struct {
+	OrderID         string    `json:"order_id"`
+	UserID          uuid.UUID `json:"user_id"`
+	CoachID         uuid.UUID `json:"coach_id"`
+	Product         string    `json:"product"`
+	ContractedAt    time.Time `json:"contracted_at"`
+	DeclaredCountry string    `json:"declared_country"`
+	DeclaredState   *string   `json:"declared_state"`
+	Currency        string    `json:"currency"`
+	PriceMinor      int64     `json:"price_minor"`
+	CouponMinor     int64     `json:"coupon_minor"`
+	TaxRateBps      int64     `json:"tax_rate_bps"`
+	TaxMinor        int64     `json:"tax_minor"`
+	ChargedMinor    int64     `json:"charged_minor"`
+	CouponID        *string   `json:"coupon_id"`
+	PaymentID       *string   `json:"payment_id"`
+	CheckoutID      *string   `json:"checkout_id"`
+	Status          string    `json:"status"`
+	RetainUntil     time.Time `json:"retain_until"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+type OrderRecordEvent struct {
+	ID             int64     `json:"id"`
+	OrderID        string    `json:"order_id"`
+	Kind           string    `json:"kind"`
+	UnitIndex      *int32    `json:"unit_index"`
+	OccurredAt     time.Time `json:"occurred_at"`
+	Currency       string    `json:"currency"`
+	AmountMinor    int64     `json:"amount_minor"`
+	TtmRateMicros  int64     `json:"ttm_rate_micros"`
+	RateSource     string    `json:"rate_source"`
+	JpyAmount      int64     `json:"jpy_amount"`
+	StripeObjectID *string   `json:"stripe_object_id"`
+	ReceivedJpy    *int64    `json:"received_jpy"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type OrderRecordUnit struct {
+	OrderID         string     `json:"order_id"`
+	UnitIndex       int32      `json:"unit_index"`
+	Weight          int64      `json:"weight"`
+	AllocationMinor int64      `json:"allocation_minor"`
+	Status          string     `json:"status"`
+	RecognizedAt    *time.Time `json:"recognized_at"`
 }
 
 type OverseasInterest struct {

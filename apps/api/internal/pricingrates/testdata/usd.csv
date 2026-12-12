@@ -1,0 +1,9 @@
+BOJ major time-series data (ASCII columns excerpt)
+2026/12/12 15:00
+"","Tokyo USD/JPY 17:00 midpoint","Tokyo USD/JPY central rate"
+"Series",FM08'FXERD04,FM08'FXERD05
+2026/12/08,160.53,160.35
+2026/12/09,161.22,160.92
+2026/12/10,NA,NA
+2026/12/11,ND,ND
+2026/12/12,NA,NA

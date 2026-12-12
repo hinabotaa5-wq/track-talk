@@ -1,4 +1,5 @@
 "use client";
+import { formatBasePrice } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
 
 import { AdminCoachOffers } from "@/components/admin-coach-offers";
@@ -107,7 +108,7 @@ export default function CoachPricesAdmin() {
         {rows?.map((r) => (
           <li key={r.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
             <p className="font-semibold">
-              {r.coach_name || L("名前なし")} · {coachPricePlanLabels[r.plan]} · {formatYen(r.price_yen)}
+              {r.coach_name || L("名前なし")} · {coachPricePlanLabels[r.plan]} · {r.base_price ? formatBasePrice(r.base_price) : formatYen(r.price_yen)}
             </p>
             <p>
               {statusLabels[r.status]} · {sourceLabels[r.source]} · {L("申請 {v0}", { v0: formatDateTime(r.updated_at) })}
