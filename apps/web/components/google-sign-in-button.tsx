@@ -3,6 +3,7 @@ import { L } from "@/lib/i18n";
 
 import { authErrorMessage } from "@/lib/auth-errors";
 import { createClient } from "@/lib/supabase";
+import { clearGoogleJapanRegistration } from "@/lib/registration-residence";
 import { useActionLock } from "@/lib/use-action-lock";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -53,6 +54,7 @@ export function GoogleSignInButton({
     }
     if (!acquire()) return;
     setError("");
+    clearGoogleJapanRegistration();
     onStart?.();
     if (nextPath) {
       document.cookie = `tracktalk-next=${encodeURIComponent(nextPath)}; Path=/; Max-Age=600; SameSite=Lax`;
@@ -62,6 +64,7 @@ export function GoogleSignInButton({
       options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
     if (err) {
+      clearGoogleJapanRegistration();
       release();
       setError(authErrorMessage(err));
     }

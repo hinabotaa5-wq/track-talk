@@ -51,6 +51,7 @@ func (s *Server) ageIdentifierHash(w http.ResponseWriter, r *http.Request) (stri
 		http.SetCookie(w, &http.Cookie{
 			Name: ageSessionCookie, Value: session, Path: "/v1",
 			MaxAge: 24 * 60 * 60, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+			Secure: r.TLS != nil || strings.HasPrefix(s.cfg.WebBaseURL, "https://"),
 		})
 	}
 	mac := hmac.New(sha256.New, []byte(s.cfg.SignupProofSecret))
@@ -58,7 +59,7 @@ func (s *Server) ageIdentifierHash(w http.ResponseWriter, r *http.Request) (stri
 	return hex.EncodeToString(mac.Sum(nil)), true
 }
 
-func (s *Server) recordAgeAssessment(r *http.Request, userID *uuid.UUID, a consentlog.Assessment, identifierHash string) error {
+func (s *Server) recordAgeAssessment(r *http.Request, userID *uuid.UUID, a consentlog.Assessment, identifierHash string) (int64, error) {
 	params := db.RecordAgeAssessmentParams{
 		DeclaredCountry: a.Country,
 		ThresholdAge:    int32(a.ThresholdAge),
@@ -79,9 +80,15 @@ func (s *Server) recordAgeAssessment(r *http.Request, userID *uuid.UUID, a conse
 // ageAssessment は登録前の年齢判定。基準未満ではアカウントを作らず、
 // メールアドレスも受け取らないため残らない。再入力は同一識別子で1回まで。
 func (s *Server) ageAssessment(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	var in ageAssessmentRequest
 	if DecodeJSON(r, &in) != nil {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
+	}
+	residence, ok := consentlog.NormalizeResidence(in.Country, in.State)
+	if !ok {
+		Error(w, http.StatusUnprocessableEntity, "residence_not_supported", "この居住地からは登録できません")
 		return
 	}
 	dob, ok := parseDateOfBirth(in.DateOfBirth)
@@ -94,8 +101,9 @@ func (s *Server) ageAssessment(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
 		return
 	}
+	now := time.Now()
 	recent, err := s.q.CountRecentUnderageAssessments(r.Context(), db.CountRecentUnderageAssessmentsParams{
-		IdentifierHash: identifierHash, Since: time.Now().Add(-24 * time.Hour),
+		IdentifierHash: identifierHash, Since: now.Add(-24 * time.Hour),
 	})
 	if err != nil {
 		MapDBError(w, err)
@@ -105,12 +113,13 @@ func (s *Server) ageAssessment(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusTooManyRequests, "age_assessment_locked", "しばらくしてからもう一度お試しください")
 		return
 	}
-	a, err := consentlog.Assess(dob, in.Country, in.State, time.Now())
+	a, err := consentlog.Assess(dob, residence.Country, residence.State, now)
 	if err != nil {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
 		return
 	}
-	if err := s.recordAgeAssessment(r, nil, a, identifierHash); err != nil {
+	id, err := s.recordAgeAssessment(r, nil, a, identifierHash)
+	if err != nil {
 		MapDBError(w, err)
 		return
 	}
@@ -118,7 +127,16 @@ func (s *Server) ageAssessment(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusUnprocessableEntity, "age_below_threshold", "ご利用いただけません")
 		return
 	}
-	JSON(w, http.StatusOK, map[string]any{"result": string(a.Result), "threshold_age": a.ThresholdAge})
+	out := map[string]any{"result": string(a.Result), "threshold_age": a.ThresholdAge}
+	if a.Country == "US" {
+		proof, err := newRegistrationAgeProof(s.cfg.SignupProofSecret, a.State, id, now)
+		if err != nil {
+			Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
+			return
+		}
+		out["age_proof"] = proof
+	}
+	JSON(w, http.StatusOK, out)
 }
 
 type residenceConsentRequest struct {
@@ -165,7 +183,7 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a = assessed
-		if err := s.recordAgeAssessment(r, &p.ID, a, ""); err != nil {
+		if _, err := s.recordAgeAssessment(r, &p.ID, a, ""); err != nil {
 			MapDBError(w, err)
 			return
 		}

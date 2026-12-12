@@ -4,23 +4,23 @@
 -- 使える（未使用で期限内の）クーポンの枚数と、いちばん早い有効期限。期限切れは tick を待たずに外す。
 -- amount_yen は次に使われる1枚（期限の早い順）の額面。¥2,000（既存）と ¥1,000 が混在しても表示と割引が一致する（本体 #1623）。
 SELECT count(*)::bigint AS available, COALESCE(min(expires_at), now())::timestamptz AS next_expires_at,
-    COALESCE((SELECT amount_yen FROM coaching_coupons
-              WHERE owner_id = $1 AND status = 'unused' AND expires_at > now()
+    COALESCE((SELECT amount_yen FROM coaching_coupons AS next_coupon
+              WHERE next_coupon.owner_id = $1 AND status = 'unused' AND expires_at > now()
               ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
-FROM coaching_coupons WHERE owner_id = $1 AND status = 'unused' AND expires_at > now();
+FROM coaching_coupons WHERE coaching_coupons.owner_id = $1 AND status = 'unused' AND expires_at > now();
 
 -- name: UsableCouponAmount :one
 -- 申込に使うクーポン1枚の額面（指定があればその1枚、なければ期限の早いもの）。使えるものがなければ 0。
 -- 割引額は定数ではなく実際の額面で決める（既存の ¥2,000 と新規の ¥1,000 の混在に対応。本体 #1623）。
 SELECT COALESCE((SELECT amount_yen FROM coaching_coupons
-    WHERE owner_id = sqlc.arg(owner_id)::uuid AND status = 'unused' AND expires_at > now()
+    WHERE coaching_coupons.owner_id = sqlc.arg(owner_id)::uuid AND status = 'unused' AND expires_at > now()
       AND (sqlc.narg(coupon_id)::uuid IS NULL OR id = sqlc.narg(coupon_id)::uuid)
     ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen;
 
 -- name: LockUsableCoupon :one
 -- 申込に使うクーポン1枚。指定があればその1枚（本人の・未使用・期限内のときだけ）、なければ期限の早いもの。
 SELECT * FROM coaching_coupons
-WHERE owner_id = sqlc.arg(owner_id)::uuid AND status = 'unused' AND expires_at > now()
+WHERE coaching_coupons.owner_id = sqlc.arg(owner_id)::uuid AND status = 'unused' AND expires_at > now()
   AND (sqlc.narg(coupon_id)::uuid IS NULL OR id = sqlc.narg(coupon_id)::uuid)
 ORDER BY expires_at, granted_at, id
 LIMIT 1 FOR UPDATE;

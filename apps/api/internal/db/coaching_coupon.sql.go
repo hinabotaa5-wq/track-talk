@@ -30,10 +30,10 @@ func (q *Queries) CancelCouponReward(ctx context.Context, couponID *uuid.UUID) e
 const couponBalance = `-- name: CouponBalance :one
 
 SELECT count(*)::bigint AS available, COALESCE(min(expires_at), now())::timestamptz AS next_expires_at,
-    COALESCE((SELECT amount_yen FROM coaching_coupons
-              WHERE owner_id = $1 AND status = 'unused' AND expires_at > now()
+    COALESCE((SELECT amount_yen FROM coaching_coupons AS next_coupon
+              WHERE next_coupon.owner_id = $1 AND status = 'unused' AND expires_at > now()
               ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
-FROM coaching_coupons WHERE owner_id = $1 AND status = 'unused' AND expires_at > now()
+FROM coaching_coupons WHERE coaching_coupons.owner_id = $1 AND status = 'unused' AND expires_at > now()
 `
 
 type CouponBalanceRow struct {
@@ -193,7 +193,7 @@ func (q *Queries) LockCoupon(ctx context.Context, id uuid.UUID) (CoachingCoupon,
 
 const lockUsableCoupon = `-- name: LockUsableCoupon :one
 SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at FROM coaching_coupons
-WHERE owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
+WHERE coaching_coupons.owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
   AND ($2::uuid IS NULL OR id = $2::uuid)
 ORDER BY expires_at, granted_at, id
 LIMIT 1 FOR UPDATE
@@ -272,18 +272,9 @@ func (q *Queries) ReserveCoupon(ctx context.Context, arg ReserveCouponParams) er
 	return err
 }
 
-const useCoupon = `-- name: UseCoupon :exec
-UPDATE coaching_coupons SET status = 'used', used_at = now() WHERE id = $1 AND status = 'reserved'
-`
-
-func (q *Queries) UseCoupon(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, useCoupon, id)
-	return err
-}
-
 const usableCouponAmount = `-- name: UsableCouponAmount :one
 SELECT COALESCE((SELECT amount_yen FROM coaching_coupons
-    WHERE owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
+    WHERE coaching_coupons.owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
       AND ($2::uuid IS NULL OR id = $2::uuid)
     ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
 `
@@ -300,4 +291,13 @@ func (q *Queries) UsableCouponAmount(ctx context.Context, arg UsableCouponAmount
 	var amount_yen int32
 	err := row.Scan(&amount_yen)
 	return amount_yen, err
+}
+
+const useCoupon = `-- name: UseCoupon :exec
+UPDATE coaching_coupons SET status = 'used', used_at = now() WHERE id = $1 AND status = 'reserved'
+`
+
+func (q *Queries) UseCoupon(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, useCoupon, id)
+	return err
 }

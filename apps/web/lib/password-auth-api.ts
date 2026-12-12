@@ -41,8 +41,18 @@ export function signupWithPassword(input: {
   captcha_token?: string;
   code_challenge: string;
   data: Record<string, unknown>;
+  country: "JP" | "US";
+  state?: string;
+  age_proof?: string;
 }) {
   return apiFetch<SignupResponse>("/v1/auth/signup", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function assessRegistrationAge(state: string, dateOfBirth: FormDataEntryValue | null) {
+  return apiFetch<{ age_proof: string }>("/v1/age-assessments", {
+    method: "POST",
+    body: JSON.stringify({ country: "US", state, date_of_birth: dateOfBirth }),
+  });
 }
 
 export function updatePassword(token: string, password: string, currentPassword?: string) {

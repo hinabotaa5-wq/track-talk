@@ -67,6 +67,23 @@ func (q *Queries) MarkResidenceReassessmentPending(ctx context.Context, userID u
 	return result.RowsAffected(), nil
 }
 
+const recordRegistrationResidence = `-- name: RecordRegistrationResidence :exec
+INSERT INTO profile_residences (user_id, country, state)
+VALUES ($1::uuid, $2::text, $3::text)
+ON CONFLICT (user_id) DO NOTHING
+`
+
+type RecordRegistrationResidenceParams struct {
+	UserID  uuid.UUID `json:"user_id"`
+	Country string    `json:"country"`
+	State   *string   `json:"state"`
+}
+
+func (q *Queries) RecordRegistrationResidence(ctx context.Context, arg RecordRegistrationResidenceParams) error {
+	_, err := q.db.Exec(ctx, recordRegistrationResidence, arg.UserID, arg.Country, arg.State)
+	return err
+}
+
 const upsertProfileResidence = `-- name: UpsertProfileResidence :one
 INSERT INTO profile_residences (user_id, country, state, reassessment_pending, declared_at, updated_at)
 VALUES ($1::uuid, $2::text, $3::text, false, now(), now())

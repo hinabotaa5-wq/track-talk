@@ -3485,6 +3485,8 @@ export const en: Readonly<Record<string, string>> = {
   "プライバシーについて": "About privacy",
   // 年齢判定（CM-04 #1685）のAPIエラー文。
   "生年月日を入力してください": "Please enter your date of birth",
+  "この居住地からは登録できません": "Registration is unavailable in your place of residence.",
+  "年齢確認をもう一度行ってください": "Verify your age again.",
   "しばらくしてからもう一度お試しください": "Please wait a while and try again",
   "ご利用いただけません": "This service is not available to you",
   // 米国向けメール文面（US-06 #1700）。us-copy.ts の日英ペアと同文。

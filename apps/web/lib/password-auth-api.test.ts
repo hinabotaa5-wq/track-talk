@@ -46,7 +46,7 @@ it("uses the signup API and distinguishes password change from recovery", async 
     .mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", upstream);
-  const signup = { email: "runner@example.test", password: "test-password", code_challenge: "test-challenge", data: {} };
+  const signup = { country: "JP" as const, email: "runner@example.test", password: "test-password", code_challenge: "test-challenge", data: {} };
   await expect(signupWithPassword(signup)).resolves.toEqual({ status: "accepted" });
   await updatePassword("test-access", "test-new-password", "test-current-password");
   await updatePassword("test-recovery-access", "test-new-password");

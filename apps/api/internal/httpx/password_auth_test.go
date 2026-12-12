@@ -79,13 +79,17 @@ func TestSignupPasswordGate(t *testing.T) {
 		check, status    int
 		lookup           bool
 	}{
-		{"pwned", `{"email":"runner@example.test","password":"password"}`, "password_pwned", 1, 422, true},
-		{"unavailable", `{"email":"runner@example.test","password":"password"}`, "pwned_check_unavailable", -1, 503, true},
-		{"short", `{"email":"runner@example.test","password":"1234567"}`, "validation_error", 0, 422, false},
-		{"email", `{"email":"broken","password":"password"}`, "validation_error", 0, 422, false},
-		{"metadata", `{"email":"runner@example.test","password":"password","data":{"other":"value"}}`, "validation_error", 0, 422, false},
-		{"outdated", `{"email":"runner@example.test","password":"password","data":{"document_consent_versions":{"terms":"old"}}}`, "validation_error", 0, 422, false},
-		{"redirect", `{"email":"runner@example.test","password":"password","email_redirect_to":"https://elsewhere.example.test"}`, "validation_error", 0, 422, false},
+		{"pwned", `{"country":"JP","email":"runner@example.test","password":"password"}`, "password_pwned", 1, 422, true},
+		{"unavailable", `{"country":"JP","email":"runner@example.test","password":"password"}`, "pwned_check_unavailable", -1, 503, true},
+		{"short", `{"country":"JP","email":"runner@example.test","password":"1234567"}`, "validation_error", 0, 422, false},
+		{"email", `{"country":"JP","email":"broken","password":"password"}`, "validation_error", 0, 422, false},
+		{"metadata", `{"country":"JP","email":"runner@example.test","password":"password","data":{"other":"value"}}`, "validation_error", 0, 422, false},
+		{"outdated", `{"country":"JP","email":"runner@example.test","password":"password","data":{"document_consent_versions":{"terms":"old"}}}`, "validation_error", 0, 422, false},
+		{"redirect", `{"country":"JP","email":"runner@example.test","password":"password","email_redirect_to":"https://elsewhere.example.test"}`, "validation_error", 0, 422, false},
+		{"other country", `{"country":"CA","email":"runner@example.test","password":"password"}`, "residence_not_supported", 0, 422, false},
+		{"US territory", `{"country":"US","state":"PR","email":"runner@example.test","password":"password"}`, "residence_not_supported", 0, 422, false},
+		{"US missing state", `{"country":"US","email":"runner@example.test","password":"password"}`, "residence_not_supported", 0, 422, false},
+		{"US missing age proof", `{"country":"US","state":"CA","email":"runner@example.test","password":"password"}`, "age_assessment_required", 0, 422, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := passwordTestServer()
@@ -112,6 +116,7 @@ func TestSignupRelayAndSanitization(t *testing.T) {
 			var proof string
 			challenge := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 			request := map[string]any{
+				"country":        "JP",
 				"email":          " Runner@Example.Test ",
 				"password":       "password",
 				"code_challenge": challenge,
@@ -133,8 +138,10 @@ func TestSignupRelayAndSanitization(t *testing.T) {
 					t.Fatal(err)
 				}
 				proof, _ = params.Data[auth.SignupProofMetadataKey].(string)
-				_, _, valid := auth.VerifySignupProof(testProofSecret, "runner@example.test", proof, time.Now())
-				if params.Email != "runner@example.test" || params.Password != "password" || len(params.Data) != 3 || !valid ||
+				const scope = "v2.JP..0"
+				signature, declared := strings.CutPrefix(proof, scope+".")
+				_, _, valid := auth.VerifySignupProof(testProofSecret, "runner@example.test\x00"+scope, signature, time.Now())
+				if params.Email != "runner@example.test" || params.Password != "password" || len(params.Data) != 3 || !declared || !valid ||
 					params.CodeChallenge != challenge || params.CodeChallengeMethod != "s256" {
 					t.Fatal("incorrect signup params")
 				}
@@ -188,7 +195,12 @@ func signPasswordTestHook(r *http.Request, body string) {
 }
 
 func passwordTestHook(handler http.Handler, provider, proof string, signed bool) int {
+	return passwordTestHookForUser(handler, uuid.New(), provider, proof, signed)
+}
+
+func passwordTestHookForUser(handler http.Handler, userID uuid.UUID, provider, proof string, signed bool) int {
 	body, _ := json.Marshal(map[string]any{"user": map[string]any{
+		"id":            userID,
 		"email":         " Runner@Example.TEST ",
 		"app_metadata":  map[string]string{"provider": provider},
 		"user_metadata": map[string]string{auth.SignupProofMetadataKey: proof},

@@ -12,6 +12,38 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimRegistrationAgeAssessment = `-- name: ClaimRegistrationAgeAssessment :execrows
+UPDATE age_assessments
+SET user_id = $1::uuid
+WHERE id = $2::bigint AND user_id IS NULL
+  AND declared_country = 'US' AND declared_state = $3::text
+  AND result = 'adult' AND terms_version = $4::text
+  AND assessed_at > $5::timestamptz
+`
+
+type ClaimRegistrationAgeAssessmentParams struct {
+	UserID       uuid.UUID `json:"user_id"`
+	ID           int64     `json:"id"`
+	State        string    `json:"state"`
+	TermsVersion string    `json:"terms_version"`
+	Since        time.Time `json:"since"`
+}
+
+// The signup hook attaches a recent adult decision to exactly one newly created user.
+func (q *Queries) ClaimRegistrationAgeAssessment(ctx context.Context, arg ClaimRegistrationAgeAssessmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimRegistrationAgeAssessment,
+		arg.UserID,
+		arg.ID,
+		arg.State,
+		arg.TermsVersion,
+		arg.Since,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countRecentUnderageAssessments = `-- name: CountRecentUnderageAssessments :one
 SELECT count(*) FROM age_assessments
 WHERE identifier_hash = $1::text
@@ -37,6 +69,7 @@ WHERE identifier_hash IS NOT NULL
   AND assessed_at <= $1::timestamptz
 `
 
+// 再入力制限の識別子ハッシュは24時間で消す。判定記録自体（申告州・結果・日時）は残す。
 func (q *Queries) DeleteExpiredAgeAssessmentIdentifiers(ctx context.Context, cutoff time.Time) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredAgeAssessmentIdentifiers, cutoff)
 	if err != nil {
@@ -74,11 +107,12 @@ func (q *Queries) LatestConsentLog(ctx context.Context, arg LatestConsentLogPara
 	return i, err
 }
 
-const recordAgeAssessment = `-- name: RecordAgeAssessment :exec
+const recordAgeAssessment = `-- name: RecordAgeAssessment :one
 INSERT INTO age_assessments (user_id, declared_country, declared_state, threshold_age, result, method, terms_version, identifier_hash)
 VALUES ($1::uuid, $2::text, $3::text,
         $4::integer, $5::text, $6::text,
         $7::text, $8::text)
+RETURNING id
 `
 
 type RecordAgeAssessmentParams struct {
@@ -92,8 +126,9 @@ type RecordAgeAssessmentParams struct {
 	IdentifierHash  *string    `json:"identifier_hash"`
 }
 
-func (q *Queries) RecordAgeAssessment(ctx context.Context, arg RecordAgeAssessmentParams) error {
-	_, err := q.db.Exec(ctx, recordAgeAssessment,
+// 生年月日の実値は受け取らない。申告国・州、基準、判定結果、方法、規約版だけを残す。
+func (q *Queries) RecordAgeAssessment(ctx context.Context, arg RecordAgeAssessmentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, recordAgeAssessment,
 		arg.UserID,
 		arg.DeclaredCountry,
 		arg.DeclaredState,
@@ -103,7 +138,9 @@ func (q *Queries) RecordAgeAssessment(ctx context.Context, arg RecordAgeAssessme
 		arg.TermsVersion,
 		arg.IdentifierHash,
 	)
-	return err
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const recordConsentLog = `-- name: RecordConsentLog :exec
