@@ -401,7 +401,7 @@ func coachPriceAuditState(a db.CoachPriceApplication) map[string]any {
 	return map[string]any{"status": a.Status, "plan": a.Plan, "price_yen": a.PriceYen}
 }
 
-// adminRejectCoachPrice は、承認待ちの申請を却下する（本体 #1551）。理由は任意（空なら理由なし）。
+// adminRejectCoachPrice は、承認待ちの申請を却下する（本体 #1551）。理由は必須（本体 #1650。空・空白のみは 400）。
 // 承認と同じく、コーチ単位のロックを取ってから pending の行だけを rejected にする。
 // 有効価格・受付状態・切り替え待ちの承認済み申請には触れない。
 func (s *Server) adminRejectCoachPrice(w http.ResponseWriter, r *http.Request) {
@@ -423,6 +423,10 @@ func (s *Server) adminRejectCoachPrice(w http.ResponseWriter, r *http.Request) {
 		if v := strings.TrimSpace(*req.Reason); v != "" {
 			reason = &v
 		}
+	}
+	if reason == nil {
+		Error(w, http.StatusBadRequest, "validation_error", "却下理由を入力してください")
+		return
 	}
 	if reason != nil && utf8.RuneCountInString(*reason) > coachPriceRejectionReasonMax {
 		Error(w, http.StatusBadRequest, "validation_error", "却下理由は500文字以内で入力してください")

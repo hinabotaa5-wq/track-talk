@@ -104,7 +104,7 @@ it("却下するを押すと理由欄と確定・やめるが出て、やめる�
   await act(async () => buttonByText(li, "却下する")!.click());
   const textarea = li.querySelector("textarea")!;
   expect(textarea.maxLength).toBe(500);
-  expect(textarea.placeholder).toBe("却下理由（任意・コーチに表示されます）");
+  expect(textarea.placeholder).toBe("却下理由（必須・コーチに表示されます）");
   expect(buttonByText(li, "承認する")).toBeUndefined();
   api.mockClear();
   await act(async () => buttonByText(li, "やめる")!.click());
@@ -140,6 +140,7 @@ it("却下の送信中は承認・却下のボタンを押せず、二重に送�
   await render();
   const [first, second] = [...container.querySelectorAll("li")];
   await act(async () => buttonByText(first, "却下する")!.click());
+  await typeReason(first.querySelector("textarea")!, "理由");
   let fail!: (e: Error) => void;
   const inflight = new Promise((_, rej) => { fail = rej; });
   api.mockImplementation((path: string) => (path.includes("/reject") ? inflight : Promise.resolve({ applications: [] })));
@@ -163,4 +164,19 @@ it("理由なしの却下の行は理由を出さない（本体 #1551 T10）", 
   expect(row.textContent).toContain("却下");
   expect(row.textContent).not.toContain("理由：");
   expect(row.querySelector("button")).toBeNull();
+});
+
+// 本体 #1650 T6：理由が空・空白のみでは却下を確定できない。
+it("#1650 T6: 理由未入力では却下を確定できず、入力すると押せる", async () => {
+  api.mockImplementation(respond([application("コーチ甲")]));
+  await render();
+  const li = container.querySelector("li")!;
+  await act(async () => buttonByText(li, "却下する")!.click());
+  const confirm = buttonByText(li, "却下を確定する")!;
+  expect(confirm.disabled).toBe(true);
+  await typeReason(li.querySelector("textarea")!, "   ");
+  expect(buttonByText(li, "却下を確定する")!.disabled).toBe(true);
+  await typeReason(li.querySelector("textarea")!, "表示内容と整合しません");
+  expect(buttonByText(li, "却下を確定する")!.disabled).toBe(false);
+  expect(api.mock.calls.some(([path]) => String(path).includes("/reject"))).toBe(false);
 });

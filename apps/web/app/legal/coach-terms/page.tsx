@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-11b";
+export const coachTermsVersion = "2026-12-12";
 
 export default function CoachTermsPage() {
   return (
@@ -73,11 +73,15 @@ export default function CoachTermsPage() {
       </Rule>
 
       <Rule title="8. No exclusivity">
-        <p>The Coach may continue all of their own coaching and other work without restriction. The Coach may decline any individual request, and declining a request does not affect the Coach&apos;s standing or future requests. Nothing in these Terms restricts the Coach from coaching athletes or clients outside TrackTalk.</p>
+        <p>The Coach may continue all of their own coaching and other work without restriction. The Coach may decline any individual request, and declining a request does not affect the Coach&apos;s standing or future requests. Declining requests, pausing availability, or the content of a fee proposal does not affect the Coach&apos;s featured listing, listing order, or continuation of the engagement. Nothing in these Terms restricts the Coach from coaching athletes or clients outside TrackTalk.</p>
       </Rule>
 
       <Rule title="9. Term and ending">
-        <p>Either side may end this engagement at any time, with effect for future work orders. An engagement already confirmed in a work order — for a premium package, a package already ordered; for a single review, a review already ordered — is completed and paid as above, unless the work order states otherwise.</p>
+        <p>The Coach may end this engagement at any time, with effect for future work orders. TrackTalk may suspend the Coach&apos;s activity or end this engagement only on one of the following grounds: falsifying career history, records, or qualifications; using another person&apos;s photo or account without permission; using athlete videos or personal data outside the permitted purpose, storing them outside the app, or disclosing them to a third party; soliciting direct transactions with people met through TrackTalk or exchanging private contact details; insults, discrimination, threats, or harassment; breaching these Terms in a way that concerns the safety of minors; unauthorised access or interference with the system; or any other material breach of these Terms or violation of law. Declining individual requests, pausing availability, or the content of a fee proposal is not a ground for suspension or ending.</p>
+        <p>Where it is urgently necessary to protect athletes or minors, prevent a leak of personal data, or stop continuing misuse, TrackTalk may suspend the Coach&apos;s activity without prior notice. Even then, TrackTalk will promptly notify the Coach of the reason after the suspension, and the Coach may object within 14 days of that notice. TrackTalk will review the matter again and notify the Coach of the outcome; if TrackTalk finds there was no ground for the suspension, it will lift the suspension. In non-urgent cases, TrackTalk will notify the Coach of the reason in advance and allow a 7-day period for the Coach to respond before deciding on suspension or ending, and will not suspend or end during that period.</p>
+        <p>Approved coaches are in principle shown on the featured page, provided their profile (name, events, records, achievements and coaching experience, photo, and SNS or similar links) is complete and they meet the conditions for public listing (such as identity verification and payment account registration). The listing order follows the order of approval in principle, and TrackTalk may adjust it for balance across events or for presentation. The number of declined requests, acceptance rate, and response rate are not used to decide listing or listing order. TrackTalk will in principle notify the Coach of the reason in advance before removing the Coach from the featured page; where removal follows an incomplete profile, a suspension, or the end of registration, notice afterwards is sufficient.</p>
+        <p>TrackTalk will decide whether to confirm or decline a fee proposed by the Coach within 7 days of receiving the proposal, and will notify the Coach of the reason if it declines. TrackTalk will decline only where, for example, the fee is below the minimum, is inconsistent with what is displayed, or raises an issue under applicable law or a payment provider&apos;s review. A declined proposal does not disadvantage the Coach, and the Coach may propose a fee again.</p>
+        <p>An engagement already confirmed in a work order — for a premium package, a package already ordered; for a single review, a review already ordered — is completed and paid as above, unless the work order states otherwise.</p>
       </Rule>
 
       <Rule title="10. Work orders and written delivery">
