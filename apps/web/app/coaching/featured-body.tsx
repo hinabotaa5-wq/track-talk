@@ -7,7 +7,10 @@ import { PageLoading } from "@/components/page-loading";
 import { loadFeaturedCoachIDs } from "@/lib/featured-coaches";
 import { L } from "@/lib/i18n";
 
-const FeaturedCoachView = dynamic(() => import("./featured-coach-view").then((m) => m.FeaturedCoachView));
+// 表示側の読み込み中もストップウォッチを続ける。空にすると、下の FAQ が画面の先頭に出る。
+const FeaturedCoachView = dynamic(() => import("./featured-coach-view").then((m) => m.FeaturedCoachView), {
+  loading: () => <PageLoading screen label={L("読み込み中...")} />,
+});
 
 // 特集コーチの並びを API から実行時に解決する（本体 #1193）。
 // 解決中は読み込み表示、特集が0人なら準備中表示を出す。

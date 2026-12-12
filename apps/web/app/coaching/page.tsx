@@ -3,11 +3,16 @@ import { CoachingGate } from "@/components/coaching-gate";
 import { coachingEnabled } from "@/lib/features";
 import dynamic from "next/dynamic";
 import { JsonLd } from "@/components/json-ld";
+import { PageLoading } from "@/components/page-loading";
 import { siteUrl } from "@/lib/site";
 import { CoachingFaq, coachingFaqItems } from "./coaching-faq";
 
 // 特集コーチの解決は featured-body.tsx が実行時に行う（本体 #1193）。
-const CoachingBody = dynamic(() => import("./featured-body"));
+// 読み込み中もストップウォッチを出し、下の FAQ が画面の先頭に出ないようにする
+// （FAQ は本体の外にあるため、本体が空の間は先頭に描かれてしまう。globals.css 参照）。
+const CoachingBody = dynamic(() => import("./featured-body"), {
+  loading: () => <PageLoading screen />,
+});
 
 const coachingDescription = "トラックトーク（TrackTalk）の陸上フォーム診断。走りの動画を1本送ると、コーチが動画添削で良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。"; // i18n-data
 

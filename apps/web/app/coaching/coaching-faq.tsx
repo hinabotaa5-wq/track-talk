@@ -30,7 +30,8 @@ export const coachingFaqItems = [
 
 export function CoachingFaq() {
   return (
-    <section aria-labelledby="coaching-faq" className="mx-auto max-w-md space-y-6 pb-32">
+    // data-coaching-faq は、本体の読み込み中にこの節を隠すための印（globals.css）。
+    <section aria-labelledby="coaching-faq" data-coaching-faq="" className="mx-auto max-w-md space-y-6 pb-32">
       <h2 id="coaching-faq" className="text-xl font-bold"><CoachingFaqText text="よくある質問" /></h2>
       {coachingFaqItems.map(({ question, answer }) => (
         <div key={question} className="space-y-2">
