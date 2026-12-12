@@ -16,11 +16,11 @@ export function healthInfoNotice(): string {
 }
 
 export function medicalDisclaimer(): string {
-  return L("フォーム診断は走りのフォームと技術に関するもので、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。");
+  return L("医療上の診断ではありません。");
 }
 
 export function noAutoRenewalNotice(): string {
-  return L("この申込みは1回分です。自動更新や定期課金はありません。");
+  return L("1回分の申込みです。自動更新はありません。");
 }
 
 export function ageRequirementNotice(): string {
