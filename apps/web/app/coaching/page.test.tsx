@@ -190,6 +190,17 @@ it("特集の取得中は読み込み表示だけを出す", async () => {
   expect(container.querySelector("h1, #featured-about")).toBeNull();
   expect(container.querySelector(coachListElements)).toBeNull();
   expect(apiFetch).toHaveBeenCalledTimes(1);
+  // FAQ は本体の外にあるため、読み込み表示と並んで描かれる。画面の先頭に出ないよう、
+  // 読み込み表示が出ている間は globals.css の規則で隠す印が付いていること。
+  expect(container.querySelector(".page-loading-screen")).not.toBeNull();
+  expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
+});
+
+it("本体の読み込み中は FAQ を隠す規則が globals.css にある", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  expect(css).toMatch(/body:has\(\.page-loading-screen\) \[data-coaching-faq\]\s*\{\s*visibility: hidden;/);
 });
 
 it("特集コーチが複数なら、並び順に取得してプロフィールを横スライドにする（本体 #1063）", async () => {
@@ -249,6 +260,6 @@ it.each([true, false])("FAQ と Service・FAQPage は coachingEnabled=%s に追�
   expect(graph[0]).not.toHaveProperty("price");
   expect(graph[0]).not.toHaveProperty("offers");
   expect(graph[1].mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text])).toEqual(
-    [...faq!.querySelectorAll("h3")].map((heading) => [heading.textContent, heading.nextElementSibling?.textContent]),
+    [...faq!.querySelectorAll("details")].map((item) => [item.querySelector("summary h3")?.textContent, item.querySelector("p")?.textContent]),
   );
 });

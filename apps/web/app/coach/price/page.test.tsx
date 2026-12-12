@@ -296,7 +296,7 @@ it("通貨セレクタの初期値はコーチの国コードから決まり、�
   await act(async () => root.render(<CoachPricePage />));
   expect(currencySelect("スタンダード").value).toBe("USD");
   expect(currencySelect("プレミアム").value).toBe("USD");
-  expect([...currencySelect("スタンダード").options].map((o) => o.textContent)).toEqual(["円（JPY）", "ドル（USD）", "ポンド（GBP）", "カナダドル（CAD）", "オーストラリアドル（AUD）"]);
+  expect([...currencySelect("スタンダード").options].map((o) => o.textContent)).toEqual(["円（JPY）", "ドル（USD）", "ポンド（GBP）"]);
   expect(section("スタンダード").textContent).toContain("新しい価格を申請する（ドル）");
   expect(section("スタンダード").querySelector("input")!.getAttribute("inputmode")).toBe("decimal");
   expect(coachMeFetch).toHaveBeenCalledTimes(1);
@@ -321,19 +321,16 @@ it("国コードが JP なら JPY、取得失敗・application なしでも JPY�
   expect(currencySelect("スタンダード").value).toBe("JPY");
 });
 
-it("USD で 20 と入れると ≒ 3,200円 とレート注記が出て、price_yen 3200 で送る（項目7）", async () => {
-  coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
-  apiFetch.mockResolvedValueOnce(prices());
-  await act(async () => root.render(<CoachPricePage />));
-  const preview = () => section("スタンダード").querySelector('[data-testid="price-preview-standard"]')!;
-  expect(preview().textContent).toBe("換算レート ¥160 = $1（固定）");
-  await typeInto(section("スタンダード").querySelector("input")!, "20");
-  expect(preview().textContent).toContain("≒ 3,200円");
-  expect(preview().textContent).toContain("換算レート ¥160 = $1（固定）");
-  apiFetch.mockResolvedValueOnce(prices({ standard: { pending: application("standard", 3200, "pending") } }));
-  await submit(section("スタンダード").querySelector("form")!);
-  expect(apiFetch).toHaveBeenLastCalledWith("/v1/coach/me/prices/standard", { method: "PUT", token: "token", body: JSON.stringify({ price_yen: 3200 }) });
-  expect(section("スタンダード").textContent).toContain("承認待ち3,200円");
+it("USDの基準額を換算せず保存し、承認待ちも基準通貨で表示する", async () => {
+ coachMeFetch.mockResolvedValue({ application:{country_code:"US"} });
+ apiFetch.mockResolvedValueOnce(prices());
+ await act(async()=>root.render(<CoachPricePage/>));
+ await typeInto(section("スタンダード").querySelector("input")!,"20.01");
+ apiFetch.mockResolvedValueOnce(prices({standard:{pending:{...application("standard",3200,"pending"),base_price:{currency:"USD",amount_minor:2001}}}}));
+ await submit(section("スタンダード").querySelector("form")!);
+ expect(apiFetch).toHaveBeenLastCalledWith("/v1/coach/me/prices/standard",{method:"PUT",token:"token",body:JSON.stringify({base_currency:"USD",base_amount:"20.01"})});
+ expect(section("スタンダード").textContent).toContain("承認待ち$20.01");
+ expect(container.textContent).not.toContain("固定");
 });
 
 it("JPY ではプレビューもレート注記も出ず、入力した円額をそのまま送る（項目8）", async () => {
@@ -347,14 +344,13 @@ it("JPY ではプレビューもレート注記も出ず、入力した円額を
   expect(apiFetch).toHaveBeenLastCalledWith("/v1/coach/me/prices/standard", { method: "PUT", token: "token", body: JSON.stringify({ price_yen: 1500 }) });
 });
 
-it("換算後 500円未満（USD 3.12）は送らずに止め、読めない値は「正しく入力」で止める（項目9）", async () => {
+it("基準額$5未満は送らず、過剰な小数桁を拒否する", async () => {
   coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
   apiFetch.mockResolvedValue(prices());
   await act(async () => root.render(<CoachPricePage />));
   await typeInto(section("スタンダード").querySelector("input")!, "3.12");
-  expect(section("スタンダード").textContent).toContain("≒ 499円");
   await submit(section("スタンダード").querySelector("form")!);
-  expect(section("スタンダード").textContent).toContain("価格は500円以上で入力してください");
+  expect(section("スタンダード").textContent).toContain("価格は5ドルまたは5ポンド以上で入力してください");
   await typeInto(section("スタンダード").querySelector("input")!, "20.505");
   await submit(section("スタンダード").querySelector("form")!);
   expect(section("スタンダード").textContent).toContain("金額を正しく入力してください");
@@ -376,23 +372,16 @@ it("承認待ちの円額は、初期通貨が外貨なら入力欄に入れず�
   expect(section("スタンダード").querySelector("input")!.value).toBe("8400");
 });
 
-it("通貨を途中で切り替えると、入力はそのままでプレビューを再計算する（項目11）", async () => {
-  coachMeFetch.mockResolvedValue({ application: { country_code: "US" } });
-  apiFetch.mockResolvedValueOnce(prices());
-  await act(async () => root.render(<CoachPricePage />));
-  await typeInto(section("スタンダード").querySelector("input")!, "50");
-  expect(section("スタンダード").textContent).toContain("≒ 8,000円");
-  await choose(currencySelect("スタンダード"), "CAD");
-  expect(section("スタンダード").querySelector("input")!.value).toBe("50");
-  expect(section("スタンダード").textContent).toContain("≒ 5,750円");
-  expect(section("スタンダード").textContent).toContain("換算レート ¥115 = C$1（固定）");
-  await choose(currencySelect("スタンダード"), "AUD");
-  expect(section("スタンダード").textContent).toContain("≒ 5,250円");
-  await choose(currencySelect("スタンダード"), "JPY");
-  expect(section("スタンダード").textContent).not.toContain("≒");
-  expect(section("スタンダード").textContent).not.toContain("換算レート");
-  // プレミアムの通貨は独立（スタンダードの切り替えに引きずられない）。
-  expect(currencySelect("プレミアム").value).toBe("USD");
+it("通貨の切り替えは入力額を換算せず、プレミアムの通貨を変えない", async () => {
+ coachMeFetch.mockResolvedValue({application:{country_code:"US"}});
+ apiFetch.mockResolvedValue(prices());
+ await act(async()=>root.render(<CoachPricePage/>));
+ await typeInto(section("スタンダード").querySelector("input")!,"25");
+ await choose(currencySelect("スタンダード"),"GBP");
+ expect(section("スタンダード").querySelector("input")!.value).toBe("25");
+ await submit(section("スタンダード").querySelector("form")!);
+ expect(apiFetch).toHaveBeenLastCalledWith("/v1/coach/me/prices/standard",{method:"PUT",token:"token",body:JSON.stringify({base_currency:"GBP",base_amount:"25.00"})});
+ expect(currencySelect("プレミアム").value).toBe("USD");
 });
 
 it("英語表示では通貨ラベル・レート注記も英語で出す（本体 #1251）", async () => {
@@ -402,7 +391,7 @@ it("英語表示では通貨ラベル・レート注記も英語で出す（本�
   apiFetch.mockResolvedValue(prices());
   await act(async () => root.render(<CoachPricePage />));
   expect(container.textContent).toContain("Request a new price (USD)");
-  expect(container.textContent).toContain("Conversion rate ¥160 = $1 (fixed)");
+  expect(container.textContent).toContain("Prices in other currencies use monthly exchange rates.");
   expect(container.textContent).toContain("US dollar (USD)");
   expect(container.textContent).not.toMatch(/換算レート|ドル/);
 });
