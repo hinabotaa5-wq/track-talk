@@ -19,10 +19,13 @@ const ConfirmContext = createContext<ConfirmFn | null>(null);
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState<ConfirmOptions | null>(null);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   const confirm = useCallback<ConfirmFn>((options) => {
     // 開いたままもう一度呼ばれたら、前の問いは「いいえ」で閉じる。
     resolver.current?.(false);
+    // autoFocus でフォーカスが移る前に、戻り先を覚える。
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setOpen(options);
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
@@ -35,13 +38,36 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     setOpen(null);
   }, []);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
+    // 開く前のフォーカスを覚え、閉じたら戻す。Tab はダイアログの中だけを回す
+    // （キーボードだけで取消・購入の確認を完了できるようにする。WCAG 2.2 AA 2.1.2・2.4.3）。
+    const previous = returnFocus.current;
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") answer(false);
+      if (event.key === "Escape") {
+        answer(false);
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>("button:not([disabled])");
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
   }, [open, answer]);
 
   const value = useMemo(() => confirm, [confirm]);
@@ -58,6 +84,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           }}
         >
           <div
+            ref={dialogRef}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="confirm-dialog-title"

@@ -811,6 +811,22 @@ it("「依頼の一覧へ」は枠付きのボタン形で、行き先と文言�
   }
 });
 
+// CM-13：状態・期限をテキストで出し、取消・返金・苦情・プライバシーの導線を常に出す。
+it("状態と返却期限をテキストで出し、サポート導線を出す", async () => {
+  const { container, root } = await renderWith({ response: null, extra: { status: "in_review", due_at: new Date(Date.now() + 3600000).toISOString(), started_at: new Date().toISOString() } });
+  try {
+    expect(container.textContent).toContain("状態: 添削中");
+    expect(container.textContent).toContain("返却期限:");
+    expect(container.textContent).toContain("コーチが対応を始めたため、この画面からはキャンセルできません。");
+    const nav = container.querySelector('nav[aria-label="取消・返金・品質・苦情について"]')!;
+    expect(nav).not.toBeNull();
+    const hrefs = [...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/me/contact", "/privacy"]);
+  } finally {
+    await teardown(root, container);
+  }
+});
+
 // 本体 #916 B1・B2: 選手（ja）には、海外コーチの差し戻しの質問が日本語メイン＋英語原文の併記で出る。自分の相談文は英訳があっても原文だけ。
 it("B1: 差し戻しの質問の和訳を主に英語の原文を併記し、自分の相談文は原文だけ", async () => {
   const info = { body: "Which part of the race should I look at?", reason: "scene", requested_at: new Date().toISOString(), from_status: "in_review", resubmit_by: new Date(Date.now() + 3600000).toISOString(), original_question: null, video_replaced: false, resubmitted_at: null };

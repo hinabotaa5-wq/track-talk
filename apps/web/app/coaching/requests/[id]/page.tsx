@@ -23,7 +23,7 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { reviewPriceYen } from "@/lib/review-pricing";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
-import { availableReviewPayMethods, helpfulLabels, reviewQuestionText, reviewVideosPurgedNote } from "@/lib/review";
+import { availableReviewPayMethods, helpfulLabels, reviewQuestionText, reviewStatusLabels, reviewVideosPurgedNote } from "@/lib/review";
 import type { HelpfulAnswer, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -304,13 +304,21 @@ function ReviewRequestView() {
             <h1 className="text-2xl font-bold">{L("スタンダード")}</h1>
           )}
           <p className="text-sm text-slate-300">{L("送った日時 {v0}", { v0: formatDateTime(request.created_at) })}</p>
+          {/* 状態と期限は色に頼らずテキストで出す（CM-13、WCAG 2.2 AA 1.4.1）。 */}
+          <p className="text-sm font-semibold text-slate-100">{L("状態: {v0}", { v0: request.canceled_at ? L("依頼をキャンセルしました") : request.withdrawal ? L("コーチの都合で終了しました") : reviewStatusLabels[request.status] })}</p>
           {request.status === "in_review" ? (
             <p className="text-sm text-slate-300">{L("返却期限: {v0}", { v0: formatDateTime(request.due_at) })}</p>
+          ) : null}
+          {request.status === "needs_info" && request.info_request ? (
+            <p className="text-sm text-slate-300">{L("再提出期限: {v0}", { v0: formatDateTime(request.info_request.resubmit_by) })}</p>
           ) : null}
         </div>
       </div>
 
       {canCancel ? <Button type="button" variant="secondary" disabled={canceling} onClick={() => void cancelReview()}>{L("依頼をキャンセルする")}</Button> : null}
+      {active && request.started_at ? (
+        <p className="text-sm text-slate-300">{L("コーチが対応を始めたため、この画面からはキャンセルできません。")}</p>
+      ) : null}
       {cancelError ? <p role="alert" className="text-sm text-red-400">{cancelError}</p> : null}
       {request.requested_coach_id && !(request.response && request.coach) && request.status === "expired" ? <Link href="/coaching/new" className="inline-block text-sm text-blue-300 underline">{L("別のコーチを選んで申し込む")}</Link> : null}
 
@@ -381,6 +389,15 @@ function ReviewRequestView() {
       ) : null}
 
       {request.status === "returned" ? <CompletedNextSteps coachID={request.coach?.id ?? null} /> : null}
+
+      {/* 取消・返金・品質・苦情・プライバシーの導線は、購入導線と同程度に見つけやすくする（CM-13）。 */}
+      <nav aria-label={L("取消・返金・品質・苦情について")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4">
+        <h2 className="text-sm font-semibold text-slate-300">{L("取消・返金・品質・苦情について")}</h2>
+        <div className="flex flex-col gap-2">
+          <Link href="/me/contact" className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("取消・返金・苦情はお問い合わせください")}</Link>
+          <Link href="/privacy" className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("プライバシーについて")}</Link>
+        </div>
+      </nav>
 
       <Link href="/me/coaching/requests" className="block min-h-11 w-full rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-center text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("依頼の一覧へ")}</Link>
     </div>

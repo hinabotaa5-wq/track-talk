@@ -3450,4 +3450,12 @@ export const en: Readonly<Record<string, string>> = {
   "金額が大きすぎます": "The amount is too large.",
   "価格未確定のため、このコーチには申し込めません": "This coach's price is unconfirmed, so purchases are unavailable.",
   "この価格は{date}から適用されます。成立済みの注文の価格は変わりません。": "This price applies from {date}. Existing orders keep their confirmed price.",
+  // 最終画面アクセシビリティ（CM-13）。
+  "本文へ移動": "Skip to main content",
+  "状態: {v0}": "Status: {v0}",
+  "再提出期限: {v0}": "Resubmit by: {v0}",
+  "コーチが対応を始めたため、この画面からはキャンセルできません。": "The coach has started, so you can no longer cancel from this screen.",
+  "取消・返金・品質・苦情について": "About cancellations, refunds, quality, and complaints",
+  "取消・返金・苦情はお問い合わせください": "Contact us about cancellations, refunds, or complaints",
+  "プライバシーについて": "About privacy",
 };
