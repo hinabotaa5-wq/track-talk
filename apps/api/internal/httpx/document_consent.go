@@ -56,6 +56,7 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Versions map[string]string `json:"versions"`
+		Language string            `json:"language"`
 	}
 	if err := DecodeJSON(r, &body); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -67,11 +68,29 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if body.Language != "" && body.Language != "ja" && body.Language != "en" {
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
+	}
 	if err := s.q.RecordDocumentConsents(r.Context(), db.RecordDocumentConsentsParams{
 		UserID: p.ID, TermsVersion: termsDocumentVersion, GuidelinesVersion: guidelinesDocumentVersion, PrivacyVersion: privacyDocumentVersion,
 	}); err != nil {
 		MapDBError(w, err)
 		return
+	}
+	// 汎用同意ログ（CM-04）にも区別・版・言語・判定結果を残す。
+	for document, version := range currentDocumentVersions() {
+		params := db.RecordConsentLogParams{UserID: p.ID, Kind: document, Version: version}
+		if body.Language != "" {
+			language := body.Language
+			params.Language = &language
+		}
+		result := "consented"
+		params.JudgmentResult = &result
+		if err := s.q.RecordConsentLog(r.Context(), params); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
