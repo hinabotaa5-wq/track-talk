@@ -4,8 +4,8 @@
 export const en: Readonly<Record<string, string>> = {
   // 米国開放の画面文言（US-06）。
   "怪我や病歴など医療情報は書かないでください。フォームの相談に絞ってください。": "Please do not write medical information such as injuries or medical history. Keep your message focused on your running form.",
-  "フォーム診断は走りのフォームと技術に関するもので、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。": "Form diagnosis covers running form and technique; it is not a medical diagnosis. We do not handle consultations about injuries, pain, or illness.",
-  "この申込みは1回分です。自動更新や定期課金はありません。": "This is a one-time purchase. There is no automatic renewal or recurring charge.",
+  "医療上の診断ではありません。": "This is not a medical diagnosis.",
+  "1回分の申込みです。自動更新はありません。": "This is a one-time purchase. There is no automatic renewal.",
   "米国在住の方は、18歳以上（アラバマ州・ネブラスカ州は19歳以上、ミシシッピ州は21歳以上）の方のみ申し込めます。": "If you live in the United States, you must be at least 18 years old (19 in Alabama and Nebraska, 21 in Mississippi) to request a review.",
   "48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。再提出した場合は、再提出から48時間後が新しい返却期限です。": "The 48-hour period starts when your paid request appears in the coach's queue. If you resubmit, the new deadline is 48 hours after resubmission.",
   "コーチが対応を始める前はキャンセルでき、全額を返金します。期限までに回答が返らない場合やコーチが辞退した場合も全額を返金します。着手後の利用者都合によるキャンセルはできません。": "You can cancel before the coach starts work for a full refund. You also receive a full refund if no answer arrives by the deadline or the coach declines. Once work has started, you cannot cancel for your own reasons.",
