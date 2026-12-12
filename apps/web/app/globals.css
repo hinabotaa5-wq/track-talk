@@ -307,14 +307,6 @@ body {
   overscroll-behavior-y: none;
 }
 
-/* キーボード操作のフォーカス位置を、色の変化だけに頼らず輪郭で示す（WCAG 2.2 AA 2.4.7）。
-   入力欄は outline-none + 枠色の変化だけだったため、ここで全体に輪郭を戻す。
-   レイヤー外の指定なので Tailwind のユーティリティ（@layer utilities）より優先される。 */
-:focus-visible {
-  outline: 2px solid var(--tt-blue-400);
-  outline-offset: 2px;
-}
-
 /* 起動用JSが届かなかった場合もロゴで画面を隠し続けない。 */
 @keyframes startup-splash-release {
   to { opacity: 0; visibility: hidden; }
