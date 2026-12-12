@@ -636,10 +636,7 @@ body:has(a[data-screen-loader][data-boot-pending]) .screen-loader {
 }
 
 /* タブを開くあいだの読み込み表示(screen-loader.tsx)。ヘッダー(z-40)と下のバー(z-30)の下に敷き、中身だけを覆う。
-   すぐ開ける移動でちらつかないよう、0.2秒待ってからふわっと出す。
-   移動中は行き先が決まるまで前の画面が残るため、幕がうっすらだと前の画面（コーチ画面の FAQ など）が
-   行き先にかかわらず透けて見えてしまう。幕が出るのと同じ0.2秒の時点で中身（main）を隠し、
-   前の画面自体を見せない。0.2秒以内に開く移動ではどちらも出ない。 */
+   すぐ開ける移動でちらつかないよう、0.2秒待ってからふわっと出す。 */
 .screen-loader {
   position: fixed;
   inset: 0;
@@ -662,22 +659,13 @@ body:has(a[data-screen-loader][data-boot-pending]) .screen-loader {
     padding-bottom: 0;
   }
 }
-body:has(.screen-loader.flex) main,
-body:has(a[data-screen-loader][data-boot-pending]) main {
-  animation: screen-loader-hide-main 1ms linear 200ms both;
-}
-@keyframes screen-loader-hide-main {
-  to { visibility: hidden; }
-}
 /* ページ全体を読み込むあいだの表示(page-loading.tsx の screen)。タブ移動の表示と同じ位置、
-   ヘッダーと下のバーを除いた中身の真ん中に置く。背景を不透明にして、読み込み中の画面に
-   残っている中身（コーチ画面の FAQ のような、本体の外に描かれる節）を覆って見せない。 */
+   ヘッダーと下のバーを除いた中身の真ん中に置く。下の画面は覆わない。 */
 .page-loading-screen {
   position: fixed;
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  background-color: var(--background);
   padding-top: calc(3.8125rem + env(safe-area-inset-top));
   padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
 }
@@ -688,8 +676,7 @@ body:has(a[data-screen-loader][data-boot-pending]) main {
 }
 /* コーチ画面の FAQ は、実行時に解決する本体の外（下）に置く。本体の読み込み表示は
    固定配置で高さを持たないため、そのままだと FAQ が画面の先頭に一瞬出てしまう。
-   読み込み表示が出ている間だけ FAQ を隠し、本体が出てから本来の位置で見せる
-   （読み込み表示の不透明な背景と二重に防ぐ）。 */
+   読み込み表示が出ている間だけ FAQ を隠し、本体が出てから本来の位置で見せる。 */
 body:has(.page-loading-screen) [data-coaching-faq] {
   visibility: hidden;
 }

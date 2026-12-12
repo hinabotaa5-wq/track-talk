@@ -109,16 +109,6 @@ it("タブをタップすると画面に読み込み表示を出し、URL が変
   expect(container.querySelector('[role="status"]')).toBeNull();
 });
 
-it("移動中の読み込み表示では前の画面の中身を隠す規則が globals.css にある", async () => {
-  const { readFileSync } = await import("node:fs");
-  const { join } = await import("node:path");
-  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
-  // 幕（.screen-loader）が出るのと同じ0.2秒の時点で main を隠し、前の画面が透けないようにする。
-  // React 起動前のタップ（data-boot-pending）でも同じ。
-  expect(css).toMatch(/body:has\(\.screen-loader\.flex\) main,\s*body:has\(a\[data-screen-loader\]\[data-boot-pending\]\) main\s*\{\s*animation: screen-loader-hide-main 1ms linear 200ms both;/);
-  expect(css).toMatch(/@keyframes screen-loader-hide-main\s*\{\s*to \{ visibility: hidden; \}/);
-});
-
 it("未ログインの投稿ボタンはログインへ直接案内する", async () => {
   state.session = null;
   await act(async () => root.render(<HomePostButton />));
