@@ -317,9 +317,9 @@ func TestReviewCouponMinimumPriceBoundary(t *testing.T) {
 	}
 }
 
-// 本体 #1453 補足1 T11：変更前の ¥500 額面で確保中だったクーポンは、依頼が不成立で終わって未使用に戻るとき
-// 額面が ¥2,000 に揃い、そのまま ¥3,000 以上の申込みに使える（照合エラーにならない）。
-func TestReviewCouponLegacyReservationReleasedAtCurrentFace(t *testing.T) {
+// 本体 #1623 T5：確保中だったクーポンは、依頼が不成立で終わって未使用に戻るとき額面が変わらない
+// （既存の ¥2,000 を ¥1,000 に減額しない。ここでは ¥500 で確かめ、そのまま申込みに使える）。
+func TestReviewCouponLegacyReservationReleasedAtSameFace(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)
@@ -339,11 +339,11 @@ func TestReviewCouponLegacyReservationReleasedAtCurrentFace(t *testing.T) {
 	if rec := tick(t, h, "tick-secret"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"coupons_released":1`) {
 		t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
 	}
-	if s, amount := couponStatus(t, coupon), couponAmount(t, coupon); s != "unused" || amount != 2000 {
+	if s, amount := couponStatus(t, coupon), couponAmount(t, coupon); s != "unused" || amount != 500 {
 		t.Fatalf("released coupon %s %d", s, amount)
 	}
 	next, code, body := couponReview(t, h, tu, coach, map[string]any{"coupon_id": coupon})
-	if code != http.StatusCreated || !strings.Contains(body, `"coupon_discount_yen":2000`) {
+	if code != http.StatusCreated || !strings.Contains(body, `"coupon_discount_yen":500`) || !strings.Contains(body, `"cash_price_yen":2500`) {
 		t.Fatalf("reuse %d %s", code, body)
 	}
 	var request string
@@ -353,9 +353,9 @@ func TestReviewCouponLegacyReservationReleasedAtCurrentFace(t *testing.T) {
 	}
 }
 
-// 本体 #1453 T6：変更前の ¥500 クーポンが、運営者・コーチ都合の終了（期限切れ）で失効に回って出し直されるとき、
-// 新しいクーポンは現行の ¥2,000 額面で、そのまま申込みに使える。
-func TestReviewCouponLegacyReissuedAtCurrentFace(t *testing.T) {
+// 本体 #1623 T6：クーポンが運営者・コーチ都合の終了（期限切れ）で失効に回って出し直されるとき、
+// 新しいクーポンは旧クーポンの額面を引き継ぎ、そのまま申込みに使える（ここでは ¥500）。
+func TestReviewCouponLegacyReissuedAtSameFace(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)
@@ -381,14 +381,14 @@ func TestReviewCouponLegacyReissuedAtCurrentFace(t *testing.T) {
 	var amount int
 	queryRowArgs(t, `SELECT id::text, amount_yen FROM coaching_coupons WHERE owner_id=$1 AND source='reissue' AND status='unused'`,
 		[]any{userID}, &reissued, &amount)
-	if amount != 2000 {
+	if amount != 500 {
 		t.Fatalf("reissued amount %d", amount)
 	}
 	// 期限切れになったコーチは受付が止まるため、別の受付中のコーチ（¥3,000）で使う。
 	other, _ := onDutyCoach(t, h, admin)
 	setStandardPrice(t, other, 3000)
 	if _, code, body := couponReview(t, h, tu, other, map[string]any{"coupon_id": reissued}); code != http.StatusCreated ||
-		!strings.Contains(body, `"coupon_discount_yen":2000`) || !strings.Contains(body, `"cash_price_yen":1000`) {
+		!strings.Contains(body, `"coupon_discount_yen":500`) || !strings.Contains(body, `"cash_price_yen":2500`) {
 		t.Fatalf("reuse reissued %d %s", code, body)
 	}
 }

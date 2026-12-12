@@ -103,7 +103,7 @@ export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, q
     const payYen = Math.max(priceYen - couponYen, 0);
     rows.push(
       { label: L("価格"), value: L("{v0}（税込）", { v0: formatDisplayPrice(priceYen) }) },
-      { label: L("クーポン"), value: L("−{v0}（¥2,000クーポン1枚）", { v0: formatCouponPrice(couponYen) }) },
+      { label: L("クーポン"), value: L("−{v0}（クーポン1枚）", { v0: formatCouponPrice(couponYen) }) },
       { label: L("お支払い額"), value: L("{v0}（税込）", { v0: formatDisplayPrice(payYen) }) },
     );
     const couponCancel = L("送信時にクーポン1枚を確保し、回答の返却時に使います。着手前のキャンセル、期限までに返らない場合、コーチが返却した場合はクーポンが戻ります（有効期限を過ぎた分は失効します。運営者またはコーチの都合で終了した場合は出し直します）。");

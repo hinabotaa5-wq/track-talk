@@ -27,8 +27,8 @@ const JA_TEXTS = [
   "友達は、スタンダードかプレミアムの購入で申し込めます。",
   "友達が、購入の手続きで紹介IDを入力して購入を完了する",
   "「紹介ID」の欄に、受け取ったIDを入力します。入力しないと、紹介として数えられません。購入が完了すると、紹介してくれた方に「1人分」として数えられます。",
-  "友達2人が購入すると、¥2,000クーポンをプレゼント",
-  "あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から2,000円差し引かれます。",
+  "友達2人が購入すると、¥1,000クーポン2枚（合計2,000円分）をプレゼント",
+  "あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から1,000円差し引かれます（1回の申込に1枚まで）。",
   "注意点",
   "紹介IDを使って購入すると、この購入ではあなたの紹介IDは発行されません。",
   "紹介IDの入力は任意です。空欄でも購入できます。",
@@ -37,9 +37,9 @@ const JA_TEXTS = [
   "同じ友達は、同じ紹介者には1回だけ数えられます。",
   "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みと追加質問は対象外です。",
   "クーポンを使って申し込んだ分は、紹介の人数には数えません。",
-  "¥2,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
+  "¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
   "1回の申込みに使えるクーポンは1枚までです。チケットとは一緒に使えません。",
-  "¥2,000クーポンは、3,000円以上の申込みで使えます。",
+  "¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。",
   "コーチ一覧へ",
 ];
 
@@ -58,7 +58,7 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
   expect(stepTitles[1]).toContain("紹介IDを友達に伝える");
   expect(stepTitles[2]).toContain("友達がコーチを選んで、申し込みに進む");
   expect(stepTitles[3]).toContain("友達が、購入の手続きで紹介IDを入力して購入を完了する");
-  expect(stepTitles[4]).toContain("友達2人が購入すると、¥2,000クーポンをプレゼント");
+  expect(stepTitles[4]).toContain("友達2人が購入すると、¥1,000クーポン2枚（合計2,000円分）をプレゼント");
   expect(container.querySelector('a[href="/me"]')).toBeNull();
   expect(container.querySelector('a[href="/coaching"]')).not.toBeNull();
   expect(text).not.toContain("紹介IDを使わずに購入すると、あなたの紹介IDが発行されます");
@@ -74,9 +74,9 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
     "同じ友達は、同じ紹介者には1回だけ数えられます。",
     "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みと追加質問は対象外です。",
   "クーポンを使って申し込んだ分は、紹介の人数には数えません。",
-    "¥2,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
+    "¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
     "1回の申込みに使えるクーポンは1枚までです。チケットとは一緒に使えません。",
-  "¥2,000クーポンは、3,000円以上の申込みで使えます。",
+  "¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。",
   ]);
 });
 
@@ -130,7 +130,7 @@ it("ステップ5のクーポン説明は価格に依らない一般形で、旧
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralGuideView />));
   const fifth = container.querySelectorAll("ol > li")[4]?.textContent ?? "";
-  expect(fifth).toContain("あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から2,000円差し引かれます。");
+  expect(fifth).toContain("あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から1,000円差し引かれます（1回の申込に1枚まで）。");
   expect(container.textContent).not.toContain("1,000円の申込みなら");
   expect(fifth).not.toContain("スタンダードの申込みで使");
   expect(fifth).not.toContain("プレミアム");
@@ -141,15 +141,15 @@ it("ステップ5のクーポン説明は価格に依らない一般形で、旧
   setActiveLocale("en");
   await act(async () => root.render(<ReferralGuideView />));
   const fifthEn = container.querySelectorAll("ol > li")[4]?.textContent ?? "";
-  expect(fifthEn).toContain("You can check how many more are needed on My Page. When you use the coupon on a request of ¥3,000 or more, ¥2,000 is deducted from the amount you pay.");
+  expect(fifthEn).toContain("You can check how many more are needed on My Page. When you use a coupon on a request of ¥3,000 or more, ¥1,000 is deducted from the amount you pay (one coupon per request).");
   expect(container.textContent).not.toContain("¥1,000 request");
   expect(fifthEn).not.toMatch(/Standard request/);
   expect(fifthEn).not.toMatch(/[ぁ-んァ-ン]/);
 });
 
 it("英訳辞書は新キーだけを持ち、旧キーは無い（本体 #1060）", () => {
-  expect(en["あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から2,000円差し引かれます。"]).toBe(
-    "You can check how many more are needed on My Page. When you use the coupon on a request of ¥3,000 or more, ¥2,000 is deducted from the amount you pay.",
+  expect(en["あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から1,000円差し引かれます（1回の申込に1枚まで）。"]).toBe(
+    "You can check how many more are needed on My Page. When you use a coupon on a request of ¥3,000 or more, ¥1,000 is deducted from the amount you pay (one coupon per request).",
   );
   expect(Object.keys(en).some((k) => k.includes("1,000円の申込みなら"))).toBe(false);
 });
@@ -192,8 +192,8 @@ it("#1601 T-A3: メタデータ description にクーポンの3,000円条件と�
 });
 
 // 本体 #1612 T3・T4：バナーから移した条件文を、タイトル直下・紹介の流れの前に表示する。
-const CONDITIONS_JA = "3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ";
-const CONDITIONS_EN = "¥2,000 coupon for requests of ¥3,000 or more · valid for 6 months · recipient only";
+const CONDITIONS_JA = "3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで";
+const CONDITIONS_EN = "Two ¥1,000 coupons for requests of ¥3,000 or more · valid for 6 months · recipient only · one per request";
 
 it("#1612 T3: 条件文をタイトル直下・紹介の流れの前に表示する（JA）", async () => {
   setActiveLocale("ja");

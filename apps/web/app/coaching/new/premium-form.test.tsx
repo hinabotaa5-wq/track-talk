@@ -293,20 +293,20 @@ it("利用者を切り替えると、前の利用者のクーポン残数は新�
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/tickets") {
-      if (options?.token === "tok") return { coupons: { available: 2, amount_yen: 2000, next_expires_at: null } };
+      if (options?.token === "tok") return { coupons: { available: 2, amount_yen: 1000, next_expires_at: null } };
       return new Promise((res) => { resolveTickets = res; });
     }
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  expect(container.textContent).toContain("¥2,000クーポン（残り 2 枚）");
+  expect(container.textContent).toContain("¥1,000クーポン（残り 2 枚）");
   auth.token = "tok-b"; auth.session = { user: { id: "u2" } };
   await act(async () => root.render(<PremiumRequestForm />));
   await flush();
   expect(container.textContent).not.toContain("残り 2 枚");
-  await act(async () => { resolveTickets({ coupons: { available: 1, amount_yen: 2000, next_expires_at: null } }); });
+  await act(async () => { resolveTickets({ coupons: { available: 1, amount_yen: 1000, next_expires_at: null } }); });
   await flush();
-  expect(container.textContent).toContain("¥2,000クーポン（残り 1 枚）");
+  expect(container.textContent).toContain("¥1,000クーポン（残り 1 枚）");
 });
 
 it("英語表示ではプレミアムのクーポン額もドル換算で出す（本体 #1292）", async () => {
@@ -320,12 +320,12 @@ it("英語表示ではプレミアムのクーポン額もドル換算で出す�
         return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
       }
       if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-      if (path === "/v1/me/coaching/tickets") return { coupons: { available: 2, amount_yen: 2000, next_expires_at: null } };
+      if (path === "/v1/me/coaching/tickets") return { coupons: { available: 2, amount_yen: 1000, next_expires_at: null } };
       throw new Error(`unexpected ${path}`);
     });
     await render();
-    expect(container.textContent).toContain("¥2,000 coupon (2 left)");
-    expect(container.textContent).not.toContain("$12.50 coupon");
+    expect(container.textContent).toContain("¥1,000 coupon (2 left)");
+    expect(container.textContent).not.toContain("$6.25 coupon");
   } finally {
     setActiveLocale("ja");
   }
@@ -334,19 +334,19 @@ it("英語表示ではプレミアムのクーポン額もドル換算で出す�
 // 本体 #1453 T8：プレミアムでも ¥3,000 未満の申込みではクーポンを選べず、理由を出す。¥3,000 以上なら −¥2,000 の内訳になる。
 it.each([
   [2999, true, ""],
-  [3000, false, "価格 3,000円（税込） − クーポン 2,000円 ＝ お支払い 1,000円（税込）"],
-  [8000, false, "価格 8,000円（税込） − クーポン 2,000円 ＝ お支払い 6,000円（税込）"],
+  [3000, false, "価格 3,000円（税込） − クーポン 1,000円 ＝ お支払い 2,000円（税込）"],
+  [8000, false, "価格 8,000円（税込） − クーポン 1,000円 ＝ お支払い 7,000円（税込）"],
 ] as const)("プレミアム価格 %d 円ではクーポンの選択肢が disabled=%s（#1453 T8）", async (price, disabled, breakdown) => {
   apiFetch.mockImplementation(async (path: string) => {
     if (path.startsWith("/v1/coaching/nominees")) {
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: price }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 2000, next_expires_at: null } };
+    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  const chipButton = button("¥2,000クーポン（残り 1 枚）") as HTMLButtonElement;
+  const chipButton = button("¥1,000クーポン（残り 1 枚）") as HTMLButtonElement;
   expect(chipButton.disabled).toBe(disabled);
   await act(async () => chipButton.click());
   if (disabled) {
@@ -759,7 +759,7 @@ it("#1574 T4: クーポン一部利用＋現金払いの最終確認では対象
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 2000, next_expires_at: null } };
+    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
     if (path === "/v1/coaching/requests" && options?.method === "POST") return { id: "r1" };
     throw new Error(`unexpected ${path}`);
@@ -767,7 +767,7 @@ it("#1574 T4: クーポン一部利用＋現金払いの最終確認では対象
   await render();
   await addGroup("練習");
   await addVideo(groups()[0], "run.mp4");
-  await act(async () => button("¥2,000クーポン（残り 1 枚）").click());
+  await act(async () => button("¥1,000クーポン（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
   const notice = container.querySelector('[data-testid="eligibility-card-notice"]');
   expect(notice?.textContent).toBe("申込みは、選手が日本人の方のみを対象とします。 お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。");

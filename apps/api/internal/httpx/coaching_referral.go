@@ -46,7 +46,7 @@ func recordCoachingReferral(ctx context.Context, q *db.Queries, buyer, ticketID,
 	if wanted, err := notificationWanted(ctx, q, id, notifyCoaching, true); err != nil || !wanted {
 		return err
 	}
-	title, body, url := "紹介特典：¥2,000クーポンをプレゼントしました", referralRewardTerms, "/me/coaching/tickets"
+	title, body, url := "紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました", referralRewardTerms, "/me/coaching/tickets"
 	role := "player"
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: id, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
@@ -67,7 +67,7 @@ func (s *Server) myCoachingReferral(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	// 特典の種類（本体 #1031）：coupon＝紹介特典のクーポン（#1453 で ¥2,000）、ticket＝発行済みの特典チケット。まだ付与していなければ null。
+	// 特典の種類（本体 #1031）：coupon＝紹介特典のクーポン（#1623 で ¥1,000×2枚）、ticket＝発行済みの特典チケット。まだ付与していなければ null。
 	var kind, expires any
 	switch {
 	case progress.CouponExpiresAt != nil:

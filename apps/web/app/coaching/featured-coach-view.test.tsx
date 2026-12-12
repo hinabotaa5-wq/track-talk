@@ -2664,7 +2664,7 @@ it("#1601 T-A4・#1612：受付中で標準3,000円ちょうどのコーチが�
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 3000 }));
   await render();
   expect(referralBanner()?.textContent).toContain("2人に紹介すると2,000円分無料！");
-  expect(referralBanner()?.textContent).not.toContain("3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ");
+  expect(referralBanner()?.textContent).not.toContain("3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
   expect(before(referralBanner(), lead())).toBe(true);
 });
 

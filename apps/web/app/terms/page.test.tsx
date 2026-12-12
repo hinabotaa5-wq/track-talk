@@ -46,7 +46,7 @@ it("フォーム添削とチケットは運営者が提供者で、料金・返�
   expect(text).not.toContain("スタンダードは1回1,000円（税込）");
   expect(text).not.toContain("一律1,000円");
   expect(text).not.toContain("料金1,000円の場合は500円");
-  expect(text).toContain("選んだコーチの料金から2,000円を割り引いた額を支払います。");
+  expect(text).toContain("選んだコーチの料金からクーポンの額面（1,000円、分割前に付与されたものは2,000円）を割り引いた額を支払います。");
   // 本体 #1031：チケットの販売は終了し、販売済みのチケットは購入時の条件のまま有効期限まで使える。
   expect(text).toContain("チケットの販売は終了しました。販売の終了前に6枚を1組として5,000円（税込）で販売し、6枚をまとめて先に支払っていただいたチケットは、購入時の条件のとおり、有効期限まで使えます。");
   expect(text).not.toContain("6枚を1組として5,000円（税込）で販売し、6枚をまとめて先に支払います");
@@ -56,7 +56,7 @@ it("フォーム添削とチケットは運営者が提供者で、料金・返�
   expect(text).not.toContain("代金から500円を割り引く");
   expect(text).not.toContain("料金から500円を割り引いた額");
   // 本体 #1101 T1：クーポンの対象にプレミアムを加える（実装はプレミアムにも使える）。
-  expect(text).toContain("スタンダードまたはプレミアムの代金から2,000円を割り引くクーポン（以下「クーポン」）を無償で付与します");
+  expect(text).toContain("スタンダードまたはプレミアムの代金から1,000円を割り引くクーポン（以下「クーポン」）を2枚（合計2,000円分）無償で付与します");
   // 本体 #1101 T3：旧定義（スタンダードだけ）の文言を残さない。
   expect(text).not.toContain("スタンダードの代金から500円を割り引く");
   // 本体 #1101 T2：(5) の終了時の扱いはスタンダードとプレミアムの両方が対象。
@@ -358,7 +358,7 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月12日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-12");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-12b");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -469,7 +469,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-12");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-12b");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -550,7 +550,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-12");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-12b");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。
