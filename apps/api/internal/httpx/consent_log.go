@@ -130,7 +130,9 @@ type residenceConsentRequest struct {
 }
 
 // residenceConsent は居住国・州の変更時に、変更先の規約・プライバシー同意と
-// 年齢判定を新たに取得する。基準未満なら同意を記録せず変更を認めない。
+// 年齢判定を新たに取得し、申告居住地を保存して再判定待ちを解く。
+// 基準未満・準州・対象外なら同意を記録せず変更を認めない。
+// 日本申告では生年月日を聞かない（US-01）。
 func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireProfile(w, r)
 	if !ok {
@@ -145,23 +147,32 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
 		return
 	}
-	dob, ok := parseDateOfBirth(in.DateOfBirth)
+	residence, ok := consentlog.NormalizeResidence(in.Country, in.State)
 	if !ok {
-		FieldError(w, map[string]string{"date_of_birth": "生年月日を入力してください"})
+		Error(w, http.StatusUnprocessableEntity, "residence_not_supported", "ご利用いただけません")
 		return
 	}
-	a, err := consentlog.Assess(dob, in.Country, in.State, time.Now())
-	if err != nil {
-		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
-		return
-	}
-	if err := s.recordAgeAssessment(r, &p.ID, a, ""); err != nil {
-		MapDBError(w, err)
-		return
-	}
-	if a.Result == consentlog.ResultUnderage {
-		Error(w, http.StatusUnprocessableEntity, "age_below_threshold", "ご利用いただけません")
-		return
+	a := consentlog.Assessment{Country: residence.Country, State: residence.State, Result: consentlog.ResultAdult}
+	if residence.Country == "US" {
+		dob, ok := parseDateOfBirth(in.DateOfBirth)
+		if !ok {
+			FieldError(w, map[string]string{"date_of_birth": "生年月日を入力してください"})
+			return
+		}
+		assessed, err := consentlog.Assess(dob, residence.Country, residence.State, time.Now())
+		if err != nil {
+			Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+			return
+		}
+		a = assessed
+		if err := s.recordAgeAssessment(r, &p.ID, a, ""); err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if a.Result == consentlog.ResultUnderage {
+			Error(w, http.StatusUnprocessableEntity, "age_below_threshold", "ご利用いただけません")
+			return
+		}
 	}
 	declared, err := json.Marshal(map[string]string{"country": a.Country, "state": a.State})
 	if err != nil {
@@ -186,6 +197,16 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 			MapDBError(w, err)
 			return
 		}
+	}
+	var state *string
+	if a.State != "" {
+		state = &a.State
+	}
+	if _, err := s.q.UpsertProfileResidence(r.Context(), db.UpsertProfileResidenceParams{
+		UserID: p.ID, Country: a.Country, State: state,
+	}); err != nil {
+		MapDBError(w, err)
+		return
 	}
 	JSON(w, http.StatusOK, map[string]any{"result": string(a.Result), "threshold_age": a.ThresholdAge})
 }
