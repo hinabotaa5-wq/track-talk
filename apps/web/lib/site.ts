@@ -3,7 +3,7 @@ export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:30
 
 export const siteName = "TrackTalk";
 export const siteDescription =
-  "トラックトーク（TrackTalk）は、陸上競技の練習・ケガ・大会・シューズのことを匿名で相談できるコミュニティ。練習動画へのアドバイスや合同練習の募集もできます。"; // i18n-data
+  "トラックトーク（TrackTalk）は、陸上競技のフォーム診断サービス。走りの動画を送ると、コーチが動画添削でフォームの良い点・直す点・おすすめのドリルを48時間以内に返します。練習や大会の相談ができる匿名コミュニティもあります。"; // i18n-data
 
 // 本文を検索結果の説明文として使える長さにそろえる。
 export function snippet(text: string | undefined, max = 120) {

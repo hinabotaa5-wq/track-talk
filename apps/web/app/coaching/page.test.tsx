@@ -96,7 +96,7 @@ const hubWords = ["利用中の方", "コーチを選んで動画を送る", "�
 it("メタ説明は特集側の文言に統一し、旧ハブ前提（準備中・コーチ募集）は書かない（本体 #1193）", () => {
   expect(metadata.description).not.toContain("準備中");
   expect(metadata.description).not.toContain("募集");
-  expect(metadata.description).toBe("トラックトーク（TrackTalk）のオンラインコーチング。走りの動画を1本送ると、コーチが良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。");
+  expect(metadata.description).toBe("トラックトーク（TrackTalk）の陸上フォーム診断。走りの動画を1本送ると、コーチが動画添削で良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。");
 });
 
 it("メタ説明は回答の固定4項目（良い点・直す点・おすすめのドリル・コーチなら明日から何をするか）を全て含む（本体 #1095）", () => {
@@ -152,8 +152,10 @@ it.each([true, false])("特集コーチがいれば一覧フラグにかかわ�
   flags.list = list;
   featuredMock.ids = ["c-featured"];
   await render();
-  // 特集ページ（本体 #991）：ヒーローの h1 は無く、プロフィールの見出し（h2）は国旗＋名前だけ（本体 #1238）。
-  expect(container.querySelector("h1")).toBeNull();
+  // 見出し文が唯一の h1。プロフィールの名前は h2 のまま（本体 #1710）。
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+  expect(container.querySelector("h1")?.textContent).toBe("フォームや練習内容を診断してもらおう！");
+  expect(container.querySelector("#featured-about")?.tagName).toBe("H2");
   expect(container.querySelector("#featured-about")?.textContent).toBe("特集");
   expect(container.querySelector(coachListElements)).toBeNull();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaches/c-featured"]);
@@ -188,6 +190,17 @@ it("特集の取得中は読み込み表示だけを出す", async () => {
   expect(container.querySelector("h1, #featured-about")).toBeNull();
   expect(container.querySelector(coachListElements)).toBeNull();
   expect(apiFetch).toHaveBeenCalledTimes(1);
+  // FAQ は本体の外にあるため、読み込み表示と並んで描かれる。画面の先頭に出ないよう、
+  // 読み込み表示が出ている間は globals.css の規則で隠す印が付いていること。
+  expect(container.querySelector(".page-loading-screen")).not.toBeNull();
+  expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
+});
+
+it("本体の読み込み中は FAQ を隠す規則が globals.css にある", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
+  expect(css).toMatch(/body:has\(\.page-loading-screen\) \[data-coaching-faq\]\s*\{\s*visibility: hidden;/);
 });
 
 it("特集コーチが複数なら、並び順に取得してプロフィールを横スライドにする（本体 #1063）", async () => {
@@ -218,4 +231,35 @@ it("特集の取得に失敗したら準備中ではなく失敗と再試行を�
   await act(async () => { retry?.click(); });
   await vi.waitFor(() => expect(container.querySelector("#featured-about")?.textContent).toBe("特集"));
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaching/featured-coaches", "/v1/coaching/featured-coaches", "/v1/coaches/c-featured"]);
+});
+
+it("/coaching のタイトル・canonical・OGP はフォーム診断の文案に揃える（#1710 T2）", () => {
+  expect(metadata.title).toBe("動画で陸上フォーム診断");
+  expect(metadata.alternates).toEqual({ canonical: "/coaching" });
+  expect(metadata.openGraph).toEqual({
+    title: "動画で陸上フォーム診断｜TrackTalk",
+    description: metadata.description,
+  });
+});
+
+it.each([true, false])("FAQ と Service・FAQPage は coachingEnabled=%s に追随する（#1710 T4/T6）", async (enabled) => {
+  flags.coaching = enabled;
+  await render();
+  const faq = container.querySelector('section[aria-labelledby="coaching-faq"]');
+  const scripts = container.querySelectorAll('script[type="application/ld+json"]');
+  if (!enabled) {
+    expect(faq).toBeNull();
+    expect(scripts).toHaveLength(0);
+    return;
+  }
+  expect(faq?.querySelectorAll("h3")).toHaveLength(6);
+  expect(faq?.querySelectorAll("p")).toHaveLength(6);
+  expect(scripts).toHaveLength(1);
+  const graph = JSON.parse(scripts[0].textContent ?? "{}")["@graph"];
+  expect(graph.map((node: { "@type": string }) => node["@type"])).toEqual(["Service", "FAQPage"]);
+  expect(graph[0]).not.toHaveProperty("price");
+  expect(graph[0]).not.toHaveProperty("offers");
+  expect(graph[1].mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text])).toEqual(
+    [...faq!.querySelectorAll("details")].map((item) => [item.querySelector("summary h3")?.textContent, item.querySelector("p")?.textContent]),
+  );
 });
