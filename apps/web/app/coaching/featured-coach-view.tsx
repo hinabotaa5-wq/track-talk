@@ -28,7 +28,8 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // 並び（本体 #1054、#1204、#1247）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール
 // → 流れ（統一1組） → このコーチの診断で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
-// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
+// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問はページ側（coaching-faq.tsx）に置き、
+// その上の左右スワイプは coaching-faq-swipe.tsx がこのスライドへ転送する（運営者指示 2026-12-13）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
 // 特集コーチは複数にできる（本体 #1063。並びは featured-coaches.ts が API から取る）。
 // 2人以上表示できるときは、プロフィール・流れ・得られるものを一体で横スライドさせ、写真の上にドットで現在位置を出す。
@@ -111,14 +112,16 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
 
   return (
     // 上の隙間は main の py-6（24px）から -mt-2 で 8px 詰め、バナーから下全部を上げる（2026-12-10 運営者指示）（本体 #1506）。
-    <div className="mx-auto -mt-2 max-w-md space-y-6 pb-32">
+    // 下の余白は付けない。直下のよくある質問が固定 CTA 分の pb-32 を持ち、ここに付けると
+    // プレミアムが無いコーチで FAQ との間に大きな空白が残る（運営者指示 2026-12-13）。
+    <div className="mx-auto -mt-2 max-w-md space-y-6">
       {showReferralBanner ? <ReferralBanner /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
-        <p data-testid="featured-lead" className="min-w-0 text-xl font-bold">
+        <h1 data-testid="featured-lead" className="min-w-0 text-xl font-bold">
           <span className="block">{L("フォームや練習内容を")}</span>
           <span className="block">{L("診断してもらおう！")}</span>
-        </p>
+        </h1>
         {/* 特集ページの選手・コーチの円ボタンだけ 56px に大きくする。コーチ一覧は 44px のまま（本体 #1274）。 */}
         <CoachSelfButton large />
       </div>
@@ -289,7 +292,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 // 下は全幅で 記録（Trophy＋太字、#1404） → 成績や指導経験 → SNS → 写真列（#1413） → ひとこと。担当サービスは特集には出さない。
 // 下段の記録・成績・ひとことは中央の塊に寄せる（本体 #1248）。SNS 行と写真列は左詰め（本体 #1413）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
 // 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
-// 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
+// ページの h1 は見出し文。コーチの名前行は h2 のまま section のラベルにする。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
   const name = coachDisplayText(coach.name, coach.name_en);
   const kana = coachKanaReading(coach.name);
@@ -521,6 +524,7 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
       </div>
       <div
         ref={scroller}
+        data-featured-scroller=""
         onScroll={handleScroll}
         // スワイプ・ホイール・キー操作でスクロールを上書きしたら、矢印・ドットの目標を外して位置に従う。
         onTouchStart={release}
