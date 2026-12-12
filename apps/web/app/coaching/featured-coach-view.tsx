@@ -1,4 +1,5 @@
 "use client";
+import { formatQuote, formatQuoteNotice } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -27,7 +28,8 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // 並び（本体 #1054、#1204、#1247）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール
 // → 流れ（統一1組） → このコーチの診断で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
-// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
+// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問はページ側（coaching-faq.tsx）に置き、
+// その上の左右スワイプは coaching-faq-swipe.tsx がこのスライドへ転送する（運営者指示 2026-12-13）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
 // 特集コーチは複数にできる（本体 #1063。並びは featured-coaches.ts が API から取る）。
 // 2人以上表示できるときは、プロフィール・流れ・得られるものを一体で横スライドさせ、写真の上にドットで現在位置を出す。
@@ -110,7 +112,9 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
 
   return (
     // 上の隙間は main の py-6（24px）から -mt-2 で 8px 詰め、バナーから下全部を上げる（2026-12-10 運営者指示）（本体 #1506）。
-    <div className="mx-auto -mt-2 max-w-md space-y-6 pb-32">
+    // 下の余白は付けない。直下のよくある質問が固定 CTA 分の pb-32 を持ち、ここに付けると
+    // プレミアムが無いコーチで FAQ との間に大きな空白が残る（運営者指示 2026-12-13）。
+    <div className="mx-auto -mt-2 max-w-md space-y-6">
       {showReferralBanner ? <ReferralBanner /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
@@ -166,11 +170,11 @@ function FeaturedContent({ result }: { result: Loaded }) {
   const coach = coaches[current];
 
   // 固定 CTA の価格は、表示中の特集コーチのいま有効な価格（API の応答。本体 #1052／#1054）。古い API でスタンダード価格が無いときは価格を出さない。
-  const standardLabel = typeof coach.review_price_yen === "number"
+  const standardLabel = coach.prices ? `${L("スタンダード")} ${formatQuote(coach.prices,"standard")}` : typeof coach.review_price_yen === "number"
     ? L("スタンダード ¥{v0}（税込）", { v0: displayPriceAmount(coach.review_price_yen) })
     : L("スタンダード");
   // プレミアム価格がないコーチ（null・古い API で無い）はプレミアムボタンを出さず、スタンダードだけを全幅にする（本体 #1054）。
-  const premiumLabel = typeof coach.premium_price_yen === "number"
+  const premiumLabel = coach.prices ? (coach.prices.premium?.JP?.available ? `${L("プレミアム")} ${formatQuote(coach.prices,"premium")}` : null) : typeof coach.premium_price_yen === "number"
     ? L("プレミアム ¥{v0}（税込）", { v0: displayPriceAmount(coach.premium_price_yen) })
     : null;
   const ctas = [
@@ -178,6 +182,7 @@ function FeaturedContent({ result }: { result: Loaded }) {
     ...(premiumLabel ? [{ label: premiumLabel, href: premiumRequestHref(coach.id), premium: true }] : []),
   ];
   const open = coach.on_duty;
+ const rateNotice = formatQuoteNotice(coach.prices?.standard?.JP) ?? formatQuoteNotice(coach.prices?.premium?.JP);
 
   return (
     <>
@@ -190,8 +195,9 @@ function FeaturedContent({ result }: { result: Loaded }) {
       <div data-testid="featured-cta" data-bottom-action-bar="" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {open ? null : <p className="text-center text-xs font-semibold text-red-400">{L("現在は受付を停止しています")}</p>}
-          <div className="flex gap-2">
-            {ctas.map((item) => open ? (
+          {rateNotice ? <p className="text-center text-xs text-slate-300">{rateNotice}</p> : null}
+ <div className="flex gap-2">
+            {ctas.map((item) => open && (item.premium || coach.standard_available !== false) ? (
               <FeaturedCtaLink key={item.href} href={item.href} premium={item.premium}>
                 {item.premium ? <PremiumCtaLabel label={item.label} /> : item.label}
               </FeaturedCtaLink>
@@ -518,6 +524,7 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
       </div>
       <div
         ref={scroller}
+        data-featured-scroller=""
         onScroll={handleScroll}
         // スワイプ・ホイール・キー操作でスクロールを上書きしたら、矢印・ドットの目標を外して位置に従う。
         onTouchStart={release}

@@ -289,6 +289,8 @@ func TestReviewAndSupportPaidToOperatorAndTransferredMonthly(t *testing.T) {
 	paidSession(t, h, sessionIDFor(t, contractID), "pi_support_op", 8000)
 	execSQLArgs(t, `UPDATE coaching_contracts SET ends_at = now() - interval '1 minute' WHERE id = $1`, contractID)
 
+	// CM-02: 動画添削は明示的な確定価格で購入する。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, coach)
 	// 同じコーチが動画添削も受ける。
 	execSQLArgs(t, `UPDATE coach_profiles SET tier='coach', events=ARRAY['100m'], on_duty=true WHERE profile_id=$1`, coach)
 	_, tr := demoRequester(t, h, admin)

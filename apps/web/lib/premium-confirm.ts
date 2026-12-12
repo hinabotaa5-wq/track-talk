@@ -5,6 +5,7 @@ import { reviewConfirmRows, type ConfirmRow } from "@/lib/purchase-confirm";
 // お支払い（総額・クーポンの内訳・支払い方法・キャンセルと返金）はスタンダードと同じ行をそのまま使う（カード払い）。
 export type PremiumConfirmInput = {
   priceYen: number;
+  priceCurrency?: "JPY";
   couponYen?: number;
   eventLabel: string;
   coachName?: string;
@@ -14,7 +15,7 @@ export type PremiumConfirmInput = {
   groups: { title: string; count: number; subjects?: string[] }[];
 };
 
-export function premiumConfirmRows({ priceYen, couponYen = 0, eventLabel, coachName, pb, goalTime, groups }: PremiumConfirmInput): ConfirmRow[] {
+export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eventLabel, coachName, pb, goalTime, groups }: PremiumConfirmInput): ConfirmRow[] {
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   const content = coachName
     ? L("プレミアム（動画{videos}・担当 {coachName}）", { videos: videoCountLabel(total), coachName })
@@ -37,7 +38,7 @@ export function premiumConfirmRows({ priceYen, couponYen = 0, eventLabel, coachN
     { label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答とまとめが届きます") },
   ];
   // お支払いの行は、スタンダードの確認と同じもの（回答期限より後ろ）を使う。
-  const standard = reviewConfirmRows({ method: "card", priceYen, couponYen, hasVideo: true, question: "", eventLabel, videoFileName: null, videoFileSizeBytes: null });
+  const standard = reviewConfirmRows({ priceCurrency, method: "card", priceYen, couponYen, hasVideo: true, question: "", eventLabel, videoFileName: null, videoFileSizeBytes: null });
   const deadline = standard.findIndex((row) => row.label === L("回答期限"));
   return [...rows, ...standard.slice(deadline + 1)];
 }

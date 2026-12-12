@@ -233,7 +233,9 @@ it("ルートに -mt-2 を足し、紹介バナーから下全部を 8px 上げ�
   const row = lead()?.parentElement;
   const root = row?.parentElement;
   const rootClasses = root?.className.split(/\s+/) ?? [];
-  expect(rootClasses).toEqual(expect.arrayContaining(["mx-auto", "-mt-2", "max-w-md", "space-y-6", "pb-32"]));
+  expect(rootClasses).toEqual(expect.arrayContaining(["mx-auto", "-mt-2", "max-w-md", "space-y-6"]));
+  // 直下の FAQ が固定 CTA 分の余白を持つので、ここに pb-32 を付けると空白が残る（運営者指示 2026-12-13）。
+  expect(rootClasses).not.toContain("pb-32");
   // 本体 #1601：標準¥1,000・プレミアムなしでは紹介バナーを出さないので、最初の子は見出し行。
   expect(root?.querySelector('a[href="/referral"]')).toBeNull();
   expect(root?.firstElementChild).toBe(row);
