@@ -4,10 +4,13 @@
 -- 特典行は1行のまま、2枚目を coupon_id_2 で紐づける（取消しを2枚とも効かせるため）。
 
 ALTER TABLE coaching_referral_rewards
-    ADD COLUMN coupon_id_2 uuid UNIQUE REFERENCES coaching_coupons(id),
+    ADD COLUMN coupon_id_2 uuid UNIQUE REFERENCES coaching_coupons(id);
+
+-- 制約の追加と検証は分ける決まり（docs/cloud-run-deploy.md）に従い、検証は 000236 で行う。
+ALTER TABLE coaching_referral_rewards
     ADD CONSTRAINT coaching_referral_reward_coupon_id_2 CHECK (
         coupon_id_2 IS NULL OR (coupon_id IS NOT NULL AND coupon_id_2 <> coupon_id)
-    );
+    ) NOT VALID;
 
 -- 周の達成で ¥1,000 クーポンを2枚付与する（判定・紹介 ID の終了は 000222 の現行形のまま）。
 CREATE OR REPLACE FUNCTION coaching_grant_referral(cycle text) RETURNS uuid LANGUAGE plpgsql AS $$
