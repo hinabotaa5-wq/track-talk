@@ -674,6 +674,12 @@ body:has(a[data-screen-loader][data-boot-pending]) .screen-loader {
     padding-bottom: 0;
   }
 }
+/* コーチ画面の FAQ は、実行時に解決する本体の外（下）に置く。本体の読み込み表示は
+   固定配置で高さを持たないため、そのままだと FAQ が画面の先頭に一瞬出てしまう。
+   読み込み表示が出ている間だけ FAQ を隠し、本体が出てから本来の位置で見せる。 */
+body:has(.page-loading-screen) [data-coaching-faq] {
+  visibility: hidden;
+}
 @keyframes screen-loader-in {
   from { opacity: 0; }
   to { opacity: 1; }
