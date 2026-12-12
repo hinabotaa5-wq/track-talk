@@ -184,6 +184,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Post("/me/consents/overseas", s.consentOverseas)
 			r.Post("/me/consents/documents", s.consentDocuments)
 			r.Post("/me/consents/residence", s.residenceConsent)
+			r.Post("/me/consents/residence/start", s.residenceChangeStart)
+			r.Get("/me/residence", s.myResidence)
 			r.Get("/me/practice-reputation", s.practiceReputation)
 			r.Get("/me/posts", s.listMyPosts)
 			r.With(s.requireInjury).Get("/me/injury-history", s.myInjuryHistory)

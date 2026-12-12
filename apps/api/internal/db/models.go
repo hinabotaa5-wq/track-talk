@@ -1397,6 +1397,15 @@ type Profile struct {
 	Events                []string   `json:"events"`
 }
 
+type ProfileResidence struct {
+	UserID              uuid.UUID `json:"user_id"`
+	Country             string    `json:"country"`
+	State               *string   `json:"state"`
+	ReassessmentPending bool      `json:"reassessment_pending"`
+	DeclaredAt          time.Time `json:"declared_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
+}
+
 type PushOutbox struct {
 	ID            uuid.UUID  `json:"id"`
 	ProfileID     uuid.UUID  `json:"profile_id"`

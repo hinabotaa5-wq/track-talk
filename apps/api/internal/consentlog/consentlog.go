@@ -28,13 +28,15 @@ func ThresholdAge(country, state string) (int, bool) {
 	case "JP":
 		return 18, true
 	case "US":
-		switch strings.ToUpper(state) {
+		// 対象は50州＋ワシントンDCのみ。準州・不明な州コードは対象外。
+		if !IsUSJurisdiction(state) {
+			return 0, false
+		}
+		switch strings.ToUpper(strings.TrimSpace(state)) {
 		case "AL", "NE":
 			return 19, true
 		case "MS":
 			return 21, true
-		case "":
-			return 0, false
 		default:
 			return 18, true
 		}
