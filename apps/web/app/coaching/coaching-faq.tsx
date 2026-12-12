@@ -1,0 +1,43 @@
+import { CoachingFaqText } from "./coaching-faq-text";
+
+// 表示と FAQPage の共通正本。JSON-LD には日本語をそのまま渡す。
+export const coachingFaqItems = [
+  {
+    question: "TrackTalkはどんなサービスですか？",
+    answer: "陸上競技のフォーム診断サービスです。走りの動画を送ると、コーチが動画添削でフォームの良い点・直す点・おすすめのドリルを返します。練習や大会の相談ができる匿名コミュニティもあります。",
+  },
+  {
+    question: "どうやって申し込みますか？",
+    answer: "受付中のコーチを選び、動画と質問内容を送ってください。コーチが見て回答し、48時間以内に返却します。受付を停止しているコーチには申し込めません。",
+  },
+  {
+    question: "料金はいくらですか？",
+    answer: "料金はコーチごとに異なります。各コーチのページと申込み画面に税込価格を表示します。現在、申込みは選手が日本人の方のみを対象とし、お支払いは日本で発行されたクレジットカードのみです。",
+  },
+  {
+    question: "回答はいつ返ってきますか？",
+    answer: "スタンダードは動画1本への回答で、良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。",
+  },
+  {
+    question: "プレミアムとは何ですか？",
+    answer: "プレミアムを設定しているコーチで利用できます。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。",
+  },
+  {
+    question: "医療上の診断ですか？",
+    answer: "いいえ。フォームと技術に関する診断であり、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。",
+  },
+] as const;
+
+export function CoachingFaq() {
+  return (
+    <section aria-labelledby="coaching-faq" className="mx-auto max-w-md space-y-6 pb-32">
+      <h2 id="coaching-faq" className="text-xl font-bold"><CoachingFaqText text="よくある質問" /></h2>
+      {coachingFaqItems.map(({ question, answer }) => (
+        <div key={question} className="space-y-2">
+          <h3 className="font-semibold"><CoachingFaqText text={question} /></h3>
+          <p className="text-sm leading-7 text-slate-300"><CoachingFaqText text={answer} /></p>
+        </div>
+      ))}
+    </section>
+  );
+}

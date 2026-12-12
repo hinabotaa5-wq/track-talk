@@ -105,9 +105,11 @@ const recordText = (scope: Element | null | undefined = about()) => recordBlock(
 it("見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000（税込）、特集コーチ指名で依頼へ）の順に出し、3,000円以上の受付中コーチがいないので紹介バナーは出さない（本体 #1601）", async () => {
   await render();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);
-  // T1'：ヒーロー（コーチの紹介）とキャッチコピー・ページ見出しは出さない。
+  // ヒーロー（コーチの紹介）と旧キャッチコピーは出さず、見出し文を h1 にする（#1710）。
   expect(container.querySelector('section[aria-label="コーチの紹介"]')).toBeNull();
-  expect(container.querySelector("h1")).toBeNull();
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+  expect(container.querySelector("h1")).toBe(lead());
+  expect(lead()?.textContent).toBe("フォームや練習内容を診断してもらおう！");
   expect(container.textContent).not.toContain("スタートとフォームの悩みを、動画1本で。");
   // T2'：顔写真（丸型の CoachAvatar 112px）と種目・記録のチップはプロフィール節の中（種目は種目ごとに1チップ、記録は下段の別列。本体 #1238）。
   const photo = about()?.querySelector("img");
@@ -1126,9 +1128,11 @@ it("#1238 A1・I1：写真（112px・丸型）が左列、右列に h2（国旗�
   expect(children[2]).toBe(identityPill());
 });
 
-it("#1238 A2：h1 は無く、名前行は h2（id=featured-about）で section の aria-labelledby がそれを指す", async () => {
+it("#1710 T3：見出し文は唯一の h1、名前行は h2（id=featured-about）で section の aria-labelledby がそれを指す", async () => {
   await render();
-  expect(container.querySelector("h1")).toBeNull();
+  expect(container.querySelectorAll("h1")).toHaveLength(1);
+  expect(container.querySelector("h1")).toBe(lead());
+  expect(lead()?.textContent).toBe("フォームや練習内容を診断してもらおう！");
   const h2 = container.querySelector("#featured-about");
   expect(h2?.tagName).toBe("H2");
   expect(h2?.closest("section")?.getAttribute("aria-labelledby")).toBe("featured-about");
