@@ -93,7 +93,7 @@ it("記録だけの日とメモ・記録の両方がある日を開ける", asyn
 
 it("元のメモを削除した後も、まとめだけの日をカレンダーから開ける", async () => {
   const summary = {
-    id: "summary", from_day: "2026-10-01", to_day: "2026-10-06", note_count: 6,
+    prompt_version: 2, stale: false, id: "summary", from_day: "2026-10-01", to_day: "2026-10-06", note_count: 6,
     summary: { overview: "接地が安定した", good: ["リズムがよい"], concerns: [], next: ["腕振り"] },
     notes: [note], created_at: "2026-10-07T00:00:00Z",
   };

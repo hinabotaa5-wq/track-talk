@@ -191,6 +191,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.With(s.requireSenseSummary).Get("/me/sense-notes/summary", s.getSenseSummary)
 			r.With(s.requireSenseSummary).Get("/me/sense-notes/summaries", s.listSenseSummaries)
 			r.With(s.requireSenseSummary).Post("/me/sense-notes/summary", s.createSenseSummary)
+			r.With(s.requireSenseSummary).Post("/me/sense-notes/summaries/{id}/regenerate", s.regenerateSenseSummary)
 			r.Post("/me/sense-notes", s.createSenseNote)
 			r.Delete("/me/sense-notes/{id}", s.deleteSenseNote)
 			r.Get("/me/race-records", s.listRaceRecords)

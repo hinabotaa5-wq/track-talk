@@ -175,6 +175,9 @@ function MySenseNotes() {
               summariesLoading={senseSummaryEnabled && !guest && (!summaryState.loaded || summaryState.loadingMore) && !summaryState.error}
               summariesFailed={senseSummaryEnabled && !guest && Boolean(summaryState.error)}
               onSummariesRetry={summaryState.retry}
+              onSummaryRegenerate={summaryState.regenerate}
+              summaryBusy={summaryState.actionBusy}
+              summaryError={summaryState.error}
               token={token}
               records={guest ? [] : raceData?.records ?? []}
               selectedDay={selectedDay}

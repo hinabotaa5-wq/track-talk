@@ -11,7 +11,10 @@ import { raceMarkKind, sortRaceRecords, type RaceRecord, type RaceRecords } from
 import { todayInTokyo } from "@/lib/format";
 import { senseDayLabel, type SenseNote, type SenseNoteStats, type SenseSummary } from "@/lib/sense-notes";
 
-export function SenseNoteCalendar({ notes, token, month, onMonthChange, loading, failed, onRetry, onDeleted, records, selectedDay: controlledDay, onDayChange, onRecordsChanged, recordsLoading = false, recordsFailed = false, onRecordsRetry, summaries = [], summariesLoading = false, summariesFailed = false, onSummariesRetry }: {
+export function SenseNoteCalendar({ notes, token, month, onMonthChange, loading, failed, onRetry, onDeleted, records, selectedDay: controlledDay, onDayChange, onRecordsChanged, recordsLoading = false, recordsFailed = false, onRecordsRetry, summaries = [], summariesLoading = false, summariesFailed = false, onSummariesRetry, onSummaryRegenerate, summaryBusy = false, summaryError }: {
+  onSummaryRegenerate?: (id: string) => void;
+  summaryBusy?: boolean;
+  summaryError?: string;
   summaries?: SenseSummary[];
   summariesLoading?: boolean;
   summariesFailed?: boolean;
@@ -145,7 +148,8 @@ export function SenseNoteCalendar({ notes, token, month, onMonthChange, loading,
             </div>
             <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain p-3">
               {selectedSummaries.length ? <h4 className="text-sm font-semibold text-violet-200">{L("AI要約")}</h4> : null}
-              {selectedSummaries.map((summary) => <SenseSummaryEntry key={summary.id} summary={summary} open />)}
+              {selectedSummaries.map((summary) => <SenseSummaryEntry key={summary.id} summary={summary} open onRegenerate={onSummaryRegenerate} busy={summaryBusy} />)}
+              {summaryError ? <p role="alert" className="text-sm text-red-300">{summaryError}</p> : null}
               {selectedRecords.length ? <h4 className="text-sm font-semibold text-amber-200">{L("記録")}</h4> : null}
               {selectedRecords.map((record) => <RaceRecordRow key={record.id} record={record} kind={raceMarkKind(record.event)} token={token} onChanged={(next) => onRecordsChanged?.(next)} />)}
               {shared && selectedNotes.length ? <h4 className="text-sm font-semibold text-sky-200">{L("感覚メモ")}</h4> : null}

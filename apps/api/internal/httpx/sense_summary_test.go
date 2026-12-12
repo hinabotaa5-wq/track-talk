@@ -24,10 +24,12 @@ type senseSummaryResponse struct {
 	PendingNotes int `json:"pending_notes"`
 	MinNotes     int `json:"min_notes"`
 	Summary      *struct {
-		FromDay   string `json:"from_day"`
-		ToDay     string `json:"to_day"`
-		NoteCount int    `json:"note_count"`
-		Summary   struct {
+		PromptVersion int    `json:"prompt_version"`
+		Stale         bool   `json:"stale"`
+		FromDay       string `json:"from_day"`
+		ToDay         string `json:"to_day"`
+		NoteCount     int    `json:"note_count"`
+		Summary       struct {
 			Overview string   `json:"overview"`
 			Good     []string `json:"good"`
 			Concerns []string `json:"concerns"`
@@ -196,7 +198,7 @@ func TestSenseSummaryNeedsSixNotes(t *testing.T) {
 		t.Fatalf("create summary = %d %s", rec.Code, rec.Body.String())
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
-	if got.Summary == nil || got.Summary.NoteCount != 6 || got.Summary.Summary.Overview == "" || len(got.Summary.Summary.Good) != 1 {
+	if got.Summary == nil || got.Summary.NoteCount != 6 || got.Summary.PromptVersion != 2 || got.Summary.Stale || got.Summary.Summary.Overview == "" || len(got.Summary.Summary.Good) != 1 {
 		t.Fatalf("summary = %s", rec.Body.String())
 	}
 	if got.Summary.FromDay > got.Summary.ToDay {

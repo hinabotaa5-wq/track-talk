@@ -76,6 +76,8 @@ export function senseGrainColor(index: number) {
 
 // ふりかえり(AI)。未要約の感覚メモを保存順に6個ずつまとめる。
 export type SenseSummary = {
+  prompt_version: number;
+  stale: boolean;
   id: string;
   from_day: string;
   to_day: string;

@@ -23,7 +23,7 @@ function SummaryList({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-export function SenseSummaryEntry({ summary, open = false }: { summary: SenseSummary; open?: boolean }) {
+export function SenseSummaryEntry({ summary, open = false, onRegenerate, busy = false }: { summary: SenseSummary; open?: boolean; onRegenerate?: (id: string) => void; busy?: boolean }) {
   return (
     <details open={open || undefined} className="group rounded-xl border border-white/15 bg-white/5">
       <summary className="flex cursor-pointer list-none items-start gap-3 p-4 [&::-webkit-details-marker]:hidden">
@@ -52,6 +52,7 @@ export function SenseSummaryEntry({ summary, open = false }: { summary: SenseSum
             </ol>
           ) : <p className="text-xs text-slate-300">{L("このまとめは、もとになった感覚を保存する前に作成されたものです。")}</p>}
         </div>
+        {summary.stale && onRegenerate ? <Button variant="secondary" onClick={() => onRegenerate(summary.id)} disabled={busy}>{L("新しいまとめ方で作り直す")}</Button> : null}
         <p className="text-xs text-slate-400">{L("AI がまとめた目安です。")}</p>
       </div>
     </details>
@@ -73,7 +74,9 @@ export function useSenseSummaries(token: string | null, total: number, calendarM
   const version = useRef(0);
   const moreRequest = useRef(false);
   const invalidate = useCallback(() => { version.current++; }, []);
-  const { pending: busy, acquire, release } = useActionLock();
+  const [regeneratingID, setRegeneratingID] = useState<string | null>(null);
+  const { pending: actionBusy, acquire, release } = useActionLock();
+  const busy = actionBusy && regeneratingID === null;
 
   useEffect(() => {
     if (!token) return;
@@ -120,6 +123,25 @@ export function useSenseSummaries(token: string | null, total: number, calendarM
     }
   }
 
+  async function regenerate(id: string) {
+    if (!token || !acquire()) return;
+    const requestedVersion = version.current;
+    setRegeneratingID(id);
+    setError("");
+    try {
+      const d = await apiFetch<{ summary: SenseSummary }>(`/v1/me/sense-notes/summaries/${id}/regenerate`, { method: "POST", token });
+      if (requestedVersion !== version.current) return;
+      version.current++;
+      setSummaries((list) => list.map((item) => item.id === id ? d.summary : item));
+      setCreatedResult((current) => current?.token === token && current.summary.id === id ? { token, summary: d.summary } : current);
+    } catch (e) {
+      if (requestedVersion === version.current) setError(e instanceof ApiRequestError ? e.message : L("まとめを作り直せませんでした"));
+    } finally {
+      setRegeneratingID(null);
+      release();
+    }
+  }
+
   const loadMore = useCallback(async () => {
     if (!token || !cursor || moreRequest.current) return;
     moreRequest.current = true;
@@ -149,12 +171,12 @@ export function useSenseSummaries(token: string | null, total: number, calendarM
     void loadMore();
   }, [loaded, calendarMonth, cursor, summaries, error, loadingMore, loadMore]);
 
-  return { createdSummary: createdResult?.token === token ? createdResult.summary : null, summaries: loaded ? summaries : [], cursor, pendingNotes, minNotes, loaded, loadingMore, error, busy, create, loadMore, retry: () => setReload((value) => value + 1) };
+  return { createdSummary: createdResult?.token === token ? createdResult.summary : null, summaries: loaded ? summaries : [], cursor, pendingNotes, minNotes, loaded, loadingMore, error, busy, actionBusy, regeneratingID, regenerate, create, loadMore, retry: () => setReload((value) => value + 1) };
 }
 
 // 瓶の横では作成状況とボタンだけを表示し、まとめの本文はカレンダーで読む。
 export function SenseSummaryCard({ state, compact = false }: { state: ReturnType<typeof useSenseSummaries>; compact?: boolean }) {
-  const { summaries, cursor, pendingNotes, minNotes, loaded, loadingMore, error, busy, create, loadMore, retry } = state;
+  const { summaries, cursor, pendingNotes, minNotes, loaded, loadingMore, error, busy, actionBusy, regenerate, create, loadMore, retry } = state;
   const shortBy = Math.max(0, minNotes - pendingNotes);
   return (
     <section className={compact ? "min-w-0 space-y-3" : "app-card space-y-3 p-4"} aria-label={L("AI要約")}>
@@ -164,7 +186,7 @@ export function SenseSummaryCard({ state, compact = false }: { state: ReturnType
         {loaded ? shortBy > 0 ? (
           <span className={compact ? "block text-sm text-slate-300" : "block text-xs text-slate-300"}>{L("あと{shortBy}個でまとめられます", { shortBy })}</span>
         ) : (
-          <Button variant="secondary" className={compact ? "border-amber-300/50 bg-amber-300/20 px-4 py-1.5 text-sm text-amber-100 hover:bg-amber-300/30 hover:text-amber-50 active:bg-amber-300/40" : "border-amber-300/50 bg-amber-300/20 px-3 py-1 text-xs text-amber-100 hover:bg-amber-300/30 hover:text-amber-50 active:bg-amber-300/40"} onClick={create} disabled={busy}>
+          <Button variant="secondary" className={compact ? "border-amber-300/50 bg-amber-300/20 px-4 py-1.5 text-sm text-amber-100 hover:bg-amber-300/30 hover:text-amber-50 active:bg-amber-300/40" : "border-amber-300/50 bg-amber-300/20 px-3 py-1 text-xs text-amber-100 hover:bg-amber-300/30 hover:text-amber-50 active:bg-amber-300/40"} onClick={create} disabled={actionBusy}>
             {busy ? L("まとめています...") : L("{minNotes}個の感覚をまとめる", { minNotes })}
           </Button>
         ) : null}
@@ -172,7 +194,7 @@ export function SenseSummaryCard({ state, compact = false }: { state: ReturnType
       {!compact && loaded && summaries.length === 0 ? <p className="text-xs text-slate-300">{L("感覚が{minNotes}個たまったらAIで要約できます", { minNotes })}</p> : null}
       {!loaded && !error ? <p role="status" className="sr-only">{L("読み込み中...")}</p> : null}
       {!compact ? <div className="space-y-2">
-        {summaries.map((summary) => <SenseSummaryEntry key={summary.id} summary={summary} />)}
+        {summaries.map((summary) => <SenseSummaryEntry key={summary.id} summary={summary} onRegenerate={regenerate} busy={actionBusy} />)}
       </div> : null}
       {!compact && cursor ? <Button variant="secondary" onClick={loadMore} disabled={loadingMore}>{loadingMore ? L("読み込み中...") : L("過去のまとめをもっと見る")}</Button> : null}
       {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}

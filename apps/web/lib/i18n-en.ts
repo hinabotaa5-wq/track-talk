@@ -2,6 +2,12 @@
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "新しいまとめ方で作り直す": "Regenerate with the new summary style",
+  "まとめを作り直せませんでした": "Could not regenerate the summary",
+  "このまとめは最新のまとめ方で作成されています": "This summary already uses the latest summary style",
+  "もとになった感覚を読み込めないため作り直せません": "Cannot regenerate because the original notes could not be read",
+  "もとになった感覚が保存されていないため作り直せません": "Cannot regenerate because the original notes were not saved",
+  "もとになった感覚の日付を読み込めないため作り直せません": "Cannot regenerate because an original note's date could not be read",
   // 児童安全の開示例外・運営連絡導線（本体 #1597）。規約・プライバシー本文は日本語が正本で、英訳は辞書に置く。
   "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。": "However, reporting to the authorities and notifying the operator when you learn of suspected abuse, neglect, or sexual abuse of a minor is not a breach of this duty of confidentiality. Report without waiting for the operator's reply (notify the operator in parallel).",
   "児童安全（未成年への虐待・ネグレクト・性的被害の疑い）に関する通報・通告の記録は、関係機関の対応への協力と、通報・通告を行ったことの証明のために保持します。この記録へのアクセスは運営者に限ります。保持はその目的の範囲で必要な期間とし、目的が消滅したものは削除します。保持の要否は定期的に見直します。": "We keep records of child-safety reports (suspected abuse, neglect, or sexual abuse of a minor) to cooperate with the authorities and to prove that a report was made. Access to these records is limited to the operator. We keep them only as long as needed for that purpose, delete them when the purpose ends, and review regularly whether they still need to be kept.",

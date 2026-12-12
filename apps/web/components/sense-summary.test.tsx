@@ -3,12 +3,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SenseSummary } from "@/lib/sense-notes";
+import { SenseNoteCalendar } from "./sense-note-calendar";
 import { SenseSummaryCard, SenseSummaryResult, useSenseSummaries } from "./sense-summary";
 
 const apiFetch = vi.fn();
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 const saved: SenseSummary = {
-  id: "summary-1", from_day: "2026-10-01", to_day: "2026-10-06", note_count: 6,
+  prompt_version: 2, stale: false, id: "summary-1", from_day: "2026-10-01", to_day: "2026-10-06", note_count: 6,
   summary: { overview: "リズムをつかめてきた", good: ["接地が安定した"], concerns: [], next: ["腕振りを意識する"] },
   notes: [{ id: "note-1", day: "2026-10-01", body: "真下に押せた\n30m×5", event: "100m", event_label: "100m", created_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" }],
   created_at: "2026-10-06T00:00:00Z",
@@ -173,4 +174,62 @@ it("次の作成に失敗したとき、前回の要約を新しい結果とし�
   await click("6個の感覚をまとめる");
   expect(container.querySelector("output")?.textContent).toBe("");
   expect(container.textContent).toContain("まとめを作れませんでした");
+});
+
+it("旧版のカードだけ作り直しを表示し、履歴の対象をその場で置き換える", async () => {
+  const old = { ...saved, prompt_version: 1, stale: true };
+  const current = { ...saved, id: "current" };
+  let resolve!: (value: unknown) => void;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method === "POST") return new Promise((done) => { resolve = done; });
+    if (path.endsWith("/summaries")) return { summaries: [current, old], next_cursor: null };
+    return { pending_notes: 6, min_notes: 6 };
+  });
+  await render();
+  const label = "新しいまとめ方で作り直す";
+  expect([...container.querySelectorAll("button")].filter((b) => b.textContent === label)).toHaveLength(1);
+  await click(label);
+  expect((container.querySelectorAll("details")[1].querySelector("button") as HTMLButtonElement).disabled).toBe(true);
+  expect([...container.querySelectorAll("button")].find((b) => b.textContent === "6個の感覚をまとめる")?.disabled).toBe(true);
+  const updated = { ...saved, summary: { ...saved.summary, overview: "新しいまとめ方の結果" } };
+  await act(async () => resolve({ summary: updated }));
+  expect(container.querySelectorAll("details")).toHaveLength(2);
+  expect(container.querySelectorAll("details")[1].textContent).toContain(updated.summary.overview);
+  expect(container.textContent).not.toContain(label);
+  expect(apiFetch).toHaveBeenCalledWith(`/v1/me/sense-notes/summaries/${saved.id}/regenerate`, expect.objectContaining({ method: "POST", token: "test" }));
+});
+
+it("作り直しに失敗しても前の要約を残し、エラーを伝えて再試行できる", async () => {
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method === "POST") throw new Error("offline");
+    if (path.endsWith("/summaries")) return { summaries: [{ ...saved, prompt_version: 1, stale: true }], next_cursor: null };
+    return { pending_notes: 0, min_notes: 6 };
+  });
+  await render();
+  await click("新しいまとめ方で作り直す");
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("まとめを作り直せませんでした");
+  expect(container.querySelector("details")?.textContent).toContain(saved.summary.overview);
+  expect(container.querySelector("details button")?.hasAttribute("disabled")).toBe(false);
+});
+
+it("カレンダーの要約も同じ作り直し操作で更新し、処理中は詳細を読み続けられる", async () => {
+  const old = { ...saved, prompt_version: 1, stale: true };
+  let resolve!: (value: unknown) => void;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (options?.method === "POST") return new Promise((done) => { resolve = done; });
+    if (path.endsWith("/summaries")) return { summaries: [old], next_cursor: null };
+    return { pending_notes: 0, min_notes: 6 };
+  });
+  function CalendarHarness() {
+    const state = useSenseSummaries("test", 6);
+    return <SenseSummaryResult state={state}><SenseNoteCalendar notes={[]} summaries={state.summaries} onSummaryRegenerate={state.regenerate} summaryBusy={state.actionBusy} summaryError={state.error} token="test" month="2026-10" selectedDay={saved.to_day} onMonthChange={() => {}} loading={false} failed={false} onRetry={() => {}} onDeleted={() => {}} /></SenseSummaryResult>;
+  }
+  await act(async () => root.render(<CalendarHarness />));
+  await click("新しいまとめ方で作り直す");
+  expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+  expect(container.querySelector('[aria-label="新しいAI要約"]')).toBeNull();
+  expect(container.querySelector("details")?.textContent).toContain(saved.summary.overview);
+  await act(async () => resolve({ summary: { ...saved, summary: { ...saved.summary, overview: "カレンダーでも更新" } } }));
+  expect(container.querySelector("details")?.textContent).toContain("カレンダーでも更新");
+  expect(container.textContent).not.toContain("新しいまとめ方で作り直す");
 });
