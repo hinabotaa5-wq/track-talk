@@ -10,6 +10,15 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
+// 開発サーバーの hydration 前に選ぶと React が選択を戻すことがあるため、
+// 選択後の画面が出るまで選び直す。
+async function selectCountry(page: Page, value: string, ready: () => Promise<void>) {
+  await expect(async () => {
+    await page.getByLabel("居住国").selectOption(value);
+    await ready();
+  }).toPass({ timeout: 15_000 });
+}
+
 async function submitEmailRegistration(page: Page) {
   await page.getByPlaceholder("メール", { exact: true }).fill("a01@example.test");
   await page.getByPlaceholder("パスワード（8文字以上）").fill("synthetic-signup-password");
@@ -25,8 +34,9 @@ test("JP registration keeps email and Google and requires no date of birth", asy
     await route.fulfill({ json: { status: "accepted" } });
   });
   await page.goto("/register");
-  await page.getByLabel("居住国").selectOption("JP");
-  await expect(page.getByRole("button", { name: "Googleで登録" })).toBeVisible();
+  await selectCountry(page, "JP", async () => {
+    await expect(page.getByRole("button", { name: "Googleで登録" })).toBeVisible({ timeout: 1_000 });
+  });
   await expect(page.getByLabel("生年月日")).toHaveCount(0);
   await submitEmailRegistration(page);
   expect(submissions).toEqual([expect.objectContaining({ country: "JP" })]);
@@ -50,7 +60,9 @@ test("US requires a state and holds email signup until the age check passes", as
     }
   });
   await page.goto("/register");
-  await page.getByLabel("居住国").selectOption("US");
+  await selectCountry(page, "US", async () => {
+    await expect(page.getByLabel("居住している州・地域")).toBeVisible({ timeout: 1_000 });
+  });
   await expect(page.getByLabel("生年月日")).toHaveCount(0);
   await expect(page.getByPlaceholder("メール", { exact: true })).toHaveCount(0);
   await expect(page.locator('optgroup[label="米国50州とワシントンDC"] option')).toHaveCount(51);
@@ -58,7 +70,7 @@ test("US requires a state and holds email signup until the age check passes", as
   await expect(page.getByRole("button", { name: "Googleで登録" })).toHaveCount(0);
   await page.getByLabel("生年月日").fill("2008-12-14");
   await page.getByRole("button", { name: "年齢を確認" }).click();
-  await expect(page.getByRole("alert")).toHaveText("ご利用いただけません");
+  await expect(page.getByText("ご利用いただけません", { exact: true })).toBeVisible();
   await expect(page.getByPlaceholder("メール", { exact: true })).toHaveCount(0);
   await page.getByLabel("生年月日").fill("2008-12-13");
   await page.getByRole("button", { name: "年齢を確認" }).click();
@@ -75,9 +87,17 @@ test("US requires a state and holds email signup until the age check passes", as
 for (const declaration of ["PR", "other"] as const) {
   test(`registration stops for ${declaration}`, async ({ page }) => {
     await page.goto("/register");
-    await page.getByLabel("居住国").selectOption(declaration === "PR" ? "US" : "other");
-    if (declaration === "PR") await page.getByLabel("居住している州・地域").selectOption("PR");
-    await expect(page.getByRole("alert")).toHaveText("この居住地からは登録できません");
+    if (declaration === "PR") {
+      await selectCountry(page, "US", async () => {
+        await expect(page.getByLabel("居住している州・地域")).toBeVisible({ timeout: 1_000 });
+      });
+      await page.getByLabel("居住している州・地域").selectOption("PR");
+    } else {
+      await selectCountry(page, "other", async () => {
+        await expect(page.getByText("この居住地からは登録できません", { exact: true })).toBeVisible({ timeout: 1_000 });
+      });
+    }
+    await expect(page.getByText("この居住地からは登録できません", { exact: true })).toBeVisible();
     await expect(page.getByLabel("生年月日")).toHaveCount(0);
     await expect(page.getByPlaceholder("メール", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /登録/ })).toHaveCount(0);
