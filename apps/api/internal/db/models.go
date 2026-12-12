@@ -23,6 +23,19 @@ type AdminAction struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type AgeAssessment struct {
+	ID              int64      `json:"id"`
+	UserID          *uuid.UUID `json:"user_id"`
+	DeclaredCountry string     `json:"declared_country"`
+	DeclaredState   *string    `json:"declared_state"`
+	ThresholdAge    int32      `json:"threshold_age"`
+	Result          string     `json:"result"`
+	Method          string     `json:"method"`
+	TermsVersion    string     `json:"terms_version"`
+	IdentifierHash  *string    `json:"identifier_hash"`
+	AssessedAt      time.Time  `json:"assessed_at"`
+}
+
 type Announcement struct {
 	ID             uuid.UUID  `json:"id"`
 	SenderID       *uuid.UUID `json:"sender_id"`
@@ -223,6 +236,18 @@ type CoachPriceApplication struct {
 	RejectedAt      *time.Time `json:"rejected_at"`
 	RejectedBy      *uuid.UUID `json:"rejected_by"`
 	RejectionReason *string    `json:"rejection_reason"`
+}
+
+type ConsentLog struct {
+	ID             int64     `json:"id"`
+	UserID         uuid.UUID `json:"user_id"`
+	Kind           string    `json:"kind"`
+	Version        string    `json:"version"`
+	Language       *string   `json:"language"`
+	DeclaredValue  []byte    `json:"declared_value"`
+	JudgmentResult *string   `json:"judgment_result"`
+	OrderID        *string   `json:"order_id"`
+	ConsentedAt    time.Time `json:"consented_at"`
 }
 
 type CoachProfile struct {
