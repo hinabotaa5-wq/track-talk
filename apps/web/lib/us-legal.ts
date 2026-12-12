@@ -1,0 +1,253 @@
+// US-05 (#1699): English legal documents for the United States launch.
+// The US purchase switch stays OFF until US-11; these texts are the final
+// wording prepared ahead of activation. Versions are recorded in the
+// consent log (CM-04) together with the display language.
+
+export const usLegalVersions = {
+  terms: "us-terms-2026-12-13",
+  privacy: "us-privacy-2026-12-13",
+  consumerHealthData: "chdpp-2026-12-13",
+  coachAddendum: "coach-addendum-2026-12-13",
+} as const;
+
+export type UsLegalDocument = keyof typeof usLegalVersions;
+
+// Physical postal address shown in promotional email (CAN-SPAM). This is the
+// operator's business address in Japan; no US P.O. Box is used.
+export const promotionalPostalAddress =
+  "TrackTalk, 1-4-15 Hosoda, Katsushika-ku, Tokyo, Japan";
+
+export const supportEmailAddress = "tracktalk.office@gmail.com";
+
+export const healthDeterrenceNoticeEn =
+  "Please do not include medical information such as injuries or medical history. Please keep your consultation focused on your running form.";
+
+// Consent-log record for a US legal document (CM-04 generic consent log:
+// kind, version and language are always recorded together).
+export function usConsentLogRecord(document: UsLegalDocument, language: "ja" | "en") {
+  return {
+    kind: `us_${document}`,
+    version: usLegalVersions[document],
+    language,
+    judgmentResult: "consented",
+  } as const;
+}
+
+// Footer for promotional email: sender identification, the physical postal
+// address in Japan, and the opt-out instruction.
+export function promotionalEmailFooter(unsubscribeUrl: string): string {
+  return [
+    "TrackTalk",
+    promotionalPostalAddress,
+    `Questions: ${supportEmailAddress}`,
+    `Unsubscribe: ${unsubscribeUrl}`,
+  ].join("\n");
+}
+
+export interface LegalSection {
+  title: string;
+  body: string[];
+}
+
+export const usTermsSections: LegalSection[] = [
+  {
+    title: "1. Who you contract with",
+    body: [
+      "TrackTalk is operated by Hinata Nakakubo, a sole proprietor in Japan (the \"Operator\"). When you buy a coaching review, your contract is with the Operator, who is the seller and supplier. Coaches provide services to the Operator as independent contractors; a coach is not a party to your contract, does not contract with you on the Operator's behalf, and must not accept payment from you directly or make a separate agreement with you for the same coaching.",
+      "Refunds, tax collection, receipts, and responsibility to you as the customer rest with the Operator.",
+    ],
+  },
+  {
+    title: "2. The service",
+    body: [
+      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of six videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, and no paid follow-up question product. After an answer is returned you may send one free clarification question within seven days, and the coach replies once.",
+      "A form review (\"form diagnosis\") comments on running form and technique only. It is not a medical diagnosis, treatment, or rehabilitation instruction, and no result, record improvement, or medical effect is guaranteed.",
+    ],
+  },
+  {
+    title: "3. Eligibility and age",
+    body: [
+      "You may buy only if you meet the age threshold for your state of residence: 18 years old generally, 19 in Alabama and Nebraska, and 21 in Mississippi. We ask for your state of residence and date of birth to check this; we do not retain your date of birth itself, only the declared state, the threshold result, the time, the terms version, and the confirmation method.",
+      "The athlete in the video must be you. Do not submit videos of another person, a minor, or a third party. If we discover that a buyer did not meet the age threshold, we will stop the order, refund the payment, and delete the submitted data.",
+    ],
+  },
+  {
+    title: "4. Prices, coupons, and sales tax",
+    body: [
+      "Prices are set by each coach through a price application approved by the Operator; the minimum price is $5 for both a single review and a premium review. A price change applies only to new orders after approval and never changes an order already placed. The price shown when you order is the price for that order.",
+      "Referral coupons for US customers are issued as two coupons of $6.50 each. One coupon may be used per order, only on orders of $20 or more, within six calendar months of issue, and only by the person it was issued to. An order paid with a coupon does not count toward referral rewards. Coupons have no cash value and are not refunded in cash; if an order using a coupon ends for a reason in section 6, the coupon is restored as described there.",
+      "Sales tax, where it applies to your state, is calculated and shown separately before you confirm: the amount charged equals the price, minus any coupon discount, plus the tax on the discounted price. The total shown on the confirmation screen is the total charged; it is not increased afterwards.",
+    ],
+  },
+  {
+    title: "5. Delivery and the 48-hour period",
+    body: [
+      "After upload, your video and text are held in quarantine for a safety and health-information check. The 48-hour answer period does not start during quarantine. If the check is not completed within 24 hours of upload, the order is automatically refunded.",
+      "Once the check is complete and your paid request appears in the coach's queue, the coach returns the answer within 48 hours from that moment, counting nights and weekends. If your consultation text is unclear, the coach may send it back once with a question; please resubmit within 24 hours, and the 48-hour period then runs from resubmission. If you do not resubmit in time, the order ends and section 6 applies.",
+    ],
+  },
+  {
+    title: "6. Cancellation and refunds",
+    body: [
+      "You may cancel from the request screen before the coach starts work, for a full refund. After work has started, you cannot cancel for your own convenience.",
+      "If the answer is not returned within the 48-hour period, if the coach returns the request because the video cannot be viewed, the event does not match, or medical judgment is being requested, or if a resubmission is not made in time, the order ends: the payment authorization is released or the payment is refunded in full, and any coupon used is restored (a new coupon is issued instead if the order ended for reasons on the Operator's or coach's side and the coupon has expired). The request is not reassigned to another coach; you may place a new order.",
+      "If what you received is not as described, contact us through the refund desk at " +
+        supportEmailAddress +
+        ". Nothing in these terms limits any refund, cancellation, or other right that the law of your state gives you and that cannot be waived.",
+    ],
+  },
+  {
+    title: "7. Coaches: independence and fair treatment",
+    body: [
+      "Coaches are independent and non-exclusive: a coach may coach elsewhere, may decline any individual request freely and without penalty, and may switch acceptance on or off at any time. Requests are by your nomination of a coach; there is no automatic assignment, and declining a request, or the rate or reason for declining, does not affect a coach's listing, order, or pay. Coaches are not asked to give a reason for declining.",
+      "Suspension of a coach, listing order, and featured placement follow objective criteria. Before a suspension or removal takes effect, the Operator gives the coach notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+    ],
+  },
+  {
+    title: "8. Health information",
+    body: [
+      healthDeterrenceNoticeEn,
+      "We do not ask for health declarations and do not intentionally collect, keep, use for other purposes, share, analyze, or infer health information. If health information is included, we mask or delete it when we notice it, before sharing with the coach where possible; if it cannot be removed, we stop the order, refund, and delete the data. See the Consumer Health Data Privacy Policy, linked separately from the Privacy Policy, for Washington and Nevada residents.",
+    ],
+  },
+  {
+    title: "9. Prohibited conduct and direct dealing",
+    body: [
+      "Do not submit another person's video, impersonate anyone, or use the service unlawfully. You and a coach you met through TrackTalk must not arrange the same coaching outside TrackTalk, and must not exchange private contact details (such as messaging IDs, email addresses, or phone numbers) in coaching messages.",
+    ],
+  },
+  {
+    title: "10. Copyright notices",
+    body: [
+      "If you believe content on TrackTalk infringes your copyright, send a notice identifying the work and the material to " +
+        supportEmailAddress +
+        ". We respond to valid notices, accept counter-notices, and terminate repeat infringers in appropriate circumstances.",
+    ],
+  },
+  {
+    title: "11. Disputes: no arbitration",
+    body: [
+      "These terms contain no arbitration clause and no class-action waiver. Please first contact the refund and support desk at " +
+        supportEmailAddress +
+        ". If a dispute is not resolved, either side may bring it before a court of competent jurisdiction, including small-claims court where available. Mandatory consumer-protection law of your state of residence is not waived or limited by these terms.",
+    ],
+  },
+  {
+    title: "12. Changes and contact",
+    body: [
+      "When these terms change in a way that matters, the version changes and we ask for your consent again before your next purchase. The version and language of the terms you consented to are recorded in our consent log.",
+      `Operator: Hinata Nakakubo (sole proprietor, Japan). Postal address: ${promotionalPostalAddress}. Contact: ${supportEmailAddress}.`,
+    ],
+  },
+];
+
+export const usPrivacySections: LegalSection[] = [
+  {
+    title: "1. Who is responsible",
+    body: [
+      `TrackTalk is operated by Hinata Nakakubo, a sole proprietor in Japan. Contact: ${supportEmailAddress}. Postal address: ${promotionalPostalAddress}.`,
+      "For Washington and Nevada residents, the Consumer Health Data Privacy Policy is provided as a separate document, linked separately from this policy.",
+    ],
+  },
+  {
+    title: "2. What we collect and why",
+    body: [
+      "Account data (email address, display name), your declared country and state of residence and the result of the age-threshold check (we do not retain your date of birth itself), order and payment records, the videos and consultation text you submit, coach answers, consent records (document, version, language, time), and technical logs needed for security and operation. We use these to provide the reviews you buy, process payment and refunds, meet tax and accounting duties, prevent fraud, and answer your inquiries.",
+      healthDeterrenceNoticeEn +
+        " We do not intentionally collect health information; see the Consumer Health Data Privacy Policy.",
+    ],
+  },
+  {
+    title: "3. What the coach sees",
+    body: [
+      "The assigned coach sees only your video, the masked consultation text, the theme, your display name, your country of residence, your language, the answer deadline, and the product type. Your email address, postal address, payment information, and date of birth are not shared with the coach. Coaches are contractually barred from using what they receive for any other purpose, keeping it, passing it on, or contacting you directly, and must delete their copies within seven days after the order ends.",
+    ],
+  },
+  {
+    title: "4. Service providers",
+    body: [
+      "We use service providers only as needed to run TrackTalk: Stripe (payments), Supabase (authentication and database), Cloudinary (video and image delivery), PostHog (product analytics, not on coaching screens), Resend (email delivery), Netlify and Google Cloud (hosting), and translation support for coaching text after masking. We do not sell personal information and do not share it for cross-context behavioral advertising. Analytics and trackers are not placed on coaching screens, we do not infer health information, and we do not extract biometric templates from videos.",
+    ],
+  },
+  {
+    title: "5. Retention and deletion",
+    body: [
+      "Coaching videos are deleted seven days after the exchange ends; answer text remains viewable after the video file is deleted. Order, payment, tax, and consent records are kept for the periods the law requires and then deleted. When you ask for deletion, we notify the coach and the providers who received the data and confirm completion; anything we must keep by law is separated and we explain the reason and period.",
+    ],
+  },
+  {
+    title: "6. Your rights",
+    body: [
+      `Depending on your state, you may request access to, correction of, or deletion of your personal information, and may appeal a refusal. Send requests to ${supportEmailAddress}. We do not discriminate against you for exercising these rights. Promotional email is optional, is never a condition of purchase, and every promotional message carries our postal address and an unsubscribe link that takes effect immediately.`,
+    ],
+  },
+  {
+    title: "7. International transfer and security",
+    body: [
+      "The Operator is in Japan, so your information is processed in Japan and by the providers above in their locations. Uploaded videos are quarantined until the safety check completes, are delivered through signed access, and are checked for malware. If we suspect a breach affecting you, we will assess stopping new sales and notify as the applicable law requires.",
+    ],
+  },
+];
+
+export const consumerHealthDataSections: LegalSection[] = [
+  {
+    title: "1. Scope",
+    body: [
+      "This Consumer Health Data Privacy Policy applies to Washington and Nevada residents and is provided as a separate document from the Privacy Policy. TrackTalk is a running-form coaching service; it is not a health service and does not ask for health declarations.",
+      healthDeterrenceNoticeEn,
+    ],
+  },
+  {
+    title: "2. Categories and sources",
+    body: [
+      "The only consumer health data that can reach us is health information a user includes, despite the notice above, in consultation text, athlete information, a clarification reply, or a video. We do not collect it from any other source, do not buy it, and do not infer it. We do not extract biometric templates and do not use geofencing around health-care facilities.",
+    ],
+  },
+  {
+    title: "3. Purposes and sharing",
+    body: [
+      "If such information is included, we use it only to detect, mask, or delete it before the text is translated or shared, or to stop and refund the order if it cannot be removed. We do not use it for any secondary purpose, do not analyze it, and do not sell it. The assigned coach receives only the masked text; service providers receive data only as listed in the Privacy Policy. Collection consent and sharing consent are obtained as separate checkboxes where consent is required, are valid for one year, and are obtained again after expiry. You may withdraw consent at any time; withdrawal does not affect processing already done.",
+    ],
+  },
+  {
+    title: "4. Your rights",
+    body: [
+      `You may confirm whether we hold consumer health data about you, access it, withdraw consent, and request deletion, including deletion by the coach and providers who received it. If we refuse a request, you may appeal. Send requests and appeals to ${supportEmailAddress}; postal address: ${promotionalPostalAddress}.`,
+    ],
+  },
+];
+
+export const coachAddendumSections: LegalSection[] = [
+  {
+    title: "1. Status and independence",
+    body: [
+      "This addendum supplements the Terms of Engagement for Overseas Coaches for orders from customers in the United States. You are an independent contractor of the Operator, not an employee and not a party to the customer's contract. You are non-exclusive and may coach elsewhere (except arranging the same coaching directly with a customer you met through TrackTalk). You may decline any request freely and without penalty, switch acceptance on or off at any time, and are not asked for a reason for declining. There is no automatic assignment and no fixed working hours; how you coach is your professional judgment.",
+    ],
+  },
+  {
+    title: "2. Fair treatment",
+    body: [
+      "Suspension, listing order, and featured placement follow objective criteria. Declining requests does not affect them. Before a suspension or removal takes effect, the Operator gives you notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+    ],
+  },
+  {
+    title: "3. Prices and rewards",
+    body: [
+      "You set your base price in your agreed currency through a price application (minimum $5, or the equivalent floor in your currency); changes apply only to new orders after approval. Your reward for an order is 70% of the base amount. Coupon discounts, exchange-rate risk and rounding differences, Stripe currency-conversion fees, and Wise transfer fees are borne by the Operator and are not deducted from your reward. Rewards for overseas coaches are paid in full by the 15th of the following month, with no carry-over for small amounts.",
+    ],
+  },
+  {
+    title: "4. Customer data and health information",
+    body: [
+      "Use the customer's video and text only to provide the review. Do not keep, copy, publish, pass on, or use them for any other purpose, and do not contact the customer directly or exchange private contact details. Delete your copies within seven days after the order ends and confirm deletion when asked. " +
+        healthDeterrenceNoticeEn +
+        " If you notice health information in what you receive, tell the Operator so it can be masked or deleted, and do not use it.",
+    ],
+  },
+  {
+    title: "5. Work location and tax declarations",
+    body: [
+      "Tell the Operator your country, state, and city of residence and where you actually perform the work, and notify changes before accepting further orders. Do not perform TrackTalk coaching while residing or working in California without the Operator's prior written approval. Provide the tax-status declarations the Operator requests before payment, and update them when they change. Where a written agreement is legally required for your engagements, the Operator will put one in place with you before the threshold is reached.",
+    ],
+  },
+];

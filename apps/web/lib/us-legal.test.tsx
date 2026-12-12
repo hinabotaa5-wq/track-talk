@@ -1,0 +1,105 @@
+/** @vitest-environment jsdom */
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import {
+  coachAddendumSections,
+  consumerHealthDataSections,
+  promotionalEmailFooter,
+  promotionalPostalAddress,
+  usConsentLogRecord,
+  usLegalVersions,
+  usPrivacySections,
+  usTermsSections,
+} from "./us-legal";
+import UsTermsPage from "@/app/legal/us-terms/page";
+import UsPrivacyPage from "@/app/legal/us-privacy/page";
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    className,
+  }: {
+    href: string;
+    children: ReactNode;
+    className?: string;
+  }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  ),
+}));
+
+const termsText = usTermsSections
+  .map((s) => `${s.title}\n${s.body.join("\n")}`)
+  .join("\n");
+const allText = [
+  ...usTermsSections,
+  ...usPrivacySections,
+  ...consumerHealthDataSections,
+  ...coachAddendumSections,
+]
+  .map((s) => `${s.title}\n${s.body.join("\n")}`)
+  .join("\n");
+
+it("規約に非専属・辞退自由・客観基準と通知弁明・返金条件・48時間起算・医療免責・年齢要件が入る", () => {
+  expect(termsText).toContain("non-exclusive");
+  expect(termsText).toContain("decline any individual request freely and without penalty");
+  expect(termsText).toContain("switch acceptance on or off at any time");
+  expect(termsText).toContain("objective criteria");
+  expect(termsText).toContain("notice of the reason and an opportunity to respond");
+  expect(termsText).toContain("cancel from the request screen before the coach starts work, for a full refund");
+  expect(termsText).toContain("refunded in full");
+  // 48時間起算: quarantine does not start the clock; it runs from queue display.
+  expect(termsText).toContain("The 48-hour answer period does not start during quarantine");
+  expect(termsText).toContain("within 48 hours from that moment");
+  expect(termsText).toContain("not a medical diagnosis");
+  expect(termsText).toContain("19 in Alabama and Nebraska");
+  expect(termsText).toContain("21 in Mississippi");
+  expect(termsText).toContain("we do not retain your date of birth itself");
+  // 確定決定: coach-set pricing, $5 floor, premium six videos, coupon, tax.
+  expect(termsText).toContain("minimum price is $5");
+  expect(termsText).toContain("total of six videos");
+  expect(termsText).toContain("two coupons of $6.50 each");
+  expect(termsText).toContain("orders of $20 or more");
+  expect(termsText).toContain("six calendar months");
+});
+
+it("仲裁条項・クラスアクション放棄が入っていない", () => {
+  expect(termsText).toContain("no arbitration clause and no class-action waiver");
+  expect(allText.toLowerCase()).not.toContain("binding arbitration");
+  expect(allText.toLowerCase()).not.toContain("waive your right to a jury");
+  expect(allText.toLowerCase()).not.toContain("waive any right to participate in a class");
+});
+
+it("CHDPPが別リンクで表示される", () => {
+  const privacyHtml = renderToStaticMarkup(<UsPrivacyPage />);
+  expect(privacyHtml).toContain('href="/legal/consumer-health-data-privacy"');
+  expect(privacyHtml).toContain("Consumer Health Data Privacy Policy");
+  const termsHtml = renderToStaticMarkup(<UsTermsPage />);
+  expect(termsHtml).toContain('href="/legal/consumer-health-data-privacy"');
+  expect(termsHtml).toContain('href="/legal/us-privacy"');
+  expect(termsHtml).toContain(usLegalVersions.terms);
+});
+
+it("販促メールの物理的郵便住所が日本の事業住所で表示される", () => {
+  expect(promotionalPostalAddress).toContain("Tokyo, Japan");
+  const footer = promotionalEmailFooter("https://example.com/unsubscribe");
+  expect(footer).toContain(promotionalPostalAddress);
+  expect(footer).toContain("Unsubscribe: https://example.com/unsubscribe");
+  expect(footer.toLowerCase()).not.toContain("p.o. box");
+});
+
+it("同意ログに規約版・言語が記録される", () => {
+  expect(usConsentLogRecord("terms", "en")).toEqual({
+    kind: "us_terms",
+    version: usLegalVersions.terms,
+    language: "en",
+    judgmentResult: "consented",
+  });
+  expect(usConsentLogRecord("consumerHealthData", "ja").version).toBe(
+    usLegalVersions.consumerHealthData,
+  );
+  expect(usConsentLogRecord("privacy", "en").language).toBe("en");
+});
