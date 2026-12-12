@@ -203,6 +203,40 @@ func (q *Queries) DeleteSenseNote(ctx context.Context, arg DeleteSenseNoteParams
 	return result.RowsAffected(), nil
 }
 
+const getSenseNoteSummary = `-- name: GetSenseNoteSummary :one
+SELECT id, from_day, to_day, note_count, summary, created_at
+FROM sense_note_summaries
+WHERE id = $1 AND author_id = $2
+`
+
+type GetSenseNoteSummaryParams struct {
+	ID       uuid.UUID `json:"id"`
+	AuthorID uuid.UUID `json:"author_id"`
+}
+
+type GetSenseNoteSummaryRow struct {
+	ID        uuid.UUID `json:"id"`
+	FromDay   time.Time `json:"from_day"`
+	ToDay     time.Time `json:"to_day"`
+	NoteCount int32     `json:"note_count"`
+	Summary   []byte    `json:"summary"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (q *Queries) GetSenseNoteSummary(ctx context.Context, arg GetSenseNoteSummaryParams) (GetSenseNoteSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getSenseNoteSummary, arg.ID, arg.AuthorID)
+	var i GetSenseNoteSummaryRow
+	err := row.Scan(
+		&i.ID,
+		&i.FromDay,
+		&i.ToDay,
+		&i.NoteCount,
+		&i.Summary,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const latestSenseNoteSummary = `-- name: LatestSenseNoteSummary :one
 SELECT id, from_day, to_day, note_count, summary, created_at
 FROM sense_note_summaries
@@ -460,4 +494,40 @@ DELETE FROM sense_note_summary_claims WHERE author_id = $1
 func (q *Queries) ReleaseSenseNoteSummaryClaim(ctx context.Context, authorID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, releaseSenseNoteSummaryClaim, authorID)
 	return err
+}
+
+const updateSenseNoteSummary = `-- name: UpdateSenseNoteSummary :one
+UPDATE sense_note_summaries
+SET summary = $3
+WHERE id = $1 AND author_id = $2
+RETURNING id, from_day, to_day, note_count, summary, created_at
+`
+
+type UpdateSenseNoteSummaryParams struct {
+	ID       uuid.UUID `json:"id"`
+	AuthorID uuid.UUID `json:"author_id"`
+	Summary  []byte    `json:"summary"`
+}
+
+type UpdateSenseNoteSummaryRow struct {
+	ID        uuid.UUID `json:"id"`
+	FromDay   time.Time `json:"from_day"`
+	ToDay     time.Time `json:"to_day"`
+	NoteCount int32     `json:"note_count"`
+	Summary   []byte    `json:"summary"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (q *Queries) UpdateSenseNoteSummary(ctx context.Context, arg UpdateSenseNoteSummaryParams) (UpdateSenseNoteSummaryRow, error) {
+	row := q.db.QueryRow(ctx, updateSenseNoteSummary, arg.ID, arg.AuthorID, arg.Summary)
+	var i UpdateSenseNoteSummaryRow
+	err := row.Scan(
+		&i.ID,
+		&i.FromDay,
+		&i.ToDay,
+		&i.NoteCount,
+		&i.Summary,
+		&i.CreatedAt,
+	)
+	return i, err
 }

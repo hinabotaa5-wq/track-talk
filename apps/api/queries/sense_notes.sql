@@ -95,3 +95,14 @@ WHERE author_id = sqlc.arg('author_id')
        OR (created_at, id) < (sqlc.narg('before_at')::timestamptz, sqlc.arg('before_id')::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('page_size');
+
+-- name: GetSenseNoteSummary :one
+SELECT id, from_day, to_day, note_count, summary, created_at
+FROM sense_note_summaries
+WHERE id = $1 AND author_id = $2;
+
+-- name: UpdateSenseNoteSummary :one
+UPDATE sense_note_summaries
+SET summary = $3
+WHERE id = $1 AND author_id = $2
+RETURNING id, from_day, to_day, note_count, summary, created_at;
