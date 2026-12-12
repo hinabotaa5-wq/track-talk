@@ -148,9 +148,9 @@ it("通貨セレクタは1つで、未操作なら国コードに追随し、手
   await type(priceInputs().country, "GB");
   expect(priceInputs().currency.value).toBe("GBP");
   // 手で変えたら以後は追随しない。
-  await choose(priceInputs().currency, "AUD");
+  await choose(priceInputs().currency, "USD");
   await type(priceInputs().country, "CA");
-  expect(priceInputs().currency.value).toBe("AUD");
+  expect(priceInputs().currency.value).toBe("USD");
 });
 
 it("国コードを変える前に通貨を手で変えた場合は追随しない（項目12）", async () => {
@@ -160,22 +160,16 @@ it("国コードを変える前に通貨を手で変えた場合は追随しな�
   expect(priceInputs().currency.value).toBe("GBP");
 });
 
-it("USD でスタンダード 20・プレミアム空欄なら 3200／null で送り、各欄の下にプレビューが出る（項目13）", async () => {
-  await render();
-  await fillRequired(true);
-  await type(priceInputs().country, "US");
-  expect(priceInputs().standard.getAttribute("inputmode")).toBe("decimal");
-  await type(priceInputs().standard, "20");
-  expect(priceInputs().standardLabel.textContent).toContain("≒ 3,200円");
-  expect(priceInputs().standardLabel.textContent).toContain("換算レート ¥160 = $1（固定）");
-  expect(priceInputs().premiumLabel.textContent).toContain("換算レート ¥160 = $1（固定）");
-  expect(priceInputs().premiumLabel.textContent).not.toContain("≒");
-  await submitAndSettle();
-  expect(postedBody()).toMatchObject({ country_code: "US", desired_standard_price_yen: 3200, desired_premium_price_yen: null });
-  // 発行後はフォームとともに通貨も初期状態（JPY・未操作）に戻る。
-  expect(priceInputs().currency.value).toBe("JPY");
-  await type(priceInputs().country, "AU");
-  expect(priceInputs().currency.value).toBe("AUD");
+it("招待の希望価格もUSD基準額を保持し、空欄のプレミアムを作らない", async () => {
+ await render(); await fillRequired(true);
+ await type(priceInputs().country,"US");
+ await type(priceInputs().standard,"20.01");
+ await submitAndSettle();
+ expect(postedBody()).toMatchObject({country_code:"US",base_prices:{standard:{currency:"USD",amount_minor:2001}},desired_standard_price_yen:null,desired_premium_price_yen:null});
+ expect(postedBody().base_prices.premium).toBeUndefined();
+ expect(priceInputs().currency.value).toBe("JPY");
+ await type(priceInputs().country,"AU");
+ expect(priceInputs().currency.value).toBe("JPY");
 });
 
 it("JPY（初期状態）では円額をそのまま送り、プレビューは出ない（項目14）", async () => {
@@ -186,7 +180,7 @@ it("JPY（初期状態）では円額をそのまま送り、プレビューは�
   await type(priceInputs().premium, "20,000");
   expect(container.textContent).not.toContain("換算レート");
   await submitAndSettle();
-  expect(postedBody()).toMatchObject({ country_code: "JP", desired_standard_price_yen: 3000, desired_premium_price_yen: 20000 });
+  expect(postedBody()).toMatchObject({ country_code: "JP", base_prices:{standard:{currency:"JPY",amount_minor:3000},premium:{currency:"JPY",amount_minor:20000}} });
 });
 
 it("換算後 500円未満の欄があると送らずにその欄へエラーを出す（項目15）", async () => {
@@ -197,7 +191,7 @@ it("換算後 500円未満の欄があると送らずにその欄へエラーを
   await type(priceInputs().premium, "3.12");
   await submitAndSettle();
   expect(postedBody()).toBeNull();
-  expect(priceInputs().premiumLabel.textContent).toContain("価格は500円以上で入力してください");
+  expect(priceInputs().premiumLabel.textContent).toContain("価格は5ドルまたは5ポンド以上で入力してください");
   expect(priceInputs().standardLabel.textContent).not.toContain("価格は500円以上");
 });
 
