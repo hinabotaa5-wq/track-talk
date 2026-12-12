@@ -1,12 +1,14 @@
+import type { BasePrice, PriceQuotes } from "@/lib/base-price";
 import { displayYenPerUsd } from "@/lib/format";
 import { L } from "@/lib/i18n";
 
-// コーチの価格申請制（本体 #1052）。保存・申請は円のみ。下限500円、上限なし。
-// 入力画面だけ外貨（USD／GBP／CAD／AUD）でも入れられ、送信前に円へ換算する（本体 #1251）。
+// CM-02: 申請・保存の正はbase_price。price_yenは既存国内経路との互換スナップショット。
+// 下の固定レート入力関数は旧クライアント互換用。現在の申請画面はbase-price.tsを使う。
 
 export type CoachPricePlan = "standard" | "premium";
 
 type CoachPriceApplication = {
+ base_price?: BasePrice;
   id: string;
   plan: CoachPricePlan;
   price_yen: number;
@@ -22,6 +24,8 @@ type CoachPriceApplication = {
 };
 
 export type CoachPricePlanState = {
+ base_price?: BasePrice | null;
+ quotes?: PriceQuotes["standard"];
   plan: CoachPricePlan;
   // いま有効な価格。プレミアムは未設定なら null。
   price_yen: number | null;
@@ -36,6 +40,7 @@ export type CoachPricePlanState = {
 export type CoachPrices = { plans: CoachPricePlanState[]; min_price_yen: number; default_price_yen: number };
 
 export type AdminCoachPriceApplication = {
+ base_price?: BasePrice;
   id: string;
   coach_id: string;
   coach_name: string;

@@ -466,6 +466,7 @@ func TestReviewResubmissionNotificationMatchesPushSettingsAndDestination(t *test
 				t.Fatal(rec.Body.String())
 			}
 			subscribeNotificationTest(t, h, coachToken, endpoint)
+			execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, coach)
 			execSQLArgs(t, "UPDATE coach_profiles SET on_duty = true, stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1", coach, "acct_"+coach.String())
 			_, requester := demoRequester(t, h, admin)
 			id := chosenReview(t, h, requester, coach.String(), "card", false)

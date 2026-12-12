@@ -1,4 +1,5 @@
 "use client";
+import { formatQuote, formatQuoteNotice } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -24,7 +25,7 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
     apiFetch<{ coaches: PublicCoach[] }>("/v1/coaches")
       .then((d) => {
         if (cancelled) return;
-        setCoaches(d.coaches.filter((c) => typeof c.premium_price_yen === "number"));
+        setCoaches(d.coaches.filter((c) => (c.prices ? c.prices.premium?.JP?.available === true : typeof c.premium_price_yen === "number")));
         onSettled?.();
       })
       .catch(() => {
@@ -66,7 +67,8 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
                   <p className={`text-xs font-bold ${c.on_duty ? "text-blue-400" : "text-red-400"}`}>{c.on_duty ? L("受付中") : L("受付停止中")}</p>
                   {/* 本人確認済みのバッジ（本体 #1155）。小さなピルで出す（#1199）。未確認のコーチ・表示フラグがオフのときは何も出さない。 */}
                   {coachIdentityVerified(c.identity_verifier) ? <p data-testid="coach-identity-verified-badge" className="mx-auto w-fit rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-xs font-bold text-emerald-300">{L("本人確認済み")}</p> : null}
-                  <p className="font-semibold text-blue-300">{formatDisplayPrice(c.premium_price_yen ?? 0)}</p>
+                  <p className="font-semibold text-blue-300">{c.prices ? formatQuote(c.prices,"premium") : formatDisplayPrice(c.premium_price_yen ?? 0)}</p>
+ {formatQuoteNotice(c.prices?.premium?.JP) ? <p className="text-xs text-slate-300">{formatQuoteNotice(c.prices?.premium?.JP)}</p> : null}
                 </div>
               </>
             );

@@ -3442,4 +3442,12 @@ export const en: Readonly<Record<string, string>> = {
   "証拠画像は60秒以内にしてください": "Please keep the proof image within 60 seconds",
   "証拠画像を処理しています。少し待ってからもう一度送ってください": "The proof image is being processed. Please wait a moment and send it again",
   "証拠画像の確認に失敗しました": "We couldn't verify the proof image",
+  "価格未確定・販売不可": "Price unconfirmed — unavailable for purchase",
+  "価格は5ドルまたは5ポンド以上で入力してください": "Enter a price of at least $5 or £5.",
+  "基準通貨と基準額を保存します。他通貨の表示価格には月次レートが適用されます。": "Your base currency and amount are saved. Prices in other currencies use monthly exchange rates.",
+  "基準通貨と最低価格を確認してください": "Check the base currency and minimum price.",
+  "価格の指定が重複しています": "Provide the price in one format only.",
+  "金額が大きすぎます": "The amount is too large.",
+  "価格未確定のため、このコーチには申し込めません": "This coach's price is unconfirmed, so purchases are unavailable.",
+  "この価格は{date}から適用されます。成立済みの注文の価格は変わりません。": "This price applies from {date}. Existing orders keep their confirmed price.",
 };
