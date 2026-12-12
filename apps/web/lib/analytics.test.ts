@@ -3,7 +3,7 @@ import { trackEvent, trackSuccessfulMutation, umamiBeforeSendName, umamiBeforeSe
 
 afterEach(() => vi.unstubAllGlobals());
 
-type BeforeSend = (type: string, payload: Record<string, unknown>) => Record<string, unknown>;
+type BeforeSend = (type: string, payload: Record<string, unknown>) => Record<string, unknown> | false;
 
 function load(): BeforeSend {
   const win: Record<string, unknown> = {};
@@ -20,13 +20,21 @@ describe("umamiBeforeSend", () => {
       url: "/guardian/:token",
       referrer: "https://track-talk.netlify.app/guardian/:token/personal/1",
     });
-    expect(send("event", { url: `/guardian/${token}?x=1` }).url).toBe("/guardian/:token");
+    expect((send("event", { url: `/guardian/${token}?x=1` }) as Record<string, unknown>).url).toBe("/guardian/:token");
   });
 
   it("keeps other pages as they are", () => {
     const send = load();
-    expect(send("event", { url: "/guardian/paid" }).url).toBe("/guardian/paid");
-    expect(send("event", { url: "/posts/123" }).url).toBe("/posts/123");
+    expect((send("event", { url: "/guardian/paid" }) as Record<string, unknown>).url).toBe("/guardian/paid");
+    expect((send("event", { url: "/posts/123" }) as Record<string, unknown>).url).toBe("/posts/123");
+  });
+
+  it("cancels analytics on coaching screens", () => {
+    const send = load();
+    for (const url of ["/coaching", "/coaching/apply", "https://track-talk.netlify.app/coaches/abc", "/coach/requests", "/admin/coaching/1", "/reviews/1"]) {
+      expect(send("event", { url })).toBe(false);
+    }
+    expect(send("event", { url: "/memo" })).toEqual({ url: "/memo", referrer: undefined });
   });
 
   it("strips identifiers and device details from push guide events", () => {
@@ -50,7 +58,7 @@ describe("umamiBeforeSend", () => {
 describe("operation analytics", () => {
   function tracker(hostname = "track-talk.netlify.app") {
     const track = vi.fn();
-    vi.stubGlobal("window", { location: { hostname }, umami: { track } });
+    vi.stubGlobal("window", { location: { hostname, pathname: "/" }, umami: { track } });
     return track;
   }
 
@@ -88,9 +96,16 @@ describe("operation analytics", () => {
     expect(track).toHaveBeenCalledExactlyOnceWith("search_submitted");
   });
 
+  it("does not track events on coaching screens", () => {
+    const track = vi.fn();
+    vi.stubGlobal("window", { location: { hostname: "track-talk.netlify.app", pathname: "/coaching/apply" }, umami: { track } });
+    trackEvent("search_submitted");
+    expect(track).not.toHaveBeenCalled();
+  });
+
   it("works without a browser or a loaded tracker", () => {
     expect(() => trackEvent("search_submitted")).not.toThrow();
-    vi.stubGlobal("window", { location: { hostname: "track-talk.netlify.app" } });
+    vi.stubGlobal("window", { location: { hostname: "track-talk.netlify.app", pathname: "/" } });
     expect(() => trackEvent("search_submitted")).not.toThrow();
   });
 
