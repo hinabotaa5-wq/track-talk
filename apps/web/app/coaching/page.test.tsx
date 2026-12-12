@@ -201,6 +201,8 @@ it("本体の読み込み中は FAQ を隠す規則が globals.css にある", a
   const { join } = await import("node:path");
   const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8");
   expect(css).toMatch(/body:has\(\.page-loading-screen\) \[data-coaching-faq\]\s*\{\s*visibility: hidden;/);
+  // 読み込み表示自体も不透明な背景で中身を覆う（行き先の画面に残る節が見えないように）。
+  expect(css).toMatch(/\.page-loading-screen\s*\{[^}]*background-color: var\(--background\);/);
 });
 
 it("特集コーチが複数なら、並び順に取得してプロフィールを横スライドにする（本体 #1063）", async () => {
