@@ -1115,7 +1115,12 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 	}
 	for _, c := range rows {
 		item := s.publicCoachJSON(c, plansByCoach[c.ProfileID], consults[c.ProfileID], translations)
-		item["review_price_yen"] = prices[c.ProfileID].Standard
+		item["review_price_yen"] = nil
+		if prices[c.ProfileID].StandardSet {
+			item["review_price_yen"] = prices[c.ProfileID].Standard
+		}
+		item["prices"] = prices[c.ProfileID].Quotes
+		item["standard_available"] = prices[c.ProfileID].StandardSet
 		item["premium_price_yen"] = prices[c.ProfileID].Premium
 		out = append(out, item)
 	}
