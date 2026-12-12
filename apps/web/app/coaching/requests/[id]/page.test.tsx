@@ -946,9 +946,11 @@ it("対応中は依頼内容だけで空の回答ドキュメントを出さず�
     expect(container.querySelector('nav[aria-label="次の依頼"]')).toBeNull();
     expect([...container.querySelectorAll("h3")].some((h) => h.textContent === "良い点")).toBe(false);
     const deadline = [...container.querySelectorAll("p")].find((p) => p.textContent?.startsWith("返却期限:"))!;
-    expect(deadline.previousElementSibling?.textContent).toMatch(/^送った日時 /);
+    // CM-13：送った日時と返却期限の間に状態行を出す。
+    expect(deadline.previousElementSibling?.textContent).toBe("状態: 添削中");
+    expect(deadline.previousElementSibling?.previousElementSibling?.textContent).toMatch(/^送った日時 /);
     expect(deadline.parentElement?.querySelector("h1")?.textContent).toBe("スタンダード");
-    expect(deadline.className).toBe(deadline.previousElementSibling?.className);
+    expect(deadline.className).toBe(deadline.previousElementSibling?.previousElementSibling?.className);
     expect(deadline.parentElement?.className).not.toContain("bg-");
     expect([...container.querySelectorAll("button")].some((b) => b.textContent === "依頼をキャンセルする")).toBe(true);
     expect(listLink(container)).toBeTruthy();
