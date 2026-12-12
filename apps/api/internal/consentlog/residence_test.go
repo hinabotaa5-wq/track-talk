@@ -94,7 +94,6 @@ func TestPurchaseGateReassessmentPending(t *testing.T) {
 		t.Fatalf("pending allowed: %+v", d)
 	}
 	// 進行中注文自体は履行する。
-	d.ExistingOrder = true
 	if got := DecidePurchase(PurchaseGate{
 		USPurchaseEnabled: true, AdultAssessed: true, ReassessmentPending: true,
 		ExistingOrder: true, Residence: Residence{Country: "US", State: "CA"},
