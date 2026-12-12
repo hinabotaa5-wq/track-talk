@@ -147,6 +147,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(optionalAuth(v, s.mfa, s.coachEmail))
 		r.Post(signupRoute, s.signup)
+		r.Post("/age-assessments", s.ageAssessment)
 		r.Get("/posts", s.listPosts)
 		r.Get("/posts/{id}", s.getPost)
 		r.Get("/posts/{id}/comments", s.listComments)
@@ -182,6 +183,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Delete("/me", s.deleteAccount)
 			r.Post("/me/consents/overseas", s.consentOverseas)
 			r.Post("/me/consents/documents", s.consentDocuments)
+			r.Post("/me/consents/residence", s.residenceConsent)
 			r.Get("/me/practice-reputation", s.practiceReputation)
 			r.Get("/me/posts", s.listMyPosts)
 			r.With(s.requireInjury).Get("/me/injury-history", s.myInjuryHistory)
