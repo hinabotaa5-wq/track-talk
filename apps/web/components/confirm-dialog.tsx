@@ -45,6 +45,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     // 開く前のフォーカスを覚え、閉じたら戻す。Tab はダイアログの中だけを回す
     // （キーボードだけで取消・購入の確認を完了できるようにする。WCAG 2.2 AA 2.1.2・2.4.3）。
     const previous = returnFocus.current;
+    // 初期フォーカスは安全側（やめる）。autoFocus だけに頼らず明示的に移す。
+    const initial = dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])");
+    initial?.[initial.length - 1]?.focus({ preventScroll: true });
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         answer(false);
@@ -55,7 +58,10 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (![...focusable].includes(document.activeElement as HTMLElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
