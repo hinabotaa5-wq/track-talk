@@ -3456,4 +3456,5 @@ export const en: Readonly<Record<string, string>> = {
   // 年齢判定（CM-04 #1685）のAPIエラー文。
   "生年月日を入力してください": "Please enter your date of birth",
   "しばらくしてからもう一度お試しください": "Please wait a while and try again",
+  "ご利用いただけません": "This service is not available to you",
 };
