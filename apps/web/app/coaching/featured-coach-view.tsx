@@ -114,10 +114,10 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
       {showReferralBanner ? <ReferralBanner /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
-        <p data-testid="featured-lead" className="min-w-0 text-xl font-bold">
+        <h1 data-testid="featured-lead" className="min-w-0 text-xl font-bold">
           <span className="block">{L("フォームや練習内容を")}</span>
           <span className="block">{L("診断してもらおう！")}</span>
-        </p>
+        </h1>
         {/* 特集ページの選手・コーチの円ボタンだけ 56px に大きくする。コーチ一覧は 44px のまま（本体 #1274）。 */}
         <CoachSelfButton large />
       </div>
@@ -286,7 +286,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 // 下は全幅で 記録（Trophy＋太字、#1404） → 成績や指導経験 → SNS → 写真列（#1413） → ひとこと。担当サービスは特集には出さない。
 // 下段の記録・成績・ひとことは中央の塊に寄せる（本体 #1248）。SNS 行と写真列は左詰め（本体 #1413）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
 // 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
-// 特集ページには h1 を置かないので、名前行は h2 のまま section のラベルにする。
+// ページの h1 は見出し文。コーチの名前行は h2 のまま section のラベルにする。
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
   const name = coachDisplayText(coach.name, coach.name_en);
   const kana = coachKanaReading(coach.name);
