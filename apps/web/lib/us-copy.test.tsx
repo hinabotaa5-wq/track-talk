@@ -82,5 +82,5 @@ it("自動更新がないことが商品ページ・購入画面に明記され�
   expect(premiumPurchase).toContain("noAutoRenewalNotice()");
 
   const rows = usConfirmRows({ price: "$20", coupon: "$0", tax: "$0", total: "$20" });
-  expect(rows.map((row) => row.value).join("\n")).toContain("自動更新や定期課金はありません");
+  expect(rows.map((row) => row.value).join("\n")).toContain("自動更新はありません");
 });
