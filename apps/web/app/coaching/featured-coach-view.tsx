@@ -17,6 +17,7 @@ import { coachEventLabels } from "@/lib/coach-recruit";
 import { fixedOfferTitles } from "@/lib/coach-offer";
 import { markLinkPending } from "@/lib/pending-link";
 import { premiumRequestHref } from "@/lib/premium";
+import { medicalDisclaimer, noAutoRenewalNotice } from "@/lib/us-copy";
 import type { PublicCoach } from "@/lib/types";
 import { CoachSelfButton } from "../coaches/coach-self-button";
 import { ReferralBanner } from "../coaches/referral-banner";
@@ -235,6 +236,7 @@ function FeaturedSteps() {
           </li>
         ))}
       </ol>
+      <p className="text-xs text-slate-300">{noAutoRenewalNotice()} {medicalDisclaimer()}</p>
     </section>
   );
 }

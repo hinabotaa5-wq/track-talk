@@ -11,6 +11,8 @@ import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaratio
 import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
 import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
+import { HealthInfoNotice } from "@/components/health-info-notice";
+import { noAutoRenewalNotice } from "@/lib/us-copy";
 import { TicketBalance } from "@/components/ticket-balance";
 import { ArrowRight } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
@@ -572,6 +574,7 @@ function StandardRequestPage() {
           {!coachID ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
           <div className="space-y-2 text-sm">
             <label htmlFor="review-question" className="block font-semibold">{L("相談内容")}</label>
+            <HealthInfoNotice />
             {!contactBlocked && guard.warning}
             <Textarea
               id="review-question"
@@ -598,6 +601,7 @@ function StandardRequestPage() {
           {/* 選手情報（任意・本体 #1013 補足）。コーチが回答の型に沿って答えやすくするため。 */}
           <fieldset className="space-y-3 text-sm">
             <legend className="font-semibold">{L("選手情報（任意）")}</legend>
+            <HealthInfoNotice />
             {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
                 <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
@@ -705,6 +709,7 @@ function StandardRequestPage() {
               {L("申し込みが確定してから48時間以内に回答が来ます。")}
             </p>
           ) : null}
+          <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
           {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
           {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}

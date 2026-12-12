@@ -2,6 +2,20 @@
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // 米国開放の画面文言（US-06）。
+  "怪我や病歴など医療情報は書かないでください。フォームの相談に絞ってください。": "Please do not write medical information such as injuries or medical history. Keep your message focused on your running form.",
+  "フォーム診断は走りのフォームと技術に関するもので、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。": "Form diagnosis covers running form and technique; it is not a medical diagnosis. We do not handle consultations about injuries, pain, or illness.",
+  "この申込みは1回分です。自動更新や定期課金はありません。": "This is a one-time purchase. There is no automatic renewal or recurring charge.",
+  "米国在住の方は、18歳以上（アラバマ州・ネブラスカ州は19歳以上、ミシシッピ州は21歳以上）の方のみ申し込めます。": "If you live in the United States, you must be at least 18 years old (19 in Alabama and Nebraska, 21 in Mississippi) to request a review.",
+  "48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。再提出した場合は、再提出から48時間後が新しい返却期限です。": "The 48-hour period starts when your paid request appears in the coach's queue. If you resubmit, the new deadline is 48 hours after resubmission.",
+  "コーチが対応を始める前はキャンセルでき、全額を返金します。期限までに回答が返らない場合やコーチが辞退した場合も全額を返金します。着手後の利用者都合によるキャンセルはできません。": "You can cancel before the coach starts work for a full refund. You also receive a full refund if no answer arrives by the deadline or the coach declines. Once work has started, you cannot cancel for your own reasons.",
+  "税": "Tax",
+  "{v0}（別途徴収）": "{v0} (collected separately)",
+  "{v0}（表示額がそのまま請求額です）": "{v0} (the amount shown is the amount charged)",
+  "返金条件": "Refund terms",
+  "年齢要件": "Age requirement",
+  "医療免責": "Medical disclaimer",
+  "自動更新": "Automatic renewal",
   "よくある質問": "Frequently asked questions",
   "TrackTalkはどんなサービスですか？": "What is TrackTalk?",
   "陸上競技のフォーム診断サービスです。走りの動画を送ると、コーチが動画添削でフォームの良い点・直す点・おすすめのドリルを返します。練習や大会の相談ができる匿名コミュニティもあります。": "TrackTalk is a track & field form diagnosis service. Send a video of your running and a coach will review it and return what is working, what to fix, and recommended drills. There is also an anonymous community for training and meet discussions.",

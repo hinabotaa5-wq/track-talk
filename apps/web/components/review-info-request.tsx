@@ -1,6 +1,7 @@
 "use client";
 import { originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
+import { HealthInfoNotice } from "@/components/health-info-notice";
 import { L } from "@/lib/i18n";
 
 import { createPortal } from "react-dom";
@@ -210,6 +211,7 @@ export function ResubmitForm({ request, token, onChange }: { request: ReviewRequ
     <form onSubmit={onSubmit} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
       <h2 className="font-semibold">{L("相談内容を直して再提出する")}</h2>
       <p className="text-xs text-slate-300">{L("コーチの質問に答えるように相談内容を直してください。再提出すると、返却期限は再提出から48時間後になります。")}</p>
+      <HealthInfoNotice />
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("相談内容")}</span>
         <Textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={5} maxLength={1000} required disabled={pending} />
