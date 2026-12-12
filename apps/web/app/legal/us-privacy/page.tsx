@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+import { UsLegalPage } from "@/components/us-legal-page";
+import { usLegalVersions, usPrivacySections } from "@/lib/us-legal";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy (United States)",
+  description: "How TrackTalk handles personal information of US residents.",
+};
+
+export default function UsPrivacyPage() {
+  return (
+    <UsLegalPage
+      title="Privacy Policy (United States)"
+      version={usLegalVersions.privacy}
+      intro="This policy applies to customers who declare residence in the United States. The Consumer Health Data Privacy Policy for Washington and Nevada residents is a separate document, linked separately below."
+      sections={usPrivacySections}
+    />
+  );
+}
