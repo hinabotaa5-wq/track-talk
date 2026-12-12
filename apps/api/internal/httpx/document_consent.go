@@ -29,8 +29,9 @@ import (
 // terms-2026-12-11d・privacy-2026-12-11d: 本体 #1597（児童安全の開示例外を規約第7条第8号に、保護事案の記録保持をプライバシーポリシー第10条に追加）。次回一括バッチで再同意を1回だけ発生させる。
 // privacy-2026-12-11b: 本体 #1576（解析の外部送信の公表を第7条に追加）と本体 #1577（選手の表示名を廃止し、収集項目・海外コーチへの提供項目等から表示名の記載を外す）を同じデプロイバッチのため同版に含む。同日の privacy-2026-12-11 と区別するため枝番にする。
 // privacy-2026-12-11c: 本体 #1593（コーチの本名・住所・電話番号の取得・保持を第2条・第3条・第5条・第6条・第8条・第10条に追加し、提供記録の保存期間までの保持延長と未提供同意の同意から3年削除を明記）。同日の privacy-2026-12-11b と区別するため枝番にする。
+// terms-2026-12-12: 本体 #1650（コーチの承認取消・活動停止の事由と通知・弁明手続、特集掲載・並び順の基準、価格申請の7日以内回答と理由付き却下を利用規約に明記）。
 const (
-	termsDocumentVersion      = "terms-2026-12-11d"
+	termsDocumentVersion      = "terms-2026-12-12"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
 	privacyDocumentVersion    = "privacy-2026-12-11d"
 	// Provisional retention approved in #953; replace here after legal confirmation.

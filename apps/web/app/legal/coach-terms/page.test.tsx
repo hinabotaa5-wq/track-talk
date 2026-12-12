@@ -82,7 +82,8 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
   expect(text).not.toContain("The Coach performs all services online from the United States.");
   expect(text).toContain("TrackTalk receives the services and deliverables in the designated workspace for each assignment within the TrackTalk app. Any in-person services in Japan require prior written agreement, as they may change the tax treatment of the related fees.");
   expect(text).toContain("If the USD/JPY rate moves outside a ±15% band around ¥158.5, TrackTalk may propose a fee revision effective from the following month. No revision applies retroactively. A proposal under this clause does not by itself change any fee, and no agreed revision applies to a service already ordered.");
-  expect(text).toContain("Either side may end this engagement at any time, with effect for future work orders. An engagement already confirmed in a work order — for a premium package, a package already ordered; for a single review, a review already ordered — is completed and paid as above, unless the work order states otherwise.");
+  expect(text).toContain("The Coach may end this engagement at any time, with effect for future work orders.");
+  expect(text).toContain("An engagement already confirmed in a work order — for a premium package, a package already ordered; for a single review, a review already ordered — is completed and paid as above, unless the work order states otherwise.");
   expect(text).not.toContain("for future months; months already started");
   expect(text).not.toContain("a month already started");
   expect(text).toContain("The amount so determined — capped at the Coach's fee attributable to the undelivered services — may be offset against fees later payable to the Coach (including fees for later single reviews); any excess carries forward as a negative balance on the same basis.");
@@ -90,9 +91,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-11b");
+  expect(coachTermsVersion).toBe("2026-12-12");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-11b");
+  expect(html).toContain("Version: 2026-12-12");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {
@@ -122,4 +123,30 @@ it("#1597 T2: child safety 条項の趣旨が読み取れ、無条件の匿名�
   ]) expect(html).toContain(phrase);
   expect(html).not.toContain("You may report anonymously");
   expect(html).not.toContain("anonymous reporting is available");
+});
+
+// 本体 #1650 T4：停止・終了の事由と手続、特集基準、価格提案への回答期限。
+it("#1650 T4: clause 8/9 に基準と通知・弁明手続が出る", () => {
+  const html = renderToStaticMarkup(<CoachTermsPage />);
+  for (const phrase of [
+    "Declining requests, pausing availability, or the content of a fee proposal does not affect the Coach",
+    "featured listing, listing order, or continuation of the engagement",
+    "TrackTalk may suspend the Coach",
+    "only on one of the following grounds",
+    "falsifying career history, records, or qualifications",
+    "soliciting direct transactions with people met through TrackTalk or exchanging private contact details",
+    "is not a ground for suspension or ending",
+    "may suspend the Coach",
+    "without prior notice",
+    "may object within 14 days of that notice",
+    "allow a 7-day period for the Coach to respond before deciding on suspension or ending",
+    "Approved coaches are in principle shown on the featured page",
+    "The listing order follows the order of approval in principle",
+    "The number of declined requests, acceptance rate, and response rate are not used to decide listing or listing order",
+    "will in principle notify the Coach of the reason in advance before removing the Coach from the featured page",
+    "within 7 days of receiving the proposal, and will notify the Coach of the reason if it declines",
+    "A declined proposal does not disadvantage the Coach, and the Coach may propose a fee again",
+  ]) {
+    expect(html).toContain(phrase);
+  }
 });
