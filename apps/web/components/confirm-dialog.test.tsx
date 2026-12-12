@@ -27,7 +27,7 @@ function Trigger() {
   );
 }
 
-it.skip("開くと安全側にフォーカスし、Tabは中を回り、Escapeで閉じて戻る", async () => {
+it("開くと安全側にフォーカスし、Tabは中を回り、Escapeで閉じて戻る", async () => {
   await act(async () => root.render(
     <ConfirmProvider>
       <Trigger />
