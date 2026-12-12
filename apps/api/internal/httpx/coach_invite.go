@@ -9,13 +9,15 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/baseprice"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type coachInviteReq struct {
-	Label string `json:"label"`
+	BasePrices map[string]baseprice.Price `json:"base_prices"`
+	Label      string                     `json:"label"`
 	// 誰に渡すかの運営用メモ（任意、本体 #1465）。本人確認には使わず、記録と抑止のためだけに持つ。
 	IntendedFor string   `json:"intended_for"`
 	Name        string   `json:"name"`
@@ -115,6 +117,14 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields, events, sns, hitokoto, _ := validateCoachInvite(&req)
+	for plan, bp := range req.BasePrices {
+		if baseprice.Validate(plan, bp) != nil {
+			fields["base_prices"] = "基準通貨と最低価格を確認してください"
+		}
+		if (plan == coachPlanStandard && req.DesiredStandardPriceYen != nil) || (plan == coachPlanPremium && req.DesiredPremiumPriceYen != nil) {
+			fields["base_prices"] = "価格の指定が重複しています"
+		}
+	}
 	id := strings.TrimSpace(req.PhotoPublicID)
 	if e := ImagePublicID(id); e != "" {
 		fields["photo_public_id"] = e
@@ -153,7 +163,7 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 			PhotoPublicID: id, CountryCode: req.CountryCode, DesiredStandardPriceYen: int64ToInt32(req.DesiredStandardPriceYen),
 			DesiredPremiumPriceYen: int64ToInt32(req.DesiredPremiumPriceYen), CreatedBy: &admin.ID,
 			IntendedFor: req.IntendedFor,
-		})
+		}, req.BasePrices)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			continue
@@ -171,7 +181,7 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 // createCoachInviteTx は、招待コードの作成と運営の履歴（source=handler、対象は作ったコード）を
 // 1つのトランザクションで行う（本体 #1420）。履歴が書けなければコードも作らない。
 // コードの重なり（23505）はトランザクションごと捨てて、呼び出し側が別のコードで作り直す。
-func (s *Server) createCoachInviteTx(r *http.Request, actor uuid.UUID, arg db.CreateCoachInviteParams) (db.CoachInviteCode, error) {
+func (s *Server) createCoachInviteTx(r *http.Request, actor uuid.UUID, arg db.CreateCoachInviteParams, bases map[string]baseprice.Price) (db.CoachInviteCode, error) {
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -179,8 +189,27 @@ func (s *Server) createCoachInviteTx(r *http.Request, actor uuid.UUID, arg db.Cr
 	}
 	defer tx.Rollback(ctx)
 	q := s.q.WithTx(tx)
+	rates, err := q.BasePricingRates(ctx)
+	if err != nil {
+		return db.CoachInviteCode{}, err
+	}
+	for plan, bp := range bases {
+		quote, err := baseprice.Calculate(plan, &bp, "JP", rates, false)
+		if err != nil {
+			return db.CoachInviteCode{}, err
+		}
+		amount := int32(quote.Amount)
+		if plan == coachPlanStandard {
+			arg.DesiredStandardPriceYen = &amount
+		} else {
+			arg.DesiredPremiumPriceYen = &amount
+		}
+	}
 	invite, err := q.CreateCoachInvite(ctx, arg)
 	if err != nil {
+		return db.CoachInviteCode{}, err
+	}
+	if err := q.SetInviteBasePrices(ctx, arg.Code, bases); err != nil {
 		return db.CoachInviteCode{}, err
 	}
 	if err := recordAdminActionKey(ctx, q, r, actor, "coach_invite.create", "coach_invite", invite.Code, nil, coachInviteAuditState(invite)); err != nil {
@@ -333,9 +362,13 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if err := recordAdminActionKey(r.Context(), q, r, p.ID, "coach_invite.use", "coach_invite", invite.Code, nil, coachInviteUseAuditState(invite)); err != nil {
 			return err
 		}
+		bases, err := q.InviteBasePrices(r.Context(), invite.Code)
+		if err != nil {
+			return err
+		}
 		return recordCoachApplicationPrices(r.Context(), q, p.ID, map[string]*int64{
 			coachPlanStandard: int32ToInt64(invite.DesiredStandardPriceYen), coachPlanPremium: int32ToInt64(invite.DesiredPremiumPriceYen),
-		})
+		}, bases)
 	})
 	if errors.Is(err, errCoachInviteUnavailable) {
 		Error(w, http.StatusConflict, "conflict", "このアカウントでは招待コードを使えません")

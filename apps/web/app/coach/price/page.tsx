@@ -12,19 +12,13 @@ import {
   coachPriceMinYen,
   coachPricePlanDescriptions,
   coachPricePlanLabels,
-  convertPriceToYen,
-  currencyForCountry,
-  parsePriceInput,
-  previewYen,
-  priceCurrencies,
   priceCurrencyLabels,
   priceCurrencyUnits,
-  priceRateNote,
   type CoachPricePlan,
   type CoachPricePlanState,
   type CoachPrices,
-  type PriceCurrency,
 } from "@/lib/coach-price";
+import { baseCurrencies, baseCurrencyForCountry, parseBasePrice, basePriceError, baseAmountText, formatBasePrice, type BaseCurrency } from "@/lib/base-price";
 import { coachOfferExtrasHidden } from "@/lib/coach-offer";
 import { formatDateTime, formatYen } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -47,7 +41,7 @@ export default function CoachPricePage() {
   const error = userKey && errorLoaded.key === userKey ? errorLoaded.message : "";
   // 本体 #1251：通貨セレクタの初期値。コーチ本人の国コード（既存の GET /v1/coach/me）から決め、ページで1回だけ取る。
   // 取得失敗・application なし・対象外の国は JPY。決まるまでは読み込み中のまま（フォームの初期値を確定させるため）。
-  const [currencyLoaded, setCurrencyLoaded] = useState<{ key: string | null; currency: PriceCurrency }>({ key: null, currency: "JPY" });
+  const [currencyLoaded, setCurrencyLoaded] = useState<{ key: string | null; currency: BaseCurrency }>({ key: null, currency: "JPY" });
   const initialCurrency = userKey && currencyLoaded.key === userKey ? currencyLoaded.currency : null;
 
   useEffect(() => {
@@ -84,7 +78,7 @@ export default function CoachPricePage() {
     let alive = true;
     // API の coachProfileJSON は country_code を返すが、Web の CoachApplication 型には無いので、ここで任意項目として足して読む。
     apiFetch<{ application: (CoachApplication & { country_code?: string }) | null }>("/v1/coach/me", { token })
-      .then((d) => { if (alive) setCurrencyLoaded({ key: userKey, currency: currencyForCountry(d?.application?.country_code ?? "") }); })
+      .then((d) => { if (alive) setCurrencyLoaded({ key: userKey, currency: baseCurrencyForCountry(d?.application?.country_code ?? "") }); })
       .catch(() => { if (alive) setCurrencyLoaded({ key: userKey, currency: "JPY" }); });
     return () => { alive = false; };
   }, [token, userKey]);
@@ -110,10 +104,10 @@ export default function CoachPricePage() {
   );
 }
 
-function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPricePlanState; token: string | null | undefined; initialCurrency: PriceCurrency; onChange: (d: CoachPrices) => void }) {
-  const [currency, setCurrency] = useState<PriceCurrency>(initialCurrency);
+function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPricePlanState; token: string | null | undefined; initialCurrency: BaseCurrency; onChange: (d: CoachPrices) => void }) {
+  const [currency, setCurrency] = useState<BaseCurrency>(state.pending?.base_price?.currency ?? state.base_price?.currency ?? initialCurrency);
   // 承認待ちの円額を初期値に入れるのは初期通貨が JPY のときだけ（外貨のときに円額を外貨額と誤読させない、本体 #1251）。
-  const [value, setValue] = useState(state.pending && initialCurrency === "JPY" ? String(state.pending.price_yen) : "");
+  const [value, setValue] = useState(state.pending?.base_price ? baseAmountText(state.pending.base_price) : state.pending && initialCurrency === "JPY" ? String(state.pending.price_yen) : "");
   const [fieldError, setFieldError] = useState("");
   const [message, setMessage] = useState("");
   const { pending, acquire, release } = useActionLock();
@@ -124,18 +118,15 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
     event.preventDefault();
     setFieldError("");
     setMessage("");
-    const amount = parsePriceInput(value, currency);
-    if (amount === null || Number.isNaN(amount)) { setFieldError(currency === "JPY" ? L("金額を整数で入力してください") : L("金額を正しく入力してください")); return; }
-    // プレビューと同じ換算関数で円にする（JPY はそのまま）。
-    const price = convertPriceToYen(amount, currency);
-    if (price < coachPriceMinYen) { setFieldError(L("価格は500円以上で入力してください")); return; }
+    const price = parseBasePrice(value, currency);
+    if (!price) { setFieldError(basePriceError(value,currency)); return; }
     if (!acquire()) return;
     try {
-      const d = await apiFetch<CoachPrices>(`/v1/coach/me/prices/${state.plan}`, { method: "PUT", token, body: JSON.stringify({ price_yen: price }) });
+      const d = await apiFetch<CoachPrices>(`/v1/coach/me/prices/${state.plan}`, { method: "PUT", token, body: JSON.stringify(currency === "JPY" ? { price_yen: price.amount_minor } : { base_currency: price.currency, base_amount: baseAmountText(price) }) });
       onChange(d);
       setMessage(state.pending ? L("申請の金額を変更しました") : L("価格を申請しました。運営の承認をお待ちください。"));
     } catch (err) {
-      setFieldError(err instanceof ApiRequestError ? err.fields?.price_yen || err.message : L("申請できませんでした"));
+      setFieldError(err instanceof ApiRequestError ? err.fields?.base_amount || err.fields?.price_yen || err.message : L("申請できませんでした"));
     } finally {
       release();
     }
@@ -165,26 +156,26 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
         <div className="flex justify-between gap-3">
           <dt className="text-slate-300">{L("いまの価格")}</dt>
           <dd data-testid={`current-price-${state.plan}`}>
-            {state.price_yen != null ? formatYen(state.price_yen) : L("未設定")}
+            {state.base_price ? formatBasePrice(state.base_price) : state.price_yen != null ? formatYen(state.price_yen) : L("未設定")}
             {state.is_default ? L("（共通の価格）") : null}
           </dd>
         </div>
         {state.approved ? (
           <div className="flex justify-between gap-3">
             <dt className="text-slate-300">{L("切り替え待ち")}</dt>
-            <dd>{formatYen(state.approved.price_yen)}</dd>
+            <dd>{(state.approved.base_price ? formatBasePrice(state.approved.base_price) : formatYen(state.approved.price_yen))}</dd>
           </div>
         ) : null}
         {state.pending ? (
           <div className="flex justify-between gap-3">
             <dt className="text-slate-300">{L("承認待ち")}</dt>
-            <dd>{formatYen(state.pending.price_yen)}</dd>
+            <dd>{(state.pending.base_price ? formatBasePrice(state.pending.base_price) : formatYen(state.pending.price_yen))}</dd>
           </div>
         ) : null}
       </dl>
       {state.rejected && !state.pending ? (
         <div data-testid={`rejected-price-${state.plan}`} className="space-y-1 rounded-lg border border-red-400/40 bg-red-500/10 p-2 text-sm">
-          <p className="text-red-200">{L("前回の申請（{v0}）は却下されました", { v0: formatYen(state.rejected.price_yen) })}</p>
+          <p className="text-red-200">{L("前回の申請（{v0}）は却下されました", { v0: (state.rejected.base_price ? formatBasePrice(state.rejected.base_price) : formatYen(state.rejected.price_yen)) })}</p>
           {state.rejected.rejection_reason ? (
             <p className="whitespace-pre-wrap break-words text-xs text-slate-200">{L("理由：{v0}", { v0: state.rejected.rejection_reason })}</p>
           ) : null}
@@ -204,14 +195,14 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
             <select
               aria-label={L("通貨")}
               value={currency}
-              onChange={(e) => { setCurrency(e.target.value as PriceCurrency); setFieldError(""); }}
+              onChange={(e) => { setCurrency(e.target.value as BaseCurrency); setFieldError(""); }}
               className="w-36 shrink-0 rounded-md border border-white/25 glass bg-white/10 px-2 py-2 text-sm text-slate-100 outline-none focus:border-blue-400"
             >
-              {priceCurrencies.map((c) => <option key={c} value={c} className="text-slate-900">{priceCurrencyLabels[c]}</option>)}
+              {baseCurrencies.map((c) => <option key={c} value={c} className="text-slate-900">{priceCurrencyLabels[c]}</option>)}
             </select>
           </div>
         </label>
-        {currency !== "JPY" ? <PricePreview raw={value} currency={currency} testId={`price-preview-${state.plan}`} /> : null}
+        <p className="text-xs text-slate-300">{L("基準通貨と基準額を保存します。他通貨の表示価格には月次レートが適用されます。")}</p>
         {fieldError ? <p role="alert" className="text-sm text-red-400">{fieldError}</p> : null}
         {message ? <p role="status" className="text-sm text-green-300">{message}</p> : null}
         <Button type="submit" className="w-full" disabled={pending}>
@@ -224,16 +215,5 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
         ) : null}
       </form>
     </section>
-  );
-}
-
-// 外貨選択時の換算プレビュー（本体 #1251）。送信額と同じ換算関数で計算する。
-function PricePreview({ raw, currency, testId }: { raw: string; currency: Exclude<PriceCurrency, "JPY">; testId: string }) {
-  const yen = previewYen(raw, currency);
-  return (
-    <p data-testid={testId} className="text-xs text-slate-300">
-      {yen !== null ? <span className="mr-2 text-sm font-semibold text-white">≒ {formatYen(yen)}</span> : null}
-      {priceRateNote(currency)}
-    </p>
   );
 }

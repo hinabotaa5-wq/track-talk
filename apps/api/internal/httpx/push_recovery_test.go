@@ -119,6 +119,7 @@ func onDutyCoachTo(t *testing.T, h http.Handler, tadmin, endpoint string) (uuid.
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+id.String()+"/approve", tadmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve %d", rec.Code)
 	}
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, id)
 	p256dh, auth := testPushKeys(t)
 	execSQLArgs(t, `INSERT INTO push_subscriptions (id, profile_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, $4, $5)`,
 		uuid.New(), id, endpoint, p256dh, auth)

@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { CoachingFaqText } from "./coaching-faq-text";
 
 // 表示と FAQPage の共通正本。JSON-LD には日本語をそのまま渡す。
@@ -23,20 +24,26 @@ export const coachingFaqItems = [
     answer: "プレミアムを設定しているコーチで利用できます。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。",
   },
   {
-    question: "医療上の診断ですか？",
+    question: "医療関係の診断はできますか？",
     answer: "いいえ。フォームと技術に関する診断であり、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。",
   },
 ] as const;
 
+// 質問（タイトル）だけを出し、説明は折り畳む（運営者指示 2026-12-13）。
+// details/summary なので初期 HTML に説明も残り、タップ・キーボードで開閉できる。
 export function CoachingFaq() {
   return (
-    <section aria-labelledby="coaching-faq" className="mx-auto max-w-md space-y-6 pb-32">
+    // data-coaching-faq は、本体の読み込み中にこの節を隠すための印（globals.css）。
+    <section aria-labelledby="coaching-faq" data-coaching-faq="" className="mx-auto max-w-md space-y-6 pb-32">
       <h2 id="coaching-faq" className="text-xl font-bold"><CoachingFaqText text="よくある質問" /></h2>
       {coachingFaqItems.map(({ question, answer }) => (
-        <div key={question} className="space-y-2">
-          <h3 className="font-semibold"><CoachingFaqText text={question} /></h3>
-          <p className="text-sm leading-7 text-slate-300"><CoachingFaqText text={answer} /></p>
-        </div>
+        <details key={question} className="group border-b border-white/10 pb-4">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+            <h3 className="font-semibold"><CoachingFaqText text={question} /></h3>
+            <ChevronDown className="size-5 shrink-0 text-slate-400 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+          </summary>
+          <p className="mt-2 text-sm leading-7 text-slate-300"><CoachingFaqText text={answer} /></p>
+        </details>
       ))}
     </section>
   );
