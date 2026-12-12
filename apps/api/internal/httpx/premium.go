@@ -526,7 +526,7 @@ func (s *Server) premiumNomineesJSON(ctx context.Context, rows []db.ListReviewNo
 			continue
 		}
 		out = append(out, map[string]any{"id": c.ProfileID, "name": c.Name, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
-			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price, "country_code": c.CountryCode})
+			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price, "prices": prices[c.ProfileID].Quotes, "country_code": c.CountryCode})
 	}
 	return out, nil
 }

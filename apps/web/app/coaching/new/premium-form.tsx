@@ -1,5 +1,6 @@
 "use client";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
+import { formatQuoteNotice } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
@@ -20,7 +21,7 @@ import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, referralCouponFaceYen, type TicketSummary } from "@/lib/coaching-tickets";
-import { displayCouponAmount, formatCouponPrice, formatDateTime, formatDisplayPrice } from "@/lib/format";
+import { displayCouponAmount, formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
 import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
@@ -313,6 +314,7 @@ export function PremiumRequestForm() {
   }
 
   const ticketSummary = userKey && ticketLoaded.key === userKey ? ticketLoaded.data : null;
+  const displayBilledPrice = coach?.prices ? formatYen : formatDisplayPrice;
   const priceYen = coach?.premium_price_yen ?? 0;
   const couponsLeft = couponCount(ticketSummary);
   const couponsUsable = couponsLeft >= 1;
@@ -660,7 +662,7 @@ export function PremiumRequestForm() {
       <div className="mx-auto max-w-md space-y-3">
         {heading}
         <PurchaseConfirm
-          rows={premiumConfirmRows({
+          rows={premiumConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined,
             priceYen, couponYen, eventLabel: coachEventLabels[event], coachName: coach.name ?? undefined, pb, goalTime,
             groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, subjects: g.videos.map((v) => v.subject_description) })),
           })}
@@ -855,7 +857,8 @@ export function PremiumRequestForm() {
             <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
             <div className="flex flex-wrap gap-2">
               <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
-                {L("{v0}／回（税込）", { v0: formatDisplayPrice(priceYen) })}
+                {L("{v0}／回（税込）", { v0: displayBilledPrice(priceYen) })}
+ {formatQuoteNotice(coach?.prices?.premium?.JP) ? <span className="block text-xs text-slate-300">{formatQuoteNotice(coach?.prices?.premium?.JP)}</span> : null}
               </button>
               {couponsUsable ? (
                 <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} aria-describedby={couponBlocked ? "premium-coupon-min-price" : undefined} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>
@@ -868,7 +871,7 @@ export function PremiumRequestForm() {
             ) : null}
             {method === "card" ? <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p> : (
               <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
-                <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: formatDisplayPrice(priceYen), coupon: formatCouponPrice(couponYen), pay: formatDisplayPrice(cashPrice) })}</p>
+                <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(priceYen), coupon: formatCouponPrice(couponYen), pay: displayBilledPrice(cashPrice) })}</p>
                 {ticketSummary?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(ticketSummary.coupons.next_expires_at) })}</p> : null}
               </div>
             )}

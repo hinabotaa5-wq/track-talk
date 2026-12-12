@@ -1,5 +1,5 @@
 import { L } from "@/lib/i18n";
-import { formatCouponPrice, formatDateTime, formatDisplayPrice } from "@/lib/format";
+import { formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
 import { reviewPayMethodLabels } from "@/lib/review";
 import type { TicketKind, TicketNextExpiry } from "@/lib/coaching-tickets";
 
@@ -33,6 +33,7 @@ export function reviewAthleteInfoLabel(key: ReviewAthleteInfoKey): string {
 }
 
 export type ReviewConfirmInput = {
+ priceCurrency?: "JPY";
   method: "card" | "paypay" | "tickets";
   priceYen: number;
   // 本体 #1031：適用する紹介特典クーポンの割引額（運営負担）。使わないときは 0 か未指定。
@@ -60,7 +61,8 @@ export type ReviewConfirmInput = {
   offerTitles?: readonly string[];
 };
 
-export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, nextExpiry, ticketKind, athleteInfo, offerTitles }: ReviewConfirmInput): ConfirmRow[] {
+export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, nextExpiry, ticketKind, athleteInfo, offerTitles }: ReviewConfirmInput): ConfirmRow[] {
+  const displayPrice = priceCurrency === "JPY" ? formatYen : formatDisplayPrice;
   const content = hasVideo
     ? (coachName ? L("スタンダード（動画1本・担当 {coachName}）", { coachName }) : L("スタンダード（動画1本）"))
     : (coachName ? L("スタンダード（悩みのみ・担当 {coachName}）", { coachName }) : L("スタンダード（悩みのみ）"));
@@ -102,9 +104,9 @@ export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, q
   if (couponYen > 0) {
     const payYen = Math.max(priceYen - couponYen, 0);
     rows.push(
-      { label: L("価格"), value: L("{v0}（税込）", { v0: formatDisplayPrice(priceYen) }) },
+      { label: L("価格"), value: L("{v0}（税込）", { v0: displayPrice(priceYen) }) },
       { label: L("クーポン"), value: L("−{v0}（クーポン1枚）", { v0: formatCouponPrice(couponYen) }) },
-      { label: L("お支払い額"), value: L("{v0}（税込）", { v0: formatDisplayPrice(payYen) }) },
+      { label: L("お支払い額"), value: L("{v0}（税込）", { v0: displayPrice(payYen) }) },
     );
     const couponCancel = L("送信時にクーポン1枚を確保し、回答の返却時に使います。着手前のキャンセル、期限までに返らない場合、コーチが返却した場合はクーポンが戻ります（有効期限を過ぎた分は失効します。運営者またはコーチの都合で終了した場合は出し直します）。");
     if (payYen === 0) {
@@ -113,7 +115,7 @@ export function reviewConfirmRows({ method, priceYen, couponYen = 0, hasVideo, q
     }
     rows.push({ label: L("クーポンの戻り"), value: couponCancel });
   } else {
-    rows.push({ label: L("総額"), value: L("{v0}（税込）", { v0: formatDisplayPrice(priceYen) }) });
+    rows.push({ label: L("総額"), value: L("{v0}（税込）", { v0: displayPrice(priceYen) }) });
   }
   rows.push({ label: L("お支払い方法"), value: reviewPayMethodLabels[method] });
   if (method === "card") {

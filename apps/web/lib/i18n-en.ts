@@ -13,7 +13,7 @@ export const en: Readonly<Record<string, string>> = {
   "スタンダードは動画1本への回答で、良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。": "Standard covers one video. Within 48 hours you receive what is working, what to fix, recommended drills, and what the coach would do starting tomorrow.",
   "プレミアムとは何ですか？": "What is Premium?",
   "プレミアムを設定しているコーチで利用できます。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。": "Premium is available with coaches who offer it. Send up to six videos grouped by theme and receive feedback for each group plus an overall summary.",
-  "医療上の診断ですか？": "Is this a medical diagnosis?",
+  "医療関係の診断はできますか？": "Can you diagnose medical conditions?",
   "いいえ。フォームと技術に関する診断であり、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。": "No. This is a diagnosis of form and technique, not a medical diagnosis. We do not handle consultations about injuries, pain, or illness.",
 
   "新しいまとめ方で作り直す": "Regenerate with the new summary style",
@@ -3453,6 +3453,14 @@ export const en: Readonly<Record<string, string>> = {
   "証拠画像は60秒以内にしてください": "Please keep the proof image within 60 seconds",
   "証拠画像を処理しています。少し待ってからもう一度送ってください": "The proof image is being processed. Please wait a moment and send it again",
   "証拠画像の確認に失敗しました": "We couldn't verify the proof image",
+  "価格未確定・販売不可": "Price unconfirmed — unavailable for purchase",
+  "価格は5ドルまたは5ポンド以上で入力してください": "Enter a price of at least $5 or £5.",
+  "基準通貨と基準額を保存します。他通貨の表示価格には月次レートが適用されます。": "Your base currency and amount are saved. Prices in other currencies use monthly exchange rates.",
+  "基準通貨と最低価格を確認してください": "Check the base currency and minimum price.",
+  "価格の指定が重複しています": "Provide the price in one format only.",
+  "金額が大きすぎます": "The amount is too large.",
+  "価格未確定のため、このコーチには申し込めません": "This coach's price is unconfirmed, so purchases are unavailable.",
+  "この価格は{date}から適用されます。成立済みの注文の価格は変わりません。": "This price applies from {date}. Existing orders keep their confirmed price.",
   // 年齢判定（CM-04 #1685）のAPIエラー文。
   "生年月日を入力してください": "Please enter your date of birth",
   "しばらくしてからもう一度お試しください": "Please wait a while and try again",
