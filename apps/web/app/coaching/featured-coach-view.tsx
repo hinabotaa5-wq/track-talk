@@ -1,4 +1,5 @@
 "use client";
+import { formatQuote, formatQuoteNotice } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -169,11 +170,11 @@ function FeaturedContent({ result }: { result: Loaded }) {
   const coach = coaches[current];
 
   // 固定 CTA の価格は、表示中の特集コーチのいま有効な価格（API の応答。本体 #1052／#1054）。古い API でスタンダード価格が無いときは価格を出さない。
-  const standardLabel = typeof coach.review_price_yen === "number"
+  const standardLabel = coach.prices ? `${L("スタンダード")} ${formatQuote(coach.prices,"standard")}` : typeof coach.review_price_yen === "number"
     ? L("スタンダード ¥{v0}（税込）", { v0: displayPriceAmount(coach.review_price_yen) })
     : L("スタンダード");
   // プレミアム価格がないコーチ（null・古い API で無い）はプレミアムボタンを出さず、スタンダードだけを全幅にする（本体 #1054）。
-  const premiumLabel = typeof coach.premium_price_yen === "number"
+  const premiumLabel = coach.prices ? (coach.prices.premium?.JP?.available ? `${L("プレミアム")} ${formatQuote(coach.prices,"premium")}` : null) : typeof coach.premium_price_yen === "number"
     ? L("プレミアム ¥{v0}（税込）", { v0: displayPriceAmount(coach.premium_price_yen) })
     : null;
   const ctas = [
@@ -181,6 +182,7 @@ function FeaturedContent({ result }: { result: Loaded }) {
     ...(premiumLabel ? [{ label: premiumLabel, href: premiumRequestHref(coach.id), premium: true }] : []),
   ];
   const open = coach.on_duty;
+ const rateNotice = formatQuoteNotice(coach.prices?.standard?.JP) ?? formatQuoteNotice(coach.prices?.premium?.JP);
 
   return (
     <>
@@ -193,8 +195,9 @@ function FeaturedContent({ result }: { result: Loaded }) {
       <div data-testid="featured-cta" data-bottom-action-bar="" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {open ? null : <p className="text-center text-xs font-semibold text-red-400">{L("現在は受付を停止しています")}</p>}
-          <div className="flex gap-2">
-            {ctas.map((item) => open ? (
+          {rateNotice ? <p className="text-center text-xs text-slate-300">{rateNotice}</p> : null}
+ <div className="flex gap-2">
+            {ctas.map((item) => open && (item.premium || coach.standard_available !== false) ? (
               <FeaturedCtaLink key={item.href} href={item.href} premium={item.premium}>
                 {item.premium ? <PremiumCtaLabel label={item.label} /> : item.label}
               </FeaturedCtaLink>
