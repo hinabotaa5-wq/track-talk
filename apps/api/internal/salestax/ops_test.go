@@ -71,13 +71,27 @@ func TestFilingCalendarZeroReturnAndDeregistration(t *testing.T) {
 	reg := Registration{
 		State: "KY", RegisteredOn: date(2027, 1, 15), Frequency: FilingQuarterly,
 	}
+	// FilingCalendar の範囲は課税期間ではなく期限の範囲。2027年中の
+	// 期限ではQ4（期限2028-01-20）が入らず3件になる。
 	cal, err := FilingCalendar(reg, date(2027, 1, 1), date(2027, 12, 31))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 四半期4期間。期限は期間末+20日（既定・仮置き）。
+	if len(cal) != 3 {
+		t.Fatalf("calendar len %d: %+v", len(cal), cal)
+	}
+	// 期限範囲を2028年1月まで広げると四半期4期間がそろう。
+	// 期限は期間末+20日（既定・仮置き）。
+	cal, err = FilingCalendar(reg, date(2027, 1, 1), date(2028, 1, 31))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(cal) != 4 {
 		t.Fatalf("calendar len %d: %+v", len(cal), cal)
+	}
+	if !cal[3].PeriodStart.Equal(date(2027, 10, 1)) || !cal[3].PeriodEnd.Equal(date(2027, 12, 31)) ||
+		!cal[3].DueDate.Equal(date(2028, 1, 20)) {
+		t.Fatalf("fourth obligation %+v", cal[3])
 	}
 	if !cal[0].PeriodStart.Equal(date(2027, 1, 1)) || !cal[0].PeriodEnd.Equal(date(2027, 3, 31)) ||
 		!cal[0].DueDate.Equal(date(2027, 4, 20)) {
