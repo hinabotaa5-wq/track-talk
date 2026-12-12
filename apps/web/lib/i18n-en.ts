@@ -2,6 +2,20 @@
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // 米国開放の画面文言（US-06）。
+  "怪我や病歴など医療情報は書かないでください。フォームの相談に絞ってください。": "Please do not write medical information such as injuries or medical history. Keep your message focused on your running form.",
+  "フォーム診断は走りのフォームと技術に関するもので、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。": "Form diagnosis covers running form and technique; it is not a medical diagnosis. We do not handle consultations about injuries, pain, or illness.",
+  "この申込みは1回分です。自動更新や定期課金はありません。": "This is a one-time purchase. There is no automatic renewal or recurring charge.",
+  "米国在住の方は、18歳以上（アラバマ州・ネブラスカ州は19歳以上、ミシシッピ州は21歳以上）の方のみ申し込めます。": "If you live in the United States, you must be at least 18 years old (19 in Alabama and Nebraska, 21 in Mississippi) to request a review.",
+  "48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。再提出した場合は、再提出から48時間後が新しい返却期限です。": "The 48-hour period starts when your paid request appears in the coach's queue. If you resubmit, the new deadline is 48 hours after resubmission.",
+  "コーチが対応を始める前はキャンセルでき、全額を返金します。期限までに回答が返らない場合やコーチが辞退した場合も全額を返金します。着手後の利用者都合によるキャンセルはできません。": "You can cancel before the coach starts work for a full refund. You also receive a full refund if no answer arrives by the deadline or the coach declines. Once work has started, you cannot cancel for your own reasons.",
+  "税": "Tax",
+  "{v0}（別途徴収）": "{v0} (collected separately)",
+  "{v0}（表示額がそのまま請求額です）": "{v0} (the amount shown is the amount charged)",
+  "返金条件": "Refund terms",
+  "年齢要件": "Age requirement",
+  "医療免責": "Medical disclaimer",
+  "自動更新": "Automatic renewal",
   "よくある質問": "Frequently asked questions",
   "TrackTalkはどんなサービスですか？": "What is TrackTalk?",
   "陸上競技のフォーム診断サービスです。走りの動画を送ると、コーチが動画添削でフォームの良い点・直す点・おすすめのドリルを返します。練習や大会の相談ができる匿名コミュニティもあります。": "TrackTalk is a track & field form diagnosis service. Send a video of your running and a coach will review it and return what is working, what to fix, and recommended drills. There is also an anonymous community for training and meet discussions.",
@@ -3473,4 +3487,22 @@ export const en: Readonly<Record<string, string>> = {
   "取消・返金・品質・苦情について": "About cancellations, refunds, quality, and complaints",
   "取消・返金・苦情はお問い合わせください": "Contact us about cancellations, refunds, or complaints",
   "プライバシーについて": "About privacy",
+  // 米国向けメール文面（US-06 #1700）。us-copy.ts の日英ペアと同文。
+  "申込みを受け付けました": "Your request has been received",
+  "申込みを受け付けました。48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。この申込みは1回分で、自動更新や定期課金はありません。フォーム診断は医療上の診断ではありません。": "Your request has been received. The 48-hour answer period starts when your paid request appears in the coach's queue. This is a one-time purchase with no automatic renewal or recurring charge. Form diagnosis is not a medical diagnosis.",
+  "コーチの回答が届きました": "Your coach's answer is ready",
+  "コーチの回答が届きました。依頼画面から確認してください。回答はフォームと技術に関する助言で、医療上の診断ではありません。": "Your coach's answer is ready. Open your request to read it. The answer is advice about form and technique, not a medical diagnosis.",
+  "コーチから内容確認の質問が届きました": "Your coach has a clarifying question",
+  "コーチから内容確認の質問が届きました。24時間以内に補足を送ると、その内容で添削が進みます。": "Your coach has a clarifying question. Send your reply within 24 hours and the review will continue with it.",
+  "返金手続きを行いました": "Your refund has been issued",
+  "返金手続きを行いました。カード会社への反映時期はカード会社によって異なります。クーポンを使った申込みでは、条件に応じてクーポンを戻します。": "Your refund has been issued. When it appears depends on your card issuer. If you used a coupon, it is returned where the conditions apply.",
+  "米国在住の方への申込み受付を開始しました": "TrackTalk is now open to athletes in the United States",
+  "TrackTalkは米国在住の方への申込み受付を開始しました。走りの動画を送ると、選んだコーチがフォームの良い点・直す点・おすすめのドリルを48時間以内に返します。価格はコーチごとに異なり、申込みは1回分で自動更新はありません。フォーム診断は医療上の診断ではありません。": "TrackTalk is now open to athletes in the United States. Send a video of your running and the coach you choose will reply within 48 hours with what is working, what to fix, and recommended drills. Prices are set by each coach, each purchase is one-time with no automatic renewal, and form diagnosis is not a medical diagnosis.",
+  // 保証表現の検知リスト（US-06 #1700）。
+  "必ず速くな": "will definitely get faster",
+  "記録が伸びることを保証": "guarantee that your times will improve",
+  "効果を保証": "guarantee results",
+  "治ります": "will be cured",
+  "治る": "will heal",
+  "回復します": "will recover",
 };

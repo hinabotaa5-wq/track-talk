@@ -10,6 +10,8 @@ import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaratio
 import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
 import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
+import { HealthInfoNotice } from "@/components/health-info-notice";
+import { noAutoRenewalNotice } from "@/lib/us-copy";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -707,6 +709,7 @@ export function PremiumRequestForm() {
 
         <fieldset className="space-y-3 text-sm">
           <legend className="font-semibold">{L("選手情報（任意）")}</legend>
+          <HealthInfoNotice />
           {guard.warning}
           <label className="block space-y-1">
             <span className="block text-xs font-semibold text-slate-300">{L("自己ベスト")}</span>
@@ -879,6 +882,7 @@ export function PremiumRequestForm() {
           </fieldset>
         ) : null}
         {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから48時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
+        <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
         {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}

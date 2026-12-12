@@ -1,0 +1,151 @@
+import { L, type Locale } from "@/lib/i18n";
+import type { ConfirmRow } from "@/lib/purchase-confirm";
+
+// 米国開放（US-06）の画面文言・メール文面・告知文面の正本。
+// 表示言語はブラウザ自動判定のみ（手動セレクタなし）。画面文言は L() で日英を切り替え、
+// メール・告知は受信者の言語を引数で受けて同じ文面を出す。
+// 効果・医療効果の保証表現は入れない（下の forbiddenGuaranteePhrases でテストが検出する）。
+
+export const healthInfoNoticeJa =
+  "怪我や病歴など医療情報は書かないでください。フォームの相談に絞ってください。";
+export const healthInfoNoticeEn =
+  "Please do not write medical information such as injuries or medical history. Keep your message focused on your running form.";
+
+export function healthInfoNotice(): string {
+  return L(healthInfoNoticeJa);
+}
+
+export function medicalDisclaimer(): string {
+  return L("フォーム診断は走りのフォームと技術に関するもので、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。");
+}
+
+export function noAutoRenewalNotice(): string {
+  return L("この申込みは1回分です。自動更新や定期課金はありません。");
+}
+
+export function ageRequirementNotice(): string {
+  return L("米国在住の方は、18歳以上（アラバマ州・ネブラスカ州は19歳以上、ミシシッピ州は21歳以上）の方のみ申し込めます。");
+}
+
+export function answerWindowNotice(): string {
+  return L("48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。再提出した場合は、再提出から48時間後が新しい返却期限です。");
+}
+
+export function refundConditionNotice(): string {
+  return L("コーチが対応を始める前はキャンセルでき、全額を返金します。期限までに回答が返らない場合やコーチが辞退した場合も全額を返金します。着手後の利用者都合によるキャンセルはできません。");
+}
+
+// 米国購入の確認画面行。P（価格）・C（クーポン）・税・A（総額）を分け、
+// A = P - C + T を表示額＝請求額として出す。税は米国向け表示のみ別途徴収として示す。
+export type UsConfirmInput = {
+  price: string;
+  coupon: string;
+  tax: string;
+  total: string;
+};
+
+export function usConfirmRows({ price, coupon, tax, total }: UsConfirmInput): ConfirmRow[] {
+  return [
+    { label: L("価格"), value: price },
+    { label: L("クーポン"), value: coupon },
+    { label: L("税"), value: L("{v0}（別途徴収）", { v0: tax }) },
+    { label: L("総額"), value: L("{v0}（表示額がそのまま請求額です）", { v0: total }) },
+    { label: L("返金条件"), value: refundConditionNotice() },
+    { label: L("回答期限"), value: answerWindowNotice() },
+    { label: L("年齢要件"), value: ageRequirementNotice() },
+    { label: L("医療免責"), value: medicalDisclaimer() },
+    { label: L("自動更新"), value: noAutoRenewalNotice() },
+  ];
+}
+
+// メール文面。件名・本文とも日英を用意し、保証表現・医療効果表現は入れない。
+export type UsEmailKind =
+  | "orderConfirmed"
+  | "answerReady"
+  | "clarificationRequested"
+  | "refundIssued"
+  | "announcement";
+
+export type UsEmail = { subject: string; body: string };
+
+const emails: Record<UsEmailKind, Record<Locale, UsEmail>> = {
+  orderConfirmed: {
+    ja: {
+      subject: "申込みを受け付けました",
+      body: "申込みを受け付けました。48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。この申込みは1回分で、自動更新や定期課金はありません。フォーム診断は医療上の診断ではありません。",
+    },
+    en: {
+      subject: "Your request has been received",
+      body: "Your request has been received. The 48-hour answer period starts when your paid request appears in the coach's queue. This is a one-time purchase with no automatic renewal or recurring charge. Form diagnosis is not a medical diagnosis.",
+    },
+  },
+  answerReady: {
+    ja: {
+      subject: "コーチの回答が届きました",
+      body: "コーチの回答が届きました。依頼画面から確認してください。回答はフォームと技術に関する助言で、医療上の診断ではありません。",
+    },
+    en: {
+      subject: "Your coach's answer is ready",
+      body: "Your coach's answer is ready. Open your request to read it. The answer is advice about form and technique, not a medical diagnosis.",
+    },
+  },
+  clarificationRequested: {
+    ja: {
+      subject: "コーチから内容確認の質問が届きました",
+      body: `コーチから内容確認の質問が届きました。24時間以内に補足を送ると、その内容で添削が進みます。${healthInfoNoticeJa}`,
+    },
+    en: {
+      subject: "Your coach has a clarifying question",
+      body: `Your coach has a clarifying question. Send your reply within 24 hours and the review will continue with it. ${healthInfoNoticeEn}`,
+    },
+  },
+  refundIssued: {
+    ja: {
+      subject: "返金手続きを行いました",
+      body: "返金手続きを行いました。カード会社への反映時期はカード会社によって異なります。クーポンを使った申込みでは、条件に応じてクーポンを戻します。",
+    },
+    en: {
+      subject: "Your refund has been issued",
+      body: "Your refund has been issued. When it appears depends on your card issuer. If you used a coupon, it is returned where the conditions apply.",
+    },
+  },
+  announcement: {
+    ja: {
+      subject: "米国在住の方への申込み受付を開始しました",
+      body: "TrackTalkは米国在住の方への申込み受付を開始しました。走りの動画を送ると、選んだコーチがフォームの良い点・直す点・おすすめのドリルを48時間以内に返します。価格はコーチごとに異なり、申込みは1回分で自動更新はありません。フォーム診断は医療上の診断ではありません。",
+    },
+    en: {
+      subject: "TrackTalk is now open to athletes in the United States",
+      body: "TrackTalk is now open to athletes in the United States. Send a video of your running and the coach you choose will reply within 48 hours with what is working, what to fix, and recommended drills. Prices are set by each coach, each purchase is one-time with no automatic renewal, and form diagnosis is not a medical diagnosis.",
+    },
+  },
+};
+
+export function usEmail(kind: UsEmailKind, locale: Locale): UsEmail {
+  return emails[kind][locale];
+}
+
+export function allUsCopyText(): string {
+  return [
+    healthInfoNoticeJa,
+    healthInfoNoticeEn,
+    ...Object.values(emails).flatMap((byLocale) =>
+      Object.values(byLocale).flatMap((mail) => [mail.subject, mail.body]),
+    ),
+  ].join("\n");
+}
+
+// 効果・医療効果の保証と受け取れる表現。文面に混入したらテストで落とす。
+export const forbiddenGuaranteePhrases = [
+  "必ず速くな",
+  "記録が伸びることを保証",
+  "効果を保証",
+  "治ります",
+  "治る",
+  "回復します",
+  "guaranteed to make you faster",
+  "guarantee results",
+  "will cure",
+  "will heal",
+  "medically proven",
+] as const;

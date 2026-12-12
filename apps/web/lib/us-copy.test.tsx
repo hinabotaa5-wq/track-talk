@@ -1,0 +1,86 @@
+/** @vitest-environment jsdom */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { HealthInfoNotice } from "@/components/health-info-notice";
+import {
+  allUsCopyText,
+  forbiddenGuaranteePhrases,
+  healthInfoNoticeEn,
+  healthInfoNoticeJa,
+  usConfirmRows,
+  usEmail,
+} from "./us-copy";
+
+const webRoot = join(__dirname, "..");
+const read = (path: string) => readFileSync(join(webRoot, path), "utf8");
+
+it("抑止表示が相談内容・選手情報欄と補足返信欄に置かれる", () => {
+  const html = renderToStaticMarkup(<HealthInfoNotice />);
+  expect(html).toContain('data-testid="health-info-notice"');
+  expect(html).toContain(healthInfoNoticeJa);
+  expect(healthInfoNoticeEn).toContain("do not write medical information");
+
+  const standard = read("app/coaching/new/page.tsx");
+  // 相談内容と選手情報（任意）の両方に置く。
+  expect(standard.match(/<HealthInfoNotice \/>/g)).toHaveLength(2);
+  expect(standard.indexOf('htmlFor="review-question"')).toBeLessThan(
+    standard.indexOf("<HealthInfoNotice />"),
+  );
+
+  const premium = read("app/coaching/new/premium-form.tsx");
+  expect(premium).toContain("<HealthInfoNotice />");
+
+  const supplement = read("components/review-info-request.tsx");
+  expect(supplement).toContain("<HealthInfoNotice />");
+  expect(supplement.indexOf("相談内容を直して再提出する")).toBeLessThan(
+    supplement.indexOf("<HealthInfoNotice />"),
+  );
+});
+
+it("確認画面にP・C・税・A・返金条件・48時間起算・年齢要件・医療免責が表示される", () => {
+  const rows = usConfirmRows({
+    price: "$50.00",
+    coupon: "-$6.50",
+    tax: "$2.61",
+    total: "$46.11",
+  });
+  const text = rows.map((row) => `${row.label}: ${row.value}`).join("\n");
+  expect(text).toContain("価格: $50.00");
+  expect(text).toContain("クーポン: -$6.50");
+  expect(text).toContain("税: $2.61（別途徴収）");
+  expect(text).toContain("総額: $46.11（表示額がそのまま請求額です）");
+  expect(text).toContain("返金条件:");
+  expect(text).toContain("全額を返金します");
+  expect(text).toContain("48時間の起算は");
+  expect(text).toContain("年齢要件:");
+  expect(text).toContain("ミシシッピ州は21歳以上");
+  expect(text).toContain("医療免責:");
+  expect(text).toContain("医療上の診断ではありません");
+});
+
+it("効果・医療効果の保証表示がない", () => {
+  const text = allUsCopyText().toLowerCase();
+  for (const phrase of forbiddenGuaranteePhrases) {
+    expect(text).not.toContain(phrase.toLowerCase());
+  }
+  // 告知・メールにも医療免責と自動更新なしを入れる。
+  expect(usEmail("announcement", "en").body).toContain("not a medical diagnosis");
+  expect(usEmail("announcement", "ja").body).toContain("自動更新はありません");
+  expect(usEmail("clarificationRequested", "en").body).toContain(healthInfoNoticeEn);
+});
+
+it("自動更新がないことが商品ページ・購入画面に明記される", () => {
+  const product = read("app/coaching/featured-coach-view.tsx");
+  expect(product).toContain("noAutoRenewalNotice()");
+  expect(product).toContain("medicalDisclaimer()");
+
+  const purchase = read("app/coaching/new/page.tsx");
+  expect(purchase).toContain("noAutoRenewalNotice()");
+  const premiumPurchase = read("app/coaching/new/premium-form.tsx");
+  expect(premiumPurchase).toContain("noAutoRenewalNotice()");
+
+  const rows = usConfirmRows({ price: "$20", coupon: "$0", tax: "$0", total: "$20" });
+  expect(rows.map((row) => row.value).join("\n")).toContain("自動更新や定期課金はありません");
+});
