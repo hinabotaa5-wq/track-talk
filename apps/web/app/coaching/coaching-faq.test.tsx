@@ -33,7 +33,7 @@ const approvedFaq = [
     "プレミアムを設定しているコーチで利用できます。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。"
   ],
   [
-    "医療上の診断ですか？",
+    "医療関係の診断はできますか？",
     "いいえ。フォームと技術に関する診断であり、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。"
   ]
 ];
@@ -46,7 +46,12 @@ it("確定した6組のFAQと見出しがサーバー描画される（#1710 T4�
   expect(container.querySelector("h2")?.textContent).toBe("よくある質問");
   expect([...container.querySelectorAll("h3")].map((node) => node.textContent)).toEqual(approvedFaq.map(([question]) => question));
   expect([...container.querySelectorAll("p")].map((node) => node.textContent)).toEqual(approvedFaq.map(([, answer]) => answer));
-  expect(container.querySelector("button, details, h1")).toBeNull();
+  // 質問だけを出し、説明は折り畳む（運営者指示 2026-12-13）。初期状態では全て閉じている。
+  const details = [...container.querySelectorAll("details")];
+  expect(details).toHaveLength(approvedFaq.length);
+  expect(details.every((node) => !node.open)).toBe(true);
+  expect(details.map((node) => node.querySelector("summary h3")?.textContent)).toEqual(approvedFaq.map(([question]) => question));
+  expect(container.querySelector("button, h1")).toBeNull();
 });
 
 it("サーバーで作ったFAQの文言もブラウザ言語で英訳され、日本語が残らない（#1710 T4）", async () => {
