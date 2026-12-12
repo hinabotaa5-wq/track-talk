@@ -346,9 +346,9 @@ it("表示言語の項目はマイページの設定一覧に出さない（運�
 });
 
 it.each([
-  { friends: 0, granted: false, label: "あと2人で¥2,000クーポン" },
-  { friends: 1, granted: false, label: "あと1人で¥2,000クーポン" },
-  { friends: 2, granted: true, label: "¥2,000クーポンをプレゼントしました" },
+  { friends: 0, granted: false, label: "あと2人で¥1,000クーポン2枚（合計2,000円分）" },
+  { friends: 1, granted: false, label: "あと1人で¥1,000クーポン2枚（合計2,000円分）" },
+  { friends: 2, granted: true, label: "¥1,000クーポン2枚（合計2,000円分）をプレゼントしました" },
 ])("マイページに紹介IDと進捗を表示する ($friends人)", async ({ friends, granted, label }) => {
   mock.referral.mockResolvedValue({ referral: {
     code: "K7M3QX", active: !granted, friend_count: friends,
@@ -364,7 +364,7 @@ it.each([
     expect(container.textContent).toContain("付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
     expect(container.textContent).toContain("このIDは終了しました。紹介IDを使わずに購入すると、新しい紹介IDが発行されます。");
   }
-  expect(container.textContent).toContain("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥2,000クーポンがプレゼントされます。");
+  expect(container.textContent).toContain("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。");
   expect(container.textContent).not.toContain("無料チケット");
   // 本体 #1031：見出しは「2人に紹介すると2,000円分無料！」。
   expect(container.textContent).toContain("2人に紹介すると2,000円分無料！");

@@ -359,7 +359,7 @@ func TestCoachingReferralConcurrentSecondCount(t *testing.T) {
 		queryRowArgs(t, `SELECT count(*) FROM coaching_referral_rewards WHERE referral_code=$1`, []any{code}, &rewards)
 		queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referral_code=$1 AND canceled_at IS NULL`, []any{code}, &valid)
 		queryRowArgs(t, `SELECT count(*) FROM coaching_coupons WHERE owner_id=$1 AND source='referral'`, []any{owner}, &coupons)
-		if rewards != 1 || valid != 2 || coupons != 1 {
+		if rewards != 1 || valid != 2 || coupons != 2 {
 			t.Fatalf("round %d: rewards=%d valid counts=%d coupons=%d", round, rewards, valid, coupons)
 		}
 	}

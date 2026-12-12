@@ -119,7 +119,7 @@ describe("purchase-confirm", () => {
     const rows = reviewConfirmRows({ ...base, method: "card", priceYen: 3000, couponYen: 2000 });
     const value = (label: string) => rows.find((r) => r.label === label)?.value;
     expect(value("価格")).toBe("3,000円（税込）");
-    expect(value("クーポン")).toBe("−2,000円（¥2,000クーポン1枚）");
+    expect(value("クーポン")).toBe("−2,000円（クーポン1枚）");
     expect(value("お支払い額")).toBe("1,000円（税込）");
     expect(value("総額")).toBeUndefined();
     expect(value("お支払い方法")).toBeDefined();
@@ -149,7 +149,7 @@ describe("purchase-confirm", () => {
       const rows = reviewConfirmRows({ ...base, method: "card", priceYen: 3000, couponYen: 2000 });
       const value = (ja: string) => rows.find((r) => r.label === en[ja])?.value;
       expect(value("価格")).toBe(en["{v0}（税込）"].replace("{v0}", "$18.75"));
-      expect(value("クーポン")).toBe(en["−{v0}（¥2,000クーポン1枚）"].replace("{v0}", "¥2,000"));
+      expect(value("クーポン")).toBe(en["−{v0}（クーポン1枚）"].replace("{v0}", "¥2,000"));
       expect(value("クーポン")).toContain("¥2,000");
       expect(value("お支払い額")).toBe(en["{v0}（税込）"].replace("{v0}", "$6.25"));
       const plain = reviewConfirmRows({ ...base, method: "card", priceYen: 1000 });
@@ -294,7 +294,7 @@ describe("reviewConfirmRows の「得られるもの」行（本体 #1086 W4、#
     try {
       const rows = reviewConfirmRows({ ...base, offerTitles: titles });
       expect(rows.find((r) => r.label === en["得られるもの"])?.value).toContain("スタート局面の詳しい分析");
-      expect(rows.find((r) => r.label === en["クーポン"])?.value).toBe(en["−{v0}（¥2,000クーポン1枚）"].replace("{v0}", "¥500"));
+      expect(rows.find((r) => r.label === en["クーポン"])?.value).toBe(en["−{v0}（クーポン1枚）"].replace("{v0}", "¥500"));
       expect(rows.find((r) => r.label === en["お支払い額"])?.value).toBe(en["{v0}（税込）"].replace("{v0}", "$3.13"));
     } finally {
       setActiveLocale("ja");

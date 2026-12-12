@@ -28,7 +28,7 @@ export type TicketSummary = {
   balance_by_kind?: Record<TicketKind, TicketKindBalance> | null;
 };
 
-// 紹介特典のクーポン（本体 #1031、額面は #1453 で ¥2,000）。使える枚数・いちばん早い有効期限・額面・条件。
+// 紹介特典のクーポン（本体 #1031、額面は #1623 で ¥1,000×2枚。既存の ¥2,000 もそのまま使える）。使える枚数・いちばん早い有効期限・額面・条件。
 export type CouponSummary = { available: number; next_expires_at: string | null; amount_yen: number; terms?: string };
 
 // 使えるクーポンの枚数（サマリが取れない・古い API では 0）。
@@ -45,9 +45,9 @@ export function couponCashPrice(priceYen: number, couponYen: number): number {
 export type TicketKind = "normal" | "reward";
 type TicketKindBalance = { available: number; next_expires_at: string | null };
 
-// 紹介特典クーポンの額面と、クーポンを使える申込金額（割引前の価格）の下限（本体 #1453）。
+// 紹介特典クーポン1枚の額面と、クーポンを使える申込金額（割引前の価格）の下限（本体 #1623）。
 // API の referralCouponYen・couponMinPriceYen と揃える。残高が取れないときの額面もこの値で出す。
-export const referralCouponFaceYen = 2000;
+export const referralCouponFaceYen = 1000;
 export const couponMinPriceYen = 3000;
 export function couponUsableForPrice(priceYen: number) {
   return priceYen >= couponMinPriceYen;

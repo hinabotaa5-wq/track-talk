@@ -420,8 +420,14 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if useCoupon && len(fields) == 0 && !couponUsableFor(basePrice) {
 		fields["use_coupon"] = couponMinPriceMessage
 	}
-	if useCoupon {
-		couponYen = couponDiscount(basePrice, referralCouponYen)
+	if useCoupon && len(fields) == 0 {
+		// 割引額は実際に使う1枚の額面で決める（既存 ¥2,000 と新規 ¥1,000 の混在に対応。本体 #1623）。
+		amount, err := couponAmountForOrder(r.Context(), s.q, p.ID, req.CouponID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		couponYen = couponDiscount(basePrice, amount)
 	}
 	if !useTickets {
 		cashPrice = couponCashPrice(basePrice, couponYen)

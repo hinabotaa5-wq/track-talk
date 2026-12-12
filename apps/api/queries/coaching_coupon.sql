@@ -1,10 +1,21 @@
--- 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000）。
+-- 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000、#1623 で ¥1,000×2枚に分割。既存の ¥2,000 もそのまま使える）。
 
 -- name: CouponBalance :one
 -- 使える（未使用で期限内の）クーポンの枚数と、いちばん早い有効期限。期限切れは tick を待たずに外す。
+-- amount_yen は次に使われる1枚（期限の早い順）の額面。¥2,000（既存）と ¥1,000 が混在しても表示と割引が一致する（本体 #1623）。
 SELECT count(*)::bigint AS available, COALESCE(min(expires_at), now())::timestamptz AS next_expires_at,
-    COALESCE(min(amount_yen), 0)::integer AS amount_yen
+    COALESCE((SELECT amount_yen FROM coaching_coupons
+              WHERE owner_id = $1 AND status = 'unused' AND expires_at > now()
+              ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
 FROM coaching_coupons WHERE owner_id = $1 AND status = 'unused' AND expires_at > now();
+
+-- name: UsableCouponAmount :one
+-- 申込に使うクーポン1枚の額面（指定があればその1枚、なければ期限の早いもの）。使えるものがなければ 0。
+-- 割引額は定数ではなく実際の額面で決める（既存の ¥2,000 と新規の ¥1,000 の混在に対応。本体 #1623）。
+SELECT COALESCE((SELECT amount_yen FROM coaching_coupons
+    WHERE owner_id = sqlc.arg(owner_id)::uuid AND status = 'unused' AND expires_at > now()
+      AND (sqlc.narg(coupon_id)::uuid IS NULL OR id = sqlc.narg(coupon_id)::uuid)
+    ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen;
 
 -- name: LockUsableCoupon :one
 -- 申込に使うクーポン1枚。指定があればその1枚（本人の・未使用・期限内のときだけ）、なければ期限の早いもの。
@@ -28,9 +39,9 @@ SELECT * FROM coaching_coupons WHERE id = $1 FOR UPDATE;
 UPDATE coaching_coupons SET status = 'used', used_at = now() WHERE id = $1 AND status = 'reserved';
 
 -- name: ReleaseCoupon :exec
--- 不成立で終わった依頼のクーポンを未使用に戻す。額面は現行の額面（API の referralCouponYen）に揃える（本体 #1453 補足1）。
-UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL, amount_yen = sqlc.arg(amount_yen)::integer
-WHERE id = sqlc.arg(id)::uuid AND status = 'reserved';
+-- 不成立で終わった依頼のクーポンを未使用に戻す。額面は変更しない（既存の ¥2,000 を ¥1,000 に減額しない。本体 #1623）。
+UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL
+WHERE id = $1 AND status = 'reserved';
 
 -- name: EndCoupon :exec
 -- 失効（expired）か取り消し（canceled）で終える。
@@ -51,11 +62,16 @@ WHERE status = 'unused' AND expires_at <= now();
 -- name: CouponRewardHasRefund :one
 -- 紹介の対象購入が返金・チャージバックで取り消された特典のクーポンか。
 SELECT EXISTS(SELECT FROM coaching_referral_rewards
-    WHERE coupon_id = $1 AND qualifying_refund_at IS NOT NULL)::boolean;
+    WHERE (coupon_id = $1 OR coupon_id_2 = $1) AND qualifying_refund_at IS NOT NULL)::boolean;
 
 -- name: CancelCouponReward :exec
+-- 確保中だった枚を戻すときに取り消したあとの特典行の確定。2枚とも終わった（未使用・確保中・使用済みが残っていない）
+-- ときだけ特典を取り消し済みにする（1枚使用済みの特典は取り消し済みにしない。本体 #1623）。
 UPDATE coaching_referral_rewards SET canceled_at = now()
-WHERE coupon_id = $1 AND qualifying_refund_at IS NOT NULL AND canceled_at IS NULL;
+WHERE (coupon_id = $1 OR coupon_id_2 = $1) AND qualifying_refund_at IS NOT NULL AND canceled_at IS NULL
+  AND NOT EXISTS (SELECT FROM coaching_coupons
+                  WHERE id IN (coaching_referral_rewards.coupon_id, coaching_referral_rewards.coupon_id_2)
+                    AND status IN ('unused', 'reserved', 'used'));
 
 -- name: CreateReissueCoupon :exec
 -- 運営者・コーチ都合で終わった依頼で失効に回ったクーポンの出し直し（チケットの #797 と同じ）。

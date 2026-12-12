@@ -57,7 +57,7 @@ it("入力欄のラベルは「紹介ID」だけで、「友達からもらっ�
   expect(container.textContent).not.toContain("友達からもらった場合");
 });
 
-const conditions = "3,000円以上の申込みで使える¥2,000クーポン・有効期限6か月・本人のみ";
+const conditions = "3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで";
 const endedNotice = "このIDは終了しました。紹介IDを使わずに購入すると、新しい紹介IDが発行されます。";
 const endedClasses = ["line-through", "decoration-red-500", "text-slate-500"];
 
@@ -83,7 +83,7 @@ it("特典付与済みで終了した周でも同じ見た目にし、付与済�
   const strong = await renderCard({ code: "K7M3QX", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z" });
   expect(strong.textContent).toBe("K7M3QX");
   for (const c of [...endedClasses, "font-mono", "tracking-wider"]) expect(strong.classList).toContain(c);
-  expect(container.textContent).toContain("¥2,000クーポンをプレゼントしました");
+  expect(container.textContent).toContain("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました");
   expect(container.textContent).toContain(endedNotice);
   expect(copyButton()).toBeUndefined();
 });
@@ -106,7 +106,7 @@ it("compact は見出し・ID・コピー・状態だけでコピー結果も表
   expect(container.querySelector("h2")?.classList).toContain("text-sm");
   expect(container.querySelector("section")?.classList).toContain("p-3");
   expect(container.textContent).toContain("あなたの紹介ID ABC123");
-  expect(container.textContent).toContain("あと1人で¥2,000クーポン");
+  expect(container.textContent).toContain("あと1人で¥1,000クーポン2枚（合計2,000円分）");
   expect(container.textContent).toContain(conditions);
   expect(container.textContent).not.toContain("購入すると、紹介IDが発行されます。");
   await act(async () => copyButton()!.click());
@@ -119,9 +119,9 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
   await act(async () => root.render(<LoadedReferralCard token="test" variant={variant} />));
   for (const c of endedClasses) expect(container.querySelector("strong")?.classList).toContain(c);
   expect(copyButton()).toBeUndefined();
-  expect(container.textContent).toContain("¥2,000クーポンをプレゼントしました");
+  expect(container.textContent).toContain("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました");
   expect(container.textContent).toContain(conditions);
-  for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限 2027", "¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
+  for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限 2027", "¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
     expect(container.textContent?.includes(text)).toBe(variant === "full");
   }
 });
@@ -232,13 +232,13 @@ it("T5（カード）：A の紹介IDのあと B に切り替えると、B の�
   mocks.api.mockResolvedValueOnce({ referral: referralA });
   await act(async () => root.render(<LoadedReferralCard token="tok-a" />));
   expect(container.textContent).toContain("AAAAAA");
-  expect(container.textContent).toContain("あと1人で¥2,000クーポン");
+  expect(container.textContent).toContain("あと1人で¥1,000クーポン2枚（合計2,000円分）");
 
   const b = deferredReferral();
   mocks.api.mockReturnValueOnce(b.promise);
   await act(async () => root.render(<LoadedReferralCard token="tok-b" />));
   expect(container.textContent).not.toContain("AAAAAA");
-  expect(container.textContent).not.toContain("あと1人で¥2,000クーポン");
+  expect(container.textContent).not.toContain("あと1人で¥1,000クーポン2枚（合計2,000円分）");
   expect(container.querySelector("section")).toBeNull();
   expect(mocks.api).toHaveBeenLastCalledWith("/v1/me/coaching/referral", { token: "tok-b" });
 
@@ -322,7 +322,7 @@ it("発行済みの特典チケットの付与は、特典チケットの条件�
   await act(async () => root.render(<LoadedReferralCard token="test" variant="full" />));
   expect(container.textContent).toContain("紹介特典をプレゼントしました");
   expect(container.textContent).toContain("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません");
-  expect(container.textContent).not.toContain("¥2,000クーポンをプレゼントしました");
+  expect(container.textContent).not.toContain("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました");
   expect(container.textContent).not.toContain("¥2,000クーポン：");
 });
 
@@ -340,8 +340,8 @@ it("紹介IDの input は共通の Input のクラス（rounded-md・border-whit
 
 // 本体 #1453 T9：マイページの進捗ラベルと条件文は ¥2,000 表記。英語表示でも ¥2,000 のまま（ドル換算しない）。
 it.each([
-  { friend_count: 0, ja: "あと2人で¥2,000クーポン", en: "2 more friends for a ¥2,000 coupon" },
-  { friend_count: 1, ja: "あと1人で¥2,000クーポン", en: "1 more friend for a ¥2,000 coupon" },
+  { friend_count: 0, ja: "あと2人で¥1,000クーポン2枚（合計2,000円分）", en: "2 more friends for two ¥1,000 coupons (¥2,000 total)" },
+  { friend_count: 1, ja: "あと1人で¥1,000クーポン2枚（合計2,000円分）", en: "1 more friend for two ¥1,000 coupons (¥2,000 total)" },
 ])("進捗ラベルは ¥2,000 クーポンで、英語表示でも円のまま（friend_count=$friend_count）", async ({ friend_count, ja, en: label }) => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   const { en } = await import("@/lib/i18n-en");

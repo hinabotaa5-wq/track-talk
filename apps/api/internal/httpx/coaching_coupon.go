@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,15 +11,16 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥500 → ¥2,000、¥3,000 以上の申込みだけで使える）。紹介の周を達成すると1枚付与する（DB の coaching_grant_referral）。
+// 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥500 → ¥2,000、#1623 で ¥1,000×2枚に分割。¥3,000 以上の申込みだけで使える）。
+// 紹介の周を達成すると ¥1,000 を2枚付与する（DB の coaching_grant_referral）。既存の ¥2,000×1枚もそのまま使える。
 // クーポンは運営が負担し、コーチ報酬は割引前の価格 × 70%（reviewSharePercent）で計算する。
 // 1回の申込に使えるのは1枚まで、チケットとの併用はできない。依頼が不成立で終わったら、
 // チケットと同じ時点・条件（settleReviewTickets の戻し）で未使用に戻す。
 
-// referralCouponYen は、紹介特典のクーポンの額面。DB の coaching_grant_referral（000222）と揃える
+// referralCouponYen は、新規付与する紹介特典クーポン1枚の額面（¥1,000×2枚）。DB の coaching_grant_referral（000235）と揃える
 // （一致は TestReferralCouponFaceMatchesGrantFunction が migration 適用後の関数本体と照合する。本体 #1468）。
-// 出し直し（reissueExpiredCoupon）と未使用への戻し（releaseReviewCoupon）もこの額面に揃える（本体 #1453）。
-const referralCouponYen int32 = 2000
+// 既存の ¥2,000 クーポンの割引・戻し・出し直しは実際の額面を使う（この定数に揃えない。本体 #1623）。
+const referralCouponYen int32 = 1000
 
 // couponMinPriceYen は、クーポンを使える申込金額（割引前の価格）の下限（本体 #1453）。
 const couponMinPriceYen int32 = 3000
@@ -27,7 +29,7 @@ const couponMinPriceYen int32 = 3000
 const couponMinPriceMessage = "クーポンは3,000円以上の申込みで使えます"
 
 // referralRewardTerms は、紹介特典のクーポンの条件。付与の通知と画面に出す。Web の coaching-referral.tsx と揃える。
-const referralRewardTerms = "¥2,000クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで"
+const referralRewardTerms = "¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで"
 
 // legacyRewardTicketTerms は、発行済みの特典チケット（無料チケット）の条件。発行時の条件のまま有効期限まで使える。
 const legacyRewardTicketTerms = "特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません"
@@ -52,13 +54,32 @@ func couponUsableFor(price int32) bool {
 	return price >= couponMinPriceYen
 }
 
+// couponAmountForOrder は、申込に使うクーポン1枚の実際の額面（指定があればその1枚、なければ期限の早いもの）。
+// 使えるものがなければ新規付与の額面を返し、確保（reserveReviewCoupon）の段階で断る。
+// 既存の ¥2,000 と新規の ¥1,000 が混在しても、割引額が実際の額面と一致する（本体 #1623）。
+func couponAmountForOrder(ctx context.Context, q *db.Queries, owner uuid.UUID, couponID *uuid.UUID) (int32, error) {
+	amount, err := q.UsableCouponAmount(ctx, db.UsableCouponAmountParams{OwnerID: owner, CouponID: couponID})
+	if err != nil {
+		return 0, err
+	}
+	if amount <= 0 {
+		return referralCouponYen, nil
+	}
+	return amount, nil
+}
+
 // couponJSON は、本人に見せるクーポンの保有状況（枚数・いちばん早い失効日・額面）。
 func couponJSON(b db.CouponBalanceRow) map[string]any {
 	var next any
 	if b.Available > 0 {
 		next = b.NextExpiresAt
 	}
-	return map[string]any{"available": b.Available, "next_expires_at": next, "amount_yen": referralCouponYen, "terms": referralRewardTerms}
+	// amount_yen は次に使われる1枚の実際の額面（残高クエリが返す）。保有がなければ新規付与の額面を出す。
+	amount := b.AmountYen
+	if amount <= 0 {
+		amount = referralCouponYen
+	}
+	return map[string]any{"available": b.Available, "next_expires_at": next, "amount_yen": amount, "terms": referralRewardTerms}
 }
 
 // reserveReviewCoupon は、依頼にクーポン1枚を確保する。呼び出し側は利用者のロックを持ち、依頼の作成と同じトランザクションで呼ぶ。
@@ -100,8 +121,7 @@ func consumeReviewCoupon(ctx context.Context, q *db.Queries, requestID uuid.UUID
 // releaseReviewCoupon は、不成立で終わった依頼のクーポンを戻す。チケットの戻し（settleReviewTickets）と同じ条件にする：
 //   - 紹介の対象購入が返金されて特典が取り消されていたら、戻さずに取り消す。
 //   - 戻す時点で期限を過ぎていたら、戻さずに失効させる。運営者・コーチ都合の終了なら新しい1枚を出し直す（#797）。
-//   - それ以外は未使用に戻す。額面は現行の referralCouponYen に揃える（変更前の ¥500 のまま戻すと、
-//     申込みの照合が合わずに使えなくなるため。本体 #1453 補足1）。
+//   - それ以外は未使用に戻す。額面は変更しない（既存の ¥2,000 を ¥1,000 に減額しない。本体 #1623）。
 func releaseReviewCoupon(ctx context.Context, q *db.Queries, id uuid.UUID) error {
 	c, err := q.LockCoupon(ctx, id)
 	if err != nil {
@@ -121,7 +141,7 @@ func releaseReviewCoupon(ctx context.Context, q *db.Queries, id uuid.UUID) error
 		return q.CancelCouponReward(ctx, &c.ID)
 	}
 	if c.ExpiresAt.After(time.Now()) {
-		return q.ReleaseCoupon(ctx, db.ReleaseCouponParams{ID: c.ID, AmountYen: referralCouponYen})
+		return q.ReleaseCoupon(ctx, c.ID)
 	}
 	coachCaused, err := coachCausedEnd(ctx, q, c.RequestID)
 	if err != nil {
@@ -150,9 +170,9 @@ func releaseReviewCouponFor(ctx context.Context, q *db.Queries, requestID uuid.U
 
 // reissueExpiredCoupon は、運営者・コーチ都合で終わった依頼で失効に回ったクーポンを、出し直した日から6か月有効の
 // 新しい1枚として出し直す（チケットの #797 と同じ。旧クーポンの期限延長ではない）。
-// 額面は旧クーポンの複写ではなく現行の referralCouponYen にする（変更前の ¥500 が ¥500 で出し直されて使えなくなるのを防ぐ。本体 #1453）。
+// 額面は旧クーポンの額面を引き継ぐ（¥2,000 は ¥2,000、¥1,000 は ¥1,000 で出し直す。本体 #1623）。
 func reissueExpiredCoupon(ctx context.Context, q *db.Queries, old db.CoachingCoupon) error {
-	if err := q.CreateReissueCoupon(ctx, db.CreateReissueCouponParams{ID: uuid.New(), OwnerID: old.OwnerID, AmountYen: referralCouponYen}); err != nil {
+	if err := q.CreateReissueCoupon(ctx, db.CreateReissueCouponParams{ID: uuid.New(), OwnerID: old.OwnerID, AmountYen: old.AmountYen}); err != nil {
 		return err
 	}
 	wanted, err := notificationWanted(ctx, q, *old.OwnerID, notifyCoaching, true)
@@ -160,7 +180,7 @@ func reissueExpiredCoupon(ctx context.Context, q *db.Queries, old db.CoachingCou
 		return err
 	}
 	title := "紹介特典：期限切れのクーポンを出し直しました"
-	body := "運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい" + referralRewardTerms
+	body := fmt.Sprintf("運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい¥%d,%03dクーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで", old.AmountYen/1000, old.AmountYen%1000)
 	url, role := "/me/coaching/tickets", "player"
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: *old.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,

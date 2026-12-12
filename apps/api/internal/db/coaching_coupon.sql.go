@@ -14,9 +14,14 @@ import (
 
 const cancelCouponReward = `-- name: CancelCouponReward :exec
 UPDATE coaching_referral_rewards SET canceled_at = now()
-WHERE coupon_id = $1 AND qualifying_refund_at IS NOT NULL AND canceled_at IS NULL
+WHERE (coupon_id = $1 OR coupon_id_2 = $1) AND qualifying_refund_at IS NOT NULL AND canceled_at IS NULL
+  AND NOT EXISTS (SELECT FROM coaching_coupons
+                  WHERE id IN (coaching_referral_rewards.coupon_id, coaching_referral_rewards.coupon_id_2)
+                    AND status IN ('unused', 'reserved', 'used'))
 `
 
+// 確保中だった枚を戻すときに取り消したあとの特典行の確定。2枚とも終わった（未使用・確保中・使用済みが残っていない）
+// ときだけ特典を取り消し済みにする（1枚使用済みの特典は取り消し済みにしない。本体 #1623）。
 func (q *Queries) CancelCouponReward(ctx context.Context, couponID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, cancelCouponReward, couponID)
 	return err
@@ -25,7 +30,9 @@ func (q *Queries) CancelCouponReward(ctx context.Context, couponID *uuid.UUID) e
 const couponBalance = `-- name: CouponBalance :one
 
 SELECT count(*)::bigint AS available, COALESCE(min(expires_at), now())::timestamptz AS next_expires_at,
-    COALESCE(min(amount_yen), 0)::integer AS amount_yen
+    COALESCE((SELECT amount_yen FROM coaching_coupons
+              WHERE owner_id = $1 AND status = 'unused' AND expires_at > now()
+              ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
 FROM coaching_coupons WHERE owner_id = $1 AND status = 'unused' AND expires_at > now()
 `
 
@@ -35,8 +42,9 @@ type CouponBalanceRow struct {
 	AmountYen     int32     `json:"amount_yen"`
 }
 
-// 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000）。
+// 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000、#1623 で ¥1,000×2枚に分割。既存の ¥2,000 もそのまま使える）。
 // 使える（未使用で期限内の）クーポンの枚数と、いちばん早い有効期限。期限切れは tick を待たずに外す。
+// amount_yen は次に使われる1枚（期限の早い順）の額面。¥2,000（既存）と ¥1,000 が混在しても表示と割引が一致する（本体 #1623）。
 func (q *Queries) CouponBalance(ctx context.Context, ownerID *uuid.UUID) (CouponBalanceRow, error) {
 	row := q.db.QueryRow(ctx, couponBalance, ownerID)
 	var i CouponBalanceRow
@@ -46,7 +54,7 @@ func (q *Queries) CouponBalance(ctx context.Context, ownerID *uuid.UUID) (Coupon
 
 const couponRewardHasRefund = `-- name: CouponRewardHasRefund :one
 SELECT EXISTS(SELECT FROM coaching_referral_rewards
-    WHERE coupon_id = $1 AND qualifying_refund_at IS NOT NULL)::boolean
+    WHERE (coupon_id = $1 OR coupon_id_2 = $1) AND qualifying_refund_at IS NOT NULL)::boolean
 `
 
 // 紹介の対象購入が返金・チャージバックで取り消された特典のクーポンか。
@@ -239,18 +247,13 @@ func (q *Queries) RecordCouponReviewEarnings(ctx context.Context, arg RecordCoup
 }
 
 const releaseCoupon = `-- name: ReleaseCoupon :exec
-UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL, amount_yen = $1::integer
-WHERE id = $2::uuid AND status = 'reserved'
+UPDATE coaching_coupons SET status = 'unused', request_id = NULL, reserved_at = NULL
+WHERE id = $1 AND status = 'reserved'
 `
 
-type ReleaseCouponParams struct {
-	AmountYen int32     `json:"amount_yen"`
-	ID        uuid.UUID `json:"id"`
-}
-
-// 不成立で終わった依頼のクーポンを未使用に戻す。額面は現行の額面（API の referralCouponYen）に揃える（本体 #1453 補足1）。
-func (q *Queries) ReleaseCoupon(ctx context.Context, arg ReleaseCouponParams) error {
-	_, err := q.db.Exec(ctx, releaseCoupon, arg.AmountYen, arg.ID)
+// 不成立で終わった依頼のクーポンを未使用に戻す。額面は変更しない（既存の ¥2,000 を ¥1,000 に減額しない。本体 #1623）。
+func (q *Queries) ReleaseCoupon(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, releaseCoupon, id)
 	return err
 }
 
@@ -276,4 +279,25 @@ UPDATE coaching_coupons SET status = 'used', used_at = now() WHERE id = $1 AND s
 func (q *Queries) UseCoupon(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, useCoupon, id)
 	return err
+}
+
+const usableCouponAmount = `-- name: UsableCouponAmount :one
+SELECT COALESCE((SELECT amount_yen FROM coaching_coupons
+    WHERE owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
+      AND ($2::uuid IS NULL OR id = $2::uuid)
+    ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
+`
+
+type UsableCouponAmountParams struct {
+	OwnerID  uuid.UUID  `json:"owner_id"`
+	CouponID *uuid.UUID `json:"coupon_id"`
+}
+
+// 申込に使うクーポン1枚の額面（指定があればその1枚、なければ期限の早いもの）。使えるものがなければ 0。
+// 割引額は定数ではなく実際の額面で決める（既存の ¥2,000 と新規の ¥1,000 の混在に対応。本体 #1623）。
+func (q *Queries) UsableCouponAmount(ctx context.Context, arg UsableCouponAmountParams) (int32, error) {
+	row := q.db.QueryRow(ctx, usableCouponAmount, arg.OwnerID, arg.CouponID)
+	var amount_yen int32
+	err := row.Scan(&amount_yen)
+	return amount_yen, err
 }
