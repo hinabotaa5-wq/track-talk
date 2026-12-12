@@ -652,7 +652,7 @@ it("お支払い待ちのキャンセルは専用の本文で確認し、取り�
       confirmLabel: "依頼をキャンセルする",
     }));
     expect(canceled).toBe(true);
-    expect(container.textContent).not.toContain("依頼をキャンセルしました");
+    expect(container.textContent).toContain("状態: 依頼をキャンセルしました");
     expect(cancelButton(container)).toBeUndefined();
     expect(container.textContent).not.toContain("2時間たってもお支払いがなければ");
   } finally {
@@ -811,6 +811,22 @@ it("「依頼の一覧へ」は枠付きのボタン形で、行き先と文言�
   }
 });
 
+// CM-13：状態・期限をテキストで出し、取消・返金・苦情・プライバシーの導線を常に出す。
+it("状態と返却期限をテキストで出し、サポート導線を出す", async () => {
+  const { container, root } = await renderWith({ response: null, extra: { status: "in_review", due_at: new Date(Date.now() + 3600000).toISOString(), started_at: new Date().toISOString() } });
+  try {
+    expect(container.textContent).toContain("状態: 添削中");
+    expect(container.textContent).toContain("返却期限:");
+    expect(container.textContent).toContain("コーチが対応を始めたため、この画面からはキャンセルできません。");
+    const nav = container.querySelector('nav[aria-label="取消・返金・品質・苦情について"]')!;
+    expect(nav).not.toBeNull();
+    const hrefs = [...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["/me/contact", "/privacy"]);
+  } finally {
+    await teardown(root, container);
+  }
+});
+
 // 本体 #916 B1・B2: 選手（ja）には、海外コーチの差し戻しの質問が日本語メイン＋英語原文の併記で出る。自分の相談文は英訳があっても原文だけ。
 it("B1: 差し戻しの質問の和訳を主に英語の原文を併記し、自分の相談文は原文だけ", async () => {
   const info = { body: "Which part of the race should I look at?", reason: "scene", requested_at: new Date().toISOString(), from_status: "in_review", resubmit_by: new Date(Date.now() + 3600000).toISOString(), original_question: null, video_replaced: false, resubmitted_at: null };
@@ -930,9 +946,11 @@ it("対応中は依頼内容だけで空の回答ドキュメントを出さず�
     expect(container.querySelector('nav[aria-label="次の依頼"]')).toBeNull();
     expect([...container.querySelectorAll("h3")].some((h) => h.textContent === "良い点")).toBe(false);
     const deadline = [...container.querySelectorAll("p")].find((p) => p.textContent?.startsWith("返却期限:"))!;
-    expect(deadline.previousElementSibling?.textContent).toMatch(/^送った日時 /);
+    // CM-13：送った日時と返却期限の間に状態行を出す。
+    expect(deadline.previousElementSibling?.textContent).toBe("状態: 添削中");
+    expect(deadline.previousElementSibling?.previousElementSibling?.textContent).toMatch(/^送った日時 /);
     expect(deadline.parentElement?.querySelector("h1")?.textContent).toBe("スタンダード");
-    expect(deadline.className).toBe(deadline.previousElementSibling?.className);
+    expect(deadline.className).toBe(deadline.previousElementSibling?.previousElementSibling?.className);
     expect(deadline.parentElement?.className).not.toContain("bg-");
     expect([...container.querySelectorAll("button")].some((b) => b.textContent === "依頼をキャンセルする")).toBe(true);
     expect(listLink(container)).toBeTruthy();
@@ -965,7 +983,7 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
 
 function expectRemovedSummary(container: HTMLDivElement) {
   expect(container.querySelector(".text-center.text-xs.text-slate-400")).toBeNull();
-  for (const text of ["添削中", "選んだコーチ：", "料金500円", "チケット2枚：", "チケット1枚：", "現在コーチが依頼に対応しています", "500円を仮押さえしています", "500円をお支払い済みです", "500円の仮押さえを取り消しました", "500円を返金しました"]) expect(container.textContent).not.toContain(text);
+  for (const text of ["選んだコーチ：", "料金500円", "チケット2枚：", "チケット1枚：", "現在コーチが依頼に対応しています", "500円を仮押さえしています", "500円をお支払い済みです", "500円の仮押さえを取り消しました", "500円を返金しました"]) expect(container.textContent).not.toContain(text);
 }
 
 it.each(["authorized", "captured", "canceled", "refunded"])("A1–A3: %s でも見出しの期限だけを表示する", async (status) => {
@@ -980,15 +998,17 @@ it.each(["authorized", "captured", "canceled", "refunded"])("A1–A3: %s でも�
       expect(heading.textContent).toBe("スタンダード");
       const sent = heading.nextElementSibling!;
       expect(sent.textContent).toBe("送った日時 2026/11/19 6:00");
-      expect(sent.nextElementSibling?.textContent).toBe("返却期限: 2026/11/21 6:00");
-      expect(sent.nextElementSibling?.className).toBe(sent.className);
+      // CM-13：状態をテキストで出し、その下に返却期限を出す。
+      expect(sent.nextElementSibling?.textContent).toBe("状態: 添削中");
+      expect(sent.nextElementSibling?.nextElementSibling?.textContent).toBe("返却期限: 2026/11/21 6:00");
+      expect(sent.nextElementSibling?.nextElementSibling?.className).toBe(sent.className);
       expectRemovedSummary(container);
       if (started) expect(cancelButton(container)).toBeUndefined();
     } finally { await teardown(root, container); }
   }
 });
 
-it("A4: 再提出期限は差し戻し履歴だけに残す", async () => {
+it("A4: 再提出期限は見出しと差し戻し履歴に出す", async () => {
   const { container, root } = await renderWith({ response: null, extra: {
     status: "needs_info", due_at: "2026-11-20T21:00:00Z",
     info_request: { body: "動画を補足してください", reason: "scene", requested_at: "2026-11-18T21:00:00Z", from_status: "in_review", resubmit_by: "2026-11-20T21:00:00Z", original_question: null, video_replaced: false, resubmitted_at: null },
@@ -1031,7 +1051,9 @@ it("B1: 英語でも既存キーの返却期限が送った日時の直下に出
     rendered = await renderWith({ response: null, extra: { status: "in_review", due_at: "2026-11-20T21:00:00Z" } });
     const sent = rendered.container.querySelector("h1")?.nextElementSibling;
     expect(sent?.textContent).toMatch(/^Sent /);
-    expect(sent?.nextElementSibling?.textContent).toBe(en["返却期限: {v0}"].replace("{v0}", "Nov 21, 2026, 6:00 AM JST"));
+    // CM-13：状態行の下に返却期限を出す。
+    expect(sent?.nextElementSibling?.textContent).toBe(en["状態: {v0}"].replace("{v0}", en["添削中"]));
+    expect(sent?.nextElementSibling?.nextElementSibling?.textContent).toBe(en["返却期限: {v0}"].replace("{v0}", "Nov 21, 2026, 6:00 AM JST"));
   } finally {
     setActiveLocale("ja");
     if (rendered) await teardown(rendered.root, rendered.container);
