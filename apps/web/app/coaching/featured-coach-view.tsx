@@ -27,7 +27,8 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // 並び（本体 #1054、#1204、#1247）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール
 // → 流れ（統一1組） → このコーチの診断で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
-// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問も #1054 で削除した（辞書のキーは残す）。
+// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問はページ側（coaching-faq.tsx）に置き、
+// その上の左右スワイプは coaching-faq-swipe.tsx がこのスライドへ転送する（運営者指示 2026-12-13）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
 // 特集コーチは複数にできる（本体 #1063。並びは featured-coaches.ts が API から取る）。
 // 2人以上表示できるときは、プロフィール・流れ・得られるものを一体で横スライドさせ、写真の上にドットで現在位置を出す。
@@ -110,7 +111,9 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
 
   return (
     // 上の隙間は main の py-6（24px）から -mt-2 で 8px 詰め、バナーから下全部を上げる（2026-12-10 運営者指示）（本体 #1506）。
-    <div className="mx-auto -mt-2 max-w-md space-y-6 pb-32">
+    // 下の余白は付けない。直下のよくある質問が固定 CTA 分の pb-32 を持ち、ここに付けると
+    // プレミアムが無いコーチで FAQ との間に大きな空白が残る（運営者指示 2026-12-13）。
+    <div className="mx-auto -mt-2 max-w-md space-y-6">
       {showReferralBanner ? <ReferralBanner /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
@@ -518,6 +521,7 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
       </div>
       <div
         ref={scroller}
+        data-featured-scroller=""
         onScroll={handleScroll}
         // スワイプ・ホイール・キー操作でスクロールを上書きしたら、矢印・ドットの目標を外して位置に従う。
         onTouchStart={release}
