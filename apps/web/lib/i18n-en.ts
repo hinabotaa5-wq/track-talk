@@ -3453,4 +3453,7 @@ export const en: Readonly<Record<string, string>> = {
   "証拠画像は60秒以内にしてください": "Please keep the proof image within 60 seconds",
   "証拠画像を処理しています。少し待ってからもう一度送ってください": "The proof image is being processed. Please wait a moment and send it again",
   "証拠画像の確認に失敗しました": "We couldn't verify the proof image",
+  // 年齢判定（CM-04 #1685）のAPIエラー文。
+  "生年月日を入力してください": "Please enter your date of birth",
+  "しばらくしてからもう一度お試しください": "Please wait a while and try again",
 };
