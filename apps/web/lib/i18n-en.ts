@@ -3461,4 +3461,8 @@ export const en: Readonly<Record<string, string>> = {
   "金額が大きすぎます": "The amount is too large.",
   "価格未確定のため、このコーチには申し込めません": "This coach's price is unconfirmed, so purchases are unavailable.",
   "この価格は{date}から適用されます。成立済みの注文の価格は変わりません。": "This price applies from {date}. Existing orders keep their confirmed price.",
+  // 年齢判定（CM-04 #1685）のAPIエラー文。
+  "生年月日を入力してください": "Please enter your date of birth",
+  "しばらくしてからもう一度お試しください": "Please wait a while and try again",
+  "ご利用いただけません": "This service is not available to you",
 };
