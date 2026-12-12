@@ -38,6 +38,8 @@ func approvedReviewCoachID(t *testing.T, h http.Handler, tadmin string, id uuid.
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+id.String()+"/approve", tadmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve %d", rec.Code)
 	}
+	// CM-02: purchase fixtures explicitly set a confirmed price; no sale fallback.
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, id)
 	// 支払いのあるテストでも受付を始められるように、受け取り口座の登録を済ませておく。
 	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1`, id, "acct_"+id.String())
 	return id, tc

@@ -10,6 +10,9 @@ import { injuryEnabled } from "@/lib/features";
 // 1時間ごとに作り直す。API が落ちていても固定ページだけは返す。
 export const revalidate = 3600;
 
+// 公開ページの文面を見直したらこの日付を更新する。
+const staticPagesLastModified = "2026-12-13";
+
 // ケガ部のグループページはログインなしで読める集計ページなので載せる(会話は参加者だけ)。
 const staticPages = [
   "/",
@@ -22,6 +25,7 @@ const staticPages = [
   "/guidelines",
   "/terms",
   "/privacy",
+  "/legal/commerce",
 ];
 
 async function recentPosts(): Promise<Post[]> {
@@ -41,7 +45,7 @@ async function recentPosts(): Promise<Post[]> {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const posts = await recentPosts();
   return [
-    ...staticPages.map((path) => ({ url: `${siteUrl}${path === "/" ? "" : path}` })),
+    ...staticPages.map((path) => ({ url: `${siteUrl}${path === "/" ? "" : path}`, lastModified: staticPagesLastModified })),
     ...posts.map((post) => ({
       url: `${siteUrl}/posts/${post.id}`,
       lastModified: post.updated_at,

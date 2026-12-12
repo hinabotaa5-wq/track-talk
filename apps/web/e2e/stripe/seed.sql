@@ -12,3 +12,9 @@ VALUES ('22222222-2222-4222-8222-222222222222', 'coach', ARRAY['100m'], '10秒50
 ON CONFLICT (profile_id) DO UPDATE SET status = 'approved', on_duty = true, payouts_enabled = true;
 
 COMMIT;
+
+-- CM-02: a purchase fixture needs an explicitly confirmed price. The legacy
+-- writer's trigger records this as a JPY base, without a sale-price fallback.
+INSERT INTO coach_prices(coach_id, plan, price_yen)
+VALUES ('22222222-2222-4222-8222-222222222222', 'standard', 1000)
+ON CONFLICT (coach_id, plan) DO UPDATE SET price_yen=EXCLUDED.price_yen;
