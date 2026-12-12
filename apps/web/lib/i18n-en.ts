@@ -3465,4 +3465,12 @@ export const en: Readonly<Record<string, string>> = {
   "生年月日を入力してください": "Please enter your date of birth",
   "しばらくしてからもう一度お試しください": "Please wait a while and try again",
   "ご利用いただけません": "This service is not available to you",
+  // 最終画面アクセシビリティ（CM-13）。
+  "本文へ移動": "Skip to main content",
+  "状態: {v0}": "Status: {v0}",
+  "再提出期限: {v0}": "Resubmit by: {v0}",
+  "コーチが対応を始めたため、この画面からはキャンセルできません。": "The coach has started, so you can no longer cancel from this screen.",
+  "取消・返金・品質・苦情について": "About cancellations, refunds, quality, and complaints",
+  "取消・返金・苦情はお問い合わせください": "Contact us about cancellations, refunds, or complaints",
+  "プライバシーについて": "About privacy",
 };
