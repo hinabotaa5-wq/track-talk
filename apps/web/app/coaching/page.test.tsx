@@ -260,6 +260,6 @@ it.each([true, false])("FAQ と Service・FAQPage は coachingEnabled=%s に追�
   expect(graph[0]).not.toHaveProperty("price");
   expect(graph[0]).not.toHaveProperty("offers");
   expect(graph[1].mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text])).toEqual(
-    [...faq!.querySelectorAll("h3")].map((heading) => [heading.textContent, heading.nextElementSibling?.textContent]),
+    [...faq!.querySelectorAll("details")].map((item) => [item.querySelector("summary h3")?.textContent, item.querySelector("p")?.textContent]),
   );
 });

@@ -6,6 +6,7 @@ import { JsonLd } from "@/components/json-ld";
 import { PageLoading } from "@/components/page-loading";
 import { siteUrl } from "@/lib/site";
 import { CoachingFaq, coachingFaqItems } from "./coaching-faq";
+import { CoachingFaqSwipe } from "./coaching-faq-swipe";
 
 // 特集コーチの解決は featured-body.tsx が実行時に行う（本体 #1193）。
 // 読み込み中もストップウォッチを出し、下の FAQ が画面の先頭に出ないようにする
@@ -37,7 +38,9 @@ export default function Page() {
       </CoachingGate>
       {coachingEnabled ? (
         <>
-          <CoachingFaq />
+          <CoachingFaqSwipe>
+            <CoachingFaq />
+          </CoachingFaqSwipe>
           <JsonLd data={{
             "@context": "https://schema.org",
             "@graph": [

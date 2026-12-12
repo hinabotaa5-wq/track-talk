@@ -13,7 +13,7 @@ export const en: Readonly<Record<string, string>> = {
   "スタンダードは動画1本への回答で、良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。": "Standard covers one video. Within 48 hours you receive what is working, what to fix, recommended drills, and what the coach would do starting tomorrow.",
   "プレミアムとは何ですか？": "What is Premium?",
   "プレミアムを設定しているコーチで利用できます。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。": "Premium is available with coaches who offer it. Send up to six videos grouped by theme and receive feedback for each group plus an overall summary.",
-  "医療上の診断ですか？": "Is this a medical diagnosis?",
+  "医療関係の診断はできますか？": "Can you diagnose medical conditions?",
   "いいえ。フォームと技術に関する診断であり、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。": "No. This is a diagnosis of form and technique, not a medical diagnosis. We do not handle consultations about injuries, pain, or illness.",
 
   "新しいまとめ方で作り直す": "Regenerate with the new summary style",
