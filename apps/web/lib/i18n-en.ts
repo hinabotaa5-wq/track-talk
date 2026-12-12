@@ -3471,4 +3471,22 @@ export const en: Readonly<Record<string, string>> = {
   "生年月日を入力してください": "Please enter your date of birth",
   "しばらくしてからもう一度お試しください": "Please wait a while and try again",
   "ご利用いただけません": "This service is not available to you",
+  // 米国向けメール文面（US-06 #1700）。us-copy.ts の日英ペアと同文。
+  "申込みを受け付けました": "Your request has been received",
+  "申込みを受け付けました。48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。この申込みは1回分で、自動更新や定期課金はありません。フォーム診断は医療上の診断ではありません。": "Your request has been received. The 48-hour answer period starts when your paid request appears in the coach's queue. This is a one-time purchase with no automatic renewal or recurring charge. Form diagnosis is not a medical diagnosis.",
+  "コーチの回答が届きました": "Your coach's answer is ready",
+  "コーチの回答が届きました。依頼画面から確認してください。回答はフォームと技術に関する助言で、医療上の診断ではありません。": "Your coach's answer is ready. Open your request to read it. The answer is advice about form and technique, not a medical diagnosis.",
+  "コーチから内容確認の質問が届きました": "Your coach has a clarifying question",
+  "コーチから内容確認の質問が届きました。24時間以内に補足を送ると、その内容で添削が進みます。": "Your coach has a clarifying question. Send your reply within 24 hours and the review will continue with it.",
+  "返金手続きを行いました": "Your refund has been issued",
+  "返金手続きを行いました。カード会社への反映時期はカード会社によって異なります。クーポンを使った申込みでは、条件に応じてクーポンを戻します。": "Your refund has been issued. When it appears depends on your card issuer. If you used a coupon, it is returned where the conditions apply.",
+  "米国在住の方への申込み受付を開始しました": "TrackTalk is now open to athletes in the United States",
+  "TrackTalkは米国在住の方への申込み受付を開始しました。走りの動画を送ると、選んだコーチがフォームの良い点・直す点・おすすめのドリルを48時間以内に返します。価格はコーチごとに異なり、申込みは1回分で自動更新はありません。フォーム診断は医療上の診断ではありません。": "TrackTalk is now open to athletes in the United States. Send a video of your running and the coach you choose will reply within 48 hours with what is working, what to fix, and recommended drills. Prices are set by each coach, each purchase is one-time with no automatic renewal, and form diagnosis is not a medical diagnosis.",
+  // 保証表現の検知リスト（US-06 #1700）。
+  "必ず速くな": "will definitely get faster",
+  "記録が伸びることを保証": "guarantee that your times will improve",
+  "効果を保証": "guarantee results",
+  "治ります": "will be cured",
+  "治る": "will heal",
+  "回復します": "will recover",
 };
