@@ -114,12 +114,37 @@ describe("race records", () => {
   });
 });
 
+it("100mの見本記録に合わせて縦軸を狭める", () => {
+  const domain = raceChartDomain([1142, 1135, 1128, 1131, 1118, 1112, 1105, 1098, 1102, 1091]);
+  expect(domain.low).toBeCloseTo(1075.7);
+  expect(domain.high).toBeCloseTo(1157.3);
+});
+
+it("距離種目の縦軸を狭め、大きい記録を上に置く", () => {
+  const records = [record("2026-05-01", 650, { event: "long-jump", event_label: "走幅跳" }), record("2026-06-01", 705, { event: "long-jump", event_label: "走幅跳" })];
+  const domain = raceChartDomain(records.map((r) => r.mark));
+  expect(domain.low).toBeCloseTo(633.5);
+  expect(domain.high).toBeCloseTo(721.5);
+  const points = raceChartPoints(records, "distance");
+  expect(points[1].y).toBeLessThan(points[0].y);
+});
+
+it("点数種目の縦軸を狭める", () => {
+  const domain = raceChartDomain([5600, 5800]);
+  expect(domain.low).toBeCloseTo(5540);
+  expect(domain.high).toBeCloseTo(5860);
+});
+
+it("記録がないときは既定の縦軸を使う", () => {
+  expect(raceChartDomain([])).toEqual({ low: 90, high: 110 });
+});
+
 it("小さなタイム差をグラフいっぱいに拡大しない", () => {
   const records = [record("2026-05-01", 1100), record("2026-06-01", 1101)];
   const points = raceChartPoints(records, "time");
-  expect(Math.abs(points[0].y - points[1].y)).toBeLessThan(1);
+  expect(Math.abs(points[0].y - points[1].y)).toBeCloseTo(3.5, 1);
   const domain = raceChartDomain(records.map((r) => r.mark));
-  expect(domain.high - domain.low).toBeGreaterThanOrEqual(220);
+  expect(domain.high - domain.low).toBeCloseTo(44.02);
 });
 it("同日に逆順に入力しても予選から決勝へ別の位置で並ぶ", () => {
   const rows = [record("2026-05-01", 1080, { id: "final", round: "決勝" }), record("2026-05-01", 1100, { id: "heat", round: "予選" }), record("2026-05-01", 1090, { id: "semi", round: "準決勝" })];

@@ -147,12 +147,12 @@ export function sortRaceRecords(records: RaceRecord[]) {
     || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
 }
 
-// 小さな変化でグラフ全体を上下しないよう、記録の20%以上の幅と上下の余白を取る。
+// 小さな変化でグラフ全体を上下しないよう、記録の4%以上の幅と上下の余白を取る。
 export function raceChartDomain(marks: number[], allowNegative = false) {
   if (!marks.length) return { low: 90, high: 110 };
   const min = Math.min(...marks), max = Math.max(...marks);
   const middle = (min + max) / 2;
-  const span = Math.max((max - min) * 2, middle * 0.2, 2);
+  const span = Math.max((max - min) * 1.6, middle * 0.04, 2);
   const low = allowNegative ? middle - span / 2 : Math.max(0, middle - span / 2);
   return { low, high: low + span };
 }
