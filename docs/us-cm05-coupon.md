@@ -45,3 +45,10 @@
 - 紹介不正（同一人物・複数アカウント）の検知、理由・証拠の記録、異議申立期間の運用はアダプタ・運用側。判定層は自己紹介とクーポン注文の除外のみ行う。
 - クーポン原資・負担上限の経済性確認（§13）は開放判定側。
 - マージ・デプロイは行わない。先行PR #1708/#1709/#1712 のマージ後にmainへ付け替えてCI再確認が必要。
+
+## A06 永続化アダプタ (2026-12-13)
+
+- migration 000244 で帰属・カウント・ペア・クーポン・時計停止区間・追記イベントの表を追加した (追加型のみ)。既存国内クーポン (`coaching_coupons` / `coaching_grant_referral`) は移行せず並走し、JPY/USD は `currency` で分離する。米国条件は $6.50×2・P≥$20・6暦月 (初期レート160)。
+- アダプタは `apps/api/internal/httpx/commerce_coupon.go`。判定は `commerce.ReferralProgram` / `commerce.Coupon` をスナップショット復元 (`referral_program_snapshot.go`) して呼び、紹介者・クーポン行ロック下でスナップショットと冪等イベントを同一トランザクションで書く。
+- Checkout 連動は仮確保30分 (`reserveCommerceCoupon`)・消費 (`commitCommerceCoupon`)・解放 (`releaseCommerceCoupon`) を A08 が呼ぶ。失敗時に残高は消えず、二重消費は確保ID・イベント冪等キーで防ぐ。返金相殺の戻しは A12 が `restoreCommerceCouponOffset` を呼ぶ。
+- tick (`runCommerceCouponTick`) が仮確保の自動解放・失効・期限前通知 (30日前/7日前、既存チケット通知と同じ刻み、ベル書き込みのみで実メール送信なし) を行う。居住国変更の時計停止は `setCommerceCouponClockStop` が区間を保存し、実効期限で失効・通知を判定する。

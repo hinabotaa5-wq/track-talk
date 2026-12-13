@@ -474,12 +474,13 @@ func ReissueExpired(old Coupon, newID string, now time.Time) (Coupon, error) {
 
 // Pair is a formed referral pair and its two pending coupons.
 type Pair struct {
-	Key     string // idempotency key: referrer ID + pair sequence
-	Seq     int
-	Counts  [2]ReferralCount
-	Coupons [2]Coupon
-	Formed  time.Time
-	Active  bool // coupons activated
+	Key       string // idempotency key: referrer ID + pair sequence
+	Seq       int
+	Counts    [2]ReferralCount
+	Coupons   [2]Coupon
+	Formed    time.Time
+	Active    bool // coupons activated
+	Dissolved bool // pair dissolved before activation (A06 persistence)
 }
 
 // ReferralProgram is the per-referrer pairing state. Counts that have not
@@ -580,7 +581,7 @@ func (p *ReferralProgram) EvaluatePair(pair *Pair, outcomes [2]OrderOutcome, now
 	if pair == nil {
 		return false, ErrContract
 	}
-	if pair.Active {
+	if pair.Active || pair.Dissolved {
 		return false, nil
 	}
 	byOrder := map[string]OrderOutcome{outcomes[0].OrderID: outcomes[0], outcomes[1].OrderID: outcomes[1]}
@@ -605,6 +606,7 @@ func (p *ReferralProgram) EvaluatePair(pair *Pair, outcomes [2]OrderOutcome, now
 		}
 	}
 	if survivor != nil {
+		pair.Dissolved = true
 		for i := range pair.Coupons {
 			pair.Coupons[i].Status = CouponCanceled
 			pair.Coupons[i].BalanceMinor = 0

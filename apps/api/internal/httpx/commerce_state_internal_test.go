@@ -38,7 +38,9 @@ func commerceTestServer(t *testing.T) *Server {
 		t.Fatalf("migrate: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `TRUNCATE commerce_capacity_reservations, commerce_pause_events,
-		commerce_order_transitions, commerce_unit_transitions, commerce_units, commerce_orders CASCADE`); err != nil {
+		commerce_order_transitions, commerce_unit_transitions, commerce_units, commerce_orders,
+		commerce_coupon_events, commerce_coupon_clock_stops, commerce_coupons,
+		commerce_referral_counts, commerce_coupon_pairs, commerce_referral_attributions CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	return &Server{pool: pool, q: db.New(pool)}
