@@ -15,5 +15,5 @@ it("コーチプロフィールの翻訳の委託先と最終更新日", () => {
 
 it("adds video translation as its own processor list item", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  expect(html).toContain("<li>Anthropic（Claude API。米国。米国）: フィードの動画投稿の英語表示のための翻訳。動画投稿が作成・編集されたときに、タイトルと本文を送ります。送った内容は、AI の学習には使われません</li>");
+  expect(html).toContain("<li>Anthropic（Claude API。米国。米国）: フィードの動画投稿の英語表示のための翻訳。動画投稿が作成・編集されたときに、タイトルと本文を送ります。送った内容は、AI の学習には使われません。Anthropic は、受け取った内容と生成した内容を30日以内に削除します。ただし、Anthropic の自動の安全判定で問題があると判定された内容は、最長で2年間、その判定の記録は最長で7年間、Anthropic に保持されることがあります</li>");
 });
