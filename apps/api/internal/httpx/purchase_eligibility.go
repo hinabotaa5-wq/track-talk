@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
 )
@@ -27,6 +28,8 @@ var purchaseEligibilityMessages = map[string]string{
 	"age_assessment_required":        "お申し込みの前に、年齢確認を完了してください",
 	"residence_reassessment_pending": "居住地の変更手続きが完了するまで、お申し込みいただけません",
 	"us_consent_required":            "お申し込みの前に、米国向けの利用規約・プライバシーポリシーと消費者健康データプライバシーポリシーへの同意が必要です",
+	"sales_tax_state_suspended":      "申告された州では、現在お申し込みを受け付けていません",
+	"sales_tax_state_undetermined":   "申告された州では、現在お申し込みを受け付けていません",
 }
 
 // requirePurchaseEligible は新規購入の資格を共通判定で確かめる。
@@ -47,11 +50,17 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 		// 米国居住者は現行版の US 規約・プライバシー・CHDPP への同意が
 		// 記録済みでなければ新規購入できない（US配線 A03。サーバ側担保）。
 		// 日本居住・未申告の既存フローは変えない。
-		country, err := residenceCountry(ctx, q, userID)
+		country, state, err := residenceCountryState(ctx, q, userID)
 		if err != nil {
 			return err
 		}
 		if country == "US" {
+			// sales tax 判定が済んだ州だけ販売計算を通す（US配線 A07）。
+			// 未確定6州（WA・WV・CT・PA・AK・CO）は販売停止、二次情報で
+			// 非課税見込みの未確定州も fail-closed で新規購入を止める。
+			if code := salesTaxBlockReason(state); code != "" {
+				return &ticketRuleError{code: code, message: purchaseEligibilityMessages[code]}
+			}
 			consented, err := hasCurrentUSConsents(ctx, q, userID)
 			if err != nil {
 				return err
@@ -92,12 +101,36 @@ func (s *Server) cardCountryBlocked(ctx context.Context, q *db.Queries, userID *
 // residenceCountry は申告居住国を返す。未申告は空、取得失敗はエラー
 // （同意ゲートなど、素通りさせてはいけない判定で使う）。
 func residenceCountry(ctx context.Context, q *db.Queries, userID uuid.UUID) (string, error) {
+	country, _, err := residenceCountryState(ctx, q, userID)
+	return country, err
+}
+
+// residenceCountryState は申告居住国と州を返す。未申告はどちらも空。
+func residenceCountryState(ctx context.Context, q *db.Queries, userID uuid.UUID) (string, string, error) {
 	row, err := q.GetProfileResidence(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return row.Country, nil
+	state := ""
+	if row.State != nil {
+		state = *row.State
+	}
+	return row.Country, state, nil
+}
+
+// salesTaxBlockReason は州の sales tax 判定による購入停止の理由コードを返す。
+// 判定済み州は空文字。販売停止6州と未確定州を区別する（US配線 A07）。
+func salesTaxBlockReason(state string) string {
+	err := salestax.CheckSaleAllowed(state)
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, salestax.ErrStateSuspended):
+		return "sales_tax_state_suspended"
+	default:
+		return "sales_tax_state_undetermined"
+	}
 }

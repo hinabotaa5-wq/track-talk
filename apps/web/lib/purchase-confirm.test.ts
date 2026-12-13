@@ -314,3 +314,39 @@ describe("reviewConfirmRows の「得られるもの」行（本体 #1086 W4、#
     expect(reviewConfirmRows(input).map((r) => r.label)).not.toContain("動画の中でどの選手か");
   });
 });
+
+describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
+  const base = { method: "card" as const, priceYen: 8000, hasVideo: true, question: "相談", eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 1 };
+
+  it("usAmounts を渡すと価格・クーポン・税・総額をドルで出し、A=P-C+T が成り立つ", () => {
+    setActiveLocale("ja");
+    const rows = reviewConfirmRows({
+      ...base,
+      usAmounts: { priceCents: 5000, couponCents: 650, taxCents: 261, totalCents: 4611 },
+    });
+    const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+    expect(byLabel["価格"]).toContain("$50.00");
+    expect(byLabel["クーポン"]).toContain("$6.50");
+    expect(byLabel["税"]).toContain("$2.61");
+    expect(byLabel["総額"]).toContain("$46.11");
+    // 円の金額行は出さない。
+    expect(rows.some((r) => r.value.includes("8,000"))).toBe(false);
+  });
+
+  it("税・総額が未確定の間は確定したように見せず、住所入力後の計算と出す", () => {
+    setActiveLocale("ja");
+    const rows = reviewConfirmRows({ ...base, usAmounts: { priceCents: 5000 } });
+    const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+    expect(byLabel["価格"]).toContain("$50.00");
+    expect(byLabel["クーポン"]).toContain("$0.00");
+    expect(byLabel["税"]).toBe("住所入力後に計算");
+    expect(byLabel["総額"]).toBe("住所入力後に計算");
+  });
+
+  it("usAmounts を渡さない JP 確認は従来どおり円の総額を出す", () => {
+    setActiveLocale("ja");
+    const rows = reviewConfirmRows(base);
+    expect(rows.find((r) => r.label === "総額")?.value).toContain("8,000");
+    expect(rows.some((r) => r.label === "税")).toBe(false);
+  });
+});

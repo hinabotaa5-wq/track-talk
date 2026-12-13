@@ -2,6 +2,7 @@ import { L } from "@/lib/i18n";
 import { formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
 import { reviewPayMethodLabels } from "@/lib/review";
 import type { TicketKind, TicketNextExpiry } from "@/lib/coaching-tickets";
+import { formatUsdCents } from "@/lib/us-tax-quote";
 
 // 支払い画面（Stripe）へ進む前の最終確認に出す項目（本体 #569）。
 // 内容・回答期限・お支払い（総額・支払い方法）・キャンセルと戻り／返金の条件を、購入のたびに同じ順で見せる。
@@ -59,9 +60,18 @@ export type ReviewConfirmInput = {
   // 「このコーチの添削で得られるもの」（本体 #1086）。固定4項目→追加項目のタイトル。スタンダードの申込だけが渡し、
   // 渡したときだけ「得られるもの」の行を足す（プレミアムの確認には出さない）。
   offerTitles?: readonly string[];
+  // 米国購入（US配線 A07）の P・C・T・A。渡されたときは円の金額行の代わりに
+  // ドルの内訳を出す。taxCents / totalCents が未確定（住所入力前・購入不可州）
+  // の間は、その旨を出して総額を確定したように見せない。
+  usAmounts?: {
+    priceCents: number;
+    couponCents?: number;
+    taxCents?: number;
+    totalCents?: number;
+  };
 };
 
-export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, nextExpiry, ticketKind, athleteInfo, offerTitles }: ReviewConfirmInput): ConfirmRow[] {
+export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, nextExpiry, ticketKind, athleteInfo, offerTitles, usAmounts }: ReviewConfirmInput): ConfirmRow[] {
   const displayPrice = priceCurrency === "JPY" ? formatYen : formatDisplayPrice;
   const content = hasVideo
     ? (coachName ? L("スタンダード（動画1本・担当 {coachName}）", { coachName }) : L("スタンダード（動画1本）"))
@@ -101,7 +111,21 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
     rows.push({ label: L("キャンセル・チケットの戻り"), value: cancelValue });
     return rows;
   }
-  if (couponYen > 0) {
+  if (usAmounts) {
+    const pending = L("住所入力後に計算");
+    rows.push(
+      { label: L("価格"), value: L("{price}（税別）", { price: formatUsdCents(usAmounts.priceCents) }) },
+      { label: L("クーポン"), value: `−${formatUsdCents(usAmounts.couponCents ?? 0)}` },
+      {
+        label: L("税"),
+        value: usAmounts.taxCents === undefined ? pending : L("{v0}（別途徴収）", { v0: formatUsdCents(usAmounts.taxCents) }),
+      },
+      {
+        label: L("総額"),
+        value: usAmounts.totalCents === undefined ? pending : L("{v0}（表示額がそのまま請求額です）", { v0: formatUsdCents(usAmounts.totalCents) }),
+      },
+    );
+  } else if (couponYen > 0) {
     const payYen = Math.max(priceYen - couponYen, 0);
     rows.push(
       { label: L("価格"), value: L("{v0}（税込）", { v0: displayPrice(priceYen) }) },

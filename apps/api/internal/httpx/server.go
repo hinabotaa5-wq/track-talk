@@ -19,6 +19,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/pwned"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -56,6 +57,11 @@ type Server struct {
 	stripeReconciledDay string
 	// inviteFails は、招待コード入力の連続失敗の記録（本体 #1465）。ゼロ値のまま使える。
 	inviteFails coachInviteFailureLimiter
+	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
+	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
+	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
+	// Stripe Tax アダプタの接続は A08 の範囲。
+	salesTaxRateProvider salestax.RateProvider
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
@@ -416,6 +422,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 				r.Get("/me/coaching/contracts", s.listMyCoachingContracts)
 				// フォーム添削（利用者側）
 				r.Get("/coaching/estimate", s.reviewEstimate)
+				r.Post("/coaching/us-tax-quote", s.usTaxQuote)
 				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)

@@ -1,5 +1,5 @@
 import { L, videoCountLabel } from "@/lib/i18n";
-import { reviewConfirmRows, type ConfirmRow } from "@/lib/purchase-confirm";
+import { reviewConfirmRows, type ConfirmRow, type ReviewConfirmInput } from "@/lib/purchase-confirm";
 
 // プレミアム（本体 #1053）の最終確認の項目。内容（担当・種目・選手情報・グループごとの本数）はプレミアム用に出し、
 // お支払い（総額・クーポンの内訳・支払い方法・キャンセルと返金）はスタンダードと同じ行をそのまま使う（カード払い）。
@@ -13,9 +13,11 @@ export type PremiumConfirmInput = {
   goalTime: string;
   // グループ（テーマ名と本数）。並びは選手が作った順。subjects はグループ内の動画ごとの「動画の中でどの選手か」（本体 #1175、追加した順）。
   groups: { title: string; count: number; subjects?: string[] }[];
+  // 米国購入（US配線 A07）の P・C・T・A。スタンダードと同じ行を使う。
+  usAmounts?: ReviewConfirmInput["usAmounts"];
 };
 
-export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eventLabel, coachName, pb, goalTime, groups }: PremiumConfirmInput): ConfirmRow[] {
+export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eventLabel, coachName, pb, goalTime, groups, usAmounts }: PremiumConfirmInput): ConfirmRow[] {
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   const content = coachName
     ? L("プレミアム（動画{videos}・担当 {coachName}）", { videos: videoCountLabel(total), coachName })
@@ -38,7 +40,7 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
     { label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答とまとめが届きます") },
   ];
   // お支払いの行は、スタンダードの確認と同じもの（回答期限より後ろ）を使う。
-  const standard = reviewConfirmRows({ priceCurrency, method: "card", priceYen, couponYen, hasVideo: true, question: "", eventLabel, videoFileName: null, videoFileSizeBytes: null });
+  const standard = reviewConfirmRows({ priceCurrency, method: "card", priceYen, couponYen, hasVideo: true, question: "", eventLabel, videoFileName: null, videoFileSizeBytes: null, usAmounts });
   const deadline = standard.findIndex((row) => row.label === L("回答期限"));
   return [...rows, ...standard.slice(deadline + 1)];
 }
