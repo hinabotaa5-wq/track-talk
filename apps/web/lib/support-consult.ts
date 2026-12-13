@@ -209,10 +209,6 @@ export function supportProrationExample(priceYen: number, days: number) {
   return { total, elapsed, remaining, refund };
 }
 
-// 契約が終わったあと、チャットの動画ファイルを消すまでの日数（運営者決定 2026-11-10、本体 #506）。
-// チャット（文章・動画・メニュー）は、契約が終わった時点で見られなくなる。
-const supportChatVideoRetentionDays = 30;
-
 // 提案画面と最終確認画面に出す、途中で終わる場合のお金とチャットの扱い。
 export function supportTermsLines(priceYen: number, days: number): { label: string; text: string }[] {
   const ex = supportProrationExample(priceYen, days);
@@ -236,7 +232,7 @@ export function supportTermsLines(priceYen: number, days: number): { label: stri
     },
     {
       label: L("契約後のチャット"),
-      text: L("コーチからの返答は24時間以内を目安としています。チャット（文章・動画・メニュー）は、契約が終わった時点（期間の満了・途中での終了とも）で、選手・コーチ・保護者のいずれからも見られなくなります。終わるまでのあいだに、やりとり（文章とメニュー）をダウンロードできます。終わる3日前にもお知らせします。動画のファイルは契約の終わりから{supportChatVideoRetentionDays}日で削除します。", { supportChatVideoRetentionDays }),
+      text: L("コーチからの返答は24時間以内を目安としています。契約が終わると送信とコーチ・保護者の通常閲覧が終了します。対象の既存契約では選手が契約終了後30日間、やりとりの閲覧と動画の保持管理を利用できます。"),
     },
   ];
 }

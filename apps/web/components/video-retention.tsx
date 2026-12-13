@@ -20,6 +20,7 @@ type Asset = {
 
 type Retention = {
   role: "player" | "coach" | "buyer";
+  status: string;
   assets: Asset[];
   policy: "legacy" | "default30" | "extended";
   player_until: string | null;
@@ -33,6 +34,7 @@ type Retention = {
   can_export_text: boolean;
   deletable: boolean;
   access_closed: boolean;
+  purged?: boolean;
 };
 
 export function VideoRetentionPurchaseNotice() {
@@ -137,7 +139,7 @@ export function VideoRetentionPanel({ kind, id, token, onChange, revision }: {
     await change("DELETE", "/videos");
   }
 
-  if (!retention || (retention.assets.length === 0 && !retention.clarification_due)) {
+  if (!retention || (retention.assets.length === 0 && !retention.clarification_due && !retention.purged)) {
     return error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null;
   }
   const active = retention.assets.some((asset) => asset.state === "active");
@@ -156,7 +158,7 @@ export function VideoRetentionPanel({ kind, id, token, onChange, revision }: {
         <div className="space-y-1 text-sm text-slate-200">
           {retention.player_until
             ? <p>{L(distinctDeadlines ? "選手の動画は{date}まで見返せます（その後、順次削除されます）。" : "この動画は{date}まで見返せます（その後、順次削除されます）。", { date: format(retention.player_until) })}</p>
-            : <p>{L("確認質問のやりとりが終わってから30日間見返せます。")}</p>}
+            : <p>{L(retention.status === "returned" || retention.status === "clarifying" ? "確認質問のやりとりが終わってから30日間見返せます。" : "やりとりが終わってから30日間見返せます。")}</p>}
           {distinctDeadlines && retention.coach_until ? <p>{L("コーチの動画は{date}まで見返せます（その後、順次削除されます）。", { date: format(retention.coach_until) })}</p> : null}
           {!retention.coach_consented && retention.assets.some((asset) => asset.owner === "coach")
             ? <p>{L("コーチの同意がない場合、コーチ素材は延長の対象外です。")}</p> : null}
@@ -172,7 +174,7 @@ export function VideoRetentionPanel({ kind, id, token, onChange, revision }: {
           asset.state === "shared_retained"
             ? <li className="text-sm" key={asset.id}>{L("この注文からは削除されました")}</li>
             : asset.download && !deleting
-              ? <li key={asset.id}><Button type="button" variant="secondary" onClick={() => void download(asset)}>{L("{video}をダウンロード", { video: assetName(asset, index) })}</Button></li>
+              ? <li key={asset.id}><Button type="button" variant="secondary" onClick={() => void download(asset)}>{L("{video}をダウンロード", { video: assetName(asset, retention.assets.slice(0, index).filter((item) => item.owner === asset.owner).length) })}</Button></li>
               : null
         ))}
       </ul>

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
@@ -558,10 +559,14 @@ func TestPremiumLeavesStandardUnchanged(t *testing.T) {
 	}
 }
 
-// S1：プレミアムの動画も、保持期限（返却から7日でスレッドが終わり、そこから7日）で消し、退会でも消す。
+// S1：プレミアムの動画も、保持期限（返却から7日でスレッドが終わり、そこから30日）で消し、退会でも消す。
 func TestPremiumVideosPurgedWithRetentionAndWithdrawal(t *testing.T) {
 	_, deleted := retentionCloud(t)
-	h, _ := setupStripeConfig(t, func(c *config.Config) { c.StorageCleanupSecret = "storage-secret" })
+	now := time.Now()
+	h, _ := setupStripeConfig(t, func(c *config.Config) {
+		c.StorageCleanupSecret = "storage-secret"
+		c.Clock = func() time.Time { return now }
+	})
 	admin := adminToken(t, h)
 	coach, tc := onDutyCoach(t, h, admin)
 	setPremiumPrice(t, coach, 8000)
@@ -595,14 +600,14 @@ func TestPremiumVideosPurgedWithRetentionAndWithdrawal(t *testing.T) {
 		t.Fatalf("reuse %d %s", rec.Code, rec.Body.String())
 	}
 
-	execSQLArgs(t, `UPDATE review_requests SET returned_at=now()-interval '13 days' WHERE id=$1`, created.ID)
+	execSQLArgs(t, `UPDATE review_requests SET returned_at=now()-interval '36 days' WHERE id=$1`, created.ID)
 	if rec := cleanupRequest(h, "storage-secret"); rec.Code != 200 {
 		t.Fatalf("cleanup %d %s", rec.Code, rec.Body.String())
 	}
 	if got := deleted(); slices.Contains(got, videos[0]) {
 		t.Fatalf("purged early %v", got)
 	}
-	execSQLArgs(t, `UPDATE review_requests SET returned_at=now()-interval '15 days' WHERE id=$1`, created.ID)
+	now = now.Add(2 * 24 * time.Hour)
 	if rec := cleanupRequest(h, "storage-secret"); rec.Code != 200 {
 		t.Fatalf("cleanup %d %s", rec.Code, rec.Body.String())
 	}

@@ -57,14 +57,14 @@ afterEach(() => {
 it("日本語では動画削除の注記を従来どおりの日本語で出す", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<CoachRequestsSection token="t" locale="ja" />));
-  expect(container.textContent).toContain("動画は保存期間（添削のやりとりが終わってから7日）を過ぎたため削除しました。添削の文章は引き続き見られます。");
+  expect(container.textContent).toContain("動画は削除済みです。回答の文章は引き続き見られます。動画は復元できません。");
 });
 
 it("英語では動画削除の注記を英語で出し、日本語を残さない", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await act(async () => root.render(<CoachRequestsSection token="t" locale="en" />));
-  expect(container.textContent).toContain("The video was deleted because the retention period (7 days after the review ended) passed. The review text is still available.");
+  expect(container.textContent).toContain("The videos were deleted. You can still view the written response. Video deletion can't be undone.");
   expect(container.textContent).not.toContain("動画は保存期間");
 });
 

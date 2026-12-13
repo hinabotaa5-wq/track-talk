@@ -119,7 +119,7 @@ func (r retentionRoot) role(id uuid.UUID) string {
 }
 
 func (r retentionRoot) selectionAvailable(now time.Time) bool {
-	if r.Anchor == nil || r.AccessClosed || r.Hidden || r.Purged || r.DeletionRequested != nil ||
+	if r.Anchor == nil || r.AccessClosed || r.Hidden || r.Purged ||
 		!now.Before(r.Anchor.Add(retentionMaxDays*retentionDay)) {
 		return false
 	}
@@ -251,6 +251,34 @@ WHERE id = $1 AND retention_anchor_at IS NOT NULL`,
 		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+	}
+	return nil
+}
+
+// releaseRetentionHold runs under the same lock as report, objection and
+// deletion writes. Grace begins at the final release, even between job runs.
+func (s *Server) releaseRetentionHold(ctx context.Context, tx pgx.Tx, lockID uuid.UUID) error {
+	keys, err := retentionRootKeys(ctx, tx, `
+WHERE lock_id = $1 AND NOT held AND NOT purged
+  AND EXISTS (
+    SELECT 1 FROM video_retention_assets a WHERE a.root_type = video_retention_roots.root_type
+      AND a.root_id = video_retention_roots.id)
+ORDER BY root_type, id`, lockID)
+	if err != nil {
+		return err
+	}
+	now := s.retentionNow()
+	for _, key := range keys {
+		root, err := getRetentionRoot(ctx, tx, key.Kind, key.ID)
+		if err != nil {
+			return err
+		}
+		root.WasHeld = true
+		if root.reconcile(now) {
+			if err := saveRetentionRoot(ctx, tx, root); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

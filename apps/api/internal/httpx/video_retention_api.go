@@ -43,8 +43,11 @@ func (s *Server) listVideoRetention(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.pool.Query(r.Context(), `
 SELECT root_type, id, created_at FROM video_retention_roots
-WHERE CASE WHEN buyer_id IS NOT NULL AND buyer_id IS DISTINCT FROM requester_id THEN buyer_id = $1
+WHERE (CASE WHEN buyer_id IS NOT NULL AND buyer_id IS DISTINCT FROM requester_id THEN buyer_id = $1
            ELSE requester_id = $1 END
+       OR coach_id = $1 AND EXISTS (
+           SELECT 1 FROM video_retention_assets a WHERE a.root_type = video_retention_roots.root_type
+             AND a.root_id = video_retention_roots.id AND a.owner_role = 'coach'))
   AND (root_type <> 'consultation' OR status NOT IN ('draft','awaiting_payment'))
 ORDER BY created_at DESC, id DESC`, p.ID)
 	if err != nil {
@@ -99,6 +102,12 @@ func (s *Server) videoRetentionStatus(w http.ResponseWriter, r *http.Request) {
 			state := a.State
 			if root.Purged && state == "active" {
 				state = "deleted"
+				if a.Shared {
+					state = "shared_retained"
+				}
+			}
+			if a.RevokedElsewhere && state != "deleted" {
+				state = "deletion_pending"
 			}
 			deletable = deletable || state == "active" || role == "coach" && state == "shared_retained"
 			view = append(view, map[string]any{
@@ -111,7 +120,7 @@ func (s *Server) videoRetentionStatus(w http.ResponseWriter, r *http.Request) {
 			latest = retentionAfter(*root.Anchor, retentionMaxDays*retentionDay)
 		}
 		result = map[string]any{
-			"kind": kind, "role": role, "assets": view, "policy": root.Policy,
+			"kind": kind, "role": role, "assets": view, "policy": root.Policy, "status": root.Status,
 			"player_until": root.effectiveUntil("player"), "coach_until": root.effectiveUntil("coach"),
 			"clarification_due": root.ClarificationDue, "selection_deadline": root.SelectionDeadline,
 			"extension_limit": latest, "coach_consented": coachConsent, "deletable": deletable,
@@ -170,6 +179,16 @@ func (s *Server) selectVideoRetention(w http.ResponseWriter, r *http.Request) {
 			return revokeVideoRetention(ctx, tx, root, p.ID, now)
 		}
 		if req.Days == retentionDefaultDays && root.SelectionDeadline == nil {
+			return errRetentionSelectionUnavailable
+		}
+		var active bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+    SELECT 1 FROM video_retention_assets a LEFT JOIN video_asset_deletions d USING (root_type, root_id, asset_id)
+    WHERE a.root_type = $1 AND a.root_id = $2 AND COALESCE(d.state, 'active') = 'active'
+)`, kind, id).Scan(&active); err != nil {
+			return err
+		}
+		if !active {
 			return errRetentionSelectionUnavailable
 		}
 		coachConsented, err := retentionCoachConsented(ctx, tx, root)
@@ -255,7 +274,7 @@ func (s *Server) downloadVideoRetention(w http.ResponseWriter, r *http.Request) 
 			return err
 		}
 		for _, candidate := range assets {
-			if candidate.Key == key && candidate.Owner == "player" && candidate.State == "active" {
+			if candidate.Key == key && candidate.Owner == "player" && candidate.State == "active" && !candidate.RevokedElsewhere {
 				asset = candidate
 				audit, err = claimVideoDownload(ctx, tx, root, p.ID, &asset.ID, now)
 				return err
@@ -279,10 +298,10 @@ func claimVideoDownload(ctx context.Context, tx pgx.Tx, root retentionRoot, uid 
 	}
 	var inFlight, daily int
 	err := tx.QueryRow(ctx, `
-SELECT count(*) FILTER (WHERE completed_at IS NULL AND started_at >= $2 - interval '3 minutes'),
-       count(*) FILTER (WHERE (started_at AT TIME ZONE 'Asia/Tokyo')::date = ($2 AT TIME ZONE 'Asia/Tokyo')::date)
+SELECT count(*) FILTER (WHERE completed_at IS NULL AND started_at >= $2::timestamptz - interval '3 minutes'),
+       count(*) FILTER (WHERE (started_at AT TIME ZONE 'Asia/Tokyo')::date = ($2::timestamptz AT TIME ZONE 'Asia/Tokyo')::date)
 FROM video_download_audit
-WHERE user_id = $1 AND started_at >= $2 - interval '25 hours' AND asset_id IS NOT NULL`, uid, now).Scan(&inFlight, &daily)
+WHERE user_id = $1 AND started_at >= $2::timestamptz - interval '25 hours' AND asset_id IS NOT NULL`, uid, now).Scan(&inFlight, &daily)
 	if err != nil {
 		return uuid.Nil, err
 	}

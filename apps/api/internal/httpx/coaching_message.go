@@ -18,8 +18,8 @@ import (
 )
 
 // パーソナル指導のやりとり欄。申し込んだ人とコーチが読み書きし、18歳未満のときは保護者がリンクから読む（送信はできない）。
-// 期間中だけ読み書きでき、契約が終わった時点（満了・途中終了とも）で、選手・コーチ・保護者のだれからも見られなくなる
-// （運営者決定 2026-11-10、本体 #506）。終わるまでのあいだに、選手とコーチは文章とメニューをダウンロードできる。
+// 送信は契約中だけ。終了後は、対象の契約について選手が保持期限まで読み取れる（本体 #1763）。
+// 期間中、選手とコーチは文章とメニューを書き出せる。
 // 通報・紛争の対応中（未対応の通報、異議の申立ての再審査待ち、運営の保全ホールド）は閉じずに保全する。
 // リアルタイムにはせず、送ったら相手に Web Push で知らせる。
 // 文章とメニューは、利用者からもコーチからも連絡先らしい文字を止める。止めた文章は保存せず、回数だけ数える。
@@ -174,7 +174,7 @@ func chatEnded(ct db.CoachingContract, now time.Time) bool {
 	return false
 }
 
-// withoutPurgedVideo は、契約の終わりから30日を過ぎて動画ファイルを消した後（保全で読める場合）に、動画の URL を外す。
+// withoutPurgedVideo は、表示できない動画の再生URLとサムネイルURLを外す。
 func withoutPurgedVideo(m map[string]any, purged bool) map[string]any {
 	if purged {
 		if _, ok := m["video_url"]; ok {
@@ -246,7 +246,7 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 			latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach")))
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": deadline, "read_only": readOnly})
+	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": deadline, "read_only": readOnly, "retention_held": root.Held})
 }
 
 func (s *Server) listCoachingMessages(w http.ResponseWriter, r *http.Request) {

@@ -1814,6 +1814,7 @@ type RetentionNotice struct {
 	NextAttemptAt  time.Time  `json:"next_attempt_at"`
 	ClaimedAt      *time.Time `json:"claimed_at"`
 	SentAt         *time.Time `json:"sent_at"`
+	QueuedAt       time.Time  `json:"queued_at"`
 }
 
 type ReviewFeedback struct {

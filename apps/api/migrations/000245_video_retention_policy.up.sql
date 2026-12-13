@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS retention_notices (
     sent_at timestamptz,
     UNIQUE (root_type, root_id, stage, due_at, channel, recipient_role)
 );
+ALTER TABLE retention_notices ADD COLUMN IF NOT EXISTS queued_at timestamptz NOT NULL DEFAULT statement_timestamp();
 CREATE INDEX IF NOT EXISTS retention_notices_retry_idx ON retention_notices (next_attempt_at)
     WHERE state IN ('pending', 'failed', 'sending');
 ALTER TABLE retention_notices ENABLE ROW LEVEL SECURITY;
@@ -186,7 +187,7 @@ SELECT 'consultation'::text, c.id, c.status, c.created_at, c.requester_id, c.coa
     COALESCE(c.review_request_id, c.contract_id), c.contract_id, (c.videos_purged_at IS NOT NULL OR c.purged_at IS NOT NULL),
     c.hidden_at IS NOT NULL,
     c.status IN ('answered', 'declined', 'expired', 'cancelled')
-        AND (c.contract_id IS NULL OR ct.status IN ('active', 'ended', 'refunded', 'declined', 'expired', 'cancelled')),
+        AND (ct.id IS NULL OR c.contract_id IS NULL OR ct.status IN ('active', 'ended', 'refunded', 'declined', 'expired', 'cancelled')),
     CASE WHEN c.status IN ('answered', 'declined', 'expired', 'cancelled')
          THEN GREATEST(ct.ends_at,
              CASE WHEN c.payment_state = 'refunded' THEN c.updated_at
@@ -275,7 +276,7 @@ SELECT 'review', rs.request_id, rs.demo_video_public_id, 'coach', 'demo',
        EXISTS (SELECT 1 FROM coach_offer_application_videos v JOIN coach_offer_applications a ON a.id = v.application_id
                WHERE v.video_public_id = rs.demo_video_public_id
                  AND (a.status IN ('pending', 'approved') OR EXISTS (SELECT 1 FROM coach_offers o WHERE o.application_id = a.id)))
-FROM review_responses rs WHERE rs.demo_video_public_id IS NOT NULL AND rs.hidden_at IS NULL
+FROM review_responses rs WHERE rs.demo_video_public_id IS NOT NULL
 UNION ALL
 SELECT 'contract', m.contract_id, m.video_public_id,
        CASE WHEN m.sender_role = 'coach' THEN 'coach' ELSE 'player' END, m.id::text, false

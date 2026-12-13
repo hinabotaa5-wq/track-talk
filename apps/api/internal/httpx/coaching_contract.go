@@ -352,7 +352,7 @@ func (s *Server) contractJSON(ct db.CoachingContract) map[string]any {
 		"messages_purged_at": ct.MessagesPurgedAt,
 		// やりとり欄が見られなくなる時刻（契約の終わり）。終わるまでに文章とメニューをダウンロードできる。
 		"messages_view_until": chatClosesAt(ct),
-		// 契約の終わりから30日を過ぎて、やりとり欄の動画ファイルを消した日時。
+		// やりとり欄に添付された動画ファイルの削除が完了した日時。
 		"videos_purged_at": ct.VideosPurgedAt,
 		// 申し込んだ時点で、プランに書いてあった「何が返ってくるか」。
 		"video_reviews": ct.VideoReviews,

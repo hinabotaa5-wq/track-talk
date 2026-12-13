@@ -277,12 +277,19 @@ func (s *Server) reportGuardianMessage(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	_, err = s.q.CreateGuardianReport(r.Context(), db.CreateGuardianReportParams{
-		ID:         uuid.New(),
-		ReporterID: minor,
-		TargetID:   mid,
-		Reason:     req.Reason,
-		Detail:     strings.TrimSpace(req.Detail),
+	ctx := r.Context()
+	err = s.tx(ctx, func(q *db.Queries) error {
+		if err := q.LockConsultationRoot(ctx, m.ContractID); err != nil {
+			return err
+		}
+		_, err := q.CreateGuardianReport(ctx, db.CreateGuardianReportParams{
+			ID:         uuid.New(),
+			ReporterID: minor,
+			TargetID:   mid,
+			Reason:     req.Reason,
+			Detail:     strings.TrimSpace(req.Detail),
+		})
+		return err
 	})
 	if err != nil {
 		MapDBError(w, err)

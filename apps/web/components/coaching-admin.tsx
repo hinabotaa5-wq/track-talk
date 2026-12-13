@@ -147,7 +147,7 @@ function RetentionHoldForm({ token }: { token: string | null }) {
     <section className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3">
       <h2 className="font-bold">動画とやりとりの保全</h2>
       <p className="text-xs text-slate-300">
-        通報・紛争（チャージバックなど）の対応中に立て、対応を終えたら外してください。立っている間は動画ファイル（添削はやりとりの終わりから7日、継続プランは契約の終わりから30日で消す）を消さず、継続プランのやりとり欄は終わった後も閉じません。
+        通報・紛争（チャージバックなど）の対応中に立て、対応を終えたら外してください。立っている間は動画の削除を止め、継続プランのやりとり欄は終了後も保全します。解除後は、現在の保持期限と解除から7日後の遅い方まで動画を保管します。
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="保全の対象" value={target} onChange={(e) => setTarget(e.target.value as "review" | "contract")} className="mt-1 w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400">

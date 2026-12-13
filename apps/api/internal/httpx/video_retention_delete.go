@@ -15,19 +15,24 @@ import (
 var errVideoRetentionHeld = errors.New("video retention held")
 
 type retentionAsset struct {
-	ID        string
-	Owner     string
-	Key       string
-	Shared    bool
-	State     string
-	Requested *time.Time
-	Forced    bool
+	ID               string
+	Owner            string
+	Key              string
+	Shared           bool
+	State            string
+	Requested        *time.Time
+	Forced           bool
+	RevokedElsewhere bool
 }
 
 func getRetentionAssets(ctx context.Context, conn db.DBTX, kind string, id uuid.UUID) ([]retentionAsset, error) {
 	rows, err := conn.Query(ctx, `
 SELECT a.asset_id, a.owner_role, a.asset_key, a.shared,
-       COALESCE(d.state, 'active'), d.requested_at, COALESCE(d.force_shared_delete, false)
+       COALESCE(d.state, 'active'), d.requested_at, COALESCE(d.force_shared_delete, false),
+       EXISTS (SELECT 1 FROM video_asset_deletions revoked
+               WHERE revoked.asset_id = a.asset_id AND revoked.force_shared_delete
+                 AND revoked.state IN ('deletion_pending', 'deleted')
+                 AND (revoked.root_type, revoked.root_id) <> (a.root_type, a.root_id))
 FROM video_retention_assets a
 LEFT JOIN video_asset_deletions d USING (root_type, root_id, asset_id)
 WHERE a.root_type = $1 AND a.root_id = $2
@@ -44,8 +49,8 @@ func queueVideoDeletion(ctx context.Context, tx pgx.Tx, root retentionRoot, a re
 INSERT INTO video_asset_deletions (
     root_type, root_id, review_id, contract_id, consultation_id, asset_id, owner_role, state, requested_at, force_shared_delete
 ) VALUES (
-    $1, $2, CASE WHEN $1 = 'review' THEN $2 END, CASE WHEN $1 = 'contract' THEN $2 END,
-    CASE WHEN $1 = 'consultation' THEN $2 END, $3, $4, 'deletion_pending', statement_timestamp(), $5
+    $1, $2, CASE WHEN $1::text = 'review' THEN $2::uuid END, CASE WHEN $1::text = 'contract' THEN $2::uuid END,
+    CASE WHEN $1::text = 'consultation' THEN $2::uuid END, $3, $4, 'deletion_pending', statement_timestamp(), $5
 )
 ON CONFLICT (root_type, root_id, asset_id) DO UPDATE SET state = 'deletion_pending',
     requested_at = CASE WHEN video_asset_deletions.state = 'deletion_pending'
@@ -98,6 +103,20 @@ func (s *Server) requestVideoDeletion(w http.ResponseWriter, r *http.Request) {
 			}
 			if err := queueVideoDeletion(ctx, tx, root, a, &p.ID, role == "coach"); err != nil {
 				return err
+			}
+			if role == "coach" {
+				if _, err := tx.Exec(ctx, `
+SELECT pg_advisory_xact_lock(hashtextextended('media-retire:' || $1::text, 0));
+`, a.ID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `INSERT INTO cloudinary_retirements (public_id)
+VALUES ($1) ON CONFLICT (public_id) DO NOTHING`, a.ID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `DELETE FROM coach_offer_application_videos WHERE video_public_id = $1`, a.ID); err != nil {
+					return err
+				}
 			}
 			changed = true
 		}
@@ -153,8 +172,15 @@ func (s *Server) purgeRetentionRoot(ctx context.Context, kind string, id uuid.UU
 		allRemoved := len(assets) > 0
 		for _, a := range assets {
 			switch a.State {
-			case "deleted", "shared_retained":
+			case "deleted":
 				continue
+			case "shared_retained":
+				if !scheduled || a.Shared {
+					continue
+				}
+				if err := queueVideoDeletion(ctx, tx, root, a, nil, true); err != nil {
+					return err
+				}
 			case "active":
 				due := root.effectiveUntil(a.Owner)
 				if !scheduled || root.Purged || root.ConsultationOpen || due == nil || now.Before(*due) {
@@ -194,11 +220,6 @@ WHERE root_type = $1 AND root_id = $2 AND asset_id = $3`, root.Kind, root.ID, a.
 			return false, err
 		}
 		outcome = "deleted"
-		if a.Forced {
-			if _, err := tx.Exec(ctx, `DELETE FROM coach_offer_application_videos WHERE video_public_id = $1`, a.ID); err != nil {
-				return false, err
-			}
-		}
 	}
 	_, err := tx.Exec(ctx, `
 WITH completed AS (

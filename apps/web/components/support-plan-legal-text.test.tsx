@@ -3,15 +3,13 @@ import { expect, it } from "vitest";
 import { PrivacyPolicy } from "./privacy-policy";
 import { SupportPlanCoachTerms } from "./support-plan-coach-terms";
 
-it("プライバシーポリシー：終了時点で見られない・終わるまでにダウンロード・動画は添削7日／プラン30日・文章は1年・通報や紛争中は保全・開示は第11条", () => {
+it("プライバシーポリシーに既存契約の保持管理・文章保全・開示手続を表示する", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).not.toContain("90日間は");
-  expect(html).toContain("契約が終わった時点（期間の満了または途中での終了）で、選手・コーチ（18歳未満の選手の場合は保護者を含みます）のいずれからも画面で見られなくなります");
-  expect(html).toContain("契約が終わるまでのあいだ、選手とコーチは文章とメニューをダウンロードできます");
-  expect(html).toContain("やりとりの動画のファイルは契約が終わってから30日で削除し");
-  expect(html).toContain("文章とメニューは指導の期間の終わりから1年で削除するまで保管します");
-  expect(html).toContain("スタンダードとその追加質問（販売を終了した旧商品の「追加相談」を含みます。以下この段落で同じです）の動画のファイル（依頼の動画、コーチが回答に付けた見本動画、相談の質問と回答の動画）は、そのやりとりが終わってから7日で削除します");
-  expect(html).toContain("確認を求めなかった場合は、確認を求められる返却から7日が過ぎた時");
+  expect(html).toContain("既存の継続プランは契約終了、追加相談は相談終了（契約に紐づく場合は遅い方）を起算点とします");
+  expect(html).toContain("移行時点ですでに終了から30日を過ぎた契約や相談の閲覧は再開しません");
+  expect(html).toContain("文章・メニューの保存期間は購入時の条件や通報・紛争の保全に従います");
+  expect(html).toContain("確認質問がなければ返却から7日後");
   expect(html).toContain("閲覧の停止と削除をせずに保管します");
   expect(html).toContain("第11条の手続きで受け付けます");
 });

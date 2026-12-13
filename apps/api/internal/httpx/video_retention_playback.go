@@ -17,7 +17,7 @@ func retentionStopsPlayback(root retentionRoot, assets []retentionAsset, role st
 	}
 	coachClosed := role == "coach" && end != nil && !now.Before(*end) && !root.Held && !root.ConsultationOpen
 	for _, a := range assets {
-		blocked[a.Key] = closed || a.State != "active" || coachClosed
+		blocked[a.Key] = closed || a.State != "active" || a.RevokedElsewhere || coachClosed
 	}
 	return blocked
 }

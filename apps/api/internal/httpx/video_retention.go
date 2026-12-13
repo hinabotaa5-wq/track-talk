@@ -13,6 +13,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/logval"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
+	"github.com/jackc/pgx/v5"
 )
 
 type videoRetentionResult struct {
@@ -27,26 +28,30 @@ func (s *Server) purgeExpiredVideos(ctx context.Context) (videoRetentionResult, 
 	if err := s.reconcileRetentionRoots(ctx); err != nil {
 		return out, err
 	}
-	keys, err := retentionRootKeys(ctx, s.pool, `
-WHERE (root_type, id) IN (
-    SELECT root_type, root_id FROM (
-        SELECT r.root_type, a.root_id,
-               row_number() OVER (PARTITION BY r.root_type ORDER BY
-                   min(COALESCE(d.requested_at, CASE a.owner_role WHEN 'player' THEN player_due ELSE coach_due END)),
-                   a.root_id) AS position
-        FROM video_retention_roots r
-        JOIN video_retention_assets a ON a.root_type = r.root_type AND a.root_id = r.id
-        LEFT JOIN video_asset_deletions d ON d.root_type = a.root_type AND d.root_id = a.root_id AND d.asset_id = a.asset_id
-        WHERE NOT r.held AND (
-            d.state = 'deletion_pending'
-            OR NOT r.purged AND NOT r.consultation_open AND COALESCE(d.state, 'active') = 'active'
-                 AND CASE a.owner_role WHEN 'player' THEN player_due ELSE coach_due END <= $1)
-        GROUP BY r.root_type, a.root_id
-    ) ranked WHERE position <= 20
-)`, s.retentionNow())
+	rows, err := s.pool.Query(ctx, `
+WITH eligible AS (
+    SELECT r.root_type, a.root_id,
+           min(COALESCE(d.requested_at, CASE a.owner_role WHEN 'player' THEN player_due ELSE coach_due END)) AS due
+    FROM video_retention_roots r
+    JOIN video_retention_assets a ON a.root_type = r.root_type AND a.root_id = r.id
+    LEFT JOIN video_asset_deletions d ON d.root_type = a.root_type AND d.root_id = a.root_id AND d.asset_id = a.asset_id
+    WHERE NOT r.held AND (
+        d.state = 'deletion_pending' OR d.state = 'shared_retained' AND NOT a.shared
+        OR NOT r.purged AND NOT r.consultation_open AND COALESCE(d.state, 'active') = 'active'
+             AND CASE a.owner_role WHEN 'player' THEN player_due ELSE coach_due END <= $1)
+    GROUP BY r.root_type, a.root_id
+), ranked AS (
+    SELECT *, row_number() OVER (PARTITION BY root_type ORDER BY due, root_id) AS position FROM eligible
+)
+SELECT root_type, root_id FROM ranked WHERE position <= 20 ORDER BY due, root_type, root_id`, s.retentionNow())
 	if err != nil {
 		return out, err
 	}
+	keys, err := pgx.CollectRows(rows, pgx.RowToStructByPos[retentionRootKey])
+	if err != nil {
+		return out, err
+	}
+
 	for _, key := range keys {
 		done, err := s.purgeRetentionRoot(ctx, key.Kind, key.ID, true)
 		if err != nil {
@@ -135,6 +140,12 @@ func (s *Server) adminSetRetentionHold(w http.ResponseWriter, r *http.Request) {
 	if errOperation != nil {
 		MapDBError(w, errOperation)
 		return
+	}
+	if !req.Hold && beforeHold != nil {
+		if err := s.releaseRetentionHold(ctx, tx, req.ID); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	action := targetType + ".retention_hold"
 	if !req.Hold {

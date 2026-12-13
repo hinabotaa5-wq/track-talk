@@ -136,9 +136,9 @@ func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, e
 		return out, err
 	}
 	for _, query := range []string{
-		`DELETE FROM video_retention_consents WHERE consented_at < $1 - interval '7 years'`,
-		`DELETE FROM video_deletion_evidence WHERE created_at < $1 - interval '7 years'`,
-		`DELETE FROM video_download_audit WHERE started_at < $1 - interval '1 year'`,
+		`DELETE FROM video_retention_consents WHERE consented_at < $1::timestamptz - interval '7 years'`,
+		`DELETE FROM video_deletion_evidence WHERE created_at < $1::timestamptz - interval '7 years'`,
+		`DELETE FROM video_download_audit WHERE started_at < $1::timestamptz - interval '1 year'`,
 	} {
 		if _, err := s.pool.Exec(ctx, query, now); err != nil {
 			return out, err

@@ -34,8 +34,8 @@ INSERT INTO retention_notices (
   root_type, root_id, review_id, contract_id, consultation_id,
   stage, due_at, channel, recipient_role, recipient_id, material
 )
-SELECT $1, $2, CASE WHEN $1 = 'review' THEN $2 END, CASE WHEN $1 = 'contract' THEN $2 END,
-       CASE WHEN $1 = 'consultation' THEN $2 END, $3, $4, c, $5, $6, $7
+SELECT $1, $2, CASE WHEN $1::text = 'review' THEN $2::uuid END, CASE WHEN $1::text = 'contract' THEN $2::uuid END,
+       CASE WHEN $1::text = 'consultation' THEN $2::uuid END, $3, $4, c, $5, $6, $7
 FROM unnest(ARRAY['in_app','push','email']) c
 ON CONFLICT (root_type, root_id, stage, due_at, channel, recipient_role) DO NOTHING`,
 		root.Kind, root.ID, stage, due, role, recipient, material)
@@ -106,34 +106,33 @@ func queueRetentionDeadlines(ctx context.Context, tx pgx.Tx, root retentionRoot,
 		return nil
 	}
 
-	var initialQueued bool
+	var initialToday bool
 	if root.SelectionDeadline != nil && now.Before(*root.SelectionDeadline) {
-		var existing bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM retention_notices
-WHERE root_type = $1 AND root_id = $2 AND stage = 'legacy')`, root.Kind, root.ID).Scan(&existing); err != nil {
+		var firstQueued *time.Time
+		if err := tx.QueryRow(ctx, `SELECT min(queued_at) FROM retention_notices
+WHERE root_type = $1 AND root_id = $2 AND stage = 'legacy'`, root.Kind, root.ID).Scan(&firstQueued); err != nil {
 			return err
 		}
-		if !existing {
+		if firstQueued == nil {
 			if err := queueRetentionNotice(ctx, tx, root, "legacy", "player", *player, *root.SelectionDeadline, "both"); err != nil {
 				return err
 			}
-			initialQueued = true
+			initialToday = true
+		} else {
+			initialToday = retentionCalendarDay(*firstQueued).Equal(retentionCalendarDay(now))
 		}
 	}
 	var monthCount int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (
 SELECT DISTINCT stage, (due_at AT TIME ZONE 'Asia/Tokyo')::date FROM retention_notices
 WHERE root_type = $1 AND root_id = $2 AND stage IN ('seven_days','one_day')
- AND next_attempt_at >= date_trunc('month', $3::timestamptz, 'Asia/Tokyo')
+ AND queued_at >= date_trunc('month', $3::timestamptz, 'Asia/Tokyo')
 ) m`, root.Kind, root.ID, now).Scan(&monthCount); err != nil {
 		return err
 	}
-	if monthCount >= 4 {
-		return nil
-	}
 	material := "player"
 	if playerDue != nil && coachDue != nil && retentionCalendarDay(*playerDue).Equal(retentionCalendarDay(*coachDue)) {
-		playerDue = latestRetentionDate(playerDue, coachDue)
+		playerDue = firstRetentionDate(playerDue, coachDue)
 		material = "both"
 	}
 	queue := func(due *time.Time, recipient uuid.UUID, role, material string) error {
@@ -141,8 +140,22 @@ WHERE root_type = $1 AND root_id = $2 AND stage IN ('seven_days','one_day')
 			return nil
 		}
 		stage := retentionNoticeStage(now, *due)
-		if stage == "" || role == "player" && stage == "seven_days" && initialQueued {
+		if stage == "" || role == "player" && stage == "seven_days" && initialToday {
 			return nil
+		}
+		var existingDay bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (
+SELECT 1 FROM retention_notices WHERE root_type = $1 AND root_id = $2 AND stage = $3
+  AND (due_at AT TIME ZONE 'Asia/Tokyo')::date = ($4::timestamptz AT TIME ZONE 'Asia/Tokyo')::date
+  AND queued_at >= date_trunc('month', $5::timestamptz, 'Asia/Tokyo'))`,
+			root.Kind, root.ID, stage, *due, now).Scan(&existingDay); err != nil {
+			return err
+		}
+		if !existingDay {
+			if monthCount >= 4 {
+				return nil
+			}
+			monthCount++
 		}
 		return queueRetentionNotice(ctx, tx, root, stage, role, recipient, *due, material)
 	}
@@ -186,8 +199,8 @@ WHERE NOT purged AND (
         retention_selection_deadline > $1 AND NOT EXISTS (
             SELECT 1 FROM retention_notices n WHERE n.root_type = video_retention_roots.root_type
               AND n.root_id = video_retention_roots.id AND n.stage = 'legacy')
-        OR player_due > $1 AND player_due <= $1 + interval '8 days'
-        OR coach_due > $1 AND coach_due <= $1 + interval '8 days'))
+        OR player_due > $1 AND player_due <= $1::timestamptz + interval '8 days'
+        OR coach_due > $1 AND coach_due <= $1::timestamptz + interval '8 days'))
 ORDER BY COALESCE(player_due, coach_due, clarification_due), id`, now)
 	if err != nil {
 		return err
@@ -268,7 +281,7 @@ func (s *Server) sendRetentionNotice(ctx context.Context, n retentionNotice) err
 		switch n.Channel {
 		case "in_app":
 			_, err := tx.Exec(ctx, `INSERT INTO notifications (id, recipient_id, kind, title, body, url, coaching_role)
-VALUES ($1, $2, 'message', $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING`, n.ID, n.Recipient, msg.Title, msg.Body, msg.URL, retentionNotificationRole(n.Role))
+VALUES ($1, $2, 'message', $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING`, n.ID, n.Recipient, msg.Title, msg.Body, msg.URL, n.Role)
 			if err != nil {
 				return err
 			}
@@ -308,7 +321,7 @@ func noticeStillApplies(root retentionRoot, n retentionNotice, now time.Time) bo
 		}
 		due := root.effectiveUntil(n.Material)
 		if n.Material == "both" {
-			due = latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach"))
+			due = firstRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach"))
 		}
 		return due != nil && due.Equal(n.Due)
 	default:
@@ -317,7 +330,7 @@ func noticeStillApplies(root retentionRoot, n retentionNotice, now time.Time) bo
 }
 
 func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
-	path := "/me/video-retention"
+	path := "/me/video-retention?kind=" + n.RootType + "&order=" + n.RootID.String()
 	if n.Role == "coach" {
 		path = "/coach"
 		if n.RootType == "review" {
@@ -357,9 +370,9 @@ func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
 	return msg
 }
 
-func retentionNotificationRole(role string) string {
-	if role == "player" {
-		return "player"
+func firstRetentionDate(a, b *time.Time) *time.Time {
+	if a == nil || b != nil && b.Before(*a) {
+		return b
 	}
-	return "coach"
+	return a
 }

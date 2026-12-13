@@ -9,13 +9,15 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 )
 
+var errInvalidDownloadRange = errors.New("invalid download range")
+
 var singleDownloadRange = regexp.MustCompile(`^bytes=([0-9]+-[0-9]*|-[0-9]+)$`)
 
 func streamVideoDownload(w http.ResponseWriter, r *http.Request, cloud cloudinary.Client, assetID string) error {
 	byteRange := r.Header.Get("Range")
 	if byteRange != "" && (len(byteRange) > 64 || !singleDownloadRange.MatchString(byteRange)) {
 		Error(w, http.StatusRequestedRangeNotSatisfiable, "invalid_range", "動画の取得範囲が不正です")
-		return nil
+		return errInvalidDownloadRange
 	}
 	resp, err := cloud.OpenCoachingDownload(r.Context(), assetID, byteRange)
 	if errors.Is(err, cloudinary.ErrNotFound) {
@@ -36,7 +38,7 @@ func streamVideoDownload(w http.ResponseWriter, r *http.Request, cloud cloudinar
 	}
 	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
 		w.WriteHeader(resp.StatusCode)
-		return nil
+		return errInvalidDownloadRange
 	}
 	h.Set("Content-Type", "video/mp4")
 	h.Set("Content-Disposition", `attachment; filename="tracktalk-video.mp4"`)
@@ -44,8 +46,8 @@ func streamVideoDownload(w http.ResponseWriter, r *http.Request, cloud cloudinar
 		h.Set("Content-Length", value)
 	}
 	w.WriteHeader(resp.StatusCode)
-	n, err := io.Copy(w, io.LimitReader(resp.Body, cloudinary.MaxVideoBytes+1))
-	if err == nil && (n > cloudinary.MaxVideoBytes || (resp.ContentLength >= 0 && n != resp.ContentLength)) {
+	n, err := io.Copy(w, io.LimitReader(resp.Body, cloudinary.MaxVideoBytes))
+	if err == nil && resp.ContentLength >= 0 && n != resp.ContentLength {
 		return io.ErrUnexpectedEOF
 	}
 	return err
