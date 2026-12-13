@@ -84,3 +84,10 @@ describe("profileGateRedirecting", () => {
     expect(profileGateRedirecting("/", null)).toBe(false);
   });
 });
+
+it.each(["/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy"])(
+  "allows reading %s before agreeing or completing the profile",
+  (path) => {
+    expect(profileGateRedirecting(path, { event: null, overseas_consent: false })).toBe(false);
+  },
+);

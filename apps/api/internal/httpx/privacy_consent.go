@@ -1,10 +1,12 @@
 package httpx
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 
+	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 )
 
@@ -12,14 +14,14 @@ import (
 // 説明の中身を変えたら版を上げ、全員にもう一度同意してもらう。
 const (
 	overseasConsentKind    = "overseas"
-	overseasConsentVersion = "overseas-2026-12-10"
+	overseasConsentVersion = "overseas-2026-12-13"
 )
 
 // 同意画面の保護者同意宣言チェックは廃止した(#1604)。未成年は規約条文のみで、
 // 実際に海外コーチへデータが渡る申込み時の個別同意と購入時宣言で守る。
-func (s *Server) hasOverseasConsent(r *http.Request, p db.Profile) (bool, error) {
-	return s.q.HasPrivacyConsent(r.Context(), db.HasPrivacyConsentParams{
-		UserID:  p.ID,
+func hasOverseasConsent(ctx context.Context, q *db.Queries, userID uuid.UUID) (bool, error) {
+	return q.HasPrivacyConsent(ctx, db.HasPrivacyConsentParams{
+		UserID:  userID,
 		Kind:    overseasConsentKind,
 		Version: overseasConsentVersion,
 	})

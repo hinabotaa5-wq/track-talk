@@ -74,6 +74,29 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 	return &ticketRuleError{code: decision.Reason, message: message}
 }
 
+// Standard and Premium need current consent to make a new purchase, including when
+// reopening checkout for an unpaid request. Fulfillment uses the terms at purchase.
+func (s *Server) requireReviewPurchaseEligible(ctx context.Context, userID uuid.UUID) error {
+	if err := s.requirePurchaseEligible(ctx, userID); err != nil {
+		return err
+	}
+	q := s.q
+	overseas, err := hasOverseasConsent(ctx, q, userID)
+	if err != nil {
+		return err
+	}
+	if overseas {
+		documents, err := hasDocumentConsents(ctx, q, userID)
+		if err != nil {
+			return err
+		}
+		if documents {
+			return nil
+		}
+	}
+	return &ticketRuleError{code: "policy_consent_required", message: "お申し込みの前に、最新のプライバシーポリシーと国外への個人情報の提供についての説明をご確認のうえ、同意してください"}
+}
+
 // cardCountryBlocked は、日本申告と既存の未申告の支払いに従来の日本発行条件を適用する。
 // 米国申告には発行国条件を適用しない。発行国が取れない場合は従来どおり通す。
 // 決済完了時の確認なので、購入スイッチや新規購入資格は再判定しない。
