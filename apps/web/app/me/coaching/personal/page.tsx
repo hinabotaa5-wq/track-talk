@@ -46,6 +46,7 @@ export default function MyCoachingContractsPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{L("パーソナル指導の申し込み")}</h1>
+      <Link href="/me/coaching/contract-text-history" className="block text-sm text-blue-300 underline">{L("退会したコーチとの文章の履歴")}</Link>
       {contracts.length === 0 ? (
         <p className="text-sm text-slate-200">{L("まだ申し込みはありません。")}<Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link>{L("からプランを選べます。")}</p>
       ) : null}

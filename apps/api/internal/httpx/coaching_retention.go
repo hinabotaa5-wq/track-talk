@@ -8,7 +8,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 )
 
-// パーソナル指導のやりとりの保存期間。期間が終わってから1年は読め、その後は文章と動画を消す（2026-10-17 決定）。
+// 旧条件が適用されるパーソナル指導のやりとりを削除する。
 // 未解決の通報がある契約は、運営が対応を終えるまで消さない。契約・支払い・報酬の記録は残す。
 
 // purgeCoachingMessages は、保存期間を過ぎた契約のやりとりを消す（tick から）。
@@ -69,7 +69,7 @@ func (s *Server) purgeCoachingMessages(ctx context.Context) (int, error) {
 			purged++
 		}
 	}
-	return purged, nil
+	return purged, s.q.PurgeArchivedLegacyContractText(ctx)
 }
 
 // closeReport は、運営が通報の対応を終える。やりとり欄の通報は、終えるまで保存期間を過ぎても会話を消さない。

@@ -218,19 +218,23 @@ func (q *Queries) ListContractMessageVideos(ctx context.Context, contractID uuid
 
 const listContractsToPurge = `-- name: ListContractsToPurge :many
 SELECT ct.id FROM coaching_contracts ct
-WHERE ct.status IN ('ended', 'refunded')
-  AND ct.ends_at <= now() - interval '1 year'
+CROSS JOIN coaching_text_retention_transition t
+WHERE ct.text_retention_policy = 'legacy1y' AND now() > t.started_at + interval '30 days'
+  AND ct.status IN ('ended', 'refunded')
+  AND ct.text_legacy_delete_at <= now()
+  AND ct.retention_hold_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM support_fault_determinations f WHERE f.contract_id=ct.id AND f.objected_at IS NOT NULL AND f.reviewed_at IS NULL)
   AND ct.messages_purged_at IS NULL AND (ct.fulfillment_version=0 OR ct.fulfillment_state='settled')
-  AND NOT EXISTS (SELECT 1 FROM coaching_consultations c WHERE c.contract_id=ct.id AND c.purged_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM coaching_consultations c WHERE c.contract_id=ct.id AND c.purged_at IS NULL AND c.text_retention_policy = 'legacy1y')
   AND NOT EXISTS (
       SELECT 1 FROM reports rp
       JOIN coaching_messages m ON m.id = rp.target_id
       WHERE rp.target_type = 'coaching_message' AND rp.status = 'open' AND m.contract_id = ct.id)
-ORDER BY ct.ends_at
+ORDER BY ct.text_legacy_delete_at
 LIMIT 20
 `
 
-// 期間が終わって1年たち、やりとりを消す契約。未解決の通報があるものは除く。
+// 旧条件が適用される契約の文章。再同意期間と、未解決の通報・保全中は削除を待つ。
 func (q *Queries) ListContractsToPurge(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listContractsToPurge)
 	if err != nil {

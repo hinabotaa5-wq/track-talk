@@ -189,6 +189,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Delete("/me", s.deleteAccount)
 			r.Post("/me/consents/overseas", s.consentOverseas)
 			r.Post("/me/consents/documents", s.consentDocuments)
+			r.Get("/me/consents/text-retention", s.getTextRetentionConsentDeadline)
 			r.Post("/me/consents/residence", s.residenceConsent)
 			r.Post("/me/consents/residence/start", s.residenceChangeStart)
 			r.Get("/me/residence", s.myResidence)
@@ -420,6 +421,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 				r.Post("/coaching/contracts/{id}/sense-notes/{note_id}/share", s.shareContractSenseNote)
 				r.Post("/coaching/contracts/{id}/rating", s.rateCoachingContract)
 				r.Get("/me/coaching/contracts", s.listMyCoachingContracts)
+				r.Get("/me/coaching/contract-text-history", s.listArchivedContractTextHistory)
+				r.Get("/me/coaching/contract-text-history/{id}", s.getArchivedContractTextHistory)
 				// フォーム添削（利用者側）
 				r.Get("/coaching/estimate", s.reviewEstimate)
 				r.Post("/coaching/us-tax-quote", s.usTaxQuote)

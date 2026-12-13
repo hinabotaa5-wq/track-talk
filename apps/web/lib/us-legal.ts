@@ -4,8 +4,8 @@
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-13b",
-  privacy: "us-privacy-2026-12-13b",
+  terms: "us-terms-2026-12-14",
+  privacy: "us-privacy-2026-12-14",
   consumerHealthData: "chdpp-2026-12-13b",
   coachAddendum: "coach-addendum-2026-12-13",
 } as const;
@@ -75,6 +75,7 @@ export const usTermsSections: LegalSection[] = [
     title: "3. Eligibility and age",
     body: [
       "You may buy only if you meet the age threshold for your state of residence: 18 years old generally, 19 in Alabama and Nebraska, and 21 in Mississippi. We ask for your state of residence and date of birth to check this; we do not retain your date of birth itself, only the declared state, the threshold result, the time, the terms version, and the confirmation method.",
+      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. If you decline updated terms, you cannot make new purchases, and existing text subject to earlier terms follows the original retention schedule.",
       "The athlete in the video must be you. Do not submit videos of another person, a minor, or a third party. If we discover that a buyer did not meet the age threshold, we will stop the order, refund the payment, and delete the submitted data.",
     ],
   },
@@ -182,7 +183,7 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "5. Retention and deletion",
     body: [
-      "Coaching videos are deleted seven days after the exchange ends; answer text remains viewable after the video file is deleted. Order, payment, tax, and consent records are kept for the periods the law requires and then deleted. When you ask for deletion, we notify the coach and the providers who received the data and confirm completion; anything we must keep by law is separated and we explain the reason and period.",
+      "Coaching videos are deleted seven days after the exchange ends. We keep the review question, answer and clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, you will lose any answers you have not downloaded. Order, payment, tax, consent and necessary report records follow their applicable retention periods. You can contact support to request access to or deletion of coaching text.",
     ],
   },
   {

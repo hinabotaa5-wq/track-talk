@@ -47,11 +47,18 @@ export function mustConsentOverseas(pathname: string, profile: Pick<Profile, "ov
   return !under(pathname, consentOpenPrefixes);
 }
 
+const existingCoachingPrefixes = ["/me/coaching/contract-text-history", "/me/coaching/personal", "/me/coaching/requests", "/coaching/personal", "/coaching/requests", "/coach/requests"];
+
+export function mustConsentDocuments(pathname: string, profile: Pick<Profile, "documents_consent"> | null) {
+  return profile?.documents_consent === false && !under(pathname, consentOpenPrefixes) && !under(pathname, existingCoachingPrefixes);
+}
+
 // いまの画面を、同意か種目を決める画面へ移す前提の状態なら true。
 // 移すまでのあいだ起動画面を閉じずに残し、ホームなどが一瞬見えないようにする。
 export function profileGateRedirecting(
   pathname: string,
-  profile: (GateProfile & Pick<Profile, "overseas_consent">) | null,
+  profile: (GateProfile & Pick<Profile, "overseas_consent" | "documents_consent">) | null,
 ) {
-  return mustConsentOverseas(pathname, profile) || mustCompleteProfile(pathname, profile);
+  return mustConsentOverseas(pathname, profile) || mustConsentDocuments(pathname, profile) ||
+    (profile?.documents_consent !== false && mustCompleteProfile(pathname, profile));
 }

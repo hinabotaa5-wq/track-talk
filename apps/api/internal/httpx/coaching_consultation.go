@@ -170,7 +170,11 @@ func (s *Server) consultationParty(w http.ResponseWriter, r *http.Request) (db.C
 	if !ok {
 		return c, "", false
 	}
-	if c.RequesterID != nil && *c.RequesterID == p.ID {
+	if c.RequesterID == nil {
+		Error(w, 404, "not_found", "見つかりませんでした")
+		return c, "", false
+	}
+	if *c.RequesterID == p.ID {
 		return c, "requester", true
 	}
 	if c.CoachID != nil && *c.CoachID == p.ID && consultationReachedCoach(c) {
@@ -253,10 +257,23 @@ func reviewConsultationLimit(ctx context.Context, q *db.Queries, reviewID uuid.U
 	return nil
 }
 
-// 期間内の含有分は通常チャットで使う。追加の動画だけは含有回数を使い切った場合に購入できる。
+const contractConsultationSalesEnded = "継続プランの追加相談は販売を終了しました"
+
+func (s *Server) requireContractConsultationSales(w http.ResponseWriter, contract bool) bool {
+	if contract && !s.cfg.ContractConsultationSales {
+		writeCheckoutError(w, &ticketRuleError{"consultation_sales_ended", contractConsultationSalesEnded})
+		return false
+	}
+	return true
+}
+
+// 販売終了前の契約では、期間内の含有分を通常チャットで使っていた。
 func (s *Server) consultationOffer(ctx context.Context, q *db.Queries, room consultationRoom) (int32, int16, bool, error) {
+	if room.contract != nil && !s.cfg.ContractConsultationSales {
+		return 0, 0, false, &ticketRuleError{"consultation_sales_ended", contractConsultationSalesEnded}
+	}
 	if room.review != nil && !s.cfg.ReviewConsultationSales {
-		// 1回プランの追加質問は販売を終了した（本体 #984）。相談の対象が添削（review）のときだけ止め、継続プランの追加相談（contract）は従来どおり。
+		// 1回プランの追加質問は販売を終了した（本体 #984）。
 		return 0, 0, false, &ticketRuleError{"consultation_sales_ended", "スタンダードの追加質問は販売を終了しました"}
 	}
 	if room.review != nil {
@@ -394,6 +411,20 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 	items := []map[string]any{}
 	kept := []db.CoachingConsultation{}
 	for _, c := range rows {
+		if c.RequesterID == nil {
+			continue
+		}
+		historyOnly := room.contract != nil && chatEnded(*room.contract, time.Now())
+		if historyOnly {
+			visible, err := s.endedTextVisible(r.Context(), c.TextRetentionPolicy, room.contract.EndsAt)
+			if err != nil {
+				MapDBError(w, err)
+				return
+			}
+			if !visible || !consultationReachedCoach(c) {
+				continue
+			}
+		}
 		if role != "requester" && c.Status == "draft" {
 			continue
 		}
@@ -433,6 +464,7 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"consultations": items, "role": role, "price_yen": price, "can_purchase": offerErr == nil && role == "requester",
 		"block_reason": reason, "requires_video": requiresVideo, "coach_id": coachID, "funding": funding,
+		"sales_ended": room.contract != nil && !s.cfg.ContractConsultationSales,
 		// 依頼した本人が18歳未満か。動画添削のあとの相談をその場で払うときは、購入のたびの宣言が要る。
 		"minor": room.minor}
 	if role == "coach" {
@@ -485,6 +517,9 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	if role != "requester" {
 		Error(w, 403, "forbidden", "相談する本人だけが下書きを保存できます")
+		return
+	}
+	if !s.requireContractConsultationSales(w, room.contract != nil) {
 		return
 	}
 	var req struct {
@@ -621,6 +656,9 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 	}
 	if role != "requester" {
 		Error(w, 403, "forbidden", "相談する本人だけが送信できます")
+		return
+	}
+	if !s.requireContractConsultationSales(w, c.ContractID != nil) {
 		return
 	}
 	if !s.requireConsultationSend(w, c) {

@@ -26,7 +26,7 @@ type ClaimContractCloseNoticesRow struct {
 	EndsAt      *time.Time `json:"ends_at"`
 }
 
-// 終わる3日前になった期間中の契約に、終わると見られなくなることとダウンロードの案内を1回だけ送る。
+// 終了の3日前に、文章とメニューの履歴を1回だけ案内する。
 func (q *Queries) ClaimContractCloseNotices(ctx context.Context) ([]ClaimContractCloseNoticesRow, error) {
 	rows, err := q.db.Query(ctx, claimContractCloseNotices)
 	if err != nil {
@@ -123,7 +123,7 @@ func (q *Queries) ListConsultationVideosToPurge(ctx context.Context) ([]uuid.UUI
 const listContractVideosToPurge = `-- name: ListContractVideosToPurge :many
 SELECT ct.id FROM coaching_contracts ct
 WHERE ct.status IN ('ended', 'refunded') AND ct.ends_at <= now() - interval '30 days'
-  AND ct.videos_purged_at IS NULL AND ct.messages_purged_at IS NULL AND ct.retention_hold_at IS NULL
+  AND ct.videos_purged_at IS NULL AND ct.retention_hold_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM reports rp JOIN coaching_messages m ON m.id = rp.target_id
                   WHERE rp.target_type = 'coaching_message' AND rp.status = 'open' AND m.contract_id = ct.id)
   AND NOT EXISTS (SELECT 1 FROM reports rp JOIN coaching_consultations c ON c.id = rp.target_id
@@ -259,7 +259,7 @@ LIMIT 20
 // サポートプラン：契約が終わってから30日で、やりとり欄の動画を消す。
 // 追加相談：添削のものは相談が終わってから7日、契約のものは契約と相談の遅い方の終わりから30日で消す。
 // 通報・紛争の対応中（未対応の通報、異議の申立ての再審査待ち、運営の保全ホールド）は消さない。
-// 文章・メニュー・取引の記録はここでは消さない（保持は従来どおり）。
+// 文章・メニュー・取引の記録はここでは消さない。
 // スレッドの終わりは、返却して「わからなかった」の確認の往復が終わった時。確認を頼めるのは返却から7日なので、
 // 頼まれなかったときは返却から7日（頼める期間が閉じた時）。返却されずに終わった依頼は、終わった時。
 // 添削のあとの追加相談が進んでいるあいだは、コーチが元の動画を見るので消さない。

@@ -137,7 +137,9 @@ func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 	tuReported, contractReported, contractReportedVideo := contract()
 	execSQLArgs(t, `UPDATE coaching_contracts SET status='ended', ends_at=now()-interval '31 days' WHERE id = ANY($1::uuid[])`, []string{ended31, contractHeld, contractReported})
 	execSQLArgs(t, `UPDATE coaching_contracts SET status='ended', ends_at=now()-interval '29 days' WHERE id=$1`, ended29)
-	execSQLArgs(t, `UPDATE coaching_contracts SET status='refunded', ends_at=now()-interval '31 days' WHERE id=$1`, refunded31)
+	// 動画の対象判定は文章の削除済み印にも、長期保持ポリシーにも依存しない。
+	execSQLArgs(t, `UPDATE coaching_contracts SET status='refunded', ends_at=now()-interval '31 days',messages_purged_at=now() WHERE id=$1`, refunded31)
+	execSQLArgs(t, `UPDATE coaching_contracts SET text_retention_policy='until_withdrawal' WHERE id=$1`, ended31)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/retention-hold", tadmin, map[string]any{"target": "contract", "id": contractHeld, "hold": true}); rec.Code != http.StatusOK {
 		t.Fatalf("contract hold %d %s", rec.Code, rec.Body.String())
 	}
@@ -174,7 +176,7 @@ func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 	if body := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+returned13.id, tu, nil).Body.String(); !strings.Contains(body, `"videos_purged":false`) || strings.Contains(body, `"video_url":null`) {
 		t.Fatalf("kept review %s", body)
 	}
-	// 文章とメニューは消さない（保持は従来どおり1年）。
+	// 動画の処理で文章とメニューは消さない。
 	var texts int
 	queryRowArgs(t, `SELECT count(*)::int FROM coaching_messages WHERE contract_id=$1 AND body <> ''`, []any{ended31}, &texts)
 	if texts != 1 {

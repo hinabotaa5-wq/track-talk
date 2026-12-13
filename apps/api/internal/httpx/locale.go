@@ -125,9 +125,10 @@ var pushBodyEN = map[string]string{
 	"依頼の受付を始める前の接続テストです":       "This is a connection test before accepting requests",
 	// 追加相談
 	// パーソナル指導
-	"終わる前に、文章とメニューをダウンロードしてください": "Download your messages and menus before it ends",
-	"止めていた日数の分、期間を延ばしました":        "Extended by the paused days",
-	"運営が確認しています。終わるまで送れません":      "Under review by staff. You can't send until it's done",
+	"終了後は新しいメッセージを送れません。対象の文章とメニューは履歴で閲覧・ダウンロードできます。": "Sending messages ends with the contract. View or download eligible text and training menus in your history.",
+	"対象の文章とメニューは履歴から見返せます。":                           "View eligible text and training menus in your history.",
+	"止めていた日数の分、期間を延ばしました":                             "Extended by the paused days",
+	"運営が確認しています。終わるまで送れません":                           "Under review by staff. You can't send until it's done",
 	// 共通
 	"通知の設定ができました": "Notifications are set up",
 }

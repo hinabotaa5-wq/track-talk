@@ -13,6 +13,7 @@ import { ReviewWithdrawalNotice } from "@/components/review-withdraw";
 import { CoachingConsultations } from "@/components/coaching-consultations";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { coachText } from "@/lib/coaching-display";
+import { reviewTextForDownload, saveTextFile } from "@/lib/coaching-text-download";
 import { ReviewResponseView } from "@/components/review-response";
 import { ReviewClarifyForm } from "@/components/review-clarify";
 import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
@@ -371,6 +372,12 @@ function ReviewRequestView() {
       {request.response ? (
         <>
           <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} />
+          {!request.response.hidden ? (
+            <Button type="button" variant="secondary" onClick={() => {
+              const text = reviewTextForDownload(request);
+              if (text) saveTextFile(text, `tracktalk-review-${request.id.slice(0, 8)}.txt`);
+            }}>{L("回答文をダウンロード")}</Button>
+          ) : null}
           {/* 返却後の無料の確認質問（本体 #1181）。返却から7日以内・未使用のときだけ API が clarify_available を立てる。送ると消え、質問は回答の最後に出る。 */}
           {request.clarify_available ? <ReviewClarifyForm<ReviewRequest> requestID={request.id} token={token} onSent={setRequest} /> : null}
           {/* 担当コーチの SNS・ホームページ（本体 #1124）。コーチ詳細と同じ部品・同じリンク仕様。登録が無ければ欄ごと出さない。 */}

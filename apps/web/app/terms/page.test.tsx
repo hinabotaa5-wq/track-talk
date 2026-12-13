@@ -231,13 +231,13 @@ it("第8条：1ヶ月プランの途中終了（7の2）と外部勧誘の禁止
   expect(html).toContain('value="11"');
 });
 
-it("動画のファイルの保存期間：フォーム添削はやりとりの終わりから7日、継続プランは終了時点で見られなくなり動画は30日で削除", () => {
+it("動画のファイルの保存期間：フォーム添削はやりとりの終わりから7日、継続プランは新規送信が終了時点で止まり動画は30日で削除", () => {
   const review = article(6);
   expect(review).toContain("スタンダードなどで送られた動画と、コーチが回答に付けた見本動画のファイルは、そのやりとりが終わってから7日で削除します");
   expect(review).toContain("回答の文章は、動画のファイルを削除した後も見られます");
   const plan = article(8);
-  expect(plan).toContain("契約が終わった時点（期間の満了または途中での終了）で、利用者・コーチ・保護者のいずれからも見られなくなります");
-  expect(plan).toContain("契約が終わるまでのあいだに、利用者とコーチは文章とメニューをダウンロードできます");
+  expect(plan).toContain("契約終了時に新しいメッセージの送信は止まります");
+  expect(plan).toContain("終了後も対象の文章とメニューを履歴で閲覧・ダウンロードできます");
   expect(plan).toContain("やりとりの動画のファイルは、契約が終わってから30日で削除します");
   expect(plan).toContain("対応が終わるまで保全します");
 });
@@ -357,8 +357,8 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月13日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-13");
+  expect(html).toContain("最終更新日: 2026年12月14日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
@@ -469,7 +469,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-13");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -487,10 +487,10 @@ it("第6条に無料の確認質問を定め、有料の追加質問とは別の
   const items = articleItems(6);
   expect(items[6]).toContain("回答が返却された後は、利用者は、返却から7日以内（夜間を含みます）に1回だけ、その回答について無料で質問（以下「確認質問」）を送れます。確認質問は自由記述で、500字までです。担当のコーチは、確認質問に1回だけ補足を返します。");
   expect(items[6]).toContain("第10項の追加質問（有料の商品で、販売を終了したもの）とは別のものです。");
-  expect(items[9]).toContain("購入した追加質問の回答への確認・補足はありません）。追加質問の質問と回答の文章は、相談が終了してから1年で削除します（");
+  expect(items[9]).toContain("購入した追加質問の回答への確認・補足はありません）。追加質問の文章の保存条件は、");
   // 本体 #1470 F-12：消去の扱いはプライバシーポリシー第3条と同じ（リンク付き）。
   expect(items[9]).toContain('href="/privacy"');
-  expect(items[9]).toContain("</a>第3条のとおりです）。この項の追加質問は、第7項の無料の確認質問とは別のものです。");
+  expect(items[9]).toContain("</a>第3条のとおりです。この項の追加質問は、第7項の無料の確認質問とは別のものです。");
   expect(six).not.toContain("。回答への確認・補足はありません");
   expect(six).toContain("(7) 返却の後の確認質問と補足（第7項）は、プレミアムにも同じように使えます。");
   expect(article(7)).toContain("返却の後に利用者から確認質問（第6条第7項）が届いたときは、コーチは補足を1回返します。補足の報酬は、その依頼の報酬に含まれます。");
@@ -500,7 +500,7 @@ it("第6条に無料の確認質問を定め、有料の追加質問とは別の
 it("第8条・第9条に継続プランの提供終了と経過措置の注記がある（#1321）", () => {
   const eight = article(8);
   const nine = article(9);
-  expect(eight).toContain("<p>継続プランは現在提供しておらず、新規の申込みは受け付けていません。この条は、継続プランの提供を終了する前に成立した契約に限り適用します。</p>");
+  expect(eight).toContain("<p>継続プランは現在提供しておらず、新規の申込みは受け付けていません。継続プランの追加相談も販売を終了しました。この条は、提供終了前に成立した契約と購入済みの追加相談に限り適用します。</p>");
   expect(nine).toContain("<p>継続プランは現在提供しておらず、新規の申込みは受け付けていません。この条は、継続プランの提供を終了する前に成立した契約に伴う精算に限り適用します。</p>");
   // 第9条の注記は項目リストの前に置く。
   expect(nine.indexOf("継続プランは現在提供しておらず")).toBeLessThan(nine.indexOf("<ol"));
@@ -539,7 +539,7 @@ it("A03: 第2条に対象地域とカード発行国条件の段落が出て、�
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-13");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -555,7 +555,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-13");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。

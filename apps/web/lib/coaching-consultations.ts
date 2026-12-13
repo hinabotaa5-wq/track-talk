@@ -20,7 +20,7 @@ export type Consultation = {
 };
 export type ConsultationRoom = {
   consultations: Consultation[]; role: "requester" | "coach" | "guardian"; funding: "ticket" | "cash";
-  price_yen: number; can_purchase: boolean; block_reason: string; requires_video: boolean;
+  price_yen: number; can_purchase: boolean; block_reason: string; requires_video: boolean; sales_ended?: boolean;
   // 依頼した本人が18歳未満か（購入のたびの宣言を出すかどうか）。
   minor?: boolean;
   // 担当コーチの表示名と所在国（本体 #1557。海外コーチの特定同意の表示に使う）。

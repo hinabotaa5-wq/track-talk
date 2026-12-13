@@ -28,13 +28,13 @@ const render = async (c: CoachingContract, guardianToken?: string) => {
 };
 const coachMsg = { id: "m1", sender_role: "coach", mine: false, sender_active: true, body: "よろしく", video_url: null, thumbnail_url: null, menu: { title: "1週目", period: "12/1〜12/7", note: "スタートを固める", days: [{ day: "月", content: "30m×6" }] }, created_at: "2026-12-01T00:00:00Z" };
 
-it("期間中は24時間目安と、終わると見られなくなることを案内し、ダウンロードでき、メニューを期間と一言つきで見せる", async () => {
+it("期間中は24時間目安と、終了後は新規送信できないことを案内し、ダウンロードでき、メニューを期間と一言つきで見せる", async () => {
   apiFetch.mockResolvedValue({ messages: [coachMsg], view_closed: false, view_until: "2026-12-20T15:00:00Z" });
   await render({ ...base, messages_view_until: "2026-12-20T15:00:00Z" } as CoachingContract);
   const text = container.textContent!;
   expect(text).toContain("コーチからの返答は24時間以内を目安としています");
-  expect(text).toContain("に契約が終わると、このやりとりは見られなくなります（選手・コーチ・保護者とも）");
-  expect(text).toContain("終わる前に文章とメニューをダウンロードしてください");
+  expect(text).toContain("に契約が終わると、新しいメッセージは送れなくなります");
+  expect(text).toContain("対象の文章とメニューは履歴から見返せます");
   expect(text).toContain("やりとり（文章とメニュー）をダウンロード");
   expect(text).not.toContain("90日");
   expect(text).toContain("12/1〜12/7");
@@ -173,7 +173,7 @@ it("細目11: 英語では浮動ボタンの aria-label が英語になる", asy
   }
 });
 
-it("終わったら見られず、ダウンロードもできない。通報・紛争の対応中は読むだけで残る", async () => {
+it("対象の履歴は終了後も閲覧とダウンロードができる", async () => {
   apiFetch.mockResolvedValue({ messages: [], view_closed: true, view_until: "2026-12-20T15:00:00Z" });
   await render({ ...base, status: "ended", messages_view_until: "2026-12-20T15:00:00Z" } as CoachingContract);
   expect(container.textContent).toContain("契約が終わったので、このやりとりは見られません");
@@ -191,7 +191,7 @@ it("終わったら見られず、ダウンロードもできない。通報・�
   await act(async () => root.unmount());
   root = createRoot(container);
   await render({ ...base, status: "refunded", messages_view_until: "2026-12-20T15:00:00Z" } as CoachingContract);
-  expect(container.textContent).toContain("通報・紛争の対応中のため、対応が終わるまで読むことだけができます");
+  expect(container.textContent).toContain("履歴から文章とメニューを見返せます");
   expect(container.textContent).toContain("動画は保存期間（契約の終わりから30日）を過ぎたため削除しました");
   expect(container.querySelector('textarea[aria-label="メッセージ"]')).toBeNull();
 });

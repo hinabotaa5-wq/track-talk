@@ -155,7 +155,21 @@ func TestWithdrawAfterReviewReturn(t *testing.T) {
 	}
 	markCoachEarningsPaid(t, coach.String())
 
+	execSQLArgs(t, `UPDATE review_requests SET requested_coach_name='退会する担当コーチ' WHERE id=$1`, id)
 	withdrawExpect(t, h, tc, http.StatusOK)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"coach":null`) ||
+		!strings.Contains(rec.Body.String(), `"requested_coach_name":""`) ||
+		!strings.Contains(rec.Body.String(), `"hidden":false`) ||
+		strings.Contains(rec.Body.String(), "退会する担当コーチ") {
+		t.Fatalf("anonymous answer after coach withdrawal %d %s", rec.Code, rec.Body.String())
+	}
+	withdrawExpect(t, h, tu, http.StatusOK)
+	var remaining int
+	queryRowArgs(t, `SELECT count(*)::int FROM review_responses WHERE request_id=$1`, []any{id}, &remaining)
+	if remaining != 0 {
+		t.Fatal("answer remains after athlete withdrawal")
+	}
 
 	if profileExists(t, coach.String()) {
 		t.Fatal("profile remains after withdrawal")

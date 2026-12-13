@@ -465,43 +465,47 @@ type CoachingCall struct {
 }
 
 type CoachingConsultation struct {
-	ID                  uuid.UUID  `json:"id"`
-	RequesterID         *uuid.UUID `json:"requester_id"`
-	CoachID             *uuid.UUID `json:"coach_id"`
-	RequestKey          uuid.UUID  `json:"request_key"`
-	ReviewRequestID     *uuid.UUID `json:"review_request_id"`
-	ContractID          *uuid.UUID `json:"contract_id"`
-	Minor               bool       `json:"minor"`
-	Funding             string     `json:"funding"`
-	PriceYen            int32      `json:"price_yen"`
-	SharePercent        int16      `json:"share_percent"`
-	Status              string     `json:"status"`
-	Question            string     `json:"question"`
-	VideoPublicID       *string    `json:"video_public_id"`
-	Answer              string     `json:"answer"`
-	AnswerVideoPublicID *string    `json:"answer_video_public_id"`
-	ClarifyBody         *string    `json:"clarify_body"`
-	Clarification       *string    `json:"clarification"`
-	ClarifyRequestedAt  *time.Time `json:"clarify_requested_at"`
-	ClarifiedAt         *time.Time `json:"clarified_at"`
-	RespondBy           *time.Time `json:"respond_by"`
-	AnswerBy            *time.Time `json:"answer_by"`
-	AnsweredAt          *time.Time `json:"answered_at"`
-	ClosedAt            *time.Time `json:"closed_at"`
-	ExpiresAt           time.Time  `json:"expires_at"`
-	PaymentState        string     `json:"payment_state"`
-	CheckoutSessionID   *string    `json:"checkout_session_id"`
-	CheckoutUrl         *string    `json:"checkout_url"`
-	SessionExpiresAt    *time.Time `json:"session_expires_at"`
-	PaymentIntentID     *string    `json:"payment_intent_id"`
-	PaidAt              *time.Time `json:"paid_at"`
-	HiddenAt            *time.Time `json:"hidden_at"`
-	PurgedAt            *time.Time `json:"purged_at"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
-	VideosPurgedAt      *time.Time `json:"videos_purged_at"`
-	OfferedAt           *time.Time `json:"offered_at"`
-	RefundedYen         int32      `json:"refunded_yen"`
+	ID                            uuid.UUID  `json:"id"`
+	RequesterID                   *uuid.UUID `json:"requester_id"`
+	CoachID                       *uuid.UUID `json:"coach_id"`
+	RequestKey                    uuid.UUID  `json:"request_key"`
+	ReviewRequestID               *uuid.UUID `json:"review_request_id"`
+	ContractID                    *uuid.UUID `json:"contract_id"`
+	Minor                         bool       `json:"minor"`
+	Funding                       string     `json:"funding"`
+	PriceYen                      int32      `json:"price_yen"`
+	SharePercent                  int16      `json:"share_percent"`
+	Status                        string     `json:"status"`
+	Question                      string     `json:"question"`
+	VideoPublicID                 *string    `json:"video_public_id"`
+	Answer                        string     `json:"answer"`
+	AnswerVideoPublicID           *string    `json:"answer_video_public_id"`
+	ClarifyBody                   *string    `json:"clarify_body"`
+	Clarification                 *string    `json:"clarification"`
+	ClarifyRequestedAt            *time.Time `json:"clarify_requested_at"`
+	ClarifiedAt                   *time.Time `json:"clarified_at"`
+	RespondBy                     *time.Time `json:"respond_by"`
+	AnswerBy                      *time.Time `json:"answer_by"`
+	AnsweredAt                    *time.Time `json:"answered_at"`
+	ClosedAt                      *time.Time `json:"closed_at"`
+	ExpiresAt                     time.Time  `json:"expires_at"`
+	PaymentState                  string     `json:"payment_state"`
+	CheckoutSessionID             *string    `json:"checkout_session_id"`
+	CheckoutUrl                   *string    `json:"checkout_url"`
+	SessionExpiresAt              *time.Time `json:"session_expires_at"`
+	PaymentIntentID               *string    `json:"payment_intent_id"`
+	PaidAt                        *time.Time `json:"paid_at"`
+	HiddenAt                      *time.Time `json:"hidden_at"`
+	PurgedAt                      *time.Time `json:"purged_at"`
+	CreatedAt                     time.Time  `json:"created_at"`
+	UpdatedAt                     time.Time  `json:"updated_at"`
+	VideosPurgedAt                *time.Time `json:"videos_purged_at"`
+	OfferedAt                     *time.Time `json:"offered_at"`
+	RefundedYen                   int32      `json:"refunded_yen"`
+	TextRetentionPolicy           string     `json:"text_retention_policy"`
+	TextLegacyDeleteAt            *time.Time `json:"text_legacy_delete_at"`
+	TextRetentionAthleteConsentAt *time.Time `json:"text_retention_athlete_consent_at"`
+	TextRetentionCoachConsentAt   *time.Time `json:"text_retention_coach_consent_at"`
 }
 
 type CoachingConsultationAccessLog struct {
@@ -583,6 +587,10 @@ type CoachingContract struct {
 	AbsenceFrom                    *time.Time  `json:"absence_from"`
 	AbsenceReturnOn                *time.Time  `json:"absence_return_on"`
 	AbsenceDays                    int32       `json:"absence_days"`
+	TextRetentionPolicy            string      `json:"text_retention_policy"`
+	TextLegacyDeleteAt             *time.Time  `json:"text_legacy_delete_at"`
+	TextRetentionAthleteConsentAt  *time.Time  `json:"text_retention_athlete_consent_at"`
+	TextRetentionCoachConsentAt    *time.Time  `json:"text_retention_coach_consent_at"`
 }
 
 type CoachingContractConsent struct {
@@ -599,6 +607,18 @@ type CoachingContractRating struct {
 	ContractID uuid.UUID `json:"contract_id"`
 	Stars      int16     `json:"stars"`
 	RatedAt    time.Time `json:"rated_at"`
+}
+
+type CoachingContractTextHistory struct {
+	ID                            uuid.UUID  `json:"id"`
+	RequesterID                   uuid.UUID  `json:"requester_id"`
+	PlanTitle                     string     `json:"plan_title"`
+	EndsAt                        time.Time  `json:"ends_at"`
+	TextRetentionPolicy           string     `json:"text_retention_policy"`
+	TextLegacyDeleteAt            time.Time  `json:"text_legacy_delete_at"`
+	TextRetentionAthleteConsentAt *time.Time `json:"text_retention_athlete_consent_at"`
+	TextRetentionCoachConsentAt   *time.Time `json:"text_retention_coach_consent_at"`
+	Messages                      []byte     `json:"messages"`
 }
 
 type CoachingCoupon struct {
@@ -742,6 +762,11 @@ type CoachingReferralReward struct {
 	ReferralCode       *string    `json:"referral_code"`
 	CouponID           *uuid.UUID `json:"coupon_id"`
 	CouponID2          *uuid.UUID `json:"coupon_id_2"`
+}
+
+type CoachingTextRetentionTransition struct {
+	Singleton bool      `json:"singleton"`
+	StartedAt time.Time `json:"started_at"`
 }
 
 type CoachingTicketAllocation struct {
@@ -1841,40 +1866,44 @@ type ReviewRequest struct {
 	ReturnedAt    *time.Time `json:"returned_at"`
 	Question      string     `json:"question"`
 	// 申込み時の指名先。退会後も指名の記録と、指名ありの場合の期限切れ処理を維持するため FK を張らない。
-	RequestedCoachID    *uuid.UUID `json:"requested_coach_id"`
-	RequestedCoachName  string     `json:"requested_coach_name"`
-	BasePriceYen        int32      `json:"base_price_yen"`
-	UseTickets          bool       `json:"use_tickets"`
-	InfoRequest         *string    `json:"info_request"`
-	InfoReason          *string    `json:"info_reason"`
-	InfoRequestedAt     *time.Time `json:"info_requested_at"`
-	InfoFromStatus      *string    `json:"info_from_status"`
-	ResubmitBy          *time.Time `json:"resubmit_by"`
-	OriginalQuestion    *string    `json:"original_question"`
-	VideoReplaced       bool       `json:"video_replaced"`
-	ResubmittedAt       *time.Time `json:"resubmitted_at"`
-	WithdrawnAt         *time.Time `json:"withdrawn_at"`
-	WithdrawnBy         *uuid.UUID `json:"withdrawn_by"`
-	WithdrawnFromStatus *string    `json:"withdrawn_from_status"`
-	WithdrawReason      *string    `json:"withdraw_reason"`
-	VideosPurgedAt      *time.Time `json:"videos_purged_at"`
-	RetentionHoldAt     *time.Time `json:"retention_hold_at"`
-	AssignedAt          *time.Time `json:"assigned_at"`
-	StartedAt           *time.Time `json:"started_at"`
-	TimedOutAt          *time.Time `json:"timed_out_at"`
-	CanceledAt          *time.Time `json:"canceled_at"`
-	ReturnReason        *string    `json:"return_reason"`
-	Reminder12hAt       *time.Time `json:"reminder_12h_at"`
-	Reminder4hAt        *time.Time `json:"reminder_4h_at"`
-	Pb                  *string    `json:"pb"`
-	GoalTime            *string    `json:"goal_time"`
-	WindSpeed           *string    `json:"wind_speed"`
-	BodyCondition       *string    `json:"body_condition"`
-	CouponDiscountYen   int32      `json:"coupon_discount_yen"`
-	Plan                string     `json:"plan"`
-	OfferItems          []string   `json:"offer_items"`
-	FocusNote           *string    `json:"focus_note"`
-	SubjectDescription  *string    `json:"subject_description"`
+	RequestedCoachID              *uuid.UUID `json:"requested_coach_id"`
+	RequestedCoachName            string     `json:"requested_coach_name"`
+	BasePriceYen                  int32      `json:"base_price_yen"`
+	UseTickets                    bool       `json:"use_tickets"`
+	InfoRequest                   *string    `json:"info_request"`
+	InfoReason                    *string    `json:"info_reason"`
+	InfoRequestedAt               *time.Time `json:"info_requested_at"`
+	InfoFromStatus                *string    `json:"info_from_status"`
+	ResubmitBy                    *time.Time `json:"resubmit_by"`
+	OriginalQuestion              *string    `json:"original_question"`
+	VideoReplaced                 bool       `json:"video_replaced"`
+	ResubmittedAt                 *time.Time `json:"resubmitted_at"`
+	WithdrawnAt                   *time.Time `json:"withdrawn_at"`
+	WithdrawnBy                   *uuid.UUID `json:"withdrawn_by"`
+	WithdrawnFromStatus           *string    `json:"withdrawn_from_status"`
+	WithdrawReason                *string    `json:"withdraw_reason"`
+	VideosPurgedAt                *time.Time `json:"videos_purged_at"`
+	RetentionHoldAt               *time.Time `json:"retention_hold_at"`
+	AssignedAt                    *time.Time `json:"assigned_at"`
+	StartedAt                     *time.Time `json:"started_at"`
+	TimedOutAt                    *time.Time `json:"timed_out_at"`
+	CanceledAt                    *time.Time `json:"canceled_at"`
+	ReturnReason                  *string    `json:"return_reason"`
+	Reminder12hAt                 *time.Time `json:"reminder_12h_at"`
+	Reminder4hAt                  *time.Time `json:"reminder_4h_at"`
+	Pb                            *string    `json:"pb"`
+	GoalTime                      *string    `json:"goal_time"`
+	WindSpeed                     *string    `json:"wind_speed"`
+	BodyCondition                 *string    `json:"body_condition"`
+	CouponDiscountYen             int32      `json:"coupon_discount_yen"`
+	Plan                          string     `json:"plan"`
+	OfferItems                    []string   `json:"offer_items"`
+	FocusNote                     *string    `json:"focus_note"`
+	SubjectDescription            *string    `json:"subject_description"`
+	TextRetentionPolicy           string     `json:"text_retention_policy"`
+	TextLegacyDeleteAt            *time.Time `json:"text_legacy_delete_at"`
+	TextRetentionAthleteConsentAt *time.Time `json:"text_retention_athlete_consent_at"`
+	TextRetentionCoachConsentAt   *time.Time `json:"text_retention_coach_consent_at"`
 }
 
 type ReviewRequestVideo struct {

@@ -90,7 +90,8 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 		CoachingConsultation: true,
 		// 1回プランの追加質問は販売終了（本番はつねに false）。購入済みの分の流れを確かめるテストが多いので、
 		// テストでは新規作成も開けておく。終了後の動きは review_consultation_sales_ended_test.go で確かめる。
-		ReviewConsultationSales: true,
+		ReviewConsultationSales:   true,
+		ContractConsultationSales: true,
 		// コーチ一覧も、一覧の中身を確かめるテストが多いので開けておく。閉じたときの動きは coach_list_flag_test.go で確かめる。
 		CoachingCoachList: true,
 		// 本番は動画添削のおまかせ(割り当て)を止めている（空が既定）。打診・辞退・期限切れの仕組みは残しているので、

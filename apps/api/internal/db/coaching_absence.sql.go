@@ -69,7 +69,7 @@ UPDATE coaching_contracts SET
     absence_from = $2, absence_return_on = $3, absence_days = $1::int,
     updated_at = now()
 WHERE id = $4 AND status = 'active' AND absence_days = 0
-RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days
+RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at
 `
 
 type ApplyContractAbsenceParams struct {
@@ -150,6 +150,10 @@ func (q *Queries) ApplyContractAbsence(ctx context.Context, arg ApplyContractAbs
 		&i.AbsenceFrom,
 		&i.AbsenceReturnOn,
 		&i.AbsenceDays,
+		&i.TextRetentionPolicy,
+		&i.TextLegacyDeleteAt,
+		&i.TextRetentionAthleteConsentAt,
+		&i.TextRetentionCoachConsentAt,
 	)
 	return i, err
 }

@@ -132,8 +132,8 @@ describe("DeleteAccountPage", () => {
     const text = view.div.textContent ?? "";
     // (a) 進行中・未解決の対応がある間は退会できない。(b) 削除はその後。(c) 取引記録は保持。
     expect(text).toContain("終わっていないときは退会できません");
-    expect(text).toContain("対応が終わったあとに退会すると、あなたの指導の契約とやりとりも削除されます");
-    expect(text).toContain("取引に関する記録はプライバシーポリシーに定める期間は退会後も保管します");
+    expect(text).toContain("対応が終わったあとに退会すると、選手として受けた指導の文章は見返せなくなります");
+    expect(text).toContain("取引、同意、対応に必要な通報の記録は、プライバシーポリシーに定める期間、退会後も保持します");
     expect(text).toContain("取引条件の明示（継続プランの契約ごとに示した取引条件の記録）と精算記録は、取引に関する記録として退会後も保管し、作成した年の翌年3月16日から数えて7年と、契約が終わった日から数えて7年のうち、遅い方を過ぎたら削除します。");
     expect(text).not.toContain("取引に関する記録として退会後も保管します。");
     const paragraphs = Array.from(view.div.querySelectorAll("p"), (p) => p.textContent ?? "");
@@ -142,6 +142,8 @@ describe("DeleteAccountPage", () => {
     expect(purchaseNotice).toContain("生まれた年だけ登録した方");
     expect(purchaseNotice).toContain("最後の取引（取引がない場合は最後の宣言）から5年間");
     expect(text).not.toContain("年齢にかかわらず");
+    expect(text).toContain("ダウンロードしていない回答文は失われます。");
+    expect(text).toContain("コーチ名は表示されなくなります。");
     expect(text).not.toContain("オンラインコーチングの提供中は、あなたの指導の契約とやりとりも削除されます");
     await view.unmount();
   });
@@ -154,9 +156,11 @@ describe("DeleteAccountPage", () => {
       const view = await renderPage();
       await act(async () => {});
       const text = view.div.textContent ?? "";
-      expect(text).toContain("you cannot delete your account until they are done");
-      expect(text).toContain("deleting your account also deletes your coaching contracts and messages");
-      expect(text).toContain("Transaction records are kept after deletion");
+      expect(text).toContain("You can close your account after any active coaching contracts and unresolved cases are settled.");
+      expect(text).toContain("Once you close your account, you can no longer view coaching text you received as an athlete.");
+      expect(text).toContain("Any answers you have not downloaded will be lost.");
+      expect(text).toContain("The coach’s name will be hidden.");
+      expect(text).toContain("Transaction and consent records, and reports needed for ongoing cases, are kept after account closure");
       expect(text).toContain("The statement of transaction terms (the terms shown for each ongoing coaching contract) and settlement records are kept as transaction records after account deletion, and are deleted once the later of the following periods has passed: seven years from March 16 of the year following their creation, and seven years from the day the contract ended.");
       expect(text).not.toContain("settlement records are kept as transaction records after account deletion.");
       const paragraphs = Array.from(view.div.querySelectorAll("p"), (p) => p.textContent ?? "");

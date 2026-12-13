@@ -1,6 +1,7 @@
 "use client";
 import { L } from "@/lib/i18n";
 
+import { DownloadCoachingText } from "@/components/coaching-messages";
 import { ContactNotice, useSolicitationGuard } from "@/components/contact-notice";
 import { WorkOrderTermsView, WorkOrderView } from "@/components/work-order-terms";
 import { reportConfirmOptions, useConfirm } from "@/components/confirm-dialog";
@@ -27,7 +28,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 // 下書きはサーバーに保存してから購入へ進む。購入後も同じ部屋で再開できる。
 // 動画添削のあとの追加質問（kind="review"）は販売を終了した（本体 #984）。販売終了前に購入された分（1つの添削につき質問1回・回答1回の
 // 一方通行、1回500円の都度払い）を記録として出し、コーチの受諾・回答だけを残す。新しい質問の入力欄・購入導線は出さない。
-// サポートプランの相談（kind="contract"）はやりとりのゲートで出し分ける（従来どおり）。
+// 継続プランの追加相談も購入済みの履歴を表示する。
 export function CoachingConsultations({ rootID, kind, token, guardianToken }: { rootID: string; kind: "review" | "contract"; token: string | null; guardianToken?: string }) {
   const base = guardianToken ? `/v1/guardian/${encodeURIComponent(guardianToken)}` : "/v1/coaching";
   const roomPath = `${base}/${kind === "review" ? (guardianToken ? "reviews" : "requests") : "contracts"}/${rootID}/consultations`;
@@ -60,16 +61,20 @@ export function CoachingConsultations({ rootID, kind, token, guardianToken }: { 
   const draft = data.consultations.find((c) => c.status === "draft" && !c.purged);
   const sendEnabled = kind === "review" ? coachingConsultationEnabled : coachingMessagingEnabled;
   const heading = kind === "review" ? L("追加質問") : L("追加相談");
-  // 新しい質問を作れるのは継続プランの追加相談だけ。
-  const canCompose = kind === "contract" && sendEnabled && data.role === "requester";
+  const canCompose = kind === "contract" && !data.sales_ended && sendEnabled && data.role === "requester";
+  const canExport = kind === "contract" && !guardianToken &&
+    (data.role === "requester" || data.role === "coach" && !isForeignCoach(data.coach_country_code)) &&
+    data.consultations.some((c) => !c.hidden && !c.purged && ["answered", "offered", "in_review", "declined"].includes(c.status));
   return <section className="space-y-4 rounded-2xl border border-white/20 bg-white/5 p-4" aria-label={heading}>
     <h2 className="font-bold">{heading}</h2>
     {kind === "review" ? <p className="text-xs text-slate-300">{L("追加質問の販売は終了しました。販売終了前に購入した追加質問は、購入時の条件のとおり扱います。")}</p> : null}
     {kind === "contract" ? <>
-    <p className="text-sm text-slate-200">{L("新しい質問1件に、コーチが1回答えます。回答への確認は7日以内に1回無料です。会話はこの部屋に残ります。")}</p>
-    <p className="text-xs text-slate-300">{L("コーチの受諾は24時間以内、受諾後の回答は12時間以内。辞退・未回答の期限切れはチケット返却または全額返金します。やりとりは終了後1年間保存します。")}</p>
+    <p className="text-sm text-slate-200">{L("購入済みの追加相談は、質問1件にコーチが1回答えます。回答への確認は7日以内に1回無料です。")}</p>
+    <p className="text-xs text-slate-300">{L("コーチの受諾は24時間以内、受諾後の回答は12時間以内。辞退・未回答の期限切れはチケット返却または全額返金します。文章の保存期間は双方の再同意によって決まります。")}</p>
+    {data.sales_ended ? <p className="text-xs text-slate-300">{L("継続プランの追加相談は販売を終了しました")}</p> : null}
     </> : null}
-    {data.consultations.filter((c) => c.status !== "draft").map((c) => <ConsultationCard key={c.id} consultation={c} kind={kind} sendEnabled={sendEnabled} role={data.role} base={base} token={token} guardian={!!guardianToken} reload={load} needsDeclaration={kind === "review" && c.funding === "cash" && noticeShown} />)}
+    {data.consultations.filter((c) => c.status !== "draft").map((c) => <ConsultationCard key={c.id} consultation={c} kind={kind} sendEnabled={sendEnabled} salesEnded={Boolean(data.sales_ended)} role={data.role} base={base} token={token} guardian={!!guardianToken} reload={load} needsDeclaration={kind === "review" && c.funding === "cash" && noticeShown} />)}
+    {canExport ? <DownloadCoachingText id={rootID} exportPath={`/v1/coaching/contracts/${rootID}/messages/export?scope=consultations`} label={L("追加相談の文章をダウンロード")} token={token} /> : null}
     {!sendEnabled ? <p className="text-xs text-slate-300">{kind === "review" ? L(consultationClosedNote) : L(messagingClosedNote)}</p> : null}
     {canCompose && (draft || data.can_purchase && !open) ? <ConsultationDraft key={draft?.id ?? "new"} kind={kind} draft={draft} roomPath={roomPath} token={token} minor={draft?.minor ?? !!data.minor} price={draft?.price_yen ?? data.price_yen} requiresVideo={data.requires_video} coachName={data.coach_display_name} coachCountry={data.coach_country_code} reload={load} /> : null}
     {canCompose && !data.can_purchase && !draft && !open ? <p className="text-xs text-slate-300">{L(data.block_reason)}</p> : null}
@@ -176,7 +181,7 @@ function Translated({ shown }: { shown: DisplayedText }) {
     <TranslationNotices states={[shown.state]} />
   </>;
 }
-function ConsultationCard({ consultation: c, kind, sendEnabled, role, base, token, guardian, reload, needsDeclaration }: { consultation: Consultation; kind: "review" | "contract"; sendEnabled: boolean; role: ConsultationRoom["role"]; base: string; token: string | null; guardian: boolean; reload: () => Promise<void>; needsDeclaration: boolean }) {
+function ConsultationCard({ consultation: c, kind, sendEnabled, salesEnded, role, base, token, guardian, reload, needsDeclaration }: { consultation: Consultation; kind: "review" | "contract"; sendEnabled: boolean; salesEnded: boolean; role: ConsultationRoom["role"]; base: string; token: string | null; guardian: boolean; reload: () => Promise<void>; needsDeclaration: boolean }) {
   // 支払い画面を開き直すときも、未成年（の可能性がある人）は毎回チェックが要る（本体 #1045）。
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -255,11 +260,11 @@ function ConsultationCard({ consultation: c, kind, sendEnabled, role, base, toke
         <Button disabled={pending || !body.trim() && !file} onClick={() => void act(reply ? "answer" : clarify ? "clarify" : "clarification")}>{reply ? L("回答を送る") : clarify ? L("回答について確認する（1回無料）") : L("補足を送る")}</Button>
       </div> : null}
       {/* 追加質問（review）は販売終了なので、支払い前のものは支払いに進めず、取り下げだけができる（本体 #984）。 */}
-      {c.status === "awaiting_payment" && role === c.payer && kind === "contract" ? <>
+      {c.status === "awaiting_payment" && role === c.payer && kind === "contract" && !salesEnded ? <>
         {needsDeclaration && role === "requester" ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
         <Button disabled={pending || (needsDeclaration && role === "requester" && !declared)} onClick={() => void act("checkout")}>{L("お支払いへ")}</Button>
       </> : null}
-      {c.status === "awaiting_payment" && c.payer === "guardian" && role === "requester" ? <p className="text-sm">{L("保護者に、この契約のページからお支払いをお願いしてください。保護者リンクはマイコーチングで確認できます。")}</p> : null}
+      {c.status === "awaiting_payment" && c.payer === "guardian" && role === "requester" && !salesEnded ? <p className="text-sm">{L("保護者に、この契約のページからお支払いをお願いしてください。保護者リンクはマイコーチングで確認できます。")}</p> : null}
       {c.status === "awaiting_payment" && role === "requester" ? <Button disabled={pending} onClick={() => void act("cancel")}>{L("支払い前の質問を取り下げる")}</Button> : null}
       {((role === "coach" || role === "guardian") && !["draft", "awaiting_payment"].includes(c.status) || role === "requester" && c.answered_at) ? <button disabled={pending || reported} onClick={() => void report()} className="text-xs underline">{reported ? L("通報しました") : L(kind === "review" ? "この追加質問を通報する" : "この追加相談を通報する")}</button> : null}
       {role === "coach" && c.terms && c.status === "offered" ? <WorkOrderTermsView terms={c.terms} offered /> : null}

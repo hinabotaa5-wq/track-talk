@@ -278,7 +278,7 @@ it("B2: 保護者の添削画面は、見出しと販売終了の案内を出し
 it("B3: 継続プランの相談をコーチが見るときは、説明を従来どおり出す", async () => {
  await render({ ...coachRoom, consultations: [] }, undefined, "contract");
  expect(container.querySelector("h2")?.textContent).toBe("追加相談");
- expect(container.textContent).toContain("新しい質問1件に、コーチが1回答えます。");
+ expect(container.textContent).toContain("購入済みの追加相談は、質問1件にコーチが1回答えます。");
  expect(container.textContent).toContain("辞退・未回答の期限切れはチケット返却または全額返金します。");
 });
 it("B4: ゲートが閉じている間も、コーチの添削画面では過去の相談だけを出し、説明と回答欄は出さない", async () => {
