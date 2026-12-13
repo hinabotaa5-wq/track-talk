@@ -22,7 +22,8 @@ async function selectCountry(page: Page, value: string, ready: () => Promise<voi
 async function submitEmailRegistration(page: Page) {
   await page.getByPlaceholder("メール", { exact: true }).fill("a01@example.test");
   await page.getByPlaceholder("パスワード（8文字以上）").fill("synthetic-signup-password");
-  await page.getByRole("checkbox").check();
+  // 日本向け同意に加え、米国申告では US 規約・プライバシーと CHDPP の同意も要る。
+  for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
   await page.getByRole("button", { name: "登録", exact: true }).click();
   await expect(page).toHaveURL(/\/register\/sent$/);
 }

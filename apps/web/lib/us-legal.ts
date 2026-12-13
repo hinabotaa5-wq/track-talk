@@ -24,9 +24,16 @@ export const healthDeterrenceNoticeEn =
 
 // Consent-log record for a US legal document (CM-04 generic consent log:
 // kind, version and language are always recorded together).
+const usConsentLogKinds: Record<UsLegalDocument, string> = {
+  terms: "us_terms",
+  privacy: "us_privacy",
+  consumerHealthData: "us_consumer_health_data",
+  coachAddendum: "us_coach_addendum",
+};
+
 export function usConsentLogRecord(document: UsLegalDocument, language: "ja" | "en") {
   return {
-    kind: `us_${document}`,
+    kind: usConsentLogKinds[document],
     version: usLegalVersions[document],
     language,
     judgmentResult: "consented",

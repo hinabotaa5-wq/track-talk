@@ -1,6 +1,7 @@
 package httpx_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -115,9 +116,24 @@ func TestPurchaseEligibilityUSSwitchOnCardCountry(t *testing.T) {
 			uid, tu := demoRequester(t, h, admin)
 			setTestResidence(t, uid, "US", "CA")
 			setTestAdultAssessment(t, uid, "CA")
+			seedUSConsents(t, uid)
 
-			id, session := createCardReview(t, h, tu)
-			rec := completeCardWebhook(t, h, session, tc.intent)
+			body := addUSConsentBody(reviewBodyFor(t, h, tu))
+			body["method"] = "card"
+			rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+			}
+			var created struct {
+				reviewRequestView
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+				t.Fatal(err)
+			}
+			id := created.ID
+			var session string
+			queryRowArgs(t, `SELECT checkout_session_id FROM review_payments WHERE request_id = $1`, []any{id}, &session)
+			rec = completeCardWebhook(t, h, session, tc.intent)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("webhook %d %s, want %d", rec.Code, rec.Body.String(), http.StatusOK)
 			}

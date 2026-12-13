@@ -1,7 +1,8 @@
 "use client";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice } from "@/lib/base-price";
-import { L } from "@/lib/i18n";
+import { detectBrowserLocale, L } from "@/lib/i18n";
+import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidenceCountry } from "@/components/us-legal-consent";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -186,6 +187,11 @@ export function PremiumRequestForm() {
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
   const [foreignConsent, setForeignConsent] = useState(false);
+  // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
+  const residenceCountry = useResidenceCountry(token);
+  const [usConsent, setUsConsent] = useState(false);
+  const [usHealthConsent, setUsHealthConsent] = useState(false);
+  const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
   const [confirming, setConfirming] = useState(false);
   const [upload, setUpload] = useState<{ progress: CloudinaryUploadProgress; file: File } | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
@@ -594,6 +600,10 @@ export function PremiumRequestForm() {
   }
 
   async function send() {
+    if (!usConsentReady) {
+      setError(L("米国向けの利用規約・プライバシーポリシーと、消費者健康データプライバシーポリシーへの同意が必要です。説明を確認して、チェックを入れてください。"));
+      return;
+    }
     if (!coach || !validate() || !acquire()) return;
     setError("");
     try {
@@ -620,7 +630,7 @@ export function PremiumRequestForm() {
         body: JSON.stringify({
           plan: "premium", tier, event, pb: pb.trim() || null, goal_time: goalTime.trim() || null, groups: uploaded,
           method: "card", use_coupon: method === "coupon",
-          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent),
+          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()),
         }),
       });
       if (created.checkout_url) {
@@ -670,6 +680,7 @@ export function PremiumRequestForm() {
           })}
           confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
           onConfirm={() => void send()}
+          confirmDisabled={!usConsentReady}
           onBack={() => { setConfirming(false); setError(""); }}
           pending={pending}
           pendingLabel={uploadPhase === "upload"
@@ -678,10 +689,16 @@ export function PremiumRequestForm() {
         >
           {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
             onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
-          <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
-            {L("申込みは、選手が日本人の方のみを対象とします。")}
-            {cashPayment ? <>{" "}{L("お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。")}</> : null}
-          </p>
+          <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
+          {residenceCountry === "US" ? (
+            <UsLegalConsentCheckboxes
+              termsPrivacyChecked={usConsent}
+              healthChecked={usHealthConsent}
+              onTermsPrivacyChange={setUsConsent}
+              onHealthChange={setUsHealthConsent}
+              disabled={pending}
+            />
+          ) : null}
           <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link>
         </PurchaseConfirm>
         {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} /> : null}

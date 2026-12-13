@@ -72,7 +72,8 @@ func TestResidenceGate(t *testing.T) {
 	consent := func(country, state, dob string) int {
 		rec := doJSON(t, h, "POST", "/v1/me/consents/residence", tok, map[string]any{
 			"country": country, "state": state, "date_of_birth": dob, "language": "en",
-			"versions": map[string]string{"terms": versions["terms"], "privacy": versions["privacy"]},
+			"versions":    map[string]string{"terms": versions["terms"], "privacy": versions["privacy"]},
+			"us_versions": usConsentVersionsBody(),
 		})
 		return rec.Code
 	}

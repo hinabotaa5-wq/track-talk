@@ -145,6 +145,7 @@ type residenceConsentRequest struct {
 	DateOfBirth string            `json:"date_of_birth"`
 	Language    string            `json:"language"`
 	Versions    map[string]string `json:"versions"`
+	USVersions  map[string]string `json:"us_versions"`
 }
 
 // residenceConsent は居住国・州の変更時に、変更先の規約・プライバシー同意と
@@ -168,6 +169,12 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 	residence, ok := consentlog.NormalizeResidence(in.Country, in.State)
 	if !ok {
 		Error(w, http.StatusUnprocessableEntity, "residence_not_supported", "ご利用いただけません")
+		return
+	}
+	// 米国へ変更する場合は US 規約・プライバシー・CHDPP の現行版への
+	// 同意も必須とし、同意ログに記録する（US配線 A03）。
+	if residence.Country == "US" && !usConsentVersionsCurrent(in.USVersions) {
+		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
 		return
 	}
 	a := consentlog.Assessment{Country: residence.Country, State: residence.State, Result: consentlog.ResultAdult}
@@ -197,32 +204,39 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	for _, doc := range []struct{ kind, version string }{
-		{"terms", termsDocumentVersion},
-		{"privacy", privacyDocumentVersion},
-	} {
-		rec := consentlog.Record{Kind: doc.kind, Version: doc.version, Language: in.Language, JudgmentResult: "consented"}
-		if err := rec.Validate(); err != nil {
-			Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
-			return
-		}
-		language := in.Language
-		result := "consented"
-		if err := s.q.RecordConsentLog(r.Context(), db.RecordConsentLogParams{
-			UserID: p.ID, Kind: doc.kind, Version: doc.version,
-			Language: &language, DeclaredValue: declared, JudgmentResult: &result,
-		}); err != nil {
-			MapDBError(w, err)
-			return
-		}
+	if in.Language != "ja" && in.Language != "en" {
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
 	}
 	var state *string
 	if a.State != "" {
 		state = &a.State
 	}
-	if _, err := s.q.UpsertProfileResidence(r.Context(), db.UpsertProfileResidenceParams{
-		UserID: p.ID, Country: a.Country, State: state,
-	}); err != nil {
+	ctx := r.Context()
+	err = s.tx(ctx, func(q *db.Queries) error {
+		result := "consented"
+		for _, doc := range []struct{ kind, version string }{
+			{"terms", termsDocumentVersion},
+			{"privacy", privacyDocumentVersion},
+		} {
+			if err := q.RecordConsentLog(ctx, db.RecordConsentLogParams{
+				UserID: p.ID, Kind: doc.kind, Version: doc.version,
+				Language: &in.Language, DeclaredValue: declared, JudgmentResult: &result,
+			}); err != nil {
+				return err
+			}
+		}
+		if a.Country == "US" {
+			if err := recordUSConsents(ctx, q, p.ID, in.Language, ""); err != nil {
+				return err
+			}
+		}
+		_, err := q.UpsertProfileResidence(ctx, db.UpsertProfileResidenceParams{
+			UserID: p.ID, Country: a.Country, State: state,
+		})
+		return err
+	})
+	if err != nil {
 		MapDBError(w, err)
 		return
 	}

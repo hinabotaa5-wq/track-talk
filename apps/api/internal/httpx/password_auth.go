@@ -63,7 +63,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	data, valid := signupConsentData(in.Data)
+	data, valid := signupConsentData(in.Data, declaration.Country)
 	if !valid {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
 		return
@@ -114,7 +114,9 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{"status": "accepted"})
 }
 
-func signupConsentData(input map[string]json.RawMessage) (map[string]any, bool) {
+const signupUSConsentMetadataKey = "us_document_consent_versions"
+
+func signupConsentData(input map[string]json.RawMessage, country string) (map[string]any, bool) {
 	out := make(map[string]any, len(input)+1)
 	for name, raw := range input {
 		switch name {
@@ -130,9 +132,18 @@ func signupConsentData(input map[string]json.RawMessage) (map[string]any, bool) 
 				return nil, false
 			}
 			out[name] = versions
+		case signupUSConsentMetadataKey:
+			var versions map[string]string
+			if country != "US" || json.Unmarshal(raw, &versions) != nil || !maps.Equal(versions, usConsentVersions()) {
+				return nil, false
+			}
+			out[name] = versions
 		default:
 			return nil, false
 		}
+	}
+	if country == "US" && out[signupUSConsentMetadataKey] == nil {
+		return nil, false
 	}
 	return out, true
 }

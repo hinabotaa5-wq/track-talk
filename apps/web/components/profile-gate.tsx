@@ -3,7 +3,8 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { apiFetch } from "@/lib/api";
-import { currentDocumentConsent, signupDocumentConsentVersions, takeDocumentConsent, type DocumentConsentVersions } from "@/lib/document-consent";
+import { currentDocumentConsent, currentUsDocumentConsent, signupDocumentConsentVersions, signupUsDocumentConsentVersions, takeDocumentConsent, takeUsDocumentConsent, type DocumentConsentVersions, type UsDocumentConsentVersions } from "@/lib/document-consent";
+import { detectBrowserLocale } from "@/lib/i18n";
 import { overseasConsentVersion, signupConsentVersion, takeOverseasConsent } from "@/lib/overseas-consent";
 import { mustCompleteProfile, mustConsentOverseas } from "@/lib/profile-gate";
 import { clearGoogleJapanRegistration, googleJapanRegistrationPending } from "@/lib/registration-residence";
@@ -15,7 +16,7 @@ import { useAuth } from "./auth-provider";
 // 記録元（メタデータ／同じタブの保存）がある間は、読み直した結果を見て数回まで試す。
 const maxRecordAttempts = 3;
 
-type ConsentSources = { version: string | null; documents: DocumentConsentVersions | null };
+type ConsentSources = { version: string | null; documents: DocumentConsentVersions | null; usDocuments: UsDocumentConsentVersions | null };
 
 // 海外の事業者に預けることへの同意と、種目を決めるまで、ほかの画面に進ませない。
 // 以前から使っている人は、次に開いたときにここで止まる。
@@ -63,12 +64,13 @@ export function ProfileGate() {
         const version = signupConsentVersion(session?.user?.user_metadata) ?? (fromTab ? overseasConsentVersion : null);
         const tabDocuments = takeDocumentConsent();
         const documents = signupDocumentConsentVersions(session?.user?.user_metadata) ?? tabDocuments;
-        sources.current = { version, documents };
+        const usDocuments = signupUsDocumentConsentVersions(session?.user?.user_metadata) ?? takeUsDocumentConsent();
+        sources.current = { version, documents, usDocuments };
       }
-      const { version, documents } = sources.current;
+      const { version, documents, usDocuments } = sources.current;
       const requests: Promise<void>[] = [];
       if (!profile?.overseas_consent && version) requests.push(apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version }) }));
-      if (!profile?.documents_consent && currentDocumentConsent(documents)) requests.push(apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ versions: documents }) }));
+      if (!profile?.documents_consent && currentDocumentConsent(documents)) requests.push(apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ versions: documents, ...(currentUsDocumentConsent(usDocuments) ? { us_versions: usDocuments } : {}), language: detectBrowserLocale() }) }));
       if (requests.length && !recording.current && attempts.current < maxRecordAttempts) {
         attempts.current += 1;
         recording.current = true;
