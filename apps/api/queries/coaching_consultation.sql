@@ -38,7 +38,7 @@ ORDER BY created_at,id;
 SELECT c.id,c.review_request_id,c.contract_id,c.status,c.price_yen,c.respond_by,c.answer_by,c.clarify_requested_at,c.clarified_at
 FROM coaching_consultations c
 WHERE c.coach_id=$1 AND c.requester_id IS NOT NULL AND c.purged_at IS NULL
-AND (c.status IN ('offered','in_review') OR (c.status='answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL))
+AND (c.status IN ('offered','in_review') OR (c.status='answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL AND c.clarify_requested_at + interval '168 hours' > now()))
 ORDER BY c.created_at LIMIT 100;
 
 -- name: SubmitTicketConsultation :one
@@ -86,7 +86,8 @@ WHERE id=$1 AND status='answered' AND answered_at>now()-interval '7 days' AND cl
 
 -- name: AnswerConsultationClarification :one
 UPDATE coaching_consultations SET clarification=$2,clarified_at=now(),updated_at=now()
-WHERE id=$1 AND status='answered' AND clarify_body IS NOT NULL AND clarification IS NULL AND hidden_at IS NULL AND purged_at IS NULL RETURNING *;
+WHERE id=$1 AND status='answered' AND clarify_body IS NOT NULL AND clarification IS NULL AND hidden_at IS NULL AND purged_at IS NULL
+  AND clarify_requested_at + interval '168 hours' > now() RETURNING *;
 
 -- name: CreateConsultationTicketReservation :one
 INSERT INTO coaching_ticket_reservations (id,owner_id,consultation_id,quantity,nominal_yen,share_percent)
@@ -114,7 +115,7 @@ ORDER BY c.updated_at LIMIT 100;
 
 -- name: HasOpenConsultationAccount :one
 SELECT (EXISTS(SELECT 1 FROM coaching_consultations c WHERE ($1=c.requester_id OR $1=c.coach_id)
- AND (c.status IN ('awaiting_payment','offered','in_review') OR c.payment_state='refund_pending' OR (c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL AND c.hidden_at IS NULL AND c.purged_at IS NULL)))
+ AND (c.status IN ('awaiting_payment','offered','in_review') OR c.payment_state='refund_pending' OR (c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL AND c.clarify_requested_at + interval '168 hours' > now() AND c.hidden_at IS NULL AND c.purged_at IS NULL)))
  OR EXISTS(SELECT 1 FROM reports r JOIN coaching_consultations c ON r.target_id=c.id
  WHERE r.target_type='coaching_consultation' AND r.status='open' AND ($1=c.requester_id OR $1=c.coach_id)))::boolean;
 
@@ -158,6 +159,11 @@ WHERE c.status<>'draft' ORDER BY c.created_at DESC LIMIT 200;
 -- name: ListConsultationsToPurge :many
 SELECT c.* FROM coaching_consultations c CROSS JOIN coaching_text_retention_transition t
 WHERE c.purged_at IS NULL AND c.text_retention_policy='legacy1y' AND
+(c.videos_purged_at IS NOT NULL OR c.status IN ('draft','cancelled') AND c.payment_state = 'unpaid'
+     OR (c.video_public_id IS NULL AND c.answer_video_public_id IS NULL))
+AND NOT EXISTS (SELECT 1 FROM video_retention_roots v WHERE v.root_type = 'consultation' AND v.id = c.id
+  AND (v.held OR GREATEST(v.player_due, v.coach_due) > now()))
+AND
 ((c.status IN ('draft','cancelled') AND c.payment_state='unpaid' AND c.expires_at<now()
   AND NOT EXISTS(SELECT 1 FROM coaching_ticket_reservations t WHERE t.consultation_id=c.id))
  OR (c.status IN ('answered','declined','expired','cancelled')

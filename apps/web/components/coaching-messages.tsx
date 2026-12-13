@@ -24,9 +24,8 @@ import { Paperclip } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 // パーソナル指導のやりとり欄。期間中は文章と動画を送れ、コーチはメニューも作って送れる。
-// 契約が終わった時点（満了・途中終了とも）で、選手・コーチ・保護者のだれからも見られなくなる。終わるまでのあいだに、
-// 選手とコーチは文章とメニューをダウンロードできる。通報・紛争の対応中は、対応が終わるまで閉じずに読むだけにする。
-// 動画ファイルは契約の終わりから30日で削除する（運営者決定 2026-11-10、本体 #506）。
+// 契約終了で送信とコーチ・保護者の通常閲覧が止まる。選手には保持期限まで読み取りを提供する。
+// 動画ファイルの状態と期限は、動画の保持管理で確認する。
 // 18歳未満のときは保護者がリンクから読む（送信はできない）。相手の1通ごとに通報できる。
 // リアルタイムではないので、開いている間は30秒ごとと、画面に戻ったときに読み直す。
 
@@ -129,7 +128,7 @@ function MessageItem({ message, contract, access }: { message: CoachingMessage; 
         {message.review_submission_id ? <a href={`#message-${message.review_submission_id}`} className="block text-xs text-blue-200 underline">{L("この動画への回答")}</a> : null}
         {message.body ? <p className="whitespace-pre-wrap">{body.text}</p> : null}
         {message.body && body.original !== null ? <p lang={body.originalLang} className={originalTextClass}>{body.original}</p> : null}
-        {message.video_purged ? <p className="text-xs text-slate-300">{L("動画は保存期間（契約の終わりから30日）を過ぎたため削除しました。")}</p> : null}
+        {message.video_purged ? <p className="text-xs text-slate-300">{L("動画は削除済みです。")}</p> : null}
         {message.video_url ? (
           <video
             src={message.video_url}
@@ -345,10 +344,11 @@ function Composer({
 const replyGuideline = "コーチからの返答は24時間以内を目安としています。";
 const coachReplyGuideline = "選手への返答は24時間以内を目安にしてください（目安で、期限ではありません）。";
 
+// 期間中に出す、終わった後の案内。保護者はダウンロードできないので、ダウンロードの案内は出さない。
 function closeNote(until: string | null | undefined, guardian: boolean): string {
   const when = until ? L("{v0}に契約が終わると", { v0: formatDateTime(until) }) : L("契約が終わると");
   return guardian
-    ? L("{when}、このやりとりは見られなくなります。", { when })
+    ? L("{when}、このやりとりの通常閲覧は終了します。", { when })
     : L("{when}、新しいメッセージは送れなくなります。対象の文章とメニューは履歴から見返せます。", { when });
 }
 
@@ -422,7 +422,8 @@ export function CoachingMessages({
   const [viewClosed, setViewClosed] = useState(false);
   const [canExport, setCanExport] = useState(true);
   const [readOnly, setReadOnly] = useState(false);
-  const fetchMessages = useCallback(() => apiFetch<{ messages: CoachingMessage[]; view_closed?: boolean; can_export?: boolean; read_only?: boolean }>(`${path}/messages`, { token }), [path, token]);
+  const [retentionHeld, setRetentionHeld] = useState(false);
+  const fetchMessages = useCallback(() => apiFetch<{ messages: CoachingMessage[]; view_closed?: boolean; can_export?: boolean; read_only?: boolean; retention_held?: boolean }>(`${path}/messages`, { token }), [path, token]);
 
   useEffect(() => {
     let cancelled = false;
@@ -435,6 +436,7 @@ export function CoachingMessages({
           setViewClosed(Boolean(d.view_closed));
           setCanExport(d.can_export !== false);
           setReadOnly(Boolean(d.read_only));
+          setRetentionHeld(Boolean(d.retention_held));
           setError("");
         })
         .catch(() => {
@@ -470,6 +472,8 @@ export function CoachingMessages({
   const isGuardian = Boolean(guardianToken) || contract.role === "guardian";
   const ended = contract.status === "ended" || contract.status === "refunded";
   const readOnlyNote = L("履歴から文章とメニューを見返せます。");
+  // 通報・紛争の対応中の閲覧には、その状態を表示する。
+  const preservedNote = L("通報・紛争の対応中のため、対応が終わるまで読むことだけができます。");
   type Group = { key: string; day: string; messages: CoachingMessage[] };
   const groups: Group[] = [];
   for (const m of messages ?? []) {
@@ -491,7 +495,7 @@ export function CoachingMessages({
         {contract.status === "active" || contract.status === "suspended" ? ` ${closeNote(contract.messages_view_until, isGuardian)}` : ""}
       </p>
       {viewClosed ? (
-        <p className="rounded-xl border border-white/20 bg-white/5 p-3 text-sm text-slate-200">{L("契約が終わったので、このやりとりは見られません。")}</p>
+        <p className="rounded-xl border border-white/20 bg-white/5 p-3 text-sm text-slate-200">{L("このやりとりの閲覧期間は終了しました。")}</p>
       ) : null}
       <section className="space-y-2" aria-label={L("やりとり")}>
         {messages === null && !error ? <PageLoading label={L("読み込み中...")} /> : null}
@@ -535,7 +539,7 @@ export function CoachingMessages({
       </section>
       {contract.status === "active" && !coachingMessagingEnabled ? (
         <p className="text-sm text-slate-300">{L(messagingClosedNote)}</p>
-      ) : viewClosed || readOnly ? null : contract.status === "active" && isGuardian ? null : contract.status === "active" ? (
+      ) : viewClosed ? null : contract.status === "active" && (isGuardian || readOnly) ? null : contract.status === "active" ? (
         <Composer contract={contract} access={access} onSent={(m) => {
             loadSeq.current++;
             scrollAfterSend.current = true;
@@ -544,7 +548,7 @@ export function CoachingMessages({
       ) : contract.status === "suspended" ? (
         <p className="rounded-xl border border-amber-400/40 bg-amber-500/15 p-3 text-sm text-amber-100">{L("運営が確認のため、やりとりを止めています。{v0}", { v0: contract.fulfillment_version === 1 ? L("大会日までは延長せず、未提供分は回数に応じて返金します。") : L("止めている日数の分、期間はあとで延びます。") })}</p>
       ) : ended ? (
-        <p className="text-sm text-slate-300">{contract.status === "refunded" ? L("返金して終了しました。") : L("期間が終わりました。")}{messages?.length ? ` ${readOnlyNote}` : ""}</p>
+        <p className="text-sm text-slate-300">{contract.status === "refunded" ? L("返金して終了しました。") : L("期間が終わりました。")}{retentionHeld ? preservedNote : messages?.length ? ` ${readOnlyNote}` : ""}</p>
       ) : null}
       {!viewClosed && canExport && !isGuardian && messages && messages.length > 0 ? (
         <DownloadCoachingText id={contract.id} exportPath={`/v1/coaching/contracts/${contract.id}/messages/export`} token={token} />

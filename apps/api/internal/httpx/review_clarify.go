@@ -187,6 +187,11 @@ func (s *Server) submitClarification(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 訳は、回答と premium_groups を足した最後に付ける（本体 #916・#1565）。
+	if err := s.filterReviewPlayback(r.Context(), out, rr.ID, "coach"); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	s.withReviewTranslations(r.Context(), out, rr)
 	delete(out, "rating")
 	JSON(w, http.StatusOK, out)

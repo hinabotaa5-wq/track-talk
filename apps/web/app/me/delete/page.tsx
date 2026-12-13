@@ -117,6 +117,9 @@ export default function DeleteAccountPage() {
           ) : null}
         </div>
       ) : null}
+      <p className="text-sm text-slate-300">{L("退会すると、ダウンロードしていない動画は失われます。相手が退会した場合も、やりとりの動画を見返せなくなります。")}{" "}
+        <Link href="/me/video-retention" className="text-blue-300 underline">{L("動画の保持管理")}</Link>
+      </p>
       <ul className="list-disc space-y-1 pl-5 text-sm text-slate-300">
         <li>{L("あなたの投稿、コメント、レビュー、いいね、保存、通知")}</li>
         <li>{L("感覚メモと競技会の記録")}</li>

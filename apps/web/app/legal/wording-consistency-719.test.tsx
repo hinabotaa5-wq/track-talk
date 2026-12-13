@@ -60,9 +60,8 @@ it("販売を終了した各種の追加質問・相談を文面で区別する"
   expect(art8).toContain("継続プランの追加相談の料金はコーチが決め");
   expect(art8).toContain("継続プランの追加相談も販売を終了しました。");
   const art3 = article(renderToStaticMarkup(<PrivacyPolicy />), 3);
-  expect(art3).toContain("スタンダードとその追加質問（販売を終了した旧商品の「追加相談」を含みます。以下この段落で同じです）の動画のファイル");
-  expect(art3).toContain("追加質問のやりとりが終わる時は");
-  expect(art3).toContain("継続プランの追加相談（スタンダードの追加質問とは別のものです）の動画のファイル");
+  expect(art3).toContain("スタンダードの追加質問とその旧商品「追加相談」は、継続プランの追加相談とは別です。");
+  expect(art3).toContain("追加相談は相談終了（契約に紐づく場合は遅い方）を起算点とします");
   expect(art3).not.toContain("フォーム添削とその追加相談");
 });
 

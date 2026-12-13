@@ -352,7 +352,7 @@ func (s *Server) contractJSON(ct db.CoachingContract) map[string]any {
 		"messages_purged_at": ct.MessagesPurgedAt,
 		// 従来の API フィールド名で契約の終了時刻を返す。
 		"messages_view_until": chatClosesAt(ct),
-		// 契約の終わりから30日を過ぎて、やりとり欄の動画ファイルを消した日時。
+		// やりとり欄に添付された動画ファイルの削除が完了した日時。
 		"videos_purged_at": ct.VideosPurgedAt,
 		// 申し込んだ時点で、プランに書いてあった「何が返ってくるか」。
 		"video_reviews": ct.VideoReviews,
@@ -669,7 +669,7 @@ func (s *Server) closeCoachingContracts(ctx context.Context) (expired, ended int
 		return len(ex) + len(starts), 0, err
 	}
 	for _, ct := range en {
-		msg := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "対象の文章とメニューは履歴から見返せます。", Tag: "contract-" + ct.ID.String()}
+		msg := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "「" + ct.PlanTitle + "」の期間が終わりました。対象の文章とメニューは履歴から見返せます。選手は動画の保持期限と操作を注文画面で確認できます。", Tag: "contract-" + ct.ID.String()}
 		msg.URL = "/coaching/personal/" + ct.ID.String()
 		s.notify(ctx, ct.RequesterID, notifyCoaching, msg, 24*time.Hour)
 		msg.URL = "/coach"

@@ -1,3 +1,5 @@
+import { retentionDisclosure } from "@/lib/video-retention-disclosure";
+import { VideoRetentionEnglish } from "@/components/video-retention-english";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -32,7 +34,7 @@ export default function CommercePage() {
     <div className="mx-auto max-w-2xl space-y-6 [overflow-wrap:anywhere]">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">特定商取引法に基づく表記</h1>
-        <JapaneseOfficialNote />
+        <JapaneseOfficialNote withEnglishNotes />
         <p className="text-sm leading-7 text-slate-300">
           運営者が販売する「スタンダード（フォーム添削や競技に関する悩み）」と、販売を終了した「スタンダードのチケット」（発行済みの分）についての表記です。日本国内に住むコーチが出す継続プラン（1ヶ月の継続サポート）はコーチが販売者になるため、各プランのページにあるコーチの表記を確認してください。継続プランは現在提供していません。
         </p>
@@ -100,6 +102,8 @@ export default function CommercePage() {
           <p>コーチのページの見本動画は、参考のための表示で、役務の内容には含まれません。</p>
           <p>プレミアムでは、動画をテーマごとにグループに分けて、合計最大6本までまとめて送れます。グループごとに、何を意識して取り組んでいるか・何が目的か・何を見てほしいかを書けます。コーチは、グループごとの回答と、全体の「まとめ」を返却します。</p>
           <p>スタンダードとプレミアムでは、回答の返却から7日以内に1回だけ、回答について無料で質問（確認質問。自由記述で500字まで）を送れます。コーチが補足を1回返します。確認質問は代金に含まれ、販売を終了した有料の追加質問とは別のものです。</p>
+          <p>{retentionDisclosure.commerce.ja[0]}</p>
+          <VideoRetentionEnglish document="commerce" />
         </Row>
         <Row term="提供時期">
           <p>スタンダード・プレミアムの回答文は、選手本人が退会するまで依頼の履歴で見返せます。コーチが退会した場合も、回答文は残り、コーチ名は表示されなくなります。</p>

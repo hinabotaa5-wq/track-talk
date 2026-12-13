@@ -46,7 +46,7 @@ it("保護者のページは見るだけで、入力欄を出さない", async (
   apiFetch.mockResolvedValue({ messages: [coachMsg], view_closed: false, view_until: null });
   await render({ ...base, role: "guardian" } as CoachingContract, "g-token");
   expect(container.textContent).toContain("見ることだけができます（送信はできません）");
-  expect(container.textContent).toContain("このやりとりは見られなくなります");
+  expect(container.textContent).toContain("このやりとりの通常閲覧は終了します");
   expect(container.textContent).not.toContain("ダウンロード");
   expect(container.querySelector('textarea[aria-label="メッセージ"]')).toBeNull();
 });
@@ -176,7 +176,7 @@ it("細目11: 英語では浮動ボタンの aria-label が英語になる", asy
 it("対象の履歴は終了後も閲覧とダウンロードができる", async () => {
   apiFetch.mockResolvedValue({ messages: [], view_closed: true, view_until: "2026-12-20T15:00:00Z" });
   await render({ ...base, status: "ended", messages_view_until: "2026-12-20T15:00:00Z" } as CoachingContract);
-  expect(container.textContent).toContain("契約が終わったので、このやりとりは見られません");
+  expect(container.textContent).toContain("このやりとりの閲覧期間は終了しました");
   expect(container.textContent).not.toContain("ダウンロード");
   expect(container.querySelector('textarea[aria-label="メッセージ"]')).toBeNull();
 
@@ -184,15 +184,15 @@ it("対象の履歴は終了後も閲覧とダウンロードができる", asyn
   await act(async () => root.unmount());
   root = createRoot(container);
   await render(base);
-  expect(container.textContent).toContain("契約が終わったので、このやりとりは見られません");
+  expect(container.textContent).toContain("このやりとりの閲覧期間は終了しました");
   expect(container.querySelector('textarea[aria-label="メッセージ"]')).toBeNull();
 
-  apiFetch.mockResolvedValue({ messages: [{ ...coachMsg, video_purged: true }], view_closed: false, view_until: "2026-12-20T15:00:00Z" });
+  apiFetch.mockResolvedValue({ messages: [{ ...coachMsg, video_purged: true }], view_closed: false, read_only: true, retention_held: true, view_until: "2026-12-20T15:00:00Z" });
   await act(async () => root.unmount());
   root = createRoot(container);
   await render({ ...base, status: "refunded", messages_view_until: "2026-12-20T15:00:00Z" } as CoachingContract);
-  expect(container.textContent).toContain("履歴から文章とメニューを見返せます");
-  expect(container.textContent).toContain("動画は保存期間（契約の終わりから30日）を過ぎたため削除しました");
+  expect(container.textContent).toContain("通報・紛争の対応中のため、対応が終わるまで読むことだけができます");
+  expect(container.textContent).toContain("動画は削除済みです");
   expect(container.querySelector('textarea[aria-label="メッセージ"]')).toBeNull();
 });
 

@@ -1,4 +1,5 @@
 "use client";
+import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
@@ -734,7 +735,8 @@ export function PremiumRequestForm() {
             />
           ) : null}
           <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link>
-        </PurchaseConfirm>
+        <VideoRetentionPurchaseNotice />
+          </PurchaseConfirm>
         {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} /> : null}
         {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
       </div>

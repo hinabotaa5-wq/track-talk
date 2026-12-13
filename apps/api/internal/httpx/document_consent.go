@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5"
 )
 
 // Update both API and Web versions whenever a document is revised, to require fresh consent.
@@ -37,6 +38,7 @@ import (
 // terms-2026-12-13: US配線 A03（第2条の申込み対象を「選手が日本人の方のみ」から居住国申告に基づく対象地域へ改め、日本居住者の日本発行条件と米国居住者の発行国条件を明記する。米国向け申込みの受付開始前は米国居住の新規申込みを受け付けない旨も明記）。
 // privacy-2026-12-13b: 本体 #1764（第7条の Cloudinary Free と越境移転の開示）。
 // terms-2026-12-14・privacy-2026-12-14: #1765（指導の文章保持と再同意）。
+// 2026-12-14: 本体 #1763（動画の保持管理と、削除・ダウンロードの開示）。
 const (
 	termsDocumentVersion      = "terms-2026-12-14"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
@@ -97,7 +99,7 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	err = s.tx(ctx, func(q *db.Queries) error {
+	err = s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		if err := q.RecordDocumentConsents(ctx, db.RecordDocumentConsentsParams{
 			UserID: p.ID, TermsVersion: termsDocumentVersion, GuidelinesVersion: guidelinesDocumentVersion, PrivacyVersion: privacyDocumentVersion,
 		}); err != nil {
@@ -119,7 +121,11 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return q.RecordCoachingTextRetentionConsent(ctx, p.ID)
+		if err := q.RecordCoachingTextRetentionConsent(ctx, p.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM video_retention_document_refusals WHERE user_id = $1`, p.ID)
+		return err
 	})
 	if err != nil {
 		MapDBError(w, err)

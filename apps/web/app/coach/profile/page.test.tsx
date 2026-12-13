@@ -1,3 +1,4 @@
+import { ConfirmProvider } from "@/components/confirm-dialog";
 /** @vitest-environment jsdom */
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -26,7 +27,7 @@ it("承認済みでは現在値入りの編集フォームが出て保存でき�
     if (options?.method === "PUT") return Promise.resolve({ application: { ...application, best_record: "10秒94" } });
     return Promise.resolve({ application });
   });
-  await act(async () => root.render(<CoachProfilePage />));
+  await act(async () => root.render(<ConfirmProvider><CoachProfilePage /></ConfirmProvider>));
   expect(container.querySelector<HTMLInputElement>('input[autocomplete="name"]')?.value).toBe("コーチの名前");
   expect(container.querySelector<HTMLInputElement>('input[maxlength="100"]')?.value).toBe("よろしくお願いします");
   expect(container.textContent).toContain("選手へのひとことを入力できます（任意・100文字以内）");
@@ -40,7 +41,7 @@ it("承認済みでは現在値入りの編集フォームが出て保存でき�
 
 it("承認済み以外では編集フォームが出ない", async () => {
   apiFetch.mockResolvedValue({ application: { ...application, status: "pending", hitokoto: "" } });
-  await act(async () => root.render(<CoachProfilePage />));
+  await act(async () => root.render(<ConfirmProvider><CoachProfilePage /></ConfirmProvider>));
   expect(container.querySelector("form")).toBeNull();
   expect(container.textContent).not.toContain("プロフィールを保存する");
 });
@@ -51,7 +52,7 @@ it("記録の表示モードを選んで保存すると best_record_display が 
     if (options?.method === "PUT") return Promise.resolve({ application: { ...application, best_record_display: "active_coach" } });
     return Promise.resolve({ application });
   });
-  await act(async () => root.render(<CoachProfilePage />));
+  await act(async () => root.render(<ConfirmProvider><CoachProfilePage /></ConfirmProvider>));
   const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="profile-best-record-display"]')];
   expect(radios).toHaveLength(2);
   expect(radios[0].checked).toBe(true);
@@ -64,7 +65,7 @@ it("記録の表示モードを選んで保存すると best_record_display が 
 
 it("保存済みの表示モードが active_coach なら編集フォームの選択が復元される（本体 #1191）", async () => {
   apiFetch.mockResolvedValue({ application: { ...application, best_record_display: "active_coach" } });
-  await act(async () => root.render(<CoachProfilePage />));
+  await act(async () => root.render(<ConfirmProvider><CoachProfilePage /></ConfirmProvider>));
   const radios = [...container.querySelectorAll<HTMLInputElement>('input[type="radio"][name="profile-best-record-display"]')];
   expect(radios).toHaveLength(2);
   expect(radios[1].checked).toBe(true);
@@ -73,7 +74,7 @@ it("保存済みの表示モードが active_coach なら編集フォームの�
 // 本体 #1413 補足2-3：写真（最大4枚）の節は顔写真と同じく承認済み限定フォームの外に置き、応募中でも出す。証拠の設定欄は出さない。
 it("写真の節は承認済みフォームの外にあり、応募中でも出る。証拠リンク・証拠画像の欄は無い", async () => {
   apiFetch.mockResolvedValue({ application: { ...application, status: "pending", proof_url: "https://worldathletics.org/x", proof_image_url: "https://img/proof" } });
-  await act(async () => root.render(<CoachProfilePage />));
+  await act(async () => root.render(<ConfirmProvider><CoachProfilePage /></ConfirmProvider>));
   const gallery = container.querySelector('[data-testid="coach-gallery-form"]');
   expect(gallery).not.toBeNull();
   expect(gallery?.closest("form")).toBeNull();

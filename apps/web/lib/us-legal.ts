@@ -1,3 +1,4 @@
+import { retentionDisclosure } from "./video-retention-disclosure";
 // US-05 (#1699): English legal documents for the United States launch.
 // The US purchase switch stays OFF until US-11; these texts are the final
 // wording prepared ahead of activation. Versions are recorded in the
@@ -126,6 +127,10 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
+    title: "9A. Video retention and downloads",
+    body: [retentionDisclosure.terms.en[0], retentionDisclosure.privacy.en[2]],
+  },
+  {
     title: "10. Copyright notices",
     body: [
       "If you believe content on TrackTalk infringes your copyright, send a notice identifying the work and the material to " +
@@ -161,7 +166,7 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "2. What we collect and why",
     body: [
-      "Account data (email address, display name), your declared country and state of residence and the result of the age-threshold check (we do not retain your date of birth itself), order and payment records, the videos and consultation text you submit, coach answers, consent records (document, version, language, time), and technical logs needed for security and operation. We use these to provide the reviews you buy, process payment and refunds, meet tax and accounting duties, prevent fraud, and answer your inquiries.",
+      "Account data (email address, display name), your declared country and state of residence and the result of the age-threshold check (we do not retain your date of birth itself), order and payment records, the videos and consultation text you submit, coach answers, consent records (document, version, language, time), and technical logs needed for security and operation. We use these to provide the reviews you buy, let you revisit and compare your training, process payment and refunds, meet tax and accounting duties, prevent fraud, and answer your inquiries.",
       healthDeterrenceNoticeEn +
         " We do not intentionally collect health information; see the Consumer Health Data Privacy Policy.",
     ],
@@ -183,7 +188,9 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "5. Retention and deletion",
     body: [
-      "Coaching videos are deleted seven days after the exchange ends. We keep the review question, answer and clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, you will lose any answers you have not downloaded. Order, payment, tax, consent and necessary report records follow their applicable retention periods. You can contact support to request access to or deletion of coaching text.",
+      ...retentionDisclosure.privacy.en,
+      "We keep the review question, answer and clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, you will lose any answers you have not downloaded. You can contact support to request access to or deletion of coaching text.",
+      "We keep order, payment, tax, consent, and necessary report records for the applicable retention periods.",
     ],
   },
   {

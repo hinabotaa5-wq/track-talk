@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AdminAction struct {
@@ -375,6 +376,14 @@ type CoachRegistrationEnding struct {
 	EndedAt time.Time  `json:"ended_at"`
 }
 
+type CoachRetentionConsent struct {
+	ID          uuid.UUID  `json:"id"`
+	CoachID     uuid.UUID  `json:"coach_id"`
+	Version     string     `json:"version"`
+	ConsentedAt time.Time  `json:"consented_at"`
+	RevokedAt   *time.Time `json:"revoked_at"`
+}
+
 type CoachStripeAccountAttempt struct {
 	ProfileID      uuid.UUID  `json:"profile_id"`
 	IdempotencyKey string     `json:"idempotency_key"`
@@ -502,6 +511,15 @@ type CoachingConsultation struct {
 	VideosPurgedAt                *time.Time `json:"videos_purged_at"`
 	OfferedAt                     *time.Time `json:"offered_at"`
 	RefundedYen                   int32      `json:"refunded_yen"`
+	RetentionAnchorAt             *time.Time `json:"retention_anchor_at"`
+	VideoRetentionUntil           *time.Time `json:"video_retention_until"`
+	CoachMaterialRetentionUntil   *time.Time `json:"coach_material_retention_until"`
+	RetentionPolicy               string     `json:"retention_policy"`
+	RetentionSelectionDeadline    *time.Time `json:"retention_selection_deadline"`
+	VideoDeletionRequestedAt      *time.Time `json:"video_deletion_requested_at"`
+	VideoDeletionRequestedBy      *uuid.UUID `json:"video_deletion_requested_by"`
+	RetentionAccessClosed         bool       `json:"retention_access_closed"`
+	RetentionWasHeld              bool       `json:"retention_was_held"`
 	TextRetentionPolicy           string     `json:"text_retention_policy"`
 	TextLegacyDeleteAt            *time.Time `json:"text_legacy_delete_at"`
 	TextRetentionAthleteConsentAt *time.Time `json:"text_retention_athlete_consent_at"`
@@ -587,6 +605,15 @@ type CoachingContract struct {
 	AbsenceFrom                    *time.Time  `json:"absence_from"`
 	AbsenceReturnOn                *time.Time  `json:"absence_return_on"`
 	AbsenceDays                    int32       `json:"absence_days"`
+	RetentionAnchorAt              *time.Time  `json:"retention_anchor_at"`
+	VideoRetentionUntil            *time.Time  `json:"video_retention_until"`
+	CoachMaterialRetentionUntil    *time.Time  `json:"coach_material_retention_until"`
+	RetentionPolicy                string      `json:"retention_policy"`
+	RetentionSelectionDeadline     *time.Time  `json:"retention_selection_deadline"`
+	VideoDeletionRequestedAt       *time.Time  `json:"video_deletion_requested_at"`
+	VideoDeletionRequestedBy       *uuid.UUID  `json:"video_deletion_requested_by"`
+	RetentionAccessClosed          bool        `json:"retention_access_closed"`
+	RetentionWasHeld               bool        `json:"retention_was_held"`
 	TextRetentionPolicy            string      `json:"text_retention_policy"`
 	TextLegacyDeleteAt             *time.Time  `json:"text_legacy_delete_at"`
 	TextRetentionAthleteConsentAt  *time.Time  `json:"text_retention_athlete_consent_at"`
@@ -1794,6 +1821,27 @@ type Report struct {
 	ByGuardian bool      `json:"by_guardian"`
 }
 
+type RetentionNotice struct {
+	ID             uuid.UUID  `json:"id"`
+	RootType       string     `json:"root_type"`
+	RootID         uuid.UUID  `json:"root_id"`
+	ReviewID       *uuid.UUID `json:"review_id"`
+	ContractID     *uuid.UUID `json:"contract_id"`
+	ConsultationID *uuid.UUID `json:"consultation_id"`
+	Stage          string     `json:"stage"`
+	DueAt          time.Time  `json:"due_at"`
+	Channel        string     `json:"channel"`
+	RecipientRole  string     `json:"recipient_role"`
+	RecipientID    uuid.UUID  `json:"recipient_id"`
+	Material       string     `json:"material"`
+	State          string     `json:"state"`
+	Attempts       int32      `json:"attempts"`
+	NextAttemptAt  time.Time  `json:"next_attempt_at"`
+	ClaimedAt      *time.Time `json:"claimed_at"`
+	SentAt         *time.Time `json:"sent_at"`
+	QueuedAt       time.Time  `json:"queued_at"`
+}
+
 type ReviewFeedback struct {
 	ID        uuid.UUID `json:"id"`
 	RequestID uuid.UUID `json:"request_id"`
@@ -1900,6 +1948,15 @@ type ReviewRequest struct {
 	OfferItems                    []string   `json:"offer_items"`
 	FocusNote                     *string    `json:"focus_note"`
 	SubjectDescription            *string    `json:"subject_description"`
+	RetentionAnchorAt             *time.Time `json:"retention_anchor_at"`
+	VideoRetentionUntil           *time.Time `json:"video_retention_until"`
+	CoachMaterialRetentionUntil   *time.Time `json:"coach_material_retention_until"`
+	RetentionPolicy               string     `json:"retention_policy"`
+	RetentionSelectionDeadline    *time.Time `json:"retention_selection_deadline"`
+	VideoDeletionRequestedAt      *time.Time `json:"video_deletion_requested_at"`
+	VideoDeletionRequestedBy      *uuid.UUID `json:"video_deletion_requested_by"`
+	RetentionAccessClosed         bool       `json:"retention_access_closed"`
+	RetentionWasHeld              bool       `json:"retention_was_held"`
 	TextRetentionPolicy           string     `json:"text_retention_policy"`
 	TextLegacyDeleteAt            *time.Time `json:"text_legacy_delete_at"`
 	TextRetentionAthleteConsentAt *time.Time `json:"text_retention_athlete_consent_at"`
@@ -2122,4 +2179,133 @@ type SupportFaultDetermination struct {
 	ReviewedAt     *time.Time `json:"reviewed_at"`
 	ID             uuid.UUID  `json:"id"`
 	ContractEndOn  *time.Time `json:"contract_end_on"`
+}
+
+type VideoAssetDeletion struct {
+	RootType          string     `json:"root_type"`
+	RootID            uuid.UUID  `json:"root_id"`
+	ReviewID          *uuid.UUID `json:"review_id"`
+	ContractID        *uuid.UUID `json:"contract_id"`
+	ConsultationID    *uuid.UUID `json:"consultation_id"`
+	AssetID           string     `json:"asset_id"`
+	OwnerRole         string     `json:"owner_role"`
+	State             string     `json:"state"`
+	RequestedAt       *time.Time `json:"requested_at"`
+	CompletedAt       *time.Time `json:"completed_at"`
+	FailureCount      int32      `json:"failure_count"`
+	ForceSharedDelete bool       `json:"force_shared_delete"`
+}
+
+type VideoDeletionEvidence struct {
+	ID          uuid.UUID  `json:"id"`
+	RootType    string     `json:"root_type"`
+	RootID      uuid.UUID  `json:"root_id"`
+	AssetID     string     `json:"asset_id"`
+	OwnerRole   string     `json:"owner_role"`
+	RequestedBy *uuid.UUID `json:"requested_by"`
+	RequestedAt time.Time  `json:"requested_at"`
+	CompletedAt *time.Time `json:"completed_at"`
+	Outcome     string     `json:"outcome"`
+	CreatedAt   time.Time  `json:"created_at"`
+}
+
+type VideoDownloadAudit struct {
+	ID          uuid.UUID  `json:"id"`
+	UserID      uuid.UUID  `json:"user_id"`
+	RootType    string     `json:"root_type"`
+	RootID      uuid.UUID  `json:"root_id"`
+	AssetID     *string    `json:"asset_id"`
+	StartedAt   time.Time  `json:"started_at"`
+	CompletedAt *time.Time `json:"completed_at"`
+	Succeeded   *bool      `json:"succeeded"`
+}
+
+type VideoRetentionAnchor struct {
+	RootType         string          `json:"root_type"`
+	ID               uuid.UUID       `json:"id"`
+	Status           string          `json:"status"`
+	CreatedAt        time.Time       `json:"created_at"`
+	RequesterID      uuid.UUID       `json:"requester_id"`
+	CoachID          *uuid.UUID      `json:"coach_id"`
+	LockID           uuid.UUID       `json:"lock_id"`
+	ParentContractID *uuid.UUID      `json:"parent_contract_id"`
+	Purged           interface{}     `json:"purged"`
+	Hidden           bool            `json:"hidden"`
+	Terminal         *bool           `json:"terminal"`
+	AnchorAt         interface{}     `json:"anchor_at"`
+	OldAnchorAt      interface{}     `json:"old_anchor_at"`
+	OldWindow        pgtype.Interval `json:"old_window"`
+	ClarificationDue interface{}     `json:"clarification_due"`
+	BuyerID          *uuid.UUID      `json:"buyer_id"`
+	Minor            bool            `json:"minor"`
+}
+
+type VideoRetentionAsset struct {
+	RootType  string    `json:"root_type"`
+	RootID    uuid.UUID `json:"root_id"`
+	AssetID   *string   `json:"asset_id"`
+	OwnerRole string    `json:"owner_role"`
+	AssetKey  string    `json:"asset_key"`
+	Shared    bool      `json:"shared"`
+}
+
+type VideoRetentionConsent struct {
+	ID                uuid.UUID  `json:"id"`
+	RootType          string     `json:"root_type"`
+	RootID            uuid.UUID  `json:"root_id"`
+	UserID            uuid.UUID  `json:"user_id"`
+	Version           string     `json:"version"`
+	SelectedDays      int16      `json:"selected_days"`
+	ConsentedAt       time.Time  `json:"consented_at"`
+	SelectionDeadline time.Time  `json:"selection_deadline"`
+	RevokedAt         *time.Time `json:"revoked_at"`
+}
+
+type VideoRetentionDocumentRefusal struct {
+	UserID    uuid.UUID `json:"user_id"`
+	Version   string    `json:"version"`
+	RefusedAt time.Time `json:"refused_at"`
+}
+
+type VideoRetentionHold struct {
+	RootType string    `json:"root_type"`
+	ID       uuid.UUID `json:"id"`
+	Held     *bool     `json:"held"`
+}
+
+type VideoRetentionMigration struct {
+	Singleton bool      `json:"singleton"`
+	AppliedAt time.Time `json:"applied_at"`
+}
+
+type VideoRetentionRoot struct {
+	RootType                    string          `json:"root_type"`
+	ID                          uuid.UUID       `json:"id"`
+	Status                      string          `json:"status"`
+	CreatedAt                   time.Time       `json:"created_at"`
+	RequesterID                 uuid.UUID       `json:"requester_id"`
+	CoachID                     *uuid.UUID      `json:"coach_id"`
+	LockID                      uuid.UUID       `json:"lock_id"`
+	ParentContractID            *uuid.UUID      `json:"parent_contract_id"`
+	Purged                      interface{}     `json:"purged"`
+	Hidden                      bool            `json:"hidden"`
+	BuyerID                     *uuid.UUID      `json:"buyer_id"`
+	Minor                       bool            `json:"minor"`
+	ClarificationDue            interface{}     `json:"clarification_due"`
+	Terminal                    *bool           `json:"terminal"`
+	CandidateAnchor             interface{}     `json:"candidate_anchor"`
+	OldAnchorAt                 interface{}     `json:"old_anchor_at"`
+	OldWindow                   pgtype.Interval `json:"old_window"`
+	RetentionAnchorAt           *time.Time      `json:"retention_anchor_at"`
+	VideoRetentionUntil         *time.Time      `json:"video_retention_until"`
+	CoachMaterialRetentionUntil *time.Time      `json:"coach_material_retention_until"`
+	RetentionPolicy             string          `json:"retention_policy"`
+	RetentionSelectionDeadline  *time.Time      `json:"retention_selection_deadline"`
+	VideoDeletionRequestedAt    *time.Time      `json:"video_deletion_requested_at"`
+	RetentionAccessClosed       bool            `json:"retention_access_closed"`
+	RetentionWasHeld            bool            `json:"retention_was_held"`
+	PlayerDue                   interface{}     `json:"player_due"`
+	CoachDue                    interface{}     `json:"coach_due"`
+	Held                        *bool           `json:"held"`
+	ConsultationOpen            *bool           `json:"consultation_open"`
 }

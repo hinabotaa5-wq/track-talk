@@ -64,21 +64,27 @@ const (
 )
 
 var contactUnguardedWriteRoutes = map[string]string{
-	"POST /internal/auth/before-user-created":                           noGuardInternal,
-	"POST /internal/coaching/tick":                                      noGuardInternal,
-	"POST /internal/daily-usage-summary":                                noGuardInternal,
-	"POST /internal/monthly-reminder":                                   noGuardInternal,
-	"POST /internal/security/check":                                     noGuardInternal,
-	"POST /internal/storage/cleanup":                                    noGuardInternal,
-	"POST /webhooks/stripe":                                             noGuardInternal,
-	"POST /webhooks/stripe/connect":                                     noGuardInternal,
-	"POST /v1/auth/signup":                                              noGuardAccount,
-	"POST /v1/age-assessments":                                          noGuardAccount,
-	"PATCH /v1/me":                                                      noGuardAccount,
-	"DELETE /v1/me":                                                     noGuardAccount,
-	"PUT /v1/me/birth-month":                                            noGuardAccount,
-	"POST /v1/me/coach-email-code":                                      noGuardAccount,
-	"POST /v1/me/coach-email-code/verify":                               noGuardAccount,
+	"POST /internal/auth/before-user-created":  noGuardInternal,
+	"POST /internal/coaching/tick":             noGuardInternal,
+	"POST /internal/daily-usage-summary":       noGuardInternal,
+	"POST /internal/monthly-reminder":          noGuardInternal,
+	"POST /internal/security/check":            noGuardInternal,
+	"POST /internal/storage/retention-notices": noGuardInternal,
+	"POST /internal/storage/cleanup":           noGuardInternal,
+	"POST /webhooks/stripe":                    noGuardInternal,
+	"POST /webhooks/stripe/connect":            noGuardInternal,
+	"POST /v1/auth/signup":                     noGuardAccount,
+	"POST /v1/age-assessments":                 noGuardAccount,
+	"PATCH /v1/me":                             noGuardAccount,
+	"DELETE /v1/me":                            noGuardAccount,
+	"PUT /v1/me/birth-month":                   noGuardAccount,
+	"POST /v1/me/coach-email-code":             noGuardAccount,
+	"POST /v1/me/coach-email-code/verify":      noGuardAccount,
+	// 動画保持の操作は文面版・日数・同意の真偽と対象 ID のみを受け付ける。
+	"POST /v1/me/consents/documents/refuse":                             noGuardAccount,
+	"PUT /v1/me/video-retention/{kind}/{id}/selection":                  noGuardOperation,
+	"DELETE /v1/me/video-retention/{kind}/{id}/videos":                  noGuardOperation,
+	"PUT /v1/coach/me/video-retention-consent":                          noGuardOperation,
 	"POST /v1/me/consents/documents":                                    noGuardAccount,
 	"POST /v1/me/consents/residence":                                    noGuardAccount,
 	"POST /v1/me/consents/residence/start":                              noGuardAccount,
@@ -238,7 +244,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 28 || len(got) != 150 {
+	if len(contactGuardedRoutes) != 28 || len(got) != 155 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }

@@ -96,8 +96,8 @@ func TestCoachingChatReadOnlyHistoryAndExportAfterEnd(t *testing.T) {
 		t.Fatalf("held %d", len(got))
 	}
 	hold(false)
-	if got := listMessages(t, h, tu, id); len(got) != 0 {
-		t.Fatalf("released %d", len(got))
+	if got := listMessages(t, h, tc, id); len(got) != 0 {
+		t.Fatalf("released coach %d", len(got))
 	}
 
 	// 通報の対応中は保全して、見られるままにする。

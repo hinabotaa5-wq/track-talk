@@ -1,4 +1,5 @@
 "use client";
+import { VideoRetentionPanel } from "@/components/video-retention";
 import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { L } from "@/lib/i18n";
 
@@ -335,6 +336,22 @@ function ReviewRequestView() {
       {request.info_request ? <ReviewInfoHistory info={request.info_request} viewer="requester" body={coachText(request.info_request.body, request.info_request_ja, { mine: false, state: request.info_request_ja_translation_state })} /> : null}
       {request.status === "needs_info" ? <ResubmitForm request={request} token={token} onChange={setRequest} /> : null}
 
+      <VideoRetentionPanel kind="review" id={request.id} token={token}
+        revision={request.response && !request.response.hidden ? request.response.clarify_requested_at ?? request.status : request.status}
+        onChange={(hiding) => {
+          if (!hiding) {
+            setPolls((value) => value + 1);
+            return;
+          }
+          setRequest((current) => current ? {
+            ...current, video_url: null, thumbnail_url: null,
+            premium_groups: current.premium_groups?.map((group) => ({
+              ...group, videos: group.videos.map((video) => ({ ...video, video_url: null, thumbnail_url: null })),
+            })),
+            response: current.response ? { ...current.response, demo_video_url: null } : current.response,
+          } : current);
+        }}
+      />
       <section aria-label={L("依頼内容")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
         <h2 className="text-sm font-semibold text-slate-300">{L("依頼内容")}</h2>
         {/* プレミアム（本体 #1053）は、動画を枠ごとにまとめ、動画ごとの入力を併記する。相談内容の自由記述はない。 */}

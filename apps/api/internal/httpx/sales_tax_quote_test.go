@@ -13,7 +13,7 @@ import (
 
 // sales tax 計算の購入経路接続（US配線 A07）の受け入れテスト。
 // 確認画面用 P/C/T/A 見積り、判定済み州のみ販売計算を通すこと、
-// 未確定6州（WA・WV・CT・PA・AK・CO）それぞれ購入不可であることを確認する。
+// 未確定4州（WA・CT・AK・CO）それぞれ購入不可で、PA・WV は閾値未満で購入可であることを確認する。
 
 type usTaxQuoteView struct {
 	Currency       string `json:"currency"`
@@ -85,6 +85,13 @@ func TestUSTaxQuoteDeterminedStatesAndCoupon(t *testing.T) {
 			t.Fatalf("%s quote %d %+v %s", state, code, q, body)
 		}
 	}
+	// PA・WV は閾値未満で販売可、税額0。
+	for _, state := range []string{"PA", "WV"} {
+		code, q, body = postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", state, false))
+		if code != http.StatusOK || q.TaxCents != 0 || q.TotalCents != 5000 || !q.Purchasable {
+			t.Fatalf("%s quote %d %+v %s", state, code, q, body)
+		}
+	}
 	// USD クーポン併用: C は本人の USD 残高からサーバが決め、課税基礎は P-C。
 	// 見積りでは残高を動かさない。
 	couponID := "a07-us-coupon-" + uuid.NewString()
@@ -138,6 +145,8 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 	execSQLArgs(t, `INSERT INTO coach_base_prices (coach_id, plan, currency, amount_minor)
 		VALUES ($1,'standard','USD',5000)
 		ON CONFLICT (coach_id, plan) DO UPDATE SET currency='USD', amount_minor=5000`, coach)
+	var requesterIDs []uuid.UUID
+
 	const taxHold = "sales_tax_state_suspended"
 	const healthHold = "health_data_state_suspended"
 	for _, tc := range []struct {
@@ -148,14 +157,14 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 		{"CO", []string{taxHold}},
 		{"CT", []string{taxHold, healthHold}},
 		{"NV", []string{healthHold}},
-		{"PA", []string{taxHold}},
 		{"WA", []string{taxHold, healthHold}},
-		{"WV", []string{taxHold}},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
-			// 各州を独立した利用者で確かめ、書き込み回数制限を共有しない。
+			// 書き込みの回数制限（1人30回/分）に当たらないよう、州ごとに別の利用者で確認する。
 			uid, tu := demoRequester(t, h, admin)
+			requesterIDs = append(requesterIDs, uid)
 			seedUSConsents(t, uid)
+
 			// 請求先州だけが停止している場合も拒否する。
 			setTestResidence(t, uid, "US", "CA")
 			setTestAdultAssessment(t, uid, "CA")
@@ -192,8 +201,10 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 			}
 		})
 	}
-	if len(f.sessions) != 0 {
-		t.Fatalf("suspended states created %d checkout sessions", len(f.sessions))
+	var requests int
+	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id = ANY($1)`, []any{requesterIDs}, &requests)
+	if requests != 0 || len(f.sessions) != 0 {
+		t.Fatalf("suspended states created requests=%d sessions=%d", requests, len(f.sessions))
 	}
 }
 

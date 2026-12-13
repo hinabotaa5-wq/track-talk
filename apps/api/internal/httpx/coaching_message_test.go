@@ -134,8 +134,11 @@ func TestCoachingMessages(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, path, tu, map[string]any{"body": "ありがとうございました"}); rec.Code != http.StatusConflict {
 		t.Fatalf("send after end %d", rec.Code)
 	}
-	if got := listMessages(t, h, tu, id); len(got) != 2 || got[0].VideoURL != nil || got[1].VideoURL != nil || len(got[1].Menu) == 0 {
-		t.Fatalf("text and menu history after end %+v", got)
+	if got := listMessages(t, h, tu, id); len(got) != 3 {
+		t.Fatalf("athlete read after end %d", len(got))
+	}
+	if got := listMessages(t, h, tc, id); len(got) != 2 || got[0].VideoURL != nil || got[1].VideoURL != nil || len(got[1].Menu) == 0 {
+		t.Fatalf("coach text and menu history after end %+v", got)
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/rating", tc, map[string]any{"stars": 5}); rec.Code != http.StatusForbidden {
 		t.Fatalf("coach rate %d", rec.Code)

@@ -376,7 +376,19 @@ func (s *Server) adminReviewSupportFault(w http.ResponseWriter, r *http.Request)
 		Error(w, http.StatusBadRequest, "validation_error", "再審査の理由を2000字以内で書いてください")
 		return
 	}
-	d, err := s.q.ReviewFaultDetermination(r.Context(), db.ReviewFaultDeterminationParams{ContractID: &id, Decision: &req.Decision, Reason: &req.Reason, ReviewedBy: &admin.ID})
+	ctx := r.Context()
+	var d db.SupportFaultDetermination
+	err := s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		if err := q.LockConsultationRoot(ctx, id); err != nil {
+			return err
+		}
+		var err error
+		d, err = q.ReviewFaultDetermination(ctx, db.ReviewFaultDeterminationParams{ContractID: &id, Decision: &req.Decision, Reason: &req.Reason, ReviewedBy: &admin.ID})
+		if err != nil {
+			return err
+		}
+		return s.releaseRetentionHold(ctx, tx, id)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusConflict, "conflict", "再審査できる異議申立てがありません")
 		return
@@ -484,7 +496,16 @@ func (s *Server) objectSupportFault(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	d, err := s.q.ObjectFaultDetermination(r.Context(), db.ObjectFaultDeterminationParams{ContractID: &id, Objection: &req.Objection})
+	ctx := r.Context()
+	var d db.SupportFaultDetermination
+	err = s.tx(ctx, func(q *db.Queries) error {
+		if err := q.LockConsultationRoot(ctx, id); err != nil {
+			return err
+		}
+		var err error
+		d, err = q.ObjectFaultDetermination(ctx, db.ObjectFaultDeterminationParams{ContractID: &id, Objection: &req.Objection})
+		return err
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusConflict, "conflict", "異議申立てはできません（1回まで・精算の確定前のコーチ都合の判定のみ）")
 		return

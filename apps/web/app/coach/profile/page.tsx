@@ -1,4 +1,5 @@
 "use client";
+import { CoachVideoRetentionConsent } from "@/components/video-retention";
 import { L } from "@/lib/i18n";
 
 import { useAuth } from "@/components/auth-provider";
@@ -139,6 +140,7 @@ export default function CoachProfilePage() {
 
   return (
     <CoachSubpageShell title={L("プロフィール")}>
+      {coach?.status === "approved" ? <CoachVideoRetentionConsent token={token} /> : null}
       {coach ? (
         <>
           <CoachPhotoForm

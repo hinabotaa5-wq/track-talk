@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
@@ -24,7 +25,11 @@ func retentionCloud(t *testing.T) (*config.Config, func() []string) {
 			mu.Lock()
 			deleted = append(deleted, r.URL.Query()["public_ids[]"]...)
 			mu.Unlock()
-			_, _ = w.Write([]byte(`{"deleted":{}}`))
+			result := map[string]string{}
+			for _, id := range r.URL.Query()["public_ids[]"] {
+				result[id] = "deleted"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"deleted": result})
 			return
 		}
 		if strings.Contains(r.URL.Path, "/resources/video/authenticated/track-talk-coaching/") {
@@ -78,11 +83,15 @@ type cleanupView struct {
 	} `json:"videos"`
 }
 
-// 動画添削はスレッドの終わりから7日、サポートプランは契約の終わりから30日で動画ファイルを消す。
+// 動画添削も契約も、やりとり終了から30日の保持期限で処理する。
 // 通報・紛争の対応中（未対応の通報、運営の保全ホールド）と、進んでいる追加相談があるものは消さない。文章・メニューは残す。
 func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 	_, deleted := retentionCloud(t)
-	h := setupConfig(t, func(c *config.Config) { c.StorageCleanupSecret = "storage-secret" })
+	now := time.Now()
+	h := setupConfig(t, func(c *config.Config) {
+		c.StorageCleanupSecret = "storage-secret"
+		c.Clock = func() time.Time { return now }
+	})
 	tadmin := adminToken(t, h)
 
 	requesterID, coachID := uuid.New(), uuid.New()
@@ -93,28 +102,28 @@ func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 	execSQLArgs(t, `INSERT INTO profiles(id) VALUES ($1)`, coachID)
 
 	// 動画添削。確認を頼めるのは返却から7日なので、頼まれなかったときは返却から7日でスレッドが終わる。
-	returned15 := seedReview(t, requesterID, coachID, "returned", "15 days", "", "15 days")      // 終わって8日 → 消す
-	returned13 := seedReview(t, requesterID, coachID, "returned", "13 days", "", "13 days")      // 終わって6日 → 残す
-	clarified8 := seedReview(t, requesterID, coachID, "returned", "20 days", "8 days", "8 days") // 確認の往復から8日 → 消す
-	clarified6 := seedReview(t, requesterID, coachID, "returned", "20 days", "6 days", "6 days") // 確認の往復から6日 → 残す
-	expired8 := seedReview(t, requesterID, coachID, "expired", "", "", "8 days")                 // 返却されずに終わって8日 → 消す
-	expired6 := seedReview(t, requesterID, coachID, "expired", "", "", "6 days")                 // 6日 → 残す
+	returned15 := seedReview(t, requesterID, coachID, "returned", "38 days", "", "38 days")
+	returned13 := seedReview(t, requesterID, coachID, "returned", "36 days", "", "36 days")
+	clarified8 := seedReview(t, requesterID, coachID, "returned", "50 days", "38 days", "38 days")
+	clarified6 := seedReview(t, requesterID, coachID, "returned", "50 days", "36 days", "36 days")
+	expired8 := seedReview(t, requesterID, coachID, "expired", "", "", "31 days")
+	expired6 := seedReview(t, requesterID, coachID, "expired", "", "", "29 days")
 	noMedia := seedReview(t, requesterID, coachID, "expired", "", "", "30 days")
 	execSQLArgs(t, `UPDATE review_requests SET video_public_id=NULL WHERE id=$1`, noMedia.id)
-	reported := seedReview(t, requesterID, coachID, "returned", "30 days", "", "30 days") // 通報の対応中 → 残す
+	reported := seedReview(t, requesterID, coachID, "returned", "50 days", "", "50 days")
 	execSQLArgs(t, `INSERT INTO reports (id, reporter_id, target_type, target_id, reason, detail) VALUES (gen_random_uuid(), $1, 'review_response', $2, 'other', '')`, requesterID, reported.id)
-	held := seedReview(t, requesterID, coachID, "returned", "30 days", "", "30 days") // 運営の保全ホールド → 残す
+	held := seedReview(t, requesterID, coachID, "returned", "50 days", "", "50 days")
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/retention-hold", tadmin, map[string]any{"target": "review", "id": held.id, "hold": true}); rec.Code != http.StatusOK {
 		t.Fatalf("hold %d %s", rec.Code, rec.Body.String())
 	}
-	consulting := seedReview(t, requesterID, coachID, "returned", "30 days", "", "30 days") // 追加相談の回答待ち → 残す
+	consulting := seedReview(t, requesterID, coachID, "returned", "50 days", "", "50 days")
 	execSQLArgs(t, `INSERT INTO coaching_consultations (id, review_request_id, requester_id, coach_id, request_key, minor, funding, price_yen, share_percent, question, status, payment_state, paid_at, respond_by, answer_by, payment_intent_id)
 		VALUES (gen_random_uuid(), $1, $2, $3, gen_random_uuid(), false, 'cash', 600, 70, '質問', 'in_review', 'paid', now(), now() + interval '1 day', now() + interval '1 day', 'pi_'||gen_random_uuid())`, consulting.id, requesterID, coachID)
-	// 添削のあとの追加相談（回答して8日）。相談の質問と回答の動画も消す。
+	// 添削のあとの追加相談（回答して38日）。相談の質問と回答の動画も消す。
 	answered := seedReview(t, requesterID, coachID, "returned", "13 days", "", "13 days")
 	consultQ, consultA, consultID := coachingVideoID(), coachingVideoID(), uuid.NewString()
 	execSQLArgs(t, `INSERT INTO coaching_consultations (id, review_request_id, requester_id, coach_id, request_key, minor, funding, price_yen, share_percent, question, status, payment_state, paid_at, answered_at, closed_at, answer, video_public_id, answer_video_public_id, payment_intent_id)
-		VALUES ($1, $2, $3, $4, gen_random_uuid(), false, 'cash', 600, 70, '質問', 'answered', 'paid', now() - interval '9 days', now() - interval '8 days', now() - interval '8 days', '回答', $5, $6, 'pi_'||gen_random_uuid())`,
+		VALUES ($1, $2, $3, $4, gen_random_uuid(), false, 'cash', 600, 70, '質問', 'answered', 'paid', now() - interval '39 days', now() - interval '38 days', now() - interval '38 days', '回答', $5, $6, 'pi_'||gen_random_uuid())`,
 		consultID, answered.id, requesterID, coachID, consultQ, consultA)
 
 	// サポートプラン。やりとり欄の動画を送ってから、終わりを動かす。
@@ -192,17 +201,21 @@ func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 		t.Fatalf("reported contract %d", len(msgs))
 	}
 
-	// 翌日は同じものを消し直さない。保全ホールドを外したものは、次の回で消す。
+	// 再試行で動画を消し直さない。保全の解除後は7日の猶予を設ける。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/retention-hold", tadmin, map[string]any{"target": "review", "id": held.id, "hold": false}); rec.Code != http.StatusOK {
 		t.Fatalf("release %d", rec.Code)
 	}
 	rec = cleanupRequest(h, "storage-secret")
 	out = cleanupView{}
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if rec.Code != http.StatusOK || out.Videos.Reviews != 1 || out.Videos.Contracts != 0 || out.Videos.Consultations != 0 {
+	if rec.Code != http.StatusOK || out.Videos.Reviews != 0 || out.Videos.Contracts != 0 || out.Videos.Consultations != 0 {
 		t.Fatalf("second cleanup %d %s", rec.Code, rec.Body.String())
 	}
-	if !slices.Contains(deleted(), held.video) {
-		t.Fatal("released review not deleted")
+	if slices.Contains(deleted(), held.video) {
+		t.Fatal("released review deleted during seven-day grace")
+	}
+	now = now.Add(8 * 24 * time.Hour)
+	if rec := cleanupRequest(h, "storage-secret"); rec.Code != http.StatusOK || !slices.Contains(deleted(), held.video) {
+		t.Fatalf("released review kept after grace: %d %s", rec.Code, rec.Body)
 	}
 }

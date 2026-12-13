@@ -10,7 +10,14 @@ import json, os, secrets, subprocess
 
 project = os.environ['PROJECT_ID']
 region = 'asia-northeast1'
-job = 'track-talk-storage-cleanup'
+mode = os.environ.get('TRACKTALK_STORAGE_JOB', 'cleanup')
+jobs = {
+    'cleanup': ('track-talk-storage-cleanup', '/internal/storage/cleanup', '0 4 * * *'),
+    'retention-notices': ('track-talk-retention-notices', '/internal/storage/retention-notices', '0 3 * * *'),
+}
+if mode not in jobs:
+    raise SystemExit('TRACKTALK_STORAGE_JOB must be cleanup or retention-notices')
+job, path, schedule = jobs[mode]
 def run(*args):
     return subprocess.run(['gcloud', *args], check=True, text=True, stdout=subprocess.PIPE).stdout
 
@@ -25,8 +32,8 @@ existing = subprocess.run(['gcloud', 'scheduler', 'jobs', 'describe', job, '--pr
 action = 'update' if existing else 'create'
 headers_flag = '--update-headers' if existing else '--headers'
 run('scheduler', 'jobs', action, 'http', job, '--project', project, '--location', region,
-    '--schedule', '0 4 * * *', '--time-zone', 'Asia/Tokyo',
-    '--uri', service['status']['url']+'/internal/storage/cleanup', '--http-method', 'POST',
+    '--schedule', schedule, '--time-zone', 'Asia/Tokyo',
+    '--uri', service['status']['url']+path, '--http-method', 'POST',
     headers_flag, 'X-Storage-Cleanup-Secret='+secret, '--attempt-deadline', '180s', '--quiet')
-print('日本時間の毎日4時に保存期限の処理を実行する設定が完了しました。')
+print(f'{job}: {schedule} (Asia/Tokyo)')
 PY

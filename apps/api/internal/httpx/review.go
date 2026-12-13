@@ -103,7 +103,7 @@ func (s *Server) reviewRequestJSON(rr db.ReviewRequest) map[string]any {
 		"thumbnail_url":       reviewVideoURL(rr, s.cloud.CoachingThumbnailURL),
 		"info_request":        infoRequestJSON(rr),
 		"withdrawal":          withdrawalJSON(rr),
-		// スレッドの終わりから7日を過ぎて、動画ファイル（依頼の動画とコーチの見本動画）を消したか（本体 #506）。
+		// 依頼の動画と見本動画の削除が完了したか（本体 #1763）。
 		"videos_purged": rr.VideosPurgedAt != nil,
 		// 海外コーチとのやり取りの訳（本体 #916）。詳細の応答でだけ withReviewTranslations が入れ、それ以外は null。
 		"question_en":     nil,

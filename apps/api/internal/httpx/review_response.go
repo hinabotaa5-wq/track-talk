@@ -204,6 +204,11 @@ func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 訳は、回答（offer_items・sections）と premium_groups を足した最後に付ける（本体 #916・#1565）。
+	if err := s.filterReviewPlayback(r.Context(), out, rr.ID, "coach"); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	s.withReviewTranslations(r.Context(), out, rr)
 	delete(out, "rating")
 	// 引き受けた時に書き留めた取引条件。引き受ける前の版のコードで受けた依頼には無い。
@@ -454,6 +459,11 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	resp["offer_items"] = responseItemsJSON(responseItems)
 	out["response"] = resp
 	s.withReviewTranslations(r.Context(), out, rr)
+	if err := s.filterReviewPlayback(r.Context(), out, rr.ID, "coach"); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	JSON(w, http.StatusOK, out)
 }
 
@@ -546,6 +556,11 @@ func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr
 		return
 	}
 	// 訳は、回答（offer_items・sections）と premium_groups を足した最後に付ける（本体 #916・#1565）。
+	if err := s.filterReviewPlayback(r.Context(), out, rr.ID, "player"); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	s.withReviewTranslations(r.Context(), out, rr)
 	coach, err := s.reviewCoachJSON(r.Context(), out, rr)
 	if err != nil {

@@ -19,7 +19,8 @@ import (
 )
 
 // パーソナル指導のやりとり欄。申し込んだ人とコーチが読み書きし、18歳未満のときは保護者がリンクから読む（送信はできない）。
-// 期間中は読み書きでき、終了後は対象の文章とメニューを選手・コーチの履歴に表示する。
+// 送信は契約中だけ。終了後は、対象の文章とメニューを選手・コーチの履歴に表示し、選手は動画の保持期限まで読み取れる（本体 #1763・#1765）。
+// 期間中、選手とコーチは文章とメニューを書き出せる。
 // 通報・紛争の対応中（未対応の通報、異議の申立ての再審査待ち、運営の保全ホールド）は閉じずに保全する。
 // リアルタイムにはせず、送ったら相手に Web Push で知らせる。
 // 文章とメニューは、利用者からもコーチからも連絡先らしい文字を止める。止めた文章は保存せず、回数だけ数える。
@@ -174,7 +175,7 @@ func chatEnded(ct db.CoachingContract, now time.Time) bool {
 	return false
 }
 
-// withoutPurgedVideo は、契約の終わりから30日を過ぎて動画ファイルを消した後（保全で読める場合）に、動画の URL を外す。
+// withoutPurgedVideo は、表示できない動画の再生URLとサムネイルURLを外す。
 func withoutPurgedVideo(m map[string]any, purged bool) map[string]any {
 	if purged {
 		if _, ok := m["video_url"]; ok {
@@ -188,7 +189,7 @@ func withoutPurgedVideo(m map[string]any, purged bool) map[string]any {
 
 // messagesVisible は、やりとり欄を読める状態か。止めている間も、それまでのものは読める。
 // 終わったら閉じる。通報・紛争の対応中は閉じない（保全）。
-func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, now time.Time) (bool, error) {
+func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, role string, now time.Time) (bool, error) {
 	switch ct.Status {
 	case "active", "suspended", "ended", "refunded":
 	default:
@@ -197,12 +198,26 @@ func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, no
 	if !chatEnded(ct, now) {
 		return true, nil
 	}
-	return s.q.ContractRetentionHeld(ctx, ct.ID)
+	root, err := getRetentionRoot(ctx, s.pool, "contract", ct.ID)
+	if err != nil {
+		return false, err
+	}
+	if root.Held {
+		return true, nil
+	}
+	if role != "requester" || root.AccessClosed || ct.MessagesPurgedAt != nil {
+		return false, nil
+	}
+	deadline := latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach"))
+	if deadline == nil && ct.EndsAt != nil {
+		deadline = retentionAfter(*ct.EndsAt, retentionDefaultDays*retentionDay)
+	}
+	return deadline != nil && !now.After(*deadline), nil
 }
 
 func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, ct db.CoachingContract, viewer uuid.UUID, viewerRole string) {
-	now := time.Now()
-	visible, err := s.messagesVisible(r.Context(), ct, now)
+	now := s.retentionNow()
+	visible, err := s.messagesVisible(r.Context(), ct, viewerRole, now)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -225,6 +240,11 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 		MapDBError(w, err)
 		return
 	}
+	root, blocked, err := s.retentionPlayback(r.Context(), "contract", ct.ID, viewerRole)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	out := make([]map[string]any, 0, len(msgs))
 	visibleMessages := make([]db.CoachingMessage, 0, len(msgs))
 	for _, m := range msgs {
@@ -235,7 +255,7 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 			m.VideoPublicID = nil
 		}
 		visibleMessages = append(visibleMessages, m)
-		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), ct.VideosPurgedAt != nil))
+		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), historyOnly || blocked[m.ID.String()]))
 	}
 	s.withCoachingMessageTranslations(r.Context(), ct, visibleMessages, out)
 	canExport, err := s.coachingTextExportAllowed(r.Context(), ct, viewerRole)
@@ -243,7 +263,14 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 		MapDBError(w, err)
 		return
 	}
-	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": chatClosesAt(ct), "can_export": canExport, "read_only": chatEnded(ct, now)})
+	deadline := chatClosesAt(ct)
+	readOnly := chatEnded(ct, now)
+	if readOnly && viewerRole == "requester" && deadline != nil && !historyOnly {
+		deadline = latestRetentionDate(retentionAfter(*deadline, retentionDefaultDays*retentionDay),
+			latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach")))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": deadline, "can_export": canExport, "read_only": readOnly, "retention_held": root.Held})
 }
 
 func (s *Server) listCoachingMessages(w http.ResponseWriter, r *http.Request) {
@@ -553,7 +580,7 @@ func (s *Server) exportCoachingMessages(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	now := time.Now()
-	visible, err := s.messagesVisible(r.Context(), ct, now)
+	visible, err := s.messagesVisible(r.Context(), ct, role, now)
 	if err == nil && !visible && chatEnded(ct, now) && ct.MessagesPurgedAt == nil {
 		visible, err = s.endedTextVisible(r.Context(), ct.TextRetentionPolicy, ct.EndsAt)
 	}

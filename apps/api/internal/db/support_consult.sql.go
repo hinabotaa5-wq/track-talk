@@ -762,7 +762,7 @@ SET competition_name = pr.competition_name, competition_date = pr.competition_da
     call_count = pr.call_count, call_minutes = pr.call_minutes, fulfillment_version = 1
 FROM support_consult_proposals pr
 WHERE ct.id = $1 AND pr.consult_id = $2
-RETURNING ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, ct.text_retention_policy, ct.text_legacy_delete_at, ct.text_retention_athlete_consent_at, ct.text_retention_coach_consent_at
+RETURNING ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, ct.retention_anchor_at, ct.video_retention_until, ct.coach_material_retention_until, ct.retention_policy, ct.retention_selection_deadline, ct.video_deletion_requested_at, ct.video_deletion_requested_by, ct.retention_access_closed, ct.retention_was_held, ct.text_retention_policy, ct.text_legacy_delete_at, ct.text_retention_athlete_consent_at, ct.text_retention_coach_consent_at
 `
 
 type SnapshotSupportContractFromProposalParams struct {
@@ -836,6 +836,15 @@ func (q *Queries) SnapshotSupportContractFromProposal(ctx context.Context, arg S
 		&i.AbsenceFrom,
 		&i.AbsenceReturnOn,
 		&i.AbsenceDays,
+		&i.RetentionAnchorAt,
+		&i.VideoRetentionUntil,
+		&i.CoachMaterialRetentionUntil,
+		&i.RetentionPolicy,
+		&i.RetentionSelectionDeadline,
+		&i.VideoDeletionRequestedAt,
+		&i.VideoDeletionRequestedBy,
+		&i.RetentionAccessClosed,
+		&i.RetentionWasHeld,
 		&i.TextRetentionPolicy,
 		&i.TextLegacyDeleteAt,
 		&i.TextRetentionAthleteConsentAt,

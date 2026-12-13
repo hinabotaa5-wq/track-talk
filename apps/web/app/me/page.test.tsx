@@ -381,3 +381,12 @@ it("紹介IDをまだ持たない人には、マイページで無料チケッ�
   expect(container.textContent).not.toContain("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に無料チケットがプレゼントされます。");
   expect(container.textContent).not.toContain("紹介IDを使わずに購入すると、あなたの紹介IDが発行されます。");
 });
+
+it("申告居住国を変更するアカウントメニューを表示する", async () => {
+  await renderSignedIn();
+  const menu = container.querySelector('nav[aria-label="アカウント"]');
+  const links = [...menu!.querySelectorAll("a")].map((link) => link.getAttribute("href"));
+  const accountLinks = ["/me/profile", "/me/residence", "/me/email", "/me/password", "/me/security"];
+  expect(links.filter((href) => accountLinks.includes(href ?? ""))).toEqual(accountLinks);
+  expect(menu?.querySelector('[href="/me/residence"]')?.textContent).toBe("居住国の変更");
+});
