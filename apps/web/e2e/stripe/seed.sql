@@ -11,6 +11,12 @@ INSERT INTO coach_profiles (profile_id, tier, events, best_record, achievements,
 VALUES ('22222222-2222-4222-8222-222222222222', 'coach', ARRAY['100m'], '10秒50', 'E2E 用のコーチです。', 10, 'approved', now(), true, true, 'E2E コーチ')
 ON CONFLICT (profile_id) DO UPDATE SET status = 'approved', on_duty = true, payouts_enabled = true;
 
+-- 申込者（auth-stub.mjs の固定ユーザー）は日本居住の既存ユーザーとして扱う。
+-- 購入資格判定（A02）で居住未申告のまま止まらないよう、日本申告を入れておく。
+INSERT INTO profile_residences (user_id, country)
+VALUES ('11111111-1111-4111-8111-111111111111', 'JP')
+ON CONFLICT (user_id) DO NOTHING;
+
 COMMIT;
 
 -- CM-02: a purchase fixture needs an explicitly confirmed price. The legacy
