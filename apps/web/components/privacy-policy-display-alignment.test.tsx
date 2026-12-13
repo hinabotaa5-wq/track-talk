@@ -50,7 +50,7 @@ it("#1515：継続プランの感覚メモ共有文2か所は置かず、前後�
   expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-14" });
 });
 
-it("T12（本体 #1577）：プライバシー本文の収集・集計・委託・海外提供の各項目に選手の識別名はなく、版は privacy-2026-12-13b", () => {
+it("T12（本体 #1577）：プライバシー本文の収集・集計・委託・海外提供の各項目に選手の識別名はなく、版は privacy-2026-12-14", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).toContain("プロフィール: 種目。");
   expect(html).toContain("集計には、アカウントは含めません。");

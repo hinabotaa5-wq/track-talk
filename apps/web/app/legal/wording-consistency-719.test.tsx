@@ -49,7 +49,7 @@ it("コーチ紹介に表示する「ひとこと」を、利用規約第5条と
   expect(renderToStaticMarkup(<CoachPrivacyPage />)).toContain("and your profile comment (the short message to athletes).");
 });
 
-it("旧商品の追加相談の経過措置と、現行の追加質問・継続プランの追加相談を文面で区別する", () => {
+it("販売を終了した各種の追加質問・相談を文面で区別する", () => {
   const terms = renderToStaticMarkup(<TermsPage />);
   expect(article(terms, 6)).toContain("販売を終了した旧商品の「追加相談」を、その販売の終了前に購入していた場合は、購入時の条件のとおり扱います（旧商品の「追加相談」は、この項の追加質問とは別の商品です）。");
   const art8 = article(terms, 8);
@@ -58,6 +58,7 @@ it("旧商品の追加相談の経過措置と、現行の追加質問・継続�
   expect(art8).toContain("1ヶ月プランには追加相談はありません。期間中の動画への返答や相談は、プランの料金に含まれます。");
   expect(art8).not.toContain("継続プランの契約に付随する追加相談");
   expect(art8).toContain("継続プランの追加相談の料金はコーチが決め");
+  expect(art8).toContain("継続プランの追加相談も販売を終了しました。");
   const art3 = article(renderToStaticMarkup(<PrivacyPolicy />), 3);
   expect(art3).toContain("スタンダードの追加質問とその旧商品「追加相談」は、継続プランの追加相談とは別です。");
   expect(art3).toContain("追加相談は相談終了（契約に紐づく場合は遅い方）を起算点とします");

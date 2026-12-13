@@ -3,15 +3,16 @@ import { expect, it } from "vitest";
 import { PrivacyPolicy } from "./privacy-policy";
 import { SupportPlanCoachTerms } from "./support-plan-coach-terms";
 
-it("プライバシーポリシーに既存契約の保持管理・文章保全・開示手続を表示する", () => {
+it("プライバシーポリシー：契約終了後も対象の文章は履歴で閲覧・ダウンロードでき、動画保持・文章保全・開示手続を表示する", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).not.toContain("90日間は");
+  expect(html).toContain("契約終了後も選手・コーチが対象の文章とメニューを履歴で閲覧し、ダウンロードできます");
+  expect(html).toContain("双方の再同意が揃わない場合は、購入時の条件に従い、再同意期限の経過後に契約・相談の終了から1年を過ぎた分を削除します");
   expect(html).toContain("既存の継続プランは契約終了、追加相談は相談終了（契約に紐づく場合は遅い方）を起算点とします");
   expect(html).toContain("移行時点ですでに終了から30日を過ぎた契約や相談の閲覧は再開しません");
-  expect(html).toContain("文章・メニューの保存期間は購入時の条件や通報・紛争の保全に従います");
   expect(html).toContain("確認質問がなければ返却から7日後");
   expect(html).toContain("閲覧の停止と削除をせずに保管します");
-  expect(html).toContain("第11条の手続きで受け付けます");
+  expect(html).toContain("第11条の「お問い合わせ」で受け付けます");
 });
 
 it("コーチ向けの報酬と精算を指定の3段落で表示する", () => {

@@ -348,9 +348,9 @@ func (s *Server) contractJSON(ct db.CoachingContract) map[string]any {
 		"starts_at":                         ct.StartsAt,
 		"ends_at":                           ct.EndsAt,
 		"created_at":                        ct.CreatedAt,
-		// 保存期間（終了から1年）を過ぎて、やりとりを消した日時。
+		// 旧条件に従って文章とメニューを削除した日時。
 		"messages_purged_at": ct.MessagesPurgedAt,
-		// やりとり欄が見られなくなる時刻（契約の終わり）。終わるまでに文章とメニューをダウンロードできる。
+		// 従来の API フィールド名で契約の終了時刻を返す。
 		"messages_view_until": chatClosesAt(ct),
 		// やりとり欄に添付された動画ファイルの削除が完了した日時。
 		"videos_purged_at": ct.VideosPurgedAt,
@@ -615,7 +615,7 @@ func (s *Server) cancelCoachingContract(w http.ResponseWriter, r *http.Request) 
 }
 
 // contractCloseNoticeBody は、期間が終わる3日前の知らせの本文。通知の本文を空にする原則の例外（本体 #609）。
-const contractCloseNoticeBody = "終わる前に、文章とメニューをダウンロードしてください"
+const contractCloseNoticeBody = "終了後は新しいメッセージを送れません。対象の文章とメニューは履歴で閲覧・ダウンロードできます。"
 
 // closeCoachingContracts は、返事のないまま48時間たった申し込み、保護者が72時間同意しなかったもの、
 // 期間が終わったものを閉じる。
@@ -669,7 +669,7 @@ func (s *Server) closeCoachingContracts(ctx context.Context) (expired, ended int
 		return len(ex) + len(starts), 0, err
 	}
 	for _, ct := range en {
-		msg := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "「" + ct.PlanTitle + "」の期間が終わりました。選手は動画の保持期限と操作を注文画面で確認できます。", Tag: "contract-" + ct.ID.String()}
+		msg := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "「" + ct.PlanTitle + "」の期間が終わりました。対象の文章とメニューは履歴から見返せます。選手は動画の保持期限と操作を注文画面で確認できます。", Tag: "contract-" + ct.ID.String()}
 		msg.URL = "/coaching/personal/" + ct.ID.String()
 		s.notify(ctx, ct.RequesterID, notifyCoaching, msg, 24*time.Hour)
 		msg.URL = "/coach"

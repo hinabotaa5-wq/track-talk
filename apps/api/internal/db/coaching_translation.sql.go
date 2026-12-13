@@ -84,7 +84,7 @@ func (q *Queries) ListCoachingMessageTranslations(ctx context.Context, ids []uui
 }
 
 const listEnCoachConsultations = `-- name: ListEnCoachConsultations :many
-SELECT c.id, c.requester_id, c.coach_id, c.request_key, c.review_request_id, c.contract_id, c.minor, c.funding, c.price_yen, c.share_percent, c.status, c.question, c.video_public_id, c.answer, c.answer_video_public_id, c.clarify_body, c.clarification, c.clarify_requested_at, c.clarified_at, c.respond_by, c.answer_by, c.answered_at, c.closed_at, c.expires_at, c.payment_state, c.checkout_session_id, c.checkout_url, c.session_expires_at, c.payment_intent_id, c.paid_at, c.hidden_at, c.purged_at, c.created_at, c.updated_at, c.videos_purged_at, c.offered_at, c.refunded_yen, c.retention_anchor_at, c.video_retention_until, c.coach_material_retention_until, c.retention_policy, c.retention_selection_deadline, c.video_deletion_requested_at, c.video_deletion_requested_by, c.retention_access_closed, c.retention_was_held FROM coaching_consultations c
+SELECT c.id, c.requester_id, c.coach_id, c.request_key, c.review_request_id, c.contract_id, c.minor, c.funding, c.price_yen, c.share_percent, c.status, c.question, c.video_public_id, c.answer, c.answer_video_public_id, c.clarify_body, c.clarification, c.clarify_requested_at, c.clarified_at, c.respond_by, c.answer_by, c.answered_at, c.closed_at, c.expires_at, c.payment_state, c.checkout_session_id, c.checkout_url, c.session_expires_at, c.payment_intent_id, c.paid_at, c.hidden_at, c.purged_at, c.created_at, c.updated_at, c.videos_purged_at, c.offered_at, c.refunded_yen, c.retention_anchor_at, c.video_retention_until, c.coach_material_retention_until, c.retention_policy, c.retention_selection_deadline, c.video_deletion_requested_at, c.video_deletion_requested_by, c.retention_access_closed, c.retention_was_held, c.text_retention_policy, c.text_legacy_delete_at, c.text_retention_athlete_consent_at, c.text_retention_coach_consent_at FROM coaching_consultations c
 JOIN profiles p ON p.id = c.coach_id
 WHERE p.locale = 'en'
   AND (c.status IN ('offered','in_review','answered','declined')
@@ -151,6 +151,10 @@ func (q *Queries) ListEnCoachConsultations(ctx context.Context) ([]CoachingConsu
 			&i.VideoDeletionRequestedBy,
 			&i.RetentionAccessClosed,
 			&i.RetentionWasHeld,
+			&i.TextRetentionPolicy,
+			&i.TextLegacyDeleteAt,
+			&i.TextRetentionAthleteConsentAt,
+			&i.TextRetentionCoachConsentAt,
 		); err != nil {
 			return nil, err
 		}
@@ -203,7 +207,7 @@ func (q *Queries) ListEnCoachMessages(ctx context.Context) ([]CoachingMessage, e
 }
 
 const listEnCoachReviewRequests = `-- name: ListEnCoachReviewRequests :many
-SELECT r.id, r.requester_id, r.tier, r.event, r.focus, r.video_public_id, r.status, r.due_at, r.coach_id, r.created_at, r.updated_at, r.returned_at, r.question, r.requested_coach_id, r.requested_coach_name, r.base_price_yen, r.use_tickets, r.info_request, r.info_reason, r.info_requested_at, r.info_from_status, r.resubmit_by, r.original_question, r.video_replaced, r.resubmitted_at, r.withdrawn_at, r.withdrawn_by, r.withdrawn_from_status, r.withdraw_reason, r.videos_purged_at, r.retention_hold_at, r.assigned_at, r.started_at, r.timed_out_at, r.canceled_at, r.return_reason, r.reminder_12h_at, r.reminder_4h_at, r.pb, r.goal_time, r.wind_speed, r.body_condition, r.coupon_discount_yen, r.plan, r.offer_items, r.focus_note, r.subject_description, r.retention_anchor_at, r.video_retention_until, r.coach_material_retention_until, r.retention_policy, r.retention_selection_deadline, r.video_deletion_requested_at, r.video_deletion_requested_by, r.retention_access_closed, r.retention_was_held FROM review_requests r
+SELECT r.id, r.requester_id, r.tier, r.event, r.focus, r.video_public_id, r.status, r.due_at, r.coach_id, r.created_at, r.updated_at, r.returned_at, r.question, r.requested_coach_id, r.requested_coach_name, r.base_price_yen, r.use_tickets, r.info_request, r.info_reason, r.info_requested_at, r.info_from_status, r.resubmit_by, r.original_question, r.video_replaced, r.resubmitted_at, r.withdrawn_at, r.withdrawn_by, r.withdrawn_from_status, r.withdraw_reason, r.videos_purged_at, r.retention_hold_at, r.assigned_at, r.started_at, r.timed_out_at, r.canceled_at, r.return_reason, r.reminder_12h_at, r.reminder_4h_at, r.pb, r.goal_time, r.wind_speed, r.body_condition, r.coupon_discount_yen, r.plan, r.offer_items, r.focus_note, r.subject_description, r.retention_anchor_at, r.video_retention_until, r.coach_material_retention_until, r.retention_policy, r.retention_selection_deadline, r.video_deletion_requested_at, r.video_deletion_requested_by, r.retention_access_closed, r.retention_was_held, r.text_retention_policy, r.text_legacy_delete_at, r.text_retention_athlete_consent_at, r.text_retention_coach_consent_at FROM review_requests r
 JOIN profiles p ON p.id = r.coach_id
 WHERE p.locale = 'en'
 ORDER BY r.created_at
@@ -276,6 +280,10 @@ func (q *Queries) ListEnCoachReviewRequests(ctx context.Context) ([]ReviewReques
 			&i.VideoDeletionRequestedBy,
 			&i.RetentionAccessClosed,
 			&i.RetentionWasHeld,
+			&i.TextRetentionPolicy,
+			&i.TextLegacyDeleteAt,
+			&i.TextRetentionAthleteConsentAt,
+			&i.TextRetentionCoachConsentAt,
 		); err != nil {
 			return nil, err
 		}

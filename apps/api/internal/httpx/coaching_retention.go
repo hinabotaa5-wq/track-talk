@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// 旧条件が適用されるパーソナル指導のやりとりを削除する。
 // パーソナル指導の文章とメニューは既存の保存・保全条件で処理する。動画には個別の保持期限がある。
 // 未解決の通報がある契約は、運営が対応を終えるまで消さない。契約・支払い・報酬の記録は残す。
 
@@ -65,7 +66,7 @@ func (s *Server) purgeCoachingMessages(ctx context.Context) (int, error) {
 			purged++
 		}
 	}
-	return purged, nil
+	return purged, s.q.PurgeArchivedLegacyContractText(ctx)
 }
 
 // closeReport は、運営が通報の対応を終える。やりとり欄の通報は、終えるまで保存期間を過ぎても会話を消さない。

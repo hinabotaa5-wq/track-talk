@@ -64,7 +64,7 @@ export default function TermsPage() {
             {retentionDisclosure.terms.ja[0]} 詳しくは<Link href="/privacy" className="text-blue-300 underline">プライバシーポリシー</Link>第3条を確認してください。
             <VideoRetentionEnglish document="terms" section={0} />
           </li>
-          <li>スタンダードの追加質問は、販売を終了しました。新たに購入することはできません。海外コーチによるスタンダードの単発には追加質問は付きません。販売の終了前に購入した追加質問は、購入時の条件のとおり扱います（返却されたスタンダード1件につき1回、料金は1回500円（税込、都度払いのみ）。コーチの受諾は24時間以内、受諾後の回答は12時間以内とし、辞退・回答のない期限切れは全額返金します。購入した追加質問の回答への確認・補足はありません）。追加質問の質問と回答の文章の保管・保全は、購入時の条件と<Link href="/privacy" className="text-blue-300 underline">プライバシーポリシー</Link>第3条に従います。この項の追加質問は、第7項の無料の確認質問とは別のものです。なお、販売を終了した旧商品の「追加相談」を、その販売の終了前に購入していた場合は、購入時の条件のとおり扱います（旧商品の「追加相談」は、この項の追加質問とは別の商品です）。</li>
+          <li>スタンダードの追加質問は、販売を終了しました。新たに購入することはできません。海外コーチによるスタンダードの単発には追加質問は付きません。販売の終了前に購入した追加質問は、購入時の条件のとおり扱います（返却されたスタンダード1件につき1回、料金は1回500円（税込、都度払いのみ）。コーチの受諾は24時間以内、受諾後の回答は12時間以内とし、辞退・回答のない期限切れは全額返金します。購入した追加質問の回答への確認・補足はありません）。追加質問の文章の保存条件は、<Link href="/privacy" className="text-blue-300 underline">プライバシーポリシー</Link>第3条のとおりです。この項の追加質問は、第7項の無料の確認質問とは別のものです。なお、販売を終了した旧商品の「追加相談」を、その販売の終了前に購入していた場合は、購入時の条件のとおり扱います（旧商品の「追加相談」は、この項の追加質問とは別の商品です）。</li>
           <li>購入済みのチケットについて、有効期限の短縮その他の不利益な変更を及ぼす規約の変更はしません。</li>
           <li>
             <strong>紹介特典チケットについて</strong>
@@ -131,7 +131,7 @@ export default function TermsPage() {
       <Article n={8} id="article-8" title="継続プランの契約と代金の受け取り">
         <p>この条は、コーチングの提供を始めた後に、継続プラン（1ヶ月の継続サポート）と、1ヶ月プラン（7の2に定めるもの）以外の継続プランについてコーチが料金を設定した場合の追加相談（以下この条で「継続プランの追加相談」といい、第6条のスタンダードの追加質問とは別のものです。これらをあわせて以下この条で「継続プラン」）を申し込む利用者と、プランを出すコーチに適用します。1ヶ月プランには追加相談はありません。期間中の動画への返答や相談は、プランの料金に含まれます。</p>
         <p>この条の継続プランは、国内コーチが出すものに限ります。海外コーチが指導する「海外コーチ プレミアム（パイロット）」は、運営者が販売者となり利用者との契約の当事者となる別の取引であり、この条の第1項から第9項まで（契約の当事者、代金の受け取り、コーチへの支払い、返金と途中で終える場合の扱い）は適用しません。その販売条件（価格・支払い・期間・返金）は<Link href="/legal/commerce" className="text-blue-300 underline">特定商取引法に基づく表記</Link>のとおりです。</p>
-        <p>継続プランは現在提供しておらず、新規の申込みは受け付けていません。この条は、継続プランの提供を終了する前に成立した契約に限り適用します。</p>
+        <p>継続プランは現在提供しておらず、新規の申込みは受け付けていません。継続プランの追加相談も販売を終了しました。この条は、提供終了前に成立した契約と購入済みの追加相談に限り適用します。</p>
         <ol className="list-decimal space-y-2 pl-5">
           <li>継続プランの契約は、利用者とプランを出しているコーチとの間で成立します。プランの内容・料金・期間・継続プランの追加相談の料金はコーチが決め、代金を請求する権利（代金債権）はコーチに帰属します。運営者はこの契約の当事者ではなく、申込みと支払いの仕組みを提供します。</li>
           <li>コーチは、運営者に対して、継続プランの代金を利用者から受け取る権限（代理受領権）を与えます。利用者は、代金を運営者に支払います。</li>
@@ -163,9 +163,17 @@ export default function TermsPage() {
             {retentionDisclosure.terms.ja[1]} 通報・紛争の対応中は、<Link href="/privacy" className="text-blue-300 underline">プライバシーポリシー</Link>第3条に従って保全します。
             <VideoRetentionEnglish document="terms" section={1} />
           </li>
+          <li value={13}>変更時点で契約終了から30日以内のもの、または選手とコーチ双方が期限までに再同意したものは、終了後も対象の文章とメニューを履歴で閲覧・ダウンロードできます。海外コーチのダウンロードは、海外コーチ利用規約に従います。新規の継続プランの追加相談は購入できません。</li>
         </ol>
       </Article>
 
+      <p>スタンダード・プレミアムの質問、回答、確認質問と補足の文章は、見返し・比較のために選手本人の退会まで保持します。コーチの退会時はコーチ名を非表示にし、選手は対象の文章を見返せます。既存の契約・相談の文章・メニューの保持を延長するには、通知した期限までに双方の再同意が必要です。再同意しない場合は新たに購入できず、旧条件の対象となる文章は購入時の保存条件に従います。</p>
+      <details lang="en" className="space-y-2">
+        <summary>English translation of coaching text terms</summary>
+        <p>Standard and Premium questions, answers and clarification exchanges are kept for reviewing and comparing until the athlete closes their account. If the coach closes their account, eligible text remains available to the athlete and the coach’s name is hidden.</p>
+        <p>Sending new messages ends with the contract. For contracts that ended within 30 days before the change, or where both participants accept the update by the notified deadline, eligible text and menus remain available to view and download. Overseas coaches follow their engagement terms. New paid consultations under ongoing plans are no longer available.</p>
+        <p>Declining the update blocks new purchases. Existing text subject to the previous terms follows the original retention schedule.</p>
+      </details>
       <Article n={9} title="購入者への返金に伴う精算">
         <p>継続プランは現在提供しておらず、新規の申込みは受け付けていません。この条は、継続プランの提供を終了する前に成立した契約に伴う精算に限り適用します。</p>
         <ol className="list-decimal space-y-2 pl-5">

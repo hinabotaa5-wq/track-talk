@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 )
 
 // パーソナル指導のやりとり欄。申し込んだ人とコーチが読み書きし、18歳未満のときは保護者がリンクから読む（送信はできない）。
-// 送信は契約中だけ。終了後は、対象の契約について選手が保持期限まで読み取れる（本体 #1763）。
+// 送信は契約中だけ。終了後は、対象の文章とメニューを選手・コーチの履歴に表示し、選手は動画の保持期限まで読み取れる（本体 #1763・#1765）。
 // 期間中、選手とコーチは文章とメニューを書き出せる。
 // 通報・紛争の対応中（未対応の通報、異議の申立ての再審査待ち、運営の保全ホールド）は閉じずに保全する。
 // リアルタイムにはせず、送ったら相手に Web Push で知らせる。
@@ -215,13 +216,23 @@ func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, ro
 }
 
 func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, ct db.CoachingContract, viewer uuid.UUID, viewerRole string) {
-	visible, err := s.messagesVisible(r.Context(), ct, viewerRole, s.retentionNow())
+	now := s.retentionNow()
+	visible, err := s.messagesVisible(r.Context(), ct, viewerRole, now)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
+	historyOnly := false
+	if !visible && viewerRole != "guardian" && chatEnded(ct, now) && ct.MessagesPurgedAt == nil {
+		visible, err = s.endedTextVisible(r.Context(), ct.TextRetentionPolicy, ct.EndsAt)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		historyOnly = visible
+	}
 	if !visible {
-		JSON(w, http.StatusOK, map[string]any{"messages": []any{}, "view_closed": chatEnded(ct, time.Now()), "view_until": chatClosesAt(ct)})
+		JSON(w, http.StatusOK, map[string]any{"messages": []any{}, "view_closed": chatEnded(ct, now), "view_until": chatClosesAt(ct)})
 		return
 	}
 	msgs, err := s.q.ListCoachingMessages(r.Context(), ct.ID)
@@ -235,18 +246,31 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 		return
 	}
 	out := make([]map[string]any, 0, len(msgs))
+	visibleMessages := make([]db.CoachingMessage, 0, len(msgs))
 	for _, m := range msgs {
-		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), blocked[m.ID.String()]))
+		if historyOnly {
+			if m.Body == "" && len(m.Menu) == 0 {
+				continue
+			}
+			m.VideoPublicID = nil
+		}
+		visibleMessages = append(visibleMessages, m)
+		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), historyOnly || blocked[m.ID.String()]))
 	}
-	s.withCoachingMessageTranslations(r.Context(), ct, msgs, out)
+	s.withCoachingMessageTranslations(r.Context(), ct, visibleMessages, out)
+	canExport, err := s.coachingTextExportAllowed(r.Context(), ct, viewerRole)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	deadline := chatClosesAt(ct)
-	readOnly := chatEnded(ct, s.retentionNow())
-	if readOnly && viewerRole == "requester" && deadline != nil {
+	readOnly := chatEnded(ct, now)
+	if readOnly && viewerRole == "requester" && deadline != nil && !historyOnly {
 		deadline = latestRetentionDate(retentionAfter(*deadline, retentionDefaultDays*retentionDay),
 			latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach")))
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": deadline, "read_only": readOnly, "retention_held": root.Held})
+	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": deadline, "can_export": canExport, "read_only": readOnly, "retention_held": root.Held})
 }
 
 func (s *Server) listCoachingMessages(w http.ResponseWriter, r *http.Request) {
@@ -540,50 +564,87 @@ func lockUnusedCoachingVideo(ctx context.Context, q *db.Queries, id, retained *s
 	return nil
 }
 
-// exportCoachingMessages は、やりとり（文章とメニュー）をテキストで渡す。契約が終わるまでのあいだ（保全中はそのあいだも）、
-// 申し込んだ本人とコーチがダウンロードできる。動画はダウンロードに含めない。
+// exportCoachingMessages は、閲覧できるやりとりの文章とメニューをテキストで渡す。
 func (s *Server) exportCoachingMessages(w http.ResponseWriter, r *http.Request) {
 	_, ct, role, ok := s.contractParty(w, r)
 	if !ok {
 		return
 	}
-	visible, err := s.messagesVisible(r.Context(), ct, role, s.retentionNow())
+	allowed, err := s.coachingTextExportAllowed(r.Context(), ct, role)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
-	if !visible {
+	if !allowed {
+		Error(w, http.StatusForbidden, "forbidden", "このやりとりはダウンロードできません")
+		return
+	}
+	now := time.Now()
+	visible, err := s.messagesVisible(r.Context(), ct, role, now)
+	if err == nil && !visible && chatEnded(ct, now) && ct.MessagesPurgedAt == nil {
+		visible, err = s.endedTextVisible(r.Context(), ct.TextRetentionPolicy, ct.EndsAt)
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	ended := chatEnded(ct, now)
+	consultations, err := s.contractTextConsultations(r.Context(), ct.ID, ct.RequesterID, ct.EndsAt, ended, role)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if !visible && len(consultations) == 0 {
 		Error(w, http.StatusConflict, "conflict", "このやりとりはもう見られません")
 		return
 	}
-	msgs, err := s.q.ListCoachingMessages(r.Context(), ct.ID)
-	if err != nil {
-		MapDBError(w, err)
-		return
+	var msgs []db.CoachingMessage
+	if visible && r.URL.Query().Get("scope") != "consultations" {
+		msgs, err = s.q.ListCoachingMessages(r.Context(), ct.ID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		for i := range msgs {
+			if ended {
+				msgs[i].VideoPublicID = nil
+			}
+		}
 	}
-	// 枠組み（見出し・期限行・発言者ラベル・日時・マーカー）だけを表示言語に合わせる（本体 #1295）。
+	for _, consultation := range consultations {
+		msgs = appendConsultationText(msgs, consultation)
+	}
+	writeCoachingTextExport(w, r, ct.ID, ct.PlanTitle, ct.EndsAt, msgs)
+}
+
+func writeCoachingTextExport(w http.ResponseWriter, r *http.Request, id uuid.UUID, title string, endsAt *time.Time, msgs []db.CoachingMessage) {
+	// 枠組み（見出し・発言者ラベル・日時・マーカー）だけを表示言語に合わせる（本体 #1295）。
 	// Web が lang=en を渡したときだけ英語にし、本文・メニュー本文などの利用者が書いた内容は原文のまま。
 	en := r.URL.Query().Get("lang") == "en"
 	labels := map[string]string{"requester": "選手", "coach": "コーチ", "guardian": "保護者"}
 	dateTime := jstDateTime
 	header := "TrackTalk やりとりの記録\n"
-	untilLabel := "画面で見られる期限（契約の終わり）: "
+	untilLabel := "契約終了: "
 	videoMark := "［動画］\n"
 	menuMark := "［メニュー］"
 	if en {
 		labels = map[string]string{"requester": "Player", "coach": "Coach", "guardian": "Guardian"}
 		dateTime = func(t time.Time) string { return t.In(jst.Zone).Format("Jan 2, 2006, 3:04 PM") }
 		header = "TrackTalk conversation record\n"
-		untilLabel = "Viewable until (end of contract): "
+		untilLabel = "Contract end: "
 		videoMark = "[Video]\n"
 		menuMark = "[Menu] "
 	}
+	sort.SliceStable(msgs, func(i, j int) bool { return msgs[i].CreatedAt.Before(msgs[j].CreatedAt) })
 	var b strings.Builder
-	b.WriteString(header + ct.PlanTitle + "\n")
-	if until := chatClosesAt(ct); until != nil {
-		b.WriteString(untilLabel + dateTime(*until) + "\n")
+	b.WriteString(header + title + "\n")
+	if endsAt != nil {
+		b.WriteString(untilLabel + dateTime(*endsAt) + "\n")
 	}
 	for _, m := range msgs {
+		if m.Body == "" && m.VideoPublicID == nil && len(m.Menu) == 0 {
+			continue
+		}
 		b.WriteString("\n---\n" + dateTime(m.CreatedAt) + " " + labels[m.SenderRole] + "\n")
 		if m.Body != "" {
 			b.WriteString(m.Body + "\n")
@@ -599,7 +660,7 @@ func (s *Server) exportCoachingMessages(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="tracktalk-chat-`+ct.ID.String()[:8]+`.txt"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="tracktalk-chat-`+id.String()[:8]+`.txt"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte(b.String()))
 }

@@ -106,6 +106,8 @@ export default function CommercePage() {
           <VideoRetentionEnglish document="commerce" />
         </Row>
         <Row term="提供時期">
+          <p>スタンダード・プレミアムの回答文は、選手本人が退会するまで依頼の履歴で見返せます。コーチが退会した場合も、回答文は残り、コーチ名は表示されなくなります。</p>
+          <p lang="en">Athletes can revisit their Standard and Premium answers in their order history until they close their accounts. If the coach closes their account, the answer remains available and the coach’s name is hidden.</p>
           <p>スタンダードの契約は申込み時に成立し、受付中のコーチが担当します。決済を確認した依頼（チケットの場合は申込みが完了した依頼）がコーチの対応中一覧に表示された時刻から48時間以内に回答を返却します。夜間も含めて数えます。補足のため再提出した場合は、再提出から48時間後が新しい返却期限です。</p>
           <p>発行済みのスタンダードのチケットと紹介特典のクーポンは、それぞれの有効期限まで使えます。</p>
           <p>販売の終了前に購入したスタンダードの追加質問は、コーチが受諾してから回答します。受諾は支払いから24時間以内、回答は受諾から12時間以内です。</p>

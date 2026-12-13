@@ -37,7 +37,7 @@ ORDER BY created_at,id;
 -- name: ListCoachConsultations :many
 SELECT c.id,c.review_request_id,c.contract_id,c.status,c.price_yen,c.respond_by,c.answer_by,c.clarify_requested_at,c.clarified_at
 FROM coaching_consultations c
-WHERE c.coach_id=$1 AND c.purged_at IS NULL
+WHERE c.coach_id=$1 AND c.requester_id IS NOT NULL AND c.purged_at IS NULL
 AND (c.status IN ('offered','in_review') OR (c.status='answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL AND c.clarify_requested_at + interval '168 hours' > now()))
 ORDER BY c.created_at LIMIT 100;
 
@@ -157,8 +157,9 @@ FROM coaching_consultations c LEFT JOIN coach_profiles cp ON cp.profile_id=c.coa
 WHERE c.status<>'draft' ORDER BY c.created_at DESC LIMIT 200;
 
 -- name: ListConsultationsToPurge :many
-SELECT c.* FROM coaching_consultations c WHERE c.purged_at IS NULL
-AND (c.videos_purged_at IS NOT NULL OR c.status IN ('draft','cancelled') AND c.payment_state = 'unpaid'
+SELECT c.* FROM coaching_consultations c CROSS JOIN coaching_text_retention_transition t
+WHERE c.purged_at IS NULL AND c.text_retention_policy='legacy1y' AND
+(c.videos_purged_at IS NOT NULL OR c.status IN ('draft','cancelled') AND c.payment_state = 'unpaid'
      OR (c.video_public_id IS NULL AND c.answer_video_public_id IS NULL))
 AND NOT EXISTS (SELECT 1 FROM video_retention_roots v WHERE v.root_type = 'consultation' AND v.id = c.id
   AND (v.held OR GREATEST(v.player_due, v.coach_due) > now()))
@@ -166,14 +167,15 @@ AND
 ((c.status IN ('draft','cancelled') AND c.payment_state='unpaid' AND c.expires_at<now()
   AND NOT EXISTS(SELECT 1 FROM coaching_ticket_reservations t WHERE t.consultation_id=c.id))
  OR (c.status IN ('answered','declined','expired','cancelled')
-  AND GREATEST(c.closed_at,c.clarified_at,c.clarify_requested_at)<now()-interval '1 year'
+  AND c.text_legacy_delete_at <= now() AND now() > t.started_at + interval '30 days'
   AND NOT EXISTS(SELECT 1 FROM coaching_contracts ct WHERE ct.id=c.contract_id
-   AND (ct.status NOT IN ('ended','refunded') OR ct.ends_at>now()-interval '1 year'))
+   AND (ct.status NOT IN ('ended','refunded') OR ct.text_legacy_delete_at > now() OR ct.retention_hold_at IS NOT NULL))
+  AND NOT EXISTS(SELECT 1 FROM coaching_contract_text_history h WHERE h.id=c.contract_id AND h.text_legacy_delete_at > now())
   AND NOT EXISTS(SELECT 1 FROM coaching_consultations sibling
    WHERE sibling.purged_at IS NULL AND sibling.id<>c.id
     AND (sibling.review_request_id=c.review_request_id OR sibling.contract_id=c.contract_id)
     AND (sibling.status IN ('awaiting_payment','offered','in_review')
-      OR (sibling.status NOT IN ('draft','cancelled') AND GREATEST(sibling.closed_at,sibling.clarified_at,sibling.clarify_requested_at)>now()-interval '1 year')))))
+      OR (sibling.status NOT IN ('draft','cancelled') AND sibling.text_legacy_delete_at > now())))))
 AND NOT EXISTS(SELECT 1 FROM reports r JOIN coaching_consultations reported ON reported.id=r.target_id
  WHERE r.target_type='coaching_consultation' AND r.status='open'
  AND (reported.review_request_id=c.review_request_id OR reported.contract_id=c.contract_id))
@@ -182,6 +184,9 @@ AND NOT EXISTS(SELECT 1 FROM reports r JOIN coaching_messages m ON m.id=r.target
 ORDER BY c.updated_at LIMIT 20;
 
 -- name: PurgeConsultation :exec
+WITH del_translations AS (
+    DELETE FROM coaching_translation_items WHERE ref_type='consultation' AND ref_id=$1
+)
 UPDATE coaching_consultations SET question='',answer='',video_public_id=NULL,answer_video_public_id=NULL,
  clarify_body=NULL,clarification=NULL,purged_at=now(),status=CASE WHEN status='draft' THEN 'cancelled' ELSE status END,
  closed_at=COALESCE(closed_at,now()) WHERE id=$1;

@@ -4,6 +4,27 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
+  "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
+  "このやりとりはダウンロードできません": "You cannot download this conversation.",
+  "{when}、このやりとりは見られなくなります。": "{when}, this conversation will no longer be available.",
+  "{when}、新しいメッセージは送れなくなります。対象の文章とメニューは履歴から見返せます。": "{when}, you can no longer send messages. Eligible text and training menus remain available in your history.",
+  "このやりとりの文章とメニューは保存期間を過ぎたため削除されました。": "The retention period ended, so the text and training menus were deleted.",
+  "履歴から文章とメニューを見返せます。": "You can revisit text and training menus in your history.",
+  "契約・追加相談の文章の保持を延長するには、通知に記載された期限までに選手とコーチ双方の再同意が必要です。": "Both the athlete and coach must accept by the notified deadline to keep contract or consultation text longer.",
+  "添削の履歴を見る": "View review history",
+  "契約の履歴を見る": "View contract history",
+  "退会したコーチとの文章の履歴": "Text history with coaches who closed their accounts",
+  "表示できる文章の履歴はありません。": "There is no eligible text history to display.",
+  "契約・相談の文章の再同意期限は {date}（日本時間）です。": "The consent deadline for keeping contract and consultation text is {date} (Japan time).",
+  "回答文をダウンロード": "Download review text",
+  "指導の回答文": "Coaching review text",
+  "追加相談の文章をダウンロード": "Download consultation text",
+  "文章を表示": "Show text",
+  "ダウンロードしていない回答文は失われます。": "Any answers you have not downloaded will be lost.",
+  "コーチが退会した場合、選手は対象の回答文を引き続き見返せます。コーチ名は表示されなくなります。": "If a coach closes their account, athletes can still revisit eligible answers. The coach’s name will be hidden.",
+  "取引、同意、対応に必要な通報の記録は、プライバシーポリシーに定める期間、退会後も保持します。": "Transaction and consent records, and reports needed for ongoing cases, are kept after account closure under the Privacy Policy.",
+  "他の人の投稿は残ります。あなたの投稿についたコメントも、投稿といっしょに削除されます。進行中の指導の契約や未解決の対応がある場合は、先に対応を終える必要があり、終わっていないときは退会できません。対応が終わったあとに退会すると、選手として受けた指導の文章は見返せなくなります。": "Other people's posts remain. Comments on your posts are deleted along with the posts. You can close your account after any active coaching contracts and unresolved cases are settled. Once you close your account, you can no longer view coaching text you received as an athlete.",
   ...Object.fromEntries(Object.values(retentionDisclosure).flatMap(({ ja, en: english }) =>
     ja.map((paragraph, index) => [paragraph, english[index]] as const))),
   // 米国開放の画面文言（US-06）。
@@ -1251,8 +1272,8 @@ export const en: Readonly<Record<string, string>> = {
   "期間内の文章での確認は通常チャットで無料です。追加の動画を選んでください": "Text check-ins during the period are free in the regular chat. Please choose an additional video.",
   "この契約は追加のやりとりが停止されています": "Additional exchanges on this contract are suspended.",
   "追加質問を読み込めませんでした": "Couldn't load additional questions",
-  "新しい質問1件に、コーチが1回答えます。回答への確認は7日以内に1回無料です。会話はこの部屋に残ります。": "The coach answers one new question once. One free clarification within 7 days. The conversation stays in this room.",
-  "コーチの受諾は24時間以内、受諾後の回答は12時間以内。辞退・未回答の期限切れはチケット返却または全額返金します。やりとりは終了後1年間保存します。": "Coaches accept within 24 hours and answer within 12 hours after accepting. If declined or unanswered by the deadline, tickets are returned or you get a full refund. Conversations are kept for 1 year after they end.",
+  "購入済みの追加相談は、質問1件にコーチが1回答えます。回答への確認は7日以内に1回無料です。": "For a purchased consultation, the coach answers one question. You can ask one free clarification question within seven days.",
+  "コーチの受諾は24時間以内、受諾後の回答は12時間以内。辞退・未回答の期限切れはチケット返却または全額返金します。文章の保存期間は双方の再同意によって決まります。": "Coaches accept within 24 hours and answer within 12 hours after accepting. If declined or unanswered by the deadline, tickets are returned or you get a full refund. How long the text is kept depends on whether both participants accept the updated terms.",
   "動画は100MB以内にしてください": "Please keep the video under 100MB",
   "送信できませんでした": "Couldn't send",
   "{v0} / 質問1件と回答1件": "{v0} / one question and one answer",

@@ -194,6 +194,11 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 			if rec.Code != http.StatusOK || got.Allowed || got.Reason != tc.reasons[0] || !slices.Equal(got.Reasons, tc.reasons) {
 				t.Fatalf("residence %d %s, want purchase blocked with %v", rec.Code, rec.Body, tc.reasons)
 			}
+			var requests int
+			queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{uid}, &requests)
+			if requests != 0 {
+				t.Fatalf("suspended state created %d requests", requests)
+			}
 		})
 	}
 	var requests int

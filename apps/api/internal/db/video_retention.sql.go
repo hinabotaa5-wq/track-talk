@@ -26,7 +26,7 @@ type ClaimContractCloseNoticesRow struct {
 	EndsAt      *time.Time `json:"ends_at"`
 }
 
-// 終わる3日前になった期間中の契約に、終わると見られなくなることとダウンロードの案内を1回だけ送る。
+// 終了の3日前に、文章とメニューの履歴を1回だけ案内する。
 func (q *Queries) ClaimContractCloseNotices(ctx context.Context) ([]ClaimContractCloseNoticesRow, error) {
 	rows, err := q.db.Query(ctx, claimContractCloseNotices)
 	if err != nil {

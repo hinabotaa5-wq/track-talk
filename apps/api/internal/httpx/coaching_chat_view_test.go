@@ -8,8 +8,8 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
-// 契約終了で送信とコーチ・保護者の通常閲覧を止める。選手は保持期限まで読み取りと書き出しを利用できる。
-func TestCoachingChatClosesAtEndAndExportBefore(t *testing.T) {
+// 終了直後の履歴は選手・コーチが閲覧・ダウンロードできる。送信は終了時点で止まる。
+func TestCoachingChatReadOnlyHistoryAndExportAfterEnd(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setup(t)
 	tadmin := adminToken(t, h)
@@ -51,36 +51,37 @@ func TestCoachingChatClosesAtEndAndExportBefore(t *testing.T) {
 		t.Fatalf("other export %d", rec.Code)
 	}
 
-	// 終了の tick の前後とも、選手だけ読み取り・書き出しを続けられる。
-	checkEnded := func(status string) {
-		t.Helper()
-		player := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages", tu, nil)
-		if player.Code != 200 || !strings.Contains(player.Body.String(), `"read_only":true`) ||
-			!strings.Contains(player.Body.String(), "よろしくお願いします") {
-			t.Fatalf("%s: player view %d %s", status, player.Code, player.Body)
-		}
-		coach := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages", tc, nil)
-		if !strings.Contains(coach.Body.String(), `"messages":[]`) || !strings.Contains(coach.Body.String(), `"view_closed":true`) {
-			t.Fatalf("%s: coach view %s", status, coach.Body)
-		}
-		if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export", tu, nil); rec.Code != http.StatusOK {
-			t.Fatalf("%s: player export %d", status, rec.Code)
-		}
-		if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export", tc, nil); rec.Code != http.StatusConflict {
-			t.Fatalf("%s: coach export %d", status, rec.Code)
+	// 終わった印が付く前（tick の前）でも履歴を読み取り専用にする。
+	execSQLArgs(t, `UPDATE coaching_contracts SET ends_at=now()-interval '1 minute' WHERE id=$1`, id)
+	for _, tok := range []string{tu, tc} {
+		rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages", tok, nil)
+		if !strings.Contains(rec.Body.String(), "よろしくお願いします") || !strings.Contains(rec.Body.String(), `"read_only":true`) {
+			t.Fatalf("after ends_at %s", rec.Body.String())
 		}
 	}
-	execSQLArgs(t, `UPDATE coaching_contracts SET ends_at=now()-interval '1 minute' WHERE id=$1`, id)
-	checkEnded("before tick")
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", tu, map[string]any{"body": "まだ送れる？"}); rec.Code != http.StatusConflict {
 		t.Fatalf("send after end %d", rec.Code)
 	}
+
+	// 満了・途中終了とも、選手とコーチが文章とメニューを見返せる。
 	for _, status := range []string{"ended", "refunded"} {
 		execSQLArgs(t, `UPDATE coaching_contracts SET status=$2, ends_at=now()-interval '1 second' WHERE id=$1`, id, status)
-		checkEnded(status)
+		for _, tok := range []string{tu, tc} {
+			rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages", tok, nil)
+			if !strings.Contains(rec.Body.String(), "よろしくお願いします") || !strings.Contains(rec.Body.String(), `"read_only":true`) {
+				t.Fatalf("%s: list after end %s", status, rec.Body.String())
+			}
+			if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export", tok, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "1週目（見直し）") {
+				t.Fatalf("%s: export after end %d", status, rec.Code)
+			}
+		}
 	}
 
-	// 運営の保全ホールドがあるあいだは閉じない。外すと閉じる。
+	// 移行時点で終了から30日を過ぎた旧条件の契約は、保全中を除いて再公開しない。
+	execSQLArgs(t, `UPDATE coaching_contracts SET starts_at=now()-interval '35 days', ends_at=now()-interval '31 days' WHERE id=$1`, id)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export", tu, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("export old legacy history %d %s", rec.Code, rec.Body.String())
+	}
 	hold := func(on bool) {
 		t.Helper()
 		if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/retention-hold", tadmin, map[string]any{"target": "contract", "id": id, "hold": on}); rec.Code != http.StatusOK {
@@ -130,7 +131,7 @@ func TestCoachingChatClosedForGuardianAfterEnd(t *testing.T) {
 	}
 }
 
-// 終わる3日前に、終わると見られなくなることとダウンロードを、選手とコーチに1回だけ知らせる。
+// 終わる3日前に、終了後の履歴を選手とコーチに1回だけ知らせる。
 func TestCoachingChatCloseNoticeBeforeEnd(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setupConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
@@ -175,7 +176,7 @@ func TestCoachingExportFramingLanguage(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("export en %d %s", rec.Code, body)
 	}
-	for _, want := range []string{"TrackTalk conversation record", "Viewable until (end of contract): ", " Player\n", "[Menu] ", "よろしくお願いします", "今週はスタートを固める"} {
+	for _, want := range []string{"TrackTalk conversation record", "Contract end: ", " Player\n", "[Menu] ", "よろしくお願いします", "今週はスタートを固める"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("export en missing %q in:\n%s", want, body)
 		}
@@ -187,7 +188,7 @@ func TestCoachingExportFramingLanguage(t *testing.T) {
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export", tu, nil)
 	body = rec.Body.String()
-	for _, want := range []string{"TrackTalk やりとりの記録", "画面で見られる期限（契約の終わり）: ", " 選手\n", "［メニュー］"} {
+	for _, want := range []string{"TrackTalk やりとりの記録", "契約終了: ", " 選手\n", "［メニュー］"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("export ja missing %q in:\n%s", want, body)
 		}

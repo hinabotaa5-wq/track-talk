@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { UploadProgress } from "@/components/upload-progress";
 import { apiDownloadText, apiFetch, ApiRequestError, apiErrorText } from "@/lib/api";
+import { saveTextFile } from "@/lib/coaching-text-download";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { coachingMessagingEnabled, messagingClosedNote } from "@/lib/features";
 import { formatDateTime } from "@/lib/format";
@@ -343,33 +344,30 @@ function Composer({
 const replyGuideline = "コーチからの返答は24時間以内を目安としています。";
 const coachReplyGuideline = "選手への返答は24時間以内を目安にしてください（目安で、期限ではありません）。";
 
-// 期間中に出す、終わったら見られなくなることの案内。保護者はダウンロードできないので、ダウンロードの案内は出さない。
-function closeNote(until: string | null | undefined, guardian: boolean, coach: boolean): string {
+// 期間中に出す、終わった後の案内。保護者はダウンロードできないので、ダウンロードの案内は出さない。
+function closeNote(until: string | null | undefined, guardian: boolean): string {
   const when = until ? L("{v0}に契約が終わると", { v0: formatDateTime(until) }) : L("契約が終わると");
-  if (guardian || coach) return L("{when}、このやりとりの通常閲覧は終了します。", { when });
-  return L("{when}、新しいメッセージを送れなくなります。保持期限まではやりとりを読むことができます。", { when });
+  return guardian
+    ? L("{when}、このやりとりの通常閲覧は終了します。", { when })
+    : L("{when}、新しいメッセージは送れなくなります。対象の文章とメニューは履歴から見返せます。", { when });
 }
 
 // DownloadChat は、やりとり（文章とメニュー）をテキストで保存する。動画は含めない。
-function DownloadChat({ contract, token }: { contract: CoachingContract; token: string | null }) {
+export function DownloadCoachingText({ id, exportPath, label, token }: { id: string; exportPath: string; label?: string; token: string | null }) {
   const [error, setError] = useState("");
   async function download() {
     setError("");
     try {
-      const text = await apiDownloadText(`/v1/coaching/contracts/${contract.id}/messages/export${currentLocale() === "en" ? "?lang=en" : ""}`, token);
-      const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `tracktalk-chat-${contract.id.slice(0, 8)}.txt`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const path = currentLocale() === "en" ? `${exportPath}${exportPath.includes("?") ? "&" : "?"}lang=en` : exportPath;
+      const text = await apiDownloadText(path, token);
+      saveTextFile(text, `tracktalk-chat-${id.slice(0, 8)}.txt`);
     } catch (e) {
       setError(e instanceof ApiRequestError ? e.message : L("ダウンロードできませんでした"));
     }
   }
   return (
     <div className="space-y-1">
-      <Button type="button" variant="secondary" className="w-full" onClick={() => void download()}>{L("やりとり（文章とメニュー）をダウンロード")}</Button>
+      <Button type="button" variant="secondary" className="w-full" onClick={() => void download()}>{label ?? L("やりとり（文章とメニュー）をダウンロード")}</Button>
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
     </div>
   );
@@ -422,9 +420,10 @@ export function CoachingMessages({
   const path = contractPath(contract, { token, guardianToken });
 
   const [viewClosed, setViewClosed] = useState(false);
+  const [canExport, setCanExport] = useState(true);
   const [readOnly, setReadOnly] = useState(false);
   const [retentionHeld, setRetentionHeld] = useState(false);
-  const fetchMessages = useCallback(() => apiFetch<{ messages: CoachingMessage[]; view_closed?: boolean; read_only?: boolean; retention_held?: boolean }>(`${path}/messages`, { token }), [path, token]);
+  const fetchMessages = useCallback(() => apiFetch<{ messages: CoachingMessage[]; view_closed?: boolean; can_export?: boolean; read_only?: boolean; retention_held?: boolean }>(`${path}/messages`, { token }), [path, token]);
 
   useEffect(() => {
     let cancelled = false;
@@ -435,6 +434,7 @@ export function CoachingMessages({
           if (cancelled || seq !== loadSeq.current) return;
           setMessages(d.messages);
           setViewClosed(Boolean(d.view_closed));
+          setCanExport(d.can_export !== false);
           setReadOnly(Boolean(d.read_only));
           setRetentionHeld(Boolean(d.retention_held));
           setError("");
@@ -465,13 +465,14 @@ export function CoachingMessages({
   if (contract.messages_purged_at) {
     return (
       <div className="space-y-4">
-        <p className="rounded-xl border border-white/20 bg-white/5 p-3 text-sm text-slate-200">{L("保存期間が終了し、やりとりは削除されました。")}</p>
+        <p className="rounded-xl border border-white/20 bg-white/5 p-3 text-sm text-slate-200">{L("このやりとりの文章とメニューは保存期間を過ぎたため削除されました。")}</p>
       </div>
     );
   }
   const isGuardian = Boolean(guardianToken) || contract.role === "guardian";
   const ended = contract.status === "ended" || contract.status === "refunded";
-  // 保持期限までの閲覧と、通報・紛争の対応中の閲覧には、それぞれの状態を表示する。
+  const readOnlyNote = L("履歴から文章とメニューを見返せます。");
+  // 通報・紛争の対応中の閲覧には、その状態を表示する。
   const preservedNote = L("通報・紛争の対応中のため、対応が終わるまで読むことだけができます。");
   type Group = { key: string; day: string; messages: CoachingMessage[] };
   const groups: Group[] = [];
@@ -491,7 +492,7 @@ export function CoachingMessages({
             ? L("保護者もやりとりを見ることができます（保護者は送信できません）。通報があったときだけ、運営が確認します。")
             : L("このやりとりは、あなたと相手だけが見られます。通報があったときだけ、運営が確認します。")}
         {contract.status === "active" ? ` ${contract.role === "coach" ? L(coachReplyGuideline) : L(replyGuideline)}` : ""}
-        {contract.status === "active" || contract.status === "suspended" ? ` ${closeNote(contract.messages_view_until, isGuardian, contract.role === "coach")}` : ""}
+        {contract.status === "active" || contract.status === "suspended" ? ` ${closeNote(contract.messages_view_until, isGuardian)}` : ""}
       </p>
       {viewClosed ? (
         <p className="rounded-xl border border-white/20 bg-white/5 p-3 text-sm text-slate-200">{L("このやりとりの閲覧期間は終了しました。")}</p>
@@ -547,9 +548,11 @@ export function CoachingMessages({
       ) : contract.status === "suspended" ? (
         <p className="rounded-xl border border-amber-400/40 bg-amber-500/15 p-3 text-sm text-amber-100">{L("運営が確認のため、やりとりを止めています。{v0}", { v0: contract.fulfillment_version === 1 ? L("大会日までは延長せず、未提供分は回数に応じて返金します。") : L("止めている日数の分、期間はあとで延びます。") })}</p>
       ) : ended ? (
-        <p className="text-sm text-slate-300">{contract.status === "refunded" ? L("返金して終了しました。") : L("期間が終わりました。")}{retentionHeld ? preservedNote : L("保持期限まではやりとりを読むことができます。")}</p>
+        <p className="text-sm text-slate-300">{contract.status === "refunded" ? L("返金して終了しました。") : L("期間が終わりました。")}{retentionHeld ? preservedNote : messages?.length ? ` ${readOnlyNote}` : ""}</p>
       ) : null}
-      {!viewClosed && !isGuardian && messages && messages.length > 0 ? <DownloadChat contract={contract} token={token} /> : null}
+      {!viewClosed && canExport && !isGuardian && messages && messages.length > 0 ? (
+        <DownloadCoachingText id={contract.id} exportPath={`/v1/coaching/contracts/${contract.id}/messages/export`} token={token} />
+      ) : null}
     </div>
   );
 }

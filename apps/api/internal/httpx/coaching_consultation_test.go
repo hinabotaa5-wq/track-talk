@@ -481,6 +481,7 @@ func TestConsultationPayoutUsesAnswerMonth(t *testing.T) {
 func TestConsultationPrivateReportsAndRetention(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
+	textRetentionTransition(t, "31 days")
 	owner, coach, root := answeredTicketRoom(t, h)
 	admin := adminToken(t, h)
 	c := consultationDraft(t, h, owner, "/v1/coaching/requests/"+root+"/consultations", uuid.NewString(), "非公開の質問")
@@ -719,6 +720,7 @@ func TestConsultationReportHideStopsCashConsultation(t *testing.T) {
 func TestConsultationRetainsWholeRoomUntilLastConsultationAgesOut(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
+	textRetentionTransition(t, "31 days")
 	owner, coach, root := endedCashRoom(t, h)
 	path := "/v1/coaching/contracts/" + root + "/consultations"
 	answer := func(body string) string {

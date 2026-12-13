@@ -15,7 +15,7 @@ WHERE id = sqlc.arg(id)
 RETURNING id, retention_hold_at, videos_purged_at;
 
 -- name: ClaimContractCloseNotices :many
--- 終わる3日前になった期間中の契約に、終わると見られなくなることとダウンロードの案内を1回だけ送る。
+-- 終了の3日前に、文章とメニューの履歴を1回だけ案内する。
 UPDATE coaching_contracts SET close_notice_at = now()
 WHERE status = 'active' AND close_notice_at IS NULL AND ends_at > now() AND ends_at <= now() + interval '3 days'
 RETURNING id, requester_id, coach_id, plan_title, ends_at;
