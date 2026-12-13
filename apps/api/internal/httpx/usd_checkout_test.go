@@ -1,0 +1,200 @@
+package httpx_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
+)
+
+type syntheticUSRates struct{}
+
+func (syntheticUSRates) RateBps(_ string, _ salestax.Address, _ int64) (int64, error) {
+	return 600, nil
+}
+
+func seedUSDCheckoutPrices(t *testing.T, coach uuid.UUID) {
+	t.Helper()
+	execSQLArgs(t, `INSERT INTO coach_base_prices (coach_id, plan, currency, amount_minor)
+		VALUES ($1, 'standard', 'USD', 5000), ($1, 'premium', 'USD', 20000)
+		ON CONFLICT (coach_id, plan) DO UPDATE SET currency=EXCLUDED.currency, amount_minor=EXCLUDED.amount_minor`, coach)
+}
+
+func attachUSDQuote(t *testing.T, h http.Handler, tok string, body map[string]any, coach uuid.UUID, plan, state string, coupon bool) usTaxQuoteView {
+	t.Helper()
+	request := usTaxQuoteBody(coach, plan, state, coupon)
+	code, q, raw := postUSTaxQuote(t, h, tok, request)
+	if code != http.StatusOK {
+		t.Fatalf("US tax quote %d %s", code, raw)
+	}
+	body["requested_coach_id"] = coach
+	body["use_coupon"] = coupon
+	body["usd_checkout"] = map[string]any{
+		"attempt_id": uuid.NewString(), "billing_address": request["billing_address"],
+		"price_cents": q.PriceCents, "coupon_cents": q.CouponCents, "tax_cents": q.TaxCents,
+		"total_cents": q.TotalCents, "coupon_id": q.CouponID,
+	}
+	return q
+}
+
+func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
+	for _, tc := range []struct {
+		plan, state string
+		coupon      bool
+		tax, total  int64
+		units       int
+	}{
+		{"standard", "KY", true, 261, 4611, 1},
+		{"premium", "WV", false, 0, 20000, 3},
+		{"standard", "PA", false, 0, 5000, 1},
+	} {
+		t.Run(tc.plan+"-"+tc.state, func(t *testing.T) {
+			fakeCoachingCloudinary(t)
+			h, f := setupStripeConfigWithSalesTax(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true }, syntheticUSRates{})
+			admin := adminToken(t, h)
+			coach, _ := onDutyCoach(t, h, admin)
+			seedUSDCheckoutPrices(t, coach)
+			uid, tok := demoRequester(t, h, admin)
+			setTestResidence(t, uid, "US", tc.state)
+			setTestAdultAssessment(t, uid, tc.state)
+			seedUSConsents(t, uid)
+			couponID := "checkout-test-" + uuid.NewString()
+			if tc.coupon {
+				execSQLArgs(t, `INSERT INTO commerce_coupons
+					(coupon_id, owner_id, currency, face_minor, min_price_minor, expiry_months, balance_minor,
+					 status, issued_at, available_at, expires_at)
+					VALUES ($1, $2, 'USD', 650, 2000, 6, 650, 'available', now(), now(), now()+interval '6 months')`, couponID, uid)
+				t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_coupons WHERE coupon_id=$1`, couponID) })
+			}
+			var body map[string]any
+			if tc.plan == "premium" {
+				body = premiumBody(t, h, tok, coach, g("race", 3), g("start", 3))
+			} else {
+				body = reviewBodyFor(t, h, tok)
+				body["body_condition"] = "synthetic pain"
+				body["method"] = "card"
+			}
+			body = addUSConsentBody(body)
+			q := attachUSDQuote(t, h, tok, body, coach, tc.plan, tc.state, tc.coupon)
+			if q.TaxCents != tc.tax || q.TotalCents != tc.total {
+				t.Fatalf("quote %+v, want tax=%d total=%d", q, tc.tax, tc.total)
+			}
+			confirm := func() string {
+				t.Helper()
+				rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+				var result struct {
+					ID  string `json:"id"`
+					URL string `json:"checkout_url"`
+				}
+				if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil || rec.Code != http.StatusCreated || result.ID == "" || result.URL == "" {
+					t.Fatalf("checkout %d %s: %v", rec.Code, rec.Body, err)
+				}
+				return result.ID
+			}
+
+			if tc.coupon {
+				input := body["usd_checkout"].(map[string]any)
+				input["total_cents"] = tc.total - 1
+				rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+				if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "usd_quote_changed") || len(f.sessions) != 0 {
+					t.Fatalf("changed quote %d %s (sessions=%d)", rec.Code, rec.Body, len(f.sessions))
+				}
+				var status string
+				queryRowArgs(t, `SELECT status FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &status)
+				if status != "available" {
+					t.Fatalf("rejected quote left coupon %s", status)
+				}
+				input["total_cents"] = tc.total
+			}
+
+			if tc.state == "PA" {
+				videoID := body["video_public_id"]
+				execSQLArgs(t, `INSERT INTO cloudinary_retirements(public_id) VALUES ($1)`, videoID)
+				rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+				execSQLArgs(t, `DELETE FROM cloudinary_retirements WHERE public_id=$1`, videoID)
+				if rec.Code != http.StatusUnprocessableEntity || len(f.sessions) != 0 {
+					t.Fatalf("retired video %d %s (sessions=%d)", rec.Code, rec.Body, len(f.sessions))
+				}
+			}
+			orderID := confirm()
+			t.Cleanup(func() {
+				execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
+				execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)
+			})
+			if retry := confirm(); retry != orderID || len(f.sessions) != 1 {
+				t.Fatalf("retry order=%s original=%s sessions=%d", retry, orderID, len(f.sessions))
+			}
+			input := body["usd_checkout"].(map[string]any)
+			attemptID := input["attempt_id"]
+			input["attempt_id"] = uuid.NewString()
+			rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+			input["attempt_id"] = attemptID
+			if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "video_in_use") || len(f.sessions) != 1 {
+				t.Fatalf("new attempt with the same upload %d %s (sessions=%d)", rec.Code, rec.Body, len(f.sessions))
+			}
+			form := f.sessions[0]
+			for key, want := range map[string]string{
+				"line_items[0][price_data][currency]": "usd", "line_items[0][price_data][unit_amount]": strconv.FormatInt(tc.total, 10),
+				"payment_method_types[0]": "card", "automatic_tax[enabled]": "false", "adaptive_pricing[enabled]": "false",
+				"payment_method_options[card][request_three_d_secure]": "any", "locale": "en",
+				"metadata[kind]": "commerce_us", "client_reference_id": orderID,
+			} {
+				if got := form.Get(key); got != want {
+					t.Errorf("Stripe %s = %q, want %q", key, got, want)
+				}
+			}
+			if form.Has("payment_method_types[1]") || form.Has("payment_intent_data[capture_method]") {
+				t.Fatal("unexpected additional payment method or capture override")
+			}
+			var price, coupon, tax, total int64
+			var application string
+			queryRowArgs(t, `SELECT price_cents,coupon_cents,tax_cents,total_cents,application::text
+				FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &price, &coupon, &tax, &total, &application)
+			if price != q.PriceCents || coupon != q.CouponCents || tax != q.TaxCents || total != q.TotalCents {
+				t.Fatalf("persisted quote (%d,%d,%d,%d) differs from %+v", price, coupon, tax, total, q)
+			}
+			if strings.Contains(application, "synthetic pain") {
+				t.Fatal("unmasked health text was stored")
+			}
+			var units, yenRows int
+			queryRowArgs(t, `SELECT count(*) FROM commerce_units WHERE order_id=$1`, []any{orderID}, &units)
+			queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{uid}, &yenRows)
+			if units != tc.units || yenRows != 0 {
+				t.Fatalf("created %d USD units and %d JPY reviews", units, yenRows)
+			}
+			if tc.coupon {
+				var balance, held int64
+				queryRowArgs(t, `SELECT balance_minor, reserved_minor FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &balance, &held)
+				if balance != 0 || held != 650 {
+					t.Fatalf("coupon balance=%d held=%d", balance, held)
+				}
+				execSQLArgs(t, `UPDATE commerce_coupons SET reservation_ends_at=now()-interval '1 second' WHERE coupon_id=$1`, couponID)
+				if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+					t.Fatalf("coupon expiry tick %d %s", rec.Code, rec.Body)
+				}
+				var closed bool
+				queryRowArgs(t, `SELECT closed_at IS NOT NULL FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &closed)
+				queryRowArgs(t, `SELECT balance_minor, reserved_minor FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &balance, &held)
+				if !closed || balance != 650 || held != 0 {
+					t.Fatalf("coupon hold expired: closed=%v balance=%d held=%d", closed, balance, held)
+				}
+				if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body); rec.Code != http.StatusConflict {
+					t.Fatalf("closed session retry %d %s", rec.Code, rec.Body)
+				}
+			}
+			rec = doJSON(t, h, http.MethodGet, "/v1/coaching/us-checkouts/"+orderID, tok, nil)
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "total_cents") {
+				t.Fatalf("checkout status %d %s", rec.Code, rec.Body)
+			}
+			_, other := demoRequester(t, h, admin)
+			if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/us-checkouts/"+orderID, other, nil); rec.Code != http.StatusNotFound {
+				t.Fatalf("other purchaser could get status: %d", rec.Code)
+			}
+		})
+	}
+}

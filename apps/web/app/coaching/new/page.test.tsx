@@ -1070,12 +1070,20 @@ const pendingStatus = () => confirmSection()?.querySelector('[role="status"]');
 // 申込みの画面を開いて、相談内容（と動画）を入れ、最終確認を開く。
 // sign は署名の取得の応答、request は /v1/coaching/requests の応答を返す。
 // 申込の動画は必須（#1036）なので、既定で動画を1本選んでから確認画面を開く。
-async function openReviewConfirm({ tickets = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
+async function openReviewConfirm({ tickets = false, usd = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
+    if (path === "/v1/me/residence" && usd) return { country: "US", state: "KY" };
+    if (path === "/v1/coaching/us-tax-quote" && usd) return {
+      currency: "USD", state: "KY", purchasable: true,
+      price_cents: 5000, coupon_cents: 0, tax_cents: 300, total_cents: 5300, rate_bps: 600,
+    };
+    if (path.startsWith("/v1/coaching/nominees")) {
+      const coach = reviewCoach("c1");
+      return { coaches: [usd ? { ...coach, prices: { standard: { US: { available: true, currency: "USD", amount_minor: 5000 } } } } : coach] };
+    }
     if (path === "/v1/me/coaching/tickets") return tickets
       ? { balance: { available: 2, reserved: 0 }, next_expiry: { expires_at: "2027-05-01T00:00:00Z", available: 2 }, can_purchase: true }
       : { balance: { available: 0, reserved: 0 }, can_purchase: false };
@@ -1093,7 +1101,7 @@ async function openReviewConfirm({ tickets = false, video = new File(["x"], "run
     fillSubject();
   });
   if (video) await pickVideo(video);
-  if (!tickets) await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  if (!tickets && !usd) await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async () => container.querySelector("form")!.requestSubmit());
   await act(async () => {});
   expect(confirmSection()).not.toBeNull();
@@ -1911,4 +1919,38 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
   expect(en["申込みは、日本に居住する方を対象とします。"]).toBe("Applications are open to residents of Japan.");
   expect(en["お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。"]).toBe("Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be cancelled.");
   expect(en["海外で発行されたカードはご利用いただけません。日本で発行された別のカードでお申し込みください。"]).toBe("Cards issued outside Japan cannot be used. Please apply with a card issued in Japan.");
+});
+
+
+it("米国単発では確認済みドル金額と住所だけを決済入口へ渡す", async () => {
+  const assign = vi.fn();
+  try {
+    await openReviewConfirm({ usd: true, request: async () => ({ id: "order", checkout_url: "https://checkout.stripe.com/test" }) });
+    const confirm = confirmSection()!;
+    const pay = [...confirm.querySelectorAll("button")].find((button) => button.textContent === "確定してお支払いへ")!;
+    expect(pay.disabled).toBe(true);
+    await act(async () => {
+      for (const [name, value] of Object.entries({ name: "Test User", line1: "100 Main St", city: "Louisville", zip: "40202" })) {
+        const input = confirm.querySelector<HTMLInputElement>('input[name="billing_' + name + '"]')!;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      for (const box of confirm.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) box.click();
+    });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
+    expect(confirm.textContent).toContain("$53.00");
+    expect(pay.disabled).toBe(false);
+    vi.stubGlobal("location", { ...window.location, assign });
+    const posted = await postedBody(confirm, "確定してお支払いへ");
+    expect(posted).toMatchObject({
+      method: "card", use_tickets: false, use_coupon: false,
+      usd_checkout: {
+        attempt_id: expect.any(String), billing_address: { name: "Test User", line1: "100 Main St", city: "Louisville", state: "KY", zip: "40202" },
+        price_cents: 5000, coupon_cents: 0, tax_cents: 300, total_cents: 5300,
+      },
+    });
+    expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/test");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

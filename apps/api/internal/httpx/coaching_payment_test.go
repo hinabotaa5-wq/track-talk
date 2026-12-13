@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 )
 
@@ -134,6 +135,11 @@ func setupStripe(t *testing.T) (http.Handler, *fakeStripe) {
 
 func setupStripeConfig(t *testing.T, mutate func(*config.Config)) (http.Handler, *fakeStripe) {
 	t.Helper()
+	return setupStripeConfigWithSalesTax(t, mutate, nil)
+}
+
+func setupStripeConfigWithSalesTax(t *testing.T, mutate func(*config.Config), rates salestax.RateProvider) (http.Handler, *fakeStripe) {
+	t.Helper()
 	f := &fakeStripe{enabled: map[string]bool{}, t: t}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if user, _, _ := r.BasicAuth(); user != "sk_test_x" {
@@ -196,14 +202,37 @@ func setupStripeConfig(t *testing.T, mutate func(*config.Config)) (http.Handler,
 				state = map[string]any{"id": id, "status": "open", "payment_status": "unpaid"}
 			}
 			_ = json.NewEncoder(w).Encode(state)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/expire") && strings.HasPrefix(r.URL.Path, "/v1/checkout/sessions/"):
+			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/checkout/sessions/"), "/expire")
+			state := f.checkoutStates[id]
+			if state == nil || state["status"] != "open" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			state["status"] = "expired"
+			_ = json.NewEncoder(w).Encode(state)
 		case r.URL.Path == "/v1/checkout/sessions":
 			f.sessions = append(f.sessions, r.PostForm)
 			f.sessionVersions = append(f.sessionVersions, r.Header.Get("Stripe-Version"))
 			n := len(f.sessions)
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id": fmt.Sprintf("cs_test_%d_%s", n, r.PostForm.Get("client_reference_id")), "url": fmt.Sprintf("https://checkout.stripe.test/%d", n),
+			ref := r.PostForm.Get("client_reference_id")
+			id := fmt.Sprintf("cs_test_%d_%s", n, ref)
+			session := map[string]any{
+				"id": id, "url": fmt.Sprintf("https://checkout.stripe.test/%d", n),
 				"expires_at": json.Number(r.PostForm.Get("expires_at")),
-			})
+			}
+			if r.PostForm.Get("metadata[kind]") == "commerce_us" {
+				session["status"] = "open"
+				session["currency"] = r.PostForm.Get("line_items[0][price_data][currency]")
+				session["amount_total"] = json.Number(r.PostForm.Get("line_items[0][price_data][unit_amount]"))
+				session["client_reference_id"] = ref
+				session["metadata"] = map[string]string{"kind": "commerce_us", "order_id": r.PostForm.Get("metadata[order_id]")}
+				if f.checkoutStates == nil {
+					f.checkoutStates = map[string]map[string]any{}
+				}
+				f.checkoutStates[id] = session
+			}
+			_ = json.NewEncoder(w).Encode(session)
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/accounts":
 			f.accounts = append(f.accounts, r.PostForm)
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "acct_" + r.PostForm.Get("metadata[profile_id]")})
@@ -292,7 +321,7 @@ func setupStripeConfig(t *testing.T, mutate func(*config.Config)) (http.Handler,
 		}
 	}))
 	t.Cleanup(srv.Close)
-	h := setupConfig(t, func(cfg *config.Config) {
+	h := setupConfigWithSalesTax(t, func(cfg *config.Config) {
 		cfg.StripeSecretKey = "sk_test_x"
 		cfg.StripeWebhookSecret = testWebhookSecret
 		cfg.StripeConnectWebhookSecret = testConnectWebhookSecret
@@ -303,7 +332,7 @@ func setupStripeConfig(t *testing.T, mutate func(*config.Config)) (http.Handler,
 			mutate(cfg)
 		}
 		f.serverConfig = *cfg
-	})
+	}, rates)
 	return h, f
 }
 

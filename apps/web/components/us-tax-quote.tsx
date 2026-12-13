@@ -8,6 +8,7 @@ import { usTaxQuoteErrorMessage } from "@/lib/us-copy";
 import {
   usBillingAddressComplete,
   type UsBillingAddress,
+  type UsConfirmedTaxQuote,
   type UsTaxQuote,
 } from "@/lib/us-tax-quote";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,7 @@ export function UsTaxQuoteForm({
   useCoupon: boolean;
   initialState: string;
   disabled?: boolean;
-  onQuoteChange: (quote: UsTaxQuote | null) => void;
+  onQuoteChange: (quote: UsConfirmedTaxQuote | null) => void;
 }) {
   const [fields, setFields] = useState({ name: "", line1: "", city: "", zip: "" });
   // 州欄を触るまでは申告州を初期値にする（後から届いても追随する）。
@@ -70,7 +71,7 @@ export function UsTaxQuoteForm({
         .then((quote) => {
           if (cancelled) return;
           setResult({ key: requestKey, errorCode: "" });
-          onQuoteChangeRef.current(quote.purchasable ? quote : null);
+          onQuoteChangeRef.current(quote.purchasable ? { ...quote, billing_address: address } : null);
         })
         .catch((err: unknown) => {
           if (cancelled) return;
@@ -90,6 +91,11 @@ export function UsTaxQuoteForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coachID, plan, requestKey, token, useCoupon]);
 
+  function changeAddress(name: keyof typeof fields, value: string) {
+    onQuoteChange(null);
+    setFields((previous) => ({ ...previous, [name]: value }));
+  }
+
   const field = "block space-y-1 text-sm";
   return (
     <fieldset disabled={disabled} className="space-y-3" data-testid="us-tax-quote-form">
@@ -103,7 +109,7 @@ export function UsTaxQuoteForm({
           name="billing_name"
           autoComplete="name"
           value={fields.name}
-          onChange={(e) => setFields((prev) => ({ ...prev, name: e.target.value }))}
+          onChange={(e) => changeAddress("name", e.target.value)}
           aria-required
         />
       </label>
@@ -113,7 +119,7 @@ export function UsTaxQuoteForm({
           name="billing_line1"
           autoComplete="street-address"
           value={fields.line1}
-          onChange={(e) => setFields((prev) => ({ ...prev, line1: e.target.value }))}
+          onChange={(e) => changeAddress("line1", e.target.value)}
           aria-required
         />
       </label>
@@ -123,7 +129,7 @@ export function UsTaxQuoteForm({
           name="billing_city"
           autoComplete="address-level2"
           value={fields.city}
-          onChange={(e) => setFields((prev) => ({ ...prev, city: e.target.value }))}
+          onChange={(e) => changeAddress("city", e.target.value)}
           aria-required
         />
       </label>
@@ -134,7 +140,10 @@ export function UsTaxQuoteForm({
           autoComplete="address-level1"
           className="block w-full rounded-md border border-white/20 bg-slate-900 px-3 py-2"
           value={address.state}
-          onChange={(e) => setStateOverride(e.target.value)}
+          onChange={(e) => {
+            onQuoteChange(null);
+            setStateOverride(e.target.value);
+          }}
           aria-required
         >
           <option value="">{L("選んでください")}</option>
@@ -150,7 +159,7 @@ export function UsTaxQuoteForm({
           autoComplete="postal-code"
           inputMode="numeric"
           value={fields.zip}
-          onChange={(e) => setFields((prev) => ({ ...prev, zip: e.target.value }))}
+          onChange={(e) => changeAddress("zip", e.target.value)}
           aria-required
         />
       </label>

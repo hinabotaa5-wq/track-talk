@@ -792,3 +792,60 @@ it("#1574 T4: クーポン全額（現金なし）の最終確認では対象の
   await act(async () => button("申込み内容を確認する").click());
   expect(container.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、日本に居住する方を対象とします。");
 });
+
+
+it("米国プレミアムではクーポン適用後の見積りを Checkout に送る", async () => {
+  window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1&pay=coupon");
+  const baseApi = apiFetch.getMockImplementation()!;
+  const assign = vi.fn();
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/me/residence") return { country: "US", state: "WV" };
+    if (path.startsWith("/v1/coaching/nominees")) {
+      const { coaches } = await baseApi(path, options);
+      return { coaches: coaches.map((coach: object) => ({
+        ...coach, prices: { premium: { US: { available: true, currency: "USD", amount_minor: 20000 } } },
+      })) };
+    }
+    if (path === "/v1/coaching/us-tax-quote") {
+      expect(JSON.parse(options!.body!).use_coupon).toBe(true);
+      return { currency: "USD", state: "WV", purchasable: true, price_cents: 20000, coupon_cents: 650,
+        tax_cents: 0, total_cents: 19350, rate_bps: 0, coupon_id: "usd-coupon" };
+    }
+    if (path === "/v1/coaching/requests" && options?.method === "POST") {
+      created.push(JSON.parse(options.body!));
+      return { id: "order", checkout_url: "https://checkout.stripe.com/test" };
+    }
+    return baseApi(path, options);
+  });
+  try {
+    await render();
+    await addGroup("練習");
+    await addVideo(groups()[0], "run.mp4");
+    await act(async () => button("米ドルクーポンを使う").click());
+    await act(async () => button("申込み内容を確認する").click());
+    const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
+    expect(button("確定してお支払いへ").disabled).toBe(true);
+    for (const [name, value] of Object.entries({ name: "Test User", line1: "100 Main St", city: "Charleston", zip: "25301" })) {
+      await type(confirm.querySelector<HTMLInputElement>('input[name="billing_' + name + '"]')!, value);
+    }
+    await act(async () => {
+      for (const box of confirm.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) box.click();
+      await new Promise((resolve) => setTimeout(resolve, 320));
+    });
+    expect(confirm.textContent).toContain("$193.50");
+    vi.stubGlobal("location", { ...window.location, assign });
+    await act(async () => button("確定してお支払いへ").click());
+    await flush();
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({
+      plan: "premium", use_coupon: true,
+      usd_checkout: {
+        attempt_id: expect.any(String), billing_address: { state: "WV", zip: "25301" },
+        price_cents: 20000, coupon_cents: 650, tax_cents: 0, total_cents: 19350, coupon_id: "usd-coupon",
+      },
+    });
+    expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/test");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

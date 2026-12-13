@@ -99,7 +99,8 @@ func TestUSConsentPurchaseGateAndOrderRecord(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripeConfig(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true })
 	admin := adminToken(t, h)
-	_, _ = onDutyCoach(t, h, admin)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
 	uid, tu := demoRequester(t, h, admin)
 	setTestResidence(t, uid, "US", "CA")
 	setTestAdultAssessment(t, uid, "CA")
@@ -119,6 +120,7 @@ func TestUSConsentPurchaseGateAndOrderRecord(t *testing.T) {
 
 	body = addUSConsentBody(reviewBodyFor(t, h, tu))
 	body["method"] = "card"
+	attachUSDQuote(t, h, tu, body, coach, "standard", "CA", false)
 	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())

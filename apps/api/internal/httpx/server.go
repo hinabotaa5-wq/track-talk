@@ -65,12 +65,19 @@ type Server struct {
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
+	return NewWithSalesTaxRateProvider(cfg, pool, v, nil)
+}
+
+// NewWithSalesTaxRateProvider connects the existing checkout rate boundary.
+// The default remains fail-closed until the approved Stripe Tax rules are available.
+func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, provider salestax.RateProvider) http.Handler {
 	s := &Server{
-		cfg:      cfg,
-		pool:     pool,
-		q:        db.New(pool),
-		auth:     v,
-		identity: newIdentityReader(cfg.IdentityReaderURL, cfg.IdentityReaderToken, cfg.IdentityEndToken),
+		salesTaxRateProvider: provider,
+		cfg:                  cfg,
+		pool:                 pool,
+		q:                    db.New(pool),
+		auth:                 v,
+		identity:             newIdentityReader(cfg.IdentityReaderURL, cfg.IdentityReaderToken, cfg.IdentityEndToken),
 		authAdmin: auth.Admin{
 			BaseURL: cfg.SupabaseURL,
 			APIKey:  cfg.SupabaseServiceRoleKey,
@@ -439,6 +446,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 				// フォーム添削（利用者側）
 				r.Get("/coaching/estimate", s.reviewEstimate)
 				r.Post("/coaching/us-tax-quote", s.usTaxQuote)
+				r.Get("/coaching/us-checkouts/{id}", s.myUSDCheckout)
 				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)

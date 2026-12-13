@@ -23,6 +23,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/httpx"
 	"github.com/hinata/track-talk/apps/api/internal/migrate"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -45,6 +46,11 @@ func setup(t *testing.T) http.Handler {
 var testPoolMaxConns int32
 
 func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
+	t.Helper()
+	return setupConfigWithSalesTax(t, mutate, nil)
+}
+
+func setupConfigWithSalesTax(t *testing.T, mutate func(*config.Config), rates salestax.RateProvider) http.Handler {
 	t.Helper()
 	dsn := testDSN(t)
 	secret := testJWTSecret()
@@ -126,7 +132,7 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 	if mutate != nil {
 		mutate(&cfg)
 	}
-	return httpx.New(cfg, pool, v)
+	return httpx.NewWithSalesTaxRateProvider(cfg, pool, v, rates)
 }
 
 func token(t *testing.T, id uuid.UUID) string {

@@ -1115,6 +1115,28 @@ type CommerceUnitTransition struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+type CommerceUsCheckout struct {
+	OrderID         string     `json:"order_id"`
+	RequestDigest   []byte     `json:"request_digest"`
+	Application     []byte     `json:"application"`
+	VideoPublicIds  []string   `json:"video_public_ids"`
+	BillingState    string     `json:"billing_state"`
+	BillingZip      string     `json:"billing_zip"`
+	DeclaredState   string     `json:"declared_state"`
+	PriceCents      int64      `json:"price_cents"`
+	CouponCents     int64      `json:"coupon_cents"`
+	TaxCents        int64      `json:"tax_cents"`
+	TotalCents      int64      `json:"total_cents"`
+	RateBps         int64      `json:"rate_bps"`
+	CouponID        *string    `json:"coupon_id"`
+	CheckoutID      *string    `json:"checkout_id"`
+	ClosedAt        *time.Time `json:"closed_at"`
+	Language        string     `json:"language"`
+	ReservedUntil   time.Time  `json:"reserved_until"`
+	StripeExpiresAt time.Time  `json:"stripe_expires_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+}
+
 type Competition struct {
 	ID            uuid.UUID  `json:"id"`
 	Name          string     `json:"name"`

@@ -531,7 +531,7 @@ func (s *Server) rateCoachingContract(w http.ResponseWriter, r *http.Request) {
 // coachingVideoFree は、非公開動画の ID がまだどこにも使われていないかを見る。使われていたらエラーを書いて false を返す。
 // アップロードした本人しか知らない ID だけを受け付け、他人の動画の流用を防ぐ。
 func (s *Server) coachingVideoFree(w http.ResponseWriter, r *http.Request, publicID, field string) bool {
-	inUse, err := s.q.CoachingVideoInUse(r.Context(), publicID)
+	inUse, err := coachingVideoInUse(r.Context(), s.q, publicID)
 	if err != nil {
 		MapDBError(w, err)
 		return false
@@ -541,6 +541,14 @@ func (s *Server) coachingVideoFree(w http.ResponseWriter, r *http.Request, publi
 		return false
 	}
 	return true
+}
+
+func coachingVideoInUse(ctx context.Context, q *db.Queries, publicID string) (bool, error) {
+	used, err := q.CoachingVideoInUse(ctx, publicID)
+	if err != nil || used {
+		return used, err
+	}
+	return q.USDCheckoutUsesVideo(ctx, publicID)
 }
 
 // 動画は複数の種類の会話に同時利用させない。参照確認と保存を同じロック内で行う。
@@ -554,7 +562,7 @@ func lockUnusedCoachingVideo(ctx context.Context, q *db.Queries, id, retained *s
 	if retained != nil && *retained == *id {
 		return nil
 	}
-	used, err := q.CoachingVideoInUse(ctx, *id)
+	used, err := coachingVideoInUse(ctx, q, *id)
 	if err != nil {
 		return err
 	}
