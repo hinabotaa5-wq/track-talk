@@ -49,7 +49,7 @@ var stateRules = map[string]StateRule{
 	"OH": {Code: "OH", Name: "Ohio", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusTxThreshold: 200, NexusMode: NexusAmountOrTx, NexusPeriod: "当年または前年", Note: "非課税見込み（二次情報中心）"},
 	"OK": {Code: "OK", Name: "Oklahoma", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "当年または前年", Note: "二次情報では非課税見込み"},
 	"OR": {Code: "OR", Name: "Oregon", Classification: ClassNoSalesTax, NexusMode: NexusNone, Note: "sales taxなし。CATは別体系"},
-	"PA": {Code: "PA", Name: "Pennsylvania", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "前暦年", Note: "editing services定義への該当性が未確定"},
+	"PA": {Code: "PA", Name: "Pennsylvania", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "前暦年", OpenUnderThreshold: true, Note: "editing services定義への該当性が未確定。閾値未満で販売可（2026-12-14 運営者決定）"},
 	"RI": {Code: "RI", Name: "Rhode Island", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusTxThreshold: 200, NexusMode: NexusAmountOrTx, NexusPeriod: "前暦年", Note: "二次情報では非課税見込み"},
 	"SC": {Code: "SC", Name: "South Carolina", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "当年または前年", Note: "二次情報では非課税見込み"},
 	"SD": {Code: "SD", Name: "South Dakota", Classification: ClassBuyerTaxable, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "当年または前年", RegisterAtThreshold: true, Note: "買主課税確定。州4.2%＋municipal 1〜2%"},
@@ -59,7 +59,7 @@ var stateRules = map[string]StateRule{
 	"VT": {Code: "VT", Name: "Vermont", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusTxThreshold: 200, NexusMode: NexusAmountOrTx, NexusPeriod: "月次課税期間前12か月", Note: "二次情報では非課税見込み"},
 	"VA": {Code: "VA", Name: "Virginia", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusTxThreshold: 200, NexusMode: NexusAmountOrTx, NexusPeriod: "当年または前年", Note: "二次情報では非課税見込み"},
 	"WA": {Code: "WA", Name: "Washington", Classification: ClassUndetermined, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "当年または前年", Note: "DAS該当性が未確定。B&Oは売主課税で別途費用計上"},
-	"WV": {Code: "WV", Name: "West Virginia", Classification: ClassUndetermined, NexusThresholdCents: 10000000, NexusTxThreshold: 200, NexusMode: NexusAmountOrTx, NexusPeriod: "当年または前年", Note: "役務原則課税で課税見込み、例外該当性が未確定"},
+	"WV": {Code: "WV", Name: "West Virginia", Classification: ClassUndetermined, NexusThresholdCents: 10000000, NexusTxThreshold: 200, NexusMode: NexusAmountOrTx, NexusPeriod: "当年または前年", OpenUnderThreshold: true, Note: "役務原則課税で課税見込み、例外該当性が未確定。閾値未満で販売可（2026-12-14 運営者決定）"},
 	"WI": {Code: "WI", Name: "Wisconsin", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "当年または前年", Note: "二次情報では非課税見込み"},
 	"WY": {Code: "WY", Name: "Wyoming", Classification: ClassUndetermined, ExpectedNonTaxable: true, NexusThresholdCents: 10000000, NexusMode: NexusAmountOnly, NexusPeriod: "当年または前年", Note: "二次情報では非課税見込み"},
 }

@@ -13,7 +13,7 @@ import (
 
 // sales tax 計算の購入経路接続（US配線 A07）の受け入れテスト。
 // 確認画面用 P/C/T/A 見積り、判定済み州のみ販売計算を通すこと、
-// 未確定6州（WA・WV・CT・PA・AK・CO）それぞれ購入不可であることを確認する。
+// 未確定4州（WA・CT・AK・CO）それぞれ購入不可で、PA・WV は閾値未満で購入可であることを確認する。
 
 type usTaxQuoteView struct {
 	Currency       string `json:"currency"`
@@ -85,6 +85,13 @@ func TestUSTaxQuoteDeterminedStatesAndCoupon(t *testing.T) {
 			t.Fatalf("%s quote %d %+v %s", state, code, q, body)
 		}
 	}
+	// PA・WV は閾値未満で販売可、税額0。
+	for _, state := range []string{"PA", "WV"} {
+		code, q, body = postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", state, false))
+		if code != http.StatusOK || q.TaxCents != 0 || q.TotalCents != 5000 || !q.Purchasable {
+			t.Fatalf("%s quote %d %+v %s", state, code, q, body)
+		}
+	}
 	// USD クーポン併用: C は本人の USD 残高からサーバが決め、課税基礎は P-C。
 	// 見積りでは残高を動かさない。
 	couponID := "a07-us-coupon-" + uuid.NewString()
@@ -151,9 +158,7 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 		{"CO", []string{taxHold}},
 		{"CT", []string{taxHold, healthHold}},
 		{"NV", []string{healthHold}},
-		{"PA", []string{taxHold}},
 		{"WA", []string{taxHold, healthHold}},
-		{"WV", []string{taxHold}},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
 			// 請求先州だけが停止している場合も拒否する。
