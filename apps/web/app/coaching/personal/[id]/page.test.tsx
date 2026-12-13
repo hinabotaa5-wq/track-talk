@@ -1,3 +1,4 @@
+import { ConfirmProvider } from "@/components/confirm-dialog";
 /** @vitest-environment jsdom */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -76,7 +77,7 @@ afterEach(async () => {
 });
 const render = async (c: CoachingContract) => {
   contractFixture = c;
-  await act(async () => root.render(<Page />));
+  await act(async () => root.render(<ConfirmProvider><Page /></ConfirmProvider>));
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();

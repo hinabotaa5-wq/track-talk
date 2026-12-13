@@ -287,6 +287,10 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		}
 		q := db.New(tx)
 		for _, s := range withdrawSteps(uid, withEarnings) {
+			// 版245で追加した保持列をSELECTする読み取りステップは版202では42703になるため除く。
+			if s.name == "ListSupportAdvanceCandidates" || s.name == "ListSupportFinalizations" {
+				continue
+			}
 			if err := s.run(q); err != nil {
 				tx.Rollback(ctx)
 				t.Fatalf("withdraw step %s: %v", s.name, err)
@@ -304,6 +308,9 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		t.Fatal("201: withdraw steps unexpectedly all passed")
 	}
 	for name, err := range failures {
+		if name == "ListSupportAdvanceCandidates" || name == "ListSupportFinalizations" {
+			continue // 版245で追加した保持列をSELECTするため版201では42703になる。権限の話ではない。
+		}
 		if name == "DeleteProfile" {
 			continue // 監査では削除順を踏まないため RESTRICT (23503) になりうる。権限の話ではない。
 		}

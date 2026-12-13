@@ -596,7 +596,7 @@ export type CoachingContract = PlanIncludes & {
   messages_purged_at: string | null;
   // やりとり欄が見られなくなる時刻（契約の終わり）。期間が決まる前は null。
   messages_view_until?: string | null;
-  // 契約の終わりから30日を過ぎて、やりとり欄の動画ファイルを消した日時。
+  // やりとり欄に添付された動画ファイルの削除が完了した日時。
   videos_purged_at?: string | null;
   role?: "requester" | "coach" | "guardian";
   rating?: { stars: number; rated_at: string } | null;
@@ -671,7 +671,7 @@ export type CoachingMessage = {
   body: string;
   video_url: string | null;
   thumbnail_url: string | null;
-  // 契約の終わりから30日を過ぎて動画ファイルを消した（保全で読める場合だけ返る）。
+  // メッセージに添付された動画ファイルを削除した。
   video_purged?: boolean;
   menu: PlanMenu | null;
   created_at: string;
@@ -910,7 +910,7 @@ export type ReviewRequest = {
   created_at: string;
   // 返却した時刻（本体 #1014）。返却前の状態では null。
   returned_at?: string | null;
-  // スレッドの終わりから7日を過ぎて、動画ファイル（依頼の動画とコーチの見本動画）を消した後は null。
+  // 保持期限や削除要求によって動画ファイルへのアクセスを止めた後は null。
   video_url: string | null;
   thumbnail_url: string | null;
   videos_purged?: boolean;

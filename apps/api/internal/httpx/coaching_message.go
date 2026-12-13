@@ -18,8 +18,8 @@ import (
 )
 
 // パーソナル指導のやりとり欄。申し込んだ人とコーチが読み書きし、18歳未満のときは保護者がリンクから読む（送信はできない）。
-// 期間中だけ読み書きでき、契約が終わった時点（満了・途中終了とも）で、選手・コーチ・保護者のだれからも見られなくなる
-// （運営者決定 2026-11-10、本体 #506）。終わるまでのあいだに、選手とコーチは文章とメニューをダウンロードできる。
+// 送信は契約中だけ。終了後は、対象の契約について選手が保持期限まで読み取れる（本体 #1763）。
+// 期間中、選手とコーチは文章とメニューを書き出せる。
 // 通報・紛争の対応中（未対応の通報、異議の申立ての再審査待ち、運営の保全ホールド）は閉じずに保全する。
 // リアルタイムにはせず、送ったら相手に Web Push で知らせる。
 // 文章とメニューは、利用者からもコーチからも連絡先らしい文字を止める。止めた文章は保存せず、回数だけ数える。
@@ -174,7 +174,7 @@ func chatEnded(ct db.CoachingContract, now time.Time) bool {
 	return false
 }
 
-// withoutPurgedVideo は、契約の終わりから30日を過ぎて動画ファイルを消した後（保全で読める場合）に、動画の URL を外す。
+// withoutPurgedVideo は、表示できない動画の再生URLとサムネイルURLを外す。
 func withoutPurgedVideo(m map[string]any, purged bool) map[string]any {
 	if purged {
 		if _, ok := m["video_url"]; ok {
@@ -188,7 +188,7 @@ func withoutPurgedVideo(m map[string]any, purged bool) map[string]any {
 
 // messagesVisible は、やりとり欄を読める状態か。止めている間も、それまでのものは読める。
 // 終わったら閉じる。通報・紛争の対応中は閉じない（保全）。
-func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, now time.Time) (bool, error) {
+func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, role string, now time.Time) (bool, error) {
 	switch ct.Status {
 	case "active", "suspended", "ended", "refunded":
 	default:
@@ -197,11 +197,25 @@ func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, no
 	if !chatEnded(ct, now) {
 		return true, nil
 	}
-	return s.q.ContractRetentionHeld(ctx, ct.ID)
+	root, err := getRetentionRoot(ctx, s.pool, "contract", ct.ID)
+	if err != nil {
+		return false, err
+	}
+	if root.Held {
+		return true, nil
+	}
+	if role != "requester" || root.AccessClosed || ct.MessagesPurgedAt != nil {
+		return false, nil
+	}
+	deadline := latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach"))
+	if deadline == nil && ct.EndsAt != nil {
+		deadline = retentionAfter(*ct.EndsAt, retentionDefaultDays*retentionDay)
+	}
+	return deadline != nil && !now.After(*deadline), nil
 }
 
 func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, ct db.CoachingContract, viewer uuid.UUID, viewerRole string) {
-	visible, err := s.messagesVisible(r.Context(), ct, time.Now())
+	visible, err := s.messagesVisible(r.Context(), ct, viewerRole, s.retentionNow())
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -215,12 +229,24 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 		MapDBError(w, err)
 		return
 	}
+	root, blocked, err := s.retentionPlayback(r.Context(), "contract", ct.ID, viewerRole)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	out := make([]map[string]any, 0, len(msgs))
 	for _, m := range msgs {
-		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), ct.VideosPurgedAt != nil))
+		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), blocked[m.ID.String()]))
 	}
 	s.withCoachingMessageTranslations(r.Context(), ct, msgs, out)
-	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": chatClosesAt(ct)})
+	deadline := chatClosesAt(ct)
+	readOnly := chatEnded(ct, s.retentionNow())
+	if readOnly && viewerRole == "requester" && deadline != nil {
+		deadline = latestRetentionDate(retentionAfter(*deadline, retentionDefaultDays*retentionDay),
+			latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach")))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": deadline, "read_only": readOnly, "retention_held": root.Held})
 }
 
 func (s *Server) listCoachingMessages(w http.ResponseWriter, r *http.Request) {
@@ -517,11 +543,11 @@ func lockUnusedCoachingVideo(ctx context.Context, q *db.Queries, id, retained *s
 // exportCoachingMessages は、やりとり（文章とメニュー）をテキストで渡す。契約が終わるまでのあいだ（保全中はそのあいだも）、
 // 申し込んだ本人とコーチがダウンロードできる。動画はダウンロードに含めない。
 func (s *Server) exportCoachingMessages(w http.ResponseWriter, r *http.Request) {
-	_, ct, _, ok := s.contractParty(w, r)
+	_, ct, role, ok := s.contractParty(w, r)
 	if !ok {
 		return
 	}
-	visible, err := s.messagesVisible(r.Context(), ct, time.Now())
+	visible, err := s.messagesVisible(r.Context(), ct, role, s.retentionNow())
 	if err != nil {
 		MapDBError(w, err)
 		return

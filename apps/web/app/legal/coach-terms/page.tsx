@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-13";
+export const coachTermsVersion = "2026-12-14";
 
 export default function CoachTermsPage() {
   return (
@@ -29,6 +29,10 @@ export default function CoachTermsPage() {
         <p>
           The Coach provides, through the TrackTalk app, online via information and communications technology: (a) premium packages — the athlete submits up to 6 training and race videos in total, grouped by theme, with a note on what they are focusing on in each group; the Coach writes freely for each group, citing the group by name, and finishes with one overall summary, not a separate review of each video; the delivery deadline for a premium package is confirmed in the individual work order; and (b) single video reviews in TrackTalk&apos;s fixed format, with a delivery deadline of 48 hours from receipt. All communication is asynchronous and in-app. Athletes never contact the Coach directly. The specific services, service period, and deadlines for each engagement are confirmed in an individual work order issued under these Terms (see clause 10). The Coach provides only the services confirmed in an individual work order. Paragraphs (a) and (b) describe the services available under these Terms; neither paragraph obliges the Coach to provide, or TrackTalk to order, the other type of service, and a service type not stated in a work order is not part of that engagement.
         </p>
+      </Rule>
+
+      <Rule title="1A. Coach video retention">
+        <p>If an athlete selects extended retention, the Coach can agree to let TrackTalk keep the Coach’s demonstration and response videos for up to 180 days after the exchange ends. The Coach can use the profile to give or withdraw consent. Withdrawal applies to future orders. The Coach can request deletion of the Coach’s own uploaded videos at any time, subject to report and dispute holds.</p>
       </Rule>
 
       <Rule title="2. Fees">

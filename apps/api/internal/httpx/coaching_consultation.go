@@ -371,6 +371,9 @@ func (s *Server) consultationJSONFor(c db.CoachingConsultation, role string) map
 // consultationOut は、1件の追加質問を見る人の役割に合わせて返し、訳を足す。
 func (s *Server) consultationOut(ctx context.Context, c db.CoachingConsultation, role string) map[string]any {
 	out := s.consultationJSONFor(c, role)
+	if err := s.filterConsultationPlayback(ctx, out, c.ID, role); err != nil {
+		out["video_url"], out["answer_video_url"], out["video_public_id"] = nil, nil, nil
+	}
 	s.withConsultationTranslations(ctx, []db.CoachingConsultation{c}, []map[string]any{out})
 	return out
 }
@@ -404,6 +407,10 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		item := s.consultationJSONFor(c, role)
+		if err := s.filterConsultationPlayback(r.Context(), item, c.ID, role); err != nil {
+			MapDBError(w, err)
+			return
+		}
 		// フォーム添削の追加質問は運営者がコーチに委託するので、コーチには取引条件を見せる。
 		if role == "coach" && room.review != nil && c.CoachID != nil {
 			if err := s.attachConsultationWorkOrder(r.Context(), item, c); err != nil {

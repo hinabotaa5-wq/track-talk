@@ -31,11 +31,15 @@ func reviewHoldAt(t *testing.T, id string) *time.Time {
 }
 
 // 本体 #1471 T1・T3：チャージバックを受けたら、通知に証拠の提出期限（日本時間）を載せ、
-// その支払いの依頼（スタンダード・プレミアム・追加相談の元の依頼）と契約に保全ホールドを立てて、7日削除から外す。
+// その支払いの依頼（スタンダード・プレミアム・追加相談の元の依頼）と契約に保全ホールドを立てて、期限後の削除から外す。
 // ホールドは管理画面の手動と同じもので、同じ操作で外せる。再送されても変わらない。
 func TestDisputeHoldsVideosAndShowsEvidenceDue(t *testing.T) {
 	_, deleted := retentionCloud(t)
-	h, _ := setupStripeConfig(t, func(c *config.Config) { c.StorageCleanupSecret = "storage-secret" })
+	now := time.Now()
+	h, _ := setupStripeConfig(t, func(c *config.Config) {
+		c.StorageCleanupSecret = "storage-secret"
+		c.Clock = func() time.Time { return now }
+	})
 	tadmin := adminToken(t, h)
 
 	requesterID, coachID := uuid.New(), uuid.New()
@@ -45,18 +49,18 @@ func TestDisputeHoldsVideosAndShowsEvidenceDue(t *testing.T) {
 	}
 	execSQLArgs(t, `INSERT INTO profiles(id) VALUES ($1)`, coachID)
 
-	// 依頼の支払い（返却から30日、本来は消える）。
-	paidReview := seedReview(t, requesterID, coachID, "returned", "30 days", "", "30 days")
+	// 依頼の支払い（返却から38日で、保持期限を過ぎた依頼）。
+	paidReview := seedReview(t, requesterID, coachID, "returned", "38 days", "", "38 days")
 	execSQLArgs(t, `INSERT INTO review_payments (id, request_id, payer_id, method, amount_yen, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, status, captured_at)
 		VALUES (gen_random_uuid(), $1, $2, 'card', 5000, 'cs_'||gen_random_uuid(), 'https://checkout.example', now(), 'pi_dispute_review', 'captured', now())`, paidReview.id, requesterID)
 	// 追加相談の支払い。ホールドは元の依頼に立てる。相談の動画も残る。
-	consulted := seedReview(t, requesterID, coachID, "returned", "30 days", "", "30 days")
+	consulted := seedReview(t, requesterID, coachID, "returned", "38 days", "", "38 days")
 	consultQ := coachingVideoID()
 	execSQLArgs(t, `INSERT INTO coaching_consultations (id, review_request_id, requester_id, coach_id, request_key, minor, funding, price_yen, share_percent, question, status, payment_state, paid_at, answered_at, closed_at, answer, video_public_id, payment_intent_id)
 		VALUES (gen_random_uuid(), $1, $2, $3, gen_random_uuid(), false, 'cash', 600, 70, '質問', 'answered', 'paid', now() - interval '20 days', now() - interval '20 days', now() - interval '20 days', '回答', $4, 'pi_dispute_consult')`,
 		consulted.id, requesterID, coachID, consultQ)
 	// 比べるための、異議のない依頼（消える）。
-	control := seedReview(t, requesterID, coachID, "returned", "30 days", "", "30 days")
+	control := seedReview(t, requesterID, coachID, "returned", "38 days", "", "38 days")
 
 	// サポートプランの支払い。終わって31日（本来は消える）。
 	tuc, _, contractID := adultAccepted(t, h)
@@ -119,7 +123,7 @@ func TestDisputeHoldsVideosAndShowsEvidenceDue(t *testing.T) {
 		t.Fatal("control held")
 	}
 
-	// 7日削除の対象から外れる。異議のない依頼は従来どおり消える。
+	// 保全中は削除を止め、異議のない期限超過の依頼は削除する。
 	rec := cleanupRequest(h, "storage-secret")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("cleanup %d %s", rec.Code, rec.Body.String())
@@ -139,14 +143,19 @@ func TestDisputeHoldsVideosAndShowsEvidenceDue(t *testing.T) {
 		}
 	}
 
-	// 外すのは管理画面の手動と同じ操作。外したら次の回で消える。
+	// 管理画面で保全を外した後、7日の猶予を確認する。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/retention-hold", tadmin, map[string]any{"target": "review", "id": paidReview.id, "hold": false}); rec.Code != http.StatusOK {
 		t.Fatalf("release %d %s", rec.Code, rec.Body.String())
 	}
 	rec = cleanupRequest(h, "storage-secret")
 	out = cleanupView{}
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
-	if rec.Code != http.StatusOK || out.Videos.Reviews != 1 || !slices.Contains(deleted(), paidReview.video) {
+	if rec.Code != http.StatusOK || out.Videos.Reviews != 0 || slices.Contains(deleted(), paidReview.video) {
+		t.Fatalf("deleted before seven-day grace: %d %s", rec.Code, rec.Body.String())
+	}
+	now = now.Add(8 * 24 * time.Hour)
+	rec = cleanupRequest(h, "storage-secret")
+	if rec.Code != http.StatusOK || !slices.Contains(deleted(), paidReview.video) {
 		t.Fatalf("after release %d %s", rec.Code, rec.Body.String())
 	}
 }

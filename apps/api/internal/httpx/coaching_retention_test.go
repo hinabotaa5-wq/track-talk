@@ -10,8 +10,11 @@ import (
 )
 
 func TestCoachingMessagesPurgedAfterOneYear(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	h := setupConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
+	retentionCloud(t)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.CoachingTickSecret = "tick-secret"
+		cfg.StorageCleanupSecret = "storage-secret"
+	})
 	ta := adminToken(t, h)
 
 	send := func(tok, id string, body map[string]any) string {
@@ -54,7 +57,7 @@ func TestCoachingMessagesPurgedAfterOneYear(t *testing.T) {
 		t.Fatalf("recent data %d", kept)
 	}
 
-	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"messages_purged":1`) {
+	if rec := cleanupRequest(h, "storage-secret"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"message_rooms_purged":1`) {
 		t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
 	}
 	if got := listMessages(t, h, tu, old); len(got) != 0 {

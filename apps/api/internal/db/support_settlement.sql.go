@@ -26,7 +26,7 @@ func (q *Queries) DeleteUnpaidSupportAdvances(ctx context.Context, contractID *u
 const endSupportWithoutRefund = `-- name: EndSupportWithoutRefund :one
 UPDATE coaching_contracts SET status = 'ended', ends_at = LEAST(COALESCE(ends_at, now()), now()), updated_at = now()
 WHERE id = $1
-RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days
+RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held
 `
 
 // 未経過分が無い（目標大会の日に終えた等）ときは、返金せずに終える。
@@ -95,6 +95,15 @@ func (q *Queries) EndSupportWithoutRefund(ctx context.Context, id uuid.UUID) (Co
 		&i.AbsenceFrom,
 		&i.AbsenceReturnOn,
 		&i.AbsenceDays,
+		&i.RetentionAnchorAt,
+		&i.VideoRetentionUntil,
+		&i.CoachMaterialRetentionUntil,
+		&i.RetentionPolicy,
+		&i.RetentionSelectionDeadline,
+		&i.VideoDeletionRequestedAt,
+		&i.VideoDeletionRequestedBy,
+		&i.RetentionAccessClosed,
+		&i.RetentionWasHeld,
 	)
 	return i, err
 }
@@ -392,7 +401,7 @@ func (q *Queries) InsertSupportSettlement(ctx context.Context, arg InsertSupport
 
 const listSupportAdvanceCandidates = `-- name: ListSupportAdvanceCandidates :many
 
-SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, COALESCE((SELECT sum(a.amount_yen) FROM support_coach_advances a WHERE a.contract_id = ct.id), 0)::int AS advanced_yen
+SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, ct.retention_anchor_at, ct.video_retention_until, ct.coach_material_retention_until, ct.retention_policy, ct.retention_selection_deadline, ct.video_deletion_requested_at, ct.video_deletion_requested_by, ct.retention_access_closed, ct.retention_was_held, COALESCE((SELECT sum(a.amount_yen) FROM support_coach_advances a WHERE a.contract_id = ct.id), 0)::int AS advanced_yen
 FROM coaching_contracts ct
 WHERE ct.fulfillment_version = 1 AND ct.video_reviews = 0 AND ct.service_type = 'competition_support'
   AND ct.status = 'active' AND ct.fulfillment_state = 'open' AND NOT ct.support_coach_hold
@@ -464,6 +473,15 @@ type ListSupportAdvanceCandidatesRow struct {
 	AbsenceFrom                    *time.Time  `json:"absence_from"`
 	AbsenceReturnOn                *time.Time  `json:"absence_return_on"`
 	AbsenceDays                    int32       `json:"absence_days"`
+	RetentionAnchorAt              *time.Time  `json:"retention_anchor_at"`
+	VideoRetentionUntil            *time.Time  `json:"video_retention_until"`
+	CoachMaterialRetentionUntil    *time.Time  `json:"coach_material_retention_until"`
+	RetentionPolicy                string      `json:"retention_policy"`
+	RetentionSelectionDeadline     *time.Time  `json:"retention_selection_deadline"`
+	VideoDeletionRequestedAt       *time.Time  `json:"video_deletion_requested_at"`
+	VideoDeletionRequestedBy       *uuid.UUID  `json:"video_deletion_requested_by"`
+	RetentionAccessClosed          bool        `json:"retention_access_closed"`
+	RetentionWasHeld               bool        `json:"retention_was_held"`
 	AdvancedYen                    int32       `json:"advanced_yen"`
 }
 
@@ -541,6 +559,15 @@ func (q *Queries) ListSupportAdvanceCandidates(ctx context.Context, throughEnd t
 			&i.AbsenceFrom,
 			&i.AbsenceReturnOn,
 			&i.AbsenceDays,
+			&i.RetentionAnchorAt,
+			&i.VideoRetentionUntil,
+			&i.CoachMaterialRetentionUntil,
+			&i.RetentionPolicy,
+			&i.RetentionSelectionDeadline,
+			&i.VideoDeletionRequestedAt,
+			&i.VideoDeletionRequestedBy,
+			&i.RetentionAccessClosed,
+			&i.RetentionWasHeld,
 			&i.AdvancedYen,
 		); err != nil {
 			return nil, err
@@ -554,7 +581,7 @@ func (q *Queries) ListSupportAdvanceCandidates(ctx context.Context, throughEnd t
 }
 
 const listSupportFinalizations = `-- name: ListSupportFinalizations :many
-SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days FROM coaching_contracts ct
+SELECT ct.id, ct.plan_id, ct.coach_id, ct.requester_id, ct.plan_kind, ct.plan_title, ct.duration_days, ct.price_yen, ct.event, ct.goal, ct.current_record, ct.message, ct.minor, ct.status, ct.respond_by, ct.responded_at, ct.starts_at, ct.ends_at, ct.created_at, ct.updated_at, ct.start_by, ct.suspended_at, ct.payment_required, ct.messages_purged_at, ct.video_reviews, ct.menu_updates, ct.reply_formats, ct.start_on_first_video, ct.clock_started_at, ct.service_type, ct.plan_description, ct.additional_consultation_price_yen, ct.competition_name, ct.competition_date, ct.support_start_date, ct.call_count, ct.call_minutes, ct.fulfillment_version, ct.fulfillment_state, ct.support_refund_amount_yen, ct.support_refund_attempt_id, ct.support_refund_reason, ct.delivered_video_count, ct.delivered_call_count, ct.venue_area, ct.venue_name, ct.session_count, ct.session_minutes, ct.travel_fee_yen, ct.max_participants, ct.delivered_session_count, ct.preferred_dates, ct.support_end_cause, ct.support_end_on, ct.support_coach_hold, ct.videos_purged_at, ct.retention_hold_at, ct.close_notice_at, ct.absence_from, ct.absence_return_on, ct.absence_days, ct.retention_anchor_at, ct.video_retention_until, ct.coach_material_retention_until, ct.retention_policy, ct.retention_selection_deadline, ct.video_deletion_requested_at, ct.video_deletion_requested_by, ct.retention_access_closed, ct.retention_was_held FROM coaching_contracts ct
 WHERE ct.fulfillment_version = 1 AND ct.video_reviews = 0 AND ct.service_type = 'competition_support'
   AND ct.status IN ('ended', 'refunded') AND ct.fulfillment_state = 'settled' AND NOT ct.support_coach_hold
   AND EXISTS (SELECT 1 FROM coaching_payments pay WHERE pay.contract_id = ct.id AND pay.status IN ('paid', 'partially_refunded', 'refunded')
@@ -636,6 +663,15 @@ func (q *Queries) ListSupportFinalizations(ctx context.Context) ([]CoachingContr
 			&i.AbsenceFrom,
 			&i.AbsenceReturnOn,
 			&i.AbsenceDays,
+			&i.RetentionAnchorAt,
+			&i.VideoRetentionUntil,
+			&i.CoachMaterialRetentionUntil,
+			&i.RetentionPolicy,
+			&i.RetentionSelectionDeadline,
+			&i.VideoDeletionRequestedAt,
+			&i.VideoDeletionRequestedBy,
+			&i.RetentionAccessClosed,
+			&i.RetentionWasHeld,
 		); err != nil {
 			return nil, err
 		}
@@ -684,7 +720,7 @@ func (q *Queries) ObjectFaultDetermination(ctx context.Context, arg ObjectFaultD
 const releaseSupportHold = `-- name: ReleaseSupportHold :one
 UPDATE coaching_contracts SET support_end_cause = $1, support_coach_hold = false, updated_at = now()
 WHERE id = $2
-RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days
+RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held
 `
 
 type ReleaseSupportHoldParams struct {
@@ -757,6 +793,15 @@ func (q *Queries) ReleaseSupportHold(ctx context.Context, arg ReleaseSupportHold
 		&i.AbsenceFrom,
 		&i.AbsenceReturnOn,
 		&i.AbsenceDays,
+		&i.RetentionAnchorAt,
+		&i.VideoRetentionUntil,
+		&i.CoachMaterialRetentionUntil,
+		&i.RetentionPolicy,
+		&i.RetentionSelectionDeadline,
+		&i.VideoDeletionRequestedAt,
+		&i.VideoDeletionRequestedBy,
+		&i.RetentionAccessClosed,
+		&i.RetentionWasHeld,
 	)
 	return i, err
 }
@@ -806,7 +851,7 @@ UPDATE coaching_contracts
 SET support_end_cause = $1, support_end_on = $2,
     support_coach_hold = $3, updated_at = now()
 WHERE id = $4
-RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days
+RETURNING id, plan_id, coach_id, requester_id, plan_kind, plan_title, duration_days, price_yen, event, goal, current_record, message, minor, status, respond_by, responded_at, starts_at, ends_at, created_at, updated_at, start_by, suspended_at, payment_required, messages_purged_at, video_reviews, menu_updates, reply_formats, start_on_first_video, clock_started_at, service_type, plan_description, additional_consultation_price_yen, competition_name, competition_date, support_start_date, call_count, call_minutes, fulfillment_version, fulfillment_state, support_refund_amount_yen, support_refund_attempt_id, support_refund_reason, delivered_video_count, delivered_call_count, venue_area, venue_name, session_count, session_minutes, travel_fee_yen, max_participants, delivered_session_count, preferred_dates, support_end_cause, support_end_on, support_coach_hold, videos_purged_at, retention_hold_at, close_notice_at, absence_from, absence_return_on, absence_days, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held
 `
 
 type SetSupportEndParams struct {
@@ -886,6 +931,15 @@ func (q *Queries) SetSupportEnd(ctx context.Context, arg SetSupportEndParams) (C
 		&i.AbsenceFrom,
 		&i.AbsenceReturnOn,
 		&i.AbsenceDays,
+		&i.RetentionAnchorAt,
+		&i.VideoRetentionUntil,
+		&i.CoachMaterialRetentionUntil,
+		&i.RetentionPolicy,
+		&i.RetentionSelectionDeadline,
+		&i.VideoDeletionRequestedAt,
+		&i.VideoDeletionRequestedBy,
+		&i.RetentionAccessClosed,
+		&i.RetentionWasHeld,
 	)
 	return i, err
 }
