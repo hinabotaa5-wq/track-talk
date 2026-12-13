@@ -613,7 +613,18 @@ func (s *Server) setCommerceCouponClockStop(ctx context.Context, couponID string
 		return commerce.Coupon{}, err
 	}
 	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
+	coupon, err := setCommerceCouponClockStopQ(ctx, s.q.WithTx(tx), couponID, stop, at)
+	if err != nil {
+		return commerce.Coupon{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return commerce.Coupon{}, err
+	}
+	return coupon, nil
+}
+
+// setCommerceCouponClockStopQ holds the coupon row lock until the caller commits.
+func setCommerceCouponClockStopQ(ctx context.Context, q *db.Queries, couponID string, stop bool, at time.Time) (commerce.Coupon, error) {
 	row, err := q.GetCommerceCouponForUpdate(ctx, couponID)
 	if err != nil {
 		return commerce.Coupon{}, err
@@ -622,13 +633,18 @@ func (s *Server) setCommerceCouponClockStop(ctx context.Context, couponID string
 	if err != nil {
 		return commerce.Coupon{}, err
 	}
+	switch coupon.Status {
+	case commerce.CouponPending, commerce.CouponAvailable, commerce.CouponReserved:
+	default:
+		return coupon, nil
+	}
 	open := false
 	for _, cs := range coupon.ClockStops {
 		if cs.End.IsZero() {
 			open = true
 		}
 	}
-	if stop && !open {
+	if stop && !open && !coupon.IsExpiredAt(at) {
 		coupon.StartClockStop(at)
 		stopID := fmt.Sprintf("%s:%d", couponID, at.UnixNano())
 		if _, err := q.InsertCommerceCouponClockStop(ctx, db.InsertCommerceCouponClockStopParams{
@@ -653,10 +669,37 @@ func (s *Server) setCommerceCouponClockStop(ctx context.Context, couponID string
 			return commerce.Coupon{}, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return commerce.Coupon{}, err
-	}
 	return coupon, nil
+}
+
+// syncResidenceCouponClocks updates the owner's live coupons in the same
+// transaction that saves the residence and its consents.
+func syncResidenceCouponClocks(ctx context.Context, q *db.Queries, ownerID uuid.UUID, country string) error {
+	if err := q.CommerceCouponLock(ctx, "commerce-referrer:"+ownerID.String()); err != nil {
+		return err
+	}
+	matchingCurrency := commerce.CurrencyJPY
+	if country == "US" {
+		matchingCurrency = commerce.CurrencyUSD
+	}
+	now := time.Now()
+	for _, currency := range []commerce.CouponCurrency{commerce.CurrencyJPY, commerce.CurrencyUSD} {
+		rows, err := q.ListCommerceCouponsByOwner(ctx, db.ListCommerceCouponsByOwnerParams{
+			OwnerID: ownerID, Currency: string(currency),
+		})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			switch commerce.CouponStatus(row.Status) {
+			case commerce.CouponPending, commerce.CouponAvailable, commerce.CouponReserved:
+				if _, err := setCommerceCouponClockStopQ(ctx, q, row.CouponID, currency != matchingCurrency, now); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // listCommerceCoupons は所有者の同通貨クーポンを判定スナップショットで返す (A07/A08)。
