@@ -62,3 +62,6 @@ if [ "$fail" -ne 0 ]; then
   exit 1
 fi
 echo "preflight OK"
+# デプロイ後の必須手順（docs/cloud-run-deploy.md「payment-counts の結果確認」）。
+# payment-counts は失敗通知が来ないため、結果確認が唯一の検知経路。
+echo "reminder: デプロイ後は payment-counts を実行し、result=clear・migration.version一致・dirty=false・孤児全カテゴリ0を確認して ops STATE に記録するまでデプロイ完了としないこと"

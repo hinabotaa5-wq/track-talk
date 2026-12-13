@@ -85,6 +85,12 @@ gcloud run services describe track-talk-api --region asia-northeast1 \
 - **Deploy API**: 末尾の Health check ステップが本番 API の `/health` を確認します。200 かつ `{"status":"ok"}` が返らなければ（間隔を空けて最大10回試行）、run は失敗します。失敗したら Cloud Run のリビジョンとログを確認し、必要なら前のリビジョンへトラフィックを戻してください（上記ロールバック）。
 - **Deploy Web**: 末尾の Health check ステップが公開 URL（`https://track-talk.netlify.app/` と `/coaching`）の 200 を確認します（最大6回試行）。失敗すると run は失敗します。ただしこれは公開サイトが応答していることの確認で、新しいデプロイが Published になったことの証明ではありません。Auto Publishing がロックされている間は、Netlify 画面での手動 Publish と Published コミットの確認が従来どおり必要です。失敗したら Netlify の Deploys 画面でビルド結果と Published コミットを確認してください。
 
+### payment-counts の結果確認（デプロイの必須手順）
+
+- payment-counts は手動専用ジョブで、失敗してもメール通知・GCPアラートは来ません（GitHub Actions の失敗メールはオフ、GCPジョブ失敗アラートからは手動専用ジョブを除外済み）。**実行した人がその場で結果を確認することが唯一の検知経路です。**
+- デプロイのたびに payment-counts を実行し（migration を当てたバッチでは、`EXPECTED_MIGRATION` を上げたイメージへの差し替え後）、`result=clear`・`migration.version` がデプロイ対象のDB版数と一致・`migration.dirty=false`・孤児（`orphans`）全カテゴリ0 を確認して、デプロイ記録（ops STATE）に実行の識別子（GitHub Actions の run ID、または Cloud Run の execution 名）と結果を残してください。確認できないままデプロイ完了としないでください。
+- `result` が `clear` でない（`attention`）、スキーマ不一致（終了コード2）、または実行自体が失敗した場合は、デプロイ完了を宣言せず、原因（`EXPECTED_MIGRATION` の同期漏れ、イメージ差し替え漏れ、孤児・想定外状態の発生等）を切り分けてから再実行してください。切り分けの結果と再実行の結果も ops STATE に残してください。
+
 ### Web（Netlify）のロールバック
 
 画面（Web）は Netlify のプロジェクト `track-talk` で公開します。公開中のデプロイは、Netlify の Deploys 画面の上部に「Published / main / <コミット>」と出ます（2026-12-08 の確認時点では `0b1e21b`）。
