@@ -89,10 +89,24 @@ func (s *Server) getArchivedContractTextHistory(w http.ResponseWriter, r *http.R
 		return
 	}
 	if r.URL.Query().Get("format") == "text" {
-		var exported []db.CoachingMessage
-		if err := json.Unmarshal(messages, &exported); err != nil {
+		var archived []struct {
+			SenderRole string          `json:"sender_role"`
+			Body       string          `json:"body"`
+			Menu       json.RawMessage `json:"menu"`
+			CreatedAt  time.Time       `json:"created_at"`
+		}
+		if err := json.Unmarshal(messages, &archived); err != nil {
 			MapDBError(w, err)
 			return
+		}
+		exported := make([]db.CoachingMessage, 0, len(archived))
+		for _, m := range archived {
+			if string(m.Menu) == "null" {
+				m.Menu = nil
+			}
+			exported = append(exported, db.CoachingMessage{
+				SenderRole: m.SenderRole, Body: m.Body, Menu: m.Menu, CreatedAt: m.CreatedAt,
+			})
 		}
 		for _, c := range eligible {
 			exported = appendConsultationText(exported, c)

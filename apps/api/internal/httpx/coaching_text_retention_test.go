@@ -102,6 +102,11 @@ func TestArchivedContractTextRemainsWithAthleteAfterCoachWithdrawal(t *testing.T
 	if send.Code != http.StatusCreated {
 		t.Fatalf("send %d %s", send.Code, send.Body.String())
 	}
+	menu := map[string]any{"title": "退会後にも残るメニュー", "days": []map[string]string{{"day": "月", "content": "スタート練習"}}}
+	send = doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", coach, map[string]any{"menu": menu})
+	if send.Code != http.StatusCreated {
+		t.Fatalf("send menu %d %s", send.Code, send.Body.String())
+	}
 	execSQLArgs(t, `UPDATE coaching_contracts SET status='ended', ends_at=now()-interval '1 second' WHERE id=$1`, id)
 	acceptTextRetentionTerms(t, h, athlete)
 	acceptTextRetentionTerms(t, h, coach)
@@ -112,7 +117,7 @@ func TestArchivedContractTextRemainsWithAthleteAfterCoachWithdrawal(t *testing.T
 		t.Fatalf("history list %d %s", r.Code, r.Body.String())
 	}
 	r := doJSON(t, h, http.MethodGet, path+"/"+id+"?format=text", athlete, nil)
-	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), "退会後にも残る助言") {
+	if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), "退会後にも残る助言") || !strings.Contains(r.Body.String(), "退会後にも残るメニュー") {
 		t.Fatalf("history export %d %s", r.Code, r.Body.String())
 	}
 	_, other, _ := activeContract(t, h)
