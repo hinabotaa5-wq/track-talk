@@ -170,17 +170,24 @@ func (s *Server) failOutboxRow(ctx context.Context, id uuid.UUID, result string)
 // 使えなくなっていた宛先は消す。送信の一時失敗は数えるだけで、呼び出し側が送り直すかどうかを決める。
 // 文面は受け手の表示言語に合わせ、未訳は日本語のまま出す（本体 #521）。
 func (s *Server) sendToSubscriptions(ctx context.Context, profileID uuid.UUID, msg push.Message, ttl time.Duration) (sent, subs, gone int, err error) {
-	msg = localizePushMessage(s.recipientLocale(ctx, profileID), msg)
+	return s.sendToSubscriptionsWithQueries(ctx, s.q, profileID, msg, ttl)
+}
+
+func (s *Server) sendToSubscriptionsWithQueries(ctx context.Context, q *db.Queries, profileID uuid.UUID, msg push.Message, ttl time.Duration) (sent, subs, gone int, err error) {
+
+	if locale, err := q.GetProfileByID(ctx, profileID); err == nil {
+		msg = localizePushMessage(locale.Locale, msg)
+	}
 	// アイコンバッジ用に、その時点の受け手の未読総数を付ける。ベルの未読に役割付きの
 	// コーチング通知の未読も含めた全未読（CountUnreadNotificationsForBadge、#1142）で、
 	// 可視性の条件はベルと同一。送る直前に数え直すので DB の変更は要らない。
 	// 読めなかったら付けずに送り、バッジは触らせない。抑止・照合の流れは変えない。
-	if unread, err := s.q.CountUnreadNotificationsForBadge(ctx, profileID); err != nil {
+	if unread, err := q.CountUnreadNotificationsForBadge(ctx, profileID); err != nil {
 		slog.Warn("push: unread count", "err", err)
 	} else {
 		msg.UnreadCount = &unread
 	}
-	subscriptions, err := s.q.ListPushSubscriptions(ctx, profileID)
+	subscriptions, err := q.ListPushSubscriptions(ctx, profileID)
 	if err != nil {
 		return 0, 0, 0, err
 	}
@@ -191,7 +198,7 @@ func (s *Server) sendToSubscriptions(ctx context.Context, profileID uuid.UUID, m
 			continue
 		}
 		// アカウントを切り替えた端末に残った古い購読には送らない（端末ごとの購読・世代）。
-		current, err := s.q.PushSubscriptionIsCurrent(ctx, db.PushSubscriptionIsCurrentParams{ID: sub.ID, ProfileID: sub.ProfileID})
+		current, err := q.PushSubscriptionIsCurrent(ctx, db.PushSubscriptionIsCurrentParams{ID: sub.ID, ProfileID: sub.ProfileID})
 		if err != nil {
 			return sent, subs, gone, err
 		}
@@ -215,7 +222,7 @@ func (s *Server) sendToSubscriptions(ctx context.Context, profileID uuid.UUID, m
 				// 401・403 で拒否された宛先を消すときは、理由を残す。設定の誤りで消えていないかを確かめられるように。
 				slog.Warn("push: remove rejected subscription", "err", sendErr)
 			}
-			if err := s.q.DeletePushSubscriptionGeneration(ctx, db.DeletePushSubscriptionGenerationParams{ID: sub.ID, ProfileID: sub.ProfileID}); err != nil {
+			if err := q.DeletePushSubscriptionGeneration(ctx, db.DeletePushSubscriptionGenerationParams{ID: sub.ID, ProfileID: sub.ProfileID}); err != nil {
 				slog.Warn("push: subscription cleanup failed", "event_id", eventID)
 			}
 		default:

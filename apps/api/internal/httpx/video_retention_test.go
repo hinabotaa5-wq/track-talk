@@ -24,7 +24,11 @@ func retentionCloud(t *testing.T) (*config.Config, func() []string) {
 			mu.Lock()
 			deleted = append(deleted, r.URL.Query()["public_ids[]"]...)
 			mu.Unlock()
-			_, _ = w.Write([]byte(`{"deleted":{}}`))
+			result := map[string]string{}
+			for _, id := range r.URL.Query()["public_ids[]"] {
+				result[id] = "deleted"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"deleted": result})
 			return
 		}
 		if strings.Contains(r.URL.Path, "/resources/video/authenticated/track-talk-coaching/") {

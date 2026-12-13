@@ -562,7 +562,12 @@ func (s *Server) listCoachRequests(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, rr := range reviewing {
-			reviewOut = append(reviewOut, s.coachRequestJSON(rr, coachSeesVideo(rr)))
+			item := s.coachRequestJSON(rr, coachSeesVideo(rr))
+			if err := s.filterReviewPlayback(r.Context(), item, rr.ID, "coach"); err != nil {
+				MapDBError(w, err)
+				return
+			}
+			reviewOut = append(reviewOut, item)
 		}
 	}
 	completedOut := make([]map[string]any, 0)

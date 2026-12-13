@@ -8,11 +8,11 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 )
 
-// パーソナル指導のやりとりの保存期間。期間が終わってから1年は読め、その後は文章と動画を消す（2026-10-17 決定）。
+// パーソナル指導の文章とメニューは既存の保存・保全条件で処理する。動画には個別の保持期限がある。
 // 未解決の通報がある契約は、運営が対応を終えるまで消さない。契約・支払い・報酬の記録は残す。
 
 // purgeCoachingMessages は、保存期間を過ぎた契約のやりとりを消す（tick から）。
-// 動画を Cloudinary から消せなかった契約は、文章も残して次の tick でやり直す。
+// 動画の削除が済んでいないやりとりは、日次ジョブの完了を待つ。
 func (s *Server) purgeCoachingMessages(ctx context.Context) (int, error) {
 	ids, err := s.q.ListContractsToPurge(ctx)
 	if err != nil {
@@ -41,13 +41,6 @@ func (s *Server) purgeCoachingMessages(ctx context.Context) (int, error) {
 			}
 			if !found {
 				return nil
-			}
-			videos, err := q.ListContractMessageVideos(ctx, id)
-			if err != nil {
-				return err
-			}
-			if err := s.cloud.DeleteCoachingVideos(ctx, videos); err != nil {
-				return err
 			}
 			if _, err := q.DeleteContractMessages(ctx, id); err != nil {
 				return err

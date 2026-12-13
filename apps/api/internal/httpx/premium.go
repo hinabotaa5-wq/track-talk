@@ -649,6 +649,11 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	}
 	// 訳は、回答（sections・summary）と premium_groups を足した最後に付ける（本体 #916・#1565）。
 	s.withReviewTranslations(r.Context(), out, rr)
+	if err := s.filterReviewPlayback(r.Context(), out, rr.ID, "coach"); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	JSON(w, http.StatusOK, out)
 }
 

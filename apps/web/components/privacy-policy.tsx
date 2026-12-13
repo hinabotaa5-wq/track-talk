@@ -1,10 +1,12 @@
+import { retentionDisclosure } from "@/lib/video-retention-disclosure";
+import { VideoRetentionEnglish } from "@/components/video-retention-english";
 import Link from "next/link";
 import { Article } from "@/components/legal-prose";
 import { LegalDisclosureText } from "@/components/legal-disclosure-text";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { JapaneseOfficialNote } from "@/components/japanese-official-note";
 
-const privacyUpdated = "2026年12月13日";
+const privacyUpdated = "2026年12月14日";
 
 export function PrivacyPolicy({ titleId }: { titleId?: string }) {
   return (
@@ -50,7 +52,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           オンラインコーチングのうち、スタンダード（単発）とプレミアムは提供しています。チケットは販売を終了し、提供していません。継続プランは提供していません。海外コーチとのやりとり（翻訳と委託費の送金）は、始めています。なお、コーチによっては、受付を停止している場合があります。
         </p>
         <p>
-          オンラインコーチングの情報は、次のとおりに取り扱います。継続プランに関する部分は、提供を始めたときから適用します。
+          オンラインコーチングの情報は、次のとおりに取り扱います。継続プランの保持管理は既存の契約に適用します。
         </p>
         <p className="font-semibold text-white">保護者同意に関する情報の取り扱い</p>
         <ul className="list-disc space-y-2 pl-5">
@@ -69,14 +71,10 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           </li>
         </ul>
         <p>
-          支払いは Stripe で処理し、コーチへの報酬等の送金は、国内コーチには Stripe、海外コーチには Wise（後述の海外コーチの項のとおり）を使います。パーソナル指導（継続プラン）のやりとり（文章・動画・メニュー）は、契約が終わった時点（期間の満了または途中での終了）で、選手・コーチ（18歳未満の選手の場合は保護者を含みます）のいずれからも画面で見られなくなります。契約が終わるまでのあいだ、選手とコーチは文章とメニューをダウンロードできます。ただし、海外コーチについては、海外コーチ利用規約（Terms of Engagement for Overseas Coaches）の定め（アプリの外へのダウンロード・複写・保存の禁止）が優先し、アプリ外へのダウンロードや保存はできません。やりとりの動画のファイルは契約が終わってから30日で削除し、文章とメニューは指導の期間の終わりから1年で削除するまで保管します。継続プランの追加相談（スタンダードの追加質問とは別のものです）の動画のファイルは、契約と相談のどちらか遅い方が終わってから30日で削除します。
+          支払いは Stripe で処理し、コーチへの報酬等の送金は、国内コーチには Stripe、海外コーチには Wise を使います。
         </p>
-        <p>
-          スタンダードとその追加質問（販売を終了した旧商品の「追加相談」を含みます。以下この段落で同じです）の動画のファイル（依頼の動画、コーチが回答に付けた見本動画、相談の質問と回答の動画）は、そのやりとりが終わってから7日で削除します。スタンダードのやりとりが終わる時は、回答の返却と、返却への確認1回のやりとりが終わった時（確認を求めなかった場合は、確認を求められる返却から7日が過ぎた時）、または返却されずに申込みが終了した時です。追加質問のやりとりが終わる時は、回答、辞退、期限切れなどで相談が終了した時です。回答の文章は、動画のファイルを削除した後も見られます。ただし、追加質問の質問と回答の文章は、相談が終了してから1年で削除します。
-        </p>
-        <p>
-          コーチのページに表示する見本動画（コーチ本人が掲載のためにアップロードし、コーチの申請と運営者の承認を経たもの）は、上の7日での削除の対象ではありません。コーチのページに掲載している間（掲載のための申請が承認待ち・切り替え待ちの間を含みます）は保管し、表示のために配信します。同じ動画を回答に付けた見本動画にも使っている場合は、掲載している間は、そのファイルを7日で削除しません。掲載をやめた動画は、従来の動画のファイルの扱いに戻り、どこにも使われていないファイルは削除します。コーチが退会した場合は削除します。ただし、回答に付けた見本動画として使われている動画は、その回答の動画の扱いに従います。
-        </p>
+        {retentionDisclosure.privacy.ja.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        <VideoRetentionEnglish document="privacy" />
         <p>
           対応が終わっていない通報や紛争があるやりとりは、運営の対応が終わるまで閲覧の停止と削除をせずに保管します。保管中のやりとりについての本人からの開示の請求は、第11条の手続きで受け付けます。
         </p>

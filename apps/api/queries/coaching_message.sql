@@ -43,6 +43,10 @@ WHERE m.id = $1;
 SELECT ct.id FROM coaching_contracts ct
 WHERE ct.status IN ('ended', 'refunded')
   AND ct.ends_at <= now() - interval '1 year'
+  AND (ct.videos_purged_at IS NOT NULL OR NOT EXISTS (
+          SELECT 1 FROM coaching_messages cm WHERE cm.contract_id = ct.id AND cm.video_public_id IS NOT NULL))
+  AND NOT EXISTS (SELECT 1 FROM video_retention_roots v WHERE v.root_type = 'contract' AND v.id = ct.id
+    AND (v.held OR GREATEST(v.player_due, v.coach_due) > now()))
   AND ct.messages_purged_at IS NULL AND (ct.fulfillment_version=0 OR ct.fulfillment_state='settled')
   AND NOT EXISTS (SELECT 1 FROM coaching_consultations c WHERE c.contract_id=ct.id AND c.purged_at IS NULL)
   AND NOT EXISTS (

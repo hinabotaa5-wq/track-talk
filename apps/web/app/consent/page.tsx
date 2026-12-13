@@ -53,6 +53,19 @@ function ConsentForm() {
     }
   }
 
+  async function onRefuse() {
+    if (!acquire()) return;
+    setError("");
+    try {
+      await apiFetch<void>("/v1/me/consents/documents/refuse", { method: "POST", token });
+      router.replace("/me/video-retention");
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : L("選択を記録できませんでした"));
+    } finally {
+      release();
+    }
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">{L("利用にあたっての同意")}</h1>
@@ -82,7 +95,8 @@ function ConsentForm() {
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" className="w-full" disabled={!checked || !usConsentReady || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
       <p className="text-sm text-slate-300">{L("改定後の内容に同意しない場合、新規購入はできません。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
-      <p className="text-sm text-slate-300">{L("同意しない場合も、")}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
+      <p className="text-sm text-slate-300">{L("動画の期限の確認、ダウンロード、削除は、動画の保持管理から利用できます。")}{" "}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
+      <Button type="button" className="w-full" variant="secondary" disabled={pending || !session} onClick={() => void onRefuse()}>{L("同意せず動画の保持管理へ")}</Button>
       {/* 同意せずにこの端末から離れられるようにする（全体監査 #1418）。 */}
       <GateSignOutButton />
     </div>

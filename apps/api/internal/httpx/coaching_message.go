@@ -188,7 +188,7 @@ func withoutPurgedVideo(m map[string]any, purged bool) map[string]any {
 
 // messagesVisible は、やりとり欄を読める状態か。止めている間も、それまでのものは読める。
 // 終わったら閉じる。通報・紛争の対応中は閉じない（保全）。
-func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, now time.Time) (bool, error) {
+func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, role string, now time.Time) (bool, error) {
 	switch ct.Status {
 	case "active", "suspended", "ended", "refunded":
 	default:
@@ -197,11 +197,25 @@ func (s *Server) messagesVisible(ctx context.Context, ct db.CoachingContract, no
 	if !chatEnded(ct, now) {
 		return true, nil
 	}
-	return s.q.ContractRetentionHeld(ctx, ct.ID)
+	root, err := getRetentionRoot(ctx, s.pool, "contract", ct.ID)
+	if err != nil {
+		return false, err
+	}
+	if root.Held {
+		return true, nil
+	}
+	if role != "requester" || root.AccessClosed || ct.MessagesPurgedAt != nil {
+		return false, nil
+	}
+	deadline := latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach"))
+	if deadline == nil && ct.EndsAt != nil {
+		deadline = retentionAfter(*ct.EndsAt, retentionDefaultDays*retentionDay)
+	}
+	return deadline != nil && !now.After(*deadline), nil
 }
 
 func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, ct db.CoachingContract, viewer uuid.UUID, viewerRole string) {
-	visible, err := s.messagesVisible(r.Context(), ct, time.Now())
+	visible, err := s.messagesVisible(r.Context(), ct, viewerRole, s.retentionNow())
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -215,12 +229,24 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 		MapDBError(w, err)
 		return
 	}
+	root, blocked, err := s.retentionPlayback(r.Context(), "contract", ct.ID, viewerRole)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	out := make([]map[string]any, 0, len(msgs))
 	for _, m := range msgs {
-		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), ct.VideosPurgedAt != nil))
+		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), blocked[m.ID.String()]))
 	}
 	s.withCoachingMessageTranslations(r.Context(), ct, msgs, out)
-	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": chatClosesAt(ct)})
+	deadline := chatClosesAt(ct)
+	readOnly := chatEnded(ct, s.retentionNow())
+	if readOnly && viewerRole == "requester" && deadline != nil {
+		deadline = latestRetentionDate(retentionAfter(*deadline, retentionDefaultDays*retentionDay),
+			latestRetentionDate(root.effectiveUntil("player"), root.effectiveUntil("coach")))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	JSON(w, http.StatusOK, map[string]any{"messages": out, "view_closed": false, "view_until": deadline, "read_only": readOnly})
 }
 
 func (s *Server) listCoachingMessages(w http.ResponseWriter, r *http.Request) {
@@ -517,11 +543,11 @@ func lockUnusedCoachingVideo(ctx context.Context, q *db.Queries, id, retained *s
 // exportCoachingMessages は、やりとり（文章とメニュー）をテキストで渡す。契約が終わるまでのあいだ（保全中はそのあいだも）、
 // 申し込んだ本人とコーチがダウンロードできる。動画はダウンロードに含めない。
 func (s *Server) exportCoachingMessages(w http.ResponseWriter, r *http.Request) {
-	_, ct, _, ok := s.contractParty(w, r)
+	_, ct, role, ok := s.contractParty(w, r)
 	if !ok {
 		return
 	}
-	visible, err := s.messagesVisible(r.Context(), ct, time.Now())
+	visible, err := s.messagesVisible(r.Context(), ct, role, s.retentionNow())
 	if err != nil {
 		MapDBError(w, err)
 		return

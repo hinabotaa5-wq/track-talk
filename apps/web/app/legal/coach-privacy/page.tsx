@@ -90,7 +90,7 @@ export default function CoachPrivacyPage() {
 
       <Rule title="7. How long we keep it">
         <p>
-          Videos for video reviews are deleted 7 days after the review exchange ends. Records needed for payments, refunds and disputes are kept until those purposes are fulfilled. Items under an open report or dispute are kept until we finish handling it.
+          Standard and Premium review videos are normally kept for 30 days after the exchange ends so athletes can revisit and compare their training. If both the athlete and the coach agree, coach-uploaded videos may be kept for up to 180 days after the exchange. The coach can request deletion of their videos. Complete erasure can take up to about 60 days. Records needed for payments, refunds and disputes are kept until those purposes are fulfilled. Items under an open report or dispute are kept until we finish handling it.
         </p>
         <p>
           Your legal name, address and any phone number you registered are kept for five years after the later of your last transaction and the time you stop coaching or delete your account, and may be kept until the retention period for the records of provision of athletes&apos; data has ended. They are then deleted. A record of an athlete&apos;s consent where no provision took place is deleted three years after that consent.

@@ -4,12 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -456,17 +454,22 @@ func TestCoachOfferDemoVideoSharedWithResponse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	ids, err := db.New(pool).ListReviewVideoIDs(context.Background(), uuid.MustParse(id))
-	if err != nil {
-		t.Fatal(err)
+	isShared := func() bool {
+		t.Helper()
+		var got bool
+		if err := pool.QueryRow(t.Context(), `SELECT shared FROM video_retention_assets
+WHERE root_type = 'review' AND root_id = $1 AND asset_id = $2`,
+			uuid.MustParse(id), shared).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	if slices.Contains(ids, shared) {
-		t.Fatalf("profile demo would be purged with the response %v", ids)
+	if !isShared() {
+		t.Fatal("profile demo would be purged with the response")
 	}
-	// プロフィールから外したあとは、従来どおり回答の見本動画として期限で消す対象に戻る。
 	applyCoachOffer(t, h, tc, nil, nil)
 	approveCoachOffer(t, h, admin, pendingOfferID(t, h, admin, coach))
-	if ids, err = db.New(pool).ListReviewVideoIDs(context.Background(), uuid.MustParse(id)); err != nil || !slices.Contains(ids, shared) {
-		t.Fatalf("response demo no longer purged %v %v", ids, err)
+	if isShared() {
+		t.Fatal("response demo would remain after profile removal")
 	}
 }

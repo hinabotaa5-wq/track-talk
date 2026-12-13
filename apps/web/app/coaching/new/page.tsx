@@ -1,4 +1,5 @@
 "use client";
+import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
@@ -565,6 +566,7 @@ function StandardRequestPage() {
             {method === "tickets" ? (
               <p className="text-xs text-slate-300">{L("運営者・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。")}</p>
             ) : null}
+          <VideoRetentionPurchaseNotice />
           </PurchaseConfirm>
           {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         </div>

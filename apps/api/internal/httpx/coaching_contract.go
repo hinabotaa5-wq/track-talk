@@ -669,7 +669,7 @@ func (s *Server) closeCoachingContracts(ctx context.Context) (expired, ended int
 		return len(ex) + len(starts), 0, err
 	}
 	for _, ct := range en {
-		msg := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "「" + ct.PlanTitle + "」の期間が終わりました。やりとりは見られなくなりました", Tag: "contract-" + ct.ID.String()}
+		msg := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "「" + ct.PlanTitle + "」の期間が終わりました。選手は動画の保持期限と操作を注文画面で確認できます。", Tag: "contract-" + ct.ID.String()}
 		msg.URL = "/coaching/personal/" + ct.ID.String()
 		s.notify(ctx, ct.RequesterID, notifyCoaching, msg, 24*time.Hour)
 		msg.URL = "/coach"
