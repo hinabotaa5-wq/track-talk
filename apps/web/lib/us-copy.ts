@@ -58,6 +58,27 @@ export function usConfirmRows({ price, coupon, tax, total }: UsConfirmInput): Co
   ];
 }
 
+// sales tax 見積り（US配線 A07）で購入できない場合の確認画面文言。
+// 販売停止州・未確定州では、購入できないことが分かる表示にする。
+export function usTaxQuoteErrorMessage(code: string): string {
+  switch (code) {
+    case "sales_tax_state_suspended":
+    case "sales_tax_state_undetermined":
+      return L("この州では現在お申し込みを受け付けていません。購入できません。");
+    case "sales_tax_rate_unavailable":
+    case "sales_tax_unavailable":
+      return L("税額を計算できないため、現在お申し込みいただけません");
+    case "coupon_unavailable":
+      return L("使えるクーポンがありません。別のお支払い方法を選んでください。");
+    case "price_unconfirmed":
+      return L("価格未確定のため、このコーチには申し込めません");
+    case "billing_address_invalid":
+      return L("請求先住所を確認してください");
+    default:
+      return L("税額を確認できませんでした。入力内容を確認して、もう一度お試しください。");
+  }
+}
+
 // メール文面。件名・本文とも日英を用意し、保証表現・医療効果表現は入れない。
 export type UsEmailKind =
   | "orderConfirmed"

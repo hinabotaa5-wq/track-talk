@@ -2,7 +2,9 @@
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
-import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidenceCountry } from "@/components/us-legal-consent";
+import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence } from "@/components/us-legal-consent";
+import { UsTaxQuoteForm } from "@/components/us-tax-quote";
+import type { UsTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -188,7 +190,9 @@ export function PremiumRequestForm() {
   const declared = declaration.checked;
   const [foreignConsent, setForeignConsent] = useState(false);
   // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
-  const residenceCountry = useResidenceCountry(token);
+  const residence = useResidence(token);
+  const residenceCountry = residence.country;
+  const [usTaxQuote, setUsTaxQuote] = useState<UsTaxQuote | null>(null);
   const [usConsent, setUsConsent] = useState(false);
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
@@ -337,6 +341,16 @@ export function PremiumRequestForm() {
   const couponYen = method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? referralCouponFaceYen, priceYen) : 0;
   const cashPrice = couponCashPrice(priceYen, couponYen);
   const cashPayment = !!estimate?.payments && cashPrice > 0;
+  // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
+  const usTaxReady = !isUS || !estimate?.payments || usTaxQuote !== null;
+  const usAmounts = isUS && displayQuote?.available && displayQuote.currency === "USD"
+    ? {
+        priceCents: usTaxQuote?.price_cents ?? displayQuote.amount_minor,
+        couponCents: usTaxQuote?.coupon_cents,
+        taxCents: usTaxQuote?.tax_cents,
+        totalCents: usTaxQuote?.total_cents,
+      }
+    : undefined;
   const needsDeclaration = cashPayment && purchaseNoticeShown(profile);
   const referralEligible = cashPayment && method !== "coupon";
 
@@ -608,6 +622,10 @@ export function PremiumRequestForm() {
       setError(L("米国向けの利用規約・プライバシーポリシーと、消費者健康データプライバシーポリシーへの同意が必要です。説明を確認して、チェックを入れてください。"));
       return;
     }
+    if (!usTaxReady) {
+      setError(L("請求先住所を入力して、税額と総額を確認してください。"));
+      return;
+    }
     if (!coach || !validate() || !acquire()) return;
     setError("");
     try {
@@ -681,10 +699,11 @@ export function PremiumRequestForm() {
           rows={premiumConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined,
             priceYen, couponYen, eventLabel: coachEventLabels[event], coachName: coach.name ?? undefined, pb, goalTime,
             groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, subjects: g.videos.map((v) => v.subject_description) })),
+            usAmounts,
           })}
           confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
           onConfirm={() => void send()}
-          confirmDisabled={!usConsentReady}
+          confirmDisabled={!usConsentReady || !usTaxReady}
           onBack={() => { setConfirming(false); setError(""); }}
           pending={pending}
           pendingLabel={uploadPhase === "upload"
@@ -694,6 +713,17 @@ export function PremiumRequestForm() {
           {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
             onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
           <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
+          {residenceCountry === "US" ? (
+            <UsTaxQuoteForm
+              token={token}
+              plan="premium"
+              coachID={coach.id}
+              useCoupon={method === "coupon"}
+              initialState={residence.state}
+              disabled={pending}
+              onQuoteChange={setUsTaxQuote}
+            />
+          ) : null}
           {residenceCountry === "US" ? (
             <UsLegalConsentCheckboxes
               termsPrivacyChecked={usConsent}

@@ -82,6 +82,14 @@ func (s *Server) myResidence(w http.ResponseWriter, r *http.Request) {
 	}
 	out["purchase_allowed"] = decision.Allowed
 	out["purchase_reason"] = decision.Reason
+	// sales tax 判定が未確定・販売停止の州は、スイッチが入っても新規購入
+	// できない（US配線 A07）。資格表示もサーバ判定と一致させる。
+	if decision.Allowed && out["country"] == "US" {
+		if code := salesTaxBlockReason(out["state"].(string)); code != "" {
+			out["purchase_allowed"] = false
+			out["purchase_reason"] = code
+		}
+	}
 	JSON(w, http.StatusOK, out)
 }
 
