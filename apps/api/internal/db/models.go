@@ -900,6 +900,64 @@ type CommerceCapacityReservation struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
+type CommerceCoupon struct {
+	CouponID          string     `json:"coupon_id"`
+	OwnerID           uuid.UUID  `json:"owner_id"`
+	PairKey           *string    `json:"pair_key"`
+	Currency          string     `json:"currency"`
+	FaceMinor         int64      `json:"face_minor"`
+	MinPriceMinor     int64      `json:"min_price_minor"`
+	ExpiryMonths      int32      `json:"expiry_months"`
+	BalanceMinor      int64      `json:"balance_minor"`
+	Status            string     `json:"status"`
+	IssuedAt          time.Time  `json:"issued_at"`
+	AvailableAt       *time.Time `json:"available_at"`
+	ExpiresAt         *time.Time `json:"expires_at"`
+	ReservationID     *string    `json:"reservation_id"`
+	ReservedOrderID   *string    `json:"reserved_order_id"`
+	ReservedMinor     int64      `json:"reserved_minor"`
+	ReservationEndsAt *time.Time `json:"reservation_ends_at"`
+	ExpirySuspended   bool       `json:"expiry_suspended"`
+	Reminded30dAt     *time.Time `json:"reminded_30d_at"`
+	Reminded7dAt      *time.Time `json:"reminded_7d_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
+type CommerceCouponClockStop struct {
+	StopID    string     `json:"stop_id"`
+	CouponID  string     `json:"coupon_id"`
+	StartedAt time.Time  `json:"started_at"`
+	EndedAt   *time.Time `json:"ended_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+type CommerceCouponEvent struct {
+	EventID        string    `json:"event_id"`
+	IdempotencyKey string    `json:"idempotency_key"`
+	CouponID       string    `json:"coupon_id"`
+	Kind           string    `json:"kind"`
+	AmountMinor    int64     `json:"amount_minor"`
+	OrderID        *string   `json:"order_id"`
+	OccurredAt     time.Time `json:"occurred_at"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type CommerceCouponPair struct {
+	PairKey       string    `json:"pair_key"`
+	ReferrerID    uuid.UUID `json:"referrer_id"`
+	Seq           int64     `json:"seq"`
+	Currency      string    `json:"currency"`
+	FaceMinor     int64     `json:"face_minor"`
+	MinPriceMinor int64     `json:"min_price_minor"`
+	ExpiryMonths  int32     `json:"expiry_months"`
+	Active        bool      `json:"active"`
+	Dissolved     bool      `json:"dissolved"`
+	FormedAt      time.Time `json:"formed_at"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type CommerceOrder struct {
 	OrderID              string     `json:"order_id"`
 	UserID               uuid.UUID  `json:"user_id"`
@@ -944,6 +1002,26 @@ type CommercePauseEvent struct {
 	ReasonCode         string     `json:"reason_code"`
 	OccurredAt         time.Time  `json:"occurred_at"`
 	CreatedAt          time.Time  `json:"created_at"`
+}
+
+type CommerceReferralAttribution struct {
+	RefereeID    uuid.UUID `json:"referee_id"`
+	ReferrerID   uuid.UUID `json:"referrer_id"`
+	RegisteredAt time.Time `json:"registered_at"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+type CommerceReferralCount struct {
+	CountID     string    `json:"count_id"`
+	OrderID     string    `json:"order_id"`
+	ReferrerID  uuid.UUID `json:"referrer_id"`
+	RefereeID   uuid.UUID `json:"referee_id"`
+	PurchasedAt time.Time `json:"purchased_at"`
+	CouponUsed  bool      `json:"coupon_used"`
+	Status      string    `json:"status"`
+	PairKey     *string   `json:"pair_key"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type CommerceUnit struct {

@@ -290,6 +290,10 @@ type coachingTickResult struct {
 	CommerceReservationsExpired int `json:"commerce_reservations_expired"`
 	CommerceOrdersCanceled      int `json:"commerce_orders_canceled"`
 	CommerceUnitsTransitioned   int `json:"commerce_units_transitioned"`
+	// commerce クーポンの仮確保解放・失効・期限前通知 (A06)。
+	CommerceCouponReservationsReleased int `json:"commerce_coupon_reservations_released"`
+	CommerceCouponsExpired             int `json:"commerce_coupons_expired"`
+	CommerceCouponReminders            int `json:"commerce_coupon_reminders"`
 }
 
 // runCoachingTick は、返却期限の処理・リマインド・決済の再試行を行う。
@@ -389,6 +393,13 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error
 	out.CommerceReservationsExpired = commerceTick.ReservationsExpired
 	out.CommerceOrdersCanceled = commerceTick.OrdersCanceled
 	out.CommerceUnitsTransitioned = commerceTick.UnitsTransitioned
+	couponTick, err := s.runCommerceCouponTick(ctx, time.Now())
+	if err != nil {
+		return out, err
+	}
+	out.CommerceCouponReservationsReleased = couponTick.ReservationsReleased
+	out.CommerceCouponsExpired = couponTick.CouponsExpired
+	out.CommerceCouponReminders = couponTick.RemindersSent
 	return out, nil
 }
 
