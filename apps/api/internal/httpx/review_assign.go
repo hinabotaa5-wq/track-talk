@@ -286,6 +286,10 @@ type coachingTickResult struct {
 	CoachPricesApplied int `json:"coach_prices_applied"`
 	// 承認の時点で対応中だった依頼が終わり、有効にしたコーチの添削項目・見本動画（本体 #1086）。
 	CoachOffersApplied int `json:"coach_offers_applied"`
+	// commerce 状態機械の失効タイマー・自動遷移 (A05)。
+	CommerceReservationsExpired int `json:"commerce_reservations_expired"`
+	CommerceOrdersCanceled      int `json:"commerce_orders_canceled"`
+	CommerceUnitsTransitioned   int `json:"commerce_units_transitioned"`
 }
 
 // runCoachingTick は、返却期限の処理・リマインド・決済の再試行を行う。
@@ -378,6 +382,13 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error
 	if out.GuardianNoticesSent, err = s.retryGuardianNotices(ctx); err != nil {
 		return out, err
 	}
+	commerceTick, err := s.runCommerceTick(ctx, time.Now())
+	if err != nil {
+		return out, err
+	}
+	out.CommerceReservationsExpired = commerceTick.ReservationsExpired
+	out.CommerceOrdersCanceled = commerceTick.OrdersCanceled
+	out.CommerceUnitsTransitioned = commerceTick.UnitsTransitioned
 	return out, nil
 }
 

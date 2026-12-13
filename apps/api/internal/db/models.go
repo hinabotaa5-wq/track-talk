@@ -884,6 +884,107 @@ type Comment struct {
 	ReplyToID *uuid.UUID `json:"reply_to_id"`
 }
 
+type CommerceCapacityReservation struct {
+	ReservationID  string    `json:"reservation_id"`
+	IdempotencyKey string    `json:"idempotency_key"`
+	CoachID        uuid.UUID `json:"coach_id"`
+	UserID         uuid.UUID `json:"user_id"`
+	OrderID        *string   `json:"order_id"`
+	IsTest         bool      `json:"is_test"`
+	PremiumSale    bool      `json:"premium_sale"`
+	Summary        bool      `json:"summary"`
+	Status         string    `json:"status"`
+	ReservedAt     time.Time `json:"reserved_at"`
+	ExpiresAt      time.Time `json:"expires_at"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type CommerceOrder struct {
+	OrderID              string     `json:"order_id"`
+	UserID               uuid.UUID  `json:"user_id"`
+	CoachID              uuid.UUID  `json:"coach_id"`
+	Product              string     `json:"product"`
+	State                string     `json:"state"`
+	IsTest               bool       `json:"is_test"`
+	PaidAt               *time.Time `json:"paid_at"`
+	DeclaredAt           *time.Time `json:"declared_at"`
+	ProvisionCompletedAt *time.Time `json:"provision_completed_at"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
+type CommerceOrderTransition struct {
+	RecordID       string    `json:"record_id"`
+	IdempotencyKey string    `json:"idempotency_key"`
+	OrderID        string    `json:"order_id"`
+	FromState      string    `json:"from_state"`
+	ToState        string    `json:"to_state"`
+	ReasonCode     string    `json:"reason_code"`
+	ActorKind      string    `json:"actor_kind"`
+	ActorID        string    `json:"actor_id"`
+	OccurredAt     time.Time `json:"occurred_at"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type CommercePauseEvent struct {
+	RecordID           string     `json:"record_id"`
+	IdempotencyKey     string     `json:"idempotency_key"`
+	IntervalID         string     `json:"interval_id"`
+	OrderID            string     `json:"order_id"`
+	UnitID             *string    `json:"unit_id"`
+	Reason             string     `json:"reason"`
+	Action             string     `json:"action"`
+	EffectiveAt        time.Time  `json:"effective_at"`
+	EvidenceID         *string    `json:"evidence_id"`
+	UserNotifiedAt     *time.Time `json:"user_notified_at"`
+	PreventsSubmission bool       `json:"prevents_submission"`
+	ActorKind          string     `json:"actor_kind"`
+	ActorID            string     `json:"actor_id"`
+	ReasonCode         string     `json:"reason_code"`
+	OccurredAt         time.Time  `json:"occurred_at"`
+	CreatedAt          time.Time  `json:"created_at"`
+}
+
+type CommerceUnit struct {
+	UnitID           string     `json:"unit_id"`
+	OrderID          string     `json:"order_id"`
+	Kind             string     `json:"kind"`
+	State            string     `json:"state"`
+	Terminal         bool       `json:"terminal"`
+	FulfillmentState string     `json:"fulfillment_state"`
+	QualityState     string     `json:"quality_state"`
+	RefundState      string     `json:"refund_state"`
+	RewardState      string     `json:"reward_state"`
+	QuarantineState  string     `json:"quarantine_state"`
+	SubmittedAt      *time.Time `json:"submitted_at"`
+	AnswerStartedAt  *time.Time `json:"answer_started_at"`
+	ProvidedAt       *time.Time `json:"provided_at"`
+	QualityDeadline  *time.Time `json:"quality_deadline"`
+	FinalizedAt      *time.Time `json:"finalized_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type CommerceUnitTransition struct {
+	RecordID        string    `json:"record_id"`
+	IdempotencyKey  string    `json:"idempotency_key"`
+	OrderID         string    `json:"order_id"`
+	UnitID          string    `json:"unit_id"`
+	FromState       string    `json:"from_state"`
+	ToState         string    `json:"to_state"`
+	TerminalBefore  bool      `json:"terminal_before"`
+	ReasonCode      string    `json:"reason_code"`
+	ActorKind       string    `json:"actor_kind"`
+	ActorID         string    `json:"actor_id"`
+	RefundID        *string   `json:"refund_id"`
+	CouponID        *string   `json:"coupon_id"`
+	TaxAdjustmentID *string   `json:"tax_adjustment_id"`
+	ReversesEventID *string   `json:"reverses_event_id"`
+	OccurredAt      time.Time `json:"occurred_at"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
 type Competition struct {
 	ID            uuid.UUID  `json:"id"`
 	Name          string     `json:"name"`
