@@ -495,7 +495,14 @@ func (s *Server) mutateCommerceCoupon(ctx context.Context, couponID, eventKey, k
 		return commerce.Coupon{}, err
 	}
 	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
+	coupon, err := mutateCommerceCouponQ(ctx, s.q.WithTx(tx), couponID, eventKey, kind, amount, orderID, now, apply)
+	if err != nil {
+		return commerce.Coupon{}, err
+	}
+	return coupon, tx.Commit(ctx)
+}
+
+func mutateCommerceCouponQ(ctx context.Context, q *db.Queries, couponID, eventKey, kind string, amount int64, orderID string, now time.Time, apply func(*commerce.Coupon) error) (commerce.Coupon, error) {
 	row, err := q.GetCommerceCouponForUpdate(ctx, couponID)
 	if err != nil {
 		return commerce.Coupon{}, err
@@ -509,7 +516,7 @@ func (s *Server) mutateCommerceCoupon(ctx context.Context, couponID, eventKey, k
 			!sameStringPtr(prev.OrderID, commerceStrPtr(orderID)) {
 			return commerce.Coupon{}, commerce.ErrConflict
 		}
-		return coupon, tx.Commit(ctx)
+		return coupon, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return commerce.Coupon{}, err
 	}
@@ -520,9 +527,6 @@ func (s *Server) mutateCommerceCoupon(ctx context.Context, couponID, eventKey, k
 		return commerce.Coupon{}, err
 	}
 	if err := insertCommerceCouponEvent(ctx, q, couponID, eventKey, kind, amount, orderID, now); err != nil {
-		return commerce.Coupon{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return commerce.Coupon{}, err
 	}
 	return coupon, nil
@@ -545,10 +549,23 @@ func (s *Server) reserveCommerceCoupon(ctx context.Context, in commerceCouponRes
 	if in.OwnerID == uuid.Nil || in.ReservationID == "" || in.OrderID == "" {
 		return commerce.Estimate{}, commerce.Coupon{}, commerce.ErrContract
 	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return commerce.Estimate{}, commerce.Coupon{}, err
+	}
+	defer tx.Rollback(ctx)
+	est, coupon, err := reserveCommerceCouponQ(ctx, s.q.WithTx(tx), in)
+	if err != nil {
+		return commerce.Estimate{}, commerce.Coupon{}, err
+	}
+	return est, coupon, tx.Commit(ctx)
+}
+
+func reserveCommerceCouponQ(ctx context.Context, q *db.Queries, in commerceCouponReserveInput) (commerce.Estimate, commerce.Coupon, error) {
 	var estimate commerce.Estimate
 	// 金額は判定で決まるため、イベント金額の確定は適用後に行う。
 	// ここでは確保IDを冪等キーにし、金額不一致の再送は判定層の Reserve が競合にする。
-	coupon, err := s.mutateCommerceCoupon(ctx, in.CouponID, "reserve:"+in.ReservationID, "reserved", 0, in.OrderID, in.Now, func(c *commerce.Coupon) error {
+	coupon, err := mutateCommerceCouponQ(ctx, q, in.CouponID, "reserve:"+in.ReservationID, "reserved", 0, in.OrderID, in.Now, func(c *commerce.Coupon) error {
 		est, err := c.EstimateUse(in.OwnerID.String(), in.OrderCurrency, in.PriceMinor, in.OrderAlreadyUsesCoupon, in.Now)
 		if err != nil {
 			// 既に同じ確保が入っている再送は EstimateUse が status で弾くため、
@@ -786,6 +803,12 @@ func (s *Server) expireCommerceCouponCandidate(ctx context.Context, couponID str
 		return false, false, err
 	}
 	reservationID := coupon.ReservationID
+	if coupon.Status == commerce.CouponReserved && now.After(coupon.ReservationEndsAt) {
+		releasable, err := s.canReleaseExpiredUSDHold(ctx, q, coupon.ReservedOrderID)
+		if err != nil || !releasable {
+			return false, false, err
+		}
+	}
 	if coupon.ExpireReservation(now) {
 		released = coupon.Status == commerce.CouponAvailable
 		expired = coupon.Status == commerce.CouponExpired

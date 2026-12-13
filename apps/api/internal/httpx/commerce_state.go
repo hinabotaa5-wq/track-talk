@@ -54,7 +54,14 @@ func (s *Server) createCommerceOrder(ctx context.Context, in commerceOrderInput)
 		return db.CommerceOrder{}, err
 	}
 	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
+	order, err := createCommerceOrderQ(ctx, s.q.WithTx(tx), in)
+	if err != nil {
+		return db.CommerceOrder{}, err
+	}
+	return order, tx.Commit(ctx)
+}
+
+func createCommerceOrderQ(ctx context.Context, q *db.Queries, in commerceOrderInput) (db.CommerceOrder, error) {
 	order, err := q.InsertCommerceOrder(ctx, db.InsertCommerceOrderParams{
 		OrderID: in.OrderID, UserID: in.UserID, CoachID: in.CoachID,
 		Product: in.Product, State: string(in.State), IsTest: in.IsTest == commerce.Yes,
@@ -76,9 +83,6 @@ func (s *Server) createCommerceOrder(ctx context.Context, in commerceOrderInput)
 		}); err != nil {
 			return db.CommerceOrder{}, err
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return db.CommerceOrder{}, err
 	}
 	return order, nil
 }
@@ -376,12 +380,19 @@ func (s *Server) reserveCommerceCapacity(ctx context.Context, in commerceReserva
 		return db.CommerceCapacityReservation{}, err
 	}
 	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
+	res, err := s.reserveCommerceCapacityQ(ctx, s.q.WithTx(tx), in)
+	if err != nil {
+		return db.CommerceCapacityReservation{}, err
+	}
+	return res, tx.Commit(ctx)
+}
+
+func (s *Server) reserveCommerceCapacityQ(ctx context.Context, q *db.Queries, in commerceReservationInput) (db.CommerceCapacityReservation, error) {
 	if prev, err := q.GetCommerceReservationByKey(ctx, in.IdempotencyKey); err == nil {
 		if prev.ReservationID != in.ReservationID || prev.CoachID != in.CoachID || prev.UserID != in.UserID {
 			return db.CommerceCapacityReservation{}, commerce.ErrConflict
 		}
-		return prev, tx.Commit(ctx)
+		return prev, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return db.CommerceCapacityReservation{}, err
 	}
@@ -402,19 +413,12 @@ func (s *Server) reserveCommerceCapacity(ctx context.Context, in commerceReserva
 			return db.CommerceCapacityReservation{}, errCommerceCapacityFull
 		}
 	}
-	res, err := q.InsertCommerceReservation(ctx, db.InsertCommerceReservationParams{
+	return q.InsertCommerceReservation(ctx, db.InsertCommerceReservationParams{
 		ReservationID: in.ReservationID, IdempotencyKey: in.IdempotencyKey,
 		CoachID: in.CoachID, UserID: in.UserID, OrderID: commerceStrPtr(in.OrderID),
 		IsTest: in.IsTest == commerce.Yes, PremiumSale: in.PremiumSale, Summary: in.Summary,
 		ReservedAt: in.Now, ExpiresAt: in.Now.Add(commerce.ReservationWindow),
 	})
-	if err != nil {
-		return db.CommerceCapacityReservation{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return db.CommerceCapacityReservation{}, err
-	}
-	return res, nil
 }
 
 func (s *Server) commerceCapacitySnapshot(ctx context.Context, q *db.Queries, coachID, userID uuid.UUID, now time.Time) (commerce.CapacitySnapshot, error) {

@@ -91,10 +91,13 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 // Standard and Premium need current consent to make a new purchase, including when
 // reopening checkout for an unpaid request. Fulfillment uses the terms at purchase.
 func (s *Server) requireReviewPurchaseEligible(ctx context.Context, userID uuid.UUID) error {
-	if err := s.requirePurchaseEligible(ctx, userID); err != nil {
+	return s.requireReviewPurchaseEligibleQ(ctx, s.q, userID)
+}
+
+func (s *Server) requireReviewPurchaseEligibleQ(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
+	if err := s.requirePurchaseEligibleQ(ctx, q, userID); err != nil {
 		return err
 	}
-	q := s.q
 	overseas, err := hasOverseasConsent(ctx, q, userID)
 	if err != nil {
 		return err

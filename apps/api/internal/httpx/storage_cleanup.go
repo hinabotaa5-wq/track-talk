@@ -186,6 +186,12 @@ func (s *Server) retireUnusedAsset(ctx context.Context, id string) (bool, error)
 	if err = tx.QueryRow(ctx, storedMediaInUse, id).Scan(&used); err != nil {
 		return false, err
 	}
+	if !used && cloudinary.ValidCoachingPublicID(id) {
+		used, err = s.q.WithTx(tx).USDCheckoutUsesVideo(ctx, id)
+		if err != nil {
+			return false, err
+		}
+	}
 	if used {
 		return false, nil
 	}

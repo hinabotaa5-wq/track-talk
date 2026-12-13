@@ -286,14 +286,66 @@ type reviewRequestReq struct {
 	// 動画の中でどの選手か（本体 #1175）。必須・100字まで。相談内容の経路・動画のみの経路のどちらでも必須。
 	SubjectDescription *string `json:"subject_description"`
 	// プラン（standard／premium。空はスタンダード）と、プレミアムの動画のグループ（本体 #1053 補足）。スタンダードでは groups を使わない。
-	Plan   string            `json:"plan"`
-	Groups []premiumGroupReq `json:"groups"`
+	Plan        string                    `json:"plan"`
+	Groups      []premiumGroupReq         `json:"groups"`
+	USDCheckout *usdReviewCheckoutRequest `json:"usd_checkout"`
 	// 18歳未満が自分で払うときの、購入のたびの宣言（minor_purchase.go）。
 	minorDeclarationReq
 	// 海外コーチ指名のときの特定同意（foreign_provision.go、本体 #1557）。国内指名・指名なしでは使わない。
 	foreignCoachConsentReq
 	// 米国居住の申込での US 規約・プライバシー・CHDPP への同意（us_consent.go、US配線 A03）。
 	usConsentReq
+}
+
+type standardReviewContent struct {
+	Focus              []string `json:"focus"`
+	Question           string   `json:"question"`
+	PB                 *string  `json:"pb,omitempty"`
+	GoalTime           *string  `json:"goal_time,omitempty"`
+	WindSpeed          *string  `json:"wind_speed,omitempty"`
+	BodyCondition      *string  `json:"body_condition,omitempty"`
+	FocusNote          *string  `json:"focus_note,omitempty"`
+	SubjectDescription *string  `json:"subject_description"`
+}
+
+func validateStandardReviewContent(fields map[string]string, req reviewRequestReq) standardReviewContent {
+	focus := []string{}
+	question := ""
+	if req.Question != nil || req.VideoPublicID == "" {
+		if req.Question != nil {
+			question = strings.TrimSpace(*req.Question)
+		}
+		if question == "" {
+			fields["question"] = "相談内容を記入してください"
+		}
+		if utf8.RuneCountInString(question) > 1000 {
+			fields["question"] = "1000文字以内で記入してください"
+		} else if looksLikeContact(question) {
+			// 外部の連絡先への誘導を防ぐため、相談内容にも他の接点と同じ判定をかける（本体 #485）。
+			fields["question"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
+		}
+	} else {
+		var known bool
+		focus, known = normalizeFocus(req.Focus)
+		if !known || len(focus) == 0 {
+			fields["focus"] = "見てほしい点を1つ以上選んでください"
+		}
+	}
+	// 選手情報は、相談内容の経路・動画のみの経路のどちらでも、値があれば長さと連絡先だけを確かめる。
+	pb := optionalRequestText(fields, "pb", req.PB, 100)
+	goalTime := optionalRequestText(fields, "goal_time", req.GoalTime, 100)
+	windSpeed := optionalRequestText(fields, "wind_speed", req.WindSpeed, 50)
+	bodyCondition := optionalRequestText(fields, "body_condition", req.BodyCondition, 300)
+	focusNote := optionalRequestText(fields, "focus_note", req.FocusNote, 300)
+	subjectDescription := requiredSubjectDescription(fields, "subject_description", req.SubjectDescription)
+	// 申込には動画が必須（#1036）。動画なしの依頼は新しく作れない（過去の動画なし依頼の閲覧・返答は変えない）。
+	if req.VideoPublicID == "" || !cloudinary.ValidCoachingPublicID(req.VideoPublicID) {
+		fields["video_public_id"] = "動画を選んでください"
+	}
+	return standardReviewContent{
+		Focus: focus, Question: question, PB: pb, GoalTime: goalTime, WindSpeed: windSpeed,
+		BodyCondition: bodyCondition, FocusNote: focusNote, SubjectDescription: subjectDescription,
+	}
 }
 
 func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
@@ -331,6 +383,14 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, usConsentFields)
 		return
 	}
+	if country == "US" {
+		s.createUSDReviewCheckout(w, r, p, req)
+		return
+	}
+	if req.USDCheckout != nil {
+		Error(w, http.StatusUnprocessableEntity, "residence_not_us", "米国居住の方のみご利用いただけます")
+		return
+	}
 	switch req.Plan {
 	case planPremium:
 		s.createPremiumReviewRequest(w, r, p, req, country)
@@ -347,39 +407,10 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if !validReviewEvent(req.Event) {
 		fields["event"] = "いまは100m・200m・400mだけ受け付けています"
 	}
-	focus := []string{}
-	question := ""
-	if req.Question != nil || req.VideoPublicID == "" {
-		if req.Question != nil {
-			question = strings.TrimSpace(*req.Question)
-		}
-		if question == "" {
-			fields["question"] = "相談内容を記入してください"
-		}
-		if utf8.RuneCountInString(question) > 1000 {
-			fields["question"] = "1000文字以内で記入してください"
-		} else if looksLikeContact(question) {
-			// 外部の連絡先への誘導を防ぐため、相談内容にも他の接点と同じ判定をかける（本体 #485）。
-			fields["question"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
-		}
-	} else {
-		var known bool
-		focus, known = normalizeFocus(req.Focus)
-		if !known || len(focus) == 0 {
-			fields["focus"] = "見てほしい点を1つ以上選んでください"
-		}
-	}
-	// 選手情報は、相談内容の経路・動画のみの経路のどちらでも、値があれば長さと連絡先だけを確かめる。
-	pb := optionalRequestText(fields, "pb", req.PB, 100)
-	goalTime := optionalRequestText(fields, "goal_time", req.GoalTime, 100)
-	windSpeed := optionalRequestText(fields, "wind_speed", req.WindSpeed, 50)
-	bodyCondition := optionalRequestText(fields, "body_condition", req.BodyCondition, 300)
-	focusNote := optionalRequestText(fields, "focus_note", req.FocusNote, 300)
-	subjectDescription := requiredSubjectDescription(fields, "subject_description", req.SubjectDescription)
-	// 申込には動画が必須（#1036）。動画なしの依頼は新しく作れない（過去の動画なし依頼の閲覧・返答は変えない）。
-	if req.VideoPublicID == "" || !cloudinary.ValidCoachingPublicID(req.VideoPublicID) {
-		fields["video_public_id"] = "動画を選んでください"
-	}
+	content := validateStandardReviewContent(fields, req)
+	focus, question := content.Focus, content.Question
+	pb, goalTime, windSpeed := content.PB, content.GoalTime, content.WindSpeed
+	bodyCondition, focusNote, subjectDescription := content.BodyCondition, content.FocusNote, content.SubjectDescription
 	useTickets := req.Method == "tickets" || req.UseTickets
 	if !validTicketKind(req.TicketKind) || (req.TicketKind != "" && !useTickets) {
 		fields["ticket_kind"] = "チケットの種類を選び直してください"

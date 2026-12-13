@@ -3,6 +3,7 @@ import { formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from
 import { reviewPayMethodLabels } from "@/lib/review";
 import type { TicketKind, TicketNextExpiry } from "@/lib/coaching-tickets";
 import { formatUsdCents } from "@/lib/us-tax-quote";
+import { refundConditionNotice } from "@/lib/us-copy";
 
 // 支払い画面（Stripe）へ進む前の最終確認に出す項目（本体 #569）。
 // 内容・回答期限・お支払い（総額・支払い方法）・キャンセルと戻り／返金の条件を、購入のたびに同じ順で見せる。
@@ -124,7 +125,10 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
         label: L("総額"),
         value: usAmounts.totalCents === undefined ? pending : L("{v0}（表示額がそのまま請求額です）", { v0: formatUsdCents(usAmounts.totalCents) }),
       },
+      { label: L("お支払い方法"), value: reviewPayMethodLabels.card },
+      { label: L("キャンセル・返金"), value: refundConditionNotice() },
     );
+    return rows;
   } else if (couponYen > 0) {
     const payYen = Math.max(priceYen - couponYen, 0);
     rows.push(

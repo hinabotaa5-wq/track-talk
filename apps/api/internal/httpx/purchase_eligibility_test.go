@@ -114,11 +114,10 @@ func TestPurchaseEligibilityUSSwitchOnCardCountry(t *testing.T) {
 			admin := adminToken(t, h)
 			_, _ = onDutyCoach(t, h, admin)
 			uid, tu := demoRequester(t, h, admin)
-			setTestResidence(t, uid, "US", "CA")
-			setTestAdultAssessment(t, uid, "CA")
-			seedUSConsents(t, uid)
-
-			body := addUSConsentBody(reviewBodyFor(t, h, tu))
+			// A JPY checkout created before a residence change still fulfills via
+			// the original webhook and honors the buyer's declared residence.
+			setTestResidence(t, uid, "JP", "")
+			body := reviewBodyFor(t, h, tu)
 			body["method"] = "card"
 			rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
 			if rec.Code != http.StatusCreated {
@@ -133,6 +132,9 @@ func TestPurchaseEligibilityUSSwitchOnCardCountry(t *testing.T) {
 			id := created.ID
 			var session string
 			queryRowArgs(t, `SELECT checkout_session_id FROM review_payments WHERE request_id = $1`, []any{id}, &session)
+			setTestResidence(t, uid, "US", "CA")
+			setTestAdultAssessment(t, uid, "CA")
+			seedUSConsents(t, uid)
 			rec = completeCardWebhook(t, h, session, tc.intent)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("webhook %d %s, want %d", rec.Code, rec.Body.String(), http.StatusOK)

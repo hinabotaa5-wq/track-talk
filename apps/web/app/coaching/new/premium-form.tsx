@@ -5,7 +5,7 @@ import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence } from "@/components/us-legal-consent";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
-import type { UsTaxQuote } from "@/lib/us-tax-quote";
+import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -193,7 +193,8 @@ export function PremiumRequestForm() {
   // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
   const residence = useResidence(token);
   const residenceCountry = residence.country;
-  const [usTaxQuote, setUsTaxQuote] = useState<UsTaxQuote | null>(null);
+  const [usTaxQuote, setUsTaxQuote] = useState<UsConfirmedTaxQuote | null>(null);
+  const usdAttempt = useRef<{ key: string; id: string } | null>(null);
   const [usConsent, setUsConsent] = useState(false);
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
@@ -334,16 +335,16 @@ export function PremiumRequestForm() {
   const rateNotice = formatQuoteNotice(displayQuote);
   const usPricePreview = isUS ? formatUSDisplayPrice(displayQuote) : null;
   const couponsLeft = couponCount(ticketSummary);
-  const couponsUsable = couponsLeft >= 1;
+  const couponsUsable = isUS || couponsLeft >= 1;
   // クーポンは ¥3,000 以上の申込みだけで使える（本体 #1453）。コーチを選んで価格が決まってから判定する。
-  const couponBlocked = !!coach && !couponUsableForPrice(priceYen);
+  const couponBlocked = !isUS && !!coach && !couponUsableForPrice(priceYen);
   // 選んだコーチの価格が ¥3,000 未満なら、クーポンの選択を外してカードとして扱う（?pay=coupon で開いた場合も。本体 #1453）。
   const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
-  const couponYen = method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? referralCouponFaceYen, priceYen) : 0;
+  const couponYen = !isUS && method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? referralCouponFaceYen, priceYen) : 0;
   const cashPrice = couponCashPrice(priceYen, couponYen);
-  const cashPayment = !!estimate?.payments && cashPrice > 0;
+  const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
   // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
-  const usTaxReady = !isUS || !estimate?.payments || usTaxQuote !== null;
+  const usTaxReady = !isUS || (estimate?.payments && usTaxQuote !== null);
   const usAmounts = isUS && displayQuote?.available && displayQuote.currency === "USD"
     ? {
         priceCents: usTaxQuote?.price_cents ?? displayQuote.amount_minor,
@@ -352,8 +353,8 @@ export function PremiumRequestForm() {
         totalCents: usTaxQuote?.total_cents,
       }
     : undefined;
-  const needsDeclaration = cashPayment && purchaseNoticeShown(profile);
-  const referralEligible = cashPayment && method !== "coupon";
+  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile);
+  const referralEligible = !isUS && cashPayment && method !== "coupon";
 
   useEffect(() => {
     if (!loading && !session) router.replace(loginPathFrom(window.location));
@@ -565,7 +566,7 @@ export function PremiumRequestForm() {
     const titles = groups.map((g) => g.title.trim() || premiumKindLabels[g.kind]);
     if (new Set(titles).size !== titles.length) { setError(L("同じテーマ名のグループがあります。テーマ名を変えてください")); return false; }
     if (method === "coupon" && !couponsUsable) { setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。")); return false; }
-    if (method === "coupon" && priceYen < couponMinPriceYen) { setError(L("クーポンは3,000円以上の申込みで使えます")); return false; }
+    if (!isUS && method === "coupon" && priceYen < couponMinPriceYen) { setError(L("クーポンは3,000円以上の申込みで使えます")); return false; }
     if (needsDeclaration && !declared) { setError(L("購入前の注意事項を確認して、チェックを入れてください。")); return false; }
     if (isForeignCoach(coach.country_code) && !foreignConsent) { setError(L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。")); return false; }
     setError("");
@@ -647,14 +648,23 @@ export function PremiumRequestForm() {
         uploaded.push(groupBody(group, ids));
       }
       setUploadPhase("saving");
-      const created = await apiFetch<ReviewRequest>("/v1/coaching/requests", {
-        method: "POST",
-        token,
-        body: JSON.stringify({
+      const body = {
           plan: "premium", tier, event, pb: pb.trim() || null, goal_time: goalTime.trim() || null, groups: uploaded,
           method: "card", use_coupon: method === "coupon",
           referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()),
-        }),
+        };
+      let usdCheckout;
+      if (isUS) {
+        if (!usTaxQuote) throw new Error(L("請求先住所を入力して、税額と総額を確認してください。"));
+        const quote = usdCheckoutRequest(usTaxQuote);
+        const key = JSON.stringify({ body, quote });
+        if (usdAttempt.current?.key !== key) usdAttempt.current = { key, id: crypto.randomUUID() };
+        usdCheckout = { ...quote, attempt_id: usdAttempt.current.id };
+      }
+      const created = await apiFetch<ReviewRequest>("/v1/coaching/requests", {
+        method: "POST",
+        token,
+        body: JSON.stringify({ ...body, usd_checkout: usdCheckout }),
       });
       if (created.checkout_url) {
         window.location.assign(created.checkout_url);
@@ -919,24 +929,24 @@ export function PremiumRequestForm() {
             <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
             <div className="flex flex-wrap gap-2">
               <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
-                {L("{v0}／回（税込）", { v0: displayBilledPrice(priceYen) })}
+                {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(priceYen) })}
                 {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
               </button>
               {couponsUsable ? (
                 <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} aria-describedby={couponBlocked ? "premium-coupon-min-price" : undefined} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>
-                  {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(ticketSummary?.coupons?.amount_yen ?? referralCouponFaceYen), n: couponsLeft })}
+                  {isUS ? L("米ドルクーポンを使う") : L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(ticketSummary?.coupons?.amount_yen ?? referralCouponFaceYen), n: couponsLeft })}
                 </button>
               ) : null}
             </div>
             {couponsUsable && couponBlocked ? (
               <p id="premium-coupon-min-price" className="text-xs text-slate-300">{L("クーポンは3,000円以上の申込みで使えます")}</p>
             ) : null}
-            {method === "card" ? <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p> : (
+            {method === "card" ? <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p> : !isUS ? (
               <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
                 <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(priceYen), coupon: formatCouponPrice(couponYen), pay: displayBilledPrice(cashPrice) })}</p>
                 {ticketSummary?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(ticketSummary.coupons.next_expires_at) })}</p> : null}
               </div>
-            )}
+            ) : null}
             <p className="text-xs text-slate-300">{L("プレミアムはチケットでは申し込めません。")}</p>
           </fieldset>
         ) : null}

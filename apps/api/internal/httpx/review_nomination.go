@@ -26,7 +26,7 @@ func (s *Server) reviewNominees(ctx context.Context, q *db.Queries, requester uu
 	if err != nil {
 		return nil, err
 	}
-	featured, err := s.loadFeaturedSet(ctx)
+	featured, err := loadFeaturedSetWith(ctx, q)
 	if err != nil {
 		return nil, err
 	}
