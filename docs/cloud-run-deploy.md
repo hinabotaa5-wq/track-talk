@@ -183,6 +183,18 @@ VERIFY_DATABASE_URL=postgres://<ユーザー>@localhost:<ポート>/<空の DB> 
 
 公開 API は `DATABASE_MIGRATIONS_EXTERNAL=true` で起動するため、起動時に migration を流しません。本番の migration は Cloud Run Job `track-talk-db-migrate` だけが当てます。ダッシュボードや SQL Editor の手作業は要りません。
 
+### 手元でイメージをビルドする前の検査（必須）
+
+Deploy API（GitHub Actions）はクリーンチェックアウトからビルドしますが、手元で `docker build` する経路（db-migrate用イメージ、payment-counts、db-backup、identity-vault-migrate等）は作業ツリーの中身がそのまま `COPY . .` で入ります。Git管理外の旧migrationファイルが残っていると `//go:embed *.sql` で重複埋め込みされ、db-migrate checkが版数を読めずに失敗します（2026-12-13に実際に発生。`git checkout -f` では管理外ファイルは消えません）。
+
+手元ビルドの直前に、対象コミットをチェックアウトした作業ツリーで次を実行し、`preflight OK` を確認してからビルドしてください。NGのままビルド・push・ジョブのイメージ差し替えに進まないでください。
+
+```bash
+bash scripts/deploy-preflight.sh
+```
+
+検査内容：migrations配下のGit管理外ファイル（ignore含む）、`apps/api`配下の管理外`.sql`、migrationsと `counts.py` の未コミット変更、migrationの命名・番号重複・up/down対、`EXPECTED_MIGRATION` と最大migration番号の一致。出力の件数・最大番号・HEADはデプロイ記録に残してください。管理外ファイルが見つかったら、削除せずリポジトリ外へ退避してから再検査します。
+
 - イメージは API と同じもの（Deploy API が作る `api:<コミット>`）で、`/app/dbmigrate` を `--command` で起動します。新しい migration をマージしたら、Deploy API で作られたイメージにジョブを差し替えてから実行します
 - 接続は公開 API の旧接続と同じ秘密（migration を流してきた所有者ロール）の版を `DATABASE_URL` として参照します。値はジョブの秘密参照にだけあり、起動する人の手元・引数・ログには出ません。サービスアカウントはこのジョブ専用で、その秘密1つの読み取りだけを持ちます
 - 出力は1行の JSON（`event: db_migrate`）で、適用前後の版・dirty・適用件数・適用後の確認（真偽と件数）だけです。接続先・SQL・エラーの原文は出しません
@@ -288,7 +300,7 @@ gcloud run jobs create track-talk-payment-counts --region asia-northeast1 \
 gcloud run jobs execute track-talk-payment-counts --region asia-northeast1 --wait
 ```
 
-新しい migration を本番に当てたあとは、`counts.py` の `EXPECTED_MIGRATION` を同じ版に上げ、イメージを作り直してジョブのイメージを差し替えます。差し替えるまでは終了コード2で止まります。
+新しい migration を本番に当てたあとは、`counts.py` の `EXPECTED_MIGRATION` を同じ版に上げてコミットし、`bash scripts/deploy-preflight.sh` の通過を確認してからイメージを作り直してジョブのイメージを差し替えます。差し替えるまでは終了コード2で止まります。
 
 migration 000219 のバッチでは、db-migrate → API → Web の順に反映します。payment-counts は `EXPECTED_MIGRATION = 219` でビルドした新しいタグに差し替え、旧タグ `20261111-1d603eb` を入力に使わず、新しいタグ指定で再実行します。
 
