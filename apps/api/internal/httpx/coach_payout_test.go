@@ -22,15 +22,17 @@ const lastMonthJST = `(date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') - in
 const previousMonthEndJST = `(date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') - interval '1 minute') AT TIME ZONE 'Asia/Tokyo'`
 
 type earningsView struct {
-	Payments       bool    `json:"payments"`
-	CountryCode    string  `json:"country_code"`
-	StripeLinked   bool    `json:"stripe_linked"`
-	NextPayoutDate *string `json:"next_payout_date"`
-	NextPayoutYen  *int    `json:"next_payout_yen"`
-	PayoutsEnabled bool    `json:"payouts_enabled"`
-	ThisMonthYen   int     `json:"this_month_yen"`
-	UnpaidYen      int     `json:"unpaid_yen"`
-	Payouts        []struct {
+	Status            string  `json:"status"`
+	OnboardingAllowed bool    `json:"onboarding_allowed"`
+	Payments          bool    `json:"payments"`
+	CountryCode       string  `json:"country_code"`
+	StripeLinked      bool    `json:"stripe_linked"`
+	NextPayoutDate    *string `json:"next_payout_date"`
+	NextPayoutYen     *int    `json:"next_payout_yen"`
+	PayoutsEnabled    bool    `json:"payouts_enabled"`
+	ThisMonthYen      int     `json:"this_month_yen"`
+	UnpaidYen         int     `json:"unpaid_yen"`
+	Payouts           []struct {
 		Month     string `json:"month"`
 		AmountYen int    `json:"amount_yen"`
 		Status    string `json:"status"`

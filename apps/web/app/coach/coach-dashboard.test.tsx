@@ -116,6 +116,26 @@ function tileLabels() {
   return tileLinks().map((a) => a.getAttribute("aria-label"));
 }
 
+it.each([
+  ["suspended", true],
+  ["ended", true],
+  ["withdrawn", true],
+  ["pending", false],
+  ["rejected", false],
+])("shows the non-approved coach payout link for %s only when applicable", async (status, visible) => {
+  apiFetch.mockResolvedValue({ application: { ...application, status } });
+  await act(async () => root.render(<CoachDashboard />));
+  const link = container.querySelector('a[href="/coach/payouts"]');
+  if (visible) {
+    expect(link?.textContent).toBe("報酬・口座");
+  } else {
+    expect(link).toBeNull();
+  }
+  if (status === "withdrawn") expect(container.querySelector("input")).not.toBeNull();
+  if (status === "suspended") expect(container.textContent).toContain("コーチの活動を停止しています。");
+  if (status === "ended") expect(container.textContent).toContain("コーチの登録は終了しました。");
+});
+
 // 取得はマウント時に走るので、条件を変える時は掛け直す。
 async function renderFresh() {
   await act(async () => root.unmount());

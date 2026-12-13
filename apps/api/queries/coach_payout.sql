@@ -97,7 +97,7 @@ WITH candidates AS (
 SELECT b.coach_id, b.amount_yen, b.payable_now::boolean AS payable_now, now()::timestamptz AS evaluated_at,
        (sqlc.arg(include_deferred)::boolean AND EXISTS (
            SELECT 1 FROM coach_payouts p
-           WHERE p.coach_id = b.coach_id AND p.status = 'paid'
+           WHERE p.coach_id = b.coach_id AND p.status = 'paid' AND p.method = 'stripe'
              AND p.month = (date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') - interval '1 month')::date
        ))::boolean AS batch_already_paid
 FROM batches b
@@ -108,7 +108,7 @@ WHERE sqlc.arg(include_deferred)::boolean OR b.payable_now;
 INSERT INTO coach_payouts (id, coach_id, month, amount_yen)
 VALUES (sqlc.arg(id), sqlc.arg(coach_id),
         (date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') - interval '1 month')::date, sqlc.arg(amount_yen))
-ON CONFLICT (coach_id, month) DO UPDATE
+ON CONFLICT (coach_id, month) WHERE method = 'stripe' DO UPDATE
 SET amount_yen = coach_payouts.amount_yen + EXCLUDED.amount_yen,
     status = 'pending',
     failure = NULL
@@ -128,7 +128,7 @@ WHERE coach_id = sqlc.arg(coach_id) AND payout_id IS NULL
 SELECT p.*, cp.stripe_account_id::text AS stripe_account_id
 FROM coach_payouts p
 JOIN coach_profiles cp ON cp.profile_id = p.coach_id
-WHERE p.status IN ('pending', 'failed') AND cp.payouts_enabled AND cp.stripe_account_id IS NOT NULL
+WHERE p.status IN ('pending', 'failed') AND p.method = 'stripe' AND cp.payouts_enabled AND cp.stripe_account_id IS NOT NULL
   AND cp.status <> 'suspended'
 ORDER BY p.created_at
 LIMIT 100;
@@ -147,7 +147,7 @@ WHERE id = sqlc.arg(id) AND status <> 'paid';
 -- name: ListCoachPayouts :many
 SELECT * FROM coach_payouts
 WHERE coach_id = $1
-ORDER BY month DESC
+ORDER BY month DESC, created_at DESC, id
 LIMIT 24;
 
 -- name: ListRecentCoachEarnings :many
@@ -163,17 +163,71 @@ SELECT
 FROM coach_earnings e WHERE e.coach_id=$1 AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded);
 
 -- name: AdminListPayoutCoaches :many
--- 運営の送金の画面に出す、承認済みのコーチ。
-SELECT cp.profile_id, NULLIF(cp.name, '')::text AS name, cp.tier, (cp.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
-       cp.payouts_enabled,
-       COALESCE((SELECT sum(e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)) FROM coach_earnings e WHERE e.coach_id = cp.profile_id AND e.payout_id IS NULL AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)), 0)::int AS unpaid_yen
+-- 承認済みのコーチと、精算が残っている非承認のコーチ。未払い額には返金保留分も含む。
+SELECT cp.profile_id, cp.name, cp.tier, cp.status, cp.country_code,
+       (cp.stripe_account_id IS NOT NULL)::boolean AS stripe_linked, cp.payouts_enabled,
+       totals.unpaid_yen,
+       GREATEST(totals.eligible_yen - COALESCE((
+           SELECT sum(a.amount_yen - a.applied_yen)
+           FROM coach_refund_adjustments a
+           WHERE a.coach_id=cp.profile_id AND a.applied_yen < a.amount_yen
+             AND NOT EXISTS (SELECT 1 FROM coach_refund_cancellations c WHERE c.adjustment_id=a.id)
+       ), 0), 0)::int AS settleable_yen
 FROM coach_profiles cp
-WHERE cp.status = 'approved'
-ORDER BY unpaid_yen DESC, cp.reviewed_at
+CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(e.net_yen), 0)::int AS unpaid_yen,
+           COALESCE(sum(e.net_yen) FILTER (WHERE NOT e.refund_pending), 0)::int AS eligible_yen
+    FROM (
+        SELECT e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen,
+               EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AS refund_pending
+        FROM coach_earnings e
+        WHERE e.coach_id=cp.profile_id AND e.payout_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+    ) e
+) totals
+WHERE cp.status = 'approved' OR totals.unpaid_yen > 0
+   OR EXISTS (SELECT 1 FROM coach_payouts p WHERE p.coach_id=cp.profile_id AND p.status IN ('pending', 'failed'))
+ORDER BY totals.unpaid_yen DESC, cp.reviewed_at, cp.profile_id
 LIMIT 200;
 
+-- name: HasOpenCoachPayout :one
+SELECT EXISTS (SELECT 1 FROM coach_payouts WHERE coach_id=$1 AND status IN ('pending', 'failed'));
+
+-- name: LockCoachPayoutCountry :one
+SELECT country_code FROM coach_profiles WHERE profile_id=$1 FOR SHARE;
+
+-- name: RecordWiseCoachPayout :one
+-- LockCoachPayouts を取得してから実行する。金額を確認した報酬行だけを同じ文で紐づける。
+-- 月で絞らず、返金差し引き後に0円となる行もまとめて紐づける。
+WITH eligible AS (
+    SELECT e.id, e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen
+    FROM coach_earnings e
+    WHERE e.coach_id=sqlc.arg(coach_id) AND e.payout_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
+      AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+), recorded AS (
+    INSERT INTO coach_payouts (id, coach_id, month, amount_yen, method, status, paid_at, external_reference)
+    SELECT sqlc.arg(id), sqlc.arg(coach_id), date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo')::date,
+           sum(net_yen)::int, 'wise', 'paid', now(), sqlc.narg(external_reference)
+    FROM eligible
+    HAVING sum(net_yen) = sqlc.arg(expected_unpaid_yen)::int AND sum(net_yen) > 0
+    RETURNING id
+), attached AS (
+    UPDATE coach_earnings e SET payout_id = r.id
+    FROM recorded r, eligible x
+    WHERE e.id = x.id
+)
+SELECT id FROM recorded;
+
+-- name: AttachCoachRefundApplicationsToPayout :exec
+UPDATE coach_refund_applications a
+SET payout_id = sqlc.arg(payout_id)
+FROM coach_earnings e
+WHERE e.id=a.earning_id AND e.payout_id=sqlc.arg(payout_id) AND a.payout_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id);
+
 -- name: AdminListCoachPayouts :many
-SELECT cpo.*, NULLIF(cp.name, '')::text AS name
+SELECT cpo.*, COALESCE(cp.name, '')::text AS name
 FROM coach_payouts cpo
 LEFT JOIN coach_profiles cp ON cp.profile_id = cpo.coach_id
 ORDER BY cpo.created_at DESC

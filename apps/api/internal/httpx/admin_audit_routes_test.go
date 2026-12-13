@@ -22,6 +22,7 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/products":                "handler: product（作った商品の ID）",
 	"POST /v1/admin/announcements":           "handler: announcement（本文の id）",
 	"POST /v1/admin/coaching/retention-hold": "handler: review_request / coaching_contract（本文の id）",
+	"POST /v1/admin/coaching/payouts/manual": "handler: coach（本文の coach_id）",
 	// source=request のまま、対象 NULL で残すもの。
 	"PUT /v1/admin/meet-sessions":                        "request: 大会の日程表を丸ごと置き換える一括操作で、対象が1件に決まらない",
 	"PUT /v1/admin/meet-resources":                       "request: 大会の資料一覧を丸ごと置き換える一括操作で、対象が1件に決まらない",
@@ -60,8 +61,5 @@ func TestAdminWriteRoutesWithoutTargetAreListed(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("URL に対象の ID を持たない運営の書き込みルートが表と違う\n got: %q\nwant: %q", got, want)
-	}
-	if len(got) != 11 {
-		t.Fatalf("routes %d", len(got))
 	}
 }

@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { unsubscribePushOnThisDevice } from "@/lib/sign-out";
 import { clearHomeFeeds, clearSavedFeeds } from "@/lib/home-feed-cache";
-import type { CoachApplication } from "@/lib/types";
+import type { CoachApplication, CoachStatus } from "@/lib/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -26,15 +26,15 @@ export default function DeleteAccountPage() {
   const { pending: submitting, acquire, release } = useActionLock();
   const [authLeft, setAuthLeft] = useState(false);
   // コーチとして活動中なら、退会しなくてもコーチだけをやめられることを案内する。
-  const [coaching, setCoaching] = useState(false);
+  const [coachStatus, setCoachStatus] = useState<CoachStatus | null>(null);
+  const coaching = coachStatus === "approved" || coachStatus === "pending";
 
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
     apiFetch<{ application: CoachApplication | null }>("/v1/coach/me", { token })
       .then((d) => {
-        const status = d?.application?.status;
-        if (!cancelled) setCoaching(status === "approved" || status === "pending");
+        if (!cancelled) setCoachStatus(d?.application?.status ?? null);
       })
       .catch(() => {});
     return () => {
@@ -105,8 +105,17 @@ export default function DeleteAccountPage() {
         <h1 className="text-2xl font-bold">{L("退会")}</h1>
         <p className="text-sm text-slate-300">{L("退会すると、次のデータが削除され、元に戻せません。")}</p>
       </div>
-      {coaching ? (
-        <p className="rounded-xl border border-blue-400/40 bg-blue-500/15 p-3 text-sm text-slate-300">{L("コーチだけをやめたいときは、退会しなくても大丈夫です。")}<Link href="/coach/withdraw" className="text-blue-300 underline">{L("コーチをやめる")}</Link>{L("から手続きすると、アカウントは残ります。まだ送金していないコーチの報酬があるあいだは退会できません。先にコーチをやめると、残りの報酬は最低額に届かなくても次の月次の送金でお送りします。送金が済んでから退会してください。")}</p>
+      {coachStatus ? (
+        <div className="space-y-2 rounded-xl border border-blue-400/40 bg-blue-500/15 p-3 text-sm text-slate-300">
+          <p>{L("まだ送金していないコーチの報酬があるあいだは退会できません。報酬の状態は報酬・口座の画面で確認できます。")}{" "}
+            <Link href="/coach/payouts" className="text-blue-300 underline">{L("報酬・口座")}</Link>
+          </p>
+          {coaching ? (
+            <p className="text-slate-300">{L("コーチだけをやめたいときは、退会しなくても大丈夫です。")}{" "}
+              <Link href="/coach/withdraw" className="text-blue-300 underline">{L("コーチをやめる")}</Link>
+            </p>
+          ) : null}
+        </div>
       ) : null}
       <ul className="list-disc space-y-1 pl-5 text-sm text-slate-300">
         <li>{L("あなたの投稿、コメント、レビュー、いいね、保存、通知")}</li>

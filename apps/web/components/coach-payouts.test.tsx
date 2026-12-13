@@ -3,10 +3,12 @@ import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { ConfirmProvider } from "@/components/confirm-dialog";
+import { ApiRequestError } from "@/lib/api";
 import { CoachEarningsSection, PayoutsAdmin } from "./coach-payouts";
 
 const apiFetch = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api", () => ({ apiFetch }));
+vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch }));
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
 it("links to the payout guide from the unregistered notice", async () => {
@@ -15,6 +17,8 @@ it("links to the payout guide from the unregistered notice", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   apiFetch.mockResolvedValue({
     payments: true,
+    status: "approved",
+    onboarding_allowed: true,
     payouts_enabled: false,
     stripe_linked: false,
     this_month_yen: 0,
@@ -37,11 +41,13 @@ it("links to the payout guide from the unregistered notice", async () => {
   }
 });
 
-async function renderEarnings(payouts_enabled: boolean, stripe_linked: boolean, country_code?: string) {
+async function renderEarnings(payouts_enabled: boolean, stripe_linked: boolean, country_code: string, status = "approved", onboarding_allowed = country_code === "JP" || stripe_linked) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   apiFetch.mockResolvedValue({
     payments: true,
     country_code,
+    status,
+    onboarding_allowed,
     payouts_enabled,
     stripe_linked,
     this_month_yen: 0,
@@ -86,7 +92,7 @@ it.each([
   }
 });
 
-it.each([false, true])("shows Wise instead of Stripe for an overseas coach (stripe_linked=%s)", async (stripeLinked) => {
+it.each([false, true])("shows Wise payment guidance for an overseas coach (stripe_linked=%s)", async (stripeLinked) => {
   const { text, buttons, hasGuide } = await renderEarnings(false, stripeLinked, "US");
   expect(text).toContain("● 受け取り方法: Wise（運営から送金）");
   expect(text).toContain("報酬は TrackTalk の運営が Wise で送金します。Stripe の口座登録は不要です。送金先の情報は運営から別途ご案内します。");
@@ -95,8 +101,24 @@ it.each([false, true])("shows Wise instead of Stripe for an overseas coach (stri
   expect(text).not.toContain("月末で締め");
   expect(text).not.toContain("受け取り口座:");
   expect(text).not.toContain("翌月15日にStripeを通じて");
-  expect(buttons).toEqual([]);
+  expect(buttons).toEqual(stripeLinked ? ["Stripe の口座登録を開く"] : []);
   expect(hasGuide).toBe(false);
+});
+
+it.each(["withdrawn", "ended", "suspended"])("shows settlement onboarding copy for a %s coach", async (status) => {
+  const domestic = await renderEarnings(false, false, "JP", status, true);
+  expect(domestic.text).toContain("残りの報酬を受け取るには、Stripe で本人確認と受け取り口座の登録を済ませてください。");
+  expect(domestic.text).not.toContain("受付を始めたり");
+  expect(domestic.buttons).toEqual(["受け取り口座を登録する"]);
+  const overseas = await renderEarnings(false, false, "US", status, false);
+  expect(overseas.text).toContain("受け取り方法: Wise");
+  expect(overseas.buttons).toEqual([]);
+});
+
+it("does not offer onboarding when the API disallows it", async () => {
+  const earnings = await renderEarnings(false, false, "JP", "withdrawn", false);
+  expect(earnings.buttons).toEqual([]);
+  expect(earnings.hasGuide).toBe(false);
 });
 
 it.each([
@@ -156,7 +178,7 @@ it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード�
   document.body.appendChild(container);
   const root = createRoot(container);
   try {
-    await act(async () => root.render(<PayoutsAdmin token="admin" />));
+    await act(async () => root.render(<ConfirmProvider><PayoutsAdmin token="admin" /></ConfirmProvider>));
     // 本体 #1501：送金画面の説明も繰り越し1回までに戻す。
     expect(container.textContent).toContain("毎月1日から14日のあいだに押してください。コーチの銀行口座への入金は毎月15日です。前の月までの分が3,000円に届かないコーチは翌月に1回だけ繰り越します（繰り越した翌月と、承認済みでなくなったコーチには、届かなくても送ります）。");
     expect(container.textContent).not.toContain("累積");
@@ -170,7 +192,7 @@ it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード�
     expect(li.className).not.toContain("border-t");
 
     apiFetch.mockResolvedValue({
-      payments: true, payouts_enabled: false, stripe_linked: false, this_month_yen: 0, unpaid_yen: 0,
+      payments: true, status: "approved", onboarding_allowed: true, payouts_enabled: false, stripe_linked: false, this_month_yen: 0, unpaid_yen: 0,
       review_share: 70, personal_fee: 25, min_payout_yen: 3000, payouts: [{ id: "po-2", month: "2026-11", amount_yen: 5000, status: "paid", paid_at: null }],
       next_payout_date: null, next_payout_yen: null,
     });
@@ -181,6 +203,59 @@ it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード�
     const coachLi = container.querySelector("li")!;
     expect(coachLi.className).toContain("border-t");
     expect(coachLi.className).not.toContain("glass");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([false, true])("confirms the Wise amount and refreshes the list (conflict=%s)", async (conflict) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  apiFetch.mockReset();
+  const suspended = { profile_id: "overseas", name: "海外コーチ", status: "suspended", country_code: "GB", unpaid_yen: 1900, settleable_yen: 1200 };
+  const domestic = { profile_id: "domestic", name: "国内コーチ", status: "ended", country_code: "JP", unpaid_yen: 1500, settleable_yen: 1500 };
+  const first = { payments: true, coaches: [suspended, domestic], payouts: [] };
+  const latest = {
+    ...first,
+    coaches: [{ ...suspended, settleable_yen: conflict ? 1500 : 0 }, domestic],
+    payouts: conflict ? [] : [{ id: "wise-1", name: "海外コーチ", method: "wise", month: "2026-12", amount_yen: 1200, status: "paid" }],
+  };
+  const conflictMessage = "精算できる金額が変わりました。";
+  apiFetch.mockResolvedValueOnce(first);
+  if (conflict) apiFetch.mockRejectedValueOnce(new ApiRequestError(409, conflictMessage));
+  else apiFetch.mockResolvedValueOnce({ id: "wise-1" });
+  apiFetch.mockResolvedValueOnce(latest);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<ConfirmProvider><PayoutsAdmin token="admin" /></ConfirmProvider>));
+    const findRow = (name: string) => [...container.querySelectorAll("li")].find((row) => row.textContent?.includes(name));
+    const overseasRow = findRow("海外コーチ");
+    expect(overseasRow?.textContent).toContain("停止中 · Wise");
+    expect(findRow("国内コーチ")?.textContent).toContain("登録終了");
+    expect(findRow("国内コーチ")?.querySelector("button")).toBeNull();
+    const open = overseasRow?.querySelector("button");
+    expect(open?.textContent).toBe("Wiseで送金済みにする");
+    await act(async () => open?.click());
+    const dialog = container.querySelector('[role="alertdialog"]');
+    expect(dialog?.textContent).toContain("Wise で送金済みの 1,200円 を記録します。");
+    expect(dialog?.textContent).toContain("一覧の未払い額は 1,900円 です。");
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    await act(async () => dialog?.querySelector("button")?.click());
+    expect(apiFetch.mock.calls).toEqual([
+      ["/v1/admin/coaching/payouts", { token: "admin" }],
+      ["/v1/admin/coaching/payouts/manual", { method: "POST", token: "admin", body: '{"coach_id":"overseas","expected_unpaid_yen":1200}' }],
+      ["/v1/admin/coaching/payouts", { token: "admin" }],
+    ]);
+    if (conflict) {
+      expect(container.querySelector('[role="status"]')?.textContent).toBe(conflictMessage);
+      expect(findRow("海外コーチ")?.querySelector("button")).not.toBeNull();
+    } else {
+      expect(findRow("海外コーチ")?.querySelector("button")).toBeNull();
+      expect(container.textContent).toContain("送金済み · Wise");
+    }
   } finally {
     await act(async () => root.unmount());
     container.remove();

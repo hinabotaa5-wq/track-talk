@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -45,8 +46,42 @@ var errCoachStripeAttemptExpired = errors.New("unresolved Stripe account creatio
 
 // startCoachOnboarding は、コーチの受け取り用のアカウントを作り（まだなければ）、口座登録の画面の URL を返す。
 func (s *Server) startCoachOnboarding(w http.ResponseWriter, r *http.Request) {
-	coach, ok := s.approvedCoach(w, r)
+	profile, ok := s.requireProfile(w, r)
 	if !ok {
+		return
+	}
+	ctx := r.Context()
+	coach, err := s.q.GetCoachProfile(ctx, profile.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		Error(w, http.StatusForbidden, "forbidden", "承認されたコーチだけが使えます")
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	hasUnpaid := false
+	if canSettleAfterCoaching(coach.Status) && coach.StripeAccountID == nil {
+		summary, err := s.q.GetCoachEarningsSummary(ctx, &coach.ProfileID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		hasUnpaid = summary.UnpaidYen > 0
+		if !hasUnpaid {
+			hasUnpaid, err = s.q.HasOpenCoachPayout(ctx, &coach.ProfileID)
+			if err != nil {
+				MapDBError(w, err)
+				return
+			}
+		}
+	}
+	if !coachOnboardingEligible(coach, hasUnpaid) {
+		Error(w, http.StatusForbidden, "forbidden", "承認されたコーチだけが使えます")
+		return
+	}
+	if coach.CountryCode != "JP" && coach.StripeAccountID == nil {
+		Error(w, http.StatusConflict, "wise_payout", "海外コーチの報酬は運営が Wise で送金するため、Stripe の口座登録は不要です")
 		return
 	}
 	if !s.stripe.Configured() {
@@ -58,7 +93,7 @@ func (s *Server) startCoachOnboarding(w http.ResponseWriter, r *http.Request) {
 		account = *coach.StripeAccountID
 	} else {
 		var err error
-		account, err = s.createCoachStripeAccount(r.Context(), coach.ProfileID)
+		account, err = s.createCoachStripeAccount(ctx, coach.ProfileID)
 		if errors.Is(err, errCoachStripeAttemptExpired) {
 			slog.Warn("stripe account creation needs reconciliation", "profile_id", coach.ProfileID)
 			Error(w, http.StatusConflict, "stripe_account_pending", "以前の口座登録の結果を確認する必要があります。運営にお問い合わせください")
@@ -70,12 +105,23 @@ func (s *Server) startCoachOnboarding(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	page := s.cfg.WebBaseURL + "/coach"
-	link, err := s.stripe.CreateAccountLink(r.Context(), account, page+"?stripe=refresh", page+"?stripe=return")
+	if coach.Status != "approved" {
+		page += "/payouts"
+	}
+	link, err := s.stripe.CreateAccountLink(ctx, account, page+"?stripe=refresh", page+"?stripe=return")
 	if err != nil {
 		writeCheckoutError(w, fmt.Errorf("%w: %w", errStripe, err))
 		return
 	}
 	JSON(w, http.StatusOK, map[string]any{"url": link})
+}
+
+func canSettleAfterCoaching(status string) bool {
+	return status == "suspended" || status == "ended" || status == "withdrawn"
+}
+
+func coachOnboardingEligible(coach db.CoachProfile, hasUnpaid bool) bool {
+	return coach.Status == "approved" || (canSettleAfterCoaching(coach.Status) && (hasUnpaid || coach.StripeAccountID != nil))
 }
 
 func (s *Server) createCoachStripeAccount(ctx context.Context, profileID uuid.UUID) (string, error) {
@@ -177,7 +223,7 @@ func (s *Server) coachEarnings(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	coach, err := s.q.GetCoachProfile(ctx, profile.ID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && coach.Status != "approved" && coach.Status != "suspended" && coach.Status != "ended") {
+	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusForbidden, "forbidden", "承認されたコーチだけが使えます")
 		return
 	}
@@ -185,9 +231,7 @@ func (s *Server) coachEarnings(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	if coach.Status == "approved" {
-		coach = s.refreshPayoutsEnabled(ctx, coach)
-	}
+	coach = s.refreshPayoutsEnabled(ctx, coach)
 	// 後段の4つの読み取りは互いに独立で、確定した coach だけに依存するので並行に読む（#1073）。
 	// 全部の完了を待ってから、従来の直列の順（preview → summary → payouts → recent）で最初のエラーを返す。
 	var (
@@ -224,8 +268,17 @@ func (s *Server) coachEarnings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	outPayouts := make([]map[string]any, 0, len(payouts))
+	hasUnpaid := summary.UnpaidYen > 0
 	for _, p := range payouts {
 		outPayouts = append(outPayouts, payoutJSON(p))
+	}
+	// 画面に表示する履歴には上限があるため、古い未完了送金も別途確認する。
+	if !hasUnpaid && canSettleAfterCoaching(coach.Status) && coach.StripeAccountID == nil && coach.CountryCode == "JP" {
+		hasUnpaid, err = s.q.HasOpenCoachPayout(ctx, &coach.ProfileID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	outEarnings := make([]map[string]any, 0, len(earnings))
 	for _, e := range earnings {
@@ -236,10 +289,13 @@ func (s *Server) coachEarnings(w http.ResponseWriter, r *http.Request) {
 	}
 	JSON(w, http.StatusOK, map[string]any{
 		// payments が false のあいだは支払いなしのデモ版。
-		"payments":         s.stripe.Configured(),
-		"stripe_linked":    coach.StripeAccountID != nil,
-		"payouts_enabled":  coach.PayoutsEnabled,
-		"country_code":     coach.CountryCode,
+		"payments":        s.stripe.Configured(),
+		"stripe_linked":   coach.StripeAccountID != nil,
+		"payouts_enabled": coach.PayoutsEnabled,
+		"country_code":    coach.CountryCode,
+		"status":          coach.Status,
+		"onboarding_allowed": s.stripe.Configured() && coachOnboardingEligible(coach, hasUnpaid) &&
+			(coach.CountryCode == "JP" || coach.StripeAccountID != nil),
 		"review_share":     reviewSharePercent,
 		"personal_fee":     personalFeePercent,
 		"min_payout_yen":   minPayoutYen,
@@ -263,7 +319,7 @@ func (s *Server) previewCoachPayout(ctx context.Context, coach db.CoachProfile) 
 	}
 	defer tx.Rollback(context.Background())
 
-	plan, err := planCoachRefundOffsets(ctx, tx, &coach.ProfileID, false)
+	plan, err := planCoachRefundOffsets(ctx, tx, &coach.ProfileID, false, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -344,7 +400,7 @@ func (s *Server) runCoachPayouts(ctx context.Context) (payoutRunResult, error) {
 	}
 	err := s.refundTx(ctx, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		if err := applyCoachRefundOffsets(ctx, tx); err != nil {
+		if err := applyCoachRefundOffsets(ctx, tx, nil, false); err != nil {
 			return err
 		}
 		rows, err := q.ListPayableCoachEarnings(ctx, db.ListPayableCoachEarningsParams{MinYen: minPayoutYen})
@@ -366,7 +422,7 @@ func (s *Server) runCoachPayouts(ctx context.Context) (payoutRunResult, error) {
 			if _, err := q.AttachEarningsToPayout(ctx, db.AttachEarningsToPayoutParams{PayoutID: &p.ID, CoachID: &row.CoachID}); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE coach_refund_applications a SET payout_id=$1 FROM coach_earnings e WHERE e.id=a.earning_id AND e.payout_id=$1 AND a.payout_id IS NULL AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)`, p.ID); err != nil {
+			if err := q.AttachCoachRefundApplicationsToPayout(ctx, &p.ID); err != nil {
 				return err
 			}
 			out.Created++
@@ -438,7 +494,7 @@ func (s *Server) runCoachPayouts(ctx context.Context) (payoutRunResult, error) {
 	}
 	for _, p := range notices {
 		if p.CoachID != nil {
-			s.notify(ctx, *p.CoachID, notifyImportant, push.Message{Title: "報酬を送金しました", URL: "/coach", Tag: "payout-" + p.ID.String()}, 24*time.Hour)
+			s.notify(ctx, *p.CoachID, notifyImportant, push.Message{Title: "報酬を送金しました", URL: "/coach/payouts", Tag: "payout-" + p.ID.String()}, 24*time.Hour)
 		}
 	}
 	return out, nil
@@ -464,12 +520,80 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 	}
 	outPayouts := make([]map[string]any, 0, len(payouts))
 	for _, p := range payouts {
+		var name *string
+		if p.Name != "" {
+			name = &p.Name
+		}
 		outPayouts = append(outPayouts, map[string]any{
-			"id": p.ID, "coach_id": p.CoachID, "name": p.Name, "month": p.Month.Format("2006-01"),
-			"amount_yen": p.AmountYen, "status": p.Status, "failure": p.Failure, "paid_at": p.PaidAt, "created_at": p.CreatedAt,
+			"id": p.ID, "coach_id": p.CoachID, "name": name, "month": p.Month.Format("2006-01"),
+			"amount_yen": p.AmountYen, "status": p.Status, "failure": p.Failure, "paid_at": p.PaidAt, "created_at": p.CreatedAt, "method": p.Method,
 		})
 	}
 	JSON(w, http.StatusOK, map[string]any{"payments": s.stripe.Configured(), "coaches": coaches, "payouts": outPayouts})
+}
+
+var errDomesticManualPayout = errors.New("manual payout requires an overseas coach")
+var errWisePayoutAmountChanged = errors.New("Wise payout amount changed or is zero")
+
+// adminRecordWiseCoachPayout records a transfer the operator already made in Wise.
+func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		CoachID           uuid.UUID `json:"coach_id"`
+		ExpectedUnpaidYen int32     `json:"expected_unpaid_yen"`
+		ExternalReference *string   `json:"external_reference"`
+	}
+	if err := DecodeJSON(r, &in); err != nil || in.CoachID == uuid.Nil || in.ExpectedUnpaidYen <= 0 {
+		Error(w, http.StatusBadRequest, "bad_request", "コーチと、0円より大きい精算金額を指定してください")
+		return
+	}
+	if in.ExternalReference != nil && utf8.RuneCountInString(*in.ExternalReference) > 200 {
+		Error(w, http.StatusBadRequest, "bad_request", "送金の参照番号は200文字以内で入力してください")
+		return
+	}
+
+	ctx := r.Context()
+	var payoutID uuid.UUID
+	err := s.refundTx(ctx, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		country, err := q.LockCoachPayoutCountry(ctx, in.CoachID)
+		if err != nil {
+			return err
+		}
+		if country == "JP" {
+			return errDomesticManualPayout
+		}
+		if err := applyCoachRefundOffsets(ctx, tx, &in.CoachID, true); err != nil {
+			return err
+		}
+		payoutID, err = q.RecordWiseCoachPayout(ctx, db.RecordWiseCoachPayoutParams{
+			ID: uuid.New(), CoachID: &in.CoachID, ExpectedUnpaidYen: in.ExpectedUnpaidYen, ExternalReference: in.ExternalReference,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errWisePayoutAmountChanged
+		}
+		if err != nil {
+			return err
+		}
+		if err := q.AttachCoachRefundApplicationsToPayout(ctx, &payoutID); err != nil {
+			return err
+		}
+		return recordAdminAction(ctx, q, r, admin.ID, "record_wise_coach_payout", "coach", in.CoachID, nil,
+			map[string]any{"payout_id": payoutID, "amount_yen": in.ExpectedUnpaidYen, "method": "wise"})
+	})
+	switch {
+	case errors.Is(err, errDomesticManualPayout):
+		Error(w, http.StatusConflict, "wise_payout_overseas_only", "国内コーチへの報酬は Stripe で送金してください")
+	case errors.Is(err, errWisePayoutAmountChanged):
+		Error(w, http.StatusConflict, "payout_amount_changed", "精算できる金額が変わったか、精算できる報酬がありません。一覧で最新の金額を確認してください")
+	case err != nil:
+		MapDBError(w, err)
+	default:
+		JSON(w, http.StatusCreated, map[string]any{"id": payoutID})
+	}
 }
 
 // adminRunCoachPayouts は、運営が月に1回押して、前の月までの報酬を送金する。失敗した送金もやり直す。

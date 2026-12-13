@@ -2,8 +2,10 @@
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
+import { coachStatusLabels } from "@/lib/coach-recruit";
 import { formatYen } from "@/lib/format";
 import { payoutAccountStatus, payoutAccountStatusLabels } from "@/lib/payout-account-status";
 import type { AdminCoachPayout, AdminPayoutCoach, CoachEarnings, CoachPayoutStatus } from "@/lib/types";
@@ -64,12 +66,13 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
   if (!data.payments) return null;
 
   const usesWise = (data.country_code ?? "JP") !== "JP";
+  const accountStatus = payoutAccountStatus(data);
   const [year, month, day] = data.next_payout_date?.split("-") ?? [];
 
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
       <h2 className="font-bold">{L("報酬")}</h2>
-      {usesWise || payoutAccountStatus(data) === "registered" ? (
+      {usesWise || accountStatus === "registered" ? (
         <div className="space-y-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 p-3">
           <p>
             <span className="inline-block rounded-full border border-emerald-300/50 bg-emerald-500/25 px-3 py-1 text-sm font-bold text-white">
@@ -85,23 +88,35 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
       ) : (
         <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3">
           <p>
-            <span className="inline-block rounded-full border border-amber-300/50 bg-amber-500/25 px-3 py-1 text-sm font-bold text-white">{L("● 受け取り口座: {v0}", { v0: payoutAccountStatusLabels[payoutAccountStatus(data)] })}</span>
+            <span className="inline-block rounded-full border border-amber-300/50 bg-amber-500/25 px-3 py-1 text-sm font-bold text-white">{L("● 受け取り口座: {v0}", { v0: payoutAccountStatusLabels[accountStatus] })}</span>
           </p>
-          <p className="text-sm text-white">{L("報酬は Stripe を通して銀行口座に振り込みます。受付を始めたり、パーソナル指導の申し込みを承諾したりする前に、本人確認と口座を登録してください。")}</p>
-          {data.stripe_linked ? (
+          {data.onboarding_allowed ? (
+            <p className="text-sm text-white">{data.status === "approved"
+              ? L("報酬は Stripe を通して銀行口座に振り込みます。受付を始めたり、パーソナル指導の申し込みを承諾したりする前に、本人確認と口座を登録してください。")
+              : L("残りの報酬を受け取るには、Stripe で本人確認と受け取り口座の登録を済ませてください。")}</p>
+          ) : null}
+          {data.onboarding_allowed && data.stripe_linked ? (
             <p className="text-xs text-slate-200">{L("登録の途中か、Stripe で確認中です。済んでいなければ続きから登録できます。")}</p>
           ) : null}
+        </div>
+      )}
+      {data.onboarding_allowed ? (
+        <div className="space-y-2">
           <button
             type="button"
             disabled={pending}
             onClick={() => void onboard()}
             className="min-h-11 w-full rounded-md bg-blue-600 px-4 text-sm font-semibold text-pure-white transition active:scale-[0.98] disabled:opacity-50"
           >
-            {data.stripe_linked ? L("登録を続ける") : L("受け取り口座を登録する")}
+            {usesWise || accountStatus === "registered"
+              ? L("Stripe の口座登録を開く")
+              : data.stripe_linked ? L("登録を続ける") : L("受け取り口座を登録する")}
           </button>
-          <Link href="/coach/payout-guide" className="block text-center text-sm text-blue-300 underline">{L("登録の手順を見る（模式図付き・10分ほど）")}</Link>
+          {!usesWise && accountStatus !== "registered" ? (
+            <Link href="/coach/payout-guide" className="block text-center text-sm text-blue-300 underline">{L("登録の手順を見る（模式図付き・10分ほど）")}</Link>
+          ) : null}
         </div>
-      )}
+      ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <div className="grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl border border-white/15 bg-white/5 p-2">
@@ -147,6 +162,7 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
 
 // PayoutsAdmin は、運営の「送金」。月に1回押して前の月までの報酬を送る。
 export function PayoutsAdmin({ token }: { token: string | null }) {
+  const confirmAction = useConfirm();
   const [payments, setPayments] = useState(true);
   const [coaches, setCoaches] = useState<AdminPayoutCoach[]>([]);
   const [payouts, setPayouts] = useState<AdminCoachPayout[]>([]);
@@ -190,6 +206,34 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
     }
   }
 
+  async function recordWisePayout(coach: AdminPayoutCoach) {
+    const amount = formatYen(coach.settleable_yen);
+    const body = coach.settleable_yen === coach.unpaid_yen
+      ? L("Wise で送金済みの {amount} を記録します。", { amount })
+      : L("Wise で送金済みの {amount} を記録します。返金保留中の報酬は精算対象外です。一覧の未払い額は {unpaid} です。", { amount, unpaid: formatYen(coach.unpaid_yen) });
+    const confirmed = await confirmAction({
+      title: L("{name} の Wise 送金を記録しますか？", { name: coach.name || L("名前なし") }),
+      body,
+      confirmLabel: L("Wiseで送金済みにする"),
+    });
+    if (!confirmed || !acquire()) return;
+    setMessage("");
+    try {
+      await apiFetch("/v1/admin/coaching/payouts/manual", {
+        method: "POST",
+        token,
+        body: JSON.stringify({ coach_id: coach.profile_id, expected_unpaid_yen: coach.settleable_yen }),
+      });
+      setMessage(L("Wise の送金を記録しました"));
+      await load();
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.status === 409) await load();
+      setMessage(err instanceof ApiRequestError ? err.message : L("Wise の送金を記録できませんでした"));
+    } finally {
+      release();
+    }
+  }
+
   return (
     <div className="space-y-4">
       {!payments ? <p className="text-sm text-slate-200">{L("いまは支払いのないデモ版なので、送金はありません。")}</p> : null}
@@ -200,14 +244,24 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
         className="min-h-11 w-full"
       >{L("前の月までの報酬を送金する")}</Button>
       <p className="text-xs text-slate-300">{L("毎月1日から14日のあいだに押してください。コーチの銀行口座への入金は毎月15日です。前の月までの分が3,000円に届かないコーチは翌月に1回だけ繰り越します（繰り越した翌月と、承認済みでなくなったコーチには、届かなくても送ります）。")}</p>
-      {message ? <p className="text-sm text-slate-100">{message}</p> : null}
+      {message ? <p role="status" className="text-sm text-slate-100">{message}</p> : null}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">{L("コーチ")}</h2>
         <ul className="space-y-2">
           {coaches.map((c) => (
             <li key={c.profile_id} className="space-y-1 rounded-xl border border-white/20 bg-white/10 p-3 text-sm">
-              <p className="font-semibold text-white">{c.name ?? L("名前なし")}</p>
-              <p className="text-xs text-slate-300">{L("口座: {v0} · まだ送金していない分: {v1}", { v0: payoutAccountStatusLabels[payoutAccountStatus(c)], v1: formatYen(c.unpaid_yen) })}</p>
+              <p className="font-semibold text-white">{c.name || L("名前なし")}</p>
+              <p className="text-xs text-slate-300">{coachStatusLabels[c.status]}{c.country_code !== "JP" ? " · Wise" : ""}</p>
+              <p className="text-xs text-slate-300">
+                {c.country_code === "JP"
+                  ? L("口座: {v0} · まだ送金していない分: {v1}", { v0: payoutAccountStatusLabels[payoutAccountStatus(c)], v1: formatYen(c.unpaid_yen) })
+                  : L("まだ送金していない分: {amount}", { amount: formatYen(c.unpaid_yen) })}
+              </p>
+              {c.country_code !== "JP" && c.settleable_yen > 0 ? (
+                <Button type="button" disabled={pending} onClick={() => void recordWisePayout(c)} className="min-h-11">
+                  {L("Wiseで送金済みにする")}
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -218,7 +272,7 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
         <ul className="space-y-2 text-sm">
           {payouts.map((p) => (
             <li key={p.id} className="rounded-xl border border-white/20 glass bg-white/10 p-3">
-              <p>{L("{v0} · {v1}まで · {v2} · {v3}", { v0: p.name ?? L("退会したコーチ"), v1: monthLabel(p.month), v2: formatYen(p.amount_yen), v3: payoutStatusLabels[p.status] })}</p>
+              <p>{L("{v0} · {v1}まで · {v2} · {v3}", { v0: p.name ?? L("退会したコーチ"), v1: monthLabel(p.month), v2: formatYen(p.amount_yen), v3: payoutStatusLabels[p.status] })}{p.method === "wise" ? " · Wise" : ""}</p>
               {p.failure ? <p className="text-xs text-red-300">{p.failure}</p> : null}
             </li>
           ))}

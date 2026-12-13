@@ -185,7 +185,21 @@ describe("DeleteAccountPage", () => {
     expect(link?.getAttribute("href")).toBe("/coach/withdraw");
     expect(link?.className).toContain("text-blue-300");
     expect(link?.className).toContain("underline");
-    expect(notice.textContent).toContain("送金が済んでから退会してください。");
+    expect(view.div.textContent).toContain("まだ送金していないコーチの報酬があるあいだは退会できません。");
+    expect(view.div.querySelector('a[href="/coach/payouts"]')?.textContent).toBe("報酬・口座");
+    expect(view.div.textContent).not.toContain("先にコーチをやめると");
     await view.unmount();
+  });
+
+  it.each(["withdrawn", "ended", "suspended"])("shows the payout link for a %s coach", async (status) => {
+    apiFetch.mockResolvedValue({ application: { status } });
+    const view = await renderPage();
+    try {
+      expect(view.div.querySelector('a[href="/coach/payouts"]')?.textContent).toBe("報酬・口座");
+      expect(view.div.textContent).toContain("報酬の状態は報酬・口座の画面で確認できます。");
+      expect(view.div.textContent).not.toContain("先にコーチをやめると");
+    } finally {
+      await view.unmount();
+    }
   });
 });
