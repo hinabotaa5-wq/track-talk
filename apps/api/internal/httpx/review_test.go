@@ -137,6 +137,7 @@ func TestReviewRequestClosedWithoutPayments(t *testing.T) {
 		t.Fatalf("me coaching %s", rec.Body.String())
 	}
 	httpx.OpenCoachingForTest(user)
+	acceptPurchaseConsents(t, h, tu)
 	other := token(t, uuid.New())
 
 	// 生まれた年月がなくても送れる。

@@ -55,6 +55,7 @@ func demoUser(t *testing.T, h http.Handler, birth time.Time) (uuid.UUID, string)
 	}
 	execSQLArgs(t, `UPDATE profiles SET birth_month = $2 WHERE id = $1`, id, birth)
 	httpx.OpenCoachingForTest(id)
+	acceptPurchaseConsents(t, h, tu)
 	return id, tu
 }
 

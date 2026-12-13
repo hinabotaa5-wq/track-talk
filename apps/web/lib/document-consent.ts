@@ -4,7 +4,7 @@ import { usLegalVersions } from "./us-legal";
 export const documentConsentVersions = {
   terms: "terms-2026-12-13",
   guidelines: "guidelines-2026-12-05",
-  privacy: "privacy-2026-12-13",
+  privacy: "privacy-2026-12-13b",
 } as const;
 
 export type DocumentConsentVersions = Record<keyof typeof documentConsentVersions, string>;

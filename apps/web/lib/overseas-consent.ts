@@ -4,7 +4,7 @@
 // メールで登録する人は、同意した説明の版をアカウント(user_metadata)にも残す。確認メールを別のタブや
 // 別の端末で開いても、もう一度同意の画面を出さずに記録できる。版は API の overseasConsentVersion とそろえる。
 // API の版が先に上がっていたら記録されず、同意の画面で新しい版に同意してもらう。
-export const overseasConsentVersion = "overseas-2026-12-10";
+export const overseasConsentVersion = "overseas-2026-12-13";
 const metadataKey = "overseas_consent_version";
 
 export function signupConsentMetadata() {
@@ -22,7 +22,7 @@ const maxAgeMs = 60 * 60 * 1000;
 
 export function rememberOverseasConsent(now = Date.now()) {
   try {
-    sessionStorage.setItem(key, String(now + maxAgeMs));
+    sessionStorage.setItem(key, JSON.stringify({ version: overseasConsentVersion, expires: now + maxAgeMs }));
   } catch {
     // 保存できないときは、同意の画面で同意してもらう。
   }
@@ -32,8 +32,12 @@ export function takeOverseasConsent(now = Date.now()) {
   try {
     const value = sessionStorage.getItem(key);
     sessionStorage.removeItem(key);
-    return value !== null && Number(value) > now;
+    if (!value) return null;
+    const receipt = JSON.parse(value);
+    return receipt?.version === overseasConsentVersion && typeof receipt.expires === "number" && receipt.expires > now
+      ? overseasConsentVersion
+      : null;
   } catch {
-    return false;
+    return null;
   }
 }

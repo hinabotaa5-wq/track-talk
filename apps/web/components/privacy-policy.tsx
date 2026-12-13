@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Article } from "@/components/legal-prose";
+import { LegalDisclosureText } from "@/components/legal-disclosure-text";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { JapaneseOfficialNote } from "@/components/japanese-official-note";
 
@@ -10,7 +11,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
         <h1 id={titleId} className="text-2xl font-bold">プライバシーポリシー</h1>
-        <JapaneseOfficialNote />
+        <JapaneseOfficialNote subject="privacy" />
         <p className="text-sm leading-7 text-slate-300">
           TrackTalk 運営（個人。以下「運営者」）は、本サービスで扱う個人情報を、個人情報の保護に関する法律その他の法令に従って取り扱います。
         </p>
@@ -149,8 +150,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         <p>運営者は、利用目的の達成に必要な範囲で、次の事業者に個人情報の取り扱いを委託します。括弧内は、事業者の所在国と、情報を保存・処理する国です。配信網（CDN）を使う事業者は、利用者に近い国のサーバーからも配信するため、処理する国を特定できません。</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>Supabase（米国。データの保存は日本）: ログイン認証と、投稿などを保存するデータベース。契約の相手方は米国の法人で、サポートや保守のために日本国外からアクセスされることがあります</li>
-          <li>Cloudinary（米国。保存は米国、配信は配信網）: 利用者がアップロードした画像と動画の保管、配信</li>
-          <li>Perception Point（米国）: アップロードされた動画のウイルス検査（Cloudinary のアドオン）。検査のために動画が Perception Point へ送られ、米国で処理されることがあります</li>
+          <li><LegalDisclosureText>Cloudinary（米国。保存は米国、配信は配信網）: 利用者がアップロードした画像と動画の保管、配信</LegalDisclosureText></li>
           <li>Netlify（米国。配信網）: 画面のホスティング</li>
           <li>Google（米国。API は日本で処理、ログインは米国ほか）: API のホスティング（Google Cloud。サポートや保守のために日本国外からアクセスされることがあります）、Google アカウントによるログイン</li>
           <li>Umami（米国。米国）: 画面を開いた人数と回数、機能の利用回数の計測。計測データは米国（オレゴン州）に保存され、6か月間保持されます</li>
@@ -177,15 +177,16 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           <li>Cloudflare Turnstile（Cloudflare, Inc.、米国）：有効にした場合に、登録・ログイン・パスワードの再設定と変更での自動操作の確認のため、IPアドレス、端末とブラウザの情報等が送信されます。利用目的は、自動操作（ボット）の確認です。Cloudflare は、送信された情報を、自動操作の検知能力の改善のためにも利用します。この利用は Cloudflare 自身のプライバシーポリシーにもとづきます。</li>
         </ul>
         <p>
-          委託先には、このポリシーの利用目的の範囲を超えて使わせません。ホスティング事業者が、接続の維持のために技術上のログを各自の基準で保持することがあります。
+          <LegalDisclosureText>ホスティング事業者が、接続の維持のために技術上のログを各自の基準で保持することがあります。</LegalDisclosureText>
         </p>
         <p>
-          運営者は、個人情報保護法第28条にもとづき、外国にある第三者へ個人情報を提供することについて、次の情報を示したうえで本人の同意を得ます。新しく登録する人は登録の画面で、すでに登録している人は次にログインしたときに表示する画面で同意します。同意した日時は記録します。同意しない場合は本サービスを使い続けられないため、退会の手続きからアカウントとデータを削除できます。
+          <LegalDisclosureText>運営者は、個人情報保護法第28条にもとづき、外国にある第三者へ個人情報を提供することについて、次の情報を示したうえで本人の同意を得ます。新しく登録する人は登録の画面で、すでに登録している人は次にログインしたときに表示する画面で同意します。同意した日時は記録します。同意しない場合も、退会の手続きからアカウントとデータを削除できます。</LegalDisclosureText>
         </p>
         <p>
           国外にある第三者への個人情報の提供に同意しない場合で、対応中のスタンダードの依頼や進行中の指導契約など、第10条に定める事情により退会手続きを完了できないときは、<Link href="/contact" className="text-blue-300 underline">運営のメール窓口</Link>、またはログイン後のマイページ「お問い合わせ」からご連絡ください。運営者が個別に対応します。
         </p>
         <OverseasConsentNotice />
+        <p><LegalDisclosureText>改定後の内容に同意しない場合、新規購入はできません。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。</LegalDisclosureText></p>
       </Article>
 
       <Article n={8} title="第三者への提供">

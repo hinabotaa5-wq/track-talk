@@ -156,7 +156,7 @@ func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p db.Profile, method, referralCode string, decl minorDeclarationReq) (string, error) {
 	// 購入資格は支払い画面を作る直前にも確かめる。申込作成後にスイッチが切れた・居住地が
 	// 変わった場合の開き直しも新規購入として止める（US配線 A02）。
-	if err := s.requirePurchaseEligible(ctx, p.ID); err != nil {
+	if err := s.requireReviewPurchaseEligible(ctx, p.ID); err != nil {
 		return "", err
 	}
 	if err := requireMinorPurchaseAmount(p, reviewCashPrice(rr), time.Now()); err != nil {
