@@ -31,10 +31,11 @@ import (
 // privacy-2026-12-11c: 本体 #1593（コーチの本名・住所・電話番号の取得・保持を第2条・第3条・第5条・第6条・第8条・第10条に追加し、提供記録の保存期間までの保持延長と未提供同意の同意から3年削除を明記）。同日の privacy-2026-12-11b と区別するため枝番にする。
 // terms-2026-12-12: 本体 #1650（コーチの承認取消・活動停止の事由と通知・弁明手続、特集掲載・並び順の基準、価格申請の7日以内回答と理由付き却下を利用規約に明記）。
 // terms-2026-12-12b: 本体 #1623（紹介特典クーポンを ¥1,000×2枚に分割。既存の ¥2,000 クーポンは発行時の条件のまま有効）。同日の terms-2026-12-12 と区別するため枝番にする。
+// privacy-2026-12-13: 本体 #1740（海外コーチへの回答作成が運営者を販売者とする1件ごとの業務委託である旨を第8条に明記し、住所保持と提供記録の根拠表現を委託位置づけに整合させる）。
 const (
 	termsDocumentVersion      = "terms-2026-12-12b"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-11d"
+	privacyDocumentVersion    = "privacy-2026-12-13"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

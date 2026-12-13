@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-12";
+export const coachTermsVersion = "2026-12-13";
 
 export default function CoachTermsPage() {
   return (
@@ -93,10 +93,13 @@ export default function CoachTermsPage() {
 
       <Rule title="11. Athlete data.">
         <p>
+          TrackTalk is the seller of the coaching services to athletes. For each engagement, TrackTalk engages the Coach as its contractor to prepare the response, and athlete data is made available to the Coach only as part of that engagement. This applies even where the athlete nominates the Coach and where the fee was proposed by the Coach; neither changes the position that the Coach handles athlete data solely on TrackTalk&apos;s behalf and under TrackTalk&apos;s instructions in these Terms.
+        </p>
+        <p>
           (a) TrackTalk provides the Coach with access to athlete data (submitted videos, messages, profile information, and any health-related information an athlete enters in the designated fields) <strong>solely to perform the Services</strong> under these Terms and the applicable work order.
         </p>
         <p>
-          (b) The Coach must not use athlete data for any other purpose, and must not disclose, sell, or otherwise provide it to any third party. The Coach must not delegate or sub-contract any handling of athlete data to another person without TrackTalk&apos;s prior written consent.
+          (b) The Coach must not use athlete data for any other purpose (including the Coach&apos;s own promotion, social-media posts, or use in any other service), and must not disclose, sell, or otherwise provide it to any third party. The Coach must not delegate or sub-contract any handling of athlete data to another person without TrackTalk&apos;s prior written consent.
         </p>
         <p>
           (c) The Coach must access athlete data only through the Coach&apos;s own TrackTalk account and only within the TrackTalk app. The Coach must not download, copy, or store athlete data outside the app, except for temporary copies that are technically unavoidable while performing the Services; any such copy must be deleted promptly once it is no longer needed, and in any event when the relevant engagement ends.
