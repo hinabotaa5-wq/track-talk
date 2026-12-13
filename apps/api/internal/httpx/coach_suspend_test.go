@@ -41,11 +41,15 @@ func TestAdminSuspendCoach(t *testing.T) {
 	}{
 		{"requests", http.MethodGet, "/v1/coach/requests", nil},
 		{"on_duty", http.MethodPatch, "/v1/coach/me", map[string]any{"on_duty": true}},
-		{"payout_onboarding", http.MethodPost, "/v1/coach/stripe/onboarding", nil},
 	} {
 		if rec := doJSON(t, h, op.method, op.path, tc, op.body); rec.Code != http.StatusForbidden {
 			t.Errorf("%s: suspended coach got %d, want 403: %s", op.name, rec.Code, rec.Body.String())
 		}
+	}
+	// 紐づけ済みの停止中コーチも口座登録の対象。デモ版なので Stripe には進まない。
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/stripe/onboarding", tc, nil); rec.Code != http.StatusConflict ||
+		!strings.Contains(rec.Body.String(), "payments_disabled") {
+		t.Errorf("suspended coach payout onboarding %d %s", rec.Code, rec.Body.String())
 	}
 	// 本人がやめた扱いにして応募し直すことはできない。
 	if rec := doJSON(t, h, http.MethodPost, coachWithdrawPath, tc, withdrawCoachBody()); rec.Code != http.StatusConflict {
