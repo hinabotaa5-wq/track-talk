@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -129,7 +130,31 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 
 func token(t *testing.T, id uuid.UUID) string {
 	t.Helper()
+	declareTestJPResidence(t, id)
 	return tokenAt(t, id, time.Now())
+}
+
+// declareTestJPResidence は、既存テストの利用者を日本申告済みとして扱う。
+// 本番では既存ユーザーが migration 000241 で日本申告へ移行済みで、新規登録は
+// A01 の登録画面で申告する。未申告・米国申告を確かめるテストは、行を消すか
+// 書き換えてから使う。DB がまだ用意できていない呼び出しでは何もしない。
+var testResidencePoolOnce sync.Once
+var testResidencePool *pgxpool.Pool
+
+func declareTestJPResidence(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	testResidencePoolOnce.Do(func() {
+		pool, err := pgxpool.New(context.Background(), testDSN(t))
+		if err == nil {
+			testResidencePool = pool
+		}
+	})
+	if testResidencePool == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, _ = testResidencePool.Exec(ctx, `INSERT INTO profile_residences (user_id, country) VALUES ($1, 'JP') ON CONFLICT (user_id) DO NOTHING`, id)
 }
 
 func tokenAt(t *testing.T, id uuid.UUID, authTime time.Time) string {

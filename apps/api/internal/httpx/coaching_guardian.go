@@ -146,6 +146,10 @@ func (s *Server) consentGuardianContract(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	if err := s.requirePurchaseEligible(r.Context(), ct.RequesterID); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	var req contractConsentReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")

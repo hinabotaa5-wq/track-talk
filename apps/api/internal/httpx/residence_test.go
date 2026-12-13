@@ -38,7 +38,9 @@ func TestGoogleRegistrationResidence(t *testing.T) {
 		t.Fatalf("regular Google sign-in must leave residence undeclared: %v", got)
 	}
 	path := "/v1/me/residence/google-registration"
-	if rec := doJSON(t, h, "POST", path, token(t, id), nil); rec.Code != http.StatusForbidden {
+	nonGoogle := token(t, id)
+	execSQLArgs(t, `DELETE FROM profile_residences WHERE user_id=$1`, id)
+	if rec := doJSON(t, h, "POST", path, nonGoogle, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("missing Google identity: %d", rec.Code)
 	}
 	if rec := doJSON(t, h, "POST", path, googleToken, nil); rec.Code != http.StatusNoContent {
@@ -65,6 +67,7 @@ func TestResidenceGate(t *testing.T) {
 	execSQLArgs(t, `DELETE FROM age_assessments`)
 	id := uuid.New()
 	tok := token(t, id)
+	execSQLArgs(t, `DELETE FROM profile_residences WHERE user_id=$1`, id)
 	versions := documentVersions()
 	consent := func(country, state, dob string) int {
 		rec := doJSON(t, h, "POST", "/v1/me/consents/residence", tok, map[string]any{

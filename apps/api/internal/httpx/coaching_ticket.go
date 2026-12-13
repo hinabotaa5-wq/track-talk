@@ -315,7 +315,11 @@ func (s *Server) completeTicketCheckout(ctx context.Context, sess stripe.Checkou
 		if err != nil {
 			return fmt.Errorf("%w: %w", errStripe, err)
 		}
-		nonJP, country = pi.IsNonJPCard(), pi.CardCountry
+		blocked, err := s.cardCountryBlocked(ctx, s.q, pre.OwnerID, pi)
+		if err != nil {
+			return err
+		}
+		nonJP, country = blocked, pi.CardCountry
 		logUnknownCardCountry(cardKindTicket, id.String(), pi)
 	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
@@ -673,9 +677,11 @@ func (s *Server) myTicketPurchase(w http.ResponseWriter, r *http.Request) {
 			// 全量が一度も使われずに返金へ回った購入だけ発行国を読み直す（それ以外では Stripe を呼ばない）。
 			if l.Refunded == purchase.Quantity && l.Consumed == 0 && l.Reserved == 0 && l.Expired == 0 &&
 				purchase.PaymentIntentID != nil && s.stripe.Configured() {
-				if pi, err := s.stripe.GetPaymentIntent(r.Context(), *purchase.PaymentIntentID); err == nil && pi.IsNonJPCard() {
-					Error(w, http.StatusUnprocessableEntity, "card_country_not_supported", nonJPCardMessage)
-					return
+				if pi, err := s.stripe.GetPaymentIntent(r.Context(), *purchase.PaymentIntentID); err == nil {
+					if blocked, berr := s.cardCountryBlocked(r.Context(), s.q, purchase.OwnerID, pi); berr == nil && blocked {
+						Error(w, http.StatusUnprocessableEntity, "card_country_not_supported", nonJPCardMessage)
+						return
+					}
 				}
 			}
 		}

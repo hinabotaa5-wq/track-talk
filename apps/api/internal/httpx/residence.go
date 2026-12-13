@@ -19,11 +19,16 @@ import (
 // purchaseDecision は申告居住地と成年判定記録から新規購入資格を判定する。
 // existingOrder が true の進行中注文の履行は、スイッチOFFでも止めない。
 func (s *Server) purchaseDecision(ctx context.Context, userID uuid.UUID, existingOrder bool) (consentlog.PurchaseDecision, error) {
+	return s.purchaseDecisionQ(ctx, s.q, userID, existingOrder)
+}
+
+// purchaseDecisionQ は、購入入口が既に持つトランザクションの接続で判定する形。
+func (s *Server) purchaseDecisionQ(ctx context.Context, q *db.Queries, userID uuid.UUID, existingOrder bool) (consentlog.PurchaseDecision, error) {
 	gate := consentlog.PurchaseGate{
 		USPurchaseEnabled: s.cfg.USPurchaseEnabled,
 		ExistingOrder:     existingOrder,
 	}
-	row, err := s.q.GetProfileResidence(ctx, userID)
+	row, err := q.GetProfileResidence(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return consentlog.DecidePurchase(gate), nil
 	}
@@ -36,7 +41,7 @@ func (s *Server) purchaseDecision(ctx context.Context, userID uuid.UUID, existin
 	}
 	gate.ReassessmentPending = row.ReassessmentPending
 	if row.Country == "US" {
-		count, err := s.q.LatestAdultAgeAssessment(ctx, db.LatestAdultAgeAssessmentParams{
+		count, err := q.LatestAdultAgeAssessment(ctx, db.LatestAdultAgeAssessmentParams{
 			UserID: userID, Country: row.Country, State: row.State,
 		})
 		if err != nil {

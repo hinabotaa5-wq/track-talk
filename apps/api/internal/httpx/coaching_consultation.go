@@ -651,6 +651,10 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 			}
 			return &ticketRuleError{"consultation_closed", "この相談は終了しています"}
 		}
+		// 下書きの送信が新規購入。チケット払いの送信も同じ判定を通す（US配線 A02）。
+		if err := s.requirePurchaseEligibleQ(r.Context(), q, *current.RequesterID); err != nil {
+			return err
+		}
 		_, _, videoRequired, err := s.consultationOffer(r.Context(), q, room)
 		if err != nil {
 			return err
