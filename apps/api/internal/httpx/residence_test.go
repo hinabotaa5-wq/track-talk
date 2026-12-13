@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
@@ -20,6 +22,38 @@ func residenceState(t *testing.T, h http.Handler, tok string) map[string]any {
 		t.Fatal(err)
 	}
 	return out
+}
+
+func TestGoogleRegistrationResidence(t *testing.T) {
+	h := setup(t)
+	id := uuid.New()
+	googleToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"sub": id.String(), "aud": "authenticated", "exp": time.Now().Add(time.Hour).Unix(),
+		"app_metadata": map[string]string{"provider": "google"},
+	}).SignedString([]byte(testJWTSecret()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := residenceState(t, h, googleToken); got["purchase_allowed"] != false || got["purchase_reason"] != "residence_not_declared" {
+		t.Fatalf("regular Google sign-in must leave residence undeclared: %v", got)
+	}
+	path := "/v1/me/residence/google-registration"
+	if rec := doJSON(t, h, "POST", path, token(t, id), nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("missing Google identity: %d", rec.Code)
+	}
+	if rec := doJSON(t, h, "POST", path, googleToken, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("JP declaration: %d", rec.Code)
+	}
+	if got := residenceState(t, h, googleToken); got["country"] != "JP" || got["purchase_allowed"] != true {
+		t.Fatalf("JP Google registration: %v", got)
+	}
+	execSQLArgs(t, `UPDATE profile_residences SET country = 'US', state = 'CA' WHERE user_id=$1`, id)
+	if rec := doJSON(t, h, "POST", path, googleToken, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("repeat JP declaration: %d", rec.Code)
+	}
+	if got := residenceState(t, h, googleToken); got["country"] != "US" || got["state"] != "CA" {
+		t.Fatalf("existing residence overwritten: %v", got)
+	}
 }
 
 // US-01: 居住国・州の保存、州変更の再判定完了までの購入資格停止、

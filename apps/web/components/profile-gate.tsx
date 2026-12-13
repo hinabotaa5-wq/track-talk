@@ -6,6 +6,7 @@ import { apiFetch } from "@/lib/api";
 import { currentDocumentConsent, signupDocumentConsentVersions, takeDocumentConsent, type DocumentConsentVersions } from "@/lib/document-consent";
 import { overseasConsentVersion, signupConsentVersion, takeOverseasConsent } from "@/lib/overseas-consent";
 import { mustCompleteProfile, mustConsentOverseas } from "@/lib/profile-gate";
+import { clearGoogleJapanRegistration, googleJapanRegistrationPending } from "@/lib/registration-residence";
 import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
 import { useAuth } from "./auth-provider";
 
@@ -28,6 +29,28 @@ export function ProfileGate() {
   const consentMissing = !loading && !!profile && (!profile.overseas_consent || !profile.documents_consent);
   const needsConsent = mustConsentOverseas(pathname, profile ? { overseas_consent: !consentMissing } : null);
   const blocked = !loading && !consentMissing && mustCompleteProfile(pathname, profile);
+
+  const provider = session?.user?.app_metadata?.provider;
+  useEffect(() => {
+    if (!token || provider !== "google" || !googleJapanRegistrationPending()) return;
+    let retry: ReturnType<typeof setTimeout>;
+    let cancelled = false;
+    const record = async (attempt: number) => {
+      try {
+        await apiFetch<void>("/v1/me/residence/google-registration", { method: "POST", token });
+        if (!cancelled) clearGoogleJapanRegistration();
+      } catch {
+        if (!cancelled && attempt < maxRecordAttempts) {
+          retry = setTimeout(() => void record(attempt + 1), 1000);
+        }
+      }
+    };
+    void record(1);
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
+  }, [provider, token]);
 
   useEffect(() => {
     if (consentMissing) {

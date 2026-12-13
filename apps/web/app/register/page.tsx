@@ -1,6 +1,7 @@
 "use client";
 
-import { passwordAuthError, prepareSignupChallenge, signupWithPassword } from "@/lib/password-auth-api";
+import { assessRegistrationAge, passwordAuthError, prepareSignupChallenge, signupWithPassword } from "@/lib/password-auth-api";
+import { ApiRequestError } from "@/lib/api";
 import { t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { rememberNextPath } from "@/lib/safe-next";
@@ -16,18 +17,20 @@ import { ServiceConsentText } from "@/components/service-consent-text";
 import { documentConsentMetadata, rememberDocumentConsent } from "@/lib/document-consent";
 import { rememberOverseasConsent, signupConsentMetadata } from "@/lib/overseas-consent";
 import { rememberSignupSentEmail } from "@/lib/signup-sent";
+import { registrationStates, registrationTerritories, rememberGoogleJapanRegistration } from "@/lib/registration-residence";
 import { useCaptcha } from "@/components/auth-captcha";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { z } from "zod";
 
 // 利用規約などを読みに行って戻ってきても、入れたメールアドレス・パスワード・同意のチェックが消えないよう、
 // 画面を離れる間だけメモリに置いておく(パスワードを含むので、ブラウザの保存領域には書かない。再読み込みで消える)。
-type Draft = { email: string; password: string; agreed: boolean };
-const emptyDraft: Draft = { email: "", password: "", agreed: false };
+type ResidenceCountry = "" | "JP" | "US" | "other";
+type Draft = { email: string; password: string; agreed: boolean; country: ResidenceCountry; state: string };
+const emptyDraft: Draft = { email: "", password: "", agreed: false, country: "", state: "" };
 let draft = emptyDraft;
 
 function saveDraft(next: Draft) {
@@ -40,6 +43,9 @@ export default function RegisterPage() {
   // 表示言語はブラウザ言語の自動判定（運営者決定 2026-11-13）。登録画面の言語選択は廃止。
   const shown = useLocale();
   const [agreed, setAgreed] = useState(draft.agreed);
+  const [country, setCountry] = useState(draft.country);
+  const [state, setState] = useState(draft.state);
+  const [ageProof, setAgeProof] = useState("");
   const { pending, acquire, release } = useActionLock();
   const captcha = useCaptcha();
   const form = useForm<z.infer<typeof loginSchema>>({
@@ -49,16 +55,41 @@ export default function RegisterPage() {
 
   const email = useWatch({ control: form.control, name: "email" });
   const password = useWatch({ control: form.control, name: "password" });
+  const supportedUSState = country === "US" && registrationStates.some(([code]) => code === state);
+  const unsupportedResidence = country === "other" || (country === "US" && state !== "" && !supportedUSState);
 
   useEffect(() => {
     rememberPostOnboardingNext(new URLSearchParams(window.location.search).get("next"));
   }, []);
 
   useEffect(() => {
-    saveDraft({ email: email ?? "", password: password ?? "", agreed });
-  }, [email, password, agreed]);
+    saveDraft({ email: email ?? "", password: password ?? "", agreed, country, state });
+  }, [email, password, agreed, country, state]);
+
+  function resetAgeCheck() {
+    setAgeProof("");
+    setError("");
+  }
+
+  async function onAgeCheck(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supportedUSState || !acquire()) return;
+    const ageForm = event.currentTarget;
+    const dob = new FormData(ageForm).get("date_of_birth");
+    setError("");
+    try {
+      const { age_proof } = await assessRegistrationAge(state, dob);
+      setAgeProof(age_proof);
+    } catch (error) {
+      setError(passwordAuthError(error));
+    } finally {
+      ageForm.reset();
+      release();
+    }
+  }
 
   async function onSubmit(values: z.infer<typeof loginSchema>) {
+    if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) return;
     if (!agreed) {
       setError(L("登録には利用規約・ガイドライン・プライバシーポリシーと、海外の事業者に預けることへの同意が必要です。"));
       return;
@@ -90,6 +121,8 @@ export default function RegisterPage() {
         captcha_token: captcha.captchaToken,
         code_challenge: pkce.challenge,
         data: { ...signupConsentMetadata(), ...documentConsentMetadata() },
+        country,
+        ...(country === "US" ? { state, age_proof: ageProof } : {}),
       });
       saveDraft(emptyDraft);
       if (data.access_token && data.refresh_token) {
@@ -108,7 +141,14 @@ export default function RegisterPage() {
       router.push("/register/sent");
     } catch (error) {
       pkce?.clear();
-      setError(passwordAuthError(error));
+      if (country === "US" && error instanceof ApiRequestError && (
+        error.code === "age_assessment_required" || error.code === "auth_rejected"
+      )) {
+        setAgeProof("");
+        setError(L("年齢確認をもう一度行ってください"));
+      } else {
+        setError(passwordAuthError(error));
+      }
     } finally {
       captcha.reset();
       release();
@@ -118,12 +158,64 @@ export default function RegisterPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{t(shown, "register.title")}</h1>
+      <fieldset disabled={pending} className="space-y-3">
+        <label className="block space-y-1 text-sm">
+          <span>{t(shown, "register.residenceCountry")}</span>
+          <select
+            className="block w-full rounded-md border border-white/20 bg-slate-900 px-3 py-2"
+            value={country}
+            onChange={(event) => {
+              setCountry(event.target.value as ResidenceCountry);
+              setState("");
+              resetAgeCheck();
+            }}
+          >
+            <option value="">{t(shown, "register.selectResidence")}</option>
+            <option value="JP">{t(shown, "register.residenceJP")}</option>
+            <option value="US">{t(shown, "register.residenceUS")}</option>
+            <option value="other">{t(shown, "register.residenceOther")}</option>
+          </select>
+        </label>
+        {country === "US" ? (
+          <label className="block space-y-1 text-sm">
+            <span>{t(shown, "register.residenceState")}</span>
+            <select
+              className="block w-full rounded-md border border-white/20 bg-slate-900 px-3 py-2"
+              value={state}
+              onChange={(event) => {
+                setState(event.target.value);
+                resetAgeCheck();
+              }}
+              aria-required="true"
+            >
+              <option value="">{t(shown, "register.selectResidence")}</option>
+              <optgroup label={t(shown, "register.statesAndDC")}>
+                {registrationStates.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </optgroup>
+              <optgroup label={t(shown, "register.territories")}>
+                {registrationTerritories.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </optgroup>
+            </select>
+          </label>
+        ) : null}
+      </fieldset>
+      {unsupportedResidence ? <p role="alert" className="text-sm text-red-400">{L("この居住地からは登録できません")}</p> : null}
+      {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
+      {supportedUSState && !ageProof ? (
+        <form method="post" onSubmit={onAgeCheck} className="space-y-3">
+          <label className="block space-y-1 text-sm">
+            <span>{t(shown, "register.dateOfBirth")}</span>
+            <Input name="date_of_birth" type="date" required disabled={pending} />
+          </label>
+          <Button type="submit" className="w-full" disabled={pending}>{t(shown, "register.verifyAge")}</Button>
+        </form>
+      ) : null}
+      {country === "JP" || (supportedUSState && ageProof) ? (
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <Input type="email" placeholder={t(shown, "register.email")} {...form.register("email")} />
         {form.formState.errors.email ? <p className="text-sm text-red-400">{form.formState.errors.email.message}</p> : null}
         <Input type="password" placeholder={t(shown, "register.password")} {...form.register("password")} />
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
         <label className="flex cursor-pointer items-start gap-2 text-sm">
           <input
             type="checkbox"
@@ -138,7 +230,19 @@ export default function RegisterPage() {
           {t(shown, "register.submit")}
         </Button>
       </form>
-      <GoogleSignInButton nextPath="/me/profile?onboarding=1" label={t(shown, "register.google")} disabled={!agreed} onStart={() => { rememberOverseasConsent(); rememberDocumentConsent(); }} />
+      ) : null}
+      {country === "JP" ? (
+        <GoogleSignInButton
+          nextPath="/me/profile?onboarding=1"
+          label={t(shown, "register.google")}
+          disabled={pending || !agreed}
+          onStart={() => {
+            rememberOverseasConsent();
+            rememberDocumentConsent();
+            rememberGoogleJapanRegistration();
+          }}
+        />
+      ) : null}
       <p className="text-sm">
         {t(shown, "register.hasAccount")} <Link href="/login" className="inline-block text-blue-400 transition active:scale-[0.98]">{t(shown, "register.login")}</Link>
       </p>

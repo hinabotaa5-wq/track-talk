@@ -65,9 +65,11 @@ export async function apiFetch<T>(
   init: RequestInit & { token?: string | null } = {},
 ): Promise<T> {
   const { token, headers, ...rest } = init;
+  // Registration uses the same-origin rewrite so the age session cookie survives a retry.
+  const baseURL = typeof window !== "undefined" && path === "/v1/age-assessments" ? "" : API_BASE;
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${baseURL}${path}`, {
       ...rest,
       headers: {
         Accept: "application/json",

@@ -12,7 +12,9 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/auth"
+	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/pwned"
 )
 
@@ -30,12 +32,20 @@ type signupRequest struct {
 	CaptchaToken  string                     `json:"captcha_token"`
 	Data          map[string]json.RawMessage `json:"data"`
 	CodeChallenge string                     `json:"code_challenge"`
+	Country       string                     `json:"country"`
+	State         string                     `json:"state"`
+	AgeProof      string                     `json:"age_proof"`
 }
 
 func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	var in signupRequest
 	if DecodeJSON(r, &in) != nil {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
+	}
+	now := time.Now()
+	declaration, ok := s.validateSignupResidence(w, in, now)
+	if !ok {
 		return
 	}
 	email := auth.NormalizeSignupEmail(in.Email)
@@ -65,7 +75,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
 		return
 	}
-	proof, err := auth.NewSignupProof(s.cfg.SignupProofSecret, email, time.Now())
+	proof, err := declaration.newSignupProof(s.cfg.SignupProofSecret, email, now)
 	if err != nil {
 		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
 		return
@@ -215,7 +225,8 @@ func (s *Server) beforeUserCreated(w http.ResponseWriter, r *http.Request) {
 	}
 	var event struct {
 		User struct {
-			Email       string `json:"email"`
+			ID          uuid.UUID `json:"id"`
+			Email       string    `json:"email"`
 			AppMetadata struct {
 				Provider string `json:"provider"`
 			} `json:"app_metadata"`
@@ -234,14 +245,9 @@ func (s *Server) beforeUserCreated(w http.ResponseWriter, r *http.Request) {
 			rejectSignupHook(w, http.StatusBadRequest)
 			return
 		}
-		digest, expiry, ok := auth.VerifySignupProof(s.cfg.SignupProofSecret, event.User.Email, metadata.Proof, now)
-		if !ok {
-			rejectSignupHook(w, http.StatusBadRequest)
-			return
-		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		consumed, err := s.consumeSignupProof(ctx, digest, expiry)
+		consumed, err := s.consumeEmailSignup(ctx, event.User.ID, event.User.Email, metadata.Proof, now)
 		if err != nil {
 			slog.Warn("signup proof store unavailable")
 			rejectSignupHook(w, http.StatusServiceUnavailable)
@@ -263,7 +269,11 @@ func rejectSignupHook(w http.ResponseWriter, status int) {
 }
 
 func (s *Server) storeSignupProofConsumption(ctx context.Context, digest [32]byte, expiry time.Time) (bool, error) {
-	result, err := s.pool.Exec(ctx, `
+	return insertSignupProofConsumption(ctx, s.pool, digest, expiry)
+}
+
+func insertSignupProofConsumption(ctx context.Context, q db.DBTX, digest [32]byte, expiry time.Time) (bool, error) {
+	result, err := q.Exec(ctx, `
 		WITH expired AS (
 			DELETE FROM public.signup_proof_consumptions WHERE expires_at <= statement_timestamp()
 		)

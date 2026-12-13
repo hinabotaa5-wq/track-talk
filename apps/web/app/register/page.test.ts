@@ -30,7 +30,7 @@ vi.mock("@/lib/pwned-password", () => ({
 
 import RegisterPage from "./page";
 
-async function renderPage() {
+async function renderPage(country: string | null = "JP") {
   const div = document.createElement("div");
   document.body.appendChild(div);
   let root: Root;
@@ -38,6 +38,13 @@ async function renderPage() {
     root = createRoot(div);
     root.render(createElement(RegisterPage));
   });
+  if (country !== null) {
+    await act(async () => {
+      const select = div.querySelector("select")!;
+      select.value = country;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
   return {
     div,
     async unmount() {
@@ -82,9 +89,10 @@ describe("RegisterPage", () => {
   });
 
   it("表示言語の選択は出さない（運営者決定 2026-11-13）", async () => {
-    const view = await renderPage();
+    const view = await renderPage(null);
     try {
-      expect(view.div.querySelector("select")).toBeNull();
+      expect(view.div.querySelectorAll("select")).toHaveLength(1);
+      expect(view.div.querySelectorAll("select")[0].previousElementSibling?.textContent).toBe("居住国");
       expect(view.div.textContent).not.toContain("表示言語");
     } finally {
       await view.unmount();
@@ -154,6 +162,7 @@ describe("RegisterPage", () => {
       await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
       expect(signupWithPassword).toHaveBeenCalledTimes(1);
       expect(signUp).not.toHaveBeenCalled();
+      expect(signupWithPassword.mock.calls[0][0].country).toBe("JP");
       expect(signupWithPassword.mock.calls[0][0].data).toEqual({
         overseas_consent_version: "overseas-2026-12-10",
         document_consent_versions: {

@@ -9,8 +9,13 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   async rewrites() {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
-    if (process.env.NODE_ENV === "production") return [];
+    const ageAssessment = {
+      source: "/v1/age-assessments",
+      destination: `${apiBase}/v1/age-assessments`,
+    };
+    if (process.env.NODE_ENV === "production") return [ageAssessment];
     return [
+      ageAssessment,
       {
         source: "/api/:path*",
         destination: `${apiBase}/:path*`,

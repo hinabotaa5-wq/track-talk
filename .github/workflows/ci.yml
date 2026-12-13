@@ -177,7 +177,7 @@ jobs:
           done
           curl -sf http://127.0.0.1:8080/health
           curl -sf -o /dev/null -X POST http://127.0.0.1:54321/auth/v1/token
-          npx playwright test e2e/home.spec.ts e2e/login-post.spec.ts e2e/ui-improvements.spec.ts e2e/post-layout.spec.ts e2e/home-feed-performance.spec.ts e2e/last-tab-startup.spec.ts e2e/startup-responsive.spec.ts e2e/own-video-upload.spec.ts
+          npx playwright test e2e/home.spec.ts e2e/login-post.spec.ts e2e/ui-improvements.spec.ts e2e/post-layout.spec.ts e2e/home-feed-performance.spec.ts e2e/last-tab-startup.spec.ts e2e/startup-responsive.spec.ts e2e/own-video-upload.spec.ts e2e/register-residence.spec.ts
       - name: Purchase notice
         # 購入前チェック（#1045）とホーム画面追加バナーの積み表示（#1614）。コーチングを開いた Web で、API はテストの中で差し替える（#1423 項目2）。
         working-directory: apps/web

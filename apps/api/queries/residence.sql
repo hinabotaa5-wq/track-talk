@@ -1,6 +1,11 @@
 -- name: GetProfileResidence :one
 SELECT * FROM profile_residences WHERE user_id = sqlc.arg(user_id)::uuid;
 
+-- name: RecordRegistrationResidence :exec
+INSERT INTO profile_residences (user_id, country, state)
+VALUES (sqlc.arg(user_id)::uuid, sqlc.arg(country)::text, sqlc.narg(state)::text)
+ON CONFLICT (user_id) DO NOTHING;
+
 -- name: UpsertProfileResidence :one
 -- 居住国・州の申告を保存する。再判定完了時にだけ呼び、pending を下ろす。
 INSERT INTO profile_residences (user_id, country, state, reassessment_pending, declared_at, updated_at)

@@ -24,6 +24,7 @@ type Identity struct {
 	AAL string
 	// SessionID は Supabase の JWT の session_id。このトークンを発行したログインのセッション。
 	SessionID  string
+	Provider   string
 	recoveryAt time.Time
 }
 
@@ -59,6 +60,9 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 	identity.Email, _ = claims["email"].(string)
 	identity.AAL, _ = claims["aal"].(string)
 	identity.SessionID, _ = claims["session_id"].(string)
+	if metadata, ok := claims["app_metadata"].(map[string]any); ok {
+		identity.Provider, _ = metadata["provider"].(string)
+	}
 	if entries, ok := claims["amr"].([]any); ok {
 		for _, entry := range entries {
 			method, ok := entry.(map[string]any)
