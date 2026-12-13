@@ -14,10 +14,10 @@
 //   - 販売計算を通すのは判定済み州のみ（2026-12-13 運営者決定）。未確定州
 //     （二次情報で非課税見込みの州を含む）の見積りは fail-closed でエラーに
 //     し、税額0として黙って通さない。
-//   - 未確定6州（WA・WV・CT・PA・AK・CO）は販売停止が正であり、判定表の
+//   - 未確定4州（WA・CT・AK・CO）は販売停止が正であり、PA・WV は閾値未満で販売可（2026-12-14 運営者決定）。判定表の
 //     分類が更新されても、運営者の再開決定で販売停止一覧から外すまで
 //     販売可能に切り替えない（CheckSaleAllowed / Calculate が停止を優先する）。
-//     判定表自体は差し替え可能な形を維持し、6州の税率・分類を推測で埋めない。
+//     判定表自体は差し替え可能な形を維持し、停止州の税率・分類を推測で埋めない。
 package salestax
 
 import (
@@ -70,7 +70,12 @@ type StateRule struct {
 	NexusPeriod string
 	// RegisterAtThreshold は閾値到達時に登録が必要な州（HI・NM・SD・KY）。
 	RegisterAtThreshold bool
-	Note                string
+	// OpenUnderThreshold は課税該当性が未確定でも、economic nexus 閾値未満の間は
+	// 販売可とする州（PA・WV、2026-12-14 運営者決定）。閾値監視は別途行い、
+	// 閾値到達時は販売停止へ戻す。PA は前年売上 $100,000 超で翌年4月1日から、
+	// WV は当年/前年 $100,000 以上または200件以上で到達後から徴収義務。
+	OpenUnderThreshold bool
+	Note               string
 }
 
 // Rule は州コードの判定表行を返します。50州＋DC以外は ok=false。
@@ -100,11 +105,11 @@ func UndeterminedStates() []string {
 	return out
 }
 
-// suspendedStates は販売停止中の未確定6州です（2026-12-13 運営者決定）。
+// suspendedStates は販売停止中の未確定4州です（2026-12-13 運営者決定。PA・WV は 2026-12-14 に閾値未満販売可へ変更）。
 // ruling 回答や判定確定があっても、判定表の更新だけでは販売可能にせず、
 // 運営者の再開決定でこの一覧から外すまで停止を維持します。
 var suspendedStates = map[string]bool{
-	"AK": true, "CO": true, "CT": true, "PA": true, "WA": true, "WV": true,
+	"AK": true, "CO": true, "CT": true, "WA": true,
 }
 
 // SuspendedStates は販売停止中の州コードを州コード順に返します。
@@ -123,7 +128,7 @@ func IsSuspended(code string) bool {
 	return suspendedStates[strings.ToUpper(strings.TrimSpace(code))]
 }
 
-// CheckSaleAllowed は州単位の販売可否を判定します。販売停止6州は
+// CheckSaleAllowed は州単位の販売可否を判定します。販売停止4州は
 // ErrStateSuspended、未確定州（二次情報見込みを含む）と未知値は
 // ErrUndeterminedState で fail-closed にし、判定済み州だけを通します。
 // 判定表の分類が後から確定しても、販売停止一覧に残る州は通しません。
@@ -138,6 +143,11 @@ func CheckSaleAllowed(code string) error {
 	switch rule.Classification {
 	case ClassBuyerTaxable, ClassNonTaxable, ClassSellerTax, ClassNoSalesTax:
 		return nil
+	case ClassUndetermined:
+		if rule.OpenUnderThreshold {
+			return nil
+		}
+		return fmt.Errorf("%w: %s", ErrUndeterminedState, rule.Code)
 	default:
 		return fmt.Errorf("%w: %s", ErrUndeterminedState, rule.Code)
 	}
@@ -236,7 +246,7 @@ func (q Quote) EnsureChargeMatches(chargeCents int64) error {
 //     half-up で T を計算する。
 //   - 非課税州・売主課税州・sales tax なし州: T=0。provider は呼ばない
 //     （HI/NM の買主税混入防止）。
-//   - 販売停止6州: ErrStateSuspended。判定表が更新されても停止を優先する。
+//   - 販売停止4州: ErrStateSuspended。判定表が更新されても停止を優先する。
 //   - 未確定州: ErrUndeterminedState。税額0で通さない fail-closed。
 func Calculate(priceCents, couponCents int64, addr Address, provider RateProvider) (Quote, error) {
 	if priceCents < 0 || couponCents < 0 || couponCents > priceCents {
@@ -273,7 +283,11 @@ func Calculate(priceCents, couponCents int64, addr Address, provider RateProvide
 	case ClassNonTaxable, ClassSellerTax, ClassNoSalesTax:
 		q.TaxCents = 0
 	case ClassUndetermined:
-		return Quote{}, fmt.Errorf("%w: %s", ErrUndeterminedState, rule.Code)
+		if !rule.OpenUnderThreshold {
+			return Quote{}, fmt.Errorf("%w: %s", ErrUndeterminedState, rule.Code)
+		}
+		// 閾値未満では徴収義務がないため税額0で通す（PA・WV）。
+		q.TaxCents = 0
 	default:
 		return Quote{}, fmt.Errorf("%w: %s", ErrUndeterminedState, rule.Code)
 	}
