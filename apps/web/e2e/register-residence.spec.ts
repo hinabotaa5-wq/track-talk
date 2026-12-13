@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { documentConsentVersions, usDocumentConsentVersions } from "../lib/document-consent";
 
 test.beforeEach(async ({ context }) => {
   // Keep the browser isolated from live auth, password checks, email, and analytics.
@@ -104,3 +105,108 @@ for (const declaration of ["PR", "other"] as const) {
     await expect(page.getByRole("button", { name: /登録/ })).toHaveCount(0);
   });
 }
+
+type MockResidence = { country: string; state: string };
+
+async function mockResidenceSettings(
+  page: Page, context: BrowserContext, baseURL: string, initial: MockResidence,
+) {
+  // Use the local auth stub already started by the e2e workflow, including for the server-side proxy.
+  const response = await context.request.post("http://127.0.0.1:54321/auth/v1/token");
+  expect(response.ok()).toBe(true);
+  const session = await response.json();
+  const { user } = session;
+  const cookie = Buffer.from(JSON.stringify(session)).toString("base64url");
+  await context.addCookies([{ name: "sb-127-auth-token", value: "base64-" + cookie, url: baseURL }]);
+
+  const posts: { path: string; body: Record<string, unknown> }[] = [];
+  let residence = initial;
+  let pending = false;
+  await page.route("**/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/api/, "");
+    let body: unknown = {};
+    switch (path) {
+      case "/v1/me":
+        body = {
+          id: user.id, event: "100m", mfa_required: false, overseas_consent: true, documents_consent: true,
+          birth_year: 2000, birth_year_known: true,
+        };
+        break;
+      case "/v1/me/residence":
+        body = { ...residence, reassessment_pending: pending };
+        break;
+      case "/v1/me/consents/residence/start":
+        posts.push({ path, body: route.request().postDataJSON() });
+        pending = true;
+        body = { reassessment_pending: true };
+        break;
+      case "/v1/me/consents/residence": {
+        const submitted = route.request().postDataJSON();
+        posts.push({ path, body: submitted });
+        residence = { country: submitted.country, state: submitted.state };
+        pending = false;
+        body = { result: "adult" };
+        break;
+      }
+    }
+    await route.fulfill({ json: body });
+  });
+  await page.route("**/auth/v1/**", (route) => route.fulfill({ json: { user } }));
+  await page.goto("/me/residence");
+  await expect(page.getByRole("heading", { name: "居住国の変更" })).toBeVisible();
+  await expect(page.getByLabel("居住国")).toHaveValue(initial.country);
+  return posts;
+}
+
+test("residence JP→US requests an age check and submits the selected state and versions", async ({ page, context, baseURL }) => {
+  const posts = await mockResidenceSettings(page, context, baseURL!, { country: "JP", state: "" });
+  await selectCountry(page, "US", () => expect(page.getByLabel("居住している州・地域")).toBeVisible({ timeout: 1_000 }));
+  await page.getByLabel("居住している州・地域").selectOption("DC");
+  await page.getByLabel("生年月日").fill("2000-01-01");
+  const checkboxes = page.getByRole("checkbox");
+  await expect(checkboxes).toHaveCount(3);
+  for (const checkbox of await checkboxes.all()) await checkbox.check();
+  expect(posts).toEqual([]);
+  await page.getByRole("button", { name: "居住地を申告する" }).click();
+  await expect(page.getByText("居住地の変更手続きが完了しました。")).toBeVisible();
+  await expect(page.locator("dd")).toHaveText("米国 · District of Columbia");
+  await expect(page.getByLabel("生年月日")).toHaveValue("");
+  expect(posts).toEqual([
+    { path: "/v1/me/consents/residence/start", body: { country: "US", state: "DC" } },
+    { path: "/v1/me/consents/residence", body: {
+      country: "US", state: "DC", date_of_birth: "2000-01-01", language: "ja",
+      versions: { terms: documentConsentVersions.terms, privacy: documentConsentVersions.privacy },
+      us_versions: usDocumentConsentVersions,
+    } },
+  ]);
+});
+
+test("residence US→JP needs only domestic consent", async ({ page, context, baseURL }) => {
+  const posts = await mockResidenceSettings(page, context, baseURL!, { country: "US", state: "CA" });
+  await selectCountry(page, "JP", () => expect(page.getByLabel("生年月日")).toHaveCount(0));
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "居住地を申告する" }).click();
+  await expect(page.getByText("居住地の変更手続きが完了しました。")).toBeVisible();
+  await expect(page.locator("dd")).toHaveText("日本");
+  expect(posts).toEqual([
+    { path: "/v1/me/consents/residence/start", body: { country: "JP", state: "" } },
+    { path: "/v1/me/consents/residence", body: {
+      country: "JP", state: "", language: "ja",
+      versions: { terms: documentConsentVersions.terms, privacy: documentConsentVersions.privacy },
+    } },
+  ]);
+});
+
+test("residence stops other countries and territories before sending anything", async ({ page, context, baseURL }) => {
+  const posts = await mockResidenceSettings(page, context, baseURL!, { country: "JP", state: "" });
+  const unsupported = page.getByRole("alert").filter({ hasText: "この居住地からは登録できません" });
+  await selectCountry(page, "other", () => expect(unsupported).toBeVisible({ timeout: 1_000 }));
+  await expect(page.getByRole("button", { name: "居住地を申告する" })).toBeDisabled();
+  await selectCountry(page, "US", () => expect(page.getByLabel("居住している州・地域")).toBeVisible({ timeout: 1_000 }));
+  await expect(page.locator('optgroup[label="米国の準州"] option')).toHaveCount(5);
+  await page.getByLabel("居住している州・地域").selectOption("PR");
+  await expect(unsupported).toBeVisible();
+  await expect(page.getByRole("button", { name: "居住地を申告する" })).toBeDisabled();
+  expect(posts).toEqual([]);
+});
