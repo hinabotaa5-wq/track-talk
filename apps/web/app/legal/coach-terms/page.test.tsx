@@ -41,6 +41,9 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).toContain('href="/legal/coach-privacy"');
   expect(html).toContain("11. Athlete data.");
   expect(html).toContain("solely to perform the Services");
+  expect(html).toContain("TrackTalk is the seller of the coaching services to athletes");
+  expect(html).toContain("solely on TrackTalk");
+  expect(html).toContain("social-media posts");
   expect(html).toContain("without undue delay");
   expect(html).toContain("12. Responsibility and liability between the parties.");
   expect(html).toContain("Clause 12(b) does not affect clause 5");
@@ -91,9 +94,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-12");
+  expect(coachTermsVersion).toBe("2026-12-13");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-12");
+  expect(html).toContain("Version: 2026-12-13");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {
