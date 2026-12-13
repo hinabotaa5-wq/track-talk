@@ -231,10 +231,12 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		_, err := q.UpsertProfileResidence(ctx, db.UpsertProfileResidenceParams{
+		if _, err := q.UpsertProfileResidence(ctx, db.UpsertProfileResidenceParams{
 			UserID: p.ID, Country: a.Country, State: state,
-		})
-		return err
+		}); err != nil {
+			return err
+		}
+		return syncResidenceCouponClocks(ctx, q, p.ID, a.Country)
 	})
 	if err != nil {
 		MapDBError(w, err)
