@@ -45,6 +45,7 @@ func TestEmailRegistrationResidenceAndAge(t *testing.T) {
 	testPasswordCheck(s, 0, &passwordChecks)
 	var relayCalls int
 	var signupProof string
+	var relayedMetadata map[string]any
 	var userID uuid.UUID
 	s.passwordAPI.HTTP = passwordTestHTTP(func(req *http.Request) (*http.Response, error) {
 		relayCalls++
@@ -53,17 +54,25 @@ func TestEmailRegistrationResidenceAndAge(t *testing.T) {
 			return nil, err
 		}
 		signupProof = in.Data[auth.SignupProofMetadataKey].(string)
+		relayedMetadata = in.Data
 		status := passwordTestHookForUser(http.HandlerFunc(s.beforeUserCreated), userID, "email", signupProof, true)
 		return passwordTestResponse(status, "{}")
 	})
 
-	signup := func(country, state, proof string) int {
+	signup := func(country, state, proof string, acceptedVersions map[string]string) int {
 		t.Helper()
 		userID = uuid.New()
-		body := fmt.Sprintf(`{"email":"runner@example.test","password":"synthetic-password","country":%q,"state":%q,"age_proof":%q}`, country, state, proof)
-		return passwordTestRequest(http.HandlerFunc(s.signup), signupPath, body).Code
+		input := map[string]any{"email": "runner@example.test", "password": "synthetic-password", "country": country, "state": state, "age_proof": proof}
+		if acceptedVersions != nil {
+			input["data"] = map[string]any{signupUSConsentMetadataKey: acceptedVersions}
+		}
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return passwordTestRequest(http.HandlerFunc(s.signup), signupPath, string(body)).Code
 	}
-	if status := signup("JP", "", ""); status != 200 {
+	if status := signup("JP", "", "", nil); status != 200 {
 		t.Fatalf("JP signup: %d", status)
 	}
 	jp, err := s.q.GetProfileResidence(ctx, userID)
@@ -93,11 +102,24 @@ func TestEmailRegistrationResidenceAndAge(t *testing.T) {
 	assess("PR", now.AddDate(-30, 0, 0), 422)
 	proof := assess("DC", dcBirthday, 200)
 
-	if code := signup("US", "CA", proof); code != 422 || relayCalls != 1 {
+	if code := signup("US", "CA", proof, usConsentVersions()); code != 422 || relayCalls != 1 {
 		t.Fatalf("mismatched state reached signup: status %d, calls %d", code, relayCalls)
 	}
-	if code := signup("US", "DC", proof); code != 200 {
+	if code := signup("US", "DC", proof, nil); code != 422 || relayCalls != 1 {
+		t.Fatalf("missing US consent reached signup: status %d, calls %d", code, relayCalls)
+	}
+	staleVersions := usConsentVersions()
+	staleVersions["consumerHealthData"] = "stale"
+	if code := signup("US", "DC", proof, staleVersions); code != 422 || relayCalls != 1 {
+		t.Fatalf("stale US consent reached signup: status %d, calls %d", code, relayCalls)
+	}
+	if code := signup("US", "DC", proof, usConsentVersions()); code != 200 {
 		t.Fatalf("US signup: %d", code)
+	}
+	if versions, ok := relayedMetadata[signupUSConsentMetadataKey].(map[string]any); !ok ||
+		versions["terms"] != usTermsVersion || versions["privacy"] != usPrivacyVersion ||
+		versions["consumerHealthData"] != usCHDPPVersion {
+		t.Fatalf("US consent versions missing from signup metadata")
 	}
 	usUser := userID
 	us, err := s.q.GetProfileResidence(ctx, usUser)
@@ -114,7 +136,7 @@ func TestEmailRegistrationResidenceAndAge(t *testing.T) {
 		t.Fatalf("switch-off purchase decision: %+v; %v", decision, err)
 	}
 
-	if code := signup("US", "DC", proof); code != 422 {
+	if code := signup("US", "DC", proof, usConsentVersions()); code != 422 {
 		t.Fatalf("reused age proof: %d", code)
 	}
 	var residenceRows, consentRows int

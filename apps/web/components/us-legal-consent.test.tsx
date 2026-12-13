@@ -46,7 +46,7 @@ it("確認画面の対象・カード文言は居住国で出し分ける", () =
   expect(jp).toContain("お支払いは日本で発行されたクレジットカードのみです。");
   const us = renderToStaticMarkup(<EligibilityCardNotice country="US" cashPayment />);
   expect(us).toContain("申込みは、米国（50州・ワシントンDC）に居住する方を対象とします。");
-  expect(us).toContain("お支払いは米国で発行されたクレジットカードのみです。");
+  expect(us).toContain("米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。");
   const usNoCash = renderToStaticMarkup(<EligibilityCardNotice country="US" cashPayment={false} />);
-  expect(usNoCash).not.toContain("クレジットカードのみ");
+  expect(usNoCash).not.toContain("米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。");
 });

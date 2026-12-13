@@ -96,7 +96,7 @@ export function EligibilityCardNotice({ country, cashPayment }: { country: strin
     return (
       <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
         {L("申込みは、米国（50州・ワシントンDC）に居住する方を対象とします。")}
-        {cashPayment ? <>{" "}{L("お支払いは米国で発行されたクレジットカードのみです。米国以外で発行されたカードでは受け付けず、代金の確保を取り消します。")}</> : null}
+        {cashPayment ? <>{" "}{L("米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。")}</> : null}
       </p>
     );
   }

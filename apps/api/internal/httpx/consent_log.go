@@ -204,38 +204,39 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	for _, doc := range []struct{ kind, version string }{
-		{"terms", termsDocumentVersion},
-		{"privacy", privacyDocumentVersion},
-	} {
-		rec := consentlog.Record{Kind: doc.kind, Version: doc.version, Language: in.Language, JudgmentResult: "consented"}
-		if err := rec.Validate(); err != nil {
-			Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
-			return
-		}
-		language := in.Language
-		result := "consented"
-		if err := s.q.RecordConsentLog(r.Context(), db.RecordConsentLogParams{
-			UserID: p.ID, Kind: doc.kind, Version: doc.version,
-			Language: &language, DeclaredValue: declared, JudgmentResult: &result,
-		}); err != nil {
-			MapDBError(w, err)
-			return
-		}
-	}
-	if a.Country == "US" {
-		if err := recordUSConsents(r.Context(), s.q, p.ID, in.Language, ""); err != nil {
-			MapDBError(w, err)
-			return
-		}
+	if in.Language != "ja" && in.Language != "en" {
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
 	}
 	var state *string
 	if a.State != "" {
 		state = &a.State
 	}
-	if _, err := s.q.UpsertProfileResidence(r.Context(), db.UpsertProfileResidenceParams{
-		UserID: p.ID, Country: a.Country, State: state,
-	}); err != nil {
+	ctx := r.Context()
+	err = s.tx(ctx, func(q *db.Queries) error {
+		result := "consented"
+		for _, doc := range []struct{ kind, version string }{
+			{"terms", termsDocumentVersion},
+			{"privacy", privacyDocumentVersion},
+		} {
+			if err := q.RecordConsentLog(ctx, db.RecordConsentLogParams{
+				UserID: p.ID, Kind: doc.kind, Version: doc.version,
+				Language: &in.Language, DeclaredValue: declared, JudgmentResult: &result,
+			}); err != nil {
+				return err
+			}
+		}
+		if a.Country == "US" {
+			if err := recordUSConsents(ctx, q, p.ID, in.Language, ""); err != nil {
+				return err
+			}
+		}
+		_, err := q.UpsertProfileResidence(ctx, db.UpsertProfileResidenceParams{
+			UserID: p.ID, Country: a.Country, State: state,
+		})
+		return err
+	})
+	if err != nil {
 		MapDBError(w, err)
 		return
 	}

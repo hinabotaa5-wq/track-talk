@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
@@ -37,7 +38,8 @@ func TestConsentLogAndAgeAssessment(t *testing.T) {
 	execSQLArgs(t, `DELETE FROM document_consents`)
 
 	// 基準未満（MSは21歳基準、20歳）: 422、アカウントもメールも残らない。
-	underage := map[string]any{"country": "US", "state": "MS", "date_of_birth": "2006-01-01"}
+	underageDOB := time.Now().AddDate(-20, 0, 0).Format(time.DateOnly)
+	underage := map[string]any{"country": "US", "state": "MS", "date_of_birth": underageDOB}
 	rec := ageRequest(t, h, "", underage)
 	if rec.Code != 422 {
 		t.Fatalf("underage: %d %s", rec.Code, rec.Body.String())
@@ -80,11 +82,23 @@ func TestConsentLogAndAgeAssessment(t *testing.T) {
 	id := uuid.New()
 	tok := token(t, id)
 	versions := documentVersions()
-	rec = doJSON(t, h, "POST", "/v1/me/consents/residence", tok, map[string]any{
+	residenceBody := map[string]any{
 		"country": "US", "state": "CA", "date_of_birth": "2000-01-01", "language": "en",
 		"versions": map[string]string{"terms": versions["terms"], "privacy": versions["privacy"]},
-	})
-	if rec.Code != 200 {
+	}
+	rec = doJSON(t, h, http.MethodPost, "/v1/me/consents/residence", tok, residenceBody)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "consent_version_changed") {
+		t.Fatalf("residence without US consent: %d %s", rec.Code, rec.Body.String())
+	}
+	var logs int
+	queryRowArgs(t, `SELECT count(*) FROM consent_logs WHERE user_id=$1`, []any{id}, &logs)
+	if logs != 0 {
+		t.Fatalf("consent logs without US consent: %d, want 0", logs)
+	}
+	usVersions := usConsentVersionsBody()
+	residenceBody["us_versions"] = usVersions
+	rec = doJSON(t, h, http.MethodPost, "/v1/me/consents/residence", tok, residenceBody)
+	if rec.Code != http.StatusOK {
 		t.Fatalf("residence consent: %d %s", rec.Code, rec.Body.String())
 	}
 	var kind, version, language, judgment, declared string
@@ -101,17 +115,30 @@ func TestConsentLogAndAgeAssessment(t *testing.T) {
 		t.Fatal("adult assessment not recorded separately")
 	}
 
+	for kind, version := range map[string]string{
+		"us_terms": usVersions["terms"], "us_privacy": usVersions["privacy"],
+		"us_consumer_health_data": usVersions["consumerHealthData"],
+	} {
+		var count int
+		queryRowArgs(t, `SELECT count(*) FROM consent_logs
+			WHERE user_id=$1 AND kind=$2 AND version=$3 AND language='en'
+			  AND judgment_result='consented' AND order_id IS NULL`, []any{id, kind, version}, &count)
+		if count != 1 {
+			t.Errorf("%s consent logs: %d, want 1", kind, count)
+		}
+	}
+
 	// 基準未満の居住国変更は同意を記録しない。
 	rec = doJSON(t, h, "POST", "/v1/me/consents/residence", tok, map[string]any{
-		"country": "US", "state": "MS", "date_of_birth": "2006-01-01", "language": "en",
-		"versions": map[string]string{"terms": versions["terms"], "privacy": versions["privacy"]},
+		"country": "US", "state": "MS", "date_of_birth": underageDOB, "language": "en",
+		"versions":    map[string]string{"terms": versions["terms"], "privacy": versions["privacy"]},
+		"us_versions": usVersions,
 	})
-	if rec.Code != 422 {
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "age_below_threshold") {
 		t.Fatalf("underage residence: %d", rec.Code)
 	}
-	var logs int
 	queryRowArgs(t, `SELECT count(*) FROM consent_logs WHERE user_id=$1`, []any{id}, &logs)
-	if logs != 2 {
+	if logs != 5 {
 		t.Fatalf("consent logs after underage change: %d", logs)
 	}
 }
