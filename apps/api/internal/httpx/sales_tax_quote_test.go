@@ -138,9 +138,6 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 	execSQLArgs(t, `INSERT INTO coach_base_prices (coach_id, plan, currency, amount_minor)
 		VALUES ($1,'standard','USD',5000)
 		ON CONFLICT (coach_id, plan) DO UPDATE SET currency='USD', amount_minor=5000`, coach)
-	uid, tu := demoRequester(t, h, admin)
-	seedUSConsents(t, uid)
-
 	const taxHold = "sales_tax_state_suspended"
 	const healthHold = "health_data_state_suspended"
 	for _, tc := range []struct {
@@ -156,6 +153,9 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 		{"WV", []string{taxHold}},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
+			// 各州を独立した利用者で確かめ、書き込み回数制限を共有しない。
+			uid, tu := demoRequester(t, h, admin)
+			seedUSConsents(t, uid)
 			// 請求先州だけが停止している場合も拒否する。
 			setTestResidence(t, uid, "US", "CA")
 			setTestAdultAssessment(t, uid, "CA")
@@ -185,12 +185,15 @@ func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 			if rec.Code != http.StatusOK || got.Allowed || got.Reason != tc.reasons[0] || !slices.Equal(got.Reasons, tc.reasons) {
 				t.Fatalf("residence %d %s, want purchase blocked with %v", rec.Code, rec.Body, tc.reasons)
 			}
+			var requests int
+			queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{uid}, &requests)
+			if requests != 0 {
+				t.Fatalf("suspended state created %d requests", requests)
+			}
 		})
 	}
-	var requests int
-	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{uid}, &requests)
-	if requests != 0 || len(f.sessions) != 0 {
-		t.Fatalf("suspended states created requests=%d sessions=%d", requests, len(f.sessions))
+	if len(f.sessions) != 0 {
+		t.Fatalf("suspended states created %d checkout sessions", len(f.sessions))
 	}
 }
 
