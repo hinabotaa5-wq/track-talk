@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AtSign, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, LayoutGrid, LogOut, Mail, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
+import { AtSign, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, LayoutGrid, LogOut, Mail, MapPin, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { coachingEnabled, injuryEnabled } from "@/lib/features";
 import { preloadFeaturedCoachDetails } from "@/lib/featured-coaches";
@@ -24,6 +24,7 @@ const accountLinks = [
   { href: "/me/saved", get label() { return L("保存した投稿"); }, icon: Bookmark },
   { href: "/me/injury", get label() { return L("自分のケガ履歴"); }, icon: HeartPulse },
   { href: "/me/profile", get label() { return L("種目の変更"); }, icon: UserRoundPen },
+  { href: "/me/residence", get label() { return L("居住国の変更"); }, icon: MapPin },
   { href: "/me/email", get label() { return L("メールアドレスの変更"); }, icon: AtSign },
   { href: "/me/password", get label() { return L("パスワードの変更"); }, icon: KeyRound },
   { href: "/me/security", get label() { return L("二段階認証"); }, icon: ShieldCheck },
