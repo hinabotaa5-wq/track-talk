@@ -83,6 +83,7 @@ export function VideoRetentionPanel({ kind, id, token, onChange, revision }: {
   const [showSelection, setShowSelection] = useState(false);
   const [days, setDays] = useState(180);
   const [agreed, setAgreed] = useState(false);
+  const [now] = useState(() => Date.now());
 
   const get = useCallback(() => apiFetch<Retention>(path, { token }), [path, token]);
   useEffect(() => {
@@ -150,7 +151,7 @@ export function VideoRetentionPanel({ kind, id, token, onChange, revision }: {
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 bg-white/5 p-4" aria-label={L("動画の保持管理")}>
       <h2 className="font-semibold">{L("動画の保持管理")}</h2>
-      {retention.clarification_due && Date.parse(retention.clarification_due) > Date.now() ? (
+      {retention.clarification_due && Date.parse(retention.clarification_due) > now ? (
         <p className="text-sm text-slate-200">{L("確認質問の補足期限は{date}です。", { date: format(retention.clarification_due) })}</p>
       ) : null}
       {retention.access_closed ? <p className="text-sm text-slate-300">{L("このやりとりの閲覧期間は終了しました。")}</p> : null}
