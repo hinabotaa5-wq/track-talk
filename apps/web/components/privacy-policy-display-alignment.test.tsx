@@ -70,7 +70,7 @@ it("#1576 T5: 外部送信の節に両事業者の正式名称・送信情報・
   // 事業者一覧の後・委託先の制限の前に置き、既存記載と条番号は変えない。
   expect(html.indexOf("Wise Payments Japan（日本）")).toBeLessThan(html.indexOf("外部送信について"));
   expect(html.indexOf("外部送信について")).toBeLessThan(html.indexOf("委託先には、このポリシーの利用目的の範囲を超えて使わせません。"));
-  expect(html).toContain("Umami（米国。米国）: 画面を開いた人数と回数、機能の利用回数の計測");
+  expect(html).toContain("Umami（米国。米国）: 画面を開いた人数と回数、機能の利用回数の計測。計測データは米国（オレゴン州）に保存され、6か月間保持されます");
   expect(html).toContain("PostHog（米国。米国）: 有効にした場合の、匿名の識別子による機能の利用、画面の移動と再訪の計測");
   expect(documentConsentVersions.privacy).toBe("privacy-2026-12-13");
   expect(html).toContain("最終更新日: 2026年12月13日");
