@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
 )
@@ -55,11 +54,8 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 			return err
 		}
 		if country == "US" {
-			// sales tax 判定が済んだ州だけ販売計算を通す（US配線 A07）。
-			// 未確定6州（WA・WV・CT・PA・AK・CO）は販売停止、二次情報で
-			// 非課税見込みの未確定州も fail-closed で新規購入を止める。
-			if code := salesTaxBlockReason(state); code != "" {
-				return &ticketRuleError{code: code, message: purchaseEligibilityMessages[code]}
+			if block := stateSaleBlockFor(state); block != nil {
+				return block
 			}
 			consented, err := hasCurrentUSConsents(ctx, q, userID)
 			if err != nil {
@@ -119,18 +115,4 @@ func residenceCountryState(ctx context.Context, q *db.Queries, userID uuid.UUID)
 		state = *row.State
 	}
 	return row.Country, state, nil
-}
-
-// salesTaxBlockReason は州の sales tax 判定による購入停止の理由コードを返す。
-// 判定済み州は空文字。販売停止6州と未確定州を区別する（US配線 A07）。
-func salesTaxBlockReason(state string) string {
-	err := salestax.CheckSaleAllowed(state)
-	switch {
-	case err == nil:
-		return ""
-	case errors.Is(err, salestax.ErrStateSuspended):
-		return "sales_tax_state_suspended"
-	default:
-		return "sales_tax_state_undetermined"
-	}
 }

@@ -24,6 +24,8 @@ export const en: Readonly<Record<string, string>> = {
   "請求先住所を確認してください": "Please check your billing address.",
   "税額を確認できませんでした。入力内容を確認して、もう一度お試しください。": "We could not confirm the tax amount. Please check your entries and try again.",
   "請求先住所を入力して、税額と総額を確認してください。": "Please enter your billing address and check the tax and total.",
+  "健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。": "Purchases in this state are paused while we address health data privacy requirements.",
+  "売上税と健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。": "Purchases in this state are paused while we address sales tax and health data privacy requirements.",
   "申告された州では、現在お申し込みを受け付けていません": "We are not currently accepting requests in your declared state.",
   "米国居住の方のみご利用いただけます": "This is only available to residents of the United States.",
   "返金条件": "Refund terms",

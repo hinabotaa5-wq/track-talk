@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { formatUsdCents, usBillingAddressComplete } from "./us-tax-quote";
 import { usTaxQuoteErrorMessage } from "./us-copy";
-import { setActiveLocale } from "./i18n";
+import { installEnglish, setActiveLocale } from "./i18n";
+import { en } from "./i18n-en";
 
 describe("us-tax-quote", () => {
   it("USD金額をセントから表示する", () => {
@@ -25,5 +26,22 @@ describe("us-tax-quote", () => {
       expect(usTaxQuoteErrorMessage(code)).toContain("購入できません");
     }
     expect(usTaxQuoteErrorMessage("sales_tax_rate_unavailable")).toContain("税額を計算できない");
+  });
+
+  it("健康データ保護による停止と、売上税も含む停止を英語で区別する", () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    try {
+      expect(usTaxQuoteErrorMessage("health_data_state_suspended")).toBe(
+        "Purchases in this state are paused while we address health data privacy requirements.",
+      );
+      expect(usTaxQuoteErrorMessage("sales_tax_state_suspended", [
+        "sales_tax_state_suspended", "health_data_state_suspended",
+      ])).toBe(
+        "Purchases in this state are paused while we address sales tax and health data privacy requirements.",
+      );
+    } finally {
+      setActiveLocale("ja");
+    }
   });
 });

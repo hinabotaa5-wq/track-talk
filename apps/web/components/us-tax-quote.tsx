@@ -38,7 +38,7 @@ export function UsTaxQuoteForm({
   // 州欄を触るまでは申告州を初期値にする（後から届いても追随する）。
   const [stateOverride, setStateOverride] = useState<string | null>(null);
   const address: UsBillingAddress = { ...fields, state: stateOverride ?? initialState };
-  const [result, setResult] = useState<{ key: string; errorCode: string } | null>(null);
+  const [result, setResult] = useState<{ key: string; errorCode: string; reasons?: string[] } | null>(null);
   const onQuoteChangeRef = useRef(onQuoteChange);
   useEffect(() => {
     onQuoteChangeRef.current = onQuoteChange;
@@ -78,6 +78,7 @@ export function UsTaxQuoteForm({
           setResult({
             key: requestKey,
             errorCode: err instanceof ApiRequestError ? err.code : "unknown",
+            reasons: err instanceof ApiRequestError ? err.reasons : undefined,
           });
         });
     }, 300);
@@ -158,7 +159,7 @@ export function UsTaxQuoteForm({
       ) : null}
       {errorCode ? (
         <p role="alert" className="text-sm text-red-400" data-testid="us-tax-quote-error">
-          {usTaxQuoteErrorMessage(errorCode)}
+          {usTaxQuoteErrorMessage(errorCode, result?.reasons)}
         </p>
       ) : null}
     </fieldset>
