@@ -157,14 +157,10 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"daily_cap": "1日の上限は1〜20本で選んでください"})
 		return
 	}
-	if onDuty && !current.OnDuty && isForeignCoach(current.CountryCode) && !s.foreignCoachGateAllows(r.Context(), p.ID, current.CountryCode) {
-		// 対象外の国は制度説明を用意するまで受付中にできない。住所必須の身元登録ガードは
-		// 法務確認待ちのためフラグ（ForeignCoachIdentityGateRequired）が立ったときだけ効く。
-		if !foreignCoachCountrySupported(current.CountryCode) {
-			Error(w, http.StatusUnprocessableEntity, "coach_country_unsupported", "この国のコーチの受付はまだ始められません。運営へお問い合わせください")
-		} else {
-			FieldError(w, map[string]string{"on_duty": "先に「身元情報」画面（/coach/commerce）で氏名・住所を登録してください"})
-		}
+	if onDuty && !current.OnDuty && isForeignCoach(current.CountryCode) && !foreignCoachCountryGateAllows(current.CountryCode) {
+		// 対象外の国は制度説明を用意するまで受付中にできない。
+		// 身元登録の有無では止めない（#1739で住所ゲート撤去）。
+		Error(w, http.StatusUnprocessableEntity, "coach_country_unsupported", "この国のコーチの受付はまだ始められません。運営へお問い合わせください")
 		return
 	}
 	if onDuty && !current.OnDuty && !s.payoutsReady(s.refreshPayoutsEnabled(r.Context(), current)) {

@@ -14,8 +14,8 @@ import (
 )
 
 // 海外コーチへの特定同意と29条記録（本体 #1557）。T番号は Issue のテスト細目に対応する。
-// 住所必須の身元登録ガードは法務確認待ちのためフラグ既定 OFF で、T8 はフラグ ON/OFF の
-// 両方を確かめる。
+// 住所必須の身元登録ガードは2026-12-13に撤去した（#1739）。T8 は身元未登録でも
+// 受付中化・指名候補入りできることを確かめる。
 
 func setCoachCountry(t *testing.T, coach uuid.UUID, country string) {
 	t.Helper()
@@ -272,11 +272,11 @@ func TestForeignProvisionRandomAssignExcludesForeign(t *testing.T) {
 	}
 }
 
-// T8：住所必須ガードはフラグ既定 OFF では効かず、ON では身元未登録の海外コーチが
-// 受付中化・指名候補入りできない。国内コーチはフラグの影響を受けない。
-func TestForeignProvisionIdentityGateFlag(t *testing.T) {
+// T8：住所ゲート撤去後（#1739）は、身元未登録でも海外コーチは受付中化・指名候補入り
+// できる。国内コーチも従来どおり。
+func TestForeignProvisionNoIdentityGate(t *testing.T) {
 	fakeCoachingCloudinary(t)
-	// 身元未登録（registration が 404）を返す保管庫スタブ。
+	// 身元未登録（registration が 404）を返す保管庫スタブ。ガード撤去後は参照されない。
 	unregistered := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/internal/disclosures") {
 			_, _ = w.Write([]byte(`{"required":false}`))
@@ -286,49 +286,22 @@ func TestForeignProvisionIdentityGateFlag(t *testing.T) {
 	}))
 	t.Cleanup(unregistered.Close)
 
-	setupGate := func(on bool) http.Handler {
-		return setupConfig(t, func(cfg *config.Config) {
-			cfg.ForeignCoachIdentityGateRequired = on
-			cfg.IdentityReaderURL = unregistered.URL
-		})
-	}
-
-	// フラグ OFF（法務確認待ちの既定）：身元未登録でも海外コーチは受付中化・候補入りできる。
-	h := setupGate(false)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.IdentityReaderURL = unregistered.URL
+	})
 	admin := adminToken(t, h)
 	coachID, tc := approvedReviewCoach(t, h, admin)
 	setCoachCountry(t, coachID, "US")
 	execSQLArgs(t, `INSERT INTO push_subscriptions (id, profile_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, 'key', 'auth')`,
 		uuid.New(), coachID, "https://push.example.com/"+uuid.NewString())
 	if rec := doJSON(t, h, http.MethodPatch, "/v1/coach/me", tc, map[string]any{"on_duty": true}); rec.Code != http.StatusOK {
-		t.Fatalf("gate off on_duty %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("unregistered foreign on_duty %d %s", rec.Code, rec.Body.String())
 	}
 	_, athlete := demoRequester(t, h, admin)
 	rec := doJSON(t, h, http.MethodGet, "/v1/coaching/nominees?event=100m", athlete, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), coachID.String()) ||
 		!strings.Contains(rec.Body.String(), `"country_code":"US"`) {
-		t.Fatalf("gate off nominees %d %s", rec.Code, rec.Body.String())
-	}
-
-	// フラグ ON：身元未登録の海外コーチは受付中化できず、候補にも出ない。
-	h = setupGate(true)
-	admin = adminToken(t, h)
-	coachID, tc = approvedReviewCoach(t, h, admin)
-	setCoachCountry(t, coachID, "US")
-	execSQLArgs(t, `INSERT INTO push_subscriptions (id, profile_id, endpoint, p256dh, auth) VALUES ($1, $2, $3, 'key', 'auth')`,
-		uuid.New(), coachID, "https://push.example.com/"+uuid.NewString())
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/coach/me", tc, map[string]any{"on_duty": true}); rec.Code == http.StatusOK {
-		t.Fatalf("gate on on_duty must fail: %s", rec.Body.String())
-	} else if !strings.Contains(rec.Body.String(), "/coach/commerce") || strings.Contains(rec.Body.String(), "電話番号を登録") {
-		// 本体 #1593：エラー文は身元情報画面へ案内し、電話登録は求めない。
-		t.Fatalf("gate on on_duty error must point to /coach/commerce without requiring a phone: %s", rec.Body.String())
-	}
-	// 受付中状態を直接作っても指名候補には出ない。
-	execSQLArgs(t, `UPDATE coach_profiles SET on_duty = true WHERE profile_id = $1`, coachID)
-	_, athlete = demoRequester(t, h, admin)
-	rec = doJSON(t, h, http.MethodGet, "/v1/coaching/nominees?event=100m", athlete, nil)
-	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), coachID.String()) {
-		t.Fatalf("gate on nominees %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("unregistered foreign nominees %d %s", rec.Code, rec.Body.String())
 	}
 	// 国内コーチは身元登録の有無で変わらない。
 	domesticID, dtc := approvedReviewCoach(t, h, admin)

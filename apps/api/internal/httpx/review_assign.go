@@ -75,7 +75,7 @@ func (s *Server) assignReview(ctx context.Context, q *db.Queries, rr db.ReviewRe
 		return rr, err
 	}
 	if isForeignCoach(coachProfile.CountryCode) {
-		if !s.foreignCoachGateAllows(ctx, coachID, coachProfile.CountryCode) {
+		if !foreignCoachCountryGateAllows(coachProfile.CountryCode) {
 			return rr, nil
 		}
 		consented, err := hasForeignProvisionConsent(ctx, q, "review", rr.ID, coachID)

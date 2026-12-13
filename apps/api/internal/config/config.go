@@ -135,12 +135,6 @@ type Config struct {
 	// 確認コードを入れるまで、ログインが要る API を使えない（本体 #1505、2026-12-10 運営者決定）。
 	// 本番でのメール送信の疎通を確かめてから立てる。問題があれば外せば従来の動きに戻る。
 	CoachEmail2FARequired bool
-	// ForeignCoachIdentityGateRequired が true なら、海外コーチは身元保管庫に本名・住所が
-	// 登録済みでなければ受付中化・指名候補入り・割当ができない（本体 #1557）。
-	// 住所の粒度（氏名＋所在国・州で足りるか番地まで要るか）は法務確認待ちのため既定は false。
-	// 確認結果で住所必須が不要と決まれば、このフラグを立てないまま運用し、ガード自体も外せる。
-	// 逆に必須と決まれば、海外受付の開放前に true にする。国内コーチには影響しない。
-	ForeignCoachIdentityGateRequired bool
 	// USPurchaseEnabled が false の間は、米国申告者の新規購入を受け付けない
 	// （US-01 #1695）。既定は停止。進行中注文の履行・返金は止めない。
 	// 開くのは米国開放判定（US-11）の後、運営者の指示があってから。
@@ -227,7 +221,6 @@ func Load() (Config, error) {
 		SenseSummaryEnabled:              enabled(os.Getenv("SENSE_SUMMARY_ENABLED")),
 		StaffMFARequired:                 enabled(os.Getenv("STAFF_MFA_REQUIRED")),
 		CoachEmail2FARequired:            enabled(os.Getenv("COACH_EMAIL_2FA_REQUIRED")),
-		ForeignCoachIdentityGateRequired: enabled(os.Getenv("FOREIGN_COACH_IDENTITY_GATE_REQUIRED")),
 		USPurchaseEnabled:                enabled(os.Getenv("US_PURCHASE_ENABLED")),
 		LocalMediaBaseURL:                strings.TrimRight(os.Getenv("LOCAL_MEDIA_BASE_URL"), "/"),
 		AnthropicAPIKey:                  os.Getenv("ANTHROPIC_API_KEY"),

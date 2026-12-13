@@ -31,17 +31,6 @@ func (s *Server) reviewNominees(ctx context.Context, q *db.Queries, requester uu
 		return nil, err
 	}
 	rows = slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return featured.hidden(c.ProfileID) })
-	// 住所必須の身元登録ガード（法務確認待ち、既定 OFF）が立っている間は、身元未登録・
-	// 保管庫無応答の海外コーチを指名候補から外す。国内コーチは止めない（本体 #1557）。
-	if s.cfg.ForeignCoachIdentityGateRequired {
-		kept := rows[:0]
-		for _, c := range rows {
-			if s.foreignCoachGateAllows(ctx, c.ProfileID, c.CountryCode) {
-				kept = append(kept, c)
-			}
-		}
-		rows = kept
-	}
 	return rows, nil
 }
 

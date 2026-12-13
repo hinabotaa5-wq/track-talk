@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -18,8 +17,11 @@ import (
 // 特定同意も記録も作らない。Anthropic 等の委託先への送信にも記録は作らない（翻訳経由である
 // ことは特定同意文と項目列挙に明記する）。
 //
-// 住所必須の身元登録ガード（受付中化・指名候補・割当）は、住所の粒度の法務確認が済むまで
-// フラグ ForeignCoachIdentityGateRequired（既定 OFF）の後ろに置く。確認結果で外せる形にする。
+// 住所必須の身元登録ガードは置かない。弁護士確認（ベンゴ4質問1517633、村上誠弁護士、
+// 2026-12-13回答）で、運営者が販売者となりコーチへ1件ごとに業務委託する構造であれば
+// 27条5項1号の委託と評価でき、29条の記録義務のために住所を保持する義務は生じないと
+// 確認できたため、2026-12-13にガードを撤去した（#1739）。特定同意と提供記録は
+// 安全側の記録として維持し、住所収集は支払い・本人確認用途で継続する。
 
 // 特定同意文の版。文面の正本は Web（components/foreign-coach-consent.tsx）に置き、
 // API は版とチェック有無だけを検証する（未成年購入宣言と同じ分担）。
@@ -106,27 +108,11 @@ func coachDisplayNameFor(ctx context.Context, q *db.Queries, coachID uuid.UUID) 
 	return name, cp.CountryCode, nil
 }
 
-// foreignCoachIdentityRegistered は身元保管庫に本名・住所が登録済みか。
-// 保管庫が応答しないときは error を返し、呼び出し側で海外コーチについてのみ fail closed にする。
-func (s *Server) foreignCoachIdentityRegistered(ctx context.Context, coachID uuid.UUID) (bool, error) {
-	return s.identity.get(ctx, "/internal/registration/"+url.PathEscape(coachID.String()), nil)
-}
-
-// foreignCoachGateAllows は、海外コーチを受付・指名・割当の対象にしてよいか。
-// 対象外の国は常に対象外。住所必須の身元登録ガードは法務確認待ちのためフラグが
-// 立っているときだけ効かせる（既定 OFF。確認結果で外せる形）。
-func (s *Server) foreignCoachGateAllows(ctx context.Context, coachID uuid.UUID, countryCode string) bool {
-	if !isForeignCoach(countryCode) {
-		return true
-	}
-	if !foreignCoachCountrySupported(countryCode) {
-		return false
-	}
-	if !s.cfg.ForeignCoachIdentityGateRequired {
-		return true
-	}
-	registered, err := s.foreignCoachIdentityRegistered(ctx, coachID)
-	return err == nil && registered
+// foreignCoachCountryGateAllows は、海外コーチを受付・指名・割当の対象にしてよいか。
+// 対象外の国は常に対象外（その国の制度説明を用意するまで fail closed）。
+// 身元登録の有無では止めない（#1739で住所ゲート撤去）。
+func foreignCoachCountryGateAllows(countryCode string) bool {
+	return !isForeignCoach(countryCode) || foreignCoachCountrySupported(countryCode)
 }
 
 // listForeignProvisionRecords は管理者専用の記録確認 API。
