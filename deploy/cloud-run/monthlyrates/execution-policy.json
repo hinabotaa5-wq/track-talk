@@ -1,0 +1,22 @@
+{
+  "displayName": "TrackTalk monthly rates Cloud Run execution failed",
+  "enabled": false,
+  "conditions": [
+    {
+      "displayName": "Failed Cloud Run job execution",
+      "conditionThreshold": {
+        "filter": "resource.type=\"cloud_run_job\" AND metric.type=\"run.googleapis.com/job/completed_execution_count\" AND metric.labels.result=\"failed\" AND (resource.labels.job_name=\"track-talk-monthlyrates\" OR resource.labels.job_name=\"track-talk-monthlyrates-verify\")",
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_SUM"
+          }
+        ]
+      }
+    }
+  ],
+  "combiner": "OR"
+}

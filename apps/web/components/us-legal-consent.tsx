@@ -58,20 +58,21 @@ export function UsLegalConsentCheckboxes({
 // 申告居住国（JP / US / 未申告は空文字）。取得できるまでは空文字で、
 // 米国向け同意チェックは出さない（サーバ側でも未同意の購入は止める）。
 export function useResidenceCountry(token: string | null): string {
-  const [country, setCountry] = useState("");
+  const [residence, setResidence] = useState<{ token: string; country: string }>();
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
     apiFetch<{ country: string }>("/v1/me/residence", { token })
       .then((data) => {
-        if (!cancelled) setCountry(data.country ?? "");
+        if (!cancelled) setResidence({ token, country: data.country ?? "" });
       })
       .catch(() => { /* 取得失敗時は日本向け表示のまま。購入可否はサーバが判定する。 */ });
     return () => {
       cancelled = true;
     };
   }, [token]);
-  return country;
+  // 特集はログアウト後も表示されるので、前のセッションの価格を残さない。
+  return residence?.token === token ? residence.country : "";
 }
 
 // 申込リクエストに載せる US 同意の欄（米国居住のときだけ送る）。

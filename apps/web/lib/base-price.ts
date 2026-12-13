@@ -42,8 +42,7 @@ export function formatBasePrice(p: BasePrice): string {
   return `${p.currency === "USD" ? "$" : "£"}${baseAmountText(p)}`;
 }
 
-// Country is explicit and independent of the display language. Until the US
-// purchase flow supplies declared residence, the domestic flow uses JP.
+// Choose the currency from declared residence, independently of the display language.
 export function formatQuote(quotes: PriceQuotes, plan: "standard" | "premium", country: "JP" | "US" = "JP"): string {
   const q = quotes[plan]?.[country];
   if (!q?.available) return L("価格未確定・販売不可");
@@ -52,5 +51,15 @@ export function formatQuote(quotes: PriceQuotes, plan: "standard" | "premium", c
 
 export function formatQuoteNotice(q: PriceQuote | undefined): string | null {
   if (!q?.available || !q.rate_effective_at) return null;
-  return L("この価格は{date}から適用されます。成立済みの注文の価格は変わりません。", {date:formatDateTime(q.rate_effective_at)});
+  const date = formatDateTime(q.rate_effective_at);
+  if (q.currency === "USD" && q.rate_month) {
+    return L("{month}の月次レートを{date}から適用しています。成立済みの注文の価格は変わりません。", { month: q.rate_month, date });
+  }
+  return L("この価格は{date}から適用されます。成立済みの注文の価格は変わりません。", { date });
+}
+
+// US display quotes are pre-tax. The checkout amount is supplied by the payment flow.
+export function formatUSDisplayPrice(q: PriceQuote | undefined): string | null {
+  if (!q?.available || q.currency !== "USD") return null;
+  return L("{price}（税別）", { price: formatBasePrice(q) });
 }

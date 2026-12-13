@@ -3482,6 +3482,9 @@ export const en: Readonly<Record<string, string>> = {
   "価格の指定が重複しています": "Provide the price in one format only.",
   "金額が大きすぎます": "The amount is too large.",
   "価格未確定のため、このコーチには申し込めません": "This coach's price is unconfirmed, so purchases are unavailable.",
+  "{price}（税別）": "{price} + tax",
+  "参考価格 {price}": "Price estimate {price}",
+  "{month}の月次レートを{date}から適用しています。成立済みの注文の価格は変わりません。": "The {month} monthly exchange rates apply from {date}. Existing orders keep their confirmed price.",
   "この価格は{date}から適用されます。成立済みの注文の価格は変わりません。": "This price applies from {date}. Existing orders keep their confirmed price.",
   // 最終画面アクセシビリティ（CM-13）。
   "本文へ移動": "Skip to main content",

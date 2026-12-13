@@ -102,6 +102,38 @@ const chipTexts = (label: string) => Array.from(about()?.querySelectorAll(`ul[ar
 const recordBlock = (scope: Element | null | undefined = about()) => scope?.querySelector('[data-testid="coach-record"]');
 const recordText = (scope: Element | null | undefined = about()) => recordBlock(scope)?.textContent ?? null;
 
+it.each([
+  { country: "JP", price: "1,000円", alternatePrice: "$8.50" },
+  { country: "US", price: "$8.50（税別）", alternatePrice: "1,000円" },
+])("申告居住国 $country の価格と適用日を表示する", async ({ country, price, alternatePrice }) => {
+  auth.token = "test-residence-token";
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/me/residence") return { country };
+    return {
+      ...coach,
+      prices: {
+        standard: {
+          JP: { currency: "JPY", amount_minor: 1000, available: true },
+          US: { currency: "USD", amount_minor: 850, available: true, rate_month: "2026-12", rate_effective_at: "2026-12-01T00:00:00Z" },
+        },
+      },
+    };
+  });
+  await render();
+  expect(cta()?.textContent).toContain(price);
+  expect(cta()?.textContent).not.toContain(alternatePrice);
+  if (country === "US") {
+    expect(cta()?.textContent).toContain("2026-12の月次レート");
+    expect(cta()?.textContent).toContain("成立済みの注文の価格は変わりません。");
+    auth.token = null;
+    await render();
+    expect(cta()?.textContent).toContain("1,000円");
+    expect(cta()?.textContent).not.toContain("$8.50");
+  } else {
+    expect(cta()?.textContent).not.toContain("成立済みの注文の価格は変わりません。");
+  }
+});
+
 it("見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000（税込）、特集コーチ指名で依頼へ）の順に出し、3,000円以上の受付中コーチがいないので紹介バナーは出さない（本体 #1601）", async () => {
   await render();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);

@@ -1,6 +1,6 @@
 "use client";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
-import { formatQuoteNotice } from "@/lib/base-price";
+import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidenceCountry } from "@/components/us-legal-consent";
 
@@ -153,6 +153,10 @@ function StandardRequestPage() {
   // 料金は選んだコーチのいま有効な価格（本体 #1052）。コーチを選ぶ前・古い API では共通の価格。
   const displayBilledPrice = coach?.prices ? formatYen : formatDisplayPrice;
   const totalPrice = coach?.price_yen ?? estimate?.price_yen ?? reviewPriceYen;
+  const isUS = residenceCountry === "US";
+  const displayQuote = coach?.prices?.standard?.[isUS ? "US" : "JP"];
+  const rateNotice = formatQuoteNotice(displayQuote);
+  const usPricePreview = isUS ? formatUSDisplayPrice(displayQuote) : null;
   // 使えるクーポンがある人にだけ、クーポンの選択肢を出す（本体 #1031）。
   const couponsLeft = couponCount(ticketSummary);
   const couponsUsable = couponsLeft >= 1;
@@ -659,6 +663,12 @@ function StandardRequestPage() {
           </fieldset>
 
           <FormError message={error} />
+          {usPricePreview ? (
+            <p className="text-sm text-slate-300">
+              {L("参考価格 {price}", { price: usPricePreview })}
+              {rateNotice ? <span className="block text-xs">{rateNotice}</span> : null}
+            </p>
+          ) : null}
           {!estimate ? <p role="status" className="text-sm text-slate-300">{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
           {estimate?.payments || ticketsUsable || couponsUsable ? (
             <fieldset disabled={pending} className="space-y-2">
@@ -666,7 +676,7 @@ function StandardRequestPage() {
               <div className="flex flex-wrap gap-2">
                 <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
                   {L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}
- {formatQuoteNotice(coach?.prices?.standard?.JP) ? <span className="block text-xs text-slate-300">{formatQuoteNotice(coach?.prices?.standard?.JP)}</span> : null}
+                  {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
                 </button>
                 {couponsUsable ? (
                   <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} aria-describedby={couponBlocked ? "coupon-min-price" : undefined} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>

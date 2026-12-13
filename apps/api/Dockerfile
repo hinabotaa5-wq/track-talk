@@ -9,7 +9,8 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /api ./cmd/a
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /importmajors ./cmd/importmajors \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /importcompetitions ./cmd/importcompetitions \
  && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /budgetstop ./cmd/budgetstop \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /dbmigrate ./cmd/dbmigrate
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /dbmigrate ./cmd/dbmigrate \
+ && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o /monthlyrates ./cmd/monthlyrates
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 RUN apk add --no-cache ca-certificates \
@@ -21,6 +22,7 @@ COPY --from=build /importcompetitions /app/importcompetitions
 COPY --from=build /budgetstop /app/budgetstop
 # 本番 DB の migration を当てる Cloud Run Job（track-talk-db-migrate）用。API と同じイメージを --command で使う。
 COPY --from=build /dbmigrate /app/dbmigrate
+COPY --from=build /monthlyrates /app/monthlyrates
 EXPOSE 8080
 ENV API_ADDR=:8080
 # このイメージは Cloud Run などの本番で動かす前提なので、ローカル以外の DB への接続を許可する。
