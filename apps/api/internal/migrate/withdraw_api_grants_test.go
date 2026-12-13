@@ -304,6 +304,9 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		t.Fatal("201: withdraw steps unexpectedly all passed")
 	}
 	for name, err := range failures {
+		if name == "ListSupportAdvanceCandidates" {
+			continue // 版245で追加した保持列をSELECTするため版201では42703になる。権限の話ではない。
+		}
 		if name == "DeleteProfile" {
 			continue // 監査では削除順を踏まないため RESTRICT (23503) になりうる。権限の話ではない。
 		}
