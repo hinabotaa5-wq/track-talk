@@ -192,7 +192,7 @@ func (s *Server) premiumNominee(ctx context.Context, q *db.Queries, requester uu
 }
 
 // createPremiumReviewRequest は、プレミアムの申込。createReviewRequest から plan=premium のときに呼ばれる。
-func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Request, p db.Profile, req reviewRequestReq) {
+func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Request, p db.Profile, req reviewRequestReq, residenceCountry string) {
 	fields := map[string]string{}
 	if !validCoachTier(req.Tier) {
 		fields["tier"] = "枠を選んでください"
@@ -375,6 +375,13 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, nominee.Name, nominee.CountryCode, "review", rr.ID, foreignProvisionPremiumItems); err != nil {
 		MapDBError(w, err)
 		return
+	}
+	// US 同意は注文ID付きで同意ログに記録する（申込作成と同一トランザクション）。
+	if residenceCountry == "US" {
+		if err := recordUSConsents(r.Context(), q, p.ID, req.USConsentLanguage, rr.ID.String()); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	if useCoupon {
 		if err := reserveReviewCoupon(r.Context(), q, p.ID, req.CouponID, rr); err != nil {

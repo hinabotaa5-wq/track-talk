@@ -145,6 +145,7 @@ type residenceConsentRequest struct {
 	DateOfBirth string            `json:"date_of_birth"`
 	Language    string            `json:"language"`
 	Versions    map[string]string `json:"versions"`
+	USVersions  map[string]string `json:"us_versions"`
 }
 
 // residenceConsent は居住国・州の変更時に、変更先の規約・プライバシー同意と
@@ -168,6 +169,12 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 	residence, ok := consentlog.NormalizeResidence(in.Country, in.State)
 	if !ok {
 		Error(w, http.StatusUnprocessableEntity, "residence_not_supported", "ご利用いただけません")
+		return
+	}
+	// 米国へ変更する場合は US 規約・プライバシー・CHDPP の現行版への
+	// 同意も必須とし、同意ログに記録する（US配線 A03）。
+	if residence.Country == "US" && !usConsentVersionsCurrent(in.USVersions) {
+		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
 		return
 	}
 	a := consentlog.Assessment{Country: residence.Country, State: residence.State, Result: consentlog.ResultAdult}
@@ -212,6 +219,12 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 			UserID: p.ID, Kind: doc.kind, Version: doc.version,
 			Language: &language, DeclaredValue: declared, JudgmentResult: &result,
 		}); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
+	if a.Country == "US" {
+		if err := recordUSConsents(r.Context(), s.q, p.ID, in.Language, ""); err != nil {
 			MapDBError(w, err)
 			return
 		}

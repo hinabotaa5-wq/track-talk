@@ -14,7 +14,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { ServiceConsentText } from "@/components/service-consent-text";
-import { documentConsentMetadata, rememberDocumentConsent } from "@/lib/document-consent";
+import { documentConsentMetadata, rememberDocumentConsent, rememberUsDocumentConsent, usDocumentConsentMetadata } from "@/lib/document-consent";
+import { UsLegalConsentCheckboxes } from "@/components/us-legal-consent";
 import { rememberOverseasConsent, signupConsentMetadata } from "@/lib/overseas-consent";
 import { rememberSignupSentEmail } from "@/lib/signup-sent";
 import { registrationStates, registrationTerritories, rememberGoogleJapanRegistration } from "@/lib/registration-residence";
@@ -43,6 +44,9 @@ export default function RegisterPage() {
   // 表示言語はブラウザ言語の自動判定（運営者決定 2026-11-13）。登録画面の言語選択は廃止。
   const shown = useLocale();
   const [agreed, setAgreed] = useState(draft.agreed);
+  // 米国居住の登録では US 規約・プライバシーと CHDPP への同意も別々に取る。
+  const [usAgreed, setUsAgreed] = useState(false);
+  const [usHealthAgreed, setUsHealthAgreed] = useState(false);
   const [country, setCountry] = useState(draft.country);
   const [state, setState] = useState(draft.state);
   const [ageProof, setAgeProof] = useState("");
@@ -90,7 +94,7 @@ export default function RegisterPage() {
 
   async function onSubmit(values: z.infer<typeof loginSchema>) {
     if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) return;
-    if (!agreed) {
+    if (!agreed || (country === "US" && (!usAgreed || !usHealthAgreed))) {
       setError(L("登録には利用規約・ガイドライン・プライバシーポリシーと、海外の事業者に預けることへの同意が必要です。"));
       return;
     }
@@ -114,13 +118,14 @@ export default function RegisterPage() {
       rememberNextPath("/me/profile?onboarding=1", 86400);
       rememberOverseasConsent();
       rememberDocumentConsent();
+      if (country === "US") rememberUsDocumentConsent();
       pkce = await prepareSignupChallenge();
       const data = await signupWithPassword({
         email: values.email,
         password: values.password,
         captcha_token: captcha.captchaToken,
         code_challenge: pkce.challenge,
-        data: { ...signupConsentMetadata(), ...documentConsentMetadata() },
+        data: { ...signupConsentMetadata(), ...documentConsentMetadata(), ...(country === "US" ? usDocumentConsentMetadata() : {}) },
         country,
         ...(country === "US" ? { state, age_proof: ageProof } : {}),
       });
@@ -167,6 +172,8 @@ export default function RegisterPage() {
             onChange={(event) => {
               setCountry(event.target.value as ResidenceCountry);
               setState("");
+              setUsAgreed(false);
+              setUsHealthAgreed(false);
               resetAgeCheck();
             }}
           >
@@ -225,8 +232,17 @@ export default function RegisterPage() {
           />
           <ServiceConsentText />
         </label>
+        {country === "US" ? (
+          <UsLegalConsentCheckboxes
+            termsPrivacyChecked={usAgreed}
+            healthChecked={usHealthAgreed}
+            onTermsPrivacyChange={setUsAgreed}
+            onHealthChange={setUsHealthAgreed}
+            disabled={pending}
+          />
+        ) : null}
         {captcha.widget}
-        <Button type="submit" className="w-full" disabled={pending || !agreed || !captcha.ready}>
+        <Button type="submit" className="w-full" disabled={pending || !agreed || (country === "US" && (!usAgreed || !usHealthAgreed)) || !captcha.ready}>
           {t(shown, "register.submit")}
         </Button>
       </form>

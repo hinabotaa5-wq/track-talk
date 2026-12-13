@@ -1,6 +1,8 @@
+import { usLegalVersions } from "./us-legal";
+
 // Keep these in sync with document_consent.go; bump the changed document on revision.
 export const documentConsentVersions = {
-  terms: "terms-2026-12-12b",
+  terms: "terms-2026-12-13",
   guidelines: "guidelines-2026-12-05",
   privacy: "privacy-2026-12-13",
 } as const;
@@ -44,5 +46,55 @@ export function takeDocumentConsent(now = Date.now()): DocumentConsentVersions |
     if (!stored) return null;
     const value = JSON.parse(stored);
     return typeof value.expires === "number" && value.expires > now ? versionsFrom(value.versions) : null;
+  } catch { return null; }
+}
+
+// 米国居住者向けの US 規約・プライバシー・CHDPP の版（US配線 A03）。
+// 登録画面で同意した版をアカウントのメタデータとタブ保存に残し、
+// 初回ログイン時に /v1/me/consents/documents へ一緒に送って記録する。
+export const usDocumentConsentVersions = {
+  terms: usLegalVersions.terms,
+  privacy: usLegalVersions.privacy,
+  consumerHealthData: usLegalVersions.consumerHealthData,
+} as const;
+
+export type UsDocumentConsentVersions = Record<keyof typeof usDocumentConsentVersions, string>;
+const usMetadataKey = "us_document_consent_versions";
+const usStorageKey = "tracktalk-us-document-consent";
+
+function usVersionsFrom(value: unknown): UsDocumentConsentVersions | null {
+  if (!value || typeof value !== "object") return null;
+  const versions = value as Record<string, unknown>;
+  return Object.keys(usDocumentConsentVersions).every((key) => typeof versions[key] === "string" && versions[key] !== "")
+    ? { terms: versions.terms as string, privacy: versions.privacy as string, consumerHealthData: versions.consumerHealthData as string }
+    : null;
+}
+
+export function currentUsDocumentConsent(versions: UsDocumentConsentVersions | null) {
+  return versions !== null && (Object.keys(usDocumentConsentVersions) as (keyof UsDocumentConsentVersions)[])
+    .every((key) => versions[key] === usDocumentConsentVersions[key]);
+}
+
+export function usDocumentConsentMetadata() {
+  return { [usMetadataKey]: { ...usDocumentConsentVersions } };
+}
+
+export function signupUsDocumentConsentVersions(metadata: Record<string, unknown> | null | undefined) {
+  return usVersionsFrom(metadata?.[usMetadataKey]);
+}
+
+export function rememberUsDocumentConsent(now = Date.now()) {
+  try {
+    sessionStorage.setItem(usStorageKey, JSON.stringify({ versions: usDocumentConsentVersions, expires: now + maxAgeMs }));
+  } catch { /* Without storage, show the consent screen. */ }
+}
+
+export function takeUsDocumentConsent(now = Date.now()): UsDocumentConsentVersions | null {
+  try {
+    const stored = sessionStorage.getItem(usStorageKey);
+    sessionStorage.removeItem(usStorageKey);
+    if (!stored) return null;
+    const value = JSON.parse(stored);
+    return typeof value.expires === "number" && value.expires > now ? usVersionsFrom(value.versions) : null;
   } catch { return null; }
 }

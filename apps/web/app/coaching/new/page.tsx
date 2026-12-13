@@ -1,7 +1,8 @@
 "use client";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice } from "@/lib/base-price";
-import { L } from "@/lib/i18n";
+import { detectBrowserLocale, L } from "@/lib/i18n";
+import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidenceCountry } from "@/components/us-legal-consent";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { FormError } from "@/components/form-error";
@@ -127,6 +128,11 @@ function StandardRequestPage() {
   const declared = declaration.checked;
   // 海外コーチ指名の特定同意（本体 #1557）。コーチを変えたらチェックは外す。
   const [foreignConsent, setForeignConsent] = useState(false);
+  // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
+  const residenceCountry = useResidenceCountry(token);
+  const [usConsent, setUsConsent] = useState(false);
+  const [usHealthConsent, setUsHealthConsent] = useState(false);
+  const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const [estimate, setEstimate] = useState<ReviewEstimate | null>(null);
@@ -431,6 +437,10 @@ function StandardRequestPage() {
   }
 
   async function send() {
+    if (!usConsentReady) {
+      setError(L("米国向けの利用規約・プライバシーポリシーと、消費者健康データプライバシーポリシーへの同意が必要です。説明を確認して、チェックを入れてください。"));
+      return;
+    }
     if (!coach || !validate() || !acquire()) return;
     setError("");
     try {
@@ -454,7 +464,7 @@ function StandardRequestPage() {
         token,
         body: JSON.stringify({ tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
           method: method === "coupon" ? "card" : method, use_tickets: method === "tickets", use_coupon: method === "coupon", ticket_kind: chosenKind ?? undefined,
-          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent) }),
+          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) }),
       });
       if (created.checkout_url) {
         window.location.assign(created.checkout_url);
@@ -499,16 +509,23 @@ function StandardRequestPage() {
             rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined })}
             confirmLabel={chosenKind === "reward" ? L("確定して無料チケット1枚で送る") : method === "tickets" ? L("確定してチケット1枚で送る") : method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
+            confirmDisabled={!usConsentReady}
             onBack={() => { setConfirming(false); setError(""); }}
             pending={pending}
             pendingLabel={cashPayment ? L("お支払い画面へ移動しています") : undefined}
           >
             {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
               onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
-            <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
-              {L("申込みは、選手が日本人の方のみを対象とします。")}
-              {cashPayment ? <>{" "}{L("お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。")}</> : null}
-            </p>
+            <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
+            {residenceCountry === "US" ? (
+              <UsLegalConsentCheckboxes
+                termsPrivacyChecked={usConsent}
+                healthChecked={usHealthConsent}
+                onTermsPrivacyChange={setUsConsent}
+                onHealthChange={setUsHealthConsent}
+                disabled={pending}
+              />
+            ) : null}
             <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">
               {L("特定商取引法に基づく表記")}
             </Link>

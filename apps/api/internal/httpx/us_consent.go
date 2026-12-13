@@ -1,0 +1,110 @@
+package httpx
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5"
+)
+
+// 米国向け規約・プライバシー・CHDPP（consumer health data privacy）への
+// 同意配線（US配線 A03）。文面の正本は Web（lib/us-legal.ts）で、API は
+// 版とチェック有無だけを検証し、汎用同意ログ（consent_logs）に
+// 区別・版・言語・（購入時は）注文IDを記録する。
+// 文面を変えたら版を上げ、Web 側の usLegalVersions も合わせる。
+const (
+	usTermsVersion   = "us-terms-2026-12-13"
+	usPrivacyVersion = "us-privacy-2026-12-13"
+	usCHDPPVersion   = "chdpp-2026-12-13"
+)
+
+// usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・
+// プライバシーとは別のチェックで同意を取り、区別も分けて記録する。
+var usConsentDocuments = []struct{ kind, version string }{
+	{"us_terms", usTermsVersion},
+	{"us_privacy", usPrivacyVersion},
+	{"us_consumer_health_data", usCHDPPVersion},
+}
+
+// usConsentVersions は API が受け付ける版の集合（Web の usLegalVersions と同じキー）。
+func usConsentVersions() map[string]string {
+	return map[string]string{
+		"terms":              usTermsVersion,
+		"privacy":            usPrivacyVersion,
+		"consumerHealthData": usCHDPPVersion,
+	}
+}
+
+// usConsentVersionsCurrent は送られた版が現行版と一致するかを返す。
+func usConsentVersionsCurrent(versions map[string]string) bool {
+	for key, version := range usConsentVersions() {
+		if versions[key] != version {
+			return false
+		}
+	}
+	return true
+}
+
+// recordUSConsents は US 規約・プライバシー・CHDPP の同意を同意ログへ記録する。
+// orderID は購入時の注文ID（登録・再同意では空）。
+func recordUSConsents(ctx context.Context, q *db.Queries, userID uuid.UUID, language, orderID string) error {
+	result := "consented"
+	for _, doc := range usConsentDocuments {
+		params := db.RecordConsentLogParams{
+			UserID: userID, Kind: doc.kind, Version: doc.version, JudgmentResult: &result,
+		}
+		if language != "" {
+			lang := language
+			params.Language = &lang
+		}
+		if orderID != "" {
+			id := orderID
+			params.OrderID = &id
+		}
+		if err := q.RecordConsentLog(ctx, params); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hasCurrentUSConsents は現行版の US 同意が3件とも記録済みかを返す。
+func hasCurrentUSConsents(ctx context.Context, q *db.Queries, userID uuid.UUID) (bool, error) {
+	for _, doc := range usConsentDocuments {
+		latest, err := q.LatestConsentLog(ctx, db.LatestConsentLogParams{UserID: userID, Kind: doc.kind})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if latest.Version != doc.version {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// usConsentReq は申込リクエストに埋め込む US 同意の欄。
+// 米国居住の申込では、規約・プライバシーへの同意と CHDPP への同意を
+// 別々のチェックで取り、版と言語を一緒に送る。
+type usConsentReq struct {
+	USConsent         bool              `json:"us_consent"`
+	USHealthConsent   bool              `json:"us_health_consent"`
+	USConsentVersions map[string]string `json:"us_consent_versions"`
+	USConsentLanguage string            `json:"us_consent_language"`
+}
+
+// validateUSConsent は米国居住の申込で US 同意が必須であることを確かめる。
+// 日本居住・未申告では求めない（未申告は購入資格判定で止まる）。
+func validateUSConsent(fields map[string]string, country string, req usConsentReq) {
+	if country != "US" {
+		return
+	}
+	if !req.USConsent || !req.USHealthConsent || !usConsentVersionsCurrent(req.USConsentVersions) ||
+		(req.USConsentLanguage != "ja" && req.USConsentLanguage != "en") {
+		fields["us_consent"] = "米国向けの利用規約・プライバシーポリシーと、消費者健康データプライバシーポリシーへの同意が必要です。説明を確認して、チェックを入れてください"
+	}
+}

@@ -1,0 +1,109 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { apiFetch } from "@/lib/api";
+import { L } from "@/lib/i18n";
+import { usLegalVersions } from "@/lib/us-legal";
+
+// 米国居住者向けの同意チェック（US配線 A03）。US 規約・プライバシーと
+// CHDPP（消費者健康データプライバシーポリシー）は別々のチェックで同意を取る。
+export function UsLegalConsentCheckboxes({
+  termsPrivacyChecked,
+  healthChecked,
+  onTermsPrivacyChange,
+  onHealthChange,
+  disabled,
+}: {
+  termsPrivacyChecked: boolean;
+  healthChecked: boolean;
+  onTermsPrivacyChange: (checked: boolean) => void;
+  onHealthChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="space-y-2">
+      <label className="flex cursor-pointer items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1 size-4 shrink-0 accent-blue-600"
+          checked={termsPrivacyChecked}
+          disabled={disabled}
+          onChange={(e) => onTermsPrivacyChange(e.target.checked)}
+        />
+        <span>
+          <Link href="/legal/us-terms" className="text-blue-400 underline">{L("米国向け利用規約")}</Link>
+          {L("と")}
+          <Link href="/legal/us-privacy" className="text-blue-400 underline">{L("米国向けプライバシーポリシー")}</Link>
+          {L("に同意する")}
+        </span>
+      </label>
+      <label className="flex cursor-pointer items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1 size-4 shrink-0 accent-blue-600"
+          checked={healthChecked}
+          disabled={disabled}
+          onChange={(e) => onHealthChange(e.target.checked)}
+        />
+        <span>
+          <Link href="/legal/consumer-health-data-privacy" className="text-blue-400 underline">{L("消費者健康データプライバシーポリシー")}</Link>
+          {L("に同意する")}
+        </span>
+      </label>
+    </div>
+  );
+}
+
+// 申告居住国（JP / US / 未申告は空文字）。取得できるまでは空文字で、
+// 米国向け同意チェックは出さない（サーバ側でも未同意の購入は止める）。
+export function useResidenceCountry(token: string | null): string {
+  const [country, setCountry] = useState("");
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    apiFetch<{ country: string }>("/v1/me/residence", { token })
+      .then((data) => {
+        if (!cancelled) setCountry(data.country ?? "");
+      })
+      .catch(() => { /* 取得失敗時は日本向け表示のまま。購入可否はサーバが判定する。 */ });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+  return country;
+}
+
+// 申込リクエストに載せる US 同意の欄（米国居住のときだけ送る）。
+export function usConsentBody(country: string, termsPrivacyChecked: boolean, healthChecked: boolean, language: "ja" | "en") {
+  if (country !== "US") return {};
+  return {
+    us_consent: termsPrivacyChecked,
+    us_health_consent: healthChecked,
+    us_consent_versions: {
+      terms: usLegalVersions.terms,
+      privacy: usLegalVersions.privacy,
+      consumerHealthData: usLegalVersions.consumerHealthData,
+    },
+    us_consent_language: language,
+  };
+}
+
+// 購入確認画面の対象・カード発行国条件。申告居住国で出し分ける。
+// 未申告・取得前は日本向け文言（購入可否はサーバが判定する）。
+export function EligibilityCardNotice({ country, cashPayment }: { country: string; cashPayment: boolean }) {
+  if (country === "US") {
+    return (
+      <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
+        {L("申込みは、米国（50州・ワシントンDC）に居住する方を対象とします。")}
+        {cashPayment ? <>{" "}{L("お支払いは米国で発行されたクレジットカードのみです。米国以外で発行されたカードでは受け付けず、代金の確保を取り消します。")}</> : null}
+      </p>
+    );
+  }
+  return (
+    <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
+      {L("申込みは、日本に居住する方を対象とします。")}
+      {cashPayment ? <>{" "}{L("お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。")}</> : null}
+    </p>
+  );
+}

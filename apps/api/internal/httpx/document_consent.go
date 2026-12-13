@@ -32,8 +32,9 @@ import (
 // terms-2026-12-12: 本体 #1650（コーチの承認取消・活動停止の事由と通知・弁明手続、特集掲載・並び順の基準、価格申請の7日以内回答と理由付き却下を利用規約に明記）。
 // terms-2026-12-12b: 本体 #1623（紹介特典クーポンを ¥1,000×2枚に分割。既存の ¥2,000 クーポンは発行時の条件のまま有効）。同日の terms-2026-12-12 と区別するため枝番にする。
 // privacy-2026-12-13: 本体 #1740（海外コーチへの回答作成が運営者を販売者とする1件ごとの業務委託である旨を第8条に明記し、住所保持と提供記録の根拠表現を委託位置づけに整合させる）。
+// terms-2026-12-13: US配線 A03（第2条の申込み対象を「選手が日本人の方のみ」から居住国申告に基づく対象地域へ改め、カード発行国条件を申告居住国で発行されたカードにそろえる。米国向け申込みの受付開始前は米国居住の新規申込みを受け付けない旨も明記）。
 const (
-	termsDocumentVersion      = "terms-2026-12-12b"
+	termsDocumentVersion      = "terms-2026-12-13"
 	guidelinesDocumentVersion = "guidelines-2026-12-05"
 	privacyDocumentVersion    = "privacy-2026-12-13"
 	// Provisional retention approved in #953; replace here after legal confirmation.
@@ -56,8 +57,9 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Versions map[string]string `json:"versions"`
-		Language string            `json:"language"`
+		Versions   map[string]string `json:"versions"`
+		USVersions map[string]string `json:"us_versions"`
+		Language   string            `json:"language"`
 	}
 	if err := DecodeJSON(r, &body); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -71,6 +73,18 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Language != "" && body.Language != "ja" && body.Language != "en" {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+		return
+	}
+	// 米国居住の申告者は、US 規約・プライバシー・CHDPP の現行版への同意も
+	// 同じ画面で取り、同意ログに記録する（US配線 A03）。版が合わなければ
+	// 日本向け文書の同意も記録せず、同意画面へ戻す。
+	country, err := residenceCountry(r.Context(), s.q, p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if country == "US" && !usConsentVersionsCurrent(body.USVersions) {
+		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
 		return
 	}
 	if err := s.q.RecordDocumentConsents(r.Context(), db.RecordDocumentConsentsParams{
@@ -89,6 +103,12 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 		result := "consented"
 		params.JudgmentResult = &result
 		if err := s.q.RecordConsentLog(r.Context(), params); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
+	if country == "US" {
+		if err := recordUSConsents(r.Context(), s.q, p.ID, body.Language, ""); err != nil {
 			MapDBError(w, err)
 			return
 		}

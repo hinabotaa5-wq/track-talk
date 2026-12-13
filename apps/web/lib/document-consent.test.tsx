@@ -49,7 +49,7 @@ it("B1: existing overseas consent alone still requires the consent screen",async
 it.each(["metadata","tab"])("B2: current %s versions are recorded on first read without a consent redirect",async(source)=>{
   if(source==="metadata")state.session.user.user_metadata=documentConsentMetadata();else rememberDocumentConsent();
   await act(async()=>root.render(<ProfileGate />));
-  expect(apiFetch).toHaveBeenCalledWith("/v1/me/consents/documents",expect.objectContaining({method:"POST",body:JSON.stringify({versions:documentConsentVersions})}));
+  expect(apiFetch).toHaveBeenCalledWith("/v1/me/consents/documents",expect.objectContaining({method:"POST",body:JSON.stringify({versions:documentConsentVersions,language:"en"})}));
   expect(refreshProfile).toHaveBeenCalled();
   await act(async()=>root.render(<ProfileGate />));
   expect(replace).not.toHaveBeenCalled();

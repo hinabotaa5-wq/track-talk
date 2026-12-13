@@ -292,6 +292,8 @@ type reviewRequestReq struct {
 	minorDeclarationReq
 	// 海外コーチ指名のときの特定同意（foreign_provision.go、本体 #1557）。国内指名・指名なしでは使わない。
 	foreignCoachConsentReq
+	// 米国居住の申込での US 規約・プライバシー・CHDPP への同意（us_consent.go、US配線 A03）。
+	usConsentReq
 }
 
 func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
@@ -316,9 +318,22 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
 	}
+	// 米国居住の申込では US 同意のチェックと版を確かめる（スタンダード・プレミアム共通）。
+	// 未同意・版不一致では申込を作らない。
+	country, err := residenceCountry(r.Context(), s.q, p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	usConsentFields := map[string]string{}
+	validateUSConsent(usConsentFields, country, req.usConsentReq)
+	if len(usConsentFields) > 0 {
+		FieldError(w, usConsentFields)
+		return
+	}
 	switch req.Plan {
 	case planPremium:
-		s.createPremiumReviewRequest(w, r, p, req)
+		s.createPremiumReviewRequest(w, r, p, req, country)
 		return
 	case "", planStandard:
 	default:
@@ -551,6 +566,13 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
 	if req.RequestedCoachID != nil {
 		if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, coachName, coachCountry, "review", rr.ID, foreignProvisionStandardItems); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
+	// US 同意は注文ID付きで同意ログに記録する（申込作成と同一トランザクション）。
+	if country == "US" {
+		if err := recordUSConsents(r.Context(), q, p.ID, req.USConsentLanguage, rr.ID.String()); err != nil {
 			MapDBError(w, err)
 			return
 		}

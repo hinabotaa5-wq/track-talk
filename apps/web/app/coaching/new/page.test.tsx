@@ -1884,19 +1884,19 @@ it("#1574 T3: クーポン一部利用＋現金払いの最終確認では対象
   await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
   const notice = confirm.querySelector('[data-testid="eligibility-card-notice"]');
-  expect(notice?.textContent).toBe("申込みは、選手が日本人の方のみを対象とします。 お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。");
+  expect(notice?.textContent).toBe("申込みは、日本に居住する方を対象とします。 お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。");
   expect(notice!.compareDocumentPosition(confirm.querySelector('a[href="/legal/commerce"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("#1574 T3: クーポン全額（現金なし）の最終確認では対象の1文だけ出る", async () => {
   await renderCoupons("&pay=coupon", 1, 0, 3000, 3000);
   const confirm = await fillAndConfirm();
-  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、選手が日本人の方のみを対象とします。");
+  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、日本に居住する方を対象とします。");
 });
 
 it("#1574 T3: チケットの最終確認では対象の1文だけ出る", async () => {
   const confirm = await renderTicketConfirm({ expires_at: "2027-05-01T00:00:00Z", available: 2 });
-  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、選手が日本人の方のみを対象とします。");
+  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、日本に居住する方を対象とします。");
 });
 
 it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエラー文の英訳も辞書にある", async () => {
@@ -1906,9 +1906,9 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
   await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
   expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe(
-    "Applications are open only where the athlete is a Japanese national. Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be cancelled.",
+    "Applications are open to residents of Japan. Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be cancelled.",
   );
-  expect(en["申込みは、選手が日本人の方のみを対象とします。"]).toBe("Applications are open only where the athlete is a Japanese national.");
+  expect(en["申込みは、日本に居住する方を対象とします。"]).toBe("Applications are open to residents of Japan.");
   expect(en["お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。"]).toBe("Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be cancelled.");
   expect(en["海外で発行されたカードはご利用いただけません。日本で発行された別のカードでお申し込みください。"]).toBe("Cards issued outside Japan cannot be used. Please apply with a card issued in Japan.");
 });
