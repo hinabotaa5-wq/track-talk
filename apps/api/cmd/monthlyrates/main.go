@@ -13,13 +13,22 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/pricingrates"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func main() { os.Exit(run()) }
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	os.Exit(run())
+}
 
 func run() int {
 	check := flag.Bool("check-source", false, "read BOJ publications without opening or changing a database")
+	verify := flag.Bool("verify-month", false, "check whether the current JST month's pricing record was committed")
 	flag.Parse()
+	if *check && *verify {
+		slog.Error("choose either check-source or verify-month")
+		return 1
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	now := time.Now()
@@ -51,6 +60,28 @@ func run() int {
 		return 1
 	}
 	defer pool.Close()
+	if *verify {
+		return verifyMonth(ctx, pool, now)
+	}
+	return confirmMonth(ctx, pool, source, now)
+}
+
+func verifyMonth(ctx context.Context, pool *pgxpool.Pool, now time.Time) int {
+	month := pricingrates.Month(now)
+	_, confirmedMonth, err := pricingrates.Load(ctx, pool, pricingrates.DisplayPricing)
+	if err != nil {
+		slog.Error("monthly pricing record could not be checked", "month", month)
+		return 1
+	}
+	if confirmedMonth != month {
+		slog.Error("monthly pricing record missing", "month", month, "confirmed_month", confirmedMonth)
+		return 1
+	}
+	slog.Info("monthly pricing record verified", "month", month)
+	return 0
+}
+
+func confirmMonth(ctx context.Context, pool *pgxpool.Pool, source pricingrates.Source, now time.Time) int {
 	r, created, err := pricingrates.Run(ctx, pool, source, now)
 	if err != nil {
 		// Do not print driver/network errors which may contain credentials.

@@ -65,6 +65,7 @@ beforeEach(() => {
       if (featuredMock.error) throw new Error("featured fetch failed");
       return { coach_ids: featuredMock.ids };
     }
+    if (path === "/v1/me/residence") return { country: "JP" };
     if (path === "/v1/coaches") return { coaches: [] };
     if (path === "/v1/coaches/support-plan") return { coaches: [] };
     if (path === "/v1/me/coaching/action-counts") return { player_count: 0, coach_count: 0 };
@@ -82,14 +83,11 @@ const mount = async () => {
 };
 const render = async () => {
   await mount();
-  // 中身が描かれて落ち着く（3回続けて変わらない）まで待つ。上限は約2秒。
-  let last = "";
-  for (let i = 0, stable = 0; i < 200 && stable < 3; i++) {
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
-    const html = container.innerHTML;
-    stable = html !== "" && html === last ? stable + 1 : 0;
-    last = html;
-  }
+  // 遅延読み込み中の DOM が変化しない時間ではなく、見出しまたは取得エラーを待つ。
+  await vi.waitFor(async () => {
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('h1, [role="alert"]')).not.toBeNull();
+  }, { interval: 10, timeout: 2000 });
 };
 const hubWords = ["利用中の方", "コーチを選んで動画を送る", "登録しているコーチを見る", "コーチングは準備中です", "コーチ募集・応募状況の確認", "準備中・公開までお待ちください"];
 
@@ -170,10 +168,11 @@ it("選手がログイン中に /coaching を開いてもコーチ専用エン�
 
   await render();
 
-  expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([
-    "/v1/coaching/featured-coaches",
+  expect(apiFetch.mock.calls.map(([path]) => path).sort()).toEqual([
     "/v1/coaches/c-featured",
+    "/v1/coaching/featured-coaches",
     "/v1/me/coaching/action-counts",
+    "/v1/me/residence",
   ]);
   for (const path of ["/v1/coach/requests", "/v1/coach/me/earnings", "/v1/coach/me/prices"]) {
     expect(apiFetch).not.toHaveBeenCalledWith(path, expect.anything());

@@ -1,5 +1,5 @@
 "use client";
-import { formatQuote, formatQuoteNotice } from "@/lib/base-price";
+import { formatQuote, formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -8,6 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { CoachAvatar } from "@/components/coach-photo";
 import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { useAuth } from "@/components/auth-provider";
+import { useResidenceCountry } from "@/components/us-legal-consent";
 import { PageLoading } from "@/components/page-loading";
 import { CoachProofEntry, CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachPhotoStrip } from "@/components/coach-photo-strip";
@@ -62,7 +63,8 @@ export function rotateFeaturedCoachesToSelf<T extends { id: string }>(coaches: r
 type Loaded = { coaches: PublicCoach[] } | { error: true };
 
 export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] }) {
-  const { profile, session, loading: authLoading } = useAuth();
+  const { profile, session, token, loading: authLoading } = useAuth();
+  const country = useResidenceCountry(token) === "US" ? "US" : "JP";
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
   const [fetched, setFetched] = useState<Loaded>();
   const [determined, setDetermined] = useState<{ source: Loaded; result: Loaded }>();
@@ -126,7 +128,7 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
         {/* 特集ページの選手・コーチの円ボタンだけ 56px に大きくする。コーチ一覧は 44px のまま（本体 #1274）。 */}
         <CoachSelfButton large />
       </div>
-      <FeaturedContent result={result} />
+      <FeaturedContent result={result} country={country} />
     </div>
   );
 }
@@ -161,7 +163,7 @@ function PremiumCtaLabel({ label }: { label: string }) {
   );
 }
 
-function FeaturedContent({ result }: { result: Loaded }) {
+function FeaturedContent({ result, country }: { result: Loaded; country: "JP" | "US" }) {
   // 表示中のコーチ。初期表示は回した並びの先頭（本体 #1169。前回の表示は保存・復元しない）。
   const [index, setIndex] = useState(0);
   if ("error" in result) return <p role="alert" className="text-sm text-red-400">{L("読み込みに失敗しました")}</p>;
@@ -170,20 +172,29 @@ function FeaturedContent({ result }: { result: Loaded }) {
   const current = Math.min(index, coaches.length - 1);
   const coach = coaches[current];
 
-  // 固定 CTA の価格は、表示中の特集コーチのいま有効な価格（API の応答。本体 #1052／#1054）。古い API でスタンダード価格が無いときは価格を出さない。
-  const standardLabel = coach.prices ? `${L("スタンダード")} ${formatQuote(coach.prices,"standard")}` : typeof coach.review_price_yen === "number"
-    ? L("スタンダード ¥{v0}（税込）", { v0: displayPriceAmount(coach.review_price_yen) })
-    : L("スタンダード");
-  // プレミアム価格がないコーチ（null・古い API で無い）はプレミアムボタンを出さず、スタンダードだけを全幅にする（本体 #1054）。
-  const premiumLabel = coach.prices ? (coach.prices.premium?.JP?.available ? `${L("プレミアム")} ${formatQuote(coach.prices,"premium")}` : null) : typeof coach.premium_price_yen === "number"
-    ? L("プレミアム ¥{v0}（税込）", { v0: displayPriceAmount(coach.premium_price_yen) })
-    : null;
+  const standardQuote = coach.prices?.standard?.[country];
+  const premiumQuote = coach.prices?.premium?.[country];
+  const usStandardPrice = formatUSDisplayPrice(standardQuote);
+  const usPremiumPrice = formatUSDisplayPrice(premiumQuote);
+
+  // 国内の CTA は旧 API の円表示にも対応する。米国価格は API のドル見積もりを使う。
+  const standardLabel = country === "US"
+    ? `${L("スタンダード")} ${usStandardPrice ?? L("価格未確定・販売不可")}`
+    : coach.prices ? `${L("スタンダード")} ${formatQuote(coach.prices, "standard")}` : typeof coach.review_price_yen === "number"
+      ? L("スタンダード ¥{v0}（税込）", { v0: displayPriceAmount(coach.review_price_yen) })
+      : L("スタンダード");
+  const premiumLabel = country === "US"
+    ? (usPremiumPrice ? `${L("プレミアム")} ${usPremiumPrice}` : null)
+    : coach.prices ? (premiumQuote?.available ? `${L("プレミアム")} ${formatQuote(coach.prices, "premium")}` : null) : typeof coach.premium_price_yen === "number"
+      ? L("プレミアム ¥{v0}（税込）", { v0: displayPriceAmount(coach.premium_price_yen) })
+      : null;
   const ctas = [
     { label: standardLabel, href: `/coaching/new?coach=${encodeURIComponent(coach.id)}&pay=card`, premium: false },
     ...(premiumLabel ? [{ label: premiumLabel, href: premiumRequestHref(coach.id), premium: true }] : []),
   ];
   const open = coach.on_duty;
- const rateNotice = formatQuoteNotice(coach.prices?.standard?.JP) ?? formatQuoteNotice(coach.prices?.premium?.JP);
+  const standardAvailable = coach.standard_available !== false && (country === "JP" || usStandardPrice !== null);
+  const rateNotice = formatQuoteNotice(standardQuote) ?? formatQuoteNotice(premiumQuote);
 
   return (
     <>
@@ -197,8 +208,8 @@ function FeaturedContent({ result }: { result: Loaded }) {
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {open ? null : <p className="text-center text-xs font-semibold text-red-400">{L("現在は受付を停止しています")}</p>}
           {rateNotice ? <p className="text-center text-xs text-slate-300">{rateNotice}</p> : null}
- <div className="flex gap-2">
-            {ctas.map((item) => open && (item.premium || coach.standard_available !== false) ? (
+          <div className="flex gap-2">
+            {ctas.map((item) => open && (item.premium || standardAvailable) ? (
               <FeaturedCtaLink key={item.href} href={item.href} premium={item.premium}>
                 {item.premium ? <PremiumCtaLabel label={item.label} /> : item.label}
               </FeaturedCtaLink>

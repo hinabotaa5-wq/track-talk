@@ -1,0 +1,19 @@
+{
+  "displayName": "TrackTalk monthly rates warnings and missing record",
+  "enabled": false,
+  "conditions": [
+    {
+      "displayName": "Monthly rate fallback, job error, or missing confirmation",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_job\" AND (resource.labels.job_name=\"track-talk-monthlyrates\" OR resource.labels.job_name=\"track-talk-monthlyrates-verify\") AND (jsonPayload.level=\"WARN\" OR jsonPayload.level=\"ERROR\")"
+      }
+    }
+  ],
+  "combiner": "OR",
+  "alertStrategy": {
+    "autoClose": "86400s",
+    "notificationRateLimit": {
+      "period": "3600s"
+    }
+  }
+}

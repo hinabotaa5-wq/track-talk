@@ -44,7 +44,9 @@ func TestBasePriceApplicationApprovalRateChangeAndOrderSnapshot(t *testing.T) {
 	t.Cleanup(func() {
 		execSQL(t, `UPDATE monthly_price_rate_state SET usd_jpy_micros=160000000,gbp_jpy_micros=210000000`)
 	})
-	_, athlete := demoRequester(t, h, admin)
+	athleteID, athlete := demoRequester(t, h, admin)
+	coupon := grantTestCoupon(t, athleteID, "1 month")
+	issuedAmount := couponAmount(t, coupon)
 	before := chosenReview(t, h, athlete, coach.String(), "card", false)
 	payChosenReview(t, h, before, "card")
 	// Pending bases are not public. The old order's confirmed P never changes.
@@ -90,6 +92,9 @@ func TestBasePriceApplicationApprovalRateChangeAndOrderSnapshot(t *testing.T) {
 	}
 	if c.Prices["standard"]["US"].Amount != 2600 || requestBasePrice(t, before) != 1000 {
 		t.Fatal(c, "old P changed")
+	}
+	if couponAmount(t, coupon) != issuedAmount || couponStatus(t, coupon) != "unused" {
+		t.Fatal("monthly rate update changed an issued coupon")
 	}
 	// Same approximate yen value must not erase a newly submitted base amount.
 	rec = doJSON(t, h, http.MethodPut, "/v1/coach/me/prices/standard", tc, map[string]any{"base_currency": "USD", "base_amount": "26.50"})

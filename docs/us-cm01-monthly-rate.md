@@ -39,6 +39,34 @@ go run ./cmd/monthlyrates                 # 設定済みDATABASE_URLへの当月
 
 通常は月初に1回起動するジョブとして利用する。運用スケジューラーの有効化・本番ジョブ登録はUS-11のデプロイ工程で行う。このPRでスケジュールや本番DBを変更しない。接続先のリモート許可は既存の `ALLOW_REMOTE_DB=1` の明示が必要。HTTP取得は各20秒、コマンドは全体60秒に制限。再試行でも確定済み月の値は変わらず、警告があれば再度警告・終了コード1になる。監視対象は月次ジョブの未実行・異常終了・WARNログと保存された警告。
 
-新規migrationは既存の6桁連番up/down方式の次 `000237`（暫定）。今回マージしないため番号は予約せず、マージ直前にmainと他PRの採番を突き合わせて一本化する。新規依存はない。
+### A04 のジョブと監視
+
+API イメージは `/app/monthlyrates` も含む。将来の運用開始時に
+`deploy/cloud-run/monthlyrates/setup.sh` で同じイメージから以下の Cloud Run Job と
+Cloud Scheduler を用意する。Scheduler の起動専用サービスアカウントには両ジョブの
+実行権限を割り当てる。スケジュールの HTTP ターゲットは Cloud Run Jobs API の
+`:run` で、OAuth を用いる。新規 Scheduler は作成後に一時停止し、既存のスケジュールを
+変更する場合は稼働状態を維持する。[Cloud Run のスケジュール実行](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule)
+
+| Cloud Run Job | JST | 処理 |
+|---|---|---|
+| `track-talk-monthlyrates` | 毎月1日 08:00 | 日銀の公表値を取得し、当月の採用レートを確定する |
+| `track-talk-monthlyrates-verify` | 毎月1日 12:00 | `-verify-month` で当月の確定記録を読み取り、未実行ならエラー終了する |
+
+適用時にはコードを含む版指定のイメージ、対象プロジェクト、実行用と起動用のサービスアカウント、
+および DB 接続用の参照名と版を指定する。ジョブは既存の月次レートテーブルを使う。
+作業ブランチや main の更新でジョブやスケジュールは登録されない。
+
+監視定義は同ディレクトリの `warnings-policy.json` と `execution-policy.json`。
+前者はジョブの JSON ログから WARN・未確定・読取エラーを検知し、後者は Cloud Run の
+失敗実行数を監視する。取得失敗でも前月値を継続して確定記録を残すので、読取ジョブでは
+未実行として扱わず、収集ジョブの WARN と終了コードで検知する。どちらの定義も初期状態は無効。
+[ログでのアラート条件](https://docs.cloud.google.com/logging/docs/alerting/log-based-alerts)・[Cloud Run の実行メトリクス](https://docs.cloud.google.com/monitoring/api/metrics_gcp_p_z)
+
+国別の表示価格は API の quote を使い、ブラウザ側で再換算しない。特集と申込み画面には
+対象 quote の月次レート適用日時を表示する。米国の申込み画面では税別の参考価格として表示し、
+請求額への接続は購入経路の後続実装で行う。
+
+migration `000237` はマージ済みで、A04 では新規 migration を追加しない。新規依存はない。
 
 価格換算・丸め・下限・画面反映・30分ロック・既存注文への影響表示・クーポン新規額面反映は後続Issueの責務。臨時見直しの運営者判断・10%超負担見込みの算定は本月次ジョブでは自動化しない。英国販売開放、税・決済・報酬・会計・確定決定の変更は範囲外。

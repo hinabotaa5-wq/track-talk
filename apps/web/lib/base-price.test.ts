@@ -31,6 +31,7 @@ it("displays the server quote without another conversion or rounding",()=>{
 it("shows the effective date of the adopted rate beside a future price",()=>{
  expect(formatQuoteNotice(undefined)).toBeNull();
  const q={currency:"USD" as const,amount_minor:650,available:true,rate_month:"2026-12",rate_effective_at:"2026-12-01T00:00:00Z"};
+ expect(formatQuoteNotice(q)).toContain("2026-12の月次レート");
  expect(formatQuoteNotice(q)).toContain("成立済みの注文の価格は変わりません");
  expect(formatQuote({standard:{US:q}},"standard","US")).toBe("$6.50");
 });
