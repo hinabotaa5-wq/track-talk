@@ -131,6 +131,12 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		createdRole = true
 	}
 	migrateTo(201)
+	// 現行の sqlc が SELECT ct.* に含める列を補う。201/202 の権限の比較には影響しない。
+	exec(`ALTER TABLE coaching_contracts
+		ADD COLUMN text_retention_policy text NOT NULL DEFAULT 'legacy1y',
+		ADD COLUMN text_legacy_delete_at timestamptz,
+		ADD COLUMN text_retention_athlete_consent_at timestamptz,
+		ADD COLUMN text_retention_coach_consent_at timestamptz`)
 	// ベースライン：読み取りはアプリの通常機能が本番で動いている分を与える。
 	exec(`GRANT USAGE ON SCHEMA public TO ` + role)
 	exec(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ` + role)
@@ -366,6 +372,28 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 	api = asAPI()
 	withdraw(api, requester, false)
 	api.Close(ctx)
+
+	// 文章保持のテーブルは、本番の API ロールで引き続き退会処理と履歴を扱える。
+	retentionName, retentionDB, migrateRetention := newDB()
+	migrateRetention(246)
+	for _, grant := range []struct {
+		table, privilege string
+	}{
+		{"coaching_text_retention_transition", "SELECT"},
+		{"coaching_contract_text_history", "SELECT"},
+		{"coaching_contract_text_history", "INSERT"},
+		{"coaching_contract_text_history", "UPDATE"},
+	} {
+		var ok bool
+		if err := retentionDB.QueryRow(ctx, `SELECT has_table_privilege($1, $2, $3)`, role, grant.table, grant.privilege).Scan(&ok); err != nil || !ok {
+			t.Fatalf("246: missing %s on %s: %v", grant.privilege, grant.table, err)
+		}
+	}
+
+	retentionDB.Close(ctx)
+	if _, err := admin.Exec(ctx, "DROP DATABASE "+pgx.Identifier{retentionName}.Sanitize()+" WITH (FORCE)"); err != nil {
+		t.Fatal(err)
+	}
 
 	// T4（ロール不在）：別の隔離 DB で、ロールが無いまま up・down・up が通る。
 	if createdRole {

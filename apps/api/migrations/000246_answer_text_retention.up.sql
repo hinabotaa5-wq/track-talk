@@ -86,3 +86,14 @@ SELECT gen_random_uuid(), p.id, 'message',
     END,
     '/consent'
 FROM participants p CROSS JOIN coaching_text_retention_transition t;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='track_talk_api') THEN
+        GRANT SELECT ON public.coaching_text_retention_transition TO track_talk_api;
+        GRANT SELECT, INSERT, UPDATE ON public.coaching_contract_text_history TO track_talk_api;
+        GRANT UPDATE (text_retention_policy, text_retention_athlete_consent_at, text_retention_coach_consent_at)
+            ON public.coaching_contracts, public.coaching_consultations TO track_talk_api;
+        GRANT UPDATE (requested_coach_name) ON public.review_requests TO track_talk_api;
+    END IF;
+END $$;

@@ -421,7 +421,7 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 				MapDBError(w, err)
 				return
 			}
-			if !visible || !consultationReachedCoach(c) {
+			if !visible {
 				continue
 			}
 		}

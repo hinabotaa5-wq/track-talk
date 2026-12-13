@@ -1,3 +1,10 @@
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='track_talk_api') THEN
+        REVOKE UPDATE (requested_coach_name) ON public.review_requests FROM track_talk_api;
+    END IF;
+END $$;
+
 DROP TABLE coaching_contract_text_history;
 DROP TRIGGER consultation_legacy_text_deadline ON coaching_consultations;
 DROP FUNCTION set_consultation_legacy_text_deadline();
