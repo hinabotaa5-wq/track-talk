@@ -176,7 +176,7 @@ LEFT JOIN LATERAL (
 ) pay ON true
 UNION ALL
 SELECT 'contract'::text, ct.id, ct.status, ct.created_at, ct.requester_id, ct.coach_id, ct.id,
-    ct.id, (ct.videos_purged_at IS NOT NULL OR ct.messages_purged_at IS NOT NULL), false,
+    ct.id, (ct.videos_purged_at IS NOT NULL), false,
     ct.status IN ('active', 'ended', 'refunded', 'declined', 'guardian_declined', 'expired', 'cancelled'),
     CASE WHEN ct.status IN ('active', 'ended', 'refunded') THEN ct.ends_at
          WHEN ct.status IN ('declined', 'guardian_declined', 'expired', 'cancelled') THEN ct.updated_at END,
@@ -184,7 +184,7 @@ SELECT 'contract'::text, ct.id, ct.status, ct.created_at, ct.requester_id, ct.co
 FROM coaching_contracts ct
 UNION ALL
 SELECT 'consultation'::text, c.id, c.status, c.created_at, c.requester_id, c.coach_id,
-    COALESCE(c.review_request_id, c.contract_id), c.contract_id, (c.videos_purged_at IS NOT NULL OR c.purged_at IS NOT NULL),
+    COALESCE(c.review_request_id, c.contract_id), c.contract_id, (c.videos_purged_at IS NOT NULL),
     c.hidden_at IS NOT NULL,
     c.status IN ('answered', 'declined', 'expired', 'cancelled')
         AND (ct.id IS NULL OR c.contract_id IS NULL OR ct.status IN ('active', 'ended', 'refunded', 'declined', 'expired', 'cancelled')),
