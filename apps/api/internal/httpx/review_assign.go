@@ -294,6 +294,8 @@ type coachingTickResult struct {
 	CommerceCouponReservationsReleased int `json:"commerce_coupon_reservations_released"`
 	CommerceCouponsExpired             int `json:"commerce_coupons_expired"`
 	CommerceCouponReminders            int `json:"commerce_coupon_reminders"`
+	// 同意ログ識別子ハッシュの期限削除 (A24)。
+	AgeIdentifierHashesPurged int `json:"age_identifier_hashes_purged"`
 }
 
 // runCoachingTick は、返却期限の処理・リマインド・決済の再試行を行う。
@@ -400,6 +402,9 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error
 	out.CommerceCouponReservationsReleased = couponTick.ReservationsReleased
 	out.CommerceCouponsExpired = couponTick.CouponsExpired
 	out.CommerceCouponReminders = couponTick.RemindersSent
+	if out.AgeIdentifierHashesPurged, err = s.purgeExpiredAgeIdentifierHashes(ctx, time.Now()); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 

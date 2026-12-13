@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# フォーム添削の tick（打診の引受期限（90分）切れ・返却目安切れの処理と、
-# commerce 状態機械の失効タイマー・自動遷移 (A05)）を Cloud Scheduler から1分ごとに呼ぶ設定。
+# フォーム添削の tick（打診の引受期限（90分）切れ・返却目安切れの処理、
+# commerce 状態機械の失効タイマー・自動遷移 (A05)、同意ログ識別子ハッシュの
+# 期限削除 (A24)）を Cloud Scheduler から1分ごとに呼ぶ設定。
 # setup.sh のあと、Cloud Shell で一度だけ流す。流し直すと秘密の値を作り直して上書きする。
 #   PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/coaching-tick.sh
 set -euo pipefail
