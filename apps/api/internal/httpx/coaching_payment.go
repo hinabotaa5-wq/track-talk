@@ -67,6 +67,10 @@ func (s *Server) attachPayment(ctx context.Context, c map[string]any, id uuid.UU
 
 // checkoutURL は、支払い画面の URL を返す。まだ使える画面があればそれを、なければ新しく作る。
 func (s *Server) checkoutURL(ctx context.Context, ct db.CoachingContract, payer, successURL, cancelURL string) (string, error) {
+	// 購入資格は契約の申込者で判定する。保護者が払う場合も同じ（US配線 A02）。
+	if err := s.requirePurchaseEligible(ctx, ct.RequesterID); err != nil {
+		return "", err
+	}
 	if !ct.Minor {
 		return s.checkoutURLWith(ctx, s.q, ct, payer, successURL, cancelURL)
 	}
@@ -533,6 +537,7 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 	}
 	var pay db.CoachingPayment
 	var started *db.CoachingContract
+	var requesterID *uuid.UUID
 	// nonJP は、この知らせで paid へ移った支払いが非JPカードのものだったこと。
 	nonJP, country := false, ""
 	err := s.tx(ctx, func(q *db.Queries) error {
@@ -551,9 +556,11 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 		if pay.ContractID == nil {
 			return nil
 		}
-		if _, e := q.GetCoachingContract(ctx, *pay.ContractID); e != nil {
+		contract, e := q.GetCoachingContract(ctx, *pay.ContractID)
+		if e != nil {
 			return e
 		}
+		requesterID = &contract.RequesterID
 		// 継続プランの契約決済にも、他の経路と同じカード発行国の確認を入れる。
 		// 発行国が取れないときは通す。既に処理済みの知らせの再送は
 		// MarkCoachingPaymentPaid が行を返さないので、ここには来ない。
@@ -564,7 +571,11 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 			return fmt.Errorf("%w: %w", errStripe, err)
 		}
 		logUnknownCardCountry(cardKindSupport, pay.ID.String(), pi)
-		if pi.IsNonJPCard() {
+		blocked, err := s.cardCountryBlocked(ctx, q, &contract.RequesterID, pi)
+		if err != nil {
+			return err
+		}
+		if blocked {
 			// 始めずに返金する支払いとして印を付ける。返金が Stripe で失敗しても、
 			// 契約がほかの支払いで始まっていても、tick が返金し終えるまで拾い続ける。
 			if err := q.MarkCoachingPaymentMustRefund(ctx, pay.ID); err != nil {
@@ -600,7 +611,7 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 			slog.Error("refund unstarted payment", "payment", pay.ID, "err", err)
 			return nil
 		}
-		return &ticketRuleError{code: "card_country_not_supported", message: nonJPCardMessage}
+		return &ticketRuleError{code: "card_country_not_supported", message: cardCountryMessage(s.residenceCountryOf(ctx, s.q, requesterID))}
 	}
 	if started == nil {
 		if err := s.refundUnstarted(ctx, pay); err != nil {

@@ -159,13 +159,15 @@ func setupStripeConfig(t *testing.T, mutate func(*config.Config)) (http.Handler,
 				return
 			}
 			status := "succeeded"
-			if strings.HasPrefix(id, "pi_card") || strings.HasPrefix(id, "pi_nonjp") || strings.HasPrefix(id, "pi_unknown") {
+			if strings.HasPrefix(id, "pi_card") || strings.HasPrefix(id, "pi_nonjp") || strings.HasPrefix(id, "pi_unknown") || strings.HasPrefix(id, "pi_gb") {
 				status = "requires_capture"
 			}
 			resp := map[string]any{"id": id, "status": status}
 			switch {
 			case strings.HasPrefix(id, "pi_nonjp"):
 				resp["payment_method"] = map[string]any{"id": "pm_test_nonjp", "card": map[string]any{"country": "US"}}
+			case strings.HasPrefix(id, "pi_gb"):
+				resp["payment_method"] = map[string]any{"id": "pm_test_gb", "card": map[string]any{"country": "GB"}}
 			case strings.HasPrefix(id, "pi_unknown"):
 				// 発行国不明（payment_method は未展開の ID のまま）。
 				resp["payment_method"] = "pm_test_unknown"

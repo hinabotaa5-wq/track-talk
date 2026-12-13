@@ -305,6 +305,12 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusForbidden, "forbidden", "スタンダードは準備中です")
 		return
 	}
+	// 購入資格（居住国・州・年齢・米国購入スイッチ）。スタンダード・プレミアム共通の入口で、
+	// チケット・クーポンで現金支払いが無い申込みも新規購入として同じ判定を通す（US配線 A02）。
+	if err := s.requirePurchaseEligible(r.Context(), p.ID); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	var req reviewRequestReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")

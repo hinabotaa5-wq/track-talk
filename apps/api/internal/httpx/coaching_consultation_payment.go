@@ -42,6 +42,9 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 		if err != nil {
 			return err
 		}
+		if err := s.requirePurchaseEligibleQ(ctx, q, owner.ID); err != nil {
+			return err
+		}
 		if err := s.consultationEligibility(ctx, q, owner, room.review != nil, current.Funding); err != nil {
 			return err
 		}
@@ -164,7 +167,11 @@ func (s *Server) completeConsultationCheckout(ctx context.Context, sess stripe.C
 		if err != nil {
 			return fmt.Errorf("%w: %w", errStripe, err)
 		}
-		nonJP, country = pi.IsNonJPCard(), pi.CardCountry
+		blocked, err := s.cardCountryBlocked(ctx, s.q, initial.RequesterID, pi)
+		if err != nil {
+			return err
+		}
+		nonJP, country = blocked, pi.CardCountry
 		logUnknownCardCountry(cardKindConsultation, id.String(), pi)
 	}
 	var saved db.CoachingConsultation

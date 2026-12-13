@@ -213,8 +213,12 @@ func (s *Server) processTicketRefund(ctx context.Context, id uuid.UUID) error {
 				if err != nil {
 					return err
 				}
-				if pi.IsNonJPCard() {
-					slog.Error("non-jp ticket refund failed; needs operator action", "refund", id, "country", pi.CardCountry)
+				blocked, err := s.cardCountryBlocked(ctx, q, p.OwnerID, pi)
+				if err != nil {
+					return err
+				}
+				if blocked {
+					slog.Error("card-country ticket refund failed; needs operator action", "refund", id, "country", pi.CardCountry)
 					return q.MarkTicketRefundNeedsAction(ctx, id)
 				}
 				if err := moveTickets(ctx, q, lot.ID, "refund-failed-"+id.String(), "refund_failed", refund.Quantity, 0, 0, -refund.Quantity); err != nil {

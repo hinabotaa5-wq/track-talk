@@ -1094,6 +1094,10 @@ func (s *Server) acceptSupportConsult(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
 		return
 	}
+	if err := s.requirePurchaseEligible(r.Context(), me.ID); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	var req contractConsentReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -1297,6 +1301,11 @@ func (s *Server) consentGuardianSupportConsult(w http.ResponseWriter, r *http.Re
 		}
 		if c.Status != "sent_to_guardian" {
 			s.consultConflict(w)
+			fail = true
+			return nil
+		}
+		if err := s.requirePurchaseEligibleQ(r.Context(), q, c.AthleteID); err != nil {
+			writeCheckoutError(w, err)
 			fail = true
 			return nil
 		}

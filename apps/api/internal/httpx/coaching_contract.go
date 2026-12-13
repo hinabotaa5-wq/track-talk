@@ -120,6 +120,10 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 		Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
 		return
 	}
+	if err := s.requirePurchaseEligible(r.Context(), me.ID); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	var req coachingContractReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")

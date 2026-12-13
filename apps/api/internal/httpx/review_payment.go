@@ -154,6 +154,11 @@ func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
 // 支払い画面を作るのと同じトランザクションで宣言を残す。保護者同意の有無とその月の上限では止めない（未成年の当月累計上限は別に判定する）。
 // 本人・依頼のロック内で記録する。成人と確定できる人はチェックを求めず、記録も作らない（本体 #1045）。
 func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p db.Profile, method, referralCode string, decl minorDeclarationReq) (string, error) {
+	// 購入資格は支払い画面を作る直前にも確かめる。申込作成後にスイッチが切れた・居住地が
+	// 変わった場合の開き直しも新規購入として止める（US配線 A02）。
+	if err := s.requirePurchaseEligible(ctx, p.ID); err != nil {
+		return "", err
+	}
 	if err := requireMinorPurchaseAmount(p, reviewCashPrice(rr), time.Now()); err != nil {
 		return "", err
 	}
@@ -230,13 +235,17 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 		default:
 			return nil
 		}
-		// 非JPカードは、仮押さえ成立後・打診（申込み）作成前に取り消す（本体 #796）。
-		// 発行国が取れないときはブロックしない。
+		// 申告居住国の条件に合わないカードは、仮押さえ成立後・打診（申込み）作成前に
+		// 取り消す（本体 #796、US配線 A02 で居住国切替）。発行国が取れないときはブロックしない。
 		if status == "authorized" {
 			logUnknownCardCountry(cardKindReview, pay.ID.String(), pi)
-		}
-		if status == "authorized" && pi.IsNonJPCard() {
-			return s.cancelNonJPCardCheckout(ctx, pay, sess.PaymentIntent, pi.CardCountry)
+			blocked, err := s.cardCountryBlocked(ctx, s.q, pay.PayerID, pi)
+			if err != nil {
+				return err
+			}
+			if blocked {
+				return s.cancelNonJPCardCheckout(ctx, pay, sess.PaymentIntent, pi.CardCountry)
+			}
 		}
 	} else if sess.PaymentStatus != "paid" {
 		return nil
@@ -367,7 +376,7 @@ func (s *Server) cancelNonJPCardCheckout(ctx context.Context, pay db.ReviewPayme
 	}
 	return &ticketRuleError{
 		code:    "card_country_not_supported",
-		message: nonJPCardMessage,
+		message: cardCountryMessage(s.residenceCountryOf(ctx, s.q, pay.PayerID)),
 	}
 }
 
