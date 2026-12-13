@@ -3,6 +3,7 @@ package httpx_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,9 +129,8 @@ func TestUSTaxQuoteDeterminedStatesAndCoupon(t *testing.T) {
 	}
 }
 
-// 未確定6州は、請求先州としても申告州としても購入不可。
-// スイッチONでも購入入口で理由付きで止まり、注文は作られない。
-func TestUSTaxSuspendedStatesCannotPurchase(t *testing.T) {
+// 売上税・健康データ保護の停止を見積りと購入入口の両方で確認する。
+func TestUSStateSaleBlocksPreventPurchases(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripeConfig(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true })
 	admin := adminToken(t, h)
@@ -141,36 +141,71 @@ func TestUSTaxSuspendedStatesCannotPurchase(t *testing.T) {
 	uid, tu := demoRequester(t, h, admin)
 	seedUSConsents(t, uid)
 
-	for _, state := range []string{"WA", "WV", "CT", "PA", "AK", "CO"} {
-		// 請求先州が停止州: 申告州が判定済み（CA）でも見積りを通さない。
-		setTestResidence(t, uid, "US", "CA")
-		setTestAdultAssessment(t, uid, "CA")
-		code, _, body := postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", state, false))
-		if code != http.StatusUnprocessableEntity || !strings.Contains(body, "sales_tax_state_suspended") {
-			t.Fatalf("billing %s quote %d %s, want 422 suspended", state, code, body)
-		}
-		// 申告州が停止州: 請求先を判定済み州に付け替えても通さない。
-		setTestResidence(t, uid, "US", state)
-		setTestAdultAssessment(t, uid, state)
-		code, _, body = postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", "CA", false))
-		if code != http.StatusUnprocessableEntity || !strings.Contains(body, "sales_tax_state_suspended") {
-			t.Fatalf("declared %s quote %d %s, want 422 suspended", state, code, body)
-		}
-		// 購入入口（単発・プレミアム共通）でも購入不可。
-		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, map[string]any{})
-		expectPurchaseReject(t, rec.Code, rec.Body.String(), "sales_tax_state_suspended")
-		rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, map[string]any{"plan": "premium"})
-		expectPurchaseReject(t, rec.Code, rec.Body.String(), "sales_tax_state_suspended")
-		// 資格表示も購入不可で一致する。
-		rec = doJSON(t, h, http.MethodGet, "/v1/me/residence", tu, nil)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"purchase_allowed":false`) ||
-			!strings.Contains(rec.Body.String(), "sales_tax_state_suspended") {
-			t.Fatalf("declared %s residence %d %s", state, rec.Code, rec.Body.String())
-		}
+	const taxHold = "sales_tax_state_suspended"
+	const healthHold = "health_data_state_suspended"
+	for _, tc := range []struct {
+		state   string
+		reasons []string
+	}{
+		{"AK", []string{taxHold}},
+		{"CO", []string{taxHold}},
+		{"CT", []string{taxHold, healthHold}},
+		{"NV", []string{healthHold}},
+		{"PA", []string{taxHold}},
+		{"WA", []string{taxHold, healthHold}},
+		{"WV", []string{taxHold}},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			// 請求先州だけが停止している場合も拒否する。
+			setTestResidence(t, uid, "US", "CA")
+			setTestAdultAssessment(t, uid, "CA")
+			code, _, body := postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", tc.state, false))
+			expectStateSaleBlock(t, code, body, tc.reasons)
+
+			// 請求先を別の州に変更しても、申告州の停止は継続する。
+			setTestResidence(t, uid, "US", tc.state)
+			setTestAdultAssessment(t, uid, tc.state)
+			code, _, body = postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "premium", "CA", false))
+			expectStateSaleBlock(t, code, body, tc.reasons)
+
+			for _, plan := range []string{"standard", "premium"} {
+				rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, map[string]any{"plan": plan})
+				expectStateSaleBlock(t, rec.Code, rec.Body.String(), tc.reasons)
+			}
+
+			rec := doJSON(t, h, http.MethodGet, "/v1/me/residence", tu, nil)
+			var got struct {
+				Allowed bool     `json:"purchase_allowed"`
+				Reason  string   `json:"purchase_reason"`
+				Reasons []string `json:"purchase_state_block_reasons"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != http.StatusOK || got.Allowed || got.Reason != tc.reasons[0] || !slices.Equal(got.Reasons, tc.reasons) {
+				t.Fatalf("residence %d %s, want purchase blocked with %v", rec.Code, rec.Body, tc.reasons)
+			}
+		})
 	}
 	var requests int
 	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{uid}, &requests)
 	if requests != 0 || len(f.sessions) != 0 {
 		t.Fatalf("suspended states created requests=%d sessions=%d", requests, len(f.sessions))
+	}
+}
+
+func expectStateSaleBlock(t *testing.T, status int, body string, reasons []string) {
+	t.Helper()
+	expectPurchaseReject(t, status, body, reasons[0])
+	var got struct {
+		Error struct {
+			Reasons []string `json:"reasons"`
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Error.Reasons, reasons) {
+		t.Fatalf("stop reasons %v, want %v", got.Error.Reasons, reasons)
 	}
 }

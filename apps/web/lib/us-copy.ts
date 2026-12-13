@@ -60,8 +60,13 @@ export function usConfirmRows({ price, coupon, tax, total }: UsConfirmInput): Co
 
 // sales tax 見積り（US配線 A07）で購入できない場合の確認画面文言。
 // 販売停止州・未確定州では、購入できないことが分かる表示にする。
-export function usTaxQuoteErrorMessage(code: string): string {
+export function usTaxQuoteErrorMessage(code: string, reasons: readonly string[] = []): string {
+  if (code === "sales_tax_state_suspended" && reasons.includes("health_data_state_suspended")) {
+    return L("売上税と健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。");
+  }
   switch (code) {
+    case "health_data_state_suspended":
+      return L("健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。");
     case "sales_tax_state_suspended":
     case "sales_tax_state_undetermined":
       return L("この州では現在お申し込みを受け付けていません。購入できません。");

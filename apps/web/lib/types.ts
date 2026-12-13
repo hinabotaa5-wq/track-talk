@@ -310,6 +310,7 @@ export type ApiError = {
     code: string;
     message: string;
     fields?: Record<string, string>;
+    reasons?: string[];
   };
 };
 

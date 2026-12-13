@@ -22,8 +22,8 @@ import (
 //
 // 販売計算を通すのは判定済み州のみ。未確定6州（WA・WV・CT・PA・AK・CO）は
 // 販売停止、二次情報で非課税見込みの未確定州も fail-closed で明示エラーに
-// し、税額0として通さない。申告州と請求先州のどちらかが停止・未確定でも
-// 止める（請求先住所の付け替えで停止州を回避できないようにする）。
+// し、税額0として通さない。健康データ保護による停止も含め、申告州と
+// 請求先州のいずれかに制限があれば見積りを拒否する。
 //
 // ここは見積・確定計算までで、Checkout Session 作成は A08、返金実行は
 // A12 の範囲。住所はこの見積りでは保存しない（注文への保持は A08/A10）。
@@ -95,8 +95,8 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	// 申告州・請求先州のどちらかが販売停止・未確定なら販売計算を通さない。
 	for _, state := range []string{declaredState, addr.State} {
-		if code := salesTaxBlockReason(state); code != "" {
-			Error(w, http.StatusUnprocessableEntity, code, purchaseEligibilityMessages[code])
+		if block := stateSaleBlockFor(state); block != nil {
+			block.write(w)
 			return
 		}
 	}

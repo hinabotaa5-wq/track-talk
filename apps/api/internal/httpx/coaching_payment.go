@@ -162,6 +162,11 @@ func (s *Server) checkoutURLWith(ctx context.Context, q *db.Queries, ct db.Coach
 
 // writeCheckoutError は、支払い画面を作れなかったときの返事。
 func writeCheckoutError(w http.ResponseWriter, err error) {
+	var block *stateSaleBlock
+	if errors.As(err, &block) {
+		block.write(w)
+		return
+	}
 	if writeTicketRuleError(w, err) {
 		return
 	}

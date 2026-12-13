@@ -34,6 +34,7 @@ export class ApiRequestError extends Error {
   status: number;
   code: string;
   fields?: Record<string, string>;
+  reasons?: string[];
 
   constructor(status: number, body: ApiError | string) {
     if (typeof body === "string") {
@@ -45,6 +46,7 @@ export class ApiRequestError extends Error {
     super(localizedApiMessage(body.error.message, status));
     this.status = status;
     this.code = body.error.code;
+    this.reasons = Array.isArray(body.error.reasons) ? body.error.reasons : undefined;
     this.fields = body.error.fields
       ? Object.fromEntries(Object.entries(body.error.fields).map(([key, text]) => [key, localizedApiMessage(text, status)]))
       : undefined;
