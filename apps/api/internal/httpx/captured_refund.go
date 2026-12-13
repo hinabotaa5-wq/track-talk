@@ -741,7 +741,7 @@ type coachRefundOffset struct {
 
 // planCoachRefundOffsets allocates oldest debt to oldest eligible earnings.
 // The send path holds the payout lock and locks the rows it will update.
-func planCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, lock bool) ([]coachRefundOffset, error) {
+func planCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, lock, includeCurrentMonth bool) ([]coachRefundOffset, error) {
 	lockClause := ""
 	if lock {
 		lockClause = " FOR UPDATE"
@@ -766,7 +766,7 @@ func planCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, 
 	var plan []coachRefundOffset
 	allocated := make(map[uuid.UUID]int)
 	for _, d := range debts {
-		rows, err := tx.Query(ctx, `SELECT e.id,e.amount_yen-COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)::int FROM coach_earnings e WHERE e.coach_id=$1 AND e.payout_id IS NULL AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AND e.confirmed_at<date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo' AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded) ORDER BY e.created_at,e.id`+lockClause, d.coach)
+		rows, err := tx.Query(ctx, `SELECT e.id,e.amount_yen-COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)::int FROM coach_earnings e WHERE e.coach_id=$1 AND e.payout_id IS NULL AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AND ($2::boolean OR e.confirmed_at<date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo') AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded) ORDER BY e.created_at,e.id`+lockClause, d.coach, includeCurrentMonth)
 		if err != nil {
 			return nil, err
 		}
@@ -799,8 +799,8 @@ func planCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, 
 }
 
 // Applications without a payout represent a zero/carry month; link on the next positive payout.
-func applyCoachRefundOffsets(ctx context.Context, tx pgx.Tx) error {
-	plan, err := planCoachRefundOffsets(ctx, tx, nil, true)
+func applyCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, includeCurrentMonth bool) error {
+	plan, err := planCoachRefundOffsets(ctx, tx, coachID, true, includeCurrentMonth)
 	if err != nil {
 		return err
 	}

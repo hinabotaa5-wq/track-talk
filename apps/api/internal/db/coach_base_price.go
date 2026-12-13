@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type CoachBasePrice struct {
+type CoachBasePriceWithRates struct {
 	CoachID         uuid.UUID
 	Plan            string
 	Price           baseprice.Price
@@ -22,7 +22,7 @@ type CoachBasePrice struct {
 	RateEffectiveAt *time.Time
 }
 
-func (q *Queries) ListCoachBasePrices(ctx context.Context, ids []uuid.UUID) ([]CoachBasePrice, error) {
+func (q *Queries) ListCoachBasePrices(ctx context.Context, ids []uuid.UUID) ([]CoachBasePriceWithRates, error) {
 	rows, err := q.db.Query(ctx, `SELECT b.coach_id,b.plan,b.currency,b.amount_minor,
         EXISTS(SELECT 1 FROM coach_price_exceptions e WHERE e.coach_id=b.coach_id AND e.ended_at IS NULL)
         ,s.usd_jpy_micros,s.gbp_jpy_micros,to_char(s.last_month,'YYYY-MM'),(r.record->>'recorded_at')::timestamptz
@@ -32,8 +32,8 @@ func (q *Queries) ListCoachBasePrices(ctx context.Context, ids []uuid.UUID) ([]C
 		return nil, err
 	}
 	defer rows.Close()
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (CoachBasePrice, error) {
-		var b CoachBasePrice
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (CoachBasePriceWithRates, error) {
+		var b CoachBasePriceWithRates
 		err := row.Scan(&b.CoachID, &b.Plan, &b.Price.Currency, &b.Price.Amount, &b.ElliotException, &b.Rates.USDJPY, &b.Rates.GBPJPY, &b.RateMonth, &b.RateEffectiveAt)
 		return b, err
 	})

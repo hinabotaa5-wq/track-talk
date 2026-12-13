@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/auth"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5"
 )
 
 var errAuthDelete = errors.New("auth delete")
@@ -113,20 +114,26 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// 退会すると報酬の行からコーチが外れて、まだ送金していない報酬を送れなくなる。
-	// 先に「コーチをやめる」で残りを最低額に関係なく送金し、送金が済んでから退会してもらう（支払いのないデモ版は除く）。
+	// 送金が済んでから退会してもらう（支払いのないデモ版は除く）。
 	if s.stripe.Configured() {
-		summary, err := s.q.WithTx(tx).GetCoachEarningsSummary(r.Context(), &uid)
+		q := s.q.WithTx(tx)
+		summary, err := q.GetCoachEarningsSummary(r.Context(), &uid)
 		if err != nil {
 			MapDBError(w, err)
 			return
 		}
-		var payoutOpen bool
-		if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM coach_payouts WHERE coach_id=$1 AND status IN ('pending','failed'))`, uid).Scan(&payoutOpen); err != nil {
+		payoutOpen, err := q.HasOpenCoachPayout(r.Context(), &uid)
+		if err != nil {
 			MapDBError(w, err)
 			return
 		}
 		if summary.UnpaidYen > 0 || payoutOpen {
-			Error(w, http.StatusConflict, "coach_earnings_unpaid", "まだ送金していないコーチの報酬があります。コーチとして活動中なら先に「コーチをやめる」を手続きしてください。残りの報酬は最低額に届かなくても次の月次の送金でお送りします。送金が済んでから退会してください")
+			coach, err := q.GetCoachProfile(r.Context(), uid)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				MapDBError(w, err)
+				return
+			}
+			writeUnpaidCoachWithdrawal(w, coach)
 			return
 		}
 	}
@@ -173,6 +180,26 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		slog.Error("auth user remains after account purge", "event", withdrawAuthOrphanEvent, "err", err, "user_id", uid.String())
 	}
 	JSON(w, http.StatusOK, map[string]bool{"auth_deleted": authDeleted})
+}
+
+func writeUnpaidCoachWithdrawal(w http.ResponseWriter, coach db.CoachProfile) {
+	const code = "coach_earnings_unpaid"
+	overseas := coach.CountryCode != "JP"
+	ended := coach.Status == "withdrawn" || coach.Status == "ended"
+	switch {
+	case coach.Status == "suspended" && overseas:
+		Error(w, http.StatusConflict, code, "まだ送金していないコーチの報酬があります。コーチの活動を停止していますが、成立済みの依頼の報酬は運営が Wise で送金します。送金が済んでから退会してください。期限を過ぎても届かない場合はお問い合わせください")
+	case coach.Status == "suspended":
+		Error(w, http.StatusConflict, code, "まだ送金していないコーチの報酬があります。コーチの活動を停止しているあいだは送金と退会ができません。詳しくはお問い合わせください")
+	case ended && overseas:
+		Error(w, http.StatusConflict, code, "まだ送金していないコーチの報酬があります。残りの報酬は運営が Wise で送金します。送金が済んでから退会してください。期限を過ぎても届かない場合はお問い合わせください")
+	case ended && coach.PayoutsEnabled && coach.StripeAccountID != nil:
+		Error(w, http.StatusConflict, code, "まだ送金していないコーチの報酬があります。コーチの手続きは終わっているので、残りの報酬は最低額に届かなくても次の月次の送金でお送りします。送金が済んでから退会してください")
+	case ended:
+		Error(w, http.StatusConflict, code, "まだ送金していないコーチの報酬がありますが、受け取り口座の登録が済んでいません。報酬・口座の画面から受け取り口座を登録してください。登録が済めば、残りの報酬は最低額に届かなくても次の月次の送金でお送りします。送金が済んでから退会してください")
+	default:
+		Error(w, http.StatusConflict, code, "まだ送金していないコーチの報酬があります。コーチとして活動中なら先に「コーチをやめる」を手続きしてください。残りの報酬は最低額に届かなくても次の月次の送金でお送りします。送金が済んでから退会してください")
+	}
 }
 
 // requireActiveSession は、トークンのセッションが Supabase Auth でまだ有効かを確かめる。

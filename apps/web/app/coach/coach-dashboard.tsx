@@ -216,7 +216,7 @@ export function CoachDashboard() {
       <div className="mx-auto max-w-md space-y-4">
         <h1 className="text-2xl font-bold">{t(locale, "coach.title")}</h1>
         {/* コーチ登録は招待コードだけ（本体 #1202）。この画面そのものを招待コードの入力画面にする。
-            suspended／ended はコードを使えないので、状態の文言だけを出す（#1188 の衝突規則と同じ）。 */}
+            suspended／ended はコードを使えない（#1188 の衝突規則と同じ）。 */}
         {coach?.status === "suspended" ? (
           <p className="text-sm leading-relaxed text-slate-200">{L("コーチの活動を停止しています。詳しくはお問い合わせください。")}</p>
         ) : coach?.status === "ended" ? (
@@ -227,6 +227,9 @@ export function CoachDashboard() {
             <CoachInviteForm token={token} onAccepted={setCoach} />
           </>
         )}
+        {coach && (coach.status === "suspended" || coach.status === "ended" || coach.status === "withdrawn") ? (
+          <Link href="/coach/payouts" className="block text-sm text-blue-300 underline">{t(locale, "coach.tile.payouts")}</Link>
+        ) : null}
         {coach ? <Link href={coachApplyPath} className="block text-sm text-blue-300 underline">{t(locale, "coach.checkApplication")}</Link> : null}
       </div>
     );

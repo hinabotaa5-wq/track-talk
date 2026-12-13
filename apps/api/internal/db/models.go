@@ -65,6 +65,7 @@ type CapturedPaymentRefund struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 	SucceededAt     *time.Time `json:"succeeded_at"`
 	ReconciledAt    *time.Time `json:"reconciled_at"`
+	ReasonCategory  *string    `json:"reason_category"`
 }
 
 type CapturedRefundEarning struct {
@@ -92,6 +93,19 @@ type CoachAvailability struct {
 	Status    string    `json:"status"`
 	Note      string    `json:"note"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type CoachBasePrice struct {
+	CoachID     uuid.UUID `json:"coach_id"`
+	Plan        string    `json:"plan"`
+	Currency    string    `json:"currency"`
+	AmountMinor int64     `json:"amount_minor"`
+}
+
+type CoachBasePriceApplication struct {
+	ApplicationID uuid.UUID `json:"application_id"`
+	Currency      string    `json:"currency"`
+	AmountMinor   int64     `json:"amount_minor"`
 }
 
 type CoachCommerceSetting struct {
@@ -138,6 +152,13 @@ type CoachIdentityAccessLog struct {
 	AdminID   *uuid.UUID `json:"admin_id"`
 	Purpose   string     `json:"purpose"`
 	CreatedAt time.Time  `json:"created_at"`
+}
+
+type CoachInviteBasePrice struct {
+	Code        string `json:"code"`
+	Plan        string `json:"plan"`
+	Currency    string `json:"currency"`
+	AmountMinor int64  `json:"amount_minor"`
 }
 
 type CoachInviteCode struct {
@@ -201,15 +222,17 @@ type CoachOfferApplicationVideo struct {
 }
 
 type CoachPayout struct {
-	ID               uuid.UUID  `json:"id"`
-	CoachID          *uuid.UUID `json:"coach_id"`
-	Month            time.Time  `json:"month"`
-	AmountYen        int32      `json:"amount_yen"`
-	Status           string     `json:"status"`
-	StripeTransferID *string    `json:"stripe_transfer_id"`
-	Failure          *string    `json:"failure"`
-	CreatedAt        time.Time  `json:"created_at"`
-	PaidAt           *time.Time `json:"paid_at"`
+	ID                uuid.UUID  `json:"id"`
+	CoachID           *uuid.UUID `json:"coach_id"`
+	Month             time.Time  `json:"month"`
+	AmountYen         int32      `json:"amount_yen"`
+	Status            string     `json:"status"`
+	StripeTransferID  *string    `json:"stripe_transfer_id"`
+	Failure           *string    `json:"failure"`
+	CreatedAt         time.Time  `json:"created_at"`
+	PaidAt            *time.Time `json:"paid_at"`
+	Method            string     `json:"method"`
+	ExternalReference *string    `json:"external_reference"`
 }
 
 type CoachPrice struct {
@@ -238,16 +261,13 @@ type CoachPriceApplication struct {
 	RejectionReason *string    `json:"rejection_reason"`
 }
 
-type ConsentLog struct {
-	ID             int64     `json:"id"`
-	UserID         uuid.UUID `json:"user_id"`
-	Kind           string    `json:"kind"`
-	Version        string    `json:"version"`
-	Language       *string   `json:"language"`
-	DeclaredValue  []byte    `json:"declared_value"`
-	JudgmentResult *string   `json:"judgment_result"`
-	OrderID        *string   `json:"order_id"`
-	ConsentedAt    time.Time `json:"consented_at"`
+type CoachPriceException struct {
+	Rule        string     `json:"rule"`
+	CoachID     uuid.UUID  `json:"coach_id"`
+	Country     string     `json:"country"`
+	Plan        string     `json:"plan"`
+	AmountMinor int64      `json:"amount_minor"`
+	EndedAt     *time.Time `json:"ended_at"`
 }
 
 type CoachProfile struct {
@@ -880,6 +900,18 @@ type Competition struct {
 	GuidelinesUrl string     `json:"guidelines_url"`
 }
 
+type ConsentLog struct {
+	ID             int64     `json:"id"`
+	UserID         uuid.UUID `json:"user_id"`
+	Kind           string    `json:"kind"`
+	Version        string    `json:"version"`
+	Language       *string   `json:"language"`
+	DeclaredValue  []byte    `json:"declared_value"`
+	JudgmentResult *string   `json:"judgment_result"`
+	OrderID        *string   `json:"order_id"`
+	ConsentedAt    time.Time `json:"consented_at"`
+}
+
 type ConsultationTranslation struct {
 	ConsultationID          uuid.UUID `json:"consultation_id"`
 	QuestionEn              string    `json:"question_en"`
@@ -1205,6 +1237,18 @@ type MinorPurchaseDeclaration struct {
 	DeclaredBirthMonth *time.Time `json:"declared_birth_month"`
 	ClientShownAt      *time.Time `json:"client_shown_at"`
 	ClientCheckedAt    *time.Time `json:"client_checked_at"`
+}
+
+type MonthlyPriceRateRecord struct {
+	Month  time.Time `json:"month"`
+	Record []byte    `json:"record"`
+}
+
+type MonthlyPriceRateState struct {
+	Singleton    bool       `json:"singleton"`
+	LastMonth    *time.Time `json:"last_month"`
+	UsdJpyMicros int64      `json:"usd_jpy_micros"`
+	GbpJpyMicros int64      `json:"gbp_jpy_micros"`
 }
 
 type MonthlyReminder struct {

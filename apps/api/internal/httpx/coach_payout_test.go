@@ -22,15 +22,17 @@ const lastMonthJST = `(date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') - in
 const previousMonthEndJST = `(date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') - interval '1 minute') AT TIME ZONE 'Asia/Tokyo'`
 
 type earningsView struct {
-	Payments       bool    `json:"payments"`
-	CountryCode    string  `json:"country_code"`
-	StripeLinked   bool    `json:"stripe_linked"`
-	NextPayoutDate *string `json:"next_payout_date"`
-	NextPayoutYen  *int    `json:"next_payout_yen"`
-	PayoutsEnabled bool    `json:"payouts_enabled"`
-	ThisMonthYen   int     `json:"this_month_yen"`
-	UnpaidYen      int     `json:"unpaid_yen"`
-	Payouts        []struct {
+	Status            string  `json:"status"`
+	OnboardingAllowed bool    `json:"onboarding_allowed"`
+	Payments          bool    `json:"payments"`
+	CountryCode       string  `json:"country_code"`
+	StripeLinked      bool    `json:"stripe_linked"`
+	NextPayoutDate    *string `json:"next_payout_date"`
+	NextPayoutYen     *int    `json:"next_payout_yen"`
+	PayoutsEnabled    bool    `json:"payouts_enabled"`
+	ThisMonthYen      int     `json:"this_month_yen"`
+	UnpaidYen         int     `json:"unpaid_yen"`
+	Payouts           []struct {
 		Month     string `json:"month"`
 		AmountYen int    `json:"amount_yen"`
 		Status    string `json:"status"`
@@ -663,7 +665,7 @@ func TestCoachPayoutPreviewCases(t *testing.T) {
 	}
 }
 
-// #1073 C2：後段の読み取りを並行にしても、応答の全項目（キーの集合・値・配列の並び）が従来どおりになる。
+// 後段の読み取りを並行にしても、応答の契約（キーの集合・値・配列の並び）を保つ。
 func TestCoachEarningsFullResponse(t *testing.T) {
 	h, _ := setupStripe(t)
 	coach, tok := onDutyCoach(t, h, adminToken(t, h))
@@ -710,7 +712,8 @@ func TestCoachEarningsFullResponse(t *testing.T) {
 	}
 	expected := map[string]any{
 		"country_code": "JP",
-		"payments":     true, "stripe_linked": true, "payouts_enabled": true,
+		"status":       "approved", "onboarding_allowed": true,
+		"payments": true, "stripe_linked": true, "payouts_enabled": true,
 		"review_share": 70, "personal_fee": 25, "min_payout_yen": 3000,
 		"this_month_yen": 700, "unpaid_yen": 4000,
 		"next_payout_date": date, "next_payout_yen": 3300,

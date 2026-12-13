@@ -475,6 +475,8 @@ export type CoachEarnings = {
   // false のあいだは支払いなしのデモ版。
   payments: boolean;
   country_code?: string;
+  status: CoachStatus;
+  onboarding_allowed: boolean;
   stripe_linked: boolean;
   payouts_enabled: boolean;
   review_share: number;
@@ -491,15 +493,19 @@ export type AdminPayoutCoach = {
   profile_id: string;
   name: string | null;
   tier: CoachTier;
+  status: CoachStatus;
+  country_code: string;
   stripe_linked: boolean;
   payouts_enabled: boolean;
   unpaid_yen: number;
+  settleable_yen: number;
 };
 export type AdminCoachPayout = CoachPayout & {
   coach_id: string | null;
   name: string | null;
   failure: string | null;
   created_at: string;
+  method: "stripe" | "wise";
 };
 
 // パーソナル指導のプラン。period は2週間か1か月、single は7日以内に終わる単発、
