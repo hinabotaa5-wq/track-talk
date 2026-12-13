@@ -52,45 +52,22 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 	return &ticketRuleError{code: decision.Reason, message: message}
 }
 
-// cardCountryBlocked は、カード発行国が申告居住国の条件に合わないかを返す。
-// JP申告（と、移行前からある未申告）は日本発行のみ、US申告は米国発行のみ。
-// 発行国が取れないときは従来どおりブロックしない。
-// 決済完了（進行中注文の履行）でだけ使い、購入資格そのものは再判定しない
-// （スイッチを切っても、成立済みの決済は止めない）。
+// cardCountryBlocked は、日本申告と既存の未申告の支払いに従来の日本発行条件を適用する。
+// 米国申告には発行国条件を適用しない。発行国が取れない場合は従来どおり通す。
+// 決済完了時の確認なので、購入スイッチや新規購入資格は再判定しない。
 func (s *Server) cardCountryBlocked(ctx context.Context, q *db.Queries, userID *uuid.UUID, pi stripe.PaymentIntent) (bool, error) {
-	if pi.CardCountry == "" {
+	if pi.CardCountry == "" || strings.EqualFold(pi.CardCountry, "JP") {
 		return false, nil
 	}
-	allowed := "JP"
-	if userID != nil && *userID != uuid.Nil {
-		row, err := q.GetProfileResidence(ctx, *userID)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return false, err
-		}
-		if err == nil && row.Country == "US" {
-			allowed = "US"
-		}
-	}
-	return !strings.EqualFold(pi.CardCountry, allowed), nil
-}
-
-// cardCountryMessage は、居住国条件に合わないカードを断ったときの文言。
-func cardCountryMessage(userCountry string) string {
-	if userCountry == "US" {
-		return "米国で発行されたカードでお申し込みください。"
-	}
-	return nonJPCardMessage
-}
-
-// residenceCountryOf は申告居住国を返す。未申告・取得失敗時は空。
-// 文言の出し分け専用で、判定には使わない。
-func (s *Server) residenceCountryOf(ctx context.Context, q *db.Queries, userID *uuid.UUID) string {
 	if userID == nil || *userID == uuid.Nil {
-		return ""
+		return true, nil
 	}
 	row, err := q.GetProfileResidence(ctx, *userID)
-	if err != nil {
-		return ""
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
 	}
-	return row.Country
+	if err != nil {
+		return false, err
+	}
+	return row.Country != "US", nil
 }

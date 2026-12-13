@@ -537,7 +537,6 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 	}
 	var pay db.CoachingPayment
 	var started *db.CoachingContract
-	var requesterID *uuid.UUID
 	// nonJP は、この知らせで paid へ移った支払いが非JPカードのものだったこと。
 	nonJP, country := false, ""
 	err := s.tx(ctx, func(q *db.Queries) error {
@@ -560,7 +559,6 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 		if e != nil {
 			return e
 		}
-		requesterID = &contract.RequesterID
 		// 継続プランの契約決済にも、他の経路と同じカード発行国の確認を入れる。
 		// 発行国が取れないときは通す。既に処理済みの知らせの再送は
 		// MarkCoachingPaymentPaid が行を返さないので、ここには来ない。
@@ -611,7 +609,7 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 			slog.Error("refund unstarted payment", "payment", pay.ID, "err", err)
 			return nil
 		}
-		return &ticketRuleError{code: "card_country_not_supported", message: cardCountryMessage(s.residenceCountryOf(ctx, s.q, requesterID))}
+		return &ticketRuleError{code: "card_country_not_supported", message: nonJPCardMessage}
 	}
 	if started == nil {
 		if err := s.refundUnstarted(ctx, pay); err != nil {

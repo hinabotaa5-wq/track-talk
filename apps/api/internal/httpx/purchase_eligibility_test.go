@@ -97,17 +97,15 @@ func TestPurchaseEligibilityEntrancesSwitchOff(t *testing.T) {
 	}
 }
 
-// スイッチON（テスト内）では資格を満たす US 申告者が購入入口を通れ、
-// 米国発行カードで成立する。日本発行・第三国発行カードは断る。
+// 資格を満たす米国申告者は、カード発行国を問わず支払いを確定できる。
 func TestPurchaseEligibilityUSSwitchOnCardCountry(t *testing.T) {
 	for _, tc := range []struct {
 		name, intent string
-		wantCode     int
-		wantStatus   string
 	}{
-		{"us card passes", "pi_nonjp_us_1", http.StatusOK, "authorized"},
-		{"jp card blocked for us residence", "pi_card_jp_1", http.StatusUnprocessableEntity, "canceled"},
-		{"gb card blocked for us residence", "pi_gb_1", http.StatusUnprocessableEntity, "canceled"},
+		{"US issued", "pi_nonjp_us_1"},
+		{"JP issued", "pi_card_jp_1"},
+		{"GB issued", "pi_gb_1"},
+		{"unknown issuer country", "pi_unknown_1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fakeCoachingCloudinary(t)
@@ -120,15 +118,11 @@ func TestPurchaseEligibilityUSSwitchOnCardCountry(t *testing.T) {
 
 			id, session := createCardReview(t, h, tu)
 			rec := completeCardWebhook(t, h, session, tc.intent)
-			if rec.Code != tc.wantCode {
-				t.Fatalf("webhook %d %s, want %d", rec.Code, rec.Body.String(), tc.wantCode)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("webhook %d %s, want %d", rec.Code, rec.Body.String(), http.StatusOK)
 			}
-			if tc.wantCode == http.StatusUnprocessableEntity &&
-				!strings.Contains(rec.Body.String(), "米国で発行されたカードでお申し込みください") {
-				t.Fatalf("reason body %s", rec.Body.String())
-			}
-			if got := reviewPaymentStatus(t, id); got != tc.wantStatus {
-				t.Fatalf("payment status %q, want %q", got, tc.wantStatus)
+			if got := reviewPaymentStatus(t, id); got != "authorized" {
+				t.Fatalf("payment status %q, want authorized", got)
 			}
 		})
 	}
@@ -157,7 +151,7 @@ func TestPurchaseEligibilityUSSwitchOnIneligible(t *testing.T) {
 }
 
 // 申込後に US 申告＋スイッチOFFになっても、成立済み決済の確定（履行）は止まらず、
-// カード発行国は居住国で判定する。checkout の開き直しは新規購入として止まる。
+// checkout の開き直しは新規購入として止まる。
 func TestPurchaseEligibilityExistingOrderFulfillment(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -173,7 +167,7 @@ func TestPurchaseEligibilityExistingOrderFulfillment(t *testing.T) {
 		map[string]any{"method": "card", "guardian_permission": true})
 	expectPurchaseReject(t, rec.Code, rec.Body.String(), "us_purchase_disabled")
 
-	rec = completeCardWebhook(t, h, session, "pi_nonjp_existing_1")
+	rec = completeCardWebhook(t, h, session, "pi_gb_existing_1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("existing order webhook %d %s", rec.Code, rec.Body.String())
 	}

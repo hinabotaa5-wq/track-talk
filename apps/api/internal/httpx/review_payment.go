@@ -376,7 +376,7 @@ func (s *Server) cancelNonJPCardCheckout(ctx context.Context, pay db.ReviewPayme
 	}
 	return &ticketRuleError{
 		code:    "card_country_not_supported",
-		message: cardCountryMessage(s.residenceCountryOf(ctx, s.q, pay.PayerID)),
+		message: nonJPCardMessage,
 	}
 }
 

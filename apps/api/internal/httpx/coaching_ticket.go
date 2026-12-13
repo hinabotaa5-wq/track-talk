@@ -679,7 +679,7 @@ func (s *Server) myTicketPurchase(w http.ResponseWriter, r *http.Request) {
 				purchase.PaymentIntentID != nil && s.stripe.Configured() {
 				if pi, err := s.stripe.GetPaymentIntent(r.Context(), *purchase.PaymentIntentID); err == nil {
 					if blocked, berr := s.cardCountryBlocked(r.Context(), s.q, purchase.OwnerID, pi); berr == nil && blocked {
-						Error(w, http.StatusUnprocessableEntity, "card_country_not_supported", cardCountryMessage(s.residenceCountryOf(r.Context(), s.q, purchase.OwnerID)))
+						Error(w, http.StatusUnprocessableEntity, "card_country_not_supported", nonJPCardMessage)
 						return
 					}
 				}
