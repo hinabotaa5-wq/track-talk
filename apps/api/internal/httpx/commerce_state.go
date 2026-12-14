@@ -471,6 +471,7 @@ type commerceTickResult struct {
 	ReservationsExpired int
 	OrdersCanceled      int
 	UnitsTransitioned   int
+	RefundsExecuted     int
 }
 
 // runCommerceTick は失効タイマーと自動遷移を発火させる。既存 coaching tick
@@ -559,6 +560,8 @@ func (s *Server) runCommerceTick(ctx context.Context, now time.Time) (commerceTi
 		}
 		out.UnitsTransitioned++
 	}
+	// A12: 返金待ちになった USD 単位の返金を実行する（失敗は次回 tick で再試行）。
+	out.RefundsExecuted = s.runUSDRefundTick(ctx)
 	return out, nil
 }
 
