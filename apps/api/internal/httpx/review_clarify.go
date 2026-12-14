@@ -55,6 +55,7 @@ func (s *Server) clarifyReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := strings.TrimSpace(req.Body)
+	healthOutcome := scanHealthTextField("body", &body)
 	switch n := utf8.RuneCountInString(body); {
 	case n == 0:
 		FieldError(w, map[string]string{"body": "質問を入力してください"})
@@ -95,11 +96,20 @@ func (s *Server) clarifyReview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if healthOutcome.detected() {
+		if _, err := quarantineHealthText(r.Context(), q, "clarification", rr.ID.String(), rr.ID.String(), rr.RequesterID, healthOutcome, time.Now()); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
 	}
-	if updated.CoachID != nil {
+	if healthOutcome.detected() {
+		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
+	}
+	if updated.CoachID != nil && !healthOutcome.detected() {
 		s.notifyReview(r.Context(), *updated.CoachID, rr.ID, "review_clarify", push.Message{
 			Title: "添削の補足を頼まれました",
 			Body:  "選手の確認質問に、補足を1回返してください",
@@ -108,7 +118,10 @@ func (s *Server) clarifyReview(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	// 海外コーチの依頼では質問を英訳する（失敗しても送信は成功のまま）。
-	s.translateReviewAfterWrite(r.Context(), updated)
+	// 審査中は翻訳へ渡さない。
+	if !healthOutcome.detected() {
+		s.translateReviewAfterWrite(r.Context(), updated)
+	}
 	s.writeRequesterReview(w, r, updated)
 }
 

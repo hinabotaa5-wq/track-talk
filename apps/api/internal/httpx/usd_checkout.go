@@ -46,6 +46,8 @@ type usdReviewApplication struct {
 	GoalTime    *string                `json:"goal_time,omitempty"`
 	Groups      []premiumGroupReq      `json:"groups,omitempty"`
 	HealthLevel commerce.FilterLevel   `json:"health_level"`
+	HealthRedCount int `json:"health_red_count,omitempty"`
+	HealthYellowCount int `json:"health_yellow_count,omitempty"`
 }
 
 func (a *usdReviewApplication) mask(value *string) *string {
@@ -53,6 +55,8 @@ func (a *usdReviewApplication) mask(value *string) *string {
 		return nil
 	}
 	scan := commerce.ScanHealthText(*value)
+	a.HealthRedCount += scan.RedCount
+	a.HealthYellowCount += scan.YellowHits
 	if scan.Level == commerce.FilterRed || (scan.Level == commerce.FilterYellow && a.HealthLevel != commerce.FilterRed) {
 		a.HealthLevel = scan.Level
 	}
@@ -161,6 +165,11 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 	if err := s.prepareUSDCheckout(r.Context(), orderID, p.ID, req, digest[:], application, videos); err != nil {
 		writeUSDCheckoutError(w, err)
 		return
+	}
+	var preparedApp usdReviewApplication
+	if err := json.Unmarshal(application, &preparedApp); err == nil &&
+		preparedApp.HealthLevel != "" && preparedApp.HealthLevel != commerce.FilterClear {
+		s.notifyAdminsHealthReview(r.Context(), preparedApp.HealthLevel)
 	}
 	session, err := s.openUSDCheckout(r.Context(), orderID.String(), p.ID, req.Plan)
 	if err != nil {
@@ -305,6 +314,19 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			StripeExpiresAt: now.Truncate(time.Second).Add(32 * time.Minute),
 		}); err != nil {
 			return err
+		}
+		// A14: 検知済み申込はマスキング後内容で審査キューへ入れる。
+		var app usdReviewApplication
+		if err := json.Unmarshal(application, &app); err == nil &&
+			app.HealthLevel != "" && app.HealthLevel != commerce.FilterClear {
+			outcome := healthScanOutcome{
+				Level: app.HealthLevel, RedCount: app.HealthRedCount,
+				YellowHits: app.HealthYellowCount,
+				MaskedText: string(application),
+			}
+			if _, err := quarantineHealthText(ctx, q, "us_checkout", orderID.String(), orderID.String(), owner, outcome, now); err != nil {
+				return err
+			}
 		}
 		if err := recordForeignProvisionConsent(ctx, q, owner, owner, coachID, nominees[0].Name,
 			nominees[0].CountryCode, "review", orderID, items); err != nil {

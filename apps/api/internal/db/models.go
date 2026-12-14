@@ -1447,6 +1447,27 @@ type GuardianNotice struct {
 	PaymentIntentID *string    `json:"payment_intent_id"`
 }
 
+type HealthReviewItem struct {
+	ID               uuid.UUID  `json:"id"`
+	SourceKind       string     `json:"source_kind"`
+	SourceID         string     `json:"source_id"`
+	OrderID          *string    `json:"order_id"`
+	AuthorID         uuid.UUID  `json:"author_id"`
+	Level            string     `json:"level"`
+	RedCount         int32      `json:"red_count"`
+	YellowCount      int32      `json:"yellow_count"`
+	MaskedText       string     `json:"masked_text"`
+	Status           string     `json:"status"`
+	RefundState      string     `json:"refund_state"`
+	UploadedAt       time.Time  `json:"uploaded_at"`
+	ReviewDeadlineAt time.Time  `json:"review_deadline_at"`
+	DecidedBy        *uuid.UUID `json:"decided_by"`
+	DecidedAt        *time.Time `json:"decided_at"`
+	Decision         *string    `json:"decision"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
 type IdentityBoundaryApprovedCoach struct {
 	ProfileID uuid.UUID `json:"profile_id"`
 }
