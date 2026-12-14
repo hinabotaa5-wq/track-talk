@@ -1068,7 +1068,7 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === "products" ? <ProductsAdmin token={token} /> : null}
-      {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink></div><CoachesAdmin token={token} /></> : null}
+      {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink><AdminNavLink href="/admin/coaching/coach-matrix">コーチ判定マトリクス（米国）</AdminNavLink></div><CoachesAdmin token={token} /></> : null}
       {tab === "personal" ? <><CoachingContractsAdmin token={token} />
               <div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/tickets">チケット購入・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink></div></> : null}
       {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><PayoutsAdmin token={token} /></> : null}
