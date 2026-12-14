@@ -3,7 +3,6 @@ import { L } from "@/lib/i18n";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Bell } from "lucide-react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { afterStartup } from "@/lib/after-startup";
 import { trackEvent } from "@/lib/analytics";
@@ -38,14 +37,12 @@ function snoozed(key: string) {
 }
 
 function PushGuideSheet({
-  kind, reviewCompletion, busy, message, showSettingsLink, onAccept, onClose,
+  kind, reviewCompletion, busy, message, onAccept, onClose,
 }: {
   kind: Sheet;
   reviewCompletion: boolean;
   busy: boolean;
   message: string;
-  // マイページの「通知設定」から開いたときは、シートで終わらせずトグル画面へも辿れるようにする。
-  showSettingsLink?: boolean;
   onAccept: () => void;
   onClose: () => void;
 }) {
@@ -111,15 +108,6 @@ function PushGuideSheet({
           {kind === "default" ? (
             <Button type="button" className="min-h-11" onClick={onAccept} disabled={busy}>{L("通知を受け取る")}</Button>
           ) : null}
-          {showSettingsLink ? (
-            <Link
-              href="/me/push"
-              onClick={onClose}
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-white/25 px-4 py-2 text-sm font-semibold text-slate-100 transition hover:bg-white/10 active:scale-[0.98]"
-            >
-              {L("通知設定を開く")}
-            </Link>
-          ) : null}
           <Button type="button" className="min-h-11" variant="secondary" onClick={onClose} disabled={busy} data-push-guide-close>
             {denied ? L("閉じる") : L("あとで")}
           </Button>
@@ -142,7 +130,6 @@ export function PushPermissionGuide({
   const [status, setStatus] = useState<Status | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [message, setMessage] = useState("");
-  const [messageSettingsLink, setMessageSettingsLink] = useState(false);
   const { pending, acquire, release } = useActionLock();
 
   useEffect(() => {
@@ -243,7 +230,6 @@ export function PushPermissionGuide({
     const current = permissionStatus();
     setStatus(current);
     setMessage("");
-    setMessageSettingsLink(false);
     if (document.querySelector(modalSelector)) return;
     if (current === "denied") {
       setSheet("denied");
@@ -257,7 +243,6 @@ export function PushPermissionGuide({
     try {
       if (snoozed(storageKey(userId, current))) {
         setMessage(L("「あとで」を選んでから7日経つと、通知を設定できます。"));
-        setMessageSettingsLink(true);
         return;
       }
     } catch {
@@ -275,17 +260,9 @@ export function PushPermissionGuide({
     <>
       {renderControl?.(status, () => void activate(), pending)}
       {sheet ? (
-        <PushGuideSheet kind={sheet} reviewCompletion={Boolean(completedReviewId)} busy={pending} message={message} showSettingsLink={Boolean(renderControl)} onAccept={() => void enable(true)} onClose={later} />
+        <PushGuideSheet kind={sheet} reviewCompletion={Boolean(completedReviewId)} busy={pending} message={message} onAccept={() => void enable(true)} onClose={later} />
       ) : message && !home ? (
-        <p role="status" className="px-4 py-2 text-sm text-slate-300">
-          {message}
-          {messageSettingsLink ? (
-            <>
-              {" "}
-              <Link href="/me/push" className="font-semibold text-blue-300 underline">{L("通知設定を開く")}</Link>
-            </>
-          ) : null}
-        </p>
+        <p role="status" className="px-4 py-2 text-sm text-slate-300">{message}</p>
       ) : null}
     </>
   );
