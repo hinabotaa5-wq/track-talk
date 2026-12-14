@@ -109,6 +109,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/coach/me/pledge":                                          noGuardOperation,
 	"PUT /v1/coach/me/prices/{plan}":                                    noGuardOperation,
 	"POST /v1/coach/me/prices/{plan}/withdraw":                          noGuardOperation,
+	"POST /v1/coach/me/prices/preview":                                  noGuardOperation,
 	"PATCH /v1/coach/me/services":                                       noGuardOperation,
 	"POST /v1/coach/me/withdraw":                                        noGuardOperation,
 	"POST /v1/coach/requests/{id}/start":                                noGuardOperation,
