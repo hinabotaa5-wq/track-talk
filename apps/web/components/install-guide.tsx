@@ -26,6 +26,7 @@ import {
   IosAddToHomeArt,
   IosConfirmArt,
   IosShareButtonArt,
+  OpenInBrowserArt,
   OpenInSafariArt,
 } from "./install-guide-art";
 
@@ -54,6 +55,12 @@ function stepsFor(platform: InstallPlatform): Step[] {
     return [
       { title: L("右上のメニュー(︙)をタップ"), body: L("Chrome の画面右上にあります。"), art: <AndroidMenuArt /> },
       { title: L("「ホーム画面に追加」を選ぶ"), body: L("「アプリをインストール」と表示される場合もあります。"), art: <AndroidAddArt /> },
+    ];
+  }
+  if (platform === "android-other") {
+    return [
+      { title: L("まずブラウザで開く（Chromeなど）"), body: L("いまのブラウザでは追加できません。メニューからブラウザで開き直すか、このページの URL をコピーして、Chrome などのブラウザで開き直してください。次の手順は Chrome で開いた場合です。"), art: <OpenInBrowserArt /> },
+      ...stepsFor("android"),
     ];
   }
   return [];
@@ -283,7 +290,7 @@ export function InstallGuide() {
             </div>
 
             {platform === "other" ? (
-              <p className="mt-5 rounded-xl border border-white/15 bg-white/8 p-4 text-sm text-slate-200">{L("スマホのブラウザ(iPhone は Safari、Android は Chrome)でこのページを開くと、ホーム画面に追加できます。")}</p>
+              <p className="mt-5 rounded-xl border border-white/15 bg-white/8 p-4 text-sm text-slate-200">{L("スマホのブラウザ(iPhone は Safari、Android は Chrome など)でこのページを開くと、ホーム画面に追加できます。")}</p>
             ) : (
               <>
                 {platform === "android" && prompt ? (
@@ -331,6 +338,6 @@ export function InstallInstructions() {
     () => null);
   if (!platform) return <p className="text-sm text-slate-300">{L("追加方法を読み込んでいます…")}</p>;
   if (platform === "installed") return <p className="text-sm text-slate-200">{L("ホーム画面に追加済みです。次回もホーム画面のアイコンから開けます。")}</p>;
-  if (platform === "other") return <p className="text-sm text-slate-200">{L("スマホのブラウザ(iPhone は Safari、Android は Chrome)でこのページを開くと、ホーム画面に追加できます。")}</p>;
+  if (platform === "other") return <p className="text-sm text-slate-200">{L("スマホのブラウザ(iPhone は Safari、Android は Chrome など)でこのページを開くと、ホーム画面に追加できます。")}</p>;
   return <InstallStepList steps={stepsFor(platform)} />;
 }

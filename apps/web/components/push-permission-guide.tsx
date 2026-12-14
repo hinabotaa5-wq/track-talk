@@ -88,7 +88,7 @@ function PushGuideSheet({
           {denied ? (
             <ol className="list-decimal space-y-1 pl-5">
               <li>{device === "other" ? L("ブラウザで TrackTalk を開く") : L("端末の「設定」を開く")}</li>
-              <li>{device === "other" ? L("アドレスバーのサイト設定を開く") : device === "android" ? L("「アプリ」から TrackTalk を選ぶ") : L("TrackTalk を選ぶ")}</li>
+              <li>{device === "other" ? L("アドレスバーのサイト設定を開く") : (device === "android" || device === "android-other") ? L("「アプリ」から TrackTalk を選ぶ") : L("TrackTalk を選ぶ")}</li>
               <li>{L("「通知」を許可する")}</li>
             </ol>
           ) : install ? (

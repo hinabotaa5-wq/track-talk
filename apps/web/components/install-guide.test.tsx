@@ -20,6 +20,10 @@ const iphoneChrome =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0 Mobile/15E148 Safari/604.1";
 const android =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36";
+const androidInstagram =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36 Instagram 314.0.0.46.101 Android (34/14; 420dpi; 1080x2400; Google/google; Pixel 8; shiba; shiba; ja_JP; 548907732)";
+const pc =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -129,6 +133,40 @@ it("Android の手順文面・イラストは従来どおり", async () => {
   expect(text).toContain("「ホーム画面に追加」を選ぶ");
   expect(text).toContain("「アプリをインストール」と表示される場合もあります。");
   expect(svgTexts(1)).toContain("ホーム画面に追加");
+  const titles = [...container.querySelectorAll("li p.font-semibold")].map((node) => node.textContent);
+  expect(titles).toEqual(["右上のメニュー(︙)をタップ", "「ホーム画面に追加」を選ぶ"]);
+  expect(text).not.toContain("まずブラウザで開く");
+});
+
+it("android-other は先頭が「まずブラウザで開く（Chromeなど）」で、後続が Android の手順になる", async () => {
+  setUserAgent(androidInstagram);
+  await render();
+  const titles = [...container.querySelectorAll("li p.font-semibold")].map((node) => node.textContent);
+  expect(titles).toEqual(["まずブラウザで開く（Chromeなど）", "右上のメニュー(︙)をタップ", "「ホーム画面に追加」を選ぶ"]);
+  const text = container.textContent ?? "";
+  expect(text).toContain("いまのブラウザでは追加できません。メニューからブラウザで開き直すか、このページの URL をコピーして、Chrome などのブラウザで開き直してください。次の手順は Chrome で開いた場合です。");
+  expect(container.querySelectorAll("svg")[0]?.getAttribute("aria-label")).toBe("Chrome などのブラウザでこのページを開く");
+  expect(text).not.toContain("Safari");
+});
+
+it("英語表示では android-other の先頭手順が英語になり、未訳の日本語が残らない", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  setUserAgent(androidInstagram);
+  await render();
+  const text = container.textContent ?? "";
+  expect(text).toContain("First, open it in a browser (such as Chrome)");
+  expect(text).toContain("You can't add it from this browser. Use the menu to open it in a browser, or copy this page's URL and open it again in a browser such as Chrome. The steps below are for Chrome.");
+  expect(container.querySelectorAll("svg")[0]?.getAttribute("aria-label")).toBe("Open this page in a browser such as Chrome");
+  expect(text).not.toMatch(/[ぁ-んァ-ヶ一-龠]/);
+});
+
+it("PC では Chrome などの文言を出し、旧文を出さない", async () => {
+  setUserAgent(pc);
+  await render();
+  const text = container.textContent ?? "";
+  expect(text).toContain("スマホのブラウザ(iPhone は Safari、Android は Chrome など)でこのページを開くと、ホーム画面に追加できます。");
+  expect(text).not.toContain("Android は Chrome)でこのページを開くと");
 });
 
 const bannerText = "ホーム画面に追加すると、アプリのようにすぐ開けます";

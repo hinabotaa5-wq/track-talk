@@ -1,4 +1,4 @@
-export type InstallPlatform = "ios-safari" | "ios-other" | "android" | "other";
+export type InstallPlatform = "ios-safari" | "ios-other" | "android" | "android-other" | "other";
 
 export const installGuideDismissMs = 7 * 24 * 60 * 60 * 1000;
 export const installGuideStorageKey = "tracktalk:install-guide-dismissed-at";
@@ -17,7 +17,12 @@ export function detectInstallPlatform(ua: string, maxTouchPoints = 0): InstallPl
     const other = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|Line\/|Instagram|FBAN|FBAV|Twitter/.test(ua);
     return other ? "ios-other" : "ios-safari";
   }
-  if (/Android/.test(ua)) return "android";
+  if (/Android/.test(ua)) {
+    // アプリ内ブラウザ／WebView ではホーム画面に追加できないため、先に実ブラウザで開き直す手順を出す。
+    // Chrome Custom Tab のように通常の Chrome と同じ UA で開く表示は、この判定では見分けられない。
+    const other = /; wv\)|Instagram|FBAN|FBAV|FB_IAB|Line\/|Twitter|GSA\/|musical_ly|BytedanceWebview/.test(ua);
+    return other ? "android-other" : "android";
+  }
   return "other";
 }
 
