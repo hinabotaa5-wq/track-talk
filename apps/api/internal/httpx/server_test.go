@@ -52,6 +52,11 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 
 func setupConfigWithSalesTax(t *testing.T, mutate func(*config.Config), rates salestax.RateProvider) http.Handler {
 	t.Helper()
+	return setupConfigWithProviders(t, mutate, rates, nil)
+}
+
+func setupConfigWithProviders(t *testing.T, mutate func(*config.Config), rates salestax.RateProvider, ttm httpx.TTMRateProvider) http.Handler {
+	t.Helper()
 	dsn := testDSN(t)
 	secret := testJWTSecret()
 	ctx := context.Background()
@@ -147,7 +152,7 @@ func setupConfigWithSalesTax(t *testing.T, mutate func(*config.Config), rates sa
 			VALUES (1, false, 'test')
 			ON CONFLICT (id) DO UPDATE SET tier1_stopped=false`)
 	}
-	return httpx.NewWithSalesTaxRateProvider(cfg, pool, v, rates)
+	return httpx.NewWithProviders(cfg, pool, v, rates, ttm)
 }
 
 func token(t *testing.T, id uuid.UUID) string {
