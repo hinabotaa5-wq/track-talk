@@ -83,7 +83,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           <p>After a contract ends, sending messages stops. The athlete and coach can view and download eligible text and training menus if the contract ended no more than 30 days before the change or both participants have consented. Overseas coaches must follow their engagement terms on downloading and saving athlete data.</p>
         </details>
         <p>
-          コーチのページに表示する見本動画（コーチ本人が掲載のためにアップロードし、コーチの申請と運営者の承認を経たもの）は、上の7日での削除の対象ではありません。コーチのページに掲載している間（掲載のための申請が承認待ち・切り替え待ちの間を含みます）は保管し、表示のために配信します。同じ動画を回答に付けた見本動画にも使っている場合は、掲載している間は、そのファイルを7日で削除しません。掲載をやめた動画は、従来の動画のファイルの扱いに戻り、どこにも使われていないファイルは削除します。コーチが退会した場合は削除します。ただし、回答に付けた見本動画として使われている動画は、その回答の動画の扱いに従います。
+          コーチのページに表示する見本動画（コーチ本人が掲載のためにアップロードし、コーチの申請と運営者の承認を経たもの）は、スタンダード・プレミアムの動画の保管期間（やりとりの終了から原則30日間。延長した場合は最大180日）の対象ではありません。コーチのページに掲載している間（掲載のための申請が承認待ち・切り替え待ちの間を含みます）は保管し、表示のために配信します。同じ動画を回答に付けた見本動画にも使っている場合は、掲載している間は、そのファイルをやりとりの終了から30日（延長した場合は180日）の期限では削除しません。掲載をやめた動画は、従来の動画のファイルの扱いに戻り、どこにも使われていないファイルは削除します。コーチが退会した場合は削除します。ただし、回答に付けた見本動画として使われている動画は、その回答の動画の扱いに従います。
         </p>
         <p>契約が終わるまでのあいだ、選手とコーチは文章とメニューをダウンロードできます。ただし、海外コーチについては、海外コーチ利用規約（Terms of Engagement for Overseas Coaches）の定め（アプリの外へのダウンロード・複写・保存の禁止）が優先し、アプリ外へのダウンロードや保存はできません。</p>
         {retentionDisclosure.privacy.ja.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
