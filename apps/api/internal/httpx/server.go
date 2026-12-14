@@ -66,6 +66,9 @@ type Server struct {
 	// scanner は動画ウイルス検査アダプタ（A22）。nil の間は未設定
 	// スタブを使い、未検査動画を配信しない。実スキャナは B9。
 	scanner privacyops.VideoScanner
+	// ttmRateProvider は取引記録（A10）の円換算に使う認識日 TTM の供給口。
+	// 未接続（nil）の間、円換算を要する台帳イベントは記録せず照合で検出する。
+	ttmRateProvider TTMRateProvider
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
@@ -75,8 +78,16 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 // NewWithSalesTaxRateProvider connects the existing checkout rate boundary.
 // The default remains fail-closed until the approved Stripe Tax rules are available.
 func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, provider salestax.RateProvider) http.Handler {
+	return NewWithProviders(cfg, pool, v, provider, nil)
+}
+
+// NewWithProviders connects the sales-tax rate boundary and the TTM rate
+// boundary for order records (A10). Either may be nil (fail-closed /
+// events deferred to reconciliation detection).
+func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, provider salestax.RateProvider, ttm TTMRateProvider) http.Handler {
 	s := &Server{
 		salesTaxRateProvider: provider,
+		ttmRateProvider:      ttm,
 		cfg:                  cfg,
 		pool:                 pool,
 		q:                    db.New(pool),
@@ -336,6 +347,10 @@ func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.
 			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
 			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
+			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
+			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
+			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)
+			r.Post("/admin/coaching/fraud/refund-guard", s.adminFraudRefundGuard)
 			r.Get("/admin/coaching/contracts", s.adminListCoachingContracts)
 			r.Get("/admin/coaching/contracts/{id}", s.adminOpenCoachingContract)
 			r.Post("/admin/coaching/contracts/{id}/suspend", s.adminSuspendCoachingContract)
