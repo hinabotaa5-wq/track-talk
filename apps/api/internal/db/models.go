@@ -1863,6 +1863,36 @@ type PrivacyConsent struct {
 	ConsentedAt time.Time `json:"consented_at"`
 }
 
+type PrivacyPropagationRecord struct {
+	ID              int64      `json:"id"`
+	RequestID       uuid.UUID  `json:"request_id"`
+	Target          string     `json:"target"`
+	VendorName      string     `json:"vendor_name"`
+	Executor        string     `json:"executor"`
+	Method          string     `json:"method"`
+	CompletedAt     *time.Time `json:"completed_at"`
+	LegalHoldReason string     `json:"legal_hold_reason"`
+	LegalHoldUntil  *time.Time `json:"legal_hold_until"`
+	CreatedAt       time.Time  `json:"created_at"`
+}
+
+type PrivacyRightsRequest struct {
+	ID               uuid.UUID  `json:"id"`
+	UserID           uuid.UUID  `json:"user_id"`
+	Kind             string     `json:"kind"`
+	Status           string     `json:"status"`
+	Detail           string     `json:"detail"`
+	ReceivedAt       time.Time  `json:"received_at"`
+	Extended         bool       `json:"extended"`
+	DenialNote       string     `json:"denial_note"`
+	DeniedAt         *time.Time `json:"denied_at"`
+	AppealReceivedAt *time.Time `json:"appeal_received_at"`
+	AppealDecidedAt  *time.Time `json:"appeal_decided_at"`
+	CompletedAt      *time.Time `json:"completed_at"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
 type Product struct {
 	ID             uuid.UUID  `json:"id"`
 	Kind           string     `json:"kind"`
@@ -1912,6 +1942,13 @@ type ProfileResidence struct {
 	ReassessmentPending bool      `json:"reassessment_pending"`
 	DeclaredAt          time.Time `json:"declared_at"`
 	UpdatedAt           time.Time `json:"updated_at"`
+}
+
+type PromotionalEmailSuppression struct {
+	RecipientHash string     `json:"recipient_hash"`
+	UserID        *uuid.UUID `json:"user_id"`
+	StoppedAt     time.Time  `json:"stopped_at"`
+	RetainUntil   time.Time  `json:"retain_until"`
 }
 
 type PushOutbox struct {

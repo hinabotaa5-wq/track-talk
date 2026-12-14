@@ -1,0 +1,148 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { useAuth } from "@/components/auth-provider";
+import { PageLoading } from "@/components/page-loading";
+import { Button } from "@/components/ui/button";
+import { apiErrorText, apiFetch } from "@/lib/api";
+import { L } from "@/lib/i18n";
+import { useActionLock } from "@/lib/use-action-lock";
+
+// A21: 権利行使（開示・訂正・削除）の受付画面と販促メール配信停止。
+// 税務証拠・取引記録は7年保持で削除対象外であることを画面でも示す。
+type PrivacyRequest = { id: string; kind: string; status: string; received_at: string };
+
+export default function PrivacyPage() {
+  const { session, token, sessionLoading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!sessionLoading && !session) router.replace("/login?next=/me/privacy");
+  }, [router, session, sessionLoading]);
+
+  if (sessionLoading || !session || !token) return <PageLoading label={L("読み込み中...")} />;
+  return <PrivacySettings token={token} />;
+}
+
+function PrivacySettings({ token }: { token: string }) {
+  const [kind, setKind] = useState("access");
+  const [detail, setDetail] = useState("");
+  const [requests, setRequests] = useState<PrivacyRequest[]>([]);
+  const [optedOut, setOptedOut] = useState<boolean>();
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const { pending, acquire, release } = useActionLock();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch<{ requests: PrivacyRequest[] }>("/v1/me/privacy-requests", {
+      token,
+      signal: controller.signal,
+    }).then(
+      (res) => {
+        if (!controller.signal.aborted) setRequests(res.requests);
+      },
+      () => undefined,
+    );
+    apiFetch<{ opted_out: boolean }>("/v1/me/promotional-email", {
+      token,
+      signal: controller.signal,
+    }).then(
+      (res) => {
+        if (!controller.signal.aborted) setOptedOut(res.opted_out);
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [token]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!acquire()) return;
+    setError("");
+    setDone(false);
+    try {
+      const created = await apiFetch<PrivacyRequest>("/v1/me/privacy-requests", {
+        token,
+        method: "POST",
+        body: JSON.stringify({ kind, detail }),
+      });
+      setRequests((prev) => [created, ...prev]);
+      setDetail("");
+      setDone(true);
+    } catch (err) {
+      setError(apiErrorText(err, L("請求を受け付けられませんでした")));
+    } finally {
+      release();
+    }
+  }
+
+  async function optOut() {
+    if (!acquire()) return;
+    setError("");
+    try {
+      await apiFetch("/v1/me/promotional-email/opt-out", { token, method: "POST" });
+      setOptedOut(true);
+    } catch (err) {
+      setError(apiErrorText(err, L("配信停止を受け付けられませんでした")));
+    } finally {
+      release();
+    }
+  }
+
+  return (
+    <main className="mx-auto w-full max-w-xl px-4 py-6">
+      <h1 className="text-xl font-bold text-slate-100">{L("プライバシーの請求")}</h1>
+      <p className="mt-2 text-sm text-slate-300">
+        {L("開示・訂正・削除の請求を受け付けます。注文・決済・返金・報酬などの取引記録は税務証拠として7年間保持し、削除の対象外です。")}
+      </p>
+      <form onSubmit={submit} className="mt-4 space-y-3">
+        <label className="block text-sm text-slate-200">
+          {L("請求の種類")}
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value)}
+            className="mt-1 block w-full rounded-md border border-white/20 bg-slate-900 px-3 py-2"
+          >
+            <option value="access">{L("開示")}</option>
+            <option value="correction">{L("訂正")}</option>
+            <option value="deletion">{L("削除")}</option>
+          </select>
+        </label>
+        <label className="block text-sm text-slate-200">
+          {L("詳しい内容（任意）")}
+          <textarea
+            value={detail}
+            onChange={(event) => setDetail(event.target.value)}
+            maxLength={2000}
+            className="mt-1 block w-full rounded-md border border-white/20 bg-slate-900 px-3 py-2"
+            rows={4}
+          />
+        </label>
+        {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
+        {done ? <p className="text-sm text-emerald-300">{L("請求を受け付けました")}</p> : null}
+        <Button type="submit" disabled={pending}>{L("送信")}</Button>
+      </form>
+      {requests.length > 0 ? (
+        <ul className="mt-6 space-y-2 text-sm text-slate-300">
+          {requests.map((request) => (
+            <li key={request.id}>
+              {request.kind} / {request.status} / {request.received_at}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <section className="mt-8">
+        <h2 className="text-base font-bold text-slate-100">{L("販促メール")}</h2>
+        {optedOut ? (
+          <p className="mt-2 text-sm text-slate-300">{L("販促メールは配信停止中です")}</p>
+        ) : (
+          <Button type="button" disabled={pending || optedOut === undefined} onClick={optOut} className="mt-2">
+            {L("販促メールの配信を停止する")}
+          </Button>
+        )}
+      </section>
+    </main>
+  );
+}
