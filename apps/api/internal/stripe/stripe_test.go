@@ -247,3 +247,50 @@ func TestCreateCheckoutSessionWithoutMethodsKeepsAccountDefault(t *testing.T) {
 		t.Fatalf("version %q form %s", versions[0], forms[0])
 	}
 }
+
+func TestGetRetriesTransientFailures(t *testing.T) {
+	for _, status := range []int{http.StatusBadGateway, http.StatusTooManyRequests} {
+		var calls int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			if calls < 3 {
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"error":{"type":"api_error","message":"boom"}}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"id":"pi_1","status":"requires_capture"}`))
+		}))
+		c := Client{Secret: "sk_test_x", APIBase: srv.URL, RetryDelay: time.Millisecond}
+		pi, err := c.GetPaymentIntent(context.Background(), "pi_1")
+		srv.Close()
+		if err != nil || pi.ID != "pi_1" || calls != 3 {
+			t.Fatalf("status %d: %+v %v calls=%d", status, pi, err, calls)
+		}
+	}
+
+	// 4xx は送り直さない。
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":{"type":"invalid_request_error","message":"nope"}}`))
+	}))
+	defer srv.Close()
+	c := Client{Secret: "sk_test_x", APIBase: srv.URL, RetryDelay: time.Millisecond}
+	if _, err := c.GetPaymentIntent(context.Background(), "pi_missing"); err == nil || calls != 1 {
+		t.Fatalf("4xx: %v calls=%d", err, calls)
+	}
+
+	// 上限まで失敗したらエラーを返す。
+	calls = 0
+	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"error":{"type":"api_error","message":"down"}}`))
+	}))
+	defer srv2.Close()
+	c2 := Client{Secret: "sk_test_x", APIBase: srv2.URL, RetryDelay: time.Millisecond}
+	if _, err := c2.GetCheckoutSession(context.Background(), "cs_1"); err == nil || calls != maxAttempts {
+		t.Fatalf("exhausted: %v calls=%d", err, calls)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 // では二重確定しない。金額・通貨・Session が注文と合わない通知は確定せず
 // エラーで返し、Stripe の再送と運営確認に委ねる（自動返金は A12）。
 
-var errUSDWebhookMismatch = errors.New("usd webhook does not match order")
+var errUSDWebhookMismatch = fmt.Errorf("%w: usd webhook does not match order", errWebhookPermanent)
 
 func usdWebhookRecord(orderID, reason string, now time.Time) commerce.Record {
 	key := "us-webhook:" + orderID + ":" + reason

@@ -41,6 +41,16 @@ var reviewPaymentMethods = []string{"card"}
 // errStripe は、Stripe とのやりとりがうまくいかなかったこと（つながらない、断られた）。
 var errStripe = errors.New("stripe request failed")
 
+// errWebhookPermanent は、Stripe が再送しても直らない webhook 失敗
+// （金額・通貨不一致、行欠落・不一致）。運営対応が要るため、
+// 一過性失敗と区別できる定数メッセージでログに残して検知する。
+var errWebhookPermanent = errors.New("stripe webhook permanent failure")
+
+// stripeWebhookPermanentLog は、恒久失敗の ERROR ログの定数メッセージ。
+// ログベースアラートのクエリ（docs/stripe-webhook-alert.md）と対で、
+// 変えるときはアラートも同時に直す。
+const stripeWebhookPermanentLog = "stripe webhook permanent failure"
+
 func paymentJSON(p db.CoachingPayment) map[string]any {
 	return map[string]any{
 		"status":       p.Status,
@@ -396,7 +406,11 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 				Error(w, http.StatusUnprocessableEntity, ruleErr.code, ruleErr.message)
 				return
 			}
-			slog.Error("stripe webhook", "event", logval.String(ev.ID), "err", err)
+			if errors.Is(err, errWebhookPermanent) {
+				slog.Error(stripeWebhookPermanentLog, "event", logval.String(ev.ID), "type", logval.String(ev.Type), "err", err)
+			} else {
+				slog.Error("stripe webhook", "event", logval.String(ev.ID), "err", err)
+			}
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
@@ -597,7 +611,7 @@ func (s *Server) completeCoachingCheckout(ctx context.Context, sess stripe.Check
 		// 金額・通貨・参照は、契約の版にかかわらず一致を求める（旧形式の契約も同じ）。合わないものは完了させない。
 		if sess.AmountTotal != int(pay.AmountYen) || sess.Currency != "jpy" || sess.ClientReferenceID != pay.ID.String() {
 			slog.Warn("stripe checkout mismatch", "payment", pay.ID, "want", pay.AmountYen, "got", sess.AmountTotal, "currency", logval.String(sess.Currency))
-			return errors.New("support checkout mismatch")
+			return fmt.Errorf("%w: support checkout mismatch", errWebhookPermanent)
 		}
 		if pay.ContractID == nil {
 			return nil

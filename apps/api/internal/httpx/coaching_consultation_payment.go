@@ -155,7 +155,7 @@ func (s *Server) completeConsultationCheckout(ctx context.Context, sess stripe.C
 	}
 	id, err := uuid.Parse(sess.Metadata["consultation_id"])
 	if err != nil {
-		return errors.New("consultation checkout missing id")
+		return fmt.Errorf("%w: consultation checkout missing id", errWebhookPermanent)
 	}
 	initial, err := s.q.GetConsultation(ctx, id)
 	if err != nil {
@@ -196,7 +196,7 @@ func (s *Server) completeConsultationCheckout(ctx context.Context, sess stripe.C
 			return err
 		}
 		if c.Funding != "cash" || sess.ClientReferenceID != id.String() || sess.AmountTotal != int(c.PriceYen) || sess.Currency != "jpy" || (c.CheckoutSessionID != nil && *c.CheckoutSessionID != sess.ID) {
-			return errors.New("consultation checkout mismatch")
+			return fmt.Errorf("%w: consultation checkout mismatch", errWebhookPermanent)
 		}
 		if c.PaymentState != "unpaid" {
 			return nil

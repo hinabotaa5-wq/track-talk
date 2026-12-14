@@ -219,7 +219,7 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 	// 支払い画面の金額・通貨が、こちらが作った支払いと一致することを確かめる。合わないものは完了させない。
 	if sess.AmountTotal != int(pay.AmountYen) || sess.Currency != "jpy" {
 		slog.Warn("review checkout mismatch", "payment", pay.ID, "want", pay.AmountYen, "got", sess.AmountTotal, "currency", logval.String(sess.Currency))
-		return errors.New("review checkout does not match payment")
+		return fmt.Errorf("%w: review checkout does not match payment", errWebhookPermanent)
 	}
 	status := "captured"
 	if pay.Method == "card" {
