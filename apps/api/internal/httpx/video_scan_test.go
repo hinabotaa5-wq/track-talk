@@ -124,7 +124,7 @@ func TestUSNewVideoDeliveredToCoachWithoutScanner(t *testing.T) {
 		Items []struct {
 			ID       string `json:"id"`
 			VideoURL string `json:"video_url"`
-		} `json:"items"`
+		} `json:"consultations"`
 	}
 	if err := json.Unmarshal([]byte(roomBody(t, h, coach, path)), &room); err != nil {
 		t.Fatal(err)
