@@ -187,3 +187,13 @@ WHERE (u.state = 'unconfirmed' AND u.kind = 'group' AND o.paid_at IS NOT NULL)
    OR (u.state IN ('awaiting_answer', 'answer_started') AND u.submitted_at IS NOT NULL)
    OR (u.state = 'provided' AND NOT u.terminal AND u.quality_deadline IS NOT NULL)
 ORDER BY u.updated_at LIMIT 500;
+
+-- 返金実行待ちの USD 単位（US配線 A12）。tick が拾って返金を実行する。
+-- name: ListCommerceRefundAwaitingUnits :many
+SELECT u.* FROM commerce_units u
+JOIN commerce_us_checkouts c ON c.order_id = u.order_id
+JOIN commerce_orders o ON o.order_id = u.order_id
+WHERE u.state IN ('canceled_before_start', 'unfulfilled_awaiting_refund',
+                  'refund_approved_awaiting_execution')
+  AND o.paid_at IS NOT NULL
+ORDER BY u.updated_at LIMIT 50;
