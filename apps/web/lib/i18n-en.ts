@@ -3822,6 +3822,8 @@ export const en: Readonly<Record<string, string>> = {
   "拒否理由を入力してください": "Enter the reason for denial.",
   "この請求は拒否できません": "This request cannot be denied.",
   "CSV を読み取れませんでした": "Could not read the CSV.",
+  "period は YYYY-MM または YYYY で指定してください": "Specify period as YYYY-MM or YYYY.",
+  "明細は1件以上10000件以下で指定してください": "Provide between 1 and 10000 statement lines.",
   "既存の公表日値と異なる値が含まれています。上書きせず取込を止めました": "The CSV contains a value that differs from the existing rate for that publication date. Import stopped without overwriting.",
   "まだ依頼はありません。プレミアムは、プレミアム価格を設定しているコーチがいる場合にのみ申し込めます。設定しているコーチがいない間は申し込めません。": "No requests yet. Premium can be booked only with a coach who has set a Premium price; if no coach has set one, it cannot be booked.",
   "で確認できます。": " to check.",
