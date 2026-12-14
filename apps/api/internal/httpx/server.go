@@ -332,6 +332,8 @@ func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.
 			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
 			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
+			r.Get("/admin/coaching/coach-matrix", s.adminListCoachMatrix)
+			r.Put("/admin/coaching/coaches/{id}/matrix", s.adminPutCoachMatrix)
 			r.Get("/admin/coaching/contracts", s.adminListCoachingContracts)
 			r.Get("/admin/coaching/contracts/{id}", s.adminOpenCoachingContract)
 			r.Post("/admin/coaching/contracts/{id}/suspend", s.adminSuspendCoachingContract)
