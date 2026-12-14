@@ -4,6 +4,22 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // A13 報酬 API メッセージ。
+  "報酬対象ではありません（未完了・品質全額減額・プレミアム条件未確定など）": "Not eligible for a reward (incomplete, fully reduced for quality, or premium terms unconfirmed).",
+  "同じ注文・単位の報酬が異なる内容で記録済みです": "A reward for this order and unit is already recorded with different details.",
+  "報酬記録が見つかりません": "Reward record not found.",
+  "減額の内容を確認してください": "Check the reduction details.",
+  "本人確認・税務身分が未確定のコーチは送金対象にできません": "Coaches without confirmed identity and tax status cannot receive remittances.",
+  "送金対象の報酬がありません": "No rewards are eligible for remittance.",
+  "送金記録が見つかりません": "Remittance record not found.",
+  "送金済みのため再送できません": "Already sent; it cannot be resent.",
+  "送金アダプタが未接続のため送金しません（実送金は行いません）": "The remittance adapter is not connected, so no payment will be sent.",
+  "再送できない状態です": "This remittance cannot be resent in its current state.",
+  "コーチIDを確認してください": "Check the coach ID.",
+  "コーチと通貨を指定してください": "Specify the coach and currency.",
+  "締め日を確認してください": "Check the closing date.",
+  "税務身分を確認してください": "Check the tax status.",
+  "報酬率を確認してください": "Check the reward rate.",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",
