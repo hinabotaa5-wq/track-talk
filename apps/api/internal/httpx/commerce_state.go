@@ -136,14 +136,15 @@ func (s *Server) transitionCommerceUnit(ctx context.Context, unitID string, to c
 	var out db.CommerceUnit
 	err := s.tx(ctx, func(q *db.Queries) error {
 		var err error
-		out, err = transitionCommerceUnitQ(ctx, q, unitID, to, rec)
+		out, err = s.transitionCommerceUnitQ(ctx, q, unitID, to, rec)
 		return err
 	})
 	return out, err
 }
 
 // transitionCommerceUnitQ は呼び出し側のトランザクション内で単位遷移を保存する。
-func transitionCommerceUnitQ(ctx context.Context, q *db.Queries, unitID string, to commerce.UnitState, rec commerce.Record) (db.CommerceUnit, error) {
+// 提供・失効への遷移は取引記録（A10）の収益認識も同じトランザクションで残す。
+func (s *Server) transitionCommerceUnitQ(ctx context.Context, q *db.Queries, unitID string, to commerce.UnitState, rec commerce.Record) (db.CommerceUnit, error) {
 	if rec.Validate() != nil {
 		return db.CommerceUnit{}, commerce.ErrContract
 	}
@@ -209,6 +210,9 @@ func transitionCommerceUnitQ(ctx context.Context, q *db.Queries, unitID string, 
 		}); err != nil {
 			return db.CommerceUnit{}, err
 		}
+	}
+	if err := s.recognizeOrderRecordUnitQ(ctx, q, row.OrderID, unitID, to, rec.At); err != nil {
+		return db.CommerceUnit{}, err
 	}
 	return updated, nil
 }

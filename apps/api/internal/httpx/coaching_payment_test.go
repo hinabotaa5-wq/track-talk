@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/httpx"
 	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 )
@@ -139,6 +140,11 @@ func setupStripeConfig(t *testing.T, mutate func(*config.Config)) (http.Handler,
 }
 
 func setupStripeConfigWithSalesTax(t *testing.T, mutate func(*config.Config), rates salestax.RateProvider) (http.Handler, *fakeStripe) {
+	t.Helper()
+	return setupStripeConfigWithProviders(t, mutate, rates, nil)
+}
+
+func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), rates salestax.RateProvider, ttm httpx.TTMRateProvider) (http.Handler, *fakeStripe) {
 	t.Helper()
 	f := &fakeStripe{enabled: map[string]bool{}, t: t}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -321,7 +327,7 @@ func setupStripeConfigWithSalesTax(t *testing.T, mutate func(*config.Config), ra
 		}
 	}))
 	t.Cleanup(srv.Close)
-	h := setupConfigWithSalesTax(t, func(cfg *config.Config) {
+	h := setupConfigWithProviders(t, func(cfg *config.Config) {
 		cfg.StripeSecretKey = "sk_test_x"
 		cfg.StripeWebhookSecret = testWebhookSecret
 		cfg.StripeConnectWebhookSecret = testConnectWebhookSecret
@@ -332,7 +338,7 @@ func setupStripeConfigWithSalesTax(t *testing.T, mutate func(*config.Config), ra
 			mutate(cfg)
 		}
 		f.serverConfig = *cfg
-	}, rates)
+	}, rates, ttm)
 	return h, f
 }
 
