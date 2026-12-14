@@ -430,8 +430,8 @@ export function registerTitlePart(ja: string, translated: string) {
 
 export function translateTitle(title: string): string {
   return title
-    .split(/｜| \| /)
-    .map((part) => titleParts.get(part) ?? L(part.trim()))
+    .split("｜")
+    .map((part) => titleParts.get(part) ?? L(part))
     .join(" | ");
 }
 
