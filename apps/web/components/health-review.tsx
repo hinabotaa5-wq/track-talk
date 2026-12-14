@@ -74,20 +74,20 @@ export function HealthReviewList({
           <p className="mt-2 whitespace-pre-wrap break-words">{item.masked_text}</p>
           {onDecide && item.status === "quarantined" ? (
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => onDecide(item, "release_masked")}>
+              <Button onClick={() => onDecide(item, "release_masked")}>
                 {L("マスキング後で共有")}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => onDecide(item, "release_as_is")}>
+              <Button variant="secondary" onClick={() => onDecide(item, "release_as_is")}>
                 {L("そのまま共有")}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => onDecide(item, "stop_and_refund")}>
+              <Button variant="secondary" onClick={() => onDecide(item, "stop_and_refund")}>
                 {L("停止・返金要求")}
               </Button>
             </div>
           ) : null}
           {onPurge && item.status !== "deleted" ? (
             <div className="mt-2">
-              <Button size="sm" variant="ghost" onClick={() => onPurge(item)}>
+              <Button variant="ghost" onClick={() => onPurge(item)}>
                 {L("マスキング後テキストも削除")}
               </Button>
             </div>
