@@ -169,12 +169,6 @@ export default function TermsPage() {
       </Article>
 
       <p>スタンダード・プレミアムの質問、回答、確認質問と補足の文章は、見返し・比較のために選手本人の退会まで保持します。コーチの退会時はコーチ名を非表示にし、選手は対象の文章を見返せます。既存の契約・相談の文章・メニューの保持を延長するには、通知した期限までに双方の再同意が必要です。再同意しない場合は新たに購入できず、旧条件の対象となる文章は購入時の保存条件に従います。</p>
-      <details lang="en" className="space-y-2">
-        <summary>English translation of coaching text terms</summary>
-        <p>Standard and Premium questions, answers and clarification exchanges are kept for reviewing and comparing until the athlete closes their account. If the coach closes their account, eligible text remains available to the athlete and the coach’s name is hidden.</p>
-        <p>Sending new messages ends with the contract. For contracts that ended within 30 days before the change, or where both participants accept the update by the notified deadline, eligible text and menus remain available to view and download. Overseas coaches follow their engagement terms. New paid consultations under ongoing plans are no longer available.</p>
-        <p>If you do not agree to the updated terms, you cannot continue using the service, including browsing and new purchases, and the consent screen will be shown. Account closure, contacting us, and checking, downloading, or deleting stored videos remain available without agreeing. Existing text subject to the previous terms follows the original retention schedule.</p>
-      </details>
       <Article n={9} title="購入者への返金に伴う精算">
         <p>継続プランは現在提供しておらず、新規の申込みは受け付けていません。この条は、継続プランの提供を終了する前に成立した契約に伴う精算に限り適用します。</p>
         <ol className="list-decimal space-y-2 pl-5">

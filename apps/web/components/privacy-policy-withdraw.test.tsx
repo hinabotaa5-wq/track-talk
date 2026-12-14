@@ -37,3 +37,10 @@ it("第10条に取引条件の明示と精算記録を独立した保持対象�
   expect(section).toContain("取引条件の明示（継続プランの契約ごとに示した取引条件の記録）と精算記録は、取引に関する記録として退会後も保管し、作成した年の翌年3月16日から数えて7年と、契約が終わった日から数えて7年のうち、遅い方を過ぎたら削除します。");
   expect(html).not.toContain("取引に関する記録として退会後も保管します。");
 });
+
+// 本体 #1810：日本語プライバシー内の折りたたみ部分英訳は置かず、英語表示時の要約と動画保持・国外移転開示に寄せる。
+it("#1810: プライバシーに折りたたみ部分英訳を出さない", () => {
+  const html = renderToStaticMarkup(<PrivacyPolicy />);
+  expect(html).not.toContain("English translation of text retention");
+  expect(html).not.toContain("English translation of account closure and text requests");
+});

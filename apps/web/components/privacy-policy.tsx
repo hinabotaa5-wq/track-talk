@@ -77,12 +77,6 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         </p>
         <p>スタンダード・プレミアムの質問、回答、確認質問と補足の文章は、見返し・比較のために選手本人が退会するまで保持します。コーチが退会しても選手は対象の文章を閲覧できます。退会したコーチの名前は表示しません。</p>
         <p>既存の継続プラン・追加相談（販売を終了した有料の追加質問を含みます）の文章・メニューは、双方が変更日から30日以内に再同意した場合に同じ期間保持します。双方の再同意が揃わない場合は、購入時の条件に従い、再同意期限の経過後に契約・相談の終了から1年を過ぎた分を削除します。期限は選手とコーチそれぞれに通知します。変更時点で契約終了から30日を超えた契約の文章・メニューは、双方の再同意が揃った時点で履歴に表示します。削除済みの文章は復元できません。</p>
-        <details lang="en" className="space-y-2">
-          <summary>English translation of text retention</summary>
-          <p>We keep Standard and Premium questions, answers, clarification questions and follow-up answers so athletes can revisit and compare them until they close their accounts. If a coach closes their account, eligible text remains available to the athlete and the coach’s name is hidden.</p>
-          <p>For past ongoing plans and paid consultations, including discontinued paid follow-up questions, both the athlete and coach must accept the updated terms within 30 days of the change to keep eligible text and training menus until the athlete closes their account. We notify both participants of the deadline. Without both consents, the original one-year deletion schedule applies after the consent window ends. Previously deleted material cannot be recovered.</p>
-          <p>After a contract ends, sending messages stops. The athlete and coach can view and download eligible text and training menus if the contract ended no more than 30 days before the change or both participants have consented. Overseas coaches must follow their engagement terms on downloading and saving athlete data.</p>
-        </details>
         <p>
           コーチのページに表示する見本動画（コーチ本人が掲載のためにアップロードし、コーチの申請と運営者の承認を経たもの）は、スタンダード・プレミアムの動画の保管期間（やりとりの終了から原則30日間。延長した場合は最大180日）の対象ではありません。コーチのページに掲載している間（掲載のための申請が承認待ち・切り替え待ちの間を含みます）は保管し、表示のために配信します。同じ動画を回答に付けた見本動画にも使っている場合は、掲載している間は、そのファイルをやりとりの終了から30日（延長した場合は180日）の期限では削除しません。掲載をやめた動画は、従来の動画のファイルの扱いに戻り、どこにも使われていないファイルは削除します。コーチが退会した場合は削除します。ただし、回答に付けた見本動画として使われている動画は、その回答の動画の扱いに従います。
         </p>
@@ -246,10 +240,6 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         <p>児童安全（未成年への虐待・ネグレクト・性的被害の疑い）に関する通報・通告の記録は、関係機関の対応への協力と、通報・通告を行ったことの証明のために保持します。この記録へのアクセスは運営者に限ります。保持はその目的の範囲で必要な期間とし、目的が消滅したものは削除します。保持の要否は定期的に見直します。</p>
       </Article>
 
-      <details lang="en" className="space-y-2">
-        <summary>English translation of account closure and text requests</summary>
-        <p>When an athlete closes their account, their coaching text and training menus are no longer available to either participant. Any answers the athlete has not downloaded will be lost. When a coach closes their account, eligible answers remain available to the athlete and the coach’s name is hidden. Transaction and consent records, and reports needed for ongoing cases, follow their applicable retention rules. To ask for access to or deletion of stored coaching text, contact support.</p>
-      </details>
 
       <Article n={11} title="開示、訂正、削除などの請求">
         <p>
