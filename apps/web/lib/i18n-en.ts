@@ -4,6 +4,17 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "入力が正しくありません": "The input is invalid.",
+  "登録日が正しくありません": "The registration date is invalid.",
+  "抹消日が正しくありません": "The deregistration date is invalid.",
+  "申告頻度が正しくありません": "The filing frequency is invalid.",
+  "停止理由が正しくありません": "The hold reason is invalid.",
+  "閾値モードが正しくありません": "The threshold mode is invalid.",
+  "金額が正しくありません": "The amount is invalid.",
+  "種別が正しくありません": "The kind is invalid.",
+  "納付記録には参照情報が必要です": "A remittance record requires a reference.",
+  "徴収済み残高を超える納付は記録できません": "A remittance exceeding the collected balance cannot be recorded.",
+  "この州では現在お申し込みいただけません": "Requests are not currently accepted in this state.",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",
