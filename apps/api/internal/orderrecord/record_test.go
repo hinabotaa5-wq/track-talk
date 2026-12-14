@@ -168,3 +168,36 @@ func TestRetention(t *testing.T) {
 		t.Fatal("US tax retention must be the longer")
 	}
 }
+
+// Issue #1754 §4-3: chargeback・付随仕訳 kind と為替差損益の符号。
+func TestEventKindsAndSign(t *testing.T) {
+	for _, kind := range []string{EventChargeback, EventSellerTax, EventWiseFee, EventTaxPayment} {
+		e, err := NewEvent("o1", kind, -1, contracted, "USD", 100, 150_000_000, "obj_1")
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		if err := e.Validate(); err != nil {
+			t.Fatalf("%s validate: %v", kind, err)
+		}
+	}
+	// chargeback は Stripe オブジェクトID必須。
+	if _, err := NewEvent("o1", EventChargeback, -1, contracted, "USD", 100, 150_000_000, ""); err == nil {
+		t.Fatal("chargeback without stripe object id accepted")
+	}
+	fx, err := NewEvent("o1", EventFXDifference, -1, contracted, "USD", 100, 150_000_000, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fx.Sign = -1
+	if err := fx.Validate(); err != nil {
+		t.Fatalf("fx loss sign: %v", err)
+	}
+	pay, err := NewEvent("o1", EventPayment, -1, contracted, "USD", 100, 150_000_000, "pi_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay.Sign = -1
+	if err := pay.Validate(); err == nil {
+		t.Fatal("negative sign on payment accepted")
+	}
+}

@@ -232,6 +232,13 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 				return err
 			}
 		}
+		// 単位の返金状態・時刻を台帳へ反映する（#1754 前受残高導出）。
+		// 取引記録が無い注文では ErrNoRows で無変化。
+		if _, err := q.RefundOrderRecordUnit(ctx, db.RefundOrderRecordUnitParams{
+			OrderID: plan.orderID, UnitIndex: int32(plan.unitIndex), RefundedAt: now,
+		}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
 		status := "partially_refunded"
 		if plan.fully {
 			status = "refunded"

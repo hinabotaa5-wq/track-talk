@@ -48,7 +48,14 @@ func TestPurgeExpiredAgeIdentifierHashes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = s.pool.Exec(context.Background(), `DELETE FROM order_records WHERE order_id=$1`, orderID)
+		// 保持ガード（#1754）の明示迂回でテスト行だけを後始末する。
+		if tx, err := s.pool.Begin(context.Background()); err == nil {
+			_, _ = tx.Exec(context.Background(),
+				`SELECT set_config('tracktalk.retention_delete', 'on', true)`)
+			_, _ = tx.Exec(context.Background(),
+				`DELETE FROM order_records WHERE order_id=$1`, orderID)
+			_ = tx.Commit(context.Background())
+		}
 		_, _ = s.pool.Exec(context.Background(), `DELETE FROM age_assessments
 			WHERE identifier_hash LIKE $1 OR terms_version=$5
 			   OR assessed_at IN ($2,$3,$4)`,

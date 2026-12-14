@@ -42,7 +42,7 @@ func TestAdminTTMImportAndBackfill(t *testing.T) {
 		(order_id, unit_index, weight, allocation_minor, status, recognized_at)
 		VALUES ($1, 0, 1, 5000, 'delivered', $2)`, orderID, contracted)
 	t.Cleanup(func() {
-		execSQLArgs(t, `DELETE FROM order_records WHERE order_id=$1`, orderID)
+		deleteOrderRecordForTest(t, orderID)
 		execSQLArgs(t, `DELETE FROM ttm_rates WHERE currency='USD' AND published_on=$1::date`,
 			published.Format("2006-01-02"))
 	})

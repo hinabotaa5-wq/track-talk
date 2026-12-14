@@ -17,7 +17,8 @@ INSERT INTO order_records (
     order_id, user_id, coach_id, product, contracted_at,
     declared_country, declared_state, currency,
     price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor,
-    coupon_id, payment_id, checkout_id, status, retain_until)
+    coupon_id, payment_id, checkout_id, status, retain_until,
+    is_test, billing_state, coupon_face_currency)
 VALUES (
     $1::text, $2::uuid, $3::uuid,
     $4::text, $5::timestamptz,
@@ -28,29 +29,33 @@ VALUES (
     $13::bigint,
     $14::text, $15::text,
     $16::text, $17::text,
-    $18::date)
-RETURNING order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at
+    $18::date, $19::boolean,
+    $20::text, $21::text)
+RETURNING order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at, is_test, coupon_face_currency, base_currency, base_price_minor, display_rate_micros, display_rate_month, billing_state
 `
 
 type CreateOrderRecordParams struct {
-	OrderID         string    `json:"order_id"`
-	UserID          uuid.UUID `json:"user_id"`
-	CoachID         uuid.UUID `json:"coach_id"`
-	Product         string    `json:"product"`
-	ContractedAt    time.Time `json:"contracted_at"`
-	DeclaredCountry string    `json:"declared_country"`
-	DeclaredState   *string   `json:"declared_state"`
-	Currency        string    `json:"currency"`
-	PriceMinor      int64     `json:"price_minor"`
-	CouponMinor     int64     `json:"coupon_minor"`
-	TaxRateBps      int64     `json:"tax_rate_bps"`
-	TaxMinor        int64     `json:"tax_minor"`
-	ChargedMinor    int64     `json:"charged_minor"`
-	CouponID        *string   `json:"coupon_id"`
-	PaymentID       *string   `json:"payment_id"`
-	CheckoutID      *string   `json:"checkout_id"`
-	Status          string    `json:"status"`
-	RetainUntil     time.Time `json:"retain_until"`
+	OrderID            string    `json:"order_id"`
+	UserID             uuid.UUID `json:"user_id"`
+	CoachID            uuid.UUID `json:"coach_id"`
+	Product            string    `json:"product"`
+	ContractedAt       time.Time `json:"contracted_at"`
+	DeclaredCountry    string    `json:"declared_country"`
+	DeclaredState      *string   `json:"declared_state"`
+	Currency           string    `json:"currency"`
+	PriceMinor         int64     `json:"price_minor"`
+	CouponMinor        int64     `json:"coupon_minor"`
+	TaxRateBps         int64     `json:"tax_rate_bps"`
+	TaxMinor           int64     `json:"tax_minor"`
+	ChargedMinor       int64     `json:"charged_minor"`
+	CouponID           *string   `json:"coupon_id"`
+	PaymentID          *string   `json:"payment_id"`
+	CheckoutID         *string   `json:"checkout_id"`
+	Status             string    `json:"status"`
+	RetainUntil        time.Time `json:"retain_until"`
+	IsTest             bool      `json:"is_test"`
+	BillingState       *string   `json:"billing_state"`
+	CouponFaceCurrency *string   `json:"coupon_face_currency"`
 }
 
 func (q *Queries) CreateOrderRecord(ctx context.Context, arg CreateOrderRecordParams) (OrderRecord, error) {
@@ -73,6 +78,9 @@ func (q *Queries) CreateOrderRecord(ctx context.Context, arg CreateOrderRecordPa
 		arg.CheckoutID,
 		arg.Status,
 		arg.RetainUntil,
+		arg.IsTest,
+		arg.BillingState,
+		arg.CouponFaceCurrency,
 	)
 	var i OrderRecord
 	err := row.Scan(
@@ -95,6 +103,13 @@ func (q *Queries) CreateOrderRecord(ctx context.Context, arg CreateOrderRecordPa
 		&i.Status,
 		&i.RetainUntil,
 		&i.CreatedAt,
+		&i.IsTest,
+		&i.CouponFaceCurrency,
+		&i.BaseCurrency,
+		&i.BasePriceMinor,
+		&i.DisplayRateMicros,
+		&i.DisplayRateMonth,
+		&i.BillingState,
 	)
 	return i, err
 }
@@ -123,7 +138,7 @@ func (q *Queries) CreateOrderRecordUnit(ctx context.Context, arg CreateOrderReco
 }
 
 const getOrderRecord = `-- name: GetOrderRecord :one
-SELECT order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at FROM order_records WHERE order_id = $1::text
+SELECT order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at, is_test, coupon_face_currency, base_currency, base_price_minor, display_rate_micros, display_rate_month, billing_state FROM order_records WHERE order_id = $1::text
 `
 
 func (q *Queries) GetOrderRecord(ctx context.Context, orderID string) (OrderRecord, error) {
@@ -149,12 +164,19 @@ func (q *Queries) GetOrderRecord(ctx context.Context, orderID string) (OrderReco
 		&i.Status,
 		&i.RetainUntil,
 		&i.CreatedAt,
+		&i.IsTest,
+		&i.CouponFaceCurrency,
+		&i.BaseCurrency,
+		&i.BasePriceMinor,
+		&i.DisplayRateMicros,
+		&i.DisplayRateMonth,
+		&i.BillingState,
 	)
 	return i, err
 }
 
 const getOrderRecordByPayment = `-- name: GetOrderRecordByPayment :one
-SELECT order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at FROM order_records WHERE payment_id = $1::text
+SELECT order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at, is_test, coupon_face_currency, base_currency, base_price_minor, display_rate_micros, display_rate_month, billing_state FROM order_records WHERE payment_id = $1::text
 `
 
 func (q *Queries) GetOrderRecordByPayment(ctx context.Context, paymentID string) (OrderRecord, error) {
@@ -180,12 +202,19 @@ func (q *Queries) GetOrderRecordByPayment(ctx context.Context, paymentID string)
 		&i.Status,
 		&i.RetainUntil,
 		&i.CreatedAt,
+		&i.IsTest,
+		&i.CouponFaceCurrency,
+		&i.BaseCurrency,
+		&i.BasePriceMinor,
+		&i.DisplayRateMicros,
+		&i.DisplayRateMonth,
+		&i.BillingState,
 	)
 	return i, err
 }
 
 const listOrderRecordEvents = `-- name: ListOrderRecordEvents :many
-SELECT id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at, ttm_published_on FROM order_record_events
+SELECT id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at, ttm_published_on, reason_code, sign, coach_id, basis_minor, due_on FROM order_record_events
 WHERE order_id = $1::text
 ORDER BY occurred_at, id
 `
@@ -214,6 +243,11 @@ func (q *Queries) ListOrderRecordEvents(ctx context.Context, orderID string) ([]
 			&i.ReceivedJpy,
 			&i.CreatedAt,
 			&i.TtmPublishedOn,
+			&i.ReasonCode,
+			&i.Sign,
+			&i.CoachID,
+			&i.BasisMinor,
+			&i.DueOn,
 		); err != nil {
 			return nil, err
 		}
@@ -226,7 +260,7 @@ func (q *Queries) ListOrderRecordEvents(ctx context.Context, orderID string) ([]
 }
 
 const listOrderRecordUnits = `-- name: ListOrderRecordUnits :many
-SELECT order_id, unit_index, weight, allocation_minor, status, recognized_at FROM order_record_units
+SELECT order_id, unit_index, weight, allocation_minor, status, recognized_at, refunded_at FROM order_record_units
 WHERE order_id = $1::text
 ORDER BY unit_index
 `
@@ -247,6 +281,7 @@ func (q *Queries) ListOrderRecordUnits(ctx context.Context, orderID string) ([]O
 			&i.AllocationMinor,
 			&i.Status,
 			&i.RecognizedAt,
+			&i.RefundedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -264,7 +299,7 @@ SET status = $1::text, recognized_at = $2::timestamptz
 WHERE order_id = $3::text
   AND unit_index = $4::integer
   AND status = 'pending'
-RETURNING order_id, unit_index, weight, allocation_minor, status, recognized_at
+RETURNING order_id, unit_index, weight, allocation_minor, status, recognized_at, refunded_at
 `
 
 type RecognizeOrderRecordUnitParams struct {
@@ -289,6 +324,7 @@ func (q *Queries) RecognizeOrderRecordUnit(ctx context.Context, arg RecognizeOrd
 		&i.AllocationMinor,
 		&i.Status,
 		&i.RecognizedAt,
+		&i.RefundedAt,
 	)
 	return i, err
 }
@@ -305,7 +341,7 @@ VALUES (
     $7::bigint, $8::text,
     $9::bigint, $10::text,
     $11::bigint, $12::date)
-RETURNING id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at, ttm_published_on
+RETURNING id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at, ttm_published_on, reason_code, sign, coach_id, basis_minor, due_on
 `
 
 type RecordOrderRecordEventParams struct {
@@ -354,6 +390,43 @@ func (q *Queries) RecordOrderRecordEvent(ctx context.Context, arg RecordOrderRec
 		&i.ReceivedJpy,
 		&i.CreatedAt,
 		&i.TtmPublishedOn,
+		&i.ReasonCode,
+		&i.Sign,
+		&i.CoachID,
+		&i.BasisMinor,
+		&i.DueOn,
+	)
+	return i, err
+}
+
+const refundOrderRecordUnit = `-- name: RefundOrderRecordUnit :one
+UPDATE order_record_units
+SET status = 'refunded', refunded_at = $1::timestamptz
+WHERE order_id = $2::text
+  AND unit_index = $3::integer
+  AND status <> 'refunded'
+RETURNING order_id, unit_index, weight, allocation_minor, status, recognized_at, refunded_at
+`
+
+type RefundOrderRecordUnitParams struct {
+	RefundedAt time.Time `json:"refunded_at"`
+	OrderID    string    `json:"order_id"`
+	UnitIndex  int32     `json:"unit_index"`
+}
+
+// 返金確定時に単位を refunded へ進め、返金時刻を残す（#1754 前受導出）。
+// 認識済み単位は recognized_at を保持したまま refunded になる。
+func (q *Queries) RefundOrderRecordUnit(ctx context.Context, arg RefundOrderRecordUnitParams) (OrderRecordUnit, error) {
+	row := q.db.QueryRow(ctx, refundOrderRecordUnit, arg.RefundedAt, arg.OrderID, arg.UnitIndex)
+	var i OrderRecordUnit
+	err := row.Scan(
+		&i.OrderID,
+		&i.UnitIndex,
+		&i.Weight,
+		&i.AllocationMinor,
+		&i.Status,
+		&i.RecognizedAt,
+		&i.RefundedAt,
 	)
 	return i, err
 }
@@ -362,7 +435,7 @@ const updateOrderRecordStatus = `-- name: UpdateOrderRecordStatus :one
 UPDATE order_records
 SET status = $1::text
 WHERE order_id = $2::text
-RETURNING order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at
+RETURNING order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at, is_test, coupon_face_currency, base_currency, base_price_minor, display_rate_micros, display_rate_month, billing_state
 `
 
 type UpdateOrderRecordStatusParams struct {
@@ -393,6 +466,13 @@ func (q *Queries) UpdateOrderRecordStatus(ctx context.Context, arg UpdateOrderRe
 		&i.Status,
 		&i.RetainUntil,
 		&i.CreatedAt,
+		&i.IsTest,
+		&i.CouponFaceCurrency,
+		&i.BaseCurrency,
+		&i.BasePriceMinor,
+		&i.DisplayRateMicros,
+		&i.DisplayRateMonth,
+		&i.BillingState,
 	)
 	return i, err
 }

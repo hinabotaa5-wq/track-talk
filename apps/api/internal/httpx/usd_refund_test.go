@@ -42,7 +42,7 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	orderID := created.ID
 	t.Cleanup(func() {
 		execSQLArgs(t, `DELETE FROM fraud_refund_executions WHERE order_id=$1`, orderID)
-		execSQLArgs(t, `DELETE FROM order_records WHERE order_id=$1`, orderID)
+		deleteOrderRecordForTest(t, orderID)
 		execSQLArgs(t, `DELETE FROM review_requests WHERE id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)

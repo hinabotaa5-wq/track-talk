@@ -58,6 +58,12 @@ func (s *Server) captureUSDOrderRecord(ctx context.Context, q *db.Queries, order
 		return err
 	}
 	declaredState := row.DeclaredState
+	billingState := row.BillingState
+	var couponFaceCurrency *string
+	if row.CouponID != nil {
+		face := "USD"
+		couponFaceCurrency = &face
+	}
 	if _, err := q.CreateOrderRecord(ctx, db.CreateOrderRecordParams{
 		OrderID: capture.OrderID, UserID: order.UserID, CoachID: order.CoachID,
 		Product: capture.Product, ContractedAt: capture.ContractedAt,
@@ -67,6 +73,8 @@ func (s *Server) captureUSDOrderRecord(ctx context.Context, q *db.Queries, order
 		TaxMinor: capture.TaxMinor, ChargedMinor: capture.ChargedMinor,
 		CouponID: row.CouponID, PaymentID: &sess.PaymentIntent, CheckoutID: &sess.ID,
 		Status: "paid", RetainUntil: orderrecord.RetentionUntil("US", now),
+		IsTest: order.IsTest, BillingState: &billingState,
+		CouponFaceCurrency: couponFaceCurrency,
 	}); err != nil {
 		return err
 	}

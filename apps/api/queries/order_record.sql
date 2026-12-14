@@ -3,7 +3,8 @@ INSERT INTO order_records (
     order_id, user_id, coach_id, product, contracted_at,
     declared_country, declared_state, currency,
     price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor,
-    coupon_id, payment_id, checkout_id, status, retain_until)
+    coupon_id, payment_id, checkout_id, status, retain_until,
+    is_test, billing_state, coupon_face_currency)
 VALUES (
     sqlc.arg(order_id)::text, sqlc.arg(user_id)::uuid, sqlc.arg(coach_id)::uuid,
     sqlc.arg(product)::text, sqlc.arg(contracted_at)::timestamptz,
@@ -14,7 +15,8 @@ VALUES (
     sqlc.arg(charged_minor)::bigint,
     sqlc.narg(coupon_id)::text, sqlc.narg(payment_id)::text,
     sqlc.narg(checkout_id)::text, sqlc.arg(status)::text,
-    sqlc.arg(retain_until)::date)
+    sqlc.arg(retain_until)::date, sqlc.arg(is_test)::boolean,
+    sqlc.narg(billing_state)::text, sqlc.narg(coupon_face_currency)::text)
 RETURNING *;
 
 -- name: GetOrderRecord :one
@@ -64,4 +66,14 @@ SELECT * FROM order_records WHERE payment_id = sqlc.arg(payment_id)::text;
 UPDATE order_records
 SET status = sqlc.arg(status)::text
 WHERE order_id = sqlc.arg(order_id)::text
+RETURNING *;
+
+-- name: RefundOrderRecordUnit :one
+-- 返金確定時に単位を refunded へ進め、返金時刻を残す（#1754 前受導出）。
+-- 認識済み単位は recognized_at を保持したまま refunded になる。
+UPDATE order_record_units
+SET status = 'refunded', refunded_at = sqlc.arg(refunded_at)::timestamptz
+WHERE order_id = sqlc.arg(order_id)::text
+  AND unit_index = sqlc.arg(unit_index)::integer
+  AND status <> 'refunded'
 RETURNING *;
