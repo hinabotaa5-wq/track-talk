@@ -54,6 +54,27 @@ describe("UploadProgress", () => {
     expect(html).not.toContain("送り終わりました");
   });
 
+  it("says loading instead of sending when uploadingWording is loading", () => {
+    const video = markup({
+      noun: "動画",
+      phase: "upload",
+      progress: { loaded: 20 * 1024 * 1024, total: 40 * 1024 * 1024, percent: 50 },
+      uploadingWording: "loading",
+    });
+    expect(video).toContain("動画を読み込んでいます");
+    expect(video).not.toContain("動画を送っています");
+    expect(video).toContain('aria-label="動画を読み込んでいます"');
+    const photo = markup({
+      noun: "写真",
+      phase: "upload",
+      progress: { loaded: 500, total: 1000, percent: 50 },
+      uploadingWording: "loading",
+    });
+    expect(photo).toContain("写真を読み込んでいます");
+    expect(photo).not.toContain("写真を送っています");
+    expect(photo).toContain('aria-label="写真を読み込んでいます"');
+  });
+
   it("keeps moving while the post is saved", () => {
     const html = markup({
       noun: "動画",

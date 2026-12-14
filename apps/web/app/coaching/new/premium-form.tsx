@@ -32,7 +32,7 @@ import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKi
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
-import { inheritedSubjectDescription, maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionHelp, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
+import { inheritedSubjectDescription, maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -103,7 +103,7 @@ function VideoUploadState({ video, onRetry, disabled }: { video: DraftVideo; onR
   const label = video.upload_status === "idle"
     ? L("アップロード待ち")
     : video.upload_status === "uploading"
-      ? L("動画を送っています")
+      ? L("動画を読み込んでいます")
       : video.upload_status === "processing"
         ? L("取り込み中")
         : video.upload_status === "complete"
@@ -718,7 +718,7 @@ export function PremiumRequestForm() {
           onBack={() => { setConfirming(false); setError(""); }}
           pending={pending}
           pendingLabel={uploadPhase === "upload"
-            ? L("動画を送っています（{done}/{total}本完了）", { done: completedVideos, total: videos.length })
+            ? L("動画を読み込んでいます（{done}/{total}本完了）", { done: completedVideos, total: videos.length })
             : cashPayment ? L("お支払い画面へ移動しています") : undefined}
         >
           {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
@@ -747,7 +747,7 @@ export function PremiumRequestForm() {
           <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link>
         <VideoRetentionPurchaseNotice />
           </PurchaseConfirm>
-        {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} /> : null}
+        {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} uploadingWording="loading" /> : null}
         {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
       </div>
     );
@@ -838,7 +838,6 @@ export function PremiumRequestForm() {
                           <label htmlFor={`premium-subject-${video.key}`} className="block text-xs font-semibold text-slate-300">
                             {subjectDescriptionLabel()}<span className="ml-1 font-normal text-red-300">{L("必須")}</span>
                           </label>
-                          <span id={`premium-subject-help-${video.key}`} className="block text-xs text-slate-400">{subjectDescriptionHelp()}</span>
                           <Input
                             id={`premium-subject-${video.key}`}
                             name="subject_description"
@@ -849,7 +848,6 @@ export function PremiumRequestForm() {
                             maxLength={maxSubjectDescriptionChars}
                             aria-required
                             aria-invalid={subjectErrors[video.key] ? true : undefined}
-                            aria-describedby={`premium-subject-help-${video.key}`}
                             disabled={pending}
                           />
                           <button type="button" disabled={pending} className={chip(video.subject_description === subjectDescriptionSoloText())}

@@ -23,17 +23,20 @@ export function UploadProgress({
   progress,
   fileName,
   fileSize,
+  uploadingWording = "sending",
 }: {
   noun: "写真" | "動画";
   phase: "upload" | "saving";
   progress: CloudinaryUploadProgress;
   fileName?: string;
   fileSize?: number;
+  // 申込みフォームのように、まだ相手へ送っていない段階では "loading"（読み込んでいます）にする。
+  uploadingWording?: "sending" | "loading";
 }) {
   const sent = progress.total > 0 && progress.loaded >= progress.total;
   const sending = phase === "upload" && !sent;
   const shown = Math.min(99, Math.round(progress.percent));
-  const label = phase === "saving" ? L("投稿を保存しています") : sending ? (noun === "写真" ? L("写真を送っています") : L("動画を送っています")) : L("取り込み中");
+  const label = phase === "saving" ? L("投稿を保存しています") : sending ? (uploadingWording === "loading" ? (noun === "写真" ? L("写真を読み込んでいます") : L("動画を読み込んでいます")) : (noun === "写真" ? L("写真を送っています") : L("動画を送っています"))) : L("取り込み中");
 
   return (
     <div className="rounded-2xl border border-blue-800/60 bg-blue-950/40 p-4">

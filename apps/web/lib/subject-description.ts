@@ -14,10 +14,6 @@ export function subjectDescriptionSoloText(): string {
   return L("私だけが映っています");
 }
 
-export function subjectDescriptionHelp(): string {
-  return L("例：レース「3レーン、青いユニフォーム」／練習「画面の手前、黒いスパイク」");
-}
-
 export function subjectDescriptionPlaceholder(): string {
   return L("例：3レーン、青いユニフォーム");
 }
