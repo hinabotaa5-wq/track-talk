@@ -4,6 +4,9 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "コーチが見つかりませんでした": "Coach not found.",
+  "判定記録の入力が正しくありません": "The judgment record input is invalid.",
+  "このコーチは現在、米国向けの受付をしていません": "This coach is not currently accepting requests from the United States.",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",
