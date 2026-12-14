@@ -128,7 +128,7 @@ func TestAdminOpsMonitoringStopResume(t *testing.T) {
 
 	// チェックリスト不足では再開できない。全項目で再開できる。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/ops/sales-resume", tadmin,
-		map[string]any{"checklist": []string{"cause_resolved"}}); rec.Code != http.StatusBadRequest {
+		map[string]any{"checklist": []string{"cause_resolved"}}); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("resume incomplete = %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodPost, "/v1/admin/ops/sales-resume", tadmin,
