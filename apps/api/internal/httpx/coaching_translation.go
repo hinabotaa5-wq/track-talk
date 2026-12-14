@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/claude"
+	"github.com/hinata/track-talk/apps/api/internal/commerce"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
 )
@@ -548,6 +549,9 @@ func validateCoachingTranslation(dir translationDir, source, translation string)
 
 // translateOne は1つの原文を1回の呼び出しで訳す。訳が空・失敗のときはエラーにはせず、呼び出し側で失敗として扱う。
 func (s *Server) translateOne(ctx context.Context, dir translationDir, source string, heading bool) (string, error) {
+	// A14: 外部翻訳へ渡すのはマスキング後のテキストだけ。原文は送らない。
+	// 失敗時のフォールバック表示もマスキング後テキストになる。
+	source = commerce.ScanHealthText(source).MaskedText
 	raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(dir, textTranslationFormat, source, heading), textTranslationSchema)
 	if err != nil {
 		return "", err
