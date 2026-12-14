@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/taxcalendar"
 	"github.com/jackc/pgx/v5"
 )
@@ -383,16 +384,68 @@ func (s *Server) adminRecordTaxDeposit(w http.ResponseWriter, r *http.Request) {
 
 // taxDeadlineNotificationKey shares A19's key shape for sales-tax
 // filings so the same deadline is never notified twice.
+// salesTaxFilingSourceKey is deterministic and identical to A19's
+// deadline-notification key, so a filing synced from A19 registrations
+// and notified by either check is notified exactly once.
+func salesTaxFilingSourceKey(obligation salestax.FilingObligation) string {
+	return fmt.Sprintf("sales_tax_filing:%s:%s:%s", obligation.State,
+		obligation.PeriodEnd.Format("2006-01-02"),
+		obligation.DueDate.Format("2006-01-02"))
+}
+
 func taxDeadlineNotificationKey(row db.TaxObligation) string {
-	if row.Kind == "sales_tax_filing" {
-		return fmt.Sprintf("sales_tax_filing:%s:%s:%s", row.Jurisdiction,
-			row.DueDate.Format("2006-01-02"), row.DueDate.Format("2006-01-02"))
+	if row.Kind == "sales_tax_filing" &&
+		strings.HasPrefix(row.SourceKey, "sales_tax_filing:") {
+		return row.SourceKey
 	}
 	return "tax_obligation:" + row.SourceKey
 }
 
+// syncSalesTaxFilingObligations materializes A19 registration filing
+// calendar entries as tax obligations (idempotent by source_key).
+// Registrations are operator-entered only; nothing is seeded (B1).
+func (s *Server) syncSalesTaxFilingObligations(w http.ResponseWriter,
+	r *http.Request, adminID uuid.UUID, now time.Time) (int, bool) {
+	_, filings, err := s.salesTaxFilingObligations(r.Context(), now)
+	if err != nil {
+		MapDBError(w, err)
+		return 0, false
+	}
+	synced := 0
+	err = s.tx(r.Context(), func(q *db.Queries) error {
+		for _, filing := range filings {
+			_, err := q.InsertTaxObligation(r.Context(), db.InsertTaxObligationParams{
+				ID: uuid.New(), SourceKey: salesTaxFilingSourceKey(filing),
+				Kind: "sales_tax_filing", Jurisdiction: filing.State,
+				DueDate: filing.DueDate, Route: "state_portal",
+				DepositRequired: false,
+				Note: fmt.Sprintf("period %s to %s kind %s",
+					filing.PeriodStart.Format("2006-01-02"),
+					filing.PeriodEnd.Format("2006-01-02"), filing.Kind),
+				UpdatedBy: &adminID,
+			})
+			if err == nil {
+				synced++
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		MapDBError(w, err)
+		return 0, false
+	}
+	return synced, true
+}
+
 func (s *Server) adminTaxCalendarDeadlineCheck(w http.ResponseWriter, r *http.Request) {
 	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	now := time.Now().UTC()
+	synced, ok := s.syncSalesTaxFilingObligations(w, r, admin.ID, now)
 	if !ok {
 		return
 	}
@@ -401,7 +454,6 @@ func (s *Server) adminTaxCalendarDeadlineCheck(w http.ResponseWriter, r *http.Re
 		MapDBError(w, err)
 		return
 	}
-	now := time.Now().UTC()
 	calendar := taxcalendar.NewCalendar()
 	bySourceKey := map[string]db.TaxObligation{}
 	for _, row := range obligations {
@@ -428,7 +480,7 @@ func (s *Server) adminTaxCalendarDeadlineCheck(w http.ResponseWriter, r *http.Re
 		}
 		return recordAdminActionKey(r.Context(), q, r, admin.ID,
 			"tax_calendar.deadline_check", "tax_calendar", "deadlines", nil,
-			map[string]any{"notices": len(notices)})
+			map[string]any{"notices": len(notices), "synced_filings": synced})
 	})
 	if err != nil {
 		MapDBError(w, err)
@@ -445,5 +497,6 @@ func (s *Server) adminTaxCalendarDeadlineCheck(w http.ResponseWriter, r *http.Re
 	}
 	JSON(w, http.StatusOK, map[string]any{
 		"upcoming": len(upcoming), "notices": len(notices),
+		"synced_filings": synced,
 	})
 }

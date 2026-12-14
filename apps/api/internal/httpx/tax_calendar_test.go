@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/taxcalendar"
 )
 
@@ -20,15 +21,24 @@ func TestValidateTaxObligationEINFaxOnly(t *testing.T) {
 
 func TestTaxDeadlineNotificationKeySharedWithA19(t *testing.T) {
 	due := time.Date(2027, 4, 20, 0, 0, 0, 0, time.UTC)
+	filing := salestax.FilingObligation{
+		State: "PA", PeriodEnd: time.Date(2027, 3, 31, 0, 0, 0, 0, time.UTC),
+		DueDate: due,
+	}
+	sourceKey := salesTaxFilingSourceKey(filing)
+	if sourceKey != "sales_tax_filing:PA:2027-03-31:2027-04-20" {
+		t.Fatalf("source key %q", sourceKey)
+	}
 	row := db.TaxObligation{
-		SourceKey: "sales-tax-filing-PA-2027Q1", Kind: "sales_tax_filing",
+		SourceKey: sourceKey, Kind: "sales_tax_filing",
 		Jurisdiction: "PA", DueDate: due,
 	}
-	if got := taxDeadlineNotificationKey(row); got != "sales_tax_filing:PA:2027-04-20:2027-04-20" {
+	// Identical to A19's notification key: no double notification.
+	if got := taxDeadlineNotificationKey(row); got != sourceKey {
 		t.Fatalf("key %q", got)
 	}
 	row.Kind = "withholding_deposit"
-	if got := taxDeadlineNotificationKey(row); got != "tax_obligation:sales-tax-filing-PA-2027Q1" {
+	if got := taxDeadlineNotificationKey(row); got != "tax_obligation:"+sourceKey {
 		t.Fatalf("key %q", got)
 	}
 }
