@@ -69,3 +69,16 @@ Issue #1692 の実装記録。ドメイン規則は `apps/api/internal/adminops`
 ## migration
 
 なし。既存の `admin_actions` を使うため新規テーブルは作らない。
+
+## A16 配線（2026-12-14）
+
+- migration なし。停止状態は最新の `admin_actions` 停止/再開記録から導出する。
+- API（全て既存 `requireAdmin`、運営者は `adminops.RoleOperator`）:
+  `GET /admin/ops/monitoring`（進行中注文・返金待ち・14日滞留警告・停止状態）、
+  `GET /admin/ops/orders`（検索、機微除去）、`GET /admin/ops/orders/{id}`（詳細）、
+  `GET /admin/ops/orders/export`（CSV 許可リスト列のみ、出力操作を監査記録）、
+  `POST /admin/ops/sales-stop`（理由必須、新規販売のみ停止し履行・返金継続）、
+  `POST /admin/ops/sales-resume`（固定チェックリスト全項目必須）。
+- Web: 管理画面 `/admin/ops`（監視・検索・停止/再開）＋管理トップからリンク。
+- 代行担当の確定・停止受入試験は B7 で行わない。未返信サポート件数の
+  正本テーブルが無いため 0 を渡し、捏造しない。

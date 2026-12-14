@@ -1,0 +1,336 @@
+package httpx
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/hinata/track-talk/apps/api/internal/adminops"
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5"
+)
+
+// A16 (CM-11): adminops 配線。
+//   - 判定は既存 internal/adminops そのまま (権限マトリクス fail-closed、
+//     検索/詳細/出力の機微除去と CSV 許可リスト、Tier1 停止は新規販売のみ
+//     停止し履行・返金継続、再開は運営のみ+固定チェックリスト、
+//     返金14日滞留警告)。
+//   - 認可は既存 requireAdmin。運営者は adminops.RoleOperator として扱う。
+//     代行担当の確定・停止受入試験は B7 で、ここでは行わない。
+//   - 停止状態は新規テーブルを作らず、最新の admin_actions 停止/再開記録
+//     から導出する。操作は admin_actions に記録し、秘密・個人情報を
+//     過剰に残さない (理由とチェックリスト項目名だけ)。
+
+const (
+	opsSalesStopAction   = "ops.sales_stop"
+	opsSalesResumeAction = "ops.sales_resume"
+)
+
+// salesGateFromActions derives the current gate from the latest recorded
+// stop/resume action. No record means sales are open.
+func (s *Server) salesGate(ctx context.Context, q *db.Queries) (adminops.SalesGate, error) {
+	latest, err := q.LatestSalesGateAction(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return adminops.SalesGate{}, nil
+	}
+	if err != nil {
+		return adminops.SalesGate{}, err
+	}
+	if latest.Action != opsSalesStopAction {
+		return adminops.SalesGate{}, nil
+	}
+	gate := adminops.SalesGate{
+		Stopped: true, StoppedBy: latest.ActorID.String(),
+		StopRole: adminops.RoleOperator, StoppedAt: latest.CreatedAt,
+	}
+	var after struct {
+		Reason string `json:"reason"`
+	}
+	if len(latest.AfterState) > 0 {
+		_ = json.Unmarshal(latest.AfterState, &after)
+		gate.Reason = after.Reason
+	}
+	return gate, nil
+}
+
+func salesGateJSON(gate adminops.SalesGate) map[string]any {
+	return map[string]any{
+		"stopped":              gate.Stopped,
+		"stopped_by":           gate.StoppedBy,
+		"reason":               gate.Reason,
+		"stopped_at":           gate.StoppedAt,
+		"can_start_new_sale":   gate.CanStartNewSale(),
+		"can_fulfill_existing": gate.CanFulfillExisting(),
+		"can_refund":           gate.CanRefund(),
+		"resume_checklist":     adminops.ResumeChecklist,
+	}
+}
+
+func (s *Server) adminOpsMonitoring(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	if err := adminops.Authorize(adminops.RoleOperator, adminops.ActionViewMetrics); err != nil {
+		Error(w, http.StatusForbidden, "forbidden", "権限がありません")
+		return
+	}
+	openOrders, err := s.q.CountOpenCommerceOrders(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	pending, err := s.q.ListPendingRefundUnits(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	refunds := make([]adminops.RefundWait, 0, len(pending))
+	for _, row := range pending {
+		refunds = append(refunds, adminops.RefundWait{
+			OrderID: row.OrderID, ApprovedAt: row.ApprovedAt,
+		})
+	}
+	// 未返信サポート件数の正本テーブルが無いため 0 を渡す (捏造しない)。
+	metrics := adminops.Snapshot(time.Now(), int(openOrders), 0, refunds)
+	gate, err := s.salesGate(r.Context(), s.q)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	warnings := make([]map[string]any, 0, len(metrics.Warnings))
+	for _, warning := range metrics.Warnings {
+		warnings = append(warnings, map[string]any{
+			"kind": warning.Kind, "target": warning.Target,
+			"age_days": int(warning.Age.Hours() / 24), "message": warning.Message,
+		})
+	}
+	JSON(w, http.StatusOK, map[string]any{
+		"open_orders":            metrics.OpenOrders,
+		"pending_refunds":        metrics.PendingRefunds,
+		"oldest_refund_wait_days": int(metrics.OldestRefundWait.Hours() / 24),
+		"support_awaiting_reply": metrics.SupportAwaitingReply,
+		"warnings":               warnings,
+		"sales_gate":             salesGateJSON(gate),
+	})
+}
+
+func (s *Server) adminOrderRecords(ctx context.Context) ([]adminops.Record, error) {
+	rows, err := s.q.ListAdminOrderRecords(ctx)
+	if err != nil {
+		return nil, err
+	}
+	records := make([]adminops.Record, 0, len(rows))
+	for _, row := range rows {
+		state := ""
+		if row.DeclaredState != nil {
+			state = *row.DeclaredState
+		}
+		sensitive := map[string]string{"user_id": row.UserID.String()}
+		if row.PaymentID != nil {
+			sensitive["payment_id"] = *row.PaymentID
+		}
+		if row.CheckoutID != nil {
+			sensitive["checkout_id"] = *row.CheckoutID
+		}
+		records = append(records, adminops.Record{
+			ID: row.OrderID, CoachID: row.CoachID.String(),
+			Country: row.DeclaredCountry, State: state, Product: row.Product,
+			Status: row.Status, Currency: row.Currency, Amount: row.ChargedMinor,
+			CreatedAt: row.ContractedAt, Sensitive: sensitive,
+		})
+	}
+	return records, nil
+}
+
+func adminRecordJSON(record adminops.Record) map[string]any {
+	return map[string]any{
+		"id": record.ID, "coach_id": record.CoachID, "country": record.Country,
+		"state": record.State, "product": record.Product, "status": record.Status,
+		"currency": record.Currency, "amount": record.Amount,
+		"created_at": record.CreatedAt,
+	}
+}
+
+func (s *Server) adminOpsSearchOrders(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	records, err := s.adminOrderRecords(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	query := r.URL.Query()
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	offset, _ := strconv.Atoi(query.Get("offset"))
+	found, err := adminops.Search(adminops.RoleOperator, records, adminops.Query{
+		Text: query.Get("q"), Country: query.Get("country"),
+		Status: query.Get("status"), CoachID: query.Get("coach_id"),
+		Limit: limit, Offset: offset,
+	})
+	if err != nil {
+		Error(w, http.StatusForbidden, "forbidden", "権限がありません")
+		return
+	}
+	out := make([]map[string]any, 0, len(found))
+	for _, record := range found {
+		out = append(out, adminRecordJSON(record))
+	}
+	JSON(w, http.StatusOK, map[string]any{"records": out})
+}
+
+func (s *Server) adminOpsOrderDetail(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	records, err := s.adminOrderRecords(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	record, err := adminops.Detail(adminops.RoleOperator, records, r.PathValue("id"))
+	if errors.Is(err, adminops.ErrNotFound) {
+		Error(w, http.StatusNotFound, "not_found", "注文記録が見つかりません")
+		return
+	}
+	if err != nil {
+		Error(w, http.StatusForbidden, "forbidden", "権限がありません")
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"record": adminRecordJSON(record)})
+}
+
+func (s *Server) adminOpsExportOrders(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	records, err := s.adminOrderRecords(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	csv, err := adminops.Export(adminops.RoleOperator, records)
+	if err != nil {
+		Error(w, http.StatusForbidden, "forbidden", "権限がありません")
+		return
+	}
+	// 出力操作自体を監査に残す (中身は残さない)。
+	if err := s.tx(r.Context(), func(q *db.Queries) error {
+		return recordAdminActionKey(r.Context(), q, r, admin.ID, "ops.orders_export",
+			"order_records", "all", nil, map[string]any{"rows": len(records)})
+	}); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="order-records.csv"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(csv))
+}
+
+type salesStopReq struct {
+	Reason string `json:"reason"`
+}
+
+// adminOpsStopSales engages the Tier 1 stop: new sales only.
+// Existing fulfillment and refunds continue (adminops.SalesGate).
+func (s *Server) adminOpsStopSales(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var req salesStopReq
+	if err := DecodeJSON(r, &req); err != nil || strings.TrimSpace(req.Reason) == "" {
+		FieldError(w, map[string]string{"reason": "停止理由を入力してください"})
+		return
+	}
+	var gate adminops.SalesGate
+	err := s.tx(r.Context(), func(q *db.Queries) error {
+		current, err := s.salesGate(r.Context(), q)
+		if err != nil {
+			return err
+		}
+		log := &adminops.AuditLog{}
+		if err := current.Stop(adminops.RoleOperator, admin.ID.String(),
+			strings.TrimSpace(req.Reason), time.Now(), log); err != nil {
+			return err
+		}
+		gate = current
+		if len(log.Entries()) == 0 {
+			return nil // already stopped: keep the original record
+		}
+		return recordAdminActionKey(r.Context(), q, r, admin.ID, opsSalesStopAction,
+			"sales", "sales",
+			map[string]any{"stopped": false},
+			map[string]any{"stopped": true, "reason": gate.Reason})
+	})
+	if errors.Is(err, adminops.ErrForbidden) {
+		Error(w, http.StatusForbidden, "forbidden", "権限がありません")
+		return
+	}
+	if errors.Is(err, adminops.ErrReasonRequired) {
+		FieldError(w, map[string]string{"reason": "停止理由を入力してください"})
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"sales_gate": salesGateJSON(gate)})
+}
+
+type salesResumeReq struct {
+	Checklist []string `json:"checklist"`
+}
+
+// adminOpsResumeSales is the ON operation: operator only, full checklist.
+func (s *Server) adminOpsResumeSales(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var req salesResumeReq
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	var gate adminops.SalesGate
+	err := s.tx(r.Context(), func(q *db.Queries) error {
+		current, err := s.salesGate(r.Context(), q)
+		if err != nil {
+			return err
+		}
+		log := &adminops.AuditLog{}
+		if err := current.Resume(adminops.RoleOperator, admin.ID.String(),
+			req.Checklist, time.Now(), log); err != nil {
+			return err
+		}
+		gate = current
+		return recordAdminActionKey(r.Context(), q, r, admin.ID, opsSalesResumeAction,
+			"sales", "sales",
+			map[string]any{"stopped": true},
+			map[string]any{"stopped": false, "checklist": adminops.ResumeChecklist})
+	})
+	if errors.Is(err, adminops.ErrNotStopped) {
+		Error(w, http.StatusConflict, "not_stopped", "販売は停止していません")
+		return
+	}
+	if errors.Is(err, adminops.ErrChecklist) {
+		FieldError(w, map[string]string{"checklist": "再開チェックリストを全て確認してください"})
+		return
+	}
+	if errors.Is(err, adminops.ErrForbidden) {
+		Error(w, http.StatusForbidden, "forbidden", "権限がありません")
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"sales_gate": salesGateJSON(gate)})
+}
