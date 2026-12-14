@@ -77,6 +77,9 @@ function AuthCaptcha({ onToken, resetKey }: { onToken: (token: string) => void; 
         if (!active || !ref.current || widgetId.current) return;
         widgetId.current = turnstile.render(ref.current, {
           sitekey: captchaSiteKey,
+          // 固定幅（300px）だと狭い画面・狭いフォームで「Verify you are human」が切れる。
+          // flexible でコンテナ幅に追随させる（下のラッパー側の幅指定と対）。
+          size: "flexible",
           language: detectBrowserLocale() === "en" ? "en" : "ja",
           theme: "dark",
           callback: (token: string) => tokenRef.current(token),
@@ -99,8 +102,9 @@ function AuthCaptcha({ onToken, resetKey }: { onToken: (token: string) => void; 
   }, [resetKey]);
 
   return (
-    <div className="space-y-1">
-      <div ref={ref} className="min-h-[65px]" />
+    <div className="w-full min-w-0 space-y-1">
+      {/* flexible ウィジェットがコンテナ幅に収まるよう、幅の上限と iframe の追随を明示する。 */}
+      <div ref={ref} className="min-h-[65px] w-full max-w-full [&>iframe]:block [&>iframe]:w-full [&>iframe]:max-w-full" />
       {failed ? <p className="text-sm text-red-400">{L("確認の読み込みに失敗しました。ページを読み直してください。")}</p> : null}
     </div>
   );
