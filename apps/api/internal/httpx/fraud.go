@@ -151,9 +151,16 @@ func parseFraudDispute(ev stripe.Event) (fraudDisputeEvent, bool) {
 	if err := json.Unmarshal(ev.Data.Object, &d); err != nil || d.ID == "" || d.PaymentIntent == "" {
 		return fraudDisputeEvent{}, false
 	}
+	status := d.Status
+	if status == "" {
+		// Stripe always sends a status; record a missing one as unknown
+		// rather than failing the webhook (existing JP dispute handling
+		// must not break on a partial payload).
+		status = "unknown"
+	}
 	out := fraudDisputeEvent{
 		ID: d.ID, Amount: d.Amount, Currency: strings.ToUpper(d.Currency),
-		Status: d.Status, Reason: d.Reason, PaymentIntent: d.PaymentIntent,
+		Status: status, Reason: d.Reason, PaymentIntent: d.PaymentIntent,
 		OrderID: d.Metadata["order_id"],
 	}
 	if d.Created > 0 {
