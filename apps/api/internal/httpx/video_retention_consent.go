@@ -92,13 +92,13 @@ func (s *Server) refuseRetentionDocuments(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	accepted, err := hasDocumentConsents(r.Context(), s.q, p.ID)
+	accepted, err := hasInitialDocumentConsents(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
 	if accepted {
-		Error(w, http.StatusConflict, "conflict", "すでにこの版に同意しています")
+		Error(w, http.StatusConflict, "conflict", "すでに同意しています")
 		return
 	}
 	_, err = s.pool.Exec(r.Context(), `
@@ -137,7 +137,7 @@ WHERE user_id = $1 AND version = $2)`, identity.UserID, termsDocumentVersion).Sc
 			return
 		}
 		if refused {
-			Error(w, http.StatusForbidden, "documents_consent_required", "動画の保持管理と退会を利用できます。ほかの機能には最新の規約とプライバシーポリシーへの同意が必要です")
+			Error(w, http.StatusForbidden, "documents_consent_required", "動画の保持管理と退会を利用できます。ほかの機能には規約とプライバシーポリシーへの同意が必要です")
 			return
 		}
 		next.ServeHTTP(w, r)

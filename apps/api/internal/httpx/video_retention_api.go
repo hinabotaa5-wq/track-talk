@@ -29,7 +29,7 @@ func (s *Server) retentionIdentity(w http.ResponseWriter, r *http.Request) (db.P
 }
 
 func (s *Server) retentionDocumentConsent(r *http.Request, p db.Profile) (bool, error) {
-	docs, err := hasDocumentConsents(r.Context(), s.q, p.ID)
+	docs, err := hasInitialDocumentConsents(r.Context(), s.q, p.ID)
 	if err != nil || !docs {
 		return false, err
 	}
@@ -163,7 +163,7 @@ func (s *Server) selectVideoRetention(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !accepted {
-		Error(w, http.StatusForbidden, "documents_consent_required", "保持を延ばすには、最新の規約とプライバシーポリシーへの同意が必要です")
+		Error(w, http.StatusForbidden, "documents_consent_required", "保持を延ばすには、規約とプライバシーポリシーへの同意が必要です")
 		return
 	}
 	ctx := r.Context()

@@ -228,12 +228,14 @@ func TestPurchaseEligibilityConsultationEntrances(t *testing.T) {
 	}
 }
 
-func TestUpdatedPolicyConsentBlocksNewPurchasesButAllowsWithdrawal(t *testing.T) {
+func TestOldDocumentConsentDoesNotBlockPurchaseButOverseasRenewalStillGates(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, stripe := setupStripe(t)
 	admin := adminToken(t, h)
 	_, _ = onDutyCoach(t, h, admin)
 	id, tok := demoRequester(t, h, admin)
+	// #1864: 文書の版が古くても初回同意済みならゲートは出ない。
+	// 国外提供同意（特定同意）は範囲外で、版が古ければ従来どおり止まる。
 	execSQLArgs(t, `UPDATE privacy_consents SET version='overseas-2026-12-10' WHERE user_id=$1 AND kind='overseas'`, id)
 	execSQLArgs(t, `UPDATE document_consents SET version='privacy-2026-12-13' WHERE user_id=$1 AND document='privacy'`, id)
 
@@ -243,8 +245,8 @@ func TestUpdatedPolicyConsentBlocksNewPurchasesButAllowsWithdrawal(t *testing.T)
 		Documents *bool `json:"documents_consent"`
 	}
 	if err := json.Unmarshal(me.Body.Bytes(), &profile); err != nil || me.Code != http.StatusOK ||
-		profile.Overseas == nil || *profile.Overseas || profile.Documents == nil || *profile.Documents {
-		t.Fatalf("old consents must trigger the gate: %d %s", me.Code, me.Body.String())
+		profile.Overseas == nil || *profile.Overseas || profile.Documents == nil || !*profile.Documents {
+		t.Fatalf("old document consent must pass, old overseas consent must gate: %d %s", me.Code, me.Body.String())
 	}
 
 	for _, plan := range []string{"standard", "premium"} {
@@ -254,12 +256,17 @@ func TestUpdatedPolicyConsentBlocksNewPurchasesButAllowsWithdrawal(t *testing.T)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", tok, map[string]string{"version": "overseas-2026-12-14"}); rec.Code != http.StatusNoContent {
 		t.Fatalf("renew overseas consent only: %d %s", rec.Code, rec.Body.String())
 	}
-	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, map[string]any{"plan": "standard", "method": "card"})
-	expectPurchaseReject(t, rec.Code, rec.Body.String(), "policy_consent_required")
-	if orders := countReviewRequests(t, id); orders != 0 || sessionCount(stripe) != 0 {
-		t.Fatalf("unconsented orders: %d, checkout sessions: %d", orders, sessionCount(stripe))
+	// 国外提供同意を更新すれば、文書が旧版のままでも購入できる。
+	body := reviewBodyFor(t, h, tok)
+	body["method"] = "card"
+	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("purchase with old document consent: %d %s", rec.Code, rec.Body.String())
+	}
+	if orders := countReviewRequests(t, id); orders != 1 || sessionCount(stripe) != 1 {
+		t.Fatalf("orders: %d, checkout sessions: %d", orders, sessionCount(stripe))
 	}
 	if rec := doJSON(t, h, http.MethodDelete, "/v1/me", tok, map[string]string{"confirm": "退会する"}); rec.Code != http.StatusOK {
-		t.Fatalf("withdraw without renewed consent: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("withdraw: %d %s", rec.Code, rec.Body.String())
 	}
 }

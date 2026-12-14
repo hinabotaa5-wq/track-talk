@@ -1,10 +1,12 @@
 import { usLegalVersions } from "./us-legal";
 
 // Keep these in sync with document_consent.go; bump the changed document on revision.
+// Revisions are notified by announcement and continued use counts as consent
+// (#1864); only users with no initial consent record see the consent screen.
 export const documentConsentVersions = {
-  terms: "terms-2026-12-15",
+  terms: "terms-2026-12-15b",
   guidelines: "guidelines-2026-12-14",
-  privacy: "privacy-2026-12-14c",
+  privacy: "privacy-2026-12-15",
 } as const;
 
 export type DocumentConsentVersions = Record<keyof typeof documentConsentVersions, string>;

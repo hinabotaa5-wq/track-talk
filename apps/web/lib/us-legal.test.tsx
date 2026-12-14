@@ -144,3 +144,16 @@ it("条番号に9Aがなく、文章保持の段落は保持の条（第10条）
   expect(termsText).toContain("How your videos are stored and delivered:");
   expect(termsText).toContain("kept available for disclosure under applicable law");
 });
+
+it("変更時の同意は通知＋継続利用方式で、再同意を求める文面が残っていない（#1864）", () => {
+  const terms = JSON.stringify(usTermsSections);
+  const privacy = JSON.stringify(usPrivacySections);
+  expect(terms).toContain("through an announcement in the service");
+  expect(terms).toContain("deemed to have agreed to the revised terms");
+  expect(privacy).toContain("8. Changes to this policy");
+  expect(privacy).toContain("deemed to have agreed to the revised policy");
+  for (const text of [terms, privacy]) {
+    expect(text).not.toContain("ask for your consent again");
+    expect(text).not.toContain("consent screen will be shown");
+  }
+});

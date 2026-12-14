@@ -32,23 +32,25 @@ function ConsentForm() {
   const [usHealthChecked, setUsHealthChecked] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usChecked && usHealthChecked);
   const [error, setError] = useState("");
-  const [textDeadline, setTextDeadline] = useState<string | null>(null);
+  // undefined は取得中。文章保持の延長の期限がある人は、初回同意済みでも
+  // この画面を任意で開いて同意を記録できる（#1864）。
+  const [textDeadline, setTextDeadline] = useState<string | null | undefined>(undefined);
   const { pending, acquire, release } = useActionLock();
 
   useEffect(() => {
     if (loading) return;
     if (!session) router.replace(loginPathFrom(window.location));
-    else if (profile?.overseas_consent && profile?.documents_consent) router.replace(next);
-  }, [loading, session, profile, next, router]);
+    else if (profile?.overseas_consent && profile?.documents_consent && textDeadline === null) router.replace(next);
+  }, [loading, session, profile, next, router, textDeadline]);
 
   useEffect(() => {
-    if (!token || profile?.documents_consent !== false) return;
+    if (!token) return;
     let cancelled = false;
     apiFetch<{ deadline: string | null }>("/v1/me/consents/text-retention", { token })
       .then(({ deadline }) => { if (!cancelled) setTextDeadline(deadline); })
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setTextDeadline(null); });
     return () => { cancelled = true; };
-  }, [profile?.documents_consent, token]);
+  }, [token]);
 
   async function onConsent() {
     if (!checked || !usConsentReady || !acquire()) return;
@@ -107,7 +109,7 @@ function ConsentForm() {
       ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" className="w-full" disabled={!checked || !usConsentReady || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
-      <p className="text-sm text-slate-300">{L("改定後の内容に同意しない場合、閲覧や新規購入を含む本サービスの利用はできず、同意画面が表示されます。退会の手続き、お問い合わせ、保管している動画の確認・ダウンロード・削除は、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
+      <p className="text-sm text-slate-300">{L("同意しない場合、本サービスを利用できません。退会の手続き、お問い合わせ、保管している動画の確認・ダウンロード・削除は、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
       <p className="text-sm text-slate-300">{L("動画の期限の確認、ダウンロード、削除は、動画の保持管理から利用できます。")}{" "}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
       {textDeadline ? <p className="text-sm text-slate-300">{L("契約・相談の文章の再同意期限は {date}（日本時間）です。", { date: formatDateTime(textDeadline) })}</p> : null}
       {profile?.overseas_consent && !profile.documents_consent ? (

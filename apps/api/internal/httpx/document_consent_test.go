@@ -17,7 +17,7 @@ import (
 )
 
 func documentVersions() map[string]string {
-	return map[string]string{"terms": "terms-2026-12-15", "guidelines": "guidelines-2026-12-14", "privacy": "privacy-2026-12-14c"}
+	return map[string]string{"terms": "terms-2026-12-15b", "guidelines": "guidelines-2026-12-14", "privacy": "privacy-2026-12-15"}
 }
 
 func TestDocumentConsentHistoryAndGate(t *testing.T) {
@@ -67,7 +67,8 @@ func TestDocumentConsentHistoryAndGate(t *testing.T) {
 	execSQLArgs(t, `DELETE FROM document_consents WHERE user_id=$1 AND document='privacy'`, id)
 	check(false)
 	execSQLArgs(t, `INSERT INTO document_consents(user_id,document,version) VALUES($1,'privacy','privacy-2026-11-27')`, id)
-	check(false)
+	// #1864: 旧版でも3文書そろえば初回同意済みとして通る（通知＋継続利用方式）。
+	check(true)
 	// Historical versions stay present when a new version is accepted.
 	if rec := doJSON(t, h, "POST", "/v1/me/consents/documents", tok, map[string]any{"versions": documentVersions()}); rec.Code != 204 {
 		t.Fatal(rec.Code)
@@ -79,9 +80,9 @@ func TestDocumentConsentHistoryAndGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	has, err := db.New(conn).HasDocumentConsents(ctx, db.HasDocumentConsentsParams{UserID: id, TermsVersion: "terms-next", GuidelinesVersion: documentVersions()["guidelines"], PrivacyVersion: documentVersions()["privacy"]})
-	if err != nil || has {
-		t.Fatalf("revised version should require consent: %v %v", has, err)
+	has, err := db.New(conn).HasAnyDocumentConsents(ctx, id)
+	if err != nil || !has {
+		t.Fatalf("initial consent should satisfy the gate after a revision: %v %v", has, err)
 	}
 }
 

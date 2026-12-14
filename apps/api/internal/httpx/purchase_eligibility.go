@@ -26,7 +26,6 @@ var purchaseEligibilityMessages = map[string]string{
 	"us_territory_not_supported":     "申告された居住地からはお申し込みいただけません",
 	"age_assessment_required":        "お申し込みの前に、年齢確認を完了してください",
 	"residence_reassessment_pending": "居住地の変更手続きが完了するまで、お申し込みいただけません",
-	"document_consent_required":      "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください",
 	"us_consent_required":            "お申し込みの前に、米国向けの利用規約・プライバシーポリシーと消費者健康データプライバシーポリシーへの同意が必要です",
 	"sales_tax_state_suspended":      "申告された州では、現在お申し込みを受け付けていません",
 	"sales_tax_state_undetermined":   "申告された州では、現在お申し込みを受け付けていません",
@@ -47,21 +46,11 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 		return err
 	}
 	if decision.Allowed {
-		needsReconsent, err := q.NeedsTextRetentionReconsent(ctx, userID)
-		if err != nil {
-			return err
-		}
-		if needsReconsent {
-			consented, err := hasDocumentConsents(ctx, q, userID)
-			if err != nil {
-				return err
-			}
-			if !consented {
-				return &ticketRuleError{code: "document_consent_required", message: purchaseEligibilityMessages["document_consent_required"]}
-			}
-		}
-		// 米国居住者は現行版の US 規約・プライバシー・CHDPP への同意が
+		// 文章保持の再同意（#1765）未了でも購入は止めない（#1864）。
+		// 保持延長の同意は同意画面を任意で開いて記録できる。
+		// 米国居住者は US 規約・プライバシー・CHDPP への初回同意が
 		// 記録済みでなければ新規購入できない（US配線 A03。サーバ側担保）。
+		// 規約変更は通知＋継続利用で同意とみなすため、版が古くても止めない。
 		// 日本居住・未申告の既存フローは変えない。
 		country, state, err := residenceCountryState(ctx, q, userID)
 		if err != nil {
@@ -71,7 +60,7 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 			if block := stateSaleBlockFor(state); block != nil {
 				return block
 			}
-			consented, err := hasCurrentUSConsents(ctx, q, userID)
+			consented, err := hasInitialUSConsents(ctx, q, userID)
 			if err != nil {
 				return err
 			}
@@ -88,8 +77,10 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 	return &ticketRuleError{code: decision.Reason, message: message}
 }
 
-// Standard and Premium need current consent to make a new purchase, including when
-// reopening checkout for an unpaid request. Fulfillment uses the terms at purchase.
+// Standard and Premium need initial consent to make a new purchase, including when
+// reopening checkout for an unpaid request. Term revisions are notified by
+// announcement and continued use counts as consent (#1864), so an older
+// consented version does not block purchase. Fulfillment uses the terms at purchase.
 func (s *Server) requireReviewPurchaseEligible(ctx context.Context, userID uuid.UUID) error {
 	return s.requireReviewPurchaseEligibleQ(ctx, s.q, userID)
 }
@@ -103,7 +94,7 @@ func (s *Server) requireReviewPurchaseEligibleQ(ctx context.Context, q *db.Queri
 		return err
 	}
 	if overseas {
-		documents, err := hasDocumentConsents(ctx, q, userID)
+		documents, err := hasInitialDocumentConsents(ctx, q, userID)
 		if err != nil {
 			return err
 		}
@@ -111,7 +102,7 @@ func (s *Server) requireReviewPurchaseEligibleQ(ctx context.Context, q *db.Queri
 			return nil
 		}
 	}
-	return &ticketRuleError{code: "policy_consent_required", message: "お申し込みの前に、最新のプライバシーポリシーと国外への個人情報の提供についての説明をご確認のうえ、同意してください"}
+	return &ticketRuleError{code: "policy_consent_required", message: "お申し込みの前に、プライバシーポリシーと国外への個人情報の提供についての説明をご確認のうえ、同意してください"}
 }
 
 // cardCountryBlocked は、日本申告と既存の未申告の支払いに従来の日本発行条件を適用する。

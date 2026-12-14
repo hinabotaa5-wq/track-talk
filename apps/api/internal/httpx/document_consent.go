@@ -9,7 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Update both API and Web versions whenever a document is revised, to require fresh consent.
+// Update both API and Web versions whenever a document is revised. Since #1864,
+// revisions are notified by announcement and continued use counts as consent;
+// a version bump alone never sends existing users back to the consent screen.
+// Only users with no initial consent record see that screen.
 // terms-2026-11-25b: 本体 #1031（チケット販売終了・紹介特典クーポン）。同日の terms-2026-11-25 が公開済みのため、枝番で改める。
 // terms-2026-11-26・privacy-2026-11-26: 本体 #1045（生まれた年の取得、購入前チェックを未成年だけに表示）。
 // terms-2026-11-26b: 本体 #1058（価格申請制に合わせ、料金・報酬の一律価格の文言を改める）。同日の terms-2026-11-26 と区別するため枝番にする。
@@ -41,11 +44,12 @@ import (
 // 2026-12-14: 本体 #1763（動画の保持管理と、削除・ダウンロードの開示）。
 // terms-2026-12-14b・privacy-2026-12-14b・guidelines-2026-12-14: 本番点検の是正（#1796〜#1814。無料コミュニティ未提供の明記、最低年齢、同意文言、プレミアム・パイロット・特集前提、メール事業者・検疫開示）。
 // privacy-2026-12-14c: 本体 #1829（海外コーチ同意ボックスの短縮と項目列挙の是正、翻訳委託の同意を登録時同意へ移し第7条末尾の一覧に翻訳用途を追加、第8条の項目列挙から体のコンディションを削除）。同日の privacy-2026-12-14b と区別するため枝番にする。
-// terms-2026-12-15: #1841（運営者判断の反映。掲載条件・特集順の実態明記、プレミアム合計6本、直接取引禁止は期間の定めなく日英一致、コーチの48時間義務明記）。実質変更のため版上げ・再同意。
+// terms-2026-12-15: #1841（運営者判断の反映。掲載条件・特集順の実態明記、プレミアム合計6本、直接取引禁止は期間の定めなく日英一致、コーチの48時間義務明記）。
+// terms-2026-12-15b・privacy-2026-12-15: #1864（規約変更時の同意を日米統一で通知＋継続利用方式に変更。第17条・プライバシー第7条／第13条）。同日の terms-2026-12-15 と区別するため枝番にする。
 const (
-	termsDocumentVersion      = "terms-2026-12-15"
+	termsDocumentVersion      = "terms-2026-12-15b"
 	guidelinesDocumentVersion = "guidelines-2026-12-14"
-	privacyDocumentVersion    = "privacy-2026-12-14c"
+	privacyDocumentVersion    = "privacy-2026-12-15"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )
@@ -54,10 +58,11 @@ func currentDocumentVersions() map[string]string {
 	return map[string]string{"terms": termsDocumentVersion, "guidelines": guidelinesDocumentVersion, "privacy": privacyDocumentVersion}
 }
 
-func hasDocumentConsents(ctx context.Context, q *db.Queries, userID uuid.UUID) (bool, error) {
-	return q.HasDocumentConsents(ctx, db.HasDocumentConsentsParams{
-		UserID: userID, TermsVersion: termsDocumentVersion, GuidelinesVersion: guidelinesDocumentVersion, PrivacyVersion: privacyDocumentVersion,
-	})
+// hasInitialDocumentConsents は初回同意（3文書いずれかの版）の記録があるかを返す。
+// 規約変更は通知＋継続利用で同意とみなすため（#1864）、版上げだけでは
+// 同意画面へ送らず、購入も止めない。
+func hasInitialDocumentConsents(ctx context.Context, q *db.Queries, userID uuid.UUID) (bool, error) {
+	return q.HasAnyDocumentConsents(ctx, userID)
 }
 
 func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {

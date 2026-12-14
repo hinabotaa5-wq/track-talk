@@ -5,8 +5,8 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-15",
-  privacy: "us-privacy-2026-12-15",
+  terms: "us-terms-2026-12-15b",
+  privacy: "us-privacy-2026-12-15b",
   consumerHealthData: "chdpp-2026-12-13b",
   coachAddendum: "coach-addendum-2026-12-15",
 } as const;
@@ -131,7 +131,7 @@ export const usTermsSections: LegalSection[] = [
     body: [
       retentionDisclosure.terms.en[0],
       retentionDisclosure.privacy.en[2],
-      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. If you do not agree to updated terms, you cannot continue using the service, including browsing and new purchases, and the consent screen will be shown. Account closure, contacting us, and checking, downloading, or deleting stored videos remain available without agreeing. Existing text subject to earlier terms follows the original retention schedule.",
+      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. Existing text subject to earlier terms follows the original retention schedule.",
     ],
   },
   {
@@ -153,7 +153,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "13. Changes and contact",
     body: [
-      "When these terms change in a way that matters, the version changes and we ask for your consent again before your next purchase. The version and language of the terms you consented to are recorded in our consent log.",
+      "When these terms change, we notify you of the changes and the date they take effect through an announcement in the service, and the version changes. If you continue using the service after that notice, you are deemed to have agreed to the revised terms. If you do not agree, stop using the service and close your account. The version and language of the terms you first consented to are recorded in our consent log.",
       `Operator: Hinata Nakakubo (sole proprietor, Japan). Postal address: ${promotionalPostalAddress}. Contact: ${supportEmailAddress}.`,
     ],
   },
@@ -213,6 +213,12 @@ export const usPrivacySections: LegalSection[] = [
       "The Operator is in Japan, so your information is processed in Japan and by the providers above in their locations. If we suspect a breach affecting you, we will assess stopping new sales and notify as the applicable law requires.",
       "Videos are stored in the United States and delivered to other countries through a content delivery network (CDN). Cloudinary sets the retention periods for access logs and similar records. After deletion is initiated, it may take up to about 60 days for Cloudinary's disaster-recovery copies and TrackTalk's backups to be removed.",
       "TrackTalk manages access to videos by limiting who can see them in the app and by carrying out deletions. Signed playback links for private videos do not expire. Someone who obtains a link may be able to play the video, so TrackTalk limits who can see private videos and their links in the app.",
+    ],
+  },
+  {
+    title: "8. Changes to this policy",
+    body: [
+      "When this policy changes, we notify you of the changes and the date they take effect through an announcement in the service, and the version changes. If you continue using the service after that notice, you are deemed to have agreed to the revised policy. If you do not agree, stop using the service and close your account.",
     ],
   },
 ];

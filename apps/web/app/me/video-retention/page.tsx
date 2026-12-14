@@ -52,7 +52,7 @@ export default function VideoRetentionPage() {
     </ul>
     {selected ? <VideoRetentionPanel key={selected.id} kind={selected.kind} id={selected.id} token={token} /> : null}
     <div className="flex gap-4 text-sm text-blue-300">
-      {!profile?.documents_consent || !profile?.overseas_consent ? <Link href="/consent?next=%2Fme%2Fvideo-retention" className="underline">{L("最新の規約を確認する")}</Link> : null}
+      {!profile?.documents_consent || !profile?.overseas_consent ? <Link href="/consent?next=%2Fme%2Fvideo-retention" className="underline">{L("規約を確認する")}</Link> : null}
       <Link href="/me/delete" className="underline">{L("退会の手続き")}</Link>
     </div>
   </main>;

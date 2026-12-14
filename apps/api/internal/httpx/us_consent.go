@@ -14,10 +14,11 @@ import (
 // 版とチェック有無だけを検証し、汎用同意ログ（consent_logs）に
 // 区別・版・言語・（購入時は）注文IDを記録する。
 // 文面を変えたら版を上げ、Web 側の usLegalVersions も合わせる。
-// us-terms-2026-12-15・us-privacy-2026-12-15: #1841（確認質問への7日以内の回答、掲載条件・特集順の実態明記、直接取引禁止は期間の定めなく日英一致、コーチ閲覧項目にPB・目標・風速・注力点・どの選手かを追加）。実質変更のため版上げ・再同意。CHDPPは変更なし。
+// us-terms-2026-12-15・us-privacy-2026-12-15: #1841（確認質問への7日以内の回答、掲載条件・特集順の実態明記、直接取引禁止は期間の定めなく日英一致、コーチ閲覧項目にPB・目標・風速・注力点・どの選手かを追加）。CHDPPは変更なし。
+// us-terms-2026-12-15b・us-privacy-2026-12-15b: #1864（変更時の同意を通知＋継続利用方式に統一。US規約§10・§13、USプライバシーに変更条項追加）。同日の版と区別するため枝番にする。CHDPPは変更なし。
 const (
-	usTermsVersion   = "us-terms-2026-12-15"
-	usPrivacyVersion = "us-privacy-2026-12-15"
+	usTermsVersion   = "us-terms-2026-12-15b"
+	usPrivacyVersion = "us-privacy-2026-12-15b"
 	usCHDPPVersion   = "chdpp-2026-12-13b"
 )
 
@@ -71,18 +72,15 @@ func recordUSConsents(ctx context.Context, q *db.Queries, userID uuid.UUID, lang
 	return nil
 }
 
-// hasCurrentUSConsents は現行版の US 同意が3件とも記録済みかを返す。
-func hasCurrentUSConsents(ctx context.Context, q *db.Queries, userID uuid.UUID) (bool, error) {
+// hasInitialUSConsents は US 同意3件すべての初回同意が記録済みかを返す。
+// 規約変更は通知＋継続利用で同意とみなすため（#1864）、版が古くてもよい。
+func hasInitialUSConsents(ctx context.Context, q *db.Queries, userID uuid.UUID) (bool, error) {
 	for _, doc := range usConsentDocuments {
-		latest, err := q.LatestConsentLog(ctx, db.LatestConsentLogParams{UserID: userID, Kind: doc.kind})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
-		if err != nil {
+		if _, err := q.LatestConsentLog(ctx, db.LatestConsentLogParams{UserID: userID, Kind: doc.kind}); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return false, nil
+			}
 			return false, err
-		}
-		if latest.Version != doc.version {
-			return false, nil
 		}
 	}
 	return true, nil

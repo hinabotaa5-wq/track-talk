@@ -6,7 +6,7 @@ import { LegalDisclosureText } from "@/components/legal-disclosure-text";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { EnglishLegalSummary, JapaneseOfficialNote } from "@/components/japanese-official-note";
 
-const privacyUpdated = "2026年12月14日";
+const privacyUpdated = "2026年12月15日";
 
 export function PrivacyPolicy({ titleId }: { titleId?: string }) {
   return (
@@ -193,7 +193,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           国外にある第三者への個人情報の提供に同意しない場合で、対応中のスタンダードの依頼や進行中の指導契約など、第10条に定める事情により退会手続きを完了できないときは、<Link href="/contact" className="text-blue-300 underline">運営のメール窓口</Link>、またはログイン後のマイページ「お問い合わせ」からご連絡ください。運営者が個別に対応します。
         </p>
         <OverseasConsentNotice />
-        <p><LegalDisclosureText>改定後の内容に同意しない場合、閲覧や新規購入を含む本サービスの利用はできず、同意画面が表示されます。退会の手続き、お問い合わせ、保管している動画の確認・ダウンロード・削除は、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。</LegalDisclosureText></p>
+        <p><LegalDisclosureText>このポリシーを改定するときは、変更内容と適用日をサービス上のお知らせで通知します。通知後に本サービスの利用を継続した場合は、改定後の内容に同意したものとみなします。同意できない場合は、利用を中止し、退会の手続きを行ってください。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。</LegalDisclosureText></p>
       </Article>
 
       <Article n={8} title="第三者への提供">
@@ -262,7 +262,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
 
       <Article n={13} title="改定">
         <p>
-          このポリシーは、法令や機能の変更に合わせて改定します。改定後の内容は本ページに掲載し、最終更新日を改めます。
+          このポリシーは、法令や機能の変更に合わせて改定します。改定するときは、変更内容と適用日をサービス上のお知らせで通知し、改定後の内容を本ページに掲載して最終更新日を改めます。通知後に本サービスの利用を継続した場合は、改定後の内容に同意したものとみなします。同意できない場合は、利用を中止し、退会の手続きを行ってください。
         </p>
       </Article>
 
