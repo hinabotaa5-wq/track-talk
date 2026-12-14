@@ -52,8 +52,20 @@ function hrefFor(item: AppNotification) {
   return `/posts/${item.post_id}`;
 }
 
+// 通知本文・表題に生の内部ID（UUID等）が混ざっても画面に出さない（本体 #1842）。
+// 生成側の文面は変えず、表示側でだけ取り除く。
+export function sanitizeNotificationText(text: string): string {
+  return text
+    .replace(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, "")
+    .replace(/\b[0-9a-fA-F]{32,64}\b/g, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([、。,.!?])/g, "$1")
+    .trim();
+}
+
 function labelFor(item: AppNotification, locale: Locale) {
-  if (item.title) return item.title;
+  if (item.title) return sanitizeNotificationText(item.title);
   const key = labelKeys[item.kind];
   return key ? t(locale, key) : t(locale, "notify.title");
 }
@@ -240,9 +252,9 @@ export function NotificationBell() {
                     <p className={`text-sm ${item.read ? "font-normal text-slate-300" : "font-bold text-white"}`}>
                       <span className={`mr-2 inline-block rounded-full px-2 py-0.5 text-xs ${item.read ? "bg-white/10 text-slate-400" : "bg-sky-300 text-slate-950"}`}>{item.read ? t(locale, "notify.read") : t(locale, "notify.unreadLabel")}</span>
                       {labelFor(item, locale)}
-                      {item.post_title ? `: ${item.post_title}` : ""}
+                      {item.post_title && sanitizeNotificationText(item.post_title) ? `: ${sanitizeNotificationText(item.post_title)}` : ""}
                     </p>
-                    {item.body ? <p className="mt-1 text-xs text-slate-300">{item.body}</p> : null}
+                    {item.body && sanitizeNotificationText(item.body) ? <p className="mt-1 text-xs text-slate-300">{sanitizeNotificationText(item.body)}</p> : null}
                     <p className="mt-1 text-xs text-slate-200">{formatRelativeTime(item.created_at)}</p>
                   </Link>
                 </li>

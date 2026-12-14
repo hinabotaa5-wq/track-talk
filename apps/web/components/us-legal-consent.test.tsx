@@ -50,3 +50,18 @@ it("確認画面の対象・カード文言は居住国で出し分ける", () =
   const usNoCash = renderToStaticMarkup(<EligibilityCardNotice country="US" cashPayment={false} />);
   expect(usNoCash).not.toContain("米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。");
 });
+
+it("健康データ同意は showHealthConsent=false で出さない（#1837）", () => {
+  const html = renderToStaticMarkup(
+    <UsLegalConsentCheckboxes
+      termsPrivacyChecked={false}
+      healthChecked={false}
+      onTermsPrivacyChange={() => {}}
+      onHealthChange={() => {}}
+      showHealthConsent={false}
+    />,
+  );
+  expect(html.match(/type="checkbox"/g)).toHaveLength(1);
+  expect(html).toContain('href="/legal/us-terms"');
+  expect(html).not.toContain('href="/legal/consumer-health-data-privacy"');
+});

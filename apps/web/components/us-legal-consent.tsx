@@ -14,12 +14,16 @@ export function UsLegalConsentCheckboxes({
   onTermsPrivacyChange,
   onHealthChange,
   disabled,
+  showHealthConsent = true,
 }: {
   termsPrivacyChecked: boolean;
   healthChecked: boolean;
   onTermsPrivacyChange: (checked: boolean) => void;
   onHealthChange: (checked: boolean) => void;
   disabled?: boolean;
+  // 健康データ同意は WA/NV 居住者向け。登録画面では州で出し分ける（#1837）。
+  // 既定は従来どおり表示し、同意画面・申込画面の挙動は変えない。
+  showHealthConsent?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -38,6 +42,7 @@ export function UsLegalConsentCheckboxes({
           {L("に同意する")}
         </span>
       </label>
+      {showHealthConsent ? (
       <label className="flex cursor-pointer items-start gap-2 text-sm">
         <input
           type="checkbox"
@@ -51,6 +56,7 @@ export function UsLegalConsentCheckboxes({
           {L("に同意する")}
         </span>
       </label>
+      ) : null}
     </div>
   );
 }

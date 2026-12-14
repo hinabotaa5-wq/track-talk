@@ -134,6 +134,7 @@ export function PlayerDashboard() {
           ))}
         </nav>
       </div>
+      <p className="text-xs leading-relaxed text-slate-300">{L("プレミアムは、プレミアム価格を設定しているコーチがいる場合にのみ申し込めます。設定しているコーチがいない間は申し込めません。")}</p>
     </div>
   );
 }
