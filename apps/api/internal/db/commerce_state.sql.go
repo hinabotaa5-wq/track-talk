@@ -689,6 +689,55 @@ func (q *Queries) ListCommercePauseEvents(ctx context.Context, orderID string) (
 	return items, nil
 }
 
+const listCommerceRefundAwaitingUnits = `-- name: ListCommerceRefundAwaitingUnits :many
+SELECT u.unit_id, u.order_id, u.kind, u.state, u.terminal, u.fulfillment_state, u.quality_state, u.refund_state, u.reward_state, u.quarantine_state, u.submitted_at, u.answer_started_at, u.provided_at, u.quality_deadline, u.finalized_at, u.created_at, u.updated_at FROM commerce_units u
+JOIN commerce_us_checkouts c ON c.order_id = u.order_id
+JOIN commerce_orders o ON o.order_id = u.order_id
+WHERE u.state IN ('canceled_before_start', 'unfulfilled_awaiting_refund',
+                  'refund_approved_awaiting_execution')
+  AND o.paid_at IS NOT NULL
+ORDER BY u.updated_at LIMIT 50
+`
+
+// 返金実行待ちの USD 単位（US配線 A12）。tick が拾って返金を実行する。
+func (q *Queries) ListCommerceRefundAwaitingUnits(ctx context.Context) ([]CommerceUnit, error) {
+	rows, err := q.db.Query(ctx, listCommerceRefundAwaitingUnits)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommerceUnit
+	for rows.Next() {
+		var i CommerceUnit
+		if err := rows.Scan(
+			&i.UnitID,
+			&i.OrderID,
+			&i.Kind,
+			&i.State,
+			&i.Terminal,
+			&i.FulfillmentState,
+			&i.QualityState,
+			&i.RefundState,
+			&i.RewardState,
+			&i.QuarantineState,
+			&i.SubmittedAt,
+			&i.AnswerStartedAt,
+			&i.ProvidedAt,
+			&i.QualityDeadline,
+			&i.FinalizedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCommerceRollingAccepted = `-- name: ListCommerceRollingAccepted :many
 SELECT u.submitted_at FROM commerce_units u
 JOIN commerce_orders o ON o.order_id = u.order_id
