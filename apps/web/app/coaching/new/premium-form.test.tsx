@@ -406,18 +406,44 @@ it("PT4: アップロード・変換待ちの途中で確定すると完了を�
   expect(upload).toHaveBeenCalledTimes(1);
   await act(async () => progress({ loaded: 5, total: 10, percent: 50 }));
   expect(groups()[0].querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("50");
+  expect(groups()[0].textContent).toContain("動画を読み込んでいます");
+  expect(groups()[0].textContent).not.toContain("動画を送っています");
   await act(async () => progress({ loaded: 10, total: 10, percent: 100 }));
   expect(groups()[0].textContent).toContain("取り込み中");
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(requestCalls()).toBe(0);
-  expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を送っています（0/1本完了）");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を読み込んでいます（0/1本完了）");
+  expect(container.textContent).not.toContain("動画を送っています");
   await act(async () => pending.resolve({ public_id: "coaching/v1" }));
   await flush();
   expect(requestCalls()).toBe(1);
   expect(upload).toHaveBeenCalledTimes(1);
   expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン" }] }]);
+});
+
+it("アップロード途中で確定すると、確定後の進捗カードも「動画を読み込んでいます」になる", async () => {
+  const pending = deferred<{ public_id: string }>();
+  let progress!: (value: { loaded: number; total: number; percent: number }) => void;
+  upload.mockImplementationOnce((_file: File, _signed: unknown, _token: unknown, onProgress: typeof progress) => {
+    progress = onProgress;
+    return pending.promise;
+  });
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "run.mp4");
+  await act(async () => progress({ loaded: 5, total: 10, percent: 50 }));
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(0);
+  expect(container.querySelector('[role="progressbar"]')?.getAttribute("aria-label")).toBe("動画を読み込んでいます");
+  expect(container.textContent).toContain("動画を読み込んでいます");
+  expect(container.textContent).not.toContain("動画を送っています");
+  await act(async () => pending.resolve({ public_id: "coaching/v1" }));
+  await flush();
+  expect(requestCalls()).toBe(1);
 });
 
 it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1本目は上げ直さない", async () => {
@@ -672,6 +698,10 @@ it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指
   expect(first.value).toBe("");
   expect(first.getAttribute("aria-required")).toBe("true");
   expect(first.maxLength).toBe(100);
+  // 例文の説明は出さず、記入欄のプレースホルダーだけに例を残す。
+  expect(container.textContent).not.toContain("例：レース「3レーン、青いユニフォーム」／練習「画面の手前、黒いスパイク」");
+  expect(first.getAttribute("placeholder")).toBe("例：3レーン、青いユニフォーム");
+  expect(first.hasAttribute("aria-describedby")).toBe(false);
   await addVideo(groups()[1], "race.mp4", null);
   // 動画の直下・レース情報より上。
   const raceSubject = groups()[1].querySelector('input[name="subject_description"]')!;

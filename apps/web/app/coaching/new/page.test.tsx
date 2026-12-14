@@ -1238,6 +1238,8 @@ it("T1: 動画を選ぶと確定前に署名取得とアップロードを開始
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
   const progress = container.querySelector('[role="progressbar"]');
   expect(progress).not.toBeNull();
+  expect(progress?.getAttribute("aria-label")).toBe("動画を読み込んでいます");
+  expect(container.textContent).not.toContain("動画を送っています");
   expectAfter(progress, container.querySelector('input[type="file"]')?.closest("label"));
   expectAfter(container.querySelector("#review-question"), progress);
   await act(async () => pending.resolve({ public_id: "vid1" }));
@@ -1519,7 +1521,7 @@ it("#959: 動画送信・取り込み・保存からStripe遷移まで確認画�
     const expectOverlayOnly = () => {
       expect(pendingStatus()?.textContent).toBe("お支払い画面へ移動しています");
       expect(container.querySelector('[role="progressbar"]')).toBeNull();
-      for (const text of ["動画を送っています", "取り込み中", "投稿を保存しています"]) expect(container.textContent).not.toContain(text);
+      for (const text of ["動画を送っています", "動画を読み込んでいます", "取り込み中", "投稿を保存しています"]) expect(container.textContent).not.toContain(text);
       // ファイル名は既存の申込み内容の行だけ。進捗カードには出さない。
       expect([...container.querySelectorAll("p")].some((p) => p.textContent === "run.mp4")).toBe(false);
     };
@@ -1836,10 +1838,15 @@ it.each(["", "   ", "！！！", " ・、。!? "])("T6・T12: 動画の中でど
   const form = await openSubjectForm();
   expect(subjectInput().getAttribute("aria-required")).toBe("true");
   expect(subjectInput().maxLength).toBe(100);
+  // 例文の説明は出さず、記入欄のプレースホルダーだけに例を残す。エラーが無い間は aria-describedby も付けない。
+  expect(container.textContent).not.toContain("例：レース「3レーン、青いユニフォーム」／練習「画面の手前、黒いスパイク」");
+  expect(subjectInput().getAttribute("placeholder")).toBe("例：3レーン、青いユニフォーム");
+  expect(subjectInput().hasAttribute("aria-describedby")).toBe(false);
   await act(async () => fillSubject(value));
   await act(async () => form.requestSubmit());
   expect(confirmSection()).toBeNull();
   expect(subjectInput().getAttribute("aria-invalid")).toBe("true");
+  expect(subjectInput().getAttribute("aria-describedby")).toBe("review-subject-description-error");
   expect(document.activeElement).toBe(subjectInput());
   expect(container.textContent).toContain("動画の中でどの選手かを記入してください");
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);

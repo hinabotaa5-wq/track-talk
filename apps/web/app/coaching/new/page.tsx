@@ -43,7 +43,7 @@ import { coachOfferExtrasHidden, offerTitles } from "@/lib/coach-offer";
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
 import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
-import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionHelp, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
+import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -606,7 +606,7 @@ function StandardRequestPage() {
             />
           </label>
           {upload ? (
-            <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} />
+            <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} uploadingWording="loading" />
           ) : null}
 
           {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直後・相談内容の前に独立して置く（「選手情報（任意）」には入れない）。 */}
@@ -614,7 +614,6 @@ function StandardRequestPage() {
             <label htmlFor="review-subject-description" className="block font-semibold">
               {subjectDescriptionLabel()}<span className="ml-1 text-xs font-normal text-red-300">{L("必須")}</span>
             </label>
-            <span id="review-subject-description-help" className="block text-xs text-slate-300">{subjectDescriptionHelp()}</span>
             <Input
               id="review-subject-description"
               name="subject_description"
@@ -624,7 +623,7 @@ function StandardRequestPage() {
               maxLength={maxSubjectDescriptionChars}
               aria-required
               aria-invalid={subjectError ? true : undefined}
-              aria-describedby={subjectError ? "review-subject-description-help review-subject-description-error" : "review-subject-description-help"}
+              aria-describedby={subjectError ? "review-subject-description-error" : undefined}
               disabled={pending}
             />
             <button type="button" onClick={() => { setSubjectDescription(subjectDescriptionSoloText()); setSubjectError(null); }} className={chip(subjectDescription === subjectDescriptionSoloText())} disabled={pending}>
