@@ -4,6 +4,7 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "同時対応上限は1以上の整数か未設定で指定してください": "Set the concurrent capacity limit to a positive integer or leave it unset.",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",

@@ -114,7 +114,11 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
   const [preview, setPreview] = useState<{ key: string; jp: PriceQuote; us: PriceQuote } | null>(null);
   useEffect(() => {
     const price = parseBasePrice(value, currency);
-    if (!price || !token) { setPreview(null); return; }
+    if (!price || !token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 入力が無効ならプレビューを消すため
+      setPreview(null);
+      return;
+    }
     const key = `${state.plan}:${currency}:${value}`;
     let alive = true;
     const timer = setTimeout(() => {
