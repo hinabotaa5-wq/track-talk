@@ -62,6 +62,10 @@ type Server struct {
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
 	// Stripe Tax アダプタの接続は A08 の範囲。
 	salesTaxRateProvider salestax.RateProvider
+	// rewardRemitter は合意通貨報酬の送金アダプタ境界 (US配線 A13)。
+	// nil の間は送金を拒否し、実送金は起きない。実アダプタの接続は
+	// 本人確認・税務身分・源泉体制の確定 (B4/B5) 後。
+	rewardRemitter rewardRemitter
 	// ttmRateProvider は取引記録（A10）の円換算に使う認識日 TTM の供給口。
 	// 未接続（nil）の間、円換算を要する台帳イベントは記録せず照合で検出する。
 	ttmRateProvider TTMRateProvider
@@ -516,6 +520,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/coach/me/pledge", s.pledgeCoach)
 				r.Patch("/coach/me/services", s.updateCoachServices)
 				r.Get("/coach/me/earnings", s.coachEarnings)
+				r.Get("/coach/me/rewards", s.myCoachRewards)
 				r.Get("/coach/me/identity-status", s.coachIdentityStatus)
 				r.Post("/coach/stripe/onboarding", s.startCoachOnboarding)
 				r.Get("/coach/me/availability", s.getMyCoachAvailability)
@@ -551,6 +556,14 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Get("/admin/coaching/payouts", s.adminCoachPayouts)
 				r.Post("/admin/coaching/payouts/run", s.adminRunCoachPayouts)
 				r.Post("/admin/coaching/payouts/manual", s.adminRecordWiseCoachPayout)
+				// 合意通貨報酬 (US配線 A13)。送金アダプタ未接続の間、send は拒否される。
+				r.Get("/admin/coaching/rewards", s.adminCoachRewards)
+				r.Post("/admin/coaching/rewards/accrue", s.adminAccrueCoachReward)
+				r.Post("/admin/coaching/rewards/{id}/quality-cancel", s.adminQualityCancelCoachReward)
+				r.Post("/admin/coaching/remittances", s.adminCreateCoachRemittance)
+				r.Post("/admin/coaching/remittances/{id}/send", s.adminSendCoachRemittance)
+				r.Put("/admin/coaching/coaches/{id}/tax-record", s.adminUpsertCoachTaxRecord)
+				r.Put("/admin/coaching/coaches/{id}/premium-terms", s.adminUpsertCoachPremiumTerms)
 				r.Post("/admin/coaching/contracts/{id}/refund", s.adminRefundCoachingContract)
 				r.Post("/admin/coaching/contracts/{id}/support-end", s.adminEndSupportContract)
 				r.Post("/admin/coaching/contracts/{id}/support-fault/review", s.adminReviewSupportFault)

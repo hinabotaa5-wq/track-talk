@@ -1,0 +1,182 @@
+package httpx_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+// A13: 合意通貨報酬の計上・冪等・プレミアム未確定・送金対象外・
+// 送金アダプタ未接続では実送金しないこと・明細・品質減額相殺。
+func TestCoachRewardAccrualRemittanceAndStatement(t *testing.T) {
+	h := setup(t)
+	admin := adminToken(t, h)
+	coach := uuid.New()
+	order := "ord-a13-" + uuid.NewString()
+	accrue := func(body map[string]any) (int, map[string]any) {
+		rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/rewards/accrue", admin, body)
+		var v map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &v)
+		return rec.Code, v
+	}
+	body := map[string]any{
+		"coach_id": coach, "order_id": order, "unit_id": "unit-1",
+		"unit_kind": "single", "product": "standard",
+		"base_currency": "USD", "base_amount_minor": 5000,
+		"outcome": "completed", "completed_at": "2026-12-10T00:00:00Z",
+	}
+	code, v := accrue(body)
+	if code != http.StatusCreated {
+		t.Fatalf("accrue %d %v", code, v)
+	}
+	reward := v["reward"].(map[string]any)
+	if reward["reward_amount_minor"] != float64(3500) || reward["closing_date"] != "2026-12-15" ||
+		reward["route"] != "wise" || reward["carried_over"] != false {
+		t.Fatalf("reward %+v", reward)
+	}
+	rewardID := reward["id"].(string)
+	// Idempotent replay returns the same record; different figures conflict.
+	code, v = accrue(body)
+	if code != http.StatusCreated || v["reward"].(map[string]any)["id"] != rewardID {
+		t.Fatalf("replay %d %v", code, v)
+	}
+	changed := map[string]any{}
+	for k, val := range body {
+		changed[k] = val
+	}
+	changed["base_amount_minor"] = 6000
+	if code, _ := accrue(changed); code != http.StatusConflict {
+		t.Fatalf("conflict code %d", code)
+	}
+	// Ineligible outcome and unconfirmed premium accrue nothing.
+	changed["unit_id"] = "unit-2"
+	changed["base_amount_minor"] = 5000
+	changed["outcome"] = "declined"
+	if code, _ := accrue(changed); code != http.StatusUnprocessableEntity {
+		t.Fatalf("declined code %d", code)
+	}
+	changed["outcome"] = "completed"
+	changed["product"] = "premium"
+	if code, _ := accrue(changed); code != http.StatusUnprocessableEntity {
+		t.Fatalf("premium unconfirmed code %d", code)
+	}
+
+	// Unverified coach is never a remittance target (B4/B5).
+	remit := func() (int, map[string]any) {
+		rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/remittances", admin, map[string]any{
+			"coach_id": coach, "currency": "USD", "closing_on_or_before": "2026-12-15",
+			"idempotency_key": "remit-a13-" + order,
+		})
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	if code, v := remit(); code != http.StatusConflict || !strings.Contains(v["error"].(map[string]any)["code"].(string), "coach_unverified") {
+		t.Fatalf("unverified remit %d %v", code, v)
+	}
+	// Record identity + tax status (operator input only; no outreach).
+	rec := doJSON(t, h, http.MethodPut, "/v1/admin/coaching/coaches/"+coach.String()+"/tax-record", admin, map[string]any{
+		"work_country": "US", "work_state": "FL", "work_city": "Casselberry",
+		"tax_status": "us_person", "identity_verified_at": "2026-12-01T00:00:00Z",
+		"confirmed_at": "2026-12-01T00:00:00Z",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("tax record %d %s", rec.Code, rec.Body.String())
+	}
+	code, v = remit()
+	if code != http.StatusCreated {
+		t.Fatalf("remit %d %v", code, v)
+	}
+	remittance := v["remittance"].(map[string]any)
+	if remittance["amount_minor"] != float64(3500) || remittance["status"] != "pending" {
+		t.Fatalf("remittance %+v", remittance)
+	}
+	// Replay with the same key returns the same remittance (no double bundle).
+	code, v = remit()
+	if code != http.StatusCreated || v["remittance"].(map[string]any)["id"] != remittance["id"] {
+		t.Fatalf("remit replay %d %v", code, v)
+	}
+	// No adapter configured: send is refused and nothing is paid.
+	rec = doJSON(t, h, http.MethodPost,
+		"/v1/admin/coaching/remittances/"+remittance["id"].(string)+"/send", admin, map[string]any{})
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("send disabled %d %s", rec.Code, rec.Body.String())
+	}
+	var status string
+	queryRowArgs(t, `SELECT status FROM coach_reward_records WHERE id=$1`, []any{rewardID}, &status)
+	if status != "accrued" {
+		t.Fatalf("reward status after refused send %q", status)
+	}
+
+	// Quality reduction cancels proportionally (half of the unit price).
+	rec = doJSON(t, h, http.MethodPost,
+		"/v1/admin/coaching/rewards/"+rewardID+"/quality-cancel", admin, map[string]any{
+			"reduction_minor": 2500, "unit_allocation_minor": 5000,
+		})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("quality cancel %d %s", rec.Code, rec.Body.String())
+	}
+	var cancelled map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &cancelled)
+	r := cancelled["reward"].(map[string]any)
+	if r["cancellation_minor"] != float64(1750) || r["net_amount_minor"] != float64(1750) {
+		t.Fatalf("cancelled %+v", r)
+	}
+
+	// Statement carries every required item and reconciles with A10 events.
+	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/rewards?coach_id="+coach.String(), admin, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("statement %d %s", rec.Code, rec.Body.String())
+	}
+	var stmt struct {
+		Rewards []map[string]any `json:"rewards"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &stmt)
+	if len(stmt.Rewards) != 1 {
+		t.Fatalf("statement rows %+v", stmt.Rewards)
+	}
+	line := stmt.Rewards[0]
+	for _, key := range []string{"order_id", "unit_id", "base_amount_minor", "rate_bps",
+		"reward_amount_minor", "cancellation_minor", "offset_minor",
+		"remittance_currency", "remittance_amount_minor", "remittance_date",
+		"statement_valid", "order_record_matches"} {
+		if _, ok := line[key]; !ok {
+			t.Fatalf("statement missing %s: %+v", key, line)
+		}
+	}
+	if line["statement_valid"] != true || line["order_record_matches"] != true {
+		t.Fatalf("statement line %+v", line)
+	}
+	// Non-admin cannot read the admin statement.
+	user := uuid.New()
+	tok := token(t, user)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/rewards", tok, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin statement %d", rec.Code)
+	}
+}
+
+// Domestic JPY rewards carry over once when under ¥3,000.
+func TestCoachRewardDomesticCarryOver(t *testing.T) {
+	h := setup(t)
+	admin := adminToken(t, h)
+	coach := uuid.New()
+	rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/rewards/accrue", admin, map[string]any{
+		"coach_id": coach, "order_id": "ord-a13-jp-" + uuid.NewString(), "unit_id": "unit-1",
+		"base_currency": "JPY", "base_amount_minor": 1000,
+		"completed_at": "2026-12-10T00:00:00Z",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("accrue %d %s", rec.Code, rec.Body.String())
+	}
+	var v struct {
+		Reward map[string]any `json:"reward"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &v)
+	if v.Reward["reward_amount_minor"] != float64(700) || v.Reward["carried_over"] != true ||
+		v.Reward["pay_latest"] != "2027-02-15" || v.Reward["route"] != "domestic_stripe" {
+		t.Fatalf("domestic reward %+v", v.Reward)
+	}
+}
