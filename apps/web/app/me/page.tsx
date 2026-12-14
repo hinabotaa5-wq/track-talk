@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth-provider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AtSign, Bell, Bookmark, ChevronRight, FileText, HeartPulse, KeyRound, LayoutGrid, LogOut, Mail, MapPin, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
+import { AtSign, Bell, ChevronRight, FileText, HeartPulse, KeyRound, LogOut, Mail, MapPin, ScrollText, Shield, ShieldCheck, Smartphone, UserRoundPen, UserX, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { coachingEnabled, injuryEnabled } from "@/lib/features";
 import { preloadFeaturedCoachDetails } from "@/lib/featured-coaches";
@@ -19,9 +19,9 @@ import { useLocale } from "@/components/locale-provider";
 import { PushPermissionGuide } from "@/components/push-permission-guide";
 import { ThemeSwitch } from "@/components/theme-switch";
 
+// 無料コミュニティは本番にないため、自分の投稿・保存した投稿の入口は出さない（本体 #1842）。
+// 過去データと /me/posts・/me/saved のルート自体は削除しない。
 const accountLinks = [
-  { href: "/me/posts", get label() { return L("自分の投稿"); }, icon: LayoutGrid },
-  { href: "/me/saved", get label() { return L("保存した投稿"); }, icon: Bookmark },
   { href: "/me/injury", get label() { return L("自分のケガ履歴"); }, icon: HeartPulse },
   { href: "/me/profile", get label() { return L("種目の変更"); }, icon: UserRoundPen },
   { href: "/me/residence", get label() { return L("居住国の変更"); }, icon: MapPin },

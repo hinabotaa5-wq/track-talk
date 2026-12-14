@@ -94,7 +94,7 @@ type VideoTextKey = "race_time" | "wind_speed";
 function raceInputs(): { key: VideoTextKey; label: string; placeholder: string; multiline?: boolean }[] {
   return [
     { key: "race_time", label: L("この時のタイム"), placeholder: L("例：11秒02") },
-    { key: "wind_speed", label: L("風速"), placeholder: L("例：+1.2、向かい風で強い") },
+    { key: "wind_speed", label: L("風速"), placeholder: L("例：-1.2、向かい風で強い") },
   ];
 }
 
@@ -925,6 +925,7 @@ export function PremiumRequestForm() {
         {estimate?.payments || couponsUsable ? (
           <fieldset disabled={pending} className="space-y-2">
             <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
+            <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             <div className="flex flex-wrap gap-2">
               <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
                 {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(priceYen) })}
@@ -948,7 +949,7 @@ export function PremiumRequestForm() {
             <p className="text-xs text-slate-300">{L("プレミアムはチケットでは申し込めません。")}</p>
           </fieldset>
         ) : null}
-        {estimate ? <p className="text-sm text-slate-100">{L("申し込みが確定してから48時間以内に、グループごとの回答とまとめが届きます。")}</p> : null}
+        {estimate ? <p className="text-sm text-slate-100">{L("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に、グループごとの回答とまとめが届きます（再提出時は再提出から48時間以内）。")}</p> : null}
         <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
@@ -956,6 +957,13 @@ export function PremiumRequestForm() {
         <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
           {pending ? L("送っています") : L("申込み内容を確認する")}
         </Button>
+        {!pending && (!estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)) ? (
+          <div role="status" className="space-y-1 text-xs text-slate-300">
+            {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
+            {videos.length === 0 ? <p>{L("動画を1本以上追加してください。")}</p> : null}
+            {(needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) ? <p>{L("上の同意・宣言にチェックを入れてください。")}</p> : null}
+          </div>
+        ) : null}
       </form>
     </div>
   );

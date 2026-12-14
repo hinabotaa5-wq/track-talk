@@ -60,6 +60,8 @@ export default function RegisterPage() {
   const email = useWatch({ control: form.control, name: "email" });
   const password = useWatch({ control: form.control, name: "password" });
   const supportedUSState = country === "US" && registrationStates.some(([code]) => code === state);
+  // 消費者健康データ同意は WA/NV 居住のときだけ出す（#1837。販売停止州でも登録自体は従来どおり）。
+  const healthConsentRequired = country === "US" && (state === "WA" || state === "NV");
   const unsupportedResidence = country === "other" || (country === "US" && state !== "" && !supportedUSState);
 
   useEffect(() => {
@@ -94,7 +96,7 @@ export default function RegisterPage() {
 
   async function onSubmit(values: z.infer<typeof loginSchema>) {
     if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) return;
-    if (!agreed || (country === "US" && (!usAgreed || !usHealthAgreed))) {
+    if (!agreed || (country === "US" && (!usAgreed || (healthConsentRequired && !usHealthAgreed)))) {
       setError(L("登録には利用規約・ガイドライン・プライバシーポリシーと、海外の事業者に預けることへの同意が必要です。"));
       return;
     }
@@ -191,6 +193,7 @@ export default function RegisterPage() {
               value={state}
               onChange={(event) => {
                 setState(event.target.value);
+                setUsHealthAgreed(false);
                 resetAgeCheck();
               }}
               aria-required="true"
@@ -212,6 +215,7 @@ export default function RegisterPage() {
         <form method="post" onSubmit={onAgeCheck} className="space-y-3">
           <label className="block space-y-1 text-sm">
             <span>{t(shown, "register.dateOfBirth")}</span>
+            <span className="block text-xs text-slate-300">{t(shown, "register.dateOfBirthHint")}</span>
             <Input name="date_of_birth" type="date" required disabled={pending} />
           </label>
           <Button type="submit" className="w-full" disabled={pending}>{t(shown, "register.verifyAge")}</Button>
@@ -239,10 +243,11 @@ export default function RegisterPage() {
             onTermsPrivacyChange={setUsAgreed}
             onHealthChange={setUsHealthAgreed}
             disabled={pending}
+            showHealthConsent={healthConsentRequired}
           />
         ) : null}
         {captcha.widget}
-        <Button type="submit" className="w-full" disabled={pending || !agreed || (country === "US" && (!usAgreed || !usHealthAgreed)) || !captcha.ready}>
+        <Button type="submit" className="w-full" disabled={pending || !agreed || (country === "US" && (!usAgreed || (healthConsentRequired && !usHealthAgreed))) || !captcha.ready}>
           {t(shown, "register.submit")}
         </Button>
       </form>

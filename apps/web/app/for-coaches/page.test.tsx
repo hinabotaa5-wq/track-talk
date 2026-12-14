@@ -15,9 +15,9 @@ it("海外コーチ向けの英語の紹介ページ：確定原稿の金額・�
   expect(text).toContain("For premium packages too, you set your own fee, confirmed with you before you start.");
   for (const old of ["$65", "$127", "$50", "$100", "you receive $", "starting figures"]) expect(text).not.toContain(old);
   // プレミアムは合計6本・テーマごとのグループ・グループごとの記入＋まとめ（#1053 補足 2026-11-28）。
-  expect(text).toContain("in two formats — a single video review, or a premium assessment across up to 6 videos.");
+  expect(text).toContain("in two formats — a single video review, or a premium assessment covering six videos in total.");
   expect(text).toContain("2. Premium package (the deeper option)");
-  expect(text).toContain("The athlete sends up to 6 videos at once, grouped by theme (for example race, start or a practice drill — practice videos alone are fine) and with a note on what they are focusing on in each group.");
+  expect(text).toContain("The athlete sends six videos in total at once, grouped by theme (for example race, start or a practice drill — practice videos alone are fine) and with a note on what they are focusing on in each group.");
   expect(text).toContain("You watch all of them and write freely for each group, citing the group by name, then finish with one overall summary — not a separate review of each video.");
   expect(text).not.toContain("up to 10");
   // 月額パッケージの旧文言は残さない（C1）。
@@ -37,9 +37,11 @@ it("海外コーチ向けの英語の紹介ページ：確定原稿の金額・�
   expect(text).not.toContain("Both fees are set in US dollars");
   expect(text).not.toContain("The package fee is set in yen");
   expect(text).toContain("There is no minimum payout and no carry-over — everything you earn is paid by its deadline, and we cover the Wise transfer fees.");
-  expect(text).toContain("Paid pilot");
-  // パイロットは開始済み。受付を停止しているコーチがいることと矛盾しない書き方にする（本体 #1489、M-073）。
-  expect(text).toContain("The pilot has started. We are starting small — a paid pilot, run manually with a few athletes. Some coaches may not be taking requests at a given time.");
+  // 現行前提（本体 #1840）: 成人中心・開業済み・直接連絡は TrackTalk 外では不可（確認質問は依頼フロー内）。
+  expect(text).toContain("adult sprinters and serious amateurs");
+  expect(text).toContain("TrackTalk is live and taking paid requests.");
+  expect(text).toContain("Athletes never contact you outside TrackTalk");
+  for (const old of ["high school", "Paid pilot", "paid pilot", "full service opens", "never contact you directly", "up to 6 videos"]) expect(text).not.toContain(old);
   expect(text).not.toContain("not started");
   expect(text).not.toMatch(/November|December/i);
   expect(html).toContain('href="/legal/coach-terms"');
