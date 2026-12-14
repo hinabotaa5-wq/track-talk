@@ -143,7 +143,7 @@ it("#1650 T4: clause 8/9 に基準と通知・弁明手続が出る", () => {
     "TrackTalk may suspend the Coach",
     "only on one of the following grounds",
     "falsifying career history, records, or qualifications",
-    "soliciting direct transactions with people met through TrackTalk or exchanging private contact details",
+    "soliciting direct transactions, without a time limit, with people met through TrackTalk or exchanging private contact details",
     "is not a ground for suspension or ending",
     "may suspend the Coach",
     "without prior notice",
