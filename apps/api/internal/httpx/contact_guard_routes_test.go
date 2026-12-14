@@ -250,8 +250,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 28 || len(got) != 157 {
-	if len(contactGuardedRoutes) != 28 || len(got) != 159 {
+	if len(contactGuardedRoutes) != 28 || len(got) != 160 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }
