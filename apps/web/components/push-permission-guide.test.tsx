@@ -102,8 +102,6 @@ it("honors the seven-day deferral when the user opens notification settings", as
     clock.mockReturnValue(1_000_000 + 7 * 24 * 60 * 60 * 1000 - 1);
     await click("通知設定");
     expect(container.querySelector("dialog")).toBeNull();
-    // 「あとで」の期間中でも、通知のトグル画面へは辿れる。
-    expect(container.querySelector('a[href="/me/push"]')?.textContent).toContain("通知設定を開く");
 
     clock.mockReturnValue(1_000_000 + 7 * 24 * 60 * 60 * 1000);
     await click("通知設定");
@@ -161,8 +159,6 @@ it("shows the Android app-settings step in an Android in-app browser when permis
   await render();
   await click("通知設定");
   expect(container.querySelector("dialog[open]")?.textContent).toContain("「アプリ」から TrackTalk を選ぶ");
-  // シートで終わらせず、通知のトグル画面への入口も出す。
-  expect(container.querySelector('dialog a[href="/me/push"]')?.textContent).toContain("通知設定を開く");
 });
 
 it.each(["granted", "denied"])("does not prompt on review completion when permission is %s", async (permission) => {

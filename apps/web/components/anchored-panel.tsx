@@ -12,8 +12,6 @@ import {
 import { createPortal } from "react-dom";
 
 const clickShieldMs = 50;
-// ヘッダーのパネル（ご意見・通知など）は同時に1つだけ開く。別のパネルが開いたら自分は閉じる。
-const panelOpenEvent = "tracktalk:anchored-panel-open";
 
 export function AnchoredPanel({
   open,
@@ -63,18 +61,6 @@ export function AnchoredPanel({
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, []);
-
-  useEffect(() => {
-    function onOtherPanel(event: Event) {
-      if ((event as CustomEvent<string>).detail !== panelID) onClose();
-    }
-    window.addEventListener(panelOpenEvent, onOtherPanel);
-    return () => window.removeEventListener(panelOpenEvent, onOtherPanel);
-  }, [panelID, onClose]);
-
-  useEffect(() => {
-    if (open) window.dispatchEvent(new CustomEvent(panelOpenEvent, { detail: panelID }));
-  }, [open, panelID]);
 
   useEffect(() => {
     if (!open) return;
