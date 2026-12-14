@@ -28,6 +28,8 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/tax-calendar/payment-assessment": "request: 支払い前判定の読み取り専用で記録対象なし",
 	"POST /v1/admin/tax-calendar/deposits":           "handler: tax_obligation（本文の obligation_id）",
 	"POST /v1/admin/tax-calendar/deadline-check":     "handler: tax_calendar（期限一括確認）",
+	"POST /v1/admin/coaching/fraud/evidence":     "handler: fraud_evidence（本文の order_id）",
+	"POST /v1/admin/coaching/fraud/refund-guard": "handler: fraud_refund_guard（本文の order_id）",
 	// source=request のまま、対象 NULL で残すもの。
 	"PUT /v1/admin/meet-sessions":                        "request: 大会の日程表を丸ごと置き換える一括操作で、対象が1件に決まらない",
 	"PUT /v1/admin/meet-resources":                       "request: 大会の資料一覧を丸ごと置き換える一括操作で、対象が1件に決まらない",

@@ -197,6 +197,32 @@ type CoachLegalIdentity struct {
 	LastTransactionAt *time.Time `json:"last_transaction_at"`
 }
 
+type CoachMatrixRecord struct {
+	CoachID                 uuid.UUID  `json:"coach_id"`
+	WorkCountry             string     `json:"work_country"`
+	WorkState               string     `json:"work_state"`
+	WorkCity                string     `json:"work_city"`
+	ResidenceCountry        string     `json:"residence_country"`
+	TaxStatus               string     `json:"tax_status"`
+	WithholdingSetupDone    bool       `json:"withholding_setup_done"`
+	Abc                     string     `json:"abc"`
+	Irs                     string     `json:"irs"`
+	Flsa                    string     `json:"flsa"`
+	Insurance               string     `json:"insurance"`
+	Freelance               string     `json:"freelance"`
+	Contract                string     `json:"contract"`
+	FinalConsent            string     `json:"final_consent"`
+	FinalConsentVersion     string     `json:"final_consent_version"`
+	FinalConsentAt          *time.Time `json:"final_consent_at"`
+	NyPaymentAggregateCents int64      `json:"ny_payment_aggregate_cents"`
+	NyWrittenContractDone   bool       `json:"ny_written_contract_done"`
+	ReassessmentPending     bool       `json:"reassessment_pending"`
+	Events                  []byte     `json:"events"`
+	UpdatedBy               *uuid.UUID `json:"updated_by"`
+	CreatedAt               time.Time  `json:"created_at"`
+	UpdatedAt               time.Time  `json:"updated_at"`
+}
+
 type CoachOffer struct {
 	CoachID       uuid.UUID `json:"coach_id"`
 	ApplicationID uuid.UUID `json:"application_id"`
@@ -1235,6 +1261,58 @@ type ForeignProvisionRecord struct {
 	ProvidedAt       *time.Time `json:"provided_at"`
 	LastProvidedAt   *time.Time `json:"last_provided_at"`
 	AccountDeletedAt *time.Time `json:"account_deleted_at"`
+}
+
+type FraudClaim struct {
+	IdempotencyKey string    `json:"idempotency_key"`
+	Fingerprint    string    `json:"fingerprint"`
+	Kind           string    `json:"kind"`
+	TargetID       string    `json:"target_id"`
+	AmountMinor    int64     `json:"amount_minor"`
+	Currency       string    `json:"currency"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type FraudDispute struct {
+	DisputeID           string     `json:"dispute_id"`
+	OrderID             *string    `json:"order_id"`
+	PaymentIntentID     string     `json:"payment_intent_id"`
+	AmountMinor         int64      `json:"amount_minor"`
+	Currency            string     `json:"currency"`
+	Status              string     `json:"status"`
+	Reason              string     `json:"reason"`
+	EvidenceDueBy       *time.Time `json:"evidence_due_by"`
+	EvidenceSubmittedAt *time.Time `json:"evidence_submitted_at"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+type FraudEvidenceRecord struct {
+	OrderID     string    `json:"order_id"`
+	Kind        string    `json:"kind"`
+	ReferenceID string    `json:"reference_id"`
+	Digest      string    `json:"digest"`
+	OccurredAt  time.Time `json:"occurred_at"`
+	RecordedAt  time.Time `json:"recorded_at"`
+}
+
+type FraudRefundExecution struct {
+	OrderID       string    `json:"order_id"`
+	RefundEventID string    `json:"refund_event_id"`
+	CashMinor     int64     `json:"cash_minor"`
+	Currency      string    `json:"currency"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type FraudScreeningResult struct {
+	PaymentIntentID string    `json:"payment_intent_id"`
+	OrderID         string    `json:"order_id"`
+	RiskLevel       string    `json:"risk_level"`
+	RiskScore       int32     `json:"risk_score"`
+	NetworkStatus   string    `json:"network_status"`
+	ThreeDSecure    string    `json:"three_d_secure"`
+	RecordedAt      time.Time `json:"recorded_at"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type GuardianConsent struct {

@@ -55,3 +55,12 @@ RETURNING *;
 SELECT * FROM order_record_events
 WHERE order_id = sqlc.arg(order_id)::text
 ORDER BY occurred_at, id;
+
+-- name: GetOrderRecordByPayment :one
+SELECT * FROM order_records WHERE payment_id = sqlc.arg(payment_id)::text;
+
+-- name: UpdateOrderRecordStatus :one
+UPDATE order_records
+SET status = sqlc.arg(status)::text
+WHERE order_id = sqlc.arg(order_id)::text
+RETURNING *;

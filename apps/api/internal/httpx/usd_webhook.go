@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/commerce"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5"
 )
@@ -43,6 +44,7 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 	}
 	now := time.Now().UTC()
 	var started *db.ReviewRequest
+	language := "ja" // A11: 受付メールの言語（注文時の表示言語）
 	err := s.tx(ctx, func(q *db.Queries) error {
 		if err := q.LockReviewAssignment(ctx); err != nil {
 			return err
@@ -82,6 +84,9 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 		}); err != nil {
 			return err
 		}
+		if err := s.captureUSDOrderRecord(ctx, q, order, row, app, sess, now); err != nil {
+			return err
+		}
 		if _, err := transitionCommerceOrderQ(ctx, q, orderID, commerce.OrderInProgress,
 			usdWebhookRecord(orderID, "payment_completed", now)); err != nil {
 			return err
@@ -95,7 +100,7 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 				continue
 			}
 			rec := usdWebhookRecord(orderID, "unit_submitted:"+unit.UnitID, now)
-			if _, err := transitionCommerceUnitQ(ctx, q, unit.UnitID, commerce.AwaitingAnswer, rec); err != nil {
+			if _, err := s.transitionCommerceUnitQ(ctx, q, unit.UnitID, commerce.AwaitingAnswer, rec); err != nil {
 				return err
 			}
 		}
@@ -117,12 +122,16 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 			return err
 		}
 		started = &assigned
+		language = row.Language
 		return nil
 	})
 	if err != nil {
 		return err
 	}
 	if started != nil {
+		// A11: 受付メール（orderConfirmed）。宛先は Stripe の支払い者メール、
+		// 言語は注文時の表示言語。重複通知では started が nil なので送らない。
+		s.sendUSEmail(ctx, sess.CustomerDetails.Email, mail.USEmailOrderConfirmed, language, "us-order-confirmed-"+orderID)
 		s.sendPendingOutbox(ctx, pushOutboxBatch)
 		if started.CoachID != nil {
 			id := started.ID

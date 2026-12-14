@@ -209,6 +209,10 @@ type CheckoutSession struct {
 	AmountTotal       int               `json:"amount_total"`
 	Currency          string            `json:"currency"`
 	Metadata          map[string]string `json:"metadata"`
+	// CustomerDetails は支払い者の連絡先（US配線 A11 の受付メール宛先）。
+	CustomerDetails struct {
+		Email string `json:"email"`
+	} `json:"customer_details"`
 }
 
 // CreateCheckoutSession は、1回払いの支払い画面を作る。PaymentMethodTypes を指定すればその方法だけ、空なら

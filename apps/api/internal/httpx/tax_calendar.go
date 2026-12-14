@@ -254,28 +254,53 @@ func (s *Server) adminCreateTaxBasisRecord(w http.ResponseWriter, r *http.Reques
 	JSON(w, http.StatusOK, row)
 }
 
-// adminAssessTaxPayment is the pre-payment withholding/1042 gate. Inputs
-// are the coach's confirmed tax status and work country (A18 matrix is
-// the operator's source); unconfirmed input fails closed.
+// coachTaxProfileFromMatrix maps the A18 coach-matrix record to the
+// payment gate profile. A missing record is unconfirmed (fail closed);
+// confirmation results are never fabricated here (B4/B5).
+func coachTaxProfileFromMatrix(coachID string, row *db.CoachMatrixRecord) taxcalendar.CoachTaxProfile {
+	if row == nil {
+		return taxcalendar.CoachTaxProfile{
+			CoachID: coachID, TaxStatus: taxcalendar.TaxStatusUnconfirmed,
+		}
+	}
+	return taxcalendar.CoachTaxProfile{
+		CoachID: coachID, TaxStatus: taxcalendar.TaxStatus(row.TaxStatus),
+		WorkCountry:          row.WorkCountry,
+		WithholdingSetupDone: row.WithholdingSetupDone,
+	}
+}
+
+// adminAssessTaxPayment is the pre-payment withholding/1042 gate. The
+// A18 coach matrix is the only source: tax status, work country and
+// withholding setup are read by coach_id, never taken from the request
+// body, so an unconfirmed coach cannot be assessed as confirmed.
 func (s *Server) adminAssessTaxPayment(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
 	var req struct {
-		CoachID              string `json:"coach_id"`
-		TaxStatus            string `json:"tax_status"`
-		WorkCountry          string `json:"work_country"`
-		WithholdingSetupDone bool   `json:"withholding_setup_done"`
+		CoachID string `json:"coach_id"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "読めませんでした")
 		return
 	}
-	decision := taxcalendar.AssessPayment(taxcalendar.CoachTaxProfile{
-		CoachID: req.CoachID, TaxStatus: taxcalendar.TaxStatus(req.TaxStatus),
-		WorkCountry:          req.WorkCountry,
-		WithholdingSetupDone: req.WithholdingSetupDone,
-	})
+	coachID, err := uuid.Parse(req.CoachID)
+	if err != nil {
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "コーチIDが正しくありません")
+		return
+	}
+	source := "coach_matrix"
+	var row *db.CoachMatrixRecord
+	if found, err := s.q.GetCoachMatrix(r.Context(), coachID); err == nil {
+		row = &found
+	} else if errors.Is(err, pgx.ErrNoRows) {
+		source = "coach_matrix_missing"
+	} else {
+		MapDBError(w, err)
+		return
+	}
+	decision := taxcalendar.AssessPayment(coachTaxProfileFromMatrix(req.CoachID, row))
 	JSON(w, http.StatusOK, map[string]any{
 		"allowed":                decision.Allowed,
 		"requires_withholding":   decision.RequiresWithholding,
@@ -284,6 +309,7 @@ func (s *Server) adminAssessTaxPayment(w http.ResponseWriter, r *http.Request) {
 		"requires_ein":           decision.RequiresEIN,
 		"requires_deposit_route": decision.RequiresDepositRoute,
 		"reasons":                decision.Reasons,
+		"source":                 source,
 	})
 }
 

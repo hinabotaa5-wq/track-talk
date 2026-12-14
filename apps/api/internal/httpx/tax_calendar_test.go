@@ -53,3 +53,19 @@ func TestAssessPaymentFailClosed(t *testing.T) {
 		t.Fatalf("decision %+v", decision)
 	}
 }
+
+func TestCoachTaxProfileFromMatrixFailClosed(t *testing.T) {
+	missing := coachTaxProfileFromMatrix("coach-1", nil)
+	if missing.TaxStatus != taxcalendar.TaxStatusUnconfirmed ||
+		taxcalendar.AssessPayment(missing).Allowed {
+		t.Fatalf("missing matrix allowed: %+v", missing)
+	}
+	row := &db.CoachMatrixRecord{
+		TaxStatus: "foreign", WorkCountry: "US", WithholdingSetupDone: true,
+	}
+	profile := coachTaxProfileFromMatrix("coach-1", row)
+	decision := taxcalendar.AssessPayment(profile)
+	if !decision.Allowed || decision.WithholdingRatePct != 30 {
+		t.Fatalf("matrix profile decision %+v", decision)
+	}
+}

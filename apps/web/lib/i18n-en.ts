@@ -4,6 +4,7 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "コーチIDが正しくありません": "The coach ID is invalid.",
   "税務義務の入力が正しくありません": "The tax obligation input is invalid.",
   "EIN申請はfax経路のみです": "EIN applications are fax-only.",
   "状態が正しくありません": "The status is invalid.",
@@ -11,6 +12,18 @@ export const en: Readonly<Record<string, string>> = {
   "根拠記録の入力が正しくありません": "The basis record input is invalid.",
   "預託記録の入力が正しくありません": "The deposit record input is invalid.",
   "預託対象の未了義務ではありません": "This is not a pending deposit-required obligation.",
+  "コーチが見つかりませんでした": "Coach not found.",
+  "判定記録の入力が正しくありません": "The judgment record input is invalid.",
+  "このコーチは現在、米国向けの受付をしていません": "This coach is not currently accepting requests from the United States.",
+  "証拠記録の形式が正しくありません": "The evidence record format is invalid.",
+  "同じ参照の証拠が別の内容で記録されています": "Evidence with the same reference is recorded with different content.",
+  "証拠提出はテストモードでのみ実行できます": "Evidence submission can only run in test mode.",
+  "注文に紐付いていない異議には証拠を提出できません": "Evidence cannot be submitted for a dispute not linked to an order.",
+  "証拠を提出できませんでした": "Could not submit the evidence.",
+  "返金ガードの入力が正しくありません": "The refund guard input is invalid.",
+  "異議申し立て中のため返金を止めています": "The refund is held because a dispute is open.",
+  "返金累計が請求額を超えるか、同じ返金イベントが別の金額で記録されています": "Cumulative refunds exceed the charged amount, or the same refund event is recorded with a different amount.",
+  "注文が見つかりませんでした": "Order not found.",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",
