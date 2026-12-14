@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 import { Copy, Gift, GraduationCap, Keyboard, Ticket } from "lucide-react";
 import { L } from "@/lib/i18n";
+import { YenPriceNote } from "@/components/yen-price-note";
 
 // 紹介特典（¥1,000 クーポン2枚、本体 #1031・#1623）の説明ページ（本体 #823）。ログイン不要の静的ページで、データ取得はしない。
 type Step = { icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; title: string; body: string };
@@ -57,6 +58,7 @@ export function ReferralGuideView() {
         <h1 className="text-2xl font-bold">{L("2人に紹介すると2,000円分無料！")}</h1>
         {/* 本体 #1612：バナーから移した条件文。タイトル直下・紹介の流れの前に置く。 */}
         <p className="text-sm leading-relaxed">{L("3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで")}</p>
+        <YenPriceNote />
       </div>
 
       <section className="space-y-3">
