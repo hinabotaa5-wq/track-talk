@@ -207,6 +207,30 @@ type CoachListingSnapshot struct {
 	ActiveSingles int32     `json:"active_singles"`
 	CapacityLimit *int32    `json:"capacity_limit"`
 	CreatedAt     time.Time `json:"created_at"`
+type CoachMatrixRecord struct {
+	CoachID                 uuid.UUID  `json:"coach_id"`
+	WorkCountry             string     `json:"work_country"`
+	WorkState               string     `json:"work_state"`
+	WorkCity                string     `json:"work_city"`
+	ResidenceCountry        string     `json:"residence_country"`
+	TaxStatus               string     `json:"tax_status"`
+	WithholdingSetupDone    bool       `json:"withholding_setup_done"`
+	Abc                     string     `json:"abc"`
+	Irs                     string     `json:"irs"`
+	Flsa                    string     `json:"flsa"`
+	Insurance               string     `json:"insurance"`
+	Freelance               string     `json:"freelance"`
+	Contract                string     `json:"contract"`
+	FinalConsent            string     `json:"final_consent"`
+	FinalConsentVersion     string     `json:"final_consent_version"`
+	FinalConsentAt          *time.Time `json:"final_consent_at"`
+	NyPaymentAggregateCents int64      `json:"ny_payment_aggregate_cents"`
+	NyWrittenContractDone   bool       `json:"ny_written_contract_done"`
+	ReassessmentPending     bool       `json:"reassessment_pending"`
+	Events                  []byte     `json:"events"`
+	UpdatedBy               *uuid.UUID `json:"updated_by"`
+	CreatedAt               time.Time  `json:"created_at"`
+	UpdatedAt               time.Time  `json:"updated_at"`
 }
 
 type CoachOffer struct {

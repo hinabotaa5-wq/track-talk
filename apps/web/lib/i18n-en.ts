@@ -5,6 +5,9 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
   "同時対応上限は1以上の整数か未設定で指定してください": "Set the concurrent capacity limit to a positive integer or leave it unset.",
+  "コーチが見つかりませんでした": "Coach not found.",
+  "判定記録の入力が正しくありません": "The judgment record input is invalid.",
+  "このコーチは現在、米国向けの受付をしていません": "This coach is not currently accepting requests from the United States.",
   "証拠記録の形式が正しくありません": "The evidence record format is invalid.",
   "同じ参照の証拠が別の内容で記録されています": "Evidence with the same reference is recorded with different content.",
   "証拠提出はテストモードでのみ実行できます": "Evidence submission can only run in test mode.",
