@@ -1570,6 +1570,23 @@ type Inquiry struct {
 	ResponderID  *uuid.UUID `json:"responder_id"`
 }
 
+type LaunchGateCheck struct {
+	GateID    string    `json:"gate_id"`
+	Status    string    `json:"status"`
+	Evidence  string    `json:"evidence"`
+	CheckedBy string    `json:"checked_by"`
+	CheckedAt time.Time `json:"checked_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type LaunchGateState struct {
+	ID           int32     `json:"id"`
+	Tier1Stopped bool      `json:"tier1_stopped"`
+	Reason       string    `json:"reason"`
+	UpdatedBy    string    `json:"updated_by"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 type MajorHost struct {
 	Kind            string    `json:"kind"`
 	Year            int32     `json:"year"`

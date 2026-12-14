@@ -157,6 +157,11 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 			return
 		}
 	}
+	// A23: 開放ゲート不足・未知値・Tier1停止中は注文を作らず販売不可。
+	if err := s.requireUSLaunchGate(r.Context(), s.q); err != nil {
+		writeUSDCheckoutError(w, err)
+		return
+	}
 	if err := s.prepareUSDCheckout(r.Context(), orderID, p.ID, req, digest[:], application, videos); err != nil {
 		writeUSDCheckoutError(w, err)
 		return
@@ -391,6 +396,9 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 			}
 			return validateUSDStripeSession(session, row, isTest)
 		}
+		if err := s.requireUSLaunchGate(ctx, q); err != nil {
+			return err
+		}
 		quote := usdcheckout.Quote{PriceCents: row.PriceCents, CouponCents: row.CouponCents, TaxCents: row.TaxCents, TotalCents: row.TotalCents}
 		params, err := usdcheckout.BuildCheckoutParams(orderID, quote, usdcheckout.Gate{
 			USPurchaseEnabled: s.cfg.USPurchaseEnabled, ResidenceCountry: "US", AdultAssessed: true,
@@ -501,6 +509,8 @@ func writeUSDCheckoutError(w http.ResponseWriter, err error) {
 		writeSalesTaxQuoteError(w, tax.error)
 	case errors.Is(err, errUSDQuoteChanged), errors.Is(err, commerce.ErrConflict):
 		Error(w, http.StatusConflict, "usd_quote_changed", "見積りが変わりました。もう一度ご確認ください。")
+	case errors.Is(err, errLaunchGateClosed):
+		Error(w, http.StatusConflict, "us_launch_gate_closed", "米国での販売は現在受け付けていません。")
 	case errors.Is(err, errUSDCheckoutClosed):
 		Error(w, http.StatusConflict, "usd_checkout_closed", "この支払い画面の受付は終了しました。")
 	case errors.Is(err, errCommerceCapacityFull):
