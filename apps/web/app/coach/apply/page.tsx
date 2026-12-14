@@ -103,7 +103,7 @@ export default function CoachApplyPage() {
             <dd>{application.name || L("未登録")}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-300">{L("登録区分")}</dt>
+            <dt className="text-xs text-slate-300">{L("枠")}</dt>
             <dd>{coachTierLabels[application.tier]}</dd>
           </div>
           <div>

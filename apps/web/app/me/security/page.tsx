@@ -158,7 +158,7 @@ export default function SecurityPage() {
           <PageLoading label={L("読み込み中...")} />
         ) : factors.length > 0 ? (
           <>
-            <p className="text-sm font-semibold text-emerald-300">{L("二段階認証は設定済みです")}</p>
+            <p className="text-sm font-semibold text-emerald-300">{L("設定済み")}</p>
             {factors.map((f) => (
               <div key={f.id} className="flex items-center justify-between gap-3">
                 <span className="text-sm text-slate-200">{f.friendly_name || L("認証アプリ")}</span>
