@@ -102,6 +102,7 @@ type AdminListPayoutCoachesRow struct {
 	Tier           string    `json:"tier"`
 	Status         string    `json:"status"`
 	CountryCode    string    `json:"country_code"`
+	IsTest         bool      `json:"is_test"`
 	StripeLinked   bool      `json:"stripe_linked"`
 	PayoutsEnabled bool      `json:"payouts_enabled"`
 	UnpaidYen      int32     `json:"unpaid_yen"`
@@ -709,8 +710,50 @@ RETURNING profile_id, tier, events, best_record, achievements, years, status, ap
 `
 
 type SetCoachIsTestParams struct {
-	IsTest bool      `json:"is_test"`
-	ProfileID      uuid.UUID `json:"profile_id"`
+	IsTest    bool      `json:"is_test"`
+	ProfileID uuid.UUID `json:"profile_id"`
+}
+
+func (q *Queries) SetCoachIsTest(ctx context.Context, arg SetCoachIsTestParams) (CoachProfile, error) {
+	row := q.db.QueryRow(ctx, setCoachIsTest, arg.IsTest, arg.ProfileID)
+	var i CoachProfile
+	err := row.Scan(
+		&i.ProfileID,
+		&i.Tier,
+		&i.Events,
+		&i.BestRecord,
+		&i.Achievements,
+		&i.Years,
+		&i.Status,
+		&i.AppliedAt,
+		&i.ReviewedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OnDuty,
+		&i.DailyCap,
+		&i.LastOfferedAt,
+		&i.RatingResetAt,
+		&i.PhotoPublicID,
+		&i.PledgedAt,
+		&i.PledgeVersion,
+		&i.StripeAccountID,
+		&i.PayoutsEnabled,
+		&i.ServiceTypes,
+		&i.SnsUrls,
+		&i.Name,
+		&i.Hitokoto,
+		&i.CountryCode,
+		&i.WiseIdentityVerifiedAt,
+		&i.BestRecordDisplay,
+		&i.IsFeatured,
+		&i.FeaturedOrder,
+		&i.ProofUrl,
+		&i.ProofImagePublicID,
+		&i.ProfilePhotoPublicIds,
+		&i.CapacityLimit,
+		&i.IsTest,
+	)
+	return i, err
 }
 
 const setCoachPayoutsEnabled = `-- name: SetCoachPayoutsEnabled :one
