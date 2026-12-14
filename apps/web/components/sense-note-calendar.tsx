@@ -8,7 +8,7 @@ import { SenseSummaryEntry } from "./sense-summary";
 import { Button } from "./ui/button";
 import { RaceRecordRow } from "./race-records";
 import { raceMarkKind, sortRaceRecords, type RaceRecord, type RaceRecords } from "@/lib/race-records";
-import { formatMonthHeading, todayInTokyo } from "@/lib/format";
+import { todayInTokyo } from "@/lib/format";
 import { senseDayLabel, type SenseNote, type SenseNoteStats, type SenseSummary } from "@/lib/sense-notes";
 
 export function SenseNoteCalendar({ notes, token, month, onMonthChange, loading, failed, onRetry, onDeleted, records, selectedDay: controlledDay, onDayChange, onRecordsChanged, recordsLoading = false, recordsFailed = false, onRecordsRetry, summaries = [], summariesLoading = false, summariesFailed = false, onSummariesRetry, onSummaryRegenerate, summaryBusy = false, summaryError }: {
@@ -97,7 +97,7 @@ export function SenseNoteCalendar({ notes, token, month, onMonthChange, loading,
         {shared ? null : <h2 className="text-base font-bold">{title}</h2>}
         <div className="flex items-center justify-between">
           <Button variant="secondary" aria-label={L("前の月")} onClick={() => moveMonth(-1)}><ChevronLeft className="size-5" aria-hidden /></Button>
-          <h3 aria-live="polite" className="font-semibold tabular-nums">{formatMonthHeading(year, monthNumber, true)}</h3>
+          <h3 aria-live="polite" className="font-semibold tabular-nums">{L("{year}年{monthNumber}月", { year, monthNumber })}</h3>
           <Button variant="secondary" aria-label={L("次の月")} disabled={month >= today.slice(0, 7)} onClick={() => moveMonth(1)}><ChevronRight className="size-5" aria-hidden /></Button>
         </div>
         <div className="grid grid-cols-7 gap-1 text-center" aria-busy={loading || recordsLoading}>

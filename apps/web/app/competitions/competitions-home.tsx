@@ -1,5 +1,5 @@
 "use client";
-import { L } from "@/lib/i18n";
+import { L, localizeJaDate } from "@/lib/i18n";
 
 import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { EmptyState, ErrorState } from "@/components/empty-state";
 import { NowRunning } from "@/components/meet-now-running";
 import { CompetitionLoadingFrame } from "@/components/loading-frame";
 import { loadCompetitions, readCompetitions } from "@/lib/competition-list";
-import { competitionDates, competitionDestination, domesticCompetitionDates } from "@/lib/competition-display";
+import { competitionDates, competitionDestination } from "@/lib/competition-display";
 import { loadDomesticMajors, peekDomesticMajors, undecidedDomesticMeets, type DomesticMeet } from "@/lib/domestic-majors";
 import { fetchTodayMeetThreads, meetThreadForCompetition, meetThreadForMajor } from "@/lib/meet-threads";
 import { fetchMeetResources, type MeetResources } from "@/lib/meet-resources";
@@ -294,7 +294,7 @@ function DomesticCard({ major, today, thread, timetableURL }: { major: DomesticM
       thread={thread}
     >
       <p className="text-xs text-slate-200">
-        {domesticCompetitionDates(major)}
+        {localizeJaDate(major.schedule_label)}
         <StateBadge item={major} today={today} />
       </p>
       <h4 className="text-lg font-semibold text-slate-100">{major.name}</h4>
