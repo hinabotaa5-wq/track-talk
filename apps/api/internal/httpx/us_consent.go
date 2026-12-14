@@ -15,8 +15,8 @@ import (
 // 区別・版・言語・（購入時は）注文IDを記録する。
 // 文面を変えたら版を上げ、Web 側の usLegalVersions も合わせる。
 const (
-	usTermsVersion   = "us-terms-2026-12-14bb"
-	usPrivacyVersion = "us-privacy-2026-12-14bb"
+	usTermsVersion   = "us-terms-2026-12-14b"
+	usPrivacyVersion = "us-privacy-2026-12-14b"
 	usCHDPPVersion   = "chdpp-2026-12-13b"
 )
 

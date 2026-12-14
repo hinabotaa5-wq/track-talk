@@ -5,8 +5,8 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-14bb",
-  privacy: "us-privacy-2026-12-14bb",
+  terms: "us-terms-2026-12-14b",
+  privacy: "us-privacy-2026-12-14b",
   consumerHealthData: "chdpp-2026-12-13b",
   coachAddendum: "coach-addendum-2026-12-13",
 } as const;
@@ -75,6 +75,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "3. Eligibility and age",
     body: [
+      "Purchases are currently not accepted from residents of Washington, Connecticut, Nevada, Alaska and Colorado. Orders are open only to residents of the other 45 states and Washington, DC. If we discover that an order was placed from one of these five states, we will stop the order and refund the payment.",
       "You may buy only if you meet the age threshold for your state of residence: 18 years old generally, 19 in Alabama and Nebraska, and 21 in Mississippi. We ask for your state of residence and date of birth to check this; we do not retain your date of birth itself, only the declared state, the threshold result, the time, the terms version, and the confirmation method.",
       "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. If you do not agree to updated terms, you cannot continue using the service, including browsing and new purchases, and the consent screen will be shown. Account closure, contacting us, and checking, downloading, or deleting stored videos remain available without agreeing. Existing text subject to earlier terms follows the original retention schedule.",
       "The athlete in the video must be you. Do not submit videos of another person, a minor, or a third party. If we discover that a buyer did not meet the age threshold, we will stop the order, refund the payment, and delete the submitted data.",
@@ -160,7 +161,7 @@ export const usPrivacySections: LegalSection[] = [
     title: "1. Who is responsible",
     body: [
       `TrackTalk is operated by Hinata Nakakubo, a sole proprietor in Japan. Contact: ${supportEmailAddress}. Postal address: ${promotionalPostalAddress}.`,
-      "For Washington and Nevada residents, the Consumer Health Data Privacy Policy is provided as a separate document, linked separately from this policy.",
+      "For Washington and Nevada residents, the Consumer Health Data Privacy Policy is provided as a separate document, linked separately from this policy. Sales to residents of these states are currently suspended; the policy is kept available for disclosure under applicable law.",
     ],
   },
   {
@@ -217,7 +218,7 @@ export const consumerHealthDataSections: LegalSection[] = [
   {
     title: "1. Scope",
     body: [
-      "This Consumer Health Data Privacy Policy applies to Washington and Nevada residents and is provided as a separate document from the Privacy Policy. TrackTalk is a running-form coaching service; it is not a health service and does not ask for health declarations.",
+      "This Consumer Health Data Privacy Policy applies to Washington and Nevada residents and is provided as a separate document from the Privacy Policy. Sales to residents of Washington and Nevada are currently suspended; this policy is kept available for disclosure under applicable law. TrackTalk is a running-form coaching service; it is not a health service and does not ask for health declarations.",
       healthDeterrenceNoticeEn,
     ],
   },

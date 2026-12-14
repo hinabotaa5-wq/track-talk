@@ -12,7 +12,7 @@ export default function UsPrivacyPage() {
     <UsLegalPage
       title="Privacy Policy (United States)"
       version={usLegalVersions.privacy}
-      intro="This policy applies to customers who declare residence in the United States. The Consumer Health Data Privacy Policy for Washington and Nevada residents is a separate document, linked separately below."
+      intro="This policy applies to customers who declare residence in the United States. Sales to residents of Washington, Connecticut, Nevada, Alaska and Colorado are currently suspended. The Consumer Health Data Privacy Policy for Washington and Nevada residents is a separate document, linked separately below."
       sections={usPrivacySections}
     />
   );

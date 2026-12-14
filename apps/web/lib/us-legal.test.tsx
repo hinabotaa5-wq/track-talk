@@ -114,4 +114,17 @@ it("米国プライバシーに display name・継続プラン規定がなく委
     expect(allText).toContain(name);
   }
   expect(allText).toContain("If we send promotional email");
+})
+
+it("米国向け文面は販売停止5州（WA・CT・NV・AK・CO）を明記し、PA・WV を停止州として書かない", () => {
+  const terms = JSON.stringify(usTermsSections);
+  const privacy = JSON.stringify(usPrivacySections);
+  for (const name of ["Washington", "Connecticut", "Nevada", "Alaska", "Colorado"]) {
+    expect(terms).toContain(name);
+  }
+  expect(terms).toContain("other 45 states and Washington, DC");
+  expect(privacy).toContain("currently suspended");
+  for (const text of [terms, privacy, JSON.stringify(consumerHealthDataSections)]) {
+    expect(text).not.toMatch(/Pennsylvania|West Virginia/);
+  }
 });
