@@ -16,22 +16,29 @@ const coachEmailCodeSendState = `-- name: CoachEmailCodeSendState :one
 SELECT
     EXISTS (
         SELECT 1 FROM coach_email_login_codes
-        WHERE user_id = $1::uuid AND created_at > now() - interval '60 seconds'
+        WHERE user_id = $1::uuid AND send_failed_at IS NULL
+          AND created_at > now() - interval '60 seconds'
     )::boolean AS too_soon,
     (SELECT count(*) FROM coach_email_login_codes
-     WHERE user_id = $1::uuid AND created_at > now() - interval '1 hour')::int AS last_hour
+     WHERE user_id = $1::uuid AND send_failed_at IS NULL
+       AND created_at > now() - interval '1 hour')::int AS last_hour,
+    (SELECT count(*) FROM coach_email_login_codes
+     WHERE user_id = $1::uuid
+       AND created_at > now() - interval '1 hour')::int AS attempts_last_hour
 `
 
 type CoachEmailCodeSendStateRow struct {
-	TooSoon  bool  `json:"too_soon"`
-	LastHour int32 `json:"last_hour"`
+	TooSoon          bool  `json:"too_soon"`
+	LastHour         int32 `json:"last_hour"`
+	AttemptsLastHour int32 `json:"attempts_last_hour"`
 }
 
-// 再送の制限（そのユーザーの全セッション通算）。直前の発行から60秒未満か、直近1時間の発行の数。
+// 再送の制限（そのユーザーの全セッション通算）。送信に失敗した発行（send_failed_at）は
+// 60秒の間隔にも1時間5回にも数えず、失敗込みの試行だけを別に数える（#1827）。
 func (q *Queries) CoachEmailCodeSendState(ctx context.Context, userID uuid.UUID) (CoachEmailCodeSendStateRow, error) {
 	row := q.db.QueryRow(ctx, coachEmailCodeSendState, userID)
 	var i CoachEmailCodeSendStateRow
-	err := row.Scan(&i.TooSoon, &i.LastHour)
+	err := row.Scan(&i.TooSoon, &i.LastHour, &i.AttemptsLastHour)
 	return i, err
 }
 
@@ -144,13 +151,14 @@ func (q *Queries) LatestCoachEmailCodeForSession(ctx context.Context, arg Latest
 	return i, err
 }
 
-const supersedeCoachEmailCode = `-- name: SupersedeCoachEmailCode :exec
-UPDATE coach_email_login_codes SET superseded_at = now()
+const markCoachEmailCodeSendFailed = `-- name: MarkCoachEmailCodeSendFailed :exec
+UPDATE coach_email_login_codes SET superseded_at = now(), send_failed_at = now()
 WHERE id = $1 AND superseded_at IS NULL
 `
 
-func (q *Queries) SupersedeCoachEmailCode(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, supersedeCoachEmailCode, id)
+// メール送信の失敗を記録する。届かなかったコードは無効にし、再送制限には数えない印を付ける。
+func (q *Queries) MarkCoachEmailCodeSendFailed(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markCoachEmailCodeSendFailed, id)
 	return err
 }
 

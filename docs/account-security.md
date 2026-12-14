@@ -52,7 +52,7 @@ Supabase の Authentication → Emails → Security notifications で、次を�
 - 画面:`/v1/me` の `coach_email_verification_required` が true のとき、`CoachEmailCodeGate`(`AccountMfaGate` の内側)が入力画面を出す。ログイン・登録・規約・お問い合わせ(`/contact`)などは止めない。`coach_email_login_code` は対象のコーチなら(確認の有無によらず)true で、`/me/security` の説明に使う。
 - 認証アプリ(TOTP)を設定済みのコーチは**併用**:先に TOTP(`mfa_required`)、そのあとでメールの確認コード。本人が `/me/security` で TOTP を解除すれば、以後はメールの確認コードだけになる。
 - 記録:表 `coach_email_login_codes`(migration 000224)。1行が1回の発行。コードの平文は持たず、`SHA-256(コード || user_id || session_id)` だけを持つ。
-- 数値:コードは6桁(`crypto/rand`)・有効期限10分・照合の失敗は5回まで(5回目でそのコードは無効)・再送は60秒あける・発行は1人1時間に5回まで(制限は表で数えるので、API の再起動で消えない)。有効なコードはそのセッションの最新の1つだけ。
+- 数値:コードは6桁(`crypto/rand`)・有効期限10分・照合の失敗は5回まで(5回目でそのコードは無効)・再送は60秒あける・発行は成功分で1人1時間に5回まで(制限は表で数えるので、API の再起動で消えない)。メール送信に失敗した発行は60秒の間隔にも1時間5回にも数えず(`send_failed_at`、migration 000260)、失敗込みの試行は1人1時間に20回まで。有効なコードはそのセッションの最新の1つだけ。
 - メール:API の `internal/mail`(Resend か SMTP)から送る。Supabase のメールテンプレートは使わない。件名・本文は API の固定文(日本語/英語は表示言語で選ぶ)。送れない設定・送信の失敗は 503 で、届かなかったコードは無効にする。
 - ログ:`coach email code` に `user_id` と `result`(issued / verified / invalid / not_requested / send_failed など)だけを残す。コード・ダイジェスト・本文は残さない(`MAIL_DEV_LOG` は本番で立てない)。
 - フラグ:API の `COACH_EMAIL_2FA_REQUIRED`。既定は空(無効)で、無効の間は DB も引かず、発行・照合は 403。メールが届かないなど全体の問題が出たら、空に戻すと従来の動きに戻る。個別のコーチのロックアウトを解く運営の機能は作っていない(連絡は `/contact` から受け、必要ならフラグで全体を戻す)。

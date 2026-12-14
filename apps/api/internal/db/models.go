@@ -145,6 +145,7 @@ type CoachEmailLoginCode struct {
 	VerifiedAt   *time.Time `json:"verified_at"`
 	SupersededAt *time.Time `json:"superseded_at"`
 	CreatedAt    time.Time  `json:"created_at"`
+	SendFailedAt *time.Time `json:"send_failed_at"`
 }
 
 type CoachIdentityAccessLog struct {

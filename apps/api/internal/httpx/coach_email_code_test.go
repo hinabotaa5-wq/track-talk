@@ -595,18 +595,125 @@ func TestCoachEmailCodeMailFailures(t *testing.T) {
 		coachEmailOn(cfg)
 		cfg.MailAPIBase = failing.URL
 	})
+	working := setupConfig(t, coachEmailOn)
 	c = newEmailCoach(t, broken, "approved")
 	if rec := doJSON(t, broken, http.MethodPost, "/v1/me/coach-email-code", c.tok(t, session), nil); rec.Code != http.StatusServiceUnavailable || errorCode(rec) != "unavailable" {
 		t.Fatalf("send failure %d %s", rec.Code, rec.Body.String())
 	}
-	var superseded bool
-	if err := pool.QueryRow(context.Background(), `SELECT superseded_at IS NOT NULL FROM coach_email_login_codes WHERE user_id = $1`, c.id).Scan(&superseded); err != nil || !superseded {
-		t.Fatalf("row not superseded %v %v", superseded, err)
+	var superseded, sendFailed bool
+	if err := pool.QueryRow(context.Background(), `SELECT superseded_at IS NOT NULL, send_failed_at IS NOT NULL FROM coach_email_login_codes WHERE user_id = $1`, c.id).Scan(&superseded, &sendFailed); err != nil || !superseded || !sendFailed {
+		t.Fatalf("row not marked send-failed %v %v %v", superseded, sendFailed, err)
 	}
 	// 届かなかったコードでは照合できない（受け取り直してもらう）。
 	if rec := verifyCode(t, broken, c.tok(t, session), "123456"); rec.Code != http.StatusConflict || errorCode(rec) != "code_not_requested" {
 		t.Fatalf("verify after failure %d %s", rec.Code, rec.Body.String())
 	}
+	// メールが直れば、60秒待たずに同じセッションで再発行できる（#1827）。
+	issueCode(t, working, c, session)
+}
+
+// failingMailHandler は、メール送信が必ず失敗するハンドラを返す。
+func failingMailHandler(t *testing.T) http.Handler {
+	t.Helper()
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, `{"message":"down"}`, http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(failing.Close)
+	return setupConfig(t, func(cfg *config.Config) {
+		coachEmailOn(cfg)
+		cfg.MailAPIBase = failing.URL
+	})
+}
+
+// issueExpect は発行を試み、応答コードとエラーコードを確かめる。
+func issueExpect(t *testing.T, h http.Handler, c emailCoach, session string, wantStatus int, wantCode string) {
+	t.Helper()
+	rec := doJSON(t, h, http.MethodPost, "/v1/me/coach-email-code", c.tok(t, session), nil)
+	if rec.Code != wantStatus || errorCode(rec) != wantCode {
+		t.Fatalf("issue %d %s, want %d %s", rec.Code, rec.Body.String(), wantStatus, wantCode)
+	}
+}
+
+// #1827：送信失敗は成功枠（1時間5回）を消費しない。失敗4回のあとでも成功5回まで発行でき、6回目は上限。
+func TestCoachEmailCodeSendFailuresDoNotConsumeLimit(t *testing.T) {
+	broken := failingMailHandler(t)
+	working := setupConfig(t, coachEmailOn)
+	pool := coachEmailPool(t)
+	c := newEmailCoach(t, broken, "approved")
+	session := "s-" + uuid.NewString()
+	for i := 0; i < 4; i++ {
+		issueExpect(t, broken, c, session, http.StatusServiceUnavailable, "unavailable")
+	}
+	for i := 0; i < 5; i++ {
+		if i > 0 {
+			execSQLArgs(t, `UPDATE coach_email_login_codes SET created_at = created_at - interval '61 seconds' WHERE user_id = $1`, c.id)
+		}
+		issueCode(t, working, c, session)
+	}
+	execSQLArgs(t, `UPDATE coach_email_login_codes SET created_at = created_at - interval '61 seconds' WHERE user_id = $1`, c.id)
+	issueExpect(t, working, c, session, http.StatusTooManyRequests, "code_send_limit")
+	if n := codeRows(t, pool, c.id); n != 9 {
+		t.Fatalf("rows %d, want 9", n)
+	}
+}
+
+// #1827：失敗込みの試行は1時間20回まで。20回目までは試行でき（60秒制限にも当たらない）、21回目は成功枠が残っていても止まり、行は増えない。
+func TestCoachEmailCodeAttemptLimitIncludesFailures(t *testing.T) {
+	broken := failingMailHandler(t)
+	working := setupConfig(t, coachEmailOn)
+	pool := coachEmailPool(t)
+	c := newEmailCoach(t, broken, "approved")
+	session := "s-" + uuid.NewString()
+	for i := 0; i < 20; i++ {
+		issueExpect(t, broken, c, session, http.StatusServiceUnavailable, "unavailable")
+	}
+	issueExpect(t, broken, c, session, http.StatusTooManyRequests, "code_send_limit")
+	issueExpect(t, working, c, session, http.StatusTooManyRequests, "code_send_limit")
+	if n := codeRows(t, pool, c.id); n != 20 {
+		t.Fatalf("rows %d, want 20", n)
+	}
+}
+
+// #1827：成功と失敗が混在しても失敗込み20回で止まる（成功4回＋失敗16回＝20回。成功枠は残っている）。
+func TestCoachEmailCodeAttemptLimitMixed(t *testing.T) {
+	broken := failingMailHandler(t)
+	working := setupConfig(t, coachEmailOn)
+	pool := coachEmailPool(t)
+	c := newEmailCoach(t, broken, "approved")
+	session := "s-" + uuid.NewString()
+	for i := 0; i < 16; i++ {
+		issueExpect(t, broken, c, session, http.StatusServiceUnavailable, "unavailable")
+	}
+	for i := 0; i < 4; i++ {
+		if i > 0 {
+			execSQLArgs(t, `UPDATE coach_email_login_codes SET created_at = created_at - interval '61 seconds' WHERE user_id = $1`, c.id)
+		}
+		issueCode(t, working, c, session)
+	}
+	execSQLArgs(t, `UPDATE coach_email_login_codes SET created_at = created_at - interval '61 seconds' WHERE user_id = $1`, c.id)
+	issueExpect(t, working, c, session, http.StatusTooManyRequests, "code_send_limit")
+	if n := codeRows(t, pool, c.id); n != 20 {
+		t.Fatalf("rows %d, want 20", n)
+	}
+}
+
+// #1827：成功5回に達したあとは、失敗を挟んでも成功枠は回復しない（失敗は枠を消費も回復もしない）。
+func TestCoachEmailCodeFailureDoesNotRestoreLimit(t *testing.T) {
+	broken := failingMailHandler(t)
+	working := setupConfig(t, coachEmailOn)
+	c := newEmailCoach(t, broken, "approved")
+	session := "s-" + uuid.NewString()
+	for i := 0; i < 4; i++ {
+		if i > 0 {
+			execSQLArgs(t, `UPDATE coach_email_login_codes SET created_at = created_at - interval '61 seconds' WHERE user_id = $1`, c.id)
+		}
+		issueCode(t, working, c, session)
+	}
+	execSQLArgs(t, `UPDATE coach_email_login_codes SET created_at = created_at - interval '61 seconds' WHERE user_id = $1`, c.id)
+	issueExpect(t, broken, c, session, http.StatusServiceUnavailable, "unavailable")
+	issueCode(t, working, c, session) // 成功5回目。失敗の直後なので待たずに発行できる。
+	execSQLArgs(t, `UPDATE coach_email_login_codes SET created_at = created_at - interval '61 seconds' WHERE user_id = $1`, c.id)
+	issueExpect(t, working, c, session, http.StatusTooManyRequests, "code_send_limit")
 }
 
 // T18・T20：トークンにメールが無ければ発行は 503。session_id が無ければ止めたまま、発行も 503。
@@ -670,8 +777,29 @@ func TestCoachEmailLoginCodesMigrationRoundTrip(t *testing.T) {
 	}
 	want := "id:uuid:NO,user_id:uuid:NO,session_id:text:NO,code_digest:bytea:NO,attempts:integer:NO,expires_at:timestamp with time zone:NO," +
 		"verified_at:timestamp with time zone:YES,superseded_at:timestamp with time zone:YES,created_at:timestamp with time zone:NO"
-	if got := columns(); got != want {
+	// 開始時は migration 000260 適用済みで、末尾に send_failed_at が増えている（#1827）。
+	wantStart := want + ",send_failed_at:timestamp with time zone:YES"
+	if got := columns(); got != wantStart {
 		t.Fatalf("columns %s", got)
+	}
+	// 000260 自体の down/up で列が増減する。
+	run260 := func(direction string) {
+		t.Helper()
+		source, err := os.ReadFile("../../migrations/000260_coach_email_code_send_failed_at." + direction + ".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, string(source)); err != nil {
+			t.Fatalf("000260 %s: %v", direction, err)
+		}
+	}
+	run260("down")
+	if got := columns(); got != want {
+		t.Fatalf("after 000260 down %s", got)
+	}
+	run260("up")
+	if got := columns(); got != wantStart {
+		t.Fatalf("after 000260 up %s", got)
 	}
 	var index string
 	if err := tx.QueryRow(ctx, `SELECT indexdef FROM pg_indexes WHERE indexname = 'coach_email_login_codes_user_session_idx'`).Scan(&index); err != nil ||
