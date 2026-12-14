@@ -365,10 +365,10 @@ func (s *Server) consultationJSON(c db.CoachingConsultation) map[string]any {
 		return out
 	}
 	if c.VideoPublicID != nil {
-		out["video_url"] = s.cloud.CoachingPlaybackURL(*c.VideoPublicID)
+		out["video_url"] = s.coachingPlaybackURL(*c.VideoPublicID)
 	}
 	if c.AnswerVideoPublicID != nil {
-		out["answer_video_url"] = s.cloud.CoachingPlaybackURL(*c.AnswerVideoPublicID)
+		out["answer_video_url"] = s.coachingPlaybackURL(*c.AnswerVideoPublicID)
 	}
 	return out
 }

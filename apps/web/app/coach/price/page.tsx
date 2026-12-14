@@ -18,7 +18,7 @@ import {
   type CoachPricePlanState,
   type CoachPrices,
 } from "@/lib/coach-price";
-import { baseCurrencies, baseCurrencyForCountry, parseBasePrice, basePriceError, baseAmountText, formatBasePrice, type BaseCurrency } from "@/lib/base-price";
+import { baseCurrencies, baseCurrencyForCountry, parseBasePrice, basePriceError, baseAmountText, formatBasePrice, type BaseCurrency, type PriceQuote } from "@/lib/base-price";
 import { coachOfferExtrasHidden } from "@/lib/coach-offer";
 import { formatDateTime, formatYen } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -110,6 +110,27 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
   const [value, setValue] = useState(state.pending?.base_price ? baseAmountText(state.pending.base_price) : state.pending && initialCurrency === "JPY" ? String(state.pending.price_yen) : "");
   const [fieldError, setFieldError] = useState("");
   const [message, setMessage] = useState("");
+  // A15: 申請候補の他通貨プレビュー。換算はサーバ (coachonboarding.Preview) が正本。
+  const [preview, setPreview] = useState<{ key: string; jp: PriceQuote; us: PriceQuote } | null>(null);
+  useEffect(() => {
+    const price = parseBasePrice(value, currency);
+    if (!price || !token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 入力が無効ならプレビューを消すため
+      setPreview(null);
+      return;
+    }
+    const key = `${state.plan}:${currency}:${value}`;
+    let alive = true;
+    const timer = setTimeout(() => {
+      apiFetch<{ quotes: { JP: PriceQuote; US: PriceQuote } }>("/v1/coach/me/prices/preview", {
+        method: "POST", token,
+        body: JSON.stringify({ plan: state.plan, base_currency: currency, base_amount: baseAmountText(price) }),
+      }).then((d) => { if (alive) setPreview({ key, jp: d.quotes.JP, us: d.quotes.US }); })
+        .catch(() => { if (alive) setPreview(null); });
+    }, 300);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [value, currency, token, state.plan]);
+  const previewKey = `${state.plan}:${currency}:${value}`;
   const { pending, acquire, release } = useActionLock();
   const label = coachPricePlanLabels[state.plan];
   const description = coachPricePlanDescriptions[state.plan];
@@ -203,6 +224,14 @@ function PlanPrice({ state, token, initialCurrency, onChange }: { state: CoachPr
           </div>
         </label>
         <p className="text-xs text-slate-300">{L("基準通貨と基準額を保存します。他通貨の表示価格には月次レートが適用されます。")}</p>
+        {preview && preview.key === previewKey ? (
+          <p data-testid={`price-preview-${state.plan}`} className="text-xs text-slate-200">
+            {L("他通貨プレビュー：日本 {v0}／米国 {v1}", {
+              v0: formatBasePrice({ currency: preview.jp.currency, amount_minor: preview.jp.amount_minor }),
+              v1: formatBasePrice({ currency: preview.us.currency, amount_minor: preview.us.amount_minor }),
+            })}
+          </p>
+        ) : null}
         {fieldError ? <p role="alert" className="text-sm text-red-400">{fieldError}</p> : null}
         {message ? <p role="status" className="text-sm text-green-300">{message}</p> : null}
         <Button type="submit" className="w-full" disabled={pending}>

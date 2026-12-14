@@ -197,6 +197,18 @@ type CoachLegalIdentity struct {
 	LastTransactionAt *time.Time `json:"last_transaction_at"`
 }
 
+type CoachListingSnapshot struct {
+	SnapshotDate  time.Time `json:"snapshot_date"`
+	Country       string    `json:"country"`
+	CoachID       uuid.UUID `json:"coach_id"`
+	Position      int32     `json:"position"`
+	Sellable      bool      `json:"sellable"`
+	CapacityFull  bool      `json:"capacity_full"`
+	ActiveSingles int32     `json:"active_singles"`
+	CapacityLimit *int32    `json:"capacity_limit"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
 type CoachMatrixRecord struct {
 	CoachID                 uuid.UUID  `json:"coach_id"`
 	WorkCountry             string     `json:"work_country"`
@@ -342,6 +354,7 @@ type CoachProfile struct {
 	ProofUrl               *string    `json:"proof_url"`
 	ProofImagePublicID     *string    `json:"proof_image_public_id"`
 	ProfilePhotoPublicIds  []string   `json:"profile_photo_public_ids"`
+	CapacityLimit          *int32     `json:"capacity_limit"`
 }
 
 type CoachProfileTranslation struct {
@@ -1570,6 +1583,23 @@ type Inquiry struct {
 	ResponderID  *uuid.UUID `json:"responder_id"`
 }
 
+type LaunchGateCheck struct {
+	GateID    string    `json:"gate_id"`
+	Status    string    `json:"status"`
+	Evidence  string    `json:"evidence"`
+	CheckedBy string    `json:"checked_by"`
+	CheckedAt time.Time `json:"checked_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type LaunchGateState struct {
+	ID           int32     `json:"id"`
+	Tier1Stopped bool      `json:"tier1_stopped"`
+	Reason       string    `json:"reason"`
+	UpdatedBy    string    `json:"updated_by"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 type MajorHost struct {
 	Kind            string    `json:"kind"`
 	Year            int32     `json:"year"`
@@ -2629,4 +2659,15 @@ type VideoRetentionRoot struct {
 	CoachDue                    interface{}     `json:"coach_due"`
 	Held                        *bool           `json:"held"`
 	ConsultationOpen            *bool           `json:"consultation_open"`
+}
+
+type VideoScanState struct {
+	PublicID  string     `json:"public_id"`
+	OwnerID   uuid.UUID  `json:"owner_id"`
+	Status    string     `json:"status"`
+	Scanner   string     `json:"scanner"`
+	Detail    string     `json:"detail"`
+	CheckedAt *time.Time `json:"checked_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }

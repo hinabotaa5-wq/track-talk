@@ -18,6 +18,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/push"
+	"github.com/hinata/track-talk/apps/api/internal/privacyops"
 	"github.com/hinata/track-talk/apps/api/internal/pwned"
 	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
@@ -62,6 +63,9 @@ type Server struct {
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
 	// Stripe Tax アダプタの接続は A08 の範囲。
 	salesTaxRateProvider salestax.RateProvider
+	// scanner は動画ウイルス検査アダプタ（A22）。nil の間は未設定
+	// スタブを使い、未検査動画を配信しない。実スキャナは B9。
+	scanner privacyops.VideoScanner
 	// rewardRemitter は合意通貨報酬の送金アダプタ境界 (US配線 A13)。
 	// nil の間は送金を拒否し、実送金は起きない。実アダプタの接続は
 	// 本人確認・税務身分・源泉体制の確定 (B4/B5) 後。
@@ -359,6 +363,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/coaching/coaches/{id}/country", s.setCoachCountry)
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
 			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
+			r.Post("/admin/coaching/coaches/{id}/capacity", s.setCoachCapacityLimit)
 			r.Post("/admin/coaching/coaches/{id}/proof", s.setCoachProof)
 			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
@@ -388,6 +393,11 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/coaching/contracts/{id}/resume", s.adminResumeCoachingContract)
 			r.Post("/admin/coaching/retention-hold", s.adminSetRetentionHold)
 			r.Get("/admin/foreign-provision-records", s.listForeignProvisionRecords)
+			r.Get("/admin/launch-gates", s.adminLaunchGates)
+			r.Post("/admin/launch-gates/tier1", s.adminLaunchGateTier1)
+			r.Post("/admin/launch-gates/{gate}", s.adminRecordLaunchGate)
+			r.Post("/admin/video-scans/result", s.adminRecordVideoScanResult)
+			r.Post("/admin/video-scans/run", s.adminRunVideoScan)
 			r.Get("/admin/privacy-requests", s.adminListPrivacyRequests)
 			r.Post("/admin/privacy-requests/{id}/propagation", s.adminRecordPropagation)
 			r.Post("/admin/privacy-requests/{id}/complete", s.adminCompletePrivacyRequest)
@@ -553,6 +563,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Put("/coach/me/availability", s.saveCoachAvailability)
 				// 価格の申請（本体 #1052）。承認待ちのあいだは上書き・取り下げができる。
 				r.Get("/coach/me/prices", s.myCoachPrices)
+				r.Post("/coach/me/prices/preview", s.previewCoachPrice)
 				r.Put("/coach/me/prices/{plan}", s.applyCoachPrice)
 				r.Post("/coach/me/prices/{plan}/withdraw", s.withdrawCoachPrice)
 				// 添削項目（追加項目）と見本動画の申請（本体 #1086）。価格とは別に出せる。

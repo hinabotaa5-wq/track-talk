@@ -15,6 +15,15 @@ async function fetchFeaturedCoachIDs(): Promise<string[]> {
   return Array.isArray(data.coach_ids) ? data.coach_ids : [];
 }
 
+// A15: 国別掲載順。US は JST 日次スナップショットの回転順を API が返す。
+// JP の既存取得 (モジュール共有キャッシュ) とは分けて毎回取り直す。
+export async function loadFeaturedCoachIDsForCountry(country: "JP" | "US"): Promise<string[]> {
+  const data = await apiFetch<{ coach_ids: string[] }>(
+    `/v1/coaching/featured-coaches?country=${country}`,
+  );
+  return Array.isArray(data.coach_ids) ? data.coach_ids : [];
+}
+
 export function loadFeaturedCoachIDs(): Promise<string[]> {
   if (!cached) {
     const request: Promise<string[]> = (preloaded
