@@ -26,7 +26,8 @@ function CouponBalance({ coupons }: { coupons: CouponSummary }) {
       {coupons.available > 0 && coupons.next_expires_at ? (
         <p className="text-xs text-slate-200">{L("いちばん早い有効期限：{v0}。過ぎると使えなくなります。", { v0: formatDateTime(coupons.next_expires_at) })}</p>
       ) : null}
-      <p className="text-xs text-slate-300">{L("申込みで1回に1枚使えます。")}</p>
+      <p className="text-xs text-slate-300">{L("¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。")}</p>
+      <p className="text-xs text-slate-300">{L("¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。")}</p>
       {coupons.available > 0 ? (
         <Link href="/coaching" className="inline-block text-xs text-blue-300 underline">{L("コーチを選んでクーポンを使う")}</Link>
       ) : (

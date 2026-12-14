@@ -499,9 +499,9 @@ it("PT6: POST が失敗した後の再送信では完了済み動画をアップ
 });
 
 it.each([
-  ["invalid", "この紹介IDは使えません。空欄のまま購入できます。"],
-  ["counted", "この紹介IDの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。"],
-] as const)("紹介IDチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T3・T4）", async (result, warning) => {
+  ["invalid", "この紹介コードは使えません。空欄のまま購入できます。"],
+  ["counted", "この紹介コードの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。"],
+] as const)("紹介コードチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T3・T4）", async (result, warning) => {
   const baseApi = apiFetch.getMockImplementation()!;
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path === "/v1/coaching/referrals/check") return { valid: false, already_counted: result === "counted" };
@@ -530,7 +530,7 @@ it.each([
   expect(router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
-it("有効な紹介IDで checkout_url があればロックを保持して決済へ遷移する（本体 #1120 T5）", async () => {
+it("有効な紹介コードで checkout_url があればロックを保持して決済へ遷移する（本体 #1120 T5）", async () => {
   const assign = vi.fn();
   const baseApi = apiFetch.getMockImplementation()!;
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
@@ -559,10 +559,10 @@ it("有効な紹介IDで checkout_url があればロックを保持して決済
   }
 });
 
-it("紹介IDチェックの通信失敗は catch でロックを解放し、フォームに戻す（本体 #1120 T5）", async () => {
+it("紹介コードチェックの通信失敗は catch でロックを解放し、フォームに戻す（本体 #1120 T5）", async () => {
   const baseApi = apiFetch.getMockImplementation()!;
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
-    if (path === "/v1/coaching/referrals/check") throw new Error("紹介IDの確認に失敗しました");
+    if (path === "/v1/coaching/referrals/check") throw new Error("紹介コードの確認に失敗しました");
     return baseApi(path, options);
   });
   await render();
@@ -575,7 +575,7 @@ it("紹介IDチェックの通信失敗は catch でロックを解放し、フ�
   await flush();
   expect(requestCalls()).toBe(0);
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
-  expect(container.textContent).toContain("紹介IDの確認に失敗しました");
+  expect(container.textContent).toContain("紹介コードの確認に失敗しました");
   expect(button("申込み内容を確認する").disabled).toBe(false);
 });
 

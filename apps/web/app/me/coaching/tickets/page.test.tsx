@@ -68,7 +68,8 @@ it("¥2,000 クーポンの枚数といちばん早い有効期限を出し、�
   const section = container.querySelector('section[aria-label="クーポンの残り"]');
   expect(section?.textContent).toContain("¥2,000クーポンの残り 2枚");
   expect(section?.textContent).toContain("いちばん早い有効期限：");
-  expect(section?.textContent).toContain("申込みで1回に1枚使えます。");
+  expect(section?.textContent).toContain("¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。");
+  expect(section?.textContent).toContain("¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。");
   expect(section?.textContent).not.toContain("チケットとは一緒に使えません");
   expect(section?.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチを選んでクーポンを使う");
 });
@@ -94,7 +95,8 @@ it("クーポンが0枚なら有効期限は出さず、紹介の説明ページ
   const section = container.querySelector('section[aria-label="クーポンの残り"]');
   expect(section?.textContent).toContain("¥2,000クーポンの残り 0枚");
   expect(section?.textContent).not.toContain("いちばん早い有効期限");
-  expect(section?.textContent).toContain("申込みで1回に1枚使えます。");
+  expect(section?.textContent).toContain("¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。");
+  expect(section?.textContent).toContain("¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。");
   expect(section?.querySelector('a[href="/referral"]')?.textContent).toBe("紹介でクーポンをもらう方法");
 });
 

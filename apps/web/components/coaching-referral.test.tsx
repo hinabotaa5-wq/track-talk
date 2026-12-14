@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
 
-const note = "紹介IDを使って購入すると、この購入ではあなたの紹介IDは発行されません。";
+const note = "紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。";
 
 async function renderInput(code: string, referral: unknown, warning: ReferralWarning = false) {
   mocks.api.mockResolvedValue({ referral });
@@ -26,7 +26,7 @@ async function renderInput(code: string, referral: unknown, warning: ReferralWar
 it.each([
   { name: "IDを持たない人", referral: null },
   { name: "周が終了した人", referral: { code: "K7M3QX", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: null } },
-])("有効な紹介IDを持たない人が紹介IDを入れると、自分のIDが発行されない旨を添える（$name）", async ({ referral }) => {
+])("有効な紹介コードを持たない人が紹介コードを入れると、自分のコードが発行されない旨を添える（$name）", async ({ referral }) => {
   await renderInput("ABCDEF", referral);
   expect(container.textContent).toContain(note);
 });
@@ -47,31 +47,31 @@ it("紹介者にすでに数えられている購入者には、その旨を伝�
   expect(await checkReferralInput("ABCDEF", "test")).toBe("invalid");
   expect(await checkReferralInput("  ", "test")).toBe("ok");
   await renderInput("", null, "counted");
-  expect(container.textContent).toContain("この紹介IDの紹介者には、あなたの購入がすでに数えられています。");
+  expect(container.textContent).toContain("この紹介コードの紹介者には、あなたの購入がすでに数えられています。");
 });
 
-it("入力欄のラベルは「紹介ID」だけで、「友達からもらった場合」を含まない", async () => {
+it("入力欄のラベルは「紹介コード」だけで、「友達からもらった場合」を含まない", async () => {
   await renderInput("", null);
   const label = container.querySelector("label");
-  expect(label?.firstChild?.textContent).toBe("紹介ID");
+  expect(label?.firstChild?.textContent).toBe("紹介コード");
   expect(container.textContent).not.toContain("友達からもらった場合");
 });
 
 const conditions = "3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで";
-const endedNotice = "このIDは終了しました。紹介IDを使わずに購入すると、新しい紹介IDが発行されます。";
+const endedNotice = "このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。";
 const endedClasses = ["line-through", "decoration-red-500", "text-slate-500"];
 
 async function renderCard(referral: unknown) {
   mocks.api.mockResolvedValue({ referral });
   await act(async () => root.render(<LoadedReferralCard token="test" />));
   const strong = container.querySelector("strong");
-  if (!strong) throw new Error("紹介IDが描画されていない");
+  if (!strong) throw new Error("紹介コードが描画されていない");
   return strong;
 }
 
 const copyButton = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "コピー");
 
-it("終了した紹介IDは赤い取り消し線で薄く表示し、IDの文字列はそのまま残す（本体 #920 A1・A2）", async () => {
+it("終了した紹介コードは赤い取り消し線で薄く表示し、IDの文字列はそのまま残す（本体 #920 A1・A2）", async () => {
   const strong = await renderCard({ code: "CWN8X2", active: false, friend_count: 1, granted_at: null, expires_at: null });
   expect(strong.textContent).toBe("CWN8X2");
   for (const c of [...endedClasses, "decoration-2", "font-mono", "tracking-wider"]) expect(strong.classList).toContain(c);
@@ -88,7 +88,7 @@ it("特典付与済みで終了した周でも同じ見た目にし、付与済�
   expect(copyButton()).toBeUndefined();
 });
 
-it("有効な紹介IDには取り消し線も薄い色も付けず、コピーボタンを出す（本体 #920 A4）", async () => {
+it("有効な紹介コードには取り消し線も薄い色も付けず、コピーボタンを出す（本体 #920 A4）", async () => {
   const strong = await renderCard({ code: "K7M3QX", active: true, friend_count: 1, granted_at: null, expires_at: null });
   expect(strong.textContent).toBe("K7M3QX");
   for (const c of endedClasses) expect(strong.classList).not.toContain(c);
@@ -105,10 +105,10 @@ it("compact は見出し・ID・コピー・状態だけでコピー結果も表
   expect(container.querySelector("h2")?.textContent).toBe("2人に紹介すると2,000円分無料！");
   expect(container.querySelector("h2")?.classList).toContain("text-sm");
   expect(container.querySelector("section")?.classList).toContain("p-3");
-  expect(container.textContent).toContain("あなたの紹介ID ABC123");
+  expect(container.textContent).toContain("あなたの紹介コード ABC123");
   expect(container.textContent).toContain("あと1人で¥1,000クーポン2枚（合計2,000円分）");
   expect(container.textContent).toContain(conditions);
-  expect(container.textContent).not.toContain("購入すると、紹介IDが発行されます。");
+  expect(container.textContent).not.toContain("購入すると、紹介コードが発行されます。");
   await act(async () => copyButton()!.click());
   expect(writeText).toHaveBeenCalledWith("ABC123");
   expect(container.querySelector('[role="status"]')?.textContent).toBe("コピーしました");
@@ -121,14 +121,14 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
   expect(copyButton()).toBeUndefined();
   expect(container.textContent).toContain("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました");
   expect(container.textContent).toContain(conditions);
-  for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限 2027", "¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
+  for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効", endedNotice]) {
     expect(container.textContent?.includes(text)).toBe(variant === "full");
   }
 });
 
 // 共有ボタン（本体 #996）。
 const shareButton = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "共有");
-const shareText = "TrackTalkでコーチにフォーム添削してもらえるよ。購入のときに紹介ID「K7M3QX」を入れてね。";
+const shareText = "TrackTalkでコーチにフォーム添削してもらえるよ。購入のときに紹介コード「K7M3QX」を入れてね。";
 const shareUrl = "https://track-talk.netlify.app/referral";
 const activeReferral = { code: "K7M3QX", active: true, friend_count: 0, granted_at: null, expires_at: null };
 const status = () => container.querySelector('[role="status"]');
@@ -146,14 +146,14 @@ async function renderActive(variant: "full" | "compact" = "full") {
   await act(async () => root.render(<LoadedReferralCard token="test" variant={variant} />));
 }
 
-it.each(["full", "compact"] as const)("S1・S2：有効な紹介ID（%s）ではコピーボタンの隣に共有ボタンを出す", async (variant) => {
+it.each(["full", "compact"] as const)("S1・S2：有効な紹介コード（%s）ではコピーボタンの隣に共有ボタンを出す", async (variant) => {
   await renderActive(variant);
   const share = shareButton();
   expect(share).toBeDefined();
   expect(share?.previousElementSibling).toBe(copyButton());
 });
 
-it.each(["full", "compact"] as const)("S3：終了した紹介ID（%s）にはコピーも共有も出さない", async (variant) => {
+it.each(["full", "compact"] as const)("S3：終了した紹介コード（%s）にはコピーも共有も出さない", async (variant) => {
   mocks.api.mockResolvedValue({ referral: { ...activeReferral, active: false } });
   await act(async () => root.render(<LoadedReferralCard token="test" variant={variant} />));
   expect(copyButton()).toBeUndefined();
@@ -228,7 +228,7 @@ const firePageshow = async (persisted: boolean) => {
   await act(async () => { await Promise.resolve(); });
 };
 
-it("T5（カード）：A の紹介IDのあと B に切り替えると、B の取得が終わるまで A の紹介ID・状態を出さず、終わったら B の紹介だけを出す", async () => {
+it("T5（カード）：A の紹介コードのあと B に切り替えると、B の取得が終わるまで A の紹介コード・状態を出さず、終わったら B の紹介だけを出す", async () => {
   mocks.api.mockResolvedValueOnce({ referral: referralA });
   await act(async () => root.render(<LoadedReferralCard token="tok-a" />));
   expect(container.textContent).toContain("AAAAAA");
@@ -261,7 +261,7 @@ it("T5（カード）：B に紹介がなければ、B の取得完了後もカ�
 });
 
 it("T5（入力欄）：A の紹介状態のあと B に切り替えると、B の取得が終わるまで A の状態で注記を出さず、終わったら B の状態で出す", async () => {
-  // A は紹介IDを持たない（注記が出る）。
+  // A は紹介コードを持たない（注記が出る）。
   mocks.api.mockResolvedValueOnce({ referral: null });
   await act(async () => root.render(<ReferralInput token="tok-a" code="ABCDEF" onChange={() => {}} warning={false} />));
   expect(container.textContent).toContain(note);
@@ -271,11 +271,11 @@ it("T5（入力欄）：A の紹介状態のあと B に切り替えると、B �
   await act(async () => root.render(<ReferralInput token="tok-b" code="ABCDEF" onChange={() => {}} warning={false} />));
   expect(container.textContent).not.toContain(note);
 
-  // B は有効な紹介IDを持つ（注記は出ない）。
+  // B は有効な紹介コードを持つ（注記は出ない）。
   await act(async () => { b.resolve({ referral: referralB }); });
   expect(container.textContent).not.toContain(note);
 
-  // C は紹介IDを持たない。B の状態（有効）は C の取得完了まで使わず、完了後に C の状態で注記を出す。
+  // C は紹介コードを持たない。B の状態（有効）は C の取得完了まで使わず、完了後に C の状態で注記を出す。
   const c = deferredReferral();
   mocks.api.mockReturnValueOnce(c.promise);
   await act(async () => root.render(<ReferralInput token="tok-c" code="ABCDEF" onChange={() => {}} warning={false} />));
@@ -298,7 +298,7 @@ it("T6：pageshow（persisted）で現在の token の紹介を取り直し、pe
   expect(container.textContent).toContain("NEWNEW");
 });
 
-it("T7：ログアウト（token なし）では前の紹介IDを出さず、取得もしない", async () => {
+it("T7：ログアウト（token なし）では前の紹介コードを出さず、取得もしない", async () => {
   mocks.api.mockResolvedValueOnce({ referral: referralA });
   await act(async () => root.render(<LoadedReferralCard token="tok-a" />));
   mocks.api.mockClear();
@@ -307,7 +307,7 @@ it("T7：ログアウト（token なし）では前の紹介IDを出さず、取
   expect(mocks.api).not.toHaveBeenCalled();
 });
 
-it("T7：取得に失敗したら紹介IDを出さない（未読込のまま）", async () => {
+it("T7：取得に失敗したら紹介コードを出さない（未読込のまま）", async () => {
   mocks.api.mockRejectedValueOnce(new Error("fail"));
   await act(async () => root.render(<LoadedReferralCard token="tok-a" />));
   expect(container.querySelector("section")).toBeNull();
@@ -326,8 +326,8 @@ it("発行済みの特典チケットの付与は、特典チケットの条件�
   expect(container.textContent).not.toContain("¥2,000クーポン：");
 });
 
-// 本体 #1278 T9: 紹介IDの入力は共通の Input。
-it("紹介IDの input は共通の Input のクラス（rounded-md・border-white/25）を持ち、属性を引き継ぐ", async () => {
+// 本体 #1278 T9: 紹介コードの入力は共通の Input。
+it("紹介コードの input は共通の Input のクラス（rounded-md・border-white/25）を持ち、属性を引き継ぐ", async () => {
   await renderInput("ABCDEF", null);
   const input = container.querySelector("input")!;
   expect(input.className).toContain("rounded-md");

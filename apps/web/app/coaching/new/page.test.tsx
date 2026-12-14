@@ -1119,7 +1119,7 @@ async function pressConfirm() {
   await act(async () => {});
 }
 
-it("A4: カード払いの確定後は「お支払い画面へ移動しています」とストップウォッチを出し、紹介IDの確認中から出る", async () => {
+it("A4: カード払いの確定後は「お支払い画面へ移動しています」とストップウォッチを出し、紹介コードの確認中から出る", async () => {
   await openReviewConfirm({ request: () => new Promise(() => {}) });
   expect(pendingStatus()).toBeFalsy();
   await pressConfirm();
@@ -1152,9 +1152,9 @@ it("A4: 送れなかったときは待ち表示が消えてエラー文が出る
 });
 
 it.each([
-  ["invalid", "この紹介IDは使えません。空欄のまま購入できます。"],
-  ["counted", "この紹介IDの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。"],
-] as const)("紹介IDチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T1・T2）", async (result, warning) => {
+  ["invalid", "この紹介コードは使えません。空欄のまま購入できます。"],
+  ["counted", "この紹介コードの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。"],
+] as const)("紹介コードチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T1・T2）", async (result, warning) => {
   await openReviewConfirm({});
   const baseApi = mocks.api.getMockImplementation()!;
   mocks.api.mockImplementation(async (path: string, options?: unknown) => {
@@ -1179,7 +1179,7 @@ it.each([
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
-it("有効な紹介IDはそのまま申込に含め、通常どおり遷移する（本体 #1120 T5）", async () => {
+it("有効な紹介コードはそのまま申込に含め、通常どおり遷移する（本体 #1120 T5）", async () => {
   await openReviewConfirm({});
   const baseApi = mocks.api.getMockImplementation()!;
   mocks.api.mockImplementation(async (path: string, options?: unknown) => {
@@ -1197,11 +1197,11 @@ it("有効な紹介IDはそのまま申込に含め、通常どおり遷移す�
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
-it("紹介IDチェックの通信失敗は catch でロックを解放し、フォームに戻す（本体 #1120 T5）", async () => {
+it("紹介コードチェックの通信失敗は catch でロックを解放し、フォームに戻す（本体 #1120 T5）", async () => {
   await openReviewConfirm({});
   const baseApi = mocks.api.getMockImplementation()!;
   mocks.api.mockImplementation(async (path: string, options?: unknown) => {
-    if (path === "/v1/coaching/referrals/check") throw new Error("紹介IDの確認に失敗しました");
+    if (path === "/v1/coaching/referrals/check") throw new Error("紹介コードの確認に失敗しました");
     return baseApi(path, options);
   });
   const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
@@ -1212,7 +1212,7 @@ it("紹介IDチェックの通信失敗は catch でロックを解放し、フ�
   await pressConfirm();
   expect(mocks.api.mock.calls.filter(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")).toHaveLength(0);
   expect(confirmSection()).toBeNull();
-  expect(container.textContent).toContain("紹介IDの確認に失敗しました");
+  expect(container.textContent).toContain("紹介コードの確認に失敗しました");
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
 });
 
@@ -1698,7 +1698,7 @@ it("クーポンがなければクーポンの選択肢を出さない", async (
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
 });
 
-it("?pay=coupon はクーポンを初期選択し、確認画面に内訳を出して use_coupon で送る（紹介IDは入れない）", async () => {
+it("?pay=coupon はクーポンを初期選択し、確認画面に内訳を出して use_coupon で送る（紹介コードは入れない）", async () => {
   await renderCoupons("&pay=coupon", 1);
   expect(pressed("¥1,000クーポン")).toBe("true");
   // 差額をカードで払うので、購入ごとの確認のチェックが要る。
@@ -1708,7 +1708,7 @@ it("?pay=coupon はクーポンを初期選択し、確認画面に内訳を出�
   expect(rows).toContain("価格8,000円（税込）");
   expect(rows).toContain("クーポン−1,000円（クーポン1枚）");
   expect(rows).toContain("お支払い額7,000円（税込）");
-  expect(confirm.querySelector('input[aria-label="紹介ID"]')).toBeNull();
+  expect(confirm.querySelector('input[aria-label="紹介コード"]')).toBeNull();
   const body = await postedBody(confirm, "確定してお支払いへ");
   expect(body.method).toBe("card");
   expect(body.use_coupon).toBe(true);
