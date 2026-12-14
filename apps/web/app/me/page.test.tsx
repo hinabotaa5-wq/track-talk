@@ -354,7 +354,7 @@ it.each([
   { friends: 0, granted: false, label: "あと2人で¥1,000クーポン2枚（合計2,000円分）" },
   { friends: 1, granted: false, label: "あと1人で¥1,000クーポン2枚（合計2,000円分）" },
   { friends: 2, granted: true, label: "¥1,000クーポン2枚（合計2,000円分）をプレゼントしました" },
-])("マイページに紹介IDと進捗を表示する ($friends人)", async ({ friends, granted, label }) => {
+])("マイページに紹介コードと進捗を表示する ($friends人)", async ({ friends, granted, label }) => {
   mock.referral.mockResolvedValue({ referral: {
     code: "K7M3QX", active: !granted, friend_count: friends,
     granted_at: granted ? "2026-11-14T09:00:00Z" : null,
@@ -367,9 +367,9 @@ it.each([
     expect(container.textContent).toContain("付与日");
     expect(container.textContent).toContain("有効期限");
     expect(container.textContent).toContain("付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
-    expect(container.textContent).toContain("このIDは終了しました。紹介IDを使わずに購入すると、新しい紹介IDが発行されます。");
+    expect(container.textContent).toContain("このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。");
   }
-  expect(container.textContent).toContain("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。");
+  expect(container.textContent).toContain("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。");
   expect(container.textContent).not.toContain("無料チケット");
   // 本体 #1031：見出しは「2人に紹介すると2,000円分無料！」。
   expect(container.textContent).toContain("2人に紹介すると2,000円分無料！");
@@ -378,13 +378,13 @@ it.each([
   expect(container.textContent).not.toContain("紹介者に無料チケットがプレゼントされます。");
 });
 
-it("紹介IDをまだ持たない人には、マイページで無料チケットの案内を表示しない（本体 #823）", async () => {
+it("紹介コードをまだ持たない人には、マイページで無料チケットの案内を表示しない（本体 #823）", async () => {
   mock.referral.mockResolvedValue({ referral: null });
   await renderSignedIn();
   expect(container.textContent).not.toContain("2人に紹介すると2,000円分無料！");
   expect(container.textContent).not.toContain("友達2人に紹介すると、1回無料！");
-  expect(container.textContent).not.toContain("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に無料チケットがプレゼントされます。");
-  expect(container.textContent).not.toContain("紹介IDを使わずに購入すると、あなたの紹介IDが発行されます。");
+  expect(container.textContent).not.toContain("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に無料チケットがプレゼントされます。");
+  expect(container.textContent).not.toContain("紹介コードを使わずに購入すると、あなたの紹介コードが発行されます。");
 });
 
 it("申告居住国を変更するアカウントメニューを表示する", async () => {
