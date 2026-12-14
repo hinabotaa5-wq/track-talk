@@ -166,7 +166,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	body["coach_email_login_code"] = coachEmailTarget
 	// いまの版の説明で、海外の委託先への提供に同意済みなら true。false の人には同意の画面を出す。
 	body["overseas_consent"] = overseasConsent
-	documentsConsent, err := hasDocumentConsents(r.Context(), s.q, p.ID)
+	documentsConsent, err := hasInitialDocumentConsents(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return

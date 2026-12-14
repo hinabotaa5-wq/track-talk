@@ -6,12 +6,12 @@ VALUES (sqlc.arg(user_id)::uuid, 'terms', sqlc.arg(terms_version)::text),
        (sqlc.arg(user_id)::uuid, 'privacy', sqlc.arg(privacy_version)::text)
 ON CONFLICT (user_id, document, version) DO NOTHING;
 
--- name: HasDocumentConsents :one
-SELECT count(*) = 3 FROM document_consents
+-- name: HasAnyDocumentConsents :one
+-- 初回同意の有無。規約変更は通知＋継続利用で同意とみなすため（#1864）、
+-- 版が古くても3文書そろって同意記録があれば true。
+SELECT count(DISTINCT document) = 3 FROM document_consents
 WHERE user_id = sqlc.arg(user_id)::uuid
-  AND ((document = 'terms' AND version = sqlc.arg(terms_version)::text)
-    OR (document = 'guidelines' AND version = sqlc.arg(guidelines_version)::text)
-    OR (document = 'privacy' AND version = sqlc.arg(privacy_version)::text));
+  AND document IN ('terms', 'guidelines', 'privacy');
 
 -- name: KeepDocumentConsentsOnWithdraw :exec
 -- Same transaction sources and timestamp as KeepGuardianRecordsOnWithdraw, before profiles/payments lose their user.

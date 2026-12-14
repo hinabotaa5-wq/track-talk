@@ -26,28 +26,16 @@ func (q *Queries) DeleteExpiredDocumentConsents(ctx context.Context, cutoff time
 	return result.RowsAffected(), nil
 }
 
-const hasDocumentConsents = `-- name: HasDocumentConsents :one
-SELECT count(*) = 3 FROM document_consents
+const hasAnyDocumentConsents = `-- name: HasAnyDocumentConsents :one
+-- 初回同意の有無。規約変更は通知＋継続利用で同意とみなすため（#1864）、
+-- 版が古くても3文書そろって同意記録があれば true。
+SELECT count(DISTINCT document) = 3 FROM document_consents
 WHERE user_id = $1::uuid
-  AND ((document = 'terms' AND version = $2::text)
-    OR (document = 'guidelines' AND version = $3::text)
-    OR (document = 'privacy' AND version = $4::text))
+  AND document IN ('terms', 'guidelines', 'privacy')
 `
 
-type HasDocumentConsentsParams struct {
-	UserID            uuid.UUID `json:"user_id"`
-	TermsVersion      string    `json:"terms_version"`
-	GuidelinesVersion string    `json:"guidelines_version"`
-	PrivacyVersion    string    `json:"privacy_version"`
-}
-
-func (q *Queries) HasDocumentConsents(ctx context.Context, arg HasDocumentConsentsParams) (bool, error) {
-	row := q.db.QueryRow(ctx, hasDocumentConsents,
-		arg.UserID,
-		arg.TermsVersion,
-		arg.GuidelinesVersion,
-		arg.PrivacyVersion,
-	)
+func (q *Queries) HasAnyDocumentConsents(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasAnyDocumentConsents, userID)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err

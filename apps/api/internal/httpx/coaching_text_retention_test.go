@@ -186,23 +186,24 @@ func TestOneTimeAndPremiumReviewTextSurvivesLegacyDeadline(t *testing.T) {
 	}
 }
 
-func TestCoachingTextReconsentRequiredForExistingAthletePurchase(t *testing.T) {
+func TestCoachingTextReconsentNotRequiredForExistingAthletePurchase(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripe(t)
 	admin := adminToken(t, h)
 	_, _ = onDutyCoach(t, h, admin)
 	athleteID, athlete := demoRequester(t, h, admin)
 	execSQLArgs(t, `UPDATE profiles SET created_at=now()-interval '1 year' WHERE id=$1`, athleteID)
-	execSQLArgs(t, `DELETE FROM document_consents WHERE user_id=$1 AND document='privacy'`, athleteID)
+	// #1864: 文章保持の再同意が未了でも、初回同意済みなら購入は止まらない。
+	execSQLArgs(t, `UPDATE document_consents SET version='privacy-2026-12-13' WHERE user_id=$1 AND document='privacy'`, athleteID)
 	body := reviewBodyFor(t, h, athlete)
 	body["method"] = "card"
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", athlete, body)
-	expectPurchaseReject(t, rec.Code, rec.Body.String(), "document_consent_required")
-	if len(f.sessions) != 0 {
-		t.Fatal("checkout opened before reconsent")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("purchase before text-retention reconsent: %d %s", rec.Code, rec.Body.String())
 	}
+	if len(f.sessions) != 1 {
+		t.Fatal("checkout not opened")
+	}
+	// 保持延長の同意は任意で記録できる。
 	acceptTextRetentionTerms(t, h, athlete)
-	if id, _ := createCardReview(t, h, athlete); id == "" {
-		t.Fatal("review not created after reconsent")
-	}
 }

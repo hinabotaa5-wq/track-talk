@@ -14,8 +14,8 @@ import (
 
 func usConsentVersionsBody() map[string]string {
 	return map[string]string{
-		"terms":              "us-terms-2026-12-15",
-		"privacy":            "us-privacy-2026-12-15",
+		"terms":              "us-terms-2026-12-15b",
+		"privacy":            "us-privacy-2026-12-15b",
 		"consumerHealthData": "chdpp-2026-12-13b",
 	}
 }
@@ -23,8 +23,8 @@ func usConsentVersionsBody() map[string]string {
 func seedUSConsents(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	for kind, version := range map[string]string{
-		"us_terms":                "us-terms-2026-12-15",
-		"us_privacy":              "us-privacy-2026-12-15",
+		"us_terms":                "us-terms-2026-12-15b",
+		"us_privacy":              "us-privacy-2026-12-15b",
 		"us_consumer_health_data": "chdpp-2026-12-13b",
 	} {
 		execSQLArgs(t, `INSERT INTO consent_logs (user_id, kind, version, language, judgment_result)
@@ -111,6 +111,9 @@ func TestUSConsentPurchaseGateAndOrderRecord(t *testing.T) {
 	expectPurchaseReject(t, rec.Code, rec.Body.String(), "us_consent_required")
 
 	seedUSConsents(t, uid)
+	// #1864: 初回同意が旧版でも、版上げだけでは購入ゲートで止まらない。
+	execSQLArgs(t, `UPDATE consent_logs SET version='us-terms-2026-12-13' WHERE user_id=$1 AND kind='us_terms'`, uid)
+	execSQLArgs(t, `UPDATE consent_logs SET version='us-privacy-2026-12-13' WHERE user_id=$1 AND kind='us_privacy'`, uid)
 	body = reviewBodyFor(t, h, tu)
 	body["method"] = "card"
 	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
