@@ -25,6 +25,8 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/coaching/payouts/manual": "handler: coach（本文の coach_id）",
 	"POST /v1/admin/ops/sales-stop":          "handler: sales（Tier1停止、理由つき）",
 	"POST /v1/admin/ops/sales-resume":        "handler: sales（再開、チェックリストつき）",
+	"POST /v1/admin/coaching/rewards/accrue": "handler: coach_reward_record（作った報酬記録の ID）",
+	"POST /v1/admin/coaching/remittances":    "handler: coach_remittance（作った送金記録の ID）",
 	"POST /v1/admin/coaching/fraud/evidence":     "handler: fraud_evidence（本文の order_id）",
 	"POST /v1/admin/coaching/fraud/refund-guard": "handler: fraud_refund_guard（本文の order_id）",
 	// source=request のまま、対象 NULL で残すもの。
