@@ -4,6 +4,28 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // A14 健康情報審査（運営画面）。
+  "健康情報の審査": "Health information review",
+  "審査待ちはありません。": "No items are awaiting review.",
+  "赤": "Red",
+  "黄": "Yellow",
+  "審査待ち": "Awaiting review",
+  "マスキング後で共有": "Share masked",
+  "そのまま共有": "Share as is",
+  "停止・返金要求": "Stop and request refund",
+  "削除済み": "Deleted",
+  "添削依頼": "Review request",
+  "チャット": "Chat",
+  "米国申込": "US application",
+  "確認・差し戻し": "Clarification / info request",
+  "審査期限": "Review deadline",
+  "期限超過": "Past deadline",
+  "自動返金対象": "Auto-refund due",
+  "返金要求済み": "Refund requested",
+  "マスキング後テキストも削除": "Delete masked text too",
+  "原文は保存されていません。マスキング後の内容だけを表示します。審査中はコーチへの通知と翻訳を止めています。": "Original text is not stored. Only masked content is shown. Coach notifications and translation are paused during review.",
+  "判断を記録できませんでした": "Could not record the decision",
+  "削除できませんでした": "Could not delete",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",
