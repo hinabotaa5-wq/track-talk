@@ -8,8 +8,38 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
+
+// deleteOrderRecordForTest は保持ガード（#1754、retain_until 到来前の
+// 削除禁止）下でテスト注文を後始末する。迂回はトランザクション内の
+// set_config のみで、本番コードは使わない。
+func deleteOrderRecordForTest(t *testing.T, orderID string) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, testDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx,
+		`SELECT set_config('tracktalk.retention_delete', 'on', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx,
+		`DELETE FROM order_records WHERE order_id=$1`, orderID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // syntheticTTM はテスト用の固定 TTM（1ドル=150円）。
 type syntheticTTM struct{}
@@ -49,7 +79,7 @@ func TestUSDOrderRecordCapturedOnce(t *testing.T) {
 	}
 	orderID := created.ID
 	t.Cleanup(func() {
-		execSQLArgs(t, `DELETE FROM order_records WHERE order_id=$1`, orderID)
+		deleteOrderRecordForTest(t, orderID)
 		execSQLArgs(t, `DELETE FROM review_requests WHERE id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)
@@ -119,7 +149,7 @@ func TestUSDOrderRecordWithoutTTM(t *testing.T) {
 	}
 	orderID := created.ID
 	t.Cleanup(func() {
-		execSQLArgs(t, `DELETE FROM order_records WHERE order_id=$1`, orderID)
+		deleteOrderRecordForTest(t, orderID)
 		execSQLArgs(t, `DELETE FROM review_requests WHERE id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)

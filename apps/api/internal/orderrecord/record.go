@@ -117,13 +117,20 @@ const (
 	EventStripeFee     = "stripe_fee"
 	EventFXDifference  = "fx_difference"
 	EventPayout        = "payout"
+	// Issue #1754 §4-3 の補完。chargeback と付随仕訳（売主課税・
+	// Wise 手数料・税納付）。集計は internal/accounting が担う。
+	EventChargeback = "chargeback"
+	EventSellerTax  = "seller_tax"
+	EventWiseFee    = "wise_fee"
+	EventTaxPayment = "tax_payment"
 )
 
 var eventKinds = map[string]bool{
 	EventPayment: true, EventDelivery: true, EventExpiry: true,
 	EventRefund: true, EventCouponReturn: true, EventTaxAdjustment: true,
 	EventCoachReward: true, EventStripeFee: true, EventFXDifference: true,
-	EventPayout: true,
+	EventPayout: true, EventChargeback: true, EventSellerTax: true,
+	EventWiseFee: true, EventTaxPayment: true,
 }
 
 // RateSourceTTM is the only accepted accounting rate source. A monthly
@@ -144,6 +151,8 @@ type Event struct {
 	JPYAmount      int64
 	StripeObjectID string // payment / refund / charge id for reconciliation
 	ReceivedJPY    int64  // actual yen received, payment events only
+	Sign           int64  // -1 only for an fx_difference loss; 0 means +1
+	ReasonCode     string // refund / chargeback reason classification
 }
 
 func (e Event) Validate() error {
@@ -163,7 +172,14 @@ func (e Event) Validate() error {
 	if err != nil || jpy != e.JPYAmount {
 		return ErrRecord
 	}
-	if (e.Kind == EventPayment || e.Kind == EventRefund) && e.StripeObjectID == "" {
+	if (e.Kind == EventPayment || e.Kind == EventRefund ||
+		e.Kind == EventChargeback) && e.StripeObjectID == "" {
+		return ErrRecord
+	}
+	if e.Sign != 0 && e.Sign != 1 && e.Sign != -1 {
+		return ErrRecord
+	}
+	if e.Sign == -1 && e.Kind != EventFXDifference {
 		return ErrRecord
 	}
 	return nil
