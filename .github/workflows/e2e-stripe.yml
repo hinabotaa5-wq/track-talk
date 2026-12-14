@@ -5,9 +5,17 @@ name: E2E Stripe
 #
 # 鍵は Environment「Stripe test」のシークレット STRIPE_TEST_SECRET_KEY に置く（運営者が登録する）。
 #   - テストモードの鍵だけ（sk_test_… か、権限を絞った rk_test_…）。本番の鍵（sk_live_・rk_live_）を入れると、このジョブは最初に止まる。
-#   - 権限を絞る場合に要るのは、Checkout Sessions（書き込み）と PaymentIntents（読み取り）。
+#   - 権限を絞る場合に要るのは、Checkout Sessions（書き込み）・PaymentIntents（読み取り）・Events（読み取り。checkout-usd だけ）。
 #   - 鍵が無い間は、ジョブは何もせずに成功で終わる（PR の画面が赤くならないように）。
-# 動画の送信先（Cloudinary）は e2e/stripe/fake-cloudinary.mjs とテスト内の差し替えで代える。Webhook は使わず、戻った画面の同期で完了させる。
+# 動画の送信先（Cloudinary）は e2e/stripe/fake-cloudinary.mjs とテスト内の差し替えで代える。
+#
+# ジョブは2つ。
+#   - checkout：円（JPY）のスタンダード。Webhook は使わず、戻った画面の同期で完了させる。
+#   - checkout-usd：米国居住の選手のドル（USD）のスタンダード（2026-12-14 追加）。Checkout → Webhook → 注文確定まで通す。
+#     ドルの注文は Webhook でしか確定しないので、e2e/stripe/forward-webhooks.mjs が Stripe の Events API から
+#     このジョブで起きた Checkout のイベントを読み、使い捨ての Webhook 用の鍵で署名し直して API に届ける。
+#     そのため鍵には Events の読み取りの権限も要る。米国購入スイッチ（US_PURCHASE_ENABLED）と開放ゲートは、
+#     このジョブの使い捨ての API・DB の中だけで開ける（本番の設定・DB には触れない）。
 on:
   workflow_dispatch:
   pull_request:
@@ -15,8 +23,15 @@ on:
       - "apps/api/internal/stripe/**"
       - "apps/api/internal/httpx/review*.go"
       - "apps/api/internal/httpx/coaching_payment.go"
+      - "apps/api/internal/httpx/usd_*.go"
+      - "apps/api/internal/httpx/launch_gate.go"
+      - "apps/api/internal/usdcheckout/**"
+      - "apps/api/internal/salestax/**"
       - "apps/web/app/coaching/new/**"
       - "apps/web/app/coaching/requests/**"
+      - "apps/web/app/coaching/checkout/**"
+      - "apps/web/components/us-tax-quote.tsx"
+      - "apps/web/e2e/stripe-usd-payment.spec.ts"
       - "apps/web/e2e/stripe-payment.spec.ts"
       - "apps/web/e2e/stripe/**"
       - ".github/workflows/e2e-stripe.yml"
@@ -149,4 +164,137 @@ jobs:
         if: failure() && steps.key.outputs.run == 'true'
         with:
           name: stripe-e2e
+          path: apps/web/test-results
+
+  checkout-usd:
+    # Dependabot の PR にはシークレットが渡らないので走らせない。
+    if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
+    environment: Stripe test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tracktalk
+          POSTGRES_PASSWORD: tracktalk
+          POSTGRES_DB: tracktalk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tracktalk -d tracktalk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://tracktalk:tracktalk@localhost:5432/tracktalk?sslmode=disable
+      SUPABASE_JWT_SECRET: test-jwt-secret-for-ci-only
+      SUPABASE_JWT_AUD: authenticated
+      SUPABASE_URL: ""
+      CORS_ORIGINS: http://localhost:3000
+      WEB_BASE_URL: http://localhost:3000
+      COACHING_ENABLED: "1"
+      COACHING_NEW_ACCEPTANCE_ENABLED: "1"
+      COACHING_COACH_LIST_ENABLED: "1"
+      # このジョブの使い捨て API の中だけで米国購入スイッチを開ける。本番の設定（既定 OFF）には触れない。
+      US_PURCHASE_ENABLED: "1"
+      STRIPE_API_VERSION: 2026-08-26.dahlia
+      CLOUDINARY_CLOUD_NAME: e2e
+      CLOUDINARY_API_KEY: e2e
+      CLOUDINARY_API_SECRET: e2e
+      CLOUDINARY_API_BASE: http://127.0.0.1:54322
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_PUBLIC_COACHING_ENABLED: "1"
+      NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED: "1"
+      STRIPE_E2E: "1"
+    steps:
+      - name: Check key
+        id: key
+        env:
+          KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::Environment「Stripe test」に STRIPE_TEST_SECRET_KEY がないため、ドルの決済 E2E を飛ばします"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$KEY" in
+            sk_test_*|rk_test_*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::STRIPE_TEST_SECRET_KEY はテストモードの鍵（sk_test_ か rk_test_）にしてください"; exit 1 ;;
+          esac
+      - name: Make webhook secret
+        # Webhook の署名の鍵は、この実行だけの使い捨て。API と forward-webhooks.mjs の両方に渡す。
+        if: steps.key.outputs.run == 'true'
+        run: |
+          secret="whsec_e2e_$(openssl rand -hex 24)"
+          echo "::add-mask::$secret"
+          echo "STRIPE_WEBHOOK_SECRET=$secret" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        if: steps.key.outputs.run == 'true'
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+        if: steps.key.outputs.run == 'true'
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.key.outputs.run == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install
+        if: steps.key.outputs.run == 'true'
+        working-directory: apps/web
+        run: npm ci
+      - name: Install browser
+        if: steps.key.outputs.run == 'true'
+        timeout-minutes: 5
+        working-directory: apps/web
+        run: |
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+          fi
+          npx playwright install --with-deps chromium
+      - name: Pay in USD with Stripe test mode
+        if: steps.key.outputs.run == 'true'
+        working-directory: apps/web
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: |
+          node e2e/auth-stub.mjs &
+          node e2e/stripe/fake-cloudinary.mjs &
+          (cd ../api && go run ./cmd/api) &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8080/health && break
+            sleep 2
+          done
+          curl -sf http://127.0.0.1:8080/health
+          # API が起動時に migration を当てたあとで、米国のコーチ・開放ゲート・米国居住の申込者を入れる。
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f e2e/stripe/seed-usd.sql
+          # Stripe のイベントを API の Webhook 受信口へ届ける（ログは後の手順で出す）。
+          node e2e/stripe/forward-webhooks.mjs > "$RUNNER_TEMP/forward-webhooks.log" 2>&1 &
+          # Web には鍵を渡さない（STRIPE_SECRET_KEY は API と転送にだけ使う）。
+          STRIPE_SECRET_KEY= npx playwright test e2e/stripe-usd-payment.spec.ts
+      - name: Check DB
+        # Webhook で注文が確定し（in_progress・paid_at あり・テストモード）、依頼がコーチに届き（in_review）、
+        # 枠の予約が消費され、請求額がドル建ての見積り（$50.00・税0）のままであることを DB で確かめる。
+        if: steps.key.outputs.run == 'true'
+        run: |
+          result=$(psql "$DATABASE_URL" -Atc "SELECT o.state || '/' || (o.paid_at IS NOT NULL) || '/' || o.is_test || '/' || r.status || '/' || c.price_cents || '/' || c.tax_cents || '/' || c.total_cents || '/' || res.status FROM commerce_orders o JOIN commerce_us_checkouts c USING (order_id) JOIN review_requests r ON r.id::text = o.order_id JOIN commerce_capacity_reservations res ON res.reservation_id = o.order_id")
+          echo "$result"
+          [ "$result" = "in_progress/true/true/in_review/5000/0/5000/consumed" ]
+      - name: Show webhook log
+        if: always() && steps.key.outputs.run == 'true'
+        run: cat "$RUNNER_TEMP/forward-webhooks.log" || true
+      - name: Show error context
+        # 失敗時のページの様子（error-context.md）をログにも出す。アーティファクトを開けない環境からも原因を読めるようにする。
+        if: failure() && steps.key.outputs.run == 'true'
+        run: find apps/web/test-results -name error-context.md -exec cat {} \; || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && steps.key.outputs.run == 'true'
+        with:
+          name: stripe-usd-e2e
           path: apps/web/test-results

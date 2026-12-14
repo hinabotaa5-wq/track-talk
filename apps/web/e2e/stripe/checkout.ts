@@ -1,0 +1,107 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, type Frame, type Page } from "@playwright/test";
+
+// 決済 E2E（e2e-stripe.yml）の円・ドルの両方の spec が使う手順。
+
+export const video = readFileSync(join(process.cwd(), "public/samples/vertical.mp4"));
+// Stripe の日本発行のテストカード（Visa）。発行国が JP 以外のカードは仮押さえのあとで取り消される（本体 #796）ので、円の申込みでは 4242… は使わない。
+export const jpTestCard = "4000003920000003";
+// Stripe の米国発行のテストカード（Visa）。米国居住の申込みには発行国の条件がない。
+export const usTestCard = "4242424242424242";
+
+// ブラウザから Cloudinary への動画の送信を差し替え、署名された public_id をそのまま返す。
+export async function stubCloudinaryUpload(page: Page) {
+  await page.route("https://api.cloudinary.com/**", async (route) => {
+    const form = route.request().postDataBuffer()?.toString("latin1") ?? "";
+    const publicID = /name="public_id"\r\n\r\n([^\r]+)/.exec(form)?.[1] ?? "";
+    await route.fulfill({ json: { public_id: publicID, resource_type: "video", type: "authenticated", format: "mp4", bytes: video.length, duration: 5 } });
+  });
+}
+
+// 最初のログインで、同意・種目・生まれた年を済ませる（login-post.spec.ts と同じ流れ）。
+// 米国居住として申告済みの人には、同じ同意画面に米国向けの同意（規約・プライバシーと CHDPP）が出るので、それにもチェックを入れる。
+export async function signInAsNewAdult(page: Page, { usResident = false }: { usResident?: boolean } = {}) {
+  await page.goto("/login?next=/coaching");
+  await page.getByPlaceholder("メール").fill("runner@example.com");
+  await page.getByPlaceholder("パスワード").fill("password1");
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "利用にあたっての同意" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーと国外への個人情報の提供に同意する" }).check();
+  if (usResident) await checkUSConsents(page);
+  await page.getByRole("button", { name: "同意して続ける" }).click();
+  await expect(page.getByRole("heading", { name: "種目を決めよう" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "100m", exact: true }).click();
+  // 成人で登録する（未成年の購入前チェックはこのテストの対象外。purchase-notice.spec.ts で見る）。
+  await page.getByLabel("生まれた年").selectOption("1995");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page).not.toHaveURL(/\/me\/profile/, { timeout: 20_000 });
+}
+
+// 米国向けの2つの同意（同意画面と申込みの確認画面に同じ形で出る）。
+export async function checkUSConsents(page: Page) {
+  await page.getByRole("checkbox", { name: "米国向け利用規約と米国向けプライバシーポリシーに同意する" }).check();
+  await page.getByRole("checkbox", { name: "消費者健康データプライバシーポリシーに同意する" }).check();
+}
+
+// Stripe Checkout（checkout.stripe.com）で支払う。
+// 実画面では、メール・カード・請求先・Link の欄と「支払う」ボタンが、ページの中の iframe の中にある（run 48017458714 で確認）。
+// トップの文書からは届かないので、「カード番号」の欄がある frame を探して、その中で操作する。欄は Stripe の画面の表示名（日本語）で探す。
+async function checkoutFormFrame(page: Page): Promise<Frame> {
+  let found: Frame | undefined;
+  await expect.poll(async () => {
+    for (const frame of page.frames()) {
+      if (await frame.getByRole("textbox", { name: "カード番号" }).count().catch(() => 0)) {
+        found = frame;
+        return true;
+      }
+    }
+    return false;
+  }, { timeout: 60_000 }).toBe(true);
+  return found!;
+}
+
+export type CheckoutCard = {
+  card: string;
+  // 請求先の国（Stripe の画面の表示名）。接続元から推定された国と違うときだけ選び直す（CI は米国）。
+  country: string;
+  postal: string;
+  // 3D セキュアの確認画面が出たら、テスト用の「完了」を押す（ドル決済は request_three_d_secure=any で要求する）。
+  threeDSecure?: boolean;
+};
+
+export async function payOnStripeCheckout(page: Page, { card, country, postal, threeDSecure = false }: CheckoutCard) {
+  await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
+  const form = await checkoutFormFrame(page);
+  await form.getByRole("textbox", { name: "メールアドレス" }).fill("runner@example.com");
+  await form.getByRole("textbox", { name: "カード番号" }).fill(card);
+  await form.getByRole("textbox", { name: "有効期限 (月/年)" }).fill("12 / 34");
+  await form.getByRole("textbox", { name: "セキュリティコード" }).fill("123");
+  const name = form.getByRole("textbox", { name: "カードに記載された名前" });
+  if (await name.count()) await name.fill("TrackTalk E2E");
+  const countrySelect = form.getByRole("combobox", { name: "国", exact: true });
+  if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
+  const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ });
+  if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
+  // Link（Stripe の情報保存）は最初からチェックが入っていて、電話番号を求められる。外して使わない。
+  const save = form.getByRole("checkbox", { name: "次回以降のチェックアウトを迅速にするために情報を保存" });
+  if (await save.isChecked().catch(() => false)) await save.uncheck();
+  await form.getByRole("button", { name: "支払う", exact: true }).click();
+  if (threeDSecure) await completeTestThreeDSecure(page);
+}
+
+// テストモードの 3D セキュアの画面（入れ子の iframe）で「完了」を押す。
+// 確認なしで通る（frictionless）こともあるので、Checkout から離れたらそのまま戻る。
+async function completeTestThreeDSecure(page: Page) {
+  await expect.poll(async () => {
+    if (!page.url().startsWith("https://checkout.stripe.com/")) return "left";
+    for (const frame of page.frames()) {
+      const button = frame.getByRole("button", { name: /^(complete|complete authentication|完了|認証を完了)$/i });
+      if (await button.count().catch(() => 0)) {
+        await button.first().click().catch(() => undefined);
+        return "completed";
+      }
+    }
+    return "waiting";
+  }, { timeout: 60_000, intervals: [1_000] }).not.toBe("waiting");
+}
