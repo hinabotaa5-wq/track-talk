@@ -77,7 +77,6 @@ export const usTermsSections: LegalSection[] = [
     body: [
       "Purchases are currently not accepted from residents of Washington, Connecticut, Nevada, Alaska and Colorado. Orders are open only to residents of the other 45 states and Washington, DC. If we discover that an order was placed from one of these five states, we will stop the order and refund the payment.",
       "You may buy only if you meet the age threshold for your state of residence: 18 years old generally, 19 in Alabama and Nebraska, and 21 in Mississippi. We ask for your state of residence and date of birth to check this; we do not retain your date of birth itself, only the declared state, the threshold result, the time, the terms version, and the confirmation method.",
-      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. If you do not agree to updated terms, you cannot continue using the service, including browsing and new purchases, and the consent screen will be shown. Account closure, contacting us, and checking, downloading, or deleting stored videos remain available without agreeing. Existing text subject to earlier terms follows the original retention schedule.",
       "The athlete in the video must be you. Do not submit videos of another person, a minor, or a third party. If we discover that a buyer did not meet the age threshold, we will stop the order, refund the payment, and delete the submitted data.",
     ],
   },
@@ -90,9 +89,9 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "5. Delivery and the 48-hour period",
+    title: "5. Delivery, video storage, and the 48-hour period",
     body: [
-      "Videos are stored with Cloudinary in the United States on its Free plan and delivered through a content delivery network. We have no data processing agreement with Cloudinary. See sections 4 and 7 of the Privacy Policy (United States) for Cloudinary’s use of data, access, and deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
+      "How your videos are stored and delivered: videos are stored with Cloudinary in the United States on its Free plan and delivered through a content delivery network. We have no data processing agreement with Cloudinary. See sections 4 and 7 of the Privacy Policy (United States) for Cloudinary’s use of data, access, and deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
       "After upload, your consultation text goes through a health-information check. Text that may contain health information is masked before it is stored, translated, or shown to the coach, the original text is not kept, and the coach is not notified of the request until the Operator has reviewed the masked text. If the health information cannot be removed by masking, the Operator stops the order and refunds the payment (see section 8).",
       "Once your paid request appears in the coach's queue, the coach returns the answer within 48 hours from that moment, counting nights and weekends. If your consultation text is unclear, the coach may send it back once with a question; please resubmit within 24 hours, and the 48-hour period then runs from resubmission. If you do not resubmit in time, the order ends and section 6 applies.",
     ],
@@ -118,7 +117,7 @@ export const usTermsSections: LegalSection[] = [
     title: "8. Health information",
     body: [
       healthDeterrenceNoticeEn,
-      "We do not ask for health declarations and do not intentionally collect, keep, use for other purposes, share, analyze, or infer health information. If health information is included, we mask or delete it when we notice it, before sharing with the coach where possible; if it cannot be removed, we stop the order, refund, and delete the data. See the Consumer Health Data Privacy Policy, linked separately from the Privacy Policy, for Washington and Nevada residents.",
+      "We do not ask for health declarations and do not intentionally collect, keep, use for other purposes, share, analyze, or infer health information. If health information is included, we mask or delete it when we notice it, before sharing with the coach where possible; if it cannot be removed, we stop the order, refund, and delete the data. See the Consumer Health Data Privacy Policy, linked separately from the Privacy Policy, for Washington and Nevada residents. Sales to residents of these states are currently suspended; that policy is kept available for disclosure under applicable law.",
     ],
   },
   {
@@ -128,11 +127,15 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "9A. Video retention and downloads",
-    body: [retentionDisclosure.terms.en[0], retentionDisclosure.privacy.en[2]],
+    title: "10. Video retention and downloads",
+    body: [
+      retentionDisclosure.terms.en[0],
+      retentionDisclosure.privacy.en[2],
+      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. If you do not agree to updated terms, you cannot continue using the service, including browsing and new purchases, and the consent screen will be shown. Account closure, contacting us, and checking, downloading, or deleting stored videos remain available without agreeing. Existing text subject to earlier terms follows the original retention schedule.",
+    ],
   },
   {
-    title: "10. Copyright notices",
+    title: "11. Copyright notices",
     body: [
       "If you believe content on TrackTalk infringes your copyright, send a notice identifying the work and the material to " +
         supportEmailAddress +
@@ -140,7 +143,7 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "11. Disputes: no arbitration",
+    title: "12. Disputes: no arbitration",
     body: [
       "These terms contain no arbitration clause and no class-action waiver. Please first contact the refund and support desk at " +
         supportEmailAddress +
@@ -148,7 +151,7 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "12. Changes and contact",
+    title: "13. Changes and contact",
     body: [
       "When these terms change in a way that matters, the version changes and we ask for your consent again before your next purchase. The version and language of the terms you consented to are recorded in our consent log.",
       `Operator: Hinata Nakakubo (sole proprietor, Japan). Postal address: ${promotionalPostalAddress}. Contact: ${supportEmailAddress}.`,
