@@ -84,8 +84,11 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   const countrySelect = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
   if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
   if (address) {
-    // 住所1行目は候補を出す欄（combobox）。入れたあと候補を閉じる。
+    // 住所は最初、候補を出す1つの欄（combobox「住所」）だけが出ていて、1行目・市区町村・州・郵便番号の欄は隠れている。
+    // 一度「支払う」を押すと、未入力の欄が全部開く（run 49243188391・49243748221 で確認）。開いてから入れる。
+    await form.getByRole("button", { name: "支払う", exact: true }).click();
     const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" });
+    await expect(line1).toBeVisible({ timeout: 30_000 });
     await line1.fill(address.line1);
     await line1.press("Escape");
     await form.getByRole("textbox", { name: "市区町村" }).fill(address.city);
