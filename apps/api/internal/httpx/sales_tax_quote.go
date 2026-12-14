@@ -99,6 +99,15 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 			block.write(w)
 			return
 		}
+		// 州別停止フラグ（US配線 A19）。コード側停止の解除にはならない。
+		if err := requireStateNotHeld(r.Context(), s.q, state); err != nil {
+			if rule, ok := err.(*ticketRuleError); ok {
+				Error(w, http.StatusUnprocessableEntity, rule.code, rule.message)
+			} else {
+				MapDBError(w, err)
+			}
+			return
+		}
 	}
 	prices, err := s.effectiveCoachPrices(r.Context(), s.q, []uuid.UUID{coachID})
 	if err != nil {
