@@ -105,6 +105,40 @@ func (c Client) post(ctx context.Context, path string, form url.Values, idempote
 	return err
 }
 
+// get は、読み取り専用の GET を送る。一時的な失敗(通信エラー・429・5xx)は
+// POST と同じく間を置いて送り直す。読み取りなので重複の心配はない。
+// webhook 処理中の読み直しが一過性エラーで即500にならないようにする。
+func (c Client) get(ctx context.Context, path string, out any) error {
+	if !c.Configured() {
+		return ErrNotConfigured
+	}
+	delay := c.RetryDelay
+	if delay <= 0 {
+		delay = 400 * time.Millisecond
+	}
+	var err error
+	for i := 0; i < maxAttempts; i++ {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay << (i - 1)):
+			}
+		}
+		var req *http.Request
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, c.base()+path, nil)
+		if err != nil {
+			return err
+		}
+		req.SetBasicAuth(c.Secret, "")
+		err = c.do(req, out)
+		if err == nil || !retryable(ctx, err) {
+			return err
+		}
+	}
+	return err
+}
+
 func (c Client) postOnce(ctx context.Context, path string, form url.Values, idempotencyKey string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base()+path, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -355,32 +389,16 @@ func (p PaymentIntent) IsNonJPCard() bool {
 // GetCheckoutSession は、支払い画面（Checkout Session）の今の状態を Stripe から読む。
 // 戻り画面で、画面の遷移（success_url）だけで支払いの成否を決めないために使う（本体 #569）。
 func (c Client) GetCheckoutSession(ctx context.Context, id string) (CheckoutSession, error) {
-	if !c.Configured() {
-		return CheckoutSession{}, ErrNotConfigured
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/checkout/sessions/"+url.PathEscape(id), nil)
-	if err != nil {
-		return CheckoutSession{}, err
-	}
-	req.SetBasicAuth(c.Secret, "")
 	var sess CheckoutSession
-	err = c.do(req, &sess)
+	err := c.get(ctx, "/v1/checkout/sessions/"+url.PathEscape(id), &sess)
 	return sess, err
 }
 
 // GetPaymentIntent は、支払いの今の状態を読む。カード発行国の判定に使うため
 // payment_method を展開して読む（非JPカードの仮押さえ取消し、本体 #796）。
 func (c Client) GetPaymentIntent(ctx context.Context, id string) (PaymentIntent, error) {
-	if !c.Configured() {
-		return PaymentIntent{}, ErrNotConfigured
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/payment_intents/"+url.PathEscape(id)+"?expand[]=payment_method", nil)
-	if err != nil {
-		return PaymentIntent{}, err
-	}
-	req.SetBasicAuth(c.Secret, "")
 	var pi PaymentIntent
-	err = c.do(req, &pi)
+	err := c.get(ctx, "/v1/payment_intents/"+url.PathEscape(id)+"?expand[]=payment_method", &pi)
 	return pi, err
 }
 
@@ -489,16 +507,8 @@ func (c Client) CreateAccount(ctx context.Context, metadata map[string]string, i
 
 // GetAccount は、アカウントの今の状態（送金を受け取れるか）を読む。
 func (c Client) GetAccount(ctx context.Context, id string) (Account, error) {
-	if !c.Configured() {
-		return Account{}, ErrNotConfigured
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/accounts/"+url.PathEscape(id), nil)
-	if err != nil {
-		return Account{}, err
-	}
-	req.SetBasicAuth(c.Secret, "")
 	var a Account
-	err = c.do(req, &a)
+	err := c.get(ctx, "/v1/accounts/"+url.PathEscape(id), &a)
 	return a, err
 }
 
@@ -544,20 +554,12 @@ func (c Client) CreateTransfer(ctx context.Context, account string, amountYen in
 // GetPayoutDestinationLast4 は、入金（payout）の宛先口座の末尾4桁だけを返す。
 // 宛先を展開して読み、口座番号そのものは扱わない。宛先が読めなければ空を返す。
 func (c Client) GetPayoutDestinationLast4(ctx context.Context, payoutID string) (string, error) {
-	if !c.Configured() {
-		return "", ErrNotConfigured
-	}
 	q := url.Values{}
 	q.Set("expand[]", "destination")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/payouts/"+url.PathEscape(payoutID)+"?"+q.Encode(), nil)
-	if err != nil {
-		return "", err
-	}
-	req.SetBasicAuth(c.Secret, "")
 	var out struct {
 		Destination json.RawMessage `json:"destination"`
 	}
-	if err := c.do(req, &out); err != nil {
+	if err := c.get(ctx, "/v1/payouts/"+url.PathEscape(payoutID)+"?"+q.Encode(), &out); err != nil {
 		return "", err
 	}
 	// 展開できていないときは ID の文字列が返る。その場合は末尾4桁は分からない。
@@ -572,61 +574,37 @@ func (c Client) GetPayoutDestinationLast4(ctx context.Context, payoutID string) 
 
 // ListRefunds は、since 以後に作られた返金を返す（見覚えのない返金の日次照合用）。
 func (c Client) ListRefunds(ctx context.Context, since time.Time) ([]Refund, error) {
-	if !c.Configured() {
-		return nil, ErrNotConfigured
-	}
 	q := url.Values{}
 	q.Set("created[gte]", strconv.FormatInt(since.Unix(), 10))
 	q.Set("limit", "100")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/refunds?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.SetBasicAuth(c.Secret, "")
 	var out struct {
 		Data []Refund `json:"data"`
 	}
-	err = c.do(req, &out)
+	err := c.get(ctx, "/v1/refunds?"+q.Encode(), &out)
 	return out.Data, err
 }
 
 // ListTransfers は、since 以後に作られた送金を返す（見覚えのない送金の日次照合用）。
 func (c Client) ListTransfers(ctx context.Context, since time.Time) ([]Transfer, error) {
-	if !c.Configured() {
-		return nil, ErrNotConfigured
-	}
 	q := url.Values{}
 	q.Set("created[gte]", strconv.FormatInt(since.Unix(), 10))
 	q.Set("limit", "100")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/transfers?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.SetBasicAuth(c.Secret, "")
 	var out struct {
 		Data []Transfer `json:"data"`
 	}
-	err = c.do(req, &out)
+	err := c.get(ctx, "/v1/transfers?"+q.Encode(), &out)
 	return out.Data, err
 }
 
 // FindTransfers は、transfer_group が group の送金を返す。Idempotency-Key は約24時間で切れるので、
 // 送り直す前にこれで「Stripe 側では送れていた」送金を探す。
 func (c Client) FindTransfers(ctx context.Context, group string) ([]Transfer, error) {
-	if !c.Configured() {
-		return nil, ErrNotConfigured
-	}
 	q := url.Values{}
 	q.Set("transfer_group", group)
 	q.Set("limit", "10")
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/transfers?"+q.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.SetBasicAuth(c.Secret, "")
 	var out struct {
 		Data []Transfer `json:"data"`
 	}
-	err = c.do(req, &out)
+	err := c.get(ctx, "/v1/transfers?"+q.Encode(), &out)
 	return out.Data, err
 }

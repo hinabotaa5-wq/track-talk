@@ -303,7 +303,7 @@ func (s *Server) completeTicketCheckout(ctx context.Context, sess stripe.Checkou
 	}
 	id, err := uuid.Parse(sess.Metadata["purchase_id"])
 	if err != nil {
-		return fmt.Errorf("ticket checkout missing purchase id")
+		return fmt.Errorf("%w: ticket checkout missing purchase id", errWebhookPermanent)
 	}
 	// 海外で発行されたカードの購入は、チケットを使える形で付与せず全額を返金する（単発の #796 と同じ判定）。
 	// 即時確定で仮押さえがないため、確定と同じトランザクションの中で全量を返金に回し、使える枚数が
@@ -336,7 +336,7 @@ func (s *Server) completeTicketCheckout(ctx context.Context, sess stripe.Checkou
 			return nil
 		}
 		if (p.CheckoutSessionID != nil && *p.CheckoutSessionID != sess.ID) || sess.ClientReferenceID != id.String() || sess.AmountTotal != int(p.AmountYen) || sess.Currency != "jpy" {
-			return errors.New("ticket checkout does not match purchase")
+			return fmt.Errorf("%w: ticket checkout does not match purchase", errWebhookPermanent)
 		}
 		p, err = q.MarkTicketPurchasePaid(ctx, db.MarkTicketPurchasePaidParams{ID: id, PaymentIntentID: &sess.PaymentIntent, CheckoutSessionID: &sess.ID})
 		if err != nil {

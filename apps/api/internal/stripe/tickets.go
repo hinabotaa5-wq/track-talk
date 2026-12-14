@@ -3,7 +3,6 @@ package stripe
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 )
@@ -37,16 +36,11 @@ func (c Client) findRefund(ctx context.Context, intent, operation, refundID stri
 		if cursor != "" {
 			query.Set("starting_after", cursor)
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base()+"/v1/refunds?"+query.Encode(), nil)
-		if err != nil {
-			return nil, err
-		}
-		req.SetBasicAuth(c.Secret, "")
 		var out struct {
 			Data    []Refund `json:"data"`
 			HasMore bool     `json:"has_more"`
 		}
-		if err := c.do(req, &out); err != nil {
+		if err := c.get(ctx, "/v1/refunds?"+query.Encode(), &out); err != nil {
 			return nil, err
 		}
 		for _, r := range out.Data {
