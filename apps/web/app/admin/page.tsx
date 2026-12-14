@@ -1074,6 +1074,8 @@ export default function AdminPage() {
       {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/ops">運用監視</AdminNavLink><PayoutsAdmin token={token} /></> : null}
       {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/health-review">健康情報の審査</AdminNavLink><PayoutsAdmin token={token} /></> : null}
       {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><PayoutsAdmin token={token} /></> : null}
+              <div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/tickets">チケット購入・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink><AdminNavLink href="/admin/privacy">プライバシー請求の管理</AdminNavLink></div></> : null}
+      {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><AdminNavLink href="/admin/coaching/health-review">健康情報の審査</AdminNavLink><PayoutsAdmin token={token} /></> : null}
       {tab === "meets" ? <MeetSessionsAdmin token={token} /> : null}
       {tab === "stats" ? <AdminStatsView token={token} /> : null}
       {tab === "announce" ? <AnnouncementsAdmin token={token} /> : null}
