@@ -2,7 +2,7 @@
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NotificationBell } from "./notification-bell";
+import { NotificationBell, sanitizeNotificationText } from "./notification-bell";
 
 // 投稿へのいいねの通知(post_like)をベルに出す(本体 #608)。
 
@@ -68,5 +68,14 @@ describe("いいねの通知", () => {
     expect(link?.textContent).toContain("New like");
     expect(link?.textContent).not.toContain("いいね");
     expect(link?.getAttribute("href")).toBe("/posts/p-123");
+  });
+});
+
+describe("通知表示の内部ID除去（#1842）", () => {
+  it("UUIDと長い16進IDを表示文から取り除く", () => {
+    const fakeId = "11111111-2222-4333-8444-555555555555";
+    expect(sanitizeNotificationText(`お知らせ (${fakeId}) です`)).toBe("お知らせ です");
+    expect(sanitizeNotificationText("Notice: abcdef0123456789abcdef0123456789 done")).toBe("Notice: done");
+    expect(sanitizeNotificationText("通常の通知文")).toBe("通常の通知文");
   });
 });

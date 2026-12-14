@@ -112,7 +112,9 @@ it.each([true, false])("プロフィールの応答が遅い間は確認中と�
   mock.apiFetch.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
   await renderSignedIn();
   expect(mock.apiFetch).toHaveBeenCalledExactlyOnceWith("/v1/me", { token: "token", signal: expect.any(AbortSignal) });
-  expect(container.textContent).toContain("自分の投稿");
+  expect(container.textContent).not.toContain("自分の投稿");
+  expect(container.querySelector('a[href="/me/posts"]')).toBeNull();
+  expect(container.querySelector('a[href="/me/saved"]')).toBeNull();
   expect(container.querySelector('a[href="/me/install"]')?.textContent).toContain("ホーム画面に追加して使う");
   expect(adminLink()).toBeNull();
   expect(profileStatus()?.textContent).toBe("プロフィールを確認中");
@@ -122,7 +124,9 @@ it.each([true, false])("プロフィールの応答が遅い間は確認中と�
 });
 it("プロフィールの応答がすぐ届いても一般ユーザーに管理画面の入口を表示しない", async () => {
   await renderSignedIn();
-  expect(container.textContent).toContain("自分の投稿");
+  expect(container.textContent).not.toContain("自分の投稿");
+  expect(container.querySelector('a[href="/me/posts"]')).toBeNull();
+  expect(container.querySelector('a[href="/me/saved"]')).toBeNull();
   expect(profileStatus()).toBeNull();
   expect(adminLink()).toBeNull();
 });
@@ -333,7 +337,8 @@ it.each([true, false])("コーチングセクションは coachingEnabled=%s で
   expect(container.textContent).not.toContain("依頼したスタンダード");
   expect(container.textContent).not.toContain("申し込んだ継続プラン");
   // 他の要素は従来どおり残る。
-  expect(container.querySelector('a[href="/me/posts"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/me/posts"]')).toBeNull();
+  expect(container.querySelector('a[href="/me/saved"]')).toBeNull();
   expect(container.querySelector('a[href="/me/install"]')).not.toBeNull();
   expect(container.querySelector('a[href="/me/delete"]')).not.toBeNull();
 });
