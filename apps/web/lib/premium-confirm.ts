@@ -37,10 +37,14 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
       label: L("{slot} 動画{n}", { slot: group.title, n: i + 1 }),
       value: subject.trim(),
     }))),
-    { label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答とまとめが届きます") },
+    // 米国購入では usConfirmRows 側の回答期限を使うため、ここでは出さない。
+    ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答とまとめが届きます") }]),
   ];
-  // お支払いの行は、スタンダードの確認と同じもの（回答期限より後ろ）を使う。
+  // お支払いの行は、スタンダードの確認と同じものを使う。JP は回答期限より後ろ、
+  // 米国は価格行から（usConfirmRows 一式）を取り込む。
   const standard = reviewConfirmRows({ priceCurrency, method: "card", priceYen, couponYen, hasVideo: true, question: "", eventLabel, videoFileName: null, videoFileSizeBytes: null, usAmounts });
-  const deadline = standard.findIndex((row) => row.label === L("回答期限"));
-  return [...rows, ...standard.slice(deadline + 1)];
+  const start = usAmounts
+    ? standard.findIndex((row) => row.label === L("価格"))
+    : standard.findIndex((row) => row.label === L("回答期限")) + 1;
+  return [...rows, ...standard.slice(start)];
 }
