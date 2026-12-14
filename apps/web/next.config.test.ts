@@ -194,12 +194,12 @@ describe("nonce 対象ページの動的描画（#1466）", () => {
 });
 
 describe("PWA アイコンの先読み（#1519）", () => {
-  it("ルートレイアウトが manifest のアイコンをすべて preload する", () => {
+  it("ルートレイアウトが manifest のアイコンをすべて prefetch する（#1813）", () => {
     const layout = readFileSync(join(__dirname, "app/layout.tsx"), "utf8");
     const srcs = [...new Set((manifest().icons ?? []).map((icon) => icon.src))];
     expect(srcs).toEqual(["/icons/tracktalk-192.png", "/icons/tracktalk-512.png"]);
     for (const src of srcs) {
-      expect(layout).toContain(`preload("${src}", { as: "image" })`);
+      expect(layout).toContain(`<link rel="prefetch" as="image" href="${src}" />`);
     }
   });
 });
