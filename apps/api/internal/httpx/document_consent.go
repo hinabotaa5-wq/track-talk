@@ -41,8 +41,9 @@ import (
 // 2026-12-14: 本体 #1763（動画の保持管理と、削除・ダウンロードの開示）。
 // terms-2026-12-14b・privacy-2026-12-14b・guidelines-2026-12-14: 本番点検の是正（#1796〜#1814。無料コミュニティ未提供の明記、最低年齢、同意文言、プレミアム・パイロット・特集前提、メール事業者・検疫開示）。
 // privacy-2026-12-14c: 本体 #1829（海外コーチ同意ボックスの短縮と項目列挙の是正、翻訳委託の同意を登録時同意へ移し第7条末尾の一覧に翻訳用途を追加、第8条の項目列挙から体のコンディションを削除）。同日の privacy-2026-12-14b と区別するため枝番にする。
+// terms-2026-12-15: #1841（運営者判断の反映。掲載条件・特集順の実態明記、プレミアム合計6本、直接取引禁止は期間の定めなく日英一致、コーチの48時間義務明記）。実質変更のため版上げ・再同意。
 const (
-	termsDocumentVersion      = "terms-2026-12-14b"
+	termsDocumentVersion      = "terms-2026-12-15"
 	guidelinesDocumentVersion = "guidelines-2026-12-14"
 	privacyDocumentVersion    = "privacy-2026-12-14c"
 	// Provisional retention approved in #953; replace here after legal confirmation.

@@ -22,7 +22,11 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).not.toContain("¥16,500 per athlete per month");
   expect(html).not.toContain("75% of the tax-inclusive athlete price of ¥22,000");
   expect(html).not.toContain("$12 per completed review");
-  expect(html).toContain("(a) premium packages — the athlete submits up to 6 training and race videos in total, grouped by theme, with a note on what they are focusing on in each group; the Coach writes freely for each group, citing the group by name, and finishes with one overall summary, not a separate review of each video; the delivery deadline for a premium package is confirmed in the individual work order; and (b)");
+  expect(html).toContain("(a) premium packages — the athlete submits a total of six training and race videos, grouped by theme");
+  expect(html).toContain("within 48 hours from the time the paid request is shown in the Coach");
+  expect(html).toContain("the 48-hour period runs from the athlete");
+  expect(html).not.toContain("up to 6");
+  expect(html).not.toContain("Prices are set and charged in yen");
   expect(html).not.toContain("up to 10");
   expect(html).not.toContain("36 hours");
   expect(html).not.toContain("no set cap");
@@ -31,7 +35,8 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).toContain("30th day after the date of completion");
   expect(html).toContain("no minimum payout and no carry-over");
   expect(html).toContain("TrackTalk bears the Wise transfer fees");
-  expect(html).toContain("±15% band around ¥158.5");
+  expect(html).toContain("in the currency the Coach applied in");
+  expect(html).not.toContain("¥158.5");
   expect(html).toContain("Amounts the Coach disputes are excluded from offset");
   expect(html).toContain("absorbed by TrackTalk");
   expect(html).toContain("no payment is conditional on a form the Coach cannot truthfully complete");
@@ -58,7 +63,7 @@ it("発注サービスだけに規約を適用し、料金はコーチの提案�
   container.innerHTML = renderToStaticMarkup(<CoachTermsPage />);
   const text = container.textContent ?? "";
   expect(text).toContain("The Coach provides only the services confirmed in an individual work order. Paragraphs (a) and (b) describe the services available under these Terms; neither paragraph obliges the Coach to provide, or TrackTalk to order, the other type of service, and a service type not stated in a work order is not part of that engagement.");
-  expect(text).toContain("The fee for each review or premium package is the amount proposed by the Coach and confirmed by TrackTalk in the individual work order before the Coach starts work. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
+  expect(text).toContain("The price for each review or premium package is set by the Coach through a price application in the currency the Coach applied in (the applied currency), approved by TrackTalk, and confirmed in the individual work order before the Coach starts work. The Coach's fee is determined from that price in the applied currency. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
   // 標準額を定める旧文は残さない（#1126 T2）。
   expect(text).not.toContain("standard fees");
   expect(text).not.toContain("instead of the standard fee");
@@ -67,7 +72,7 @@ it("発注サービスだけに規約を適用し、料金はコーチの提案�
   expect(text).not.toContain("revised weekly");
   expect(text).not.toContain("(a) Premium package: $100 per package");
   expect(text).not.toContain("(b) Single review: $50 per completed review");
-  expect(text).toContain("single video reviews in TrackTalk's fixed format, with a delivery deadline of 48 hours from receipt");
+  expect(text).toContain("single video reviews in TrackTalk's fixed format.");
   expect(text).not.toContain("The fee is denominated in US dollars.");
 });
 
@@ -84,7 +89,8 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
   expect(text).toContain("any Form W-9 request is limited to a Coach who is eligible to provide it");
   expect(text).not.toContain("The Coach performs all services online from the United States.");
   expect(text).toContain("TrackTalk receives the services and deliverables in the designated workspace for each assignment within the TrackTalk app. Any in-person services in Japan require prior written agreement, as they may change the tax treatment of the related fees.");
-  expect(text).toContain("If the USD/JPY rate moves outside a ±15% band around ¥158.5, TrackTalk may propose a fee revision effective from the following month. No revision applies retroactively. A proposal under this clause does not by itself change any fee, and no agreed revision applies to a service already ordered.");
+  expect(text).toContain("Prices are set, approved, and charged in the currency the Coach applied in, and fees are determined in that currency; they are not set or charged in yen as a matter of course, and no fixed conversion rate determines the price or the fee.");
+  expect(text).not.toContain("USD/JPY");
   expect(text).toContain("The Coach may end this engagement at any time, with effect for future work orders.");
   expect(text).toContain("An engagement already confirmed in a work order — for a premium package, a package already ordered; for a single review, a review already ordered — is completed and paid as above, unless the work order states otherwise.");
   expect(text).not.toContain("for future months; months already started");
@@ -94,9 +100,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-14");
+  expect(coachTermsVersion).toBe("2026-12-15");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-14");
+  expect(html).toContain("Version: 2026-12-15");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {
@@ -137,14 +143,14 @@ it("#1650 T4: clause 8/9 に基準と通知・弁明手続が出る", () => {
     "TrackTalk may suspend the Coach",
     "only on one of the following grounds",
     "falsifying career history, records, or qualifications",
-    "soliciting direct transactions with people met through TrackTalk or exchanging private contact details",
+    "soliciting direct transactions, without a time limit, with people met through TrackTalk or exchanging private contact details",
     "is not a ground for suspension or ending",
     "may suspend the Coach",
     "without prior notice",
     "may object within 14 days of that notice",
     "allow a 7-day period for the Coach to respond before deciding on suspension or ending",
-    "Approved coaches are in principle shown on the featured page",
-    "The listing order follows the order of approval in principle",
+    "A coach is shown publicly, including on the featured page, only when",
+    "The featured listing order is the order designated by TrackTalk",
     "The number of declined requests, acceptance rate, and response rate are not used to decide listing or listing order",
     "will in principle notify the Coach of the reason in advance before removing the Coach from the featured page",
     "within 7 days of receiving the proposal, and will notify the Coach of the reason if it declines",

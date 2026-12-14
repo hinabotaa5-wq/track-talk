@@ -486,6 +486,7 @@ func reissueExpiredRewardLot(ctx context.Context, q *db.Queries, lot db.Coaching
 	title := "紹介特典：期限切れの無料チケットを出し直しました"
 	body := "運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい" + legacyRewardTicketTerms
 	url, role := "/me/coaching/tickets", "player"
+	title, body = localizeNotificationText(ctx, q, *lot.OwnerID, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: *lot.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})

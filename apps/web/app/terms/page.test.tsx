@@ -34,9 +34,9 @@ it("フォーム添削とチケットは運営者が提供者で、料金・返�
   expect(renderToStaticMarkup(<TermsPage />)).not.toContain("PayPay");
   expect(text).toContain("スタンダードの契約は申込み時に成立し");
   expect(text).toContain("担当のコーチは、相談内容が分かりにくい場合に、1つの依頼につき1回だけ質問を付けて差し戻せます。");
-  expect(text).toContain("スタンダードと同じ内容の指導を、本サービスを通さずに直接取引してはいけません。");
+  expect(text).toContain("スタンダードと同じ内容の指導を、期間の定めなく、本サービスを通さずに直接取引してはいけません。");
   // 第8項：公開先への案内は可、私的な連絡先の交換は禁止、プレミアムにも同じく当てはまる（本体 #1153）。
-  expect(text).toContain("<li>利用者とコーチは、本サービスで知り合った相手との間で、スタンダードと同じ内容の指導を、本サービスを通さずに直接取引してはいけません。コーチは、スタンダードのやりとりで、自分のレッスンやコース、公開している SNS・ホームページ（コーチのページに表示しているもの）を案内できます。ただし、個別に連絡を取るための連絡先（LINE の ID、メールアドレス、電話番号など）を教えたり、求めたりしてはいけません。この項の定めは、プレミアムのやりとりにも同じように当てはまります。</li>");
+  expect(text).toContain("<li>利用者とコーチは、本サービスで知り合った相手との間で、スタンダードと同じ内容の指導を、期間の定めなく、本サービスを通さずに直接取引してはいけません。コーチは、スタンダードのやりとりで、自分のレッスンやコース、公開している SNS・ホームページ（コーチのページに表示しているもの）を案内できます。ただし、個別に連絡を取るための連絡先（LINE の ID、メールアドレス、電話番号など）を教えたり、求めたりしてはいけません。この項の定めは、プレミアムのやりとりにも同じように当てはまります。</li>");
   expect(text).not.toContain("SNS・LINEなど本サービス外の連絡手段に誘ったり");
   // 料金はコーチごとに異なる（価格申請制 #1052、文言 #1058）。チケットは6枚5,000円の先払いで、有効期限・失効・原則払戻し不可と例外・本人限定を定める（本体 #569）。
   expect(text).toContain("スタンダードの料金は、コーチごとに異なります。各コーチの料金は、コーチが申請し運営者が承認した額で、各コーチのページと申込画面に表示する額（税込）です。");
@@ -358,8 +358,8 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月14日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
+  expect(html).toContain("最終更新日: 2026年12月15日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-14");
@@ -411,11 +411,11 @@ it("T4: 回答の見本とコーチのページの見本の保管条件を参照
   expect(article(6)).not.toContain("コーチの見本動画のファイルは");
 });
 
-it("T1（#1113）: 第6条にプレミアムの定めを置き、定義（運営者提供・グループ制・最大6本・まとめ）を定める", () => {
+it("T1（#1113）: 第6条にプレミアムの定めを置き、定義（運営者提供・グループ制・合計6本・まとめ）を定める", () => {
   const a6 = article(6);
   expect(a6).toContain("プレミアムについて");
   expect(a6).toContain("(1) プレミアムは、運営者が利用者に提供するサービスです。利用者の契約の相手は運営者で、回答は運営者がコーチに委託して行います。");
-  expect(a6).toContain("テーマごとのグループに分けて、合計で最大6本までの動画を送ることができます。");
+  expect(a6).toContain("テーマごとのグループに分けて、合計6本の動画を送ることとします。");
   expect(a6).toContain("コーチは、グループごとに回答し、最後に全体のまとめを回答します。");
 });
 
@@ -471,13 +471,13 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
 it("第8条第10項・第11項（継続プラン側の外部誘導の禁止）は従来どおり", () => {
   const eight = article(8);
-  expect(eight).toContain("(1) 本サービスで知り合った相手との間で、継続プランと同じ内容の指導を、本サービスを通さずに直接取引すること。");
+  expect(eight).toContain("(1) 本サービスで知り合った相手との間で、継続プランと同じ内容の指導を、期間の定めなく、本サービスを通さずに直接取引すること。");
   expect(eight).toContain("(2) 無料相談、提案、契約のやりとり欄その他のコーチングのやりとりで、SNS・LINE などの本サービスの外の連絡手段へ誘うこと、または連絡先（SNS のアカウント、LINE の ID、メールアドレス、電話番号など）を教えたり、求めたりすること。");
   expect(eight).toContain("運営者は、前項を守ってもらうため、送信される文章を送信の時に機械で確かめ、連絡先と判断したものは送信できないようにし、誘いに使われやすい表現には注意を表示します。");
   expect(eight).not.toContain("公開している SNS・ホームページ");
@@ -541,7 +541,7 @@ it("A03: 第2条に対象地域とカード発行国条件の段落が出て、�
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -557,7 +557,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。
@@ -573,8 +573,9 @@ it("#1650 T1: 第14条に停止事由の列挙と通知・弁明手続が出る"
 // 本体 #1650 T2：特集掲載・並び順の基準（第5条末尾）。
 it("#1650 T2: 第5条に特集掲載と並び順の基準が出る", () => {
   const text = article(5);
-  expect(text).toContain("承認済みコーチは、原則として特集ページに掲載します。掲載の前提は、プロフィール（名前・担当種目・記録・成績や指導経験・顔写真・SNS等）が揃っていることです。");
-  expect(text).toContain("特集ページの並び順は運営者が設定する順を基本とし、初期表示は時間ごとに交代します。");
+  expect(text).toContain("コーチの公開（特集ページへの掲載を含みます）は、プロフィール（名前・担当種目・記録・成績や指導経験・顔写真・SNS等）が揃い、価格が承認され、報酬の受け取り口座が登録されたコーチについて行います。");
+  expect(text).toContain("特集ページの並び順は運営者が指定する順とします。");
+  expect(text).not.toContain("初期表示は時間ごとに交代します");
   expect(text).toContain("個別依頼の辞退回数、受付率、返却率は、掲載の有無と並び順の判定に使いません。");
   expect(text).toContain("特集から外す場合は原則として事前に理由を通知します。プロフィールの不備、活動停止、登録終了に伴う場合は事後通知で足ります。");
 });

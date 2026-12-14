@@ -259,6 +259,8 @@ func workOrderNotice(kind string, roomID uuid.UUID) (title, body, url string) {
 // 本人の通知の設定に関わらず届け、記録とあわせて引き受けと同じトランザクションで行う。
 func deliverWorkOrder(ctx context.Context, q *db.Queries, wo db.CoachWorkOrder, coachID, roomID uuid.UUID) error {
 	title, body, url := workOrderNotice(wo.Kind, roomID)
+	// 届ける文面と交付記録は同じ言語で残す（受信者の表示言語）。
+	title, body = localizeNotificationText(ctx, q, coachID, title, body)
 	if err := q.InsertWorkOrderNotification(ctx, db.InsertWorkOrderNotificationParams{
 		ID: uuid.New(), RecipientID: coachID, Title: &title, Body: &body, Url: &url,
 	}); err != nil {

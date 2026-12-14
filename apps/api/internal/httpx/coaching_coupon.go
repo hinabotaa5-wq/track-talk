@@ -182,6 +182,7 @@ func reissueExpiredCoupon(ctx context.Context, q *db.Queries, old db.CoachingCou
 	title := "紹介特典：期限切れのクーポンを出し直しました"
 	body := fmt.Sprintf("運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい¥%d,%03dクーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで", old.AmountYen/1000, old.AmountYen%1000)
 	url, role := "/me/coaching/tickets", "player"
+	title, body = localizeNotificationText(ctx, q, *old.OwnerID, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: *old.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})

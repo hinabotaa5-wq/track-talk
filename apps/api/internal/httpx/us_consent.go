@@ -14,9 +14,10 @@ import (
 // 版とチェック有無だけを検証し、汎用同意ログ（consent_logs）に
 // 区別・版・言語・（購入時は）注文IDを記録する。
 // 文面を変えたら版を上げ、Web 側の usLegalVersions も合わせる。
+// us-terms-2026-12-15・us-privacy-2026-12-15: #1841（確認質問への7日以内の回答、掲載条件・特集順の実態明記、直接取引禁止は期間の定めなく日英一致、コーチ閲覧項目にPB・目標・風速・注力点・どの選手かを追加）。実質変更のため版上げ・再同意。CHDPPは変更なし。
 const (
-	usTermsVersion   = "us-terms-2026-12-14b"
-	usPrivacyVersion = "us-privacy-2026-12-14b"
+	usTermsVersion   = "us-terms-2026-12-15"
+	usPrivacyVersion = "us-privacy-2026-12-15"
 	usCHDPPVersion   = "chdpp-2026-12-13b"
 )
 
