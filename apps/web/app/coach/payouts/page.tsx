@@ -3,6 +3,7 @@ import { L } from "@/lib/i18n";
 
 import { useAuth } from "@/components/auth-provider";
 import { CoachEarningsSection } from "@/components/coach-payouts";
+import { CoachRewardsSection } from "@/components/coach-rewards";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
 import { useRouter } from "next/navigation";
@@ -24,6 +25,7 @@ export default function CoachPayoutsPage() {
   return (
     <CoachSubpageShell title={L("報酬・口座")}>
       <CoachEarningsSection token={token} onReady={() => {}} />
+      <CoachRewardsSection token={token} />
     </CoachSubpageShell>
   );
 }
