@@ -133,9 +133,14 @@ func (s *Server) recordOrderRecordEventQ(ctx context.Context, q *db.Queries, ord
 		params.StripeObjectID = &stripeObjectID
 	}
 	if _, err := q.RecordOrderRecordEvent(ctx, params); err != nil {
+		// ON CONFLICT DO NOTHING で競合時は行が返らない。再送・二重記録は
+		// 無変化で、トランザクションも壊さない（照合再実行の冪等性）。
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return false, nil // 再送・二重記録は無変化
+			return false, nil
 		}
 		return false, err
 	}

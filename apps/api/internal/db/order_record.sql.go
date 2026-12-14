@@ -341,6 +341,7 @@ VALUES (
     $7::bigint, $8::text,
     $9::bigint, $10::text,
     $11::bigint, $12::date)
+ON CONFLICT DO NOTHING
 RETURNING id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at, ttm_published_on, reason_code, sign, coach_id, basis_minor, due_on
 `
 

@@ -42,10 +42,11 @@ ALTER TABLE order_record_events
     ADD CONSTRAINT order_record_events_kind_check CHECK (kind IN (
         'payment', 'delivery', 'expiry', 'refund', 'coupon_return',
         'tax_adjustment', 'coach_reward', 'stripe_fee', 'fx_difference',
-        'payout', 'chargeback', 'seller_tax', 'wise_fee', 'tax_payment'));
+        'payout', 'chargeback', 'seller_tax', 'wise_fee', 'tax_payment'))
+    NOT VALID;
 ALTER TABLE order_record_events
     ADD CONSTRAINT order_record_events_chargeback_object_check
-        CHECK (kind <> 'chargeback' OR stripe_object_id IS NOT NULL);
+        CHECK (kind <> 'chargeback' OR stripe_object_id IS NOT NULL) NOT VALID;
 CREATE INDEX order_record_events_occurred_idx
     ON order_record_events (occurred_at, kind);
 

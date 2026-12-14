@@ -52,6 +52,7 @@ VALUES (
     sqlc.arg(ttm_rate_micros)::bigint, sqlc.arg(rate_source)::text,
     sqlc.arg(jpy_amount)::bigint, sqlc.narg(stripe_object_id)::text,
     sqlc.narg(received_jpy)::bigint, sqlc.narg(ttm_published_on)::date)
+ON CONFLICT DO NOTHING
 RETURNING *;
 
 -- name: ListOrderRecordEvents :many
