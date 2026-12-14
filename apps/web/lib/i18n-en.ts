@@ -29,7 +29,6 @@ export const en: Readonly<Record<string, string>> = {
   "マスキング後テキストも削除": "Delete masked text too",
   "原文は保存されていません。マスキング後の内容だけを表示します。審査中はコーチへの通知と翻訳を止めています。": "Original text is not stored. Only masked content is shown. Coach notifications and translation are paused during review.",
   "判断を記録できませんでした": "Could not record the decision",
-  "削除できませんでした": "Could not delete",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",
