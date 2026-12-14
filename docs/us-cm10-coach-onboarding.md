@@ -37,3 +37,11 @@
 ## 検証
 
 Issue指定テスト5項目を `onboarding_test.go` で検証する。価格申請・承認後の新規注文のみ新価格（対応中依頼が残る間は旧価格、成立済み注文は不変、遷移可否）、他通貨プレビューと月次レート換算の一致（JPY/USD/GBP基準、統一下限）、容量満杯で単発購入無効化と表示理由、米国掲載順の承認順日次ローテーション（JST暦日、容量満杯を母数に含む、同順位ID昇順、母数0、日中変動のスナップショット規則）、販売資格と現在購入可能の分離（満杯・価格未定・プレミアム未定・受付停止）。加えて開放ゲートが価格・プレミアム・受付を条件にしないことを検証する。
+
+## 配線 (A15, 2026-12-13)
+
+- 価格プレビュー: `POST /v1/coach/me/prices/preview` が `coachonboarding.Preview` で JP/US 換算を返し、価格申請画面が入力中に表示する。保存しない。
+- 国別掲載順: `GET /v1/coaching/featured-coaches?country=US` は JST 日次スナップショットの回転順、それ以外は従来の featured_order 順。容量満杯は `capacity_full` で返し、公開コーチ JSON にも同名で載せる。特集画面は満杯時に単発 CTA だけ止める。
+- 容量: `coach_profiles.capacity_limit` (NULL=未設定で満杯にならない)。運営が `POST /v1/admin/coaching/coaches/{id}/capacity` で設定し、admin_actions に記録する。対応中数は offered/in_review/clarifying の単発依頼数。
+- スナップショット: migration 000250 `coach_listing_snapshots`。tick がその日 (JST) の初回に JP/US 分を冪等に書く。日次ジョブ定義は `deploy/cloud-run/coach-listing-snapshot.sh` (実環境登録はしない)。
+- 表示資格と販売資格の分離: スナップショットの sellable は表示用 (承認済み・受付中・単発価格あり)。本人確認・税務を含む販売可否は A18 coachmatrix と購入スイッチが正本で、掲載が購入可能を意味しない。

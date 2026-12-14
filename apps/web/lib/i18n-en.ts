@@ -368,6 +368,8 @@ export const en: Readonly<Record<string, string>> = {
   "対面": "In person",
   "受付中": "Accepting",
   "受付停止中": "Paused",
+  "現在は満杯です": "Currently full",
+  "他通貨プレビュー：日本 {v0}／米国 {v1}": "Other-currency preview: Japan {v0} / United States {v1}",
   "本人確認済み": "Identity verified",
   "Stripe による本人確認が完了しています": "Identity verification completed by Stripe",
   "Wise による本人確認が完了しています": "Identity verification completed by Wise",

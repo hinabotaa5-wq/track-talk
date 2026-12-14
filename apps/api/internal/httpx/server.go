@@ -328,6 +328,7 @@ func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.
 			r.Post("/admin/coaching/coaches/{id}/country", s.setCoachCountry)
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
 			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
+			r.Post("/admin/coaching/coaches/{id}/capacity", s.setCoachCapacityLimit)
 			r.Post("/admin/coaching/coaches/{id}/proof", s.setCoachProof)
 			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
@@ -498,6 +499,7 @@ func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.
 				r.Put("/coach/me/availability", s.saveCoachAvailability)
 				// 価格の申請（本体 #1052）。承認待ちのあいだは上書き・取り下げができる。
 				r.Get("/coach/me/prices", s.myCoachPrices)
+				r.Post("/coach/me/prices/preview", s.previewCoachPrice)
 				r.Put("/coach/me/prices/{plan}", s.applyCoachPrice)
 				r.Post("/coach/me/prices/{plan}/withdraw", s.withdrawCoachPrice)
 				// 添削項目（追加項目）と見本動画の申請（本体 #1086）。価格とは別に出せる。

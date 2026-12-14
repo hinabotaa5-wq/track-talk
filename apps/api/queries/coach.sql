@@ -160,7 +160,12 @@ SELECT
     -- 特集ページの証拠リンク・証拠画像（運営のみ設定）とコーチが選んだ写真（本体 #1413）。
     c.proof_url,
     c.proof_image_public_id,
-    c.profile_photo_public_ids
+    c.profile_photo_public_ids,
+    -- 容量満杯表示 (A15)。上限未設定 (NULL) は満杯にならない。
+    c.capacity_limit,
+    (SELECT count(*) FROM review_requests rr
+     WHERE rr.coach_id = c.profile_id
+       AND rr.status IN ('offered', 'in_review', 'clarifying'))::int AS active_singles
 FROM coach_profiles c
 CROSS JOIN LATERAL (
     -- 添削の★とパーソナル指導の★を合わせて数える。打診の順番から外す判定(SelectReviewCoach など)は添削の★だけを使う。
