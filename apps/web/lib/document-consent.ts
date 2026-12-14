@@ -2,7 +2,7 @@ import { usLegalVersions } from "./us-legal";
 
 // Keep these in sync with document_consent.go; bump the changed document on revision.
 export const documentConsentVersions = {
-  terms: "terms-2026-12-14b",
+  terms: "terms-2026-12-15",
   guidelines: "guidelines-2026-12-14",
   privacy: "privacy-2026-12-14c",
 } as const;
