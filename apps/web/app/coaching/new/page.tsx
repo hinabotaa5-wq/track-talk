@@ -86,7 +86,7 @@ function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
     case "focus_note": return L("例：接地で地面を押すこと");
     case "pb": return L("例：11秒20（2025年）");
     case "goal_time": return L("例：10秒台");
-    case "wind_speed": return L("例：+1.2、向かい風で強い");
+    case "wind_speed": return L("例：-1.2、向かい風で強い");
   }
 }
 
@@ -666,7 +666,6 @@ function StandardRequestPage() {
           {/* 選手情報（任意・本体 #1013 補足）。コーチが回答の型に沿って答えやすくするため。 */}
           <fieldset className="space-y-3 text-sm">
             <legend className="font-semibold">{L("選手情報（任意）")}</legend>
-            <HealthInfoNotice />
             {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
                 <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
@@ -715,6 +714,7 @@ function StandardRequestPage() {
           {estimate?.payments || ticketsUsable || couponsUsable ? (
             <fieldset disabled={pending} className="space-y-2">
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
+              <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
               <div className="flex flex-wrap gap-2">
                 <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
                   {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}
@@ -778,7 +778,7 @@ function StandardRequestPage() {
           )}
           {estimate ? (
             <p className="text-sm text-slate-100">
-              {L("申し込みが確定してから48時間以内に回答が来ます。")}
+              {L("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。")}
             </p>
           ) : null}
           <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>
@@ -788,9 +788,11 @@ function StandardRequestPage() {
           <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
             {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}
           </Button>
-          {!pending && estimate && !coach ? (
+          {!pending && (!estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)) ? (
             <div role="status" className="space-y-1 text-xs text-slate-300">
-              <p>{L("コーチを選んでください。")}</p>
+              {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
+              {estimate && !coach ? <p>{L("コーチを選んでください。")}</p> : null}
+              {(needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) ? <p>{L("上の同意・宣言にチェックを入れてください。")}</p> : null}
             </div>
           ) : null}
         </form>

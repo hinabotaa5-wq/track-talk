@@ -107,7 +107,7 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   expect(container.textContent).not.toContain("販売者:");
   expect(container.querySelector('a[href="/terms"], a[href="/legal/commerce"]')).toBeNull();
   expect(container.textContent).not.toContain("料金は返答が返ってきた時点で確定し");
-  expect(container.textContent).toContain("申し込みが確定してから48時間以内に回答が来ます。");
+  expect(container.textContent).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。");
   expect(container.textContent).not.toContain("依頼がコーチの対応中一覧に表示されてから24時間以内に返却します。");
   expect(container.textContent).not.toContain("2026/11/06");
   expect(container.textContent).toContain("0/1000文字");
@@ -313,8 +313,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect(rowValue("相談内容").className).toContain("whitespace-pre-wrap");
   expect(confirmDts.filter((d) => (d.nextElementSibling as HTMLElement).className.includes("whitespace-pre-wrap")).length).toBe(1);
   expect(confirm?.textContent).toContain("カード・Apple Pay・Google Pay");
-  expect(confirm?.textContent).toContain("申し込みが確定してから48時間以内に回答が来ます（再提出時は再提出から48時間以内）");
-  expect(confirm?.textContent).not.toContain("依頼がコーチの対応中一覧に表示されてから");
+  expect(confirm?.textContent).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）");
   expect(confirm?.textContent).toContain("回答期限");
   expect(confirm?.textContent).not.toContain("返却期限");
   expect(confirm?.textContent).not.toContain("2026/11/06");
@@ -541,7 +540,7 @@ it("48時間お知らせは新文言で枠なしに、お支払い方法の下�
   mockReviewOpen([reviewCoach("c9")]);
   await render();
   await act(async () => {});
-  const notice = paragraphExactly("申し込みが確定してから48時間以内に回答が来ます。");
+  const notice = paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。");
   expect(notice).not.toBeUndefined();
   expect(notice?.className).not.toMatch(/border|bg-/);
   expectAfter(notice, paymentFieldset());
@@ -558,7 +557,7 @@ it("コーチ引き継ぎ時は返金注記が単独の文で枠なしに、48�
   expect(note?.className).not.toMatch(/border|bg-/);
   expect(container.textContent).not.toContain("受付中のコーチには決済の確認後に依頼が届きます。");
   expectAfter(note, paymentFieldset());
-  expectAfter(note, paragraphExactly("申し込みが確定してから48時間以内に回答が来ます。"));
+  expectAfter(note, paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。"));
 });
 
 it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→返金注記→未成年チェックの順に並ぶ（本体 #841）", async () => {
@@ -574,7 +573,7 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
   await render();
   await act(async () => {});
   const card = paragraphExactly("カード・Apple Pay・Google Pay");
-  const hours = paragraphExactly("申し込みが確定してから48時間以内に回答が来ます。");
+  const hours = paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。");
   const refund = paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.closest("label");
   expect(paymentFieldset()?.contains(card!)).toBe(true);
@@ -598,7 +597,7 @@ it("チケット払いを選んでも48時間お知らせと返金注記はお�
   const tickets = [...(paymentFieldset()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("チケット（残り"))!;
   expect(tickets.getAttribute("aria-pressed")).toBe("true");
   expect(container.textContent).not.toContain("カード・Apple Pay・Google Pay");
-  expectAfter(paragraphExactly("申し込みが確定してから48時間以内に回答が来ます。"), paymentFieldset());
+  expectAfter(paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。"), paymentFieldset());
   expectAfter(paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。"), paymentFieldset());
 });
 
@@ -617,7 +616,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   await render();
   await act(async () => {});
   const text = container.textContent ?? "";
-  expect(paragraphExactly("You'll get a reply within 48 hours of your request being confirmed.")).toBeTruthy();
+  expect(paragraphExactly("You'll get a reply within 48 hours from when your paid request appears in the coach's queue (within 48 hours of resubmission if you resubmit).")).toBeTruthy();
   expect(paragraphExactly("If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your discount coupon.")).toBeTruthy();
   expect(text).not.toContain("Attach a video if you would like form feedback");
   expect(text).not.toContain("per review (");
@@ -757,7 +756,7 @@ it("チケット版の確認は4項目で、有効期限はお支払い行の中
     "キャンセル・チケットの戻り",
   ]);
   expect(confirm.textContent).toContain("スタンダード（動画1本・担当 コーチc1）");
-  expect(confirm.textContent).toContain("申し込みが確定してから48時間以内に回答が来ます（再提出時は再提出から48時間以内）");
+  expect(confirm.textContent).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）");
   expect(confirm.textContent).toContain("有効期限");
   expect(confirm.textContent).toContain("2027");
   expect(confirm.textContent).toContain("追加の支払いなし");
@@ -997,7 +996,7 @@ it("コーチ未選択では理由を表示し、コーチを選ぶと消える"
 // 本体 #1033: ボタン下の未成年の理由文は出さない。チェックボックスと送信可否は従来どおり。
 const minorReason = "未成年の方は、保護者の同意のチェックが必要です。";
 
-it("未成年宣言が必要で未チェックでも理由文や空の理由領域は出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
+it("未成年宣言が必要で未チェックでは未成年固有の理由文は出さず汎用の同意・宣言理由だけ出し、ボタンは無効のまま。チェックすると有効になる", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -1011,14 +1010,14 @@ it("未成年宣言が必要で未チェックでも理由文や空の理由領�
   expect(paragraphExactly("コーチを選んでください。")).toBeFalsy();
   expect(paragraphExactly(minorReason)).toBeFalsy();
   expect(container.textContent).not.toContain(minorReason);
-  expect(submit.nextElementSibling?.getAttribute("role")).not.toBe("status");
-  expect(container.querySelector("form")!.querySelector('[role="status"]')).toBeNull();
+  expect(submit.nextElementSibling?.getAttribute("role")).toBe("status");
+  expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeTruthy();
   await act(async () => { box.click(); });
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   expect(container.textContent).not.toContain(minorReason);
 });
 
-it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの直下にはコーチの理由だけが出る", async () => {
+it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの直下にはコーチと同意・宣言の理由が出る", async () => {
   mockReviewOpen([reviewCoach("c1")]);
   await render();
   await act(async () => {});
@@ -1029,11 +1028,12 @@ it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの�
   expect(container.textContent).not.toContain(minorReason);
   const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   expect(submit.disabled).toBe(true);
-  // 理由の領域は1つで、確認ボタンの直後にあり、中身はコーチの理由だけ。
+  // 理由の領域は1つで、確認ボタンの直後にあり、中身はコーチと同意・宣言の理由。
   const region = submit.nextElementSibling;
   expect(region?.getAttribute("role")).toBe("status");
   expect(region?.contains(coachReason!)).toBe(true);
-  expect(region?.querySelectorAll("p").length).toBe(1);
+  expect(region?.contains(paragraphExactly("上の同意・宣言にチェックを入れてください。")!)).toBe(true);
+  expect(region?.querySelectorAll("p").length).toBe(2);
 });
 
 it("条件が全てそろうと理由が表示されず、確認ボタンが有効になる", async () => {

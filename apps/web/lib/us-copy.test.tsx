@@ -16,15 +16,15 @@ import {
 const webRoot = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(webRoot, path), "utf8");
 
-it("抑止表示が相談内容・選手情報欄と補足返信欄に置かれる", () => {
+it("抑止表示が相談内容欄（スタンダードは重複解消で1件）と選手情報欄・補足返信欄に置かれる", () => {
   const html = renderToStaticMarkup(<HealthInfoNotice />);
   expect(html).toContain('data-testid="health-info-notice"');
   expect(html).toContain(healthInfoNoticeJa);
   expect(healthInfoNoticeEn).toContain("do not write medical information");
 
   const standard = read("app/coaching/new/page.tsx");
-  // 相談内容と選手情報（任意）の両方に置く。
-  expect(standard.match(/<HealthInfoNotice \/>/g)).toHaveLength(2);
+  // スタンダードは相談内容側の1件のみ（選手情報欄との重複は解消済み）。
+  expect(standard.match(/<HealthInfoNotice \/>/g)).toHaveLength(1);
   expect(standard.indexOf('htmlFor="review-question"')).toBeLessThan(
     standard.indexOf("<HealthInfoNotice />"),
   );
