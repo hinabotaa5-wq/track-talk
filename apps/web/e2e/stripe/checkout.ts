@@ -68,19 +68,29 @@ export type CheckoutCard = {
   postal: string;
   // 3D セキュアの確認画面が出たら、テスト用の「完了」を押す（ドル決済は request_three_d_secure=any で要求する）。
   threeDSecure?: boolean;
+  // 請求先住所を全部求められるとき（ドル決済の Checkout。run 49243188391 で確認）に入れる住所。州は2文字の記号。
+  address?: { line1: string; city: string; state: string };
 };
 
-export async function payOnStripeCheckout(page: Page, { card, country, postal, threeDSecure = false }: CheckoutCard) {
+export async function payOnStripeCheckout(page: Page, { card, country, postal, threeDSecure = false, address }: CheckoutCard) {
   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
   const form = await checkoutFormFrame(page);
   await form.getByRole("textbox", { name: "メールアドレス" }).fill("runner@example.com");
   await form.getByRole("textbox", { name: "カード番号" }).fill(card);
   await form.getByRole("textbox", { name: "有効期限 (月/年)" }).fill("12 / 34");
   await form.getByRole("textbox", { name: "セキュリティコード" }).fill("123");
-  const name = form.getByRole("textbox", { name: "カードに記載された名前" });
+  const name = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
   if (await name.count()) await name.fill("TrackTalk E2E");
-  const countrySelect = form.getByRole("combobox", { name: "国", exact: true });
+  const countrySelect = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
   if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
+  if (address) {
+    // 住所1行目は候補を出す欄（combobox）。入れたあと候補を閉じる。
+    const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" });
+    await line1.fill(address.line1);
+    await line1.press("Escape");
+    await form.getByRole("textbox", { name: "市区町村" }).fill(address.city);
+    await form.getByRole("combobox", { name: "州" }).selectOption({ value: address.state });
+  }
   const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ });
   if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
   // Link（Stripe の情報保存）は最初からチェックが入っていて、電話番号を求められる。外して使わない。

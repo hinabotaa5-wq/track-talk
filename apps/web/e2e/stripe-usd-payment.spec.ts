@@ -44,7 +44,8 @@ test("米国居住の選手がスタンダードをドルで支払い、Webhook 
   await confirm.click();
 
   // Stripe の画面は表示言語（日本語）で開く。ドルの決済は 3D セキュアを要求するので、確認が出たら完了させる。
-  await payOnStripeCheckout(page, { card: usTestCard, country: "アメリカ合衆国", postal: "97204", threeDSecure: true });
+  await payOnStripeCheckout(page, { card: usTestCard, country: "アメリカ合衆国", postal: "97204", threeDSecure: true,
+    address: { line1: "1 SW Main St", city: "Portland", state: "OR" } });
 
   // 支払いのあとは決済状況のページに戻る。注文は Webhook が届いた時点で確定するので、確定が表示されるまで読み直す。
   await expect(page).toHaveURL(/\/coaching\/checkout\/[0-9a-f-]{36}$/, { timeout: 90_000 });
