@@ -132,6 +132,21 @@ func setupConfigWithSalesTax(t *testing.T, mutate func(*config.Config), rates sa
 	if mutate != nil {
 		mutate(&cfg)
 	}
+	if cfg.USPurchaseEnabled {
+		// A23: スイッチONを前提にする既存テストでは、開放ゲート充足と
+		// Tier1非停止もテスト用に記録する。ゲート不足の検証は
+		// launch_gate_test.go が行を消して行う。
+		_, _ = pool.Exec(ctx, `INSERT INTO launch_gate_checks (gate_id, status, evidence, checked_by)
+			SELECT gate_id, 'pass', 'test evidence', 'test' FROM unnest(ARRAY[
+				'seven_coaches_sellable','sales_tax_table_and_registration',
+				'abc_and_work_states','coach_tax_status','ein_1042_path',
+				'insurance','vendor_dpa_disclosure','delegate_stop_authority',
+				'real_payment_verification','ci_all_green']) AS gate_id
+			ON CONFLICT (gate_id) DO UPDATE SET status='pass', evidence='test evidence'`)
+		_, _ = pool.Exec(ctx, `INSERT INTO launch_gate_state (id, tier1_stopped, updated_by)
+			VALUES (1, false, 'test')
+			ON CONFLICT (id) DO UPDATE SET tier1_stopped=false`)
+	}
 	return httpx.NewWithSalesTaxRateProvider(cfg, pool, v, rates)
 }
 
