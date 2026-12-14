@@ -1263,6 +1263,58 @@ type ForeignProvisionRecord struct {
 	AccountDeletedAt *time.Time `json:"account_deleted_at"`
 }
 
+type FraudClaim struct {
+	IdempotencyKey string    `json:"idempotency_key"`
+	Fingerprint    string    `json:"fingerprint"`
+	Kind           string    `json:"kind"`
+	TargetID       string    `json:"target_id"`
+	AmountMinor    int64     `json:"amount_minor"`
+	Currency       string    `json:"currency"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type FraudDispute struct {
+	DisputeID           string     `json:"dispute_id"`
+	OrderID             *string    `json:"order_id"`
+	PaymentIntentID     string     `json:"payment_intent_id"`
+	AmountMinor         int64      `json:"amount_minor"`
+	Currency            string     `json:"currency"`
+	Status              string     `json:"status"`
+	Reason              string     `json:"reason"`
+	EvidenceDueBy       *time.Time `json:"evidence_due_by"`
+	EvidenceSubmittedAt *time.Time `json:"evidence_submitted_at"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+type FraudEvidenceRecord struct {
+	OrderID     string    `json:"order_id"`
+	Kind        string    `json:"kind"`
+	ReferenceID string    `json:"reference_id"`
+	Digest      string    `json:"digest"`
+	OccurredAt  time.Time `json:"occurred_at"`
+	RecordedAt  time.Time `json:"recorded_at"`
+}
+
+type FraudRefundExecution struct {
+	OrderID       string    `json:"order_id"`
+	RefundEventID string    `json:"refund_event_id"`
+	CashMinor     int64     `json:"cash_minor"`
+	Currency      string    `json:"currency"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type FraudScreeningResult struct {
+	PaymentIntentID string    `json:"payment_intent_id"`
+	OrderID         string    `json:"order_id"`
+	RiskLevel       string    `json:"risk_level"`
+	RiskScore       int32     `json:"risk_score"`
+	NetworkStatus   string    `json:"network_status"`
+	ThreeDSecure    string    `json:"three_d_secure"`
+	RecordedAt      time.Time `json:"recorded_at"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
 type GuardianConsent struct {
 	MinorID            uuid.UUID  `json:"minor_id"`
 	TokenHash          string     `json:"token_hash"`
