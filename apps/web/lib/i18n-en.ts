@@ -3810,4 +3810,6 @@ export const en: Readonly<Record<string, string>> = {
   "この請求は完了できません": "This request cannot be completed.",
   "拒否理由を入力してください": "Enter the reason for denial.",
   "この請求は拒否できません": "This request cannot be denied.",
+  "CSV を読み取れませんでした": "Could not read the CSV.",
+  "既存の公表日値と異なる値が含まれています。上書きせず取込を止めました": "The CSV contains a value that differs from the existing rate for that publication date. Import stopped without overwriting.",
 };
