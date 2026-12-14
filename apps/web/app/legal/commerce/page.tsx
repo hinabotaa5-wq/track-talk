@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { operatorName, supportEmail } from "@/lib/operator";
-import { JapaneseOfficialNote } from "@/components/japanese-official-note";
+import { EnglishLegalSummary, JapaneseOfficialNote } from "@/components/japanese-official-note";
 
 // 有料機能の公開前から、運営者の表記だけをログインなしで表示する。
 // サポートプランはコーチが販売するため、各プランの表記を参照する。
@@ -35,6 +35,7 @@ export default function CommercePage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">特定商取引法に基づく表記</h1>
         <JapaneseOfficialNote withEnglishNotes />
+        <EnglishLegalSummary document="commerce" />
         <p className="text-sm leading-7 text-slate-300">
           運営者が販売する「スタンダード（フォーム添削や競技に関する悩み）」と、販売を終了した「スタンダードのチケット」（発行済みの分）についての表記です。日本国内に住むコーチが出す継続プラン（1ヶ月の継続サポート）はコーチが販売者になるため、各プランのページにあるコーチの表記を確認してください。継続プランは現在提供していません。
         </p>
