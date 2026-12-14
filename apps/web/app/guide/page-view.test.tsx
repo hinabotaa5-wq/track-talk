@@ -48,3 +48,20 @@ it("辞書：新しい段落キーが1件だけあり、旧い段落キーは無
   expect(en[keys[0]]).toContain("Only you can see your notes and records. The number of people who set personal bests");
   expect(Object.keys(en)).not.toContain(JA_HEAD + JA_EXCEPTION + JA_REST);
 });
+
+// 本体 #1803：下部タブ数・フィードバックのボタン名を実画面に合わせる。
+it("日本語：タブ数を固定せず、ボタン名「ご意見」を案内する", () => {
+  setActiveLocale("ja");
+  const text = renderToStaticMarkup(<GuideView />);
+  expect(text).not.toContain("下の4つのタブ");
+  expect(text).toContain("「ご意見」ボタンから開く「なんでも書いてね」");
+});
+
+it("英語：タブ数を固定せず、Feedback ボタンを案内し日本語は混ざらない", () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  const text = renderToStaticMarkup(<GuideView />);
+  expect(text).not.toContain("four tabs");
+  expect(text).toContain("&quot;Feedback&quot; button");
+  expect(text).not.toMatch(/[぀-ヿ一-鿿]/);
+});
