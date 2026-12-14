@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
+import { L } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 
 // A16 (CM-11): 運用監視・注文検索/出力・Tier1停止/再開。
@@ -53,14 +54,17 @@ export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
   return (
     <div className="space-y-2 text-sm">
       <p>
-        進行中注文 {data.open_orders}件／返金待ち {data.pending_refunds}件
-        （最長 {data.oldest_refund_wait_days}日）
+        {L("進行中注文 {v0}件／返金待ち {v1}件（最長 {v2}日）", {
+          v0: data.open_orders, v1: data.pending_refunds, v2: data.oldest_refund_wait_days,
+        })}
       </p>
       <p>
-        販売状態: {gate.stopped ? `停止中（理由: ${gate.reason}）` : "販売中"}
-        ／新規販売 {gate.can_start_new_sale ? "可" : "停止"}／履行{" "}
-        {gate.can_fulfill_existing ? "継続" : "停止"}／返金{" "}
-        {gate.can_refund ? "継続" : "停止"}
+        {L("販売状態: {v0}／新規販売 {v1}／履行 {v2}／返金 {v3}", {
+          v0: gate.stopped ? L("停止中（理由: {v0}）", { v0: gate.reason }) : L("販売中"),
+          v1: gate.can_start_new_sale ? L("可") : L("停止"),
+          v2: gate.can_fulfill_existing ? L("継続") : L("停止"),
+          v3: gate.can_refund ? L("継続") : L("停止"),
+        })}
       </p>
       {data.warnings.length > 0 ? (
         <ul className="list-disc pl-5">
@@ -69,7 +73,7 @@ export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
           ))}
         </ul>
       ) : (
-        <p>警告はありません。</p>
+        <p>{L("警告はありません。")}</p>
       )}
     </div>
   );
@@ -89,6 +93,7 @@ export function AdminOps({ token }: { token: string }) {
 
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 初回取得で監視値を入れるため
     load().catch((err) => {
       if (!cancelled) {
         setError(err instanceof ApiRequestError ? err.message : "読み込めませんでした");
@@ -153,26 +158,26 @@ export function AdminOps({ token }: { token: string }) {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-semibold">運用監視</h1>
+      <h1 className="text-lg font-semibold">{L("運用監視")}</h1>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {data === null ? (
-        <p className="text-sm text-muted-foreground">読み込み中…</p>
+        <p className="text-sm text-muted-foreground">{L("読み込み中…")}</p>
       ) : (
         <OpsMonitoringView data={data} />
       )}
 
       <div className="space-y-2">
-        <h2 className="font-semibold">注文記録の検索・出力</h2>
+        <h2 className="font-semibold">{L("注文記録の検索・出力")}</h2>
         <div className="flex gap-2">
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="注文ID・コーチID・国・状態"
           />
-          <Button onClick={() => void search()}>検索</Button>
+          <Button onClick={() => void search()}>{L("検索")}</Button>
         </div>
         <p className="text-sm">
-          CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。
+          {L("CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。")}
         </p>
         <ul className="space-y-1 text-sm">
           {records.map((record) => (
@@ -187,8 +192,8 @@ export function AdminOps({ token }: { token: string }) {
 
       {gate && !gate.stopped ? (
         <div className="space-y-2">
-          <h2 className="font-semibold">新規販売の停止（Tier1）</h2>
-          <p className="text-sm">停止しても既存注文の履行と返金は継続します。</p>
+          <h2 className="font-semibold">{L("新規販売の停止（Tier1）")}</h2>
+          <p className="text-sm">{L("停止しても既存注文の履行と返金は継続します。")}</p>
           <div className="flex gap-2">
             <Input
               value={reason}
@@ -196,7 +201,7 @@ export function AdminOps({ token }: { token: string }) {
               placeholder="停止理由（必須）"
             />
             <Button disabled={!reason.trim()} onClick={() => void stop()}>
-              停止する
+              {L("停止する")}
             </Button>
           </div>
         </div>
@@ -204,7 +209,7 @@ export function AdminOps({ token }: { token: string }) {
 
       {gate && gate.stopped ? (
         <div className="space-y-2">
-          <h2 className="font-semibold">販売の再開</h2>
+          <h2 className="font-semibold">{L("販売の再開")}</h2>
           {gate.resume_checklist.map((item) => (
             <label key={item} className="flex items-center gap-2 text-sm">
               <input
@@ -214,11 +219,11 @@ export function AdminOps({ token }: { token: string }) {
                   setChecked((prev) => ({ ...prev, [item]: event.target.checked }))
                 }
               />
-              {checklistLabels[item] ?? item}
+              {L(checklistLabels[item] ?? item)}
             </label>
           ))}
           <Button disabled={!allChecked} onClick={() => void resume()}>
-            再開する
+            {L("再開する")}
           </Button>
         </div>
       ) : null}

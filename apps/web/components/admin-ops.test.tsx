@@ -1,5 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+/** @vitest-environment jsdom */
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
 import { OpsMonitoringView, type OpsMonitoring } from "./admin-ops";
 
 const data: OpsMonitoring = {
@@ -27,12 +29,21 @@ const data: OpsMonitoring = {
   },
 };
 
-describe("OpsMonitoringView", () => {
-  it("shows counts, warning and stopped gate with fulfillment continuing", () => {
-    render(<OpsMonitoringView data={data} />);
-    expect(screen.getByText(/進行中注文 3件/)).toBeTruthy();
-    expect(screen.getByText(/awaited execution/)).toBeTruthy();
-    expect(screen.getByText(/停止中（理由: incident）/)).toBeTruthy();
-    expect(screen.getByText(/履行 継続/)).toBeTruthy();
-  });
+it("shows counts, warning and stopped gate with fulfillment continuing", async () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<OpsMonitoringView data={data} />));
+    const text = container.textContent ?? "";
+    expect(text).toContain("進行中注文 3件");
+    expect(text).toContain("awaited execution");
+    expect(text).toContain("停止中（理由: incident）");
+    expect(text).toContain("履行 継続");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
 });

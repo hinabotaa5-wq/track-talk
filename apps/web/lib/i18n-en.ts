@@ -4,6 +4,17 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "注文記録が見つかりません": "Order record not found.",
+  "販売は停止していません": "Sales are not stopped.",
+  "停止理由を入力してください": "Enter the stop reason.",
+  "再開チェックリストを全て確認してください": "Confirm every item on the resume checklist.",
+  "進行中注文 {v0}件／返金待ち {v1}件（最長 {v2}日）": "Open orders: {v0} / pending refunds: {v1} (oldest {v2} days)",
+  "販売状態: {v0}／新規販売 {v1}／履行 {v2}／返金 {v3}": "Sales: {v0} / new sales {v1} / fulfillment {v2} / refunds {v3}",
+  "停止中（理由: {v0}）": "stopped (reason: {v0})",
+  "販売中": "open",
+  "可": "allowed",
+  "停止": "stopped",
+  "継続": "continuing",
   // A16 運用監視（運営画面）。
   "運用監視": "Operations monitoring",
   "警告はありません。": "No warnings.",
