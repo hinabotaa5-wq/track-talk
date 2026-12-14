@@ -50,6 +50,36 @@ Issue #1705。判定前に実装できる範囲（判定チェックリスト・
 - 保険見積り（Agent America 返信待ち）の判定。
 - 全7名の税務身分・就労州等の本人確認と結果反映。
 - 先行PRの CI failure 修正と全緑確認。
-- 永続化・管理画面・購入入口への配線。
+- 永続化・管理画面・購入入口への配線は A23 で実施（PR #1782）。
 - 実際の開放判定、一括デプロイ、実決済、スイッチ有効化、
   一斉公表（US-12）。
+
+## A25 テストモード検証（2026-12-14）
+
+Stripe テストモード相当の4シナリオを、鍵なしで再現できる範囲で
+自動検証する整備を行った。本番実決済（B12）は行っていない。
+
+| シナリオ | 検証方法 | 結果 |
+|---|---|---|
+| purchase | fake Stripe でカード支払い確定（captured） | 自動テスト |
+| refund | 管理画面からの全額返金受付（fake Stripe へ送信） | 自動テスト |
+| partial_refund | ダッシュボード部分返金 Webhook 同期（partially_refunded・累計） | 自動テスト |
+| chargeback_drill | charge.dispute.created Webhook で運営通知・保全ホールド | 自動テスト（演習） |
+
+- 実装: `apps/api/internal/httpx/us_test_mode_scenarios_test.go`
+  （`TestUSTestModeFourScenarios`）。4件すべて成功し証拠参照付きで
+  記録した場合にのみ `launchgate.PaymentVerification.Complete()` が
+  true になることを確認する。1件でも欠ければ完了にならない。
+- 実 Stripe テストモード鍵での画面 E2E は既存
+  `apps/web/e2e/stripe-payment.spec.ts`（e2e-stripe.yml、鍵は
+  Environment シークレット、鍵なしでは skip）が担う。今回の作業では
+  テストモード鍵を使った実行はしていない（未実施）。
+- 英語画面文言: `apps/web/e2e/us-english-a11y.spec.ts` で
+  en-US ロケール時のナビ文言（Coach / Notes / Meets）と、手動言語
+  セレクタが無いこと（ブラウザ自動判定のみ）を再確認する。
+- a11y: 同 spec でキーボード Tab 到達と、リンク・ボタンの
+  アクセシブル名の自動確認を行う範囲まで実施。
+  **実機確認とスクリーンリーダー確認は未実施**（実施したことに
+  しない）。
+- 停止州は WA・CT・NV・AK・CO。PA・WV は閾値未満で販売可
+  （PR #1771）。購入スイッチは OFF のままで、開放判定はしていない。
