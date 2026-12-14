@@ -195,6 +195,7 @@ func coachAuditState(c db.CoachProfile) map[string]any {
 		"on_duty":                   c.OnDuty,
 		"is_featured":               c.IsFeatured,
 		"featured_order":            c.FeaturedOrder,
+		"capacity_limit":            c.CapacityLimit,
 		"wise_identity_verified_at": c.WiseIdentityVerifiedAt,
 		"rating_reset_at":           c.RatingResetAt,
 		"reviewed_at":               c.ReviewedAt,

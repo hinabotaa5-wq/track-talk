@@ -12,7 +12,7 @@ import { useResidenceCountry } from "@/components/us-legal-consent";
 import { PageLoading } from "@/components/page-loading";
 import { CoachProofEntry, CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachPhotoStrip } from "@/components/coach-photo-strip";
-import { loadFeaturedCoachDetails } from "@/lib/featured-coaches";
+import { loadFeaturedCoachDetails, loadFeaturedCoachIDsForCountry } from "@/lib/featured-coaches";
 import { coachDisplayText, coachIdentityVerifiedText, coachKanaReading, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
@@ -69,6 +69,19 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
   const [fetched, setFetched] = useState<Loaded>();
   const [determined, setDetermined] = useState<{ source: Loaded; result: Loaded }>();
 
+  // A15: 米国居住では日次スナップショット順を API から取り直す。
+  // 取得できないときは従来順に倒す (表示を止めない)。
+  const [usOrder, setUsOrder] = useState<string[] | null>(null);
+  const [usOrderFailed, setUsOrderFailed] = useState(false);
+  useEffect(() => {
+    if (country !== "US") return;
+    let cancelled = false;
+    loadFeaturedCoachIDsForCountry("US")
+      .then((ids) => { if (!cancelled) setUsOrder(ids); })
+      .catch(() => { if (!cancelled) setUsOrderFailed(true); });
+    return () => { cancelled = true; };
+  }, [country]);
+
   const idsKey = coachIDs.join(",");
   useEffect(() => {
     let cancelled = false;
@@ -95,10 +108,21 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
       return;
     }
     if (authLoading) return;
-    // 時刻はここで1回だけ読み、以後は再計算しない（本体 #1169）。
-    const rotated = rotateFeaturedCoaches(fetched.coaches, Date.now());
-    setDetermined({ source: fetched, result: { coaches: rotateFeaturedCoachesToSelf(rotated, profile?.id ?? session?.user?.id ?? null) } });
-  }, [fetched, determined, authLoading, profile, session]);
+    // A15: 米国では日次順が届くまで確定しない。届いたら日次順をそのまま使い、
+    // 1時間交代は適用しない。JP は従来どおり1時間交代。
+    if (country === "US" && usOrder === null && !usOrderFailed) return;
+    let ordered = fetched.coaches;
+    if (country === "US" && usOrder !== null) {
+      const rank = new Map(usOrder.map((id, i) => [id, i]));
+      ordered = [...fetched.coaches].sort(
+        (a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER),
+      );
+    } else {
+      // 時刻はここで1回だけ読み、以後は再計算しない（本体 #1169）。
+      ordered = rotateFeaturedCoaches(fetched.coaches, Date.now());
+    }
+    setDetermined({ source: fetched, result: { coaches: rotateFeaturedCoachesToSelf(ordered, profile?.id ?? session?.user?.id ?? null) } });
+  }, [fetched, determined, authLoading, profile, session, country, usOrder, usOrderFailed]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const result = determined && determined.source === fetched ? determined.result : undefined;
@@ -193,6 +217,8 @@ function FeaturedContent({ result, country }: { result: Loaded; country: "JP" | 
     ...(premiumLabel ? [{ label: premiumLabel, href: premiumRequestHref(coach.id), premium: true }] : []),
   ];
   const open = coach.on_duty;
+  // A15: 容量満杯は単発だけ止め、プレミアムは待ち案内付きで購入可能 (coachonboarding.Display)。
+  const capacityFull = coach.capacity_full === true;
   const standardAvailable = coach.standard_available !== false && (country === "JP" || usStandardPrice !== null);
   const rateNotice = formatQuoteNotice(standardQuote) ?? formatQuoteNotice(premiumQuote);
 
@@ -207,9 +233,10 @@ function FeaturedContent({ result, country }: { result: Loaded; country: "JP" | 
       <div data-testid="featured-cta" data-bottom-action-bar="" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {open ? null : <p className="text-center text-xs font-semibold text-red-400">{L("現在は受付を停止しています")}</p>}
+          {open && capacityFull ? <p className="text-center text-xs font-semibold text-amber-300">{L("現在は満杯です")}</p> : null}
           {rateNotice ? <p className="text-center text-xs text-slate-300">{rateNotice}</p> : null}
           <div className="flex gap-2">
-            {ctas.map((item) => open && (item.premium || standardAvailable) ? (
+            {ctas.map((item) => open && (item.premium || (standardAvailable && !capacityFull)) ? (
               <FeaturedCtaLink key={item.href} href={item.href} premium={item.premium}>
                 {item.premium ? <PremiumCtaLabel label={item.label} /> : item.label}
               </FeaturedCtaLink>
