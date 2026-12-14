@@ -153,6 +153,37 @@ func (q *Queries) GetOrderRecord(ctx context.Context, orderID string) (OrderReco
 	return i, err
 }
 
+const getOrderRecordByPayment = `-- name: GetOrderRecordByPayment :one
+SELECT order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at FROM order_records WHERE payment_id = $1::text
+`
+
+func (q *Queries) GetOrderRecordByPayment(ctx context.Context, paymentID string) (OrderRecord, error) {
+	row := q.db.QueryRow(ctx, getOrderRecordByPayment, paymentID)
+	var i OrderRecord
+	err := row.Scan(
+		&i.OrderID,
+		&i.UserID,
+		&i.CoachID,
+		&i.Product,
+		&i.ContractedAt,
+		&i.DeclaredCountry,
+		&i.DeclaredState,
+		&i.Currency,
+		&i.PriceMinor,
+		&i.CouponMinor,
+		&i.TaxRateBps,
+		&i.TaxMinor,
+		&i.ChargedMinor,
+		&i.CouponID,
+		&i.PaymentID,
+		&i.CheckoutID,
+		&i.Status,
+		&i.RetainUntil,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const listOrderRecordEvents = `-- name: ListOrderRecordEvents :many
 SELECT id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at FROM order_record_events
 WHERE order_id = $1::text
@@ -317,6 +348,45 @@ func (q *Queries) RecordOrderRecordEvent(ctx context.Context, arg RecordOrderRec
 		&i.JpyAmount,
 		&i.StripeObjectID,
 		&i.ReceivedJpy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const updateOrderRecordStatus = `-- name: UpdateOrderRecordStatus :one
+UPDATE order_records
+SET status = $1::text
+WHERE order_id = $2::text
+RETURNING order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency, price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor, coupon_id, payment_id, checkout_id, status, retain_until, created_at
+`
+
+type UpdateOrderRecordStatusParams struct {
+	Status  string `json:"status"`
+	OrderID string `json:"order_id"`
+}
+
+func (q *Queries) UpdateOrderRecordStatus(ctx context.Context, arg UpdateOrderRecordStatusParams) (OrderRecord, error) {
+	row := q.db.QueryRow(ctx, updateOrderRecordStatus, arg.Status, arg.OrderID)
+	var i OrderRecord
+	err := row.Scan(
+		&i.OrderID,
+		&i.UserID,
+		&i.CoachID,
+		&i.Product,
+		&i.ContractedAt,
+		&i.DeclaredCountry,
+		&i.DeclaredState,
+		&i.Currency,
+		&i.PriceMinor,
+		&i.CouponMinor,
+		&i.TaxRateBps,
+		&i.TaxMinor,
+		&i.ChargedMinor,
+		&i.CouponID,
+		&i.PaymentID,
+		&i.CheckoutID,
+		&i.Status,
+		&i.RetainUntil,
 		&i.CreatedAt,
 	)
 	return i, err
