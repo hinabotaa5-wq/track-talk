@@ -25,7 +25,7 @@ test("米国居住の選手がスタンダードをドルで支払い、Webhook 
   await page.getByLabel("動画の中でどの選手か").fill("手前のレーン、白いシャツ");
   await page.getByLabel("相談内容").fill("スタートの1歩目が詰まります。どこを直せばよいですか。");
   // 米国の選手から見て、米国在住のコーチは海外のコーチ。提供先の同意を取る。
-  await page.getByRole("checkbox", { name: "上記の内容を確認し、このコーチへ私のデータを渡すことに同意します" }).check();
+  await page.getByRole("checkbox", { name: "上記を確認し、このコーチへのデータ提供に同意します" }).check();
   await expect(page.getByRole("button", { name: "申込み内容を確認する" })).toBeEnabled({ timeout: 30_000 });
   await page.getByRole("button", { name: "申込み内容を確認する" }).click();
 

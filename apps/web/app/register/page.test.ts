@@ -164,11 +164,11 @@ describe("RegisterPage", () => {
       expect(signUp).not.toHaveBeenCalled();
       expect(signupWithPassword.mock.calls[0][0].country).toBe("JP");
       expect(signupWithPassword.mock.calls[0][0].data).toEqual({
-        overseas_consent_version: "overseas-2026-12-13",
+        overseas_consent_version: "overseas-2026-12-14",
         document_consent_versions: {
           terms: "terms-2026-12-14b",
           guidelines: "guidelines-2026-12-14",
-          privacy: "privacy-2026-12-14b",
+          privacy: "privacy-2026-12-14c",
         },
       });
       expect(router.push).toHaveBeenCalledWith("/register/sent");

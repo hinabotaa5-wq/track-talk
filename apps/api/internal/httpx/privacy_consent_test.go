@@ -62,7 +62,7 @@ func TestOverseasConsentWithVersion(t *testing.T) {
 	if me.OverseasConsent {
 		t.Fatal("古い版の同意で true になった")
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, map[string]any{"version": "overseas-2026-12-13", "guardian_permission": true}); rec.Code != 204 {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", user, map[string]any{"version": "overseas-2026-12-14", "guardian_permission": true}); rec.Code != 204 {
 		t.Fatalf("current version %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/me", user, nil)
@@ -100,7 +100,7 @@ func TestOverseasConsentMinorWithoutGuardianDeclaration(t *testing.T) {
 
 func acceptPurchaseConsents(t *testing.T, h http.Handler, tok string) {
 	t.Helper()
-	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", tok, map[string]string{"version": "overseas-2026-12-13"}); rec.Code != http.StatusNoContent {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", tok, map[string]string{"version": "overseas-2026-12-14"}); rec.Code != http.StatusNoContent {
 		t.Fatalf("accept overseas consent: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/documents", tok, map[string]any{"versions": documentVersions()}); rec.Code != http.StatusNoContent {

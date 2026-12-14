@@ -31,7 +31,7 @@ func foreignOnDutyCoach(t *testing.T, h http.Handler, tadmin, country string) (u
 
 func withForeignConsent(body map[string]any) map[string]any {
 	body["foreign_coach_consent"] = true
-	body["foreign_coach_consent_version"] = "foreign-coach-2026-12c"
+	body["foreign_coach_consent_version"] = "foreign-coach-2026-12d"
 	return body
 }
 
@@ -93,7 +93,7 @@ func TestForeignProvisionStandardConsent(t *testing.T) {
 		},
 		func(b map[string]any) {
 			b["foreign_coach_consent"] = false
-			b["foreign_coach_consent_version"] = "foreign-coach-2026-12c"
+			b["foreign_coach_consent_version"] = "foreign-coach-2026-12d"
 		},
 	} {
 		b := standardBodyFor(t, h, athlete, coachID)
@@ -124,9 +124,9 @@ func TestForeignProvisionStandardConsent(t *testing.T) {
 	}
 	r := recs[0]
 	wantItems := []string{"video", "event", "question_or_focus", "pb", "goal_time", "wind_speed",
-		"body_condition", "focus_note", "subject_description", "translation_via_anthropic"}
+		"focus_note", "subject_description", "translation_via_anthropic"}
 	if r.UserID != athleteID.String() || r.CoachID != coachID.String() || r.Country != "US" ||
-		r.RefType != "review" || r.ConsentVer != "foreign-coach-2026-12c" || r.ConsentLabel == "" ||
+		r.RefType != "review" || r.ConsentVer != "foreign-coach-2026-12d" || r.ConsentLabel == "" ||
 		r.ConsentedBy != athleteID.String() || !slices.Equal(r.DataItems, wantItems) {
 		t.Fatalf("record %+v", r)
 	}
@@ -181,7 +181,7 @@ func TestForeignProvisionPremiumConsent(t *testing.T) {
 		t.Fatalf("records %+v", recs)
 	}
 	wantItems := []string{"video", "event", "pb", "goal_time", "group_theme_and_focus", "race_time",
-		"wind_speed", "body_condition", "practice_purpose", "subject_description", "translation_via_anthropic"}
+		"wind_speed", "practice_purpose", "subject_description", "translation_via_anthropic"}
 	if !slices.Equal(recs[0].DataItems, wantItems) || slices.Contains(recs[0].DataItems, "nickname") {
 		t.Fatalf("items %v", recs[0].DataItems)
 	}

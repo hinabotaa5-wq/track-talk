@@ -251,7 +251,7 @@ func TestUpdatedPolicyConsentBlocksNewPurchasesButAllowsWithdrawal(t *testing.T)
 		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, map[string]any{"plan": plan, "method": "card"})
 		expectPurchaseReject(t, rec.Code, rec.Body.String(), "policy_consent_required")
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", tok, map[string]string{"version": "overseas-2026-12-13"}); rec.Code != http.StatusNoContent {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/overseas", tok, map[string]string{"version": "overseas-2026-12-14"}); rec.Code != http.StatusNoContent {
 		t.Fatalf("renew overseas consent only: %d %s", rec.Code, rec.Body.String())
 	}
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, map[string]any{"plan": "standard", "method": "card"})
