@@ -261,7 +261,7 @@ func TestUnauthorized(t *testing.T) {
 
 // 本体 #1577：選手の表示名は廃止。認証メタデータに旧表示名があっても取り込まず（T4）、
 // GET /v1/me に表示名のキーは出ない。旧クライアントが送る nickname / nickname_public は
-// 受け捨てシムで成功し、値は保存されない（T3）。
+// #1587 で受け捨てシムを削除したため、未知キーとして 400 になる。
 func TestProfileWithoutNicknameAndPostVisibility(t *testing.T) {
 	h := setup(t)
 	userID := uuid.New()
@@ -293,12 +293,12 @@ func TestProfileWithoutNicknameAndPostVisibility(t *testing.T) {
 		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 種目が未選択のうちは、旧フィールドだけ送っても保存できない（種目必須）。
+	// 旧フィールドだけ送ると未知キーとして 400（#1587）。
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
 		"nickname": "変更後", "nickname_public": false,
 	})
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("update without event %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("update with legacy fields %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
 		"event": "marathon",
@@ -306,9 +306,9 @@ func TestProfileWithoutNicknameAndPostVisibility(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("update with unknown event %d %s", rec.Code, rec.Body.String())
 	}
-	// T3：旧クライアントが nickname / nickname_public を送っても 400 にならず、値は保存されない。
+	// 通常のプロフィール更新は従来どおり成功し、表示名は出ない。
 	rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, map[string]any{
-		"nickname": "変更後", "nickname_public": true, "event": "100m", "birth_year": 2000,
+		"event": "100m", "birth_year": 2000,
 	})
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "nickname") || strings.Contains(rec.Body.String(), "変更後") {
 		t.Fatalf("update %d %s", rec.Code, rec.Body.String())
@@ -322,17 +322,20 @@ func TestProfileWithoutNicknameAndPostVisibility(t *testing.T) {
 		t.Fatalf("post detail shows the author %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 種目を選んだあとは、旧フィールドだけ送っても種目は変わらず、空・長すぎる値でも成功する（受け捨て）。
+	// 種目を選んだあとも、旧フィールドを含む更新は空・長すぎる値を含めすべて 400（#1587）。
 	for _, old := range []map[string]any{
 		{"nickname": "また変更", "nickname_public": false},
 		{"nickname": "", "nickname_public": true},
 		{"nickname": "12345678901", "nickname_public": true},
 	} {
 		rec = doJSON(t, h, http.MethodPatch, "/v1/me", tok, old)
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"event":"100m"`) ||
-			strings.Contains(rec.Body.String(), "nickname") {
+		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("legacy fields %v: %d %s", old, rec.Code, rec.Body.String())
 		}
+	}
+	if rec = doJSON(t, h, http.MethodGet, "/v1/me", tok, nil); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"event":"100m"`) || strings.Contains(rec.Body.String(), "nickname") {
+		t.Fatalf("me after legacy fields %d %s", rec.Code, rec.Body.String())
 	}
 }
 

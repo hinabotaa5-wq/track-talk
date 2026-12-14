@@ -176,11 +176,6 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 type profileReq struct {
-	// 旧クライアント互換の受け捨てシム（本体 #1577）。DecodeJSON は知らないキーを 400 にするため、
-	// 旧 Web（Service Worker キャッシュ含む）が送る nickname / nickname_public を受け付けて捨てる。
-	// 値は保存しない。デプロイ後に別 Issue で削除する。
-	Nickname       string    `json:"nickname"`
-	NicknamePublic bool      `json:"nickname_public"`
 	Event          *string   `json:"event"`
 	Events         *[]string `json:"events"`
 	// 表示言語。空ならそのまま、ja / en 以外は 400。
