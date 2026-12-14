@@ -80,10 +80,17 @@ Stripe テストモード相当の4シナリオを、鍵なしで再現できる
   （`TestUSTestModeFourScenarios`）。4件すべて成功し証拠参照付きで
   記録した場合にのみ `launchgate.PaymentVerification.Complete()` が
   true になることを確認する。1件でも欠ければ完了にならない。
-- 実 Stripe テストモード鍵での画面 E2E は既存
-  `apps/web/e2e/stripe-payment.spec.ts`（e2e-stripe.yml、鍵は
-  Environment シークレット、鍵なしでは skip）が担う。今回の作業では
-  テストモード鍵を使った実行はしていない（未実施）。
+- 実 Stripe テストモード鍵での画面 E2E は e2e-stripe.yml（鍵は
+  Environment シークレット、鍵なしでは skip）が担う。JPY 経路
+  （`apps/web/e2e/stripe-payment.spec.ts`、戻り画面の同期）に加え、
+  USD 経路（`apps/web/e2e/stripe-usd-payment.spec.ts`）を追加した:
+  米国申告（CA）・USD $50.00 の Checkout を画面から通し、Stripe CLI
+  listen で実 Webhook イベントを CI 内の API へ届けて注文確定
+  （paid_at・in_progress・依頼割当・USD 金額）までを確かめる。
+  `US_PURCHASE_ENABLED` と開放ゲート充足は CI 内の使い捨て環境でのみ
+  有効化・fixture 化し、本番は OFF・未充足のまま。capture 後の返金・
+  部分返金・チャージバックの実鍵経路はこの E2E の範囲外で、
+  上記 fake テストと実決済確認（B12）が担う。
 - 英語画面文言: `apps/web/e2e/us-english-a11y.spec.ts` で
   en-US ロケール時のナビ文言（Coach / Notes / Meets）と、手動言語
   セレクタが無いこと（ブラウザ自動判定のみ）を再確認する。

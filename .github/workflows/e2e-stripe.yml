@@ -3,11 +3,20 @@ name: E2E Stripe
 # 決済 E2E（#1423 項目1、2026-12-08 運営者決定）。スタンダードの申込みを、Stripe テストモードの支払い画面まで画面から通す。
 # 本番には何も触れない。使い捨ての DB・API・Web をこのジョブの中で立て、Stripe はテストモードの鍵だけを使う。
 #
+# 2つの経路を matrix で並行に走らせる。
+#   - jpy: 日本申告・JPY。Webhook は使わず、戻った画面の同期で完了させる（従来どおり）。
+#   - usd: 米国申告（CA）・USD $50.00。US_PURCHASE_ENABLED はこのジョブ内の
+#     使い捨て環境でのみ有効化し（本番は OFF のまま）、Stripe CLI listen で
+#     実 Webhook イベントを CI 内の API へ届けて注文確定まで確かめる。
+#     開放ゲート等の充足は seed-usd.sql が使い捨て DB 内でのみ作る fixture で、
+#     実際の開放判定ではない。
+#
 # 鍵は Environment「Stripe test」のシークレット STRIPE_TEST_SECRET_KEY に置く（運営者が登録する）。
 #   - テストモードの鍵だけ（sk_test_… か、権限を絞った rk_test_…）。本番の鍵（sk_live_・rk_live_）を入れると、このジョブは最初に止まる。
 #   - 権限を絞る場合に要るのは、Checkout Sessions（書き込み）と PaymentIntents（読み取り）。
+#     usd 経路の Stripe CLI listen には、加えて Webhook Endpoints の書き込みが要る場合がある。
 #   - 鍵が無い間は、ジョブは何もせずに成功で終わる（PR の画面が赤くならないように）。
-# 動画の送信先（Cloudinary）は e2e/stripe/fake-cloudinary.mjs とテスト内の差し替えで代える。Webhook は使わず、戻った画面の同期で完了させる。
+# 動画の送信先（Cloudinary）は e2e/stripe/fake-cloudinary.mjs とテスト内の差し替えで代える。
 on:
   workflow_dispatch:
   pull_request:
@@ -18,6 +27,7 @@ on:
       - "apps/web/app/coaching/new/**"
       - "apps/web/app/coaching/requests/**"
       - "apps/web/e2e/stripe-payment.spec.ts"
+      - "apps/web/e2e/stripe-usd-payment.spec.ts"
       - "apps/web/e2e/stripe/**"
       - ".github/workflows/e2e-stripe.yml"
 
@@ -25,12 +35,26 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: e2e-stripe-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   checkout:
+    name: checkout (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: jpy
+            spec: e2e/stripe-payment.spec.ts
+            seed: e2e/stripe/seed.sql
+            us_purchase: "0"
+            webhook: "0"
+          - name: usd
+            spec: e2e/stripe-usd-payment.spec.ts
+            seed: e2e/stripe/seed-usd.sql
+            us_purchase: "1"
+            webhook: "1"
+    concurrency:
+      group: e2e-stripe-${{ github.event.pull_request.number || github.ref }}-${{ matrix.name }}
+      cancel-in-progress: true
     # Dependabot の PR にはシークレットが渡らないので走らせない。
     if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
     environment: Stripe test
@@ -62,7 +86,10 @@ jobs:
       COACHING_NEW_ACCEPTANCE_ENABLED: "1"
       COACHING_COACH_LIST_ENABLED: "1"
       STRIPE_API_VERSION: 2026-08-26.dahlia
-      # Webhook は使わないが、鍵があるときは API の起動に必要。
+      # 米国購入スイッチは usd 経路の使い捨て環境でのみ有効化する。本番は OFF のまま。
+      US_PURCHASE_ENABLED: ${{ matrix.us_purchase }}
+      # jpy 経路は Webhook を使わないが、鍵があるときは API の起動に必要。
+      # usd 経路では Stripe CLI listen が発行する署名シークレットで上書きする。
       STRIPE_WEBHOOK_SECRET: whsec_e2e_unused
       CLOUDINARY_CLOUD_NAME: e2e
       CLOUDINARY_API_KEY: e2e
@@ -116,12 +143,45 @@ jobs:
             sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
           fi
           npx playwright install --with-deps chromium
-      - name: Pay with Stripe test mode
+      - name: Install Stripe CLI
+        # usd 経路だけ。実 Webhook イベントを CI 内の API へ届けるために使う。
+        # 版とチェックサムを固定し、公式リリースの tarball だけを使う。
+        if: steps.key.outputs.run == 'true' && matrix.webhook == '1'
+        run: |
+          curl -fsSL -o /tmp/stripe-cli.tar.gz https://github.com/stripe/stripe-cli/releases/download/v1.56.3/stripe_1.56.3_linux_x86_64.tar.gz
+          echo "ecb0dd0bcd62c66e57e8a6f5124ff0fad2400b1bb046566eadff5d6280369a42  /tmp/stripe-cli.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/stripe-cli.tar.gz -C /tmp stripe
+          sudo install -m 0755 /tmp/stripe /usr/local/bin/stripe
+          stripe version
+      - name: Pay with Stripe test mode (${{ matrix.name }})
         if: steps.key.outputs.run == 'true'
         working-directory: apps/web
         env:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
         run: |
+          if [ "${{ matrix.webhook }}" = "1" ]; then
+            # Stripe CLI listen で実イベントを CI 内の API へ届ける。署名シークレットは
+            # CLI が発行したものを API に渡す（値はログに出さずマスクする）。
+            stripe listen --api-key "$STRIPE_SECRET_KEY" \
+              --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired,checkout.session.async_payment_failed,charge.succeeded \
+              --forward-to http://127.0.0.1:8080/webhooks/stripe > /tmp/stripe-listen.log 2>&1 &
+            for i in $(seq 1 60); do
+              grep -q "Ready" /tmp/stripe-listen.log && break
+              sleep 2
+            done
+            if ! grep -q "Ready" /tmp/stripe-listen.log; then
+              echo "::error::Stripe CLI listen が Ready になりませんでした"
+              sed -E 's/whsec_[A-Za-z0-9]+/whsec_REDACTED/g' /tmp/stripe-listen.log
+              exit 1
+            fi
+            STRIPE_WEBHOOK_SECRET=$(grep -oE 'whsec_[A-Za-z0-9]+' /tmp/stripe-listen.log | head -n 1)
+            if [ -z "$STRIPE_WEBHOOK_SECRET" ]; then
+              echo "::error::Stripe CLI listen の署名シークレットを取得できませんでした"
+              exit 1
+            fi
+            echo "::add-mask::$STRIPE_WEBHOOK_SECRET"
+            export STRIPE_WEBHOOK_SECRET
+          fi
           node e2e/auth-stub.mjs &
           node e2e/stripe/fake-cloudinary.mjs &
           (cd ../api && go run ./cmd/api) &
@@ -131,22 +191,35 @@ jobs:
           done
           curl -sf http://127.0.0.1:8080/health
           # API が起動時に migration を当てたあとで、選べるコーチを1人入れる。
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f e2e/stripe/seed.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f ${{ matrix.seed }}
           # Web には鍵を渡さない（STRIPE_SECRET_KEY は API の起動にだけ使う）。
-          STRIPE_SECRET_KEY= npx playwright test e2e/stripe-payment.spec.ts
-      - name: Check DB
-        # 依頼がコーチに届き（in_review）、カードが仮押さえ（authorized）になったことを DB で確かめる。
+          STRIPE_SECRET_KEY= npx playwright test ${{ matrix.spec }}
+      - name: Check DB (${{ matrix.name }})
         if: steps.key.outputs.run == 'true'
         run: |
-          result=$(psql "$DATABASE_URL" -Atc "SELECT r.status || '/' || p.status FROM review_requests r JOIN review_payments p ON p.request_id = r.id")
-          echo "$result"
-          [ "$result" = "in_review/authorized" ]
+          if [ "${{ matrix.name }}" = "usd" ]; then
+            # Webhook で注文が確定したことを DB で確かめる。paid_at は Webhook の
+            # 完了処理でだけ立つ。金額は USD セント建て（価格5000・税0・総額5000）。
+            result=$(psql "$DATABASE_URL" -Atc "SELECT o.state || '/' || (o.paid_at IS NOT NULL)::text || '/' || o.is_test::text || '/' || c.price_cents::text || '/' || c.tax_cents::text || '/' || c.total_cents::text || '/' || c.declared_state || '/' || c.billing_state || '/' || u.state || '/' || r.status || '/' || rec.currency || '/' || rec.charged_minor::text || '/' || rec.status FROM commerce_orders o JOIN commerce_us_checkouts c USING (order_id) JOIN commerce_units u USING (order_id) JOIN review_requests r ON r.id = o.order_id::uuid JOIN order_records rec USING (order_id)")
+            echo "$result"
+            [ "$result" = "in_progress/true/true/5000/0/5000/CA/CA/awaiting_answer/in_review/USD/5000/paid" ]
+          else
+            # 依頼がコーチに届き（in_review）、カードが仮押さえ（authorized）になったことを DB で確かめる。
+            result=$(psql "$DATABASE_URL" -Atc "SELECT r.status || '/' || p.status FROM review_requests r JOIN review_payments p ON p.request_id = r.id")
+            echo "$result"
+            [ "$result" = "in_review/authorized" ]
+          fi
       - name: Show error context
         # 失敗時のページの様子（error-context.md）をログにも出す。アーティファクトを開けない環境からも原因を読めるようにする。
         if: failure() && steps.key.outputs.run == 'true'
-        run: find apps/web/test-results -name error-context.md -exec cat {} \; || true
+        run: |
+          find apps/web/test-results -name error-context.md -exec cat {} \; || true
+          # Stripe CLI listen の様子（署名シークレットは伏せる）。
+          if [ -f /tmp/stripe-listen.log ]; then
+            sed -E 's/whsec_[A-Za-z0-9]+/whsec_REDACTED/g' /tmp/stripe-listen.log
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() && steps.key.outputs.run == 'true'
         with:
-          name: stripe-e2e
+          name: stripe-e2e-${{ matrix.name }}
           path: apps/web/test-results
