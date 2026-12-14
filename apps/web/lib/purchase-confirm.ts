@@ -3,7 +3,7 @@ import { formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from
 import { reviewPayMethodLabels } from "@/lib/review";
 import type { TicketKind, TicketNextExpiry } from "@/lib/coaching-tickets";
 import { formatUsdCents } from "@/lib/us-tax-quote";
-import { refundConditionNotice } from "@/lib/us-copy";
+import { usConfirmRows } from "@/lib/us-copy";
 
 // 支払い画面（Stripe）へ進む前の最終確認に出す項目（本体 #569）。
 // 内容・回答期限・お支払い（総額・支払い方法）・キャンセルと戻り／返金の条件を、購入のたびに同じ順で見せる。
@@ -93,7 +93,8 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
         ? L("{fileName}（{size}）", { fileName: videoFileName, size: formatVideoSize(videoFileSizeBytes ?? 0) })
         : L("なし"),
     },
-    { label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答が来ます（再提出時は再提出から48時間以内）") },
+    // 米国購入では usConfirmRows 側の回答期限（起算の説明付き）を使うため、ここでは出さない。
+    ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("申し込みが確定してから48時間以内に回答が来ます（再提出時は再提出から48時間以内）") }]),
   ];
   if (method === "tickets") {
     const expiry = nextExpiry ? formatDateTime(nextExpiry.expires_at) : L("期限なし（以前に購入した分）");
@@ -113,21 +114,21 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
     return rows;
   }
   if (usAmounts) {
+    // US配線 A11：確認行は us-copy.ts の usConfirmRows（P/C/T/A・返金条件・
+    // 回答期限・年齢要件・医療免責・自動更新）をそのまま使う。数値は A07 の
+    // 見積り（P/C/T/A）で、税・総額が未確定の間は確定したように見せない。
     const pending = L("住所入力後に計算");
-    rows.push(
-      { label: L("価格"), value: L("{price}（税別）", { price: formatUsdCents(usAmounts.priceCents) }) },
-      { label: L("クーポン"), value: `−${formatUsdCents(usAmounts.couponCents ?? 0)}` },
-      {
-        label: L("税"),
-        value: usAmounts.taxCents === undefined ? pending : L("{v0}（別途徴収）", { v0: formatUsdCents(usAmounts.taxCents) }),
-      },
-      {
-        label: L("総額"),
-        value: usAmounts.totalCents === undefined ? pending : L("{v0}（表示額がそのまま請求額です）", { v0: formatUsdCents(usAmounts.totalCents) }),
-      },
-      { label: L("お支払い方法"), value: reviewPayMethodLabels.card },
-      { label: L("キャンセル・返金"), value: refundConditionNotice() },
-    );
+    const usRows = usConfirmRows({
+      price: formatUsdCents(usAmounts.priceCents),
+      coupon: `−${formatUsdCents(usAmounts.couponCents ?? 0)}`,
+      tax: usAmounts.taxCents === undefined ? pending : formatUsdCents(usAmounts.taxCents),
+      total: usAmounts.totalCents === undefined ? pending : formatUsdCents(usAmounts.totalCents),
+    }).map((row) => {
+      if (row.label === L("税") && usAmounts.taxCents === undefined) return { ...row, value: pending };
+      if (row.label === L("総額") && usAmounts.totalCents === undefined) return { ...row, value: pending };
+      return row;
+    });
+    rows.push(...usRows, { label: L("お支払い方法"), value: reviewPayMethodLabels.card });
     return rows;
   } else if (couponYen > 0) {
     const payYen = Math.max(priceYen - couponYen, 0);
