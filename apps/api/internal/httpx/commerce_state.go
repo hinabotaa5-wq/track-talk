@@ -133,15 +133,20 @@ func commerceStrPtr(s string) *string {
 // 再送は同じ遷移なら無操作で現在状態を返し、違う遷移なら競合として拒否する。
 // 不正遷移は commerce の判定で拒否され、途中状態は残らない。
 func (s *Server) transitionCommerceUnit(ctx context.Context, unitID string, to commerce.UnitState, rec commerce.Record) (db.CommerceUnit, error) {
+	var out db.CommerceUnit
+	err := s.tx(ctx, func(q *db.Queries) error {
+		var err error
+		out, err = transitionCommerceUnitQ(ctx, q, unitID, to, rec)
+		return err
+	})
+	return out, err
+}
+
+// transitionCommerceUnitQ は呼び出し側のトランザクション内で単位遷移を保存する。
+func transitionCommerceUnitQ(ctx context.Context, q *db.Queries, unitID string, to commerce.UnitState, rec commerce.Record) (db.CommerceUnit, error) {
 	if rec.Validate() != nil {
 		return db.CommerceUnit{}, commerce.ErrContract
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return db.CommerceUnit{}, err
-	}
-	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
 	row, err := q.GetCommerceUnitForUpdate(ctx, unitID)
 	if err != nil {
 		return db.CommerceUnit{}, err
@@ -150,7 +155,7 @@ func (s *Server) transitionCommerceUnit(ctx context.Context, unitID string, to c
 		if prev.UnitID != unitID || prev.ToState != string(to) || prev.RecordID != rec.ID {
 			return db.CommerceUnit{}, commerce.ErrConflict
 		}
-		return row, tx.Commit(ctx)
+		return row, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return db.CommerceUnit{}, err
 	}
@@ -205,23 +210,25 @@ func (s *Server) transitionCommerceUnit(ctx context.Context, unitID string, to c
 			return db.CommerceUnit{}, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return db.CommerceUnit{}, err
-	}
 	return updated, nil
 }
 
 // transitionCommerceOrder は注文遷移を原子的・冪等に保存する。
 func (s *Server) transitionCommerceOrder(ctx context.Context, orderID string, to commerce.OrderState, rec commerce.Record) (db.CommerceOrder, error) {
+	var out db.CommerceOrder
+	err := s.tx(ctx, func(q *db.Queries) error {
+		var err error
+		out, err = transitionCommerceOrderQ(ctx, q, orderID, to, rec)
+		return err
+	})
+	return out, err
+}
+
+// transitionCommerceOrderQ は呼び出し側のトランザクション内で注文遷移を保存する。
+func transitionCommerceOrderQ(ctx context.Context, q *db.Queries, orderID string, to commerce.OrderState, rec commerce.Record) (db.CommerceOrder, error) {
 	if rec.Validate() != nil {
 		return db.CommerceOrder{}, commerce.ErrContract
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return db.CommerceOrder{}, err
-	}
-	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
 	order, err := q.GetCommerceOrderForUpdate(ctx, orderID)
 	if err != nil {
 		return db.CommerceOrder{}, err
@@ -230,7 +237,7 @@ func (s *Server) transitionCommerceOrder(ctx context.Context, orderID string, to
 		if prev.OrderID != orderID || prev.ToState != string(to) || prev.RecordID != rec.ID {
 			return db.CommerceOrder{}, commerce.ErrConflict
 		}
-		return order, tx.Commit(ctx)
+		return order, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return db.CommerceOrder{}, err
 	}
@@ -252,9 +259,6 @@ func (s *Server) transitionCommerceOrder(ctx context.Context, orderID string, to
 		FromState: order.State, ToState: string(to), ReasonCode: rec.ReasonCode,
 		ActorKind: string(rec.ActorKind), ActorID: rec.ActorID, OccurredAt: rec.At,
 	}); err != nil {
-		return db.CommerceOrder{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return db.CommerceOrder{}, err
 	}
 	return updated, nil
