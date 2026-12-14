@@ -144,8 +144,8 @@ func (s *Server) coachingMessageJSON(m db.CoachingMessage, viewer uuid.UUID, vie
 		"menu_ja": nil,
 	}
 	if m.VideoPublicID != nil {
-		out["video_url"] = s.cloud.CoachingPlaybackURL(*m.VideoPublicID)
-		out["thumbnail_url"] = s.cloud.CoachingThumbnailURL(*m.VideoPublicID)
+		out["video_url"] = s.coachingPlaybackURL(*m.VideoPublicID)
+		out["thumbnail_url"] = s.coachingThumbnailURL(*m.VideoPublicID)
 	}
 	if len(m.Menu) > 0 {
 		out["menu"] = json.RawMessage(m.Menu)

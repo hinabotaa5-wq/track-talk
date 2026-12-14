@@ -18,6 +18,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/push"
+	"github.com/hinata/track-talk/apps/api/internal/privacyops"
 	"github.com/hinata/track-talk/apps/api/internal/pwned"
 	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
@@ -62,6 +63,9 @@ type Server struct {
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
 	// Stripe Tax アダプタの接続は A08 の範囲。
 	salesTaxRateProvider salestax.RateProvider
+	// scanner は動画ウイルス検査アダプタ（A22）。nil の間は未設定
+	// スタブを使い、未検査動画を配信しない。実スキャナは B9。
+	scanner privacyops.VideoScanner
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
@@ -338,6 +342,8 @@ func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.
 			r.Post("/admin/coaching/contracts/{id}/resume", s.adminResumeCoachingContract)
 			r.Post("/admin/coaching/retention-hold", s.adminSetRetentionHold)
 			r.Get("/admin/foreign-provision-records", s.listForeignProvisionRecords)
+			r.Post("/admin/video-scans/result", s.adminRecordVideoScanResult)
+			r.Post("/admin/video-scans/run", s.adminRunVideoScan)
 			r.Get("/admin/stats", s.adminStats)
 			r.Get("/admin/stats/coaching", s.adminCoachingStats)
 			r.Get("/admin/announcements", s.adminListAnnouncements)

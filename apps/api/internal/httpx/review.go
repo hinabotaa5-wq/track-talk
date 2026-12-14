@@ -99,8 +99,8 @@ func (s *Server) reviewRequestJSON(rr db.ReviewRequest) map[string]any {
 		"total_price_yen": rr.BasePriceYen, "cash_price_yen": reviewCashPrice(rr),
 		// 適用したクーポンの割引額（運営負担。本体 #1031）。使っていなければ 0。
 		"coupon_discount_yen": rr.CouponDiscountYen,
-		"video_url":           reviewVideoURL(rr, s.cloud.CoachingPlaybackURL),
-		"thumbnail_url":       reviewVideoURL(rr, s.cloud.CoachingThumbnailURL),
+		"video_url":           reviewVideoURL(rr, s.coachingPlaybackURL),
+		"thumbnail_url":       reviewVideoURL(rr, s.coachingThumbnailURL),
 		"info_request":        infoRequestJSON(rr),
 		"withdrawal":          withdrawalJSON(rr),
 		// 依頼の動画と見本動画の削除が完了したか（本体 #1763）。

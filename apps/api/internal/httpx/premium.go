@@ -417,8 +417,8 @@ func (s *Server) premiumGroupsJSON(groups []db.ReviewRequestVideoGroup, rows []d
 			// 動画の中でどの選手か（本体 #1175）はグループの種別を問わず出す。この欄より前の既存依頼は null。
 			item := map[string]any{"position": v.Position, "video_url": nil, "thumbnail_url": nil, "subject_description": v.SubjectDescription}
 			if withVideo && !purged {
-				item["video_url"] = s.cloud.CoachingPlaybackURL(v.VideoPublicID)
-				item["thumbnail_url"] = s.cloud.CoachingThumbnailURL(v.VideoPublicID)
+				item["video_url"] = s.coachingPlaybackURL(v.VideoPublicID)
+				item["thumbnail_url"] = s.coachingThumbnailURL(v.VideoPublicID)
 			}
 			if g.Kind == "race" {
 				item["race_time"], item["wind_speed"], item["body_condition"] = v.RaceTime, v.WindSpeed, v.BodyCondition
