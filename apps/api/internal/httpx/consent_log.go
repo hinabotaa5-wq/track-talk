@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -243,4 +244,22 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	JSON(w, http.StatusOK, map[string]any{"result": string(a.Result), "threshold_age": a.ThresholdAge})
+}
+
+// ageIdentifierHashRetention は識別子ハッシュの保持期間。既存設計（CM-04、
+// migration 000239）どおり24時間で、新しい保持期間は発明しない。
+const ageIdentifierHashRetention = 24 * time.Hour
+
+// purgeExpiredAgeIdentifierHashes は期限到来分の識別子ハッシュだけを消す
+// （US配線 A24）。対象は age_assessments.identifier_hash のみで、判定記録
+// 自体（申告州・結果・日時）は残す。税務証拠・取引記録（order_records 等、
+// 7年保持）は削除・改変しない。再実行しても安全（冪等）。
+// 定期実行は既存 coaching tick（Cloud Scheduler 1分ごと）に組み込む。
+// 実環境へのスケジューラ登録はデプロイ時の作業で、ここでは行わない。
+func (s *Server) purgeExpiredAgeIdentifierHashes(ctx context.Context, now time.Time) (int, error) {
+	deleted, err := s.q.DeleteExpiredAgeAssessmentIdentifiers(ctx, now.Add(-ageIdentifierHashRetention))
+	if err != nil {
+		return 0, err
+	}
+	return int(deleted), nil
 }
