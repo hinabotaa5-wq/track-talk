@@ -23,6 +23,7 @@ import { answerWindowNotice, medicalDisclaimer, noAutoRenewalNotice } from "@/li
 import type { PublicCoach } from "@/lib/types";
 import { CoachSelfButton } from "../coaches/coach-self-button";
 import { ReferralBanner } from "../coaches/referral-banner";
+import { YenPriceNote } from "@/components/yen-price-note";
 
 // コーチタブの特集ページ（本体 #985、表示の手直しは #991）。特集モードの間、/coaching の一覧の代わりに出す。特集の指定は API の DB が正本（本体 #1193）。
 // 名前・写真・記録・種目・紹介文・実績・SNS はプロフィールデータから出し、コードに個人の固定文言を書かない。
@@ -145,6 +146,7 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
     // 下の余白は付けない。パネル内のよくある質問が固定 CTA 分の pb-32 を持つ（運営者指示 2026-12-13）。
     <div className="mx-auto -mt-2 max-w-md space-y-6">
       {showReferralBanner ? <ReferralBanner /> : null}
+      {country === "JP" ? <YenPriceNote /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
         <h1 data-testid="featured-lead" className="min-w-0 text-xl font-bold">

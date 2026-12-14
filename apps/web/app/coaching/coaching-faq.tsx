@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { CoachingFaqText } from "./coaching-faq-text";
+import { YenPriceNote } from "@/components/yen-price-note";
 
 // 表示と FAQPage の共通正本。JSON-LD には日本語をそのまま渡す。
 export const coachingFaqItems = [
@@ -21,7 +22,7 @@ export const coachingFaqItems = [
   },
   {
     question: "プレミアムとは何ですか？",
-    answer: "プレミアム価格を設定しているコーチがいる場合に、そのコーチで利用できます。設定しているコーチがいない間は申し込めません。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。",
+    answer: "プレミアム価格を設定しているコーチがいる場合に、そのコーチで利用できます。設定しているコーチがいない間は申し込めません。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。回答は、決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に返却します。",
   },
   {
     question: "医療関係の診断はできますか？",
@@ -36,6 +37,7 @@ export function CoachingFaq() {
     // data-coaching-faq は、本体の読み込み中にこの節を隠すための印（globals.css）。
     <section aria-labelledby="coaching-faq" data-coaching-faq="" className="mx-auto max-w-md space-y-6 pb-32">
       <h2 id="coaching-faq" className="text-xl font-bold"><CoachingFaqText text="よくある質問" /></h2>
+      <YenPriceNote />
       {coachingFaqItems.map(({ question, answer }) => (
         <details key={question} className="group border-b border-white/10 pb-4">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
