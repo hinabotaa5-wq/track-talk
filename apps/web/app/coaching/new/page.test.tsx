@@ -616,7 +616,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   await render();
   await act(async () => {});
   const text = container.textContent ?? "";
-  expect(paragraphExactly("You'll get a reply within 48 hours of your request being confirmed.")).toBeTruthy();
+  expect(paragraphExactly("You'll get a reply within 48 hours from when your paid request appears in the coach's queue (within 48 hours of resubmission if you resubmit).")).toBeTruthy();
   expect(paragraphExactly("If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your discount coupon.")).toBeTruthy();
   expect(text).not.toContain("Attach a video if you would like form feedback");
   expect(text).not.toContain("per review (");
@@ -996,7 +996,7 @@ it("コーチ未選択では理由を表示し、コーチを選ぶと消える"
 // 本体 #1033: ボタン下の未成年の理由文は出さない。チェックボックスと送信可否は従来どおり。
 const minorReason = "未成年の方は、保護者の同意のチェックが必要です。";
 
-it("未成年宣言が必要で未チェックでも理由文や空の理由領域は出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
+it("未成年宣言が必要で未チェックでは未成年固有の理由文は出さず汎用の同意・宣言理由だけ出し、ボタンは無効のまま。チェックすると有効になる", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -1010,14 +1010,14 @@ it("未成年宣言が必要で未チェックでも理由文や空の理由領�
   expect(paragraphExactly("コーチを選んでください。")).toBeFalsy();
   expect(paragraphExactly(minorReason)).toBeFalsy();
   expect(container.textContent).not.toContain(minorReason);
-  expect(submit.nextElementSibling?.getAttribute("role")).not.toBe("status");
-  expect(container.querySelector("form")!.querySelector('[role="status"]')).toBeNull();
+  expect(submit.nextElementSibling?.getAttribute("role")).toBe("status");
+  expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeTruthy();
   await act(async () => { box.click(); });
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   expect(container.textContent).not.toContain(minorReason);
 });
 
-it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの直下にはコーチの理由だけが出る", async () => {
+it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの直下にはコーチと同意・宣言の理由が出る", async () => {
   mockReviewOpen([reviewCoach("c1")]);
   await render();
   await act(async () => {});
@@ -1028,11 +1028,12 @@ it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの�
   expect(container.textContent).not.toContain(minorReason);
   const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   expect(submit.disabled).toBe(true);
-  // 理由の領域は1つで、確認ボタンの直後にあり、中身はコーチの理由だけ。
+  // 理由の領域は1つで、確認ボタンの直後にあり、中身はコーチと同意・宣言の理由。
   const region = submit.nextElementSibling;
   expect(region?.getAttribute("role")).toBe("status");
   expect(region?.contains(coachReason!)).toBe(true);
-  expect(region?.querySelectorAll("p").length).toBe(1);
+  expect(region?.contains(paragraphExactly("上の同意・宣言にチェックを入れてください。")!)).toBe(true);
+  expect(region?.querySelectorAll("p").length).toBe(2);
 });
 
 it("条件が全てそろうと理由が表示されず、確認ボタンが有効になる", async () => {
