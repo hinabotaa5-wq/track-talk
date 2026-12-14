@@ -55,11 +55,11 @@ RETURNING *;
 SELECT * FROM sales_tax_nexus_alerts ORDER BY state, level;
 
 -- name: InsertSalesTaxNexusAlert :one
-INSERT INTO sales_tax_nexus_alerts (state, level, ratio_bps, sales_cents, tx_count)
-VALUES (sqlc.arg(state)::text, sqlc.arg(level)::text,
+INSERT INTO sales_tax_nexus_alerts (state, level, period_key, ratio_bps, sales_cents, tx_count)
+VALUES (sqlc.arg(state)::text, sqlc.arg(level)::text, sqlc.arg(period_key)::text,
     sqlc.arg(ratio_bps)::bigint, sqlc.arg(sales_cents)::bigint,
     sqlc.arg(tx_count)::bigint)
-ON CONFLICT (state, level) DO NOTHING
+ON CONFLICT (state, level, period_key) DO NOTHING
 RETURNING *;
 
 -- name: InsertSalesTaxLiabilityEntry :one
