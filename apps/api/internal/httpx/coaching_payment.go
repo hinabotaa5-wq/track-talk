@@ -139,7 +139,7 @@ func (s *Server) checkoutURLWith(ctx context.Context, q *db.Queries, ct db.Coach
 		SuccessURL:         successURL,
 		CancelURL:          cancelURL,
 		Reference:          id.String(),
-		Metadata:           map[string]string{"contract_id": ct.ID.String(), "payment_id": id.String()},
+		Metadata:           withCoachMetadata(map[string]string{"contract_id": ct.ID.String(), "payment_id": id.String()}, &ct.CoachID, int64(ct.PriceYen)),
 		ExpiresAt:          expires,
 		PaymentMethodTypes: []string{"card"},
 		// 同じ支払いの行で送り直しても、支払い画面は1つだけ。
