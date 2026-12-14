@@ -343,6 +343,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)
 			r.Post("/admin/coaching/coaches/{id}/wise-identity", s.setCoachWiseIdentity)
 			r.Post("/admin/coaching/coaches/{id}/identity-view-notice", s.notifyIdentityView)
+			r.Get("/admin/coaching/coach-matrix", s.adminListCoachMatrix)
+			r.Put("/admin/coaching/coaches/{id}/matrix", s.adminPutCoachMatrix)
 			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
 			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
 			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)
