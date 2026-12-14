@@ -7,9 +7,6 @@ on:
       - "**.md"
       - "docs/**"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
 
 # リポジトリは読むだけ。GITHUB_TOKEN に書き込みの権限を持たせない(Dependabot の自動マージのジョブだけ例外)。
 permissions:

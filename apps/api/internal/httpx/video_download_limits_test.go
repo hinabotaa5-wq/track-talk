@@ -149,8 +149,18 @@ VALUES ($1, $2, 'coach', '100m', ARRAY['start'], 'in_review', now() + interval '
 		t.Error("health responses took more than twice the baseline")
 	}
 
+	// 完了記録はハンドラが本文を書き終えた後に UPDATE する。Content-Length 付きの
+	// 応答はクライアントが全バイトを受け取った時点でハンドラがまだ戻っていない
+	// ことがあるため、記録が揃うまで短く待つ（CI で 1〜2 件のまま読む揺れがあった）。
 	var completed int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM video_download_audit WHERE user_id = $1 AND succeeded", player).Scan(&completed); err != nil || completed != 3 {
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		err = pool.QueryRow(ctx, "SELECT count(*) FROM video_download_audit WHERE user_id = $1 AND succeeded", player).Scan(&completed)
+		if err != nil || completed == 3 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil || completed != 3 {
 		t.Fatalf("audit records: %d %v", completed, err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO video_download_audit

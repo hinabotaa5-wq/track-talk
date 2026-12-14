@@ -113,7 +113,7 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 		methods = []string{"card"}
 	}
 	page := s.cfg.WebBaseURL + path
-	sess, err := s.stripe.CreateCheckoutSession(ctx, stripe.CheckoutParams{Name: "追加質問（質問1件と回答1件）", AmountYen: int(c.PriceYen), SuccessURL: page + "?consultation=" + c.ID.String(), CancelURL: page + "?cancelled=1", Reference: c.ID.String(), Metadata: map[string]string{"kind": "consultation", "consultation_id": c.ID.String()}, ExpiresAt: *c.SessionExpiresAt, PaymentMethodTypes: methods, IdempotencyKey: "consultation-checkout-" + c.ID.String()})
+	sess, err := s.stripe.CreateCheckoutSession(ctx, stripe.CheckoutParams{Name: "追加質問（質問1件と回答1件）", AmountYen: int(c.PriceYen), SuccessURL: page + "?consultation=" + c.ID.String(), CancelURL: page + "?cancelled=1", Reference: c.ID.String(), Metadata: withCoachMetadata(map[string]string{"kind": "consultation", "consultation_id": c.ID.String()}, c.CoachID, int64(c.PriceYen)), ExpiresAt: *c.SessionExpiresAt, PaymentMethodTypes: methods, IdempotencyKey: "consultation-checkout-" + c.ID.String()})
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errStripe, err)
 	}
