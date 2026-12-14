@@ -171,7 +171,7 @@ func (s *Server) coachOfferItemsFor(ctx context.Context, coachID *uuid.UUID) ([]
 func (s *Server) demoVideosJSON(ids []string, withID bool) []map[string]any {
 	out := make([]map[string]any, 0, len(ids))
 	for _, id := range ids {
-		item := map[string]any{"url": s.cloud.CoachingPlaybackURL(id), "thumbnail_url": s.cloud.CoachingThumbnailURL(id)}
+		item := map[string]any{"url": s.coachingPlaybackURL(id), "thumbnail_url": s.coachingThumbnailURL(id)}
 		if withID {
 			item["public_id"] = id
 		}
