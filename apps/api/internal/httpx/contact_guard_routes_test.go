@@ -89,6 +89,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/me/consents/residence":                                    noGuardAccount,
 	"POST /v1/me/consents/residence/start":                              noGuardAccount,
 	"POST /v1/me/consents/overseas":                                     noGuardAccount,
+	"POST /v1/me/health-consent":                                       noGuardAccount,
 	"POST /v1/me/residence/google-registration":                         noGuardAccount,
 	"PATCH /v1/me/locale":                                               noGuardAccount,
 	"PUT /v1/me/notification-settings/{category}":                       noGuardAccount,

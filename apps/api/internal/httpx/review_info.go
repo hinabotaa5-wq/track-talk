@@ -103,6 +103,7 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := strings.TrimSpace(req.Body)
+	healthOutcome := scanHealthTextField("body", &body)
 	fields := map[string]string{}
 	if e := infoRequestError(body); e != "" {
 		fields["body"] = e
@@ -152,17 +153,30 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	if healthOutcome.detected() {
+		if _, err := quarantineHealthText(r.Context(), q, "clarification", rr.ID.String(), rr.ID.String(), p.ID, healthOutcome, time.Now()); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
 	}
-	s.notifyReview(r.Context(), rr.RequesterID, rr.ID, "review_info_request", push.Message{
+	if healthOutcome.detected() {
+		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
+	} else {
+		s.notifyReview(r.Context(), rr.RequesterID, rr.ID, "review_info_request", push.Message{
 		Title: "コーチから依頼内容の確認が届きました",
 		URL:   "/coaching/requests/" + rr.ID.String(),
-		Tag:   "review-" + rr.ID.String(),
-	})
+			Tag:   "review-" + rr.ID.String(),
+		})
+	}
 	// 差し戻しの質問を訳す（海外コーチのときだけ。失敗しても差し戻しは成功のまま）。
-	s.translateReviewAfterWrite(r.Context(), rr)
+	// 審査中は翻訳へ渡さない。
+	if !healthOutcome.detected() {
+		s.translateReviewAfterWrite(r.Context(), rr)
+	}
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
 	s.withReviewTranslations(r.Context(), out, rr)
 	JSON(w, http.StatusOK, out)
@@ -198,6 +212,7 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if req.Question != nil {
 		question = strings.TrimSpace(*req.Question)
 	}
+	healthOutcome := scanHealthTextField("question", &question)
 	video := strings.TrimSpace(req.VideoPublicID)
 	replace := video != "" && (rr.VideoPublicID == nil || video != *rr.VideoPublicID)
 	fields := map[string]string{}
@@ -271,15 +286,24 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if healthOutcome.detected() {
+		if _, err := quarantineHealthText(r.Context(), q, "review_request", rr.ID.String(), rr.ID.String(), rr.RequesterID, healthOutcome, time.Now()); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
+	}
+	if healthOutcome.detected() {
+		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
 	}
 	if replace && rr.VideoPublicID != nil {
 		// 差し替える前の動画は、この依頼だけが使っていた。残しても見る人がいないので消す。
 		s.purgeCoachingVideos([]string{*rr.VideoPublicID})
 	}
-	if updated.CoachID != nil {
+	if updated.CoachID != nil && !healthOutcome.detected() {
 		s.notifyResubmitted(r.Context(), updated)
 		// 選手の補足（直した相談文）を訳し直す（海外コーチのときだけ。失敗しても再提出は成功のまま）。
 		s.translateReviewAfterWrite(r.Context(), updated)
