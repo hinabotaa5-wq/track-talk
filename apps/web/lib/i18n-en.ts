@@ -4,6 +4,14 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "コーチIDが正しくありません": "The coach ID is invalid.",
+  "税務義務の入力が正しくありません": "The tax obligation input is invalid.",
+  "EIN申請はfax経路のみです": "EIN applications are fax-only.",
+  "状態が正しくありません": "The status is invalid.",
+  "税務義務が見つかりませんでした": "Tax obligation not found.",
+  "根拠記録の入力が正しくありません": "The basis record input is invalid.",
+  "預託記録の入力が正しくありません": "The deposit record input is invalid.",
+  "預託対象の未了義務ではありません": "This is not a pending deposit-required obligation.",
   "入力が正しくありません": "The input is invalid.",
   "登録日が正しくありません": "The registration date is invalid.",
   "抹消日が正しくありません": "The deregistration date is invalid.",
