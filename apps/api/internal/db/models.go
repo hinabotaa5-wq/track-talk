@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AccountingReconciliationRun struct {
+	ID           int64      `json:"id"`
+	PeriodLabel  string     `json:"period_label"`
+	PeriodStart  time.Time  `json:"period_start"`
+	PeriodEnd    time.Time  `json:"period_end"`
+	ExecutedBy   *uuid.UUID `json:"executed_by"`
+	LineCount    int64      `json:"line_count"`
+	MatchedCount int64      `json:"matched_count"`
+	DiffCount    int64      `json:"diff_count"`
+	Summary      []byte     `json:"summary"`
+	CreatedAt    time.Time  `json:"created_at"`
+}
+
 type AdminAction struct {
 	ID          uuid.UUID `json:"id"`
 	ActorID     uuid.UUID `json:"actor_id"`
@@ -1753,25 +1766,32 @@ type NotificationSetting struct {
 }
 
 type OrderRecord struct {
-	OrderID         string    `json:"order_id"`
-	UserID          uuid.UUID `json:"user_id"`
-	CoachID         uuid.UUID `json:"coach_id"`
-	Product         string    `json:"product"`
-	ContractedAt    time.Time `json:"contracted_at"`
-	DeclaredCountry string    `json:"declared_country"`
-	DeclaredState   *string   `json:"declared_state"`
-	Currency        string    `json:"currency"`
-	PriceMinor      int64     `json:"price_minor"`
-	CouponMinor     int64     `json:"coupon_minor"`
-	TaxRateBps      int64     `json:"tax_rate_bps"`
-	TaxMinor        int64     `json:"tax_minor"`
-	ChargedMinor    int64     `json:"charged_minor"`
-	CouponID        *string   `json:"coupon_id"`
-	PaymentID       *string   `json:"payment_id"`
-	CheckoutID      *string   `json:"checkout_id"`
-	Status          string    `json:"status"`
-	RetainUntil     time.Time `json:"retain_until"`
-	CreatedAt       time.Time `json:"created_at"`
+	OrderID            string    `json:"order_id"`
+	UserID             uuid.UUID `json:"user_id"`
+	CoachID            uuid.UUID `json:"coach_id"`
+	Product            string    `json:"product"`
+	ContractedAt       time.Time `json:"contracted_at"`
+	DeclaredCountry    string    `json:"declared_country"`
+	DeclaredState      *string   `json:"declared_state"`
+	Currency           string    `json:"currency"`
+	PriceMinor         int64     `json:"price_minor"`
+	CouponMinor        int64     `json:"coupon_minor"`
+	TaxRateBps         int64     `json:"tax_rate_bps"`
+	TaxMinor           int64     `json:"tax_minor"`
+	ChargedMinor       int64     `json:"charged_minor"`
+	CouponID           *string   `json:"coupon_id"`
+	PaymentID          *string   `json:"payment_id"`
+	CheckoutID         *string   `json:"checkout_id"`
+	Status             string    `json:"status"`
+	RetainUntil        time.Time `json:"retain_until"`
+	CreatedAt          time.Time `json:"created_at"`
+	IsTest             bool      `json:"is_test"`
+	CouponFaceCurrency *string   `json:"coupon_face_currency"`
+	BaseCurrency       *string   `json:"base_currency"`
+	BasePriceMinor     *int64    `json:"base_price_minor"`
+	DisplayRateMicros  *int64    `json:"display_rate_micros"`
+	DisplayRateMonth   *string   `json:"display_rate_month"`
+	BillingState       *string   `json:"billing_state"`
 }
 
 type OrderRecordEvent struct {
@@ -1789,6 +1809,11 @@ type OrderRecordEvent struct {
 	ReceivedJpy    *int64     `json:"received_jpy"`
 	CreatedAt      time.Time  `json:"created_at"`
 	TtmPublishedOn *time.Time `json:"ttm_published_on"`
+	ReasonCode     *string    `json:"reason_code"`
+	Sign           int16      `json:"sign"`
+	CoachID        *uuid.UUID `json:"coach_id"`
+	BasisMinor     *int64     `json:"basis_minor"`
+	DueOn          *time.Time `json:"due_on"`
 }
 
 type OrderRecordUnit struct {
@@ -1798,6 +1823,7 @@ type OrderRecordUnit struct {
 	AllocationMinor int64      `json:"allocation_minor"`
 	Status          string     `json:"status"`
 	RecognizedAt    *time.Time `json:"recognized_at"`
+	RefundedAt      *time.Time `json:"refunded_at"`
 }
 
 type OverseasInterest struct {
