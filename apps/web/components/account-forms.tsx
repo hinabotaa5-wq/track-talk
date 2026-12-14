@@ -79,15 +79,9 @@ export function EmailSection({ email }: { email: string }) {
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
       <p className="text-sm text-slate-300">{L("いま: {email}", { email })}</p>
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{L("新しいメールアドレス")}</span>
-          <Input type="email" autoComplete="email" aria-label={L("新しいメールアドレス")} placeholder={L("新しいメールアドレス")} {...form.register("email")} />
-        </label>
+        <Input type="email" autoComplete="email" placeholder={L("新しいメールアドレス")} {...form.register("email")} />
         {form.formState.errors.email ? <p className="text-sm text-red-400">{form.formState.errors.email.message}</p> : null}
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{L("いまのパスワード")}</span>
-          <Input type="password" autoComplete="current-password" aria-label={L("いまのパスワード")} placeholder={L("いまのパスワード")} {...form.register("current")} />
-        </label>
+        <Input type="password" autoComplete="current-password" placeholder={L("いまのパスワード")} {...form.register("current")} />
         {form.formState.errors.current ? <p className="text-sm text-red-400">{form.formState.errors.current.message}</p> : null}
         <ForgotPasswordLink />
         {captcha.widget}
@@ -138,21 +132,12 @@ export function PasswordSection() {
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{L("いまのパスワード")}</span>
-          <Input type="password" autoComplete="current-password" aria-label={L("いまのパスワード")} placeholder={L("いまのパスワード")} {...form.register("current")} />
-        </label>
+        <Input type="password" autoComplete="current-password" placeholder={L("いまのパスワード")} {...form.register("current")} />
         {form.formState.errors.current ? <p className="text-sm text-red-400">{form.formState.errors.current.message}</p> : null}
         <ForgotPasswordLink />
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{L("新しいパスワード(8文字以上)")}</span>
-          <Input type="password" autoComplete="new-password" aria-label={L("新しいパスワード(8文字以上)")} placeholder={L("新しいパスワード(8文字以上)")} {...form.register("password")} />
-        </label>
+        <Input type="password" autoComplete="new-password" placeholder={L("新しいパスワード(8文字以上)")} {...form.register("password")} />
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{L("もう一度")}</span>
-          <Input type="password" autoComplete="new-password" aria-label={L("もう一度")} placeholder={L("もう一度")} {...form.register("confirm")} />
-        </label>
+        <Input type="password" autoComplete="new-password" placeholder={L("もう一度")} {...form.register("confirm")} />
         {form.formState.errors.confirm ? <p className="text-sm text-red-400">{form.formState.errors.confirm.message}</p> : null}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         {message ? <p className="text-sm text-emerald-300">{message}</p> : null}

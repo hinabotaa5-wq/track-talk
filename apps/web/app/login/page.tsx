@@ -98,15 +98,9 @@ export default function LoginPage() {
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{t(shown, "login.title")}</h1>
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{t(shown, "login.email")}</span>
-          <Input type="email" autoComplete="email" aria-label={t(shown, "login.email")} placeholder={t(shown, "login.email")} {...form.register("email")} />
-        </label>
+        <Input type="email" placeholder={t(shown, "login.email")} {...form.register("email")} />
         {form.formState.errors.email ? <p className="text-sm text-red-400">{form.formState.errors.email.message}</p> : null}
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{t(shown, "login.password")}</span>
-          <Input type="password" autoComplete="current-password" aria-label={t(shown, "login.password")} placeholder={t(shown, "login.password")} {...form.register("password")} />
-        </label>
+        <Input type="password" placeholder={t(shown, "login.password")} {...form.register("password")} />
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
         {captcha.widget}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}

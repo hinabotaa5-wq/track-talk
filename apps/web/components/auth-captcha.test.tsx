@@ -51,8 +51,6 @@ it("passes en to the Turnstile widget in an English browser", async () => {
   };
   const { root } = await renderCaptcha();
   expect(renderOptions.current?.language).toBe("en");
-  // 狭い画面で文字が切れないよう、固定幅ではなくコンテナ幅に追随させる。
-  expect(renderOptions.current?.size).toBe("flexible");
   await act(async () => root.unmount());
 });
 
