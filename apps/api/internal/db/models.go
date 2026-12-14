@@ -262,6 +262,18 @@ type CoachPayout struct {
 	ExternalReference *string    `json:"external_reference"`
 }
 
+type CoachPremiumRewardTerm struct {
+	CoachID             uuid.UUID  `json:"coach_id"`
+	RateBps             int64      `json:"rate_bps"`
+	UnitAllocationFixed bool       `json:"unit_allocation_fixed"`
+	ExpiryFixed         bool       `json:"expiry_fixed"`
+	RefundFixed         bool       `json:"refund_fixed"`
+	QualityCancelFixed  bool       `json:"quality_cancel_fixed"`
+	ConfirmedAt         *time.Time `json:"confirmed_at"`
+	UpdatedBy           *uuid.UUID `json:"updated_by"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
 type CoachPrice struct {
 	CoachID       uuid.UUID  `json:"coach_id"`
 	Plan          string     `json:"plan"`
@@ -402,6 +414,22 @@ type CoachRegistrationEnding struct {
 	EndedAt time.Time  `json:"ended_at"`
 }
 
+type CoachRemittance struct {
+	ID                uuid.UUID  `json:"id"`
+	CoachID           uuid.UUID  `json:"coach_id"`
+	Currency          string     `json:"currency"`
+	AmountMinor       int64      `json:"amount_minor"`
+	Route             string     `json:"route"`
+	Status            string     `json:"status"`
+	IdempotencyKey    string     `json:"idempotency_key"`
+	Attempts          int32      `json:"attempts"`
+	FailureReason     *string    `json:"failure_reason"`
+	ExternalReference *string    `json:"external_reference"`
+	SentAt            *time.Time `json:"sent_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
 type CoachRetentionConsent struct {
 	ID          uuid.UUID  `json:"id"`
 	CoachID     uuid.UUID  `json:"coach_id"`
@@ -410,10 +438,47 @@ type CoachRetentionConsent struct {
 	RevokedAt   *time.Time `json:"revoked_at"`
 }
 
+type CoachRewardRecord struct {
+	ID                uuid.UUID  `json:"id"`
+	CoachID           uuid.UUID  `json:"coach_id"`
+	OrderID           string     `json:"order_id"`
+	UnitID            string     `json:"unit_id"`
+	UnitKind          string     `json:"unit_kind"`
+	BaseCurrency      string     `json:"base_currency"`
+	BaseAmountMinor   int64      `json:"base_amount_minor"`
+	RateBps           int64      `json:"rate_bps"`
+	RewardAmountMinor int64      `json:"reward_amount_minor"`
+	CancellationMinor int64      `json:"cancellation_minor"`
+	OffsetMinor       int64      `json:"offset_minor"`
+	Status            string     `json:"status"`
+	Route             string     `json:"route"`
+	ClosingDate       time.Time  `json:"closing_date"`
+	PayEarliest       time.Time  `json:"pay_earliest"`
+	PayLatest         time.Time  `json:"pay_latest"`
+	CarriedOver       bool       `json:"carried_over"`
+	CompletedAt       time.Time  `json:"completed_at"`
+	RemittanceID      *uuid.UUID `json:"remittance_id"`
+	IdempotencyKey    string     `json:"idempotency_key"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
 type CoachStripeAccountAttempt struct {
 	ProfileID      uuid.UUID  `json:"profile_id"`
 	IdempotencyKey string     `json:"idempotency_key"`
 	StartedAt      *time.Time `json:"started_at"`
+}
+
+type CoachTaxRecord struct {
+	CoachID            uuid.UUID  `json:"coach_id"`
+	WorkCountry        string     `json:"work_country"`
+	WorkState          string     `json:"work_state"`
+	WorkCity           string     `json:"work_city"`
+	TaxStatus          string     `json:"tax_status"`
+	IdentityVerifiedAt *time.Time `json:"identity_verified_at"`
+	ConfirmedAt        *time.Time `json:"confirmed_at"`
+	UpdatedBy          *uuid.UUID `json:"updated_by"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 type CoachWorkOrder struct {
