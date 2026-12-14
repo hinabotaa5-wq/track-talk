@@ -3759,6 +3759,7 @@ export const en: Readonly<Record<string, string>> = {
   "動画が見つかりませんでした": "Video not found.",
   "動画保持の同意内容を確認してください": "Review the video retention consent.",
   "すでにこの版に同意しています": "You already accepted this version.",
+  "米国での販売は現在受け付けていません。": "Sales in the United States are not currently available.",
   "動画を指定してください": "Specify a video.",
   "検査結果を選んでください": "Select a scan result.",
   "検査手段を入力してください": "Enter the scanning method.",
