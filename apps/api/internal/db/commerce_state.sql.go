@@ -850,6 +850,38 @@ func (q *Queries) ListCommerceUnits(ctx context.Context, orderID string) ([]Comm
 	return items, nil
 }
 
+const markCommerceOrderPaid = `-- name: MarkCommerceOrderPaid :one
+UPDATE commerce_orders
+SET paid_at = COALESCE(paid_at, $1::timestamptz), updated_at = now()
+WHERE order_id = $2::text
+RETURNING order_id, user_id, coach_id, product, state, is_test, paid_at, declared_at, provision_completed_at, created_at, updated_at
+`
+
+type MarkCommerceOrderPaidParams struct {
+	PaidAt  time.Time `json:"paid_at"`
+	OrderID string    `json:"order_id"`
+}
+
+// 支払い成立時刻を1回だけ固定する（A09 Webhook。再送では上書きしない）。
+func (q *Queries) MarkCommerceOrderPaid(ctx context.Context, arg MarkCommerceOrderPaidParams) (CommerceOrder, error) {
+	row := q.db.QueryRow(ctx, markCommerceOrderPaid, arg.PaidAt, arg.OrderID)
+	var i CommerceOrder
+	err := row.Scan(
+		&i.OrderID,
+		&i.UserID,
+		&i.CoachID,
+		&i.Product,
+		&i.State,
+		&i.IsTest,
+		&i.PaidAt,
+		&i.DeclaredAt,
+		&i.ProvisionCompletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const setCommerceReservationStatus = `-- name: SetCommerceReservationStatus :one
 UPDATE commerce_capacity_reservations
 SET status = $1::text, updated_at = now()

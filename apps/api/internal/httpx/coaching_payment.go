@@ -287,7 +287,7 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		// 作成済みの決済への通知だけを処理する。口座更新は専用受信口に分ける。
 		// 見覚えのない返金・送金の検知は、コーチングを止めている間も続ける。
 		switch ev.Type {
-		case "checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.dispute.created",
+		case "checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.expired", "checkout.session.async_payment_failed", "charge.dispute.created",
 			"charge.refunded", "refund.created", "refund.updated", "refund.failed", "transfer.created", "transfer.reversed", "payout.created":
 		default:
 			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
@@ -328,6 +328,21 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
+	case "checkout.session.expired", "checkout.session.async_payment_failed":
+		// USD 注文の期限切れ・失敗だけを反映する（A09）。JPY の期限切れは
+		// 既存 tick が拾うためここでは触らない。
+		var sess stripe.CheckoutSession
+		if err := json.Unmarshal(ev.Data.Object, &sess); err != nil {
+			Error(w, http.StatusBadRequest, "validation_error", "読めませんでした")
+			return
+		}
+		if sess.Metadata["kind"] == usdCheckoutKind {
+			if err := s.failUSDCheckout(r.Context(), sess); err != nil {
+				slog.Error("stripe webhook usd fail", "event", logval.String(ev.ID), "err", err)
+				Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+				return
+			}
+		}
 	case "checkout.session.completed", "checkout.session.async_payment_succeeded":
 		var sess stripe.CheckoutSession
 		if err := json.Unmarshal(ev.Data.Object, &sess); err != nil {
@@ -336,6 +351,8 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 		complete := s.completeCoachingCheckout
 		switch sess.Metadata["kind"] {
+		case usdCheckoutKind:
+			complete = s.completeUSDCheckout
 		case "review":
 			complete = s.completeReviewCheckout
 		case "consultation":
