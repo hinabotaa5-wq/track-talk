@@ -92,9 +92,15 @@ export default function UpdatePasswordPage() {
       ) : (
         <LeaveGuardArea className="space-y-4">
         <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-          <Input type="password" autoComplete="new-password" placeholder={L("新しいパスワード(8文字以上)")} {...form.register("password")} />
+          <label className="block space-y-1 text-sm">
+            <span className="text-slate-300">{L("新しいパスワード(8文字以上)")}</span>
+            <Input type="password" autoComplete="new-password" aria-label={L("新しいパスワード(8文字以上)")} placeholder={L("新しいパスワード(8文字以上)")} {...form.register("password")} />
+          </label>
           {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
-          <Input type="password" autoComplete="new-password" placeholder={L("もう一度")} {...form.register("confirm")} />
+          <label className="block space-y-1 text-sm">
+            <span className="text-slate-300">{L("もう一度")}</span>
+            <Input type="password" autoComplete="new-password" aria-label={L("もう一度")} placeholder={L("もう一度")} {...form.register("confirm")} />
+          </label>
           {form.formState.errors.confirm ? <p className="text-sm text-red-400">{form.formState.errors.confirm.message}</p> : null}
           {message ? <p className="text-sm text-red-400">{message}</p> : null}
           <Button type="submit" className="w-full" disabled={pending}>{L("変更する")}</Button>

@@ -45,7 +45,10 @@ export default function ResetPasswordPage() {
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{L("パスワードリセット")}</h1>
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-        <Input type="email" placeholder={L("メールアドレス")} {...form.register("email")} />
+        <label className="block space-y-1 text-sm">
+          <span className="text-slate-300">{L("メールアドレス")}</span>
+          <Input type="email" autoComplete="email" aria-label={L("メールアドレス")} placeholder={L("メールアドレス")} {...form.register("email")} />
+        </label>
         {captcha.widget}
         {message ? <p className="whitespace-pre-line text-sm">{message}</p> : null}
         <Button type="submit" className="w-full" disabled={pending || !captcha.ready}>{L("送信")}</Button>
