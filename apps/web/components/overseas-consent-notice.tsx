@@ -11,7 +11,7 @@ export function OverseasConsentNotice() {
     <div className="space-y-2 text-sm leading-7 text-slate-300">
       <p>
         <span className="font-semibold text-slate-100">{L("預ける国:")} </span>
-        {L("米国。ログインとデータベース（Supabase）、画像と動画（Cloudinary）、画面の配信（Netlify）、API（Google Cloud）、計測（Umami、PostHog）、自動操作の確認（Cloudflare）、通知の配信、支払い（Stripe）、感覚メモのまとめ（Anthropic）の事業者が米国の会社です。配信網（CDN）を使う事業者は、利用者に近い国のサーバーからも配信するため、処理する国を特定できません。")}
+        {L("米国。ログインとデータベース（Supabase）、画像と動画（Cloudinary）、画面の配信（Netlify）、API（Google Cloud）、計測（Umami、PostHog）、自動操作の確認（Cloudflare）、通知の配信、支払い（Stripe）、感覚メモのまとめと海外コーチとのやりとりの翻訳（Anthropic）の事業者が米国の会社です。配信網（CDN）を使う事業者は、利用者に近い国のサーバーからも配信するため、処理する国を特定できません。")}
       </p>
       <p>
         <span className="font-semibold text-slate-100">{L("米国の個人情報の制度:")} </span>

@@ -40,10 +40,11 @@ import (
 // terms-2026-12-14・privacy-2026-12-14: #1765（指導の文章保持と再同意）。
 // 2026-12-14: 本体 #1763（動画の保持管理と、削除・ダウンロードの開示）。
 // terms-2026-12-14b・privacy-2026-12-14b・guidelines-2026-12-14: 本番点検の是正（#1796〜#1814。無料コミュニティ未提供の明記、最低年齢、同意文言、プレミアム・パイロット・特集前提、メール事業者・検疫開示）。
+// privacy-2026-12-14c: 本体 #1829（海外コーチ同意ボックスの短縮と項目列挙の是正、翻訳委託の同意を登録時同意へ移し第7条末尾の一覧に翻訳用途を追加、第8条の項目列挙から体のコンディションを削除）。同日の privacy-2026-12-14b と区別するため枝番にする。
 const (
 	termsDocumentVersion      = "terms-2026-12-14b"
 	guidelinesDocumentVersion = "guidelines-2026-12-14"
-	privacyDocumentVersion    = "privacy-2026-12-14b"
+	privacyDocumentVersion    = "privacy-2026-12-14c"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

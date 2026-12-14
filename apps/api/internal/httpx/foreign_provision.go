@@ -15,7 +15,7 @@ import (
 // 対象は日本国外のコーチ全員（country_code <> 'JP'）。英国は同等水準国で法的義務はないが、
 // 運用統一のため同じ特定同意と記録を残す。国内コーチは委託であり第三者提供に当たらないため、
 // 特定同意も記録も作らない。Anthropic 等の委託先への送信にも記録は作らない（翻訳経由である
-// ことは特定同意文と項目列挙に明記する）。
+// ことは登録時同意（overseasConsentVersion）とプライバシーポリシー第7条・第8条に明記する）。
 //
 // 住所必須の身元登録ガードは置かない。弁護士確認（ベンゴ4質問1517633、村上誠弁護士、
 // 2026-12-13回答）で、運営者が販売者となりコーチへ1件ごとに業務委託する構造であれば
@@ -26,10 +26,10 @@ import (
 // 特定同意文の版。文面の正本は Web（components/foreign-coach-consent.tsx）に置き、
 // API は版とチェック有無だけを検証する（未成年購入宣言と同じ分担）。
 // 文面を変えたら版を上げ、Web 側の定数も合わせる。
-const foreignCoachConsentVersion = "foreign-coach-2026-12c"
+const foreignCoachConsentVersion = "foreign-coach-2026-12d"
 
 // consent_label に写すチェック文言。Web 側の表示文言と一致させる。
-const foreignCoachConsentLabel = "上記の内容を確認し、このコーチへ私のデータを渡すことに同意します"
+const foreignCoachConsentLabel = "上記を確認し、このコーチへのデータ提供に同意します"
 
 // foreignCoachConsentReq は申込リクエストに埋め込む特定同意の欄。
 type foreignCoachConsentReq struct {
@@ -53,12 +53,12 @@ func foreignCoachCountrySupported(countryCode string) bool {
 var (
 	foreignProvisionStandardItems = []string{
 		"video", "event", "question_or_focus", "pb", "goal_time", "wind_speed",
-		"body_condition", "focus_note", "subject_description", "translation_via_anthropic",
+		"focus_note", "subject_description", "translation_via_anthropic",
 	}
 	// プレミアムは申込全体の PB・目標タイムもコーチ画面に出るため項目に含める。
 	foreignProvisionPremiumItems = []string{
 		"video", "event", "pb", "goal_time", "group_theme_and_focus", "race_time", "wind_speed",
-		"body_condition", "practice_purpose", "subject_description", "translation_via_anthropic",
+		"practice_purpose", "subject_description", "translation_via_anthropic",
 	}
 	foreignProvisionContractItems = []string{
 		"event", "goal", "current_record", "application_message", "minor_flag",

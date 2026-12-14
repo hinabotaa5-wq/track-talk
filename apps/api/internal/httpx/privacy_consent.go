@@ -14,7 +14,7 @@ import (
 // 説明の中身を変えたら版を上げ、全員にもう一度同意してもらう。
 const (
 	overseasConsentKind    = "overseas"
-	overseasConsentVersion = "overseas-2026-12-13"
+	overseasConsentVersion = "overseas-2026-12-14"
 )
 
 // 同意画面の保護者同意宣言チェックは廃止した(#1604)。未成年は規約条文のみで、
