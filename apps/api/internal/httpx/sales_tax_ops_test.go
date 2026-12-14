@@ -1,6 +1,9 @@
 package httpx
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestAssessNexusLevelThresholds(t *testing.T) {
 	// PA/WV style amount-only threshold: below 50% no alert, 50/80/exceeded
@@ -35,12 +38,12 @@ func TestAssessNexusLevelThresholds(t *testing.T) {
 }
 
 func TestNewNexusAlertCandidatesDedup(t *testing.T) {
-	previous := map[string]string{"PA": "notify_50", "WV": "notify_80_register"}
+	previous := map[string]string{"PA|2026": "notify_50", "WV|2026": "notify_80_register"}
 	current := []nexusAlertCandidate{
-		{State: "PA", Level: "notify_80_register"},
-		{State: "WV", Level: "notify_80_register"},
-		{State: "KY", Level: "notify_50"},
-		{State: "FL", Level: ""},
+		{State: "PA", Level: "notify_80_register", PeriodKey: "2026"},
+		{State: "WV", Level: "notify_80_register", PeriodKey: "2026"},
+		{State: "KY", Level: "notify_50", PeriodKey: "2026"},
+		{State: "FL", Level: "", PeriodKey: "2026"},
 	}
 	got := newNexusAlertCandidates(previous, current)
 	if len(got) != 2 || got[0].State != "PA" || got[1].State != "KY" {
@@ -48,7 +51,7 @@ func TestNewNexusAlertCandidatesDedup(t *testing.T) {
 	}
 	// Same level again: no re-notification.
 	if again := newNexusAlertCandidates(
-		map[string]string{"PA": "notify_80_register", "WV": "notify_80_register", "KY": "notify_50"}, current,
+		map[string]string{"PA|2026": "notify_80_register", "WV|2026": "notify_80_register", "KY|2026": "notify_50"}, current,
 	); len(again) != 0 {
 		t.Fatalf("re-notified %+v", again)
 	}
@@ -78,5 +81,32 @@ func TestSalesTaxHoldReasonsDistinguished(t *testing.T) {
 		if block := stateSaleBlockFor(state); block != nil {
 			t.Fatalf("%s should be sellable below threshold: %+v", state, block)
 		}
+	}
+}
+
+func TestNexusWindows(t *testing.T) {
+	now := time.Date(2027, 1, 1, 10, 0, 0, 0, time.UTC)
+	// PA style previous-calendar-year: January assesses the year just
+	// ended (determination) and the new year (early warning).
+	windows := nexusWindows("前暦年", now)
+	if len(windows) != 2 || windows[0].label != "2026" || windows[1].label != "2027" {
+		t.Fatalf("PA windows %+v", windows)
+	}
+	if !windows[0].contains(time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC)) ||
+		windows[0].contains(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatal("previous-year window boundary wrong")
+	}
+	// Rolling 12 months and unknown periods.
+	if got := nexusWindows("直前12か月", now); len(got) != 1 || got[0].label != "rolling12-2027-01" {
+		t.Fatalf("rolling windows %+v", got)
+	}
+	if got := nexusWindows("", now); len(got) != 1 || got[0].label != "all" {
+		t.Fatalf("fallback windows %+v", got)
+	}
+	// A new measurement period re-notifies even at the same level.
+	previous := map[string]string{"PA|2026": "exceeded"}
+	current := []nexusAlertCandidate{{State: "PA", Level: "notify_50", PeriodKey: "2027"}}
+	if got := newNexusAlertCandidates(previous, current); len(got) != 1 {
+		t.Fatalf("new period should re-notify, got %+v", got)
 	}
 }
