@@ -1,0 +1,102 @@
+package httpx_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/config"
+)
+
+// A12: 返金待ち USD 単位を tick が実行し、現金=A・クーポン戻し=C・
+// 税取崩し=T が取引記録とクーポン残高へ反映され、二重実行しない。
+func TestUSDUnitRefundExecutesOnce(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, fake := setupStripeConfigWithProviders(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true; cfg.CoachingEnabled = true }, syntheticUSRates{}, syntheticTTM{})
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
+	uid, tok := demoRequester(t, h, admin)
+	setTestResidence(t, uid, "US", "KY")
+	setTestAdultAssessment(t, uid, "KY")
+	seedUSConsents(t, uid)
+	couponID := "refund-test-" + uuid.NewString()
+	execSQLArgs(t, `INSERT INTO commerce_coupons
+		(coupon_id, owner_id, currency, face_minor, min_price_minor, expiry_months, balance_minor,
+		 status, issued_at, available_at, expires_at)
+		VALUES ($1, $2, 'USD', 650, 2000, 6, 650, 'available', now(), now(), now()+interval '6 months')`, couponID, uid)
+	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_coupons WHERE coupon_id=$1`, couponID) })
+	body := reviewBodyFor(t, h, tok)
+	body["method"] = "card"
+	body = addUSConsentBody(body)
+	q := attachUSDQuote(t, h, tok, body, coach, "standard", "KY", true)
+	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("checkout %d %s: %v", rec.Code, rec.Body, err)
+	}
+	orderID := created.ID
+	t.Cleanup(func() {
+		execSQLArgs(t, `DELETE FROM fraud_refund_executions WHERE order_id=$1`, orderID)
+		execSQLArgs(t, `DELETE FROM order_records WHERE order_id=$1`, orderID)
+		execSQLArgs(t, `DELETE FROM review_requests WHERE id=$1`, orderID)
+		execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
+		execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)
+	})
+	var sessionID string
+	queryRowArgs(t, `SELECT checkout_id FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &sessionID)
+	object := map[string]any{
+		"id": sessionID, "payment_status": "paid", "payment_intent": "pi_usd_refund",
+		"amount_total": q.TotalCents, "currency": "usd", "client_reference_id": orderID,
+		"livemode": false,
+		"metadata": map[string]string{"kind": "commerce_us", "order_id": orderID},
+	}
+	if rec := stripeWebhook(t, h, testWebhookSecret, "checkout.session.completed", object); rec.Code != http.StatusOK {
+		t.Fatalf("completed: %d %s", rec.Code, rec.Body)
+	}
+	// 開始前キャンセルで返金待ちにする。
+	execSQLArgs(t, `UPDATE commerce_units SET state='canceled_before_start' WHERE order_id=$1`, orderID)
+	for i := 0; i < 2; i++ {
+		if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+			t.Fatalf("tick %d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	refunds := fake.refundList()
+	if len(refunds) != 1 {
+		t.Fatalf("stripe refunds=%d want 1: %v", len(refunds), refunds)
+	}
+	if got := refunds[0].Get("amount"); got != strconv.FormatInt(q.TotalCents, 10) {
+		t.Fatalf("refund amount=%s want %d (A=P-C+T)", got, q.TotalCents)
+	}
+	if refunds[0].Get("payment_intent") != "pi_usd_refund" {
+		t.Fatalf("refund intent=%s", refunds[0].Get("payment_intent"))
+	}
+	var unitState, recordStatus string
+	queryRowArgs(t, `SELECT state FROM commerce_units WHERE order_id=$1`, []any{orderID}, &unitState)
+	queryRowArgs(t, `SELECT status FROM order_records WHERE order_id=$1`, []any{orderID}, &recordStatus)
+	if unitState != "refunded" || recordStatus != "refunded" {
+		t.Fatalf("unit=%s record=%s", unitState, recordStatus)
+	}
+	var refundAmt, couponAmt, taxAmt int64
+	queryRowArgs(t, `SELECT COALESCE(sum(amount_minor),0) FROM order_record_events WHERE order_id=$1 AND kind='refund'`, []any{orderID}, &refundAmt)
+	queryRowArgs(t, `SELECT COALESCE(sum(amount_minor),0) FROM order_record_events WHERE order_id=$1 AND kind='coupon_return'`, []any{orderID}, &couponAmt)
+	queryRowArgs(t, `SELECT COALESCE(sum(amount_minor),0) FROM order_record_events WHERE order_id=$1 AND kind='tax_adjustment'`, []any{orderID}, &taxAmt)
+	if refundAmt != q.TotalCents || couponAmt != q.CouponCents || taxAmt != q.TaxCents {
+		t.Fatalf("events refund=%d coupon=%d tax=%d quote=%+v", refundAmt, couponAmt, taxAmt, q)
+	}
+	var balance int64
+	var couponStatus string
+	queryRowArgs(t, `SELECT balance_minor, status FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &balance, &couponStatus)
+	if balance != q.CouponCents || couponStatus != "available" {
+		t.Fatalf("coupon balance=%d status=%s want %d available", balance, couponStatus, q.CouponCents)
+	}
+	var executions int64
+	queryRowArgs(t, `SELECT count(*) FROM fraud_refund_executions WHERE order_id=$1`, []any{orderID}, &executions)
+	if executions != 1 {
+		t.Fatalf("executions=%d want 1", executions)
+	}
+}

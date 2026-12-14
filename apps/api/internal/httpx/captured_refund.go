@@ -482,6 +482,13 @@ func (s *Server) syncCapturedRefund(ctx context.Context, ev stripe.Event) error 
 		if remote.Currency == "" {
 			remote.Currency = obj.Currency
 		}
+		if remote.Currency == "usd" {
+			// A12: USD 返金は取引記録と突き合わせる（JPY 経路は不変）。
+			if _, err := s.syncUSDRefund(ctx, remote); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := s.syncStripeRefund(ctx, remote); err != nil {
 			return err
 		}

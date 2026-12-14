@@ -349,6 +349,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Put("/admin/sales-tax/thresholds/{state}", s.adminPutSalesTaxThreshold)
 			r.Post("/admin/sales-tax/nexus-check", s.adminSalesTaxNexusCheck)
 			r.Post("/admin/sales-tax/liability", s.adminSalesTaxLiability)
+			r.Get("/admin/coaching/coach-matrix", s.adminListCoachMatrix)
+			r.Put("/admin/coaching/coaches/{id}/matrix", s.adminPutCoachMatrix)
 			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
 			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
 			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)

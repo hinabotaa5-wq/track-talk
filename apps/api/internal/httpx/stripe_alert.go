@@ -297,6 +297,18 @@ func (s *Server) reconcileStripeMoney(ctx context.Context) error {
 		return err
 	}
 	for _, r := range refunds {
+		if r.Currency == "usd" {
+			// A12: USD 返金は取引記録と突き合わせ、記録の無いものだけ検知に残す。
+			synced, err := s.syncUSDRefund(ctx, r)
+			if err != nil {
+				slog.Warn("stripe usd refund reconcile sync", "refund", r.ID, "err", err)
+			}
+			if synced {
+				continue
+			}
+			s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount}, s.now())
+			continue
+		}
 		synced, err := s.syncStripeRefund(ctx, r)
 		if err != nil {
 			slog.Warn("stripe refund reconcile sync", "refund", r.ID, "err", err)
