@@ -19,26 +19,24 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const JA_TEXTS = [
   "2人に紹介すると2,000円分無料！",
   "紹介の流れ",
-  "購入すると、あなたの紹介IDが発行されます",
-  "購入完了の画面とマイページに、あなたの紹介ID（6文字）が表示されます。",
-  "紹介IDを友達に伝える",
-  "マイページで、紹介IDをコピーしたり共有ボタンで送ったりできます。",
+  "購入すると、あなたの紹介コードが発行されます",
+  "購入完了の画面と、購入後のマイページに、あなたの紹介コード（6文字）が表示されます。",
+  "紹介コードを友達に伝える",
+  "マイページで、紹介コードをコピーしたり共有ボタンで送ったりできます。",
   "友達がコーチを選んで、申し込みに進む",
   "友達は、スタンダードかプレミアムの購入で申し込めます。",
-  "友達が、購入の手続きで紹介IDを入力して購入を完了する",
-  "「紹介ID」の欄に、受け取ったIDを入力します。入力しないと、紹介として数えられません。購入が完了すると、紹介してくれた方に「1人分」として数えられます。",
+  "友達が、購入の手続きで紹介コードを入力して購入を完了する",
+  "「紹介コード」の欄に、受け取ったコードを入力します。入力しないと、紹介として数えられません。購入が完了すると、紹介してくれた方に「1人分」として数えられます。",
   "友達2人が購入すると、¥1,000クーポン2枚（合計2,000円分）をプレゼント",
   "あと何人かは、マイページで確認できます。クーポンは3,000円以上の申込みで使うと、お支払いの額から1,000円差し引かれます（1回の申込に1枚まで）。",
   "注意点",
-  "紹介IDを使って購入すると、この購入ではあなたの紹介IDは発行されません。",
-  "紹介IDの入力は任意です。空欄でも購入できます。",
-  "使えない紹介IDを入力しても、購入は止まりません（紹介として数えられないだけです）。",
-  "自分の紹介IDは、自分の購入には使えません。",
+  "紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。",
+  "紹介コードの入力は任意です。空欄でも購入できます。",
+  "使えない紹介コードを入力しても、購入は止まりません（紹介として数えられないだけです）。",
+  "自分の紹介コードは、自分の購入には使えません。",
   "同じ友達は、同じ紹介者には1回だけ数えられます。",
-  "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みと追加質問は対象外です。",
-  "クーポンを使って申し込んだ分は、紹介の人数には数えません。",
+  "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みは対象外です。",
   "¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
-  "1回の申込みに使えるクーポンは1枚までです。チケットとは一緒に使えません。",
   "¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。",
   "コーチ一覧へ",
 ];
@@ -50,33 +48,31 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
   for (const expected of JA_TEXTS) expect(text).toContain(expected);
   expect(container.querySelector("h1")?.textContent).toBe("2人に紹介すると2,000円分無料！");
   expect(text).not.toContain("友達2人に紹介すると、1回無料！");
-  expect(text).not.toContain("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に無料チケットがプレゼントされます。");
+  expect(text).not.toContain("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に無料チケットがプレゼントされます。");
   expect(text).not.toContain("無料チケットは動画添削1回分です。有効期限は、プレゼントされてから6か月です。");
   const stepTitles = [...container.querySelectorAll("ol > li")].map((li) => li.textContent ?? "");
   expect(stepTitles).toHaveLength(5);
-  expect(stepTitles[0]).toContain("購入すると、あなたの紹介IDが発行されます");
-  expect(stepTitles[1]).toContain("紹介IDを友達に伝える");
+  expect(stepTitles[0]).toContain("購入すると、あなたの紹介コードが発行されます");
+  expect(stepTitles[1]).toContain("紹介コードを友達に伝える");
   expect(stepTitles[2]).toContain("友達がコーチを選んで、申し込みに進む");
-  expect(stepTitles[3]).toContain("友達が、購入の手続きで紹介IDを入力して購入を完了する");
+  expect(stepTitles[3]).toContain("友達が、購入の手続きで紹介コードを入力して購入を完了する");
   expect(stepTitles[4]).toContain("友達2人が購入すると、¥1,000クーポン2枚（合計2,000円分）をプレゼント");
   expect(container.querySelector('a[href="/me"]')).toBeNull();
   expect(container.querySelector('a[href="/coaching"]')).not.toBeNull();
-  expect(text).not.toContain("紹介IDを使わずに購入すると、あなたの紹介IDが発行されます");
+  expect(text).not.toContain("紹介コードを使わずに購入すると、あなたの紹介コードが発行されます");
   expect(text).not.toContain("知っておいてほしいこと");
-  expect(text).not.toContain("あなたの紹介IDと進捗を見る");
+  expect(text).not.toContain("あなたの紹介コードと進捗を見る");
   const noteItems = [...container.querySelectorAll("ul > li")].map((li) => li.textContent ?? "");
-  expect(noteItems).toHaveLength(10);
-  expect(noteItems[0]).toBe("紹介IDを使って購入すると、この購入ではあなたの紹介IDは発行されません。");
-  expect(noteItems.slice(1)).toEqual([
-    "紹介IDの入力は任意です。空欄でも購入できます。",
-    "使えない紹介IDを入力しても、購入は止まりません（紹介として数えられないだけです）。",
-    "自分の紹介IDは、自分の購入には使えません。",
+  expect(noteItems).toHaveLength(7);
+  expect(text).toContain("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。");
+  expect(noteItems).toEqual([
+    "紹介コードの入力は任意です。空欄でも購入できます。",
+    "使えない紹介コードを入力しても、購入は止まりません（紹介として数えられないだけです）。",
+    "自分の紹介コードは、自分の購入には使えません。",
     "同じ友達は、同じ紹介者には1回だけ数えられます。",
-    "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みと追加質問は対象外です。",
-  "クーポンを使って申し込んだ分は、紹介の人数には数えません。",
+    "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みは対象外です。",
     "¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
-    "1回の申込みに使えるクーポンは1枚までです。チケットとは一緒に使えません。",
-  "¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。",
+    "¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。",
   ]);
 });
 
@@ -84,20 +80,20 @@ it("ステップ2の本文は共有ボタンにも触れ、旧本文は出さな
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralGuideView />));
   const second = container.querySelectorAll("ol > li")[1];
-  expect(second?.textContent).toContain("紹介IDを友達に伝える");
-  expect(second?.textContent).toContain("マイページで、紹介IDをコピーしたり共有ボタンで送ったりできます。");
-  expect(container.textContent).not.toContain("マイページで紹介IDをコピーできます。");
+  expect(second?.textContent).toContain("紹介コードを友達に伝える");
+  expect(second?.textContent).toContain("マイページで、紹介コードをコピーしたり共有ボタンで送ったりできます。");
+  expect(container.textContent).not.toContain("マイページで紹介コードをコピーできます。");
 });
 
-it("ステップ4に紹介ID見本を表示せず、実際の input 要素もない", async () => {
+it("ステップ4に紹介コード見本を表示せず、実際の input 要素もない", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralGuideView />));
   const text = container.textContent ?? "";
-  expect(text).toContain("紹介ID");
+  expect(text).toContain("紹介コード");
   expect(text).not.toContain("K7M3QX");
   const fourth = container.querySelectorAll("ol > li")[3];
-  expect(fourth?.textContent).toContain("友達が、購入の手続きで紹介IDを入力して購入を完了する");
-  expect(fourth?.textContent).toContain("「紹介ID」の欄に、受け取ったIDを入力します。");
+  expect(fourth?.textContent).toContain("友達が、購入の手続きで紹介コードを入力して購入を完了する");
+  expect(fourth?.textContent).toContain("「紹介コード」の欄に、受け取ったコードを入力します。");
   expect(container.querySelector("input")).toBeNull();
 });
 

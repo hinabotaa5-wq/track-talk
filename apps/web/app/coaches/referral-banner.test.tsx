@@ -34,7 +34,7 @@ const { CoachesView } = await import("./page-view");
 // 旧見出し（1回無料・1,000円無料・無料チケット）はどこにも残さない。
 const HEADLINE_JA = "2人に紹介すると2,000円分無料！";
 const OLD_HEADLINES_JA = ["2人に紹介すると、1回(1000円)無料！", "友達2人に紹介すると、1回分(1,000円)無料！", "友達2人に紹介すると、1回無料！"];
-const BODY_JA = "購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。";
+const BODY_JA = "購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。";
 const HEADLINE_EN = "Refer 2 friends, get ¥2,000 off!";
 const OLD_HEADLINES_EN = ["Refer 2 people, get 1 free (¥1,000)!", "Refer two friends and get one free review (¥1,000)!", "Refer two friends and get a free review!"];
 const CONDITIONS_JA = "3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで";

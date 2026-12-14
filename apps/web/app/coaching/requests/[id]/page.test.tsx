@@ -531,7 +531,7 @@ it("期限切れは選んだコーチ枠を出さず別のコーチへのリン�
   }
 });
 
-it("お支払い待ちの依頼の支払いボタンは「確定してお支払いへ」で、金額も方法名も含まず、紹介IDの欄は「紹介ID」だけ", async () => {
+it("お支払い待ちの依頼の支払いボタンは「確定してお支払いへ」で、金額も方法名も含まず、紹介コードの欄は「紹介コード」だけ", async () => {
   apiFetch.mockImplementation(async (path: string) => {
     if (path === "/v1/coaching/requests/review-1") {
       return {
@@ -556,8 +556,8 @@ it("お支払い待ちの依頼の支払いボタンは「確定してお支払�
     const labels = [...container.querySelectorAll("button")].map((b) => b.textContent);
     expect(labels).toContain("確定してお支払いへ");
     expect(labels.some((t) => t?.includes("で払う") || t?.includes("500円"))).toBe(false);
-    const referralLabel = [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("紹介ID"));
-    expect(referralLabel?.firstChild?.textContent).toBe("紹介ID");
+    const referralLabel = [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("紹介コード"));
+    expect(referralLabel?.firstChild?.textContent).toBe("紹介コード");
     expect(container.textContent).not.toContain("友達からもらった場合");
   } finally {
     await unmountPage(container, root);
@@ -972,10 +972,10 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
     expect(apiFetch).toHaveBeenCalledWith("/v1/coaching/requests/review-1/payment/sync", { method: "POST", token: "token" });
     expectRemovedSummary(container);
     expect(cancelButton(container)).toBeDefined();
-    expect(container.textContent).toContain("あなたの紹介ID ABC123");
+    expect(container.textContent).toContain("あなたの紹介コード ABC123");
     expect(container.textContent).toContain("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました");
     expect(container.querySelector("section h2")?.classList).toContain("text-sm");
-    for (const text of ["購入すると、紹介IDが発行されます。", "付与日", "有効期限 2027", "このIDは終了しました。"]) expect(container.textContent).not.toContain(text);
+    for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "このコードは終了しました。"]) expect(container.textContent).not.toContain(text);
     // 本体 #1601：compact でも紹介条件（3,000円以上・有効期限6か月・本人のみ）は出す。
     expect(container.textContent).toContain("3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
   } finally { searchState.paid = false; await teardown(root, container); }

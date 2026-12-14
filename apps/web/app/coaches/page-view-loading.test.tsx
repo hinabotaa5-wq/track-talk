@@ -52,7 +52,7 @@ it("初回読み込み中（スタンダード）はストップウォッチだ�
   expect(container.querySelector(".page-loading-screen")).not.toBeNull();
   expect(container.textContent).not.toContain("2人に紹介すると2,000円分無料！");
   expect(container.textContent).not.toContain("友達2人に紹介すると、1回無料！");
-  expect(container.textContent).not.toContain("スタンダードの都度払いやチケットの購入で、紹介IDが発行されます。");
+  expect(container.textContent).not.toContain("スタンダードの都度払いやチケットの購入で、紹介コードが発行されます。");
   expect(container.textContent).not.toContain("スタンダード");
   expect(container.textContent).not.toContain("継続プラン");
   expect(container.textContent).not.toContain("コーチ");
@@ -98,7 +98,7 @@ it("読み込み完了後はバナー・タブ切り替え・一覧が出て、�
   expect(container.querySelector(".page-loading-screen")).toBeNull();
   expect(container.textContent).toContain("2人に紹介すると2,000円分無料！");
   expect(container.textContent).not.toContain("友達2人に紹介すると、1回無料！");
-  expect(container.textContent).not.toContain("購入すると、紹介IDが発行されます。そのIDで友達2人が購入すると");
+  expect(container.textContent).not.toContain("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると");
   expect(container.textContent).toContain("スタンダード");
   // 継続プランは休眠（本体 #1007）。切り替えに継続プランの選択肢は出さない。
   expect(container.textContent).not.toContain("継続プラン");
