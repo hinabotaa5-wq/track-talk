@@ -102,7 +102,7 @@ func TestAdminOpsMonitoringStopResume(t *testing.T) {
 
 	// 理由なし停止は不可。理由つき停止は新規販売のみ止める。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/ops/sales-stop", tadmin,
-		map[string]any{"reason": ""}); rec.Code != http.StatusBadRequest {
+		map[string]any{"reason": ""}); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("stop without reason = %d", rec.Code)
 	}
 	rec = doJSON(t, h, http.MethodPost, "/v1/admin/ops/sales-stop", tadmin,
