@@ -174,6 +174,26 @@ type CheckoutParams struct {
 	PaymentMethodTypes []string
 	// true なら仮押さえだけして、あとで CapturePaymentIntent で確定する（カードだけ）。
 	CaptureManual bool
+	// USD is set only on the USD Checkout path. Amount is in USD cents.
+	USD *USDCheckoutParams
+}
+
+type USDCheckoutParams struct {
+	AmountCents         int64
+	Locale              string
+	RequestThreeDSecure string
+}
+
+// KeyMode returns the Stripe environment encoded in a supported API key prefix.
+func (c Client) KeyMode() (test, known bool) {
+	switch {
+	case strings.HasPrefix(c.Secret, "sk_test_"), strings.HasPrefix(c.Secret, "rk_test_"):
+		return true, true
+	case strings.HasPrefix(c.Secret, "sk_live_"), strings.HasPrefix(c.Secret, "rk_live_"):
+		return false, true
+	default:
+		return false, false
+	}
 }
 
 type CheckoutSession struct {
@@ -183,6 +203,7 @@ type CheckoutSession struct {
 	URL               string            `json:"url"`
 	ExpiresAt         int64             `json:"expires_at"`
 	PaymentStatus     string            `json:"payment_status"`
+	Livemode          bool              `json:"livemode"`
 	PaymentIntent     string            `json:"payment_intent"`
 	ClientReferenceID string            `json:"client_reference_id"`
 	AmountTotal       int               `json:"amount_total"`
@@ -211,6 +232,15 @@ func (c Client) CreateCheckoutSession(ctx context.Context, p CheckoutParams) (Ch
 	form.Set("line_items[0][quantity]", "1")
 	form.Set("line_items[0][price_data][currency]", "jpy")
 	form.Set("line_items[0][price_data][unit_amount]", strconv.Itoa(p.AmountYen))
+	if usd := p.USD; usd != nil {
+		form.Set("locale", usd.Locale)
+		form.Set("line_items[0][price_data][currency]", "usd")
+		form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(usd.AmountCents, 10))
+		form.Set("automatic_tax[enabled]", "false")
+		form.Set("adaptive_pricing[enabled]", "false")
+		form.Set("billing_address_collection", "required")
+		form.Set("payment_method_options[card][request_three_d_secure]", usd.RequestThreeDSecure)
+	}
 	form.Set("line_items[0][price_data][product_data][name]", p.Name)
 	form.Set("success_url", p.SuccessURL)
 	form.Set("cancel_url", p.CancelURL)
@@ -228,6 +258,13 @@ func (c Client) CreateCheckoutSession(ctx context.Context, p CheckoutParams) (Ch
 	}
 	var s CheckoutSession
 	err := c.post(ctx, "/v1/checkout/sessions", form, p.IdempotencyKey, &s)
+	return s, err
+}
+
+// ExpireCheckoutSession closes an unpaid hosted Checkout before its coupon hold is released.
+func (c Client) ExpireCheckoutSession(ctx context.Context, id string) (CheckoutSession, error) {
+	var s CheckoutSession
+	err := c.post(ctx, "/v1/checkout/sessions/"+url.PathEscape(id)+"/expire", url.Values{}, "", &s)
 	return s, err
 }
 

@@ -34,6 +34,7 @@ export class ApiRequestError extends Error {
   status: number;
   code: string;
   fields?: Record<string, string>;
+  reasons?: string[];
 
   constructor(status: number, body: ApiError | string) {
     if (typeof body === "string") {
@@ -45,6 +46,7 @@ export class ApiRequestError extends Error {
     super(localizedApiMessage(body.error.message, status));
     this.status = status;
     this.code = body.error.code;
+    this.reasons = Array.isArray(body.error.reasons) ? body.error.reasons : undefined;
     this.fields = body.error.fields
       ? Object.fromEntries(Object.entries(body.error.fields).map(([key, text]) => [key, localizedApiMessage(text, status)]))
       : undefined;
@@ -109,23 +111,30 @@ export async function apiFetch<T>(
 }
 
 // apiDownloadText は、テキストを返す API（やりとりのダウンロードなど）を読む。失敗したら ApiRequestError。
-export async function apiDownloadText(path: string, token: string | null): Promise<string> {
+async function apiDownload(path: string, token: string | null): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
   } catch {
     throw new ApiRequestError(0, { error: { code: "network", message: L("通信に失敗しました。接続を確認してください。") } });
   }
-  const text = await res.text();
   if (!res.ok) {
     let data: unknown = null;
     try {
-      data = JSON.parse(text);
+      data = await res.json();
     } catch {
       data = null;
     }
     const body = data as ApiError | null;
     throw new ApiRequestError(res.status, body?.error ? body : L("ダウンロードできませんでした"));
   }
-  return text;
+  return res;
+}
+
+export async function apiDownloadText(path: string, token: string | null): Promise<string> {
+  return (await apiDownload(path, token)).text();
+}
+
+export async function apiDownloadBlob(path: string, token: string | null): Promise<Blob> {
+  return (await apiDownload(path, token)).blob();
 }

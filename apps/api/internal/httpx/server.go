@@ -19,6 +19,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/pwned"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -56,15 +57,27 @@ type Server struct {
 	stripeReconciledDay string
 	// inviteFails は、招待コード入力の連続失敗の記録（本体 #1465）。ゼロ値のまま使える。
 	inviteFails coachInviteFailureLimiter
+	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
+	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
+	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
+	// Stripe Tax アダプタの接続は A08 の範囲。
+	salesTaxRateProvider salestax.RateProvider
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
+	return NewWithSalesTaxRateProvider(cfg, pool, v, nil)
+}
+
+// NewWithSalesTaxRateProvider connects the existing checkout rate boundary.
+// The default remains fail-closed until the approved Stripe Tax rules are available.
+func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, provider salestax.RateProvider) http.Handler {
 	s := &Server{
-		cfg:      cfg,
-		pool:     pool,
-		q:        db.New(pool),
-		auth:     v,
-		identity: newIdentityReader(cfg.IdentityReaderURL, cfg.IdentityReaderToken, cfg.IdentityEndToken),
+		salesTaxRateProvider: provider,
+		cfg:                  cfg,
+		pool:                 pool,
+		q:                    db.New(pool),
+		auth:                 v,
+		identity:             newIdentityReader(cfg.IdentityReaderURL, cfg.IdentityReaderToken, cfg.IdentityEndToken),
 		authAdmin: auth.Admin{
 			BaseURL: cfg.SupabaseURL,
 			APIKey:  cfg.SupabaseServiceRoleKey,
@@ -122,7 +135,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   cfg.CORSOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type"},
+		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "Range"},
+		ExposedHeaders:   []string{"Content-Disposition", "Content-Range", "Accept-Ranges"},
 		AllowCredentials: false,
 		MaxAge:           300,
 	}))
@@ -139,6 +153,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 	// Cloud Scheduler から毎月1日に呼ばれる。秘密のヘッダーで確かめる。
 	r.Post("/internal/monthly-reminder", s.monthlyReminder)
 	r.Post("/internal/storage/cleanup", s.storageCleanup)
+	r.Post("/internal/storage/retention-notices", s.retentionNoticeJob)
 	// Cloud Scheduler から定期的に呼ばれる、見慣れない DB 接続の見回り。秘密のヘッダーで確かめる。
 	r.Post("/internal/security/check", s.securityCheck)
 	// 日次報告用の集計だけを返す。秘密のヘッダーで確かめる。コーチングの公開状態には寄せない。
@@ -173,6 +188,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireAuth(v, s.mfa, s.coachEmail, s.authAdmin))
+			r.Use(s.requireRetentionDecision)
 			r.Get("/me", s.me)
 			// コーチのログインの確認コード（本体 #1505）。確認の前でも呼べる（requireAuth の coachEmailGateExempt）。
 			r.Post("/me/coach-email-code", s.issueCoachEmailCode)
@@ -183,6 +199,16 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 			r.Delete("/me", s.deleteAccount)
 			r.Post("/me/consents/overseas", s.consentOverseas)
 			r.Post("/me/consents/documents", s.consentDocuments)
+			r.Get("/me/consents/text-retention", s.getTextRetentionConsentDeadline)
+			r.Post("/me/consents/documents/refuse", s.refuseRetentionDocuments)
+			r.Get("/me/video-retention", s.listVideoRetention)
+			r.Get("/me/video-retention/{kind}/{id}", s.videoRetentionStatus)
+			r.Put("/me/video-retention/{kind}/{id}/selection", s.selectVideoRetention)
+			r.Delete("/me/video-retention/{kind}/{id}/videos", s.requestVideoDeletion)
+			r.Get("/me/video-retention/{kind}/{id}/videos/{asset}", s.downloadVideoRetention)
+			r.Get("/me/video-retention/{kind}/{id}/response.txt", s.exportVideoRetentionText)
+			r.Get("/coach/me/video-retention-consent", s.coachVideoRetentionConsent)
+			r.Put("/coach/me/video-retention-consent", s.coachVideoRetentionConsent)
 			r.Post("/me/consents/residence", s.residenceConsent)
 			r.Post("/me/consents/residence/start", s.residenceChangeStart)
 			r.Get("/me/residence", s.myResidence)
@@ -370,6 +396,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 
 			r.Group(func(r chi.Router) {
 				r.Use(requireAuth(v, s.mfa, s.coachEmail, s.authAdmin))
+				r.Use(s.requireRetentionDecision)
 				// 利用者の準備（年齢・保護者リンク・プッシュ通知・添削用の動画）
 				r.Get("/me/coaching", s.coachingMe)
 				r.Get("/me/coaching/action-counts", s.coachingActionCounts)
@@ -414,8 +441,12 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 				r.Post("/coaching/contracts/{id}/sense-notes/{note_id}/share", s.shareContractSenseNote)
 				r.Post("/coaching/contracts/{id}/rating", s.rateCoachingContract)
 				r.Get("/me/coaching/contracts", s.listMyCoachingContracts)
+				r.Get("/me/coaching/contract-text-history", s.listArchivedContractTextHistory)
+				r.Get("/me/coaching/contract-text-history/{id}", s.getArchivedContractTextHistory)
 				// フォーム添削（利用者側）
 				r.Get("/coaching/estimate", s.reviewEstimate)
+				r.Post("/coaching/us-tax-quote", s.usTaxQuote)
+				r.Get("/coaching/us-checkouts/{id}", s.myUSDCheckout)
 				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)

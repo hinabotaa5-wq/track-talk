@@ -23,6 +23,13 @@ SET state = sqlc.arg(state)::text,
 WHERE order_id = sqlc.arg(order_id)::text
 RETURNING *;
 
+-- name: MarkCommerceOrderPaid :one
+-- 支払い成立時刻を1回だけ固定する（A09 Webhook。再送では上書きしない）。
+UPDATE commerce_orders
+SET paid_at = COALESCE(paid_at, sqlc.arg(paid_at)::timestamptz), updated_at = now()
+WHERE order_id = sqlc.arg(order_id)::text
+RETURNING *;
+
 -- name: InsertCommerceUnit :one
 INSERT INTO commerce_units (unit_id, order_id, kind, state)
 VALUES (sqlc.arg(unit_id)::text, sqlc.arg(order_id)::text, sqlc.arg(kind)::text, sqlc.arg(state)::text)

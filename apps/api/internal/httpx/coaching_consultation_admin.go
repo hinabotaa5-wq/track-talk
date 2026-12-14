@@ -241,15 +241,17 @@ func (s *Server) purgeConsultations(ctx context.Context) (int, error) {
 			if !found {
 				return nil
 			}
-			videos := []string{}
-			if c.VideoPublicID != nil {
-				videos = append(videos, *c.VideoPublicID)
-			}
-			if c.AnswerVideoPublicID != nil {
-				videos = append(videos, *c.AnswerVideoPublicID)
-			}
-			if err := s.cloud.DeleteCoachingVideos(ctx, videos); err != nil {
-				return err
+			if c.VideosPurgedAt == nil && (c.Status == "draft" || c.Status == "cancelled") {
+				videos := []string{}
+				if c.VideoPublicID != nil {
+					videos = append(videos, *c.VideoPublicID)
+				}
+				if c.AnswerVideoPublicID != nil {
+					videos = append(videos, *c.AnswerVideoPublicID)
+				}
+				if err := s.cloud.DeleteCoachingVideos(ctx, videos); err != nil {
+					return err
+				}
 			}
 			if err := q.PurgeConsultation(ctx, c.ID); err != nil {
 				return err

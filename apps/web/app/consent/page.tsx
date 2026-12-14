@@ -1,11 +1,14 @@
 "use client";
 import { documentConsentVersions, usDocumentConsentVersions } from "@/lib/document-consent";
+import { formatDateTime } from "@/lib/format";
+import { overseasConsentVersion } from "@/lib/overseas-consent";
 import { detectBrowserLocale, L } from "@/lib/i18n";
 import { UsLegalConsentCheckboxes, useResidenceCountry } from "@/components/us-legal-consent";
 
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
+import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { ServiceConsentText } from "@/components/service-consent-text";
 import { GateSignOutButton } from "@/components/gate-sign-out-button";
 import { Button } from "@/components/ui/button";
@@ -29,6 +32,7 @@ function ConsentForm() {
   const [usHealthChecked, setUsHealthChecked] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usChecked && usHealthChecked);
   const [error, setError] = useState("");
+  const [textDeadline, setTextDeadline] = useState<string | null>(null);
   const { pending, acquire, release } = useActionLock();
 
   useEffect(() => {
@@ -37,11 +41,22 @@ function ConsentForm() {
     else if (profile?.overseas_consent && profile?.documents_consent) router.replace(next);
   }, [loading, session, profile, next, router]);
 
+  useEffect(() => {
+    if (!token || profile?.documents_consent !== false) return;
+    let cancelled = false;
+    apiFetch<{ deadline: string | null }>("/v1/me/consents/text-retention", { token })
+      .then(({ deadline }) => { if (!cancelled) setTextDeadline(deadline); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [profile?.documents_consent, token]);
+
   async function onConsent() {
     if (!checked || !usConsentReady || !acquire()) return;
     setError("");
     try {
-      await apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version: "overseas-2026-12-10" }) });
+      if (!profile?.overseas_consent) {
+        await apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version: overseasConsentVersion }) });
+      }
       await apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ versions: documentConsentVersions, ...(residenceCountry === "US" ? { us_versions: usDocumentConsentVersions } : {}), language: detectBrowserLocale() }) });
       await refreshProfile();
     } catch (err) {
@@ -51,10 +66,27 @@ function ConsentForm() {
     }
   }
 
+  async function onRefuse() {
+    if (!acquire()) return;
+    setError("");
+    try {
+      await apiFetch<void>("/v1/me/consents/documents/refuse", { method: "POST", token });
+      router.replace("/me/video-retention");
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : L("選択を記録できませんでした"));
+    } finally {
+      release();
+    }
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">{L("利用にあたっての同意")}</h1>
       <p className="text-sm leading-7 text-slate-300">{L("TrackTalk を利用する前に、以下の内容を確認してください。")}</p>
+      <details className="space-y-2 text-sm">
+        <summary className="cursor-pointer text-blue-300">{L("国外への個人情報の提供について")}</summary>
+        <OverseasConsentNotice />
+      </details>
       <label className="flex cursor-pointer items-start gap-2 text-sm">
         <input
           type="checkbox"
@@ -75,7 +107,17 @@ function ConsentForm() {
       ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" className="w-full" disabled={!checked || !usConsentReady || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
-      <p className="text-sm text-slate-300">{L("同意しない場合は、TrackTalk を使い続けられません。")}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
+      <p className="text-sm text-slate-300">{L("改定後の内容に同意しない場合、新規購入はできません。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
+      <p className="text-sm text-slate-300">{L("動画の期限の確認、ダウンロード、削除は、動画の保持管理から利用できます。")}{" "}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
+      {textDeadline ? <p className="text-sm text-slate-300">{L("契約・相談の文章の再同意期限は {date}（日本時間）です。", { date: formatDateTime(textDeadline) })}</p> : null}
+      {profile?.overseas_consent && !profile.documents_consent ? (
+        <div className="space-y-2 text-sm text-slate-300">
+          <p>{L("契約・追加相談の文章の保持を延長するには、通知に記載された期限までに選手とコーチ双方の再同意が必要です。")}</p>
+          <Link href="/me/coaching/requests" className="block text-blue-300 underline">{L("添削の履歴を見る")}</Link>
+          <Link href="/me/coaching/personal" className="block text-blue-300 underline">{L("契約の履歴を見る")}</Link>
+        </div>
+      ) : null}
+      <Button type="button" className="w-full" variant="secondary" disabled={pending || !session} onClick={() => void onRefuse()}>{L("同意せず動画の保持管理へ")}</Button>
       {/* 同意せずにこの端末から離れられるようにする（全体監査 #1418）。 */}
       <GateSignOutButton />
     </div>

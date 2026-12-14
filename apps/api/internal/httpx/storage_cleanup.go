@@ -37,14 +37,18 @@ type storageCleanupResult struct {
 	QueuedMedia int `json:"queued_media_deleted"`
 	// 縮めずに保存していた動画のうち、縮めた版へ置き換えた数（本体 #497）。
 	Originals int `json:"original_videos_replaced"`
-	// 保持期間（動画添削7日・サポートプラン30日）を過ぎて消した動画ファイル（本体 #506）。
+	// 保持期限を過ぎたか、削除要求を受けた動画ファイル（本体 #1763）。
 	Videos videoRetentionResult `json:"videos"`
 }
 
 // 日次の専用処理。コーチングの新規受付が閉じていても保存期限の処理は続ける。
-func (s *Server) storageCleanup(w http.ResponseWriter, r *http.Request) {
+func (s *Server) storageJobAuthorized(r *http.Request) bool {
 	secret := s.cfg.StorageCleanupSecret
-	if secret == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Storage-Cleanup-Secret")), []byte(secret)) != 1 {
+	return secret != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Storage-Cleanup-Secret")), []byte(secret)) == 1
+}
+
+func (s *Server) storageCleanup(w http.ResponseWriter, r *http.Request) {
+	if !s.storageJobAuthorized(r) {
 		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
@@ -122,14 +126,23 @@ func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, e
 	if !s.cloud.Configured() {
 		return out, cloudinary.ErrNotConfigured
 	}
+	if out.Videos, err = s.purgeExpiredVideos(ctx); err != nil {
+		return out, err
+	}
 	if out.Consultations, err = s.purgeConsultations(ctx); err != nil {
 		return out, err
 	}
 	if out.Messages, err = s.purgeCoachingMessages(ctx); err != nil {
 		return out, err
 	}
-	if out.Videos, err = s.purgeExpiredVideos(ctx); err != nil {
-		return out, err
+	for _, query := range []string{
+		`DELETE FROM video_retention_consents WHERE consented_at < $1::timestamptz - interval '7 years'`,
+		`DELETE FROM video_deletion_evidence WHERE created_at < $1::timestamptz - interval '7 years'`,
+		`DELETE FROM video_download_audit WHERE started_at < $1::timestamptz - interval '1 year'`,
+	} {
+		if _, err := s.pool.Exec(ctx, query, now); err != nil {
+			return out, err
+		}
 	}
 	// 退会で積んだ削除待ちを先に消す。応答後の削除が失敗・打ち切りになった分はここで回収する。
 	if out.QueuedMedia, err = s.drainMediaPurgeQueue(ctx, nil, queuedMediaPurgeLimit); err != nil {
@@ -172,6 +185,12 @@ func (s *Server) retireUnusedAsset(ctx context.Context, id string) (bool, error)
 	var used bool
 	if err = tx.QueryRow(ctx, storedMediaInUse, id).Scan(&used); err != nil {
 		return false, err
+	}
+	if !used && cloudinary.ValidCoachingPublicID(id) {
+		used, err = s.q.WithTx(tx).USDCheckoutUsesVideo(ctx, id)
+		if err != nil {
+			return false, err
+		}
 	}
 	if used {
 		return false, nil

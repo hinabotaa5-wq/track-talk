@@ -13,14 +13,14 @@ export type Consultation = {
   question_en_translation_state?: TranslationState; answer_ja_translation_state?: TranslationState;
   clarify_body_en_translation_state?: TranslationState; clarification_ja_translation_state?: TranslationState;
   answered_at: string | null; respond_by: string | null; answer_by: string | null; expires_at: string; created_at: string; purged: boolean; hidden: boolean;
-  // 保存期間（添削の相談は終わりから7日、契約の相談は30日）を過ぎて動画ファイルを消した。
+  // 相談に添付された動画ファイルの削除が完了した。
   videos_purged?: boolean;
   // フォーム添削の追加質問で、コーチにだけ付く取引条件。引き受ける前は terms、引き受けた後は work_order。
   terms?: WorkOrderTerms; work_order?: WorkOrder;
 };
 export type ConsultationRoom = {
   consultations: Consultation[]; role: "requester" | "coach" | "guardian"; funding: "ticket" | "cash";
-  price_yen: number; can_purchase: boolean; block_reason: string; requires_video: boolean;
+  price_yen: number; can_purchase: boolean; block_reason: string; requires_video: boolean; sales_ended?: boolean;
   // 依頼した本人が18歳未満か（購入のたびの宣言を出すかどうか）。
   minor?: boolean;
   // 担当コーチの表示名と所在国（本体 #1557。海外コーチの特定同意の表示に使う）。

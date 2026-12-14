@@ -103,7 +103,7 @@ func (s *Server) reviewRequestJSON(rr db.ReviewRequest) map[string]any {
 		"thumbnail_url":       reviewVideoURL(rr, s.cloud.CoachingThumbnailURL),
 		"info_request":        infoRequestJSON(rr),
 		"withdrawal":          withdrawalJSON(rr),
-		// スレッドの終わりから7日を過ぎて、動画ファイル（依頼の動画とコーチの見本動画）を消したか（本体 #506）。
+		// 依頼の動画と見本動画の削除が完了したか（本体 #1763）。
 		"videos_purged": rr.VideosPurgedAt != nil,
 		// 海外コーチとのやり取りの訳（本体 #916）。詳細の応答でだけ withReviewTranslations が入れ、それ以外は null。
 		"question_en":     nil,
@@ -286,8 +286,9 @@ type reviewRequestReq struct {
 	// 動画の中でどの選手か（本体 #1175）。必須・100字まで。相談内容の経路・動画のみの経路のどちらでも必須。
 	SubjectDescription *string `json:"subject_description"`
 	// プラン（standard／premium。空はスタンダード）と、プレミアムの動画のグループ（本体 #1053 補足）。スタンダードでは groups を使わない。
-	Plan   string            `json:"plan"`
-	Groups []premiumGroupReq `json:"groups"`
+	Plan        string                    `json:"plan"`
+	Groups      []premiumGroupReq         `json:"groups"`
+	USDCheckout *usdReviewCheckoutRequest `json:"usd_checkout"`
 	// 18歳未満が自分で払うときの、購入のたびの宣言（minor_purchase.go）。
 	minorDeclarationReq
 	// 海外コーチ指名のときの特定同意（foreign_provision.go、本体 #1557）。国内指名・指名なしでは使わない。
@@ -296,57 +297,18 @@ type reviewRequestReq struct {
 	usConsentReq
 }
 
-func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireProfile(w, r)
-	if !ok {
-		return
-	}
-	// 支払いがある環境では、正規の購入で誰でも申し込める（本体 #569）。
-	// Stripe 未設定の環境では申し込めない（デモ招待コードは本体 #1546 で撤去）。
-	if !s.reviewOpenTo(p) {
-		Error(w, http.StatusForbidden, "forbidden", "スタンダードは準備中です")
-		return
-	}
-	// 購入資格（居住国・州・年齢・米国購入スイッチ）。スタンダード・プレミアム共通の入口で、
-	// チケット・クーポンで現金支払いが無い申込みも新規購入として同じ判定を通す（US配線 A02）。
-	if err := s.requirePurchaseEligible(r.Context(), p.ID); err != nil {
-		writeCheckoutError(w, err)
-		return
-	}
-	var req reviewRequestReq
-	if err := DecodeJSON(r, &req); err != nil {
-		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return
-	}
-	// 米国居住の申込では US 同意のチェックと版を確かめる（スタンダード・プレミアム共通）。
-	// 未同意・版不一致では申込を作らない。
-	country, err := residenceCountry(r.Context(), s.q, p.ID)
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	usConsentFields := map[string]string{}
-	validateUSConsent(usConsentFields, country, req.usConsentReq)
-	if len(usConsentFields) > 0 {
-		FieldError(w, usConsentFields)
-		return
-	}
-	switch req.Plan {
-	case planPremium:
-		s.createPremiumReviewRequest(w, r, p, req, country)
-		return
-	case "", planStandard:
-	default:
-		FieldError(w, map[string]string{"plan": "プランを選び直してください"})
-		return
-	}
-	fields := map[string]string{}
-	if !validCoachTier(req.Tier) {
-		fields["tier"] = "枠を選んでください"
-	}
-	if !validReviewEvent(req.Event) {
-		fields["event"] = "いまは100m・200m・400mだけ受け付けています"
-	}
+type standardReviewContent struct {
+	Focus              []string `json:"focus"`
+	Question           string   `json:"question"`
+	PB                 *string  `json:"pb,omitempty"`
+	GoalTime           *string  `json:"goal_time,omitempty"`
+	WindSpeed          *string  `json:"wind_speed,omitempty"`
+	BodyCondition      *string  `json:"body_condition,omitempty"`
+	FocusNote          *string  `json:"focus_note,omitempty"`
+	SubjectDescription *string  `json:"subject_description"`
+}
+
+func validateStandardReviewContent(fields map[string]string, req reviewRequestReq) standardReviewContent {
 	focus := []string{}
 	question := ""
 	if req.Question != nil || req.VideoPublicID == "" {
@@ -380,6 +342,75 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if req.VideoPublicID == "" || !cloudinary.ValidCoachingPublicID(req.VideoPublicID) {
 		fields["video_public_id"] = "動画を選んでください"
 	}
+	return standardReviewContent{
+		Focus: focus, Question: question, PB: pb, GoalTime: goalTime, WindSpeed: windSpeed,
+		BodyCondition: bodyCondition, FocusNote: focusNote, SubjectDescription: subjectDescription,
+	}
+}
+
+func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.requireProfile(w, r)
+	if !ok {
+		return
+	}
+	// 支払いがある環境では、正規の購入で誰でも申し込める（本体 #569）。
+	// Stripe 未設定の環境では申し込めない（デモ招待コードは本体 #1546 で撤去）。
+	if !s.reviewOpenTo(p) {
+		Error(w, http.StatusForbidden, "forbidden", "スタンダードは準備中です")
+		return
+	}
+	// 購入資格（居住国・州・年齢・米国購入スイッチ）。スタンダード・プレミアム共通の入口で、
+	// チケット・クーポンで現金支払いが無い申込みも新規購入として同じ判定を通す（US配線 A02）。
+	if err := s.requireReviewPurchaseEligible(r.Context(), p.ID); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
+	var req reviewRequestReq
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	// 米国居住の申込では US 同意のチェックと版を確かめる（スタンダード・プレミアム共通）。
+	// 未同意・版不一致では申込を作らない。
+	country, err := residenceCountry(r.Context(), s.q, p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	usConsentFields := map[string]string{}
+	validateUSConsent(usConsentFields, country, req.usConsentReq)
+	if len(usConsentFields) > 0 {
+		FieldError(w, usConsentFields)
+		return
+	}
+	if country == "US" {
+		s.createUSDReviewCheckout(w, r, p, req)
+		return
+	}
+	if req.USDCheckout != nil {
+		Error(w, http.StatusUnprocessableEntity, "residence_not_us", "米国居住の方のみご利用いただけます")
+		return
+	}
+	switch req.Plan {
+	case planPremium:
+		s.createPremiumReviewRequest(w, r, p, req, country)
+		return
+	case "", planStandard:
+	default:
+		FieldError(w, map[string]string{"plan": "プランを選び直してください"})
+		return
+	}
+	fields := map[string]string{}
+	if !validCoachTier(req.Tier) {
+		fields["tier"] = "枠を選んでください"
+	}
+	if !validReviewEvent(req.Event) {
+		fields["event"] = "いまは100m・200m・400mだけ受け付けています"
+	}
+	content := validateStandardReviewContent(fields, req)
+	focus, question := content.Focus, content.Question
+	pb, goalTime, windSpeed := content.PB, content.GoalTime, content.WindSpeed
+	bodyCondition, focusNote, subjectDescription := content.BodyCondition, content.FocusNote, content.SubjectDescription
 	useTickets := req.Method == "tickets" || req.UseTickets
 	if !validTicketKind(req.TicketKind) || (req.TicketKind != "" && !useTickets) {
 		fields["ticket_kind"] = "チケットの種類を選び直してください"

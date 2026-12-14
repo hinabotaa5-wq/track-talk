@@ -82,6 +82,17 @@ func (s *Server) myResidence(w http.ResponseWriter, r *http.Request) {
 	}
 	out["purchase_allowed"] = decision.Allowed
 	out["purchase_reason"] = decision.Reason
+	// 州別の停止理由はスイッチOFFでも参照できる。主理由は購入入口の
+	// 判定順に合わせ、居住地・成年判定・スイッチの理由を優先する。
+	if out["country"] == "US" {
+		if block := stateSaleBlockFor(out["state"].(string)); block != nil {
+			out["purchase_state_block_reasons"] = block.Reasons
+			if decision.Allowed {
+				out["purchase_allowed"] = false
+				out["purchase_reason"] = block.Code
+			}
+		}
+	}
 	JSON(w, http.StatusOK, out)
 }
 

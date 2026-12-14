@@ -18,6 +18,7 @@ type errorBody struct {
 type errDetail struct {
 	Code    string            `json:"code"`
 	Message string            `json:"message"`
+	Reasons []string          `json:"reasons,omitempty"`
 	Fields  map[string]string `json:"fields,omitempty"`
 }
 

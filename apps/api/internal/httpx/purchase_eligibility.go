@@ -26,7 +26,10 @@ var purchaseEligibilityMessages = map[string]string{
 	"us_territory_not_supported":     "申告された居住地からはお申し込みいただけません",
 	"age_assessment_required":        "お申し込みの前に、年齢確認を完了してください",
 	"residence_reassessment_pending": "居住地の変更手続きが完了するまで、お申し込みいただけません",
+	"document_consent_required":      "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください",
 	"us_consent_required":            "お申し込みの前に、米国向けの利用規約・プライバシーポリシーと消費者健康データプライバシーポリシーへの同意が必要です",
+	"sales_tax_state_suspended":      "申告された州では、現在お申し込みを受け付けていません",
+	"sales_tax_state_undetermined":   "申告された州では、現在お申し込みを受け付けていません",
 }
 
 // requirePurchaseEligible は新規購入の資格を共通判定で確かめる。
@@ -44,14 +47,30 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 		return err
 	}
 	if decision.Allowed {
+		needsReconsent, err := q.NeedsTextRetentionReconsent(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if needsReconsent {
+			consented, err := hasDocumentConsents(ctx, q, userID)
+			if err != nil {
+				return err
+			}
+			if !consented {
+				return &ticketRuleError{code: "document_consent_required", message: purchaseEligibilityMessages["document_consent_required"]}
+			}
+		}
 		// 米国居住者は現行版の US 規約・プライバシー・CHDPP への同意が
 		// 記録済みでなければ新規購入できない（US配線 A03。サーバ側担保）。
 		// 日本居住・未申告の既存フローは変えない。
-		country, err := residenceCountry(ctx, q, userID)
+		country, state, err := residenceCountryState(ctx, q, userID)
 		if err != nil {
 			return err
 		}
 		if country == "US" {
+			if block := stateSaleBlockFor(state); block != nil {
+				return block
+			}
 			consented, err := hasCurrentUSConsents(ctx, q, userID)
 			if err != nil {
 				return err
@@ -67,6 +86,32 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 		message = "現在お申し込みいただけません"
 	}
 	return &ticketRuleError{code: decision.Reason, message: message}
+}
+
+// Standard and Premium need current consent to make a new purchase, including when
+// reopening checkout for an unpaid request. Fulfillment uses the terms at purchase.
+func (s *Server) requireReviewPurchaseEligible(ctx context.Context, userID uuid.UUID) error {
+	return s.requireReviewPurchaseEligibleQ(ctx, s.q, userID)
+}
+
+func (s *Server) requireReviewPurchaseEligibleQ(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
+	if err := s.requirePurchaseEligibleQ(ctx, q, userID); err != nil {
+		return err
+	}
+	overseas, err := hasOverseasConsent(ctx, q, userID)
+	if err != nil {
+		return err
+	}
+	if overseas {
+		documents, err := hasDocumentConsents(ctx, q, userID)
+		if err != nil {
+			return err
+		}
+		if documents {
+			return nil
+		}
+	}
+	return &ticketRuleError{code: "policy_consent_required", message: "お申し込みの前に、最新のプライバシーポリシーと国外への個人情報の提供についての説明をご確認のうえ、同意してください"}
 }
 
 // cardCountryBlocked は、日本申告と既存の未申告の支払いに従来の日本発行条件を適用する。
@@ -92,12 +137,22 @@ func (s *Server) cardCountryBlocked(ctx context.Context, q *db.Queries, userID *
 // residenceCountry は申告居住国を返す。未申告は空、取得失敗はエラー
 // （同意ゲートなど、素通りさせてはいけない判定で使う）。
 func residenceCountry(ctx context.Context, q *db.Queries, userID uuid.UUID) (string, error) {
+	country, _, err := residenceCountryState(ctx, q, userID)
+	return country, err
+}
+
+// residenceCountryState は申告居住国と州を返す。未申告はどちらも空。
+func residenceCountryState(ctx context.Context, q *db.Queries, userID uuid.UUID) (string, string, error) {
 	row, err := q.GetProfileResidence(ctx, userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return "", "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return row.Country, nil
+	state := ""
+	if row.State != nil {
+		state = *row.State
+	}
+	return row.Country, state, nil
 }

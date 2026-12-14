@@ -1,12 +1,13 @@
+import { retentionDisclosure } from "./video-retention-disclosure";
 // US-05 (#1699): English legal documents for the United States launch.
 // The US purchase switch stays OFF until US-11; these texts are the final
 // wording prepared ahead of activation. Versions are recorded in the
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-13",
-  privacy: "us-privacy-2026-12-13",
-  consumerHealthData: "chdpp-2026-12-13",
+  terms: "us-terms-2026-12-14",
+  privacy: "us-privacy-2026-12-14",
+  consumerHealthData: "chdpp-2026-12-13b",
   coachAddendum: "coach-addendum-2026-12-13",
 } as const;
 
@@ -75,6 +76,7 @@ export const usTermsSections: LegalSection[] = [
     title: "3. Eligibility and age",
     body: [
       "You may buy only if you meet the age threshold for your state of residence: 18 years old generally, 19 in Alabama and Nebraska, and 21 in Mississippi. We ask for your state of residence and date of birth to check this; we do not retain your date of birth itself, only the declared state, the threshold result, the time, the terms version, and the confirmation method.",
+      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. If you decline updated terms, you cannot make new purchases, and existing text subject to earlier terms follows the original retention schedule.",
       "The athlete in the video must be you. Do not submit videos of another person, a minor, or a third party. If we discover that a buyer did not meet the age threshold, we will stop the order, refund the payment, and delete the submitted data.",
     ],
   },
@@ -89,6 +91,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "5. Delivery and the 48-hour period",
     body: [
+      "Videos are stored with Cloudinary in the United States on its Free plan and delivered through a content delivery network. We have no data processing agreement with Cloudinary. See sections 4 and 7 of the Privacy Policy (United States) for Cloudinary’s use of data, access, and deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
       "After upload, your video and text are held in quarantine for a safety and health-information check. The 48-hour answer period does not start during quarantine. If the check is not completed within 24 hours of upload, the order is automatically refunded.",
       "Once the check is complete and your paid request appears in the coach's queue, the coach returns the answer within 48 hours from that moment, counting nights and weekends. If your consultation text is unclear, the coach may send it back once with a question; please resubmit within 24 hours, and the 48-hour period then runs from resubmission. If you do not resubmit in time, the order ends and section 6 applies.",
     ],
@@ -122,6 +125,10 @@ export const usTermsSections: LegalSection[] = [
     body: [
       "Do not submit another person's video, impersonate anyone, or use the service unlawfully. You and a coach you met through TrackTalk must not arrange the same coaching outside TrackTalk, and must not exchange private contact details (such as messaging IDs, email addresses, or phone numbers) in coaching messages.",
     ],
+  },
+  {
+    title: "9A. Video retention and downloads",
+    body: [retentionDisclosure.terms.en[0], retentionDisclosure.privacy.en[2]],
   },
   {
     title: "10. Copyright notices",
@@ -159,7 +166,7 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "2. What we collect and why",
     body: [
-      "Account data (email address, display name), your declared country and state of residence and the result of the age-threshold check (we do not retain your date of birth itself), order and payment records, the videos and consultation text you submit, coach answers, consent records (document, version, language, time), and technical logs needed for security and operation. We use these to provide the reviews you buy, process payment and refunds, meet tax and accounting duties, prevent fraud, and answer your inquiries.",
+      "Account data (email address, display name), your declared country and state of residence and the result of the age-threshold check (we do not retain your date of birth itself), order and payment records, the videos and consultation text you submit, coach answers, consent records (document, version, language, time), and technical logs needed for security and operation. We use these to provide the reviews you buy, let you revisit and compare your training, process payment and refunds, meet tax and accounting duties, prevent fraud, and answer your inquiries.",
       healthDeterrenceNoticeEn +
         " We do not intentionally collect health information; see the Consumer Health Data Privacy Policy.",
     ],
@@ -173,13 +180,17 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "4. Service providers",
     body: [
-      "We use service providers only as needed to run TrackTalk: Stripe (payments), Supabase (authentication and database), Cloudinary (video and image delivery), PostHog (product analytics, not on coaching screens), Resend (email delivery), Netlify and Google Cloud (hosting), and translation support for coaching text after masking. We do not sell personal information and do not share it for cross-context behavioral advertising. Analytics and trackers are not placed on coaching screens, we do not infer health information, and we do not extract biometric templates from videos.",
+      "We use service providers only as needed to run TrackTalk: Stripe (payments), Supabase (authentication and database), Cloudinary (video and image storage and delivery), PostHog (product analytics, not on coaching screens), Resend (email delivery), Netlify and Google Cloud (hosting), and translation support for coaching text after masking. We do not sell personal information and do not share it for cross-context behavioral advertising. Analytics and trackers are not placed on coaching screens, we do not infer health information, and we do not extract biometric templates from videos.",
+      "We store videos with Cloudinary in the United States on its Free plan. TrackTalk has no data processing agreement (DPA) with Cloudinary for its handling of personal information. There are no contractual commitments or procedures to prevent use for other purposes, require notice of a data breach, or let us object to changes to Cloudinary's subcontractors (subprocessors). Cloudinary's terms allow it to use data to provide, develop, and support its services.",
+      "TrackTalk has not connected Cloudinary's malware-scanning add-on, Perception Point (United States), and does not send it videos. If we use it in the future, we will update our disclosures about the recipient and its handling of videos and obtain consent to the updated disclosures before sending any videos.",
     ],
   },
   {
     title: "5. Retention and deletion",
     body: [
-      "Coaching videos are deleted seven days after the exchange ends; answer text remains viewable after the video file is deleted. Order, payment, tax, and consent records are kept for the periods the law requires and then deleted. When you ask for deletion, we notify the coach and the providers who received the data and confirm completion; anything we must keep by law is separated and we explain the reason and period.",
+      ...retentionDisclosure.privacy.en,
+      "We keep the review question, answer and clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, you will lose any answers you have not downloaded. You can contact support to request access to or deletion of coaching text.",
+      "We keep order, payment, tax, consent, and necessary report records for the applicable retention periods.",
     ],
   },
   {
@@ -191,7 +202,9 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "7. International transfer and security",
     body: [
-      "The Operator is in Japan, so your information is processed in Japan and by the providers above in their locations. Uploaded videos are quarantined until the safety check completes, are delivered through signed access, and are checked for malware. If we suspect a breach affecting you, we will assess stopping new sales and notify as the applicable law requires.",
+      "The Operator is in Japan, so your information is processed in Japan and by the providers above in their locations. If we suspect a breach affecting you, we will assess stopping new sales and notify as the applicable law requires.",
+      "Videos are stored in the United States and delivered to other countries through a content delivery network (CDN). Cloudinary sets the retention periods for access logs and similar records. After deletion is initiated, it may take up to about 60 days for Cloudinary's disaster-recovery copies and TrackTalk's backups to be removed.",
+      "TrackTalk manages access to videos by limiting who can see them in the app and by carrying out deletions. Signed playback links for private videos do not expire. Someone who obtains a link may be able to play the video, so TrackTalk limits who can see private videos and their links in the app.",
     ],
   },
 ];
@@ -213,7 +226,8 @@ export const consumerHealthDataSections: LegalSection[] = [
   {
     title: "3. Purposes and sharing",
     body: [
-      "If such information is included, we use it only to detect, mask, or delete it before the text is translated or shared, or to stop and refund the order if it cannot be removed. We do not use it for any secondary purpose, do not analyze it, and do not sell it. The assigned coach receives only the masked text; service providers receive data only as listed in the Privacy Policy. Collection consent and sharing consent are obtained as separate checkboxes where consent is required, are valid for one year, and are obtained again after expiry. You may withdraw consent at any time; withdrawal does not affect processing already done.",
+      "If such information is included, we use it only to detect, mask, or delete it before the text is translated or shared, or to stop and refund the order if it cannot be removed. We do not use it for any secondary purpose, do not analyze it, and do not sell it. The assigned coach receives only the masked text; see the Privacy Policy (United States) for our service providers. Collection consent and sharing consent are obtained as separate checkboxes where consent is required, are valid for one year, and are obtained again after expiry. You may withdraw consent at any time; withdrawal does not affect processing already done.",
+      "A video can contain consumer health data if you include it. We store videos in the United States with Cloudinary on its Free plan and deliver them through a content delivery network. We have no data processing agreement with Cloudinary. Cloudinary can use data to provide, develop, and support its services under its terms. See the Privacy Policy (United States) for provider terms, signed links, and backup deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
     ],
   },
   {

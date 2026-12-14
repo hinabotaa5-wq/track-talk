@@ -279,6 +279,9 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		// 状態で identity_retirement_status に保持スナップショットを記録させる（中間 status は
 		// 同一トランザクション内だけで確定しない。epoch 付け替えも行削除で消える）。
 		q.RetireCoachProfileForWithdraw,
+		q.ArchiveWithdrawnCoachContractText,
+		q.EndWithdrawnAthleteConsultationTextRetention,
+		q.AnonymizeWithdrawnReviewCoachName,
 		q.DeleteCoachingContractsForCoach,
 		// コーチ行は profiles への ON DELETE CASCADE でも消えるが、CASCADE 任せにせず
 		// DeleteProfile の直前で明示的に消す（退会したコーチが一覧に残らないようにする）。

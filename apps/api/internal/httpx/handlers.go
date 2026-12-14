@@ -147,7 +147,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	overseasConsent, err := s.hasOverseasConsent(r, p)
+	overseasConsent, err := hasOverseasConsent(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -166,7 +166,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	body["coach_email_login_code"] = coachEmailTarget
 	// いまの版の説明で、海外の委託先への提供に同意済みなら true。false の人には同意の画面を出す。
 	body["overseas_consent"] = overseasConsent
-	documentsConsent, err := s.hasDocumentConsents(r, p)
+	documentsConsent, err := hasDocumentConsents(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -1447,6 +1447,7 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var retentionLock uuid.UUID
 	if req.TargetType == "review_response" {
 		ok, err := s.q.ReviewResponseReportable(r.Context(), db.ReviewResponseReportableParams{RequestID: tid, RequesterID: p.ID})
 		if err != nil {
@@ -1457,6 +1458,7 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 			return
 		}
+		retentionLock = tid
 	}
 	minorContract := false
 	if req.TargetType == "coaching_message" {
@@ -1471,14 +1473,27 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		minorContract = m.Minor
+		retentionLock = m.ContractID
 	}
-	row, err := s.q.CreateReport(r.Context(), db.CreateReportParams{
+	params := db.CreateReportParams{
 		ID:         uuid.New(),
 		ReporterID: p.ID,
 		TargetType: req.TargetType,
 		TargetID:   tid,
 		Reason:     req.Reason,
 		Detail:     strings.TrimSpace(req.Detail),
+	}
+	ctx := r.Context()
+	var row db.CreateReportRow
+	err = s.tx(ctx, func(q *db.Queries) error {
+		if retentionLock != uuid.Nil {
+			if err := q.LockConsultationRoot(ctx, retentionLock); err != nil {
+				return err
+			}
+		}
+		var err error
+		row, err = q.CreateReport(ctx, params)
+		return err
 	})
 	if err != nil {
 		MapDBError(w, err)

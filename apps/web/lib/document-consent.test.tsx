@@ -67,7 +67,7 @@ it("B3: both current consents allow use without recording or redirecting",async(
   expect(replace).not.toHaveBeenCalled();expect(apiFetch).not.toHaveBeenCalled();
 });
 
-it("B1: the consent screen posts both endpoints before continuing",async()=>{
+it("B1: reconsent records the updated documents and leaves current overseas consent in place",async()=>{
   await act(async()=>root.render(<ConsentPage />));
   expect(replace).not.toHaveBeenCalled();
   const check=div.querySelector<HTMLInputElement>('input[type="checkbox"]');
@@ -76,8 +76,17 @@ it("B1: the consent screen posts both endpoints before continuing",async()=>{
   const button=Array.from(div.querySelectorAll("button")).find(b=>b.textContent?.includes("同意して続ける"));
   if(!button)throw new Error("consent button missing");
   await act(async()=>button.click());
-  expect(apiFetch).toHaveBeenCalledWith("/v1/me/consents/overseas",expect.objectContaining({method:"POST"}));
+  expect(apiFetch).not.toHaveBeenCalledWith("/v1/me/consents/overseas",expect.objectContaining({method:"POST"}));
   expect(apiFetch).toHaveBeenCalledWith("/v1/me/consents/documents",expect.objectContaining({method:"POST"}));
   await act(async()=>root.render(<ConsentPage />));
   expect(replace).toHaveBeenCalledWith("/coaches");
+});
+
+it("keeps withdrawal available without posting consent", async () => {
+  await act(async () => root.render(<ConsentPage />));
+  const button = [...div.querySelectorAll("button")].find((item) => item.textContent === "同意して続ける");
+  expect(button?.disabled).toBe(true);
+  expect(div.querySelector('a[href="/me/delete"]')?.textContent).toBe("退会の手続き");
+  expect(div.textContent).toContain("新規購入はできません");
+  expect(apiFetch.mock.calls.filter(([path, options]) => path.startsWith("/v1/me/consents/") && options?.method === "POST")).toEqual([]);
 });

@@ -53,7 +53,7 @@ func TestLocalizePushMessageFallback(t *testing.T) {
 		t.Fatalf("unknown locale changed: %+v", got)
 	}
 	// en でも表にない本文（名前・金額・日時入り）は日本語のまま。表題だけ置き換える。
-	dynamic := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "「大会プラン」の期間が終わりました。やりとりは見られなくなりました"}
+	dynamic := push.Message{Title: "パーソナル指導の期間が終わりました", Body: "「大会プラン」の期間が終わりました。"}
 	got := localizePushMessage("en", dynamic)
 	if got.Title != "Personal coaching ended" {
 		t.Fatalf("title = %q", got.Title)
@@ -92,7 +92,7 @@ func TestLocalizeShortenedNotifications(t *testing.T) {
 	}
 	// 期間が終わる3日前の知らせだけは、ダウンロードの案内1行を本文に残す。
 	got := localizePushMessage("en", push.Message{Title: "パーソナル指導の期間がもうすぐ終わります", Body: contractCloseNoticeBody})
-	if got.Title != "Personal coaching ending soon" || got.Body != "Download your messages and menus before it ends" {
+	if got.Title != "Personal coaching ending soon" || got.Body != "Sending messages ends with the contract. View or download eligible text and training menus in your history." {
 		t.Fatalf("close notice: %+v", got)
 	}
 }

@@ -54,6 +54,7 @@ SET clarification = sqlc.arg(clarification)::text,
 WHERE request_id = sqlc.arg(request_id)
   AND clarify_requested_at IS NOT NULL
   AND clarification IS NULL
+  AND clarify_requested_at + interval '168 hours' > now()
 RETURNING *;
 
 -- name: MarkReviewClarified :one

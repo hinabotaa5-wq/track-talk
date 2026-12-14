@@ -101,14 +101,74 @@ func TestNoBuyerTaxLeakIntoSellerAndNonTaxableStates(t *testing.T) {
 			t.Fatalf("%s: rate provider must not be called (T=0 fixed by own table)", state)
 		}
 	}
-	// 未確定州は fail-closed（WA・WV・CT・PA・AK・CO を含む）。
-	for _, state := range []string{"WA", "WV", "CT", "PA", "AK", "CO", "AL"} {
+	// 二次情報で非課税見込みの未確定州も fail-closed（税額0で通さない）。
+	for _, state := range []string{"AL", "TX", "GA"} {
 		if _, err := Calculate(5000, 0, addr(state, "10001"), &stubProvider{bps: 600}); !errors.Is(err, ErrUndeterminedState) {
 			t.Fatalf("%s: want ErrUndeterminedState, got %v", state, err)
 		}
 	}
 	if len(UndeterminedStates()) == 0 {
-		t.Fatal("undetermined states must remain until tax advisor determination")
+		t.Fatal("undetermined states must remain until determination")
+	}
+}
+
+// 未確定4州（WA・CT・AK・CO）は販売停止で、それぞれ購入不可。PA・WV は閾値未満で販売可。
+// 判定表の分類が確定側へ更新されても、運営者の再開決定（販売停止一覧からの
+// 除外）があるまで販売可能に切り替わらない。
+func TestSuspendedStatesCannotPurchase(t *testing.T) {
+	suspended := []string{"WA", "CT", "AK", "CO"}
+	if got := SuspendedStates(); len(got) != len(suspended) {
+		t.Fatalf("SuspendedStates = %v, want the 4 suspended states", got)
+	}
+	for _, state := range suspended {
+		if !IsSuspended(state) {
+			t.Fatalf("%s must be suspended", state)
+		}
+		if err := CheckSaleAllowed(state); !errors.Is(err, ErrStateSuspended) {
+			t.Fatalf("%s: want ErrStateSuspended, got %v", state, err)
+		}
+		p := &stubProvider{bps: 600}
+		if _, err := Calculate(5000, 0, addr(state, "10001"), p); !errors.Is(err, ErrStateSuspended) {
+			t.Fatalf("%s: want ErrStateSuspended, got %v", state, err)
+		}
+		if p.called {
+			t.Fatalf("%s: rate provider must not be called for a suspended state", state)
+		}
+	}
+	// 判定表だけが確定（非課税）へ差し替わっても停止が優先する。
+	orig := stateRules["WA"]
+	updated := orig
+	updated.Classification = ClassNonTaxable
+	stateRules["WA"] = updated
+	defer func() { stateRules["WA"] = orig }()
+	if _, err := Calculate(5000, 0, addr("WA", "98101"), &stubProvider{bps: 0}); !errors.Is(err, ErrStateSuspended) {
+		t.Fatalf("WA after table update: want ErrStateSuspended, got %v", err)
+	}
+	// 判定済み州だけが販売計算を通る。
+	for _, state := range []string{"SD", "KY", "HI", "NM", "AZ", "CA", "DC", "FL", "IL", "NJ", "NY", "DE", "MT", "NH", "OR"} {
+		if err := CheckSaleAllowed(state); err != nil {
+			t.Fatalf("%s (determined) must be sale-allowed: %v", state, err)
+		}
+	}
+	// PA・WV は課税該当性未確定でも閾値未満で販売可、税額0で率取得もしない。
+	for _, state := range []string{"PA", "WV"} {
+		if IsSuspended(state) {
+			t.Fatalf("%s must not be suspended", state)
+		}
+		if err := CheckSaleAllowed(state); err != nil {
+			t.Fatalf("%s (open under threshold) must be sale-allowed: %v", state, err)
+		}
+		p := &stubProvider{bps: 600}
+		q, err := Calculate(5000, 0, addr(state, "10001"), p)
+		if err != nil || q.TaxCents != 0 || q.TotalCents != 5000 {
+			t.Fatalf("%s quote = %+v, err = %v; want tax 0 total 5000", state, q, err)
+		}
+		if p.called {
+			t.Fatalf("rate provider must not be called for %s under threshold", state)
+		}
+	}
+	if err := CheckSaleAllowed("XX"); !errors.Is(err, ErrUndeterminedState) {
+		t.Fatalf("unknown state: want ErrUndeterminedState, got %v", err)
 	}
 }
 

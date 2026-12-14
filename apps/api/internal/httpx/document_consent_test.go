@@ -3,6 +3,7 @@ package httpx_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -11,11 +12,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/migrate"
 	"github.com/jackc/pgx/v5"
 )
 
 func documentVersions() map[string]string {
-	return map[string]string{"terms": "terms-2026-12-13", "guidelines": "guidelines-2026-12-05", "privacy": "privacy-2026-12-13"}
+	return map[string]string{"terms": "terms-2026-12-14", "guidelines": "guidelines-2026-12-05", "privacy": "privacy-2026-12-14"}
 }
 
 func TestDocumentConsentHistoryAndGate(t *testing.T) {
@@ -138,7 +140,11 @@ func TestDocumentConsentMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("FKs %d %v", fks, err)
 	}
 	src, err := os.ReadFile("../../../../deploy/cloud-run/payment-counts/counts.py")
-	if err != nil || !strings.Contains(string(src), "EXPECTED_MIGRATION = 244") {
-		t.Fatalf("expected migration: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := migrate.ExpectedVersion()
+	if err != nil || !strings.Contains(string(src), fmt.Sprintf("EXPECTED_MIGRATION = %d", latest)) {
+		t.Fatalf("migration count does not match latest %d: %v", latest, err)
 	}
 }

@@ -23,6 +23,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/httpx"
 	"github.com/hinata/track-talk/apps/api/internal/migrate"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -45,6 +46,11 @@ func setup(t *testing.T) http.Handler {
 var testPoolMaxConns int32
 
 func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
+	t.Helper()
+	return setupConfigWithSalesTax(t, mutate, nil)
+}
+
+func setupConfigWithSalesTax(t *testing.T, mutate func(*config.Config), rates salestax.RateProvider) http.Handler {
 	t.Helper()
 	dsn := testDSN(t)
 	secret := testJWTSecret()
@@ -90,7 +96,8 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 		CoachingConsultation: true,
 		// 1回プランの追加質問は販売終了（本番はつねに false）。購入済みの分の流れを確かめるテストが多いので、
 		// テストでは新規作成も開けておく。終了後の動きは review_consultation_sales_ended_test.go で確かめる。
-		ReviewConsultationSales: true,
+		ReviewConsultationSales:   true,
+		ContractConsultationSales: true,
 		// コーチ一覧も、一覧の中身を確かめるテストが多いので開けておく。閉じたときの動きは coach_list_flag_test.go で確かめる。
 		CoachingCoachList: true,
 		// 本番は動画添削のおまかせ(割り当て)を止めている（空が既定）。打診・辞退・期限切れの仕組みは残しているので、
@@ -125,7 +132,7 @@ func setupConfig(t *testing.T, mutate func(*config.Config)) http.Handler {
 	if mutate != nil {
 		mutate(&cfg)
 	}
-	return httpx.New(cfg, pool, v)
+	return httpx.NewWithSalesTaxRateProvider(cfg, pool, v, rates)
 }
 
 func token(t *testing.T, id uuid.UUID) string {

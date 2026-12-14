@@ -1,8 +1,11 @@
 "use client";
+import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
-import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidenceCountry } from "@/components/us-legal-consent";
+import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence } from "@/components/us-legal-consent";
+import { UsTaxQuoteForm } from "@/components/us-tax-quote";
+import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { FormError } from "@/components/form-error";
@@ -129,7 +132,10 @@ function StandardRequestPage() {
   // 海外コーチ指名の特定同意（本体 #1557）。コーチを変えたらチェックは外す。
   const [foreignConsent, setForeignConsent] = useState(false);
   // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
-  const residenceCountry = useResidenceCountry(token);
+  const residence = useResidence(token);
+  const residenceCountry = residence.country;
+  const [usTaxQuote, setUsTaxQuote] = useState<UsConfirmedTaxQuote | null>(null);
+  const usdAttempt = useRef<{ key: string; id: string } | null>(null);
   const [usConsent, setUsConsent] = useState(false);
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
@@ -159,29 +165,41 @@ function StandardRequestPage() {
   const usPricePreview = isUS ? formatUSDisplayPrice(displayQuote) : null;
   // 使えるクーポンがある人にだけ、クーポンの選択肢を出す（本体 #1031）。
   const couponsLeft = couponCount(ticketSummary);
-  const couponsUsable = couponsLeft >= 1;
+  const couponsUsable = isUS || couponsLeft >= 1;
   // クーポンは ¥3,000 以上の申込みだけで使える（本体 #1453）。コーチを選んで価格が決まってから判定する。
-  const couponBlocked = !!coach && !couponUsableForPrice(totalPrice);
+  const couponBlocked = !isUS && !!coach && !couponUsableForPrice(totalPrice);
   // 選んだコーチの価格が ¥3,000 未満なら、クーポンの選択を外してカードとして扱う（?pay=coupon で開いた場合も。本体 #1453）。
-  const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
-  const couponYen = method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? couponFaceYen, totalPrice) : 0;
+  const method = (isUS && chosenMethod === "tickets") || (chosenMethod === "coupon" && couponBlocked)
+    ? "card"
+    : chosenMethod;
+  const couponYen = !isUS && method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? couponFaceYen, totalPrice) : 0;
   const cashPrice = method === "tickets" ? 0 : couponCashPrice(totalPrice, couponYen);
   // チケットが1枚（添削1回分）以上残っている人にだけ、チケットで払う選択肢を出す（販売は終了。発行済みの分だけ）。
-  const ticketsUsable = (ticketSummary?.balance.available ?? 0) >= 1;
+  const ticketsUsable = !isUS && (ticketSummary?.balance.available ?? 0) >= 1;
   const kindCounts = ticketKindCounts(ticketSummary);
   const chosenKind = method === "tickets" ? ticketKind : null;
   const chosenExpiry = ticketExpiryFor(ticketSummary, chosenKind);
-  const cashPayment = !!estimate?.payments && cashPrice > 0;
+  const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
+  // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
+  const usTaxReady = !isUS || (estimate?.payments && usTaxQuote !== null);
+  const usAmounts = isUS && method !== "tickets" && displayQuote?.available && displayQuote.currency === "USD"
+    ? {
+        priceCents: usTaxQuote?.price_cents ?? displayQuote.amount_minor,
+        couponCents: usTaxQuote?.coupon_cents,
+        taxCents: usTaxQuote?.tax_cents,
+        totalCents: usTaxQuote?.total_cents,
+      }
+    : undefined;
   // 未成年（の可能性がある人）が自分で払うときだけ、宣言のチェックを出して必須にする（本体 #1045）。
-  const needsDeclaration = cashPayment && purchaseNoticeShown(profile);
+  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile);
   // 申し込めるか（支払いのある環境では誰でも。本体 #569、#1546）。
   const reviewOpen = !!me?.review_open;
   const fetchReady = !!token && reviewOpen;
   // 最終確認を出しているか。お金かチケットが動く申込みだけ確認を挟む（デモ版はそのまま送る）。
   const [confirming, setConfirming] = useState(false);
-  const needsConfirm = cashPayment || method === "tickets" || method === "coupon";
+  const needsConfirm = isUS || cashPayment || method === "tickets" || method === "coupon";
   // 紹介IDは、定価で払う申込みにだけ入れられる（クーポンを使った申込みは紹介の対象外）。
-  const referralEligible = cashPayment && method !== "coupon";
+  const referralEligible = !isUS && cashPayment && method !== "coupon";
   // 選んだ動画のアップロード結果。File と紐付けて持ち、選び直し・離脱時は古い通信を止める。
   const preparedVideoUpload = useRef<PreparedVideoUpload | null>(null);
   const fileSelection = useRef(0);
@@ -420,7 +438,7 @@ function StandardRequestPage() {
       setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。"));
       return false;
     }
-    if (method === "coupon" && totalPrice < couponMinPriceYen) {
+    if (!isUS && method === "coupon" && totalPrice < couponMinPriceYen) {
       setError(L("クーポンは3,000円以上の申込みで使えます"));
       return false;
     }
@@ -445,6 +463,10 @@ function StandardRequestPage() {
       setError(L("米国向けの利用規約・プライバシーポリシーと、消費者健康データプライバシーポリシーへの同意が必要です。説明を確認して、チェックを入れてください。"));
       return;
     }
+    if (!usTaxReady) {
+      setError(L("請求先住所を入力して、税額と総額を確認してください。"));
+      return;
+    }
     if (!coach || !validate() || !acquire()) return;
     setError("");
     try {
@@ -463,12 +485,21 @@ function StandardRequestPage() {
         videoPublicID = payload.public_id;
       }
       setUploadPhase("saving");
+      const body = { tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
+          method: method === "coupon" ? "card" : method, use_tickets: method === "tickets", use_coupon: method === "coupon", ticket_kind: chosenKind ?? undefined,
+          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) };
+      let usdCheckout;
+      if (isUS) {
+        if (!usTaxQuote) throw new Error(L("請求先住所を入力して、税額と総額を確認してください。"));
+        const quote = usdCheckoutRequest(usTaxQuote);
+        const key = JSON.stringify({ body, quote });
+        if (usdAttempt.current?.key !== key) usdAttempt.current = { key, id: crypto.randomUUID() };
+        usdCheckout = { ...quote, attempt_id: usdAttempt.current.id };
+      }
       const created = await apiFetch<ReviewRequest>("/v1/coaching/requests", {
         method: "POST",
         token,
-        body: JSON.stringify({ tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
-          method: method === "coupon" ? "card" : method, use_tickets: method === "tickets", use_coupon: method === "coupon", ticket_kind: chosenKind ?? undefined,
-          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) }),
+        body: JSON.stringify({ ...body, usd_checkout: usdCheckout }),
       });
       if (created.checkout_url) {
         window.location.assign(created.checkout_url);
@@ -510,10 +541,10 @@ function StandardRequestPage() {
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
-            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined })}
+            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
             confirmLabel={chosenKind === "reward" ? L("確定して無料チケット1枚で送る") : method === "tickets" ? L("確定してチケット1枚で送る") : method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
-            confirmDisabled={!usConsentReady}
+            confirmDisabled={!usConsentReady || !usTaxReady}
             onBack={() => { setConfirming(false); setError(""); }}
             pending={pending}
             pendingLabel={cashPayment ? L("お支払い画面へ移動しています") : undefined}
@@ -521,6 +552,17 @@ function StandardRequestPage() {
             {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
               onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
+            {residenceCountry === "US" && method !== "tickets" && coach ? (
+              <UsTaxQuoteForm
+                token={token}
+                plan="standard"
+                coachID={coach.id}
+                useCoupon={method === "coupon"}
+                initialState={residence.state}
+                disabled={pending}
+                onQuoteChange={setUsTaxQuote}
+              />
+            ) : null}
             {residenceCountry === "US" ? (
               <UsLegalConsentCheckboxes
                 termsPrivacyChecked={usConsent}
@@ -536,6 +578,7 @@ function StandardRequestPage() {
             {method === "tickets" ? (
               <p className="text-xs text-slate-300">{L("運営者・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。")}</p>
             ) : null}
+          <VideoRetentionPurchaseNotice />
           </PurchaseConfirm>
           {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         </div>
@@ -675,12 +718,12 @@ function StandardRequestPage() {
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <div className="flex flex-wrap gap-2">
                 <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
-                  {L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}
+                  {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}
                   {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
                 </button>
                 {couponsUsable ? (
                   <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} aria-describedby={couponBlocked ? "coupon-min-price" : undefined} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>
-                    {L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(couponFaceYen), n: couponsLeft })}
+                    {isUS ? L("米ドルクーポンを使う") : L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(couponFaceYen), n: couponsLeft })}
                   </button>
                 ) : null}
                 {ticketsUsable ? (
@@ -695,7 +738,7 @@ function StandardRequestPage() {
               {method === "card" ? (
                 <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p>
               ) : null}
-              {method === "coupon" && couponsUsable ? (
+              {!isUS && method === "coupon" && couponsUsable ? (
                 <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
                   <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(totalPrice), coupon: formatCouponPrice(couponYen), pay: displayBilledPrice(cashPrice) })}</p>
                   {ticketSummary?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(ticketSummary.coupons.next_expires_at) })}</p> : null}

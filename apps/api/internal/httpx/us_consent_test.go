@@ -14,18 +14,18 @@ import (
 
 func usConsentVersionsBody() map[string]string {
 	return map[string]string{
-		"terms":              "us-terms-2026-12-13",
-		"privacy":            "us-privacy-2026-12-13",
-		"consumerHealthData": "chdpp-2026-12-13",
+		"terms":              "us-terms-2026-12-14",
+		"privacy":            "us-privacy-2026-12-14",
+		"consumerHealthData": "chdpp-2026-12-13b",
 	}
 }
 
 func seedUSConsents(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	for kind, version := range map[string]string{
-		"us_terms":                "us-terms-2026-12-13",
-		"us_privacy":              "us-privacy-2026-12-13",
-		"us_consumer_health_data": "chdpp-2026-12-13",
+		"us_terms":                "us-terms-2026-12-14",
+		"us_privacy":              "us-privacy-2026-12-14",
+		"us_consumer_health_data": "chdpp-2026-12-13b",
 	} {
 		execSQLArgs(t, `INSERT INTO consent_logs (user_id, kind, version, language, judgment_result)
 			VALUES ($1,$2,$3,'en','consented')`, id, kind, version)
@@ -99,7 +99,8 @@ func TestUSConsentPurchaseGateAndOrderRecord(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripeConfig(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true })
 	admin := adminToken(t, h)
-	_, _ = onDutyCoach(t, h, admin)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
 	uid, tu := demoRequester(t, h, admin)
 	setTestResidence(t, uid, "US", "CA")
 	setTestAdultAssessment(t, uid, "CA")
@@ -119,6 +120,7 @@ func TestUSConsentPurchaseGateAndOrderRecord(t *testing.T) {
 
 	body = addUSConsentBody(reviewBodyFor(t, h, tu))
 	body["method"] = "card"
+	attachUSDQuote(t, h, tu, body, coach, "standard", "CA", false)
 	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())

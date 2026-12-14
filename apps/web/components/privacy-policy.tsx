@@ -1,16 +1,19 @@
+import { retentionDisclosure } from "@/lib/video-retention-disclosure";
+import { VideoRetentionEnglish } from "@/components/video-retention-english";
 import Link from "next/link";
 import { Article } from "@/components/legal-prose";
+import { LegalDisclosureText } from "@/components/legal-disclosure-text";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { JapaneseOfficialNote } from "@/components/japanese-official-note";
 
-const privacyUpdated = "2026年12月13日";
+const privacyUpdated = "2026年12月14日";
 
 export function PrivacyPolicy({ titleId }: { titleId?: string }) {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
         <h1 id={titleId} className="text-2xl font-bold">プライバシーポリシー</h1>
-        <JapaneseOfficialNote />
+        <JapaneseOfficialNote subject="privacy" />
         <p className="text-sm leading-7 text-slate-300">
           TrackTalk 運営（個人。以下「運営者」）は、本サービスで扱う個人情報を、個人情報の保護に関する法律その他の法令に従って取り扱います。
         </p>
@@ -49,7 +52,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           オンラインコーチングのうち、スタンダード（単発）とプレミアムは提供しています。チケットは販売を終了し、提供していません。継続プランは提供していません。海外コーチとのやりとり（翻訳と委託費の送金）は、始めています。なお、コーチによっては、受付を停止している場合があります。
         </p>
         <p>
-          オンラインコーチングの情報は、次のとおりに取り扱います。継続プランに関する部分は、提供を始めたときから適用します。
+          オンラインコーチングの情報は、次のとおりに取り扱います。継続プランの保持管理は既存の契約に適用します。
         </p>
         <p className="font-semibold text-white">保護者同意に関する情報の取り扱い</p>
         <ul className="list-disc space-y-2 pl-5">
@@ -68,16 +71,25 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           </li>
         </ul>
         <p>
-          支払いは Stripe で処理し、コーチへの報酬等の送金は、国内コーチには Stripe、海外コーチには Wise（後述の海外コーチの項のとおり）を使います。パーソナル指導（継続プラン）のやりとり（文章・動画・メニュー）は、契約が終わった時点（期間の満了または途中での終了）で、選手・コーチ（18歳未満の選手の場合は保護者を含みます）のいずれからも画面で見られなくなります。契約が終わるまでのあいだ、選手とコーチは文章とメニューをダウンロードできます。ただし、海外コーチについては、海外コーチ利用規約（Terms of Engagement for Overseas Coaches）の定め（アプリの外へのダウンロード・複写・保存の禁止）が優先し、アプリ外へのダウンロードや保存はできません。やりとりの動画のファイルは契約が終わってから30日で削除し、文章とメニューは指導の期間の終わりから1年で削除するまで保管します。継続プランの追加相談（スタンダードの追加質問とは別のものです）の動画のファイルは、契約と相談のどちらか遅い方が終わってから30日で削除します。
+          支払いは Stripe で処理し、コーチへの報酬等の送金は、国内コーチには Stripe、海外コーチには Wise（後述の海外コーチの項のとおり）を使います。
+          継続プランの新しいメッセージの送信は契約終了時に止まります。既存の契約・相談のうち、保存条件の変更時点で終了から30日以内のもの、または選手とコーチ双方が再同意したものは、契約終了後も選手・コーチが対象の文章とメニューを履歴で閲覧し、ダウンロードできます。ただし、海外コーチについては、海外コーチ利用規約（Terms of Engagement for Overseas Coaches）の定め（アプリの外へのダウンロード・複写・保存の禁止）が優先し、アプリ外へのダウンロードや保存はできません。継続プランの動画のファイルは契約終了から30日、継続プランの追加相談（スタンダードの追加質問とは別のものです）の動画のファイルは契約と相談の遅い方の終了から30日で削除します。
         </p>
-        <p>
-          スタンダードとその追加質問（販売を終了した旧商品の「追加相談」を含みます。以下この段落で同じです）の動画のファイル（依頼の動画、コーチが回答に付けた見本動画、相談の質問と回答の動画）は、そのやりとりが終わってから7日で削除します。スタンダードのやりとりが終わる時は、回答の返却と、返却への確認1回のやりとりが終わった時（確認を求めなかった場合は、確認を求められる返却から7日が過ぎた時）、または返却されずに申込みが終了した時です。追加質問のやりとりが終わる時は、回答、辞退、期限切れなどで相談が終了した時です。回答の文章は、動画のファイルを削除した後も見られます。ただし、追加質問の質問と回答の文章は、相談が終了してから1年で削除します。
-        </p>
+        <p>スタンダード・プレミアムの質問、回答、確認質問と補足の文章は、見返し・比較のために選手本人が退会するまで保持します。コーチが退会しても選手は対象の文章を閲覧できます。退会したコーチの名前は表示しません。</p>
+        <p>既存の継続プラン・追加相談（販売を終了した有料の追加質問を含みます）の文章・メニューは、双方が変更日から30日以内に再同意した場合に同じ期間保持します。双方の再同意が揃わない場合は、購入時の条件に従い、再同意期限の経過後に契約・相談の終了から1年を過ぎた分を削除します。期限は選手とコーチそれぞれに通知します。変更時点で契約終了から30日を超えた契約の文章・メニューは、双方の再同意が揃った時点で履歴に表示します。削除済みの文章は復元できません。</p>
+        <details lang="en" className="space-y-2">
+          <summary>English translation of text retention</summary>
+          <p>We keep Standard and Premium questions, answers, clarification questions and follow-up answers so athletes can revisit and compare them until they close their accounts. If a coach closes their account, eligible text remains available to the athlete and the coach’s name is hidden.</p>
+          <p>For past ongoing plans and paid consultations, including discontinued paid follow-up questions, both the athlete and coach must accept the updated terms within 30 days of the change to keep eligible text and training menus until the athlete closes their account. We notify both participants of the deadline. Without both consents, the original one-year deletion schedule applies after the consent window ends. Previously deleted material cannot be recovered.</p>
+          <p>After a contract ends, sending messages stops. The athlete and coach can view and download eligible text and training menus if the contract ended no more than 30 days before the change or both participants have consented. Overseas coaches must follow their engagement terms on downloading and saving athlete data.</p>
+        </details>
         <p>
           コーチのページに表示する見本動画（コーチ本人が掲載のためにアップロードし、コーチの申請と運営者の承認を経たもの）は、上の7日での削除の対象ではありません。コーチのページに掲載している間（掲載のための申請が承認待ち・切り替え待ちの間を含みます）は保管し、表示のために配信します。同じ動画を回答に付けた見本動画にも使っている場合は、掲載している間は、そのファイルを7日で削除しません。掲載をやめた動画は、従来の動画のファイルの扱いに戻り、どこにも使われていないファイルは削除します。コーチが退会した場合は削除します。ただし、回答に付けた見本動画として使われている動画は、その回答の動画の扱いに従います。
         </p>
+        <p>契約が終わるまでのあいだ、選手とコーチは文章とメニューをダウンロードできます。ただし、海外コーチについては、海外コーチ利用規約（Terms of Engagement for Overseas Coaches）の定め（アプリの外へのダウンロード・複写・保存の禁止）が優先し、アプリ外へのダウンロードや保存はできません。</p>
+        {retentionDisclosure.privacy.ja.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        <VideoRetentionEnglish document="privacy" />
         <p>
-          対応が終わっていない通報や紛争があるやりとりは、運営の対応が終わるまで閲覧の停止と削除をせずに保管します。保管中のやりとりについての本人からの開示の請求は、第11条の手続きで受け付けます。
+          対応が終わっていない通報や紛争があるやりとりは、運営の対応が終わるまで閲覧の停止と削除をせずに保管します。保管中の文章についての開示・削除の請求は、第11条の「お問い合わせ」で受け付けます。
         </p>
         <p className="font-semibold text-white">海外コーチとのやりとりの翻訳と委託費の送金</p>
         <ul className="list-disc space-y-2 pl-5">
@@ -124,6 +136,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           <li>ケガの復帰の目安と、ケガの予防に役立つ傾向の集計。閉鎖中は表示しません</li>
           <li>通報、問い合わせ、商品のリクエスト、権利侵害の申立てへの対応</li>
           <li>コーチの登録の確認と、コーチへの連絡</li>
+          <li>指導の回答や質問、補足、メニューを後から見返し、比較できるように保持すること</li>
           <li>海外コーチへの提供記録の作成・保持、開示請求と紛争への対応、特定商取引法の表記の表示（本人が公開を確認した場合）</li>
           <li>海外コーチとのやりとりの翻訳と、個人を特定できない形にした対訳と用語による、翻訳の用語集と指示文の改善（第3条）</li>
           <li>不正利用の防止、利用規約に基づく非表示やアカウント停止</li>
@@ -149,8 +162,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         <p>運営者は、利用目的の達成に必要な範囲で、次の事業者に個人情報の取り扱いを委託します。括弧内は、事業者の所在国と、情報を保存・処理する国です。配信網（CDN）を使う事業者は、利用者に近い国のサーバーからも配信するため、処理する国を特定できません。</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>Supabase（米国。データの保存は日本）: ログイン認証と、投稿などを保存するデータベース。契約の相手方は米国の法人で、サポートや保守のために日本国外からアクセスされることがあります</li>
-          <li>Cloudinary（米国。保存は米国、配信は配信網）: 利用者がアップロードした画像と動画の保管、配信</li>
-          <li>Perception Point（米国）: アップロードされた動画のウイルス検査（Cloudinary のアドオン）。検査のために動画が Perception Point へ送られ、米国で処理されることがあります</li>
+          <li><LegalDisclosureText>Cloudinary（米国。保存は米国、配信は配信網）: 利用者がアップロードした画像と動画の保管、配信</LegalDisclosureText></li>
           <li>Netlify（米国。配信網）: 画面のホスティング</li>
           <li>Google（米国。API は日本で処理、ログインは米国ほか）: API のホスティング（Google Cloud。サポートや保守のために日本国外からアクセスされることがあります）、Google アカウントによるログイン</li>
           <li>Umami（米国。米国）: 画面を開いた人数と回数、機能の利用回数の計測。計測データは米国（オレゴン州）に保存され、6か月間保持されます</li>
@@ -177,15 +189,16 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           <li>Cloudflare Turnstile（Cloudflare, Inc.、米国）：有効にした場合に、登録・ログイン・パスワードの再設定と変更での自動操作の確認のため、IPアドレス、端末とブラウザの情報等が送信されます。利用目的は、自動操作（ボット）の確認です。Cloudflare は、送信された情報を、自動操作の検知能力の改善のためにも利用します。この利用は Cloudflare 自身のプライバシーポリシーにもとづきます。</li>
         </ul>
         <p>
-          委託先には、このポリシーの利用目的の範囲を超えて使わせません。ホスティング事業者が、接続の維持のために技術上のログを各自の基準で保持することがあります。
+          <LegalDisclosureText>ホスティング事業者が、接続の維持のために技術上のログを各自の基準で保持することがあります。</LegalDisclosureText>
         </p>
         <p>
-          運営者は、個人情報保護法第28条にもとづき、外国にある第三者へ個人情報を提供することについて、次の情報を示したうえで本人の同意を得ます。新しく登録する人は登録の画面で、すでに登録している人は次にログインしたときに表示する画面で同意します。同意した日時は記録します。同意しない場合は本サービスを使い続けられないため、退会の手続きからアカウントとデータを削除できます。
+          <LegalDisclosureText>運営者は、個人情報保護法第28条にもとづき、外国にある第三者へ個人情報を提供することについて、次の情報を示したうえで本人の同意を得ます。新しく登録する人は登録の画面で、すでに登録している人は次にログインしたときに表示する画面で同意します。同意した日時は記録します。同意しない場合も、退会の手続きからアカウントとデータを削除できます。</LegalDisclosureText>
         </p>
         <p>
           国外にある第三者への個人情報の提供に同意しない場合で、対応中のスタンダードの依頼や進行中の指導契約など、第10条に定める事情により退会手続きを完了できないときは、<Link href="/contact" className="text-blue-300 underline">運営のメール窓口</Link>、またはログイン後のマイページ「お問い合わせ」からご連絡ください。運営者が個別に対応します。
         </p>
         <OverseasConsentNotice />
+        <p><LegalDisclosureText>改定後の内容に同意しない場合、新規購入はできません。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。</LegalDisclosureText></p>
       </Article>
 
       <Article n={8} title="第三者への提供">
@@ -217,7 +230,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           通知は、退会しなくても、読んだものは届いてから90日、読んでいないものは180日で削除します。
         </p>
         <p>
-          進行中の指導の契約、未使用・確保中のチケット、返金、まだ支払っていないコーチの報酬など、利用規約第15条に定める対応が終わるまでは、退会の手続きはできません。対応が終わったあとに退会すると、あなたの指導の契約とやりとり（文章と動画）も削除します。ただし、18歳未満の利用者の保護者の同意の記録、購入の都度の申告の記録、および取引に関する記録は、第3条のとおり、退会後も利用者が23歳になる月の末日まで保管します。生まれた年だけの場合は23歳になる年の12月末日まで保管し、退会済みで生年月・生まれた年のいずれも確認できない記録は最後の取引（取引がない場合は最後の宣言）から5年間の例外として保管します。やりとりの文章とメニューは、退会しなくても指導の期間の終わりから1年で削除します。動画のファイルは、第3条のとおり、スタンダードとその追加質問はやりとりが終わってから7日、継続プランは契約が終わってから30日で削除します。対応が終わっていない通報や紛争のあるやりとりは、運営の対応が終わるまで保管します。
+          進行中の指導の契約、未使用・確保中のチケット、返金、まだ支払っていないコーチの報酬など、利用規約第15条に定める対応が終わるまでは、退会の手続きはできません。選手本人が退会すると、指導の文章・メニューは双方の画面で見返せなくなります。ダウンロードしていない回答文は失われます。コーチが退会した場合、選手側には対象の回答文が残り、コーチ名は表示されなくなります。ただし、18歳未満の利用者の保護者の同意の記録、購入の都度の申告の記録、および取引に関する記録は、第3条のとおり、退会後も利用者が23歳になる月の末日まで保管します。生まれた年だけの場合は23歳になる年の12月末日まで保管し、退会済みで生年月・生まれた年のいずれも確認できない記録は最後の取引（取引がない場合は最後の宣言）から5年間の例外として保管します。取引・同意の記録および対応に必要な通報の記録は、下記の条件に従い退会後も保持します。動画、文章、メニューの保持と削除は第3条に従います。対応が終わっていない通報や紛争のあるやりとりは、運営の対応が終わるまで保管します。
         </p>
         <p>
           ケガのグループを抜けたときは、そのグループの回答と段階の記録を削除します。端末の通知をオフにしたときは、その端末の通知の宛先を削除します。グループで書いた投稿は残り、投稿ごとに削除できます。
@@ -231,6 +244,11 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         <p>海外コーチへの提供の記録は、第8条のとおり最後の提供から3年間（提供が行われなかった同意の記録は同意から3年）、退会後も保持します。コーチの本名・住所・電話番号は、第3条のとおり最後の取引とコーチをやめた時・退会の遅いほうから5年間、退会後も保管し、提供記録の保存期間が終わるまでは保持する場合があります。その後に削除します。取引条件の明示（継続プランの契約ごとに示した取引条件の記録）と精算記録は、取引に関する記録として退会後も保管し、作成した年の翌年3月16日から数えて7年と、契約が終わった日から数えて7年のうち、遅い方を過ぎたら削除します。</p>
         <p>児童安全（未成年への虐待・ネグレクト・性的被害の疑い）に関する通報・通告の記録は、関係機関の対応への協力と、通報・通告を行ったことの証明のために保持します。この記録へのアクセスは運営者に限ります。保持はその目的の範囲で必要な期間とし、目的が消滅したものは削除します。保持の要否は定期的に見直します。</p>
       </Article>
+
+      <details lang="en" className="space-y-2">
+        <summary>English translation of account closure and text requests</summary>
+        <p>When an athlete closes their account, their coaching text and training menus are no longer available to either participant. Any answers the athlete has not downloaded will be lost. When a coach closes their account, eligible answers remain available to the athlete and the coach’s name is hidden. Transaction and consent records, and reports needed for ongoing cases, follow their applicable retention rules. To ask for access to or deletion of stored coaching text, contact support.</p>
+      </details>
 
       <Article n={11} title="開示、訂正、削除などの請求">
         <p>

@@ -15,9 +15,9 @@ import (
 // 区別・版・言語・（購入時は）注文IDを記録する。
 // 文面を変えたら版を上げ、Web 側の usLegalVersions も合わせる。
 const (
-	usTermsVersion   = "us-terms-2026-12-13"
-	usPrivacyVersion = "us-privacy-2026-12-13"
-	usCHDPPVersion   = "chdpp-2026-12-13"
+	usTermsVersion   = "us-terms-2026-12-14"
+	usPrivacyVersion = "us-privacy-2026-12-14"
+	usCHDPPVersion   = "chdpp-2026-12-13b"
 )
 
 // usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・

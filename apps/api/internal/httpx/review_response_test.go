@@ -42,6 +42,7 @@ func demoRequester(t *testing.T, h http.Handler, _ string) (uuid.UUID, string) {
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
 		t.Fatalf("me %d", rec.Code)
 	}
+	acceptPurchaseConsents(t, h, tu)
 	// 撤去したデモ参加フラグの代わりに、テストだけのゲートで申込みを開ける（本体 #1546）。
 	httpx.OpenCoachingForTest(id)
 	if rec := doJSON(t, h, http.MethodPut, "/v1/me/birth-month", tu, map[string]any{"birth_month": "1995-04"}); rec.Code != http.StatusOK {

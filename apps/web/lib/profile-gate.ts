@@ -22,12 +22,15 @@ export function birthYearMissing(profile: Partial<Pick<Profile, "birth_year_know
   return profile?.birth_year_known === false;
 }
 
+// 米国向けの文書は、同意する前に内容を開ける。
+const usLegalPaths = ["/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy"];
+
 // 種目・生まれた年を決める前でも開ける画面。ここ以外は、決める画面に送り返す。
 // 年を登録したくない人が退会できるよう、退会の画面と退会後の画面も開ける（本体 #1045）。
-const openPrefixes = ["/me/profile", "/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/goodbye"];
+const openPrefixes = ["/me/profile", "/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/me/video-retention", "/goodbye", ...usLegalPaths];
 
 // 海外の事業者に預けることへ同意する前でも開ける画面。同意しない人が退会できるよう、退会の画面も開ける。
-const consentOpenPrefixes = ["/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/goodbye"];
+const consentOpenPrefixes = ["/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/me/video-retention", "/goodbye", ...usLegalPaths];
 
 function under(pathname: string, prefixes: string[]) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -44,11 +47,18 @@ export function mustConsentOverseas(pathname: string, profile: Pick<Profile, "ov
   return !under(pathname, consentOpenPrefixes);
 }
 
+const existingCoachingPrefixes = ["/me/coaching/contract-text-history", "/me/coaching/personal", "/me/coaching/requests", "/coaching/personal", "/coaching/requests", "/coach/requests"];
+
+export function mustConsentDocuments(pathname: string, profile: Pick<Profile, "documents_consent"> | null) {
+  return profile?.documents_consent === false && !under(pathname, consentOpenPrefixes) && !under(pathname, existingCoachingPrefixes);
+}
+
 // いまの画面を、同意か種目を決める画面へ移す前提の状態なら true。
 // 移すまでのあいだ起動画面を閉じずに残し、ホームなどが一瞬見えないようにする。
 export function profileGateRedirecting(
   pathname: string,
-  profile: (GateProfile & Pick<Profile, "overseas_consent">) | null,
+  profile: (GateProfile & Pick<Profile, "overseas_consent" | "documents_consent">) | null,
 ) {
-  return mustConsentOverseas(pathname, profile) || mustCompleteProfile(pathname, profile);
+  return mustConsentOverseas(pathname, profile) || mustConsentDocuments(pathname, profile) ||
+    (profile?.documents_consent !== false && mustCompleteProfile(pathname, profile));
 }

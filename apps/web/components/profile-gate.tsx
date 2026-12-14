@@ -5,8 +5,8 @@ import { useEffect, useRef } from "react";
 import { apiFetch } from "@/lib/api";
 import { currentDocumentConsent, currentUsDocumentConsent, signupDocumentConsentVersions, signupUsDocumentConsentVersions, takeDocumentConsent, takeUsDocumentConsent, type DocumentConsentVersions, type UsDocumentConsentVersions } from "@/lib/document-consent";
 import { detectBrowserLocale } from "@/lib/i18n";
-import { overseasConsentVersion, signupConsentVersion, takeOverseasConsent } from "@/lib/overseas-consent";
-import { mustCompleteProfile, mustConsentOverseas } from "@/lib/profile-gate";
+import { signupConsentVersion, takeOverseasConsent } from "@/lib/overseas-consent";
+import { mustCompleteProfile, mustConsentDocuments, mustConsentOverseas } from "@/lib/profile-gate";
 import { clearGoogleJapanRegistration, googleJapanRegistrationPending } from "@/lib/registration-residence";
 import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
 import { useAuth } from "./auth-provider";
@@ -28,7 +28,7 @@ export function ProfileGate() {
   const attempts = useRef(0);
   const recording = useRef(false);
   const consentMissing = !loading && !!profile && (!profile.overseas_consent || !profile.documents_consent);
-  const needsConsent = mustConsentOverseas(pathname, profile ? { overseas_consent: !consentMissing } : null);
+  const needsConsent = !loading && (mustConsentOverseas(pathname, profile) || mustConsentDocuments(pathname, profile));
   const blocked = !loading && !consentMissing && mustCompleteProfile(pathname, profile);
 
   const provider = session?.user?.app_metadata?.provider;
@@ -61,7 +61,7 @@ export function ProfileGate() {
         // 登録画面で同意して登録した人は、もう一度聞かずに記録する。
         // 確認メールを別のタブで開いた人は、アカウントに残した版で記録する(いまの版と違えば API が断り、同意の画面へ)。
         const fromTab = takeOverseasConsent();
-        const version = signupConsentVersion(session?.user?.user_metadata) ?? (fromTab ? overseasConsentVersion : null);
+        const version = signupConsentVersion(session?.user?.user_metadata) ?? fromTab;
         const tabDocuments = takeDocumentConsent();
         const documents = signupDocumentConsentVersions(session?.user?.user_metadata) ?? tabDocuments;
         const usDocuments = signupUsDocumentConsentVersions(session?.user?.user_metadata) ?? takeUsDocumentConsent();
