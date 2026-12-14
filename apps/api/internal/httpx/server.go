@@ -62,6 +62,9 @@ type Server struct {
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
 	// Stripe Tax アダプタの接続は A08 の範囲。
 	salesTaxRateProvider salestax.RateProvider
+	// ttmRateProvider は取引記録（A10）の円換算に使う認識日 TTM の供給口。
+	// 未接続（nil）の間、円換算を要する台帳イベントは記録せず照合で検出する。
+	ttmRateProvider TTMRateProvider
 }
 
 func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
@@ -71,8 +74,16 @@ func New(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier) http.Handler {
 // NewWithSalesTaxRateProvider connects the existing checkout rate boundary.
 // The default remains fail-closed until the approved Stripe Tax rules are available.
 func NewWithSalesTaxRateProvider(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, provider salestax.RateProvider) http.Handler {
+	return NewWithProviders(cfg, pool, v, provider, nil)
+}
+
+// NewWithProviders connects the sales-tax rate boundary and the TTM rate
+// boundary for order records (A10). Either may be nil (fail-closed /
+// events deferred to reconciliation detection).
+func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, provider salestax.RateProvider, ttm TTMRateProvider) http.Handler {
 	s := &Server{
 		salesTaxRateProvider: provider,
+		ttmRateProvider:      ttm,
 		cfg:                  cfg,
 		pool:                 pool,
 		q:                    db.New(pool),
