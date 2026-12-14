@@ -41,14 +41,15 @@ RETURNING *;
 -- name: RecordOrderRecordEvent :one
 INSERT INTO order_record_events (
     order_id, kind, unit_index, occurred_at, currency, amount_minor,
-    ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy)
+    ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy,
+    ttm_published_on)
 VALUES (
     sqlc.arg(order_id)::text, sqlc.arg(kind)::text,
     sqlc.narg(unit_index)::integer, sqlc.arg(occurred_at)::timestamptz,
     sqlc.arg(currency)::text, sqlc.arg(amount_minor)::bigint,
     sqlc.arg(ttm_rate_micros)::bigint, sqlc.arg(rate_source)::text,
     sqlc.arg(jpy_amount)::bigint, sqlc.narg(stripe_object_id)::text,
-    sqlc.narg(received_jpy)::bigint)
+    sqlc.narg(received_jpy)::bigint, sqlc.narg(ttm_published_on)::date)
 RETURNING *;
 
 -- name: ListOrderRecordEvents :many

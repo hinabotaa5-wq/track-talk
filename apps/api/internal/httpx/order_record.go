@@ -19,15 +19,16 @@ import (
 // A10: 取引記録（CM-09）の捕捉配線。USD 注文の支払い成立時に order_records
 // と単位配分を確定し、決済・提供・失効などのイベントを追記台帳へ記録する。
 // 円換算は認識日の TTM のみを使い、月次価格レートは会計に使わない
-// （orderrecord が強制する）。TTM 供給口が未接続の間は、捕捉と単位配分は
-// 行い、円換算を要するイベントは記録せず、payment-counts の孤児検出
-// （order_record_without_payment_event 等）で漏れとして可視化する。
-// 推測レートで埋めることはしない。
+// （orderrecord が強制する）。TTM は運営者が手動取込した三菱UFJ公表の
+// 仲値（internal/ttm、Issue #1754）から供給し、適用公表日も記録する。
+// 適用できる TTM が無い間は捕捉と単位配分は行い、円換算を要する
+// イベントは記録せず、payment-counts の孤児検出と管理画面の
+// missing_events で漏れとして可視化する。推測レートで埋めることはしない。
 
-// TTMRateProvider は認識日の TTM（1通貨単位あたりマイクロ円）を返す口。
-// 実供給（MUFG TTM 等）の接続は別途行い、未接続時は nil のままにする。
+// TTMRateProvider は認識日の TTM（1通貨単位あたりマイクロ円）と
+// 適用した公表日を返す口。既定は保存済み TTM の DB 供給（ttm_admin.go）。
 type TTMRateProvider interface {
-	RateMicros(ctx context.Context, currency string, at time.Time) (int64, error)
+	RateMicros(ctx context.Context, currency string, at time.Time) (rateMicros int64, publishedOn time.Time, err error)
 }
 
 // captureUSDOrderRecord は支払い成立した USD 注文の取引記録を作る。
@@ -91,17 +92,20 @@ func (s *Server) captureUSDOrderRecord(ctx context.Context, q *db.Queries, order
 // せず false を返し、漏れは照合（counts）で検出する。
 func (s *Server) recordOrderRecordEventQ(ctx context.Context, q *db.Queries, orderID, kind string, unitIndex int, at time.Time, currency string, amountMinor int64, stripeObjectID string) (bool, error) {
 	rate := orderrecord.RateScale
+	var publishedOn *time.Time
 	if currency != "JPY" {
 		if s.ttmRateProvider == nil {
 			slog.Warn("order record event skipped: ttm provider not connected", "order", orderID, "kind", kind)
 			return false, nil
 		}
 		var err error
-		rate, err = s.ttmRateProvider.RateMicros(ctx, currency, at)
+		var published time.Time
+		rate, published, err = s.ttmRateProvider.RateMicros(ctx, currency, at)
 		if err != nil {
 			slog.Warn("order record event skipped: ttm unavailable", "order", orderID, "kind", kind, "err", err)
 			return false, nil
 		}
+		publishedOn = &published
 	}
 	event, err := orderrecord.NewEvent(orderID, kind, unitIndex, at, currency, amountMinor, rate, stripeObjectID)
 	if err != nil {
@@ -111,7 +115,7 @@ func (s *Server) recordOrderRecordEventQ(ctx context.Context, q *db.Queries, ord
 		OrderID: event.OrderID, Kind: event.Kind, OccurredAt: event.OccurredAt,
 		Currency: event.Currency, AmountMinor: event.AmountMinor,
 		TtmRateMicros: event.TTMRateMicros, RateSource: event.RateSource,
-		JpyAmount: event.JPYAmount,
+		JpyAmount: event.JPYAmount, TtmPublishedOn: publishedOn,
 	}
 	if unitIndex >= 0 {
 		idx := int32(unitIndex)
