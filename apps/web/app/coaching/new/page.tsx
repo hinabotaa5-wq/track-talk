@@ -666,7 +666,7 @@ function StandardRequestPage() {
           {/* 選手情報（任意・本体 #1013 補足）。コーチが回答の型に沿って答えやすくするため。 */}
           <fieldset className="space-y-3 text-sm">
             <legend className="font-semibold">{L("選手情報（任意）")}</legend>
-                        {reviewAthleteInfoKeys.map((key) => (
+            {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
                 <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
                 {/* 「意識していること」（本体 #1093）だけ、何を書く欄かの補助文を添える。 */}
