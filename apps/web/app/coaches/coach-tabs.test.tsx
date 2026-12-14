@@ -223,15 +223,15 @@ it("狭い画面でも切り替えと円ボタン2つは同じ行に収まる", 
   expect(row?.contains(coachButton()!)).toBe(true);
 });
 
-// 運営者決定（2026-11-14／2026-11-17）：ログイン状態・応募有無によらず常時出す。入口はアイコンだけの円ボタン2つ。
-it("円ボタンは左が選手（/player）・右がコーチ（/coach）で、文字ラベルは無い", async () => {
+// 運営者決定（2026-11-14／2026-11-17）：ログイン状態・応募有無によらず常時出す。入口は円ボタン2つで、アイコンの下に文字ラベルを出す。
+it("円ボタンは左が選手（/player）・右がコーチ（/coach）で、文字ラベルを出す", async () => {
   await render();
   expect(playerButton()?.getAttribute("href")).toBe("/player");
   expect(playerButton()?.getAttribute("aria-label")).toBe("選手");
   expect(coachButton()?.getAttribute("href")).toBe("/coach");
   expect(coachButton()?.getAttribute("aria-label")).toBe("コーチ");
-  expect(playerButton()?.textContent).toBe("");
-  expect(coachButton()?.textContent).toBe("");
+  expect(playerButton()?.textContent).toBe("選手");
+  expect(coachButton()?.textContent).toBe("コーチ");
   const row = container.querySelector('[role="group"]')?.closest("div.flex");
   const links = [...(row?.querySelectorAll("a") ?? [])] as HTMLAnchorElement[];
   expect(links.indexOf(playerButton() as HTMLAnchorElement)).toBeLessThan(links.indexOf(coachButton() as HTMLAnchorElement));
@@ -308,7 +308,8 @@ const withCounts = (player: number, coach: number) => {
   });
 };
 const anchorByHref = (href: string) => container.querySelector(`a[href="${href}"]`) as HTMLAnchorElement | null;
-const badgeOf = (href: string) => anchorByHref(href)?.querySelector("span") ?? null;
+// バッジは aria-hidden の span。文字ラベル（選手／コーチ）の span と区別する。
+const badgeOf = (href: string) => anchorByHref(href)?.querySelector("span[aria-hidden]") ?? null;
 
 it("件数があるときだけ、円ボタンに赤バッジと件数つきの aria-label を出す", async () => {
   withCounts(2, 3);
@@ -337,9 +338,9 @@ it("片方だけ件数があるときは、その円ボタンだけにバッジ�
 it("件数が両方 0 のときはバッジを出さず、aria-label は従来どおり", async () => {
   withCounts(0, 0);
   await render();
-  expect(container.querySelectorAll('a[href="/player"] span, a[href="/coach"] span')).toHaveLength(0);
-  expect(playerButton()?.textContent).toBe("");
-  expect(coachButton()?.textContent).toBe("");
+  expect(container.querySelectorAll('a[href="/player"] span[aria-hidden], a[href="/coach"] span[aria-hidden]')).toHaveLength(0);
+  expect(playerButton()?.textContent).toBe("選手");
+  expect(coachButton()?.textContent).toBe("コーチ");
   expect(anchorByHref("/player")?.getAttribute("aria-label")).toBe("選手");
   expect(anchorByHref("/coach")?.getAttribute("aria-label")).toBe("コーチ");
 });
@@ -349,7 +350,7 @@ it("未ログインでは集計 API を呼ばず、バッジなしで円ボタ�
   withCounts(2, 3);
   await render();
   expect(fetchCount("/v1/me/coaching/action-counts")).toBe(0);
-  expect(container.querySelectorAll('a[href="/player"] span, a[href="/coach"] span')).toHaveLength(0);
+  expect(container.querySelectorAll('a[href="/player"] span[aria-hidden], a[href="/coach"] span[aria-hidden]')).toHaveLength(0);
   expect(playerButton()?.getAttribute("href")).toBe("/player");
   expect(coachButton()?.getAttribute("href")).toBe("/coach");
 });
@@ -363,7 +364,7 @@ it("集計 API が失敗したら、バッジもエラー表示も出さず、�
   await render();
   expect(fetchCount("/v1/me/coaching/action-counts")).toBe(1);
   expect(container.querySelector('[role="alert"]')).toBeNull();
-  expect(container.querySelectorAll('a[href="/player"] span, a[href="/coach"] span')).toHaveLength(0);
+  expect(container.querySelectorAll('a[href="/player"] span[aria-hidden], a[href="/coach"] span[aria-hidden]')).toHaveLength(0);
   expect(playerButton()?.getAttribute("href")).toBe("/player");
   expect(coachButton()?.getAttribute("href")).toBe("/coach");
 });

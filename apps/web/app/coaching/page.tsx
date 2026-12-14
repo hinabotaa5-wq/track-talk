@@ -18,11 +18,11 @@ const CoachingBody = dynamic(() => import("./featured-body"), {
 const coachingDescription = "トラックトーク（TrackTalk）の陸上フォーム診断。走りの動画を1本送ると、コーチが動画添削で良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。"; // i18n-data
 
 export const metadata: Metadata = {
-  title: "動画で陸上フォーム診断", // i18n-data
+  title: "動画で陸上フォーム診断",
   description: coachingDescription,
   alternates: { canonical: "/coaching" },
   openGraph: {
-    title: "動画で陸上フォーム診断｜TrackTalk", // i18n-data
+    title: "動画で陸上フォーム診断｜TrackTalk",
     description: coachingDescription,
   },
 };

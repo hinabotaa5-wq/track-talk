@@ -4,6 +4,18 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // UI細部統一（タイトル・ラベル・削除画面の過去データ表記）。
+  "{v0}（{v1}）。変更はお問い合わせからお願いします。": "{v0} ({v1}). To change it, please contact us.",
+  "動画で陸上フォーム診断": "Track form review by video",
+  "TrackTalk（トラックトーク）": "TrackTalk",
+  "取引デジタルプラットフォーム消費者保護法に基づく措置について": "Measures under the Act on Protection of Consumers Who Use Digital Platforms for Transactions",
+  "登録区分": "Registration type",
+  "二段階認証は設定済みです": "Two-factor authentication is on",
+  "通知設定を開く": "Open notification settings",
+  "過去の投稿、コメント、レビュー、いいね、保存と、通知": "Your past posts, comments, reviews, likes and saves, and your notifications",
+  "過去のケガのグループへの参加、回答、段階の記録と一言": "Your past injury group memberships, answers, stage records, and notes",
+  "過去の練習への参加と評価。あなたが作った練習の投稿も削除されます": "Your past practice participation and ratings. Practice posts you created are also deleted",
+  "他の人の過去の投稿は残ります。あなたの過去の投稿についたコメントも、投稿といっしょに削除されます。進行中の指導の契約や未解決の対応がある場合は、先に対応を終える必要があり、終わっていないときは退会できません。対応が終わったあとに退会すると、選手として受けた指導の文章は見返せなくなります。": "Other people's past posts remain. Comments on your past posts are deleted along with the posts. You can close your account after any active coaching contracts and unresolved cases are settled. Once you close your account, you can no longer view coaching text you received as an athlete.",
   "注文記録が見つかりません": "Order record not found.",
   "販売は停止していません": "Sales are not stopped.",
   "停止理由を入力してください": "Enter the stop reason.",
@@ -1000,7 +1012,7 @@ export const en: Readonly<Record<string, string>> = {
   "二段階認証を解除しました。": "Two-factor authentication is turned off.",
   "ログインのときに、パスワードに加えて認証アプリ(Google Authenticator・Microsoft Authenticator など)の6桁のコードを入れます。パスワードが漏れても、他人にログインされにくくなります。": "When logging in, enter a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator, etc.) in addition to your password. Even if your password leaks, it's harder for others to log in.",
   "管理の画面と操作は、二段階認証を設定してから使えます。": "Admin screens and actions are available after setting up two-factor authentication.",
-  "設定済み": "Set up",
+  "設定済み": "Already set up",
   "認証アプリ": "Authenticator app",
   "まだ設定していません。": "Not set up yet.",
   "設定を始める": "Start setup",
@@ -2098,7 +2110,7 @@ export const en: Readonly<Record<string, string>> = {
   "このまとめは、もとになった感覚を保存する前に作成されたものです。": "This summary was created before source notes were saved.",
   "AI がまとめた目安です。": "A guide summarized by AI.",
   "まとめを読み込めませんでした": "Couldn't load the summary",
-  "に同意する": "",
+  "に同意する": " — I agree to these",
   "TrackTalkを起動しています": "Starting TrackTalk",
   "このままお待ちください": "Please wait",
   "答え（500文字まで）": "Answer (up to 500 characters)",

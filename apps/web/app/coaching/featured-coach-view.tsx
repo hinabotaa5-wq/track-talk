@@ -341,6 +341,29 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
 // 下段の記録・成績・ひとことは中央の塊に寄せる（本体 #1248）。SNS 行と写真列は左詰め（本体 #1413）。成績は縦線を揃えるため行は左揃えのまま、ブロックごと中央へ置く。
 // 名前行は詳細と同じく国旗＋名前だけ（「コーチについて」は付けない、名前が無いときは「名前なし」、2026-12-05 運営者決定）。
 // ページの h1 は見出し文。コーチの名前行は h2 のまま section のラベルにする。
+// 実績の行頭・行末の絵文字（メダルなど）だけが折り返して単独行にならないよう、隣の語と一緒に改行しない塊にする。
+function AchievementLine({ line }: { line: string }) {
+  const head = line.match(/^(\p{Extended_Pictographic}\uFE0F?\s*\S+)(\s+.*)?$/u);
+  if (head) {
+    return (
+      <>
+        <span className="whitespace-nowrap">{head[1]}</span>
+        {head[2] ?? ""}
+      </>
+    );
+  }
+  const tail = line.match(/^(.*\s)(\S+\s*\p{Extended_Pictographic}\uFE0F?)$/u);
+  if (tail) {
+    return (
+      <>
+        {tail[1]}
+        <span className="whitespace-nowrap">{tail[2]}</span>
+      </>
+    );
+  }
+  return <>{line}</>;
+}
+
 function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
   const name = coachDisplayText(coach.name, coach.name_en);
   const kana = coachKanaReading(coach.name);
@@ -374,7 +397,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
       ) : null}
       {achievements.length ? (
         <ul className="mx-auto w-fit max-w-full space-y-1.5" aria-label={L("成績や指導経験")}>
-          {achievements.map((line, index) => <li key={index} className="border-l-2 border-blue-400/60 pl-2 break-words text-slate-100">{line}</li>)}
+          {achievements.map((line, index) => <li key={index} className="border-l-2 border-blue-400/60 pl-2 break-words text-slate-100"><AchievementLine line={line} /></li>)}
         </ul>
       ) : null}
       {/* SNS 行は左詰め（本体 #1413）。先頭に運営が設定した証拠リンク（「公式記録」ピル）を出す。
