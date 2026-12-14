@@ -234,6 +234,10 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		if len(nominees) != 1 {
 			return &ticketRuleError{"nomination_changed", "このコーチの受付状況が変わりました。別のコーチを選んでください"}
 		}
+		// 未確認コーチは米国向け販売不可（US配線 A18、サーバ側担保）。
+		if err := requireCoachUSSellable(ctx, q, coachID); err != nil {
+			return err
+		}
 		consentFields := map[string]string{}
 		validateForeignCoachConsent(consentFields, nominees[0].CountryCode, req.foreignCoachConsentReq)
 		if len(consentFields) > 0 {
@@ -373,6 +377,9 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 		}
 		if !known || o.IsTest != isTest || o.UserID != owner || o.Product != plan {
 			return commerce.ErrConflict
+		}
+		if err := requireCoachUSSellable(ctx, q, o.CoachID); err != nil {
+			return err
 		}
 		if row.ClosedAt != nil || !time.Now().Before(row.ReservedUntil) || o.State != string(commerce.OrderUndeclared) || o.PaidAt != nil {
 			return errUSDCheckoutClosed
