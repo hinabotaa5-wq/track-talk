@@ -8,8 +8,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// A22: 未検査・感染の動画は配信されず、検査OK後にのみ署名URLが
-// 発行されること。既存動画（状態行なし）は配信可のまま。
+// A22/R1: スキャナ未接続の間は未検査（pending）でも JP 同水準で
+// 配信可とし、検査状態の記録と管理APIは残す。感染記録は残り、
+// 配信ゲートの判定自体は privacyops.TestVideoScanGate で確認する
+// （接続後は pending が fail-closed に戻る）。既存動画（状態行なし）
+// は配信可のまま。
 func TestVideoScanGateDelivery(t *testing.T) {
 	h := setup(t)
 	user := uuid.New()

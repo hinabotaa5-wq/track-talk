@@ -19,8 +19,11 @@
 //     ただし通知・対抗通知・反復侵害者対応の窓口自体は用意する。
 //   - 漏洩疑い時は新規販売停止を判断し、通知期限を管理する。
 //     判断が記録されるまでは新規販売を止める（fail-closed）。
-//   - 動画はアップロード直後から隔離し、ウイルス検査で問題なしと
-//     確認でき、署名付き配信の期限内である場合だけ配信する。
+//   - 動画の検査状態はアップロード時に記録する。スキャナ未接続
+//     （Perception Point 適用保留）の間は未検査でも JP 同水準で配信し、
+//     接続時に隔離（ウイルス検査で問題なしと確認できた場合だけ配信）
+//     を有効化する（R1、2026-12-14）。運用ゲートは
+//     DeliverableForScanState が正で、VideoDeliverable は接続後の仕様。
 //   - 個人情報そのものは本パッケージに持たず、識別子ハッシュと
 //     記録だけを持つ。永続化・通知送信は呼び出し側のアダプタが担う。
 package privacyops
@@ -362,8 +365,10 @@ const (
 	ScanInfected ScanStatus = "infected"
 )
 
-// VideoDeliverable は動画を配信してよいかです。
-// 隔離中（検査未完了・感染）は配信せず、署名付きURLの期限内だけ配信します。
+// VideoDeliverable はスキャナ接続後の隔離仕様です。隔離中
+// （検査未完了・感染）は配信せず、署名付きURLの期限内だけ配信します。
+// 未接続の間の運用ゲートは DeliverableForScanState（pending 配信可）で、
+// 署名URLは期限なしで確定済みのため本関数は配信経路では使っていません。
 func VideoDeliverable(scan ScanStatus, signedURLExpiresAt, now time.Time) bool {
 	return scan == ScanClean && !signedURLExpiresAt.IsZero() && now.Before(signedURLExpiresAt)
 }

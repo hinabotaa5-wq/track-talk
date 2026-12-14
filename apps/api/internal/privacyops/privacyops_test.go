@@ -177,12 +177,12 @@ func TestBreachInitialResponse(t *testing.T) {
 // 保持期間表（§9）と動画の隔離・署名配信。
 func TestRetentionAndVideoGate(t *testing.T) {
 	cases := map[RetentionCategory]time.Time{
-		RetentionVideo:         base.AddDate(0, 0, 7),
-		RetentionConsultation:  base.AddDate(0, 0, 30),
-		RetentionAgeResidence:  base.AddDate(6, 0, 0),
-		RetentionOrderTax:      base.AddDate(7, 0, 0),
-		RetentionSecurityLog:   base.AddDate(1, 0, 0),
-		RetentionFailedUpload:  base,
+		RetentionVideo:        base.AddDate(0, 0, 7),
+		RetentionConsultation: base.AddDate(0, 0, 30),
+		RetentionAgeResidence: base.AddDate(6, 0, 0),
+		RetentionOrderTax:     base.AddDate(7, 0, 0),
+		RetentionSecurityLog:  base.AddDate(1, 0, 0),
+		RetentionFailedUpload: base,
 	}
 	for category, want := range cases {
 		got, err := DeletionDue(category, base)
@@ -207,16 +207,26 @@ func TestRetentionAndVideoGate(t *testing.T) {
 
 func TestVideoScanGate(t *testing.T) {
 	// 既存動画（状態行なし）は一斉に配信不可にしない。
-	if !DeliverableForScanState("", false) {
+	if !DeliverableForScanState("", false, false) || !DeliverableForScanState("", false, true) {
 		t.Fatal("legacy video must stay deliverable")
 	}
-	if DeliverableForScanState(ScanPending, true) || DeliverableForScanState(ScanInfected, true) {
-		t.Fatal("pending/infected must not be deliverable")
+	// スキャナ未接続の間は pending も JP 同水準で配信可（R1）。
+	// 記録は残るため、接続時に隔離を有効化できる。
+	if !DeliverableForScanState(ScanPending, true, false) {
+		t.Fatal("pending must be deliverable while scanner is not configured")
 	}
-	if !DeliverableForScanState(ScanClean, true) {
+	// スキャナ接続後は pending は fail-closed に戻る。
+	if DeliverableForScanState(ScanPending, true, true) {
+		t.Fatal("pending must not be deliverable once scanner is configured")
+	}
+	if !DeliverableForScanState(ScanClean, true, false) || !DeliverableForScanState(ScanClean, true, true) {
 		t.Fatal("clean must be deliverable")
 	}
-	if DeliverableForScanState(ScanStatus("unknown"), true) {
+	// 感染・未知値は接続状態にかかわらず常に配信不可。
+	if DeliverableForScanState(ScanInfected, true, false) || DeliverableForScanState(ScanInfected, true, true) {
+		t.Fatal("infected must not be deliverable")
+	}
+	if DeliverableForScanState(ScanStatus("unknown"), true, false) || DeliverableForScanState(ScanStatus("unknown"), true, true) {
 		t.Fatal("unknown status must fail closed")
 	}
 	// スタブは本番で安全を返さない。
