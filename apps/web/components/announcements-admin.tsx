@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiErrorText, apiFetch } from "@/lib/api";
 import { mainTabs } from "@/components/bottom-nav";
 import { formatDateTime } from "@/lib/format";
+import { ScrollText, ShieldCheck } from "lucide-react";
 
 type Announcement = {
   id: string;
@@ -33,6 +34,13 @@ const bodyMax = 200;
 
 // 送信の確認を開いたときの中身。id は二度押しや再送で二重に送らないためのもの。
 type Pending = { id: string; title: string; body: string; url: string; recipients: Recipients };
+
+// タップしたときに開くページの選択肢。主要タブに、規約改定などのお知らせ用に規約・プライバシーを足す（#1866）。
+const destinations = [
+  ...mainTabs,
+  { href: "/terms", label: "規約", icon: ScrollText },
+  { href: "/privacy", label: "プライバシー", icon: ShieldCheck },
+] as const;
 
 // 管理者画面の「お知らせ」タブ。全員のベルと、通知をオンにした人の端末へ、運営からのお知らせを送る。
 // プッシュは届いたら取り消せないので、試し送信と、人数を見て「送信」と入力する確認を通す。
@@ -161,8 +169,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
         </label>
         <fieldset disabled={pending !== null} className="space-y-2">
           <legend className="text-sm text-slate-200">タップしたときに開くページ</legend>
-          <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="お知らせをタップしたときに開くページ">
-            {mainTabs.map(({ href, label, icon: Icon }) => (
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="お知らせをタップしたときに開くページ">
+            {destinations.map(({ href, label, icon: Icon }) => (
               <label key={href} className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border p-2 text-xs ${url === href ? "border-blue-400 bg-blue-500/20 text-blue-200" : "border-white/20 text-slate-200"}`}>
                 <input className="sr-only peer" type="radio" name="announcement-destination" value={href} checked={url === href} onChange={() => setURL(href)} />
                 <Icon className="size-5 peer-focus-visible:outline peer-focus-visible:outline-2" aria-hidden />
@@ -189,7 +197,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
             <div className="rounded-lg border border-white/20 bg-slate-900/80 p-3">
               <p className="text-sm font-semibold text-white">{pending.title}</p>
               <p className="whitespace-pre-wrap text-sm text-slate-200">{pending.body}</p>
-              <p className="mt-1 text-xs text-slate-400">タップで開く: {mainTabs.find((tab) => tab.href === pending.url)?.label ?? pending.url}</p>
+              <p className="mt-1 text-xs text-slate-400">タップで開く: {destinations.find((tab) => tab.href === pending.url)?.label ?? pending.url}</p>
             </div>
             <p className="text-sm text-slate-100">
               ベル: <strong>{pending.recipients.in_app}人</strong> ／ プッシュ: <strong>{pending.recipients.push}人</strong>
@@ -228,7 +236,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
                 <p className="text-sm font-semibold">{a.title}</p>
                 <p className="whitespace-pre-wrap text-sm text-slate-200">{a.body}</p>
                 <p className="text-xs text-slate-400">
-                  {formatDateTime(a.created_at)} ・ {a.sender_id ? <span className="font-mono break-all">{a.sender_id}</span> : "退会した管理者"} ・ 開く: {a.url}
+                  {formatDateTime(a.created_at)} ・ {a.sender_id ? <span className="font-mono break-all">{a.sender_id}</span> : "退会した管理者"} ・ 開く: {destinations.find((tab) => tab.href === a.url)?.label ?? a.url}
                 </p>
                 <p className="text-xs text-slate-300">
                   ベル {a.in_app_count}人 ／ プッシュ {a.finished_at ? `${a.push_recipients}人` : "送信中または中断"}

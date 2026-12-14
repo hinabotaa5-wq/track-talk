@@ -49,7 +49,8 @@ function hrefFor(item: AppNotification) {
       item.kind === "review_resubmitted" || item.kind === "review_nomination_ended") return "/coach";
   if (item.kind === "review_clarify" && item.review_request_id) return `/coach/requests/${item.review_request_id}`;
   if (item.review_request_id) return `/coaching/requests/${item.review_request_id}`;
-  return `/posts/${item.post_id}`;
+  // 行き先が何も無い旧データでも /posts/null にはしない（#1866）。
+  return item.post_id ? `/posts/${item.post_id}` : "/";
 }
 
 // 通知本文・表題に生の内部ID（UUID等）が混ざっても画面に出さない（本体 #1842）。
