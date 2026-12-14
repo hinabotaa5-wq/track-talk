@@ -17,8 +17,8 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
-	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/privacyops"
+	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/pwned"
 	"github.com/hinata/track-talk/apps/api/internal/salestax"
 	"github.com/hinata/track-talk/apps/api/internal/stripe"
@@ -64,7 +64,9 @@ type Server struct {
 	// Stripe Tax アダプタの接続は A08 の範囲。
 	salesTaxRateProvider salestax.RateProvider
 	// scanner は動画ウイルス検査アダプタ（A22）。nil の間は未設定
-	// スタブを使い、未検査動画を配信しない。実スキャナは B9。
+	// スタブを使い、未検査（pending）動画も JP 同水準で配信する
+	// （R1）。アダプタ接続で pending の隔離が有効化される。
+	// 実スキャナは B9（接続前に開示更新と同意取得が必要）。
 	scanner privacyops.VideoScanner
 	// rewardRemitter は合意通貨報酬の送金アダプタ境界 (US配線 A13)。
 	// nil の間は送金を拒否し、実送金は起きない。実アダプタの接続は

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/privacyops"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -69,10 +70,12 @@ func (s *Server) videoUploadStatus(w http.ResponseWriter, r *http.Request) {
 		writeVideoReadyError(w, err)
 		return
 	}
-	// 検査状態がある動画（米国申告者の新規動画）は、検査OKまで
+	// 検査状態がある動画（米国申告者の新規動画）は、配信ゲートと
+	// 同じ判定で使える状態にする。スキャナ未接続の間は pending でも
+	// JP 同水準で使える（R1）。感染・未知値と、接続後の pending は
 	// 使える状態にしない。状態行がない既存・JP動画は従来どおり。
 	if row, err := s.q.GetVideoScanState(r.Context(), req.PublicID); err == nil {
-		if row.Status != "clean" {
+		if !privacyops.DeliverableForScanState(privacyops.ScanStatus(row.Status), true, s.scannerConfigured()) {
 			JSON(w, http.StatusOK, map[string]any{"ready": false, "scan_status": row.Status})
 			return
 		}
@@ -132,8 +135,10 @@ func (s *Server) issueUpload(w http.ResponseWriter, r *http.Request, owner uuid.
 		return
 	}
 	if scanVideo {
-		// 米国申告者の新規動画だけ隔離（pending）にする。JP・未申告は
-		// 状態行を作らず従来どおり配信可（A22、既存動画も同様）。
+		// 米国申告者の新規動画だけ検査状態（pending）を記録する。
+		// スキャナ未接続の間は pending でも配信可（R1）で、記録は
+		// 接続時の隔離有効化に使う。JP・未申告は状態行を作らず
+		// 従来どおり配信可（A22、既存動画も同様）。
 		residence, err := q.GetProfileResidence(r.Context(), owner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			MapDBError(w, err)

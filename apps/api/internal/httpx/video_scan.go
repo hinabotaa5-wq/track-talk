@@ -13,11 +13,16 @@ import (
 )
 
 // A22 動画ウイルス検査の入口配線（US-09）。米国申告者の新規動画は
-// アップロード署名発行時に隔離（pending）として記録し、検査OK
-// （clean）が記録されるまで署名URLを発行しない。既存動画とJP
-// アップロードは状態行がなく従来どおり配信可（既存動画を一斉に
-// 配信不可にしない）。実スキャナの選定・契約は B9 で、既定の
-// アダプタは本番で「安全」を返さない。
+// アップロード署名発行時に検査状態（pending）として記録する。
+// 実スキャナの選定・契約は B9 で未接続（Perception Point 適用保留）の
+// ため、未接続の間は pending でも JP と同水準で配信可とし、米国新規
+// 動画がコーチに届かず48時間返却を履行できない事態を避ける（R1）。
+// 記録の仕組み自体は残し、スキャナ接続（scanner 設定）で pending の
+// 隔離（clean まで署名URLを発行しない）を有効化できる。接続して動画を
+// 送信する前に、開示の更新と同意取得が必要（現行開示は未接続・未送信）。
+// 既存動画とJPアップロードは状態行がなく従来どおり配信可。感染・未知値
+// の記録がある動画は接続状態にかかわらず配信しない。既定のアダプタは
+// 本番で「安全」を返さない。
 
 // videoScanner は差し替え可能な検査アダプタ。未設定なら
 // UnconfiguredScanner（常に未検査）を使う。
@@ -28,8 +33,15 @@ func (s *Server) videoScanner() privacyops.VideoScanner {
 	return privacyops.UnconfiguredScanner{}
 }
 
+// scannerConfigured は実スキャナのアダプタが接続されているか。
+// 未接続の間は pending を配信可とし、接続で隔離を有効化する（R1）。
+func (s *Server) scannerConfigured() bool {
+	return s.scanner != nil
+}
+
 // videoDeliverable は動画を配信してよいか。状態行がない動画は
-// 既存・JPとして配信可、状態行がある動画は clean のみ配信可。
+// 既存・JPとして配信可。pending はスキャナ未接続の間だけ配信可で、
+// 接続後は clean のみ配信可。感染・未知値は常に配信不可。
 // DB確認に失敗した場合は配信しない（fail-closed）。ただし
 // DB未接続の単体テスト用 Server（q=nil）では状態行自体が
 // 存在し得ないため従来どおり返す。
@@ -41,16 +53,17 @@ func (s *Server) videoDeliverable(publicID string) bool {
 	defer cancel()
 	row, err := s.q.GetVideoScanState(ctx, publicID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return privacyops.DeliverableForScanState("", false)
+		return privacyops.DeliverableForScanState("", false, s.scannerConfigured())
 	}
 	if err != nil {
 		return false
 	}
-	return privacyops.DeliverableForScanState(privacyops.ScanStatus(row.Status), true)
+	return privacyops.DeliverableForScanState(privacyops.ScanStatus(row.Status), true, s.scannerConfigured())
 }
 
 // coachingPlaybackURL は検査ゲートを通った場合だけ署名URLを返す。
-// 未検査・感染の動画は空文字（署名URLを発行しない）。
+// 配信不可（感染・未知値、接続後の未検査）の動画は空文字
+// （署名URLを発行しない）。
 func (s *Server) coachingPlaybackURL(publicID string) string {
 	if !s.videoDeliverable(publicID) {
 		return ""
@@ -123,7 +136,7 @@ func (s *Server) adminRecordVideoScanResult(w http.ResponseWriter, r *http.Reque
 }
 
 // adminRunVideoScan はアダプタ検査を実行する。未契約の間は
-// pending のまま返り、配信は始まらない。
+// pending のまま返る（配信自体は JP 同水準で可、R1）。
 func (s *Server) adminRunVideoScan(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
