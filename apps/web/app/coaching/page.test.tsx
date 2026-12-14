@@ -189,7 +189,7 @@ it("特集の取得中は読み込み表示だけを出す", async () => {
   expect(container.querySelector("h1, #featured-about")).toBeNull();
   expect(container.querySelector(coachListElements)).toBeNull();
   expect(apiFetch).toHaveBeenCalledTimes(1);
-  // FAQ は本体の外にあるため、読み込み表示と並んで描かれる。画面の先頭に出ないよう、
+  // FAQ は children として本体へ渡され、読み込み表示と並んで描かれる。画面の先頭に出ないよう、
   // 読み込み表示が出ている間は globals.css の規則で隠す印が付いていること。
   expect(container.querySelector(".page-loading-screen")).not.toBeNull();
   expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
@@ -261,4 +261,38 @@ it.each([true, false])("FAQ と Service・FAQPage は coachingEnabled=%s に追�
   expect(graph[1].mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text])).toEqual(
     [...faq!.querySelectorAll("details")].map((item) => [item.querySelector("summary h3")?.textContent, item.querySelector("p")?.textContent]),
   );
+});
+
+it("#1825：特集2人では各スライドに FAQ が入り、横スクローラは1つだけ", async () => {
+  flags.coaching = true;
+  featuredMock.ids = ["c-featured", "c-second"];
+  await render();
+  const slides = [...container.querySelectorAll('[data-testid="featured-slide"]')];
+  expect(slides).toHaveLength(2);
+  expect(container.querySelectorAll(".snap-x")).toHaveLength(1);
+  expect(slides.map((slide) => slide.querySelector("[data-coaching-faq] h2")?.id)).toEqual(["coaching-faq", "coaching-faq-2"]);
+});
+
+it("#1825：特集0人・取得失敗でも FAQ が表示される", async () => {
+  flags.coaching = true;
+  await render();
+  expect(container.querySelector("h1")?.textContent).toBe("ただいま準備中です");
+  expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  featuredMock.error = true;
+  await render();
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("読み込みに失敗しました");
+  expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
+});
+
+it("#1825：初期 HTML 相当のサーバー描画に FAQ 質問文が含まれる", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const FeaturedBody = (await import("./featured-body")).default;
+  const { CoachingFaq } = await import("./coaching-faq");
+  const html = renderToStaticMarkup(<FeaturedBody><CoachingFaq /></FeaturedBody>);
+  expect(html).toContain("page-loading-screen");
+  expect(html).toContain("data-coaching-faq");
+  expect(html).toContain("TrackTalkはどんなサービスですか？");
+  expect(html).toContain("医療関係の診断はできますか？");
 });

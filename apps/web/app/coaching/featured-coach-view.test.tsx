@@ -8,7 +8,7 @@ import { en } from "@/lib/i18n-en";
 // コーチタブの特集ページ（本体 #985、#991 で並びを変更）。特集コーチ1人の詳細だけを取り、一覧・種目チップは出さない。
 // 並び（本体 #1054）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール → 得られるもの → 固定 CTA。
 // プロフィールはコーチ詳細のヘッダー形式（本体 #1238）：左に写真、右列に国旗＋名前（h2）・種目チップ・本人確認ピル、下段に記録・成績・SNS・ひとこと。
-// 上部の切り替えとよくある質問は #1054 で無くした。
+// 上部の切り替えは #1054 で無くした。よくある質問は children で受け取りパネルに入れる（#1825）。
 const apiFetch = vi.fn();
 const auth = { token: null as string | null, loading: false, profile: null as { id: string } | null, session: null as { user: { id: string } } | null };
 // 本人確認表示のフラグ（本体 #1199）は環境変数の生の値で持ち、本物の flagEnabled で読む（未設定＝undefined）。
@@ -2743,4 +2743,75 @@ it("#1601 T-A6：複数コーチのうち表示中でない1人だけが該当�
   await renderIDs(twoIDs);
   expect(visibleName()).toBe("🇯🇵 テスト太郎");
   expect(referralBanner()).not.toBeNull();
+});
+
+// 一体型スライド（#1825）：FAQ は children で受け取り、コーチ1人分のパネルに入れる。
+const { CoachingFaq } = await import("./coaching-faq");
+const renderWithFaq = async (ids: string[]) => {
+  await act(async () => root.render(<FeaturedCoachView coachIDs={ids}><CoachingFaq /></FeaturedCoachView>));
+  await act(async () => { await Promise.resolve(); });
+};
+
+it("#1825：2人では横スクローラが1つだけで、各スライドに FAQ が1組ずつ入り見出し id が一意になる", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderWithFaq(twoIDs);
+  expect(container.querySelectorAll(".snap-x")).toHaveLength(1);
+  expect(slides()).toHaveLength(2);
+  const faqs = slides().map((slide) => slide.querySelector("[data-coaching-faq]"));
+  expect(faqs.every(Boolean)).toBe(true);
+  expect(faqs.map((faq) => faq?.querySelector("h2")?.id)).toEqual(["coaching-faq", "coaching-faq-2"]);
+  expect(faqs.map((faq) => faq?.getAttribute("aria-labelledby"))).toEqual(["coaching-faq", "coaching-faq-2"]);
+  for (const faq of faqs) expect(faq?.querySelectorAll("details")).toHaveLength(6);
+  // 非表示スライドの FAQ も inert の対象。
+  expect(slides()[1].hasAttribute("inert")).toBe(true);
+  expect(slides()[1].getAttribute("aria-hidden")).toBe("true");
+});
+
+it("#1825：details を1枚で開閉すると他スライドの同じ質問も揃う", async () => {
+  mockTwo(() => ({ ...second }));
+  await renderWithFaq(twoIDs);
+  const detailsOf = (slide: number) => [...slides()[slide].querySelectorAll<HTMLDetailsElement>("[data-coaching-faq] details")];
+  await act(async () => {
+    detailsOf(0)[1].open = true;
+    detailsOf(0)[1].dispatchEvent(new Event("toggle"));
+  });
+  expect(detailsOf(1)[1].open).toBe(true);
+  expect(detailsOf(1)[0].open).toBe(false);
+  await act(async () => {
+    detailsOf(1)[1].open = false;
+    detailsOf(1)[1].dispatchEvent(new Event("toggle"));
+  });
+  expect(detailsOf(0)[1].open).toBe(false);
+});
+
+it("#1825：1人ではスライドなしで FAQ がパネルの下に単独表示される", async () => {
+  await renderWithFaq([coach.id]);
+  expect(slides()).toHaveLength(0);
+  expect(container.querySelectorAll(".snap-x")).toHaveLength(0);
+  const faq = container.querySelector("[data-coaching-faq]");
+  expect(faq?.querySelector("h2")?.id).toBe("coaching-faq");
+  expect(faq?.getAttribute("aria-labelledby")).toBe("coaching-faq");
+  expect(before(container.querySelector('[data-testid="featured-offer-items"]'), faq)).toBe(true);
+});
+
+it("#1825：取得失敗・0人でも FAQ が表示される", async () => {
+  apiFetch.mockImplementation(async () => { throw new Error("network"); });
+  await renderWithFaq([coach.id]);
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("読み込みに失敗しました");
+  expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  const { ApiRequestError } = await import("@/lib/api");
+  apiFetch.mockImplementation(async () => { throw new ApiRequestError(404, { error: { code: "coach_not_public", message: "x" } }); });
+  await renderWithFaq([coach.id]);
+  expect(container.textContent).toContain("このコーチは現在公開されていません。");
+  expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
+});
+
+it("#1825：読み込み中は FAQ が描かれるが読み込み表示と並び、globals.css で隠れる形になる", async () => {
+  apiFetch.mockReturnValue(new Promise(() => {}));
+  await renderWithFaq([coach.id]);
+  expect(container.querySelector(".page-loading-screen")).not.toBeNull();
+  expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
+  expect(slides()).toHaveLength(0);
 });
