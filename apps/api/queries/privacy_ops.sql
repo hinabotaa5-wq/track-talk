@@ -1,0 +1,71 @@
+-- name: CreatePrivacyRightsRequest :one
+INSERT INTO privacy_rights_requests (id, user_id, kind, detail)
+VALUES (sqlc.arg(id)::uuid, sqlc.arg(user_id)::uuid,
+        sqlc.arg(kind)::text, sqlc.arg(detail)::text)
+RETURNING *;
+
+-- name: ListMyPrivacyRightsRequests :many
+SELECT * FROM privacy_rights_requests
+WHERE user_id = sqlc.arg(user_id)::uuid
+ORDER BY received_at DESC, id DESC
+LIMIT 50;
+
+-- name: GetPrivacyRightsRequest :one
+SELECT * FROM privacy_rights_requests
+WHERE id = sqlc.arg(id)::uuid;
+
+-- name: ListAdminPrivacyRightsRequests :many
+SELECT * FROM privacy_rights_requests
+ORDER BY received_at DESC, id DESC
+LIMIT 100;
+
+-- name: AppealPrivacyRightsRequest :execrows
+UPDATE privacy_rights_requests
+SET status = 'appealed', appeal_received_at = now(), updated_at = now()
+WHERE id = sqlc.arg(id)::uuid
+  AND user_id = sqlc.arg(user_id)::uuid
+  AND status = 'denied';
+
+-- name: DenyPrivacyRightsRequest :execrows
+UPDATE privacy_rights_requests
+SET status = 'denied', denial_note = sqlc.arg(denial_note)::text,
+    denied_at = now(), updated_at = now()
+WHERE id = sqlc.arg(id)::uuid
+  AND status IN ('received', 'processing', 'appealed');
+
+-- name: CompletePrivacyRightsRequest :execrows
+UPDATE privacy_rights_requests
+SET status = 'completed', completed_at = now(), updated_at = now(),
+    appeal_decided_at = CASE WHEN status = 'appealed' THEN now()
+                             ELSE appeal_decided_at END
+WHERE id = sqlc.arg(id)::uuid
+  AND status IN ('received', 'processing', 'appealed');
+
+-- name: CreatePrivacyPropagationRecord :one
+INSERT INTO privacy_propagation_records
+    (request_id, target, vendor_name, executor, method, completed_at,
+     legal_hold_reason, legal_hold_until)
+VALUES (sqlc.arg(request_id)::uuid, sqlc.arg(target)::text,
+        sqlc.arg(vendor_name)::text, sqlc.arg(executor)::text,
+        sqlc.arg(method)::text, sqlc.narg(completed_at)::timestamptz,
+        sqlc.arg(legal_hold_reason)::text,
+        sqlc.narg(legal_hold_until)::date)
+RETURNING *;
+
+-- name: ListPrivacyPropagationRecords :many
+SELECT * FROM privacy_propagation_records
+WHERE request_id = sqlc.arg(request_id)::uuid
+ORDER BY target, id;
+
+-- name: SuppressPromotionalEmail :exec
+INSERT INTO promotional_email_suppressions
+    (recipient_hash, user_id, stopped_at, retain_until)
+VALUES (sqlc.arg(recipient_hash)::text, sqlc.narg(user_id)::uuid,
+        now(), sqlc.arg(retain_until)::date)
+ON CONFLICT (recipient_hash) DO NOTHING;
+
+-- name: IsPromotionalEmailSuppressed :one
+SELECT EXISTS (
+    SELECT 1 FROM promotional_email_suppressions
+    WHERE recipient_hash = sqlc.arg(recipient_hash)::text
+);
