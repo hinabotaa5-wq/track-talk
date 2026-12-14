@@ -63,17 +63,40 @@ it("人数を見て「送信」と入力するまで、全員には送れない"
   expect(container.textContent).toContain("ベル 120人、プッシュ 44人に送りました");
 });
 
-it("下部バーと同じ3つのアイコンから通知の移動先を選べる", async () => {
+it("主要タブに規約・プライバシーを足した移動先から選べる（#1866）", async () => {
   await act(async () => root.render(<AnnouncementsAdmin token="t" />));
   const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
-  expect([...radios].map((input) => input.value)).toEqual(["/coaching", "/memo", "/competitions"]);
+  expect([...radios].map((input) => input.value)).toEqual(["/coaching", "/memo", "/competitions", "/terms", "/privacy"]);
   expect(container.textContent).not.toContain("サイト内のパス");
   await act(async () => {
-    type(container.querySelector("input")!, "お知らせ");
+    type(container.querySelector("input")!, "規約改定のお知らせ");
     type(container.querySelector("textarea")!, "詳細です");
-    radios[0].click();
+    radios[3].click();
   });
   await act(async () => button("自分にだけ試し送信").click());
   const request = fetch.mock.calls.find(([path]) => path === "/v1/admin/announcements/test")!;
-  expect(JSON.parse(request[1].body as string).url).toBe("/coaching");
+  expect(JSON.parse(request[1].body as string).url).toBe("/terms");
+  await act(async () => button("全員に送る...").click());
+  expect(container.textContent).toContain("タップで開く: 規約");
+});
+
+it("送信の記録では規約・プライバシーの行き先を名前で出す（#1866）", async () => {
+  fetch.mockImplementation(async () => ({
+    announcements: [
+      {
+        id: "a1",
+        title: "プライバシー改定",
+        body: "詳細です",
+        url: "/privacy",
+        created_at: "2026-12-15T00:00:00Z",
+        in_app_count: 10,
+        finished_at: "2026-12-15T00:00:00Z",
+        push_recipients: 0,
+        canceled_at: null,
+        sender_id: "admin-1",
+      },
+    ],
+  }));
+  await act(async () => root.render(<AnnouncementsAdmin token="t" />));
+  expect(container.textContent).toContain("開く: プライバシー");
 });
