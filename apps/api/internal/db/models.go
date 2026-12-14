@@ -1773,19 +1773,20 @@ type OrderRecord struct {
 }
 
 type OrderRecordEvent struct {
-	ID             int64     `json:"id"`
-	OrderID        string    `json:"order_id"`
-	Kind           string    `json:"kind"`
-	UnitIndex      *int32    `json:"unit_index"`
-	OccurredAt     time.Time `json:"occurred_at"`
-	Currency       string    `json:"currency"`
-	AmountMinor    int64     `json:"amount_minor"`
-	TtmRateMicros  int64     `json:"ttm_rate_micros"`
-	RateSource     string    `json:"rate_source"`
-	JpyAmount      int64     `json:"jpy_amount"`
-	StripeObjectID *string   `json:"stripe_object_id"`
-	ReceivedJpy    *int64    `json:"received_jpy"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID             int64      `json:"id"`
+	OrderID        string     `json:"order_id"`
+	Kind           string     `json:"kind"`
+	UnitIndex      *int32     `json:"unit_index"`
+	OccurredAt     time.Time  `json:"occurred_at"`
+	Currency       string     `json:"currency"`
+	AmountMinor    int64      `json:"amount_minor"`
+	TtmRateMicros  int64      `json:"ttm_rate_micros"`
+	RateSource     string     `json:"rate_source"`
+	JpyAmount      int64      `json:"jpy_amount"`
+	StripeObjectID *string    `json:"stripe_object_id"`
+	ReceivedJpy    *int64     `json:"received_jpy"`
+	CreatedAt      time.Time  `json:"created_at"`
+	TtmPublishedOn *time.Time `json:"ttm_published_on"`
 }
 
 type OrderRecordUnit struct {
@@ -2530,6 +2531,14 @@ type TaxObligation struct {
 	UpdatedBy       *uuid.UUID `json:"updated_by"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type TtmRate struct {
+	Currency    string    `json:"currency"`
+	PublishedOn time.Time `json:"published_on"`
+	RateMicros  int64     `json:"rate_micros"`
+	Source      string    `json:"source"`
+	ImportedAt  time.Time `json:"imported_at"`
 }
 
 type VideoAssetDeletion struct {

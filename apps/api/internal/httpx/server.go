@@ -73,7 +73,8 @@ type Server struct {
 	// 本人確認・税務身分・源泉体制の確定 (B4/B5) 後。
 	rewardRemitter rewardRemitter
 	// ttmRateProvider は取引記録（A10）の円換算に使う認識日 TTM の供給口。
-	// 未接続（nil）の間、円換算を要する台帳イベントは記録せず照合で検出する。
+	// 既定は手動取込済み TTM の DB 供給（Issue #1754）。適用できる値が
+	// 無い間、円換算を要する台帳イベントは記録せず照合で検出する。
 	ttmRateProvider TTMRateProvider
 }
 
@@ -139,6 +140,9 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		},
 		coachingTranslationModel:  cfg.SenseSummaryModel,
 		coachingTranslationEffort: claude.EffortMedium,
+	}
+	if s.ttmRateProvider == nil && pool != nil {
+		s.ttmRateProvider = dbTTMProvider{s: s}
 	}
 	s.consumeSignupProof = s.storeSignupProofConsumption
 	if cfg.PushHTTP != nil {
@@ -322,6 +326,10 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/admin/ops/orders/{id}", s.adminOpsOrderDetail)
 			r.Post("/admin/ops/sales-stop", s.adminOpsStopSales)
 			r.Post("/admin/ops/sales-resume", s.adminOpsResumeSales)
+			r.Get("/admin/ttm-rates", s.adminListTTMRates)
+			r.Post("/admin/ttm-rates/import", s.adminImportTTMRates)
+			r.Get("/admin/ttm-rates/export", s.adminExportTTMRates)
+			r.Post("/admin/ttm-rates/backfill", s.adminBackfillTTMEvents)
 			r.Get("/admin/reports", s.listReports)
 			r.Post("/admin/reports/{id}/close", s.closeReport)
 			r.Get("/admin/inquiries", s.listInquiries)

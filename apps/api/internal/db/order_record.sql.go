@@ -185,7 +185,7 @@ func (q *Queries) GetOrderRecordByPayment(ctx context.Context, paymentID string)
 }
 
 const listOrderRecordEvents = `-- name: ListOrderRecordEvents :many
-SELECT id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at FROM order_record_events
+SELECT id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at, ttm_published_on FROM order_record_events
 WHERE order_id = $1::text
 ORDER BY occurred_at, id
 `
@@ -213,6 +213,7 @@ func (q *Queries) ListOrderRecordEvents(ctx context.Context, orderID string) ([]
 			&i.StripeObjectID,
 			&i.ReceivedJpy,
 			&i.CreatedAt,
+			&i.TtmPublishedOn,
 		); err != nil {
 			return nil, err
 		}
@@ -295,29 +296,31 @@ func (q *Queries) RecognizeOrderRecordUnit(ctx context.Context, arg RecognizeOrd
 const recordOrderRecordEvent = `-- name: RecordOrderRecordEvent :one
 INSERT INTO order_record_events (
     order_id, kind, unit_index, occurred_at, currency, amount_minor,
-    ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy)
+    ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy,
+    ttm_published_on)
 VALUES (
     $1::text, $2::text,
     $3::integer, $4::timestamptz,
     $5::text, $6::bigint,
     $7::bigint, $8::text,
     $9::bigint, $10::text,
-    $11::bigint)
-RETURNING id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at
+    $11::bigint, $12::date)
+RETURNING id, order_id, kind, unit_index, occurred_at, currency, amount_minor, ttm_rate_micros, rate_source, jpy_amount, stripe_object_id, received_jpy, created_at, ttm_published_on
 `
 
 type RecordOrderRecordEventParams struct {
-	OrderID        string    `json:"order_id"`
-	Kind           string    `json:"kind"`
-	UnitIndex      *int32    `json:"unit_index"`
-	OccurredAt     time.Time `json:"occurred_at"`
-	Currency       string    `json:"currency"`
-	AmountMinor    int64     `json:"amount_minor"`
-	TtmRateMicros  int64     `json:"ttm_rate_micros"`
-	RateSource     string    `json:"rate_source"`
-	JpyAmount      int64     `json:"jpy_amount"`
-	StripeObjectID *string   `json:"stripe_object_id"`
-	ReceivedJpy    *int64    `json:"received_jpy"`
+	OrderID        string     `json:"order_id"`
+	Kind           string     `json:"kind"`
+	UnitIndex      *int32     `json:"unit_index"`
+	OccurredAt     time.Time  `json:"occurred_at"`
+	Currency       string     `json:"currency"`
+	AmountMinor    int64      `json:"amount_minor"`
+	TtmRateMicros  int64      `json:"ttm_rate_micros"`
+	RateSource     string     `json:"rate_source"`
+	JpyAmount      int64      `json:"jpy_amount"`
+	StripeObjectID *string    `json:"stripe_object_id"`
+	ReceivedJpy    *int64     `json:"received_jpy"`
+	TtmPublishedOn *time.Time `json:"ttm_published_on"`
 }
 
 func (q *Queries) RecordOrderRecordEvent(ctx context.Context, arg RecordOrderRecordEventParams) (OrderRecordEvent, error) {
@@ -333,6 +336,7 @@ func (q *Queries) RecordOrderRecordEvent(ctx context.Context, arg RecordOrderRec
 		arg.JpyAmount,
 		arg.StripeObjectID,
 		arg.ReceivedJpy,
+		arg.TtmPublishedOn,
 	)
 	var i OrderRecordEvent
 	err := row.Scan(
@@ -349,6 +353,7 @@ func (q *Queries) RecordOrderRecordEvent(ctx context.Context, arg RecordOrderRec
 		&i.StripeObjectID,
 		&i.ReceivedJpy,
 		&i.CreatedAt,
+		&i.TtmPublishedOn,
 	)
 	return i, err
 }

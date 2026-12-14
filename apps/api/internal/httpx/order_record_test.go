@@ -14,8 +14,8 @@ import (
 // syntheticTTM はテスト用の固定 TTM（1ドル=150円）。
 type syntheticTTM struct{}
 
-func (syntheticTTM) RateMicros(_ context.Context, _ string, _ time.Time) (int64, error) {
-	return 150_000_000, nil
+func (syntheticTTM) RateMicros(_ context.Context, _ string, _ time.Time) (int64, time.Time, error) {
+	return 150_000_000, time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), nil
 }
 
 // A10: USD 支払い成立で取引記録・単位配分・決済イベントが1回だけ残り、
