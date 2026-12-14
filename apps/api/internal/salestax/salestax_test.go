@@ -150,7 +150,7 @@ func TestSuspendedStatesCannotPurchase(t *testing.T) {
 			t.Fatalf("%s (determined) must be sale-allowed: %v", state, err)
 		}
 	}
-	// PA・WV は課税該当性未確定でも閾値未満で販売可、税額0で率取得もしない。
+	// PA（当局回答では課税、徴収開始前）・WV（課税該当性未確定）は閾値未満で販売可、税額0で率取得もしない。
 	for _, state := range []string{"PA", "WV"} {
 		if IsSuspended(state) {
 			t.Fatalf("%s must not be suspended", state)
@@ -209,6 +209,14 @@ func TestAddressValidationAndNexus(t *testing.T) {
 	}
 	if !a.Notify50 || !a.Notify80 || a.Exceeded || !a.RegisterAtThreshold {
 		t.Fatalf("unexpected nexus assessment %+v", a)
+	}
+	// PA は当局回答で課税として扱い、閾値到達時は登録・徴収（止めない）。
+	pa, err := AssessNexus("PA", 8000000, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pa.Notify80 || pa.Exceeded || !pa.RegisterAtThreshold {
+		t.Fatalf("unexpected PA nexus assessment %+v", pa)
 	}
 	a, err = AssessNexus("KY", 10000000, 0)
 	if err != nil {

@@ -74,17 +74,18 @@ func (q *Queries) InsertSalesTaxLiabilityEntry(ctx context.Context, arg InsertSa
 }
 
 const insertSalesTaxNexusAlert = `-- name: InsertSalesTaxNexusAlert :one
-INSERT INTO sales_tax_nexus_alerts (state, level, ratio_bps, sales_cents, tx_count)
-VALUES ($1::text, $2::text,
-    $3::bigint, $4::bigint,
-    $5::bigint)
-ON CONFLICT (state, level) DO NOTHING
-RETURNING state, level, ratio_bps, sales_cents, tx_count, notified_at
+INSERT INTO sales_tax_nexus_alerts (state, level, period_key, ratio_bps, sales_cents, tx_count)
+VALUES ($1::text, $2::text, $3::text,
+    $4::bigint, $5::bigint,
+    $6::bigint)
+ON CONFLICT (state, level, period_key) DO NOTHING
+RETURNING state, level, period_key, ratio_bps, sales_cents, tx_count, notified_at
 `
 
 type InsertSalesTaxNexusAlertParams struct {
 	State      string `json:"state"`
 	Level      string `json:"level"`
+	PeriodKey  string `json:"period_key"`
 	RatioBps   int64  `json:"ratio_bps"`
 	SalesCents int64  `json:"sales_cents"`
 	TxCount    int64  `json:"tx_count"`
@@ -94,6 +95,7 @@ func (q *Queries) InsertSalesTaxNexusAlert(ctx context.Context, arg InsertSalesT
 	row := q.db.QueryRow(ctx, insertSalesTaxNexusAlert,
 		arg.State,
 		arg.Level,
+		arg.PeriodKey,
 		arg.RatioBps,
 		arg.SalesCents,
 		arg.TxCount,
@@ -102,6 +104,7 @@ func (q *Queries) InsertSalesTaxNexusAlert(ctx context.Context, arg InsertSalesT
 	err := row.Scan(
 		&i.State,
 		&i.Level,
+		&i.PeriodKey,
 		&i.RatioBps,
 		&i.SalesCents,
 		&i.TxCount,
@@ -171,7 +174,7 @@ func (q *Queries) ListSalesTaxLiabilityEntries(ctx context.Context) ([]SalesTaxL
 }
 
 const listSalesTaxNexusAlerts = `-- name: ListSalesTaxNexusAlerts :many
-SELECT state, level, ratio_bps, sales_cents, tx_count, notified_at FROM sales_tax_nexus_alerts ORDER BY state, level
+SELECT state, level, period_key, ratio_bps, sales_cents, tx_count, notified_at FROM sales_tax_nexus_alerts ORDER BY state, level, period_key
 `
 
 func (q *Queries) ListSalesTaxNexusAlerts(ctx context.Context) ([]SalesTaxNexusAlert, error) {
@@ -186,6 +189,7 @@ func (q *Queries) ListSalesTaxNexusAlerts(ctx context.Context) ([]SalesTaxNexusA
 		if err := rows.Scan(
 			&i.State,
 			&i.Level,
+			&i.PeriodKey,
 			&i.RatioBps,
 			&i.SalesCents,
 			&i.TxCount,

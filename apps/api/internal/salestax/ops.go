@@ -97,7 +97,7 @@ type NexusAlert struct {
 	RatioBps   int64
 	SalesCents int64
 	TxCount    int64
-	// RegisterAtThreshold は閾値到達時に登録が必要な州か（HI・NM・SD・KY）。
+	// RegisterAtThreshold は閾値到達時に登録が必要な州か（HI・NM・SD・KY・PA）。
 	RegisterAtThreshold bool
 }
 

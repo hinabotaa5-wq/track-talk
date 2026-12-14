@@ -41,6 +41,11 @@ func (s *Server) monthlyReminder(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
+	// sales tax の nexus 監視も月次で回す（毎月1日。前暦年判定の州は1月に確定する）。
+	// 補足なので、失敗してもお知らせは送る。
+	if _, _, _, err := s.runSalesTaxNexusCheck(r.Context(), nil); err != nil {
+		slog.Warn("monthly reminder: sales tax nexus check", "err", err)
+	}
 	// ベルを開かない人の古い通知も、ここでまとめて消す。補足なので、消せなくてもお知らせは送る。
 	if n, err := s.q.DeleteOldNotifications(r.Context()); err != nil {
 		slog.Warn("monthly reminder: delete old notifications", "err", err)

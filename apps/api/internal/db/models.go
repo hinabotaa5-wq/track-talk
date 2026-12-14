@@ -2308,6 +2308,7 @@ type SalesTaxLiabilityEntry struct {
 type SalesTaxNexusAlert struct {
 	State      string    `json:"state"`
 	Level      string    `json:"level"`
+	PeriodKey  string    `json:"period_key"`
 	RatioBps   int64     `json:"ratio_bps"`
 	SalesCents int64     `json:"sales_cents"`
 	TxCount    int64     `json:"tx_count"`

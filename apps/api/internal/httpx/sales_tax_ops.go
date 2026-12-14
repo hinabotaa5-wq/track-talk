@@ -38,6 +38,8 @@ type salesTaxStateView struct {
 	TxThreshold         int64    `json:"tx_threshold"`
 	ThresholdMode       string   `json:"threshold_mode"`
 	ThresholdSource     string   `json:"threshold_source"` // table_unconfirmed | override
+	NexusPeriod         string   `json:"nexus_period"`
+	WindowLabel         string   `json:"window_label"`
 	GrossSalesCents     int64    `json:"gross_sales_cents"`
 	NetSalesCents       int64    `json:"net_sales_cents"`
 	TaxCents            int64    `json:"tax_cents"`
@@ -95,6 +97,7 @@ func nexusAlertRank(level string) int {
 type nexusAlertCandidate struct {
 	State      string
 	Level      string
+	PeriodKey  string
 	RatioBps   int64
 	SalesCents int64
 	TxCount    int64
@@ -106,11 +109,85 @@ func newNexusAlertCandidates(previous map[string]string,
 	current []nexusAlertCandidate) []nexusAlertCandidate {
 	var out []nexusAlertCandidate
 	for _, c := range current {
-		if c.Level != "" && nexusAlertRank(c.Level) > nexusAlertRank(previous[c.State]) {
+		key := c.State + "|" + c.PeriodKey
+		if c.Level != "" && nexusAlertRank(c.Level) > nexusAlertRank(previous[key]) {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// nexusWindow is one measurement window [from, to). A zero bound is open.
+// Records without a paid date are counted in every window (conservative).
+type nexusWindow struct {
+	label string
+	from  time.Time
+	to    time.Time
+}
+
+func (w nexusWindow) contains(t time.Time) bool {
+	if t.IsZero() {
+		return true
+	}
+	if !w.from.IsZero() && t.Before(w.from) {
+		return false
+	}
+	if !w.to.IsZero() && !t.Before(w.to) {
+		return false
+	}
+	return true
+}
+
+// nexusWindows maps a determination-table measurement period to the
+// windows to assess. Calendar-year states assess both the previous year
+// (the determination year, e.g. PA collection starts the next April 1)
+// and the current year to date (early warning), and the larger total
+// drives the alert. Unknown periods fall back to all-time totals so
+// monitoring never understates.
+func nexusWindows(period string, now time.Time) []nexusWindow {
+	now = now.UTC()
+	year := func(y int) nexusWindow {
+		return nexusWindow{
+			label: fmt.Sprintf("%04d", y),
+			from:  time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC),
+			to:    time.Date(y+1, 1, 1, 0, 0, 0, 0, time.UTC),
+		}
+	}
+	switch {
+	case strings.Contains(period, "前暦年"), strings.Contains(period, "当年または前年"):
+		return []nexusWindow{year(now.Year() - 1), year(now.Year())}
+	case strings.Contains(period, "9月30日"):
+		startYear := now.Year()
+		if now.Month() < time.October {
+			startYear--
+		}
+		periodOf := func(y int) nexusWindow {
+			return nexusWindow{
+				label: fmt.Sprintf("%04d-10/%04d-09", y, y+1),
+				from:  time.Date(y, 10, 1, 0, 0, 0, 0, time.UTC),
+				to:    time.Date(y+1, 10, 1, 0, 0, 0, 0, time.UTC),
+			}
+		}
+		return []nexusWindow{periodOf(startYear - 1), periodOf(startYear)}
+	case strings.Contains(period, "直前12か月"), strings.Contains(period, "前12か月"),
+		strings.Contains(period, "直前4"):
+		return []nexusWindow{{
+			label: "rolling12-" + now.Format("2006-01"),
+			from:  now.AddDate(-1, 0, 0),
+		}}
+	default:
+		return []nexusWindow{{label: "all"}}
+	}
+}
+
+func aggregateInWindow(records []salestax.SaleRecord, w nexusWindow) (map[string]salestax.StateSales, error) {
+	filtered := make([]salestax.SaleRecord, 0, len(records))
+	for _, r := range records {
+		if w.contains(r.Date) {
+			filtered = append(filtered, r)
+		}
+	}
+	return salestax.AggregateSales(filtered)
 }
 
 func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, error) {
@@ -137,13 +214,34 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 			TaxCents:     row.TaxCents, Date: date,
 		})
 	}
-	gross, err := salestax.AggregateSales(grossRecords)
-	if err != nil {
-		return nil, err
+	// Aggregate per measurement window, cached by period label. Each
+	// state is assessed on the window with the largest gross total so
+	// calendar-year determinations and early warning both surface.
+	now := time.Now().UTC()
+	type windowTotals struct {
+		window nexusWindow
+		gross  map[string]salestax.StateSales
+		net    map[string]salestax.StateSales
 	}
-	net, err := salestax.AggregateSales(netRecords)
-	if err != nil {
-		return nil, err
+	byPeriod := map[string][]windowTotals{}
+	windowsFor := func(period string) ([]windowTotals, error) {
+		if cached, ok := byPeriod[period]; ok {
+			return cached, nil
+		}
+		var totals []windowTotals
+		for _, w := range nexusWindows(period, now) {
+			gross, err := aggregateInWindow(grossRecords, w)
+			if err != nil {
+				return nil, err
+			}
+			net, err := aggregateInWindow(netRecords, w)
+			if err != nil {
+				return nil, err
+			}
+			totals = append(totals, windowTotals{window: w, gross: gross, net: net})
+		}
+		byPeriod[period] = totals
+		return totals, nil
 	}
 	holds, err := s.q.ListSalesTaxStateHolds(ctx)
 	if err != nil {
@@ -191,13 +289,20 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 			view.ThresholdMode = o.Mode
 			view.ThresholdSource = "override"
 		}
-		if g, ok := gross[rule.Code]; ok {
-			view.GrossSalesCents = g.SalesCents
-			view.TaxCents = g.TaxCents
-			view.TxCount = g.TxCount
+		view.NexusPeriod = rule.NexusPeriod
+		totals, err := windowsFor(rule.NexusPeriod)
+		if err != nil {
+			return nil, err
 		}
-		if n, ok := net[rule.Code]; ok {
-			view.NetSalesCents = n.SalesCents
+		for _, t := range totals {
+			g := t.gross[rule.Code]
+			if view.WindowLabel == "" || g.SalesCents > view.GrossSalesCents {
+				view.WindowLabel = t.window.label
+				view.GrossSalesCents = g.SalesCents
+				view.TaxCents = g.TaxCents
+				view.TxCount = g.TxCount
+				view.NetSalesCents = t.net[rule.Code].SalesCents
+			}
 		}
 		view.RatioBps, view.AlertLevel, view.Exceeded = assessNexusLevel(
 			view.ThresholdCents, view.TxThreshold, view.ThresholdMode,
@@ -473,51 +578,54 @@ func (s *Server) notifyAdminsTaxOps(ctx context.Context, title, tag string) {
 	}
 }
 
-// adminSalesTaxNexusCheck aggregates state sales, records and notifies
-// new 50%/80%/exceeded transitions once, and records filing-deadline
-// notifications (due within 30 days) in the shared dedupe table.
-func (s *Server) adminSalesTaxNexusCheck(w http.ResponseWriter, r *http.Request) {
-	admin, ok := s.requireAdmin(w, r)
-	if !ok {
-		return
-	}
-	views, err := s.salesTaxStateViews(r.Context())
+// runSalesTaxNexusCheck aggregates state sales per measurement window,
+// records and notifies new 50%/80%/exceeded transitions once per state
+// and measurement period, and records filing-deadline notifications
+// (due within 30 days) in the shared dedupe table. It runs from the
+// admin endpoint and from the monthly reminder job (Cloud Scheduler,
+// 1st of each month), so a previous-calendar-year determination such
+// as PA's is confirmed every January without manual work. The audit
+// callback, when set, records the admin action inside the same tx.
+func (s *Server) runSalesTaxNexusCheck(ctx context.Context,
+	audit func(q *db.Queries, newAlerts int, deadlineNotices int) error,
+) ([]salesTaxStateView, []nexusAlertCandidate, int, error) {
+	views, err := s.salesTaxStateViews(ctx)
 	if err != nil {
-		MapDBError(w, err)
-		return
+		return nil, nil, 0, err
 	}
-	existing, err := s.q.ListSalesTaxNexusAlerts(r.Context())
+	existing, err := s.q.ListSalesTaxNexusAlerts(ctx)
 	if err != nil {
-		MapDBError(w, err)
-		return
+		return nil, nil, 0, err
 	}
 	previous := map[string]string{}
 	for _, alert := range existing {
-		if nexusAlertRank(alert.Level) > nexusAlertRank(previous[alert.State]) {
-			previous[alert.State] = alert.Level
+		key := alert.State + "|" + alert.PeriodKey
+		if nexusAlertRank(alert.Level) > nexusAlertRank(previous[key]) {
+			previous[key] = alert.Level
 		}
 	}
 	var current []nexusAlertCandidate
 	for _, view := range views {
 		current = append(current, nexusAlertCandidate{
-			State: view.State, Level: view.AlertLevel, RatioBps: view.RatioBps,
-			SalesCents: view.GrossSalesCents, TxCount: view.TxCount,
+			State: view.State, Level: view.AlertLevel, PeriodKey: view.WindowLabel,
+			RatioBps: view.RatioBps, SalesCents: view.GrossSalesCents,
+			TxCount: view.TxCount,
 		})
 	}
 	newAlerts := newNexusAlertCandidates(previous, current)
 	now := time.Now().UTC()
-	_, obligations, err := s.salesTaxFilingObligations(r.Context(), now)
+	_, obligations, err := s.salesTaxFilingObligations(ctx, now)
 	if err != nil {
-		MapDBError(w, err)
-		return
+		return nil, nil, 0, err
 	}
 	type deadlineNotice struct{ key, title string }
 	var notices []deadlineNotice
-	err = s.tx(r.Context(), func(q *db.Queries) error {
+	err = s.tx(ctx, func(q *db.Queries) error {
 		for _, alert := range newAlerts {
-			if _, err := q.InsertSalesTaxNexusAlert(r.Context(), db.InsertSalesTaxNexusAlertParams{
-				State: alert.State, Level: alert.Level, RatioBps: alert.RatioBps,
-				SalesCents: alert.SalesCents, TxCount: alert.TxCount,
+			if _, err := q.InsertSalesTaxNexusAlert(ctx, db.InsertSalesTaxNexusAlertParams{
+				State: alert.State, Level: alert.Level, PeriodKey: alert.PeriodKey,
+				RatioBps: alert.RatioBps, SalesCents: alert.SalesCents,
+				TxCount: alert.TxCount,
 			}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
@@ -529,7 +637,7 @@ func (s *Server) adminSalesTaxNexusCheck(w http.ResponseWriter, r *http.Request)
 			key := fmt.Sprintf("sales_tax_filing:%s:%s:%s", obligation.State,
 				obligation.PeriodEnd.Format("2006-01-02"),
 				obligation.DueDate.Format("2006-01-02"))
-			if _, err := q.InsertTaxDeadlineNotification(r.Context(), db.InsertTaxDeadlineNotificationParams{
+			if _, err := q.InsertTaxDeadlineNotification(ctx, db.InsertTaxDeadlineNotificationParams{
 				NotificationKey: key, Kind: "sales_tax_filing",
 				DueDate: obligation.DueDate,
 			}); err == nil {
@@ -540,13 +648,13 @@ func (s *Server) adminSalesTaxNexusCheck(w http.ResponseWriter, r *http.Request)
 				return err
 			}
 		}
-		return recordAdminActionKey(r.Context(), q, r, admin.ID,
-			"sales_tax.nexus_check", "sales_tax", "nexus", nil,
-			map[string]any{"new_alerts": len(newAlerts), "deadline_notices": len(notices)})
+		if audit != nil {
+			return audit(q, len(newAlerts), len(notices))
+		}
+		return nil
 	})
 	if err != nil {
-		MapDBError(w, err)
-		return
+		return nil, nil, 0, err
 	}
 	for _, alert := range newAlerts {
 		title := fmt.Sprintf("nexus閾値 %s %s（%d.%02d%%）", alert.State, alert.Level,
@@ -554,14 +662,32 @@ func (s *Server) adminSalesTaxNexusCheck(w http.ResponseWriter, r *http.Request)
 		if alert.Level == string(salestax.Alert80) {
 			title += " 登録着手の判断材料を確認"
 		}
-		s.notifyAdminsTaxOps(r.Context(), title,
-			"sales-tax-nexus-"+alert.State+"-"+alert.Level)
+		s.notifyAdminsTaxOps(ctx, title,
+			"sales-tax-nexus-"+alert.State+"-"+alert.PeriodKey+"-"+alert.Level)
 	}
 	for _, notice := range notices {
-		s.notifyAdminsTaxOps(r.Context(), notice.title, notice.key)
+		s.notifyAdminsTaxOps(ctx, notice.title, notice.key)
+	}
+	return views, newAlerts, len(notices), nil
+}
+
+func (s *Server) adminSalesTaxNexusCheck(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	views, newAlerts, deadlineNotices, err := s.runSalesTaxNexusCheck(r.Context(),
+		func(q *db.Queries, newAlerts int, deadlineNotices int) error {
+			return recordAdminActionKey(r.Context(), q, r, admin.ID,
+				"sales_tax.nexus_check", "sales_tax", "nexus", nil,
+				map[string]any{"new_alerts": newAlerts, "deadline_notices": deadlineNotices})
+		})
+	if err != nil {
+		MapDBError(w, err)
+		return
 	}
 	JSON(w, http.StatusOK, map[string]any{
-		"new_alerts": newAlerts, "deadline_notices": len(notices), "states": views,
+		"new_alerts": newAlerts, "deadline_notices": deadlineNotices, "states": views,
 	})
 }
 
