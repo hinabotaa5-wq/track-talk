@@ -4,6 +4,7 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "同時対応上限は1以上の整数か未設定で指定してください": "Set the concurrent capacity limit to a positive integer or leave it unset.",
   "コーチIDが正しくありません": "The coach ID is invalid.",
   "税務義務の入力が正しくありません": "The tax obligation input is invalid.",
   "EIN申請はfax経路のみです": "EIN applications are fax-only.",
@@ -463,6 +464,8 @@ export const en: Readonly<Record<string, string>> = {
   "対面": "In person",
   "受付中": "Accepting",
   "受付停止中": "Paused",
+  "現在は満杯です": "Currently full",
+  "他通貨プレビュー：日本 {v0}／米国 {v1}": "Other-currency preview: Japan {v0} / United States {v1}",
   "本人確認済み": "Identity verified",
   "Stripe による本人確認が完了しています": "Identity verification completed by Stripe",
   "Wise による本人確認が完了しています": "Identity verification completed by Wise",

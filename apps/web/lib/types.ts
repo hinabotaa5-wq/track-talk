@@ -1107,6 +1107,8 @@ export type PublicCoach = {
   rating_average: number;
   // 1回プランの受付状態と、一覧の国旗に使う国（ISO 3166-1 alpha-2、本体 #932）。
   on_duty: boolean;
+  // 容量満杯表示 (A15)。古い API では無い。
+  capacity_full?: boolean;
   country_code: string;
   // パーソナル指導の公開中のプラン。安い順。
   plans: CoachingPlan[];

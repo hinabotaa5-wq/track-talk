@@ -197,6 +197,18 @@ type CoachLegalIdentity struct {
 	LastTransactionAt *time.Time `json:"last_transaction_at"`
 }
 
+type CoachListingSnapshot struct {
+	SnapshotDate  time.Time `json:"snapshot_date"`
+	Country       string    `json:"country"`
+	CoachID       uuid.UUID `json:"coach_id"`
+	Position      int32     `json:"position"`
+	Sellable      bool      `json:"sellable"`
+	CapacityFull  bool      `json:"capacity_full"`
+	ActiveSingles int32     `json:"active_singles"`
+	CapacityLimit *int32    `json:"capacity_limit"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
 type CoachMatrixRecord struct {
 	CoachID                 uuid.UUID  `json:"coach_id"`
 	WorkCountry             string     `json:"work_country"`
@@ -342,6 +354,7 @@ type CoachProfile struct {
 	ProofUrl               *string    `json:"proof_url"`
 	ProofImagePublicID     *string    `json:"proof_image_public_id"`
 	ProfilePhotoPublicIds  []string   `json:"profile_photo_public_ids"`
+	CapacityLimit          *int32     `json:"capacity_limit"`
 }
 
 type CoachProfileTranslation struct {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/coachonboarding"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/jackc/pgx/v5"
@@ -135,6 +136,7 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"reviewed_at":    c.ReviewedAt,
 		"on_duty":        c.OnDuty,
 		"daily_cap":      c.DailyCap,
+		"capacity_limit": c.CapacityLimit,
 		// コーチの国（本体 #932）。運営が設定する。コーチ本人は読み取りのみ。
 		"country_code": c.CountryCode,
 		"photo_url":    s.coachPhotoURL(c.PhotoPublicID),
@@ -1121,6 +1123,13 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 		}
 		item["prices"] = prices[c.ProfileID].Quotes
 		item["standard_available"] = prices[c.ProfileID].StandardSet
+		limit := 0
+		if c.CapacityLimit != nil {
+			limit = int(*c.CapacityLimit)
+		}
+		item["capacity_full"] = coachonboarding.CapacityFull(coachonboarding.Coach{
+			CapacityLimit: limit, ActiveSingles: int(c.ActiveSingles),
+		})
 		item["premium_price_yen"] = prices[c.ProfileID].Premium
 		out = append(out, item)
 	}
