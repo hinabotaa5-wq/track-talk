@@ -498,6 +498,7 @@ export type AdminPayoutCoach = {
   country_code: string;
   stripe_linked: boolean;
   payouts_enabled: boolean;
+  is_test: boolean;
   unpaid_yen: number;
   settleable_yen: number;
 };

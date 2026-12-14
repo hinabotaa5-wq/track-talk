@@ -355,6 +355,7 @@ type CoachProfile struct {
 	ProofImagePublicID     *string    `json:"proof_image_public_id"`
 	ProfilePhotoPublicIds  []string   `json:"profile_photo_public_ids"`
 	CapacityLimit          *int32     `json:"capacity_limit"`
+	IsTest                 bool       `json:"is_test"`
 }
 
 type CoachProfileTranslation struct {
