@@ -84,6 +84,9 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 		}); err != nil {
 			return err
 		}
+		if err := s.captureUSDOrderRecord(ctx, q, order, row, app, sess, now); err != nil {
+			return err
+		}
 		if _, err := transitionCommerceOrderQ(ctx, q, orderID, commerce.OrderInProgress,
 			usdWebhookRecord(orderID, "payment_completed", now)); err != nil {
 			return err
@@ -97,7 +100,7 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 				continue
 			}
 			rec := usdWebhookRecord(orderID, "unit_submitted:"+unit.UnitID, now)
-			if _, err := transitionCommerceUnitQ(ctx, q, unit.UnitID, commerce.AwaitingAnswer, rec); err != nil {
+			if _, err := s.transitionCommerceUnitQ(ctx, q, unit.UnitID, commerce.AwaitingAnswer, rec); err != nil {
 				return err
 			}
 		}
