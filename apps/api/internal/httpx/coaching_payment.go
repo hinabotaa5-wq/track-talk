@@ -288,6 +288,7 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		// 見覚えのない返金・送金の検知は、コーチングを止めている間も続ける。
 		switch ev.Type {
 		case "checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.dispute.created",
+			"charge.dispute.updated", "charge.dispute.closed", "charge.succeeded",
 			"charge.refunded", "refund.created", "refund.updated", "refund.failed", "transfer.created", "transfer.reversed", "payout.created":
 		default:
 			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
@@ -313,7 +314,31 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
+	case "charge.succeeded":
+		// Radar / 3D Secure の結果を不正対策の記録へ残す（US配線 A17）。
+		// Connect 用の鍵で届いたものは対象にしない。
+		if !fromConnectKey {
+			if err := s.recordFraudScreening(r.Context(), ev); err != nil {
+				slog.Error("fraud screening record", "event", logval.String(ev.ID), "err", err)
+				Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+				return
+			}
+		}
+	case "charge.dispute.updated", "charge.dispute.closed":
+		// 異議の状態遷移を請求台帳へ捕捉する（US配線 A17）。
+		if err := s.recordFraudDispute(r.Context(), ev); err != nil {
+			slog.Error("fraud dispute record", "event", logval.String(ev.ID), "err", err)
+			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+			return
+		}
 	case "charge.dispute.created":
+		// 請求台帳と証拠バンドルへ捕捉する（US配線 A17）。捕捉できなければ
+		// 再送でやり直せるよう 500 を返す（claim ledger で再送は無変化）。
+		if err := s.recordFraudDispute(r.Context(), ev); err != nil {
+			slog.Error("fraud dispute record", "event", logval.String(ev.ID), "err", err)
+			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+			return
+		}
 		// 先に証拠の動画を保全し、その結果と証拠の提出期限を通知に載せる（本体 #1471）。
 		// ホールドが立てられなくても、通知と紹介の取り消しは続ける。立てられなかったときは
 		// 通知で手動を促したうえで 500 を返し、Stripe の再送でやり直す（ホールドは何度立てても同じ）。
