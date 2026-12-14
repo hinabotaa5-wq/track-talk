@@ -47,6 +47,18 @@ func (q *Queries) CloseReport(ctx context.Context, id uuid.UUID) (CloseReportRow
 	return i, err
 }
 
+const countOpenReports = `-- name: CountOpenReports :one
+SELECT count(*) FROM reports WHERE status = 'open'
+`
+
+// 管理画面タブの件数は未対応数で出す（確認済みを含めると対応漏れに見えるため。本体 #1812）。
+func (q *Queries) CountOpenReports(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countOpenReports)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countReports = `-- name: CountReports :one
 SELECT count(*) FROM reports
 `

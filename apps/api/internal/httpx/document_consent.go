@@ -39,10 +39,11 @@ import (
 // privacy-2026-12-13b: 本体 #1764（第7条の Cloudinary Free と越境移転の開示）。
 // terms-2026-12-14・privacy-2026-12-14: #1765（指導の文章保持と再同意）。
 // 2026-12-14: 本体 #1763（動画の保持管理と、削除・ダウンロードの開示）。
+// terms-2026-12-14b・privacy-2026-12-14b・guidelines-2026-12-14: 本番点検の是正（#1796〜#1814。無料コミュニティ未提供の明記、最低年齢、同意文言、プレミアム・パイロット・特集前提、メール事業者・検疫開示）。
 const (
-	termsDocumentVersion      = "terms-2026-12-14"
-	guidelinesDocumentVersion = "guidelines-2026-12-05"
-	privacyDocumentVersion    = "privacy-2026-12-14"
+	termsDocumentVersion      = "terms-2026-12-14b"
+	guidelinesDocumentVersion = "guidelines-2026-12-14"
+	privacyDocumentVersion    = "privacy-2026-12-14b"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

@@ -1,6 +1,6 @@
 # TrackTalk（トラックトーク）
 
-> TrackTalkは、陸上競技のフォーム診断サービスです。走りの動画を送ると、コーチが動画添削でフォームの良い点・直す点・おすすめのドリルを48時間以内に返します。練習や大会の相談ができる匿名コミュニティもあります。
+> TrackTalkは、陸上競技のフォーム診断サービスです。走りの動画を送ると、コーチが動画添削でフォームの良い点・直す点・おすすめのドリルを48時間以内に返します。
 > TrackTalk is an online track & field form diagnosis service. Send a video of your running and a coach reviews it, returning what is working, what to fix, and recommended drills within 48 hours.
 
 ## サービス概要

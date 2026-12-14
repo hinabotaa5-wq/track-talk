@@ -107,7 +107,7 @@ function ConsentForm() {
       ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" className="w-full" disabled={!checked || !usConsentReady || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
-      <p className="text-sm text-slate-300">{L("改定後の内容に同意しない場合、新規購入はできません。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
+      <p className="text-sm text-slate-300">{L("改定後の内容に同意しない場合、閲覧や新規購入を含む本サービスの利用はできず、同意画面が表示されます。退会の手続き、お問い合わせ、保管している動画の確認・ダウンロード・削除は、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
       <p className="text-sm text-slate-300">{L("動画の期限の確認、ダウンロード、削除は、動画の保持管理から利用できます。")}{" "}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
       {textDeadline ? <p className="text-sm text-slate-300">{L("契約・相談の文章の再同意期限は {date}（日本時間）です。", { date: formatDateTime(textDeadline) })}</p> : null}
       {profile?.overseas_consent && !profile.documents_consent ? (

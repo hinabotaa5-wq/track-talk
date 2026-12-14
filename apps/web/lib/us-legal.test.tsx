@@ -51,8 +51,11 @@ it("規約に非専属・辞退自由・客観基準と通知弁明・返金条�
   expect(termsText).toContain("notice of the reason and an opportunity to respond");
   expect(termsText).toContain("cancel from the request screen before the coach starts work, for a full refund");
   expect(termsText).toContain("refunded in full");
-  // 48時間起算: quarantine does not start the clock; it runs from queue display.
-  expect(termsText).toContain("The 48-hour answer period does not start during quarantine");
+  // 48時間起算: health-information check masks text and withholds coach
+  // notification until operator review; the clock runs from queue display.
+  expect(termsText).toContain("health-information check");
+  expect(termsText).toContain("the coach is not notified");
+  expect(termsText).not.toContain("automatically refunded");
   expect(termsText).toContain("within 48 hours from that moment");
   expect(termsText).toContain("not a medical diagnosis");
   expect(termsText).toContain("19 in Alabama and Nebraska");
@@ -102,4 +105,13 @@ it("同意ログに規約版・言語が記録される", () => {
     usLegalVersions.consumerHealthData,
   );
   expect(usConsentLogRecord("privacy", "en").language).toBe("en");
+});
+
+it("米国プライバシーに display name・継続プラン規定がなく委託先が実態と合う", () => {
+  expect(allText).not.toContain("display name");
+  expect(allText).not.toContain("existing ongoing");
+  for (const name of ["Anthropic", "Umami", "Cloudflare Turnstile", "Have I Been Pwned", "Wise", "Gmail"]) {
+    expect(allText).toContain(name);
+  }
+  expect(allText).toContain("If we send promotional email");
 });
