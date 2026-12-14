@@ -256,7 +256,6 @@ export const en: Readonly<Record<string, string>> = {
   "計上済み": "Accrued",
   "一部取消し": "Partially cancelled",
   "取消し": "Cancelled",
-  "送金済み": "Remitted",
   "注文 {v0}／単位 {v1}／基準額 {v2}／報酬率 {v3}%": "Order {v0} / unit {v1} / base {v2} / rate {v3}%",
   "報酬 {v0}／取消し {v1}／相殺 {v2}／締め日 {v3}／支払い {v4}〜{v5}": "Reward {v0} / cancelled {v1} / offset {v2} / closing {v3} / payment {v4}–{v5}",
   "送金 {v0} {v1}（{v2}）": "Remittance {v0} {v1} ({v2})",
