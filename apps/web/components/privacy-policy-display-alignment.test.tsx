@@ -11,7 +11,7 @@ import { en } from "@/lib/i18n-en";
 it("T1・T5：プライバシーの表示日は版 privacy-2026-12-08 に合わせ、同意の版はどれも変えない", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).toContain("最終更新日: 2026年12月14日");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-14" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14b", guidelines: "guidelines-2026-12-14", privacy: "privacy-2026-12-14b" });
 });
 
 it("T4（M-095）：プライバシー第3条は、海外コーチとのやりとりの開始の記述を残し、受付停止がありうる旨の注記を続ける（コーチ名は出さない）", () => {
@@ -33,7 +33,7 @@ it("#1489 の追随：コーチ向けプライバシーの最終更新日は、�
   const html = renderToStaticMarkup(<CoachPrivacyPage />);
   expect(html).toContain("Last updated: December 11, 2026");
   expect(html).not.toContain("December 6, 2026");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-14" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14b", guidelines: "guidelines-2026-12-14", privacy: "privacy-2026-12-14b" });
 });
 
 it("#1515：継続プランの感覚メモ共有文2か所は置かず、前後の文・表示日・同意版は変えない", () => {
@@ -47,17 +47,17 @@ it("#1515：継続プランの感覚メモ共有文2か所は置かず、前後�
   expect(html).toContain("その6個のメモを第7条の委託先の Anthropic へ送って作ります。");
   // 表示日と同意版は変えない（版上げ・再同意なし）。
   expect(html).toContain("最終更新日: 2026年12月14日");
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-14" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14b", guidelines: "guidelines-2026-12-14", privacy: "privacy-2026-12-14b" });
 });
 
-it("T12（本体 #1577）：プライバシー本文の収集・集計・委託・海外提供の各項目に選手の識別名はなく、版は privacy-2026-12-14", () => {
+it("T12（本体 #1577）：プライバシー本文の収集・集計・委託・海外提供の各項目に選手の識別名はなく、版は privacy-2026-12-14b", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).toContain("プロフィール: 種目。");
   expect(html).toContain("集計には、アカウントは含めません。");
-  expect(html).toContain("見られます。お問い合わせ、通報、メールアドレスは公開しません。");
+  expect(html).toContain("過去の公開投稿が表示されている場合は、ログインしていない人や検索エンジンからも見られることがあります。お問い合わせ、通報、メールアドレスは公開しません。");
   expect(html).toContain("メールアドレスなど、あなたを特定する情報は送りません。");
   expect(html).toContain("動画の中でどの選手か、申込みのメッセージ、やりとりの文章などです。");
-  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-14");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-14b");
 });
 
 // 本体 #1576 T5：第7条の事業者一覧の後に外部送信の節を置く。既存の条番号・記載は不変。
@@ -65,14 +65,14 @@ it("#1576 T5: 外部送信の節に両事業者の正式名称・送信情報・
   const html = renderToStaticMarkup(<PrivacyPolicy />);
   expect(html).toContain("外部送信について");
   expect(html).toContain("本サービスでは、利用者の端末から次の事業者へ、利用者に関する情報が送信されます。");
-  expect(html).toContain("Umami Software, Inc.（米国）：開いたページのアドレス（検索条件等を除きます）、参照元、ブラウザ・OS・端末の種類、画面サイズ、言語、IPアドレス（国・地域・都市の判定に使います）、操作名（初期設定の完了、投稿、いいね、検索、競技会の記録保存、通知の案内の表示と許可・不許可など）。利用目的は、画面を開いた人数と回数、機能の利用回数の計測です。人数と回数を数えるための匿名の識別子は、送信された情報をもとに事業者側で作られます。");
+  expect(html).toContain("Umami Software, Inc.（米国）：開いたページのアドレス（検索条件等を除きます）、参照元、ブラウザ・OS・端末の種類、画面サイズ、言語、IPアドレス（国・地域・都市の判定に使います）、操作名（初期設定の完了、検索、競技会の記録保存、通知の案内の表示と許可・不許可など）。利用目的は、画面を開いた人数と回数、機能の利用回数の計測です。人数と回数を数えるための匿名の識別子は、送信された情報をもとに事業者側で作られます。");
   expect(html).toContain("PostHog, Inc.（米国）：有効にした場合に、対象の画面の種類、操作名、端末のブラウザに保存する匿名の識別子（端末・セッション等を区別するもの）、送信日時、計測ソフトウェアの種類と版、IPアドレス（接続のために届きますが、地域の判定には使いません）。利用目的は、匿名の識別子による機能の利用、画面の移動と再訪の計測です。");
   // 事業者一覧の後・委託先の制限の前に置き、既存記載と条番号は変えない。
   expect(html.indexOf("Wise Payments Japan（日本）")).toBeLessThan(html.indexOf("外部送信について"));
   expect(html.indexOf("外部送信について")).toBeLessThan(html.indexOf("ホスティング事業者が、接続の維持のために技術上のログを各自の基準で保持することがあります。"));
   expect(html).toContain("Umami（米国。米国）: 画面を開いた人数と回数、機能の利用回数の計測。計測データは米国（オレゴン州）に保存され、6か月間保持されます");
   expect(html).toContain("PostHog（米国。米国）: 有効にした場合の、匿名の識別子による機能の利用、画面の移動と再訪の計測");
-  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-14");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-14b");
   expect(html).toContain("最終更新日: 2026年12月14日");
 });
 
@@ -86,7 +86,7 @@ it("#1601 T-D1: 外部送信の節に YouTube・Instagram・Wikimedia・Have I B
     "Have I Been Pwned（Pwned Passwords）", "SHA-1ハッシュの先頭5文字だけ", "パスワード自体やハッシュ全体は送信されません",
     "Cloudflare Turnstile（Cloudflare, Inc.、米国）", "自動操作の確認のため", "利用目的は、自動操作（ボット）の確認です",
   ]) expect(html).toContain(text);
-  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14", guidelines: "guidelines-2026-12-05", privacy: "privacy-2026-12-14" });
+  expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-14b", guidelines: "guidelines-2026-12-14", privacy: "privacy-2026-12-14b" });
   expect(html).toContain("最終更新日: 2026年12月14日");
 });
 
@@ -96,5 +96,5 @@ it("#1597 T3: 保護事案の記録保持（目的・アクセス限定・目的
   expect(html).toContain("児童安全（未成年への虐待・ネグレクト・性的被害の疑い）に関する通報・通告の記録は、関係機関の対応への協力と、通報・通告を行ったことの証明のために保持します。この記録へのアクセスは運営者に限ります。保持はその目的の範囲で必要な期間とし、目的が消滅したものは削除します。保持の要否は定期的に見直します。");
   const key = "児童安全（未成年への虐待・ネグレクト・性的被害の疑い）に関する通報・通告の記録は、関係機関の対応への協力と、通報・通告を行ったことの証明のために保持します。この記録へのアクセスは運営者に限ります。保持はその目的の範囲で必要な期間とし、目的が消滅したものは削除します。保持の要否は定期的に見直します。";
   expect(en[key]).toContain("Access to these records is limited to the operator");
-  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-14");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-14b");
 });

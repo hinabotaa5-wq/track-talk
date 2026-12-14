@@ -69,7 +69,7 @@ func (q *Queries) AdminListCoachPayouts(ctx context.Context) ([]AdminListCoachPa
 }
 
 const adminListPayoutCoaches = `-- name: AdminListPayoutCoaches :many
-SELECT cp.profile_id, cp.name, cp.tier, cp.status, cp.country_code,
+SELECT cp.profile_id, cp.name, cp.tier, cp.status, cp.country_code, cp.is_test,
        (cp.stripe_account_id IS NOT NULL)::boolean AS stripe_linked, cp.payouts_enabled,
        totals.unpaid_yen,
        GREATEST(totals.eligible_yen - COALESCE((
@@ -102,6 +102,7 @@ type AdminListPayoutCoachesRow struct {
 	Tier           string    `json:"tier"`
 	Status         string    `json:"status"`
 	CountryCode    string    `json:"country_code"`
+	IsTest         bool      `json:"is_test"`
 	StripeLinked   bool      `json:"stripe_linked"`
 	PayoutsEnabled bool      `json:"payouts_enabled"`
 	UnpaidYen      int32     `json:"unpaid_yen"`
@@ -124,6 +125,7 @@ func (q *Queries) AdminListPayoutCoaches(ctx context.Context) ([]AdminListPayout
 			&i.Tier,
 			&i.Status,
 			&i.CountryCode,
+			&i.IsTest,
 			&i.StripeLinked,
 			&i.PayoutsEnabled,
 			&i.UnpaidYen,
@@ -156,6 +158,7 @@ const attachEarningsToPayout = `-- name: AttachEarningsToPayout :execrows
 UPDATE coach_earnings e
 SET payout_id = $1
 WHERE coach_id = $2 AND payout_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM coach_profiles cp WHERE cp.profile_id = e.coach_id AND cp.is_test)
   AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
   AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
   AND confirmed_at < date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo'
@@ -415,6 +418,7 @@ WITH candidates AS (
       AND e.confirmed_at < date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo'
       AND cp.payouts_enabled AND cp.stripe_account_id IS NOT NULL
       AND cp.status <> 'suspended'
+      AND NOT cp.is_test
 ), batches AS (
     SELECT coach_id, sum(net_yen)::int AS amount_yen,
            (sum(net_yen) >= $4::int OR status <> 'approved'
@@ -530,7 +534,7 @@ SELECT p.id, p.coach_id, p.month, p.amount_yen, p.status, p.stripe_transfer_id, 
 FROM coach_payouts p
 JOIN coach_profiles cp ON cp.profile_id = p.coach_id
 WHERE p.status IN ('pending', 'failed') AND p.method = 'stripe' AND cp.payouts_enabled AND cp.stripe_account_id IS NOT NULL
-  AND cp.status <> 'suspended'
+  AND cp.status <> 'suspended' AND NOT cp.is_test
 ORDER BY p.created_at
 LIMIT 100
 `
@@ -656,6 +660,7 @@ const recordWiseCoachPayout = `-- name: RecordWiseCoachPayout :one
 WITH eligible AS (
     SELECT e.id, e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen
     FROM coach_earnings e
+    JOIN coach_profiles cp ON cp.profile_id = e.coach_id AND NOT cp.is_test
     WHERE e.coach_id=$1 AND e.payout_id IS NULL
       AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
@@ -695,12 +700,68 @@ func (q *Queries) RecordWiseCoachPayout(ctx context.Context, arg RecordWiseCoach
 	return id, err
 }
 
+const setCoachIsTest = `-- name: SetCoachIsTest :one
+-- テスト用コーチのフラグ（#1814）。true のコーチは実送金対象から外れる。
+UPDATE coach_profiles
+SET is_test = $1,
+    updated_at = now()
+WHERE profile_id = $2
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+`
+
+type SetCoachIsTestParams struct {
+	IsTest    bool      `json:"is_test"`
+	ProfileID uuid.UUID `json:"profile_id"`
+}
+
+func (q *Queries) SetCoachIsTest(ctx context.Context, arg SetCoachIsTestParams) (CoachProfile, error) {
+	row := q.db.QueryRow(ctx, setCoachIsTest, arg.IsTest, arg.ProfileID)
+	var i CoachProfile
+	err := row.Scan(
+		&i.ProfileID,
+		&i.Tier,
+		&i.Events,
+		&i.BestRecord,
+		&i.Achievements,
+		&i.Years,
+		&i.Status,
+		&i.AppliedAt,
+		&i.ReviewedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OnDuty,
+		&i.DailyCap,
+		&i.LastOfferedAt,
+		&i.RatingResetAt,
+		&i.PhotoPublicID,
+		&i.PledgedAt,
+		&i.PledgeVersion,
+		&i.StripeAccountID,
+		&i.PayoutsEnabled,
+		&i.ServiceTypes,
+		&i.SnsUrls,
+		&i.Name,
+		&i.Hitokoto,
+		&i.CountryCode,
+		&i.WiseIdentityVerifiedAt,
+		&i.BestRecordDisplay,
+		&i.IsFeatured,
+		&i.FeaturedOrder,
+		&i.ProofUrl,
+		&i.ProofImagePublicID,
+		&i.ProfilePhotoPublicIds,
+		&i.CapacityLimit,
+		&i.IsTest,
+	)
+	return i, err
+}
+
 const setCoachPayoutsEnabled = `-- name: SetCoachPayoutsEnabled :one
 UPDATE coach_profiles
 SET payouts_enabled = $1,
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
 `
 
 type SetCoachPayoutsEnabledParams struct {
@@ -745,6 +806,7 @@ func (q *Queries) SetCoachPayoutsEnabled(ctx context.Context, arg SetCoachPayout
 		&i.ProofImagePublicID,
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
+		&i.IsTest,
 	)
 	return i, err
 }
@@ -754,7 +816,7 @@ UPDATE coach_profiles
 SET payouts_enabled = $1,
     updated_at = now()
 WHERE stripe_account_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
 `
 
 type SetCoachPayoutsEnabledByAccountParams struct {
@@ -800,6 +862,7 @@ func (q *Queries) SetCoachPayoutsEnabledByAccount(ctx context.Context, arg SetCo
 		&i.ProofImagePublicID,
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
+		&i.IsTest,
 	)
 	return i, err
 }
@@ -809,7 +872,7 @@ UPDATE coach_profiles
 SET stripe_account_id = COALESCE(stripe_account_id, $1),
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
 `
 
 type SetCoachStripeAccountParams struct {
@@ -855,6 +918,7 @@ func (q *Queries) SetCoachStripeAccount(ctx context.Context, arg SetCoachStripeA
 		&i.ProofImagePublicID,
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
+		&i.IsTest,
 	)
 	return i, err
 }

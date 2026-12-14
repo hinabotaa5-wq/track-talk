@@ -12,6 +12,10 @@ RETURNING id, reporter_id, target_type, target_id, reason, detail, status, creat
 -- name: CountReports :one
 SELECT count(*) FROM reports;
 
+-- name: CountOpenReports :one
+-- 管理画面タブの件数は未対応数で出す（確認済みを含めると対応漏れに見えるため。本体 #1812）。
+SELECT count(*) FROM reports WHERE status = 'open';
+
 -- name: ReportExists :one
 SELECT EXISTS(
     SELECT 1 FROM reports

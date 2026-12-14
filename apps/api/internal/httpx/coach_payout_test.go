@@ -753,3 +753,37 @@ func TestCoachEarningsReadFailure(t *testing.T) {
 		t.Fatalf("after fix %+v", e)
 	}
 }
+
+// TestTestCoachExcludedFromPayouts は、テスト用フラグ（#1814）のコーチが
+// 終了状態でも実送金対象に入らず、フラグを外すと通常どおり送れることを確かめる。
+func TestTestCoachExcludedFromPayouts(t *testing.T) {
+	h, f := setupStripe(t)
+	tadmin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, tadmin)
+	execSQLArgs(t, `INSERT INTO coach_earnings (id, coach_id, source, gross_yen, share_percent, amount_yen, confirmed_at)
+		VALUES (gen_random_uuid(), $1, 'review', 2100, 100, 2100, `+lastMonthJST+`)`, coach)
+	execSQLArgs(t, `UPDATE coach_profiles SET status='ended', on_duty=false WHERE profile_id=$1`, coach)
+
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/coaches/"+coach.String()+"/test-flag", tadmin, map[string]any{"is_test": true}); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"is_test":true`) {
+		t.Fatalf("set test flag %d %s", rec.Code, rec.Body.String())
+	}
+	rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/payouts/run", tadmin, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"created":0,"paid":0`) || len(f.transferList()) != 0 {
+		t.Fatalf("run with test coach %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/payouts", tadmin, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"is_test":true`) {
+		t.Fatalf("admin payouts shows test flag %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/coaches/"+coach.String()+"/test-flag", tadmin, map[string]any{}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing is_test %d %s", rec.Code, rec.Body.String())
+	}
+
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/coaches/"+coach.String()+"/test-flag", tadmin, map[string]any{"is_test": false}); rec.Code != http.StatusOK {
+		t.Fatalf("clear test flag %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doJSON(t, h, http.MethodPost, "/v1/admin/coaching/payouts/run", tadmin, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"created":1,"paid":1`) || len(f.transferList()) != 1 {
+		t.Fatalf("run after clearing test flag %d %s", rec.Code, rec.Body.String())
+	}
+}

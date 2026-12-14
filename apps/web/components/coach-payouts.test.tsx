@@ -213,8 +213,8 @@ it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード�
 it.each([false, true])("confirms the Wise amount and refreshes the list (conflict=%s)", async (conflict) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   apiFetch.mockReset();
-  const suspended = { profile_id: "overseas", name: "海外コーチ", status: "suspended", country_code: "GB", unpaid_yen: 1900, settleable_yen: 1200 };
-  const domestic = { profile_id: "domestic", name: "国内コーチ", status: "ended", country_code: "JP", unpaid_yen: 1500, settleable_yen: 1500 };
+  const suspended = { profile_id: "overseas", name: "海外コーチ", status: "suspended", country_code: "GB", is_test: false, unpaid_yen: 1900, settleable_yen: 1200 };
+  const domestic = { profile_id: "domestic", name: "国内コーチ", status: "ended", country_code: "JP", is_test: false, unpaid_yen: 1500, settleable_yen: 1500 };
   const first = { payments: true, coaches: [suspended, domestic], payouts: [] };
   const latest = {
     ...first,
@@ -235,7 +235,7 @@ it.each([false, true])("confirms the Wise amount and refreshes the list (conflic
     const overseasRow = findRow("海外コーチ");
     expect(overseasRow?.textContent).toContain("停止中 · Wise");
     expect(findRow("国内コーチ")?.textContent).toContain("登録終了");
-    expect(findRow("国内コーチ")?.querySelector("button")).toBeNull();
+    expect(findRow("国内コーチ")?.querySelector("button")?.textContent).toBe("テスト用にする");
     const open = overseasRow?.querySelector("button");
     expect(open?.textContent).toBe("Wiseで送金済みにする");
     await act(async () => open?.click());
@@ -253,9 +253,37 @@ it.each([false, true])("confirms the Wise amount and refreshes the list (conflic
       expect(container.querySelector('[role="status"]')?.textContent).toBe(conflictMessage);
       expect(findRow("海外コーチ")?.querySelector("button")).not.toBeNull();
     } else {
-      expect(findRow("海外コーチ")?.querySelector("button")).toBeNull();
+      expect(findRow("海外コーチ")?.querySelector("button")?.textContent).toBe("テスト用にする");
       expect(container.textContent).toContain("送金済み · Wise");
     }
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("marks test coaches as excluded from payouts and can remove the flag (#1814)", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  apiFetch.mockReset();
+  const testCoach = { profile_id: "test-coach", name: "テストコーチ", status: "ended", country_code: "GB", is_test: true, unpaid_yen: 2100, settleable_yen: 2100 };
+  apiFetch.mockResolvedValueOnce({ payments: true, coaches: [testCoach], payouts: [] });
+  apiFetch.mockResolvedValueOnce({ application: { is_test: false } });
+  apiFetch.mockResolvedValueOnce({ payments: true, coaches: [{ ...testCoach, is_test: false }], payouts: [] });
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<ConfirmProvider><PayoutsAdmin token="admin" /></ConfirmProvider>));
+    const row = [...container.querySelectorAll("li")].find((li) => li.textContent?.includes("テストコーチ"));
+    expect(row?.textContent).toContain("テスト（送金対象外）");
+    const buttons = [...(row?.querySelectorAll("button") ?? [])];
+    expect(buttons.map((b) => b.textContent)).toEqual(["テスト用を外す"]);
+    await act(async () => buttons[0]?.click());
+    expect(apiFetch.mock.calls[1]).toEqual([
+      "/v1/admin/coaching/coaches/test-coach/test-flag",
+      { method: "POST", token: "admin", body: '{"is_test":false}' },
+    ]);
   } finally {
     await act(async () => root.unmount());
     container.remove();

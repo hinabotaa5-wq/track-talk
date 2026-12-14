@@ -72,6 +72,7 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
   // ページごとに持つ。トークンの更新で同じページを読み直しても、行が二重に足されない。
   const [pages, setPages] = useState<Record<number, T[]>>({});
   const [total, setTotal] = useState(0);
+  const [openTotal, setOpenTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
   const [loadedPage, setLoadedPage] = useState(0);
@@ -85,6 +86,7 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
         const rows = (d[key] as T[] | undefined) ?? [];
         setPages((current) => (page === 1 ? { 1: rows } : { ...current, [page]: rows }));
         setTotal(d.meta.total);
+        if (typeof d.open_total === "number") setOpenTotal(d.open_total);
         setError("");
         setLoadedPage(page);
       })
@@ -103,7 +105,7 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
     .map(Number)
     .sort((a, b) => a - b)
     .flatMap((n) => pages[n]);
-  return { items, total, error, loading, more: items.length < total, loadMore: () => setPage((p) => p + 1) };
+  return { items, total, openTotal, decrementOpen: () => setOpenTotal((n) => Math.max(0, n - 1)), error, loading, more: items.length < total, loadMore: () => setPage((p) => p + 1) };
 }
 
 function ProductLinkEditor({
@@ -119,6 +121,7 @@ function ProductLinkEditor({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Input
+        name="product_url"
         className="min-w-0 flex-1"
         value={url}
         maxLength={500}
@@ -127,7 +130,7 @@ function ProductLinkEditor({
         onChange={(e) => setUrl(e.target.value)}
       />
       <label className="flex items-center gap-1 text-xs text-slate-200">
-        <input type="checkbox" checked={discontinued} onChange={(e) => setDiscontinued(e.target.checked)} />
+        <input type="checkbox" name="discontinued" checked={discontinued} onChange={(e) => setDiscontinued(e.target.checked)} />
         旧モデル
       </label>
       <Button
@@ -228,19 +231,19 @@ function ProductsAdmin({ token }: { token: string | null }) {
         />
         <label className="block text-sm">
           ブランド
-          <Input className="mt-1" value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} required />
+          <Input name="brand" className="mt-1" value={brand} maxLength={60} onChange={(e) => setBrand(e.target.value)} required />
         </label>
         <label className="block text-sm">
           商品名
-          <Input className="mt-1" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
+          <Input name="product_name" className="mt-1" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
         </label>
         <label className="block text-sm">
           画像URL（https、任意）
-          <Input className="mt-1" value={imageUrl} maxLength={500} onChange={(e) => setImageUrl(e.target.value)} />
+          <Input name="image_url" className="mt-1" value={imageUrl} maxLength={500} onChange={(e) => setImageUrl(e.target.value)} />
         </label>
         <label className="block text-sm">
           公式ページURL（https、任意）
-          <Input className="mt-1" value={productUrl} maxLength={500} onChange={(e) => setProductUrl(e.target.value)} />
+          <Input name="product_url_new" className="mt-1" value={productUrl} maxLength={500} onChange={(e) => setProductUrl(e.target.value)} />
         </label>
         <Button type="submit" disabled={pending}>
           {pending ? "登録中..." : "商品を登録"}
@@ -683,7 +686,7 @@ function CoachCountryForm({ application, onSubmit }: { application: AdminCoachAp
         {flag ? ` ${flag}` : ""}
       </span>
       <input
-        aria-label="国コード"
+        name="country_code" aria-label="国コード"
         value={code}
         maxLength={2}
         onChange={(e) => setCode(e.target.value)}
@@ -745,11 +748,11 @@ function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachA
         特集: {application.is_featured ? `する（${application.featured_order}番目）` : "しない"}
       </span>
       <label className="flex items-center gap-1">
-        <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+        <input type="checkbox" name="is_featured" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
         特集にする
       </label>
       <input
-        aria-label="特集の並び順"
+        name="featured_order" aria-label="特集の並び順"
         value={order}
         inputMode="numeric"
         onChange={(e) => setOrder(e.target.value)}
@@ -787,7 +790,7 @@ function CoachProofForm({
         証拠リンク: {application.proof_url ? application.proof_url : "未設定"}
       </p>
       <input
-        aria-label="証拠リンク"
+        name="proof_url" aria-label="証拠リンク"
         value={url}
         placeholder="https://worldathletics.org/athletes/…"
         onChange={(e) => setURL(e.target.value)}
@@ -884,7 +887,7 @@ function CoachGalleryAdminForm({
           写真を追加
           <input
             type="file"
-            aria-label="写真を追加"
+            name="coach_photo" aria-label="写真を追加"
             accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
             className="sr-only"
             disabled={busy}
@@ -938,12 +941,17 @@ function CoachingReportActions({ report, token, onClosed }: { report: AdminRepor
   );
 }
 
+// UUID生表示はやめ、同一人物の見分けがつく末尾だけ出す（本体 #1812）。
+function shortUserId(id: string | null | undefined) {
+  return id ? `ユーザーID末尾 ${id.slice(-8)}` : "名前なし";
+}
+
 // 通報1行。対応を終えたら、再読み込みなしで見出しの状態が「確認済み」に変わる。
 // 「対応を終える」は対象種別・対象の有無・非表示済みかどうかを問わず、
 // 未対応の通報すべてに出す（対象削除済みでも出す。本体 #1555）。
-function ReportRow({ report: r, token }: { report: AdminReport; token: string | null }) {
+function ReportRow({ report: r, token, onClosed: onClosedProp }: { report: AdminReport; token: string | null; onClosed?: () => void }) {
   const [status, setStatus] = useState(r.status);
-  const onClosed = () => setStatus("reviewed");
+  const onClosed = () => { setStatus("reviewed"); onClosedProp?.(); };
   return (
     <li className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3">
       <p className="text-xs text-slate-200">
@@ -961,7 +969,7 @@ function ReportRow({ report: r, token }: { report: AdminReport; token: string | 
       )}
       {r.detail ? <p className="whitespace-pre-wrap text-sm">通報内容: {r.detail}</p> : null}
       <p className="text-xs text-slate-300">
-        通報者: {r.by_guardian ? `保護者（子のユーザーID ${r.reporter_id ?? "名前なし"}）` : <span className="font-mono break-all">{r.reporter_id ?? "名前なし"}</span>}
+        通報者: {r.by_guardian ? `保護者（子は${shortUserId(r.reporter_id)}）` : shortUserId(r.reporter_id)}
       </p>
       {r.target_type === "coaching_consultation" ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -972,7 +980,7 @@ function ReportRow({ report: r, token }: { report: AdminReport; token: string | 
         <CoachingReportActions report={r} token={token} onClosed={onClosed} />
       ) : (
         <div className="flex flex-wrap items-center gap-3">
-          {(r.target_body || r.target_title) && hideTargets[r.target_type] ? <ReportHideActions report={r} token={token} /> : null}
+          {status === "open" && (r.target_body || r.target_title) && hideTargets[r.target_type] ? <ReportHideActions report={r} token={token} /> : null}
           <ReportCloseActions report={r} token={token} onClosed={onClosed} />
         </div>
       )}
@@ -984,18 +992,13 @@ export default function AdminPage() {
   const { session, profile, profileLoading, token, loading, ensureProfile } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("reports");
-  // 初期表示では開いているタブだけ読み、隠れているタブは開いたときに読む。
-  // 4件を並列に読むと初回の表示が遅くなるため。
-  const [visited, setVisited] = useState<Record<string, boolean>>({ reports: true });
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setVisited((current) => (current[tab] ? current : { ...current, [tab]: true }));
-  }, [tab]);
   const isAdmin = Boolean(profile?.is_admin);
-  const reports = useAdminList<AdminReport>("/v1/admin/reports", "reports", isAdmin && Boolean(visited.reports), token);
-  const feedback = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=feedback", "inquiries", isAdmin && Boolean(visited.feedback), token);
-  const contact = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=contact", "inquiries", isAdmin && Boolean(visited.contact), token);
-  const requests = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=product_request", "inquiries", isAdmin && Boolean(visited.requests), token);
+  // タブ件数を初回表示から出すため、4件とも管理者確定後に読む（本体 #1812）。
+  // 通報は未対応数、それ以外は総数を出す。
+  const reports = useAdminList<AdminReport>("/v1/admin/reports", "reports", isAdmin, token);
+  const feedback = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=feedback", "inquiries", isAdmin, token);
+  const contact = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=contact", "inquiries", isAdmin, token);
+  const requests = useAdminList<AdminInquiry>("/v1/admin/inquiries?source=product_request", "inquiries", isAdmin, token);
 
   // マイページと同じく、プロフィールが未取得のまま止まっていれば取り直す(#504)。
   const userId = session?.user?.id;
@@ -1031,10 +1034,10 @@ export default function AdminPage() {
   const custom = tab === "products" || tab === "coaches" || tab === "personal" || tab === "payouts" || tab === "meets" || tab === "stats" || tab === "announce";
   const list = custom ? contact : lists[tab];
   const tabs: { id: Tab; label: string; total: number; icon: LucideIcon }[] = [
-    { id: "reports", label: "通報", total: visited.reports ? reports.total : -1, icon: Flag },
-    { id: "feedback", label: "なんでも書いてね", total: visited.feedback ? feedback.total : -1, icon: MessageCircle },
-    { id: "contact", label: "お問い合わせ", total: visited.contact ? contact.total : -1, icon: Mail },
-    { id: "requests", label: "商品リクエスト", total: visited.requests ? requests.total : -1, icon: FileText },
+    { id: "reports", label: "通報（未対応）", total: reports.openTotal, icon: Flag },
+    { id: "feedback", label: "なんでも書いてね", total: feedback.total, icon: MessageCircle },
+    { id: "contact", label: "お問い合わせ", total: contact.total, icon: Mail },
+    { id: "requests", label: "商品リクエスト", total: requests.total, icon: FileText },
     { id: "products", label: "商品", total: -1, icon: Box },
     { id: "coaches", label: "コーチ", total: -1, icon: UserRound },
     { id: "personal", label: "パーソナル", total: -1, icon: PersonStanding },
@@ -1078,7 +1081,7 @@ export default function AdminPage() {
       {custom ? null : tab === "reports" ? (
         <ul className="space-y-3">
           {reports.items.map((r) => (
-            <ReportRow key={r.id} report={r} token={token} />
+            <ReportRow key={r.id} report={r} token={token} onClosed={reports.decrementOpen} />
           ))}
         </ul>
       ) : (
@@ -1086,7 +1089,7 @@ export default function AdminPage() {
           {lists[tab as "feedback" | "contact" | "requests"].items.map((i) => (
             <li key={i.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3">
               <p className="text-xs text-slate-200">
-                {inquiryCategoryLabels[i.category]} · <span className="font-mono break-all">{i.user_id ?? "名前なし"}</span> · {formatDateTime(i.created_at)}
+                {inquiryCategoryLabels[i.category]} · {shortUserId(i.user_id)} · {formatDateTime(i.created_at)}
                 {i.contact_email ? ` · ${i.contact_email}` : ""}
               </p>
               {i.body.startsWith(i.subject) ? null : <p className="font-medium">{i.subject}</p>}

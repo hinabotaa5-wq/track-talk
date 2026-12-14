@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
 import { Geist } from "next/font/google";
-import { preconnect, preload } from "react-dom";
+import { preconnect } from "react-dom";
 import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "@/components/auth-provider";
@@ -96,12 +96,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   // ホーム画面に追加するダイアログが使うアプリアイコンを先読みする。通常の画面表示では
   // どこからも参照されないため、ダイアログを開いた瞬間に取りに行くと汎用の「T」アイコンが
   // 先に出てしまう（#1519）。manifest の icons と同じ2点を温める。
-  preload("/icons/tracktalk-192.png", { as: "image" });
-  preload("/icons/tracktalk-512.png", { as: "image" });
+  // preload だと通常表示で使われず未使用警告が出るため、head の prefetch で温める（本体 #1813）。
 
   return (
     <html lang="ja" suppressHydrationWarning className={`${geistSans.variable} h-full antialiased`}>
       <head>
+        <link rel="prefetch" as="image" href="/icons/tracktalk-192.png" />
+        <link rel="prefetch" as="image" href="/icons/tracktalk-512.png" />
         {/* 配信側(Netlify)が head に差し込む改行を取り除く。最初に実行する(本体 #1290)。 */}
                 <script dangerouslySetInnerHTML={{ __html: headCleanupScript }} />
         {/* マイページで選んだ表示(ライト・ダーク)を、画面を描く前に当てる。 */}

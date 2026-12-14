@@ -1541,6 +1541,11 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	openTotal, err := s.q.CountOpenReports(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	rows, err := s.q.ListAdminReports(r.Context(), db.ListAdminReportsParams{Limit: per, Offset: offset})
 	if err != nil {
 		MapDBError(w, err)
@@ -1549,7 +1554,7 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.ListAdminReportsRow{}
 	}
-	JSON(w, http.StatusOK, map[string]any{"reports": rows, "meta": meta{Page: int(page), PerPage: int(per), Total: total}})
+	JSON(w, http.StatusOK, map[string]any{"reports": rows, "open_total": openTotal, "meta": meta{Page: int(page), PerPage: int(per), Total: total}})
 }
 
 func (s *Server) hidePost(w http.ResponseWriter, r *http.Request) {

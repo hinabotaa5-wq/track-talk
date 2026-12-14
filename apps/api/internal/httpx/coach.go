@@ -126,6 +126,8 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"best_record_display": c.BestRecordDisplay,
 		// 特集の指定と並び順（本体 #1193）。運営が読み戻すために返す。公開側には出さない。
 		"is_featured":    c.IsFeatured,
+		// テスト用フラグ（#1814）。運営が読み戻すために返す。公開側には出さない。
+		"is_test":        c.IsTest,
 		"featured_order": c.FeaturedOrder,
 		"achievements":   c.Achievements,
 		"years":          c.Years,

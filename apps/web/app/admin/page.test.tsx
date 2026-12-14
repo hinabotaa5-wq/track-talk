@@ -75,13 +75,13 @@ afterEach(async () => {
   container.remove();
 });
 
-it("初期表示では開いている通報タブだけを読む", async () => {
+it("初期表示でタブ件数用に通報と問い合わせ系を読む（本体 #1812）", async () => {
   await act(async () => {
     root.render(<Page />);
   });
   await act(async () => {});
   expect(calledPaths()).toContainEqual(expect.stringContaining("/v1/admin/reports"));
-  expect(calledPaths().filter((p) => p.includes("/v1/admin/inquiries"))).toEqual([]);
+  expect(calledPaths().filter((p) => p.includes("/v1/admin/inquiries")).length).toBe(3);
 });
 
 it("コーチタブでは評価の平均・件数・停止表示と「順番に戻す」が出ない", async () => {
@@ -126,13 +126,13 @@ it("コーチタブでは評価の平均・件数・停止表示と「順番に�
   expect(container.textContent).not.toContain("依頼が回っていません");
 });
 
-it("隠れていたタブは開いたときに読む", async () => {
+it("なんでも書いてねは初期表示で読まれ、タブを開くと一覧が出る（本体 #1812）", async () => {
   await act(async () => {
     root.render(<Page />);
   });
   await act(async () => {});
   const before = calledPaths().filter((p) => p.includes("source=feedback")).length;
-  expect(before).toBe(0);
+  expect(before).toBe(1);
   const feedbackTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
     b.textContent?.includes("なんでも書いてね"),
   )!;
@@ -924,7 +924,7 @@ it("T3: 非表示にしても「対応を終える」が残り、非表示済み
   expect(rowButton(row, "対応を終える")).toBeDefined();
 });
 
-it("T3: 対応を終えても「非表示にする」が残る", async () => {
+it("対応を終えたら「非表示にする」は出ない（本体 #1812）", async () => {
   await showReports([
     reportRow({ id: "r-review", target_type: "review_response", target_body: "返答の本文" }),
   ]);
@@ -932,7 +932,7 @@ it("T3: 対応を終えても「非表示にする」が残る", async () => {
   await clickAndConfirm(rowButton(row, "対応を終える")!, "対応を終える");
   expect(row.textContent).toContain("確認済み");
   expect(rowButton(row, "対応を終える")).toBeUndefined();
-  expect(rowButton(row, "非表示にする")).toBeDefined();
+  expect(rowButton(row, "非表示にする")).toBeUndefined();
 });
 
 it("T4: 追加相談・やりとりの通報にも「対応を終える」が出て、終えると見出しが確認済みになる", async () => {
