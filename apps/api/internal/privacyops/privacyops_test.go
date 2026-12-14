@@ -1,6 +1,7 @@
 package privacyops
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -201,6 +202,27 @@ func TestRetentionAndVideoGate(t *testing.T) {
 	}
 	if VideoDeliverable(ScanClean, expires, expires) {
 		t.Error("署名付きURLの期限後は配信しないはず")
+	}
+}
+
+func TestVideoScanGate(t *testing.T) {
+	// 既存動画（状態行なし）は一斉に配信不可にしない。
+	if !DeliverableForScanState("", false) {
+		t.Fatal("legacy video must stay deliverable")
+	}
+	if DeliverableForScanState(ScanPending, true) || DeliverableForScanState(ScanInfected, true) {
+		t.Fatal("pending/infected must not be deliverable")
+	}
+	if !DeliverableForScanState(ScanClean, true) {
+		t.Fatal("clean must be deliverable")
+	}
+	if DeliverableForScanState(ScanStatus("unknown"), true) {
+		t.Fatal("unknown status must fail closed")
+	}
+	// スタブは本番で安全を返さない。
+	status, err := UnconfiguredScanner{}.Scan(context.Background(), "x")
+	if status == ScanClean || err == nil {
+		t.Fatalf("stub must not return clean: %v %v", status, err)
 	}
 }
 
