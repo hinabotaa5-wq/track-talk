@@ -9,7 +9,7 @@ import { supportEmail } from "@/lib/operator";
 // 英語固定の静的ページ（表示言語設定の対象にしない）。招待制の募集なので検索結果には出さない。
 const title = "Coach Japanese sprinters online — video reviews and premium assessments";
 const description =
-  "TrackTalk is a Japanese service for sprinters — from high school athletes to serious amateurs — who want a coach's eye on their sprinting.";
+  "TrackTalk is a Japanese service for adult sprinters and serious amateurs who want a coach's eye on their sprinting.";
 
 export const metadata: Metadata = {
   title: { absolute: `${title} | TrackTalk` },
@@ -26,7 +26,7 @@ export default function ForCoachesPage() {
       <div className="space-y-3">
         <h1 className="text-2xl font-bold">{title}</h1>
         <p className="text-sm leading-7 text-slate-300">
-          TrackTalk is a Japanese service for sprinters — from high school athletes to serious amateurs — who want a coach&apos;s eye on their sprinting. Most of our athletes already train with a school or club coach; what they get from you is an expert second opinion from outside their usual environment, in two formats — a single video review, or a premium assessment across up to 6 videos.
+          TrackTalk is a Japanese service for adult sprinters and serious amateurs who want a coach&apos;s eye on their sprinting. Most of our athletes already train with a club or personal coach; what they get from you is an expert second opinion from outside their usual environment, in two formats — a single video review, or a premium assessment covering six videos in total.
         </p>
         <p className="text-sm leading-7 text-slate-300">We&apos;re inviting a small number of sprint coaches from overseas to join us.</p>
       </div>
@@ -40,9 +40,9 @@ export default function ForCoachesPage() {
         <p>
           <strong>2. Premium package (the deeper option)</strong>
           <br />
-          The athlete sends up to 6 videos at once, grouped by theme (for example race, start or a practice drill — practice videos alone are fine) and with a note on what they are focusing on in each group. You watch all of them and write freely for each group, citing the group by name, then finish with one overall summary — not a separate review of each video.
+          The athlete sends six videos in total at once, grouped by theme (for example race, start or a practice drill — practice videos alone are fine) and with a note on what they are focusing on in each group. You watch all of them and write freely for each group, citing the group by name, then finish with one overall summary — not a separate review of each video.
         </p>
-        <p>TrackTalk sells and supports both offers. Your part is the coaching itself — athletes never contact you directly, and we handle all communication.</p>
+        <p>TrackTalk sells and supports both offers. Your part is the coaching itself. Athletes never contact you outside TrackTalk: if you need to ask a question about a request, it goes through TrackTalk&apos;s request flow, and we handle sales, payments, and support.</p>
       </Rule>
 
       <Rule title="No Japanese needed">
@@ -63,11 +63,11 @@ export default function ForCoachesPage() {
         </ul>
       </Rule>
 
-      <Rule title="Paid pilot">
+      <Rule title="Where things stand">
         <ul className="list-disc space-y-2 pl-5">
-          <li>The pilot has started. We are starting small — a paid pilot, run manually with a few athletes. Some coaches may not be taking requests at a given time.</li>
+          <li>TrackTalk is live and taking paid requests. We are growing gradually, so some coaches may not be taking requests at a given time.</li>
           <li>You can decline any request.</li>
-          <li>Pilot coaches are first in line when the full service opens.</li>
+          <li>You choose when you are available to take requests.</li>
         </ul>
       </Rule>
 
