@@ -26,3 +26,10 @@
 ## スコープ外
 
 永続化アダプタ、HTTP API、実送金（Wise/Stripe）実行、源泉・1042申告手続、NY書面契約（US-10条件付き）、英国向け実装、既存国内報酬経路の置換。既存経路は変更していない。
+
+## 配線 (A13, 2026-12-14)
+
+- 永続化: migration 000248。`coach_reward_records`（合意通貨の基準額・報酬率・報酬額・取消し・相殺・締め日・支払い窓・繰り越し）、`coach_remittances`（送金記録・冪等キー・試行回数）、`coach_tax_records`（就労地・税務身分・本人確認。初期値は未確定）、`coach_premium_reward_terms`（プレミアム確定条件）。既存の国内報酬経路は変更せず並走する。
+- HTTP: 運営の計上 `POST /v1/admin/coaching/rewards/accrue`（注文・単位で冪等、内容違いは競合。基準額スナップショットは呼び出し側が渡し、推測しない）、品質減額 `POST /v1/admin/coaching/rewards/{id}/quality-cancel`、明細 `GET /v1/coach/me/rewards`・`GET /v1/admin/coaching/rewards`（A10 取引記録の coach_reward イベントと突合）、送金記録作成 `POST /v1/admin/coaching/remittances`、送信 `POST /v1/admin/coaching/remittances/{id}/send`、税務記録・プレミアム条件の入力 PUT。操作は admin_actions に記録する。
+- 送金アダプタは境界のみで既定は未接続。送信は拒否され実送金は起きない。失敗した送金だけが同一金額・同一通貨・同一冪等キーで再送でき、送金済みは再送できない。本人確認・税務身分が未確定のコーチは作成時・送信時とも送金対象にならない (B4/B5)。
+- 画面: コーチの報酬画面と管理画面（/admin/coaching/rewards）に合意通貨明細を表示する。
