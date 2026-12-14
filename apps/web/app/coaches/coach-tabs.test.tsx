@@ -308,6 +308,7 @@ const withCounts = (player: number, coach: number) => {
   });
 };
 const anchorByHref = (href: string) => container.querySelector(`a[href="${href}"]`) as HTMLAnchorElement | null;
+// バッジは aria-hidden の span。文字ラベル（選手／コーチ）の span と区別する。
 const badgeOf = (href: string) => anchorByHref(href)?.querySelector("span[aria-hidden]") ?? null;
 
 it("件数があるときだけ、円ボタンに赤バッジと件数つきの aria-label を出す", async () => {
