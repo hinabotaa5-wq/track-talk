@@ -142,7 +142,7 @@ func TestWiseIdentityExpiresOnCoachNameChange(t *testing.T) {
 }
 
 // #5・#6（本体 #1577 で読み替え）：名前が空のコーチの公開表示は「コーチ」で、
-// 選手プロフィールの更新（旧フィールドの受け捨て含む）では印は消えない。名前があるコーチも消えない。
+// 選手プロフィールの更新では印は消えない。名前があるコーチも消えない。
 func TestWiseIdentityKeptOnProfileUpdate(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setupConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
@@ -160,7 +160,10 @@ func TestWiseIdentityKeptOnProfileUpdate(t *testing.T) {
 	execSQLArgs(t, `UPDATE profiles SET event = '100m', events = ARRAY['100m'], birth_year = 1990 WHERE id = $1`, named)
 	namedAt := markWise(t, named)
 	patchMe(tnamed, map[string]any{"locale": "en"})
-	patchMe(tnamed, map[string]any{"nickname": "旧フィールド", "nickname_public": true})
+	// #1587 T1：nickname 受け捨てシム削除後、旧フィールドを含む更新は未知キーとして 400。
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", tnamed, map[string]any{"nickname": "旧フィールド", "nickname_public": true}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("patch me with nickname %d %s, want 400", rec.Code, rec.Body.String())
+	}
 	requireWiseKept(t, named, namedAt, "named coach profile update")
 	if got := identityVerifierOf(t, h, named); got != "wise" {
 		t.Fatalf("named coach public: %v", got)
@@ -188,9 +191,8 @@ func TestWiseIdentityKeptOnProfileUpdate(t *testing.T) {
 		t.Fatalf("blank coach public before: %v", got)
 	}
 
-	// プロフィール更新・旧フィールド送信・locale 変更では消えない。
+	// プロフィール更新・locale 変更では消えない。
 	patchMe(tblank, map[string]any{"locale": "en"})
-	patchMe(tblank, map[string]any{"nickname": "あたらしいなまえ", "nickname_public": true})
 	requireWiseKept(t, blank, at, "blank coach profile update")
 	if got := identityVerifierOf(t, h, blank); got != "wise" {
 		t.Fatalf("blank coach public after: %v", got)
