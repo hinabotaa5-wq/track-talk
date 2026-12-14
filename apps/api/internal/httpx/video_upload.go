@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5"
 )
 
 func (s *Server) signVideoUpload(w http.ResponseWriter, r *http.Request) {
@@ -17,12 +18,12 @@ func (s *Server) signVideoUpload(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		s.issueUpload(w, r, p.ID, "動画", func() (cloudinary.UploadSignature, error) {
+		s.issueUpload(w, r, p.ID, "動画", true, func() (cloudinary.UploadSignature, error) {
 			return s.cloud.SignedAsyncVideoUpload(time.Now())
 		})
 		return
 	}
-	s.signUpload(w, r, "video", "動画")
+	s.signUpload(w, r, "video", "動画", true)
 }
 
 // wantsEager は、画面が eager と eager_async を Cloudinary に送れる（?eager=1 を付けた）かを返す。
@@ -61,35 +62,46 @@ func (s *Server) videoUploadStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	err := check()
 	if errors.Is(err, cloudinary.ErrProcessing) {
-		JSON(w, http.StatusOK, map[string]bool{"ready": false})
+		JSON(w, http.StatusOK, map[string]any{"ready": false})
 		return
 	}
 	if err != nil {
 		writeVideoReadyError(w, err)
 		return
 	}
+	// 検査状態がある動画（米国申告者の新規動画）は、検査OKまで
+	// 使える状態にしない。状態行がない既存・JP動画は従来どおり。
+	if row, err := s.q.GetVideoScanState(r.Context(), req.PublicID); err == nil {
+		if row.Status != "clean" {
+			JSON(w, http.StatusOK, map[string]any{"ready": false, "scan_status": row.Status})
+			return
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		MapDBError(w, err)
+		return
+	}
 	// 使える状態になったら、縮めずに保存した元ファイルを縮めた版へ置き換える（対象でなければ何もしない）。
 	s.shrinkOriginalSoon(req.PublicID)
-	JSON(w, http.StatusOK, map[string]bool{"ready": true})
+	JSON(w, http.StatusOK, map[string]any{"ready": true})
 }
 
 func (s *Server) signImageUpload(w http.ResponseWriter, r *http.Request) {
-	s.signUpload(w, r, "image", "写真")
+	s.signUpload(w, r, "image", "写真", false)
 }
 
-func (s *Server) signUpload(w http.ResponseWriter, r *http.Request, resource, noun string) {
+func (s *Server) signUpload(w http.ResponseWriter, r *http.Request, resource, noun string, scanVideo bool) {
 	p, ok := s.requireProfile(w, r)
 	if !ok {
 		return
 	}
-	s.issueUpload(w, r, p.ID, noun, func() (cloudinary.UploadSignature, error) {
+	s.issueUpload(w, r, p.ID, noun, scanVideo, func() (cloudinary.UploadSignature, error) {
 		return s.cloud.SignedUpload(time.Now(), resource)
 	})
 }
 
 // issueUpload は、1日の上限を確かめてから署名を出し、出した相手を記録する。
 // 同時に頼まれても上限を超えないよう、確認から記録までを本人ごとのロックの中で行う。
-func (s *Server) issueUpload(w http.ResponseWriter, r *http.Request, owner uuid.UUID, noun string, sign func() (cloudinary.UploadSignature, error)) {
+func (s *Server) issueUpload(w http.ResponseWriter, r *http.Request, owner uuid.UUID, noun string, scanVideo bool, sign func() (cloudinary.UploadSignature, error)) {
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		MapDBError(w, err)
@@ -118,6 +130,23 @@ func (s *Server) issueUpload(w http.ResponseWriter, r *http.Request, owner uuid.
 	if err := q.RecordUpload(r.Context(), db.RecordUploadParams{PublicID: signed.PublicID, OwnerID: owner}); err != nil {
 		MapDBError(w, err)
 		return
+	}
+	if scanVideo {
+		// 米国申告者の新規動画だけ隔離（pending）にする。JP・未申告は
+		// 状態行を作らず従来どおり配信可（A22、既存動画も同様）。
+		residence, err := q.GetProfileResidence(r.Context(), owner)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			MapDBError(w, err)
+			return
+		}
+		if err == nil && residence.Country == "US" {
+			if err := q.CreateVideoScanState(r.Context(), db.CreateVideoScanStateParams{
+				PublicID: signed.PublicID, OwnerID: owner,
+			}); err != nil {
+				MapDBError(w, err)
+				return
+			}
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)

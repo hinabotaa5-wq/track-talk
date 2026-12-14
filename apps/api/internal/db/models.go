@@ -2647,3 +2647,14 @@ type VideoRetentionRoot struct {
 	Held                        *bool           `json:"held"`
 	ConsultationOpen            *bool           `json:"consultation_open"`
 }
+
+type VideoScanState struct {
+	PublicID  string     `json:"public_id"`
+	OwnerID   uuid.UUID  `json:"owner_id"`
+	Status    string     `json:"status"`
+	Scanner   string     `json:"scanner"`
+	Detail    string     `json:"detail"`
+	CheckedAt *time.Time `json:"checked_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
