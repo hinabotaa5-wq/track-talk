@@ -201,7 +201,7 @@ export const en: Readonly<Record<string, string>> = {
   "回答はいつ返ってきますか？": "When will I get my review?",
   "スタンダードは動画1本への回答で、良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。再提出した場合は、再提出から48時間後が新しい返却期限です。": "Standard covers one video. Within 48 hours you receive what is working, what to fix, recommended drills, and what the coach would do starting tomorrow. The 48 hours start when your paid request appears in the coach's queue. If you resubmit, the new deadline is 48 hours after the resubmission.",
   "プレミアムとは何ですか？": "What is Premium?",
-  "プレミアム価格を設定しているコーチがいる場合に、そのコーチで利用できます。設定しているコーチがいない間は申し込めません。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。": "Premium is available only with a coach who has set a Premium price; if no coach has set one, it cannot be booked. Send up to six videos grouped by theme and receive feedback for each group plus an overall summary.",
+  "プレミアム価格を設定しているコーチがいる場合に、そのコーチで利用できます。設定しているコーチがいない間は申し込めません。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。回答は、決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に返却します。": "Premium is available only with a coach who has set a Premium price; if no coach has set one, it cannot be booked. Send up to six videos grouped by theme and receive feedback for each group plus an overall summary, returned within 48 hours after your paid request appears in the coach's in-progress list.",
   "医療関係の診断はできますか？": "Can you diagnose medical conditions?",
   "いいえ。フォームと技術に関する診断であり、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。": "No. This is a diagnosis of form and technique, not a medical diagnosis. We do not handle consultations about injuries, pain, or illness.",
 
@@ -3821,4 +3821,7 @@ export const en: Readonly<Record<string, string>> = {
   "この請求は拒否できません": "This request cannot be denied.",
   "CSV を読み取れませんでした": "Could not read the CSV.",
   "既存の公表日値と異なる値が含まれています。上書きせず取込を止めました": "The CSV contains a value that differs from the existing rate for that publication date. Import stopped without overwriting.",
+  "まだ依頼はありません。プレミアムは、プレミアム価格を設定しているコーチがいる場合にのみ申し込めます。設定しているコーチがいない間は申し込めません。": "No requests yet. Premium can be booked only with a coach who has set a Premium price; if no coach has set one, it cannot be booked.",
+  "で確認できます。": " to check.",
+  "プレミアムは、プレミアム価格を設定しているコーチがいる場合にのみ申し込めます。設定しているコーチがいない間は申し込めません。": "Premium can be booked only with a coach who has set a Premium price; if no coach has set one, it cannot be booked.",
 };
