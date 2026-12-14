@@ -1,0 +1,55 @@
+package httpx
+
+import (
+	"testing"
+	"time"
+
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/taxcalendar"
+)
+
+func TestValidateTaxObligationEINFaxOnly(t *testing.T) {
+	due := time.Date(2027, 1, 31, 0, 0, 0, 0, time.UTC)
+	if err := validateTaxObligation("ein-1", "ein_application", "US", "state_portal", due, false); err == nil {
+		t.Fatal("EIN non-fax route accepted")
+	}
+	if err := validateTaxObligation("ein-1", "ein_application", "US", "fax", due, false); err != nil {
+		t.Fatalf("EIN fax rejected: %v", err)
+	}
+}
+
+func TestTaxDeadlineNotificationKeySharedWithA19(t *testing.T) {
+	due := time.Date(2027, 4, 20, 0, 0, 0, 0, time.UTC)
+	row := db.TaxObligation{
+		SourceKey: "sales-tax-filing-PA-2027Q1", Kind: "sales_tax_filing",
+		Jurisdiction: "PA", DueDate: due,
+	}
+	if got := taxDeadlineNotificationKey(row); got != "sales_tax_filing:PA:2027-04-20:2027-04-20" {
+		t.Fatalf("key %q", got)
+	}
+	row.Kind = "withholding_deposit"
+	if got := taxDeadlineNotificationKey(row); got != "tax_obligation:sales-tax-filing-PA-2027Q1" {
+		t.Fatalf("key %q", got)
+	}
+}
+
+func TestAssessPaymentFailClosed(t *testing.T) {
+	// Unconfirmed tax status or work country never allows payment.
+	for _, profile := range []taxcalendar.CoachTaxProfile{
+		{TaxStatus: taxcalendar.TaxStatusUnconfirmed, WorkCountry: "US"},
+		{TaxStatus: taxcalendar.TaxStatusForeign, WorkCountry: ""},
+		{TaxStatus: taxcalendar.TaxStatusForeign, WorkCountry: "US"},
+	} {
+		if decision := taxcalendar.AssessPayment(profile); decision.Allowed {
+			t.Fatalf("allowed %+v", profile)
+		}
+	}
+	decision := taxcalendar.AssessPayment(taxcalendar.CoachTaxProfile{
+		TaxStatus: taxcalendar.TaxStatusForeign, WorkCountry: "US",
+		WithholdingSetupDone: true,
+	})
+	if !decision.Allowed || !decision.RequiresWithholding ||
+		decision.WithholdingRatePct != 30 || !decision.RequiresForm1042 {
+		t.Fatalf("decision %+v", decision)
+	}
+}

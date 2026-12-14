@@ -2203,6 +2203,49 @@ type SupportFaultDetermination struct {
 	ContractEndOn  *time.Time `json:"contract_end_on"`
 }
 
+type TaxBasisRecord struct {
+	ID         int64      `json:"id"`
+	Kind       string     `json:"kind"`
+	Statement  string     `json:"statement"`
+	Trigger    string     `json:"trigger"`
+	RecordedBy *uuid.UUID `json:"recorded_by"`
+	RecordedAt time.Time  `json:"recorded_at"`
+}
+
+type TaxDeadlineNotification struct {
+	NotificationKey string    `json:"notification_key"`
+	Kind            string    `json:"kind"`
+	DueDate         time.Time `json:"due_date"`
+	NotifiedAt      time.Time `json:"notified_at"`
+}
+
+type TaxDepositRecord struct {
+	ID             int64      `json:"id"`
+	ObligationID   uuid.UUID  `json:"obligation_id"`
+	AmountCents    int64      `json:"amount_cents"`
+	Currency       string     `json:"currency"`
+	Reference      string     `json:"reference"`
+	IdempotencyKey string     `json:"idempotency_key"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+type TaxObligation struct {
+	ID              uuid.UUID  `json:"id"`
+	SourceKey       string     `json:"source_key"`
+	Kind            string     `json:"kind"`
+	Jurisdiction    string     `json:"jurisdiction"`
+	DueDate         time.Time  `json:"due_date"`
+	Route           string     `json:"route"`
+	DepositRequired bool       `json:"deposit_required"`
+	Status          string     `json:"status"`
+	CompletedAt     *time.Time `json:"completed_at"`
+	Note            string     `json:"note"`
+	UpdatedBy       *uuid.UUID `json:"updated_by"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
 type VideoAssetDeletion struct {
 	RootType          string     `json:"root_type"`
 	RootID            uuid.UUID  `json:"root_id"`
