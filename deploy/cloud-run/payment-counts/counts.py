@@ -64,6 +64,19 @@ ORPHANS = {
         "SELECT count(*) FROM coaching_ticket_purchases p WHERE p.status IN ('paid','partially_refunded') AND p.owner_id IS NULL",
     "captured_refund_without_payment":
         "SELECT count(*) FROM captured_payment_refunds f WHERE NOT EXISTS (SELECT 1 FROM review_payments p WHERE f.source = 'review' AND p.id = f.payment_id) AND NOT EXISTS (SELECT 1 FROM coaching_consultations c WHERE f.source = 'consultation' AND c.id = f.payment_id)",
+    # A10 order records (CM-09): a paid USD order (test orders included) must have a capture row.
+    # Aggregation excludes is_test; record existence is not aggregation.
+    "us_paid_order_without_order_record":
+        "SELECT count(*) FROM commerce_orders o JOIN commerce_us_checkouts u ON u.order_id = o.order_id WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM order_records r WHERE r.order_id = o.order_id)",
+    # Capture amounts must match the USD checkout breakdown exactly (P/C/T/A).
+    "order_record_amount_mismatch":
+        "SELECT count(*) FROM order_records r JOIN commerce_us_checkouts u ON u.order_id = r.order_id WHERE r.price_minor <> u.price_cents OR r.coupon_minor <> u.coupon_cents OR r.tax_minor <> u.tax_cents OR r.charged_minor <> u.total_cents",
+    # Payment event missing (e.g. TTM provider not connected yet): visible, never silent.
+    "order_record_without_payment_event":
+        "SELECT count(*) FROM order_records r WHERE r.status = 'paid' AND NOT EXISTS (SELECT 1 FROM order_record_events e WHERE e.order_id = r.order_id AND e.kind = 'payment')",
+    # Recognized unit without its delivery/expiry ledger event.
+    "order_record_unit_recognized_without_event":
+        "SELECT count(*) FROM order_record_units u WHERE u.status IN ('delivered','expired') AND NOT EXISTS (SELECT 1 FROM order_record_events e WHERE e.order_id = u.order_id AND e.unit_index = u.unit_index AND e.kind IN ('delivery','expiry'))",
 }
 
 # Informational only; not part of the gate.
@@ -90,7 +103,17 @@ REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), (
                            ("coaching_consultations", "review_request_id"), ("coaching_consultations", "contract_id"),
                            ("coaching_ticket_purchases", "owner_id"), ("coaching_ticket_purchases", "session_expires_at"),
                            ("coaching_ticket_reservations", "request_id"), ("captured_payment_refunds", "source"),
-                           ("captured_payment_refunds", "payment_id")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
+                           ("captured_payment_refunds", "payment_id"),
+                           ("commerce_orders", "order_id"), ("commerce_orders", "paid_at"), ("commerce_orders", "is_test"),
+                           ("commerce_us_checkouts", "order_id"), ("commerce_us_checkouts", "price_cents"),
+                           ("commerce_us_checkouts", "coupon_cents"), ("commerce_us_checkouts", "tax_cents"),
+                           ("commerce_us_checkouts", "total_cents"), ("order_records", "order_id"),
+                           ("order_records", "price_minor"), ("order_records", "coupon_minor"),
+                           ("order_records", "tax_minor"), ("order_records", "charged_minor"),
+                           ("order_records", "status"), ("order_record_events", "order_id"),
+                           ("order_record_events", "kind"), ("order_record_events", "unit_index"),
+                           ("order_record_units", "order_id"), ("order_record_units", "unit_index"),
+                           ("order_record_units", "status")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
 EXPECTED_MIGRATION = 251
 
 # row_security=off makes RLS raise an error instead of silently hiding rows from the count.
