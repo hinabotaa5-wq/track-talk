@@ -1,0 +1,311 @@
+package httpx
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/hinata/track-talk/apps/api/internal/commerce"
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/mail"
+	"github.com/hinata/track-talk/apps/api/internal/orderrecord"
+	"github.com/hinata/track-talk/apps/api/internal/stripe"
+	"github.com/jackc/pgx/v5"
+)
+
+// A12: USD 返金の実行アダプタ。判定は commerce.RefundLedger（CM-06）に委ね、
+// ここは「単位ごとの返金確定を Stripe 返金・クーポン戻し・税預り金取崩し・
+// 取引記録イベント・単位遷移へ原子的に反映する」配線だけを担う。
+// 金額はセント建て整数のまま扱い、返金時レートで再換算しない。
+// JPY 返金（captured_refund.go）の経路は変更しない。
+//
+// 冪等性: 返金イベント ID は単位 ID から決定的に作り、A17 の実行台帳
+// （admitFraudRefund）が同一イベントの二重実行と累計上限（請求額 A）を
+// 保証する。Stripe へは同じ冪等キーで送るため、失敗後の再試行（tick）でも
+// 二重返金にならない。異議申し立て中は admit が止める（凍結）。
+
+func usdRefundEventID(unitID string) string { return "usd-refund:" + unitID }
+
+func usdRefundRecord(orderID, unitID, reason string, now time.Time) commerce.Record {
+	key := "us-refund:" + unitID + ":" + reason
+	return commerce.Record{
+		ID: key, IdempotencyKey: key, ReasonCode: reason,
+		ActorKind: commerce.ActorSystem, ActorID: "usd-refund", At: now,
+	}
+}
+
+type usdRefundPlan struct {
+	orderID   string
+	unitID    string
+	unitIndex int
+	paymentID string
+	couponID  string
+	language  string
+	inc       commerce.RefundIncrement
+	fully     bool
+}
+
+// planUSDUnitRefund は返金差分を計算する。既に返金済みの単位の粗配分合計を
+// 累積 Gcum として台帳を復元し、対象単位の粗配分を差分として適用する。
+// 対象が返金済みなら done=true。
+func (s *Server) planUSDUnitRefund(ctx context.Context, q *db.Queries, orderID, unitID string) (plan usdRefundPlan, done bool, err error) {
+	row, err := q.GetUSDCheckoutForUpdate(ctx, orderID)
+	if err != nil {
+		return plan, false, err
+	}
+	order, err := q.GetCommerceOrderForUpdate(ctx, orderID)
+	if err != nil {
+		return plan, false, err
+	}
+	if order.PaidAt == nil {
+		return plan, false, commerce.ErrConflict
+	}
+	record, err := q.GetOrderRecord(ctx, orderID)
+	if err != nil {
+		return plan, false, err
+	}
+	if record.PaymentID == nil || *record.PaymentID == "" {
+		return plan, false, commerce.ErrConflict
+	}
+	units, err := q.ListCommerceUnits(ctx, orderID)
+	if err != nil {
+		return plan, false, err
+	}
+	recordUnits, err := q.ListOrderRecordUnits(ctx, orderID)
+	if err != nil {
+		return plan, false, err
+	}
+	if len(units) == 0 || len(units) != len(recordUnits) {
+		return plan, false, commerce.ErrConflict
+	}
+	weights := make([]int64, len(recordUnits))
+	for i, ru := range recordUnits {
+		weights[i] = ru.Weight
+	}
+	gross, err := commerce.GrossAllocations(row.PriceCents, weights)
+	if err != nil {
+		return plan, false, err
+	}
+	ledger, err := commerce.NewRefundLedger(commerce.OrderAmounts{
+		Currency: "USD", Price: row.PriceCents, Coupon: row.CouponCents, Tax: row.TaxCents,
+	}, commerce.USTaxAdjuster{})
+	if err != nil {
+		return plan, false, err
+	}
+	var priorGross int64
+	target := -1
+	for i, u := range units {
+		if u.UnitID == unitID {
+			target = i
+			continue
+		}
+		if u.State == string(commerce.Refunded) {
+			priorGross += gross[i]
+		}
+	}
+	if target < 0 {
+		return plan, false, commerce.ErrConflict
+	}
+	switch commerce.UnitState(units[target].State) {
+	case commerce.Refunded:
+		return plan, true, nil
+	case commerce.CanceledBeforeStart, commerce.Unfulfilled, commerce.RefundApproved:
+	default:
+		return plan, false, commerce.ErrConflict
+	}
+	if priorGross > 0 {
+		ledger, _, err = ledger.Apply("prior-refunded-units", priorGross)
+		if err != nil {
+			return plan, false, err
+		}
+	}
+	ledger, inc, err := ledger.Apply(usdRefundEventID(unitID), gross[target])
+	if err != nil {
+		return plan, false, err
+	}
+	plan = usdRefundPlan{
+		orderID: orderID, unitID: unitID, unitIndex: target,
+		paymentID: *record.PaymentID, language: row.Language,
+		inc: inc, fully: ledger.FullyRefunded(),
+	}
+	if row.CouponID != nil {
+		plan.couponID = *row.CouponID
+	}
+	return plan, false, nil
+}
+
+// executeUSDUnitRefund は返金待ち単位1件の返金を実行する。
+// 順序: 承認遷移と実行台帳への記録（tx）→ Stripe 返金（冪等キー）→
+// 確定（tx: 単位 refunded・クーポン戻し・取引記録イベント・注文状態）。
+// Stripe 失敗時は承認済みのまま残り、tick の再試行で同じ冪等キーで再送する。
+func (s *Server) executeUSDUnitRefund(ctx context.Context, orderID, unitID string) error {
+	now := time.Now().UTC()
+	var plan usdRefundPlan
+	done := false
+	err := s.tx(ctx, func(q *db.Queries) error {
+		var err error
+		plan, done, err = s.planUSDUnitRefund(ctx, q, orderID, unitID)
+		if err != nil || done {
+			return err
+		}
+		unit, err := q.GetCommerceUnitForUpdate(ctx, unitID)
+		if err != nil {
+			return err
+		}
+		if commerce.UnitState(unit.State) != commerce.RefundApproved {
+			if _, err := s.transitionCommerceUnitQ(ctx, q, unitID, commerce.RefundApproved,
+				usdRefundRecord(orderID, unitID, "refund_approved", now)); err != nil {
+				return err
+			}
+		}
+		// A17 実行台帳: 異議中は凍結、累計現金は請求額 A を超えない。
+		// 同一イベントの再送は admitted=false（既に記録済み）で、Stripe 側の
+		// 冪等キーと合わせて二重返金にならない。
+		_, err = admitFraudRefund(ctx, q, orderID, usdRefundEventID(unitID), plan.inc.Cash)
+		return err
+	})
+	if err != nil || done {
+		return err
+	}
+	refundID := ""
+	if plan.inc.Cash > 0 {
+		if !s.stripe.Configured() {
+			return errors.New("usd refund: stripe not configured")
+		}
+		remote, err := s.stripe.CreateRefund(ctx, plan.paymentID, int(plan.inc.Cash), usdRefundEventID(unitID))
+		if err != nil {
+			return err
+		}
+		if remote.Status == "failed" || remote.Status == "canceled" {
+			return errors.New("usd refund: stripe refund " + remote.Status)
+		}
+		refundID = remote.ID
+	}
+	return s.finalizeUSDUnitRefund(ctx, plan, refundID, now)
+}
+
+// finalizeUSDUnitRefund は Stripe 返金成立後の確定を1トランザクションで行う。
+// 再送では単位が refunded 済みのため無変化。
+func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, refundID string, now time.Time) error {
+	err := s.tx(ctx, func(q *db.Queries) error {
+		unit, err := q.GetCommerceUnitForUpdate(ctx, plan.unitID)
+		if err != nil {
+			return err
+		}
+		if commerce.UnitState(unit.State) == commerce.Refunded {
+			return nil
+		}
+		if _, err := s.transitionCommerceUnitQ(ctx, q, plan.unitID, commerce.Refunded,
+			usdRefundRecord(plan.orderID, plan.unitID, "refund_executed", now)); err != nil {
+			return err
+		}
+		if plan.inc.CouponRestore > 0 && plan.couponID != "" {
+			if _, err := mutateCommerceCouponQ(ctx, q, plan.couponID,
+				"restore:"+usdRefundEventID(plan.unitID), "restored", plan.inc.CouponRestore, "", now,
+				func(c *commerce.Coupon) error { return c.RestoreOffset(plan.inc.CouponRestore, now) }); err != nil {
+				// 期限切れクーポンは復活させない（判定層が失効として確定する）。
+				// それ以外は確定を止めて再試行に委ねる。
+				if !errors.Is(err, commerce.ErrCouponExpired) {
+					return err
+				}
+				slog.Warn("usd refund: coupon restore expired", "order", plan.orderID)
+			}
+		}
+		// 取引記録（A10）: 現金返金・クーポン戻し・税預り金取崩しを追記する。
+		// TTM 未接続時は記録されず counts 照合で漏れとして可視化される（A10 方針）。
+		if plan.inc.Cash > 0 {
+			if _, err := s.recordOrderRecordEventQ(ctx, q, plan.orderID, orderrecord.EventRefund,
+				plan.unitIndex, now, "USD", plan.inc.Cash, refundID); err != nil {
+				return err
+			}
+		}
+		if plan.inc.CouponRestore > 0 {
+			if _, err := s.recordOrderRecordEventQ(ctx, q, plan.orderID, orderrecord.EventCouponReturn,
+				plan.unitIndex, now, "USD", plan.inc.CouponRestore, ""); err != nil {
+				return err
+			}
+		}
+		if plan.inc.Tax > 0 {
+			if _, err := s.recordOrderRecordEventQ(ctx, q, plan.orderID, orderrecord.EventTaxAdjustment,
+				plan.unitIndex, now, "USD", plan.inc.Tax, ""); err != nil {
+				return err
+			}
+		}
+		status := "partially_refunded"
+		if plan.fully {
+			status = "refunded"
+		}
+		_, err = q.UpdateOrderRecordStatus(ctx, db.UpdateOrderRecordStatusParams{
+			OrderID: plan.orderID, Status: status,
+		})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	slog.Info("usd refund executed", "order", plan.orderID, "unit", plan.unitID,
+		"cash_cents", plan.inc.Cash, "coupon_cents", plan.inc.CouponRestore, "tax_cents", plan.inc.Tax)
+	return nil
+}
+
+// runUSDRefundTick は返金待ち単位を拾って実行する（commerce tick から呼ぶ）。
+// 失敗は単位ごとにログへ残し、次回 tick で再試行する（未処理検知を兼ねる）。
+func (s *Server) runUSDRefundTick(ctx context.Context) int {
+	units, err := s.q.ListCommerceRefundAwaitingUnits(ctx)
+	if err != nil {
+		slog.Error("usd refund tick list", "err", err)
+		return 0
+	}
+	executed := 0
+	for _, unit := range units {
+		if err := s.executeUSDUnitRefund(ctx, unit.OrderID, unit.UnitID); err != nil {
+			slog.Warn("usd refund tick", "order", unit.OrderID, "unit", unit.UnitID, "err", err)
+			continue
+		}
+		executed++
+	}
+	return executed
+}
+
+// syncUSDRefund は Stripe の USD 返金1件を取引記録と突き合わせる。
+// アプリが実行した返金は finalize 済みのはずで、記録が無い返金は
+// 未処理として false を返し、日次照合の検知（alertUnknownRefund）に残す。
+func (s *Server) syncUSDRefund(ctx context.Context, remote stripe.Refund) (bool, error) {
+	if remote.Currency != "usd" || remote.PaymentIntent == "" || remote.ID == "" {
+		return false, nil
+	}
+	record, err := s.q.GetOrderRecordByPayment(ctx, remote.PaymentIntent)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	events, err := s.q.ListOrderRecordEvents(ctx, record.OrderID)
+	if err != nil {
+		return false, err
+	}
+	for _, e := range events {
+		if e.Kind == orderrecord.EventRefund && e.StripeObjectID != nil && *e.StripeObjectID == remote.ID {
+			return true, nil
+		}
+	}
+	// 実行台帳に記録がある返金はアプリ実行分で、確定は tick が担う。
+	executions, err := s.q.ListFraudRefundExecutions(ctx, record.OrderID)
+	if err != nil {
+		return false, err
+	}
+	for _, ex := range executions {
+		if ex.CashMinor == int64(remote.Amount) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// notifyUSDRefundIssued は返金完了メール（A11 refundIssued）を送る。
+// 宛先が分からない経路では送らない（生成のみの文面は mail.USEmail）。
+func (s *Server) notifyUSDRefundIssued(ctx context.Context, to, orderID, language string) {
+	s.sendUSEmail(ctx, to, mail.USEmailRefundIssued, language, "us-refund-issued-"+orderID)
+}
