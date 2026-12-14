@@ -6,11 +6,11 @@ import { JsonLd } from "@/components/json-ld";
 import { PageLoading } from "@/components/page-loading";
 import { siteUrl } from "@/lib/site";
 import { CoachingFaq, coachingFaqItems } from "./coaching-faq";
-import { CoachingFaqSwipe } from "./coaching-faq-swipe";
 
 // 特集コーチの解決は featured-body.tsx が実行時に行う（本体 #1193）。
-// 読み込み中もストップウォッチを出し、下の FAQ が画面の先頭に出ないようにする
-// （FAQ は本体の外にあるため、本体が空の間は先頭に描かれてしまう。globals.css 参照）。
+// よくある質問は children として本体へ渡し、特集スライドの各パネル（コーチ1人分）に
+// 一体で入れる（#1825）。サーバー側で描くため初期 HTML に FAQ 文言が残る。
+// 読み込み中はストップウォッチのみとし、FAQ は globals.css の規則で隠す。
 const CoachingBody = dynamic(() => import("./featured-body"), {
   loading: () => <PageLoading screen />,
 });
@@ -34,37 +34,32 @@ export default function Page() {
   return (
     <>
       <CoachingGate announceVideoReviewStart open={coachingEnabled}>
-        <CoachingBody />
+        <CoachingBody>{coachingEnabled ? <CoachingFaq /> : null}</CoachingBody>
       </CoachingGate>
       {coachingEnabled ? (
-        <>
-          <CoachingFaqSwipe>
-            <CoachingFaq />
-          </CoachingFaqSwipe>
-          <JsonLd data={{
-            "@context": "https://schema.org",
-            "@graph": [
-              {
-                "@type": "Service",
-                name: "陸上フォーム診断（動画添削）", // i18n-data
-                serviceType: "陸上競技のフォーム診断", // i18n-data
-                provider: { "@type": "Organization", name: "TrackTalk", url: siteUrl },
-                areaServed: "JP",
-                url: `${siteUrl}/coaching`,
-                description: coachingDescription,
-                inLanguage: "ja",
-              },
-              {
-                "@type": "FAQPage",
-                mainEntity: coachingFaqItems.map(({ question, answer }) => ({
-                  "@type": "Question",
-                  name: question,
-                  acceptedAnswer: { "@type": "Answer", text: answer },
-                })),
-              },
-            ],
+        <JsonLd data={{
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Service",
+              name: "陸上フォーム診断（動画添削）", // i18n-data
+              serviceType: "陸上競技のフォーム診断", // i18n-data
+              provider: { "@type": "Organization", name: "TrackTalk", url: siteUrl },
+              areaServed: "JP",
+              url: `${siteUrl}/coaching`,
+              description: coachingDescription,
+              inLanguage: "ja",
+            },
+            {
+              "@type": "FAQPage",
+              mainEntity: coachingFaqItems.map(({ question, answer }) => ({
+                "@type": "Question",
+                name: question,
+                acceptedAnswer: { "@type": "Answer", text: answer },
+              })),
+            },
+          ],
           }} />
-        </>
       ) : null}
     </>
   );

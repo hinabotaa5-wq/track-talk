@@ -30,11 +30,13 @@ import { ReferralBanner } from "../coaches/referral-banner";
 // 並び（本体 #1054、#1204、#1247）：紹介バナー → 見出し文＋選手・コーチのボタン → コーチのプロフィール
 // → 流れ（統一1組） → このコーチの診断で得られるもの（プラン別）（＋下部固定 CTA）。
 // 上部のスタンダード／プレミアムの切り替えは無くした（本体 #1054）。?tab=premium・?tab=support で開いても同じ内容を出す。
-// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問はページ側（coaching-faq.tsx）に置き、
-// その上の左右スワイプは coaching-faq-swipe.tsx がこのスライドへ転送する（運営者指示 2026-12-13）。
+// コーチ一覧（coach-tabs.tsx）の切り替えは別物で、そちらはそのまま。よくある質問はページ側
+// （coaching-faq.tsx）から children で受け取り、コーチ1人分のパネル（プロフィール・流れ・
+// 得られるもの・よくある質問）として横スクローラ1つで一体にスライドさせる（#1825。
+// 別スクローラの scrollLeft 同期は上下が別れて見えるため全廃した）。
 // 外すもの：コーチカードの2列一覧・種目チップの絞り込み。
 // 特集コーチは複数にできる（本体 #1063。並びは featured-coaches.ts が API から取る）。
-// 2人以上表示できるときは、プロフィール・流れ・得られるものを一体で横スライドさせ、写真の上にドットで現在位置を出す。
+// 2人以上表示できるときは、プロフィール・流れ・得られるもの・よくある質問を一体で横スライドさせ、写真の上にドットで現在位置を出す。
 // 固定 CTA（価格）は表示中のコーチに連動する。
 // 初期表示は1時間ごとに交代する（本体 #1169）。特集の並びを基準に、エポック時の時間バケットの数だけ左へ回した並びで出す。
 // ただしログイン中のコーチ本人が特集にいるときは、本人のスライドを初期表示にする（本体 #1183）。交代の並びを本人が先頭に来るまで循環的に回す。
@@ -62,7 +64,7 @@ export function rotateFeaturedCoachesToSelf<T extends { id: string }>(coaches: r
 
 type Loaded = { coaches: PublicCoach[] } | { error: true };
 
-export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] }) {
+export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly string[]; children?: ReactNode }) {
   const { profile, session, token, loading: authLoading } = useAuth();
   const country = useResidenceCountry(token) === "US" ? "US" : "JP";
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
@@ -135,12 +137,12 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
       || (typeof coach.premium_price_yen === "number" && coach.premium_price_yen >= 3000)));
 
   // 初回読み込み中（取得中・認証の確定待ち）は、通常一覧と同じくストップウォッチだけにする。バナーや見出し文も出さない。
-  if (!result) return <PageLoading screen label={L("読み込み中...")} />;
+  // FAQ（children）は初期 HTML に残すため描くが、読み込み表示の間は globals.css の規則で隠れる（#1825）。
+  if (!result) return (<><PageLoading screen label={L("読み込み中...")} />{children}</>);
 
   return (
     // 上の隙間は main の py-6（24px）から -mt-2 で 8px 詰め、バナーから下全部を上げる（2026-12-10 運営者指示）（本体 #1506）。
-    // 下の余白は付けない。直下のよくある質問が固定 CTA 分の pb-32 を持ち、ここに付けると
-    // プレミアムが無いコーチで FAQ との間に大きな空白が残る（運営者指示 2026-12-13）。
+    // 下の余白は付けない。パネル内のよくある質問が固定 CTA 分の pb-32 を持つ（運営者指示 2026-12-13）。
     <div className="mx-auto -mt-2 max-w-md space-y-6">
       {showReferralBanner ? <ReferralBanner /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
@@ -152,7 +154,7 @@ export function FeaturedCoachView({ coachIDs }: { coachIDs: readonly string[] })
         {/* 特集ページの選手・コーチの円ボタンだけ 56px に大きくする。コーチ一覧は 44px のまま（本体 #1274）。 */}
         <CoachSelfButton large />
       </div>
-      <FeaturedContent result={result} country={country} />
+      <FeaturedContent result={result} country={country}>{children}</FeaturedContent>
     </div>
   );
 }
@@ -187,12 +189,13 @@ function PremiumCtaLabel({ label }: { label: string }) {
   );
 }
 
-function FeaturedContent({ result, country }: { result: Loaded; country: "JP" | "US" }) {
+function FeaturedContent({ result, country, children }: { result: Loaded; country: "JP" | "US"; children?: ReactNode }) {
   // 表示中のコーチ。初期表示は回した並びの先頭（本体 #1169。前回の表示は保存・復元しない）。
   const [index, setIndex] = useState(0);
-  if ("error" in result) return <p role="alert" className="text-sm text-red-400">{L("読み込みに失敗しました")}</p>;
+  // 取得失敗・0人でも FAQ（children）は表示する（#1825）。
+  if ("error" in result) return (<><p role="alert" className="text-sm text-red-400">{L("読み込みに失敗しました")}</p>{children}</>);
   const coaches = result.coaches;
-  if (!coaches.length) return <p className="text-sm text-slate-200">{L("このコーチは現在公開されていません。")}</p>;
+  if (!coaches.length) return (<><p className="text-sm text-slate-200">{L("このコーチは現在公開されていません。")}</p>{children}</>);
   const current = Math.min(index, coaches.length - 1);
   const coach = coaches[current];
 
@@ -225,9 +228,12 @@ function FeaturedContent({ result, country }: { result: Loaded; country: "JP" | 
   return (
     <>
       {coaches.length === 1 ? (
-        <CoachPanel coach={coach} headingID="featured-about" />
+        <>
+          <CoachPanel coach={coach} headingID="featured-about" />
+          {children}
+        </>
       ) : (
-        <CoachSlides coaches={coaches} current={current} onChange={setIndex} />
+        <CoachSlides coaches={coaches} current={current} onChange={setIndex}>{children}</CoachSlides>
       )}
 
       <div data-testid="featured-cta" data-bottom-action-bar="" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -384,7 +390,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
   );
 }
 
-// 2人以上のときの横スライド。プロフィール・流れ・得られるものを、横スワイプ（スクロールスナップ）やドット・矢印で切り替える。
+// 2人以上のときの横スライド。プロフィール・流れ・得られるもの・よくある質問（children）を1枚のパネルとし、
+// 横スワイプ（スクロールスナップ）やドット・矢印で切り替える。横スクローラはこれ1つだけ（#1825）。
 // ドットはスライドの上（写真の上）に置く（運営者指示 2026-11-26）。
 // 横に動くのはこの領域の中だけ（ページ全体は横スクロールしない）。表示していないスライドは読み上げ・フォーカスの対象から外す。
 // 表示中のスライドのドットだけを幅28pxの横長にする（本体 #1277）。
@@ -430,7 +437,7 @@ export const slideScrollerGutterClass = "-mx-0.5";
 // 矢印・ドット起点のスムーズスクロールが静まったとみなすまでの間隔（ミリ秒）。スクロール中は毎フレーム scroll が来るので、これだけ途切れたら止まったとみなす。
 const slideSettleMs = 150;
 
-function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; current: number; onChange: (index: number) => void }) {
+function CoachSlides({ coaches, current, onChange, children }: { coaches: PublicCoach[]; current: number; onChange: (index: number) => void; children?: ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
   const slideEls = useRef<(HTMLDivElement | null)[]>([]);
   const slideHeights = useRef<(number | undefined)[]>([]);
@@ -440,6 +447,50 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
   const target = useRef<number | null>(null);
   const moved = useRef(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // FAQ 複製の details 開閉状態（#1825）。1枚で開閉したら他スライドの同じ質問も揃える。
+  const faqOpenStates = useRef<boolean[]>([]);
+
+  // FAQ 見出し id の一意化と details 開閉の引き継ぎ。children はサーバーコンポーネントのため
+  // cloneElement で prop を差し替えても効かず、描画前に DOM を書き換える。
+  // 1枚目は coaching-faq、2枚目以降は coaching-faq-2…とし、section の aria-labelledby を対応させる。
+  useLayoutEffect(() => {
+    slideEls.current.slice(0, coaches.length).forEach((slide, i) => {
+      const section = slide?.querySelector<HTMLElement>("[data-coaching-faq]");
+      if (!section) return;
+      const headingId = i === 0 ? "coaching-faq" : `coaching-faq-${i + 1}`;
+      const heading = section.querySelector("h2");
+      if (heading && heading.id !== headingId) heading.id = headingId;
+      if (section.getAttribute("aria-labelledby") !== headingId) section.setAttribute("aria-labelledby", headingId);
+      section.querySelectorAll("details").forEach((details, j) => {
+        const open = faqOpenStates.current[j] ?? false;
+        if (details.open !== open) details.open = open;
+      });
+    });
+  });
+
+  // details の開閉を全スライドの FAQ 複製で同期する。プログラム設定で発火する toggle は
+  // 同値チェックで止まるため無限ループしない。toggle はバブルしない環境があるため
+  // スクローラでキャプチャして捕捉する。
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onToggleCapture = (event: Event) => {
+      const details = event.target as HTMLElement;
+      if (details.tagName !== "DETAILS") return;
+      const section = details.closest("[data-coaching-faq]");
+      if (!section || !el.contains(section)) return;
+      const index = [...section.querySelectorAll("details")].indexOf(details as HTMLDetailsElement);
+      if (index < 0) return;
+      const open = (details as HTMLDetailsElement).open;
+      faqOpenStates.current[index] = open;
+      el.querySelectorAll("[data-coaching-faq]").forEach((other) => {
+        const target = other.querySelectorAll("details")[index];
+        if (target && target.open !== open) target.open = open;
+      });
+    };
+    el.addEventListener("toggle", onToggleCapture, true);
+    return () => el.removeEventListener("toggle", onToggleCapture, true);
+  }, []);
 
   // 各スライドの高さを ResizeObserver で測る（本体 #1406）。内容の変化・画面幅の変更による折り返しにも追随する。
   // 描画前に1回だけ測って反映し、最も高いスライドの高さが一瞬見えないようにする。ResizeObserver が無い環境では何もしない（従来の高さ）。
@@ -564,7 +615,6 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
       </div>
       <div
         ref={scroller}
-        data-featured-scroller=""
         onScroll={handleScroll}
         // スワイプ・ホイール・キー操作でスクロールを上書きしたら、矢印・ドットの目標を外して位置に従う。
         onTouchStart={release}
@@ -580,6 +630,7 @@ function CoachSlides({ coaches, current, onChange }: { coaches: PublicCoach[]; c
         {coaches.map((coach, i) => (
           <div key={coach.id} ref={(node) => { slideEls.current[i] = node; }} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className={`${slideGutterClass} w-full shrink-0 snap-start snap-always space-y-6`}>
             <CoachPanel coach={coach} headingID={i === 0 ? "featured-about" : `${baseID}-about-${i}`} />
+            {children}
           </div>
         ))}
       </div>
