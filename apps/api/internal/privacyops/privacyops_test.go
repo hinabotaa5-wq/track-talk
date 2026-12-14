@@ -223,6 +223,9 @@ func TestVideoScanGate(t *testing.T) {
 	status, err := UnconfiguredScanner{}.Scan(context.Background(), "x")
 	if status == ScanClean || err == nil {
 		t.Fatalf("stub must not return clean: %v %v", status, err)
+	}
+}
+
 func TestDeletionPlanExcludesTaxEvidence(t *testing.T) {
 	if !IsDeletionExcluded(RetentionOrderTax) {
 		t.Fatal("tax evidence must be excluded from deletion propagation")
