@@ -5,10 +5,10 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-14b",
-  privacy: "us-privacy-2026-12-14b",
+  terms: "us-terms-2026-12-15",
+  privacy: "us-privacy-2026-12-15",
   consumerHealthData: "chdpp-2026-12-13b",
-  coachAddendum: "coach-addendum-2026-12-13",
+  coachAddendum: "coach-addendum-2026-12-15",
 } as const;
 
 export type UsLegalDocument = keyof typeof usLegalVersions;
@@ -68,7 +68,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "2. The service",
     body: [
-      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of six videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, and no paid follow-up question product. After an answer is returned you may send one free clarification question within seven days, and the coach replies once.",
+      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of six videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, and no paid follow-up question product. After an answer is returned you may send one free clarification question within seven days, and the coach replies once within seven days of your question; if no reply arrives within that period, the exchange ends.",
       "A form review (\"form diagnosis\") comments on running form and technique only. It is not a medical diagnosis, treatment, or rehabilitation instruction, and no result, record improvement, or medical effect is guaranteed.",
     ],
   },
@@ -110,7 +110,7 @@ export const usTermsSections: LegalSection[] = [
     title: "7. Coaches: independence and fair treatment",
     body: [
       "Coaches are independent and non-exclusive: a coach may coach elsewhere, may decline any individual request freely and without penalty, and may switch acceptance on or off at any time. Requests are by your nomination of a coach; there is no automatic assignment, and declining a request, or the rate or reason for declining, does not affect a coach's listing, order, or pay. Coaches are not asked to give a reason for declining.",
-      "Suspension of a coach, listing order, and featured placement follow objective criteria. Before a suspension or removal takes effect, the Operator gives the coach notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+      "A coach is shown publicly, including in featured placement, only when the coach's price has been approved and the coach's payout account has been registered (with the coach's profile complete). The featured listing order is the order designated by the Operator. Before a suspension or removal takes effect, the Operator gives the coach notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
     ],
   },
   {
@@ -123,7 +123,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "9. Prohibited conduct and direct dealing",
     body: [
-      "Do not submit another person's video, impersonate anyone, or use the service unlawfully. You and a coach you met through TrackTalk must not arrange the same coaching outside TrackTalk, and must not exchange private contact details (such as messaging IDs, email addresses, or phone numbers) in coaching messages.",
+      "Do not submit another person's video, impersonate anyone, or use the service unlawfully. You and a coach you met through TrackTalk must not, without a time limit, arrange the same coaching outside TrackTalk, and must not exchange private contact details (such as messaging IDs, email addresses, or phone numbers) in coaching messages.",
     ],
   },
   {
@@ -178,7 +178,7 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "3. What the coach sees",
     body: [
-      "The coach you nominate sees only your video, the masked consultation text, the theme, your country of residence, your language, the answer deadline, and the product type. Your email address, postal address, payment information, and date of birth are not shared with the coach. Coaches are contractually barred from using what they receive for any other purpose, keeping it, passing it on, or contacting you directly, and must delete their copies within seven days after the order ends.",
+      "The coach you nominate sees only your video, which athlete in the video is you, the masked consultation text, the theme, your personal best (PB), your goal time, the wind speed, what you are focusing on, your country of residence, your language, the answer deadline, and the product type. Your email address, postal address, payment information, and date of birth are not shared with the coach. Coaches are contractually barred from using what they receive for any other purpose, keeping it, passing it on, or contacting you directly, and must delete their copies within seven days after the order ends.",
     ],
   },
   {
@@ -250,13 +250,13 @@ export const coachAddendumSections: LegalSection[] = [
   {
     title: "1. Status and independence",
     body: [
-      "This addendum supplements the Terms of Engagement for Overseas Coaches for orders from customers in the United States. You are an independent contractor of the Operator, not an employee and not a party to the customer's contract. You are non-exclusive and may coach elsewhere (except arranging the same coaching directly with a customer you met through TrackTalk). You may decline any request freely and without penalty, switch acceptance on or off at any time, and are not asked for a reason for declining. There is no automatic assignment and no fixed working hours; how you coach is your professional judgment.",
+      "This addendum supplements the Terms of Engagement for Overseas Coaches for orders from customers in the United States. You are an independent contractor of the Operator, not an employee and not a party to the customer's contract. You are non-exclusive and may coach elsewhere (except arranging the same coaching directly, without a time limit, with a customer you met through TrackTalk). You may decline any request freely and without penalty, switch acceptance on or off at any time, and are not asked for a reason for declining. There is no automatic assignment and no fixed working hours; how you coach is your professional judgment.",
     ],
   },
   {
     title: "2. Fair treatment",
     body: [
-      "Suspension, listing order, and featured placement follow objective criteria. Declining requests does not affect them. Before a suspension or removal takes effect, the Operator gives you notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+      "You are shown publicly, including in featured placement, only when your price has been approved and your payout account has been registered (with your profile complete), and the featured listing order is the order designated by the Operator. Declining requests does not affect your listing or its order. Before a suspension or removal takes effect, the Operator gives you notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
     ],
   },
   {
