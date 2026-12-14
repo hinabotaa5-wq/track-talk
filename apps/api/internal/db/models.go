@@ -2224,6 +2224,61 @@ type ReviewTranslation struct {
 	ClarificationSourceHash *string   `json:"clarification_source_hash"`
 }
 
+type SalesTaxLiabilityEntry struct {
+	ID             int64      `json:"id"`
+	State          string     `json:"state"`
+	Kind           string     `json:"kind"`
+	AmountCents    int64      `json:"amount_cents"`
+	Reference      string     `json:"reference"`
+	IdempotencyKey string     `json:"idempotency_key"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+type SalesTaxNexusAlert struct {
+	State      string    `json:"state"`
+	Level      string    `json:"level"`
+	RatioBps   int64     `json:"ratio_bps"`
+	SalesCents int64     `json:"sales_cents"`
+	TxCount    int64     `json:"tx_count"`
+	NotifiedAt time.Time `json:"notified_at"`
+}
+
+type SalesTaxRegistration struct {
+	State                 string     `json:"state"`
+	RegisteredOn          time.Time  `json:"registered_on"`
+	Frequency             string     `json:"frequency"`
+	DueDaysAfterPeriodEnd int32      `json:"due_days_after_period_end"`
+	TrailingNexusMonths   int32      `json:"trailing_nexus_months"`
+	DeregisteredOn        *time.Time `json:"deregistered_on"`
+	EinRequired           bool       `json:"ein_required"`
+	Note                  string     `json:"note"`
+	UpdatedBy             *uuid.UUID `json:"updated_by"`
+	CreatedAt             time.Time  `json:"created_at"`
+	UpdatedAt             time.Time  `json:"updated_at"`
+}
+
+type SalesTaxStateHold struct {
+	State     string     `json:"state"`
+	Reasons   []string   `json:"reasons"`
+	Active    bool       `json:"active"`
+	Note      string     `json:"note"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+type SalesTaxThresholdOverride struct {
+	State          string     `json:"state"`
+	ThresholdCents int64      `json:"threshold_cents"`
+	TxThreshold    int64      `json:"tx_threshold"`
+	Mode           string     `json:"mode"`
+	SourceNote     string     `json:"source_note"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type SenseNote struct {
 	ID        uuid.UUID `json:"id"`
 	AuthorID  uuid.UUID `json:"author_id"`
@@ -2365,6 +2420,13 @@ type SupportFaultDetermination struct {
 	ReviewedAt     *time.Time `json:"reviewed_at"`
 	ID             uuid.UUID  `json:"id"`
 	ContractEndOn  *time.Time `json:"contract_end_on"`
+}
+
+type TaxDeadlineNotification struct {
+	NotificationKey string    `json:"notification_key"`
+	Kind            string    `json:"kind"`
+	DueDate         time.Time `json:"due_date"`
+	NotifiedAt      time.Time `json:"notified_at"`
 }
 
 type VideoAssetDeletion struct {
