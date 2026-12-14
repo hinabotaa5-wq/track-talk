@@ -11,7 +11,6 @@ import type { TicketSummary } from "@/lib/coaching-tickets";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import type { CoachingGuardian, CoachingMe } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
-import { formatMonthHeading } from "@/lib/format";
 import { useEffect, useState, type FormEvent } from "react";
 
 // フォーム添削を始める前の準備（生まれた年月、保護者の同意、通知）。
@@ -145,7 +144,7 @@ export default function CoachingSetupPage() {
       <section className="space-y-3">
         <h2 className="font-bold">{L("生まれた年月")}</h2>
         {me.birth_month ? (
-          <p className="text-sm text-slate-200">{L("{v0}（{v1}）。変更はお問い合わせからお願いします。", { v0: formatMonthHeading(Number(me.birth_month.slice(0, 4)), Number(me.birth_month.slice(5, 7)), true), v1: me.is_minor ? L("18歳未満") : L("18歳以上") })}</p>
+          <p className="text-sm text-slate-200">{L("{v0}月（{v1}）。変更はお問い合わせからお願いします。", { v0: me.birth_month.replace("-", L("年")), v1: me.is_minor ? L("18歳未満") : L("18歳以上") })}</p>
         ) : (
           <form onSubmit={onBirthMonth} className="space-y-2">
             <p className="text-sm text-slate-300">{L("年齢確認用です。他の人には見えません。登録後は変更できません。")}</p>

@@ -6,7 +6,7 @@ import { Lock, Trash2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
 import { apiFetch, apiErrorText } from "@/lib/api";
-import { formatDate, todayInTokyo } from "@/lib/format";
+import { todayInTokyo } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
 import { deleteConfirmOptions, useConfirm } from "@/components/confirm-dialog";
 import { senseCheer, senseNoteMaxLength, senseNotePlaceholder, type SenseNote, type SenseNoteStats } from "@/lib/sense-notes";
@@ -24,7 +24,7 @@ function SenseNoteFields({ body, onBody }: { body: string; onBody: (v: string) =
           maxLength={senseNoteMaxLength + 20}
         />
       </label>
-      <p className="text-sm text-slate-200">{L("日付")}{" "}<time dateTime={todayInTokyo()}>{formatDate(todayInTokyo())}</time>
+      <p className="text-sm text-slate-200">{L("日付")}{" "}<time dateTime={todayInTokyo()}>{todayInTokyo()}</time>
       </p>
     </div>
   );

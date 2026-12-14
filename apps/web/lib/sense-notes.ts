@@ -1,4 +1,4 @@
-import { currentLocale, englishLoaded, L, weekdayLabel } from "@/lib/i18n";
+import { L, weekdayLabel } from "@/lib/i18n";
 // 感覚メモ: 練習で体を動かして感じた感覚を、本人だけが書き溜める。投稿とは別で、誰にも公開しない。
 
 import { todayInTokyo } from "./format";
@@ -64,12 +64,6 @@ export function senseDayLabel(day: string, now = new Date()) {
   if (!y || !m || !d) return day;
   const week = weekdayLabel(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
   const thisYear = Number(todayInTokyo(now).slice(0, 4));
-  if (currentLocale() === "en" && englishLoaded()) {
-    const date = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "UTC", day: "numeric", month: "short", ...(y === thisYear ? {} : { year: "numeric" as const }),
-    }).format(new Date(Date.UTC(y, m - 1, d)));
-    return `${week}, ${date}`;
-  }
   return y === thisYear ? L("{m}月{d}日({week})", { m, d, week }) : L("{y}年{m}月{d}日({week})", { y, m, d, week });
 }
 

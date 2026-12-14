@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { installEnglish, setActiveLocale } from "./i18n";
 import { en } from "./i18n-en";
-import { displayCouponAmount, displayPriceAmount, displayYenPerUsd, formatChatDateTime, formatCouponPrice, formatDate, formatDateTime, formatDisplayPrice, formatMonthHeading, formatYen, fromJstInput, toJstInput, todayInTokyo, yenToDisplayUsd } from "./format";
+import { displayCouponAmount, displayPriceAmount, displayYenPerUsd, formatChatDateTime, formatCouponPrice, formatDateTime, formatDisplayPrice, formatYen, fromJstInput, toJstInput, todayInTokyo, yenToDisplayUsd } from "./format";
 
 it("チャット日時は日本時間の月日・時分だけで、年と秒を省く", () => {
   expect(formatChatDateTime("2026-11-17T21:19:37Z")).toBe("11/18 6:19");
@@ -22,25 +22,8 @@ describe("formatDateTime の表示言語（本体 #944）", () => {
   it("英語表示では英語の書式で、日本時間で出し、JST を明示する（#1434）", () => {
     installEnglish(en);
     setActiveLocale("en");
-    expect(formatDateTime("2026-11-18T02:05:00Z")).toBe("18 Nov 2026, 11:05 JST");
-    expect(formatDateTime("2026-11-18T14:30:00Z")).toBe("18 Nov 2026, 23:30 JST");
-  });
-
-  it("英語表示では日付・月見出し・チャット日時も月名で出し、数字だけの月や米国式にしない", () => {
-    installEnglish(en);
-    setActiveLocale("en");
-    expect(formatDate("2026-11-18")).toBe("18 Nov 2026");
-    expect(formatMonthHeading(2026, 12)).toBe("December");
-    expect(formatMonthHeading(2026, 12, true)).toBe("December 2026");
-    expect(formatChatDateTime("2026-11-17T21:19:37Z")).toContain("18 Nov");
-    expect(formatChatDateTime("2026-11-17T21:19:37Z")).toContain("06:19");
-  });
-
-  it("日本語表示では日付・月見出しは従来どおり", () => {
-    setActiveLocale("ja");
-    expect(formatDate("2026-11-18")).toBe("2026/11/18");
-    expect(formatMonthHeading(2026, 12)).toBe("12月");
-    expect(formatMonthHeading(2026, 12, true)).toBe("2026年12月");
+    expect(formatDateTime("2026-11-18T02:05:00Z")).toBe("Nov 18, 2026, 11:05 AM JST");
+    expect(formatDateTime("2026-11-18T14:30:00Z")).toBe("Nov 18, 2026, 11:30 PM JST");
   });
 
   it("日本語表示では JST を付けない", () => {

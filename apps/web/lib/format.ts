@@ -1,36 +1,24 @@
 import { currentLocale, englishLoaded, L } from "@/lib/i18n";
 const jst = "Asia/Tokyo";
 
-function showsEnglish() {
-  return currentLocale() === "en" && englishLoaded();
-}
-
 // 吹き出し・返答カード用。端末の設定によらず日本時間で、年を省いて表示する。
-// 英語表示では月/日の数字だけ（米国式と読み違える形）にせず、月名で出す。
 export function formatChatDateTime(iso: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  if (showsEnglish()) {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: jst, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-    }).format(date);
-  }
   const parts = Object.fromEntries(new Intl.DateTimeFormat("ja-JP", {
     timeZone: jst, month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hourCycle: "h23",
   }).formatToParts(date).map((part) => [part.type, part.value]));
   return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
-// 英語表示のときは英語の書式（"18 Nov 2026, 11:05 JST"）にする。月/日の順が国で違う米国式の数字並びは使わない。
-// 日本語表示は従来どおり（本体 #944、運営者決定 2026-11-18）。
+// 英語表示のときは英語の書式（"Nov 18, 2026, 11:05 AM JST"）にする。日本語表示は従来どおり（本体 #944、運営者決定 2026-11-18）。
 // 時刻は常に日本時間（Asia/Tokyo）で出すため、英語表示では現地時刻と読み違えないよう "JST" を明示する（#1434）。
 export function formatDateTime(iso: string) {
-  const english = showsEnglish();
-  const formatted = new Intl.DateTimeFormat(english ? "en-GB" : "ja-JP", {
+  const english = currentLocale() === "en" && englishLoaded();
+  const formatted = new Intl.DateTimeFormat(english ? "en-US" : "ja-JP", {
     timeZone: jst,
     dateStyle: "medium",
     timeStyle: "short",
-    ...(english ? { hourCycle: "h23" as const } : {}),
   }).format(new Date(iso));
   return english ? `${formatted} JST` : formatted;
 }
@@ -49,29 +37,15 @@ export function formatRelativeTime(iso: string, now = Date.now()) {
   return formatDateTime(iso);
 }
 
-// 日付だけの表示。表示言語に合わせる（英語は "18 Nov 2026"、日本語は従来どおり）。
-// "2026-11-18" のような日付だけの値は、日本時間の日付としてそのまま読む（時差で前日にならないよう正午で読む）。
 export function formatDate(iso: string) {
-  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00+09:00`) : new Date(iso);
+  const d = new Date(iso);
   if (Number.isNaN(d.getTime())) {
     return iso.slice(0, 10);
   }
-  return new Intl.DateTimeFormat(showsEnglish() ? "en-GB" : "ja-JP", {
+  return new Intl.DateTimeFormat("ja-JP", {
     timeZone: jst,
     dateStyle: "medium",
   }).format(d);
-}
-
-// 月の見出し。英語は数字だけ（"12"）にせず月名で出す。日本語は従来どおり「12月」／「2026年12月」。
-export function formatMonthHeading(year: number, month: number, withYear = false) {
-  if (showsEnglish()) {
-    return new Intl.DateTimeFormat("en-GB", {
-      timeZone: "UTC",
-      month: "long",
-      ...(withYear ? { year: "numeric" as const } : {}),
-    }).format(new Date(Date.UTC(year, month - 1, 1)));
-  }
-  return withYear ? `${year}年${month}月` : `${month}月`;
 }
 
 // 日本時間の今日を "YYYY-MM-DD" で返す。starts_on や raced_on の日付と同じ形。
