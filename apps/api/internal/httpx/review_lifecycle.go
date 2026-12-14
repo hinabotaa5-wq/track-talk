@@ -116,8 +116,9 @@ func alertReviewTimeoutStreak(ctx context.Context, q *db.Queries, coachID uuid.U
 	body := "コーチID " + coachID.String()
 	url := "/admin"
 	for _, id := range ids {
+		localTitle, localBody := localizeNotificationText(ctx, q, id, title, body)
 		if err := q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
-			ID: uuid.New(), RecipientID: id, Title: &title, Body: &body, Url: &url,
+			ID: uuid.New(), RecipientID: id, Title: &localTitle, Body: &localBody, Url: &url,
 		}); err != nil {
 			return err
 		}

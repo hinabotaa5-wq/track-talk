@@ -77,6 +77,7 @@ func (s *Server) deliverRefundCompletionNotice(ctx context.Context, id uuid.UUID
 		}
 		recipient = notice.RecipientID
 		message = refundCompletionMessage(notice)
+		message.Title, message.Body = localizeNotificationText(ctx, q, recipient, message.Title, message.Body)
 		inserted, err = q.InsertRefundCompletionBell(ctx, db.InsertRefundCompletionBellParams{
 			ID: id, RecipientID: recipient, Title: &message.Title, Body: &message.Body, Url: &message.URL,
 		})

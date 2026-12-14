@@ -855,6 +855,7 @@ func (s *Server) remindCommerceCouponExpiry(ctx context.Context, row db.Commerce
 	body := fmt.Sprintf("%sクーポン（残高%s）の有効期限が近づいています。期限を過ぎると使えなくなります。",
 		commerceCouponFaceLabel(coupon), commerceCouponAmountLabel(coupon.Terms.Currency, coupon.BalanceMinor))
 	url, role := "/me/coaching/tickets", "player"
+	title, body = localizeNotificationText(ctx, s.q, row.OwnerID, title, body)
 	if err := s.q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: row.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	}); err != nil {
