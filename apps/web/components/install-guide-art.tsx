@@ -51,6 +51,25 @@ export function OpenInSafariArt() {
   );
 }
 
+export function OpenInBrowserArt() {
+  return (
+    <Frame label={L("Chrome などのブラウザでこのページを開く")}>
+      <rect x="20" y="18" width="200" height="30" rx="15" fill="#334155" />
+      <text x="120" y="38" textAnchor="middle" fontSize="12" fill="#cbd5e1">{L("tracktalk の URL")}</text>
+      <rect x="82" y="62" width="76" height="54" rx="10" fill="#1e293b" stroke="#475569" strokeWidth="2" />
+      <path d="M82 78h76" stroke="#475569" strokeWidth="2" />
+      <g fill="#94a3b8">
+        <circle cx="94" cy="70" r="2.5" />
+        <circle cx="104" cy="70" r="2.5" />
+        <circle cx="114" cy="70" r="2.5" />
+      </g>
+      <circle cx="120" cy="97" r="12" fill="none" stroke={accent} strokeWidth="2.5" />
+      <path d="M108 97h24M120 85c4 4 4 20 0 24M120 85c-4 4-4 20 0 24" fill="none" stroke={accent} strokeWidth="2" />
+      <Pulse cx={120} cy={97} r={17} />
+    </Frame>
+  );
+}
+
 export function IosShareButtonArt() {
   return (
     <Frame label={L("アドレスバー左の「≡」をタップし、メニューの一番上の「共有」をタップ")}>

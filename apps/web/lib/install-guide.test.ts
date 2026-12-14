@@ -19,6 +19,25 @@ const android =
   "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36";
 const mac =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+const androidBase = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) ";
+const androidRealBrowsers = [
+  `${androidBase}Chrome/130.0 Mobile Safari/537.36`,
+  "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36",
+  "Mozilla/5.0 (Android 14; Mobile; rv:130.0) Gecko/130.0 Firefox/130.0",
+  `${androidBase}Chrome/130.0 Mobile Safari/537.36 EdgA/130.0`,
+  `${androidBase}Chrome/130.0 Mobile Safari/537.36 OPR/84.0`,
+];
+const androidInAppBrowsers = [
+  `${androidBase}Chrome/130.0 Mobile Safari/537.36 Instagram 314.0.0.46.101 Android (34/14; 420dpi; 1080x2400; Google/google; Pixel 8; shiba; shiba; ja_JP; 548907732)`,
+  `${androidBase}Chrome/130.0 Mobile Safari/537.36 GSA/15.0.0.29.arm64`,
+  `${androidBase}Chrome/130.0 Mobile Safari/537.36 Line/14.0.0`,
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0.0.0.109;]",
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 [FBAN/FB4A;FBAV/490.0.0.0.109;]",
+  `${androidBase}Chrome/130.0 Mobile Safari/537.36 TwitterAndroid/10.0`,
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 musical_ly_2024402040 JsSdk/1.0 NetType/WIFI Channel/googleplay AppName/musical_ly",
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 BytedanceWebview/d8a21c6",
+  "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36",
+];
 
 describe("detectInstallPlatform", () => {
   it("iPhone の Safari を判定する", () => {
@@ -33,6 +52,12 @@ describe("detectInstallPlatform", () => {
   });
   it("Android を判定する", () => {
     expect(detectInstallPlatform(android)).toBe("android");
+  });
+  it("Android の実ブラウザは android のままにする", () => {
+    for (const ua of androidRealBrowsers) expect(detectInstallPlatform(ua)).toBe("android");
+  });
+  it("Android のアプリ内ブラウザは android-other にする", () => {
+    for (const ua of androidInAppBrowsers) expect(detectInstallPlatform(ua)).toBe("android-other");
   });
   it("PC は other", () => {
     expect(detectInstallPlatform(mac, 0)).toBe("other");

@@ -149,6 +149,18 @@ it.each([
   expect(text).not.toContain("Safari の共有ボタンをタップ");
 });
 
+it("shows the Android app-settings step in an Android in-app browser when permission is denied", async () => {
+  vi.stubGlobal("Notification", { permission: "denied", requestPermission });
+  Object.defineProperty(window.navigator, "userAgent", {
+    configurable: true,
+    get: () => "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36 Instagram 314.0.0.46.101 Android (34/14; 420dpi; 1080x2400; Google/google; Pixel 8; shiba; shiba; ja_JP; 548907732)",
+  });
+  Object.defineProperty(window.navigator, "maxTouchPoints", { configurable: true, get: () => 5 });
+  await render();
+  await click("通知設定");
+  expect(container.querySelector("dialog[open]")?.textContent).toContain("「アプリ」から TrackTalk を選ぶ");
+});
+
 it.each(["granted", "denied"])("does not prompt on review completion when permission is %s", async (permission) => {
   vi.stubGlobal("Notification", { permission, requestPermission });
   await render(false, "first-review");
