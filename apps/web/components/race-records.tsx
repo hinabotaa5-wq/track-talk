@@ -10,7 +10,7 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { EmptyState, ErrorState } from "./empty-state";
 import { apiFetch, apiErrorText } from "@/lib/api";
-import { formatDate, todayInTokyo } from "@/lib/format";
+import { todayInTokyo } from "@/lib/format";
 import { useActionLock } from "@/lib/use-action-lock";
 import { deleteConfirmOptions, useConfirm } from "@/components/confirm-dialog";
 import { senseDayLabel } from "@/lib/sense-notes";
@@ -121,7 +121,7 @@ function RaceRecordForm({
             value={day}
             max={todayInTokyo()}
             onChange={(e) => { e.currentTarget.setCustomValidity(""); setDay(e.target.value); }}
-            onInvalid={(e) => { if (e.currentTarget.validity.rangeOverflow) e.currentTarget.setCustomValidity(L("{v0}以下に設定してください", { v0: formatDate(todayInTokyo()) })); }}
+            onInvalid={(e) => { if (e.currentTarget.validity.rangeOverflow) e.currentTarget.setCustomValidity(L("{v0}以下に設定してください", { v0: todayInTokyo().replaceAll("-", "/") })); }}
             required
           />
         </label>
