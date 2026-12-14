@@ -1,0 +1,227 @@
+"use client";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { apiFetch, ApiRequestError } from "@/lib/api";
+import { useCallback, useEffect, useState } from "react";
+
+// A16 (CM-11): 運用監視・注文検索/出力・Tier1停止/再開。
+// 停止は新規販売のみ止め、履行・返金は継続する。再開はチェックリスト全項目必須。
+
+export type SalesGate = {
+  stopped: boolean;
+  stopped_by: string;
+  reason: string;
+  stopped_at: string;
+  can_start_new_sale: boolean;
+  can_fulfill_existing: boolean;
+  can_refund: boolean;
+  resume_checklist: string[];
+};
+
+export type OpsMonitoring = {
+  open_orders: number;
+  pending_refunds: number;
+  oldest_refund_wait_days: number;
+  support_awaiting_reply: number;
+  warnings: { kind: string; target: string; age_days: number; message: string }[];
+  sales_gate: SalesGate;
+};
+
+export type OpsRecord = {
+  id: string;
+  coach_id: string;
+  country: string;
+  state: string;
+  product: string;
+  status: string;
+  currency: string;
+  amount: number;
+  created_at: string;
+};
+
+const checklistLabels: Record<string, string> = {
+  cause_resolved: "停止理由が解消した",
+  refunds_reviewed: "承認済み返金と滞留を確認した",
+  fulfillment_reviewed: "既存注文の履行状態を確認した",
+  coaches_notified: "影響するコーチへ再開を伝えた",
+  monitoring_checked: "監視指標に未対応の警告が残っていない",
+};
+
+export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
+  const gate = data.sales_gate;
+  return (
+    <div className="space-y-2 text-sm">
+      <p>
+        進行中注文 {data.open_orders}件／返金待ち {data.pending_refunds}件
+        （最長 {data.oldest_refund_wait_days}日）
+      </p>
+      <p>
+        販売状態: {gate.stopped ? `停止中（理由: ${gate.reason}）` : "販売中"}
+        ／新規販売 {gate.can_start_new_sale ? "可" : "停止"}／履行{" "}
+        {gate.can_fulfill_existing ? "継続" : "停止"}／返金{" "}
+        {gate.can_refund ? "継続" : "停止"}
+      </p>
+      {data.warnings.length > 0 ? (
+        <ul className="list-disc pl-5">
+          {data.warnings.map((warning) => (
+            <li key={`${warning.kind}:${warning.target}`}>{warning.message}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>警告はありません。</p>
+      )}
+    </div>
+  );
+}
+
+export function AdminOps({ token }: { token: string }) {
+  const [data, setData] = useState<OpsMonitoring | null>(null);
+  const [records, setRecords] = useState<OpsRecord[]>([]);
+  const [query, setQuery] = useState("");
+  const [reason, setReason] = useState("");
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    setData(await apiFetch<OpsMonitoring>("/v1/admin/ops/monitoring", { token }));
+  }, [token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    load().catch((err) => {
+      if (!cancelled) {
+        setError(err instanceof ApiRequestError ? err.message : "読み込めませんでした");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [load]);
+
+  async function search() {
+    setError("");
+    try {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("q", query.trim());
+      const found = await apiFetch<{ records: OpsRecord[] }>(
+        `/v1/admin/ops/orders${params.size ? `?${params}` : ""}`,
+        { token },
+      );
+      setRecords(found.records);
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : "検索できませんでした");
+    }
+  }
+
+  async function stop() {
+    setError("");
+    try {
+      await apiFetch("/v1/admin/ops/sales-stop", {
+        token,
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      setReason("");
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : "停止できませんでした");
+    }
+  }
+
+  async function resume() {
+    if (!data) return;
+    setError("");
+    try {
+      await apiFetch("/v1/admin/ops/sales-resume", {
+        token,
+        method: "POST",
+        body: JSON.stringify({
+          checklist: data.sales_gate.resume_checklist.filter((item) => checked[item]),
+        }),
+      });
+      setChecked({});
+      await load();
+    } catch (err) {
+      setError(err instanceof ApiRequestError ? err.message : "再開できませんでした");
+    }
+  }
+
+  const gate = data?.sales_gate;
+  const allChecked =
+    gate !== undefined && gate.resume_checklist.every((item) => checked[item]);
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-lg font-semibold">運用監視</h1>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {data === null ? (
+        <p className="text-sm text-muted-foreground">読み込み中…</p>
+      ) : (
+        <OpsMonitoringView data={data} />
+      )}
+
+      <div className="space-y-2">
+        <h2 className="font-semibold">注文記録の検索・出力</h2>
+        <div className="flex gap-2">
+          <Input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="注文ID・コーチID・国・状態"
+          />
+          <Button onClick={() => void search()}>検索</Button>
+        </div>
+        <p className="text-sm">
+          CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。
+        </p>
+        <ul className="space-y-1 text-sm">
+          {records.map((record) => (
+            <li key={record.id}>
+              {record.id}／{record.country}
+              {record.state ? `-${record.state}` : ""}／{record.product}／
+              {record.status}／{record.currency} {record.amount}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {gate && !gate.stopped ? (
+        <div className="space-y-2">
+          <h2 className="font-semibold">新規販売の停止（Tier1）</h2>
+          <p className="text-sm">停止しても既存注文の履行と返金は継続します。</p>
+          <div className="flex gap-2">
+            <Input
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="停止理由（必須）"
+            />
+            <Button disabled={!reason.trim()} onClick={() => void stop()}>
+              停止する
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {gate && gate.stopped ? (
+        <div className="space-y-2">
+          <h2 className="font-semibold">販売の再開</h2>
+          {gate.resume_checklist.map((item) => (
+            <label key={item} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={checked[item] === true}
+                onChange={(event) =>
+                  setChecked((prev) => ({ ...prev, [item]: event.target.checked }))
+                }
+              />
+              {checklistLabels[item] ?? item}
+            </label>
+          ))}
+          <Button disabled={!allChecked} onClick={() => void resume()}>
+            再開する
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

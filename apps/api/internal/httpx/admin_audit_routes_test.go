@@ -23,6 +23,8 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/announcements":           "handler: announcement（本文の id）",
 	"POST /v1/admin/coaching/retention-hold": "handler: review_request / coaching_contract（本文の id）",
 	"POST /v1/admin/coaching/payouts/manual": "handler: coach（本文の coach_id）",
+	"POST /v1/admin/ops/sales-stop":          "handler: sales（Tier1停止、理由つき）",
+	"POST /v1/admin/ops/sales-resume":        "handler: sales（再開、チェックリストつき）",
 	// source=request のまま、対象 NULL で残すもの。
 	"PUT /v1/admin/meet-sessions":                        "request: 大会の日程表を丸ごと置き換える一括操作で、対象が1件に決まらない",
 	"PUT /v1/admin/meet-resources":                       "request: 大会の資料一覧を丸ごと置き換える一括操作で、対象が1件に決まらない",

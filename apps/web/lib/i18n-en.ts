@@ -4,6 +4,27 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // A16 運用監視（運営画面）。
+  "運用監視": "Operations monitoring",
+  "警告はありません。": "No warnings.",
+  "注文記録の検索・出力": "Search and export order records",
+  "注文ID・コーチID・国・状態": "Order ID, coach ID, country, status",
+  "検索": "Search",
+  "CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。": "CSV export contains allowlisted columns only. Exports are recorded in the audit log.",
+  "新規販売の停止（Tier1）": "Stop new sales (Tier 1)",
+  "停止しても既存注文の履行と返金は継続します。": "Existing fulfillment and refunds continue while stopped.",
+  "停止理由（必須）": "Stop reason (required)",
+  "停止する": "Stop",
+  "販売の再開": "Resume sales",
+  "再開する": "Resume",
+  "停止理由が解消した": "The reason for the stop is resolved",
+  "承認済み返金と滞留を確認した": "Approved refunds and backlog reviewed",
+  "既存注文の履行状態を確認した": "Existing orders' fulfillment reviewed",
+  "影響するコーチへ再開を伝えた": "Affected coaches notified of the resume",
+  "監視指標に未対応の警告が残っていない": "No unaddressed monitoring warnings remain",
+  "検索できませんでした": "Could not search",
+  "停止できませんでした": "Could not stop sales",
+  "再開できませんでした": "Could not resume sales",
   "お申し込みの前に、更新された利用規約とプライバシーポリシーに同意してください": "Accept the updated Terms and Privacy Policy before making a new purchase.",
   "継続プランの追加相談は販売を終了しました": "Paid consultations under ongoing plans are no longer available.",
   "このやりとりはダウンロードできません": "You cannot download this conversation.",
