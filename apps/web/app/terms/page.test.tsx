@@ -280,14 +280,14 @@ it("第7条・第8条は国内コーチに適用し、海外コーチは Coach T
   expect(seven).toContain("依頼ごとの個別の発注書（work order）によります");
   const eight = article(8);
   expect(eight).toContain("この条の継続プランは、国内コーチが出すものに限ります");
-  expect(eight).toContain("運営者が販売者となり利用者との契約の当事者となる別の取引であり、この条の第1項から第9項まで");
+  expect(eight).toContain("運営者が販売者となり利用者との契約の当事者となる別の取引とし、この条の第1項から第9項まで");
   expect(eight).toContain('href="/legal/commerce"');
 });
 
 // 本体 #1007 C5-1：第8条第2項の海外商品名は、特商法の表示名「海外コーチ プレミアム（パイロット）」に揃える。
-it("第8条の海外商品名は「海外コーチ プレミアム（パイロット）」で、旧「海外コーチ 1ヶ月コーチング」を含まない", () => {
+it("第8条のパイロット商品は現在販売していないと書き、旧「海外コーチ 1ヶ月コーチング」を含まない", () => {
   const eight = article(8);
-  expect(eight).toContain("海外コーチが指導する「海外コーチ プレミアム（パイロット）」は、運営者が販売者となり利用者との契約の当事者となる別の取引であり");
+  expect(eight).toContain("海外コーチを対象とするパイロット運用の商品は現在販売していません。");
   expect(eight).not.toContain("海外コーチ 1ヶ月コーチング");
   expect(renderToStaticMarkup(<TermsPage />)).not.toContain("1ヶ月コーチング");
 });
@@ -296,7 +296,7 @@ it("第8条の海外商品名は「海外コーチ プレミアム（パイロ�
 it("第2条は「スタンダードの提供」で、継続プランの準備中の提示が無い", () => {
   const two = article(2);
   expect(two).toContain("第2条（スタンダードとプレミアムの提供）");
-  expect(two).toContain("本サービスでは、スタンダード（フォーム添削や競技に関する悩み）とプレミアム（テーマ別に分けた複数の動画への、グループごとの回答と全体のまとめ）を提供しています。");
+  expect(two).toContain("本サービスでは、スタンダード（フォーム添削や競技に関する悩み）を提供しています。プレミアム（テーマ別に分けた複数の動画への、グループごとの回答と全体のまとめ）は、プレミアム価格を設定しているコーチがいる場合に、そのコーチへ申し込めます。");
   expect(two).not.toContain("継続プラン");
   expect(two).not.toContain("準備中");
   expect(renderToStaticMarkup(<TermsPage />)).not.toContain("1回プラン");
@@ -359,10 +359,10 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月14日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
-  expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-05");
+  expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-14");
   expect(html).not.toContain("2026年11月26日");
   expect(html).not.toContain("2026年11月23日");
   expect(html).not.toContain("2026年11月17日");
@@ -437,10 +437,10 @@ it("T3（#1113）: プレミアムのキャンセル・終了は第6項・第7�
   expect(items[14]).toContain("各コーチのページに表示する見本動画は");
 });
 
-it("T4（#1113）: クーポンはアプリ内プレミアムに使え、海外コーチ プレミアム（パイロット）には使えない", () => {
+it("T4（#1113）: クーポンはアプリ内プレミアムに使え、パイロット商品は現在販売していない", () => {
   const a6 = article(6);
   expect(a6).toContain("(6) クーポンはプレミアムにも使えます（第13項の定めによります）。");
-  expect(a6).toContain("第8条に定める「海外コーチ プレミアム（パイロット）」は、この項のプレミアムとは別の取引で、クーポンは使えません。");
+  expect(a6).toContain("海外コーチを対象とするパイロット運用の商品は現在販売しておらず");
 });
 
 it("T5（#1113）: 第7条にプレミアムの報酬（割引前の70%・クーポン時も割引前）を定める", () => {
@@ -471,7 +471,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -534,14 +534,14 @@ it("#1311 B-5: 第6条第5項(4)の後に、チケット1枚分の額は販売�
 // 日本居住者の日本発行条件と米国居住者の発行国条件を確認する。段落は第2条第1段落の直後。
 it("A03: 第2条に対象地域とカード発行国条件の段落が出て、米国向け文書へリンクする", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  const paragraph = "スタンダードとプレミアムの申込みは、居住国を申告し、対象地域（日本、または運営者が米国向け申込みの受付を開始した場合は米国50州とワシントンDC）に居住する方を対象とします。米国向け申込みの受付を開始するまでは、米国に居住する方の新規申込みは受け付けません。日本に居住する方のお支払いに使えるのは日本で発行されたクレジットカード（Apple Pay・Google Payで使う場合を含みます）のみで、日本国外で発行されたカードでの申込みは受け付けません。そのカードで申込みがあった場合は、代金の確保を取り消し、決済が確定している場合は全額を返金します。米国に居住する方が使うカードの発行国に制限はありません。対象外の申込みであることが回答の提供前に分かった場合も、申込みを受け付けず、代金の確保を取り消します（決済が確定している場合は全額を返金します）。";
+  const paragraph = "スタンダードとプレミアムの申込みは、居住国を申告し、対象地域（日本、または運営者が米国向け申込みの受付を開始した場合はWA・CT・NV・AK・COの5州を除く米国45州とワシントンDC。この5州に居住する方の申込みは、現在受け付けていません）に居住する方を対象とします。米国向け申込みの受付を開始するまでは、米国に居住する方の新規申込みは受け付けません。日本に居住する方のお支払いに使えるのは日本で発行されたクレジットカード（Apple Pay・Google Payで使う場合を含みます）のみで、日本国外で発行されたカードでの申込みは受け付けません。そのカードで申込みがあった場合は、代金の確保を取り消し、決済が確定している場合は全額を返金します。米国に居住する方が使うカードの発行国に制限はありません。対象外の申込みであることが回答の提供前に分かった場合も、申込みを受け付けず、代金の確保を取り消します（決済が確定している場合は全額を返金します）。";
   expect(html).toContain(paragraph);
   expect(html).not.toContain("日本人の方のみ");
   expect(html.indexOf(paragraph)).toBeLessThan(html.indexOf("今後の紹介ページに書かれた機能は提供予定の説明です。"));
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -557,7 +557,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-14");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-14b");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。
@@ -573,8 +573,8 @@ it("#1650 T1: 第14条に停止事由の列挙と通知・弁明手続が出る"
 // 本体 #1650 T2：特集掲載・並び順の基準（第5条末尾）。
 it("#1650 T2: 第5条に特集掲載と並び順の基準が出る", () => {
   const text = article(5);
-  expect(text).toContain("承認済みコーチは、原則として特集ページに掲載します。掲載の前提は、プロフィール（名前・担当種目・記録・成績や指導経験・顔写真・SNS等）が揃っていることと、公開条件（本人確認・口座登録等）を満たすことです。");
-  expect(text).toContain("特集ページの並び順は承認された順を基本とし、種目のバランスや表示上の都合で運営者が調整することがあります。");
+  expect(text).toContain("承認済みコーチは、原則として特集ページに掲載します。掲載の前提は、プロフィール（名前・担当種目・記録・成績や指導経験・顔写真・SNS等）が揃っていることです。");
+  expect(text).toContain("特集ページの並び順は運営者が設定する順を基本とし、初期表示は時間ごとに交代します。");
   expect(text).toContain("個別依頼の辞退回数、受付率、返却率は、掲載の有無と並び順の判定に使いません。");
   expect(text).toContain("特集から外す場合は原則として事前に理由を通知します。プロフィールの不備、活動停止、登録終了に伴う場合は事後通知で足ります。");
 });

@@ -170,11 +170,13 @@ export function AdminOps({ token }: { token: string }) {
         <h2 className="font-semibold">{L("注文記録の検索・出力")}</h2>
         <div className="flex gap-2">
           <Input
+            name="ops_query"
+            className="min-w-0 flex-1"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="注文ID・コーチID・国・状態"
           />
-          <Button onClick={() => void search()}>{L("検索")}</Button>
+          <Button className="shrink-0 whitespace-nowrap" onClick={() => void search()}>{L("検索")}</Button>
         </div>
         <p className="text-sm">
           {L("CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。")}
@@ -196,11 +198,13 @@ export function AdminOps({ token }: { token: string }) {
           <p className="text-sm">{L("停止しても既存注文の履行と返金は継続します。")}</p>
           <div className="flex gap-2">
             <Input
+              name="stop_reason"
+              className="min-w-0 flex-1"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               placeholder="停止理由（必須）"
             />
-            <Button disabled={!reason.trim()} onClick={() => void stop()}>
+            <Button className="shrink-0 whitespace-nowrap" disabled={!reason.trim()} onClick={() => void stop()}>
               {L("停止する")}
             </Button>
           </div>
@@ -214,6 +218,7 @@ export function AdminOps({ token }: { token: string }) {
             <label key={item} className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
+                name={`resume_${item}`}
                 checked={checked[item] === true}
                 onChange={(event) =>
                   setChecked((prev) => ({ ...prev, [item]: event.target.checked }))

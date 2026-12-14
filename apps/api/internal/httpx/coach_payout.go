@@ -612,3 +612,44 @@ func (s *Server) adminRunCoachPayouts(w http.ResponseWriter, r *http.Request) {
 	}
 	JSON(w, http.StatusOK, out)
 }
+
+// setCoachTestFlag は、運営がコーチのテスト用フラグを付け外しする（#1814）。
+// true のコーチは実送金対象（Stripe 一括・Wise 記録・未送金再送）から外れる。
+// 状態は問わない。setCoachFeatured と同じ形で、変更は監査履歴に残す。
+func (s *Server) setCoachTestFlag(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	id, ok := parseUUIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var raw map[string]json.RawMessage
+	if err := DecodeJSON(r, &raw); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	var isTest bool
+	rawIsTest, present := raw["is_test"]
+	if !present || string(rawIsTest) == "null" || json.Unmarshal(rawIsTest, &isTest) != nil {
+		JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
+			Code:    "validation_error",
+			Message: "入力内容を確認してください",
+			Fields:  map[string]string{"is_test": "テスト用かどうかを指定してください"},
+		}})
+		return
+	}
+	c, err := s.withAdminCoachTx(r, admin.ID, "coach.test_flag", id, func(q *db.Queries) (db.CoachProfile, error) {
+		return q.SetCoachIsTest(r.Context(), db.SetCoachIsTestParams{IsTest: isTest, ProfileID: id})
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+}

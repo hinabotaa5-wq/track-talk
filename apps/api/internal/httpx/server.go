@@ -373,6 +373,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/coaching/coaches/{id}/country", s.setCoachCountry)
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
 			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
+			r.Post("/admin/coaching/coaches/{id}/test-flag", s.setCoachTestFlag)
 			r.Post("/admin/coaching/coaches/{id}/capacity", s.setCoachCapacityLimit)
 			r.Post("/admin/coaching/coaches/{id}/proof", s.setCoachProof)
 			r.Post("/admin/coaching/coaches/{id}/photos", s.setCoachProfilePhotosAdmin)

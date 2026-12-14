@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "TrackTalk",
     short_name: "TrackTalk",
-    description: L("陸上競技のフォーム診断と匿名コミュニティ"),
+    description: L("陸上競技のフォーム診断サービス"),
     start_url: "/coaching",
     display: "standalone",
     background_color: "#ffffff",

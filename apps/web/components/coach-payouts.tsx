@@ -234,6 +234,24 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
     }
   }
 
+  async function toggleTestFlag(coach: AdminPayoutCoach) {
+    if (!acquire()) return;
+    setMessage("");
+    try {
+      await apiFetch(`/v1/admin/coaching/coaches/${coach.profile_id}/test-flag`, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ is_test: !coach.is_test }),
+      });
+      setMessage(coach.is_test ? L("テスト用を外しました") : L("テスト用にしました。実送金対象から外れます"));
+      await load();
+    } catch (err) {
+      setMessage(err instanceof ApiRequestError ? err.message : L("テスト用の設定を変更できませんでした"));
+    } finally {
+      release();
+    }
+  }
+
   return (
     <div className="space-y-4">
       {!payments ? <p className="text-sm text-slate-200">{L("いまは支払いのないデモ版なので、送金はありません。")}</p> : null}
@@ -250,18 +268,21 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
         <ul className="space-y-2">
           {coaches.map((c) => (
             <li key={c.profile_id} className="space-y-1 rounded-xl border border-white/20 bg-white/10 p-3 text-sm">
-              <p className="font-semibold text-white">{c.name || L("名前なし")}</p>
+              <p className="font-semibold text-white">{c.name || L("名前なし")}{c.is_test ? <span className="ml-2 rounded bg-amber-500/30 px-1.5 py-0.5 text-xs">{L("テスト（送金対象外）")}</span> : null}</p>
               <p className="text-xs text-slate-300">{coachStatusLabels[c.status]}{c.country_code !== "JP" ? " · Wise" : ""}</p>
               <p className="text-xs text-slate-300">
                 {c.country_code === "JP"
                   ? L("口座: {v0} · まだ送金していない分: {v1}", { v0: payoutAccountStatusLabels[payoutAccountStatus(c)], v1: formatYen(c.unpaid_yen) })
                   : L("まだ送金していない分: {amount}", { amount: formatYen(c.unpaid_yen) })}
               </p>
-              {c.country_code !== "JP" && c.settleable_yen > 0 ? (
+              {c.country_code !== "JP" && !c.is_test && c.settleable_yen > 0 ? (
                 <Button type="button" disabled={pending} onClick={() => void recordWisePayout(c)} className="min-h-11">
                   {L("Wiseで送金済みにする")}
                 </Button>
               ) : null}
+              <Button type="button" disabled={pending} onClick={() => void toggleTestFlag(c)} className="min-h-11">
+                {c.is_test ? L("テスト用を外す") : L("テスト用にする")}
+              </Button>
             </li>
           ))}
         </ul>
