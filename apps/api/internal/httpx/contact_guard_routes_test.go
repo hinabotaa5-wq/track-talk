@@ -110,6 +110,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/coach/me/pledge":                                          noGuardOperation,
 	"PUT /v1/coach/me/prices/{plan}":                                    noGuardOperation,
 	"POST /v1/coach/me/prices/{plan}/withdraw":                          noGuardOperation,
+	"POST /v1/coach/me/prices/preview":                                  noGuardOperation,
 	"PATCH /v1/coach/me/services":                                       noGuardOperation,
 	"POST /v1/coach/me/withdraw":                                        noGuardOperation,
 	"POST /v1/coach/requests/{id}/start":                                noGuardOperation,
@@ -249,7 +250,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 28 || len(got) != 159 {
+	if len(contactGuardedRoutes) != 28 || len(got) != 160 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }

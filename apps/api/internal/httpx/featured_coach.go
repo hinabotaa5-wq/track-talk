@@ -65,7 +65,13 @@ func (f featuredSet) hidden(id uuid.UUID) bool {
 // 取りに行ってしまう。特集モードの判定とゲート（loadFeaturedSet）は従来どおりフラグだけで決める。
 func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	ids, _, err := s.featuredCoaches(r.Context())
+	// A15: 国別掲載順。country=US は JST 日次スナップショットの回転順、
+	// それ以外 (JP・未指定) は従来の featured_order 順。容量満杯も併せて返す。
+	country := "JP"
+	if r.URL.Query().Get("country") == "US" {
+		country = "US"
+	}
+	ids, capacityFull, err := s.featuredListing(r.Context(), country)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -85,7 +91,7 @@ func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 			out = append(out, id.String())
 		}
 	}
-	JSON(w, http.StatusOK, map[string]any{"coach_ids": out})
+	JSON(w, http.StatusOK, map[string]any{"coach_ids": out, "country": country, "capacity_full": capacityFull})
 }
 
 // setCoachFeatured は、運営がコーチの特集指定と並び順を設定する（本体 #1193）。
