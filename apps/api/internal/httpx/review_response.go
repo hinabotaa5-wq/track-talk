@@ -105,7 +105,7 @@ func (s *Server) reviewResponseJSON(rs db.ReviewResponse) map[string]any {
 	// 海外コーチの回答の訳（本体 #916、項目単位の状態管理は #1565）。withReviewTranslations が入れ、無い・古い・対象外のときは null。
 	setResponseTranslationKeys(out)
 	if rs.DemoVideoPublicID != nil {
-		out["demo_video_url"] = s.cloud.CoachingPlaybackURL(*rs.DemoVideoPublicID)
+		out["demo_video_url"] = s.coachingPlaybackURL(*rs.DemoVideoPublicID)
 	}
 	return out
 }

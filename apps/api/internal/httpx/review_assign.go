@@ -541,8 +541,8 @@ func (s *Server) coachRequestJSON(rr db.ReviewRequest, withVideo bool) map[strin
 	}
 	out["videos_purged"] = rr.VideosPurgedAt != nil
 	if withVideo {
-		out["video_url"] = reviewVideoURL(rr, s.cloud.CoachingPlaybackURL)
-		out["thumbnail_url"] = reviewVideoURL(rr, s.cloud.CoachingThumbnailURL)
+		out["video_url"] = reviewVideoURL(rr, s.coachingPlaybackURL)
+		out["thumbnail_url"] = reviewVideoURL(rr, s.coachingThumbnailURL)
 	}
 	return out
 }
