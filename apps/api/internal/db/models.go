@@ -207,6 +207,8 @@ type CoachListingSnapshot struct {
 	ActiveSingles int32     `json:"active_singles"`
 	CapacityLimit *int32    `json:"capacity_limit"`
 	CreatedAt     time.Time `json:"created_at"`
+}
+
 type CoachMatrixRecord struct {
 	CoachID                 uuid.UUID  `json:"coach_id"`
 	WorkCountry             string     `json:"work_country"`
