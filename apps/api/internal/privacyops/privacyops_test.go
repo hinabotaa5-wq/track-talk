@@ -203,3 +203,21 @@ func TestRetentionAndVideoGate(t *testing.T) {
 		t.Error("署名付きURLの期限後は配信しないはず")
 	}
 }
+
+func TestDeletionPlanExcludesTaxEvidence(t *testing.T) {
+	if !IsDeletionExcluded(RetentionOrderTax) {
+		t.Fatal("tax evidence must be excluded from deletion propagation")
+	}
+	if TaxEvidenceRetentionYears != 7 {
+		t.Fatalf("retention years = %d", TaxEvidenceRetentionYears)
+	}
+	// 未知カテゴリは推測で消さない。
+	if !IsDeletionExcluded(RetentionCategory("unknown")) {
+		t.Fatal("unknown category must fail closed")
+	}
+	for _, entry := range DeletionPlan() {
+		if entry.Category == RetentionOrderTax && (!entry.Excluded || entry.Reason == "") {
+			t.Fatalf("plan entry: %+v", entry)
+		}
+	}
+}

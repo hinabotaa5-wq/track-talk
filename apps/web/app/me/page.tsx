@@ -25,6 +25,7 @@ const accountLinks = [
   { href: "/me/injury", get label() { return L("自分のケガ履歴"); }, icon: HeartPulse },
   { href: "/me/profile", get label() { return L("種目の変更"); }, icon: UserRoundPen },
   { href: "/me/residence", get label() { return L("居住国の変更"); }, icon: MapPin },
+  { href: "/me/privacy", get label() { return L("プライバシーの請求"); }, icon: Shield },
   { href: "/me/email", get label() { return L("メールアドレスの変更"); }, icon: AtSign },
   { href: "/me/password", get label() { return L("パスワードの変更"); }, icon: KeyRound },
   { href: "/me/security", get label() { return L("二段階認証"); }, icon: ShieldCheck },

@@ -367,3 +367,52 @@ const (
 func VideoDeliverable(scan ScanStatus, signedURLExpiresAt, now time.Time) bool {
 	return scan == ScanClean && !signedURLExpiresAt.IsZero() && now.Before(signedURLExpiresAt)
 }
+
+// TaxEvidenceRetentionYears は税務証拠・取引記録の保持年数です。
+// 注文・決済・返金・コーチ報酬等の取引記録とその証拠参照は
+// 権利行使による削除伝播の対象外で、7年保持します（A21追記）。
+// 起算点は既存設計どおり注文終端等（DeletionDue の from）で、
+// order_records.retain_until が保持期限の正本です。
+const TaxEvidenceRetentionYears = 7
+
+// IsDeletionExcluded は保持カテゴリが削除伝播の対象外かを返します。
+// 税務証拠（order_tax）は常に対象外です。未知カテゴリも安全側に
+// 倒して対象外とし、推測で消しません（fail-closed）。
+func IsDeletionExcluded(category RetentionCategory) bool {
+	switch category {
+	case RetentionVideo, RetentionConsultation, RetentionAgeResidence,
+		RetentionConsent, RetentionSupport, RetentionCoachContract,
+		RetentionSecurityLog, RetentionBackup, RetentionFailedUpload:
+		return false
+	default:
+		// RetentionOrderTax を含む。
+		return true
+	}
+}
+
+// DeletionPlanEntry は削除伝播の対象・対象外の1行です。
+type DeletionPlanEntry struct {
+	Category RetentionCategory
+	Excluded bool
+	Reason   string
+}
+
+// DeletionPlan は全保持カテゴリの削除可否を返します。
+// 税務証拠は理由付きで対象外として明示します。
+func DeletionPlan() []DeletionPlanEntry {
+	categories := []RetentionCategory{
+		RetentionVideo, RetentionConsultation, RetentionAgeResidence,
+		RetentionOrderTax, RetentionConsent, RetentionSupport,
+		RetentionCoachContract, RetentionSecurityLog, RetentionBackup,
+		RetentionFailedUpload,
+	}
+	plan := make([]DeletionPlanEntry, 0, len(categories))
+	for _, category := range categories {
+		entry := DeletionPlanEntry{Category: category, Excluded: IsDeletionExcluded(category)}
+		if category == RetentionOrderTax {
+			entry.Reason = "税務証拠・取引記録は7年保持し削除対象外"
+		}
+		plan = append(plan, entry)
+	}
+	return plan
+}
