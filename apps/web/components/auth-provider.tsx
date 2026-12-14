@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Profile } from "@/lib/types";
 import { apiFetch } from "@/lib/api";
+import { detectBrowserLocale } from "@/lib/i18n";
 import { clearAppBadge } from "@/lib/app-badge";
 import { clearCompetitions } from "@/lib/competition-list";
 import { clearDomesticMajors } from "@/lib/domestic-majors";
@@ -154,6 +155,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     profileInFlight.current = false;
     setProfileLoading(false);
   }, []);
+  // 通知の文面は生成側（API）が profiles.locale で決める。表示言語はブラウザ言語の
+  // 自動判定だけなので、ログイン後に判定結果を profiles.locale へ同期し、英語表示の人に
+  // 日本語の通知が届かないようにする。手動セレクタは追加しない。失敗しても画面は止めず、
+  // 同じ組み合わせでは繰り返し送らない（次回ログイン時に再試行される）。
+  const localeSyncAttempted = useRef<string | null>(null);
+  const [localeSyncNonce, setLocaleSyncNonce] = useState(0);
+  useEffect(() => {
+    const token = session?.access_token;
+    if (!token || !profile) return;
+    if (profile.locale !== "ja" && profile.locale !== "en") return;
+    const desired = detectBrowserLocale();
+    if (profile.locale === desired) return;
+    const attemptKey = `${profile.id}:${desired}`;
+    if (localeSyncAttempted.current === attemptKey) return;
+    localeSyncAttempted.current = attemptKey;
+    const profileId = profile.id;
+    void apiFetch<Profile>("/v1/me/locale", {
+      method: "PATCH",
+      token,
+      body: JSON.stringify({ locale: desired }),
+    }).then((updated) => {
+      if (profileRef.current?.id !== profileId) return;
+      writeProfileCache(updated);
+      applyProfile(updated);
+    }).catch(() => { /* 同期できなくても表示はブラウザ判定のまま。通知は次回同期後に追随する。 */ });
+  }, [profile, session, localeSyncNonce]);
+
+  // ブラウザ言語が変わったら、表示言語の追随に合わせて保存側も追随させる。
+  useEffect(() => {
+    const onLanguageChange = () => {
+      localeSyncAttempted.current = null;
+      setLocaleSyncNonce((n) => n + 1);
+    };
+    window.addEventListener("languagechange", onLanguageChange);
+    return () => window.removeEventListener("languagechange", onLanguageChange);
+  }, []);
+
   // 一時的な失敗で取り直しを使い切ったあと、プロフィールが無いまま止まっているときだけ取り直す。
   // 認証エラーなどは認証イベント(トークンの更新・再ログイン)で取り直すので、ここでは繰り返さない。
   const ensureProfile = useCallback(() => {

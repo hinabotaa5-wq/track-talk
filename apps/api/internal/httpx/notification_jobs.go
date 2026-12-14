@@ -105,6 +105,7 @@ func (s *Server) writeNotificationJob(ctx context.Context, q *db.Queries, job db
 			return err
 		}
 		msg := coachRejectionMessage()
+		msg.Title, msg.Body = localizeNotificationText(ctx, q, job.RecipientID, msg.Title, msg.Body)
 		return q.InsertRejectionNotification(ctx, db.InsertRejectionNotificationParams{
 			ID: job.ID, RecipientID: job.RecipientID, Title: &msg.Title, Body: &msg.Body, Url: &msg.URL,
 		})

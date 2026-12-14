@@ -2,12 +2,17 @@ package httpx
 
 import (
 	"context"
+	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 )
 
-// 表示言語（本体 #521）。利用者の設定として profiles.locale に持つ（ja / en）。
+// 表示言語（本体 #521）。画面の表示言語はブラウザ言語の自動判定（navigator.language）だけで決まり、
+// Web はログイン後にその判定結果を profiles.locale へ同期する。通知は生成側（API）で
+// 受信者の profiles.locale を見て文面を決めるので、この同期が生成側と表示側の整合を保つ。
 // 未訳の箇所は日本語にフォールバックする。送るときに落ちないよう、読めない相手は ja とみなす。
 
 // normalizeLocale は、言語設定を ja / en に正規化する。en 以外はすべて ja。
@@ -104,6 +109,34 @@ var pushTitleEN = map[string]string{
 	"参加申請がありました":             "New practice application",
 	"参加が承認されました":             "Participation approved",
 	"TrackTalk を開いて確認してください": "Open TrackTalk to check",
+	"あなたのコメントに返信がありました":        "Someone replied to your comment",
+	"コメントがありました":              "New comment",
+	"コーチの不在日の延長について、ご確認ください":   "Please review the coach's absence extension",
+	"スタンダードの代金の一部を返金しました":      "Partial refund for your Standard request",
+	"プレミアムの回答が届きました":          "Your Premium response arrived",
+	"不在日の延長に合意し、契約の終了日を変更しました": "Absence extension agreed; contract end date changed",
+	"保護者からメッセージが届きました":        "Message from a guardian",
+	"保護者がメッセージを送りました":         "Your guardian sent a message",
+	"健康情報の審査待ちがあります":          "Health information awaiting review",
+	"内容確認が終わりました":             "Content review finished",
+	"復帰の経過が更新されました":           "Recovery update posted",
+	"招待コードが使われました":            "Invite code used",
+	"新しい募集":                   "New recruitment post",
+	"新しい添削項目・見本動画に切り替わりました":   "Your new review items and sample videos are now active",
+	"新しい練習相手の募集":              "New practice partner recruitment",
+	"添削項目・見本動画の申請が承認されました":    "Review items and sample videos approved",
+	"無料相談でコーチから聞き直しがあります":     "Coach asked a question about your consultation",
+	"無料相談の提案が、保護者に受け入れられました":  "Guardian accepted the consultation proposal",
+	"無料相談の提案が受け入れられました":       "Consultation proposal accepted",
+	"解散しました。評価しあってください":       "Session ended — please rate each other",
+	"追加相談の代金の一部を返金しました":       "Partial refund for your consultation",
+	"追加質問の代金の一部を返金しました":       "Partial refund for your additional question",
+	"選手が添削依頼をキャンセルしました":       "Athlete canceled the review request",
+	"選手からの感想が届きました":           "New feedback from an athlete",
+	"紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました": "Referral reward: two ¥1,000 coupons (¥2,000 total)",
+	"紹介特典：期限切れのクーポンを出し直しました":  "Referral reward: expired coupon reissued",
+	"紹介特典：期限切れの無料チケットを出し直しました": "Referral reward: expired free ticket reissued",
+	"スタンダードが3回連続で期限切れになりました":  "Standard requests expired three times in a row",
 }
 
 // pushBodyEN は、プッシュ・ベルの本文の日英対応。本文は固定文のものだけ置き換える。
@@ -131,19 +164,166 @@ var pushBodyEN = map[string]string{
 	"運営が確認しています。終わるまで送れません":                           "Under review by staff. You can't send until it's done",
 	// 共通
 	"通知の設定ができました": "Notifications are set up",
+	"これからの申込みは新しい添削項目で受け付けます":            "New requests will use your new review items",
+	"コーチからの回答を見てみましょう":                    "See the coach's response",
+	"保護者がお支払いを済ませると始まります":                 "It starts once your guardian completes payment",
+	"対応中の依頼がすべて終わると、新しい添削項目・見本動画に切り替わります": "Your new review items and sample videos take effect once all your current requests are finished",
+	"新しい継続プランを始めるには、もう一度保護者の同意が必要です":      "Guardian consent is required again to start a new ongoing plan",
+	"確認質問へのコーチの補足を見てみましょう":                "See the coach's follow-up to your question",
+	"答えると、コーチが提案を考えます":                    "Answer so the coach can prepare a proposal",
+	"返却期限を過ぎたため依頼を終了し、新規受付をオフにしました":       "The request ended because the response deadline passed, and accepting new requests was turned off",
+	"選手の確認質問に、補足を1回返してください":               "Please send one follow-up to the athlete's question",
+	"72時間のうちに保護者の同意がありませんでした":             "Guardian consent was not completed within 72 hours",
+	"72時間のうちに保護者の同意とお支払いがありませんでした":        "Guardian consent and payment were not completed within 72 hours",
+	"72時間のうちにお支払いがありませんでした":               "Payment was not completed within 72 hours",
+	"お支払いを済ませると始まります":                     "It starts once payment is complete",
+	"新しい感想が届いています。":                       "You have new feedback.",
+	"お支払いの一部を返金しました。":                     "We refunded part of your payment.",
+	"TrackTalk を開いて確認してください":               "Open TrackTalk to check",
+	"¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで": "Two ¥1,000 coupons (¥2,000 total): usable on requests of ¥3,000 or more / valid for 6 months from issue / only the recipient can use them / no cash refund / one per request",
+	"運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません": "We reissued the portion used on a Standard request that ended due to operator or coach circumstances. New reward ticket: valid for 6 months from issue / only the recipient can use it / no refund",
 }
 
 // localizePushMessage は、プッシュ・ベルの文面を受け手の言語に合わせる。
-// en でも表にない文面（名前・金額・日時入りの本文など）は日本語のまま返す。
+// 固定文は表で、名前・金額・日時が入る文は下のパターンで置き換える（差し込まれた値自体は変えない）。
+// 運営の自由文（お知らせの本文、却下理由など）は訳さず、定型部分だけを英語にする。
 func localizePushMessage(locale string, msg push.Message) push.Message {
 	if normalizeLocale(locale) != "en" {
 		return msg
 	}
 	if title, ok := pushTitleEN[msg.Title]; ok {
 		msg.Title = title
+	} else {
+		msg.Title = localizeNotificationTitlePattern(msg.Title)
 	}
 	if body, ok := pushBodyEN[msg.Body]; ok {
 		msg.Body = body
+	} else {
+		msg.Body = localizeNotificationBodyPattern(msg.Body)
 	}
 	return msg
+}
+
+// localizeNotificationText は、ベルへ直接書き込む経路（notify を通らないもの）用に、
+// 受信者の表示言語で表題・本文を決める。読めなければ日本語のまま返す。
+func localizeNotificationText(ctx context.Context, q *db.Queries, recipient uuid.UUID, title, body string) (string, string) {
+	locale := "ja"
+	if p, err := q.GetProfileByID(ctx, recipient); err == nil {
+		locale = p.Locale
+	}
+	msg := localizePushMessage(locale, push.Message{Title: title, Body: body})
+	return msg.Title, msg.Body
+}
+
+var (
+	reviewDueTitlePattern    = regexp.MustCompile(`^スタンダードの返却期限まであと(\d+)時間$`)
+	ticketExpiryTitlePattern = regexp.MustCompile(`^チケットの有効期限まであと(\d+)日以内です$`)
+	couponExpiryTitlePattern = regexp.MustCompile(`^紹介特典クーポンの有効期限まであと(\d+)日以内です$`)
+)
+
+func localizeNotificationTitlePattern(title string) string {
+	if m := reviewDueTitlePattern.FindStringSubmatch(title); m != nil {
+		unit := "hours"
+		if m[1] == "1" {
+			unit = "hour"
+		}
+		return "Standard response due in " + m[1] + " " + unit
+	}
+	if m := ticketExpiryTitlePattern.FindStringSubmatch(title); m != nil {
+		return "Your ticket expires within " + m[1] + " days"
+	}
+	if m := couponExpiryTitlePattern.FindStringSubmatch(title); m != nil {
+		return "Your referral coupon expires within " + m[1] + " days"
+	}
+	// 運営向けの期限・閾値の見出しは、定型の接頭辞だけを英語にする（種別・州・日付はそのまま）。
+	if rest, ok := strings.CutPrefix(title, "税務期限 "); ok {
+		return "Tax deadline " + rest
+	}
+	if rest, ok := strings.CutPrefix(title, "nexus閾値 "); ok {
+		return "Nexus threshold " + rest
+	}
+	return title
+}
+
+var (
+	planAcceptedBodyPattern   = regexp.MustCompile(`^コーチが「(.+)」の申し込みを承諾しました$`)
+	guardianConsentPattern    = regexp.MustCompile(`^保護者が「(.+)」に同意しました$`)
+	guardianDeclinedPattern   = regexp.MustCompile(`^保護者が「(.+)」に同意しませんでした$`)
+	paymentStartedPattern     = regexp.MustCompile(`^お支払いが済み、「(.+)」の期間が始まりました$`)
+	planEndedBodyPattern      = regexp.MustCompile(`^「(.+)」の期間が終わりました。対象の文章とメニューは履歴から見返せます。選手は動画の保持期限と操作を注文画面で確認できます。$`)
+	planChatBodyPattern       = regexp.MustCompile(`^「(.+)」のやりとり欄を開いてください$`)
+	planStartedBodyPattern    = regexp.MustCompile(`^「(.+)」が始まりました$`)
+	deadlineBodyPattern       = regexp.MustCompile(`^返却期限は(\d+)月(\d+)日 (\d+:\d{2})です$`)
+	returnByBodyPattern       = regexp.MustCompile(`^(\d+)月(\d+)日 (\d+:\d{2})までに添削を返却してください。$`)
+	partialRefundBodyPattern  = regexp.MustCompile(`^お支払いのうち (.+) を返金しました。$`)
+	priceRejectedBodyPattern  = regexp.MustCompile(`^理由：(.+)。新しい価格で申請し直すことができます$`)
+	healthQueueBodyPattern    = regexp.MustCompile(`^審査キューを開いて確認してください（(.+)）$`)
+	couponExpiryBodyPattern   = regexp.MustCompile(`^(.+)クーポン（残高(.+)）の有効期限が近づいています。期限を過ぎると使えなくなります。$`)
+	couponReissueBodyPattern  = regexp.MustCompile(`^運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい(¥[\d,]+)クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで$`)
+	disputeDeadlinePattern    = regexp.MustCompile(`^証拠の提出期限は (\d+)年(\d+)月(\d+)日 (\d+:\d{2})（日本時間）です。Stripe のダッシュボードで、期限までに対応してください。`)
+)
+
+func localizeNotificationBodyPattern(body string) string {
+	switch {
+	case planAcceptedBodyPattern.MatchString(body):
+		return planAcceptedBodyPattern.ReplaceAllString(body, `The coach accepted your application for "$1"`)
+	case guardianConsentPattern.MatchString(body):
+		return guardianConsentPattern.ReplaceAllString(body, `Your guardian consented to "$1"`)
+	case guardianDeclinedPattern.MatchString(body):
+		return guardianDeclinedPattern.ReplaceAllString(body, `Your guardian did not consent to "$1"`)
+	case paymentStartedPattern.MatchString(body):
+		return paymentStartedPattern.ReplaceAllString(body, `Payment is complete and your "$1" period has started`)
+	case planEndedBodyPattern.MatchString(body):
+		return planEndedBodyPattern.ReplaceAllString(body, `Your "$1" period has ended. You can view eligible text and training menus in your history. Athletes can check video retention deadlines and options on the order screen.`)
+	case planChatBodyPattern.MatchString(body):
+		return planChatBodyPattern.ReplaceAllString(body, `Open the chat for "$1"`)
+	case planStartedBodyPattern.MatchString(body):
+		return planStartedBodyPattern.ReplaceAllString(body, `"$1" has started`)
+	case deadlineBodyPattern.MatchString(body):
+		return deadlineBodyPattern.ReplaceAllString(body, `Response deadline: $1/$2 $3 (JST)`)
+	case returnByBodyPattern.MatchString(body):
+		return returnByBodyPattern.ReplaceAllString(body, `Please return the review by $1/$2 $3 (JST).`)
+	case partialRefundBodyPattern.MatchString(body):
+		return partialRefundBodyPattern.ReplaceAllString(body, `We refunded $1 of your payment.`)
+	case priceRejectedBodyPattern.MatchString(body):
+		// 却下理由は運営の自由文なのでそのまま残し、定型部分だけを英語にする。
+		return priceRejectedBodyPattern.ReplaceAllString(body, `Reason: $1. You can submit a new price request`)
+	case healthQueueBodyPattern.MatchString(body):
+		return healthQueueBodyPattern.ReplaceAllString(body, `Open the review queue to check ($1)`)
+	case couponExpiryBodyPattern.MatchString(body):
+		return couponExpiryBodyPattern.ReplaceAllString(body, `Your $1 coupon (balance $2) is expiring soon. It can't be used after the deadline.`)
+	case couponReissueBodyPattern.MatchString(body):
+		return couponReissueBodyPattern.ReplaceAllString(body, `We reissued the portion used on a Standard request that ended due to operator or coach circumstances. New $1 coupon: usable on requests of ¥3,000 or more / valid for 6 months from issue / only the recipient can use it / no cash refund / one per request`)
+	case strings.HasPrefix(body, "証拠の提出期限を取得できませんでした。"):
+		rest := strings.TrimPrefix(body, "証拠の提出期限を取得できませんでした。Stripe のダッシュボードで期限を確かめて対応してください。")
+		return "Could not retrieve the evidence deadline. Check the deadline in the Stripe dashboard and respond in time." + localizeDisputeHoldSuffix(rest)
+	case disputeDeadlinePattern.MatchString(body):
+		loc := disputeDeadlinePattern.FindStringIndex(body)
+		head := disputeDeadlinePattern.ReplaceAllString(body[:loc[1]], `Evidence deadline: $1-$2-$3 $4 (JST). Respond in the Stripe dashboard by the deadline.`)
+		return head + localizeDisputeHoldSuffix(body[loc[1]:])
+	case strings.HasPrefix(body, "コード："):
+		// 招待コード使用の運営向け本文。行の見出しだけを英語にする（値はそのまま）。
+		r := strings.NewReplacer(
+			"コード：", "Code: ",
+			"宛先：", "Intended for: ",
+			"使用者：ユーザーID ", "Used by: user ID ",
+			"日時：", "At: ",
+			"（なし）", "(none)",
+			"（記録なし）", "(not recorded)",
+		)
+		return r.Replace(body)
+	case strings.HasPrefix(body, "コーチID "):
+		return "Coach ID " + strings.TrimPrefix(body, "コーチID ")
+	}
+	return body
+}
+
+// localizeDisputeHoldSuffix は、異議申立ての保全ホールド結果の定型文を英語にする。
+func localizeDisputeHoldSuffix(s string) string {
+	r := strings.NewReplacer(
+		"保全ホールドを自動で立てました（動画添削 ", "Retention hold placed automatically (video review: ",
+		"保全ホールドを自動で立てました（サポートプラン ", "Retention hold placed automatically (support plan: ",
+		"件）", ")",
+	)
+	return r.Replace(s)
 }

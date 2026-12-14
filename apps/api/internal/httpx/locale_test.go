@@ -109,3 +109,44 @@ func TestPostPushMessageHasNoBody(t *testing.T) {
 		t.Fatalf("en body: %q", en.Body)
 	}
 }
+
+// 表に無かった固定文・動的本文も英語になる（名前・金額・日時は差し込まれた値のまま）。
+func TestLocalizeNotificationEnglishCoverage(t *testing.T) {
+	for ja, en := range map[string]string{
+		"コメントがありました":            "New comment",
+		"プレミアムの回答が届きました":        "Your Premium response arrived",
+		"選手が添削依頼をキャンセルしました":     "Athlete canceled the review request",
+		"スタンダードの返却期限まであと24時間":    "Standard response due in 24 hours",
+		"スタンダードの返却期限まであと1時間":     "Standard response due in 1 hour",
+		"チケットの有効期限まであと7日以内です":    "Your ticket expires within 7 days",
+		"紹介特典クーポンの有効期限まであと30日以内です": "Your referral coupon expires within 30 days",
+	} {
+		if got := localizePushMessage("en", push.Message{Title: ja}); got.Title != en {
+			t.Fatalf("title %q = %q, want %q", ja, got.Title, en)
+		}
+	}
+	for ja, en := range map[string]string{
+		"コーチが「大会プラン」の申し込みを承諾しました":   `The coach accepted your application for "大会プラン"`,
+		"保護者が「大会プラン」に同意しませんでした":      `Your guardian did not consent to "大会プラン"`,
+		"「大会プラン」のやりとり欄を開いてください":      `Open the chat for "大会プラン"`,
+		"返却期限は11月3日 7:30です":           "Response deadline: 11/3 7:30 (JST)",
+		"11月3日 7:30までに添削を返却してください。":   "Please return the review by 11/3 7:30 (JST).",
+		"お支払いのうち ¥1,000 を返金しました。":     "We refunded ¥1,000 of your payment.",
+		"¥1,000クーポン（残高¥1,000）の有効期限が近づいています。期限を過ぎると使えなくなります。": "Your ¥1,000 coupon (balance ¥1,000) is expiring soon. It can't be used after the deadline.",
+		"72時間のうちにお支払いがありませんでした":      "Payment was not completed within 72 hours",
+	} {
+		if got := localizePushMessage("en", push.Message{Body: ja}); got.Body != en {
+			t.Fatalf("body %q = %q, want %q", ja, got.Body, en)
+		}
+	}
+	// 却下理由（運営の自由文）はそのまま残し、定型部分だけ英語にする。
+	got := localizePushMessage("en", push.Message{Body: "理由：価格の根拠が分かりません。新しい価格で申請し直すことができます"})
+	if got.Body != "Reason: 価格の根拠が分かりません. You can submit a new price request" {
+		t.Fatalf("rejected body = %q", got.Body)
+	}
+	// ja では動的本文も変えない。
+	ja := push.Message{Title: "スタンダードの返却期限まであと24時間", Body: "返却期限は11月3日 7:30です"}
+	if got := localizePushMessage("ja", ja); got != ja {
+		t.Fatalf("ja changed: %+v", got)
+	}
+}

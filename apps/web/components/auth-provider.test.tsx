@@ -67,3 +67,34 @@ it("プロフィールが遅くてもセッションを先に使え、ログア�
     expect(container.textContent).toBe("false:false:null:none");
   } finally { await act(async () => root.unmount()); }
 });
+
+it("表示言語（ブラウザ判定）と profiles.locale が違うときだけ同期する", async () => {
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
+  Object.defineProperty(window.navigator, "language", { value: "en-US", configurable: true });
+  Object.defineProperty(window.navigator, "languages", { value: ["en-US"], configurable: true });
+  state.fetch.mockImplementation(async (path: string) => (
+    path === "/v1/me/locale"
+      ? { id: "user-1", event: "100m", locale: "en" }
+      : { id: "user-1", event: "100m", locale: "ja" }
+  ));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  function Page() {
+    const { profile } = useAuth();
+    return <span>{profile?.locale ?? "none"}</span>;
+  }
+  try {
+    await act(async () => root.render(<AuthProvider><Page /></AuthProvider>));
+    await act(async () => state.callback?.("INITIAL_SESSION", { user: { id: "fixture" }, access_token: "token-1" }));
+    expect(state.fetch).toHaveBeenCalledWith("/v1/me/locale", {
+      method: "PATCH",
+      token: "token-1",
+      body: JSON.stringify({ locale: "en" }),
+    });
+    expect(container.textContent).toBe("en");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
