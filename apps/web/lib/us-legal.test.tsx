@@ -103,3 +103,16 @@ it("同意ログに規約版・言語が記録される", () => {
   );
   expect(usConsentLogRecord("privacy", "en").language).toBe("en");
 });
+
+it("米国向け文面は販売停止5州（WA・CT・NV・AK・CO）を明記し、PA・WV を停止州として書かない", () => {
+  const terms = JSON.stringify(usTermsSections);
+  const privacy = JSON.stringify(usPrivacySections);
+  for (const name of ["Washington", "Connecticut", "Nevada", "Alaska", "Colorado"]) {
+    expect(terms).toContain(name);
+  }
+  expect(terms).toContain("other 45 states and Washington, DC");
+  expect(privacy).toContain("currently suspended");
+  for (const text of [terms, privacy, JSON.stringify(consumerHealthDataSections)]) {
+    expect(text).not.toMatch(/Pennsylvania|West Virginia/);
+  }
+});

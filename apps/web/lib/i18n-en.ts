@@ -197,7 +197,7 @@ export const en: Readonly<Record<string, string>> = {
   "どうやって申し込みますか？": "How do I request a review?",
   "受付中のコーチを選び、動画と質問内容を送ってください。コーチが見て回答し、48時間以内に返却します。受付を停止しているコーチには申し込めません。": "Choose a coach who is accepting requests, then send your video and questions. The coach reviews them and replies within 48 hours. Coaches who have paused requests cannot be booked.",
   "料金はいくらですか？": "How much does it cost?",
-  "料金はコーチごとに異なります。各コーチのページと申込み画面に税込価格を表示します。現在、申込みは日本に居住する方を対象とし、お支払いは日本で発行されたクレジットカードのみです。米国向け申込みの受付開始後は、米国（50州・ワシントンDC）に居住する方も対象とします。米国に居住する方が使うカードの発行国に制限はありません。": "Prices are set by each coach and shown tax-included on the coach page and the request screen. Requests are currently open to residents of Japan, and payment is by credit card issued in Japan only. Once requests from the United States open, residents of the United States (the 50 states and Washington, DC) will also be eligible. US residents can pay by credit card regardless of its country of issue.",
+  "料金はコーチごとに異なります。各コーチのページと申込み画面に税込価格を表示します。現在、申込みは日本に居住する方を対象とし、お支払いは日本で発行されたクレジットカードのみです。米国向け申込みの受付開始後は、米国（WA・CT・NV・AK・COの5州を除く45州とワシントンDC）に居住する方も対象とします。この5州に居住する方の申込みは現在受け付けていません。米国に居住する方が使うカードの発行国に制限はありません。": "Prices are set by each coach and shown tax-included on the coach page and the request screen. Requests are currently open to residents of Japan, and payment is by credit card issued in Japan only. Once requests from the United States open, residents of the United States (the 45 states other than Washington, Connecticut, Nevada, Alaska and Colorado, and Washington, DC) will also be eligible. Requests from residents of those five states are not currently accepted. US residents can pay by credit card regardless of its country of issue.",
   "回答はいつ返ってきますか？": "When will I get my review?",
   "スタンダードは動画1本への回答で、良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。": "Standard covers one video. Within 48 hours you receive what is working, what to fix, recommended drills, and what the coach would do starting tomorrow.",
   "プレミアムとは何ですか？": "What is Premium?",
@@ -647,7 +647,7 @@ export const en: Readonly<Record<string, string>> = {
   "特定商取引法に基づく表記": "Specified Commercial Transactions Act notice",
   // 申込み対象とカード発行国条件（本体 #1574、US配線 A03で居住国基準へ）。
   "申込みは、日本に居住する方を対象とします。": "Applications are open to residents of Japan.",
-  "申込みは、米国（50州・ワシントンDC）に居住する方を対象とします。": "Applications are open to residents of the United States (the 50 states and Washington, DC).",
+  "申込みは、米国（WA・CT・NV・AK・COの5州を除く45州とワシントンDC）に居住する方を対象とします。": "Applications are open to residents of the United States (the 45 states other than Washington, Connecticut, Nevada, Alaska and Colorado, and Washington, DC).",
   "米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。": "US residents can pay by credit card regardless of its country of issue.",
   "米国向け利用規約": "US Terms of Service",
   "米国向けプライバシーポリシー": "US Privacy Policy",
