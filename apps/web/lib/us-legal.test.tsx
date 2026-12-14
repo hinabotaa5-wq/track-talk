@@ -128,3 +128,16 @@ it("米国向け文面は販売停止5州（WA・CT・NV・AK・CO）を明記�
     expect(text).not.toMatch(/Pennsylvania|West Virginia/);
   }
 });
+
+it("条番号に9Aがなく、文章保持の段落は保持の条（第10条）にあり、販売停止州への案内に保持理由が付く（#1841）", () => {
+  expect(termsText).not.toContain("9A.");
+  expect(termsText).toContain("10. Video retention and downloads");
+  expect(termsText).toContain("13. Changes and contact");
+  const eligibility = usTermsSections.find((sec) => sec.title.startsWith("3."))!;
+  expect(eligibility.body.join("\n")).not.toContain("We keep review questions");
+  const retentionSec = usTermsSections.find((sec) => sec.title.startsWith("10."))!;
+  expect(retentionSec.body.join("\n")).toContain("We keep review questions");
+  expect(termsText).toContain("5. Delivery, video storage, and the 48-hour period");
+  expect(termsText).toContain("How your videos are stored and delivered:");
+  expect(termsText).toContain("kept available for disclosure under applicable law");
+});
