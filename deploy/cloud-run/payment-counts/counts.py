@@ -114,7 +114,7 @@ REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), (
                            ("order_record_events", "kind"), ("order_record_events", "unit_index"),
                            ("order_record_units", "order_id"), ("order_record_units", "unit_index"),
                            ("order_record_units", "status")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
-EXPECTED_MIGRATION = 253
+EXPECTED_MIGRATION = 254
 
 # row_security=off makes RLS raise an error instead of silently hiding rows from the count.
 BEGIN = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL row_security = off;\n"
