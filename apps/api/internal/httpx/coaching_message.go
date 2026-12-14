@@ -245,6 +245,21 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 		MapDBError(w, err)
 		return
 	}
+	// A14: 審査中のメッセージは状態だけを示す（本文はマスキング後だけが保存されている）。
+	quarantined := map[string]bool{}
+	if len(msgs) > 0 {
+		ids := make([]string, 0, len(msgs))
+		for _, m := range msgs {
+			ids = append(ids, m.ID.String())
+		}
+		if rows, err := s.q.ListQuarantinedHealthSourceIDs(r.Context(), db.ListQuarantinedHealthSourceIDsParams{
+			SourceKind: "coaching_message", SourceIds: ids,
+		}); err == nil {
+			for _, id := range rows {
+				quarantined[id] = true
+			}
+		}
+	}
 	out := make([]map[string]any, 0, len(msgs))
 	visibleMessages := make([]db.CoachingMessage, 0, len(msgs))
 	for _, m := range msgs {
@@ -255,7 +270,11 @@ func (s *Server) writeCoachingMessages(w http.ResponseWriter, r *http.Request, c
 			m.VideoPublicID = nil
 		}
 		visibleMessages = append(visibleMessages, m)
-		out = append(out, withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), historyOnly || blocked[m.ID.String()]))
+		item := withoutPurgedVideo(s.coachingMessageJSON(m, viewer, viewerRole), historyOnly || blocked[m.ID.String()])
+		if quarantined[m.ID.String()] {
+			item["health_review"] = map[string]any{"status": "quarantined"}
+		}
+		out = append(out, item)
 	}
 	s.withCoachingMessageTranslations(r.Context(), ct, visibleMessages, out)
 	canExport, err := s.coachingTextExportAllowed(r.Context(), ct, viewerRole)
@@ -357,6 +376,8 @@ func (s *Server) sendCoachingMessage(w http.ResponseWriter, r *http.Request, ct 
 		Error(w, http.StatusUnprocessableEntity, "contact_blocked", "連絡先（URL・メールアドレス・SNS の ID・電話番号など）は送れません。TrackTalk の外でのやりとりは規約で禁止されています")
 		return
 	}
+	// A14: 本文は健康情報フィルタを通し、検知時はマスキング後だけを保存する。
+	healthOutcome := scanHealthTextField("body", &req.Body)
 	var videoID *string
 	if req.VideoPublicID != "" {
 		if !s.coachingVideoFree(w, r, req.VideoPublicID, "video_public_id") {
@@ -445,6 +466,11 @@ func (s *Server) sendCoachingMessage(w http.ResponseWriter, r *http.Request, ct 
 		if err != nil {
 			return err
 		}
+		if healthOutcome.detected() && sender != nil {
+			if _, err := quarantineHealthText(r.Context(), q, "coaching_message", m.ID.String(), ct.ID.String(), *sender, healthOutcome, time.Now()); err != nil {
+				return err
+			}
+		}
 		// 選手発チャットは契約申込時の同意の範囲内。最終提供だけ進める（本体 #1557。
 		// 国内コーチでは記録が無いので何もしない）。
 		if role == "requester" {
@@ -474,11 +500,19 @@ func (s *Server) sendCoachingMessage(w http.ResponseWriter, r *http.Request, ct 
 	tag := "contract-msg-" + ct.ID.String()
 	toRequester := push.Message{Title: "コーチからメッセージが届きました", Body: body, URL: "/coaching/personal/" + ct.ID.String(), Tag: tag}
 	toCoach := push.Message{Title: "パーソナル指導に新しいメッセージ", Body: body, URL: "/coaching/personal/" + ct.ID.String(), Tag: tag}
+	if healthOutcome.detected() {
+		// 審査中は相手へ通知せず、運営へ内容なしで知らせる。
+		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
+	}
 	switch role {
 	case "requester":
-		s.notify(r.Context(), ct.CoachID, notifyCoaching, toCoach, 24*time.Hour)
+		if !healthOutcome.detected() {
+			s.notify(r.Context(), ct.CoachID, notifyCoaching, toCoach, 24*time.Hour)
+		}
 	case "coach":
-		s.notify(r.Context(), ct.RequesterID, notifyCoaching, toRequester, 24*time.Hour)
+		if !healthOutcome.detected() {
+			s.notify(r.Context(), ct.RequesterID, notifyCoaching, toRequester, 24*time.Hour)
+		}
 	case "guardian":
 		toRequester.Title = "保護者がメッセージを送りました"
 		toCoach.Title = "保護者からメッセージが届きました"
@@ -490,8 +524,14 @@ func (s *Server) sendCoachingMessage(w http.ResponseWriter, r *http.Request, ct 
 		viewer = *sender
 	}
 	// 送った文とメニューを訳す（海外コーチのときだけ。失敗しても送信は成功のまま）。
-	s.translateCoachingMessageAfterWrite(r.Context(), ct, m)
+	// 審査中は翻訳へ渡さない。
+	if !healthOutcome.detected() {
+		s.translateCoachingMessageAfterWrite(r.Context(), ct, m)
+	}
 	out := s.coachingMessageJSON(m, viewer, role)
+	if healthOutcome.detected() {
+		out["health_review"] = map[string]any{"status": "quarantined", "level": string(healthOutcome.Level)}
+	}
 	s.withCoachingMessageTranslations(r.Context(), ct, []db.CoachingMessage{m}, []map[string]any{out})
 	JSON(w, http.StatusCreated, map[string]any{"message": out})
 }
