@@ -32,9 +32,11 @@
   ため、売主課税州では税率取得自体を行わない。
 - 非課税（一次情報）：CA・DC・FL・IL・NJ・NY。
 - sales tax なし：DE・MT・NH・OR（DE GRT・OR CAT は別体系）。
-- 販売停止（未確定4州）：WA（DAS該当性）・WV（例外該当性）・CT
-  （miscellaneous personal services）・PA（editing services定義）・AK
-  （地方税）・CO（home rule）。購入不可・明示エラーとし、税額0で通さない。
+- 販売停止（未確定4州）：WA（DAS該当性）・CT（miscellaneous personal
+  services）・AK（地方税）・CO（home rule）。購入不可・明示エラーとし、
+  税額0で通さない。WV（例外該当性）・PA（editing services定義）は
+  2026-12-14 運営者決定で閾値未満販売可（PR #1771）。NV は健康データ法・
+  DPA 理由で別途停止（PR #1766）で、米国の販売停止は計5州（WA・CT・NV・AK・CO）。
   判定表の分類が更新されても販売停止一覧から外すまで停止を維持する。
 - 未確定（二次情報で非課税見込みの各州）：見込みは確定ではないため
   見積り・購入とも fail-closed で止める。

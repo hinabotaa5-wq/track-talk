@@ -7,8 +7,8 @@
   （WA/NV向け、別リンク）、コーチ契約追加条項 `/legal/coach-addendum`。
 - 本文・版・販促郵便住所・同意ログ記録の生成は `apps/web/lib/us-legal.ts`
   に集約し、表示は `apps/web/components/us-legal-page.tsx` が担う。
-- 版: `us-terms-2026-12-13` / `us-privacy-2026-12-13` /
-  `chdpp-2026-12-13` / `coach-addendum-2026-12-13`。同意ログには
+- 版（2026-12-14 現行。正は `usLegalVersions`）: `us-terms-2026-12-14` /
+  `us-privacy-2026-12-14` / `chdpp-2026-12-13b` / `coach-addendum-2026-12-13`。同意ログには
   CM-04 の汎用形式（kind・version・language・judgmentResult）で記録する。
 - 販促メールの物理的郵便住所は日本の事業住所を表示し、米国の私書箱は
   使わない。フッター生成は `promotionalEmailFooter`（配線は US-06）。
