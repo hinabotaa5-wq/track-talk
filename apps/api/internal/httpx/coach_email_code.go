@@ -25,11 +25,12 @@ import (
 // 承認済みのコーチ（管理者を除く）は、ログインのたびに登録メールへ送る6桁のコードを入れるまで、ログインが要る API を使えない。
 // 数値はクエリ（queries/coach_email_code.sql）の interval と揃える。
 const (
-	coachEmailCodeTTLSeconds    = 600 // 発行から10分
-	coachEmailResendAfter       = 60  // 再送は60秒あける
-	coachEmailCodesPerHour      = 5   // 1時間に5回まで
-	coachEmailCodeMaxAttempts   = 5   // 照合の失敗は5回まで
-	coachEmailUnavailableReason = "いまは確認できません。しばらくしてからもう一度試してください"
+	coachEmailCodeTTLSeconds      = 600 // 発行から10分
+	coachEmailResendAfter         = 60  // 再送は60秒あける
+	coachEmailCodesPerHour        = 5   // 成功した発行は1時間に5回まで（送信失敗は数えない）
+	coachEmailCodeAttemptsPerHour = 20  // 送信失敗込みの試行は1時間に20回まで
+	coachEmailCodeMaxAttempts     = 5   // 照合の失敗は5回まで
+	coachEmailUnavailableReason   = "いまは確認できません。しばらくしてからもう一度試してください"
 )
 
 var coachEmailCodePattern = regexp.MustCompile(`^[0-9]{6}$`)
@@ -186,8 +187,8 @@ func (s *Server) issueCoachEmailCode(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.mail.Send(r.Context(), coachEmailCodeMail(identity.Email, code, locale), "coach-email-code-"+id.String()); err != nil {
 		// 届いていないコードが使えるまま残らないよう、無効にする。
-		if err := s.q.SupersedeCoachEmailCode(context.WithoutCancel(r.Context()), id); err != nil {
-			slog.Error("coach email code: supersede after send failure", "err", err, "user_id", user.String())
+		if err := s.q.MarkCoachEmailCodeSendFailed(context.WithoutCancel(r.Context()), id); err != nil {
+			slog.Error("coach email code: mark send failure", "err", err, "user_id", user.String())
 		}
 		slog.Error("coach email code", "user_id", user.String(), "result", "send_failed", "err", err)
 		Error(w, http.StatusServiceUnavailable, "unavailable", coachEmailUnavailableReason)
@@ -217,7 +218,7 @@ func (s *Server) storeCoachEmailCode(ctx context.Context, id, user uuid.UUID, se
 	switch {
 	case sent.TooSoon:
 		return "too_soon", nil
-	case sent.LastHour >= coachEmailCodesPerHour:
+	case sent.LastHour >= coachEmailCodesPerHour, sent.AttemptsLastHour >= coachEmailCodeAttemptsPerHour:
 		return "limit", nil
 	}
 	if err := q.SupersedeOpenCoachEmailCodes(ctx, db.SupersedeOpenCoachEmailCodesParams{UserID: user, SessionID: session}); err != nil {
