@@ -4,6 +4,10 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "{v0}（赤{v1}・黄{v2}）": "{v0} (red {v1}, yellow {v2})",
+  "審査項目が見つかりません": "Review item not found.",
+  "審査済みです": "This item has already been reviewed.",
+  "審査判断を選んでください": "Choose a review decision.",
   // A14 健康情報審査（運営画面）。
   "健康情報の審査": "Health information review",
   "審査待ちはありません。": "No items are awaiting review.",

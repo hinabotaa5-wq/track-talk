@@ -3,6 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { L } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 
 // A14 (CM-08): 健康情報審査キュー。表示するのはマスキング後テキストだけ。
@@ -52,7 +53,7 @@ export function HealthReviewList({
   onPurge?: (item: HealthReviewItem) => void;
 }) {
   if (items.length === 0) {
-    return <p className="text-sm text-muted-foreground">審査待ちはありません。</p>;
+    return <p className="text-sm text-muted-foreground">{L("審査待ちはありません。")}</p>;
   }
   return (
     <div className="space-y-3">
@@ -60,34 +61,34 @@ export function HealthReviewList({
         <div key={item.id} className="rounded-lg border p-3 text-sm">
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             <span className="font-medium">
-              {levelLabels[item.level] ?? item.level}（赤{item.red_count}・黄{item.yellow_count}）
+              {L("{v0}（赤{v1}・黄{v2}）", { v0: L(levelLabels[item.level] ?? item.level), v1: item.red_count, v2: item.yellow_count })}
             </span>
-            <span>{sourceLabels[item.source_kind] ?? item.source_kind}</span>
-            <span>{statusLabels[item.status] ?? item.status}</span>
-            <span>投稿 {formatDateTime(item.uploaded_at)}</span>
-            <span>審査期限 {formatDateTime(item.review_deadline_at)}</span>
-            {item.review_expired ? <span>期限超過</span> : null}
-            {item.auto_refund_due ? <span>自動返金対象</span> : null}
-            {item.refund_state === "requested" ? <span>返金要求済み</span> : null}
+            <span>{L(sourceLabels[item.source_kind] ?? item.source_kind)}</span>
+            <span>{L(statusLabels[item.status] ?? item.status)}</span>
+            <span>{L("投稿")} {formatDateTime(item.uploaded_at)}</span>
+            <span>{L("審査期限")} {formatDateTime(item.review_deadline_at)}</span>
+            {item.review_expired ? <span>{L("期限超過")}</span> : null}
+            {item.auto_refund_due ? <span>{L("自動返金対象")}</span> : null}
+            {item.refund_state === "requested" ? <span>{L("返金要求済み")}</span> : null}
           </div>
           <p className="mt-2 whitespace-pre-wrap break-words">{item.masked_text}</p>
           {onDecide && item.status === "quarantined" ? (
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" onClick={() => onDecide(item, "release_masked")}>
-                マスキング後で共有
+                {L("マスキング後で共有")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => onDecide(item, "release_as_is")}>
-                そのまま共有
+                {L("そのまま共有")}
               </Button>
               <Button size="sm" variant="outline" onClick={() => onDecide(item, "stop_and_refund")}>
-                停止・返金要求
+                {L("停止・返金要求")}
               </Button>
             </div>
           ) : null}
           {onPurge && item.status !== "deleted" ? (
             <div className="mt-2">
               <Button size="sm" variant="ghost" onClick={() => onPurge(item)}>
-                マスキング後テキストも削除
+                {L("マスキング後テキストも削除")}
               </Button>
             </div>
           ) : null}
@@ -109,6 +110,7 @@ export function HealthReviewAdmin({ token }: { token: string }) {
   }, [token]);
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 初回取得で一覧を入れるため
     load().catch((err) => {
       if (!cancelled) {
         setError(err instanceof ApiRequestError ? err.message : "読み込めませんでした");
@@ -148,13 +150,13 @@ export function HealthReviewAdmin({ token }: { token: string }) {
 
   return (
     <div className="space-y-3">
-      <h1 className="text-lg font-semibold">健康情報の審査</h1>
+      <h1 className="text-lg font-semibold">{L("健康情報の審査")}</h1>
       <p className="text-sm text-muted-foreground">
-        原文は保存されていません。マスキング後の内容だけを表示します。審査中はコーチへの通知と翻訳を止めています。
+        {L("原文は保存されていません。マスキング後の内容だけを表示します。審査中はコーチへの通知と翻訳を止めています。")}
       </p>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {items === null ? (
-        <p className="text-sm text-muted-foreground">読み込み中…</p>
+        <p className="text-sm text-muted-foreground">{L("読み込み中…")}</p>
       ) : (
         <HealthReviewList items={items} onDecide={decide} onPurge={purge} />
       )}

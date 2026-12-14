@@ -1,5 +1,7 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+/** @vitest-environment jsdom */
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
 import { HealthReviewList, type HealthReviewItem } from "./health-review";
 
 const item: HealthReviewItem = {
@@ -19,16 +21,29 @@ const item: HealthReviewItem = {
   auto_refund_due: false,
 };
 
-describe("HealthReviewList", () => {
-  it("shows masked text and decision buttons", () => {
-    render(<HealthReviewList items={[item]} onDecide={() => {}} />);
-    expect(screen.getByText(/body: \[redacted\]/)).toBeTruthy();
-    expect(screen.getByText("マスキング後で共有")).toBeTruthy();
-    expect(screen.getByText("停止・返金要求")).toBeTruthy();
-  });
+async function renderText(node: React.ReactNode): Promise<string> {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(node));
+    return container.textContent ?? "";
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+}
 
-  it("shows empty state", () => {
-    render(<HealthReviewList items={[]} />);
-    expect(screen.getByText("審査待ちはありません。")).toBeTruthy();
-  });
+it("shows masked text and decision buttons", async () => {
+  const text = await renderText(<HealthReviewList items={[item]} onDecide={() => {}} />);
+  expect(text).toContain("body: [redacted]");
+  expect(text).toContain("マスキング後で共有");
+  expect(text).toContain("停止・返金要求");
+});
+
+it("shows empty state", async () => {
+  const text = await renderText(<HealthReviewList items={[]} />);
+  expect(text).toContain("審査待ちはありません。");
 });
