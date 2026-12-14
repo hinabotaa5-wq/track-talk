@@ -280,7 +280,8 @@ describe("ProfilePage", () => {
       expect(years[0]).toBe(thisYear);
       expect(years[years.length - 1]).toBe(1900);
       for (let i = 1; i < years.length; i++) expect(years[i]).toBe(years[i - 1] - 1);
-      expect(view.div.textContent).toContain("西暦で選択してください。");
+      expect(view.div.textContent).not.toContain("西暦で選択してください");
+      expect(view.div.textContent).toContain("年齢層の把握と、未成年の方への案内に使います。登録後は変更できません。");
     } finally {
       await view.unmount();
     }

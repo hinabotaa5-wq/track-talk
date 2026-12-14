@@ -36,6 +36,15 @@ describe("t", () => {
     expect(t("en", "coach.nextPayout", { month: 12, day: 25 })).toBe("Next 12/25");
   });
 
+  it("生まれた年の説明は、日英とも選択方法を言わず目的と変更不可だけを言う", () => {
+    expect(t("ja", "profile.birthYearHint")).toBe(
+      "年齢層の把握と、未成年の方への案内に使います。登録後は変更できません。",
+    );
+    expect(t("en", "profile.birthYearHint")).toBe(
+      "We use it to understand our users' age groups and to show notices for minors. You cannot change it after saving.",
+    );
+  });
+
   it("足りない変数は {name} のまま残す", () => {
     expect(t("en", "coach.nextPayout", { month: 12 })).toContain("{day}");
   });
