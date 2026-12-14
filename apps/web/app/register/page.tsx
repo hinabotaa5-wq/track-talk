@@ -223,15 +223,9 @@ export default function RegisterPage() {
       ) : null}
       {country === "JP" || (supportedUSState && ageProof) ? (
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{t(shown, "register.email")}</span>
-          <Input type="email" autoComplete="email" aria-label={t(shown, "register.email")} placeholder={t(shown, "register.email")} {...form.register("email")} />
-        </label>
+        <Input type="email" placeholder={t(shown, "register.email")} {...form.register("email")} />
         {form.formState.errors.email ? <p className="text-sm text-red-400">{form.formState.errors.email.message}</p> : null}
-        <label className="block space-y-1 text-sm">
-          <span className="text-slate-300">{t(shown, "register.password")}</span>
-          <Input type="password" autoComplete="new-password" aria-label={t(shown, "register.password")} placeholder={t(shown, "register.password")} {...form.register("password")} />
-        </label>
+        <Input type="password" placeholder={t(shown, "register.password")} {...form.register("password")} />
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
         <label className="flex cursor-pointer items-start gap-2 text-sm">
           <input
