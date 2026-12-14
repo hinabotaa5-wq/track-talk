@@ -24,7 +24,7 @@ const englishSummaries = {
   terms: {
     title: "English summary (the Japanese text below is authoritative)",
     lines: [
-      "TrackTalk is a track and field video-review service operated by an individual in Japan. Standard covers one video, with feedback returned within 48 hours. Premium, where a coach has set a Premium price, covers up to six videos grouped by theme, with feedback for each group plus an overall summary, also within 48 hours.",
+      "TrackTalk is a track and field video-review service operated by an individual in Japan. Standard covers one video, with feedback returned within 48 hours. Premium, where a coach has set a Premium price, covers a total of six videos grouped by theme, with feedback for each group plus an overall summary, also within 48 hours.",
       "Prices are set by each coach. Requests are currently open to residents of Japan, paying by a credit card issued in Japan. Requests from residents of the United States are not yet open; when they open, residents of Washington, Connecticut, Nevada, Alaska and Colorado will not be accepted.",
       "Cancellation, refunds, prohibited conduct, account suspension and other conditions are as stated in the Japanese text below, which is the authoritative version. This summary does not replace it.",
     ],
