@@ -110,7 +110,7 @@ it("英語表示では固定の英訳が出て、新規文の日本語が残ら�
   expect(text).not.toContain("A referral code is issued when you make a purchase. When two friends purchase using that code, the person who referred them receives a free ticket.");
   expect(text).not.toContain("The free ticket is good for one video review and expires 6 months after it is granted.");
   expect(text).toContain("Your friend types the code into the “Referral code” field. If they skip it, the purchase will not count as a referral. Once the purchase is complete, it counts as one referral for the person who shared the code.");
-  expect(text).toContain("Your 6-character referral code appears on the purchase completion screen and on your My Page.");
+  expect(text).toContain("Your 6-character referral code appears on the purchase completion screen and, after your purchase, on your My Page.");
   expect(text).toContain("Your friend chooses a coach and starts a request");
   expect(text).toContain("Your referral code is issued when you make a purchase");
   expect(text).toContain("Please note");
