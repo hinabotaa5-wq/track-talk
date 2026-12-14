@@ -88,7 +88,7 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 		SuccessURL:     page + "?paid=1",
 		CancelURL:      page,
 		Reference:      id.String(),
-		Metadata:       map[string]string{"kind": "review", "request_id": rr.ID.String(), "payment_id": id.String()},
+		Metadata:       withCoachMetadata(map[string]string{"kind": "review", "request_id": rr.ID.String(), "payment_id": id.String()}, paymentCoach(rr.CoachID, rr.RequestedCoachID), int64(rr.BasePriceYen)),
 		ExpiresAt:      time.Now().Add(checkoutMinLife),
 		IdempotencyKey: "checkout-" + id.String(),
 	}

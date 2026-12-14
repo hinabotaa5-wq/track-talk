@@ -172,6 +172,10 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			if price != q.PriceCents || coupon != q.CouponCents || tax != q.TaxCents || total != q.TotalCents {
 				t.Fatalf("persisted quote (%d,%d,%d,%d) differs from %+v", price, coupon, tax, total, q)
 			}
+			// Issue #1755: コーチ別合算用の coach_id と、クーポン割引前の基礎額（セント）。
+			var orderCoach string
+			queryRowArgs(t, `SELECT coach_id::text FROM commerce_orders WHERE order_id=$1`, []any{orderID}, &orderCoach)
+			assertCoachMetadata(t, form, orderCoach, strconv.FormatInt(q.PriceCents, 10))
 			if strings.Contains(application, "synthetic pain") {
 				t.Fatal("unmasked health text was stored")
 			}
