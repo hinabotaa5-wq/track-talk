@@ -23,6 +23,20 @@ func seedUSDCheckoutPrices(t *testing.T, coach uuid.UUID) {
 	execSQLArgs(t, `INSERT INTO coach_base_prices (coach_id, plan, currency, amount_minor)
 		VALUES ($1, 'standard', 'USD', 5000), ($1, 'premium', 'USD', 20000)
 		ON CONFLICT (coach_id, plan) DO UPDATE SET currency=EXCLUDED.currency, amount_minor=EXCLUDED.amount_minor`, coach)
+	// US配線 A18: 米国販売には判定マトリクスの完了記録が必要。
+	// テスト用コーチには完了済み記録を入れる（実コーチの確認結果ではない）。
+	execSQLArgs(t, `INSERT INTO coach_matrix_records
+		(coach_id, work_country, work_state, work_city, tax_status,
+		 abc, irs, flsa, insurance, freelance, contract, final_consent,
+		 final_consent_version, final_consent_at)
+		VALUES ($1, 'US', 'FL', 'Orlando', 'us_person',
+		 'pass', 'pass', 'pass', 'pass', 'pass', 'pass', 'pass', 'test-v1', now())
+		ON CONFLICT (coach_id) DO UPDATE SET
+		 work_country=EXCLUDED.work_country, work_state=EXCLUDED.work_state,
+		 tax_status=EXCLUDED.tax_status, abc='pass', irs='pass', flsa='pass',
+		 insurance='pass', freelance='pass', contract='pass',
+		 final_consent='pass', final_consent_version='test-v1',
+		 final_consent_at=now(), reassessment_pending=false`, coach)
 }
 
 func attachUSDQuote(t *testing.T, h http.Handler, tok string, body map[string]any, coach uuid.UUID, plan, state string, coupon bool) usTaxQuoteView {
