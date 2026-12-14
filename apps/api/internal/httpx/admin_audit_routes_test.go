@@ -47,6 +47,7 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/launch-gates/tier1":                  "request: Tier1停止状態そのものの変更で、対象が1件に決まらない（A23）",
 	"POST /v1/admin/ttm-rates/backfill":                  "request: 対象は本文の公表日範囲で、再記録自体が order_record_events に残る（#1754）",
 	"POST /v1/admin/ttm-rates/import":                    "request: 対象は本文の CSV の公表日で、取込自体が ttm_rates に残る（#1754）",
+	"POST /v1/admin/accounting/reconcile":                "handler: accounting（対象は本文の明細期間、実行記録は accounting_reconciliation_runs に残る、#1754）",
 	"POST /v1/admin/video-scans/run":                     "request: 対象動画は本文の public_id で、検査状態の記録自体が video_scan_states に残る（A22）",
 	"POST /v1/admin/video-scans/result":                  "request: 対象動画は本文の public_id で、検査状態の記録自体が video_scan_states に残る（A22）",
 }
