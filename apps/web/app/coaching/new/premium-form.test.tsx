@@ -234,7 +234,7 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   await act(async () => (groups()[2].querySelector("button") as HTMLButtonElement).click());
   await act(async () => button("申込み内容を確認する").click());
   expect(container.textContent).toContain("グループごとの動画");
-  expect(container.textContent).toContain("レース全体 1本、ミニハードル 2本");
+  expect(container.textContent).toContain("レース全体 1本、練習 2本");
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(created).toHaveLength(1);
