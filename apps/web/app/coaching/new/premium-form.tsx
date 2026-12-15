@@ -188,6 +188,7 @@ export function PremiumRequestForm() {
   // 記入のないグループの key（本体 #1269：意識・目的・見てほしいことは必須）。
   const [noteErrors, setNoteErrors] = useState<number[]>([]);
   const [videoErrors, setVideoErrors] = useState<number[]>([]);
+  const [oversize, setOversize] = useState<{ groupKey: number; name: string } | null>(null);
   const guard = useSolicitationGuard();
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -510,9 +511,10 @@ export function PremiumRequestForm() {
       return;
     }
     if (picked.size > maxBytes) {
-      setError(L("100MB以内の動画にしてください"));
+      setOversize({ groupKey, name: picked.name });
       return;
     }
+    setOversize(null);
     const seconds = await videoDuration(picked);
     if (seconds !== null && seconds > maxReviewSeconds) {
       setError(L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds }));
@@ -895,6 +897,7 @@ export function PremiumRequestForm() {
                     {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループの説明を入力してください")}</span> : null}
                   </label>
                   {videoErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループに動画を追加してください")}</span> : null}
+                  {oversize?.groupKey === group.key ? <span role="alert" className="block text-sm text-red-400">{oversize.name}：{L("100MB以内の動画にしてください")}</span> : null}
                   {videos.length < maxPremiumVideos ? (
                     <label className="block space-y-1">
                       <span className="font-semibold">{L("このグループに動画を追加する")}</span>
