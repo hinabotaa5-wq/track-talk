@@ -362,7 +362,7 @@ it.each([
   }
 });
 
-it("PT2: 100MB超・61秒超の動画は署名取得もアップロードも始めない", async () => {
+it("PT2: 100MB超・60.5秒超の動画は署名取得もアップロードも始めない（60.5秒までは通る）", async () => {
   await render();
   await addGroup("レース全体");
   const group = groups()[0];
@@ -373,12 +373,16 @@ it("PT2: 100MB超・61秒超の動画は署名取得もアップロードも始�
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
   await flush();
   expect(container.textContent).toContain("100MB以内の動画にしてください");
-  duration.mockResolvedValueOnce(61);
+  duration.mockResolvedValueOnce(60.5);
+  await addVideo(group, "just-in-time.mp4");
+  expect(group.querySelectorAll('[data-testid="premium-video"]')).toHaveLength(1);
+  duration.mockResolvedValueOnce(60.6);
   await addVideo(group, "too-long.mp4");
   expect(container.textContent).toContain("動画は60秒以内にしてください");
-  expect(group.querySelectorAll('[data-testid="premium-video"]')).toHaveLength(0);
-  expect(signCalls()).toBe(0);
-  expect(upload).not.toHaveBeenCalled();
+  expect(group.querySelectorAll('[data-testid="premium-video"]')).toHaveLength(1);
+  // 署名取得・アップロードは60.5秒の1本分だけ。60.6秒の動画では始まらない。
+  expect(signCalls()).toBe(1);
+  expect(upload).toHaveBeenCalledTimes(1);
 });
 
 it("PT11: 同じテーマのグループが複数あっても確認へ進める", async () => {

@@ -25,7 +25,7 @@ import { loginPathFrom } from "@/lib/safe-next";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
-import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
+import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, tooLong, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, referralCouponFaceYen, ticketExpiryFor, ticketKindCounts, type TicketKind, type TicketSummary } from "@/lib/coaching-tickets";
 import { displayCouponAmount, formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
 import { maxPremiumGroups, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
@@ -520,8 +520,7 @@ export function PremiumRequestForm() {
       return;
     }
     setOversize(null);
-    const seconds = await videoDuration(picked);
-    if (seconds !== null && seconds > maxReviewSeconds) {
+    if (tooLong(await videoDuration(picked))) {
       setError(L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds }));
       return;
     }
