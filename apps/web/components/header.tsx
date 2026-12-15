@@ -58,7 +58,7 @@ export function Header() {
 
   function goBack() {
     const go = () => {
-      if (/^\/coaching\/requests\/[^/]+\/feedback$/.test(pathname)) router.replace("/coaching");
+      if (/^\/coaching\/requests\/[^/]+(\/feedback)?$/.test(pathname)) router.replace("/coaching");
       else if (backDestination) router.push(backDestination);
       else if (pathname === "/coach/apply") router.replace("/coach");
       else if (pathname === "/coach/about") router.replace("/coach/apply");
