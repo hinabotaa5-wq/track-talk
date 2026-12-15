@@ -701,12 +701,11 @@ func (q *Queries) RecordWiseCoachPayout(ctx context.Context, arg RecordWiseCoach
 }
 
 const setCoachIsTest = `-- name: SetCoachIsTest :one
--- テスト用コーチのフラグ（#1814）。true のコーチは実送金対象から外れる。
 UPDATE coach_profiles
 SET is_test = $1,
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachIsTestParams struct {
@@ -714,6 +713,7 @@ type SetCoachIsTestParams struct {
 	ProfileID uuid.UUID `json:"profile_id"`
 }
 
+// テスト用コーチのフラグ（#1814）。true のコーチは実送金対象から外れる。
 func (q *Queries) SetCoachIsTest(ctx context.Context, arg SetCoachIsTestParams) (CoachProfile, error) {
 	row := q.db.QueryRow(ctx, setCoachIsTest, arg.IsTest, arg.ProfileID)
 	var i CoachProfile
@@ -752,6 +752,7 @@ func (q *Queries) SetCoachIsTest(ctx context.Context, arg SetCoachIsTestParams) 
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -761,7 +762,7 @@ UPDATE coach_profiles
 SET payouts_enabled = $1,
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachPayoutsEnabledParams struct {
@@ -807,6 +808,7 @@ func (q *Queries) SetCoachPayoutsEnabled(ctx context.Context, arg SetCoachPayout
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -816,7 +818,7 @@ UPDATE coach_profiles
 SET payouts_enabled = $1,
     updated_at = now()
 WHERE stripe_account_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachPayoutsEnabledByAccountParams struct {
@@ -863,6 +865,7 @@ func (q *Queries) SetCoachPayoutsEnabledByAccount(ctx context.Context, arg SetCo
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -872,7 +875,7 @@ UPDATE coach_profiles
 SET stripe_account_id = COALESCE(stripe_account_id, $1),
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachStripeAccountParams struct {
@@ -919,6 +922,7 @@ func (q *Queries) SetCoachStripeAccount(ctx context.Context, arg SetCoachStripeA
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }

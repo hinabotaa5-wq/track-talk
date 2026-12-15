@@ -62,13 +62,13 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
             const price = coachPrice(c);
             const displayName = coachDisplayText(c.name, c.name_en);
             const flag = countryFlagEmoji(c.country_code);
-            const kana = coachKanaReading(c.name);
+            const kana = coachKanaReading(c.name_kana);
             return (
             <li id={`coach-${c.id}`} key={c.id} className="min-w-0">
               <div className="app-card flex h-full flex-col items-center gap-3 border border-transparent p-4 text-center text-sm transition-all hover:border-blue-400/50 hover:shadow-md focus-visible:outline-2 focus-visible:outline-blue-400">
                 <CoachAvatar url={c.photo_url} name={displayName} size={80} />
                 <div className="w-full min-w-0 space-y-1 break-words">
-                  {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。 */}
+                  {/* 名前の読み（本体 #1386、設定は運営のみ #1888）。日本語表示で読みが設定されたコーチだけ。読みの中心は国旗を除いた名前の中心（本体 #1404）。 */}
                   <CoachNameWithKana as="p" nameClassName="font-bold text-white" flag={flag} name={displayName ?? L("名前なし")} kana={kana} gapClassName="gap-y-1" centered />
                   <p className="text-xs text-slate-200">{c.events.map((e) => coachEventLabels[e]).join(L("、"))}</p>
                   {/* 1回プランの受付状態（本体 #932）。受付停止中も一覧から外さず、表示だけで区別する。 */}
