@@ -160,7 +160,7 @@ const ja = {
   "coach.detail.loadError": "読み込みに失敗しました",
   "coach.detail.due": "返却期限: {date}",
   "coach.detail.responseTitle": "返答を書く",
-  "coach.detail.contactNote": "URL・メールアドレス・電話番号・SNS の ID など、連絡先そのものは書けません。自分のレッスンや、公開している SNS・ホームページへの案内はできます。リンクはプロフィールに登録したものが、回答と一緒に表示されます。",
+  "coach.detail.contactNote": "URL・メールアドレス・電話番号・SNS の ID など、連絡先そのものは書けません。自分のレッスンや、公開しているホームページへの案内はできます。",
   "coach.detail.good": "良い点",
   "coach.detail.drill": "おすすめのドリル",
   "coach.detail.demoVideo": "見本動画（任意、{seconds}秒まで）",
