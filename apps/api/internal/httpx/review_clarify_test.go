@@ -160,6 +160,9 @@ func TestCoachingTranslationExistingReviewClarify(t *testing.T) {
 	}
 	// 補足の書き込みで、既存の確認質問の英訳と補足の和訳の両方を作る。
 	waitForCalls(t, ai, before+2)
+	waitForCondition(t, "clarify translations done", func() bool {
+		return storedItem(t, trReview, id, "clarify_body").State == trDone && storedItem(t, trReview, id, "clarification").State == trDone
+	})
 	if got := storedItem(t, trReview, id, "clarify_body"); got.Translation != "EN<"+question+">" || got.SourceHash != sourceHash(question) || got.State != trDone {
 		t.Fatalf("clarify item %+v", got)
 	}
