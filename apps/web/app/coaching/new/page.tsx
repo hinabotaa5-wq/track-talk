@@ -110,6 +110,8 @@ export default function NewReviewRequestPage() {
 // 入力の下書き（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう sessionStorage に保持する。
 function readCoachingDraft(): Record<string, unknown> {
   try {
+    if (sessionStorage.getItem("coaching-new-draft-restore") !== "1") return {};
+    sessionStorage.removeItem("coaching-new-draft-restore");
     const raw = sessionStorage.getItem("coaching-new-draft");
     return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
   } catch { return {}; }
@@ -783,7 +785,7 @@ function StandardRequestPage() {
                   ) : null}
                   <TicketBalance summary={ticketSummary} />
                   <p className="text-xs text-slate-300">{L("スタンダード1件はチケット1枚です。")}</p>
-                  <Link href="/me/coaching/tickets" className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-blue-400/50 hover:bg-white/15 active:scale-[0.98]">
+                  <Link href="/me/coaching/tickets" onClick={() => { try { sessionStorage.setItem("coaching-new-draft-restore", "1"); } catch { /* 保持できなくても遷移する */ } }} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-blue-400/50 hover:bg-white/15 active:scale-[0.98]">
                     {L("チケット・クーポン")}<ArrowRight className="size-4 text-blue-300" aria-hidden />
                   </Link>
                 </div>
