@@ -104,39 +104,39 @@ var pushTitleEN = map[string]string{
 	"大会サポートの通話が更新されました":     "Meet-support call updated",
 	"報酬を送金しました":             "Payout sent",
 	// 共通
-	"大会の記録を残せていますか？":         "Have you logged your meet results?",
-	"いいねがありました":              "New like",
-	"参加申請がありました":             "New practice application",
-	"参加が承認されました":             "Participation approved",
-	"TrackTalk を開いて確認してください": "Open TrackTalk to check",
-	"あなたのコメントに返信がありました":        "Someone replied to your comment",
-	"コメントがありました":              "New comment",
-	"コーチの不在日の延長について、ご確認ください":   "Please review the coach's absence extension",
-	"スタンダードの代金の一部を返金しました":      "Partial refund for your Standard request",
-	"プレミアムの回答が届きました":          "Your Premium response arrived",
-	"不在日の延長に合意し、契約の終了日を変更しました": "Absence extension agreed; contract end date changed",
-	"保護者からメッセージが届きました":        "Message from a guardian",
-	"保護者がメッセージを送りました":         "Your guardian sent a message",
-	"健康情報の審査待ちがあります":          "Health information awaiting review",
-	"内容確認が終わりました":             "Content review finished",
-	"復帰の経過が更新されました":           "Recovery update posted",
-	"招待コードが使われました":            "Invite code used",
-	"新しい募集":                   "New recruitment post",
-	"新しい添削項目・見本動画に切り替わりました":   "Your new review items and sample videos are now active",
-	"新しい練習相手の募集":              "New practice partner recruitment",
-	"添削項目・見本動画の申請が承認されました":    "Review items and sample videos approved",
-	"無料相談でコーチから聞き直しがあります":     "Coach asked a question about your consultation",
-	"無料相談の提案が、保護者に受け入れられました":  "Guardian accepted the consultation proposal",
-	"無料相談の提案が受け入れられました":       "Consultation proposal accepted",
-	"解散しました。評価しあってください":       "Session ended — please rate each other",
-	"追加相談の代金の一部を返金しました":       "Partial refund for your consultation",
-	"追加質問の代金の一部を返金しました":       "Partial refund for your additional question",
-	"選手が添削依頼をキャンセルしました":       "Athlete canceled the review request",
-	"選手からの感想が届きました":           "New feedback from an athlete",
+	"大会の記録を残せていますか？":                         "Have you logged your meet results?",
+	"いいねがありました":                              "New like",
+	"参加申請がありました":                             "New practice application",
+	"参加が承認されました":                             "Participation approved",
+	"TrackTalk を開いて確認してください":                 "Open TrackTalk to check",
+	"あなたのコメントに返信がありました":                      "Someone replied to your comment",
+	"コメントがありました":                             "New comment",
+	"コーチの不在日の延長について、ご確認ください":                 "Please review the coach's absence extension",
+	"スタンダードの代金の一部を返金しました":                    "Partial refund for your Standard request",
+	"プレミアムの回答が届きました":                         "Your Premium response arrived",
+	"不在日の延長に合意し、契約の終了日を変更しました":               "Absence extension agreed; contract end date changed",
+	"保護者からメッセージが届きました":                       "Message from a guardian",
+	"保護者がメッセージを送りました":                        "Your guardian sent a message",
+	"健康情報の審査待ちがあります":                         "Health information awaiting review",
+	"内容確認が終わりました":                            "Content review finished",
+	"復帰の経過が更新されました":                          "Recovery update posted",
+	"招待コードが使われました":                           "Invite code used",
+	"新しい募集":                                  "New recruitment post",
+	"新しい添削項目・見本動画に切り替わりました":                  "Your new review items and sample videos are now active",
+	"新しい練習相手の募集":                             "New practice partner recruitment",
+	"添削項目・見本動画の申請が承認されました":                   "Review items and sample videos approved",
+	"無料相談でコーチから聞き直しがあります":                    "Coach asked a question about your consultation",
+	"無料相談の提案が、保護者に受け入れられました":                 "Guardian accepted the consultation proposal",
+	"無料相談の提案が受け入れられました":                      "Consultation proposal accepted",
+	"解散しました。評価しあってください":                      "Session ended — please rate each other",
+	"追加相談の代金の一部を返金しました":                      "Partial refund for your consultation",
+	"追加質問の代金の一部を返金しました":                      "Partial refund for your additional question",
+	"選手が添削依頼をキャンセルしました":                      "Athlete canceled the review request",
+	"選手からの感想が届きました":                          "New feedback from an athlete",
 	"紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました": "Referral reward: two ¥1,000 coupons (¥2,000 total)",
-	"紹介特典：期限切れのクーポンを出し直しました":  "Referral reward: expired coupon reissued",
-	"紹介特典：期限切れの無料チケットを出し直しました": "Referral reward: expired free ticket reissued",
-	"スタンダードが3回連続で期限切れになりました":  "Standard requests expired three times in a row",
+	"紹介特典：期限切れのクーポンを出し直しました":                 "Referral reward: expired coupon reissued",
+	"紹介特典：期限切れの無料チケットを出し直しました":               "Referral reward: expired free ticket reissued",
+	"スタンダードが3回連続で期限切れになりました":                 "Standard requests expired three times in a row",
 }
 
 // pushBodyEN は、プッシュ・ベルの本文の日英対応。本文は固定文のものだけ置き換える。
@@ -163,8 +163,8 @@ var pushBodyEN = map[string]string{
 	"止めていた日数の分、期間を延ばしました":                             "Extended by the paused days",
 	"運営が確認しています。終わるまで送れません":                           "Under review by staff. You can't send until it's done",
 	// 共通
-	"通知の設定ができました": "Notifications are set up",
-	"これからの申込みは新しい添削項目で受け付けます":            "New requests will use your new review items",
+	"通知の設定ができました":                         "Notifications are set up",
+	"これからの申込みは新しい添削項目で受け付けます":             "New requests will use your new review items",
 	"コーチからの回答を見てみましょう":                    "See the coach's response",
 	"保護者がお支払いを済ませると始まります":                 "It starts once your guardian completes payment",
 	"対応中の依頼がすべて終わると、新しい添削項目・見本動画に切り替わります": "Your new review items and sample videos take effect once all your current requests are finished",
@@ -178,10 +178,11 @@ var pushBodyEN = map[string]string{
 	"72時間のうちにお支払いがありませんでした":               "Payment was not completed within 72 hours",
 	"お支払いを済ませると始まります":                     "It starts once payment is complete",
 	"新しい感想が届いています。":                       "You have new feedback.",
+	"添削への感想が届いています。":                      "Feedback on your review has arrived.",
 	"お支払いの一部を返金しました。":                     "We refunded part of your payment.",
-	"TrackTalk を開いて確認してください":               "Open TrackTalk to check",
+	"TrackTalk を開いて確認してください":              "Open TrackTalk to check",
 	"¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで": "Two ¥1,000 coupons (¥2,000 total): usable on requests of ¥3,000 or more / valid for 6 months from issue / only the recipient can use them / no cash refund / one per request",
-	"運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません": "We reissued the portion used on a Standard request that ended due to operator or coach circumstances. New reward ticket: valid for 6 months from issue / only the recipient can use it / no refund",
+	"運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません":             "We reissued the portion used on a Standard request that ended due to operator or coach circumstances. New reward ticket: valid for 6 months from issue / only the recipient can use it / no refund",
 }
 
 // localizePushMessage は、プッシュ・ベルの文面を受け手の言語に合わせる。
@@ -246,21 +247,21 @@ func localizeNotificationTitlePattern(title string) string {
 }
 
 var (
-	planAcceptedBodyPattern   = regexp.MustCompile(`^コーチが「(.+)」の申し込みを承諾しました$`)
-	guardianConsentPattern    = regexp.MustCompile(`^保護者が「(.+)」に同意しました$`)
-	guardianDeclinedPattern   = regexp.MustCompile(`^保護者が「(.+)」に同意しませんでした$`)
-	paymentStartedPattern     = regexp.MustCompile(`^お支払いが済み、「(.+)」の期間が始まりました$`)
-	planEndedBodyPattern      = regexp.MustCompile(`^「(.+)」の期間が終わりました。対象の文章とメニューは履歴から見返せます。選手は動画の保持期限と操作を注文画面で確認できます。$`)
-	planChatBodyPattern       = regexp.MustCompile(`^「(.+)」のやりとり欄を開いてください$`)
-	planStartedBodyPattern    = regexp.MustCompile(`^「(.+)」が始まりました$`)
-	deadlineBodyPattern       = regexp.MustCompile(`^返却期限は(\d+)月(\d+)日 (\d+:\d{2})です$`)
-	returnByBodyPattern       = regexp.MustCompile(`^(\d+)月(\d+)日 (\d+:\d{2})までに添削を返却してください。$`)
-	partialRefundBodyPattern  = regexp.MustCompile(`^お支払いのうち (.+) を返金しました。$`)
-	priceRejectedBodyPattern  = regexp.MustCompile(`^理由：(.+)。新しい価格で申請し直すことができます$`)
-	healthQueueBodyPattern    = regexp.MustCompile(`^審査キューを開いて確認してください（(.+)）$`)
-	couponExpiryBodyPattern   = regexp.MustCompile(`^(.+)クーポン（残高(.+)）の有効期限が近づいています。期限を過ぎると使えなくなります。$`)
-	couponReissueBodyPattern  = regexp.MustCompile(`^運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい(¥[\d,]+)クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで$`)
-	disputeDeadlinePattern    = regexp.MustCompile(`^証拠の提出期限は (\d+)年(\d+)月(\d+)日 (\d+:\d{2})（日本時間）です。Stripe のダッシュボードで、期限までに対応してください。`)
+	planAcceptedBodyPattern  = regexp.MustCompile(`^コーチが「(.+)」の申し込みを承諾しました$`)
+	guardianConsentPattern   = regexp.MustCompile(`^保護者が「(.+)」に同意しました$`)
+	guardianDeclinedPattern  = regexp.MustCompile(`^保護者が「(.+)」に同意しませんでした$`)
+	paymentStartedPattern    = regexp.MustCompile(`^お支払いが済み、「(.+)」の期間が始まりました$`)
+	planEndedBodyPattern     = regexp.MustCompile(`^「(.+)」の期間が終わりました。対象の文章とメニューは履歴から見返せます。選手は動画の保持期限と操作を注文画面で確認できます。$`)
+	planChatBodyPattern      = regexp.MustCompile(`^「(.+)」のやりとり欄を開いてください$`)
+	planStartedBodyPattern   = regexp.MustCompile(`^「(.+)」が始まりました$`)
+	deadlineBodyPattern      = regexp.MustCompile(`^返却期限は(\d+)月(\d+)日 (\d+:\d{2})です$`)
+	returnByBodyPattern      = regexp.MustCompile(`^(\d+)月(\d+)日 (\d+:\d{2})までに添削を返却してください。$`)
+	partialRefundBodyPattern = regexp.MustCompile(`^お支払いのうち (.+) を返金しました。$`)
+	priceRejectedBodyPattern = regexp.MustCompile(`^理由：(.+)。新しい価格で申請し直すことができます$`)
+	healthQueueBodyPattern   = regexp.MustCompile(`^審査キューを開いて確認してください（(.+)）$`)
+	couponExpiryBodyPattern  = regexp.MustCompile(`^(.+)クーポン（残高(.+)）の有効期限が近づいています。期限を過ぎると使えなくなります。$`)
+	couponReissueBodyPattern = regexp.MustCompile(`^運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい(¥[\d,]+)クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで$`)
+	disputeDeadlinePattern   = regexp.MustCompile(`^証拠の提出期限は (\d+)年(\d+)月(\d+)日 (\d+:\d{2})（日本時間）です。Stripe のダッシュボードで、期限までに対応してください。`)
 )
 
 func localizeNotificationBodyPattern(body string) string {

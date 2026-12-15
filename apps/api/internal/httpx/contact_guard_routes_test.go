@@ -41,7 +41,6 @@ var contactGuardedRoutes = map[string]string{
 	"POST /v1/coaching/contracts/{id}/messages":                        "継続プランのメッセージ",
 	"POST /v1/coaching/requests":                                       "添削申込の相談内容・選手の説明・意識していることなど（スタンダード・プレミアム）",
 	"POST /v1/coaching/requests/{id}/clarification":                    "選手からの補足",
-	"POST /v1/coaching/requests/{id}/clarify":                          "返却後の確認質問",
 	"POST /v1/coaching/requests/{id}/consultations":                    "追加相談の下書き本文",
 	"POST /v1/coaching/requests/{id}/response":                         "コーチの回答本文（スタンダード・プレミアム）",
 	"POST /v1/coaching/requests/{id}/resubmit":                         "差し戻し後に直した相談内容",
@@ -82,14 +81,11 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/me/coach-email-code/verify":      noGuardAccount,
 	// 動画保持の操作は文面版・日数・同意の真偽と対象 ID のみを受け付ける。
 	"POST /v1/me/consents/documents/refuse":                             noGuardAccount,
-	"PUT /v1/me/video-retention/{kind}/{id}/selection":                  noGuardOperation,
-	"DELETE /v1/me/video-retention/{kind}/{id}/videos":                  noGuardOperation,
-	"PUT /v1/coach/me/video-retention-consent":                          noGuardOperation,
 	"POST /v1/me/consents/documents":                                    noGuardAccount,
 	"POST /v1/me/consents/residence":                                    noGuardAccount,
 	"POST /v1/me/consents/residence/start":                              noGuardAccount,
 	"POST /v1/me/consents/overseas":                                     noGuardAccount,
-	"POST /v1/me/health-consent":                                       noGuardAccount,
+	"POST /v1/me/health-consent":                                        noGuardAccount,
 	"POST /v1/me/residence/google-registration":                         noGuardAccount,
 	"PATCH /v1/me/locale":                                               noGuardAccount,
 	"PUT /v1/me/notification-settings/{category}":                       noGuardAccount,
@@ -250,7 +246,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 28 || len(got) != 160 {
+	if len(contactGuardedRoutes) != 27 || len(got) != 156 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }

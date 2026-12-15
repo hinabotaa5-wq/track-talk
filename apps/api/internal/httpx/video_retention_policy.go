@@ -11,11 +11,9 @@ import (
 )
 
 const (
-	retentionDay          = 24 * time.Hour
-	retentionDefaultDays  = 30
-	retentionMaxDays      = 180
-	retentionGrace        = 7 * retentionDay
-	videoRetentionVersion = "video-retention-2026-12-13"
+	retentionDay         = 24 * time.Hour
+	retentionDefaultDays = 30
+	retentionGrace       = 7 * retentionDay
 )
 
 const retentionRootColumns = `
@@ -118,14 +116,6 @@ func (r retentionRoot) role(id uuid.UUID) string {
 	return ""
 }
 
-func (r retentionRoot) selectionAvailable(now time.Time) bool {
-	if r.Anchor == nil || r.AccessClosed || r.Hidden || r.Purged ||
-		!now.Before(r.Anchor.Add(retentionMaxDays*retentionDay)) {
-		return false
-	}
-	return r.effectiveUntil("player") != nil && now.Before(*r.effectiveUntil("player"))
-}
-
 func (r *retentionRoot) reconcile(now time.Time) bool {
 	changed := r.Held != r.WasHeld
 	if r.Anchor == nil && r.Terminal && r.CandidateAnchor != nil && !r.CandidateAnchor.After(now) {
@@ -200,17 +190,6 @@ func (s *Server) retentionNow() time.Time {
 		return s.cfg.Clock()
 	}
 	return time.Now()
-}
-
-func retentionCoachConsented(ctx context.Context, conn db.DBTX, root retentionRoot) (bool, error) {
-	if root.Coach == nil {
-		return false, nil
-	}
-	var consented bool
-	err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM coach_retention_consents
-WHERE coach_id = $1 AND version = $2 AND (revoked_at IS NULL OR revoked_at > $3))`,
-		root.Coach, videoRetentionVersion, root.Created).Scan(&consented)
-	return consented, err
 }
 
 type retentionRootKey struct {

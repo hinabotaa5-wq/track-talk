@@ -78,7 +78,7 @@ func TestCoachingChatReadOnlyHistoryAndExportAfterEnd(t *testing.T) {
 	}
 
 	// 移行時点で終了から30日を過ぎた旧条件の契約は、保全中を除いて再公開しない。
-	execSQLArgs(t, `UPDATE coaching_contracts SET starts_at=now()-interval '35 days', ends_at=now()-interval '31 days' WHERE id=$1`, id)
+	execSQLArgs(t, `UPDATE coaching_contracts SET text_retention_policy='legacy1y', starts_at=now()-interval '35 days', ends_at=now()-interval '31 days' WHERE id=$1`, id)
 	if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/contracts/"+id+"/messages/export", tu, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("export old legacy history %d %s", rec.Code, rec.Body.String())
 	}

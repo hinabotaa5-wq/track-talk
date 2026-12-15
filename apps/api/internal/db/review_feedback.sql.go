@@ -13,8 +13,8 @@ import (
 )
 
 const insertReviewFeedback = `-- name: InsertReviewFeedback :one
-INSERT INTO review_feedbacks (id, request_id, coach_id, body, visible_at)
-VALUES ($1, $2, $3, $4, now() + interval '7 days')
+INSERT INTO review_feedbacks (id, request_id, coach_id, body, visible_at, anonymous, notified_at)
+VALUES ($1, $2, $3, $4, now(), false, now())
 ON CONFLICT (request_id) DO NOTHING
 RETURNING visible_at
 `
@@ -26,8 +26,8 @@ type InsertReviewFeedbackParams struct {
 	Body      string    `json:"body"`
 }
 
-// 返却された添削への匿名の感想（本体 #911）。1添削につき1件まで（request_id の UNIQUE）。
-// 送信から7日たつまでコーチには見せない。
+// 返却された添削への感想（本体 #911、#1883 で即時・非匿名化）。1添削につき1件まで（request_id の UNIQUE）。
+// 新規分は anonymous=false で即時表示。既存の匿名分（anonymous=true）は送信から7日たつまでコーチには見せない。
 func (q *Queries) InsertReviewFeedback(ctx context.Context, arg InsertReviewFeedbackParams) (time.Time, error) {
 	row := q.db.QueryRow(ctx, insertReviewFeedback,
 		arg.ID,
@@ -41,21 +41,27 @@ func (q *Queries) InsertReviewFeedback(ctx context.Context, arg InsertReviewFeed
 }
 
 const listVisibleCoachFeedbacks = `-- name: ListVisibleCoachFeedbacks :many
-SELECT id, body
-FROM review_feedbacks
-WHERE coach_id = $1
-  AND visible_at <= now()
-ORDER BY visible_at DESC, id DESC
+SELECT f.id, f.body, f.anonymous, f.created_at, f.request_id, r.event
+FROM review_feedbacks f
+LEFT JOIN review_requests r ON r.id = f.request_id
+WHERE f.coach_id = $1
+  AND f.visible_at <= now()
+ORDER BY f.visible_at DESC, f.id DESC
 LIMIT 200
 `
 
 type ListVisibleCoachFeedbacksRow struct {
-	ID   uuid.UUID `json:"id"`
-	Body string    `json:"body"`
+	ID        uuid.UUID `json:"id"`
+	Body      string    `json:"body"`
+	Anonymous bool      `json:"anonymous"`
+	CreatedAt time.Time `json:"created_at"`
+	RequestID uuid.UUID `json:"request_id"`
+	Event     *string   `json:"event"`
 }
 
-// コーチに見せる感想。表示開始（送信から7日）を過ぎた自分宛てのものだけ。
-// どの依頼・どの選手かが分からないよう、id と本文しか返さない。
+// コーチに見せる感想。表示開始を過ぎた自分宛てのものだけ。
+// 匿名分（#1883 以前に送られたもの）は、ハンドラ側で依頼ID・種目・送信日を落として id と本文だけ返す。
+// 非匿名分は依頼ID・種目・送信日を返す。
 func (q *Queries) ListVisibleCoachFeedbacks(ctx context.Context, coachID uuid.UUID) ([]ListVisibleCoachFeedbacksRow, error) {
 	rows, err := q.db.Query(ctx, listVisibleCoachFeedbacks, coachID)
 	if err != nil {
@@ -65,7 +71,14 @@ func (q *Queries) ListVisibleCoachFeedbacks(ctx context.Context, coachID uuid.UU
 	var items []ListVisibleCoachFeedbacksRow
 	for rows.Next() {
 		var i ListVisibleCoachFeedbacksRow
-		if err := rows.Scan(&i.ID, &i.Body); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.Anonymous,
+			&i.CreatedAt,
+			&i.RequestID,
+			&i.Event,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -79,12 +92,14 @@ func (q *Queries) ListVisibleCoachFeedbacks(ctx context.Context, coachID uuid.UU
 const markReviewFeedbacksNotified = `-- name: MarkReviewFeedbacksNotified :many
 UPDATE review_feedbacks
 SET notified_at = now()
-WHERE visible_at <= now()
+WHERE anonymous
+  AND visible_at <= now()
   AND notified_at IS NULL
 RETURNING coach_id
 `
 
-// 表示開始を過ぎて、まだ知らせていない感想に印をつけ、知らせる先のコーチを返す。tick から呼ぶ。
+// 匿名分のうち表示開始を過ぎて、まだ知らせていない感想に印をつけ、知らせる先のコーチを返す。tick から呼ぶ。
+// 非匿名分は送信時に即時通知し notified_at が入っているため対象にならない。
 // 印をつけた行だけを返すので、tick が重なっても同じ感想を二度知らせない。
 func (q *Queries) MarkReviewFeedbacksNotified(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, markReviewFeedbacksNotified)

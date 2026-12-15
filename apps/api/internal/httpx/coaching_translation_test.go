@@ -393,6 +393,7 @@ func TestCoachingTranslationReview(t *testing.T) {
 	owner, coach, _, id := translationReview(t, h, "en")
 	waitForCalls(t, ai, 2)
 	waitForItem(t, trReview, id, "question", trDone)
+	waitForItem(t, trReview, id, "subject_description", trDone)
 
 	// A1: コーチが決まった時点で相談文と選手情報欄の英訳が、項目ごとに保存される。
 	if got := storedItem(t, trReview, id, "question"); got.Translation != fakeEnglishTranslation(translationQuestion) || got.SourceHash != sourceHash(translationQuestion) || got.State != trDone {
@@ -429,6 +430,7 @@ func TestCoachingTranslationReview(t *testing.T) {
 		t.Fatalf("info request %d %s", r.Code, r.Body.String())
 	}
 	waitForCalls(t, ai, 3)
+	waitForItem(t, trReview, id, "info_request", trDone)
 	if got := storedItem(t, trReview, id, "info_request"); got.Translation != "日本語訳" || got.SourceHash != sourceHash(translationInfo) || ai.calls() != 3 {
 		t.Fatalf("info item %+v calls=%d", got, ai.calls())
 	}
@@ -453,6 +455,10 @@ func TestCoachingTranslationReview(t *testing.T) {
 		t.Fatalf("resubmit %d %s", r.Code, r.Body.String())
 	}
 	waitForCalls(t, ai, 4)
+	waitForCondition(t, "resubmitted question stored", func() bool {
+		got := storedItem(t, trReview, id, "question")
+		return got.State == trDone && got.SourceHash == sourceHash(revised)
+	})
 	if got := storedItem(t, trReview, id, "question"); got.Translation != fakeEnglishTranslation(revised) || got.SourceHash != sourceHash(revised) || ai.calls() != 4 {
 		t.Fatalf("resubmitted item %+v calls=%d", got, ai.calls())
 	}
@@ -464,6 +470,9 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	// 回答の訳す項目は8つ（good_point・fix_points×2・drill・hitokoto・cue・success_criteria・next_video）。
 	waitForCalls(t, ai, 12)
+	waitForCondition(t, "response items stored", func() bool {
+		return countItems(t, trReview, id, "response.%", trDone) == 8
+	})
 	if ai.calls() != 12 {
 		t.Fatalf("response calls = %d, want 12", ai.calls())
 	}
@@ -663,6 +672,9 @@ func TestCoachingTranslationFailuresFailOpen(t *testing.T) {
 				t.Fatalf("response must succeed: %d %s", r.Code, r.Body.String())
 			}
 			waitForCalls(t, ai, before+8)
+			waitForCondition(t, "failed items recorded", func() bool {
+				return countItems(t, trReview, id, "response.%", trFailed) == 8
+			})
 			// 失敗した項目は生成済みにならず、次回の backfill で作り直せる。
 			if n := countItems(t, trReview, id, "response.%", trDone); n != 0 {
 				t.Fatalf("done items after failure %d", n)
@@ -847,6 +859,9 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 	clarification := "Each run should be about 100m."
 	consultationAction(t, h, coach, c.ID, "clarification", map[string]any{"body": clarification})
 	waitForCalls(t, ai, 4)
+	for _, key := range []string{"question", "answer", "clarify_body", "clarification"} {
+		waitForItem(t, trConsultation, c.ID, key, trDone)
+	}
 	if ai.calls() != 4 {
 		t.Fatalf("calls %d, want 4", ai.calls())
 	}
@@ -927,6 +942,11 @@ func TestCoachingTranslationMessages(t *testing.T) {
 	}
 	// 選手の本文1件と、コーチの本文1件＋メニューの各欄（title・period・3日分の day/content）8件で10回。
 	waitForCalls(t, ai, 10)
+	waitForCondition(t, "message items stored", func() bool {
+		var n int
+		queryRowArgs(t, `SELECT count(*)::int FROM coaching_translation_items WHERE ref_type=$1 AND state=$2`, []any{trMessage, trDone}, &n)
+		return n == 10
+	})
 	if ai.calls() != 10 {
 		t.Fatalf("calls %d, want 10 (user body, coach body, menu fields)", ai.calls())
 	}

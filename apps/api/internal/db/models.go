@@ -2134,6 +2134,7 @@ type ReviewFeedback struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	VisibleAt  time.Time  `json:"visible_at"`
 	NotifiedAt *time.Time `json:"notified_at"`
+	Anonymous  bool       `json:"anonymous"`
 }
 
 type ReviewOffer struct {

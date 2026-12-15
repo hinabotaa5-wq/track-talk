@@ -100,9 +100,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-15");
+  expect(coachTermsVersion).toBe("2026-12-15b");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-15");
+  expect(html).toContain("Version: 2026-12-15b");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {

@@ -106,22 +106,6 @@ func queueRetentionDeadlines(ctx context.Context, tx pgx.Tx, root retentionRoot,
 		return nil
 	}
 
-	var initialToday bool
-	if root.SelectionDeadline != nil && now.Before(*root.SelectionDeadline) {
-		var firstQueued *time.Time
-		if err := tx.QueryRow(ctx, `SELECT min(queued_at) FROM retention_notices
-WHERE root_type = $1 AND root_id = $2 AND stage = 'legacy'`, root.Kind, root.ID).Scan(&firstQueued); err != nil {
-			return err
-		}
-		if firstQueued == nil {
-			if err := queueRetentionNotice(ctx, tx, root, "legacy", "player", *player, *root.SelectionDeadline, "both"); err != nil {
-				return err
-			}
-			initialToday = true
-		} else {
-			initialToday = retentionCalendarDay(*firstQueued).Equal(retentionCalendarDay(now))
-		}
-	}
 	var monthCount int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM (
 SELECT DISTINCT stage, (due_at AT TIME ZONE 'Asia/Tokyo')::date FROM retention_notices
@@ -140,7 +124,7 @@ WHERE root_type = $1 AND root_id = $2 AND stage IN ('seven_days','one_day')
 			return nil
 		}
 		stage := retentionNoticeStage(now, *due)
-		if stage == "" || role == "player" && stage == "seven_days" && initialToday {
+		if stage == "" {
 			return nil
 		}
 		var existingDay bool
@@ -196,10 +180,7 @@ WHERE NOT purged AND (
         SELECT 1 FROM retention_notices n WHERE n.root_type = video_retention_roots.root_type
           AND n.root_id = video_retention_roots.id AND n.stage = 'clarification_expired' AND n.due_at = clarification_due)
     OR NOT retention_access_closed AND retention_anchor_at IS NOT NULL AND (
-        retention_selection_deadline > $1 AND NOT EXISTS (
-            SELECT 1 FROM retention_notices n WHERE n.root_type = video_retention_roots.root_type
-              AND n.root_id = video_retention_roots.id AND n.stage = 'legacy')
-        OR player_due > $1 AND player_due <= $1::timestamptz + interval '8 days'
+        player_due > $1 AND player_due <= $1::timestamptz + interval '8 days'
         OR coach_due > $1 AND coach_due <= $1::timestamptz + interval '8 days'))
 ORDER BY COALESCE(player_due, coach_due, clarification_due), id`, now)
 	if err != nil {
@@ -252,7 +233,7 @@ WHERE id = $1 AND state = 'sending'`, n.ID); updateErr != nil {
 func (s *Server) sendRetentionNotice(ctx context.Context, n retentionNotice) error {
 	return s.withRetentionRoot(ctx, n.RootType, n.RootID, func(tx pgx.Tx, root retentionRoot) error {
 		valid := noticeStillApplies(root, n, s.retentionNow())
-		if valid && (n.Stage == "seven_days" || n.Stage == "one_day" || n.Stage == "legacy") {
+		if valid && (n.Stage == "seven_days" || n.Stage == "one_day") {
 			assets, err := getRetentionAssets(ctx, tx, root.Kind, root.ID)
 			if err != nil {
 				return err
@@ -313,8 +294,8 @@ VALUES ($1, $2, 'message', $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING`, n.ID, n
 func noticeStillApplies(root retentionRoot, n retentionNotice, now time.Time) bool {
 	switch n.Stage {
 	case "legacy":
-		return !root.Hidden && !root.Purged && !root.AccessClosed && root.SelectionDeadline != nil &&
-			now.Before(n.Due) && n.Due.Equal(*root.SelectionDeadline)
+		// 保持期間の選択は #1883 で廃止。送信待ちの選択案内は送らない。
+		return false
 	case "seven_days", "one_day":
 		if root.Purged || root.Hidden || root.AccessClosed || !now.Before(n.Due) {
 			return false
@@ -330,7 +311,13 @@ func noticeStillApplies(root retentionRoot, n retentionNotice, now time.Time) bo
 }
 
 func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
-	path := "/me/video-retention?kind=" + n.RootType + "&order=" + n.RootID.String()
+	path := "/coaching"
+	switch n.RootType {
+	case "review":
+		path = "/coaching/requests/" + n.RootID.String()
+	case "contract":
+		path = "/coaching/personal/" + n.RootID.String()
+	}
 	if n.Role == "coach" {
 		path = "/coach"
 		if n.RootType == "review" {
@@ -341,10 +328,8 @@ func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
 	if locale == "en" {
 		date := n.Due.UTC().Format("02 Jan 2006 at 15:04 UTC")
 		material := map[string]string{"player": "Your uploaded videos", "coach": "The coach’s videos", "both": "The videos"}[n.Material]
-		msg.Title, msg.Body = "Your video retention deadline", fmt.Sprintf("%s can be watched until %s. They’ll be deleted after that. Open TrackTalk for the deadline in your local time and your options.", material, date)
+		msg.Title, msg.Body = "Your video retention deadline", fmt.Sprintf("%s can be watched until %s. They’ll be deleted after that. Open TrackTalk for the deadline in your local time.", material, date)
 		switch n.Stage {
-		case "legacy":
-			msg.Title, msg.Body = "Choose how long to keep your videos", "Your selection deadline is "+date+". Go to Manage videos to choose. If you make no selection, the videos will be deleted after the deadline."
 		case "clarification_expired":
 			msg.Title, msg.Body = "The follow-up period ended", "The seven-day deadline to add a clarification has passed."
 		case "player_deleted":
@@ -358,8 +343,6 @@ func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
 	material := map[string]string{"player": "選手が投稿した動画", "coach": "コーチの動画", "both": "動画"}[n.Material]
 	msg.Title, msg.Body = "動画を見返せる期限のお知らせ", material+"は"+date+"まで見返せます。その後、順次削除されます。"
 	switch n.Stage {
-	case "legacy":
-		msg.Title, msg.Body = "動画の保持期間を選べます", "選択期限は"+date+"です。動画の管理画面で選べます。選択しなければ選択期限後に削除されます。"
 	case "clarification_expired":
 		msg.Title, msg.Body = "確認質問のやりとりが終了しました", "確認質問への補足期限（7日）が過ぎました。"
 	case "player_deleted":

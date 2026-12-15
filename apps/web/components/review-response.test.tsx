@@ -303,7 +303,7 @@ it("コーチ本人の画面にはラベルも準備中も出ない", async () =
   expect(container.textContent).not.toContain("自動翻訳できませんでした");
 });
 
-// 本体 #1882：選手側のプレミアム回答は、グループごとに質問文と動画を回答の直前に付ける。
+// 本体 #1882・#1893：プレミアム回答は選手側・コーチ本人の確認とも、グループごとに質問文と動画を回答の直前に付ける。
 // 既存6グループ、focus_note が無い旧データ、削除済み動画でも壊れず、まとめは最後に出る。
 it("プレミアム回答の各グループに質問文と動画が付き、まとめは最後に出る", async () => {
   const groups: PremiumVideoGroup[] = Array.from({ length: 6 }, (_, i) => ({
@@ -311,11 +311,13 @@ it("プレミアム回答の各グループに質問文と動画が付き、ま�
     kind: i === 0 ? "race" : "practice",
     title: `テーマ${i + 1}`,
     focus_note: i === 1 ? null : `質問${i + 1}を見てほしい`,
+    focus_note_en: i === 0 ? "Please check my first question" : null,
     videos: [{
       position: i + 1,
       video_url: i === 1 ? null : `https://example.com/video-${i + 1}.mp4`,
       thumbnail_url: null,
       subject_description: `${i + 1}本目は3レーン`,
+      subject_description_en: i === 0 ? "Lane 3 in the first video" : null,
       race_time: i === 0 ? "11秒02" : null,
       wind_speed: i === 0 ? "+1.2" : null,
     }],
@@ -347,9 +349,27 @@ it("プレミアム回答の各グループに質問文と動画が付き、ま�
   const text = container.textContent ?? "";
   expect(text.indexOf("全体のまとめです")).toBeGreaterThan(text.indexOf("回答6です"));
 
-  // コーチ側は groups を渡さないため、従来どおり回答だけを出す。
-  await act(async () => root.render(<ReviewResponseView viewer="coach" response={premium} />));
-  expect(container.querySelector('[data-testid^="premium-answer-context-"]')).toBeNull();
-  expect(container.textContent).not.toContain("質問1を見てほしい");
-  expect(container.textContent).toContain("回答1です");
+  // コーチ本人の確認でも同じく付ける（本体 #1893）。表示言語 en では選手文が英訳主・原文併記になる。
+  installEnglish(en);
+  setActiveLocale("en");
+  await act(async () => root.render(
+    <ReviewResponseView viewer="coach" response={premium} premiumGroups={groups} premiumVideosPurgedNote="動画は削除済みです。回答の文章は引き続き見られます。動画は復元できません。" />,
+  ));
+  for (let i = 1; i <= 6; i++) {
+    const section = container.querySelector(`[data-testid="premium-section-${i}"]`)!;
+    const context = section.querySelector(`[data-testid="premium-answer-context-${i}"]`)!;
+    expect(context).not.toBeNull();
+    expect((section.textContent ?? "").indexOf(`回答${i}です`)).toBeGreaterThan((section.textContent ?? "").indexOf(`${i}本目は3レーン`));
+  }
+  const coachContext1 = container.querySelector('[data-testid="premium-answer-context-1"]')!;
+  expect(coachContext1.textContent).toContain("Please check my first question");
+  expect(coachContext1.textContent).toContain("質問1を見てほしい");
+  expect(coachContext1.textContent).toContain("Lane 3 in the first video");
+  expect(coachContext1.textContent).toContain("1本目は3レーン");
+  expect((coachContext1.textContent ?? "").indexOf("Please check my first question"))
+    .toBeLessThan((coachContext1.textContent ?? "").indexOf("質問1を見てほしい"));
+  expect(container.querySelector('[data-testid="premium-answer-context-2"]')?.textContent).toContain("動画は削除済みです");
+  expect(container.querySelectorAll("video")).toHaveLength(5);
+  const coachText = container.textContent ?? "";
+  expect(coachText.indexOf("全体のまとめです")).toBeGreaterThan(coachText.indexOf("回答6です"));
 });
