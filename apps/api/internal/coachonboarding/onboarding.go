@@ -17,7 +17,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/baseprice"
 )
 
-// Plan is a sellable product. Premium is six videos in theme groups plus
+// Plan is a sellable product. Premium is up to five videos in theme groups plus
 // one overall summary; it is never a subscription.
 type Plan string
 

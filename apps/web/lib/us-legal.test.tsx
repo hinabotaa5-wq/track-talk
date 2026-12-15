@@ -64,9 +64,9 @@ it("規約に非専属・辞退自由・客観基準と通知弁明・返金条�
   expect(termsText).toContain("19 in Alabama and Nebraska");
   expect(termsText).toContain("21 in Mississippi");
   expect(termsText).toContain("we do not retain your date of birth itself");
-  // 確定決定: coach-set pricing, $5 floor, premium six videos, coupon, tax.
+  // 確定決定: coach-set pricing, $5 floor, premium five videos, coupon, tax.
   expect(termsText).toContain("minimum price is $5");
-  expect(termsText).toContain("total of six videos");
+  expect(termsText).toContain("total of up to five videos");
   expect(termsText).toContain("two coupons of $6.50 each");
   expect(termsText).toContain("orders of $20 or more");
   expect(termsText).toContain("six calendar months");

@@ -162,7 +162,7 @@ it("見出し文 → コーチのプロフィール（顔写真・種目チッ�
   // プラン別の旧ステップ文言は出さない（本体 #1247）。
   for (const text of [
     "動画を1本送るだけ", "コーチが動画を見て回答",
-    "テーマごとに動画を送るだけ（最大6本まで）", "コーチがまとめて見て診断", "24時間以内に回答とまとめを返却",
+    "テーマごとに動画を送るだけ（最大5本まで）", "コーチがまとめて見て診断", "24時間以内に回答とまとめを返却",
   ]) {
     expect(container.textContent).not.toContain(text);
   }
@@ -512,7 +512,7 @@ it("英語表示では固定文を英語で出す", async () => {
   expectUnifiedSteps(unifiedStepsEn);
   for (const text of [
     "Just send one video", "The coach reviews it and replies",
-    "Just send videos grouped by theme (up to 6)", "The coach reviews them all and diagnoses", "Answers and a summary returned within 24 hours",
+    "Just send videos grouped by theme (up to 5)", "The coach reviews them all and diagnoses", "Answers and a summary returned within 24 hours",
   ]) {
     expect(container.textContent).not.toContain(text);
   }

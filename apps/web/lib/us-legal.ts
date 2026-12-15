@@ -5,7 +5,7 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-15b",
+  terms: "us-terms-2026-12-15c",
   privacy: "us-privacy-2026-12-15b",
   consumerHealthData: "chdpp-2026-12-13b",
   coachAddendum: "coach-addendum-2026-12-15",
@@ -68,7 +68,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "2. The service",
     body: [
-      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of six videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, and no paid follow-up question product. After an answer is returned you may send one free clarification question within seven days, and the coach replies once within seven days of your question; if no reply arrives within that period, the exchange ends.",
+      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, and no paid follow-up question product. After an answer is returned you may send one free clarification question within seven days, and the coach replies once within seven days of your question; if no reply arrives within that period, the exchange ends.",
       "A form review (\"form diagnosis\") comments on running form and technique only. It is not a medical diagnosis, treatment, or rehabilitation instruction, and no result, record improvement, or medical effect is guaranteed.",
     ],
   },

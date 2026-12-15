@@ -868,6 +868,8 @@ export type MyReviewRequestListItem = {
   id: string;
   plan: ReviewPlan;
   event: CoachEvent;
+  // プレミアムの複数種目（本体 #1882）。古い API では無い（event の1件として扱う）。
+  events?: CoachEvent[];
   status: ReviewStatus;
   canceled_at: string | null;
   withdrawal: ReviewWithdrawal | null;
@@ -895,6 +897,8 @@ export type ReviewRequest = {
   id: string;
   tier: CoachTier;
   event: CoachEvent;
+  // プレミアムの複数種目（本体 #1882）。古い API では無い（event の1件として扱う）。
+  events?: CoachEvent[];
   focus: ReviewFocus[];
   question?: string;
   // 申込で選手が任意で書いた選手情報（本体 #1013 補足）。未入力は null。

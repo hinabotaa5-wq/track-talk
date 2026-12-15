@@ -84,9 +84,9 @@ export const helpfulLabels: Record<HelpfulAnswer, string> = {
 // 返答の1項目の上限（サーバーと同じ）。
 export const maxResponseChars = 300;
 
-// 添削の動画は60秒まで。少しの誤差はサーバーと同じく許す。
+// 添削の動画は60秒まで。誤差はサーバー（cloudinary.go の coachingSecondsSlop）と同じ0.5秒まで許す。
 export const maxReviewSeconds = 60;
-const secondsSlop = 1;
+const secondsSlop = 0.5;
 const videoDurationTimeoutMs = 10_000;
 
 // videoDuration は、選んだ動画の長さ（秒）を読む。読めなければ null。

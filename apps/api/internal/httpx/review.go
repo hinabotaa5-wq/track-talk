@@ -73,12 +73,22 @@ func newDemoCode() (string, error) {
 	return string(out), nil
 }
 
+// reviewRequestEvents は申込で選んだ全種目。events 列が空の既存行・旧経路は
+// 単一 event の1件として正規化する（本体 #1882）。
+func reviewRequestEvents(rr db.ReviewRequest) []string {
+	if len(rr.Events) > 0 {
+		return rr.Events
+	}
+	return []string{rr.Event}
+}
+
 func (s *Server) reviewRequestJSON(rr db.ReviewRequest) map[string]any {
 	return map[string]any{
 		"id":       rr.ID,
 		"plan":     rr.Plan, // standard／premium（本体 #1053）
 		"tier":     rr.Tier,
 		"event":    rr.Event,
+		"events":   reviewRequestEvents(rr),
 		"focus":    rr.Focus,
 		"question": rr.Question,
 		// 申込で選手が任意で書いた選手情報（本体 #1013 補足）。未入力は null。
@@ -258,8 +268,10 @@ func requiredSubjectDescription(fields map[string]string, key string, value *str
 }
 
 type reviewRequestReq struct {
-	Tier          string   `json:"tier"`
-	Event         string   `json:"event"`
+	Tier  string `json:"tier"`
+	Event string `json:"event"`
+	// プレミアムの種目複数選択（本体 #1882）。空なら単一 event を1件として扱う。スタンダードでは使わない。
+	Events        []string `json:"events"`
 	Focus         []string `json:"focus"`
 	Question      *string  `json:"question"`
 	VideoPublicID string   `json:"video_public_id"`
@@ -575,7 +587,8 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		Question:         question,
 		RequestedCoachID: req.RequestedCoachID, RequestedCoachName: coachName,
 		BasePriceYen: basePrice, UseTickets: useTickets, CouponDiscountYen: couponYen,
-		Pb: pb, GoalTime: goalTime, WindSpeed: windSpeed, BodyCondition: bodyCondition,
+		Events: []string{req.Event},
+		Pb:     pb, GoalTime: goalTime, WindSpeed: windSpeed, BodyCondition: bodyCondition,
 		FocusNote:          focusNote,
 		SubjectDescription: subjectDescription,
 		VideoPublicID:      video,
@@ -722,12 +735,14 @@ func (s *Server) listMyReviewRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 // myReviewRequestListItemJSON は、選手の依頼一覧の1行。一覧ページが使う項目だけを返す（本体 #1072）。
-// 6項目に、プレミアムの印に使う plan（本体 #1053）を加えた7項目。詳細と作成の応答は reviewRequestJSON のまま全項目を返す。
+// 6項目に、プレミアムの印に使う plan（本体 #1053）と全種目 events（本体 #1882）を加えた8項目。
+// 詳細と作成の応答は reviewRequestJSON のまま全項目を返す。
 func myReviewRequestListItemJSON(rr db.ReviewRequest) map[string]any {
 	return map[string]any{
 		"id":          rr.ID,
 		"plan":        rr.Plan,
 		"event":       rr.Event,
+		"events":      reviewRequestEvents(rr),
 		"status":      rr.Status,
 		"canceled_at": rr.CanceledAt,
 		"withdrawal":  withdrawalJSON(rr),
