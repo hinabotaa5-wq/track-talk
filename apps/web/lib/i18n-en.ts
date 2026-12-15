@@ -3235,6 +3235,7 @@ export const en: Readonly<Record<string, string>> = {
   "『現役コーチ』と表示": "Show 'Active coach' instead",
   "記録の表示：『現役コーチ』と表示": "Record display: 'Active coach'",
   "48時間以内に返却": "Returned within 48 hours",
+  "決済確認後48時間以内に返却します（再提出時は再提出から48時間以内）。": "Your coach replies within 48 hours after payment is confirmed (within 48 hours of resubmission if you resubmit).",
   "動画と質問内容を送る": "Send a video and your questions",
   "コーチが見て回答": "The coach reviews and replies",
   "添削の流れ": "How the review works",

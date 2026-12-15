@@ -167,8 +167,10 @@ it("見出し文 → コーチのプロフィール（顔写真・種目チッ�
     expect(container.textContent).not.toContain(text);
   }
   for (const text of unifiedStepsJa) expect(container.textContent).toContain(text);
-  // 48時間の起算点を規約・特商法に合わせて流れの下に明記する（#1802）。
-  expect(steps()?.closest("section")?.textContent).toContain("48時間の起算は、決済を確認した依頼がコーチの対応中一覧に表示された時刻からです。");
+  // 特集ページの48時間説明は短縮文のみ（#1868）。旧文は購入確認・規約・特商法・FAQ側に残る。
+  expect(steps()?.closest("section")?.textContent).toContain("決済確認後48時間以内に返却します（再提出時は再提出から48時間以内）。");
+  expect(container.textContent).not.toContain("48時間の起算は");
+  expect(container.textContent).not.toContain("医療上の診断ではありません");
   expect(container.textContent).not.toContain("どんな添削が返ってくるか");
   expect(container.querySelector('article[aria-label="回答の見本"]')).toBeNull();
   expect(container.querySelector('[aria-labelledby="featured-sample"], #featured-sample')).toBeNull();
