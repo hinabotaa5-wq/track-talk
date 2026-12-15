@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { L } from "@/lib/i18n";
+import { currentLocale, L } from "@/lib/i18n";
 import { usLegalVersions } from "@/lib/us-legal";
 
 // 米国居住者向けの同意チェック（US配線 A03）。US 規約・プライバシーと
@@ -111,6 +111,9 @@ export function EligibilityCardNotice({ country, cashPayment }: { country: strin
       </p>
     );
   }
+  // 日本向けの対象・カード文言は日本語表示では出さない（運営者決定 2026-12-15）。
+  // 開示は規約・特商法・FAQに残る。日本語以外の表示でのみ出す。
+  if (currentLocale() === "ja") return null;
   return (
     <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
       {L("申込みは、日本に居住する方を対象とします。")}

@@ -996,7 +996,7 @@ it("コーチ未選択では理由を表示し、コーチを選ぶと消える"
 // 本体 #1033: ボタン下の未成年の理由文は出さない。チェックボックスと送信可否は従来どおり。
 const minorReason = "未成年の方は、保護者の同意のチェックが必要です。";
 
-it("未成年宣言が必要で未チェックでは未成年固有の理由文は出さず汎用の同意・宣言理由だけ出し、ボタンは無効のまま。チェックすると有効になる", async () => {
+it("未成年宣言が必要で未チェックでは理由文を出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -1011,13 +1011,13 @@ it("未成年宣言が必要で未チェックでは未成年固有の理由文�
   expect(paragraphExactly(minorReason)).toBeFalsy();
   expect(container.textContent).not.toContain(minorReason);
   expect(submit.nextElementSibling?.getAttribute("role")).toBe("status");
-  expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeTruthy();
+  expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeFalsy();
   await act(async () => { box.click(); });
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   expect(container.textContent).not.toContain(minorReason);
 });
 
-it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの直下にはコーチと同意・宣言の理由が出る", async () => {
+it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの直下にはコーチの理由だけが出る", async () => {
   mockReviewOpen([reviewCoach("c1")]);
   await render();
   await act(async () => {});
@@ -1028,12 +1028,12 @@ it("コーチ未選択かつ宣言未チェックのとき、確認ボタンの�
   expect(container.textContent).not.toContain(minorReason);
   const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   expect(submit.disabled).toBe(true);
-  // 理由の領域は1つで、確認ボタンの直後にあり、中身はコーチと同意・宣言の理由。
+  // 理由の領域は1つで、確認ボタンの直後にあり、中身はコーチの理由だけ。
   const region = submit.nextElementSibling;
   expect(region?.getAttribute("role")).toBe("status");
   expect(region?.contains(coachReason!)).toBe(true);
-  expect(region?.contains(paragraphExactly("上の同意・宣言にチェックを入れてください。")!)).toBe(true);
-  expect(region?.querySelectorAll("p").length).toBe(2);
+  expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeFalsy();
+  expect(region?.querySelectorAll("p").length).toBe(1);
 });
 
 it("条件が全てそろうと理由が表示されず、確認ボタンが有効になる", async () => {
@@ -1558,8 +1558,9 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   await render();
   const form = container.querySelector("form")!;
   const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
-  // 本体 #1201：「意識していること」（補助文つき）は最後尾に移っても補助文が付いたまま。
-  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト", "風速", "目標タイム", "意識していること", "いま意識して取り組んでいること"]);
+  // 「意識していること」は最後尾。補助文は表示しない（運営者決定 2026-12-15）。
+  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト", "風速", "目標タイム", "意識していること"]);
+  expect(info.textContent).not.toContain("いま意識して取り組んでいること");
   expect(info.textContent).not.toContain("PB");
   expect(info.textContent).not.toContain("コンディション");
   expect(info.querySelector('[name="body_condition"]')).toBeNull();
@@ -1893,25 +1894,23 @@ it("T7: 連絡先らしき文字列では確認画面へ進めず、欄に連絡
   expect(document.getElementById("review-subject-description-error")?.textContent).toBe("外部の連絡先（URL・メール・SNS IDなど）は送れません。");
 });
 
-// 本体 #1574 T3・T5：最終確認に対象条件を常時出し、カードの文は現金払いのときだけ出す。
-it("#1574 T3: クーポン一部利用＋現金払いの最終確認では対象とカードの2文とも出る", async () => {
+// 対象・カード文言は日本語表示では出さない（運営者決定 2026-12-15）。英語表示では出す。
+it("日本語表示の最終確認では対象・カード文言が出ない（クーポン一部利用＋現金払い）", async () => {
   await renderCoupons("&pay=coupon", 1);
   await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
-  const notice = confirm.querySelector('[data-testid="eligibility-card-notice"]');
-  expect(notice?.textContent).toBe("申込みは、日本に居住する方を対象とします。 お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。");
-  expect(notice!.compareDocumentPosition(confirm.querySelector('a[href="/legal/commerce"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
 
-it("#1574 T3: クーポン全額（現金なし）の最終確認では対象の1文だけ出る", async () => {
+it("日本語表示の最終確認では対象・カード文言が出ない（クーポン全額）", async () => {
   await renderCoupons("&pay=coupon", 1, 0, 3000, 3000);
   const confirm = await fillAndConfirm();
-  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、日本に居住する方を対象とします。");
+  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
 
-it("#1574 T3: チケットの最終確認では対象の1文だけ出る", async () => {
+it("日本語表示の最終確認では対象・カード文言が出ない（チケット）", async () => {
   const confirm = await renderTicketConfirm({ expires_at: "2027-05-01T00:00:00Z", available: 2 });
-  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、日本に居住する方を対象とします。");
+  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
 
 it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエラー文の英訳も辞書にある", async () => {
