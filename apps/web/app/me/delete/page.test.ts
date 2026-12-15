@@ -142,7 +142,7 @@ describe("DeleteAccountPage", () => {
     expect(purchaseNotice).toContain("生まれた年だけ登録した方");
     expect(purchaseNotice).toContain("最後の取引（取引がない場合は最後の宣言）から5年間");
     expect(text).not.toContain("年齢にかかわらず");
-    expect(text).toContain("ダウンロードしていない回答文は失われます。");
+    expect(text).toContain("退会後は回答文を見られなくなります。");
     expect(text).toContain("コーチ名は表示されなくなります。");
     expect(text).not.toContain("オンラインコーチングの提供中は、あなたの指導の契約とやりとりも削除されます");
     await view.unmount();
@@ -158,7 +158,7 @@ describe("DeleteAccountPage", () => {
       const text = view.div.textContent ?? "";
       expect(text).toContain("You can close your account after any active coaching contracts and unresolved cases are settled.");
       expect(text).toContain("Once you close your account, you can no longer view coaching text you received as an athlete.");
-      expect(text).toContain("Any answers you have not downloaded will be lost.");
+      expect(text).toContain("After closing your account, you can no longer view the written response.");
       expect(text).toContain("The coach’s name will be hidden.");
       expect(text).toContain("Transaction and consent records, and reports needed for ongoing cases, are kept after account closure");
       expect(text).toContain("The statement of transaction terms (the terms shown for each ongoing coaching contract) and settlement records are kept as transaction records after account deletion, and are deleted once the later of the following periods has passed: seven years from March 16 of the year following their creation, and seven years from the day the contract ended.");

@@ -361,8 +361,9 @@ func assignedForeignReview(t *testing.T, h http.Handler, admin string) (coachID 
 	return coachID, coachTok, athleteTok, created.ID
 }
 
-// T10：補足回答・確認質問で last_provided_at が進み、項目が和集合で足される。
-func TestForeignProvisionTouchOnSupplementAndClarify(t *testing.T) {
+// T10：補足回答で last_provided_at が進み、項目が和集合で足される。
+// 新規の確認質問は #1883 で廃止され、送っても提供記録は進まない。
+func TestForeignProvisionTouchOnSupplementAndClarifyRemoved(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupCoachChoice(t)
 	admin := adminToken(t, h)
@@ -388,7 +389,7 @@ func TestForeignProvisionTouchOnSupplementAndClarify(t *testing.T) {
 		t.Fatalf("supplement touch %+v", r)
 	}
 
-	// 返却後の確認質問。
+	// 返却後の新規の確認質問は廃止済みで、提供記録も進まない。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+requestID+"/start", coachTok, nil); rec.Code != http.StatusOK {
 		t.Fatalf("start %d %s", rec.Code, rec.Body.String())
 	}
@@ -397,21 +398,21 @@ func TestForeignProvisionTouchOnSupplementAndClarify(t *testing.T) {
 	}
 	before = backdate()
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+requestID+"/clarify", athleteTok,
-		map[string]any{"body": "接地の意識をもう少し教えてください"}); rec.Code != http.StatusOK {
-		t.Fatalf("clarify %d %s", rec.Code, rec.Body.String())
+		map[string]any{"body": "接地の意識をもう少し教えてください"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("removed clarify %d %s", rec.Code, rec.Body.String())
 	}
 	r = foreignRecordsFor(t, requestID)[0]
-	if !r.LastProvided.After(before) || !slices.Contains(r.DataItems, "clarify_text") {
-		t.Fatalf("clarify touch %+v", r)
+	if r.LastProvided.After(before) || slices.Contains(r.DataItems, "clarify_text") {
+		t.Fatalf("removed clarify touched record %+v", r)
 	}
-	// 和集合なので二重登録されない。
+	// 和集合なので補足の項目は二重登録されない。
 	count := 0
 	for _, item := range r.DataItems {
-		if item == "clarify_text" || item == "supplement_text" {
+		if item == "supplement_text" {
 			count++
 		}
 	}
-	if count != 2 {
+	if count != 1 {
 		t.Fatalf("duplicated items %v", r.DataItems)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,89 +69,6 @@ RETURNING requested_at`, root.Kind, root.ID, a.ID, a.Owner, forced).Scan(&reques
 INSERT INTO video_deletion_evidence (root_type, root_id, asset_id, owner_role, requested_by, requested_at, outcome)
 VALUES ($1, $2, $3, $4, $5, $6, 'requested')`, root.Kind, root.ID, a.ID, a.Owner, uid, requested)
 	return err
-}
-
-func (s *Server) requestVideoDeletion(w http.ResponseWriter, r *http.Request) {
-	p, kind, id, ok := s.retentionIdentity(w, r)
-	if !ok {
-		return
-	}
-	ctx := r.Context()
-	var changed bool
-	err := s.withRetentionRoot(ctx, kind, id, func(tx pgx.Tx, root retentionRoot) error {
-		role := root.role(p.ID)
-		if role == "" {
-			return pgx.ErrNoRows
-		}
-		if root.Held {
-			return errVideoRetentionHeld
-		}
-		if root.Purged && role != "coach" {
-			return nil
-		}
-		assets, err := getRetentionAssets(ctx, tx, kind, id)
-		if err != nil {
-			return err
-		}
-		for _, a := range assets {
-			if role == "coach" && a.Owner != "coach" {
-				continue
-			}
-			if a.State != "active" && !(role == "coach" && (a.State == "shared_retained" || a.State == "deletion_pending" && !a.Forced)) {
-				continue
-			}
-			if err := queueVideoDeletion(ctx, tx, root, a, &p.ID, role == "coach"); err != nil {
-				return err
-			}
-			if role == "coach" {
-				if _, err := tx.Exec(ctx, `
-SELECT pg_advisory_xact_lock(hashtextextended('media-retire:' || $1::text, 0));
-`, a.ID); err != nil {
-					return err
-				}
-				if _, err := tx.Exec(ctx, `INSERT INTO cloudinary_retirements (public_id)
-VALUES ($1) ON CONFLICT (public_id) DO NOTHING`, a.ID); err != nil {
-					return err
-				}
-				if _, err := tx.Exec(ctx, `DELETE FROM coach_offer_application_videos WHERE video_public_id = $1`, a.ID); err != nil {
-					return err
-				}
-			}
-			changed = true
-		}
-		if !changed {
-			return nil
-		}
-		if role == "coach" {
-			if root.Requester != nil {
-				return queueRetentionEvent(ctx, tx, root, "coach_deleted", "player", *root.Requester, s.retentionNow())
-			}
-			return nil
-		}
-		_, err = tx.Exec(ctx, `UPDATE `+retentionTable(kind)+`
-SET video_deletion_requested_at = statement_timestamp(), video_deletion_requested_by = $2 WHERE id = $1`,
-			id, p.ID)
-		if err == nil && root.Coach != nil && (root.Anchor == nil || root.ConsultationOpen) {
-			err = queueRetentionEvent(ctx, tx, root, "player_deleted", "coach", *root.Coach, s.retentionNow())
-		}
-		return err
-	})
-	if errors.Is(err, errVideoRetentionHeld) {
-		Error(w, http.StatusConflict, "video_deletion_blocked", "対応中のため、今は削除できません")
-		return
-	}
-	if err != nil {
-		MapDBError(w, err)
-		return
-	}
-	// The pending transaction has already committed. A timeout or failed CDN
-	// deletion leaves only the unfinished assets for the scheduled retry.
-	if changed {
-		if _, err := s.purgeRetentionRoot(ctx, kind, id, false); err != nil {
-			slog.Warn("video deletion request queued for retry", "kind", kind, "id", id, "err", err)
-		}
-	}
-	JSON(w, http.StatusAccepted, map[string]bool{"accepted": true})
 }
 
 func (s *Server) purgeRetentionRoot(ctx context.Context, kind string, id uuid.UUID, scheduled bool) (bool, error) {

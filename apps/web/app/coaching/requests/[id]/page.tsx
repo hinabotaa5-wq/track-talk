@@ -1,5 +1,4 @@
 "use client";
-import { VideoRetentionPanel } from "@/components/video-retention";
 import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { L } from "@/lib/i18n";
 
@@ -14,9 +13,7 @@ import { ReviewWithdrawalNotice } from "@/components/review-withdraw";
 import { CoachingConsultations } from "@/components/coaching-consultations";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { coachText } from "@/lib/coaching-display";
-import { reviewTextForDownload, saveTextFile } from "@/lib/coaching-text-download";
 import { ReviewResponseView } from "@/components/review-response";
-import { ReviewClarifyForm } from "@/components/review-clarify";
 import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
 import { coachEventLabels } from "@/lib/coach-recruit";
@@ -338,22 +335,6 @@ function ReviewRequestView() {
       {request.info_request ? <ReviewInfoHistory info={request.info_request} viewer="requester" body={coachText(request.info_request.body, request.info_request_ja, { mine: false, state: request.info_request_ja_translation_state })} /> : null}
       {request.status === "needs_info" ? <ResubmitForm request={request} token={token} onChange={setRequest} /> : null}
 
-      <VideoRetentionPanel kind="review" id={request.id} token={token}
-        revision={request.response && !request.response.hidden ? request.response.clarify_requested_at ?? request.status : request.status}
-        onChange={(hiding) => {
-          if (!hiding) {
-            setPolls((value) => value + 1);
-            return;
-          }
-          setRequest((current) => current ? {
-            ...current, video_url: null, thumbnail_url: null,
-            premium_groups: current.premium_groups?.map((group) => ({
-              ...group, videos: group.videos.map((video) => ({ ...video, video_url: null, thumbnail_url: null })),
-            })),
-            response: current.response ? { ...current.response, demo_video_url: null } : current.response,
-          } : current);
-        }}
-      />
       <section aria-label={L("依頼内容")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
         <h2 className="text-sm font-semibold text-slate-300">{L("依頼内容")}</h2>
         {/* プレミアム（本体 #1053）は、動画を枠ごとにまとめ、動画ごとの入力を併記する。相談内容の自由記述はない。 */}
@@ -391,14 +372,6 @@ function ReviewRequestView() {
       {request.response ? (
         <>
           <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
-          {!request.response.hidden ? (
-            <Button type="button" variant="secondary" onClick={() => {
-              const text = reviewTextForDownload(request);
-              if (text) saveTextFile(text, `tracktalk-review-${request.id.slice(0, 8)}.txt`);
-            }}>{L("回答文をダウンロード")}</Button>
-          ) : null}
-          {/* 返却後の無料の確認質問（本体 #1181）。返却から7日以内・未使用のときだけ API が clarify_available を立てる。送ると消え、質問は回答の最後に出る。 */}
-          {request.clarify_available ? <ReviewClarifyForm<ReviewRequest> requestID={request.id} token={token} onSent={setRequest} /> : null}
           {/* 担当コーチの SNS・ホームページ（本体 #1124）。コーチ詳細と同じ部品・同じリンク仕様。登録が無ければ欄ごと出さない。 */}
           {request.coach?.sns_urls?.length ? (
             <section aria-label={L("SNS・ホームページ")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4">
