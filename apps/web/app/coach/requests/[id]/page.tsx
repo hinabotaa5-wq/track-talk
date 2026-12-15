@@ -1,6 +1,7 @@
 "use client";
 
 import { VideoRetentionPanel } from "@/components/video-retention";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
 import { WorkOrderView } from "@/components/work-order-terms";
@@ -113,6 +114,7 @@ function fieldErrors(err: unknown, locale: Locale): Record<string, string> {
 }
 
 function ResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
+  const confirmDialog = useConfirm();
   const [good, setGood] = useState("");
   const guard = useSolicitationGuard(coachResponseGuard);
   const [fix1, setFix1] = useState("");
@@ -149,7 +151,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       return;
     }
     if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies, ...(file ? [demoNote] : [])].join("\n"))) return;
-    if (!window.confirm(L("送信しますか？"))) return;
+    if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
     if (!acquire()) return;
     setErrors({});
     try {
@@ -235,6 +237,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
 // プレミアムの返却（本体 #1053 補足）：動画があるグループごとの自由記入（各2000字、項目分けなし）＋最後のまとめ（2000字）＋任意の見本動画。
 // 根拠はグループ名（テーマ名）で引用する（依頼内容のグループ表示がそのまま引用になる）。
 function PremiumResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
+  const confirmDialog = useConfirm();
   const groups = request.premium_groups ?? [];
   const guard = useSolicitationGuard(coachResponseGuard);
   const [summary, setSummary] = useState("");
@@ -267,7 +270,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       return;
     }
     if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary, ...(file ? [demoNote] : [])].join("\n"))) return;
-    if (!window.confirm(L("送信しますか？"))) return;
+    if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
     if (!acquire()) return;
     setErrors({});
     try {
