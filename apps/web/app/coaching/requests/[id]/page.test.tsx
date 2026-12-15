@@ -146,12 +146,6 @@ async function teardown(root: Root, container: HTMLDivElement) {
   setActiveLocale("ja");
 }
 
-function listLink(container: HTMLDivElement) {
-  const link = container.querySelector('a[href="/me/coaching/requests"]');
-  if (!link) throw new Error("依頼の一覧へのリンクが見つかりません");
-  return link as HTMLAnchorElement;
-}
-
 async function click(element: Element) {
   await act(async () => {
     element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
