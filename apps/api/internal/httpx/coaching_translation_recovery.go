@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -80,6 +79,8 @@ func workRank(w translationWork, existing map[uuid.UUID]map[string]db.CoachingTr
 	switch {
 	case ex.State == itemStateFailed:
 		return 0
+	case ex.State == itemStateDone && !storedTranslationUsable(w.unit, ex):
+		return 0 // 原文返し等の不良訳は失敗項目と同じ優先度で再生成する
 	case ex.State == itemStateDone && ex.TranslationVersion < translationVersion:
 		return 2 // 版数だけ古い（旧訳を表示中）
 	case ex.State == itemStateGenerating:
@@ -109,7 +110,7 @@ func generationEligible(u translationUnit, ex db.CoachingTranslationItem, ok boo
 	}
 	switch ex.State {
 	case itemStateDone:
-		return ex.TranslationVersion < translationVersion || strings.TrimSpace(derefString(ex.Translation)) == ""
+		return ex.TranslationVersion < translationVersion || !storedTranslationUsable(u, ex)
 	case itemStateFailed:
 		if ex.AttemptCount >= translationMaxAttempts {
 			return false
@@ -123,7 +124,9 @@ func generationEligible(u translationUnit, ex db.CoachingTranslationItem, ok boo
 }
 
 // claimTranslationItem は生成権を原子的に確保する。確保できたら試行回数（失敗時の記録用）を返す。
-func (s *Server) claimTranslationItem(ctx context.Context, w translationWork, hash string, token uuid.UUID) (int32, bool, error) {
+// allowDoneRegen は、保存済みdone行の訳が不良（原文返し等）で再生成を許す場合に真。
+// 原文は行に保存されていないため、不良判定は呼び出し側の storedTranslationUsable が行う。
+func (s *Server) claimTranslationItem(ctx context.Context, w translationWork, hash string, token uuid.UUID, allowDoneRegen bool) (int32, bool, error) {
 	var attempt int32
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO coaching_translation_items
@@ -153,7 +156,8 @@ func (s *Server) claimTranslationItem(ctx context.Context, w translationWork, ha
 					OR coaching_translation_items.next_retry_at <= now()))
 			OR (coaching_translation_items.state = 'done'
 				AND (coaching_translation_items.translation_version < $5
-					OR btrim(coalesce(coaching_translation_items.translation, '')) = ''))
+					OR btrim(coalesce(coaching_translation_items.translation, '')) = ''
+					OR $10))
 			OR (coaching_translation_items.state = 'generating'
 				AND (coaching_translation_items.claim_expires_at IS NULL
 					OR coaching_translation_items.claim_expires_at <= now())
@@ -161,7 +165,7 @@ func (s *Server) claimTranslationItem(ctx context.Context, w translationWork, ha
 		)
 		RETURNING attempt_count`,
 		w.refType, w.refID, w.unit.key, hash, translationVersion, token,
-		time.Now().Add(translationClaimTTL), translationMaxAttempts, w.bypassRetry).Scan(&attempt)
+		time.Now().Add(translationClaimTTL), translationMaxAttempts, w.bypassRetry, allowDoneRegen).Scan(&attempt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, false, nil
 	}
@@ -244,12 +248,15 @@ func (s *Server) ensureTranslationWork(ctx context.Context, work []translationWo
 
 func (s *Server) ensureOneTranslation(ctx context.Context, w translationWork, existing map[uuid.UUID]map[string]db.CoachingTranslationItem) workResult {
 	hash := itemSourceHash(w.unit.source)
-	if ex, ok := existing[w.refID][w.unit.key]; ok && ex.State == itemStateDone && ex.SourceHash == hash &&
-		ex.TranslationVersion == translationVersion && strings.TrimSpace(derefString(ex.Translation)) != "" {
+	ex, exOK := existing[w.refID][w.unit.key]
+	if exOK && ex.State == itemStateDone && ex.SourceHash == hash &&
+		ex.TranslationVersion == translationVersion && storedTranslationUsable(w.unit, ex) {
 		return workResult{outcome: translateCurrent}
 	}
+	allowDoneRegen := exOK && ex.State == itemStateDone && ex.SourceHash == hash &&
+		!storedTranslationUsable(w.unit, ex)
 	token := uuid.New()
-	attempt, claimed, err := s.claimTranslationItem(ctx, w, hash, token)
+	attempt, claimed, err := s.claimTranslationItem(ctx, w, hash, token, allowDoneRegen)
 	if err != nil {
 		slog.Error("coaching translation: claim", "err", err, "ref_type", w.refType, "ref_id", w.refID, "item", w.unit.key)
 		return workResult{outcome: translateDeferred, kind: failureOther}
@@ -346,7 +353,7 @@ func (v translationViewer) displayStateFor(u translationUnit, own bool, ex db.Co
 		return displayReady, true
 	}
 	if ok && ex.SourceHash == itemSourceHash(u.source) && ex.TranslationVersion <= translationVersion &&
-		strings.TrimSpace(derefString(ex.Translation)) != "" {
+		storedTranslationUsable(u, ex) {
 		return displayReady, true
 	}
 	if ok && ex.SourceHash == itemSourceHash(u.source) && ex.State == itemStateFailed &&
