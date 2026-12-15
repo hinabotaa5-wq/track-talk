@@ -147,8 +147,8 @@ it("件数の検証規則と aria-label は従来どおり（正の有限数だ�
 // 本体 #1252・#1274：特集ページだけ large 指定で 56px（size-14・アイコン size-7）にする。既定（コーチ一覧）は 44px（size-11・アイコン size-5）のまま。
 const tokens = (value: string | null | undefined) => (value ?? "").split(/\s+/).filter(Boolean);
 const circleRest = [
-  "relative", "inline-flex", "shrink-0", "items-center", "justify-center", "rounded-full", "border", "border-white/25",
-  "bg-white/10", "text-slate-100", "transition", "hover:border-blue-400/50", "hover:bg-blue-500/15", "active:scale-[0.98]",
+  "relative", "inline-flex", "shrink-0", "items-center", "justify-center", "rounded-full", "border", "border-slate-600/60",
+  "bg-slate-800", "text-white", "transition", "hover:border-sky-400/60", "hover:bg-slate-700", "active:scale-[0.98]",
 ];
 const renderLarge = async () => {
   await act(async () => root.render(<CoachSelfButton large />));
@@ -165,7 +165,7 @@ it("A1：プロパティなし（コーチ一覧の形）は 2リンクとも si
     expect(circle).not.toContain("size-14");
     expect(circle).toEqual(expect.arrayContaining(circleRest));
     const icon = tokens(a.querySelector("svg")?.getAttribute("class"));
-    expect(icon).toEqual(expect.arrayContaining(["size-5", "shrink-0", "text-blue-300"]));
+    expect(icon).toEqual(expect.arrayContaining(["size-5", "shrink-0", "text-sky-400"]));
     expect(icon).not.toContain("size-7");
   }
 });
