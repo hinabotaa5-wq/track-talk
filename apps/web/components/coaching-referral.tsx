@@ -103,9 +103,9 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
     <h2 className={compact ? "text-sm font-semibold" : "font-semibold"}>{referralHeadline()}</h2>
     {compact ? null : <p className="text-sm">{referralBody()}</p>}
     <p className="text-xs">{legacyTicket ? L("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません") : referralConditions()}</p>
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p className="text-sm">{L("あなたの紹介コード")} <strong className={active ? "font-mono tracking-wider" : "font-mono tracking-wider text-slate-500 line-through decoration-red-500 decoration-2"}>{code}</strong></p>
-      {active ? <Button type="button" variant="secondary" onClick={async () => {
+      {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" onClick={async () => {
         try {
           await navigator.clipboard.writeText(code);
           setCopyStatus(L("コピーしました"));
@@ -113,7 +113,7 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
           setCopyStatus(L("紹介コードを選択してコピーしてください"));
         }
       }}>{L("コピー")}</Button> : null}
-      {active ? <Button type="button" variant="secondary" onClick={async () => {
+      {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" onClick={async () => {
         const text = L("TrackTalkでコーチにフォーム添削してもらえるよ。購入のときに紹介コード「{v0}」を入れてね。", { v0: code });
         if (typeof navigator.share === "function") {
           try {

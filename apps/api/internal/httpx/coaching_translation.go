@@ -48,10 +48,12 @@ const (
 	// メニュー（最大14日分）やチャット本文（最大2000字）の訳が切れないよう、出力の上限だけ広げる。モデルは s.ai の設定のまま。
 	coachingTranslationMaxTokens = 8192
 
-	// translationVersion は、プロンプト・用語集・モデルの版。日→英プロンプトに
-	// レーン等の番号表記の規則を足したため1つ上げる（#1591）。版が古い項目は
-	// 旧訳を表示し続けながら遅延再生成で置き換わる。
-	translationVersion int32 = 3
+	// translationVersion は、プロンプト・用語集・モデルの版。原文返し（未翻訳）の
+	// 訳をreadyにしない検証を入れたため1つ上げる。既存行は生成権確保の条件
+	// （doneは版が古い場合のみ再生成可）に乗せて再生成対象にし、不良訳は
+	// storedTranslationUsable で表示からも外す。正常な旧訳は表示し続けながら
+	// 遅延再生成で置き換わる。
+	translationVersion int32 = 4
 
 	// 訳の対象レコードの種類。
 	refTypeReview       = "review"
@@ -461,16 +463,51 @@ func japaneseSequences(s string) []string {
 	return out
 }
 
+func japaneseRuneCount(s string) int {
+	n := 0
+	for _, r := range s {
+		if unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han) {
+			n++
+		}
+	}
+	return n
+}
+
+func englishLetterCount(s string) int {
+	n := 0
+	for _, r := range s {
+		if ('a' <= r && r <= 'z') || ('A' <= r && r <= 'Z') {
+			n++
+		}
+	}
+	return n
+}
+
+// validateJapaneseResidual は、英訳に日本語が残っていないかを見る。固有名詞や
+// 用語の残存（原文にある短い連なり）は許すが、原文返しに近い量・割合の
+// 日本語が残る訳は未翻訳として弾く。
 func validateJapaneseResidual(source, translation string) error {
 	for _, seq := range japaneseSequences(translation) {
 		if !strings.Contains(source, seq) {
 			return fmt.Errorf("coaching translation: Japanese text remains")
 		}
 	}
+	ja := japaneseRuneCount(translation)
+	if ja > 12 {
+		return fmt.Errorf("coaching translation: too much Japanese text remains")
+	}
+	if ja > 8 {
+		en := englishLetterCount(translation)
+		if float64(ja)/float64(ja+en) > 0.3 {
+			return fmt.Errorf("coaching translation: too much Japanese text remains")
+		}
+	}
 	return nil
 }
 
-func validateEnglishResidual(translation string) error {
+// nonAllowedEnglishWordCount は、単位・略語・連絡先らしき表記を除いた英単語の数を返す。
+// 和訳に英語が残っていないかの判定と、原文完全一致を許すかの判定で使う。
+func nonAllowedEnglishWordCount(translation string) int {
 	s := urlPattern.ReplaceAllString(translation, " ")
 	s = domainPattern.ReplaceAllString(s, " ")
 	s = emailPattern.ReplaceAllString(s, " ")
@@ -482,19 +519,19 @@ func validateEnglishResidual(translation string) error {
 		"lb": true, "mph": true, "x": true, "cm": true, "km": true, "g": true,
 		"oz": true, "in": true,
 	}
-	englishCount := 0
+	n := 0
 	for _, word := range words {
 		if !allowed[strings.ToLower(word)] {
-			englishCount++
+			n++
 		}
 	}
-	japaneseCount := 0
-	for _, r := range translation {
-		if unicode.In(r, unicode.Hiragana, unicode.Katakana, unicode.Han) {
-			japaneseCount++
-		}
-	}
-	if englishCount >= 5 && float64(englishCount)/(float64(englishCount)+float64(japaneseCount)/2) > 0.3 {
+	return n
+}
+
+func validateEnglishResidual(translation string) error {
+	englishCount := nonAllowedEnglishWordCount(translation)
+	japaneseCount := japaneseRuneCount(translation)
+	if englishCount >= 4 && float64(englishCount)/(float64(englishCount)+float64(japaneseCount)/2) > 0.25 {
 		return fmt.Errorf("coaching translation: English text remains")
 	}
 	return nil
@@ -522,7 +559,16 @@ func validateCoachingTranslation(dir translationDir, source, translation string)
 		return errTranslationValidation
 	}
 	if strings.TrimSpace(source) == strings.TrimSpace(translation) {
-		return nil
+		// 原文完全一致を許すのは、訳す対象の言語の内容がほぼ無い場合だけ
+		// （数字・記号・単位・略語・英字主体の短文など）。日本語の文が英訳欄に、
+		// 英語の文が和訳欄にそのまま返るのは未翻訳として弾く。
+		if dir == toEnglish && japaneseRuneCount(translation) == 0 {
+			return nil
+		}
+		if dir == toJapanese && nonAllowedEnglishWordCount(translation) == 0 {
+			return nil
+		}
+		return errTranslationValidation
 	}
 	numberText := translation
 	if dir == toJapanese {
@@ -624,11 +670,22 @@ func answerIndexUnits(units []translationUnit, prefix string, dir translationDir
 	return units
 }
 
+// storedTranslationUsable は、保存済みの訳を表示・現行扱いしてよいかを見る。
+// 原文返し等の不良訳は、保存済みでも表示せず再生成対象にする。
+func storedTranslationUsable(u translationUnit, ex db.CoachingTranslationItem) bool {
+	t := derefString(ex.Translation)
+	if strings.TrimSpace(t) == "" {
+		return false
+	}
+	return validateCoachingTranslation(u.dir, u.source, t) == nil
+}
+
 // translationValue は、現在の原文ハッシュに一致する訳を返す。版が古いものも、
 // 新訳ができるまで旧訳を表示するため許容する。生成中・失敗でも旧訳があれば返す。
+// ただし原文返し等の不良訳は返さない。
 func translationValue(u translationUnit, ex db.CoachingTranslationItem, ok bool) string {
 	if !ok || ex.SourceHash != itemSourceHash(u.source) || ex.TranslationVersion > translationVersion ||
-		strings.TrimSpace(derefString(ex.Translation)) == "" {
+		!storedTranslationUsable(u, ex) {
 		return ""
 	}
 	return derefString(ex.Translation)
@@ -1385,7 +1442,7 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 		for _, w := range work {
 			ex, ok := existing[w.refID][w.unit.key]
 			if ok && ex.State == itemStateDone && ex.SourceHash == itemSourceHash(w.unit.source) &&
-				ex.TranslationVersion == translationVersion && strings.TrimSpace(derefString(ex.Translation)) != "" {
+				ex.TranslationVersion == translationVersion && storedTranslationUsable(w.unit, ex) {
 				counts.skipped++
 				continue
 			}

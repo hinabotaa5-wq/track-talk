@@ -46,8 +46,8 @@ func TestCoachingTranslationPrompt(t *testing.T) {
 			t.Fatalf("ja->en prompt missing lane-number rule %q:\n%s", want, jaToEn)
 		}
 	}
-	if translationVersion != 3 {
-		t.Fatalf("translationVersion = %d, want 3", translationVersion)
+	if translationVersion != 4 {
+		t.Fatalf("translationVersion = %d, want 4", translationVersion)
 	}
 
 	enToJa := coachingTranslationPrompt(toJapanese, textTranslationFormat, "Run fast", true)
@@ -95,7 +95,19 @@ func TestValidateCoachingTranslation(t *testing.T) {
 		dir                       translationDir
 		wantErr                   bool
 	}{
-		{name: "exact source is allowed", source: "Run 5 reps", translation: "Run 5 reps", dir: toJapanese},
+		{name: "exact english source is rejected", source: "Run 5 reps", translation: "Run 5 reps", dir: toJapanese, wantErr: true},
+		{name: "exact japanese source is rejected", source: "スタートの1歩目が大きく出過ぎて、2歩目で詰まる感じがあります。", translation: "スタートの1歩目が大きく出過ぎて、2歩目で詰まる感じがあります。", dir: toEnglish, wantErr: true},
+		{name: "exact gibberish is allowed", source: "あああああああ", translation: "Aaaaaaa", dir: toEnglish},
+		{name: "exact latin gibberish is allowed", source: "Aaaaaaa", translation: "Aaaaaaa", dir: toEnglish},
+		{name: "exact numbers are allowed", source: "11.33", translation: "11.33", dir: toEnglish},
+		{name: "exact pb is allowed", source: "PB 11.33", translation: "PB 11.33", dir: toEnglish},
+		{name: "exact unit is allowed", source: "10 yd", translation: "10 yd", dir: toJapanese},
+		{name: "exact abbreviation is allowed", source: "RPE 8", translation: "RPE 8", dir: toJapanese},
+		{name: "exact japanese proper noun is rejected", source: "東京", translation: "東京", dir: toEnglish, wantErr: true},
+		{name: "masked marker translation is allowed", source: "私だ[マスキング済み]映っています", translation: "It's me [masked] appearing in it.", dir: toEnglish},
+		{name: "mostly japanese remains", source: "接地の瞬間に腰が落ちて地面を前に押してる感じがします", translation: "I feel like 接地の瞬間に腰が落ちて地面を前に押してる感じがします", dir: toEnglish, wantErr: true},
+		{name: "japanese term remains", source: "引き付けが遅れます", translation: "The 引き付け (leg recovery) is late", dir: toEnglish},
+		{name: "partial english remains", source: "Keep your hips tall and land under your body", translation: "骨盤を立てて land under your body", dir: toJapanese, wantErr: true},
 		{name: "signed wind mismatch", source: "風速+1.2、-0.3", translation: "wind +1.2、+0.3", dir: toEnglish, wantErr: true},
 		{name: "signed wind match", source: "風速+1.2、-0.3", translation: "wind +1.2、-0.3", dir: toEnglish},
 		{name: "decimal missing", source: "11秒20 12.5", translation: "11.20", dir: toEnglish, wantErr: true},
