@@ -823,15 +823,6 @@ export function PremiumRequestForm() {
                       aria-invalid={contactField === titleField || undefined} disabled={pending} />
                     {contactField === titleField ? contactError : null}
                   </label>
-                  <label className="block space-y-1">
-                    <span className="block text-xs font-semibold text-slate-300">{L("何を意識して取り組んでいるか・何が目的か・何を見てほしいか")}</span>
-                    <Textarea rows={2} name="focus_note" data-note-key={group.key} value={group.focus_note}
-                      onChange={(e) => { updateGroup(group.key, { focus_note: e.target.value }); setNoteErrors((prev) => prev.filter((k) => k !== group.key)); }}
-                      placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")} maxLength={premiumGroupInputLimits.focus_note}
-                      aria-required aria-invalid={contactField === noteField || noteErrors.includes(group.key) || undefined} disabled={pending} />
-                    {contactField === noteField ? contactError : null}
-                    {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループの説明を入力してください")}</span> : null}
-                  </label>
                   <ol className="space-y-2" data-testid="premium-videos">
                     {group.videos.map((video, index) => (
                       <li key={video.key} data-testid="premium-video" className="space-y-2 rounded-lg border border-white/15 bg-white/5 p-2">
@@ -889,6 +880,15 @@ export function PremiumRequestForm() {
                       </li>
                     ))}
                   </ol>
+                  <label className="block space-y-1">
+                    <span className="block text-xs font-semibold text-slate-300">{L("何を意識して取り組んでいるか・何が目的か・何を見てほしいか")}</span>
+                    <Textarea rows={2} name="focus_note" data-note-key={group.key} value={group.focus_note}
+                      onChange={(e) => { updateGroup(group.key, { focus_note: e.target.value }); setNoteErrors((prev) => prev.filter((k) => k !== group.key)); }}
+                      placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")} maxLength={premiumGroupInputLimits.focus_note}
+                      aria-required aria-invalid={contactField === noteField || noteErrors.includes(group.key) || undefined} disabled={pending} />
+                    {contactField === noteField ? contactError : null}
+                    {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループの説明を入力してください")}</span> : null}
+                  </label>
                   {videoErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループに動画を追加してください")}</span> : null}
                   {videos.length < maxPremiumVideos ? (
                     <label className="block space-y-1">
