@@ -51,6 +51,6 @@ export function healthFieldLabel(field: string): string {
 export function healthDetectionText(detection: HealthDetection): string {
   return L("医療情報は書かないでください。修正してください。（{field}：「{terms}」）", {
     field: healthFieldLabel(detection.field),
-    terms: detection.terms.join("」「"),
+    terms: detection.terms.join(", "),
   });
 }
