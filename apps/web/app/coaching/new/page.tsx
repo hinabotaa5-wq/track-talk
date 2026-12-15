@@ -209,6 +209,8 @@ function StandardRequestPage() {
   // sessionStorage に保存して復元する。動画ファイル自体は保持できないため対象外。
   const draftRestored = useRef(false);
   useEffect(() => {
+    // 静的書き出しのため、下書きの復元は表示後に行う。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     try {
       const raw = sessionStorage.getItem("coaching-new-draft");
       if (raw) {
