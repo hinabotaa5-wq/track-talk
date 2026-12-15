@@ -83,7 +83,7 @@ it("英語表示：フラグ \"1\" ではバッジを英語で出し、未設定
 const classList1404 = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
 it("#1404 T1・T2：読みのあるカードは名前を国旗の列＋名前の列に分けて塊ごと中央に置く。国旗に testid は付けない。読みの無いカードは従来どおり", async () => {
-  apiFetch.mockResolvedValue({ coaches: [{ ...coach, id: "coach-g", name: "Glenn Smith", country_code: "US" }, coach] });
+  apiFetch.mockResolvedValue({ coaches: [{ ...coach, id: "coach-g", name: "Glenn Smith", name_kana: "グレン・スミス", country_code: "US" }, coach] });
   await act(async () => root.render(<PremiumCoachList />));
   const [glenn, plain] = [...container.querySelectorAll('[data-testid="premium-coach-list"] > li')];
   const kana = glenn.querySelector('[data-testid="coach-kana"]');

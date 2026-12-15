@@ -115,7 +115,7 @@ func (s *Server) listSupportPlanCoaches(w http.ResponseWriter, r *http.Request) 
 			nameEn = tr.NameEn
 		}
 		entry := map[string]any{
-			"id": id, "name": c.Name, "name_en": nameEn, "photo_url": s.coachPhotoURL(c.PhotoPublicID), "events": c.Events,
+			"id": id, "name": c.Name, "name_en": nameEn, "name_kana": c.NameKana, "photo_url": s.coachPhotoURL(c.PhotoPublicID), "events": c.Events,
 		}
 		if cs := consults[id]; cs != nil {
 			kinds = append(kinds, "competition_support")

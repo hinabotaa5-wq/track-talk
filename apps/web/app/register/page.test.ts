@@ -168,7 +168,7 @@ describe("RegisterPage", () => {
         document_consent_versions: {
           terms: "terms-2026-12-16",
           guidelines: "guidelines-2026-12-14",
-          privacy: "privacy-2026-12-15",
+          privacy: "privacy-2026-12-15b",
         },
       });
       expect(router.push).toHaveBeenCalledWith("/register/sent");

@@ -43,6 +43,7 @@ import { coachOfferExtrasHidden, offerTitles } from "@/lib/coach-offer";
 import { reviewAthleteInfoKeys, reviewAthleteInfoLabel, reviewAthleteInfoMultilineKeys, reviewConfirmRows, type ReviewAthleteInfo, type ReviewAthleteInfoKey } from "@/lib/purchase-confirm";
 import type { CoachEvent, CoachingMe, ReviewCoachOption, ReviewEstimate, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
+import { checkHealthText, healthDetectionText, type HealthDetection } from "@/lib/health-check";
 import { maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
@@ -137,6 +138,7 @@ function StandardRequestPage() {
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  const [healthDetections, setHealthDetections] = useState<HealthDetection[]>([]);
   // 100MB超過は動画選択欄の下に出す（本体 #1876）。共通エラー表示には出さない。
   const [videoError, setVideoError] = useState("");
   // 18歳未満の購入のたびの宣言。毎回チェックなしから始める。
@@ -430,8 +432,19 @@ function StandardRequestPage() {
       return;
     }
     if (!validate()) return;
-    if (needsConfirm) { setConfirming(true); return; }
-    void send();
+    void (async () => {
+      try {
+        const detections = await checkHealthText(token, [
+          { field: "question", text: question },
+          { field: "subject_description", text: subjectDescription },
+          ...reviewAthleteInfoKeys.map((key) => ({ field: key, text: athleteInfo[key] ?? "" })),
+        ]);
+        setHealthDetections(detections);
+        if (detections.length > 0) { setError(""); return; }
+      } catch { /* 事前チェック失敗時はサーバー側の検知に任せる */ }
+      if (needsConfirm) { setConfirming(true); return; }
+      void send();
+    })();
   }
 
   function validate(): boolean {
@@ -529,6 +542,7 @@ function StandardRequestPage() {
       try { sessionStorage.removeItem("coaching-new-draft"); } catch { /* 消せなくても遷移する */ }
       router.push(`/coaching/requests/${created.id}`);
     } catch (err) {
+      if (err instanceof ApiRequestError && err.detections?.length) setHealthDetections(err.detections);
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
       if (err instanceof ApiRequestError && ["ticket_kind_unavailable", "insufficient_tickets", "coupon_unavailable"].includes(err.code)) {
         // 残りを読み直す。選んだ種別は他に切り替えない（0枚の側は選べない表示になる）。
@@ -721,6 +735,7 @@ function StandardRequestPage() {
             <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>
 
+          {healthDetections.map((d) => <p key={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
           <FormError message={error} />
           {usPricePreview ? (
             <p className="text-sm text-slate-300">

@@ -28,7 +28,8 @@ import (
 // 9: 返却後の確認質問への補足1回を、レビューの内容行に書き戻した(本体 #1181)。
 // 10: コーチ報酬の繰り越しを累積型から「1回まで(翌々月15日に金額にかかわらず支払う)」に戻した(本体 #1501)。
 // 11: 海外コーチ向けに英語の通知を追加し、支払期限を「翌月15日と完了30日目の早い方」にした。国内文面は不変。
-const workOrderTermsVersion = 11
+// 12: 無料の確認質問の廃止に合わせ、レビューの内容行から補足1回の文を外した(本体 #1883)。既存の書き留めは当時の版のまま。
+const workOrderTermsVersion = 12
 
 // operatorName は Web の operatorName と同じ運営者名。両者を一致させること。
 const operatorName = "中窪日向"
@@ -167,7 +168,6 @@ func (s *Server) reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.
 		}
 		work = fmt.Sprintf("プレミアム（%s）。%dグループ・動画%d本を見て、グループごとの回答と最後のまとめを文章で返却", rr.Event, len(groups), len(videos))
 	}
-	work += "。返却後の確認質問への補足1回は本件の報酬に含む"
 	if rr.CoachID != nil {
 		countryCode, coachName, found := overseasCoachForWorkOrder(ctx, q, *rr.CoachID)
 		if found && countryCode != "" && countryCode != "JP" {
@@ -181,11 +181,11 @@ func (s *Server) reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.
 				if err != nil {
 					return workOrderTerms{}, err
 				}
-				englishWork = fmt.Sprintf("Premium (%s). Watch %d group(s), %d video(s) in total, and return written feedback for each group plus one overall summary. Includes one follow-up supplement in response to the athlete's confirmation question after your return.", rr.Event, len(groups), len(videos))
+				englishWork = fmt.Sprintf("Premium (%s). Watch %d group(s), %d video(s) in total, and return written feedback for each group plus one overall summary.", rr.Event, len(groups), len(videos))
 			} else if rr.VideoPublicID != nil {
-				englishWork = fmt.Sprintf("Single video review (%s). Watch the video and return written feedback. Includes one follow-up supplement in response to the athlete's confirmation question after your return.", rr.Event)
+				englishWork = fmt.Sprintf("Single video review (%s). Watch the video and return written feedback.", rr.Event)
 			} else {
-				englishWork = fmt.Sprintf("Standard (%s). Answer the athlete's question in writing. Includes one follow-up supplement in response to the athlete's confirmation question after your return.", rr.Event)
+				englishWork = fmt.Sprintf("Standard (%s). Answer the athlete's question in writing.", rr.Event)
 			}
 			return buildOverseasWorkOrderTerms(englishWork, price*share/100, rr.DueAt, consignedAt, countryCode, coachName), nil
 		}

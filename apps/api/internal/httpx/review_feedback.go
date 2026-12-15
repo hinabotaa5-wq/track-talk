@@ -14,13 +14,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// 返却された添削への匿名の感想（本体 #911）。
+// 返却された添削への感想（本体 #911、#1883 で即時・非匿名化）。
 // 感想は担当コーチにだけ届くフィードバックで、公開評価ではない。並び順・受付可否・報酬などには使わない。
-// コーチには送信から7日たってから、本文だけを見せる。どの選手・どの依頼かが分かる情報は一切出さない。
+// 新規分は送信直後に、どの依頼への感想かが分かる形でコーチへ届く。
+// #1883 以前に送られた匿名分は約束どおり、送信から7日たってから本文だけを見せる。
 
 const reviewFeedbackMaxRunes = 500
 
-// 感想が見えるようになったときのコーチへの知らせ。本文・選手・依頼には触れない固定文にする。
+// 匿名分が見えるようになったときのコーチへの知らせ。本文・選手・依頼には触れない固定文にする。
 const (
 	reviewFeedbackNoticeTitle = "選手からの感想が届きました"
 	reviewFeedbackNoticeBody  = "新しい感想が届いています。"
@@ -31,7 +32,7 @@ type reviewFeedbackReq struct {
 	Body *string `json:"body"`
 }
 
-// submitReviewFeedback は、返答が届いた自分の依頼に、匿名の感想を1回だけ送る。
+// submitReviewFeedback は、返答が届いた自分の依頼に、感想を1回だけ送る。
 func (s *Server) submitReviewFeedback(w http.ResponseWriter, r *http.Request) {
 	rr, ok := s.requesterReview(w, r)
 	if !ok {
@@ -82,11 +83,18 @@ func (s *Server) submitReviewFeedback(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// 新規分は即時にコーチへ知らせる（#1883）。依頼が分かる文にし、感想一覧へ誘導する。
+	s.notify(r.Context(), *rr.CoachID, notifyReview, push.Message{
+		Title: reviewFeedbackNoticeTitle,
+		Body:  "添削への感想が届いています。",
+		URL:   reviewFeedbackNoticeURL,
+		Tag:   "review-feedback-" + rr.ID.String(),
+	}, 24*time.Hour)
 	JSON(w, http.StatusCreated, map[string]any{"feedback_submitted": true, "visible_at": visibleAt})
 }
 
-// listCoachFeedback は、表示開始を過ぎた自分宛ての感想を、本文だけで返す。
-// 依頼ID・選手・種目・日付は返さない（どの添削への感想かを分からなくするため）。
+// listCoachFeedback は、表示開始を過ぎた自分宛ての感想を返す。
+// 非匿名分（#1883 以降）は依頼ID・種目・送信日を付け、匿名分は本文だけにする。
 func (s *Server) listCoachFeedback(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireApprovedReviewCoach(w, r)
 	if !ok {
@@ -98,12 +106,24 @@ func (s *Server) listCoachFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type item struct {
-		ID   uuid.UUID `json:"id"`
-		Body string    `json:"body"`
+		ID        uuid.UUID  `json:"id"`
+		Body      string     `json:"body"`
+		Anonymous bool       `json:"anonymous"`
+		RequestID *uuid.UUID `json:"request_id,omitempty"`
+		Event     string     `json:"event,omitempty"`
+		CreatedAt *time.Time `json:"created_at,omitempty"`
 	}
 	out := make([]item, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, item{ID: row.ID, Body: row.Body})
+		it := item{ID: row.ID, Body: row.Body, Anonymous: row.Anonymous}
+		if !row.Anonymous {
+			it.RequestID = &row.RequestID
+			if row.Event != nil {
+				it.Event = *row.Event
+			}
+			it.CreatedAt = &row.CreatedAt
+		}
+		out = append(out, it)
 	}
 	w, read := s.coachingReadOnSuccess(w, r, p.ID, "coach", nil, "/coach/feedback")
 	defer read()
@@ -120,8 +140,9 @@ func (s *Server) attachFeedbackSubmitted(ctx context.Context, out map[string]any
 	return nil
 }
 
-// notifyVisibleFeedbacks は、表示開始を過ぎた感想について、担当コーチに一度だけ知らせる。tick から呼ぶ。
-// 送信時点では知らせない（届いた時刻から選手を特定されないようにするため）。
+// notifyVisibleFeedbacks は、匿名分のうち表示開始を過ぎた感想について、担当コーチに一度だけ知らせる。tick から呼ぶ。
+// 匿名分は送信時点では知らせない（届いた時刻から選手を特定されないようにするため）。
+// 非匿名分は送信時に即時通知済みで、ここでは対象にならない。
 // 知らせは既存の message の知らせ（ベル・プッシュとも本人の「1回プラン」の設定に従う）。
 func (s *Server) notifyVisibleFeedbacks(ctx context.Context) (int, error) {
 	coaches, err := s.q.MarkReviewFeedbacksNotified(ctx)

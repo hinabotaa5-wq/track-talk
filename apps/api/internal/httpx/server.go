@@ -228,14 +228,6 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/me/consents/documents", s.consentDocuments)
 			r.Get("/me/consents/text-retention", s.getTextRetentionConsentDeadline)
 			r.Post("/me/consents/documents/refuse", s.refuseRetentionDocuments)
-			r.Get("/me/video-retention", s.listVideoRetention)
-			r.Get("/me/video-retention/{kind}/{id}", s.videoRetentionStatus)
-			r.Put("/me/video-retention/{kind}/{id}/selection", s.selectVideoRetention)
-			r.Delete("/me/video-retention/{kind}/{id}/videos", s.requestVideoDeletion)
-			r.Get("/me/video-retention/{kind}/{id}/videos/{asset}", s.downloadVideoRetention)
-			r.Get("/me/video-retention/{kind}/{id}/response.txt", s.exportVideoRetentionText)
-			r.Get("/coach/me/video-retention-consent", s.coachVideoRetentionConsent)
-			r.Put("/coach/me/video-retention-consent", s.coachVideoRetentionConsent)
 			r.Post("/me/consents/residence", s.residenceConsent)
 			r.Post("/me/consents/residence/start", s.residenceChangeStart)
 			r.Get("/me/residence", s.myResidence)
@@ -376,6 +368,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/coaching/coaches/{id}/resume", s.resumeCoach)
 			r.Post("/admin/coaching/coaches/{id}/end", s.endCoachRegistration)
 			r.Post("/admin/coaching/coaches/{id}/country", s.setCoachCountry)
+			r.Post("/admin/coaching/coaches/{id}/name-kana", s.setCoachNameKana)
 			r.Post("/admin/coaching/coaches/{id}/best-record-display", s.setCoachBestRecordDisplay)
 			r.Post("/admin/coaching/coaches/{id}/featured", s.setCoachFeatured)
 			r.Post("/admin/coaching/coaches/{id}/test-flag", s.setCoachTestFlag)
@@ -528,6 +521,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/coaching/us-tax-quote", s.usTaxQuote)
 				r.Get("/coaching/us-checkouts/{id}", s.myUSDCheckout)
 				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
+				r.Post("/coaching/health-check", s.healthCheck)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)
 				r.Post("/coaching/requests/{id}/consultations", s.saveConsultationDraft)
@@ -561,10 +555,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/coaching/requests/{id}/resubmit", s.resubmitReviewRequest)
 				r.Post("/coaching/requests/{id}/rating", s.rateReview)
 				r.Post("/coaching/requests/{id}/helpful", s.answerHelpful)
-				// 返却後に任意で書ける匿名の感想（本体 #911）。コーチには7日後に本文だけ見せる。
+				// 返却後に任意で書ける感想（本体 #911、#1883 で即時・非匿名化）。
 				r.Post("/coaching/requests/{id}/feedback", s.submitReviewFeedback)
-				// 返却後7日以内に1回だけ無料で送れる確認質問（本体 #1181）。差し戻しと同じく、メッセージ機能と一緒に開ける。
-				r.With(s.requireMessaging).Post("/coaching/requests/{id}/clarify", s.clarifyReview)
 				// コーチ側（プロフィール・報酬・プラン・契約・添削の返却）
 				// 顔写真（PUT /coach/me/photo）は応募の審査に使うので、閉じない方に置いてある。
 				r.Patch("/coach/me", s.updateCoachDuty)
@@ -596,7 +588,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Get("/coach/requests/{id}", s.getCoachReviewRequest)
 				r.Get("/coach/feedback", s.listCoachFeedback)
 				r.Post("/coaching/requests/{id}/response", s.submitReviewResponse)
-				// 確認質問への補足（本体 #1181、1依頼1回）。
+				// 確認質問への補足（本体 #1181、1依頼1回）。新規質問は #1883 で廃止し、既存分だけ受ける。
 				r.With(s.requireMessaging).Post("/coaching/requests/{id}/clarification", s.submitClarification)
 				// 返却前の「内容確認のための差し戻し」（1依頼1回）。コーチから依頼者への質問なので、メッセージ機能と一緒に開ける。
 				r.With(s.requireMessaging).Post("/coach/requests/{id}/info-request", s.requestReviewInfo)

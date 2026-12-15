@@ -1,8 +1,8 @@
 -- name: InsertReviewFeedback :one
--- 返却された添削への匿名の感想（本体 #911）。1添削につき1件まで（request_id の UNIQUE）。
--- 送信から7日たつまでコーチには見せない。
-INSERT INTO review_feedbacks (id, request_id, coach_id, body, visible_at)
-VALUES (sqlc.arg(id), sqlc.arg(request_id), sqlc.arg(coach_id), sqlc.arg(body), now() + interval '7 days')
+-- 返却された添削への感想（本体 #911、#1883 で即時・非匿名化）。1添削につき1件まで（request_id の UNIQUE）。
+-- 新規分は anonymous=false で即時表示。既存の匿名分（anonymous=true）は送信から7日たつまでコーチには見せない。
+INSERT INTO review_feedbacks (id, request_id, coach_id, body, visible_at, anonymous, notified_at)
+VALUES (sqlc.arg(id), sqlc.arg(request_id), sqlc.arg(coach_id), sqlc.arg(body), now(), false, now())
 ON CONFLICT (request_id) DO NOTHING
 RETURNING visible_at;
 
@@ -13,20 +13,24 @@ SELECT EXISTS (
 )::boolean;
 
 -- name: ListVisibleCoachFeedbacks :many
--- コーチに見せる感想。表示開始（送信から7日）を過ぎた自分宛てのものだけ。
--- どの依頼・どの選手かが分からないよう、id と本文しか返さない。
-SELECT id, body
-FROM review_feedbacks
-WHERE coach_id = sqlc.arg(coach_id)
-  AND visible_at <= now()
-ORDER BY visible_at DESC, id DESC
+-- コーチに見せる感想。表示開始を過ぎた自分宛てのものだけ。
+-- 匿名分（#1883 以前に送られたもの）は、ハンドラ側で依頼ID・種目・送信日を落として id と本文だけ返す。
+-- 非匿名分は依頼ID・種目・送信日を返す。
+SELECT f.id, f.body, f.anonymous, f.created_at, f.request_id, r.event
+FROM review_feedbacks f
+LEFT JOIN review_requests r ON r.id = f.request_id
+WHERE f.coach_id = sqlc.arg(coach_id)
+  AND f.visible_at <= now()
+ORDER BY f.visible_at DESC, f.id DESC
 LIMIT 200;
 
 -- name: MarkReviewFeedbacksNotified :many
--- 表示開始を過ぎて、まだ知らせていない感想に印をつけ、知らせる先のコーチを返す。tick から呼ぶ。
+-- 匿名分のうち表示開始を過ぎて、まだ知らせていない感想に印をつけ、知らせる先のコーチを返す。tick から呼ぶ。
+-- 非匿名分は送信時に即時通知し notified_at が入っているため対象にならない。
 -- 印をつけた行だけを返すので、tick が重なっても同じ感想を二度知らせない。
 UPDATE review_feedbacks
 SET notified_at = now()
-WHERE visible_at <= now()
+WHERE anonymous
+  AND visible_at <= now()
   AND notified_at IS NULL
 RETURNING coach_id;

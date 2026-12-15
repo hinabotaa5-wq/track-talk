@@ -27,10 +27,10 @@ const usLegalPaths = ["/legal/us-terms", "/legal/us-privacy", "/legal/consumer-h
 
 // 種目・生まれた年を決める前でも開ける画面。ここ以外は、決める画面に送り返す。
 // 年を登録したくない人が退会できるよう、退会の画面と退会後の画面も開ける（本体 #1045）。
-const openPrefixes = ["/me/profile", "/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/me/video-retention", "/goodbye", ...usLegalPaths];
+const openPrefixes = ["/me/profile", "/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/goodbye", ...usLegalPaths];
 
 // 海外の事業者に預けることへ同意する前でも開ける画面。同意しない人が退会できるよう、退会の画面も開ける。
-const consentOpenPrefixes = ["/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/me/video-retention", "/goodbye", ...usLegalPaths];
+const consentOpenPrefixes = ["/consent", "/login", "/register", "/reset-password", "/auth", "/terms", "/privacy", "/contact", "/guidelines", "/guardian", "/me/delete", "/goodbye", ...usLegalPaths];
 
 function under(pathname: string, prefixes: string[]) {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));

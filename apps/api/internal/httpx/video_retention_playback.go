@@ -11,10 +11,8 @@ import (
 func retentionStopsPlayback(root retentionRoot, assets []retentionAsset, role string, now time.Time) map[string]bool {
 	blocked := make(map[string]bool, len(assets))
 	closed := root.Purged || root.AccessClosed && !root.Held
-	end := root.Anchor
-	if end == nil {
-		end = root.CandidateAnchor
-	}
+	// 起算点（返却時点）ではなくコーチの閲覧期限で止める。期限未確定（reconcile前）は止めない。
+	end := root.effectiveUntil("coach")
 	coachClosed := role == "coach" && end != nil && !now.Before(*end) && !root.Held && !root.ConsultationOpen
 	for _, a := range assets {
 		blocked[a.Key] = closed || a.State != "active" || a.RevokedElsewhere || coachClosed

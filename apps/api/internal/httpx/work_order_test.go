@@ -39,7 +39,7 @@ func TestReviewOfferShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &accepted); err != nil || rec.Code != 200 {
 		t.Fatalf("accept %d %s", rec.Code, rec.Body.String())
 	}
-	if accepted.WorkOrder.TermsVersion != 11 || accepted.WorkOrder.Terms.AmountYen != 700 || len(accepted.WorkOrder.Terms.Items) != 8 {
+	if accepted.WorkOrder.TermsVersion != 12 || accepted.WorkOrder.Terms.AmountYen != 700 || len(accepted.WorkOrder.Terms.Items) != 8 {
 		t.Fatalf("work order after accept: %s", rec.Body.String())
 	}
 
@@ -47,7 +47,7 @@ func TestReviewOfferShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	if got := terms.Items[0]; got.Label != "委託" || !strings.Contains(got.Value, "TrackTalk運営者") || !strings.Contains(got.Value, "担当コーチ") || strings.Contains(got.Value, "中窪") {
 		t.Fatalf("parties must be role-only: %+v", got)
 	}
-	if got := terms.Items[2]; got.Label != "内容" || got.Value != "動画1本の添削（100m）。相談に答えて文章で返却。返却後の確認質問への補足1回は本件の報酬に含む" {
+	if got := terms.Items[2]; got.Label != "内容" || got.Value != "動画1本の添削（100m）。相談に答えて文章で返却" {
 		t.Fatalf("review content terms: %+v", got)
 	}
 	if got := terms.Items[6]; got.Label != "報酬" || got.Value != "¥700" {
@@ -160,7 +160,7 @@ func TestReviewConsultationShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	var version int
 	var saved string
 	queryRowArgs(t, `SELECT terms_version, terms::text FROM coach_work_orders WHERE consultation_id=$1`, []any{c.ID}, &version, &saved)
-	if version != 11 || !strings.Contains(saved, "スタンダードの追加質問") || strings.Contains(saved, "1回プラン") || strings.Contains(saved, "補足") {
+	if version != 12 || !strings.Contains(saved, "スタンダードの追加質問") || strings.Contains(saved, "1回プラン") || strings.Contains(saved, "補足") {
 		t.Fatalf("saved work order version %d terms %s", version, saved)
 	}
 	assertWorkOrderDelivered(t, h, coach, "consultation_id", c.ID, "/coach/requests/"+root+"#work-order", "追加質問が届きました")

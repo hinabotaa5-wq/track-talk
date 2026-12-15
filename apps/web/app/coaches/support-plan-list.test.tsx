@@ -92,7 +92,7 @@ it("継続プランのカードをリンクなしで表示する", async () => {
 const classList1404 = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
 it("#1404 T1・T2・T3：読みのあるカードは名前と読みを同じ列で中央に揃え、国旗は出さない。読みの無いカードは従来どおり", async () => {
-  apiFetch.mockResolvedValue({ coaches: [{ ...competition, id: "m", name: "松尾祐輝" }, paused] });
+  apiFetch.mockResolvedValue({ coaches: [{ ...competition, id: "m", name: "松尾祐輝", name_kana: "マツオ ユウキ" }, paused] });
   await render();
   const [matsuo, plain] = [...container.querySelectorAll("li")];
   const kana = matsuo.querySelector('[data-testid="coach-kana"]');

@@ -101,9 +101,9 @@ func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 	}
 	execSQLArgs(t, `INSERT INTO profiles(id) VALUES ($1)`, coachID)
 
-	// 動画添削。確認を頼めるのは返却から7日なので、頼まれなかったときは返却から7日でスレッドが終わる。
+	// 動画添削。確認質問のない新規分は返却から30日で削除する。確認質問済みの既存分は従来起算のまま。
 	returned15 := seedReview(t, requesterID, coachID, "returned", "38 days", "", "38 days")
-	returned13 := seedReview(t, requesterID, coachID, "returned", "36 days", "", "36 days")
+	returned13 := seedReview(t, requesterID, coachID, "returned", "29 days", "", "29 days")
 	clarified8 := seedReview(t, requesterID, coachID, "returned", "50 days", "38 days", "38 days")
 	clarified6 := seedReview(t, requesterID, coachID, "returned", "50 days", "36 days", "36 days")
 	expired8 := seedReview(t, requesterID, coachID, "expired", "", "", "31 days")

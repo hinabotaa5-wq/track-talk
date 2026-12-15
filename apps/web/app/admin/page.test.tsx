@@ -204,6 +204,72 @@ it("コーチタブで国を表示し、「国を設定」で API を呼んで�
   expect(container.textContent).toContain("国を設定しました");
 });
 
+// 本体 #1888: コーチタブの各行に今のカタカナ読みを出し、運営が読みを設定・解除できる（コーチ本人の画面には欄がない）。
+it("コーチタブでカタカナ読みを表示し、「読みを設定」で API を呼んで行の表示を更新し、空で解除できる", async () => {
+  const coach = (id: string, name: string, nameKana: string) => ({
+    profile_id: id, status: "approved", name: name, name_kana: nameKana,
+    service_types: ["video_review"], tier: "coach", events: ["100m"],
+    best_record: "", achievements: "", years: 3, sns_urls: [], hitokoto: "",
+    applied_at: "2026-11-01T00:00:00Z", reviewed_at: null, on_duty: true, daily_cap: 5,
+    photo_url: "", pledged: true, payouts_ready: true,
+    stripe_linked: true, payouts_enabled: true,
+    rating_count: 0, rating_average: 0, rating_paused: false, country_code: "JP",
+  });
+  mocks.api.mockImplementation((path: string, init?: { method?: string; body?: string }) => {
+    if (path === "/v1/admin/coaching/coaches/coach-1/name-kana" && init?.method === "POST") {
+      const kana = (JSON.parse(init.body ?? "{}") as { name_kana: string }).name_kana.trim();
+      return Promise.resolve({ application: { ...coach("coach-1", "Nigel Green", kana) } });
+    }
+    return Promise.resolve(
+      path.startsWith("/v1/admin/coach-applications")
+        ? { applications: path.includes("status=approved") ? [coach("coach-1", "Nigel Green", ""), coach("coach-2", "Glenn Smith", "グレン・スミス")] : [], meta: { page: 1, per_page: 50, total: 2 } }
+        : path.startsWith("/v1/admin/reports") ? emptyList("reports") : emptyList("inquiries"),
+    );
+  });
+  await act(async () => {
+    root.render(<ConfirmProvider><Page /></ConfirmProvider>);
+  });
+  await act(async () => {});
+  expect(container.querySelector('[aria-label="カタカナ読み"]')).toBeNull();
+  const coachTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) => b.textContent === "コーチ")!;
+  await act(async () => {
+    coachTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+  const approvedFilter = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("承認済み"))!;
+  await act(async () => {
+    approvedFilter.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await act(async () => {});
+
+  const rows = () => Array.from(container.querySelectorAll("li")).filter((li) => li.querySelector('[data-testid="coach-name-kana"]'));
+  expect(rows().map((li) => li.querySelector('[data-testid="coach-name-kana"]')?.textContent)).toEqual(["カタカナ読み: 未設定", "カタカナ読み: グレン・スミス"]);
+
+  const setKana = async (value: string) => {
+    const input = rows()[0].querySelector<HTMLInputElement>('[aria-label="カタカナ読み"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const submit = Array.from(rows()[0].querySelectorAll("button")).find((b) => b.textContent === "読みを設定")!;
+    await act(async () => {
+      submit.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {});
+    await act(async () => {});
+  };
+
+  await setKana("ナイジェル・グリーン");
+  const call = mocks.api.mock.calls.find((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/name-kana");
+  expect(call?.[1]).toMatchObject({ method: "POST", token: "admin-token" });
+  expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ name_kana: "ナイジェル・グリーン" });
+  expect(rows().map((li) => li.querySelector('[data-testid="coach-name-kana"]')?.textContent)).toEqual(["カタカナ読み: ナイジェル・グリーン", "カタカナ読み: グレン・スミス"]);
+  expect(container.textContent).toContain("カタカナ読みを設定しました");
+
+  await setKana("");
+  expect(rows().map((li) => li.querySelector('[data-testid="coach-name-kana"]')?.textContent)).toEqual(["カタカナ読み: 未設定", "カタカナ読み: グレン・スミス"]);
+});
+
 // 本体 #1067 W6: 試用期間の返答は 良い点→改善点→キュー→おすすめのドリル→成功の目安→次に撮る動画→コーチなら明日から何をするか→補足 の順で出る。
 it("W6: 試用期間の返答に改善点・おすすめのドリル・コーチなら明日から何をするかが順に出る", async () => {
   const response = (id: string, extra: Record<string, unknown>) => ({

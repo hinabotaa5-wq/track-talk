@@ -311,6 +311,7 @@ export type ApiError = {
     message: string;
     fields?: Record<string, string>;
     reasons?: string[];
+    detections?: { field: string; terms: string[] }[];
   };
 };
 
@@ -434,6 +435,8 @@ export type CoachApplication = {
   status: CoachStatus;
   // コーチの国（ISO 3166-1 alpha-2）。海外コーチ判定に使う（本体 #1593）。古い API では無い。
   country_code?: string;
+  // 名前のカタカナ読み（本体 #1888）。運営だけが設定し、コーチ本人は読み取りのみ。未設定は空文字。古い API では無い。
+  name_kana?: string;
   applied_at: string;
   reviewed_at: string | null;
   on_duty: boolean;
@@ -948,7 +951,6 @@ export type ReviewRequest = {
   feedback_submitted?: boolean;
   // 選手本人の詳細にだけ付く。返却後の無料の確認質問（本体 #1181）のフォームを出してよいか
   // （返却済み・返却から7日以内・未使用・返答が隠されていない・メッセージ機能が開いている）。
-  clarify_available?: boolean;
   // 送った直後と、支払い画面を開き直したときだけ付く。
   checkout_url?: string;
 };
@@ -992,10 +994,15 @@ export type CoachProbationResponse = {
   offer_items?: ReviewResponseItem[];
 };
 
-// コーチに見せる、選手からの匿名の感想（本体 #911）。どの依頼・選手・日付かは含まない。
+// コーチに見せる選手からの感想（本体 #911、#1883 で即時・非匿名化）。
+// 匿名分（#1883 以前に送られたもの）は本文だけ。非匿名分は依頼ID・種目・送信日が付く。
 export type CoachFeedback = {
   id: string;
   body: string;
+  anonymous: boolean;
+  request_id?: string;
+  event?: string;
+  created_at?: string;
 };
 
 // コーチに見せる依頼。動画は引き受けたあとにだけ付く。
@@ -1092,6 +1099,8 @@ export type PublicCoach = {
   id: string;
   name: string | null;
   name_en?: string | null;
+  // 名前のカタカナ読み（本体 #1888）。運営だけが設定する。未設定は空文字。古い API では無い。
+  name_kana?: string;
   hitokoto_en?: string | null;
   achievements_en?: string | null;
   best_record_en?: string | null;
@@ -1150,6 +1159,8 @@ export type SupportPlanCoach = {
   id: string;
   name: string | null;
   name_en?: string | null;
+  // 名前のカタカナ読み（本体 #1888）。運営だけが設定する。未設定は空文字。古い API では無い。
+  name_kana?: string;
   photo_url: string;
   events: CoachEvent[];
   kinds: ("competition_support" | "in_person")[];

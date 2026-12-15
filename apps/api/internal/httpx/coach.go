@@ -141,6 +141,8 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"capacity_limit": c.CapacityLimit,
 		// コーチの国（本体 #932）。運営が設定する。コーチ本人は読み取りのみ。
 		"country_code": c.CountryCode,
+		// 名前のカタカナ読み（本体 #1888）。運営が設定する。コーチ本人は読み取りのみ。未設定は空文字。
+		"name_kana": c.NameKana,
 		"photo_url":    s.coachPhotoURL(c.PhotoPublicID),
 		// いまの版のパーソナル指導の誓約をしたか。
 		"pledged": pledged(c), "pledged_current": pledgedCurrent(c), "pledge_version": c.PledgeVersion,
@@ -737,6 +739,49 @@ func (s *Server) setCoachCountry(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
 }
 
+var coachNameKanaRe = regexp.MustCompile(`^[ァ-ヶー・ 　]*$`)
+
+type coachNameKanaReq struct {
+	NameKana string `json:"name_kana"`
+}
+
+// setCoachNameKana は、運営がコーチ名のカタカナ読みを設定する（本体 #1888）。
+// 状態は問わない（承認前のコーチにも先に設定できる）。コーチ本人には変更手段を作らない。
+// 空文字は読みなし（解除）として受ける。
+func (s *Server) setCoachNameKana(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	id, ok := parseUUIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var req coachNameKanaReq
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	kana := strings.TrimSpace(req.NameKana)
+	if utf8.RuneCountInString(kana) > 50 || !coachNameKanaRe.MatchString(kana) {
+		JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
+			Code:    "validation_error",
+			Message: "入力内容を確認してください",
+			Fields:  map[string]string{"name_kana": "カタカナ読みはカタカナ・長音・中点・空白の50文字以内で入力してください（空で解除）"},
+		}})
+		return
+	}
+	c, err := s.q.SetCoachNameKana(r.Context(), db.SetCoachNameKanaParams{NameKana: kana, ProfileID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
+		return
+	}
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
+}
+
 type coachBestRecordDisplayReq struct {
 	BestRecordDisplay bestRecordDisplay `json:"best_record_display"`
 }
@@ -1181,6 +1226,8 @@ func (s *Server) publicCoachJSON(c db.ListPublicCoachesRow, plans []map[string]a
 		// 1回プランの受付状態と、一覧の国旗に使う国（本体 #932）。
 		"on_duty":      onDuty,
 		"country_code": c.CountryCode,
+		// 名前のカタカナ読み（本体 #1888）。運営だけが設定し、ja 表示で名前の下に出す。未設定は空文字。
+		"name_kana": c.NameKana,
 		// パーソナル指導のプラン。安い順。
 		"plans": nonNilPlans(plans),
 		// 買い手側の「本人確認済み」表示の担い手（本体 #1155）。"stripe" / "wise" / null。キーは常に出す。

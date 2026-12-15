@@ -322,6 +322,8 @@ it("依頼内容（動画→相談文）は吹き出しにせず上にまとめ�
   const response = [...container.querySelectorAll("h3")].find((h) => h.textContent === "良い点")!.closest("article")!;
   expect(question.compareDocumentPosition(response) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(response.querySelector("h2")?.textContent).toBe("あなたの回答");
+  // スタンダード回答にはプレミアムの回答内コンテキストを出さない（本体 #1893）。
+  expect(response.querySelector('[data-testid^="premium-answer-context-"]')).toBeNull();
   expect(container.textContent).not.toContain("コーチ画面へ");
   expect(container.querySelector('a[href="/coach"]')).toBeNull();
 });
@@ -624,6 +626,53 @@ it("プレミアム：グループごとに動画と意識・目的・レース�
   expect(text.indexOf("レースの回答")).toBeLessThan(text.indexOf("練習の回答"));
   expect(text.indexOf("練習の回答")).toBeLessThan(text.indexOf("全体のまとめ"));
   expect(article.querySelector('[data-testid="premium-summary"]')?.textContent).toContain("まとめ");
+});
+
+// 本体 #1893：コーチ本人の回答確認でも、選手側と同じくグループごとに質問文と動画を回答本文の前に付ける。
+it("プレミアム返却後：回答カード内の各グループに質問文と動画が回答より前に出て、まとめは最後", async () => {
+  const answered = {
+    ...premiumRequest,
+    status: "returned",
+    response: { ...responded.response, good_point: null, fix_points: null, drill: null, hitokoto: null, summary: "全体のまとめ",
+      sections: [{ group_position: 1, title: "レース全体", body: "レースの回答" }, { group_position: 2, title: "ミニハードル", body: "練習の回答" }] },
+  } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : answered));
+  await renderPage();
+  const article = container.querySelector('article[aria-label="コーチの回答"]')!;
+  const context1 = article.querySelector('[data-testid="premium-answer-context-1"]')!;
+  const context2 = article.querySelector('[data-testid="premium-answer-context-2"]')!;
+  expect(context1.textContent).toContain("後半の失速を減らしたい");
+  expect(context1.querySelector("video")?.getAttribute("src")).toBe("https://example.test/1.mp4");
+  expect(context2.textContent).toContain("接地を体の真下に");
+  expect([...context2.querySelectorAll("video")].map((v) => v.getAttribute("src")))
+    .toEqual(["https://example.test/2.mp4", "https://example.test/3.mp4"]);
+  const text = article.textContent!;
+  expect(text.indexOf("後半の失速を減らしたい")).toBeLessThan(text.indexOf("レースの回答"));
+  expect(text.indexOf("接地を体の真下に")).toBeLessThan(text.indexOf("練習の回答"));
+  expect(text.indexOf("練習の回答")).toBeLessThan(text.indexOf("全体のまとめ"));
+});
+
+it("プレミアム返却後・動画削除済み：回答カード内にも削除済み注記が出て動画は出ない", async () => {
+  const purged = {
+    ...premiumRequest,
+    status: "returned",
+    videos_purged: true,
+    premium_groups: premiumRequest.premium_groups!.map((group) => ({
+      ...group,
+      videos: group.videos.map((video) => ({ ...video, video_url: null })),
+    })),
+    response: { ...responded.response, good_point: null, fix_points: null, drill: null, hitokoto: null, summary: "全体のまとめ",
+      sections: [{ group_position: 1, title: "レース全体", body: "レースの回答" }, { group_position: 2, title: "ミニハードル", body: "練習の回答" }] },
+  } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : purged));
+  await renderPage();
+  const article = container.querySelector('article[aria-label="コーチの回答"]')!;
+  expect(article.querySelector('[data-testid="premium-answer-context-1"]')?.textContent)
+    .toContain("動画は削除済みです。回答の文章は引き続き見られます。動画は復元できません。");
+  expect(article.querySelector('[data-testid="premium-answer-context-2"]')?.textContent)
+    .toContain("動画は削除済みです。回答の文章は引き続き見られます。動画は復元できません。");
+  expect(article.querySelector("video")).toBeNull();
+  expect(article.textContent).toContain("レースの回答");
 });
 
 // 本体 #1269 T3：グループの記入の見出しは「意識していること・目的・見てほしいこと」。値の無いグループでは見出しごと出ない。
