@@ -121,11 +121,11 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 	setPremiumPrice(t, coach, 8000)
 	_, tu := demoRequester(t, h, admin)
 
-	// T4：6本のうち1本だけ未入力なら 422 で該当動画のキー。レース以外（練習・その他）のグループでも必須。
+	// T4：5本のうち1本だけ未入力なら 422 で該当動画のキー。レース以外（練習・その他）のグループでも必須。
 	// T12：記号だけ・空白と記号だけも同じキーで 422。
 	for name, value := range map[string]any{"missing": nil, "empty": "", "symbols": "！！！", "spaces and symbols": " 、。・ "} {
 		t.Run(name, func(t *testing.T) {
-			body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("other", 2))
+			body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("other", 1))
 			video := premiumGroupsOf(body)[1]["videos"].([]map[string]any)[1]
 			if value == nil {
 				delete(video, "subject_description")
@@ -148,11 +148,11 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 	}
 
 	// T4：全本入力で作成でき、各動画に保存され、依頼者・コーチの JSON に動画ごとに返る（レース以外のグループでも）。
-	body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("other", 2))
+	body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("other", 1))
 	created := createPremium(t, h, tu, body, "pi_card_premium_subject")
 	var rows, filled int
 	queryRowArgs(t, `SELECT count(*), count(subject_description) FROM review_request_videos WHERE request_id=$1`, []any{created.ID}, &rows, &filled)
-	if rows != 6 || filled != 6 {
+	if rows != 5 || filled != 5 {
 		t.Fatalf("rows=%d filled=%d", rows, filled)
 	}
 	check := func(raw []byte) {

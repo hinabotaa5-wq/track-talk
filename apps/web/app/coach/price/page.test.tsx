@@ -93,7 +93,7 @@ it("プランごとにいまの価格と申請の状態を出し、500円未満�
   expect(section("スタンダード").textContent).toContain("1,000円（共通の価格）");
   expect(section("スタンダード").textContent).toContain("動画1本への添削です。良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを、48時間以内に文章で返します。価格は1回分の金額です。");
   expect(section("プレミアム").textContent).toContain("未設定");
-  expect(section("プレミアム").textContent).toContain("動画を合計6本まで、テーマ（スタートや練習内容など）ごとに分けて送ってもらいます。テーマごとに文章で回答し、最後に全体のまとめを返します。価格は6本分まとめての金額です。");
+  expect(section("プレミアム").textContent).toContain("動画を合計5本まで、テーマ（スタートや練習内容など）ごとに分けて送ってもらいます。テーマごとに文章で回答し、最後に全体のまとめを返します。価格は5本分まとめての金額です。");
   expect(container.textContent).not.toContain("1回あたり");
   await typeInto(section("スタンダード").querySelector("input")!, "499");
   await submit(section("スタンダード").querySelector("form")!);
@@ -137,7 +137,7 @@ it("英語表示では英語で出す（補足 S1）", async () => {
   expect(container.textContent).toContain("Awaiting approval");
   expect(container.textContent).toContain("Withdraw request");
   expect(section("Standard").textContent).toContain("One video review. You reply in writing within 48 hours: what is good, what to fix, recommended drills, and what you would do from tomorrow. The price is for one review.");
-  expect(section("Premium").textContent).toContain("Up to 6 videos in total, sent in groups by theme (for example, starts or training sessions). You reply to each group in writing and finish with an overall summary. The price covers all 6 videos together.");
+  expect(section("Premium").textContent).toContain("Up to 5 videos in total, sent in groups by theme (for example, starts or training sessions). You reply to each group in writing and finish with an overall summary. The price covers all 5 videos together.");
   expect(container.textContent).not.toContain("per request");
   expect(container.textContent).not.toMatch(/承認待ち|いまの価格/);
 });

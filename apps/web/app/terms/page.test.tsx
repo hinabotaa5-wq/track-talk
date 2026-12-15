@@ -359,7 +359,7 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月15日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-14");
@@ -411,11 +411,11 @@ it("T4: 回答の見本とコーチのページの見本の保管条件を参照
   expect(article(6)).not.toContain("コーチの見本動画のファイルは");
 });
 
-it("T1（#1113）: 第6条にプレミアムの定めを置き、定義（運営者提供・グループ制・合計6本・まとめ）を定める", () => {
+it("T1（#1113）: 第6条にプレミアムの定めを置き、定義（運営者提供・グループ制・合計5本・まとめ）を定める", () => {
   const a6 = article(6);
   expect(a6).toContain("プレミアムについて");
   expect(a6).toContain("(1) プレミアムは、運営者が利用者に提供するサービスです。利用者の契約の相手は運営者で、回答は運営者がコーチに委託して行います。");
-  expect(a6).toContain("テーマごとのグループに分けて、合計6本の動画を送ることとします。");
+  expect(a6).toContain("テーマごとのグループに分けて、合計5本までの動画を送ることとします。");
   expect(a6).toContain("コーチは、グループごとに回答し、最後に全体のまとめを回答します。");
 });
 
@@ -427,11 +427,11 @@ it("T2（#1113）: プレミアムの料金はコーチごとの申請・承認�
   expect(a6).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に、グループごとの回答とまとめを返却します。");
 });
 
-it("T3（#1113）: プレミアムのキャンセル・終了は第6項・第7項の事由と扱いを適用し、チケットでは申し込めない。項番号は動かさない", () => {
+it("T3（#1113）: プレミアムのキャンセル・終了は第6項・第7項の事由と扱いを適用し、発行済みチケット1枚でも申し込める。項番号は動かさない", () => {
   const a6 = article(6);
   expect(a6).toContain("(4) プレミアムのキャンセルと、申込みが終了したときの扱いは、第6項・第7項の事由と扱いをプレミアムにも適用します。");
   expect(a6).toContain("コーチが対応を始める前は、利用者は依頼画面からキャンセルできます。着手後は、利用者の都合でキャンセルできません。");
-  expect(a6).toContain("(5) プレミアムはチケットでは申し込めません。");
+  expect(a6).toContain("(5) プレミアムは、発行済みのチケット1枚でも申し込めます");
   const items = articleItems(6).filter((t) => !t.startsWith("("));
   expect(items).toHaveLength(15);
   expect(items[14]).toContain("各コーチのページに表示する見本動画は");
@@ -471,7 +471,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -541,7 +541,7 @@ it("A03: 第2条に対象地域とカード発行国条件の段落が出て、�
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -557,7 +557,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。

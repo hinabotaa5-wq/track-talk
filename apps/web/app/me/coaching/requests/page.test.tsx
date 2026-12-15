@@ -86,7 +86,7 @@ it("6項目だけの応答で、種目・状態ラベル・キャンセル・コ
 });
 
 // ---- 本体 #1267：プランで出し分ける ----
-const premiumRequest: MyReviewRequestListItem = { ...oneRequest, id: "req-p", plan: "premium" };
+const premiumRequest: MyReviewRequestListItem = { ...oneRequest, id: "req-p", plan: "premium", events: ["100m", "200m"] };
 const rowHrefs = () => [...container.querySelectorAll("li a")].map((a) => a.getAttribute("href"));
 
 it("クエリなしはスタンダードの依頼だけを「スタンダードの依頼」として出し、プレミアムを混ぜない（テスト4）", async () => {
@@ -105,6 +105,7 @@ it("?plan=premium はプレミアムの依頼だけを「プレミアムの依�
   expect(container.querySelector("h1")?.textContent).toBe("プレミアムの依頼");
   expect(rowHrefs()).toEqual(["/coaching/requests/req-p"]);
   expect(container.querySelector('li [data-testid="premium-badge"]')).not.toBeNull();
+  expect(container.querySelector("li")?.textContent).toContain("100m、200m");
   // 取得は従来どおり（クライアント側で絞り込む）。
   expect(mocks.api.mock.calls[0][0]).toBe("/v1/me/coaching/requests?per_page=50");
 });

@@ -152,21 +152,21 @@ type GroupDeclaration struct {
 	VideoCount int
 }
 
-// Declare validates a premium declaration: 1-6 groups, each 1-6 videos,
-// exactly 6 videos in total. The summary unit is fixed last and is not part
+// Declare validates a premium declaration: 1-5 groups, each 1-5 videos,
+// 1-5 videos in total. The summary unit is fixed last and is not part
 // of the declaration. Declaration needs no upload.
 func Declare(groups []GroupDeclaration) error {
-	if len(groups) < 1 || len(groups) > 6 {
+	if len(groups) < 1 || len(groups) > 5 {
 		return ErrContract
 	}
 	total := 0
 	for _, g := range groups {
-		if g.VideoCount < 1 || g.VideoCount > 6 {
+		if g.VideoCount < 1 || g.VideoCount > 5 {
 			return ErrContract
 		}
 		total += g.VideoCount
 	}
-	if total != 6 {
+	if total < 1 || total > 5 {
 		return ErrContract
 	}
 	return nil

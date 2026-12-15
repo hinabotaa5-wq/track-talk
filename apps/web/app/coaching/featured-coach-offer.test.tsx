@@ -46,7 +46,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 
 const fixed = ["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"];
 const premiumTitles = [
-  "動画6本を見てもらえる",
+  "動画5本を見てもらえる",
   "レース・スタート・後半・練習内容のコメント",
   "全体のまとめ",
 ];
@@ -218,7 +218,7 @@ it("#1242 N1（英語）：未設定のコーチでは英語表示でもプレ�
   expectNoPremium({
     heading: "What you get from this coach's diagnosis",
     premiumHeading: "Premium",
-    titles: ["Have 6 videos reviewed", "Comments on your race, start, second half, and training", "Overall summary"],
+    titles: ["Have 5 videos reviewed", "Comments on your race, start, second half, and training", "Overall summary"],
     standard: [en["良い点"], en["改善点"], en["おすすめのドリル"], en["コーチなら明日から何をするか"]],
   });
 });
@@ -281,7 +281,7 @@ it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プ�
   expect(container.textContent).not.toContain("スタート局面の詳しい分析");
   expect(planTitles("standard").every((t) => t && !/[ぁ-んァ-ン一-龥]/.test(t))).toBe(true);
   expect(planTitles("premium")).toEqual([
-    "Have 6 videos reviewed",
+    "Have 5 videos reviewed",
     "Comments on your race, start, second half, and training",
     "Overall summary",
   ]);

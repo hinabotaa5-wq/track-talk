@@ -81,15 +81,18 @@ func premiumVideosOf(body map[string]any) []string {
 }
 
 type premiumView struct {
-	ID            string `json:"id"`
-	Plan          string `json:"plan"`
-	Status        string `json:"status"`
-	Pb            string `json:"pb"`
-	GoalTime      string `json:"goal_time"`
-	BasePriceYen  int    `json:"base_price_yen"`
-	CashPriceYen  int    `json:"cash_price_yen"`
-	CheckoutURL   string `json:"checkout_url"`
-	VideoCount    int    `json:"video_count"`
+	ID            string   `json:"id"`
+	Plan          string   `json:"plan"`
+	Status        string   `json:"status"`
+	Event         string   `json:"event"`
+	Events        []string `json:"events"`
+	UseTickets    bool     `json:"use_tickets"`
+	Pb            string   `json:"pb"`
+	GoalTime      string   `json:"goal_time"`
+	BasePriceYen  int      `json:"base_price_yen"`
+	CashPriceYen  int      `json:"cash_price_yen"`
+	CheckoutURL   string   `json:"checkout_url"`
+	VideoCount    int      `json:"video_count"`
 	PremiumGroups []struct {
 		Position  int     `json:"position"`
 		Kind      string  `json:"kind"`
@@ -213,8 +216,8 @@ func TestPremiumListedOnlyForPricedCoaches(t *testing.T) {
 	}
 }
 
-// T2〜T5・T8・G1・G3：6本まで・複数グループに分けて申し込め、グループの意識・目的とレースの入力・PB・目標タイムが保存され、
-// 選手とコーチの詳細でグループごとに見える。7本・0本・レース以外のタイム等・連絡先・同じテーマ名は弾く。
+// T2〜T5・T8・G1・G3：5本まで・5グループまで分けて申し込め、グループの意識・目的とレースの入力・PB・目標タイムが保存され、
+// 選手とコーチの詳細でグループごとに見える。6本・6グループ・0本・レース以外のタイム等・連絡先は弾く（本体 #1882）。
 func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -223,9 +226,10 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	setPremiumPrice(t, coach, 8000)
 	_, tu := demoRequester(t, h, admin)
 
-	// T2：0本・7本は弾く。
+	// T2：0本・6本・6グループは弾く。
 	expect422(t, h, tu, premiumBody(t, h, tu, coach), "videos")
-	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("practice", 4), g("race", 3)), "videos")
+	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("practice", 3), g("race", 3)), "videos")
+	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("other", 1), g("practice", 1), g("start", 1)), "groups")
 	// 動画のないグループは作れない。
 	empty := premiumBody(t, h, tu, coach, g("race", 1), g("start", 0))
 	expect422(t, h, tu, empty, "groups.1.videos")
@@ -254,10 +258,14 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 		t.Fatalf("rejected requests created %d", count)
 	}
 
-	// T2・G1：6本ちょうど・5グループ（4つ以上、同じテンプレの2つ目も可）で申し込める。テーマ名は自由に付けられる。
-	six := premiumBody(t, h, tu, coach, g("race", 2), g("start", 1), g("practice", 1), g("other", 1), g("practice", 1))
-	premiumGroupsOf(six)[3]["title"] = "腕振りドリル"
-	created := createPremium(t, h, tu, six, "pi_card_premium_groups")
+	// T2・G1：5本ちょうど・5グループ（同じテンプレの2つ目も可）で申し込める。テーマ名は自由に付けられる。
+	// 旧形式（event のみ）でも申込でき、events は [event] に正規化される。
+	five := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("other", 1), g("practice", 1))
+	premiumGroupsOf(five)[3]["title"] = "腕振りドリル"
+	created := createPremium(t, h, tu, five, "pi_card_premium_groups")
+	if created.Event != "100m" || !slices.Equal(created.Events, []string{"100m"}) {
+		t.Fatalf("legacy single event normalized to %+v", created.Events)
+	}
 	var groups, notes, rows, raceRows int
 	queryRowArgs(t, `SELECT (SELECT count(*) FROM review_request_video_groups WHERE request_id=$1),
 		(SELECT count(focus_note) FROM review_request_video_groups WHERE request_id=$1),
@@ -265,7 +273,7 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 		(SELECT count(*) FROM review_request_videos v JOIN review_request_video_groups g ON g.request_id=v.request_id AND g.position=v.group_position
 		 WHERE v.request_id=$1 AND g.kind='race' AND v.race_time IS NOT NULL AND v.wind_speed IS NOT NULL AND v.body_condition IS NOT NULL)`,
 		[]any{created.ID}, &groups, &notes, &rows, &raceRows)
-	if groups != 5 || notes != 5 || rows != 6 || raceRows != 2 {
+	if groups != 5 || notes != 5 || rows != 5 || raceRows != 1 {
 		t.Fatalf("groups=%d notes=%d rows=%d race=%d", groups, notes, rows, raceRows)
 	}
 	// T5：PB・目標タイムは申込全体に1回。風速・コンディション・意識していることは申込全体には持たない。
@@ -318,16 +326,16 @@ func assertPremiumGroups(t *testing.T, v premiumView) {
 	if !slices.Equal(titles, []string{"レース全体", "スタート", "練習", "腕振りドリル", "practice2"}) {
 		t.Fatalf("groups %v", titles)
 	}
-	if v.VideoCount != 6 || len(v.PremiumGroups[0].Videos) != 2 {
+	if v.VideoCount != 5 || len(v.PremiumGroups[0].Videos) != 1 {
 		t.Fatalf("count %d race %d", v.VideoCount, len(v.PremiumGroups[0].Videos))
 	}
 	// 動画の通し番号は追加した順。
-	if v.PremiumGroups[0].Videos[1].Position != 2 || v.PremiumGroups[4].Videos[0].Position != 6 {
+	if v.PremiumGroups[1].Videos[0].Position != 2 || v.PremiumGroups[4].Videos[0].Position != 5 {
 		t.Fatalf("order %+v", v.PremiumGroups)
 	}
 }
 
-// T6：決済額はコーチのプレミアム有効価格。クーポン併用時は割引後を払い、報酬は割引前×70%。チケットでは申し込めない。
+// T6：決済額はコーチのプレミアム有効価格。クーポン併用時は割引後を払い、報酬は割引前×70%。
 // T9：返却（動画があるグループごとの記入＋最後のまとめ）が保存・表示され、まとめは末尾（グループの記入の後）に出る。
 func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	fakeCoachingCloudinary(t)
@@ -336,14 +344,6 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	coach, tc := onDutyCoach(t, h, admin)
 	setPremiumPrice(t, coach, 8000)
 	userID, tu := demoRequester(t, h, admin)
-
-	// チケットでは申し込めない（残りがあっても）。
-	buySixTickets(t, h, tu)
-	tickets := premiumBody(t, h, tu, coach, g("race", 1))
-	tickets["method"], tickets["use_tickets"] = "tickets", true
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, tickets); rec.Code != 422 || !strings.Contains(rec.Body.String(), `"method"`) {
-		t.Fatalf("tickets %d %s", rec.Code, rec.Body.String())
-	}
 
 	coupon := grantTestCoupon(t, userID, "6 months")
 	body := premiumBody(t, h, tu, coach, g("race", 1), g("practice", 2), g("start", 1))
@@ -475,7 +475,7 @@ func TestPremiumCouponMinimumPrice(t *testing.T) {
 	}
 }
 
-// G2・G4：練習の動画だけ・1グループに6本全部でも申込と返却が成立する（グループごとの本数に制限はない）。
+// G2・G4：練習の動画だけ・1グループに5本全部でも申込と返却が成立する（グループごとの本数に制限はない）。
 func TestPremiumPracticeOnlySingleGroup(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -483,7 +483,7 @@ func TestPremiumPracticeOnlySingleGroup(t *testing.T) {
 	coach, tc := onDutyCoach(t, h, admin)
 	setPremiumPrice(t, coach, 8000)
 	_, tu := demoRequester(t, h, admin)
-	body := premiumBody(t, h, tu, coach, g("practice", 6))
+	body := premiumBody(t, h, tu, coach, g("practice", 5))
 	premiumGroupsOf(body)[0]["title"] = "ミニハードル"
 	created := createPremium(t, h, tu, body, "pi_card_premium_practice")
 	premiumStart(t, h, tc, created.ID)
@@ -493,7 +493,7 @@ func TestPremiumPracticeOnlySingleGroup(t *testing.T) {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	mine := decodePremium(t, doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.Bytes())
-	if len(mine.PremiumGroups) != 1 || mine.PremiumGroups[0].Title != "ミニハードル" || len(mine.PremiumGroups[0].Videos) != 6 ||
+	if len(mine.PremiumGroups) != 1 || mine.PremiumGroups[0].Title != "ミニハードル" || len(mine.PremiumGroups[0].Videos) != 5 ||
 		mine.Response == nil || len(mine.Response.Sections) != 1 || mine.Response.Sections[0].Title != "ミニハードル" {
 		t.Fatalf("practice only %+v", mine)
 	}
@@ -770,4 +770,127 @@ func TestProbationIncludesPremiumSections(t *testing.T) {
 		return
 	}
 	t.Fatalf("probation is missing the premium response: %s", rec.Body.String())
+}
+
+// 本体 #1882：種目を複数選べ、全種目で受け付けているコーチだけに申し込める。
+// チケット1枚でプレミアム1件を申し込め、予約→返却で消費・報酬700円、取消→tickで返還する。
+// 既存の6本・6グループ依頼（上限変更前の形）は閲覧・回答できる。
+func TestPremiumMultiEventTicketAndLegacySix(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	coach, tc := onDutyCoach(t, h, admin)
+	setPremiumPrice(t, coach, 8000)
+	userID, tu := demoRequester(t, h, admin)
+
+	// 既定のコーチは100mだけ。200mも選ぶと申込できない。
+	notAccepted := premiumBody(t, h, tu, coach, g("race", 1))
+	notAccepted["events"] = []string{"100m", "200m"}
+	expect422(t, h, tu, notAccepted, "events")
+
+	execSQLArgs(t, `UPDATE coach_profiles SET events=ARRAY['100m','200m','400m'] WHERE profile_id=$1`, coach)
+	for name, events := range map[string][]string{
+		"duplicate": {"100m", "100m"},
+		"invalid":   {"100m", "marathon"},
+		"too many":  {"100m", "200m", "400m", "100m"},
+	} {
+		body := premiumBody(t, h, tu, coach, g("race", 1))
+		body["events"] = events
+		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != 422 || !strings.Contains(rec.Body.String(), `"events"`) {
+			t.Fatalf("%s events %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	zero := premiumBody(t, h, tu, coach, g("race", 1))
+	delete(zero, "event")
+	zero["events"] = []string{}
+	expect422(t, h, tu, zero, "events")
+
+	// 残高不足とクーポン併用は弾き、依頼を残さない。
+	short := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1))
+	short["events"] = []string{"100m", "200m"}
+	short["method"], short["use_tickets"], short["ticket_kind"] = "tickets", true, "normal"
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, short); rec.Code != 422 || !strings.Contains(rec.Body.String(), "insufficient_tickets") {
+		t.Fatalf("insufficient tickets %d %s", rec.Code, rec.Body.String())
+	}
+	grantTestCoupon(t, userID, "6 months")
+	both := premiumBody(t, h, tu, coach, g("race", 1))
+	both["method"], both["use_tickets"], both["use_coupon"] = "tickets", true, true
+	expect422(t, h, tu, both, "use_coupon")
+	var requests int
+	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{userID}, &requests)
+	if requests != 0 {
+		t.Fatalf("rejected ticket requests created %d", requests)
+	}
+
+	buySixTickets(t, h, tu)
+	body := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1))
+	body["events"] = []string{"100m", "200m"}
+	body["method"], body["use_tickets"], body["ticket_kind"] = "tickets", true, "normal"
+	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
+	created := decodePremium(t, rec.Body.Bytes())
+	if rec.Code != http.StatusCreated || created.Event != "100m" || !slices.Equal(created.Events, []string{"100m", "200m"}) ||
+		!created.UseTickets || created.BasePriceYen != 8000 || created.CashPriceYen != 0 || created.CheckoutURL != "" {
+		t.Fatalf("ticket premium %d %s", rec.Code, rec.Body.String())
+	}
+	var storedEvents string
+	queryRowArgs(t, `SELECT array_to_string(events, ',') FROM review_requests WHERE id=$1`, []any{created.ID}, &storedEvents)
+	if storedEvents != "100m,200m" {
+		t.Fatalf("stored events %q", storedEvents)
+	}
+	if raw := doJSON(t, h, http.MethodGet, "/v1/me/coaching/requests", tu, nil).Body.String(); !strings.Contains(raw, `"events":["100m","200m"]`) {
+		t.Fatalf("my list events %s", raw)
+	}
+	if state := ticketSummary(t, h, tu); state.Balance.Available != 5 || state.Balance.Reserved != 1 {
+		t.Fatalf("ticket reserve %+v", state.Balance)
+	}
+	premiumStart(t, h, tc, created.ID)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc,
+		map[string]any{"summary": "全体のまとめです", "sections": premiumSections(1, 2)}); rec.Code != 200 {
+		t.Fatalf("ticket premium return %d %s", rec.Code, rec.Body.String())
+	}
+	if state := ticketSummary(t, h, tu); state.Balance.Available != 5 || state.Balance.Reserved != 0 {
+		t.Fatalf("ticket consume %+v", state.Balance)
+	}
+	var gross, earnings int
+	queryRowArgs(t, `SELECT gross_yen, amount_yen FROM coach_earnings WHERE review_request_id=$1 AND coach_id=$2`,
+		[]any{created.ID, coach}, &gross, &earnings)
+	if gross != 1000 || earnings != 700 {
+		t.Fatalf("ticket earnings gross=%d earnings=%d", gross, earnings)
+	}
+
+	// 取消したチケット申込みは tick で返還される。
+	cancelBody := premiumBody(t, h, tu, coach, g("practice", 1))
+	cancelBody["method"], cancelBody["use_tickets"], cancelBody["ticket_kind"] = "tickets", true, "normal"
+	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, cancelBody)
+	canceled := decodePremium(t, rec.Body.Bytes())
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("second ticket premium %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+canceled.ID+"/cancel", tu, nil); rec.Code != 200 {
+		t.Fatalf("cancel ticket premium %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := tick(t, h, "tick-secret"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"tickets_released":1`) {
+		t.Fatalf("release ticket premium %d %s", rec.Code, rec.Body.String())
+	}
+	if state := ticketSummary(t, h, tu); state.Balance.Available != 5 || state.Balance.Reserved != 0 {
+		t.Fatalf("ticket release %+v", state.Balance)
+	}
+
+	// 上限変更前の6本・6グループ依頼は、新規上限に掛からず閲覧・回答できる。
+	legacyBody := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("other", 1), g("practice", 1))
+	legacy := createPremium(t, h, tu, legacyBody, "pi_card_premium_legacy_six")
+	execSQLArgs(t, `INSERT INTO review_request_video_groups (request_id, position, kind, title, focus_note)
+		VALUES ($1, 6, 'other', 'その他', '既存6本目の意識')`, legacy.ID)
+	execSQLArgs(t, `INSERT INTO review_request_videos (request_id, position, group_position, video_public_id, subject_description)
+		VALUES ($1, 6, 6, $2, '既存6本目は3レーン')`, legacy.ID, coachingVideoID())
+	mine := decodePremium(t, doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+legacy.ID, tu, nil).Body.Bytes())
+	if mine.VideoCount != 6 || len(mine.PremiumGroups) != 6 || len(mine.PremiumGroups[5].Videos) != 1 {
+		t.Fatalf("legacy six view %+v", mine)
+	}
+	premiumStart(t, h, tc, legacy.ID)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+legacy.ID+"/response", tc,
+		map[string]any{"summary": "既存6本のまとめです", "sections": premiumSections(1, 2, 3, 4, 5, 6)}); rec.Code != 200 {
+		t.Fatalf("legacy six return %d %s", rec.Code, rec.Body.String())
+	}
+	assertTicketAccounting(t, h, admin)
 }

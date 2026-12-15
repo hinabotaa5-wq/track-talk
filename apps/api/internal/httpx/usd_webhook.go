@@ -165,8 +165,12 @@ func (s *Server) createUSDReviewRequest(ctx context.Context, q *db.Queries, orde
 	} else {
 		return db.ReviewRequest{}, err
 	}
+	events := app.Events
+	if len(events) == 0 {
+		events = []string{app.Event}
+	}
 	params := db.CreateReviewRequestParams{
-		ID: requestID, RequesterID: order.UserID, Tier: app.Tier, Event: app.Event,
+		ID: requestID, RequesterID: order.UserID, Tier: app.Tier, Event: app.Event, Events: events,
 		Focus: []string{}, DueAt: reviewDueAt(now), Status: "queued",
 		RequestedCoachID: &order.CoachID, RequestedCoachName: coachName,
 		BasePriceYen: basePriceYen, Plan: order.Product,

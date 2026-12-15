@@ -69,11 +69,14 @@ func TestMachineDeclarationExpiry(t *testing.T) {
 	if out.Cancel {
 		t.Fatal("pause-extended declaration canceled early")
 	}
-	// Declaration shape: total exactly 6.
-	if err := Declare([]GroupDeclaration{{"a", 3}, {"b", 3}}); err != nil {
-		t.Fatal(err)
+	// Declaration shape: 1-5 groups, 1-5 videos in total (本体 #1882).
+	for _, good := range [][]GroupDeclaration{{{"a", 1}}, {{"a", 5}}, {{"a", 3}, {"b", 2}}} {
+		if err := Declare(good); err != nil {
+			t.Fatalf("good declaration rejected: %+v %v", good, err)
+		}
 	}
-	for _, bad := range [][]GroupDeclaration{{}, {{"a", 5}}, {{"a", 7}}, {{"a", 3}, {"b", 4}}} {
+	for _, bad := range [][]GroupDeclaration{{}, {{"a", 0}}, {{"a", 6}}, {{"a", 3}, {"b", 3}},
+		{{"a", 1}, {"b", 1}, {"c", 1}, {"d", 1}, {"e", 1}, {"f", 1}}} {
 		if err := Declare(bad); err == nil {
 			t.Fatalf("bad declaration accepted: %+v", bad)
 		}

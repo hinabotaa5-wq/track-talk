@@ -39,15 +39,16 @@ type usdReviewCheckoutRequest struct {
 // The application carries validated fulfillment data. Tax evidence and money
 // are kept apart in the typed checkout columns.
 type usdReviewApplication struct {
-	Tier        string                 `json:"tier"`
-	Event       string                 `json:"event"`
-	Standard    *standardReviewContent `json:"standard,omitempty"`
-	PB          *string                `json:"pb,omitempty"`
-	GoalTime    *string                `json:"goal_time,omitempty"`
-	Groups      []premiumGroupReq      `json:"groups,omitempty"`
-	HealthLevel commerce.FilterLevel   `json:"health_level"`
-	HealthRedCount int `json:"health_red_count,omitempty"`
-	HealthYellowCount int `json:"health_yellow_count,omitempty"`
+	Tier              string                 `json:"tier"`
+	Event             string                 `json:"event"`
+	Events            []string               `json:"events,omitempty"`
+	Standard          *standardReviewContent `json:"standard,omitempty"`
+	PB                *string                `json:"pb,omitempty"`
+	GoalTime          *string                `json:"goal_time,omitempty"`
+	Groups            []premiumGroupReq      `json:"groups,omitempty"`
+	HealthLevel       commerce.FilterLevel   `json:"health_level"`
+	HealthRedCount    int                    `json:"health_red_count,omitempty"`
+	HealthYellowCount int                    `json:"health_yellow_count,omitempty"`
 }
 
 func (a *usdReviewApplication) mask(value *string) *string {
@@ -68,7 +69,28 @@ func validatedUSDApplication(fields map[string]string, req reviewRequestReq) (us
 	if !validCoachTier(req.Tier) {
 		fields["tier"] = "枠を選んでください"
 	}
-	if !validReviewEvent(req.Event) {
+	if req.Plan == planPremium {
+		events := req.Events
+		if len(events) == 0 && req.Event != "" {
+			events = []string{req.Event}
+		}
+		if len(events) == 0 || len(events) > len(reviewEvents) {
+			fields["events"] = "種目を1つ以上選んでください"
+		} else {
+			seen := map[string]bool{}
+			for _, event := range events {
+				if !validReviewEvent(event) || seen[event] {
+					fields["events"] = "いまは100m・200m・400mだけ受け付けています"
+					break
+				}
+				seen[event] = true
+			}
+		}
+		app.Events = events
+		if len(events) > 0 {
+			app.Event = events[0]
+		}
+	} else if !validReviewEvent(req.Event) {
 		fields["event"] = "いまは100m・200m・400mだけ受け付けています"
 	}
 	if req.Plan == planStandard {
@@ -232,12 +254,22 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		nominees, err := s.reviewNominees(ctx, q, owner, req.Event, &coachID)
-		if err != nil {
-			return err
+		events := []string{req.Event}
+		if req.Plan == planPremium && len(req.Events) > 0 {
+			events = req.Events
 		}
-		if len(nominees) != 1 {
-			return &ticketRuleError{"nomination_changed", "このコーチの受付状況が変わりました。別のコーチを選んでください"}
+		var nominees []db.ListReviewNomineesRow
+		for _, event := range events {
+			rows, err := s.reviewNominees(ctx, q, owner, event, &coachID)
+			if err != nil {
+				return err
+			}
+			if len(rows) != 1 {
+				return &ticketRuleError{"nomination_changed", "このコーチの受付状況が変わりました。別のコーチを選んでください"}
+			}
+			if nominees == nil {
+				nominees = rows
+			}
 		}
 		// 未確認コーチは米国向け販売不可（US配線 A18、サーバ側担保）。
 		if err := requireCoachUSSellable(ctx, q, coachID); err != nil {

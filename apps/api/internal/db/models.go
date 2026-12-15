@@ -2243,6 +2243,7 @@ type ReviewRequest struct {
 	TextLegacyDeleteAt            *time.Time `json:"text_legacy_delete_at"`
 	TextRetentionAthleteConsentAt *time.Time `json:"text_retention_athlete_consent_at"`
 	TextRetentionCoachConsentAt   *time.Time `json:"text_retention_coach_consent_at"`
+	Events                        []string   `json:"events"`
 }
 
 type ReviewRequestVideo struct {

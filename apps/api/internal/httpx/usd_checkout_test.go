@@ -87,7 +87,7 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			}
 			var body map[string]any
 			if tc.plan == "premium" {
-				body = premiumBody(t, h, tok, coach, g("race", 3), g("start", 3))
+				body = premiumBody(t, h, tok, coach, g("race", 3), g("start", 2))
 			} else {
 				body = reviewBodyFor(t, h, tok)
 				body["body_condition"] = "synthetic pain"

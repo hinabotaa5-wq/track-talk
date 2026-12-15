@@ -2,7 +2,7 @@ import { L } from "@/lib/i18n";
 import { athleteText, coachText, coachTexts, originalTextClass, type DisplayedText, type TranslationState } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
 import { clarifyReasonLabels } from "@/lib/review";
-import type { ReviewResponse } from "@/lib/types";
+import type { PremiumVideoGroup, ReviewResponse } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { PremiumSummarySections } from "@/components/premium-review";
 import type { ReactNode } from "react";
@@ -20,7 +20,7 @@ export type ReviewResponseCoach = { name: string | null; photo_url: string } | n
 // 海外コーチの回答は、和訳があれば和訳を主に・原文を直下に併記する（本体 #916）。
 // 表示状態（本体 #1567）に応じて自動翻訳ラベル・準備中・失敗を回答ブロックで1回だけ出す。
 // コーチ本人の画面（viewer="coach"）と対象外は原文だけ。
-export function ReviewResponseView({ response, viewer = "requester", coach }: { response: ReviewResponse; viewer?: "requester" | "coach"; coach?: ReviewResponseCoach }) {
+export function ReviewResponseView({ response, viewer = "requester", coach, premiumGroups, premiumVideosPurgedNote }: { response: ReviewResponse; viewer?: "requester" | "coach"; coach?: ReviewResponseCoach; premiumGroups?: PremiumVideoGroup[]; premiumVideosPurgedNote?: string | null }) {
   if (response.hidden) {
     return (
       <section className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm text-slate-200">{L("この返答は運営が非表示にしました。")}</section>
@@ -69,7 +69,7 @@ export function ReviewResponseView({ response, viewer = "requester", coach }: { 
       </header>
       <TranslationNotices states={blockStates} />
       {premium ? (<>
-        <PremiumSummarySections sections={response.sections ?? []} viewer={viewer} />
+        <PremiumSummarySections sections={response.sections ?? []} viewer={viewer} groups={premiumGroups} purgedNote={premiumVideosPurgedNote} />
         {summary ? (
           <div data-testid="premium-summary">
             <DocSection title={L("まとめ")} tone="text-violet-300">
