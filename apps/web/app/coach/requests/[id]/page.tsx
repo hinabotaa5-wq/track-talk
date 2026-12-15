@@ -195,10 +195,10 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       </p>
       {guard.warning}
       {/* 回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto 列を流用）。長く書かせず、型で濃くする。 */}
-      <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} placeholder={L("残すべき所を1つ")} />
-      <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} placeholder={L("一番の課題を1つ。なぜ遅くなるかまで書く")} />
-      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} placeholder={L("例：接地の沈みを直す壁押しドリル。壁に両手をつき、片脚ずつ母指球で強く押す。10秒×3本、週3回")} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
-      <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} placeholder={L("自分なら明日から何をするか、具体的に書く")} />
+      <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} />
+      <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} />
+      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
+      <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} />
       {/* 追加項目（本体 #1086）。タイトルはコーチの自由入力なので原文のまま出す。 */}
       {offerItems.map((title, i) => (
         <Field
@@ -315,7 +315,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       })}
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <Textarea rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={L("全体を通しての結論と、次に取り組むこと")} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <Textarea rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
         <span className={`block text-right text-xs ${summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}`}>{summary.length}/{maxPremiumSummaryChars}</span>
         {errors.summary ? <span className="block text-sm text-red-400">{errors.summary}</span> : null}
       </label>
