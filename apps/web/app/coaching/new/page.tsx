@@ -669,15 +669,10 @@ function StandardRequestPage() {
             {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
                 <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
-                {/* 「意識していること」（本体 #1093）だけ、何を書く欄かの補助文を添える。 */}
-                {key === "focus_note" ? (
-                  <span id="review-focus-note-help" className="block text-xs text-slate-400">{L("いま意識して取り組んでいること")}</span>
-                ) : null}
                 {reviewAthleteInfoMultilineKeys.includes(key) ? (
                   <Textarea
                     name={key}
                     rows={2}
-                    aria-describedby={key === "focus_note" ? "review-focus-note-help" : undefined}
                     value={athleteInfo[key] ?? ""}
                     onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
                     placeholder={athleteInfoPlaceholder(key)}
