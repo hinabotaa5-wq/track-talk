@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-type Override = { pathname: string; destination: string };
+type Override = { pathname: string; destination: string | (() => void) };
 let current: Override | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -17,7 +17,7 @@ function publish(value: Override | null) {
 }
 
 /** ページの状態から登録し、条件変更とアンマウントで解除する。 */
-export function useHeaderBackOverride(pathname: string, destination: string | null) {
+export function useHeaderBackOverride(pathname: string, destination: string | (() => void) | null) {
   useEffect(() => {
     if (!destination) return;
     const registration = { pathname, destination };

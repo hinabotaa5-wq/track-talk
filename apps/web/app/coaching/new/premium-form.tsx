@@ -1,5 +1,6 @@
 "use client";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
+import { useHeaderBackOverride } from "@/components/header-back-override";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
@@ -200,6 +201,7 @@ export function PremiumRequestForm() {
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
   const [confirming, setConfirming] = useState(false);
+  useHeaderBackOverride("/coaching/new", confirming ? () => { setConfirming(false); setError(""); } : null);
   const [upload, setUpload] = useState<{ progress: CloudinaryUploadProgress; file: File } | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const { pending, acquire, release } = useActionLock();
