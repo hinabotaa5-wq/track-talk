@@ -15,7 +15,7 @@ function Register({ destination, dirty = false }: { destination: string | null; 
   useEffect(() => { setDirty(dirty); return () => setDirty(false); }, [dirty, setDirty]);
   return null;
 }
-function Probe() { return <output>{useHeaderBackDestination(pathname) ?? "none"}</output>; }
+function Probe() { const d = useHeaderBackDestination(pathname); return <output>{typeof d === "string" ? d : d ? "callback" : "none"}</output>; }
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {

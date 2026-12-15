@@ -2758,7 +2758,6 @@ export const en: Readonly<Record<string, string>> = {
   "{m}月{d}日({week})": "{week}, {m}/{d}",
   "{y}年{m}月{d}日({week})": "{week}, {m}/{d}/{y}",
   "、": ", ",
-  "：": ": ",
   "（": " (",
   "）": ") ",
   "Instagram「{title}」": "Instagram \"{title}\"",
