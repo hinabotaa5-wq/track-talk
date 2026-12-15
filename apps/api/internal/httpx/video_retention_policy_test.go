@@ -42,12 +42,12 @@ func TestVideoRetentionManagementRoutesRemovedAndRefusalGate(t *testing.T) {
 		}
 	}
 
-	// 同意を拒否すると、保持管理も含めて通常機能は403で止まり、案内は退会だけになる。
+	// 同意を拒否すると通常機能は403で止まり、案内は退会だけになる。保持管理経路自体は404。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/me/consents/documents/refuse", tu, nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("refuse %d: %s", rec.Code, rec.Body)
 	}
 	const refusalMessage = "退会を利用できます。ほかの機能には規約とプライバシーポリシーへの同意が必要です"
-	for _, path := range []string{"/v1/me/video-retention", base, "/v1/me/coaching/requests"} {
+	for _, path := range []string{"/v1/me/coaching/requests"} {
 		rec := doJSON(t, h, http.MethodGet, path, tu, nil)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), refusalMessage) {
 			t.Errorf("拒否時の %s = %d: %s", path, rec.Code, rec.Body)

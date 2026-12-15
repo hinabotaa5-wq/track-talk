@@ -216,10 +216,12 @@ func TestReviewFeedback(t *testing.T) {
 	}
 
 	// #1883 以前の匿名分は、表示開始を過ぎるまで一覧に出ず、tick でも通知しない。
-	legacyID := acceptedReview(t, h, tadmin, tc, tu)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+legacyID+"/response", tc, responseBody()); rec.Code != http.StatusOK {
-		t.Fatalf("legacy response %d %s", rec.Code, rec.Body.String())
-	}
+	legacyUUID := uuid.New()
+	legacyID := legacyUUID.String()
+	execSQLArgs(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id)
+		SELECT $1::uuid, requester_id, tier, event, focus, video_public_id || $1::text, 'returned', due_at, coach_id FROM review_requests WHERE id = $2`, legacyUUID, id)
+	execSQLArgs(t, `INSERT INTO review_responses (request_id, coach_id, good_point, fix_points, drill)
+		SELECT $1, coach_id, good_point, fix_points, drill FROM review_responses WHERE request_id = $2`, legacyUUID, id)
 	const legacyText = "以前の匿名の感想です"
 	execSQLArgs(t, `INSERT INTO review_feedbacks (id, request_id, coach_id, body, created_at, visible_at, anonymous, notified_at)
 		VALUES ($1, $2, $3, $4, now() - interval '6 days 23 hours', now() + interval '1 hour', true, NULL)`,
