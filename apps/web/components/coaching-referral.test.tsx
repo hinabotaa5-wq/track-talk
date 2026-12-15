@@ -153,6 +153,15 @@ it.each(["full", "compact"] as const)("S1・S2：有効な紹介コード（%s�
   expect(share?.previousElementSibling).toBe(copyButton());
 });
 
+it.each(["full", "compact"] as const)("コピー・共有ボタンは縮まず1行で、収まらない幅では次の行へ回る（%s）", async (variant) => {
+  await renderActive(variant);
+  for (const button of [copyButton(), shareButton()]) {
+    expect(button).toBeDefined();
+    for (const c of ["shrink-0", "whitespace-nowrap", "px-3"]) expect(button!.classList).toContain(c);
+  }
+  expect(copyButton()!.parentElement?.classList).toContain("flex-wrap");
+});
+
 it.each(["full", "compact"] as const)("S3：終了した紹介コード（%s）にはコピーも共有も出さない", async (variant) => {
   mocks.api.mockResolvedValue({ referral: { ...activeReferral, active: false } });
   await act(async () => root.render(<LoadedReferralCard token="test" variant={variant} />));
