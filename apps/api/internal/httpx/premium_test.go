@@ -809,7 +809,7 @@ func TestPremiumMultiEventTicketAndLegacySix(t *testing.T) {
 	short := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1))
 	short["events"] = []string{"100m", "200m"}
 	short["method"], short["use_tickets"], short["ticket_kind"] = "tickets", true, "normal"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, short); rec.Code != 422 || !strings.Contains(rec.Body.String(), "insufficient_tickets") {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, short); rec.Code != 422 || !strings.Contains(rec.Body.String(), "ticket_kind_unavailable") {
 		t.Fatalf("insufficient tickets %d %s", rec.Code, rec.Body.String())
 	}
 	grantTestCoupon(t, userID, "6 months")

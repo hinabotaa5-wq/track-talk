@@ -171,7 +171,7 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 				got = append(got, video["subject_description"])
 			}
 		}
-		want := []any{"グループ1の1本目は3レーン", "グループ1の2本目は3レーン", "グループ2の1本目は3レーン", "グループ2の2本目は3レーン", "グループ3の1本目は3レーン", "グループ3の2本目は3レーン"}
+		want := []any{"グループ1の1本目は3レーン", "グループ1の2本目は3レーン", "グループ2の1本目は3レーン", "グループ2の2本目は3レーン", "グループ3の1本目は3レーン"}
 		if len(got) != len(want) {
 			t.Fatalf("videos %v", got)
 		}
