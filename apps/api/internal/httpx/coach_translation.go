@@ -172,8 +172,8 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 
 // generateCoachProfileTranslationFor は公開行を取り直してから訳を作る。失敗はログだけ（fail-open）。
 func (s *Server) generateCoachProfileTranslationFor(ctx context.Context, coachID uuid.UUID) {
-	// 訳の作成・参照は内部処理なので口座の状態で対象を変えない（Payments: false、本体 #1063）。
-	rows, err := s.q.ListPublicCoaches(ctx, db.ListPublicCoachesParams{ProfileID: &coachID})
+	// 訳の作成・参照は内部処理なので、公開表示の価格条件では対象を変えない（本体 #1895）。
+	rows, err := s.q.ListPublicCoaches(ctx, &coachID)
 	if err != nil || len(rows) == 0 {
 		if err != nil {
 			slog.Warn("coach profile translation: public coach lookup", "err", err, "coach_id", coachID)
@@ -212,8 +212,8 @@ func (s *Server) coachTranslationsFor(ctx context.Context, rows []db.ListPublicC
 
 // coachNameEnFor はプラン詳細など単独コーチ用の name_en（同ルール、無ければ nil）。
 func (s *Server) coachNameEnFor(ctx context.Context, coachID uuid.UUID) any {
-	// 訳の作成・参照は内部処理なので口座の状態で対象を変えない（Payments: false、本体 #1063）。
-	rows, err := s.q.ListPublicCoaches(ctx, db.ListPublicCoachesParams{ProfileID: &coachID})
+	// 訳の作成・参照は内部処理なので、公開表示の価格条件では対象を変えない（本体 #1895）。
+	rows, err := s.q.ListPublicCoaches(ctx, &coachID)
 	if err != nil || len(rows) == 0 {
 		if err != nil {
 			slog.Warn("coach profile translation lookup", "err", err, "coach_id", coachID)
@@ -231,8 +231,8 @@ func (s *Server) backfillCoachProfileTranslations(w http.ResponseWriter, r *http
 	if _, ok := s.requireAdmin(w, r); !ok {
 		return
 	}
-	// 管理者のバックフィルも承認済み全員が対象（Payments: false、本体 #1063）。
-	rows, err := s.q.ListPublicCoaches(r.Context(), db.ListPublicCoachesParams{})
+	// 管理者のバックフィルも承認済み全員が対象（本体 #1895）。
+	rows, err := s.q.ListPublicCoaches(r.Context(), nil)
 	if err != nil {
 		MapDBError(w, err)
 		return

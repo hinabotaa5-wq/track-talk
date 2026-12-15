@@ -113,9 +113,9 @@ func TestBasePriceUnavailableCoachCannotPurchase(t *testing.T) {
 	admin := adminToken(t, h)
 	coach, tc := onDutyCoach(t, h, admin)
 	execSQLArgs(t, `DELETE FROM coach_prices WHERE coach_id=$1`, coach)
-	c := readBasePriceCoach(t, h, coach)
-	if c.StandardAvailable || c.ReviewPrice != nil || c.Prices["standard"]["US"].Available {
-		t.Fatal(c)
+	// 有効価格が無いコーチは公開表示に出ない（本体 #1895）。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaches/"+coach.String(), "", nil); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "coach_not_public") {
+		t.Fatal("price-unconfirmed coach is public", rec.Code, rec.Body.String())
 	}
 	_, athlete := demoRequester(t, h, admin)
 	body := reviewBodyFor(t, h, athlete)

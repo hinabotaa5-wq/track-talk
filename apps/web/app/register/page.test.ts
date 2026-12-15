@@ -166,7 +166,7 @@ describe("RegisterPage", () => {
       expect(signupWithPassword.mock.calls[0][0].data).toEqual({
         overseas_consent_version: "overseas-2026-12-14",
         document_consent_versions: {
-          terms: "terms-2026-12-15c",
+          terms: "terms-2026-12-16",
           guidelines: "guidelines-2026-12-14",
           privacy: "privacy-2026-12-15",
         },

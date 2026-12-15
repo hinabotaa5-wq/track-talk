@@ -276,6 +276,8 @@ func TestDeletedAccountTokenCannotRecreateProfile(t *testing.T) {
 func TestDeleteAccountRemovesApprovedCoach(t *testing.T) {
 	h := setup(t)
 	coach, tc := consultCoach(t, h)
+	// 公開表示には有効価格が要る（本体 #1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, coach)
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/availability", tc, availabilityBody(availabilityDay(2), "available", "")); rec.Code != http.StatusOK {
 		t.Fatalf("availability %d %s", rec.Code, rec.Body.String())
 	}

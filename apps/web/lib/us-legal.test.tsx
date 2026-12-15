@@ -47,7 +47,10 @@ it("規約に非専属・辞退自由・客観基準と通知弁明・返金条�
   expect(termsText).toContain("non-exclusive");
   expect(termsText).toContain("decline any individual request freely and without penalty");
   expect(termsText).toContain("switch acceptance on or off at any time");
-  expect(termsText).toContain("only when the coach's price has been approved and the coach's payout account has been registered");
+  expect(termsText).toContain("only when the coach's price has been approved (with the coach's profile complete)");
+  expect(termsText).toContain("Registration of a payout account is not a condition of public listing");
+  expect(allText).toContain("Registration of a payout account is not a condition of being shown publicly");
+  expect(allText).not.toContain("payout account has been registered");
   expect(termsText).toContain("featured listing order is the order designated by the Operator");
   expect(termsText).toContain("coach replies once within seven days of your question");
   expect(termsText).toContain("must not, without a time limit, arrange the same coaching outside TrackTalk");

@@ -1053,9 +1053,15 @@ func publicCoachNotFound(w http.ResponseWriter) {
 	Error(w, http.StatusNotFound, "coach_not_public", "このコーチは現在公開されていません。")
 }
 
+// hasPublicPrice は公開表示に必要な有効価格（スタンダード／プレミアムいずれか）があるか（本体 #1895）。
+func hasPublicPrice(set coachPriceSet) bool {
+	return set.StandardSet || set.Premium != nil
+}
+
 func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[string]any, error) {
-	// Stripe 設定済みなら受け取り口座の手続きが済んだコーチだけを公開面に出す（本体 #1063）。
-	rows, err := s.q.ListPublicCoaches(ctx, db.ListPublicCoachesParams{Payments: s.stripe.Configured(), ProfileID: coachID})
+	// 受け取り口座の登録は表示の条件にしない（本体 #1895）。国内コーチも口座未登録で表示し、
+	// 受付・購入は指名候補と payoutsReady のゲートで別に止める。
+	rows, err := s.q.ListPublicCoaches(ctx, coachID)
 	if err != nil {
 		return nil, err
 	}
@@ -1065,6 +1071,18 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 		return nil, err
 	}
 	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return featured.hidden(c.ProfileID) })
+	// 公開表示には有効価格が要る（規約第5条「価格が承認され」、本体 #1895）。
+	// 価格未承認の承認済みコーチは一覧・詳細に出さない（詳細は coach_not_public）。
+	coachIDs := make([]uuid.UUID, 0, len(rows))
+	for _, c := range rows {
+		coachIDs = append(coachIDs, c.ProfileID)
+	}
+	// 一覧・詳細・特集ページの価格は、コーチのいま有効な価格（本体 #1052）。
+	prices, err := s.effectiveCoachPrices(ctx, s.q, coachIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return !hasPublicPrice(prices[c.ProfileID]) })
 	out := make([]map[string]any, 0, len(rows))
 	if len(rows) == 0 {
 		return out, nil
@@ -1108,15 +1126,6 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 		slog.Warn("support consult entries unavailable")
 	}
 	translations := s.coachTranslationsFor(ctx, rows)
-	coachIDs := make([]uuid.UUID, 0, len(rows))
-	for _, c := range rows {
-		coachIDs = append(coachIDs, c.ProfileID)
-	}
-	// 一覧・詳細・特集ページの価格は、コーチのいま有効な価格（本体 #1052）。
-	prices, err := s.effectiveCoachPrices(ctx, s.q, coachIDs)
-	if err != nil {
-		return nil, err
-	}
 	for _, c := range rows {
 		item := s.publicCoachJSON(c, plansByCoach[c.ProfileID], consults[c.ProfileID], translations)
 		item["review_price_yen"] = nil
@@ -1144,6 +1153,12 @@ func (s *Server) publicCoachJSON(c db.ListPublicCoachesRow, plans []map[string]a
 	if tr, ok := translations[c.ProfileID]; ok {
 		nameEn, hitokotoEn, achievementsEn, bestRecordEn = tr.NameEn, tr.HitokotoEn, tr.AchievementsEn, tr.BestRecordEn
 	}
+	// 国内コーチは受け取り口座の登録が済むまで受付を開始できないため、口座未登録なら
+	// 実 DB 値によらず受付停止中として表示する（本体 #1895。口座失効後に on_duty が残る場合を含む）。
+	onDuty := c.OnDuty
+	if s.stripe.Configured() && c.CountryCode == "JP" && !c.PayoutsEnabled {
+		onDuty = false
+	}
 	return map[string]any{
 		"support_consult": consult,
 		"id":              c.ProfileID,
@@ -1164,7 +1179,7 @@ func (s *Server) publicCoachJSON(c db.ListPublicCoachesRow, plans []map[string]a
 		"sns_urls":            nonNilStrings(c.SnsUrls),
 		"hitokoto":            c.Hitokoto,
 		// 1回プランの受付状態と、一覧の国旗に使う国（本体 #932）。
-		"on_duty":      c.OnDuty,
+		"on_duty":      onDuty,
 		"country_code": c.CountryCode,
 		// パーソナル指導のプラン。安い順。
 		"plans": nonNilPlans(plans),

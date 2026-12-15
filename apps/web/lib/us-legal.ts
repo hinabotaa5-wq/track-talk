@@ -5,10 +5,10 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-15c",
+  terms: "us-terms-2026-12-16",
   privacy: "us-privacy-2026-12-15b",
   consumerHealthData: "chdpp-2026-12-13b",
-  coachAddendum: "coach-addendum-2026-12-15",
+  coachAddendum: "coach-addendum-2026-12-16",
 } as const;
 
 export type UsLegalDocument = keyof typeof usLegalVersions;
@@ -110,7 +110,7 @@ export const usTermsSections: LegalSection[] = [
     title: "7. Coaches: independence and fair treatment",
     body: [
       "Coaches are independent and non-exclusive: a coach may coach elsewhere, may decline any individual request freely and without penalty, and may switch acceptance on or off at any time. Requests are by your nomination of a coach; there is no automatic assignment, and declining a request, or the rate or reason for declining, does not affect a coach's listing, order, or pay. Coaches are not asked to give a reason for declining.",
-      "A coach is shown publicly, including in featured placement, only when the coach's price has been approved and the coach's payout account has been registered (with the coach's profile complete). The featured listing order is the order designated by the Operator. Before a suspension or removal takes effect, the Operator gives the coach notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+      "A coach is shown publicly, including in featured placement, only when the coach's price has been approved (with the coach's profile complete). Registration of a payout account is not a condition of public listing. The featured listing order is the order designated by the Operator. Before a suspension or removal takes effect, the Operator gives the coach notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
     ],
   },
   {
@@ -262,7 +262,7 @@ export const coachAddendumSections: LegalSection[] = [
   {
     title: "2. Fair treatment",
     body: [
-      "You are shown publicly, including in featured placement, only when your price has been approved and your payout account has been registered (with your profile complete), and the featured listing order is the order designated by the Operator. Declining requests does not affect your listing or its order. Before a suspension or removal takes effect, the Operator gives you notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+      "You are shown publicly, including in featured placement, only when your price has been approved (with your profile complete), and the featured listing order is the order designated by the Operator. Registration of a payout account is not a condition of being shown publicly. Declining requests does not affect your listing or its order. Before a suspension or removal takes effect, the Operator gives you notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
     ],
   },
   {

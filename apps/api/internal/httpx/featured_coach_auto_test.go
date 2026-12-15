@@ -62,6 +62,8 @@ func TestAutoFeatureOnApprovalAppendsLast(t *testing.T) {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
 	wantFeatured(t, "approved", id, rec, 3)
+	// 公開表示には有効価格が要る（本体 #1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, id)
 	ids := featuredEndpointIDs(t, h, "")
 	if len(ids) != 3 || ids[0] != a.String() || ids[1] != b.String() || ids[2] != id.String() {
 		t.Fatalf("featured endpoint %v", ids)
@@ -88,11 +90,12 @@ func TestAutoFeatureOnApprovalFirstTurnsModeOn(t *testing.T) {
 	}
 	wantFeatured(t, "first", id, rec, 1)
 	// 特集モードは ON になるが、公開エンドポイントに出るのは公開条件を満たすコーチだけ
-	// （§5-12・本体 #1289）。このコーチは受け取り口座の手続きがまだで、今は空のはず。
+	// （§5-12・本体 #1289）。このコーチは価格がまだ無く、今は空のはず。
 	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 0 {
-		t.Fatalf("featured endpoint before payouts %v", ids)
+		t.Fatalf("featured endpoint before price %v", ids)
 	}
-	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1`, id, "acct_"+id.String())
+	// 価格が有効化されれば、受け取り口座が未登録でも表示される（本体 #1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, id)
 	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 1 || ids[0] != id.String() {
 		t.Fatalf("featured endpoint %v", ids)
 	}
@@ -157,6 +160,8 @@ func TestAutoFeatureOnInviteNewProfile(t *testing.T) {
 		t.Fatalf("use %d %s", rec.Code, rec.Body.String())
 	}
 	wantFeatured(t, "invite", user, rec, 5)
+	// 公開表示には有効価格が要る（本体 #1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, user)
 	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 2 || ids[0] != a.String() || ids[1] != user.String() {
 		t.Fatalf("featured endpoint %v", ids)
 	}
@@ -332,7 +337,8 @@ func TestAutoFeatureSequentialAndConcurrentApprovals(t *testing.T) {
 	}
 }
 
-// §5-12：承認で特集に入っても、従来の公開条件（受け取り口座の登録など）を満たさないコーチは公開されない。
+// §5-12：承認で特集に入っても、公開条件（有効価格）を満たさないコーチは公開されない。
+// 価格が有効化されれば、受け取り口座が未登録でも表示される（本体 #1895）。
 func TestAutoFeatureDoesNotBypassPublicConditions(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
@@ -347,5 +353,19 @@ func TestAutoFeatureDoesNotBypassPublicConditions(t *testing.T) {
 	}
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+id.String(), "", nil); r.Code != http.StatusNotFound || !strings.Contains(r.Body.String(), "coach_not_public") {
 		t.Fatalf("detail %d %s", r.Code, r.Body.String())
+	}
+	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 0 {
+		t.Fatalf("featured endpoint without price %v", ids)
+	}
+	// プレミアム価格のみでも公開表示に出る。受け取り口座は未登録のまま。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'premium',5000)`, id)
+	if r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), id.String()) {
+		t.Fatalf("coaches after premium price %d %s", r.Code, r.Body.String())
+	}
+	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+id.String(), "", nil); r.Code != http.StatusOK {
+		t.Fatalf("detail after premium price %d %s", r.Code, r.Body.String())
+	}
+	if ids := featuredEndpointIDs(t, h, ""); len(ids) != 1 || ids[0] != id.String() {
+		t.Fatalf("featured endpoint after premium price %v", ids)
 	}
 }
