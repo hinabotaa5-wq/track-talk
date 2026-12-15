@@ -98,7 +98,7 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 	}
 	switch {
 	case len(groups) > maxPremiumGroups:
-		fields["groups"] = fmt.Sprintf("グループは%dつまでです", maxPremiumGroups)
+		fields["groups"] = "グループは6つまでです"
 		return nil
 	case total == 0:
 		fields["videos"] = "動画を1本以上追加してください"

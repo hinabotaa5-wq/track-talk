@@ -29,7 +29,7 @@ import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, typ
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, referralCouponFaceYen, type TicketSummary } from "@/lib/coaching-tickets";
 import { displayCouponAmount, formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
-import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
+import { maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
@@ -804,7 +804,6 @@ export function PremiumRequestForm() {
           </div>
           <ol className="space-y-3" data-testid="premium-groups">
             {groups.map((group, groupIndex) => {
-              const titleField = `${group.key}.title`;
               const noteField = `${group.key}.focus_note`;
               return (
                 <li key={group.key} data-testid="premium-group" className="space-y-3 rounded-xl border border-white/20 bg-white/5 p-3">
@@ -888,7 +887,7 @@ export function PremiumRequestForm() {
                     {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループの説明を入力してください")}</span> : null}
                   </label>
                   {videoErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループに動画を追加してください")}</span> : null}
-                  {oversize?.groupKey === group.key ? <span role="alert" className="block text-sm text-red-400">{oversize.name}：{L("100MB以内の動画にしてください")}</span> : null}
+                  {oversize?.groupKey === group.key ? <span role="alert" className="block text-sm text-red-400">{oversize.name}{L("：")}{L("100MB以内の動画にしてください")}</span> : null}
                   {videos.length < maxPremiumVideos ? (
                     <label className="block space-y-1">
                       <span className="font-semibold">{L("このグループに動画を追加する")}</span>
