@@ -96,7 +96,6 @@ function DemoVideoNoteField({ value, onChange, error }: { value: string; onChang
       value={value}
       onChange={onChange}
       error={error}
-      placeholder={L("例：接地の瞬間の足の向きと、腕の振り出しを見てください")}
       help={L("動画を付けるときは、どこを見てほしいかを必ず書いてください")}
     />
   );

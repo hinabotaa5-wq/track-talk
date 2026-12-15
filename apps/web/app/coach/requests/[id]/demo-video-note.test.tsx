@@ -157,7 +157,7 @@ async function fillStandard() {
 
 const video = () => new File(["x"], "demo.mp4", { type: "video/mp4" });
 
-it("T6: ファイル未選択では見どころ欄が出ず、選ぶと placeholder・補助文つきの必須欄が出る", async () => {
+it("T6: ファイル未選択では見どころ欄が出ず、選ぶと補助文つきの必須欄が出る", async () => {
   serve(base);
   await renderPage();
   expect(noteField()).toBeUndefined();
@@ -166,7 +166,7 @@ it("T6: ファイル未選択では見どころ欄が出ず、選ぶと placehol
   const field = noteField();
   expect(field).toBeDefined();
   const area = field!.querySelector("textarea")!;
-  expect(area.getAttribute("placeholder")).toBe("例：接地の瞬間の足の向きと、腕の振り出しを見てください");
+  expect(area.getAttribute("placeholder")).toBeNull();
   expect(field!.textContent).toContain("動画を付けるときは、どこを見てほしいかを必ず書いてください");
   expect(field!.textContent).toContain("0/300");
 });
