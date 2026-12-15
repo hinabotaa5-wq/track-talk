@@ -838,7 +838,9 @@ func (q *Queries) ListConsultationsToExpire(ctx context.Context) ([]uuid.UUID, e
 
 const listConsultationsToPurge = `-- name: ListConsultationsToPurge :many
 SELECT c.id, c.requester_id, c.coach_id, c.request_key, c.review_request_id, c.contract_id, c.minor, c.funding, c.price_yen, c.share_percent, c.status, c.question, c.video_public_id, c.answer, c.answer_video_public_id, c.clarify_body, c.clarification, c.clarify_requested_at, c.clarified_at, c.respond_by, c.answer_by, c.answered_at, c.closed_at, c.expires_at, c.payment_state, c.checkout_session_id, c.checkout_url, c.session_expires_at, c.payment_intent_id, c.paid_at, c.hidden_at, c.purged_at, c.created_at, c.updated_at, c.videos_purged_at, c.offered_at, c.refunded_yen, c.retention_anchor_at, c.video_retention_until, c.coach_material_retention_until, c.retention_policy, c.retention_selection_deadline, c.video_deletion_requested_at, c.video_deletion_requested_by, c.retention_access_closed, c.retention_was_held, c.text_retention_policy, c.text_legacy_delete_at, c.text_retention_athlete_consent_at, c.text_retention_coach_consent_at FROM coaching_consultations c CROSS JOIN coaching_text_retention_transition t
-WHERE c.purged_at IS NULL AND c.text_retention_policy='legacy1y' AND
+WHERE c.purged_at IS NULL
+AND (c.text_retention_policy='legacy1y'
+     OR (c.status IN ('draft','cancelled') AND c.payment_state='unpaid')) AND
 (c.videos_purged_at IS NOT NULL OR c.status IN ('draft','cancelled') AND c.payment_state = 'unpaid'
      OR (c.video_public_id IS NULL AND c.answer_video_public_id IS NULL))
 AND NOT EXISTS (SELECT 1 FROM video_retention_roots v WHERE v.root_type = 'consultation' AND v.id = c.id
