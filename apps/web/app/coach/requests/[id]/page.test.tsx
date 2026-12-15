@@ -405,12 +405,7 @@ it("W1: 回答の型の4欄が順に出て、送信内容に cue・success_crite
     expect(form.textContent).not.toContain(stale);
   }
   // 各欄の入力補助（プレースホルダー）は固定の文言。
-  expect([...form.querySelectorAll("textarea")].map((a) => a.getAttribute("placeholder"))).toEqual([
-    "残すべき所を1つ",
-    "一番の課題を1つ。なぜ遅くなるかまで書く",
-    "例：接地の沈みを直す壁押しドリル。壁に両手をつき、片脚ずつ母指球で強く押す。10秒×3本、週3回",
-    "自分なら明日から何をするか、具体的に書く",
-  ]);
+  expect([...form.querySelectorAll("textarea")].map((a) => a.getAttribute("placeholder"))).toEqual([null, null, null, null]);
   const values = ["良い", "課題", "ドリル 10秒×3本", "明日からこうする"];
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   for (const [i, v] of values.entries()) await fillTextarea(areas[i], v);
@@ -438,7 +433,7 @@ it("T1・T2: ドリル欄に具体的な例の placeholder と補助文が付き
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   const drillArea = areas[2];
   expect(drillArea.closest("label")?.querySelector("span.font-semibold")?.textContent).toBe("おすすめのドリル");
-  expect(drillArea.getAttribute("placeholder")).toBe("例：接地の沈みを直す壁押しドリル。壁に両手をつき、片脚ずつ母指球で強く押す。10秒×3本、週3回");
+  expect(drillArea.getAttribute("placeholder")).toBeNull();
   const describedBy = drillArea.getAttribute("aria-describedby");
   expect(describedBy).toBeTruthy();
   const help = document.getElementById(describedBy!);
@@ -674,7 +669,7 @@ async function fillStandard(text: string) {
   await fillTextarea(areas[3], text);
 }
 
-const newContactNote = "URL・メールアドレス・電話番号・SNS の ID など、連絡先そのものは書けません。自分のレッスンや、公開している SNS・ホームページへの案内はできます。リンクはプロフィールに登録したものが、回答と一緒に表示されます。";
+const newContactNote = "URL・メールアドレス・電話番号・SNS の ID など、連絡先そのものは書けません。自分のレッスンや、公開しているホームページへの案内はできます。";
 
 it("#1153 スタンダード：公開先への案内文は警告なしで送れ、新しい注意文が出る", async () => {
   const posts: string[] = [];
@@ -723,7 +718,7 @@ it("#1153 en：注意文と警告文が英語で出る", async () => {
     return base;
   });
   await renderPage();
-  expect(container.textContent).toContain("You may mention your own lessons and your public social media or website");
+  expect(container.textContent).toContain("You may mention your own lessons and your public website");
 });
 
 it("#1153 プレミアム：新しい注意文が出て、公開先の案内は警告なし・私的な誘導は初回だけ警告", async () => {

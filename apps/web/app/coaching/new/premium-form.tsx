@@ -1,5 +1,6 @@
 "use client";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
+import { useHeaderBackOverride } from "@/components/header-back-override";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
@@ -28,7 +29,7 @@ import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, typ
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, referralCouponFaceYen, type TicketSummary } from "@/lib/coaching-tickets";
 import { displayCouponAmount, formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
-import { defaultGroupTitle, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
+import { maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
@@ -186,6 +187,8 @@ export function PremiumRequestForm() {
   const [subjectErrors, setSubjectErrors] = useState<Record<number, Exclude<SubjectDescriptionError, null>>>({});
   // 記入のないグループの key（本体 #1269：意識・目的・見てほしいことは必須）。
   const [noteErrors, setNoteErrors] = useState<number[]>([]);
+  const [videoErrors, setVideoErrors] = useState<number[]>([]);
+  const [oversize, setOversize] = useState<{ groupKey: number; name: string } | null>(null);
   const guard = useSolicitationGuard();
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -199,6 +202,7 @@ export function PremiumRequestForm() {
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
   const [confirming, setConfirming] = useState(false);
+  useHeaderBackOverride("/coaching/new", confirming ? () => { setConfirming(false); setError(""); } : null);
   const [upload, setUpload] = useState<{ progress: CloudinaryUploadProgress; file: File } | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const { pending, acquire, release } = useActionLock();
@@ -413,13 +417,16 @@ export function PremiumRequestForm() {
 
   // 種目を変えたら、その種目でもプレミアムを受け付けているかを確かめ直す（価格もそのとき取り直す）。
   async function pickEvent(next: CoachEvent) {
+    // 種目チップはその場で切り替えるだけ（本体 #1876）。その種目の候補にコーチがいなくても
+    // 画面ごと「受け付けていません」に置き換えない。
     if (next === event || !requestedCoach) return;
     setEvent(next);
     try {
       const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(next)}&plan=premium`, { token });
-      setCoach(data.coaches.find((c) => c.id === requestedCoach) ?? null);
+      const found = data.coaches.find((c) => c.id === requestedCoach);
+      if (found) setCoach(found);
     } catch {
-      setCoach(null);
+      // 取得できなくても入力画面は維持する。
     }
   }
 
@@ -458,7 +465,7 @@ export function PremiumRequestForm() {
   function addGroup(kind: PremiumKind) {
     setError("");
     const key = nextKey.current++;
-    updateGroups((prev) => [...prev, { key, kind, title: defaultGroupTitle(kind, prev.map((g) => g.title.trim())), focus_note: "", videos: [] }]);
+    updateGroups((prev) => [...prev, { key, kind, title: premiumKindLabels[kind], focus_note: "", videos: [] }]);
   }
 
   function updateGroup(key: number, patch: Partial<DraftGroup>) {
@@ -468,9 +475,7 @@ export function PremiumRequestForm() {
 
   // テンプレを変えたとき、テーマ名がまだ前のテンプレの既定のままなら、新しいテンプレの既定に合わせる。
   function changeKind(group: DraftGroup, kind: PremiumKind) {
-    const others = groups.filter((g) => g.key !== group.key).map((g) => g.title.trim());
-    const untouched = group.title.trim() === "" || group.title.trim() === defaultGroupTitle(group.kind, others);
-    updateGroup(group.key, { kind, ...(untouched ? { title: defaultGroupTitle(kind, others) } : {}) });
+    updateGroup(group.key, { kind, title: premiumKindLabels[kind] });
   }
 
   function updateVideo(groupKey: number, videoKey: number, patch: Partial<DraftVideo>) {
@@ -504,9 +509,10 @@ export function PremiumRequestForm() {
       return;
     }
     if (picked.size > maxBytes) {
-      setError(L("100MB以内の動画にしてください"));
+      setOversize({ groupKey, name: picked.name });
       return;
     }
+    setOversize(null);
     const seconds = await videoDuration(picked);
     if (seconds !== null && seconds > maxReviewSeconds) {
       setError(L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds }));
@@ -563,8 +569,6 @@ export function PremiumRequestForm() {
     if (noteProblems().length > 0) { setError(L("何を意識して取り組んでいるか・何が目的か・何を見てほしいかを記入してください")); return false; }
     if (videos.length > maxPremiumVideos) { setError(L("動画は全部で{max}本までです", { max: maxPremiumVideos })); return false; }
     if (groups.some((g) => g.videos.length === 0)) { setError(L("動画が入っていないグループがあります。動画を入れるか、グループを外してください。")); return false; }
-    const titles = groups.map((g) => g.title.trim() || premiumKindLabels[g.kind]);
-    if (new Set(titles).size !== titles.length) { setError(L("同じテーマ名のグループがあります。テーマ名を変えてください")); return false; }
     if (method === "coupon" && !couponsUsable) { setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。")); return false; }
     if (!isUS && method === "coupon" && priceYen < couponMinPriceYen) { setError(L("クーポンは3,000円以上の申込みで使えます")); return false; }
     if (needsDeclaration && !declared) { setError(L("購入前の注意事項を確認して、チェックを入れてください。")); return false; }
@@ -607,6 +611,13 @@ export function PremiumRequestForm() {
       setNoteErrors(notes);
       const input = e.currentTarget.querySelector(`[data-note-key="${notes[0]}"]`);
       if (input instanceof HTMLElement) input.focus();
+      return;
+    }
+    // 説明だけ書いて動画が無いグループは確定に進めず、そのグループに出す（本体 #1876）。
+    const noVideo = groupsRef.current.filter((g) => g.videos.length === 0 && /[\p{L}\p{N}]/u.test(g.focus_note)).map((g) => g.key);
+    if (noVideo.length > 0) {
+      setError("");
+      setVideoErrors(noVideo);
       return;
     }
     const contact = texts().find((t) => looksLikeContact(t.value));
@@ -772,7 +783,6 @@ export function PremiumRequestForm() {
 
         <fieldset className="space-y-3 text-sm">
           <legend className="font-semibold">{L("選手情報（任意）")}</legend>
-          <HealthInfoNotice />
           {guard.warning}
           <label className="block space-y-1">
             <span className="block text-xs font-semibold text-slate-300">{L("自己ベスト")}</span>
@@ -789,11 +799,11 @@ export function PremiumRequestForm() {
         <section aria-label={L("動画")} className="space-y-3 text-sm">
           <div className="space-y-1">
             <h2 className="font-semibold">{L("動画（{n}/{max}本・1本{seconds}秒まで）", { n: videos.length, max: maxPremiumVideos, seconds: maxReviewSeconds })}</h2>
-            <p className="text-xs text-slate-300">{L("動画をテーマごとのグループに分けて送ります。グループはいくつ作っても、1つのグループに何本入れてもかまいません（練習の動画だけでも大丈夫です）。")}</p>
+            <p className="text-xs text-slate-300">{L("グループはいくつ作っても、1つのグループに何本入れてもかまいません。")}</p>
+            <HealthInfoNotice />
           </div>
           <ol className="space-y-3" data-testid="premium-groups">
             {groups.map((group, groupIndex) => {
-              const titleField = `${group.key}.title`;
               const noteField = `${group.key}.focus_note`;
               return (
                 <li key={group.key} data-testid="premium-group" className="space-y-3 rounded-xl border border-white/20 bg-white/5 p-3">
@@ -809,21 +819,7 @@ export function PremiumRequestForm() {
                       </button>
                     ))}
                   </div>
-                  <label className="block space-y-1">
-                    <span className="block text-xs font-semibold text-slate-300">{L("テーマ名")}</span>
-                    <Input name="title" value={group.title} onChange={(e) => updateGroup(group.key, { title: e.target.value })} maxLength={premiumGroupInputLimits.title}
-                      aria-invalid={contactField === titleField || undefined} disabled={pending} />
-                    {contactField === titleField ? contactError : null}
-                  </label>
-                  <label className="block space-y-1">
-                    <span className="block text-xs font-semibold text-slate-300">{L("何を意識して取り組んでいるか・何が目的か・何を見てほしいか")}</span>
-                    <Textarea rows={2} name="focus_note" data-note-key={group.key} value={group.focus_note}
-                      onChange={(e) => { updateGroup(group.key, { focus_note: e.target.value }); setNoteErrors((prev) => prev.filter((k) => k !== group.key)); }}
-                      placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")} maxLength={premiumGroupInputLimits.focus_note}
-                      aria-required aria-invalid={contactField === noteField || noteErrors.includes(group.key) || undefined} disabled={pending} />
-                    {contactField === noteField ? contactError : null}
-                    {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("記入してください")}</span> : null}
-                  </label>
+                  <p className="text-sm font-semibold">{premiumKindLabels[group.kind]}</p>
                   <ol className="space-y-2" data-testid="premium-videos">
                     {group.videos.map((video, index) => (
                       <li key={video.key} data-testid="premium-video" className="space-y-2 rounded-lg border border-white/15 bg-white/5 p-2">
@@ -881,6 +877,17 @@ export function PremiumRequestForm() {
                       </li>
                     ))}
                   </ol>
+                  <label className="block space-y-1">
+                    <span className="block text-xs font-semibold text-slate-300">{L("何を意識して取り組んでいるか・何が目的か・何を見てほしいか")}</span>
+                    <Textarea rows={2} name="focus_note" data-note-key={group.key} value={group.focus_note}
+                      onChange={(e) => { updateGroup(group.key, { focus_note: e.target.value }); setNoteErrors((prev) => prev.filter((k) => k !== group.key)); }}
+                      placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")} maxLength={premiumGroupInputLimits.focus_note}
+                      aria-required aria-invalid={contactField === noteField || noteErrors.includes(group.key) || undefined} disabled={pending} />
+                    {contactField === noteField ? contactError : null}
+                    {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループの説明を入力してください")}</span> : null}
+                  </label>
+                  {videoErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループに動画を追加してください")}</span> : null}
+                  {oversize?.groupKey === group.key ? <span role="alert" className="block text-sm text-red-400">{oversize.name}{L("：")}{L("100MB以内の動画にしてください")}</span> : null}
                   {videos.length < maxPremiumVideos ? (
                     <label className="block space-y-1">
                       <span className="font-semibold">{L("このグループに動画を追加する")}</span>
@@ -898,7 +905,7 @@ export function PremiumRequestForm() {
               );
             })}
           </ol>
-          {videos.length < maxPremiumVideos ? (
+          {videos.length < maxPremiumVideos && groups.length < maxPremiumVideos ? (
             <div className="space-y-2" data-testid="premium-add-group">
               <p className="font-semibold">{L("グループを追加する")}</p>
               <div className="flex flex-wrap gap-2" role="group" aria-label={L("グループを追加する")}>
@@ -949,7 +956,7 @@ export function PremiumRequestForm() {
             <p className="text-xs text-slate-300">{L("プレミアムはチケットでは申し込めません。")}</p>
           </fieldset>
         ) : null}
-        {estimate ? <p className="text-sm text-slate-100">{L("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に、グループごとの回答とまとめが届きます（再提出時は再提出から48時間以内）。")}</p> : null}
+        {estimate ? <p className="text-sm text-slate-100">{L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。")}</p> : null}
         <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}

@@ -19,7 +19,16 @@ function RequestSummary({ request, locale }: { request: CoachReviewRequest; loca
         <span>{coachEventLabels[request.event]} · {coachTierLabels[request.tier]}</span>
         {isPremium(request) ? <PremiumBadge /> : null}
       </p>
-      {isPremium(request) ? null : <p className="whitespace-pre-wrap break-words text-sm text-slate-200">{t(locale, "coach.reviewing.question", { text: reviewQuestionText(request) })}</p>}
+      {isPremium(request) ? null : (() => {
+        const question = t(locale, "coach.reviewing.question", { text: reviewQuestionText(request) });
+        if (question.length <= 40) return <p className="whitespace-pre-wrap break-words text-sm text-slate-200">{question}</p>;
+        return (
+          <details className="text-sm text-slate-200">
+            <summary className="cursor-pointer whitespace-pre-wrap break-words">{question.slice(0, 40)}…</summary>
+            <p className="whitespace-pre-wrap break-words pt-1">{question}</p>
+          </details>
+        );
+      })()}
       {request.status === "needs_info" ? null : <p className="text-xs text-slate-300">{t(locale, "coach.reviewing.due", { date: formatDateTime(request.due_at) })}</p>}
     </div>
   );

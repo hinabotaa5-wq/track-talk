@@ -423,7 +423,6 @@ function ReviewRequestView() {
         </div>
       </nav>
 
-      <Link href="/me/coaching/requests" className="block min-h-11 w-full rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-center text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("依頼の一覧へ")}</Link>
     </div>
   );
 }

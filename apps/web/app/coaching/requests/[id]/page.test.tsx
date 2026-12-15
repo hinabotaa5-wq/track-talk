@@ -146,12 +146,6 @@ async function teardown(root: Root, container: HTMLDivElement) {
   setActiveLocale("ja");
 }
 
-function listLink(container: HTMLDivElement) {
-  const link = container.querySelector('a[href="/me/coaching/requests"]');
-  if (!link) throw new Error("依頼の一覧へのリンクが見つかりません");
-  return link as HTMLAnchorElement;
-}
-
 async function click(element: Element) {
   await act(async () => {
     element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
@@ -208,21 +202,9 @@ it("返却済みの依頼詳細に星セクションは出ない", async () => {
   }
 });
 
-it("未評価の返却済み依頼でも依頼の一覧へ遷移できる", async () => {
-  apiFetch.mockImplementation(async (path: string) => {
-    const consultations = mockConsultationsEmpty(path);
-    if (consultations !== undefined) return consultations;
-    if (path !== "/v1/coaching/requests/review-1") throw new Error(`Unexpected request: ${path}`);
-    return baseRequest();
-  });
-  const { container, root } = await renderPage();
-  try {
-    await click(listLink(container));
-    expect(routerMock.push).toHaveBeenCalledWith("/me/coaching/requests");
-    expect(container.textContent).not.toContain("この添削の評価をつけてください");
-  } finally {
-    await teardown(root, container);
-  }
+it("「依頼の一覧へ」ボタンは出ない（本体 #1876）", async () => {
+  const { container, root } = await renderWith({});
+  try { expect(container.textContent).not.toContain("依頼の一覧へ"); } finally { await teardown(root, container); }
 });
 
 it("A1: 未評価の返却済み依頼でもコーチのプロフィールへのリンクは当面出さない（本体 #1020）", async () => {
@@ -270,8 +252,6 @@ it("評価済みのデータでも星セクションは出ない", async () => {
   try {
     expect(container.querySelector('button[role="radio"]')).toBeNull();
     expect(container.textContent).not.toContain("この添削の評価をつけてください");
-    await click(listLink(container));
-    expect(routerMock.push).toHaveBeenCalledWith("/me/coaching/requests");
   } finally {
     await teardown(root, container);
   }
@@ -286,8 +266,6 @@ it("星の評価送信APIは呼ばれない", async () => {
   });
   const { container, root } = await renderPage();
   try {
-    await click(listLink(container));
-    expect(routerMock.push).toHaveBeenCalledWith("/me/coaching/requests");
     expect(apiFetch.mock.calls.some(([path]) => String(path).endsWith("/rating"))).toBe(false);
   } finally {
     await teardown(root, container);
@@ -304,8 +282,6 @@ it("返答がない依頼では評価文言が出ず離脱できる", async () =
   const { container, root } = await renderPage();
   try {
     expect(container.textContent).not.toContain("この添削の評価をつけてください");
-    await click(listLink(container));
-    expect(routerMock.push).toHaveBeenCalledWith("/me/coaching/requests");
   } finally {
     await teardown(root, container);
   }
@@ -321,8 +297,6 @@ it("非表示の返答では星セクションが出ず離脱できる", async (
   const { container, root } = await renderPage();
   try {
     expect(container.querySelector('button[role="radio"]')).toBeNull();
-    await click(listLink(container));
-    expect(routerMock.push).toHaveBeenCalledWith("/me/coaching/requests");
   } finally {
     await teardown(root, container);
   }
@@ -797,19 +771,6 @@ it("英語辞書に「誰に見てもらうか」はなく、「相談内容」�
   expect(en["種目"]).toBeDefined();
 });
 
-it("「依頼の一覧へ」は枠付きのボタン形で、行き先と文言は変わらない", async () => {
-  const { container, root } = await renderWith({});
-  try {
-    const link = listLink(container);
-    expect(link.className).toContain("border");
-    expect(link.className).toContain("rounded-xl");
-    expect(link.className).not.toContain("underline");
-    expect(link.textContent).toBe("依頼の一覧へ");
-    expect(link.getAttribute("href")).toBe("/me/coaching/requests");
-  } finally {
-    await teardown(root, container);
-  }
-});
 
 // CM-13：状態・期限をテキストで出し、取消・返金・苦情・プライバシーの導線を常に出す。
 it("状態と返却期限をテキストで出し、サポート導線を出す", async () => {
@@ -908,8 +869,6 @@ it("C4: 未送信でも依頼一覧リンクと下部タブはそれぞれのリ
   mockFeedbackRequest();
   const { container, root } = await renderPage();
   try {
-    await click(listLink(container));
-    expect(routerMock.push).toHaveBeenLastCalledWith("/me/coaching/requests");
     await click(container.querySelector('nav a[href="/coaching"]')!);
     expect(routerMock.push).toHaveBeenLastCalledWith("/coaching");
     expect(routerMock.push).not.toHaveBeenCalledWith("/coaching/requests/review-1/feedback");
@@ -953,7 +912,6 @@ it("対応中は依頼内容だけで空の回答ドキュメントを出さず�
     expect(deadline.className).toBe(deadline.previousElementSibling?.previousElementSibling?.className);
     expect(deadline.parentElement?.className).not.toContain("bg-");
     expect([...container.querySelectorAll("button")].some((b) => b.textContent === "依頼をキャンセルする")).toBe(true);
-    expect(listLink(container)).toBeTruthy();
   } finally { await teardown(root, container); }
 });
 

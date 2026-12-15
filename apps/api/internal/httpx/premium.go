@@ -30,6 +30,7 @@ const (
 	planPremium  = coachPlanPremium
 
 	maxPremiumVideos = 6
+	maxPremiumGroups = 6
 	// グループのテーマ名と、グループごとの「何を意識して取り組んでいるか・何が目的か」の上限。
 	maxPremiumGroupTitleChars = 30
 	maxPremiumFocusNoteChars  = 300
@@ -96,6 +97,9 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 		total += len(g.Videos)
 	}
 	switch {
+	case len(groups) > maxPremiumGroups:
+		fields["groups"] = "グループは6つまでです"
+		return nil
 	case total == 0:
 		fields["videos"] = "動画を1本以上追加してください"
 		return nil
@@ -125,9 +129,6 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 			fields[key+".title"] = fmt.Sprintf("テーマ名は%d文字以内で記入してください", maxPremiumGroupTitleChars)
 		case looksLikeContact(title):
 			fields[key+".title"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
-		case seenTitle[title]:
-			// 返却の引用単位はテーマ名なので、同じ名前のグループは作らない。
-			fields[key+".title"] = "同じテーマ名のグループがあります。テーマ名を変えてください"
 		}
 		seenTitle[title] = true
 		pg := premiumGroup{kind: g.Kind, title: title, focusNote: requiredPremiumFocusNote(fields, key+".focus_note", g.FocusNote)}

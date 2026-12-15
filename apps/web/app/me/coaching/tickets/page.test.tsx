@@ -56,7 +56,7 @@ it("チケットの残高・購入履歴・販売終了文は、データがあ�
     }],
   }));
   await render();
-  expect(container.textContent).not.toContain("チケットの残り");
+  expect(container.textContent).toContain("チケットの残り 3枚");
   expect(container.textContent).not.toContain("購入したチケット");
   expect(container.textContent).not.toContain("チケットの販売は終了しました");
   expect(container.textContent).not.toContain("未使用 3枚");
