@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -25,6 +26,8 @@ import (
 // 海外コーチとのやり取りの自動翻訳（本体 #916、項目単位の状態管理は #1565、
 // 失敗の自動復旧・予算優先順位・表示状態・競合対策は #1567）。
 // 対象はコーチの profiles.locale が 'en' のペアだけ。選手側（選手・保護者）が書いた文は英語へ、コーチが書いた文は日本語へ訳す。
+// 選手側アカウントの locale も 'en' のペア（選手・コーチとも英語）は対象外とし、生成も表示もしない（本体 #1897）。
+// 選手側 locale が読めない・選手側 ID が無い場合は ja とみなして従来どおり対象にする。
 // 生成は書き込み応答を待たせない非同期とし、失敗・未生成の項目は表示取得時の遅延再生成で埋め直す
 // （定期実行基盤は使わない）。訳は原文とは別のテーブル（coaching_translation_items）に置く。
 //
@@ -39,6 +42,7 @@ import (
 // 再試行は間隔を空け（初回短く、続くほど長く）、最大試行回数で止める。
 // フラグOFFはキルスイッチ：新規生成も既存訳の表示も止める（データは削除しない）。
 // コーチの locale が ja に戻った場合も同じく生成・表示を止める（データは削除しない）。
+// 選手側 locale が en になった場合も同じで、ja に戻れば既存訳の表示と遅延再生成が再開する。
 // 連絡先らしさによる訳の空化（旧 dropContactLike）は、競技の表記（@100%・ID: 2 など）を誤検出して
 // 訳全体を消す害があるため廃止した。原文は送信前に連絡先ガードを通っているので、訳を消す必要はない。
 
@@ -298,12 +302,30 @@ func parseTextTranslation(raw string) (string, error) {
 	return translationString(fields, "text")
 }
 
-// coachingTranslationOn は、このコーチとのやり取りを訳すか。フラグ・API キー・コーチの locale を見る。
-func (s *Server) coachingTranslationOn(ctx context.Context, coachID *uuid.UUID) bool {
+// coachingTranslationOn は、このペアのやり取りを訳すか。フラグ・API キー・両者の locale を見る。
+// 選手・コーチとも英語（locale en）のペアは対象外（本体 #1897）。
+func (s *Server) coachingTranslationOn(ctx context.Context, coachID, requesterID *uuid.UUID) bool {
 	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || coachID == nil {
 		return false
 	}
-	return s.coachIsOverseas(ctx, *coachID)
+	return s.coachIsOverseas(ctx, *coachID) && !s.athleteIsEnglish(ctx, requesterID)
+}
+
+// athleteIsEnglish は、選手側アカウント（選手・保護者）の表示言語が en か。
+// ID が無い・取得に失敗した場合は ja とみなして false を返す（翻訳は従来どおり有効にする）。
+// coachIsOverseas の失敗時 false（対象外）とは倒し方が逆になる。
+func (s *Server) athleteIsEnglish(ctx context.Context, requesterID *uuid.UUID) bool {
+	if requesterID == nil {
+		return false
+	}
+	locale, err := s.q.GetProfileLocale(ctx, *requesterID)
+	if err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
+			slog.Warn("coaching translation: athlete locale", "err", err, "requester_id", *requesterID)
+		}
+		return false
+	}
+	return locale == "en"
 }
 
 // coachIsOverseas は、コーチの表示言語が en か（海外コーチの運用形）。取得に失敗したら対象外として扱う。
@@ -817,7 +839,7 @@ func (s *Server) reviewUnits(ctx context.Context, rr db.ReviewRequest) ([]transl
 // 原文が変わった・無い・空訳の項目だけを作る。失敗は記録だけ（fail-open）で、表示取得時に再生成される。
 func (s *Server) translateReviewAfterWrite(ctx context.Context, rr db.ReviewRequest) {
 	ctx = context.WithoutCancel(ctx)
-	if !s.coachingTranslationOn(ctx, rr.CoachID) {
+	if !s.coachingTranslationOn(ctx, rr.CoachID, &rr.RequesterID) {
 		return
 	}
 	units, err := s.reviewUnits(ctx, rr)
@@ -860,7 +882,7 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 	if rr.CoachID == nil {
 		return
 	}
-	viewer := s.translationViewerFor(ctx, rr.CoachID)
+	viewer := s.translationViewerFor(ctx, rr.CoachID, &rr.RequesterID)
 	units, err := s.reviewUnits(ctx, rr)
 	if err != nil {
 		slog.Warn("coaching translation: review units unavailable", "err", err, "request_id", rr.ID)
@@ -987,7 +1009,7 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 
 	// 旧形式の回答3点は、migration で項目単位へ移せないため旧テーブルを残し、
 	// 原文ハッシュが一致する場合だけフォールバック表示する。表示判定（フラグ・locale・自分の文・表示言語）は項目単位と同じ。
-	legacyViewer := viewer.flagOn && viewer.coachEn && viewer.locale == "ja" &&
+	legacyViewer := viewer.flagOn && viewer.coachEn && !viewer.pairEnEn && viewer.locale == "ja" &&
 		(viewer.id == nil || rr.CoachID == nil || *viewer.id != *rr.CoachID)
 	if legacyViewer && (resp["good_point_ja"] == nil || resp["fix_points_ja"] == nil || resp["drill_ja"] == nil) {
 		tr, err := s.q.GetReviewTranslation(ctx, rr.ID)
@@ -1048,7 +1070,7 @@ func (s *Server) translateConsultationAfterWrite(ctx context.Context, c db.Coach
 	if c.HiddenAt != nil || c.PurgedAt != nil {
 		return
 	}
-	if !s.coachingTranslationOn(ctx, c.CoachID) {
+	if !s.coachingTranslationOn(ctx, c.CoachID, c.RequesterID) {
 		return
 	}
 	s.launchTranslationWork(workForUnits(refTypeConsultation, c.ID, consultationUnits(c), pairKeyFor(c.RequesterID, c.CoachID)))
@@ -1084,13 +1106,15 @@ func (s *Server) withConsultationTranslations(ctx context.Context, rows []db.Coa
 	var launchViewer *translationViewer
 	for id, i := range byID {
 		c := rows[i]
-		viewer := s.translationViewerFor(ctx, c.CoachID)
-		if launchViewer == nil {
+		viewer := s.translationViewerFor(ctx, c.CoachID, c.RequesterID)
+		// 遅延再生成の可否はペアごとに違うため、生成できるペアの閲覧者を起動判定に使う
+		// （en/en ペアの行が先に来ても、他のペアの再生成を止めない）。
+		if launchViewer == nil || (!launchViewer.generationOn(s) && viewer.generationOn(s)) {
 			v := viewer
 			launchViewer = &v
 		}
 		units := consultationUnits(c)
-		if viewer.coachEn {
+		if viewer.coachEn && !viewer.pairEnEn {
 			allWork = append(allWork, workForUnits(refTypeConsultation, c.ID, units, pairKeyFor(c.RequesterID, c.CoachID))...)
 		}
 		byKey := unitsByKey(units)
@@ -1156,7 +1180,7 @@ func messageUnits(m db.CoachingMessage) []translationUnit {
 // メッセージ単位で既存訳を確認する生成権確保により、再送・再実行で二重生成しない。
 func (s *Server) translateCoachingMessageAfterWrite(ctx context.Context, ct db.CoachingContract, m db.CoachingMessage) {
 	ctx = context.WithoutCancel(ctx)
-	if !s.coachingTranslationOn(ctx, &ct.CoachID) {
+	if !s.coachingTranslationOn(ctx, &ct.CoachID, &ct.RequesterID) {
 		return
 	}
 	s.launchTranslationWork(workForUnits(refTypeMessage, m.ID, messageUnits(m), pairKeyFor(&ct.RequesterID, &ct.CoachID)))
@@ -1173,7 +1197,7 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 	if len(msgs) == 0 {
 		return
 	}
-	viewer := s.translationViewerFor(ctx, &ct.CoachID)
+	viewer := s.translationViewerFor(ctx, &ct.CoachID, &ct.RequesterID)
 	ids := make([]uuid.UUID, 0, len(msgs))
 	for _, m := range msgs {
 		ids = append(ids, m.ID)
@@ -1225,7 +1249,7 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 	s.lazyLaunch(viewer, allWork, existing)
 
 	// 旧形式のフォールバック。表示判定（フラグ・locale・自分の文・表示言語）は項目単位と同じ。
-	if !viewer.flagOn || !viewer.coachEn {
+	if !viewer.flagOn || !viewer.coachEn || viewer.pairEnEn {
 		return
 	}
 	trs, err := s.q.ListCoachingMessageTranslations(ctx, ids)
@@ -1331,7 +1355,8 @@ func (c *backfillCounts) add(results ...workResult) {
 	}
 }
 
-// backfillCoachingTranslations は、コーチの locale が en のペアについて、無い・失敗・空訳・古い訳だけを作る（管理者のみ）。
+// backfillCoachingTranslations は、コーチの locale が en で選手側 locale が en でないペアについて、無い・失敗・空訳・古い訳だけを作る（管理者のみ）。
+// 選手・コーチとも英語のペアは対象外で、件数にも数えない（国内コーチのペアと同じ数え方、本体 #1897）。
 // 1回の実行で処理件数を区切り（バッチ化）、分次上限に当たっても残りを失敗として打ち切らず、
 // 次回実行で続きから処理できる。処理済み分は項目ごとに保存されるので、管理者のリクエストが切れても失われない。
 // 次回再試行時刻は迂回するが、最大試行回数はリセットしない。失敗項目を版数古い項目より先に処理する。
@@ -1364,12 +1389,26 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 			existing[id] = items
 		}
 	}
+	// 選手側 locale の判定は選手ごとに1回だけ引く。
+	athleteEnCache := map[uuid.UUID]bool{}
+	athleteEn := func(requesterID *uuid.UUID) bool {
+		if requesterID == nil {
+			return false
+		}
+		if en, ok := athleteEnCache[*requesterID]; ok {
+			return en
+		}
+		en := s.athleteIsEnglish(ctx, requesterID)
+		athleteEnCache[*requesterID] = en
+		return en
+	}
 
 	reviews, err := s.q.ListEnCoachReviewRequests(ctx)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
+	reviews = slices.DeleteFunc(reviews, func(rr db.ReviewRequest) bool { return athleteEn(&rr.RequesterID) })
 	reviewIDs := make([]uuid.UUID, 0, len(reviews))
 	for _, rr := range reviews {
 		reviewIDs = append(reviewIDs, rr.ID)
@@ -1394,6 +1433,7 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 		MapDBError(w, err)
 		return
 	}
+	consultations = slices.DeleteFunc(consultations, func(c db.CoachingConsultation) bool { return athleteEn(c.RequesterID) })
 	consultationIDs := make([]uuid.UUID, 0, len(consultations))
 	for _, c := range consultations {
 		consultationIDs = append(consultationIDs, c.ID)
@@ -1423,16 +1463,24 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 	}
 	mergeExisting(messageItems)
 	// メッセージのペアは契約から引く。引けないものはペア上限なしで処理する（backfill は用途上限で区切る）。
-	contractPairs := map[uuid.UUID]string{}
+	// 契約が引けて選手側 locale が en のものは en/en ペアとして対象外にする。
+	type contractPair struct {
+		pair        string
+		requesterID *uuid.UUID
+	}
+	contractPairs := map[uuid.UUID]contractPair{}
 	for _, m := range msgs {
-		pair, ok := contractPairs[m.ContractID]
+		cp, ok := contractPairs[m.ContractID]
 		if !ok {
 			if ct, err := s.q.GetCoachingContract(ctx, m.ContractID); err == nil {
-				pair = pairKeyFor(&ct.RequesterID, &ct.CoachID)
+				cp = contractPair{pair: pairKeyFor(&ct.RequesterID, &ct.CoachID), requesterID: &ct.RequesterID}
 			}
-			contractPairs[m.ContractID] = pair
+			contractPairs[m.ContractID] = cp
 		}
-		collect(refTypeMessage, m.ID, messageUnits(m), pair)
+		if athleteEn(cp.requesterID) {
+			continue
+		}
+		collect(refTypeMessage, m.ID, messageUnits(m), cp.pair)
 	}
 
 	if enabled {

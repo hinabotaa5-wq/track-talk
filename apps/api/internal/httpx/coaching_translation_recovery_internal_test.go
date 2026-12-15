@@ -177,6 +177,13 @@ func TestDisplayStateFor(t *testing.T) {
 		}, true, displayPending, false},
 		{"flag off hides existing", translationViewer{locale: "ja", flagOn: false, coachEn: true}, coachUnit, false, done, true, displayNotApplicable, false},
 		{"coach ja hides existing", translationViewer{locale: "ja", flagOn: true, coachEn: false}, coachUnit, false, done, true, displayNotApplicable, false},
+		// 選手・コーチとも英語のペア（本体 #1897）。管理者（locale ja）閲覧でも既存訳を出さない。
+		{"en/en pair hides existing for ja viewer", translationViewer{locale: "ja", flagOn: true, coachEn: true, pairEnEn: true}, coachUnit, false, done, true, displayNotApplicable, false},
+		{"en/en pair hides existing for en viewer", translationViewer{locale: "en", flagOn: true, coachEn: true, pairEnEn: true}, athleteUnit, false, db.CoachingTranslationItem{
+			SourceHash: itemSourceHash(athleteUnit.source), State: itemStateDone,
+			Translation: strPtr("I did strides"), TranslationVersion: translationVersion,
+		}, true, displayNotApplicable, false},
+		{"en/en pair missing is not pending", translationViewer{locale: "en", flagOn: true, coachEn: true, pairEnEn: true}, athleteUnit, false, db.CoachingTranslationItem{}, false, displayNotApplicable, false},
 	}
 	for _, tc := range cases {
 		state, show := tc.viewer.displayStateFor(tc.unit, tc.own, tc.ex, tc.ok, false, now)

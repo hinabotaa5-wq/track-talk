@@ -17,6 +17,7 @@ SELECT locale FROM profiles WHERE id = $1
 `
 
 // 海外コーチとのやり取りの自動翻訳（本体 #916、項目単位の状態管理は #1565）。対象はコーチの profiles.locale が 'en' のペアだけ。
+// 選手側 locale も 'en' のペアは対象外（本体 #1897）。backfill の一覧はコーチ側だけで集め、選手側の除外は Go 側で行う。
 func (q *Queries) GetProfileLocale(ctx context.Context, id uuid.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, getProfileLocale, id)
 	var locale string
