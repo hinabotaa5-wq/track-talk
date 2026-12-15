@@ -465,7 +465,7 @@ export function PremiumRequestForm() {
   function addGroup(kind: PremiumKind) {
     setError("");
     const key = nextKey.current++;
-    updateGroups((prev) => [...prev, { key, kind, title: defaultGroupTitle(kind, prev.map((g) => g.title.trim())), focus_note: "", videos: [] }]);
+    updateGroups((prev) => [...prev, { key, kind, title: premiumKindLabels[kind], focus_note: "", videos: [] }]);
   }
 
   function updateGroup(key: number, patch: Partial<DraftGroup>) {
@@ -475,9 +475,7 @@ export function PremiumRequestForm() {
 
   // テンプレを変えたとき、テーマ名がまだ前のテンプレの既定のままなら、新しいテンプレの既定に合わせる。
   function changeKind(group: DraftGroup, kind: PremiumKind) {
-    const others = groups.filter((g) => g.key !== group.key).map((g) => g.title.trim());
-    const untouched = group.title.trim() === "" || group.title.trim() === defaultGroupTitle(group.kind, others);
-    updateGroup(group.key, { kind, ...(untouched ? { title: defaultGroupTitle(kind, others) } : {}) });
+    updateGroup(group.key, { kind, title: premiumKindLabels[kind] });
   }
 
   function updateVideo(groupKey: number, videoKey: number, patch: Partial<DraftVideo>) {
@@ -571,8 +569,6 @@ export function PremiumRequestForm() {
     if (noteProblems().length > 0) { setError(L("何を意識して取り組んでいるか・何が目的か・何を見てほしいかを記入してください")); return false; }
     if (videos.length > maxPremiumVideos) { setError(L("動画は全部で{max}本までです", { max: maxPremiumVideos })); return false; }
     if (groups.some((g) => g.videos.length === 0)) { setError(L("動画が入っていないグループがあります。動画を入れるか、グループを外してください。")); return false; }
-    const titles = groups.map((g) => g.title.trim() || premiumKindLabels[g.kind]);
-    if (new Set(titles).size !== titles.length) { setError(L("同じテーマ名のグループがあります。テーマ名を変えてください")); return false; }
     if (method === "coupon" && !couponsUsable) { setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。")); return false; }
     if (!isUS && method === "coupon" && priceYen < couponMinPriceYen) { setError(L("クーポンは3,000円以上の申込みで使えます")); return false; }
     if (needsDeclaration && !declared) { setError(L("購入前の注意事項を確認して、チェックを入れてください。")); return false; }
@@ -824,12 +820,7 @@ export function PremiumRequestForm() {
                       </button>
                     ))}
                   </div>
-                  <label className="block space-y-1">
-                    <span className="block text-xs font-semibold text-slate-300">{L("テーマ名")}</span>
-                    <Input name="title" value={group.title} onChange={(e) => updateGroup(group.key, { title: e.target.value })} maxLength={premiumGroupInputLimits.title}
-                      aria-invalid={contactField === titleField || undefined} disabled={pending} />
-                    {contactField === titleField ? contactError : null}
-                  </label>
+                  <p className="text-sm font-semibold">{premiumKindLabels[group.kind]}</p>
                   <ol className="space-y-2" data-testid="premium-videos">
                     {group.videos.map((video, index) => (
                       <li key={video.key} data-testid="premium-video" className="space-y-2 rounded-lg border border-white/15 bg-white/5 p-2">

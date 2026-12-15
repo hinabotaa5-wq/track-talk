@@ -129,9 +129,6 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 			fields[key+".title"] = fmt.Sprintf("テーマ名は%d文字以内で記入してください", maxPremiumGroupTitleChars)
 		case looksLikeContact(title):
 			fields[key+".title"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
-		case seenTitle[title]:
-			// 返却の引用単位はテーマ名なので、同じ名前のグループは作らない。
-			fields[key+".title"] = "同じテーマ名のグループがあります。テーマ名を変えてください"
 		}
 		seenTitle[title] = true
 		pg := premiumGroup{kind: g.Kind, title: title, focusNote: requiredPremiumFocusNote(fields, key+".focus_note", g.FocusNote)}
