@@ -107,20 +107,29 @@ export default function NewReviewRequestPage() {
   return plan === "premium" ? <PremiumRequestForm /> : <StandardRequestPage />;
 }
 
+// 入力の下書き（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう sessionStorage に保持する。
+function readCoachingDraft(): Record<string, unknown> {
+  try {
+    const raw = sessionStorage.getItem("coaching-new-draft");
+    return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch { return {}; }
+}
+
 function StandardRequestPage() {
   const { session, token, loading, profile } = useAuth();
   const router = useRouter();
   const [me, setMe] = useState<CoachingMe | null>(null);
   const [loadError, setLoadError] = useState("");
   const tier = "coach";
-  const [event, setEvent] = useState<CoachEvent>(reviewEvents[0]);
-  const [question, setQuestion] = useState("");
-  const [athleteInfo, setAthleteInfo] = useState<ReviewAthleteInfo>({});
+  const [draft] = useState(readCoachingDraft);
+  const [event, setEvent] = useState<CoachEvent>(typeof draft.event === "string" && (reviewEvents as readonly string[]).includes(draft.event) ? draft.event as CoachEvent : reviewEvents[0]);
+  const [question, setQuestion] = useState(typeof draft.question === "string" ? draft.question : "");
+  const [athleteInfo, setAthleteInfo] = useState<ReviewAthleteInfo>(draft.athleteInfo && typeof draft.athleteInfo === "object" ? draft.athleteInfo as ReviewAthleteInfo : {});
   const [athleteInfoContact, setAthleteInfoContact] = useState<ReviewAthleteInfoKey | null>(null);
   // 動画の中でどの選手か（必須・本体 #1175）。誤りは欄の下に出す。
-  const [subjectDescription, setSubjectDescription] = useState("");
+  const [subjectDescription, setSubjectDescription] = useState(typeof draft.subjectDescription === "string" ? draft.subjectDescription : "");
   const [subjectError, setSubjectError] = useState<SubjectDescriptionError>(null);
-  const [referralCode, setReferralCode] = useState("");
+  const [referralCode, setReferralCode] = useState(typeof draft.referralCode === "string" ? draft.referralCode : "");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [contactBlocked, setContactBlocked] = useState(false);
   const guard = useSolicitationGuard();
@@ -151,7 +160,7 @@ function StandardRequestPage() {
   const [ticketKind, setTicketKind] = useState<TicketKind | null>(null);
   const { pending, acquire, release } = useActionLock();
   const [coaches, setCoaches] = useState<ReviewCoachOption[]>([]);
-  const [coachID, setCoachID] = useState("");
+  const [coachID, setCoachID] = useState(typeof draft.coachID === "string" ? draft.coachID : "");
   const [coachesLoading, setCoachesLoading] = useState(true);
   const [coachesError, setCoachesError] = useState("");
   // コーチ詳細からの指定（?coach=）。受付中なら初期選択し、受付中でなければ明示を出す（指定は捨てない）。
@@ -207,26 +216,7 @@ function StandardRequestPage() {
   const fileSelection = useRef(0);
   // 入力の下書き保持（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう
   // sessionStorage に保存して復元する。動画ファイル自体は保持できないため対象外。
-  const draftRestored = useRef(false);
   useEffect(() => {
-    // 静的書き出しのため、下書きの復元は表示後に行う。
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    try {
-      const raw = sessionStorage.getItem("coaching-new-draft");
-      if (raw) {
-        const d = JSON.parse(raw) as Record<string, unknown>;
-        if (typeof d.event === "string" && (reviewEvents as readonly string[]).includes(d.event)) setEvent(d.event as CoachEvent);
-        if (typeof d.question === "string") setQuestion(d.question);
-        if (typeof d.subjectDescription === "string") setSubjectDescription(d.subjectDescription);
-        if (d.athleteInfo && typeof d.athleteInfo === "object") setAthleteInfo(d.athleteInfo as ReviewAthleteInfo);
-        if (typeof d.referralCode === "string") setReferralCode(d.referralCode);
-        if (typeof d.coachID === "string" && d.coachID) setCoachID(d.coachID);
-      }
-    } catch { /* 下書きが読めなければ通常表示 */ }
-    draftRestored.current = true;
-  }, []);
-  useEffect(() => {
-    if (!draftRestored.current) return;
     try {
       sessionStorage.setItem("coaching-new-draft", JSON.stringify({ event, question, subjectDescription, athleteInfo, referralCode, coachID }));
     } catch { /* 保存できなくても申込みは妨げない */ }
