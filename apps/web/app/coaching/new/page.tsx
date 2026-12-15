@@ -796,7 +796,7 @@ function StandardRequestPage() {
           )}
           {estimate ? (
             <p className="text-sm text-slate-100">
-              {L("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。")}
+              {L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。")}
             </p>
           ) : null}
           <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>

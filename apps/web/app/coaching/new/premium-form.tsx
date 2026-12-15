@@ -963,7 +963,7 @@ export function PremiumRequestForm() {
             <p className="text-xs text-slate-300">{L("プレミアムはチケットでは申し込めません。")}</p>
           </fieldset>
         ) : null}
-        {estimate ? <p className="text-sm text-slate-100">{L("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に、グループごとの回答とまとめが届きます（再提出時は再提出から48時間以内）。")}</p> : null}
+        {estimate ? <p className="text-sm text-slate-100">{L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。")}</p> : null}
         <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
