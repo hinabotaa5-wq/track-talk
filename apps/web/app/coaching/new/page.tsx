@@ -657,35 +657,6 @@ function StandardRequestPage() {
             ) : null}
           </div>
 
-          {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
-          {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
-          {!coachID ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
-          <div className="space-y-2 text-sm">
-            <label htmlFor="review-question" className="block font-semibold">{L("相談内容")}</label>
-            <HealthInfoNotice />
-            {!contactBlocked && guard.warning}
-            <Textarea
-              id="review-question"
-              name="question"
-              value={question}
-              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); }}
-              aria-invalid={contactBlocked || undefined}
-              aria-describedby={contactBlocked ? "review-question-contact-error" : undefined}
-              rows={4}
-              maxLength={1000}
-              required
-              disabled={pending}
-            />
-            {contactBlocked ? (
-              <span id="review-question-contact-error" role="alert" className="block text-sm text-red-400">
-                {L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}
-              </span>
-            ) : null}
-            <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
-            {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
-            <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
-          </div>
-
           {/* 選手情報（任意・本体 #1013 補足）。コーチが回答の型に沿って答えやすくするため。 */}
           <fieldset className="space-y-3 text-sm">
             <legend className="font-semibold">{L("選手情報（任意）")}</legend>
@@ -720,6 +691,35 @@ function StandardRequestPage() {
               </label>
             ))}
           </fieldset>
+
+          {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
+          {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
+          {!coachID ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
+          <div className="space-y-2 text-sm">
+            <label htmlFor="review-question" className="block font-semibold">{L("相談内容")}</label>
+            <HealthInfoNotice />
+            {!contactBlocked && guard.warning}
+            <Textarea
+              id="review-question"
+              name="question"
+              value={question}
+              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); }}
+              aria-invalid={contactBlocked || undefined}
+              aria-describedby={contactBlocked ? "review-question-contact-error" : undefined}
+              rows={4}
+              maxLength={1000}
+              required
+              disabled={pending}
+            />
+            {contactBlocked ? (
+              <span id="review-question-contact-error" role="alert" className="block text-sm text-red-400">
+                {L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}
+              </span>
+            ) : null}
+            <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
+            {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
+            <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
+          </div>
 
           <FormError message={error} />
           {usPricePreview ? (
