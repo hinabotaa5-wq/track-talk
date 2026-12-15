@@ -71,10 +71,11 @@ it("効果・医療効果の保証表示がない", () => {
   expect(usEmail("clarificationRequested", "en").body).toContain(healthInfoNoticeEn);
 });
 
-it("自動更新がないことが商品ページ・購入画面に明記される", () => {
+it("自動更新がないことが購入画面に明記される", () => {
+  // 特集ページの説明段落は置かない（#1868、運営者決定2026-12-15）。開示は購入画面・FAQ・規約側に残る。
   const product = read("app/coaching/featured-coach-view.tsx");
-  expect(product).toContain("noAutoRenewalNotice()");
-  expect(product).toContain("medicalDisclaimer()");
+  expect(product).not.toContain("noAutoRenewalNotice()");
+  expect(product).not.toContain("medicalDisclaimer()");
 
   const purchase = read("app/coaching/new/page.tsx");
   expect(purchase).toContain("noAutoRenewalNotice()");
