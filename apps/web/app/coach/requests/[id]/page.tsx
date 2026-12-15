@@ -149,6 +149,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       return;
     }
     if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies, ...(file ? [demoNote] : [])].join("\n"))) return;
+    if (!window.confirm(L("送信しますか？"))) return;
     if (!acquire()) return;
     setErrors({});
     try {
@@ -266,6 +267,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       return;
     }
     if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary, ...(file ? [demoNote] : [])].join("\n"))) return;
+    if (!window.confirm(L("送信しますか？"))) return;
     if (!acquire()) return;
     setErrors({});
     try {
