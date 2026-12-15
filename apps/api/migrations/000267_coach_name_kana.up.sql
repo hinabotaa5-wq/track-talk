@@ -5,10 +5,11 @@ ALTER TABLE coach_profiles
     ADD COLUMN name_kana text NOT NULL DEFAULT '';
 
 ALTER TABLE coach_profiles
+    -- 制約の追加と検証は分ける決まりに従い、検証は 000268 で行う。
     ADD CONSTRAINT coach_profiles_name_kana_format CHECK (
         char_length(name_kana) <= 50
         AND name_kana ~ '^[ァ-ヶー・ 　]*$'
-    );
+    ) NOT VALID;
 
 UPDATE coach_profiles SET name_kana = 'マツオ ユウキ' WHERE name = '松尾祐輝';
 UPDATE coach_profiles SET name_kana = 'グレン・スミス' WHERE name = 'Glenn Smith';
