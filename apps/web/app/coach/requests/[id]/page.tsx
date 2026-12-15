@@ -348,15 +348,15 @@ function ChildSafetyContact({ requestID }: { requestID: string }) {
   const body = L("依頼ID: {id}\n日時:\n見聞きした内容（本人の言葉のまま）:\n通報した当局と日時:\n\nファイルを添付しないでください。", { id: requestID });
   const href = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   return (
-    <section aria-label={L("児童安全に関する運営への連絡")} className="space-y-2 rounded-2xl border border-amber-300/40 bg-amber-300/10 p-4">
-      <h2 className="text-sm font-semibold">{L("児童安全に関する運営への連絡")}</h2>
+    <details aria-label={L("児童安全に関する運営への連絡")} className="space-y-2 rounded-2xl border border-white/20 bg-white/5 p-4">
+      <summary className="cursor-pointer text-sm font-semibold">{L("児童安全に関する運営への連絡")}</summary>
       <p className="text-xs leading-6 text-slate-200">
         {L("未成年への虐待・ネグレクト・性的被害の疑いを知った場合は、当局へ直接通報し、運営へは並行して知らせてください（運営の返信を待たないでください）。未成年が関わる性的内容は、閲覧を止め、ダウンロード・スクリーンショット・保存・転送をしないでください。")}
       </p>
-      <a href={href} className="inline-block rounded-full border border-amber-200/60 px-4 py-2 text-sm font-semibold text-amber-100 underline">
+      <a href={href} className="inline-block rounded-full border border-white/25 px-4 py-2 text-sm font-semibold text-slate-100 underline">
         {L("依頼IDを入れて運営へメールする")}
       </a>
-    </section>
+    </details>
   );
 }
 
@@ -499,7 +499,6 @@ export default function CoachReviewRequestPage() {
         </>)}
       </section>
 
-      <ChildSafetyContact requestID={request.id} />
 
       {sent === "info" && request.info_request ? <SentBanner text={t(locale, "coach.detail.infoSent")} /> : null}
 
@@ -545,6 +544,7 @@ export default function CoachReviewRequestPage() {
       {response && id ? <CoachingConsultations rootID={id} kind="review" token={token} /> : null}
 
       {request.work_order ? <WorkOrderView order={request.work_order} /> : null}
+      <ChildSafetyContact requestID={request.id} />
     </div>
   );
 }
