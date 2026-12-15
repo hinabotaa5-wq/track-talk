@@ -787,8 +787,7 @@ function StandardRequestPage() {
             <div role="status" className="space-y-1 text-xs text-slate-300">
               {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
               {estimate && !coach ? <p>{L("コーチを選んでください。")}</p> : null}
-              {(needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) ? <p>{L("上の同意・宣言にチェックを入れてください。")}</p> : null}
-            </div>
+                          </div>
           ) : null}
         </form>
       )}
