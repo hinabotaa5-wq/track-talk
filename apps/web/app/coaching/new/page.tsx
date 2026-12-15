@@ -205,6 +205,30 @@ function StandardRequestPage() {
   // 選んだ動画のアップロード結果。File と紐付けて持ち、選び直し・離脱時は古い通信を止める。
   const preparedVideoUpload = useRef<PreparedVideoUpload | null>(null);
   const fileSelection = useRef(0);
+  // 入力の下書き保持（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう
+  // sessionStorage に保存して復元する。動画ファイル自体は保持できないため対象外。
+  const draftRestored = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("coaching-new-draft");
+      if (raw) {
+        const d = JSON.parse(raw) as Record<string, unknown>;
+        if (typeof d.event === "string" && (reviewEvents as readonly string[]).includes(d.event)) setEvent(d.event as CoachEvent);
+        if (typeof d.question === "string") setQuestion(d.question);
+        if (typeof d.subjectDescription === "string") setSubjectDescription(d.subjectDescription);
+        if (d.athleteInfo && typeof d.athleteInfo === "object") setAthleteInfo(d.athleteInfo as ReviewAthleteInfo);
+        if (typeof d.referralCode === "string") setReferralCode(d.referralCode);
+        if (typeof d.coachID === "string" && d.coachID) setCoachID(d.coachID);
+      }
+    } catch { /* 下書きが読めなければ通常表示 */ }
+    draftRestored.current = true;
+  }, []);
+  useEffect(() => {
+    if (!draftRestored.current) return;
+    try {
+      sessionStorage.setItem("coaching-new-draft", JSON.stringify({ event, question, subjectDescription, athleteInfo, referralCode, coachID }));
+    } catch { /* 保存できなくても申込みは妨げない */ }
+  }, [event, question, subjectDescription, athleteInfo, referralCode, coachID]);
 
   useEffect(() => () => {
     fileSelection.current += 1;
@@ -508,6 +532,7 @@ function StandardRequestPage() {
         window.location.assign(created.checkout_url);
         return;
       }
+      try { sessionStorage.removeItem("coaching-new-draft"); } catch { /* 消せなくても遷移する */ }
       router.push(`/coaching/requests/${created.id}`);
     } catch (err) {
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
