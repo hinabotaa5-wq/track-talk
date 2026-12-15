@@ -186,6 +186,7 @@ export function PremiumRequestForm() {
   const [subjectErrors, setSubjectErrors] = useState<Record<number, Exclude<SubjectDescriptionError, null>>>({});
   // 記入のないグループの key（本体 #1269：意識・目的・見てほしいことは必須）。
   const [noteErrors, setNoteErrors] = useState<number[]>([]);
+  const [videoErrors, setVideoErrors] = useState<number[]>([]);
   const guard = useSolicitationGuard();
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -609,6 +610,13 @@ export function PremiumRequestForm() {
       if (input instanceof HTMLElement) input.focus();
       return;
     }
+    // 説明だけ書いて動画が無いグループは確定に進めず、そのグループに出す（本体 #1876）。
+    const noVideo = groupsRef.current.filter((g) => g.videos.length === 0 && /[\p{L}\p{N}]/u.test(g.focus_note)).map((g) => g.key);
+    if (noVideo.length > 0) {
+      setError("");
+      setVideoErrors(noVideo);
+      return;
+    }
     const contact = texts().find((t) => looksLikeContact(t.value));
     if (contact) {
       setError("");
@@ -822,7 +830,7 @@ export function PremiumRequestForm() {
                       placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")} maxLength={premiumGroupInputLimits.focus_note}
                       aria-required aria-invalid={contactField === noteField || noteErrors.includes(group.key) || undefined} disabled={pending} />
                     {contactField === noteField ? contactError : null}
-                    {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("記入してください")}</span> : null}
+                    {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループの説明を入力してください")}</span> : null}
                   </label>
                   <ol className="space-y-2" data-testid="premium-videos">
                     {group.videos.map((video, index) => (
@@ -881,6 +889,7 @@ export function PremiumRequestForm() {
                       </li>
                     ))}
                   </ol>
+                  {videoErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("このグループに動画を追加してください")}</span> : null}
                   {videos.length < maxPremiumVideos ? (
                     <label className="block space-y-1">
                       <span className="font-semibold">{L("このグループに動画を追加する")}</span>

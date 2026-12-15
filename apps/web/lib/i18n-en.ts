@@ -1700,6 +1700,8 @@ export const en: Readonly<Record<string, string>> = {
   "戻る": "Back",
   "送信しますか？": "Send this response?",
   "送信する": "Send",
+  "このグループの説明を入力してください": "Please enter a description for this group",
+  "このグループに動画を追加してください": "Please add a video to this group",
   "入っています": "Joining",
   "次へ": "Next",
   "回答に戻る": "Back to answers",
