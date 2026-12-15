@@ -56,13 +56,15 @@ var yellowTerms = []string{
 	"pain", "hurt", "injury", "injured", "swelling", "numbness", "sore",
 }
 
-// ScanResult carries the verdict and the masked text. It deliberately does
-// not carry the matched original spans.
+// ScanResult carries the verdict and the masked text. Terms carries the
+// matched original spans only so the author can be told what to rewrite
+// (#1891); callers must not persist or log them.
 type ScanResult struct {
 	Level      FilterLevel
 	MaskedText string
 	RedCount   int
 	YellowHits int
+	Terms      []string
 }
 
 // ScanHealthText detects health terms and masks every matched span.
@@ -142,6 +144,17 @@ func ScanHealthText(text string) ScanResult {
 		}
 		b.WriteString(text[pos:h.start])
 		b.WriteString(MaskPlaceholder)
+		term := text[h.start:h.end]
+		seen := false
+		for _, t := range res.Terms {
+			if t == term {
+				seen = true
+				break
+			}
+		}
+		if !seen {
+			res.Terms = append(res.Terms, term)
+		}
 		pos = h.end
 		if h.red {
 			res.RedCount++

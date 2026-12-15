@@ -5,7 +5,7 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-15d",
+  terms: "us-terms-2026-12-15e",
   privacy: "us-privacy-2026-12-15c",
   consumerHealthData: "chdpp-2026-12-13b",
   coachAddendum: "coach-addendum-2026-12-15",
@@ -92,7 +92,7 @@ export const usTermsSections: LegalSection[] = [
     title: "5. Delivery, video storage, and the 48-hour period",
     body: [
       "How your videos are stored and delivered: videos are stored with Cloudinary in the United States on its Free plan and delivered through a content delivery network. We have no data processing agreement with Cloudinary. See sections 4 and 7 of the Privacy Policy (United States) for Cloudinary’s use of data, access, and deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
-      "After upload, your consultation text goes through a health-information check. Text that may contain health information is masked before it is stored, translated, or shown to the coach, the original text is not kept, and the coach is not notified of the request until the Operator has reviewed the masked text. If the health information cannot be removed by masking, the Operator stops the order and refunds the payment (see section 8).",
+      "Your application text goes through a health-information check. If wording that may contain health information is detected, the application is not accepted and the field and detected wording are shown; please revise that part and apply again.",
       "Once your paid request appears in the coach's queue, the coach returns the answer within 48 hours from that moment, counting nights and weekends. If your consultation text is unclear, the coach may send it back once with a question; please resubmit within 24 hours, and the 48-hour period then runs from resubmission. If you do not resubmit in time, the order ends and section 6 applies.",
     ],
   },

@@ -47,9 +47,10 @@ import (
 // terms-2026-12-15: #1841（運営者判断の反映。掲載条件・特集順の実態明記、プレミアム合計6本、直接取引禁止は期間の定めなく日英一致、コーチの48時間義務明記）。
 // terms-2026-12-15c: 本体 #1882（プレミアム上限を合計5本・5グループに変更し、発行済みチケット1枚での申込みを可能にした）。同日の terms-2026-12-15b と区別するため枝番にする。
 // terms-2026-12-15d・privacy-2026-12-15b: #1883（動画保持30日固定・確認質問新規廃止・感想即時非匿名・文の保持）。
+// terms-2026-12-15e: #1891（申込み文の健康情報検知を書き直し方式に変更）。
 // terms-2026-12-15b・privacy-2026-12-15: #1864（規約変更時の同意を日米統一で通知＋継続利用方式に変更。第17条・プライバシー第7条／第13条）。同日の terms-2026-12-15 と区別するため枝番にする。
 const (
-	termsDocumentVersion      = "terms-2026-12-15d"
+	termsDocumentVersion      = "terms-2026-12-15e"
 	guidelinesDocumentVersion = "guidelines-2026-12-14"
 	privacyDocumentVersion    = "privacy-2026-12-15b"
 	// Provisional retention approved in #953; replace here after legal confirmation.

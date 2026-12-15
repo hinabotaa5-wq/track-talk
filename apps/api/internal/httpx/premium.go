@@ -316,8 +316,12 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	// A14: グループ・動画の自由記述は健康情報フィルタを通す。
-	healthOutcome := scanPremiumHealth(groups, pb, goalTime)
+	// #1891: グループ・動画の自由記述で検知したら書き直しを求める。
+	healthOutcome := detectPremiumHealth(groups, pb, goalTime)
+	if healthOutcome.detected() {
+		writeHealthDetectedError(w, healthOutcome)
+		return
+	}
 	// 返却期限はスタンダードと同じ計算（プレミアム専用の期限は設けない）。
 	due, _, err := s.estimateReviewDue(r.Context(), p.ID, req.Tier, primaryEvent, time.Now())
 	if err != nil {
@@ -425,12 +429,6 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			}
 		}
 	}
-	if healthOutcome.detected() {
-		if _, err := quarantineHealthText(r.Context(), q, "review_request", rr.ID.String(), rr.ID.String(), p.ID, healthOutcome, time.Now()); err != nil {
-			MapDBError(w, err)
-			return
-		}
-	}
 	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
 	if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, nominee.Name, nominee.CountryCode, "review", rr.ID, foreignProvisionPremiumItems); err != nil {
 		MapDBError(w, err)
@@ -465,9 +463,6 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
-	}
-	if healthOutcome.detected() {
-		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
 	}
 	s.finishReviewRequestCreate(w, r, p, rr, payments, req)
 }

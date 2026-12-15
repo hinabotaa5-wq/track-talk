@@ -145,6 +145,13 @@ export const en: Readonly<Record<string, string>> = {
     ja.map((paragraph, index) => [paragraph, english[index]] as const))),
   // 米国開放の画面文言（US-06）。
   "怪我や病歴など医療情報は書かないでください。フォームの相談に絞ってください。": "Please do not write medical information such as injuries or medical history. Keep your message focused on your running form.",
+  "医療情報は書かないでください。修正してください。": "Please do not write medical information. Please revise it.",
+  "医療情報は書かないでください。修正してください。（{field}：「{terms}」）": "Please do not write medical information. Please revise it. ({field}: \"{terms}\")",
+  "グループ{group}の{label}": "Group {group}: {label}",
+  "グループ{group}・動画{video}の{label}": "Group {group}, video {video}: {label}",
+  "グループの説明": "Group description",
+  "レースタイム": "Race time",
+  "体のコンディション": "Body condition",
   "医療上の診断ではありません。": "This is not a medical diagnosis.",
   "1回分の申込みです。自動更新はありません。": "This is a one-time purchase. There is no automatic renewal.",
   "米国在住の方は、18歳以上（アラバマ州・ネブラスカ州は19歳以上、ミシシッピ州は21歳以上）の方のみ申し込めます。": "If you live in the United States, you must be at least 18 years old (19 in Alabama and Nebraska, 21 in Mississippi) to request a review.",

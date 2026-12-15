@@ -32,6 +32,7 @@ import { maxPremiumGroups, maxPremiumVideos, premiumGroupInputLimits, premiumKin
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
 import { looksLikeContact } from "@/lib/solicitation";
+import { checkHealthText, healthDetectionText, type HealthDetection } from "@/lib/health-check";
 import { inheritedSubjectDescription, maxSubjectDescriptionChars, subjectDescriptionError, subjectDescriptionErrorText, subjectDescriptionLabel, subjectDescriptionPlaceholder, subjectDescriptionSoloText, type SubjectDescriptionError } from "@/lib/subject-description";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
@@ -183,6 +184,7 @@ export function PremiumRequestForm() {
   const [referralCode, setReferralCode] = useState("");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [error, setError] = useState("");
+  const [healthDetections, setHealthDetections] = useState<HealthDetection[]>([]);
   const [contactField, setContactField] = useState<string | null>(null);
   // 動画ごとの「動画の中でどの選手か」の誤り（動画の key → 誤り。本体 #1175）。
   const [subjectErrors, setSubjectErrors] = useState<Record<number, Exclude<SubjectDescriptionError, null>>>({});
@@ -635,7 +637,27 @@ export function PremiumRequestForm() {
       return;
     }
     if (!validate()) return;
-    setConfirming(true);
+    void (async () => {
+      try {
+        const fields = [{ field: "pb", text: pb }, { field: "goal_time", text: goalTime }];
+        groups.forEach((group, gi) => {
+          fields.push({ field: `groups.${gi}.title`, text: group.title }, { field: `groups.${gi}.focus_note`, text: group.focus_note });
+          group.videos.forEach((video, vi) => {
+            fields.push({ field: `groups.${gi}.videos.${vi}.subject_description`, text: video.subject_description });
+            if (group.kind === "race") {
+              fields.push(
+                { field: `groups.${gi}.videos.${vi}.race_time`, text: video.race_time },
+                { field: `groups.${gi}.videos.${vi}.wind_speed`, text: video.wind_speed },
+              );
+            }
+          });
+        });
+        const detections = await checkHealthText(token, fields);
+        setHealthDetections(detections);
+        if (detections.length > 0) { setError(""); return; }
+      } catch { /* 事前チェック失敗時はサーバー側の検知に任せる */ }
+      setConfirming(true);
+    })();
   }
 
   async function send() {
@@ -691,6 +713,7 @@ export function PremiumRequestForm() {
       }
       router.push(`/coaching/requests/${created.id}`);
     } catch (err) {
+      if (err instanceof ApiRequestError && err.detections?.length) setHealthDetections(err.detections);
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
       if (err instanceof ApiRequestError && err.code === "coupon_unavailable") {
         try { setTicketLoaded({ key: userKey, data: await apiFetch<TicketSummary>("/v1/me/coaching/tickets", { token }) }); } catch { /* 元のエラーを表示する。 */ }
@@ -930,6 +953,7 @@ export function PremiumRequestForm() {
           </label>
         </fieldset>
 
+        {healthDetections.map((d) => <p key={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         {usPricePreview ? (
           <p className="text-sm text-slate-300">

@@ -521,6 +521,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/coaching/us-tax-quote", s.usTaxQuote)
 				r.Get("/coaching/us-checkouts/{id}", s.myUSDCheckout)
 				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
+				r.Post("/coaching/health-check", s.healthCheck)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)
 				r.Post("/coaching/requests/{id}/consultations", s.saveConsultationDraft)
