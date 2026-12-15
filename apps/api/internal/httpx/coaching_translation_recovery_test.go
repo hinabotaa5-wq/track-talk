@@ -312,7 +312,7 @@ func TestCoachingTranslationBackfillPriorityAndKinds(t *testing.T) {
 	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 1 || rep.Deferred != 0 {
 		t.Fatalf("backfill resume %+v", rep)
 	}
-	if got := storedItem(t, trMessage, staleID, "body"); got.Version != 3 {
+	if got := storedItem(t, trMessage, staleID, "body"); got.Version != 4 {
 		t.Fatalf("stale item after resume %+v", got)
 	}
 
