@@ -2,7 +2,7 @@
 // 文面の正本は components/foreign-coach-consent.tsx。版とチェック文言は API
 // （foreign_provision.go の foreignCoachConsentVersion / foreignCoachConsentLabel）と
 // 一致させる。文面を変えたら版を上げ、API 側の定数も合わせる。
-export const foreignCoachConsentVersion = "foreign-coach-2026-12d";
+export const foreignCoachConsentVersion = "foreign-coach-2026-12e";
 export const foreignCoachConsentLabel = "上記を確認し、このコーチへのデータ提供に同意します";
 
 // 特定同意の対象は日本国外のコーチ全員（英国も運用統一で同じ同意と記録を残す）。
