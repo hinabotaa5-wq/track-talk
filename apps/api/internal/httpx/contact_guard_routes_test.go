@@ -194,6 +194,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/uploads/video":                                            noGuardUpload,
 	"POST /v1/uploads/video/status":                                     noGuardUpload,
 	// 米国 sales tax の見積りで、請求先住所は保存せずコーチにも届かない（A07）
+	"POST /v1/coaching/health-check": "健康情報の事前確認で、本文は保存せずコーチにも届かない（#1891）",
 	"POST /v1/coaching/us-tax-quote": "米国 sales tax 見積りの請求先住所で、保存せずコーチにも届く本文がない",
 	// 権利行使請求は運営者あてで、コーチや利用者には届かない（A21）
 	"POST /v1/me/privacy-requests":             noGuardToOperator,
@@ -246,7 +247,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 27 || len(got) != 156 {
+	if len(contactGuardedRoutes) != 27 || len(got) != 157 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }

@@ -90,7 +90,7 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 				body = premiumBody(t, h, tok, coach, g("race", 3), g("start", 2))
 			} else {
 				body = reviewBodyFor(t, h, tok)
-				body["body_condition"] = "synthetic pain"
+				body["body_condition"] = "synthetic condition"
 				body["method"] = "card"
 			}
 			body = addUSConsentBody(body)

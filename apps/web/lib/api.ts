@@ -35,6 +35,7 @@ export class ApiRequestError extends Error {
   code: string;
   fields?: Record<string, string>;
   reasons?: string[];
+  detections?: { field: string; terms: string[] }[];
 
   constructor(status: number, body: ApiError | string) {
     if (typeof body === "string") {
@@ -47,6 +48,9 @@ export class ApiRequestError extends Error {
     this.status = status;
     this.code = body.error.code;
     this.reasons = Array.isArray(body.error.reasons) ? body.error.reasons : undefined;
+    this.detections = Array.isArray((body.error as { detections?: unknown }).detections)
+      ? (body.error as { detections: { field: string; terms: string[] }[] }).detections
+      : undefined;
     this.fields = body.error.fields
       ? Object.fromEntries(Object.entries(body.error.fields).map(([key, text]) => [key, localizedApiMessage(text, status)]))
       : undefined;

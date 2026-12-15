@@ -423,12 +423,16 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	focus, question := content.Focus, content.Question
 	pb, goalTime, windSpeed := content.PB, content.GoalTime, content.WindSpeed
 	bodyCondition, focusNote, subjectDescription := content.BodyCondition, content.FocusNote, content.SubjectDescription
-	// A14: 自由記述は健康情報フィルタを通し、検知時はマスキング後だけを保存する。
-	healthOutcome := scanHealthFields(map[string]*string{
+	// #1891: 自由記述で健康情報を検知したら、伏せて保存せず書き直しを求める。
+	healthOutcome := detectHealthFields(map[string]*string{
 		"question": &question, "body_condition": bodyCondition,
 		"focus_note": focusNote, "subject_description": subjectDescription,
 		"pb": pb, "goal_time": goalTime, "wind_speed": windSpeed,
 	})
+	if healthOutcome.detected() {
+		writeHealthDetectedError(w, healthOutcome)
+		return
+	}
 	useTickets := req.Method == "tickets" || req.UseTickets
 	if !validTicketKind(req.TicketKind) || (req.TicketKind != "" && !useTickets) {
 		fields["ticket_kind"] = "チケットの種類を選び直してください"
@@ -613,12 +617,6 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		rr.OfferItems = offerItems
 	}
-	if healthOutcome.detected() {
-		if _, err := quarantineHealthText(r.Context(), q, "review_request", rr.ID.String(), rr.ID.String(), p.ID, healthOutcome, time.Now()); err != nil {
-			MapDBError(w, err)
-			return
-		}
-	}
 	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
 	if req.RequestedCoachID != nil {
 		if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, coachName, coachCountry, "review", rr.ID, foreignProvisionStandardItems); err != nil {
@@ -655,9 +653,6 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
-	}
-	if healthOutcome.detected() {
-		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
 	}
 	s.finishReviewRequestCreate(w, r, p, rr, payments, req)
 }

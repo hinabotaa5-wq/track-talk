@@ -49,19 +49,20 @@ type usdReviewApplication struct {
 	HealthLevel       commerce.FilterLevel   `json:"health_level"`
 	HealthRedCount    int                    `json:"health_red_count,omitempty"`
 	HealthYellowCount int                    `json:"health_yellow_count,omitempty"`
+	Detections        []healthDetection      `json:"-"`
 }
 
-func (a *usdReviewApplication) mask(value *string) *string {
+// detect records a detection for rewrite (#1891) and returns the original
+// value; detected applications are rejected before anything is stored.
+func (a *usdReviewApplication) detect(field string, value *string) *string {
 	if value == nil {
 		return nil
 	}
 	scan := commerce.ScanHealthText(*value)
-	a.HealthRedCount += scan.RedCount
-	a.HealthYellowCount += scan.YellowHits
-	if scan.Level == commerce.FilterRed || (scan.Level == commerce.FilterYellow && a.HealthLevel != commerce.FilterRed) {
-		a.HealthLevel = scan.Level
+	if scan.Level != commerce.FilterClear {
+		a.Detections = append(a.Detections, healthDetection{Field: field, Terms: scan.Terms})
 	}
-	return &scan.MaskedText
+	return value
 }
 
 func validatedUSDApplication(fields map[string]string, req reviewRequestReq) (usdReviewApplication, []string) {
@@ -95,23 +96,24 @@ func validatedUSDApplication(fields map[string]string, req reviewRequestReq) (us
 	}
 	if req.Plan == planStandard {
 		content := validateStandardReviewContent(fields, req)
-		content.Question = *app.mask(&content.Question)
-		content.PB, content.GoalTime = app.mask(content.PB), app.mask(content.GoalTime)
-		content.WindSpeed, content.BodyCondition = app.mask(content.WindSpeed), app.mask(content.BodyCondition)
-		content.FocusNote, content.SubjectDescription = app.mask(content.FocusNote), app.mask(content.SubjectDescription)
+		content.Question = *app.detect("question", &content.Question)
+		content.PB, content.GoalTime = app.detect("pb", content.PB), app.detect("goal_time", content.GoalTime)
+		content.WindSpeed, content.BodyCondition = app.detect("wind_speed", content.WindSpeed), app.detect("body_condition", content.BodyCondition)
+		content.FocusNote, content.SubjectDescription = app.detect("focus_note", content.FocusNote), app.detect("subject_description", content.SubjectDescription)
 		app.Standard = &content
 		return app, []string{req.VideoPublicID}
 	}
-	app.PB = app.mask(optionalRequestText(fields, "pb", req.PB, 100))
-	app.GoalTime = app.mask(optionalRequestText(fields, "goal_time", req.GoalTime, 100))
+	app.PB = app.detect("pb", optionalRequestText(fields, "pb", req.PB, 100))
+	app.GoalTime = app.detect("goal_time", optionalRequestText(fields, "goal_time", req.GoalTime, 100))
 	var videos []string
-	for _, group := range validatePremiumGroups(fields, req.Groups) {
-		item := premiumGroupReq{Kind: group.kind, Title: app.mask(&group.title), FocusNote: app.mask(group.focusNote)}
-		for _, video := range group.videos {
+	for gi, group := range validatePremiumGroups(fields, req.Groups) {
+		item := premiumGroupReq{Kind: group.kind, Title: app.detect(fmt.Sprintf("groups.%d.title", gi), &group.title), FocusNote: app.detect(fmt.Sprintf("groups.%d.focus_note", gi), group.focusNote)}
+		for vi, video := range group.videos {
+			prefix := fmt.Sprintf("groups.%d.videos.%d.", gi, vi)
 			item.Videos = append(item.Videos, premiumVideoReq{
-				VideoPublicID: video.publicID, SubjectDescription: app.mask(video.subjectDescription),
-				RaceTime: app.mask(video.raceTime), WindSpeed: app.mask(video.windSpeed),
-				BodyCondition: app.mask(video.bodyCondition),
+				VideoPublicID: video.publicID, SubjectDescription: app.detect(prefix+"subject_description", video.subjectDescription),
+				RaceTime: app.detect(prefix+"race_time", video.raceTime), WindSpeed: app.detect(prefix+"wind_speed", video.windSpeed),
+				BodyCondition: app.detect(prefix+"body_condition", video.bodyCondition),
 			})
 			videos = append(videos, video.publicID)
 		}
@@ -141,6 +143,10 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 		fields["method"] = "支払い方法を選んでください"
 	}
 	app, videos := validatedUSDApplication(fields, req)
+	if len(app.Detections) > 0 {
+		writeHealthDetectedError(w, healthScanOutcome{Level: commerce.FilterYellow, Detections: app.Detections})
+		return
+	}
 	if len(fields) != 0 {
 		FieldError(w, fields)
 		return

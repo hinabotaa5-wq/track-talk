@@ -311,6 +311,7 @@ export type ApiError = {
     message: string;
     fields?: Record<string, string>;
     reasons?: string[];
+    detections?: { field: string; terms: string[] }[];
   };
 };
 

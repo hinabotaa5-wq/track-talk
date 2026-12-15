@@ -54,10 +54,11 @@ it("規約に非専属・辞退自由・客観基準と通知弁明・返金条�
   expect(termsText).toContain("notice of the reason and an opportunity to respond");
   expect(termsText).toContain("cancel from the request screen before the coach starts work, for a full refund");
   expect(termsText).toContain("refunded in full");
-  // 48時間起算: health-information check masks text and withholds coach
-  // notification until operator review; the clock runs from queue display.
+  // #1891: health-information check rejects the application for rewrite,
+  // showing the field and detected wording.
   expect(termsText).toContain("health-information check");
-  expect(termsText).toContain("the coach is not notified");
+  expect(termsText).toContain("the application is not accepted");
+  expect(termsText).toContain("please revise that part and apply again");
   expect(termsText).not.toContain("automatically refunded");
   expect(termsText).toContain("within 48 hours from that moment");
   expect(termsText).toContain("not a medical diagnosis");
