@@ -32,6 +32,7 @@ import {
   maxResponseChars,
   maxReviewSeconds,
   reviewQuestionText,
+  reviewVideosPurgedNote,
   tooLong,
   videoDuration,
 } from "@/lib/review";
@@ -531,7 +532,7 @@ export default function CoachReviewRequestPage() {
 
       {sent === "response" && response ? <SentBanner text={t(locale, "coach.detail.responseSent")} /> : null}
 
-      {response ? <ReviewResponseView response={response} viewer="coach" /> : null}
+      {response ? <ReviewResponseView response={response} viewer="coach" premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} /> : null}
 
       {/* 選手の確認質問への補足（本体 #1181、1回だけ）。送ると状態が返却済みに戻ってフォームが消え、補足は回答の最後に出る。
           応答には取引条件が無いので、手元の依頼に重ねて残す。 */}
