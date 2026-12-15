@@ -836,7 +836,7 @@ export function PremiumRequestForm() {
                         {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直下・レース情報より上、全グループ種別で出す。 */}
                         <div className="space-y-1">
                           <label htmlFor={`premium-subject-${video.key}`} className="block text-xs font-semibold text-slate-300">
-                            {subjectDescriptionLabel()}<span className="ml-1 font-normal text-red-300">{L("必須")}</span>
+                            {subjectDescriptionLabel()}
                           </label>
                           <Input
                             id={`premium-subject-${video.key}`}

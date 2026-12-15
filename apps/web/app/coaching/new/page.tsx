@@ -612,7 +612,7 @@ function StandardRequestPage() {
           {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直後・相談内容の前に独立して置く（「選手情報（任意）」には入れない）。 */}
           <div className="space-y-2 text-sm">
             <label htmlFor="review-subject-description" className="block font-semibold">
-              {subjectDescriptionLabel()}<span className="ml-1 text-xs font-normal text-red-300">{L("必須")}</span>
+              {subjectDescriptionLabel()}
             </label>
             <Input
               id="review-subject-description"
