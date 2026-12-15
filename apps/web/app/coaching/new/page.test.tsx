@@ -107,11 +107,11 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   expect(container.textContent).not.toContain("販売者:");
   expect(container.querySelector('a[href="/terms"], a[href="/legal/commerce"]')).toBeNull();
   expect(container.textContent).not.toContain("料金は返答が返ってきた時点で確定し");
-  expect(container.textContent).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。");
+  expect(container.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。");
   expect(container.textContent).not.toContain("依頼がコーチの対応中一覧に表示されてから24時間以内に返却します。");
   expect(container.textContent).not.toContain("2026/11/06");
   expect(container.textContent).toContain("0/1000文字");
-  expect(container.querySelector("textarea")?.hasAttribute("placeholder")).toBe(false);
+  expect(container.querySelector("#review-question")?.hasAttribute("placeholder")).toBe(false);
   expect(container.textContent).not.toContain("PayPay");
 });
 
@@ -267,7 +267,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   await render();
   await act(async () => {});
   expect(container.querySelector('a[href="/coaching"]')).toBeNull();
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   async function enterQuestion(value: string) {
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
@@ -313,7 +313,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect(rowValue("相談内容").className).toContain("whitespace-pre-wrap");
   expect(confirmDts.filter((d) => (d.nextElementSibling as HTMLElement).className.includes("whitespace-pre-wrap")).length).toBe(1);
   expect(confirm?.textContent).toContain("カード・Apple Pay・Google Pay");
-  expect(confirm?.textContent).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）");
+  expect(confirm?.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）");
   expect(confirm?.textContent).toContain("回答期限");
   expect(confirm?.textContent).not.toContain("返却期限");
   expect(confirm?.textContent).not.toContain("2026/11/06");
@@ -358,7 +358,7 @@ it("?coach= で受付中のコーチを初期選択する（本体 #643）", asy
   expect(container.querySelector('a[href="/coaching"]')).toBeNull();
   expect(container.textContent).toContain("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   expect(container.textContent).not.toContain("受付中のコーチには決済の確認後に依頼が届きます。");
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     setter.call(textarea, "後半に失速します。");
@@ -384,7 +384,7 @@ it("?coach= のコーチが受付中でない場合は枠なしの明示を出�
   expect(container.querySelector("form")).not.toBeNull();
   const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   expect(submit.disabled).toBe(true);
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     setter.call(textarea, "後半に失速します。");
@@ -402,7 +402,7 @@ it("coach 指定なしの場合はコーチ一覧リンクを出し、送信時�
   await act(async () => {});
   expect(container.querySelector('[role="note"]')).toBeNull();
   expect(container.querySelector('a[href="/coaching"]')).not.toBeNull();
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     setter.call(textarea, "後半に失速します。");
@@ -428,7 +428,7 @@ it.each([["?coach=c1", "c1"], ["", "c9"]])("T1: 内容確認の案内文を相�
   const form = container.querySelector("form")!;
   const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
   expectAfter(notice, form.querySelector("#review-question"));
-  expectAfter(info, notice);
+  expectAfter(notice, info);
   expect(notice!.closest("div")!.contains(form.querySelector("#review-question"))).toBe(true);
 });
 
@@ -501,7 +501,7 @@ it("W3: 200m を選んで最終確認へ進むと「種目」行が200mになり
   await act(async () => {});
   expect(eventChip("200m").getAttribute("aria-pressed")).toBe("true");
   expect(container.querySelector('[role="note"]')).toBeNull();
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -540,7 +540,7 @@ it("48時間お知らせは新文言で枠なしに、お支払い方法の下�
   mockReviewOpen([reviewCoach("c9")]);
   await render();
   await act(async () => {});
-  const notice = paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。");
+  const notice = paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。");
   expect(notice).not.toBeUndefined();
   expect(notice?.className).not.toMatch(/border|bg-/);
   expectAfter(notice, paymentFieldset());
@@ -557,7 +557,7 @@ it("コーチ引き継ぎ時は返金注記が単独の文で枠なしに、48�
   expect(note?.className).not.toMatch(/border|bg-/);
   expect(container.textContent).not.toContain("受付中のコーチには決済の確認後に依頼が届きます。");
   expectAfter(note, paymentFieldset());
-  expectAfter(note, paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。"));
+  expectAfter(note, paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。"));
 });
 
 it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→返金注記→未成年チェックの順に並ぶ（本体 #841）", async () => {
@@ -573,7 +573,7 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
   await render();
   await act(async () => {});
   const card = paragraphExactly("カード・Apple Pay・Google Pay");
-  const hours = paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。");
+  const hours = paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。");
   const refund = paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.closest("label");
   expect(paymentFieldset()?.contains(card!)).toBe(true);
@@ -597,7 +597,7 @@ it("チケット払いを選んでも48時間お知らせと返金注記はお�
   const tickets = [...(paymentFieldset()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("チケット（残り"))!;
   expect(tickets.getAttribute("aria-pressed")).toBe("true");
   expect(container.textContent).not.toContain("カード・Apple Pay・Google Pay");
-  expectAfter(paragraphExactly("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。"), paymentFieldset());
+  expectAfter(paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。"), paymentFieldset());
   expectAfter(paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。"), paymentFieldset());
 });
 
@@ -640,7 +640,7 @@ it("チケット払いで確認画面へ進み、確定で use_tickets: true を
   await act(async () => {});
   const tickets = [...container.querySelectorAll("button")].find((b) => b.textContent?.startsWith("チケット（残り"))!;
   expect(tickets.getAttribute("aria-pressed")).toBe("true");
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     setter.call(textarea, "後半に失速します。");
@@ -723,7 +723,7 @@ async function renderTicketConfirm(nextExpiry: { expires_at: string; available: 
   });
   await render();
   await act(async () => {});
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     setter.call(textarea, "後半に失速します。200mのラップは12.1 12.3です");
@@ -756,7 +756,7 @@ it("チケット版の確認は4項目で、有効期限はお支払い行の中
     "キャンセル・チケットの戻り",
   ]);
   expect(confirm.textContent).toContain("スタンダード（動画1本・担当 コーチc1）");
-  expect(confirm.textContent).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）");
+  expect(confirm.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）");
   expect(confirm.textContent).toContain("有効期限");
   expect(confirm.textContent).toContain("2027");
   expect(confirm.textContent).toContain("追加の支払いなし");
@@ -825,7 +825,7 @@ async function renderKinds(search: string, normal: number, reward: number) {
 const button = (prefix: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.startsWith(prefix));
 const pressed = (prefix: string) => button(prefix)?.getAttribute("aria-pressed");
 async function fillAndConfirm() {
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
     setter.call(textarea, "後半に失速します。");
@@ -949,7 +949,7 @@ it.each([true])("相談内容を必須にして申込を送る（動画あり=%s
   }
   await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   const form = container.querySelector("form")!;
-  const textarea = form.querySelector("textarea")!;
+  const textarea = form.querySelector("#review-question")!;
   expect(form.checkValidity()).toBe(false);
   await act(async () => form.requestSubmit());
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
@@ -1094,7 +1094,7 @@ async function openReviewConfirm({ tickets = false, usd = false, video = new Fil
   });
   await render();
   await act(async () => {});
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1312,7 +1312,7 @@ it("T5: バックグラウンドの失敗をフォーム側に知らせ、確定
   expect(container.querySelector("form")).not.toBeNull();
   expect(container.textContent).toContain("アップロードに失敗しました");
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1392,7 +1392,7 @@ it("T15: 離脱すると入力は消え、再訪後は通常どおり動画を�
   expect(container.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("");
   expect(container.querySelector<HTMLInputElement>('input[type="file"]')?.files?.length).toBe(0);
   await pickVideo(new File(["y"], "second.mp4", { type: "video/mp4" }));
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1482,7 +1482,7 @@ it.each([
   expect(pressed(chip)).toBe("true");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
   if (declaration && !declaration.checked) await act(async () => declaration.click());
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1565,7 +1565,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(info.textContent).not.toContain("コンディション");
   expect(info.querySelector('[name="body_condition"]')).toBeNull();
   // 相談内容の下に置く。
-  expectAfter(info, form.querySelector("#review-question"));
+  expectAfter(form.querySelector("#review-question"), info);
   const inputs = [...info.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")];
   expect(inputs.map((i) => i.name)).toEqual(["pb", "wind_speed", "goal_time", "focus_note"]);
   expect(inputs.map((i) => i.tagName)).toEqual(["INPUT", "INPUT", "INPUT", "TEXTAREA"]);
@@ -1580,7 +1580,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
-  await setValue(form.querySelector("textarea")!, "大会前の練習について相談したいです");
+  await setValue(form.querySelector("#review-question")!, "大会前の練習について相談したいです");
   await setValue(form.querySelector<HTMLInputElement>('input[name="subject_description"]')!, "3レーン、青いユニフォーム");
   if (filled) {
     await setValue(inputs[0], "11秒20（2025年）");
@@ -1623,7 +1623,7 @@ it("B4: 選手情報に連絡先らしき文字列があると確認画面に進
   mockReviewOpen([reviewCoach("c1")]);
   await render();
   const form = container.querySelector("form")!;
-  const textarea = form.querySelector("textarea")!;
+  const textarea = form.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "相談です");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1799,7 +1799,7 @@ it("動画でないファイルを選ぶと「動画ファイルを選んでく�
   await renderCoupons("", 0, 0);
   await pickVideo(new File(["x"], "memo.txt", { type: "text/plain" }));
   expect(container.textContent).toContain("動画ファイルを選んでください");
-  const textarea = container.querySelector("textarea")!;
+  const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1824,7 +1824,7 @@ async function openSubjectForm() {
   });
   await render();
   const form = container.querySelector("form")!;
-  const textarea = form.querySelector("textarea")!;
+  const textarea = form.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
