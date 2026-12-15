@@ -247,10 +247,7 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	symbols := premiumBody(t, h, tu, coach, g("practice", 1))
 	premiumGroupsOf(symbols)[0]["focus_note"] = "・・・"
 	expect422(t, h, tu, symbols, "groups.0.focus_note")
-	// 返却の引用単位はテーマ名なので、同じテーマ名のグループは作れない（テンプレ名の既定でも）。
-	dup := premiumBody(t, h, tu, coach, g("practice", 1), g("start", 1))
-	premiumGroupsOf(dup)[1]["title"] = "練習"
-	expect422(t, h, tu, dup, "groups.1.title")
+	// 本体 #1876：テーマ名は固定表示で、同じテーマのグループが複数あってもよい。
 	var count int
 	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE plan='premium'`, nil, &count)
 	if count != 0 {
