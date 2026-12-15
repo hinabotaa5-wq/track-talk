@@ -233,11 +233,12 @@ it("第8条：1ヶ月プランの途中終了（7の2）と外部勧誘の禁止
 
 it("スタンダード・プレミアムの保持と既存契約の読み取り期間を開示する", () => {
   const review = article(6);
-  expect(review).toContain("スタンダード・プレミアムの動画は、練習の見返し・比較のため、やりとりの終了から原則30日間保管します");
-  expect(review).toContain("最大180日まで無料で保持を延ばし");
-  expect(review).toContain("動画削除後も、回答の文章は引き続き見られます");
+  expect(review).toContain("スタンダード・プレミアムの動画は、練習の見返し・比較のため、やりとりの終了から30日間保管し、その後削除します");
+  expect(review).toContain("保持の延長や動画のダウンロードはできません");
+  expect(review).not.toContain("最大180日");
+  expect(review).toContain("動画削除後も、回答の文章は選手本人が退会するまで引き続き見られます");
   const plan = article(8);
-  expect(plan).toContain("既存の継続プランは契約終了後、選手が30日間、読み取りと動画の保持管理を利用できます");
+  expect(plan).toContain("既存の継続プランは契約終了後、選手が30日間、やりとりを閲覧できます");
   expect(plan).toContain("新規メッセージの送信とコーチ・保護者の通常閲覧は契約の終了で止まります");
   expect(plan).toContain("対象の文章とメニューを履歴で閲覧・ダウンロードできます");
   expect(plan).toContain("第3条に従って保全します");
@@ -305,7 +306,7 @@ it("第2条は「スタンダードの提供」で、継続プランの準備中
 it("第6条の料金と追加質問は国内コーチに適用し、海外単発は個別表示・追加質問なしとする（#764）", () => {
   const six = article(6);
   expect(six).toContain("この条に定めるスタンダードの料金（第2項）および追加質問（第10項）は、日本国内に住むコーチ（国内コーチ）が担当する場合についての定めです。");
-  expect(six).toContain("日本国外に住むコーチ（海外コーチ）によるスタンダードの単発の価格その他の条件は、購入画面および個別の表示で示し、有料の追加質問は付きません。第7項の無料の確認質問は、海外コーチが担当するスタンダードにも付きます。");
+  expect(six).toContain("日本国外に住むコーチ（海外コーチ）によるスタンダードの単発の価格その他の条件は、購入画面および個別の表示で示し、有料の追加質問は付きません。変更前にすでに送られた確認質問への補足については、海外コーチが担当するスタンダードにも第7項の経過措置が適用されます。");
   expect(six).toContain("海外コーチによるスタンダードの単発には追加質問は付きません。");
   // 料金はコーチごと（#1058）
   expect(six).toContain("スタンダードの料金は、コーチごとに異なります。");
@@ -359,7 +360,7 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月15日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-14");
@@ -401,7 +402,7 @@ it("T3: 第7条に、固定された全項目への回答義務と、追加項�
 it("T4: 回答の見本とコーチのページの見本の保管条件を参照できる", () => {
   const items = articleItems(6).filter((t) => !t.startsWith("(")); // 第12項・第13項の中の (1)〜(6) を除く
   expect(items).toHaveLength(15);
-  expect(items[8]).toContain("コーチ素材の延長にはコーチの同意も必要です");
+  expect(items[8]).toContain("保持の延長や動画のダウンロードはできません");
   expect(items[8]).toContain('<a href="/privacy"');
   expect(items[14]).toContain("各コーチのページに表示する見本動画は");
   expect(items[13]).toContain("スタンダードの回答の内容は");
@@ -471,7 +472,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -484,18 +485,18 @@ it("第8条第10項・第11項（継続プラン側の外部誘導の禁止）�
 });
 
 // 本体 #1181：返却後の無料の確認質問（7日以内・1回・自由記述）を第6条第7項に置き、第10項の有料の追加質問と読み分けられる。
-it("第6条に無料の確認質問を定め、有料の追加質問とは別のものと分かる（#1181）", () => {
+it("第6条に確認質問の新規廃止と経過措置を定め、有料の追加質問とは別のものと分かる（#1883）", () => {
   const six = article(6);
   const items = articleItems(6);
-  expect(items[6]).toContain("回答が返却された後は、利用者は、返却から7日以内（夜間を含みます）に1回だけ、その回答について無料で質問（以下「確認質問」）を送れます。確認質問は自由記述で、500字までです。担当のコーチは、確認質問から7日以内に1回だけ補足を返せます。期限までに補足が届かなければ、やりとりは終了します。");
+  expect(items[6]).toContain("回答が返却された後は、無料の確認質問は新たに送れません。変更前にすでに送られていた確認質問については、担当のコーチは、確認質問から7日以内に1回だけ補足を返せます。期限までに補足が届かなければ、やりとりは終了します。");
   expect(items[6]).toContain("第10項の追加質問（有料の商品で、販売を終了したもの）とは別のものです。");
   expect(items[9]).toContain("購入した追加質問の回答への確認・補足はありません）。追加質問の文章の保存条件は、");
   // 本体 #1470 F-12：消去の扱いはプライバシーポリシー第3条と同じ（リンク付き）。
   expect(items[9]).toContain('href="/privacy"');
-  expect(items[9]).toContain("</a>第3条のとおりです。この項の追加質問は、第7項の無料の確認質問とは別のものです。");
+  expect(items[9]).toContain("</a>第3条のとおりです。この項の追加質問は、第7項の経過措置の対象となる確認質問とは別のものです。");
   expect(six).not.toContain("。回答への確認・補足はありません");
-  expect(six).toContain("(7) 返却の後の確認質問と補足（第7項）は、プレミアムにも同じように使えます。");
-  expect(article(7)).toContain("返却の後に利用者から確認質問（第6条第7項）が届いたときは、コーチは補足を1回返します。補足の報酬は、その依頼の報酬に含まれます。");
+  expect(six).toContain("(7) 変更前にすでに送られていた確認質問への補足（第7項の経過措置）は、プレミアムにも同じように適用されます。新たな確認質問は送れません。");
+  expect(article(7)).toContain("変更前にすでに送られていた確認質問（第6条第7項の経過措置）については、コーチは期限内に補足を1回返します。補足の報酬は、その依頼の報酬に含まれます。");
 });
 
 // 本体 #1321（監査 A-1／E-1）：継続プランは提供しておらず、第8条・第9条は終了前に成立した契約だけに適用する注記を付けて残す。
@@ -511,7 +512,7 @@ it("第8条・第9条に継続プランの提供終了と経過措置の注記�
 it("#1438: 第6条冒頭に、海外単発の回答期限も国内と同じで第6項の期限と自動終了を適用することを書き添える", () => {
   const six = article(6);
   // 既存の冒頭文はそのまま残し、その後に独立した一文として続ける。
-  expect(six).toContain("第7項の無料の確認質問は、海外コーチが担当するスタンダードにも付きます。海外コーチによるスタンダードの単発の回答期限も国内コーチと同じで、第6項の期限と自動終了の定めを適用します。</p>");
+  expect(six).toContain("変更前にすでに送られた確認質問への補足については、海外コーチが担当するスタンダードにも第7項の経過措置が適用されます。海外コーチによるスタンダードの単発の回答期限も国内コーチと同じで、第6項の期限と自動終了の定めを適用します。</p>");
   expect(six).not.toContain("目安とし、第6項の期限と自動終了の定めは適用しません");
 });
 
@@ -541,7 +542,7 @@ it("A03: 第2条に対象地域とカード発行国条件の段落が出て、�
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -557,7 +558,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-15b");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-15c");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。

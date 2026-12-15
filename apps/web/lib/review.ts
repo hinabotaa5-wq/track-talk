@@ -47,8 +47,7 @@ export const reviewPayNotice: string | null = availableReviewPayMethods.includes
   ? null
   : "現在、お支払いはクレジットカードのみとなります。PayPayでのお支払いにも対応予定です（時期は未定です）。対応が整い次第、この画面でご案内します。";
 
-// 返却後の確認質問（本体 #1181）。返却から7日以内に1回だけ、無料・自由記述。上限は API と同じ。
-export const reviewClarifyMaxChars = 500;
+// 確認質問への補足（本体 #1181、#1883 で新規質問は廃止し既存分のみ）。上限は API と同じ。
 export const reviewClarificationMaxChars = 1000;
 
 // 廃止前（〜2026-11-13）の確認質問の理由。過去のデータの表示にだけ使う。

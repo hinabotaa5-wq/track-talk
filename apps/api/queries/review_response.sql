@@ -26,27 +26,6 @@ WHERE id = sqlc.arg(id)
   AND coach_id = sqlc.arg(coach_id)::uuid
   AND status IN ('in_review', 'needs_info', 'returned', 'clarifying');
 
--- name: RequestReviewClarification :one
--- 確認質問は1つの返答に1回だけ。本体 #1181 からは自由記述のみで、理由は送らない（NULL）。
-UPDATE review_responses
-SET clarify_body = sqlc.narg(body)::text,
-    clarify_reason = sqlc.narg(reason)::text,
-    clarify_requested_at = now()
-WHERE request_id = sqlc.arg(request_id)
-  AND clarify_requested_at IS NULL
-  AND hidden_at IS NULL
-RETURNING *;
-
--- name: MarkReviewClarifying :one
-UPDATE review_requests
-SET status = 'clarifying',
-    updated_at = now()
-WHERE id = $1
-  AND requester_id = $2
-  AND status = 'returned'
-  AND returned_at > now()-interval '7 days'
-RETURNING *;
-
 -- name: SaveReviewClarification :one
 UPDATE review_responses
 SET clarification = sqlc.arg(clarification)::text,

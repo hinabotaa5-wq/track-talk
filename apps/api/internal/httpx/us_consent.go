@@ -15,10 +15,11 @@ import (
 // 区別・版・言語・（購入時は）注文IDを記録する。
 // 文面を変えたら版を上げ、Web 側の usLegalVersions も合わせる。
 // us-terms-2026-12-15・us-privacy-2026-12-15: #1841（確認質問への7日以内の回答、掲載条件・特集順の実態明記、直接取引禁止は期間の定めなく日英一致、コーチ閲覧項目にPB・目標・風速・注力点・どの選手かを追加）。CHDPPは変更なし。
+// us-terms-2026-12-15c・us-privacy-2026-12-15c: #1883（動画保持30日固定・確認質問新規廃止・感想即時非匿名）。
 // us-terms-2026-12-15b・us-privacy-2026-12-15b: #1864（変更時の同意を通知＋継続利用方式に統一。US規約§10・§13、USプライバシーに変更条項追加）。同日の版と区別するため枝番にする。CHDPPは変更なし。
 const (
-	usTermsVersion   = "us-terms-2026-12-15b"
-	usPrivacyVersion = "us-privacy-2026-12-15b"
+	usTermsVersion   = "us-terms-2026-12-15c"
+	usPrivacyVersion = "us-privacy-2026-12-15c"
 	usCHDPPVersion   = "chdpp-2026-12-13b"
 )
 

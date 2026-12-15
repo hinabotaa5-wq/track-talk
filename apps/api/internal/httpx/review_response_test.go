@@ -172,49 +172,41 @@ func TestReviewResponseFlow(t *testing.T) {
 		t.Fatalf("coach rating %s", body)
 	}
 
-	// 返却後の無料の確認質問（本体 #1181）。返却済みで7日以内・未使用なら、詳細にフォームを出してよい印が付く。
-	if !strings.Contains(doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String(), `"clarify_available":true`) {
-		t.Fatal("clarify should be available right after return")
+	// 返却後の無料の確認質問（本体 #1181）は #1883 で新規受付を廃止した。
+	// 詳細に clarify_available は出ず、新規質問は誰が送っても 404 になる。
+	if strings.Contains(doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String(), `"clarify_available"`) {
+		t.Fatal("clarify_available should be removed")
 	}
-	// T2：空・501字・連絡先らしき文字列は不可。
-	for _, bad := range []string{"   ", strings.Repeat("あ", 501), "続きは coach@example.com で"} {
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", tu, map[string]any{"body": bad}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"body"`) {
-			t.Fatalf("bad clarify %q: %d %s", bad[:min(len(bad), 12)], rec.Code, rec.Body.String())
+	for _, sender := range []string{tu, tc, tother} {
+		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", sender, map[string]any{"body": "質問"}); rec.Code != http.StatusNotFound {
+			t.Fatalf("new clarify %d %s", rec.Code, rec.Body.String())
 		}
 	}
-	// 他人（担当コーチ・別のコーチ）は質問できない。
-	for _, other := range []string{tc, tother} {
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", other, map[string]any{"body": "質問"}); rec.Code != http.StatusNotFound {
-			t.Fatalf("other clarify %d %s", rec.Code, rec.Body.String())
-		}
+	if got := reviewStatus(t, h, tu, id); got != "returned" {
+		t.Fatalf("status after removed clarify %s", got)
 	}
-	// 質問が来る前は補足を返せない。
+	// 既存の確認質問が来る前は補足を返せない。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarification", tc, map[string]any{"clarification": "補足"}); rec.Code != http.StatusConflict {
 		t.Fatalf("clarification before clarify %d %s", rec.Code, rec.Body.String())
 	}
-	// T1：500字ちょうどの自由記述で送れる。理由は送らず、保存もされない。
+	// 廃止前に質問済みの既存分（clarifying）は、過去の質問を表示したまま補足を受け付ける。
 	question := strings.Repeat("ド", 499) + "？"
-	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", tu, map[string]any{"body": "  " + question + "  "})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"clarifying"`) || !strings.Contains(rec.Body.String(), `"clarify_reason":null`) || !strings.Contains(rec.Body.String(), `"clarify_available":false`) {
-		t.Fatalf("clarify %d %s", rec.Code, rec.Body.String())
+	seedExistingClarify(t, id, question)
+	body = doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String()
+	if !strings.Contains(body, `"status":"clarifying"`) || !strings.Contains(body, question) ||
+		!strings.Contains(body, `"clarify_reason":null`) || strings.Contains(body, `"clarify_available"`) {
+		t.Fatalf("existing clarify %s", body)
 	}
 	var stored string
 	queryRowArgs(t, `SELECT clarify_body FROM review_responses WHERE request_id=$1`, []any{id}, &stored)
 	if stored != question {
 		t.Fatalf("stored clarify body %q", stored)
 	}
-	// 2回目は不可。
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/clarify", tu, map[string]any{"body": "もう一度"}); rec.Code != http.StatusConflict {
-		t.Fatalf("second clarify %d %s", rec.Code, rec.Body.String())
-	}
-	foundClarify := false
+	// 新規質問の通知はもう作られない。
 	for _, note := range coachingNotifications(t, h, tc) {
 		if note.Kind == "review_clarify" {
-			foundClarify = true
+			t.Fatal("clarify notification should not be created")
 		}
-	}
-	if !foundClarify {
-		t.Fatal("no clarify notification")
 	}
 	// コーチの対応中一覧に、補足待ちとして出る。
 	reviewing := coachRequests(t, h, tc).Reviewing
@@ -246,7 +238,7 @@ func TestReviewResponseFlow(t *testing.T) {
 		t.Fatalf("second clarification %d", rec.Code)
 	}
 	body = doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String()
-	if !strings.Contains(body, answer) || !strings.Contains(body, question) || !strings.Contains(body, `"clarify_available":false`) {
+	if !strings.Contains(body, answer) || !strings.Contains(body, question) || strings.Contains(body, `"clarify_available"`) {
 		t.Fatalf("clarification not shown %s", body)
 	}
 	foundClarified := false

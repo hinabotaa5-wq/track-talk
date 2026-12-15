@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch }));
 const label = "この添削はどうでしたか（任意）";
-const notice = "感想は匿名で、7日後にコーチへ届きます。どの添削への感想かはコーチには分かりません。";
+const notice = "感想はすぐにコーチへ届きます。どの添削への感想かもコーチに分かります。";
 const request = { id: "review-1", status: "returned", response: {}, feedback_submitted: false };
 let container: HTMLDivElement;
 let root: Root;

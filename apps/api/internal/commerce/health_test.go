@@ -254,3 +254,206 @@ func TestReviewQueueOrder(t *testing.T) {
 		}
 	}
 }
+
+// False-positive exclusions (issue #1883): idioms / other words containing
+// a term, adjacent Japanese negation and prevention, English word
+// boundaries and pre-negation must stay clear with the text unchanged.
+func TestHealthFalsePositiveExclusions(t *testing.T) {
+	clear := []string{
+		// Japanese exception phrases (term inside another word/idiom).
+		"私だけが映っています",
+		"走るきっかけが欲しいです",
+		"わけがわかりません",
+		"見かけが変わりました",
+		"心がけが大事です",
+		"仕掛けが面白いです",
+		"呼びかけが届きました",
+		"働きかけが効きました",
+		"負けが込んでいます",
+		"あけがたに走りました",
+		"フォーム診断を受けたいです",
+		"腫れぼったい顔です",
+		"痛い目に遭いました",
+		"耳が痛い話です",
+		"助けが必要です",
+		"怪我の功名ですね",
+		"骨折り損でした",
+		"しびれを切らして待ちました",
+		"性格診断をしました",
+		"腫れ物に触るような扱いです",
+		"痛み分けに終わりました",
+		"避けがたい事情です",
+		"夜明けが近いです",
+		"声かけが大事です",
+		"仕分けが終わりました",
+		// Japanese adjacent negation.
+		"怪我はしていません",
+		"怪我はしていないです",
+		"怪我はしません",
+		"怪我をしなかったです",
+		"怪我なしです",
+		"怪我はありません",
+		"怪我はないです",
+		"怪我がありません",
+		"怪我もありません",
+		"痛みはないです",
+		"痛みなしです",
+		"痛みはありません",
+		"通院はしていません",
+		"入院はしていません",
+		"薬を飲んでいません",
+		"骨折していません",
+		"骨折はしていません",
+		"手術は受けていません",
+		"診断されたことはありません",
+		"入院したことはありません",
+		"怪我をしたことはありません",
+		"違和感はありません",
+		"腫れはありません",
+		"腫れていません",
+		"しびれていません",
+		"痛みはもうありません",
+		"怪我は全くありません",
+		"リハビリはしていません",
+		"服薬していません",
+		"処方はありません",
+		"ヘルニアではありません",
+		"怪我ではありません",
+		"痛いわけではないです",
+		"怪我歴なしです",
+		"入院未経験です",
+		"薬を飲んだことはありません",
+		"診断は受けていません",
+		"病名はついていません",
+		"靭帯は切れていません",
+		"怪我も痛みもありません",
+		"怪我や痛みはないです",
+		// Japanese prevention.
+		"怪我予防のストレッチです",
+		"怪我防止に気をつけています",
+		"怪我を防ぐためのフォームです",
+		"怪我をしないように気をつけています",
+		"怪我をしないために対策しています",
+		"骨折予防について知りたいです",
+		"怪我にならないように走ります",
+		"怪我をせずに完走しました",
+		// English word boundaries / derivatives.
+		"I am painting today",
+		"I visited Spain",
+		"Thank you for your hospitality",
+		"That was a hurtful comment",
+		"It is painless now",
+		"I am uninjured",
+		"He is a sore loser",
+		"Those are hurt feelings",
+		"It was a hospital pass",
+		"It is sorely needed",
+		"That building is an eyesore",
+		// English pre-negation / free / prevention.
+		"I have no pain",
+		"I am not injured",
+		"I was never injured",
+		"I run without pain",
+		"I run without injury",
+		"It doesn't hurt",
+		"There is no injury",
+		"I am pain-free",
+		"I am injury-free",
+		"I am free of pain",
+		"I have no knee pain",
+		"I have never been injured",
+		"I am not in pain",
+		"Injury prevention is important",
+		"I have no sign of injury",
+		"I am not on medication",
+		"I have no medical history",
+		"I run without any pain",
+		"It never hurts",
+		"No pains at all",
+		"I run without pain or injury",
+		"I have neither pain nor injury",
+		"Medication: none",
+	}
+	for _, text := range clear {
+		got := ScanHealthText(text)
+		if got.Level != FilterClear || got.MaskedText != text ||
+			got.RedCount != 0 || got.YellowHits != 0 {
+			t.Errorf("clear case %q: got %+v, want clear and unchanged", text, got)
+		}
+	}
+}
+
+// Real health cases must still be detected and masked, including double
+// negations and texts mixing an excluded match with a real one.
+func TestHealthRealCasesStillDetected(t *testing.T) {
+	cases := []struct {
+		text  string
+		level FilterLevel
+	}{
+		// Japanese real cases.
+		{"怪我をしました", FilterYellow},
+		{"足首のけがが痛い", FilterYellow},
+		{"膝が痛い", FilterYellow},
+		{"骨折しました", FilterRed},
+		{"診断されました", FilterRed},
+		{"通院しています", FilterRed},
+		{"薬を飲んでいます", FilterRed},
+		{"痛みがあります", FilterYellow},
+		{"入院しています", FilterRed},
+		{"手術を受けました", FilterRed},
+		{"リハビリ中です", FilterRed},
+		{"違和感があります", FilterYellow},
+		{"しびれがあります", FilterYellow},
+		{"医師に診断されました", FilterRed},
+		{"怪我はもう治りました", FilterYellow},
+		// Japanese double negation must still be detected.
+		{"怪我をしていないわけではない", FilterYellow},
+		{"痛くないわけではない", FilterYellow},
+		{"怪我がないわけではない", FilterYellow},
+		{"痛みがないわけでもない", FilterYellow},
+		// Excluded match plus a real one in the same text.
+		{"怪我はしていないが膝が痛い", FilterYellow},
+		{"怪我はないけど腫れている", FilterYellow},
+		{"骨折はしていませんが痛みがあります", FilterYellow},
+		{"フォーム診断ではなく医師の診断です", FilterRed},
+		{"私だけが映っていて膝が痛いです", FilterYellow},
+		// English real cases, incl. inflection suffixes.
+		{"My knee pain is bad", FilterYellow},
+		{"I was diagnosed", FilterRed},
+		{"I take medication", FilterRed},
+		{"I injured my ankle", FilterYellow},
+		{"It hurts when I run", FilterYellow},
+		{"I have soreness in my calf", FilterYellow},
+		{"I have pains in my legs", FilterYellow},
+		{"I have injuries", FilterYellow},
+		{"I had surgeries", FilterRed},
+		{"I received diagnoses", FilterRed},
+		{"My knee is painful", FilterYellow},
+		{"My knee is hurting", FilterYellow},
+		{"I was hospitalized", FilterRed},
+		{"I have backpain", FilterYellow},
+		{"My condition is undiagnosed", FilterRed},
+		{"I went for a hospital visit", FilterRed},
+		{"My medical history is long", FilterRed},
+		{"I have a fracture", FilterRed},
+		{"Pain in my knee", FilterYellow},
+		{"I have a sore throat", FilterYellow},
+		{"I hurt my knee", FilterYellow},
+		// English double negation / qualified scope stays detected.
+		{"I am not without pain", FilterYellow},
+		{"I am not pain-free", FilterYellow},
+		{"I have no pain but swelling", FilterYellow},
+		{"I have not only knee pain but stiffness", FilterYellow},
+	}
+	for _, tc := range cases {
+		got := ScanHealthText(tc.text)
+		if got.Level != tc.level {
+			t.Errorf("detected case %q: level = %s, want %s (%+v)",
+				tc.text, got.Level, tc.level, got)
+		}
+		if !strings.Contains(got.MaskedText, MaskPlaceholder) {
+			t.Errorf("detected case %q: masked text %q has no placeholder",
+				tc.text, got.MaskedText)
+		}
+	}
+}

@@ -117,9 +117,7 @@ export default function DeleteAccountPage() {
           ) : null}
         </div>
       ) : null}
-      <p className="text-sm text-slate-300">{L("退会すると、ダウンロードしていない動画は失われます。相手が退会した場合も、やりとりの動画を見返せなくなります。")}{" "}
-        <Link href="/me/video-retention" className="text-blue-300 underline">{L("動画の保持管理")}</Link>
-      </p>
+      <p className="text-sm text-slate-300">{L("退会すると、やりとりの動画を見返せなくなります。相手が退会した場合も同じです。")}</p>
       <ul className="list-disc space-y-1 pl-5 text-sm text-slate-300">
         <li>{L("過去の投稿、コメント、レビュー、いいね、保存と、通知")}</li>
         <li>{L("感覚メモと競技会の記録")}</li>
@@ -129,7 +127,7 @@ export default function DeleteAccountPage() {
         <li>{L("ログインに使うアカウント")}</li>
       </ul>
       <p className="text-sm text-slate-300">{L("他の人の過去の投稿は残ります。あなたの過去の投稿についたコメントも、投稿といっしょに削除されます。進行中の指導の契約や未解決の対応がある場合は、先に対応を終える必要があり、終わっていないときは退会できません。対応が終わったあとに退会すると、選手として受けた指導の文章は見返せなくなります。")}</p>
-      <p className="font-semibold text-white">{L("ダウンロードしていない回答文は失われます。")}</p>
+      <p className="font-semibold text-white">{L("退会後は回答文を見られなくなります。")}</p>
       <p className="text-sm text-slate-300">{L("コーチが退会した場合、選手は対象の回答文を引き続き見返せます。コーチ名は表示されなくなります。")}</p>
       <p className="text-sm text-slate-300">{L("取引、同意、対応に必要な通報の記録は、プライバシーポリシーに定める期間、退会後も保持します。")}</p>
       <p className="text-sm text-slate-300">{L("18歳未満の場合、保護者の同意の記録、従来の購入の都度の申告の記録、新しい購入前チェックを含む購入の都度の申告の記録、取引に関する記録は、事実の証明と紛争対応のため退会後も23歳になる月の末日まで保管し、期間が過ぎたら削除します。生まれた年だけ登録した方は、詳細が分からないため23歳になる年の12月末日まで保管します。退会済みで生年月も生まれた年も分からない記録は、最後の取引（取引がない場合は最後の宣言）から5年間保管します。")}</p>

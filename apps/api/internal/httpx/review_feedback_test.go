@@ -12,7 +12,8 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
-// 返却後に任意で書ける匿名の感想（本体 #911）。
+// 返却後に任意で書ける感想（本体 #911、#1883 で新規分は即時・非匿名化）。
+// #1883 以前に送られた匿名分は、表示開始まで隠してから本文だけを見せる。
 
 func feedbackCount(t *testing.T, requestID string) int {
 	t.Helper()
@@ -127,7 +128,7 @@ func TestReviewFeedback(t *testing.T) {
 		t.Fatalf("saved contact feedback: %d", n)
 	}
 
-	// A1: 返却済みの自分の依頼に送れて、表示開始は送信の7日後。担当コーチはサーバ側で決まる。
+	// A1: 返却済みの自分の依頼に送れて、表示開始は送信直後。担当コーチはサーバ側で決まる。
 	before := time.Now()
 	rec := doJSON(t, h, http.MethodPost, url, tu, map[string]any{"body": "  " + text + "  "})
 	if rec.Code != http.StatusCreated {
@@ -140,16 +141,35 @@ func TestReviewFeedback(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || !created.Submitted {
 		t.Fatalf("submit body %s", rec.Body.String())
 	}
-	if d := created.VisibleAt.Sub(before); d < 7*24*time.Hour-time.Minute || d > 7*24*time.Hour+time.Minute {
+	if d := created.VisibleAt.Sub(before); d < -time.Minute || d > time.Minute {
 		t.Fatalf("visible_at %v (diff %v)", created.VisibleAt, d)
 	}
-	if n := scalar(t, `SELECT count(*) FROM review_feedbacks WHERE request_id = $1 AND coach_id = $2 AND body = $3 AND visible_at = created_at + interval '7 days' AND notified_at IS NULL`, id, coachID, text); n != 1 {
+	if n := scalar(t, `SELECT count(*) FROM review_feedbacks WHERE request_id = $1 AND coach_id = $2 AND body = $3 AND anonymous = false AND visible_at <= now() AND notified_at IS NOT NULL`, id, coachID, text); n != 1 {
 		t.Fatalf("stored row mismatch %d", n)
 	}
 
 	// A9: 送った後は true。
 	if !feedbackSubmitted(t, h, tu, id) {
 		t.Fatal("feedback_submitted after submit")
+	}
+
+	// 送信直後に担当コーチへ1回だけ知らせる。tick で二重に知らせない。
+	if n := feedbackNoticeCount(t, coachID); n != 1 {
+		t.Fatalf("immediate notice count %d", n)
+	}
+	var noticeBody, noticeURL string
+	queryRowArgs(t, `SELECT body, url FROM notifications WHERE recipient_id = $1 AND title = '選手からの感想が届きました'`, []any{coachID}, &noticeBody, &noticeURL)
+	if noticeBody != "添削への感想が届いています。" || noticeURL != "/coach/feedback" {
+		t.Fatalf("immediate notice %q %q", noticeBody, noticeURL)
+	}
+	if rec := tick(t, h, "tick-secret"); !strings.Contains(rec.Body.String(), `"feedback_notified":0`) {
+		t.Fatalf("tick after immediate notice %s", rec.Body.String())
+	}
+	if n := feedbackNoticeCount(t, coachID); n != 1 {
+		t.Fatalf("notice count after tick %d", n)
+	}
+	if n := feedbackNoticeCount(t, otherCoachID); n != 0 {
+		t.Fatalf("other coach notified %d", n)
 	}
 
 	// A4: 2回目は 409 で、二重に保存されない。
@@ -160,71 +180,21 @@ func TestReviewFeedback(t *testing.T) {
 		t.Fatalf("double saved: %d", n)
 	}
 
-	// A6・A8: 表示開始前はコーチの一覧に出ず、tick を回しても通知しない。
-	if items, _ := coachFeedbacks(t, h, tc); len(items) != 0 {
-		t.Fatalf("visible before 7 days: %v", items)
-	}
-	if rec := tick(t, h, "tick-secret"); !strings.Contains(rec.Body.String(), `"feedback_notified":0`) {
-		t.Fatalf("tick before visible %s", rec.Body.String())
-	}
-	if n := feedbackNoticeCount(t, coachID); n != 0 {
-		t.Fatalf("notified before visible: %d", n)
-	}
-	// 6日23時間ではまだ見えない。
-	execSQLArgs(t, `UPDATE review_feedbacks SET created_at = now() - interval '6 days 23 hours', visible_at = now() + interval '1 hour' WHERE request_id = $1`, id)
-	if items, _ := coachFeedbacks(t, h, tc); len(items) != 0 {
-		t.Fatalf("visible before visible_at: %v", items)
-	}
-
-	// 7日たつと見えるようになる。
-	execSQLArgs(t, `UPDATE review_feedbacks SET created_at = now() - interval '7 days 1 minute', visible_at = now() - interval '1 minute' WHERE request_id = $1`, id)
-
-	// A8: tick で1回だけ通知し、notified_at が立つ。もう一度回しても増えない。
-	if rec := tick(t, h, "tick-secret"); !strings.Contains(rec.Body.String(), `"feedback_notified":1`) {
-		t.Fatalf("tick visible %s", rec.Body.String())
-	}
-	if n := scalar(t, `SELECT count(*) FROM review_feedbacks WHERE request_id = $1 AND notified_at IS NOT NULL`, id); n != 1 {
-		t.Fatalf("notified_at not set")
-	}
-	if n := feedbackNoticeCount(t, coachID); n != 1 {
-		t.Fatalf("notice count %d", n)
-	}
-	if rec := tick(t, h, "tick-secret"); !strings.Contains(rec.Body.String(), `"feedback_notified":0`) {
-		t.Fatalf("tick again %s", rec.Body.String())
-	}
-	if n := feedbackNoticeCount(t, coachID); n != 1 {
-		t.Fatalf("notice count after second tick %d", n)
-	}
-	if n := feedbackNoticeCount(t, otherCoachID); n != 0 {
-		t.Fatalf("other coach notified %d", n)
-	}
-	// 通知の文面・リンクに、感想の本文・依頼・選手の情報を含めない。
-	var noticeBody, noticeURL string
-	queryRowArgs(t, `SELECT body, url FROM notifications WHERE recipient_id = $1 AND title = '選手からの感想が届きました'`, []any{coachID}, &noticeBody, &noticeURL)
-	if noticeBody != "新しい感想が届いています。" || noticeURL != "/coach/feedback" {
-		t.Fatalf("notice %q %q", noticeBody, noticeURL)
-	}
-	if body := doJSON(t, h, http.MethodGet, "/v1/me/notifications", tc, nil).Body.String(); strings.Contains(body, text) || strings.Contains(body, requesterID.String()) {
-		// 返却の通知など、ほかの知らせに依頼IDが入るのは既存の仕様なので、ここでは本文と選手IDだけを見る。
-		t.Fatalf("notice leaks %s", body)
-	}
-
-	// A6・A7: 表示開始後は担当コーチの一覧に本文だけで出る。
+	// A6・A7: 非匿名分は送信直後から担当コーチの一覧に、依頼ID・種目・送信日付きで出る。
 	items, raw := coachFeedbacks(t, h, tc)
-	if len(items) != 1 || items[0]["body"] != text {
+	if len(items) != 1 || items[0]["body"] != text || items[0]["anonymous"] != false ||
+		items[0]["request_id"] != id || items[0]["event"] != "100m" || items[0]["created_at"] == nil || items[0]["created_at"] == "" {
 		t.Fatalf("coach list %s", raw)
 	}
-	for _, it := range items {
-		keys := make([]string, 0, len(it))
-		for k := range it {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		if strings.Join(keys, ",") != "body,id" {
-			t.Fatalf("coach item keys %v (%s)", keys, raw)
-		}
+	keys := make([]string, 0, len(items[0]))
+	for k := range items[0] {
+		keys = append(keys, k)
 	}
-	for _, leak := range []string{id, requesterID.String(), coachID.String(), "request_id", "requester", "coach_id", "created_at", "visible_at", "notified_at", "event", "video", "nickname", "date", time.Now().Format("2006-01-02")} {
+	sort.Strings(keys)
+	if strings.Join(keys, ",") != "anonymous,body,created_at,event,id,request_id" {
+		t.Fatalf("coach item keys %v (%s)", keys, raw)
+	}
+	for _, leak := range []string{requesterID.String(), coachID.String(), "requester", "coach_id", "visible_at", "notified_at", "video", "nickname"} {
 		if strings.Contains(raw, leak) {
 			t.Fatalf("coach list leaks %q: %s", leak, raw)
 		}
@@ -245,13 +215,97 @@ func TestReviewFeedback(t *testing.T) {
 		t.Fatalf("coach request detail leaks feedback %s", body)
 	}
 
+	// #1883 以前の匿名分は、表示開始を過ぎるまで一覧に出ず、tick でも通知しない。
+	legacyID := acceptedReview(t, h, tadmin, tc, tu)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+legacyID+"/response", tc, responseBody()); rec.Code != http.StatusOK {
+		t.Fatalf("legacy response %d %s", rec.Code, rec.Body.String())
+	}
+	const legacyText = "以前の匿名の感想です"
+	execSQLArgs(t, `INSERT INTO review_feedbacks (id, request_id, coach_id, body, created_at, visible_at, anonymous, notified_at)
+		VALUES ($1, $2, $3, $4, now() - interval '6 days 23 hours', now() + interval '1 hour', true, NULL)`,
+		uuid.New(), legacyID, coachID, legacyText)
+	if items, raw := coachFeedbacks(t, h, tc); len(items) != 1 || strings.Contains(raw, legacyText) {
+		t.Fatalf("anonymous visible before visible_at: %s", raw)
+	}
+	if rec := tick(t, h, "tick-secret"); !strings.Contains(rec.Body.String(), `"feedback_notified":0`) {
+		t.Fatalf("tick before anonymous visible %s", rec.Body.String())
+	}
+	if n := feedbackNoticeCount(t, coachID); n != 1 {
+		t.Fatalf("anonymous notified before visible: %d", n)
+	}
+
+	// 表示開始を過ぎると、tick で1回だけ固定文で通知し、notified_at が立つ。
+	execSQLArgs(t, `UPDATE review_feedbacks SET created_at = now() - interval '7 days 1 minute', visible_at = now() - interval '1 minute' WHERE request_id = $1`, legacyID)
+	if rec := tick(t, h, "tick-secret"); !strings.Contains(rec.Body.String(), `"feedback_notified":1`) {
+		t.Fatalf("tick anonymous visible %s", rec.Body.String())
+	}
+	if n := scalar(t, `SELECT count(*) FROM review_feedbacks WHERE request_id = $1 AND notified_at IS NOT NULL`, legacyID); n != 1 {
+		t.Fatalf("anonymous notified_at not set")
+	}
+	if n := feedbackNoticeCount(t, coachID); n != 2 {
+		t.Fatalf("notice count %d", n)
+	}
+	if rec := tick(t, h, "tick-secret"); !strings.Contains(rec.Body.String(), `"feedback_notified":0`) {
+		t.Fatalf("tick again %s", rec.Body.String())
+	}
+	if n := feedbackNoticeCount(t, coachID); n != 2 {
+		t.Fatalf("notice count after second tick %d", n)
+	}
+	if n := feedbackNoticeCount(t, otherCoachID); n != 0 {
+		t.Fatalf("other coach notified %d", n)
+	}
+	// 匿名分の通知は本文・依頼・選手に触れない固定文で、即時分の文面とは別に1件だけある。
+	if n := scalar(t, `SELECT count(*) FROM notifications WHERE recipient_id = $1 AND title = '選手からの感想が届きました' AND body = '新しい感想が届いています。' AND url = '/coach/feedback'`, coachID); n != 1 {
+		t.Fatalf("anonymous notice mismatch %d", n)
+	}
+	if body := doJSON(t, h, http.MethodGet, "/v1/me/notifications", tc, nil).Body.String(); strings.Contains(body, text) || strings.Contains(body, legacyText) || strings.Contains(body, requesterID.String()) {
+		// 返却の通知など、ほかの知らせに依頼IDが入るのは既存の仕様なので、ここでは本文と選手IDだけを見る。
+		t.Fatalf("notice leaks %s", body)
+	}
+
+	// 匿名分は表示開始後も本文と anonymous だけ（依頼ID・種目・送信日は出さない）。
+	items, raw = coachFeedbacks(t, h, tc)
+	if len(items) != 2 {
+		t.Fatalf("coach list with anonymous %s", raw)
+	}
+	var anonymousItem map[string]any
+	for _, it := range items {
+		if it["body"] == legacyText {
+			anonymousItem = it
+		}
+	}
+	if anonymousItem == nil || anonymousItem["anonymous"] != true {
+		t.Fatalf("anonymous item missing %s", raw)
+	}
+	keys = keys[:0]
+	for k := range anonymousItem {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if strings.Join(keys, ",") != "anonymous,body,id" {
+		t.Fatalf("anonymous item keys %v (%s)", keys, raw)
+	}
+	anonymousRaw, err := json.Marshal(anonymousItem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{legacyID, requesterID.String(), coachID.String(), "request_id", "requester", "coach_id", "created_at", "visible_at", "notified_at", "event", "video", "nickname", "date"} {
+		if strings.Contains(string(anonymousRaw), leak) {
+			t.Fatalf("anonymous item leaks %q: %s", leak, anonymousRaw)
+		}
+	}
+	// 他のコーチには匿名分も含まれない。
+	if items, raw := coachFeedbacks(t, h, tother); len(items) != 0 {
+		t.Fatalf("other coach sees %s", raw)
+	}
+
 	// A2・A5: clarifying でも送れる。500文字ちょうどは成功する。
 	execSQLArgs(t, `DELETE FROM review_feedbacks WHERE request_id = $1`, id)
 	execSQLArgs(t, `UPDATE review_requests SET status = 'clarifying' WHERE id = $1`, id)
 	if rec := doJSON(t, h, http.MethodPost, url, tu, map[string]any{"body": strings.Repeat("あ", 500)}); rec.Code != http.StatusCreated {
 		t.Fatalf("clarifying 500 %d %s", rec.Code, rec.Body.String())
 	}
-	if n := feedbackCount(t, id); n != 1 {
+	if n := scalar(t, `SELECT count(*) FROM review_feedbacks WHERE request_id = $1 AND anonymous = false AND visible_at <= now() AND notified_at IS NOT NULL`, id); n != 1 {
 		t.Fatalf("clarifying saved %d", n)
 	}
 	// A2: returned／clarifying 以外の状態では 409 で保存されない。

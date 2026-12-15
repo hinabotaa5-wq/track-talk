@@ -944,7 +944,6 @@ export type ReviewRequest = {
   feedback_submitted?: boolean;
   // 選手本人の詳細にだけ付く。返却後の無料の確認質問（本体 #1181）のフォームを出してよいか
   // （返却済み・返却から7日以内・未使用・返答が隠されていない・メッセージ機能が開いている）。
-  clarify_available?: boolean;
   // 送った直後と、支払い画面を開き直したときだけ付く。
   checkout_url?: string;
 };
@@ -988,10 +987,15 @@ export type CoachProbationResponse = {
   offer_items?: ReviewResponseItem[];
 };
 
-// コーチに見せる、選手からの匿名の感想（本体 #911）。どの依頼・選手・日付かは含まない。
+// コーチに見せる選手からの感想（本体 #911、#1883 で即時・非匿名化）。
+// 匿名分（#1883 以前に送られたもの）は本文だけ。非匿名分は依頼ID・種目・送信日が付く。
 export type CoachFeedback = {
   id: string;
   body: string;
+  anonymous: boolean;
+  request_id?: string;
+  event?: string;
+  created_at?: string;
 };
 
 // コーチに見せる依頼。動画は引き受けたあとにだけ付く。
