@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 import { Copy, Gift, GraduationCap, Keyboard, Ticket } from "lucide-react";
 import { L } from "@/lib/i18n";
@@ -75,11 +74,6 @@ export function ReferralGuideView() {
         </ul>
       </section>
 
-      <div className="flex flex-col gap-3">
-        <Link href="/coaching" className="app-card rounded-xl px-4 py-3 text-center font-bold">
-          {L("コーチ一覧へ")}
-        </Link>
-      </div>
     </div>
   );
 }

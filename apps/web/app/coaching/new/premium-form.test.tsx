@@ -139,7 +139,9 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
   await addGroup("レース全体");
   await addGroup("練習");
   await addGroup("練習");
-  expect(groups().map((g) => (g.querySelector('input[name="title"]') as HTMLInputElement).value)).toEqual(["レース全体", "練習", "練習2"]);
+  expect(groups().map((g) => g.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("レース全体"), expect.stringContaining("練習")]));
+  expect(container.textContent).not.toContain("練習2");
+  expect(container.querySelector('input[name="title"]')).toBeNull();
   for (const g of groups()) expect(g.querySelector('textarea[name="focus_note"]')).not.toBeNull();
   await addVideo(groups()[0], "race.mp4");
   await addVideo(groups()[1], "drill.mp4");
@@ -176,7 +178,7 @@ it("#1269: 記入欄は必須（必須の表示は出さない）。未記入・
   await submitForm();
   expect(confirmShown()).toBe(false);
   const alerts = groups().map((g) => g.querySelector('textarea[name="focus_note"]')!.closest("label")!.querySelector('[role="alert"]')?.textContent);
-  expect(alerts).toEqual(["記入してください", "記入してください"]);
+  expect(alerts).toEqual(["このグループの説明を入力してください", "このグループの説明を入力してください"]);
   expect(groups()[0].querySelector('textarea[name="focus_note"]')!.getAttribute("aria-invalid")).toBe("true");
   // 書いた欄から指摘が消え、全グループ記入すると確認へ進める。
   await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "スタートを見てほしい");
@@ -226,14 +228,13 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   expect(upload).toHaveBeenCalledTimes(3);
   await type(groups()[0].querySelector('input[name="race_time"]') as HTMLInputElement, "11秒02");
   await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "後半の失速を減らしたい");
-  await type(groups()[1].querySelector('input[name="title"]') as HTMLInputElement, "ミニハードル");
   await type(groups()[1].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "接地を体の真下に");
   await act(async () => button("申込み内容を確認する").click());
-  expect(container.textContent).toContain("動画が入っていないグループがあります");
+  expect(container.textContent).toContain("このグループに動画を追加してください");
   await act(async () => (groups()[2].querySelector("button") as HTMLButtonElement).click());
   await act(async () => button("申込み内容を確認する").click());
   expect(container.textContent).toContain("グループごとの動画");
-  expect(container.textContent).toContain("レース全体 1本、ミニハードル 2本");
+  expect(container.textContent).toContain("レース全体 1本、練習 2本");
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(created).toHaveLength(1);
@@ -243,7 +244,7 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   expect(created[0].videos).toBeUndefined();
   expect(created[0].groups).toEqual([
     { kind: "race", title: "レース全体", focus_note: "後半の失速を減らしたい", videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン", race_time: "11秒02", wind_speed: null }] },
-    { kind: "practice", title: "ミニハードル", focus_note: "接地を体の真下に", videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }, { video_public_id: "coaching/v3", subject_description: "3レーン" }] },
+    { kind: "practice", title: "練習", focus_note: "接地を体の真下に", videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }, { video_public_id: "coaching/v3", subject_description: "3レーン" }] },
   ]);
 });
 
@@ -379,17 +380,16 @@ it("PT2: 100MB超・61秒超の動画は署名取得もアップロードも始�
   expect(upload).not.toHaveBeenCalled();
 });
 
-it("PT11: テーマ名が重複していると確認へ進めない", async () => {
+it("PT11: 同じテーマのグループが複数あっても確認へ進める", async () => {
   await render();
   await addGroup("レース全体");
   await addGroup("レース全体");
   await addVideo(groups()[0], "race1.mp4");
   await addVideo(groups()[1], "race2.mp4");
-  await type(groups()[1].querySelector('input[name="title"]') as HTMLInputElement, "レース全体");
+  await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "全体");
+  await type(groups()[1].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "全体2");
   await act(async () => button("申込み内容を確認する").click());
-  expect(container.textContent).toContain("同じテーマ名のグループがあります");
-  expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
-  expect(requestCalls()).toBe(0);
+  expect(container.textContent).not.toContain("同じテーマ名のグループがあります");
 });
 
 it("PT4: アップロード・変換待ちの途中で確定すると完了を待ち、二重にアップロードしない", async () => {

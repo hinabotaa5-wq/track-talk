@@ -254,3 +254,16 @@ func TestReviewQueueOrder(t *testing.T) {
 		}
 	}
 }
+
+// 「だけが」の「けが」を健康情報と誤検知しない（本体 #1876）。本物の「けが」は引き続き検知する。
+func TestHealthMaskingDakeGaFalsePositive(t *testing.T) {
+	if got := ScanHealthText("私だけが映っています"); got.Level != FilterClear || got.MaskedText != "私だけが映っています" {
+		t.Fatalf("だけが false positive: %+v", got)
+	}
+	if got := ScanHealthText("けがをしました"); got.Level != FilterYellow || !strings.Contains(got.MaskedText, MaskPlaceholder) {
+		t.Fatalf("real けが not detected: %+v", got)
+	}
+	if got := ScanHealthText("足首のけがが痛い"); got.Level != FilterYellow || got.YellowHits != 2 {
+		t.Fatalf("けが+痛い = %+v", got)
+	}
+}

@@ -83,12 +83,46 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   if (await name.count()) await name.fill("TrackTalk E2E");
   const countrySelect = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
   if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
+  // Link（Stripe の情報保存）は最初からチェックが入っていて、電話番号を求められる。外して使わない。
+  // 住所欄を開くための「支払う」より前に外す。run 49556545552 ではチェックが残ったまま
+  // 「支払う」を押しても住所欄が開かなかったため、電話番号の未入力が先に止めた可能性を潰す。
+  const save = form.getByRole("checkbox", { name: "次回以降のチェックアウトを迅速にするために情報を保存" });
+  if (await save.isChecked().catch(() => false)) await save.uncheck();
+  const payButton = form.getByRole("button", { name: "支払う", exact: true });
   if (address) {
     // 住所は最初、候補を出す1つの欄（combobox「住所」）だけが出ていて、1行目・市区町村・州・郵便番号の欄は隠れている。
     // 一度「支払う」を押すと、未入力の欄が全部開く（run 49243188391・49243748221 で確認）。開いてから入れる。
-    await form.getByRole("button", { name: "支払う", exact: true }).click();
+    // 開かないときは、単一の住所欄に触れて手入力の導線（あれば）を押すか、住所を入れて候補を選ぶ。
     const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" });
-    await expect(line1).toBeVisible({ timeout: 30_000 });
+    await payButton.click();
+    const expanded = await expect(line1).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
+    if (!expanded) {
+      const single = form.getByRole("combobox", { name: "住所", exact: true });
+      if (await single.count()) {
+        await single.click({ timeout: 5_000 }).catch(() => undefined);
+        const manual = form.getByRole("button", { name: /手入力|手動|manual/i })
+          .or(form.getByRole("link", { name: /手入力|手動|manual/i })).first();
+        const manualShown = await manual.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+        if (manualShown) {
+          await manual.click({ timeout: 5_000 }).catch(() => undefined);
+        } else {
+          await single.fill(`${address.line1}, ${address.city}, ${address.state} ${postal}`, { timeout: 5_000 }).catch(() => undefined);
+          const manualShownAfterFill = await manual.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+          if (manualShownAfterFill) {
+            await manual.click({ timeout: 5_000 }).catch(() => undefined);
+          } else {
+            const suggestion = form.getByRole("option").first();
+            const suggestionShown = await suggestion.waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
+            if (suggestionShown) await suggestion.click({ timeout: 5_000 }).catch(() => undefined);
+          }
+        }
+        await single.press("Escape", { timeout: 3_000 }).catch(() => undefined);
+      }
+      if (!(await line1.isVisible().catch(() => false))) {
+        await payButton.click().catch(() => undefined);
+        await expect(line1).toBeVisible({ timeout: 15_000 });
+      }
+    }
     await line1.fill(address.line1);
     await line1.press("Escape");
     await form.getByRole("textbox", { name: "市区町村" }).fill(address.city);
@@ -96,10 +130,7 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   }
   const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ });
   if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
-  // Link（Stripe の情報保存）は最初からチェックが入っていて、電話番号を求められる。外して使わない。
-  const save = form.getByRole("checkbox", { name: "次回以降のチェックアウトを迅速にするために情報を保存" });
-  if (await save.isChecked().catch(() => false)) await save.uncheck();
-  await form.getByRole("button", { name: "支払う", exact: true }).click();
+  await payButton.click();
   if (threeDSecure) await completeTestThreeDSecure(page);
 }
 

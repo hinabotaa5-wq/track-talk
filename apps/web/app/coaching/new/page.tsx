@@ -107,25 +107,38 @@ export default function NewReviewRequestPage() {
   return plan === "premium" ? <PremiumRequestForm /> : <StandardRequestPage />;
 }
 
+// 入力の下書き（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう sessionStorage に保持する。
+function readCoachingDraft(): Record<string, unknown> {
+  try {
+    if (sessionStorage.getItem("coaching-new-draft-restore") !== "1") return {};
+    sessionStorage.removeItem("coaching-new-draft-restore");
+    const raw = sessionStorage.getItem("coaching-new-draft");
+    return raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+  } catch { return {}; }
+}
+
 function StandardRequestPage() {
   const { session, token, loading, profile } = useAuth();
   const router = useRouter();
   const [me, setMe] = useState<CoachingMe | null>(null);
   const [loadError, setLoadError] = useState("");
   const tier = "coach";
-  const [event, setEvent] = useState<CoachEvent>(reviewEvents[0]);
-  const [question, setQuestion] = useState("");
-  const [athleteInfo, setAthleteInfo] = useState<ReviewAthleteInfo>({});
+  const [draft] = useState(readCoachingDraft);
+  const [event, setEvent] = useState<CoachEvent>(typeof draft.event === "string" && (reviewEvents as readonly string[]).includes(draft.event) ? draft.event as CoachEvent : reviewEvents[0]);
+  const [question, setQuestion] = useState(typeof draft.question === "string" ? draft.question : "");
+  const [athleteInfo, setAthleteInfo] = useState<ReviewAthleteInfo>(draft.athleteInfo && typeof draft.athleteInfo === "object" ? draft.athleteInfo as ReviewAthleteInfo : {});
   const [athleteInfoContact, setAthleteInfoContact] = useState<ReviewAthleteInfoKey | null>(null);
   // 動画の中でどの選手か（必須・本体 #1175）。誤りは欄の下に出す。
-  const [subjectDescription, setSubjectDescription] = useState("");
+  const [subjectDescription, setSubjectDescription] = useState(typeof draft.subjectDescription === "string" ? draft.subjectDescription : "");
   const [subjectError, setSubjectError] = useState<SubjectDescriptionError>(null);
-  const [referralCode, setReferralCode] = useState("");
+  const [referralCode, setReferralCode] = useState(typeof draft.referralCode === "string" ? draft.referralCode : "");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [contactBlocked, setContactBlocked] = useState(false);
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  // 100MB超過は動画選択欄の下に出す（本体 #1876）。共通エラー表示には出さない。
+  const [videoError, setVideoError] = useState("");
   // 18歳未満の購入のたびの宣言。毎回チェックなしから始める。
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -149,7 +162,7 @@ function StandardRequestPage() {
   const [ticketKind, setTicketKind] = useState<TicketKind | null>(null);
   const { pending, acquire, release } = useActionLock();
   const [coaches, setCoaches] = useState<ReviewCoachOption[]>([]);
-  const [coachID, setCoachID] = useState("");
+  const [coachID, setCoachID] = useState(typeof draft.coachID === "string" ? draft.coachID : "");
   const [coachesLoading, setCoachesLoading] = useState(true);
   const [coachesError, setCoachesError] = useState("");
   // コーチ詳細からの指定（?coach=）。受付中なら初期選択し、受付中でなければ明示を出す（指定は捨てない）。
@@ -203,6 +216,13 @@ function StandardRequestPage() {
   // 選んだ動画のアップロード結果。File と紐付けて持ち、選び直し・離脱時は古い通信を止める。
   const preparedVideoUpload = useRef<PreparedVideoUpload | null>(null);
   const fileSelection = useRef(0);
+  // 入力の下書き保持（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう
+  // sessionStorage に保存して復元する。動画ファイル自体は保持できないため対象外。
+  useEffect(() => {
+    try {
+      sessionStorage.setItem("coaching-new-draft", JSON.stringify({ event, question, subjectDescription, athleteInfo, referralCode, coachID }));
+    } catch { /* 保存できなくても申込みは妨げない */ }
+  }, [event, question, subjectDescription, athleteInfo, referralCode, coachID]);
 
   useEffect(() => () => {
     fileSelection.current += 1;
@@ -359,6 +379,7 @@ function StandardRequestPage() {
     current?.controller.abort();
     preparedVideoUpload.current = null;
     setError("");
+    setVideoError("");
     setFile(null);
     setUpload(null);
     if (!picked) return;
@@ -368,7 +389,7 @@ function StandardRequestPage() {
       return;
     }
     if (picked.size > maxBytes) {
-      setError(L("100MB以内の動画にしてください"));
+      setError(""); setVideoError(L("100MB以内の動画にしてください"));
       return;
     }
     if (tooLong(await videoDuration(picked))) {
@@ -427,7 +448,7 @@ function StandardRequestPage() {
       return false;
     }
     if (file.size > maxBytes) {
-      setError(L("100MB以内の動画にしてください"));
+      setError(""); setVideoError(L("100MB以内の動画にしてください"));
       return false;
     }
     if (method === "tickets" && (ticketSummary?.balance.available ?? 0) < 1) {
@@ -505,6 +526,7 @@ function StandardRequestPage() {
         window.location.assign(created.checkout_url);
         return;
       }
+      try { sessionStorage.removeItem("coaching-new-draft"); } catch { /* 消せなくても遷移する */ }
       router.push(`/coaching/requests/${created.id}`);
     } catch (err) {
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
@@ -605,6 +627,7 @@ function StandardRequestPage() {
               disabled={pending}
             />
           </label>
+          {videoError ? <p role="alert" className="text-sm text-red-400">{videoError}</p> : null}
           {upload ? (
             <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} uploadingWording="loading" />
           ) : null}
@@ -632,35 +655,6 @@ function StandardRequestPage() {
             {subjectError ? (
               <span id="review-subject-description-error" role="alert" className="block text-sm text-red-400">{subjectDescriptionErrorText(subjectError)}</span>
             ) : null}
-          </div>
-
-          {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
-          {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
-          {!coachID ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
-          <div className="space-y-2 text-sm">
-            <label htmlFor="review-question" className="block font-semibold">{L("相談内容")}</label>
-            <HealthInfoNotice />
-            {!contactBlocked && guard.warning}
-            <Textarea
-              id="review-question"
-              name="question"
-              value={question}
-              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); }}
-              aria-invalid={contactBlocked || undefined}
-              aria-describedby={contactBlocked ? "review-question-contact-error" : undefined}
-              rows={4}
-              maxLength={1000}
-              required
-              disabled={pending}
-            />
-            {contactBlocked ? (
-              <span id="review-question-contact-error" role="alert" className="block text-sm text-red-400">
-                {L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}
-              </span>
-            ) : null}
-            <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
-            {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
-            <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>
 
           {/* 選手情報（任意・本体 #1013 補足）。コーチが回答の型に沿って答えやすくするため。 */}
@@ -697,6 +691,35 @@ function StandardRequestPage() {
               </label>
             ))}
           </fieldset>
+
+          {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
+          {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
+          {!coachID ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
+          <div className="space-y-2 text-sm">
+            <label htmlFor="review-question" className="block font-semibold">{L("相談内容")}</label>
+            <HealthInfoNotice />
+            {!contactBlocked && guard.warning}
+            <Textarea
+              id="review-question"
+              name="question"
+              value={question}
+              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); }}
+              aria-invalid={contactBlocked || undefined}
+              aria-describedby={contactBlocked ? "review-question-contact-error" : undefined}
+              rows={4}
+              maxLength={1000}
+              required
+              disabled={pending}
+            />
+            {contactBlocked ? (
+              <span id="review-question-contact-error" role="alert" className="block text-sm text-red-400">
+                {L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}
+              </span>
+            ) : null}
+            <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
+            {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
+            <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
+          </div>
 
           <FormError message={error} />
           {usPricePreview ? (
@@ -743,7 +766,7 @@ function StandardRequestPage() {
                 <div className="space-y-2 text-sm">
                   {kindCounts ? (
                     <div className="flex flex-wrap gap-2" role="group" aria-label={L("使うチケット")}>
-                      {(["normal", "reward"] as const).map((kind) => {
+                      {(["normal", "reward"] as const).filter((kind) => kind !== "normal" || kindCounts.normal >= 1).map((kind) => {
                         const left = kindCounts[kind];
                         const rewardExpiry = ticketSummary.balance_by_kind?.reward.next_expires_at;
                         const label = kind === "normal"
@@ -762,7 +785,7 @@ function StandardRequestPage() {
                   ) : null}
                   <TicketBalance summary={ticketSummary} />
                   <p className="text-xs text-slate-300">{L("スタンダード1件はチケット1枚です。")}</p>
-                  <Link href="/me/coaching/tickets" className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-blue-400/50 hover:bg-white/15 active:scale-[0.98]">
+                  <Link href="/me/coaching/tickets" onClick={() => { try { sessionStorage.setItem("coaching-new-draft-restore", "1"); } catch { /* 保持できなくても遷移する */ } }} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-blue-400/50 hover:bg-white/15 active:scale-[0.98]">
                     {L("チケット・クーポン")}<ArrowRight className="size-4 text-blue-300" aria-hidden />
                   </Link>
                 </div>
@@ -773,7 +796,7 @@ function StandardRequestPage() {
           )}
           {estimate ? (
             <p className="text-sm text-slate-100">
-              {L("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に回答が来ます（再提出時は再提出から48時間以内）。")}
+              {L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。")}
             </p>
           ) : null}
           <p className="text-xs text-slate-300">{noAutoRenewalNotice()}</p>

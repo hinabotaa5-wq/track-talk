@@ -1,6 +1,7 @@
 "use client";
 
 import { VideoRetentionPanel } from "@/components/video-retention";
+import { useConfirm } from "@/components/confirm-dialog";
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
 import { WorkOrderView } from "@/components/work-order-terms";
@@ -112,6 +113,7 @@ function fieldErrors(err: unknown, locale: Locale): Record<string, string> {
 }
 
 function ResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
+  const confirmDialog = useConfirm();
   const [good, setGood] = useState("");
   const guard = useSolicitationGuard(coachResponseGuard);
   const [fix1, setFix1] = useState("");
@@ -148,6 +150,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       return;
     }
     if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies, ...(file ? [demoNote] : [])].join("\n"))) return;
+    if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
     if (!acquire()) return;
     setErrors({});
     try {
@@ -194,10 +197,10 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       </p>
       {guard.warning}
       {/* 回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto 列を流用）。長く書かせず、型で濃くする。 */}
-      <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} placeholder={L("残すべき所を1つ")} />
-      <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} placeholder={L("一番の課題を1つ。なぜ遅くなるかまで書く")} />
-      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} placeholder={L("例：接地の沈みを直す壁押しドリル。壁に両手をつき、片脚ずつ母指球で強く押す。10秒×3本、週3回")} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
-      <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} placeholder={L("自分なら明日から何をするか、具体的に書く")} />
+      <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} />
+      <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} />
+      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
+      <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} />
       {/* 追加項目（本体 #1086）。タイトルはコーチの自由入力なので原文のまま出す。 */}
       {offerItems.map((title, i) => (
         <Field
@@ -233,6 +236,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
 // プレミアムの返却（本体 #1053 補足）：動画があるグループごとの自由記入（各2000字、項目分けなし）＋最後のまとめ（2000字）＋任意の見本動画。
 // 根拠はグループ名（テーマ名）で引用する（依頼内容のグループ表示がそのまま引用になる）。
 function PremiumResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
+  const confirmDialog = useConfirm();
   const groups = request.premium_groups ?? [];
   const guard = useSolicitationGuard(coachResponseGuard);
   const [summary, setSummary] = useState("");
@@ -265,6 +269,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       return;
     }
     if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary, ...(file ? [demoNote] : [])].join("\n"))) return;
+    if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
     if (!acquire()) return;
     setErrors({});
     try {
@@ -314,7 +319,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       })}
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <Textarea rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={L("全体を通しての結論と、次に取り組むこと")} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <Textarea rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
         <span className={`block text-right text-xs ${summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}`}>{summary.length}/{maxPremiumSummaryChars}</span>
         {errors.summary ? <span className="block text-sm text-red-400">{errors.summary}</span> : null}
       </label>
@@ -347,15 +352,15 @@ function ChildSafetyContact({ requestID }: { requestID: string }) {
   const body = L("依頼ID: {id}\n日時:\n見聞きした内容（本人の言葉のまま）:\n通報した当局と日時:\n\nファイルを添付しないでください。", { id: requestID });
   const href = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   return (
-    <section aria-label={L("児童安全に関する運営への連絡")} className="space-y-2 rounded-2xl border border-amber-300/40 bg-amber-300/10 p-4">
-      <h2 className="text-sm font-semibold">{L("児童安全に関する運営への連絡")}</h2>
+    <details aria-label={L("児童安全に関する運営への連絡")} className="space-y-2 rounded-2xl border border-white/20 bg-white/5 p-4">
+      <summary className="cursor-pointer text-sm font-semibold">{L("児童安全に関する運営への連絡")}</summary>
       <p className="text-xs leading-6 text-slate-200">
         {L("未成年への虐待・ネグレクト・性的被害の疑いを知った場合は、当局へ直接通報し、運営へは並行して知らせてください（運営の返信を待たないでください）。未成年が関わる性的内容は、閲覧を止め、ダウンロード・スクリーンショット・保存・転送をしないでください。")}
       </p>
-      <a href={href} className="inline-block rounded-full border border-amber-200/60 px-4 py-2 text-sm font-semibold text-amber-100 underline">
+      <a href={href} className="inline-block rounded-full border border-white/25 px-4 py-2 text-sm font-semibold text-slate-100 underline">
         {L("依頼IDを入れて運営へメールする")}
       </a>
-    </section>
+    </details>
   );
 }
 
@@ -498,7 +503,6 @@ export default function CoachReviewRequestPage() {
         </>)}
       </section>
 
-      <ChildSafetyContact requestID={request.id} />
 
       {sent === "info" && request.info_request ? <SentBanner text={t(locale, "coach.detail.infoSent")} /> : null}
 
@@ -544,6 +548,7 @@ export default function CoachReviewRequestPage() {
       {response && id ? <CoachingConsultations rootID={id} kind="review" token={token} /> : null}
 
       {request.work_order ? <WorkOrderView order={request.work_order} /> : null}
+      <ChildSafetyContact requestID={request.id} />
     </div>
   );
 }
