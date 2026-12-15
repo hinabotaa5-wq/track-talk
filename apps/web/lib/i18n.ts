@@ -306,7 +306,7 @@ const en: Record<I18nKey, string> = {
   "coach.detail.loadError": "Couldn't load. Please try again.",
   "coach.detail.due": "Due: {date}",
   "coach.detail.responseTitle": "Write a response",
-  "coach.detail.contactNote": "You can't write contact details themselves (URLs, email addresses, phone numbers, or social media IDs). You may mention your own lessons and your public social media or website — the links registered in your profile are shown with your reply.",
+  "coach.detail.contactNote": "You can't write contact details themselves (URLs, email addresses, phone numbers, or social media IDs). You may mention your own lessons and your public website.",
   "coach.detail.good": "Strong point",
   "coach.detail.drill": "Recommended drill",
   "coach.detail.demoVideo": "Demo video (optional, up to {seconds}s)",
