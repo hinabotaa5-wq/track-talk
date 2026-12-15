@@ -73,7 +73,7 @@ function ConsentForm() {
     setError("");
     try {
       await apiFetch<void>("/v1/me/consents/documents/refuse", { method: "POST", token });
-      router.replace("/me/video-retention");
+      router.replace("/me/delete");
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : L("選択を記録できませんでした"));
     } finally {
@@ -109,8 +109,8 @@ function ConsentForm() {
       ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" className="w-full" disabled={!checked || !usConsentReady || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
-      <p className="text-sm text-slate-300">{L("同意しない場合、本サービスを利用できません。退会の手続き、お問い合わせ、保管している動画の確認・ダウンロード・削除は、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
-      <p className="text-sm text-slate-300">{L("動画の期限の確認、ダウンロード、削除は、動画の保持管理から利用できます。")}{" "}<Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
+      <p className="text-sm text-slate-300">{L("同意しない場合、本サービスを利用できません。退会の手続きとお問い合わせは、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
+      <p className="text-sm text-slate-300"><Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
       {textDeadline ? <p className="text-sm text-slate-300">{L("契約・相談の文章の再同意期限は {date}（日本時間）です。", { date: formatDateTime(textDeadline) })}</p> : null}
       {profile?.overseas_consent && !profile.documents_consent ? (
         <div className="space-y-2 text-sm text-slate-300">
@@ -119,7 +119,7 @@ function ConsentForm() {
           <Link href="/me/coaching/personal" className="block text-blue-300 underline">{L("契約の履歴を見る")}</Link>
         </div>
       ) : null}
-      <Button type="button" className="w-full" variant="secondary" disabled={pending || !session} onClick={() => void onRefuse()}>{L("同意せず動画の保持管理へ")}</Button>
+      <Button type="button" className="w-full" variant="secondary" disabled={pending || !session} onClick={() => void onRefuse()}>{L("同意せず退会の手続きへ")}</Button>
       {/* 同意せずにこの端末から離れられるようにする（全体監査 #1418）。 */}
       <GateSignOutButton />
     </div>

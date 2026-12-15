@@ -158,7 +158,7 @@ WHERE c.status<>'draft' ORDER BY c.created_at DESC LIMIT 200;
 
 -- name: ListConsultationsToPurge :many
 SELECT c.* FROM coaching_consultations c CROSS JOIN coaching_text_retention_transition t
-WHERE c.purged_at IS NULL AND c.text_retention_policy='legacy1y' AND
+WHERE c.purged_at IS NULL AND (c.text_retention_policy='legacy1y' OR (c.status IN ('draft','cancelled') AND c.payment_state='unpaid')) AND
 (c.videos_purged_at IS NOT NULL OR c.status IN ('draft','cancelled') AND c.payment_state = 'unpaid'
      OR (c.video_public_id IS NULL AND c.answer_video_public_id IS NULL))
 AND NOT EXISTS (SELECT 1 FROM video_retention_roots v WHERE v.root_type = 'consultation' AND v.id = c.id

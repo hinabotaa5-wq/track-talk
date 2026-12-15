@@ -5,8 +5,8 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-15c",
-  privacy: "us-privacy-2026-12-15b",
+  terms: "us-terms-2026-12-15d",
+  privacy: "us-privacy-2026-12-15c",
   consumerHealthData: "chdpp-2026-12-13b",
   coachAddendum: "coach-addendum-2026-12-15",
 } as const;
@@ -68,7 +68,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "2. The service",
     body: [
-      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, and no paid follow-up question product. After an answer is returned you may send one free clarification question within seven days, and the coach replies once within seven days of your question; if no reply arrives within that period, the exchange ends.",
+      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, no paid follow-up question product, and no free clarification question for new questions. If a clarification question was already sent before this change, the coach replies once within seven days of that question; if no reply arrives within that period, the exchange ends.",
       "A form review (\"form diagnosis\") comments on running form and technique only. It is not a medical diagnosis, treatment, or rehabilitation instruction, and no result, record improvement, or medical effect is guaranteed.",
     ],
   },
@@ -127,11 +127,11 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "10. Video retention and downloads",
+    title: "10. Video retention",
     body: [
       retentionDisclosure.terms.en[0],
       retentionDisclosure.privacy.en[2],
-      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. Existing text subject to earlier terms follows the original retention schedule.",
+      "We keep review questions, answers and, for clarification questions already sent before the change, the clarification exchange so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means the answers will no longer be available. Existing text subject to earlier terms follows the original retention schedule.",
     ],
   },
   {
@@ -197,7 +197,7 @@ export const usPrivacySections: LegalSection[] = [
       retentionDisclosure.privacy.en[3],
       retentionDisclosure.privacy.en[4],
       retentionDisclosure.privacy.en[5],
-      "We keep the review question, answer and clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, you will lose any answers you have not downloaded. You can contact support to request access to or deletion of coaching text.",
+      "We keep the review question, answer and, for clarification questions already sent before the change, the clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, the answers will no longer be available. You can contact support to request access to or deletion of coaching text. Feedback you newly send is delivered to the coach without delay in a form that identifies the request; feedback submitted under the earlier anonymous, delayed terms remains anonymous.",
       "We keep order, payment, tax, consent, and necessary report records for the applicable retention periods.",
     ],
   },
@@ -234,7 +234,7 @@ export const consumerHealthDataSections: LegalSection[] = [
   {
     title: "2. Categories and sources",
     body: [
-      "The only consumer health data that can reach us is health information a user includes, despite the notice above, in consultation text, athlete information, a clarification reply, or a video. We do not collect it from any other source, do not buy it, and do not infer it. We do not extract biometric templates and do not use geofencing around health-care facilities.",
+      "The only consumer health data that can reach us is health information a user includes, despite the notice above, in consultation text, athlete information, a clarification reply to a question already sent before the change, or a video. We do not collect it from any other source, do not buy it, and do not infer it. We do not extract biometric templates and do not use geofencing around health-care facilities.",
     ],
   },
   {

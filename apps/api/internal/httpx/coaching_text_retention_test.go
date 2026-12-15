@@ -44,6 +44,9 @@ func TestCoachingTextReconsentRetainsOnlyBothParties(t *testing.T) {
 		consultationAction(t, h, coach, c.ID, "answer", map[string]any{"body": "保持対象の回答"})
 		execSQLArgs(t, `INSERT INTO coaching_messages(id,contract_id,sender_id,sender_role,body)
 			SELECT gen_random_uuid(),id,coach_id,'coach','保持対象の文章' FROM coaching_contracts WHERE id=$1`, contract)
+		// 新規契約・相談の既定は退会まで保持。旧条件（legacy1y）からの再同意を確かめるため明示する。
+		execSQLArgs(t, `UPDATE coaching_contracts SET text_retention_policy='legacy1y' WHERE id=$1`, contract)
+		execSQLArgs(t, `UPDATE coaching_consultations SET text_retention_policy='legacy1y' WHERE id=$1`, c.ID)
 		execSQLArgs(t, `UPDATE coaching_contracts SET starts_at=now()-interval '14 months',ends_at=now()-interval '13 months' WHERE id=$1`, contract)
 		execSQLArgs(t, `UPDATE coaching_consultations SET closed_at=now()-interval '13 months' WHERE id=$1`, c.ID)
 		return athlete, coach, contract, c.ID

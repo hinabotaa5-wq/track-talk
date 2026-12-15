@@ -548,8 +548,6 @@ func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr
 		MapDBError(w, err)
 		return
 	}
-	// 返却後の無料の確認質問（本体 #1181）のフォームを出してよいか。
-	out["clarify_available"] = s.reviewClarifyAvailable(rr, out)
 	// プレミアム（本体 #1053 補足）は、グループごとの動画と返却のグループごとの記入・まとめを足す。
 	if err := s.withPremium(r.Context(), s.q, out, rr, true); err != nil {
 		MapDBError(w, err)

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-15";
+export const coachTermsVersion = "2026-12-15b";
 
 export default function CoachTermsPage() {
   return (
@@ -32,7 +32,7 @@ export default function CoachTermsPage() {
       </Rule>
 
       <Rule title="1A. Coach video retention">
-        <p>If an athlete selects extended retention, the Coach can agree to let TrackTalk keep the Coach’s demonstration and response videos for up to 180 days after the exchange ends. The Coach can use the profile to give or withdraw consent. Withdrawal applies to future orders. The Coach can request deletion of the Coach’s own uploaded videos at any time, subject to report and dispute holds.</p>
+        <p>TrackTalk keeps the Coach’s demonstration and response videos for 30 days after the exchange ends and then deletes them. Retention cannot be extended. For orders where extended retention was already selected, and legacy orders with an existing selection deadline, coach material is kept until that existing deadline expires. Deletion may be paused while a report or dispute is handled or evidence must be preserved. The Coach may request deletion of the Coach’s own uploaded videos through the contact page.</p>
       </Rule>
 
       <Rule title="2. Fees">

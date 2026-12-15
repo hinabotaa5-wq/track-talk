@@ -46,6 +46,8 @@ func TestLegacyCoachingMessagesPurgedAfterOneYear(t *testing.T) {
 	_, tu3, recent := activeContract(t, h)
 	send(tu3, recent, map[string]any{"body": "まだ読める"})
 
+	// 新規契約の既定は退会まで保持。旧条件（legacy1y）の経過措置を確かめるため明示する。
+	execSQLArgs(t, `UPDATE coaching_contracts SET text_retention_policy = 'legacy1y' WHERE id = ANY($1::uuid[])`, []string{old, reported, recent})
 	execSQLArgs(t, `UPDATE coaching_contracts SET status = 'ended', starts_at = now() - interval '14 months', ends_at = now() - interval '13 months' WHERE id = ANY($1::uuid[])`, []string{old, reported})
 	execSQLArgs(t, `UPDATE coaching_contracts SET status = 'ended', starts_at = now() - interval '12 months', ends_at = now() - interval '11 months' WHERE id = $1`, recent)
 	// 移行時に終了から30日を過ぎた旧条件の文章は、削除期限までは保管する。

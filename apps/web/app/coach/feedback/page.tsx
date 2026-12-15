@@ -6,12 +6,16 @@ import { useLocale } from "@/components/locale-provider";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
 import { apiFetch } from "@/lib/api";
-import type { CoachFeedback } from "@/lib/types";
+import { coachEventLabels } from "@/lib/coach-recruit";
+import { formatDateTime } from "@/lib/format";
+import type { CoachEvent, CoachFeedback } from "@/lib/types";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-// 選手からの匿名の感想（本体 #911）。送信から7日たったものの本文だけを並べる。
-// どの添削・どの選手への感想かが分からないよう、日付・選手名・依頼へのリンクは出さない。
+// 選手からの感想（本体 #911、#1883 で即時・非匿名化）。
+// 非匿名分はどの依頼への感想かが分かるよう、種目・送信日・依頼へのリンクを出す。
+// 匿名分（#1883 以前に送られたもの）は約束どおり本文だけを出す。
 export default function CoachFeedbackPage() {
   const { session, token, loading } = useAuth();
   const locale = useLocale();
@@ -40,8 +44,16 @@ export default function CoachFeedbackPage() {
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("まだ感想はありません。")}</p> : null}
       <ul className="space-y-2">
         {rows?.map((f) => (
-          <li key={f.id} className="whitespace-pre-wrap break-words rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
-            {f.body}
+          <li key={f.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
+            {!f.anonymous && f.request_id ? (
+              <p className="text-xs text-slate-300">
+                <Link href={`/coach/requests/${f.request_id}`} className="text-blue-300 underline">
+                  {f.event ? (coachEventLabels[f.event as CoachEvent] ?? f.event) : L("添削への感想")}
+                </Link>
+                {f.created_at ? <span> · {formatDateTime(f.created_at)}</span> : null}
+              </p>
+            ) : null}
+            <p className="whitespace-pre-wrap break-words">{f.body}</p>
           </li>
         ))}
       </ul>

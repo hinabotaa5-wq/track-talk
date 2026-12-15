@@ -1,6 +1,5 @@
 "use client";
 
-import { VideoRetentionPanel } from "@/components/video-retention";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
@@ -403,7 +402,6 @@ export default function CoachReviewRequestPage() {
   const locale = useLocale();
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
-  const [retentionRefresh, setRetentionRefresh] = useState(0);
   const [request, setRequest] = useState<CoachReviewRequest | null>(null);
   const [error, setError] = useState("");
   const [startError, setStartError] = useState("");
@@ -430,7 +428,7 @@ export default function CoachReviewRequestPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, id, locale, retentionRefresh]);
+  }, [token, id, locale ]);
 
   async function start() {
     if (!acquireStart()) return;
@@ -463,16 +461,6 @@ export default function CoachReviewRequestPage() {
         ) : null}
       </div>
 
-      <VideoRetentionPanel kind="review" id={request.id} token={token}
-        revision={request.status}
-        onChange={(hiding) => {
-          if (hiding) {
-            setRequest((current) => current?.response ? { ...current, response: { ...current.response, demo_video_url: null } } : current);
-          } else {
-            setRetentionRefresh((value) => value + 1);
-          }
-        }}
-      />
       <section aria-label={L("依頼内容")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
         <h2 className="text-sm font-semibold text-slate-300">{L("依頼内容")}</h2>
         {/* プレミアム（本体 #1053 補足）は、動画をグループごとにまとめ、各グループの意識・目的と、レース全体のグループの動画のタイム・風速・コンディションを併記する。 */}

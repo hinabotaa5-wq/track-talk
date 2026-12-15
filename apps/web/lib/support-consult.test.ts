@@ -39,7 +39,7 @@ describe("1ヶ月プランの途中終了の表示", () => {
     expect(text).toContain("実際に始まった日から1ヶ月（両端を含む30日）");
     expect(text).not.toContain("中止");
     expect(text).toContain("契約が終わると送信とコーチ・保護者の通常閲覧が終了します");
-    expect(text).toContain("やりとりの閲覧と動画の保持管理を利用できます");
+    expect(text).toContain("やりとりを閲覧できます");
     expect(text).not.toContain("90日");
     expect(text).toContain("全額を返金します");
   });
