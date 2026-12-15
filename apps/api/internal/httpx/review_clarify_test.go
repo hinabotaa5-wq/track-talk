@@ -163,13 +163,13 @@ func TestCoachingTranslationExistingReviewClarify(t *testing.T) {
 	waitForCondition(t, "clarify translations done", func() bool {
 		return storedItem(t, trReview, id, "clarify_body").State == trDone && storedItem(t, trReview, id, "clarification").State == trDone
 	})
-	if got := storedItem(t, trReview, id, "clarify_body"); got.Translation != "EN<"+question+">" || got.SourceHash != sourceHash(question) || got.State != trDone {
+	if got := storedItem(t, trReview, id, "clarify_body"); got.Translation != fakeEnglishTranslation(question) || got.SourceHash != sourceHash(question) || got.State != trDone {
 		t.Fatalf("clarify item %+v", got)
 	}
 	if got := storedItem(t, trReview, id, "clarification"); got.Translation != fakeJapaneseTranslation(answer) || got.SourceHash != sourceHash(answer) || got.State != trDone {
 		t.Fatalf("clarification item %+v", got)
 	}
-	if raw := doJSON(t, h, http.MethodGet, "/v1/coach/requests/"+id, coach, nil).Body.String(); !strings.Contains(raw, `"clarify_body_en":`+jsonText("EN<"+question+">")) {
+	if raw := doJSON(t, h, http.MethodGet, "/v1/coach/requests/"+id, coach, nil).Body.String(); !strings.Contains(raw, `"clarify_body_en":`+jsonText(fakeEnglishTranslation(question))) {
 		t.Fatalf("coach view clarify_body_en %s", raw)
 	}
 	// 選手本人には自分の確認質問の英訳は出ず、コーチの補足の和訳だけが出る。
