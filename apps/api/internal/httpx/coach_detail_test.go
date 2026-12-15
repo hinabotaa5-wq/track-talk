@@ -14,10 +14,6 @@ func TestPublicCoachDetailMatchesList(t *testing.T) {
 	h := setup(t)
 	first, _ := consultCoach(t, h)
 	second, _, _ := planCoach(t, h, 3)
-	// 公開表示には有効価格が要る（本体 #1895）。
-	for _, id := range []uuid.UUID{first, second} {
-		execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, id)
-	}
 	list := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
 	var out struct {
 		Coaches []json.RawMessage `json:"coaches"`

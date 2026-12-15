@@ -38,7 +38,7 @@ func applyCoachWithHitokoto(t *testing.T, h http.Handler, applicant uuid.UUID, t
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
 	// 公開表示には有効価格が条件（#1895）。
-	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, applicant)
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, applicant)
 }
 
 func storedTranslation(t *testing.T, coach uuid.UUID) (hash, nameEn string, count int) {

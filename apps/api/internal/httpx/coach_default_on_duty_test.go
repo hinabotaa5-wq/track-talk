@@ -35,7 +35,7 @@ func requestCoachPrice(t *testing.T, h http.Handler, tc, plan string, yen int) {
 	}
 }
 
-// T10・T3：価格の無い招待で承認されたコーチは受付停止のまま始まり、公開 API でも受付停止として返る。
+// T10・T3：価格の無い招待で承認されたコーチは受付停止のまま始まり、有効価格が付くまで公開 API にも出ない（本体 #1895）。
 // 価格申請（招待の ¥8,000 相当）は審査待ちとして作られるだけで、承認されるまで受付は変わらない。
 func TestDefaultOnDutyInviteWithoutPriceStaysOff(t *testing.T) {
 	var deleted []string
@@ -55,11 +55,12 @@ func TestDefaultOnDutyInviteWithoutPriceStaysOff(t *testing.T) {
 	if coachStandardPriceRows(t, user) != 0 {
 		t.Fatal("invite must not create an effective price")
 	}
-	if one := publicCoach(t, h, user); one["on_duty"] != false {
-		t.Fatalf("public detail on_duty=%v", one["on_duty"])
+	// 有効価格が無いコーチは公開表示にも出ない（本体 #1895）。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaches/"+user.String(), "", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("public detail without price = %d %s, want 404", rec.Code, rec.Body.String())
 	}
-	if row, ok := publicCoachesByID(t, h)[user.String()]; ok && row["on_duty"] != false {
-		t.Fatalf("public list on_duty=%v", row["on_duty"])
+	if _, ok := publicCoachesByID(t, h)[user.String()]; ok {
+		t.Fatalf("public list must not contain a coach without an effective price")
 	}
 }
 
@@ -346,6 +347,8 @@ func TestWorldsWordingMigrationTranslationRegenerates(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+applicant.String()+"/approve", tadmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
+	// 公開表示には有効価格が条件（#1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, applicant)
 	before, nameEn, _ := storedTranslation(t, applicant)
 	if before != coachTranslationHash("テストコーチ", "よろしくお願いします", "2023年世界選手権 100m 出場", "100m 10秒95（2025年）") || nameEn != "Test Coach" {
 		t.Fatalf("precondition hash %q name_en %q", before, nameEn)
