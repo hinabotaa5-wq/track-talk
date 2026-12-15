@@ -10,7 +10,7 @@ it("プライバシーポリシー：契約終了後も対象の文章は履歴�
   expect(html).toContain("双方の再同意が揃わない場合は、購入時の条件に従い、再同意期限の経過後に契約・相談の終了から1年を過ぎた分を削除します");
   expect(html).toContain("既存の継続プランは契約終了、追加相談は相談終了（契約に紐づく場合は遅い方）を起算点とします");
   expect(html).toContain("移行時点ですでに終了から30日を過ぎた契約や相談の閲覧は再開しません");
-  expect(html).toContain("確認質問がなければ返却から7日後");
+  expect(html).toContain("やりとりは回答の返却で終了します");
   expect(html).toContain("閲覧の停止と削除をせずに保管します");
   expect(html).toContain("第11条の「お問い合わせ」で受け付けます");
 });
