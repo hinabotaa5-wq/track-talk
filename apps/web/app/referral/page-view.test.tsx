@@ -57,7 +57,7 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
   expect(stepTitles[3]).toContain("友達が、購入の手続きで紹介コードを入力して購入を完了する");
   expect(stepTitles[4]).toContain("友達2人が購入すると、¥1,000クーポン2枚（合計2,000円分）をプレゼント");
   expect(container.querySelector('a[href="/me"]')).toBeNull();
-  expect(container.querySelector('a[href="/coaching"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/coaching"]')).toBeNull();
   expect(text).not.toContain("紹介コードを使わずに購入すると、あなたの紹介コードが発行されます");
   expect(text).not.toContain("知っておいてほしいこと");
   expect(text).not.toContain("あなたの紹介コードと進捗を見る");
@@ -114,7 +114,7 @@ it("英語表示では固定の英訳が出て、新規文の日本語が残ら�
   expect(text).toContain("Your referral code is issued when you make a purchase");
   expect(text).toContain("Please note");
   expect(text).toContain("If you purchase with a referral code, this purchase will not issue your own referral code.");
-  expect(text).toContain("Browse coaches");
+  expect(text).not.toContain("Browse coaches");
   expect(text).not.toContain("Purchase without a referral code to get your own code");
   expect(text).not.toContain("Good to know");
   expect(text).not.toContain("See your referral code and progress");
