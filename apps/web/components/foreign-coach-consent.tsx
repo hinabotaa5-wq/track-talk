@@ -21,13 +21,13 @@ function countryName(countryCode: string): string {
 function itemsText(kind: ForeignCoachConsentKind): string {
   switch (kind) {
     case "standard":
-      return L("動画・種目・質問文・PB・目標タイム・風速・意識していること・動画の中でどの選手か");
+      return L("動画・種目・質問文・PBなど");
     case "premium":
-      return L("動画・種目・グループのテーマと意識・目的・PB・目標タイム・レースタイム・風速・動画の中でどの選手か");
+      return L("動画・種目・質問文・PBなど");
     case "contract":
-      return L("種目、目標、いまの記録、申込みのメッセージ、18歳未満かどうか、やりとりの文章と動画、大会名・日程・会場などの申込み項目");
+      return L("種目・目標・メッセージ・動画など");
     case "consultation":
-      return L("質問の文章、動画、回答への確認の文章");
+      return L("質問文・動画など");
   }
 }
 
@@ -45,19 +45,16 @@ export function ForeignCoachConsent({ coachName, countryCode, kind, checked, onC
     <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm" data-testid="foreign-coach-consent">
       <p className="font-semibold text-slate-100">{L("海外のコーチへのデータの提供について")}</p>
       <p className="leading-6 text-slate-200">
-        {L("{name}さんは{country}に住んでいます。申込みにあたり、{items}を、このコーチへ渡します。", { name: coachName, country, items: itemsText(kind) })}
-      </p>
-      <p className="leading-6 text-slate-200">
-        {L("提供の記録は最後の提供から3年間（退会後も）保存し、提供が行われなかった同意の記録は3年で削除します。")}
-        {countryCode === "GB" ? L("英国は、日本の個人情報保護法と同等水準の保護がある国として定められています。") : null}
+        {L("{name}さんは{country}に住んでいます。申込み内容（{items}）をこのコーチへ渡します。", { name: coachName, country, items: itemsText(kind) })}
+        {countryCode === "GB" ? L("英国は日本の個人情報保護法と同等水準の保護がある国として定められています。") : null}
       </p>
       {countryCode === "US" ? (
         <p className="leading-6 text-slate-200">
-          {L("米国の個人情報の制度については、")}
+          {L("米国の制度は")}
           <a href={usSystemReportUrl} target="_blank" rel="noreferrer" className="text-blue-300 underline">
-            {L("個人情報保護委員会「外国における個人情報の保護に関する制度等の調査（米国）」")}
+            {L("個人情報保護委員会の調査")}
           </a>
-          {L("と、プライバシーポリシー第7条をご覧ください。")}
+          {L("とプライバシーポリシー第7条をご覧ください。")}
         </p>
       ) : null}
       <label className="flex items-start gap-2 font-semibold text-slate-100">

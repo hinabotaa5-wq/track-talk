@@ -13,6 +13,7 @@ export function MinorPurchaseDeclaration({ checked, onChange, onShown, disabled,
   }, [onShown]);
   return (
     <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm">
+      <p>{L(purchaseNoticeText)}</p>
       <label className="flex items-start gap-2 font-semibold text-slate-100">
         <input
           type="checkbox"
@@ -23,7 +24,6 @@ export function MinorPurchaseDeclaration({ checked, onChange, onShown, disabled,
         />
         <span>{L(purchaseNoticeLabel)}</span>
       </label>
-      <p>{L(purchaseNoticeText)}</p>
       {amountYen !== undefined && minorPurchaseAmountLimitExceeded(amountYen) ? <p className="text-xs font-semibold text-amber-200">{L(minorPurchaseAmountLimitNotice)}</p> : null}
     </div>
   );
