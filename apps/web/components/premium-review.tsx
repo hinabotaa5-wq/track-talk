@@ -102,7 +102,7 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
   );
 }
 
-// 選手側の回答表示で、グループごとの回答の直前に付ける質問文と動画（本体 #1882）。
+// 回答表示（選手側・コーチ本人の確認）で、グループごとの回答の直前に付ける質問文と動画（本体 #1882・#1893）。
 // 何の動画への回答か分かるよう、focus_note と動画を同じグループに束ねる。
 // focus_note が無い旧データ、削除済み動画、既存6本・6グループでもそのまま出せる。
 function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: PremiumVideoGroup; purgedNote?: string | null; viewer: "requester" | "coach" }) {
@@ -171,8 +171,7 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: Premi
 
 // 返却のグループごとの記入。テーマ名を見出しにして、API が返した分だけ（動画があるグループの順に）出す。
 // テーマ名は選手の文（コーチ画面で英訳）、本文はコーチの文（選手画面で和訳）。
-// groups を渡した選手側表示では、各回答の直前に同じ group_position の質問文と動画を付ける（本体 #1882）。
-// コーチ側は groups を渡さないため従来表示のまま。
+// groups を渡した表示（選手側・コーチ本人の確認）では、各回答の直前に同じ group_position の質問文と動画を付ける（本体 #1882・#1893）。
 export function PremiumSummarySections({ sections, viewer = "requester", groups, purgedNote }: { sections: PremiumSection[]; viewer?: "requester" | "coach"; groups?: PremiumVideoGroup[]; purgedNote?: string | null }) {
   return (
     <>
