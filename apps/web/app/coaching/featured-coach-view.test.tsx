@@ -167,8 +167,8 @@ it("見出し文 → コーチのプロフィール（顔写真・種目チッ�
     expect(container.textContent).not.toContain(text);
   }
   for (const text of unifiedStepsJa) expect(container.textContent).toContain(text);
-  // 特集ページの48時間説明は短縮文のみ（#1868）。旧文は購入確認・規約・特商法・FAQ側に残る。
-  expect(steps()?.closest("section")?.textContent).toContain("決済確認後48時間以内に返却します（再提出時は再提出から48時間以内）。");
+  // 特集ページの48時間説明段落は置かない（#1868、運営者決定2026-12-15）。開示はFAQ・申込画面・購入確認・規約・特商法側に残る。
+  expect(container.textContent).not.toContain("決済確認後48時間以内に返却します");
   expect(container.textContent).not.toContain("48時間の起算は");
   expect(container.textContent).not.toContain("医療上の診断ではありません");
   expect(container.textContent).not.toContain("どんな添削が返ってくるか");

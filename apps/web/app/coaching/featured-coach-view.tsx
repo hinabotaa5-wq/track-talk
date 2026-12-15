@@ -287,7 +287,6 @@ function FeaturedSteps() {
           </li>
         ))}
       </ol>
-      <p className="text-xs text-slate-300">{L("決済確認後48時間以内に返却します（再提出時は再提出から48時間以内）。")}</p>
     </section>
   );
 }
