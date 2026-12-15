@@ -416,13 +416,16 @@ export function PremiumRequestForm() {
 
   // 種目を変えたら、その種目でもプレミアムを受け付けているかを確かめ直す（価格もそのとき取り直す）。
   async function pickEvent(next: CoachEvent) {
+    // 種目チップはその場で切り替えるだけ（本体 #1876）。その種目の候補にコーチがいなくても
+    // 画面ごと「受け付けていません」に置き換えない。
     if (next === event || !requestedCoach) return;
     setEvent(next);
     try {
       const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(next)}&plan=premium`, { token });
-      setCoach(data.coaches.find((c) => c.id === requestedCoach) ?? null);
+      const found = data.coaches.find((c) => c.id === requestedCoach);
+      if (found) setCoach(found);
     } catch {
-      setCoach(null);
+      // 取得できなくても入力画面は維持する。
     }
   }
 
