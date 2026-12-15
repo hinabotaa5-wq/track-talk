@@ -30,6 +30,7 @@ const (
 	planPremium  = coachPlanPremium
 
 	maxPremiumVideos = 6
+	maxPremiumGroups = 6
 	// グループのテーマ名と、グループごとの「何を意識して取り組んでいるか・何が目的か」の上限。
 	maxPremiumGroupTitleChars = 30
 	maxPremiumFocusNoteChars  = 300
@@ -96,6 +97,9 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 		total += len(g.Videos)
 	}
 	switch {
+	case len(groups) > maxPremiumGroups:
+		fields["groups"] = fmt.Sprintf("グループは%dつまでです", maxPremiumGroups)
+		return nil
 	case total == 0:
 		fields["videos"] = "動画を1本以上追加してください"
 		return nil

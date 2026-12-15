@@ -912,7 +912,7 @@ export function PremiumRequestForm() {
               );
             })}
           </ol>
-          {videos.length < maxPremiumVideos ? (
+          {videos.length < maxPremiumVideos && groups.length < maxPremiumVideos ? (
             <div className="space-y-2" data-testid="premium-add-group">
               <p className="font-semibold">{L("グループを追加する")}</p>
               <div className="flex flex-wrap gap-2" role="group" aria-label={L("グループを追加する")}>
