@@ -1247,3 +1247,33 @@ it.each([["3レーン、青いユニフォーム", true], [null, false]] as cons
     await teardown(root, container);
   }
 });
+
+// 本体 #1882：プレミアム詳細は複数種目を出し、回答の各グループに質問文と動画を付ける。
+it("プレミアム詳細に複数種目と、回答グループごとの質問文・動画を出す", async () => {
+  const { container, root } = await renderWith({
+    extra: {
+      plan: "premium",
+      events: ["100m", "200m"],
+      premium_groups: [{
+        position: 1, kind: "race", title: "レース全体", focus_note: "後半を見てほしい",
+        videos: [{ position: 1, video_url: "https://example.com/race.mp4", thumbnail_url: null, subject_description: "3レーン", race_time: "11秒02", wind_speed: "+1.2" }],
+      }],
+      response: {
+        hidden: false, good_point: null, fix_points: null, drill: null, hitokoto: null,
+        summary: "全体のまとめです",
+        sections: [{ group_position: 1, title: "レース全体", body: "接地が前に流れています" }],
+        created_at: new Date().toISOString(), helpful_asked: false,
+      },
+    },
+  });
+  try {
+    expect(container.textContent).toContain("種目: 100m、200m");
+    const answer = container.querySelector('[data-testid="premium-section-1"]')!;
+    const context = answer.querySelector('[data-testid="premium-answer-context-1"]')!;
+    expect(context.textContent).toContain("後半を見てほしい");
+    expect(context.querySelector("video")?.getAttribute("src")).toBe("https://example.com/race.mp4");
+    expect((answer.textContent ?? "").indexOf("接地が前に流れています")).toBeGreaterThan((answer.textContent ?? "").indexOf("後半を見てほしい"));
+  } finally {
+    await teardown(root, container);
+  }
+});

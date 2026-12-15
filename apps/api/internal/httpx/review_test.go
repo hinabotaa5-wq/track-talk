@@ -203,7 +203,7 @@ func TestReviewRequestClosedWithoutPayments(t *testing.T) {
 	if len(list.Requests) != 2 || list.Meta.Page != 1 || list.Meta.PerPage != 20 || list.Meta.Total != 2 {
 		t.Fatalf("list meta %s", rec.Body.String())
 	}
-	wantKeys := []string{"id", "plan", "event", "status", "canceled_at", "withdrawal", "created_at"}
+	wantKeys := []string{"id", "plan", "event", "events", "status", "canceled_at", "withdrawal", "created_at"}
 	for _, it := range list.Requests {
 		if len(it) != len(wantKeys) {
 			t.Fatalf("list item keys %s", rec.Body.String())

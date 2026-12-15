@@ -463,7 +463,7 @@ func (r OrderTaxRecord) Validate() error {
 // 認識し、返金は前受金から控除し、失効は返金義務消滅時に認識します。
 type PremiumDeferred struct {
 	TotalJPY    int64
-	Sessions    int // 合計本数（プレミアムは6本）
+	Sessions    int // 合計本数（プレミアムは最大5本）
 	Delivered   int
 	RefundedJPY int64
 	// RefundObligationExtinguished は失効等で返金義務が消滅した状態。

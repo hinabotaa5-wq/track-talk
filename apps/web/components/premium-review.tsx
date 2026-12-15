@@ -102,18 +102,89 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
   );
 }
 
+// 選手側の回答表示で、グループごとの回答の直前に付ける質問文と動画（本体 #1882）。
+// 何の動画への回答か分かるよう、focus_note と動画を同じグループに束ねる。
+// focus_note が無い旧データ、削除済み動画、既存6本・6グループでもそのまま出せる。
+function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: PremiumVideoGroup; purgedNote?: string | null; viewer: "requester" | "coach" }) {
+  const mine = viewer === "requester";
+  const title = athleteText(group.title, group.title_en, { mine, state: group.title_en_translation_state });
+  const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, { mine, state: group.focus_note_en_translation_state }) : null;
+  const videoShown = group.videos.map((video) => ({
+    subject: video.subject_description ? athleteText(video.subject_description, video.subject_description_en, { mine, state: video.subject_description_en_translation_state }) : null,
+    condition: video.body_condition ? athleteText(video.body_condition, video.body_condition_en, { mine, state: video.body_condition_en_translation_state }) : null,
+  }));
+  const states = [...(focus ? [focus.state] : []),
+    ...videoShown.flatMap((v) => [v.subject?.state, v.condition?.state].filter((state) => state !== undefined))];
+  return (
+    <div data-testid={`premium-answer-context-${group.position}`} className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
+      <TranslationNotices states={states} />
+      {focus ? (
+        <div className="space-y-0.5">
+          <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
+          <Shown shown={focus} className="whitespace-pre-wrap break-words text-sm" />
+        </div>
+      ) : null}
+      <ul className="space-y-3">
+        {group.videos.map((video, i) => {
+          const shown = videoShown[i];
+          const rows: { label: string; shown?: DisplayedText; value?: string }[] = [
+            ...(shown.subject ? [{ label: L("動画の中でどの選手か"), shown: shown.subject }] : []),
+            ...(video.race_time ? [{ label: L("この時のタイム"), value: video.race_time }] : []),
+            ...(video.wind_speed ? [{ label: L("風速"), value: video.wind_speed }] : []),
+            ...(shown.condition ? [{ label: L("その時の体のコンディション"), shown: shown.condition }] : []),
+          ];
+          return (
+            <li key={video.position} className="space-y-2">
+              <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>
+              {video.video_url ? (
+                <video
+                  src={video.video_url}
+                  poster={video.thumbnail_url || undefined}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"
+                />
+              ) : purgedNote ? (
+                <p className="text-xs text-slate-300">{purgedNote}</p>
+              ) : null}
+              {rows.length > 0 ? (
+                <dl className="space-y-1">
+                  {rows.map((row) => (
+                    <div key={row.label} className="space-y-0.5">
+                      <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
+                      <dd className="whitespace-pre-wrap break-words text-sm">
+                        {row.shown ? row.shown.text : row.value}
+                        {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{row.shown.original}</span> : null}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 // 返却のグループごとの記入。テーマ名を見出しにして、API が返した分だけ（動画があるグループの順に）出す。
 // テーマ名は選手の文（コーチ画面で英訳）、本文はコーチの文（選手画面で和訳）。
-export function PremiumSummarySections({ sections, viewer = "requester" }: { sections: PremiumSection[]; viewer?: "requester" | "coach" }) {
+// groups を渡した選手側表示では、各回答の直前に同じ group_position の質問文と動画を付ける（本体 #1882）。
+// コーチ側は groups を渡さないため従来表示のまま。
+export function PremiumSummarySections({ sections, viewer = "requester", groups, purgedNote }: { sections: PremiumSection[]; viewer?: "requester" | "coach"; groups?: PremiumVideoGroup[]; purgedNote?: string | null }) {
   return (
     <>
       {sections.map((section) => {
         const title = athleteText(section.title, section.title_en, { mine: viewer === "requester", state: section.title_en_translation_state });
         const body = coachText(section.body, section.body_ja, { mine: viewer === "coach", state: section.body_ja_translation_state });
+        const group = groups?.find((item) => item.position === section.group_position);
         return (
-          <section key={section.group_position} data-testid={`premium-section-${section.group_position}`} className="space-y-1 text-sm break-words">
+          <section key={section.group_position} data-testid={`premium-section-${section.group_position}`} className="space-y-2 text-sm break-words">
             <h3 className="text-xs font-semibold text-blue-300">{title.text}</h3>
             {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
+            {group ? <PremiumAnswerGroupContext group={group} purgedNote={purgedNote} viewer={viewer} /> : null}
             <Shown shown={body} className="whitespace-pre-wrap text-slate-100" />
           </section>
         );

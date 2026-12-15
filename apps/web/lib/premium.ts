@@ -1,8 +1,8 @@
 import { L } from "@/lib/i18n";
 import type { PremiumKind, ReviewRequest } from "./types";
 
-// プレミアム（本体 #1053、補足 7231984993・補足2 7231991592 の再設計）。動画をテーマごとのグループに分けて申込全体で1〜6本送り、
-// コーチがグループごとの自由記入＋最後の「まとめ」で返す。制限は合計6本だけ（グループ数・グループごとの本数に制限なし）。
+// プレミアム（本体 #1053、補足 7231984993・補足2 7231991592 の再設計）。動画をテーマごとのグループに分けて申込全体で1〜5本送り、
+// コーチがグループごとの自由記入＋最後の「まとめ」で返す。制限は合計5本・5グループまで（グループごとの本数に制限なし）。
 // テンプレ・本数・入力の上限は API（apps/api/internal/httpx/premium.go）と揃える。
 
 // グループのテーマのテンプレ。全部を埋める必要はなく、同じテンプレのグループを何個作ってもよい。
@@ -16,7 +16,8 @@ export const premiumKindLabels: Record<PremiumKind, string> = {
   get other() { return L("その他"); },
 };
 
-export const maxPremiumVideos = 6;
+export const maxPremiumVideos = 5;
+export const maxPremiumGroups = 5;
 // 返却のグループごとの記入と、最後のまとめの上限。
 export const maxPremiumSectionChars = 2000;
 export const maxPremiumSummaryChars = 2000;

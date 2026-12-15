@@ -19,9 +19,9 @@ import (
 )
 
 // プレミアム（本体 #1053、補足 7231984993・補足2 7231991592 の再設計）。選手が動画をテーマごとのグループに分けて
-// 申込全体で1〜6本を送り、コーチがグループごとの自由記入＋最後の「まとめ」で返す。制限は合計6本だけで、
-// グループ数にもグループごとの本数にも制限はない（練習の動画だけ・1グループに6本全部でもよい）。
-// 決済・クーポン・未成年チェック・返却期限・対応中の扱いはスタンダードと同じ仕組みを通す。チケットは使えない。
+// 申込全体で1〜5本を送り、コーチがグループごとの自由記入＋最後の「まとめ」で返す。制限は合計5本・5グループまでで、
+// グループごとの本数に制限はない（練習の動画だけ・1グループに5本全部でもよい）。上限は新規申込みのみで、既存の6本依頼の閲覧・回答は壊さない。
+// 決済・クーポン・チケット・未成年チェック・返却期限・対応中の扱いはスタンダードと同じ仕組みを通す。
 // プレミアムで申し込めるのは、プレミアム価格（価格申請制で有効になった価格）があるコーチだけ。
 
 // プランの値は価格申請制（本体 #1052）と同じ standard／premium を使う。
@@ -29,8 +29,8 @@ const (
 	planStandard = coachPlanStandard
 	planPremium  = coachPlanPremium
 
-	maxPremiumVideos = 6
-	maxPremiumGroups = 6
+	maxPremiumVideos = 5
+	maxPremiumGroups = 5
 	// グループのテーマ名と、グループごとの「何を意識して取り組んでいるか・何が目的か」の上限。
 	maxPremiumGroupTitleChars = 30
 	maxPremiumFocusNoteChars  = 300
@@ -98,7 +98,7 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 	}
 	switch {
 	case len(groups) > maxPremiumGroups:
-		fields["groups"] = "グループは6つまでです"
+		fields["groups"] = "グループは5つまでです"
 		return nil
 	case total == 0:
 		fields["videos"] = "動画を1本以上追加してください"
@@ -198,8 +198,26 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	if !validCoachTier(req.Tier) {
 		fields["tier"] = "枠を選んでください"
 	}
-	if !validReviewEvent(req.Event) {
-		fields["event"] = "いまは100m・200m・400mだけ受け付けています"
+	// 種目は複数選択できる（本体 #1882）。events が空の旧クライアントは単一 event を1件として扱う。
+	events := req.Events
+	if len(events) == 0 && req.Event != "" {
+		events = []string{req.Event}
+	}
+	if len(events) == 0 || len(events) > len(reviewEvents) {
+		fields["events"] = "種目を1つ以上選んでください"
+	} else {
+		seen := map[string]bool{}
+		for _, event := range events {
+			if !validReviewEvent(event) || seen[event] {
+				fields["events"] = "いまは100m・200m・400mだけ受け付けています"
+				break
+			}
+			seen[event] = true
+		}
+	}
+	primaryEvent := req.Event
+	if len(events) > 0 {
+		primaryEvent = events[0]
 	}
 	// PB・目標タイムは申込全体に1回。風速・コンディションは申込全体には持たず、レース全体のグループの動画ごとに持つ。
 	// 意識していること（focus_note）も申込全体には持たず、グループごとに持つ。
@@ -207,11 +225,16 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	goalTime := optionalRequestText(fields, "goal_time", req.GoalTime, 100)
 	groups := validatePremiumGroups(fields, req.Groups)
 	videos := premiumVideoIDs(groups)
+	// チケット1枚でプレミアム1件を申し込める（本体 #1882）。予約・消費・返還・報酬は
+	// スタンダードと同じ経路（reserveReviewTickets / settleReviewTickets）を通す。
 	useTickets := req.Method == "tickets" || req.UseTickets || req.TicketKind != ""
-	if useTickets {
-		fields["method"] = "プレミアムはチケットでは申し込めません。カードかクーポンで申し込んでください"
+	if !validTicketKind(req.TicketKind) || (req.TicketKind != "" && !useTickets) {
+		fields["ticket_kind"] = "チケットの種類を選び直してください"
 	}
 	useCoupon := req.UseCoupon || req.CouponID != nil
+	if useCoupon && useTickets {
+		fields["use_coupon"] = "クーポンとチケットは一緒に使えません"
+	}
 	if req.RequestedCoachID == nil {
 		fields["requested_coach_id"] = "コーチを選んでください"
 	}
@@ -219,7 +242,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		FieldError(w, fields)
 		return
 	}
-	nominee, price, ok, err := s.premiumNominee(r.Context(), s.q, p.ID, req.Event, *req.RequestedCoachID)
+	nominee, price, ok, err := s.premiumNominee(r.Context(), s.q, p.ID, primaryEvent, *req.RequestedCoachID)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -227,6 +250,18 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		FieldError(w, map[string]string{"requested_coach_id": "このコーチはいまプレミアムを受け付けていません。別のコーチを選んでください"})
 		return
+	}
+	// 選択した全種目で受け付けているコーチだけに申し込める（本体 #1882）。
+	for _, event := range events[1:] {
+		_, _, eventOK, err := s.premiumNominee(r.Context(), s.q, p.ID, event, *req.RequestedCoachID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if !eventOK {
+			FieldError(w, map[string]string{"events": "このコーチは選んだ種目のすべてではプレミアムを受け付けていません。種目かコーチを選び直してください"})
+			return
+		}
 	}
 	// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 	consentFields := map[string]string{}
@@ -250,7 +285,10 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		}
 		couponYen = couponDiscount(price, amount)
 	}
-	cashPrice := couponCashPrice(price, couponYen)
+	cashPrice := int32(0)
+	if !useTickets {
+		cashPrice = couponCashPrice(price, couponYen)
+	}
 	payments := reviewNeedsPayment(s.stripe.Configured(), cashPrice)
 	if payments && !validReviewPayMethod(req.Method) {
 		FieldError(w, map[string]string{"method": "支払い方法を選んでください"})
@@ -281,7 +319,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	// A14: グループ・動画の自由記述は健康情報フィルタを通す。
 	healthOutcome := scanPremiumHealth(groups, pb, goalTime)
 	// 返却期限はスタンダードと同じ計算（プレミアム専用の期限は設けない）。
-	due, _, err := s.estimateReviewDue(r.Context(), p.ID, req.Tier, req.Event, time.Now())
+	due, _, err := s.estimateReviewDue(r.Context(), p.ID, req.Tier, primaryEvent, time.Now())
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -298,7 +336,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	// ロックを取ってから、受付状況と価格が変わっていないかを確かめ直す。
-	_, lockedPrice, ok, err := s.premiumNominee(r.Context(), q, p.ID, req.Event, *req.RequestedCoachID)
+	_, lockedPrice, ok, err := s.premiumNominee(r.Context(), q, p.ID, primaryEvent, *req.RequestedCoachID)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -311,7 +349,19 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		Error(w, http.StatusConflict, "price_changed", "このコーチのプレミアムの価格が変わりました。画面を更新してください")
 		return
 	}
-	if useCoupon {
+	// 複数種目の残りもロック後に確かめ直す（本体 #1882）。
+	for _, event := range events[1:] {
+		_, _, eventOK, err := s.premiumNominee(r.Context(), q, p.ID, event, *req.RequestedCoachID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if !eventOK {
+			Error(w, http.StatusConflict, "nomination_changed", "このコーチの受付状況が変わりました。別のコーチを選んでください")
+			return
+		}
+	}
+	if useCoupon || useTickets {
 		if err := q.LockReviewRequester(r.Context(), p.ID); err != nil {
 			MapDBError(w, err)
 			return
@@ -333,11 +383,12 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		ID:               uuid.New(),
 		RequesterID:      p.ID,
 		Tier:             req.Tier,
-		Event:            req.Event,
+		Event:            primaryEvent,
+		Events:           events,
 		Focus:            []string{},
 		Question:         "",
 		RequestedCoachID: req.RequestedCoachID, RequestedCoachName: nominee.Name,
-		BasePriceYen: price, UseTickets: false, CouponDiscountYen: couponYen,
+		BasePriceYen: price, UseTickets: useTickets, CouponDiscountYen: couponYen,
 		Pb: pb, GoalTime: goalTime,
 		DueAt:  due,
 		Status: map[bool]string{true: "awaiting_payment", false: "queued"}[payments],
@@ -389,6 +440,12 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	if residenceCountry == "US" {
 		if err := recordUSConsents(r.Context(), q, p.ID, req.USConsentLanguage, rr.ID.String()); err != nil {
 			MapDBError(w, err)
+			return
+		}
+	}
+	if useTickets {
+		if err := s.reserveReviewTickets(r.Context(), q, p, rr, req.TicketKind); err != nil {
+			writeCheckoutError(w, err)
 			return
 		}
 	}
@@ -632,7 +689,19 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	// プレミアムはチケットを使えないので、チケットの精算はない。クーポンは返却で使用済にする（本体 #1031 と同じ）。
+	// チケット申込み（本体 #1882）はスタンダードと同じく返却で消費し、報酬を計上する。
+	reservation, ticketErr := q.GetTicketReservationForReview(r.Context(), &rr.ID)
+	if ticketErr != nil && !errors.Is(ticketErr, pgx.ErrNoRows) {
+		MapDBError(w, ticketErr)
+		return
+	}
+	if ticketErr == nil {
+		if err := settleReviewTickets(r.Context(), q, reservation, true); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
+	// クーポンは返却で使用済にする（本体 #1031 と同じ）。
 	if err := consumeReviewCoupon(r.Context(), q, rr.ID); err != nil {
 		MapDBError(w, err)
 		return

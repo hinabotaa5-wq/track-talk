@@ -71,7 +71,7 @@ it("効果・医療効果の保証表示がない", () => {
   expect(usEmail("clarificationRequested", "en").body).toContain(healthInfoNoticeEn);
 });
 
-it("自動更新がないことが購入画面に明記される", () => {
+it("自動更新がないことがスタンダード購入画面と米国確認行に明記され、プレミアムフォーム表示は消える", () => {
   // 特集ページの説明段落は置かない（#1868、運営者決定2026-12-15）。開示は購入画面・FAQ・規約側に残る。
   const product = read("app/coaching/featured-coach-view.tsx");
   expect(product).not.toContain("noAutoRenewalNotice()");
@@ -80,7 +80,8 @@ it("自動更新がないことが購入画面に明記される", () => {
   const purchase = read("app/coaching/new/page.tsx");
   expect(purchase).toContain("noAutoRenewalNotice()");
   const premiumPurchase = read("app/coaching/new/premium-form.tsx");
-  expect(premiumPurchase).toContain("noAutoRenewalNotice()");
+  // 本体 #1882：プレミアムフォームの表示行だけ削除。規約・特商法・米国確認行には残る。
+  expect(premiumPurchase).not.toContain("noAutoRenewalNotice()");
 
   const rows = usConfirmRows({ price: "$20", coupon: "$0", tax: "$0", total: "$20" });
   expect(rows.map((row) => row.value).join("\n")).toContain("自動更新はありません");
