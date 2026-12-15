@@ -21,13 +21,13 @@ function CoachCard({ c }: { c: SupportPlanCoach }) {
   const cs = c.competition_support;
   if (!cs) return null;
   const displayName = coachDisplayText(c.name, c.name_en);
-  const kana = coachKanaReading(c.name);
+  const kana = coachKanaReading(c.name_kana);
   return (
     <li id={`support-coach-${c.id}`} className="min-w-0">
       <div className="glass flex h-full gap-3 rounded-xl border border-white/20 bg-white/10 p-3 text-sm transition-colors hover:border-blue-400/50 hover:bg-white/15">
         <CoachAvatar url={c.photo_url} name={displayName} size={56} />
         <div className="min-w-0 flex-1 space-y-1.5 break-words">
-          {/* 名前の読み（本体 #1386）。日本語表示で対応表にあるコーチだけ。読みの中心は名前の中心（本体 #1404、国旗は出さない）。 */}
+          {/* 名前の読み（本体 #1386、設定は運営のみ #1888）。日本語表示で読みが設定されたコーチだけ。読みの中心は名前の中心（本体 #1404、国旗は出さない）。 */}
           <CoachNameWithKana as="p" nameClassName="font-bold text-white" flag="" name={displayName ?? L("名前なし")} kana={kana} gapClassName="gap-y-1.5" />
           <p className="text-xs text-slate-200">{c.events.map((e) => coachEventLabels[e]).join(L("、"))}</p>
           <div className="text-xs text-slate-200">

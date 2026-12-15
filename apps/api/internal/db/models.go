@@ -370,6 +370,7 @@ type CoachProfile struct {
 	ProfilePhotoPublicIds  []string   `json:"profile_photo_public_ids"`
 	CapacityLimit          *int32     `json:"capacity_limit"`
 	IsTest                 bool       `json:"is_test"`
+	NameKana               string     `json:"name_kana"`
 }
 
 type CoachProfileTranslation struct {

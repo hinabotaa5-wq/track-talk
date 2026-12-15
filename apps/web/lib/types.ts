@@ -434,6 +434,8 @@ export type CoachApplication = {
   status: CoachStatus;
   // コーチの国（ISO 3166-1 alpha-2）。海外コーチ判定に使う（本体 #1593）。古い API では無い。
   country_code?: string;
+  // 名前のカタカナ読み（本体 #1888）。運営だけが設定し、コーチ本人は読み取りのみ。未設定は空文字。古い API では無い。
+  name_kana?: string;
   applied_at: string;
   reviewed_at: string | null;
   on_duty: boolean;
@@ -1092,6 +1094,8 @@ export type PublicCoach = {
   id: string;
   name: string | null;
   name_en?: string | null;
+  // 名前のカタカナ読み（本体 #1888）。運営だけが設定する。未設定は空文字。古い API では無い。
+  name_kana?: string;
   hitokoto_en?: string | null;
   achievements_en?: string | null;
   best_record_en?: string | null;
@@ -1150,6 +1154,8 @@ export type SupportPlanCoach = {
   id: string;
   name: string | null;
   name_en?: string | null;
+  // 名前のカタカナ読み（本体 #1888）。運営だけが設定する。未設定は空文字。古い API では無い。
+  name_kana?: string;
   photo_url: string;
   events: CoachEvent[];
   kinds: ("competition_support" | "in_person")[];

@@ -27,13 +27,13 @@ func (q *Queries) DeleteExpiredDocumentConsents(ctx context.Context, cutoff time
 }
 
 const hasAnyDocumentConsents = `-- name: HasAnyDocumentConsents :one
--- 初回同意の有無。規約変更は通知＋継続利用で同意とみなすため（#1864）、
--- 版が古くても3文書そろって同意記録があれば true。
 SELECT count(DISTINCT document) = 3 FROM document_consents
 WHERE user_id = $1::uuid
   AND document IN ('terms', 'guidelines', 'privacy')
 `
 
+// 初回同意の有無。規約変更は通知＋継続利用で同意とみなすため（#1864）、
+// 版が古くても3文書そろって同意記録があれば true。
 func (q *Queries) HasAnyDocumentConsents(ctx context.Context, userID uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, hasAnyDocumentConsents, userID)
 	var column_1 bool
