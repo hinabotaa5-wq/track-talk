@@ -176,7 +176,7 @@ it("#1269: 記入欄は必須（必須の表示は出さない）。未記入・
   await submitForm();
   expect(confirmShown()).toBe(false);
   const alerts = groups().map((g) => g.querySelector('textarea[name="focus_note"]')!.closest("label")!.querySelector('[role="alert"]')?.textContent);
-  expect(alerts).toEqual(["記入してください", "記入してください"]);
+  expect(alerts).toEqual(["このグループの説明を入力してください", "このグループの説明を入力してください"]);
   expect(groups()[0].querySelector('textarea[name="focus_note"]')!.getAttribute("aria-invalid")).toBe("true");
   // 書いた欄から指摘が消え、全グループ記入すると確認へ進める。
   await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "スタートを見てほしい");
@@ -229,7 +229,7 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   await type(groups()[1].querySelector('input[name="title"]') as HTMLInputElement, "ミニハードル");
   await type(groups()[1].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "接地を体の真下に");
   await act(async () => button("申込み内容を確認する").click());
-  expect(container.textContent).toContain("動画が入っていないグループがあります");
+  expect(container.textContent).toContain("このグループに動画を追加してください");
   await act(async () => (groups()[2].querySelector("button") as HTMLButtonElement).click());
   await act(async () => button("申込み内容を確認する").click());
   expect(container.textContent).toContain("グループごとの動画");

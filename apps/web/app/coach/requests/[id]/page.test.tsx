@@ -718,7 +718,7 @@ it("#1153 en：注意文と警告文が英語で出る", async () => {
     return base;
   });
   await renderPage();
-  expect(container.textContent).toContain("You may mention your own lessons and your public social media or website");
+  expect(container.textContent).toContain("You may mention your own lessons and your public website");
 });
 
 it("#1153 プレミアム：新しい注意文が出て、公開先の案内は警告なし・私的な誘導は初回だけ警告", async () => {

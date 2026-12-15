@@ -616,7 +616,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   await render();
   await act(async () => {});
   const text = container.textContent ?? "";
-  expect(paragraphExactly("You'll get a reply within 48 hours from when your paid request appears in the coach's queue (within 48 hours of resubmission if you resubmit).")).toBeTruthy();
+  expect(paragraphExactly("You will receive a response within 48 hours of the request reaching the coach (within 48 hours of resubmission if resubmitted).")).toBeTruthy();
   expect(paragraphExactly("If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your discount coupon.")).toBeTruthy();
   expect(text).not.toContain("Attach a video if you would like form feedback");
   expect(text).not.toContain("per review (");
@@ -1371,8 +1371,8 @@ it("T10: 入力フォームは種目→動画→動画の中でどの選手か�
   expect(athleteInfo.contains(subject)).toBe(false);
   expectAfter(video, eventFieldset);
   expectAfter(subject, video);
-  expectAfter(question, subject);
-  expectAfter(athleteInfo, question);
+  expectAfter(athleteInfo, subject);
+  expectAfter(question, athleteInfo);
   expectAfter(paymentFieldset(), athleteInfo);
   expect(form.textContent).not.toContain("本数");
 });
