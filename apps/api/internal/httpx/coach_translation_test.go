@@ -30,13 +30,15 @@ func setupCoachTranslation(t *testing.T, ai *fakeClaude) (http.Handler, string) 
 	return h, endpoint
 }
 
-func applyCoachWithHitokoto(t *testing.T, h http.Handler, ta string) {
+func applyCoachWithHitokoto(t *testing.T, h http.Handler, applicant uuid.UUID, ta string) {
 	t.Helper()
 	body := coachApplicationBody()
 	body["hitokoto"] = "よろしくお願いします"
 	if rec := applyCoach(t, h, ta, body); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
+	// 公開表示には有効価格が条件（#1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, applicant)
 }
 
 func storedTranslation(t *testing.T, coach uuid.UUID) (hash, nameEn string, count int) {
@@ -51,7 +53,7 @@ func TestCoachTranslationOnApprove(t *testing.T) {
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	applyCoachWithHitokoto(t, h, ta)
+	applyCoachWithHitokoto(t, h, applicant, ta)
 	withCoachPhoto(t, applicant)
 	admin := uuid.New()
 	tadmin := token(t, admin)
@@ -97,7 +99,7 @@ func TestCoachTranslationOnProfileUpdate(t *testing.T) {
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	applyCoachWithHitokoto(t, h, ta)
+	applyCoachWithHitokoto(t, h, applicant, ta)
 	withCoachPhoto(t, applicant)
 	admin := uuid.New()
 	tadmin := token(t, admin)
@@ -126,7 +128,7 @@ func TestCoachTranslationFailureFailOpen(t *testing.T) {
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	applyCoachWithHitokoto(t, h, ta)
+	applyCoachWithHitokoto(t, h, applicant, ta)
 	withCoachPhoto(t, applicant)
 	admin := uuid.New()
 	tadmin := token(t, admin)
@@ -306,7 +308,7 @@ func TestCoachTranslationContactLikeFieldsDroppedOnApprove(t *testing.T) {
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	applyCoachWithHitokoto(t, h, ta)
+	applyCoachWithHitokoto(t, h, applicant, ta)
 	withCoachPhoto(t, applicant)
 	admin := uuid.New()
 	tadmin := token(t, admin)
@@ -339,7 +341,7 @@ func TestCoachTranslationContactLikeFieldsDroppedOnUpdateAndBackfill(t *testing.
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	applyCoachWithHitokoto(t, h, ta)
+	applyCoachWithHitokoto(t, h, applicant, ta)
 	withCoachPhoto(t, applicant)
 	admin := uuid.New()
 	tadmin := token(t, admin)

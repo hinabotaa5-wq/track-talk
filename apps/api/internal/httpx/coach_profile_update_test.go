@@ -27,6 +27,8 @@ func applyApproveCoach(t *testing.T, h http.Handler, applicant uuid.UUID, ta str
 	if rec.Code != http.StatusOK {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
+	// 公開表示には有効価格が条件（#1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000)`, applicant)
 	return tadmin
 }
 
