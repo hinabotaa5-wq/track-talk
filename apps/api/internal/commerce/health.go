@@ -84,6 +84,11 @@ func ScanHealthText(text string) ScanResult {
 					break
 				}
 				start := from + i
+				// 「私だけが映っています」の「だけが」を「けが」と誤検知しない（本体 #1876）。
+				if needle == "けが" && start >= len("だ") && lower[start-len("だ"):start] == "だ" {
+					from = start + len(needle)
+					continue
+				}
 				hits = append(hits, hit{start, start + len(needle), red})
 				from = start + len(needle)
 			}
