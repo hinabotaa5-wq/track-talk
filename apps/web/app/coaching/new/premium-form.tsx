@@ -785,7 +785,6 @@ export function PremiumRequestForm() {
 
         <fieldset className="space-y-3 text-sm">
           <legend className="font-semibold">{L("選手情報（任意）")}</legend>
-          <HealthInfoNotice />
           {guard.warning}
           <label className="block space-y-1">
             <span className="block text-xs font-semibold text-slate-300">{L("自己ベスト")}</span>
@@ -802,7 +801,8 @@ export function PremiumRequestForm() {
         <section aria-label={L("動画")} className="space-y-3 text-sm">
           <div className="space-y-1">
             <h2 className="font-semibold">{L("動画（{n}/{max}本・1本{seconds}秒まで）", { n: videos.length, max: maxPremiumVideos, seconds: maxReviewSeconds })}</h2>
-            <p className="text-xs text-slate-300">{L("動画をテーマごとのグループに分けて送ります。グループはいくつ作っても、1つのグループに何本入れてもかまいません（練習の動画だけでも大丈夫です）。")}</p>
+            <p className="text-xs text-slate-300">{L("グループはいくつ作っても、1つのグループに何本入れてもかまいません。")}</p>
+            <HealthInfoNotice />
           </div>
           <ol className="space-y-3" data-testid="premium-groups">
             {groups.map((group, groupIndex) => {
