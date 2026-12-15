@@ -126,6 +126,8 @@ function StandardRequestPage() {
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  // 100MB超過は動画選択欄の下に出す（本体 #1876）。共通エラー表示には出さない。
+  const [videoError, setVideoError] = useState("");
   // 18歳未満の購入のたびの宣言。毎回チェックなしから始める。
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -359,6 +361,7 @@ function StandardRequestPage() {
     current?.controller.abort();
     preparedVideoUpload.current = null;
     setError("");
+    setVideoError("");
     setFile(null);
     setUpload(null);
     if (!picked) return;
@@ -368,7 +371,7 @@ function StandardRequestPage() {
       return;
     }
     if (picked.size > maxBytes) {
-      setError(L("100MB以内の動画にしてください"));
+      setError(""); setVideoError(L("100MB以内の動画にしてください"));
       return;
     }
     if (tooLong(await videoDuration(picked))) {
@@ -427,7 +430,7 @@ function StandardRequestPage() {
       return false;
     }
     if (file.size > maxBytes) {
-      setError(L("100MB以内の動画にしてください"));
+      setError(""); setVideoError(L("100MB以内の動画にしてください"));
       return false;
     }
     if (method === "tickets" && (ticketSummary?.balance.available ?? 0) < 1) {
@@ -605,6 +608,7 @@ function StandardRequestPage() {
               disabled={pending}
             />
           </label>
+          {videoError ? <p role="alert" className="text-sm text-red-400">{videoError}</p> : null}
           {upload ? (
             <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} uploadingWording="loading" />
           ) : null}
@@ -743,7 +747,7 @@ function StandardRequestPage() {
                 <div className="space-y-2 text-sm">
                   {kindCounts ? (
                     <div className="flex flex-wrap gap-2" role="group" aria-label={L("使うチケット")}>
-                      {(["normal", "reward"] as const).map((kind) => {
+                      {(["normal", "reward"] as const).filter((kind) => kind !== "normal" || kindCounts.normal >= 1).map((kind) => {
                         const left = kindCounts[kind];
                         const rewardExpiry = ticketSummary.balance_by_kind?.reward.next_expires_at;
                         const label = kind === "normal"
