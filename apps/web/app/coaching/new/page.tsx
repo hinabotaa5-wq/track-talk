@@ -612,7 +612,7 @@ function StandardRequestPage() {
           {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直後・相談内容の前に独立して置く（「選手情報（任意）」には入れない）。 */}
           <div className="space-y-2 text-sm">
             <label htmlFor="review-subject-description" className="block font-semibold">
-              {subjectDescriptionLabel()}<span className="ml-1 text-xs font-normal text-red-300">{L("必須")}</span>
+              {subjectDescriptionLabel()}
             </label>
             <Input
               id="review-subject-description"
@@ -669,15 +669,10 @@ function StandardRequestPage() {
             {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
                 <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
-                {/* 「意識していること」（本体 #1093）だけ、何を書く欄かの補助文を添える。 */}
-                {key === "focus_note" ? (
-                  <span id="review-focus-note-help" className="block text-xs text-slate-400">{L("いま意識して取り組んでいること")}</span>
-                ) : null}
                 {reviewAthleteInfoMultilineKeys.includes(key) ? (
                   <Textarea
                     name={key}
                     rows={2}
-                    aria-describedby={key === "focus_note" ? "review-focus-note-help" : undefined}
                     value={athleteInfo[key] ?? ""}
                     onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
                     placeholder={athleteInfoPlaceholder(key)}
@@ -792,8 +787,7 @@ function StandardRequestPage() {
             <div role="status" className="space-y-1 text-xs text-slate-300">
               {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
               {estimate && !coach ? <p>{L("コーチを選んでください。")}</p> : null}
-              {(needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) ? <p>{L("上の同意・宣言にチェックを入れてください。")}</p> : null}
-            </div>
+                          </div>
           ) : null}
         </form>
       )}

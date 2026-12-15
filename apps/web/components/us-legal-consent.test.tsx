@@ -1,9 +1,13 @@
 /** @vitest-environment jsdom */
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody } from "./us-legal-consent";
 import { usLegalVersions } from "@/lib/us-legal";
+import { installEnglish, setActiveLocale } from "@/lib/i18n";
+import { en } from "@/lib/i18n-en";
+
+afterEach(() => setActiveLocale("ja"));
 
 vi.mock("next/link", () => ({
   default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
@@ -40,10 +44,15 @@ it("申込リクエストのUS同意欄は米国居住のときだけ版と言�
   });
 });
 
-it("確認画面の対象・カード文言は居住国で出し分ける", () => {
-  const jp = renderToStaticMarkup(<EligibilityCardNotice country="JP" cashPayment />);
-  expect(jp).toContain("申込みは、日本に居住する方を対象とします。");
-  expect(jp).toContain("お支払いは日本で発行されたクレジットカードのみです。");
+it("確認画面の対象・カード文言は居住国と表示言語で出し分ける", () => {
+  // 日本語表示では日本向け文言を出さない（運営者決定 2026-12-15）。
+  expect(renderToStaticMarkup(<EligibilityCardNotice country="JP" cashPayment />)).toBe("");
+  installEnglish(en);
+  setActiveLocale("en");
+  const jpEn = renderToStaticMarkup(<EligibilityCardNotice country="JP" cashPayment />);
+  expect(jpEn).toContain("Applications are open to residents of Japan.");
+  expect(jpEn).toContain("Payment is by credit card issued in Japan only.");
+  setActiveLocale("ja");
   const us = renderToStaticMarkup(<EligibilityCardNotice country="US" cashPayment />);
   expect(us).toContain("申込みは、米国（WA・CT・NV・AK・COの5州を除く45州とワシントンDC）に居住する方を対象とします。");
   expect(us).toContain("米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。");

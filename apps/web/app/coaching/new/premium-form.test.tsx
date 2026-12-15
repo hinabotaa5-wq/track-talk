@@ -783,7 +783,7 @@ it("T7: 連絡先らしき文字列では確定に進めず、その動画の欄
 });
 
 // 本体 #1574 T4：最終確認に対象条件を常時出し、カードの文は現金払いのときだけ出す。
-it("#1574 T4: クーポン一部利用＋現金払いの最終確認では対象とカードの2文とも出る", async () => {
+it("日本語表示の最終確認では対象・カード文言が出ない（プレミアム、クーポン一部利用＋現金払い）", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
@@ -799,12 +799,10 @@ it("#1574 T4: クーポン一部利用＋現金払いの最終確認では対象
   await addVideo(groups()[0], "run.mp4");
   await act(async () => button("¥1,000クーポン（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
-  const notice = container.querySelector('[data-testid="eligibility-card-notice"]');
-  expect(notice?.textContent).toBe("申込みは、日本に居住する方を対象とします。 お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。");
-  expect(notice!.compareDocumentPosition(container.querySelector('a[href="/legal/commerce"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(container.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
 
-it("#1574 T4: クーポン全額（現金なし）の最終確認では対象の1文だけ出る", async () => {
+it("日本語表示の最終確認では対象・カード文言が出ない（プレミアム、クーポン全額）", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 3000 }] };
@@ -820,7 +818,7 @@ it("#1574 T4: クーポン全額（現金なし）の最終確認では対象の
   await addVideo(groups()[0], "run.mp4");
   await act(async () => button("¥3,000クーポン（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
-  expect(container.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe("申込みは、日本に居住する方を対象とします。");
+  expect(container.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
 
 

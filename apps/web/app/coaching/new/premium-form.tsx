@@ -836,7 +836,7 @@ export function PremiumRequestForm() {
                         {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直下・レース情報より上、全グループ種別で出す。 */}
                         <div className="space-y-1">
                           <label htmlFor={`premium-subject-${video.key}`} className="block text-xs font-semibold text-slate-300">
-                            {subjectDescriptionLabel()}<span className="ml-1 font-normal text-red-300">{L("必須")}</span>
+                            {subjectDescriptionLabel()}
                           </label>
                           <Input
                             id={`premium-subject-${video.key}`}
@@ -961,8 +961,7 @@ export function PremiumRequestForm() {
           <div role="status" className="space-y-1 text-xs text-slate-300">
             {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
             {videos.length === 0 ? <p>{L("動画を1本以上追加してください。")}</p> : null}
-            {(needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) ? <p>{L("上の同意・宣言にチェックを入れてください。")}</p> : null}
-          </div>
+                      </div>
         ) : null}
       </form>
     </div>
