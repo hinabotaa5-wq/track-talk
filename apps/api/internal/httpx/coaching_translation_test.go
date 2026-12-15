@@ -30,7 +30,8 @@ const (
 	trFailed       = "failed"
 )
 
-// fakeTranslator は Claude の代役。既定では英訳を "EN<…>"、和訳を日本語の固定文で返す。
+// fakeTranslator は Claude の代役。既定では英訳を英語の固定文（原文ごとに異なる）、和訳を日本語の固定文で返す。
+// 英訳に日本語原文を埋め込むと、原文返しを弾く検証（本体 #1879）に正しく棄却されるため埋め込まない。
 type fakeTranslator struct {
 	mu      sync.Mutex
 	prompts []string
@@ -78,6 +79,28 @@ func translationSource(prompt string) string {
 	return prompt[i+len("<<<\n") : j]
 }
 
+// fakeEnglishTranslation は、原文ごとに異なる英語の固定文を返す。原文の数値は保持する
+// （数値照合を通すため）。区別用の文字列は数字を含まない形にする（数値照合を壊さないため）。
+func fakeEnglishTranslation(source string) string {
+	sum := sha256.Sum256([]byte(source))
+	var b strings.Builder
+	for _, c := range hex.EncodeToString(sum[:6]) {
+		if '0' <= c && c <= '9' {
+			b.WriteRune('a' + (c - '0'))
+		} else {
+			b.WriteRune('k' + (c - 'a'))
+		}
+	}
+	// 「11秒20」のような日本語の時刻表現は、数値照合と同じ形（11.20）に寄せて保持する。
+	normalized := regexp.MustCompile(`(\d+)分(\d+)秒(\d+)`).ReplaceAllString(source, "$1:$2.$3")
+	normalized = regexp.MustCompile(`(\d+)秒(\d+)`).ReplaceAllString(normalized, "$1.$2")
+	numbers := regexp.MustCompile(`[+-]\d+(?:\.\d+)?|\d+:\d+(?:\.\d+)?|\d+\.\d+|\d+/\d+|\d+`).FindAllString(normalized, -1)
+	if len(numbers) == 0 {
+		return "English translation " + b.String()
+	}
+	return "English translation " + b.String() + " " + strings.Join(numbers, " ")
+}
+
 func fakeJapaneseTranslation(source string) string {
 	numbers := regexp.MustCompile(`\d+(?:\.\d+)?`).FindAllString(source, -1)
 	if len(numbers) == 0 {
@@ -90,7 +113,7 @@ func fakeJapaneseTranslation(source string) string {
 func defaultTranslation(prompt string) string {
 	wrap := func(s string) string {
 		if strings.Contains(prompt, "into English") {
-			return "EN<" + s + ">"
+			return fakeEnglishTranslation(s)
 		}
 		return fakeJapaneseTranslation(s)
 	}
@@ -372,10 +395,10 @@ func TestCoachingTranslationReview(t *testing.T) {
 	waitForItem(t, trReview, id, "question", trDone)
 
 	// A1: コーチが決まった時点で相談文と選手情報欄の英訳が、項目ごとに保存される。
-	if got := storedItem(t, trReview, id, "question"); got.Translation != "EN<"+translationQuestion+">" || got.SourceHash != sourceHash(translationQuestion) || got.State != trDone {
+	if got := storedItem(t, trReview, id, "question"); got.Translation != fakeEnglishTranslation(translationQuestion) || got.SourceHash != sourceHash(translationQuestion) || got.State != trDone {
 		t.Fatalf("question item %+v", got)
 	}
-	if got := storedItem(t, trReview, id, "subject_description"); got.Translation != "EN<"+translationSubject+">" || got.State != trDone {
+	if got := storedItem(t, trReview, id, "subject_description"); got.Translation != fakeEnglishTranslation(translationSubject) || got.State != trDone {
 		t.Fatalf("subject item %+v", got)
 	}
 	if ai.calls() != 2 {
@@ -396,8 +419,8 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	// A10: コーチの詳細では question_en・subject_description_en が返る。原文はそのまま。
 	v, raw := getReviewTranslationView(t, h, "/v1/coach/requests/"+id, coach)
-	if v.Question != translationQuestion || v.QuestionEn == nil || *v.QuestionEn != "EN<"+translationQuestion+">" ||
-		v.SubjectDescription != translationSubject || v.SubjectDescriptionEn == nil || *v.SubjectDescriptionEn != "EN<"+translationSubject+">" {
+	if v.Question != translationQuestion || v.QuestionEn == nil || *v.QuestionEn != fakeEnglishTranslation(translationQuestion) ||
+		v.SubjectDescription != translationSubject || v.SubjectDescriptionEn == nil || *v.SubjectDescriptionEn != fakeEnglishTranslation(translationSubject) {
 		t.Fatalf("coach view %s", raw)
 	}
 
@@ -430,7 +453,7 @@ func TestCoachingTranslationReview(t *testing.T) {
 		t.Fatalf("resubmit %d %s", r.Code, r.Body.String())
 	}
 	waitForCalls(t, ai, 4)
-	if got := storedItem(t, trReview, id, "question"); got.Translation != "EN<"+revised+">" || got.SourceHash != sourceHash(revised) || ai.calls() != 4 {
+	if got := storedItem(t, trReview, id, "question"); got.Translation != fakeEnglishTranslation(revised) || got.SourceHash != sourceHash(revised) || ai.calls() != 4 {
 		t.Fatalf("resubmitted item %+v calls=%d", got, ai.calls())
 	}
 
@@ -480,12 +503,12 @@ func TestCoachingTranslationReview(t *testing.T) {
 	execSQLArgs(t, `UPDATE coaching_translation_items SET translation_version=0
 		WHERE ref_type=$1 AND ref_id=$2 AND item_key='question'`, trReview, id)
 	v, raw = getReviewTranslationView(t, h, "/v1/coach/requests/"+id, coach)
-	if v.QuestionEn == nil || *v.QuestionEn != "EN<"+revised+">" || v.QuestionEnState != "ready" {
+	if v.QuestionEn == nil || *v.QuestionEn != fakeEnglishTranslation(revised) || v.QuestionEnState != "ready" {
 		t.Fatalf("old-version question should remain visible %s", raw)
 	}
 	waitForCalls(t, ai, 13)
 	waitForCondition(t, "question version restored", func() bool {
-		return storedItem(t, trReview, id, "question").Version == 3
+		return storedItem(t, trReview, id, "question").Version == 4
 	})
 
 	// A5・A11: 原文が変わらなければ backfill でも API を呼ばない（全て skipped）。対象外は無い。
@@ -806,7 +829,7 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 	}
 	submitted := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true})
 	// 書き込み応答は翻訳を待たない。自分の文の英訳は本人には出ない。
-	if submitted.Code != http.StatusOK || strings.Contains(submitted.Body.String(), `"question_en":`+jsonText("EN<"+question+">")) {
+	if submitted.Code != http.StatusOK || strings.Contains(submitted.Body.String(), `"question_en":`+jsonText(fakeEnglishTranslation(question))) {
 		t.Fatalf("submit %d %s", submitted.Code, submitted.Body.String())
 	}
 	waitForCalls(t, ai, 1)
@@ -828,9 +851,9 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 		t.Fatalf("calls %d, want 4", ai.calls())
 	}
 	for key, want := range map[string]string{
-		"question":      "EN<" + question + ">",
+		"question":      fakeEnglishTranslation(question),
 		"answer":        fakeJapaneseTranslation(answer),
-		"clarify_body":  "EN<" + clarify + ">",
+		"clarify_body":  fakeEnglishTranslation(clarify),
 		"clarification": fakeJapaneseTranslation(clarification),
 	} {
 		if got := storedItem(t, trConsultation, c.ID, key); got.Translation != want || got.State != trDone {
@@ -845,7 +868,7 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 		t.Fatalf("owner room view %+v", rows)
 	}
 	rows = consultationRoomTranslations(t, h, coach, path)
-	if len(rows) != 1 || rows[0].QuestionEn == nil || *rows[0].QuestionEn != "EN<"+question+">" ||
+	if len(rows) != 1 || rows[0].QuestionEn == nil || *rows[0].QuestionEn != fakeEnglishTranslation(question) ||
 		rows[0].AnswerJa != nil || rows[0].ClarifyBodyEn == nil || rows[0].ClarificationJa != nil {
 		t.Fatalf("coach room view %+v", rows)
 	}
@@ -935,10 +958,10 @@ func TestCoachingTranslationMessages(t *testing.T) {
 	for _, m := range coachMsgs {
 		coachByRole[m.SenderRole] = m
 	}
-	if m := coachByRole["requester"]; m.BodyEn == nil || *m.BodyEn != "EN<"+userBody+">" || m.BodyState != "ready" {
+	if m := coachByRole["requester"]; m.BodyEn == nil || *m.BodyEn != fakeEnglishTranslation(userBody) || m.BodyState != "ready" {
 		t.Fatalf("coach view requester message %s", coachRaw)
 	}
-	if m := coachByRole["guardian"]; m.BodyEn == nil || *m.BodyEn != "EN<"+guardianBody+">" {
+	if m := coachByRole["guardian"]; m.BodyEn == nil || *m.BodyEn != fakeEnglishTranslation(guardianBody) {
 		t.Fatalf("coach view guardian message %s", coachRaw)
 	}
 	if m := coachByRole["coach"]; m.BodyJa != nil || string(m.MenuJa) != "null" || m.BodyState != "not_applicable" {

@@ -167,6 +167,14 @@ func TestDisplayStateFor(t *testing.T) {
 			SourceHash: itemSourceHash(athleteUnit.source), State: itemStateDone,
 			Translation: strPtr("I did strides"), TranslationVersion: translationVersion,
 		}, true, displayReady, true},
+		{"untranslated japanese done is pending", en, athleteUnit, false, db.CoachingTranslationItem{
+			SourceHash: itemSourceHash(athleteUnit.source), State: itemStateDone,
+			Translation: strPtr(athleteUnit.source), TranslationVersion: translationVersion,
+		}, true, displayPending, false},
+		{"untranslated english done is pending", ja, coachUnit, false, db.CoachingTranslationItem{
+			SourceHash: itemSourceHash(coachUnit.source), State: itemStateDone,
+			Translation: strPtr(coachUnit.source), TranslationVersion: translationVersion,
+		}, true, displayPending, false},
 		{"flag off hides existing", translationViewer{locale: "ja", flagOn: false, coachEn: true}, coachUnit, false, done, true, displayNotApplicable, false},
 		{"coach ja hides existing", translationViewer{locale: "ja", flagOn: true, coachEn: false}, coachUnit, false, done, true, displayNotApplicable, false},
 	}
@@ -204,6 +212,7 @@ func TestGenerationEligible(t *testing.T) {
 		{"missing", db.CoachingTranslationItem{}, false, false, true},
 		{"done current", db.CoachingTranslationItem{SourceHash: itemSourceHash("Run"), State: itemStateDone, Translation: strPtr("走る"), TranslationVersion: translationVersion}, true, false, false},
 		{"done stale", db.CoachingTranslationItem{SourceHash: itemSourceHash("Run"), State: itemStateDone, Translation: strPtr("走る"), TranslationVersion: 1}, true, false, true},
+		{"done untranslated current", db.CoachingTranslationItem{SourceHash: itemSourceHash("Run"), State: itemStateDone, Translation: strPtr("Run"), TranslationVersion: translationVersion}, true, false, true},
 		{"failed before retry", db.CoachingTranslationItem{SourceHash: itemSourceHash("Run"), State: itemStateFailed, AttemptCount: 1, NextRetryAt: &future}, true, false, false},
 		{"failed before retry bypassed by backfill", db.CoachingTranslationItem{SourceHash: itemSourceHash("Run"), State: itemStateFailed, AttemptCount: 1, NextRetryAt: &future}, true, true, true},
 		{"failed maxed even for backfill", db.CoachingTranslationItem{SourceHash: itemSourceHash("Run"), State: itemStateFailed, AttemptCount: translationMaxAttempts, NextRetryAt: &past}, true, true, false},
