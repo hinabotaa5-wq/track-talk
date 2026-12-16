@@ -1,5 +1,5 @@
-import { L } from "@/lib/i18n";
-import { formatDateTime, formatYen } from "./format";
+import { currentLocale, L } from "@/lib/i18n";
+import { formatDateTime, formatDisplayPrice, formatYen } from "./format";
 import type {
   CoachingContract,
   CoachingContractStatus,
@@ -39,8 +39,25 @@ export function planDurationLabel(kind: CoachingPlanKind, days: number): string 
   return L("{days}日", { days });
 }
 
-export function planSummary(plan: Pick<CoachingPlan, "kind" | "duration_days" | "price_yen">): string {
-  return `${planKindLabels[plan.kind]} · ${planDurationLabel(plan.kind, plan.duration_days)} · ${formatYen(plan.price_yen)}`;
+// 選手向けの金額は英語表示でドル概算、コーチ向けは円の確定額（英語化残件）。
+// 日本語表示ではどちらも円で同じ。
+export function planPriceText(yen: number, forAthlete: boolean): string {
+  return forAthlete ? formatDisplayPrice(yen) : formatYen(yen);
+}
+
+export function planSummary(plan: Pick<CoachingPlan, "kind" | "duration_days" | "price_yen">, forAthlete = false): string {
+  return `${planKindLabels[plan.kind]} · ${planDurationLabel(plan.kind, plan.duration_days)} · ${planPriceText(plan.price_yen, forAthlete)}`;
+}
+
+// プランの題名・説明はコーチが書いた文で英訳経路が無い。英語表示で日本語の
+// 原文をそのまま出さず、題名は一般名にし説明は出さない（R-15 と同じ扱い、D-5）。
+const japanesePlanText = /[぀-ヿ㐀-鿿]/;
+export function planTitleText(title: string): string {
+  return currentLocale() === "en" && japanesePlanText.test(title) ? L("継続プラン") : title;
+}
+export function planDescriptionText(description: string | null | undefined): string | null {
+  if (!description) return null;
+  return currentLocale() === "en" && japanesePlanText.test(description) ? null : description;
 }
 
 const planMenuUpdatesLabels: Record<PlanMenuUpdates, string> = {
@@ -59,10 +76,10 @@ function videoReviewsLabel(n: number): string {
 }
 
 // planIncludes は、「何が返ってくるか」を1項目1行にする。書いていない項目は出さない。
-export function planIncludes(p: PlanIncludes): { label: string; value: string }[] {
+export function planIncludes(p: PlanIncludes, forAthlete = false): { label: string; value: string }[] {
   const out: { label: string; value: string }[] = [];
   if (p.service_type !== undefined) out.push({ label: L("サービス"), value: serviceLabel(p.service_type) });
-  if (p.additional_consultation_price_yen != null) out.push({ label: L("追加相談の料金"), value: L("{v0}／回", { v0: formatYen(p.additional_consultation_price_yen) }) });
+  if (p.additional_consultation_price_yen != null) out.push({ label: L("追加相談の料金"), value: L("{v0}／回", { v0: planPriceText(p.additional_consultation_price_yen, forAthlete) }) });
   if (p.competition_name) out.push({ label: L("大会"), value: p.competition_name });
   if (p.support_start_date && p.competition_date) out.push({ label: L("支援日程"), value: L("{support_start_date} 〜 {competition_date}（大会当日まで）", { support_start_date: p.support_start_date, competition_date: p.competition_date }) });
   if (p.call_count) out.push({ label: L("ビデオ通話"), value: L("{call_count}回・1回{v1}分", { call_count: p.call_count, v1: p.call_minutes ?? 30 }) });
@@ -71,7 +88,7 @@ export function planIncludes(p: PlanIncludes): { label: string; value: string }[
     if (p.venue_area) out.push({ label: L("地域"), value: p.venue_area });
     if (p.venue_name) out.push({ label: L("会場"), value: p.venue_name });
     if (p.session_count) out.push({ label: L("対面指導"), value: L("{session_count}回{v1}", { session_count: p.session_count, v1: p.session_minutes ? L("・1回{minutes}分", { minutes: p.session_minutes }) : "" }) });
-    if (p.travel_fee_yen != null) out.push({ label: L("交通費"), value: L("{v0}（基本料金に加算）", { v0: formatYen(p.travel_fee_yen) }) });
+    if (p.travel_fee_yen != null) out.push({ label: L("交通費"), value: L("{v0}（基本料金に加算）", { v0: planPriceText(p.travel_fee_yen, forAthlete) }) });
     if (p.max_participants) out.push({ label: L("募集人数"), value: L("{max_participants}人まで", { max_participants: p.max_participants }) });
   }
   if (p.video_reviews !== null) out.push({ label: L("動画への返答"), value: videoReviewsLabel(p.video_reviews) });

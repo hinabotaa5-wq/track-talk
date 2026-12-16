@@ -1,5 +1,6 @@
 "use client";
-import { privacyHref } from "@/lib/legal-links";
+import { privacyHrefForResidence } from "@/lib/legal-links";
+import { useResidenceCountry } from "@/components/us-legal-consent";
 import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { L } from "@/lib/i18n";
 
@@ -200,6 +201,7 @@ function ReviewCompletionPushGuide({ id, userId, token }: { id: string; userId: 
 // 送った添削の依頼と、届いた返答。
 function ReviewRequestView() {
   const { session, token, loading } = useAuth();
+  const residenceCountry = useResidenceCountry(token);
   const router = useRouter();
   const { id } = useParams<{ id: string }>();
   const paid = useSearchParams().get("paid") === "1";
@@ -214,7 +216,7 @@ function ReviewRequestView() {
 
   async function cancelReview() {
     if (!await confirmDialog({
-      title: L("スタンダードの依頼をキャンセルしますか？"),
+      title: request && isPremium(request) ? L("プレミアムの依頼をキャンセルしますか？") : L("スタンダードの依頼をキャンセルしますか？"),
       body: request?.status === "awaiting_payment"
         ? L("まだお支払いは済んでいません。取り消すと、この依頼ではお支払いができなくなります。")
         : L("お支払いは全額返金・取消し、割引クーポンは返還します。"),
@@ -395,7 +397,7 @@ function ReviewRequestView() {
         <h2 className="text-sm font-semibold text-slate-300">{L("取消・返金・品質・苦情について")}</h2>
         <div className="flex flex-col gap-2">
           <Link href="/me/contact" className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("取消・返金・苦情はお問い合わせください")}</Link>
-          <Link href={privacyHref()} className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("プライバシーについて")}</Link>
+          <Link href={privacyHrefForResidence(residenceCountry)} className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("プライバシーについて")}</Link>
         </div>
       </nav>
 

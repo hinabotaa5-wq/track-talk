@@ -1011,7 +1011,7 @@ it("B1: 英語でも既存キーの返却期限が送った日時の直下に出
     expect(sent?.textContent).toMatch(/^Sent /);
     // CM-13：状態行の下に返却期限を出す。
     expect(sent?.nextElementSibling?.textContent).toBe(en["状態: {v0}"].replace("{v0}", en["添削中"]));
-    expect(sent?.nextElementSibling?.nextElementSibling?.textContent).toBe(en["返却期限: {v0}"].replace("{v0}", "21 Nov 2026, 06:00 JST"));
+    expect(sent?.nextElementSibling?.nextElementSibling?.textContent).toBe(en["返却期限: {v0}"].replace("{v0}", "Nov 21, 2026, 06:00 JST"));
   } finally {
     setActiveLocale("ja");
     if (rendered) await teardown(rendered.root, rendered.container);

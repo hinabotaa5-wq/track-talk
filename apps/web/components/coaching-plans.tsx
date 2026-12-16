@@ -5,7 +5,7 @@ import { CoachConsultSettings } from "@/components/coach-consult-settings";
 
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { coachPledgeItems, planIncludes, planSummary, sortTrialFirst } from "@/lib/coaching-plan";
+import { coachPledgeItems, planDescriptionText, planIncludes, planSummary, planTitleText, sortTrialFirst } from "@/lib/coaching-plan";
 import type { CoachApplication, CoachingPlan, PlanIncludes } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
@@ -55,8 +55,8 @@ function CoachPledgeForm({ token, onSaved }: { token: string | null; onSaved: (c
 }
 
 // PlanIncludesList は、プランで「何が返ってくるか」。書いていない項目は出さない。
-export function PlanIncludesList({ plan }: { plan: PlanIncludes }) {
-  const rows = planIncludes(plan);
+export function PlanIncludesList({ plan, forAthlete = false }: { plan: PlanIncludes; forAthlete?: boolean }) {
+  const rows = planIncludes(plan, forAthlete);
   if (rows.length === 0) return null;
   return (
     <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
@@ -200,10 +200,10 @@ export function PublicPlanList({ plans }: { plans: CoachingPlan[] }) {
         {sortTrialFirst(plans).map((p) => (
           <li key={p.id} className={`rounded-lg p-2 ${p.kind === "trial" ? "border border-blue-400/40 bg-blue-500/10" : "bg-white/5"}`}>
             {p.kind === "trial" ? <TrialBadge /> : null}
-            <p className="font-semibold text-white">{p.title}</p>
-            <p className="text-xs text-slate-300">{planSummary(p)}</p>
-            <PlanIncludesList plan={p} />
-            <p className="mt-1 whitespace-pre-wrap text-slate-200">{p.description}</p>
+            <p className="font-semibold text-white">{planTitleText(p.title)}</p>
+            <p className="text-xs text-slate-300">{planSummary(p, true)}</p>
+            <PlanIncludesList plan={p} forAthlete />
+            {planDescriptionText(p.description) ? <p className="mt-1 whitespace-pre-wrap text-slate-200">{planDescriptionText(p.description)}</p> : null}
             <Link
               href={`/coaching/personal/plans/${p.id}`}
               className="mt-2 flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 text-sm font-semibold text-pure-white"

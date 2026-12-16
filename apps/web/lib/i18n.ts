@@ -320,9 +320,54 @@ const en: Record<I18nKey, string> = {
   "coach.detail.infoSent": "Sent back for clarification",
 };
 
+// 英語の単複（英語化残件）。"{n} people" のように数値の直後に複数形が来る文は、
+// 値が1のときだけ単数形にする（"1 people" を出さない）。辞書側は複数形で書く。
+const singularOf: Record<string, string> = {
+  people: "person",
+  members: "member",
+  participants: "participant",
+  authors: "author",
+  videos: "video",
+  reviews: "review",
+  groups: "group",
+  sessions: "session",
+  times: "time",
+  days: "day",
+  hours: "hour",
+  minutes: "minute",
+  seconds: "second",
+  months: "month",
+  weeks: "week",
+  years: "year",
+  points: "point",
+  notifications: "notification",
+  requests: "request",
+  comments: "comment",
+  posts: "post",
+  athletes: "athlete",
+  coaches: "coach",
+  coupons: "coupon",
+  items: "item",
+  photos: "photo",
+  replies: "reply",
+  characters: "character",
+  marbles: "marble",
+  notes: "note",
+  tickets: "ticket",
+  pts: "pt",
+};
+
+export function pluralizeEnglish(template: string, vars?: Record<string, string | number | null | undefined>): string {
+  if (!vars) return template;
+  return template.replace(
+    /\{(\w+)\}(\s+(?:unread\s+)?)(people|members|participants|authors|videos|reviews|groups|sessions|times|days|hours|minutes|seconds|months|weeks|years|points|notifications|requests|comments|posts|athletes|coaches|coupons|items|photos|replies|characters|marbles|notes|tickets|pts)\b/g,
+    (match, name: string, space: string, noun: string) => (Number(vars[name]) === 1 ? `{${name}}${space}${singularOf[noun]}` : match),
+  );
+}
+
 // 文言を取る。英語にないキーは日本語を返す。{name} は vars で置き換える。
 export function t(locale: Locale, key: I18nKey, vars?: Record<string, string | number>): string {
-  const template = locale === "en" ? en[key] : ja[key];
+  const template = locale === "en" ? pluralizeEnglish(en[key], vars) : ja[key];
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = vars[name];
@@ -380,7 +425,7 @@ export function loadEnglish(): Promise<void> {
 
 function fill(template: string, vars?: Record<string, string | number | null | undefined>): string {
   if (!vars) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+  return pluralizeEnglish(template, vars).replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = vars[name];
     return value === undefined || value === null ? match : String(value);
   });

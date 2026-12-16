@@ -17,7 +17,8 @@ describe("ForeignCoachConsent", () => {
     expect(html).toContain("Coach Exampleさんは米国に住んでいます。申込み内容（動画・種目・質問文・PBなど）をこのコーチへ渡します。");
     expect(html).toContain("米国の制度は");
     expect(html).toContain("個人情報保護委員会の調査");
-    expect(html).toContain("とプライバシーポリシー第7条をご覧ください。");
+    expect(html).toContain('href="/privacy?document=ja#article-7"');
+    expect(html).toContain("プライバシーポリシー第7条");
     expect(html).not.toContain("提供の記録は最後の提供から3年間");
     expect(html).toContain("ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america");
     expect(html).toContain("上記を確認し、このコーチへのデータ提供に同意します");

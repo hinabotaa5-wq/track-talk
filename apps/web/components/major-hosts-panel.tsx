@@ -1,5 +1,6 @@
 "use client";
-import { currentLocale, L, localizeJaDate } from "@/lib/i18n";
+import { currentLocale, englishLoaded, L, localizeJaDate } from "@/lib/i18n";
+import { formatMonthHeading } from "@/lib/format";
 
 import { PageLoading } from "@/components/page-loading";
 
@@ -71,7 +72,7 @@ function MajorHostList({ hosts, error }: { hosts: MajorHost[]; error: string }) 
     <div className="space-y-10">
       {hosts.map((host) => {
         const rows = [
-          { label: L("日程"), value: scheduleRange(localizeJaDate(host.schedule_label)) },
+          { label: L("日程"), value: scheduleRange(host.schedule_label, host.year) },
           // 英語表示では日本語の会場・開催国を出さない（R-07）。
           host.venue && !(currentLocale() === "en" && /[぀-ヿ㐀-鿿]/.test(host.venue)) ? { label: L("会場"), value: host.venue } : null,
           host.country && !(currentLocale() === "en" && /[぀-ヿ㐀-鿿]/.test(host.country)) ? { label: L("開催国"), value: host.country } : null,
@@ -118,10 +119,16 @@ function cityName(host: MajorHost) {
   return name;
 }
 
-function scheduleRange(label: string) {
+function scheduleRange(label: string, year: number) {
   const rest = label.replace(/^\d{4}年/, "");
-  if (rest.includes("日")) return rest; // i18n-data
-  if (/^\d{1,2}月$/.test(rest)) return L("{rest}（日にち未定）", { rest });
+  if (rest.includes("日")) return localizeJaDate(rest); // i18n-data
+  // 月だけ決まっている開催地。先に localizeJaDate へ通すと "8/2027" になって
+  // 月判定に落ち、英語で "Date TBD" になっていた（英語化残件）。
+  const month = /^(\d{1,2})月$/.exec(rest);
+  if (month) {
+    const shown = currentLocale() === "en" && englishLoaded() ? formatMonthHeading(year, Number(month[1]), true) : rest;
+    return L("{rest}（日にち未定）", { rest: shown });
+  }
   return L("日程未定");
 }
 

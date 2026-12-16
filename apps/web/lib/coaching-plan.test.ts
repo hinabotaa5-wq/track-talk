@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { formatDateTime, formatYen } from "./format";
-import { contractPeriodLabel, planDurationLabel, planIncludes, planSummary, sortTrialFirst } from "./coaching-plan";
+import { contractPeriodLabel, planDescriptionText, planDurationLabel, planIncludes, planSummary, planTitleText, sortTrialFirst } from "./coaching-plan";
+import { installEnglish, setActiveLocale } from "./i18n";
+import { en } from "./i18n-en";
 
 describe("planDurationLabel", () => {
   it("期間プランは2週間か1か月、単発は日数で出す", () => {
@@ -80,5 +82,28 @@ describe("planSummary", () => {
   it("種類・期間・値段を1行にする", () => {
     expect(formatYen(300000)).toBe("300,000円");
     expect(planSummary({ kind: "period", duration_days: 30, price_yen: 8000 })).toBe("期間プラン · 1か月 · 8,000円");
+  });
+});
+
+describe("プランの英語表示（D-5・英語化残件）", () => {
+  afterEach(() => setActiveLocale("ja"));
+  it("英語表示では日本語の題名を一般名にし、説明を出さない", () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    expect(planTitleText("1ヶ月プラン")).toBe("Ongoing plan");
+    expect(planTitleText("Sprint plan")).toBe("Sprint plan");
+    expect(planDescriptionText("毎週メニューを作ります")).toBeNull();
+    expect(planDescriptionText("Weekly menus")).toBe("Weekly menus");
+    setActiveLocale("ja");
+    expect(planTitleText("1ヶ月プラン")).toBe("1ヶ月プラン");
+    expect(planDescriptionText("毎週メニューを作ります")).toBe("毎週メニューを作ります");
+  });
+  it("選手向けの金額は英語表示でドル、コーチ向けは円", () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    const plan = { kind: "period" as const, duration_days: 30, price_yen: 16000 };
+    expect(planSummary(plan, true)).toContain("$100.00");
+    expect(planSummary(plan)).toContain("16,000");
+    expect(planSummary(plan)).not.toContain("$");
   });
 });

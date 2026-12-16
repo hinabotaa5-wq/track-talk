@@ -8,7 +8,7 @@
   <title>メールアドレスの変更の確認 / Confirm your email change</title>
 </head>
 <body style="margin:0;padding:0;background-color:#0c2654;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">下のボタンを押すと、メールアドレスが {{ .NewEmail }} に変わります。</div>
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">下のボタンを押すと、メールアドレスが {{ .NewEmail }} に変わります。 / Tap the button below to change your email address to {{ .NewEmail }}.</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0c2654" style="background-color:#0c2654;">
     <tr>
       <td align="center" style="padding:40px 16px;">
@@ -27,7 +27,7 @@
               </table>
               <p style="margin:28px 0 8px;font-size:13px;line-height:1.6;color:#a8e1ff;">ボタンが開けないときは、このリンクをブラウザに貼り付けてください。</p>
               <p style="margin:0;font-size:13px;line-height:1.6;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#6ccdff;">{{ .ConfirmationURL }}</a></p>
-              <p style="margin:24px 0 0;font-size:14px;line-height:1.7;color:#d4f0ff;">Tap the button above to change your email address to { .NewEmail }. If the button does not open, paste the link above into your browser.</p><p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#a8e1ff;">If you did not request this, you can ignore this email.</p>
+              <p style="margin:24px 0 0;font-size:14px;line-height:1.7;color:#d4f0ff;">Tap the button above to change your email address to {{ .NewEmail }}. If the button does not open, paste the link above into your browser.</p><p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#a8e1ff;">If you did not request this, you can ignore this email.</p>
               <p style="margin:28px 0 0;font-size:13px;line-height:1.6;color:#a8e1ff;">心当たりがなければ、このメールは破棄してください。<br><a href="{{ .SiteURL }}" style="color:#a8e1ff;text-decoration:none;">{{ .SiteURL }}</a></p>
             </td>
           </tr>

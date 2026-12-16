@@ -4,7 +4,7 @@ import { L } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { formatDateTime, formatYen, todayInTokyo } from "@/lib/format";
+import { formatDateTime, formatDisplayPrice, formatYen, todayInTokyo } from "@/lib/format";
 import type { CoachingContract } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useCallback, useEffect, useState } from "react";
@@ -72,14 +72,14 @@ function Offer({ a, role, busy, onAct }: { a: Absence; role: "requester" | "coac
             {L("終了日が{from}から{to}に変わります。追加料金はなく、価格（{price}）と内容は変わりません。", {
               from: absenceEndDay(a.original_ends_at),
               to: absenceEndDay(a.proposed_ends_at),
-              price: formatYen(a.price_yen),
+              price: role === "coach" ? formatYen(a.price_yen) : formatDisplayPrice(a.price_yen),
             })}
           </p>
         </div>
         <div className="space-y-1 rounded-lg border border-white/20 bg-white/10 p-2">
           <p className="font-semibold text-white">{L("案2: 延長せずに終了する")}</p>
           <p>
-            {L("今日終了した場合の返金の概算は{yen}です（未経過分の日割り・全額返金、解約料なし）。", { yen: formatYen(a.refund_estimate_yen) })}
+            {L("今日終了した場合の返金の概算は{yen}です（未経過分の日割り・全額返金、解約料なし）。", { yen: role === "coach" ? formatYen(a.refund_estimate_yen) : formatDisplayPrice(a.refund_estimate_yen) })}
             {refundTiming}
           </p>
         </div>

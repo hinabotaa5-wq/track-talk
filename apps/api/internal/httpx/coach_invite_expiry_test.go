@@ -164,7 +164,7 @@ func TestCoachInviteUseNotifiesAdminsAndRecords(t *testing.T) {
 func useInviteFrom(t *testing.T, h http.Handler, tok, code, remote string) *httptest.ResponseRecorder {
 	t.Helper()
 	var buf bytes.Buffer
-	_ = json.NewEncoder(&buf).Encode(map[string]any{"code": code})
+	_ = json.NewEncoder(&buf).Encode(map[string]any{"code": code, "coach_terms_consent": true, "coach_terms_version": "2026-12-16b", "coach_addendum_version": "coach-addendum-2026-12-16b", "coach_terms_language": "en"})
 	req := httptest.NewRequest(http.MethodPost, "/v1/coach/invite", &buf)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+tok)

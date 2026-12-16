@@ -14,6 +14,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { ServiceConsentText } from "@/components/service-consent-text";
+import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { documentConsentMetadata, rememberDocumentConsent, rememberUsDocumentConsent, usDocumentConsentMetadata } from "@/lib/document-consent";
 import { UsLegalConsentCheckboxes } from "@/components/us-legal-consent";
 import { rememberOverseasConsent, signupConsentMetadata } from "@/lib/overseas-consent";
@@ -236,6 +237,10 @@ export default function RegisterPage() {
           <Input type="password" autoComplete="new-password" aria-label={t(shown, "register.password")} placeholder={t(shown, "register.password")} {...form.register("password")} />
         </label>
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
+        <details className="space-y-2 text-sm">
+          <summary className="cursor-pointer text-blue-300">{L("国外への個人情報の提供について")}</summary>
+          <OverseasConsentNotice />
+        </details>
         <label className="flex cursor-pointer items-start gap-2 text-sm">
           <input
             type="checkbox"

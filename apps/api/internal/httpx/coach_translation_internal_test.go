@@ -68,3 +68,45 @@ func TestDropContactLikeTranslationKeepsNormal(t *testing.T) {
 		t.Fatalf("normal translation changed: %+v", got)
 	}
 }
+
+// 訳文の日本語残留・空訳・創作を弾く（D-7）。
+func TestValidateCoachTranslation(t *testing.T) {
+	row := db.ListPublicCoachesRow{Name: "松尾祐輝", Hitokoto: "短距離のコーチです", Achievements: "全国大会出場", BestRecord: "100m 10秒95"}
+	good := coachTranslationContent{Name: "Yuki Matsuo", Hitokoto: "Sprint coach", Achievements: "National championships", BestRecord: "100m 10.95"}
+	if err := validateCoachTranslation(row, good); err != nil {
+		t.Fatalf("good: %v", err)
+	}
+	bad := good
+	bad.Name = "松尾祐輝"
+	if err := validateCoachTranslation(row, bad); err == nil {
+		t.Fatal("name_en with Japanese should fail")
+	}
+	bad = good
+	bad.Hitokoto = "短距離のコーチです"
+	if err := validateCoachTranslation(row, bad); err == nil {
+		t.Fatal("hitokoto_en returned as-is should fail")
+	}
+	bad = good
+	bad.Achievements = ""
+	if err := validateCoachTranslation(row, bad); err == nil {
+		t.Fatal("empty translation should fail")
+	}
+	emptyRow := db.ListPublicCoachesRow{Name: "松尾祐輝"}
+	bad = coachTranslationContent{Name: "Yuki Matsuo", Hitokoto: "Invented"}
+	if err := validateCoachTranslation(emptyRow, bad); err == nil {
+		t.Fatal("invented translation for empty source should fail")
+	}
+	// 原文が空の項目への創作は、その項目だけ落として他は残す（訳全体は捨てない）。
+	cleared := clearEmptySourceTranslation(emptyRow, bad)
+	if cleared.Hitokoto != "" || cleared.Name != "Yuki Matsuo" {
+		t.Fatalf("clearEmptySourceTranslation = %+v", cleared)
+	}
+	if err := validateCoachTranslation(emptyRow, cleared); err != nil {
+		t.Fatalf("cleared should validate: %v", err)
+	}
+	// 保存済み訳の残留検証は空項目（連絡先らしさで落とした分）を許す。
+	stored := coachTranslationContent{Name: "Yuki Matsuo"}
+	if err := validateCoachTranslationResidual(row, stored); err != nil {
+		t.Fatalf("stored with empty fields: %v", err)
+	}
+}

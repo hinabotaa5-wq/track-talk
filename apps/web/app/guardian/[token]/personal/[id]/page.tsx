@@ -55,7 +55,7 @@ export default function GuardianContractPage() {
             <p className="font-bold text-white">{contract.coach.name ?? L("名前なし")}</p>
           </div>
         ) : null}
-        <ContractDetails contract={contract} />
+        <ContractDetails contract={contract} forAthlete />
         {contract.starts_at ? <p className="text-sm text-slate-200">{L("期間: {v0}", { v0: contractPeriod(contract) })}</p> : null}
       </section>
       {contract.status === "active" || contract.status === "ended" || contract.status === "refunded" ? (

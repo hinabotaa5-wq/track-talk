@@ -38,7 +38,7 @@ export function inlineScriptHashes(): string[] {
 export const publicCspSource =
   "/((?!upload(?:/|$)|me(?:/|$)|posts/(?:new|video|url|youtube|instagram|practice|recruit)(?:/|$)|posts/[^/]+/edit(?:/|$)" +
   "|admin(?:/|$)|coach$|coach/(?:apply|commerce|consultations|contracts|feedback|history|offers|payouts|plans|price|profile|requests|reviewing|support-consults|withdraw)(?:/|$)" +
-  "|coaching/(?:personal|requests|support-consults)(?:/|$)|player(?:/|$)|consent(?:/|$)).*)";
+  "|coaching/(?:personal|requests|support-consults)(?:/|$)|player(?:/|$)|consent(?:/|$)|terms$|privacy$|legal/(?:commerce|platform)$).*)";
 
 // nonce を渡すとログイン必須エリア向け（script-src から 'unsafe-inline' を外し、
 // Next が描くスクリプトは nonce、レイアウトの固定スクリプトは hash で許可する）。

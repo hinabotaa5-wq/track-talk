@@ -285,10 +285,11 @@ it("招待コードの送信が成功すると、応答の application で承認
   await act(async () => root.render(<CoachDashboard />));
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setter.call(inviteInput()!, "ABCD2345"); inviteInput()!.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async () => inviteInput()!.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   const posted = apiFetch.mock.calls.find(([path]) => path === "/v1/coach/invite");
   expect(posted?.[1]).toMatchObject({ method: "POST" });
-  expect(JSON.parse(posted![1].body)).toEqual({ code: "ABCD2345" });
+  expect(JSON.parse(posted![1].body)).toMatchObject({ code: "ABCD2345", coach_terms_consent: true });
   expect(container.querySelector('nav[aria-label="コーチのメニュー"]')).not.toBeNull();
   expect(inviteInput()).toBeNull();
 });
@@ -303,6 +304,7 @@ it("招待コードの送信が失敗すると、フォーム内にエラーを�
   await act(async () => root.render(<CoachDashboard />));
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setter.call(inviteInput()!, "WRONG123"); inviteInput()!.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async () => inviteInput()!.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(inviteInput()!.form!.textContent).toContain("招待コードが見つかりません");
   expect(container.querySelector('nav[aria-label="コーチのメニュー"]')).toBeNull();

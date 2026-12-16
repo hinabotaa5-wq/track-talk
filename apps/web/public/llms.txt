@@ -6,9 +6,9 @@
 ## サービス概要
 
 - スタンダード: 動画1本への回答。良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。
-- プレミアム: プレミアムを設定しているコーチで利用できます。合計6本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。
+- プレミアム: プレミアムを設定しているコーチで利用できます。合計5本までの動画をテーマ別グループに分けて送り、グループごとの回答と全体のまとめが返ってきます。
 - 料金: コーチごとに異なります。各コーチのページと申込み画面に税込価格を表示します。
-- 対象: 現在、申込みは選手が日本人の方のみを対象とし、お支払いは日本で発行されたクレジットカードのみです。
+- 対象: 現在、申込みは日本に居住する方を対象とし、お支払いは日本で発行されたクレジットカードのみです。米国在住の成人向けの開放を準備中です。
 - 注意: フォームと技術に関する診断であり、医療上の診断ではありません。ケガや痛み、病気に関する相談には対応していません。
 
 ## 主要ページ
@@ -21,4 +21,4 @@
 
 ## About (English)
 
-TrackTalk | Online track & field video review by coaches. Standard covers one video with feedback within 48 hours. Premium, where a coach offers it, covers up to six videos grouped by theme, with feedback per group and an overall summary. Prices are set by each coach and shown tax-included. Requests are currently open to Japanese athletes only, paid by credit card issued in Japan. This is a diagnosis of form and technique, not a medical diagnosis.
+TrackTalk | Online track & field video review by coaches. Standard covers one video with feedback within 48 hours. Premium, where a coach offers it, covers up to five videos grouped by theme, with feedback per group and an overall summary. Prices are set by each coach and shown tax-included. Requests are currently open to residents of Japan, paid by credit card issued in Japan. Opening for adults residing in the United States is in preparation. This is a diagnosis of form and technique, not a medical diagnosis.

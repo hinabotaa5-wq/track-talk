@@ -2,14 +2,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   detectBrowserLocale,
+  installEnglish,
+  L,
   mainTabLabel,
+  setActiveLocale,
   t,
 } from "./i18n";
+import { en } from "./i18n-en";
 
 const realLanguage = Object.getOwnPropertyDescriptor(window.navigator, "language");
 const realLanguages = Object.getOwnPropertyDescriptor(window.navigator, "languages");
 
 afterEach(() => {
+  setActiveLocale("ja");
   localStorage.clear();
   if (realLanguage) Object.defineProperty(window.navigator, "language", realLanguage);
   if (realLanguages) Object.defineProperty(window.navigator, "languages", realLanguages);
@@ -104,3 +109,17 @@ describe("ログイン画面の文言", () => {
 });
 
 
+
+describe("英語の単複（英語化残件）", () => {
+  it("1 のときだけ単数形にする", () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    expect(L("{people}人", { people: 1 })).toBe("1 person");
+    expect(L("{people}人", { people: 2 })).toBe("2 people");
+    expect(L("レビュー {review_count}件", { review_count: 1 })).toBe("1 review");
+    expect(L("{days}日", { days: 1 })).toBe("1 day");
+    expect(L("{days}日", { days: 30 })).toBe("30 days");
+    expect(t("en", "notify.unread", { count: 1 })).toBe("1 unread notification");
+    expect(t("en", "notify.unread", { count: 3 })).toBe("3 unread notifications");
+  });
+});

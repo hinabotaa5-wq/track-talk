@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { LocaleProvider } from "@/components/locale-provider";
 import { loadEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
-import { CoachingFaq, coachingFaqItems } from "./coaching-faq";
+import { CoachingFaq, coachingFaqItems, coachingFaqItemsEn } from "./coaching-faq";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/coaching" }));
 afterEach(() => { setActiveLocale("ja"); vi.restoreAllMocks(); });
@@ -74,4 +74,10 @@ it("サーバーで作ったFAQの文言もブラウザ言語で英訳され、�
     await act(async () => root.unmount());
     container.remove();
   }
+});
+
+it("JSON-LD の英語 FAQ は画面の英訳辞書と一致する（英語化残件）", () => {
+  expect(coachingFaqItemsEn.map(({ question, answer }) => [question, answer])).toEqual(
+    approvedFaq.map(([question, answer]) => [en[question], en[answer]]),
+  );
 });

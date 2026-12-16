@@ -5,7 +5,9 @@ import Link from "next/link";
 // 米国居住者（variant="us"）は日本語文書への同意を取らない。US 規約・
 // プライバシー・消費者健康データは UsLegalConsentCheckboxes で別に同意を取り、
 // ここでは国外提供（個人情報保護法28条）の同意だけを示す。ガイドラインは
-// 英語版が無いため US 同意対象に含めない（仮置き）。
+// 全文英訳があるが US 同意対象に含めない法務判断（document-consent.ts 参照）。
+// 日本語文書へのリンクは ?document=ja で明示し、英語表示の日本居住者でも
+// 同意対象の日本語文書そのものを読める形にする。
 export function ServiceConsentText({ variant = "jp" }: { variant?: "jp" | "us" }) {
   if (variant === "us") {
     return <span>{L("国外への個人情報の提供に同意する")}</span>;
@@ -13,6 +15,6 @@ export function ServiceConsentText({ variant = "jp" }: { variant?: "jp" | "us" }
   return (
     <span>
       {currentLocale() === "en" ? "I agree to the " : null}
-      <Link href="/terms" className="text-blue-400 underline">{L("利用規約")}</Link>{L("・")}<Link href="/guidelines" className="text-blue-400 underline">{L("コミュニティガイドライン")}</Link>{L("・")}<Link href="/privacy" className="text-blue-400 underline">{L("プライバシーポリシー")}</Link>{L("と国外への個人情報の提供に同意する")}</span>
+      <Link href="/terms?document=ja" className="text-blue-400 underline">{L("利用規約")}</Link>{L("・")}<Link href="/guidelines" className="text-blue-400 underline">{L("コミュニティガイドライン")}</Link>{L("・")}<Link href="/privacy?document=ja" className="text-blue-400 underline">{L("プライバシーポリシー")}</Link>{L("と国外への個人情報の提供に同意する")}</span>
   );
 }

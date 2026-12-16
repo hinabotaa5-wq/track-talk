@@ -1,4 +1,5 @@
 import { L } from "@/lib/i18n";
+import { formatDisplayPrice } from "./format";
 import type { CoachEvent } from "./types";
 
 // 1ヶ月プランの無料相談。API（support_consult.go）の値と合わせる。
@@ -195,7 +196,7 @@ export const consultMinorNote = "18歳未満の方は、あなたが申し込む
 
 export function priceHintLabel(min: number | null, max: number | null): string {
   if (min == null || max == null) return "";
-  const f = (n: number) => L("{v0}円", { v0: n.toLocaleString("ja-JP") });
+  const f = (n: number) => formatDisplayPrice(n);
   return L("{v0}〜{v1}", { v0: f(min), v1: f(max) });
 }
 

@@ -39,7 +39,7 @@ func TestReviewOfferShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &accepted); err != nil || rec.Code != 200 {
 		t.Fatalf("accept %d %s", rec.Code, rec.Body.String())
 	}
-	if accepted.WorkOrder.TermsVersion != 12 || accepted.WorkOrder.Terms.AmountYen != 700 || len(accepted.WorkOrder.Terms.Items) != 8 {
+	if accepted.WorkOrder.TermsVersion != 13 || accepted.WorkOrder.Terms.AmountYen != 700 || len(accepted.WorkOrder.Terms.Items) != 8 {
 		t.Fatalf("work order after accept: %s", rec.Body.String())
 	}
 
@@ -156,11 +156,11 @@ func TestReviewConsultationShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("work orders %d", count)
 	}
-	// 本体 #1007 D4・#1018・#1501：書き留める版は10で、保存される委託内容はスタンダード表記（旧「1回プラン」を含まない）。
+	// 本体 #1007 D4・#1018・#1501：書き留める版は現行版（13）で、保存される委託内容はスタンダード表記（旧「1回プラン」を含まない）。
 	var version int
 	var saved string
 	queryRowArgs(t, `SELECT terms_version, terms::text FROM coach_work_orders WHERE consultation_id=$1`, []any{c.ID}, &version, &saved)
-	if version != 12 || !strings.Contains(saved, "スタンダードの追加質問") || strings.Contains(saved, "1回プラン") || strings.Contains(saved, "補足") {
+	if version != 13 || !strings.Contains(saved, "スタンダードの追加質問") || strings.Contains(saved, "1回プラン") || strings.Contains(saved, "補足") {
 		t.Fatalf("saved work order version %d terms %s", version, saved)
 	}
 	assertWorkOrderDelivered(t, h, coach, "consultation_id", c.ID, "/coach/requests/"+root+"#work-order", "追加質問が届きました")

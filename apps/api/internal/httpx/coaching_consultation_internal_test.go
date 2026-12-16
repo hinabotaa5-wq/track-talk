@@ -90,16 +90,20 @@ func TestOverseasWorkOrderTermsCurrencyAndParty(t *testing.T) {
 		{"GB", "GBP"},
 	} {
 		terms := buildOverseasWorkOrderTerms("Standard (100m). Answer the athlete's question in writing.", 700, deliverBy, now, tt.country, "Coach Alex")
-		if len(terms.Items) != 8 {
+		if len(terms.Items) != 9 {
 			t.Fatalf("country=%s items=%d", tt.country, len(terms.Items))
 		}
 		parties := terms.Items[0].Value
 		payment := terms.Items[7].Value
-		if !strings.Contains(parties, "中窪日向") || !strings.Contains(parties, "Coach Alex") {
+		if !strings.Contains(parties, "Hinata Nakakubo (中窪日向)") || !strings.Contains(parties, "Coach Alex") {
 			t.Fatalf("country=%s parties=%q", tt.country, parties)
 		}
 		if !strings.Contains(payment, "in "+tt.currency) || !strings.Contains(payment, "earlier of") || !strings.Contains(payment, "30 days") || !strings.Contains(payment, "No minimum payout") || !strings.Contains(payment, "no carry-over") {
 			t.Fatalf("country=%s payment=%q", tt.country, payment)
+		}
+		termsItem := terms.Items[8].Value
+		if terms.Items[8].Label != "Terms" || !strings.Contains(termsItem, coachTermsVersion) || !strings.Contains(termsItem, usCoachAddendumVersion) {
+			t.Fatalf("country=%s terms=%q", tt.country, termsItem)
 		}
 		if strings.Contains(payment, "Stripe") || strings.Contains(payment, "¥3,000") || strings.Contains(payment, "繰り越し") {
 			t.Fatalf("country=%s leaked domestic payment text: %q", tt.country, payment)

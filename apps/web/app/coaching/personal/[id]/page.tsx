@@ -19,7 +19,7 @@ import { SenseNoteSharing } from "@/components/sense-note-sharing";
 import { GuardianLinkForm } from "@/components/guardian-link-form";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { contractStatusLabel } from "@/lib/coaching-plan";
-import { formatDateTime, formatYen } from "@/lib/format";
+import { formatDateTime, formatDisplayPrice } from "@/lib/format";
 import type { CoachingContract } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
@@ -145,7 +145,7 @@ function CoachingContractView() {
         <details>
           <summary className="cursor-pointer font-semibold">{L("申し込み内容")}</summary>
           <div className="mt-3 space-y-3">
-            <ContractDetails contract={contract} />
+            <ContractDetails contract={contract} forAthlete={!isCoach} />
             {contract.starts_at ? <p className="text-sm text-slate-200">{L("期間: {v0}", { v0: contractPeriod(contract) })}</p> : null}
           </div>
         </details>
@@ -156,8 +156,8 @@ function CoachingContractView() {
           <p className="text-sm text-slate-200">{waitingText(contract, isCoach)}</p>
         ) : null}
         {!isCoach && contract.payment ? (
-          <p className="text-xs text-slate-300">{L("お支払い {v0}（{v1}）{v2}", { v0: formatYen(contract.payment.amount_yen), v1: formatDateTime(contract.payment.paid_at), v2: contract.payment.refunded_yen > 0 && contract.payment.refunded_at
-              ? L(" · 返金 {amount}（{at}）", { amount: formatYen(contract.payment.refunded_yen), at: formatDateTime(contract.payment.refunded_at) })
+          <p className="text-xs text-slate-300">{L("お支払い {v0}（{v1}）{v2}", { v0: formatDisplayPrice(contract.payment.amount_yen), v1: formatDateTime(contract.payment.paid_at), v2: contract.payment.refunded_yen > 0 && contract.payment.refunded_at
+              ? L(" · 返金 {amount}（{at}）", { amount: formatDisplayPrice(contract.payment.refunded_yen), at: formatDateTime(contract.payment.refunded_at) })
               : "" })}</p>
         ) : null}
       </section>
@@ -172,7 +172,7 @@ function CoachingContractView() {
         ) : (
           <div className="space-y-2">
             {supportConsultContract(contract) ? <SupportTermsNotice priceYen={contract.price_yen} days={contract.duration_days} /> : null}
-            <Button type="button" className="w-full" disabled={pending} onClick={() => void pay()}>{L("お支払いへ進む（{v0}）", { v0: formatYen(contract.price_yen) })}</Button>
+            <Button type="button" className="w-full" disabled={pending} onClick={() => void pay()}>{L("お支払いへ進む（{v0}）", { v0: formatDisplayPrice(contract.price_yen) })}</Button>
             <p className="text-xs text-slate-300">{L("カード・Apple Pay・Google Pay で払えます。始まってから72時間コーチの書き込みがなければ、全額を返金します。")}</p>
           </div>
         )

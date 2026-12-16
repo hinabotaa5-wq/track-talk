@@ -1,4 +1,4 @@
-import { currentLocale, englishLoaded, L, localizeJaDate } from "@/lib/i18n";
+import { currentLocale, englishLoaded, hasEnglish, L, localizeJaDate } from "@/lib/i18n";
 
 // 県別の大会一覧は #549 で廃止したため、大会カードの日付とリンクの見せ方は
 // 国際大会の一覧でだけ使う。
@@ -9,7 +9,14 @@ export function competitionDestination(competition: Competition) {
   // 新着から補った最新の要項を優先し、無ければ年間表の要項を出す。
   if (competition.guidelines_url) return { href: competition.guidelines_url, label: L("要項") };
   if (competition.link_label === "要項") return { href: competition.organizer_url, label: L("要項") };
-  if (competition.link_label) return { href: competition.organizer_url, label: L(competition.link_label) };
+  if (competition.link_label) {
+    // 辞書に無いラベルが増えても英語表示で日本語を残さない（網羅は
+    // i18n-api-coverage.test.ts が API 側のラベル一覧と照合する）。
+    const label = currentLocale() === "en" && englishLoaded() && !hasEnglish(competition.link_label)
+      ? L("公式サイト")
+      : L(competition.link_label);
+    return { href: competition.organizer_url, label };
+  }
   return { href: competition.organizer_url, label: L("公式サイト") };
 }
 

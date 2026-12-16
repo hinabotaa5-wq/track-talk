@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiRequestError, apiFetch } from "@/lib/api";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { highPlanPriceYen } from "@/lib/coaching-plan";
-import { formatDateTime, formatYen } from "@/lib/format";
+import { formatDateTime, formatDisplayPrice, formatYen } from "@/lib/format";
 import {
   answerRows, consultMinorNote, consultNotContractNote, supportConsultStatusLabels, supportStandardContent, type SupportConsult, type SupportConsultProposal,
 } from "@/lib/support-consult";
@@ -52,7 +52,7 @@ export function ProposalCard({ p, role }: { p: SupportConsultProposal; role: "at
     [L("期間"), L("{support_start_date} 〜 {competition_date}（1ヶ月・{duration_days}日間）", { support_start_date: p.support_start_date, competition_date: p.competition_date, duration_days: p.duration_days })],
     [L("サポートの内容"), L(supportStandardContent)],
     [L("ビデオ通話"), p.call_count ? L("{call_count}回・1回{call_minutes}分", { call_count: p.call_count, call_minutes: p.call_minutes }) : L("なし")],
-    [L("価格"), L("{v0}（カード払い）", { v0: formatYen(p.price_yen) })],
+    [L("価格"), L("{v0}（カード払い）", { v0: role === "coach" ? formatYen(p.price_yen) : formatDisplayPrice(p.price_yen) })],
     [L("提案の有効期限"), L("{valid_until_date} の終わりまで（それまでに申し込みを済ませてください）", { valid_until_date: p.valid_until_date })],
   ];
   return (

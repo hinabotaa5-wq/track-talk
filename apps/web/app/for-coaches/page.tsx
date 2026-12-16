@@ -89,7 +89,8 @@ export default function ForCoachesPage() {
       <Rule title="The terms">
         <p>
           The full terms for overseas coaches are here:{" "}
-          <Link href="/legal/coach-terms" className={link}>Terms of Engagement</Link> — and how we handle your personal data is here:{" "}
+          <Link href="/legal/coach-terms" className={link}>Terms of Engagement</Link>, supplemented for orders from customers in the United States by the{" "}
+          <Link href="/legal/coach-addendum" className={link}>Coach Contract Addendum (United States orders)</Link> — and how we handle your personal data is here:{" "}
           <Link href="/legal/coach-privacy" className={link}>Privacy Notice for Overseas Coaches</Link>.
         </p>
       </Rule>

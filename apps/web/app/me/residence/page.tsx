@@ -209,9 +209,9 @@ function ResidenceSettings({ token }: { token: string }) {
                   <input type="checkbox" className="mt-1 size-4 shrink-0 accent-blue-600"
                     checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />
                   <span>
-                    <Link href="/terms" className="text-blue-400 underline">{L("利用規約")}</Link>
+                    <Link href="/terms?document=ja" className="text-blue-400 underline">{L("利用規約")}</Link>
                     {L("と")}
-                    <Link href="/privacy" className="text-blue-400 underline">{L("プライバシーポリシー")}</Link>
+                    <Link href="/privacy?document=ja" className="text-blue-400 underline">{L("プライバシーポリシー")}</Link>
                     {L("に同意する")}
                   </span>
                 </label>

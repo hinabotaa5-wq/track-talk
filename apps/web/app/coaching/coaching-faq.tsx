@@ -30,6 +30,35 @@ export const coachingFaqItems = [
   },
 ] as const;
 
+// JSON-LD の英語版 FAQ（英語化残件）。画面の英訳（i18n-en.ts の辞書）と
+// 同じ文にそろえる（coaching-faq.test.tsx が辞書と照合する）。
+export const coachingFaqItemsEn = [
+  {
+    question: "What is TrackTalk?",
+    answer: "Track & field form review. Send a video and a coach replies with strengths, fixes, and recommended drills.",
+  },
+  {
+    question: "How do I request a review?",
+    answer: "Pick a coach who is accepting requests and send your video and questions. Replies come within 48 hours. Paused coaches cannot be booked.",
+  },
+  {
+    question: "How much does it cost?",
+    answer: "Prices vary by coach (tax included, minimum 500 yen). Referral coupons: two 1,000-yen coupons when two friends buy, one per request of 3,000 yen or more, valid 6 months. Requests are currently for Japan residents paying with a Japan-issued card. US opening will cover 45 states and DC (excluding WA, CT, NV, AK and CO); US residents may use a card from any country.",
+  },
+  {
+    question: "When will I get my review?",
+    answer: "Standard covers one video: strengths, fixes, drills, and what to do next, within 48 hours from when your paid request appears in the coach's queue. Resubmitting resets the 48 hours.",
+  },
+  {
+    question: "What is Premium?",
+    answer: "Only with coaches who have set a Premium price. Send up to five videos grouped by theme and get feedback per group plus an overall summary within 48 hours. If no coach offers it, it cannot be booked.",
+  },
+  {
+    question: "Can you diagnose medical conditions?",
+    answer: "No. This covers form and technique, not medical diagnosis. Injury, pain, and illness consultations are not handled.",
+  },
+] as const;
+
 // 質問（タイトル）だけを出し、説明は折り畳む（運営者指示 2026-12-13）。
 // details/summary なので初期 HTML に説明も残り、タップ・キーボードで開閉できる。
 export function CoachingFaq() {

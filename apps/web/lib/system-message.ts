@@ -23,12 +23,12 @@ export function systemMessageText(body: string, systemKind?: string | null): str
   const declared = body.match(absenceDeclared);
   if (declared) {
     const [, from, to, back, days, reason, newEnd] = declared;
-    return `[Absence declared] ${localizeJaDate(from)}–${localizeJaDate(to)} (returning ${localizeJaDate(back)}, ${days} days). Reason: ${reason}\nIf extended, the new contract end date is ${localizeJaDate(newEnd)} (no additional charge; price and content are unchanged). The extension takes effect only with the agreement of both the athlete and the coach.`;
+    return `[Absence declared] ${localizeJaDate(from)}–${localizeJaDate(to)} (returning ${localizeJaDate(back)}, ${days} ${days === "1" ? "day" : "days"}). Reason: ${reason}\nIf extended, the new contract end date is ${localizeJaDate(newEnd)} (no additional charge; price and content are unchanged). The extension takes effect only with the agreement of both the athlete and the coach.`;
   }
   const agreed = body.match(absenceAgreed);
   if (agreed) {
     const [, days, from, to, originalEnd, newEnd, guardian] = agreed;
-    return `[Absence extension agreed] ${days} days absent (${localizeJaDate(from)}–${localizeJaDate(to)}). The contract end date changed from ${localizeJaDate(originalEnd)} to ${localizeJaDate(newEnd)}. There is no additional charge, and the price and content are unchanged. The athlete${guardian ? ", the guardian," : ""} and the coach have agreed; the change can also be checked on the contract screen.`;
+    return `[Absence extension agreed] ${days} ${days === "1" ? "day" : "days"} absent (${localizeJaDate(from)}–${localizeJaDate(to)}). The contract end date changed from ${localizeJaDate(originalEnd)} to ${localizeJaDate(newEnd)}. There is no additional charge, and the price and content are unchanged. The athlete${guardian ? ", the guardian," : ""} and the coach have agreed; the change can also be checked on the contract screen.`;
   }
   if (hasEnglish(body)) return L(body);
   // 未知のシステム文は日本語を残さず一般文にする。

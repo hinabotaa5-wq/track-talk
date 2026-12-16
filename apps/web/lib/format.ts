@@ -11,7 +11,7 @@ export function formatChatDateTime(iso: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   if (showsEnglish()) {
-    return new Intl.DateTimeFormat("en-GB", {
+    return new Intl.DateTimeFormat("en-US", {
       timeZone: jst, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
     }).format(date);
   }
@@ -21,12 +21,12 @@ export function formatChatDateTime(iso: string) {
   return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
-// 英語表示のときは英語の書式（"18 Nov 2026, 11:05 JST"）にする。月/日の順が国で違う米国式の数字並びは使わない。
+// 英語表示のときは米国式の書式（"Nov 18, 2026, 11:05 JST"）にする。月名を出すので月/日の読み違いは起きない。
 // 日本語表示は従来どおり（本体 #944、運営者決定 2026-11-18）。
 // 時刻は常に日本時間（Asia/Tokyo）で出すため、英語表示では現地時刻と読み違えないよう "JST" を明示する（#1434）。
 export function formatDateTime(iso: string) {
   const english = showsEnglish();
-  const formatted = new Intl.DateTimeFormat(english ? "en-GB" : "ja-JP", {
+  const formatted = new Intl.DateTimeFormat(english ? "en-US" : "ja-JP", {
     timeZone: jst,
     dateStyle: "medium",
     timeStyle: "short",
@@ -49,14 +49,14 @@ export function formatRelativeTime(iso: string, now = Date.now()) {
   return formatDateTime(iso);
 }
 
-// 日付だけの表示。表示言語に合わせる（英語は "18 Nov 2026"、日本語は従来どおり）。
+// 日付だけの表示。表示言語に合わせる（英語は米国式 "Nov 18, 2026"、日本語は従来どおり）。
 // "2026-11-18" のような日付だけの値は、日本時間の日付としてそのまま読む（時差で前日にならないよう正午で読む）。
 export function formatDate(iso: string) {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00+09:00`) : new Date(iso);
   if (Number.isNaN(d.getTime())) {
     return iso.slice(0, 10);
   }
-  return new Intl.DateTimeFormat(showsEnglish() ? "en-GB" : "ja-JP", {
+  return new Intl.DateTimeFormat(showsEnglish() ? "en-US" : "ja-JP", {
     timeZone: jst,
     dateStyle: "medium",
   }).format(d);
@@ -65,7 +65,7 @@ export function formatDate(iso: string) {
 // 月の見出し。英語は数字だけ（"12"）にせず月名で出す。日本語は従来どおり「12月」／「2026年12月」。
 export function formatMonthHeading(year: number, month: number, withYear = false) {
   if (showsEnglish()) {
-    return new Intl.DateTimeFormat("en-GB", {
+    return new Intl.DateTimeFormat("en-US", {
       timeZone: "UTC",
       month: "long",
       ...(withYear ? { year: "numeric" as const } : {}),
@@ -138,11 +138,20 @@ export function displayPriceAmount(yen: number) {
   return showsUsd() ? usdAmount.format(yenToDisplayUsd(yen)) : yen.toLocaleString("ja-JP");
 }
 
+// GB コーチの報酬表示レート（表示のみ）。£25 = ¥5,250 の既存換算に合わせる（D-9）。
+export const displayYenPerGbp = 210;
+const gbpCurrency = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+
 // 海外コーチ（Wise）の報酬表示（英語化 R-16）。英語表示では表示レートで換算した
-// 米ドル概算と円建ての確定額を併記する。換算は表示のみで、送金額は円建てが正。
-export function formatEarningsYen(yen: number, usesWise: boolean) {
+// 概算（GB は英ポンド、それ以外は米ドル）と円建ての確定額を併記する。
+// 換算は表示のみで、送金額は円建てが正。
+export function formatEarningsYen(yen: number, usesWise: boolean, countryCode?: string) {
   if (!usesWise || !showsUsd()) return formatYen(yen);
-  return L("約{v0}（{v1}）", { v0: usdCurrency.format(yenToDisplayUsd(yen)), v1: formatYen(yen) });
+  const approx =
+    countryCode === "GB"
+      ? gbpCurrency.format(Math.round((yen * 100) / displayYenPerGbp) / 100)
+      : usdCurrency.format(yenToDisplayUsd(yen));
+  return L("約{v0}（{v1}）", { v0: approx, v1: formatYen(yen) });
 }
 
 // クーポンの額面は #1085 のドル換算の対象外（#1435 後半・運営者決定 2026-12-08）。額面 ¥2,000（#1453）は紹介バナー等でも

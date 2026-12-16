@@ -130,6 +130,68 @@ func dropContactLikeTranslation(c coachTranslationContent) coachTranslationConte
 	return c
 }
 
+// validateCoachTranslationResidual は、訳文4項目に日本語が残っていないかを見る（D-7）。
+// name_en はローマ字表記が前提なので日本語ゼロを要求し、他項目は
+// validateJapaneseResidual（固有名詞の短い残存は許す）で見る。
+func validateCoachTranslationResidual(c db.ListPublicCoachesRow, content coachTranslationContent) error {
+	if japaneseRuneCount(content.Name) > 0 {
+		return errors.New("coach translation: name_en に日本語が残っています")
+	}
+	for _, pair := range [][2]string{
+		{c.Hitokoto, content.Hitokoto},
+		{c.Achievements, content.Achievements},
+		{c.BestRecord, content.BestRecord},
+	} {
+		if japaneseRuneCount(pair[1]) > 0 && englishLetterCount(pair[1]) == 0 {
+			return errors.New("coach translation: 訳文が日本語のままです")
+		}
+		if err := validateJapaneseResidual(pair[0], pair[1]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// clearEmptySourceTranslation は、原文が空の項目に付いた訳文（創作）だけを空にする。
+// hitokoto が空のコーチは珍しくなく、創作1項目で訳全体を捨てると name_en まで
+// 出なくなる。連絡先らしさで項目だけ落とす dropContactLikeTranslation と同じ扱い。
+func clearEmptySourceTranslation(c db.ListPublicCoachesRow, content coachTranslationContent) coachTranslationContent {
+	for _, pair := range []struct {
+		src string
+		dst *string
+	}{
+		{c.Name, &content.Name},
+		{c.Hitokoto, &content.Hitokoto},
+		{c.Achievements, &content.Achievements},
+		{c.BestRecord, &content.BestRecord},
+	} {
+		if strings.TrimSpace(pair.src) == "" {
+			*pair.dst = ""
+		}
+	}
+	return content
+}
+
+// validateCoachTranslation は生成直後の訳文を検証する。原文がある項目の空訳と、
+// 原文が空の項目への創作も弾く（連絡先らしさで落とす前の段階で見る）。
+// 不合格はエラーになり、呼び出し側の再試行経路に乗る。
+func validateCoachTranslation(c db.ListPublicCoachesRow, content coachTranslationContent) error {
+	for _, pair := range [][2]string{
+		{c.Name, content.Name},
+		{c.Hitokoto, content.Hitokoto},
+		{c.Achievements, content.Achievements},
+		{c.BestRecord, content.BestRecord},
+	} {
+		if strings.TrimSpace(pair[0]) == "" && strings.TrimSpace(pair[1]) != "" {
+			return errors.New("coach translation: 原文が空の項目に訳文があります")
+		}
+		if strings.TrimSpace(pair[0]) != "" && strings.TrimSpace(pair[1]) == "" {
+			return errors.New("coach translation: 訳文が空の項目があります")
+		}
+	}
+	return validateCoachTranslationResidual(c, content)
+}
+
 // ensureCoachProfileTranslation は訳を1件作る。fail-open 前提で、呼び出し側は error をログに残すだけにする。
 // translated は新規保存、current は保存済みが現行で API を呼ばなかったことを表す。
 func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPublicCoachesRow) (translated bool, current bool, err error) {
@@ -139,7 +201,16 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	hash := coachProfileSourceHashOf(c)
 	existing, err := s.q.GetCoachProfileTranslation(ctx, c.ProfileID)
 	if err == nil && existing.SourceHash == hash {
-		return false, true, nil
+		// 保存済み訳でも日本語残留があれば現行扱いにせず再生成する（D-7）。
+		// 空項目は連絡先らしさで落とした結果があり得るため、残留だけを見る。
+		stored := coachTranslationContent{
+			Name: existing.NameEn, Hitokoto: existing.HitokotoEn,
+			Achievements: existing.AchievementsEn, BestRecord: existing.BestRecordEn,
+		}
+		if validateCoachTranslationResidual(c, stored) == nil {
+			return false, true, nil
+		}
+		slog.Warn("coach profile translation: stored translation has Japanese residual, regenerating", "coach_id", c.ProfileID)
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, false, err
@@ -159,6 +230,10 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	}
 	content, err := parseCoachTranslation(raw)
 	if err != nil {
+		return false, false, err
+	}
+	content = clearEmptySourceTranslation(c, content)
+	if err := validateCoachTranslation(c, content); err != nil {
 		return false, false, err
 	}
 	content = dropContactLikeTranslation(content)

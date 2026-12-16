@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, apiErrorText } from "@/lib/api";
 import { callStatusLabels, type CoachingSupport } from "@/lib/coaching-support";
-import { formatDateTime, formatYen } from "@/lib/format";
+import { formatDateTime, formatDisplayPrice, formatYen } from "@/lib/format";
 import type { CoachingContract } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,7 +33,7 @@ export function CoachingSupportPanel({ contract, token, guardianToken }: { contr
     <p className="text-sm">{contract.competition_name}{" "}{L("· 大会")}{" "}{contract.competition_date}<br />{L("支援開始")}{" "}{contract.support_start_date}</p>
     {data ? <><p className="text-sm">{L("動画への回答")}{" "}{data.usage.video_answered} / {data.video_reviews}{L("回回答済み（提出済み")}{" "}{data.usage.video_submitted}{L("回）")}<br />{L("通話")}{" "}{data.usage.calls_completed} / {data.call_count}{L("回実施済み（予約中")}{" "}{data.usage.calls_reserved}{L("回）")}</p>
       <p className="text-xs text-slate-300">{L("動画への回答1組と、双方が確認した通話1回を各1単位として未提供分を計算します。終了48時間後に未提供分を自動返金します。メニューや事務連絡は回数に含みません。")}</p>
-      {data.fulfillment_state === "refund_pending" || data.fulfillment_state === "refund_failed" ? <p className="text-sm">{L("未提供分の返金 {v0}：{v1}", { v0: formatYen(data.refund_amount_yen ?? 0), v1: data.fulfillment_state === "refund_failed" ? L("運営が再確認しています") : L("処理中") })}</p> : null}
+      {data.fulfillment_state === "refund_pending" || data.fulfillment_state === "refund_failed" ? <p className="text-sm">{L("未提供分の返金 {v0}：{v1}", { v0: isCoach ? formatYen(data.refund_amount_yen ?? 0) : formatDisplayPrice(data.refund_amount_yen ?? 0), v1: data.fulfillment_state === "refund_failed" ? L("運営が再確認しています") : L("処理中") })}</p> : null}
       {data.calls.map((c) => <article key={c.id} className="space-y-2 border-t border-white/20 pt-3"><p className="text-sm font-semibold">{L("{v0} 〜 {v1}", { v0: formatDateTime(c.starts_at), v1: formatDateTime(c.ends_at) })}</p><p className="text-xs text-slate-300">{callStatusLabels[c.status]}</p>
         {c.status === "confirmed" || c.status === "completion_pending" ? <a href={c.join_url} target="_blank" rel="noopener noreferrer" className="block text-blue-300 underline">{L("通話に参加する（外部サービス）")}</a> : null}
         {writable && c.status === "proposed" && canConfirm ? <Button disabled={pending} onClick={() => void action(c.id,"confirm")}>{L("日時を確認して予約を確定")}</Button> : null}

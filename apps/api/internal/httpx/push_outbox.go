@@ -175,9 +175,13 @@ func (s *Server) sendToSubscriptions(ctx context.Context, profileID uuid.UUID, m
 
 func (s *Server) sendToSubscriptionsWithQueries(ctx context.Context, q *db.Queries, profileID uuid.UUID, msg push.Message, ttl time.Duration) (sent, subs, gone int, err error) {
 
-	if locale, err := q.GetProfileByID(ctx, profileID); err == nil {
-		msg = localizePushMessage(locale.Locale, msg)
+	// 表示言語が読めないまま日本語文面で送らない。エラーを返し、
+	// outbox の送り直し（直接送信では呼び出し側のログ）に委ねる。
+	profile, err := q.GetProfileByID(ctx, profileID)
+	if err != nil {
+		return 0, 0, 0, err
 	}
+	msg = localizePushMessage(profile.Locale, msg)
 	// アイコンバッジ用に、その時点の受け手の未読総数を付ける。ベルの未読に役割付きの
 	// コーチング通知の未読も含めた全未読（CountUnreadNotificationsForBadge、#1142）で、
 	// 可視性の条件はベルと同一。送る直前に数え直すので DB の変更は要らない。

@@ -42,7 +42,8 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).toContain("no payment is conditional on a form the Coach cannot truthfully complete");
   expect(html).toContain("the date the order was agreed");
   expect(html).toContain("the payment deadline or the mechanism by which it is determined");
-  expect(html).toContain(`These Terms are issued by <span lang="ja">${operatorName}</span>, the operator of TrackTalk`);
+  expect(html).toContain(`These Terms are issued by Hinata Nakakubo (<span lang="ja">${operatorName}</span>), the operator of TrackTalk`);
+  expect(html).toContain('href="/legal/coach-addendum"');
   expect(html).toContain('href="/legal/coach-privacy"');
   expect(html).toContain("11. Athlete data.");
   expect(html).toContain("solely to perform the Services");
@@ -100,9 +101,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-16");
+  expect(coachTermsVersion).toBe("2026-12-16b");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-16");
+  expect(html).toContain("Version: 2026-12-16b");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {

@@ -94,7 +94,13 @@ type inviteApplicationView struct {
 
 func useInvite(t *testing.T, h http.Handler, tok, code string) *httptest.ResponseRecorder {
 	t.Helper()
-	return doJSON(t, h, http.MethodPost, "/v1/coach/invite", tok, map[string]any{"code": code})
+	return doJSON(t, h, http.MethodPost, "/v1/coach/invite", tok, map[string]any{
+		"code":                    code,
+		"coach_terms_consent":     true,
+		"coach_terms_version":     "2026-12-16b",
+		"coach_addendum_version":  "coach-addendum-2026-12-16b",
+		"coach_terms_language":    "en",
+	})
 }
 
 func inviteUsedAt(t *testing.T, code string) (used bool) {
@@ -144,6 +150,14 @@ func TestCoachInviteUseCreatesApprovedProfile(t *testing.T) {
 	}
 	if !inviteUsedAt(t, code) {
 		t.Fatal("code not marked used")
+	}
+	// 海外コーチの招待では、コーチ条件と追加条項への同意が版・言語付きで記録される。
+	var consentLogs int
+	queryRowArgs(t, `SELECT count(*) FROM consent_logs WHERE user_id=$1 AND language='en' AND (
+		(kind='coach_terms' AND version=$2) OR (kind='us_coach_addendum' AND version=$3))`,
+		[]any{user, "2026-12-16b", "coach-addendum-2026-12-16b"}, &consentLogs)
+	if consentLogs != 2 {
+		t.Fatalf("coach terms consent logs %d", consentLogs)
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/coach/me", tu, nil)
 	var me struct {
@@ -440,5 +454,30 @@ func TestCoachInvitePhotoSurvivesStorageCleanup(t *testing.T) {
 	}
 	if strings.Contains(joined, invitePhoto) {
 		t.Fatalf("invite photo deleted %v", deleted)
+	}
+}
+
+// 海外コーチの招待は、コーチ条件（Terms of Engagement と追加条項）への
+// 同意がなければ登録できず、コードも消費されない。
+func TestCoachInviteOverseasRequiresCoachTermsConsent(t *testing.T) {
+	var deleted []string
+	fakeInviteCloud(t, &deleted)
+	h := setup(t)
+	tadmin := adminToken(t, h)
+	code := createInvite(t, h, tadmin, inviteBody(signInvitePhoto(t, h, tadmin)))
+
+	user := uuid.New()
+	tu := token(t, user)
+	rec := doJSON(t, h, http.MethodPost, "/v1/coach/invite", tu, map[string]any{"code": code})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "consent_version_changed") {
+		t.Fatalf("without consent %d %s", rec.Code, rec.Body.String())
+	}
+	if inviteUsedAt(t, code) {
+		t.Fatal("code consumed without coach terms consent")
+	}
+	// 同意を付ければ同じコードで登録できる。
+	rec = useInvite(t, h, tu, code)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("with consent %d %s", rec.Code, rec.Body.String())
 	}
 }

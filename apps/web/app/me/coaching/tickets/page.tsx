@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useResidenceCountry } from "@/components/us-legal-consent";
 import { LoadedReferralCard } from "@/components/coaching-referral";
 import { L } from "@/lib/i18n";
 
@@ -40,6 +41,7 @@ function CouponBalance({ coupons }: { coupons: CouponSummary }) {
 
 function TicketsPage() {
   const { session, token, loading } = useAuth();
+  const residenceCountry = useResidenceCountry(token);
   const router = useRouter();
   const params = useSearchParams();
   // 本体 #1108：残高は「どの利用者の分か」と組で持ち、表示中の利用者と一致するときだけ出す（#1011 の方式に揃える）。
@@ -86,7 +88,7 @@ function TicketsPage() {
   if (loading || !session) return <PageLoading screen label={L("読み込み中...")} />;
   return <div className="mx-auto max-w-md space-y-5">
     <h1 className="text-2xl font-bold">{L("クーポン")}</h1>
-    <SellerNote />
+    <SellerNote residenceCountry={residenceCountry} />
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
     <Button type="button" onClick={() => void load().catch(() => setErrorLoaded({ key: userKey, message: L("読み込めませんでした") }))}>{L("クーポン情報を再読み込み")}</Button>
     {summary ? <>

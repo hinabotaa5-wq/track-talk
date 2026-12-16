@@ -14,7 +14,7 @@ import {
 import { formatEarningsYen } from "./format";
 import { installEnglish, setActiveLocale } from "./i18n";
 import { en } from "./i18n-en";
-import { guidelinesHref, privacyHref, termsHref } from "./legal-links";
+import { guidelinesHref, privacyHref, privacyHrefForResidence, termsHref, termsHrefForResidence } from "./legal-links";
 import { applyEnglishMetadata, siteDescriptionEn } from "./metadata-en";
 import { systemMessageText } from "./system-message";
 
@@ -25,10 +25,23 @@ describe("R-01 規約リンクの切り替え", () => {
   it("英語表示は米国向け文書、日本語表示は日本向け文書", () => {
     expect(termsHref("en")).toBe("/legal/us-terms");
     expect(privacyHref("en")).toBe("/legal/us-privacy");
-    expect(guidelinesHref("en")).toBeNull();
+    // ガイドラインは全文英訳があり英語表示でも参考訳として読める（US 同意対象外）。
+    expect(guidelinesHref("en")).toBe("/guidelines");
     expect(termsHref("ja")).toBe("/terms");
     expect(privacyHref("ja")).toBe("/privacy");
     expect(guidelinesHref("ja")).toBe("/guidelines");
+  });
+
+  it("居住国が分かれば表示言語ではなく居住地で切り替える", () => {
+    // 日本語表示の米国居住者は米国向け英語文書へ。
+    expect(termsHrefForResidence("US", "ja")).toBe("/legal/us-terms");
+    expect(privacyHrefForResidence("US", "ja")).toBe("/legal/us-privacy");
+    // 英語表示の日本居住者は同意対象の日本語文書を明示リンクで読める。
+    expect(termsHrefForResidence("JP", "en")).toBe("/terms?document=ja");
+    expect(privacyHrefForResidence("JP", "en")).toBe("/privacy?document=ja");
+    // 未申告は表示言語基準に落ちる。
+    expect(termsHrefForResidence("", "en")).toBe("/legal/us-terms");
+    expect(termsHrefForResidence("", "ja")).toBe("/terms");
   });
 });
 
@@ -70,6 +83,26 @@ describe("R-10 API エラーのパターン置換", () => {
       ),
     ).toContain("1200");
     expect(localizedApiMessage("未知の日本語エラー", 500)).not.toMatch(/[぀-ヿ㐀-鿿]/);
+  });
+
+  it("購入資格・題名連結・月上限の文も理由が伝わる英語になる（レーンB）", () => {
+    setActiveLocale("en");
+    expect(localizedApiMessage("米国居住の方は、現在まだお申し込みいただけません", 422)).toBe(
+      "Requests from U.S. residents are not available yet.",
+    );
+    expect(localizedApiMessage("お申し込みの前に、居住国を申告してください", 422)).not.toMatch(/[぀-ヿ㐀-鿿]/);
+    expect(localizedApiMessage("現在お申し込みいただけません", 422)).not.toMatch(/[぀-ヿ㐀-鿿]/);
+    expect(localizedApiMessage("「Start phase」を入力してください", 422)).toBe('Enter "Start phase".');
+    expect(localizedApiMessage("「Start phase」は300文字以内で入力してください", 422)).toBe(
+      'Enter "Start phase" in up to 300 characters.',
+    );
+    const monthly = localizedApiMessage(
+      "今月の上限（30,000円）を超えます。今月はあと5,000円です。チケット購入と指名・添削のお支払いを合算します",
+      422,
+    );
+    expect(monthly).toContain("30,000");
+    expect(monthly).toContain("5,000");
+    expect(monthly).not.toMatch(/[぀-ヿ㐀-鿿]/);
   });
 });
 
@@ -123,5 +156,13 @@ describe("R-15/R-16 コーチ表示", () => {
     expect(text).toContain("$100.00");
     expect(text).toContain("16,000");
     expect(formatEarningsYen(16000, false)).not.toContain("$");
+  });
+
+  it("GB コーチの報酬は英ポンド概算で出す（D-9）", () => {
+    setActiveLocale("en");
+    const text = formatEarningsYen(21000, true, "GB");
+    expect(text).toContain("£100.00");
+    expect(text).toContain("21,000");
+    expect(text).not.toContain("$");
   });
 });

@@ -84,9 +84,17 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 	// q はロックを持つトランザクションのクエリのことがある。プールから
 	// 別の接続を取ると、接続が尽きたときに全員が止まるので q で読む。
 	locale := recipientLocaleQ(ctx, q, rr.RequesterID)
+	// 商品名は tier で出し分ける。プレミアムも「スタンダード／Standard review」
+	// 固定になっていた（英語化残件 B-08）。
 	name := "スタンダード"
+	if rr.Tier == "premium" {
+		name = "プレミアム"
+	}
 	if locale == "en" {
 		name = "Standard review"
+		if rr.Tier == "premium" {
+			name = "Premium review"
+		}
 	}
 	params := stripe.CheckoutParams{
 		Name:           name,

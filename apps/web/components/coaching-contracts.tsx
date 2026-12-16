@@ -10,11 +10,14 @@ import {
   contractConsentItems,
   contractPeriodLabel,
   contractStatusLabel,
+  planDescriptionText,
   planDurationLabel,
   planKindLabels,
+  planPriceText,
+  planTitleText,
   type ContractConsentKey,
 } from "@/lib/coaching-plan";
-import { formatDateTime, formatYen } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import type { CoachingContract } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
@@ -57,19 +60,19 @@ export function ContractConsentChecks({
 }
 
 // ContractDetails は、申し込みの中身（プランと、利用者が書いたこと）。
-export function ContractDetails({ contract }: { contract: CoachingContract }) {
+export function ContractDetails({ contract, forAthlete = false }: { contract: CoachingContract; forAthlete?: boolean }) {
   return (
     <dl className="space-y-1.5 text-sm">
       <div>
         <dt className="text-xs text-slate-300">{L("プラン")}</dt>
         <dd className="text-slate-100">
-          {contract.plan_title}{L("（")}{planKindLabels[contract.plan_kind]} · {planDurationLabel(contract.plan_kind, contract.duration_days)} ·{" "}
-          {formatYen(contract.price_yen)}{L("）")}<PlanIncludesList plan={contract} />
+          {forAthlete ? planTitleText(contract.plan_title) : contract.plan_title}{L("（")}{planKindLabels[contract.plan_kind]} · {planDurationLabel(contract.plan_kind, contract.duration_days)} ·{" "}
+          {planPriceText(contract.price_yen, forAthlete)}{L("）")}<PlanIncludesList plan={contract} forAthlete={forAthlete} />
         </dd>
       </div>
-      {contract.plan_description ? <div>
+      {(forAthlete ? planDescriptionText(contract.plan_description) : contract.plan_description) ? <div>
         <dt className="text-xs text-slate-300">{L("申し込み時のサービス内容")}</dt>
-        <dd className="whitespace-pre-wrap text-slate-100">{contract.plan_description}</dd>
+        <dd className="whitespace-pre-wrap text-slate-100">{forAthlete ? planDescriptionText(contract.plan_description) : contract.plan_description}</dd>
       </div> : null}
       <div>
         <dt className="text-xs text-slate-300">{L("種目")}</dt>

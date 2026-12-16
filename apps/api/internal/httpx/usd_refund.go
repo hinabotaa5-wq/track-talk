@@ -41,7 +41,9 @@ type usdRefundPlan struct {
 	unitIndex int
 	paymentID string
 	couponID  string
-	language  string
+	// checkoutID は返金完了メールの宛先（支払い者メール）を引くための Checkout Session。
+	checkoutID string
+	language   string
 	inc       commerce.RefundIncrement
 	fully     bool
 }
@@ -129,6 +131,9 @@ func (s *Server) planUSDUnitRefund(ctx context.Context, q *db.Queries, orderID, 
 		paymentID: *record.PaymentID, language: row.Language,
 		inc: inc, fully: ledger.FullyRefunded(),
 	}
+	if row.CheckoutID != nil {
+		plan.checkoutID = *row.CheckoutID
+	}
 	if row.CouponID != nil {
 		plan.couponID = *row.CouponID
 	}
@@ -182,12 +187,23 @@ func (s *Server) executeUSDUnitRefund(ctx context.Context, orderID, unitID strin
 		}
 		refundID = remote.ID
 	}
-	return s.finalizeUSDUnitRefund(ctx, plan, refundID, now)
+	transitioned, err := s.finalizeUSDUnitRefund(ctx, plan, refundID, now)
+	if err != nil {
+		return err
+	}
+	if transitioned {
+		// A11: 返金完了メール（refundIssued）。宛先と言語は注文受付メールと同じ
+		// （Stripe の支払い者メール・注文時の表示言語）。送信失敗で返金を巻き戻さない。
+		s.notifyUSDRefundIssuedForPlan(ctx, plan)
+	}
+	return nil
 }
 
 // finalizeUSDUnitRefund は Stripe 返金成立後の確定を1トランザクションで行う。
-// 再送では単位が refunded 済みのため無変化。
-func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, refundID string, now time.Time) error {
+// 再送では単位が refunded 済みのため無変化で、transitioned=false を返す
+// （返金完了メールを二重に送らないため）。
+func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, refundID string, now time.Time) (bool, error) {
+	transitioned := false
 	err := s.tx(ctx, func(q *db.Queries) error {
 		unit, err := q.GetCommerceUnitForUpdate(ctx, plan.unitID)
 		if err != nil {
@@ -196,6 +212,7 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 		if commerce.UnitState(unit.State) == commerce.Refunded {
 			return nil
 		}
+		transitioned = true
 		if _, err := s.transitionCommerceUnitQ(ctx, q, plan.unitID, commerce.Refunded,
 			usdRefundRecord(plan.orderID, plan.unitID, "refund_executed", now)); err != nil {
 			return err
@@ -249,11 +266,11 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 		return err
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	slog.Info("usd refund executed", "order", plan.orderID, "unit", plan.unitID,
 		"cash_cents", plan.inc.Cash, "coupon_cents", plan.inc.CouponRestore, "tax_cents", plan.inc.Tax)
-	return nil
+	return transitioned, nil
 }
 
 // runUSDRefundTick は返金待ち単位を拾って実行する（commerce tick から呼ぶ）。
@@ -311,8 +328,26 @@ func (s *Server) syncUSDRefund(ctx context.Context, remote stripe.Refund) (bool,
 	return false, nil
 }
 
-// notifyUSDRefundIssued は返金完了メール（A11 refundIssued）を送る。
-// 宛先が分からない経路では送らない（生成のみの文面は mail.USEmail）。
-func (s *Server) notifyUSDRefundIssued(ctx context.Context, to, orderID, language string) {
-	s.sendUSEmail(ctx, to, mail.USEmailRefundIssued, language, "us-refund-issued-"+orderID)
+// notifyUSDRefundIssuedForPlan は返金完了メール（A11 refundIssued）を送る。
+// 宛先は注文受付メール（usd_webhook.go）と同じ Stripe の支払い者メールで、
+// Checkout Session から引く。引けない場合は送らず、ログに残す
+// （返金そのものは確定済みで、巻き戻さない）。
+func (s *Server) notifyUSDRefundIssuedForPlan(ctx context.Context, plan usdRefundPlan) {
+	if plan.checkoutID == "" || !s.stripe.Configured() {
+		slog.Warn("us refund email: no checkout session", "order", plan.orderID)
+		return
+	}
+	sess, err := s.stripe.GetCheckoutSession(ctx, plan.checkoutID)
+	if err != nil {
+		slog.Warn("us refund email: checkout session lookup", "order", plan.orderID, "err", err)
+		return
+	}
+	if sess.CustomerDetails.Email == "" {
+		slog.Warn("us refund email: no customer email", "order", plan.orderID)
+		return
+	}
+	// 冪等キーは単位ごと。プレミアム等で単位ごとに返金が分かれても、各返金の
+	// 完了メールが前の単位のキーで抑止されないようにする。
+	s.sendUSEmail(ctx, sess.CustomerDetails.Email, mail.USEmailRefundIssued, plan.language,
+		"us-refund-issued-"+plan.orderID+"-"+plan.unitID)
 }

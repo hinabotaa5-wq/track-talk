@@ -89,7 +89,7 @@ func (s *Server) sendGuardianNotice(ctx context.Context, n db.GuardianNotice) bo
 		slog.Error("guardian purchase month spend", "err", err)
 		return false
 	}
-	m := guardianPurchaseMail(n, used, consent.SelfPayLimitYen, link)
+	m := guardianPurchaseMail(n, used, consent.SelfPayLimitYen, link, s.recipientLocale(ctx, n.MinorID))
 	if err := s.mail.Send(ctx, m, "guardian-purchase-"+n.ID.String()); err != nil {
 		slog.Warn("guardian purchase mail", "notice", n.ID, "err", err)
 		if err := s.q.MarkGuardianNotice(ctx, db.MarkGuardianNoticeParams{ID: n.ID, Status: "failed", LastError: optionalText(err.Error())}); err != nil {
@@ -134,7 +134,7 @@ func (s *Server) sendGuardianConsentedMail(ctx context.Context, consent db.Guard
 	}
 	id := uuid.New()
 	status, lastErr := "sent", (*string)(nil)
-	if err := s.mail.Send(ctx, guardianConsentedMail(*consent.GuardianEmail, consent, link), "guardian-consented-"+id.String()); err != nil {
+	if err := s.mail.Send(ctx, guardianConsentedMail(*consent.GuardianEmail, consent, link, s.recipientLocale(ctx, consent.MinorID)), "guardian-consented-"+id.String()); err != nil {
 		slog.Warn("guardian consented mail", "err", err)
 		status, lastErr = "failed", optionalText(err.Error())
 	}
@@ -166,6 +166,11 @@ func guardianMailTime(t time.Time) string {
 	return t.In(jst.Zone).Format("2006年1月2日 15:04")
 }
 
+// guardianMailTimeEn は英語メールの日時（JST 明記）。
+func guardianMailTimeEn(t time.Time) string {
+	return t.In(jst.Zone).Format("2006-01-02 15:04 JST")
+}
+
 // 同意のお願いと同意の受付のメールは、保護者のページ（guardian-consent-2026-11-16-ongoing-plan-scope）に合わせて、
 // サポートプランの同意として書く。月の上限・購入の通知・PayPay には触れない（サポートプランの支払いはクレジットカードのみ）。
 // 購入の通知（guardianPurchaseMail）は、前の仕組みで予約済みの分を送り直すときだけ使うので、前の版の確定文面のまま。
@@ -175,7 +180,25 @@ const guardianMailGreeting = "TrackTalkをご利用いただきありがとう�
 const guardianMailSignature = "\nTrackTalk 運営者\n"
 
 // guardianConsentedMail は、同意を受け付けたことの確認。link は保護者のページ（プランごとの同意・お支払いと、同意の取り消し）。
-func guardianConsentedMail(to string, c db.GuardianConsent, link string) mail.Message {
+// locale は未成年本人の表示言語。
+func guardianConsentedMail(to string, c db.GuardianConsent, link, locale string) mail.Message {
+	if locale == "en" {
+		when := ""
+		if c.ConsentedAt != nil {
+			when = guardianMailTimeEn(*c.ConsentedAt)
+		}
+		return mail.Message{
+			To:      to,
+			Subject: "Your guardian consent has been received",
+			Text: "Thank you for using TrackTalk.\n" +
+				"We have received your consent for your child's account to use a support plan (one month of ongoing support).\n\n" +
+				"- Consented at: " + when + "\n\n" +
+				"When a coach accepts your child's application, it will appear under \"Personal coaching\" on the page at the link below. Please review each plan and give your consent and payment. Plans with a fee are paid by credit card.\n" +
+				"You can also withdraw your consent at any time from the link below.\n\n" +
+				"Consent and payment for plans, and withdrawing consent: " + link + "\n" +
+				"\nTrackTalk",
+		}
+	}
 	when := ""
 	if c.ConsentedAt != nil {
 		when = guardianMailTime(*c.ConsentedAt)
@@ -194,7 +217,8 @@ func guardianConsentedMail(to string, c db.GuardianConsent, link string) mail.Me
 }
 
 // guardianPurchaseMail は、お子さまの購入の通知。used は今月の利用合計（この購入を含む）。
-func guardianPurchaseMail(n db.GuardianNotice, used int64, limit int32, link string) mail.Message {
+// locale は未成年本人の表示言語。金額は円建てのまま ¥ 表記にする。
+func guardianPurchaseMail(n db.GuardianNotice, used int64, limit int32, link, locale string) mail.Message {
 	what := guardianItemText("")
 	if n.RefType != nil {
 		what = guardianItemText(*n.RefType)
@@ -210,6 +234,30 @@ func guardianPurchaseMail(n db.GuardianNotice, used int64, limit int32, link str
 	at := n.CreatedAt
 	if n.PurchasedAt != nil {
 		at = *n.PurchasedAt
+	}
+	if locale == "en" {
+		whatEn := "Standard"
+		if n.RefType != nil && *n.RefType == "consultation" {
+			whatEn = "Additional consultation"
+		}
+		coachEn := coach
+		if coachEn == "" {
+			coachEn = "to be decided"
+		}
+		return mail.Message{
+			To:      n.GuardianEmail,
+			Subject: "Your child's purchase (¥" + formatYenNumber(amount) + ")",
+			Text: "Thank you for using TrackTalk.\n" +
+				"Your child's account purchased a paid service.\n\n" +
+				"- Item: " + whatEn + " (coach: " + coachEn + ")\n" +
+				"- Amount: ¥" + formatYenNumber(amount) + "\n" +
+				"- Date and time: " + guardianMailTimeEn(at) + "\n" +
+				"- Total this month: ¥" + formatYen64(used) + " (monthly limit: ¥" + formatYenNumber(limit) + ")\n\n" +
+				"You can change the limit or withdraw your consent from the link below.\n" +
+				link + "\n\n" +
+				"If you do not recognize this purchase, please contact us by replying to this email.\n" +
+				"\nTrackTalk",
+		}
 	}
 	return mail.Message{
 		To:      n.GuardianEmail,

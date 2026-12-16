@@ -161,3 +161,26 @@ it("変更時の同意は通知＋継続利用方式で、再同意を求める�
     expect(text).not.toContain("consent screen will be shown");
   }
 });
+
+it("US文書4点すべてに英語版が正式・優先する条項があり版が上がっている", () => {
+  for (const sections of [usTermsSections, usPrivacySections, consumerHealthDataSections, coachAddendumSections]) {
+    const text = sections.map((s) => `${s.title}\n${s.body.join("\n")}`).join("\n");
+    expect(text).toContain("This English version is the official version");
+    expect(text).toContain("this English version prevails");
+  }
+  expect(usLegalVersions).toEqual({
+    terms: "us-terms-2026-12-16b",
+    privacy: "us-privacy-2026-12-16",
+    consumerHealthData: "chdpp-2026-12-16",
+    coachAddendum: "coach-addendum-2026-12-16b",
+  });
+});
+
+it("CHDPPの同意の形は実装（単一チェック）に合い、追加条項の支払期限は完了30日目との早い方", () => {
+  const chdpp = JSON.stringify(consumerHealthDataSections);
+  expect(chdpp).toContain("single checkbox");
+  expect(chdpp).not.toContain("separate checkboxes");
+  expect(chdpp).not.toContain("valid for one year");
+  const addendum = JSON.stringify(coachAddendumSections);
+  expect(addendum).toContain("earlier of the 15th of the month following completion and the 30th day after completion");
+});

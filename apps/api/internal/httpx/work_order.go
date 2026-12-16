@@ -29,10 +29,17 @@ import (
 // 10: コーチ報酬の繰り越しを累積型から「1回まで(翌々月15日に金額にかかわらず支払う)」に戻した(本体 #1501)。
 // 11: 海外コーチ向けに英語の通知を追加し、支払期限を「翌月15日と完了30日目の早い方」にした。国内文面は不変。
 // 12: 無料の確認質問の廃止に合わせ、レビューの内容行から補足1回の文を外した(本体 #1883)。既存の書き留めは当時の版のまま。
-const workOrderTermsVersion = 12
+// 13: 海外コーチ向け通知に、適用される Terms of Engagement と Coach Contract Addendum
+// (米国居住顧客の依頼)の版を明記する行を追加し、運営者名にローマ字を併記した。
+// あわせて GB コーチの報酬行に英ポンド概算（表示レート ¥210 = £1、参考値）を追加した。
+// 国内・米ドル文面は不変。
+const workOrderTermsVersion = 13
 
 // operatorName は Web の operatorName と同じ運営者名。両者を一致させること。
 const operatorName = "中窪日向"
+
+// operatorNameEn は英語の work order で併記するローマ字（Web の operatorNameEn と同じ）。
+const operatorNameEn = "Hinata Nakakubo"
 
 type workOrderItem struct {
 	Label string `json:"label"`
@@ -118,10 +125,10 @@ func buildOverseasWorkOrderTerms(work string, amount int32, deliverBy, consigned
 	if coachName == "" {
 		coachName = "Coach"
 	}
-	// 報酬額は円建てが正（R-16）。米ドル概算は表示レート（¥160 = US$1）での参考値。
-	fee := fmt.Sprintf("¥%d (converted by Wise when paid)", amount)
-	if currency == "USD" {
-		fee = fmt.Sprintf("¥%d (approx. US$%.2f at ¥160 = US$1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/160)
+	// 報酬額は円建てが正（R-16）。概算は表示レート（¥160 = US$1 / ¥210 = £1）での参考値。
+	fee := fmt.Sprintf("¥%d (approx. US$%.2f at ¥160 = US$1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/160)
+	if currency == "GBP" {
+		fee = fmt.Sprintf("¥%d (approx. £%.2f at ¥210 = £1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/210)
 	}
 	return workOrderTerms{
 		AmountYen:   amount,
@@ -129,7 +136,7 @@ func buildOverseasWorkOrderTerms(work string, amount int32, deliverBy, consigned
 		PaymentDue:  overseasPayoutDate(deliverBy),
 		ConsignedAt: consignedAt,
 		Items: []workOrderItem{
-			{"Parties", fmt.Sprintf("TrackTalk (operator: %s) / Coach: %s", operatorName, coachName)},
+			{"Parties", fmt.Sprintf("TrackTalk (operator: %s (%s)) / Coach: %s", operatorNameEn, operatorName, coachName)},
 			{"Date agreed", jstEnglishDateTime(consignedAt)},
 			{"Services", work},
 			{"Deadline", jstEnglishDateTime(deliverBy)},
@@ -137,6 +144,7 @@ func buildOverseasWorkOrderTerms(work string, amount int32, deliverBy, consigned
 			{"Inspection", "None (submission is receipt)"},
 			{"Fee", fee},
 			{"Payment", payment},
+			{"Terms", fmt.Sprintf("Terms of Engagement for Overseas Coaches (version %s). For orders from customers residing in the United States, the Coach Contract Addendum (United States orders) (version %s) also applies; its English version is the official version.", coachTermsVersion, usCoachAddendumVersion)},
 		},
 	}
 }

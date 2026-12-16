@@ -174,3 +174,30 @@ describe("proxy session cookies", () => {
     });
   });
 });
+
+describe("proxy japanese legal guidance", () => {
+  it("英語の希望言語で日本語文書に来たら案内ページへ rewrite する", async () => {
+    const response = await proxy(
+      new NextRequest("https://tracktalk.example/terms", { headers: { "accept-language": "en-US" } }),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "https://tracktalk.example/legal/japanese-documents?from=%2Fterms",
+    );
+  });
+
+  it("?document=ja と日本語の希望言語はそのまま通す", async () => {
+    getClaims.mockResolvedValue({ data: { claims: null } });
+    for (const request of [
+      new NextRequest("https://tracktalk.example/terms?document=ja", {
+        headers: { "accept-language": "en-US" },
+      }),
+      new NextRequest("https://tracktalk.example/privacy", {
+        headers: { "accept-language": "ja-JP" },
+      }),
+    ]) {
+      const response = await proxy(request);
+      expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+      expect(response.headers.get("location")).toBeNull();
+    }
+  });
+});

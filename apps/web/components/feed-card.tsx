@@ -1,5 +1,5 @@
 import { postDisplayText } from "@/lib/post-display";
-import { L } from "@/lib/i18n";
+import { currentLocale, englishLoaded, L } from "@/lib/i18n";
 import { useState } from "react";
 import Link from "next/link";
 import type { Post } from "@/lib/types";
@@ -156,9 +156,11 @@ function markOrientation(image: HTMLImageElement, setLandscapeSrc: (src: string)
 function formatPracticeTime(iso: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("ja-JP", {
+  const time = new Intl.DateTimeFormat("ja-JP", {
     timeZone: "Asia/Tokyo",
     hour: "2-digit",
     minute: "2-digit",
   }).format(date);
+  // 練習時刻は日本時間固定。英語表示では現地時刻と読み違えないよう JST を明示する（英語化残件）。
+  return currentLocale() === "en" && englishLoaded() ? `${time} JST` : time;
 }

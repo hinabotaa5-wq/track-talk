@@ -1,5 +1,6 @@
 "use client";
 import { L } from "@/lib/i18n";
+import { useResidenceCountry } from "@/components/us-legal-consent";
 
 import { ContactNotice, useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -17,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
-import { planSummary } from "@/lib/coaching-plan";
+import { planDescriptionText, planSummary, planTitleText } from "@/lib/coaching-plan";
 import { coachDisplayText } from "@/lib/coach-display";
 import type { CoachEvent, CoachingContract, CoachingMe, PublicCoachingPlan } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -41,6 +42,7 @@ const chip = (on: boolean) =>
 export default function ApplyCoachingPlanPage() {
   const { id } = useParams<{ id: string }>();
   const { session, token, loading } = useAuth();
+  const residenceCountry = useResidenceCountry(token);
   const router = useRouter();
   const [data, setData] = useState<PublicCoachingPlan | null>(null);
   const [me, setMe] = useState<CoachingMe | null>(null);
@@ -125,7 +127,7 @@ export default function ApplyCoachingPlanPage() {
           <p className="inline-flex rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">{L("デモ版")}</p>
         )}
         <h1 className="text-2xl font-bold">{L("パーソナル指導に申し込む")}</h1>
-        <SellerNote coachName={displayName} />
+        <SellerNote coachName={displayName} residenceCountry={residenceCountry} />
         {data.commerce ? <CoachCommerceDisclosure commerce={data.commerce} /> : null}
       </div>
 
@@ -139,10 +141,10 @@ export default function ApplyCoachingPlanPage() {
         </div>
         <div className="space-y-1 border-t border-white/15 pt-3">
           {plan.kind === "trial" ? <TrialBadge /> : null}
-          <p className="font-semibold text-white">{plan.title}</p>
-          <p className="text-xs text-slate-300">{planSummary(plan)}</p>
-          <PlanIncludesList plan={plan} />
-          <p className="whitespace-pre-wrap text-slate-200">{plan.description}</p>
+          <p className="font-semibold text-white">{planTitleText(plan.title)}</p>
+          <p className="text-xs text-slate-300">{planSummary(plan, true)}</p>
+          <PlanIncludesList plan={plan} forAthlete />
+          {planDescriptionText(plan.description) ? <p className="whitespace-pre-wrap text-slate-200">{planDescriptionText(plan.description)}</p> : null}
           {plan.kind === "trial" ? (
             <p className="text-xs text-slate-300">{L("このコーチの指導を前に受けたことがある人は、お試しには申し込めません。")}</p>
           ) : null}

@@ -22,8 +22,19 @@ export function birthYearMissing(profile: Partial<Pick<Profile, "birth_year_know
   return profile?.birth_year_known === false;
 }
 
-// 米国向けの文書は、同意する前に内容を開ける。
-const usLegalPaths = ["/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy"];
+// 米国向けの文書とコーチ向け文書は、同意する前に内容を開ける（同意待ちの
+// コーチが追加条項・コーチ規約・プライバシー通知・紹介ページを開けないと、
+// 同意対象そのものを確認できない）。
+const usLegalPaths = [
+  "/legal/us-terms",
+  "/legal/us-privacy",
+  "/legal/consumer-health-data-privacy",
+  "/legal/coach-addendum",
+  "/legal/coach-terms",
+  "/legal/coach-privacy",
+  "/for-coaches",
+  "/legal/japanese-documents",
+];
 
 // 種目・生まれた年を決める前でも開ける画面。ここ以外は、決める画面に送り返す。
 // 年を登録したくない人が退会できるよう、退会の画面と退会後の画面も開ける（本体 #1045）。

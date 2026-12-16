@@ -67,11 +67,11 @@ func TestGuardianMailsAreForTheSupportPlan(t *testing.T) {
 	at := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.UTC)
 	amount := int32(1000)
 	mails := map[string]string{
-		"link": guardianLinkMail("parent@example.com", "https://example.com/guardian/x").Text,
+		"link": guardianLinkMail("parent@example.com", "https://example.com/guardian/x", "ja").Text,
 		"consented": guardianConsentedMail("parent@example.com",
-			db.GuardianConsent{ConsentedAt: &at, SelfPayLimitYen: 1500}, "https://example.com/guardian/y").Text,
+			db.GuardianConsent{ConsentedAt: &at, SelfPayLimitYen: 1500}, "https://example.com/guardian/y", "ja").Text,
 		"purchase": guardianPurchaseMail(db.GuardianNotice{GuardianEmail: "parent@example.com", AmountYen: &amount, CreatedAt: at},
-			1000, 1500, "https://example.com/guardian/z").Text,
+			1000, 1500, "https://example.com/guardian/z", "ja").Text,
 	}
 	// 本体 #1577：保護者メール3通ともアカウント名を示さず「お子さまのアカウント」とだけ書く。
 	for name, text := range mails {
@@ -97,5 +97,37 @@ func TestGuardianMailsAreForTheSupportPlan(t *testing.T) {
 	}
 	if !strings.Contains(mails["consented"], "2026年11月5日 21:00") {
 		t.Errorf("consented mail should show the consent time in JST:\n%s", mails["consented"])
+	}
+}
+
+// 英語表示の家庭には保護者メール3通とも英語で送る（日時 JST 明記・金額 ¥ 表記）。
+func TestGuardianMailsInEnglish(t *testing.T) {
+	at := time.Date(2026, time.November, 5, 12, 0, 0, 0, time.UTC)
+	amount := int32(1000)
+	mails := map[string]struct{ subject, text string }{}
+	link := guardianLinkMail("parent@example.com", "https://example.com/guardian/x", "en")
+	mails["link"] = struct{ subject, text string }{link.Subject, link.Text}
+	consented := guardianConsentedMail("parent@example.com",
+		db.GuardianConsent{ConsentedAt: &at, SelfPayLimitYen: 1500}, "https://example.com/guardian/y", "en")
+	mails["consented"] = struct{ subject, text string }{consented.Subject, consented.Text}
+	purchase := guardianPurchaseMail(db.GuardianNotice{GuardianEmail: "parent@example.com", AmountYen: &amount, CreatedAt: at},
+		1000, 1500, "https://example.com/guardian/z", "en")
+	mails["purchase"] = struct{ subject, text string }{purchase.Subject, purchase.Text}
+	for name, m := range mails {
+		for _, r := range m.subject + m.text {
+			if r > 0x2fff {
+				t.Errorf("%s mail should be English only:\n%s\n%s", name, m.subject, m.text)
+				break
+			}
+		}
+		if !strings.Contains(m.text, "child's account") {
+			t.Errorf("%s mail should contain your child's account:\n%s", name, m.text)
+		}
+	}
+	if !strings.Contains(mails["consented"].text, "2026-11-05 21:00 JST") {
+		t.Errorf("consented mail time:\n%s", mails["consented"].text)
+	}
+	if !strings.Contains(mails["purchase"].subject, "¥1,000") {
+		t.Errorf("purchase mail subject: %s", mails["purchase"].subject)
 	}
 }
