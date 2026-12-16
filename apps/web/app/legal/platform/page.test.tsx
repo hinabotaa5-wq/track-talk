@@ -12,7 +12,7 @@ vi.mock("@/lib/features", async (original) => ({
   get coachingMessagingEnabled() { return flags.messaging; },
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
+vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, usePathname: () => "/legal/platform" }));
 
 beforeEach(() => {
   flags.coaching = false;

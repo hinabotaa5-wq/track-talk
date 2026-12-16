@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Rule } from "@/components/legal-prose";
 import { injuryEnabled, senseSummaryEnabled } from "@/lib/features";
 import { CoachInviteLink } from "@/components/coach-invite-link";
-import { currentLocale } from "@/lib/i18n";
 import { privacyHref, termsHref } from "@/lib/legal-links";
 
 
@@ -14,7 +13,7 @@ export function GuideView() {
     <div className="mx-auto max-w-2xl space-y-7">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("TrackTalkの利用ガイド")}</h1>
-        <p className="text-sm leading-relaxed text-slate-300">{L("陸上の話をしたいとき、大会を探すとき、練習の気づきを残したいときに。下のタブから使えます。")}</p>
+        <p className="text-sm leading-relaxed text-slate-300">{L("コーチにフォームを見てもらうとき、大会を探すとき、練習の気づきを残したいときに。下のタブから使えます。投稿・コメントなどのコミュニティ機能は現在提供していません。")}</p>
       </div>
       <Rule title={L("大会：日程と実況を探す")}>
         <p>{L("月や地域を選んで大会を探します。詳しい開催情報は主催者の案内を確認してください。")}</p>
@@ -38,7 +37,7 @@ export function GuideView() {
         <p>{L("ヘッダーのベルから通知、人のアイコンからマイページを開けます。プロフィールや通知の設定はマイページにあります。投稿・コメント・募集・レビューなどのコミュニティ機能は現在提供していません。最後に開いたメインタブは、同じブラウザで次回起動時に復元します。")}</p>
         <p>{L("不具合や要望はヘッダーの箱アイコンの「ご意見」ボタンから開く「なんでも書いてね」へ。返信が必要な連絡はマイページの「お問い合わせ」から送ってください。過去の投稿など不適切な内容を見つけたときは、お問い合わせから知らせてください。")}</p>
         <p>{L("アカウントを乗っ取られたかもしれないときは、")}<Link href="/contact" className="text-blue-300 underline">{L("運営者・お問い合わせ")}</Link>{L("のページの案内に沿ってメールでお知らせください。")}</p>
-        <p>{currentLocale() === "ja" ? <><Link href="/guidelines" className="text-blue-300 underline">{L("コミュニティガイドライン")}</Link>{L("と")}</> : null}<Link href={termsHref()} className="text-blue-300 underline">{L("利用規約")}</Link>{L("、")}<Link href={privacyHref()} className="text-blue-300 underline">{L("プライバシーポリシー")}</Link>{L("も確認してください。")}</p>
+        <p><Link href="/guidelines" className="text-blue-300 underline">{L("コミュニティガイドライン")}</Link>{L("と")}<Link href={termsHref()} className="text-blue-300 underline">{L("利用規約")}</Link>{L("、")}<Link href={privacyHref()} className="text-blue-300 underline">{L("プライバシーポリシー")}</Link>{L("も確認してください。")}</p>
       </Rule>
     </div>
   );

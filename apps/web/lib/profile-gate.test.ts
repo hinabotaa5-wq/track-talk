@@ -91,3 +91,13 @@ it.each(["/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-pr
     expect(profileGateRedirecting(path, { event: null, overseas_consent: false })).toBe(false);
   },
 );
+
+describe("同意待ちでも開けるコーチ向け文書", () => {
+  it("追加条項・コーチ規約・プライバシー通知・紹介ページは同意前でも開ける", () => {
+    const empty = { event: null };
+    for (const path of ["/legal/coach-addendum", "/legal/coach-terms", "/legal/coach-privacy", "/for-coaches"]) {
+      expect(mustCompleteProfile(path, empty), path).toBe(false);
+      expect(mustConsentOverseas(path, { overseas_consent: false }), path).toBe(false);
+    }
+  });
+});

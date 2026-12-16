@@ -105,9 +105,11 @@ describe("RegisterPage", () => {
       const checkbox = view.div.querySelector('input[type="checkbox"]');
       expect(checkbox).not.toBeNull();
       const links = Array.from(view.div.querySelectorAll("a")).map((a) => a.getAttribute("href"));
-      expect(links).toContain("/terms");
+      expect(links).toContain("/terms?document=ja");
       expect(links).toContain("/guidelines");
-      expect(links).toContain("/privacy");
+      expect(links).toContain("/privacy?document=ja");
+      // 国外提供同意の説明と第7条への参照リンクが登録画面にある。
+      expect(links).toContain("/privacy?document=ja#article-7");
 
       const before = buttons(view.div);
       const submit = before.find((b) => b.textContent === "登録");
@@ -168,8 +170,8 @@ describe("RegisterPage", () => {
         locale: "en",
         document_consent_versions: {
           terms: "terms-2026-12-16",
-          guidelines: "guidelines-2026-12-14",
-          privacy: "privacy-2026-12-15b",
+          guidelines: "guidelines-2026-12-16",
+          privacy: "privacy-2026-12-16",
         },
       });
       expect(router.push).toHaveBeenCalledWith("/register/sent");

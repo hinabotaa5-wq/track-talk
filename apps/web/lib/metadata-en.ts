@@ -31,15 +31,24 @@ export const metadataDescriptionEn: Record<string, string> = {
     "Measures taken by the operator under Article 3 of Japan's Act on the Protection of Consumers Using Digital Platforms, for TrackTalk plans.",
   "これから開かれる陸上競技の練習相手の募集を、都道府県と種目で探せます。":
     "Find upcoming track and field training-partner listings by prefecture and event.",
-  "TrackTalk のプライバシーポリシー": "TrackTalk Privacy Policy (United States)",
+  // /privacy は日本向け文書。米国向けは /legal/us-privacy（英語の説明文をそのまま持つ）で、
+  // ここに "(United States)" と付けると日本向け文書を米国向けと誤表示する（英語化残件）。
+  "TrackTalk のプライバシーポリシー": "TrackTalk Privacy Policy",
+  "肉離れ・捻挫・シンスプリント・ジャンパー膝など、同じケガをした陸上選手が集まるグループ。復帰までの目安や、みんなが意識的にやったこと、次の人への一言を見られます。":
+    "Groups for track athletes with the same injury, such as muscle strains, sprains, shin splints, and jumper's knee. See typical recovery times, what people focused on, and notes for the next person.",
+  "ケガをしたときの状況と、復帰までにやったことを、共有のグループの回答から匿名で集計。まだケガをしていない人の予防に役立てます。":
+    "How injuries happened and what people did to recover, aggregated anonymously from sharing-group answers. Helps people who haven't been injured prevent injuries.",
   "購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。クーポンは3,000円以上の申込みで使えます。有効期限は、プレゼントされてから6か月です。":
     "Buy a review and get a referral code. When two friends buy with your code, you receive two ¥1,000 coupons (¥2,000 total), usable on requests of ¥3,000 or more and valid for six months.",
   "TrackTalkの利用条件と、コーチの登録に関する規約。":
     "TrackTalk terms of use and coach registration terms. US residents: see the Terms of Service (United States).",
 };
 
-// 英語表示のときに meta タグを英語へ差し替える。対応表に無い説明文は
-// 日本語を残さずサイト説明の英語版に寄せる。
+const japaneseText = /[぀-ヿ㐀-鿿]/;
+
+// 英語表示のときに meta タグを英語へ差し替える。対応表に無い日本語の説明文は
+// 日本語を残さずサイト説明の英語版に寄せる。もともと英語の説明文（英語の投稿・
+// 英語の法務ページなど）は上書きしない（英語化残件）。
 export function applyEnglishMetadata(doc: Document, translateTitle: (title: string) => string): void {
   const selectors = [
     'meta[name="description"]',
@@ -49,13 +58,15 @@ export function applyEnglishMetadata(doc: Document, translateTitle: (title: stri
   for (const selector of selectors) {
     const el = doc.querySelector(selector);
     const content = el?.getAttribute("content");
-    if (el && content) {
+    if (el && content && japaneseText.test(content)) {
       el.setAttribute("content", metadataDescriptionEn[content] ?? siteDescriptionEn);
     }
   }
-  const ogTitle = doc.querySelector('meta[property="og:title"]');
-  const ogTitleContent = ogTitle?.getAttribute("content");
-  if (ogTitle && ogTitleContent) ogTitle.setAttribute("content", translateTitle(ogTitleContent));
+  for (const selector of ['meta[property="og:title"]', 'meta[name="twitter:title"]']) {
+    const el = doc.querySelector(selector);
+    const content = el?.getAttribute("content");
+    if (el && content && japaneseText.test(content)) el.setAttribute("content", translateTitle(content));
+  }
   const ogLocale = doc.querySelector('meta[property="og:locale"]');
   if (ogLocale) ogLocale.setAttribute("content", "en_US");
 }

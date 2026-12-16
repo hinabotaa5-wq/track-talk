@@ -138,3 +138,4 @@ func TestValidateCoachingTranslation(t *testing.T) {
 		})
 	}
 }
+

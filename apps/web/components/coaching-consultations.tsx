@@ -82,10 +82,10 @@ export function CoachingConsultations({ rootID, kind, token, guardianToken }: { 
   </section>;
 }
 
-// 動画添削のあとの追加質問（kind=review）の価格は、選手側では英語表示のときドルで見せる（本体 #1085）。
-// 継続プランの追加相談（kind=contract）は既存契約の実額、コーチ側は報酬の基準なので、どちらも円のまま。
-function consultationPrice(kind: "review" | "contract", role: ConsultationRoom["role"], yen: number) {
-  return kind === "review" && role !== "coach" ? formatDisplayPrice(yen) : formatYen(yen);
+// 追加質問・追加相談の価格は、選手・保護者側では英語表示のときドルで見せる（本体 #1085、英語化残件）。
+// コーチ側は報酬の基準なので円のまま。
+function consultationPrice(_kind: "review" | "contract", role: ConsultationRoom["role"], yen: number) {
+  return role !== "coach" ? formatDisplayPrice(yen) : formatYen(yen);
 }
 
 async function uploadVideo(file: File, token: string | null): Promise<string> {
@@ -270,7 +270,7 @@ function ConsultationCard({ consultation: c, kind, sendEnabled, salesEnded, role
       {role === "coach" && c.terms && c.status === "offered" ? <WorkOrderTermsView terms={c.terms} offered /> : null}
       {role === "coach" && c.work_order ? <WorkOrderView order={c.work_order} /> : null}
     </>}
-    {c.payment_state === "partially_refunded" ? <p className="text-sm text-slate-300">{L("代金の一部を返金済み")}{c.refunded_yen ? `（${consultationPrice(kind, role, c.refunded_yen)}）` : ""}</p> : null}
+    {c.payment_state === "partially_refunded" ? <p className="text-sm text-slate-300">{L("代金の一部を返金済み")}{c.refunded_yen ? L("（{v0}）", { v0: consultationPrice(kind, role, c.refunded_yen) }) : ""}</p> : null}
     {c.payment_state === "refund_pending" || c.payment_state === "refunded" ? <p className="text-sm text-slate-300">{c.payment_state === "refunded" ? L("全額返金済み") : L("全額返金を処理中")}</p> : null}
     {c.funding === "ticket" && ["declined", "expired", "cancelled"].includes(c.status) ? <p className="text-xs text-slate-300">{L("確保したチケットは残高に戻ります。")}</p> : null}
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}

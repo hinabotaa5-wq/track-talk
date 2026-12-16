@@ -147,7 +147,7 @@ export default function GuardianPage() {
             <p>{L("同意は、このページからいつでも取り消せます。取り消すと、このページからプランへの同意やお支払いはできなくなります。")}</p>
           </li>
         </ol>
-        <p>{L("同意にあたっては、TrackTalkの")}<a href="/terms" className="underline" target="_blank" rel="noreferrer">{L("利用規約")}</a>{L("および")}<a href="/privacy" className="underline" target="_blank" rel="noreferrer">{L("プライバシーポリシー")}</a>{L("もあわせてご確認ください。")}</p>
+        <p>{L("同意にあたっては、TrackTalkの")}<a href="/terms?document=ja" className="underline" target="_blank" rel="noreferrer">{L("利用規約")}</a>{L("および")}<a href="/privacy?document=ja" className="underline" target="_blank" rel="noreferrer">{L("プライバシーポリシー")}</a>{L("もあわせてご確認ください。")}</p>
       </section>
 
       {notice ? <p className="rounded-md bg-emerald-500/15 p-3 text-sm text-emerald-200">{notice}</p> : null}

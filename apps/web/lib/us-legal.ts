@@ -4,12 +4,22 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // wording prepared ahead of activation. Versions are recorded in the
 // consent log (CM-04) together with the display language.
 
+// 2026-12-16 英語化残件修正: 4文書すべてに「英語版が正式・日本語版と異なる
+// 場合は英語版が優先」の条項を追加し版を上げた。CHDPP の同意の形は、文書の
+// 「別チェック・1年有効」を実装（単一チェック）に合わせた（WA/NV は販売停止中。
+// 再開前に別チェック化を再判定すること）。追加条項の支払期限に「完了30日目との
+// 早い方」を追加した。
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-16",
-  privacy: "us-privacy-2026-12-15c",
-  consumerHealthData: "chdpp-2026-12-13b",
-  coachAddendum: "coach-addendum-2026-12-16",
+  terms: "us-terms-2026-12-16b",
+  privacy: "us-privacy-2026-12-16",
+  consumerHealthData: "chdpp-2026-12-16",
+  coachAddendum: "coach-addendum-2026-12-16b",
 } as const;
+
+// 英語版が正式であることの条項（4文書共通の趣旨。対象者だけ文書ごとに変える）。
+export function englishPrevailsClause(audience: string): string {
+  return `This English version is the official version ${audience}. If any Japanese version or other translation of this document differs from this English version, this English version prevails.`;
+}
 
 export type UsLegalDocument = keyof typeof usLegalVersions;
 
@@ -157,6 +167,10 @@ export const usTermsSections: LegalSection[] = [
       `Operator: Hinata Nakakubo (sole proprietor, Japan). Postal address: ${promotionalPostalAddress}. Contact: ${supportEmailAddress}.`,
     ],
   },
+  {
+    title: "14. Language",
+    body: [englishPrevailsClause("for customers who reside in the United States")],
+  },
 ];
 
 export const usPrivacySections: LegalSection[] = [
@@ -221,6 +235,10 @@ export const usPrivacySections: LegalSection[] = [
       "When this policy changes, we notify you of the changes and the date they take effect through an announcement in the service, and the version changes. If you continue using the service after that notice, you are deemed to have agreed to the revised policy. If you do not agree, stop using the service and close your account.",
     ],
   },
+  {
+    title: "9. Language",
+    body: [englishPrevailsClause("for customers who reside in the United States")],
+  },
 ];
 
 export const consumerHealthDataSections: LegalSection[] = [
@@ -240,7 +258,7 @@ export const consumerHealthDataSections: LegalSection[] = [
   {
     title: "3. Purposes and sharing",
     body: [
-      "If such information is included, we use it only to detect, mask, or delete it before the text is translated or shared, or to stop and refund the order if it cannot be removed. We do not use it for any secondary purpose, do not analyze it, and do not sell it. The assigned coach receives only the masked text; see the Privacy Policy (United States) for our service providers. Collection consent and sharing consent are obtained as separate checkboxes where consent is required, are valid for one year, and are obtained again after expiry. You may withdraw consent at any time; withdrawal does not affect processing already done.",
+      "If such information is included, we use it only to detect, mask, or delete it before the text is translated or shared, or to stop and refund the order if it cannot be removed. We do not use it for any secondary purpose, do not analyze it, and do not sell it. The assigned coach receives only the masked text; see the Privacy Policy (United States) for our service providers. Where consent is required, consent to the collection and sharing described in this policy is obtained through a single checkbox at registration, on the consent screen, or at purchase, and is recorded together with the version of this policy and the language in which it was given. You may withdraw consent at any time; withdrawal does not affect processing already done.",
       "A video can contain consumer health data if you include it. We store videos in the United States with Cloudinary on its Free plan and deliver them through a content delivery network. We have no data processing agreement with Cloudinary. Cloudinary can use data to provide, develop, and support its services under its terms. See the Privacy Policy (United States) for provider terms, signed links, and backup deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
     ],
   },
@@ -249,6 +267,10 @@ export const consumerHealthDataSections: LegalSection[] = [
     body: [
       `You may confirm whether we hold consumer health data about you, access it, withdraw consent, and request deletion, including deletion by the coach and providers who received it. If we refuse a request, you may appeal. Send requests and appeals to ${supportEmailAddress}; postal address: ${promotionalPostalAddress}.`,
     ],
+  },
+  {
+    title: "5. Language",
+    body: [englishPrevailsClause("for residents of Washington and Nevada")],
   },
 ];
 
@@ -268,7 +290,7 @@ export const coachAddendumSections: LegalSection[] = [
   {
     title: "3. Prices and rewards",
     body: [
-      "You set your base price in your agreed currency through a price application (minimum $5, or the equivalent floor in your currency); changes apply only to new orders after approval. Your reward for an order is 70% of the base amount. Coupon discounts, exchange-rate risk and rounding differences, Stripe currency-conversion fees, and Wise transfer fees are borne by the Operator and are not deducted from your reward. Rewards for overseas coaches are paid in full by the 15th of the following month, with no carry-over for small amounts.",
+      "You set your base price in your agreed currency through a price application (minimum $5, or the equivalent floor in your currency); changes apply only to new orders after approval. Your reward for an order is 70% of the base amount. Coupon discounts, exchange-rate risk and rounding differences, Stripe currency-conversion fees, and Wise transfer fees are borne by the Operator and are not deducted from your reward. Rewards for overseas coaches are paid in full by the earlier of the 15th of the month following completion and the 30th day after completion, with no carry-over for small amounts.",
     ],
   },
   {
@@ -284,5 +306,9 @@ export const coachAddendumSections: LegalSection[] = [
     body: [
       "Tell the Operator your country, state, and city of residence and where you actually perform the work, and notify changes before accepting further orders. Do not perform TrackTalk coaching while residing or working in California without the Operator's prior written approval. Provide the tax-status declarations the Operator requests before payment, and update them when they change. Where a written agreement is legally required for your engagements, the Operator will put one in place with you before the threshold is reached.",
     ],
+  },
+  {
+    title: "6. Language",
+    body: [englishPrevailsClause("for orders from customers residing in the United States")],
   },
 ];

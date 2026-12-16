@@ -4,17 +4,14 @@ import Link from "next/link";
 import { Article } from "@/components/legal-prose";
 import { LegalDisclosureText } from "@/components/legal-disclosure-text";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
-import { EnglishLegalSummary, JapaneseOfficialNote } from "@/components/japanese-official-note";
 
-const privacyUpdated = "2026年12月15日";
+const privacyUpdated = "2026年12月16日";
 
 export function PrivacyPolicy({ titleId }: { titleId?: string }) {
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
         <h1 id={titleId} className="text-2xl font-bold">プライバシーポリシー</h1>
-        <JapaneseOfficialNote subject="privacy" />
-        <EnglishLegalSummary document="privacy" />
         <p className="text-sm leading-7 text-slate-300">
           TrackTalk 運営（個人。以下「運営者」）は、本サービスで扱う個人情報を、個人情報の保護に関する法律その他の法令に従って取り扱います。
         </p>
@@ -98,7 +95,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
           <li>海外コーチへの業務委託の対価（委託費）は、Wise を使って送金します。</li>
         </ul>
         <p>
-          海外コーチ向けに、コーチ自身の情報の取り扱いを英語でまとめた<Link href="/legal/coach-privacy" className="text-blue-300 underline">Privacy Notice for Overseas Coaches</Link>を掲載します。内容が異なる場合は、このポリシーが優先します。
+          海外コーチ向けに、コーチ自身の情報の取り扱いを英語でまとめた<Link href="/legal/coach-privacy" className="text-blue-300 underline">Privacy Notice for Overseas Coaches</Link>を掲載します。海外コーチ自身の情報については、その英語版が正式な文書であり、このポリシーと内容が異なる場合は英語版が優先します。それ以外の利用者の情報については、このポリシーが適用されます。
         </p>
         <p className="font-semibold text-white">コーチの身元情報</p>
         <ul className="list-disc space-y-2 pl-5">
@@ -153,7 +150,7 @@ export function PrivacyPolicy({ titleId }: { titleId?: string }) {
         </p>
       </Article>
 
-      <Article n={7} title="委託と国外での取り扱い">
+      <Article n={7} id="article-7" title="委託と国外での取り扱い">
         <p>運営者は、利用目的の達成に必要な範囲で、次の事業者に個人情報の取り扱いを委託します。括弧内は、事業者の所在国と、情報を保存・処理する国です。配信網（CDN）を使う事業者は、利用者に近い国のサーバーからも配信するため、処理する国を特定できません。</p>
         <ul className="list-disc space-y-2 pl-5">
           <li>Supabase（米国。データの保存は日本）: ログイン認証と、データを保存するデータベース。契約の相手方は米国の法人で、サポートや保守のために日本国外からアクセスされることがあります</li>

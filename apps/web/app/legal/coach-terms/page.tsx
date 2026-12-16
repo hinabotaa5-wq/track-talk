@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Rule } from "@/components/legal-prose";
-import { operatorName } from "@/lib/operator";
+import { operatorName, operatorNameEn } from "@/lib/operator";
+import { coachTermsVersion } from "@/lib/coach-terms";
 
 // 海外コーチとの業務委託の条件（英語、#531 項目1）。フリーランス法3条の明示に対応する文書1（2026-11-11 運営者決定を反映した草案）を、
 // 業務委託事業者の氏名は特商法表記と同じ operatorName をページ内に直接書く。コーチごと・依頼ごとの事項（コーチ名・委託日・期間・報酬額・支払期日）は個別の work order に回す形で、常設のページにしたもの。
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export const coachTermsVersion = "2026-12-16";
+export { coachTermsVersion };
 
 export default function CoachTermsPage() {
   return (
@@ -20,7 +21,7 @@ export default function CoachTermsPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Terms of Engagement — TrackTalk Coaching Services (Contractor)</h1>
         <p className="text-sm leading-7 text-slate-300">
-          These Terms are issued by <span lang="ja">{operatorName}</span>, the operator of TrackTalk, an individual business in Japan (&quot;TrackTalk&quot;), to coaches who live outside Japan and provide services as independent contractors (&quot;Coach&quot;). The Coach&apos;s name, the date each order is agreed, and the details of each engagement are stated in the individual work order (clause 10).
+          These Terms are issued by {operatorNameEn} (<span lang="ja">{operatorName}</span>), the operator of TrackTalk, an individual business in Japan (&quot;TrackTalk&quot;), to coaches who live outside Japan and provide services as independent contractors (&quot;Coach&quot;). The Coach&apos;s name, the date each order is agreed, and the details of each engagement are stated in the individual work order (clause 10).
         </p>
         <p className="text-xs text-slate-300">Version: {coachTermsVersion}</p>
       </div>
@@ -157,6 +158,14 @@ export default function CoachTermsPage() {
         </p>
         <p>
           (e) Fees follow clauses 3, 5, 8, and 9: a fee is earned on completion as defined in clause 3, declining a request does not affect the Coach&apos;s standing under clause 8, and pausing or declining for a child-safety reason under this clause is not a material failure to perform under clause 5.
+        </p>
+      </Rule>
+
+      <Rule title="United States orders">
+        <p>
+          For orders from customers residing in the United States, the{" "}
+          <Link href="/legal/coach-addendum" className="text-blue-300 underline">Coach Contract Addendum (United States orders)</Link>{" "}
+          supplements these Terms. The version of the addendum that applies to each engagement is stated in its work order.
         </p>
       </Rule>
 

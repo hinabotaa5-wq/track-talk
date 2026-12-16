@@ -282,7 +282,16 @@ func (s *Server) deleteCoachInvite(w http.ResponseWriter, r *http.Request) {
 
 type coachInviteUseReq struct {
 	Code string `json:"code"`
+	// コーチ向け条件への同意（招待画面のチェック）。海外コーチの招待では
+	// Terms of Engagement と Coach Contract Addendum の現行版への同意が必須で、
+	// 同意ログ（coach_terms / us_coach_addendum）に版・言語を記録する。
+	CoachTermsConsent    bool   `json:"coach_terms_consent"`
+	CoachTermsVersion    string `json:"coach_terms_version"`
+	CoachAddendumVersion string `json:"coach_addendum_version"`
+	CoachTermsLanguage   string `json:"coach_terms_language"`
 }
+
+var errCoachTermsConsentRequired = errors.New("coach terms consent required")
 
 func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireProfile(w, r)
@@ -335,6 +344,16 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		// 海外コーチは、コーチ向け条件（Terms of Engagement と、米国居住顧客の
+		// 依頼に適用される Coach Contract Addendum）の現行版への同意がなければ
+		// 登録を完了させない。同意がなければコードを消費せずに取り消す。
+		if invite.CountryCode != "" && invite.CountryCode != "JP" {
+			if !req.CoachTermsConsent || req.CoachTermsVersion != coachTermsVersion ||
+				req.CoachAddendumVersion != usCoachAddendumVersion ||
+				(req.CoachTermsLanguage != "ja" && req.CoachTermsLanguage != "en") {
+				return errCoachTermsConsentRequired
+			}
+		}
 		used = true
 		usedInvite = invite
 		if current.PhotoPublicID != nil && *current.PhotoPublicID != invite.PhotoPublicID {
@@ -366,10 +385,32 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return recordCoachApplicationPrices(r.Context(), q, p.ID, map[string]*int64{
+		if err := recordCoachApplicationPrices(r.Context(), q, p.ID, map[string]*int64{
 			coachPlanStandard: int32ToInt64(invite.DesiredStandardPriceYen), coachPlanPremium: int32ToInt64(invite.DesiredPremiumPriceYen),
-		}, bases)
+		}, bases); err != nil {
+			return err
+		}
+		if invite.CountryCode != "" && invite.CountryCode != "JP" {
+			result := "consented"
+			for _, doc := range []struct{ kind, version string }{
+				{"coach_terms", coachTermsVersion},
+				{"us_coach_addendum", usCoachAddendumVersion},
+			} {
+				lang := req.CoachTermsLanguage
+				if err := q.RecordConsentLog(r.Context(), db.RecordConsentLogParams{
+					UserID: p.ID, Kind: doc.kind, Version: doc.version,
+					JudgmentResult: &result, Language: &lang,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	})
+	if errors.Is(err, errCoachTermsConsentRequired) {
+		Error(w, http.StatusConflict, "consent_version_changed", "コーチ向け条件への同意が必要です。条件を確認して、チェックを入れてからもう一度お試しください")
+		return
+	}
 	if errors.Is(err, errCoachInviteUnavailable) {
 		Error(w, http.StatusConflict, "conflict", "このアカウントでは招待コードを使えません")
 		return

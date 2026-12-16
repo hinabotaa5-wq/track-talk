@@ -7,6 +7,7 @@ import { PageLoading } from "@/components/page-loading";
 import { apiFetch } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
+import { planTitleText } from "@/lib/coaching-plan";
 import { systemMessageText } from "@/lib/system-message";
 import type { CoachingMessage } from "@/lib/types";
 import { useRouter } from "next/navigation";
@@ -39,7 +40,7 @@ function HistoryEntry({ contract, token }: { contract: ContractSummary; token: s
   return (
     <li className="space-y-3 rounded-xl border border-white/20 bg-white/10 p-4">
       <div>
-        <h2 className="font-semibold">{contract.plan_title}</h2>
+        <h2 className="font-semibold">{planTitleText(contract.plan_title)}</h2>
         <p className="text-xs text-slate-300">{formatDateTime(contract.ends_at)}</p>
       </div>
       {detail ? (

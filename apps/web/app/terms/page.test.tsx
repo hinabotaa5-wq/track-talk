@@ -363,7 +363,7 @@ it("最終更新日が同意版の日付に揃っている", () => {
   expect(documentConsentVersions.terms).toBe("terms-2026-12-16");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
-  expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-14");
+  expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16");
   expect(html).not.toContain("2026年11月26日");
   expect(html).not.toContain("2026年11月23日");
   expect(html).not.toContain("2026年11月17日");
@@ -403,7 +403,7 @@ it("T4: 回答の見本とコーチのページの見本の保管条件を参照
   const items = articleItems(6).filter((t) => !t.startsWith("(")); // 第12項・第13項の中の (1)〜(6) を除く
   expect(items).toHaveLength(15);
   expect(items[8]).toContain("保持の延長や動画のダウンロードはできません");
-  expect(items[8]).toContain('<a href="/privacy"');
+  expect(items[8]).toContain('<a href="/privacy?document=ja"');
   expect(items[14]).toContain("各コーチのページに表示する見本動画は");
   expect(items[13]).toContain("スタンダードの回答の内容は");
   // 既存の項の参照先は動いていない。
@@ -492,7 +492,7 @@ it("第6条に確認質問の新規廃止と経過措置を定め、有料の追
   expect(items[6]).toContain("第10項の追加質問（有料の商品で、販売を終了したもの）とは別のものです。");
   expect(items[9]).toContain("購入した追加質問の回答への確認・補足はありません）。追加質問の文章の保存条件は、");
   // 本体 #1470 F-12：消去の扱いはプライバシーポリシー第3条と同じ（リンク付き）。
-  expect(items[9]).toContain('href="/privacy"');
+  expect(items[9]).toContain('href="/privacy?document=ja"');
   expect(items[9]).toContain("</a>第3条のとおりです。この項の追加質問は、第7項の経過措置の対象となる確認質問とは別のものです。");
   expect(six).not.toContain("。回答への確認・補足はありません");
   expect(six).toContain("(7) 変更前にすでに送られていた確認質問への補足（第7項の経過措置）は、プレミアムにも同じように適用されます。新たな確認質問は送れません。");

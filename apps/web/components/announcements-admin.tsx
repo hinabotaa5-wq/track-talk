@@ -221,9 +221,13 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
                   <p className="mt-2 text-sm font-semibold text-white">{pending.title_en}</p>
                   <p className="whitespace-pre-wrap text-sm text-slate-200">{pending.body_en}</p>
                 </>
-              ) : (
-                <p className="mt-2 text-xs text-amber-200">英語欄が空のため、英語表示の利用者にも日本語で届きます。</p>
-              )}
+              ) : null}
+              {pending.title_en === "" ? (
+                <p className="mt-2 text-xs text-amber-200">英語の見出しが空のため、英語表示の利用者には見出しが日本語で届きます。</p>
+              ) : null}
+              {pending.body_en === "" ? (
+                <p className="mt-2 text-xs text-amber-200">英語の本文が空のため、英語表示の利用者には本文が日本語で届きます。</p>
+              ) : null}
               <p className="mt-1 text-xs text-slate-400">タップで開く: {destinations.find((tab) => tab.href === pending.url)?.label ?? pending.url}</p>
             </div>
             <p className="text-sm text-slate-100">

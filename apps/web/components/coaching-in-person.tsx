@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, apiErrorText } from "@/lib/api";
 import { inPersonStatusLabels, type CoachingInPerson } from "@/lib/coaching-in-person";
-import { formatDateTime, formatYen } from "@/lib/format";
+import { formatDateTime, formatDisplayPrice, formatYen } from "@/lib/format";
 import type { CoachingContract } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,10 +30,10 @@ export function CoachingInPersonPanel({ contract, token, guardianToken }: { cont
   const writable = data?.fulfillment_state === "open" && ["active", "ended"].includes(contract.status);
   return <section aria-label={L("対面指導の提供状況")} className="space-y-4 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4">
     <h2 className="font-bold">{L("対面指導")}</h2>
-    <p className="text-sm">{contract.venue_area} · {contract.venue_name}<br />{L("料金")}{" "}{formatYen(contract.price_yen)}{L("（交通費")}{" "}{formatYen(contract.travel_fee_yen ?? 0)}{" "}{L("を含む）")}</p>
+    <p className="text-sm">{contract.venue_area} · {contract.venue_name}<br />{L("料金")}{" "}{isCoach ? formatYen(contract.price_yen) : formatDisplayPrice(contract.price_yen)}{L("（交通費")}{" "}{isCoach ? formatYen(contract.travel_fee_yen ?? 0) : formatDisplayPrice(contract.travel_fee_yen ?? 0)}{" "}{L("を含む）")}</p>
     {data ? <><p className="text-sm">{L("対面 {completed} / {session_count}回実施済み（予約中 {reserved}回）", { completed: data.usage.completed, session_count: data.session_count, reserved: data.usage.reserved })}</p>
       <p className="text-xs text-slate-300">{L("双方が確認した対面1回を1単位として未提供分を計算します。期間終了48時間後に未実施分を自動返金します。場所と集合方法はこの専用欄だけに表示します。")}</p>
-      {data.fulfillment_state === "refund_pending" || data.fulfillment_state === "refund_failed" ? <p className="text-sm">{L("未提供分の返金 {v0}：{v1}", { v0: formatYen(data.refund_amount_yen ?? 0), v1: data.fulfillment_state === "refund_failed" ? L("運営が再確認しています") : L("処理中") })}</p> : null}
+      {data.fulfillment_state === "refund_pending" || data.fulfillment_state === "refund_failed" ? <p className="text-sm">{L("未提供分の返金 {v0}：{v1}", { v0: isCoach ? formatYen(data.refund_amount_yen ?? 0) : formatDisplayPrice(data.refund_amount_yen ?? 0), v1: data.fulfillment_state === "refund_failed" ? L("運営が再確認しています") : L("処理中") })}</p> : null}
       {data.sessions.map((c) => <article key={c.id} className="space-y-2 border-t border-white/20 pt-3"><p className="text-sm font-semibold">{L("{v0} 〜 {v1}", { v0: formatDateTime(c.starts_at), v1: formatDateTime(c.ends_at) })}</p><p className="text-sm">{c.venue_area} · {c.venue_name}</p>{c.meeting_note ? <p className="text-xs text-slate-300">{L("集合方法：{meeting_note}", { meeting_note: c.meeting_note })}</p> : null}<p className="text-xs text-slate-300">{L("{v0} · {participants}人", { v0: inPersonStatusLabels[c.status], participants: c.participants })}</p>
         {writable && c.status === "proposed" && canConfirm ? <Button disabled={pending} onClick={() => void action(c.id, "confirm")}>{L("日時・場所を確認して予約を確定")}</Button> : null}
         {writable && c.status === "confirmed" && isCoach ? <Button disabled={pending} onClick={() => void action(c.id, "report-completed")}>{L("終了後に実施を報告")}</Button> : null}

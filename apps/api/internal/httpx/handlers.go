@@ -62,12 +62,13 @@ func (s *Server) requireProfile(w http.ResponseWriter, r *http.Request) (db.Prof
 	p, err := s.q.GetProfileByID(r.Context(), identity.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// 初回作成時は登録時の表示言語を初期値にする（R-23）。通知・メールの
-		// 言語が同期完了まで日本語になるのを防ぐ。
-		if identity.SignupLocale != "" {
-			p, err = s.q.EnsureProfileWithLocale(r.Context(), db.EnsureProfileWithLocaleParams{ID: identity.UserID, Locale: identity.SignupLocale})
-		} else {
-			p, err = s.q.EnsureProfile(r.Context(), identity.UserID)
+		// 言語が同期完了まで日本語になるのを防ぐ。Google OAuth 登録では
+		// user_metadata に locale が入らないため、Accept-Language で決める（D-8）。
+		locale := identity.SignupLocale
+		if locale == "" {
+			locale = acceptLanguageLocale(r.Header.Get("Accept-Language"))
 		}
+		p, err = s.q.EnsureProfileWithLocale(r.Context(), db.EnsureProfileWithLocaleParams{ID: identity.UserID, Locale: locale})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusUnauthorized, "unauthorized", "このアカウントは退会済みです")

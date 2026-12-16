@@ -4,6 +4,8 @@
 // メールで登録する人は、同意した説明の版をアカウント(user_metadata)にも残す。確認メールを別のタブや
 // 別の端末で開いても、もう一度同意の画面を出さずに記録できる。版は API の overseasConsentVersion とそろえる。
 // API の版が先に上がっていたら記録されず、同意の画面で新しい版に同意してもらう。
+// 2026-12-16: 説明文の「プライバシーポリシー第7条」参照にリンクを付けただけ
+// （実質変更なし）ため版は上げない。版を上げると全員が再同意画面に送られる。
 export const overseasConsentVersion = "overseas-2026-12-14";
 const metadataKey = "overseas_consent_version";
 

@@ -11,7 +11,7 @@ import { injuryEnabled } from "@/lib/features";
 export const revalidate = 3600;
 
 // 公開ページの文面を見直したらこの日付を更新する。
-const staticPagesLastModified = "2026-12-13";
+const staticPagesLastModified = "2026-12-16";
 
 // ケガ部のグループページはログインなしで読める集計ページなので載せる(会話は参加者だけ)。
 const staticPages = [
@@ -26,6 +26,11 @@ const staticPages = [
   "/terms",
   "/privacy",
   "/legal/commerce",
+  // 米国向け英語文書（正式版）も検索流入の入口にする。
+  "/legal/us-terms",
+  "/legal/us-privacy",
+  "/legal/consumer-health-data-privacy",
+  "/legal/coach-addendum",
 ];
 
 async function recentPosts(): Promise<Post[]> {

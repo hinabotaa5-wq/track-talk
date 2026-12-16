@@ -50,10 +50,14 @@ import (
 // terms-2026-12-15e: #1891（申込み文の健康情報検知を書き直し方式に変更）。
 // terms-2026-12-15b・privacy-2026-12-15: #1864（規約変更時の同意を日米統一で通知＋継続利用方式に変更。第17条・プライバシー第7条／第13条）。同日の terms-2026-12-15 と区別するため枝番にする。
 // terms-2026-12-16: 本体 #1895（受け取り口座の登録をコーチ公開の条件から外し、国内コーチは登録完了まで受付停止中として表示する旨を第5条に明記）。
+// guidelines-2026-12-16・privacy-2026-12-16: 英語化残件修正（ガイドラインに US 同意対象外の
+// 明記、プライバシーのコーチ向け英語通知との優先関係の解消）。ガイドラインは全文英訳が
+// あるが US 同意対象には含めない法務判断：無料コミュニティは未提供で、米国ユーザーの
+// 禁止行為・直接取引は米国向け利用規約第9条で完結するため。英語文面は参考訳。
 const (
 	termsDocumentVersion      = "terms-2026-12-16"
-	guidelinesDocumentVersion = "guidelines-2026-12-14"
-	privacyDocumentVersion    = "privacy-2026-12-15b"
+	guidelinesDocumentVersion = "guidelines-2026-12-16"
+	privacyDocumentVersion    = "privacy-2026-12-16"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )
@@ -106,8 +110,9 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 米国居住者は US 規約・プライバシー・CHDPP（英語版が正式）への同意だけを取り、
-	// 日本語文書への同意は求めず記録もしない（英語化 R-01。ガイドラインは英語版が
-	// 無いため US 同意対象に含めない仮置き）。旧クライアントが日本語文書の版を
+	// 日本語文書への同意は求めず記録もしない（英語化 R-01。ガイドラインは全文
+	// 英訳があるが US 同意対象に含めない法務判断。上記の版注記を参照）。
+	// 旧クライアントが日本語文書の版を
 	// 併せて送ってきても、US 居住者については記録しない。
 	// それ以外の居住者は従来どおり日本語文書3点の現行版への同意を取る。
 	country, err := residenceCountry(r.Context(), s.q, p.ID)

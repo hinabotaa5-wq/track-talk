@@ -303,13 +303,22 @@ func (q *Queries) InsertReviewNotification(ctx context.Context, arg InsertReview
 }
 
 const listMyNotifications = `-- name: ListMyNotifications :many
+-- お知らせのベルは挿入時の言語で固定せず、announcements から現在の表示言語で選び直す。
 SELECT
     n.id,
     n.kind,
     n.post_id,
     n.review_request_id,
-    n.title,
-    n.body,
+    CASE
+        WHEN a.id IS NOT NULL AND rp.locale = 'en' AND a.title_en IS NOT NULL THEN a.title_en
+        WHEN a.id IS NOT NULL THEN a.title
+        ELSE n.title
+    END AS title,
+    CASE
+        WHEN a.id IS NOT NULL AND rp.locale = 'en' AND a.body_en IS NOT NULL THEN a.body_en
+        WHEN a.id IS NOT NULL THEN a.body
+        ELSE n.body
+    END AS body,
     n.url,
     n.read_at,
     n.created_at,
@@ -317,6 +326,8 @@ SELECT
 FROM notifications n
 LEFT JOIN posts p ON p.id = n.post_id
 LEFT JOIN comments c ON c.id = n.comment_id
+LEFT JOIN announcements a ON a.id = n.announcement_id
+LEFT JOIN profiles rp ON rp.id = n.recipient_id
 WHERE n.recipient_id = $1
   AND n.coaching_role IS NULL
   AND p.deleted_at IS NULL

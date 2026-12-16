@@ -5,7 +5,8 @@ import dynamic from "next/dynamic";
 import { JsonLd } from "@/components/json-ld";
 import { PageLoading } from "@/components/page-loading";
 import { siteUrl } from "@/lib/site";
-import { CoachingFaq, coachingFaqItems } from "./coaching-faq";
+import { CoachingFaq, coachingFaqItems, coachingFaqItemsEn } from "./coaching-faq";
+import { metadataDescriptionEn } from "@/lib/metadata-en";
 
 // 特集コーチの解決は featured-body.tsx が実行時に行う（本体 #1193）。
 // よくある質問は children として本体へ渡し、特集スライドの各パネル（コーチ1人分）に
@@ -51,8 +52,28 @@ export default function Page() {
               inLanguage: "ja",
             },
             {
+              "@type": "Service",
+              name: "Track and field form review (video review)",
+              serviceType: "Track and field form review",
+              provider: { "@type": "Organization", name: "TrackTalk", url: siteUrl },
+              areaServed: "JP",
+              url: `${siteUrl}/coaching`,
+              description: metadataDescriptionEn[coachingDescription],
+              inLanguage: "en",
+            },
+            {
               "@type": "FAQPage",
+              inLanguage: "ja",
               mainEntity: coachingFaqItems.map(({ question, answer }) => ({
+                "@type": "Question",
+                name: question,
+                acceptedAnswer: { "@type": "Answer", text: answer },
+              })),
+            },
+            {
+              "@type": "FAQPage",
+              inLanguage: "en",
+              mainEntity: coachingFaqItemsEn.map(({ question, answer }) => ({
                 "@type": "Question",
                 name: question,
                 acceptedAnswer: { "@type": "Answer", text: answer },

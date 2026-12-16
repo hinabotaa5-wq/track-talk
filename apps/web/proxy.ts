@@ -1,12 +1,32 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { contentSecurityPolicy } from "./lib/csp";
+import { shouldShowJapaneseLegalGuidance } from "./lib/server-legal-locale";
 
 // ログインが必要なページは、画面を返す前にサーバー側で弾く。
 // 表示してから client 側で /login に飛ばす方式では、中身の枠が一瞬見えてしまう。
 // この範囲のページの CSP はここで返す（リクエストごとの nonce 付きで、script-src の
 // 'unsafe-inline' を外す。#1423 項目7）。公開ページの CSP は next.config 側が返す。
 export async function proxy(request: NextRequest) {
+  // 日本語文書ページへ英語の希望言語で来たら、日本語本文を含まない案内
+  // ページへ rewrite する（SSR 初期 HTML・no-JS でも日本語規約を出さない）。
+  // ?document=ja は日本居住者が日本語文書を読む明示の選択なので通す。
+  if (
+    shouldShowJapaneseLegalGuidance(
+      request.nextUrl.pathname,
+      request.nextUrl.searchParams.get("document"),
+      request.headers.get("accept-language"),
+    )
+  ) {
+    const guidance = new URL("/legal/japanese-documents", request.nextUrl.origin);
+    guidance.searchParams.set("from", request.nextUrl.pathname);
+    const rewrite = NextResponse.rewrite(guidance);
+    rewrite.headers.set(
+      "Content-Security-Policy",
+      contentSecurityPolicy(Buffer.from(crypto.randomUUID()).toString("base64")),
+    );
+    return rewrite;
+  }
   const url = process.env.SUPABASE_INTERNAL_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -114,5 +134,10 @@ export const config = {
     "/coaching/support-consults/:path*",
     "/player/:path*",
     "/consent/:path*",
+    // 日本語文書ページ（英語の希望言語では案内ページへ rewrite する）。
+    "/terms",
+    "/privacy",
+    "/legal/commerce",
+    "/legal/platform",
   ],
 };

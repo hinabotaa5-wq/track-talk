@@ -2,6 +2,8 @@
 import { L } from "@/lib/i18n";
 
 import { foreignCoachConsentLabel, isForeignCoach } from "@/lib/foreign-coach-consent";
+import { japanesePrivacyArticle7Href } from "@/lib/legal-links";
+import Link from "next/link";
 
 // 海外コーチへの選手データ提供の特定同意（本体 #1557）。指名コーチが海外コーチのときだけ
 // 申込画面に出し、チェックなしでは申し込めない。文面が正本で、版は
@@ -54,7 +56,7 @@ export function ForeignCoachConsent({ coachName, countryCode, kind, checked, onC
           <a href={usSystemReportUrl} target="_blank" rel="noreferrer" className="text-blue-300 underline">
             {L("個人情報保護委員会の調査")}
           </a>
-          {L("とプライバシーポリシー第7条をご覧ください。")}
+          {L("と")}<Link href={japanesePrivacyArticle7Href} className="text-blue-300 underline">{L("プライバシーポリシー第7条")}</Link>{L("をご覧ください。")}
         </p>
       ) : null}
       <label className="flex items-start gap-2 font-semibold text-slate-100">

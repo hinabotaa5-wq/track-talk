@@ -202,6 +202,18 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "18歳以上の人は保護者の同意はいりません")
 		return
 	}
+	// 米国は成人のみで、未成年対応は将来フェーズ。保護者ページ・規約・支払いも
+	// 国内前提のままなので、米国申告者には保護者リンクを発行しない
+	// （英語化残件レーンBの判断。理由は報告に明記）。
+	country, err := residenceCountry(r.Context(), s.q, p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if country == "US" {
+		Error(w, http.StatusUnprocessableEntity, "guardian_not_available_us", "米国居住の方は、保護者同意の手続きを利用できません。18歳以上の方のみお申し込みいただけます")
+		return
+	}
 	var req guardianLinkReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -253,7 +265,7 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := s.mail.Send(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token), "guardian-link-"+hash); err != nil {
+		if err := s.mail.Send(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token, p.Locale), "guardian-link-"+hash); err != nil {
 			slog.Warn("guardian link mail", "err", err)
 			return errMail
 		}
@@ -283,7 +295,22 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 }
 
 // guardianLinkMail は、保護者に送る同意のお願い。保護者のページ（サポートプランの同意）の確定文面に合わせている。
-func guardianLinkMail(to, link string) mail.Message {
+// locale は未成年本人の表示言語（英語表示の家庭には英語で送る）。
+func guardianLinkMail(to, link, locale string) mail.Message {
+	if locale == "en" {
+		return mail.Message{
+			To:      to,
+			Subject: "Consent request for your child's support plan on TrackTalk",
+			Text: "Thank you for using TrackTalk.\n" +
+				"A consent request has arrived from your child's account to use a support plan (one month of ongoing support).\n\n" +
+				"A parent or guardian's consent is required for a minor to use a support plan. Please open the link below, review the details, and complete the consent process.\n\n" +
+				"Consent page: " + link + "\n" +
+				"(The link is valid for 30 days and can be used to consent once.)\n\n" +
+				"After you consent, you will be able to review each plan your child applies for and give consent and payment for it. Plans with a fee are paid by the parent or guardian by credit card.\n\n" +
+				"If you do not recognize this request, please discard this email. Without your consent, your child cannot use a support plan.\n\n" +
+				"\nTrackTalk",
+		}
+	}
 	return mail.Message{
 		To:      to,
 		Subject: "お子さまの継続プラン利用についての同意のお願い",

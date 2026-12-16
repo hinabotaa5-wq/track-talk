@@ -145,3 +145,22 @@ describe("開催都市写真の作者・ライセンス・出典（#1553）", ()
     await view.unmount();
   });
 });
+
+describe("開催地の日程表示（英語化残件）", () => {
+  it("月だけ決まった開催地は英語で月名を出し、Date TBD にしない", async () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    const view = await show([host({})]);
+    expect(view.container.textContent).toContain("September 2027 (dates TBD)");
+    expect(view.container.textContent).not.toContain("Date TBD");
+    await view.unmount();
+  });
+
+  it("日にちまで決まった開催地は英語で月/日を出す", async () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    const view = await show([host({ schedule_label: "2027年9月10日〜19日" })]);
+    expect(view.container.textContent).toContain("9/10–19");
+    await view.unmount();
+  });
+});

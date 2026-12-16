@@ -18,12 +18,13 @@ export default function CoachPrivacyPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Privacy Notice for Overseas Coaches</h1>
         <p className="text-sm leading-7 text-slate-300">
-          This notice explains how TrackTalk handles the personal data of coaches who live outside Japan (&quot;overseas coaches&quot;). This English notice is the official version for overseas coaches. For athletes who reside in the United States, our{" "}
+          This notice explains how TrackTalk handles the personal data of coaches who live outside Japan (&quot;overseas coaches&quot;). This English notice is the official version for overseas coaches; if the Japanese Privacy Policy differs, this English notice prevails for an overseas coach&apos;s own personal data. For athletes who reside in the United States, our{" "}
           <Link href="/legal/us-privacy" className="text-blue-300 underline">Privacy Policy (United States)</Link> applies.
         </p>
         <p className="text-sm leading-7 text-slate-300">
           The terms of your engagement as a coach are set out in the{" "}
-          <Link href="/legal/coach-terms" className="text-blue-300 underline">Terms of Engagement for Overseas Coaches</Link>.
+          <Link href="/legal/coach-terms" className="text-blue-300 underline">Terms of Engagement for Overseas Coaches</Link>, supplemented for orders from customers in the United States by the{" "}
+          <Link href="/legal/coach-addendum" className="text-blue-300 underline">Coach Contract Addendum (United States orders)</Link>.
         </p>
         <p className="text-xs text-slate-300">Last updated: {updated}</p>
       </div>

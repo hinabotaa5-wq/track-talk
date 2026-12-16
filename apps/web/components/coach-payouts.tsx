@@ -121,17 +121,17 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
       <div className="grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl border border-white/15 bg-white/5 p-2">
           <p className="text-xs text-slate-300">{L("今月の報酬")}</p>
-          <p className="text-lg font-bold">{formatEarningsYen(data.this_month_yen, usesWise)}</p>
+          <p className="text-lg font-bold">{formatEarningsYen(data.this_month_yen, usesWise, data.country_code)}</p>
         </div>
         <div className="rounded-xl border border-white/15 bg-white/5 p-2">
           <p className="text-xs text-slate-300">{L("まだ送金していない分")}</p>
-          <p className="text-lg font-bold">{formatEarningsYen(data.unpaid_yen, usesWise)}</p>
+          <p className="text-lg font-bold">{formatEarningsYen(data.unpaid_yen, usesWise, data.country_code)}</p>
         </div>
       </div>
       {data.next_payout_date && data.next_payout_yen != null ? (
         <div className="space-y-1 rounded-xl border border-white/15 bg-white/5 p-3 text-sm">
           <p>{L("次回のお支払い予定日：{year}年{v1}月{v2}日", { year, v1: Number(month), v2: Number(day) })}</p>
-          <p>{L("お支払い予定額：{v0}", { v0: formatEarningsYen(data.next_payout_yen, usesWise) })}</p>
+          <p>{L("お支払い予定額：{v0}", { v0: formatEarningsYen(data.next_payout_yen, usesWise, data.country_code) })}</p>
           <p className="text-xs text-slate-300">{L("金額と日付は予定です。返金の精算や口座の状態によって変わることがあります。")}</p>
         </div>
       ) : null}
@@ -141,7 +141,11 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
         {usesWise ? (
           <>
             <p>{L("確定した報酬は、返却した月の翌月15日と返却から30日目の早い方までに、運営が Wise で送金します。最低額や繰り越しはありません。")}</p>
-            <p>{L("報酬の米ドル換算は表示のみです（1米ドル=160円で換算）。実際の送金額は円建ての金額をもとに Wise の換算で決まります。")}</p>
+            {data.country_code === "GB" ? (
+              <p>{L("報酬の英ポンド換算は表示のみです（1英ポンド=210円で換算）。実際の送金額は円建ての金額をもとに Wise の換算で決まります。")}</p>
+            ) : (
+              <p>{L("報酬の米ドル換算は表示のみです（1米ドル=160円で換算）。実際の送金額は円建ての金額をもとに Wise の換算で決まります。")}</p>
+            )}
           </>
         ) : (
           <p>{L("確定した報酬は月末で締め、翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。繰り越し分を含む支払対象額が{v0}未満の場合は1回だけ繰り越し、翌々月15日に金額にかかわらず支払います。", { v0: formatYen(data.min_payout_yen) })}</p>
@@ -153,7 +157,7 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
             <li key={p.id} className="flex justify-between gap-2 border-t border-white/10 pt-1">
               <span>{L("{v0}まで", { v0: monthLabel(p.month) })}</span>
               <span>
-                {formatEarningsYen(p.amount_yen, usesWise)} · {payoutStatusLabels[p.status]}
+                {formatEarningsYen(p.amount_yen, usesWise, data.country_code)} · {payoutStatusLabels[p.status]}
               </span>
             </li>
           ))}

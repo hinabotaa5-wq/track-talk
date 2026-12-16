@@ -28,7 +28,9 @@ vi.mock("@/lib/supabase", () => ({ createClient: () => ({ auth: {
 vi.mock("@/lib/api", () => ({
   apiFetch: (path: string, ...args: unknown[]) => path === "/v1/me/coaching/referral"
     ? mock.referral()
-    : mock.apiFetch(path, ...args),
+    : path === "/v1/me/residence"
+      ? Promise.resolve({ country: "JP", state: "" })
+      : mock.apiFetch(path, ...args),
 }));
 const flags = { coaching: false };
 vi.mock("@/lib/features", async (original) => ({

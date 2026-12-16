@@ -3,10 +3,16 @@ import { usLegalVersions } from "./us-legal";
 // Keep these in sync with document_consent.go; bump the changed document on revision.
 // Revisions are notified by announcement and continued use counts as consent
 // (#1864); only users with no initial consent record see the consent screen.
+// guidelines-2026-12-16・privacy-2026-12-16: 英語化残件修正（ガイドラインに
+// US 同意対象外の明記、プライバシーのコーチ向け英語通知との優先関係の解消）。
+// ガイドラインは全文英訳があるが US 同意対象には含めない法務判断：無料
+// コミュニティは未提供で、米国ユーザーの禁止行為・直接取引は米国向け利用
+// 規約第9条で完結するため。英語文面は参考訳として読める形にし、正式版は
+// 日本語版（日本居住者の同意対象）のままにする。
 export const documentConsentVersions = {
   terms: "terms-2026-12-16",
-  guidelines: "guidelines-2026-12-14",
-  privacy: "privacy-2026-12-15b",
+  guidelines: "guidelines-2026-12-16",
+  privacy: "privacy-2026-12-16",
 } as const;
 
 export type DocumentConsentVersions = Record<keyof typeof documentConsentVersions, string>;

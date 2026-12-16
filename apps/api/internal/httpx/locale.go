@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/google/uuid"
@@ -19,6 +20,24 @@ import (
 func normalizeLocale(v string) string {
 	if v == "en" {
 		return "en"
+	}
+	return "ja"
+}
+
+// acceptLanguageLocale は Accept-Language ヘッダーから初期表示言語を決める（D-8）。
+// Google OAuth 登録では user_metadata に locale を入れられないため、初回プロフィール
+// 作成時にブラウザが送るこのヘッダーで初期値を決める。判定は Web の
+// detectBrowserLocale と同じ: カンマ区切りを順に見て、最初に現れた en / ja で決め、
+// それ以外は飛ばす。q 値は並び順に織り込み済みとして無視する。
+func acceptLanguageLocale(header string) string {
+	for _, part := range strings.Split(header, ",") {
+		lang := strings.ToLower(strings.TrimSpace(strings.SplitN(part, ";", 2)[0]))
+		if strings.HasPrefix(lang, "en") {
+			return "en"
+		}
+		if strings.HasPrefix(lang, "ja") {
+			return "ja"
+		}
 	}
 	return "ja"
 }
@@ -339,4 +358,113 @@ func localizeDisputeHoldSuffix(s string) string {
 		"件）", ")",
 	)
 	return r.Replace(s)
+}
+
+// relocalizeNotificationText は、ベルの既存通知を読み取り時に現在の表示言語へ合わせ直す
+// （C-9）。挿入時に固定された言語のまま表示言語の変更に追随しない問題への対処。
+// 英語へは既存の localizePushMessage を使い、日本語へは固定文テーブルの逆引きと
+// 主要パターンの逆変換を行う。逆変換できない自由文（お知らせ本文など）はそのまま返す。
+// お知らせのベルは ListMyNotifications が announcements から現在の言語で選び直す。
+func relocalizeNotificationText(locale, title, body string) (string, string) {
+	if normalizeLocale(locale) == "en" {
+		msg := localizePushMessage(locale, push.Message{Title: title, Body: body})
+		return msg.Title, msg.Body
+	}
+	if ja, ok := pushTitleJA[title]; ok {
+		title = ja
+	} else {
+		title = delocalizeNotificationTitlePattern(title)
+	}
+	if ja, ok := pushBodyJA[body]; ok {
+		body = ja
+	} else {
+		body = delocalizeNotificationBodyPattern(body)
+	}
+	return title, body
+}
+
+var (
+	pushTitleJA = invertPushTable(pushTitleEN)
+	pushBodyJA  = invertPushTable(pushBodyEN)
+)
+
+// invertPushTable は固定文テーブルを英→日に反転する。同じ英語に複数の日本語が
+// 対応する場合は、辞書順で最初の日本語に決めて決定的にする。
+func invertPushTable(table map[string]string) map[string]string {
+	keys := make([]string, 0, len(table))
+	for ja := range table {
+		keys = append(keys, ja)
+	}
+	sort.Strings(keys)
+	out := make(map[string]string, len(table))
+	for _, ja := range keys {
+		if _, exists := out[table[ja]]; !exists {
+			out[table[ja]] = ja
+		}
+	}
+	return out
+}
+
+var (
+	reviewDueTitlePatternEN    = regexp.MustCompile(`^Standard response due in (\d+) hours?$`)
+	ticketExpiryTitlePatternEN = regexp.MustCompile(`^Your ticket expires within (\d+) days$`)
+	couponExpiryTitlePatternEN = regexp.MustCompile(`^Your referral coupon expires within (\d+) days$`)
+)
+
+func delocalizeNotificationTitlePattern(title string) string {
+	if m := reviewDueTitlePatternEN.FindStringSubmatch(title); m != nil {
+		return "スタンダードの返却期限まであと" + m[1] + "時間"
+	}
+	if m := ticketExpiryTitlePatternEN.FindStringSubmatch(title); m != nil {
+		return "チケットの有効期限まであと" + m[1] + "日以内です"
+	}
+	if m := couponExpiryTitlePatternEN.FindStringSubmatch(title); m != nil {
+		return "紹介特典クーポンの有効期限まであと" + m[1] + "日以内です"
+	}
+	if rest, ok := strings.CutPrefix(title, "Tax deadline "); ok {
+		return "税務期限 " + rest
+	}
+	if rest, ok := strings.CutPrefix(title, "Nexus threshold "); ok {
+		return "nexus閾値 " + rest
+	}
+	return title
+}
+
+var (
+	planAcceptedBodyPatternEN  = regexp.MustCompile(`^The coach accepted your application for "(.+)"$`)
+	guardianConsentPatternEN   = regexp.MustCompile(`^Your guardian consented to "(.+)"$`)
+	guardianDeclinedPatternEN  = regexp.MustCompile(`^Your guardian did not consent to "(.+)"$`)
+	paymentStartedPatternEN    = regexp.MustCompile(`^Payment is complete and your "(.+)" period has started$`)
+	planChatBodyPatternEN      = regexp.MustCompile(`^Open the chat for "(.+)"$`)
+	planStartedBodyPatternEN   = regexp.MustCompile(`^"(.+)" has started$`)
+	deadlineBodyPatternEN      = regexp.MustCompile(`^Response deadline: (\d+)/(\d+) (\d+:\d{2}) \(JST\)$`)
+	returnByBodyPatternEN      = regexp.MustCompile(`^Please return the review by (\d+)/(\d+) (\d+:\d{2}) \(JST\)\.$`)
+	partialRefundBodyPatternEN = regexp.MustCompile(`^We refunded (.+) of your payment\.$`)
+	healthQueueBodyPatternEN   = regexp.MustCompile(`^Open the review queue to check \((.+)\)$`)
+)
+
+func delocalizeNotificationBodyPattern(body string) string {
+	switch {
+	case planAcceptedBodyPatternEN.MatchString(body):
+		return planAcceptedBodyPatternEN.ReplaceAllString(body, `コーチが「$1」の申し込みを承諾しました`)
+	case guardianConsentPatternEN.MatchString(body):
+		return guardianConsentPatternEN.ReplaceAllString(body, `保護者が「$1」に同意しました`)
+	case guardianDeclinedPatternEN.MatchString(body):
+		return guardianDeclinedPatternEN.ReplaceAllString(body, `保護者が「$1」に同意しませんでした`)
+	case paymentStartedPatternEN.MatchString(body):
+		return paymentStartedPatternEN.ReplaceAllString(body, `お支払いが済み、「$1」の期間が始まりました`)
+	case planChatBodyPatternEN.MatchString(body):
+		return planChatBodyPatternEN.ReplaceAllString(body, `「$1」のやりとり欄を開いてください`)
+	case planStartedBodyPatternEN.MatchString(body):
+		return planStartedBodyPatternEN.ReplaceAllString(body, `「$1」が始まりました`)
+	case deadlineBodyPatternEN.MatchString(body):
+		return deadlineBodyPatternEN.ReplaceAllString(body, `返却期限は$1月$2日 $3です`)
+	case returnByBodyPatternEN.MatchString(body):
+		return returnByBodyPatternEN.ReplaceAllString(body, `$1月$2日 $3までに添削を返却してください。`)
+	case partialRefundBodyPatternEN.MatchString(body):
+		return partialRefundBodyPatternEN.ReplaceAllString(body, `お支払いのうち $1 を返金しました。`)
+	case healthQueueBodyPatternEN.MatchString(body):
+		return healthQueueBodyPatternEN.ReplaceAllString(body, `審査キューを開いて確認してください（$1）`)
+	}
+	return body
 }

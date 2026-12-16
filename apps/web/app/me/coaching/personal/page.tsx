@@ -5,7 +5,7 @@ import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
 import { apiFetch } from "@/lib/api";
-import { contractStatusLabel } from "@/lib/coaching-plan";
+import { contractStatusLabel, planTitleText } from "@/lib/coaching-plan";
 import { formatDateTime } from "@/lib/format";
 import type { CoachingContract } from "@/lib/types";
 import Link from "next/link";
@@ -58,7 +58,7 @@ export default function MyCoachingContractsPage() {
               className="flex items-center justify-between gap-3 rounded-xl border border-white/20 glass bg-white/10 p-3"
             >
               <span className="min-w-0 space-y-0.5">
-                <span className="block text-sm font-semibold text-white">{c.plan_title}</span>
+                <span className="block text-sm font-semibold text-white">{planTitleText(c.plan_title)}</span>
                 <span className="block text-xs text-slate-300">
                   {c.coach?.name ?? L("名前なし")} · {formatDateTime(c.created_at)}
                 </span>

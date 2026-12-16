@@ -6,8 +6,8 @@ import { ProposalCard } from "@/components/support-consult-detail";
 import { ContractConsentChecks, ContractDetails, contractPeriod, noConsents, type ContractConsents } from "@/components/coaching-contracts";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { contractStatusLabel } from "@/lib/coaching-plan";
-import { formatDateTime, formatYen } from "@/lib/format";
+import { contractStatusLabel, planTitleText } from "@/lib/coaching-plan";
+import { formatDateTime, formatDisplayPrice } from "@/lib/format";
 import { consultNotContractNote, type SupportConsult } from "@/lib/support-consult";
 import type { CoachingContract } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -64,9 +64,9 @@ function ConsentCard({ contract, token, onDone }: { contract: CoachingContract; 
   if (contract.payment_required && contract.guardian_consented) {
     return (
       <div className="space-y-3">
-        <ContractDetails contract={contract} />
+        <ContractDetails contract={contract} forAthlete />
         <p className="text-sm font-semibold text-white">{L("同意は済んでいます。{by}までにお支払いを済ませると、その時から期間が始まります。", { by })}</p>
-        <Button type="button" className="w-full" disabled={pending} onClick={() => void pay()}>{L("お支払いへ進む（{v0}）", { v0: formatYen(contract.price_yen) })}</Button>
+        <Button type="button" className="w-full" disabled={pending} onClick={() => void pay()}>{L("お支払いへ進む（{v0}）", { v0: formatDisplayPrice(contract.price_yen) })}</Button>
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
       </div>
     );
@@ -74,7 +74,7 @@ function ConsentCard({ contract, token, onDone }: { contract: CoachingContract; 
 
   return (
     <div className="space-y-3">
-      <ContractDetails contract={contract} />
+      <ContractDetails contract={contract} forAthlete />
       {by ? (
         <p className="text-sm font-semibold text-white">
           {contract.payment_required
@@ -86,7 +86,7 @@ function ConsentCard({ contract, token, onDone }: { contract: CoachingContract; 
         <li>{L("期間中は、お子さんとコーチのやりとりをこのページから読めて、書き込めます。新しいメッセージの通知は届きません。")}</li>
         <li>{L("連絡先の交換と、直接会う約束は禁止です。気になるメッセージは「通報する」から運営に知らせてください。")}</li>
         {contract.payment_required ? (
-          <li>{L("料金は{v0}で、同意のあとお支払いの画面（クレジットカード。Apple Pay・Google Pay も使えます）に進みます。自動更新はありません。始まってから72時間コーチの書き込みがなければ、全額を返金します。", { v0: formatYen(contract.price_yen) })}</li>
+          <li>{L("料金は{v0}で、同意のあとお支払いの画面（クレジットカード。Apple Pay・Google Pay も使えます）に進みます。自動更新はありません。始まってから72時間コーチの書き込みがなければ、全額を返金します。", { v0: formatDisplayPrice(contract.price_yen) })}</li>
         ) : (
           <li>{L("いまはお試し期間のため、お支払いはありません。")}</li>
         )}
@@ -161,7 +161,7 @@ export function GuardianPersonalSection({ token }: { token: string }) {
               <ConsentCard contract={c} token={token} onDone={() => setReload((n) => n + 1)} />
             ) : (
               <>
-                <p className="text-sm text-slate-100">{c.plan_title}</p>
+                <p className="text-sm text-slate-100">{planTitleText(c.plan_title)}</p>
                 {c.starts_at ? <p className="text-xs text-slate-300">{L("期間: {v0}", { v0: contractPeriod(c) })}</p> : null}
                 {c.status === "active" || c.status === "suspended" || c.status === "ended" || c.status === "refunded" ? (
                   <Link

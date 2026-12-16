@@ -1,3 +1,5 @@
+export const dynamic = "force-dynamic";
+
 import { JapaneseLegalGate } from "@/components/japanese-legal-gate";
 import { retentionDisclosure } from "@/lib/video-retention-disclosure";
 import { VideoRetentionEnglish } from "@/components/video-retention-english";
@@ -5,7 +7,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { operatorName, supportEmail } from "@/lib/operator";
-import { EnglishLegalSummary, JapaneseOfficialNote } from "@/components/japanese-official-note";
 
 // 有料機能の公開前から、運営者の表記だけをログインなしで表示する。
 // サポートプランはコーチが販売するため、各プランの表記を参照する。
@@ -36,8 +37,6 @@ export default function CommercePage() {
     <div className="mx-auto max-w-2xl space-y-6 [overflow-wrap:anywhere]">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">特定商取引法に基づく表記</h1>
-        <JapaneseOfficialNote withEnglishNotes />
-        <EnglishLegalSummary document="commerce" />
         <p className="text-sm leading-7 text-slate-300">
           運営者が販売する「スタンダード（フォーム添削や競技に関する悩み）」と、販売を終了した「スタンダードのチケット」（発行済みの分）についての表記です。日本国内に住むコーチが出す継続プラン（1ヶ月の継続サポート）はコーチが販売者になるため、各プランのページにあるコーチの表記を確認してください。継続プランは現在提供していません。
         </p>
@@ -114,8 +113,8 @@ export default function CommercePage() {
         <Row term="動作環境">最新の Safari・Chrome・Edge・Firefox。動画の送信には安定した通信環境が必要です。</Row>
       </dl>
       <nav className="flex flex-wrap gap-4 text-sm text-blue-300 underline">
-        <Link href="/terms">利用規約</Link>
-        <Link href="/privacy">プライバシーポリシー</Link>
+        <Link href="/terms?document=ja">利用規約</Link>
+        <Link href="/privacy?document=ja">プライバシーポリシー</Link>
         <Link href="/contact">運営者・お問い合わせ</Link>
       </nav>
     </div>

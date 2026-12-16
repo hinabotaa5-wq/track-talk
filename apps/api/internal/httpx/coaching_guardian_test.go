@@ -417,3 +417,28 @@ func TestGuardianLinkExpiresAfter30Days(t *testing.T) {
 		t.Fatalf("consent with expired link %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// 米国は成人のみのため、米国申告の未成年には保護者リンクを発行しない
+// （英語化残件レーンB）。メールも consent 行も作られない。
+func TestGuardianLinkNotIssuedForUSDeclaredMinor(t *testing.T) {
+	h := setup(t)
+	minor := uuid.New()
+	tm := tokenWithEmail(t, minor, "us-kid-"+uuid.NewString()[:8]+"@example.com")
+	if rec := doJSON(t, h, http.MethodPut, "/v1/me/birth-month", tm, map[string]any{"birth_month": minorBirthMonth()}); rec.Code != http.StatusOK {
+		t.Fatalf("birth month %d %s", rec.Code, rec.Body.String())
+	}
+	setTestResidence(t, minor, "US", "CA")
+	email := guardianEmail()
+	rec := doJSON(t, h, http.MethodPost, "/v1/me/guardian-link", tm, map[string]any{"guardian_email": email})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "guardian_not_available_us") {
+		t.Fatalf("us minor guardian link: %d %s", rec.Code, rec.Body.String())
+	}
+	var rows int
+	queryRowArgs(t, `SELECT count(*)::int FROM guardian_consents WHERE minor_id = $1`, []any{minor}, &rows)
+	if rows != 0 {
+		t.Fatalf("consent rows %d want 0", rows)
+	}
+	if got := mailsTo(email); got != 0 {
+		t.Fatalf("guardian mails %d want 0", got)
+	}
+}

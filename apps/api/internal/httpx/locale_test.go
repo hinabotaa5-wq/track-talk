@@ -164,3 +164,45 @@ func TestLocalizeAbsenceAndTicketBodies(t *testing.T) {
 		}
 	}
 }
+
+// 既存ベルは読み取り時に現在の表示言語へ合わせ直す（C-9）。
+func TestRelocalizeNotificationText(t *testing.T) {
+	// 日本語で固定されたベルを英語表示で読む。
+	title, body := relocalizeNotificationText("en", "スタンダードの依頼が届きました", "返答が届くまでお待ちください")
+	if title != "New Standard request" || body != "Please wait for the response" {
+		t.Fatalf("en: %q / %q", title, body)
+	}
+	// 英語で固定されたベルを日本語表示で読む。
+	title, body = relocalizeNotificationText("ja", "New Standard request", "Please wait for the response")
+	if title != "スタンダードの依頼が届きました" || body != "返答が届くまでお待ちください" {
+		t.Fatalf("ja: %q / %q", title, body)
+	}
+	// パターン文も往復する。
+	title, body = relocalizeNotificationText("ja", "Standard response due in 4 hours",
+		`The coach accepted your application for "プランA"`)
+	if title != "スタンダードの返却期限まであと4時間" || body != "コーチが「プランA」の申し込みを承諾しました" {
+		t.Fatalf("ja pattern: %q / %q", title, body)
+	}
+	// 自由文はそのまま。
+	title, body = relocalizeNotificationText("ja", "運営からのお知らせ", "Free text body")
+	if title != "運営からのお知らせ" || body != "Free text body" {
+		t.Fatalf("free text: %q / %q", title, body)
+	}
+}
+
+func TestAcceptLanguageLocale(t *testing.T) {
+	for header, want := range map[string]string{
+		"en-US,en;q=0.9":    "en",
+		"ja,en-US;q=0.9":    "ja",
+		"es-US,fr;q=0.8":    "ja",
+		"es-US,en;q=0.8":    "en",
+		"EN-GB":             "en",
+		"":                  "ja",
+		"de-DE,ja;q=0.5":    "ja",
+		"  en  ;q=0.9 , ja": "en",
+	} {
+		if got := acceptLanguageLocale(header); got != want {
+			t.Errorf("acceptLanguageLocale(%q) = %q, want %q", header, got, want)
+		}
+	}
+}

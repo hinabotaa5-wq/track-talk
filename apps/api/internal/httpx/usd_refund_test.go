@@ -49,11 +49,19 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	})
 	var sessionID string
 	queryRowArgs(t, `SELECT checkout_id FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &sessionID)
+	// 返金完了メールの宛先は Checkout Session の支払い者メール（注文受付メールと同じ）。
+	buyerEmail := "usd-refund-buyer-" + uuid.NewString()[:8] + "@example.com"
+	fake.setCheckoutState(sessionID, map[string]any{
+		"status": "complete", "payment_status": "paid",
+		"customer_details": map[string]any{"email": buyerEmail},
+		"metadata":         map[string]string{"kind": "commerce_us", "order_id": orderID},
+	})
 	object := map[string]any{
 		"id": sessionID, "payment_status": "paid", "payment_intent": "pi_usd_refund",
 		"amount_total": q.TotalCents, "currency": "usd", "client_reference_id": orderID,
 		"livemode": false,
-		"metadata": map[string]string{"kind": "commerce_us", "order_id": orderID},
+		"customer_details": map[string]any{"email": buyerEmail},
+		"metadata":         map[string]string{"kind": "commerce_us", "order_id": orderID},
 	}
 	if rec := stripeWebhook(t, h, testWebhookSecret, "checkout.session.completed", object); rec.Code != http.StatusOK {
 		t.Fatalf("completed: %d %s", rec.Code, rec.Body)
@@ -98,5 +106,18 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	queryRowArgs(t, `SELECT count(*) FROM fraud_refund_executions WHERE order_id=$1`, []any{orderID}, &executions)
 	if executions != 1 {
 		t.Fatalf("executions=%d want 1", executions)
+	}
+	// 返金完了メールが支払い者へ1通だけ届く（tick 2回でも二重送信しない）。
+	refundMails := 0
+	testOutboxMu.Lock()
+	for _, m := range testOutbox {
+		if len(m.To) == 1 && m.To[0] == buyerEmail &&
+			(m.Subject == "Your refund has been issued" || m.Subject == "返金手続きを行いました") {
+			refundMails++
+		}
+	}
+	testOutboxMu.Unlock()
+	if refundMails != 1 {
+		t.Fatalf("refund mails=%d want 1", refundMails)
 	}
 }

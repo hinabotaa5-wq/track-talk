@@ -54,6 +54,11 @@ export function UsLegalPage({
             Coach Contract Addendum (United States orders)
           </Link>
         </p>
+        <p>
+          <Link href="/legal/coach-terms" className="text-blue-300 underline">
+            Terms of Engagement for Overseas Coaches
+          </Link>
+        </p>
       </nav>
     </div>
   );

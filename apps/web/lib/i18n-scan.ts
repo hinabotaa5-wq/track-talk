@@ -14,7 +14,7 @@ const exemptPatterns: readonly RegExp[] = [
   /^components\/(admin-stats|announcements-admin|coaching-admin|meet-sessions-admin|report-hide-actions|report-close-actions)\.tsx$/,
   /^app\/terms\//,
   /^app\/legal\//,
-  /^components\/(privacy-policy|overseas-consent-notice|support-plan-coach-terms)\.tsx$/,
+  /^components\/(privacy-policy|overseas-consent-notice)\.tsx$/,
   // 規約の条の見出し（第n条）。Rule は見出しを呼び出し側で訳す。
   /^components\/legal-prose\.tsx$/,
   /^lib\/i18n(-en|-scan)?\.ts$/,

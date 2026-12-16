@@ -11,7 +11,8 @@ export function GuidelinesView() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("コミュニティガイドライン")}</h1>
         <p className="text-sm leading-7 text-slate-300">{L("投稿・コメント・募集・レビューなどのコミュニティ機能は現在提供しておらず、新規の投稿は受け付けていません。このガイドラインは、過去に作成された投稿などと、本サービスの利用全般に適用するルールです。人への攻撃、権利の侵害、募集の悪用は禁止です。違反した内容は非表示や削除、利用停止の対象になります。")}</p>
-        <p className="text-xs text-slate-300">{L("最終更新日: 2026年12月14日")}</p>
+        <p className="text-xs text-slate-300">{L("最終更新日: 2026年12月16日")}</p>
+        <p className="text-xs leading-6 text-slate-300">{L("米国に居住する利用者については、このガイドラインは米国向け利用規約の一部ではなく、同意の対象でもありません。禁止行為と直接取引の定めは、英語版が正式な米国向け利用規約第9条によります。英語表示のこの文面は参考訳です。")}</p>
       </div>
 
       <Rule title={L("選手と、他の利用者")}>

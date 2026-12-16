@@ -65,7 +65,7 @@ export function senseDayLabel(day: string, now = new Date()) {
   const week = weekdayLabel(new Date(Date.UTC(y, m - 1, d)).getUTCDay());
   const thisYear = Number(todayInTokyo(now).slice(0, 4));
   if (currentLocale() === "en" && englishLoaded()) {
-    const date = new Intl.DateTimeFormat("en-GB", {
+    const date = new Intl.DateTimeFormat("en-US", {
       timeZone: "UTC", day: "numeric", month: "short", ...(y === thisYear ? {} : { year: "numeric" as const }),
     }).format(new Date(Date.UTC(y, m - 1, d)));
     return `${week}, ${date}`;

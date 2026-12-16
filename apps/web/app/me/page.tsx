@@ -15,7 +15,8 @@ import { useActionLock } from "@/lib/use-action-lock";
 import { signOutOnThisDevice } from "@/lib/sign-out";
 import { useConfirm } from "@/components/confirm-dialog";
 import { t, L, type Locale } from "@/lib/i18n";
-import { privacyHref, termsHref } from "@/lib/legal-links";
+import { privacyHrefForResidence, termsHrefForResidence } from "@/lib/legal-links";
+import { useResidenceCountry } from "@/components/us-legal-consent";
 import { useLocale } from "@/components/locale-provider";
 import { PushPermissionGuide } from "@/components/push-permission-guide";
 import { ThemeSwitch } from "@/components/theme-switch";
@@ -32,14 +33,16 @@ const accountLinks = [
   { href: "/me/security", get label() { return L("二段階認証"); }, icon: ShieldCheck },
 ] as const;
 
-// 英語表示では米国向け英語文書へ誘導し、ガイドライン（英語版なし）は出さない（R-01）。
-function infoLinks(locale: Locale) {
+// 規約・プライバシーは申告居住国で切り替える（米国居住者は表示言語にかかわらず
+// 英語文書、日本居住者は英語表示でも日本語文書）。ガイドラインは英語表示でも
+// 参考訳として読めるため常に出す。
+function infoLinks(locale: Locale, residenceCountry: string) {
   return [
     { href: "/guide", label: L("利用ガイド"), icon: FileText },
     { href: "/me/contact", label: L("お問い合わせ"), icon: Mail },
-    ...(locale === "ja" ? [{ href: "/guidelines", label: L("ガイドライン"), icon: ScrollText }] : []),
-    { href: termsHref(locale), label: L("利用規約"), icon: FileText },
-    { href: privacyHref(locale), label: L("プライバシーポリシー"), icon: Shield },
+    { href: "/guidelines", label: L("ガイドライン"), icon: ScrollText },
+    { href: termsHrefForResidence(residenceCountry, locale), label: L("利用規約"), icon: FileText },
+    { href: privacyHrefForResidence(residenceCountry, locale), label: L("プライバシーポリシー"), icon: Shield },
   ];
 }
 
@@ -106,6 +109,7 @@ export default function MePage() {
   }, [loading, session, router]);
 
   const locale = useLocale();
+  const residenceCountry = useResidenceCountry(token);
   if (loading) {
     // セッション確認中も静的メニューは先に出す（#1573）。個人情報・管理者項目は出さない。
     return (
@@ -116,7 +120,7 @@ export default function MePage() {
           {accountLinks.filter((item) => injuryEnabled || item.href !== "/me/injury").map((item) => (
             <MenuLink key={item.href} {...item} />
           ))}
-          {infoLinks(locale).map((item) => (
+          {infoLinks(locale, residenceCountry).map((item) => (
             <MenuLink key={item.href} {...item} />
           ))}
         </nav>
@@ -172,7 +176,7 @@ export default function MePage() {
           />
         ) : <MenuLink href="/me/push" label={L("通知")} icon={Bell} />}
         <MenuLink href="/me/install" label={L("ホーム画面に追加して使う")} icon={Smartphone} />
-        {infoLinks(locale).map((item) => (
+        {infoLinks(locale, residenceCountry).map((item) => (
           <MenuLink key={item.href} {...item} />
         ))}
         <Link href="/me/delete" className={menuRowClass}>

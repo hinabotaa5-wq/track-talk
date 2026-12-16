@@ -20,10 +20,19 @@ import (
 // us-terms-2026-12-15e: #1891（申込み文の健康情報検知を書き直し方式に変更）。
 // us-terms-2026-12-15b・us-privacy-2026-12-15b: #1864（変更時の同意を通知＋継続利用方式に統一。US規約§10・§13、USプライバシーに変更条項追加）。同日の版と区別するため枝番にする。CHDPPは変更なし。
 // us-terms-2026-12-16: 本体 #1895（受け取り口座の登録は公開掲載の条件ではない旨を§7に明記）。CHDPPは変更なし。
+// us-terms-2026-12-16b・us-privacy-2026-12-16・chdpp-2026-12-16・coach-addendum-2026-12-16b:
+// 英語化残件修正（4文書に「英語版が正式・日本語版と異なる場合は英語版が優先」の条項を追加。
+// CHDPP の同意の形は文書の「別チェック・1年有効」を実装の単一チェックに合わせた
+// （WA/NV は販売停止中。再開前に別チェック化を再判定すること）。
+// 追加条項の支払期限に「完了30日目との早い方」を追加）。
 const (
-	usTermsVersion   = "us-terms-2026-12-16"
-	usPrivacyVersion = "us-privacy-2026-12-15c"
-	usCHDPPVersion   = "chdpp-2026-12-13b"
+	usTermsVersion         = "us-terms-2026-12-16b"
+	usPrivacyVersion       = "us-privacy-2026-12-16"
+	usCHDPPVersion         = "chdpp-2026-12-16"
+	usCoachAddendumVersion = "coach-addendum-2026-12-16b"
+	// coachTermsVersion は海外コーチ向け Terms of Engagement の版
+	// （Web の lib/coach-terms.ts と一致させる）。
+	coachTermsVersion = "2026-12-16b"
 )
 
 // usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・

@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { L } from "@/lib/i18n";
+import { japanesePrivacyArticle7Href } from "@/lib/legal-links";
 
 // 海外の事業者に個人情報を預けることへの同意(個人情報保護法28条)の前に示す説明。
 // 登録画面と同意画面からリンクするプライバシーポリシー第7条に掲載。中身を変えたら API の overseasConsentVersion も上げる。
@@ -22,13 +24,13 @@ export function OverseasConsentNotice() {
       <p>{L("動画は米国に保存され、配信網（CDN）を通じて各国へ配信されます。アクセスログなどの保存期間は Cloudinary が定めます。削除操作の後、Cloudinary の災害復旧用コピーと運営者のバックアップが消えるまで、削除操作から最大で60日程度かかることがあります。")}</p>
       <p>{L("運営者は、動画の表示範囲を制限し、削除を実施するなどの管理を行います。非公開動画の再生に使う署名付きリンクに有効期限はありません。リンクを入手した人が再生できる場合があるため、運営者はアプリ内で動画やリンクを表示する相手を制限します。")}</p>
       <p>{L("動画のウイルス検査用の Cloudinary アドオン（Perception Point、米国）は、現在 TrackTalk に接続しておらず、動画を送信していません。今後利用する場合は、送信先と取り扱いの説明を更新し、新しい内容への同意を得た後に送信を開始します。")}</p>
-      <p>{L("その他の事業者による取り扱いは、第7条の各事業者の説明をご覧ください。")}</p>
+      <p>{L("その他の事業者による取り扱いは、")}<Link href={japanesePrivacyArticle7Href} className="text-blue-300 underline">{L("プライバシーポリシー第7条")}</Link>{L("の各事業者の説明をご覧ください。")}</p>
       <p>
         {L("くわしくは、")}{" "}
         <a href={usSystemReportUrl} target="_blank" rel="noreferrer" className="text-blue-300 underline">
           {L("個人情報保護委員会「外国における個人情報の保護に関する制度等の調査（米国）」")}
         </a>{" "}
-        {L("と、プライバシーポリシー第7条をご覧ください。")}
+        {L("と、")}<Link href={japanesePrivacyArticle7Href} className="text-blue-300 underline">{L("プライバシーポリシー第7条")}</Link>{L("をご覧ください。")}
       </p>
     </div>
   );

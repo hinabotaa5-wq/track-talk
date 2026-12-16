@@ -345,15 +345,31 @@ func (s *Server) updateNotificationSetting(w http.ResponseWriter, r *http.Reques
 	JSON(w, http.StatusOK, notificationSettingJSON{Category: category, InApp: *req.InApp, Push: *req.Push})
 }
 
-func notificationJSON(row db.ListMyNotificationsRow) map[string]any {
+func notificationJSON(row db.ListMyNotificationsRow, locale string) map[string]any {
+	// 既存ベルは挿入時の言語で固定されているため、読み取り時に現在の表示言語へ合わせ直す。
+	titleText, bodyText := "", ""
+	if row.Title != nil {
+		titleText = *row.Title
+	}
+	if row.Body != nil {
+		bodyText = *row.Body
+	}
+	titleText, bodyText = relocalizeNotificationText(locale, titleText, bodyText)
+	var title, body *string
+	if row.Title != nil {
+		title = &titleText
+	}
+	if row.Body != nil {
+		body = &bodyText
+	}
 	return map[string]any{
 		"id":                row.ID,
 		"kind":              row.Kind,
 		"post_id":           row.PostID,
 		"post_title":        row.PostTitle,
 		"review_request_id": row.ReviewRequestID,
-		"title":             row.Title,
-		"body":              row.Body,
+		"title":             title,
+		"body":              body,
 		"url":               row.Url,
 		"read":              row.ReadAt != nil,
 		"created_at":        row.CreatedAt,
@@ -396,7 +412,7 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, notificationJSON(row))
+		out = append(out, notificationJSON(row, p.Locale))
 	}
 	JSON(w, http.StatusOK, map[string]any{
 		"notifications": out,

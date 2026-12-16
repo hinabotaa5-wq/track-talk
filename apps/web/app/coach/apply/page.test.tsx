@@ -30,7 +30,7 @@ it.each([null, ...statuses])("状態 %s でもプロフィールの入力欄・�
   expect(container.querySelector("textarea")).toBeNull();
   expect(container.querySelector('input[type="file"]')).toBeNull();
   expect(container.querySelector("fieldset")).toBeNull();
-  expect(container.querySelectorAll("input")).toHaveLength(inviteInput() ? 1 : 0);
+  expect(container.querySelectorAll("input")).toHaveLength(inviteInput() ? 2 : 0);
   const buttons = [...container.querySelectorAll("button")].map((b) => b.textContent);
   expect(buttons.filter((b) => b !== "招待コードで登録する")).toEqual([]);
   for (const text of ["応募する", "応募内容を更新する", "希望価格（任意）", "担当種目(複数可)", "顔写真", "コーチに応募する"]) {
@@ -115,6 +115,7 @@ it("招待コードの受け取りに成功すると、承認済みの表示に�
   const input = container.querySelector<HTMLInputElement>('input[aria-label="招待コード"]')!;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setter.call(input, "ABCD2345"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async () => input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(container.textContent).toContain("コーチ登録が完了しました");
   expect(inviteInput()).toBeNull();

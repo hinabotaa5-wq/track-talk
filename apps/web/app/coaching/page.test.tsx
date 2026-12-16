@@ -255,10 +255,10 @@ it.each([true, false])("FAQ と Service・FAQPage は coachingEnabled=%s に追�
   expect(faq?.querySelectorAll("p")).toHaveLength(6);
   expect(scripts).toHaveLength(1);
   const graph = JSON.parse(scripts[0].textContent ?? "{}")["@graph"];
-  expect(graph.map((node: { "@type": string }) => node["@type"])).toEqual(["Service", "FAQPage"]);
+  expect(graph.map((node: { "@type": string; inLanguage: string }) => [node["@type"], node.inLanguage])).toEqual([["Service", "ja"], ["Service", "en"], ["FAQPage", "ja"], ["FAQPage", "en"]]);
   expect(graph[0]).not.toHaveProperty("price");
   expect(graph[0]).not.toHaveProperty("offers");
-  expect(graph[1].mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text])).toEqual(
+  expect(graph[2].mainEntity.map((item: { name: string; acceptedAnswer: { text: string } }) => [item.name, item.acceptedAnswer.text])).toEqual(
     [...faq!.querySelectorAll("details")].map((item) => [item.querySelector("summary h3")?.textContent, item.querySelector("p")?.textContent]),
   );
 });

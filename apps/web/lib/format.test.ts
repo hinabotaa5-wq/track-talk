@@ -22,17 +22,17 @@ describe("formatDateTime の表示言語（本体 #944）", () => {
   it("英語表示では英語の書式で、日本時間で出し、JST を明示する（#1434）", () => {
     installEnglish(en);
     setActiveLocale("en");
-    expect(formatDateTime("2026-11-18T02:05:00Z")).toBe("18 Nov 2026, 11:05 JST");
-    expect(formatDateTime("2026-11-18T14:30:00Z")).toBe("18 Nov 2026, 23:30 JST");
+    expect(formatDateTime("2026-11-18T02:05:00Z")).toBe("Nov 18, 2026, 11:05 JST");
+    expect(formatDateTime("2026-11-18T14:30:00Z")).toBe("Nov 18, 2026, 23:30 JST");
   });
 
-  it("英語表示では日付・月見出し・チャット日時も月名で出し、数字だけの月や米国式にしない", () => {
+  it("英語表示では日付・月見出し・チャット日時も米国式に月名で出し、数字だけの月にしない", () => {
     installEnglish(en);
     setActiveLocale("en");
-    expect(formatDate("2026-11-18")).toBe("18 Nov 2026");
+    expect(formatDate("2026-11-18")).toBe("Nov 18, 2026");
     expect(formatMonthHeading(2026, 12)).toBe("December");
     expect(formatMonthHeading(2026, 12, true)).toBe("December 2026");
-    expect(formatChatDateTime("2026-11-17T21:19:37Z")).toContain("18 Nov");
+    expect(formatChatDateTime("2026-11-17T21:19:37Z")).toContain("Nov 18");
     expect(formatChatDateTime("2026-11-17T21:19:37Z")).toContain("06:19");
   });
 
