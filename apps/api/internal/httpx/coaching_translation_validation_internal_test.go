@@ -6,7 +6,7 @@ import (
 )
 
 func TestCoachingTranslationPrompt(t *testing.T) {
-	jaToEn := coachingTranslationPrompt(toEnglish, textTranslationFormat, "東京で走る", false)
+	jaToEn := coachingTranslationPrompt(toEnglish, writerAthlete, textTranslationFormat, "東京で走る", false)
 	for _, want := range []string{
 		coachingTranslationToEnglishIntro,
 		"Preserve the meaning exactly.",
@@ -50,7 +50,7 @@ func TestCoachingTranslationPrompt(t *testing.T) {
 		t.Fatalf("translationVersion = %d, want 4", translationVersion)
 	}
 
-	enToJa := coachingTranslationPrompt(toJapanese, textTranslationFormat, "Run fast", true)
+	enToJa := coachingTranslationPrompt(toJapanese, writerCoach, textTranslationFormat, "Run fast", true)
 	for _, want := range []string{
 		coachingTranslationToJapaneseIntro,
 		"Keep imperial units as written, and add a metric approximation in parentheses",
@@ -139,3 +139,52 @@ func TestValidateCoachingTranslation(t *testing.T) {
 	}
 }
 
+// 逆向き（本体 #1912）の口調：コーチの日本語→英訳はコーチング口調、選手側の英語→和訳は丁寧なです・ます調。
+// 既存方向の口調指定は変えない。
+func TestCoachingTranslationPromptToneByWriter(t *testing.T) {
+	athleteJaToEn := coachingTranslationPrompt(toEnglish, writerAthlete, textTranslationFormat, "質問です", false)
+	if !strings.Contains(athleteJaToEn, "Write natural, polite English suitable for a message to a coach.") {
+		t.Fatalf("athlete ja->en prompt lost polite tone:\n%s", athleteJaToEn)
+	}
+	coachJaToEn := coachingTranslationPrompt(toEnglish, writerCoach, textTranslationFormat, "流しをしましょう", true)
+	if !strings.Contains(coachJaToEn, "warm, spoken coaching tone") ||
+		strings.Contains(coachJaToEn, "suitable for a message to a coach") {
+		t.Fatalf("coach ja->en prompt tone wrong:\n%s", coachJaToEn)
+	}
+	if !strings.Contains(coachJaToEn, "Glossary (Japanese -> English).") || !strings.Contains(coachJaToEn, coachingHeadingGlossary) {
+		t.Fatalf("coach ja->en prompt lost glossary:\n%s", coachJaToEn)
+	}
+	coachEnToJa := coachingTranslationPrompt(toJapanese, writerCoach, textTranslationFormat, "Run fast", false)
+	if !strings.Contains(coachEnToJa, "warm, spoken coaching tone") {
+		t.Fatalf("coach en->ja prompt lost coaching tone:\n%s", coachEnToJa)
+	}
+	athleteEnToJa := coachingTranslationPrompt(toJapanese, writerAthlete, textTranslationFormat, "Please check my start", false)
+	if !strings.Contains(athleteEnToJa, "polite tone suitable for a message to a coach") ||
+		strings.Contains(athleteEnToJa, "warm, spoken coaching tone") {
+		t.Fatalf("athlete en->ja prompt tone wrong:\n%s", athleteEnToJa)
+	}
+	if !strings.Contains(athleteEnToJa, "Glossary (English -> Japanese).") {
+		t.Fatalf("athlete en->ja prompt lost glossary:\n%s", athleteEnToJa)
+	}
+}
+
+// 保存キーは既存方向が従来どおり、逆向きは方向サフィックスで区別する（本体 #1912）。
+func TestTranslationStorageKey(t *testing.T) {
+	cases := []struct {
+		base, writer, want string
+		dir                translationDir
+	}{
+		{"question", writerAthlete, "question", toEnglish},
+		{"response.good_point", writerCoach, "response.good_point", toJapanese},
+		{"question", writerAthlete, "question@ja", toJapanese},
+		{"response.good_point", writerCoach, "response.good_point@en", toEnglish},
+		{"body", writerCoach, "body@en", toEnglish},
+		{"body", writerAthlete, "body@ja", toJapanese},
+		{"menu.title", writerCoach, "menu.title@en", toEnglish},
+	}
+	for _, tc := range cases {
+		if got := storageKey(tc.base, tc.dir, tc.writer); got != tc.want {
+			t.Errorf("storageKey(%s) = %s, want %s", tc.base, got, tc.want)
+		}
+	}
+}

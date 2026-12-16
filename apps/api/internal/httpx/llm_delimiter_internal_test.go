@@ -77,7 +77,7 @@ func TestLLMPromptDelimiterEscaped(t *testing.T) {
 		assertDelimitersIntact(t, coachTranslationPrompt(c), 4)
 	})
 	t.Run("coaching_translation_text", func(t *testing.T) {
-		assertDelimitersIntact(t, coachingTranslationPrompt(toEnglish, textTranslationFormat, delimiterAttack, false), 1)
+		assertDelimitersIntact(t, coachingTranslationPrompt(toEnglish, writerAthlete, textTranslationFormat, delimiterAttack, false), 1)
 	})
 }
 
@@ -91,10 +91,10 @@ func TestLLMPromptUnchangedWithoutDelimiters(t *testing.T) {
 		name, prompt, want string
 	}{
 		{"sense_summary", senseSummaryPrompt(senseNotesFixture("ふつうの 本文 ->> と <<")), "cf1f14e3ab531924ea57d1860a04d0bf4728553187c5c0b946395d5749e86c30"},
-		{"coaching_translation_japanese_headings", coachingTranslationPrompt(toJapanese, textTranslationFormat, "ground contact 10 yd\n", true), "86979a57c7374a0c0a139fbddd553bbc05008ff11886ef9e199be63f130b7b43"},
+		{"coaching_translation_japanese_headings", coachingTranslationPrompt(toJapanese, writerCoach, textTranslationFormat, "ground contact 10 yd\n", true), "86979a57c7374a0c0a139fbddd553bbc05008ff11886ef9e199be63f130b7b43"},
 		{"post_translation", postTranslationPrompt("タイトル <3", "本文1行目\n\n本文 -> 3行目 >>"), "dcfd20a29f7cf390d1d04c9afc17dcd29d5f26069b954407d38f15bf97a9171b"},
 		{"coach_translation", coachTranslationPrompt(coachFixture), "c364f6304decc8120f224f8e30ee81b302446fc72301591b99a35b8a82d17729"},
-		{"coaching_translation_text", coachingTranslationPrompt(toEnglish, textTranslationFormat, "質問です。\n<< 2行目 >>", false), "baba07b638ac26d5aaebec682615ac400b61672c04d1a45bdeeb53cb4b74f719"},
+		{"coaching_translation_text", coachingTranslationPrompt(toEnglish, writerAthlete, textTranslationFormat, "質問です。\n<< 2行目 >>", false), "baba07b638ac26d5aaebec682615ac400b61672c04d1a45bdeeb53cb4b74f719"},
 	}
 	for _, c := range cases {
 		if got := promptHash(c.prompt); got != c.want {

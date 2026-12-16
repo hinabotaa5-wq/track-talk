@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -41,7 +42,8 @@ func purposeForUnit(refType, key string) translationPurpose {
 	case refTypeMessage:
 		return purposeChat
 	default: // review
-		if key == "clarify_body" {
+		// 保存キーの方向サフィックス（@en／@ja）を外して判定する（用途は向きで変えない）。
+		if base, _, _ := strings.Cut(key, "@"); base == "clarify_body" {
 			return purposeConsultation
 		}
 		return purposePriority
@@ -275,7 +277,7 @@ func (s *Server) ensureOneTranslation(ctx context.Context, w translationWork, ex
 		logTranslationFailure(w, failureBudget, attempt)
 		return workResult{outcome: translateDeferred, kind: failureBudget}
 	}
-	text, err := s.translateOne(ctx, w.unit.dir, w.unit.source, w.unit.heading)
+	text, err := s.translateOne(ctx, w.unit.dir, w.unit.writer, w.unit.source, w.unit.heading)
 	if err != nil {
 		kind := classifyTranslationFailure(err)
 		logTranslationFailure(w, kind, attempt)
@@ -315,13 +317,12 @@ func (s *Server) launchTranslationWork(work []translationWork) {
 // ---- 表示状態 ----
 
 // translationViewer は表示判定の材料。flagOn が false のときは既存訳も表示しない（キルスイッチ）。
-// pairEnEn は選手・コーチとも英語（locale en）のペアで、生成も表示もしない（本体 #1897）。
+// pair が同言語ペア（ja/ja・en/en）のときは生成も表示もしない（本体 #1897・#1912）。
 type translationViewer struct {
-	id       *uuid.UUID
-	locale   string
-	flagOn   bool
-	coachEn  bool
-	pairEnEn bool
+	id     *uuid.UUID
+	locale string
+	flagOn bool
+	pair   translationPair
 }
 
 func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID *uuid.UUID) translationViewer {
@@ -330,28 +331,19 @@ func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID 
 		v.id = &uid
 		v.locale = s.recipientLocale(ctx, uid)
 	}
-	if coachID != nil {
-		v.coachEn = s.coachIsOverseas(ctx, *coachID)
-	}
-	if v.coachEn {
-		v.pairEnEn = s.athleteIsEnglish(ctx, requesterID)
-	}
+	v.pair = s.translationPairFor(ctx, coachID, requesterID)
 	return v
 }
 
 func (v translationViewer) generationOn(s *Server) bool {
-	return v.flagOn && v.coachEn && !v.pairEnEn && s.cfg.AnthropicAPIKey != ""
+	return v.flagOn && v.pair.target() && s.cfg.AnthropicAPIKey != ""
 }
 
 // displayStateFor は1項目の表示状態と、訳を表示してよいかを返す。
-// 対象外・自分の文・表示言語と訳の言語が合わない・フラグOFF・コーチlocaleがja・選手コーチとも英語のペアは not_applicable で訳も出さない。
+// 対象外・自分の文・表示言語と訳の言語が合わない・フラグOFF・同言語ペアは not_applicable で訳も出さない。
 // 版数だけ古い項目は旧訳を表示し ready。生成中・未生成は pending、直近の失敗は failed。
 func (v translationViewer) displayStateFor(u translationUnit, own bool, ex db.CoachingTranslationItem, ok bool, legacyReady bool, now time.Time) (string, bool) {
-	target := "ja"
-	if u.dir == toEnglish {
-		target = "en"
-	}
-	if !v.flagOn || !v.coachEn || v.pairEnEn || own || v.locale != target {
+	if !v.flagOn || !v.pair.target() || own || v.locale != targetLang(u.dir) {
 		return displayNotApplicable, false
 	}
 	if legacyReady {
@@ -417,12 +409,12 @@ func (s *Server) lazyLaunch(v translationViewer, work []translationWork, existin
 	s.launchTranslationWork(eligible)
 }
 
-// isOwn は閲覧者がその文の書き手側か。選手側の文（英訳対象）は選手本人、コーチの文（和訳対象）はコーチ本人。
+// isOwn は閲覧者がその文の書き手側か。方向ではなく書き手の役割で判定する（本体 #1912）。
 func (v translationViewer) isOwn(u translationUnit, requesterID, coachID *uuid.UUID) bool {
 	if v.id == nil {
 		return false
 	}
-	if u.dir == toEnglish {
+	if u.writer == writerAthlete {
 		return requesterID != nil && *v.id == *requesterID
 	}
 	return coachID != nil && *v.id == *coachID

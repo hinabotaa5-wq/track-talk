@@ -60,12 +60,14 @@ func TestTranslationRetryDelayAndPurpose(t *testing.T) {
 		t.Fatalf("max attempts %d", translationMaxAttempts)
 	}
 	for refKey, want := range map[[2]string]translationPurpose{
-		{refTypeReview, "response.good_point"}: purposePriority,
-		{refTypeReview, "question"}:            purposePriority,
-		{refTypeReview, "clarify_body"}:        purposeConsultation,
-		{refTypeConsultation, "answer"}:        purposeConsultation,
-		{refTypeMessage, "body"}:               purposeChat,
-		{refTypeMessage, "menu.title"}:         purposeChat,
+		{refTypeReview, "response.good_point"}:    purposePriority,
+		{refTypeReview, "question"}:               purposePriority,
+		{refTypeReview, "clarify_body"}:           purposeConsultation,
+		{refTypeReview, "clarify_body@ja"}:        purposeConsultation,
+		{refTypeReview, "response.good_point@en"}: purposePriority,
+		{refTypeConsultation, "answer"}:           purposeConsultation,
+		{refTypeMessage, "body"}:                  purposeChat,
+		{refTypeMessage, "menu.title"}:            purposeChat,
 	} {
 		if got := purposeForUnit(refKey[0], refKey[1]); got != want {
 			t.Errorf("purpose %v = %s, want %s", refKey, got, want)
@@ -122,10 +124,15 @@ func TestTranslationFailureLogHasNoSourceText(t *testing.T) {
 
 func TestDisplayStateFor(t *testing.T) {
 	now := time.Now()
-	ja := translationViewer{locale: "ja", flagOn: true, coachEn: true}
-	en := translationViewer{locale: "en", flagOn: true, coachEn: true}
-	coachUnit := translationUnit{key: "body", dir: toJapanese, source: "Run strides"}
-	athleteUnit := translationUnit{key: "body", dir: toEnglish, source: "流しをしました"}
+	// コーチ en×選手側 ja（既存方向）とコーチ ja×選手側 en（逆向き、本体 #1912）。
+	ja := translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}
+	en := translationViewer{locale: "en", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}
+	jaCoachEnAthlete := translationViewer{locale: "en", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "en"}}
+	jaCoachJaViewer := translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "en"}}
+	coachUnit := translationUnit{key: "body", base: "body", dir: toJapanese, writer: writerCoach, source: "Run strides"}
+	athleteUnit := translationUnit{key: "body", base: "body", dir: toEnglish, writer: writerAthlete, source: "流しをしました"}
+	coachJaUnit := translationUnit{key: "body@en", base: "body", dir: toEnglish, writer: writerCoach, source: "流しをしましょう"}
+	athleteEnUnit := translationUnit{key: "body@ja", base: "body", dir: toJapanese, writer: writerAthlete, source: "I did strides"}
 	done := db.CoachingTranslationItem{
 		SourceHash: itemSourceHash(coachUnit.source), State: itemStateDone,
 		Translation: strPtr("流しをしましょう"), TranslationVersion: translationVersion,
@@ -175,15 +182,30 @@ func TestDisplayStateFor(t *testing.T) {
 			SourceHash: itemSourceHash(coachUnit.source), State: itemStateDone,
 			Translation: strPtr(coachUnit.source), TranslationVersion: translationVersion,
 		}, true, displayPending, false},
-		{"flag off hides existing", translationViewer{locale: "ja", flagOn: false, coachEn: true}, coachUnit, false, done, true, displayNotApplicable, false},
-		{"coach ja hides existing", translationViewer{locale: "ja", flagOn: true, coachEn: false}, coachUnit, false, done, true, displayNotApplicable, false},
-		// 選手・コーチとも英語のペア（本体 #1897）。管理者（locale ja）閲覧でも既存訳を出さない。
-		{"en/en pair hides existing for ja viewer", translationViewer{locale: "ja", flagOn: true, coachEn: true, pairEnEn: true}, coachUnit, false, done, true, displayNotApplicable, false},
-		{"en/en pair hides existing for en viewer", translationViewer{locale: "en", flagOn: true, coachEn: true, pairEnEn: true}, athleteUnit, false, db.CoachingTranslationItem{
+		{"flag off hides existing", translationViewer{locale: "ja", flagOn: false, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}, coachUnit, false, done, true, displayNotApplicable, false},
+		// 同言語ペア（ja/ja・en/en）は生成も表示もしない。管理者（locale ja）閲覧でも既存訳を出さない。
+		{"ja/ja pair hides existing", translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "ja"}}, coachUnit, false, done, true, displayNotApplicable, false},
+		{"en/en pair hides existing for ja viewer", translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "en"}}, coachUnit, false, done, true, displayNotApplicable, false},
+		{"en/en pair hides existing for en viewer", translationViewer{locale: "en", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "en"}}, athleteUnit, false, db.CoachingTranslationItem{
 			SourceHash: itemSourceHash(athleteUnit.source), State: itemStateDone,
 			Translation: strPtr("I did strides"), TranslationVersion: translationVersion,
 		}, true, displayNotApplicable, false},
-		{"en/en pair missing is not pending", translationViewer{locale: "en", flagOn: true, coachEn: true, pairEnEn: true}, athleteUnit, false, db.CoachingTranslationItem{}, false, displayNotApplicable, false},
+		{"en/en pair missing is not pending", translationViewer{locale: "en", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "en"}}, athleteUnit, false, db.CoachingTranslationItem{}, false, displayNotApplicable, false},
+		{"coach locale unknown hides existing", translationViewer{locale: "ja", flagOn: true, pair: translationPair{athleteLocale: "ja"}}, coachUnit, false, done, true, displayNotApplicable, false},
+		// 逆向き（コーチ ja×選手側 en、本体 #1912）：コーチの文は英訳を en 閲覧者へ、選手側の文は和訳を ja 閲覧者へ。
+		{"ja coach text for en viewer", jaCoachEnAthlete, coachJaUnit, false, db.CoachingTranslationItem{
+			SourceHash: itemSourceHash(coachJaUnit.source), State: itemStateDone,
+			Translation: strPtr("Do strides"), TranslationVersion: translationVersion,
+		}, true, displayReady, true},
+		{"en athlete text for ja viewer", jaCoachJaViewer, athleteEnUnit, false, db.CoachingTranslationItem{
+			SourceHash: itemSourceHash(athleteEnUnit.source), State: itemStateDone,
+			Translation: strPtr("流しをしました"), TranslationVersion: translationVersion,
+		}, true, displayReady, true},
+		{"ja coach text missing is pending for en viewer", jaCoachEnAthlete, coachJaUnit, false, db.CoachingTranslationItem{}, false, displayPending, false},
+		{"ja coach text own not applicable", jaCoachJaViewer, coachJaUnit, true, db.CoachingTranslationItem{
+			SourceHash: itemSourceHash(coachJaUnit.source), State: itemStateDone,
+			Translation: strPtr("Do strides"), TranslationVersion: translationVersion,
+		}, true, displayNotApplicable, false},
 	}
 	for _, tc := range cases {
 		state, show := tc.viewer.displayStateFor(tc.unit, tc.own, tc.ex, tc.ok, false, now)
@@ -241,7 +263,7 @@ func TestMessageMenuHashUsesNormalizedContent(t *testing.T) {
 		t.Fatal(e)
 	}
 	raw, _ := json.Marshal(menu)
-	units := messageUnits(db.CoachingMessage{SenderRole: "coach", Body: "menu", Menu: raw})
+	units := messageUnits(db.CoachingMessage{SenderRole: "coach", Body: "menu", Menu: raw}, translationPair{coachLocale: "en", athleteLocale: "ja"})
 	byKey := unitsByKey(units)
 	if got := byKey["menu.title"].source; got != "Week 1" {
 		t.Fatalf("menu title source %q", got)

@@ -32,11 +32,11 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
   return (
     <div data-testid="premium-video-groups" className="space-y-4">
       {groups.map((group) => {
-        const title = athleteText(group.title, group.title_en, { mine, state: group.title_en_translation_state });
-        const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, { mine, state: group.focus_note_en_translation_state }) : null;
+        const title = athleteText(group.title, group.title_en, group.title_ja, { mine, state: group.title_en_translation_state, altState: group.title_ja_translation_state });
+        const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, group.focus_note_ja, { mine, state: group.focus_note_en_translation_state, altState: group.focus_note_ja_translation_state }) : null;
         const videoShown = group.videos.map((video) => ({
-          subject: video.subject_description ? athleteText(video.subject_description, video.subject_description_en, { mine, state: video.subject_description_en_translation_state }) : null,
-          condition: video.body_condition ? athleteText(video.body_condition, video.body_condition_en, { mine, state: video.body_condition_en_translation_state }) : null,
+          subject: video.subject_description ? athleteText(video.subject_description, video.subject_description_en, video.subject_description_ja, { mine, state: video.subject_description_en_translation_state, altState: video.subject_description_ja_translation_state }) : null,
+          condition: video.body_condition ? athleteText(video.body_condition, video.body_condition_en, video.body_condition_ja, { mine, state: video.body_condition_en_translation_state, altState: video.body_condition_ja_translation_state }) : null,
         }));
         const states = [title.state, ...(focus ? [focus.state] : []),
           ...videoShown.flatMap((v) => [v.subject?.state, v.condition?.state].filter((s) => s !== undefined))];
@@ -107,11 +107,11 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
 // focus_note が無い旧データ、削除済み動画、既存6本・6グループでもそのまま出せる。
 function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: PremiumVideoGroup; purgedNote?: string | null; viewer: "requester" | "coach" }) {
   const mine = viewer === "requester";
-  const title = athleteText(group.title, group.title_en, { mine, state: group.title_en_translation_state });
-  const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, { mine, state: group.focus_note_en_translation_state }) : null;
+  const title = athleteText(group.title, group.title_en, group.title_ja, { mine, state: group.title_en_translation_state, altState: group.title_ja_translation_state });
+  const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, group.focus_note_ja, { mine, state: group.focus_note_en_translation_state, altState: group.focus_note_ja_translation_state }) : null;
   const videoShown = group.videos.map((video) => ({
-    subject: video.subject_description ? athleteText(video.subject_description, video.subject_description_en, { mine, state: video.subject_description_en_translation_state }) : null,
-    condition: video.body_condition ? athleteText(video.body_condition, video.body_condition_en, { mine, state: video.body_condition_en_translation_state }) : null,
+    subject: video.subject_description ? athleteText(video.subject_description, video.subject_description_en, video.subject_description_ja, { mine, state: video.subject_description_en_translation_state, altState: video.subject_description_ja_translation_state }) : null,
+    condition: video.body_condition ? athleteText(video.body_condition, video.body_condition_en, video.body_condition_ja, { mine, state: video.body_condition_en_translation_state, altState: video.body_condition_ja_translation_state }) : null,
   }));
   const states = [...(focus ? [focus.state] : []),
     ...videoShown.flatMap((v) => [v.subject?.state, v.condition?.state].filter((state) => state !== undefined))];
@@ -176,8 +176,8 @@ export function PremiumSummarySections({ sections, viewer = "requester", groups,
   return (
     <>
       {sections.map((section) => {
-        const title = athleteText(section.title, section.title_en, { mine: viewer === "requester", state: section.title_en_translation_state });
-        const body = coachText(section.body, section.body_ja, { mine: viewer === "coach", state: section.body_ja_translation_state });
+        const title = athleteText(section.title, section.title_en, section.title_ja, { mine: viewer === "requester", state: section.title_en_translation_state, altState: section.title_ja_translation_state });
+        const body = coachText(section.body, section.body_ja, section.body_en, { mine: viewer === "coach", state: section.body_ja_translation_state, altState: section.body_en_translation_state });
         const group = groups?.find((item) => item.position === section.group_position);
         return (
           <section key={section.group_position} data-testid={`premium-section-${section.group_position}`} className="space-y-2 text-sm break-words">

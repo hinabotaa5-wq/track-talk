@@ -29,23 +29,23 @@ export function ReviewResponseView({ response, viewer = "requester", coach, prem
   const mine = viewer === "coach";
   // プレミアム（本体 #1053 補足）は、グループごとの記入と最後のまとめだけを出す（スタンダードの型の欄はない）。
   const premium = Array.isArray(response.sections);
-  const good = coachText(response.good_point ?? "", response.good_point_ja, { mine, state: response.good_point_ja_translation_state });
-  const fixes = premium ? [] : coachTexts(response.fix_points, response.fix_points_ja, { mine, state: response.fix_points_ja_translation_state });
-  const drill = coachText(response.drill ?? "", response.drill_ja, { mine, state: response.drill_ja_translation_state });
-  const cue = response.cue ? coachText(response.cue, response.cue_ja, { mine, state: response.cue_ja_translation_state }) : null;
-  const success = response.success_criteria ? coachText(response.success_criteria, response.success_criteria_ja, { mine, state: response.success_criteria_ja_translation_state }) : null;
-  const nextVideo = response.next_video ? coachText(response.next_video, response.next_video_ja, { mine, state: response.next_video_ja_translation_state }) : null;
-  const hitokoto = response.hitokoto ? coachText(response.hitokoto, response.hitokoto_ja, { mine, state: response.hitokoto_ja_translation_state }) : null;
-  const summary = response.summary ? coachText(response.summary, response.summary_ja, { mine, state: response.summary_ja_translation_state }) : null;
-  const demoNote = response.demo_video_note ? coachText(response.demo_video_note, response.demo_video_note_ja, { mine, state: response.demo_video_note_ja_translation_state }) : null;
+  const good = coachText(response.good_point ?? "", response.good_point_ja, response.good_point_en, { mine, state: response.good_point_ja_translation_state, altState: response.good_point_en_translation_state });
+  const fixes = premium ? [] : coachTexts(response.fix_points, response.fix_points_ja, response.fix_points_en, { mine, state: response.fix_points_ja_translation_state, altState: response.fix_points_en_translation_state });
+  const drill = coachText(response.drill ?? "", response.drill_ja, response.drill_en, { mine, state: response.drill_ja_translation_state, altState: response.drill_en_translation_state });
+  const cue = response.cue ? coachText(response.cue, response.cue_ja, response.cue_en, { mine, state: response.cue_ja_translation_state, altState: response.cue_en_translation_state }) : null;
+  const success = response.success_criteria ? coachText(response.success_criteria, response.success_criteria_ja, response.success_criteria_en, { mine, state: response.success_criteria_ja_translation_state, altState: response.success_criteria_en_translation_state }) : null;
+  const nextVideo = response.next_video ? coachText(response.next_video, response.next_video_ja, response.next_video_en, { mine, state: response.next_video_ja_translation_state, altState: response.next_video_en_translation_state }) : null;
+  const hitokoto = response.hitokoto ? coachText(response.hitokoto, response.hitokoto_ja, response.hitokoto_en, { mine, state: response.hitokoto_ja_translation_state, altState: response.hitokoto_en_translation_state }) : null;
+  const summary = response.summary ? coachText(response.summary, response.summary_ja, response.summary_en, { mine, state: response.summary_ja_translation_state, altState: response.summary_en_translation_state }) : null;
+  const demoNote = response.demo_video_note ? coachText(response.demo_video_note, response.demo_video_note_ja, response.demo_video_note_en, { mine, state: response.demo_video_note_ja_translation_state, altState: response.demo_video_note_en_translation_state }) : null;
   const offerItems = (response.offer_items ?? []).map((item) => ({
-    title: coachText(item.title, item.title_ja, { mine, state: item.title_ja_translation_state }),
-    body: coachText(item.body, item.body_ja, { mine, state: item.body_ja_translation_state }),
+    title: coachText(item.title, item.title_ja, item.title_en, { mine, state: item.title_ja_translation_state, altState: item.title_en_translation_state }),
+    body: coachText(item.body, item.body_ja, item.body_en, { mine, state: item.body_ja_translation_state, altState: item.body_en_translation_state }),
   }));
   const sectionStates: TranslationState[] = (response.sections ?? []).flatMap((sec) => [
     // テーマ名は選手の文（コーチ画面で英訳）、本文はコーチの文（選手画面で和訳）。
-    athleteText(sec.title, sec.title_en, { mine: viewer === "requester", state: sec.title_en_translation_state }).state,
-    coachText(sec.body, sec.body_ja, { mine, state: sec.body_ja_translation_state }).state,
+    athleteText(sec.title, sec.title_en, sec.title_ja, { mine: viewer === "requester", state: sec.title_en_translation_state, altState: sec.title_ja_translation_state }).state,
+    coachText(sec.body, sec.body_ja, sec.body_en, { mine, state: sec.body_ja_translation_state, altState: sec.body_en_translation_state }).state,
   ]);
   const blockStates: TranslationState[] = premium
     ? [...sectionStates, ...(summary ? [summary.state] : []), ...(demoNote ? [demoNote.state] : [])]
@@ -146,8 +146,8 @@ function ShownText({ shown }: { shown: DisplayedText }) {
 
 function ClarifySection({ response, viewer }: { response: Extract<ReviewResponse, { hidden: false }>; viewer: "requester" | "coach" }) {
   const reason = response.clarify_reason ? clarifyReasonLabels[response.clarify_reason] : null;
-  const question = athleteText(response.clarify_body ?? "", response.clarify_body_en, { mine: viewer === "requester", state: response.clarify_body_en_translation_state });
-  const answer = coachText(response.clarification ?? "", response.clarification_ja, { mine: viewer === "coach", state: response.clarification_ja_translation_state });
+  const question = athleteText(response.clarify_body ?? "", response.clarify_body_en, response.clarify_body_ja, { mine: viewer === "requester", state: response.clarify_body_en_translation_state, altState: response.clarify_body_ja_translation_state });
+  const answer = coachText(response.clarification ?? "", response.clarification_ja, response.clarification_en, { mine: viewer === "coach", state: response.clarification_ja_translation_state, altState: response.clarification_en_translation_state });
   return (
     <DocSection title={reason ? L("確認質問（{v0}）", { v0: reason }) : L("確認質問")} tone="text-slate-300">
       <TranslationNotices states={[question.state, answer.state]} />

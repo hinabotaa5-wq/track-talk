@@ -68,6 +68,30 @@ it("B4: 訳の項目が null（国内コーチ）やコーチ本人の画面で�
   expect(container.textContent).not.toContain("訳1");
 });
 
+// 本体 #1912: 日本コーチの回答は、英語ユーザーには英訳を主に・日本語原文を併記して出す。コーチ本人には英訳を出さない。
+it("英語ユーザーには日本コーチの回答が英語メイン＋日本語原文の併記で出る", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  const jaResponse = {
+    ...shownResponse,
+    good_point: "最初の8歩が安定しています", fix_points: ["半足ぶん手前で踏み切りましょう"], drill: "ミニハードル3セット",
+    good_point_en: "Your first 8 steps are stable", good_point_en_translation_state: "ready" as const,
+    fix_points_en: ["Take off half a foot earlier"], fix_points_en_translation_state: "ready" as const,
+    drill_en: null, drill_en_translation_state: "pending" as const,
+  };
+  await act(async () => root.render(<ReviewResponseView response={jaResponse} />));
+  const originals = [...container.querySelectorAll("p[lang='ja']")].map((p) => p.textContent);
+  expect(container.textContent).toContain("Your first 8 steps are stable");
+  expect(container.textContent).toContain("Take off half a foot earlier");
+  expect(originals).toEqual(["最初の8歩が安定しています", "半足ぶん手前で踏み切りましょう"]);
+  expect(container.textContent).toContain("ミニハードル3セット");
+  expect(container.textContent).toContain("Machine-translated. Check the original if anything is unclear.");
+  expect(container.textContent).toContain("Translation is being prepared.");
+  await act(async () => root.render(<ReviewResponseView viewer="coach" response={jaResponse} />));
+  expect(container.querySelectorAll("p[lang='ja']")).toHaveLength(0);
+  expect(container.textContent).not.toContain("Your first 8 steps are stable");
+});
+
 // 本体 #984: 1回プランの回答は、項目ごとの吹き出しではなく1枚の回答ドキュメント（コーチ名・顔写真・回答日＋各項目）で出す。
 it.each(["requester", "coach"] as const)("%s には回答を1枚のドキュメントとして、項目の見出し順に出す", async (viewer) => {
   await act(async () => root.render(<ReviewResponseView viewer={viewer} coach={{ name: "テストコーチ", photo_url: "https://example.com/c.jpg" }} response={{ ...baseResponse, fix_points: ["接地を直す", "姿勢を保つ"], demo_video_url: "https://example.com/demo.mp4" }} />));

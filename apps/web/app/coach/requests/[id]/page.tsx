@@ -366,19 +366,21 @@ function ChildSafetyContact({ requestID }: { requestID: string }) {
 
 // 申込で選手が任意で書いた選手情報（本体 #1013 補足）。値のある項目だけを、相談内容と並べて出す。
 function AthleteInfo({ request }: { request: CoachReviewRequest }) {
-  // 選手が書いた欄は、海外コーチ画面では英訳があれば英訳を主に・原文を併記する（本体 #1567）。
-  const shown = (value: string | null | undefined, en: string | null | undefined, state: CoachReviewRequest["subject_description_en_translation_state"]): DisplayedText | null =>
-    value ? athleteText(value, en, { mine: false, state }) : null;
+  // 選手が書いた欄は、コーチ画面では表示言語の訳があれば訳を主に・原文を併記する（本体 #1567・#1912）。
+  const shown = (value: string | null | undefined, en: string | null | undefined, ja: string | null | undefined,
+    state: CoachReviewRequest["subject_description_en_translation_state"],
+    altState: CoachReviewRequest["subject_description_ja_translation_state"]): DisplayedText | null =>
+    value ? athleteText(value, en, ja, { mine: false, state, altState }) : null;
   const rows: { label: string; value?: string; shown?: DisplayedText }[] = [
     // 動画の中でどの選手か（本体 #1175）。動画そのものの特定情報なので、意識していることより上の先頭に出す。
-    { label: L("動画の中でどの選手か"), shown: shown(request.subject_description, request.subject_description_en, request.subject_description_en_translation_state) ?? undefined },
+    { label: L("動画の中でどの選手か"), shown: shown(request.subject_description, request.subject_description_en, request.subject_description_ja, request.subject_description_en_translation_state, request.subject_description_ja_translation_state) ?? undefined },
     // 以降は申込フォームと同じ並び（本体 #1201）：自己ベスト → 風速 → 目標タイム → 意識していること。
     { label: L("自己ベスト"), value: request.pb ?? undefined },
     { label: L("風速"), value: request.wind_speed ?? undefined },
     { label: L("目標タイム"), value: request.goal_time ?? undefined },
-    { label: L("意識していること"), shown: shown(request.focus_note, request.focus_note_en, request.focus_note_en_translation_state) ?? undefined },
+    { label: L("意識していること"), shown: shown(request.focus_note, request.focus_note_en, request.focus_note_ja, request.focus_note_en_translation_state, request.focus_note_ja_translation_state) ?? undefined },
     // その時の体のコンディション：#1201 で入力をやめた。値のある既存依頼でだけ、従来どおり最後に出す。
-    { label: L("その時の体のコンディション"), shown: shown(request.body_condition, request.body_condition_en, request.body_condition_en_translation_state) ?? undefined },
+    { label: L("その時の体のコンディション"), shown: shown(request.body_condition, request.body_condition_en, request.body_condition_ja, request.body_condition_en_translation_state, request.body_condition_ja_translation_state) ?? undefined },
   ].filter((row) => Boolean(row.value || row.shown));
   if (rows.length === 0) return null;
   return (
@@ -446,8 +448,8 @@ export default function CoachReviewRequestPage() {
   if (loading || !session || !request) return <PageLoading screen label={t(locale, "common.loading")} />;
 
   const response = request.response;
-  // 海外コーチ向けに、選手の相談文の英訳があれば英訳を主に・原文を直下に併記する（本体 #916）。
-  const question = request.question ? athleteText(request.question, request.question_en, { mine: false, locale, state: request.question_en_translation_state }) : null;
+  // コーチ向けに、選手の相談文の訳があれば表示言語の訳を主に・原文を直下に併記する（本体 #916・#1912）。
+  const question = request.question ? athleteText(request.question, request.question_en, request.question_ja, { mine: false, locale, state: request.question_en_translation_state, altState: request.question_ja_translation_state }) : null;
 
   return (
     <div className="mx-auto max-w-md space-y-6">
