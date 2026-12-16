@@ -33,8 +33,42 @@ func TestCoachTranslationPromptAndParse(t *testing.T) {
 			t.Fatalf("bad reply accepted: %.40s", bad)
 		}
 	}
-	if h := coachProfileSourceHash("a", "b", "c", "d"); len(h) != 64 {
+	if h := coachProfileSourceHash("a", "b", "c", "d", "e"); len(h) != 64 {
 		t.Fatalf("hash len %d", len(h))
+	}
+	// カタカナなしでは name_kana セクションも読みの規則も出ない（現行プロンプトと同一）。
+	if strings.Contains(prompt, "name_kana") {
+		t.Fatalf("prompt without kana should not mention name_kana:\n%s", prompt)
+	}
+}
+
+// #1917: カタカナ読みがあるときは読みをプロンプトに渡し、漢字から読みを推測しない規則と
+// ラテン文字名はそのまま使う規則を足す。hash はカタカナだけの違いで変わる。
+func TestCoachTranslationPromptWithNameKana(t *testing.T) {
+	prompt := coachTranslationPrompt(db.ListPublicCoachesRow{Name: "黒木海翔", NameKana: "クロキ カイト", Hitokoto: "ひとこと本文", Achievements: "成績", BestRecord: "100m 10.14"})
+	for _, want := range []string{"黒木海翔", "クロキ カイト", "name_kana is the katakana reading of name", "Do not guess the reading from the kanji"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("prompt missing %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Count(prompt, "<<<") != 5 {
+		t.Fatalf("prompt delimiters = %d, want 5", strings.Count(prompt, "<<<"))
+	}
+	english := coachTranslationPrompt(db.ListPublicCoachesRow{Name: "Glenn Smith", NameKana: "グレン・スミス"})
+	for _, want := range []string{"グレン・スミス", "use name as-is and ignore name_kana", "Glenn Smith stays Glenn Smith"} {
+		if !strings.Contains(english, want) {
+			t.Fatalf("english-name prompt missing %q:\n%s", want, english)
+		}
+	}
+	base := coachProfileSourceHash("黒木海翔", "h", "a", "r", "クロキ カイト")
+	if base != coachProfileSourceHash("黒木海翔", "h", "a", "r", "クロキ カイト") {
+		t.Fatal("same input should give same hash")
+	}
+	if base == coachProfileSourceHash("黒木海翔", "h", "a", "r", "") {
+		t.Fatal("hash should change when only nameKana differs")
+	}
+	if len(base) != 64 {
+		t.Fatalf("hash len %d", len(base))
 	}
 }
 
