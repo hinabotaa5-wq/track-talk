@@ -141,7 +141,9 @@ func TestCoachApplicationFlow(t *testing.T) {
 		t.Fatalf("approved list %s", rec.Body.String())
 	}
 
-	// 承認されるとコーチ一覧に出る。ログインしなくても見られる。
+	// 公開表示には有効価格が条件（#1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, applicant)
+	// 価格が承認されるとコーチ一覧に出る。ログインしなくても見られる。
 	rec = doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), applicant.String()) || !strings.Contains(rec.Body.String(), `"best_record":"100m 10秒95（2025年）"`) {
 		t.Fatalf("public list %d %s", rec.Code, rec.Body.String())
@@ -247,6 +249,8 @@ func TestCoachPhoto(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+applicant.String()+"/approve", tadmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve %d", rec.Code)
 	}
+	// 公開表示には有効価格が条件（#1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, applicant)
 	if body := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil).Body.String(); !strings.Contains(body, second) {
 		t.Fatalf("public list %s", body)
 	}
@@ -384,6 +388,8 @@ func TestCoachApplicationNameWithoutYears(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
+	// 公開表示には有効価格が条件（#1895）。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, applicant)
 	rec = doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
 	if !strings.Contains(rec.Body.String(), `"name":"山田 太郎"`) {
 		t.Fatalf("public name %s", rec.Body.String())

@@ -19,8 +19,9 @@ import (
 // us-terms-2026-12-15d・us-privacy-2026-12-15c: #1883（動画保持30日固定・確認質問新規廃止・感想即時非匿名）。
 // us-terms-2026-12-15e: #1891（申込み文の健康情報検知を書き直し方式に変更）。
 // us-terms-2026-12-15b・us-privacy-2026-12-15b: #1864（変更時の同意を通知＋継続利用方式に統一。US規約§10・§13、USプライバシーに変更条項追加）。同日の版と区別するため枝番にする。CHDPPは変更なし。
+// us-terms-2026-12-16: 本体 #1895（受け取り口座の登録は公開掲載の条件ではない旨を§7に明記）。CHDPPは変更なし。
 const (
-	usTermsVersion   = "us-terms-2026-12-15e"
+	usTermsVersion   = "us-terms-2026-12-16"
 	usPrivacyVersion = "us-privacy-2026-12-15c"
 	usCHDPPVersion   = "chdpp-2026-12-13b"
 )

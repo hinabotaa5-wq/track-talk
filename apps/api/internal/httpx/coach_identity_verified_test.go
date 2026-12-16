@@ -80,7 +80,8 @@ func TestPublicCoachIdentityVerifier(t *testing.T) {
 	}
 }
 
-// T1（Stripe 設定済みの環境）：国内コーチは口座手続きが済むと公開され、本人確認に "stripe" が付く。
+// T1（Stripe 設定済みの環境）：国内コーチは口座手続きが済むと本人確認に "stripe" が付く。
+// 口座手続きが未完了でも公開表示はされ（本体 #1895）、受付停止中（on_duty=false）で出る。
 func TestPublicCoachIdentityVerifierWithStripe(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
@@ -90,10 +91,14 @@ func TestPublicCoachIdentityVerifierWithStripe(t *testing.T) {
 	if got := identityVerifierOf(t, h, coach); got != "stripe" {
 		t.Fatalf("identity_verifier = %v", got)
 	}
-	// 国内コーチは Wise の印があっても、口座手続きが未完了なら公開面に出ない。
+	// 国内コーチは口座手続きが未完了でも公開面に出る（本体 #1895）。本人確認は Wise の印で
+	// "wise" になるが、受付は開始できず on_duty=false で表示される。
 	setCoachIdentityState(t, coach, true, false, true)
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+coach.String(), "", nil); r.Code != http.StatusNotFound {
-		t.Fatalf("wise flag opened the payout gate: %d %s", r.Code, r.Body.String())
+	if got := identityVerifierOf(t, h, coach); got != "wise" {
+		t.Fatalf("identity_verifier = %v, want wise", got)
+	}
+	if detail := publicCoach(t, h, coach); detail["on_duty"] != false {
+		t.Fatalf("on_duty = %v, want false without payouts", detail["on_duty"])
 	}
 }
 

@@ -1,6 +1,7 @@
 package httpx_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -14,14 +15,36 @@ func setCoachPayoutsEnabled(t *testing.T, coach uuid.UUID, enabled bool) {
 	execSQLArgs(t, `UPDATE coach_profiles SET payouts_enabled = $2 WHERE profile_id = $1`, coach, enabled)
 }
 
-// Stripe 設定時も、運営が Wise で送金する海外コーチは公開・指名できる。
+type publicCoachView struct {
+	ID               string  `json:"id"`
+	OnDuty           bool    `json:"on_duty"`
+	IdentityVerifier *string `json:"identity_verifier"`
+}
+
+func publicCoachDetail(t *testing.T, h http.Handler, coach uuid.UUID) publicCoachView {
+	t.Helper()
+	r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+coach.String(), "", nil)
+	if r.Code != http.StatusOK {
+		t.Fatalf("detail for %s: %d %s", coach, r.Code, r.Body.String())
+	}
+	var out publicCoachView
+	if err := json.Unmarshal(r.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// 本体 #1895：受け取り口座の登録は表示の条件にしない。国内・口座未登録でも
+// 一覧・特集・詳細に出るが、受付停止中（on_duty false）で本人確認ピルは付かず、
+// 指名候補と継続プラン一覧には出ない。海外コーチは従来どおり公開・指名できる。
 func TestPublicCoachesAndNomineesPayoutGate(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
 	admin := adminToken(t, h)
 	ready, _ := onDutyCoach(t, h, admin)
 	notReady, _ := onDutyCoach(t, h, admin)
-	setCoachPayoutsEnabled(t, notReady, false)
+	// 口座未登録の状態にする（on_duty は DB 上 true のまま残す）。
+	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = NULL, payouts_enabled = false WHERE profile_id = $1`, notReady)
 	overseas, _ := onDutyCoach(t, h, admin)
 	execSQLArgs(t, `UPDATE coach_profiles SET country_code = 'US', stripe_account_id = NULL, payouts_enabled = false WHERE profile_id = $1`, overseas)
 
@@ -29,17 +52,18 @@ func TestPublicCoachesAndNomineesPayoutGate(t *testing.T) {
 		r := doJSON(t, h, http.MethodGet, path, "", nil)
 		body := r.Body.String()
 		if r.Code != http.StatusOK || !strings.Contains(body, ready.String()) ||
-			!strings.Contains(body, overseas.String()) || strings.Contains(body, notReady.String()) {
+			!strings.Contains(body, overseas.String()) || !strings.Contains(body, notReady.String()) {
 			t.Fatalf("%s %d %s", path, r.Code, body)
 		}
 	}
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+notReady.String(), "", nil); r.Code != http.StatusNotFound || !strings.Contains(r.Body.String(), "coach_not_public") {
-		t.Fatalf("not ready detail %d %s", r.Code, r.Body.String())
+	if got := publicCoachDetail(t, h, notReady); got.OnDuty || got.IdentityVerifier != nil {
+		t.Fatalf("not ready detail on_duty=%v identity=%v, want false/nil", got.OnDuty, got.IdentityVerifier)
 	}
-	for _, coach := range []uuid.UUID{ready, overseas} {
-		if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+coach.String(), "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), coach.String()) {
-			t.Fatalf("detail for %s: %d %s", coach, r.Code, r.Body.String())
-		}
+	if got := publicCoachDetail(t, h, ready); !got.OnDuty || got.IdentityVerifier == nil || *got.IdentityVerifier != "stripe" {
+		t.Fatalf("ready detail on_duty=%v identity=%v, want true/stripe", got.OnDuty, got.IdentityVerifier)
+	}
+	if got := publicCoachDetail(t, h, overseas); !got.OnDuty {
+		t.Fatalf("overseas detail on_duty=%v, want true", got.OnDuty)
 	}
 	_, tu := demoRequester(t, h, admin)
 	r := doJSON(t, h, http.MethodGet, "/v1/coaching/nominees?event=100m", tu, nil)
@@ -48,14 +72,19 @@ func TestPublicCoachesAndNomineesPayoutGate(t *testing.T) {
 		!strings.Contains(body, overseas.String()) || strings.Contains(body, notReady.String()) {
 		t.Fatalf("nominees %d %s", r.Code, body)
 	}
-	// 口座の手続きが済めば（webhook で payouts_enabled が立てば）次から出る。
-	setCoachPayoutsEnabled(t, notReady, true)
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+notReady.String(), "", nil); r.Code != http.StatusOK {
-		t.Fatalf("detail after payouts %d %s", r.Code, r.Body.String())
+	if body := doJSON(t, h, http.MethodGet, "/v1/coaches/support-plan", "", nil).Body.String(); strings.Contains(body, notReady.String()) {
+		t.Fatalf("support-plan lists coach without payouts: %s", body)
+	}
+	// 口座の手続きが済めば（webhook で payouts_enabled が立てば）受付中表示と
+	// 本人確認ピルが付く。
+	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1`, notReady, "acct_"+notReady.String())
+	if got := publicCoachDetail(t, h, notReady); !got.OnDuty || got.IdentityVerifier == nil || *got.IdentityVerifier != "stripe" {
+		t.Fatalf("detail after payouts on_duty=%v identity=%v, want true/stripe", got.OnDuty, got.IdentityVerifier)
 	}
 }
 
-// A3：Stripe 未設定（デモ・ローカル）では、payouts_enabled = false でも従来どおり出る。
+// A3：Stripe 未設定（デモ・ローカル）では、payouts_enabled = false でも従来どおり出て、
+// on_duty も DB 値のまま返る。
 func TestPublicCoachesWithoutStripeIgnorePayouts(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setupConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
@@ -65,12 +94,13 @@ func TestPublicCoachesWithoutStripeIgnorePayouts(t *testing.T) {
 	if r := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), coach.String()) {
 		t.Fatalf("coaches %d %s", r.Code, r.Body.String())
 	}
-	if r := doJSON(t, h, http.MethodGet, "/v1/coaches/"+coach.String(), "", nil); r.Code != http.StatusOK {
-		t.Fatalf("detail %d %s", r.Code, r.Body.String())
+	if got := publicCoachDetail(t, h, coach); !got.OnDuty {
+		t.Fatalf("detail on_duty=%v, want true without Stripe", got.OnDuty)
 	}
 }
 
-// A7：継続プランの一覧（support-plan）でも、口座未完了のコーチは出ない。
+// A7：継続プランの一覧（support-plan）は相談申込みの入口なので、口座未完了の
+// 国内コーチは出ない（本体 #1895 でも維持）。
 func TestSupportPlanListHidesCoachWithoutPayouts(t *testing.T) {
 	h, _ := setupStripeConfig(t, nil)
 	coach, _ := consultCoach(t, h)

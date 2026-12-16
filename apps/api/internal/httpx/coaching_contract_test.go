@@ -26,6 +26,8 @@ func planCoach(t *testing.T, h http.Handler, capacity int) (uuid.UUID, string, s
 		t.Fatalf("approve %d", rec.Code)
 	}
 	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1`, coach, "acct_"+coach.String())
+	// 公開表示には有効価格が条件（#1895）。プラン価格だけでは公開一覧に出ないため標準価格も付ける。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, coach)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/me/pledge", tc, map[string]any{"agree": true}); rec.Code != http.StatusOK {
 		t.Fatalf("pledge %d", rec.Code)
 	}

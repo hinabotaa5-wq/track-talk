@@ -49,8 +49,9 @@ import (
 // terms-2026-12-15d・privacy-2026-12-15b: #1883（動画保持30日固定・確認質問新規廃止・感想即時非匿名・文の保持）。
 // terms-2026-12-15e: #1891（申込み文の健康情報検知を書き直し方式に変更）。
 // terms-2026-12-15b・privacy-2026-12-15: #1864（規約変更時の同意を日米統一で通知＋継続利用方式に変更。第17条・プライバシー第7条／第13条）。同日の terms-2026-12-15 と区別するため枝番にする。
+// terms-2026-12-16: 本体 #1895（受け取り口座の登録をコーチ公開の条件から外し、国内コーチは登録完了まで受付停止中として表示する旨を第5条に明記）。
 const (
-	termsDocumentVersion      = "terms-2026-12-15e"
+	termsDocumentVersion      = "terms-2026-12-16"
 	guidelinesDocumentVersion = "guidelines-2026-12-14"
 	privacyDocumentVersion    = "privacy-2026-12-15b"
 	// Provisional retention approved in #953; replace here after legal confirmation.

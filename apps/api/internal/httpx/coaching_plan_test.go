@@ -40,6 +40,8 @@ func TestCoachingPlans(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+coach.String()+"/approve", adminToken(t, h), nil); rec.Code != http.StatusOK {
 		t.Fatalf("approve %d", rec.Code)
 	}
+	// 公開表示には有効価格が条件（#1895）。プラン価格だけでは公開一覧に出ない。
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, coach)
 
 	// 誓約するまでは作れない。
 	rec := doJSON(t, h, http.MethodPost, "/v1/coach/me/plans", tc, planBody())

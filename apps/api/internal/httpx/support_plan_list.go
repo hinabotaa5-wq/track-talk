@@ -39,8 +39,9 @@ func rotateCoaches(ids []uuid.UUID, now time.Time) []uuid.UUID {
 
 func (s *Server) listSupportPlanCoaches(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	// 継続プランの一覧も公開面なので、受け取り口座の手続きが済んだコーチだけ（本体 #1063）。
-	rows, err := s.q.ListPublicCoaches(ctx, db.ListPublicCoachesParams{Payments: s.stripe.Configured()})
+	// 継続プランの一覧は相談申込みの入口なので、国内コーチは受け取り口座の手続きが
+	// 済んだ人だけ出す（本体 #1063・#1895）。表示一般（一覧・詳細・特集）とは分ける。
+	rows, err := s.q.ListPublicCoaches(ctx, nil)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -52,6 +53,11 @@ func (s *Server) listSupportPlanCoaches(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return featured.hidden(c.ProfileID) })
+	if s.stripe.Configured() {
+		rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool {
+			return c.CountryCode == "JP" && !c.PayoutsEnabled
+		})
+	}
 	plans, err := s.q.ListPublicCoachingPlans(ctx, db.ListPublicCoachingPlansParams{PledgeVersion: coachPledgeListedVersion})
 	if err != nil {
 		MapDBError(w, err)
