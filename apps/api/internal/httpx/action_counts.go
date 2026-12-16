@@ -33,6 +33,5 @@ func (s *Server) coachingActionCounts(w http.ResponseWriter, r *http.Request) {
 		"player_premium_count":  tiles.PlayerPremiumCount,
 		"player_personal_count": tiles.PlayerPersonalCount,
 		"player_support_count":  tiles.PlayerSupportCount,
-		"player_ticket_count":   tiles.PlayerTicketCount,
 	})
 }

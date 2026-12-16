@@ -98,7 +98,7 @@ func TestCapturedRefundPendingSuccessAndAuthorization(t *testing.T) {
 		}
 	}
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "pending"
+	x.f.refundResultStatus = "pending"
 	x.f.mu.Unlock()
 	x.refund(t)
 	x.refund(t)
@@ -258,14 +258,14 @@ func TestCapturedRefundDashboardIdempotentAndPartialAlert(t *testing.T) {
 func TestCapturedRefundFailureRestoresAndCanRetry(t *testing.T) {
 	x := newCapturedFixture(t)
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "failed"
+	x.f.refundResultStatus = "failed"
 	x.f.mu.Unlock()
 	x.refund(t)
 	if reviewPaymentStatus(t, x.request) != "captured" || scalar(t, `SELECT count(*) FROM captured_payment_refunds WHERE status='failed' AND failure IS NOT NULL`) != 1 {
 		t.Fatal("failed refund not restored")
 	}
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "succeeded"
+	x.f.refundResultStatus = "succeeded"
 	x.f.mu.Unlock()
 	x.refund(t)
 	if reviewPaymentStatus(t, x.request) != "refunded" || len(x.f.refundList()) != 2 {
@@ -330,7 +330,7 @@ func TestCapturedRefundDashboardPendingNeverCreatesNewRefund(t *testing.T) {
 	x := newCapturedFixture(t)
 	x.f.mu.Lock()
 	x.f.refunds = append(x.f.refunds, url.Values{"payment_intent": {x.intent}, "amount": {"1500"}})
-	x.f.ticketRefundStatus = "pending"
+	x.f.refundResultStatus = "pending"
 	x.f.mu.Unlock()
 	rec := stripeWebhook(t, x.h, testWebhookSecret, "refund.created", map[string]any{"id": "re_1", "currency": "jpy", "payment_intent": x.intent, "amount": 1500, "status": "pending"})
 	if rec.Code != 200 {
@@ -341,7 +341,7 @@ func TestCapturedRefundDashboardPendingNeverCreatesNewRefund(t *testing.T) {
 		t.Fatal("dashboard refund duplicated")
 	}
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "succeeded"
+	x.f.refundResultStatus = "succeeded"
 	x.f.mu.Unlock()
 	x.refund(t)
 	if len(x.f.refundList()) != 1 || reviewPaymentStatus(t, x.request) != "refunded" {
@@ -417,7 +417,7 @@ func TestCapturedRefundOrphanRequiresReconciliation(t *testing.T) {
 func TestCapturedRefundPendingStillCountsTowardMonthlyLimits(t *testing.T) {
 	x := newCapturedFixture(t)
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "pending"
+	x.f.refundResultStatus = "pending"
 	x.f.mu.Unlock()
 	x.refund(t)
 	var owner uuid.UUID
@@ -441,7 +441,7 @@ func TestCapturedRefundPendingStillCountsTowardMonthlyLimits(t *testing.T) {
 	}
 	check(1500)
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "succeeded"
+	x.f.refundResultStatus = "succeeded"
 	x.f.mu.Unlock()
 	x.refund(t)
 	check(0)

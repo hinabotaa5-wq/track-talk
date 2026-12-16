@@ -332,7 +332,7 @@ func translationResponseBody() map[string]any {
 	}
 }
 
-// translationReview は、チケットで依頼して担当コーチ（locale を指定）が決まった添削を作る。
+// translationReview は、カードで依頼して担当コーチ（locale を指定）が決まった添削を作る。
 func translationReview(t *testing.T, h http.Handler, locale string) (owner, coach string, coachID uuid.UUID, id string) {
 	t.Helper()
 	return translationReviewLocales(t, h, locale, "ja")
@@ -346,9 +346,8 @@ func translationReviewLocales(t *testing.T, h http.Handler, coachLocale, athlete
 	setLocale(t, coachID, coachLocale)
 	ownerID, owner := demoRequester(t, h, admin)
 	setLocale(t, ownerID, athleteLocale)
-	buySixTickets(t, h, owner)
 	body := reviewBodyFor(t, h, owner)
-	body["method"] = "tickets"
+	body["method"] = "card"
 	body["question"] = translationQuestion
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", owner, body)
 	if rec.Code != http.StatusCreated {
@@ -357,6 +356,7 @@ func translationReviewLocales(t *testing.T, h http.Handler, coachLocale, athlete
 	var out struct{ ID string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &out)
 	id = out.ID
+	authorizeReview(t, h, id, "pi_translation_"+id)
 	if r := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+id+"/start", coach, nil); r.Code != http.StatusOK {
 		t.Fatalf("start %d %s", r.Code, r.Body.String())
 	}

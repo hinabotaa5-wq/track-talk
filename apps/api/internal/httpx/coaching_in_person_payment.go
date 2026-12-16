@@ -128,7 +128,7 @@ func (s *Server) processInPersonRefund(ctx context.Context, id uuid.UUID) error 
 			return errors.New("in-person payment missing intent")
 		}
 		operation := "in-person-" + ct.SupportRefundAttemptID.String()
-		remote, err := s.stripe.FindTicketRefund(ctx, *pay.PaymentIntentID, operation)
+		remote, err := s.stripe.FindRefundByOperation(ctx, *pay.PaymentIntentID, operation)
 		if err != nil {
 			return fmt.Errorf("%w: %w", errStripe, err)
 		}

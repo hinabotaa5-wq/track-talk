@@ -29,10 +29,6 @@ SET account_deleted_at = now(),
             UNION ALL
             SELECT max(GREATEST(c.paid_at, CASE WHEN c.payment_state = 'refunded' THEN c.updated_at END)) FROM coaching_consultations c
             WHERE c.requester_id = d.minor_id AND c.contract_id IS NULL AND c.payment_state <> 'unpaid'
-            UNION ALL
-            SELECT max(GREATEST(t.paid_at, (SELECT max(r.updated_at) FROM coaching_ticket_refunds r WHERE r.purchase_id = t.id AND r.status = 'succeeded'))) FROM coaching_ticket_purchases t
-            WHERE t.owner_id = d.minor_id AND t.status IN ('paid', 'partially_refunded', 'refunded')
-              AND d.text_version IN ('purchase-notice-2026-11-13', 'purchase-notice-2026-11-26')
         ) x
     )
 WHERE d.minor_id = sqlc.arg(user_id) AND d.account_deleted_at IS NULL;
@@ -82,3 +78,22 @@ FROM refunds r
 LEFT JOIN captured_payment_refunds cr
     ON cr.source = r.source AND cr.payment_id = r.id AND cr.origin = 'admin' AND cr.status = 'succeeded'
 WHERE r.refunded_at >= sqlc.arg(since)::timestamptz AND r.refunded_at < sqlc.arg(until)::timestamptz;
+
+-- name: SumMonthlyCoachingSpend :one
+-- 保護者同意のある未成年の月額上限判定に使う、当月（日本時間）の申込み支払いの合計。
+SELECT COALESCE(sum(x.amount),0)::bigint FROM (
+ SELECT (amount_yen-refunded_yen)::bigint AS amount FROM review_payments WHERE payer_id = sqlc.arg(owner_id)::uuid
+ AND request_id IS DISTINCT FROM sqlc.arg(exclude_review_id)::uuid
+ AND created_at >= date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo'
+ AND (status IN ('authorized','captured','partially_refunded','refund_pending') OR (status='pending' AND session_expires_at>now()))
+ UNION ALL
+ SELECT (pay.amount_yen-pay.refunded_yen)::bigint FROM coaching_payments pay JOIN coaching_contracts ct ON ct.id=pay.contract_id
+ WHERE ct.requester_id = sqlc.arg(owner_id)::uuid AND ct.id IS DISTINCT FROM sqlc.arg(exclude_contract_id)::uuid
+ AND pay.created_at >= date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo'
+ AND (pay.status IN ('paid','partially_refunded') OR (pay.status='pending' AND pay.session_expires_at>now()))
+ UNION ALL
+ SELECT (c.price_yen-c.refunded_yen)::bigint FROM coaching_consultations c WHERE c.requester_id=sqlc.arg(owner_id)::uuid
+ AND c.funding='cash' AND c.id IS DISTINCT FROM sqlc.arg(exclude_consultation_id)::uuid
+ AND COALESCE(c.paid_at,c.updated_at)>=date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo'
+ AND (c.payment_state IN ('paid','partially_refunded','refund_pending') OR (c.status='awaiting_payment' AND c.expires_at>now() AND (c.session_expires_at IS NULL OR c.session_expires_at>now())))
+) x;

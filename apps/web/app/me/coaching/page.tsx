@@ -6,8 +6,6 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { TicketBalance } from "@/components/ticket-balance";
-import type { TicketSummary } from "@/lib/coaching-tickets";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import type { CoachingGuardian, CoachingMe } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -42,24 +40,15 @@ export default function CoachingSetupPage() {
   const [guardianEmailError, setGuardianEmailError] = useState("");
   const [linkMessage, setLinkMessage] = useState("");
   const { pending, acquire, release } = useActionLock();
-  // チケットの残りと有効期限は、マイページに常に出す（本体 #569）。読めなかった時は出さない。
-  const [ticketsLoaded, setTicketsLoaded] = useState<{ key: string | null; tickets: TicketSummary | null }>({ key: null, tickets: null });
-  const tickets = userKey && ticketsLoaded.key === userKey ? ticketsLoaded.tickets : null;
-
   useEffect(() => {
     if (!token || !userKey) return;
     let alive = true;
-    const loadTickets = () => {
-      apiFetch<TicketSummary>("/v1/me/coaching/tickets", { token })
-        .then((data) => { if (alive) setTicketsLoaded({ key: userKey, tickets: data }); })
-        .catch(() => { if (alive) setTicketsLoaded({ key: userKey, tickets: null }); });
-    };
     const loadMe = () => {
       apiFetch<CoachingMe>("/v1/me/coaching", { token })
         .then((data) => { if (alive) setMeLoaded({ key: userKey, me: data }); })
         .catch((err) => { if (alive) setLoadErrorLoaded({ key: userKey, message: errorMessage(err, L("読み込みに失敗しました")) }); });
     };
-    const load = () => { loadTickets(); loadMe(); };
+    const load = () => { loadMe(); };
     const refresh = () => { if (document.visibilityState === "visible") load(); };
     // 履歴キャッシュ（bfcache）から戻ったときも取り直す（本体 #1011 と同じ契機）。
     const restored = (event: PageTransitionEvent) => { if (event.persisted) load(); };
@@ -137,9 +126,6 @@ export default function CoachingSetupPage() {
 
   return (
     <div className="mx-auto max-w-md space-y-8">
-      <section className="space-y-2">
-        {tickets ? <TicketBalance summary={tickets} /> : null}
-      </section>
       <h1 className="text-2xl font-bold">{L("継続プランの準備")}</h1>
 
       <section className="space-y-3">

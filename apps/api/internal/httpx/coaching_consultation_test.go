@@ -31,7 +31,7 @@ func TestConsultationDeadlinesAndExpiry(t *testing.T) {
 				var owner, coach, root, path string
 				price := 500
 				if kind == "review" {
-					owner, coach, root = answeredTicketRoom(t, h)
+					owner, coach, root = answeredReviewRoom(t, h)
 					path = "/v1/coaching/requests/" + root + "/consultations"
 				} else {
 					owner, coach, root = endedCashRoom(t, h)
@@ -165,13 +165,12 @@ func consultationDraft(t *testing.T, h http.Handler, tok, path, key, body string
 	}
 	return out.Consultation
 }
-func answeredTicketRoom(t *testing.T, h http.Handler) (owner, coach, root string) {
+func answeredReviewRoom(t *testing.T, h http.Handler) (owner, coach, root string) {
 	t.Helper()
 	admin := adminToken(t, h)
 	_, coach = onDutyCoach(t, h, admin)
 	_, owner = demoRequester(t, h, admin)
-	buySixTickets(t, h, owner)
-	root = ticketReview(t, h, owner)
+	root = cardReview(t, h, owner)
 	offers := coachRequests(t, h, coach).Reviewing
 	if len(offers) != 1 {
 		t.Fatalf("offers %+v", offers)
@@ -200,7 +199,7 @@ func payConsultation(t *testing.T, h http.Handler, id string, amount int) int {
 func TestReviewConsultationCashIsOneWay(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripe(t)
-	owner, coach, root := answeredTicketRoom(t, h)
+	owner, coach, root := answeredReviewRoom(t, h)
 	path := "/v1/coaching/requests/" + root + "/consultations"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), "次の大会ではどこを意識しますか")
 	if c.Price != 500 || c.Funding != "cash" {
@@ -211,14 +210,8 @@ func TestReviewConsultationCashIsOneWay(t *testing.T) {
 	if code := payConsultation(t, h, c.ID, 500); code != 200 {
 		t.Fatalf("pay %d", code)
 	}
-	if b := ticketSummary(t, h, owner).Balance; b.Available != 5 || b.Reserved != 0 {
-		t.Fatalf("tickets touched %+v", b)
-	}
 	consultationAction(t, h, coach, c.ID, "accept", nil)
 	consultationAction(t, h, coach, c.ID, "answer", map[string]any{"body": "前半の接地を意識してください"})
-	if b := ticketSummary(t, h, owner).Balance; b.Available != 5 || b.Reserved != 0 {
-		t.Fatalf("tickets touched %+v", b)
-	}
 	if r := doJSON(t, h, "POST", "/v1/coaching/consultations/"+c.ID+"/answer", coach, map[string]any{"body": "二重回答"}); r.Code == 200 {
 		t.Fatal("double answer")
 	}
@@ -246,41 +239,20 @@ func TestReviewConsultationCashIsOneWay(t *testing.T) {
 	if r := doJSON(t, h, "POST", path, owner, map[string]any{"request_key": uuid.NewString(), "body": "もう一度"}); r.Code != 422 || !strings.Contains(r.Body.String(), "consultation_limit") {
 		t.Fatalf("second purchase %d %s", r.Code, r.Body.String())
 	}
-	if b := ticketSummary(t, h, owner).Balance; b.Available != 5 {
-		t.Fatalf("balance %+v", b)
-	}
 	if len(f.refunds) != 0 {
 		t.Fatal("unexpected cash refund")
-	}
-	assertTicketAccounting(t, h, adminToken(t, h))
-}
-func TestReviewConsultationIgnoresTicketBalance(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	h, _ := setupStripe(t)
-	owner, _, root := answeredTicketRoom(t, h)
-	path := "/v1/coaching/requests/" + root + "/consultations"
-	c := consultationDraft(t, h, owner, path, uuid.NewString(), "チケットがあっても都度払いの質問")
-	if c.Funding != "cash" || c.Price != 500 {
-		t.Fatalf("cash only %+v", c)
-	}
-	c = consultationAction(t, h, owner, c.ID, "submit", nil)
-	if c.Status != "awaiting_payment" {
-		t.Fatalf("submit %+v", c)
-	}
-	if b := ticketSummary(t, h, owner).Balance; b.Reserved != 0 {
-		t.Fatalf("tickets touched %+v", b)
 	}
 }
 func TestConsultationConcurrentCashSubmitPaysOnce(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripe(t)
-	owner, coach, root := answeredTicketRoom(t, h)
+	owner, coach, root := answeredReviewRoom(t, h)
 	path := "/v1/coaching/requests/" + root + "/consultations"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), "同時に送る質問")
 	if c.Funding != "cash" || c.Price != 500 {
 		t.Fatalf("draft %+v", c)
 	}
-	// 同時に送っても支払いは1件分。チケットの残高があっても都度払いにする。
+	// 同時に送っても支払いは1件分。
 	start := make(chan struct{})
 	var wg sync.WaitGroup
 	codes := make([]int, 2)
@@ -320,15 +292,11 @@ func TestConsultationConcurrentCashSubmitPaysOnce(t *testing.T) {
 	if len(refunds) != 1 || refunds[0].Get("amount") != "500" {
 		t.Fatalf("refunds %+v", refunds)
 	}
-	if b := ticketSummary(t, h, owner).Balance; b.Available != 5 || b.Reserved != 0 {
-		t.Fatalf("tickets touched %+v", b)
-	}
-	assertTicketAccounting(t, h, adminToken(t, h))
 }
 func TestConsultationCashDeadlineRefundsOnce(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripe(t)
-	owner, coach, root := answeredTicketRoom(t, h)
+	owner, coach, root := answeredReviewRoom(t, h)
 	c := consultationDraft(t, h, owner, "/v1/coaching/requests/"+root+"/consultations", uuid.NewString(), "期限付きの質問")
 	consultationAction(t, h, owner, c.ID, "submit", nil)
 	if code := payConsultation(t, h, c.ID, 500); code != 200 {
@@ -353,10 +321,6 @@ func TestConsultationCashDeadlineRefundsOnce(t *testing.T) {
 	if state != "refunded" {
 		t.Fatalf("state %s", state)
 	}
-	if b := ticketSummary(t, h, owner).Balance; b.Available != 5 || b.Reserved != 0 {
-		t.Fatalf("expired %+v", b)
-	}
-	assertTicketAccounting(t, h, adminToken(t, h))
 }
 func TestConsultationCashSnapshotWebhookAndRefund(t *testing.T) {
 	h, f := setupStripe(t)
@@ -482,7 +446,7 @@ func TestConsultationPrivateReportsAndRetention(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	textRetentionTransition(t, "31 days")
-	owner, coach, root := answeredTicketRoom(t, h)
+	owner, coach, root := answeredReviewRoom(t, h)
 	admin := adminToken(t, h)
 	c := consultationDraft(t, h, owner, "/v1/coaching/requests/"+root+"/consultations", uuid.NewString(), "非公開の質問")
 	_, outsider := demoUser(t, h, time.Date(1993, 1, 1, 0, 0, 0, 0, time.UTC))
@@ -654,11 +618,11 @@ func TestConsultationFailedRefundCanBeRetriedAndDraftPurges(t *testing.T) {
 		t.Fatal(code)
 	}
 	consultationAction(t, h, coach, c.ID, "decline", nil)
-	f.ticketRefundStatus = "failed"
+	f.refundResultStatus = "failed"
 	if r := tick(t, h, "tick-secret"); r.Code != 200 {
 		t.Fatal(r.Body.String())
 	}
-	f.ticketRefundStatus = "succeeded"
+	f.refundResultStatus = "succeeded"
 	if r := doJSON(t, h, "POST", "/v1/admin/coaching/consultations/"+c.ID+"/refund", admin, nil); r.Code != 202 {
 		t.Fatal(r.Body.String())
 	}
@@ -684,7 +648,7 @@ func TestConsultationFailedRefundCanBeRetriedAndDraftPurges(t *testing.T) {
 func TestConsultationReportHideStopsCashConsultation(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
-	owner, coach, root := answeredTicketRoom(t, h)
+	owner, coach, root := answeredReviewRoom(t, h)
 	admin := adminToken(t, h)
 	c := consultationDraft(t, h, owner, "/v1/coaching/requests/"+root+"/consultations", uuid.NewString(), "通報で停止する相談")
 	consultationAction(t, h, owner, c.ID, "submit", nil)
@@ -706,9 +670,6 @@ func TestConsultationReportHideStopsCashConsultation(t *testing.T) {
 	queryRowArgs(t, `SELECT payment_state FROM coaching_consultations WHERE id=$1`, []any{c.ID}, &state)
 	if refundCount != 1 || state != "refund_pending" {
 		t.Fatalf("hide refund %d %s", refundCount, state)
-	}
-	if b := ticketSummary(t, h, owner).Balance; b.Available != 5 || b.Reserved != 0 {
-		t.Fatalf("tickets touched %+v", b)
 	}
 	if r := doJSON(t, h, "POST", "/v1/coaching/consultations/"+c.ID+"/accept", coach, nil); r.Code == 200 {
 		t.Fatal("hidden action")
@@ -769,8 +730,7 @@ func TestConsultationGuardianCanFindRandomReviewRoom(t *testing.T) {
 	admin := adminToken(t, h)
 	_, coach := onDutyCoach(t, h, admin)
 	minor, g := guardianMinor(t, h)
-	buySixTickets(t, h, minor)
-	root := ticketReview(t, h, minor)
+	root := cardReview(t, h, minor)
 	offers := coachRequests(t, h, coach).Reviewing
 	if r := doJSON(t, h, "POST", "/v1/coach/requests/"+offers[0].ID+"/start", coach, nil); r.Code != 200 {
 		t.Fatal(r.Body.String())

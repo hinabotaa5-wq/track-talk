@@ -196,11 +196,11 @@ func clientTime(t *time.Time, now time.Time) *time.Time {
 }
 
 // consultationEligibility は (1) の年齢ゲートを置かず、(2) の既存同意確認だけを維持する。
-func (s *Server) consultationEligibility(ctx context.Context, q *db.Queries, owner db.Profile, reviewRoom bool, funding string) error {
+func (s *Server) consultationEligibility(ctx context.Context, q *db.Queries, owner db.Profile, reviewRoom bool) error {
 	if reviewRoom {
 		return nil
 	}
-	return s.ticketEligibility(ctx, q, owner)
+	return s.guardianConsentEligibility(ctx, q, owner)
 }
 
 // purchaseNoticeVersion は購入前チェックの版。注意文と宣言を別々に記録する。

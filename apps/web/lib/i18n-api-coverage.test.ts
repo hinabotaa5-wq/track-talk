@@ -77,7 +77,6 @@ const dynamicExpansions: Record<string, string[]> = {
 // 具体化できない書式（%d の値が上限なく変わるもの）。辞書には {days}/{yen} の
 // テンプレート形で置き、localizedApiMessage のパターン置換で英語にする（R-10）。
 const unexpandableFormats = new Set([
-  "チケットの有効期限まであと%d日以内です", // 残り日数はチケットごとに変わる
   "失効後の返金を行いました。うち%d円は Stripe では返せないため、振込などで返してから完了を記録してください", // 金額は返金ごとに変わる
 ]);
 
@@ -85,8 +84,8 @@ const unexpandableFormats = new Set([
 // lib/api.ts の apiMessagePatterns が同じテンプレートを引く。
 const templateFormats: Record<string, string> = {
   "「%s」は%d文字以内で入力してください": "「{title}」は{max}文字以内で入力してください",
-  "今月の上限（%s円）を超えます。今月はあと%s円です。チケット購入と指名・添削のお支払いを合算します":
-    "今月の上限（{limit}円）を超えます。今月はあと{left}円です。チケット購入と指名・添削のお支払いを合算します",
+  "今月の上限（%s円）を超えます。今月はあと%s円です。指名・添削のお支払いを合算します":
+    "今月の上限（{limit}円）を超えます。今月はあと{left}円です。指名・添削のお支払いを合算します",
 };
 
 // 題名連結の生成文 → 辞書のテンプレート形（lib/api.ts の apiMessagePatterns と対）。

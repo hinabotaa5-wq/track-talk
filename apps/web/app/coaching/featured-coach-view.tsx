@@ -160,7 +160,6 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
   );
 }
 
-// チケットの販売は終了した（本体 #1031）ので、「チケットを買う」は出さない。
 // 受付中の固定 CTA（本体 #1041）。タップした瞬間から下部タブと同じ「画面を開いています」の幕（ScreenLoader）を出す。
 // React 起動前のタップは data-pending-link／data-screen-loader を起動スクリプトと CSS が拾う。
 // プレミアムだけ黒×ゴールドの高級仕様にする（本体 #1088）。スタンダードのクラスは変えない。大きさ・角丸・余白・太さ・タップ時の縮みは共通。

@@ -93,7 +93,7 @@ func (s *Server) checkoutURL(ctx context.Context, ct db.CoachingContract, payer,
 	if err := q.LockReviewRequester(ctx, ct.RequesterID); err != nil {
 		return "", err
 	}
-	msg, err := s.coachingMonthlyBlock(ctx, q, ct.RequesterID, uuid.Nil, ct.ID, uuid.Nil, ct.PriceYen)
+	msg, err := s.coachingMonthlyBlock(ctx, q, ct.RequesterID, uuid.Nil, ct.ID, ct.PriceYen)
 	if err != nil {
 		return "", err
 	}
@@ -401,7 +401,9 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		case "consultation":
 			complete = s.completeConsultationCheckout
 		case "tickets":
-			complete = s.completeTicketCheckout
+			// チケット制度は廃止済み（本体 #1909）。旧セッションの完了通知が届いても
+			// 何も作らず正常応答し、Stripe の再送ループにしない。
+			complete = func(context.Context, stripe.CheckoutSession) error { return nil }
 		case "", "personal":
 		default:
 			Error(w, 400, "unknown_payment_kind", "支払いの種類が不正です")

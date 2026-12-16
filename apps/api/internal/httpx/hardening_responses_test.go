@@ -4,12 +4,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 )
 
-// 応答項目の堅牢化：コーチ向けの追加質問と、チケット台帳の本人向け応答から、内部の項目を外す。
+// 応答項目の堅牢化：コーチ向けの追加質問の応答から、内部の項目を外す。
 
 // コーチ向けの追加質問の応答には、支払う人・支払いの状態・重複防止のキー・未成年かどうかを載せない。
 // 選手本人の応答は従来どおり。
@@ -48,26 +47,5 @@ func TestConsultationResponseForCoachOmitsInternalFields(t *testing.T) {
 		if strings.Contains(r.Body.String(), k) {
 			t.Fatalf("coach action exposes %s: %s", k, r.Body.String())
 		}
-	}
-}
-
-// チケット台帳の本人向け応答には、台帳内部のキー（operation_key・lot_id）を載せない。残高・増減は従来どおり。
-func TestTicketLedgerResponseOmitsInternalKeys(t *testing.T) {
-	h, _ := setupStripe(t)
-	_, tu := demoUser(t, h, time.Date(1995, 4, 1, 0, 0, 0, 0, time.UTC))
-	id := startTicketPurchase(t, h, tu, "six", uuid.NewString(), "")
-	payTicketPurchase(t, h, id, 5000)
-	r := doJSON(t, h, http.MethodGet, "/v1/me/coaching/tickets", tu, nil)
-	if r.Code != 200 {
-		t.Fatalf("tickets %d", r.Code)
-	}
-	body := r.Body.String()
-	for _, k := range []string{`"operation_key"`, `"lot_id"`} {
-		if strings.Contains(body, k) {
-			t.Fatalf("ledger exposes %s: %s", k, body)
-		}
-	}
-	if !strings.Contains(body, `"available_delta":6`) || ticketSummary(t, h, tu).Balance.Available != 6 {
-		t.Fatalf("ledger changed: %s", body)
 	}
 }

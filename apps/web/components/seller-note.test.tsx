@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { SellerNote } from "./seller-note";
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
-it("フォーム添削・チケットは販売者1行と利用規約・特商法へのリンクだけを出す", () => {
+it("フォーム添削は販売者1行と利用規約・特商法へのリンクだけを出す", () => {
   const html = renderToStaticMarkup(<SellerNote />);
   expect(html).toContain("販売者: TrackTalk運営者");
   expect(html).toContain('href="/terms"');

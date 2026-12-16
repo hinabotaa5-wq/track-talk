@@ -918,7 +918,7 @@ it("対応中は依頼内容だけで空の回答ドキュメントを出さず�
 it("Stripeからの支払い同期後も状態・支払い文は出さず、紹介をcompactにする", async () => {
   searchState.paid = true;
   let synced = false;
-  const paid = baseRequest({ response: null, extra: { status: "in_review", started_at: null, due_at: new Date(Date.now() + 86400000).toISOString(), payment: { method: "card", status: "captured", amount_yen: 1000 }, requested_coach_id: "c1", requested_coach_name: "指名コーチ", tickets: { quantity: 1, status: "consumed" } } });
+  const paid = baseRequest({ response: null, extra: { status: "in_review", started_at: null, due_at: new Date(Date.now() + 86400000).toISOString(), payment: { method: "card", status: "captured", amount_yen: 1000 }, requested_coach_id: "c1", requested_coach_name: "指名コーチ" } });
   apiFetch.mockImplementation(async (path: string) => {
     if (path.endsWith("/payment/sync")) { synced = true; return paid; }
     if (path.endsWith("/referral")) return { referral: { code: "ABC123", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z" } };
@@ -949,7 +949,7 @@ it.each(["authorized", "captured", "canceled", "refunded"])("A1–A3: %s でも�
     const { container, root } = await renderWith({ response: null, extra: {
       status: "in_review", created_at: "2026-11-18T21:00:00Z", due_at: "2026-11-20T21:00:00Z",
       started_at: started ? "2026-11-18T22:00:00Z" : null, requested_coach_id: "coach-1", requested_coach_name: "デモコーチ", total_price_yen: 500,
-      tickets: { quantity: 2, status: "reserved" }, payment: { method: "card", status, amount_yen: 500 },
+payment: { method: "card", status, amount_yen: 500 },
     } });
     try {
       const heading = container.querySelector("h1")!;

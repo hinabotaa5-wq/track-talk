@@ -97,13 +97,15 @@ func TestPurchaseNoticeOnlyForMinors(t *testing.T) {
 func ptrTime(v time.Time) *time.Time { return &v }
 func ptrInt(v int) *int              { return &v }
 
-// 既存の23歳ルールを維持し、新規の記録には生年月を写さず最後のチケット取引から5年を適用する。
+// 既存の23歳ルールを維持し、新規の記録には生年月を写さず最後の完了した取引から5年を適用する。
 func TestPurchaseNoticeRetentionPreservesLegacyRecords(t *testing.T) {
 	h, _ := setupStripe(t)
 	account, tok := demoUser(t, h, time.Date(time.Now().Year()-14, 1, 1, 0, 0, 0, 0, time.UTC))
-	purchase := buySixTickets(t, h, tok)
-	// 販売終了（本体 #1031）の前の購入で残っていた、購入のたびの注意事項の記録（新しい形式）。
-	execSQLArgs(t, `INSERT INTO minor_purchase_declarations(id,minor_id,ref_type,ref_id,text_version) VALUES($1,$2,'ticket_purchase',$3,'purchase-notice-2026-11-13')`, uuid.New(), account, purchase)
+	fakeCoachingCloudinary(t)
+	request := cardReview(t, h, tok)
+	execSQLArgs(t, `UPDATE review_payments SET status='captured', captured_at=now() WHERE request_id=$1`, request)
+	// 旧版の購入のたびの注意事項の記録（新しい形式）。
+	execSQLArgs(t, `INSERT INTO minor_purchase_declarations(id,minor_id,ref_type,ref_id,text_version) VALUES($1,$2,'review',$3,'purchase-notice-2026-11-13')`, uuid.New(), account, request)
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, testDSN(t))
 	if err != nil {

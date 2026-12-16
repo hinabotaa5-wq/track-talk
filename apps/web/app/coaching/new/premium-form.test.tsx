@@ -48,7 +48,7 @@ beforeEach(() => {
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") return { coupons: { count: 0 } };
+    if (path === "/v1/me/coaching/coupons") return { coupons: { count: 0 } };
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
     if (path === "/v1/coaching/requests" && options?.method === "POST") {
       created.push(JSON.parse(options.body ?? "{}"));
@@ -288,15 +288,15 @@ it("動画でないファイルを選ぶと「動画ファイルを選んでく�
   expect(group.querySelector('input[name="race_time"]')).not.toBeNull();
 });
 it("利用者を切り替えると、前の利用者のクーポン残数は新しい取得が終わるまで出さない（本体 #1108 T1）", async () => {
-  let resolveTickets!: (value: unknown) => void;
+  let resolveCoupons!: (value: unknown) => void;
   apiFetch.mockImplementation(async (path: string, options?: { token?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") {
+    if (path === "/v1/me/coaching/coupons") {
       if (options?.token === "tok") return { coupons: { available: 2, amount_yen: 1000, next_expires_at: null } };
-      return new Promise((res) => { resolveTickets = res; });
+      return new Promise((res) => { resolveCoupons = res; });
     }
     throw new Error(`unexpected ${path}`);
   });
@@ -306,7 +306,7 @@ it("利用者を切り替えると、前の利用者のクーポン残数は新�
   await act(async () => root.render(<PremiumRequestForm />));
   await flush();
   expect(container.textContent).not.toContain("残り 2 枚");
-  await act(async () => { resolveTickets({ coupons: { available: 1, amount_yen: 1000, next_expires_at: null } }); });
+  await act(async () => { resolveCoupons({ coupons: { available: 1, amount_yen: 1000, next_expires_at: null } }); });
   await flush();
   expect(container.textContent).toContain("¥1,000クーポン（残り 1 枚）");
 });
@@ -322,7 +322,7 @@ it("英語表示ではプレミアムのクーポン額もドル換算で出す�
         return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
       }
       if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-      if (path === "/v1/me/coaching/tickets") return { coupons: { available: 2, amount_yen: 1000, next_expires_at: null } };
+      if (path === "/v1/me/coaching/coupons") return { coupons: { available: 2, amount_yen: 1000, next_expires_at: null } };
       throw new Error(`unexpected ${path}`);
     });
     await render();
@@ -344,7 +344,7 @@ it.each([
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: price }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
+    if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
     throw new Error(`unexpected ${path}`);
   });
   await render();
@@ -650,7 +650,7 @@ it("PT10: クーポン経由でも完了済み動画を再利用し、checkout_u
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 3000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 3000, next_expires_at: null } };
+    if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 3000, next_expires_at: null } };
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
     if (path === "/v1/coaching/requests" && options?.method === "POST") {
       created.push(JSON.parse(options.body ?? "{}"));
@@ -794,7 +794,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
+    if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
     if (path === "/v1/coaching/requests" && options?.method === "POST") return { id: "r1" };
     throw new Error(`unexpected ${path}`);
@@ -813,7 +813,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 3000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") return { coupons: { available: 1, amount_yen: 3000, next_expires_at: null } };
+    if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 3000, next_expires_at: null } };
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
     if (path === "/v1/coaching/requests" && options?.method === "POST") return { id: "r1" };
     throw new Error(`unexpected ${path}`);
@@ -908,21 +908,14 @@ it("本体 #1882: グループは5つまでで、5つ目を作ると追加の入
   expect(container.querySelector('[data-testid="premium-add-group"]')).toBeNull();
 });
 
-it("本体 #1882: 種目を複数選んでチケット1枚で申し込める。最後の種目は外せない", async () => {
+it("本体 #1882: 種目を複数選んで申し込める。最後の種目は外せない（チケットの選択肢はない）", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m", "200m", "400m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
-    if (path === "/v1/me/coaching/tickets") {
-      return {
-        balance: { available: 3, reserved: 0 },
-        balance_by_kind: {
-          normal: { available: 2, next_expires_at: "2027-01-01T00:00:00+09:00" },
-          reward: { available: 1, next_expires_at: "2027-02-01T00:00:00+09:00" },
-        },
-        coupons: { available: 0, amount_yen: 1000, next_expires_at: null },
-      };
+    if (path === "/v1/me/coaching/coupons") {
+      return { coupons: { available: 0, amount_yen: 1000, next_expires_at: null } };
     }
     if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
     if (path === "/v1/coaching/requests" && options?.method === "POST") {
@@ -949,17 +942,18 @@ it("本体 #1882: 種目を複数選んでチケット1枚で申し込める。�
 
   await addGroup("練習");
   await addVideo(groups()[0], "run.mp4");
-  await act(async () => button("チケット1枚（残り 2 枚）").click());
-  expect(container.textContent).toContain("プレミアム1件はチケット1枚です。");
+  expect(container.textContent).not.toContain("チケット");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
   await act(async () => button("申込み内容を確認する").click());
   expect(container.textContent).toContain("100m、200m");
-  expect(container.textContent).toContain("チケット1枚（有効期限");
-  await act(async () => button("確定してチケット1枚で送る").click());
+  expect(container.textContent).not.toContain("チケット");
+  await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(created).toHaveLength(1);
   expect(created[0]).toMatchObject({
     plan: "premium", event: "100m", events: ["100m", "200m"],
-    method: "tickets", use_tickets: true, ticket_kind: "normal", use_coupon: false,
+    method: "card", use_coupon: false,
   });
+  expect(created[0].use_tickets).toBeUndefined();
+  expect(created[0].ticket_kind).toBeUndefined();
 });

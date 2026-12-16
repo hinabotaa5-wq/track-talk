@@ -76,7 +76,7 @@ type CreateReissueCouponParams struct {
 	AmountYen int32      `json:"amount_yen"`
 }
 
-// 運営者・コーチ都合で終わった依頼で失効に回ったクーポンの出し直し（チケットの #797 と同じ）。
+// 運営者・コーチ都合で終わった依頼で失効に回ったクーポンの出し直し（本体 #797）。
 // 旧クーポンの期限を延ばすのではなく、出し直した日から6か月有効の新しい1枚を付与する。特典行は作らない。
 func (q *Queries) CreateReissueCoupon(ctx context.Context, arg CreateReissueCouponParams) error {
 	_, err := q.db.Exec(ctx, createReissueCoupon, arg.ID, arg.OwnerID, arg.AmountYen)
@@ -239,6 +239,7 @@ type RecordCouponReviewEarningsParams struct {
 	RequestID    uuid.UUID `json:"request_id"`
 }
 
+// NOT r.use_tickets は履歴ガード（廃止前のチケット払いの過去依頼を対象にしない。本体 #1909）。
 // 選手の支払いが0円になった（価格の全額をクーポンで割り引いた）添削の報酬。割引前の価格 × 割合で記録する。
 // 支払いがある添削は InsertReviewEarnings（capture 後）で記録する。
 func (q *Queries) RecordCouponReviewEarnings(ctx context.Context, arg RecordCouponReviewEarningsParams) error {

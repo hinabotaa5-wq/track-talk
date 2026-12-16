@@ -32,7 +32,7 @@ func TestReviewCheckoutMetadataNamesCoach(t *testing.T) {
 	admin := adminToken(t, h)
 	coach, _ := onDutyCoach(t, h, admin)
 	_, tu := demoRequester(t, h, admin)
-	id := chosenReview(t, h, tu, coach.String(), "card", false)
+	id := chosenReview(t, h, tu, coach.String(), "card")
 	form := f.lastSession()
 	var base string
 	queryRowArgs(t, `SELECT base_price_yen::text FROM review_requests WHERE id=$1`, []any{id}, &base)

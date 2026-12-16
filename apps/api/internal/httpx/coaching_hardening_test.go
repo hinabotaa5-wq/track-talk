@@ -69,7 +69,7 @@ func TestEveryReviewCheckoutPathDisablesManagedPayments(t *testing.T) {
 			base := sessionCount(f)
 
 			// 1. 依頼の作成。
-			root := chosenReview(t, h, tu, coach.String(), "card", false)
+			root := chosenReview(t, h, tu, coach.String(), "card")
 			// 2. 支払い画面の開き直し（前の画面の期限が近いと作り直す）。
 			execSQLArgs(t, `UPDATE review_payments SET session_expires_at = now() WHERE request_id = $1`, root)
 			if r := doJSON(t, h, "POST", "/v1/coaching/requests/"+root+"/checkout", tu, map[string]any{"method": "card", "guardian_permission": true}); r.Code != 200 {
@@ -118,7 +118,7 @@ func TestCoachingEndpointsRejectAnonymous(t *testing.T) {
 	admin := adminToken(t, h)
 	coach, _ := onDutyCoach(t, h, admin)
 	_, tu := demoRequester(t, h, admin)
-	root := chosenReview(t, h, tu, coach.String(), "card", false)
+	root := chosenReview(t, h, tu, coach.String(), "card")
 
 	var before int
 	queryRowArgs(t, `SELECT count(*) FROM review_requests`, nil, &before)
@@ -218,9 +218,9 @@ func TestOthersReviewConsultationAndPaymentAreOffLimits(t *testing.T) {
 	_, otherCoach := onDutyCoach(t, h, admin)
 
 	// 支払い前の依頼。
-	pending := chosenReview(t, h, owner, coach.String(), "card", false)
+	pending := chosenReview(t, h, owner, coach.String(), "card")
 	// 返却まで済んだ依頼と、その追加相談の下書き。
-	root := chosenReview(t, h, owner, coach.String(), "card", false)
+	root := chosenReview(t, h, owner, coach.String(), "card")
 	payChosenReview(t, h, root, "card")
 	answerOffer(t, h, tcoach, root)
 	c := consultationDraft(t, h, owner, "/v1/coaching/requests/"+root+"/consultations", uuid.NewString(), "非公開の質問")
@@ -335,7 +335,7 @@ func TestMinorWithoutDeclarationCreatesNothingOnAnyPath(t *testing.T) {
 	}
 
 	// 支払い画面の開き直し（前の画面の期限が切れていて、作り直しになる場面）。
-	root := chosenReview(t, h, tm, coach.String(), "card", false)
+	root := chosenReview(t, h, tm, coach.String(), "card")
 	declared := countDeclarations()
 	execSQLArgs(t, `UPDATE review_payments SET session_expires_at = now() WHERE request_id = $1`, root)
 	sessions = sessionCount(f)
@@ -472,7 +472,7 @@ func TestPaidReviewOfferNotifiesCoachThroughTick(t *testing.T) {
 	}
 
 	// 申込み（支払い前）。打診・通知はまだ作らない。
-	root := chosenReview(t, h, tu, coach.String(), "card", false)
+	root := chosenReview(t, h, tu, coach.String(), "card")
 	if n := offerNotes(); n != 0 {
 		t.Fatalf("bell before payment %d", n)
 	}

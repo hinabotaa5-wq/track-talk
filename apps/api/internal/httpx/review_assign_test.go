@@ -107,7 +107,7 @@ func TestReviewStartLocksCancellation(t *testing.T) {
 	coachID, coach := onDutyCoach(t, h, admin)
 	_, athlete := demoRequester(t, h, admin)
 
-	id := chosenReview(t, h, athlete, coachID.String(), "card", false)
+	id := chosenReview(t, h, athlete, coachID.String(), "card")
 	payChosenReview(t, h, id, "card")
 	if got := coachRequests(t, h, coach).Reviewing; len(got) != 1 || got[0].ID != id || got[0].VideoURL == "" {
 		t.Fatalf("request must immediately appear with its video: %+v", got)

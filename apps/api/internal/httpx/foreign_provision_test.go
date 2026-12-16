@@ -459,7 +459,7 @@ func TestForeignProvisionContractConsent(t *testing.T) {
 func TestForeignProvisionConsultationConsent(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
-	owner, coachTok, root := answeredTicketRoom(t, h)
+	owner, coachTok, root := answeredReviewRoom(t, h)
 	// 担当コーチを海外コーチにする（元の添削は国内扱いのまま、追加相談から特定同意が要る）。
 	var coachID string
 	queryRowArgs(t, `SELECT coach_id FROM review_requests WHERE id = $1`, []any{root}, &coachID)

@@ -2,22 +2,18 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { TicketSummary } from "@/lib/coaching-tickets";
+import type { CouponAccount } from "@/lib/coaching-coupons";
 import Page from "./page";
 
-// クーポンの画面（本体 #1267）。チケットは廃止済み（本体 #1031）で、この画面は ¥2,000 クーポン（#1453）の保有状況を見るだけで、
-// チケットの残高・購入履歴・販売終了文は出さず、購入の導線も置かない。
+// クーポン専用の画面（本体 #1267・#1909）。¥2,000 クーポン（#1453）の保有状況を見るだけで、
+// チケットの残高・購入履歴・販売終了文は出さず、購入の導線も置かない。URL は従来どおり。
 const mocks = vi.hoisted(() => ({ api: vi.fn(), router: { replace: vi.fn() }, query: "" }));
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router, useSearchParams: () => new URLSearchParams(mocks.query) }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 const auth = vi.hoisted(() => ({ token: "test" as string | null, session: { user: { id: "athlete" } } as { user: { id: string } } | null, loading: false }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => mocks.api(...args) }));
-const initial: TicketSummary = {
-  balance: { available: 0, reserved: 0 }, products: [],
-  purchases: [], ledger: [], can_purchase: false, sales_open: false,
-  purchase_block_reason: "チケットの販売は終了しました。発行済みのチケットは有効期限まで利用できます。スタンダード・追加質問は申込み時にカードでお支払いください",
-  unit_yen: 1000, single_price_yen: 1000, review_units: 1, validity_months: 6, is_minor: false, next_expiry: null,
+const initial: CouponAccount = {
   coupons: { available: 0, next_expires_at: null, amount_yen: 2000, terms: "" },
 };
 let container: HTMLDivElement;
@@ -31,9 +27,9 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
 async function render() { await act(async () => root.render(<Page />)); }
 const buttons = () => [...container.querySelectorAll("button")].map((b) => b.textContent ?? "");
-const summaryResponse = (summary: TicketSummary) => (path: string) => Promise.resolve(path === "/v1/me/coaching/tickets" ? summary : { referral: null });
+const summaryResponse = (summary: CouponAccount) => (path: string) => Promise.resolve(path === "/v1/me/coaching/coupons" ? summary : { referral: null });
 
-const withCoupons = (available: number, next_expires_at: string | null = "2027-05-14T09:00:00Z"): TicketSummary => ({
+const withCoupons = (available: number, next_expires_at: string | null = "2027-05-14T09:00:00Z"): CouponAccount => ({
   ...initial, coupons: { available, next_expires_at: available > 0 ? next_expires_at : null, amount_yen: 2000, terms: "" },
 });
 
@@ -46,20 +42,11 @@ it("見出しは「クーポン」、再読み込みボタンは「クーポン�
   expect(container.textContent).not.toContain("チケット情報を再読み込み");
 });
 
-it("チケットの残高・購入履歴・販売終了文は、データがあっても出さない（本体 #1267 テスト10）", async () => {
-  mocks.api.mockImplementation(summaryResponse({
-    ...initial, balance: { available: 3, reserved: 0 },
-    next_expiry: { expires_at: "2027-05-01T00:00:00Z", available: 3 },
-    purchases: [{
-      id: "p1", request_key: "k1", quantity: 5, amount_yen: 5000, status: "paid", available: 3, reserved: 0, refunded_yen: 0,
-      consumed: 2, expired: 0, expires_at: "2027-05-01T00:00:00Z", created_at: "2026-11-01T00:00:00Z",
-    }],
-  }));
+it("チケットの残高・購入履歴・販売終了文は出さない（本体 #1909）", async () => {
+  mocks.api.mockImplementation(summaryResponse(withCoupons(1)));
   await render();
-  expect(container.textContent).toContain("チケットの残り 3枚");
-  expect(container.textContent).not.toContain("購入したチケット");
-  expect(container.textContent).not.toContain("チケットの販売は終了しました");
-  expect(container.textContent).not.toContain("未使用 3枚");
+  expect(container.textContent).not.toContain("チケット");
+  expect(container.textContent).toContain("¥2,000クーポンの残り 1枚");
 });
 
 it("¥2,000 クーポンの枚数といちばん早い有効期限を出し、使う入口へ案内する。注意文はチケットに触れない（本体 #1267 テスト11）", async () => {
@@ -113,9 +100,9 @@ it("利用者を切り替えると、前の利用者のクーポン枚数は新�
   mocks.api.mockImplementation(summaryResponse(withCoupons(3)));
   await render();
   expect(container.textContent).toContain("¥2,000クーポンの残り 3枚");
-  let resolveNext!: (value: TicketSummary) => void;
-  const next = new Promise<TicketSummary>((res) => { resolveNext = res; });
-  mocks.api.mockImplementation((path: string) => (path === "/v1/me/coaching/tickets" ? next : Promise.resolve({ referral: null })));
+  let resolveNext!: (value: CouponAccount) => void;
+  const next = new Promise<CouponAccount>((res) => { resolveNext = res; });
+  mocks.api.mockImplementation((path: string) => (path === "/v1/me/coaching/coupons" ? next : Promise.resolve({ referral: null })));
   auth.token = "test-b"; auth.session = { user: { id: "athlete-b" } };
   await render();
   expect(container.textContent).not.toContain("¥2,000クーポンの残り 3枚");
@@ -133,11 +120,11 @@ it("履歴キャッシュから戻ったら（pageshow persisted）取り直し�
   Object.defineProperty(restored, "persisted", { value: true });
   await act(async () => { window.dispatchEvent(restored); });
   await act(async () => { await Promise.resolve(); });
-  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/me/coaching/tickets")).toBe(true);
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/me/coaching/coupons")).toBe(true);
   expect(container.textContent).toContain("¥2,000クーポンの残り 4枚");
   mocks.api.mockClear();
   const plain = new Event("pageshow");
   Object.defineProperty(plain, "persisted", { value: false });
   await act(async () => { window.dispatchEvent(plain); });
-  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/me/coaching/tickets")).toBe(false);
+  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/me/coaching/coupons")).toBe(false);
 });

@@ -745,7 +745,7 @@ type commerceCouponTickResult struct {
 }
 
 // runCommerceCouponTick は仮確保30分の自動解放、クーポン失効、期限前通知
-// (30日前・7日前、既存チケット通知と同じ刻み) を発火させる。既存 coaching
+// (30日前・7日前) を発火させる。既存 coaching
 // tick から呼ばれる。遷移は通常経路と同じ行ロック＋判定を通り、決定的な
 // 冪等キーを使うので tick の再実行・重複実行で二重遷移・二重通知にならない。
 // 通知はベル (InsertMessageNotification) のみで、実メール送信はしない。

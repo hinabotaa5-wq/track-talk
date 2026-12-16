@@ -10,7 +10,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
-// answeredCashReviewRoom は、チケットを持たない利用者の、返却済みの動画添削の部屋を作る（追加相談はその場で払う）。
+// answeredCashReviewRoom は、返却済みの動画添削の部屋を作る（追加相談はその場で払う）。
 func answeredCashReviewRoom(t *testing.T, mutate func(*config.Config)) (h http.Handler, f *fakeStripe, owner, coach, root string) {
 	t.Helper()
 	fakeCoachingCloudinary(t)

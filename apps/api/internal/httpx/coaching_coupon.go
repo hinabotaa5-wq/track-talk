@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,8 +15,7 @@ import (
 // 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥500 → ¥2,000、#1623 で ¥1,000×2枚に分割。¥3,000 以上の申込みだけで使える）。
 // 紹介の周を達成すると ¥1,000 を2枚付与する（DB の coaching_grant_referral）。既存の ¥2,000×1枚もそのまま使える。
 // クーポンは運営が負担し、コーチ報酬は割引前の価格 × 70%（reviewSharePercent）で計算する。
-// 1回の申込に使えるのは1枚まで、チケットとの併用はできない。依頼が不成立で終わったら、
-// チケットと同じ時点・条件（settleReviewTickets の戻し）で未使用に戻す。
+// 1回の申込に使えるのは1枚まで。依頼が不成立で終わったら未使用に戻す。
 
 // referralCouponYen は、新規付与する紹介特典クーポン1枚の額面（¥1,000×2枚）。DB の coaching_grant_referral（000235）と揃える
 // （一致は TestReferralCouponFaceMatchesGrantFunction が migration 適用後の関数本体と照合する。本体 #1468）。
@@ -30,9 +30,6 @@ const couponMinPriceMessage = "クーポンは3,000円以上の申込みで使�
 
 // referralRewardTerms は、紹介特典のクーポンの条件。付与の通知と画面に出す。Web の coaching-referral.tsx と揃える。
 const referralRewardTerms = "¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで"
-
-// legacyRewardTicketTerms は、発行済みの特典チケット（無料チケット）の条件。発行時の条件のまま有効期限まで使える。
-const legacyRewardTicketTerms = "特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません"
 
 // couponCashPrice は、価格 price にクーポン discount を適用したときの選手の支払額（0円未満にはしない）。
 func couponCashPrice(price, discount int32) int32 {
@@ -118,7 +115,7 @@ func consumeReviewCoupon(ctx context.Context, q *db.Queries, requestID uuid.UUID
 	return q.RecordCouponReviewEarnings(ctx, db.RecordCouponReviewEarningsParams{SharePercent: reviewSharePercent, RequestID: requestID})
 }
 
-// releaseReviewCoupon は、不成立で終わった依頼のクーポンを戻す。チケットの戻し（settleReviewTickets）と同じ条件にする：
+// releaseReviewCoupon は、不成立で終わった依頼のクーポンを戻す：
 //   - 紹介の対象購入が返金されて特典が取り消されていたら、戻さずに取り消す。
 //   - 戻す時点で期限を過ぎていたら、戻さずに失効させる。運営者・コーチ都合の終了なら新しい1枚を出し直す（#797）。
 //   - それ以外は未使用に戻す。額面は変更しない（既存の ¥2,000 を ¥1,000 に減額しない。本体 #1623）。
@@ -169,7 +166,7 @@ func releaseReviewCouponFor(ctx context.Context, q *db.Queries, requestID uuid.U
 }
 
 // reissueExpiredCoupon は、運営者・コーチ都合で終わった依頼で失効に回ったクーポンを、出し直した日から6か月有効の
-// 新しい1枚として出し直す（チケットの #797 と同じ。旧クーポンの期限延長ではない）。
+// 新しい1枚として出し直す（本体 #797。旧クーポンの期限延長ではない）。
 // 額面は旧クーポンの額面を引き継ぐ（¥2,000 は ¥2,000、¥1,000 は ¥1,000 で出し直す。本体 #1623）。
 func reissueExpiredCoupon(ctx context.Context, q *db.Queries, old db.CoachingCoupon) error {
 	if err := q.CreateReissueCoupon(ctx, db.CreateReissueCouponParams{ID: uuid.New(), OwnerID: old.OwnerID, AmountYen: old.AmountYen}); err != nil {
@@ -200,7 +197,7 @@ func (s *Server) releaseEndedCoupons(ctx context.Context) (int, error) {
 		err := s.tx(ctx, func(q *db.Queries) error {
 			// 回答処理と同じ順（依頼→クーポン）でロックし、まだ終わっていない依頼のクーポンは戻さない。
 			if row.RequestID != nil {
-				rr, e := q.LockTicketReview(ctx, *row.RequestID)
+				rr, e := q.LockReviewRequest(ctx, *row.RequestID)
 				if e != nil && !errors.Is(e, pgx.ErrNoRows) {
 					return e
 				}
@@ -232,4 +229,21 @@ func (s *Server) releaseEndedCoupons(ctx context.Context) (int, error) {
 func (s *Server) expireCoupons(ctx context.Context) (int, error) {
 	n, err := s.q.ExpireUnusedCoupons(ctx)
 	return int(n), err
+}
+
+// myCoupons は、紹介特典クーポンの保有状況を返す（クーポン画面用）。
+// 通知のリンク先は従来どおり /me/coaching/tickets（クーポン専用画面）で、その既読化もここで行う。
+func (s *Server) myCoupons(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.requireProfile(w, r)
+	if !ok {
+		return
+	}
+	coupons, err := s.q.CouponBalance(r.Context(), &p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	w, read := s.coachingReadOnSuccess(w, r, p.ID, "player", nil, "/me/coaching/tickets")
+	defer read()
+	JSON(w, 200, map[string]any{"coupons": couponJSON(coupons)})
 }

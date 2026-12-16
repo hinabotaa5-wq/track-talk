@@ -365,13 +365,13 @@ func (s *Server) processCapturedRefund(ctx context.Context, id uuid.UUID) error 
 		if f.Status == "failed" {
 			return nil
 		}
-		// Same permanent metadata lookup as ticket refunds; retries after 24h remain safe.
+		// Same permanent metadata lookup as other refunds; retries after 24h remain safe.
 		operation := "captured-" + f.ID.String()
 		var remote *stripe.Refund
 		if f.Remote != nil {
 			remote, err = s.stripe.FindRefundByID(ctx, f.Intent, *f.Remote)
 		} else {
-			remote, err = s.stripe.FindTicketRefund(ctx, f.Intent, operation)
+			remote, err = s.stripe.FindRefundByOperation(ctx, f.Intent, operation)
 		}
 		if err != nil {
 			return err

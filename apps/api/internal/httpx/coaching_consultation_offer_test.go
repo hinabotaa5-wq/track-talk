@@ -3,7 +3,6 @@ package httpx_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"strings"
@@ -92,7 +91,7 @@ func TestCoachingTranslationBackfillDeliveredConsultations(t *testing.T) {
 	}
 }
 
-func TestConsultationOfferMigrationAndTicketSubmission(t *testing.T) {
+func TestConsultationOfferMigration(t *testing.T) {
 	_ = setup(t)
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, testDSN(t))
@@ -126,7 +125,7 @@ func TestConsultationOfferMigrationAndTicketSubmission(t *testing.T) {
 		id := uuid.New()
 		exec(`INSERT INTO coaching_consultations
 			(id, request_key, review_request_id, minor, funding, price_yen, share_percent, status, respond_by, paid_at, answered_at)
-			VALUES ($1,$1,$1,false,'ticket',500,70,$2,$3,$4, CASE WHEN $2='answered' THEN now() END)`,
+			VALUES ($1,$1,$1,false,'cash',500,70,$2,$3,$4, CASE WHEN $2='answered' THEN now() END)`,
 			id, status, respondBy, paidAt)
 		return id
 	}
@@ -163,17 +162,10 @@ func TestConsultationOfferMigrationAndTicketSubmission(t *testing.T) {
 			t.Fatalf("%s offered_at=%v, want %v", fixture.status, got, fixture.want)
 		}
 	}
-	ticketDraft := fixtures[6].id
+	draft := fixtures[6].id
 	q := db.New(tx)
-	saved, err := q.SubmitTicketConsultation(ctx, ticketDraft)
-	if err != nil || saved.Status != "offered" || saved.OfferedAt == nil {
-		t.Fatalf("ticket submission status=%s offered_at=%v error=%v", saved.Status, saved.OfferedAt, err)
-	}
-	if _, err := q.SubmitTicketConsultation(ctx, ticketDraft); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("repeat ticket submission: %v", err)
-	}
-	closed, err := q.CloseConsultation(ctx, db.CloseConsultationParams{ID: ticketDraft, Status: "cancelled"})
-	if err != nil || closed.OfferedAt == nil || !closed.OfferedAt.Equal(*saved.OfferedAt) {
-		t.Fatalf("ticket cancellation changed delivery status: %v, %v", closed.OfferedAt, err)
+	closed, err := q.CloseConsultation(ctx, db.CloseConsultationParams{ID: draft, Status: "cancelled"})
+	if err != nil || closed.OfferedAt != nil {
+		t.Fatalf("draft cancellation offered_at=%v error=%v", closed.OfferedAt, err)
 	}
 }

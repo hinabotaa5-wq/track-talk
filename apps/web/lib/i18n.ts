@@ -353,14 +353,13 @@ const singularOf: Record<string, string> = {
   characters: "character",
   marbles: "marble",
   notes: "note",
-  tickets: "ticket",
   pts: "pt",
 };
 
 export function pluralizeEnglish(template: string, vars?: Record<string, string | number | null | undefined>): string {
   if (!vars) return template;
   return template.replace(
-    /\{(\w+)\}(\s+(?:unread\s+)?)(people|members|participants|authors|videos|reviews|groups|sessions|times|days|hours|minutes|seconds|months|weeks|years|points|notifications|requests|comments|posts|athletes|coaches|coupons|items|photos|replies|characters|marbles|notes|tickets|pts)\b/g,
+    /\{(\w+)\}(\s+(?:unread\s+)?)(people|members|participants|authors|videos|reviews|groups|sessions|times|days|hours|minutes|seconds|months|weeks|years|points|notifications|requests|comments|posts|athletes|coaches|coupons|items|photos|replies|characters|marbles|notes|pts)\b/g,
     (match, name: string, space: string, noun: string) => (Number(vars[name]) === 1 ? `{${name}}${space}${singularOf[noun]}` : match),
   );
 }

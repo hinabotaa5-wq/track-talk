@@ -104,7 +104,7 @@ func TestReviewAssignmentRetriesWhenWorkOrderDeliveryFails(t *testing.T) {
 	admin := adminToken(t, h)
 	coach, coachToken := onDutyCoach(t, h, admin)
 	_, requester := demoRequester(t, h, admin)
-	id := chosenReview(t, h, requester, coach.String(), "card", false)
+	id := chosenReview(t, h, requester, coach.String(), "card")
 	remove := injectNotificationFailure(t, "notifications", "INSERT")
 
 	var session string
@@ -469,7 +469,7 @@ func TestReviewResubmissionNotificationMatchesPushSettingsAndDestination(t *test
 			execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, coach)
 			execSQLArgs(t, "UPDATE coach_profiles SET on_duty = true, stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1", coach, "acct_"+coach.String())
 			_, requester := demoRequester(t, h, admin)
-			id := chosenReview(t, h, requester, coach.String(), "card", false)
+			id := chosenReview(t, h, requester, coach.String(), "card")
 			payChosenReview(t, h, id, "card")
 			kind, url := "review_resubmitted_after_accept", "/coach/requests/"+id
 			if tc.accept {

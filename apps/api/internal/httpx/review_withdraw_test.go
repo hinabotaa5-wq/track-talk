@@ -101,7 +101,7 @@ func TestReviewWithdrawInReview(t *testing.T) {
 			coach, tc := onDutyCoach(t, h, admin)
 			_, tother := onDutyCoach(t, h, admin)
 			_, tu := demoRequester(t, h, admin)
-			id := chosenReview(t, h, tu, coach.String(), method, false)
+			id := chosenReview(t, h, tu, coach.String(), method)
 			payChosenReview(t, h, id, method)
 			acceptChosen(t, h, tc, id)
 
@@ -160,7 +160,7 @@ func TestReviewWithdrawNeedsInfo(t *testing.T) {
 	admin := adminToken(t, h)
 	coach, tc := onDutyCoach(t, h, admin)
 	_, tu := demoRequester(t, h, admin)
-	id := chosenReview(t, h, tu, coach.String(), "paypay", false)
+	id := chosenReview(t, h, tu, coach.String(), "paypay")
 	payChosenReview(t, h, id, "paypay")
 	acceptChosen(t, h, tc, id)
 	askInfo(t, h, tc, id, map[string]any{"body": infoQuestion}, http.StatusOK)
@@ -191,7 +191,7 @@ func TestReviewWithdrawRejectedStates(t *testing.T) {
 	_, tu := demoRequester(t, h, admin)
 
 	// 打診中（引受前）は見送りで断る。
-	returned := chosenReview(t, h, tu, coach.String(), "card", false)
+	returned := chosenReview(t, h, tu, coach.String(), "card")
 	payChosenReview(t, h, returned, "card")
 	acceptChosen(t, h, tc, returned)
 	if r := doJSON(t, h, "POST", "/v1/coaching/requests/"+returned+"/response", tc, responseBody()); r.Code != http.StatusOK {
@@ -204,7 +204,7 @@ func TestReviewWithdrawRejectedStates(t *testing.T) {
 
 	// 返却期限を過ぎて終わった依頼も辞退できない（辞退の記録も付かない）。
 	_, tu3 := demoRequester(t, h, admin)
-	overdue := chosenReview(t, h, tu3, coach.String(), "card", false)
+	overdue := chosenReview(t, h, tu3, coach.String(), "card")
 	payChosenReview(t, h, overdue, "card")
 	acceptChosen(t, h, tc, overdue)
 	execSQLArgs(t, `UPDATE review_requests SET due_at = now() - interval '1 minute' WHERE id = $1`, overdue)

@@ -18,11 +18,10 @@ func setupCoachChoice(t *testing.T) (http.Handler, *fakeStripe) {
 }
 
 // PayPay を選んだときは、この申込みの間だけ PayPay を受け付ける（createReviewWith）。
-func chosenReview(t *testing.T, h http.Handler, tu, coach, method string, tickets bool) string {
+func chosenReview(t *testing.T, h http.Handler, tu, coach, method string) string {
 	t.Helper()
 	b := reviewBodyFor(t, h, tu)
 	b["method"] = method
-	b["use_tickets"] = tickets
 	b["requested_coach_id"] = coach
 	// 18歳未満の購入のたびの宣言。18歳以上には使われない。
 	b["guardian_permission"] = true
@@ -60,7 +59,7 @@ func TestReviewCoachChoicePaymentAndReward(t *testing.T) {
 			_, other := onDutyCoach(t, h, admin)
 			coach, tc := onDutyCoach(t, h, admin)
 			_, tu := demoRequester(t, h, admin)
-			id := chosenReview(t, h, tu, coach.String(), method, false)
+			id := chosenReview(t, h, tu, coach.String(), method)
 			form := f.lastSession()
 			if form.Get("line_items[0][price_data][unit_amount]") != "1000" || form.Get("line_items[0][price_data][product_data][name]") != "スタンダード" ||
 				form.Get("payment_method_types[0]") != method {
@@ -105,7 +104,7 @@ func TestReviewCoachChoicePaymentAndReward(t *testing.T) {
 				}
 			}
 			audit := doJSON(t, h, "GET", "/v1/admin/coaching/reconciliation", admin, nil)
-			if audit.Code != 200 || !strings.Contains(audit.Body.String(), `"consumed_ticket_earnings_mismatches":0`) {
+			if audit.Code != 200 || !strings.Contains(audit.Body.String(), `"unpaid_coach_earnings":1`) {
 				t.Fatalf("reconciliation %s", audit.Body.String())
 			}
 		})
@@ -125,7 +124,7 @@ func TestReviewRandomAssignOff(t *testing.T) {
 		t.Fatalf("no coach %d %s", r.Code, r.Body.String())
 	}
 	// 切り替える前に送られた、コーチを選んでいない依頼。
-	id := chosenReview(t, h, tu, coach.String(), "card", false)
+	id := chosenReview(t, h, tu, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 
 	execSQLArgs(t, `UPDATE review_requests SET status='queued', coach_id=NULL, requested_coach_id=NULL, requested_coach_name='' WHERE id=$1`, id)
@@ -147,7 +146,7 @@ func TestReviewChosenCoachDeclineAndTimeoutNeverReassign(t *testing.T) {
 			coach, tc := onDutyCoach(t, h, admin)
 			_, other := onDutyCoach(t, h, admin)
 			_, tu := demoRequester(t, h, admin)
-			id := chosenReview(t, h, tu, coach.String(), "paypay", false)
+			id := chosenReview(t, h, tu, coach.String(), "paypay")
 			payChosenReview(t, h, id, "paypay")
 			offers := coachRequests(t, h, tc).Reviewing
 			if len(offers) != 1 {
@@ -226,7 +225,7 @@ func TestReviewCoachChoiceList(t *testing.T) {
 		t.Fatal("order changed within the day")
 	}
 	execSQLArgs(t, `UPDATE coach_profiles SET daily_cap=1 WHERE profile_id=$1`, busy)
-	id := chosenReview(t, h, tu, busy.String(), "card", false)
+	id := chosenReview(t, h, tu, busy.String(), "card")
 	payChosenReview(t, h, id, "card")
 	if r := doJSON(t, h, "GET", "/v1/coaching/nominees?event=100m", tu, nil); !strings.Contains(r.Body.String(), busy.String()) {
 		t.Fatal("busy coach should remain listed")
@@ -240,25 +239,6 @@ func TestReviewCoachChoiceList(t *testing.T) {
 	execSQLArgs(t, `UPDATE coach_profiles SET on_duty=false WHERE profile_id=$1`, coach)
 	if r := doJSON(t, h, "GET", "/v1/coaching/nominees?event=100m", tu, nil); strings.Contains(r.Body.String(), coach.String()) {
 		t.Fatal("off-duty coach listed")
-	}
-}
-
-// 購入済みのチケットで払う場合も、選んだコーチにだけ届く。払わずに放置した依頼はチケットを戻す。
-func TestReviewCoachChoiceWithTickets(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	h, _ := setupCoachChoice(t)
-	admin := adminToken(t, h)
-	coach, tc := onDutyCoach(t, h, admin)
-	_, other := onDutyCoach(t, h, admin)
-	_, tu := demoRequester(t, h, admin)
-	buySixTickets(t, h, tu)
-	id := chosenReview(t, h, tu, coach.String(), "tickets", true)
-	offers := coachRequests(t, h, tc).Reviewing
-	if len(offers) != 1 || offers[0].ID != id || len(coachRequests(t, h, other).Reviewing) != 0 {
-		t.Fatalf("offers %+v", offers)
-	}
-	if b := ticketSummary(t, h, tu).Balance; b.Available != 5 || b.Reserved != 1 {
-		t.Fatalf("balance %+v", b)
 	}
 }
 
@@ -294,7 +274,7 @@ func TestReviewAndSupportPaidToOperatorAndTransferredMonthly(t *testing.T) {
 	// 同じコーチが動画添削も受ける。
 	execSQLArgs(t, `UPDATE coach_profiles SET tier='coach', events=ARRAY['100m'], on_duty=true WHERE profile_id=$1`, coach)
 	_, tr := demoRequester(t, h, admin)
-	id := chosenReview(t, h, tr, coach, "card", false)
+	id := chosenReview(t, h, tr, coach, "card")
 	noSplit(f.lastSession())
 	payChosenReview(t, h, id, "card")
 	offers := coachRequests(t, h, tc).Reviewing

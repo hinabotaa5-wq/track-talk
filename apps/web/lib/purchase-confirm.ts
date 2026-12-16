@@ -1,7 +1,6 @@
 import { L } from "@/lib/i18n";
-import { formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
+import { formatCouponPrice, formatYen, formatDisplayPrice } from "@/lib/format";
 import { reviewPayMethodLabels } from "@/lib/review";
-import type { TicketKind, TicketNextExpiry } from "@/lib/coaching-tickets";
 import { formatUsdCents } from "@/lib/us-tax-quote";
 import { usConfirmRows } from "@/lib/us-copy";
 
@@ -36,7 +35,7 @@ export function reviewAthleteInfoLabel(key: ReviewAthleteInfoKey): string {
 
 export type ReviewConfirmInput = {
  priceCurrency?: "JPY";
-  method: "card" | "paypay" | "tickets";
+  method: "card" | "paypay";
   priceYen: number;
   // 本体 #1031：適用する紹介特典クーポンの割引額（運営負担）。使わないときは 0 か未指定。
   // 指定があれば、内訳（価格・クーポン・支払額）を出す。支払額が0円なら支払いの行は出さない。
@@ -51,11 +50,6 @@ export type ReviewConfirmInput = {
   videoFileName: string | null;
   videoFileSizeBytes: number | null;
   coachName?: string;
-  // チケットで払うとき、確保される1枚の有効期限（いちばん早く失効する分から使う）。旧商品の分は期限なし。
-  // 種別を選んだとき（本体 #687）は、その種別の中でいちばん早く失効する分の期限を渡す。
-  nextExpiry?: Pick<TicketNextExpiry, "expires_at"> | null;
-  // チケットの種別（本体 #687）。reward（無料チケット）は支払いの行と有効期限の行を分けて出す。
-  ticketKind?: TicketKind | null;
   // 選手情報（任意）。入力がある項目だけ、相談内容の下に行を足す。
   athleteInfo?: ReviewAthleteInfo;
   // 「このコーチの添削で得られるもの」（本体 #1086）。固定4項目→追加項目のタイトル。スタンダードの申込だけが渡し、
@@ -72,7 +66,7 @@ export type ReviewConfirmInput = {
   };
 };
 
-export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, nextExpiry, ticketKind, athleteInfo, offerTitles, usAmounts }: ReviewConfirmInput): ConfirmRow[] {
+export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, athleteInfo, offerTitles, usAmounts }: ReviewConfirmInput): ConfirmRow[] {
   const displayPrice = priceCurrency === "JPY" ? formatYen : formatDisplayPrice;
   const content = hasVideo
     ? (coachName ? L("スタンダード（動画1本・担当 {coachName}）", { coachName }) : L("スタンダード（動画1本）"))
@@ -96,23 +90,6 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
     // 米国購入では usConfirmRows 側の回答期限（起算の説明付き）を使うため、ここでは出さない。
     ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）") }]),
   ];
-  if (method === "tickets") {
-    const expiry = nextExpiry ? formatDateTime(nextExpiry.expires_at) : L("期限なし（以前に購入した分）");
-    if (ticketKind === "reward") {
-      rows.push(
-        { label: L("お支払い"), value: L("無料チケット1枚（このあとのお支払いはありません）") },
-        { label: L("使うチケットの有効期限"), value: expiry },
-      );
-    } else {
-      rows.push({ label: L("お支払い"), value: L("チケット1枚（有効期限 {expiry}・追加の支払いなし）", { expiry }) });
-    }
-    // 本体 #797：無料チケットは、運営者・コーチ都合の終了なら期限切れでも出し直すため、例外を書き分ける。
-    const cancelValue = ticketKind === "reward"
-      ? L("送信時に1枚を確保し、返却時に使います。着手前はキャンセルでき、その場合は1枚戻ります。着手後はキャンセルできません。期限までに返らない場合やコーチ都合の返却でも1枚戻ります。無料チケットを使って申し込んだ依頼が運営者またはコーチの都合で終了した場合は、有効期限を過ぎていても1枚を出し直します。")
-      : L("送信時に1枚を確保し、返却時に使います。着手前はキャンセルでき、その場合は1枚戻ります。着手後はキャンセルできません。期限までに返らない場合やコーチ都合の返却でも1枚戻りますが、有効期限を過ぎた分は失効します。");
-    rows.push({ label: L("キャンセル・チケットの戻り"), value: cancelValue });
-    return rows;
-  }
   if (usAmounts) {
     // US配線 A11：確認行は us-copy.ts の usConfirmRows（P/C/T/A・返金条件・
     // 回答期限・年齢要件・医療免責・自動更新）をそのまま使う。数値は A07 の

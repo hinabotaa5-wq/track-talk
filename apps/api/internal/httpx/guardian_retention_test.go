@@ -81,7 +81,7 @@ func TestGuardianRecordsKeptAfterWithdrawalUntilAge23(t *testing.T) {
 	}); rec.Code != 200 {
 		t.Fatalf("consent %d %s", rec.Code, rec.Body.String())
 	}
-	review := chosenReview(t, h, tm, coach.String(), "paypay", false)
+	review := chosenReview(t, h, tm, coach.String(), "paypay")
 	payChosenReview(t, h, review, "paypay")
 	execSQLArgs(t, `UPDATE minor_purchase_declarations SET text_version = 'minor-purchase-declaration-2026-11-05' WHERE ref_id = $1`, review)
 	execSQLArgs(t, `UPDATE review_payments SET minor = true WHERE request_id = $1`, review)
@@ -157,7 +157,7 @@ func TestGuardianRecordsKeptAfterWithdrawalUntilAge23(t *testing.T) {
 		t.Fatalf("consent %d %s", rec.Code, rec.Body.String())
 	}
 	// 退会していない人の宣言（支払いはまだ）。
-	chosenReview(t, h, tActive, coach.String(), "paypay", false)
+	chosenReview(t, h, tActive, coach.String(), "paypay")
 
 	// 退会の時に、生まれた年月を書き写す（プロフィールは消えるため）。
 	var consentBirth, declBirth *time.Time

@@ -54,40 +54,9 @@ func TestReviewSingleArrivalCard(t *testing.T) {
 	coach, coachToken := onDutyCoachTo(t, h, admin, endpoint)
 	_, requester := demoRequester(t, h, admin)
 
-	id := chosenReview(t, h, requester, coach.String(), "card", false)
+	id := chosenReview(t, h, requester, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 
-	if got := coachRequests(t, h, coachToken).Reviewing; len(got) != 1 || got[0].ID != id {
-		t.Fatalf("not assigned: %+v", got)
-	}
-	workOrder, offer := arrivalBellCounts(t, h, coachToken, coach, id)
-	if workOrder != 1 {
-		t.Fatalf("work-order bells = %d, want 1", workOrder)
-	}
-	if offer != 0 {
-		t.Fatalf("review_offer bells = %d, want 0", offer)
-	}
-	if n := arrivalPushCount(t, coach, id); n != 1 {
-		t.Fatalf("arrival push rows = %d, want 1", n)
-	}
-	assertWorkOrderDelivered(t, h, coachToken, "review_request_id", id, "/coach/requests/"+id+"#work-order", "スタンダードの依頼が届きました")
-}
-
-// TestReviewSingleArrivalTicket は本体 #745 の項目4：チケット利用の申込でも項目1と同じく
-// ベルは取引条件側の1件だけで、kind review_offer のベルは0件。
-func TestReviewSingleArrivalTicket(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	configurePush, endpoint := setupArrivalPush(t)
-	// チケット申込はコーチ無指定のため、ランダム割当は既定のまま（受付中は1名だけ）。
-	h, _ := setupStripeConfig(t, func(cfg *config.Config) {
-		configurePush(cfg)
-	})
-	admin := adminToken(t, h)
-	coach, coachToken := onDutyCoachTo(t, h, admin, endpoint)
-	_, owner := demoRequester(t, h, admin)
-	buySixTickets(t, h, owner)
-
-	id := ticketReview(t, h, owner)
 	if got := coachRequests(t, h, coachToken).Reviewing; len(got) != 1 || got[0].ID != id {
 		t.Fatalf("not assigned: %+v", got)
 	}
@@ -117,7 +86,7 @@ func TestReviewSingleArrivalRequeue(t *testing.T) {
 	coach, coachToken := onDutyCoachTo(t, h, admin, endpoint)
 	_, requester := demoRequester(t, h, admin)
 
-	id := chosenReview(t, h, requester, coach.String(), "card", false)
+	id := chosenReview(t, h, requester, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 
 	// 割り当て済みを待機に戻し、tick の再割当に回す（指名は残す）。
@@ -157,43 +126,9 @@ func TestReviewSingleArrivalNotificationsOff(t *testing.T) {
 	}
 	_, requester := demoRequester(t, h, admin)
 
-	id := chosenReview(t, h, requester, coach.String(), "card", false)
+	id := chosenReview(t, h, requester, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 
-	workOrder, offer := arrivalBellCounts(t, h, coachToken, coach, id)
-	if workOrder != 1 {
-		t.Fatalf("work-order bells when off = %d, want 1", workOrder)
-	}
-	if offer != 0 {
-		t.Fatalf("review_offer bells when off = %d, want 0", offer)
-	}
-	if n := arrivalPushCount(t, coach, id); n != 0 {
-		t.Fatalf("arrival push rows when off = %d, want 0", n)
-	}
-	assertWorkOrderDelivered(t, h, coachToken, "review_request_id", id, "/coach/requests/"+id+"#work-order", "スタンダードの依頼が届きました")
-}
-
-// TestReviewSingleArrivalTicketNotificationsOff はフォローアップの項目2：通知オフ＋
-// チケット利用の割当でも、ベルは取引条件側の1件だけでプッシュは積まない。
-func TestReviewSingleArrivalTicketNotificationsOff(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	configurePush, endpoint := setupArrivalPush(t)
-	// チケット申込はコーチ無指定のため、ランダム割当は既定のまま（受付中は1名だけ）。
-	h, _ := setupStripeConfig(t, func(cfg *config.Config) {
-		configurePush(cfg)
-	})
-	admin := adminToken(t, h)
-	coach, coachToken := onDutyCoachTo(t, h, admin, endpoint)
-	if rec := doJSON(t, h, http.MethodPut, "/v1/me/notification-settings/review", coachToken, map[string]bool{"in_app": false, "push": false}); rec.Code != 200 {
-		t.Fatalf("setting %d %s", rec.Code, rec.Body.String())
-	}
-	_, owner := demoRequester(t, h, admin)
-	buySixTickets(t, h, owner)
-
-	id := ticketReview(t, h, owner)
-	if got := coachRequests(t, h, coachToken).Reviewing; len(got) != 1 || got[0].ID != id {
-		t.Fatalf("not assigned: %+v", got)
-	}
 	workOrder, offer := arrivalBellCounts(t, h, coachToken, coach, id)
 	if workOrder != 1 {
 		t.Fatalf("work-order bells when off = %d, want 1", workOrder)
@@ -223,7 +158,7 @@ func TestReviewSingleArrivalRequeueNotificationsOff(t *testing.T) {
 	}
 	_, requester := demoRequester(t, h, admin)
 
-	id := chosenReview(t, h, requester, coach.String(), "card", false)
+	id := chosenReview(t, h, requester, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 
 	// 割り当て済みを待機に戻し、tick の再割当に回す（指名は残す）。

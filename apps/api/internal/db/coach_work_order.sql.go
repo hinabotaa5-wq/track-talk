@@ -120,23 +120,6 @@ func (q *Queries) GetConsultationWorkOrder(ctx context.Context, arg GetConsultat
 	return i, err
 }
 
-const getReviewTicketTerms = `-- name: GetReviewTicketTerms :one
-SELECT nominal_yen, share_percent FROM coaching_ticket_reservations WHERE request_id = $1
-`
-
-type GetReviewTicketTermsRow struct {
-	NominalYen   int32 `json:"nominal_yen"`
-	SharePercent int16 `json:"share_percent"`
-}
-
-// チケットで払った添削の、割引前の価格と報酬率(依頼のときに確定したもの)。
-func (q *Queries) GetReviewTicketTerms(ctx context.Context, requestID *uuid.UUID) (GetReviewTicketTermsRow, error) {
-	row := q.db.QueryRow(ctx, getReviewTicketTerms, requestID)
-	var i GetReviewTicketTermsRow
-	err := row.Scan(&i.NominalYen, &i.SharePercent)
-	return i, err
-}
-
 const getReviewWorkOrder = `-- name: GetReviewWorkOrder :one
 SELECT id, kind, review_request_id, consultation_id, coach_id, terms_version, terms, created_at FROM coach_work_orders WHERE review_request_id = $1 AND coach_id = $2
 `

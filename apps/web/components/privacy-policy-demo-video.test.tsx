@@ -22,7 +22,7 @@ it("コーチページで共用する見本と注文の保持・削除条件を�
 
 it("最終更新日と同意版が保持の改定日にそろっている", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-16b");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-16c");
   expect(html).toContain("最終更新日: 2026年12月16日");
   expect(html).not.toContain("2026年12月7日");
 });

@@ -44,14 +44,14 @@ const render = async () => {
   await act(async () => { await Promise.resolve(); });
 };
 const tiles = () => [...container.querySelectorAll("a")];
-const counts = (c: Partial<Record<"one" | "premium" | "personal" | "support" | "ticket", number>>) => ({
+const counts = (c: Partial<Record<"one" | "premium" | "personal" | "support" | "coupon", number>>) => ({
   player_count: 9,
   coach_count: 4,
   player_one_time_count: c.one ?? 0,
   player_premium_count: c.premium ?? 0,
   player_personal_count: c.personal ?? 0,
   player_support_count: c.support ?? 0,
-  player_ticket_count: c.ticket ?? 0,
+  player_coupon_count: c.coupon ?? 0,
 });
 const badges = () => tiles().map((a) => a.querySelector("span[aria-hidden]")?.textContent ?? null);
 const labels = () => tiles().map((a) => a.querySelector(".coach-tile-label")?.textContent);
@@ -67,7 +67,7 @@ it("ログイン済みでは見出し『選手』と4つのタイル（スタン
   expect(tiles().map((a) => a.querySelector("svg")?.getAttribute("class")?.split(" ").find((c) => c.startsWith("lucide-")))).toEqual([
     "lucide-star", "lucide-crown", "lucide-ticket-percent", "lucide-bell-ring",
   ]);
-  // チケットは廃止済み（本体 #1267）。チケットのタイルは出さない。
+  // チケットのタイルは出さない（本体 #1267・#1909）。
   expect(container.textContent).not.toContain("チケット");
   // 継続プランは休眠。継続プラン・無料相談のタイルは出さない。
   expect(container.querySelector('a[href="/me/coaching/personal"]')).toBeNull();
@@ -113,7 +113,7 @@ it("タイルのラベルはコーチ側と同じ coach-tile-label を持ち、�
 
 // #1003：#940 の「タイルにバッジ・ドットは出ない」を置き換え。件数の無いときは出ないことを、モックした件数で確かめる。
 it("件数があるタイルにだけ、その数字の赤バッジが出る（通知タイルには出ない。継続プラン・無料相談の件数はタイルが無いので出ない）", async () => {
-  apiFetch.mockResolvedValue(counts({ one: 2, premium: 5, personal: 1, support: 0, ticket: 3 }));
+  apiFetch.mockResolvedValue(counts({ one: 2, premium: 5, personal: 1, support: 0, coupon: 3 }));
   await render();
   expect(apiFetch).toHaveBeenCalledWith("/v1/me/coaching/action-counts", { token: "tok" });
   expect(badges()).toEqual(["2", "5", "3", null]);
@@ -161,14 +161,14 @@ it("タイルは件数の取得を待たずに出し、届いたらバッジが�
   expect(tiles()).toHaveLength(4);
   expect(container.querySelector(".page-loading-screen")).toBeNull();
   expect(badges()).toEqual([null, null, null, null]);
-  await act(async () => { resolve(counts({ ticket: 4 })); await Promise.resolve(); });
+  await act(async () => { resolve(counts({ coupon: 4 })); await Promise.resolve(); });
   expect(badges()).toEqual([null, null, "4", null]);
 });
 
 it("画面の再表示（visibilitychange／focus）で取り直す", async () => {
   await render();
   expect(apiFetch).toHaveBeenCalledTimes(1);
-  apiFetch.mockResolvedValue(counts({ ticket: 1 }));
+  apiFetch.mockResolvedValue(counts({ coupon: 1 }));
   await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await Promise.resolve(); });
   expect(apiFetch).toHaveBeenCalledTimes(2);
   expect(badges()).toEqual([null, null, "1", null]);
@@ -185,14 +185,14 @@ it("token が無いときは取得せず、バッジも出さない", async () =
 });
 
 it("件数があるタイルの aria-label は「{ラベル}（{件数}件）」、0件タイルはラベルのみ（本体 #1267 テスト2）", async () => {
-  apiFetch.mockResolvedValue(counts({ one: 2, premium: 3, ticket: 1 }));
+  apiFetch.mockResolvedValue(counts({ one: 2, premium: 3, coupon: 1 }));
   await render();
   expect(tiles().map((a) => a.getAttribute("aria-label"))).toEqual(["スタンダード（2件）", "プレミアム（3件）", "クーポン（1件）", null]);
   expect(badges()).toEqual(["2", "3", "1", null]);
 });
 
 it("応答に player_premium_count が無いときは、プレミアムタイルにだけバッジを出さず、他は従来どおり出す（本体 #1267 テスト3）", async () => {
-  const old: Record<string, number> = { ...counts({ one: 2, ticket: 1 }) };
+  const old: Record<string, number> = { ...counts({ one: 2, coupon: 1 }) };
   delete old.player_premium_count;
   apiFetch.mockResolvedValue(old);
   await render();
@@ -204,7 +204,7 @@ it("応答に player_premium_count が無いときは、プレミアムタイル
 it("英語では aria-label が \"{label} ({count})\" になる", async () => {
   installEnglish(en);
   setActiveLocale("en");
-  apiFetch.mockResolvedValue(counts({ one: 2, premium: 4, ticket: 3 }));
+  apiFetch.mockResolvedValue(counts({ one: 2, premium: 4, coupon: 3 }));
   await render();
   expect(tiles().map((a) => a.getAttribute("aria-label"))).toEqual(["Standard (2)", "Premium (4)", "Coupon (3)", null]);
 });
@@ -255,7 +255,7 @@ const firePageshow = async (persisted: boolean) => {
 it("T3：利用者 A のタイル件数のあと B に切り替えると、B の取得が終わるまで全タイルのバッジを出さず、終わったら B の件数だけを出す", async () => {
   auth.session = { user: { id: "user-a" } };
   auth.token = "tok-a";
-  apiFetch.mockResolvedValueOnce(counts({ one: 1, premium: 6, personal: 2, support: 3, ticket: 4 }));
+  apiFetch.mockResolvedValueOnce(counts({ one: 1, premium: 6, personal: 2, support: 3, coupon: 4 }));
   await render();
   expect(badges()).toEqual(["1", "6", "4", null]);
 
@@ -266,7 +266,7 @@ it("T3：利用者 A のタイル件数のあと B に切り替えると、B の
   expect(tiles().map((a) => a.getAttribute("aria-label"))).toEqual([null, null, null, null]);
   expect(apiFetch).toHaveBeenLastCalledWith("/v1/me/coaching/action-counts", { token: "tok-b" });
 
-  await act(async () => { b.resolve(counts({ ticket: 5 })); });
+  await act(async () => { b.resolve(counts({ coupon: 5 })); });
   expect(badges()).toEqual([null, null, "5", null]);
 });
 
@@ -278,9 +278,9 @@ it("T3：切替前に出した A の取得が切替後に返っても、B の画
   const b = deferredCounts();
   apiFetch.mockReturnValueOnce(b.promise);
   await switchUser("tok-b", "user-b");
-  await act(async () => { a.resolve(counts({ one: 9, premium: 9, ticket: 9 })); });
+  await act(async () => { a.resolve(counts({ one: 9, premium: 9, coupon: 9 })); });
   expect(badges()).toEqual([null, null, null, null]);
-  await act(async () => { b.resolve(counts({ ticket: 1 })); });
+  await act(async () => { b.resolve(counts({ coupon: 1 })); });
   expect(badges()).toEqual([null, null, "1", null]);
 });
 
@@ -292,7 +292,7 @@ it("T4：pageshow（persisted）で現在の利用者の件数を取り直し、
   apiFetch.mockClear();
   await firePageshow(false);
   expect(apiFetch).not.toHaveBeenCalled();
-  apiFetch.mockResolvedValueOnce(counts({ ticket: 2 }));
+  apiFetch.mockResolvedValueOnce(counts({ coupon: 2 }));
   await firePageshow(true);
   expect(apiFetch).toHaveBeenCalledTimes(1);
   expect(apiFetch).toHaveBeenCalledWith("/v1/me/coaching/action-counts", { token: "tok" });
@@ -301,13 +301,13 @@ it("T4：pageshow（persisted）で現在の利用者の件数を取り直し、
 
 it("T12：同じ利用者のまま token 文字列だけが変わったら、バッジを消さずに取り直し、完了後に新しい値へ更新する", async () => {
   auth.session = { user: { id: "user-a" } };
-  apiFetch.mockResolvedValueOnce(counts({ one: 1, ticket: 2 }));
+  apiFetch.mockResolvedValueOnce(counts({ one: 1, coupon: 2 }));
   await render();
   const next = deferredCounts();
   apiFetch.mockReturnValueOnce(next.promise);
   await switchUser("tok-2", "user-a");
   expect(badges()).toEqual(["1", null, "2", null]);
   expect(apiFetch).toHaveBeenLastCalledWith("/v1/me/coaching/action-counts", { token: "tok-2" });
-  await act(async () => { next.resolve(counts({ ticket: 3 })); });
+  await act(async () => { next.resolve(counts({ coupon: 3 })); });
   expect(badges()).toEqual([null, null, "3", null]);
 });

@@ -12,7 +12,7 @@ import (
 
 // 購入資格判定の全購入入口への配線（US配線 A02）の受け入れテスト。
 // 入口の列挙結果は PR 本文に書く。ここでは代表入口（単発・プレミアム・契約作成・
-// 相談承諾・追加質問送信/checkout・チケット販売終了）と、スイッチON時の
+// 相談承諾・追加質問送信/checkout）と、スイッチON時の
 // 資格者通過・資格不足拒否・カード発行国の居住国切替・進行中注文の履行を確認する。
 
 func setTestResidence(t *testing.T, id uuid.UUID, country, state string) {
@@ -68,9 +68,9 @@ func TestPurchaseEligibilityEntrancesSwitchOff(t *testing.T) {
 	rec = doJSON(t, h, http.MethodPost, "/v1/support-consults/"+uuid.NewString()+"/accept", tu, map[string]any{})
 	expectPurchaseReject(t, rec.Code, rec.Body.String(), "us_purchase_disabled")
 
-	// チケットは販売終了が先に効き、資格によらず買えない。
+	// チケット購入ルート自体が廃止されている（本体 #1909）。
 	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/tickets/checkout", tu, map[string]any{})
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ticket_sales_closed") {
+	if rec.Code != http.StatusNotFound {
 		t.Fatalf("ticket checkout: %d %s", rec.Code, rec.Body.String())
 	}
 

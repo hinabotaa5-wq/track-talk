@@ -420,17 +420,6 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		}
 		responseItems = append(responseItems, db.ReviewResponseItem{RequestID: rr.ID, Position: item.Position, Title: title, Body: item.Body})
 	}
-	reservation, ticketErr := q.GetTicketReservationForReview(r.Context(), &rr.ID)
-	if ticketErr != nil && !errors.Is(ticketErr, pgx.ErrNoRows) {
-		MapDBError(w, ticketErr)
-		return
-	}
-	if ticketErr == nil {
-		if err := settleReviewTickets(r.Context(), q, reservation, true); err != nil {
-			MapDBError(w, err)
-			return
-		}
-	}
 	// 確保していたクーポンを使用済にする（本体 #1031）。支払いが0円の依頼の報酬もここで記録する。
 	if err := consumeReviewCoupon(r.Context(), q, rr.ID); err != nil {
 		MapDBError(w, err)

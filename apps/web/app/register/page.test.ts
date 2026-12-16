@@ -169,9 +169,9 @@ describe("RegisterPage", () => {
         overseas_consent_version: "overseas-2026-12-14",
         locale: "en",
         document_consent_versions: {
-          terms: "terms-2026-12-16",
-          guidelines: "guidelines-2026-12-16",
-          privacy: "privacy-2026-12-16b",
+          terms: "terms-2026-12-16b",
+          guidelines: "guidelines-2026-12-16b",
+          privacy: "privacy-2026-12-16c",
         },
       });
       expect(router.push).toHaveBeenCalledWith("/register/sent");
