@@ -21,6 +21,11 @@ export function ContactView() {
       <p className="text-sm leading-7 text-slate-300">{L("覚えのないログインや投稿、メールアドレスやパスワードの変更に気づいたときは、件名を「アカウント乗っ取りの申告」として、上のメールアドレスへお知らせください。できるだけ、ご登録のメールアドレスから送ってください。気づいた日時と、最後に普段どおり使えた日時を書いていただけると調査が早くなります。")}</p>
       <p className="text-sm leading-7 text-slate-300">{L("運営からパスワードや認証コードをお尋ねすることはありません。メールにも書かないでください。ご本人確認は、ご登録のメールアドレスでのやり取りで行います。")}</p>
     </section>
+    <section className="space-y-2">
+      <h2 className="text-base font-semibold">{L("脆弱性の報告")}</h2>
+      <p className="text-sm leading-7 text-slate-300">{L("TrackTalkのセキュリティ上の問題を見つけたときは、件名を「脆弱性報告」として、上のメールアドレスへお知らせください。日本語・英語のどちらでも受け付けます。見つけた日時、対象の画面や機能、再現の手順を書いていただけると確認が早くなります。")}</p>
+      <p className="text-sm leading-7 text-slate-300">{L("報告への報奨金はお支払いしていません。他の利用者の個人情報や、パスワード・認証コードなどの認証情報は送らないでください。確認のため、ご登録のメールアドレスから送っていただけると助かります。")}</p>
+    </section>
     <nav className="flex flex-wrap gap-4 text-sm text-blue-300 underline"><Link href={termsHref()}>{L("利用規約")}</Link><Link href={privacyHref()}>{L("プライバシーポリシー")}</Link>{currentLocale() === "ja" ? <Link href="/legal/commerce">{L("特定商取引法に基づく表記")}</Link> : null}</nav>
   </div>;
 }

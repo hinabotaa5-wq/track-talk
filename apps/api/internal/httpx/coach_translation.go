@@ -222,9 +222,16 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	if !allowed {
 		return false, false, nil
 	}
+	if s.translationCutoffActive(ctx) {
+		return false, false, errTranslationCutoff
+	}
 	callCtx, cancel := context.WithTimeout(ctx, coachTranslationTimeout)
 	defer cancel()
-	raw, err := s.ai.GenerateJSON(callCtx, coachTranslationPrompt(c), coachTranslationSchema)
+	prompt := coachTranslationPrompt(c)
+	raw, err := s.ai.GenerateJSON(callCtx, prompt, coachTranslationSchema)
+	if err == nil {
+		s.recordTranslationCost(ctx, prompt, raw)
+	}
 	if err != nil {
 		return false, false, err
 	}

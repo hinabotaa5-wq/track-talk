@@ -104,9 +104,16 @@ func (s *Server) ensurePostTranslation(ctx context.Context, id uuid.UUID, kind, 
 	if err != nil || !allowed {
 		return false, false, err
 	}
+	if s.translationCutoffActive(ctx) {
+		return false, false, errTranslationCutoff
+	}
 	callCtx, cancel := context.WithTimeout(ctx, postTranslationTimeout)
 	defer cancel()
-	raw, err := s.ai.GenerateJSON(callCtx, postTranslationPrompt(title, body), postTranslationSchema)
+	prompt := postTranslationPrompt(title, body)
+	raw, err := s.ai.GenerateJSON(callCtx, prompt, postTranslationSchema)
+	if err == nil {
+		s.recordTranslationCost(ctx, prompt, raw)
+	}
 	if err != nil {
 		return false, false, err
 	}

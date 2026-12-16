@@ -344,15 +344,22 @@ var errTranslationBudget = errors.New("coaching translation: 呼び出し回数�
 
 // callCoachingTranslation は1回呼ぶ。予算の予約は生成権の確保後に呼び出し側が行う（本体 #1567）。
 func (s *Server) callCoachingTranslation(ctx context.Context, prompt string, schema map[string]any) (string, error) {
+	if s.translationCutoffActive(ctx) {
+		return "", errTranslationCutoff
+	}
 	callCtx, cancel := context.WithTimeout(ctx, coachingTranslationTimeout)
 	defer cancel()
 	ai := s.ai
 	if ai.MaxTokens < coachingTranslationMaxTokens {
 		ai.MaxTokens = coachingTranslationMaxTokens
 	}
-	return ai.GenerateJSONWithOptions(callCtx, prompt, schema, claude.GenerateOptions{
+	raw, err := ai.GenerateJSONWithOptions(callCtx, prompt, schema, claude.GenerateOptions{
 		Model: s.coachingTranslationModel, Effort: s.coachingTranslationEffort,
 	})
+	if err == nil {
+		s.recordTranslationCost(ctx, prompt, raw)
+	}
+	return raw, err
 }
 
 var (

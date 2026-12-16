@@ -323,9 +323,17 @@ func (s *Server) generateSenseSummary(w http.ResponseWriter, r *http.Request, no
 		Error(w, http.StatusServiceUnavailable, "summary_busy", "AI が混み合っていて、いまはまとめを作れません。時間をおいてもう一度お試しください")
 		return senseSummaryContent{}, false
 	}
+	if s.translationCutoffActive(r.Context()) {
+		Error(w, http.StatusServiceUnavailable, "summary_busy", "AI が混み合っていて、いまはまとめを作れません。時間をおいてもう一度お試しください")
+		return senseSummaryContent{}, false
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), senseSummaryTimeout)
 	defer cancel()
-	raw, err := s.ai.GenerateJSON(ctx, senseSummaryPrompt(notes), senseSummarySchema)
+	prompt := senseSummaryPrompt(notes)
+	raw, err := s.ai.GenerateJSON(ctx, prompt, senseSummarySchema)
+	if err == nil {
+		s.recordTranslationCost(r.Context(), prompt, raw)
+	}
 	var content senseSummaryContent
 	if err == nil {
 		content, err = parseSenseSummary(raw)

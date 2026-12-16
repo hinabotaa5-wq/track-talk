@@ -87,6 +87,13 @@ func (s *Server) requireUSLaunchGate(ctx context.Context, q *db.Queries) error {
 	if !inputs.CanSell() {
 		return errLaunchGateClosed
 	}
+	// 自動遮断中は新規米国販売を止める（本体 #1903）。
+	if err := s.requireUSAutoCutoffOpen(ctx, q); err != nil {
+		if errors.Is(err, errUSAutoCutoff) {
+			return errLaunchGateClosed
+		}
+		return err
+	}
 	return nil
 }
 
