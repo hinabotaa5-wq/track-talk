@@ -102,7 +102,10 @@ func fakeEnglishTranslation(source string) string {
 }
 
 func fakeJapaneseTranslation(source string) string {
-	numbers := regexp.MustCompile(`\d+(?:\.\d+)?`).FindAllString(source, -1)
+	// 日本語の時刻表現（11秒20）は数値照合と同じ形（11.20）に寄せて保持する（本体 #1912 の逆向きでも通すため）。
+	normalized := regexp.MustCompile(`(\d+)分(\d+)秒(\d+)`).ReplaceAllString(source, "$1:$2.$3")
+	normalized = regexp.MustCompile(`(\d+)秒(\d+)`).ReplaceAllString(normalized, "$1.$2")
+	numbers := regexp.MustCompile(`\d+(?:\.\d+)?`).FindAllString(normalized, -1)
 	if len(numbers) == 0 {
 		return "日本語訳"
 	}
@@ -614,7 +617,8 @@ func TestCoachingTranslationPremiumVideoIDKeys(t *testing.T) {
 	}
 }
 
-// A1・A10: 国内コーチ（locale = 'ja'）のペアでは生成が走らず、訳の項目は全て null。
+// A1・A10: コーチ ja × 選手側 ja（同言語ペア）では生成が走らず、訳の項目は全て null（本体 #1912）。
+// コーチ ja でも選手側 en なら対象になる（双方向テスト側で確認）。
 func TestCoachingTranslationSkipsDomesticCoach(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	ai := &fakeTranslator{}
@@ -641,13 +645,13 @@ func TestCoachingTranslationSkipsDomesticCoach(t *testing.T) {
 		if v.QuestionEn != nil || v.SubjectDescriptionEn != nil || v.InfoJa != nil || v.Response == nil || v.Response.GoodPointJa != nil || v.Response.FixPointsJa != nil || v.Response.DrillJa != nil {
 			t.Fatalf("domestic view has translations %s", raw)
 		}
-		for _, key := range []string{`"question_en":null`, `"subject_description_en":null`, `"info_request_ja":null`, `"good_point_ja":null`, `"fix_points_ja":null`, `"drill_ja":null`} {
+		for _, key := range []string{`"question_en":null`, `"question_ja":null`, `"subject_description_en":null`, `"subject_description_ja":null`, `"info_request_ja":null`, `"info_request_en":null`, `"good_point_ja":null`, `"good_point_en":null`, `"fix_points_ja":null`, `"fix_points_en":null`, `"drill_ja":null`, `"drill_en":null`} {
 			if !strings.Contains(raw, key) {
 				t.Fatalf("missing %s in %s", key, raw)
 			}
 		}
 	}
-	// backfill も国内コーチのペアは対象にしない。
+	// backfill も ja/ja ペアは対象にせず、件数にも数えない。
 	rep := runBackfill(t, h, adminToken(t, h))
 	if rep.Translated != 0 || rep.Skipped != 0 || rep.Failed != 0 || rep.None != 0 || ai.calls() != 0 {
 		t.Fatalf("backfill domestic %+v calls=%d", rep, ai.calls())
