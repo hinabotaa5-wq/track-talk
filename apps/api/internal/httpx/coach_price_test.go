@@ -243,7 +243,7 @@ func TestCoachPriceSwitchWaitsForActiveRequests(t *testing.T) {
 	_, a3 := demoRequester(t, h, admin)
 
 	// 承認前から対応中の依頼。
-	before := chosenReview(t, h, a1, coach.String(), "card", false)
+	before := chosenReview(t, h, a1, coach.String(), "card")
 	payChosenReview(t, h, before, "card")
 	if base := requestBasePrice(t, before); base != 1000 {
 		t.Fatalf("before base %d", base)
@@ -269,7 +269,7 @@ func TestCoachPriceSwitchWaitsForActiveRequests(t *testing.T) {
 		t.Fatalf("estimate during wait %d %s", rec.Code, rec.Body.String())
 	}
 	// 切り替え待ちの間の新規申込みは旧価格で作られる。
-	during := chosenReview(t, h, a2, coach.String(), "card", false)
+	during := chosenReview(t, h, a2, coach.String(), "card")
 	if base := requestBasePrice(t, during); base != 1000 {
 		t.Fatalf("during base %d", base)
 	}
@@ -295,7 +295,7 @@ func TestCoachPriceSwitchWaitsForActiveRequests(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"price_yen":2500`) {
 		t.Fatalf("estimate after switch %d %s", rec.Code, rec.Body.String())
 	}
-	after := chosenReview(t, h, a3, coach.String(), "card", false)
+	after := chosenReview(t, h, a3, coach.String(), "card")
 	if base := requestBasePrice(t, after); base != 2500 {
 		t.Fatalf("after base %d", base)
 	}
@@ -457,7 +457,7 @@ func TestCoachApplicationDesiredPrice(t *testing.T) {
 		t.Fatalf("applications without desired price %d", none)
 	}
 	_, athlete := demoRequester(t, h, admin)
-	id := chosenReview(t, h, athlete, plainCoach.String(), "card", false)
+	id := chosenReview(t, h, athlete, plainCoach.String(), "card")
 	if base := requestBasePrice(t, id); base != 1000 {
 		t.Fatalf("unpriced coach base %d", base)
 	}

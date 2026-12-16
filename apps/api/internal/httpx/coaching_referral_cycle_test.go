@@ -45,12 +45,57 @@ func referralCheck(t *testing.T, h http.Handler, tok, code string) bool {
 	return out.Valid
 }
 
-// buySixWithReferral は、紹介IDを入れて6回パックを買い、支払いまで済ませて購入IDを返す。
-func buySixWithReferral(t *testing.T, h http.Handler, tok, code string) string {
+// capturedCardReviewWithReferral は、紹介IDを入れてカードで申し込み、返却で
+// capture まで済ませて依頼IDを返す（紹介の対象購入は capture 済みカード申込み）。
+func capturedCardReviewWithReferral(t *testing.T, h http.Handler, tok, code string) string {
 	t.Helper()
-	purchaseID := seedTicketPurchase(t, tok, "six", uuid.NewString(), "/coaching/new", code)
-	payTicketPurchase(t, h, purchaseID, 5000)
-	return purchaseID
+	fakeCoachingCloudinary(t)
+	admin := adminToken(t, h)
+	coachID, coach := onDutyCoach(t, h, admin)
+	body := reviewBodyFor(t, h, tok)
+	body["method"] = "card"
+	body["requested_coach_id"] = coachID
+	if code != "" {
+		body["referral_code"] = code
+	}
+	rec := createReviewWith(t, h, tok, "card", body)
+	var created reviewRequestView
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &created) != nil || created.ID == "" {
+		t.Fatalf("referral review %d %s", rec.Code, rec.Body.String())
+	}
+	authorizeReview(t, h, created.ID, "pi_card_"+uuid.NewString())
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+created.ID+"/start", coach, nil); rec.Code != 200 {
+		t.Fatalf("referral review start %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", coach, responseBody()); rec.Code != 200 {
+		t.Fatalf("referral review return %d %s", rec.Code, rec.Body.String())
+	}
+	return created.ID
+}
+
+// useRewardCoupon は、紹介特典クーポンを1枚使ってカード申込みを返却まで済ませる。
+func useRewardCoupon(t *testing.T, h http.Handler, admin, tok string) string {
+	t.Helper()
+	fakeCoachingCloudinary(t)
+	coachID, coach := onDutyCoach(t, h, admin)
+	execSQLArgs(t, `UPDATE coach_prices SET price_yen=8000 WHERE coach_id=$1 AND plan='standard'`, coachID)
+	body := reviewBodyFor(t, h, tok)
+	body["method"] = "card"
+	body["requested_coach_id"] = coachID
+	body["use_coupon"] = true
+	rec := createReviewWith(t, h, tok, "card", body)
+	var created reviewRequestView
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &created) != nil || created.ID == "" {
+		t.Fatalf("coupon review %d %s", rec.Code, rec.Body.String())
+	}
+	authorizeReview(t, h, created.ID, "pi_card_"+uuid.NewString())
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+created.ID+"/start", coach, nil); rec.Code != 200 {
+		t.Fatalf("coupon review start %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", coach, responseBody()); rec.Code != 200 {
+		t.Fatalf("coupon review return %d %s", rec.Code, rec.Body.String())
+	}
+	return created.ID
 }
 
 func activeCodeCount(t *testing.T, owner uuid.UUID) int {
@@ -71,16 +116,16 @@ func TestCoachingReferralCyclesRepeat(t *testing.T) {
 	f1ID, f1 := demoRequester(t, h, admin)
 	f2ID, f2 := demoRequester(t, h, admin)
 
-	buySixWithReferral(t, h, owner, "")
+	capturedCardReviewWithReferral(t, h, owner, "")
 	first := myReferral(t, h, owner)
 	if first == nil || !first.Active || first.FriendCount != 0 {
 		t.Fatalf("first cycle %+v", first)
 	}
-	buySixWithReferral(t, h, f1, first.Code)
+	capturedCardReviewWithReferral(t, h, f1, first.Code)
 	if r := myReferral(t, h, owner); r.Code != first.Code || r.FriendCount != 1 {
 		t.Fatalf("progress is not carried within the cycle: %+v", r)
 	}
-	buySixWithReferral(t, h, f2, first.Code)
+	capturedCardReviewWithReferral(t, h, f2, first.Code)
 	done := myReferral(t, h, owner)
 	if done.Code != first.Code || done.Active || done.GrantedAt == nil || done.FriendCount != 2 {
 		t.Fatalf("completed cycle %+v", done)
@@ -98,19 +143,19 @@ func TestCoachingReferralCyclesRepeat(t *testing.T) {
 	if referralCheck(t, h, f3, first.Code) {
 		t.Fatal("closed code is still usable")
 	}
-	buySixWithReferral(t, h, f3, first.Code)
+	capturedCardReviewWithReferral(t, h, f3, first.Code)
 	if activeCodeCount(t, f3ID) != 1 {
 		t.Fatal("uncounted purchase did not issue a code")
 	}
 
 	// 達成済みの本人が新たに対象購入をすると、新しいIDで進捗0から始まる。
-	buySixWithReferral(t, h, owner, "")
+	capturedCardReviewWithReferral(t, h, owner, "")
 	second := myReferral(t, h, owner)
 	if second.Code == first.Code || !second.Active || second.FriendCount != 0 || second.GrantedAt != nil {
 		t.Fatalf("second cycle %+v (first %s)", second, first.Code)
 	}
 	// 未達成のうちは、本人がさらに買ってもIDと進捗を引き継ぐ。
-	buySixWithReferral(t, h, owner, "")
+	capturedCardReviewWithReferral(t, h, owner, "")
 	if r := myReferral(t, h, owner); r.Code != second.Code {
 		t.Fatalf("active code was reissued: %+v", r)
 	}
@@ -119,7 +164,7 @@ func TestCoachingReferralCyclesRepeat(t *testing.T) {
 	if referralCheck(t, h, f1, second.Code) {
 		t.Fatal("previously counted buyer can use the new code")
 	}
-	buySixWithReferral(t, h, f1, second.Code)
+	capturedCardReviewWithReferral(t, h, f1, second.Code)
 	if r := myReferral(t, h, owner); r.FriendCount != 0 {
 		t.Fatalf("previously counted buyer was counted again: %+v", r)
 	}
@@ -130,8 +175,8 @@ func TestCoachingReferralCyclesRepeat(t *testing.T) {
 
 	_, f4 := demoRequester(t, h, admin)
 	_, f5 := demoRequester(t, h, admin)
-	buySixWithReferral(t, h, f4, second.Code)
-	buySixWithReferral(t, h, f5, second.Code)
+	capturedCardReviewWithReferral(t, h, f4, second.Code)
+	capturedCardReviewWithReferral(t, h, f5, second.Code)
 	var rewards, distinct, total int
 	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_rewards WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{ownerID}, &rewards)
 	if rewards != 2 {
@@ -148,21 +193,22 @@ func TestCoachingReferralCyclesRepeat(t *testing.T) {
 
 // 受け入れ 3：返金で取り消されたカウントの購入者は、再びカウントされ得る。
 func TestCoachingReferralRefundedBuyerCountsAgain(t *testing.T) {
+	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
 	_, owner := demoRequester(t, h, admin)
 	_, friend := demoRequester(t, h, admin)
-	buySixWithReferral(t, h, owner, "")
+	capturedCardReviewWithReferral(t, h, owner, "")
 	code := myReferral(t, h, owner).Code
-	pack := buySixWithReferral(t, h, friend, code)
-	execSQLArgs(t, "UPDATE coaching_ticket_purchases SET refunded_yen=amount_yen, status='refunded' WHERE id=$1", pack)
+	counted := capturedCardReviewWithReferral(t, h, friend, code)
+	execSQLArgs(t, "UPDATE review_payments SET refunded_yen=amount_yen, status='refunded' WHERE request_id=$1", counted)
 	if r := myReferral(t, h, owner); r.FriendCount != 0 {
 		t.Fatalf("refunded count still valid: %+v", r)
 	}
 	if !referralCheck(t, h, friend, code) {
 		t.Fatal("refunded buyer cannot use the code again")
 	}
-	buySixWithReferral(t, h, friend, code)
+	capturedCardReviewWithReferral(t, h, friend, code)
 	if r := myReferral(t, h, owner); r.FriendCount != 1 {
 		t.Fatalf("refunded buyer was not counted again: %+v", r)
 	}
@@ -171,20 +217,23 @@ func TestCoachingReferralRefundedBuyerCountsAgain(t *testing.T) {
 // 受け入れ 7：チャージバック（charge.dispute.created）でも、返金と同じくカウントと
 // 未使用の特典を取り消す。特典が取り消された周は開き直り、別の友達で再び達成できる。
 func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
+	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
 	ownerID, owner := demoRequester(t, h, admin)
 	_, f1 := demoRequester(t, h, admin)
 	_, f2 := demoRequester(t, h, admin)
-	buySixWithReferral(t, h, owner, "")
+	capturedCardReviewWithReferral(t, h, owner, "")
 	code := myReferral(t, h, owner).Code
-	buySixWithReferral(t, h, f1, code)
-	disputed := buySixWithReferral(t, h, f2, code)
+	capturedCardReviewWithReferral(t, h, f1, code)
+	disputed := capturedCardReviewWithReferral(t, h, f2, code)
+	var disputedIntent string
+	queryRowArgs(t, `SELECT payment_intent_id FROM review_payments WHERE request_id=$1`, []any{disputed}, &disputedIntent)
 	var coupon uuid.UUID
 	queryRowArgs(t, `SELECT coupon_id FROM coaching_referral_rewards WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{ownerID}, &coupon)
 
 	if rec := stripeWebhook(t, h, testWebhookSecret, "charge.dispute.created", map[string]any{
-		"id": "dp_referral", "amount": 5000, "reason": "fraudulent", "payment_intent": "pi_ticket_" + disputed,
+		"id": "dp_referral", "amount": 1000, "reason": "fraudulent", "payment_intent": disputedIntent,
 	}); rec.Code != 200 {
 		t.Fatalf("dispute %d %s", rec.Code, rec.Body.String())
 	}
@@ -201,12 +250,12 @@ func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
 	}
 	// 同じ知らせが再送されても何も変わらない。
 	if rec := stripeWebhook(t, h, testWebhookSecret, "charge.dispute.created", map[string]any{
-		"id": "dp_referral", "payment_intent": "pi_ticket_" + disputed,
+		"id": "dp_referral", "payment_intent": disputedIntent,
 	}); rec.Code != 200 {
 		t.Fatalf("dispute retry %d", rec.Code)
 	}
 	_, f3 := demoRequester(t, h, admin)
-	buySixWithReferral(t, h, f3, code)
+	capturedCardReviewWithReferral(t, h, f3, code)
 	var active int
 	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_rewards WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{ownerID}, &active)
 	if active != 1 {
@@ -214,25 +263,25 @@ func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
 	}
 }
 
-// 受け入れ 4（後半）：特典チケットの使用は対象購入ではなく、IDの発行・周の起点にならない。
+// 受け入れ 4（後半）：特典クーポンの使用は対象購入ではなく、IDの発行・周の起点にならない。
 func TestCoachingReferralRewardUseIsNotOrigin(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
-	referrerID, referrer, lotID := grantRewardLot(t, h, admin)
+	referrerID, referrer, _ := grantRewardCoupons(t, h, admin)
 	if activeCodeCount(t, referrerID) != 0 {
 		t.Fatal("completed cycle is still active")
 	}
-	consumeOneTicketReview(t, h, admin, referrer)
-	var consumed int
-	queryRowArgs(t, `SELECT consumed FROM coaching_ticket_lots WHERE id=$1`, []any{lotID}, &consumed)
-	if consumed != 1 {
-		t.Fatalf("reward lot consumed=%d", consumed)
+	useRewardCoupon(t, h, admin, referrer)
+	var used int
+	queryRowArgs(t, `SELECT count(*) FROM coaching_coupons WHERE owner_id=$1 AND source='referral' AND status='used'`, []any{referrerID}, &used)
+	if used != 1 {
+		t.Fatalf("reward coupons used=%d", used)
 	}
 	var codes int
 	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_codes WHERE owner_id=$1`, []any{referrerID}, &codes)
 	if codes != 1 {
-		t.Fatalf("using the reward ticket issued a code: %d codes", codes)
+		t.Fatalf("using the reward coupon issued a code: %d codes", codes)
 	}
 }
 
@@ -397,7 +446,7 @@ func TestCoachingReferralCardOriginHeldUntilCapture(t *testing.T) {
 	var friends []string
 	for i := 0; i < 2; i++ {
 		_, f := demoRequester(t, h, admin)
-		buySixWithReferral(t, h, f, r.Code)
+		capturedCardReviewWithReferral(t, h, f, r.Code)
 		friends = append(friends, f)
 	}
 	var rewards int
@@ -429,6 +478,7 @@ func TestCoachingReferralCardOriginHeldUntilCapture(t *testing.T) {
 }
 
 func TestCoachingReferralEndedCycleDisplayWindow(t *testing.T) {
+	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
 
@@ -486,10 +536,10 @@ func TestCoachingReferralEndedCycleDisplayWindow(t *testing.T) {
 		}
 	})
 
-	t.Run("rewarded cycle retains its ticket lot", func(t *testing.T) {
-		_, owner, lotID := grantRewardLot(t, h, admin)
+	t.Run("rewarded cycle retains its coupons", func(t *testing.T) {
+		ownerID, owner, couponID := grantRewardCoupons(t, h, admin)
 		var code string
-		queryRowArgs(t, `SELECT referral_code FROM coaching_referral_rewards WHERE lot_id=$1`, []any{lotID}, &code)
+		queryRowArgs(t, `SELECT referral_code FROM coaching_referral_rewards WHERE coupon_id=$1`, []any{couponID}, &code)
 		execSQLArgs(t, `UPDATE coaching_referral_codes SET closed_at=now() - interval '6 days' WHERE code=$1`, code)
 		if got := myReferral(t, h, owner); got == nil || got.Active || got.Code != code || got.GrantedAt == nil {
 			t.Fatalf("rewarded cycle at six days: %+v", got)
@@ -499,10 +549,10 @@ func TestCoachingReferralEndedCycleDisplayWindow(t *testing.T) {
 		if got := myReferral(t, h, owner); got != nil {
 			t.Fatalf("rewarded cycle at eight days: %+v", got)
 		}
-		var available int
-		queryRowArgs(t, `SELECT available FROM coaching_ticket_lots WHERE id=$1 AND kind='referral_reward'`, []any{lotID}, &available)
-		if available != 1 {
-			t.Fatalf("reward lot available=%d, want 1", available)
+		var unused int
+		queryRowArgs(t, `SELECT count(*) FROM coaching_coupons WHERE owner_id=$1 AND source='referral' AND status='unused'`, []any{ownerID}, &unused)
+		if unused != 2 {
+			t.Fatalf("reward coupons unused=%d, want 2", unused)
 		}
 	})
 }

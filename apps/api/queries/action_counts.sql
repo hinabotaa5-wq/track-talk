@@ -64,7 +64,7 @@ END::bigint AS coach_count;
 -- (a) 未対応の用事＋(b) 未読のコーチング通知を、行き先のタイルごとに分けたもの。新しい数え方は作らない。
 -- (b) は CountPlayerActionItems と同じ条件（除外 URL・(a) に紐づく通知の NOT EXISTS）で残った未読だけを、
 -- URL（# より前）と review_request_id で上から順に振り分ける。どれにも当たらない未読（例：/me/coaching ちょうど）は
--- どのタイルにも入らず、player_count にだけ入る。チケットに (a) は無い。
+-- どのタイルにも入らず、player_count にだけ入る。
 -- プラン別（本体 #1267）：スタンダードとプレミアムを別タイルにするため、(a) の依頼は plan で、(b) の未読は
 -- review_request_id から引けた依頼の plan で分け、プレミアムの分を player_premium_count に出す。依頼を引けない未読
 -- （review_request_id が無い・パスだけの通知）は従来どおり one_time 側。不変条件：player_one_time_count +
@@ -91,7 +91,6 @@ WITH unread AS (
              OR u.path = '/coaching/requests' OR starts_with(u.path, '/coaching/requests/') THEN 'one_time'
            WHEN starts_with(u.path, '/coaching/personal/') THEN 'personal'
            WHEN u.path = '/coaching/support-consults' OR starts_with(u.path, '/coaching/support-consults/') THEN 'support'
-           WHEN u.path = '/me/coaching/tickets' OR (u.path = '/me' AND starts_with(u.title, '紹介特典：')) THEN 'ticket'
          END AS tile
     FROM unread u
 )
@@ -109,5 +108,4 @@ SELECT
    + (SELECT count(*) FROM tiled WHERE tile = 'personal'))::bigint AS player_personal_count,
   ((SELECT count(*) FROM support_consults sc
      WHERE sc.athlete_id = sqlc.arg(profile_id)::uuid AND sc.status = 'proposed')
-   + (SELECT count(*) FROM tiled WHERE tile = 'support'))::bigint AS player_support_count,
-  (SELECT count(*) FROM tiled WHERE tile = 'ticket')::bigint AS player_ticket_count;
+   + (SELECT count(*) FROM tiled WHERE tile = 'support'))::bigint AS player_support_count;

@@ -67,7 +67,7 @@ func TestReviewInfoRequestAfterAccept(t *testing.T) {
 	coach, tc := onDutyCoach(t, h, admin)
 	_, tother := onDutyCoach(t, h, admin)
 	_, tu := demoRequester(t, h, admin)
-	id := chosenReview(t, h, tu, coach.String(), "card", false)
+	id := chosenReview(t, h, tu, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 	offers := coachRequests(t, h, tc).Reviewing
 	if r := doJSON(t, h, "POST", "/v1/coach/requests/"+offers[0].ID+"/start", tc, nil); r.Code != 200 {
@@ -160,7 +160,7 @@ func TestReviewInfoRequestExpiresWithoutResubmit(t *testing.T) {
 			admin := adminToken(t, h)
 			coach, tcoach := onDutyCoach(t, h, admin)
 			_, tu := demoRequester(t, h, admin)
-			id := chosenReview(t, h, tu, coach.String(), tc.method, false)
+			id := chosenReview(t, h, tu, coach.String(), tc.method)
 			payChosenReview(t, h, id, tc.method)
 			if tc.origin == "in_review" {
 				offers := coachRequests(t, h, tcoach).Reviewing

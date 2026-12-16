@@ -75,7 +75,7 @@ describe("R-07 大会名の英語表示", () => {
 describe("R-10 API エラーのパターン置換", () => {
   it("数字入りの文も英語になる", () => {
     setActiveLocale("en");
-    expect(localizedApiMessage("チケットの有効期限まであと3日以内です", 400)).not.toMatch(/[぀-ヿ㐀-鿿]/);
+    expect(localizedApiMessage("チケットでの申込みは終了しました。カードでお支払いください", 400)).toBe("Ticket payments have ended. Please pay by card.");
     expect(
       localizedApiMessage(
         "失効後の返金を行いました。うち1200円は Stripe では返せないため、振込などで返してから完了を記録してください",
@@ -97,7 +97,7 @@ describe("R-10 API エラーのパターン置換", () => {
       'Enter "Start phase" in up to 300 characters.',
     );
     const monthly = localizedApiMessage(
-      "今月の上限（30,000円）を超えます。今月はあと5,000円です。チケット購入と指名・添削のお支払いを合算します",
+      "今月の上限（30,000円）を超えます。今月はあと5,000円です。指名・添削のお支払いを合算します",
       422,
     );
     expect(monthly).toContain("30,000");

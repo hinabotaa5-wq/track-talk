@@ -11,12 +11,10 @@ import urllib.parse
 STATUS_COLUMNS = {
     ("review_payments", "status"): ("pending", "authorized", "captured", "canceled", "refund_pending", "partially_refunded", "refunded"),
     ("coaching_payments", "status"): ("pending", "paid", "refunded", "partially_refunded"),
-    ("coaching_ticket_purchases", "status"): ("pending", "paid", "partially_refunded", "refunded"),
     # partially_refunded（000201、本体 #1097）は Stripe ダッシュボードの部分返金を同期した正規の状態。FLAGGED_STATES には入れない。
     ("coaching_consultations", "payment_state"): ("unpaid", "paid", "refund_pending", "partially_refunded", "refunded"),
     ("coaching_contracts", "fulfillment_state"): ("open", "refund_pending", "refund_failed", "settled"),
     ("captured_payment_refunds", "status"): ("pending", "succeeded", "failed"),
-    ("coaching_ticket_refunds", "status"): ("pending", "succeeded", "failed"),
     ("coaching_consultation_refunds", "status"): ("pending", "succeeded", "failed"),
     ("coach_payouts", "status"): ("pending", "paid", "failed"),
     # 紹介特典の ¥500 クーポン（000192、本体 #1031）。
@@ -29,7 +27,6 @@ FLAGGED_STATES = {
     ("coaching_consultations", "payment_state"): ("refund_pending",),
     ("coaching_contracts", "fulfillment_state"): ("refund_pending", "refund_failed"),
     ("captured_payment_refunds", "status"): ("pending", "failed"),
-    ("coaching_ticket_refunds", "status"): ("pending", "failed"),
     ("coaching_consultation_refunds", "status"): ("pending", "failed"),
 }
 
@@ -46,11 +43,12 @@ ORPHANS = {
     # queries/coach_payout.sql InsertReviewEarnings conditions, but no earning yet.
     "review_captured_returned_without_earning":
         "SELECT count(*) FROM review_payments p JOIN review_requests r ON r.id = p.request_id WHERE p.status IN ('captured','partially_refunded') AND r.returned_at IS NOT NULL AND r.coach_id IS NOT NULL AND NOT r.use_tickets AND NOT EXISTS (SELECT 1 FROM coach_earnings e WHERE e.review_request_id = r.id)",
-    # Review earnings without a payment link and without a ticket reservation (candidates only).
+    # Review earnings without a payment link (candidates only). Past ticket-paid reviews
+    # (use_tickets) have no payment by design and are excluded as a history guard.
     # A review whose whole price was covered by a coupon has no payment by design (platform_subsidy_yen >= gross_yen, #1031).
     # Coupon reviews with a card payment keep the payment link; their payment amount is price - coupon and is never compared to the price here.
     "review_earning_without_payment_link":
-        "SELECT count(*) FROM coach_earnings e WHERE e.source = 'review' AND NOT EXISTS (SELECT 1 FROM review_payment_earning_links l WHERE l.earning_id = e.id) AND NOT EXISTS (SELECT 1 FROM coaching_ticket_reservations t WHERE t.request_id = e.review_request_id) AND NOT (e.platform_subsidy_yen > 0 AND e.platform_subsidy_yen >= e.gross_yen)",
+        "SELECT count(*) FROM coach_earnings e WHERE e.source = 'review' AND NOT EXISTS (SELECT 1 FROM review_payment_earning_links l WHERE l.earning_id = e.id) AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id = e.review_request_id AND r.use_tickets) AND NOT (e.platform_subsidy_yen > 0 AND e.platform_subsidy_yen >= e.gross_yen)",
     # coaching_payments.contract_id is ON DELETE SET NULL.
     "coaching_payment_settled_without_contract":
         "SELECT count(*) FROM coaching_payments p WHERE p.status <> 'pending' AND p.contract_id IS NULL",
@@ -60,8 +58,6 @@ ORPHANS = {
     # queries/coaching_consultation.sql RecordConsultationEarnings conditions, but no earning.
     "consultation_answered_paid_without_earning":
         "SELECT count(*) FROM coaching_consultations c WHERE c.status = 'answered' AND c.funding = 'cash' AND c.payment_state IN ('paid','partially_refunded') AND c.coach_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM coach_earnings e WHERE e.consultation_id = c.id)",
-    "ticket_purchase_paid_without_owner":
-        "SELECT count(*) FROM coaching_ticket_purchases p WHERE p.status IN ('paid','partially_refunded') AND p.owner_id IS NULL",
     "captured_refund_without_payment":
         "SELECT count(*) FROM captured_payment_refunds f WHERE NOT EXISTS (SELECT 1 FROM review_payments p WHERE f.source = 'review' AND p.id = f.payment_id) AND NOT EXISTS (SELECT 1 FROM coaching_consultations c WHERE f.source = 'consultation' AND c.id = f.payment_id)",
 }
@@ -71,7 +67,6 @@ INFO = {
     "review_payment_pending_session_open": "SELECT count(*) FROM review_payments p WHERE p.status = 'pending' AND p.session_expires_at > now()",
     "review_payment_unsettled_without_request": "SELECT count(*) FROM review_payments p WHERE p.status IN ('pending','canceled') AND p.request_id IS NULL",
     "coaching_payment_pending_session_open": "SELECT count(*) FROM coaching_payments p WHERE p.status = 'pending' AND p.session_expires_at > now()",
-    "ticket_purchase_pending_session_open": "SELECT count(*) FROM coaching_ticket_purchases p WHERE p.status = 'pending' AND p.session_expires_at > now()",
     # Card payments for reviews that used a coupon (the charged amount is price - coupon, #1031).
     "review_payment_with_coupon": "SELECT count(*) FROM review_payments p JOIN review_requests r ON r.id = p.request_id WHERE r.coupon_discount_yen > 0",
 }
@@ -88,8 +83,7 @@ REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), (
                            ("coaching_payments", "contract_id"), ("coaching_payments", "session_expires_at"),
                            ("coaching_consultations", "funding"), ("coaching_consultations", "status"), ("coaching_consultations", "coach_id"),
                            ("coaching_consultations", "review_request_id"), ("coaching_consultations", "contract_id"),
-                           ("coaching_ticket_purchases", "owner_id"), ("coaching_ticket_purchases", "session_expires_at"),
-                           ("coaching_ticket_reservations", "request_id"), ("captured_payment_refunds", "source"),
+                           ("captured_payment_refunds", "source"),
                            ("captured_payment_refunds", "payment_id")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
 EXPECTED_MIGRATION = 272
 

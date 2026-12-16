@@ -149,7 +149,7 @@ func TestCapturedRefundCompletionNotice(t *testing.T) {
 				queryRowArgs(t, "SELECT id::text FROM review_payments WHERE request_id=$1", []any{id}, &payment)
 				if !tc.synchronous {
 					f.mu.Lock()
-					f.ticketRefundStatus = "pending"
+					f.refundResultStatus = "pending"
 					f.mu.Unlock()
 				}
 				x := capturedFixture{h: h, admin: admin, payment: payment}
@@ -190,7 +190,7 @@ func TestConsultationExpiryRefundCompletionNotice(t *testing.T) {
 	title, url := "追加相談の返金が完了しました", "/coaching/personal/"+root
 	execSQLArgs(t, "UPDATE coaching_consultations SET answer_by=now()-interval '1 minute' WHERE id=$1", c.ID)
 	f.mu.Lock()
-	f.ticketRefundStatus = "pending"
+	f.refundResultStatus = "pending"
 	f.mu.Unlock()
 	tickRefundNoticeTest(t, h)
 	var state string
@@ -200,7 +200,7 @@ func TestConsultationExpiryRefundCompletionNotice(t *testing.T) {
 	}
 	assertRefundNotice(t, h, owner, title, url, pushes, 0)
 	f.mu.Lock()
-	f.ticketRefundStatus = "succeeded"
+	f.refundResultStatus = "succeeded"
 	f.mu.Unlock()
 	for range 2 {
 		tickRefundNoticeTest(t, h)
@@ -249,7 +249,7 @@ func TestReviewQuestionExpiryRefundCompletionNotice(t *testing.T) {
 	title, url := "追加質問の返金が完了しました", "/coaching/requests/"+root
 	execSQLArgs(t, "UPDATE coaching_consultations SET answer_by=now()-interval '1 minute' WHERE id=$1", c.ID)
 	f.mu.Lock()
-	f.ticketRefundStatus = "pending"
+	f.refundResultStatus = "pending"
 	f.mu.Unlock()
 	tickRefundNoticeTest(t, h)
 	var state string
@@ -259,7 +259,7 @@ func TestReviewQuestionExpiryRefundCompletionNotice(t *testing.T) {
 	}
 	assertRefundNotice(t, h, owner, title, url, pushes, 0)
 	f.mu.Lock()
-	f.ticketRefundStatus = "succeeded"
+	f.refundResultStatus = "succeeded"
 	f.mu.Unlock()
 	for range 2 {
 		tickRefundNoticeTest(t, h)
@@ -277,7 +277,7 @@ func TestPendingReviewPayPayRefundCompletionNotice(t *testing.T) {
 	subscribeRefundNoticeTest(t, h, payer, endpoint)
 	title, url := "スタンダードの返金が完了しました", "/coaching/requests/"+id
 	f.mu.Lock()
-	f.ticketRefundStatus = "pending"
+	f.refundResultStatus = "pending"
 	f.mu.Unlock()
 	execSQLArgs(t, "UPDATE review_requests SET due_at=now()-interval '1 minute' WHERE id=$1", id)
 	execSQLArgs(t, "UPDATE review_payments SET authorized_at=now()-interval '2 minutes' WHERE request_id=$1", id)

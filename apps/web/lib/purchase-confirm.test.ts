@@ -60,58 +60,6 @@ describe("purchase-confirm", () => {
     setActiveLocale("ja");
   });
 
-  it("無料チケットの申込確認では、運営者・コーチ都合の終了の出し直しを書き分ける（本体 #797）", () => {
-    setActiveLocale("ja");
-    const rewardRows = reviewConfirmRows({
-      method: "tickets",
-      priceYen: 0,
-      hasVideo: true,
-      question: "相談",
-      eventLabel: "100m",
-      videoFileName: "run.mp4",
-      videoFileSizeBytes: 1,
-      ticketKind: "reward",
-    });
-    const rewardCancel = rewardRows.find((r) => r.label === "キャンセル・チケットの戻り")?.value;
-    expect(rewardCancel).toContain("有効期限を過ぎていても1枚を出し直します");
-    expect(rewardCancel).not.toContain("有効期限を過ぎた分は失効します");
-
-    const normalRows = reviewConfirmRows({
-      method: "tickets",
-      priceYen: 0,
-      hasVideo: true,
-      question: "相談",
-      eventLabel: "100m",
-      videoFileName: "run.mp4",
-      videoFileSizeBytes: 1,
-      ticketKind: "normal",
-    });
-    const normalCancel = normalRows.find((r) => r.label === "キャンセル・チケットの戻り")?.value;
-    expect(normalCancel).toContain("有効期限を過ぎた分は失効します");
-    expect(normalCancel).not.toContain("出し直します");
-
-  });
-
-  it("shows the free-ticket reissue exception in English too (本体 #797)", () => {
-    installEnglish(en);
-    setActiveLocale("en");
-    try {
-      const rewardCancel = reviewConfirmRows({
-        method: "tickets",
-        priceYen: 0,
-        hasVideo: true,
-        question: "相談",
-        eventLabel: "100m",
-        videoFileName: "run.mp4",
-        videoFileSizeBytes: 1,
-        ticketKind: "reward",
-      }).find((r) => r.label === "Cancellation and ticket returns")?.value;
-      expect(rewardCancel).toContain("a new ticket is issued even after expiry");
-    } finally {
-      setActiveLocale("ja");
-    }
-  });
-
   // 本体 #1031：クーポンを使うときは、価格・クーポン（−¥2,000、#1453）・お支払い額の内訳を見せる。
   it("クーポン適用の確認は、価格・クーポン・お支払い額の内訳を出す", () => {
     setActiveLocale("ja");
@@ -188,13 +136,6 @@ describe("reviewConfirmRows の申込内容の行（本体 #845）", () => {
     setActiveLocale("ja");
     const rows = reviewConfirmRows({ ...base, hasVideo: true, question: "相談", eventLabel: "100m", videoFileName: "a.mp4", videoFileSizeBytes: size });
     expect(rows.find((r) => r.label === "動画")?.value).toBe(`a.mp4（${text}）`);
-  });
-
-  it.each(["normal", "reward"] as const)("チケット払い（%s）：先頭4行はカード払いと同じ形", (kind) => {
-    setActiveLocale("ja");
-    const rows = reviewConfirmRows({ method: "tickets", priceYen: 0, hasVideo: true, ticketKind: kind, question: "相談", eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 1 });
-    expect(rows.slice(0, 5).map((r) => r.label)).toEqual(["内容", "種目", "相談内容", "動画", "回答期限"]);
-    expect(rows.find((r) => r.label === "動画")?.value).toBe("run.mp4（1 B）");
   });
 
   it("PayPay でも同じ先頭4行", () => {

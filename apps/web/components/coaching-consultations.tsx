@@ -70,7 +70,7 @@ export function CoachingConsultations({ rootID, kind, token, guardianToken }: { 
     {kind === "review" ? <p className="text-xs text-slate-300">{L("追加質問の販売は終了しました。販売終了前に購入した追加質問は、購入時の条件のとおり扱います。")}</p> : null}
     {kind === "contract" ? <>
     <p className="text-sm text-slate-200">{L("購入済みの追加相談は、質問1件にコーチが1回答えます。回答への確認は7日以内に1回無料です。")}</p>
-    <p className="text-xs text-slate-300">{L("コーチの受諾は24時間以内、受諾後の回答は12時間以内。辞退・未回答の期限切れはチケット返却または全額返金します。文章の保存期間は双方の再同意によって決まります。")}</p>
+    <p className="text-xs text-slate-300">{L("コーチの受諾は24時間以内、受諾後の回答は12時間以内。辞退・未回答の期限切れは全額返金します。文章の保存期間は双方の再同意によって決まります。")}</p>
     {data.sales_ended ? <p className="text-xs text-slate-300">{L("継続プランの追加相談は販売を終了しました")}</p> : null}
     </> : null}
     {data.consultations.filter((c) => c.status !== "draft").map((c) => <ConsultationCard key={c.id} consultation={c} kind={kind} sendEnabled={sendEnabled} salesEnded={Boolean(data.sales_ended)} role={data.role} base={base} token={token} guardian={!!guardianToken} reload={load} needsDeclaration={kind === "review" && c.funding === "cash" && noticeShown} />)}
@@ -100,7 +100,7 @@ function ConsultationDraft({ kind, draft, roomPath, token, price, requiresVideo,
   kind: "review" | "contract"; draft?: Consultation; roomPath: string; token: string | null; minor: boolean; price: number; requiresVideo: boolean; coachName?: string; coachCountry?: string; reload: () => Promise<void>;
 }) {
   // 未成年（の可能性がある人）が動画添削のあとの追加質問をその場で払うときは、購入のたびの宣言が要る（本体 #1045）。
-  // 送るたびにチェックなしから始める。動画添削のあとの追加質問は都度払いのみ（チケット不可）なので funding はつねに cash。
+  // 送るたびにチェックなしから始める。動画添削のあとの追加質問は都度払いのみなので funding はつねに cash。
   const { profile } = useAuth();
   const needsDeclaration = kind === "review" && purchaseNoticeShown(profile);
   const declaration = useMinorDeclaration();

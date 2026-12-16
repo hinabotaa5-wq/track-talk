@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/hinata/track-talk/apps/api/migrations"
 	"github.com/jackc/pgx/v5"
@@ -67,9 +66,7 @@ func TestReviewWithoutVideo(t *testing.T) {
 	h, stripe := setupCoachChoice(t)
 	admin := adminToken(t, h)
 	coachID, coach := onDutyCoach(t, h, admin)
-	ownerID, owner := demoRequester(t, h, admin)
-	buySixTickets(t, h, owner)
-	addRewardLot(t, ownerID, time.Now().Add(30*24*time.Hour))
+	_, owner := demoRequester(t, h, admin)
 	const route = "/v1/coaching/requests"
 	body := func() map[string]any {
 		return map[string]any{
@@ -84,8 +81,6 @@ func TestReviewWithoutVideo(t *testing.T) {
 		// 申込の動画は必須（#1036）。相談内容があっても、動画なしでは新しく作れない。
 		{"question": "大会前の練習について"},
 		{"video_public_id": "", "question": "大会前の練習について"},
-		{"question": "大会前の練習について", "method": "tickets", "ticket_kind": "normal"},
-		{"question": "大会前の練習について", "method": "tickets", "ticket_kind": "reward"},
 		{"question": "大会前の練習について", "use_coupon": true},
 	} {
 		request := body()
@@ -105,14 +100,11 @@ func TestReviewWithoutVideo(t *testing.T) {
 		}
 	}
 
-	for _, payment := range []string{"card", "normal", "reward"} {
+	for _, payment := range []string{"card"} {
 		for _, expire := range []bool{true, false} {
 			request := body()
 			request["question"] = "大会前の練習について相談したいです"
 			request["video_public_id"] = signedCoachingVideo(t, h, owner)
-			if payment != "card" {
-				request["method"], request["ticket_kind"] = "tickets", payment
-			}
 			rec := doJSON(t, h, http.MethodPost, route, owner, request)
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("%s create: %d %s", payment, rec.Code, rec.Body.String())
@@ -125,18 +117,14 @@ func TestReviewWithoutVideo(t *testing.T) {
 			// 動画なしの依頼は新しく作れなくなった（#1036）。必須化より前に作られた動画なしの依頼が、
 			// 支払い・期限切れ・返答をこれまでどおり通れることを確かめるため、作成後に動画を外して再現する。
 			execSQLArgs(t, `UPDATE review_requests SET video_public_id=NULL WHERE id=$1`, id)
-			if payment == "card" {
-				payChosenReview(t, h, id, "card")
-			}
+			payChosenReview(t, h, id, "card")
 			detail := doJSON(t, h, http.MethodGet, route+"/"+id, owner, nil)
 			if detail.Code != 200 || !strings.Contains(detail.Body.String(), `"video_url":null`) || !strings.Contains(detail.Body.String(), `"status":"in_review"`) {
 				t.Fatalf("%s detail: %d %s", payment, detail.Code, detail.Body.String())
 			}
 			if expire {
 				execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 minute' WHERE id=$1`, id)
-				if payment == "card" {
-					execSQLArgs(t, `UPDATE review_payments SET authorized_at=now()-interval '2 minutes' WHERE request_id=$1`, id)
-				}
+				execSQLArgs(t, `UPDATE review_payments SET authorized_at=now()-interval '2 minutes' WHERE request_id=$1`, id)
 				if rec := tick(t, h, "tick-secret"); rec.Code != 200 {
 					t.Fatal(rec.Body.String())
 				}
@@ -151,21 +139,9 @@ func TestReviewWithoutVideo(t *testing.T) {
 					t.Fatal(rec.Body.String())
 				}
 			}
-			if payment == "card" {
-				captured, canceled := stripe.calls()
-				if (expire && len(canceled) != 1) || (!expire && len(captured) != 1) {
-					t.Fatalf("card capture=%v cancel=%v", captured, canceled)
-				}
-				continue
-			}
-			var status string
-			queryRowArgs(t, `SELECT status FROM coaching_ticket_reservations WHERE request_id=$1`, []any{id}, &status)
-			want := "consumed"
-			if expire {
-				want = "released"
-			}
-			if status != want {
-				t.Fatalf("%s ticket %q, want %q", payment, status, want)
+			captured, canceled := stripe.calls()
+			if (expire && len(canceled) != 1) || (!expire && len(captured) != 1) {
+				t.Fatalf("card capture=%v cancel=%v", captured, canceled)
 			}
 		}
 	}

@@ -17,8 +17,6 @@ import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
 import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { HealthInfoNotice } from "@/components/health-info-notice";
-import { TicketBalance } from "@/components/ticket-balance";
-import { ArrowRight } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -35,7 +33,7 @@ import {
   tooLong,
   videoDuration,
 } from "@/lib/review";
-import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, initialReviewPayment, referralCouponFaceYen, parseReviewPayParam, ticketExpiryFor, ticketKindCounts, type TicketKind, type TicketSummary } from "@/lib/coaching-tickets";
+import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, initialReviewPayment, referralCouponFaceYen, parseReviewPayParam, type CouponAccount } from "@/lib/coaching-coupons";
 import { displayCouponAmount, formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
 import { reviewPriceYen } from "@/lib/review-pricing";
 import { coachOfferExtrasHidden, offerTitles } from "@/lib/coach-offer";
@@ -107,7 +105,7 @@ export default function NewReviewRequestPage() {
   return plan === "premium" ? <PremiumRequestForm /> : <StandardRequestPage />;
 }
 
-// 入力の下書き（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう sessionStorage に保持する。
+// 入力の下書き（本体 #1876）：「クーポン」等へ移動して戻っても入力が消えないよう sessionStorage に保持する。
 function readCoachingDraft(): Record<string, unknown> {
   try {
     if (sessionStorage.getItem("coaching-new-draft-restore") !== "1") return {};
@@ -156,11 +154,9 @@ function StandardRequestPage() {
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const [estimate, setEstimate] = useState<ReviewEstimate | null>(null);
-  const [ticketSummary, setTicketSummary] = useState<TicketSummary | null>(null);
-  // coupon は紹介特典のクーポンを使ってカードで差額を払う（本体 #1031）。チケットとは併用できない。
-  const [chosenMethod, setMethod] = useState<ReviewPayMethod | "tickets" | "coupon">("card");
-  // チケットの内訳（通常／無料。本体 #687）。種別が分からない古い API では null のまま（従来どおり自動）。
-  const [ticketKind, setTicketKind] = useState<TicketKind | null>(null);
+  const [couponAccount, setCouponAccount] = useState<CouponAccount | null>(null);
+  // coupon は紹介特典のクーポンを使ってカードで差額を払う（本体 #1031）。
+  const [chosenMethod, setMethod] = useState<ReviewPayMethod | "coupon">("card");
   const { pending, acquire, release } = useActionLock();
   const [coaches, setCoaches] = useState<ReviewCoachOption[]>([]);
   const [coachID, setCoachID] = useState(typeof draft.coachID === "string" ? draft.coachID : "");
@@ -178,25 +174,18 @@ function StandardRequestPage() {
   const rateNotice = formatQuoteNotice(displayQuote);
   const usPricePreview = isUS ? formatUSDisplayPrice(displayQuote) : null;
   // 使えるクーポンがある人にだけ、クーポンの選択肢を出す（本体 #1031）。
-  const couponsLeft = couponCount(ticketSummary);
+  const couponsLeft = couponCount(couponAccount);
   const couponsUsable = isUS || couponsLeft >= 1;
   // クーポンは ¥3,000 以上の申込みだけで使える（本体 #1453）。コーチを選んで価格が決まってから判定する。
   const couponBlocked = !isUS && !!coach && !couponUsableForPrice(totalPrice);
   // 選んだコーチの価格が ¥3,000 未満なら、クーポンの選択を外してカードとして扱う（?pay=coupon で開いた場合も。本体 #1453）。
-  const method = (isUS && chosenMethod === "tickets") || (chosenMethod === "coupon" && couponBlocked)
-    ? "card"
-    : chosenMethod;
-  const couponYen = !isUS && method === "coupon" ? Math.min(ticketSummary?.coupons?.amount_yen ?? couponFaceYen, totalPrice) : 0;
-  const cashPrice = method === "tickets" ? 0 : couponCashPrice(totalPrice, couponYen);
-  // チケットが1枚（添削1回分）以上残っている人にだけ、チケットで払う選択肢を出す（販売は終了。発行済みの分だけ）。
-  const ticketsUsable = !isUS && (ticketSummary?.balance.available ?? 0) >= 1;
-  const kindCounts = ticketKindCounts(ticketSummary);
-  const chosenKind = method === "tickets" ? ticketKind : null;
-  const chosenExpiry = ticketExpiryFor(ticketSummary, chosenKind);
+  const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
+  const couponYen = !isUS && method === "coupon" ? Math.min(couponAccount?.coupons?.amount_yen ?? couponFaceYen, totalPrice) : 0;
+  const cashPrice = couponCashPrice(totalPrice, couponYen);
   const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
   // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
   const usTaxReady = !isUS || (estimate?.payments && usTaxQuote !== null);
-  const usAmounts = isUS && method !== "tickets" && displayQuote?.available && displayQuote.currency === "USD"
+  const usAmounts = isUS && displayQuote?.available && displayQuote.currency === "USD"
     ? {
         priceCents: usTaxQuote?.price_cents ?? displayQuote.amount_minor,
         couponCents: usTaxQuote?.coupon_cents,
@@ -209,15 +198,15 @@ function StandardRequestPage() {
   // 申し込めるか（支払いのある環境では誰でも。本体 #569、#1546）。
   const reviewOpen = !!me?.review_open;
   const fetchReady = !!token && reviewOpen;
-  // 最終確認を出しているか。お金かチケットが動く申込みだけ確認を挟む（デモ版はそのまま送る）。
+  // 最終確認を出しているか。お金が動く申込みだけ確認を挟む（デモ版はそのまま送る）。
   const [confirming, setConfirming] = useState(false);
-  const needsConfirm = isUS || cashPayment || method === "tickets" || method === "coupon";
+  const needsConfirm = isUS || cashPayment || method === "coupon";
   // 紹介IDは、定価で払う申込みにだけ入れられる（クーポンを使った申込みは紹介の対象外）。
   const referralEligible = !isUS && cashPayment && method !== "coupon";
   // 選んだ動画のアップロード結果。File と紐付けて持ち、選び直し・離脱時は古い通信を止める。
   const preparedVideoUpload = useRef<PreparedVideoUpload | null>(null);
   const fileSelection = useRef(0);
-  // 入力の下書き保持（本体 #1876）：「チケット・クーポン」等へ移動して戻っても入力が消えないよう
+  // 入力の下書き保持（本体 #1876）：「クーポン」等へ移動して戻っても入力が消えないよう
   // sessionStorage に保存して復元する。動画ファイル自体は保持できないため対象外。
   useEffect(() => {
     try {
@@ -343,14 +332,12 @@ function StandardRequestPage() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    apiFetch<TicketSummary>("/v1/me/coaching/tickets", { token }).then((data) => {
+    apiFetch<CouponAccount>("/v1/me/coaching/coupons", { token }).then((data) => {
       if (cancelled) return;
-      setTicketSummary(data);
-      // コーチ詳細の入口（?pay=card|normal|reward）を初期値にする。使えない種別なら使える側に直す（本体 #687）。
-      const initial = initialReviewPayment(data, parseReviewPayParam(new URLSearchParams(window.location.search).get("pay")));
-      setMethod(initial.method);
-      setTicketKind(initial.kind);
-    }).catch(() => { if (!cancelled) setTicketSummary(null); });
+      setCouponAccount(data);
+      // コーチ詳細の入口（?pay=card|coupon）を初期値にする。クーポンが使えなければカードに直す。
+      setMethod(initialReviewPayment(data, parseReviewPayParam(new URLSearchParams(window.location.search).get("pay"))));
+    }).catch(() => { if (!cancelled) setCouponAccount(null); });
     return () => { cancelled = true; };
   }, [token]);
 
@@ -463,20 +450,12 @@ function StandardRequestPage() {
       setError(""); setVideoError(L("100MB以内の動画にしてください"));
       return false;
     }
-    if (method === "tickets" && (ticketSummary?.balance.available ?? 0) < 1) {
-      setError(L("チケットの残りがありません。別のお支払い方法を選んでください。"));
-      return false;
-    }
     if (method === "coupon" && !couponsUsable) {
       setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。"));
       return false;
     }
     if (!isUS && method === "coupon" && totalPrice < couponMinPriceYen) {
       setError(L("クーポンは3,000円以上の申込みで使えます"));
-      return false;
-    }
-    if (chosenKind && kindCounts && kindCounts[chosenKind] < 1) {
-      setError(L("選んだチケットの残りがありません。別のお支払い方法を選んでください。"));
       return false;
     }
     if (needsDeclaration && !declared) {
@@ -519,7 +498,7 @@ function StandardRequestPage() {
       }
       setUploadPhase("saving");
       const body = { tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
-          method: method === "coupon" ? "card" : method, use_tickets: method === "tickets", use_coupon: method === "coupon", ticket_kind: chosenKind ?? undefined,
+          method: method === "coupon" ? "card" : method, use_coupon: method === "coupon",
           referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) };
       let usdCheckout;
       if (isUS) {
@@ -543,9 +522,9 @@ function StandardRequestPage() {
     } catch (err) {
       if (err instanceof ApiRequestError && err.detections?.length) setHealthDetections(err.detections);
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
-      if (err instanceof ApiRequestError && ["ticket_kind_unavailable", "insufficient_tickets", "coupon_unavailable"].includes(err.code)) {
-        // 残りを読み直す。選んだ種別は他に切り替えない（0枚の側は選べない表示になる）。
-        try { setTicketSummary(await apiFetch<TicketSummary>("/v1/me/coaching/tickets", { token })); } catch { /* 元のエラーを表示する。 */ }
+      if (err instanceof ApiRequestError && err.code === "coupon_unavailable") {
+        // クーポンの残りを読み直す。
+        try { setCouponAccount(await apiFetch<CouponAccount>("/v1/me/coaching/coupons", { token })); } catch { /* 元のエラーを表示する。 */ }
       }
       if (err instanceof ApiRequestError && ["nomination_changed", "validation_error"].includes(err.code)) {
         try { const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(event)}`, { token }); setCoaches(data.coaches); } catch { /* 元のエラーを表示して再読込を促す。 */ }
@@ -576,8 +555,8 @@ function StandardRequestPage() {
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
-            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, nextExpiry: chosenExpiry ? { expires_at: chosenExpiry } : null, ticketKind: chosenKind, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
-            confirmLabel={chosenKind === "reward" ? L("確定して無料チケット1枚で送る") : method === "tickets" ? L("確定してチケット1枚で送る") : method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
+            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
+            confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
             confirmDisabled={!usConsentReady || !usTaxReady}
             onBack={() => { setConfirming(false); setError(""); }}
@@ -587,7 +566,7 @@ function StandardRequestPage() {
             {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
               onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
-            {residenceCountry === "US" && method !== "tickets" && coach ? (
+            {residenceCountry === "US" && coach ? (
               <UsTaxQuoteForm
                 token={token}
                 plan="standard"
@@ -611,9 +590,6 @@ function StandardRequestPage() {
               <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">
                 {L("特定商取引法に基づく表記")}
               </Link>
-            ) : null}
-            {method === "tickets" ? (
-              <p className="text-xs text-slate-300">{L("運営者・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。")}</p>
             ) : null}
           <VideoRetentionPurchaseNotice />
           </PurchaseConfirm>
@@ -745,7 +721,7 @@ function StandardRequestPage() {
             </p>
           ) : null}
           {!estimate ? <p role="status" className="text-sm text-slate-300">{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
-          {estimate?.payments || ticketsUsable || couponsUsable ? (
+          {estimate?.payments || couponsUsable ? (
             <fieldset disabled={pending} className="space-y-2">
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
@@ -759,11 +735,6 @@ function StandardRequestPage() {
                     {isUS ? L("米ドルクーポンを使う") : L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(couponFaceYen), n: couponsLeft })}
                   </button>
                 ) : null}
-                {ticketsUsable ? (
-                  <button type="button" aria-pressed={method === "tickets"} onClick={() => setMethod("tickets")} className={chip(method === "tickets")}>
-                    {L("チケット（残り {n} 枚）", { n: ticketSummary?.balance.available ?? 0 })}
-                  </button>
-                ) : null}
               </div>
               {couponsUsable && couponBlocked ? (
                 <p id="coupon-min-price" className="text-xs text-slate-300">{L("クーポンは3,000円以上の申込みで使えます")}</p>
@@ -774,36 +745,8 @@ function StandardRequestPage() {
               {!isUS && method === "coupon" && couponsUsable ? (
                 <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
                   <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(totalPrice), coupon: formatCouponPrice(couponYen), pay: displayBilledPrice(cashPrice) })}</p>
-                  {ticketSummary?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(ticketSummary.coupons.next_expires_at) })}</p> : null}
+                  {couponAccount?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(couponAccount.coupons.next_expires_at) })}</p> : null}
                   <p className="text-xs text-slate-300">{cashPrice > 0 ? reviewPayMethodLabels.card : L("クーポンで全額を払うので、このあとのお支払いはありません。")}</p>
-                </div>
-              ) : null}
-              {method === "tickets" && ticketsUsable && ticketSummary ? (
-                <div className="space-y-2 text-sm">
-                  {kindCounts ? (
-                    <div className="flex flex-wrap gap-2" role="group" aria-label={L("使うチケット")}>
-                      {(["normal", "reward"] as const).filter((kind) => kind !== "normal" || kindCounts.normal >= 1).map((kind) => {
-                        const left = kindCounts[kind];
-                        const rewardExpiry = ticketSummary.balance_by_kind?.reward.next_expires_at;
-                        const label = kind === "normal"
-                          ? L("通常チケット（残り {n} 枚）", { n: left })
-                          : left >= 1 && rewardExpiry
-                            ? L("無料チケット（残り {n} 枚・いちばん早い有効期限 {expiry}）", { n: left, expiry: formatDateTime(rewardExpiry) })
-                            : L("無料チケット（残り {n} 枚）", { n: left });
-                        return (
-                          <button key={kind} type="button" aria-pressed={ticketKind === kind} disabled={left < 1} onClick={() => setTicketKind(kind)}
-                            className={`${chip(ticketKind === kind)} disabled:cursor-not-allowed disabled:opacity-50`}>
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                  <TicketBalance summary={ticketSummary} />
-                  <p className="text-xs text-slate-300">{L("スタンダード1件はチケット1枚です。")}</p>
-                  <Link href="/me/coaching/tickets" onClick={() => { try { sessionStorage.setItem("coaching-new-draft-restore", "1"); } catch { /* 保持できなくても遷移する */ } }} className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-semibold text-slate-100 transition hover:border-blue-400/50 hover:bg-white/15 active:scale-[0.98]">
-                    {L("チケット・クーポン")}<ArrowRight className="size-4 text-blue-300" aria-hidden />
-                  </Link>
                 </div>
               ) : null}
             </fieldset>

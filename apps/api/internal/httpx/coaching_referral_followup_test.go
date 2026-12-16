@@ -59,15 +59,15 @@ func setupIsolatedStripe(t *testing.T) http.Handler {
 	return h
 }
 
-// §12-5: 追加質問（kind=consultation）の購入は、有効な紹介コードが存在しても
-// 正常に完了し、紹介カウント行を作らない。completeTicketCheckout が紹介を
-// 数えるのは single/six だけであり、追加質問は別経路（completeConsultationCheckout）
-// で完了して数えない。既存の追加質問テスト経路を使う。
+// 追加質問の購入は、有効な紹介コードが存在しても正常に完了し、紹介カウント行を
+// 作らない。紹介を数えるのは capture 済みのカード申込みだけで、追加質問は
+// 別経路で完了して数えない。
 func TestCoachingReferralConsultationPurchaseCreatesNoCount(t *testing.T) {
+	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
 	referrerID, referrer := demoRequester(t, h, admin)
-	buySixTickets(t, h, referrer)
+	capturedCardReviewWithReferral(t, h, referrer, "")
 	var code string
 	queryRowArgs(t, `SELECT code FROM coaching_referral_codes WHERE owner_id=$1`, []any{referrerID}, &code)
 	if len(code) != 6 {
@@ -101,111 +101,13 @@ func TestCoachingReferralConsultationPurchaseCreatesNoCount(t *testing.T) {
 	}
 }
 
-// §12-13: 2人紹介の特典付与後、特典ロットを使い切って（reserve->consume）、
-// 数えられていた購入の1件を返金しても、特典は取り消し・失効されず、
-// 利用実績（予約・台帳）が残る（coaching_cancel_referral の consumed>0 枝）。
-func TestCoachingReferralConsumedRewardSurvivesRefund(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	h := setupIsolatedStripe(t)
-	admin := adminToken(t, h)
-	referrerID, referrer := demoRequester(t, h, admin)
-	buySixTickets(t, h, referrer)
-	var code string
-	queryRowArgs(t, `SELECT code FROM coaching_referral_codes WHERE owner_id=$1`, []any{referrerID}, &code)
-	if len(code) != 6 {
-		t.Fatalf("referrer has no code: %q", code)
-	}
-	checkoutWithCode := func(tok, referral string) string {
-		t.Helper()
-		purchaseID := seedTicketPurchase(t, tok, "six", uuid.NewString(), "/coaching/new", referral)
-		payTicketPurchase(t, h, purchaseID, 5000)
-		return purchaseID
-	}
-	_, buyer1 := demoRequester(t, h, admin)
-	_, buyer2 := demoRequester(t, h, admin)
-	pack1 := checkoutWithCode(buyer1, code)
-	checkoutWithCode(buyer2, code)
-	var active int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &active)
-	if active != 2 {
-		t.Fatalf("friend count = %d, want 2", active)
-	}
-	// 発行済みの特典チケット（本体 #1031 より前の付与）として扱う。
-	lotID := legacyRewardLotFromCoupon(t, referrerID)
-	// 6枚つづりを6回使い切ってから、7回目で特典ロットを予約・消費する。
-	_, coach := onDutyCoach(t, h, admin)
-	consumeReview := func() string {
-		t.Helper()
-		id := ticketReview(t, h, referrer)
-		offers := coachRequests(t, h, coach).Reviewing
-		if len(offers) != 1 {
-			t.Fatalf("offers %+v", offers)
-		}
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+offers[0].ID+"/start", coach, nil); rec.Code != 200 {
-			t.Fatal(rec.Body.String())
-		}
-		if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, responseBody()); rec.Code != 200 {
-			t.Fatal(rec.Body.String())
-		}
-		return id
-	}
-	for i := 0; i < 6; i++ {
-		consumeReview()
-	}
-	rewardReview := consumeReview()
-	var available, reserved, consumed, expired int
-	queryRowArgs(t, `SELECT available, reserved, consumed, expired FROM coaching_ticket_lots WHERE id=$1`, []any{lotID},
-		&available, &reserved, &consumed, &expired)
-	if available != 0 || reserved != 0 || consumed != 1 || expired != 0 {
-		t.Fatalf("reward lot = %d/%d/%d/%d, want 0/0/1/0", available, reserved, consumed, expired)
-	}
-	// 数えられていた購入の1件を返金する（完了した返金の購入状態遷移）。
-	execSQLArgs(t, `UPDATE coaching_ticket_purchases SET refunded_yen=amount_yen, status='refunded' WHERE id=$1`, pack1)
-	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &active)
-	if active != 1 {
-		t.Fatalf("friend count after refund = %d, want 1", active)
-	}
-	var canceledAt *string
-	var qualifyingRefundAt *string
-	queryRowArgs(t, `SELECT canceled_at::text, qualifying_refund_at::text FROM coaching_referral_rewards WHERE lot_id=$1`, []any{lotID},
-		&canceledAt, &qualifyingRefundAt)
-	if canceledAt != nil {
-		t.Fatalf("consumed reward was canceled at %s", *canceledAt)
-	}
-	if qualifyingRefundAt == nil {
-		t.Fatal("qualifying refund was not recorded")
-	}
-	queryRowArgs(t, `SELECT available, reserved, consumed, expired FROM coaching_ticket_lots WHERE id=$1`, []any{lotID},
-		&available, &reserved, &consumed, &expired)
-	if available != 0 || reserved != 0 || consumed != 1 || expired != 0 {
-		t.Fatalf("reward lot after refund = %d/%d/%d/%d, want 0/0/1/0", available, reserved, consumed, expired)
-	}
-	var consumeOps, expireOps int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_ledger WHERE lot_id=$1 AND kind='consume'`, []any{lotID}, &consumeOps)
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_ledger WHERE lot_id=$1 AND kind='expire'`, []any{lotID}, &expireOps)
-	if consumeOps != 1 || expireOps != 0 {
-		t.Fatalf("reward ledger consume=%d expire=%d, want 1/0", consumeOps, expireOps)
-	}
-	var reservation string
-	queryRowArgs(t, `SELECT status FROM coaching_ticket_reservations WHERE request_id=$1`, []any{rewardReview}, &reservation)
-	if reservation != "consumed" {
-		t.Fatalf("reward usage reservation = %q, want consumed", reservation)
-	}
-	var buyer1Count string
-	queryRowArgs(t, `SELECT canceled_at::text FROM coaching_referral_counts WHERE referrer_id=$1 AND buyer_id=(SELECT owner_id FROM coaching_ticket_purchases WHERE id=$2)`, []any{referrerID, pack1}, &buyer1Count)
-	if buyer1Count == "" {
-		t.Fatal("refunded count row lost its cancellation mark")
-	}
-	assertTicketAccounting(t, h, admin)
-}
-
-// grantRewardLot は、購入なしの紹介者に2人ぶんの紹介購入で特典ロットを付与し、
-// 紹介者のID・トークンと特典ロットIDを返す。
-func grantRewardLot(t *testing.T, h http.Handler, admin string) (uuid.UUID, string, string) {
+// grantRewardCoupons は、購入なしの紹介者に2人ぶんの紹介購入で特典クーポンを
+// 付与し、紹介者のID・トークンと特典クーポン1枚目のIDを返す。
+func grantRewardCoupons(t *testing.T, h http.Handler, admin string) (uuid.UUID, string, string) {
 	t.Helper()
 	referrerID, referrer := demoRequester(t, h, admin)
-	// 紹介コードは通常は購入完了時に IssueCoachingReferral で発行される。
-	// ここでは紹介者を購入なしのままにしたいため、同じ関数を直接呼ぶ。
+	// 紹介コードは通常は対象購入の capture 時に発行される。ここでは紹介者を
+	// 購入なしのままにしたいため、同じ関数を直接呼ぶ。
 	execSQLArgs(t, `SELECT coaching_issue_referral($1::uuid, 'purchase')`, referrerID)
 	var code string
 	queryRowArgs(t, `SELECT code FROM coaching_referral_codes WHERE owner_id=$1`, []any{referrerID}, &code)
@@ -214,255 +116,58 @@ func grantRewardLot(t *testing.T, h http.Handler, admin string) (uuid.UUID, stri
 	}
 	for i := 0; i < 2; i++ {
 		_, buyer := demoRequester(t, h, admin)
-		purchaseID := seedTicketPurchase(t, buyer, "six", uuid.NewString(), "/coaching/new", code)
-		payTicketPurchase(t, h, purchaseID, 5000)
+		capturedCardReviewWithReferral(t, h, buyer, code)
 	}
-	return referrerID, referrer, legacyRewardLotFromCoupon(t, referrerID)
-}
-
-// legacyRewardLotFromCoupon は、紹介者に付与された紹介特典クーポンの特典を、本体 #1031 より前の形
-// （特典チケットのロット1枚＋台帳の referral_grant 1行＋特典行の lot_id）に置き換え、ロットIDを返す。
-// 発行済みの無料チケット（1名分）が、発行時の条件のまま使えることを確かめるための前提づくり。
-func legacyRewardLotFromCoupon(t *testing.T, referrerID uuid.UUID) string {
-	t.Helper()
 	var couponID string
 	queryRowArgs(t, `SELECT coupon_id::text FROM coaching_referral_rewards WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &couponID)
 	if couponID == "" {
 		t.Fatal("no reward granted")
 	}
-	lotID := uuid.NewString()
-	execSQLArgs(t, `INSERT INTO coaching_ticket_lots(id, owner_id, quantity, available, expires_at, kind)
-		SELECT $1::uuid, owner_id, 1, 1, expires_at, 'referral_reward' FROM coaching_coupons WHERE id = $2::uuid`, lotID, couponID)
-	execSQLArgs(t, `INSERT INTO coaching_ticket_ledger(id, lot_id, operation_key, kind, available_delta)
-		VALUES (gen_random_uuid(), $1::uuid, 'referral-grant-' || $1::text, 'referral_grant', 1)`, lotID)
-	execSQLArgs(t, `UPDATE coaching_referral_rewards SET lot_id = $1::uuid, coupon_id = NULL, coupon_id_2 = NULL WHERE coupon_id = $2::uuid`, lotID, couponID)
-	execSQLArgs(t, `DELETE FROM coaching_coupons WHERE id = $1::uuid`, couponID)
-	return lotID
+	return referrerID, referrer, couponID
 }
 
-// consumeOneTicketReview は、利用者のチケット1枚で動画添削を1件やり切り、
-// 依頼IDを返す（ticketReview→開始→回答の通常フロー）。
-func consumeOneTicketReview(t *testing.T, h http.Handler, admin, userTok string) string {
-	t.Helper()
-	_, coach := onDutyCoach(t, h, admin)
-	id := ticketReview(t, h, userTok)
-	offers := coachRequests(t, h, coach).Reviewing
-	if len(offers) != 1 {
-		t.Fatalf("offers %+v", offers)
-	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+offers[0].ID+"/start", coach, nil); rec.Code != 200 {
-		t.Fatal(rec.Body.String())
-	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, responseBody()); rec.Code != 200 {
-		t.Fatal(rec.Body.String())
-	}
-	return id
-}
-
-// §12-17: 購入なしの特典ロット（purchase_id NULL, kind='referral_reward'）は
-// 残高1枚として数えられ、通常フロー（reserve->consume）で使える。台帳は
-// grant相当（referral_grant）->reserve->consume の3行になる。コーチ報酬は
-// 有料ロットと同じ通常の決済経路（RecordTicketReviewEarnings）で350円計上される。
-// 既存テストの350円表明は有料のまとめ買い・単発・追加質問だけで、特典ロット
-// 消費ぶんの表明はないため、ここで assert する。
-func TestCoachingReferralRewardLotCountsAsBalanceAndSettles(t *testing.T) {
+// 特典クーポンを使った後に、数えられていた購入の1件が返金されても、使用済みの
+// クーポンと特典行は取り消されず、未使用のもう1枚だけが取り消される。
+func TestCoachingReferralUsedRewardSurvivesRefund(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
-	referrerID, referrer, lotID := grantRewardLot(t, h, admin)
-
-	var kind string
-	var purchaseRef *string
-	var quantity, available, reserved, consumed, expired, refunded int
-	queryRowArgs(t, `SELECT kind, purchase_id::text, quantity, available, reserved, consumed, expired, refunded FROM coaching_ticket_lots WHERE id=$1`,
-		[]any{lotID}, &kind, &purchaseRef, &quantity, &available, &reserved, &consumed, &expired, &refunded)
-	if kind != "referral_reward" || purchaseRef != nil {
-		t.Fatalf("reward lot kind=%q purchase_ref=%v, want referral_reward/NULL", kind, purchaseRef)
+	referrerID, referrer := demoRequester(t, h, admin)
+	capturedCardReviewWithReferral(t, h, referrer, "")
+	var code string
+	queryRowArgs(t, `SELECT code FROM coaching_referral_codes WHERE owner_id=$1`, []any{referrerID}, &code)
+	if len(code) != 6 {
+		t.Fatalf("referrer has no code: %q", code)
 	}
-	if quantity != 1 || available != 1 || reserved != 0 || consumed != 0 || expired != 0 || refunded != 0 {
-		t.Fatalf("reward lot = %d/%d/%d/%d/%d, want 1/0/0/0/0", available, reserved, consumed, expired, refunded)
+	_, buyer1 := demoRequester(t, h, admin)
+	_, buyer2 := demoRequester(t, h, admin)
+	counted1 := capturedCardReviewWithReferral(t, h, buyer1, code)
+	capturedCardReviewWithReferral(t, h, buyer2, code)
+	var active int
+	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &active)
+	if active != 2 {
+		t.Fatalf("friend count = %d, want 2", active)
 	}
-	var grantKind string
-	var ga, gr, gc, gf, ge int
-	var gpr *string
-	var grantRows int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_ledger WHERE lot_id=$1`, []any{lotID}, &grantRows)
-	if grantRows != 1 {
-		t.Fatalf("reward ledger rows = %d, want 1", grantRows)
+	useRewardCoupon(t, h, admin, referrer)
+	// 数えられていた購入の1件を返金する（完了した返金の支払い状態遷移）。
+	execSQLArgs(t, `UPDATE review_payments SET refunded_yen=amount_yen, status='refunded' WHERE request_id=$1`, counted1)
+	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &active)
+	if active != 1 {
+		t.Fatalf("friend count after refund = %d, want 1", active)
 	}
-	queryRowArgs(t, `SELECT kind, available_delta, reserved_delta, consumed_delta, refunded_delta, expired_delta, purchase_ref::text FROM coaching_ticket_ledger WHERE lot_id=$1`,
-		[]any{lotID}, &grantKind, &ga, &gr, &gc, &gf, &ge, &gpr)
-	if grantKind != "referral_grant" || ga != 1 || gr != 0 || gc != 0 || gf != 0 || ge != 0 || gpr != nil {
-		t.Fatalf("grant row kind=%q deltas=%d/%d/%d/%d/%d purchase_ref=%v", grantKind, ga, gr, gc, gf, ge, gpr)
+	var canceledAt, qualifyingRefundAt *string
+	queryRowArgs(t, `SELECT canceled_at::text, qualifying_refund_at::text FROM coaching_referral_rewards WHERE referrer_id=$1`, []any{referrerID},
+		&canceledAt, &qualifyingRefundAt)
+	if canceledAt != nil {
+		t.Fatalf("used reward was canceled at %s", *canceledAt)
 	}
-	// 購入なしでも残高1枚として数えられる（GET /v1/me/coaching/tickets = TicketBalance）。
-	state := ticketSummary(t, h, referrer)
-	if state.Balance.Available != 1 || state.Balance.Reserved != 0 {
-		t.Fatalf("reward balance = %+v, want {1 0}", state.Balance)
+	if qualifyingRefundAt == nil {
+		t.Fatal("qualifying refund was not recorded")
 	}
-	if len(state.Purchases) != 0 {
-		t.Fatalf("reward owner has %d purchases, want 0", len(state.Purchases))
+	var used, canceled int
+	queryRowArgs(t, `SELECT count(*) FILTER (WHERE status='used'), count(*) FILTER (WHERE status='canceled')
+		FROM coaching_coupons WHERE owner_id=$1 AND source='referral'`, []any{referrerID}, &used, &canceled)
+	if used != 1 || canceled != 1 {
+		t.Fatalf("reward coupons used=%d canceled=%d, want 1/1", used, canceled)
 	}
-
-	reviewID := consumeOneTicketReview(t, h, admin, referrer)
-	queryRowArgs(t, `SELECT available, reserved, consumed, expired FROM coaching_ticket_lots WHERE id=$1`, []any{lotID},
-		&available, &reserved, &consumed, &expired)
-	if available != 0 || reserved != 0 || consumed != 1 || expired != 0 {
-		t.Fatalf("reward lot after use = %d/%d/%d/%d, want 0/0/1/0", available, reserved, consumed, expired)
-	}
-	var kindSeq string
-	queryRowArgs(t, `SELECT string_agg(kind, ',' ORDER BY created_at, id) FROM coaching_ticket_ledger WHERE lot_id=$1`, []any{lotID}, &kindSeq)
-	if kindSeq != "referral_grant,reserve,consume" {
-		t.Fatalf("reward ledger kinds = %q, want referral_grant,reserve,consume", kindSeq)
-	}
-	var deltas string
-	queryRowArgs(t, `SELECT string_agg(available_delta::text || '/' || reserved_delta::text || '/' || consumed_delta::text, ',' ORDER BY created_at, id) FROM coaching_ticket_ledger WHERE lot_id=$1`, []any{lotID}, &deltas)
-	if deltas != "1/0/0,-1/1/0,0/-1/1" {
-		t.Fatalf("reward ledger deltas = %q, want grant/reserve/consume steps", deltas)
-	}
-	var nullRefs int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_ledger WHERE lot_id=$1 AND purchase_ref IS NULL`, []any{lotID}, &nullRefs)
-	if nullRefs != 3 {
-		t.Fatalf("reward ledger rows with purchase_ref NULL = %d, want 3", nullRefs)
-	}
-	var reservation string
-	queryRowArgs(t, `SELECT status FROM coaching_ticket_reservations WHERE request_id=$1`, []any{reviewID}, &reservation)
-	if reservation != "consumed" {
-		t.Fatalf("reward usage reservation = %q, want consumed", reservation)
-	}
-	// 通常の決済経路でコーチに700円（単発1,000円の70%）が計上される。
-	var gross, share, earnings int
-	var source string
-	queryRowArgs(t, `SELECT gross_yen, share_percent, amount_yen, source FROM coach_earnings WHERE review_request_id=$1`, []any{reviewID},
-		&gross, &share, &earnings, &source)
-	if source != "review" || gross != 1000 || share != 70 || earnings != 700 {
-		t.Fatalf("reward earning = %s %d/%d/%d, want review 1000/70/700", source, gross, share, earnings)
-	}
-	var ownerCheck int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_purchases WHERE owner_id=$1`, []any{referrerID}, &ownerCheck)
-	if ownerCheck != 0 {
-		t.Fatalf("reward owner made %d purchases, want 0", ownerCheck)
-	}
-	assertTicketAccounting(t, h, admin)
-}
-
-// §12-18: 特典ロットの付与・利用は、実在する集計パスから除外される。
-//   - payment-counts（counts.py）: 支払い状態テーブルと orphan/row_counts だけを読み、
-//     coaching_ticket_lots/ledger/reservations/rewards/earnings を読まない。ここでは
-//     その入力テーブル群が特典フローで一切増減しないことと、orphan 相当が0件である
-//     ことを表明する。counts.py プロセス自体の実行は psql を要するため UNVERIFIED。
-//   - 照合クエリ（CoachingReconciliation + TicketReconciliation）: 管理API経由で表明。
-//   - 管理集計（/v1/admin/coaching/tickets の購入一覧）: 特典は購入行を作らない。
-//
-// coach_earnings の350円は通常経路の計上であり、除外ではなく包含が正しい（§12-17）。
-func TestCoachingReferralRewardExcludedFromAggregates(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	h := setupIsolatedStripe(t)
-	admin := adminToken(t, h)
-	referrerID, referrer, _ := grantRewardLot(t, h, admin)
-	_ = consumeOneTicketReview(t, h, admin, referrer)
-
-	// counts.py の STATUS_COLUMNS が読む支払いテーブル群: 特典フローで行は増えない。
-	// 紹介で数えた2件の購入（paid の six）は買い手の正規の購入であり、特典由来ではない。
-	for _, sql := range []string{
-		`SELECT count(*) FROM review_payments`,
-		`SELECT count(*) FROM coaching_payments`,
-		`SELECT count(*) FROM coaching_consultations`,
-		`SELECT count(*) FROM coaching_contracts`,
-		`SELECT count(*) FROM captured_payment_refunds`,
-		`SELECT count(*) FROM coaching_ticket_refunds`,
-		`SELECT count(*) FROM coaching_consultation_refunds`,
-		`SELECT count(*) FROM coach_payouts`,
-		`SELECT count(*) FROM review_payment_earning_links`,
-		`SELECT count(*) FROM captured_refund_earnings`,
-		`SELECT count(*) FROM coach_refund_adjustments`,
-		`SELECT count(*) FROM coach_refund_applications`,
-		`SELECT count(*) FROM coach_refund_cancellations`,
-		`SELECT count(*) FROM coach_refund_compensations`,
-		`SELECT count(*) FROM coach_refund_application_reversals`,
-	} {
-		var got int
-		queryRowArgs(t, sql, []any{}, &got)
-		if got != 0 {
-			t.Fatalf("%s = %d, want 0", sql, got)
-		}
-	}
-	// 特典は購入行を作らない。購入テーブルにあるのは買い手2人の正規の six だけ。
-	var purchases, paidSix int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_purchases`, []any{}, &purchases)
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_purchases WHERE status='paid'`, []any{}, &paidSix)
-	if purchases != 2 || paidSix != 2 {
-		t.Fatalf("ticket purchases = %d (paid %d), want 2/2", purchases, paidSix)
-	}
-	var referrerPurchases int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_purchases WHERE owner_id=$1`, []any{referrerID}, &referrerPurchases)
-	if referrerPurchases != 0 {
-		t.Fatalf("reward owner purchases = %d, want 0", referrerPurchases)
-	}
-	// counts.py の orphan 相当: 特典利用の earning は予約に紐づくため未リンク扱いにならない。
-	var orphans int
-	queryRowArgs(t, `SELECT count(*) FROM coach_earnings e WHERE e.source = 'review' AND NOT EXISTS (SELECT 1 FROM review_payment_earning_links l WHERE l.earning_id = e.id) AND NOT EXISTS (SELECT 1 FROM coaching_ticket_reservations t WHERE t.request_id = e.review_request_id)`, []any{}, &orphans)
-	if orphans != 0 {
-		t.Fatalf("review_earning_without_payment_link = %d, want 0", orphans)
-	}
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_purchases p WHERE p.status IN ('paid','partially_refunded') AND p.owner_id IS NULL`, []any{}, &orphans)
-	if orphans != 0 {
-		t.Fatalf("ticket_purchase_paid_without_owner = %d, want 0", orphans)
-	}
-	queryRowArgs(t, `SELECT count(*) FROM review_payments p JOIN review_requests r ON r.id = p.request_id WHERE p.status = 'captured' AND r.returned_at IS NOT NULL AND r.coach_id IS NOT NULL AND NOT r.use_tickets AND NOT EXISTS (SELECT 1 FROM coach_earnings e WHERE e.review_request_id = r.id)`, []any{}, &orphans)
-	if orphans != 0 {
-		t.Fatalf("review_captured_returned_without_earning = %d, want 0", orphans)
-	}
-
-	// 照合クエリ: 特典ロットも台帳と一致し、購入なしロットが購入不足に数えられず、
-	// 特典消費の350円が通常の earning として整合する。
-	rec := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/reconciliation", admin, nil)
-	if rec.Code != 200 {
-		t.Fatal(rec.Body.String())
-	}
-	var recon struct {
-		TicketLotLedgerMismatches        int `json:"ticket_lot_ledger_mismatches"`
-		PaidPurchasesWithoutLot          int `json:"paid_purchases_without_lot"`
-		ConsumedTicketEarningsMismatches int `json:"consumed_ticket_earnings_mismatches"`
-		PendingSupportRefunds            int `json:"pending_support_refunds"`
-		PendingTicketRefunds             int `json:"pending_ticket_refunds"`
-		PendingConsultationRefunds       int `json:"pending_consultation_refunds"`
-		UnpaidCoachEarnings              int `json:"unpaid_coach_earnings"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &recon); err != nil {
-		t.Fatal(err)
-	}
-	if recon.TicketLotLedgerMismatches != 0 || recon.PaidPurchasesWithoutLot != 0 || recon.ConsumedTicketEarningsMismatches != 0 {
-		t.Fatalf("reconciliation mismatches = %+v, want all zero", recon)
-	}
-	if recon.PendingSupportRefunds != 0 || recon.PendingTicketRefunds != 0 || recon.PendingConsultationRefunds != 0 {
-		t.Fatalf("reconciliation pendings = %+v, want all zero", recon)
-	}
-	// 未送金の350円は特典利用の通常計上であり、除外ではなく包含が正しい（§12-17で表明）。
-	if recon.UnpaidCoachEarnings != 1 {
-		t.Fatalf("unpaid coach earnings = %d, want 1 (the reward 350 yen)", recon.UnpaidCoachEarnings)
-	}
-
-	// 管理集計: 購入一覧に特典は現れず、残高異常もない。
-	adm := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/tickets", admin, nil)
-	if adm.Code != 200 {
-		t.Fatal(adm.Body.String())
-	}
-	var ticketsOut struct {
-		Purchases []struct {
-			ID     string `json:"id"`
-			Status string `json:"status"`
-		} `json:"purchases"`
-		Issues []string `json:"balance_issues"`
-	}
-	if err := json.Unmarshal(adm.Body.Bytes(), &ticketsOut); err != nil {
-		t.Fatal(err)
-	}
-	if len(ticketsOut.Purchases) != 2 {
-		t.Fatalf("admin ticket purchases = %d, want 2 (paid six-packs only)", len(ticketsOut.Purchases))
-	}
-	if len(ticketsOut.Issues) != 0 {
-		t.Fatalf("admin balance issues: %v", ticketsOut.Issues)
-	}
-	assertTicketAccounting(t, h, admin)
 }

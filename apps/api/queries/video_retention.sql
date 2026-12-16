@@ -24,7 +24,7 @@ RETURNING id, requester_id, coach_id, plan_title, ends_at;
 -- チャージバック（異議の申立て）を受けた支払いから、保全ホールドを立てる対象を引く（本体 #1471）。
 -- 動画添削（スタンダード・プレミアム）の支払いは依頼、サポートプランの支払いは契約。
 -- 追加相談の支払いは、相談の元の依頼か契約（追加相談の動画は元の依頼・契約のホールドで止まる）。
--- チケットの購入など動画のない支払いは対象なし。
+-- 動画のない支払いは対象なし。
 SELECT 'review'::text AS target, p.request_id::uuid AS id FROM review_payments p
 WHERE p.payment_intent_id = sqlc.arg(payment_intent)::text AND p.request_id IS NOT NULL
 UNION

@@ -82,7 +82,7 @@ func TestCapturedRefundOtherCategoryPendingDoesNotHold(t *testing.T) {
 	x := newCapturedFixture(t)
 	x.eligible(t)
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "pending"
+	x.f.refundResultStatus = "pending"
 	x.f.mu.Unlock()
 	if code := x.refundCategory(t, "other"); code != http.StatusAccepted {
 		t.Fatalf("refund %d", code)

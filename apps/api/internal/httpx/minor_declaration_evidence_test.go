@@ -20,7 +20,7 @@ func TestMinorDeclarationRecordsEvidence(t *testing.T) {
 	minor, tm := demoUser(t, h, birth)
 
 	// 依頼を作る時の宣言は、時刻なしで送る（古い画面から来た場合と同じ）。
-	id := chosenReview(t, h, tm, coach.String(), "paypay", false)
+	id := chosenReview(t, h, tm, coach.String(), "paypay")
 
 	// 支払い画面を開き直す時に、表示とチェックの時刻を一緒に送る。
 	shown := time.Now().Add(-2 * time.Minute).UTC().Truncate(time.Second)

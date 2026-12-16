@@ -773,9 +773,9 @@ func TestProbationIncludesPremiumSections(t *testing.T) {
 }
 
 // 本体 #1882：種目を複数選べ、全種目で受け付けているコーチだけに申し込める。
-// チケット1枚でプレミアム1件を申し込め、予約→返却で消費・報酬700円、取消→tickで返還する。
+// チケット指定は明示拒否され（本体 #1909）、カード申込みは返却で報酬が価格の70%になる。
 // 既存の6本・6グループ依頼（上限変更前の形）は閲覧・回答できる。
-func TestPremiumMultiEventTicketAndLegacySix(t *testing.T) {
+func TestPremiumMultiEventAndLegacySix(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)
@@ -805,32 +805,31 @@ func TestPremiumMultiEventTicketAndLegacySix(t *testing.T) {
 	zero["events"] = []string{}
 	expect422(t, h, tu, zero, "events")
 
-	// 残高不足とクーポン併用は弾き、依頼を残さない。
+	// チケット指定（クーポン併用含む）は明示拒否し、依頼を残さない（本体 #1909）。
 	short := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1))
 	short["events"] = []string{"100m", "200m"}
 	short["method"], short["use_tickets"], short["ticket_kind"] = "tickets", true, "normal"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, short); rec.Code != 422 || !strings.Contains(rec.Body.String(), "ticket_kind_unavailable") {
-		t.Fatalf("insufficient tickets %d %s", rec.Code, rec.Body.String())
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, short); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "tickets_abolished") {
+		t.Fatalf("ticket premium %d %s", rec.Code, rec.Body.String())
 	}
 	grantTestCoupon(t, userID, "6 months")
 	both := premiumBody(t, h, tu, coach, g("race", 1))
 	both["method"], both["use_tickets"], both["use_coupon"] = "tickets", true, true
-	expect422(t, h, tu, both, "use_coupon")
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, both); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "tickets_abolished") {
+		t.Fatalf("ticket+coupon premium %d %s", rec.Code, rec.Body.String())
+	}
 	var requests int
 	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE requester_id=$1`, []any{userID}, &requests)
 	if requests != 0 {
 		t.Fatalf("rejected ticket requests created %d", requests)
 	}
 
-	buySixTickets(t, h, tu)
 	body := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1))
 	body["events"] = []string{"100m", "200m"}
-	body["method"], body["use_tickets"], body["ticket_kind"] = "tickets", true, "normal"
-	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)
-	created := decodePremium(t, rec.Body.Bytes())
-	if rec.Code != http.StatusCreated || created.Event != "100m" || !slices.Equal(created.Events, []string{"100m", "200m"}) ||
-		!created.UseTickets || created.BasePriceYen != 8000 || created.CashPriceYen != 0 || created.CheckoutURL != "" {
-		t.Fatalf("ticket premium %d %s", rec.Code, rec.Body.String())
+	created := createPremium(t, h, tu, body, "pi_card_premium_multi")
+	if created.Event != "100m" || !slices.Equal(created.Events, []string{"100m", "200m"}) ||
+		created.UseTickets || created.BasePriceYen != 8000 || created.CashPriceYen != 8000 {
+		t.Fatalf("card premium %+v", created)
 	}
 	var storedEvents string
 	queryRowArgs(t, `SELECT array_to_string(events, ',') FROM review_requests WHERE id=$1`, []any{created.ID}, &storedEvents)
@@ -840,40 +839,19 @@ func TestPremiumMultiEventTicketAndLegacySix(t *testing.T) {
 	if raw := doJSON(t, h, http.MethodGet, "/v1/me/coaching/requests", tu, nil).Body.String(); !strings.Contains(raw, `"events":["100m","200m"]`) {
 		t.Fatalf("my list events %s", raw)
 	}
-	if state := ticketSummary(t, h, tu); state.Balance.Available != 5 || state.Balance.Reserved != 1 {
-		t.Fatalf("ticket reserve %+v", state.Balance)
-	}
 	premiumStart(t, h, tc, created.ID)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc,
 		map[string]any{"summary": "全体のまとめです", "sections": premiumSections(1, 2)}); rec.Code != 200 {
-		t.Fatalf("ticket premium return %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("premium return %d %s", rec.Code, rec.Body.String())
 	}
-	if state := ticketSummary(t, h, tu); state.Balance.Available != 5 || state.Balance.Reserved != 0 {
-		t.Fatalf("ticket consume %+v", state.Balance)
+	if rec := tick(t, h, "tick-secret"); rec.Code != 200 {
+		t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
 	}
 	var gross, earnings int
 	queryRowArgs(t, `SELECT gross_yen, amount_yen FROM coach_earnings WHERE review_request_id=$1 AND coach_id=$2`,
 		[]any{created.ID, coach}, &gross, &earnings)
-	if gross != 1000 || earnings != 700 {
-		t.Fatalf("ticket earnings gross=%d earnings=%d", gross, earnings)
-	}
-
-	// 取消したチケット申込みは tick で返還される。
-	cancelBody := premiumBody(t, h, tu, coach, g("practice", 1))
-	cancelBody["method"], cancelBody["use_tickets"], cancelBody["ticket_kind"] = "tickets", true, "normal"
-	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, cancelBody)
-	canceled := decodePremium(t, rec.Body.Bytes())
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("second ticket premium %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+canceled.ID+"/cancel", tu, nil); rec.Code != 200 {
-		t.Fatalf("cancel ticket premium %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := tick(t, h, "tick-secret"); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"tickets_released":1`) {
-		t.Fatalf("release ticket premium %d %s", rec.Code, rec.Body.String())
-	}
-	if state := ticketSummary(t, h, tu); state.Balance.Available != 5 || state.Balance.Reserved != 0 {
-		t.Fatalf("ticket release %+v", state.Balance)
+	if gross != 8000 || earnings != 5600 {
+		t.Fatalf("premium earnings gross=%d earnings=%d", gross, earnings)
 	}
 
 	// 上限変更前の6本・6グループ依頼は、新規上限に掛からず閲覧・回答できる。
@@ -892,5 +870,4 @@ func TestPremiumMultiEventTicketAndLegacySix(t *testing.T) {
 		map[string]any{"summary": "既存6本のまとめです", "sections": premiumSections(1, 2, 3, 4, 5, 6)}); rec.Code != 200 {
 		t.Fatalf("legacy six return %d %s", rec.Code, rec.Body.String())
 	}
-	assertTicketAccounting(t, h, admin)
 }

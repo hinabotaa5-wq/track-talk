@@ -160,12 +160,6 @@ func (s *Server) buildWorkOrderTermsForCoach(ctx context.Context, q *db.Queries,
 // reviewWorkOrderTerms は、フォーム添削の依頼の通知。報酬は依頼のときに確定した割引前の価格と報酬率から出す。
 func (s *Server) reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.ReviewRequest, consignedAt time.Time) (workOrderTerms, error) {
 	price, share := rr.BasePriceYen, int32(reviewSharePercent)
-	t, err := q.GetReviewTicketTerms(ctx, &rr.ID)
-	if err == nil {
-		price, share = t.NominalYen, int32(t.SharePercent)
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return workOrderTerms{}, err
-	}
 	work := fmt.Sprintf("スタンダード（%s）。競技に関する悩みに文章で回答", rr.Event)
 	if rr.VideoPublicID != nil {
 		work = fmt.Sprintf("動画1本の添削（%s）。相談に答えて文章で返却", rr.Event)

@@ -143,7 +143,7 @@ it.each([
   ["/coaching/personal/contract", "paid=1"],
   ["/coaching/requests/request", "consultation=question"],
   ["/coaching/personal/contract", "consultation=question"],
-  ["/me/coaching/tickets", "purchase=tickets"],
+  ["/me/coaching/tickets", "purchase=coupon"],
   ["/coach", "stripe=return"],
   ["/guardian/paid", ""],
   ["/guardian/paid", "consultation=question"],

@@ -42,20 +42,3 @@ it("premium confirmation summary is unchanged in Japanese", () => {
   expect(contentValue(2, "Demo Coach")).toBe("プレミアム（動画2本・担当 Demo Coach）");
   expect(contentValue(1)).toBe("プレミアム（動画1本）");
 });
-
-it("本体 #1882: チケット申込みの確認行はチケット1枚と返還条件を出し、カード・クーポン行を出さない", () => {
-  const rows = premiumConfirmRows({
-    priceYen: 8000,
-    eventLabel: "100m、200m",
-    coachName: "テストコーチ",
-    pb: "",
-    goalTime: "",
-    groups: [{ title: "練習", count: 1 }],
-    ticketKind: "normal",
-    nextExpiry: { expires_at: "2027-01-01T00:00:00+09:00" },
-  });
-  expect(rows.find((row) => row.label === "種目")?.value).toBe("100m、200m");
-  expect(rows.find((row) => row.label === "お支払い")?.value).toContain("チケット1枚（有効期限");
-  expect(rows.find((row) => row.label === "キャンセル・チケットの戻り")?.value).toContain("1枚戻ります");
-  expect(rows.some((row) => row.value.includes("クーポン"))).toBe(false);
-});

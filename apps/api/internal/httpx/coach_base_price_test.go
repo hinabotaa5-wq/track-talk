@@ -47,7 +47,7 @@ func TestBasePriceApplicationApprovalRateChangeAndOrderSnapshot(t *testing.T) {
 	athleteID, athlete := demoRequester(t, h, admin)
 	coupon := grantTestCoupon(t, athleteID, "1 month")
 	issuedAmount := couponAmount(t, coupon)
-	before := chosenReview(t, h, athlete, coach.String(), "card", false)
+	before := chosenReview(t, h, athlete, coach.String(), "card")
 	payChosenReview(t, h, before, "card")
 	// Pending bases are not public. The old order's confirmed P never changes.
 	rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/prices/standard", tc, map[string]any{"base_currency": "GBP", "base_amount": "25"})

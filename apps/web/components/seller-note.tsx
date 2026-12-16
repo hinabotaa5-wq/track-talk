@@ -2,7 +2,7 @@ import { currentLocale, L } from "@/lib/i18n";
 import { japaneseTermsHref, termsHrefForResidence } from "@/lib/legal-links";
 import Link from "next/link";
 
-// 誰が契約の相手かを購入の前に示す。フォーム添削・チケットは運営者が提供し、サポートプランはコーチが販売する。
+// 誰が契約の相手かを購入の前に示す。フォーム添削は運営者が提供し、サポートプランはコーチが販売する。
 // 両者は支払いの仕組みが違うので、文言を混ぜない（利用規約の第6条とフォーム添削、第8条とサポートプランを合わせる）。
 export function SellerNote({ coachName, residenceCountry = "" }: { coachName?: string | null; residenceCountry?: string }) {
   if (coachName === undefined) {

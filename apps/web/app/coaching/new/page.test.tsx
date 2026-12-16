@@ -39,7 +39,7 @@ beforeEach(() => {
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     throw new Error(`unexpected ${path}`);
   });
@@ -157,65 +157,14 @@ it("支払いのない環境では、招待コードの入力を出さず受け�
   expect(container.querySelector('a[href="/terms"], a[href="/legal/commerce"]')).toBeNull();
 });
 
-async function renderWithTickets(canPurchase: boolean) {
-  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
-  mocks.api.mockImplementation(async (path: string) => {
-    if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 2, reserved: 0 }, next_expiry: { expires_at: "2027-05-01T00:00:00Z", available: 2 }, can_purchase: canPurchase };
-    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1500, payments: true, due_at: "2026-11-06T00:00:00Z" };
-    throw new Error(`unexpected ${path}`);
-  });
-  await render();
-}
-
-it("チケットを持っている人には、申込画面に残りの枚数といちばん早い有効期限を出し、チケット払いを選べる（本体 #569）", async () => {
-  await renderWithTickets(false);
-  expect(container.textContent).toContain("チケットの残り 2枚");
-  expect(container.textContent).toContain("いちばん早い有効期限");
-  // チケットの販売は終了した（本体 #1031）。購入画面への入口は置かず、保有状況の画面へだけ案内する。
-  expect(container.querySelector('a[href="/me/coaching/tickets"]')?.textContent).toContain("チケット・クーポン");
-  expect(container.querySelector('a[href^="/me/coaching/tickets?return_to"]')).toBeNull();
-  expect(container.textContent).toContain("チケット（残り 2 枚）");
-  expect(container.textContent).not.toContain("チケット（6枚）");
-  expect(container.textContent).not.toContain("5,000円");
-});
-
-it("チケット残高があるときは単発とチケットの二択で、切り替えで内訳と未成年チェックが出し分けられる", async () => {
-  await renderWithTickets(true);
-  const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
-  const single = [...(payment?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("1,500円"))!;
-  const tickets = [...(payment?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("チケット（残り"))!;
-  expect(single.textContent).toBe("1,500円／回（税込）");
-  expect(tickets.getAttribute("aria-pressed")).toBe("true");
-  expect(single.getAttribute("aria-pressed")).toBe("false");
-  expect(container.textContent).not.toContain("カード・Apple Pay・Google Pay");
-  expect(container.querySelector('input[type="checkbox"]')).toBeNull();
-  await act(async () => { single.click(); });
-  expect(single.getAttribute("aria-pressed")).toBe("true");
-  expect(tickets.getAttribute("aria-pressed")).toBe("false");
-  expect(container.textContent).toContain("カード・Apple Pay・Google Pay");
-  expect(container.querySelector('input[type="checkbox"]')).not.toBeNull();
-  await act(async () => { tickets.click(); });
-  expect(tickets.getAttribute("aria-pressed")).toBe("true");
-  expect(container.textContent).not.toContain("カード・Apple Pay・Google Pay");
-  expect(container.querySelector('input[type="checkbox"]')).toBeNull();
-});
-
-it("チケットがなく購入不可のときはチケットの選択肢が出ず、単発のみになる", async () => {
+it("クーポンがなければ単発のみで、チケットの選択肢は出ない（本体 #1909）", async () => {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
   expect(choices).toEqual(["1,500円／回（税込）"]);
   expect(payment?.querySelector("a")).toBeNull();
-  expect(container.textContent).not.toContain("チケット（6枚）");
-});
-
-it("チケットの残りがあっても購入・確認の入口（購入画面）は出さない（本体 #1031）", async () => {
-  await renderWithTickets(true);
-  expect(container.textContent).not.toContain("チケットを購入・確認する");
-  expect(container.querySelector('a[href^="/me/coaching/tickets?return_to"]')).toBeNull();
+  expect(container.textContent).not.toContain("チケット");
 });
 
 it("申込フォームの状態でも先頭の見出し（h1）を出さない（本体 #1255）", async () => {
@@ -234,12 +183,12 @@ it("支払いのある環境（review_open）では申込みの画面を出す�
   expect(container.querySelector('[data-testid="review-closed"]')).toBeNull();
 });
 
-it("チケットがなければ、販売終了後はお支払い方法にチケットの購入の入口を出さない（本体 #1031 S3）", async () => {
+it("お支払い方法にチケットの購入の入口を出さない（本体 #1909）", async () => {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false, sales_open: false, products: [] };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1000, payments: true, due_at: "2026-11-06T00:00:00Z" };
     throw new Error(`unexpected ${path}`);
   });
@@ -259,7 +208,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", offer_items: ["スタート局面の詳しい分析"] }] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
     throw new Error(`unexpected ${path}`);
@@ -341,7 +290,7 @@ function mockReviewOpen(nominees: ReturnType<typeof reviewCoach>[]) {
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: nominees };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
     if (path === "/v1/coaching/requests") return { id: "r1" };
@@ -456,7 +405,7 @@ function mockReviewByEvent(coaches: ReturnType<typeof reviewCoach>[]) {
       const event = new URLSearchParams(path.split("?")[1]).get("event") ?? "";
       return { coaches: coaches.filter((c) => c.events.includes(event)) };
     }
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1000, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path === "/v1/uploads/coaching-video") return { public_id: "pre1" };
     if (path === "/v1/coaching/requests") return { id: "r1" };
@@ -566,7 +515,7 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: true };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     throw new Error(`unexpected ${path}`);
   });
@@ -584,25 +533,6 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
   expectAfter(declaration, refund);
 });
 
-it("チケット払いを選んでも48時間お知らせと返金注記はお支払い方法の下に出る（本体 #841）", async () => {
-  window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
-  mocks.api.mockImplementation(async (path: string) => {
-    if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 2, reserved: 0 }, next_expiry: { expires_at: "2027-05-01T00:00:00Z", available: 2 }, can_purchase: true };
-    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
-    throw new Error(`unexpected ${path}`);
-  });
-  await render();
-  await act(async () => {});
-  const tickets = [...(paymentFieldset()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.startsWith("チケット（残り"))!;
-  expect(tickets.getAttribute("aria-pressed")).toBe("true");
-  expect(container.textContent).not.toContain("カード・Apple Pay・Google Pay");
-  expectAfter(paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。"), paymentFieldset());
-  expectAfter(paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。"), paymentFieldset());
-});
-
 it("英語表示では残した2文が英訳で出て、削除した3文の英訳は出ない（本体 #841）", async () => {
   installEnglish(en);
   setActiveLocale("en");
@@ -611,7 +541,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: true };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     throw new Error(`unexpected ${path}`);
   });
@@ -624,53 +554,6 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   expect(text).not.toContain("per review (");
   expect(text).not.toContain("Paid in advance as a set of");
   expect(text).not.toContain("An available coach receives the request");
-});
-
-it("チケット払いで確認画面へ進み、確定で use_tickets: true を送る", async () => {
-  window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
-  mocks.api.mockImplementation(async (path: string) => {
-    if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" }] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 2, reserved: 0 }, next_expiry: { expires_at: "2027-05-01T00:00:00Z", available: 2 }, can_purchase: true };
-    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
-    if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: "vid1" };
-    if (path === "/v1/coaching/requests") return { id: "r1" };
-    throw new Error(`unexpected ${path}`);
-  });
-  await render();
-  await act(async () => {});
-  const tickets = [...container.querySelectorAll("button")].find((b) => b.textContent?.startsWith("チケット（残り"))!;
-  expect(tickets.getAttribute("aria-pressed")).toBe("true");
-  const textarea = container.querySelector("#review-question")!;
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-    setter.call(textarea, "後半に失速します。");
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    fillSubject();
-  });
-  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-  const file = new File(["x"], "run.mp4", { type: "video/mp4" });
-  Object.defineProperty(input, "files", { value: [file] });
-  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-  await act(async () => {});
-  const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  expect(submit.disabled).toBe(false);
-  await act(async () => { submit.form!.requestSubmit(); });
-  const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]');
-  expect(confirm?.textContent).toContain("確定してチケット1枚で送る");
-  const confirmButton = [...confirm!.querySelectorAll("button")].find((b) => b.textContent === "確定してチケット1枚で送る")!;
-  await act(async () => { confirmButton.click(); });
-  await act(async () => {});
-  const posted = mocks.api.mock.calls.find(([path]) => path === "/v1/coaching/requests");
-  expect(posted).not.toBeUndefined();
-  const body = JSON.parse(String((posted as unknown as [string, { body: string }])[1].body));
-  expect(body.use_tickets).toBe(true);
-  expect(body.method).toBe("tickets");
-  expect(body.requested_coach_id).toBe("c1");
-  expect(mocks.api.mock.calls.filter(([path]) => path === "/v1/uploads/coaching-video")).toHaveLength(1);
-  expect(mocks.upload).toHaveBeenCalledTimes(1);
-  expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 
 it("未ログインならフォームを描画せず、coach 指定を保持してログインへ誘導する", async () => {
@@ -712,118 +595,6 @@ it("ログイン済みで入力しても端末に下書きを保存しない", a
   expect(storageKeys.some((key) => key?.startsWith("review-request-draft:"))).toBe(false);
 });
 
-async function renderTicketConfirm(nextExpiry: { expires_at: string; available: number } | null) {
-  window.history.replaceState(null, "", "/coaching/new?coach=c1");
-  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
-  mocks.api.mockImplementation(async (path: string) => {
-    if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 2, reserved: 0 }, next_expiry: nextExpiry, can_purchase: false };
-    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
-    if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
-    throw new Error(`unexpected ${path}`);
-  });
-  await render();
-  await act(async () => {});
-  const textarea = container.querySelector("#review-question")!;
-  await act(async () => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-    setter.call(textarea, "後半に失速します。200mのラップは12.1 12.3です");
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    fillSubject();
-  });
-  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
-  Object.defineProperty(input, "files", { value: [new File(["x"], "run.mp4", { type: "video/mp4" })] });
-  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-  await act(async () => {});
-  const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  expect(submit.textContent).toBe("申込み内容を確認する");
-  await act(async () => { submit.form!.requestSubmit(); });
-  const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]');
-  expect(confirm).not.toBeNull();
-  return confirm!;
-}
-
-it("チケット版の確認は4項目で、有効期限はお支払い行の中に出る", async () => {
-  const confirm = await renderTicketConfirm({ expires_at: "2027-05-01T00:00:00Z", available: 2 });
-  expect([...confirm.querySelectorAll("dt")].map((d) => d.textContent)).toEqual([
-    "内容",
-    "得られるもの",
-    "種目",
-    "相談内容",
-    "動画の中でどの選手か",
-    "動画",
-    "回答期限",
-    "お支払い",
-    "キャンセル・チケットの戻り",
-  ]);
-  expect(confirm.textContent).toContain("スタンダード（動画1本・担当 コーチc1）");
-  expect(confirm.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます");
-  expect(confirm.textContent).toContain("有効期限");
-  expect(confirm.textContent).toContain("2027");
-  expect(confirm.textContent).toContain("追加の支払いなし");
-  expect(confirm.textContent).toContain("送信時に1枚を確保し、返却時に使います");
-  expect(confirm.textContent).toContain("着手前はキャンセルでき、その場合は1枚戻ります");
-  expect(confirm.textContent).toContain("着手後はキャンセルできません");
-  expect(confirm.textContent).not.toContain("使うチケットの有効期限");
-  expect(confirm.textContent).not.toContain("確定のタイミング");
-  expect(confirm.textContent).not.toContain("戻る場合");
-  expect(confirm.textContent).not.toContain("依頼がコーチの対応中一覧に表示されてから");
-  expect(confirm.textContent).not.toContain("着手前に依頼画面でキャンセルした場合、期限までに添削が返らない場合、またはコーチが例外返却した場合は");
-  expect([...confirm.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["確定してチケット1枚で送る", "戻って直す"]);
-});
-
-it("チケット版の利用規約第6条は項目ではなく小さい文字の注記で出る", async () => {
-  const confirm = await renderTicketConfirm({ expires_at: "2027-05-01T00:00:00Z", available: 2 });
-  const note = [...confirm.querySelectorAll("p")].find((p) => p.textContent?.includes("利用規約第6条のとおりです"));
-  expect(note?.textContent).toBe("運営者・コーチ都合で受けられなかった場合の返金は、利用規約第6条のとおりです。");
-  expect(note?.className).toContain("text-xs");
-  expect(note?.tagName).toBe("P");
-});
-
-it("チケット版の確認で戻って直すと送信せず入力に戻る", async () => {
-  const confirm = await renderTicketConfirm({ expires_at: "2027-05-01T00:00:00Z", available: 2 });
-  await act(async () => { [...confirm.querySelectorAll("button")].find((b) => b.textContent === "戻って直す")!.click(); });
-  expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
-  expect(container.querySelector("form")).not.toBeNull();
-  expect(mocks.upload).toHaveBeenCalledTimes(1);
-  expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
-});
-
-it("有効期限のないチケットはお支払い行に期限なしと出る", async () => {
-  const confirm = await renderTicketConfirm(null);
-  expect(confirm.textContent).toContain("チケット1枚（有効期限 期限なし（以前に購入した分）・追加の支払いなし）");
-});
-
-// 本体 #687：コーチ詳細の入口（?pay=）と、チケットの内訳（通常／無料）の選択。
-const normalExpiry = "2027-05-20T00:00:00Z";
-const rewardExpiry = "2027-04-01T00:00:00Z";
-function kindSummary(normal: number, reward: number) {
-  return {
-    balance: { available: normal + reward, reserved: 0 },
-    next_expiry: normal + reward ? { expires_at: reward ? rewardExpiry : normalExpiry, available: 1 } : null,
-    balance_by_kind: {
-      normal: { available: normal, next_expires_at: normal ? normalExpiry : null },
-      reward: { available: reward, next_expires_at: reward ? rewardExpiry : null },
-    },
-    can_purchase: true,
-  };
-}
-async function renderKinds(search: string, normal: number, reward: number) {
-  window.history.replaceState(null, "", `/coaching/new?coach=c1${search}`);
-  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
-  mocks.api.mockImplementation(async (path: string) => {
-    if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
-    if (path === "/v1/me/coaching/tickets") return kindSummary(normal, reward);
-    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
-    if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: "vid1" };
-    if (path === "/v1/coaching/requests") return { id: "r1" };
-    throw new Error(`unexpected ${path}`);
-  });
-  await render();
-  await act(async () => {});
-}
 const button = (prefix: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.startsWith(prefix));
 const pressed = (prefix: string) => button(prefix)?.getAttribute("aria-pressed");
 async function fillAndConfirm() {
@@ -848,88 +619,6 @@ async function postedBody(confirm: Element, label: string) {
   return JSON.parse(String((posted as unknown as [string, { body: string }])[1].body));
 }
 
-it("入口の指定がなければチケットを選び、内訳は両方あれば無料チケット。内訳は常に出る", async () => {
-  await renderKinds("", 2, 1);
-  expect(pressed("チケット（残り")).toBe("true");
-  expect(button("通常チケット（残り 2 枚）")?.disabled).toBe(false);
-  expect(pressed("通常チケット")).toBe("false");
-  const free = button("無料チケット（残り 1 枚・いちばん早い有効期限 ")!;
-  expect(free.getAttribute("aria-pressed")).toBe("true");
-  expect(free.textContent).toContain("2027");
-  expect(container.textContent).toContain("スタンダード1件はチケット1枚です。");
-  // 単発に切り替えると内訳は出ない。
-  await act(async () => { button("500円")!.click(); });
-  expect(button("通常チケット")).toBeUndefined();
-});
-
-it("片方だけ持っていれば、その側を初期選択する", async () => {
-  await renderKinds("", 2, 0);
-  expect(pressed("チケット（残り")).toBe("true");
-  expect(pressed("通常チケット")).toBe("true");
-  const free = button("無料チケット")!;
-  expect(free.textContent).toBe("無料チケット（残り 0 枚）");
-  expect(free.disabled).toBe(true);
-});
-
-it("?pay=card は単発、?pay=normal は通常チケット、?pay=reward は無料チケットを初期選択する", async () => {
-  await renderKinds("&pay=card", 2, 1);
-  expect(pressed("500円")).toBe("true");
-  expect(pressed("チケット（残り")).toBe("false");
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await renderKinds("&pay=normal", 2, 1);
-  expect(pressed("チケット（残り")).toBe("true");
-  expect(pressed("通常チケット")).toBe("true");
-  expect(pressed("無料チケット")).toBe("false");
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await renderKinds("&pay=reward", 2, 1);
-  expect(pressed("チケット（残り")).toBe("true");
-  expect(pressed("無料チケット")).toBe("true");
-});
-
-it("指定の種別が使えなくなっていたら使える側に直し、どちらもなければ単発にする", async () => {
-  await renderKinds("&pay=reward", 2, 0);
-  expect(pressed("チケット（残り")).toBe("true");
-  expect(pressed("通常チケット")).toBe("true");
-  expect(button("無料チケット")?.disabled).toBe(true);
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await renderKinds("&pay=normal", 0, 0);
-  expect(pressed("500円")).toBe("true");
-  expect(button("通常チケット")).toBeUndefined();
-});
-
-it("無料チケットの確認は無料チケット1枚と特典の期限を出し、ticket_kind: reward を送る", async () => {
-  await renderKinds("&pay=reward", 2, 1);
-  const confirm = await fillAndConfirm();
-  expect([...confirm.querySelectorAll("dt")].map((d) => d.textContent)).toEqual([
-    "内容", "得られるもの", "種目", "相談内容", "動画の中でどの選手か", "動画", "回答期限", "お支払い", "使うチケットの有効期限", "キャンセル・チケットの戻り",
-  ]);
-  expect(confirm.textContent).toContain("無料チケット1枚（このあとのお支払いはありません）");
-  const dd = [...confirm.querySelectorAll("dt")].find((d) => d.textContent === "使うチケットの有効期限")!.nextElementSibling!;
-  expect(dd.textContent).toContain("2027/04/01");
-  const body = await postedBody(confirm, "確定して無料チケット1枚で送る");
-  expect(body.method).toBe("tickets");
-  expect(body.use_tickets).toBe(true);
-  expect(body.ticket_kind).toBe("reward");
-});
-
-it("通常チケットの確認は通常ロットの最速期限を出し、ticket_kind: normal を送る", async () => {
-  await renderKinds("&pay=normal", 2, 1);
-  const confirm = await fillAndConfirm();
-  expect([...confirm.querySelectorAll("dt")].map((d) => d.textContent)).toEqual([
-    "内容", "得られるもの", "種目", "相談内容", "動画の中でどの選手か", "動画", "回答期限", "お支払い", "キャンセル・チケットの戻り",
-  ]);
-  // 全体の最速（無料チケットの 4/1）ではなく、通常ロットの中の最速（5/20）。
-  expect(confirm.textContent).toContain("2027/05/20");
-  expect(confirm.textContent).not.toContain("2027/04/01");
-  const body = await postedBody(confirm, "確定してチケット1枚で送る");
-  expect(body.ticket_kind).toBe("normal");
-});
-
-
-// 動画は必須（#1036）なので、動画を付けたうえで相談内容の必須を確かめる。
 it.each([true])("相談内容を必須にして申込を送る（動画あり=%s）", async (hasVideo) => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
@@ -1072,7 +761,7 @@ const pendingStatus = () => confirmSection()?.querySelector('[role="status"]');
 // 申込みの画面を開いて、相談内容（と動画）を入れ、最終確認を開く。
 // sign は署名の取得の応答、request は /v1/coaching/requests の応答を返す。
 // 申込の動画は必須（#1036）なので、既定で動画を1本選んでから確認画面を開く。
-async function openReviewConfirm({ tickets = false, usd = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
+async function openReviewConfirm({ usd = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
@@ -1086,9 +775,7 @@ async function openReviewConfirm({ tickets = false, usd = false, video = new Fil
       const coach = reviewCoach("c1");
       return { coaches: [usd ? { ...coach, prices: { standard: { US: { available: true, currency: "USD", amount_minor: 5000 } } } } : coach] };
     }
-    if (path === "/v1/me/coaching/tickets") return tickets
-      ? { balance: { available: 2, reserved: 0 }, next_expiry: { expires_at: "2027-05-01T00:00:00Z", available: 2 }, can_purchase: true }
-      : { balance: { available: 0, reserved: 0 }, can_purchase: false };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path === signPath) return sign();
     if (path === "/v1/coaching/requests") return request();
@@ -1103,7 +790,7 @@ async function openReviewConfirm({ tickets = false, usd = false, video = new Fil
     fillSubject();
   });
   if (video) await pickVideo(video);
-  if (!tickets && !usd) await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  if (!usd) await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async () => container.querySelector("form")!.requestSubmit());
   await act(async () => {});
   expect(confirmSection()).not.toBeNull();
@@ -1128,14 +815,6 @@ it("A4: カード払いの確定後は「お支払い画面へ移動していま
   expect(pendingStatus()?.textContent).toBe("お支払い画面へ移動しています");
   expect(pendingStatus()?.querySelector("svg.screen-loader-watch")).not.toBeNull();
   expect([...confirmSection()!.querySelectorAll("button")].map((b) => b.disabled)).toEqual([true, true]);
-});
-
-it("A4: チケットで送る確定後は既定の「処理しています」を出す", async () => {
-  await openReviewConfirm({ tickets: true, request: () => new Promise(() => {}) });
-  expect(confirmSection()!.querySelector("button")!.textContent).toBe("確定してチケット1枚で送る");
-  await pressConfirm();
-  expect(pendingStatus()?.textContent).toBe("処理しています");
-  expect(pendingStatus()?.querySelector("svg.screen-loader-watch")).not.toBeNull();
 });
 
 it("A4: 送れなかったときは待ち表示が消えてエラー文が出る（二重送信の防止は従来どおり）", async () => {
@@ -1474,13 +1153,12 @@ it("署名と違う public_id で上がったら申込を作らず、エラー�
   expect(container.textContent).toContain("アップロードに失敗しました");
 });
 
-// W3（#1036）: 申込の動画は必須。動画を選ばないと確認画面へ進まず、署名も申込も送らない。カード・チケット・クーポンのどれでも同じ。
+// W3（#1036）: 申込の動画は必須。動画を選ばないと確認画面へ進まず、署名も申込も送らない。カード・クーポンのどちらでも同じ。
 it.each([
-  ["カード", "", 0, 0, "8,000円"],
-  ["チケット", "", 0, 2, "チケット（残り"],
-  ["クーポン", "&pay=coupon", 1, 0, "¥1,000クーポン"],
-] as const)("W3: 動画未選択では確認画面へ進まず「動画を選んでください」を出す（%s）", async (_label, search, coupons, tickets, chip) => {
-  await renderCoupons(search, coupons, tickets);
+  ["カード", "", 0, "8,000円"],
+  ["クーポン", "&pay=coupon", 1, "¥1,000クーポン"],
+] as const)("W3: 動画未選択では確認画面へ進まず「動画を選んでください」を出す（%s）", async (_label, search, coupons, chip) => {
+  await renderCoupons(search, coupons);
   expect(pressed(chip)).toBe("true");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
   if (declaration && !declaration.checked) await act(async () => declaration.click());
@@ -1643,14 +1321,13 @@ it("B4: 選手情報に連絡先らしき文字列があると確認画面に進
 });
 
 // ---- 本体 #1031：紹介特典のクーポン（#1453 で ¥2,000、申込金額 ¥3,000 以上だけ）----
-async function renderCoupons(search: string, coupons: number, tickets = 0, price = 8000, amount = 1000) {
+async function renderCoupons(search: string, coupons: number, price = 8000, amount = 1000) {
   window.history.replaceState(null, "", `/coaching/new?coach=c1${search}`);
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
-    if (path === "/v1/me/coaching/tickets") return {
-      ...kindSummary(tickets, 0), can_purchase: false, sales_open: false,
+    if (path === "/v1/me/coaching/coupons") return {
       coupons: { available: coupons, next_expires_at: coupons ? "2027-05-14T09:00:00Z" : null, amount_yen: amount },
     };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: price, payments: true, due_at: "2026-11-06T00:00:00Z" };
@@ -1666,7 +1343,7 @@ it("クーポンを持っている人にはクーポンの選択肢を出し、�
   await renderCoupons("", 2);
   const chipButton = button("¥1,000クーポン（残り 2 枚）");
   expect(chipButton).toBeDefined();
-  // 入口の指定がなければ、チケット→クーポン→単発の順に使えるものを選ぶ。
+  // 入口の指定がなければ、クーポン→単発の順に使えるものを選ぶ。
   expect(chipButton!.getAttribute("aria-pressed")).toBe("true");
   await act(async () => { button("8,000円")!.click(); });
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
@@ -1715,14 +1392,26 @@ it("?pay=coupon はクーポンを初期選択し、確認画面に内訳を出�
   const body = await postedBody(confirm, "確定してお支払いへ");
   expect(body.method).toBe("card");
   expect(body.use_coupon).toBe(true);
-  expect(body.use_tickets).toBe(false);
+  expect(body.use_tickets).toBeUndefined();
+  expect(body.ticket_kind).toBeUndefined();
   expect(body.referral_code).toBeUndefined();
 });
 
 // 現行の額面（¥2,000）と下限（¥3,000）では支払いが0円になる申込みは起きないが、0円の経路は残している（#1453）。
 // 額面が価格以上のクーポン（API の amount_yen）で、その経路が従来どおり動くことを確かめる。
+it("?pay=normal / ?pay=reward は無視され、カードが初期選択になる（本体 #1909）", async () => {
+  await renderCoupons("&pay=normal", 0);
+  expect(pressed("8,000円")).toBe("true");
+  expect(container.textContent).not.toContain("チケット");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await renderCoupons("&pay=reward", 0);
+  expect(pressed("8,000円")).toBe("true");
+  expect(container.textContent).not.toContain("チケット");
+});
+
 it("価格の全額をクーポンで割り引くときは、このあとのお支払いがないと示し、クーポンで送る", async () => {
-  await renderCoupons("&pay=coupon", 1, 0, 3000, 3000);
+  await renderCoupons("&pay=coupon", 1, 3000, 3000);
   expect(container.querySelector('[aria-label="クーポンの内訳"]')?.textContent).toContain("お支払い 0円");
   expect(container.textContent).toContain("クーポンで全額を払うので、このあとのお支払いはありません。");
   const confirm = await fillAndConfirm();
@@ -1732,19 +1421,8 @@ it("価格の全額をクーポンで割り引くときは、このあとのお�
   expect(body.use_coupon).toBe(true);
 });
 
-it("チケットとクーポンの両方があるときは、どちらか一方だけを選べる（併用しない）", async () => {
-  await renderCoupons("&pay=coupon", 1, 2);
-  expect(pressed("¥1,000クーポン")).toBe("true");
-  expect(pressed("チケット（残り")).toBe("false");
-  await act(async () => { button("チケット（残り")!.click(); });
-  expect(pressed("¥1,000クーポン")).toBe("false");
-  expect(pressed("チケット（残り")).toBe("true");
-  expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
-});
-
-// 本体 #1453 T8：クーポンは ¥3,000 以上の申込みだけで使える。¥3,000 未満のコーチでは選べず、理由を出す。
 it("金額が ¥3,000 未満のコーチではクーポンを選べず、理由を出す（#1453 T8）", async () => {
-  await renderCoupons("", 2, 0, 2999);
+  await renderCoupons("", 2, 2999);
   const chipButton = button("¥1,000クーポン（残り 2 枚）");
   expect(chipButton?.disabled).toBe(true);
   expect(chipButton?.getAttribute("aria-pressed")).toBe("false");
@@ -1754,7 +1432,7 @@ it("金額が ¥3,000 未満のコーチではクーポンを選べず、理由�
 });
 
 it("金額がちょうど ¥3,000 ならクーポンを選べて、確認画面の内訳に −¥2,000 が載る（#1453 T8）", async () => {
-  await renderCoupons("", 1, 0, 3000);
+  await renderCoupons("", 1, 3000);
   const chipButton = button("¥1,000クーポン（残り 1 枚）");
   expect(chipButton?.disabled).toBe(false);
   expect(chipButton?.getAttribute("aria-pressed")).toBe("true");
@@ -1769,7 +1447,7 @@ it("金額がちょうど ¥3,000 ならクーポンを選べて、確認画面�
 });
 
 it("?pay=coupon で開いても金額が ¥3,000 未満ならクーポンの選択を外し、カードで送る（#1453 T8）", async () => {
-  await renderCoupons("&pay=coupon", 1, 0, 2999);
+  await renderCoupons("&pay=coupon", 1, 2999);
   expect(pressed("¥1,000クーポン")).toBe("false");
   expect(pressed("2,999円")).toBe("true");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
@@ -1787,7 +1465,7 @@ it("選んだコーチの有効価格を料金に出す（#1052 T10）", async (
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", price_yen: 2500 }] };
-    if (path === "/v1/me/coaching/tickets") return { balance: { available: 0, reserved: 0 }, can_purchase: false, sales_open: false, products: [] };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1000, payments: true, due_at: "2026-11-06T00:00:00Z" };
     throw new Error(`unexpected ${path}`);
   });
@@ -1798,7 +1476,7 @@ it("選んだコーチの有効価格を料金に出す（#1052 T10）", async (
 
 // 本体 #1109 T3：動画でないファイルは、種別チェックで早期に知らせて先へ進ませない。
 it("動画でないファイルを選ぶと「動画ファイルを選んでください」が出て、動画を選べば従来どおり進める（本体 #1109 T3）", async () => {
-  await renderCoupons("", 0, 0);
+  await renderCoupons("", 0);
   await pickVideo(new File(["x"], "memo.txt", { type: "text/plain" }));
   expect(container.textContent).toContain("動画ファイルを選んでください");
   const textarea = container.querySelector("#review-question")!;
@@ -1905,13 +1583,8 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
 });
 
 it("日本語表示の最終確認では対象・カード文言が出ない（クーポン全額）", async () => {
-  await renderCoupons("&pay=coupon", 1, 0, 3000, 3000);
+  await renderCoupons("&pay=coupon", 1, 3000, 3000);
   const confirm = await fillAndConfirm();
-  expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
-});
-
-it("日本語表示の最終確認では対象・カード文言が出ない（チケット）", async () => {
-  const confirm = await renderTicketConfirm({ expires_at: "2027-05-01T00:00:00Z", available: 2 });
   expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
 
@@ -1951,12 +1624,13 @@ it("米国単発では確認済みドル金額と住所だけを決済入口へ�
     vi.stubGlobal("location", { ...window.location, assign });
     const posted = await postedBody(confirm, "確定してお支払いへ");
     expect(posted).toMatchObject({
-      method: "card", use_tickets: false, use_coupon: false,
+      method: "card", use_coupon: false,
       usd_checkout: {
         attempt_id: expect.any(String), billing_address: { name: "Test User", line1: "100 Main St", city: "Louisville", state: "KY", zip: "40202" },
         price_cents: 5000, coupon_cents: 0, tax_cents: 300, total_cents: 5300,
       },
     });
+    expect(posted.use_tickets).toBeUndefined();
     expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/test");
   } finally {
     vi.unstubAllGlobals();

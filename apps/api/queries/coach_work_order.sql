@@ -11,10 +11,6 @@ SELECT * FROM coach_work_orders WHERE review_request_id = $1 AND coach_id = $2;
 -- name: GetConsultationWorkOrder :one
 SELECT * FROM coach_work_orders WHERE consultation_id = $1 AND coach_id = $2;
 
--- name: GetReviewTicketTerms :one
--- チケットで払った添削の、割引前の価格と報酬率(依頼のときに確定したもの)。
-SELECT nominal_yen, share_percent FROM coaching_ticket_reservations WHERE request_id = $1;
-
 -- name: InsertWorkOrderNotification :exec
 -- 取引条件を届けるお知らせ。法律上の明示にあたるので、本人の通知の設定に関わらず、まとめずに必ず1件入れる。
 INSERT INTO notifications (id, recipient_id, kind, title, body, url, coaching_role)

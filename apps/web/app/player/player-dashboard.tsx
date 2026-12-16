@@ -18,21 +18,21 @@ import { useEffect, useState } from "react";
 // コーチ画面の縦の余り配分（CoachTiles の ResizeObserver）は持ち込まない（#940）。
 // 継続プランは休眠させたので（本体 #1007）、「継続プラン」「無料相談」のタイルは出さない。件数の取得と CountKey はそのまま残す。
 // 運営者決定（2026-12-05、本体 #1267）：タイルは スタンダード／プレミアム／クーポン／通知 の4つ。プレミアムは依頼一覧の
-// ?plan=premium（プレミアムの依頼だけ）へ飛び、件数は player_premium_count。チケットは廃止済みなので旧チケットタイルは
-// クーポンタイルに置き換える（URL と件数 player_ticket_count はそのまま）。player_premium_count を返さない API
+// ?plan=premium（プレミアムの依頼だけ）へ飛び、件数は player_premium_count。クーポンタイルの件数は
+// player_coupon_count（URL は既存リンク互換のため /me/coaching/tickets のまま）。player_premium_count を返さない API
 // （デプロイ順の途中）では 0 扱いでバッジを出さないだけ。
 type CountKey =
   | "player_one_time_count"
   | "player_premium_count"
   | "player_personal_count"
   | "player_support_count"
-  | "player_ticket_count";
+  | "player_coupon_count";
 type TileCounts = Partial<Record<CountKey, number>>;
 
 const tiles: { href: string; label: string; Icon: LucideIcon; countKey?: CountKey }[] = [
   { href: "/me/coaching/requests", label: "スタンダード", Icon: Star, countKey: "player_one_time_count" },
   { href: "/me/coaching/requests?plan=premium", label: "プレミアム", Icon: Crown, countKey: "player_premium_count" },
-  { href: "/me/coaching/tickets", label: "クーポン", Icon: TicketPercent, countKey: "player_ticket_count" },
+  { href: "/me/coaching/tickets", label: "クーポン", Icon: TicketPercent, countKey: "player_coupon_count" },
   { href: "/me/push", label: "通知", Icon: BellRing },
 ];
 
@@ -88,7 +88,7 @@ export function PlayerDashboard() {
               player_premium_count: validCount(data?.player_premium_count),
               player_personal_count: validCount(data?.player_personal_count),
               player_support_count: validCount(data?.player_support_count),
-              player_ticket_count: validCount(data?.player_ticket_count),
+              player_coupon_count: validCount(data?.player_coupon_count),
             },
           });
         })

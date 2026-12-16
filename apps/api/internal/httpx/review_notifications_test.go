@@ -56,7 +56,7 @@ func TestNominatedReviewNotifications(t *testing.T) {
 	}
 	start := func() string {
 		t.Helper()
-		id := chosenReview(t, h, tu, coach.String(), "card", false)
+		id := chosenReview(t, h, tu, coach.String(), "card")
 		payChosenReview(t, h, id, "card")
 		return id
 	}

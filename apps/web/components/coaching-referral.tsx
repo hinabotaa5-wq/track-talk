@@ -5,7 +5,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
-import type { Referral } from "@/lib/coaching-tickets";
+import type { Referral } from "@/lib/coaching-coupons";
 import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
 
@@ -95,14 +95,12 @@ export function LoadedReferralCard({ token, variant = "full" }: { token: string 
 
 function ReferralCard({ referral, variant = "full" }: { referral: Referral; variant?: "full" | "compact" }) {
   const [copyStatus, setCopyStatus] = useState("");
-  const { code, active, friend_count, granted_at, expires_at, reward_kind } = referral;
-  // 発行済みの特典チケット（本体 #1031 より前の付与）は、発行時の条件のまま表示する。
-  const legacyTicket = reward_kind === "ticket";
+  const { code, active, friend_count, granted_at, expires_at } = referral;
   const compact = variant === "compact";
   return <section className={compact ? "app-card space-y-1 rounded-xl p-3" : "app-card space-y-2 rounded-xl p-4"}>
     <h2 className={compact ? "text-sm font-semibold" : "font-semibold"}>{referralHeadline()}</h2>
     {compact ? null : <p className="text-sm">{referralBody()}</p>}
-    <p className="text-xs">{legacyTicket ? L("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません") : referralConditions()}</p>
+    <p className="text-xs">{referralConditions()}</p>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p className="text-sm">{L("あなたの紹介コード")} <strong className={active ? "font-mono tracking-wider" : "font-mono tracking-wider text-slate-500 line-through decoration-red-500 decoration-2"}>{code}</strong></p>
       {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" onClick={async () => {
@@ -133,12 +131,12 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
       }}>{L("共有")}</Button> : null}
     </div>
     {copyStatus ? <p role="status" className="text-xs">{copyStatus}</p> : null}
-    {granted_at ? <p className="text-sm font-semibold">{legacyTicket ? L("紹介特典をプレゼントしました") : L("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました")}</p>
+    {granted_at ? <p className="text-sm font-semibold">{L("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました")}</p>
       : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で¥1,000クーポン2枚（合計2,000円分）") : L("あと2人で¥1,000クーポン2枚（合計2,000円分）")}</p> : null}
     {!compact && granted_at && expires_at ? <div className="space-y-1 text-xs">
       <p>{L("付与日 {v0}", { v0: formatDateTime(granted_at) })}</p>
       <p>{L("有効期限 {v0}", { v0: formatDateTime(expires_at) })}</p>
-      <p>{legacyTicket ? L("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません") : couponTerms()}</p>
+      <p>{couponTerms()}</p>
     </div> : null}
     {compact || active ? null : <p className="text-sm">{L("このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。")}</p>}
   </section>;

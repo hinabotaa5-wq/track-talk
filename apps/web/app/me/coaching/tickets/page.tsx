@@ -5,20 +5,17 @@ import { LoadedReferralCard } from "@/components/coaching-referral";
 import { L } from "@/lib/i18n";
 
 import { SellerNote } from "@/components/seller-note";
-import { TicketBalance } from "@/components/ticket-balance";
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import type { CouponSummary, TicketSummary } from "@/lib/coaching-tickets";
+import type { CouponAccount, CouponSummary } from "@/lib/coaching-coupons";
 import { displayCouponAmount, formatDateTime } from "@/lib/format";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
-// クーポンの画面（運営者決定 2026-12-05、本体 #1267）。チケット販売は終了（本体 #1031）だが、
-// 無料チケット等の発行済み残高を持つ人がいるため、残高が1枚以上あるときはチケット残りも出す（本体 #1876）。
-// 購入履歴・販売終了文・購入の導線は置かない。URLと取得は従来どおり。
+// クーポン専用の画面（本体 #1909）。URL は既存リンク・通知リンク先の互換のため /me/coaching/tickets のまま。
 
 // CouponBalance は、紹介特典のクーポンの枚数といちばん早い失効日。
 function CouponBalance({ coupons }: { coupons: CouponSummary }) {
@@ -39,21 +36,21 @@ function CouponBalance({ coupons }: { coupons: CouponSummary }) {
   );
 }
 
-function TicketsPage() {
+function CouponsPage() {
   const { session, token, loading } = useAuth();
   const residenceCountry = useResidenceCountry(token);
   const router = useRouter();
   const params = useSearchParams();
   // 本体 #1108：残高は「どの利用者の分か」と組で持ち、表示中の利用者と一致するときだけ出す（#1011 の方式に揃える）。
   const userKey = token ? session?.user?.id ?? token : null;
-  const [loaded, setLoaded] = useState<{ key: string | null; summary: TicketSummary | null }>({ key: null, summary: null });
+  const [loaded, setLoaded] = useState<{ key: string | null; summary: CouponAccount | null }>({ key: null, summary: null });
   const [errorLoaded, setErrorLoaded] = useState<{ key: string | null; message: string }>({ key: null, message: "" });
   const summary = userKey && loaded.key === userKey ? loaded.summary : null;
   const error = userKey && errorLoaded.key === userKey ? errorLoaded.message : "";
 
   const load = useCallback(async () => {
     if (!userKey) return;
-    const data = await apiFetch<TicketSummary>("/v1/me/coaching/tickets", { token });
+    const data = await apiFetch<CouponAccount>("/v1/me/coaching/coupons", { token });
     setLoaded({ key: userKey, summary: data });
     setErrorLoaded({ key: userKey, message: "" });
   }, [token, userKey]);
@@ -92,11 +89,10 @@ function TicketsPage() {
     {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
     <Button type="button" onClick={() => void load().catch(() => setErrorLoaded({ key: userKey, message: L("読み込めませんでした") }))}>{L("クーポン情報を再読み込み")}</Button>
     {summary ? <>
-      {summary.balance.available >= 1 || summary.balance.reserved >= 1 ? <TicketBalance summary={summary} /> : null}
       {summary.coupons ? <CouponBalance coupons={summary.coupons} /> : null}
       <LoadedReferralCard token={token} />
     </> : null}
   </div>;
 }
 
-export default function Page() { return <Suspense fallback={<PageLoading screen label={L("読み込み中...")} />}><TicketsPage /></Suspense>; }
+export default function Page() { return <Suspense fallback={<PageLoading screen label={L("読み込み中...")} />}><CouponsPage /></Suspense>; }

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestFindTicketRefundUsesAllPagesAndOperationID(t *testing.T) {
+func TestFindRefundByOperationUsesAllPagesAndOperationID(t *testing.T) {
 	calls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -27,7 +27,7 @@ func TestFindTicketRefundUsesAllPagesAndOperationID(t *testing.T) {
 	}))
 	defer server.Close()
 	c := Client{Secret: "sk_test", APIBase: server.URL}
-	refund, err := c.FindTicketRefund(context.Background(), "pi_ticket", "operation")
+	refund, err := c.FindRefundByOperation(context.Background(), "pi_ticket", "operation")
 	if err != nil || refund == nil || refund.ID != "re_found" || calls != 2 {
 		t.Fatalf("refund %+v calls=%d err=%v", refund, calls, err)
 	}
@@ -49,13 +49,13 @@ func TestCreateTicketRefundKeepsPermanentOperationMetadata(t *testing.T) {
 	}
 }
 
-func TestFindTicketRefundRejectsBrokenPagination(t *testing.T) {
+func TestFindRefundByOperationRejectsBrokenPagination(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"data":[],"has_more":true}`))
 	}))
 	defer server.Close()
 	c := Client{Secret: "sk_test", APIBase: server.URL}
-	if _, err := c.FindTicketRefund(context.Background(), "pi_ticket", "operation"); err == nil {
+	if _, err := c.FindRefundByOperation(context.Background(), "pi_ticket", "operation"); err == nil {
 		t.Fatal("expected pagination error")
 	}
 }

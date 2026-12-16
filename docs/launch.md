@@ -42,7 +42,7 @@ API は、Stripe の鍵だけ入れて Webhook の鍵が無いときや、本番
 - `STRIPE_SECRET_KEY` と `STRIPE_WEBHOOK_SECRET` をCloud RunからSecret Managerの数値バージョンへの参照として設定して、「Deploy API」を流す。起動ログの `stripe mode=live` で本番の鍵だと確かめる
 - 運営者の決定（2026-10-29）：PayPayの承認が下りるまで、コーチング公開・新規受付のフラグは開けない。承認後、同じ日に「公開フラグを開ける → 手順書C（Connect同期確認）→ 手順書B（実決済テスト）」の順で進める。`COACHING_NEW_ACCEPTANCE_ENABLED` はCが成功するまでオフを維持し、成功後、Bの実施前に開ける。
   - APIの `COACHING_ENABLED` は「Configure Coaching Availability」（`.github/workflows/enable-coaching.yml`）の `operation=configure_availability`（既定）と `enabled=true` で開ける。この操作は従来どおり `COACHING_NEW_ACCEPTANCE_ENABLED=0` にし、Cの間は新規受付を停止する。公開を戻す場合は同じ操作で `enabled=false` を選ぶ。
-  - 同日の手順書Cが成功した後に、同ワークフローを `operation=open_new_acceptance`、`confirm_open_new_acceptance=true` で別途実行し、新規受付だけを開けてから[手順書B](runbooks/stripe-live-20261029.html#rb-b)へ進む。この操作の `enabled` は使わず、`COACHING_NEW_ACCEPTANCE_ENABLED=1` だけを更新する。`COACHING_ENABLED`・`COACHING_MESSAGING_ENABLED`・`COACHING_TICKET_SALES_ENABLED`・`REVIEW_RANDOM_ASSIGN_ENABLED` は現在値を維持する。確認入力は既定でfalseで、未確認なら認証・更新前に失敗する。PayPay承認・C成功は運営者が確認する前提で、自動判定ではない。
+  - 同日の手順書Cが成功した後に、同ワークフローを `operation=open_new_acceptance`、`confirm_open_new_acceptance=true` で別途実行し、新規受付だけを開けてから[手順書B](runbooks/stripe-live-20261029.html#rb-b)へ進む。この操作の `enabled` は使わず、`COACHING_NEW_ACCEPTANCE_ENABLED=1` だけを更新する。`COACHING_ENABLED`・`COACHING_MESSAGING_ENABLED`・`REVIEW_RANDOM_ASSIGN_ENABLED` は現在値を維持する。確認入力は既定でfalseで、未確認なら認証・更新前に失敗する。PayPay承認・C成功は運営者が確認する前提で、自動判定ではない。
   - コーチ一覧のフラグ（API の `/v1/coaches`）は、同ワークフローを `operation=configure_coach_list` で実行して `COACHING_COACH_LIST_ENABLED` だけを切り替える。公開は `coach_list_enabled=true` と `confirm_open_coach_list=true`、準備中に戻すのは `coach_list_enabled=false`（確認入力は不要）。この操作は `enabled` を使わず、`COACHING_ENABLED`・`COACHING_NEW_ACCEPTANCE_ENABLED` ほかのフラグは現在値を維持する。逆に、ほかの操作は一覧フラグに触れない。Web 側は `netlify.toml` の `NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED` を同じ値にする（PR のマージと「Deploy Web」が必要）。コーチングが開いている間、特集ページ用の特集コーチのプロフィール取得（`GET /v1/coaches/{id}`）は一覧フラグ OFF でも有効。Web にはいまコーチ一覧を表示する画面がない（`/coaching` は特集ページが入口で、一覧は表示しない。`/coaches` は `/coaching` へリダイレクトし、コーチ詳細ページは廃止済み）ため、一覧フラグを開けても Web の見た目は変わらない。
   - Webの `NEXT_PUBLIC_COACHING_ENABLED` は `netlify.toml` に直書きされているため、同ファイルを変更するPRのマージと「Deploy Web」の実行が必要。API側の切り替えだけではWebは公開されない。
 - 公開前の少額の実決済・返金確認は、手順書Bの動画添削テストで行う。テスト1はコーチの辞退によるカードの仮押さえ取消し、テスト3はPayPayの全額返金を確認する。テスト2は確定済みのため返金しない。確定済みの添削を返金する管理画面はなく、Stripe Dashboardで返金するとアプリの記録とずれる。これは未解決の制約であり、返金機能が整備済みとは扱わない。
@@ -68,9 +68,8 @@ API は、Stripe の鍵だけ入れて Webhook の鍵が無いときや、本番
 |---|---|
 | `COACHING_ENABLED=1` | APIの既存契約・会話・手動返金・定期処理を稼働する（Webhookはこのフラグによらず受信） |
 | `NEXT_PUBLIC_COACHING_ENABLED=1` | Webのコーチング画面を表示する（ビルド時に設定） |
-| `COACHING_NEW_ACCEPTANCE_ENABLED=1` | 新しい動画添削の依頼の送信／支払いを受け付ける。追加質問の新規購入は #984 で販売終了しており、このフラグでは開かない。チケット購入は #1031 で販売終了し、どのフラグでも再開しない |
+| `COACHING_NEW_ACCEPTANCE_ENABLED=1` | 新しい動画添削の依頼の送信／支払いを受け付ける。追加質問の新規購入は #984 で販売終了しており、このフラグでは開かない |
 | `COACH_IDENTITY_KEY` | コーチの本名・住所・電話番号を暗号化する鍵（`openssl rand -base64 32`）。DB とは別に Secret Manager に置く。変えると登録済みの情報が読めなくなる。空の間はコーチの特商法の登録ができず、プランを公開できない |
-| `COACHING_TICKET_SALES_ENABLED` | 廃止（本体 #1031）。API はこの値を読まず、どの値でもチケットの購入は `409 ticket_sales_closed` になる（再開の経路はない）。購入済みチケットの残高・履歴・返金・申込みでの利用は使える |
 | `REVIEW_RANDOM_ASSIGN_ENABLED=1` | 技術的には動画添削のおまかせ（受付中のコーチへの割り当て・再割り当て）を許可する設定。選手がコーチを選ぶ方式だけにしたので、空（停止）のままにする |
 | `COACHING_MESSAGING_ENABLED=1` / `NEXT_PUBLIC_COACHING_MESSAGING_ENABLED=1` | 有料の1対1のやりとり（契約のやりとり欄・サポートプランの追加相談・添削の確認質問と補足）の送信を開く。**電気通信事業の届出が受理されてから立てる**。空の間は大会サポート・対面指導のプランを公開できない |
 | `COACHING_COACH_LIST_ENABLED=1` / `NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED=1` | コーチ一覧の API（`GET /v1/coaches`）を公開する。Web にはいまコーチ一覧を表示する画面がない（`/coaching` は特集ページが入口で、一覧は表示しない。`/coaches` は `/coaching` へリダイレクトし、コーチ詳細ページは廃止済み）。`COACHING_ENABLED` も立っているときだけ効く。空の間は一覧だけ準備中（API は 404）で、動画添削の申込み（指名候補 `GET /v1/coaching/nominees`）は使える。開ける時期は運営者が決める。コーチングが開いている間、特集ページ用の特集コーチのプロフィール取得（`GET /v1/coaches/{id}`）は一覧フラグ OFF でも有効 |
@@ -78,14 +77,14 @@ API は、Stripe の鍵だけ入れて Webhook の鍵が無いときや、本番
 
 - 新規受付は既定で停止。APIを更新した後に既存の公開設定だけでは受付が再開しないことに注意する。
 - 問題時は `COACHING_NEW_ACCEPTANCE_ENABLED` だけを空にしてAPIを再デプロイする。APIとWebの `COACHING_ENABLED` は維持し、購入済みの履行と返金を続ける。
-- 受付停止中も、既に申込済みの指名契約の受諾・基本料金の支払い、既存の添削回答・会話・通話／対面予約、返金、送金、停止前に作成した決済画面への遅延通知を受け付ける。追加質問の新しい送信・支払いとチケットの追加購入は止める。下書きの保存と閲覧は続けられる。
+- 受付停止中も、既に申込済みの指名契約の受諾・基本料金の支払い、既存の添削回答・会話・通話／対面予約、返金、送金、停止前に作成した決済画面への遅延通知を受け付ける。追加質問の新しい送信・支払いは止める。下書きの保存と閲覧は続けられる。
 - `COACHING_ENABLED` 自体を切ると既存取引の画面・操作と定期処理が404になるので、取引開始後の受付停止には使わない。署名検証された決済・Connect Webhookは引き続き受信する。
 
 ### 移行前の確認
 
 1. DBのバックアップと復元手順を確認し、ステージングへ復元する。旧依頼・旧契約の件数、状態別件数、料金・含有回数・開始終了日時、決済と報酬を保存する。会話本文や保護者の秘密リンクは監査メモへコピーしない。
 2. 既存マイグレーションは変更せず、起動時に未適用のものを番号順に適用する。旧契約の移行は `000093`〜`000099`（`000098` の返金理由、`000099` の対面条件）を含み、その後の都度払い・指名制・保護者同意等のマイグレーションも対象コミットまで適用する。旧契約は `fulfillment_version=0`、既存のサービス分類なしはそのまま維持し、新しい条件で上書きしない。
-3. 復元したDBで旧契約の料金・回数・終了条件が変わっていないこと、旧都度払いとチケットが同じ依頼で二重精算されないことを確認する。旧契約の受諾・保護者決済・通常メッセージ・返金も確認する。
+3. 復元したDBで旧契約の料金・回数・終了条件が変わっていないこと、同じ依頼で二重精算されないことを確認する。旧契約の受諾・保護者決済・通常メッセージ・返金も確認する。
 4. 新規受付を停止したままAPI/Webを更新する。Webhookの署名、定期処理の認証と実行履歴、管理者以外が会計照合を読めないことを確認する。
 5. コーチ誓約第2版を案内する。再同意前も既存プランが表示され、対面の公開にだけ再同意が必要であることを確認する。
 
@@ -98,8 +97,8 @@ API は、Stripe の鍵だけ入れて Webhook の鍵が無いときや、本番
 
 ### 日次の照合と復旧
 
-- 管理画面の「コーチングの会計照合」（`/admin/coaching/reconciliation`）または `GET /v1/admin/coaching/reconciliation` を管理者で開く。一つのDBスナップショットで、残高と台帳、支払い済み購入と付与、チケット利用確定と報酬の金額・率を照合する。利用確定後に元の依頼・相談が削除された記録は、残る参照IDがある範囲で照合する。
+- 管理画面の「コーチングの会計照合」（`/admin/coaching/reconciliation`）または `GET /v1/admin/coaching/reconciliation` を管理者で開く。一つのDBスナップショットで、返金待ちとコーチへの送金待ちの件数を確認する。
 - 不一致は0件を確認する。送金待ちは月次送金まで通常発生する。返金待ちの件数も異常件数とは分け、日付・前日件数・調査した購入IDなどを運用記録へ残す。件数だけでは同じ返金の滞留を特定できないので、個別管理画面で状態を追う。
-- チケット・追加質問の返金待ちは各管理画面から照合・再試行する。大会サポート・対面は契約の返金状態と定期処理の `support_settled` を確認する。処理件数は返金完了件数ではない。
+- 追加質問の返金待ちは管理画面から照合・再試行する。大会サポート・対面は契約の返金状態と定期処理の `support_settled` を確認する。処理件数は返金完了件数ではない。
 - Stripe側の支払い・返金・送金を同日のアプリ記録と照合する。この画面は外部への照会や、Stripe側だけに存在する支払い／手動返金の検出を行わない。
 - 不一致時は新規受付を停止し、通知・定期処理の失敗ログと対象IDを調べる。付与や報酬を手で追加する前に、既存の操作IDで処理が完了しているか確認する。DBを以前の状態へ戻すと外部決済との食い違いが起きるため、バックアップへの復元やマイグレーションの巻き戻しを取引の復旧手順として実行しない。

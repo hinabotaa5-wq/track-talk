@@ -67,12 +67,8 @@ func (s *Server) consultationRoot(ctx context.Context, q *db.Queries, id uuid.UU
 	return room, nil
 }
 
-// reviewConsultationFunding は、フォーム添削の追加質問の払い方を決める。都度払いのみで、チケットは使えない
-// （チケットは添削本体専用）。残高があっても都度払いにする。
+// フォーム添削の追加質問は都度払いのみ（funding は常に "cash"）。
 // 18歳未満の都度払いは本人が自分で払い、送る時と支払い画面を作る時に購入のたびの宣言を確かめる（minor_purchase.go）。
-func reviewConsultationFunding(ctx context.Context, q *db.Queries, room consultationRoom) (string, error) {
-	return "cash", nil
-}
 func (s *Server) consultationRoomAccess(w http.ResponseWriter, r *http.Request) (consultationRoom, string, bool) {
 	id, ok := parseUUIDParam(w, r, "id")
 	if !ok {
@@ -127,9 +123,9 @@ func (s *Server) consultationRoomAccess(w http.ResponseWriter, r *http.Request) 
 }
 
 // consultationReachedCoach は、この追加質問・追加相談がコーチに届いたことがあるか。
-// コーチに見せるのは、送信（チケット）か支払い（都度払い）が一度でも成立したものだけ。いまの状態だけで決めると、
+// コーチに見せるのは、支払い（都度払い）が一度でも成立したものだけ。いまの状態だけで決めると、
 // 下書きや支払い待ちのまま取り下げた・期限が切れたもの（cancelled／expired）までコーチに見えてしまう。
-// 送信・支払いが成立すると respond_by が入る（SubmitTicketConsultation・MarkConsultationPaid）ので、それを印にする。
+// 支払いが成立すると respond_by が入る（MarkConsultationPaid）ので、それを印にする。
 func consultationReachedCoach(c db.CoachingConsultation) bool {
 	switch c.Status {
 	case "draft", "awaiting_payment":
@@ -208,7 +204,7 @@ func (s *Server) requireConsultationSend(w http.ResponseWriter, c db.CoachingCon
 // consultationDeliveredThenExpired は、期限切れがコーチに届いた後のものかを保存済みの実績で判定する。
 // 都度払いは MarkConsultationPaid が paid_at を保存する。期限後の入金では同じ SQL・同じ now() で
 // closed_at も保存するので両者が等しい。通常の送達後の終了は paid_at より後になる。
-// チケットは SubmitTicketConsultation が成功した場合だけ respond_by が入る（期限後入金の経路はない）。
+// 廃止前のチケット払いの過去記録（funding='ticket'）は、送信が成功した場合だけ respond_by が入る。
 // 期限からの逆算をしないため、旧48時間・新24時間の行で同じ判定になり、保存済み期限も変えない。
 func consultationDeliveredThenExpired(c db.CoachingConsultation) bool {
 	if c.RespondBy == nil || c.ClosedAt == nil {
@@ -455,12 +451,12 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 	s.withConsultationTranslations(r.Context(), kept, items)
 	price, _, requiresVideo, offerErr := s.consultationOffer(r.Context(), s.q, room)
 	funding := "cash"
-	if room.review != nil && offerErr == nil {
-		funding, offerErr = reviewConsultationFunding(r.Context(), s.q, room)
-	}
 	reason := ""
 	if offerErr != nil {
-		if !writeTicketEligibilityReason(offerErr, &reason) {
+		var ruleErr *ticketRuleError
+		if errors.As(offerErr, &ruleErr) {
+			reason = ruleErr.message
+		} else {
 			MapDBError(w, offerErr)
 			return
 		}
@@ -578,7 +574,7 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := s.consultationEligibility(r.Context(), q, owner, fresh.review != nil, ""); err != nil {
+		if err := s.consultationEligibility(r.Context(), q, owner, fresh.review != nil); err != nil {
 			return err
 		}
 		old, err := q.GetConsultationByKey(r.Context(), db.GetConsultationByKeyParams{RequesterID: &room.owner, RequestKey: req.RequestKey})
@@ -614,9 +610,6 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 			Funding: "cash", PriceYen: price, SharePercent: share, Question: req.Body, VideoPublicID: video}
 		if room.review != nil {
 			params.ReviewRequestID = &room.id
-			if params.Funding, err = reviewConsultationFunding(r.Context(), q, fresh); err != nil {
-				return err
-			}
 		} else {
 			params.ContractID = &room.id
 		}
@@ -696,7 +689,11 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 			}
 			return &ticketRuleError{"consultation_closed", "この相談は終了しています"}
 		}
-		// 下書きの送信が新規購入。チケット払いの送信も同じ判定を通す（US配線 A02）。
+		// 下書きの送信が新規購入（US配線 A02）。
+		// 廃止前のチケット払いの下書き（funding='ticket'）は送信できず明示拒否する（本体 #1909）。
+		if current.Funding == "ticket" {
+			return errTicketsAbolished
+		}
 		if err := s.requirePurchaseEligibleQ(r.Context(), q, *current.RequesterID); err != nil {
 			return err
 		}
@@ -716,37 +713,8 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if room.review != nil {
-			// 下書きを保存してから残高が変わっていたら、送信時の残高で払い方を決め直す。
-			funding, err := reviewConsultationFunding(r.Context(), q, room)
-			if err != nil {
-				return err
-			}
-			if funding != current.Funding {
-				if current, err = q.SetConsultationDraftFunding(r.Context(), db.SetConsultationDraftFundingParams{ID: current.ID, Funding: funding}); err != nil {
-					return err
-				}
-				saved = current
-			}
-		}
-		if err := s.consultationEligibility(r.Context(), q, owner, room.review != nil, current.Funding); err != nil {
+		if err := s.consultationEligibility(r.Context(), q, owner, room.review != nil); err != nil {
 			return err
-		}
-		if current.Funding == "ticket" {
-			if err := s.reserveConsultationTickets(r.Context(), q, owner, current); err != nil {
-				return err
-			}
-			saved, err = q.SubmitTicketConsultation(r.Context(), current.ID)
-			if err != nil {
-				return err
-			}
-			// チケット送信でコーチに見えるようになるので提供開始を記録する（本体 #1557）。
-			if saved.CoachID != nil {
-				return q.MarkForeignProvisionProvided(r.Context(), db.MarkForeignProvisionProvidedParams{
-					RefType: "consultation", RefID: saved.ID, CoachID: *saved.CoachID,
-				})
-			}
-			return nil
 		}
 		if !s.stripe.Configured() {
 			return &ticketRuleError{"payment_unavailable", "追加質問の決済は準備中です"}
@@ -757,7 +725,7 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		} else if current.Minor {
-			msg, err := s.coachingMonthlyBlock(r.Context(), q, *current.RequesterID, uuid.Nil, uuid.Nil, uuid.Nil, current.PriceYen, current.ID)
+			msg, err := s.coachingMonthlyBlock(r.Context(), q, *current.RequesterID, uuid.Nil, uuid.Nil, current.PriceYen, current.ID)
 			if err != nil {
 				return err
 			}
@@ -769,6 +737,10 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, errTicketsAbolished) {
+			writeTicketsAbolished(w, r, s.recipientLocale(r.Context(), *c.RequesterID))
+			return
+		}
 		writeCheckoutError(w, err)
 		return
 	}
@@ -788,29 +760,6 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 	}
 	s.translateConsultationAfterWrite(r.Context(), saved)
 	JSON(w, 200, map[string]any{"consultation": s.consultationOut(r.Context(), saved, "requester")})
-}
-func (s *Server) reserveConsultationTickets(ctx context.Context, q *db.Queries, p db.Profile, c db.CoachingConsultation) error {
-	if _, err := q.GetConsultationTicketReservation(ctx, &c.ID); err == nil {
-		return nil
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
-	lots, err := q.ListTicketLots(ctx, &p.ID)
-	if err != nil {
-		return err
-	}
-	if len(lots) == 0 {
-		return &ticketRuleError{"insufficient_tickets", "チケットが不足しています。下書きは保存済みです。購入後にこの部屋から送信できます"}
-	}
-	reservation, err := q.CreateConsultationTicketReservation(ctx, db.CreateConsultationTicketReservationParams{ID: uuid.New(), OwnerID: &p.ID, ConsultationID: &c.ID, SharePercent: c.SharePercent})
-	if err != nil {
-		return err
-	}
-	lot := lots[0]
-	if err := q.CreateTicketAllocation(ctx, db.CreateTicketAllocationParams{ReservationID: reservation.ID, LotID: lot.ID, Quantity: 1}); err != nil {
-		return err
-	}
-	return moveTickets(ctx, q, lot.ID, "reserve-"+reservation.ID.String()+"-"+lot.ID.String(), "reserve", -1, 1, 0, 0)
 }
 func consultationNoticePath(c db.CoachingConsultation, toCoach bool) string {
 	parent, review := consultationParent(c)
@@ -921,15 +870,6 @@ func (s *Server) actConsultation(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			saved, err = q.AnswerConsultation(r.Context(), db.AnswerConsultationParams{ID: c.ID, Answer: req.Body, AnswerVideoPublicID: video})
-			if err == nil && current.Funding == "ticket" {
-				reservation, e := q.GetConsultationTicketReservation(r.Context(), &current.ID)
-				if e != nil {
-					return e
-				}
-				if e := settleReviewTickets(r.Context(), q, reservation, true); e != nil {
-					return e
-				}
-			}
 			if err == nil {
 				err = q.RecordConsultationEarnings(r.Context(), current.ID)
 			}
@@ -938,7 +878,7 @@ func (s *Server) actConsultation(w http.ResponseWriter, r *http.Request) {
 			if profileErr != nil {
 				return profileErr
 			}
-			if err := s.consultationEligibility(r.Context(), q, owner, room.review != nil, current.Funding); err != nil {
+			if err := s.consultationEligibility(r.Context(), q, owner, room.review != nil); err != nil {
 				return err
 			}
 			saved, err = q.RequestConsultationClarification(r.Context(), db.RequestConsultationClarificationParams{ID: c.ID, ClarifyBody: &req.Body})

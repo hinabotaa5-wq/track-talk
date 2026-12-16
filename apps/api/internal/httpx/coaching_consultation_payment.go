@@ -49,7 +49,7 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 		if err := s.requirePurchaseEligibleQ(ctx, q, owner.ID); err != nil {
 			return err
 		}
-		if err := s.consultationEligibility(ctx, q, owner, room.review != nil, current.Funding); err != nil {
+		if err := s.consultationEligibility(ctx, q, owner, room.review != nil); err != nil {
 			return err
 		}
 		if current.ContractID == nil {
@@ -75,7 +75,7 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 			if !consented {
 				return &ticketRuleError{"guardian_required", "先に契約への保護者同意が必要です"}
 			}
-			msg, err := s.coachingMonthlyBlock(ctx, q, owner.ID, uuid.Nil, uuid.Nil, uuid.Nil, current.PriceYen, current.ID)
+			msg, err := s.coachingMonthlyBlock(ctx, q, owner.ID, uuid.Nil, uuid.Nil, current.PriceYen, current.ID)
 			if err != nil {
 				return err
 			}
@@ -306,16 +306,6 @@ func consultationPayer(c db.CoachingConsultation) string {
 	return "requester"
 }
 func (s *Server) releaseConsultationFunding(ctx context.Context, q *db.Queries, c db.CoachingConsultation) error {
-	if c.Funding == "ticket" {
-		reservation, err := q.GetConsultationTicketReservation(ctx, &c.ID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		return settleReviewTickets(ctx, q, reservation, false)
-	}
 	if c.PaymentState != "paid" {
 		return nil
 	}
@@ -351,7 +341,7 @@ func (s *Server) processConsultationRefund(ctx context.Context, id uuid.UUID) er
 			return errors.New("invalid consultation refund")
 		}
 		operation := "consultation-" + id.String()
-		remote, err := s.stripe.FindTicketRefund(ctx, *c.PaymentIntentID, operation)
+		remote, err := s.stripe.FindRefundByOperation(ctx, *c.PaymentIntentID, operation)
 		if err != nil {
 			return err
 		}

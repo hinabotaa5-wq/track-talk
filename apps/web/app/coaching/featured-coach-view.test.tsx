@@ -204,7 +204,7 @@ it("見出し文 → コーチのプロフィール（顔写真・種目チッ�
   expect(requestLink?.getAttribute("href")).toBe("/coaching/new?coach=2f6d0a8e-1111-4c2b-9a7e-3c332627b25f&pay=card");
   expect(requestLink?.className).toContain("bg-[#EF442D]");
   expect(requestLink?.className).not.toContain("bg-blue-600");
-  // チケットの販売は終了した（本体 #1031）。購入の入口は出さない。
+  // チケット制度は廃止済み（本体 #1909）。購入の入口は出さない。
   expect(link("チケットを買う")).toBeUndefined();
   expect(container.querySelector('a[href^="/me/coaching/tickets"]')).toBeNull();
   // 一覧の部品（種目チップの絞り込み）は出さない。
@@ -484,11 +484,12 @@ it("受付中の固定 CTA をタップすると画面を開いている幕を�
   expect(container.querySelector('[role="status"]')).toBeNull();
 });
 
-it("チケットの新規販売を止めている間は「チケットを買う」を出さない", async () => {
+it("「チケットを買う」の入口は出さない（本体 #1909）", async () => {
   auth.token = "tok";
-  apiFetch.mockImplementation(async (path: string) => (path === "/v1/me/coaching/tickets" ? { can_purchase: false, balances: [] } : { ...coach }));
+  apiFetch.mockImplementation(async () => ({ ...coach }));
   await render();
   expect(link("チケットを買う")).toBeUndefined();
+  expect(container.textContent).not.toContain("チケット");
 });
 
 it("特集コーチが非公開なら、ほかのコーチを出さずに非公開と表示する", async () => {

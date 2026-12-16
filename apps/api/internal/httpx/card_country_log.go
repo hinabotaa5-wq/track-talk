@@ -9,7 +9,6 @@ import (
 // カード発行国が取れなかった支払いの種類。ログの payment_kind に入れ、種類ごとの件数を数えられるようにする。
 const (
 	cardKindReview       = "review"       // 動画添削（単発）
-	cardKindTicket       = "ticket"       // チケット購入
 	cardKindConsultation = "consultation" // 追加質問の都度払い
 	cardKindSupport      = "support"      // 継続プランの契約決済
 )

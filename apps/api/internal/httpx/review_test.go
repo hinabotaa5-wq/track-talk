@@ -345,7 +345,7 @@ func TestCoachDutyToggleStopsNewRequestsOnly(t *testing.T) {
 		}
 		return strings.Contains(rec.Body.String(), coach.String())
 	}
-	id := chosenReview(t, h, tu, coach.String(), "card", false)
+	id := chosenReview(t, h, tu, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 	offers := coachRequests(t, h, tc).Reviewing
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+offers[0].ID+"/start", tc, nil); rec.Code != http.StatusOK {
@@ -377,7 +377,7 @@ func TestCoachDutyToggleStopsNewRequestsOnly(t *testing.T) {
 	if !nominated() {
 		t.Fatal("coach not offered after resuming")
 	}
-	next := chosenReview(t, h, tu, coach.String(), "card", false)
+	next := chosenReview(t, h, tu, coach.String(), "card")
 	payChosenReview(t, h, next, "card")
 	if offers := coachRequests(t, h, tc).Reviewing; len(offers) != 1 || offers[0].ID != next {
 		t.Fatalf("offers after resuming %+v", offers)

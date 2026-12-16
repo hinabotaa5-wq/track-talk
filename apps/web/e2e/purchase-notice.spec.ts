@@ -25,7 +25,7 @@ for (const c of cases) {
    let body: unknown = {};
    if (p.endsWith("/me")) body = { id:userID,event:"100m",mfa_required:false,overseas_consent:true,documents_consent:true,birth_year:c.birthYear,birth_year_known:true,...(c.required === undefined ? {} : { purchase_notice_required:c.required }) };
    else if (p.endsWith("/me/coaching")) body = { review_open:true,birth_month:null,is_minor:minor,guardian:null,push_devices:0 };
-   else if (p.endsWith("/tickets")) body = { balance:{available:0,reserved:0},products:[],purchases:[],ledger:[],can_purchase:false,sales_open:false,single_price_yen:500,review_units:1,validity_months:6 };
+   else if (p.endsWith("/coupons")) body = { coupons:null };
    else if (p.endsWith("/estimate")) body = { due_at:new Date(Date.now()+86400000).toISOString(),coaches_on_duty:true,payments:true,price_yen:500 };
    else if (p.endsWith("/nominees")) body = { price_yen:500,coaches:[] };
    else if (p.endsWith("/notifications")) body = { notifications:[],unread:0 };
@@ -47,8 +47,9 @@ for (const c of cases) {
   await page.reload();
   await expect(checkbox).toBeVisible({ timeout: 30_000 });
   await expect(checkbox).not.toBeChecked();
-  // チケットの販売は終了した（本体 #1031）。チケット画面には購入の入口がない。
+  // チケット制度は廃止した（本体 #1909）。URL はそのままでクーポン専用画面になり、購入の入口はない。
   await page.goto("/me/coaching/tickets");
   await expect(page.getByRole("button",{name:"購入内容を確認する",exact:true})).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("チケット");
  });
 }

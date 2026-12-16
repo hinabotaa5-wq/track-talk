@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 )
 
-func setupTicketSalesClosed(t *testing.T) (http.Handler, *fakeStripe) {
+func setupPayPerUse(t *testing.T) (http.Handler, *fakeStripe) {
 	t.Helper()
 	return setupStripeConfig(t, nil)
 }
@@ -20,51 +20,17 @@ func sessionCount(f *fakeStripe) int {
 	return len(f.sessions)
 }
 
-// チケットの新規販売を止めると、商品が出ず、購入の API を直接呼んでも支払い画面は作られない。
-func TestTicketSalesClosedStopsNewPurchases(t *testing.T) {
-	h, f := setupTicketSalesClosed(t)
-	_, tu := demoRequester(t, h, adminToken(t, h))
-
-	rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/tickets", tu, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("tickets %d %s", rec.Code, rec.Body.String())
-	}
-	var summary struct {
-		Products    []any `json:"products"`
-		CanPurchase bool  `json:"can_purchase"`
-		SalesOpen   bool  `json:"sales_open"`
-		Reason      string
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &summary); err != nil {
-		t.Fatal(err)
-	}
-	if summary.CanPurchase || summary.SalesOpen || len(summary.Products) != 0 || !strings.Contains(rec.Body.String(), "チケットの販売は終了しました") {
-		t.Fatalf("summary %s", rec.Body.String())
-	}
-	for _, product := range []string{"single", "five"} {
-		rec = doJSON(t, h, http.MethodPost, "/v1/coaching/tickets/checkout", tu, map[string]any{"product_id": product, "request_key": uuid.NewString(), "return_path": "/coaching/new"})
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "ticket_sales_closed") {
-			t.Fatalf("checkout %s %d %s", product, rec.Code, rec.Body.String())
-		}
-	}
-	var purchases int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_purchases`, nil, &purchases)
-	if purchases != 0 || sessionCount(f) != 0 {
-		t.Fatalf("purchases %d sessions %d", purchases, sessionCount(f))
-	}
-}
-
-// チケットを持っていない人は、添削をチケットでは払えず、カードか PayPay の都度払いで申し込む。
-func TestTicketSalesClosedReviewIsPayPerUse(t *testing.T) {
+// 添削はカードか PayPay の都度払いで申し込む。チケット指定は明示拒否される（本体 #1909）。
+func TestReviewIsPayPerUse(t *testing.T) {
 	fakeCoachingCloudinary(t)
-	h, f := setupTicketSalesClosed(t)
+	h, f := setupPayPerUse(t)
 	tadmin := adminToken(t, h)
 	_, tc := onDutyCoach(t, h, tadmin)
 	_, tu := demoRequester(t, h, tadmin)
 
 	body := reviewBodyFor(t, h, tu)
 	body["method"] = "tickets"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "insufficient_tickets") {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "tickets_abolished") {
 		t.Fatalf("tickets %d %s", rec.Code, rec.Body.String())
 	}
 	// 今は PayPay を受け付けない（カードのみ）。申込みは断り、支払い画面も作らない。
@@ -128,10 +94,10 @@ func TestTicketSalesClosedReviewIsPayPerUse(t *testing.T) {
 	}
 }
 
-// チケットを持っていない人の、フォーム添削の追加質問は都度払い（カード）。辞退されたら返金する。
-func TestReviewConsultationPayPerUseWithoutTickets(t *testing.T) {
+// フォーム添削の追加質問は都度払い（カード）。辞退されたら返金する。
+func TestReviewConsultationPayPerUse(t *testing.T) {
 	fakeCoachingCloudinary(t)
-	h, f := setupTicketSalesClosed(t)
+	h, f := setupPayPerUse(t)
 	tadmin := adminToken(t, h)
 	_, coach := onDutyCoach(t, h, tadmin)
 	_, owner := demoRequester(t, h, tadmin)

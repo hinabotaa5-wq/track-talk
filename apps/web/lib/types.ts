@@ -929,9 +929,9 @@ export type ReviewRequest = {
   coupon_discount_yen?: number;
   total_price_yen?: number;
   cash_price_yen?: number;
+  // 過去の依頼の表示互換（本体 #1909 でチケット申込みは廃止。新規申込では常に false）。
   use_tickets?: boolean;
   coach_reward_yen?: number;
-  tickets?: { quantity: number; status: "reserved" | "consumed" | "released"; nominal_yen: number };
   id: string;
   tier: CoachTier;
   event: CoachEvent;

@@ -36,6 +36,9 @@ WHERE requester_id = $1;
 SELECT * FROM review_requests
 WHERE id = $1;
 
+-- name: LockReviewRequest :one
+SELECT * FROM review_requests WHERE id = $1 FOR UPDATE;
+
 -- name: LockReviewAssignment :exec
 -- 割り当ては1つずつ行い、同じコーチに上限を超えて回さないようにする。
 SELECT pg_advisory_xact_lock(7351002);
@@ -188,7 +191,7 @@ RETURNING *;
 
 -- name: ExpireUnresubmittedReviewRequests :many
 -- 再提出期限までに再提出がなかった差し戻しを終える。既存の期限切れと同じく expired にし、
--- 支払いの取り消し・返金とチケットの返却は tick の既存の処理が行う。返事待ちのままの打診も閉じる。
+-- 支払いの取り消し・返金は tick の既存の処理が行う。返事待ちのままの打診も閉じる。
 WITH target AS (
     SELECT id, info_from_status
     FROM review_requests
@@ -214,7 +217,7 @@ SELECT id, requester_id, coach_id, info_from_status FROM ended;
 
 -- name: WithdrawReviewRequest :one
 -- 担当のコーチが、引き受けた依頼を返却する前に辞退する。添削中か、引受後に差し戻して再提出を待っている間に限る。
--- その場で expired にし、支払いの取り消し・返金とチケットの返却は既存の期限切れと同じく tick が行う。別のコーチには回さない。
+-- その場で expired にし、支払いの取り消し・返金は既存の期限切れと同じく tick が行う。別のコーチには回さない。
 -- 辞退した時の状態を withdrawn_from_status に残す（SET の右辺の status は更新前の値）。
 UPDATE review_requests
 SET status = 'expired',

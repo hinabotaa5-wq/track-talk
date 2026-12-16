@@ -308,7 +308,7 @@ func TestCoachOfferSwitchSnapshotAndResponse(t *testing.T) {
 	_, a3 := demoRequester(t, h, admin)
 
 	// 承認前から対応中の依頼（追加項目なしで固定）。
-	before := chosenReview(t, h, a1, coach.String(), "card", false)
+	before := chosenReview(t, h, a1, coach.String(), "card")
 	payChosenReview(t, h, before, "card")
 	applyCoachOffer(t, h, tc, []string{"スタート局面の詳しい分析", "後半の失速の分析"}, nil)
 	approveCoachOffer(t, h, admin, pendingOfferID(t, h, admin, coach))
@@ -323,7 +323,7 @@ func TestCoachOfferSwitchSnapshotAndResponse(t *testing.T) {
 		t.Fatal("applied notification before switch")
 	}
 	// 切り替え待ちの間の新規依頼は旧セット（空）で固定される。
-	during := chosenReview(t, h, a2, coach.String(), "card", false)
+	during := chosenReview(t, h, a2, coach.String(), "card")
 	if items := requestOfferItems(t, during); len(items) != 0 {
 		t.Fatalf("during items %v", items)
 	}
@@ -347,7 +347,7 @@ func TestCoachOfferSwitchSnapshotAndResponse(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"offer_items":["スタート局面の詳しい分析","後半の失速の分析"]`) {
 		t.Fatalf("nominees %d %s", rec.Code, rec.Body.String())
 	}
-	after := chosenReview(t, h, a3, coach.String(), "card", false)
+	after := chosenReview(t, h, a3, coach.String(), "card")
 	// 本体 #1234：非表示のあいだは、有効な追加項目があっても新規依頼に固定しない。
 	if items := requestOfferItems(t, after); len(items) != 0 {
 		t.Fatalf("after items while hidden %v", items)
@@ -435,7 +435,7 @@ func TestCoachOfferDemoVideoSharedWithResponse(t *testing.T) {
 	applyCoachOffer(t, h, tc, nil, []string{shared})
 	approveCoachOffer(t, h, admin, pendingOfferID(t, h, admin, coach))
 
-	id := chosenReview(t, h, a1, coach.String(), "card", false)
+	id := chosenReview(t, h, a1, coach.String(), "card")
 	payChosenReview(t, h, id, "card")
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+id+"/start", tc, nil); rec.Code != http.StatusOK {
 		t.Fatalf("start %d %s", rec.Code, rec.Body.String())

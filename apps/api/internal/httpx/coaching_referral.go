@@ -31,11 +31,11 @@ func usableReferralCode(ctx context.Context, q *db.Queries, buyer uuid.UUID, inp
 // recordCoachingReferral は、確定した対象購入1件を紹介の周に反映する。入力された紹介IDで
 // 数えたうえで、その購入に有効カウントが紐付かなかったときだけ購入者の起点購入として
 // 紹介IDを発行する（本体 #686：起点とカウントの分離）。
-func recordCoachingReferral(ctx context.Context, q *db.Queries, buyer, ticketID, paymentID *uuid.UUID, code *string) error {
+func recordCoachingReferral(ctx context.Context, q *db.Queries, buyer, paymentID *uuid.UUID, code *string) error {
 	if buyer == nil {
 		return nil
 	}
-	recipient, err := q.RecordCoachingReferral(ctx, db.RecordCoachingReferralParams{Buyer: *buyer, Code: code, TicketID: ticketID, PaymentID: paymentID})
+	recipient, err := q.RecordCoachingReferral(ctx, db.RecordCoachingReferralParams{Buyer: *buyer, Code: code, PaymentID: paymentID})
 	if err != nil || recipient == "" {
 		return err
 	}
@@ -68,13 +68,10 @@ func (s *Server) myCoachingReferral(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	// 特典の種類（本体 #1031）：coupon＝紹介特典のクーポン（#1623 で ¥1,000×2枚）、ticket＝発行済みの特典チケット。まだ付与していなければ null。
+	// 特典の種類（本体 #1031）：coupon＝紹介特典のクーポン（#1623 で ¥1,000×2枚）。まだ付与していなければ null。
 	var kind, expires any
-	switch {
-	case progress.CouponExpiresAt != nil:
+	if progress.CouponExpiresAt != nil {
 		kind, expires = "coupon", progress.CouponExpiresAt
-	case progress.TicketExpiresAt != nil:
-		kind, expires = "ticket", progress.TicketExpiresAt
 	}
 	JSON(w, http.StatusOK, map[string]any{"referral": map[string]any{
 		"code": progress.Code, "active": progress.Active, "friend_count": progress.FriendCount,

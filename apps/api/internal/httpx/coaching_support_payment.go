@@ -166,7 +166,7 @@ func (s *Server) processSupportRefund(ctx context.Context, id uuid.UUID) error {
 			return errors.New("support payment missing intent")
 		}
 		operation := "support-" + ct.SupportRefundAttemptID.String()
-		remote, err := s.stripe.FindTicketRefund(ctx, *pay.PaymentIntentID, operation)
+		remote, err := s.stripe.FindRefundByOperation(ctx, *pay.PaymentIntentID, operation)
 		if err != nil {
 			return fmt.Errorf("%w: %w", errStripe, err)
 		}

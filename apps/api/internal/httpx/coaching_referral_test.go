@@ -1,7 +1,6 @@
 package httpx_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -9,15 +8,14 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
+func TestCoachingReferralFromCapturedReviews(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)
-	_, coach := onDutyCoach(t, h, admin)
 	ownerID, owner := demoRequester(t, h, admin)
 	_, buyer := demoRequester(t, h, admin)
 	_, reviewer := demoRequester(t, h, admin)
-	buySixTickets(t, h, owner)
+	capturedCardReviewWithReferral(t, h, owner, "")
 
 	var code string
 	queryRowArgs(t, "SELECT code FROM coaching_referral_codes WHERE owner_id=$1", []any{ownerID}, &code)
@@ -26,9 +24,7 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 	}
 	checkout := func(token, referral string) string {
 		t.Helper()
-		purchaseID := seedTicketPurchase(t, token, "six", uuid.NewString(), "/coaching/new", referral)
-		payTicketPurchase(t, h, purchaseID, 5000)
-		return purchaseID
+		return capturedCardReviewWithReferral(t, h, token, referral)
 	}
 	assertCount := func(want int) {
 		t.Helper()
@@ -41,35 +37,13 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 	checkout(owner, code)
 	checkout(buyer, "INVALID")
 	assertCount(0)
-	pack := checkout(buyer, "  "+strings.ToLower(code)+"  ")
-	payTicketPurchase(t, h, pack, 5000)
+	counted := checkout(buyer, "  "+strings.ToLower(code)+"  ")
 	checkout(buyer, code)
 	assertCount(1)
 
-	body := reviewBodyFor(t, h, reviewer)
-	body["method"], body["referral_code"] = "card", code
-	rec := createReviewWith(t, h, reviewer, "card", body)
-	var review reviewRequestView
-	if rec.Code != 201 || json.Unmarshal(rec.Body.Bytes(), &review) != nil || review.ID == "" {
-		t.Fatalf("review checkout %d %s", rec.Code, rec.Body.String())
-	}
-	var session string
-	queryRowArgs(t, "SELECT checkout_session_id FROM review_payments WHERE request_id=$1", []any{review.ID}, &session)
-	if rec := stripeWebhook(t, h, testWebhookSecret, "checkout.session.completed", map[string]any{
-		"id": session, "payment_status": "unpaid", "payment_intent": "pi_card_referral",
-		"metadata": map[string]string{"kind": "review"},
-	}); rec.Code != 200 {
-		t.Fatalf("authorize %d %s", rec.Code, rec.Body.String())
-	}
-	assertCount(1)
-	if rec := doJSON(t, h, "POST", "/v1/coach/requests/"+review.ID+"/start", coach, nil); rec.Code != 200 {
-		t.Fatalf("start %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := doJSON(t, h, "POST", "/v1/coaching/requests/"+review.ID+"/response", coach, responseBody()); rec.Code != 200 {
-		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
-	}
+	checkout(reviewer, code)
 	assertCount(2)
-	// 本体 #1031 G1・G2（#1623 T1）：周の達成で ¥1,000 クーポンが2枚付与され（付与から6か月有効・未使用・同じ期限）、特典チケットのロットは付与されない。
+	// 本体 #1031 G1・G2（#1623 T1）：周の達成で ¥1,000 クーポンが2枚付与される（付与から6か月有効・未使用・同じ期限）。
 	var coupon, coupon2 uuid.UUID
 	var correctExpiry bool
 	queryRowArgs(t, `SELECT r.coupon_id, r.coupon_id_2,
@@ -82,11 +56,6 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 		[]any{ownerID}, &coupon, &coupon2, &correctExpiry)
 	if !correctExpiry {
 		t.Fatal("wrong reward coupons")
-	}
-	var rewardLots int
-	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_lots WHERE owner_id=$1 AND kind='referral_reward'`, []any{ownerID}, &rewardLots)
-	if rewardLots != 0 {
-		t.Fatalf("reward ticket lots: %d", rewardLots)
 	}
 	// G3：付与の通知はクーポンの文面で届く（「無料チケット」の文言を含まない）。
 	notices := coachingNotifications(t, h, owner)
@@ -112,8 +81,8 @@ func TestCoachingReferralFromPackAndCapturedReview(t *testing.T) {
 	checkout(afterReward, code)
 	assertCount(2)
 
-	// This is the purchase status transition made by the completed refund.
-	execSQLArgs(t, "UPDATE coaching_ticket_purchases SET refunded_yen=amount_yen, status='refunded' WHERE id=$1", pack)
+	// This is the payment status transition made by the completed refund.
+	execSQLArgs(t, "UPDATE review_payments SET refunded_yen=amount_yen, status='refunded' WHERE request_id=$1", counted)
 	assertCount(1)
 	var couponStatus, coupon2Status string
 	queryRowArgs(t, "SELECT status FROM coaching_coupons WHERE id=$1", []any{coupon}, &couponStatus)

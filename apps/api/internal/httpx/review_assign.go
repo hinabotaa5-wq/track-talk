@@ -245,20 +245,14 @@ func (s *Server) pushQuietly(ctx context.Context, to uuid.UUID, category string,
 }
 
 type coachingTickResult struct {
-	SupportSettled         int `json:"support_settled"`
-	InPersonSettled        int `json:"in_person_settled"`
-	ConsultationsExpired   int `json:"consultations_expired"`
-	ConsultationRefunds    int `json:"consultation_refunds"`
-	ConsultationsPurged    int `json:"consultations_purged"`
-	TicketsReleased        int `json:"tickets_released"`
-	CouponsReleased        int `json:"coupons_released"`
-	CouponsExpired         int `json:"coupons_expired"`
-	TicketRefundsProcessed int `json:"ticket_refunds_processed"`
-	// 決済完了から6か月を過ぎて失効させたチケットの枚数（本体 #569）。
-	TicketsExpired int `json:"tickets_expired"`
-	// 失効の30日前・7日前に送ったチケットの期限の知らせ（本体 #569）。
-	TicketExpiryReminders int `json:"ticket_expiry_reminders"`
-	Expired               int `json:"expired"`
+	SupportSettled       int `json:"support_settled"`
+	InPersonSettled      int `json:"in_person_settled"`
+	ConsultationsExpired int `json:"consultations_expired"`
+	ConsultationRefunds  int `json:"consultation_refunds"`
+	ConsultationsPurged  int `json:"consultations_purged"`
+	CouponsReleased      int `json:"coupons_released"`
+	CouponsExpired       int `json:"coupons_expired"`
+	Expired              int `json:"expired"`
 	// 再提出期限までに再提出がなく終わった差し戻し。
 	Unresubmitted int `json:"unresubmitted"`
 	Requeued      int `json:"requeued"`
@@ -336,19 +330,10 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error
 	if out.PaymentsRefunded, err = s.refundCoachingPayments(ctx); err != nil {
 		return out, err
 	}
-	if out.TicketsReleased, err = s.releaseExpiredTickets(ctx); err != nil {
-		return out, err
-	}
 	if out.CouponsReleased, err = s.releaseEndedCoupons(ctx); err != nil {
 		return out, err
 	}
 	if out.CouponsExpired, err = s.expireCoupons(ctx); err != nil {
-		return out, err
-	}
-	if out.TicketRefundsProcessed, err = s.settleTicketRefunds(ctx); err != nil {
-		return out, err
-	}
-	if out.TicketsExpired, err = s.expireTickets(ctx); err != nil {
 		return out, err
 	}
 	// 承認済みの価格のうち、承認の時点で対応中だった依頼が終わったものを有効にする（本体 #1052）。
@@ -357,9 +342,6 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error
 	}
 	// 添削項目・見本動画の申請も同じ条件で有効にする（本体 #1086）。
 	if out.CoachOffersApplied, err = s.applyDueCoachOffers(ctx); err != nil {
-		return out, err
-	}
-	if out.TicketExpiryReminders, err = s.remindTicketExpiry(ctx); err != nil {
 		return out, err
 	}
 	if out.ReviewPaymentsReleased, err = s.settleReviewPayments(ctx); err != nil {
@@ -418,7 +400,7 @@ func (s *Server) notifyReviewExpired(ctx context.Context, rr db.ExpireOverdueRev
 		slog.Warn("review expired notification", "err", err)
 	}
 	// 期限切れ系の通知は1通に統合する（本体 #573）。取り消しの別通知は出さない。
-	// 文面は表題1行だけにし、取り消し・返金・チケットの返還は依頼の画面で見せる（本体 #609）。
+	// 文面は表題1行だけにし、取り消し・返金は依頼の画面で見せる（本体 #609）。
 	s.pushQuietly(ctx, rr.RequesterID, notifyReview, push.Message{
 		Title: "スタンダードの依頼が期限を過ぎました",
 		URL:   "/coaching/requests/" + rr.ID.String(),
@@ -449,7 +431,7 @@ func (s *Server) notifyCoachNominationEnded(ctx context.Context, coachID, reques
 }
 
 // notifyNominationEnded は、コーチを選んだ依頼が辞退・打診の時間切れで終わったら依頼した人に知らせる。
-// 選んだコーチの依頼は別のコーチへ回さないので、ここで終わる。代金とチケットは tick が戻す。
+// 選んだコーチの依頼は別のコーチへ回さないので、ここで終わる。代金は tick が戻す。
 func (s *Server) notifyNominationEnded(ctx context.Context, id uuid.UUID, notifyCoach bool) {
 	rr, err := s.q.GetReviewRequest(ctx, id)
 	if err != nil || rr.RequestedCoachID == nil || rr.Status != "expired" {

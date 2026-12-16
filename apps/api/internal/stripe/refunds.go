@@ -8,6 +8,8 @@ import (
 )
 
 // 返金には永続的な操作IDを付ける。再送前に検索し、Stripeの冪等キーの保持期間を過ぎても二重返金を防ぐ。
+// metadata キー ticket_refund_id と冪等キーの接頭辞は、廃止したチケット返金と共有していた旧名のまま残す。
+// 改名すると、デプロイ前に作られた返金の検索が当たらず二重返金になり得るため（本体 #1909）。
 func (c Client) CreateRefundWithMetadata(ctx context.Context, intent string, amount int, operation string) (Refund, error) {
 	form := url.Values{}
 	form.Set("payment_intent", intent)
@@ -18,7 +20,7 @@ func (c Client) CreateRefundWithMetadata(ctx context.Context, intent string, amo
 	return out, err
 }
 
-func (c Client) FindTicketRefund(ctx context.Context, intent, operation string) (*Refund, error) {
+func (c Client) FindRefundByOperation(ctx context.Context, intent, operation string) (*Refund, error) {
 	return c.findRefund(ctx, intent, operation, "")
 }
 

@@ -212,7 +212,6 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 			{"LockCoachPayouts", func(q *db.Queries) error { return q.LockCoachPayouts(ctx) }},
 			{"LockReviewRequester", func(q *db.Queries) error { return q.LockReviewRequester(ctx, uid) }},
 			{"HasOpenConsultationAccount", func(q *db.Queries) error { _, err := q.HasOpenConsultationAccount(ctx, &uid); return err }},
-			{"HasOpenTicketAccount", func(q *db.Queries) error { _, err := q.HasOpenTicketAccount(ctx, &uid); return err }},
 			{"WithdrawBlockers", func(q *db.Queries) error { _, err := q.WithdrawBlockers(ctx, uid); return err }},
 		}
 		if withEarnings {

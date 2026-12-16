@@ -498,7 +498,7 @@ type ExpireUnresubmittedReviewRequestsRow struct {
 }
 
 // 再提出期限までに再提出がなかった差し戻しを終える。既存の期限切れと同じく expired にし、
-// 支払いの取り消し・返金とチケットの返却は tick の既存の処理が行う。返事待ちのままの打診も閉じる。
+// 支払いの取り消し・返金は tick の既存の処理が行う。返事待ちのままの打診も閉じる。
 func (q *Queries) ExpireUnresubmittedReviewRequests(ctx context.Context) ([]ExpireUnresubmittedReviewRequestsRow, error) {
 	rows, err := q.db.Query(ctx, expireUnresubmittedReviewRequests)
 	if err != nil {
@@ -1097,6 +1097,79 @@ func (q *Queries) LockReviewAssignment(ctx context.Context) error {
 	return err
 }
 
+const lockReviewRequest = `-- name: LockReviewRequest :one
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events FROM review_requests WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockReviewRequest(ctx context.Context, id uuid.UUID) (ReviewRequest, error) {
+	row := q.db.QueryRow(ctx, lockReviewRequest, id)
+	var i ReviewRequest
+	err := row.Scan(
+		&i.ID,
+		&i.RequesterID,
+		&i.Tier,
+		&i.Event,
+		&i.Focus,
+		&i.VideoPublicID,
+		&i.Status,
+		&i.DueAt,
+		&i.CoachID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ReturnedAt,
+		&i.Question,
+		&i.RequestedCoachID,
+		&i.RequestedCoachName,
+		&i.BasePriceYen,
+		&i.UseTickets,
+		&i.InfoRequest,
+		&i.InfoReason,
+		&i.InfoRequestedAt,
+		&i.InfoFromStatus,
+		&i.ResubmitBy,
+		&i.OriginalQuestion,
+		&i.VideoReplaced,
+		&i.ResubmittedAt,
+		&i.WithdrawnAt,
+		&i.WithdrawnBy,
+		&i.WithdrawnFromStatus,
+		&i.WithdrawReason,
+		&i.VideosPurgedAt,
+		&i.RetentionHoldAt,
+		&i.AssignedAt,
+		&i.StartedAt,
+		&i.TimedOutAt,
+		&i.CanceledAt,
+		&i.ReturnReason,
+		&i.Reminder12hAt,
+		&i.Reminder4hAt,
+		&i.Pb,
+		&i.GoalTime,
+		&i.WindSpeed,
+		&i.BodyCondition,
+		&i.CouponDiscountYen,
+		&i.Plan,
+		&i.OfferItems,
+		&i.FocusNote,
+		&i.SubjectDescription,
+		&i.RetentionAnchorAt,
+		&i.VideoRetentionUntil,
+		&i.CoachMaterialRetentionUntil,
+		&i.RetentionPolicy,
+		&i.RetentionSelectionDeadline,
+		&i.VideoDeletionRequestedAt,
+		&i.VideoDeletionRequestedBy,
+		&i.RetentionAccessClosed,
+		&i.RetentionWasHeld,
+		&i.TextRetentionPolicy,
+		&i.TextLegacyDeleteAt,
+		&i.TextRetentionAthleteConsentAt,
+		&i.TextRetentionCoachConsentAt,
+		&i.Events,
+	)
+	return i, err
+}
+
 const lockReviewRequester = `-- name: LockReviewRequester :exec
 SELECT pg_advisory_xact_lock(hashtext('review_requester:' || $1::uuid::text))
 `
@@ -1537,7 +1610,7 @@ type WithdrawReviewRequestParams struct {
 }
 
 // 担当のコーチが、引き受けた依頼を返却する前に辞退する。添削中か、引受後に差し戻して再提出を待っている間に限る。
-// その場で expired にし、支払いの取り消し・返金とチケットの返却は既存の期限切れと同じく tick が行う。別のコーチには回さない。
+// その場で expired にし、支払いの取り消し・返金は既存の期限切れと同じく tick が行う。別のコーチには回さない。
 // 辞退した時の状態を withdrawn_from_status に残す（SET の右辺の status は更新前の値）。
 func (q *Queries) WithdrawReviewRequest(ctx context.Context, arg WithdrawReviewRequestParams) (ReviewRequest, error) {
 	row := q.db.QueryRow(ctx, withdrawReviewRequest,

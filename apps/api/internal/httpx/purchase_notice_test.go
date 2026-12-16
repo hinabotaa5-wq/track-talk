@@ -97,13 +97,15 @@ func TestPurchaseNoticeOnlyForMinors(t *testing.T) {
 func ptrTime(v time.Time) *time.Time { return &v }
 func ptrInt(v int) *int              { return &v }
 
-// 既存の23歳ルールを維持し、新規の記録には生年月を写さず最後のチケット取引から5年を適用する。
+// 既存の23歳ルールを維持し、新規の記録には生年月を写さず最後の完了した取引から5年を適用する。
 func TestPurchaseNoticeRetentionPreservesLegacyRecords(t *testing.T) {
+	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	account, tok := demoUser(t, h, time.Date(time.Now().Year()-14, 1, 1, 0, 0, 0, 0, time.UTC))
-	purchase := buySixTickets(t, h, tok)
-	// 販売終了（本体 #1031）の前の購入で残っていた、購入のたびの注意事項の記録（新しい形式）。
-	execSQLArgs(t, `INSERT INTO minor_purchase_declarations(id,minor_id,ref_type,ref_id,text_version) VALUES($1,$2,'ticket_purchase',$3,'purchase-notice-2026-11-13')`, uuid.New(), account, purchase)
+	request := cardReview(t, h, tok)
+	execSQLArgs(t, `UPDATE review_payments SET status='captured', captured_at=now() WHERE request_id=$1`, request)
+	// 旧版の購入のたびの注意事項の記録（新しい形式）。
+	execSQLArgs(t, `INSERT INTO minor_purchase_declarations(id,minor_id,ref_type,ref_id,text_version) VALUES($1,$2,'review',$3,'purchase-notice-2026-11-13')`, uuid.New(), account, request)
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, testDSN(t))
 	if err != nil {
@@ -131,9 +133,13 @@ func TestPurchaseNoticeRetentionPreservesLegacyRecords(t *testing.T) {
 	if _, err := q.DeleteExpiredMinorPurchaseDeclarations(ctx, db.DeleteExpiredMinorPurchaseDeclarationsParams{KeepUntilAge: 23, Now: now, Cutoff: now.AddDate(-5, 0, 0)}); err != nil {
 		t.Fatal(err)
 	}
-	var remaining int
-	queryRowArgs(t, `SELECT count(*) FROM minor_purchase_declarations WHERE minor_id=$1 AND text_version='minor-purchase-declaration-2026-11-05'`, []any{account}, &remaining)
-	if remaining != 1 || declarationCount(t, account) != 1 {
-		t.Fatal("new record must expire after five years while legacy remains")
+	// カード申込み自体が現行版を記録するので、このテストで追加した3版の保持結果を確認する。
+	var remainingLegacy, remainingNotices int
+	queryRowArgs(t, `SELECT
+		count(*) FILTER (WHERE text_version='minor-purchase-declaration-2026-11-05'),
+		count(*) FILTER (WHERE text_version IN ('purchase-notice-2026-11-13', 'purchase-notice-2026-11-26'))
+		FROM minor_purchase_declarations WHERE minor_id=$1`, []any{account}, &remainingLegacy, &remainingNotices)
+	if remainingLegacy != 1 || remainingNotices != 0 {
+		t.Fatalf("after five years: legacy declarations=%d purchase notices=%d, want 1 and 0", remainingLegacy, remainingNotices)
 	}
 }
