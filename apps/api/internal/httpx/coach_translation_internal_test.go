@@ -96,6 +96,14 @@ func TestValidateCoachTranslation(t *testing.T) {
 	if err := validateCoachTranslation(emptyRow, bad); err == nil {
 		t.Fatal("invented translation for empty source should fail")
 	}
+	// 原文が空の項目への創作は、その項目だけ落として他は残す（訳全体は捨てない）。
+	cleared := clearEmptySourceTranslation(emptyRow, bad)
+	if cleared.Hitokoto != "" || cleared.Name != "Yuki Matsuo" {
+		t.Fatalf("clearEmptySourceTranslation = %+v", cleared)
+	}
+	if err := validateCoachTranslation(emptyRow, cleared); err != nil {
+		t.Fatalf("cleared should validate: %v", err)
+	}
 	// 保存済み訳の残留検証は空項目（連絡先らしさで落とした分）を許す。
 	stored := coachTranslationContent{Name: "Yuki Matsuo"}
 	if err := validateCoachTranslationResidual(row, stored); err != nil {

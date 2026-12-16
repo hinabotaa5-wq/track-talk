@@ -152,6 +152,26 @@ func validateCoachTranslationResidual(c db.ListPublicCoachesRow, content coachTr
 	return nil
 }
 
+// clearEmptySourceTranslation は、原文が空の項目に付いた訳文（創作）だけを空にする。
+// hitokoto が空のコーチは珍しくなく、創作1項目で訳全体を捨てると name_en まで
+// 出なくなる。連絡先らしさで項目だけ落とす dropContactLikeTranslation と同じ扱い。
+func clearEmptySourceTranslation(c db.ListPublicCoachesRow, content coachTranslationContent) coachTranslationContent {
+	for _, pair := range []struct {
+		src string
+		dst *string
+	}{
+		{c.Name, &content.Name},
+		{c.Hitokoto, &content.Hitokoto},
+		{c.Achievements, &content.Achievements},
+		{c.BestRecord, &content.BestRecord},
+	} {
+		if strings.TrimSpace(pair.src) == "" {
+			*pair.dst = ""
+		}
+	}
+	return content
+}
+
 // validateCoachTranslation は生成直後の訳文を検証する。原文がある項目の空訳と、
 // 原文が空の項目への創作も弾く（連絡先らしさで落とす前の段階で見る）。
 // 不合格はエラーになり、呼び出し側の再試行経路に乗る。
@@ -212,6 +232,7 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	if err != nil {
 		return false, false, err
 	}
+	content = clearEmptySourceTranslation(c, content)
 	if err := validateCoachTranslation(c, content); err != nil {
 		return false, false, err
 	}
