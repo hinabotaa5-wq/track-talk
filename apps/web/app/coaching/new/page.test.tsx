@@ -107,7 +107,7 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   expect(container.textContent).not.toContain("販売者:");
   expect(container.querySelector('a[href="/terms"], a[href="/legal/commerce"]')).toBeNull();
   expect(container.textContent).not.toContain("料金は返答が返ってきた時点で確定し");
-  expect(container.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。");
+  expect(container.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。");
   expect(container.textContent).not.toContain("依頼がコーチの対応中一覧に表示されてから24時間以内に返却します。");
   expect(container.textContent).not.toContain("2026/11/06");
   expect(container.textContent).toContain("0/1000文字");
@@ -262,7 +262,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect(rowValue("相談内容").className).toContain("whitespace-pre-wrap");
   expect(confirmDts.filter((d) => (d.nextElementSibling as HTMLElement).className.includes("whitespace-pre-wrap")).length).toBe(1);
   expect(confirm?.textContent).toContain("カード・Apple Pay・Google Pay");
-  expect(confirm?.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）");
+  expect(confirm?.textContent).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます");
   expect(confirm?.textContent).toContain("回答期限");
   expect(confirm?.textContent).not.toContain("返却期限");
   expect(confirm?.textContent).not.toContain("2026/11/06");
@@ -489,7 +489,7 @@ it("48時間お知らせは新文言で枠なしに、お支払い方法の下�
   mockReviewOpen([reviewCoach("c9")]);
   await render();
   await act(async () => {});
-  const notice = paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。");
+  const notice = paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。");
   expect(notice).not.toBeUndefined();
   expect(notice?.className).not.toMatch(/border|bg-/);
   expectAfter(notice, paymentFieldset());
@@ -506,7 +506,7 @@ it("コーチ引き継ぎ時は返金注記が単独の文で枠なしに、48�
   expect(note?.className).not.toMatch(/border|bg-/);
   expect(container.textContent).not.toContain("受付中のコーチには決済の確認後に依頼が届きます。");
   expectAfter(note, paymentFieldset());
-  expectAfter(note, paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。"));
+  expectAfter(note, paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。"));
 });
 
 it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→返金注記→未成年チェックの順に並ぶ（本体 #841）", async () => {
@@ -522,10 +522,12 @@ it("カード払いでは「カード・Apple Pay・Google Pay」→24時間→�
   await render();
   await act(async () => {});
   const card = paragraphExactly("カード・Apple Pay・Google Pay");
-  const hours = paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）。");
+  const hours = paragraphExactly("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。");
   const refund = paragraphExactly("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.closest("label");
   expect(paymentFieldset()?.contains(card!)).toBe(true);
+  expect(hours?.className).toBe(refund?.className);
+  expect(container.textContent).not.toContain("1回分の申込みです。自動更新はありません。");
   expectAfter(hours, card);
   expectAfter(refund, hours);
   expectAfter(declaration, refund);
@@ -546,7 +548,7 @@ it("英語表示では残した2文が英訳で出て、削除した3文の英�
   await render();
   await act(async () => {});
   const text = container.textContent ?? "";
-  expect(paragraphExactly("You will receive a response within 48 hours of the request reaching the coach (within 48 hours of resubmission if resubmitted).")).toBeTruthy();
+  expect(paragraphExactly("You will receive a response within 48 hours of the request reaching the coach.")).toBeTruthy();
   expect(paragraphExactly("If feedback doesn't arrive by the deadline, we'll void or fully refund your payment, or return your discount coupon.")).toBeTruthy();
   expect(text).not.toContain("Attach a video if you would like form feedback");
   expect(text).not.toContain("per review (");

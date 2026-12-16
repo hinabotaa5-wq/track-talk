@@ -19,10 +19,6 @@ export function medicalDisclaimer(): string {
   return L("医療上の診断ではありません。");
 }
 
-export function noAutoRenewalNotice(): string {
-  return L("1回分の申込みです。自動更新はありません。");
-}
-
 export function ageRequirementNotice(): string {
   return L("米国在住の方は、18歳以上（アラバマ州・ネブラスカ州は19歳以上、ミシシッピ州は21歳以上）の方のみ申し込めます。");
 }
@@ -54,7 +50,6 @@ export function usConfirmRows({ price, coupon, tax, total }: UsConfirmInput): Co
     { label: L("回答期限"), value: answerWindowNotice() },
     { label: L("年齢要件"), value: ageRequirementNotice() },
     { label: L("医療免責"), value: medicalDisclaimer() },
-    { label: L("自動更新"), value: noAutoRenewalNotice() },
   ];
 }
 
