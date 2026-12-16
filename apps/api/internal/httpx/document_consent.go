@@ -54,10 +54,13 @@ import (
 // 明記、プライバシーのコーチ向け英語通知との優先関係の解消）。ガイドラインは全文英訳が
 // あるが US 同意対象には含めない法務判断：無料コミュニティは未提供で、米国ユーザーの
 // 禁止行為・直接取引は米国向け利用規約第9条で完結するため。英語文面は参考訳。
+// privacy-2026-12-16b: 本体 #1913（翻訳開示を言語の異なるコーチとのやりとり全体に
+// 広げ、日本コーチ×英語ユーザーの向きもカバーする）。同日の privacy-2026-12-16 が
+// 公開済みのため枝番にする。
 const (
 	termsDocumentVersion      = "terms-2026-12-16"
 	guidelinesDocumentVersion = "guidelines-2026-12-16"
-	privacyDocumentVersion    = "privacy-2026-12-16"
+	privacyDocumentVersion    = "privacy-2026-12-16b"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )
