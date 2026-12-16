@@ -315,14 +315,16 @@ func (s *Server) launchTranslationWork(work []translationWork) {
 // ---- 表示状態 ----
 
 // translationViewer は表示判定の材料。flagOn が false のときは既存訳も表示しない（キルスイッチ）。
+// pairEnEn は選手・コーチとも英語（locale en）のペアで、生成も表示もしない（本体 #1897）。
 type translationViewer struct {
-	id      *uuid.UUID
-	locale  string
-	flagOn  bool
-	coachEn bool
+	id       *uuid.UUID
+	locale   string
+	flagOn   bool
+	coachEn  bool
+	pairEnEn bool
 }
 
-func (s *Server) translationViewerFor(ctx context.Context, coachID *uuid.UUID) translationViewer {
+func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID *uuid.UUID) translationViewer {
 	v := translationViewer{locale: "ja", flagOn: s.cfg.CoachingTranslationEnabled}
 	if uid, ok := UserID(ctx); ok {
 		v.id = &uid
@@ -331,22 +333,25 @@ func (s *Server) translationViewerFor(ctx context.Context, coachID *uuid.UUID) t
 	if coachID != nil {
 		v.coachEn = s.coachIsOverseas(ctx, *coachID)
 	}
+	if v.coachEn {
+		v.pairEnEn = s.athleteIsEnglish(ctx, requesterID)
+	}
 	return v
 }
 
 func (v translationViewer) generationOn(s *Server) bool {
-	return v.flagOn && v.coachEn && s.cfg.AnthropicAPIKey != ""
+	return v.flagOn && v.coachEn && !v.pairEnEn && s.cfg.AnthropicAPIKey != ""
 }
 
 // displayStateFor は1項目の表示状態と、訳を表示してよいかを返す。
-// 対象外・自分の文・表示言語と訳の言語が合わない・フラグOFF・コーチlocaleがja は not_applicable で訳も出さない。
+// 対象外・自分の文・表示言語と訳の言語が合わない・フラグOFF・コーチlocaleがja・選手コーチとも英語のペアは not_applicable で訳も出さない。
 // 版数だけ古い項目は旧訳を表示し ready。生成中・未生成は pending、直近の失敗は failed。
 func (v translationViewer) displayStateFor(u translationUnit, own bool, ex db.CoachingTranslationItem, ok bool, legacyReady bool, now time.Time) (string, bool) {
 	target := "ja"
 	if u.dir == toEnglish {
 		target = "en"
 	}
-	if !v.flagOn || !v.coachEn || own || v.locale != target {
+	if !v.flagOn || !v.coachEn || v.pairEnEn || own || v.locale != target {
 		return displayNotApplicable, false
 	}
 	if legacyReady {

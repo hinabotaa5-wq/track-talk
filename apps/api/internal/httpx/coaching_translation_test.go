@@ -332,10 +332,17 @@ func translationResponseBody() map[string]any {
 // translationReview は、チケットで依頼して担当コーチ（locale を指定）が決まった添削を作る。
 func translationReview(t *testing.T, h http.Handler, locale string) (owner, coach string, coachID uuid.UUID, id string) {
 	t.Helper()
+	return translationReviewLocales(t, h, locale, "ja")
+}
+
+// translationReviewLocales は、コーチと選手側の locale を依頼作成前に決めて添削を作る（本体 #1897）。
+func translationReviewLocales(t *testing.T, h http.Handler, coachLocale, athleteLocale string) (owner, coach string, coachID uuid.UUID, id string) {
+	t.Helper()
 	admin := adminToken(t, h)
 	coachID, coach = onDutyCoach(t, h, admin)
-	setLocale(t, coachID, locale)
-	_, owner = demoRequester(t, h, admin)
+	setLocale(t, coachID, coachLocale)
+	ownerID, owner := demoRequester(t, h, admin)
+	setLocale(t, ownerID, athleteLocale)
 	buySixTickets(t, h, owner)
 	body := reviewBodyFor(t, h, owner)
 	body["method"] = "tickets"
@@ -359,7 +366,9 @@ type reviewTranslationView struct {
 	QuestionEnState      string  `json:"question_en_translation_state"`
 	SubjectDescription   string  `json:"subject_description"`
 	SubjectDescriptionEn *string `json:"subject_description_en"`
+	SubjectEnState       string  `json:"subject_description_en_translation_state"`
 	InfoJa               *string `json:"info_request_ja"`
+	InfoJaState          string  `json:"info_request_ja_translation_state"`
 	InfoRequest          *struct {
 		Body string `json:"body"`
 	} `json:"info_request"`
@@ -368,7 +377,9 @@ type reviewTranslationView struct {
 		GoodPointJa      *string  `json:"good_point_ja"`
 		GoodPointJaState string   `json:"good_point_ja_translation_state"`
 		FixPointsJa      []string `json:"fix_points_ja"`
+		FixPointsJaState string   `json:"fix_points_ja_translation_state"`
 		DrillJa          *string  `json:"drill_ja"`
+		DrillJaState     string   `json:"drill_ja_translation_state"`
 		HitokotoJa       *string  `json:"hitokoto_ja"`
 		CueJa            *string  `json:"cue_ja"`
 	} `json:"response"`
@@ -801,14 +812,16 @@ func TestCoachingTranslationKeepsCompetitionNotation(t *testing.T) {
 }
 
 type consultationTranslationView struct {
-	ID              string  `json:"id"`
-	Question        string  `json:"question"`
-	QuestionEn      *string `json:"question_en"`
-	AnswerJa        *string `json:"answer_ja"`
-	ClarifyBodyEn   *string `json:"clarify_body_en"`
-	ClarificationJa *string `json:"clarification_ja"`
-	QuestionEnState string  `json:"question_en_translation_state"`
-	AnswerJaState   string  `json:"answer_ja_translation_state"`
+	ID                 string  `json:"id"`
+	Question           string  `json:"question"`
+	QuestionEn         *string `json:"question_en"`
+	AnswerJa           *string `json:"answer_ja"`
+	ClarifyBodyEn      *string `json:"clarify_body_en"`
+	ClarificationJa    *string `json:"clarification_ja"`
+	QuestionEnState    string  `json:"question_en_translation_state"`
+	AnswerJaState      string  `json:"answer_ja_translation_state"`
+	ClarifyBodyEnState string  `json:"clarify_body_en_translation_state"`
+	ClarificationState string  `json:"clarification_ja_translation_state"`
 }
 
 func consultationRoomTranslations(t *testing.T, h http.Handler, tok, path string) []consultationTranslationView {
@@ -1144,4 +1157,356 @@ func TestCoachingTranslationBackfill(t *testing.T) {
 			t.Fatalf("missing translation %s", raw)
 		}
 	}
+}
+
+// ---- 選手・コーチとも英語のペア（本体 #1897）----
+
+// contractAthleteID は契約の選手側 ID を引く。
+func contractAthleteID(t *testing.T, contractID string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	queryRowArgs(t, `SELECT requester_id FROM coaching_contracts WHERE id=$1`, []any{contractID}, &id)
+	return id
+}
+
+// テスト1: en/en ペアの添削では生成が走らず、選手・コーチとも原文だけ・全項目 not_applicable。
+func TestCoachingTranslationSkipsEnglishEnglishReview(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslationStripe(t, ai, nil)
+	owner, coach, _, id := translationReviewLocales(t, h, "en", "en")
+	body := map[string]any{
+		"good_point":       "Your first eight steps are stable.",
+		"fix_points":       []string{"Take off half a foot earlier.", "Lift the trail knee higher."},
+		"drill":            "Mini hurdles, 5 hurdles at 1.5m spacing, 3 sets.",
+		"hitokoto":         "Focus only on the trail leg next time.",
+		"cue":              "Push the ground straight down.",
+		"success_criteria": "The knee lines up above the ankle at touchdown.",
+		"next_video":       "From the side, 5m away, hurdles 1 to 3.",
+	}
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, body); r.Code != http.StatusOK {
+		t.Fatalf("response %d %s", r.Code, r.Body.String())
+	}
+	time.Sleep(100 * time.Millisecond)
+	if ai.calls() != 0 {
+		t.Fatalf("en/en review called API %d times", ai.calls())
+	}
+	if n := storedItems(t, trReview, id); n != 0 {
+		t.Fatalf("en/en review stored %d items", n)
+	}
+	for _, tc := range []struct{ path, tok string }{
+		{"/v1/coaching/requests/" + id, owner},
+		{"/v1/coach/requests/" + id, coach},
+	} {
+		v, raw := getReviewTranslationView(t, h, tc.path, tc.tok)
+		if v.Question != translationQuestion || v.QuestionEn != nil || v.QuestionEnState != "not_applicable" ||
+			v.SubjectDescriptionEn != nil || v.SubjectEnState != "not_applicable" ||
+			v.InfoJa != nil || v.InfoJaState != "not_applicable" ||
+			v.Response == nil || v.Response.GoodPoint != body["good_point"] ||
+			v.Response.GoodPointJa != nil || v.Response.GoodPointJaState != "not_applicable" ||
+			v.Response.FixPointsJa != nil || v.Response.FixPointsJaState != "not_applicable" ||
+			v.Response.DrillJa != nil || v.Response.DrillJaState != "not_applicable" ||
+			v.Response.HitokotoJa != nil || v.Response.CueJa != nil {
+			t.Fatalf("en/en review view %s", raw)
+		}
+		if strings.Contains(raw, `"pending"`) || strings.Contains(raw, `"failed"`) {
+			t.Fatalf("en/en review view has pending/failed state %s", raw)
+		}
+	}
+	// backfill も対象にせず、件数にも数えない。
+	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 0 || rep.Skipped != 0 || rep.Failed != 0 || rep.None != 0 || rep.Deferred != 0 || rep.Remaining != 0 || ai.calls() != 0 {
+		t.Fatalf("backfill en/en review %+v calls=%d", rep, ai.calls())
+	}
+}
+
+// テスト2: en/en ペアの追加質問でも両方向とも生成・表示しない。
+func TestCoachingTranslationSkipsEnglishEnglishConsultation(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslationStripe(t, ai, nil)
+
+	// 追加質問。
+	owner, coach, root := endedCashRoom(t, h)
+	var coachID uuid.UUID
+	queryRowArgs(t, `SELECT coach_id FROM coaching_contracts WHERE id=$1`, []any{root}, &coachID)
+	setLocale(t, coachID, "en")
+	setLocale(t, contractAthleteID(t, root), "en")
+	path := "/v1/coaching/contracts/" + root + "/consultations"
+	question := "How many strides should I do before the meet?"
+	c := consultationDraft(t, h, owner, path, uuid.NewString(), question)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true}); rec.Code != http.StatusOK {
+		t.Fatalf("submit %d %s", rec.Code, rec.Body.String())
+	}
+	if code := payConsultation(t, h, c.ID, 1200); code != 200 {
+		t.Fatalf("pay %d", code)
+	}
+	consultationAction(t, h, coach, c.ID, "accept", nil)
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/answer", coach, map[string]any{"body": "Do 3 relaxed runs."}); r.Code != 200 {
+		t.Fatalf("answer %d %s", r.Code, r.Body.String())
+	}
+	consultationAction(t, h, owner, c.ID, "clarify", map[string]any{"body": "How long should each run be?"})
+	consultationAction(t, h, coach, c.ID, "clarification", map[string]any{"body": "About 100m each."})
+	time.Sleep(100 * time.Millisecond)
+	if ai.calls() != 0 {
+		t.Fatalf("en/en consultation called API %d times", ai.calls())
+	}
+	if n := storedItems(t, trConsultation, c.ID); n != 0 {
+		t.Fatalf("en/en consultation stored %d items", n)
+	}
+	for _, tok := range []string{owner, coach} {
+		rows := consultationRoomTranslations(t, h, tok, path)
+		if len(rows) != 1 || rows[0].Question != question || rows[0].QuestionEn != nil || rows[0].QuestionEnState != "not_applicable" ||
+			rows[0].AnswerJa != nil || rows[0].AnswerJaState != "not_applicable" ||
+			rows[0].ClarifyBodyEn != nil || rows[0].ClarifyBodyEnState != "not_applicable" ||
+			rows[0].ClarificationJa != nil || rows[0].ClarificationState != "not_applicable" {
+			t.Fatalf("en/en consultation view %+v", rows)
+		}
+	}
+
+	// backfill も対象にせず、件数にも数えない。
+	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 0 || rep.Skipped != 0 || rep.Failed != 0 || rep.None != 0 || rep.Deferred != 0 || rep.Remaining != 0 || ai.calls() != 0 {
+		t.Fatalf("backfill en/en consultation %+v calls=%d", rep, ai.calls())
+	}
+}
+
+// テスト2: en/en ペアのやりとり欄（メニュー付き）でも両方向とも生成・表示しない。
+func TestCoachingTranslationSkipsEnglishEnglishMessages(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslation(t, ai, nil)
+	tc, tu, contractID := activeContract(t, h)
+	var msgCoachID uuid.UUID
+	queryRowArgs(t, `SELECT coach_id FROM coaching_contracts WHERE id=$1`, []any{contractID}, &msgCoachID)
+	setLocale(t, msgCoachID, "en")
+	setLocale(t, contractAthleteID(t, contractID), "en")
+	msgPath := "/v1/coaching/contracts/" + contractID + "/messages"
+	if rec := doJSON(t, h, http.MethodPost, msgPath, tu, map[string]any{"body": "I did 5 strides this week."}); rec.Code != http.StatusCreated {
+		t.Fatalf("user send %d %s", rec.Code, rec.Body.String())
+	}
+	menu := map[string]any{"title": "Week 1", "period": "12/1-12/7", "days": []map[string]any{{"day": "Mon", "content": "Strides 100m x5"}, {"day": "Wed", "content": "Rest"}}}
+	if rec := doJSON(t, h, http.MethodPost, msgPath, tc, map[string]any{"body": "Here is your menu.", "menu": menu}); rec.Code != http.StatusCreated {
+		t.Fatalf("coach send %d %s", rec.Code, rec.Body.String())
+	}
+	time.Sleep(100 * time.Millisecond)
+	if ai.calls() != 0 {
+		t.Fatalf("en/en messages called API %d times", ai.calls())
+	}
+	var itemCount int
+	queryRowArgs(t, `SELECT count(*)::int FROM coaching_translation_items WHERE ref_type=$1
+		AND ref_id IN (SELECT id FROM coaching_messages WHERE contract_id=$2)`, []any{trMessage, contractID}, &itemCount)
+	if itemCount != 0 {
+		t.Fatalf("en/en messages stored %d items", itemCount)
+	}
+	for _, tok := range []string{tu, tc} {
+		msgs, raw := messageTranslations(t, h, tok, contractID)
+		if len(msgs) != 2 {
+			t.Fatalf("en/en messages %s", raw)
+		}
+		for _, m := range msgs {
+			if m.BodyEn != nil || m.BodyJa != nil || string(m.MenuJa) != "null" ||
+				m.BodyState != "not_applicable" || m.MenuState != "not_applicable" {
+				t.Fatalf("en/en message view %s", raw)
+			}
+		}
+	}
+	// backfill も対象にせず、件数にも数えない。
+	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 0 || rep.Skipped != 0 || rep.Failed != 0 || rep.None != 0 || rep.Deferred != 0 || rep.Remaining != 0 || ai.calls() != 0 {
+		t.Fatalf("backfill en/en messages %+v calls=%d", rep, ai.calls())
+	}
+}
+
+// テスト3: 既存訳がある状態で選手側 locale が en になると表示・生成が止まり（データ保持）、
+// ja に戻ると既存訳が再び表示され、未生成分は遅延再生成の対象になる。
+func TestCoachingTranslationEnglishEnglishLocaleSwitch(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslation(t, ai, nil)
+	tc, tu, id, _ := enContract(t, h)
+	athleteID := contractAthleteID(t, id)
+	userBody := "今週は流しを5本やりました"
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", tu, map[string]any{"body": userBody}); rec.Code != http.StatusCreated {
+		t.Fatalf("user send %d %s", rec.Code, rec.Body.String())
+	}
+	var firstID uuid.UUID
+	queryRowArgs(t, `SELECT id FROM coaching_messages WHERE contract_id=$1 AND sender_role='requester'`, []any{id}, &firstID)
+	waitForItem(t, trMessage, firstID.String(), "body", trDone)
+	msgs, raw := messageTranslations(t, h, tc, id)
+	if len(msgs) != 1 || msgs[0].BodyEn == nil || msgs[0].BodyState != "ready" {
+		t.Fatalf("ja athlete coach view %s", raw)
+	}
+
+	// 選手側が en になると、既存訳も表示されず、新規生成もしない。データは残る。
+	setLocale(t, athleteID, "en")
+	msgs, raw = messageTranslations(t, h, tc, id)
+	if len(msgs) != 1 || msgs[0].Body != userBody || msgs[0].BodyEn != nil || msgs[0].BodyState != "not_applicable" {
+		t.Fatalf("en/en coach view should hide existing translation %s", raw)
+	}
+	if got := storedItem(t, trMessage, firstID.String(), "body"); got.State != trDone || got.Translation == "" {
+		t.Fatalf("translation data must be kept %+v", got)
+	}
+	before := ai.calls()
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", tu, map[string]any{"body": "I did strides again."}); rec.Code != http.StatusCreated {
+		t.Fatalf("user send en %d", rec.Code)
+	}
+	coachMsgID := sendCoachMessage(t, h, tc, id, "Good work this week.")
+	time.Sleep(100 * time.Millisecond)
+	if ai.calls() != before {
+		t.Fatalf("generation while en/en: calls %d -> %d", before, ai.calls())
+	}
+	if n := storedItems(t, trMessage, coachMsgID); n != 0 {
+		t.Fatalf("en/en coach message stored %d items", n)
+	}
+
+	// ja に戻ると既存訳が再び表示され、未生成分は表示取得で遅延再生成される。
+	setLocale(t, athleteID, "ja")
+	msgs, raw = messageTranslations(t, h, tc, id)
+	var first *messageTranslationView
+	for i := range msgs {
+		if msgs[i].ID == firstID.String() {
+			first = &msgs[i]
+		}
+	}
+	if first == nil || first.BodyEn == nil || first.BodyState != "ready" {
+		t.Fatalf("back to ja coach view %s", raw)
+	}
+	waitForItem(t, trMessage, coachMsgID, "body", trDone)
+	if m := lastCoachMessageView(t, h, tu, id); m.BodyJa == nil || m.BodyState != "ready" {
+		t.Fatalf("lazy recovery after back to ja %+v", m)
+	}
+}
+
+// テスト4: backfill は en/en ペアだけなら全件数0。ja 選手 × en コーチが混ざればそちらだけ生成する。
+func TestCoachingTranslationBackfillSkipsEnglishEnglish(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslation(t, ai, nil)
+	tc, tu, id, _ := enContract(t, h)
+	setLocale(t, contractAthleteID(t, id), "en")
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id+"/messages", tu, map[string]any{"body": "I did strides."}); rec.Code != http.StatusCreated {
+		t.Fatalf("user send %d", rec.Code)
+	}
+	_ = sendCoachMessage(t, h, tc, id, "Keep it relaxed.")
+	tadmin := adminToken(t, h)
+	if rep := runBackfill(t, h, tadmin); rep.Translated != 0 || rep.Skipped != 0 || rep.Failed != 0 || rep.None != 0 || rep.Deferred != 0 || rep.Remaining != 0 || ai.calls() != 0 {
+		t.Fatalf("backfill en/en only %+v calls=%d", rep, ai.calls())
+	}
+
+	// ja 選手 × en コーチのペアを混ぜる。コーチが ja のうちに送り、en にしてから backfill する。
+	tc2, tu2, id2 := activeContract(t, h)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+id2+"/messages", tu2, map[string]any{"body": "流しをしました"}); rec.Code != http.StatusCreated {
+		t.Fatalf("ja user send %d", rec.Code)
+	}
+	_ = tc2
+	var coach2ID uuid.UUID
+	queryRowArgs(t, `SELECT coach_id FROM coaching_contracts WHERE id=$1`, []any{id2}, &coach2ID)
+	setLocale(t, coach2ID, "en")
+	if rep := runBackfill(t, h, tadmin); rep.Translated != 1 || rep.Skipped != 0 || rep.Failed != 0 || rep.None != 0 || ai.calls() != 1 {
+		t.Fatalf("backfill mixed %+v calls=%d", rep, ai.calls())
+	}
+}
+
+// テスト5: 旧形式テーブルの訳があっても en/en ペアでは表示されない（review / message）。
+func TestCoachingTranslationLegacyFallbackHiddenForEnglishEnglish(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslationStripe(t, ai, nil)
+	owner, coach, _, id := translationReviewLocales(t, h, "en", "en")
+	body := map[string]any{
+		"good_point":       "Your first eight steps are stable.",
+		"fix_points":       []string{"Take off half a foot earlier.", "Lift the trail knee higher."},
+		"drill":            "Mini hurdles, 5 hurdles at 1.5m spacing, 3 sets.",
+		"hitokoto":         "Focus only on the trail leg next time.",
+		"cue":              "Push the ground straight down.",
+		"success_criteria": "The knee lines up above the ankle at touchdown.",
+		"next_video":       "From the side, 5m away, hurdles 1 to 3.",
+	}
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, body); r.Code != http.StatusOK {
+		t.Fatalf("response %d %s", r.Code, r.Body.String())
+	}
+	good := body["good_point"].(string)
+	fixes := body["fix_points"].([]string)
+	drill := body["drill"].(string)
+	execSQLArgs(t, `INSERT INTO review_translations
+		(request_id, good_point_ja, fix_points_ja, drill_ja, response_source_hash)
+		VALUES ($1, 'LEGACY_GOOD', $2, 'LEGACY_DRILL', $3)`,
+		id, fixes, sourceHash(good, strings.Join(fixes, "\x00"), drill))
+	// 項目単位の既存訳があっても表示しない。
+	execSQLArgs(t, `INSERT INTO coaching_translation_items (ref_type, ref_id, item_key, source_hash, translation, state, translation_version)
+		VALUES ($1, $2, 'question', $3, 'LEGACY_ITEM', 'done', 4)`, trReview, id, sourceHash(translationQuestion))
+	for _, tc := range []struct{ path, tok string }{
+		{"/v1/coaching/requests/" + id, owner},
+		{"/v1/coach/requests/" + id, coach},
+	} {
+		v, raw := getReviewTranslationView(t, h, tc.path, tc.tok)
+		if v.QuestionEn != nil || v.QuestionEnState != "not_applicable" ||
+			v.Response == nil || v.Response.GoodPointJa != nil || v.Response.DrillJa != nil || v.Response.FixPointsJa != nil ||
+			strings.Contains(raw, "LEGACY") {
+			t.Fatalf("en/en legacy review leaked %s", raw)
+		}
+	}
+
+}
+
+// テスト5: やりとり欄の旧形式テーブルの訳があっても en/en ペアでは表示されない。
+func TestCoachingTranslationLegacyMessageFallbackHiddenForEnglishEnglish(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	ai := &fakeTranslator{}
+	h := setupTranslation(t, ai, nil)
+	tc, tu, contractID := activeContract(t, h)
+	var msgCoachID uuid.UUID
+	queryRowArgs(t, `SELECT coach_id FROM coaching_contracts WHERE id=$1`, []any{contractID}, &msgCoachID)
+	setLocale(t, msgCoachID, "en")
+	setLocale(t, contractAthleteID(t, contractID), "en")
+	userBody := "I did 5 strides this week."
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/contracts/"+contractID+"/messages", tu, map[string]any{"body": userBody}); rec.Code != http.StatusCreated {
+		t.Fatalf("user send %d", rec.Code)
+	}
+	var messageID uuid.UUID
+	queryRowArgs(t, `SELECT id FROM coaching_messages WHERE contract_id=$1 AND sender_role='requester'`, []any{contractID}, &messageID)
+	execSQLArgs(t, `INSERT INTO coaching_message_translations (message_id, body_en, source_hash)
+		VALUES ($1, 'LEGACY_BODY', $2)`, messageID, sourceHash(userBody, ""))
+	msgs, raw := messageTranslations(t, h, tc, contractID)
+	if len(msgs) != 1 || msgs[0].BodyEn != nil || msgs[0].BodyState != "not_applicable" || strings.Contains(raw, "LEGACY") {
+		t.Fatalf("en/en legacy message leaked %s", raw)
+	}
+	if ai.calls() != 0 {
+		t.Fatalf("en/en legacy called API %d times", ai.calls())
+	}
+}
+
+// テスト6: requester_id が null の追加質問は en/en ペアとみなさず、従来どおり翻訳が有効。
+func TestCoachingTranslationConsultationNullRequester(t *testing.T) {
+	ai := &fakeTranslator{}
+	h := setupTranslationStripe(t, ai, nil)
+	owner, coach, root := endedCashRoom(t, h)
+	var coachID uuid.UUID
+	queryRowArgs(t, `SELECT coach_id FROM coaching_contracts WHERE id=$1`, []any{root}, &coachID)
+	setLocale(t, coachID, "en")
+	path := "/v1/coaching/contracts/" + root + "/consultations"
+	question := "大会前の調整で、流しは何本がいいですか"
+	c := consultationDraft(t, h, owner, path, uuid.NewString(), question)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true}); rec.Code != http.StatusOK {
+		t.Fatalf("submit %d %s", rec.Code, rec.Body.String())
+	}
+	waitForCalls(t, ai, 1)
+	waitForItem(t, trConsultation, c.ID, "question", trDone)
+	if code := payConsultation(t, h, c.ID, 1200); code != 200 {
+		t.Fatalf("pay %d", code)
+	}
+	consultationAction(t, h, coach, c.ID, "accept", nil)
+	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/answer", coach, map[string]any{"body": "Do 3 relaxed runs."}); r.Code != 200 {
+		t.Fatalf("answer %d %s", r.Code, r.Body.String())
+	}
+	waitForCalls(t, ai, 2)
+	// requester を null にして訳を消し、backfill で再生成されること（対象外にしない）。
+	execSQLArgs(t, `UPDATE coaching_consultations SET requester_id = NULL WHERE id = $1`, c.ID)
+	execSQLArgs(t, `DELETE FROM coaching_translation_items WHERE ref_type=$1 AND ref_id=$2`, trConsultation, c.ID)
+	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 2 || rep.Failed != 0 {
+		t.Fatalf("backfill null requester %+v", rep)
+	}
+	if got := storedItem(t, trConsultation, c.ID, "question"); got.State != trDone || got.Translation != fakeEnglishTranslation(question) {
+		t.Fatalf("null requester item %+v", got)
+	}
+	// requester が null の行はルーム一覧自体に出ない（既存挙動）。生成が有効であることは
+	// 上の backfill 再生成で確認する。
 }
