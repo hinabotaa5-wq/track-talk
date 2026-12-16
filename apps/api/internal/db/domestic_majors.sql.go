@@ -11,19 +11,22 @@ import (
 )
 
 const listDomesticMajors = `-- name: ListDomesticMajors :many
-SELECT slug, year, name, category, venue, starts_on, ends_on, schedule_label, site_url
+SELECT country, slug, year, name, category, venue, starts_on, ends_on, schedule_label, site_url
 FROM domestic_majors
-WHERE starts_on < $1::date
-  AND COALESCE(ends_on, starts_on) >= $2::date
+WHERE country = $1
+  AND starts_on < $2::date
+  AND (CASE WHEN country = 'us' THEN starts_on ELSE ends_on END) >= $3::date
 ORDER BY starts_on ASC, slug ASC
 `
 
 type ListDomesticMajorsParams struct {
+	Country     string    `json:"country"`
 	SeasonEnd   time.Time `json:"season_end"`
 	SeasonStart time.Time `json:"season_start"`
 }
 
 type ListDomesticMajorsRow struct {
+	Country       string    `json:"country"`
 	Slug          string    `json:"slug"`
 	Year          int32     `json:"year"`
 	Name          string    `json:"name"`
@@ -37,7 +40,7 @@ type ListDomesticMajorsRow struct {
 
 // シーズン [season_start, season_end) にかかるすべての回。3月に始まって4月にまたがる回も、4月になって開催中なら含める。
 func (q *Queries) ListDomesticMajors(ctx context.Context, arg ListDomesticMajorsParams) ([]ListDomesticMajorsRow, error) {
-	rows, err := q.db.Query(ctx, listDomesticMajors, arg.SeasonEnd, arg.SeasonStart)
+	rows, err := q.db.Query(ctx, listDomesticMajors, arg.Country, arg.SeasonEnd, arg.SeasonStart)
 	if err != nil {
 		return nil, err
 	}
@@ -46,6 +49,7 @@ func (q *Queries) ListDomesticMajors(ctx context.Context, arg ListDomesticMajors
 	for rows.Next() {
 		var i ListDomesticMajorsRow
 		if err := rows.Scan(
+			&i.Country,
 			&i.Slug,
 			&i.Year,
 			&i.Name,
@@ -68,12 +72,12 @@ func (q *Queries) ListDomesticMajors(ctx context.Context, arg ListDomesticMajors
 
 const upsertDomesticMajor = `-- name: UpsertDomesticMajor :exec
 INSERT INTO domestic_majors (
-    slug, year, name, category, venue, starts_on, ends_on, schedule_label, site_url
+    country, slug, year, name, category, venue, starts_on, ends_on, schedule_label, site_url
 ) VALUES (
-    $1, $2, $3, $4, $5,
-    $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10
 )
-ON CONFLICT (slug, year) DO UPDATE
+ON CONFLICT (country, slug, year) DO UPDATE
 SET name = EXCLUDED.name,
     category = EXCLUDED.category,
     venue = EXCLUDED.venue,
@@ -85,6 +89,7 @@ SET name = EXCLUDED.name,
 `
 
 type UpsertDomesticMajorParams struct {
+	Country       string    `json:"country"`
 	Slug          string    `json:"slug"`
 	Year          int32     `json:"year"`
 	Name          string    `json:"name"`
@@ -98,6 +103,7 @@ type UpsertDomesticMajorParams struct {
 
 func (q *Queries) UpsertDomesticMajor(ctx context.Context, arg UpsertDomesticMajorParams) error {
 	_, err := q.db.Exec(ctx, upsertDomesticMajor,
+		arg.Country,
 		arg.Slug,
 		arg.Year,
 		arg.Name,

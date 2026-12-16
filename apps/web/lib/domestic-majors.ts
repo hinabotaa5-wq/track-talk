@@ -1,4 +1,4 @@
-import { L } from "./i18n";
+import { currentLocale, L } from "./i18n";
 import { apiFetch } from "./api";
 import type { DomesticMajor } from "./types";
 
@@ -42,41 +42,79 @@ const DOMESTIC_MEETS: DomesticMeet[] = [
   { slug: "nagoya-women-marathon", get label() { return L("名古屋ウィメンズマラソン"); }, category: "distance" },
 ];
 
-export function undecidedDomesticMeets(majors: DomesticMajor[]) {
-  const scheduled = new Set(majors.map((major) => major.slug));
-  return DOMESTIC_MEETS.filter((meet) => !scheduled.has(meet.slug));
+const US_MEETS: DomesticMeet[] = [
+  { slug: "us-usa-indoor", label: "USA Track & Field Indoor Championships", category: "open" },
+  { slug: "us-usa-outdoor", label: "USA Track & Field Outdoor Championships", category: "open" },
+  { slug: "us-usatf-u20", label: "USATF U20 Championships", category: "youth" },
+  { slug: "us-usatf-junior-olympic", label: "USATF Junior Olympic Track & Field Championships", category: "youth" },
+  { slug: "us-usatf-masters-indoor", label: "USATF Masters Indoor Championships", category: "open" },
+  { slug: "us-usatf-masters-outdoor", label: "USATF Masters Outdoor Championships", category: "open" },
+  { slug: "us-usatf-cross-country", label: "USATF Cross Country Championships", category: "distance" },
+  { slug: "us-usatf-marathon", label: "USATF Marathon Championships", category: "distance" },
+  { slug: "us-ncaa-indoor", label: "NCAA Division I Indoor Track and Field Championships", category: "student" },
+  { slug: "us-ncaa-outdoor", label: "NCAA Division I Outdoor Track and Field Championships", category: "student" },
+  { slug: "us-ncaa-cross-country", label: "NCAA Division I Cross Country Championships", category: "student" },
+  { slug: "us-penn-relays", label: "Penn Relays", category: "student" },
+  { slug: "us-drake-relays", label: "Drake Relays", category: "student" },
+  { slug: "us-texas-relays", label: "Clyde Littlefield Texas Relays", category: "student" },
+  { slug: "us-millrose-games", label: "Millrose Games", category: "open" },
+  { slug: "us-prefontaine-classic", label: "Prefontaine Classic", category: "open" },
+  { slug: "us-boston-marathon", label: "Boston Marathon", category: "distance" },
+  { slug: "us-chicago-marathon", label: "Chicago Marathon", category: "distance" },
+  { slug: "us-nyc-marathon", label: "New York City Marathon", category: "distance" },
+  { slug: "us-nike-outdoor-nationals", label: "Nike Outdoor Nationals", category: "youth" },
+  { slug: "us-new-balance-nationals-indoor", label: "New Balance Nationals Indoor", category: "youth" },
+];
+
+type Country = DomesticMajor["country"];
+
+export function majorCountry(): Country {
+  return currentLocale() === "en" ? "us" : "jp";
 }
 
-let cachedMajors: DomesticMajor[] | null = null;
-let majorsRequest: Promise<DomesticMajor[]> | null = null;
-// 消したあとに、消す前に始めた読み込みが古い一覧を書き戻さないよう、消すたびに進める。
-let generation = 0;
+export function undecidedDomesticMeets(majors: DomesticMajor[], country = majorCountry()) {
+  const scheduled = new Set(majors.map((major) => major.slug));
+  const meets = country === "us" ? US_MEETS : DOMESTIC_MEETS;
+  return meets.filter((meet) => !scheduled.has(meet.slug));
+}
 
-export function peekDomesticMajors() {
-  return cachedMajors;
+type MajorCache = {
+  majors: DomesticMajor[] | null;
+  request: Promise<DomesticMajor[]> | null;
+};
+
+function emptyCache(): MajorCache {
+  return { majors: null, request: null };
+}
+
+const caches = { jp: emptyCache(), us: emptyCache() };
+
+export function peekDomesticMajors(country = majorCountry()) {
+  return caches[country].majors;
 }
 
 export function clearDomesticMajors() {
-  generation++;
-  cachedMajors = null;
-  majorsRequest = null;
+  // 国ごとに世代を入れ替える。進行中の読み込みが書き込めるのは旧世代だけ。
+  caches.jp = emptyCache();
+  caches.us = emptyCache();
 }
 
-export function loadDomesticMajors() {
-  if (cachedMajors) return Promise.resolve(cachedMajors);
-  if (!majorsRequest) {
-    const startedAt = generation;
-    const request: Promise<DomesticMajor[]> = apiFetch<{ majors: DomesticMajor[] }>("/v1/domestic-majors")
+export function loadDomesticMajors(country = majorCountry()) {
+  const cache = caches[country];
+  if (cache.majors) return Promise.resolve(cache.majors);
+  if (!cache.request) {
+    cache.request = apiFetch<{ majors: DomesticMajor[] }>(`/v1/domestic-majors?country=${country}`)
       .then((data) => {
         const majors = data.majors ?? [];
-        if (startedAt === generation) cachedMajors = majors;
+        // 一括デプロイの切り替わりに旧APIが国指定を無視しても日本分を英語画面に出さない。
+        if (majors.some((m) => (m.country ?? "jp") !== country)) throw new Error("Unexpected meet country");
+        cache.majors = majors;
         return majors;
       })
       .catch((err) => {
-        if (majorsRequest === request) majorsRequest = null;
+        cache.request = null;
         throw err;
       });
-    majorsRequest = request;
   }
-  return majorsRequest;
+  return cache.request;
 }

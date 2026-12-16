@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -20,41 +21,64 @@ func main() {
 
 	_ = godotenv.Load()
 	_ = godotenv.Load("../../.env")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-
-	majors, err := competitions.FetchDomesticMajors(ctx, time.Now())
-	if err != nil {
-		log.Fatal(err)
-	}
-	if *dryRun {
-		for _, major := range majors {
-			fmt.Printf("%-20s %s  %s  %s  %s\n", major.Slug, major.ScheduleLabel, major.Name, major.Venue, major.SiteURL)
+	var pool *pgxpool.Pool
+	if !*dryRun {
+		databaseURL := os.Getenv("DATABASE_URL")
+		if databaseURL == "" {
+			log.Fatal("DATABASE_URL is required")
 		}
-		return
+		var err error
+		pool, err = db.NewPool(context.Background(), databaseURL, db.AppNameImport)
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer pool.Close()
 	}
-	if len(majors) == 0 {
-		fmt.Println("取り込める大会が無いので前回のデータを残します")
-		return
-	}
-
-	databaseURL := os.Getenv("DATABASE_URL")
-	if databaseURL == "" {
-		log.Fatal("DATABASE_URL is required")
-	}
-	pool, err := db.NewPool(ctx, databaseURL, db.AppNameImport)
-	if err != nil {
+	if err := run(context.Background(), pool, time.Now(), competitions.FetchDomesticMajors, competitions.FetchUSMajors); err != nil {
 		log.Fatal(err)
 	}
-	defer pool.Close()
-	if err := storeDomesticMajors(ctx, pool, majors); err != nil {
-		log.Fatal(err)
-	}
-	fmt.Printf("imported %d domestic majors\n", len(majors))
 }
 
-// storeDomesticMajors は (slug, year) で upsert するので、今回の実行で見つからなかった回は前の行が残る。
-func storeDomesticMajors(ctx context.Context, pool *pgxpool.Pool, majors []competitions.DomesticMajor) error {
+type fetchMajors func(context.Context, time.Time) ([]competitions.DomesticMajor, error)
+
+// 国ごとに取得期限とトランザクションを分ける。nil の pool は dry-run。
+func run(ctx context.Context, pool *pgxpool.Pool, now time.Time, japan, usa fetchMajors) error {
+	var errs []error
+	for _, source := range []struct {
+		country string
+		fetch   fetchMajors
+	}{{"jp", japan}, {"us", usa}} {
+		country := source.country
+		fetchCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+		majors, err := source.fetch(fetchCtx, now)
+		cancel()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", country, err))
+		}
+		if len(majors) == 0 {
+			fmt.Printf("[%s] 取り込める大会が無いので前回のデータを残します\n", country)
+			continue
+		}
+		if pool == nil {
+			for _, major := range majors {
+				fmt.Printf("[%s] %-20s %s  %s  %s  %s\n", country, major.Slug, major.ScheduleLabel, major.Name, major.Venue, major.SiteURL)
+			}
+			continue
+		}
+		saveCtx, stop := context.WithTimeout(ctx, time.Minute)
+		err = storeDomesticMajors(saveCtx, pool, country, majors)
+		stop()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", country, err))
+			continue
+		}
+		fmt.Printf("[%s] imported %d domestic majors\n", country, len(majors))
+	}
+	return errors.Join(errs...)
+}
+
+// storeDomesticMajors は (country, slug, year) で upsert するので、今回の実行で見つからなかった回は前の行が残る。
+func storeDomesticMajors(ctx context.Context, pool *pgxpool.Pool, country string, majors []competitions.DomesticMajor) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -63,6 +87,7 @@ func storeDomesticMajors(ctx context.Context, pool *pgxpool.Pool, majors []compe
 	q := db.New(tx)
 	for _, major := range majors {
 		if err := q.UpsertDomesticMajor(ctx, db.UpsertDomesticMajorParams{
+			Country:       country,
 			Slug:          major.Slug,
 			Year:          int32(major.Year),
 			Name:          major.Name,

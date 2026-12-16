@@ -17,7 +17,7 @@ export const metadataDescriptionEn: Record<string, string> = {
   "これから開かれる世界陸上・オリンピックなどの国際大会の開催地と日程の一覧です。":
     "Upcoming hosts and dates for international championships such as the World Athletics Championships and the Olympic Games.",
   "インターハイ・インカレ・日本選手権・駅伝・マラソンなど、今シーズンの国内主要大会と国際大会の日程を月ごとにまとめています。":
-    "This season's major domestic meets in Japan and international competitions, organized by month.",
+    "Major US meets and international competitions, organized by month.",
   "TrackTalkの運営者と、ログインせずに利用できるお問い合わせ先。":
     "The TrackTalk operator and how to contact us without signing in.",
   "TrackTalkの投稿・大会・メモ・ケガの使い方とコーチ登録の案内。":

@@ -203,7 +203,11 @@ func baseMeetName(raw string) string {
 
 // MatchDomesticMeet は、日本陸連の一覧のタイトルが当てはまるカードを返す。
 func MatchDomesticMeet(title string) (DomesticMeet, bool) {
-	for _, meet := range DomesticMeets {
+	return matchMeet(title, DomesticMeets)
+}
+
+func matchMeet(title string, meets []DomesticMeet) (DomesticMeet, bool) {
+	for _, meet := range meets {
 		if meet.Title == nil || !meet.Title.MatchString(title) {
 			continue
 		}

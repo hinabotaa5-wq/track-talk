@@ -11,6 +11,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 	"github.com/hinata/track-talk/apps/api/internal/competitions"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -81,7 +82,14 @@ func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, e
 		table string
 		count *int64
 	}{{"domestic_majors", &out.DomesticMajors}, {"major_hosts", &out.MajorHosts}} {
-		tag, err := s.pool.Exec(ctx, "DELETE FROM "+target.table+" WHERE ends_on < $1", start)
+		query := "DELETE FROM " + target.table + " WHERE ends_on < $1"
+		args := []any{start}
+		if target.table == "domestic_majors" {
+			// 米国の室内大会は4月以降も同じ暦年の一覧に残す。
+			query += " AND (country='jp' OR ends_on < $2)"
+			args = append(args, time.Date(now.In(jst.Zone).Year(), 1, 1, 0, 0, 0, 0, time.UTC))
+		}
+		tag, err := s.pool.Exec(ctx, query, args...)
 		if err != nil {
 			return out, err
 		}

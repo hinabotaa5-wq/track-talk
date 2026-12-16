@@ -75,13 +75,13 @@ const japaneseText = /[぀-ヿ㐀-鿿]/;
 
 // 英語表示の大会名・会場。英語名が無い大会は日本語名を出さず一般名にし、
 // 日本語の会場・開催地は出さない（R-07）。
-export function domesticMajorName(major: Pick<DomesticMajor, "slug" | "name">): string {
-  if (currentLocale() !== "en") return major.name;
+export function domesticMajorName(major: Pick<DomesticMajor, "slug" | "name" | "country">): string {
+  if (major.country === "us" || currentLocale() !== "en") return major.name;
   return domesticMajorNameEn[major.slug] ?? "Major domestic meet in Japan";
 }
 
-export function domesticMajorVenue(major: Pick<DomesticMajor, "venue">): string {
-  if (currentLocale() === "en" && japaneseText.test(major.venue)) return "";
+export function domesticMajorVenue(major: Pick<DomesticMajor, "venue" | "country">): string {
+  if (major.country === "jp" && currentLocale() === "en" && japaneseText.test(major.venue)) return "";
   return major.venue;
 }
 

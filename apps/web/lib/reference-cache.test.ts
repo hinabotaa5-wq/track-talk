@@ -46,3 +46,23 @@ describe("reference data caches", () => {
     clearMajorHosts();
   });
 });
+
+it("keeps both countries separate, including in-flight loads across logout", async () => {
+  clearDomesticMajors();
+  const jp = loadDomesticMajors("jp");
+  const us = loadDomesticMajors("us");
+  expect(loadDomesticMajors("us")).toBe(us);
+  expect(resolvers).toHaveLength(2);
+  resolvers[0]({ majors: [{ country: "jp" }] });
+  await jp;
+  expect(peekDomesticMajors("jp")).toEqual([{ country: "jp" }]);
+  expect(peekDomesticMajors("us")).toBeNull();
+  clearDomesticMajors();
+  const next = loadDomesticMajors("us");
+  resolvers[2]({ majors: [{ country: "us", slug: "new" }] });
+  await next;
+  resolvers[1]({ majors: [{ country: "us", slug: "old" }] });
+  await us;
+  expect(peekDomesticMajors("us")?.[0].slug).toBe("new");
+  expect(peekDomesticMajors("jp")).toBeNull();
+});

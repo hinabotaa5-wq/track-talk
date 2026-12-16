@@ -37,7 +37,7 @@ func TestTodayMeetThreadsCreatesOneThreadPerMeet(t *testing.T) {
 	seedSystemProfile(t, pool)
 
 	t.Cleanup(func() {
-		_, _ = pool.Exec(ctx, `DELETE FROM domestic_majors WHERE slug IN ('izumo-ekiden', 'all-japan')`)
+		_, _ = pool.Exec(ctx, `DELETE FROM domestic_majors WHERE slug IN ('izumo-ekiden', 'all-japan', 'us-test-today')`)
 		_, _ = pool.Exec(ctx, `DELETE FROM competitions WHERE prefecture = '00' AND name IN ('ダイヤモンドリーグ・ファイナル', 'コンチネンタルツアー・ゴールド')`)
 	})
 
@@ -51,6 +51,8 @@ func TestTodayMeetThreadsCreatesOneThreadPerMeet(t *testing.T) {
 		}
 	}
 	// 今日開催中の国内主要大会と、今日ではない国内主要大会。
+	execSQLArgs(t, `INSERT INTO domestic_majors(country,slug,year,name,category,starts_on,ends_on,schedule_label)
+ VALUES('us','us-test-today',2026,'US meet','open','2026-10-12','2026-10-12','')`)
 	insertMajor("izumo-ekiden", "出雲駅伝", "2026-10-12", "2026-10-12")
 	insertMajor("all-japan", "後日の大会", "2026-11-03", "2026-11-03")
 

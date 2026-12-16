@@ -27,6 +27,7 @@ export type MajorHost = {
 };
 
 export type DomesticMajor = {
+  country: "jp" | "us";
   slug: string;
   year: number;
   name: string;

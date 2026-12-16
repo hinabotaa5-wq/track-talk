@@ -1347,6 +1347,7 @@ type DomesticMajor struct {
 	ScheduleLabel string    `json:"schedule_label"`
 	SiteUrl       string    `json:"site_url"`
 	UpdatedAt     time.Time `json:"updated_at"`
+	Country       string    `json:"country"`
 }
 
 type ForeignProvisionRecord struct {
