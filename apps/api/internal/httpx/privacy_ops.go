@@ -292,7 +292,7 @@ func (s *Server) adminCompletePrivacyRequest(w http.ResponseWriter, r *http.Requ
 	// 伝播が全て記録された場合だけ完了できる。削除請求でも
 	// 税務証拠・取引記録は対象外で、ここでは一切消さない。
 	if err := request.Complete(s.now()); err != nil {
-		Error(w, http.StatusConflict, "conflict", err.Error())
+		Error(w, http.StatusConflict, "conflict", "この請求は完了できません")
 		return
 	}
 	n, err := s.q.CompletePrivacyRightsRequest(r.Context(), id)

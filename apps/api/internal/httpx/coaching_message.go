@@ -142,6 +142,8 @@ func (s *Server) coachingMessageJSON(m db.CoachingMessage, viewer uuid.UUID, vie
 		"body_en": nil,
 		"body_ja": nil,
 		"menu_ja": nil,
+		// システムメッセージの種別（R-13）。表示側の言語別組み立てに使う。
+		"system_kind": m.SystemKind,
 	}
 	if m.VideoPublicID != nil {
 		out["video_url"] = s.coachingPlaybackURL(*m.VideoPublicID)

@@ -8,6 +8,9 @@ import (
 
 type Meet struct {
 	Name         string
+	// NameEn / LocationEn は取得元の英語原文（英語化 R-07）。英語表示で使う。
+	NameEn       string
+	LocationEn   string
 	StartsOn     time.Time
 	EndsOn       *time.Time
 	Location     string

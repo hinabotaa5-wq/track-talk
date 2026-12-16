@@ -101,7 +101,8 @@ it.each([false, true])("shows Wise payment guidance for an overseas coach (strip
   expect(text).not.toContain("月末で締め");
   expect(text).not.toContain("受け取り口座:");
   expect(text).not.toContain("翌月15日にStripeを通じて");
-  expect(buttons).toEqual(stripeLinked ? ["Stripe の口座登録を開く"] : []);
+  // Wise コーチには Stripe 登録ボタンを出さない（R-17）。
+  expect(buttons).toEqual([]);
   expect(hasGuide).toBe(false);
 });
 

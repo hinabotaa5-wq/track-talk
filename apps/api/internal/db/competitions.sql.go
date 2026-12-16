@@ -58,7 +58,7 @@ func (q *Queries) DeletePastCompetitionSeasons(ctx context.Context, seasonYear i
 }
 
 const listCompetitions = `-- name: ListCompetitions :many
-SELECT id, name, starts_on, ends_on, location, created_at, updated_at, prefecture, season_year, organizer_url, source_url, link_label, guidelines_url
+SELECT id, name, starts_on, ends_on, location, created_at, updated_at, prefecture, season_year, organizer_url, source_url, link_label, guidelines_url, name_en, location_en
 FROM competitions
 WHERE prefecture = $1
   AND starts_on < $2::date
@@ -98,6 +98,8 @@ func (q *Queries) ListCompetitions(ctx context.Context, arg ListCompetitionsPara
 			&i.SourceUrl,
 			&i.LinkLabel,
 			&i.GuidelinesUrl,
+			&i.NameEn,
+			&i.LocationEn,
 		); err != nil {
 			return nil, err
 		}
@@ -111,10 +113,11 @@ func (q *Queries) ListCompetitions(ctx context.Context, arg ListCompetitionsPara
 
 const upsertCompetition = `-- name: UpsertCompetition :exec
 INSERT INTO competitions (
-    id, name, starts_on, ends_on, location, prefecture, season_year, organizer_url, source_url, link_label
+    id, name, starts_on, ends_on, location, prefecture, season_year, organizer_url, source_url, link_label, name_en, location_en
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9, $10
+    $6, $7, $8, $9, $10,
+    $11, $12
 )
 ON CONFLICT (prefecture, season_year, name, starts_on) DO UPDATE
 SET ends_on = EXCLUDED.ends_on,
@@ -122,6 +125,8 @@ SET ends_on = EXCLUDED.ends_on,
     organizer_url = EXCLUDED.organizer_url,
     source_url = EXCLUDED.source_url,
     link_label = EXCLUDED.link_label,
+    name_en = CASE WHEN EXCLUDED.name_en <> '' THEN EXCLUDED.name_en ELSE competitions.name_en END,
+    location_en = CASE WHEN EXCLUDED.location_en <> '' THEN EXCLUDED.location_en ELSE competitions.location_en END,
     updated_at = now()
 `
 
@@ -136,6 +141,8 @@ type UpsertCompetitionParams struct {
 	OrganizerUrl string     `json:"organizer_url"`
 	SourceUrl    string     `json:"source_url"`
 	LinkLabel    string     `json:"link_label"`
+	NameEn       string     `json:"name_en"`
+	LocationEn   string     `json:"location_en"`
 }
 
 func (q *Queries) UpsertCompetition(ctx context.Context, arg UpsertCompetitionParams) error {
@@ -150,6 +157,8 @@ func (q *Queries) UpsertCompetition(ctx context.Context, arg UpsertCompetitionPa
 		arg.OrganizerUrl,
 		arg.SourceUrl,
 		arg.LinkLabel,
+		arg.NameEn,
+		arg.LocationEn,
 	)
 	return err
 }

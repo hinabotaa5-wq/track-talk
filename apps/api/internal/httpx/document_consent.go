@@ -69,6 +69,24 @@ func hasInitialDocumentConsents(ctx context.Context, q *db.Queries, userID uuid.
 	return q.HasAnyDocumentConsents(ctx, userID)
 }
 
+// hasInitialConsentsForResidence は初回同意の有無を居住国で判定する（英語化 R-01）。
+// 米国居住者は US 文書3点の初回同意があればよい。切替前に日本語文書へ同意済みの
+// 既存 US ユーザーは再同意ゲートに送らず（通知＋継続利用の方針）、次回の同意記録で
+// US 側へ寄せるため、日本語文書の記録も同意済みとして扱う。
+func hasInitialConsentsForResidence(ctx context.Context, q *db.Queries, userID uuid.UUID) (bool, error) {
+	country, err := residenceCountry(ctx, q, userID)
+	if err != nil {
+		return false, err
+	}
+	if country == "US" {
+		us, err := hasInitialUSConsents(ctx, q, userID)
+		if err != nil || us {
+			return us, err
+		}
+	}
+	return hasInitialDocumentConsents(ctx, q, userID)
+}
+
 func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireProfile(w, r)
 	if !ok {
@@ -83,49 +101,56 @@ func (s *Server) consentDocuments(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
 	}
-	for document, version := range currentDocumentVersions() {
-		if body.Versions[document] != version {
-			Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
-			return
-		}
-	}
 	if body.Language != "" && body.Language != "ja" && body.Language != "en" {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
 		return
 	}
-	// 米国居住の申告者は、US 規約・プライバシー・CHDPP の現行版への同意も
-	// 同じ画面で取り、同意ログに記録する（US配線 A03）。版が合わなければ
-	// 日本向け文書の同意も記録せず、同意画面へ戻す。
+	// 米国居住者は US 規約・プライバシー・CHDPP（英語版が正式）への同意だけを取り、
+	// 日本語文書への同意は求めず記録もしない（英語化 R-01。ガイドラインは英語版が
+	// 無いため US 同意対象に含めない仮置き）。旧クライアントが日本語文書の版を
+	// 併せて送ってきても、US 居住者については記録しない。
+	// それ以外の居住者は従来どおり日本語文書3点の現行版への同意を取る。
 	country, err := residenceCountry(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
-	if country == "US" && !usConsentVersionsCurrent(body.USVersions) {
-		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
-		return
-	}
-	if country == "US" && body.Language == "" {
-		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
-		return
+	if country == "US" {
+		if !usConsentVersionsCurrent(body.USVersions) {
+			Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
+			return
+		}
+		if body.Language == "" {
+			Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
+			return
+		}
+	} else {
+		for document, version := range currentDocumentVersions() {
+			if body.Versions[document] != version {
+				Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
+				return
+			}
+		}
 	}
 
 	ctx := r.Context()
 	err = s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
-		if err := q.RecordDocumentConsents(ctx, db.RecordDocumentConsentsParams{
-			UserID: p.ID, TermsVersion: termsDocumentVersion, GuidelinesVersion: guidelinesDocumentVersion, PrivacyVersion: privacyDocumentVersion,
-		}); err != nil {
-			return err
-		}
-		// 汎用同意ログ（CM-04）にも区別・版・言語・判定結果を残す。
-		result := "consented"
-		for document, version := range currentDocumentVersions() {
-			params := db.RecordConsentLogParams{UserID: p.ID, Kind: document, Version: version, JudgmentResult: &result}
-			if body.Language != "" {
-				params.Language = &body.Language
-			}
-			if err := q.RecordConsentLog(ctx, params); err != nil {
+		if country != "US" {
+			if err := q.RecordDocumentConsents(ctx, db.RecordDocumentConsentsParams{
+				UserID: p.ID, TermsVersion: termsDocumentVersion, GuidelinesVersion: guidelinesDocumentVersion, PrivacyVersion: privacyDocumentVersion,
+			}); err != nil {
 				return err
+			}
+			// 汎用同意ログ（CM-04）にも区別・版・言語・判定結果を残す。
+			result := "consented"
+			for document, version := range currentDocumentVersions() {
+				params := db.RecordConsentLogParams{UserID: p.ID, Kind: document, Version: version, JudgmentResult: &result}
+				if body.Language != "" {
+					params.Language = &body.Language
+				}
+				if err := q.RecordConsentLog(ctx, params); err != nil {
+					return err
+				}
 			}
 		}
 		if country == "US" {

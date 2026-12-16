@@ -13,7 +13,7 @@ import { PageLoading } from "@/components/page-loading";
 import { CoachProofEntry, CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachPhotoStrip } from "@/components/coach-photo-strip";
 import { loadFeaturedCoachDetails, loadFeaturedCoachIDsForCountry } from "@/lib/featured-coaches";
-import { coachDisplayText, coachIdentityVerifiedText, coachKanaReading, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayFieldText, coachDisplayText, coachIdentityVerifiedText, coachKanaReading, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { fixedOfferTitles } from "@/lib/coach-offer";
@@ -367,8 +367,8 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
   const kana = coachKanaReading(coach.name_kana);
   const flag = countryFlagEmoji(coach.country_code);
   const record = coachRecordPillText(coach)?.trim() ?? "";
-  const achievements = (coachDisplayText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
-  const hitokoto = coachDisplayText(coach.hitokoto, coach.hitokoto_en);
+  const achievements = (coachDisplayFieldText(coach.achievements, coach.achievements_en) ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+  const hitokoto = coachDisplayFieldText(coach.hitokoto, coach.hitokoto_en);
   const identityText = coachIdentityVerifiedText(coach.identity_verifier);
 
   return (

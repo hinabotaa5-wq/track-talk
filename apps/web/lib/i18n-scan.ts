@@ -5,7 +5,7 @@ import path from "node:path";
 import ts from "typescript";
 
 // 日本語（かな・漢字）を含むか。
-export const japanese = /[぀-ヿ㐀-鿿、。「」『』（）：！？]/;
+export const japanese = /[぀-ヿ㐀-鿿、。「」『』（）：！？〜・]/;
 
 // 英語化の対象外（運営者決定 2026-11-11、本体 #530）：管理画面（運営者専用）と規約類の本文。
 // ほかに、どちらの言語でも同じに出すもの（言語名はその言語自身の表記で、行末の「// i18n-data」で外す）。

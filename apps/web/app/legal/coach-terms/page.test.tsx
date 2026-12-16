@@ -22,7 +22,7 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).not.toContain("¥16,500 per athlete per month");
   expect(html).not.toContain("75% of the tax-inclusive athlete price of ¥22,000");
   expect(html).not.toContain("$12 per completed review");
-  expect(html).toContain("(a) premium packages — the athlete submits a total of six training and race videos, grouped by theme");
+  expect(html).toContain("(a) premium packages — the athlete submits a total of five training and race videos, grouped by theme");
   expect(html).toContain("within 48 hours from the time the paid request is shown in the Coach");
   expect(html).toContain("the 48-hour period runs from the athlete");
   expect(html).not.toContain("up to 6");

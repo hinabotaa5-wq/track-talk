@@ -122,6 +122,8 @@ func importInternational(ctx context.Context, pool *pgxpool.Pool) error {
 			OrganizerUrl: meet.OrganizerURL,
 			SourceUrl:    meet.SourceURL,
 			LinkLabel:    meet.LinkLabel,
+			NameEn:       meet.NameEn,
+			LocationEn:   meet.LocationEn,
 		}); err != nil {
 			return err
 		}

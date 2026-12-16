@@ -17,9 +17,29 @@ function isApiError(value: unknown): value is ApiError {
   return !!error && typeof error.code === "string" && typeof error.message === "string";
 }
 
+// 数値が差し込まれるエラー文のパターン（英語化 R-10）。辞書のテンプレート形
+// （{days} / {yen}）で引く。新しい書式が増えたらここに足すこと。
+const apiMessagePatterns: { pattern: RegExp; template: string; vars: (m: RegExpMatchArray) => Record<string, string> }[] = [
+  {
+    pattern: /^チケットの有効期限まであと(\d+)日以内です$/,
+    template: "チケットの有効期限まであと{days}日以内です",
+    vars: (m) => ({ days: m[1] }),
+  },
+  {
+    pattern: /^失効後の返金を行いました。うち(\d+)円は Stripe では返せないため、振込などで返してから完了を記録してください$/,
+    template: "失効後の返金を行いました。うち{yen}円は Stripe では返せないため、振込などで返してから完了を記録してください",
+    vars: (m) => ({ yen: m[1] }),
+  },
+];
+
 // API のエラー文（日本語）を表示言語に合わせる（本体 #530）。英語の辞書に無い文は、日本語を混ぜずに一般的な英語の文にする。
-function localizedApiMessage(message: string, status: number): string {
-  if (currentLocale() !== "en" || hasEnglish(message)) return L(message);
+export function localizedApiMessage(message: string, status: number): string {
+  if (currentLocale() !== "en") return L(message);
+  if (hasEnglish(message)) return L(message);
+  for (const { pattern, template, vars } of apiMessagePatterns) {
+    const m = message.match(pattern);
+    if (m && hasEnglish(template)) return L(template, vars(m));
+  }
   if (status === 0) return L("通信に失敗しました。接続を確認してください。");
   if (status === 401) return "Please log in again.";
   if (status === 403) return "You can't do this.";

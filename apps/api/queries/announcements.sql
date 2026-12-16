@@ -1,7 +1,7 @@
 -- name: CreateAnnouncement :one
 -- 送信の記録を作る。同じ id がもう送られていたら、何も返さない(二重に送らない)。
-INSERT INTO announcements (id, sender_id, title, body, url)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO announcements (id, sender_id, title, body, url, title_en, body_en)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (id) DO NOTHING
 RETURNING *;
 
@@ -16,7 +16,10 @@ WHERE title = $1 AND body = $2
 -- 運営からのお知らせを、ベルで受け取る人全員に入れる。
 -- 同じお知らせのベルがすでに入っていれば足さない（送り直しの再開で二重に入れない）。
 INSERT INTO notifications (id, recipient_id, kind, title, body, url, announcement_id)
-SELECT gen_random_uuid(), profiles.id, 'message', a.title, a.body, a.url, a.id
+SELECT gen_random_uuid(), profiles.id, 'message',
+       CASE WHEN profiles.locale = 'en' AND a.title_en IS NOT NULL THEN a.title_en ELSE a.title END,
+       CASE WHEN profiles.locale = 'en' AND a.body_en IS NOT NULL THEN a.body_en ELSE a.body END,
+       a.url, a.id
 FROM profiles, announcements a
 WHERE a.id = sqlc.arg('announcement_id')
   AND NOT EXISTS (
@@ -36,7 +39,7 @@ UPDATE announcements SET finished_at = now(), push_recipients = $2 WHERE id = $1
 
 -- name: GetAnnouncement :one
 -- 送り直し（再開）のとき、同じ id のお知らせの中身を確かめる。
-SELECT id, sender_id, title, body, url, created_at, in_app_count, finished_at, push_recipients, canceled_at
+SELECT id, sender_id, title, body, url, created_at, in_app_count, finished_at, push_recipients, canceled_at, title_en, body_en
 FROM announcements
 WHERE id = $1;
 

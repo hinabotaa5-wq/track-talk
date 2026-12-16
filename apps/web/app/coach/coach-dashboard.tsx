@@ -12,7 +12,7 @@ import { premiumPriceUnset, type CoachPrices } from "@/lib/coach-price";
 import { coachApplyPath } from "@/lib/coach-recruit";
 import { coachingEnabled } from "@/lib/features";
 import { isForeignCoach } from "@/lib/foreign-coach-consent";
-import { formatYen } from "@/lib/format";
+import { formatEarningsYen } from "@/lib/format";
 import { L, t, type Locale } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import type {
@@ -308,9 +308,9 @@ export function CoachDashboard() {
       <footer className="space-y-1 border-t border-white/15 pt-3">
         {earnings ? (
           <p className="text-sm text-slate-200">
-            {t(locale, "coach.unpaid")}{formatYen(earnings.unpaid_yen)}
+            {t(locale, "coach.unpaid")}{formatEarningsYen(earnings.unpaid_yen, isForeignCoach(coach.country_code))}
             {earnings.next_payout_date && earnings.next_payout_yen != null
-              ? ` · ${t(locale, "coach.nextPayout", { month: Number(payoutMonth), day: Number(payoutDay) })} ${formatYen(earnings.next_payout_yen)}`
+              ? ` · ${t(locale, "coach.nextPayout", { month: Number(payoutMonth), day: Number(payoutDay) })} ${formatEarningsYen(earnings.next_payout_yen, isForeignCoach(coach.country_code))}`
               : null}
           </p>
         ) : null}

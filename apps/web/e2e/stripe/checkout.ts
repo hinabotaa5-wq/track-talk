@@ -20,15 +20,23 @@ export async function stubCloudinaryUpload(page: Page) {
 }
 
 // 最初のログインで、同意・種目・生まれた年を済ませる（login-post.spec.ts と同じ流れ）。
-// 米国居住として申告済みの人には、同じ同意画面に米国向けの同意（規約・プライバシーと CHDPP）が出るので、それにもチェックを入れる。
+// 米国居住として申告済みの人は日本語文書（利用規約・ガイドライン・プライバシーポリシー）に
+// 同意しない（英語化 R-01）。同意画面のチェックは国外提供の同意と米国向けの同意
+// （規約・プライバシーと CHDPP）の3つだけになる。
 export async function signInAsNewAdult(page: Page, { usResident = false }: { usResident?: boolean } = {}) {
   await page.goto("/login?next=/coaching");
   await page.getByPlaceholder("メール").fill("runner@example.com");
   await page.getByPlaceholder("パスワード").fill("password1");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
   await expect(page.getByRole("heading", { name: "利用にあたっての同意" })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーと国外への個人情報の提供に同意する" }).check();
-  if (usResident) await checkUSConsents(page);
+  if (usResident) {
+    await expect(page.getByRole("checkbox", { name: /利用規約・コミュニティガイドライン・プライバシーポリシー/ })).toHaveCount(0);
+    await expect(page.getByRole("checkbox")).toHaveCount(3);
+    await page.getByRole("checkbox", { name: "国外への個人情報の提供に同意する", exact: true }).check();
+    await checkUSConsents(page);
+  } else {
+    await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーと国外への個人情報の提供に同意する" }).check();
+  }
   await page.getByRole("button", { name: "同意して続ける" }).click();
   await expect(page.getByRole("heading", { name: "種目を決めよう" })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "100m", exact: true }).click();

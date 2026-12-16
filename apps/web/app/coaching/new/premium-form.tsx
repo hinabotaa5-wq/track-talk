@@ -3,7 +3,7 @@ import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { useHeaderBackOverride } from "@/components/header-back-override";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
-import { detectBrowserLocale, L } from "@/lib/i18n";
+import { detectBrowserLocale, L, currentLocale } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence } from "@/components/us-legal-consent";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
 import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
@@ -787,7 +787,7 @@ export function PremiumRequestForm() {
               disabled={pending}
             />
           ) : null}
-          <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link>
+          {currentLocale() === "ja" ? <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link> : null}
         <VideoRetentionPurchaseNotice />
           </PurchaseConfirm>
         {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} uploadingWording="loading" /> : null}

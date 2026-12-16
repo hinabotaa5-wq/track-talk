@@ -12,7 +12,7 @@ func (s *Server) refuseRetentionDocuments(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	accepted, err := hasInitialDocumentConsents(r.Context(), s.q, p.ID)
+	accepted, err := hasInitialConsentsForResidence(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return

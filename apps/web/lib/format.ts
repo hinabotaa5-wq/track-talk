@@ -138,6 +138,13 @@ export function displayPriceAmount(yen: number) {
   return showsUsd() ? usdAmount.format(yenToDisplayUsd(yen)) : yen.toLocaleString("ja-JP");
 }
 
+// 海外コーチ（Wise）の報酬表示（英語化 R-16）。英語表示では表示レートで換算した
+// 米ドル概算と円建ての確定額を併記する。換算は表示のみで、送金額は円建てが正。
+export function formatEarningsYen(yen: number, usesWise: boolean) {
+  if (!usesWise || !showsUsd()) return formatYen(yen);
+  return L("約{v0}（{v1}）", { v0: usdCurrency.format(yenToDisplayUsd(yen)), v1: formatYen(yen) });
+}
+
 // クーポンの額面は #1085 のドル換算の対象外（#1435 後半・運営者決定 2026-12-08）。額面 ¥2,000（#1453）は紹介バナー等でも
 // ¥2,000 と出すので、英語表示でも換算せず円のまま見せて表記を揃える。
 export function formatCouponPrice(yen: number) {

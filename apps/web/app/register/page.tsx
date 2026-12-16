@@ -2,7 +2,7 @@
 
 import { assessRegistrationAge, passwordAuthError, prepareSignupChallenge, signupWithPassword } from "@/lib/password-auth-api";
 import { ApiRequestError } from "@/lib/api";
-import { t, L } from "@/lib/i18n";
+import { detectBrowserLocale, t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { rememberNextPath } from "@/lib/safe-next";
 import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
@@ -97,7 +97,9 @@ export default function RegisterPage() {
   async function onSubmit(values: z.infer<typeof loginSchema>) {
     if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) return;
     if (!agreed || (country === "US" && (!usAgreed || (healthConsentRequired && !usHealthAgreed)))) {
-      setError(L("登録には利用規約・ガイドライン・プライバシーポリシーと、海外の事業者に預けることへの同意が必要です。"));
+      setError(country === "US"
+        ? L("登録には米国向け利用規約・米国向けプライバシーポリシーと、海外の事業者に預けることへの同意が必要です。")
+        : L("登録には利用規約・ガイドライン・プライバシーポリシーと、海外の事業者に預けることへの同意が必要です。"));
       return;
     }
     const supabase = createClient();
@@ -119,15 +121,16 @@ export default function RegisterPage() {
       }
       rememberNextPath("/me/profile?onboarding=1", 86400);
       rememberOverseasConsent();
-      rememberDocumentConsent();
+      // 米国居住者は日本語文書への同意を取らない（R-01）。
       if (country === "US") rememberUsDocumentConsent();
+      else rememberDocumentConsent();
       pkce = await prepareSignupChallenge();
       const data = await signupWithPassword({
         email: values.email,
         password: values.password,
         captcha_token: captcha.captchaToken,
         code_challenge: pkce.challenge,
-        data: { ...signupConsentMetadata(), ...documentConsentMetadata(), ...(country === "US" ? usDocumentConsentMetadata() : {}) },
+        data: { ...signupConsentMetadata(), locale: detectBrowserLocale(), ...(country === "US" ? usDocumentConsentMetadata() : documentConsentMetadata()) },
         country,
         ...(country === "US" ? { state, age_proof: ageProof } : {}),
       });
@@ -240,7 +243,7 @@ export default function RegisterPage() {
             checked={agreed}
             onChange={(e) => setAgreed(e.target.checked)}
           />
-          <ServiceConsentText />
+          <ServiceConsentText variant={country === "US" ? "us" : "jp"} />
         </label>
         {country === "US" ? (
           <UsLegalConsentCheckboxes

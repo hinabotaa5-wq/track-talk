@@ -1,3 +1,4 @@
+import { JapaneseLegalGate } from "@/components/japanese-legal-gate";
 import { retentionDisclosure } from "@/lib/video-retention-disclosure";
 import { VideoRetentionEnglish } from "@/components/video-retention-english";
 import type { Metadata } from "next";
@@ -31,6 +32,7 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
 
 export default function CommercePage() {
   return (
+    <JapaneseLegalGate>
     <div className="mx-auto max-w-2xl space-y-6 [overflow-wrap:anywhere]">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">特定商取引法に基づく表記</h1>
@@ -117,5 +119,6 @@ export default function CommercePage() {
         <Link href="/contact">運営者・お問い合わせ</Link>
       </nav>
     </div>
+    </JapaneseLegalGate>
   );
 }

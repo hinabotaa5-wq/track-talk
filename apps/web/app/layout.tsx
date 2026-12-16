@@ -29,6 +29,7 @@ import { LocaleProvider } from "@/components/locale-provider";
 import { localeStartupScript } from "@/lib/i18n";
 import { CaretGuard } from "@/components/caret-guard";
 import { siteDescription, siteName, siteUrl } from "@/lib/site";
+import { siteDescriptionEn } from "@/lib/metadata-en";
 import { JsonLd } from "@/components/json-ld";
 import { umamiBeforeSendName, umamiBeforeSendScript } from "@/lib/analytics";
 import { ProductAnalytics } from "@/components/product-analytics";
@@ -115,8 +116,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <JsonLd data={{
           "@context": "https://schema.org",
           "@graph": [
-            { "@type": "WebSite", name: siteName, alternateName: siteNameKatakana, url: siteUrl, description: siteDescription, inLanguage: "ja" },
-            { "@type": "Organization", name: siteName, alternateName: siteNameKatakana, url: siteUrl, logo: `${siteUrl}/icons/tracktalk-512.png`, description: siteDescription },
+            { "@type": "WebSite", name: siteName, alternateName: siteNameKatakana, url: siteUrl, description: [siteDescription, siteDescriptionEn], inLanguage: ["ja", "en"] },
+            { "@type": "Organization", name: siteName, alternateName: siteNameKatakana, url: siteUrl, logo: `${siteUrl}/icons/tracktalk-512.png`, description: [siteDescription, siteDescriptionEn] },
           ],
         }} />
         {/* Umami より先に読み込ませる。送る URL から保護者のリンクのトークンを外す。 */}

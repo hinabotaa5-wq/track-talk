@@ -22,6 +22,10 @@ import (
 const (
 	announcementTitleMax = 40
 	announcementBodyMax  = 200
+	// 英語欄は任意（英語化 R-11）。空なら英語表示の利用者にも日本語が届くため、
+	// 管理画面で空欄警告を出す。長さは英語の方が長くなる分だけ広く取る。
+	announcementTitleEnMax = 80
+	announcementBodyEnMax  = 400
 	announcementURLMax   = 200
 	// 届かないまま3日たったら、もう出さない。
 	announcementTTL = 72 * time.Hour
@@ -35,12 +39,14 @@ type announcementReq struct {
 	ID      string `json:"id"`
 	Title   string `json:"title"`
 	Body    string `json:"body"`
+	TitleEn string `json:"title_en"`
+	BodyEn  string `json:"body_en"`
 	URL     string `json:"url"`
 	Confirm string `json:"confirm"`
 }
 
 type announcementInput struct {
-	title, body, url string
+	title, body, titleEn, bodyEn, url string
 }
 
 // announcementPath は、タップしたときに開くサイト内のパスか。外のサイトへは飛ばさない。
@@ -54,9 +60,11 @@ func announcementPath(v string) bool {
 
 func validateAnnouncement(req announcementReq) (announcementInput, map[string]string) {
 	in := announcementInput{
-		title: strings.TrimSpace(req.Title),
-		body:  strings.TrimSpace(req.Body),
-		url:   strings.TrimSpace(req.URL),
+		title:   strings.TrimSpace(req.Title),
+		body:    strings.TrimSpace(req.Body),
+		titleEn: strings.TrimSpace(req.TitleEn),
+		bodyEn:  strings.TrimSpace(req.BodyEn),
+		url:     strings.TrimSpace(req.URL),
 	}
 	if in.url == "" {
 		in.url = "/"
@@ -68,6 +76,12 @@ func validateAnnouncement(req announcementReq) (announcementInput, map[string]st
 	if n := utf8.RuneCountInString(in.body); n < 1 || n > announcementBodyMax {
 		fields["body"] = "本文は1〜200文字で入力してください"
 	}
+	if n := utf8.RuneCountInString(in.titleEn); n > announcementTitleEnMax {
+		fields["title_en"] = "英語の見出しは80文字以内で入力してください"
+	}
+	if n := utf8.RuneCountInString(in.bodyEn); n > announcementBodyEnMax {
+		fields["body_en"] = "英語の本文は400文字以内で入力してください"
+	}
 	if !announcementPath(in.url) {
 		fields["url"] = "開くページは / から始まるサイト内のパスで入力してください"
 	}
@@ -76,6 +90,35 @@ func validateAnnouncement(req announcementReq) (announcementInput, map[string]st
 
 func announcementMessage(id string, in announcementInput) push.Message {
 	return push.Message{Title: in.title, Body: in.body, URL: in.url, Tag: "announcement-" + id}
+}
+
+// announcementMessageFor は受信者の表示言語で見出し・本文を選ぶ（R-11）。
+// 英語欄が空の項目は日本語のまま（管理画面の空欄警告で気づける形）。
+func announcementMessageFor(id string, in announcementInput, locale string) push.Message {
+	msg := announcementMessage(id, in)
+	if normalizeLocale(locale) == "en" {
+		if in.titleEn != "" {
+			msg.Title = in.titleEn
+		}
+		if in.bodyEn != "" {
+			msg.Body = in.bodyEn
+		}
+	}
+	return msg
+}
+
+func optionalAnnouncementText(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
+func sameOptionalText(stored *string, v string) bool {
+	if stored == nil {
+		return v == ""
+	}
+	return *stored == v
 }
 
 // adminAnnouncementRecipients は、送る前に確認画面へ出す人数を返す。
@@ -127,11 +170,12 @@ func (s *Server) adminTestAnnouncement(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, fields)
 		return
 	}
+	testMsg := announcementMessageFor("test", in, s.recipientLocale(r.Context(), p.ID))
 	if err := s.q.InsertMessageNotification(r.Context(), db.InsertMessageNotificationParams{
 		ID:          uuid.New(),
 		RecipientID: p.ID,
-		Title:       &in.title,
-		Body:        &in.body,
+		Title:       &testMsg.Title,
+		Body:        &testMsg.Body,
 		Url:         &in.url,
 	}); err != nil {
 		MapDBError(w, err)
@@ -139,7 +183,7 @@ func (s *Server) adminTestAnnouncement(w http.ResponseWriter, r *http.Request) {
 	}
 	sent := 0
 	if s.push.Configured() {
-		n, err := s.sendPush(r.Context(), p.ID, announcementMessage("test", in), 10*time.Minute)
+		n, err := s.sendPush(r.Context(), p.ID, testMsg, 10*time.Minute)
 		if err != nil {
 			MapDBError(w, err)
 			return
@@ -191,6 +235,8 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 		Title:    in.title,
 		Body:     in.body,
 		Url:      in.url,
+		TitleEn:  optionalAnnouncementText(in.titleEn),
+		BodyEn:   optionalAnnouncementText(in.bodyEn),
 	}); err != nil {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			MapDBError(w, err)
@@ -202,7 +248,8 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if retiredNewCoachAnnouncement(existing) || existing.CanceledAt != nil ||
-			existing.Title != in.title || existing.Body != in.body || existing.Url != in.url || existing.FinishedAt != nil {
+			existing.Title != in.title || existing.Body != in.body || existing.Url != in.url || existing.FinishedAt != nil ||
+			!sameOptionalText(existing.TitleEn, in.titleEn) || !sameOptionalText(existing.BodyEn, in.bodyEn) {
 			Error(w, http.StatusConflict, "conflict", "このお知らせはもう送りました")
 			return
 		}
@@ -261,10 +308,14 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			slog.Warn("announcement: push recipients", "err", err)
 		} else {
-			msg := announcementMessage(id.String(), in)
 			prefix := "announcement:" + id.String() + ":"
 			expiresAt := s.now().Add(announcementTTL)
 			for _, rid := range ids {
+				locale := "ja"
+				if in.titleEn != "" || in.bodyEn != "" {
+					locale = s.recipientLocale(ctx, rid)
+				}
+				msg := announcementMessageFor(id.String(), in, locale)
 				s.enqueuePushOutbox(ctx, rid, notifyAnnouncement, msg, announcementTTL, expiresAt, prefix+rid.String())
 			}
 			s.drainPushOutbox(ctx)

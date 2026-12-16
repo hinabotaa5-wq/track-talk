@@ -15,7 +15,8 @@ it("海外コーチ向けの英語の通知：Wise と翻訳の委託、学習�
   expect(html).toContain("<p>Anthropic does not use the text we send to train its AI models.</p>");
   expect(html).toContain("we never use information about injuries or physical condition");
   expect(html).toContain("do not collect conversations automatically");
-  expect(html).toContain('href="/privacy"');
+  expect(html).toContain('href="/legal/us-privacy"');
+  expect(html).toContain("This English notice is the official version for overseas coaches");
   expect(html).not.toMatch(/[ぁ-んァ-ン一-龯]/);
   expect(showsBackButton("/legal/coach-privacy")).toBe(true);
 });

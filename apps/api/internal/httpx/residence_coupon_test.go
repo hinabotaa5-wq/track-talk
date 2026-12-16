@@ -45,10 +45,13 @@ func TestResidenceConsentUpdatesCouponClocks(t *testing.T) {
 		}
 	}
 	versions := documentVersions()
+	// stale は変更先で同意する文書の版を古くする。米国へ変更する場合は
+	// US 文書（英語版が正式）だけに同意し、日本語文書の版は問わない
+	// （英語化 R-01）。それ以外は日本語文書の現行版が必須。
 	consent := func(country, state, dob string, stale bool, status int, reason string) {
 		t.Helper()
 		terms := versions["terms"]
-		if stale {
+		if stale && country != "US" {
 			terms = "stale"
 		}
 		body := map[string]any{
@@ -56,7 +59,11 @@ func TestResidenceConsentUpdatesCouponClocks(t *testing.T) {
 			"versions": map[string]string{"terms": terms, "privacy": versions["privacy"]},
 		}
 		if country == "US" {
-			body["us_versions"] = usConsentVersionsBody()
+			usVersions := usConsentVersionsBody()
+			if stale {
+				usVersions["terms"] = "stale"
+			}
+			body["us_versions"] = usVersions
 			if dob != "" {
 				body["date_of_birth"] = dob
 			}
@@ -67,6 +74,7 @@ func TestResidenceConsentUpdatesCouponClocks(t *testing.T) {
 		}
 	}
 	consent("US", "CA", "2000-01-01", true, 409, "consent_version_changed")
+	consent("JP", "", "", true, 409, "consent_version_changed")
 	consent("US", "CA", "2020-01-01", false, 422, "age_below_threshold")
 	consent("US", "PR", "2000-01-01", false, 422, "residence_not_supported")
 	consent("US", "CA", "", false, 422, "validation_error")

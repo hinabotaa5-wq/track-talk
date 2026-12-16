@@ -3,7 +3,7 @@ import { documentConsentVersions, usDocumentConsentVersions } from "@/lib/docume
 import { formatDateTime } from "@/lib/format";
 import { overseasConsentVersion } from "@/lib/overseas-consent";
 import { detectBrowserLocale, L } from "@/lib/i18n";
-import { UsLegalConsentCheckboxes, useResidenceCountry } from "@/components/us-legal-consent";
+import { UsLegalConsentCheckboxes, useResidence } from "@/components/us-legal-consent";
 
 import { PageLoading } from "@/components/page-loading";
 
@@ -27,7 +27,8 @@ function ConsentForm() {
   const next = safeNextPath(useSearchParams().get("next"));
   const [checked, setChecked] = useState(false);
   // 米国居住者は US 規約・プライバシーと CHDPP への同意も同じ画面で取る。
-  const residenceCountry = useResidenceCountry(token);
+  const residence = useResidence(token);
+  const residenceCountry = residence.country;
   const [usChecked, setUsChecked] = useState(false);
   const [usHealthChecked, setUsHealthChecked] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usChecked && usHealthChecked);
@@ -59,7 +60,10 @@ function ConsentForm() {
       if (!profile?.overseas_consent) {
         await apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version: overseasConsentVersion }) });
       }
-      await apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ versions: documentConsentVersions, ...(residenceCountry === "US" ? { us_versions: usDocumentConsentVersions } : {}), language: detectBrowserLocale() }) });
+      // 米国居住者は US 文書への同意だけを記録し、日本語文書の版は送らない（R-01）。
+      await apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify(residenceCountry === "US"
+        ? { us_versions: usDocumentConsentVersions, language: detectBrowserLocale() }
+        : { versions: documentConsentVersions, language: detectBrowserLocale() }) });
       await refreshProfile();
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.message : L("同意を記録できませんでした。時間をおいてもう一度お試しください。"));
@@ -81,6 +85,9 @@ function ConsentForm() {
     }
   }
 
+  // 居住国が分かるまで同意対象を出さない（米国居住者に日本語文書の同意を一瞬でも見せない）。
+  if (token && !residence.loaded) return <PageLoading screen label={L("読み込み中...")} />;
+
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <h1 className="text-2xl font-bold">{L("利用にあたっての同意")}</h1>
@@ -96,7 +103,7 @@ function ConsentForm() {
           checked={checked}
           onChange={(e) => setChecked(e.target.checked)}
         />
-        <ServiceConsentText />
+        <ServiceConsentText variant={residenceCountry === "US" ? "us" : "jp"} />
       </label>
       {residenceCountry === "US" ? (
         <UsLegalConsentCheckboxes

@@ -6,6 +6,7 @@ import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { InjuryChoices as Choices } from "./injury-choices";
 import { PrivacyPolicy } from "./privacy-policy";
+import { JapaneseLegalGate } from "./japanese-legal-gate";
 import { apiFetch, apiErrorText } from "@/lib/api";
 import { LeaveGuardArea, useLeaveGuard } from "./leave-guard";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -289,7 +290,7 @@ export function InjuryJoinWizard({
           <div className="sticky top-0 flex justify-end border-b border-white/15 bg-slate-900 px-4 py-2">
             <Button type="button" variant="secondary" onClick={() => privacyDialog.current?.close()}>{L("回答に戻る")}</Button>
           </div>
-          <div className="p-4"><PrivacyPolicy titleId="injury-privacy-title" /></div>
+          <div className="p-4"><JapaneseLegalGate><PrivacyPolicy titleId="injury-privacy-title" /></JapaneseLegalGate></div>
         </dialog>
       ) : null}
     </LeaveGuardArea>

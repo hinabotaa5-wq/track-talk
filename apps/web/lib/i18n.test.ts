@@ -65,6 +65,17 @@ describe("detectBrowserLocale", () => {
     }
   });
 
+  it("ja/en 以外が先頭でも次の希望言語を見る（es-US, en-US は英語）", () => {
+    setBrowserLanguage("es-US", ["es-US", "en-US"]);
+    expect(detectBrowserLocale()).toBe("en");
+    setBrowserLanguage("es-US", ["es-US", "ja-JP", "en-US"]);
+    expect(detectBrowserLocale()).toBe("ja");
+    setBrowserLanguage("ja-JP", ["ja-JP", "en-US"]);
+    expect(detectBrowserLocale()).toBe("ja");
+    setBrowserLanguage("es-US", ["es-US", "fr-FR"]);
+    expect(detectBrowserLocale()).toBe("ja");
+  });
+
   it("language が取れないときは languages[0] を見る", () => {
     setBrowserLanguage("", ["en-US"]);
     expect(detectBrowserLocale()).toBe("en");

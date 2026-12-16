@@ -934,7 +934,9 @@ func (s *Server) setCoachSuspended(w http.ResponseWriter, r *http.Request, suspe
 		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		if _, getErr := s.q.GetCoachProfile(r.Context(), id); errors.Is(getErr, pgx.ErrNoRows) {
+		// ロックを持つトランザクションの接続で読む（プールから別の接続を
+		// 取ると、接続が尽きたときに止まる）。
+		if _, getErr := q.GetCoachProfile(r.Context(), id); errors.Is(getErr, pgx.ErrNoRows) {
 			Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
 		} else if suspend {
 			Error(w, http.StatusConflict, "conflict", "承認済みのコーチだけ止められます")

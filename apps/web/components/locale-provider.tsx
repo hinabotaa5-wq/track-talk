@@ -19,6 +19,7 @@ import {
 } from "@/lib/i18n";
 // zod 本体は検証のある画面でだけ読む。ここでは言語を渡すだけにする（本体 #1165）。
 import { setZodLocale } from "@/lib/zod-locale";
+import { applyEnglishMetadata } from "@/lib/metadata-en";
 
 const LocaleContext = createContext<Locale>("ja");
 
@@ -79,6 +80,8 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
       if (next !== document.title) document.title = next;
     };
     translate();
+    // metadata / OG の説明文も英語にする（R-05）。
+    if (applied === "en") applyEnglishMetadata(document, translateTitle);
     window.addEventListener(titleChangedEvent, translate);
     if (!titleElement) return () => window.removeEventListener(titleChangedEvent, translate);
     const observer = new MutationObserver(translate);

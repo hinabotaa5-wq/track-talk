@@ -85,6 +85,9 @@ export function usTaxQuoteErrorMessage(code: string, reasons: readonly string[] 
 }
 
 // メール文面。件名・本文とも日英を用意し、保証表現・医療効果表現は入れない。
+// 送信配線（R-21）：実際に送るのは注文受付と返金だけ。回答到着・内容確認・
+// 開始お知らせは送らない（ベル／プッシュのみ、日本語ユーザーと同条件）。
+// 画面で「メールで届く」と案内しないこと。
 export type UsEmailKind =
   | "orderConfirmed"
   | "answerReady"

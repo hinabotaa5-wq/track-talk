@@ -109,17 +109,17 @@ it("申告の取得失敗時は現在地を表示せずに再試行できる", a
   expect(container.querySelector("dd")?.textContent).toBe("日本");
 });
 
-it("JP→US は州・生年月日・3件の同意を揃え、順番に送信する", async () => {
+it("JP→US は州・生年月日・US文書2件の同意を揃え（日本語文書の同意は取らない）、順番に送信する", async () => {
   await render();
   await pick(0, "US");
   expect(save().disabled).toBe(true);
   expect(birthDate()).toBeNull();
   await pick(1, "CA");
-  expect(checks()).toHaveLength(3);
+  expect(checks()).toHaveLength(2);
   await fillDate();
-  await act(async () => checks().slice(0, 2).forEach((box) => box.click()));
+  await act(async () => checks()[0].click());
   expect(save().disabled).toBe(true);
-  await act(async () => checks()[2].click());
+  await act(async () => checks()[1].click());
   expect(save().disabled).toBe(false);
   expect(posts()).toHaveLength(0);
 
@@ -132,7 +132,6 @@ it("JP→US は州・生年月日・3件の同意を揃え、順番に送信す�
     [consentPath + "/start", { country: "US", state: "CA" }],
     [consentPath, {
       country: "US", state: "CA", language: "ja", date_of_birth: "2000-01-01",
-      versions: { terms: documentConsentVersions.terms, privacy: documentConsentVersions.privacy },
       us_versions: usDocumentConsentVersions,
     }],
   ]);

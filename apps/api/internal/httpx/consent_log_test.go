@@ -101,11 +101,20 @@ func TestConsentLogAndAgeAssessment(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("residence consent: %d %s", rec.Code, rec.Body.String())
 	}
+	// 英語化 R-01: 米国へ変更する場合は日本語文書への同意を求めず記録もしない
+	// （旧クライアントが versions を併せて送っても同じ）。申告居住地は
+	// US 同意ログの declared_value に残る。
+	var jpLogs int
+	queryRowArgs(t, `SELECT count(*) FROM consent_logs
+		WHERE user_id=$1 AND kind IN ('terms','privacy','guidelines')`, []any{id}, &jpLogs)
+	if jpLogs != 0 {
+		t.Fatalf("japanese consent logs for US residence: %d, want 0", jpLogs)
+	}
 	var kind, version, language, judgment, declared string
 	queryRowArgs(t, `SELECT kind, version, language, judgment_result, declared_value::text
-		FROM consent_logs WHERE user_id=$1 AND kind='terms'`, []any{id},
+		FROM consent_logs WHERE user_id=$1 AND kind='us_terms'`, []any{id},
 		&kind, &version, &language, &judgment, &declared)
-	if kind != "terms" || version != versions["terms"] || language != "en" || judgment != "consented" ||
+	if kind != "us_terms" || version != usVersions["terms"] || language != "en" || judgment != "consented" ||
 		!strings.Contains(declared, `"country": "US"`) || !strings.Contains(declared, `"state": "CA"`) {
 		t.Fatalf("consent log: %s %s %s %s %s", kind, version, language, judgment, declared)
 	}
@@ -138,7 +147,7 @@ func TestConsentLogAndAgeAssessment(t *testing.T) {
 		t.Fatalf("underage residence: %d", rec.Code)
 	}
 	queryRowArgs(t, `SELECT count(*) FROM consent_logs WHERE user_id=$1`, []any{id}, &logs)
-	if logs != 5 {
-		t.Fatalf("consent logs after underage change: %d", logs)
+	if logs != 3 {
+		t.Fatalf("consent logs after underage change: %d, want 3 (us_terms/us_privacy/us_consumer_health_data only)", logs)
 	}
 }

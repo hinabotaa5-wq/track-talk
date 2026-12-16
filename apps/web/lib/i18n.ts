@@ -23,7 +23,10 @@ export function detectBrowserLocale(): Locale {
   }
   for (const candidate of candidates) {
     if (typeof candidate !== "string" || candidate.length === 0) continue;
-    return candidate.toLowerCase().startsWith("en") ? "en" : "ja";
+    const lang = candidate.toLowerCase();
+    if (lang.startsWith("en")) return "en";
+    if (lang.startsWith("ja")) return "ja";
+    // ja / en 以外（es-US 等）は飛ばし、次の希望言語を見る。
   }
   return "ja";
 }
@@ -403,7 +406,7 @@ export function hasEnglish(ja: string): boolean {
 // 英語の人は、辞書を当てるまで画面を隠す（日本語が一瞬見えるのを防ぐ）。3秒で必ず見せる。
 // 判定はブラウザ言語だけを見る（運営者決定 2026-11-13）。描画前の同期実行でチラつきを避ける。
 export const localePendingClass = "locale-pending";
-export const localeStartupScript = `try{var l=navigator.language||((navigator.languages||[])[0]||"");var e=/^en/i.test(l||"");var d=document.documentElement;d.lang=e?"en":"ja";if(e){d.classList.add(${JSON.stringify(localePendingClass)});setTimeout(function(){d.classList.remove(${JSON.stringify(localePendingClass)})},3000)}}catch(e){}`;
+export const localeStartupScript = `try{var ls=[navigator.language].concat(navigator.languages||[]);var e=false;for(var i=0;i<ls.length;i++){var l=(ls[i]||"").toLowerCase();if(l.indexOf("en")===0){e=true;break}if(l.indexOf("ja")===0){break}}var d=document.documentElement;d.lang=e?"en":"ja";if(e){d.classList.add(${JSON.stringify(localePendingClass)});setTimeout(function(){d.classList.remove(${JSON.stringify(localePendingClass)})},3000)}}catch(e){}`;
 
 // 動画の本数の表記（本体 #1293）。英語は1本のとき単数形にする。日本語は「{n}本」のまま。
 export function videoCountLabel(n: number): string {

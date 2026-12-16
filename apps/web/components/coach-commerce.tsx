@@ -127,7 +127,7 @@ function CoachCommerceEditor({ token }: { token: string }) {
             {data.checklist.map((item, i) => (
               <label key={item} className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={checked[i] ?? false} onChange={(e) => setChecked(checked.map((c, j) => (j === i ? e.target.checked : c)))} />
-                <span>{item}</span>
+                <span>{L(item)}</span>
               </label>
             ))}
             <Button type="button" disabled={pending || !checked.every(Boolean)} onClick={() => void send("/v1/coach/exemption", { exempt: true, checklist_version: data.checklist_version, checked }, L("表記不要と申告しました"))}>{L("表記不要と申告する")}</Button>

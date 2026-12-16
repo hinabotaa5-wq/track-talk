@@ -24,8 +24,17 @@ func normalizeLocale(v string) string {
 }
 
 // recipientLocale は、その人の表示言語を返す。読めなければ ja。
+// トランザクションの中では使わないこと（プールから別の接続を取りに行き、
+// ロックを持つ接続と競合して止まる）。その場合は recipientLocaleQ に
+// トランザクションの q を渡す。
 func (s *Server) recipientLocale(ctx context.Context, id uuid.UUID) string {
-	p, err := s.q.GetProfileByID(ctx, id)
+	return recipientLocaleQ(ctx, s.q, id)
+}
+
+// recipientLocaleQ は recipientLocale の接続指定版。q がトランザクションの
+// クエリなら、その接続のまま読むので接続を二重に取得しない。
+func recipientLocaleQ(ctx context.Context, q *db.Queries, id uuid.UUID) string {
+	p, err := q.GetProfileByID(ctx, id)
 	if err != nil {
 		return "ja"
 	}
@@ -143,6 +152,9 @@ var pushTitleEN = map[string]string{
 // 名前・金額・日時が入る本文はここに置かず、日本語のまま出す。
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
+	"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
+	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。": "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
+	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。": "The guardian declined the absence extension. The contract end date is unchanged.",
 	"対応中の依頼がすべて終わると、新しい価格に切り替わります": "Your new price takes effect once all your current requests are finished",
 	"これからの申込みは新しい価格で受け付けます":        "New requests will use your new price",
 	"新しい価格で申請し直すことができます":           "You can submit a new price request",

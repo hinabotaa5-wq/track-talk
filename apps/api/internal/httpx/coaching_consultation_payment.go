@@ -18,10 +18,11 @@ import (
 // 18歳未満が自分で払う動画添削のあとの追加質問は、decl（購入のたびの宣言）が要り、支払い画面を作る前に同じロックの中で記録する。
 func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingConsultation, decl minorDeclarationReq) (string, error) {
 	var c db.CoachingConsultation
+	locale := "ja"
 	if !s.stripe.Configured() {
 		return "", &ticketRuleError{"payment_unavailable", "追加質問の決済は準備中です"}
 	}
-	err := s.tx(ctx, func(q *db.Queries) error {
+	err := s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		if initial.RequesterID == nil {
 			return pgx.ErrNoRows
 		}
@@ -42,6 +43,9 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 		if err != nil {
 			return err
 		}
+		// 支払い画面の言語は、ここで読んだ本人の表示言語を使う（後で
+		// プールから読み直さない）。
+		locale = normalizeLocale(owner.Locale)
 		if err := s.requirePurchaseEligibleQ(ctx, q, owner.ID); err != nil {
 			return err
 		}
@@ -55,7 +59,9 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 				return err
 			}
 			// 当月累計上限（本体 #1594）。追加質問500円も累計に含める。自分自身は除いて数える。
-			if err := requireMinorMonthlyCumulative(ctx, s.pool, owner, current.PriceYen, time.Now(), nil, &current.ID); err != nil {
+			// 集計もロックを持つトランザクションの接続で行う。プールから別の
+			// 接続を取ると、接続が尽きたときに全員が止まる。
+			if err := requireMinorMonthlyCumulative(ctx, tx, owner, current.PriceYen, time.Now(), nil, &current.ID); err != nil {
 				return err
 			}
 			if err := recordPurchaseNotice(ctx, q, owner, minorPurchase{refType: "consultation", refID: current.ID, amount: current.PriceYen, coachID: current.CoachID}, decl); err != nil {
@@ -113,7 +119,11 @@ func (s *Server) consultationCheckout(ctx context.Context, initial db.CoachingCo
 		methods = []string{"card"}
 	}
 	page := s.cfg.WebBaseURL + path
-	sess, err := s.stripe.CreateCheckoutSession(ctx, stripe.CheckoutParams{Name: "追加質問（質問1件と回答1件）", AmountYen: int(c.PriceYen), SuccessURL: page + "?consultation=" + c.ID.String(), CancelURL: page + "?cancelled=1", Reference: c.ID.String(), Metadata: withCoachMetadata(map[string]string{"kind": "consultation", "consultation_id": c.ID.String()}, c.CoachID, int64(c.PriceYen)), ExpiresAt: *c.SessionExpiresAt, PaymentMethodTypes: methods, IdempotencyKey: "consultation-checkout-" + c.ID.String()})
+	productName := "追加質問（質問1件と回答1件）"
+	if locale == "en" {
+		productName = "Additional question (one question and one answer)"
+	}
+	sess, err := s.stripe.CreateCheckoutSession(ctx, stripe.CheckoutParams{Name: productName, Locale: locale, AmountYen: int(c.PriceYen), SuccessURL: page + "?consultation=" + c.ID.String(), CancelURL: page + "?cancelled=1", Reference: c.ID.String(), Metadata: withCoachMetadata(map[string]string{"kind": "consultation", "consultation_id": c.ID.String()}, c.CoachID, int64(c.PriceYen)), ExpiresAt: *c.SessionExpiresAt, PaymentMethodTypes: methods, IdempotencyKey: "consultation-checkout-" + c.ID.String()})
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", errStripe, err)
 	}

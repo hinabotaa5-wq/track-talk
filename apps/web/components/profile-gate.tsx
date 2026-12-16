@@ -71,6 +71,8 @@ export function ProfileGate() {
       const requests: Promise<void>[] = [];
       if (!profile?.overseas_consent && version) requests.push(apiFetch<void>("/v1/me/consents/overseas", { method: "POST", token, body: JSON.stringify({ version }) }));
       if (!profile?.documents_consent && currentDocumentConsent(documents)) requests.push(apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ versions: documents, ...(currentUsDocumentConsent(usDocuments) ? { us_versions: usDocuments } : {}), language: detectBrowserLocale() }) }));
+      // 米国居住の登録では日本語文書の記録元が無い。US 文書の版だけで記録する（R-01）。
+      else if (!profile?.documents_consent && !documents && currentUsDocumentConsent(usDocuments)) requests.push(apiFetch<void>("/v1/me/consents/documents", { method: "POST", token, body: JSON.stringify({ us_versions: usDocuments, language: detectBrowserLocale() }) }));
       if (requests.length && !recording.current && attempts.current < maxRecordAttempts) {
         attempts.current += 1;
         recording.current = true;

@@ -143,8 +143,16 @@ func (s *Server) checkoutURLWith(ctx context.Context, q *db.Queries, ct db.Coach
 		expires = now.Add(checkoutMinLife)
 	}
 	id := uuid.New()
+	// q は未成年契約ではロックを持つトランザクションのクエリ。プールから
+	// 別の接続を取ると、接続が尽きたときに全員が止まるので q で読む。
+	locale := recipientLocaleQ(ctx, q, ct.RequesterID)
+	productName := fmt.Sprintf("パーソナル指導「%s」（%d日）", ct.PlanTitle, ct.DurationDays)
+	if locale == "en" {
+		productName = fmt.Sprintf("Personal coaching \"%s\" (%d days)", ct.PlanTitle, ct.DurationDays)
+	}
 	sess, err := s.stripe.CreateCheckoutSession(ctx, stripe.CheckoutParams{
-		Name:               fmt.Sprintf("パーソナル指導「%s」（%d日）", ct.PlanTitle, ct.DurationDays),
+		Name:               productName,
+		Locale:             locale,
 		AmountYen:          int(ct.PriceYen),
 		SuccessURL:         successURL,
 		CancelURL:          cancelURL,

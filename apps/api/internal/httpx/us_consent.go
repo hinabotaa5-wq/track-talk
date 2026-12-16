@@ -56,10 +56,18 @@ func usConsentVersionsCurrent(versions map[string]string) bool {
 // recordUSConsents は US 規約・プライバシー・CHDPP の同意を同意ログへ記録する。
 // orderID は購入時の注文ID（登録・再同意では空）。
 func recordUSConsents(ctx context.Context, q *db.Queries, userID uuid.UUID, language, orderID string) error {
+	return recordUSConsentsDeclared(ctx, q, userID, language, orderID, nil)
+}
+
+// recordUSConsentsDeclared は recordUSConsents に申告値（居住国変更時の
+// 申告居住地など）を添える版。日本語文書への同意を記録しない US 居住者でも、
+// 変更先の申告が同意ログに残るようにする。
+func recordUSConsentsDeclared(ctx context.Context, q *db.Queries, userID uuid.UUID, language, orderID string, declared []byte) error {
 	result := "consented"
 	for _, doc := range usConsentDocuments {
 		params := db.RecordConsentLogParams{
 			UserID: userID, Kind: doc.kind, Version: doc.version, JudgmentResult: &result,
+			DeclaredValue: declared,
 		}
 		if language != "" {
 			lang := language

@@ -79,7 +79,7 @@ VALUES ($1::text, $2::text, $3::text,
     $4::bigint, $5::bigint,
     $6::bigint)
 ON CONFLICT (state, level, period_key) DO NOTHING
-RETURNING state, level, period_key, ratio_bps, sales_cents, tx_count, notified_at
+RETURNING state, level, ratio_bps, sales_cents, tx_count, notified_at, period_key
 `
 
 type InsertSalesTaxNexusAlertParams struct {
@@ -104,11 +104,11 @@ func (q *Queries) InsertSalesTaxNexusAlert(ctx context.Context, arg InsertSalesT
 	err := row.Scan(
 		&i.State,
 		&i.Level,
-		&i.PeriodKey,
 		&i.RatioBps,
 		&i.SalesCents,
 		&i.TxCount,
 		&i.NotifiedAt,
+		&i.PeriodKey,
 	)
 	return i, err
 }
@@ -174,7 +174,7 @@ func (q *Queries) ListSalesTaxLiabilityEntries(ctx context.Context) ([]SalesTaxL
 }
 
 const listSalesTaxNexusAlerts = `-- name: ListSalesTaxNexusAlerts :many
-SELECT state, level, period_key, ratio_bps, sales_cents, tx_count, notified_at FROM sales_tax_nexus_alerts ORDER BY state, level, period_key
+SELECT state, level, ratio_bps, sales_cents, tx_count, notified_at, period_key FROM sales_tax_nexus_alerts ORDER BY state, level
 `
 
 func (q *Queries) ListSalesTaxNexusAlerts(ctx context.Context) ([]SalesTaxNexusAlert, error) {
@@ -189,11 +189,11 @@ func (q *Queries) ListSalesTaxNexusAlerts(ctx context.Context) ([]SalesTaxNexusA
 		if err := rows.Scan(
 			&i.State,
 			&i.Level,
-			&i.PeriodKey,
 			&i.RatioBps,
 			&i.SalesCents,
 			&i.TxCount,
 			&i.NotifiedAt,
+			&i.PeriodKey,
 		); err != nil {
 			return nil, err
 		}

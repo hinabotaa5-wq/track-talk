@@ -16,6 +16,8 @@ type Announcement = {
   id: string;
   title: string;
   body: string;
+  title_en: string | null;
+  body_en: string | null;
   url: string;
   created_at: string;
   in_app_count: number;
@@ -31,9 +33,11 @@ type Recipients = { in_app: number; push: number; push_configured: boolean };
 const announcementConfirmWord = "送信";
 const titleMax = 40;
 const bodyMax = 200;
+const titleEnMax = 80;
+const bodyEnMax = 400;
 
 // 送信の確認を開いたときの中身。id は二度押しや再送で二重に送らないためのもの。
-type Pending = { id: string; title: string; body: string; url: string; recipients: Recipients };
+type Pending = { id: string; title: string; body: string; title_en: string; body_en: string; url: string; recipients: Recipients };
 
 // タップしたときに開くページの選択肢。主要タブに、規約改定などのお知らせ用に規約・プライバシーを足す（#1866）。
 const destinations = [
@@ -48,6 +52,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
   const confirm = useConfirm();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
+  const [titleEn, setTitleEn] = useState("");
+  const [bodyEn, setBodyEn] = useState("");
   const [url, setURL] = useState("/coaching");
   const [pending, setPending] = useState<Pending | null>(null);
   const [typed, setTyped] = useState("");
@@ -70,7 +76,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
     void load();
   }, [load]);
 
-  const draft = { title: title.trim(), body: body.trim(), url: url.trim() || "/coaching" };
+  const draft = { title: title.trim(), body: body.trim(), title_en: titleEn.trim(), body_en: bodyEn.trim(), url: url.trim() || "/coaching" };
   const filled = draft.title !== "" && draft.body !== "";
 
   async function sendTest() {
@@ -114,12 +120,14 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
       const res = await apiFetch<{ in_app: number; push_recipients: number }>("/v1/admin/announcements", {
         method: "POST",
         token,
-        body: JSON.stringify({ id: pending.id, title: pending.title, body: pending.body, url: pending.url, confirm: typed.trim() }),
+        body: JSON.stringify({ id: pending.id, title: pending.title, body: pending.body, title_en: pending.title_en, body_en: pending.body_en, url: pending.url, confirm: typed.trim() }),
       });
       setMessage(`ベル ${res.in_app}人、プッシュ ${res.push_recipients}人に送りました`);
       setPending(null);
       setTitle("");
       setBody("");
+      setTitleEn("");
+      setBodyEn("");
       setURL("/");
     } catch (err) {
       setError(apiErrorText(err, "送信できませんでした。送信の記録を確かめてから、もう一度試してください"));
@@ -167,6 +175,17 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
           <span>本文({body.trim().length}/{bodyMax})</span>
           <Textarea rows={3} value={body} maxLength={bodyMax} disabled={pending !== null} onChange={(e) => setBody(e.target.value)} />
         </label>
+        <label className={label}>
+          <span>英語の見出し（任意）({titleEn.trim().length}/{titleEnMax})</span>
+          <Input value={titleEn} maxLength={titleEnMax} disabled={pending !== null} onChange={(e) => setTitleEn(e.target.value)} placeholder="English heading" />
+        </label>
+        <label className={label}>
+          <span>英語の本文（任意）({bodyEn.trim().length}/{bodyEnMax})</span>
+          <Textarea rows={3} value={bodyEn} maxLength={bodyEnMax} disabled={pending !== null} onChange={(e) => setBodyEn(e.target.value)} placeholder="English body" />
+        </label>
+        {titleEn.trim() === "" || bodyEn.trim() === "" ? (
+          <p className="text-xs text-amber-200">英語欄が空だと、英語表示の利用者にも日本語のお知らせが届きます。</p>
+        ) : null}
         <fieldset disabled={pending !== null} className="space-y-2">
           <legend className="text-sm text-slate-200">タップしたときに開くページ</legend>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="お知らせをタップしたときに開くページ">
@@ -197,6 +216,14 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
             <div className="rounded-lg border border-white/20 bg-slate-900/80 p-3">
               <p className="text-sm font-semibold text-white">{pending.title}</p>
               <p className="whitespace-pre-wrap text-sm text-slate-200">{pending.body}</p>
+              {pending.title_en || pending.body_en ? (
+                <>
+                  <p className="mt-2 text-sm font-semibold text-white">{pending.title_en}</p>
+                  <p className="whitespace-pre-wrap text-sm text-slate-200">{pending.body_en}</p>
+                </>
+              ) : (
+                <p className="mt-2 text-xs text-amber-200">英語欄が空のため、英語表示の利用者にも日本語で届きます。</p>
+              )}
               <p className="mt-1 text-xs text-slate-400">タップで開く: {destinations.find((tab) => tab.href === pending.url)?.label ?? pending.url}</p>
             </div>
             <p className="text-sm text-slate-100">

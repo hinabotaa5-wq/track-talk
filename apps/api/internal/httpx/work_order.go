@@ -118,6 +118,11 @@ func buildOverseasWorkOrderTerms(work string, amount int32, deliverBy, consigned
 	if coachName == "" {
 		coachName = "Coach"
 	}
+	// 報酬額は円建てが正（R-16）。米ドル概算は表示レート（¥160 = US$1）での参考値。
+	fee := fmt.Sprintf("¥%d (converted by Wise when paid)", amount)
+	if currency == "USD" {
+		fee = fmt.Sprintf("¥%d (approx. US$%.2f at ¥160 = US$1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/160)
+	}
 	return workOrderTerms{
 		AmountYen:   amount,
 		DeliverBy:   deliverBy,
@@ -130,7 +135,7 @@ func buildOverseasWorkOrderTerms(work string, amount int32, deliverBy, consigned
 			{"Deadline", jstEnglishDateTime(deliverBy)},
 			{"Place", "In the TrackTalk app"},
 			{"Inspection", "None (submission is receipt)"},
-			{"Fee", fmt.Sprintf("¥%d", amount)},
+			{"Fee", fee},
 			{"Payment", payment},
 		},
 	}

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Rule } from "@/components/legal-prose";
 import { injuryEnabled, senseSummaryEnabled } from "@/lib/features";
 import { CoachInviteLink } from "@/components/coach-invite-link";
+import { currentLocale } from "@/lib/i18n";
+import { privacyHref, termsHref } from "@/lib/legal-links";
 
 
 export function GuideView() {
@@ -36,7 +38,7 @@ export function GuideView() {
         <p>{L("ヘッダーのベルから通知、人のアイコンからマイページを開けます。プロフィールや通知の設定はマイページにあります。投稿・コメント・募集・レビューなどのコミュニティ機能は現在提供していません。最後に開いたメインタブは、同じブラウザで次回起動時に復元します。")}</p>
         <p>{L("不具合や要望はヘッダーの箱アイコンの「ご意見」ボタンから開く「なんでも書いてね」へ。返信が必要な連絡はマイページの「お問い合わせ」から送ってください。過去の投稿など不適切な内容を見つけたときは、お問い合わせから知らせてください。")}</p>
         <p>{L("アカウントを乗っ取られたかもしれないときは、")}<Link href="/contact" className="text-blue-300 underline">{L("運営者・お問い合わせ")}</Link>{L("のページの案内に沿ってメールでお知らせください。")}</p>
-        <p><Link href="/guidelines" className="text-blue-300 underline">{L("コミュニティガイドライン")}</Link>{L("と")}<Link href="/terms" className="text-blue-300 underline">{L("利用規約")}</Link>{L("、")}<Link href="/privacy" className="text-blue-300 underline">{L("プライバシーポリシー")}</Link>{L("も確認してください。")}</p>
+        <p>{currentLocale() === "ja" ? <><Link href="/guidelines" className="text-blue-300 underline">{L("コミュニティガイドライン")}</Link>{L("と")}</> : null}<Link href={termsHref()} className="text-blue-300 underline">{L("利用規約")}</Link>{L("、")}<Link href={privacyHref()} className="text-blue-300 underline">{L("プライバシーポリシー")}</Link>{L("も確認してください。")}</p>
       </Rule>
     </div>
   );

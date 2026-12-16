@@ -150,3 +150,17 @@ func TestLocalizeNotificationEnglishCoverage(t *testing.T) {
 		t.Fatalf("ja changed: %+v", got)
 	}
 }
+
+func TestLocalizeAbsenceAndTicketBodies(t *testing.T) {
+	for ja, en := range map[string]string{
+		"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
+		"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。": "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
+		"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。": "The guardian declined the absence extension. The contract end date is unchanged.",
+		"運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません": "We reissued the portion used on a Standard request that ended due to operator or coach circumstances. New reward ticket: valid for 6 months from issue / only the recipient can use it / no refund",
+	} {
+		got := localizePushMessage("en", push.Message{Body: ja})
+		if got.Body != en {
+			t.Fatalf("%s: body = %q", ja, got.Body)
+		}
+	}
+}
