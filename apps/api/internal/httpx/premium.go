@@ -261,20 +261,19 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		FieldError(w, consentFields)
 		return
 	}
-	// クーポンは申込金額が下限以上のときだけ使える（スタンダードと同じ。本体 #1453）。
-	if useCoupon && !couponUsableFor(price) {
-		FieldError(w, map[string]string{"use_coupon": couponMinPriceMessage})
-		return
-	}
 	couponYen := int32(0)
 	if useCoupon {
-		// 割引額は実際に使う1枚の額面で決める（既存 ¥2,000 と新規 ¥1,000 の混在に対応。本体 #1623）。
-		amount, err := couponAmountForOrder(r.Context(), s.q, p.ID, req.CouponID)
+		_, discount, err := couponForOrder(r.Context(), s.q, p.ID, req.CouponID, price)
 		if err != nil {
-			MapDBError(w, err)
+			var rule *ticketRuleError
+			if errors.As(err, &rule) && rule.message == couponMinPriceMessage {
+				FieldError(w, map[string]string{"use_coupon": couponMinPriceMessage})
+				return
+			}
+			writeCheckoutError(w, err)
 			return
 		}
-		couponYen = couponDiscount(price, amount)
+		couponYen = discount
 	}
 	cashPrice := couponCashPrice(price, couponYen)
 	payments := reviewNeedsPayment(s.stripe.Configured(), cashPrice)

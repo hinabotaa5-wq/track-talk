@@ -26,7 +26,7 @@ import (
 // （WA/NV は販売停止中。再開前に別チェック化を再判定すること）。
 // 追加条項の支払期限に「完了30日目との早い方」を追加）。
 const (
-	usTermsVersion         = "us-terms-2026-12-16b"
+	usTermsVersion         = "us-terms-2026-12-17"
 	usPrivacyVersion       = "us-privacy-2026-12-16"
 	usCHDPPVersion         = "chdpp-2026-12-16"
 	usCoachAddendumVersion = "coach-addendum-2026-12-16b"

@@ -1,5 +1,15 @@
-// 紹介特典のクーポン（本体 #1031、額面は #1623 で ¥1,000×2枚。既存の ¥2,000 もそのまま使える）。使える枚数・いちばん早い有効期限・額面・条件。
-export type CouponSummary = { available: number; next_expires_at: string | null; amount_yen: number; terms?: string };
+import { displayCouponAmount } from "./format";
+import { L } from "./i18n";
+
+export type CouponItem = {
+  id: string | null;
+  kind: "fixed" | "percentage";
+  amount_yen: number;
+  discount_percent: number | null;
+  expires_at: string | null;
+};
+
+export type CouponSummary = { available: number; next_expires_at: string | null; amount_yen: number; terms?: string; items?: CouponItem[] };
 
 // GET /v1/me/coaching/coupons の応答（本体 #1909 でチケット残高の取得口から分離）。
 export type CouponAccount = {
@@ -8,7 +18,7 @@ export type CouponAccount = {
 
 // 使えるクーポンの枚数（サマリが取れない・古い API では 0）。
 export function couponCount(summary: Pick<CouponAccount, "coupons"> | null | undefined): number {
-  return summary?.coupons?.available ?? 0;
+  return summary?.coupons?.items?.length ?? summary?.coupons?.available ?? 0;
 }
 
 // クーポンを使ったときの支払額（0円未満にはしない）。API の couponCashPrice と同じ。
@@ -16,12 +26,31 @@ export function couponCashPrice(priceYen: number, couponYen: number): number {
   return Math.max(priceYen - couponYen, 0);
 }
 
-// 紹介特典クーポン1枚の額面と、クーポンを使える申込金額（割引前の価格）の下限（本体 #1623）。
-// API の referralCouponYen・couponMinPriceYen と揃える。残高が取れないときの額面もこの値で出す。
-export const referralCouponFaceYen = 1000;
-export const couponMinPriceYen = 3000;
-export function couponUsableForPrice(priceYen: number) {
-  return priceYen >= couponMinPriceYen;
+// 発行済みの固定額クーポンだけに適用する。
+export const legacyCouponMinPriceYen = 3000;
+
+export function couponItems(summary?: CouponSummary | null): CouponItem[] {
+  if (summary?.items) return summary.items;
+  // API の切り替え前は期限が最も早い固定額1枚だけが分かる。
+  if (!summary?.available || summary.amount_yen <= 0) return [];
+  return [{ id: null, kind: "fixed", amount_yen: summary.amount_yen, discount_percent: null, expires_at: summary.next_expires_at }];
+}
+
+export function couponLabel(coupon: CouponItem) {
+  return coupon.kind === "percentage"
+    ? L("{v0}%OFFクーポン", { v0: coupon.discount_percent ?? 25 })
+    : L("¥{v0}クーポン", { v0: displayCouponAmount(coupon.amount_yen) });
+}
+
+export function pricedCouponOptions(summary: CouponSummary | null | undefined, price: number) {
+  return couponItems(summary).map((coupon) => ({
+    coupon,
+    discount: coupon.kind === "percentage"
+      ? Math.floor(price * (coupon.discount_percent ?? 25) / 100)
+      : Math.min(price, coupon.amount_yen),
+    usable: coupon.kind === "percentage" || price >= legacyCouponMinPriceYen,
+  })).sort((a, b) => Number(b.usable) - Number(a.usable) || b.discount - a.discount ||
+    (a.coupon.expires_at && b.coupon.expires_at ? Date.parse(a.coupon.expires_at) - Date.parse(b.coupon.expires_at) : 0));
 }
 
 // コーチ詳細の入口から申込画面へ渡す支払いの初期値（?pay=）。coupon は紹介特典のクーポン（本体 #1031）。
@@ -51,4 +80,7 @@ export type Referral = {
   expires_at: string | null;
   // 本体 #1031：付与した特典の種類（coupon＝紹介特典のクーポン）。古い API では返らない。
   reward_kind?: "coupon" | null;
+  discount_percent?: number | null;
+  amount_yen?: number | null;
+  two_coupons?: boolean;
 };

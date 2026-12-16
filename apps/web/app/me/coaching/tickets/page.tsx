@@ -10,8 +10,8 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import type { CouponAccount, CouponSummary } from "@/lib/coaching-coupons";
-import { displayCouponAmount, formatDateTime } from "@/lib/format";
+import { couponItems, couponLabel, type CouponAccount, type CouponSummary } from "@/lib/coaching-coupons";
+import { formatDateTime } from "@/lib/format";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
@@ -19,15 +19,22 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 
 // CouponBalance は、紹介特典のクーポンの枚数といちばん早い失効日。
 function CouponBalance({ coupons }: { coupons: CouponSummary }) {
+  const items = couponItems(coupons);
+  const count = coupons.items?.length ?? coupons.available;
   return (
-    <section className="space-y-1 rounded-xl border border-white/20 bg-white/5 p-3 text-sm" aria-label={L("クーポンの残り")}>
-      <p className="font-semibold">{L("¥{v0}クーポンの残り {n}枚", { v0: displayCouponAmount(coupons.amount_yen), n: coupons.available })}</p>
-      {coupons.available > 0 && coupons.next_expires_at ? (
-        <p className="text-xs text-slate-200">{L("いちばん早い有効期限：{v0}。過ぎると使えなくなります。", { v0: formatDateTime(coupons.next_expires_at) })}</p>
-      ) : null}
-      <p className="text-xs text-slate-300">{L("¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。")}</p>
-      <p className="text-xs text-slate-300">{L("¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。")}</p>
-      {coupons.available > 0 ? (
+    <section className="space-y-2 rounded-xl border border-white/20 bg-white/5 p-3 text-sm" aria-label={L("クーポンの残り")}>
+      <p className="font-semibold">{L("クーポンの残り {n} 枚", { n: count })}</p>
+      <ul className="space-y-2">
+        {items.map((coupon) => (
+          <li key={coupon.id ?? "legacy"}>
+            <p>{couponLabel(coupon)}</p>
+            {coupon.expires_at ? <p className="text-xs">{L("有効期限 {v0}", { v0: formatDateTime(coupon.expires_at) })}</p> : null}
+            <p className="text-xs">{coupon.kind === "fixed" ? L("クーポンは3,000円以上の申込みで使えます") : L("最低利用額・割引上限なし")}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs">{L("本人のみ・1回の申込みに1枚まで・現金への払戻しなし")}</p>
+      {count > 0 ? (
         <Link href="/coaching" className="inline-block text-xs text-blue-300 underline">{L("コーチを選んでクーポンを使う")}</Link>
       ) : (
         <Link href="/referral" className="inline-block text-xs text-blue-300 underline">{L("紹介でクーポンをもらう方法")}</Link>

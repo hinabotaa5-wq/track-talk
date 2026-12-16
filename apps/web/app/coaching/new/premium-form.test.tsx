@@ -306,14 +306,14 @@ it("利用者を切り替えると、前の利用者のクーポン残数は新�
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  expect(container.textContent).toContain("¥1,000クーポン（残り 2 枚）");
+  expect(container.textContent).toContain("クーポンを使う（残り 2 枚）");
   auth.token = "tok-b"; auth.session = { user: { id: "u2" } };
   await act(async () => root.render(<PremiumRequestForm />));
   await flush();
   expect(container.textContent).not.toContain("残り 2 枚");
   await act(async () => { resolveCoupons({ coupons: { available: 1, amount_yen: 1000, next_expires_at: null } }); });
   await flush();
-  expect(container.textContent).toContain("¥1,000クーポン（残り 1 枚）");
+  expect(container.textContent).toContain("クーポンを使う（残り 1 枚）");
 });
 
 it("英語表示ではプレミアムのクーポン額もドル換算で出す（本体 #1292）", async () => {
@@ -331,7 +331,7 @@ it("英語表示ではプレミアムのクーポン額もドル換算で出す�
       throw new Error(`unexpected ${path}`);
     });
     await render();
-    expect(container.textContent).toContain("¥1,000 coupon (2 left)");
+    expect(container.textContent).toContain("Use a coupon (2 remaining)");
     expect(container.textContent).not.toContain("$6.25 coupon");
   } finally {
     setActiveLocale("ja");
@@ -353,7 +353,7 @@ it.each([
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  const chipButton = button("¥1,000クーポン（残り 1 枚）") as HTMLButtonElement;
+  const chipButton = button("クーポンを使う（残り 1 枚）") as HTMLButtonElement;
   expect(chipButton.disabled).toBe(disabled);
   await act(async () => chipButton.click());
   if (disabled) {
@@ -666,7 +666,7 @@ it("PT10: クーポン経由でも完了済み動画を再利用し、checkout_u
   await render();
   await addGroup("練習");
   await addVideo(groups()[0], "run.mp4");
-  await act(async () => button("¥3,000クーポン（残り 1 枚）").click());
+  await act(async () => button("クーポンを使う（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してクーポンで送る").click());
   await flush();
@@ -807,7 +807,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
   await render();
   await addGroup("練習");
   await addVideo(groups()[0], "run.mp4");
-  await act(async () => button("¥1,000クーポン（残り 1 枚）").click());
+  await act(async () => button("クーポンを使う（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
   expect(container.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
@@ -826,7 +826,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
   await render();
   await addGroup("練習");
   await addVideo(groups()[0], "run.mp4");
-  await act(async () => button("¥3,000クーポン（残り 1 枚）").click());
+  await act(async () => button("クーポンを使う（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
   expect(container.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });

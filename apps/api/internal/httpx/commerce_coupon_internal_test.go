@@ -74,11 +74,11 @@ func TestCommerceCouponAttributionPairAndActivation(t *testing.T) {
 		t.Fatalf("replay pair=%q want %q", replay, pairKey)
 	}
 	coupons, err := s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 2 {
-		t.Fatalf("coupons=%d err=%v, want 2 pending", len(coupons), err)
+	if err != nil || len(coupons) != 1 {
+		t.Fatalf("coupons=%d err=%v, want 1 pending", len(coupons), err)
 	}
 	for _, coupon := range coupons {
-		if coupon.Status != commerce.CouponPending || coupon.BalanceMinor != 650 {
+		if coupon.Status != commerce.CouponPending || coupon.BalanceMinor != 0 || coupon.Terms.DiscountPercent == nil || *coupon.Terms.DiscountPercent != 25 {
 			t.Fatalf("pending coupon = %+v", coupon)
 		}
 	}
@@ -104,7 +104,7 @@ func TestCommerceCouponAttributionPairAndActivation(t *testing.T) {
 		t.Fatalf("activate dissolved=%v err=%v", dissolved, err)
 	}
 	coupons, err = s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 2 {
+	if err != nil || len(coupons) != 1 {
 		t.Fatalf("coupons=%d err=%v", len(coupons), err)
 	}
 	for _, coupon := range coupons {
@@ -138,20 +138,24 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 		t.Fatal(err)
 	}
 	coupons, err := s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 2 {
+	if err != nil || len(coupons) != 1 {
 		t.Fatalf("coupons=%d err=%v", len(coupons), err)
 	}
 	couponID := coupons[0].ID
 
-	// P<$20 は使えない。他人・他通貨も使えない。
+	// 25%OFFは$20未満で使える。他人・他通貨は使えない。
 	for _, in := range []commerceCouponReserveInput{
-		{CouponID: couponID, OwnerID: referrer, OrderCurrency: commerce.CurrencyUSD, PriceMinor: 1999, ReservationID: "r-low", OrderID: "buy-low", Now: activateAt},
 		{CouponID: couponID, OwnerID: uuid.New(), OrderCurrency: commerce.CurrencyUSD, PriceMinor: 5000, ReservationID: "r-other", OrderID: "buy-other", Now: activateAt},
 		{CouponID: couponID, OwnerID: referrer, OrderCurrency: commerce.CurrencyJPY, PriceMinor: 5000, ReservationID: "r-jpy", OrderID: "buy-jpy", Now: activateAt},
 	} {
 		if _, _, err := s.reserveCommerceCoupon(ctx, in); !errors.Is(err, commerce.ErrCouponUnusable) {
 			t.Fatalf("unusable reserve accepted: %+v err=%v", in, err)
 		}
+	}
+
+	estimateBelowMinimum, err := coupons[0].EstimateUse(referrer.String(), commerce.CurrencyUSD, 1999, false, activateAt)
+	if err != nil || estimateBelowMinimum.DiscountMinor != 499 {
+		t.Fatalf("no minimum and floor: %+v err=%v", estimateBelowMinimum, err)
 	}
 
 	// 競合する仮確保は1つだけ勝つ。残高は負にならない。
@@ -179,7 +183,7 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 		t.Fatalf("concurrent reserves wins=%d errs=%v", wins, errs)
 	}
 	held, err := s.q.GetCommerceCoupon(ctx, couponID)
-	if err != nil || held.Status != "reserved" || held.BalanceMinor != 0 || held.ReservedMinor != 650 {
+	if err != nil || held.Status != "reserved" || held.BalanceMinor != 0 || held.ReservedMinor != 1250 {
 		t.Fatalf("held coupon = %+v err=%v", held, err)
 	}
 	reservationID := *held.ReservationID
@@ -190,7 +194,7 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 		CouponID: couponID, OwnerID: referrer, OrderCurrency: commerce.CurrencyUSD,
 		PriceMinor: 5000, ReservationID: reservationID, OrderID: orderID, Now: activateAt,
 	})
-	if err != nil || estimate.DiscountMinor != 650 {
+	if err != nil || estimate.DiscountMinor != 1250 {
 		t.Fatalf("reserve replay estimate=%+v err=%v", estimate, err)
 	}
 
@@ -228,12 +232,12 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 	}
 
 	// 返金相殺の戻しは冪等で、額面を超えない。
-	restored, err := s.restoreCommerceCouponOffset(ctx, couponID, 650, "refund-1", activateAt.Add(4*time.Hour))
-	if err != nil || restored.Status != commerce.CouponAvailable || restored.BalanceMinor != 650 {
+	restored, err := s.restoreCommerceCouponOffset(ctx, couponID, 1250, "refund-1", activateAt.Add(4*time.Hour))
+	if err != nil || restored.Status != commerce.CouponAvailable || restored.BalanceMinor != 0 {
 		t.Fatalf("restore = %+v err=%v", restored, err)
 	}
-	restored, err = s.restoreCommerceCouponOffset(ctx, couponID, 650, "refund-1", activateAt.Add(5*time.Hour))
-	if err != nil || restored.BalanceMinor != 650 {
+	restored, err = s.restoreCommerceCouponOffset(ctx, couponID, 1250, "refund-1", activateAt.Add(5*time.Hour))
+	if err != nil || restored.BalanceMinor != 0 {
 		t.Fatalf("restore replay double-credited: %+v err=%v", restored, err)
 	}
 }
@@ -259,16 +263,16 @@ func TestCommerceCouponClockStopExpiryAndReminders(t *testing.T) {
 		t.Fatal(err)
 	}
 	coupons, err := s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 2 {
+	if err != nil || len(coupons) != 1 {
 		t.Fatalf("coupons=%d err=%v", len(coupons), err)
 	}
-	stoppedID, plainID := coupons[0].ID, coupons[1].ID
+	stoppedID := coupons[0].ID
 	expiry := coupons[0].ExpiresAt
 
-	// 期限30日前ちょうどで両方に通知、再実行では二重通知しない。
+	// 期限30日前ちょうどで通知、再実行では二重通知しない。
 	remindAt := expiry.Add(-30 * 24 * time.Hour)
 	result, err := s.runCommerceCouponTick(ctx, remindAt)
-	if err != nil || result.RemindersSent != 2 {
+	if err != nil || result.RemindersSent != 1 {
 		t.Fatalf("30d reminders: %+v %v", result, err)
 	}
 	result, err = s.runCommerceCouponTick(ctx, remindAt.Add(time.Hour))
@@ -286,12 +290,8 @@ func TestCommerceCouponClockStopExpiryAndReminders(t *testing.T) {
 		t.Fatalf("clock stop replay: %v", err)
 	}
 	result, err = s.runCommerceCouponTick(ctx, expiry.Add(time.Second))
-	if err != nil || result.CouponsExpired != 1 {
-		t.Fatalf("expiry tick: %+v %v (only the unstopped coupon expires)", result, err)
-	}
-	plain, err := s.q.GetCommerceCoupon(ctx, plainID)
-	if err != nil || plain.Status != "expired" || plain.BalanceMinor != 0 {
-		t.Fatalf("plain coupon after expiry = %+v err=%v", plain, err)
+	if err != nil || result.CouponsExpired != 0 {
+		t.Fatalf("stopped coupon expired: %+v %v", result, err)
 	}
 	resumeAt := expiry.Add(10 * 24 * time.Hour)
 	if _, err := s.setCommerceCouponClockStop(ctx, stoppedID, false, resumeAt); err != nil {
@@ -328,7 +328,7 @@ func TestCommerceCouponPairDissolution(t *testing.T) {
 		t.Fatalf("dissolve dissolved=%v err=%v", dissolved, err)
 	}
 	coupons, err := s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 2 {
+	if err != nil || len(coupons) != 1 {
 		t.Fatalf("coupons=%d err=%v", len(coupons), err)
 	}
 	for _, coupon := range coupons {
@@ -342,7 +342,7 @@ func TestCommerceCouponPairDissolution(t *testing.T) {
 		t.Fatalf("survivor did not re-pair: %q", newPair)
 	}
 	coupons, err = s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 4 {
-		t.Fatalf("coupons=%d err=%v, want 2 canceled + 2 pending", len(coupons), err)
+	if err != nil || len(coupons) != 2 {
+		t.Fatalf("coupons=%d err=%v, want 1 canceled + 1 pending", len(coupons), err)
 	}
 }

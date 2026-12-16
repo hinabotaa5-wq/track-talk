@@ -47,13 +47,21 @@ func (c CouponCurrency) MinorPerMajor() int64 {
 // CouponTerms are the issue-time parameters of one coupon. They are fixed at
 // grant: later rate, price or tax changes never rewrite an issued coupon.
 type CouponTerms struct {
-	Currency      CouponCurrency
-	FaceMinor     int64 // face value of ONE coupon, minor units
-	MinPriceMinor int64 // minimum order price P, minor units
-	ExpiryMonths  int   // calendar months from activation
+	Currency        CouponCurrency
+	DiscountPercent *int16 // nil for fixed-value terms
+	FaceMinor       int64  // face value of ONE coupon, minor units
+	MinPriceMinor   int64  // minimum order price P, minor units
+	ExpiryMonths    int    // calendar months from activation
 }
 
-// JapanCouponTerms is the domestic new-grant terms: ¥1,000 × 2, P ≥ ¥3,000,
+const ReferralDiscountPercent int16 = 25
+
+func PercentageReferralTerms(currency CouponCurrency) CouponTerms {
+	percent := ReferralDiscountPercent
+	return CouponTerms{Currency: currency, DiscountPercent: &percent, ExpiryMonths: 6}
+}
+
+// JapanCouponTerms describes the legacy split fixed-value terms: ¥1,000 × 2, P ≥ ¥3,000,
 // 6 calendar months. It matches the live domestic conditions.
 func JapanCouponTerms() CouponTerms {
 	return CouponTerms{Currency: CurrencyJPY, FaceMinor: 1000, MinPriceMinor: 3000, ExpiryMonths: 6}
@@ -66,7 +74,7 @@ func LegacyJapanCouponTerms() CouponTerms {
 	return CouponTerms{Currency: CurrencyJPY, FaceMinor: 2000, MinPriceMinor: 3000, ExpiryMonths: 6}
 }
 
-// USCouponTerms derives the US new-grant terms from the adopted monthly
+// USCouponTerms reconstructs the legacy US fixed-value terms from the adopted monthly
 // USD/JPY rate (micro-yen per dollar, CM-01). The pair total is
 // max($2, min(half-up to $1 of ¥2,000 ÷ rate, $20)) and one coupon is half
 // of it, so the initial rate 160 gives $13 total and $6.50 × 2. The minimum
@@ -310,12 +318,13 @@ func (c Coupon) EstimateUse(ownerID string, orderCurrency CouponCurrency, priceM
 	if c.IsExpiredAt(now) {
 		return Estimate{}, ErrCouponExpired
 	}
-	if priceMinor < c.Terms.MinPriceMinor {
+	if priceMinor <= 0 || priceMinor < c.Terms.MinPriceMinor {
 		return Estimate{}, fmt.Errorf("%w: price below minimum", ErrCouponUnusable)
 	}
-	discount := c.BalanceMinor
-	if discount > priceMinor {
-		discount = priceMinor
+	discount := min(c.BalanceMinor, priceMinor)
+	if c.Terms.DiscountPercent != nil {
+		// The only supported percentage is 25. Division also avoids overflow.
+		discount = priceMinor / 4
 	}
 	if discount <= 0 {
 		return Estimate{}, fmt.Errorf("%w: no balance", ErrCouponUnusable)
@@ -337,13 +346,22 @@ func (c *Coupon) Reserve(reservationID, orderID string, est Estimate, now time.T
 		}
 		return ErrConflict
 	}
-	if c.Status != CouponAvailable || c.BalanceMinor < est.DiscountMinor {
+	if c.Status != CouponAvailable {
+		return ErrConflict
+	}
+	if c.Terms.DiscountPercent != nil {
+		if est.DiscountMinor != est.PriceMinor/4 {
+			return ErrConflict
+		}
+	} else if c.BalanceMinor < est.DiscountMinor {
 		return ErrConflict
 	}
 	if c.IsExpiredAt(now) {
 		return ErrCouponExpired
 	}
-	c.BalanceMinor -= est.DiscountMinor
+	if c.Terms.DiscountPercent == nil {
+		c.BalanceMinor -= est.DiscountMinor
+	}
 	c.Status = CouponReserved
 	c.ReservationID = reservationID
 	c.ReservedOrderID = orderID
@@ -389,7 +407,9 @@ func (c *Coupon) Release(reservationID string, now time.Time) error {
 	if c.Status != CouponReserved || c.ReservationID != reservationID {
 		return ErrConflict
 	}
-	c.BalanceMinor += c.ReservedMinor
+	if c.Terms.DiscountPercent == nil {
+		c.BalanceMinor += c.ReservedMinor
+	}
 	c.ReservedMinor = 0
 	c.ReservationID = ""
 	c.ReservedOrderID = ""
@@ -440,14 +460,16 @@ func (c *Coupon) RestoreOffset(amountMinor int64, now time.Time) error {
 	default:
 		return ErrConflict
 	}
-	c.BalanceMinor += amountMinor
-	if c.BalanceMinor > c.Terms.FaceMinor {
-		c.BalanceMinor = c.Terms.FaceMinor
+	if c.Terms.DiscountPercent == nil {
+		c.BalanceMinor = min(c.BalanceMinor+amountMinor, c.Terms.FaceMinor)
 	}
 	if c.IsExpiredAt(now) {
 		c.BalanceMinor = 0
 		c.Status = CouponExpired
 		return ErrCouponExpired
+	}
+	if c.Terms.DiscountPercent != nil {
+		c.ReservationID, c.ReservedOrderID = "", ""
 	}
 	c.Status = CouponAvailable
 	return nil
@@ -472,12 +494,12 @@ func ReissueExpired(old Coupon, newID string, now time.Time) (Coupon, error) {
 	}, nil
 }
 
-// Pair is a formed referral pair and its two pending coupons.
+// Pair is a formed referral pair and its pending coupons.
 type Pair struct {
 	Key       string // idempotency key: referrer ID + pair sequence
 	Seq       int
 	Counts    [2]ReferralCount
-	Coupons   [2]Coupon
+	Coupons   []Coupon
 	Formed    time.Time
 	Active    bool // coupons activated
 	Dissolved bool // pair dissolved before activation (A06 persistence)
@@ -485,7 +507,7 @@ type Pair struct {
 
 // ReferralProgram is the per-referrer pairing state. Counts that have not
 // paired carry over for 12 months; every two counts form a pair and issue
-// two pending coupons. All transitions are idempotent by count/order ID so
+// its pending coupons. All transitions are idempotent by count/order ID so
 // webhook replays cannot double-issue.
 type ReferralProgram struct {
 	ReferrerID string
@@ -498,7 +520,7 @@ type ReferralProgram struct {
 
 // NewReferralProgram starts pairing for one referrer. terms are the grant
 // terms for pairs formed while the referrer resides in that currency; the
-// adapter passes JapanCouponTerms or USCouponTerms(rate) at pair formation
+// adapter passes PercentageReferralTerms at pair formation
 // time by updating Terms before AddCount.
 func NewReferralProgram(referrerID string, terms CouponTerms) *ReferralProgram {
 	return &ReferralProgram{ReferrerID: referrerID, Terms: terms, seen: map[string]bool{}, nextSeq: 1}
@@ -567,12 +589,12 @@ const QualityClaimWindow = 14 * 24 * time.Hour
 // EvaluatePair advances one pair from the outcomes of its two orders:
 //
 //   - If either order was canceled before activation, or completed with zero
-//     provided units, that count is removed and the pair dissolves: both
+//     provided units, that count is removed and the pair dissolves: the
 //     pending coupons are canceled and the surviving count returns to the
 //     unpaired carryover with its original 12-month deadline. It returns
 //     dissolved=true.
 //   - If both orders completed provision with at least one provided unit and
-//     14 days have elapsed since each completion, both coupons activate
+//     14 days have elapsed since each completion, the coupons activate
 //     together with expiry 6 calendar months from activation.
 //   - Otherwise the pair stays pending.
 //
@@ -652,6 +674,11 @@ func (p *ReferralProgram) formFromCarryover(now time.Time) (*Pair, error) {
 		Formed: now,
 	}
 	p.nextSeq++
+	couponCount := 2
+	if p.Terms.DiscountPercent != nil {
+		couponCount = 1
+	}
+	pair.Coupons = make([]Coupon, couponCount)
 	for i := range pair.Coupons {
 		pair.Coupons[i] = Coupon{
 			ID:           fmt.Sprintf("%s-%d", pair.Key, i+1),

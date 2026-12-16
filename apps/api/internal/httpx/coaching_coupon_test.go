@@ -87,7 +87,7 @@ func TestReviewCouponPaysRemainderAndKeepsEarnings(t *testing.T) {
 
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", tu, nil); rec.Code != 200 ||
 		!strings.Contains(rec.Body.String(), `"coupons":{"amount_yen":2000,"available":1`) ||
-		!strings.Contains(rec.Body.String(), "3,000円以上の申込みで使えます") {
+		!strings.Contains(rec.Body.String(), `"kind":"fixed"`) {
 		t.Fatalf("coupon balance %d %s", rec.Code, rec.Body.String())
 	}
 	id, code, body := couponReview(t, h, tu, coach, nil)
@@ -390,5 +390,92 @@ func TestReviewCouponLegacyReissuedAtSameFace(t *testing.T) {
 	if _, code, body := couponReview(t, h, tu, other, map[string]any{"coupon_id": reissued}); code != http.StatusCreated ||
 		!strings.Contains(body, `"coupon_discount_yen":500`) || !strings.Contains(body, `"cash_price_yen":2500`) {
 		t.Fatalf("reuse reissued %d %s", code, body)
+	}
+}
+
+func TestReviewPercentageCouponSelection(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	user, token := demoRequester(t, h, admin)
+	fixed := grantTestCoupon(t, user, "1 month")
+	percentage := uuid.New()
+	execSQLArgs(t, `INSERT INTO coaching_coupons (id, owner_id, source, amount_yen, discount_percent, expires_at)
+		VALUES ($1, $2, 'referral', 0, 25, now()+interval '6 months')`, percentage, user)
+
+	setStandardPrice(t, coach, 999)
+	if _, status, _ := couponReview(t, h, token, coach, map[string]any{"coupon_id": fixed}); status != http.StatusUnprocessableEntity {
+		t.Fatalf("fixed coupon was accepted under the minimum: %d", status)
+	}
+	id, status, body := couponReview(t, h, token, coach, nil)
+	if status != http.StatusCreated || !strings.Contains(body, `"coupon_discount_yen":249`) ||
+		!strings.Contains(body, `"cash_price_yen":750`) {
+		t.Fatalf("percentage order %d %s", status, body)
+	}
+	var selected uuid.UUID
+	queryRowArgs(t, `SELECT id FROM coaching_coupons WHERE request_id=$1 AND status='reserved' `, []any{id}, &selected)
+	if selected != percentage || couponStatus(t, fixed) != "unused" {
+		t.Fatalf("selected %s, want percentage %s", selected, percentage)
+	}
+}
+
+func TestReviewPercentageCouponReissuedAfterCoachTimeout(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	setStandardPrice(t, coach, 1500)
+	user, token := demoRequester(t, h, admin)
+	coupon := uuid.New()
+	execSQLArgs(t, `INSERT INTO coaching_coupons (id, owner_id, source, amount_yen, discount_percent, expires_at)
+		VALUES ($1, $2, 'referral', 0, 25, now()+interval '6 months')`, coupon, user)
+	id, status, body := couponReview(t, h, token, coach, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create %d %s", status, body)
+	}
+	authorizeReview(t, h, id, "pi_card_percent_timeout")
+	execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 minute' WHERE id=$1`, id)
+	execSQLArgs(t, `UPDATE coaching_coupons SET expires_at=now()-interval '1 minute' WHERE id=$1`, coupon)
+	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"coupons_released":1`) {
+		t.Fatalf("tick %d %s", rec.Code, rec.Body)
+	}
+	var reissued bool
+	queryRowArgs(t, `SELECT discount_percent=25 AND amount_yen=0 AND expires_at=granted_at+interval '6 months'
+		FROM coaching_coupons WHERE owner_id=$1 AND source='reissue' AND status='unused' `, []any{user}, &reissued)
+	if !reissued || couponStatus(t, coupon.String()) != "expired" {
+		t.Fatalf("expected expiration and a fresh percentage coupon, got reissued=%v", reissued)
+	}
+}
+
+func TestReservedPercentageCouponCanceledOnReleaseAfterQualifyingRefund(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	user, token, coupon := grantRewardCoupons(t, h, admin)
+	coach, _ := onDutyCoach(t, h, admin)
+	setStandardPrice(t, coach, 1500)
+	id, status, body := couponReview(t, h, token, coach, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("create %d %s", status, body)
+	}
+	authorizeReview(t, h, id, "pi_card_percent_refund_release")
+	execSQLArgs(t, `UPDATE review_payments p SET refunded_yen=p.amount_yen, status='refunded'
+		FROM coaching_referral_rewards r JOIN coaching_referral_counts c ON c.id=r.first_count_id
+		WHERE p.id=c.review_payment_id AND r.referrer_id=$1`, user)
+	if got := couponStatus(t, coupon); got != "reserved" {
+		t.Fatalf("refund interrupted reservation: %s", got)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/cancel", token, nil); rec.Code != http.StatusOK {
+		t.Fatalf("cancel %d %s", rec.Code, rec.Body)
+	}
+	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+		t.Fatalf("tick %d %s", rec.Code, rec.Body)
+	}
+	var canceled bool
+	queryRowArgs(t, `SELECT qualifying_refund_at IS NOT NULL AND canceled_at IS NOT NULL
+		FROM coaching_referral_rewards WHERE coupon_id=$1`, []any{coupon}, &canceled)
+	if !canceled || couponStatus(t, coupon) != "canceled" {
+		t.Fatalf("expected reserved coupon and its single-coupon reward to be canceled")
 	}
 }

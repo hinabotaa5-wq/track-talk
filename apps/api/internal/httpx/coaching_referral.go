@@ -46,7 +46,7 @@ func recordCoachingReferral(ctx context.Context, q *db.Queries, buyer, paymentID
 	if wanted, err := notificationWanted(ctx, q, id, notifyCoaching, true); err != nil || !wanted {
 		return err
 	}
-	title, body, url := "紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました", referralRewardTerms, "/me/coaching/tickets"
+	title, body, url := "紹介特典：25%OFFクーポン1枚をプレゼントしました", referralRewardTerms, "/me/coaching/tickets"
 	role := "player"
 	title, body = localizeNotificationText(ctx, q, id, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
@@ -68,7 +68,7 @@ func (s *Server) myCoachingReferral(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	// 特典の種類（本体 #1031）：coupon＝紹介特典のクーポン（#1623 で ¥1,000×2枚）。まだ付与していなければ null。
+	// 特典の種類（本体 #1031）：coupon＝紹介特典のクーポン。まだ付与していなければ null。
 	var kind, expires any
 	if progress.CouponExpiresAt != nil {
 		kind, expires = "coupon", progress.CouponExpiresAt
@@ -76,6 +76,7 @@ func (s *Server) myCoachingReferral(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{"referral": map[string]any{
 		"code": progress.Code, "active": progress.Active, "friend_count": progress.FriendCount,
 		"granted_at": progress.GrantedAt, "expires_at": expires, "reward_kind": kind,
+		"discount_percent": progress.CouponDiscountPercent, "amount_yen": progress.CouponAmountYen, "two_coupons": progress.TwoCoupons,
 	}})
 }
 

@@ -44,8 +44,8 @@ type usdRefundPlan struct {
 	// checkoutID は返金完了メールの宛先（支払い者メール）を引くための Checkout Session。
 	checkoutID string
 	language   string
-	inc       commerce.RefundIncrement
-	fully     bool
+	inc        commerce.RefundIncrement
+	fully      bool
 }
 
 // planUSDUnitRefund は返金差分を計算する。既に返金済みの単位の粗配分合計を
@@ -220,7 +220,14 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 		if plan.inc.CouponRestore > 0 && plan.couponID != "" {
 			if _, err := mutateCommerceCouponQ(ctx, q, plan.couponID,
 				"restore:"+usdRefundEventID(plan.unitID), "restored", plan.inc.CouponRestore, "", now,
-				func(c *commerce.Coupon) error { return c.RestoreOffset(plan.inc.CouponRestore, now) }); err != nil {
+				func(c *commerce.Coupon) error {
+					// Percentage coupons have no divisible balance. Restore one use
+					// only when the whole order is refunded and still owns that use.
+					if c.Terms.DiscountPercent != nil && (!plan.fully || c.ReservedOrderID != plan.orderID) {
+						return nil
+					}
+					return c.RestoreOffset(plan.inc.CouponRestore, now)
+				}); err != nil {
 				// 期限切れクーポンは復活させない（判定層が失効として確定する）。
 				// それ以外は確定を止めて再試行に委ねる。
 				if !errors.Is(err, commerce.ErrCouponExpired) {

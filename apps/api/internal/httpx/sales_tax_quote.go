@@ -156,7 +156,7 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, out)
 }
 
-// estimateUSCoupon は本人の USD クーポンから、期限の早い使える1枚の
+// estimateUSCoupon は本人の USD クーポンから、割引額が最大の1枚（同額なら期限が早いもの）の
 // 割引 C を見積もる。確保（30分仮確保）は Checkout 作成時（A08）に行い、
 // ここでは残高を動かさない。JPY クーポンは USD 注文に使えない。
 func (s *Server) estimateUSCoupon(r *http.Request, ownerID uuid.UUID, priceCents int64) (commerce.Estimate, bool, error) {
@@ -165,13 +165,17 @@ func (s *Server) estimateUSCoupon(r *http.Request, ownerID uuid.UUID, priceCents
 		return commerce.Estimate{}, false, err
 	}
 	now := time.Now()
+	var best commerce.Estimate
+	var expiry time.Time
 	for _, coupon := range coupons {
 		est, err := coupon.EstimateUse(ownerID.String(), commerce.CurrencyUSD, priceCents, false, now)
-		if err == nil {
-			return est, true, nil
+		effective := coupon.EffectiveExpiry(now)
+		if err == nil && (est.DiscountMinor > best.DiscountMinor ||
+			(est.DiscountMinor == best.DiscountMinor && !effective.IsZero() && (expiry.IsZero() || effective.Before(expiry)))) {
+			best, expiry = est, effective
 		}
 	}
-	return commerce.Estimate{}, false, nil
+	return best, best.CouponID != "", nil
 }
 
 func writeSalesTaxQuoteError(w http.ResponseWriter, err error) {

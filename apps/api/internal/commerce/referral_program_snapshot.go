@@ -28,6 +28,7 @@ func (p *ReferralProgram) Snapshot() ReferralProgramSnapshot {
 	}
 	for _, pair := range p.pairs {
 		cp := *pair
+		cp.Coupons = append([]Coupon(nil), pair.Coupons...)
 		snap.Pairs = append(snap.Pairs, &cp)
 	}
 	for id := range p.seen {
@@ -51,6 +52,7 @@ func RestoreReferralProgram(snap ReferralProgramSnapshot) *ReferralProgram {
 			continue
 		}
 		cp := *pair
+		cp.Coupons = append([]Coupon(nil), pair.Coupons...)
 		p.pairs = append(p.pairs, &cp)
 		if cp.Seq >= p.nextSeq {
 			p.nextSeq = cp.Seq + 1

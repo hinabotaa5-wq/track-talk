@@ -46,17 +46,17 @@ it("チケットの残高・購入履歴・販売終了文は出さない（本�
   mocks.api.mockImplementation(summaryResponse(withCoupons(1)));
   await render();
   expect(container.textContent).not.toContain("チケット");
-  expect(container.textContent).toContain("¥2,000クーポンの残り 1枚");
+  expect(container.textContent).toContain("クーポンの残り 1 枚");
 });
 
 it("¥2,000 クーポンの枚数といちばん早い有効期限を出し、使う入口へ案内する。注意文はチケットに触れない（本体 #1267 テスト11）", async () => {
   mocks.api.mockImplementation(summaryResponse(withCoupons(2)));
   await render();
   const section = container.querySelector('section[aria-label="クーポンの残り"]');
-  expect(section?.textContent).toContain("¥2,000クーポンの残り 2枚");
-  expect(section?.textContent).toContain("いちばん早い有効期限：");
-  expect(section?.textContent).toContain("¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。");
-  expect(section?.textContent).toContain("¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。");
+  expect(section?.textContent).toContain("クーポンの残り 2 枚");
+  expect(section?.textContent).toContain("有効期限");
+  expect(section?.textContent).toContain("クーポンは3,000円以上の申込みで使えます");
+  expect(section?.textContent).toContain("本人のみ・1回の申込みに1枚まで・現金への払戻しなし");
   expect(section?.textContent).not.toContain("チケットとは一緒に使えません");
   expect(section?.querySelector('a[href="/coaching"]')?.textContent).toBe("コーチを選んでクーポンを使う");
 });
@@ -69,7 +69,7 @@ it("英語表示でもクーポン額面は円で出す（本体 #1292 のドル
   try {
     mocks.api.mockImplementation(summaryResponse(withCoupons(2)));
     await render();
-    expect(container.textContent).toContain("¥2,000 coupons left: 2");
+    expect(container.textContent).toContain("Coupons remaining: 2");
     expect(container.textContent).not.toContain("$3.13");
   } finally {
     setActiveLocale("ja");
@@ -80,10 +80,10 @@ it("クーポンが0枚なら有効期限は出さず、紹介の説明ページ
   mocks.api.mockImplementation(summaryResponse(initial));
   await render();
   const section = container.querySelector('section[aria-label="クーポンの残り"]');
-  expect(section?.textContent).toContain("¥2,000クーポンの残り 0枚");
-  expect(section?.textContent).not.toContain("いちばん早い有効期限");
-  expect(section?.textContent).toContain("¥1,000クーポンは、3,000円以上の申込みで使えます。1回の申込に使えるのは1枚までです。");
-  expect(section?.textContent).toContain("¥1,000クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。");
+  expect(section?.textContent).toContain("クーポンの残り 0 枚");
+  expect(section?.textContent).not.toContain("有効期限");
+  expect(section?.textContent).not.toContain("クーポンは3,000円以上の申込みで使えます");
+  expect(section?.textContent).toContain("本人のみ・1回の申込みに1枚まで・現金への払戻しなし");
   expect(section?.querySelector('a[href="/referral"]')?.textContent).toBe("紹介でクーポンをもらう方法");
 });
 
@@ -99,21 +99,21 @@ it("購入の入口は無く、POST も飛ばない（本体 #1031 S3・#1267 �
 it("利用者を切り替えると、前の利用者のクーポン枚数は新しい取得が終わるまで出さない（本体 #1108 T1・#1267 テスト12）", async () => {
   mocks.api.mockImplementation(summaryResponse(withCoupons(3)));
   await render();
-  expect(container.textContent).toContain("¥2,000クーポンの残り 3枚");
+  expect(container.textContent).toContain("クーポンの残り 3 枚");
   let resolveNext!: (value: CouponAccount) => void;
   const next = new Promise<CouponAccount>((res) => { resolveNext = res; });
   mocks.api.mockImplementation((path: string) => (path === "/v1/me/coaching/coupons" ? next : Promise.resolve({ referral: null })));
   auth.token = "test-b"; auth.session = { user: { id: "athlete-b" } };
   await render();
-  expect(container.textContent).not.toContain("¥2,000クーポンの残り 3枚");
+  expect(container.textContent).not.toContain("クーポンの残り 3 枚");
   await act(async () => { resolveNext(withCoupons(5)); });
-  expect(container.textContent).toContain("¥2,000クーポンの残り 5枚");
+  expect(container.textContent).toContain("クーポンの残り 5 枚");
 });
 
 it("履歴キャッシュから戻ったら（pageshow persisted）取り直し、persisted でなければ取り直さない（本体 #1108 T2・#1267 テスト13）", async () => {
   mocks.api.mockImplementation(summaryResponse(withCoupons(3)));
   await render();
-  expect(container.textContent).toContain("¥2,000クーポンの残り 3枚");
+  expect(container.textContent).toContain("クーポンの残り 3 枚");
   mocks.api.mockClear();
   mocks.api.mockImplementation(summaryResponse(withCoupons(4)));
   const restored = new Event("pageshow");
@@ -121,7 +121,7 @@ it("履歴キャッシュから戻ったら（pageshow persisted）取り直し�
   await act(async () => { window.dispatchEvent(restored); });
   await act(async () => { await Promise.resolve(); });
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/me/coaching/coupons")).toBe(true);
-  expect(container.textContent).toContain("¥2,000クーポンの残り 4枚");
+  expect(container.textContent).toContain("クーポンの残り 4 枚");
   mocks.api.mockClear();
   const plain = new Event("pageshow");
   Object.defineProperty(plain, "persisted", { value: false });

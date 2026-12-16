@@ -89,7 +89,7 @@ describe("purchase-confirm", () => {
   // 本体 #1085 T4：英語表示では金額だけをドル（¥160=$1）にする。各金額は円から独立に換算し、差額から逆算しない。
   // そのため ¥1,000 − ¥500 ＝ ¥500 は $6.25 − $3.13 ＝ $3.13 と1セント合わない表示になるが、仕様として許容する。
   // ただしクーポンの額面は #1435 後半（運営者決定 2026-12-08）で換算の対象外になり、英語でも ¥500 で出す。
-  it("英語表示のクーポン適用は、価格・お支払い額をドルで出し、クーポン額面は円で出す（1セント差は仕様）", () => {
+  it("英語表示のクーポン適用は、価格・お支払い額をドルで出し、クーポン割引額も同じドル換算で出す（1セント差は仕様）", () => {
     installEnglish(en);
     setActiveLocale("en");
     try {
@@ -97,8 +97,8 @@ describe("purchase-confirm", () => {
       const rows = reviewConfirmRows({ ...base, method: "card", priceYen: 3000, couponYen: 2000 });
       const value = (ja: string) => rows.find((r) => r.label === en[ja])?.value;
       expect(value("価格")).toBe(en["{v0}（税込）"].replace("{v0}", "$18.75"));
-      expect(value("クーポン")).toBe(en["−{v0}（クーポン1枚）"].replace("{v0}", "¥2,000"));
-      expect(value("クーポン")).toContain("¥2,000");
+      expect(value("クーポン")).toBe(en["−{v0}（クーポン1枚）"].replace("{v0}", "$12.50"));
+      expect(value("クーポン")).toContain("$12.50");
       expect(value("お支払い額")).toBe(en["{v0}（税込）"].replace("{v0}", "$6.25"));
       const plain = reviewConfirmRows({ ...base, method: "card", priceYen: 1000 });
       expect(plain.find((r) => r.label === en["総額"])?.value).toBe(en["{v0}（税込）"].replace("{v0}", "$6.25"));
@@ -229,13 +229,13 @@ describe("reviewConfirmRows の「得られるもの」行（本体 #1086 W4、#
     expect(reviewConfirmRows({ ...base, offerTitles: [] }).some((r) => r.label === "得られるもの")).toBe(false);
   });
 
-  it("英語表示ではラベルだけ訳し、追加項目は原文のまま。同じ確認の金額はドルのまま（クーポン額面は円）", () => {
+  it("英語表示ではラベルだけ訳し、追加項目は原文のまま。同じ確認の金額はドルのまま（クーポン割引額もドル）", () => {
     installEnglish(en);
     setActiveLocale("en");
     try {
       const rows = reviewConfirmRows({ ...base, offerTitles: titles });
       expect(rows.find((r) => r.label === en["得られるもの"])?.value).toContain("スタート局面の詳しい分析");
-      expect(rows.find((r) => r.label === en["クーポン"])?.value).toBe(en["−{v0}（クーポン1枚）"].replace("{v0}", "¥500"));
+      expect(rows.find((r) => r.label === en["クーポン"])?.value).toBe(en["−{v0}（クーポン1枚）"].replace("{v0}", "$3.13"));
       expect(rows.find((r) => r.label === en["お支払い額"])?.value).toBe(en["{v0}（税込）"].replace("{v0}", "$3.13"));
     } finally {
       setActiveLocale("ja");

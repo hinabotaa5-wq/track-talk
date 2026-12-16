@@ -154,12 +154,6 @@ export function formatEarningsYen(yen: number, usesWise: boolean, countryCode?: 
   return L("約{v0}（{v1}）", { v0: approx, v1: formatYen(yen) });
 }
 
-// クーポンの額面は #1085 のドル換算の対象外（#1435 後半・運営者決定 2026-12-08）。額面 ¥2,000（#1453）は紹介バナー等でも
-// ¥2,000 と出すので、英語表示でも換算せず円のまま見せて表記を揃える。
-export function formatCouponPrice(yen: number) {
-  return formatYen(yen);
-}
-
 // 記号を文言側に持つ鍵（"¥{v0}クーポン" ↔ "¥{v0} coupon"）に差し込む数字だけ。クーポンは換算しないため、英語表示でも円の数字を返す。
 export function displayCouponAmount(yen: number) {
   return yen.toLocaleString("ja-JP");

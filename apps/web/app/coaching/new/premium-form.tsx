@@ -6,6 +6,7 @@ import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L, currentLocale } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence } from "@/components/us-legal-consent";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
+import { ReviewCouponChoices } from "@/components/review-coupon-choices";
 import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
@@ -26,8 +27,8 @@ import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, tooLong, videoDuration } from "@/lib/review";
-import { couponCashPrice, couponCount, couponMinPriceYen, couponUsableForPrice, referralCouponFaceYen, type CouponAccount } from "@/lib/coaching-coupons";
-import { displayCouponAmount, formatCouponPrice, formatDateTime, formatYen, formatDisplayPrice } from "@/lib/format";
+import { couponCashPrice, couponCount, pricedCouponOptions, type CouponAccount } from "@/lib/coaching-coupons";
+import { formatYen, formatDisplayPrice } from "@/lib/format";
 import { maxPremiumGroups, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
 import { premiumConfirmRows } from "@/lib/premium-confirm";
 import type { CoachEvent, PremiumKind, ReviewCoachOption, ReviewEstimate, ReviewRequest } from "@/lib/types";
@@ -342,11 +343,13 @@ export function PremiumRequestForm() {
   const usPricePreview = isUS ? formatUSDisplayPrice(displayQuote) : null;
   const couponsLeft = couponCount(couponAccount);
   const couponsUsable = isUS || couponsLeft >= 1;
-  // クーポンは ¥3,000 以上の申込みだけで使える（本体 #1453）。コーチを選んで価格が決まってから判定する。
-  const couponBlocked = !isUS && !!coach && !couponUsableForPrice(priceYen);
-  // 選んだコーチの価格が ¥3,000 未満なら、クーポンの選択を外してカードとして扱う（?pay=coupon で開いた場合も。本体 #1453）。
+  const [couponID, setCouponID] = useState<string | null>(null);
+  const couponOptions = pricedCouponOptions(couponAccount?.coupons, priceYen);
+  const selectedCoupon = couponOptions.find((option) => option.usable && option.coupon.id === couponID)
+    ?? couponOptions.find((option) => option.usable);
+  const couponBlocked = !isUS && !!coach && !selectedCoupon;
   const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
-  const couponYen = !isUS && method === "coupon" ? Math.min(couponAccount?.coupons?.amount_yen ?? referralCouponFaceYen, priceYen) : 0;
+  const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0 : 0;
   const cashPrice = couponCashPrice(priceYen, couponYen);
   const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
   // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
@@ -575,7 +578,6 @@ export function PremiumRequestForm() {
     const emptyGroups = groups.filter((g) => g.videos.length === 0).map((g) => g.key);
     if (emptyGroups.length > 0) { setError(""); setVideoErrors(emptyGroups); return false; }
     if (method === "coupon" && !couponsUsable) { setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。")); return false; }
-    if (!isUS && method === "coupon" && priceYen < couponMinPriceYen) { setError(L("クーポンは3,000円以上の申込みで使えます")); return false; }
     if (needsDeclaration && !declared) { setError(L("購入前の注意事項を確認して、チェックを入れてください。")); return false; }
     if (isForeignCoach(coach.country_code) && !foreignConsent) { setError(L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。")); return false; }
     setError("");
@@ -687,6 +689,7 @@ export function PremiumRequestForm() {
       const body = {
           plan: "premium", tier, event, events, pb: pb.trim() || null, goal_time: goalTime.trim() || null, groups: uploaded,
           method: "card", use_coupon: method === "coupon",
+          coupon_id: !isUS && method === "coupon" ? selectedCoupon?.coupon.id ?? undefined : undefined,
           referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()),
         };
       let usdCheckout;
@@ -966,19 +969,22 @@ export function PremiumRequestForm() {
                 {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
               </button>
               {couponsUsable ? (
-                <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} aria-describedby={couponBlocked ? "premium-coupon-min-price" : undefined} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>
-                  {isUS ? L("米ドルクーポンを使う") : L("¥{v0}クーポン（残り {n} 枚）", { v0: displayCouponAmount(couponAccount?.coupons?.amount_yen ?? referralCouponFaceYen), n: couponsLeft })}
+                <button type="button" aria-pressed={method === "coupon"} onClick={() => setMethod("coupon")} disabled={couponBlocked} className={`${chip(method === "coupon")} disabled:cursor-not-allowed disabled:opacity-50`}>
+                  {isUS ? L("米ドルクーポンを使う") : L("クーポンを使う（残り {n} 枚）", { n: couponsLeft })}
                 </button>
               ) : null}
             </div>
-            {couponsUsable && couponBlocked ? (
-              <p id="premium-coupon-min-price" className="text-xs text-slate-300">{L("クーポンは3,000円以上の申込みで使えます")}</p>
-            ) : null}
+            {!isUS && !!coach && couponOptions.length > 0 ? (
+                <ReviewCouponChoices options={couponOptions}
+                  selected={method === "coupon" ? selectedCoupon?.coupon.id : undefined}
+                  choose={(id) => { setCouponID(id); setMethod("coupon"); }}
+                  formatPrice={displayBilledPrice}
+                />
+              ) : null}
             {method === "card" ? <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p> : null}
             {!isUS && method === "coupon" ? (
               <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
-                <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(priceYen), coupon: formatCouponPrice(couponYen), pay: displayBilledPrice(cashPrice) })}</p>
-                {couponAccount?.coupons?.next_expires_at ? <p className="text-xs text-slate-300">{L("使うクーポンの有効期限：{v0}", { v0: formatDateTime(couponAccount.coupons.next_expires_at) })}</p> : null}
+                <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(priceYen), coupon: displayBilledPrice(couponYen), pay: displayBilledPrice(cashPrice) })}</p>
               </div>
             ) : null}
           </fieldset>

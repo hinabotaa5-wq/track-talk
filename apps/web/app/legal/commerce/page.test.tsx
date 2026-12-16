@@ -37,8 +37,8 @@ it("公開文面に開発中の注記や販売を終えた追加相談を表示�
   expect(html).not.toContain("どのコーチを選んでも同じ");
   // チケット制度は廃止済み（本体 #1909）。チケットの販売条件・払戻しは書かない。
   expect(html).not.toContain("チケット");
-  expect(html).toContain("紹介特典の¥1,000クーポンを使う場合は、選んだコーチのスタンダードまたはプレミアム1回の価格（表示価格）から1,000円を割り引いた額をお支払いいただきます。");
-  expect(html).toContain("クーポンは3,000円以上の申込みで使えます。分割前に付与された¥2,000クーポンは、発行時の条件のまま有効期限まで使えます。クーポンを使って申し込んだ分は、紹介の人数には数えません。");
+  expect(html).toContain("紹介特典の25%OFFクーポンを使う場合は、選んだコーチのスタンダードまたはプレミアム1回の価格（表示価格）から25%（1円未満切り捨て）を割り引いた額をお支払いいただきます。");
+  expect(html).toContain("発行済みの固定額クーポン（¥1,000・¥2,000）は、3,000円以上の申込みで使える条件を含め、発行時の条件のまま有効期限まで使えます。クーポンを使って申し込んだ分は、紹介の人数には数えません。");
   expect(html).not.toContain("（1回 500円（税込））");
   // 追加質問は販売終了（本体 #984）。販売終了前に購入した分の価格・支払時期・提供時期・返金だけを残す。
   expect(html).toContain("スタンダードの追加質問は販売を終了しました。");
@@ -69,7 +69,7 @@ it("公開文面に開発中の注記や販売を終えた追加相談を表示�
   expect(html).toContain("コーチは理由を示して期限内に依頼を返却できます");
   expect(html).toContain("クレジットカードは代金の確保を取り消し、クーポンは使ったクーポンを戻します");
   // 本体 #1453 T10：クーポンは ¥2,000・申込金額 ¥3,000 以上だけ。旧額面・旧条件を残さない。
-  expect(html).toContain("クーポンは3,000円以上の申込みで使えます。");
+  expect(html).toContain("最低利用額・割引上限はありません");
   expect(html).not.toContain("¥500クーポン");
   expect(html).not.toContain("500円以上の申込みで使えます");
   expect(html).toContain("クーポンを使って申し込んだ場合はクーポンを戻します");
@@ -103,10 +103,10 @@ it("クーポンの額面を API に一致させ、スタンダードの固定�
   const price = review.match(/const reviewPriceYen int32 = (\d+)/);
   expect(price).not.toBeNull();
   expect(html).not.toContain(`スタンダード 1回 ${Number(price![1]).toLocaleString("ja-JP")}円`);
-  const amount = coupon.match(/const referralCouponYen int32 = (\d+)/);
+  const amount = coupon.match(/const referralCouponPercent int16 = (\d+)/);
   expect(amount).not.toBeNull();
-  expect(html).toContain(`価格（表示価格）から${Number(amount![1]).toLocaleString("ja-JP")}円を割り引いた額をお支払いいただきます。`);
-  expect(html).not.toContain(`（1回 ${(Number(price![1]) - Number(amount![1])).toLocaleString("ja-JP")}円（税込））`);
+  expect(html).toContain(`価格（表示価格）から${Number(amount![1])}%（1円未満切り捨て）を割り引いた額をお支払いいただきます。`);
+  expect(html).not.toContain(`（1回 ${(Number(price![1]) - Math.floor(Number(price![1]) * Number(amount![1]) / 100)).toLocaleString("ja-JP")}円（税込））`);
   expect(html).not.toContain("チケット");
 });
 

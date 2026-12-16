@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { installEnglish, setActiveLocale } from "./i18n";
 import { en } from "./i18n-en";
-import { displayCouponAmount, displayPriceAmount, displayYenPerUsd, formatChatDateTime, formatCouponPrice, formatDate, formatDateTime, formatDisplayPrice, formatMonthHeading, formatYen, fromJstInput, toJstInput, todayInTokyo, yenToDisplayUsd } from "./format";
+import { displayCouponAmount, displayPriceAmount, displayYenPerUsd, formatChatDateTime, formatDate, formatDateTime, formatDisplayPrice, formatMonthHeading, formatYen, fromJstInput, toJstInput, todayInTokyo, yenToDisplayUsd } from "./format";
 
 it("チャット日時は日本時間の月日・時分だけで、年と秒を省く", () => {
   expect(formatChatDateTime("2026-11-17T21:19:37Z")).toBe("11/18 6:19");
@@ -116,18 +116,15 @@ describe("formatDisplayPrice（本体 #1085）", () => {
 describe("クーポン額面の表示（本体 #1435）", () => {
   afterEach(() => setActiveLocale("ja"));
 
-  it("英語表示でも formatCouponPrice は円、displayCouponAmount は円の数字を返す", () => {
+  it("英語表示でも固定額クーポンの額面は円の数字を返す", () => {
     installEnglish(en);
     setActiveLocale("en");
-    expect(formatCouponPrice(500)).toBe("¥500");
-    expect(formatCouponPrice(1000)).toBe("¥1,000");
     expect(displayCouponAmount(500)).toBe("500");
     expect(displayCouponAmount(1000)).toBe("1,000");
   });
 
   it("日本語表示では従来どおり", () => {
     setActiveLocale("ja");
-    expect(formatCouponPrice(500)).toBe("500円");
     expect(displayCouponAmount(500)).toBe("500");
   });
 });

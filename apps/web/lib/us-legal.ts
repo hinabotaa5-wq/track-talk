@@ -10,7 +10,7 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 再開前に別チェック化を再判定すること）。追加条項の支払期限に「完了30日目との
 // 早い方」を追加した。
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-16b",
+  terms: "us-terms-2026-12-17",
   privacy: "us-privacy-2026-12-16",
   consumerHealthData: "chdpp-2026-12-16",
   coachAddendum: "coach-addendum-2026-12-16b",
@@ -94,7 +94,7 @@ export const usTermsSections: LegalSection[] = [
     title: "4. Prices, coupons, and sales tax",
     body: [
       "Prices are set by each coach through a price application approved by the Operator; the minimum price is $5 for both a single review and a premium review. A price change applies only to new orders after approval and never changes an order already placed. The price shown when you order is the price for that order.",
-      "Referral coupons for US customers are issued as two coupons of $6.50 each. One coupon may be used per order, only on orders of $20 or more, within six calendar months of issue, and only by the person it was issued to. An order paid with a coupon does not count toward referral rewards. Coupons have no cash value and are not refunded in cash; if an order using a coupon ends for a reason in section 6, the coupon is restored as described there.",
+      "When two friends make qualifying purchases, US customers receive one 25% OFF coupon with no minimum purchase or discount cap. The discount is calculated on the price at the time of purchase and rounded down to the nearest cent. One coupon may be used per order within six calendar months of issue and only by the person it was issued to. Orders using coupons do not count toward referral rewards. Previously issued fixed-value coupons remain valid under their original conditions, including the $20 minimum, until they expire. Coupons have no cash value and are not refunded in cash. If an order using a coupon ends for a reason in section 6, the coupon is restored as described there.",
       "Sales tax, where it applies to your state, is calculated and shown separately before you confirm: the amount charged equals the price, minus any coupon discount, plus the tax on the discounted price. The total shown on the confirmation screen is the total charged; it is not increased afterwards.",
     ],
   },

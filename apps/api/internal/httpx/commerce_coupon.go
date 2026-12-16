@@ -73,19 +73,19 @@ type commerceReferralCountInput struct {
 	PurchasedAt time.Time
 	CouponUsed  bool
 	// Terms はペア成立時点で固定する付与条件。呼び出し側が居住国で選ぶ
-	// (JP: commerce.JapanCouponTerms、US: commerce.USCouponTerms(rate))。
+	// (commerce.PercentageReferralTerms)。
 	Terms commerce.CouponTerms
 	Now   time.Time
 }
 
 // recordCommerceReferralCount はカウント対象購入1件を記録し、ペアが成立
-// したら pending クーポン2枚を発行する。注文IDの再送は既存結果を返し
+// したら pending クーポン1枚を発行する。注文IDの再送は既存結果を返し
 // 二重発行しない。クーポン利用注文はカウントしない (判定層が拒否)。
 // 戻り値は成立したペアキー (未成立・再送で未成立なら "")。
 func (s *Server) recordCommerceReferralCount(ctx context.Context, in commerceReferralCountInput) (string, error) {
 	if in.CountID == "" || in.OrderID == "" || in.ReferrerID == uuid.Nil ||
 		in.RefereeID == uuid.Nil || in.ReferrerID == in.RefereeID ||
-		in.PurchasedAt.IsZero() || in.Now.IsZero() || !validCommerceCouponTerms(in.Terms) {
+		in.PurchasedAt.IsZero() || in.Now.IsZero() || !validCommerceCouponCurrency(in.Terms.Currency) {
 		return "", commerce.ErrContract
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -97,7 +97,7 @@ func (s *Server) recordCommerceReferralCount(ctx context.Context, in commerceRef
 	if err := q.CommerceCouponLock(ctx, "commerce-referrer:"+in.ReferrerID.String()); err != nil {
 		return "", err
 	}
-	program, stored, err := loadCommerceReferralProgram(ctx, q, in.ReferrerID, in.Terms)
+	program, stored, err := loadCommerceReferralProgram(ctx, q, in.ReferrerID, commerce.PercentageReferralTerms(in.Terms.Currency))
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +140,7 @@ func (s *Server) recordCommerceReferralCount(ctx context.Context, in commerceRef
 // ペア解消を判定して保存する。解消で残ったカウントは繰越しへ戻り、
 // 次カウントがあれば即ペアする (判定層の EvaluatePair)。
 func (s *Server) evaluateCommerceCouponPair(ctx context.Context, pairKey string, outcomes [2]commerce.OrderOutcome, now time.Time, terms commerce.CouponTerms) (bool, error) {
-	if pairKey == "" || now.IsZero() || !validCommerceCouponTerms(terms) {
+	if pairKey == "" || now.IsZero() || !validCommerceCouponCurrency(terms.Currency) {
 		return false, commerce.ErrContract
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -156,7 +156,7 @@ func (s *Server) evaluateCommerceCouponPair(ctx context.Context, pairKey string,
 	if err := q.CommerceCouponLock(ctx, "commerce-referrer:"+pairRow.ReferrerID.String()); err != nil {
 		return false, err
 	}
-	program, stored, err := loadCommerceReferralProgram(ctx, q, pairRow.ReferrerID, terms)
+	program, stored, err := loadCommerceReferralProgram(ctx, q, pairRow.ReferrerID, commerce.PercentageReferralTerms(terms.Currency))
 	if err != nil {
 		return false, err
 	}
@@ -183,9 +183,8 @@ func (s *Server) evaluateCommerceCouponPair(ctx context.Context, pairKey string,
 	return dissolved, nil
 }
 
-func validCommerceCouponTerms(t commerce.CouponTerms) bool {
-	return (t.Currency == commerce.CurrencyJPY || t.Currency == commerce.CurrencyUSD) &&
-		t.FaceMinor > 0 && t.MinPriceMinor > 0 && t.ExpiryMonths > 0
+func validCommerceCouponCurrency(currency commerce.CouponCurrency) bool {
+	return currency == commerce.CurrencyJPY || currency == commerce.CurrencyUSD
 }
 
 // storedCommerceProgram は同期差分判定のための保存済み状態。
@@ -247,15 +246,13 @@ func loadCommerceReferralProgram(ctx context.Context, q *db.Queries, referrerID 
 		if err != nil {
 			return nil, stored, err
 		}
-		for i, couponRow := range couponRows {
+		for _, couponRow := range couponRows {
 			stored.coupons[couponRow.CouponID] = couponRow
 			coupon, err := commerceCouponFromRow(ctx, q, couponRow)
 			if err != nil {
 				return nil, stored, err
 			}
-			if i < 2 {
-				pair.Coupons[i] = coupon
-			}
+			pair.Coupons = append(pair.Coupons, coupon)
 		}
 		snap.Pairs = append(snap.Pairs, pair)
 	}
@@ -282,11 +279,12 @@ func syncCommerceReferralProgram(ctx context.Context, q *db.Queries, referrerID 
 		if _, ok := stored.pairs[pair.Key]; !ok {
 			if _, err := q.InsertCommerceCouponPair(ctx, db.InsertCommerceCouponPairParams{
 				PairKey: pair.Key, ReferrerID: referrerID, Seq: int64(pair.Seq),
-				Currency:      string(pair.Coupons[0].Terms.Currency),
-				FaceMinor:     pair.Coupons[0].Terms.FaceMinor,
-				MinPriceMinor: pair.Coupons[0].Terms.MinPriceMinor,
-				ExpiryMonths:  int32(pair.Coupons[0].Terms.ExpiryMonths),
-				FormedAt:      pair.Formed,
+				Currency:        string(pair.Coupons[0].Terms.Currency),
+				FaceMinor:       pair.Coupons[0].Terms.FaceMinor,
+				MinPriceMinor:   pair.Coupons[0].Terms.MinPriceMinor,
+				DiscountPercent: pair.Coupons[0].Terms.DiscountPercent,
+				ExpiryMonths:    int32(pair.Coupons[0].Terms.ExpiryMonths),
+				FormedAt:        pair.Formed,
 			}); err != nil {
 				return err
 			}
@@ -363,7 +361,7 @@ func commerceCouponFromRow(ctx context.Context, q *db.Queries, row db.CommerceCo
 		ID: row.CouponID, OwnerID: row.OwnerID.String(),
 		Terms: commerce.CouponTerms{
 			Currency: commerce.CouponCurrency(row.Currency), FaceMinor: row.FaceMinor,
-			MinPriceMinor: row.MinPriceMinor, ExpiryMonths: int(row.ExpiryMonths),
+			MinPriceMinor: row.MinPriceMinor, ExpiryMonths: int(row.ExpiryMonths), DiscountPercent: row.DiscountPercent,
 		},
 		BalanceMinor: row.BalanceMinor, Status: commerce.CouponStatus(row.Status),
 		IssuedAt: row.IssuedAt, ExpirySuspended: row.ExpirySuspended,
@@ -409,7 +407,7 @@ func insertCommerceCoupon(ctx context.Context, q *db.Queries, coupon commerce.Co
 	if _, err := q.InsertCommerceCoupon(ctx, db.InsertCommerceCouponParams{
 		CouponID: coupon.ID, OwnerID: ownerID, PairKey: commerceStrPtr(coupon.PairKey),
 		Currency: string(coupon.Terms.Currency), FaceMinor: coupon.Terms.FaceMinor,
-		MinPriceMinor: coupon.Terms.MinPriceMinor, ExpiryMonths: int32(coupon.Terms.ExpiryMonths),
+		MinPriceMinor: coupon.Terms.MinPriceMinor, ExpiryMonths: int32(coupon.Terms.ExpiryMonths), DiscountPercent: coupon.Terms.DiscountPercent,
 		BalanceMinor: coupon.BalanceMinor, Status: string(coupon.Status),
 		IssuedAt: coupon.IssuedAt, AvailableAt: commerceTimePtr(coupon.AvailableAt),
 		ExpiresAt: commerceTimePtr(coupon.ExpiresAt), ExpirySuspended: coupon.ExpirySuspended,
@@ -441,10 +439,31 @@ func updateCommerceCouponIfChanged(ctx context.Context, q *db.Queries, before db
 	case coupon.Status == commerce.CouponExpired && before.Status != "expired":
 		kind = "expired"
 	}
-	if kind != "" {
-		return insertCommerceCouponEvent(ctx, q, coupon.ID, kind+":"+coupon.ID, kind, coupon.BalanceMinor, "", now)
+	if kind == "" {
+		return nil
 	}
-	return nil
+	if err := insertCommerceCouponEvent(ctx, q, coupon.ID, kind+":"+coupon.ID, kind, coupon.BalanceMinor, "", now); err != nil {
+		return err
+	}
+	if kind != "activated" || coupon.Terms.DiscountPercent == nil {
+		return nil
+	}
+	// The owner may have withdrawn while a pending coupon was awaiting activation.
+	if _, err := q.GetProfileByID(ctx, before.OwnerID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if wanted, err := notificationWanted(ctx, q, before.OwnerID, notifyCoaching, true); err != nil || !wanted {
+		return err
+	}
+	title, body := localizeNotificationText(ctx, q, before.OwnerID,
+		"紹介特典：25%OFFクーポン1枚をプレゼントしました", referralRewardTerms)
+	url, role := "/me/coaching/tickets", "player"
+	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
+		ID: uuid.New(), RecipientID: before.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
+	})
 }
 
 func sameTimePtr(a, b *time.Time) bool {
@@ -854,6 +873,9 @@ func (s *Server) remindCommerceCouponExpiry(ctx context.Context, row db.Commerce
 	title := fmt.Sprintf("紹介特典クーポンの有効期限まであと%d日以内です", days)
 	body := fmt.Sprintf("%sクーポン（残高%s）の有効期限が近づいています。期限を過ぎると使えなくなります。",
 		commerceCouponFaceLabel(coupon), commerceCouponAmountLabel(coupon.Terms.Currency, coupon.BalanceMinor))
+	if coupon.Terms.DiscountPercent != nil {
+		body = "25%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。"
+	}
 	url, role := "/me/coaching/tickets", "player"
 	title, body = localizeNotificationText(ctx, s.q, row.OwnerID, title, body)
 	if err := s.q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
@@ -865,6 +887,9 @@ func (s *Server) remindCommerceCouponExpiry(ctx context.Context, row db.Commerce
 }
 
 func commerceCouponFaceLabel(coupon commerce.Coupon) string {
+	if coupon.Terms.DiscountPercent != nil {
+		return fmt.Sprintf("%d%%OFF", *coupon.Terms.DiscountPercent)
+	}
 	return commerceCouponAmountLabel(coupon.Terms.Currency, coupon.Terms.FaceMinor)
 }
 

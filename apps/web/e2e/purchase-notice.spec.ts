@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 // CI の e2e ジョブで、NEXT_PUBLIC_COACHING_ENABLED=1 の Web と一緒に実行する（#1423 項目2）。
 test.skip(process.env.PLAYWRIGHT_COACHING_ENABLED !== "1", "コーチングを開いた Web（NEXT_PUBLIC_COACHING_ENABLED=1）と一緒に実行する");
 const userID = "11111111-1111-4111-8111-111111111111";
+const couponCoach = { id: "22222222-2222-4222-8222-222222222222", name: "テストコーチ", country_code: "JP", events: ["100m"], price_yen: 8000 };
 const cases = [
  { name: "minor", birthYear: 2012, required: true as boolean | undefined, shown: true },
  { name: "adult", birthYear: 1995, required: false as boolean | undefined, shown: false },
@@ -25,18 +26,34 @@ for (const c of cases) {
    let body: unknown = {};
    if (p.endsWith("/me")) body = { id:userID,event:"100m",mfa_required:false,overseas_consent:true,documents_consent:true,birth_year:c.birthYear,birth_year_known:true,...(c.required === undefined ? {} : { purchase_notice_required:c.required }) };
    else if (p.endsWith("/me/coaching")) body = { review_open:true,birth_month:null,is_minor:minor,guardian:null,push_devices:0 };
-   else if (p.endsWith("/coupons")) body = { coupons:null };
+   else if (p.endsWith("/coupons")) body = { coupons: c.name === "adult" ? {
+    available: 1, amount_yen: 1000, next_expires_at: "2027-04-01T00:00:00Z",
+    items: [
+     { id: "fixed", kind: "fixed", amount_yen: 1000, discount_percent: null, expires_at: "2027-04-01T00:00:00Z" },
+     { id: "percentage", kind: "percentage", amount_yen: 0, discount_percent: 25, expires_at: "2027-05-01T00:00:00Z" },
+    ],
+   } : null };
    else if (p.endsWith("/estimate")) body = { due_at:new Date(Date.now()+86400000).toISOString(),coaches_on_duty:true,payments:true,price_yen:500 };
-   else if (p.endsWith("/nominees")) body = { price_yen:500,coaches:[] };
+   else if (p.endsWith("/nominees")) body = { price_yen:500,coaches:c.name === "adult" ? [couponCoach] : [] };
    else if (p.endsWith("/notifications")) body = { notifications:[],unread:0 };
    await route.fulfill({json:body});
   });
-  await page.goto("/coaching/new");
+  await page.goto(c.name === "adult" ? "/coaching/new?coach=" + couponCoach.id : "/coaching/new");
   const checkbox = page.getByRole("checkbox",{name:"保護者に許可をもらいました"});
   // 申込フォームが出たことを、支払いの手前の動画欄で確かめてから判定する。
   await expect(page.getByText("動画の中でどの選手か").first()).toBeVisible({ timeout: 30_000 });
   if (!c.shown) {
    await expect(checkbox).toHaveCount(0);
+   const percentage = page.getByRole("button", { name: /25%OFFクーポン/ });
+   const fixed = page.getByRole("button", { name: /¥1,000クーポン/ });
+   const breakdown = page.getByLabel("クーポンの内訳");
+   await expect(percentage).toHaveAttribute("aria-pressed", "true");
+   await expect(breakdown).toContainText("クーポン 2,000円 ＝ お支払い 6,000円");
+   await fixed.click();
+   await expect(fixed).toHaveAttribute("aria-pressed", "true");
+   await expect(breakdown).toContainText("クーポン 1,000円 ＝ お支払い 7,000円");
+   await page.getByRole("button", { name: "8,000円／回（税込）" }).click();
+   await expect(breakdown).toHaveCount(0);
    return;
   }
   await expect(checkbox).toBeVisible();

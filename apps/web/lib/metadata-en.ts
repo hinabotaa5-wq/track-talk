@@ -38,8 +38,8 @@ export const metadataDescriptionEn: Record<string, string> = {
     "Groups for track athletes with the same injury, such as muscle strains, sprains, shin splints, and jumper's knee. See typical recovery times, what people focused on, and notes for the next person.",
   "ケガをしたときの状況と、復帰までにやったことを、共有のグループの回答から匿名で集計。まだケガをしていない人の予防に役立てます。":
     "How injuries happened and what people did to recover, aggregated anonymously from sharing-group answers. Helps people who haven't been injured prevent injuries.",
-  "購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。クーポンは3,000円以上の申込みで使えます。有効期限は、プレゼントされてから6か月です。":
-    "Buy a review and get a referral code. When two friends buy with your code, you receive two ¥1,000 coupons (¥2,000 total), usable on requests of ¥3,000 or more and valid for six months.",
+  "購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に25%OFFクーポン1枚がプレゼントされます。クーポンに最低利用額・割引上限はありません。有効期限は、プレゼントされてから6か月です。":
+    "Buy a review and get a referral code. When two friends buy with your code, you receive one 25% OFF coupon with no minimum purchase or discount cap and valid for six months.",
   "TrackTalkの利用条件と、コーチの登録に関する規約。":
     "TrackTalk terms of use and coach registration terms. US residents: see the Terms of Service (United States).",
 };

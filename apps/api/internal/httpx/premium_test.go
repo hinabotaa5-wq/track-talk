@@ -345,7 +345,9 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	setPremiumPrice(t, coach, 8000)
 	userID, tu := demoRequester(t, h, admin)
 
-	coupon := grantTestCoupon(t, userID, "6 months")
+	coupon := uuid.NewString()
+	execSQLArgs(t, `INSERT INTO coaching_coupons (id, owner_id, source, amount_yen, discount_percent, expires_at)
+		VALUES ($1, $2, 'referral', 0, 25, now()+interval '6 months')`, coupon, userID)
 	body := premiumBody(t, h, tu, coach, g("race", 1), g("practice", 2), g("start", 1))
 	body["use_coupon"] = true
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body)

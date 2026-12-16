@@ -7,7 +7,6 @@ package db
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 )
@@ -20,36 +19,11 @@ WHERE (coupon_id = $1 OR coupon_id_2 = $1) AND qualifying_refund_at IS NOT NULL 
                     AND status IN ('unused', 'reserved', 'used'))
 `
 
-// 確保中だった枚を戻すときに取り消したあとの特典行の確定。2枚とも終わった（未使用・確保中・使用済みが残っていない）
-// ときだけ特典を取り消し済みにする（1枚使用済みの特典は取り消し済みにしない。本体 #1623）。
+// 確保中だった枚を戻すときに取り消したあとの特典行の確定。紐づいた全クーポンが終わった（未使用・確保中・使用済みが残っていない）ときだけ取り消し済みにする。
+// coupon_id_2 が NULL の特典では coupon_id の1枚だけを判定する。
 func (q *Queries) CancelCouponReward(ctx context.Context, couponID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, cancelCouponReward, couponID)
 	return err
-}
-
-const couponBalance = `-- name: CouponBalance :one
-
-SELECT count(*)::bigint AS available, COALESCE(min(expires_at), now())::timestamptz AS next_expires_at,
-    COALESCE((SELECT amount_yen FROM coaching_coupons AS next_coupon
-              WHERE next_coupon.owner_id = $1 AND status = 'unused' AND expires_at > now()
-              ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
-FROM coaching_coupons WHERE coaching_coupons.owner_id = $1 AND status = 'unused' AND expires_at > now()
-`
-
-type CouponBalanceRow struct {
-	Available     int64     `json:"available"`
-	NextExpiresAt time.Time `json:"next_expires_at"`
-	AmountYen     int32     `json:"amount_yen"`
-}
-
-// 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000、#1623 で ¥1,000×2枚に分割。既存の ¥2,000 もそのまま使える）。
-// 使える（未使用で期限内の）クーポンの枚数と、いちばん早い有効期限。期限切れは tick を待たずに外す。
-// amount_yen は次に使われる1枚（期限の早い順）の額面。¥2,000（既存）と ¥1,000 が混在しても表示と割引が一致する（本体 #1623）。
-func (q *Queries) CouponBalance(ctx context.Context, ownerID *uuid.UUID) (CouponBalanceRow, error) {
-	row := q.db.QueryRow(ctx, couponBalance, ownerID)
-	var i CouponBalanceRow
-	err := row.Scan(&i.Available, &i.NextExpiresAt, &i.AmountYen)
-	return i, err
 }
 
 const couponRewardHasRefund = `-- name: CouponRewardHasRefund :one
@@ -66,20 +40,26 @@ func (q *Queries) CouponRewardHasRefund(ctx context.Context, couponID *uuid.UUID
 }
 
 const createReissueCoupon = `-- name: CreateReissueCoupon :exec
-INSERT INTO coaching_coupons (id, owner_id, source, amount_yen, expires_at)
-VALUES ($1, $2, 'reissue', $3, now() + interval '6 months')
+INSERT INTO coaching_coupons (id, owner_id, source, amount_yen, discount_percent, expires_at)
+VALUES ($1, $2, 'reissue', $3, $4, now() + interval '6 months')
 `
 
 type CreateReissueCouponParams struct {
-	ID        uuid.UUID  `json:"id"`
-	OwnerID   *uuid.UUID `json:"owner_id"`
-	AmountYen int32      `json:"amount_yen"`
+	ID              uuid.UUID  `json:"id"`
+	OwnerID         *uuid.UUID `json:"owner_id"`
+	AmountYen       int32      `json:"amount_yen"`
+	DiscountPercent *int16     `json:"discount_percent"`
 }
 
 // 運営者・コーチ都合で終わった依頼で失効に回ったクーポンの出し直し（本体 #797）。
 // 旧クーポンの期限を延ばすのではなく、出し直した日から6か月有効の新しい1枚を付与する。特典行は作らない。
 func (q *Queries) CreateReissueCoupon(ctx context.Context, arg CreateReissueCouponParams) error {
-	_, err := q.db.Exec(ctx, createReissueCoupon, arg.ID, arg.OwnerID, arg.AmountYen)
+	_, err := q.db.Exec(ctx, createReissueCoupon,
+		arg.ID,
+		arg.OwnerID,
+		arg.AmountYen,
+		arg.DiscountPercent,
+	)
 	return err
 }
 
@@ -114,7 +94,7 @@ func (q *Queries) ExpireUnusedCoupons(ctx context.Context) (int64, error) {
 }
 
 const getReservedCouponForReview = `-- name: GetReservedCouponForReview :one
-SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at FROM coaching_coupons WHERE request_id = $1 AND status = 'reserved' FOR UPDATE
+SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at, discount_percent FROM coaching_coupons WHERE request_id = $1 AND status = 'reserved' FOR UPDATE
 `
 
 func (q *Queries) GetReservedCouponForReview(ctx context.Context, requestID *uuid.UUID) (CoachingCoupon, error) {
@@ -132,8 +112,50 @@ func (q *Queries) GetReservedCouponForReview(ctx context.Context, requestID *uui
 		&i.ReservedAt,
 		&i.UsedAt,
 		&i.EndedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
+}
+
+const listAvailableCoachingCoupons = `-- name: ListAvailableCoachingCoupons :many
+
+SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at, discount_percent FROM coaching_coupons
+WHERE owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
+ORDER BY expires_at, granted_at, id
+`
+
+// 紹介特典のクーポン（本体 #1031。額面は #1453 で ¥2,000、#1623 で ¥1,000×2枚に分割。既存の ¥2,000 もそのまま使える）。
+func (q *Queries) ListAvailableCoachingCoupons(ctx context.Context, ownerID uuid.UUID) ([]CoachingCoupon, error) {
+	rows, err := q.db.Query(ctx, listAvailableCoachingCoupons, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoachingCoupon
+	for rows.Next() {
+		var i CoachingCoupon
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Source,
+			&i.AmountYen,
+			&i.Status,
+			&i.RequestID,
+			&i.GrantedAt,
+			&i.ExpiresAt,
+			&i.ReservedAt,
+			&i.UsedAt,
+			&i.EndedAt,
+			&i.DiscountPercent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCouponsToRelease = `-- name: ListCouponsToRelease :many
@@ -169,7 +191,7 @@ func (q *Queries) ListCouponsToRelease(ctx context.Context) ([]ListCouponsToRele
 }
 
 const lockCoupon = `-- name: LockCoupon :one
-SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at FROM coaching_coupons WHERE id = $1 FOR UPDATE
+SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at, discount_percent FROM coaching_coupons WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockCoupon(ctx context.Context, id uuid.UUID) (CoachingCoupon, error) {
@@ -187,24 +209,23 @@ func (q *Queries) LockCoupon(ctx context.Context, id uuid.UUID) (CoachingCoupon,
 		&i.ReservedAt,
 		&i.UsedAt,
 		&i.EndedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
 
 const lockUsableCoupon = `-- name: LockUsableCoupon :one
-SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at FROM coaching_coupons
-WHERE coaching_coupons.owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
-  AND ($2::uuid IS NULL OR id = $2::uuid)
-ORDER BY expires_at, granted_at, id
-LIMIT 1 FOR UPDATE
+SELECT id, owner_id, source, amount_yen, status, request_id, granted_at, expires_at, reserved_at, used_at, ended_at, discount_percent FROM coaching_coupons
+WHERE owner_id = $1::uuid AND id = $2::uuid
+  AND status = 'unused' AND expires_at > now()
+FOR UPDATE
 `
 
 type LockUsableCouponParams struct {
-	OwnerID  uuid.UUID  `json:"owner_id"`
-	CouponID *uuid.UUID `json:"coupon_id"`
+	OwnerID  uuid.UUID `json:"owner_id"`
+	CouponID uuid.UUID `json:"coupon_id"`
 }
 
-// 申込に使うクーポン1枚。指定があればその1枚（本人の・未使用・期限内のときだけ）、なければ期限の早いもの。
 func (q *Queries) LockUsableCoupon(ctx context.Context, arg LockUsableCouponParams) (CoachingCoupon, error) {
 	row := q.db.QueryRow(ctx, lockUsableCoupon, arg.OwnerID, arg.CouponID)
 	var i CoachingCoupon
@@ -220,6 +241,7 @@ func (q *Queries) LockUsableCoupon(ctx context.Context, arg LockUsableCouponPara
 		&i.ReservedAt,
 		&i.UsedAt,
 		&i.EndedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -271,27 +293,6 @@ type ReserveCouponParams struct {
 func (q *Queries) ReserveCoupon(ctx context.Context, arg ReserveCouponParams) error {
 	_, err := q.db.Exec(ctx, reserveCoupon, arg.ID, arg.RequestID)
 	return err
-}
-
-const usableCouponAmount = `-- name: UsableCouponAmount :one
-SELECT COALESCE((SELECT amount_yen FROM coaching_coupons
-    WHERE coaching_coupons.owner_id = $1::uuid AND status = 'unused' AND expires_at > now()
-      AND ($2::uuid IS NULL OR id = $2::uuid)
-    ORDER BY expires_at, granted_at, id LIMIT 1), 0)::integer AS amount_yen
-`
-
-type UsableCouponAmountParams struct {
-	OwnerID  uuid.UUID  `json:"owner_id"`
-	CouponID *uuid.UUID `json:"coupon_id"`
-}
-
-// 申込に使うクーポン1枚の額面（指定があればその1枚、なければ期限の早いもの）。使えるものがなければ 0。
-// 割引額は定数ではなく実際の額面で決める（既存の ¥2,000 と新規の ¥1,000 の混在に対応。本体 #1623）。
-func (q *Queries) UsableCouponAmount(ctx context.Context, arg UsableCouponAmountParams) (int32, error) {
-	row := q.db.QueryRow(ctx, usableCouponAmount, arg.OwnerID, arg.CouponID)
-	var amount_yen int32
-	err := row.Scan(&amount_yen)
-	return amount_yen, err
 }
 
 const useCoupon = `-- name: UseCoupon :exec

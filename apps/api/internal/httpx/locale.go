@@ -162,6 +162,7 @@ var pushTitleEN = map[string]string{
 	"選手が添削依頼をキャンセルしました":                      "Athlete canceled the review request",
 	"選手からの感想が届きました":                          "New feedback from an athlete",
 	"紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました": "Referral reward: two ¥1,000 coupons (¥2,000 total)",
+	"紹介特典：25%OFFクーポン1枚をプレゼントしました":            "Referral reward: one 25% OFF coupon",
 	"紹介特典：期限切れのクーポンを出し直しました":                 "Referral reward: expired coupon reissued",
 	"スタンダードが3回連続で期限切れになりました":                 "Standard requests expired three times in a row",
 }
@@ -171,11 +172,11 @@ var pushTitleEN = map[string]string{
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
 	"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
-	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。": "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
-	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。": "The guardian declined the absence extension. The contract end date is unchanged.",
-	"対応中の依頼がすべて終わると、新しい価格に切り替わります": "Your new price takes effect once all your current requests are finished",
-	"これからの申込みは新しい価格で受け付けます":        "New requests will use your new price",
-	"新しい価格で申請し直すことができます":           "You can submit a new price request",
+	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。":                   "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
+	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。":                     "The guardian declined the absence extension. The contract end date is unchanged.",
+	"対応中の依頼がすべて終わると、新しい価格に切り替わります":                             "Your new price takes effect once all your current requests are finished",
+	"これからの申込みは新しい価格で受け付けます":                                    "New requests will use your new price",
+	"新しい価格で申請し直すことができます":                                       "You can submit a new price request",
 	// 添削ワークフロー
 	"返答が届くまでお待ちください":           "Please wait for the response",
 	"この依頼の引受受付は終了しました":         "Accepting for this request has ended",
@@ -211,6 +212,9 @@ var pushBodyEN = map[string]string{
 	"添削への感想が届いています。":                      "Feedback on your review has arrived.",
 	"お支払いの一部を返金しました。":                     "We refunded part of your payment.",
 	"TrackTalk を開いて確認してください":              "Open TrackTalk to check",
+	referralRewardTerms: "One 25% OFF coupon: no minimum or discount cap / valid for 6 months from issue / only the recipient can use it / no cash refund / one per request",
+	"運営者・コーチの都合で終了した申込みに使ったクーポンを出し直しました。" + referralRewardTerms:                                    "We reissued your coupon after the operator or coach ended your request. One 25% OFF coupon: no minimum or discount cap / valid for 6 months from issue / only the recipient can use it / no cash refund / one per request",
+	"25%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。":                                                     "Your 25% OFF coupon is expiring soon. It cannot be used after the deadline.",
 	"¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで": "Two ¥1,000 coupons (¥2,000 total): usable on requests of ¥3,000 or more / valid for 6 months from issue / only the recipient can use them / no cash refund / one per request",
 }
 

@@ -6,11 +6,13 @@ export function UsLegalPage({
   title,
   version,
   intro,
+  updated,
   sections,
 }: {
   title: string;
   version: string;
   intro: string;
+  updated?: string;
   sections: LegalSection[];
 }) {
   return (
@@ -19,6 +21,7 @@ export function UsLegalPage({
         <h1 className="text-2xl font-bold">{title}</h1>
         <p className="text-sm leading-7 text-slate-300">{intro}</p>
         <p className="text-xs text-slate-300">Version: {version}</p>
+        {updated ? <p className="text-xs text-slate-300">Last updated: {updated}</p> : null}
       </div>
       {sections.map((section) => (
         <section key={section.title} className="space-y-2">

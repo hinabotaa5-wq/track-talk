@@ -1,7 +1,7 @@
 -- name: RecordCoachingReferral :one
 -- 確定した対象購入を記録する（入力IDで数え、有効カウントが紐付かなければ起点としてIDを発行）。
-SELECT COALESCE(coaching_record_referral(sqlc.arg(buyer)::uuid, sqlc.narg(code)::text,
-    NULL, sqlc.narg(payment_id)::uuid)::text, '')::text AS recipient;
+SELECT COALESCE(coaching_record_percentage_referral(sqlc.arg(buyer)::uuid, sqlc.narg(code)::text,
+    sqlc.narg(payment_id)::uuid)::text, '')::text AS recipient;
 
 -- name: IssueCoachingReferralOrigin :exec
 -- 単発カードの仮押さえ時点の起点購入として紹介IDを発行する（有効なIDがあれば何もしない）。
@@ -27,7 +27,8 @@ WHERE c.code = $1 AND c.owner_id <> sqlc.arg(buyer)::uuid AND c.closed_at IS NUL
 SELECT c.code, (c.closed_at IS NULL)::boolean AS active,
     (SELECT count(*)::int FROM coaching_referral_counts a
      WHERE a.referral_code = c.code AND a.canceled_at IS NULL) AS friend_count,
-    r.granted_at, cp.expires_at AS coupon_expires_at
+    r.granted_at, cp.expires_at AS coupon_expires_at, cp.amount_yen AS coupon_amount_yen,
+    cp.discount_percent AS coupon_discount_percent, (r.coupon_id_2 IS NOT NULL)::boolean AS two_coupons
 FROM coaching_referral_codes c
 LEFT JOIN coaching_referral_rewards r ON r.referral_code = c.code AND r.canceled_at IS NULL
 LEFT JOIN coaching_coupons cp ON cp.id = r.coupon_id
