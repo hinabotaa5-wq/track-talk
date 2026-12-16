@@ -10,7 +10,7 @@ it("コーチプロフィールの翻訳の委託先と最終更新日", () => {
   expect(html).toContain("最終更新日: 2026年12月16日");
   // 既存の Anthropic 2件は不変。
   expect(html).toContain("感覚メモのふりかえりの作成");
-  expect(html).toContain("海外コーチとのやりとりの翻訳（第3条）");
+  expect(html).toContain("言語の異なるコーチとのやりとりの翻訳（第3条）");
 });
 
 it("adds video translation as its own processor list item", () => {

@@ -9,10 +9,13 @@ import { usLegalVersions } from "./us-legal";
 // コミュニティは未提供で、米国ユーザーの禁止行為・直接取引は米国向け利用
 // 規約第9条で完結するため。英語文面は参考訳として読める形にし、正式版は
 // 日本語版（日本居住者の同意対象）のままにする。
+// privacy-2026-12-16b: 本体 #1913（翻訳開示を言語の異なるコーチとのやりとり全体に
+// 広げ、日本コーチ×英語ユーザーの向きもカバーする）。同日の privacy-2026-12-16 が
+// 公開済みのため枝番にする。
 export const documentConsentVersions = {
   terms: "terms-2026-12-16",
   guidelines: "guidelines-2026-12-16",
-  privacy: "privacy-2026-12-16",
+  privacy: "privacy-2026-12-16b",
 } as const;
 
 export type DocumentConsentVersions = Record<keyof typeof documentConsentVersions, string>;
