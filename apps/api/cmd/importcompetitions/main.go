@@ -1,7 +1,7 @@
 package main
 
 // 県別（01〜47）の取り込みは廃止した（#549）。このジョブは国際大会（00）の
-// 取り込みだけを行い、実行の冒頭で過去シーズンの大会を掃除する。
+// 取り込みだけを行い、取得失敗時は過去シーズンも含めて変更しない。
 // 国内主要大会・major-hosts は別のジョブのまま。
 
 import (
@@ -37,70 +37,48 @@ func main() {
 	}
 	defer pool.Close()
 
-	removed, err := db.New(pool).DeletePastCompetitionSeasons(ctx, int32(competitions.SeasonYear(time.Now())))
-	if err != nil {
-		log.Fatal(err)
-	}
-	if removed > 0 {
-		fmt.Fprintf(os.Stdout, "dropped %d competitions from previous seasons\n", removed)
-	}
-
-	updated, err := importTimes(ctx, pool)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if !internationalDue(updated, time.Now()) {
-		fmt.Fprintln(os.Stdout, "今日の取り込み対象はありません")
-		return
-	}
-	if err := importInternational(ctx, pool); err != nil {
+	if err := runImport(ctx, pool, time.Now(), competitions.FetchInternational); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func importTimes(ctx context.Context, pool *pgxpool.Pool) (map[string]time.Time, error) {
-	rows, err := pool.Query(ctx, `SELECT prefecture, MAX(updated_at) FROM competitions GROUP BY prefecture`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	updated := map[string]time.Time{}
-	for rows.Next() {
-		var prefecture string
-		var at time.Time
-		if err := rows.Scan(&prefecture, &at); err != nil {
-			return nil, err
-		}
-		updated[prefecture] = at
-	}
-	return updated, rows.Err()
-}
+type fetchFunc func(context.Context, time.Time) ([]competitions.Meet, error)
 
-func internationalDue(updated map[string]time.Time, now time.Time) bool {
-	imported, ok := updated[competitions.InternationalPrefecture]
-	return !ok || imported.IsZero() || now.Sub(imported) >= competitions.InternationalRefreshAfter
-}
-
-func importInternational(ctx context.Context, pool *pgxpool.Pool) error {
-	now := time.Now()
-	meets, err := competitions.FetchInternational(ctx, now)
+func runImport(ctx context.Context, pool *pgxpool.Pool, now time.Time, fetch fetchFunc) error {
+	_, _, seasons := competitions.InternationalWindow(now)
+	first := int32(seasons[0])
+	// 英語原文のバックフィルが済んでいない場合は週次更新を待たない。
+	var due bool
+	err := pool.QueryRow(ctx, `SELECT COALESCE(max(updated_at) <= $1, true)
+ OR COALESCE(bool_or(btrim(name_en) = '' OR btrim(location_en) = ''), false)
+ FROM competitions WHERE prefecture=$2 AND season_year BETWEEN $3 AND $4`,
+		now.Add(-competitions.InternationalRefreshAfter), competitions.InternationalPrefecture, first, seasons[1]).Scan(&due)
 	if err != nil {
 		return err
 	}
-	_, _, seasons := competitions.InternationalWindow(now)
+	if !due {
+		if _, err := db.New(pool).DeletePastCompetitionSeasons(ctx, first); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stdout, "今日の取り込み対象はありません")
+		return nil
+	}
+	meets, err := fetch(ctx, now)
+	if err != nil {
+		return err
+	}
+	if len(meets) == 0 {
+		return fmt.Errorf("国際大会がありません")
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
 	q := db.New(tx)
-	if len(seasons) > 0 {
-		if err := q.DeleteCompetitionsBeforeSeason(ctx, db.DeleteCompetitionsBeforeSeasonParams{
-			Prefecture: competitions.InternationalPrefecture,
-			SeasonYear: int32(seasons[0]),
-		}); err != nil {
-			return err
-		}
+	removed, err := q.DeletePastCompetitionSeasons(ctx, first)
+	if err != nil {
+		return err
 	}
 	for _, season := range seasons {
 		if err := q.DeleteCompetitionsBySeason(ctx, db.DeleteCompetitionsBySeasonParams{
@@ -128,9 +106,21 @@ func importInternational(ctx context.Context, pool *pgxpool.Pool) error {
 			return err
 		}
 	}
+	// 同一トランザクションで実際の保存件数・英語欄を検証してから公開する。
+	var total, missingName, missingLocation int
+	err = tx.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE btrim(name_en)=''),
+ count(*) FILTER (WHERE btrim(location_en)='') FROM competitions
+ WHERE prefecture=$1 AND season_year BETWEEN $2 AND $3`,
+		competitions.InternationalPrefecture, first, seasons[1]).Scan(&total, &missingName, &missingLocation)
+	if err != nil {
+		return err
+	}
+	if total != len(meets) || missingName != 0 || missingLocation != 0 {
+		return fmt.Errorf("国際大会の保存結果が不完全です: expected=%d rows=%d missing_name_en=%d missing_location_en=%d", len(meets), total, missingName, missingLocation)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stdout, "imported %d international competitions\n", len(meets))
+	fmt.Fprintf(os.Stdout, "imported %d international competitions; missing_name_en=%d missing_location_en=%d; dropped %d past competitions\n", total, missingName, missingLocation, removed)
 	return nil
 }

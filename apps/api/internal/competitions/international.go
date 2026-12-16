@@ -20,7 +20,7 @@ import (
 const InternationalPrefecture = "00"
 
 const (
-	worldAthleticsCalendar = "https://worldathletics.org/competition/calendar-results"
+	worldAthleticsCalendar = "https://www.worldathletics.org/en/competitions/calendar-results"
 	diamondLeagueCalendar  = "https://www.diamondleague.com/calendar/"
 )
 
@@ -47,7 +47,7 @@ func InternationalWindow(now time.Time) (from, to time.Time, seasons []int) {
 // FetchInternational は、World Athletics と Diamond League の日程を読む。
 func FetchInternational(ctx context.Context, now time.Time) ([]Meet, error) {
 	from, to, _ := InternationalWindow(now)
-	events, err := fetchWorldAthletics(ctx, from, to)
+	events, err := fetchWorldAthletics(ctx, now, from, to, getBody)
 	if err != nil {
 		return nil, err
 	}
@@ -66,88 +66,88 @@ var worldAthleticsFilters = []url.Values{
 	{"rankingCategoryId": {"11"}},    // DF
 }
 
-func fetchWorldAthletics(ctx context.Context, from, to time.Time) ([]waEvent, error) {
-	seen := map[string]bool{}
+const (
+	waAPI        = "https://www.worldathletics.org/en/api/competitions"
+	waPageSize   = 50
+	waMaxResults = 300
+)
+
+type calendarGetter func(context.Context, string) ([]byte, error)
+
+func fetchWorldAthletics(ctx context.Context, now, from, to time.Time, get calendarGetter) ([]waEvent, error) {
+	seen := map[int]bool{}
 	var events []waEvent
 	for _, filter := range worldAthleticsFilters {
-		page, err := fetchWorldAthleticsFilter(ctx, from, to, filter)
+		rows, err := fetchWorldAthleticsFilter(ctx, now, from, to, filter, get)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("世界陸連 %s: %w", filter.Encode(), err)
 		}
-		for _, event := range page {
-			key := event.key()
-			if seen[key] {
-				continue
+		for _, e := range rows {
+			if !seen[e.ID] && includeEvent(e) {
+				events = append(events, e)
+				seen[e.ID] = true
 			}
-			seen[key] = true
-			events = append(events, event)
 		}
+	}
+	// Diamond League だけで既存の国際大会を置換しない。
+	if len(events) == 0 {
+		return nil, fmt.Errorf("世界陸連の対象大会がありません")
 	}
 	return events, nil
 }
 
-func fetchWorldAthleticsFilter(ctx context.Context, from, to time.Time, filter url.Values) ([]waEvent, error) {
+// カレンダー画面の公開JSON。区分間の重複は正常だが、同一区分の
+// ページ間で重複・欠落があれば一部だけ取得した可能性がある。
+func fetchWorldAthleticsFilter(ctx context.Context, now, from, to time.Time, filter url.Values, get calendarGetter) ([]waEvent, error) {
+	q := url.Values{
+		"toggle": {"all"}, "today": {now.In(jst.Zone).Format(time.DateOnly)},
+		"from": {from.Format(time.DateOnly)}, "to": {to.Format(time.DateOnly)},
+		"top": {strconv.Itoa(waPageSize)},
+	}
+	for k := range filter {
+		q.Set(k, filter.Get(k))
+	}
 	var all []waEvent
-	seen := map[string]bool{}
-	for offset := 0; offset < 300; offset += 100 {
-		body, err := getBody(ctx, worldAthleticsPage(from, to, offset, filter))
+	seen := map[int]bool{}
+	total := -1
+	for skip := 0; ; skip += waPageSize {
+		q.Set("skip", strconv.Itoa(skip))
+		body, err := get(ctx, waAPI+"?"+q.Encode())
 		if err != nil {
 			return nil, err
 		}
-		events, hits, err := parseWorldAthletics(body, from, to, filter)
+		events, count, err := parseWorldAthletics(body, from, to, filter)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("skip=%d: %w", skip, err)
 		}
-		if hits > 300 {
-			return nil, fmt.Errorf("世界陸連のカレンダーが多すぎます")
+		if total < 0 {
+			total = count
 		}
-		added := 0
+		if count != total || len(events) != min(waPageSize, total-skip) {
+			return nil, fmt.Errorf("世界陸連のページ件数が一致しません (skip=%d, count=%d, rows=%d)", skip, count, len(events))
+		}
 		for _, event := range events {
-			key := event.key()
-			if seen[key] {
-				continue
+			if seen[event.ID] {
+				return nil, fmt.Errorf("世界陸連のページに重複があります (skip=%d)", skip)
 			}
-			seen[key] = true
+			seen[event.ID] = true
 			all = append(all, event)
-			added++
 		}
-		if added == 0 || len(all) >= hits {
-			break
-		}
-	}
-	return all, nil
-}
-
-func worldAthleticsPage(from, to time.Time, offset int, filter url.Values) string {
-	query := url.Values{}
-	query.Set("startDate", from.Format("2006-01-02"))
-	query.Set("endDate", to.Format("2006-01-02"))
-	query.Set("limit", "100")
-	query.Set("offset", strconv.Itoa(offset))
-	for key, values := range filter {
-		for _, value := range values {
-			query.Set(key, value)
+		if len(all) == total {
+			return all, nil
 		}
 	}
-	return worldAthleticsCalendar + "?" + query.Encode()
 }
 
 type waEvent struct {
-	ID               int     `json:"id"`
-	Name             string  `json:"name"`
-	Venue            string  `json:"venue"`
-	RankingCategory  string  `json:"rankingCategory"`
-	CompetitionGroup string  `json:"competitionGroup"`
-	StartDate        string  `json:"startDate"`
-	EndDate          string  `json:"endDate"`
-	WasURL           *string `json:"wasUrl"`
-}
-
-func (e waEvent) key() string {
-	if e.ID != 0 {
-		return strconv.Itoa(e.ID)
-	}
-	return e.Name + "|" + e.StartDate
+	ID               int
+	Name             string
+	Venue            string
+	RankingCategory  string
+	CompetitionGroup string
+	StartDate        string
+	EndDate          string
+	WasURL           *string
 }
 
 func (e waEvent) pageURL() (string, string) {
@@ -161,73 +161,79 @@ func (e waEvent) pageURL() (string, string) {
 	return raw, "大会ページ"
 }
 
-type waParameters struct {
-	StartDate          *string `json:"startDate"`
-	EndDate            *string `json:"endDate"`
-	RankingCategoryID  *int    `json:"rankingCategoryId"`
-	CompetitionGroupID *int    `json:"competitionGroupId"`
+type waDocument struct {
+	ID           int `json:"Id,string"`
+	Name         string
+	ISOStartDate string
+	ISOEndDate   string
+	URL          string `json:"Url"`
+	Venue        struct {
+		DisplayName string
+		Name        string
+	}
+	RankingCategory struct {
+		ID    int
+		Label string
+	}
+	CompetitionGroups []struct {
+		ID   int
+		Name string
+	}
 }
-
-var nextDataPattern = regexp.MustCompile(`(?s)<script id="__NEXT_DATA__" type="application/json">(.*?)</script>`)
 
 func parseWorldAthletics(body []byte, from, to time.Time, filter url.Values) ([]waEvent, int, error) {
-	match := nextDataPattern.FindSubmatch(body)
-	if match == nil {
-		return nil, 0, fmt.Errorf("世界陸連のカレンダーが見つかりません")
+	var page struct {
+		Count     *int
+		Documents []waDocument
 	}
-	var parsed struct {
-		Props struct {
-			PageProps struct {
-				InitialEvents struct {
-					Hits       int          `json:"hits"`
-					Results    []waEvent    `json:"results"`
-					Parameters waParameters `json:"parameters"`
-				} `json:"initialEvents"`
-			} `json:"pageProps"`
-		} `json:"props"`
+	if err := json.Unmarshal(body, &page); err != nil {
+		return nil, 0, fmt.Errorf("世界陸連のカレンダーJSON: %w", err)
 	}
-	if err := json.Unmarshal(match[1], &parsed); err != nil {
-		return nil, 0, fmt.Errorf("世界陸連のカレンダー: %w", err)
+	if page.Count == nil || *page.Count < 0 || *page.Count > waMaxResults || page.Documents == nil {
+		return nil, 0, fmt.Errorf("世界陸連のカレンダーの件数または形式が不正です")
 	}
-	events := parsed.Props.PageProps.InitialEvents
-	if err := parametersMatch(events.Parameters, from, to, filter); err != nil {
-		return nil, 0, err
+	base, _ := url.Parse(worldAthleticsCalendar)
+	events := make([]waEvent, 0, len(page.Documents))
+	for _, d := range page.Documents {
+		start, err := time.Parse(time.DateOnly, d.ISOStartDate)
+		if err != nil || !inWindow(start, from, to) {
+			return nil, 0, fmt.Errorf("世界陸連のカレンダーの期間が違います")
+		}
+		end, err := time.Parse(time.DateOnly, d.ISOEndDate)
+		if err != nil || end.Before(start) {
+			return nil, 0, fmt.Errorf("世界陸連の終了日が不正です")
+		}
+		groupID := filter.Get("competitionGroupId")
+		found := groupID == ""
+		var names []string
+		for _, group := range d.CompetitionGroups {
+			if strconv.Itoa(group.ID) == groupID {
+				found = true
+			}
+			names = append(names, group.Name)
+		}
+		rank := filter.Get("rankingCategoryId")
+		if !found || (rank != "" && strconv.Itoa(d.RankingCategory.ID) != rank) {
+			return nil, 0, fmt.Errorf("世界陸連のカレンダーの区分が違います")
+		}
+		venue := strings.TrimSpace(d.Venue.DisplayName)
+		if venue == "" {
+			venue = strings.TrimSpace(d.Venue.Name)
+		}
+		if d.ID <= 0 || strings.TrimSpace(d.Name) == "" || venue == "" {
+			return nil, 0, fmt.Errorf("世界陸連の大会ID・名称・開催地が不完全です")
+		}
+		event := waEvent{ID: d.ID, Name: d.Name, Venue: venue, RankingCategory: d.RankingCategory.Label,
+			CompetitionGroup: strings.Join(names, ", "), StartDate: d.ISOStartDate, EndDate: d.ISOEndDate}
+		if !includeEvent(event) && !strings.Contains(event.Name, "National Championships Window") {
+			return nil, 0, fmt.Errorf("世界陸連の大会区分の名称が不正です")
+		}
+		if link, ok := absoluteURL(base, d.URL); ok {
+			event.WasURL = &link
+		}
+		events = append(events, event)
 	}
-	if events.Results == nil {
-		return []waEvent{}, events.Hits, nil
-	}
-	return events.Results, events.Hits, nil
-}
-
-func parametersMatch(got waParameters, from, to time.Time, filter url.Values) error {
-	if !dateParamMatches(got.StartDate, from) || !dateParamMatches(got.EndDate, to) {
-		return fmt.Errorf("世界陸連のカレンダーの期間が違います")
-	}
-	if want := filter.Get("rankingCategoryId"); want != "" && !intParamMatches(got.RankingCategoryID, want) {
-		return fmt.Errorf("世界陸連のカレンダーの区分が違います")
-	}
-	if want := filter.Get("competitionGroupId"); want != "" && !intParamMatches(got.CompetitionGroupID, want) {
-		return fmt.Errorf("世界陸連のカレンダーの区分が違います")
-	}
-	return nil
-}
-
-func dateParamMatches(got *string, day time.Time) bool {
-	if got == nil {
-		return false
-	}
-	value := *got
-	if len(value) >= 10 {
-		value = value[:10]
-	}
-	return value == day.Format("2006-01-02")
-}
-
-func intParamMatches(got *int, want string) bool {
-	if got == nil {
-		return false
-	}
-	return strconv.Itoa(*got) == want
+	return events, *page.Count, nil
 }
 
 type diamondMeeting struct {
