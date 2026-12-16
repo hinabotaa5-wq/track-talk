@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/auth"
@@ -36,7 +35,7 @@ func setupStripeBeforeAndAfterClose(t *testing.T) (http.Handler, http.Handler, *
 }
 
 func TestStripePaymentWebhooksCompleteExistingOrdersWhileClosed(t *testing.T) {
-	for _, kind := range []string{"personal", "review-card", "review-paypay", "consultation", "tickets"} {
+	for _, kind := range []string{"personal", "review-card", "review-paypay", "consultation"} {
 		t.Run(kind, func(t *testing.T) {
 			fakeCoachingCloudinary(t)
 			before, after, f := setupStripeBeforeAndAfterClose(t)
@@ -85,13 +84,6 @@ func TestStripePaymentWebhooksCompleteExistingOrdersWhileClosed(t *testing.T) {
 				object["client_reference_id"], object["amount_total"] = id, c.Price
 				object["metadata"] = map[string]string{"kind": "consultation", "consultation_id": id}
 				query, expected = `SELECT payment_state FROM coaching_consultations WHERE id=$1`, "paid"
-			case "tickets":
-				_, user := demoUser(t, before, time.Date(1995, 4, 1, 0, 0, 0, 0, time.UTC))
-				id = startTicketPurchase(t, before, user, "six", uuid.NewString(), "/coaching/new")
-				queryRowArgs(t, `SELECT checkout_session_id FROM coaching_ticket_purchases WHERE id=$1`, []any{id}, &session)
-				object["client_reference_id"], object["amount_total"] = id, 5000
-				object["metadata"] = map[string]string{"kind": "tickets", "purchase_id": id}
-				query, expected = `SELECT status FROM coaching_ticket_purchases WHERE id=$1`, "paid"
 			}
 			object["id"] = session
 			// 2種類の完了通知・再送を受けても既存の成立処理が一度だけ適用される。
@@ -103,13 +95,6 @@ func TestStripePaymentWebhooksCompleteExistingOrdersWhileClosed(t *testing.T) {
 				queryRowArgs(t, query, []any{id}, &state)
 				if state != expected {
 					t.Fatalf("state %s want %s", state, expected)
-				}
-			}
-			if kind == "tickets" {
-				var credited int
-				queryRowArgs(t, `SELECT sum(available_delta)::int FROM coaching_ticket_ledger WHERE purchase_ref=$1 AND kind='purchase'`, []any{id}, &credited)
-				if credited != 6 {
-					t.Fatalf("duplicate ticket credit %d", credited)
 				}
 			}
 			if len(f.refundList()) != 0 || len(f.transferList()) != 0 {
@@ -204,5 +189,35 @@ func TestStripeMoneyAlertsAcceptedWhileClosed(t *testing.T) {
 	// 検知対象でないイベントは、これまでどおり閉じたまま。
 	if rec := stripeWebhook(t, h, testWebhookSecret, "customer.created", map[string]any{}); rec.Code != http.StatusNotFound {
 		t.Fatalf("customer.created while closed: %d", rec.Code)
+	}
+}
+
+// チケット廃止（本体 #1909）前に作られた購入セッションの完了通知が遅れて届いても、
+// エラーで Stripe の再送ループにせず、ロットも作らない。
+func TestStripeWebhookOldTicketSessionIsIgnored(t *testing.T) {
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	ownerID, _ := demoRequester(t, h, admin)
+	purchaseID := uuid.New()
+	execSQLArgs(t, `INSERT INTO coaching_ticket_purchases
+		(id, owner_id, request_key, product_id, quantity, amount_yen, status, checkout_session_id, session_expires_at, return_path)
+		VALUES ($1,$2,$3,'six',6,5000,'pending','cs_old_ticket',now() + interval '1 hour','/coaching/new')`,
+		purchaseID, ownerID, uuid.New())
+	for _, typ := range []string{"checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.completed"} {
+		rec := stripeWebhook(t, h, testWebhookSecret, typ, map[string]any{
+			"id": "cs_old_ticket", "payment_status": "paid", "payment_intent": "pi_old_ticket",
+			"client_reference_id": purchaseID.String(), "amount_total": 5000, "currency": "jpy",
+			"metadata": map[string]string{"kind": "tickets", "purchase_id": purchaseID.String()},
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("old ticket webhook %s: %d %s", typ, rec.Code, rec.Body.String())
+		}
+	}
+	var status string
+	var lots int
+	queryRowArgs(t, `SELECT status FROM coaching_ticket_purchases WHERE id=$1`, []any{purchaseID}, &status)
+	queryRowArgs(t, `SELECT count(*) FROM coaching_ticket_lots WHERE purchase_id=$1`, []any{purchaseID}, &lots)
+	if status != "pending" || lots != 0 {
+		t.Fatalf("old ticket purchase status=%s lots=%d", status, lots)
 	}
 }

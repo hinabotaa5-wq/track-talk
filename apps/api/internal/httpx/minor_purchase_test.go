@@ -51,7 +51,7 @@ func TestMinorPurchaseNeedsDeclarationNotGuardianConsent(t *testing.T) {
 	}
 
 	// 同意の記録がなくても、チェックすれば支払い画面に進める。宣言と、支払いの未成年の印が残る。
-	first := chosenReview(t, h, tm, coach.String(), "paypay", false)
+	first := chosenReview(t, h, tm, coach.String(), "paypay")
 	if n, version := declarationsFor(t, minor, "review", first); n != 1 || version != "purchase-notice-2026-12-10" {
 		t.Fatalf("declaration %d %q", n, version)
 	}
@@ -76,7 +76,7 @@ func TestMinorPurchaseNeedsDeclarationNotGuardianConsent(t *testing.T) {
 	payChosenReview(t, h, first, "paypay")
 
 	// 前の月の上限（初期値1,500円）を超えても止めない。
-	second := chosenReview(t, h, tm, coach.String(), "card", false)
+	second := chosenReview(t, h, tm, coach.String(), "card")
 	payChosenReview(t, h, second, "card")
 	if n, _ := declarationsFor(t, minor, "review", second); n != 1 {
 		t.Fatalf("second declaration %d", n)
@@ -179,7 +179,7 @@ func TestReviewConsultationPaymentDoesNotRecheckLegacyDeclaration(t *testing.T) 
 	admin := adminToken(t, h)
 	coach, tc := onDutyCoach(t, h, admin)
 	_, tm := demoUser(t, h, time.Date(time.Now().Year()-15, 1, 1, 0, 0, 0, 0, time.UTC))
-	review := chosenReview(t, h, tm, coach.String(), "paypay", false)
+	review := chosenReview(t, h, tm, coach.String(), "paypay")
 	payChosenReview(t, h, review, "paypay")
 	for _, o := range coachRequests(t, h, tc).Reviewing {
 		if r := doJSON(t, h, "POST", "/v1/coach/requests/"+o.ID+"/start", tc, nil); r.Code != 200 {
@@ -243,10 +243,10 @@ func TestMinorRefundSummary(t *testing.T) {
 	}
 	base, baseTotal := read()
 
-	minorReview := chosenReview(t, h, tm, coach.String(), "card", false)
+	minorReview := chosenReview(t, h, tm, coach.String(), "card")
 	payChosenReview(t, h, minorReview, "card")
 	execSQLArgs(t, `UPDATE review_payments SET minor=true WHERE request_id=$1`, minorReview) // 旧方式の取引のみの集計を確認
-	adultReview := chosenReview(t, h, tu, coach.String(), "card", false)
+	adultReview := chosenReview(t, h, tu, coach.String(), "card")
 	payChosenReview(t, h, adultReview, "card")
 	// 未成年の分を管理画面から、大人の分を自動で返金した状態にする。大人の分は数えない。
 	var minorPayment string

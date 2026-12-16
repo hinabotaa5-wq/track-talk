@@ -329,7 +329,8 @@ ON CONFLICT DO NOTHING
 RETURNING id, coach_id, source, review_request_id, contract_id, gross_yen, share_percent, amount_yen, payout_id, created_at, consultation_id, confirmed_at, platform_subsidy_yen
 `
 
-// 返却して代金が確定した添削の、コーチの取り分を記録する。チケットで払った添削は RecordTicketReviewEarnings で記録する。
+// 返却して代金が確定した添削の、コーチの取り分を記録する。
+// NOT r.use_tickets は履歴ガード：廃止前のチケット払いの過去依頼に、価格70%の報酬を二重記録しないため（本体 #1909）。
 // クーポンを使った添削は、割引前の価格（選手の支払額＋運営負担のクーポン額）で計算し、運営負担分を platform_subsidy_yen に残す（本体 #1031）。
 func (q *Queries) InsertReviewEarnings(ctx context.Context, sharePercent int16) ([]CoachEarning, error) {
 	rows, err := q.db.Query(ctx, insertReviewEarnings, sharePercent)

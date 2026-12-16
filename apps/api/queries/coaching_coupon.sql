@@ -74,12 +74,13 @@ WHERE (coupon_id = $1 OR coupon_id_2 = $1) AND qualifying_refund_at IS NOT NULL 
                     AND status IN ('unused', 'reserved', 'used'));
 
 -- name: CreateReissueCoupon :exec
--- 運営者・コーチ都合で終わった依頼で失効に回ったクーポンの出し直し（チケットの #797 と同じ）。
+-- 運営者・コーチ都合で終わった依頼で失効に回ったクーポンの出し直し（本体 #797）。
 -- 旧クーポンの期限を延ばすのではなく、出し直した日から6か月有効の新しい1枚を付与する。特典行は作らない。
 INSERT INTO coaching_coupons (id, owner_id, source, amount_yen, expires_at)
 VALUES ($1, $2, 'reissue', $3, now() + interval '6 months');
 
 -- name: RecordCouponReviewEarnings :exec
+-- NOT r.use_tickets は履歴ガード（廃止前のチケット払いの過去依頼を対象にしない。本体 #1909）。
 -- 選手の支払いが0円になった（価格の全額をクーポンで割り引いた）添削の報酬。割引前の価格 × 割合で記録する。
 -- 支払いがある添削は InsertReviewEarnings（capture 後）で記録する。
 INSERT INTO coach_earnings (id, coach_id, source, review_request_id, gross_yen, share_percent, amount_yen, confirmed_at, platform_subsidy_yen)

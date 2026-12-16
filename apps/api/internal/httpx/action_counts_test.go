@@ -177,14 +177,14 @@ func TestCircleContractAndScreenReads(t *testing.T) {
 	actionSeed(t, `UPDATE coaching_contracts SET status='accepted', starts_at=NULL, ends_at=NULL, start_by=now()+interval '1 day' WHERE id=$1`, id)
 	circleNotice(t, player, "message", "player", url, nil)
 	wantActionCounts(t, h, tu, 1, 0)
-	// Dashboard and ticket screens clear only their own exact destinations and role.
+	// Dashboard and coupon screens clear only their own exact destinations and role.
 	for _, screen := range []struct {
 		tok             string
 		to              uuid.UUID
 		role, url, path string
 	}{
 		{tu, player, "player", "/me/coaching", "/v1/me/coaching"},
-		{tu, player, "player", "/me/coaching/tickets", "/v1/me/coaching/tickets"},
+		{tu, player, "player", "/me/coaching/tickets", "/v1/me/coaching/coupons"},
 		{tc, coach, "coach", "/coach", "/v1/coach/me"},
 		{tc, coach, "coach", "/coach/apply", "/v1/coach/me"},
 	} {
@@ -339,7 +339,6 @@ type actionCountsView struct {
 	PlayerOneTimeCount  *int64 `json:"player_one_time_count"`
 	PlayerPersonalCount *int64 `json:"player_personal_count"`
 	PlayerSupportCount  *int64 `json:"player_support_count"`
-	PlayerTicketCount   *int64 `json:"player_ticket_count"`
 	// プレミアムの依頼の分（本体 #1267）。
 	PlayerPremiumCount *int64 `json:"player_premium_count"`
 }
@@ -629,11 +628,11 @@ func TestActionCountsNoCoachRowsAndAuth(t *testing.T) {
 	if code != http.StatusOK || got.PlayerCount == nil || got.CoachCount == nil || *got.PlayerCount != 1 || *got.CoachCount != 0 {
 		t.Fatalf("%d %+v", code, got)
 	}
-	// #1003 でタイル別の4キーが加わり6キー、#1267 で player_premium_count が加わり7キー（既存キーの意味と値は不変）。
-	if len(raw) != 7 {
+	// #1909 で player_ticket_count を撤去し6キー。
+	if len(raw) != 6 {
 		t.Fatalf("keys %v", raw)
 	}
-	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_ticket_count", "player_premium_count"} {
+	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_premium_count"} {
 		v, ok := raw[k]
 		if !ok {
 			t.Fatalf("missing %s", k)
@@ -650,18 +649,18 @@ func TestActionCountsNoCoachRowsAndAuth(t *testing.T) {
 // ---- 本体 #1003：選手ページのタイル別の件数 ----
 
 // タイル別の件数と player_count をまとめて確かめる。
-func wantPlayerTiles(t *testing.T, h http.Handler, tok string, player, oneTime, personal, support, ticket int64) {
+func wantPlayerTiles(t *testing.T, h http.Handler, tok string, player, oneTime, personal, support int64) {
 	t.Helper()
 	code, got, _ := getActionCounts(t, h, tok)
 	if code != http.StatusOK || got.PlayerCount == nil || got.PlayerOneTimeCount == nil || got.PlayerPersonalCount == nil ||
-		got.PlayerSupportCount == nil || got.PlayerTicketCount == nil {
+		got.PlayerSupportCount == nil {
 		t.Fatalf("action-counts %d %+v", code, got)
 	}
-	gotAll := []int64{*got.PlayerCount, *got.PlayerOneTimeCount, *got.PlayerPersonalCount, *got.PlayerSupportCount, *got.PlayerTicketCount}
-	want := []int64{player, oneTime, personal, support, ticket}
+	gotAll := []int64{*got.PlayerCount, *got.PlayerOneTimeCount, *got.PlayerPersonalCount, *got.PlayerSupportCount}
+	want := []int64{player, oneTime, personal, support}
 	for i := range want {
 		if gotAll[i] != want[i] {
-			t.Fatalf("player/one_time/personal/support/ticket=%v want %v", gotAll, want)
+			t.Fatalf("player/one_time/personal/support=%v want %v", gotAll, want)
 		}
 	}
 }
@@ -673,9 +672,9 @@ func TestPlayerTilesReturnedReview(t *testing.T) {
 	tu := token(t, player)
 	id := circleReview(t, player, coach, "returned")
 	circleNotice(t, player, "review_returned", "player", "", &id)
-	wantPlayerTiles(t, h, tu, 1, 1, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 1, 0, 0)
 	circleGet(t, h, tu, "/v1/coaching/requests/"+id.String())
-	wantPlayerTiles(t, h, tu, 0, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 0, 0, 0, 0)
 }
 
 // 細目2: 差し戻しの依頼＋その未読は1回プランに1（二重にしない）。再提出で用事が消えても未読が残れば通知分で1。
@@ -687,15 +686,15 @@ func TestPlayerTilesNeedsInfoNotDoubleCounted(t *testing.T) {
 	circleNotice(t, player, "review_info_request", "player", "", &id)
 	// URL だけで紐づく未読（# 付き）も同じ用事として二重にしない。
 	circleNotice(t, player, "message", "player", "/coaching/requests/"+id.String()+"#info", nil)
-	wantPlayerTiles(t, h, tu, 1, 1, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 1, 0, 0)
 	actionSeed(t, `UPDATE review_requests SET status='queued', info_request=NULL, info_requested_at=NULL, info_from_status=NULL, resubmit_by=NULL WHERE id=$1`, id)
 	// 用事分は消え、未読2件が通知分として残る。
-	wantPlayerTiles(t, h, tu, 2, 2, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 2, 2, 0, 0)
 	circleGet(t, h, tu, "/v1/coaching/requests/"+id.String())
-	wantPlayerTiles(t, h, tu, 0, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 0, 0, 0, 0)
 	// URL がちょうど /coaching/requests の未読も1回プラン。
 	circleNotice(t, player, "message", "player", "/coaching/requests", nil)
-	wantPlayerTiles(t, h, tu, 1, 1, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 1, 0, 0)
 }
 
 // 細目3: accepted の契約＋その通知は継続プランに1。active な契約のチャット未読は1、契約画面を開けば0。
@@ -711,14 +710,14 @@ func TestPlayerTilesContract(t *testing.T) {
 	queryRowArgs(t, `SELECT id FROM coaching_contracts WHERE requester_id=$1`, []any{player}, &id)
 	url := "/coaching/personal/" + id.String()
 	circleNotice(t, player, "message", "player", url, nil)
-	wantPlayerTiles(t, h, tu, 1, 0, 1, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 1, 0)
 	circleGet(t, h, tu, "/v1/coaching/contracts/"+id.String())
 	actionSeed(t, `UPDATE coaching_contracts SET status='active', starts_at=now(), ends_at=now()+interval '30 days' WHERE id=$1`, id)
-	wantPlayerTiles(t, h, tu, 0, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 0, 0, 0, 0)
 	circleNotice(t, player, "message", "player", url+"#chat", nil)
-	wantPlayerTiles(t, h, tu, 1, 0, 1, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 1, 0)
 	circleGet(t, h, tu, "/v1/coaching/contracts/"+id.String())
-	wantPlayerTiles(t, h, tu, 0, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 0, 0, 0, 0)
 }
 
 // 細目4: proposed の無料相談＋その未読は無料相談に1（二重にしない）。提案の無い相談の未読も1。
@@ -730,30 +729,30 @@ func TestPlayerTilesSupportConsult(t *testing.T) {
 	var id uuid.UUID
 	queryRowArgs(t, `SELECT id FROM support_consults WHERE athlete_id=$1`, []any{player}, &id)
 	circleNotice(t, player, "message", "player", "/coaching/support-consults/"+id.String(), nil)
-	wantPlayerTiles(t, h, tu, 1, 0, 0, 1, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 0, 1)
 	actionSeed(t, `UPDATE support_consults SET status='accepted' WHERE id=$1`, id)
 	// 提案が無い状態での未読は通知分として1。
-	wantPlayerTiles(t, h, tu, 1, 0, 0, 1, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 0, 1)
 	circleNotice(t, player, "message", "player", "/coaching/support-consults", nil)
-	wantPlayerTiles(t, h, tu, 2, 0, 0, 2, 0)
+	wantPlayerTiles(t, h, tu, 2, 0, 0, 2)
 }
 
-// 細目5: 紹介特典の未読はチケットに1、チケット画面を開けば0。/me＋「紹介特典：」の既存行も1。
-func TestPlayerTilesTicket(t *testing.T) {
+// 紹介特典の未読はどのタイルにも入らず player_count にだけ入り、クーポン画面を開けば消える（本体 #1909）。
+func TestPlayerTilesCouponNotice(t *testing.T) {
 	h := setup(t)
 	player := uuid.New()
 	tu := token(t, player)
 	circleNotice(t, player, "message", "player", "/me/coaching/tickets", nil)
-	wantPlayerTiles(t, h, tu, 1, 0, 0, 0, 1)
-	circleGet(t, h, tu, "/v1/me/coaching/tickets")
-	wantPlayerTiles(t, h, tu, 0, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 0, 0)
+	circleGet(t, h, tu, "/v1/me/coaching/coupons")
+	wantPlayerTiles(t, h, tu, 0, 0, 0, 0)
 	legacy := circleNotice(t, player, "message", "player", "/me", nil)
-	actionSeed(t, `UPDATE notifications SET title='紹介特典：チケット1枚' WHERE id=$1`, legacy)
-	wantPlayerTiles(t, h, tu, 1, 0, 0, 0, 1)
-	// 見出しが「紹介特典：」で始まらない /me の未読はチケットに入らない（player_count には入る）。
+	actionSeed(t, `UPDATE notifications SET title='紹介特典：クーポン' WHERE id=$1`, legacy)
+	wantPlayerTiles(t, h, tu, 1, 0, 0, 0)
+	// /me の未読もタイルには入らない（player_count には入る）。
 	other := circleNotice(t, player, "message", "player", "/me", nil)
 	actionSeed(t, `UPDATE notifications SET title='お知らせ' WHERE id=$1`, other)
-	wantPlayerTiles(t, h, tu, 2, 0, 0, 0, 1)
+	wantPlayerTiles(t, h, tu, 2, 0, 0, 0)
 }
 
 // 細目6: URL がちょうど /me/coaching の未読はどのタイルにも入らず player_count にだけ入る。
@@ -762,11 +761,11 @@ func TestPlayerTilesUnmatchedOnlyInPlayerCount(t *testing.T) {
 	player := uuid.New()
 	tu := token(t, player)
 	circleNotice(t, player, "message", "player", "/me/coaching", nil)
-	wantPlayerTiles(t, h, tu, 1, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 0, 0)
 	// コーチ役割の通知・ベルの通知はタイルにも player_count にも入らない。
 	circleNotice(t, player, "message", "coach", "/coaching/personal/"+uuid.NewString(), nil)
 	circleNotice(t, player, "message", "", "/me/coaching/tickets", nil)
-	wantPlayerTiles(t, h, tu, 1, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 0, 0)
 }
 
 // 細目7: 他人の用事・通知は数えない。用事（a）も各タイルに振り分ける。
@@ -780,13 +779,13 @@ func TestPlayerTilesIgnoresOthers(t *testing.T) {
 	seedActionContract(t, someone, coach, "accepted")
 	seedActionSupport(t, someone, coach, "proposed")
 	circleNotice(t, someone, "message", "player", "/me/coaching/tickets", nil)
-	wantPlayerTiles(t, h, tok, 0, 0, 0, 0, 0)
-	wantPlayerTiles(t, h, token(t, someone), 5, 2, 1, 1, 1)
+	wantPlayerTiles(t, h, tok, 0, 0, 0, 0)
+	wantPlayerTiles(t, h, token(t, someone), 5, 2, 1, 1)
 
 	seedActionReview(t, me, coach, "awaiting_payment")
 	seedActionContract(t, me, coach, "accepted")
 	seedActionSupport(t, me, coach, "proposed")
-	wantPlayerTiles(t, h, tok, 3, 1, 1, 1, 0)
+	wantPlayerTiles(t, h, tok, 3, 1, 1, 1)
 }
 
 func TestCoachActionCountsReviewLinks(t *testing.T) {
@@ -1025,18 +1024,18 @@ func seedActionReviewPlan(t *testing.T, id uuid.UUID, plan string) {
 
 // player_count と各タイルの件数をまとめて確かめ、合計の不変条件（one_time + premium が変更前の one_time）も見る。
 // prevOneTime は変更前の数え方での player_one_time_count。
-func wantPlayerTilesPremium(t *testing.T, h http.Handler, tok string, player, oneTime, premium, personal, support, ticket, prevOneTime int64) {
+func wantPlayerTilesPremium(t *testing.T, h http.Handler, tok string, player, oneTime, premium, personal, support, prevOneTime int64) {
 	t.Helper()
 	code, got, _ := getActionCounts(t, h, tok)
 	if code != http.StatusOK || got.PlayerCount == nil || got.PlayerOneTimeCount == nil || got.PlayerPremiumCount == nil ||
-		got.PlayerPersonalCount == nil || got.PlayerSupportCount == nil || got.PlayerTicketCount == nil {
+		got.PlayerPersonalCount == nil || got.PlayerSupportCount == nil {
 		t.Fatalf("action-counts %d %+v", code, got)
 	}
-	gotAll := []int64{*got.PlayerCount, *got.PlayerOneTimeCount, *got.PlayerPremiumCount, *got.PlayerPersonalCount, *got.PlayerSupportCount, *got.PlayerTicketCount}
-	want := []int64{player, oneTime, premium, personal, support, ticket}
+	gotAll := []int64{*got.PlayerCount, *got.PlayerOneTimeCount, *got.PlayerPremiumCount, *got.PlayerPersonalCount, *got.PlayerSupportCount}
+	want := []int64{player, oneTime, premium, personal, support}
 	for i := range want {
 		if gotAll[i] != want[i] {
-			t.Fatalf("player/one_time/premium/personal/support/ticket=%v want %v", gotAll, want)
+			t.Fatalf("player/one_time/premium/personal/support=%v want %v", gotAll, want)
 		}
 	}
 	if *got.PlayerOneTimeCount+*got.PlayerPremiumCount != prevOneTime {
@@ -1055,15 +1054,15 @@ func TestPlayerTilesPremiumActionItems(t *testing.T) {
 	// 他のタイルの用事も1件ずつ置き、変わらないことを見る。
 	seedActionContract(t, player, coach, "accepted")
 	seedActionSupport(t, player, coach, "proposed")
-	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 0, 2)
+	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 2)
 	// 数えない状態のプレミアムの依頼は増やさない。
 	done := circleReview(t, player, uuid.New(), "in_review")
 	seedActionReviewPlan(t, done, "premium")
-	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 0, 2)
+	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 2)
 	// 他人のプレミアムの依頼は数えない。
 	someone := circleReview(t, uuid.New(), coach, "needs_info")
 	seedActionReviewPlan(t, someone, "premium")
-	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 0, 2)
+	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 2)
 }
 
 // 細目16＋17: 未読通知は review_request_id で引けた依頼の plan で分かれ、引けない通知は one_time 側のまま。
@@ -1076,21 +1075,21 @@ func TestPlayerTilesPremiumNotices(t *testing.T) {
 	seedActionReviewPlan(t, premium, "premium")
 	circleNotice(t, player, "review_returned", "player", "", &standard)
 	circleNotice(t, player, "review_returned", "player", "", &premium)
-	wantPlayerTilesPremium(t, h, tu, 2, 1, 1, 0, 0, 0, 2)
+	wantPlayerTilesPremium(t, h, tu, 2, 1, 1, 0, 0, 2)
 
 	// 依頼に紐づかない従来の one_time 通知（パスだけ）は、プレミアムの依頼のパスでも one_time 側。
 	circleNotice(t, player, "message", "player", "/coaching/requests/"+premium.String()+"#chat", nil)
 	circleNotice(t, player, "message", "player", "/coaching/requests", nil)
-	wantPlayerTilesPremium(t, h, tu, 4, 3, 1, 0, 0, 0, 4)
+	wantPlayerTilesPremium(t, h, tu, 4, 3, 1, 0, 0, 4)
 
 	// 実在しない review_request_id の通知（外部キー検査を外して入れる）は plan を引けないので one_time 側。
 	missing := uuid.New()
 	circleNotice(t, player, "review_returned", "player", "", &missing)
-	wantPlayerTilesPremium(t, h, tu, 5, 4, 1, 0, 0, 0, 5)
+	wantPlayerTilesPremium(t, h, tu, 5, 4, 1, 0, 0, 5)
 
 	// ほかのタイルの未読は変わらない。
 	circleNotice(t, player, "message", "player", "/me/coaching/tickets", nil)
-	wantPlayerTilesPremium(t, h, tu, 6, 4, 1, 0, 0, 1, 5)
+	wantPlayerTilesPremium(t, h, tu, 6, 4, 1, 0, 0, 5)
 
 	// プレミアムの依頼詳細を開けばその未読だけ消える。
 	circleGet(t, h, tu, "/v1/coaching/requests/"+premium.String())

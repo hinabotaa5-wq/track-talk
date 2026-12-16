@@ -163,7 +163,6 @@ var pushTitleEN = map[string]string{
 	"選手からの感想が届きました":                          "New feedback from an athlete",
 	"紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました": "Referral reward: two ¥1,000 coupons (¥2,000 total)",
 	"紹介特典：期限切れのクーポンを出し直しました":                 "Referral reward: expired coupon reissued",
-	"紹介特典：期限切れの無料チケットを出し直しました":               "Referral reward: expired free ticket reissued",
 	"スタンダードが3回連続で期限切れになりました":                 "Standard requests expired three times in a row",
 }
 
@@ -213,7 +212,6 @@ var pushBodyEN = map[string]string{
 	"お支払いの一部を返金しました。":                     "We refunded part of your payment.",
 	"TrackTalk を開いて確認してください":              "Open TrackTalk to check",
 	"¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで": "Two ¥1,000 coupons (¥2,000 total): usable on requests of ¥3,000 or more / valid for 6 months from issue / only the recipient can use them / no cash refund / one per request",
-	"運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません":             "We reissued the portion used on a Standard request that ended due to operator or coach circumstances. New reward ticket: valid for 6 months from issue / only the recipient can use it / no refund",
 }
 
 // localizePushMessage は、プッシュ・ベルの文面を受け手の言語に合わせる。
@@ -249,7 +247,6 @@ func localizeNotificationText(ctx context.Context, q *db.Queries, recipient uuid
 
 var (
 	reviewDueTitlePattern    = regexp.MustCompile(`^スタンダードの返却期限まであと(\d+)時間$`)
-	ticketExpiryTitlePattern = regexp.MustCompile(`^チケットの有効期限まであと(\d+)日以内です$`)
 	couponExpiryTitlePattern = regexp.MustCompile(`^紹介特典クーポンの有効期限まであと(\d+)日以内です$`)
 )
 
@@ -260,9 +257,6 @@ func localizeNotificationTitlePattern(title string) string {
 			unit = "hour"
 		}
 		return "Standard response due in " + m[1] + " " + unit
-	}
-	if m := ticketExpiryTitlePattern.FindStringSubmatch(title); m != nil {
-		return "Your ticket expires within " + m[1] + " days"
 	}
 	if m := couponExpiryTitlePattern.FindStringSubmatch(title); m != nil {
 		return "Your referral coupon expires within " + m[1] + " days"
@@ -407,16 +401,12 @@ func invertPushTable(table map[string]string) map[string]string {
 
 var (
 	reviewDueTitlePatternEN    = regexp.MustCompile(`^Standard response due in (\d+) hours?$`)
-	ticketExpiryTitlePatternEN = regexp.MustCompile(`^Your ticket expires within (\d+) days$`)
 	couponExpiryTitlePatternEN = regexp.MustCompile(`^Your referral coupon expires within (\d+) days$`)
 )
 
 func delocalizeNotificationTitlePattern(title string) string {
 	if m := reviewDueTitlePatternEN.FindStringSubmatch(title); m != nil {
 		return "スタンダードの返却期限まであと" + m[1] + "時間"
-	}
-	if m := ticketExpiryTitlePatternEN.FindStringSubmatch(title); m != nil {
-		return "チケットの有効期限まであと" + m[1] + "日以内です"
 	}
 	if m := couponExpiryTitlePatternEN.FindStringSubmatch(title); m != nil {
 		return "紹介特典クーポンの有効期限まであと" + m[1] + "日以内です"

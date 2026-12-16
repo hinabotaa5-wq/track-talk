@@ -276,14 +276,12 @@ type reviewRequestReq struct {
 	Question      *string  `json:"question"`
 	VideoPublicID string   `json:"video_public_id"`
 	// 支払い方法（reviewPaymentMethods のどれか。今は card のみ）。Stripe の鍵があるときだけ使う。
-	Method     string `json:"method"`
-	UseTickets bool   `json:"use_tickets"`
-	// チケットで払うときの種別（normal＝通常チケット／reward＝無料チケット。本体 #687）。
-	// 空なら従来どおり種別を区別せず失効の早いものから使う。
+	Method string `json:"method"`
+	// 廃止したチケット払いの指定（本体 #1909）。受け付けず明示拒否するためにだけ読む。
+	UseTickets   bool   `json:"use_tickets"`
 	TicketKind   string `json:"ticket_kind"`
 	ReferralCode string `json:"referral_code"`
 	// 紹介特典のクーポンを1枚使うか（本体 #1031。¥2,000、¥3,000 以上の申込みだけ＝#1453）。coupon_id を指定したらその1枚、なければ期限の早いもの。
-	// チケットとは併用できない。
 	UseCoupon bool       `json:"use_coupon"`
 	CouponID  *uuid.UUID `json:"coupon_id"`
 	// 選手が選んだコーチ。おまかせ(REVIEW_RANDOM_ASSIGN_ENABLED)を止めている間は必須。
@@ -372,7 +370,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 購入資格（居住国・州・年齢・米国購入スイッチ）。スタンダード・プレミアム共通の入口で、
-	// チケット・クーポンで現金支払いが無い申込みも新規購入として同じ判定を通す（US配線 A02）。
+	// クーポンで現金支払いが無い申込みも新規購入として同じ判定を通す（US配線 A02）。
 	if err := s.requireReviewPurchaseEligible(r.Context(), p.ID); err != nil {
 		writeCheckoutError(w, err)
 		return
@@ -380,6 +378,12 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	var req reviewRequestReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	// チケット制度は完全廃止（本体 #1909）。スタンダード・プレミアム・USD のどれでも、
+	// チケット指定は依頼を作らず・課金せず明示拒否する。
+	if ticketPaymentRequested(req) {
+		writeTicketsAbolished(w, r, p.Locale)
 		return
 	}
 	// 米国居住の申込では US 同意のチェックと版を確かめる（スタンダード・プレミアム共通）。
@@ -433,14 +437,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		writeHealthDetectedError(w, healthOutcome)
 		return
 	}
-	useTickets := req.Method == "tickets" || req.UseTickets
-	if !validTicketKind(req.TicketKind) || (req.TicketKind != "" && !useTickets) {
-		fields["ticket_kind"] = "チケットの種類を選び直してください"
-	}
 	useCoupon := req.UseCoupon || req.CouponID != nil
-	if useCoupon && useTickets {
-		fields["use_coupon"] = "クーポンとチケットは一緒に使えません"
-	}
 	if req.RequestedCoachID == nil && !s.cfg.ReviewRandomAssign {
 		fields["requested_coach_id"] = "コーチを選んでください"
 	}
@@ -462,10 +459,9 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		validateForeignCoachConsent(fields, coachCountry, req.foreignCoachConsentReq)
 	}
 	// 料金は指名したコーチのいま有効な基準価格から算出する。未確定は販売しない。
-	// チケットで払うときは現金の支払いはなく、報酬の元になる額も従来どおり reviewPriceYen（チケットの扱いは変えない）。
 	// クーポンを使うときは価格から額面を引いた額を払う（0円になれば支払いはない。本体 #1031）。
 	basePrice := reviewPriceYen
-	if !useTickets && len(fields) == 0 {
+	if len(fields) == 0 {
 		price, err := s.coachStandardPriceYen(r.Context(), s.q, req.RequestedCoachID)
 		if errors.Is(err, errCoachPriceUnconfirmed) {
 			FieldError(w, map[string]string{"requested_coach_id": "価格未確定のため、このコーチには申し込めません"})
@@ -503,9 +499,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		couponYen = couponDiscount(basePrice, amount)
 	}
-	if !useTickets {
-		cashPrice = couponCashPrice(basePrice, couponYen)
-	}
+	cashPrice = couponCashPrice(basePrice, couponYen)
 	payments := reviewNeedsPayment(s.stripe.Configured(), cashPrice)
 	if payments && !validReviewPayMethod(req.Method) {
 		fields["method"] = "支払い方法を選んでください"
@@ -566,7 +560,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if useTickets || useCoupon {
+	if useCoupon {
 		// 同時に送られた2本が、どちらも「まだ0本」と読んで作られないように、ロックを取ってから確かめ直す。
 		if err := q.LockReviewRequester(r.Context(), p.ID); err != nil {
 			MapDBError(w, err)
@@ -590,7 +584,7 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		Focus:            focus,
 		Question:         question,
 		RequestedCoachID: req.RequestedCoachID, RequestedCoachName: coachName,
-		BasePriceYen: basePrice, UseTickets: useTickets, CouponDiscountYen: couponYen,
+		BasePriceYen: basePrice, UseTickets: false, CouponDiscountYen: couponYen,
 		Events: []string{req.Event},
 		Pb:     pb, GoalTime: goalTime, WindSpeed: windSpeed, BodyCondition: bodyCondition,
 		FocusNote:          focusNote,
@@ -631,12 +625,6 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if useTickets {
-		if err := s.reserveReviewTickets(r.Context(), q, p, rr, req.TicketKind); err != nil {
-			writeCheckoutError(w, err)
-			return
-		}
-	}
 	if useCoupon {
 		if err := reserveReviewCoupon(r.Context(), q, p.ID, req.CouponID, rr); err != nil {
 			writeCheckoutError(w, err)
@@ -665,13 +653,6 @@ func (s *Server) finishReviewRequestCreate(w http.ResponseWriter, r *http.Reques
 		if err != nil {
 			// 支払い画面を作れなかったら、同じ動画で送り直せるように依頼を消す。
 			if derr := s.tx(r.Context(), func(q *db.Queries) error {
-				if t, e := q.GetTicketReservationForReview(r.Context(), &rr.ID); e == nil {
-					if e = settleReviewTickets(r.Context(), q, t, false); e != nil {
-						return e
-					}
-				} else if !errors.Is(e, pgx.ErrNoRows) {
-					return e
-				}
 				if e := releaseReviewCouponFor(r.Context(), q, rr.ID); e != nil {
 					return e
 				}

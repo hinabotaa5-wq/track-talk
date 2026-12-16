@@ -139,7 +139,7 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 	if req.RequestedCoachID == nil || *req.RequestedCoachID == uuid.Nil {
 		fields["requested_coach_id"] = "コーチを選んでください"
 	}
-	if req.Method != "card" || req.UseTickets || req.TicketKind != "" || req.CouponID != nil {
+	if req.Method != "card" || req.CouponID != nil {
 		fields["method"] = "支払い方法を選んでください"
 	}
 	app, videos := validatedUSDApplication(fields, req)

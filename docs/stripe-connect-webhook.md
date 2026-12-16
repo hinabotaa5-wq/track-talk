@@ -55,7 +55,7 @@ C成功後に新規受付だけを開け、[手順書B](runbooks/stripe-live-202
 
 ## 購入経路と関連テスト
 
-フラグがオフのとき、パーソナル指導の契約checkout・保護者checkout/consent、動画添削の申込み・checkout、追加相談のsubmit・本人/保護者checkout、旧チケットcheckoutは404です。旧チケットの新規購入には別途販売フラグも必要で、新規販売は終了しています。
+フラグがオフのとき、パーソナル指導の契約checkout・保護者checkout/consent、動画添削の申込み・checkout、追加相談のsubmit・本人/保護者checkoutは404です。
 
 主な確認先は `stripe_connect_webhook.go`、`coaching_payment.go`、`server.go` と対応する既存テストです。フラグオフでの同期、再送・古い本文・排他、署名違い、未知口座、取得失敗と再試行、キー未設定、Connect側の決済イベント拒否、通常側の決済成立、購入APIの404を確認します。
 

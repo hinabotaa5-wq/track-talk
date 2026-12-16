@@ -23,8 +23,7 @@ import (
 
 // 動画添削（スタンダード）の共通の料金（単発1回）。価格申請制（本体 #1052）で、コーチごとの有効価格
 // （coach_prices、承認・切り替え済みのもの）があればそれを使い、価格が未設定のコーチにはこの額を使う（フォールバック）。
-// 依頼の base_price_yen は作成時の価格で固定され、報酬はその70%。チケット（6枚5,000円）で払った回は
-// コーチによらずこの額を元にし、報酬は700円のまま（本体 #569、価格は #983）。
+// 依頼の base_price_yen は作成時の価格で固定され、報酬はその70%。
 // 変えるときは migrations の review_requests.base_price_yen の既定値と、画面の lib/review-pricing.ts も揃える。
 const reviewPriceYen int32 = 1000
 
@@ -53,9 +52,6 @@ func reviewPaymentJSON(p db.ReviewPayment) map[string]any {
 
 // attachReviewPayment は、依頼の JSON に支払いを足す。支払いがなければ null。
 func (s *Server) attachReviewPayment(ctx context.Context, out map[string]any, id uuid.UUID) error {
-	if err := s.attachTicketReservation(ctx, out, id); err != nil {
-		return err
-	}
 	out["payment"] = nil
 	p, err := s.q.GetLatestReviewPayment(ctx, &id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -188,7 +184,7 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 	q := s.q.WithTx(tx)
 	// 1つの申込みに支払い画面は1つ（本体 #569）。同時に開き直しても、依頼の行のロックで順に通し、
 	// 2つ目は1つ目が作った画面をそのまま返す（GetReusableReviewPayment）。
-	if _, err := q.LockTicketReview(ctx, rr.ID); err != nil {
+	if _, err := q.LockReviewRequest(ctx, rr.ID); err != nil {
 		return "", err
 	}
 	if err := q.LockReviewRequester(ctx, p.ID); err != nil {
@@ -318,7 +314,7 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 		// 紹介の対象は、クーポンを使わず定価（その依頼の base_price_yen）で払った申込みだけ（本体 #1052 でコーチごとの価格に）。
 		fullPrice := fullPriceReviewPayment(pay, rr)
 		if status == "captured" && fullPrice {
-			return recordCoachingReferral(ctx, q, pay.PayerID, nil, &pay.ID, pay.ReferralCode)
+			return recordCoachingReferral(ctx, q, pay.PayerID, &pay.ID, pay.ReferralCode)
 		}
 		// 単発カードは決済完了（仮押さえ）の時点で紹介IDを発行し、カウントは capture で行う（本体 #686）。
 		// 紹介IDを入れた購入は capture で数えられ得るので、ここでは起点にしない（数えられなければ capture で発行）。
@@ -350,7 +346,7 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 	return nil
 }
 
-// nonJPCardMessage は、海外で発行されたカードを断ったときの理由の文言（単発・チケット購入で共通）。
+// nonJPCardMessage は、海外で発行されたカードを断ったときの理由の文言。
 const nonJPCardMessage = "海外で発行されたカードはご利用いただけません。日本で発行された別のカードでお申し込みください。"
 
 // cancelNonJPCardCheckout は、非JPカードの仮押さえを取り消し、依頼を作らずに
@@ -482,7 +478,7 @@ func (s *Server) captureReviewPayment(ctx context.Context, pay db.ReviewPayment)
 		if err != nil || !fullPriceReviewPayment(captured, rr) {
 			return err
 		}
-		return recordCoachingReferral(ctx, q, captured.PayerID, nil, &captured.ID, captured.ReferralCode)
+		return recordCoachingReferral(ctx, q, captured.PayerID, &captured.ID, captured.ReferralCode)
 	})
 }
 
@@ -540,9 +536,6 @@ func (s *Server) settleReviewPayments(ctx context.Context) (released int, err er
 		released++
 	}
 	if _, err := s.q.DeleteUnpaidReviewRequests(ctx); err != nil {
-		return released, err
-	}
-	if _, err := s.releaseExpiredTickets(ctx); err != nil {
 		return released, err
 	}
 	return released, nil

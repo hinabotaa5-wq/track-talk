@@ -36,17 +36,28 @@ func TestAcceptanceClosedPreservesExistingFulfillmentAndLatePayments(t *testing.
 	var cfg config.Config
 	open, _ := setupStripeConfig(t, func(c *config.Config) { cfg = *c })
 	admin := adminToken(t, open)
-	_, coach := onDutyCoach(t, open, admin)
+	coachID, coach := onDutyCoach(t, open, admin)
 	_, owner := demoRequester(t, open, admin)
-	buySixTickets(t, open, owner)
-	request := ticketReview(t, open, owner)
-	offer := coachRequests(t, open, coach).Reviewing[0].ID
-	late := startTicketPurchase(t, open, owner, "six", uuid.NewString(), "/coaching/new")
+	createAwaiting := func() string {
+		t.Helper()
+		body := reviewBodyFor(t, open, owner)
+		body["method"] = "card"
+		body["requested_coach_id"] = coachID
+		rec := createReviewWith(t, open, owner, "card", body)
+		var created reviewRequestView
+		if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &created) != nil || created.ID == "" {
+			t.Fatalf("create awaiting %d %s", rec.Code, rec.Body.String())
+		}
+		return created.ID
+	}
+	request := createAwaiting()
+	authorizeReview(t, open, request, "pi_existing_review")
+	late := createAwaiting()
 	closed := closedAcceptanceHandler(t, cfg)
 
 	id := uuid.NewString()
 	for _, path := range []string{
-		"/v1/coaching/contracts", "/v1/coaching/requests", "/v1/coaching/tickets/checkout",
+		"/v1/coaching/contracts", "/v1/coaching/requests",
 		"/v1/coaching/requests/" + id + "/checkout", "/v1/coaching/consultations/" + id + "/submit",
 		"/v1/coaching/consultations/" + id + "/checkout", "/v1/guardian/secret/consultations/" + id + "/checkout",
 	} {
@@ -55,13 +66,19 @@ func TestAcceptanceClosedPreservesExistingFulfillmentAndLatePayments(t *testing.
 			t.Fatalf("closed %s: %d %s", path, rec.Code, rec.Body.String())
 		}
 	}
-	// 停止前に開いた決済の遅延通知と再送を受け付ける。
-	payTicketPurchase(t, closed, late, 5000)
-	payTicketPurchase(t, closed, late, 5000)
-	if got := ticketSummary(t, closed, owner).Balance.Available; got != 11 {
-		t.Fatalf("balance %d", got)
+	// チケット購入ルート自体が廃止され、受付停止中でも 404 になる（本体 #1909）。
+	if rec := doJSON(t, closed, http.MethodPost, "/v1/coaching/tickets/checkout", owner, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("deleted ticket checkout %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, closed, "POST", "/v1/coach/requests/"+offer+"/start", coach, nil); rec.Code != 200 {
+	// 停止前に開いた決済の遅延通知と再送を受け付ける。
+	authorizeReview(t, closed, late, "pi_card_late_review")
+	authorizeReview(t, closed, late, "pi_card_late_review")
+	var lateStatus string
+	queryRowArgs(t, `SELECT status FROM review_payments WHERE request_id=$1`, []any{late}, &lateStatus)
+	if lateStatus != "authorized" {
+		t.Fatalf("late payment status %s", lateStatus)
+	}
+	if rec := doJSON(t, closed, "POST", "/v1/coach/requests/"+request+"/start", coach, nil); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	if rec := doJSON(t, closed, "POST", "/v1/coaching/requests/"+request+"/response", coach, responseBody()); rec.Code != 200 {
@@ -70,11 +87,17 @@ func TestAcceptanceClosedPreservesExistingFulfillmentAndLatePayments(t *testing.
 	if rec := doJSON(t, closed, "GET", "/v1/coaching/requests/"+request, owner, nil); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
-	if rec := doJSON(t, closed, "POST", "/v1/admin/coaching/tickets/"+late+"/refund", admin, nil); rec.Code != http.StatusAccepted {
+	if rec := doJSON(t, closed, "POST", "/v1/admin/coaching/tickets/"+late+"/refund", admin, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("deleted admin ticket refund %d %s", rec.Code, rec.Body.String())
+	}
+	rec := tick(t, closed, "tick-secret")
+	if rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
-	if rec := tick(t, closed, "tick-secret"); rec.Code != 200 {
-		t.Fatal(rec.Body.String())
+	for _, field := range []string{"tickets_released", "ticket_refunds_processed", "tickets_expired", "ticket_expiry_reminders"} {
+		if strings.Contains(rec.Body.String(), field) {
+			t.Fatalf("tick still reports %s: %s", field, rec.Body.String())
+		}
 	}
 }
 
@@ -91,11 +114,11 @@ func reconciliation(t *testing.T, h http.Handler, admin string) map[string]int {
 	return result
 }
 
-func TestReconciliationDetectsAccountingIssuesAndProtectsAdminAccess(t *testing.T) {
+func TestReconciliationReportsCountsWithoutTicketsAndProtectsAdminAccess(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)
-	_, coach := onDutyCoach(t, h, admin)
+	coachID, coach := onDutyCoach(t, h, admin)
 	_, owner := demoRequester(t, h, admin)
 	path := "/v1/admin/coaching/reconciliation"
 	for _, tc := range []struct {
@@ -106,31 +129,41 @@ func TestReconciliationDetectsAccountingIssuesAndProtectsAdminAccess(t *testing.
 			t.Fatalf("access %d %s", rec.Code, rec.Body.String())
 		}
 	}
-	lot := buySixTickets(t, h, owner)
-	request := ticketReview(t, h, owner)
-	offer := coachRequests(t, h, coach).Reviewing[0].ID
-	if rec := doJSON(t, h, "POST", "/v1/coach/requests/"+offer+"/start", coach, nil); rec.Code != 200 {
+	body := reviewBodyFor(t, h, owner)
+	body["method"] = "card"
+	body["requested_coach_id"] = coachID
+	rec := createReviewWith(t, h, owner, "card", body)
+	var created reviewRequestView
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &created) != nil || created.ID == "" {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	authorizeReview(t, h, created.ID, "pi_reconciliation_review")
+	if rec := doJSON(t, h, "POST", "/v1/coach/requests/"+created.ID+"/start", coach, nil); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
-	if rec := doJSON(t, h, "POST", "/v1/coaching/requests/"+request+"/response", coach, responseBody()); rec.Code != 200 {
+	if rec := doJSON(t, h, "POST", "/v1/coaching/requests/"+created.ID+"/response", coach, responseBody()); rec.Code != 200 {
+		t.Fatal(rec.Body.String())
+	}
+	if rec := tick(t, h, "tick-secret"); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
 	}
 	result := reconciliation(t, h, admin)
 	if result["unpaid_coach_earnings"] != 1 {
 		t.Fatalf("earnings %+v", result)
 	}
-	for _, key := range []string{"ticket_lot_ledger_mismatches", "paid_purchases_without_lot", "consumed_ticket_earnings_mismatches", "pending_ticket_refunds", "pending_consultation_refunds", "pending_support_refunds"} {
+	for _, key := range []string{"pending_consultation_refunds", "pending_support_refunds"} {
 		if value, ok := result[key]; !ok || value != 0 {
 			t.Fatalf("healthy %s: %+v", key, result)
 		}
 	}
-	// 制約内で金額を壊しても検出し、通常の送金待ちと区別する。
-	execSQLArgs(t, `UPDATE coach_earnings SET amount_yen=amount_yen-1 WHERE review_request_id=$1`, request)
-	execSQLArgs(t, `UPDATE coaching_ticket_ledger SET available_delta=available_delta-1 WHERE purchase_ref=$1 AND kind='purchase'`, lot)
-	execSQLArgs(t, `INSERT INTO coaching_ticket_purchases(id,owner_id,request_key,product_id,quantity,amount_yen,status,session_expires_at,return_path,payment_intent_id,paid_at) SELECT $1,owner_id,$3,'single',1,500,'paid',now(),'/coaching/new',$4,now() FROM coaching_ticket_lots WHERE purchase_id=$2`, uuid.New(), lot, uuid.New(), "pi_missing_lot")
-	result = reconciliation(t, h, admin)
-	if result["ticket_lot_ledger_mismatches"] != 1 || result["paid_purchases_without_lot"] != 1 || result["consumed_ticket_earnings_mismatches"] != 1 {
-		t.Fatalf("issues %+v", result)
+	// チケット廃止（本体 #1909）でチケット系の照合項目は返らない。
+	for _, key := range []string{"ticket_lot_ledger_mismatches", "paid_purchases_without_lot", "consumed_ticket_earnings_mismatches", "pending_ticket_refunds"} {
+		if _, ok := result[key]; ok {
+			t.Fatalf("reconciliation still reports %s: %+v", key, result)
+		}
+	}
+	if len(result) != 3 {
+		t.Fatalf("reconciliation keys %+v", result)
 	}
 }
 

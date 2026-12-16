@@ -111,7 +111,7 @@ PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/coaching-tick.sh
 
 秘密の値を作って API の `COACHING_TICK_SECRET` に入れ、同じ値をヘッダーに付けて `/internal/coaching/tick` を呼ぶジョブ `track-talk-coaching-tick` を作ります。Schedulerの料金・無料枠は作成前に確認してください。止めるときは `gcloud scheduler jobs pause track-talk-coaching-tick --location asia-northeast1`。
 
-tick が遅れている場合、依頼を開いた時にも期限切れを処理します。期限切れで新規受付を自動でオフにし、決済の取消し・返金やチケットの返還は定期処理が担います。
+tick が遅れている場合、依頼を開いた時にも期限切れを処理します。期限切れで新規受付を自動でオフにし、決済の取消し・返金やクーポンの返還は定期処理が担います。
 
 ## 見慣れない DB 接続の見回り
 

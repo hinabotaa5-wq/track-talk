@@ -12,10 +12,14 @@ import { usLegalVersions } from "./us-legal";
 // privacy-2026-12-16b: 本体 #1913（翻訳開示を言語の異なるコーチとのやりとり全体に
 // 広げ、日本コーチ×英語ユーザーの向きもカバーする）。同日の privacy-2026-12-16 が
 // 公開済みのため枝番にする。
+// terms-2026-12-16b・guidelines-2026-12-16b・privacy-2026-12-16c: 本体 #1909
+// （チケット制度の完全廃止。規約のチケット条項・報酬700円・併用不可・未成年・退会の
+// 記述を削除し項番号を繰り上げ、ガイドラインとプライバシーのチケット言及も削除）。
+// 同日の版が公開済みのため枝番にする。最終更新日はいずれも2026年12月16日のまま。
 export const documentConsentVersions = {
-  terms: "terms-2026-12-16",
-  guidelines: "guidelines-2026-12-16",
-  privacy: "privacy-2026-12-16b",
+  terms: "terms-2026-12-16b",
+  guidelines: "guidelines-2026-12-16b",
+  privacy: "privacy-2026-12-16c",
 } as const;
 
 export type DocumentConsentVersions = Record<keyof typeof documentConsentVersions, string>;

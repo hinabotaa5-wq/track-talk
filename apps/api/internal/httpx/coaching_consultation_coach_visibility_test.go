@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// コーチに見せる追加質問・追加相談は、送信（チケット）か支払い（都度払い）が一度でも成立したものだけ。
+// コーチに見せる追加質問・追加相談は、送信・支払いが一度でも成立したものだけ。
 // 下書きや支払い待ちのまま取り下げた・期限が切れたものは、部屋の一覧にも個別の操作にも出さない。
 
 func roomBody(t *testing.T, h http.Handler, tok, path string) string {

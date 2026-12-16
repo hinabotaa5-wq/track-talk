@@ -85,7 +85,7 @@ func TestReviewCouponPaysRemainderAndKeepsEarnings(t *testing.T) {
 	userID, tu := demoRequester(t, h, admin)
 	coupon := grantTestCoupon(t, userID, "6 months")
 
-	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/tickets", tu, nil); rec.Code != 200 ||
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", tu, nil); rec.Code != 200 ||
 		!strings.Contains(rec.Body.String(), `"coupons":{"amount_yen":2000,"available":1`) ||
 		!strings.Contains(rec.Body.String(), "3,000円以上の申込みで使えます") {
 		t.Fatalf("coupon balance %d %s", rec.Code, rec.Body.String())
@@ -141,7 +141,7 @@ func TestReviewCouponPaysRemainderAndKeepsEarnings(t *testing.T) {
 	}
 }
 
-// 本体 #1031 C4・C5：チケットとの併用、他人の・期限切れの・使用済のクーポンは使えない。断ったときは依頼もクーポンも残さない。
+// 本体 #1031 C4・C5：チケット指定・他人の・期限切れの・使用済のクーポンは使えない。断ったときは依頼もクーポンも残さない。
 func TestReviewCouponRejectsInvalidUse(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -158,8 +158,8 @@ func TestReviewCouponRejectsInvalidUse(t *testing.T) {
 
 	body := reviewBodyFor(t, h, tu)
 	body["method"], body["use_coupon"] = "tickets", true
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusUnprocessableEntity ||
-		!strings.Contains(rec.Body.String(), `"use_coupon"`) {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusBadRequest ||
+		!strings.Contains(rec.Body.String(), "tickets_abolished") {
 		t.Fatalf("coupon with tickets %d %s", rec.Code, rec.Body.String())
 	}
 	for name, id := range map[string]string{"other's": theirs, "expired": expired, "used": used} {
@@ -190,7 +190,7 @@ func TestReviewCouponRejectsInvalidUse(t *testing.T) {
 	}
 }
 
-// 本体 #1031 C6：着手前のキャンセルと期限切れでは、チケットと同じく tick でクーポンが未使用に戻る。
+// 本体 #1031 C6：着手前のキャンセルと期限切れでは、tick でクーポンが未使用に戻る。
 // 戻す時点で有効期限を過ぎていれば、選手都合の終了では戻さずに失効させ、出し直さない。
 func TestReviewCouponReleasedOnCancelAndTimeout(t *testing.T) {
 	fakeCoachingCloudinary(t)

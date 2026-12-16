@@ -10,7 +10,7 @@ import (
 
 // 非JPカードの仮押さえ取消し（本体 #796）の受け入れテスト。
 // 対象は単発1回プランのカード払い（仮押さえする唯一の経路）のみ。
-// 追加質問・チケット購入・継続プランは即時確定のため仮押さえがなく対象外。
+// 追加質問・継続プランは即時確定のため仮押さえがなく対象外。
 
 // createCardReview は、カード払いの依頼を作り、支払い画面まで進める。
 // Webhook は送らない（支払いの到着は各テストで送る）。
@@ -177,25 +177,5 @@ func TestReviewPaymentRetryWithJPAfterNonJPBlock(t *testing.T) {
 	}
 	if offers := coachRequests(t, h, tc).Reviewing; len(offers) != 1 || offers[0].ID != id {
 		t.Fatalf("offers %+v", offers)
-	}
-}
-
-// TestTicketReviewUnaffectedByNonJPBlock は細目6：チケットで支払う申込みは
-// カード判定の影響を受けず、従来どおり割り当てられる。Stripe も触らない。
-func TestTicketReviewUnaffectedByNonJPBlock(t *testing.T) {
-	fakeCoachingCloudinary(t)
-	h, f := setupStripe(t)
-	admin := adminToken(t, h)
-	_, tc := onDutyCoach(t, h, admin)
-	_, tu := demoRequester(t, h, admin)
-	buySixTickets(t, h, tu)
-
-	id := ticketReview(t, h, tu)
-
-	if offers := coachRequests(t, h, tc).Reviewing; len(offers) != 1 || offers[0].ID != id {
-		t.Fatalf("offers %+v", offers)
-	}
-	if captured, canceled := f.calls(); len(captured) != 0 || len(canceled) != 0 {
-		t.Fatalf("stripe touched captured=%v canceled=%v", captured, canceled)
 	}
 }

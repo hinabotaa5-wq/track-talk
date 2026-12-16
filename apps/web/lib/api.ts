@@ -21,11 +21,6 @@ function isApiError(value: unknown): value is ApiError {
 // （{days} / {yen}）で引く。新しい書式が増えたらここに足すこと。
 const apiMessagePatterns: { pattern: RegExp; template: string; vars: (m: RegExpMatchArray) => Record<string, string> }[] = [
   {
-    pattern: /^チケットの有効期限まであと(\d+)日以内です$/,
-    template: "チケットの有効期限まであと{days}日以内です",
-    vars: (m) => ({ days: m[1] }),
-  },
-  {
     pattern: /^失効後の返金を行いました。うち(\d+)円は Stripe では返せないため、振込などで返してから完了を記録してください$/,
     template: "失効後の返金を行いました。うち{yen}円は Stripe では返せないため、振込などで返してから完了を記録してください",
     vars: (m) => ({ yen: m[1] }),
@@ -48,8 +43,8 @@ const apiMessagePatterns: { pattern: RegExp; template: string; vars: (m: RegExpM
     vars: (m) => ({ title: m[1] }),
   },
   {
-    pattern: /^今月の上限（([\d,]+)円）を超えます。今月はあと([\d,]+)円です。チケット購入と指名・添削のお支払いを合算します$/,
-    template: "今月の上限（{limit}円）を超えます。今月はあと{left}円です。チケット購入と指名・添削のお支払いを合算します",
+    pattern: /^今月の上限（([\d,]+)円）を超えます。今月はあと([\d,]+)円です。指名・添削のお支払いを合算します$/,
+    template: "今月の上限（{limit}円）を超えます。今月はあと{left}円です。指名・添削のお支払いを合算します",
     vars: (m) => ({ limit: m[1], left: m[2] }),
   },
 ];

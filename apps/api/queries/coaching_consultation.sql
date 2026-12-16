@@ -15,11 +15,6 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *;
 UPDATE coaching_consultations SET question=$2,video_public_id=$3,updated_at=now()
 WHERE id=$1 AND status='draft' AND expires_at>now() AND purged_at IS NULL RETURNING *;
 
--- name: SetConsultationDraftFunding :one
--- 送信前の下書きの支払い方法(チケットか都度払いか)を、送信時の残高に合わせて変える。
-UPDATE coaching_consultations SET funding=$2,updated_at=now()
-WHERE id=$1 AND status='draft' AND expires_at>now() AND purged_at IS NULL RETURNING *;
-
 -- name: GetConsultation :one
 SELECT * FROM coaching_consultations WHERE id=$1;
 
@@ -40,11 +35,6 @@ FROM coaching_consultations c
 WHERE c.coach_id=$1 AND c.requester_id IS NOT NULL AND c.purged_at IS NULL
 AND (c.status IN ('offered','in_review') OR (c.status='answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL AND c.clarify_requested_at + interval '168 hours' > now()))
 ORDER BY c.created_at LIMIT 100;
-
--- name: SubmitTicketConsultation :one
-UPDATE coaching_consultations
-SET status='offered',respond_by=now()+interval '24 hours',offered_at=COALESCE(offered_at,now()),updated_at=now()
-WHERE id=$1 AND status='draft' AND expires_at>now() RETURNING *;
 
 -- name: StartCashConsultationPayment :one
 UPDATE coaching_consultations SET status='awaiting_payment',expires_at=now()+interval '72 hours',updated_at=now()
@@ -89,14 +79,8 @@ UPDATE coaching_consultations SET clarification=$2,clarified_at=now(),updated_at
 WHERE id=$1 AND status='answered' AND clarify_body IS NOT NULL AND clarification IS NULL AND hidden_at IS NULL AND purged_at IS NULL
   AND clarify_requested_at + interval '168 hours' > now() RETURNING *;
 
--- name: CreateConsultationTicketReservation :one
-INSERT INTO coaching_ticket_reservations (id,owner_id,consultation_id,quantity,nominal_yen,share_percent)
-VALUES ($1,$2,$3,1,500,$4) RETURNING *;
-
--- name: GetConsultationTicketReservation :one
-SELECT * FROM coaching_ticket_reservations WHERE consultation_id=$1;
-
 -- name: RecordConsultationEarnings :exec
+-- funding='ticket' は廃止前に送信済みの過去記録の報酬を落とさないための履歴条件（新規は常に cash）。
 INSERT INTO coach_earnings (id,coach_id,source,consultation_id,gross_yen,share_percent,amount_yen, confirmed_at)
 SELECT gen_random_uuid(),c.coach_id,'consultation',c.id,c.price_yen,c.share_percent,(c.price_yen::bigint*c.share_percent/100)::integer,c.answered_at
 FROM coaching_consultations c WHERE c.id=$1 AND c.status='answered' AND c.coach_id IS NOT NULL AND (c.funding='ticket' OR c.payment_state IN ('paid','partially_refunded'))
@@ -165,7 +149,7 @@ AND NOT EXISTS (SELECT 1 FROM video_retention_roots v WHERE v.root_type = 'consu
   AND (v.held OR GREATEST(v.player_due, v.coach_due) > now()))
 AND
 ((c.status IN ('draft','cancelled') AND c.payment_state='unpaid' AND c.expires_at<now()
-  AND NOT EXISTS(SELECT 1 FROM coaching_ticket_reservations t WHERE t.consultation_id=c.id))
+   )
  OR (c.status IN ('answered','declined','expired','cancelled')
   AND c.text_legacy_delete_at <= now() AND now() > t.started_at + interval '30 days'
   AND NOT EXISTS(SELECT 1 FROM coaching_contracts ct WHERE ct.id=c.contract_id

@@ -65,6 +65,12 @@ func paidReview(t *testing.T, h http.Handler, tu, method, intent string) string 
 	return created.ID
 }
 
+// cardReview は、カードで申し込み、仮押さえが届いたところまで進める。
+func cardReview(t *testing.T, h http.Handler, tu string) string {
+	t.Helper()
+	return paidReview(t, h, tu, "card", "pi_card_"+uuid.NewString())
+}
+
 func reviewPaymentStatus(t *testing.T, id string) string {
 	t.Helper()
 	var status string

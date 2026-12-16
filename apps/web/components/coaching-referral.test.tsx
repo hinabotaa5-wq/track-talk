@@ -325,16 +325,6 @@ it("T7：取得に失敗したら紹介コードを出さない（未読込の�
   expect(container.textContent).not.toContain(note);
 });
 
-// 本体 #1031：発行済みの特典チケット（クーポン導入前の付与）は、発行時の条件のまま表示し、クーポンとは書かない。
-it("発行済みの特典チケットの付与は、特典チケットの条件で表示する", async () => {
-  mocks.api.mockResolvedValue({ referral: { code: "ABC123", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z", reward_kind: "ticket" } });
-  await act(async () => root.render(<LoadedReferralCard token="test" variant="full" />));
-  expect(container.textContent).toContain("紹介特典をプレゼントしました");
-  expect(container.textContent).toContain("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません");
-  expect(container.textContent).not.toContain("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました");
-  expect(container.textContent).not.toContain("¥2,000クーポン：");
-});
-
 // 本体 #1278 T9: 紹介コードの入力は共通の Input。
 it("紹介コードの input は共通の Input のクラス（rounded-md・border-white/25）を持ち、属性を引き継ぐ", async () => {
   await renderInput("ABCDEF", null);
@@ -370,15 +360,8 @@ it.each([
   }
 });
 
-// 本体 #1601 T-A2：full（付与前）にも条件行を出し、旧特典チケットではクーポン条件ではなく特典チケット条件を出す。
+// 本体 #1601 T-A2：full（付与前）にも条件行を出す。
 it("full の付与前カードに条件行を出す（本体 #1601）", async () => {
   await renderActive("full");
   expect(container.textContent).toContain(conditions);
-});
-
-it("旧特典チケットのカードでは特典チケット条件を出し、クーポン条件は出さない（本体 #1601）", async () => {
-  mocks.api.mockResolvedValue({ referral: { code: "ABC123", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z", reward_kind: "ticket" } });
-  await act(async () => root.render(<LoadedReferralCard token="test" variant="compact" />));
-  expect(container.textContent).toContain("特典チケット：付与日から6か月有効／付与された本人だけが使えます／払戻しはできません");
-  expect(container.textContent).not.toContain(conditions);
 });

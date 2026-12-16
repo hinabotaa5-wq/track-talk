@@ -478,41 +478,6 @@ func (q *Queries) CreateConsultationRefund(ctx context.Context, arg CreateConsul
 	return i, err
 }
 
-const createConsultationTicketReservation = `-- name: CreateConsultationTicketReservation :one
-INSERT INTO coaching_ticket_reservations (id,owner_id,consultation_id,quantity,nominal_yen,share_percent)
-VALUES ($1,$2,$3,1,500,$4) RETURNING id, owner_id, request_id, quantity, nominal_yen, share_percent, status, created_at, settled_at, consultation_id
-`
-
-type CreateConsultationTicketReservationParams struct {
-	ID             uuid.UUID  `json:"id"`
-	OwnerID        *uuid.UUID `json:"owner_id"`
-	ConsultationID *uuid.UUID `json:"consultation_id"`
-	SharePercent   int16      `json:"share_percent"`
-}
-
-func (q *Queries) CreateConsultationTicketReservation(ctx context.Context, arg CreateConsultationTicketReservationParams) (CoachingTicketReservation, error) {
-	row := q.db.QueryRow(ctx, createConsultationTicketReservation,
-		arg.ID,
-		arg.OwnerID,
-		arg.ConsultationID,
-		arg.SharePercent,
-	)
-	var i CoachingTicketReservation
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.RequestID,
-		&i.Quantity,
-		&i.NominalYen,
-		&i.SharePercent,
-		&i.Status,
-		&i.CreatedAt,
-		&i.SettledAt,
-		&i.ConsultationID,
-	)
-	return i, err
-}
-
 const createGuardianConsultationReport = `-- name: CreateGuardianConsultationReport :one
 INSERT INTO reports(id,reporter_id,by_guardian,target_type,target_id,reason,detail)
 VALUES ($1,$2,true,'coaching_consultation',$3,$4,$5) RETURNING id, reporter_id, target_type, target_id, reason, detail, status, created_at, by_guardian
@@ -678,28 +643,6 @@ func (q *Queries) GetConsultationByKey(ctx context.Context, arg GetConsultationB
 	return i, err
 }
 
-const getConsultationTicketReservation = `-- name: GetConsultationTicketReservation :one
-SELECT id, owner_id, request_id, quantity, nominal_yen, share_percent, status, created_at, settled_at, consultation_id FROM coaching_ticket_reservations WHERE consultation_id=$1
-`
-
-func (q *Queries) GetConsultationTicketReservation(ctx context.Context, consultationID *uuid.UUID) (CoachingTicketReservation, error) {
-	row := q.db.QueryRow(ctx, getConsultationTicketReservation, consultationID)
-	var i CoachingTicketReservation
-	err := row.Scan(
-		&i.ID,
-		&i.OwnerID,
-		&i.RequestID,
-		&i.Quantity,
-		&i.NominalYen,
-		&i.SharePercent,
-		&i.Status,
-		&i.CreatedAt,
-		&i.SettledAt,
-		&i.ConsultationID,
-	)
-	return i, err
-}
-
 const hasOpenConsultationAccount = `-- name: HasOpenConsultationAccount :one
 SELECT (EXISTS(SELECT 1 FROM coaching_consultations c WHERE ($1=c.requester_id OR $1=c.coach_id)
  AND (c.status IN ('awaiting_payment','offered','in_review') OR c.payment_state='refund_pending' OR (c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL AND c.clarify_requested_at + interval '168 hours' > now() AND c.hidden_at IS NULL AND c.purged_at IS NULL)))
@@ -845,7 +788,7 @@ AND NOT EXISTS (SELECT 1 FROM video_retention_roots v WHERE v.root_type = 'consu
   AND (v.held OR GREATEST(v.player_due, v.coach_due) > now()))
 AND
 ((c.status IN ('draft','cancelled') AND c.payment_state='unpaid' AND c.expires_at<now()
-  AND NOT EXISTS(SELECT 1 FROM coaching_ticket_reservations t WHERE t.consultation_id=c.id))
+   )
  OR (c.status IN ('answered','declined','expired','cancelled')
   AND c.text_legacy_delete_at <= now() AND now() > t.started_at + interval '30 days'
   AND NOT EXISTS(SELECT 1 FROM coaching_contracts ct WHERE ct.id=c.contract_id
@@ -1378,6 +1321,7 @@ FROM coaching_consultations c WHERE c.id=$1 AND c.status='answered' AND c.coach_
 ON CONFLICT (consultation_id) DO NOTHING
 `
 
+// funding='ticket' は廃止前に送信済みの過去記録の報酬を落とさないための履歴条件（新規は常に cash）。
 func (q *Queries) RecordConsultationEarnings(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, recordConsultationEarnings, id)
 	return err
@@ -1482,75 +1426,6 @@ func (q *Queries) SaveConsultationRefund(ctx context.Context, arg SaveConsultati
 	return err
 }
 
-const setConsultationDraftFunding = `-- name: SetConsultationDraftFunding :one
-UPDATE coaching_consultations SET funding=$2,updated_at=now()
-WHERE id=$1 AND status='draft' AND expires_at>now() AND purged_at IS NULL RETURNING id, requester_id, coach_id, request_key, review_request_id, contract_id, minor, funding, price_yen, share_percent, status, question, video_public_id, answer, answer_video_public_id, clarify_body, clarification, clarify_requested_at, clarified_at, respond_by, answer_by, answered_at, closed_at, expires_at, payment_state, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, paid_at, hidden_at, purged_at, created_at, updated_at, videos_purged_at, offered_at, refunded_yen, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at
-`
-
-type SetConsultationDraftFundingParams struct {
-	ID      uuid.UUID `json:"id"`
-	Funding string    `json:"funding"`
-}
-
-// 送信前の下書きの支払い方法(チケットか都度払いか)を、送信時の残高に合わせて変える。
-func (q *Queries) SetConsultationDraftFunding(ctx context.Context, arg SetConsultationDraftFundingParams) (CoachingConsultation, error) {
-	row := q.db.QueryRow(ctx, setConsultationDraftFunding, arg.ID, arg.Funding)
-	var i CoachingConsultation
-	err := row.Scan(
-		&i.ID,
-		&i.RequesterID,
-		&i.CoachID,
-		&i.RequestKey,
-		&i.ReviewRequestID,
-		&i.ContractID,
-		&i.Minor,
-		&i.Funding,
-		&i.PriceYen,
-		&i.SharePercent,
-		&i.Status,
-		&i.Question,
-		&i.VideoPublicID,
-		&i.Answer,
-		&i.AnswerVideoPublicID,
-		&i.ClarifyBody,
-		&i.Clarification,
-		&i.ClarifyRequestedAt,
-		&i.ClarifiedAt,
-		&i.RespondBy,
-		&i.AnswerBy,
-		&i.AnsweredAt,
-		&i.ClosedAt,
-		&i.ExpiresAt,
-		&i.PaymentState,
-		&i.CheckoutSessionID,
-		&i.CheckoutUrl,
-		&i.SessionExpiresAt,
-		&i.PaymentIntentID,
-		&i.PaidAt,
-		&i.HiddenAt,
-		&i.PurgedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.VideosPurgedAt,
-		&i.OfferedAt,
-		&i.RefundedYen,
-		&i.RetentionAnchorAt,
-		&i.VideoRetentionUntil,
-		&i.CoachMaterialRetentionUntil,
-		&i.RetentionPolicy,
-		&i.RetentionSelectionDeadline,
-		&i.VideoDeletionRequestedAt,
-		&i.VideoDeletionRequestedBy,
-		&i.RetentionAccessClosed,
-		&i.RetentionWasHeld,
-		&i.TextRetentionPolicy,
-		&i.TextLegacyDeleteAt,
-		&i.TextRetentionAthleteConsentAt,
-		&i.TextRetentionCoachConsentAt,
-	)
-	return i, err
-}
-
 const setConsultationPaymentState = `-- name: SetConsultationPaymentState :exec
 UPDATE coaching_consultations SET payment_state=$2,updated_at=now() WHERE id=$1
 `
@@ -1640,70 +1515,6 @@ WHERE id=$1 AND status='draft' AND expires_at>now() RETURNING id, requester_id, 
 
 func (q *Queries) StartCashConsultationPayment(ctx context.Context, id uuid.UUID) (CoachingConsultation, error) {
 	row := q.db.QueryRow(ctx, startCashConsultationPayment, id)
-	var i CoachingConsultation
-	err := row.Scan(
-		&i.ID,
-		&i.RequesterID,
-		&i.CoachID,
-		&i.RequestKey,
-		&i.ReviewRequestID,
-		&i.ContractID,
-		&i.Minor,
-		&i.Funding,
-		&i.PriceYen,
-		&i.SharePercent,
-		&i.Status,
-		&i.Question,
-		&i.VideoPublicID,
-		&i.Answer,
-		&i.AnswerVideoPublicID,
-		&i.ClarifyBody,
-		&i.Clarification,
-		&i.ClarifyRequestedAt,
-		&i.ClarifiedAt,
-		&i.RespondBy,
-		&i.AnswerBy,
-		&i.AnsweredAt,
-		&i.ClosedAt,
-		&i.ExpiresAt,
-		&i.PaymentState,
-		&i.CheckoutSessionID,
-		&i.CheckoutUrl,
-		&i.SessionExpiresAt,
-		&i.PaymentIntentID,
-		&i.PaidAt,
-		&i.HiddenAt,
-		&i.PurgedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.VideosPurgedAt,
-		&i.OfferedAt,
-		&i.RefundedYen,
-		&i.RetentionAnchorAt,
-		&i.VideoRetentionUntil,
-		&i.CoachMaterialRetentionUntil,
-		&i.RetentionPolicy,
-		&i.RetentionSelectionDeadline,
-		&i.VideoDeletionRequestedAt,
-		&i.VideoDeletionRequestedBy,
-		&i.RetentionAccessClosed,
-		&i.RetentionWasHeld,
-		&i.TextRetentionPolicy,
-		&i.TextLegacyDeleteAt,
-		&i.TextRetentionAthleteConsentAt,
-		&i.TextRetentionCoachConsentAt,
-	)
-	return i, err
-}
-
-const submitTicketConsultation = `-- name: SubmitTicketConsultation :one
-UPDATE coaching_consultations
-SET status='offered',respond_by=now()+interval '24 hours',offered_at=COALESCE(offered_at,now()),updated_at=now()
-WHERE id=$1 AND status='draft' AND expires_at>now() RETURNING id, requester_id, coach_id, request_key, review_request_id, contract_id, minor, funding, price_yen, share_percent, status, question, video_public_id, answer, answer_video_public_id, clarify_body, clarification, clarify_requested_at, clarified_at, respond_by, answer_by, answered_at, closed_at, expires_at, payment_state, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, paid_at, hidden_at, purged_at, created_at, updated_at, videos_purged_at, offered_at, refunded_yen, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at
-`
-
-func (q *Queries) SubmitTicketConsultation(ctx context.Context, id uuid.UUID) (CoachingConsultation, error) {
-	row := q.db.QueryRow(ctx, submitTicketConsultation, id)
 	var i CoachingConsultation
 	err := row.Scan(
 		&i.ID,

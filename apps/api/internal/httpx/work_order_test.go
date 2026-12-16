@@ -26,8 +26,7 @@ func TestReviewOfferShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	admin := adminToken(t, h)
 	_, coach := onDutyCoach(t, h, admin)
 	_, owner := demoRequester(t, h, admin)
-	buySixTickets(t, h, owner)
-	request := ticketReview(t, h, owner)
+	request := cardReview(t, h, owner)
 
 	rec := doJSON(t, h, http.MethodGet, "/v1/coach/requests/"+request, coach, nil)
 	var accepted struct {
@@ -112,7 +111,7 @@ func assertWorkOrderDelivered(t *testing.T, h http.Handler, coach, column, id, u
 func TestReviewConsultationShowsAndRecordsWorkOrderTerms(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
-	owner, coach, root := answeredTicketRoom(t, h)
+	owner, coach, root := answeredReviewRoom(t, h)
 	path := "/v1/coaching/requests/" + root + "/consultations"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), "次の大会ではどこを意識しますか")
 	consultationAction(t, h, owner, c.ID, "submit", nil)
@@ -181,7 +180,6 @@ func TestWorkOrderDeliveredEvenWhenNotificationsOff(t *testing.T) {
 			t.Fatalf("setting %s %d %s", category, rec.Code, rec.Body.String())
 		}
 	}
-	buySixTickets(t, h, owner)
-	request := ticketReview(t, h, owner)
+	request := cardReview(t, h, owner)
 	assertWorkOrderDelivered(t, h, coach, "review_request_id", request, "/coach/requests/"+request+"#work-order", "スタンダードの依頼が届きました")
 }

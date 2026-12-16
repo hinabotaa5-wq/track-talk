@@ -36,7 +36,7 @@ type fakeStripe struct {
 	// 支払い画面の作成ごとに届いた Stripe-Version（sessions と同じ並び）。
 	sessionVersions    []string
 	refunds            []url.Values
-	ticketRefundStatus string
+	refundResultStatus string
 	// 仮押さえの確定・取り消しを受けた PaymentIntent。
 	captured []string
 	canceled []string
@@ -156,8 +156,8 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		refundStatus := "succeeded"
-		if f.ticketRefundStatus != "" {
-			refundStatus = f.ticketRefundStatus
+		if f.refundResultStatus != "" {
+			refundStatus = f.refundResultStatus
 		}
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/payment_intents/"):

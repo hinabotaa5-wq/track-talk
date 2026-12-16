@@ -106,7 +106,7 @@ func TestCapturedSuccessfulRefundIsReconciled(t *testing.T) {
 	x.paid(t)
 	x.refund(t)
 	x.f.mu.Lock()
-	x.f.ticketRefundStatus = "failed"
+	x.f.refundResultStatus = "failed"
 	x.f.mu.Unlock()
 	if rec := tick(t, x.h, "tick-secret"); rec.Code != 200 {
 		t.Fatal(rec.Body.String())
