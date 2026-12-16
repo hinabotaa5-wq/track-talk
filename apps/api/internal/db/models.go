@@ -311,21 +311,22 @@ type CoachPrice struct {
 }
 
 type CoachPriceApplication struct {
-	ID              uuid.UUID  `json:"id"`
-	CoachID         uuid.UUID  `json:"coach_id"`
-	Plan            string     `json:"plan"`
-	PriceYen        int32      `json:"price_yen"`
-	Source          string     `json:"source"`
-	Status          string     `json:"status"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
-	ApprovedAt      *time.Time `json:"approved_at"`
-	ApprovedBy      *uuid.UUID `json:"approved_by"`
-	AppliedAt       *time.Time `json:"applied_at"`
-	WithdrawnAt     *time.Time `json:"withdrawn_at"`
-	RejectedAt      *time.Time `json:"rejected_at"`
-	RejectedBy      *uuid.UUID `json:"rejected_by"`
-	RejectionReason *string    `json:"rejection_reason"`
+	ID                   uuid.UUID  `json:"id"`
+	CoachID              uuid.UUID  `json:"coach_id"`
+	Plan                 string     `json:"plan"`
+	PriceYen             int32      `json:"price_yen"`
+	Source               string     `json:"source"`
+	Status               string     `json:"status"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+	ApprovedAt           *time.Time `json:"approved_at"`
+	ApprovedBy           *uuid.UUID `json:"approved_by"`
+	AppliedAt            *time.Time `json:"applied_at"`
+	WithdrawnAt          *time.Time `json:"withdrawn_at"`
+	RejectedAt           *time.Time `json:"rejected_at"`
+	RejectedBy           *uuid.UUID `json:"rejected_by"`
+	RejectionReason      *string    `json:"rejection_reason"`
+	OperatorNoticeSentAt *time.Time `json:"operator_notice_sent_at"`
 }
 
 type CoachPriceException struct {
@@ -2261,6 +2262,7 @@ type ReviewRequest struct {
 	TextRetentionAthleteConsentAt *time.Time `json:"text_retention_athlete_consent_at"`
 	TextRetentionCoachConsentAt   *time.Time `json:"text_retention_coach_consent_at"`
 	Events                        []string   `json:"events"`
+	OperatorNoticeSentAt          *time.Time `json:"operator_notice_sent_at"`
 }
 
 type ReviewRequestVideo struct {

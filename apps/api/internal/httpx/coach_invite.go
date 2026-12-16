@@ -317,6 +317,7 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 	var accepted db.CoachProfile
 	var oldPhoto *string
 	var usedInvite db.CoachInviteCode
+	var inviteBases map[string]baseprice.Price
 	used := false
 	err := s.tx(r.Context(), func(q *db.Queries) error {
 		current, err := q.LockCoachProfile(r.Context(), p.ID)
@@ -385,6 +386,7 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		inviteBases = bases
 		if err := recordCoachApplicationPrices(r.Context(), q, p.ID, map[string]*int64{
 			coachPlanStandard: int32ToInt64(invite.DesiredStandardPriceYen), coachPlanPremium: int32ToInt64(invite.DesiredPremiumPriceYen),
 		}, bases); err != nil {
@@ -432,7 +434,11 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 	if used {
 		s.notifyCoachApproved(r.Context(), p.ID)
 		s.generateCoachProfileTranslationFor(r.Context(), p.ID)
-		s.notifyCoachApplication(r.Context(), p.ID.String(), accepted.Name, accepted.Tier, accepted.Events, accepted.AppliedAt)
+		s.notifyCoachApplication(r.Context(), p.ID.String(), accepted.Name, accepted.Tier, accepted.Events,
+			desiredPriceLines(map[string]*int64{
+				coachPlanStandard: int32ToInt64(usedInvite.DesiredStandardPriceYen),
+				coachPlanPremium:  int32ToInt64(usedInvite.DesiredPremiumPriceYen),
+			}, inviteBases), accepted.AppliedAt)
 		s.notifyAdminsCoachInviteUsed(r.Context(), usedInvite, p.ID)
 	}
 	if oldPhoto != nil {

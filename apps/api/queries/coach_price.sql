@@ -13,10 +13,12 @@ ORDER BY plan, created_at;
 
 -- name: UpsertPendingCoachPrice :one
 -- 承認待ちがあれば金額を書き換え（上書き申請）、なければ新しく作る。
+-- 上書きでは運営者通知の送信済みの印も戻し、最後の申請から10分後に改めて通知する。
 INSERT INTO coach_price_applications (id, coach_id, plan, price_yen, source)
 VALUES (sqlc.arg(id), sqlc.arg(coach_id), sqlc.arg(plan), sqlc.arg(price_yen), sqlc.arg(source))
 ON CONFLICT (coach_id, plan) WHERE status = 'pending'
-DO UPDATE SET price_yen = EXCLUDED.price_yen, source = EXCLUDED.source, updated_at = now()
+DO UPDATE SET price_yen = EXCLUDED.price_yen, source = EXCLUDED.source, updated_at = now(),
+              operator_notice_sent_at = NULL
 RETURNING *;
 
 -- name: WithdrawPendingCoachPrice :one

@@ -292,6 +292,9 @@ type coachingTickResult struct {
 	AgeIdentifierHashesPurged int `json:"age_identifier_hashes_purged"`
 	// 特集掲載の JST 日次スナップショット (A15)。
 	CoachListingSnapshots int `json:"coach_listing_snapshots"`
+	// 運営者通知メール: 申請から10分たった価格申請と、申し込みから1時間たった依頼。
+	OperatorPriceNoticesSent  int `json:"operator_price_notices_sent"`
+	OperatorReviewNoticesSent int `json:"operator_review_notices_sent"`
 }
 
 // runCoachingTick は、返却期限の処理・リマインド・決済の再試行を行う。
@@ -391,6 +394,16 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error
 	}
 	if out.CoachListingSnapshots, err = s.ensureCoachListingSnapshots(ctx, time.Now()); err != nil {
 		return out, err
+	}
+	// 運営者通知メール。価格申請は申請から10分後を毎tick判定し、
+	// 申し込みは1時間後を30分ごと（分が00/30のtickだけ）判定する。
+	if out.OperatorPriceNoticesSent, err = s.sendDueCoachPriceOperatorNotices(ctx); err != nil {
+		return out, err
+	}
+	if s.now().Minute()%30 == 0 {
+		if out.OperatorReviewNoticesSent, err = s.sendDueReviewOperatorNotices(ctx); err != nil {
+			return out, err
+		}
 	}
 	return out, nil
 }

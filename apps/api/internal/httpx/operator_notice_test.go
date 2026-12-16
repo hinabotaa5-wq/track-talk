@@ -2,13 +2,17 @@ package httpx_test
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/jackc/pgx/v5"
 )
 
 // 運営者通知の宛先。公開ページ掲載のサポート用アドレスで、実装側の定数と同じ。
@@ -184,4 +188,280 @@ func TestOperatorNoticeFailureKeepsSaveWithoutLeak(t *testing.T) {
 	defer testMailDown.Store(false)
 	run(t, h)
 	testMailDown.Store(false)
+}
+
+// tickOperatorNotice は tick を1回回し、成功を確かめる。
+func tickOperatorNotice(t *testing.T, h http.Handler) {
+	t.Helper()
+	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
+		t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// 価格申請は申請から10分後に運営者へ1通送る。上書きでタイマーはリセットされ、
+// 承認・取下げ済みは送らない。非JPYは基準額と円換算を併記する。
+func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
+	h, _ := setupStripeConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
+	admin := adminToken(t, h)
+	coach, tc := onDutyCoach(t, h, admin)
+	before := operatorMailCount()
+
+	apply := func(plan string, body map[string]any) {
+		t.Helper()
+		if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/prices/"+plan, tc, body); rec.Code != http.StatusOK {
+			t.Fatalf("apply %s %d %s", plan, rec.Code, rec.Body.String())
+		}
+	}
+	backdate := func(plan string) {
+		t.Helper()
+		execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes'
+			WHERE coach_id = $1 AND plan = $2 AND status = 'pending'`, coach, plan)
+	}
+
+	// 申請直後は送られない。10分経過後のtickで1通、再tickで増えない。
+	apply("standard", map[string]any{"price_yen": 1500})
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 0 {
+		t.Fatalf("mails right after apply = %d, want 0", got)
+	}
+	backdate("standard")
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after 10 minutes = %d, want 1", got)
+	}
+	m := lastOperatorMail(t)
+	if m.Subject != "コーチから価格申請がありました" {
+		t.Fatalf("subject %q", m.Subject)
+	}
+	for _, want := range []string{"テストコーチ", "スタンダード", "¥1,500", "/admin/coaching/prices", "JST"} {
+		if !strings.Contains(m.Text, want) {
+			t.Fatalf("mail missing %q: %q", want, m.Text)
+		}
+	}
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after second tick = %d, want 1", got)
+	}
+
+	// 上書き申請で印がリセットされ、再度10分たつと新しい金額でもう1通送る。
+	apply("standard", map[string]any{"price_yen": 2000})
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails right after overwrite = %d, want 1", got)
+	}
+	backdate("standard")
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails after overwrite + 10 minutes = %d, want 2", got)
+	}
+	if m := lastOperatorMail(t); !strings.Contains(m.Text, "¥2,000") {
+		t.Fatalf("overwrite mail missing new amount: %q", m.Text)
+	}
+
+	// 承認済み（pendingでない）申請は送らない。
+	approveCoachPrice(t, h, admin, pendingPriceID(t, h, admin, coach, "standard"))
+	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes',
+		operator_notice_sent_at = NULL WHERE coach_id = $1 AND plan = 'standard'`, coach)
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails after approved application due = %d, want 2", got)
+	}
+
+	// 取下げ済みも送らない。
+	apply("standard", map[string]any{"price_yen": 2500})
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/me/prices/standard/withdraw", tc, nil); rec.Code != http.StatusOK {
+		t.Fatalf("withdraw %d %s", rec.Code, rec.Body.String())
+	}
+	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes'
+		WHERE coach_id = $1 AND plan = 'standard' AND status = 'withdrawn'`, coach)
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails after withdrawn application due = %d, want 2", got)
+	}
+
+	// 非JPY（USD）は基準額と円換算（申請時）を併記する。
+	execSQL(t, `UPDATE monthly_price_rate_state SET usd_jpy_micros=160000000,gbp_jpy_micros=210000000`)
+	apply("premium", map[string]any{"base_currency": "USD", "base_amount": "50"})
+	backdate("premium")
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 3 {
+		t.Fatalf("mails after USD application due = %d, want 3", got)
+	}
+	m = lastOperatorMail(t)
+	for _, want := range []string{"プレミアム", "$50.00", "円換算（申請時）¥8,000"} {
+		if !strings.Contains(m.Text, want) {
+			t.Fatalf("USD mail missing %q: %q", want, m.Text)
+		}
+	}
+}
+
+// 申し込みは1時間後、30分ごとの判定（分が00/30のtick）で運営者へ1通送る。
+// 状態によらず送り、相談文は入れない。
+func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 15, 0, 0, time.UTC)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.CoachingTickSecret = "tick-secret"
+		cfg.Clock = func() time.Time { return now }
+	})
+	before := operatorMailCount()
+	created := time.Now().Add(-61 * time.Minute)
+	due := time.Now().Add(47 * time.Hour)
+	// premium: 指名あり・クーポン割引あり・返却済み。standard: 指名なし・未払い。
+	actionSeed(t, `INSERT INTO review_requests
+		(id, requester_id, tier, event, focus, question, due_at, status, created_at,
+		 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
+		VALUES (gen_random_uuid(), $1, 'coach', '100m', '{}', '相談文-入れてはいけない', $2, 'returned', $3,
+		 'premium', 5000, 1000, '指名コーチ')`, uuid.New(), due, created)
+	actionSeed(t, `INSERT INTO review_requests
+		(id, requester_id, tier, event, focus, question, due_at, status, created_at,
+		 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
+		VALUES (gen_random_uuid(), $1, 'coach', '100m', '{}', '相談文-入れてはいけない', $2, 'awaiting_payment', $3,
+		 'standard', 1500, 0, '')`, uuid.New(), due, created)
+
+	// 判定分（00/30）でないtickでは、1時間たっていても送らない。
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 0 {
+		t.Fatalf("mails at minute 15 = %d, want 0", got)
+	}
+	// 判定分のtickで2件とも1通ずつ送る。再tickで増えない。
+	now = time.Date(2026, 12, 17, 12, 30, 0, 0, time.UTC)
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails at minute 30 = %d, want 2", got)
+	}
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails after second tick = %d, want 2", got)
+	}
+
+	testOutboxMu.Lock()
+	var recent []sentMail
+	for i := len(testOutbox) - 1; i >= 0 && len(recent) < 2; i-- {
+		if m := testOutbox[i]; len(m.To) == 1 && m.To[0] == operatorNoticeTo {
+			recent = append([]sentMail{m}, recent...)
+		}
+	}
+	testOutboxMu.Unlock()
+	joined := ""
+	for _, m := range recent {
+		if m.Subject != "申し込みがありました" {
+			t.Fatalf("subject %q", m.Subject)
+		}
+		joined += m.Text + "\n"
+	}
+	for _, want := range []string{
+		"プレミアム", "指名コーチ", "¥4,000", "価格 ¥5,000", "クーポン割引 -¥1,000", "状態：returned",
+		"スタンダード", "指名なし", "¥1,500", "状態：awaiting_payment", "JST", "/admin",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("mails missing %q: %q", want, joined)
+		}
+	}
+	if strings.Contains(joined, "相談文-入れてはいけない") {
+		t.Fatalf("mail contains question text: %q", joined)
+	}
+}
+
+// 招待受諾時の希望価格はコーチ応募メールに載り、価格申請メールは別に送られない。
+func TestCoachInviteDesiredPricesInApplicationNotice(t *testing.T) {
+	var deleted []string
+	fakeInviteCloud(t, &deleted)
+	h := setupConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
+	tadmin := adminToken(t, h)
+	body := inviteBody(signInvitePhoto(t, h, tadmin))
+	body["desired_standard_price_yen"] = 3000
+	body["desired_premium_price_yen"] = 5000
+	code := createInvite(t, h, tadmin, body)
+
+	before := operatorMailCount()
+	user := uuid.New()
+	if rec := useInvite(t, h, token(t, user), code); rec.Code != http.StatusOK {
+		t.Fatalf("use invite %d %s", rec.Code, rec.Body.String())
+	}
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after invite use = %d, want 1", got)
+	}
+	m := lastOperatorMail(t)
+	if m.Subject != "コーチ応募がありました" {
+		t.Fatalf("subject %q", m.Subject)
+	}
+	for _, want := range []string{"希望価格（スタンダード）：¥3,000", "希望価格（プレミアム）：¥5,000"} {
+		if !strings.Contains(m.Text, want) {
+			t.Fatalf("mail missing %q: %q", want, m.Text)
+		}
+	}
+	// 希望価格の申請（source='coach_apply'）は10分たっても別メールを送らない。
+	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes'
+		WHERE coach_id = $1`, user)
+	tickOperatorNotice(t, h)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after coach_apply due = %d, want 1", got)
+	}
+}
+
+// migration 000274 の backfill: 適用時点で既に期限を過ぎた既存行は通知済みとして埋まり、
+// 期限前の既存行は NULL のまま残る。down / up をトランザクションの中で試して戻す。
+func TestOperatorNoticeMigrationBackfill(t *testing.T) {
+	h, _ := setupStripeConfig(t, nil)
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, testDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("exec %q: %v", sql, err)
+		}
+	}
+	file := func(direction string) string {
+		t.Helper()
+		src, err := os.ReadFile("../../migrations/000274_operator_notice_sent_at." + direction + ".sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(src)
+	}
+	oldPrice, newPrice := uuid.New(), uuid.New()
+	exec(`INSERT INTO coach_price_applications (id, coach_id, plan, price_yen, source, status, updated_at)
+		VALUES ($1, $2, 'standard', 1000, 'price', 'pending', now() - interval '11 minutes'),
+		       ($3, $2, 'premium', 5000, 'price', 'pending', now() - interval '5 minutes')`,
+		oldPrice, coach, newPrice)
+	oldReview, newReview := uuid.New(), uuid.New()
+	exec(`INSERT INTO review_requests (id, requester_id, tier, event, focus, question, due_at, status, created_at)
+		VALUES ($1, $3, 'coach', '100m', '{}', 'q', now() + interval '47 hours', 'queued', now() - interval '61 minutes'),
+		       ($2, $3, 'coach', '100m', '{}', 'q', now() + interval '47 hours', 'queued', now() - interval '30 minutes')`,
+		oldReview, newReview, coach)
+
+	exec(file("down"))
+	exec(file("up"))
+
+	sentAt := func(table string, id uuid.UUID) *time.Time {
+		t.Helper()
+		var at *time.Time
+		if err := tx.QueryRow(ctx, "SELECT operator_notice_sent_at FROM "+table+" WHERE id = $1", id).Scan(&at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	if sentAt("coach_price_applications", oldPrice) == nil {
+		t.Fatal("old price application not backfilled")
+	}
+	if sentAt("coach_price_applications", newPrice) != nil {
+		t.Fatal("new price application backfilled, want NULL")
+	}
+	if sentAt("review_requests", oldReview) == nil {
+		t.Fatal("old review request not backfilled")
+	}
+	if sentAt("review_requests", newReview) != nil {
+		t.Fatal("new review request backfilled, want NULL")
+	}
 }

@@ -365,22 +365,23 @@ func (s *Server) submitCoachApplication(w http.ResponseWriter, r *http.Request) 
 		Error(w, http.StatusConflict, "coach_applications_closed", "コーチ登録は招待コードからのみ受け付けています")
 		return
 	}
-	c, ok := saveCoachApplication(w, r, s.pool, p.ID)
+	c, wantedPrices, ok := saveCoachApplication(w, r, s.pool, p.ID)
 	if !ok {
 		return
 	}
-	s.notifyCoachApplication(r.Context(), p.ID.String(), c.Name, c.Tier, c.Events, c.AppliedAt)
+	s.notifyCoachApplication(r.Context(), p.ID.String(), c.Name, c.Tier, c.Events,
+		desiredPriceLines(wantedPrices, nil), c.AppliedAt)
 	JSON(w, http.StatusOK, map[string]any{"application": s.coachProfileJSON(c)})
 }
 
 // saveCoachApplication は、自力応募の従来の検証と保存。本体 #1202 で入口を閉じたので本番からは到達しないが、
 // 再開に備えて削除しない。テストはこれでコーチの応募（pending）を作る（export_test.go）。
 // 失敗したら応答を書いて false を返す。
-func saveCoachApplication(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, profileID uuid.UUID) (db.CoachProfile, bool) {
+func saveCoachApplication(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, profileID uuid.UUID) (db.CoachProfile, map[string]*int64, bool) {
 	var req coachApplicationReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
-		return db.CoachProfile{}, false
+		return db.CoachProfile{}, nil, false
 	}
 	name := ""
 	if req.Name != nil {
@@ -430,7 +431,7 @@ func saveCoachApplication(w http.ResponseWriter, r *http.Request, pool *pgxpool.
 	}
 	if len(fields) > 0 {
 		FieldError(w, fields)
-		return db.CoachProfile{}, false
+		return db.CoachProfile{}, nil, false
 	}
 	var c db.CoachProfile
 	err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
@@ -456,13 +457,13 @@ func saveCoachApplication(w http.ResponseWriter, r *http.Request, pool *pgxpool.
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusConflict, "conflict", "登録が完了しているため、登録内容は変えられません")
-		return db.CoachProfile{}, false
+		return db.CoachProfile{}, nil, false
 	}
 	if err != nil {
 		MapDBError(w, err)
-		return db.CoachProfile{}, false
+		return db.CoachProfile{}, nil, false
 	}
-	return c, true
+	return c, wantedPrices, true
 }
 
 type coachProfileUpdateReq struct {
