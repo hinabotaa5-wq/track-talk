@@ -218,10 +218,10 @@ function ConsultationCard({ consultation: c, kind, sendEnabled, salesEnded, role
   const askerSide = role === "coach" ? "left" : "right";
   const coachSide = role === "coach" ? "right" : "left";
   // 選手の質問・確認は選手本人の文、コーチの回答・補足はコーチ本人の文。保護者にとってはどちらも相手の文。
-  const question = athleteText(c.question, c.question_en, { mine: role === "requester", state: c.question_en_translation_state });
-  const answer = coachText(c.answer, c.answer_ja, { mine: role === "coach", state: c.answer_ja_translation_state });
-  const clarifyText = athleteText(c.clarify_body ?? "", c.clarify_body_en, { mine: role === "requester", state: c.clarify_body_en_translation_state });
-  const clarificationText = coachText(c.clarification ?? "", c.clarification_ja, { mine: role === "coach", state: c.clarification_ja_translation_state });
+  const question = athleteText(c.question, c.question_en, c.question_ja, { mine: role === "requester", state: c.question_en_translation_state, altState: c.question_ja_translation_state });
+  const answer = coachText(c.answer, c.answer_ja, c.answer_en, { mine: role === "coach", state: c.answer_ja_translation_state, altState: c.answer_en_translation_state });
+  const clarifyText = athleteText(c.clarify_body ?? "", c.clarify_body_en, c.clarify_body_ja, { mine: role === "requester", state: c.clarify_body_en_translation_state, altState: c.clarify_body_ja_translation_state });
+  const clarificationText = coachText(c.clarification ?? "", c.clarification_ja, c.clarification_en, { mine: role === "coach", state: c.clarification_ja_translation_state, altState: c.clarification_en_translation_state });
   return <article className="space-y-3 border-t border-white/20 pt-3">
     <p className="text-sm font-semibold">{statusText} · {consultationPrice(kind, role, c.price_yen)}</p>
     {c.hidden || c.purged ? <p className="text-sm text-slate-300">{c.hidden ? L("運営が確認のため非表示にしています") : L("保存期間が終了しました")}</p> : <>
