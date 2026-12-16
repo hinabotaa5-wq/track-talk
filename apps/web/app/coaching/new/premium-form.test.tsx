@@ -213,6 +213,11 @@ it("本体 #1200: 期限切れ時の返金案内は割引クーポンの返還�
   await render();
   const texts = Array.from(container.querySelectorAll("p")).map((p) => p.textContent);
   expect(texts).toContain("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。");
+  expect(texts).toContain("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。");
+  expect(container.textContent).not.toContain("（再提出時は再提出から48時間以内）");
+  const hours = Array.from(container.querySelectorAll("p")).find((p) => p.textContent === "依頼がコーチに届いた時刻から48時間以内に、回答が届きます。");
+  const refund = Array.from(container.querySelectorAll("p")).find((p) => p.textContent?.startsWith("期限までに回答が届かなかった場合は"));
+  expect(hours?.className).toBe(refund?.className);
   expect(texts.some((text) => text?.includes("チケット") && text.includes("返還"))).toBe(false);
 });
 

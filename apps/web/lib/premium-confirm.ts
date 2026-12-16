@@ -41,7 +41,7 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
       value: subject.trim(),
     }))),
     // 米国購入では usConfirmRows 側の回答期限を使うため、ここでは出さない。
-    ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）") }]),
+    ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます") }]),
   ];
   // お支払いの行は、スタンダードの確認と同じものを使う。JP は回答期限より後ろ、
   // 米国は価格行から（usConfirmRows 一式）を取り込む。

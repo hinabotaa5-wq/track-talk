@@ -94,7 +94,7 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
         : L("なし"),
     },
     // 米国購入では usConfirmRows 側の回答期限（起算の説明付き）を使うため、ここでは出さない。
-    ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます（再提出時は再提出から48時間以内）") }]),
+    ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます") }]),
   ];
   if (method === "tickets") {
     const expiry = nextExpiry ? formatDateTime(nextExpiry.expires_at) : L("期限なし（以前に購入した分）");
@@ -115,7 +115,7 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
   }
   if (usAmounts) {
     // US配線 A11：確認行は us-copy.ts の usConfirmRows（P/C/T/A・返金条件・
-    // 回答期限・年齢要件・医療免責・自動更新）をそのまま使う。数値は A07 の
+    // 回答期限・年齢要件・医療免責）をそのまま使う。数値は A07 の
     // 見積り（P/C/T/A）で、税・総額が未確定の間は確定したように見せない。
     const pending = L("住所入力後に計算");
     const usRows = usConfirmRows({
