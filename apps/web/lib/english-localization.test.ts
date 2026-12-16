@@ -60,9 +60,9 @@ describe("R-07 大会名の英語表示", () => {
 
   it("英語表示では日本語の大会名・会場を出さない", () => {
     setActiveLocale("en");
-    expect(domesticMajorName({ slug: "tokyo-marathon", name: "東京マラソン2027" })).toBe("Tokyo Marathon");
-    expect(domesticMajorName({ slug: "unknown", name: "未知の大会" })).toBe("Major domestic meet in Japan");
-    expect(domesticMajorVenue({ venue: "国立競技場" })).toBe("");
+    expect(domesticMajorName({ country: "jp", slug: "tokyo-marathon", name: "東京マラソン2027" })).toBe("Tokyo Marathon");
+    expect(domesticMajorName({ country: "jp", slug: "unknown", name: "未知の大会" })).toBe("Major domestic meet in Japan");
+    expect(domesticMajorVenue({ country: "jp", venue: "国立競技場" })).toBe("");
     expect(competitionName({ name: "世界陸上", name_en: "" })).toBe("International competition");
     expect(competitionName({ name: "世界陸上", name_en: "World Athletics Championships" })).toBe(
       "World Athletics Championships",

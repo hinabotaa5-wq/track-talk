@@ -131,11 +131,11 @@ func (s *Server) todayMeetThreads(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{"meets": meets})
 }
 
-// meetTargets は対象大会(国内主要大会はすべて、国際大会は featured だけ)のうち、開催期間が keep を満たすものを集める。
+// meetTargets は対象大会(国内主要大会は日本のみ、国際大会は featured だけ)のうち、開催期間が keep を満たすものを集める。
 func (s *Server) meetTargets(ctx context.Context, start, end time.Time, keep func(starts, ends time.Time) bool) ([]meetTarget, error) {
 	var targets []meetTarget
 
-	majors, err := s.q.ListDomesticMajors(ctx, db.ListDomesticMajorsParams{SeasonStart: start, SeasonEnd: end})
+	majors, err := s.q.ListDomesticMajors(ctx, db.ListDomesticMajorsParams{Country: "jp", SeasonStart: start, SeasonEnd: end})
 	if err != nil {
 		return nil, err
 	}

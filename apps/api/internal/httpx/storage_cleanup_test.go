@@ -87,6 +87,9 @@ func TestStorageCleanupPreservesUserDataAndRecoversFailedDeletion(t *testing.T) 
 	insertAgedNotifications(t, author, 100)
 	insertAgedNotifications(t, author, 200)
 	execSQLArgs(t, `INSERT INTO competitions(id,name,starts_on,prefecture,season_year,organizer_url,source_url,link_label) VALUES(gen_random_uuid(),'古い大会','2025-10-01','47',2025,'https://example.com','https://example.com','要項'),(gen_random_uuid(),'今期大会','2026-10-01','47',2026,'https://example.com','https://example.com','要項')`)
+	execSQLArgs(t, `INSERT INTO domestic_majors(country,slug,year,name,category,starts_on,ends_on,schedule_label)
+ VALUES('us','us-cleanup-test',2026,'Indoor','open','2026-02-01','2026-02-01','')`)
+	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM domestic_majors WHERE slug='us-cleanup-test'`) })
 	execSQLArgs(t, `INSERT INTO domestic_majors(slug,year,name,category,starts_on,ends_on,schedule_label) VALUES('cleanup-past',2025,'古い主要大会','open','2026-03-30','2026-03-31',''),('cleanup-cross',2025,'年度をまたぐ大会','open','2026-03-30','2026-04-02','')`)
 	t.Cleanup(func() {
 		execSQLArgs(t, `DELETE FROM domestic_majors WHERE slug LIKE 'cleanup-%'`)
@@ -128,6 +131,10 @@ func TestStorageCleanupPreservesUserDataAndRecoversFailedDeletion(t *testing.T) 
 	queryRowArgs(t, `SELECT count(*) FROM competitions WHERE prefecture='47' AND season_year=2025`, nil, &count)
 	if count != 0 {
 		t.Fatal("past season remained")
+	}
+	queryRowArgs(t, `SELECT count(*) FROM domestic_majors WHERE slug='us-cleanup-test'`, nil, &count)
+	if count != 1 {
+		t.Fatal("US indoor meet removed before year end")
 	}
 	queryRowArgs(t, `SELECT count(*) FROM domestic_majors WHERE slug='cleanup-cross'`, nil, &count)
 	if count != 1 {

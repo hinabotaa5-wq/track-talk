@@ -12,7 +12,7 @@ import { NowRunning } from "@/components/meet-now-running";
 import { CompetitionLoadingFrame } from "@/components/loading-frame";
 import { loadCompetitions, readCompetitions } from "@/lib/competition-list";
 import { competitionDates, competitionDestination, competitionLocation, competitionName, domesticCompetitionDates, domesticMajorName, domesticMajorVenue } from "@/lib/competition-display";
-import { loadDomesticMajors, peekDomesticMajors, undecidedDomesticMeets, type DomesticMeet } from "@/lib/domestic-majors";
+import { loadDomesticMajors, majorCountry, peekDomesticMajors, undecidedDomesticMeets, type DomesticMeet } from "@/lib/domestic-majors";
 import { fetchTodayMeetThreads, meetThreadForCompetition, meetThreadForMajor } from "@/lib/meet-threads";
 import { fetchMeetResources, type MeetResources } from "@/lib/meet-resources";
 import { INTERNATIONAL } from "@/lib/prefectures";
@@ -109,13 +109,14 @@ export function CompetitionsHome({ initialMajors }: { initialMajors: Promise<Dom
 }
 
 function DomesticSchedule({ initial, meets, resources }: { initial: Promise<DomesticMajor[] | null>; meets: MeetThread[]; resources: MeetResources[] }) {
-  const serverMajors = use(initial);
-  const [majors, setMajors] = useState<DomesticMajor[] | null>(() => peekDomesticMajors() ?? serverMajors);
+  const country = majorCountry();
+  const serverMajors = country === "jp" ? use(initial) : null;
+  const [majors, setMajors] = useState<DomesticMajor[] | null>(() => peekDomesticMajors(country) ?? serverMajors);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
-    loadDomesticMajors()
+    loadDomesticMajors(country)
       .then((next) => {
         if (!active) return;
         setMajors(next);
@@ -127,7 +128,7 @@ function DomesticSchedule({ initial, meets, resources }: { initial: Promise<Dome
     return () => {
       active = false;
     };
-  }, []);
+  }, [country]);
 
   if (error) return <ErrorState message={error} />;
   if (!majors) return <CompetitionLoadingFrame />;
@@ -135,8 +136,8 @@ function DomesticSchedule({ initial, meets, resources }: { initial: Promise<Dome
     <Schedule
       items={majors}
       itemKey={(major) => `${major.slug}:${major.year}`}
-      renderCard={(major, today) => <DomesticCard major={major} today={today} thread={meetThreadForMajor(meets, major)} timetableURL={resources.find((r) => r.major_slug === major.slug && r.major_year === major.year)?.timetable_url} />}
-      undecided={undecidedDomesticMeets(majors)}
+      renderCard={(major, today) => country === "us" ? <DomesticCard major={major} today={today} /> : <DomesticCard major={major} today={today} thread={meetThreadForMajor(meets, major)} timetableURL={resources.find((r) => r.major_slug === major.slug && r.major_year === major.year)?.timetable_url} />}
+      undecided={undecidedDomesticMeets(majors, country)}
       emptyBody={L("今シーズンの国内主要大会はまだ発表されていません。")}
     />
   );

@@ -29,8 +29,22 @@ func (s *Server) listMajorHosts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listDomesticMajors(w http.ResponseWriter, r *http.Request) {
-	start, end := seasonRange(currentSeasonYear(time.Now()))
+	country := "jp"
+	if values, ok := r.URL.Query()["country"]; ok {
+		if len(values) != 1 || (values[0] != "jp" && values[0] != "us") {
+			JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{Code: "validation_error", Message: "入力内容を確認してください", Fields: map[string]string{"country": "国を選んでください"}}})
+			return
+		}
+		country = values[0]
+	}
+	now := s.now()
+	start, end := seasonRange(currentSeasonYear(now))
+	if country == "us" {
+		start = time.Date(now.In(jst.Zone).Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+		end = start.AddDate(2, 0, 0)
+	}
 	rows, err := s.q.ListDomesticMajors(r.Context(), db.ListDomesticMajorsParams{
+		Country:     country,
 		SeasonStart: start,
 		SeasonEnd:   end,
 	})
