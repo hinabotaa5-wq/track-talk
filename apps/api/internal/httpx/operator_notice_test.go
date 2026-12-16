@@ -3,6 +3,7 @@ package httpx_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"os"
@@ -463,5 +464,161 @@ func TestOperatorNoticeMigrationBackfill(t *testing.T) {
 	}
 	if sentAt("review_requests", newReview) != nil {
 		t.Fatal("new review request backfilled, want NULL")
+	}
+}
+
+// チャージバックは運営者へメールでも知らせる。再送では二重に送らず、
+// カード情報・個人情報（payment_intent 等）は本文に入れない。期限が読めなければ不明と書く。
+func TestDisputeNotifiesOperatorByMail(t *testing.T) {
+	h, _ := setupStripe(t)
+	before := operatorMailCount()
+	due := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).Unix()
+	dispute := func(id string, withDue bool) {
+		t.Helper()
+		obj := map[string]any{
+			"id": id, "amount": 5000, "currency": "jpy", "reason": "fraudulent",
+			"payment_intent": "pi_notice_secret", "created": time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC).Unix(),
+		}
+		if withDue {
+			obj["evidence_details"] = map[string]any{"due_by": due, "has_evidence": false}
+		}
+		if rec := stripeWebhook(t, h, testWebhookSecret, "charge.dispute.created", obj); rec.Code != http.StatusOK {
+			t.Fatalf("dispute %s %d %s", id, rec.Code, rec.Body.String())
+		}
+	}
+	// 異議の記録はテスト間で残るため、ID は実行ごとに変える。
+	suffix := uuid.NewString()[:8]
+	dispute("dp_notice_1_"+suffix, true)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after dispute = %d, want 1", got)
+	}
+	mail := lastOperatorMail(t)
+	if mail.Subject != "支払いに異議が申し立てられました" {
+		t.Fatalf("subject %q", mail.Subject)
+	}
+	body := mail.Text
+	for _, want := range []string{"¥5,000", "fraudulent", "2026-12-20 09:00:00 JST", "2026-12-17 09:00:00 JST", "/admin"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body missing %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, "pi_notice_secret") || strings.Contains(body, "dp_notice_1_"+suffix) {
+		t.Fatalf("body leaks identifiers: %s", body)
+	}
+	// webhook 再送では増えない。
+	dispute("dp_notice_1_"+suffix, true)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after dispute retry = %d, want 1", got)
+	}
+	// 期限が読めない異議は不明と明記して送る。
+	dispute("dp_notice_2_"+suffix, false)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails after second dispute = %d, want 2", got)
+	}
+	if body := lastOperatorMail(t).Text; !strings.Contains(body, "証拠の提出期限：不明") {
+		t.Fatalf("body without due: %s", body)
+	}
+}
+
+// 通報は運営者へメールで知らせる。通報本文・対象の中身は入れない。
+func TestReportNotifiesOperatorByMail(t *testing.T) {
+	h := setup(t)
+	author := tokenWithProfile(t, uuid.New(), "通報者", true)
+	other := tokenWithProfile(t, uuid.New(), "投稿者", true)
+	rec := doJSON(t, h, http.MethodPost, "/v1/posts", other, map[string]any{
+		"title": "対象の投稿タイトル", "body": "対象の投稿本文です",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("post %d %s", rec.Code, rec.Body.String())
+	}
+	var post struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &post); err != nil {
+		t.Fatal(err)
+	}
+	before := operatorMailCount()
+	rec = doJSON(t, h, http.MethodPost, "/v1/reports", author, map[string]any{
+		"target_type": "post", "target_id": post.ID, "reason": "spam", "detail": "通報の詳細本文シークレット",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("report %d %s", rec.Code, rec.Body.String())
+	}
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after report = %d, want 1", got)
+	}
+	mail := lastOperatorMail(t)
+	if mail.Subject != "通報がありました" {
+		t.Fatalf("subject %q", mail.Subject)
+	}
+	for _, want := range []string{"対象：投稿", "理由：spam", "/admin"} {
+		if !strings.Contains(mail.Text, want) {
+			t.Fatalf("body missing %q: %s", want, mail.Text)
+		}
+	}
+	for _, leak := range []string{"通報の詳細本文シークレット", "対象の投稿タイトル", "対象の投稿本文です", "通報者", "投稿者"} {
+		if strings.Contains(mail.Text, leak) {
+			t.Fatalf("body leaks %q: %s", leak, mail.Text)
+		}
+	}
+}
+
+// 受け取り口座登録の完了は運営者へメールで知らせる。account.updated と
+// 画面側の確認（refresh）のどちらで遷移を拾っても1通だけ。再び受け取れなく
+// なってから完了し直したら、改めて1通送る。
+func TestCoachPayoutReadyNotifiesOperatorByMail(t *testing.T) {
+	h, f := setupStripe(t)
+	tadmin := adminToken(t, h)
+	id := uuid.New()
+	tc := token(t, id)
+	if rec := applyCoach(t, h, tc, coachApplicationBody()); rec.Code != http.StatusOK {
+		t.Fatalf("apply %d", rec.Code)
+	}
+	withCoachPhoto(t, id)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coach-applications/"+id.String()+"/approve", tadmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("approve %d", rec.Code)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/stripe/onboarding", tc, nil); rec.Code != http.StatusOK {
+		t.Fatalf("onboarding %d", rec.Code)
+	}
+	account := "acct_" + id.String()
+	update := func(payouts bool) {
+		t.Helper()
+		if rec := stripeWebhook(t, h, testConnectWebhookSecret, "account.updated", map[string]any{"id": account, "payouts_enabled": payouts}); rec.Code != http.StatusOK {
+			t.Fatalf("account.updated %v %d %s", payouts, rec.Code, rec.Body.String())
+		}
+	}
+
+	before := operatorMailCount()
+	f.setEnabled(account, true)
+	update(true)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after payout ready = %d, want 1", got)
+	}
+	mail := lastOperatorMail(t)
+	if mail.Subject != "コーチの受け取り口座登録が完了しました" {
+		t.Fatalf("subject %q", mail.Subject)
+	}
+	if !strings.Contains(mail.Text, "テストコーチ") || strings.Contains(mail.Text, account) {
+		t.Fatalf("body %s", mail.Text)
+	}
+	// 再送・画面側の確認では増えない。
+	update(true)
+	_ = coachEarnings(t, h, tc)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after retry/refresh = %d, want 1", got)
+	}
+	// 受け取れなくなってから、画面側の確認で完了を拾ったら改めて1通。
+	f.setEnabled(account, false)
+	update(false)
+	f.setEnabled(account, true)
+	_ = coachEarnings(t, h, tc)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails after re-enable via refresh = %d, want 2", got)
+	}
+	_ = coachEarnings(t, h, tc)
+	update(true)
+	if got := operatorMailCount() - before; got != 2 {
+		t.Fatalf("mails after re-enable retry = %d, want 2", got)
 	}
 }

@@ -31,3 +31,20 @@ WHERE operator_notice_sent_at IS NULL
   AND created_at <= now() - interval '1 hour'
 RETURNING id, plan, status, base_price_yen, coupon_discount_yen,
           requested_coach_name, coach_id, requested_coach_id, created_at;
+
+-- name: ClaimDisputeOperatorNotice :execrows
+-- チャージバックの運営者メール。webhook が再送されても1通だけ送る。
+UPDATE fraud_disputes
+SET operator_notice_sent_at = now()
+WHERE dispute_id = sqlc.arg(dispute_id)::text
+  AND operator_notice_sent_at IS NULL;
+
+-- name: ClaimCoachPayoutOperatorNotice :one
+-- 受け取り口座登録完了の運営者メール。画面側の確認と account.updated の
+-- どちらが先に遷移を拾っても、claim できた側だけが1通送る。
+UPDATE coach_profiles
+SET payout_notice_sent_at = now()
+WHERE profile_id = sqlc.arg(profile_id)
+  AND payouts_enabled
+  AND payout_notice_sent_at IS NULL
+RETURNING name;

@@ -374,6 +374,7 @@ type CoachProfile struct {
 	CapacityLimit          *int32     `json:"capacity_limit"`
 	IsTest                 bool       `json:"is_test"`
 	NameKana               string     `json:"name_kana"`
+	PayoutNoticeSentAt     *time.Time `json:"payout_notice_sent_at"`
 }
 
 type CoachProfileTranslation struct {
@@ -1384,17 +1385,18 @@ type FraudClaim struct {
 }
 
 type FraudDispute struct {
-	DisputeID           string     `json:"dispute_id"`
-	OrderID             *string    `json:"order_id"`
-	PaymentIntentID     string     `json:"payment_intent_id"`
-	AmountMinor         int64      `json:"amount_minor"`
-	Currency            string     `json:"currency"`
-	Status              string     `json:"status"`
-	Reason              string     `json:"reason"`
-	EvidenceDueBy       *time.Time `json:"evidence_due_by"`
-	EvidenceSubmittedAt *time.Time `json:"evidence_submitted_at"`
-	CreatedAt           time.Time  `json:"created_at"`
-	UpdatedAt           time.Time  `json:"updated_at"`
+	DisputeID            string     `json:"dispute_id"`
+	OrderID              *string    `json:"order_id"`
+	PaymentIntentID      string     `json:"payment_intent_id"`
+	AmountMinor          int64      `json:"amount_minor"`
+	Currency             string     `json:"currency"`
+	Status               string     `json:"status"`
+	Reason               string     `json:"reason"`
+	EvidenceDueBy        *time.Time `json:"evidence_due_by"`
+	EvidenceSubmittedAt  *time.Time `json:"evidence_submitted_at"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+	OperatorNoticeSentAt *time.Time `json:"operator_notice_sent_at"`
 }
 
 type FraudEvidenceRecord struct {

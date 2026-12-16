@@ -17,6 +17,7 @@ RETURNING *;
 -- name: SetCoachPayoutsEnabled :one
 UPDATE coach_profiles
 SET payouts_enabled = sqlc.arg(payouts_enabled),
+    payout_notice_sent_at = CASE WHEN sqlc.arg(payouts_enabled) THEN payout_notice_sent_at ELSE NULL END,
     updated_at = now()
 WHERE profile_id = sqlc.arg(profile_id)
 RETURNING *;
@@ -25,6 +26,7 @@ RETURNING *;
 -- Stripe から口座の状態が変わったと届いた。登録が済んだ時も、あとから送金を受け取れなくなった時も反映する。
 UPDATE coach_profiles
 SET payouts_enabled = sqlc.arg(payouts_enabled),
+    payout_notice_sent_at = CASE WHEN sqlc.arg(payouts_enabled) THEN payout_notice_sent_at ELSE NULL END,
     updated_at = now()
 WHERE stripe_account_id = sqlc.arg(stripe_account_id)
 RETURNING *;

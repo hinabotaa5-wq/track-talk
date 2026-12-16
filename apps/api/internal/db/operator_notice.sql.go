@@ -12,6 +12,40 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimCoachPayoutOperatorNotice = `-- name: ClaimCoachPayoutOperatorNotice :one
+UPDATE coach_profiles
+SET payout_notice_sent_at = now()
+WHERE profile_id = $1
+  AND payouts_enabled
+  AND payout_notice_sent_at IS NULL
+RETURNING name
+`
+
+// 受け取り口座登録完了の運営者メール。画面側の確認と account.updated の
+// どちらが先に遷移を拾っても、claim できた側だけが1通送る。
+func (q *Queries) ClaimCoachPayoutOperatorNotice(ctx context.Context, profileID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, claimCoachPayoutOperatorNotice, profileID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const claimDisputeOperatorNotice = `-- name: ClaimDisputeOperatorNotice :execrows
+UPDATE fraud_disputes
+SET operator_notice_sent_at = now()
+WHERE dispute_id = $1::text
+  AND operator_notice_sent_at IS NULL
+`
+
+// チャージバックの運営者メール。webhook が再送されても1通だけ送る。
+func (q *Queries) ClaimDisputeOperatorNotice(ctx context.Context, disputeID string) (int64, error) {
+	result, err := q.db.Exec(ctx, claimDisputeOperatorNotice, disputeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const claimDueCoachPriceOperatorNotices = `-- name: ClaimDueCoachPriceOperatorNotices :many
 
 WITH claimed AS (

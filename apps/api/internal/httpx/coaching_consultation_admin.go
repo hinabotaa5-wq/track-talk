@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -12,6 +13,8 @@ import (
 )
 
 func (s *Server) reportConsultation(w http.ResponseWriter, r *http.Request, reporter, id uuid.UUID, reason, detail string, guardian bool) {
+	var reportID uuid.UUID
+	var reportCreatedAt time.Time
 	err := s.tx(r.Context(), func(q *db.Queries) error {
 		initial, err := q.GetConsultation(r.Context(), id)
 		if err != nil {
@@ -31,10 +34,12 @@ func (s *Server) reportConsultation(w http.ResponseWriter, r *http.Request, repo
 			return pgx.ErrNoRows
 		}
 		if guardian {
-			_, err = q.CreateGuardianConsultationReport(r.Context(), db.CreateGuardianConsultationReportParams{ID: uuid.New(), ReporterID: reporter, TargetID: id, Reason: reason, Detail: strings.TrimSpace(detail)})
-		} else {
-			_, err = q.CreateReport(r.Context(), db.CreateReportParams{ID: uuid.New(), ReporterID: reporter, TargetType: "coaching_consultation", TargetID: id, Reason: reason, Detail: strings.TrimSpace(detail)})
+			row, err := q.CreateGuardianConsultationReport(r.Context(), db.CreateGuardianConsultationReportParams{ID: uuid.New(), ReporterID: reporter, TargetID: id, Reason: reason, Detail: strings.TrimSpace(detail)})
+			reportID, reportCreatedAt = row.ID, row.CreatedAt
+			return err
 		}
+		row, err := q.CreateReport(r.Context(), db.CreateReportParams{ID: uuid.New(), ReporterID: reporter, TargetType: "coaching_consultation", TargetID: id, Reason: reason, Detail: strings.TrimSpace(detail)})
+		reportID, reportCreatedAt = row.ID, row.CreatedAt
 		return err
 	})
 	if err != nil {
@@ -45,6 +50,7 @@ func (s *Server) reportConsultation(w http.ResponseWriter, r *http.Request, repo
 	if err == nil && c.Minor {
 		s.notifyAdminsMinorReport(r.Context())
 	}
+	s.notifyReportOperator(r.Context(), reportID, "coaching_consultation", reason, guardian, reportCreatedAt)
 	JSON(w, 201, map[string]any{"reported": true})
 }
 func (s *Server) reportGuardianConsultation(w http.ResponseWriter, r *http.Request) {

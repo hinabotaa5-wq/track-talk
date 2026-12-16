@@ -15,3 +15,18 @@ WHERE updated_at <= now() - interval '10 minutes';
 UPDATE review_requests
 SET operator_notice_sent_at = created_at
 WHERE created_at <= now() - interval '1 hour';
+
+-- チャージバックと口座登録完了の通知も、送信済みの印で二重送信を防ぐ。
+-- 既存の異議と、既に受け取り可能なコーチは通知済みとして埋める。
+ALTER TABLE fraud_disputes
+    ADD COLUMN operator_notice_sent_at timestamptz;
+
+UPDATE fraud_disputes
+SET operator_notice_sent_at = created_at;
+
+ALTER TABLE coach_profiles
+    ADD COLUMN payout_notice_sent_at timestamptz;
+
+UPDATE coach_profiles
+SET payout_notice_sent_at = now()
+WHERE payouts_enabled;

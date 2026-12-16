@@ -512,7 +512,15 @@ func (s *Server) syncCoachAccount(ctx context.Context, ev stripe.Event) error {
 	if err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	if a.PayoutsEnabled {
+		// 受け取り口座登録の完了を運営者へ知らせる。画面側の確認と重なっても
+		// claim 方式で二重に送らない。
+		s.notifyCoachPayoutReady(ctx, coachID)
+	}
+	return nil
 }
 
 // alertDispute は、チャージバック（利用者がカード会社に異議を申し立てた）を運営に知らせる。中身は載せない。
@@ -529,6 +537,12 @@ func (s *Server) alertDispute(ctx context.Context, ev stripe.Event, hold dispute
 	slog.Error("stripe dispute", "dispute", logval.String(d.ID), "amount", d.Amount, "reason", logval.String(d.Reason), "payment_intent", logval.String(d.PaymentIntent),
 		"evidence_due_by", due, "retention_hold", hold.logValue())
 	body := disputeAlertBody(d.dueBy, hold)
+	// アプリ内通知・プッシュに加え、運営者へメールでも知らせる（再送では二重に送らない）。
+	occurredAt := d.created
+	if occurredAt.IsZero() {
+		occurredAt = s.now()
+	}
+	s.notifyDisputeOperator(ctx, d.ID, d.Amount, d.Currency, d.Reason, d.dueBy, occurredAt)
 	ids, err := s.q.ListAdminProfileIDs(ctx)
 	if err != nil {
 		slog.Warn("dispute notify", "err", err)
@@ -550,8 +564,10 @@ func (s *Server) alertDispute(ctx context.Context, ev stripe.Event, hold dispute
 type disputeInfo struct {
 	ID            string
 	Amount        int
+	Currency      string
 	Reason        string
 	PaymentIntent string
+	created       time.Time // 異議の発生時刻。取れなければゼロ。
 	dueBy         time.Time // 証拠の提出期限。取れなければゼロ。
 }
 
@@ -559,14 +575,19 @@ func parseDispute(ev stripe.Event) disputeInfo {
 	var d struct {
 		ID              string `json:"id"`
 		Amount          int    `json:"amount"`
+		Currency        string `json:"currency"`
 		Reason          string `json:"reason"`
 		PaymentIntent   string `json:"payment_intent"`
+		Created         int64  `json:"created"`
 		EvidenceDetails *struct {
 			DueBy int64 `json:"due_by"`
 		} `json:"evidence_details"`
 	}
 	_ = json.Unmarshal(ev.Data.Object, &d)
-	out := disputeInfo{ID: d.ID, Amount: d.Amount, Reason: d.Reason, PaymentIntent: d.PaymentIntent}
+	out := disputeInfo{ID: d.ID, Amount: d.Amount, Currency: strings.ToUpper(d.Currency), Reason: d.Reason, PaymentIntent: d.PaymentIntent}
+	if d.Created > 0 {
+		out.created = time.Unix(d.Created, 0)
+	}
 	if d.EvidenceDetails != nil && d.EvidenceDetails.DueBy > 0 {
 		out.dueBy = time.Unix(d.EvidenceDetails.DueBy, 0)
 	}

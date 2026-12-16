@@ -278,17 +278,20 @@ func (s *Server) reportGuardianMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	var reportID uuid.UUID
+	var reportCreatedAt time.Time
 	err = s.tx(ctx, func(q *db.Queries) error {
 		if err := q.LockConsultationRoot(ctx, m.ContractID); err != nil {
 			return err
 		}
-		_, err := q.CreateGuardianReport(ctx, db.CreateGuardianReportParams{
+		row, err := q.CreateGuardianReport(ctx, db.CreateGuardianReportParams{
 			ID:         uuid.New(),
 			ReporterID: minor,
 			TargetID:   mid,
 			Reason:     req.Reason,
 			Detail:     strings.TrimSpace(req.Detail),
 		})
+		reportID, reportCreatedAt = row.ID, row.CreatedAt
 		return err
 	})
 	if err != nil {
@@ -296,6 +299,7 @@ func (s *Server) reportGuardianMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.notifyAdminsMinorReport(r.Context())
+	s.notifyReportOperator(r.Context(), reportID, "coaching_message", req.Reason, true, reportCreatedAt)
 	// 通報の行には子の ID が入るので返さない。
 	JSON(w, http.StatusCreated, map[string]any{"reported": true})
 }

@@ -24,6 +24,9 @@ const (
 	inquiryNoticeSubject            = "お問い合わせがありました"
 	coachPriceNoticeSubject         = "コーチから価格申請がありました"
 	reviewNoticeSubject             = "申し込みがありました"
+	disputeNoticeSubject            = "支払いに異議が申し立てられました"
+	reportNoticeSubject             = "通報がありました"
+	coachPayoutNoticeSubject        = "コーチの受け取り口座登録が完了しました"
 	operatorNoticeTimeLayout        = "2006-01-02 15:04:05"
 )
 
@@ -288,4 +291,134 @@ func (s *Server) sendDueReviewOperatorNotices(ctx context.Context) (int, error) 
 			"review_request_id", row.ID.String())
 	}
 	return len(rows), nil
+}
+
+// disputeNoticeMail は、チャージバックの運営者通知。カード情報・個人情報は入れない。
+// 証拠の提出期限が読めなければ、その旨を明記する。
+func disputeNoticeMail(amount int, currency, reason string, dueBy, occurredAt time.Time, adminLink string) mail.Message {
+	if currency == "" {
+		currency = "JPY"
+	}
+	due := "不明（Stripe のダッシュボードで確かめてください）"
+	if !dueBy.IsZero() {
+		due = operatorNoticeTime(dueBy)
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "不明"
+	}
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: disputeNoticeSubject,
+		Text: strings.Join([]string{
+			"支払いに異議が申し立てられました。Stripe のダッシュボードで期限までに対応してください。",
+			"金額：" + formatBaseAmount(currency, int64(amount)),
+			"理由：" + reason,
+			"証拠の提出期限：" + due,
+			"発生時刻：" + operatorNoticeTime(occurredAt),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// notifyDisputeOperator は、チャージバックを運営者へメールでも知らせる。
+// fraud_disputes の送信済みの印を claim できたときだけ送り、webhook 再送で二重に送らない。
+// 印を付けられなかった場合（記録が無い・DBエラー）は、知らせを落とさないよう送る側に倒す。
+func (s *Server) notifyDisputeOperator(ctx context.Context, disputeID string, amount int, currency, reason string, dueBy, occurredAt time.Time) {
+	if disputeID != "" {
+		rows, err := s.q.ClaimDisputeOperatorNotice(ctx, disputeID)
+		if err == nil && rows == 0 {
+			// 既に送った異議（再送）。記録が無い場合もここに来るが、その場合は
+			// recordFraudDispute が先に記録しているはずなので、再送とみなす。
+			if _, gerr := s.q.GetFraudDispute(ctx, disputeID); gerr == nil {
+				return
+			}
+		}
+		if err != nil {
+			slog.Warn("dispute operator notice claim", "err", err)
+		}
+	}
+	s.notifyOperatorNotice(ctx,
+		disputeNoticeMail(amount, currency, reason, dueBy, occurredAt, s.operatorAdminLink()),
+		"dispute-operator-notice-"+disputeID,
+		"dispute_id", disputeID)
+}
+
+// reportTargetLabel は通報の対象を運営者向けの表記にする。対象の中身は載せない。
+func reportTargetLabel(targetType string) string {
+	switch targetType {
+	case "post":
+		return "投稿"
+	case "comment":
+		return "コメント"
+	case "injury_note":
+		return "ケガ記録"
+	case "practice_rating":
+		return "練習の評価"
+	case "review_response":
+		return "コーチの回答"
+	case "coaching_message":
+		return "パーソナル指導のやりとり"
+	case "coaching_consultation":
+		return "追加相談"
+	default:
+		return targetType
+	}
+}
+
+// reportNoticeMail は、通報の運営者通知。通報本文・当事者の個人情報・会話内容は入れない。
+func reportNoticeMail(targetType, reason string, byGuardian bool, createdAt time.Time, adminLink string) mail.Message {
+	kind := "通報"
+	if byGuardian {
+		kind = "保護者からの通報"
+	}
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: reportNoticeSubject,
+		Text: strings.Join([]string{
+			"通報がありました。管理画面で確認してください。",
+			"種類：" + kind,
+			"対象：" + reportTargetLabel(targetType),
+			"理由：" + reason,
+			"受付時刻：" + operatorNoticeTime(createdAt),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// notifyReportOperator は、通報の保存成功後に運営者へ1通送る。応答を失敗させない。
+func (s *Server) notifyReportOperator(ctx context.Context, reportID uuid.UUID, targetType, reason string, byGuardian bool, createdAt time.Time) {
+	s.notifyOperatorNotice(ctx,
+		reportNoticeMail(targetType, reason, byGuardian, createdAt, s.operatorAdminLink()),
+		"report-operator-notice-"+reportID.String(),
+		"report_id", reportID.String())
+}
+
+// coachPayoutNoticeMail は、受け取り口座登録完了の運営者通知。口座情報は入れない。
+func coachPayoutNoticeMail(name string, at time.Time, adminLink string) mail.Message {
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: coachPayoutNoticeSubject,
+		Text: strings.Join([]string{
+			"コーチの受け取り口座登録が完了しました。",
+			"コーチ名：" + name,
+			"完了時刻：" + operatorNoticeTime(at),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// notifyCoachPayoutReady は、受け取り可能になったコーチを運営者へ知らせる。
+// 送信済みの印を claim できたときだけ送るため、画面側の確認と account.updated の
+// どちらが先に遷移を拾っても二重に送らない。既に受け取り可能な既存コーチは
+// migration の backfill で印が付いているので送られない。
+func (s *Server) notifyCoachPayoutReady(ctx context.Context, coachID uuid.UUID) {
+	name, err := s.q.ClaimCoachPayoutOperatorNotice(ctx, coachID)
+	if err != nil {
+		// 印が既に付いている（送信済み）か、まだ受け取り可能でない場合は送らない。
+		return
+	}
+	s.notifyOperatorNotice(ctx,
+		coachPayoutNoticeMail(name, s.now(), s.operatorAdminLink()),
+		"coach-payout-operator-notice-"+coachID.String(),
+		"coach_id", coachID.String())
 }
