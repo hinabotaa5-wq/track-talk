@@ -121,9 +121,9 @@ function MessageItem({ message, contract, access }: { message: CoachingMessage; 
   const body = systemText !== null
     ? { text: systemText, original: null, originalLang: undefined, state: "not_applicable" as const }
     : fromCoach
-    ? coachText(message.body, message.body_ja, { mine: message.mine, state: message.body_translation_state })
-    : athleteText(message.body, message.body_en, { mine: message.mine, state: message.body_translation_state });
-  const menu = message.menu ? coachMenu(message.menu, message.menu_ja, { mine: message.mine || !fromCoach, state: message.menu_translation_state }) : null;
+    ? coachText(message.body, message.body_ja, message.body_en, { mine: message.mine, state: message.body_translation_state, altState: message.body_translation_state })
+    : athleteText(message.body, message.body_en, message.body_ja, { mine: message.mine, state: message.body_translation_state, altState: message.body_translation_state });
+  const menu = message.menu ? coachMenu(message.menu, message.menu_ja, message.menu_en, { mine: message.mine || !fromCoach, state: message.menu_translation_state }) : null;
   return (
     <li id={`message-${message.id}`} className={`flex ${message.mine ? "justify-end" : "justify-start"}`}>
       <div

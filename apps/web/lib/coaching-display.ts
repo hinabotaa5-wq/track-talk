@@ -1,8 +1,8 @@
-// 海外コーチとのやり取りの訳の出し方（本体 #916、表示状態と自動翻訳ラベルは #1567）。
+// 言語の異なるコーチとのやり取りの訳の出し方（本体 #916、表示状態と自動翻訳ラベルは #1567、双方向化は #1912）。
 // API は閲覧者ごとに表示状態（ready／pending／failed／not_applicable）を返し、
 // ready のときだけ *_en／*_ja に訳が入る。ここでは表示言語と「自分の書いた文か」でも二重に判定する。
-// - 選手側（選手・保護者）が書いた文：表示言語が en で英訳があるとき、英訳を主に原文を併記。
-// - コーチが書いた文：表示言語が ja で和訳があるとき、和訳を主に原文を併記。
+// - 選手側（選手・保護者）が書いた文：表示言語が en で英訳、ja で和訳があるとき、訳を主に原文を併記。
+// - コーチが書いた文：表示言語が ja で和訳、en で英訳があるとき、訳を主に原文を併記。
 // - 自分の書いた文・対象外（not_applicable）は常に原文だけ。ラベルも出さない。
 import { currentLocale, type Locale } from "./i18n";
 import type { PlanMenu } from "./types";
@@ -20,7 +20,8 @@ export type DisplayedText = {
   state: TranslationState;
 };
 
-type Options = { mine: boolean; locale?: Locale; state?: TranslationState | null };
+// state は第一の訳（選手側の文は英訳、コーチの文は和訳）の表示状態、altState は逆向きの訳の表示状態。
+type Options = { mine: boolean; locale?: Locale; state?: TranslationState | null; altState?: TranslationState | null };
 
 // detectOriginalLang は原文の言語を判定する。かなを含む文は日本語、
 // かなを含まず英字が主体の文は英語。漢字だけ・数字だけなど判定できない文は undefined。
@@ -47,34 +48,44 @@ function pick(original: string, translated: string | null | undefined, want: boo
   return { text: original, original: null, originalLang: detectOriginalLang(original), state: resolved };
 }
 
-// 選手側（選手・保護者）が書いた文。
-export function athleteText(original: string, en: string | null | undefined, { mine, locale = currentLocale(), state }: Options): DisplayedText {
-  return pick(original, en, !mine && locale === "en", state);
+// 選手側（選手・保護者）が書いた文。en は英訳、ja は和訳（日本コーチ×英語ユーザーの向き）。
+export function athleteText(original: string, en: string | null | undefined, ja: string | null | undefined, { mine, locale = currentLocale(), state, altState }: Options): DisplayedText {
+  return locale === "en"
+    ? pick(original, en, !mine, state)
+    : pick(original, ja, !mine, altState);
 }
 
-// コーチが書いた文。
-export function coachText(original: string, ja: string | null | undefined, { mine, locale = currentLocale(), state }: Options): DisplayedText {
-  return pick(original, ja, !mine && locale === "ja", state);
+// コーチが書いた文。ja は和訳、en は英訳（日本コーチ×英語ユーザーの向き）。
+export function coachText(original: string, ja: string | null | undefined, en: string | null | undefined, { mine, locale = currentLocale(), state, altState }: Options): DisplayedText {
+  return locale === "ja"
+    ? pick(original, ja, !mine, state)
+    : pick(original, en, !mine, altState);
 }
 
 // コーチの直す点（配列）。要素ごとに判定し、数が原文と合わない訳は使わない。
 // 一部だけ訳がある場合は、訳がある要素だけ訳を主に出す（成功分の表示）。
-export function coachTexts(originals: string[], ja: string[] | null | undefined, options: Options): DisplayedText[] {
-  const usable = Array.isArray(ja) && ja.length === originals.length ? ja : null;
+export function coachTexts(originals: string[], ja: string[] | null | undefined, en: string[] | null | undefined, options: Options): DisplayedText[] {
+  const usableJa = Array.isArray(ja) && ja.length === originals.length ? ja : null;
+  const usableEn = Array.isArray(en) && en.length === originals.length ? en : null;
   // 集計状態（pending／failed）が混ざっていても、訳がある要素は成功分として表示する。
   return originals.map((o, i) => {
-    const translated = usable ? usable[i] : null;
-    const state = translated && translated.trim() !== "" ? "ready" : options.state;
-    return coachText(o, translated, { ...options, state });
+    const translatedJa = usableJa ? usableJa[i] : null;
+    const translatedEn = usableEn ? usableEn[i] : null;
+    const shown = (options.locale ?? currentLocale()) === "ja" ? translatedJa : translatedEn;
+    const state = shown && shown.trim() !== "" ? "ready" : options.state;
+    const altState = shown && shown.trim() !== "" ? "ready" : options.altState;
+    return coachText(o, translatedJa, translatedEn, { ...options, state, altState });
   });
 }
 
 // コーチのメニュー。項目ごとに訳があれば訳を使い、1つでも訳を使ったら原文のメニュー全体を併記する。
 // 日の数が原文と合わない訳は使わない。構造（日ごとの並び）は原文どおり。
-export function coachMenu(menu: PlanMenu, ja: PlanMenu | null | undefined, { mine, locale = currentLocale(), state }: Options): { menu: PlanMenu; original: PlanMenu | null; state: TranslationState } {
-  if (mine || locale !== "ja" || state === "not_applicable" || !ja || !Array.isArray(ja.days) || ja.days.length !== menu.days.length) {
-    return { menu, original: null, state: mine || locale !== "ja" || state === "not_applicable" ? "not_applicable" : (state ?? "not_applicable") };
+export function coachMenu(menu: PlanMenu, ja: PlanMenu | null | undefined, en: PlanMenu | null | undefined, { mine, locale = currentLocale(), state }: Options): { menu: PlanMenu; original: PlanMenu | null; state: TranslationState } {
+  const translated = locale === "ja" ? ja : en;
+  if (mine || state === "not_applicable" || !translated || !Array.isArray(translated.days) || translated.days.length !== menu.days.length) {
+    return { menu, original: null, state: mine || state === "not_applicable" ? "not_applicable" : (state ?? "not_applicable") };
   }
+  const jaMenu = translated;
   let used = false;
   const mark = (o: string | undefined, t: string | undefined) => {
     if (!o || !t || t.trim() === "") return o;
@@ -82,11 +93,11 @@ export function coachMenu(menu: PlanMenu, ja: PlanMenu | null | undefined, { min
     return t;
   };
   const shown: PlanMenu = {
-    title: mark(menu.title, ja.title) ?? menu.title,
-    days: menu.days.map((d, i) => ({ day: mark(d.day, ja.days[i]?.day) ?? d.day, content: mark(d.content, ja.days[i]?.content) ?? d.content })),
+    title: mark(menu.title, jaMenu.title) ?? menu.title,
+    days: menu.days.map((d, i) => ({ day: mark(d.day, jaMenu.days[i]?.day) ?? d.day, content: mark(d.content, jaMenu.days[i]?.content) ?? d.content })),
   };
-  if (menu.period !== undefined) shown.period = mark(menu.period, ja.period);
-  if (menu.note !== undefined) shown.note = mark(menu.note, ja.note);
+  if (menu.period !== undefined) shown.period = mark(menu.period, jaMenu.period);
+  if (menu.note !== undefined) shown.note = mark(menu.note, jaMenu.note);
   if (!used) return { menu, original: null, state: state ?? "not_applicable" };
   // 一部成功でも訳を表示する。状態は API の集計（pending／failed が混ざればその旨も出す）。
   return { menu: shown, original: menu, state: state ?? "ready" };
