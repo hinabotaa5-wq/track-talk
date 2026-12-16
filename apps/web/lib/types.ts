@@ -682,11 +682,12 @@ export type CoachingMessage = {
   video_purged?: boolean;
   menu: PlanMenu | null;
   created_at: string;
-  // 海外コーチとのやり取りの訳（本体 #916）。選手・保護者の文は body_en、コーチの文は body_ja とメニューの menu_ja。
+  // 言語の異なるコーチとのやり取りの訳（本体 #916・#1912）。訳の言語で body_en／body_ja、メニューは menu_ja／menu_en。
   // 対象外・訳が無い・古いときは null。
   body_en?: string | null;
   body_ja?: string | null;
   menu_ja?: PlanMenu | null;
+  menu_en?: PlanMenu | null;
   // 表示状態（本体 #1567）。古い API では無い。
   body_translation_state?: TranslationState;
   // システムメッセージの種別（不在日・対面・通話の状態文）。通常メッセージは null/undefined。
@@ -782,40 +783,63 @@ export type ReviewResponse =
       clarify_requested_at: string | null;
       clarification: string | null;
       clarified_at: string | null;
-      // 海外コーチのペアの訳（本体 #1181）。質問は英訳・補足は和訳。対象外・訳が無い・古いときは null。古い API では無い。
+      // 言語の異なるコーチのペアの訳（本体 #1181・#1912）。質問は選手側の文、補足はコーチの文。対象外・訳が無い・古いときは null。古い API では無い。
       clarify_body_en?: string | null;
+      clarify_body_ja?: string | null;
       clarification_ja?: string | null;
+      clarification_en?: string | null;
       clarify_body_en_translation_state?: TranslationState;
+      clarify_body_ja_translation_state?: TranslationState;
       clarification_ja_translation_state?: TranslationState;
+      clarification_en_translation_state?: TranslationState;
       helpful_asked: boolean;
-      // 海外コーチの回答の和訳（本体 #916）。対象外・訳が無い・古いときは null。
+      // コーチの回答の訳（本体 #916・#1912）。和訳は *_ja、英訳は *_en。対象外・訳が無い・古いときは null。
       good_point_ja?: string | null;
+      good_point_en?: string | null;
       fix_points_ja?: string[] | null;
+      fix_points_en?: string[] | null;
       drill_ja?: string | null;
+      drill_en?: string | null;
       hitokoto_ja?: string | null;
+      hitokoto_en?: string | null;
       cue_ja?: string | null;
+      cue_en?: string | null;
       success_criteria_ja?: string | null;
+      success_criteria_en?: string | null;
       next_video_ja?: string | null;
+      next_video_en?: string | null;
       demo_video_note_ja?: string | null;
+      demo_video_note_en?: string | null;
       summary_ja?: string | null;
+      summary_en?: string | null;
       // 表示状態（本体 #1567）。古い API では無い。
       good_point_ja_translation_state?: TranslationState;
+      good_point_en_translation_state?: TranslationState;
       fix_points_ja_translation_state?: TranslationState;
+      fix_points_en_translation_state?: TranslationState;
       drill_ja_translation_state?: TranslationState;
+      drill_en_translation_state?: TranslationState;
       hitokoto_ja_translation_state?: TranslationState;
+      hitokoto_en_translation_state?: TranslationState;
       cue_ja_translation_state?: TranslationState;
+      cue_en_translation_state?: TranslationState;
       success_criteria_ja_translation_state?: TranslationState;
+      success_criteria_en_translation_state?: TranslationState;
       next_video_ja_translation_state?: TranslationState;
+      next_video_en_translation_state?: TranslationState;
       demo_video_note_ja_translation_state?: TranslationState;
+      demo_video_note_en_translation_state?: TranslationState;
       summary_ja_translation_state?: TranslationState;
+      summary_en_translation_state?: TranslationState;
       // 依頼に固定した追加項目の回答（本体 #1086）。古い API では無い。
       offer_items?: ReviewResponseItem[];
     };
 
 type ReviewResponseItem = {
   title: string; body: string;
-  title_ja?: string | null; body_ja?: string | null;
-  title_ja_translation_state?: TranslationState; body_ja_translation_state?: TranslationState;
+  title_ja?: string | null; title_en?: string | null; body_ja?: string | null; body_en?: string | null;
+  title_ja_translation_state?: TranslationState; title_en_translation_state?: TranslationState;
+  body_ja_translation_state?: TranslationState; body_en_translation_state?: TranslationState;
 };
 
 type ReviewRating = {
@@ -852,23 +876,29 @@ type PremiumVideo = {
   // 動画の中でどの選手か（本体 #1175）。グループの種別を問わず入る。この欄より前の既存依頼・古い API では null か無い。
   subject_description?: string | null;
   subject_description_en?: string | null;
+  subject_description_ja?: string | null;
   body_condition_en?: string | null;
+  body_condition_ja?: string | null;
   subject_description_en_translation_state?: TranslationState;
+  subject_description_ja_translation_state?: TranslationState;
   body_condition_en_translation_state?: TranslationState;
+  body_condition_ja_translation_state?: TranslationState;
 };
 
 // 動画のグループ。title はテーマ名（返却の見出し・引用単位）、focus_note は何を意識して取り組んでいるか・何が目的か・何を見てほしいか（必須、本体 #1269）。
 export type PremiumVideoGroup = {
   position: number; kind: PremiumKind; title: string; focus_note: string | null; videos: PremiumVideo[];
-  title_en?: string | null; focus_note_en?: string | null;
-  title_en_translation_state?: TranslationState; focus_note_en_translation_state?: TranslationState;
+  title_en?: string | null; title_ja?: string | null; focus_note_en?: string | null; focus_note_ja?: string | null;
+  title_en_translation_state?: TranslationState; title_ja_translation_state?: TranslationState;
+  focus_note_en_translation_state?: TranslationState; focus_note_ja_translation_state?: TranslationState;
 };
 
 // 返却のグループごとの記入。title はそのグループのテーマ名。
 export type PremiumSection = {
   group_position: number; title: string; body: string;
-  title_en?: string | null; body_ja?: string | null;
-  title_en_translation_state?: TranslationState; body_ja_translation_state?: TranslationState;
+  title_en?: string | null; title_ja?: string | null; body_ja?: string | null; body_en?: string | null;
+  title_en_translation_state?: TranslationState; title_ja_translation_state?: TranslationState;
+  body_ja_translation_state?: TranslationState; body_en_translation_state?: TranslationState;
 };
 
 // 選手の依頼一覧（GET /v1/me/coaching/requests）の1行。一覧ページが使う項目だけ（本体 #1072 の6項目＋プレミアムの印の plan、本体 #1053）。
@@ -929,17 +959,28 @@ export type ReviewRequest = {
   videos_purged?: boolean;
   // コーチが内容確認のために差し戻したときだけ入る。
   info_request?: ReviewInfoRequest | null;
-  // 海外コーチとのやり取りの訳（本体 #916）。相談文の英訳と、差し戻しの質問の和訳。対象外・訳が無い・古いときは null。
+  // 言語の異なるコーチとのやり取りの訳（本体 #916・#1912）。相談文・申込自由記述は選手側の文、差し戻しの質問はコーチの文。
+  // 対象外・訳が無い・古いときは null。
   question_en?: string | null;
+  question_ja?: string | null;
   info_request_ja?: string | null;
+  info_request_en?: string | null;
   subject_description_en?: string | null;
+  subject_description_ja?: string | null;
   focus_note_en?: string | null;
+  focus_note_ja?: string | null;
   body_condition_en?: string | null;
+  body_condition_ja?: string | null;
   question_en_translation_state?: TranslationState;
+  question_ja_translation_state?: TranslationState;
   info_request_ja_translation_state?: TranslationState;
+  info_request_en_translation_state?: TranslationState;
   subject_description_en_translation_state?: TranslationState;
+  subject_description_ja_translation_state?: TranslationState;
   focus_note_en_translation_state?: TranslationState;
+  focus_note_ja_translation_state?: TranslationState;
   body_condition_en_translation_state?: TranslationState;
+  body_condition_ja_translation_state?: TranslationState;
   // コーチが引受後に辞退したときだけ入る。
   withdrawal?: ReviewWithdrawal | null;
   // 依頼の作成時に固定した追加項目のタイトル（本体 #1086）。古い API では無い。
