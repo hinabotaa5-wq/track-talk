@@ -343,14 +343,14 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     expect(byLabel["総額"]).toBe("住所入力後に計算");
   });
 
-  it("米国確認は usConfirmRows の条件行（返金・回答期限・年齢・医療免責・自動更新）を1回ずつ出す（A11）", () => {
+  it("米国確認は usConfirmRows の条件行（返金・回答期限・年齢・医療免責）を1回ずつ出す（A11）", () => {
     setActiveLocale("ja");
     const rows = reviewConfirmRows({
       ...base,
       usAmounts: { priceCents: 5000, couponCents: 650, taxCents: 261, totalCents: 4611 },
     });
     const labels = rows.map((r) => r.label);
-    for (const label of ["価格", "クーポン", "税", "総額", "返金条件", "回答期限", "年齢要件", "医療免責", "自動更新"]) {
+    for (const label of ["価格", "クーポン", "税", "総額", "返金条件", "回答期限", "年齢要件", "医療免責"]) {
       expect(labels.filter((l) => l === label)).toHaveLength(1);
     }
     const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
@@ -358,7 +358,7 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     expect(byLabel["総額"]).toBe("$46.11（表示額がそのまま請求額です）");
     expect(byLabel["年齢要件"]).toContain("18歳以上");
     expect(byLabel["医療免責"]).toContain("医療上の診断ではありません");
-    expect(byLabel["自動更新"]).toContain("自動更新はありません");
+    expect(labels).not.toContain("自動更新");
   });
 
   it("usAmounts を渡さない JP 確認は従来どおり円の総額を出す", () => {
