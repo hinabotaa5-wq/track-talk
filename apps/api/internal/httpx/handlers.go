@@ -183,8 +183,8 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 type profileReq struct {
-	Event          *string   `json:"event"`
-	Events         *[]string `json:"events"`
+	Event  *string   `json:"event"`
+	Events *[]string `json:"events"`
 	// 表示言語。空ならそのまま、ja / en 以外は 400。
 	Locale string `json:"locale"`
 	// 生まれた年（本体 #1045）。年の情報がまだない人は必須、ある人が送ると 409（本人は変えられない）。
@@ -1504,6 +1504,7 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if minorContract {
 		s.notifyAdminsMinorReport(r.Context())
 	}
+	s.notifyReportOperator(r.Context(), row.ID, row.TargetType, row.Reason, false, row.CreatedAt)
 	JSON(w, http.StatusCreated, row)
 }
 

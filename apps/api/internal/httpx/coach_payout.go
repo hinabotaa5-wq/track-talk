@@ -191,7 +191,13 @@ func (s *Server) createCoachStripeAccount(ctx context.Context, profileID uuid.UU
 // トランザクションの中では refreshPayoutsEnabledQ にその q を渡すこと
 // （プールから別の接続を取りに行くと、接続が尽きたときに止まる）。
 func (s *Server) refreshPayoutsEnabled(ctx context.Context, c db.CoachProfile) db.CoachProfile {
-	return s.refreshPayoutsEnabledQ(ctx, s.q, c)
+	updated := s.refreshPayoutsEnabledQ(ctx, s.q, c)
+	if updated.PayoutsEnabled {
+		// 受け取り可能になった瞬間（またはトランザクション内で遷移して未通知のまま
+		// 残っていた場合）に運営者へ知らせる。claim 方式で二重に送らない。
+		s.notifyCoachPayoutReady(ctx, updated.ProfileID)
+	}
+	return updated
 }
 
 func (s *Server) refreshPayoutsEnabledQ(ctx context.Context, q *db.Queries, c db.CoachProfile) db.CoachProfile {

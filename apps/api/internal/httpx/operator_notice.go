@@ -2,10 +2,14 @@ package httpx
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/baseprice"
+	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 )
@@ -18,6 +22,11 @@ const (
 	coachApplicationNoticeSubject   = "コーチ応募がありました"
 	coachProfileUpdateNoticeSubject = "コーチがプロフィールを変更しました"
 	inquiryNoticeSubject            = "お問い合わせがありました"
+	coachPriceNoticeSubject         = "コーチから価格申請がありました"
+	reviewNoticeSubject             = "申し込みがありました"
+	disputeNoticeSubject            = "支払いに異議が申し立てられました"
+	reportNoticeSubject             = "通報がありました"
+	coachPayoutNoticeSubject        = "コーチの受け取り口座登録が完了しました"
 	operatorNoticeTimeLayout        = "2006-01-02 15:04:05"
 )
 
@@ -33,19 +42,78 @@ func operatorNoticeTime(t time.Time) string {
 	return t.In(jst.Zone).Format(operatorNoticeTimeLayout) + " JST"
 }
 
-func coachApplicationNoticeMail(name, tier string, events []string, appliedAt time.Time, adminLink string) mail.Message {
+func coachApplicationNoticeMail(name, tier string, events []string, desiredPriceLines []string, appliedAt time.Time, adminLink string) mail.Message {
+	lines := []string{
+		"コーチの応募がありました。",
+		"応募者名：" + name,
+		"枠：" + tier,
+		"担当種目：" + strings.Join(events, "、"),
+	}
+	lines = append(lines, desiredPriceLines...)
+	lines = append(lines,
+		"応募時刻："+operatorNoticeTime(appliedAt),
+		"管理画面："+adminLink)
 	return mail.Message{
 		To:      operatorNoticeTo,
 		Subject: coachApplicationNoticeSubject,
-		Text: strings.Join([]string{
-			"コーチの応募がありました。",
-			"応募者名：" + name,
-			"枠：" + tier,
-			"担当種目：" + strings.Join(events, "、"),
-			"応募時刻：" + operatorNoticeTime(appliedAt),
-			"管理画面：" + adminLink,
-		}, "\n"),
+		Text:    strings.Join(lines, "\n"),
 	}
+}
+
+// coachPlanLabel は価格申請・申し込みのプラン名を運営者向けの表記にする。
+func coachPlanLabel(plan string) string {
+	switch plan {
+	case coachPlanStandard:
+		return "スタンダード"
+	case coachPlanPremium:
+		return "プレミアム"
+	default:
+		return plan
+	}
+}
+
+// formatBaseAmount は基準通貨の額を表示する。JPY は円、USD は $、GBP は £、
+// それ以外（CAD・AUD など）は通貨コードを併記する。JPY 以外は最小単位の100分の1が主単位。
+func formatBaseAmount(currency string, amountMinor int64) string {
+	if currency == "JPY" {
+		return "¥" + formatYen64(amountMinor)
+	}
+	amount := fmt.Sprintf("%s.%02d", formatYen64(amountMinor/100), amountMinor%100)
+	switch currency {
+	case "USD":
+		return "$" + amount
+	case "GBP":
+		return "£" + amount
+	default:
+		return currency + " " + amount
+	}
+}
+
+// desiredPriceLines は応募・招待時の希望価格を、コーチ応募メールに載せる行にする。
+// 設定があるプランだけを出し、基準通貨が JPY 以外なら円換算も併記する。
+func desiredPriceLines(wanted map[string]*int64, bases map[string]baseprice.Price) []string {
+	var lines []string
+	for _, plan := range []string{coachPlanStandard, coachPlanPremium} {
+		yen := wanted[plan]
+		base, hasBase := bases[plan]
+		if yen == nil && !hasBase {
+			continue
+		}
+		line := "希望価格（" + coachPlanLabel(plan) + "）："
+		switch {
+		case hasBase && base.Currency != "JPY":
+			line += formatBaseAmount(base.Currency, base.Amount)
+			if yen != nil {
+				line += "（円換算 ¥" + formatYen64(*yen) + "）"
+			}
+		case yen != nil:
+			line += "¥" + formatYen64(*yen)
+		default:
+			line += formatBaseAmount(base.Currency, base.Amount)
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func inquiryNoticeMail(source, category, subject, userID string, contactEmail *string, receivedAt time.Time, adminLink string) mail.Message {
@@ -87,9 +155,10 @@ func inquiryNoticeKey(inquiryID string) string {
 }
 
 // notifyCoachApplication はコーチ応募の保存成功後に運営者へ1通送る。応答を失敗させない。
-func (s *Server) notifyCoachApplication(ctx context.Context, profileID, name, tier string, events []string, appliedAt time.Time) {
+// 希望価格（source='coach_apply' の価格申請）は別メールにせず、このメールに載せる。
+func (s *Server) notifyCoachApplication(ctx context.Context, profileID, name, tier string, events []string, desiredPriceLines []string, appliedAt time.Time) {
 	s.notifyOperatorNotice(ctx,
-		coachApplicationNoticeMail(name, tier, events, appliedAt, s.operatorAdminLink()),
+		coachApplicationNoticeMail(name, tier, events, desiredPriceLines, appliedAt, s.operatorAdminLink()),
 		coachApplicationNoticeKey(profileID, appliedAt),
 		"profile_id", profileID)
 }
@@ -129,4 +198,227 @@ func (s *Server) notifyInquiry(ctx context.Context, inquiryID, source, category,
 		inquiryNoticeMail(source, category, subject, userID, contactEmail, receivedAt, s.operatorAdminLink()),
 		inquiryNoticeKey(inquiryID),
 		"inquiry_id", inquiryID)
+}
+
+// coachPriceNoticeMail は、コーチ画面からの価格申請の運営者通知。
+// 申請から10分たち、まだ承認待ちのものだけが tick の claim で渡ってくる。
+func coachPriceNoticeMail(row db.ClaimDueCoachPriceOperatorNoticesRow, adminLink string) mail.Message {
+	amount := "¥" + formatYenNumber(row.PriceYen)
+	if row.BaseCurrency != nil && row.BaseAmountMinor != nil && *row.BaseCurrency != "JPY" {
+		amount = formatBaseAmount(*row.BaseCurrency, *row.BaseAmountMinor) +
+			"（円換算（申請時）¥" + formatYenNumber(row.PriceYen) + "）"
+	}
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: coachPriceNoticeSubject,
+		Text: strings.Join([]string{
+			"コーチから価格申請がありました。",
+			"コーチ名：" + row.CoachName,
+			"プラン：" + coachPlanLabel(row.Plan),
+			"申請額：" + amount,
+			"申請時刻：" + operatorNoticeTime(row.UpdatedAt),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// sendDueCoachPriceOperatorNotices は、申請から10分たった価格申請を運営者へ知らせる。
+// claim で送信済みの印を先に付けるため、送信に失敗しても再送はしない（既存通知と同じ）。
+func (s *Server) sendDueCoachPriceOperatorNotices(ctx context.Context) (int, error) {
+	rows, err := s.q.ClaimDueCoachPriceOperatorNotices(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, row := range rows {
+		s.notifyOperatorNotice(ctx,
+			coachPriceNoticeMail(row, s.operatorAdminLink()+"/coaching/prices"),
+			"coach-price-operator-notice-"+row.ID.String()+"-"+row.UpdatedAt.UTC().Format(time.RFC3339Nano),
+			"coach_price_application_id", row.ID.String())
+	}
+	return len(rows), nil
+}
+
+// reviewNoticeMail は、選手の申し込みの運営者通知。相談文・動画・選手の個人情報は入れない。
+func reviewNoticeMail(row db.ClaimDueReviewOperatorNoticesRow, coachName, adminLink string) mail.Message {
+	amount := "¥" + formatYenNumber(row.BasePriceYen-row.CouponDiscountYen)
+	if row.CouponDiscountYen > 0 {
+		amount += "（価格 ¥" + formatYenNumber(row.BasePriceYen) +
+			"、クーポン割引 -¥" + formatYenNumber(row.CouponDiscountYen) + "）"
+	}
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: reviewNoticeSubject,
+		Text: strings.Join([]string{
+			"申し込みがありました。",
+			"プラン：" + coachPlanLabel(row.Plan),
+			"コーチ名：" + coachName,
+			"金額：" + amount,
+			"状態：" + row.Status,
+			"申込時刻：" + operatorNoticeTime(row.CreatedAt),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// reviewNoticeCoachName は、申し込み通知に載せるコーチ名を決める。
+// 指名時の名前を優先し、無ければ担当コーチ、次に指名先の現在の名前を引く。
+func (s *Server) reviewNoticeCoachName(ctx context.Context, row db.ClaimDueReviewOperatorNoticesRow) string {
+	if name := strings.TrimSpace(row.RequestedCoachName); name != "" {
+		return name
+	}
+	for _, id := range []*uuid.UUID{row.CoachID, row.RequestedCoachID} {
+		if id == nil {
+			continue
+		}
+		if c, err := s.q.GetCoachProfile(ctx, *id); err == nil && strings.TrimSpace(c.Name) != "" {
+			return c.Name
+		}
+	}
+	return "指名なし"
+}
+
+// sendDueReviewOperatorNotices は、申し込みから1時間たった依頼を運営者へ知らせる。
+// 状態によらず1通送る。判定の間隔（30分ごと）は tick 側で絞る。
+func (s *Server) sendDueReviewOperatorNotices(ctx context.Context) (int, error) {
+	rows, err := s.q.ClaimDueReviewOperatorNotices(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, row := range rows {
+		s.notifyOperatorNotice(ctx,
+			reviewNoticeMail(row, s.reviewNoticeCoachName(ctx, row), s.operatorAdminLink()),
+			"review-operator-notice-"+row.ID.String(),
+			"review_request_id", row.ID.String())
+	}
+	return len(rows), nil
+}
+
+// disputeNoticeMail は、チャージバックの運営者通知。カード情報・個人情報は入れない。
+// 証拠の提出期限が読めなければ、その旨を明記する。
+func disputeNoticeMail(amount int, currency, reason string, dueBy, occurredAt time.Time, adminLink string) mail.Message {
+	if currency == "" {
+		currency = "JPY"
+	}
+	due := "不明（Stripe のダッシュボードで確かめてください）"
+	if !dueBy.IsZero() {
+		due = operatorNoticeTime(dueBy)
+	}
+	if strings.TrimSpace(reason) == "" {
+		reason = "不明"
+	}
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: disputeNoticeSubject,
+		Text: strings.Join([]string{
+			"支払いに異議が申し立てられました。Stripe のダッシュボードで期限までに対応してください。",
+			"金額：" + formatBaseAmount(currency, int64(amount)),
+			"理由：" + reason,
+			"証拠の提出期限：" + due,
+			"発生時刻：" + operatorNoticeTime(occurredAt),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// notifyDisputeOperator は、チャージバックを運営者へメールでも知らせる。
+// fraud_disputes の送信済みの印を claim できたときだけ送り、webhook 再送で二重に送らない。
+// 印を付けられなかった場合（記録が無い・DBエラー）は、知らせを落とさないよう送る側に倒す。
+func (s *Server) notifyDisputeOperator(ctx context.Context, disputeID string, amount int, currency, reason string, dueBy, occurredAt time.Time) {
+	if disputeID != "" {
+		rows, err := s.q.ClaimDisputeOperatorNotice(ctx, disputeID)
+		if err == nil && rows == 0 {
+			// 既に送った異議（再送）。記録が無い場合もここに来るが、その場合は
+			// recordFraudDispute が先に記録しているはずなので、再送とみなす。
+			if _, gerr := s.q.GetFraudDispute(ctx, disputeID); gerr == nil {
+				return
+			}
+		}
+		if err != nil {
+			slog.Warn("dispute operator notice claim", "err", err)
+		}
+	}
+	s.notifyOperatorNotice(ctx,
+		disputeNoticeMail(amount, currency, reason, dueBy, occurredAt, s.operatorAdminLink()),
+		"dispute-operator-notice-"+disputeID,
+		"dispute_id", disputeID)
+}
+
+// reportTargetLabel は通報の対象を運営者向けの表記にする。対象の中身は載せない。
+func reportTargetLabel(targetType string) string {
+	switch targetType {
+	case "post":
+		return "投稿"
+	case "comment":
+		return "コメント"
+	case "injury_note":
+		return "ケガ記録"
+	case "practice_rating":
+		return "練習の評価"
+	case "review_response":
+		return "コーチの回答"
+	case "coaching_message":
+		return "パーソナル指導のやりとり"
+	case "coaching_consultation":
+		return "追加相談"
+	default:
+		return targetType
+	}
+}
+
+// reportNoticeMail は、通報の運営者通知。通報本文・当事者の個人情報・会話内容は入れない。
+func reportNoticeMail(targetType, reason string, byGuardian bool, createdAt time.Time, adminLink string) mail.Message {
+	kind := "通報"
+	if byGuardian {
+		kind = "保護者からの通報"
+	}
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: reportNoticeSubject,
+		Text: strings.Join([]string{
+			"通報がありました。管理画面で確認してください。",
+			"種類：" + kind,
+			"対象：" + reportTargetLabel(targetType),
+			"理由：" + reason,
+			"受付時刻：" + operatorNoticeTime(createdAt),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// notifyReportOperator は、通報の保存成功後に運営者へ1通送る。応答を失敗させない。
+func (s *Server) notifyReportOperator(ctx context.Context, reportID uuid.UUID, targetType, reason string, byGuardian bool, createdAt time.Time) {
+	s.notifyOperatorNotice(ctx,
+		reportNoticeMail(targetType, reason, byGuardian, createdAt, s.operatorAdminLink()),
+		"report-operator-notice-"+reportID.String(),
+		"report_id", reportID.String())
+}
+
+// coachPayoutNoticeMail は、受け取り口座登録完了の運営者通知。口座情報は入れない。
+func coachPayoutNoticeMail(name string, at time.Time, adminLink string) mail.Message {
+	return mail.Message{
+		To:      operatorNoticeTo,
+		Subject: coachPayoutNoticeSubject,
+		Text: strings.Join([]string{
+			"コーチの受け取り口座登録が完了しました。",
+			"コーチ名：" + name,
+			"完了時刻：" + operatorNoticeTime(at),
+			"管理画面：" + adminLink,
+		}, "\n"),
+	}
+}
+
+// notifyCoachPayoutReady は、受け取り可能になったコーチを運営者へ知らせる。
+// 送信済みの印を claim できたときだけ送るため、画面側の確認と account.updated の
+// どちらが先に遷移を拾っても二重に送らない。既に受け取り可能な既存コーチは
+// migration の backfill で印が付いているので送られない。
+func (s *Server) notifyCoachPayoutReady(ctx context.Context, coachID uuid.UUID) {
+	name, err := s.q.ClaimCoachPayoutOperatorNotice(ctx, coachID)
+	if err != nil {
+		// 印が既に付いている（送信済み）か、まだ受け取り可能でない場合は送らない。
+		return
+	}
+	s.notifyOperatorNotice(ctx,
+		coachPayoutNoticeMail(name, s.now(), s.operatorAdminLink()),
+		"coach-payout-operator-notice-"+coachID.String(),
+		"coach_id", coachID.String())
 }

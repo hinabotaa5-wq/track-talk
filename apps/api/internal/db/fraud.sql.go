@@ -31,7 +31,7 @@ func (q *Queries) GetFraudClaim(ctx context.Context, idempotencyKey string) (Fra
 }
 
 const getFraudDispute = `-- name: GetFraudDispute :one
-SELECT dispute_id, order_id, payment_intent_id, amount_minor, currency, status, reason, evidence_due_by, evidence_submitted_at, created_at, updated_at FROM fraud_disputes
+SELECT dispute_id, order_id, payment_intent_id, amount_minor, currency, status, reason, evidence_due_by, evidence_submitted_at, created_at, updated_at, operator_notice_sent_at FROM fraud_disputes
 WHERE dispute_id = $1::text
 `
 
@@ -50,6 +50,7 @@ func (q *Queries) GetFraudDispute(ctx context.Context, disputeID string) (FraudD
 		&i.EvidenceSubmittedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OperatorNoticeSentAt,
 	)
 	return i, err
 }
@@ -244,7 +245,7 @@ func (q *Queries) InsertFraudScreening(ctx context.Context, arg InsertFraudScree
 }
 
 const listFraudDisputes = `-- name: ListFraudDisputes :many
-SELECT dispute_id, order_id, payment_intent_id, amount_minor, currency, status, reason, evidence_due_by, evidence_submitted_at, created_at, updated_at FROM fraud_disputes ORDER BY updated_at DESC, dispute_id LIMIT 100
+SELECT dispute_id, order_id, payment_intent_id, amount_minor, currency, status, reason, evidence_due_by, evidence_submitted_at, created_at, updated_at, operator_notice_sent_at FROM fraud_disputes ORDER BY updated_at DESC, dispute_id LIMIT 100
 `
 
 func (q *Queries) ListFraudDisputes(ctx context.Context) ([]FraudDispute, error) {
@@ -268,6 +269,7 @@ func (q *Queries) ListFraudDisputes(ctx context.Context) ([]FraudDispute, error)
 			&i.EvidenceSubmittedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OperatorNoticeSentAt,
 		); err != nil {
 			return nil, err
 		}
@@ -372,7 +374,7 @@ ON CONFLICT (dispute_id) DO UPDATE SET
     reason = EXCLUDED.reason,
     evidence_due_by = COALESCE(EXCLUDED.evidence_due_by, fraud_disputes.evidence_due_by),
     updated_at = now()
-RETURNING dispute_id, order_id, payment_intent_id, amount_minor, currency, status, reason, evidence_due_by, evidence_submitted_at, created_at, updated_at
+RETURNING dispute_id, order_id, payment_intent_id, amount_minor, currency, status, reason, evidence_due_by, evidence_submitted_at, created_at, updated_at, operator_notice_sent_at
 `
 
 type UpsertFraudDisputeParams struct {
@@ -410,6 +412,7 @@ func (q *Queries) UpsertFraudDispute(ctx context.Context, arg UpsertFraudDispute
 		&i.EvidenceSubmittedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OperatorNoticeSentAt,
 	)
 	return i, err
 }
