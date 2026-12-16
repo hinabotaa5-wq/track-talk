@@ -123,3 +123,23 @@ func TestUSFetchStaticFallback(t *testing.T) {
 		}
 	}
 }
+
+func TestUSLastPageAndRepeatedEditions(t *testing.T) {
+	list := string(usFixture(t, "list"))
+	duplicate := strings.ReplaceAll(list, "/events/2027/", "/events/2027/alternate-")
+	page := strings.TrimSuffix(strings.TrimSpace(list), "</ul>") + strings.TrimPrefix(duplicate, `<ul class="event-list">`) + `<span class="simple-pagination-text">Page 1 of 1</span>`
+	calls := 0
+	rows, err := fetchUSMajors(t.Context(), time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), func(_ context.Context, site string) ([]byte, error) {
+		if site == usatfURL {
+			return []byte(page), nil
+		}
+		if strings.Contains(site, "?page") || strings.Contains(site, "half-marathon") {
+			t.Fatal(site)
+		}
+		calls++
+		return usFixture(t, "indoor"), nil
+	})
+	if err != nil || calls != 6 || len(rows) != 16 {
+		t.Fatal(calls, len(rows), err)
+	}
+}
