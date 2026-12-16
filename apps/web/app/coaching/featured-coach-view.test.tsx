@@ -1460,9 +1460,9 @@ it("#1277 F1・F2：ドットの色・丸みと列の配置を維持する", asy
   expect(inactive.classList.contains("rounded-full")).toBe(true);
 });
 
-// 本体 #1386: コーチ名の下にカタカナの読み（表示側の対応表）。
+// 本体 #1386 / #1888: コーチ名の下にカタカナの読み（運営が設定した DB の値）。
 it("T5：ja で読みのあるコーチは h2 の直下に coach-kana を出し、読みの無いコーチでは出さない（本体 #1386）", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", name_kana: "グレン・スミス", country_code: "US" }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   expect(kana?.textContent).toBe("グレン・スミス");
@@ -1478,9 +1478,9 @@ it("T5：ja で読みのあるコーチは h2 の直下に coach-kana を出し�
   expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
 });
 
-// 本体 #1507 第1部：Elliot Jones の読み（対応表に追加）が特集に出る。
+// 本体 #1507 第1部：Elliot Jones の読みが特集に出る（#1888 以降は DB の値）。
 it("#1507 T5：ja の特集表示で Elliot Jones の coach-kana は「エリオット・ジョーンズ」", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Elliot Jones", country_code: "GB" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Elliot Jones", name_kana: "エリオット・ジョーンズ", country_code: "GB" }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   expect(kana?.textContent).toBe("エリオット・ジョーンズ");
@@ -1490,7 +1490,7 @@ it("#1507 T5：ja の特集表示で Elliot Jones の coach-kana は「エリオ
 
 it("T6：en の特集表示では読みのあるコーチでも coach-kana を出さない（本体 #1386）", async () => {  installEnglish(en);
   setActiveLocale("en");
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Cravon Gillespie", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Cravon Gillespie", name_kana: "クレイボン・ギレスピー", country_code: "US" }));
   await render();
   expect(about()?.querySelector("h2")?.textContent).toBe("🇺🇸 Cravon Gillespie");
   expect(container.querySelector('[data-testid="coach-kana"]')).toBeNull();
@@ -1498,7 +1498,7 @@ it("T6：en の特集表示では読みのあるコーチでも coach-kana を�
 
 // 本体 #1588：長い名前（13文字以上）は文字を小さくして1行に収める。短い名前は従来どおり。
 it("#1588 T1：16文字の名前（Cravon Gillespie）は h2 が text-xl で text-2xl ではない", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Cravon Gillespie", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Cravon Gillespie", name_kana: "クレイボン・ギレスピー", country_code: "US" }));
   await render();
   const classes = (about()?.querySelector("h2")?.getAttribute("class") ?? "").split(/\s+/);
   expect(classes).toContain("text-xl");
@@ -1506,7 +1506,7 @@ it("#1588 T1：16文字の名前（Cravon Gillespie）は h2 が text-xl で tex
 });
 
 it("#1588 T2：12文字の名前（Elliot Jones）は従来どおり h2 が text-2xl", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Elliot Jones", country_code: "GB" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Elliot Jones", name_kana: "エリオット・ジョーンズ", country_code: "GB" }));
   await render();
   const classes = (about()?.querySelector("h2")?.getAttribute("class") ?? "").split(/\s+/);
   expect(classes).toContain("text-2xl");
@@ -1515,7 +1515,7 @@ it("#1588 T2：12文字の名前（Elliot Jones）は従来どおり h2 が text
 
 // 本体 #1589：種目が多いとき（4個以上）はチップの文字を小さくする。少ないときは従来どおり。
 it("#1589 T1：13種目のコーチは種目チップが text-[11px] で text-xs ではない", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US", events: ["100m", "200m", "400m", "800m", "1500m", "5000m", "10000m", "110mh", "100mh", "400mh", "3000msc", "hj", "pv"] }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", name_kana: "グレン・スミス", country_code: "US", events: ["100m", "200m", "400m", "800m", "1500m", "5000m", "10000m", "110mh", "100mh", "400mh", "3000msc", "hj", "pv"] }));
   await render();
   const chip = about()?.querySelector('ul[aria-label="担当種目"] li');
   const classes = (chip?.getAttribute("class") ?? "").split(/\s+/);
@@ -1535,7 +1535,7 @@ it("#1589 T2：3種目のコーチは種目チップが従来どおり text-xs",
 const classesOf = (el: Element | null | undefined) => (el?.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
 it("#1404 T1：読みのあるコーチ（国旗あり）は h2 を国旗の列＋名前の列に分け、読みを名前の列の中央に置く。h2 のテキストは国旗＋名前のまま", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", name_kana: "グレン・スミス", country_code: "US" }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   const wrapper = kana?.parentElement;
@@ -1568,7 +1568,7 @@ it("#1404 T2：読みの無いコーチ・英語表示では h2 は従来と同�
   root = createRoot(container);
   installEnglish(en);
   setActiveLocale("en");
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", country_code: "US" }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "Glenn Smith", name_kana: "グレン・スミス", country_code: "US" }));
   await render();
   expect(about()?.querySelector("h2")?.getAttribute("class")).toBe("text-2xl font-bold");
   expect(about()?.querySelector("h2")?.parentElement).toBe(side());
@@ -1577,7 +1577,7 @@ it("#1404 T2：読みの無いコーチ・英語表示では h2 は従来と同�
 });
 
 it("#1404 T3：国旗の無いコーチでも読みは名前の列の中央に置き、読みの幅も列に数える（写真側へはみ出さない）", async () => {
-  apiFetch.mockImplementation(async () => ({ ...coach, name: "松尾祐輝", country_code: null }));
+  apiFetch.mockImplementation(async () => ({ ...coach, name: "松尾祐輝", name_kana: "マツオ ユウキ", country_code: null }));
   await render();
   const kana = about()?.querySelector('[data-testid="coach-kana"]');
   const h2 = about()?.querySelector("h2");

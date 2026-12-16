@@ -40,7 +40,7 @@ func applicationDisplay(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return s
 }
 
-// applyAndApproveDisplay は、モード入りの応募→写真→承認を通し、公開一覧に出るよう受け取り口座も済ませる。
+// applyAndApproveDisplay は、モード入りの応募→写真→承認を通し、公開一覧に出るよう有効価格も付ける（本体 #1895）。
 func applyAndApproveDisplay(t *testing.T, h http.Handler, tadmin string, id uuid.UUID, tok string, body map[string]any) {
 	t.Helper()
 	if rec := applyCoach(t, h, tok, body); rec.Code != http.StatusOK {
@@ -51,6 +51,7 @@ func applyAndApproveDisplay(t *testing.T, h http.Handler, tadmin string, id uuid
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
 	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1`, id, "acct_"+id.String())
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, id)
 }
 
 // §7-1／§7-2：未指定は 'best_record' でキーが常に出る。'active_coach' で応募すると承認後もそのまま公開される。
@@ -86,6 +87,7 @@ func TestBestRecordDisplayApplicationAndPublic(t *testing.T) {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
 	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id = $2, payouts_enabled = true WHERE profile_id = $1`, active, "acct_"+active.String())
+	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, active)
 	me := doJSON(t, h, http.MethodGet, "/v1/coach/me", tok, nil)
 	if got := applicationDisplay(t, me); got != "active_coach" {
 		t.Fatalf("me after approve %q", got)

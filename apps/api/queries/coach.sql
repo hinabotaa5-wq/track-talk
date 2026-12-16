@@ -54,6 +54,8 @@ SELECT
     (c.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
     c.payouts_enabled,
     c.country_code,
+    -- 名前のカタカナ読み（本体 #1888）。運営が管理画面で現在の値を見るために返す。
+    c.name_kana,
     r.rating_count,
     r.rating_average
 FROM coach_profiles c
@@ -132,9 +134,9 @@ VALUES (sqlc.arg(coach_id), sqlc.arg(ended_by));
 
 -- name: ListPublicCoaches :many
 -- 依頼する前に見られるコーチ一覧。承認されたコーチだけ。★はこれまでの全部(添削とパーソナル指導)。
--- payments が true (Stripe 設定済み) のとき、国内コーチは受け取り口座の手続きが済んだ人だけ (本体 #1063)。
--- 海外コーチは運営が Wise で送金するため、Stripe の口座状態を条件にしない (本体 #1155)。
--- 翻訳などの内部処理は false を渡して従来どおり承認済み全員を対象にする。
+-- 受け取り口座の登録は表示の条件にしない (本体 #1895)。国内コーチも口座未登録で表示し、
+-- 受付・購入の可否は指名候補と payoutsReady のゲートで別に判定する。
+-- 有効価格の有無による公開表示の絞り込みは handler 側 (publicCoaches / listFeaturedCoaches) が行う。
 SELECT
     c.profile_id,
     COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name,
@@ -151,6 +153,8 @@ SELECT
     -- 1回プランの受付状態と、国旗に使う国（本体 #932）。
     c.on_duty,
     c.country_code,
+    -- 名前のカタカナ読み（本体 #1888）。運営だけが設定し、名前の下に出す。
+    c.name_kana,
     r.rating_count,
     r.rating_average,
     -- 買い手側の「本人確認済み」表示の判定に使う（本体 #1155）。
@@ -183,7 +187,6 @@ CROSS JOIN LATERAL (
     ) x
 ) r
 WHERE c.status = 'approved'
-  AND (NOT sqlc.arg(payments)::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
   AND (sqlc.narg(profile_id)::uuid IS NULL OR c.profile_id = sqlc.narg(profile_id))
 ORDER BY c.tier, c.reviewed_at, c.profile_id;
 
@@ -191,6 +194,15 @@ ORDER BY c.tier, c.reviewed_at, c.profile_id;
 -- 運営がコーチの国を設定する（本体 #932）。状態は問わない。コーチ本人には変更手段を作らない。
 UPDATE coach_profiles
 SET country_code = sqlc.arg(country_code)::text,
+    updated_at = now()
+WHERE profile_id = sqlc.arg(profile_id)
+RETURNING *;
+
+-- name: SetCoachNameKana :one
+-- 運営がコーチ名のカタカナ読みを設定する（本体 #1888）。状態は問わない。コーチ本人には変更手段を作らない。
+-- 空文字は読みなし（解除）。
+UPDATE coach_profiles
+SET name_kana = sqlc.arg(name_kana)::text,
     updated_at = now()
 WHERE profile_id = sqlc.arg(profile_id)
 RETURNING *;

@@ -5,10 +5,10 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // consent log (CM-04) together with the display language.
 
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-15c",
-  privacy: "us-privacy-2026-12-15b",
+  terms: "us-terms-2026-12-16",
+  privacy: "us-privacy-2026-12-15c",
   consumerHealthData: "chdpp-2026-12-13b",
-  coachAddendum: "coach-addendum-2026-12-15",
+  coachAddendum: "coach-addendum-2026-12-16",
 } as const;
 
 export type UsLegalDocument = keyof typeof usLegalVersions;
@@ -68,7 +68,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "2. The service",
     body: [
-      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, and no paid follow-up question product. After an answer is returned you may send one free clarification question within seven days, and the coach replies once within seven days of your question; if no reply arrives within that period, the exchange ends.",
+      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, no paid follow-up question product, and no free clarification question for new questions. If a clarification question was already sent before this change, the coach replies once within seven days of that question; if no reply arrives within that period, the exchange ends.",
       "A form review (\"form diagnosis\") comments on running form and technique only. It is not a medical diagnosis, treatment, or rehabilitation instruction, and no result, record improvement, or medical effect is guaranteed.",
     ],
   },
@@ -92,7 +92,7 @@ export const usTermsSections: LegalSection[] = [
     title: "5. Delivery, video storage, and the 48-hour period",
     body: [
       "How your videos are stored and delivered: videos are stored with Cloudinary in the United States on its Free plan and delivered through a content delivery network. We have no data processing agreement with Cloudinary. See sections 4 and 7 of the Privacy Policy (United States) for Cloudinary’s use of data, access, and deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
-      "After upload, your consultation text goes through a health-information check. Text that may contain health information is masked before it is stored, translated, or shown to the coach, the original text is not kept, and the coach is not notified of the request until the Operator has reviewed the masked text. If the health information cannot be removed by masking, the Operator stops the order and refunds the payment (see section 8).",
+      "Your application text goes through a health-information check. If wording that may contain health information is detected, the application is not accepted and the field and detected wording are shown; please revise that part and apply again.",
       "Once your paid request appears in the coach's queue, the coach returns the answer within 48 hours from that moment, counting nights and weekends. If your consultation text is unclear, the coach may send it back once with a question; please resubmit within 24 hours, and the 48-hour period then runs from resubmission. If you do not resubmit in time, the order ends and section 6 applies.",
     ],
   },
@@ -110,7 +110,7 @@ export const usTermsSections: LegalSection[] = [
     title: "7. Coaches: independence and fair treatment",
     body: [
       "Coaches are independent and non-exclusive: a coach may coach elsewhere, may decline any individual request freely and without penalty, and may switch acceptance on or off at any time. Requests are by your nomination of a coach; there is no automatic assignment, and declining a request, or the rate or reason for declining, does not affect a coach's listing, order, or pay. Coaches are not asked to give a reason for declining.",
-      "A coach is shown publicly, including in featured placement, only when the coach's price has been approved and the coach's payout account has been registered (with the coach's profile complete). The featured listing order is the order designated by the Operator. Before a suspension or removal takes effect, the Operator gives the coach notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+      "A coach is shown publicly, including in featured placement, only when the coach's price has been approved (with the coach's profile complete). Registration of a payout account is not a condition of public listing. The featured listing order is the order designated by the Operator. Before a suspension or removal takes effect, the Operator gives the coach notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
     ],
   },
   {
@@ -127,11 +127,11 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "10. Video retention and downloads",
+    title: "10. Video retention",
     body: [
       retentionDisclosure.terms.en[0],
       retentionDisclosure.privacy.en[2],
-      "We keep review questions, answers and clarification exchanges so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means any answers you have not downloaded will be lost. Existing text subject to earlier terms follows the original retention schedule.",
+      "We keep review questions, answers and, for clarification questions already sent before the change, the clarification exchange so you can revisit and compare them until you close your account. If the coach closes their account, eligible text stays in your review history and the coach’s name is hidden. Closing your account means the answers will no longer be available. Existing text subject to earlier terms follows the original retention schedule.",
     ],
   },
   {
@@ -197,7 +197,7 @@ export const usPrivacySections: LegalSection[] = [
       retentionDisclosure.privacy.en[3],
       retentionDisclosure.privacy.en[4],
       retentionDisclosure.privacy.en[5],
-      "We keep the review question, answer and clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, you will lose any answers you have not downloaded. You can contact support to request access to or deletion of coaching text.",
+      "We keep the review question, answer and, for clarification questions already sent before the change, the clarification exchange so you can revisit and compare them until you close your account. If your coach closes their account, eligible text stays available and their name is hidden. If you close your account, the answers will no longer be available. You can contact support to request access to or deletion of coaching text. Feedback you newly send is delivered to the coach without delay in a form that identifies the request; feedback submitted under the earlier anonymous, delayed terms remains anonymous.",
       "We keep order, payment, tax, consent, and necessary report records for the applicable retention periods.",
     ],
   },
@@ -234,7 +234,7 @@ export const consumerHealthDataSections: LegalSection[] = [
   {
     title: "2. Categories and sources",
     body: [
-      "The only consumer health data that can reach us is health information a user includes, despite the notice above, in consultation text, athlete information, a clarification reply, or a video. We do not collect it from any other source, do not buy it, and do not infer it. We do not extract biometric templates and do not use geofencing around health-care facilities.",
+      "The only consumer health data that can reach us is health information a user includes, despite the notice above, in consultation text, athlete information, a clarification reply to a question already sent before the change, or a video. We do not collect it from any other source, do not buy it, and do not infer it. We do not extract biometric templates and do not use geofencing around health-care facilities.",
     ],
   },
   {
@@ -262,7 +262,7 @@ export const coachAddendumSections: LegalSection[] = [
   {
     title: "2. Fair treatment",
     body: [
-      "You are shown publicly, including in featured placement, only when your price has been approved and your payout account has been registered (with your profile complete), and the featured listing order is the order designated by the Operator. Declining requests does not affect your listing or its order. Before a suspension or removal takes effect, the Operator gives you notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
+      "You are shown publicly, including in featured placement, only when your price has been approved (with your profile complete), and the featured listing order is the order designated by the Operator. Registration of a payout account is not a condition of being shown publicly. Declining requests does not affect your listing or its order. Before a suspension or removal takes effect, the Operator gives you notice of the reason and an opportunity to respond, except where urgent action is needed for safety or legal compliance, in which case notice and an opportunity to respond follow promptly.",
     ],
   },
   {

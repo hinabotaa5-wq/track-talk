@@ -10,8 +10,8 @@ import { L } from "@/lib/i18n";
 import type { ReviewRequest } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 
-// 返却後に任意で書ける匿名の感想（本体 #911）。コーチには7日後に本文だけが届く。
-// 送らなくても他の操作（追加質問など）は何も止めない。
+// 返却後に任意で書ける感想（本体 #911、#1883 で即時・非匿名化）。
+// 送らなくても他の操作は何も止めない。
 const feedbackMaxLength = 500;
 
 function FeedbackForm({ request, token, onSubmitted }: { request: ReviewRequest; token: string | null; onSubmitted: () => void }) {
@@ -46,7 +46,7 @@ function FeedbackForm({ request, token, onSubmitted }: { request: ReviewRequest;
         onChange={(e) => setBody(e.target.value)}
         className="w-full rounded-xl border border-white/25 bg-white/10 p-3 text-sm"
       />
-      <p className="text-xs text-slate-300">{L("感想は匿名で、7日後にコーチへ届きます。どの添削への感想かはコーチには分かりません。")}</p>
+      <p className="text-xs text-slate-300">{L("感想はすぐにコーチへ届きます。どの添削への感想かもコーチに分かります。")}</p>
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" disabled={pending || !trimmed} onClick={() => void submit()}>{L("感想を送る")}</Button>
     </section>

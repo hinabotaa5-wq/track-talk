@@ -1,5 +1,4 @@
 "use client";
-import { VideoRetentionPanel } from "@/components/video-retention";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -57,8 +56,6 @@ function CoachingContractView() {
   const [polls, setPolls] = useState(0);
   const { session, token, loading } = useAuth();
   const router = useRouter();
-  const [retentionRefresh, setRetentionRefresh] = useState(0);
-  const [hidingVideos, setHidingVideos] = useState(false);
   const [contract, setContract] = useState<CoachingContract | null>(null);
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
@@ -187,13 +184,7 @@ function CoachingContractView() {
 
       {contract.status === "active" || contract.status === "suspended" || contract.status === "ended" || contract.status === "refunded" ? (
         <>
-          <VideoRetentionPanel kind="contract" id={contract.id} token={token} revision={contract.status}
-            onChange={(hiding) => {
-              setHidingVideos(Boolean(hiding));
-              if (!hiding) setRetentionRefresh((value) => value + 1);
-            }}
-          />
-          {!hidingVideos ? <CoachingMessages key={retentionRefresh} contract={contract} token={token} /> : null}
+          <CoachingMessages contract={contract} token={token} />
         </>
       ) : null}
 

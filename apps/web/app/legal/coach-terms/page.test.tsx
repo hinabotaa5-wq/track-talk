@@ -100,9 +100,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-15");
+  expect(coachTermsVersion).toBe("2026-12-16");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-15");
+  expect(html).toContain("Version: 2026-12-16");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {
@@ -150,6 +150,7 @@ it("#1650 T4: clause 8/9 に基準と通知・弁明手続が出る", () => {
     "may object within 14 days of that notice",
     "allow a 7-day period for the Coach to respond before deciding on suspension or ending",
     "A coach is shown publicly, including on the featured page, only when",
+    "Registration of a payout account is not a condition of being shown publicly",
     "The featured listing order is the order designated by TrackTalk",
     "The number of declined requests, acceptance rate, and response rate are not used to decide listing or listing order",
     "will in principle notify the Coach of the reason in advance before removing the Coach from the featured page",
@@ -158,4 +159,5 @@ it("#1650 T4: clause 8/9 に基準と通知・弁明手続が出る", () => {
   ]) {
     expect(html).toContain(phrase);
   }
+  expect(html).not.toContain("payout account has been registered");
 });

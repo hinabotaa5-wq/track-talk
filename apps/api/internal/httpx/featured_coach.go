@@ -60,7 +60,8 @@ func (f featuredSet) hidden(id uuid.UUID) bool {
 
 // listFeaturedCoaches は、特集コーチの ID の並びを返す公開エンドポイント（本体 #1193）。
 // Web が実行時に特集ページか一覧かを決めるために使う。認証は不要。特集0人なら空の配列。
-// 返すのは、詳細と同じ公開条件（ListPublicCoaches）を満たすコーチだけ（本体 #1289）。
+// 返すのは、詳細と同じ公開条件（承認済み＋有効価格あり）を満たすコーチだけ（本体 #1289・#1895）。
+// 受け取り口座の登録は表示の条件にしない。
 // 特集フラグが残ったまま登録終了・未承認になったコーチの ID を返すと、Web が存在しない詳細を
 // 取りに行ってしまう。特集モードの判定とゲート（loadFeaturedSet）は従来どおりフラグだけで決める。
 func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
@@ -76,14 +77,25 @@ func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	rows, err := s.q.ListPublicCoaches(r.Context(), db.ListPublicCoachesParams{Payments: s.stripe.Configured(), ProfileID: nil})
+	rows, err := s.q.ListPublicCoaches(r.Context(), nil)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	coachIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		coachIDs = append(coachIDs, row.ProfileID)
+	}
+	prices, err := s.effectiveCoachPrices(r.Context(), s.q, coachIDs)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
 	public := make(map[uuid.UUID]bool, len(rows))
 	for _, row := range rows {
-		public[row.ProfileID] = true
+		if hasPublicPrice(prices[row.ProfileID]) {
+			public[row.ProfileID] = true
+		}
 	}
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {

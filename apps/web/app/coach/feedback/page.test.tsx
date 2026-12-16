@@ -41,21 +41,25 @@ async function teardown(root: Root, container: HTMLDivElement) {
   setActiveLocale("ja");
 }
 
-// C1: 感想の本文だけが並び、日付・選手名・依頼へのリンクは出さない。
-it("一覧には感想の本文だけを並べ、日付・選手・依頼へのリンクを出さない", async () => {
+// C1 (#1883): 非匿名分は依頼リンク・種目・日付付き、匿名分（既存）は本文だけ。
+it("非匿名分は依頼へのリンクと日付を出し、匿名分は本文だけを出す", async () => {
   apiFetch.mockImplementation(async (path: string) => {
     if (path !== "/v1/coach/feedback") throw new Error(`Unexpected request: ${path}`);
-    return { feedbacks: [{ id: "f1", body: "とても分かりやすかったです" }, { id: "f2", body: "ドリルを続けます\n2行目" }] };
+    return { feedbacks: [
+      { id: "f1", body: "とても分かりやすかったです", anonymous: false, request_id: "review-1", event: "100m", created_at: "2026-12-15T01:00:00Z" },
+      { id: "f2", body: "ドリルを続けます\n2行目", anonymous: true },
+    ] };
   });
   const { container, root } = await renderPage();
   try {
     expect(apiFetch).toHaveBeenCalledWith("/v1/coach/feedback", { token: "token" });
     expect(container.querySelector("h1")?.textContent).toBe("感想");
-    const items = Array.from(container.querySelectorAll("li")).map((li) => li.textContent);
-    expect(items).toEqual(["とても分かりやすかったです", "ドリルを続けます\n2行目"]);
-    expect(container.querySelectorAll("a")).toHaveLength(0);
-    expect(container.querySelector("time")).toBeNull();
-    expect(container.textContent).not.toMatch(/\d{4}[/年-]\d{1,2}|\d{1,2}月\d{1,2}日|\d{1,2}:\d{2}/);
+    const items = Array.from(container.querySelectorAll("li"));
+    expect(items[0].textContent).toContain("100m");
+    expect(items[0].textContent).toContain("とても分かりやすかったです");
+    expect(items[0].querySelector("a")?.getAttribute("href")).toBe("/coach/requests/review-1");
+    expect(items[1].textContent).toBe("ドリルを続けます\n2行目");
+    expect(items[1].querySelector("a")).toBeNull();
     expect(container.textContent).not.toContain("まだ感想はありません。");
   } finally {
     await teardown(root, container);
@@ -98,7 +102,7 @@ it("英語では見出しが Feedback になる", async () => {
 });
 
 it("新しい文言には英訳がある", () => {
-  for (const key of ["まだ感想はありません。", "感想を読み込めませんでした"]) {
+  for (const key of ["まだ感想はありません。", "感想を読み込めませんでした", "添削への感想"]) {
     expect(en[key]).toBeTruthy();
   }
 });

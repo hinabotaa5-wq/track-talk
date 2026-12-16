@@ -47,17 +47,21 @@ it("規約に非専属・辞退自由・客観基準と通知弁明・返金条�
   expect(termsText).toContain("non-exclusive");
   expect(termsText).toContain("decline any individual request freely and without penalty");
   expect(termsText).toContain("switch acceptance on or off at any time");
-  expect(termsText).toContain("only when the coach's price has been approved and the coach's payout account has been registered");
+  expect(termsText).toContain("only when the coach's price has been approved (with the coach's profile complete)");
+  expect(termsText).toContain("Registration of a payout account is not a condition of public listing");
+  expect(allText).toContain("Registration of a payout account is not a condition of being shown publicly");
+  expect(allText).not.toContain("payout account has been registered");
   expect(termsText).toContain("featured listing order is the order designated by the Operator");
-  expect(termsText).toContain("coach replies once within seven days of your question");
+  expect(termsText).toContain("coach replies once within seven days of that question");
   expect(termsText).toContain("must not, without a time limit, arrange the same coaching outside TrackTalk");
   expect(termsText).toContain("notice of the reason and an opportunity to respond");
   expect(termsText).toContain("cancel from the request screen before the coach starts work, for a full refund");
   expect(termsText).toContain("refunded in full");
-  // 48時間起算: health-information check masks text and withholds coach
-  // notification until operator review; the clock runs from queue display.
+  // #1891: health-information check rejects the application for rewrite,
+  // showing the field and detected wording.
   expect(termsText).toContain("health-information check");
-  expect(termsText).toContain("the coach is not notified");
+  expect(termsText).toContain("the application is not accepted");
+  expect(termsText).toContain("please revise that part and apply again");
   expect(termsText).not.toContain("automatically refunded");
   expect(termsText).toContain("within 48 hours from that moment");
   expect(termsText).toContain("not a medical diagnosis");
@@ -134,7 +138,7 @@ it("米国向け文面は販売停止5州（WA・CT・NV・AK・CO）を明記�
 
 it("条番号に9Aがなく、文章保持の段落は保持の条（第10条）にあり、販売停止州への案内に保持理由が付く（#1841）", () => {
   expect(termsText).not.toContain("9A.");
-  expect(termsText).toContain("10. Video retention and downloads");
+  expect(termsText).toContain("10. Video retention");
   expect(termsText).toContain("13. Changes and contact");
   const eligibility = usTermsSections.find((sec) => sec.title.startsWith("3."))!;
   expect(eligibility.body.join("\n")).not.toContain("We keep review questions");

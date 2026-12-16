@@ -19,7 +19,7 @@ SET is_featured = true,
     updated_at = now()
 WHERE coach_profiles.profile_id = $1
   AND NOT coach_profiles.is_featured
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 // approved に遷移したコーチを特集の末尾に入れる（本体 #1203）。既に特集なら何も変えず、行は返らない。
@@ -63,6 +63,7 @@ func (q *Queries) AssignCoachFeaturedIfAbsent(ctx context.Context, profileID uui
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -161,7 +162,7 @@ SET status = 'ended',
     updated_at = now()
 WHERE profile_id = $1
   AND status = 'suspended'
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 // 運営が止めていたコーチを、戻さないまま登録を終えた状態にする。止めている間に留保していた報酬は消さず、
@@ -204,12 +205,13 @@ func (q *Queries) EndSuspendedCoach(ctx context.Context, profileID uuid.UUID) (C
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
 
 const getCoachProfile = `-- name: GetCoachProfile :one
-SELECT profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test FROM coach_profiles
+SELECT profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana FROM coach_profiles
 WHERE profile_id = $1
 `
 
@@ -251,6 +253,7 @@ func (q *Queries) GetCoachProfile(ctx context.Context, profileID uuid.UUID) (Coa
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -322,6 +325,8 @@ SELECT
     (c.stripe_account_id IS NOT NULL)::boolean AS stripe_linked,
     c.payouts_enabled,
     c.country_code,
+    -- 名前のカタカナ読み（本体 #1888）。運営が管理画面で現在の値を見るために返す。
+    c.name_kana,
     r.rating_count,
     r.rating_average
 FROM coach_profiles c
@@ -367,6 +372,7 @@ type ListCoachApplicationsRow struct {
 	StripeLinked          bool       `json:"stripe_linked"`
 	PayoutsEnabled        bool       `json:"payouts_enabled"`
 	CountryCode           string     `json:"country_code"`
+	NameKana              string     `json:"name_kana"`
 	RatingCount           int32      `json:"rating_count"`
 	RatingAverage         float64    `json:"rating_average"`
 }
@@ -403,6 +409,7 @@ func (q *Queries) ListCoachApplications(ctx context.Context, arg ListCoachApplic
 			&i.StripeLinked,
 			&i.PayoutsEnabled,
 			&i.CountryCode,
+			&i.NameKana,
 			&i.RatingCount,
 			&i.RatingAverage,
 		); err != nil {
@@ -494,6 +501,8 @@ SELECT
     -- 1回プランの受付状態と、国旗に使う国（本体 #932）。
     c.on_duty,
     c.country_code,
+    -- 名前のカタカナ読み（本体 #1888）。運営だけが設定し、名前の下に出す。
+    c.name_kana,
     r.rating_count,
     r.rating_average,
     -- 買い手側の「本人確認済み」表示の判定に使う（本体 #1155）。
@@ -526,15 +535,9 @@ CROSS JOIN LATERAL (
     ) x
 ) r
 WHERE c.status = 'approved'
-  AND (NOT $1::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
-  AND ($2::uuid IS NULL OR c.profile_id = $2)
+  AND ($1::uuid IS NULL OR c.profile_id = $1)
 ORDER BY c.tier, c.reviewed_at, c.profile_id
 `
-
-type ListPublicCoachesParams struct {
-	Payments  bool       `json:"payments"`
-	ProfileID *uuid.UUID `json:"profile_id"`
-}
 
 type ListPublicCoachesRow struct {
 	ProfileID              uuid.UUID  `json:"profile_id"`
@@ -551,6 +554,7 @@ type ListPublicCoachesRow struct {
 	ServiceTypes           []string   `json:"service_types"`
 	OnDuty                 bool       `json:"on_duty"`
 	CountryCode            string     `json:"country_code"`
+	NameKana               string     `json:"name_kana"`
 	RatingCount            int32      `json:"rating_count"`
 	RatingAverage          float64    `json:"rating_average"`
 	StripeAccountID        *string    `json:"stripe_account_id"`
@@ -564,11 +568,11 @@ type ListPublicCoachesRow struct {
 }
 
 // 依頼する前に見られるコーチ一覧。承認されたコーチだけ。★はこれまでの全部(添削とパーソナル指導)。
-// payments が true (Stripe 設定済み) のとき、国内コーチは受け取り口座の手続きが済んだ人だけ (本体 #1063)。
-// 海外コーチは運営が Wise で送金するため、Stripe の口座状態を条件にしない (本体 #1155)。
-// 翻訳などの内部処理は false を渡して従来どおり承認済み全員を対象にする。
-func (q *Queries) ListPublicCoaches(ctx context.Context, arg ListPublicCoachesParams) ([]ListPublicCoachesRow, error) {
-	rows, err := q.db.Query(ctx, listPublicCoaches, arg.Payments, arg.ProfileID)
+// 受け取り口座の登録は表示の条件にしない (本体 #1895)。国内コーチも口座未登録で表示し、
+// 受付・購入の可否は指名候補と payoutsReady のゲートで別に判定する。
+// 有効価格の有無による公開表示の絞り込みは handler 側 (publicCoaches / listFeaturedCoaches) が行う。
+func (q *Queries) ListPublicCoaches(ctx context.Context, profileID *uuid.UUID) ([]ListPublicCoachesRow, error) {
+	rows, err := q.db.Query(ctx, listPublicCoaches, profileID)
 	if err != nil {
 		return nil, err
 	}
@@ -591,6 +595,7 @@ func (q *Queries) ListPublicCoaches(ctx context.Context, arg ListPublicCoachesPa
 			&i.ServiceTypes,
 			&i.OnDuty,
 			&i.CountryCode,
+			&i.NameKana,
 			&i.RatingCount,
 			&i.RatingAverage,
 			&i.StripeAccountID,
@@ -624,7 +629,7 @@ func (q *Queries) LockCoachFeaturedOrder(ctx context.Context) error {
 }
 
 const lockCoachProfile = `-- name: LockCoachProfile :one
-SELECT profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test FROM coach_profiles
+SELECT profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana FROM coach_profiles
 WHERE profile_id = $1
 FOR UPDATE
 `
@@ -667,6 +672,7 @@ func (q *Queries) LockCoachProfile(ctx context.Context, profileID uuid.UUID) (Co
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -709,7 +715,7 @@ SET rating_reset_at = now(),
     updated_at = now()
 WHERE profile_id = $1
   AND status = 'approved'
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 // 評価で順番から外れたコーチを戻す。これより前の★は数えなくなる。
@@ -751,6 +757,7 @@ func (q *Queries) ResetCoachRating(ctx context.Context, profileID uuid.UUID) (Co
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -761,7 +768,7 @@ SET status = 'approved',
     updated_at = now()
 WHERE profile_id = $1
   AND status = 'suspended'
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 // 運営が止めたコーチを承認済みに戻す。受付はコーチが自分で入れ直す。
@@ -803,6 +810,7 @@ func (q *Queries) ResumeCoach(ctx context.Context, profileID uuid.UUID) (CoachPr
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -821,7 +829,7 @@ SET status = $1,
 WHERE profile_id = $2
   AND status = 'pending'
   AND ($1::text <> 'approved' OR photo_public_id IS NOT NULL)
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type ReviewCoachApplicationParams struct {
@@ -869,6 +877,7 @@ func (q *Queries) ReviewCoachApplication(ctx context.Context, arg ReviewCoachApp
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -878,7 +887,7 @@ UPDATE coach_profiles
 SET best_record_display = $1::text,
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachBestRecordDisplayParams struct {
@@ -925,6 +934,7 @@ func (q *Queries) SetCoachBestRecordDisplay(ctx context.Context, arg SetCoachBes
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -934,7 +944,7 @@ UPDATE coach_profiles
 SET country_code = $1::text,
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachCountryParams struct {
@@ -981,6 +991,7 @@ func (q *Queries) SetCoachCountry(ctx context.Context, arg SetCoachCountryParams
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -991,7 +1002,7 @@ SET is_featured = $1::bool,
     featured_order = $2,
     updated_at = now()
 WHERE profile_id = $3
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachFeaturedParams struct {
@@ -1040,6 +1051,65 @@ func (q *Queries) SetCoachFeatured(ctx context.Context, arg SetCoachFeaturedPara
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
+	)
+	return i, err
+}
+
+const setCoachNameKana = `-- name: SetCoachNameKana :one
+UPDATE coach_profiles
+SET name_kana = $1::text,
+    updated_at = now()
+WHERE profile_id = $2
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
+`
+
+type SetCoachNameKanaParams struct {
+	NameKana  string    `json:"name_kana"`
+	ProfileID uuid.UUID `json:"profile_id"`
+}
+
+// 運営がコーチ名のカタカナ読みを設定する（本体 #1888）。状態は問わない。コーチ本人には変更手段を作らない。
+// 空文字は読みなし（解除）。
+func (q *Queries) SetCoachNameKana(ctx context.Context, arg SetCoachNameKanaParams) (CoachProfile, error) {
+	row := q.db.QueryRow(ctx, setCoachNameKana, arg.NameKana, arg.ProfileID)
+	var i CoachProfile
+	err := row.Scan(
+		&i.ProfileID,
+		&i.Tier,
+		&i.Events,
+		&i.BestRecord,
+		&i.Achievements,
+		&i.Years,
+		&i.Status,
+		&i.AppliedAt,
+		&i.ReviewedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.OnDuty,
+		&i.DailyCap,
+		&i.LastOfferedAt,
+		&i.RatingResetAt,
+		&i.PhotoPublicID,
+		&i.PledgedAt,
+		&i.PledgeVersion,
+		&i.StripeAccountID,
+		&i.PayoutsEnabled,
+		&i.ServiceTypes,
+		&i.SnsUrls,
+		&i.Name,
+		&i.Hitokoto,
+		&i.CountryCode,
+		&i.WiseIdentityVerifiedAt,
+		&i.BestRecordDisplay,
+		&i.IsFeatured,
+		&i.FeaturedOrder,
+		&i.ProofUrl,
+		&i.ProofImagePublicID,
+		&i.ProfilePhotoPublicIds,
+		&i.CapacityLimit,
+		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -1120,7 +1190,7 @@ SET proof_url = $1,
     proof_image_public_id = $2,
     updated_at = now()
 WHERE profile_id = $3
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachProofParams struct {
@@ -1169,6 +1239,7 @@ func (q *Queries) SetCoachProof(ctx context.Context, arg SetCoachProofParams) (C
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -1178,7 +1249,7 @@ UPDATE coach_profiles
 SET wise_identity_verified_at = CASE WHEN $1::bool THEN now() ELSE NULL END,
     updated_at = now()
 WHERE profile_id = $2
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SetCoachWiseIdentityVerifiedParams struct {
@@ -1226,6 +1297,7 @@ func (q *Queries) SetCoachWiseIdentityVerified(ctx context.Context, arg SetCoach
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -1248,7 +1320,7 @@ SET tier = EXCLUDED.tier,
     reviewed_at = NULL,
     updated_at = now()
 WHERE coach_profiles.status IN ('pending', 'rejected', 'withdrawn')
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type SubmitCoachApplicationParams struct {
@@ -1315,6 +1387,7 @@ func (q *Queries) SubmitCoachApplication(ctx context.Context, arg SubmitCoachApp
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -1326,7 +1399,7 @@ SET status = 'suspended',
     updated_at = now()
 WHERE profile_id = $1
   AND status = 'approved'
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 // 運営が承認済みのコーチを止める。受付も止める。コーチの機能は毎回 status を見るので、次の操作から使えなくなる。
@@ -1368,6 +1441,7 @@ func (q *Queries) SuspendCoach(ctx context.Context, profileID uuid.UUID) (CoachP
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -1384,7 +1458,7 @@ SET name = COALESCE(NULLIF($1::text, ''), name),
     updated_at = now()
 WHERE profile_id = $8
   AND status = 'approved'
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type UpdateCoachProfileParams struct {
@@ -1447,6 +1521,7 @@ func (q *Queries) UpdateCoachProfile(ctx context.Context, arg UpdateCoachProfile
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }
@@ -1455,7 +1530,7 @@ const updateCoachServices = `-- name: UpdateCoachServices :one
 UPDATE coach_profiles
 SET service_types = $1::text[], updated_at = now()
 WHERE profile_id = $2 AND status = 'approved'
-RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test
+RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana
 `
 
 type UpdateCoachServicesParams struct {
@@ -1501,6 +1576,7 @@ func (q *Queries) UpdateCoachServices(ctx context.Context, arg UpdateCoachServic
 		&i.ProfilePhotoPublicIds,
 		&i.CapacityLimit,
 		&i.IsTest,
+		&i.NameKana,
 	)
 	return i, err
 }

@@ -370,6 +370,7 @@ type CoachProfile struct {
 	ProfilePhotoPublicIds  []string   `json:"profile_photo_public_ids"`
 	CapacityLimit          *int32     `json:"capacity_limit"`
 	IsTest                 bool       `json:"is_test"`
+	NameKana               string     `json:"name_kana"`
 }
 
 type CoachProfileTranslation struct {
@@ -2133,6 +2134,7 @@ type ReviewFeedback struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	VisibleAt  time.Time  `json:"visible_at"`
 	NotifiedAt *time.Time `json:"notified_at"`
+	Anonymous  bool       `json:"anonymous"`
 }
 
 type ReviewOffer struct {

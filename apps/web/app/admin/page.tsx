@@ -486,6 +486,21 @@ function CoachesAdmin({ token }: { token: string | null }) {
     }
   }
 
+  // コーチ名のカタカナ読みを設定する（本体 #1888）。読みは運営だけが設定し、コーチ本人は変更できない。空で解除。
+  async function setNameKana(a: AdminCoachApplication, kana: string) {
+    try {
+      const d = await apiFetch<{ application: { name_kana: string } }>(`/v1/admin/coaching/coaches/${a.profile_id}/name-kana`, {
+        method: "POST",
+        token,
+        body: JSON.stringify({ name_kana: kana }),
+      });
+      setItems((current) => current.map((x) => (x.profile_id === a.profile_id ? { ...x, name_kana: d.application.name_kana } : x)));
+      setMessage("カタカナ読みを設定しました");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "カタカナ読みを設定できませんでした");
+    }
+  }
+
   // コーチの記録ピルの表示モードを設定する（本体 #1191）。運営だけが設定する。
   async function setBestRecordDisplay(a: AdminCoachApplication, mode: BestRecordDisplay) {
     try {
@@ -622,6 +637,7 @@ function CoachesAdmin({ token }: { token: string | null }) {
               </p>
             ) : null}
             <CoachCountryForm key={a.country_code} application={a} onSubmit={(code) => setCountry(a, code)} />
+            <CoachNameKanaForm key={`kana-${a.name_kana ?? ""}`} application={a} onSubmit={(kana) => setNameKana(a, kana)} />
             <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
             <CoachFeaturedForm key={`${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
             <CoachProofForm key={a.proof_url ?? ""} application={a} onSubmit={(url) => setProof(a, url)} />
@@ -694,6 +710,38 @@ function CoachCountryForm({ application, onSubmit }: { application: AdminCoachAp
       />
       <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
         国を設定
+      </Button>
+    </form>
+  );
+}
+
+// コーチ名のカタカナ読みの表示と設定欄（本体 #1888）。「コーチ」タブの応募行だけに出す。コーチ本人の画面には置かない。
+// 空で保存すると読みを解除する。
+function CoachNameKanaForm({ application, onSubmit }: { application: AdminCoachApplication; onSubmit: (kana: string) => Promise<void> }) {
+  const [kana, setKana] = useState(application.name_kana ?? "");
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        void onSubmit(kana).finally(() => setBusy(false));
+      }}
+    >
+      <span data-testid="coach-name-kana">
+        カタカナ読み: {application.name_kana ? application.name_kana : "未設定"}
+      </span>
+      <input
+        name="name_kana" aria-label="カタカナ読み"
+        value={kana}
+        maxLength={50}
+        placeholder="例：ナイジェル・グリーン"
+        onChange={(e) => setKana(e.target.value)}
+        className="w-56 rounded-md border border-white/25 bg-white/10 px-2 py-1 text-sm"
+      />
+      <Button type="submit" variant="secondary" disabled={busy} className="px-3 py-1.5 text-xs">
+        読みを設定
       </Button>
     </form>
   );

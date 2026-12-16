@@ -3,7 +3,9 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -24,11 +26,17 @@ import (
 //   - 審査判断は運営のみ。停止・返金はフィルタ単独では決めず、運営の
 //     stop_and_refund 判断で返金要求として記録する (実行は A12)。
 
+type healthDetection struct {
+	Field string   `json:"field"`
+	Terms []string `json:"terms"`
+}
+
 type healthScanOutcome struct {
 	Level      commerce.FilterLevel
 	RedCount   int
 	YellowHits int
 	MaskedText string
+	Detections []healthDetection
 }
 
 // scanHealthFields masks every field and aggregates the verdict. The
@@ -36,7 +44,19 @@ type healthScanOutcome struct {
 func scanHealthFields(fields map[string]*string) healthScanOutcome {
 	out := healthScanOutcome{Level: commerce.FilterClear}
 	var masked []string
-	for _, name := range []string{"question", "body", "focus_note", "body_condition", "subject_description", "title", "pb", "goal_time", "wind_speed", "race_time"} {
+	names := []string{"question", "body", "focus_note", "body_condition", "subject_description", "title", "pb", "goal_time", "wind_speed", "race_time"}
+	seen := map[string]bool{}
+	for _, name := range names {
+		seen[name] = true
+	}
+	var extra []string
+	for name := range fields {
+		if !seen[name] {
+			extra = append(extra, name)
+		}
+	}
+	sort.Strings(extra)
+	for _, name := range append(names, extra...) {
 		ptr, ok := fields[name]
 		if !ok || ptr == nil || *ptr == "" {
 			continue
@@ -44,6 +64,7 @@ func scanHealthFields(fields map[string]*string) healthScanOutcome {
 		scan := commerce.ScanHealthText(*ptr)
 		*ptr = scan.MaskedText
 		if scan.Level != commerce.FilterClear {
+			out.Detections = append(out.Detections, healthDetection{Field: name, Terms: scan.Terms})
 			masked = append(masked, name+": "+scan.MaskedText)
 			out.RedCount += scan.RedCount
 			out.YellowHits += scan.YellowHits
@@ -73,6 +94,7 @@ func mergeHealthOutcomes(outcomes ...healthScanOutcome) healthScanOutcome {
 		if !o.detected() {
 			continue
 		}
+		out.Detections = append(out.Detections, o.Detections...)
 		masked = append(masked, o.MaskedText)
 		out.RedCount += o.RedCount
 		out.YellowHits += o.YellowHits
@@ -88,23 +110,94 @@ func mergeHealthOutcomes(outcomes ...healthScanOutcome) healthScanOutcome {
 
 // scanPremiumHealth masks premium group/video free text in place.
 func scanPremiumHealth(groups []premiumGroup, pb, goalTime *string) healthScanOutcome {
+	return scanPremiumHealthMode(groups, pb, goalTime, true)
+}
+
+// detectPremiumHealth reports detections without mutating the text (#1891).
+func detectPremiumHealth(groups []premiumGroup, pb, goalTime *string) healthScanOutcome {
+	return scanPremiumHealthMode(groups, pb, goalTime, false)
+}
+
+func scanPremiumHealthMode(groups []premiumGroup, pb, goalTime *string, mask bool) healthScanOutcome {
+	scan := scanHealthFields
+	if !mask {
+		scan = detectHealthFields
+	}
 	outcomes := []healthScanOutcome{
-		scanHealthFields(map[string]*string{"pb": pb, "goal_time": goalTime}),
+		scan(map[string]*string{"pb": pb, "goal_time": goalTime}),
 	}
 	for gi := range groups {
 		g := &groups[gi]
-		outcomes = append(outcomes, scanHealthFields(map[string]*string{
-			"title": &g.title, "focus_note": g.focusNote,
+		outcomes = append(outcomes, scan(map[string]*string{
+			fmt.Sprintf("groups.%d.title", gi):      &g.title,
+			fmt.Sprintf("groups.%d.focus_note", gi): g.focusNote,
 		}))
 		for vi := range g.videos {
 			v := &g.videos[vi]
-			outcomes = append(outcomes, scanHealthFields(map[string]*string{
-				"subject_description": v.subjectDescription, "race_time": v.raceTime,
-				"wind_speed": v.windSpeed, "body_condition": v.bodyCondition,
+			prefix := fmt.Sprintf("groups.%d.videos.%d.", gi, vi)
+			outcomes = append(outcomes, scan(map[string]*string{
+				prefix + "subject_description": v.subjectDescription,
+				prefix + "race_time":           v.raceTime,
+				prefix + "wind_speed":          v.windSpeed,
+				prefix + "body_condition":      v.bodyCondition,
 			}))
 		}
 	}
 	return mergeHealthOutcomes(outcomes...)
+}
+
+// detectHealthFields reports detections without mutating the fields (#1891:
+// application text is rewritten by the author, not masked and stored).
+func detectHealthFields(fields map[string]*string) healthScanOutcome {
+	copies := make(map[string]*string, len(fields))
+	for name, ptr := range fields {
+		if ptr == nil {
+			continue
+		}
+		v := *ptr
+		copies[name] = &v
+	}
+	return scanHealthFields(copies)
+}
+
+// writeHealthDetectedError rejects an application whose text contains
+// detected health terms, naming the field and terms for the author (#1891).
+func writeHealthDetectedError(w http.ResponseWriter, outcome healthScanOutcome) {
+	JSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{
+		"code":       "health_information_detected",
+		"message":    "医療情報は書かないでください。修正してください。",
+		"detections": outcome.Detections,
+	}})
+}
+
+type healthCheckReq struct {
+	Fields []struct {
+		Field string `json:"field"`
+		Text  string `json:"text"`
+	} `json:"fields"`
+}
+
+// healthCheck is the pre-confirmation check (#1891): it stores and logs
+// nothing and returns per-field detections so the form can show the field
+// and the matched terms before the confirmation screen.
+func (s *Server) healthCheck(w http.ResponseWriter, r *http.Request) {
+	var req healthCheckReq
+	if err := DecodeJSON(r, &req); err != nil || len(req.Fields) == 0 || len(req.Fields) > 64 {
+		FieldError(w, map[string]string{"fields": "入力内容を確認してください"})
+		return
+	}
+	detections := []healthDetection{}
+	for _, f := range req.Fields {
+		if f.Field == "" || len(f.Field) > 128 || len([]rune(f.Text)) > 4000 {
+			FieldError(w, map[string]string{"fields": "入力内容を確認してください"})
+			return
+		}
+		scan := commerce.ScanHealthText(f.Text)
+		if scan.Level != commerce.FilterClear {
+			detections = append(detections, healthDetection{Field: f.Field, Terms: scan.Terms})
+		}
+	}
+	JSON(w, http.StatusOK, map[string]any{"detections": detections})
 }
 
 // quarantineHealthText records a detected submission in the review queue.

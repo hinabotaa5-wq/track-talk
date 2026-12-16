@@ -556,7 +556,7 @@ func TestPremiumLeavesStandardUnchanged(t *testing.T) {
 	}
 }
 
-// S1：プレミアムの動画も、保持期限（返却から7日でスレッドが終わり、そこから30日）で消し、退会でも消す。
+// S1：プレミアムの動画も、保持期限（返却から30日）で消し、退会でも消す。
 func TestPremiumVideosPurgedWithRetentionAndWithdrawal(t *testing.T) {
 	_, deleted := retentionCloud(t)
 	now := time.Now()
@@ -597,7 +597,7 @@ func TestPremiumVideosPurgedWithRetentionAndWithdrawal(t *testing.T) {
 		t.Fatalf("reuse %d %s", rec.Code, rec.Body.String())
 	}
 
-	execSQLArgs(t, `UPDATE review_requests SET returned_at=now()-interval '36 days' WHERE id=$1`, created.ID)
+	execSQLArgs(t, `UPDATE review_requests SET returned_at=now()-interval '29 days' WHERE id=$1`, created.ID)
 	if rec := cleanupRequest(h, "storage-secret"); rec.Code != 200 {
 		t.Fatalf("cleanup %d %s", rec.Code, rec.Body.String())
 	}
