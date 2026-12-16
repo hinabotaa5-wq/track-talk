@@ -23,7 +23,8 @@ async function selectCountry(page: Page, value: string, ready: () => Promise<voi
 async function submitEmailRegistration(page: Page) {
   await page.getByPlaceholder("メール", { exact: true }).fill("a01@example.test");
   await page.getByPlaceholder("パスワード（8文字以上）").fill("synthetic-signup-password");
-  // 日本向け同意に加え、米国申告では US 規約・プライバシーと CHDPP の同意も要る。
+  // 日本申告では日本語文書＋国外提供、米国申告では国外提供＋US 規約・プライバシー
+  // （CHDPP は WA・NV のみ）に同意する。米国申告で日本語文書の同意は取らない（R-01）。
   for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
   await page.getByRole("button", { name: "登録", exact: true }).click();
   await expect(page).toHaveURL(/\/register\/sent$/);
@@ -40,6 +41,7 @@ test("JP registration keeps email and Google and requires no date of birth", asy
     await expect(page.getByRole("button", { name: "Googleで登録" })).toBeVisible({ timeout: 1_000 });
   });
   await expect(page.getByLabel("生年月日")).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーと国外への個人情報の提供に同意する" })).toBeVisible();
   await submitEmailRegistration(page);
   expect(submissions).toEqual([expect.objectContaining({ country: "JP" })]);
   expect(submissions[0]).not.toHaveProperty("date_of_birth");
@@ -77,6 +79,11 @@ test("US requires a state and holds email signup until the age check passes", as
   await page.getByLabel("生年月日").fill("2008-12-13");
   await page.getByRole("button", { name: "年齢を確認" }).click();
   await expect(page.getByLabel("生年月日")).toHaveCount(0);
+  // 米国申告では日本語文書への同意を取らない（R-01）。DC は CHDPP の同意も出ない。
+  await expect(page.getByRole("checkbox", { name: /利用規約・コミュニティガイドライン・プライバシーポリシー/ })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "国外への個人情報の提供に同意する", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "米国向け利用規約と米国向けプライバシーポリシーに同意する" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "消費者健康データプライバシーポリシーに同意する" })).toHaveCount(0);
   await submitEmailRegistration(page);
   expect(ages).toEqual([
     { country: "US", state: "DC", date_of_birth: "2008-12-14" },
@@ -164,7 +171,9 @@ test("residence JP→US requests an age check and submits the selected state and
   await page.getByLabel("居住している州・地域").selectOption("DC");
   await page.getByLabel("生年月日").fill("2000-01-01");
   const checkboxes = page.getByRole("checkbox");
-  await expect(checkboxes).toHaveCount(3);
+  // 米国への変更では日本語文書への同意を取らない（R-01）。US 文書の2件だけ。
+  await expect(checkboxes).toHaveCount(2);
+  await expect(page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意する" })).toHaveCount(0);
   for (const checkbox of await checkboxes.all()) await checkbox.check();
   expect(posts).toEqual([]);
   await page.getByRole("button", { name: "居住地を申告する" }).click();
@@ -175,7 +184,6 @@ test("residence JP→US requests an age check and submits the selected state and
     { path: "/v1/me/consents/residence/start", body: { country: "US", state: "DC" } },
     { path: "/v1/me/consents/residence", body: {
       country: "US", state: "DC", date_of_birth: "2000-01-01", language: "ja",
-      versions: { terms: documentConsentVersions.terms, privacy: documentConsentVersions.privacy },
       us_versions: usDocumentConsentVersions,
     } },
   ]);
@@ -185,7 +193,7 @@ test("residence US→JP needs only domestic consent", async ({ page, context, ba
   const posts = await mockResidenceSettings(page, context, baseURL!, { country: "US", state: "CA" });
   await selectCountry(page, "JP", () => expect(page.getByLabel("生年月日")).toHaveCount(0));
   await expect(page.getByRole("checkbox")).toHaveCount(1);
-  await page.getByRole("checkbox").check();
+  await page.getByRole("checkbox", { name: "利用規約とプライバシーポリシーに同意する" }).check();
   await page.getByRole("button", { name: "居住地を申告する" }).click();
   await expect(page.getByText("居住地の変更手続きが完了しました。")).toBeVisible();
   await expect(page.locator("dd")).toHaveText("日本");
