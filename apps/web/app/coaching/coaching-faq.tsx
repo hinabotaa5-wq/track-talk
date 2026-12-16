@@ -14,7 +14,7 @@ export const coachingFaqItems = [
   },
   {
     question: "料金はいくらですか？",
-    answer: "料金はコーチごと（税込表示、下限500円）。紹介クーポンは1,000円×2枚（友達2人の購入で付与、3,000円以上の申込みに1回1枚、期限は付与から6か月）。現在、申込みは日本に居住する方を対象とし、お支払いは日本で発行されたクレジットカードのみです。",
+    answer: "料金はコーチごと（税込表示、下限500円）。友達2人の購入で25%OFFクーポン1枚を付与します（最低利用額・割引上限なし、期限は付与から6か月、1回の申込みに1枚）。発行済みの固定額クーポンは従来の条件で使えます。現在、申込みは日本に居住する方を対象とし、お支払いは日本で発行されたクレジットカードのみです。",
   },
   {
     question: "回答はいつ返ってきますか？",
@@ -43,7 +43,7 @@ export const coachingFaqItemsEn = [
   },
   {
     question: "How much does it cost?",
-    answer: "Prices vary by coach (tax included, minimum 500 yen). Referral coupons: two 1,000-yen coupons when two friends buy, one per request of 3,000 yen or more, valid 6 months. Requests are currently for Japan residents paying with a Japan-issued card. US opening will cover 45 states and DC (excluding WA, CT, NV, AK and CO); US residents may use a card from any country.",
+    answer: "Prices vary by coach (tax included, minimum 500 yen). When two friends buy, you receive one 25% OFF coupon, valid for 6 months with no minimum purchase or discount cap. One coupon per request. Previously issued fixed-value coupons keep their original terms. Requests are currently for Japan residents paying with a Japan-issued card. US opening will cover 45 states and DC (excluding WA, CT, NV, AK and CO); US residents may use a card from any country.",
   },
   {
     question: "When will I get my review?",

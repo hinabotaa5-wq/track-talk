@@ -24,14 +24,17 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	seedUSConsents(t, uid)
 	couponID := "refund-test-" + uuid.NewString()
 	execSQLArgs(t, `INSERT INTO commerce_coupons
-		(coupon_id, owner_id, currency, face_minor, min_price_minor, expiry_months, balance_minor,
+		(coupon_id, owner_id, currency, face_minor, min_price_minor, discount_percent, expiry_months, balance_minor,
 		 status, issued_at, available_at, expires_at)
-		VALUES ($1, $2, 'USD', 650, 2000, 6, 650, 'available', now(), now(), now()+interval '6 months')`, couponID, uid)
+		VALUES ($1, $2, 'USD', 0, 0, 25, 6, 0, 'available', now(), now(), now()+interval '6 months')`, couponID, uid)
 	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_coupons WHERE coupon_id=$1`, couponID) })
 	body := reviewBodyFor(t, h, tok)
 	body["method"] = "card"
 	body = addUSConsentBody(body)
 	q := attachUSDQuote(t, h, tok, body, coach, "standard", "KY", true)
+	if q.CouponCents != 1250 || q.TaxCents != 225 || q.TotalCents != 3975 {
+		t.Fatalf("percentage quote: %+v", q)
+	}
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
 	var created struct {
 		ID string `json:"id"`
@@ -59,7 +62,7 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	object := map[string]any{
 		"id": sessionID, "payment_status": "paid", "payment_intent": "pi_usd_refund",
 		"amount_total": q.TotalCents, "currency": "usd", "client_reference_id": orderID,
-		"livemode": false,
+		"livemode":         false,
 		"customer_details": map[string]any{"email": buyerEmail},
 		"metadata":         map[string]string{"kind": "commerce_us", "order_id": orderID},
 	}
@@ -99,8 +102,8 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	var balance int64
 	var couponStatus string
 	queryRowArgs(t, `SELECT balance_minor, status FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &balance, &couponStatus)
-	if balance != q.CouponCents || couponStatus != "available" {
-		t.Fatalf("coupon balance=%d status=%s want %d available", balance, couponStatus, q.CouponCents)
+	if balance != 0 || couponStatus != "available" {
+		t.Fatalf("coupon balance=%d status=%s want zero balance and available", balance, couponStatus)
 	}
 	var executions int64
 	queryRowArgs(t, `SELECT count(*) FROM fraud_refund_executions WHERE order_id=$1`, []any{orderID}, &executions)

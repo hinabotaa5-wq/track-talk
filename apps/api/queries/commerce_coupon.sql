@@ -38,10 +38,10 @@ RETURNING *;
 
 -- name: InsertCommerceCouponPair :one
 INSERT INTO commerce_coupon_pairs (
-    pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, formed_at)
+    pair_key, referrer_id, seq, currency, face_minor, min_price_minor, discount_percent, expiry_months, formed_at)
 VALUES (sqlc.arg(pair_key)::text, sqlc.arg(referrer_id)::uuid, sqlc.arg(seq)::bigint,
         sqlc.arg(currency)::text, sqlc.arg(face_minor)::bigint,
-        sqlc.arg(min_price_minor)::bigint, sqlc.arg(expiry_months)::integer,
+        sqlc.arg(min_price_minor)::bigint, sqlc.narg(discount_percent)::smallint, sqlc.arg(expiry_months)::integer,
         sqlc.arg(formed_at)::timestamptz)
 RETURNING *;
 
@@ -61,11 +61,11 @@ RETURNING *;
 
 -- name: InsertCommerceCoupon :one
 INSERT INTO commerce_coupons (
-    coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months,
+    coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, discount_percent, expiry_months,
     balance_minor, status, issued_at, available_at, expires_at, expiry_suspended)
 VALUES (sqlc.arg(coupon_id)::text, sqlc.arg(owner_id)::uuid, sqlc.narg(pair_key)::text,
         sqlc.arg(currency)::text, sqlc.arg(face_minor)::bigint,
-        sqlc.arg(min_price_minor)::bigint, sqlc.arg(expiry_months)::integer,
+        sqlc.arg(min_price_minor)::bigint, sqlc.narg(discount_percent)::smallint, sqlc.arg(expiry_months)::integer,
         sqlc.arg(balance_minor)::bigint, sqlc.arg(status)::text,
         sqlc.arg(issued_at)::timestamptz, sqlc.narg(available_at)::timestamptz,
         sqlc.narg(expires_at)::timestamptz, sqlc.arg(expiry_suspended)::boolean)

@@ -281,7 +281,7 @@ type reviewRequestReq struct {
 	UseTickets   bool   `json:"use_tickets"`
 	TicketKind   string `json:"ticket_kind"`
 	ReferralCode string `json:"referral_code"`
-	// 紹介特典のクーポンを1枚使うか（本体 #1031。¥2,000、¥3,000 以上の申込みだけ＝#1453）。coupon_id を指定したらその1枚、なければ期限の早いもの。
+	// 紹介特典のクーポンを1枚使うか。coupon_id を指定したらその1枚、なければ割引額が最大の枚（同額なら期限が早いもの）。
 	UseCoupon bool       `json:"use_coupon"`
 	CouponID  *uuid.UUID `json:"coupon_id"`
 	// 選手が選んだコーチ。おまかせ(REVIEW_RANDOM_ASSIGN_ENABLED)を止めている間は必須。
@@ -486,18 +486,18 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	cashPrice := int32(0)
 	couponYen := int32(0)
-	// クーポンは申込金額が下限以上のときだけ使える。黙って外したり適用したりせず、フィールドエラーで断る（本体 #1453）。
-	if useCoupon && len(fields) == 0 && !couponUsableFor(basePrice) {
-		fields["use_coupon"] = couponMinPriceMessage
-	}
 	if useCoupon && len(fields) == 0 {
-		// 割引額は実際に使う1枚の額面で決める（既存 ¥2,000 と新規 ¥1,000 の混在に対応。本体 #1623）。
-		amount, err := couponAmountForOrder(r.Context(), s.q, p.ID, req.CouponID)
+		_, discount, err := couponForOrder(r.Context(), s.q, p.ID, req.CouponID, basePrice)
 		if err != nil {
-			MapDBError(w, err)
+			var rule *ticketRuleError
+			if errors.As(err, &rule) && rule.message == couponMinPriceMessage {
+				FieldError(w, map[string]string{"use_coupon": couponMinPriceMessage})
+				return
+			}
+			writeCheckoutError(w, err)
 			return
 		}
-		couponYen = couponDiscount(basePrice, amount)
+		couponYen = discount
 	}
 	cashPrice = couponCashPrice(basePrice, couponYen)
 	payments := reviewNeedsPayment(s.stripe.Configured(), cashPrice)

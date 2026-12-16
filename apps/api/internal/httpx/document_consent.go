@@ -62,7 +62,7 @@ import (
 // 記述を削除し項番号を繰り上げ、ガイドラインとプライバシーのチケット言及も削除）。
 // 同日の版が公開済みのため枝番にする。最終更新日はいずれも2026年12月16日のまま。
 const (
-	termsDocumentVersion      = "terms-2026-12-16b"
+	termsDocumentVersion      = "terms-2026-12-17"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
 	privacyDocumentVersion    = "privacy-2026-12-16c"
 	// Provisional retention approved in #953; replace here after legal confirmation.

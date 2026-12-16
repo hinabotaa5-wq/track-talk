@@ -1,7 +1,6 @@
 package httpx
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -15,10 +14,10 @@ func TestCouponCashPriceAndPaymentSkip(t *testing.T) {
 		price, discount, cash int32
 		pay                   bool
 	}{
-		{3000, couponDiscount(3000, referralCouponYen), 2000, true},
-		{8000, couponDiscount(8000, referralCouponYen), 7000, true},
+		{3000, 1000, 2000, true},
+		{8000, 1000, 7000, true},
 		// 0円の経路は残す（現行の額面・下限では起きないが、額面が価格以上のクーポンで動く）。
-		{1000, couponDiscount(1000, referralCouponYen), 0, false},
+		{1000, 1000, 0, false},
 		{1000, 0, 1000, true},
 	}
 	for _, c := range cases {
@@ -38,39 +37,49 @@ func TestCouponCashPriceAndPaymentSkip(t *testing.T) {
 	}
 }
 
-// 本体 #1623：新規付与は ¥1,000×2枚、使えるのは申込金額 ¥3,000 以上だけ。¥1,000 < ¥3,000 なので、クーポンだけで0円にはならない。
-func TestReferralCouponFaceAndMinimum(t *testing.T) {
-	if referralCouponYen != 1000 || couponMinPriceYen != 3000 {
-		t.Fatalf("face %d min %d", referralCouponYen, couponMinPriceYen)
+func TestReferralCouponDiscountAndMinimum(t *testing.T) {
+	percent := referralCouponPercent
+	for price, want := range map[int32]int32{900: 225, 999: 249, 1500: 375, 4500: 1125, 5000: 1250, 8000: 2000, 25000: 6250} {
+		if discount, usable := couponDiscount(price, db.CoachingCoupon{DiscountPercent: &percent}); !usable || discount != want {
+			t.Errorf("price %d discount %d usable %v, want %d", price, discount, usable, want)
+		}
 	}
-	if couponUsableFor(2999) || !couponUsableFor(3000) || !couponUsableFor(8000) {
-		t.Fatal("couponUsableFor boundary")
-	}
-	if couponCashPrice(couponMinPriceYen, couponDiscount(couponMinPriceYen, referralCouponYen)) <= 0 {
-		t.Fatal("coupon alone covers the minimum price")
-	}
-}
-
-// 本体 #1453 二重の防御：申込口の検査を抜けた依頼でも、下限に満たなければクーポンを確保しない（DB に触る前に断る）。
-func TestReserveReviewCouponRejectsBelowMinimum(t *testing.T) {
-	var q *db.Queries
-	err := reserveReviewCoupon(context.Background(), q, uuid.New(), nil, db.ReviewRequest{BasePriceYen: 2999, CouponDiscountYen: 2000})
-	var rule *ticketRuleError
-	if !errors.As(err, &rule) || rule.code != "coupon_unavailable" || rule.message != couponMinPriceMessage {
-		t.Fatalf("err %v", err)
+	for _, amount := range []int32{1000, 2000} {
+		c := db.CoachingCoupon{ID: uuid.New(), AmountYen: amount}
+		_, _, err := selectReviewCoupon([]db.CoachingCoupon{c}, &c.ID, 2999)
+		var rule *ticketRuleError
+		if !errors.As(err, &rule) || rule.message != couponMinPriceMessage {
+			t.Fatalf("fixed coupon allowed below minimum: %v", err)
+		}
+		if discount, usable := couponDiscount(3000, c); !usable || discount != amount {
+			t.Fatalf("fixed coupon at minimum: discount %d usable %v", discount, usable)
+		}
 	}
 }
 
-// 本体 #1623 T10：残高表示の額面は次に使われる1枚の実際の額面（既存 ¥2,000 と新規 ¥1,000 の混在でも一致する）。
-// 保有がなければ新規付与の額面 ¥1,000 を出す。
-func TestCouponJSONAmount(t *testing.T) {
-	if got := couponJSON(db.CouponBalanceRow{Available: 3, AmountYen: 2000})["amount_yen"]; got != int32(2000) {
-		t.Fatalf("mixed next 2000: %v", got)
+func TestCouponSelectionAndSummary(t *testing.T) {
+	percent := referralCouponPercent
+	fixed := db.CoachingCoupon{ID: uuid.New(), AmountYen: 2000}
+	percentage := db.CoachingCoupon{ID: uuid.New(), DiscountPercent: &percent}
+	coupons := []db.CoachingCoupon{fixed, percentage}
+	for _, tc := range []struct {
+		price int32
+		id    *uuid.UUID
+		want  uuid.UUID
+	}{
+		{900, nil, percentage.ID},
+		{4500, nil, fixed.ID},
+		{8000, nil, fixed.ID},
+		{25000, nil, percentage.ID},
+		{25000, &fixed.ID, fixed.ID},
+	} {
+		got, _, err := selectReviewCoupon(coupons, tc.id, tc.price)
+		if err != nil || got.ID != tc.want {
+			t.Fatalf("price %d: selected %s err %v, want %s", tc.price, got.ID, err, tc.want)
+		}
 	}
-	if got := couponJSON(db.CouponBalanceRow{Available: 2, AmountYen: 1000})["amount_yen"]; got != int32(1000) {
-		t.Fatalf("next 1000: %v", got)
-	}
-	if got := couponJSON(db.CouponBalanceRow{Available: 0, AmountYen: 0})["amount_yen"]; got != referralCouponYen {
-		t.Fatalf("empty: %v", got)
+	summary := couponJSON(coupons)
+	if summary["amount_yen"] != int32(2000) || summary["available"] != 1 || len(summary["items"].([]map[string]any)) != 2 {
+		t.Fatalf("mixed summary: %+v", summary)
 	}
 }

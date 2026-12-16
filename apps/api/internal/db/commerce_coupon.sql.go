@@ -61,7 +61,7 @@ func (q *Queries) GetCommerceAttribution(ctx context.Context, refereeID uuid.UUI
 }
 
 const getCommerceCoupon = `-- name: GetCommerceCoupon :one
-SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at FROM commerce_coupons WHERE coupon_id = $1::text
+SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent FROM commerce_coupons WHERE coupon_id = $1::text
 `
 
 func (q *Queries) GetCommerceCoupon(ctx context.Context, couponID string) (CommerceCoupon, error) {
@@ -89,6 +89,7 @@ func (q *Queries) GetCommerceCoupon(ctx context.Context, couponID string) (Comme
 		&i.Reminded7dAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -114,7 +115,7 @@ func (q *Queries) GetCommerceCouponEventByKey(ctx context.Context, idempotencyKe
 }
 
 const getCommerceCouponForUpdate = `-- name: GetCommerceCouponForUpdate :one
-SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at FROM commerce_coupons WHERE coupon_id = $1::text FOR UPDATE
+SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent FROM commerce_coupons WHERE coupon_id = $1::text FOR UPDATE
 `
 
 func (q *Queries) GetCommerceCouponForUpdate(ctx context.Context, couponID string) (CommerceCoupon, error) {
@@ -142,12 +143,13 @@ func (q *Queries) GetCommerceCouponForUpdate(ctx context.Context, couponID strin
 		&i.Reminded7dAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
 
 const getCommerceCouponPairForUpdate = `-- name: GetCommerceCouponPairForUpdate :one
-SELECT pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at FROM commerce_coupon_pairs WHERE pair_key = $1::text FOR UPDATE
+SELECT pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at, discount_percent FROM commerce_coupon_pairs WHERE pair_key = $1::text FOR UPDATE
 `
 
 func (q *Queries) GetCommerceCouponPairForUpdate(ctx context.Context, pairKey string) (CommerceCouponPair, error) {
@@ -166,6 +168,7 @@ func (q *Queries) GetCommerceCouponPairForUpdate(ctx context.Context, pairKey st
 		&i.FormedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -211,15 +214,15 @@ func (q *Queries) InsertCommerceAttribution(ctx context.Context, arg InsertComme
 
 const insertCommerceCoupon = `-- name: InsertCommerceCoupon :one
 INSERT INTO commerce_coupons (
-    coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months,
+    coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, discount_percent, expiry_months,
     balance_minor, status, issued_at, available_at, expires_at, expiry_suspended)
 VALUES ($1::text, $2::uuid, $3::text,
         $4::text, $5::bigint,
-        $6::bigint, $7::integer,
-        $8::bigint, $9::text,
-        $10::timestamptz, $11::timestamptz,
-        $12::timestamptz, $13::boolean)
-RETURNING coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at
+        $6::bigint, $7::smallint, $8::integer,
+        $9::bigint, $10::text,
+        $11::timestamptz, $12::timestamptz,
+        $13::timestamptz, $14::boolean)
+RETURNING coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent
 `
 
 type InsertCommerceCouponParams struct {
@@ -229,6 +232,7 @@ type InsertCommerceCouponParams struct {
 	Currency        string     `json:"currency"`
 	FaceMinor       int64      `json:"face_minor"`
 	MinPriceMinor   int64      `json:"min_price_minor"`
+	DiscountPercent *int16     `json:"discount_percent"`
 	ExpiryMonths    int32      `json:"expiry_months"`
 	BalanceMinor    int64      `json:"balance_minor"`
 	Status          string     `json:"status"`
@@ -246,6 +250,7 @@ func (q *Queries) InsertCommerceCoupon(ctx context.Context, arg InsertCommerceCo
 		arg.Currency,
 		arg.FaceMinor,
 		arg.MinPriceMinor,
+		arg.DiscountPercent,
 		arg.ExpiryMonths,
 		arg.BalanceMinor,
 		arg.Status,
@@ -277,6 +282,7 @@ func (q *Queries) InsertCommerceCoupon(ctx context.Context, arg InsertCommerceCo
 		&i.Reminded7dAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -352,23 +358,24 @@ func (q *Queries) InsertCommerceCouponEvent(ctx context.Context, arg InsertComme
 
 const insertCommerceCouponPair = `-- name: InsertCommerceCouponPair :one
 INSERT INTO commerce_coupon_pairs (
-    pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, formed_at)
+    pair_key, referrer_id, seq, currency, face_minor, min_price_minor, discount_percent, expiry_months, formed_at)
 VALUES ($1::text, $2::uuid, $3::bigint,
         $4::text, $5::bigint,
-        $6::bigint, $7::integer,
-        $8::timestamptz)
-RETURNING pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at
+        $6::bigint, $7::smallint, $8::integer,
+        $9::timestamptz)
+RETURNING pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at, discount_percent
 `
 
 type InsertCommerceCouponPairParams struct {
-	PairKey       string    `json:"pair_key"`
-	ReferrerID    uuid.UUID `json:"referrer_id"`
-	Seq           int64     `json:"seq"`
-	Currency      string    `json:"currency"`
-	FaceMinor     int64     `json:"face_minor"`
-	MinPriceMinor int64     `json:"min_price_minor"`
-	ExpiryMonths  int32     `json:"expiry_months"`
-	FormedAt      time.Time `json:"formed_at"`
+	PairKey         string    `json:"pair_key"`
+	ReferrerID      uuid.UUID `json:"referrer_id"`
+	Seq             int64     `json:"seq"`
+	Currency        string    `json:"currency"`
+	FaceMinor       int64     `json:"face_minor"`
+	MinPriceMinor   int64     `json:"min_price_minor"`
+	DiscountPercent *int16    `json:"discount_percent"`
+	ExpiryMonths    int32     `json:"expiry_months"`
+	FormedAt        time.Time `json:"formed_at"`
 }
 
 func (q *Queries) InsertCommerceCouponPair(ctx context.Context, arg InsertCommerceCouponPairParams) (CommerceCouponPair, error) {
@@ -379,6 +386,7 @@ func (q *Queries) InsertCommerceCouponPair(ctx context.Context, arg InsertCommer
 		arg.Currency,
 		arg.FaceMinor,
 		arg.MinPriceMinor,
+		arg.DiscountPercent,
 		arg.ExpiryMonths,
 		arg.FormedAt,
 	)
@@ -396,6 +404,7 @@ func (q *Queries) InsertCommerceCouponPair(ctx context.Context, arg InsertCommer
 		&i.FormedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -479,7 +488,7 @@ func (q *Queries) ListCommerceCouponClockStops(ctx context.Context, couponID str
 }
 
 const listCommerceCouponPairs = `-- name: ListCommerceCouponPairs :many
-SELECT pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at FROM commerce_coupon_pairs
+SELECT pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at, discount_percent FROM commerce_coupon_pairs
 WHERE referrer_id = $1::uuid
 ORDER BY seq
 `
@@ -506,6 +515,7 @@ func (q *Queries) ListCommerceCouponPairs(ctx context.Context, referrerID uuid.U
 			&i.FormedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DiscountPercent,
 		); err != nil {
 			return nil, err
 		}
@@ -518,7 +528,7 @@ func (q *Queries) ListCommerceCouponPairs(ctx context.Context, referrerID uuid.U
 }
 
 const listCommerceCouponTickCandidates = `-- name: ListCommerceCouponTickCandidates :many
-SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at FROM commerce_coupons
+SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent FROM commerce_coupons
 WHERE (status = 'reserved' AND reservation_ends_at IS NOT NULL
        AND reservation_ends_at < $1::timestamptz)
    OR (status = 'available' AND expires_at IS NOT NULL
@@ -559,6 +569,7 @@ func (q *Queries) ListCommerceCouponTickCandidates(ctx context.Context, now time
 			&i.Reminded7dAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DiscountPercent,
 		); err != nil {
 			return nil, err
 		}
@@ -571,7 +582,7 @@ func (q *Queries) ListCommerceCouponTickCandidates(ctx context.Context, now time
 }
 
 const listCommerceCouponsByOwner = `-- name: ListCommerceCouponsByOwner :many
-SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at FROM commerce_coupons
+SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent FROM commerce_coupons
 WHERE owner_id = $1::uuid AND currency = $2::text
 ORDER BY expires_at NULLS LAST, coupon_id
 `
@@ -612,6 +623,7 @@ func (q *Queries) ListCommerceCouponsByOwner(ctx context.Context, arg ListCommer
 			&i.Reminded7dAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DiscountPercent,
 		); err != nil {
 			return nil, err
 		}
@@ -624,7 +636,7 @@ func (q *Queries) ListCommerceCouponsByOwner(ctx context.Context, arg ListCommer
 }
 
 const listCommerceCouponsByPair = `-- name: ListCommerceCouponsByPair :many
-SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at FROM commerce_coupons WHERE pair_key = $1::text ORDER BY coupon_id
+SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent FROM commerce_coupons WHERE pair_key = $1::text ORDER BY coupon_id
 `
 
 func (q *Queries) ListCommerceCouponsByPair(ctx context.Context, pairKey string) ([]CommerceCoupon, error) {
@@ -658,6 +670,7 @@ func (q *Queries) ListCommerceCouponsByPair(ctx context.Context, pairKey string)
 			&i.Reminded7dAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DiscountPercent,
 		); err != nil {
 			return nil, err
 		}
@@ -670,7 +683,7 @@ func (q *Queries) ListCommerceCouponsByPair(ctx context.Context, pairKey string)
 }
 
 const listCommerceCouponsToRemind = `-- name: ListCommerceCouponsToRemind :many
-SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at FROM commerce_coupons
+SELECT coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent FROM commerce_coupons
 WHERE status = 'available' AND expires_at IS NOT NULL AND NOT expiry_suspended
   AND expires_at <= $1::timestamptz + make_interval(days => $2::integer)
   AND (CASE WHEN $2::integer >= 30 THEN reminded_30d_at ELSE reminded_7d_at END) IS NULL
@@ -715,6 +728,7 @@ func (q *Queries) ListCommerceCouponsToRemind(ctx context.Context, arg ListComme
 			&i.Reminded7dAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DiscountPercent,
 		); err != nil {
 			return nil, err
 		}
@@ -799,7 +813,7 @@ SET balance_minor = $1::bigint,
     expiry_suspended = $9::boolean,
     updated_at = now()
 WHERE coupon_id = $10::text
-RETURNING coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at
+RETURNING coupon_id, owner_id, pair_key, currency, face_minor, min_price_minor, expiry_months, balance_minor, status, issued_at, available_at, expires_at, reservation_id, reserved_order_id, reserved_minor, reservation_ends_at, expiry_suspended, reminded_30d_at, reminded_7d_at, created_at, updated_at, discount_percent
 `
 
 type UpdateCommerceCouponParams struct {
@@ -851,6 +865,7 @@ func (q *Queries) UpdateCommerceCoupon(ctx context.Context, arg UpdateCommerceCo
 		&i.Reminded7dAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }
@@ -859,7 +874,7 @@ const updateCommerceCouponPairState = `-- name: UpdateCommerceCouponPairState :o
 UPDATE commerce_coupon_pairs
 SET active = $1::boolean, dissolved = $2::boolean, updated_at = now()
 WHERE pair_key = $3::text
-RETURNING pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at
+RETURNING pair_key, referrer_id, seq, currency, face_minor, min_price_minor, expiry_months, active, dissolved, formed_at, created_at, updated_at, discount_percent
 `
 
 type UpdateCommerceCouponPairStateParams struct {
@@ -884,6 +899,7 @@ func (q *Queries) UpdateCommerceCouponPairState(ctx context.Context, arg UpdateC
 		&i.FormedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DiscountPercent,
 	)
 	return i, err
 }

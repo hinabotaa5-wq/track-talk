@@ -98,7 +98,8 @@ const getCoachingReferralProgress = `-- name: GetCoachingReferralProgress :one
 SELECT c.code, (c.closed_at IS NULL)::boolean AS active,
     (SELECT count(*)::int FROM coaching_referral_counts a
      WHERE a.referral_code = c.code AND a.canceled_at IS NULL) AS friend_count,
-    r.granted_at, cp.expires_at AS coupon_expires_at
+    r.granted_at, cp.expires_at AS coupon_expires_at, cp.amount_yen AS coupon_amount_yen,
+    cp.discount_percent AS coupon_discount_percent, (r.coupon_id_2 IS NOT NULL)::boolean AS two_coupons
 FROM coaching_referral_codes c
 LEFT JOIN coaching_referral_rewards r ON r.referral_code = c.code AND r.canceled_at IS NULL
 LEFT JOIN coaching_coupons cp ON cp.id = r.coupon_id
@@ -109,11 +110,14 @@ LIMIT 1
 `
 
 type GetCoachingReferralProgressRow struct {
-	Code            string     `json:"code"`
-	Active          bool       `json:"active"`
-	FriendCount     int32      `json:"friend_count"`
-	GrantedAt       *time.Time `json:"granted_at"`
-	CouponExpiresAt *time.Time `json:"coupon_expires_at"`
+	Code                  string     `json:"code"`
+	Active                bool       `json:"active"`
+	FriendCount           int32      `json:"friend_count"`
+	GrantedAt             *time.Time `json:"granted_at"`
+	CouponExpiresAt       *time.Time `json:"coupon_expires_at"`
+	CouponAmountYen       *int32     `json:"coupon_amount_yen"`
+	CouponDiscountPercent *int16     `json:"coupon_discount_percent"`
+	TwoCoupons            bool       `json:"two_coupons"`
 }
 
 // 有効な周があればそれを、なければ終了から7日未満の周のうち直近の周を返す。進捗は周に所属する。
@@ -126,6 +130,9 @@ func (q *Queries) GetCoachingReferralProgress(ctx context.Context, ownerID uuid.
 		&i.FriendCount,
 		&i.GrantedAt,
 		&i.CouponExpiresAt,
+		&i.CouponAmountYen,
+		&i.CouponDiscountPercent,
+		&i.TwoCoupons,
 	)
 	return i, err
 }
@@ -166,8 +173,8 @@ func (q *Queries) IssueCoachingReferralOrigin(ctx context.Context, arg IssueCoac
 }
 
 const recordCoachingReferral = `-- name: RecordCoachingReferral :one
-SELECT COALESCE(coaching_record_referral($1::uuid, $2::text,
-    NULL, $3::uuid)::text, '')::text AS recipient
+SELECT COALESCE(coaching_record_percentage_referral($1::uuid, $2::text,
+    $3::uuid)::text, '')::text AS recipient
 `
 
 type RecordCoachingReferralParams struct {

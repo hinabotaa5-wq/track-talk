@@ -551,8 +551,8 @@ func TestCoachingReferralEndedCycleDisplayWindow(t *testing.T) {
 		}
 		var unused int
 		queryRowArgs(t, `SELECT count(*) FROM coaching_coupons WHERE owner_id=$1 AND source='referral' AND status='unused'`, []any{ownerID}, &unused)
-		if unused != 2 {
-			t.Fatalf("reward coupons unused=%d, want 2", unused)
+		if unused != 1 {
+			t.Fatalf("reward coupons unused=%d, want 1", unused)
 		}
 	})
 }

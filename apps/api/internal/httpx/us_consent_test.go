@@ -14,7 +14,7 @@ import (
 
 func usConsentVersionsBody() map[string]string {
 	return map[string]string{
-		"terms":              "us-terms-2026-12-16b",
+		"terms":              "us-terms-2026-12-17",
 		"privacy":            "us-privacy-2026-12-16",
 		"consumerHealthData": "chdpp-2026-12-16",
 	}
@@ -23,7 +23,7 @@ func usConsentVersionsBody() map[string]string {
 func seedUSConsents(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	for kind, version := range map[string]string{
-		"us_terms":                "us-terms-2026-12-16b",
+		"us_terms":                "us-terms-2026-12-17",
 		"us_privacy":              "us-privacy-2026-12-16",
 		"us_consumer_health_data": "chdpp-2026-12-16",
 	} {

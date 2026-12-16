@@ -102,7 +102,7 @@ func TestCoachingReferralConsultationPurchaseCreatesNoCount(t *testing.T) {
 }
 
 // grantRewardCoupons は、購入なしの紹介者に2人ぶんの紹介購入で特典クーポンを
-// 付与し、紹介者のID・トークンと特典クーポン1枚目のIDを返す。
+// 付与し、紹介者のID・トークンと特典クーポンのIDを返す。
 func grantRewardCoupons(t *testing.T, h http.Handler, admin string) (uuid.UUID, string, string) {
 	t.Helper()
 	referrerID, referrer := demoRequester(t, h, admin)
@@ -127,7 +127,7 @@ func grantRewardCoupons(t *testing.T, h http.Handler, admin string) (uuid.UUID, 
 }
 
 // 特典クーポンを使った後に、数えられていた購入の1件が返金されても、使用済みの
-// クーポンと特典行は取り消されず、未使用のもう1枚だけが取り消される。
+// クーポンと特典行は取り消されない。
 func TestCoachingReferralUsedRewardSurvivesRefund(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
@@ -167,7 +167,7 @@ func TestCoachingReferralUsedRewardSurvivesRefund(t *testing.T) {
 	var used, canceled int
 	queryRowArgs(t, `SELECT count(*) FILTER (WHERE status='used'), count(*) FILTER (WHERE status='canceled')
 		FROM coaching_coupons WHERE owner_id=$1 AND source='referral'`, []any{referrerID}, &used, &canceled)
-	if used != 1 || canceled != 1 {
-		t.Fatalf("reward coupons used=%d canceled=%d, want 1/1", used, canceled)
+	if used != 1 || canceled != 0 {
+		t.Fatalf("reward coupons used=%d canceled=%d, want 1/0", used, canceled)
 	}
 }

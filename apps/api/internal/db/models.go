@@ -771,17 +771,18 @@ type CoachingContractTextHistory struct {
 }
 
 type CoachingCoupon struct {
-	ID         uuid.UUID  `json:"id"`
-	OwnerID    *uuid.UUID `json:"owner_id"`
-	Source     string     `json:"source"`
-	AmountYen  int32      `json:"amount_yen"`
-	Status     string     `json:"status"`
-	RequestID  *uuid.UUID `json:"request_id"`
-	GrantedAt  time.Time  `json:"granted_at"`
-	ExpiresAt  time.Time  `json:"expires_at"`
-	ReservedAt *time.Time `json:"reserved_at"`
-	UsedAt     *time.Time `json:"used_at"`
-	EndedAt    *time.Time `json:"ended_at"`
+	ID              uuid.UUID  `json:"id"`
+	OwnerID         *uuid.UUID `json:"owner_id"`
+	Source          string     `json:"source"`
+	AmountYen       int32      `json:"amount_yen"`
+	Status          string     `json:"status"`
+	RequestID       *uuid.UUID `json:"request_id"`
+	GrantedAt       time.Time  `json:"granted_at"`
+	ExpiresAt       time.Time  `json:"expires_at"`
+	ReservedAt      *time.Time `json:"reserved_at"`
+	UsedAt          *time.Time `json:"used_at"`
+	EndedAt         *time.Time `json:"ended_at"`
+	DiscountPercent *int16     `json:"discount_percent"`
 }
 
 type CoachingInPersonSession struct {
@@ -1096,6 +1097,7 @@ type CommerceCoupon struct {
 	Reminded7dAt      *time.Time `json:"reminded_7d_at"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
+	DiscountPercent   *int16     `json:"discount_percent"`
 }
 
 type CommerceCouponClockStop struct {
@@ -1118,18 +1120,19 @@ type CommerceCouponEvent struct {
 }
 
 type CommerceCouponPair struct {
-	PairKey       string    `json:"pair_key"`
-	ReferrerID    uuid.UUID `json:"referrer_id"`
-	Seq           int64     `json:"seq"`
-	Currency      string    `json:"currency"`
-	FaceMinor     int64     `json:"face_minor"`
-	MinPriceMinor int64     `json:"min_price_minor"`
-	ExpiryMonths  int32     `json:"expiry_months"`
-	Active        bool      `json:"active"`
-	Dissolved     bool      `json:"dissolved"`
-	FormedAt      time.Time `json:"formed_at"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	PairKey         string    `json:"pair_key"`
+	ReferrerID      uuid.UUID `json:"referrer_id"`
+	Seq             int64     `json:"seq"`
+	Currency        string    `json:"currency"`
+	FaceMinor       int64     `json:"face_minor"`
+	MinPriceMinor   int64     `json:"min_price_minor"`
+	ExpiryMonths    int32     `json:"expiry_months"`
+	Active          bool      `json:"active"`
+	Dissolved       bool      `json:"dissolved"`
+	FormedAt        time.Time `json:"formed_at"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+	DiscountPercent *int16    `json:"discount_percent"`
 }
 
 type CommerceOrder struct {

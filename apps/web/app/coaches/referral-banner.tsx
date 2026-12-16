@@ -13,7 +13,7 @@ import { L } from "@/lib/i18n";
 // 見出しは左右アイコンの間の領域で中央寄せにする（本体 #1043）。アイコンは両端のまま動かさない。
 // 見出しは既定14px・390px以上で16px（本体 #1461：¥2,000 化で長くなった見出しが途切れないよう2px下げた）。
 export function ReferralBanner() {
-  const headline = L("2人に紹介すると2,000円分無料！");
+  const headline = L("2人に紹介すると25%OFFクーポン！");
   return (
     <Link
       href="/referral"

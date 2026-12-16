@@ -58,16 +58,21 @@ func attachUSDQuote(t *testing.T, h http.Handler, tok string, body map[string]an
 
 func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 	for _, tc := range []struct {
-		plan, state string
-		coupon      bool
-		tax, total  int64
-		units       int
+		plan, state        string
+		coupon, percentage bool
+		tax, total         int64
+		units              int
 	}{
-		{"standard", "KY", true, 261, 4611, 1},
-		{"premium", "WV", false, 0, 20000, 3},
-		{"standard", "PA", false, 0, 5000, 1},
+		{"standard", "KY", true, false, 261, 4611, 1},
+		{"standard", "KY", true, true, 225, 3975, 1},
+		{"premium", "WV", false, false, 0, 20000, 3},
+		{"standard", "PA", false, false, 0, 5000, 1},
 	} {
-		t.Run(tc.plan+"-"+tc.state, func(t *testing.T) {
+		name := tc.plan + "-" + tc.state
+		if tc.percentage {
+			name += "-percentage"
+		}
+		t.Run(name, func(t *testing.T) {
 			fakeCoachingCloudinary(t)
 			h, f := setupStripeConfigWithSalesTax(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true }, syntheticUSRates{})
 			admin := adminToken(t, h)
@@ -83,6 +88,16 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 					(coupon_id, owner_id, currency, face_minor, min_price_minor, expiry_months, balance_minor,
 					 status, issued_at, available_at, expires_at)
 					VALUES ($1, $2, 'USD', 650, 2000, 6, 650, 'available', now(), now(), now()+interval '6 months')`, couponID, uid)
+				legacyID := couponID
+				t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_coupons WHERE coupon_id=$1`, legacyID) })
+			}
+			if tc.percentage {
+				// The fixed coupon expires first, but the percentage coupon gives a larger discount.
+				couponID += "-percentage"
+				execSQLArgs(t, `INSERT INTO commerce_coupons
+					(coupon_id, owner_id, currency, face_minor, min_price_minor, discount_percent, expiry_months,
+					 balance_minor, status, issued_at, available_at, expires_at)
+					VALUES ($1, $2, 'USD', 0, 0, 25, 6, 0, 'available', now(), now(), now()+interval '7 months')`, couponID, uid)
 				t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_coupons WHERE coupon_id=$1`, couponID) })
 			}
 			var body map[string]any
@@ -95,7 +110,7 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			}
 			body = addUSConsentBody(body)
 			q := attachUSDQuote(t, h, tok, body, coach, tc.plan, tc.state, tc.coupon)
-			if q.TaxCents != tc.tax || q.TotalCents != tc.total {
+			if q.TaxCents != tc.tax || q.TotalCents != tc.total || (tc.coupon && q.CouponID != couponID) {
 				t.Fatalf("quote %+v, want tax=%d total=%d", q, tc.tax, tc.total)
 			}
 			confirm := func() string {
@@ -188,7 +203,7 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			if tc.coupon {
 				var balance, held int64
 				queryRowArgs(t, `SELECT balance_minor, reserved_minor FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &balance, &held)
-				if balance != 0 || held != 650 {
+				if balance != 0 || held != q.CouponCents {
 					t.Fatalf("coupon balance=%d held=%d", balance, held)
 				}
 				execSQLArgs(t, `UPDATE commerce_coupons SET reservation_ends_at=now()-interval '1 second' WHERE coupon_id=$1`, couponID)
@@ -198,7 +213,11 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 				var closed bool
 				queryRowArgs(t, `SELECT closed_at IS NOT NULL FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &closed)
 				queryRowArgs(t, `SELECT balance_minor, reserved_minor FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &balance, &held)
-				if !closed || balance != 650 || held != 0 {
+				wantBalance := q.CouponCents
+				if tc.percentage {
+					wantBalance = 0
+				}
+				if !closed || balance != wantBalance || held != 0 {
 					t.Fatalf("coupon hold expired: closed=%v balance=%d held=%d", closed, balance, held)
 				}
 				if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body); rec.Code != http.StatusConflict {

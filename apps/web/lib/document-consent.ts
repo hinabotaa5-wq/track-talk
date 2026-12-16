@@ -17,7 +17,7 @@ import { usLegalVersions } from "./us-legal";
 // 記述を削除し項番号を繰り上げ、ガイドラインとプライバシーのチケット言及も削除）。
 // 同日の版が公開済みのため枝番にする。最終更新日はいずれも2026年12月16日のまま。
 export const documentConsentVersions = {
-  terms: "terms-2026-12-16b",
+  terms: "terms-2026-12-17",
   guidelines: "guidelines-2026-12-16b",
   privacy: "privacy-2026-12-16c",
 } as const;

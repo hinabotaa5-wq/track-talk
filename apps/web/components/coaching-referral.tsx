@@ -79,13 +79,13 @@ export function ReferralInput({ code, onChange, warning, disabled, token }: {
 // 共有ボタンで送る、紹介の流れの公開ページ（本体 #996）。
 const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
 
-// 紹介の訴求文面（本体 #1031）。特典は ¥1,000 クーポン2枚（合計2,000円分、#1623）。
-const referralHeadline = () => L("2人に紹介すると2,000円分無料！");
-const referralBody = () => L("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に¥1,000クーポン2枚（合計2,000円分）がプレゼントされます。");
+// 新規付与の条件。付与済みの固定額は実際に発行した条件を表示する。
+const referralHeadline = () => L("2人に紹介すると25%OFFクーポン！");
+const referralBody = () => L("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に25%OFFクーポン1枚がプレゼントされます。");
 // 本体 #1601：見出しに隣接させる短い条件行（バナーと同じ文言）。full / compact・付与前後を問わず出す。
-const referralConditions = () => L("3,000円以上の申込みで使える¥1,000クーポン2枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
+const referralConditions = () => L("友達2人の購入で25%OFFクーポン1枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
 // クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
-const couponTerms = () => L("¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
+const couponTerms = () => L("25%OFFクーポン1枚：最低利用額・割引上限なし／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
 
 export function LoadedReferralCard({ token, variant = "full" }: { token: string | null; variant?: "full" | "compact" }) {
   const { referral } = useMyReferral(token);
@@ -97,6 +97,10 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
   const [copyStatus, setCopyStatus] = useState("");
   const { code, active, friend_count, granted_at, expires_at } = referral;
   const compact = variant === "compact";
+  const fixed = referral.amount_yen != null && referral.amount_yen > 0 && !referral.discount_percent;
+  const fixedReward = fixed
+    ? L("¥{amount}クーポン{n}枚をプレゼントしました", { amount: referral.amount_yen?.toLocaleString("ja-JP") ?? "", n: referral.two_coupons ? 2 : 1 })
+    : null;
   return <section className={compact ? "app-card space-y-1 rounded-xl p-3" : "app-card space-y-2 rounded-xl p-4"}>
     <h2 className={compact ? "text-sm font-semibold" : "font-semibold"}>{referralHeadline()}</h2>
     {compact ? null : <p className="text-sm">{referralBody()}</p>}
@@ -131,12 +135,12 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
       }}>{L("共有")}</Button> : null}
     </div>
     {copyStatus ? <p role="status" className="text-xs">{copyStatus}</p> : null}
-    {granted_at ? <p className="text-sm font-semibold">{L("¥1,000クーポン2枚（合計2,000円分）をプレゼントしました")}</p>
-      : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で¥1,000クーポン2枚（合計2,000円分）") : L("あと2人で¥1,000クーポン2枚（合計2,000円分）")}</p> : null}
+    {granted_at ? <p className="text-sm font-semibold">{fixedReward ?? L("25%OFFクーポン1枚をプレゼントしました")}</p>
+      : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で25%OFFクーポン1枚") : L("あと2人で25%OFFクーポン1枚")}</p> : null}
     {!compact && granted_at && expires_at ? <div className="space-y-1 text-xs">
       <p>{L("付与日 {v0}", { v0: formatDateTime(granted_at) })}</p>
       <p>{L("有効期限 {v0}", { v0: formatDateTime(expires_at) })}</p>
-      <p>{couponTerms()}</p>
+      <p>{fixed ? L("発行済みの固定額クーポンは、3,000円以上の申込みで有効期限まで使えます。") : couponTerms()}</p>
     </div> : null}
     {compact || active ? null : <p className="text-sm">{L("このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。")}</p>}
   </section>;
