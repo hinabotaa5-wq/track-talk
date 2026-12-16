@@ -1,3 +1,4 @@
+import { JapaneseLegalGate } from "@/components/japanese-legal-gate";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
 export default function PlatformMeasuresPage() {
   if (!coachingEnabled || !coachingMessagingEnabled) notFound();
   return (
+    <JapaneseLegalGate>
     <div className="mx-auto max-w-2xl space-y-6 [overflow-wrap:anywhere]">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">取引デジタルプラットフォーム消費者保護法に基づく措置について</h1>
@@ -45,5 +47,6 @@ export default function PlatformMeasuresPage() {
         <Link href="/contact">運営者・お問い合わせ</Link>
       </nav>
     </div>
+    </JapaneseLegalGate>
   );
 }

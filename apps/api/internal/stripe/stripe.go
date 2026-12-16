@@ -208,6 +208,8 @@ type CheckoutParams struct {
 	PaymentMethodTypes []string
 	// true なら仮押さえだけして、あとで CapturePaymentIntent で確定する（カードだけ）。
 	CaptureManual bool
+	// Locale は支払い画面の言語（"ja" / "en"。英語化 R-22）。空なら ja。
+	Locale string
 	// USD is set only on the USD Checkout path. Amount is in USD cents.
 	USD *USDCheckoutParams
 }
@@ -266,7 +268,11 @@ func (c Client) CreateCheckoutSession(ctx context.Context, p CheckoutParams) (Ch
 	form.Set("mode", "payment")
 	// Managed Payments が既定で有効なアカウントでも Connect の代行処理にならないように外す。
 	form.Set("managed_payments[enabled]", "false")
-	form.Set("locale", "ja")
+	locale := p.Locale
+	if locale != "en" {
+		locale = "ja"
+	}
+	form.Set("locale", locale)
 	form.Set("line_items[0][quantity]", "1")
 	form.Set("line_items[0][price_data][currency]", "jpy")
 	form.Set("line_items[0][price_data][unit_amount]", strconv.Itoa(p.AmountYen))

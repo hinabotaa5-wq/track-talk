@@ -11,6 +11,16 @@ ON CONFLICT (id) DO UPDATE
 SET updated_at = profiles.updated_at
 RETURNING *;
 
+-- name: EnsureProfileWithLocale :one
+-- 登録時の表示言語（user_metadata.locale）を初期値にして作る（英語化 R-23）。
+-- 既存行の locale は変えない。退会したアカウントでは作らない。
+INSERT INTO profiles (id, locale)
+SELECT sqlc.arg(id)::uuid, sqlc.arg(locale)::text
+WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.id = sqlc.arg(id)::uuid)
+ON CONFLICT (id) DO UPDATE
+SET updated_at = profiles.updated_at
+RETURNING *;
+
 -- name: UpdateProfile :one
 -- locale は送らなければそのまま、送ったら ja / en だけ受け付ける（判定はハンドラ側）。
 -- 生まれた年（本体 #1045）は、年の情報（birth_year か birth_month）がまだない人だけが一度だけ登録できる。

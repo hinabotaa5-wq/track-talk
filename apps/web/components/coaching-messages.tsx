@@ -1,5 +1,6 @@
 "use client";
 import { currentLocale, L } from "@/lib/i18n";
+import { systemMessageText } from "@/lib/system-message";
 
 import { ContactNotice, useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -114,7 +115,12 @@ function ReportButton({ message, access }: { message: CoachingMessage; access: A
 function MessageItem({ message, contract, access }: { message: CoachingMessage; contract: CoachingContract; access: Access }) {
   // 海外コーチとのやりとりは、相手の文の訳があれば訳を主に・原文を直下に併記する（本体 #916）。自分の文は原文だけ。
   const fromCoach = message.sender_role === "coach";
-  const body = fromCoach
+  // システム文（不在日・対面・通話の状態）は翻訳パイプラインを通らないので、
+  // 表示側で言語別に組み立てる（R-13）。原文併記はしない。
+  const systemText = message.body ? systemMessageText(message.body, message.system_kind) : null;
+  const body = systemText !== null
+    ? { text: systemText, original: null, originalLang: undefined, state: "not_applicable" as const }
+    : fromCoach
     ? coachText(message.body, message.body_ja, { mine: message.mine, state: message.body_translation_state })
     : athleteText(message.body, message.body_en, { mine: message.mine, state: message.body_translation_state });
   const menu = message.menu ? coachMenu(message.menu, message.menu_ja, { mine: message.mine || !fromCoach, state: message.menu_translation_state }) : null;

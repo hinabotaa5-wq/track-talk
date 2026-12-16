@@ -11,7 +11,7 @@ import { EmptyState, ErrorState } from "@/components/empty-state";
 import { NowRunning } from "@/components/meet-now-running";
 import { CompetitionLoadingFrame } from "@/components/loading-frame";
 import { loadCompetitions, readCompetitions } from "@/lib/competition-list";
-import { competitionDates, competitionDestination, domesticCompetitionDates } from "@/lib/competition-display";
+import { competitionDates, competitionDestination, competitionLocation, competitionName, domesticCompetitionDates, domesticMajorName, domesticMajorVenue } from "@/lib/competition-display";
 import { loadDomesticMajors, peekDomesticMajors, undecidedDomesticMeets, type DomesticMeet } from "@/lib/domestic-majors";
 import { fetchTodayMeetThreads, meetThreadForCompetition, meetThreadForMajor } from "@/lib/meet-threads";
 import { fetchMeetResources, type MeetResources } from "@/lib/meet-resources";
@@ -297,8 +297,8 @@ function DomesticCard({ major, today, thread, timetableURL }: { major: DomesticM
         {domesticCompetitionDates(major)}
         <StateBadge item={major} today={today} />
       </p>
-      <h4 className="text-lg font-semibold text-slate-100">{major.name}</h4>
-      {major.venue ? <p className="mt-1 text-sm text-slate-200">{major.venue}</p> : null}
+      <h4 className="text-lg font-semibold text-slate-100">{domesticMajorName(major)}</h4>
+      {domesticMajorVenue(major) ? <p className="mt-1 text-sm text-slate-200">{domesticMajorVenue(major)}</p> : null}
     </ScheduleCard>
   );
 }
@@ -311,8 +311,8 @@ function InternationalCard({ competition, today, thread, timetableURL }: { compe
         {competitionDates(competition.starts_on, competition.ends_on)}
         <StateBadge item={competition} today={today} />
       </p>
-      <h4 className="text-lg font-semibold text-slate-100">{competition.name}</h4>
-      {competition.location ? <p className="mt-1 text-sm text-slate-200">{competition.location}</p> : null}
+      <h4 className="text-lg font-semibold text-slate-100">{competitionName(competition)}</h4>
+      {competitionLocation(competition) ? <p className="mt-1 text-sm text-slate-200">{competitionLocation(competition)}</p> : null}
     </ScheduleCard>
   );
 }

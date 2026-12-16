@@ -188,7 +188,13 @@ func (s *Server) createCoachStripeAccount(ctx context.Context, profileID uuid.UU
 }
 
 // refreshPayoutsEnabled は、口座登録が済んだかを Stripe に聞いて記録する。
+// トランザクションの中では refreshPayoutsEnabledQ にその q を渡すこと
+// （プールから別の接続を取りに行くと、接続が尽きたときに止まる）。
 func (s *Server) refreshPayoutsEnabled(ctx context.Context, c db.CoachProfile) db.CoachProfile {
+	return s.refreshPayoutsEnabledQ(ctx, s.q, c)
+}
+
+func (s *Server) refreshPayoutsEnabledQ(ctx context.Context, q *db.Queries, c db.CoachProfile) db.CoachProfile {
 	if !s.stripe.Configured() || c.StripeAccountID == nil || c.PayoutsEnabled {
 		return c
 	}
@@ -200,7 +206,7 @@ func (s *Server) refreshPayoutsEnabled(ctx context.Context, c db.CoachProfile) d
 	if !a.PayoutsEnabled {
 		return c
 	}
-	updated, err := s.q.SetCoachPayoutsEnabled(ctx, db.SetCoachPayoutsEnabledParams{PayoutsEnabled: true, ProfileID: c.ProfileID})
+	updated, err := q.SetCoachPayoutsEnabled(ctx, db.SetCoachPayoutsEnabledParams{PayoutsEnabled: true, ProfileID: c.ProfileID})
 	if err != nil {
 		slog.Warn("set payouts enabled", "err", err)
 		return c

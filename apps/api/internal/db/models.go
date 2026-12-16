@@ -61,6 +61,8 @@ type Announcement struct {
 	FinishedAt     *time.Time `json:"finished_at"`
 	PushRecipients int32      `json:"push_recipients"`
 	CanceledAt     *time.Time `json:"canceled_at"`
+	TitleEn        *string    `json:"title_en"`
+	BodyEn         *string    `json:"body_en"`
 }
 
 type CapturedPaymentRefund struct {
@@ -1271,6 +1273,8 @@ type Competition struct {
 	SourceUrl     string     `json:"source_url"`
 	LinkLabel     string     `json:"link_label"`
 	GuidelinesUrl string     `json:"guidelines_url"`
+	NameEn        string     `json:"name_en"`
+	LocationEn    string     `json:"location_en"`
 }
 
 type ConsentLog struct {
@@ -2337,11 +2341,11 @@ type SalesTaxLiabilityEntry struct {
 type SalesTaxNexusAlert struct {
 	State      string    `json:"state"`
 	Level      string    `json:"level"`
-	PeriodKey  string    `json:"period_key"`
 	RatioBps   int64     `json:"ratio_bps"`
 	SalesCents int64     `json:"sales_cents"`
 	TxCount    int64     `json:"tx_count"`
 	NotifiedAt time.Time `json:"notified_at"`
+	PeriodKey  string    `json:"period_key"`
 }
 
 type SalesTaxRegistration struct {

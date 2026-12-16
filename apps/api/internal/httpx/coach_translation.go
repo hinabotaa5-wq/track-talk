@@ -182,6 +182,31 @@ func (s *Server) generateCoachProfileTranslationFor(ctx context.Context, coachID
 	}
 	if _, _, err := s.ensureCoachProfileTranslation(ctx, rows[0]); err != nil {
 		slog.Error("coach profile translation", "err", err, "coach_id", coachID)
+		// 生成失敗をログだけで終わらせない（英語化 R-15）。リクエストを待たせないよう
+		// 裏で2回まで再試行する。枠（reserveCoachTranslationAttempt）の範囲内でのみ動く。
+		go s.retryCoachProfileTranslation(context.WithoutCancel(ctx), coachID)
+	}
+}
+
+// retryCoachProfileTranslation は英訳生成の再試行（30秒後・2分後）。
+// 3回とも失敗したらログに残し、管理者 backfill（失敗件数を返す）で拾える形にする。
+func (s *Server) retryCoachProfileTranslation(ctx context.Context, coachID uuid.UUID) {
+	for attempt, wait := range []time.Duration{30 * time.Second, 2 * time.Minute} {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		rows, err := s.q.ListPublicCoaches(ctx, &coachID)
+		if err != nil || len(rows) == 0 {
+			slog.Error("coach profile translation retry lookup", "err", err, "coach_id", coachID, "attempt", attempt+1)
+			continue
+		}
+		if _, _, err := s.ensureCoachProfileTranslation(ctx, rows[0]); err != nil {
+			slog.Error("coach profile translation retry", "err", err, "coach_id", coachID, "attempt", attempt+1)
+			continue
+		}
+		return
 	}
 }
 

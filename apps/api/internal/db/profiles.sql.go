@@ -40,6 +40,41 @@ func (q *Queries) EnsureProfile(ctx context.Context, id uuid.UUID) (Profile, err
 	return i, err
 }
 
+const ensureProfileWithLocale = `-- name: EnsureProfileWithLocale :one
+INSERT INTO profiles (id, locale)
+SELECT $1::uuid, $2::text
+WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.id = $1::uuid)
+ON CONFLICT (id) DO UPDATE
+SET updated_at = profiles.updated_at
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+`
+
+type EnsureProfileWithLocaleParams struct {
+	ID     uuid.UUID `json:"id"`
+	Locale string    `json:"locale"`
+}
+
+// 登録時の表示言語（user_metadata.locale）を初期値にして作る（英語化 R-23）。
+// 既存行の locale は変えない。退会したアカウントでは作らない。
+func (q *Queries) EnsureProfileWithLocale(ctx context.Context, arg EnsureProfileWithLocaleParams) (Profile, error) {
+	row := q.db.QueryRow(ctx, ensureProfileWithLocale, arg.ID, arg.Locale)
+	var i Profile
+	err := row.Scan(
+		&i.ID,
+		&i.IsAdmin,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BirthMonth,
+		&i.PostMasterBadgePublic,
+		&i.Event,
+		&i.PushEverSubscribed,
+		&i.Locale,
+		&i.BirthYear,
+		&i.Events,
+	)
+	return i, err
+}
+
 const getProfileByID = `-- name: GetProfileByID :one
 SELECT id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events FROM profiles WHERE id = $1
 `

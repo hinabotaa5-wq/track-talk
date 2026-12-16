@@ -131,7 +131,18 @@ func signupConsentData(input map[string]json.RawMessage, country string) (map[st
 			if json.Unmarshal(raw, &versions) != nil || !maps.Equal(versions, currentDocumentVersions()) {
 				return nil, false
 			}
-			out[name] = versions
+			// 米国居住者は日本語文書への同意を取らない（英語化 R-01）。
+			// 旧クライアントが送ってきても記録元として残さない。
+			if country != "US" {
+				out[name] = versions
+			}
+		case "locale":
+			// 登録時の表示言語。プロフィール作成時の初期値と認証メールの言語に使う（R-23）。
+			var locale string
+			if json.Unmarshal(raw, &locale) != nil || (locale != "ja" && locale != "en") {
+				return nil, false
+			}
+			out[name] = locale
 		case signupUSConsentMetadataKey:
 			var versions map[string]string
 			if country != "US" || json.Unmarshal(raw, &versions) != nil || !maps.Equal(versions, usConsentVersions()) {

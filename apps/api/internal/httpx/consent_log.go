@@ -163,17 +163,18 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
 		return
 	}
-	if in.Versions["terms"] != termsDocumentVersion || in.Versions["privacy"] != privacyDocumentVersion {
-		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
-		return
-	}
 	residence, ok := consentlog.NormalizeResidence(in.Country, in.State)
 	if !ok {
 		Error(w, http.StatusUnprocessableEntity, "residence_not_supported", "ご利用いただけません")
 		return
 	}
-	// 米国へ変更する場合は US 規約・プライバシー・CHDPP の現行版への
-	// 同意も必須とし、同意ログに記録する（US配線 A03）。
+	// 米国へ変更する場合は US 規約・プライバシー・CHDPP（英語版が正式）への同意だけを
+	// 必須とし、日本語文書への同意は求めない（英語化 R-01）。それ以外は日本語文書の
+	// 現行版への同意を必須とする。
+	if residence.Country != "US" && (in.Versions["terms"] != termsDocumentVersion || in.Versions["privacy"] != privacyDocumentVersion) {
+		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
+		return
+	}
 	if residence.Country == "US" && !usConsentVersionsCurrent(in.USVersions) {
 		Error(w, http.StatusConflict, "consent_version_changed", "説明の内容が更新されています。もう一度確認して同意してください")
 		return
@@ -216,10 +217,14 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	err = s.tx(ctx, func(q *db.Queries) error {
 		result := "consented"
-		for _, doc := range []struct{ kind, version string }{
+		docs := []struct{ kind, version string }{
 			{"terms", termsDocumentVersion},
 			{"privacy", privacyDocumentVersion},
-		} {
+		}
+		if a.Country == "US" {
+			docs = nil
+		}
+		for _, doc := range docs {
 			if err := q.RecordConsentLog(ctx, db.RecordConsentLogParams{
 				UserID: p.ID, Kind: doc.kind, Version: doc.version,
 				Language: &in.Language, DeclaredValue: declared, JudgmentResult: &result,
@@ -228,7 +233,7 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if a.Country == "US" {
-			if err := recordUSConsents(ctx, q, p.ID, in.Language, ""); err != nil {
+			if err := recordUSConsentsDeclared(ctx, q, p.ID, in.Language, "", declared); err != nil {
 				return err
 			}
 		}

@@ -7,6 +7,7 @@ import { PageLoading } from "@/components/page-loading";
 import { apiFetch } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
+import { systemMessageText } from "@/lib/system-message";
 import type { CoachingMessage } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -46,7 +47,7 @@ function HistoryEntry({ contract, token }: { contract: ContractSummary; token: s
           {detail.messages.map((message) => (
             <div key={message.id} className="space-y-1 border-t border-white/15 pt-2">
               <p className="text-xs text-slate-300">{message.sender_role === "coach" ? L("コーチ") : message.sender_role === "guardian" ? L("保護者") : L("選手")} · {formatDateTime(message.created_at)}</p>
-              {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
+              {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{systemMessageText(message.body, message.system_kind) ?? message.body}</p> : null}
               {message.menu ? (
                 <div className="space-y-1 whitespace-pre-wrap break-words text-sm">
                   <p className="font-semibold">{message.menu.title}</p>

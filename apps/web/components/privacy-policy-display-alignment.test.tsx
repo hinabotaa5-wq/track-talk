@@ -29,9 +29,9 @@ it("T3（M-074）：コーチ向けプライバシー第6条は、翻訳（Anthr
   expect(html).toContain("We use Anthropic (Claude API, United States) for translation");
 });
 
-it("#1489 の追随：コーチ向けプライバシーの最終更新日は、本文を変えた 2026-12-15 に合わせる（英語ページの表記のまま。本体 #1593）", () => {
+it("#1489 の追随：コーチ向けプライバシーの最終更新日は、本文を変えた 2026-12-16 に合わせる（英語化 R-03 で優先条項を変更）（英語ページの表記のまま。本体 #1593）", () => {
   const html = renderToStaticMarkup(<CoachPrivacyPage />);
-  expect(html).toContain("Last updated: December 15, 2026");
+  expect(html).toContain("Last updated: December 16, 2026");
   expect(html).not.toContain("December 6, 2026");
   expect(documentConsentVersions).toEqual({ terms: "terms-2026-12-16", guidelines: "guidelines-2026-12-14", privacy: "privacy-2026-12-15b" });
 });

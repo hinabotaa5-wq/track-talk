@@ -25,7 +25,9 @@ type Identity struct {
 	// SessionID は Supabase の JWT の session_id。このトークンを発行したログインのセッション。
 	SessionID  string
 	Provider   string
-	recoveryAt time.Time
+	// SignupLocale は登録時に user_metadata へ入れた表示言語（ja / en、R-23）。
+	SignupLocale string
+	recoveryAt   time.Time
 }
 
 func NewVerifier(secret, supabaseURL, aud string) (*Verifier, error) {
@@ -62,6 +64,11 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 	identity.SessionID, _ = claims["session_id"].(string)
 	if metadata, ok := claims["app_metadata"].(map[string]any); ok {
 		identity.Provider, _ = metadata["provider"].(string)
+	}
+	if metadata, ok := claims["user_metadata"].(map[string]any); ok {
+		if locale, _ := metadata["locale"].(string); locale == "ja" || locale == "en" {
+			identity.SignupLocale = locale
+		}
 	}
 	if entries, ok := claims["amr"].([]any); ok {
 		for _, entry := range entries {

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-const updated = "December 15, 2026";
+const updated = "December 16, 2026";
 
 export default function CoachPrivacyPage() {
   return (
@@ -18,8 +18,8 @@ export default function CoachPrivacyPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">Privacy Notice for Overseas Coaches</h1>
         <p className="text-sm leading-7 text-slate-300">
-          This notice explains how TrackTalk handles the personal data of coaches who live outside Japan (&quot;overseas coaches&quot;). It is a summary of the parts of our{" "}
-          <Link href="/privacy" className="text-blue-300 underline">Privacy Policy (Japanese)</Link> that concern you as a coach. If this notice and the Japanese Privacy Policy differ, the Japanese Privacy Policy prevails.
+          This notice explains how TrackTalk handles the personal data of coaches who live outside Japan (&quot;overseas coaches&quot;). This English notice is the official version for overseas coaches. For athletes who reside in the United States, our{" "}
+          <Link href="/legal/us-privacy" className="text-blue-300 underline">Privacy Policy (United States)</Link> applies.
         </p>
         <p className="text-sm leading-7 text-slate-300">
           The terms of your engagement as a coach are set out in the{" "}

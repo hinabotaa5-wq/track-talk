@@ -1,4 +1,5 @@
 "use client";
+import { privacyHref } from "@/lib/legal-links";
 import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { L } from "@/lib/i18n";
 
@@ -394,7 +395,7 @@ function ReviewRequestView() {
         <h2 className="text-sm font-semibold text-slate-300">{L("取消・返金・品質・苦情について")}</h2>
         <div className="flex flex-col gap-2">
           <Link href="/me/contact" className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("取消・返金・苦情はお問い合わせください")}</Link>
-          <Link href="/privacy" className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("プライバシーについて")}</Link>
+          <Link href={privacyHref()} className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("プライバシーについて")}</Link>
         </div>
       </nav>
 

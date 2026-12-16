@@ -8,6 +8,9 @@
 //   - fields[...] = "文" / fields[...] = fmt.Sprintf("書式", ...)
 //   - requireCurrentCoach(w, r, ..., "文")
 //   - writeAssetReadyError / uploadIssuedToMe に渡す名詞と、video_upload.go の後ろに付く文の組み合わせ
+//   - ticketRuleError{"code", "文"} / ticketRuleError{"code", fmt.Sprintf("書式", ...)}（英語化 R-09）
+//   - validate.go の検証ヘルパーの戻り値リテラル（同上）
+//   - coach_price.go の希望価格の生成文（strings.Replace の具体形）
 // 書式（%d を含む文）は、呼び出し側で決まる数値をすべて具体化した文を辞書に置く。
 // 新しい書式が増えたら dynamicExpansions に具体形を足すこと（足さないとこのテストが落ちる）。
 // %s を含む書式は、利用者が付けた題名など任意の文字列が入るため具体化できない（unexpandableFormats に理由と一緒に置く）。
@@ -46,6 +49,8 @@ const dynamicExpansions: Record<string, string[]> = {
     "理由の概要を200字以内で書いてください（病名・診断などの詳細は書かないでください）",
   ],
   "動画は全部で%d本までです": ["動画は全部で5本までです"],
+  // 不在日延長の累計上限（absenceMaxDays = 7）。
+  "延長は累計%d日までです（運営の方針）": ["延長は累計7日までです（運営の方針）"],
   "テーマ名は%d文字以内で記入してください": ["テーマ名は30文字以内で記入してください"],
   "まとめは%d文字以内で入力してください": ["まとめは2000文字以内で入力してください"],
   "まとめは1日に%d回までです。明日またまとめられます": ["まとめは1日に3回までです。明日またまとめられます"],
@@ -58,7 +63,8 @@ const dynamicExpansions: Record<string, string[]> = {
   ),
 };
 
-// 具体化できない書式（%d の値が上限なく変わるもの）。辞書には置かず、英語では一般的な文になる。
+// 具体化できない書式（%d の値が上限なく変わるもの）。辞書には {days}/{yen} の
+// テンプレート形で置き、localizedApiMessage のパターン置換で英語にする（R-10）。
 const unexpandableFormats = new Set([
   "チケットの有効期限まであと%d日以内です", // 残り日数はチケットごとに変わる
   "失効後の返金を行いました。うち%d円は Stripe では返せないため、振込などで返してから完了を記録してください", // 金額は返金ごとに変わる
@@ -115,6 +121,18 @@ function extractMessages(): Map<string, string> {
     }
     for (const noun of nouns) {
       for (const suffix of assetSuffixes) add(noun + suffix, rel);
+    }
+    // ticketRuleError{"code", "文"} の文（R-09）。書式は fmt.Sprintf 経由も拾う。
+    for (const m of source.matchAll(/ticketRuleError\{\s*"[^"]*",\s*fmt\.Sprintf\("((?:[^"\\]|\\.)*)"/g)) addFormat(unescapeGo(m[1]), rel);
+    for (const m of source.matchAll(/ticketRuleError\{\s*"[^"]*",\s*"((?:[^"\\]|\\.)*)"/g)) add(unescapeGo(m[1]), rel);
+    // validate.go の検証ヘルパーが返す文（R-09）。
+    if (rel.endsWith("httpx/validate.go")) {
+      for (const m of source.matchAll(/return\s+"((?:[^"\\]|\\.)*)"/g)) add(unescapeGo(m[1]), rel);
+      for (const m of source.matchAll(/assetPublicID\(v,\s*"((?:[^"\\]|\\.)*)"\)/g)) add(unescapeGo(m[1]), rel);
+    }
+    // 希望価格の生成文（coach_price.go の strings.Replace）の具体形。
+    if (source.includes('strings.Replace(e, "価格は", "希望価格は", 1)')) {
+      add("希望価格は500円以上で入力してください", rel);
     }
   }
   return messages;

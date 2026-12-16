@@ -1,3 +1,4 @@
+import { JapaneseLegalGate } from "@/components/japanese-legal-gate";
 import { retentionDisclosure } from "@/lib/video-retention-disclosure";
 import { VideoRetentionEnglish } from "@/components/video-retention-english";
 import type { Metadata } from "next";
@@ -9,6 +10,7 @@ export const metadata: Metadata = { title: "利用規約", description: "TrackTa
 
 export default function TermsPage() {
   return (
+    <JapaneseLegalGate>
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">利用規約</h1>
@@ -234,5 +236,6 @@ export default function TermsPage() {
         <p>連絡・質問・苦情は、<Link href="/contact" className="text-blue-300 underline">運営のメール窓口</Link>、またはログイン後のマイページ「お問い合わせ」で受け付けます。</p>
       </Article>
     </div>
+    </JapaneseLegalGate>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { L } from "@/lib/i18n";
+import { L, currentLocale } from "@/lib/i18n";
 import Link from "next/link";
 import { supportEmail } from "@/lib/operator";
+import { privacyHref, termsHref } from "@/lib/legal-links";
 
 
 export function ContactView() {
@@ -20,6 +21,6 @@ export function ContactView() {
       <p className="text-sm leading-7 text-slate-300">{L("覚えのないログインや投稿、メールアドレスやパスワードの変更に気づいたときは、件名を「アカウント乗っ取りの申告」として、上のメールアドレスへお知らせください。できるだけ、ご登録のメールアドレスから送ってください。ユーザー名、気づいた日時、最後に普段どおり使えた日時を書いていただけると調査が早くなります。")}</p>
       <p className="text-sm leading-7 text-slate-300">{L("運営からパスワードや認証コードをお尋ねすることはありません。メールにも書かないでください。ご本人確認は、ご登録のメールアドレスでのやり取りで行います。")}</p>
     </section>
-    <nav className="flex flex-wrap gap-4 text-sm text-blue-300 underline"><Link href="/terms">{L("利用規約")}</Link><Link href="/privacy">{L("プライバシーポリシー")}</Link><Link href="/legal/commerce">{L("特定商取引法に基づく表記")}</Link></nav>
+    <nav className="flex flex-wrap gap-4 text-sm text-blue-300 underline"><Link href={termsHref()}>{L("利用規約")}</Link><Link href={privacyHref()}>{L("プライバシーポリシー")}</Link>{currentLocale() === "ja" ? <Link href="/legal/commerce">{L("特定商取引法に基づく表記")}</Link> : null}</nav>
   </div>;
 }

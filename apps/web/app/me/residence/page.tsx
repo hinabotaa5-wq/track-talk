@@ -71,7 +71,7 @@ function ResidenceSettings({ token }: { token: string }) {
   const supported = country === "JP" || supportedUS;
   const unsupported = country === "other" || (us && state !== "" && !supportedUS);
   const changed = !!residence && (country !== residence.country || state !== residence.state);
-  const ready = supported && agreed && (!us || (dateEntered && usAgreed && healthAgreed)) &&
+  const ready = supported && (us ? (dateEntered && usAgreed && healthAgreed) : agreed) &&
     (changed || residence?.reassessment_pending);
   const declaredCountry = residence?.country === "JP" ? t(locale, "register.residenceJP")
     : residence?.country === "US" ? t(locale, "register.residenceUS") : L("未申告");
@@ -112,8 +112,9 @@ function ResidenceSettings({ token }: { token: string }) {
         method: "POST", token,
         body: JSON.stringify({
           country, state, language: detectBrowserLocale(),
-          versions: { terms: documentConsentVersions.terms, privacy: documentConsentVersions.privacy },
-          ...(us ? { date_of_birth: date, us_versions: usDocumentConsentVersions } : {}),
+          ...(us
+            ? { date_of_birth: date, us_versions: usDocumentConsentVersions }
+            : { versions: { terms: documentConsentVersions.terms, privacy: documentConsentVersions.privacy } }),
         }),
       });
       choose(country, state);
@@ -203,7 +204,7 @@ function ResidenceSettings({ token }: { token: string }) {
                     onChange={(e) => setDateEntered(e.target.value !== "")} />
                 </label>
               ) : null}
-              {supported ? (
+              {supported && !us ? (
                 <label className="flex cursor-pointer items-start gap-2 text-sm">
                   <input type="checkbox" className="mt-1 size-4 shrink-0 accent-blue-600"
                     checked={agreed} onChange={(e) => setAgreed(e.target.checked)} required />

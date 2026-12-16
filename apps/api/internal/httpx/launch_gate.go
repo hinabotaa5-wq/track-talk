@@ -148,7 +148,7 @@ func (s *Server) adminRecordLaunchGate(w http.ResponseWriter, r *http.Request) {
 		Evidence:  strings.TrimSpace(req.Evidence),
 		CheckedBy: admin.ID.String(), At: s.now(),
 	}); err != nil {
-		Error(w, http.StatusUnprocessableEntity, "validation_error", err.Error())
+		Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
 		return
 	}
 	row, err := s.q.UpsertLaunchGateCheck(r.Context(), db.UpsertLaunchGateCheckParams{

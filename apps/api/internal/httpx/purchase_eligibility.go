@@ -94,7 +94,7 @@ func (s *Server) requireReviewPurchaseEligibleQ(ctx context.Context, q *db.Queri
 		return err
 	}
 	if overseas {
-		documents, err := hasInitialDocumentConsents(ctx, q, userID)
+		documents, err := hasInitialConsentsForResidence(ctx, q, userID)
 		if err != nil {
 			return err
 		}

@@ -165,6 +165,7 @@ describe("RegisterPage", () => {
       expect(signupWithPassword.mock.calls[0][0].country).toBe("JP");
       expect(signupWithPassword.mock.calls[0][0].data).toEqual({
         overseas_consent_version: "overseas-2026-12-14",
+        locale: "en",
         document_consent_versions: {
           terms: "terms-2026-12-16",
           guidelines: "guidelines-2026-12-14",

@@ -64,10 +64,10 @@ func (q *Queries) CountAnnouncementRecipients(ctx context.Context, pushDefault b
 }
 
 const createAnnouncement = `-- name: CreateAnnouncement :one
-INSERT INTO announcements (id, sender_id, title, body, url)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO announcements (id, sender_id, title, body, url, title_en, body_en)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (id) DO NOTHING
-RETURNING id, sender_id, title, body, url, created_at, in_app_count, finished_at, push_recipients, canceled_at
+RETURNING id, sender_id, title, body, url, created_at, in_app_count, finished_at, push_recipients, canceled_at, title_en, body_en
 `
 
 type CreateAnnouncementParams struct {
@@ -76,6 +76,8 @@ type CreateAnnouncementParams struct {
 	Title    string     `json:"title"`
 	Body     string     `json:"body"`
 	Url      string     `json:"url"`
+	TitleEn  *string    `json:"title_en"`
+	BodyEn   *string    `json:"body_en"`
 }
 
 // 送信の記録を作る。同じ id がもう送られていたら、何も返さない(二重に送らない)。
@@ -86,6 +88,8 @@ func (q *Queries) CreateAnnouncement(ctx context.Context, arg CreateAnnouncement
 		arg.Title,
 		arg.Body,
 		arg.Url,
+		arg.TitleEn,
+		arg.BodyEn,
 	)
 	var i Announcement
 	err := row.Scan(
@@ -99,6 +103,8 @@ func (q *Queries) CreateAnnouncement(ctx context.Context, arg CreateAnnouncement
 		&i.FinishedAt,
 		&i.PushRecipients,
 		&i.CanceledAt,
+		&i.TitleEn,
+		&i.BodyEn,
 	)
 	return i, err
 }
@@ -130,7 +136,7 @@ func (q *Queries) FinishAnnouncement(ctx context.Context, arg FinishAnnouncement
 }
 
 const getAnnouncement = `-- name: GetAnnouncement :one
-SELECT id, sender_id, title, body, url, created_at, in_app_count, finished_at, push_recipients, canceled_at
+SELECT id, sender_id, title, body, url, created_at, in_app_count, finished_at, push_recipients, canceled_at, title_en, body_en
 FROM announcements
 WHERE id = $1
 `
@@ -150,13 +156,18 @@ func (q *Queries) GetAnnouncement(ctx context.Context, id uuid.UUID) (Announceme
 		&i.FinishedAt,
 		&i.PushRecipients,
 		&i.CanceledAt,
+		&i.TitleEn,
+		&i.BodyEn,
 	)
 	return i, err
 }
 
 const insertAnnouncementNotifications = `-- name: InsertAnnouncementNotifications :execrows
 INSERT INTO notifications (id, recipient_id, kind, title, body, url, announcement_id)
-SELECT gen_random_uuid(), profiles.id, 'message', a.title, a.body, a.url, a.id
+SELECT gen_random_uuid(), profiles.id, 'message',
+       CASE WHEN profiles.locale = 'en' AND a.title_en IS NOT NULL THEN a.title_en ELSE a.title END,
+       CASE WHEN profiles.locale = 'en' AND a.body_en IS NOT NULL THEN a.body_en ELSE a.body END,
+       a.url, a.id
 FROM profiles, announcements a
 WHERE a.id = $1
   AND NOT EXISTS (
@@ -180,7 +191,7 @@ func (q *Queries) InsertAnnouncementNotifications(ctx context.Context, announcem
 }
 
 const listAnnouncements = `-- name: ListAnnouncements :many
-SELECT a.id, a.sender_id, a.title, a.body, a.url, a.created_at, a.in_app_count, a.finished_at, a.push_recipients, a.canceled_at
+SELECT a.id, a.sender_id, a.title, a.body, a.url, a.created_at, a.in_app_count, a.finished_at, a.push_recipients, a.canceled_at, a.title_en, a.body_en
 FROM announcements a
 ORDER BY a.created_at DESC
 LIMIT 20
@@ -206,6 +217,8 @@ func (q *Queries) ListAnnouncements(ctx context.Context) ([]Announcement, error)
 			&i.FinishedAt,
 			&i.PushRecipients,
 			&i.CanceledAt,
+			&i.TitleEn,
+			&i.BodyEn,
 		); err != nil {
 			return nil, err
 		}

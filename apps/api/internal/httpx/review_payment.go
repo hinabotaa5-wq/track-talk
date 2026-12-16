@@ -81,9 +81,16 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 	price := reviewCashPrice(rr)
 	id := uuid.New()
 	page := s.cfg.WebBaseURL + "/coaching/requests/" + rr.ID.String()
+	// q はロックを持つトランザクションのクエリのことがある。プールから
+	// 別の接続を取ると、接続が尽きたときに全員が止まるので q で読む。
+	locale := recipientLocaleQ(ctx, q, rr.RequesterID)
 	name := "スタンダード"
+	if locale == "en" {
+		name = "Standard review"
+	}
 	params := stripe.CheckoutParams{
 		Name:           name,
+		Locale:         locale,
 		AmountYen:      int(price),
 		SuccessURL:     page + "?paid=1",
 		CancelURL:      page,

@@ -41,6 +41,8 @@ export type DomesticMajor = {
 export type Competition = {
   id: string;
   name: string;
+  name_en?: string;
+  location_en?: string;
   starts_on: string;
   ends_on: string | null;
   location: string;
@@ -686,6 +688,8 @@ export type CoachingMessage = {
   menu_ja?: PlanMenu | null;
   // 表示状態（本体 #1567）。古い API では無い。
   body_translation_state?: TranslationState;
+  // システムメッセージの種別（不在日・対面・通話の状態文）。通常メッセージは null/undefined。
+  system_kind?: string | null;
   menu_translation_state?: TranslationState;
 };
 

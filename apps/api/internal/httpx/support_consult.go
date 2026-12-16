@@ -1066,10 +1066,12 @@ func (s *Server) checkConsultStartable(w http.ResponseWriter, r *http.Request, q
 		Error(w, http.StatusConflict, "commerce_unregistered", "この提案はいま申し込めません")
 		return false
 	}
-	if coach, err := s.q.GetCoachProfile(r.Context(), c.CoachID); err != nil || coach.Status != "approved" {
+	// q は呼び出し側のトランザクションのクエリ。プールから別の接続を
+	// 取ると、接続が尽きたときに止まるので q で読む・書く。
+	if coach, err := q.GetCoachProfile(r.Context(), c.CoachID); err != nil || coach.Status != "approved" {
 		Error(w, http.StatusConflict, "conflict", "この提案はいま申し込めません")
 		return false
-	} else if !s.payoutsReady(s.refreshPayoutsEnabled(r.Context(), coach)) {
+	} else if !s.payoutsReady(s.refreshPayoutsEnabledQ(r.Context(), q, coach)) {
 		Error(w, http.StatusConflict, "conflict", "この提案はいま申し込めません")
 		return false
 	}

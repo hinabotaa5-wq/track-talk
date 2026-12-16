@@ -1,5 +1,5 @@
 "use client";
-import { L, localizeJaDate } from "@/lib/i18n";
+import { currentLocale, L, localizeJaDate } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
 
@@ -72,8 +72,9 @@ function MajorHostList({ hosts, error }: { hosts: MajorHost[]; error: string }) 
       {hosts.map((host) => {
         const rows = [
           { label: L("日程"), value: scheduleRange(localizeJaDate(host.schedule_label)) },
-          host.venue ? { label: L("会場"), value: host.venue } : null,
-          host.country ? { label: L("開催国"), value: host.country } : null,
+          // 英語表示では日本語の会場・開催国を出さない（R-07）。
+          host.venue && !(currentLocale() === "en" && /[぀-ヿ㐀-鿿]/.test(host.venue)) ? { label: L("会場"), value: host.venue } : null,
+          host.country && !(currentLocale() === "en" && /[぀-ヿ㐀-鿿]/.test(host.country)) ? { label: L("開催国"), value: host.country } : null,
         ].filter((row) => row !== null);
         return (
           <article key={`${host.kind}-${host.year}`} className="space-y-6">
@@ -110,6 +111,9 @@ function MajorHostList({ hosts, error }: { hosts: MajorHost[]; error: string }) 
 
 function cityName(host: MajorHost) {
   const name = host.city || host.country;
+  if (currentLocale() === "en" && /[぀-ヿ㐀-鿿]/.test(name)) {
+    return host.kind === "olympics" ? `${host.year} Olympic Games` : `${host.year} World Athletics Championships`;
+  }
   if (name.endsWith("市") && name.length > 1) return name.slice(0, -1); // i18n-data
   return name;
 }

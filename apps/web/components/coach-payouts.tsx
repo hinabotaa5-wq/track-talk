@@ -6,7 +6,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachStatusLabels } from "@/lib/coach-recruit";
-import { formatYen } from "@/lib/format";
+import { formatEarningsYen, formatYen } from "@/lib/format";
 import { payoutAccountStatus, payoutAccountStatusLabels } from "@/lib/payout-account-status";
 import type { AdminCoachPayout, AdminPayoutCoach, CoachEarnings, CoachPayoutStatus } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -90,17 +90,17 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
           <p>
             <span className="inline-block rounded-full border border-amber-300/50 bg-amber-500/25 px-3 py-1 text-sm font-bold text-white">{L("● 受け取り口座: {v0}", { v0: payoutAccountStatusLabels[accountStatus] })}</span>
           </p>
-          {data.onboarding_allowed ? (
+          {data.onboarding_allowed && !usesWise ? (
             <p className="text-sm text-white">{data.status === "approved"
               ? L("報酬は Stripe を通して銀行口座に振り込みます。受付を始めたり、パーソナル指導の申し込みを承諾したりする前に、本人確認と口座を登録してください。")
               : L("残りの報酬を受け取るには、Stripe で本人確認と受け取り口座の登録を済ませてください。")}</p>
           ) : null}
-          {data.onboarding_allowed && data.stripe_linked ? (
+          {data.onboarding_allowed && !usesWise && data.stripe_linked ? (
             <p className="text-xs text-slate-200">{L("登録の途中か、Stripe で確認中です。済んでいなければ続きから登録できます。")}</p>
           ) : null}
         </div>
       )}
-      {data.onboarding_allowed ? (
+      {data.onboarding_allowed && !usesWise ? (
         <div className="space-y-2">
           <button
             type="button"
@@ -121,17 +121,17 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
       <div className="grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl border border-white/15 bg-white/5 p-2">
           <p className="text-xs text-slate-300">{L("今月の報酬")}</p>
-          <p className="text-lg font-bold">{formatYen(data.this_month_yen)}</p>
+          <p className="text-lg font-bold">{formatEarningsYen(data.this_month_yen, usesWise)}</p>
         </div>
         <div className="rounded-xl border border-white/15 bg-white/5 p-2">
           <p className="text-xs text-slate-300">{L("まだ送金していない分")}</p>
-          <p className="text-lg font-bold">{formatYen(data.unpaid_yen)}</p>
+          <p className="text-lg font-bold">{formatEarningsYen(data.unpaid_yen, usesWise)}</p>
         </div>
       </div>
       {data.next_payout_date && data.next_payout_yen != null ? (
         <div className="space-y-1 rounded-xl border border-white/15 bg-white/5 p-3 text-sm">
           <p>{L("次回のお支払い予定日：{year}年{v1}月{v2}日", { year, v1: Number(month), v2: Number(day) })}</p>
-          <p>{L("お支払い予定額：{v0}", { v0: formatYen(data.next_payout_yen) })}</p>
+          <p>{L("お支払い予定額：{v0}", { v0: formatEarningsYen(data.next_payout_yen, usesWise) })}</p>
           <p className="text-xs text-slate-300">{L("金額と日付は予定です。返金の精算や口座の状態によって変わることがあります。")}</p>
         </div>
       ) : null}
@@ -139,7 +139,10 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
         <p>{L("スタンダードの報酬は、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。返却した時に報酬が確定します。")}</p>
         <p>{L("プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。グループごとの回答とまとめを返却した時に報酬が確定します。")}</p>
         {usesWise ? (
-          <p>{L("確定した報酬は、返却した月の翌月15日と返却から30日目の早い方までに、運営が Wise で送金します。最低額や繰り越しはありません。")}</p>
+          <>
+            <p>{L("確定した報酬は、返却した月の翌月15日と返却から30日目の早い方までに、運営が Wise で送金します。最低額や繰り越しはありません。")}</p>
+            <p>{L("報酬の米ドル換算は表示のみです（1米ドル=160円で換算）。実際の送金額は円建ての金額をもとに Wise の換算で決まります。")}</p>
+          </>
         ) : (
           <p>{L("確定した報酬は月末で締め、翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。繰り越し分を含む支払対象額が{v0}未満の場合は1回だけ繰り越し、翌々月15日に金額にかかわらず支払います。", { v0: formatYen(data.min_payout_yen) })}</p>
         )}
@@ -150,7 +153,7 @@ export function CoachEarningsSection({ token, onReady }: { token: string | null;
             <li key={p.id} className="flex justify-between gap-2 border-t border-white/10 pt-1">
               <span>{L("{v0}まで", { v0: monthLabel(p.month) })}</span>
               <span>
-                {formatYen(p.amount_yen)} · {payoutStatusLabels[p.status]}
+                {formatEarningsYen(p.amount_yen, usesWise)} · {payoutStatusLabels[p.status]}
               </span>
             </li>
           ))}

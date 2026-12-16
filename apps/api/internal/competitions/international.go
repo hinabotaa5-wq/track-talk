@@ -369,6 +369,8 @@ func BuildInternationalMeets(events []waEvent, meetings []diamondMeeting, from, 
 		}
 		meet := Meet{
 			Name:         localizeMeetName(name),
+			NameEn:       name,
+			LocationEn:   location,
 			StartsOn:     start,
 			EndsOn:       end,
 			Location:     localizeLocation(location),
@@ -394,6 +396,8 @@ func BuildInternationalMeets(events []waEvent, meetings []diamondMeeting, from, 
 			}
 			meet := Meet{
 				Name:         localizeMeetName(name),
+				NameEn:       name,
+				LocationEn:   meeting.Location,
 				StartsOn:     meeting.StartsOn,
 				EndsOn:       meeting.EndsOn,
 				Location:     localizeLocation(meeting.Location),

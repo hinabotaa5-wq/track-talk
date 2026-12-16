@@ -1,6 +1,6 @@
 "use client";
 
-import { L } from "@/lib/i18n";
+import { currentLocale, L } from "@/lib/i18n";
 import Link from "next/link";
 
 
@@ -44,6 +44,15 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 export function CoachPayoutGuideView() {
+  // 英語表示では国内専用であることを明示し、手順本文は出さない（R-17）。
+  if (currentLocale() === "en") {
+    return (
+      <div className="mx-auto max-w-md space-y-4">
+        <h1 className="text-2xl font-bold leading-relaxed">{L("口座登録の手順")}</h1>
+        <p className="text-sm leading-relaxed text-slate-200">{L("この案内は日本国内のコーチ向けです。日本国外のコーチは Wise で報酬を受け取ります。Stripe の口座登録は不要です。")}</p>
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-md space-y-7">
       <div className="space-y-2">

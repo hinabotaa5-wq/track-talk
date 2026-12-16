@@ -63,22 +63,25 @@ export function UsLegalConsentCheckboxes({
 
 // 申告居住国・州。取得できるまでは空文字で、米国向け同意チェックは
 // 出さない（サーバ側でも未同意の購入は止める）。
-export function useResidence(token: string | null): { country: string; state: string } {
-  const [residence, setResidence] = useState<{ token: string; country: string; state: string }>();
+export function useResidence(token: string | null): { country: string; state: string; loaded: boolean } {
+  const [residence, setResidence] = useState<{ token: string; country: string; state: string; loaded: boolean }>();
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
     apiFetch<{ country: string; state: string }>("/v1/me/residence", { token })
       .then((data) => {
-        if (!cancelled) setResidence({ token, country: data.country ?? "", state: data.state ?? "" });
+        if (!cancelled) setResidence({ token, country: data.country ?? "", state: data.state ?? "", loaded: true });
       })
-      .catch(() => { /* 取得失敗時は日本向け表示のまま。購入可否はサーバが判定する。 */ });
+      .catch(() => {
+        // 取得失敗時は日本向け表示のまま。同意・購入可否はサーバが判定する。
+        if (!cancelled) setResidence({ token, country: "", state: "", loaded: true });
+      });
     return () => {
       cancelled = true;
     };
   }, [token]);
   // 特集はログアウト後も表示されるので、前のセッションの価格を残さない。
-  return residence?.token === token ? residence : { country: "", state: "" };
+  return residence?.token === token ? residence : { country: "", state: "", loaded: false };
 }
 
 export function useResidenceCountry(token: string | null): string {

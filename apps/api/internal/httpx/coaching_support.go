@@ -191,8 +191,12 @@ func (s *Server) createSupportCall(w http.ResponseWriter, r *http.Request) {
 	s.notifySupport(r.Context(), initial)
 	JSON(w, 200, map[string]any{"call": call})
 }
+// supportAudit は対面・通話の状態文をシステムメッセージとして残す（英語化 R-13）。
+// 通常メッセージ扱いだと翻訳対象になり、送信者役割で向きが決まって英語の相手に
+// 日本語のまま出る。system_kind 付きにし、表示側で言語別に組み立てる。
 func supportAudit(ctx context.Context, q *db.Queries, ct db.CoachingContract, sender *uuid.UUID, role, body string) error {
-	_, err := q.CreateCoachingMessage(ctx, db.CreateCoachingMessageParams{ID: uuid.New(), ContractID: ct.ID, SenderID: sender, SenderRole: role, Body: body})
+	kind := "support_status"
+	_, err := q.CreateSystemCoachingMessage(ctx, db.CreateSystemCoachingMessageParams{ID: uuid.New(), ContractID: ct.ID, SenderID: sender, SenderRole: role, Body: body, SystemKind: &kind})
 	return err
 }
 func (s *Server) notifySupport(ctx context.Context, ct db.CoachingContract) {

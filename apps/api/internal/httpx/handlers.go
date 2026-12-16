@@ -61,7 +61,13 @@ func (s *Server) requireProfile(w http.ResponseWriter, r *http.Request) (db.Prof
 	// ほとんどは作成済みなので、まず読むだけで済ませ、無いときだけ作る。
 	p, err := s.q.GetProfileByID(r.Context(), identity.UserID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		p, err = s.q.EnsureProfile(r.Context(), identity.UserID)
+		// 初回作成時は登録時の表示言語を初期値にする（R-23）。通知・メールの
+		// 言語が同期完了まで日本語になるのを防ぐ。
+		if identity.SignupLocale != "" {
+			p, err = s.q.EnsureProfileWithLocale(r.Context(), db.EnsureProfileWithLocaleParams{ID: identity.UserID, Locale: identity.SignupLocale})
+		} else {
+			p, err = s.q.EnsureProfile(r.Context(), identity.UserID)
+		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusUnauthorized, "unauthorized", "このアカウントは退会済みです")
@@ -166,7 +172,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	body["coach_email_login_code"] = coachEmailTarget
 	// いまの版の説明で、海外の委託先への提供に同意済みなら true。false の人には同意の画面を出す。
 	body["overseas_consent"] = overseasConsent
-	documentsConsent, err := hasInitialDocumentConsents(r.Context(), s.q, p.ID)
+	documentsConsent, err := hasInitialConsentsForResidence(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return
