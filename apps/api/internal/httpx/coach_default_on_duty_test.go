@@ -350,7 +350,7 @@ func TestWorldsWordingMigrationTranslationRegenerates(t *testing.T) {
 	// 公開表示には有効価格が条件（#1895）。
 	execSQLArgs(t, `INSERT INTO coach_prices(coach_id,plan,price_yen) VALUES($1,'standard',1000) ON CONFLICT DO NOTHING`, applicant)
 	before, nameEn, _ := storedTranslation(t, applicant)
-	if before != coachTranslationHash("テストコーチ", "よろしくお願いします", "2023年世界選手権 100m 出場", "100m 10秒95（2025年）") || nameEn != "Test Coach" {
+	if before != coachTranslationHash("テストコーチ", "よろしくお願いします", "2023年世界選手権 100m 出場", "100m 10秒95（2025年）", "") || nameEn != "Test Coach" {
 		t.Fatalf("precondition hash %q name_en %q", before, nameEn)
 	}
 
@@ -377,7 +377,7 @@ func TestWorldsWordingMigrationTranslationRegenerates(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"translated":1`) {
 		t.Fatalf("backfill %d %s", rec.Code, rec.Body.String())
 	}
-	want := coachTranslationHash("テストコーチ", "よろしくお願いします", "2023年世界陸上 100m 出場", "100m 10秒95（2025年）")
+	want := coachTranslationHash("テストコーチ", "よろしくお願いします", "2023年世界陸上 100m 出場", "100m 10秒95（2025年）", "")
 	if hash, _, _ := storedTranslation(t, applicant); hash != want {
 		t.Fatalf("hash after backfill %q want %q", hash, want)
 	}

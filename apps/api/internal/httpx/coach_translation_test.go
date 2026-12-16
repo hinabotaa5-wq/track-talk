@@ -14,8 +14,9 @@ import (
 
 const coachTranslationReply = `{"name_en":"Test Coach","hitokoto_en":"Happy to help","achievements_en":"National semifinalist","best_record_en":"100m 10.95 (2025)"}`
 
-func coachTranslationHash(name, hitokoto, achievements, bestRecord string) string {
-	sum := sha256.Sum256([]byte(name + "\x00" + hitokoto + "\x00" + achievements + "\x00" + bestRecord))
+// coachTranslationHash は本体 coachProfileSourceHash（name, hitokoto, achievements, best_record, name_kana の5項目）の再現。
+func coachTranslationHash(name, hitokoto, achievements, bestRecord, nameKana string) string {
+	sum := sha256.Sum256([]byte(name + "\x00" + hitokoto + "\x00" + achievements + "\x00" + bestRecord + "\x00" + nameKana))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -63,7 +64,7 @@ func TestCoachTranslationOnApprove(t *testing.T) {
 		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
 	}
 	hash, nameEn, count := storedTranslation(t, applicant)
-	want := coachTranslationHash("テストコーチ", "よろしくお願いします", "インターハイ 100m 準決勝", "100m 10秒95（2025年）")
+	want := coachTranslationHash("テストコーチ", "よろしくお願いします", "インターハイ 100m 準決勝", "100m 10秒95（2025年）", "")
 	if count != 1 || hash != want || nameEn != "Test Coach" {
 		t.Fatalf("stored hash=%q name_en=%q count=%d want hash %q", hash, nameEn, count, want)
 	}
@@ -113,7 +114,7 @@ func TestCoachTranslationOnProfileUpdate(t *testing.T) {
 		t.Fatalf("update %d %s", rec.Code, rec.Body.String())
 	}
 	hash, _, _ := storedTranslation(t, applicant)
-	want := coachTranslationHash("テストコーチ", "新しいひとこと", "インターハイ 100m 準決勝", "100m 10秒95（2025年）")
+	want := coachTranslationHash("テストコーチ", "新しいひとこと", "インターハイ 100m 準決勝", "100m 10秒95（2025年）", "")
 	if hash != want {
 		t.Fatalf("hash after update = %q want %q", hash, want)
 	}
@@ -356,7 +357,7 @@ func TestCoachTranslationContactLikeFieldsDroppedOnUpdateAndBackfill(t *testing.
 		t.Fatalf("update %d %s", rec.Code, rec.Body.String())
 	}
 	hash, _, _ := storedTranslation(t, applicant)
-	if want := coachTranslationHash("テストコーチ", "新しいひとこと", "インターハイ 100m 準決勝", "100m 10秒95（2025年）"); hash != want {
+	if want := coachTranslationHash("テストコーチ", "新しいひとこと", "インターハイ 100m 準決勝", "100m 10秒95（2025年）", ""); hash != want {
 		t.Fatalf("hash after update = %q want %q", hash, want)
 	}
 	nick, hito, ach, best := storedTranslationFields(t, applicant)
