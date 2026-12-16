@@ -1,0 +1,331 @@
+package httpx
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/mail"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// 米国露出上限（10件/168時間）と自動遮断（本体 #1903）。
+// - カウンタは米国Checkout注文作成のトランザクション内で同期的に数える。
+//   注文ID単位で、リトライ・返金・キャンセルで戻さない。
+// - 露出期間の起点が未記録（ON前）の間は数えず止めない。
+// - 遮断中は新規米国販売を止める（履行・返金は止めない）。
+//   コスト異常の遮断では翻訳生成も止める。
+// - 解除・期間開始は運営者（管理者）のみ。自動再開しない。
+
+const (
+	usExposureWindow      = 168 * time.Hour
+	usExposureWarnAt      = 8
+	costCutoffHourlyYen   = 100.0
+	translationYenPerRune = 0.0001 // 推定単価。実測で再確定する前提（本体 #1903）
+)
+
+var (
+	errUSExposureLimit   = errors.New("us exposure limit reached")
+	errUSExposureWindow  = errors.New("us exposure window ended")
+	errUSAutoCutoff      = errors.New("us auto cutoff active")
+	errTranslationCutoff = errors.New("translation stopped by cost cutoff")
+)
+
+// claimUSExposureIntent は注文作成tx内で購入意図を1件数える。
+// 戻り値 warn は8件警告を送るべき場合に true。
+// 期間未開始なら数えずに通す。障害時はエラーを返し呼び出し側で止める（fail-closed）。
+func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, orderID string, now time.Time) (warn bool, err error) {
+	state, err := q.GetUSExposureStateForUpdate(ctx)
+	if err != nil {
+		return false, err
+	}
+	if state.StartedAt == nil {
+		return false, nil
+	}
+	if !now.Before(state.StartedAt.Add(usExposureWindow)) {
+		return false, errUSExposureWindow
+	}
+	count, err := q.CountUSExposureIntents(ctx)
+	if err != nil {
+		return false, err
+	}
+	// 既に数えた注文のリトライは上限到達後でも通す（進行中を完了させる）。
+	if count >= int64(state.LimitCount) {
+		exists, err := usExposureIntentExists(ctx, q, orderID)
+		if err != nil {
+			return false, err
+		}
+		if exists {
+			return false, nil
+		}
+		return false, errUSExposureLimit
+	}
+	inserted, err := q.InsertUSExposureIntent(ctx, orderID)
+	if err != nil {
+		return false, err
+	}
+	if inserted == 0 {
+		return false, nil
+	}
+	if count+1 >= usExposureWarnAt && state.WarnedAt == nil {
+		marked, err := q.MarkUSExposureWarned(ctx)
+		if err != nil {
+			return false, err
+		}
+		warn = marked > 0
+	}
+	return warn, nil
+}
+
+func usExposureIntentExists(ctx context.Context, q *db.Queries, orderID string) (bool, error) {
+	return q.USExposureIntentExists(ctx, orderID)
+}
+
+// requireUSAutoCutoffOpen は遮断中なら errUSAutoCutoff を返す。
+// 状態が読めない場合はエラーを返し販売を止める（fail-closed）。
+func (s *Server) requireUSAutoCutoffOpen(ctx context.Context, q *db.Queries) error {
+	state, err := q.GetUSAutoCutoffState(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errUSAutoCutoff
+	}
+	if err != nil {
+		return err
+	}
+	if state.Active {
+		return errUSAutoCutoff
+	}
+	return nil
+}
+
+// translationCutoffActive はコスト異常遮断で翻訳生成を止めるべきかを返す。
+// 読めない場合は止める側に倒す（コスト枯渇防止）。
+func (s *Server) translationCutoffActive(ctx context.Context) bool {
+	state, err := s.q.GetUSAutoCutoffState(ctx)
+	if err != nil {
+		return true
+	}
+	return state.Active && state.TriggerKind == "cost_anomaly"
+}
+
+// recordCostEvent は従量コストを記録し、直近1時間合計が上限を超えたら
+// 自動遮断する。記録失敗は呼び出し元を失敗させない（ログのみ）。
+func (s *Server) recordCostEvent(ctx context.Context, kind string, amountYen float64) {
+	if amountYen <= 0 {
+		return
+	}
+	var amount pgtype.Numeric
+	if err := amount.Scan(fmt.Sprintf("%.4f", amountYen)); err != nil {
+		slog.Warn("cost event amount", "err", err)
+		return
+	}
+	if err := s.q.InsertCostEvent(ctx, db.InsertCostEventParams{Kind: kind, AmountYen: amount}); err != nil {
+		slog.Warn("cost event insert", "kind", kind, "err", err)
+		return
+	}
+	s.checkCostCutoff(ctx)
+}
+
+func (s *Server) checkCostCutoff(ctx context.Context) {
+	sum, err := s.q.SumCostEventsSince(ctx, s.now().Add(-time.Hour))
+	if err != nil {
+		slog.Warn("cost event sum", "err", err)
+		return
+	}
+	total, err := numericToFloat(sum)
+	if err != nil {
+		slog.Warn("cost event sum parse", "err", err)
+		return
+	}
+	if total <= costCutoffHourlyYen {
+		return
+	}
+	state, err := s.q.GetUSAutoCutoffState(ctx)
+	if err == nil && state.Active {
+		return
+	}
+	reason := fmt.Sprintf("直近1時間の従量コスト合計 %.2f円が上限 %.0f円を超えました", total, costCutoffHourlyYen)
+	if _, err := s.q.ActivateUSAutoCutoff(ctx, db.ActivateUSAutoCutoffParams{
+		TriggerKind: "cost_anomaly", Reason: reason, UpdatedBy: "auto",
+	}); err != nil {
+		slog.Error("auto cutoff activate", "err", err)
+		return
+	}
+	s.notifyUSExposureOperator(ctx, "自動遮断が作動しました", reason+"。米国購入と翻訳生成を止めています。解除は運営者のみが行えます。")
+}
+
+// recordTranslationCost は翻訳API呼び出しの推定コストを記録する。
+func (s *Server) recordTranslationCost(ctx context.Context, prompt, raw string) {
+	runes := utf8.RuneCountInString(prompt) + utf8.RuneCountInString(raw)
+	s.recordCostEvent(ctx, "translation", float64(runes)*translationYenPerRune)
+}
+
+func numericToFloat(n pgtype.Numeric) (float64, error) {
+	f, err := n.Float64Value()
+	if err != nil {
+		return 0, err
+	}
+	return f.Float64, nil
+}
+
+func (s *Server) notifyUSExposureOperator(ctx context.Context, subject, text string) {
+	msg := mail.Message{To: operatorNoticeTo, Subject: "[TrackTalk] " + subject, Text: text + "\n管理画面：" + s.operatorAdminLink()}
+	s.notifyOperatorNotice(ctx, msg, "us-exposure-"+subject+"-"+s.now().UTC().Format("20060102150405"), "kind", "us_exposure")
+}
+
+// --- 管理API ---
+
+func (s *Server) adminUSExposure(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	ctx := r.Context()
+	state, err := s.q.GetUSExposureState(ctx)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	count, err := s.q.CountUSExposureIntents(ctx)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	cutoff, err := s.q.GetUSAutoCutoffState(ctx)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	sum, err := s.q.SumCostEventsSince(ctx, s.now().Add(-time.Hour))
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	total, _ := numericToFloat(sum)
+	var windowEndsAt any
+	if state.StartedAt != nil {
+		windowEndsAt = state.StartedAt.Add(usExposureWindow)
+	}
+	JSON(w, http.StatusOK, map[string]any{
+		"started_at": state.StartedAt, "window_ends_at": windowEndsAt,
+		"limit_count": state.LimitCount, "count": count,
+		"warned_at": state.WarnedAt,
+		"cutoff_active": cutoff.Active, "cutoff_trigger": cutoff.TriggerKind,
+		"cutoff_reason": cutoff.Reason, "cutoff_activated_at": cutoff.ActivatedAt,
+		"cost_last_hour_yen": total, "cost_cutoff_hourly_yen": costCutoffHourlyYen,
+		"us_purchase_enabled": s.cfg.USPurchaseEnabled,
+	})
+}
+
+// adminStartUSExposure は露出期間を開始（再開始）し、件数を0に戻す。
+func (s *Server) adminStartUSExposure(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var state db.UsExposureState
+	err := s.tx(r.Context(), func(q *db.Queries) error {
+		if err := q.ClearUSExposureIntents(r.Context()); err != nil {
+			return err
+		}
+		var err error
+		state, err = q.StartUSExposure(r.Context(), admin.ID.String())
+		return err
+	})
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{
+		"started_at": state.StartedAt, "window_ends_at": state.StartedAt.Add(usExposureWindow),
+		"limit_count": state.LimitCount, "count": 0,
+	})
+}
+
+func (s *Server) adminActivateUSCutoff(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Trigger string `json:"trigger"`
+		Reason  string `json:"reason"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	trigger := strings.TrimSpace(req.Trigger)
+	switch trigger {
+	case "cost_anomaly", "payment_mismatch", "leak_suspected", "finding_a", "finding_b", "manual":
+	default:
+		FieldError(w, map[string]string{"trigger": "遮断理由の種類を選んでください"})
+		return
+	}
+	row, err := s.q.ActivateUSAutoCutoff(r.Context(), db.ActivateUSAutoCutoffParams{
+		TriggerKind: trigger, Reason: strings.TrimSpace(req.Reason), UpdatedBy: admin.ID.String(),
+	})
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	s.notifyUSExposureOperator(r.Context(), "自動遮断を発令しました", "種類："+trigger+"。米国購入を止めています。解除は運営者のみが行えます。")
+	JSON(w, http.StatusOK, row)
+}
+
+func (s *Server) adminReleaseUSCutoff(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	row, err := s.q.ReleaseUSAutoCutoff(r.Context(), admin.ID.String())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, row)
+}
+
+func (s *Server) adminRecordCostEvent(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var req struct {
+		Kind      string  `json:"kind"`
+		AmountYen float64 `json:"amount_yen"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
+		return
+	}
+	switch req.Kind {
+	case "translation", "mail", "storage":
+	default:
+		FieldError(w, map[string]string{"kind": "コストの種類を選んでください"})
+		return
+	}
+	if req.AmountYen <= 0 {
+		FieldError(w, map[string]string{"amount_yen": "金額を入力してください"})
+		return
+	}
+	s.recordCostEvent(r.Context(), req.Kind, req.AmountYen)
+	sum, err := s.q.SumCostEventsSince(r.Context(), s.now().Add(-time.Hour))
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	total, _ := numericToFloat(sum)
+	cutoff, err := s.q.GetUSAutoCutoffState(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{
+		"cost_last_hour_yen": total, "cutoff_active": cutoff.Active,
+	})
+}

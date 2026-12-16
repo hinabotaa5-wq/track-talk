@@ -303,7 +303,6 @@ func (q *Queries) InsertReviewNotification(ctx context.Context, arg InsertReview
 }
 
 const listMyNotifications = `-- name: ListMyNotifications :many
--- お知らせのベルは挿入時の言語で固定せず、announcements から現在の表示言語で選び直す。
 SELECT
     n.id,
     n.kind,
@@ -347,18 +346,19 @@ type ListMyNotificationsParams struct {
 }
 
 type ListMyNotificationsRow struct {
-	ID              uuid.UUID  `json:"id"`
-	Kind            string     `json:"kind"`
-	PostID          *uuid.UUID `json:"post_id"`
-	ReviewRequestID *uuid.UUID `json:"review_request_id"`
-	Title           *string    `json:"title"`
-	Body            *string    `json:"body"`
-	Url             *string    `json:"url"`
-	ReadAt          *time.Time `json:"read_at"`
-	CreatedAt       time.Time  `json:"created_at"`
-	PostTitle       *string    `json:"post_title"`
+	ID              uuid.UUID   `json:"id"`
+	Kind            string      `json:"kind"`
+	PostID          *uuid.UUID  `json:"post_id"`
+	ReviewRequestID *uuid.UUID  `json:"review_request_id"`
+	Title           *string `json:"title"`
+	Body            *string `json:"body"`
+	Url             *string     `json:"url"`
+	ReadAt          *time.Time  `json:"read_at"`
+	CreatedAt       time.Time   `json:"created_at"`
+	PostTitle       *string     `json:"post_title"`
 }
 
+// お知らせのベルは挿入時の言語で固定せず、announcements から現在の表示言語で選び直す。
 func (q *Queries) ListMyNotifications(ctx context.Context, arg ListMyNotificationsParams) ([]ListMyNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listMyNotifications, arg.RecipientID, arg.Offset, arg.Limit)
 	if err != nil {

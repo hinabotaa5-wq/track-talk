@@ -1,0 +1,54 @@
+-- name: GetUSExposureStateForUpdate :one
+SELECT * FROM us_exposure_state WHERE id = 1 FOR UPDATE;
+
+-- name: GetUSExposureState :one
+SELECT * FROM us_exposure_state WHERE id = 1;
+
+-- name: StartUSExposure :one
+UPDATE us_exposure_state
+SET started_at = now(), warned_at = NULL, updated_by = sqlc.arg(updated_by)::text, updated_at = now()
+WHERE id = 1
+RETURNING *;
+
+-- name: ClearUSExposureIntents :exec
+DELETE FROM us_exposure_intents;
+
+-- name: CountUSExposureIntents :one
+SELECT count(*)::bigint FROM us_exposure_intents;
+
+-- name: InsertUSExposureIntent :execrows
+INSERT INTO us_exposure_intents (order_id) VALUES (sqlc.arg(order_id)::text)
+ON CONFLICT (order_id) DO NOTHING;
+
+-- name: MarkUSExposureWarned :execrows
+UPDATE us_exposure_state SET warned_at = now(), updated_at = now()
+WHERE id = 1 AND warned_at IS NULL;
+
+-- name: GetUSAutoCutoffState :one
+SELECT * FROM us_auto_cutoff_state WHERE id = 1;
+
+-- name: ActivateUSAutoCutoff :one
+UPDATE us_auto_cutoff_state
+SET active = true, trigger_kind = sqlc.arg(trigger_kind)::text,
+    reason = sqlc.arg(reason)::text, activated_at = now(),
+    updated_by = sqlc.arg(updated_by)::text, updated_at = now()
+WHERE id = 1
+RETURNING *;
+
+-- name: ReleaseUSAutoCutoff :one
+UPDATE us_auto_cutoff_state
+SET active = false, trigger_kind = '', reason = '', activated_at = NULL,
+    updated_by = sqlc.arg(updated_by)::text, updated_at = now()
+WHERE id = 1
+RETURNING *;
+
+-- name: InsertCostEvent :exec
+INSERT INTO cost_events (kind, amount_yen)
+VALUES (sqlc.arg(kind)::text, sqlc.arg(amount_yen)::numeric);
+
+-- name: SumCostEventsSince :one
+SELECT coalesce(sum(amount_yen), 0)::numeric FROM cost_events
+WHERE created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: USExposureIntentExists :one
+SELECT EXISTS (SELECT 1 FROM us_exposure_intents WHERE order_id = sqlc.arg(order_id)::text);

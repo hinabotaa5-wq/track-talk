@@ -1303,6 +1303,13 @@ type ConsultationTranslation struct {
 	UpdatedAt               time.Time `json:"updated_at"`
 }
 
+type CostEvent struct {
+	ID        int64          `json:"id"`
+	Kind      string         `json:"kind"`
+	AmountYen pgtype.Numeric `json:"amount_yen"`
+	CreatedAt time.Time      `json:"created_at"`
+}
+
 type DailyUsageCollection struct {
 	Singleton bool      `json:"singleton"`
 	StartedAt time.Time `json:"started_at"`
@@ -2575,6 +2582,30 @@ type TtmRate struct {
 	RateMicros  int64     `json:"rate_micros"`
 	Source      string    `json:"source"`
 	ImportedAt  time.Time `json:"imported_at"`
+}
+
+type UsAutoCutoffState struct {
+	ID          int32      `json:"id"`
+	Active      bool       `json:"active"`
+	TriggerKind string     `json:"trigger_kind"`
+	Reason      string     `json:"reason"`
+	ActivatedAt *time.Time `json:"activated_at"`
+	UpdatedBy   string     `json:"updated_by"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+type UsExposureIntent struct {
+	OrderID   string    `json:"order_id"`
+	CountedAt time.Time `json:"counted_at"`
+}
+
+type UsExposureState struct {
+	ID         int32      `json:"id"`
+	StartedAt  *time.Time `json:"started_at"`
+	LimitCount int32      `json:"limit_count"`
+	WarnedAt   *time.Time `json:"warned_at"`
+	UpdatedBy  string     `json:"updated_by"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 type VideoAssetDeletion struct {

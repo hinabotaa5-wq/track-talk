@@ -190,9 +190,13 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 		writeUSDCheckoutError(w, err)
 		return
 	}
-	if err := s.prepareUSDCheckout(r.Context(), orderID, p.ID, req, digest[:], application, videos); err != nil {
+	warnExposure, err := s.prepareUSDCheckout(r.Context(), orderID, p.ID, req, digest[:], application, videos)
+	if err != nil {
 		writeUSDCheckoutError(w, err)
 		return
+	}
+	if warnExposure {
+		s.notifyUSExposureOperator(r.Context(), "米国露出が8件に達しました", "露出上限10件のうち8件に達しました。10件で新規購入意図を止めます。")
 	}
 	var preparedApp usdReviewApplication
 	if err := json.Unmarshal(application, &preparedApp); err == nil &&
@@ -233,7 +237,7 @@ func (s *Server) lockUSDCheckoutEligibility(ctx context.Context, q *db.Queries, 
 	return state, nil
 }
 
-func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUID, req reviewRequestReq, digest, application []byte, videos []string) error {
+func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUID, req reviewRequestReq, digest, application []byte, videos []string) (bool, error) {
 	input := req.USDCheckout
 	coachID := *req.RequestedCoachID
 	isTest, _ := s.stripe.KeyMode()
@@ -241,7 +245,8 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 	if isTest {
 		testFlag = commerce.Yes
 	}
-	return s.tx(ctx, func(q *db.Queries) error {
+	warn := false
+	err := s.tx(ctx, func(q *db.Queries) error {
 		if err := q.LockReviewRequester(ctx, owner); err != nil {
 			return err
 		}
@@ -331,6 +336,12 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			units = append(units, commerceUnitInput{UnitID: orderID.String() + ":summary", Kind: commerce.UnitSummary})
 			items = foreignProvisionPremiumItems
 		}
+		// 露出カウンタ: 注文作成と同じtxで同期的に数える（本体 #1903）。
+		w, err := s.claimUSExposureIntent(ctx, q, orderID.String(), now)
+		if err != nil {
+			return err
+		}
+		warn = w
 		if _, err := createCommerceOrderQ(ctx, q, commerceOrderInput{
 			OrderID: orderID.String(), UserID: owner, CoachID: coachID, Product: req.Plan,
 			State: commerce.OrderUndeclared, IsTest: testFlag, Units: units,
@@ -372,6 +383,7 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		}
 		return recordUSConsents(ctx, q, owner, req.USConsentLanguage, orderID.String())
 	})
+	return warn, err
 }
 
 func reserveUSDReviewCoupon(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, req reviewRequestReq, price int64, now time.Time) (commerce.Estimate, error) {
@@ -547,7 +559,7 @@ func writeUSDCheckoutError(w http.ResponseWriter, err error) {
 		writeSalesTaxQuoteError(w, tax.error)
 	case errors.Is(err, errUSDQuoteChanged), errors.Is(err, commerce.ErrConflict):
 		Error(w, http.StatusConflict, "usd_quote_changed", "見積りが変わりました。もう一度ご確認ください。")
-	case errors.Is(err, errLaunchGateClosed):
+	case errors.Is(err, errLaunchGateClosed), errors.Is(err, errUSExposureLimit), errors.Is(err, errUSExposureWindow), errors.Is(err, errUSAutoCutoff):
 		Error(w, http.StatusConflict, "us_launch_gate_closed", "米国での販売は現在受け付けていません。")
 	case errors.Is(err, errUSDCheckoutClosed):
 		Error(w, http.StatusConflict, "usd_checkout_closed", "この支払い画面の受付は終了しました。")
