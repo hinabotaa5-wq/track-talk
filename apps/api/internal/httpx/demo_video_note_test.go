@@ -128,13 +128,13 @@ func TestPremiumResponseDemoVideoNote(t *testing.T) {
 		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, body)
 		return rec.Code, rec.Body.String()
 	}
-	if code, raw := respond(map[string]any{"summary": "まとめ", "sections": premiumSections(1), "demo_video_public_id": demo}); code != 422 || !strings.Contains(raw, `"demo_video_note"`) {
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_public_id": demo}); code != 422 || !strings.Contains(raw, `"demo_video_note"`) {
 		t.Fatalf("T4 missing note %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"summary": "まとめ", "sections": premiumSections(1), "demo_video_note": "腕振りを見てください"}); code != 422 || !strings.Contains(raw, `"demo_video_note"`) {
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_note": "腕振りを見てください"}); code != 422 || !strings.Contains(raw, `"demo_video_note"`) {
 		t.Fatalf("T4 note without demo %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"summary": "まとめ", "sections": premiumSections(1), "demo_video_public_id": demo, "demo_video_note": "腕振りを見てください"}); code != 200 {
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_public_id": demo, "demo_video_note": "腕振りを見てください"}); code != 200 {
 		t.Fatalf("T4 valid %d %s", code, raw)
 	}
 	for _, v := range []demoNoteView{

@@ -80,8 +80,10 @@ export const helpfulLabels: Record<HelpfulAnswer, string> = {
   get no() { return L("役に立たなかった"); },
 };
 
-// 返答の1項目の上限（サーバーと同じ）。
+// 返答の1項目の上限（サーバーと同じ）。追加項目・見どころ・任意欄は300字。
 export const maxResponseChars = 300;
+// スタンダード4項目の上限（本体 #1924）。英語の下限が300字では届かないため1000字。
+export const maxStandardResponseChars = 1000;
 
 // 添削の動画は60秒まで。誤差はサーバー（cloudinary.go の coachingSecondsSlop）と同じ0.5秒まで許す。
 export const maxReviewSeconds = 60;

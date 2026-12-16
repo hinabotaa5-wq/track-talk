@@ -51,12 +51,21 @@ func demoRequester(t *testing.T, h http.Handler, _ string) (uuid.UUID, string) {
 	return id, tu
 }
 
+// longJP は文字数下限（本体 #1924）を満たす日本語の本文を作る。
+func longJP(prefix string, n int) string {
+	body := prefix
+	for len([]rune(body)) < n {
+		body += "接地は体の真下に置き、腰の位置を高く保ちながら、腕振りと脚の切り替えを合わせて前に進みましょう。"
+	}
+	return string([]rune(body)[:n])
+}
+
 func responseBody() map[string]any {
 	return map[string]any{
-		"good_point": "1台目までの8歩が安定しています",
-		"fix_points": []string{"踏切が近いので、半足ぶん手前で踏み切りましょう", " ", "抜き脚の膝を高く"},
-		"drill":      "ミニハードル5台を1.5m間隔で並べて、3セット",
-		"hitokoto":   "次は抜き脚だけ意識してみましょう",
+		"good_point": longJP("1台目までの8歩が安定しています。", 120),
+		"fix_points": []string{longJP("踏切が近いので、半足ぶん手前で踏み切りましょう。", 160), " ", "抜き脚の膝を高く"},
+		"drill":      longJP("ミニハードル5台を1.5m間隔で並べて、3セット行いましょう。", 120),
+		"hitokoto":   longJP("次は抜き脚だけ意識してみましょう。", 120),
 	}
 }
 
@@ -102,7 +111,7 @@ func TestReviewResponseFlow(t *testing.T) {
 		t.Fatalf("empty hitokoto %d %s", rec.Code, rec.Body.String())
 	}
 	bad = responseBody()
-	bad["hitokoto"] = strings.Repeat("あ", 301)
+	bad["hitokoto"] = strings.Repeat("あ", 1001)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, bad); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"hitokoto"`) {
 		t.Fatalf("long hitokoto %d %s", rec.Code, rec.Body.String())
 	}
@@ -142,7 +151,7 @@ func TestReviewResponseFlow(t *testing.T) {
 	if !strings.Contains(body, `"status":"returned"`) || !strings.Contains(body, "抜き脚の膝を高く") || strings.Contains(body, `" "`) {
 		t.Fatalf("requester view %s", body)
 	}
-	if !strings.Contains(body, `"hitokoto":"次は抜き脚だけ意識してみましょう"`) {
+	if !strings.Contains(body, `"hitokoto":"次は抜き脚だけ意識してみましょう`) {
 		t.Fatalf("requester hitokoto %s", body)
 	}
 	// 返答と一緒にコーチのプロフィールが届く。
@@ -677,15 +686,15 @@ func TestReviewResponseFormV3(t *testing.T) {
 		t.Fatalf("A2 3 fixes %d %s", rec.Code, rec.Body.String())
 	}
 	bad = responseBody()
-	bad["fix_points"] = []string{strings.Repeat("あ", 301)}
-	if rec := post(id, bad); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "改善点は300文字以内で入力してください") {
+	bad["fix_points"] = []string{strings.Repeat("あ", 1001)}
+	if rec := post(id, bad); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "改善点は1000文字以内で入力してください") {
 		t.Fatalf("A2 long fix %d %s", rec.Code, rec.Body.String())
 	}
 
-	// A4: hitokoto が301字・連絡先らしき文字列だと従来どおり止める。
+	// A4: hitokoto が1001字（本体 #1924 で上限1000字）・連絡先らしき文字列だと従来どおり止める。
 	bad = responseBody()
-	bad["hitokoto"] = strings.Repeat("あ", 301)
-	if rec := post(id, bad); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "コーチなら明日から何をするかは300文字以内で入力してください") {
+	bad["hitokoto"] = strings.Repeat("あ", 1001)
+	if rec := post(id, bad); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "コーチなら明日から何をするかは1000文字以内で入力してください") {
 		t.Fatalf("A4 long hitokoto %d %s", rec.Code, rec.Body.String())
 	}
 	bad = responseBody()
@@ -714,7 +723,7 @@ func TestReviewResponseFormV3(t *testing.T) {
 	}
 	for _, got := range views(id, tu) {
 		r := got.Response
-		if r.Cue != nil || r.SuccessCriteria != nil || r.NextVideo != nil || r.Hitokoto == nil || *r.Hitokoto != "次は抜き脚だけ意識してみましょう" {
+		if r.Cue != nil || r.SuccessCriteria != nil || r.NextVideo != nil || r.Hitokoto == nil || !strings.HasPrefix(*r.Hitokoto, "次は抜き脚だけ意識してみましょう") {
 			t.Fatalf("A1 get %+v", r)
 		}
 	}
@@ -879,7 +888,7 @@ func TestReviewResponsePublicReferralKeepsContactBlock(t *testing.T) {
 		}
 	}
 	ok := responseBody()
-	ok["hitokoto"] = "個人レッスンもやっています。Instagramで練習動画を公開しています。プロフィールのリンクを見てください"
+	ok["hitokoto"] = "個人レッスンもやっています。Instagramで練習動画を公開しています。プロフィールのリンクを見てください。明日からは、まず接地の瞬間に腰が落ちないよう、短い距離の流しで姿勢を確かめながら、地面を真下へ押す感覚を毎回の練習で繰り返してほしいです"
 	if rec := post(ok); rec.Code != http.StatusOK && rec.Code != http.StatusCreated {
 		t.Fatalf("public referral %d %s", rec.Code, rec.Body.String())
 	}

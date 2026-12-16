@@ -523,7 +523,7 @@ type premiumSection struct {
 
 // validatePremiumSections は、返却のグループごとの記入を確かめる。動画があるグループすべてに1つずつ書き、
 // 無いグループには書けない。項目分けはしない自由記入（グループ名が見出し・引用単位）。
-func validatePremiumSections(fields map[string]string, sections []premiumSectionReq, groups []db.ReviewRequestVideoGroup) []premiumSection {
+func validatePremiumSections(fields map[string]string, sections []premiumSectionReq, groups []db.ReviewRequestVideoGroup, minLengthVersion int16, locale string) []premiumSection {
 	known := map[int16]string{}
 	for _, g := range groups {
 		known[g.Position] = g.Title
@@ -545,6 +545,11 @@ func validatePremiumSections(fields map[string]string, sections []premiumSection
 			fields[key] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
 		default:
 			byGroup[sec.GroupPosition] = body
+			if minLengthVersion >= 1 {
+				validateAnswerMinLength(fields, "", "", 0, 0, locale, []answerMinField{
+					{key: key, message: "このグループは300文字以上、または英語で150 words以上で入力してください", value: body, minJP: 300, minEN: 150},
+				})
+			}
 		}
 	}
 	out := make([]premiumSection, 0, len(groups))
@@ -601,7 +606,12 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	case looksLikeContact(summary):
 		fields["summary"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
 	}
-	sections := validatePremiumSections(fields, req.Sections, groups)
+	sections := validatePremiumSections(fields, req.Sections, groups, current.AnswerMinLengthVersion, p.Locale)
+	if current.AnswerMinLengthVersion >= 1 && summary != "" {
+		validateAnswerMinLength(fields, "", "", 0, 0, p.Locale, []answerMinField{
+			{key: "summary", message: "まとめは200文字以上、または英語で100 words以上で入力してください", value: summary, minJP: 200, minEN: 100},
+		})
+	}
 	var demo *string
 	if req.DemoVideoPublicID != "" {
 		if !cloudinary.ValidCoachingPublicID(req.DemoVideoPublicID) {

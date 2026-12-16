@@ -21,6 +21,7 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { coachingMessagingEnabled } from "@/lib/features";
+import { answerMinState } from "@/lib/answer-min-length";
 import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
 import { formatDateTime } from "@/lib/format";
@@ -29,6 +30,7 @@ import { t, type Locale, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import {
   maxResponseChars,
+  maxStandardResponseChars,
   maxReviewSeconds,
   reviewQuestionText,
   reviewVideosPurgedNote,
@@ -54,6 +56,8 @@ function Field({
   error,
   placeholder,
   help,
+  maxChars = maxResponseChars,
+  minHint,
 }: {
   label: string;
   value: string;
@@ -62,8 +66,11 @@ function Field({
   placeholder?: string;
   // 欄の直下に常時出す書き方の補助文。textarea と aria-describedby で紐付ける（本体 #1176）。
   help?: string;
+  maxChars?: number;
+  // 文字数下限の残り表示（本体 #1924）。下限対象の依頼でだけ渡す。
+  minHint?: string;
 }) {
-  const over = value.length > maxResponseChars;
+  const over = value.length > maxChars;
   const helpId = useId();
   return (
     <label className="block space-y-1 text-sm">
@@ -81,8 +88,11 @@ function Field({
           {help}
         </span>
       ) : null}
-      <span className={`block text-right text-xs ${over ? "text-red-400" : "text-slate-300"}`}>
-        {value.length}/{maxResponseChars}
+      <span className="flex items-baseline justify-between text-xs">
+        <span className="text-slate-300">{minHint ?? ""}</span>
+        <span className={over ? "text-red-400" : "text-slate-300"}>
+          {value.length}/{maxChars}
+        </span>
       </span>
       {error ? <span className="block text-sm text-red-400">{error}</span> : null}
     </label>
@@ -128,6 +138,27 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const { pending, acquire, release } = useActionLock();
+  // 文字数下限（本体 #1924）。版1以上の依頼でだけ表示と送信前チェックを行う。
+  const minLengthApplies = (request.answer_min_length_version ?? 0) >= 1;
+  const minState = answerMinState(
+    [
+      { key: "good_point", value: good, minJP: 80, minEN: 45 },
+      { key: "fix_points", value: fix1, minJP: 150, minEN: 80 },
+      { key: "drill", value: drill, minJP: 80, minEN: 45 },
+      { key: "hitokoto", value: hitokoto, minJP: 80, minEN: 45 },
+    ],
+    500,
+    250,
+    locale,
+  );
+  const minHint = (i: number) =>
+    minLengthApplies
+      ? minState.remaining[i] > 0
+        ? minState.japanese
+          ? L("あと{v0}字", { v0: minState.remaining[i] })
+          : L("あと{v0} words", { v0: minState.remaining[i] })
+        : L("下限クリア")
+      : undefined;
 
   async function onPickFile(picked: File | null) {
     setErrors({});
@@ -144,6 +175,22 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (minLengthApplies && !minState.ok) {
+      const messages = [
+        L("良い点は80文字以上、または英語で45 words以上で入力してください"),
+        L("改善点は150文字以上、または英語で80 words以上で入力してください"),
+        L("ドリルは80文字以上、または英語で45 words以上で入力してください"),
+        L("コーチなら明日から何をするかは80文字以上、または英語で45 words以上で入力してください"),
+      ];
+      const keys = ["good_point", "fix_points", "drill", "hitokoto"];
+      const next: Record<string, string> = {};
+      minState.remaining.forEach((r, i) => {
+        if (r > 0) next[keys[i]] = messages[i];
+      });
+      if (minState.totalRemaining > 0) next.response_total = L("回答全体で500文字以上、または英語で250 words以上で入力してください");
+      setErrors(next);
+      return;
+    }
     const missing = demoNoteMissing(file, demoNote);
     if (missing) {
       setErrors(missing);
@@ -196,11 +243,22 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
         {t(locale, "coach.detail.contactNote")}
       </p>
       {guard.warning}
-      {/* 回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto 列を流用）。長く書かせず、型で濃くする。 */}
-      <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} />
-      <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} />
-      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
-      <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} />
+      {minLengthApplies ? (
+        <p className="text-xs text-slate-300">
+          {L("回答は全体で500文字以上（英語は250 words以上）、目安は700文字（350 words）です。各項目の下限も満たしてください。")}
+          {minState.totalRemaining > 0
+            ? minState.japanese
+              ? L("全体であと{v0}字です。", { v0: minState.totalRemaining })
+              : L("全体であと{v0} wordsです。", { v0: minState.totalRemaining })
+            : null}
+        </p>
+      ) : null}
+      {errors.response_total ? <p className="text-sm text-red-400">{errors.response_total}</p> : null}
+      {/* 回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto 列を流用）。 */}
+      <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} maxChars={maxStandardResponseChars} minHint={minHint(0)} help={minLengthApplies ? L("どこが良くて、なぜ良いかを書いてください") : undefined} />
+      <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} maxChars={maxStandardResponseChars} minHint={minHint(1)} help={minLengthApplies ? L("どこで何が起きていて、なぜ直す必要があるかを書いてください") : undefined} />
+      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} maxChars={maxStandardResponseChars} minHint={minHint(2)} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
+      <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} maxChars={maxStandardResponseChars} minHint={minHint(3)} help={minLengthApplies ? L("何を、どのくらい、どう意識してやるかを書いてください") : undefined} />
       {/* 追加項目（本体 #1086）。タイトルはコーチの自由入力なので原文のまま出す。 */}
       {offerItems.map((title, i) => (
         <Field
@@ -247,6 +305,17 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const { pending, acquire, release } = useActionLock();
+  // 文字数下限（本体 #1924）。版1以上の依頼でだけ、各グループとまとめに表示と送信前チェックを行う。
+  const minLengthApplies = (request.answer_min_length_version ?? 0) >= 1;
+  const sectionState = (value: string) =>
+    answerMinState([{ key: "section", value, minJP: 300, minEN: 150 }], 0, 0, locale);
+  const summaryState = answerMinState([{ key: "summary", value: summary, minJP: 200, minEN: 100 }], 0, 0, locale);
+  const remainingHint = (state: ReturnType<typeof answerMinState>) =>
+    state.remaining[0] > 0
+      ? state.japanese
+        ? L("あと{v0}字", { v0: state.remaining[0] })
+        : L("あと{v0} words", { v0: state.remaining[0] })
+      : L("下限クリア");
 
   async function onPickFile(picked: File | null) {
     setErrors({});
@@ -263,6 +332,21 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (minLengthApplies) {
+      const next: Record<string, string> = {};
+      for (const group of groups) {
+        if (!sectionState(sections[group.position] ?? "").ok) {
+          next[`sections.${group.position}`] = L("このグループは300文字以上、または英語で150 words以上で入力してください");
+        }
+      }
+      if (summary.trim() !== "" && !summaryState.ok) {
+        next.summary = L("まとめは200文字以上、または英語で100 words以上で入力してください");
+      }
+      if (Object.keys(next).length > 0) {
+        setErrors(next);
+        return;
+      }
+    }
     const missing = demoNoteMissing(file, demoNote);
     if (missing) {
       setErrors(missing);
@@ -303,6 +387,9 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       <h2 className="font-bold">{L("回答を書く")}</h2>
       <p className="text-xs text-slate-300">{t(locale, "coach.detail.contactNote")}</p>
       <p className="text-xs text-slate-300">{L("動画のグループごとに自由に書き、最後にまとめを書きます。根拠はグループ名で示してください（例：「スタートの動画2で…」）。")}</p>
+      {minLengthApplies ? (
+        <p className="text-xs text-slate-300">{L("各グループは300文字以上（英語は150 words以上）、まとめは200文字以上（英語は100 words以上）で書いてください。")}</p>
+      ) : null}
       {guard.warning}
       {groups.map((group) => {
         const value = sections[group.position] ?? "";
@@ -312,7 +399,10 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
           <label key={group.position} className="block space-y-1 text-sm">
             <span className="block break-words font-semibold">{group.title}</span>
             <Textarea rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
-            <span className={`block text-right text-xs ${over ? "text-red-400" : "text-slate-300"}`}>{value.length}/{maxPremiumSectionChars}</span>
+            <span className="flex items-baseline justify-between text-xs">
+              <span className="text-slate-300">{minLengthApplies ? remainingHint(sectionState(value)) : ""}</span>
+              <span className={over ? "text-red-400" : "text-slate-300"}>{value.length}/{maxPremiumSectionChars}</span>
+            </span>
             {error ? <span className="block text-sm text-red-400">{error}</span> : null}
           </label>
         );
@@ -320,7 +410,10 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
         <Textarea rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
-        <span className={`block text-right text-xs ${summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}`}>{summary.length}/{maxPremiumSummaryChars}</span>
+        <span className="flex items-baseline justify-between text-xs">
+          <span className="text-slate-300">{minLengthApplies ? remainingHint(summaryState) : ""}</span>
+          <span className={summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}>{summary.length}/{maxPremiumSummaryChars}</span>
+        </span>
         {errors.summary ? <span className="block text-sm text-red-400">{errors.summary}</span> : null}
       </label>
       <label className="block space-y-1 text-sm">
