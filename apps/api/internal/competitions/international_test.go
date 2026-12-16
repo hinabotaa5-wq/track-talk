@@ -2,8 +2,10 @@ package competitions
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -188,11 +190,86 @@ func TestParseDiamondLeagueSkipsNonHTTPLinks(t *testing.T) {
 	}
 }
 
-func TestParseWorldAthleticsRejectsAnUnfilteredCalendar(t *testing.T) {
-	body := `<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"initialEvents":{"hits":1,"results":[],"parameters":{"startDate":null,"endDate":null,"rankingCategoryId":null,"competitionGroupId":null}}}}}</script>`
-	_, _, err := parseWorldAthletics([]byte(body), time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), time.Date(2028, 3, 31, 0, 0, 0, 0, time.UTC), urlValues("rankingCategoryId", "5"))
-	if err == nil || !strings.Contains(err.Error(), "期間") {
-		t.Fatalf("got %v", err)
+const waFixture = `{"Id":"123","Name":"World Race","ISOStartDate":"2026-06-10","ISOEndDate":"2026-06-11","Venue":{"DisplayName":"Rome (ITA)"},"RankingCategory":{"Id":5,"Label":"GW"},"CompetitionGroups":[{"Id":42,"Name":"Race"},{"Id":3806,"Name":"World Athletics Series"}],"Url":"/en/competitions/race"}`
+
+func TestWorldAthleticsCalendar(t *testing.T) {
+	now := time.Date(2026, 12, 15, 18, 0, 0, 0, time.UTC)
+	from, to, _ := InternationalWindow(now)
+	calls := map[string]int{}
+	got, err := fetchWorldAthletics(t.Context(), now, from, to, func(_ context.Context, raw string) ([]byte, error) {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := u.Query()
+		if !strings.HasPrefix(raw, waAPI+"?") || q.Get("toggle") != "all" || q.Get("today") != "2026-12-16" || q.Get("from") != "2026-04-01" || q.Get("to") != "2028-03-31" || q.Get("top") != "50" {
+			t.Fatal(raw)
+		}
+		group, rank, skip := q.Get("competitionGroupId"), q.Get("rankingCategoryId"), q.Get("skip")
+		calls[group+"/"+rank+"/"+skip]++
+		switch {
+		case group == "3806":
+			return []byte(`{"count":1,"documents":[` + waFixture + `]}`), nil
+		case rank == "5":
+			var docs []string
+			first, last := 123, 173
+			if skip == "50" {
+				first, last = 173, 177
+			}
+			for id := first; id < last; id++ {
+				docs = append(docs, strings.Replace(waFixture, "123", fmt.Sprint(id), 1))
+			}
+			return []byte(`{"count":54,"documents":[` + strings.Join(docs, ",") + `]}`), nil
+		default:
+			return []byte(`{"count":0,"documents":[]}`), nil
+		}
+	})
+	if err != nil || len(got) != 54 {
+		t.Fatalf("count=%d err=%v", len(got), err)
+	}
+	for _, key := range []string{"3806//0", "5//0", "/4/0", "/5/0", "/5/50", "/11/0"} {
+		if calls[key] != 1 {
+			t.Fatal(calls)
+		}
+	}
+	meets, err := BuildInternationalMeets(got[:1], nil, from, to)
+	if err != nil || len(meets) != 1 || meets[0].NameEn != "World Race" || meets[0].LocationEn != "Rome (ITA)" || meets[0].OrganizerURL != "https://www.worldathletics.org/en/competitions/race" || meets[0].EndsOn == nil {
+		t.Fatalf("%+v %v", meets, err)
+	}
+}
+
+func TestWorldAthleticsRejectsIncompleteCalendar(t *testing.T) {
+	now := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	from, to, _ := InternationalWindow(now)
+	valid := `{"count":1,"documents":[` + waFixture + `]}`
+	for name, body := range map[string]string{
+		"maintenance": "<html>Work in progress</html>",
+		"no count":    `{"documents":[]}`,
+		"missing":     `{"count":0,"documents":null}`,
+		"empty":       `{"count":0,"documents":[]}`,
+		"limit":       `{"count":301,"documents":[]}`,
+		"partial":     strings.Replace(valid, `"count":1`, `"count":2`, 1),
+		"date":        strings.Replace(valid, "2026-06-10", "2025-06-10", 1),
+		"group":       strings.Replace(valid, "3806", "3810", 1),
+		"venue":       strings.Replace(valid, "Rome (ITA)", "", 1),
+		"duplicate":   `{"count":2,"documents":[` + waFixture + "," + waFixture + `]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			get := func(context.Context, string) ([]byte, error) { return []byte(body), nil }
+			var got []waEvent
+			var err error
+			if name == "empty" {
+				got, err = fetchWorldAthletics(t.Context(), now, from, to, get)
+			} else {
+				got, err = fetchWorldAthleticsFilter(t.Context(), now, from, to, url.Values{"competitionGroupId": {"3806"}}, get)
+			}
+			if err == nil || got != nil {
+				t.Fatalf("%+v %v", got, err)
+			}
+		})
+	}
+	if _, _, err := parseWorldAthletics([]byte(valid), from, to, url.Values{"rankingCategoryId": {"4"}}); err == nil {
+		t.Fatal("wrong rank accepted")
 	}
 }
 
@@ -212,10 +289,6 @@ func TestInternationalWindowCoversThisSeasonAndTheNext(t *testing.T) {
 }
 
 func ptr(day time.Time) *time.Time { return &day }
-
-func urlValues(key, value string) map[string][]string {
-	return map[string][]string{key: {value}}
-}
 
 func TestGetBodyRetriesOnTooManyRequests(t *testing.T) {
 	retryBaseWait = time.Millisecond
@@ -264,5 +337,38 @@ func TestGetBodyDoesNotRetryNotFound(t *testing.T) {
 	defer server.Close()
 	if _, err := getBody(context.Background(), server.URL); err == nil || calls != 1 {
 		t.Fatalf("err=%v calls=%d", err, calls)
+	}
+}
+
+func TestWorldAthleticsSecondPageFailure(t *testing.T) {
+	now := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	from, to, _ := InternationalWindow(now)
+	var docs []string
+	for i := 1; i <= waPageSize; i++ {
+		docs = append(docs, strings.Replace(waFixture, "123", fmt.Sprint(i), 1))
+	}
+	first := []byte(`{"count":51,"documents":[` + strings.Join(docs, ",") + `]}`)
+	for name, second := range map[string]string{
+		"error":         "",
+		"missing":       `{"count":51,"documents":[]}`,
+		"duplicate":     `{"count":51,"documents":[` + docs[0] + `]}`,
+		"changed count": `{"count":52,"documents":[` + waFixture + `]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			got, err := fetchWorldAthleticsFilter(t.Context(), now, from, to, url.Values{"rankingCategoryId": {"5"}}, func(context.Context, string) ([]byte, error) {
+				calls++
+				if calls == 1 {
+					return first, nil
+				}
+				if second == "" {
+					return nil, context.DeadlineExceeded
+				}
+				return []byte(second), nil
+			})
+			if calls != 2 || got != nil || err == nil {
+				t.Fatalf("calls=%d events=%d err=%v", calls, len(got), err)
+			}
+		})
 	}
 }
