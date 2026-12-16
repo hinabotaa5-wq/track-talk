@@ -1,5 +1,6 @@
--- 海外コーチとのやり取りの自動翻訳（本体 #916、項目単位の状態管理は #1565）。対象はコーチの profiles.locale が 'en' のペアだけ。
--- 選手側 locale も 'en' のペアは対象外（本体 #1897）。backfill の一覧はコーチ側だけで集め、選手側の除外は Go 側で行う。
+-- 言語の異なるコーチとのやり取りの自動翻訳（本体 #916、項目単位の状態管理は #1565、双方向化は #1912）。
+-- 対象はコーチと選手側の profiles.locale が異なるペア。同言語ペア（ja/ja・en/en）は対象外。
+-- 選手側 locale が読めない（プロフィールが無い）場合は ja とみなす。
 
 -- name: GetProfileLocale :one
 SELECT locale FROM profiles WHERE id = $1;
@@ -15,28 +16,32 @@ SELECT * FROM review_translations WHERE request_id = $1;
 -- name: ListCoachingMessageTranslations :many
 SELECT * FROM coaching_message_translations WHERE message_id = ANY(sqlc.arg(ids)::uuid[]);
 
--- name: ListEnCoachReviewRequests :many
--- backfill の対象：担当コーチの locale が 'en' の添削依頼。
+-- name: ListBackfillReviewRequests :many
+-- backfill の対象：担当コーチと選手側の locale が異なる添削依頼。
 SELECT r.* FROM review_requests r
-JOIN profiles p ON p.id = r.coach_id
-WHERE p.locale = 'en'
+JOIN profiles cp ON cp.id = r.coach_id
+LEFT JOIN profiles ap ON ap.id = r.requester_id
+WHERE cp.locale <> coalesce(ap.locale, 'ja')
 ORDER BY r.created_at;
 
--- name: ListEnCoachConsultations :many
--- backfill の対象：担当コーチの locale が 'en' の送達済み追加質問。隠した・消した相談は除く。
+-- name: ListBackfillConsultations :many
+-- backfill の対象：担当コーチと選手側の locale が異なる送達済み追加質問。隠した・消した相談は除く。
+-- requester_id が null の場合は選手側 ja とみなす（コーチ en なら対象、コーチ ja なら対象外）。
 SELECT c.* FROM coaching_consultations c
-JOIN profiles p ON p.id = c.coach_id
-WHERE p.locale = 'en'
+JOIN profiles cp ON cp.id = c.coach_id
+LEFT JOIN profiles ap ON ap.id = c.requester_id
+WHERE cp.locale <> coalesce(ap.locale, 'ja')
   AND (c.status IN ('offered','in_review','answered','declined')
        OR (c.status IN ('expired','cancelled') AND c.offered_at IS NOT NULL))
   AND c.hidden_at IS NULL
   AND c.purged_at IS NULL
 ORDER BY c.created_at;
 
--- name: ListEnCoachMessages :many
--- backfill の対象：契約のコーチの locale が 'en' のやりとり欄のメッセージ。
+-- name: ListBackfillMessages :many
+-- backfill の対象：契約のコーチと選手側の locale が異なるやりとり欄のメッセージ。
 SELECT m.* FROM coaching_messages m
 JOIN coaching_contracts ct ON ct.id = m.contract_id
-JOIN profiles p ON p.id = ct.coach_id
-WHERE p.locale = 'en'
+JOIN profiles cp ON cp.id = ct.coach_id
+LEFT JOIN profiles ap ON ap.id = ct.requester_id
+WHERE cp.locale <> coalesce(ap.locale, 'ja')
 ORDER BY m.created_at;
