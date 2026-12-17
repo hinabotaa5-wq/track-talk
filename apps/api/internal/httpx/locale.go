@@ -131,6 +131,8 @@ var pushTitleEN = map[string]string{
 	"対面指導が更新されました":          "In-person session updated",
 	"大会サポートの通話が更新されました":     "Meet-support call updated",
 	"報酬を送金しました":             "Payout sent",
+	// 米国の州ゲートで履行しなかった注文（本体 #1988）
+	"お申し込みを受け付けられませんでした": "We couldn't accept your order",
 	// 共通
 	"大会の記録を残せていますか？":                         "Have you logged your meet results?",
 	"いいねがありました":                              "New like",
@@ -171,6 +173,8 @@ var pushTitleEN = map[string]string{
 // 名前・金額・日時が入る本文はここに置かず、日本語のまま出す。
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
+	"お支払い情報の住所がお申し込み時の州と一致しなかったため、全額を返金します":                    "The billing address didn't match the state you declared when ordering, so we will refund the full amount.",
+	"お申し込みの条件が変わったため、全額を返金します":                                 "Your order conditions changed, so we will refund the full amount.",
 	"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
 	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。":                   "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
 	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。":                     "The guardian declined the absence extension. The contract end date is unchanged.",

@@ -2816,6 +2816,7 @@ export const en: Readonly<Record<string, string>> = {
   "開催日が調整中です": "The date is being arranged",
   "ログインが必要です": "Please log in",
   "JSONが不正です": "Invalid request",
+  "お住まいの地域を変更した直後のため、24時間後からお申し込みいただけます": "You can place an order 24 hours after changing your place of residence.",
   "対応中の追加相談・確認質問・返金があります。完了後に退会できます": "You have an add-on consultation, follow-up question, or refund in progress. You can delete your account after it's done.",
   "進行中のパーソナル指導があるあいだは退会できません。終わってから退会するか、お問い合わせからご連絡ください": "You can't delete your account while personal coaching is in progress. Delete it after it ends, or contact us.",
   "支払いが確定していないスタンダードの依頼があるあいだは退会できません。返却されてから退会するか、お問い合わせからご連絡ください": "You can't delete your account while a Standard request is awaiting payment confirmation. Delete it after it's returned, or contact us.",
