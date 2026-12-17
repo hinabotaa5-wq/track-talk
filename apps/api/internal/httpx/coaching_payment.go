@@ -77,6 +77,11 @@ func (s *Server) attachPayment(ctx context.Context, c map[string]any, id uuid.UU
 
 // checkoutURL は、支払い画面の URL を返す。まだ使える画面があればそれを、なければ新しく作る。
 func (s *Server) checkoutURL(ctx context.Context, ct db.CoachingContract, payer, successURL, cancelURL string) (string, error) {
+	// ops の新規販売停止中は、契約の支払い画面の作成・開き直しも止める
+	// (本体 #1960)。成人・保護者・保護者同意時の作成は全てここを通る。
+	if err := s.requireSalesOpen(ctx, s.q); err != nil {
+		return "", err
+	}
 	// 購入資格は契約の申込者で判定する。保護者が払う場合も同じ（US配線 A02）。
 	if err := s.requirePurchaseEligible(ctx, ct.RequesterID); err != nil {
 		return "", err

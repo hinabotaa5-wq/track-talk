@@ -621,10 +621,17 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 
 // requireNewAcceptance は、新規受付を止めている間、新しい申し込み・購入だけを断る。
 // 既存の契約・会話・返金・精算はこの対象にしない。
+// ops の新規販売停止 (本体 #1960) もここで効かせる。新規申込の作成と
+// 未払い Checkout の開き直しはこのミドルウェアで束ねられているため、
+// 停止中は全販売 (日本・米国) の入口が止まる。
 func (s *Server) requireNewAcceptance(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.cfg.CoachingNewAcceptance {
 			Error(w, http.StatusConflict, "new_acceptance_closed", "新しい申し込みは準備中です")
+			return
+		}
+		if err := s.requireSalesOpen(r.Context(), s.q); err != nil {
+			writeCheckoutError(w, err)
 			return
 		}
 		next.ServeHTTP(w, r)
