@@ -47,6 +47,73 @@ describe("umamiBeforeSend", () => {
     });
   });
 
+  it("records only UTM parameters on the /coaching pageview as a minimal payload", () => {
+    const send = load();
+    const base = { website: "site", hostname: "track-talk.netlify.app" };
+    expect(send("event", {
+      ...base,
+      url: "/coaching?utm_source=instagram&utm_medium=cpc&utm_campaign=tracktalk_20261219_20&utm_term=x&utm_content=y",
+      title: "t", screen: "390x844", language: "ja", id: "user", data: { a: 1 }, referrer: "/private",
+    })).toEqual({
+      ...base,
+      url: "/coaching?utm_source=instagram&utm_medium=cpc&utm_campaign=tracktalk_20261219_20",
+    });
+    expect(send("event", { ...base, url: "https://track-talk.netlify.app/coaching?utm_campaign=x" })).toEqual({
+      ...base, url: "/coaching?utm_campaign=x",
+    });
+    expect(send("event", { ...base, url: "/coaching/?utm_campaign=x" })).toEqual({
+      ...base, url: "/coaching?utm_campaign=x",
+    });
+  });
+
+  it("drops non-UTM query and fragment values on /coaching", () => {
+    expect(load()("event", {
+      website: "site", hostname: "h",
+      url: "/coaching?q=private&code=secret&utm_campaign=x#token",
+    })).toEqual({ website: "site", hostname: "h", url: "/coaching?utm_campaign=x" });
+  });
+
+  it("rejects invalid UTM values and cancels when none remain", () => {
+    const send = load();
+    for (const url of [
+      "/coaching?utm_campaign=has space",
+      "/coaching?utm_campaign=%E6%97%A5%E6%9C%AC",
+      "/coaching?utm_campaign=a+b",
+      `/coaching?utm_campaign=${"a".repeat(101)}`,
+      "/coaching?utm_campaign=",
+      "/coaching?utm_campaign=%E0%A4%A",
+    ]) {
+      expect(send("event", { url })).toBe(false);
+    }
+    expect(send("event", {
+      website: "site", hostname: "h",
+      url: "/coaching?utm_campaign=%E0%A4%A&utm_source=instagram",
+    })).toEqual({ website: "site", hostname: "h", url: "/coaching?utm_source=instagram" });
+  });
+
+  it("keeps only the first of duplicated UTM parameters", () => {
+    expect(load()("event", {
+      website: "site", hostname: "h",
+      url: "/coaching?utm_campaign=a&utm_campaign=b",
+    })).toEqual({ website: "site", hostname: "h", url: "/coaching?utm_campaign=a" });
+  });
+
+  it("keeps cancelling coaching subpaths and named events even with UTM", () => {
+    const send = load();
+    for (const url of [
+      "/coaching",
+      "/coaching/apply?utm_campaign=x",
+      "/coaches/abc?utm_campaign=x",
+      "/coach?utm_campaign=x",
+      "/admin/coaching?utm_campaign=x",
+      "/reviews/1?utm_campaign=x",
+    ]) {
+      expect(send("event", { url })).toBe(false);
+    }
+    expect(send("event", { url: "/coaching?utm_campaign=x", name: "search_submitted" })).toBe(false);
+    expect(send("event", { url: "/coaching?utm_campaign=x", name: "push_guide_shown" })).toBe(false);
+  });
+
   it("removes search terms and authentication query/hash values", () => {
     expect(load()("event", {
       url: "/?q=private+search#secret",
