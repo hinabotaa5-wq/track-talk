@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -193,7 +194,7 @@ func jobAlertText(policy jobAlertPolicy, failed []string, failures int, lastSucc
 }
 
 func jstText(t time.Time) string {
-	return t.In(jstLocation).Format("2006-01-02 15:04 JST")
+	return t.In(jst.Zone).Format("2006-01-02 15:04 JST")
 }
 
 func staleText(d time.Duration) string {

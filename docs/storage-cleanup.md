@@ -32,7 +32,17 @@
 
 1. APIを更新し、起動時に未適用のマイグレーションを適用する。メディア保護は `000100`、コーチ登録情報・保護者記録の保持はそれぞれの後続マイグレーションと削除クエリを含める。
 2. Cloud Shell で `PROJECT_ID=refined-bolt-493709-a8 bash deploy/cloud-run/storage-cleanup.sh` を実行する。秘密の値は表示しない。
-3. Scheduler のジョブ `track-talk-storage-cleanup` を手動実行して、API の `storage cleanup completed` と削除件数を確認する。
+3. Scheduler のジョブ `track-talk-storage-cleanup` を手動実行して、API の `storage cleanup completed` と削除件数、応答の `failed_stages` が空であることを確認する。
 4. 停止するときは `gcloud scheduler jobs pause track-talk-storage-cleanup --location asia-northeast1 --project refined-bolt-493709-a8`。
 
-未使用ファイルの列挙・削除には Cloudinary Admin API の上限が適用される。失敗時は `storage cleanup failed` を記録し、Scheduler の失敗として扱う。
+未使用ファイルの列挙・削除には Cloudinary Admin API の上限が適用される。
+
+## 段隔離・失敗の扱い（本体 #1979）
+
+段（`translation_items` / `notifications` / `competitions` / `domestic_majors` / `major_hosts` / `guardian_records` / `minor_declarations` / `document_consents` / `foreign_provision` / `support_contract_statements` / `support_coach_settlements` / `support_coach_advances` / `support_fault_determinations` / `videos` / `consultations` / `messages` / `video_retention_consents` / `video_deletion_evidence` / `video_download_audit` / `queued_media` / `unused_assets` / `originals`）はこの順に独立に実行し、1段の失敗で後続段を止めない。動画・相談・やりとりの削除は、段の中でも1件の失敗で残りを止めず、失敗を集約して段の失敗にする。
+
+- 失敗した段があれば HTTP 500 で、件数・`failed_stages`・`skipped_stages`（どちらも常に配列）を返し、Scheduler の失敗として扱う。エラー本文は段ごとの ERROR ログ `storage cleanup stage failed`（属性 `stage`・`err`）にだけ残し、まとめて `storage cleanup failed` も出す。全段成功なら 200 と `storage cleanup completed`。
+- Cloudinary が未設定のときは、外部ストレージを消せない設定では文章も消さない前提を守り、`videos` / `consultations` / `messages` / `queued_media` / `unused_assets` / `originals` を実行せず `skipped_stages` に入れ、`cloudinary_configured` を失敗段にする。DB だけの段（保持監査3段を含む）は実行する。
+- `unused_assets` が時間上限（開始から140秒）に達したら成功扱いで残りを翌日に回し、180秒の枠を超えないよう `originals` は `skipped_stages` に入れて実行しない。
+- Scheduler は5〜15分あけて2回まで再試行する（`storage-cleanup.sh` の cleanup モードだけ。段は冪等で二重に消さない）。
+- 実行記録（`job_heartbeats`）・運営者メール（1回目の失敗で送り6時間に1回まで、36時間開始が無ければ停止として送る、回復で1通）・ログベースのアラートの作り方と切り分けは `docs/cloud-run-deploy.md` の「段隔離・実行記録・アラート」節を見る。アプリのデプロイだけでは GCP 側のアラートは設定されない。

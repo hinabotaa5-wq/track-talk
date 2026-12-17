@@ -510,35 +510,38 @@ func (s *Server) settleReviewPayments(ctx context.Context) (released int, err er
 	if !s.stripe.Configured() {
 		return 0, nil
 	}
+	// 返金の確定・capture・解放・未払い依頼の削除は互いに隔離し、1つの失敗で他を止めない（本体 #1979）。
+	// 支払い1件ごとの失敗は Touch して後ろに回す既存設計のまま、段の失敗には数えない。
+	var errs []error
 	if err := s.settleCapturedRefunds(ctx); err != nil {
-		return 0, err
+		errs = append(errs, fmt.Errorf("settle captured refunds: %w", err))
 	}
-	capture, err := s.q.ListReviewPaymentsToCapture(ctx)
-	if err != nil {
-		return 0, err
-	}
-	for _, pay := range capture {
-		if err := s.captureReviewPayment(ctx, pay); err != nil {
-			slog.Error("capture review payment", "payment", pay.ID, "err", err)
-			s.touchReviewPayment(ctx, pay.ID)
+	if capture, err := s.q.ListReviewPaymentsToCapture(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("list payments to capture: %w", err))
+	} else {
+		for _, pay := range capture {
+			if err := s.captureReviewPayment(ctx, pay); err != nil {
+				slog.Error("capture review payment", "payment", pay.ID, "err", err)
+				s.touchReviewPayment(ctx, pay.ID)
+			}
 		}
 	}
-	release, err := s.q.ListReviewPaymentsToRelease(ctx)
-	if err != nil {
-		return 0, err
-	}
-	for _, pay := range release {
-		if err := s.releaseReviewPayment(ctx, pay); err != nil {
-			slog.Error("release review payment", "payment", pay.ID, "err", err)
-			s.touchReviewPayment(ctx, pay.ID)
-			continue
+	if release, err := s.q.ListReviewPaymentsToRelease(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("list payments to release: %w", err))
+	} else {
+		for _, pay := range release {
+			if err := s.releaseReviewPayment(ctx, pay); err != nil {
+				slog.Error("release review payment", "payment", pay.ID, "err", err)
+				s.touchReviewPayment(ctx, pay.ID)
+				continue
+			}
+			released++
 		}
-		released++
 	}
 	if _, err := s.q.DeleteUnpaidReviewRequests(ctx); err != nil {
-		return released, err
+		errs = append(errs, fmt.Errorf("delete unpaid review requests: %w", err))
 	}
-	return released, nil
+	return released, errors.Join(errs...)
 }
 
 // syncReviewPayment は、支払い画面から戻ったとき（成功・キャンセルとも）に呼ぶ。戻った URL ではなく、

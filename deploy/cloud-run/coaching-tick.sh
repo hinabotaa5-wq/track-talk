@@ -25,6 +25,8 @@ echo "== 1分ごとに呼ぶジョブ"
 args=(--location "$REGION" --schedule "* * * * *" --time-zone Asia/Tokyo
   --uri "$API_URL/internal/coaching/tick" --http-method POST
   --headers "X-Coaching-Tick-Secret=$SECRET" --attempt-deadline 60s)
+# 再試行（--max-retry-attempts）は付けない。次の分の実行が実質の再試行で、付けると同じ分に二重に走る。
+# 失敗が続く・実行が止まったときは、API が運営者へ知らせる（本体 #1979、docs/cloud-run-deploy.md の tick 節）。
 # 設定を変えるときは作り直す。
 if gcloud scheduler jobs describe "$JOB" --location "$REGION" >/dev/null 2>&1; then
   gcloud scheduler jobs delete "$JOB" --location "$REGION" --quiet

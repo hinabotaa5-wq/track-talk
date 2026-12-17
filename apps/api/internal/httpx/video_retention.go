@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -25,8 +26,13 @@ type videoRetentionResult struct {
 // purgeExpiredVideos は、各種類20件まで古い期限から処理する。
 func (s *Server) purgeExpiredVideos(ctx context.Context) (videoRetentionResult, error) {
 	var out videoRetentionResult
+	// 起算日の補正も root ごとに隔離する。補正に失敗した root があっても、削除の対象選びには進む（本体 #1979）。
+	var errs []error
 	if err := s.reconcileRetentionRoots(ctx); err != nil {
-		return out, err
+		if ctx.Err() != nil {
+			return out, err
+		}
+		errs = append(errs, err)
 	}
 	rows, err := s.pool.Query(ctx, `
 WITH eligible AS (
@@ -52,10 +58,16 @@ SELECT root_type, root_id FROM ranked WHERE position <= 20 ORDER BY due, root_ty
 		return out, err
 	}
 
+	// root1件の失敗で残りを止めない。失敗は集約して返す（本体 #1979）。
 	for _, key := range keys {
 		done, err := s.purgeRetentionRoot(ctx, key.Kind, key.ID, true)
 		if err != nil {
-			return out, err
+			if ctx.Err() != nil {
+				return out, errors.Join(append(errs, err)...)
+			}
+			slog.Warn("video retention purge failed; retry on next cleanup", "kind", key.Kind, "root", key.ID, "err", err)
+			errs = append(errs, fmt.Errorf("%s %s: %w", key.Kind, key.ID, err))
+			continue
 		}
 		if done {
 			switch key.Kind {
@@ -68,7 +80,7 @@ SELECT root_type, root_id FROM ranked WHERE position <= 20 ORDER BY due, root_ty
 			}
 		}
 	}
-	return out, nil
+	return out, errors.Join(errs...)
 }
 
 type retentionHoldReq struct {
