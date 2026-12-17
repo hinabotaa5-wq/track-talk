@@ -80,6 +80,9 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			coach, _ := onDutyCoach(t, h, admin)
 			seedUSDCheckoutPrices(t, coach)
 			uid, tok := demoRequester(t, h, admin)
+			if tc.state == "KY" {
+				registerTaxState(t, "KY")
+			}
 			setTestResidence(t, uid, "US", tc.state)
 			setTestAdultAssessment(t, uid, tc.state)
 			seedUSConsents(t, uid)
@@ -156,6 +159,13 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 				execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
 				execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)
 			})
+			if tc.state == "WV" {
+				t.Run("blocked retry", func(t *testing.T) {
+					seedNexusSale(t, "TX", "WV")
+					rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+					expectPurchaseReject(t, rec.Code, rec.Body.String(), "sales_tax_registration_required")
+				})
+			}
 			if retry := confirm(); retry != orderID || len(f.sessions) != 1 {
 				t.Fatalf("retry order=%s original=%s sessions=%d", retry, orderID, len(f.sessions))
 			}

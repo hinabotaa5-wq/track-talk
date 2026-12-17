@@ -17,6 +17,7 @@ func TestUSDWebhookCompletesOnce(t *testing.T) {
 	coach, _ := onDutyCoach(t, h, admin)
 	seedUSDCheckoutPrices(t, coach)
 	uid, tok := demoRequester(t, h, admin)
+	registerTaxState(t, "KY")
 	setTestResidence(t, uid, "US", "KY")
 	setTestAdultAssessment(t, uid, "KY")
 	seedUSConsents(t, uid)

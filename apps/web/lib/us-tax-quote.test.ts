@@ -20,9 +20,9 @@ describe("us-tax-quote", () => {
     expect(usBillingAddressComplete({ ...base, name: " " })).toBe(false);
   });
 
-  it("販売停止州・未確定州では購入できないことが分かる文言になる", () => {
+  it("州別の販売停止時には購入できないことが分かる文言になる", () => {
     setActiveLocale("ja");
-    for (const code of ["sales_tax_state_suspended", "sales_tax_state_undetermined"]) {
+    for (const code of ["sales_tax_state_suspended", "sales_tax_state_undetermined", "sales_tax_registration_required", "state_sale_held"]) {
       expect(usTaxQuoteErrorMessage(code)).toContain("購入できません");
     }
     expect(usTaxQuoteErrorMessage("sales_tax_rate_unavailable")).toContain("税額を計算できない");
@@ -32,6 +32,9 @@ describe("us-tax-quote", () => {
     installEnglish(en);
     setActiveLocale("en");
     try {
+      for (const code of ["sales_tax_registration_required", "state_sale_held"]) {
+        expect(usTaxQuoteErrorMessage(code)).toContain("You cannot purchase");
+      }
       expect(usTaxQuoteErrorMessage("health_data_state_suspended")).toBe(
         "Purchases in this state are paused while we address health data privacy requirements.",
       );

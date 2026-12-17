@@ -64,9 +64,9 @@ func assessNexusLevel(thresholdCents, txThreshold int64, mode string,
 	amountHit := grossCents >= thresholdCents
 	txHit := txThreshold > 0 && txCount >= txThreshold
 	switch mode {
-	case "amount_or_tx":
+	case "amount_or_tx", string(salestax.NexusAmountOrTx):
 		exceeded = amountHit || txHit
-	case "amount_and_tx":
+	case "amount_and_tx", string(salestax.NexusAmountAndTx):
 		exceeded = amountHit && txHit
 	default:
 		exceeded = amountHit
@@ -191,13 +191,22 @@ func aggregateInWindow(records []salestax.SaleRecord, w nexusWindow) (map[string
 }
 
 func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, error) {
-	sales, err := s.q.ListUSSalesForNexus(ctx)
+	return salesTaxViews(ctx, s.q, time.Now().UTC(), "")
+}
+
+// A purchase uses its own transaction and only needs the requested state.
+// Monitoring retains the largest gross window, including for PA.
+func salesTaxViews(ctx context.Context, q *db.Queries, now time.Time, purchaseState string) ([]salesTaxStateView, error) {
+	sales, err := q.ListUSSalesForNexus(ctx)
 	if err != nil {
 		return nil, err
 	}
 	grossRecords := make([]salestax.SaleRecord, 0, len(sales))
 	netRecords := make([]salestax.SaleRecord, 0, len(sales))
 	for _, row := range sales {
+		if purchaseState != "" && row.DeclaredState != purchaseState && row.BillingState != purchaseState {
+			continue
+		}
 		date := time.Time{}
 		if row.PaidAt != nil {
 			date = *row.PaidAt
@@ -217,7 +226,6 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 	// Aggregate per measurement window, cached by period label. Each
 	// state is assessed on the window with the largest gross total so
 	// calendar-year determinations and early warning both surface.
-	now := time.Now().UTC()
 	type windowTotals struct {
 		window nexusWindow
 		gross  map[string]salestax.StateSales
@@ -243,7 +251,7 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 		byPeriod[period] = totals
 		return totals, nil
 	}
-	holds, err := s.q.ListSalesTaxStateHolds(ctx)
+	holds, err := q.ListSalesTaxStateHolds(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -251,7 +259,7 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 	for _, h := range holds {
 		holdByState[h.State] = h
 	}
-	overrides, err := s.q.ListSalesTaxThresholdOverrides(ctx)
+	overrides, err := q.ListSalesTaxThresholdOverrides(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -259,18 +267,21 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 	for _, o := range overrides {
 		overrideByState[o.State] = o
 	}
-	registrations, err := s.q.ListSalesTaxRegistrations(ctx)
+	registrations, err := q.ListSalesTaxRegistrations(ctx)
 	if err != nil {
 		return nil, err
 	}
 	registered := map[string]bool{}
 	for _, reg := range registrations {
-		if reg.DeregisteredOn == nil {
+		if reg.DeregisteredOn == nil && !reg.RegisteredOn.After(now) {
 			registered[reg.State] = true
 		}
 	}
 	views := []salesTaxStateView{}
 	for _, rule := range salestax.AllRules() {
+		if purchaseState != "" && rule.Code != purchaseState {
+			continue
+		}
 		view := salesTaxStateView{
 			State: rule.Code, Name: rule.Name,
 			Classification:      string(rule.Classification),
@@ -295,6 +306,9 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 			return nil, err
 		}
 		for _, t := range totals {
+			if purchaseState == "PA" && t.window.from.Year() != now.Year()-1 {
+				continue
+			}
 			g := t.gross[rule.Code]
 			if view.WindowLabel == "" || g.SalesCents > view.GrossSalesCents {
 				view.WindowLabel = t.window.label
@@ -307,6 +321,10 @@ func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, e
 		view.RatioBps, view.AlertLevel, view.Exceeded = assessNexusLevel(
 			view.ThresholdCents, view.TxThreshold, view.ThresholdMode,
 			view.GrossSalesCents, view.TxCount)
+		if purchaseState == "PA" {
+			// PA uses a strict amount threshold, effective the following April.
+			view.Exceeded = now.Month() >= time.April && view.GrossSalesCents > view.ThresholdCents
+		}
 		if h, ok := holdByState[rule.Code]; ok && h.Active {
 			view.HoldActive = true
 			view.HoldReasons = h.Reasons
@@ -769,21 +787,4 @@ func (s *Server) adminSalesTaxLiability(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	JSON(w, http.StatusOK, map[string]any{"entry": row, "duplicate": duplicate})
-}
-
-// requireStateNotHeld applies the DB operational hold in addition to the
-// code-level state blocks. It never releases a code-level block.
-func requireStateNotHeld(ctx context.Context, q *db.Queries, state string) error {
-	hold, err := q.GetSalesTaxStateHold(ctx, strings.ToUpper(strings.TrimSpace(state)))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if hold.Active {
-		return &ticketRuleError{"state_sale_held",
-			"この州では現在お申し込みいただけません"}
-	}
-	return nil
 }

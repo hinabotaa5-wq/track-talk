@@ -254,8 +254,9 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		if err != nil {
 			return err
 		}
-		if block := stateSaleBlockFor(input.BillingAddress.State); block != nil {
-			return block
+		collect, err := purchaseState(ctx, q, input.BillingAddress.State)
+		if err != nil {
+			return err
 		}
 		if existing, err := q.GetUSDCheckoutForUpdate(ctx, orderID.String()); err == nil {
 			if !bytes.Equal(existing.RequestDigest, digest) || existing.DeclaredState != state {
@@ -314,7 +315,7 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		if err != nil {
 			return err
 		}
-		tax, err := salestax.Calculate(price.Amount, coupon.DiscountMinor, input.BillingAddress, s.salesTaxRateProvider)
+		tax, err := salestax.Calculate(price.Amount, coupon.DiscountMinor, input.BillingAddress, collect, s.salesTaxRateProvider)
 		if err != nil {
 			return &usdTaxError{err}
 		}
@@ -429,8 +430,16 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 		if row.DeclaredState != state {
 			return commerce.ErrConflict
 		}
-		if block := stateSaleBlockFor(row.BillingState); block != nil {
-			return block
+		collect, err := purchaseState(ctx, q, row.BillingState)
+		if err != nil {
+			return err
+		}
+		// Never reopen a zero-rate reservation after collection starts.
+		if collect && s.salesTaxRateProvider == nil {
+			return &usdTaxError{salestax.ErrRateRequired}
+		}
+		if collect != (row.RateBps > 0) {
+			return errUSDQuoteChanged
 		}
 		isTest, known := s.stripe.KeyMode()
 		o, err := q.GetCommerceOrder(ctx, orderID)

@@ -9,10 +9,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/hinata/track-talk/apps/api/internal/salestax"
 )
 
 // sales tax 計算の購入経路接続（US配線 A07）の受け入れテスト。
-// 確認画面用 P/C/T/A 見積り、判定済み州のみ販売計算を通すこと、
+// 確認画面用 P/C/T/A 見積り、閾値未満での販売と登録後の税率取得、
 // 未確定4州（WA・CT・AK・CO）それぞれ購入不可で、PA・WV は閾値未満で購入可であることを確認する。
 
 type usTaxQuoteView struct {
@@ -109,17 +110,18 @@ func TestUSTaxQuoteDeterminedStatesAndCoupon(t *testing.T) {
 	if balance != 650 {
 		t.Fatalf("estimate moved coupon balance to %d", balance)
 	}
-	// 買主課税州（KY・SD）は税率取得口が未接続の間、税額0で通さず明示エラー。
+	for _, state := range []string{"AL", "TX", "GA", "KY", "SD"} {
+		code, q, body = postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", state, false))
+		if code != 200 || q.TaxCents != 0 || !q.Purchasable {
+			t.Fatal(state, code, body)
+		}
+	}
 	for _, state := range []string{"KY", "SD"} {
+		registerTaxState(t, state)
 		code, _, body = postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", state, false))
 		if code != http.StatusServiceUnavailable || !strings.Contains(body, "sales_tax_rate_unavailable") {
 			t.Fatalf("%s quote %d %s, want 503 sales_tax_rate_unavailable", state, code, body)
 		}
-	}
-	// 二次情報で非課税見込みの未確定州も fail-closed。
-	code, _, body = postUSTaxQuote(t, h, tu, usTaxQuoteBody(coach, "standard", "AL", false))
-	if code != http.StatusUnprocessableEntity || !strings.Contains(body, "sales_tax_state_undetermined") {
-		t.Fatalf("AL quote %d %s, want 422 undetermined", code, body)
 	}
 	// 住所不備は明示エラー。
 	bad := usTaxQuoteBody(coach, "standard", "CA", false)
@@ -221,5 +223,104 @@ func expectStateSaleBlock(t *testing.T, status int, body string, reasons []strin
 	}
 	if !slices.Equal(got.Error.Reasons, reasons) {
 		t.Fatalf("stop reasons %v, want %v", got.Error.Reasons, reasons)
+	}
+}
+
+func registerTaxState(t *testing.T, state string) {
+	t.Helper()
+	execSQLArgs(t, `INSERT INTO sales_tax_registrations(state,registered_on,frequency) VALUES ($1,(now() at time zone 'UTC')::date,'monthly')`, state)
+	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM sales_tax_registrations WHERE state=$1`, state) })
+}
+
+// One paid order reaches both states on gross price, despite the coupon.
+func seedNexusSale(t *testing.T, declared, billing string) {
+	t.Helper()
+	id := uuid.NewString()
+	execSQLArgs(t, `INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
+ VALUES ($1,gen_random_uuid(),gen_random_uuid(),'standard','in_progress',false,now())`, id)
+	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, id) })
+	execSQLArgs(t, `INSERT INTO commerce_us_checkouts(order_id,request_digest,application,video_public_ids,billing_state,billing_zip,declared_state,price_cents,coupon_cents,tax_cents,total_cents,rate_bps,coupon_id,language,reserved_until,stripe_expires_at)
+ VALUES ($1,repeat('a',32)::bytea,'{}',ARRAY['fixture'],$2,'10001',$3,5000,650,0,4350,0,'fixture','en',now(),now())`, id, billing, declared)
+	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, id) })
+	for _, state := range []string{declared, billing} {
+		execSQLArgs(t, `INSERT INTO sales_tax_threshold_overrides(state,threshold_cents,mode) VALUES ($1,5000,'amount_only')`, state)
+		t.Cleanup(func() { execSQLArgs(t, `DELETE FROM sales_tax_threshold_overrides WHERE state=$1`, state) })
+	}
+}
+
+func TestPurchaseStateEntrances(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, f := setupStripeConfig(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true })
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
+	uid, tok := demoRequester(t, h, admin)
+	seedUSConsents(t, uid)
+	residence := func(state string) { setTestResidence(t, uid, "US", state); setTestAdultAssessment(t, uid, state) }
+	residence("CA")
+	body := addUSConsentBody(reviewBodyFor(t, h, tok))
+	body["method"] = "card"
+	attachUSDQuote(t, h, tok, body, coach, "standard", "TX", false)
+	check := func(code, reason string) {
+		t.Helper()
+		residence("CA")
+		status, _, raw := postUSTaxQuote(t, h, tok, usTaxQuoteBody(coach, "standard", "TX", true))
+		expectPurchaseReject(t, status, raw, code)
+		if !strings.Contains(raw, reason) {
+			t.Fatal(raw)
+		}
+		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+		expectPurchaseReject(t, rec.Code, rec.Body.String(), code)
+		residence("TX")
+		status, _, raw = postUSTaxQuote(t, h, tok, usTaxQuoteBody(coach, "standard", "CA", false))
+		expectPurchaseReject(t, status, raw, code)
+		rec = doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, map[string]any{"plan": "standard"})
+		expectPurchaseReject(t, rec.Code, rec.Body.String(), code)
+		rec = doJSON(t, h, http.MethodGet, "/v1/me/residence", tok, nil)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"purchase_reason":"`+code+`"`) || !strings.Contains(rec.Body.String(), `"purchase_state_block_reasons":["`+reason+`"]`) {
+			t.Fatal(rec.Body)
+		}
+		if len(f.sessions) != 0 {
+			t.Fatal("unexpected Stripe checkout")
+		}
+	}
+	execSQLArgs(t, `INSERT INTO sales_tax_state_holds(state,reasons) VALUES ('TX',ARRAY['manual_review'])`)
+	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM sales_tax_state_holds WHERE state='TX'`) })
+	check("state_sale_held", "manual_review")
+	execSQLArgs(t, `UPDATE sales_tax_state_holds SET active=false WHERE state='TX'`)
+	if status, _, raw := postUSTaxQuote(t, h, tok, usTaxQuoteBody(coach, "standard", "TX", false)); status != 200 {
+		t.Fatal(raw)
+	}
+	seedNexusSale(t, "TX", "GA")
+	check("sales_tax_registration_required", "sales_tax_registration_required")
+}
+
+func TestUSTaxQuoteAllOpenStates(t *testing.T) {
+	h, _ := setupStripeConfig(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true })
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
+	var tok string
+	count := 0
+	for _, r := range salestax.AllRules() {
+		switch r.Code {
+		case "WA", "CT", "NV", "AK", "CO":
+			continue
+		}
+		if count%20 == 0 {
+			uid, token := demoRequester(t, h, admin)
+			tok = token
+			setTestResidence(t, uid, "US", "CA")
+			setTestAdultAssessment(t, uid, "CA")
+			seedUSConsents(t, uid)
+		}
+		code, q, raw := postUSTaxQuote(t, h, tok, usTaxQuoteBody(coach, "standard", r.Code, false))
+		if code != 200 || !q.Purchasable || q.TaxCents != 0 || q.TotalCents != 5000 {
+			t.Fatal(r.Code, code, raw)
+		}
+		count++
+	}
+	if count != 46 {
+		t.Fatal(count)
 	}
 }

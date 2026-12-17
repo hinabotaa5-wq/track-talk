@@ -16,7 +16,7 @@ func (s stubSalesTaxRate) RateBps(state string, addr salestax.Address, base int6
 func TestSalesTaxQuoteRefundProportionalAdjustment(t *testing.T) {
 	// KY 6%: P=$50.00、C=$6.50、基礎 $43.50、T=$2.61、A=$46.11。
 	addr := salestax.Address{Name: "Test User", Line1: "100 Main St", City: "City", State: "KY", ZIP: "40202", Country: "US"}
-	q, err := salestax.Calculate(5000, 650, addr, stubSalesTaxRate{bps: 600})
+	q, err := salestax.Calculate(5000, 650, addr, true, stubSalesTaxRate{bps: 600})
 	if err != nil {
 		t.Fatal(err)
 	}

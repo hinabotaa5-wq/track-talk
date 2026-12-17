@@ -85,7 +85,12 @@ func (s *Server) myResidence(w http.ResponseWriter, r *http.Request) {
 	// 州別の停止理由はスイッチOFFでも参照できる。主理由は購入入口の
 	// 判定順に合わせ、居住地・成年判定・スイッチの理由を優先する。
 	if out["country"] == "US" {
-		if block := stateSaleBlockFor(out["state"].(string)); block != nil {
+		if _, err := purchaseState(r.Context(), s.q, out["state"].(string)); err != nil {
+			block, ok := err.(*stateSaleBlock)
+			if !ok {
+				MapDBError(w, err)
+				return
+			}
 			out["purchase_state_block_reasons"] = block.Reasons
 			if decision.Allowed {
 				out["purchase_allowed"] = false
