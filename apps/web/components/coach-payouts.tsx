@@ -1,4 +1,5 @@
 "use client";
+import { reasonLabel } from "@/app/admin/coaching/coach-matrix/reasons";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
@@ -235,7 +236,11 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
       await load();
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) await load();
-      setMessage(err instanceof ApiRequestError ? err.message : L("Wise の送金を記録できませんでした"));
+      if (err instanceof ApiRequestError && err.code === "payout_confirmation_required") {
+        setMessage([err.message, err.reasons?.map(reasonLabel).join("、")].filter(Boolean).join(" "));
+      } else {
+        setMessage(err instanceof ApiRequestError ? err.message : L("Wise の送金を記録できませんでした"));
+      }
     } finally {
       release();
     }
@@ -282,7 +287,8 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
                   ? L("口座: {v0} · まだ送金していない分: {v1}", { v0: payoutAccountStatusLabels[payoutAccountStatus(c)], v1: formatYen(c.unpaid_yen) })
                   : L("まだ送金していない分: {amount}", { amount: formatYen(c.unpaid_yen) })}
               </p>
-              {c.country_code !== "JP" && !c.is_test && c.settleable_yen > 0 ? (
+              {c.payout_blockers?.length ? <p className="text-sm">{c.payout_blockers.map(reasonLabel).join("、")}</p> : null}
+              {c.country_code !== "JP" && !c.is_test && c.settleable_yen > 0 && !c.payout_blockers?.length ? (
                 <Button type="button" disabled={pending} onClick={() => void recordWisePayout(c)} className="min-h-11">
                   {L("Wiseで送金済みにする")}
                 </Button>

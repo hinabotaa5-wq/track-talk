@@ -70,6 +70,8 @@ describe("API のエラー文の表示言語（本体 #530）", () => {
     setActiveLocale("en");
     expect(new ApiRequestError(404, { error: { code: "not_found", message: "見つかりませんでした" } }).message).toBe("Not found");
     expect(apiErrorText(new ApiRequestError(409, { error: { code: "us_exposure_user_limit", message: "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください" } }), "")).toBe("You have unpaid requests. Complete payment for one of them or try again later.");
+    // 居住地の申告から24時間の USD 決済待ち（本体 #1988）。
+    expect(apiErrorText(new ApiRequestError(409, { error: { code: "residence_recently_changed", message: "お住まいの地域を変更した直後のため、24時間後からお申し込みいただけます" } }), "")).toBe("You can place an order 24 hours after changing your place of residence.");
     const unknown = new ApiRequestError(422, { error: { code: "x", message: "辞書に無いエラーの文です", fields: { a: "辞書に無い項目の指摘です" } } });
     expect(unknown.message).toBe("This can't be done. Please check your input and try again.");
     expect(apiErrorText(unknown, "")).toBe("This can't be done. Please check your input and try again.");
