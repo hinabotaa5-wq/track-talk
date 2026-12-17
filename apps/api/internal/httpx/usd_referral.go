@@ -47,7 +47,7 @@ func recordUSDReferral(ctx context.Context, q *db.Queries, order db.CommerceOrde
 			}
 		}
 	}
-	return q.IssueCoachingReferralOrigin(ctx, db.IssueCoachingReferralOriginParams{Owner: order.UserID})
+	return q.IssueUSDCoachingReferralOrigin(ctx, db.IssueUSDCoachingReferralOriginParams{Owner: order.UserID, OrderID: order.OrderID})
 }
 
 func usdReferralOutcome(ctx context.Context, q *db.Queries, order db.CommerceOrder) (commerce.OrderOutcome, error) {

@@ -22,6 +22,9 @@ func TestUSDReferralTick(t *testing.T) {
 		}
 	}
 	exec("INSERT INTO profiles(id) VALUES ($1)", owner)
+	// 起点注文は紹介IDに紐付く（#1961）ため、注文行が先に存在するのが本番の形。
+	exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
+ VALUES('origin',$1,$1,'standard','in_progress',false,$2)`, owner, now)
 	origin := db.CommerceOrder{UserID: owner, OrderID: "origin"}
 	record := func(o db.CommerceOrder, row db.CommerceUsCheckout) {
 		t.Helper()
@@ -129,11 +132,87 @@ func TestUSDReferralTick(t *testing.T) {
 	if c, err := usableUSDReferralCode(ctx, s.q, excluded, code); err != nil || c != nil {
 		t.Fatal("closed code accepted")
 	}
+	exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
+ VALUES('excluded',$1,$2,'standard','in_progress',false,$3)`, excluded, owner, now)
 	record(sample, db.CommerceUsCheckout{ReferralCode: &code})
 	if _, err := s.q.GetCoachingReferralProgress(ctx, excluded); err != nil {
 		t.Fatal("invalid code prevented origin issue", err)
 	}
 	if canceled != 2 || available != 1 {
 		t.Fatalf("canceled=%d available=%d", canceled, available)
+	}
+}
+
+// 本体 #1961：USD起点注文の全額返金で、周と期間内の commerce 紹介
+// （カウント・ペア・未使用クーポン）が取り消される。冪等。
+func TestUSDReferralOriginRefundVoidsCycle(t *testing.T) {
+	s := commerceTestServer(t)
+	ctx := context.Background()
+	// ペア成立時刻が紹介ID発行時刻（DB now）より後になるよう未来に寄せる（秒境界のflake回避）。
+	now := time.Now().UTC().Add(2 * time.Minute).Truncate(time.Second)
+	owner := uuid.New()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO profiles(id) VALUES ($1)", owner)
+	exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
+ VALUES('origin',$1,$1,'standard','in_progress',false,$2)`, owner, now)
+	record := func(o db.CommerceOrder, row db.CommerceUsCheckout) {
+		t.Helper()
+		if err := s.tx(ctx, func(q *db.Queries) error { return recordUSDReferral(ctx, q, o, row, now) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(db.CommerceOrder{UserID: owner, OrderID: "origin"}, db.CommerceUsCheckout{})
+	progress, err := s.q.GetCoachingReferralProgress(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := progress.Code
+	var linked *string
+	if err := s.pool.QueryRow(ctx, "SELECT origin_order_id FROM coaching_referral_codes WHERE code=$1", code).Scan(&linked); err != nil || linked == nil || *linked != "origin" {
+		t.Fatalf("origin order not linked: %v %v", linked, err)
+	}
+	for _, id := range []string{"one", "two"} {
+		buyer := uuid.New()
+		exec("INSERT INTO profiles(id) VALUES ($1)", buyer)
+		exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at,provision_completed_at)
+ VALUES($1,$2,$3,'standard','in_progress',false,$4,$4)`, id, buyer, owner, now)
+		exec(`INSERT INTO commerce_units(unit_id,order_id,kind,state,provided_at) VALUES($1,$1,'single','provided',$2)`, id, now)
+		record(db.CommerceOrder{UserID: buyer, OrderID: id}, db.CommerceUsCheckout{ReferralCode: &code})
+	}
+	coupons, err := s.listCommerceCoupons(ctx, owner, commerce.CurrencyUSD)
+	if err != nil || len(coupons) != 1 || coupons[0].Status != commerce.CouponPending {
+		t.Fatalf("pending coupon %+v %v", coupons, err)
+	}
+	// 全額返金確定時に finalizeUSDUnitRefund が呼ぶ無効化（冪等に2回）。
+	for i := 0; i < 2; i++ {
+		if err := s.q.VoidReferralOriginOrder(ctx, "origin"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var voided bool
+	if err := s.pool.QueryRow(ctx, "SELECT voided_at IS NOT NULL AND closed_at IS NOT NULL FROM coaching_referral_codes WHERE code=$1", code).Scan(&voided); err != nil || !voided {
+		t.Fatalf("cycle not voided: %v %v", voided, err)
+	}
+	coupons, err = s.listCommerceCoupons(ctx, owner, commerce.CurrencyUSD)
+	if err != nil || len(coupons) != 1 || coupons[0].Status != commerce.CouponCanceled {
+		t.Fatalf("coupon after origin refund %+v %v", coupons, err)
+	}
+	for _, id := range []string{"one", "two"} {
+		row, err := s.q.GetCommerceReferralCountByOrder(ctx, id)
+		if err != nil || row.Status != "dissolved" || row.PairKey != nil {
+			t.Fatalf("count %s after origin refund %+v %v", id, row, err)
+		}
+	}
+	var dissolved bool
+	if err := s.pool.QueryRow(ctx, "SELECT dissolved AND NOT active FROM commerce_coupon_pairs WHERE referrer_id=$1", owner).Scan(&dissolved); err != nil || !dissolved {
+		t.Fatalf("pair not dissolved: %v %v", dissolved, err)
+	}
+	if c, err := usableUSDReferralCode(ctx, s.q, uuid.New(), code); err != nil || c != nil {
+		t.Fatalf("voided code usable: %v %v", c, err)
 	}
 }

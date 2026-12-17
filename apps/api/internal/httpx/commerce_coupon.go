@@ -205,6 +205,23 @@ func (s *Server) evaluateCommerceCouponPair(ctx context.Context, pairKey string,
 	return dissolved, nil
 }
 
+// commerceCouponPairDissolved は、クーポンのペアが解消済みか（起点返金による
+// 無効化を含む）を返す。解消済みペアのクーポンは戻し・復活で available にしない。
+func commerceCouponPairDissolved(ctx context.Context, q *db.Queries, couponID string) (bool, error) {
+	row, err := q.GetCommerceCoupon(ctx, couponID)
+	if err != nil {
+		return false, err
+	}
+	if row.PairKey == nil {
+		return false, nil
+	}
+	pair, err := q.GetCommerceCouponPairForUpdate(ctx, *row.PairKey)
+	if err != nil {
+		return false, err
+	}
+	return pair.Dissolved, nil
+}
+
 func validCommerceCouponCurrency(currency commerce.CouponCurrency) bool {
 	return currency == commerce.CurrencyJPY || currency == commerce.CurrencyUSD
 }
@@ -853,6 +870,27 @@ func (s *Server) expireCommerceCouponCandidate(ctx context.Context, couponID str
 		return false, false, err
 	}
 	reservationID := coupon.ReservationID
+	// 起点返金で解消済みのペアのクーポンは、確保期限切れでも available に戻さず取り消す（#1961）。
+	if coupon.Status == commerce.CouponReserved || coupon.Status == commerce.CouponAvailable {
+		dissolved, err := commerceCouponPairDissolved(ctx, q, couponID)
+		if err != nil {
+			return false, false, err
+		}
+		if dissolved {
+			coupon.Status = commerce.CouponCanceled
+			coupon.BalanceMinor = 0
+			coupon.ReservedMinor = 0
+			coupon.ReservationID, coupon.ReservedOrderID = "", ""
+			coupon.ReservationEndsAt = time.Time{}
+			if _, err := q.UpdateCommerceCoupon(ctx, commerceCouponUpdateParams(coupon)); err != nil {
+				return false, false, err
+			}
+			if err := insertCommerceCouponEvent(ctx, q, couponID, "origin-void-release:"+couponID, "canceled", 0, "", now); err != nil {
+				return false, false, err
+			}
+			return false, false, tx.Commit(ctx)
+		}
+	}
 	if coupon.Status == commerce.CouponReserved && now.After(coupon.ReservationEndsAt) {
 		releasable, err := s.canReleaseExpiredUSDHold(ctx, q, coupon.ReservedOrderID)
 		if err != nil || !releasable {
