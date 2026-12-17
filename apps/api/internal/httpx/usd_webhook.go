@@ -80,6 +80,9 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 		if err != nil {
 			return err
 		}
+		if err := q.ClearUSCheckoutApplication(ctx, orderID); err != nil {
+			return err
+		}
 		if _, err := q.MarkCommerceOrderPaid(ctx, db.MarkCommerceOrderPaidParams{
 			OrderID: orderID, PaidAt: now,
 		}); err != nil {
