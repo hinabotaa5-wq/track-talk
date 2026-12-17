@@ -24,6 +24,14 @@ import (
 //   - 停止状態は新規テーブルを作らず、最新の admin_actions 停止/再開記録
 //     から導出する。操作は admin_actions に記録し、秘密・個人情報を
 //     過剰に残さない (理由とチェックリスト項目名だけ)。
+//   - 本体 #1960: ops の新規販売停止は全販売 (日本・米国) の緊急停止として
+//     販売経路へ実配線する。新規申込作成と未払い Checkout の開き直しは
+//     requireSalesOpen で拒否し、停止/再開は launch_gate_state.tier1_stopped
+//     にも同一トランザクションで同期して米国販売式にも効かせる。
+//     launch-gates/tier1 API 単独の停止は米国だけを止める従来の役割で、
+//     ops 表示 (全販売) には含めない。ops 再開は Tier1 も解除する。
+//     停止前に発行済みの Checkout URL での支払い完了は既存注文の履行として
+//     従来どおり処理し、返金も継続する (セッションの一括失効はしない)。
 
 const (
 	opsSalesStopAction   = "ops.sales_stop"
@@ -55,6 +63,21 @@ func (s *Server) salesGate(ctx context.Context, q *db.Queries) (adminops.SalesGa
 		gate.Reason = after.Reason
 	}
 	return gate, nil
+}
+
+// requireSalesOpen は、ops の新規販売停止中なら新規販売を拒否する
+// (本体 #1960)。新規申込の作成と未払い Checkout の開き直しの入口で呼ぶ。
+// 停止状態が読めない場合は fail-closed でエラーを返し、販売を通さない。
+// 既存注文の履行・返金・支払い完了の確定はここを通さない。
+func (s *Server) requireSalesOpen(ctx context.Context, q *db.Queries) error {
+	gate, err := s.salesGate(ctx, q)
+	if err != nil {
+		return err
+	}
+	if !gate.CanStartNewSale() {
+		return &ticketRuleError{code: "sales_stopped", message: "現在、新規のお申し込みを受け付けていません"}
+	}
+	return nil
 }
 
 func salesGateJSON(gate adminops.SalesGate) map[string]any {
@@ -261,6 +284,13 @@ func (s *Server) adminOpsStopSales(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		gate = current
+		// 米国販売式の Tier1 にも同期する (本体 #1960)。既に停止中でも
+		// 同期して、2系統の乖離を直す。
+		if _, err := q.UpsertLaunchGateState(r.Context(), db.UpsertLaunchGateStateParams{
+			Tier1Stopped: true, Reason: gate.Reason, UpdatedBy: admin.ID.String(),
+		}); err != nil {
+			return err
+		}
 		if len(log.Entries()) == 0 {
 			return nil // already stopped: keep the original record
 		}
@@ -311,6 +341,12 @@ func (s *Server) adminOpsResumeSales(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		gate = current
+		// ops 再開は米国販売式の Tier1 も解除する (本体 #1960)。
+		if _, err := q.UpsertLaunchGateState(r.Context(), db.UpsertLaunchGateStateParams{
+			Tier1Stopped: false, Reason: "", UpdatedBy: admin.ID.String(),
+		}); err != nil {
+			return err
+		}
 		return recordAdminActionKey(r.Context(), q, r, admin.ID, opsSalesResumeAction,
 			"sales", "sales",
 			map[string]any{"stopped": true},

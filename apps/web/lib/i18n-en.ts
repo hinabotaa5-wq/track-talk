@@ -43,7 +43,7 @@ export const en: Readonly<Record<string, string>> = {
   "検索": "Search",
   "CSV出力は許可リスト列のみです。出力操作は監査ログに記録されます。": "CSV export contains allowlisted columns only. Exports are recorded in the audit log.",
   "新規販売の停止（Tier1）": "Stop new sales (Tier 1)",
-  "停止しても既存注文の履行と返金は継続します。": "Existing fulfillment and refunds continue while stopped.",
+  "停止すると日本・米国の新規申込と未払い支払い画面の開き直しが止まります。既存注文の履行と返金は継続し、発行済みの支払い画面は期限まで支払える場合があります。": "Stopping blocks new applications in Japan and the US and reopening unpaid checkout pages. Existing fulfillment and refunds continue, and already-issued checkout pages may still be payable until they expire.",
   "停止理由（必須）": "Stop reason (required)",
   "停止する": "Stop",
   "販売の再開": "Resume sales",
