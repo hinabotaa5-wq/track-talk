@@ -146,9 +146,14 @@ func createPremium(t *testing.T, h http.Handler, tok string, body map[string]any
 func premiumSections(positions ...int) []map[string]any {
 	out := []map[string]any{}
 	for _, p := range positions {
-		out = append(out, map[string]any{"group_position": p, "body": fmt.Sprintf("グループ%dについて：接地が前に流れています", p)})
+		out = append(out, map[string]any{"group_position": p, "body": longJP(fmt.Sprintf("グループ%dについて：接地が前に流れています。", p), 320)})
 	}
 	return out
+}
+
+// premiumSummary はまとめの下限（本体 #1924）を満たす本文。
+func premiumSummary() string {
+	return longJP("全体のまとめです。", 220)
 }
 
 func premiumStart(t *testing.T, h http.Handler, tc, id string) {
@@ -372,10 +377,10 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 	// グループ（3つ）は全部書く。足りない・無いグループに書く・まとめなし・連絡先は弾く。
-	if code, raw := respond(map[string]any{"summary": "全体は良い流れです", "sections": premiumSections(1, 3)}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 3)}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
 		t.Fatalf("missing section %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"summary": "全体は良い流れです", "sections": premiumSections(1, 2, 3, 4)}); code != 422 || !strings.Contains(raw, `"sections.4"`) {
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2, 3, 4)}); code != 422 || !strings.Contains(raw, `"sections.4"`) {
 		t.Fatalf("section without group %d %s", code, raw)
 	}
 	if code, raw := respond(map[string]any{"sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
@@ -388,7 +393,7 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	for _, c := range []string{"https://instagram.com/coach_tt", "coach@example.com", "090-1234-5678", "@coach_tt"} {
 		sections := premiumSections(1, 2, 3)
 		sections[1]["body"] = "続きは " + c + " で見られます"
-		if code, raw := respond(map[string]any{"summary": "全体は良い流れです", "sections": sections}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
+		if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": sections}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
 			t.Fatalf("#1153 contact section %q: %d %s", c, code, raw)
 		}
 		if code, raw := respond(map[string]any{"summary": "個人レッスンもやっています。" + c, "sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
@@ -402,7 +407,7 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	if code, raw := respond(responseBody()); code != 422 || !strings.Contains(raw, `"sections.1"`) {
 		t.Fatalf("standard form on premium %d %s", code, raw)
 	}
-	code, raw := respond(map[string]any{"summary": "全体は良い流れです。次はレースの後半を撮りましょう", "sections": premiumSections(3, 1, 2)})
+	code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(3, 1, 2)})
 	if code != 200 {
 		t.Fatalf("return %d %s", code, raw)
 	}
@@ -414,7 +419,7 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	}
 	mineRaw := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.String()
 	mine := decodePremium(t, []byte(mineRaw))
-	if mine.Response == nil || mine.Response.Summary == nil || *mine.Response.Summary != "全体は良い流れです。次はレースの後半を撮りましょう" ||
+	if mine.Response == nil || mine.Response.Summary == nil || !strings.HasPrefix(*mine.Response.Summary, "全体のまとめです") ||
 		mine.Response.Hitokoto != nil || mine.Response.GoodPoint != nil {
 		t.Fatalf("response %s", mineRaw)
 	}
@@ -490,7 +495,7 @@ func TestPremiumPracticeOnlySingleGroup(t *testing.T) {
 	created := createPremium(t, h, tu, body, "pi_card_premium_practice")
 	premiumStart(t, h, tc, created.ID)
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc,
-		map[string]any{"summary": "まとめ：リズムは良いです", "sections": premiumSections(1)})
+		map[string]any{"summary": premiumSummary(), "sections": premiumSections(1)})
 	if rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
@@ -539,14 +544,14 @@ func TestPremiumLeavesStandardUnchanged(t *testing.T) {
 	}
 	premiumStart(t, h, tc, id)
 	// スタンダードにグループの記入とまとめを送っても、回答の型の欄が要る。
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, map[string]any{"summary": "全体", "sections": premiumSections(1)}); rec.Code != 422 || !strings.Contains(rec.Body.String(), `"good_point"`) {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, map[string]any{"summary": premiumSummary(), "sections": premiumSections(1)}); rec.Code != 422 || !strings.Contains(rec.Body.String(), `"good_point"`) {
 		t.Fatalf("premium form on standard %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, responseBody()); rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	raw := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil).Body.String()
-	if !strings.Contains(raw, `"plan":"standard"`) || !strings.Contains(raw, `"good_point":"1台目までの8歩が安定しています"`) ||
+	if !strings.Contains(raw, `"plan":"standard"`) || !strings.Contains(raw, `"good_point":"1台目までの8歩が安定しています。`) ||
 		strings.Contains(raw, `"premium_groups"`) || strings.Contains(raw, `"sections"`) || !strings.Contains(raw, `"summary":null`) || !strings.Contains(raw, `"base_price_yen":1000`) {
 		t.Fatalf("standard view %s", raw)
 	}
@@ -588,7 +593,7 @@ func TestPremiumVideosPurgedWithRetentionAndWithdrawal(t *testing.T) {
 		}
 	}
 	premiumStart(t, h, tc, created.ID)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"summary": "全体", "sections": premiumSections(1, 2)}); rec.Code != 200 {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2)}); rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	// 同じ動画は他の申込に使い回せない。
@@ -732,7 +737,7 @@ func TestProbationIncludesPremiumSections(t *testing.T) {
 	}
 	authorizeReview(t, h, created.ID, "pi_card_probation_premium")
 	premiumStart(t, h, tc, created.ID)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"summary": "全体のまとめです", "sections": premiumSections(1, 2)}); rec.Code != 200 {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2)}); rec.Code != 200 {
 		t.Fatalf("respond %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/probation", admin, nil)
@@ -762,7 +767,7 @@ func TestProbationIncludesPremiumSections(t *testing.T) {
 		if r.Plan != "premium" || r.FixPoints != nil {
 			t.Fatalf("probation premium row plan=%q fix_points=%v", r.Plan, r.FixPoints)
 		}
-		if r.Summary == nil || *r.Summary != "全体のまとめです" {
+		if r.Summary == nil || !strings.HasPrefix(*r.Summary, "全体のまとめです") {
 			t.Fatalf("probation summary %v", r.Summary)
 		}
 		if len(r.Sections) != 2 || r.Sections[0].Title != "レース全体" || r.Sections[1].Title != "スタート" ||
@@ -843,7 +848,7 @@ func TestPremiumMultiEventAndLegacySix(t *testing.T) {
 	}
 	premiumStart(t, h, tc, created.ID)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc,
-		map[string]any{"summary": "全体のまとめです", "sections": premiumSections(1, 2)}); rec.Code != 200 {
+		map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2)}); rec.Code != 200 {
 		t.Fatalf("premium return %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := tick(t, h, "tick-secret"); rec.Code != 200 {
@@ -869,7 +874,7 @@ func TestPremiumMultiEventAndLegacySix(t *testing.T) {
 	}
 	premiumStart(t, h, tc, legacy.ID)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+legacy.ID+"/response", tc,
-		map[string]any{"summary": "既存6本のまとめです", "sections": premiumSections(1, 2, 3, 4, 5, 6)}); rec.Code != 200 {
+		map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2, 3, 4, 5, 6)}); rec.Code != 200 {
 		t.Fatalf("legacy six return %d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -985,6 +985,8 @@ export type ReviewRequest = {
   withdrawal?: ReviewWithdrawal | null;
   // 依頼の作成時に固定した追加項目のタイトル（本体 #1086）。古い API では無い。
   offer_items?: string[];
+  // 回答の文字数下限の版（本体 #1924）。版1以上の依頼でだけ下限を出す。古い API では無い。
+  answer_min_length_version?: number;
   // 詳細を開いたときだけ付く。
   response?: ReviewResponse | null;
   response_reported?: boolean;
