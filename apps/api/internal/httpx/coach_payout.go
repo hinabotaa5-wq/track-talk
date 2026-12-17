@@ -527,8 +527,21 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	if coaches == nil {
-		coaches = []db.AdminListPayoutCoachesRow{}
+	type payoutCoach struct {
+		db.AdminListPayoutCoachesRow
+		Blockers []string `json:"payout_blockers"`
+	}
+	list := make([]payoutCoach, 0, len(coaches))
+	for _, c := range coaches {
+		reasons := []string{}
+		if c.CountryCode != "JP" {
+			reasons, err = wisePayoutBlockers(r.Context(), s.q, c.ProfileID)
+			if err != nil {
+				MapDBError(w, err)
+				return
+			}
+		}
+		list = append(list, payoutCoach{c, reasons})
 	}
 	outPayouts := make([]map[string]any, 0, len(payouts))
 	for _, p := range payouts {
@@ -541,11 +554,32 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 			"amount_yen": p.AmountYen, "status": p.Status, "failure": p.Failure, "paid_at": p.PaidAt, "created_at": p.CreatedAt, "method": p.Method,
 		})
 	}
-	JSON(w, http.StatusOK, map[string]any{"payments": s.stripe.Configured(), "coaches": coaches, "payouts": outPayouts})
+	JSON(w, http.StatusOK, map[string]any{"payments": s.stripe.Configured(), "coaches": list, "payouts": outPayouts})
 }
 
 var errDomesticManualPayout = errors.New("manual payout requires an overseas coach")
 var errWisePayoutAmountChanged = errors.New("Wise payout amount changed or is zero")
+
+var errWiseConfirmation = errors.New("wise payout confirmation required")
+
+func wisePayoutBlockers(ctx context.Context, q *db.Queries, id uuid.UUID) ([]string, error) {
+	row, err := q.GetCoachMatrix(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return []string{"coach_matrix_missing"}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	reasons := append([]string{}, coachMatrixDomain(row, "").PaymentOnlyReasons()...)
+	profile, err := q.GetCoachProfile(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if profile.WiseIdentityVerifiedAt == nil {
+		reasons = append(reasons, "wise_identity_unverified")
+	}
+	return reasons, nil
+}
 
 // adminRecordWiseCoachPayout records a transfer the operator already made in Wise.
 func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Request) {
@@ -569,6 +603,7 @@ func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Reque
 
 	ctx := r.Context()
 	var payoutID uuid.UUID
+	var blockers []string
 	err := s.refundTx(ctx, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		country, err := q.LockCoachPayoutCountry(ctx, in.CoachID)
@@ -577,6 +612,13 @@ func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Reque
 		}
 		if country == "JP" {
 			return errDomesticManualPayout
+		}
+		blockers, err = wisePayoutBlockers(ctx, q, in.CoachID)
+		if err != nil {
+			return err
+		}
+		if len(blockers) > 0 {
+			return errWiseConfirmation
 		}
 		if err := applyCoachRefundOffsets(ctx, tx, &in.CoachID, true); err != nil {
 			return err
@@ -599,6 +641,8 @@ func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Reque
 	switch {
 	case errors.Is(err, errDomesticManualPayout):
 		Error(w, http.StatusConflict, "wise_payout_overseas_only", "国内コーチへの報酬は Stripe で送金してください")
+	case errors.Is(err, errWiseConfirmation):
+		JSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"code": "payout_confirmation_required", "message": "税務上の身分・就労地・本人確認が済んでいないため、報酬を記録できません。判定表と本人確認を更新してから記録してください", "reasons": blockers}})
 	case errors.Is(err, errWisePayoutAmountChanged):
 		Error(w, http.StatusConflict, "payout_amount_changed", "精算できる金額が変わったか、精算できる報酬がありません。一覧で最新の金額を確認してください")
 	case err != nil:
