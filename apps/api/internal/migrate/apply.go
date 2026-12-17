@@ -3,6 +3,7 @@ package migrate
 import (
 	"errors"
 	"io/fs"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -162,6 +163,9 @@ func Force(databaseURL string, target uint) (Report, error) {
 	}
 	if before == 0 || target != before-1 {
 		return r, errors.New("force target must be the version before the dirty version")
+	}
+	if target > math.MaxInt {
+		return r, errors.New("force target exceeds int range")
 	}
 	if err := m.Force(int(target)); err != nil {
 		return r, err
