@@ -1494,7 +1494,10 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var row db.CreateReportRow
-	err = s.tx(ctx, func(q *db.Queries) error {
+	err = s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		if err := checkReportLimit(ctx, tx, p.ID, false); err != nil {
+			return err
+		}
 		if retentionLock != uuid.Nil {
 			if err := q.LockConsultationRoot(ctx, retentionLock); err != nil {
 				return err
@@ -1504,6 +1507,10 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 		row, err = q.CreateReport(ctx, params)
 		return err
 	})
+	if errors.Is(err, errContactReportLimit) {
+		writeContactReportLimit(w, "report")
+		return
+	}
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -1511,7 +1518,7 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if minorContract {
 		s.notifyAdminsMinorReport(r.Context())
 	}
-	s.notifyReportOperator(r.Context(), row.ID, row.TargetType, row.Reason, false, row.CreatedAt)
+	s.notifyReportOperator(r.Context(), row.ID, row.TargetType, row.Reason, false, minorContract, row.CreatedAt)
 	JSON(w, http.StatusCreated, row)
 }
 
@@ -1639,15 +1646,27 @@ func (s *Server) createInquiry(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, fields)
 		return
 	}
-	row, err := s.q.CreateInquiry(r.Context(), db.CreateInquiryParams{
-		ID:           uuid.New(),
-		UserID:       p.ID,
-		Category:     req.Category,
-		Subject:      strings.TrimSpace(req.Subject),
-		Body:         strings.TrimSpace(req.Body),
-		Source:       source,
-		ContactEmail: email,
+	var row db.CreateInquiryRow
+	err := s.txRaw(r.Context(), func(q *db.Queries, tx pgx.Tx) error {
+		if err := checkInquiryLimit(r.Context(), tx, p.ID, source); err != nil {
+			return err
+		}
+		var err error
+		row, err = q.CreateInquiry(r.Context(), db.CreateInquiryParams{
+			ID:           uuid.New(),
+			UserID:       p.ID,
+			Category:     req.Category,
+			Subject:      strings.TrimSpace(req.Subject),
+			Body:         strings.TrimSpace(req.Body),
+			Source:       source,
+			ContactEmail: email,
+		})
+		return err
 	})
+	if errors.Is(err, errContactReportLimit) {
+		writeContactReportLimit(w, "inquiry")
+		return
+	}
 	if err != nil {
 		MapDBError(w, err)
 		return

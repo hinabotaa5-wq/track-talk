@@ -58,6 +58,8 @@ type Server struct {
 	stripeReconciledDay string
 	// inviteFails は、招待コード入力の連続失敗の記録（本体 #1465）。ゼロ値のまま使える。
 	inviteFails coachInviteFailureLimiter
+	// noticeAgg は問い合わせ・通報の運営者通知の集約状態（本体 #1963）。ゼロ値のまま使える。
+	noticeAgg operatorNoticeAggregator
 	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
 	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
