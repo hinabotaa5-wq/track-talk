@@ -1,10 +1,13 @@
 package httpx
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/salestax"
 )
 
@@ -62,4 +65,33 @@ func stateSaleBlockFor(state string) *stateSaleBlock {
 	default:
 		return nil
 	}
+}
+
+// purchaseState checks static restrictions before operational holds and nexus.
+// The return value indicates whether buyer tax collection has started.
+func purchaseState(ctx context.Context, q *db.Queries, state string) (bool, error) {
+	state = strings.ToUpper(strings.TrimSpace(state))
+	if block := stateSaleBlockFor(state); block != nil {
+		return false, block
+	}
+	views, err := salesTaxViews(ctx, q, time.Now().UTC(), state)
+	if err != nil {
+		return false, err
+	}
+	if len(views) != 1 {
+		return false, salestax.ErrUndeterminedState
+	}
+	return purchaseStateDecision(views[0])
+}
+
+func purchaseStateDecision(v salesTaxStateView) (bool, error) {
+	const message = "この州では現在お申し込みいただけません"
+	if v.HoldActive {
+		return false, &stateSaleBlock{errDetail{Code: "state_sale_held", Message: message, Reasons: v.HoldReasons}}
+	}
+	if v.Exceeded && (!v.Registered || v.Classification == string(salestax.ClassUndetermined)) {
+		const code = "sales_tax_registration_required"
+		return false, &stateSaleBlock{errDetail{Code: code, Message: message, Reasons: []string{code}}}
+	}
+	return v.Registered && v.Classification == string(salestax.ClassBuyerTaxable), nil
 }

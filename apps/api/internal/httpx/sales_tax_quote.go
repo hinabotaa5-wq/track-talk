@@ -20,11 +20,7 @@ import (
 // からサーバが決め、クライアント申告の金額は使わない。分類判定は
 // salestax の判定表が正本で、判定表は差し替え可能な形を維持する。
 //
-// 販売計算を通すのは判定済み州と、閾値未満で税額0・販売可の PA（当局回答では課税、徴収開始は前暦年売上$100,000超の翌年4月1日から）・WV（課税該当性未確定）のみ。未確定4州（WA・CT・AK・CO）は
-// 販売停止、二次情報で非課税見込みの未確定州も fail-closed で明示エラーに
-// し、税額0として通さない。健康データ保護による停止も含め、申告州と
-// 請求先州のいずれかに制限があれば見積りを拒否する。
-//
+// 申告州・請求先州の両方で州別停止・閾値・登録を確認する。
 // ここは見積・確定計算までで、Checkout Session 作成は A08、返金実行は
 // A12 の範囲。住所はこの見積りでは保存しない（注文への保持は A08/A10）。
 
@@ -93,21 +89,16 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusUnprocessableEntity, "billing_address_invalid", "請求先住所を確認してください")
 		return
 	}
-	// 申告州・請求先州のどちらかが販売停止・未確定なら販売計算を通さない。
-	for _, state := range []string{declaredState, addr.State} {
-		if block := stateSaleBlockFor(state); block != nil {
-			block.write(w)
+	if declaredState != addr.State {
+		if _, err := purchaseState(r.Context(), s.q, declaredState); err != nil {
+			writeSalesTaxQuoteError(w, err)
 			return
 		}
-		// 州別停止フラグ（US配線 A19）。コード側停止の解除にはならない。
-		if err := requireStateNotHeld(r.Context(), s.q, state); err != nil {
-			if rule, ok := err.(*ticketRuleError); ok {
-				Error(w, http.StatusUnprocessableEntity, rule.code, rule.message)
-			} else {
-				MapDBError(w, err)
-			}
-			return
-		}
+	}
+	collect, err := purchaseState(r.Context(), s.q, addr.State)
+	if err != nil {
+		writeSalesTaxQuoteError(w, err)
+		return
 	}
 	prices, err := s.effectiveCoachPrices(r.Context(), s.q, []uuid.UUID{coachID})
 	if err != nil {
@@ -134,7 +125,7 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 		couponCents = est.DiscountMinor
 		couponID = est.CouponID
 	}
-	taxQuote, err := salestax.Calculate(quote.Amount, couponCents, addr, s.salesTaxRateProvider)
+	taxQuote, err := salestax.Calculate(quote.Amount, couponCents, addr, collect, s.salesTaxRateProvider)
 	if err != nil {
 		writeSalesTaxQuoteError(w, err)
 		return
@@ -179,7 +170,10 @@ func (s *Server) estimateUSCoupon(r *http.Request, ownerID uuid.UUID, priceCents
 }
 
 func writeSalesTaxQuoteError(w http.ResponseWriter, err error) {
+	var block *stateSaleBlock
 	switch {
+	case errors.As(err, &block):
+		block.write(w)
 	case errors.Is(err, salestax.ErrStateSuspended):
 		Error(w, http.StatusUnprocessableEntity, "sales_tax_state_suspended", purchaseEligibilityMessages["sales_tax_state_suspended"])
 	case errors.Is(err, salestax.ErrUndeterminedState):

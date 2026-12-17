@@ -11,9 +11,7 @@
 //   - 売主課税州（HI GET・NM GRT 等）は T に含めず価格内コストとし、
 //     T=0 を自前判定で固定する。Stripe Tax に計算させると買主税として
 //     混入する（実測で確定）ため、売主課税州では税率取得自体を行わない。
-//   - 販売計算を通すのは判定済み州のみ（2026-12-13 運営者決定）。未確定州
-//     （二次情報で非課税見込みの州を含む）の見積りは fail-closed でエラーに
-//     し、税額0として黙って通さない。
+//   - OpenUnderThreshold の未確定州は購入経路の閾値判定を条件に販売する。
 //   - 未確定4州（WA・CT・AK・CO）は販売停止が正であり、PA（当局回答では課税、
 //     徴収開始は前暦年売上$100,000超の翌年4月1日から）とWV（課税該当性未確定）は
 //     閾値未満で税額0・販売可。判定表の
@@ -41,7 +39,7 @@ const (
 	// ClassNoSalesTax は sales tax 自体がない州（DE・MT・NH・OR）。
 	// DE GRT・OR CAT 等の別体系州税は sales tax 判定の対象外。
 	ClassNoSalesTax Classification = "no_sales_tax"
-	// ClassUndetermined は判定不能。税理士判定で確定するまで販売を開始しない。
+	// ClassUndetermined は判定不能。販売可否は OpenUnderThreshold と州別停止で判定する。
 	ClassUndetermined Classification = "undetermined"
 )
 
@@ -61,7 +59,7 @@ type StateRule struct {
 	Name           string
 	Classification Classification
 	// ExpectedNonTaxable は未確定だが二次情報で非課税見込みの場合に true。
-	// 見込みであって確定ではないため、見積りは未確定として止める。
+	// 販売可否は OpenUnderThreshold で別途指定する。
 	ExpectedNonTaxable bool
 	// NexusThresholdCents は economic nexus の金額閾値（セント）。0 は閾値なし。
 	NexusThresholdCents int64
@@ -70,13 +68,9 @@ type StateRule struct {
 	NexusMode        NexusMode
 	// NexusPeriod は測定期間の説明。
 	NexusPeriod string
-	// RegisterAtThreshold は閾値到達時に登録が必要な州（HI・NM・SD・KY・PA）。
+	// RegisterAtThreshold は閾値到達時に登録が必要な州。
 	RegisterAtThreshold bool
 	// OpenUnderThreshold は economic nexus 閾値未満の間は税額0で販売可とする州
-	// （PA・WV）。PA は当局回答では課税（2026-12-15受領）で、前暦年売上
-	// $100,000 超の翌年4月1日までに登録し同日から徴収する（止めない）。
-	// WV は課税該当性未確定で、当年/前年 $100,000 以上または200件以上で
-	// 到達後から徴収義務、到達時の対応は未決定。閾値監視は別途行う。
 	OpenUnderThreshold bool
 	Note               string
 }
@@ -97,7 +91,7 @@ func AllRules() []StateRule {
 }
 
 // UndeterminedStates は未確定州コードの一覧を返します。
-// 未確定州は販売計算を通さず fail-closed にする（判定済み州のみ販売）。
+// 閾値未満で販売可能な未確定州も含む。
 func UndeterminedStates() []string {
 	var out []string
 	for _, code := range stateOrder {
@@ -132,8 +126,7 @@ func IsSuspended(code string) bool {
 }
 
 // CheckSaleAllowed は州単位の販売可否を判定します。販売停止4州は
-// ErrStateSuspended、未確定州（二次情報見込みを含む）と未知値は
-// ErrUndeterminedState で fail-closed にし、判定済み州だけを通します。
+// ErrStateSuspended、許可のない未確定州と未知値は ErrUndeterminedState。
 // 判定表の分類が後から確定しても、販売停止一覧に残る州は通しません。
 func CheckSaleAllowed(code string) error {
 	rule, ok := Rule(code)
@@ -245,13 +238,13 @@ func (q Quote) EnsureChargeMatches(chargeCents int64) error {
 
 // Calculate は住所確定後に P・C・T・A を計算します。
 //
-//   - 買主課税州（SD・KY）: provider から税率を取り、課税基礎 P-C に
+//   - 買主課税州（SD・KY）: 未登録なら税額0。登録済みなら provider から税率を取り、課税基礎 P-C に
 //     half-up で T を計算する。
 //   - 非課税州・売主課税州・sales tax なし州: T=0。provider は呼ばない
 //     （HI/NM の買主税混入防止）。
 //   - 販売停止4州: ErrStateSuspended。判定表が更新されても停止を優先する。
-//   - 未確定州: ErrUndeterminedState。税額0で通さない fail-closed。
-func Calculate(priceCents, couponCents int64, addr Address, provider RateProvider) (Quote, error) {
+//   - 未確定州: OpenUnderThreshold なら税額0。それ以外は拒否。
+func Calculate(priceCents, couponCents int64, addr Address, registered bool, provider RateProvider) (Quote, error) {
 	if priceCents < 0 || couponCents < 0 || couponCents > priceCents {
 		return Quote{}, fmt.Errorf("%w: price %d coupon %d", ErrInvalidAmount, priceCents, couponCents)
 	}
@@ -271,6 +264,9 @@ func Calculate(priceCents, couponCents int64, addr Address, provider RateProvide
 	base := priceCents - couponCents
 	switch rule.Classification {
 	case ClassBuyerTaxable:
+		if !registered {
+			break
+		}
 		if provider == nil {
 			return Quote{}, ErrRateRequired
 		}
@@ -289,7 +285,7 @@ func Calculate(priceCents, couponCents int64, addr Address, provider RateProvide
 		if !rule.OpenUnderThreshold {
 			return Quote{}, fmt.Errorf("%w: %s", ErrUndeterminedState, rule.Code)
 		}
-		// 閾値未満では徴収義務がないため税額0で通す（PA・WV）。
+		// 閾値未満では徴収義務がないため税額0で通す。
 		q.TaxCents = 0
 	default:
 		return Quote{}, fmt.Errorf("%w: %s", ErrUndeterminedState, rule.Code)

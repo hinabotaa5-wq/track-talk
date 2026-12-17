@@ -57,8 +57,8 @@ func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, us
 			return err
 		}
 		if country == "US" {
-			if block := stateSaleBlockFor(state); block != nil {
-				return block
+			if _, err := purchaseState(ctx, q, state); err != nil {
+				return err
 			}
 			consented, err := hasInitialUSConsents(ctx, q, userID)
 			if err != nil {

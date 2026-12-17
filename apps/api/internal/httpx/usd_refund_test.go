@@ -19,6 +19,7 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 	coach, _ := onDutyCoach(t, h, admin)
 	seedUSDCheckoutPrices(t, coach)
 	uid, tok := demoRequester(t, h, admin)
+	registerTaxState(t, "KY")
 	setTestResidence(t, uid, "US", "KY")
 	setTestAdultAssessment(t, uid, "KY")
 	seedUSConsents(t, uid)
@@ -50,6 +51,9 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 		execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)
 	})
+	// New sales are blocked while completion and refund must still succeed.
+	seedNexusSale(t, "KY", "GA")
+	execSQLArgs(t, `UPDATE sales_tax_registrations SET deregistered_on=registered_on WHERE state='KY'`)
 	var sessionID string
 	queryRowArgs(t, `SELECT checkout_id FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &sessionID)
 	// 返金完了メールの宛先は Checkout Session の支払い者メール（注文受付メールと同じ）。

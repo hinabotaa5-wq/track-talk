@@ -23,7 +23,7 @@ func addr(state, zip string) Address {
 func TestCalculateBuyerTaxableDisplayEqualsCharge(t *testing.T) {
 	// KY 州6%（地方なし）。P=$50.00、C=$6.50、基礎$43.50、T=$2.61、A=$46.11。
 	p := &stubProvider{bps: 600}
-	q, err := Calculate(5000, 650, addr("KY", "40202"), p)
+	q, err := Calculate(5000, 650, addr("KY", "40202"), true, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestCalculateBuyerTaxableDisplayEqualsCharge(t *testing.T) {
 		t.Fatalf("want ErrChargeMismatch, got %v", err)
 	}
 	// SD Sioux Falls 6.2%。P=$100、C=$13、基礎$87、T=$5.39（539.4 half-up）、A=$92.39。
-	q, err = Calculate(10000, 1300, addr("SD", "57103"), &stubProvider{bps: 620})
+	q, err = Calculate(10000, 1300, addr("SD", "57103"), true, &stubProvider{bps: 620})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestStripeExpectationTable(t *testing.T) {
 func TestNoBuyerTaxLeakIntoSellerAndNonTaxableStates(t *testing.T) {
 	for _, state := range []string{"HI", "NM", "AZ", "CA", "NY", "FL", "DE", "OR"} {
 		p := &stubProvider{bps: 1000}
-		q, err := Calculate(5000, 0, addr(state, "10001"), p)
+		q, err := Calculate(5000, 0, addr(state, "10001"), true, p)
 		if err != nil {
 			t.Fatalf("%s: %v", state, err)
 		}
@@ -99,12 +99,6 @@ func TestNoBuyerTaxLeakIntoSellerAndNonTaxableStates(t *testing.T) {
 		}
 		if p.called {
 			t.Fatalf("%s: rate provider must not be called (T=0 fixed by own table)", state)
-		}
-	}
-	// 二次情報で非課税見込みの未確定州も fail-closed（税額0で通さない）。
-	for _, state := range []string{"AL", "TX", "GA"} {
-		if _, err := Calculate(5000, 0, addr(state, "10001"), &stubProvider{bps: 600}); !errors.Is(err, ErrUndeterminedState) {
-			t.Fatalf("%s: want ErrUndeterminedState, got %v", state, err)
 		}
 	}
 	if len(UndeterminedStates()) == 0 {
@@ -128,7 +122,7 @@ func TestSuspendedStatesCannotPurchase(t *testing.T) {
 			t.Fatalf("%s: want ErrStateSuspended, got %v", state, err)
 		}
 		p := &stubProvider{bps: 600}
-		if _, err := Calculate(5000, 0, addr(state, "10001"), p); !errors.Is(err, ErrStateSuspended) {
+		if _, err := Calculate(5000, 0, addr(state, "10001"), true, p); !errors.Is(err, ErrStateSuspended) {
 			t.Fatalf("%s: want ErrStateSuspended, got %v", state, err)
 		}
 		if p.called {
@@ -141,7 +135,7 @@ func TestSuspendedStatesCannotPurchase(t *testing.T) {
 	updated.Classification = ClassNonTaxable
 	stateRules["WA"] = updated
 	defer func() { stateRules["WA"] = orig }()
-	if _, err := Calculate(5000, 0, addr("WA", "98101"), &stubProvider{bps: 0}); !errors.Is(err, ErrStateSuspended) {
+	if _, err := Calculate(5000, 0, addr("WA", "98101"), true, &stubProvider{bps: 0}); !errors.Is(err, ErrStateSuspended) {
 		t.Fatalf("WA after table update: want ErrStateSuspended, got %v", err)
 	}
 	// 判定済み州だけが販売計算を通る。
@@ -159,7 +153,7 @@ func TestSuspendedStatesCannotPurchase(t *testing.T) {
 			t.Fatalf("%s (open under threshold) must be sale-allowed: %v", state, err)
 		}
 		p := &stubProvider{bps: 600}
-		q, err := Calculate(5000, 0, addr(state, "10001"), p)
+		q, err := Calculate(5000, 0, addr(state, "10001"), true, p)
 		if err != nil || q.TaxCents != 0 || q.TotalCents != 5000 {
 			t.Fatalf("%s quote = %+v, err = %v; want tax 0 total 5000", state, q, err)
 		}
@@ -232,5 +226,35 @@ func TestAddressValidationAndNexus(t *testing.T) {
 	}
 	if a.Exceeded {
 		t.Fatalf("CT AND threshold must not exceed on amount alone: %+v", a)
+	}
+}
+
+func TestOpenUnderThreshold(t *testing.T) {
+	open, pending := 0, 0
+	for _, r := range AllRules() {
+		switch r.Code {
+		case "AK", "CT", "CO", "WA", "NV":
+			continue
+		}
+		open++
+		if r.ExpectedNonTaxable {
+			pending++
+			if !r.RegisterAtThreshold || !r.OpenUnderThreshold || r.Classification != ClassUndetermined {
+				t.Fatal(r)
+			}
+		}
+		p := &stubProvider{bps: 600}
+		q, err := Calculate(5000, 0, addr(r.Code, "10001"), false, p)
+		if err != nil || q.TaxCents != 0 || p.called || CheckSaleAllowed(r.Code) != nil {
+			t.Fatal(r.Code, q, err)
+		}
+		if r.Classification == ClassBuyerTaxable {
+			if _, err := Calculate(5000, 0, addr(r.Code, "10001"), true, nil); !errors.Is(err, ErrRateRequired) {
+				t.Fatal(r.Code, err)
+			}
+		}
+	}
+	if open != 46 || pending != 29 {
+		t.Fatal(open, pending)
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/hinata/track-talk/apps/api/internal/config"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // deleteOrderRecordForTest は保持ガード（#1754、retain_until 到来前の
@@ -57,6 +57,7 @@ func TestUSDOrderRecordCapturedOnce(t *testing.T) {
 	coach, _ := onDutyCoach(t, h, admin)
 	seedUSDCheckoutPrices(t, coach)
 	uid, tok := demoRequester(t, h, admin)
+	registerTaxState(t, "KY")
 	setTestResidence(t, uid, "US", "KY")
 	setTestAdultAssessment(t, uid, "KY")
 	seedUSConsents(t, uid)
