@@ -26,6 +26,7 @@ import (
 )
 
 type Server struct {
+	schema    schemaCache
 	cfg       config.Config
 	pool      *pgxpool.Pool
 	q         *db.Queries
@@ -168,6 +169,10 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		MaxAge:           300,
 	}))
 	r.Use(s.limit.Middleware)
+	if s.pool != nil {
+		s.logSchema()
+	}
+	r.Get("/version", s.version)
 	r.Get("/health", s.health)
 	r.Post(signupHookPath, s.beforeUserCreated)
 	// Cloud Scheduler から1分ごとに呼ばれる。秘密のヘッダーで確かめる。
@@ -774,12 +779,4 @@ func (s *Server) present(p postDTO) postDTO {
 		}
 	}
 	return p
-}
-
-func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	if err := s.pool.Ping(r.Context()); err != nil {
-		Error(w, http.StatusServiceUnavailable, "unhealthy", "データベースに接続できません")
-		return
-	}
-	JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
