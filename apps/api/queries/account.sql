@@ -177,3 +177,13 @@ SELECT 'coaching'::text, v.video_public_id
 FROM coach_offer_application_videos v JOIN coach_offer_applications a ON a.id = v.application_id
 WHERE a.coach_id = sqlc.arg('user_id')
   AND NOT EXISTS (SELECT 1 FROM review_responses rs WHERE rs.demo_video_public_id = v.video_public_id);
+
+-- name: DeleteAccountTranslationItems :exec
+-- 退会で元の行も消えるものだけを対象とする。相談と退会コーチの回答は保持する。
+DELETE FROM coaching_translation_items t
+WHERE (t.ref_type = 'review' AND t.ref_id IN (
+    SELECT r.id FROM review_requests r WHERE r.requester_id = sqlc.arg(user_id)
+)) OR (t.ref_type = 'message' AND t.ref_id IN (
+    SELECT m.id FROM coaching_messages m JOIN coaching_contracts c ON c.id = m.contract_id
+    WHERE c.coach_id = sqlc.arg(user_id) OR c.requester_id = sqlc.arg(user_id)
+));

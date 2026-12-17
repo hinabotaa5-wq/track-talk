@@ -16,6 +16,7 @@ import (
 )
 
 type storageCleanupResult struct {
+	TranslationItems int64 `json:"translation_items_deleted"`
 	DocumentConsents int64 `json:"document_consents_deleted"`
 	Notifications    int64 `json:"notifications_deleted"`
 	Competitions     int64 `json:"competitions_deleted"`
@@ -66,6 +67,9 @@ func (s *Server) storageCleanup(w http.ResponseWriter, r *http.Request) {
 func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, error) {
 	var out storageCleanupResult
 	var err error
+	if out.TranslationItems, err = s.cleanupTranslationItems(ctx); err != nil {
+		return out, err
+	}
 	if out.Notifications, err = s.q.DeleteOldNotifications(ctx); err != nil {
 		return out, err
 	}
@@ -264,4 +268,31 @@ func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) 
 		}
 	}
 	return deleted, nil
+}
+
+// 生成と退会が競合して残った行も、翌日以降に回収する。
+func (s *Server) cleanupTranslationItems(ctx context.Context) (int64, error) {
+	var deleted, unknown int64
+	err := s.pool.QueryRow(ctx, `
+WITH stale AS (
+ SELECT ref_type,ref_id,item_key FROM coaching_translation_items t
+ WHERE updated_at < now()-interval '24 hours' AND (
+ (ref_type='review' AND NOT EXISTS (SELECT FROM review_requests WHERE id=t.ref_id)) OR
+ (ref_type='message' AND NOT EXISTS (SELECT FROM coaching_messages WHERE id=t.ref_id)) OR
+ (ref_type='consultation' AND NOT EXISTS (SELECT FROM coaching_consultations WHERE id=t.ref_id)))
+ ORDER BY updated_at,ref_type,ref_id,item_key LIMIT 1000 FOR UPDATE SKIP LOCKED
+), removed AS (
+ DELETE FROM coaching_translation_items USING stale
+ WHERE (coaching_translation_items.ref_type,coaching_translation_items.ref_id,coaching_translation_items.item_key)
+ = (stale.ref_type,stale.ref_id,stale.item_key) RETURNING 1
+)
+SELECT (SELECT count(*) FROM removed), count(*) FROM coaching_translation_items
+WHERE ref_type NOT IN ('review','message','consultation')`).Scan(&deleted, &unknown)
+	if unknown > 0 {
+		slog.Warn("unknown translation reference types", "items", unknown)
+	}
+	if deleted == 1000 {
+		slog.Info("translation cleanup limit reached; remaining items deferred", "deleted", deleted)
+	}
+	return deleted, err
 }

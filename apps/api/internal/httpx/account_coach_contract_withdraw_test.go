@@ -143,7 +143,11 @@ func TestWithdrawCoachWithSettledContractKeepsSettlement(t *testing.T) {
 	}
 	touched := touchContract(t, contract)
 
+	var mid string
+	queryRowArgs(t, `INSERT INTO coaching_messages(id,contract_id,sender_role,body) VALUES(gen_random_uuid(),$1,'coach','test') RETURNING id::text`, []any{contract}, &mid)
+	seedWithdrawalTranslation(t, "message", mid)
 	withdrawExpect(t, h, tc, http.StatusOK)
+	checkWithdrawalTranslation(t, "message", mid, 0)
 
 	if contractExists(t, contract) {
 		t.Fatal("contract remains after coach withdrawal")
@@ -334,7 +338,11 @@ func TestPlayerWithdrawLeavesCoachRetirementUntouched(t *testing.T) {
 		t.Fatal("coach already has retirement row")
 	}
 
+	var mid string
+	queryRowArgs(t, `INSERT INTO coaching_messages(id,contract_id,sender_role,body) VALUES(gen_random_uuid(),$1,'coach','test') RETURNING id::text`, []any{contract}, &mid)
+	seedWithdrawalTranslation(t, "message", mid)
 	withdrawExpect(t, h, ta, http.StatusOK)
+	checkWithdrawalTranslation(t, "message", mid, 0)
 
 	if contractExists(t, contract) {
 		t.Fatal("contract remains after athlete withdrawal")
