@@ -148,7 +148,8 @@ func TestUSDReferralTick(t *testing.T) {
 func TestUSDReferralOriginRefundVoidsCycle(t *testing.T) {
 	s := commerceTestServer(t)
 	ctx := context.Background()
-	now := time.Now().UTC().Truncate(time.Second)
+	// ペア成立時刻が紹介ID発行時刻（DB now）より後になるよう未来に寄せる（秒境界のflake回避）。
+	now := time.Now().UTC().Add(2 * time.Minute).Truncate(time.Second)
 	owner := uuid.New()
 	exec := func(sql string, args ...any) {
 		t.Helper()
