@@ -76,11 +76,16 @@ beforeEach(() => {
 describe("refreshPushSubscription", () => {
   it("resubscribes on login when permission is granted but the subscription is gone", async () => {
     const { subscribe } = stubServiceWorker(null);
+    const store = stubCaches();
     await expect(refreshPushSubscription("user-1")).resolves.toBe(true);
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(fetchCount("/v1/me/push-subscriptions/status")).toBe(1);
     expect(fetchCount("/v1/push/public-key")).toBe(1);
     expect(fetchCount("/v1/me/push-subscriptions")).toBe(1);
+    // 通常の登録と同じく購読 ID を受け取り、端末の紐付けを保存する（#1999）。
+    expect(mockedFetch.mock.calls.some((call) => call[0] === "/v1/me/push-subscriptions?return_subscription_id=1")).toBe(true);
+    const [binding] = [...store.values()];
+    expect(await binding?.clone().json()).toEqual({ userId: "user-1", subscriptionId: "sub-1" });
   });
 
   it("does not resubscribe an account that never enabled notifications", async () => {
