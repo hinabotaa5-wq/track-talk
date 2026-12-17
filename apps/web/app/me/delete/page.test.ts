@@ -105,6 +105,27 @@ describe("DeleteAccountPage", () => {
     await view.unmount();
   });
 
+  it("支払い画面を開いたままの USD 注文があると、退会せずに理由を表示する（本体 #1989）", async () => {
+    const { ApiRequestError } = await import("@/lib/api");
+    const msg = "お支払い画面を開いたままのお申し込みがあります。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください";
+    apiFetch.mockRejectedValue(new ApiRequestError(msg));
+    const view = await renderPage();
+    const phrase = view.div.querySelector("input");
+    if (!(phrase instanceof HTMLInputElement)) throw new Error("phrase missing");
+    await act(async () => {
+      setInput(phrase, "退会する");
+    });
+    const form = view.div.querySelector("form");
+    if (!form) throw new Error("form missing");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(view.div.textContent).toContain(msg);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalledWith("/goodbye");
+    await view.unmount();
+  });
+
   it("shows the coaching notice in theme-aware body text (readable in light mode)", async () => {
     apiFetch.mockResolvedValueOnce({ application: { status: "approved" } });
     apiFetch.mockResolvedValue({ auth_deleted: true });

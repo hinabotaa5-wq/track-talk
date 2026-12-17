@@ -25,9 +25,12 @@ const (
 	usdBlockBillingMismatch     = "billing_address_mismatch"
 	usdBlockBillingMissing      = "billing_address_missing"
 	usdBlockEligibilityChanged  = "eligibility_changed"
+	usdBlockRequesterWithdrawn  = "requester_withdrawn"
+	usdBlockCoachWithdrawn      = "coach_withdrawn"
 	usdBlockedNoticeTitle       = "お申し込みを受け付けられませんでした"
 	usdBlockedBillingNoticeBody = "お支払い情報の住所がお申し込み時の州と一致しなかったため、全額を返金します"
 	usdBlockedEligibilityBody   = "お申し込みの条件が変わったため、全額を返金します"
+	usdBlockedCoachGoneBody     = "選んだコーチが受付を終了したため、全額を返金します"
 )
 
 type usdBlockedFulfillment struct {
@@ -40,6 +43,22 @@ type usdBlockedFulfillment struct {
 // 停止・遮断の州は固定の一覧（stateSaleBlockFor：健康データ州法・税の遮断）で見る。チェックアウト後の
 // 税の登録・閾値の変化（運用上の停止）では、成立した支払いの履行を止めない（既存の決まり）。
 func (s *Server) usdFulfillmentBlock(ctx context.Context, q *db.Queries, order db.CommerceOrder, row db.CommerceUsCheckout, sess stripe.CheckoutSession) (string, error) {
+	// 0. 本体 #1989：チェックアウト中に依頼者が退会した・コーチが退会／登録終了した場合は履行しない。
+	if _, err := q.GetProfileByID(ctx, order.UserID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			slog.Warn("usd order refunded after withdrawal", "order", order.OrderID, "reason", usdBlockRequesterWithdrawn)
+			return usdBlockRequesterWithdrawn, nil
+		}
+		return "", err
+	}
+	coach, err := q.GetCoachProfile(ctx, order.CoachID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	if errors.Is(err, pgx.ErrNoRows) || coach.Status == "withdrawn" || coach.Status == "ended" {
+		slog.Warn("usd order refunded after withdrawal", "order", order.OrderID, "reason", usdBlockCoachWithdrawn)
+		return usdBlockCoachWithdrawn, nil
+	}
 	// 1. Stripe 収集住所との照合（取れなければ fail-closed）。
 	addr := sess.CustomerDetails.Address
 	if addr == nil || strings.TrimSpace(addr.Country) == "" || strings.TrimSpace(addr.State) == "" {
@@ -134,13 +153,15 @@ func (s *Server) blockUSDFulfillment(ctx context.Context, q *db.Queries, order d
 }
 
 // notifyUSDFulfillmentBlocked は依頼者へ返金の知らせを1回送る（再送では blocked が立たない）。
-// 依頼者が退会済みなら送らない。
+// 依頼者が退会済み（requester_withdrawn を含む）なら送らない。
 func (s *Server) notifyUSDFulfillmentBlocked(ctx context.Context, b usdBlockedFulfillment) {
 	body := usdBlockedEligibilityBody
 	switch b.reason {
 	case usdBlockBillingMismatch, usdBlockBillingMissing:
 		body = usdBlockedBillingNoticeBody
 	case usdBlockEligibilityChanged:
+	case usdBlockCoachWithdrawn:
+		body = usdBlockedCoachGoneBody
 	default:
 		return
 	}
