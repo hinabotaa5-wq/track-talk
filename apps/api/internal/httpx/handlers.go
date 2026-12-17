@@ -121,6 +121,8 @@ func profileJSON(p db.Profile) map[string]any {
 }
 
 // parseBirthYear は、生まれた年（4桁の西暦。数値でも文字列でもよい）を受け取り、1900〜日本時間の今年の範囲かを確かめる。
+// 今年−生年≦12 は確実に13歳未満なので登録を拒否する（本体 #1959。規約第3条）。
+// 今年−生年=13 は今年13歳になる年で、誕生日を過ぎていれば13歳のため受理する。
 func parseBirthYear(raw json.RawMessage, now time.Time) (int32, string) {
 	value := strings.TrimSpace(string(raw))
 	if value == "" || value == "null" || value == `""` {
@@ -141,6 +143,9 @@ func parseBirthYear(raw json.RawMessage, now time.Time) (int32, string) {
 	year, _ := strconv.Atoi(value)
 	if year < 1900 || year > now.In(jst.Zone).Year() {
 		return 0, "生まれた年が正しくありません"
+	}
+	if now.In(jst.Zone).Year()-year <= 12 {
+		return 0, "13歳未満の方は登録できません"
 	}
 	return int32(year), ""
 }
