@@ -218,7 +218,28 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 			return err
 		}
 		if plan.inc.CouponRestore > 0 && plan.couponID != "" {
-			if _, err := mutateCommerceCouponQ(ctx, q, plan.couponID,
+			// 起点返金で解消済みのペアのクーポンは、戻る場面でも復活させず取り消す（#1961）。
+			dissolved, err := commerceCouponPairDissolved(ctx, q, plan.couponID)
+			if err != nil {
+				return err
+			}
+			if dissolved {
+				if _, err := mutateCommerceCouponQ(ctx, q, plan.couponID,
+					"origin-void-restore:"+usdRefundEventID(plan.unitID), "canceled", 0, "", now,
+					func(c *commerce.Coupon) error {
+						if c.Status == commerce.CouponExpired || c.Status == commerce.CouponCanceled {
+							return nil
+						}
+						c.Status = commerce.CouponCanceled
+						c.BalanceMinor = 0
+						c.ReservedMinor = 0
+						c.ReservationID, c.ReservedOrderID = "", ""
+						c.ReservationEndsAt = time.Time{}
+						return nil
+					}); err != nil {
+					return err
+				}
+			} else if _, err := mutateCommerceCouponQ(ctx, q, plan.couponID,
 				"restore:"+usdRefundEventID(plan.unitID), "restored", plan.inc.CouponRestore, "", now,
 				func(c *commerce.Coupon) error {
 					// Percentage coupons have no divisible balance. Restore one use
@@ -267,10 +288,17 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 		if plan.fully {
 			status = "refunded"
 		}
-		_, err = q.UpdateOrderRecordStatus(ctx, db.UpdateOrderRecordStatusParams{
+		if _, err := q.UpdateOrderRecordStatus(ctx, db.UpdateOrderRecordStatusParams{
 			OrderID: plan.orderID, Status: status,
-		})
-		return err
+		}); err != nil {
+			return err
+		}
+		// 起点注文の全額返金が確定したら、紹介の周と未使用特典を取り消す（#1961）。
+		// 部分返金（単位単位）では取り消さない。
+		if plan.fully {
+			return q.VoidReferralOriginOrder(ctx, plan.orderID)
+		}
+		return nil
 	})
 	if err != nil {
 		return false, err

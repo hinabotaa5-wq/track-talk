@@ -7,6 +7,15 @@ SELECT COALESCE(coaching_record_percentage_referral(sqlc.arg(buyer)::uuid, sqlc.
 -- 単発カードの仮押さえ時点の起点購入として紹介IDを発行する（有効なIDがあれば何もしない）。
 SELECT coaching_issue_referral_code(sqlc.arg(owner)::uuid, 'purchase', NULL, sqlc.narg(payment_id)::uuid);
 
+-- name: IssueUSDCoachingReferralOrigin :exec
+-- USD注文の支払い完了時点の起点購入として紹介IDを発行し、注文を紐付ける
+-- （有効なIDがあれば何もしない。起点注文の全額返金・異議で周を取り消すため）。
+SELECT coaching_issue_referral_code(sqlc.arg(owner)::uuid, 'purchase', NULL, NULL, sqlc.arg(order_id)::text);
+
+-- name: VoidReferralOriginOrder :exec
+-- USD注文が起点の紹介の周を無効化する（全額返金確定時に呼ぶ。冪等）。
+SELECT coaching_void_referral_origin_order(sqlc.arg(order_id)::text);
+
 -- name: CoachingReferralAlreadyCounted :one
 -- 入力された紹介IDの紹介者に、この購入者がすでに有効カウントされているか。
 SELECT EXISTS (SELECT FROM coaching_referral_codes c JOIN coaching_referral_counts a ON a.referrer_id = c.owner_id
