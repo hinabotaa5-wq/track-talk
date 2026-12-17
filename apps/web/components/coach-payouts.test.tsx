@@ -211,7 +211,7 @@ it("PayoutsAdmin の送金ボタンは Button、送金記録は glass カード�
   }
 });
 
-it.each([false, true])("confirms the Wise amount and refreshes the list (conflict=%s)", async (conflict) => {
+it.each([false, true, "blocked"])("confirms the Wise amount and refreshes the list (conflict=%s)", async (conflict) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   apiFetch.mockReset();
   const suspended = { profile_id: "overseas", name: "海外コーチ", status: "suspended", country_code: "GB", is_test: false, unpaid_yen: 1900, settleable_yen: 1200 };
@@ -219,12 +219,15 @@ it.each([false, true])("confirms the Wise amount and refreshes the list (conflic
   const first = { payments: true, coaches: [suspended, domestic], payouts: [] };
   const latest = {
     ...first,
-    coaches: [{ ...suspended, settleable_yen: conflict ? 1500 : 0 }, domestic],
+    coaches: [{ ...suspended, payout_blockers: conflict === "blocked" ? ["tax_status_unconfirmed"] : [], settleable_yen: conflict ? 1500 : 0 }, domestic],
     payouts: conflict ? [] : [{ id: "wise-1", name: "海外コーチ", method: "wise", month: "2026-12", amount_yen: 1200, status: "paid" }],
   };
   const conflictMessage = "精算できる金額が変わりました。";
   apiFetch.mockResolvedValueOnce(first);
-  if (conflict) apiFetch.mockRejectedValueOnce(new ApiRequestError(409, conflictMessage));
+  if (conflict === "blocked") apiFetch.mockRejectedValueOnce(new ApiRequestError(409, { error: {
+    code: "payout_confirmation_required", message: "確認が必要です", reasons: ["wise_identity_unverified"],
+  } }));
+  else if (conflict) apiFetch.mockRejectedValueOnce(new ApiRequestError(409, conflictMessage));
   else apiFetch.mockResolvedValueOnce({ id: "wise-1" });
   apiFetch.mockResolvedValueOnce(latest);
   const container = document.createElement("div");
@@ -250,7 +253,11 @@ it.each([false, true])("confirms the Wise amount and refreshes the list (conflic
       ["/v1/admin/coaching/payouts/manual", { method: "POST", token: "admin", body: '{"coach_id":"overseas","expected_unpaid_yen":1200}' }],
       ["/v1/admin/coaching/payouts", { token: "admin" }],
     ]);
-    if (conflict) {
+    if (conflict === "blocked") {
+      expect(container.querySelector('[role="status"]')?.textContent).toBe("確認が必要です Wiseの本人確認が未完了");
+      expect(findRow("海外コーチ")?.textContent).toContain("税務身分が未確認");
+      expect(findRow("海外コーチ")?.textContent).not.toContain("Wiseで送金済みにする");
+    } else if (conflict) {
       expect(container.querySelector('[role="status"]')?.textContent).toBe(conflictMessage);
       expect(findRow("海外コーチ")?.querySelector("button")).not.toBeNull();
     } else {

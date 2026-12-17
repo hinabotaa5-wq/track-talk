@@ -1,5 +1,6 @@
 "use client";
 
+import { reasonLabel } from "@/lib/coach-matrix-reasons";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,22 +53,7 @@ const coachStatusLabels: Record<string, string> = {
   approved: "承認済み", suspended: "停止中", ended: "登録終了", withdrawn: "やめた",
   pending: "審査中", rejected: "見送り",
 };
-// 理由コードはサーバの判定結果。画面では日本語で出す（本体 #1812）。
-const reasonLabels: Record<string, string> = {
-  work_location_unconfirmed: "勤務地が未確認",
-  california_work_not_allowed: "カリフォルニア勤務は販売不可",
-  reassessment_pending: "再判定待ち",
-  tax_status_unconfirmed: "税務身分が未確認",
-  final_consent_incomplete: "最終同意が未完了",
-  ny_written_contract_required: "NY書面契約が必要",
-  withholding_setup_incomplete: "源泉徴収体制が未構築",
-};
-function reasonLabel(code: string) {
-  if (reasonLabels[code]) return reasonLabels[code];
-  const m = code.match(/^(.+)_(fail|pending)$/);
-  if (m) return `${m[1].toUpperCase()}判定が${m[2] === "fail" ? "不合格" : "未了"}`;
-  return code;
-}
+
 
 function CoachMatrixEditor({ coach, token, onSaved }: {
   coach: CoachView; token: string; onSaved: () => void;

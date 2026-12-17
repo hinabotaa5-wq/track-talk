@@ -497,6 +497,7 @@ export type CoachEarnings = {
   earnings: CoachEarning[];
 };
 export type AdminPayoutCoach = {
+  payout_blockers?: string[];
   profile_id: string;
   name: string | null;
   tier: CoachTier;
