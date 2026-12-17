@@ -7,11 +7,9 @@ import { useAuth } from "@/components/auth-provider";
 import { profileGateRedirecting } from "@/lib/profile-gate";
 import { TrackLanesMark } from "@/components/app-icon-mark";
 
-// 起動画面の背景。テーマ(globals.css の --background)には連動させず、白で固定する。
-// 表示中にテーマ(data-theme や端末のダークモード)が切り替わっても、背景の色が変わらないようにするため(本体 #1280)。
-// manifest の background_color と iOS の起動画像の背景も同じ白で、OSの起動画面からアプリ内の起動画面へ
-// 切り替わるときにも色が変わらない。ダーク表示は起動画面が消えたあとのコンテンツから効く。
-const startupSplashBackground = "#ffffff";
+// 起動時に解決したテーマ色で背景を固定し、表示中にテーマや端末設定が変わっても反転させない（#1280）。
+// ヘッダーと同じ色にして、本体表示後に上部の帯だけ残ったり境目が見えたりするのを防ぐ。
+const startupSplashBackground = "var(--startup-splash-background, #f2f2f7)";
 // 閉じるときのフェードの長さ。globals.css の transition と合わせる。
 const fadeMs = 400;
 

@@ -29,26 +29,26 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-it("JavaScriptの実行前から白い背景の中央にインラインロゴを描ける", () => {
+it("初期HTMLから起動時のテーマ色を使う背景の中央にインラインロゴを描ける", () => {
   const html = renderToStaticMarkup(<StartupSplash />);
   container.innerHTML = html;
   const splash = container.querySelector<HTMLElement>("#startup-splash")!;
   expect(splash.style.position).toBe("fixed");
-  // 背景はテーマ(--background)に連動しない固定の白(本体 #1280)。
-  expect(splash.style.background).not.toContain("var(");
-  expect(splash.style.background).toBe("rgb(255, 255, 255)");
+  expect(splash.style.background).toBe("var(--startup-splash-background, #f2f2f7)");
   const logo = splash.querySelector<HTMLElement>("#startup-splash-logo")!;
   expect(logo.querySelectorAll("svg path")).toHaveLength(3);
   expect(splash.querySelector("img")).toBeNull();
 });
 
-it("ダーク表示(data-theme=\"dark\")のときも起動画面の背景は白のまま変わらない", async () => {
+it("表示中にテーマを切り替えても起動画面の背景指定は変わらない", async () => {
   document.documentElement.setAttribute("data-theme", "dark");
   try {
     await act(async () => root.render(<StartupSplash />));
     const splash = container.querySelector<HTMLElement>("#startup-splash")!;
-    expect(splash.style.background).not.toContain("var(");
-    expect(splash.style.background).toBe("rgb(255, 255, 255)");
+    const background = splash.style.background;
+    document.documentElement.setAttribute("data-theme", "light");
+    await act(async () => root.render(<StartupSplash />));
+    expect(container.querySelector<HTMLElement>("#startup-splash")!.style.background).toBe(background);
   } finally {
     document.documentElement.removeAttribute("data-theme");
   }

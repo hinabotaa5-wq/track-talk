@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyThemePreference, parseThemePreference, readThemePreference, saveThemePreference, themeColors, themeStartupScript, themeStorageKey } from "./theme";
 
 function addMeta(media: string, content: string) {
@@ -12,6 +12,9 @@ function addMeta(media: string, content: string) {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.documentElement.style.removeProperty("--startup-splash-background");
   localStorage.clear();
   document.documentElement.removeAttribute("data-theme");
   document.head.innerHTML = "";
@@ -43,15 +46,51 @@ describe("画面の表示の切り替え", () => {
     expect(dark.content).toBe(themeColors.dark);
   });
 
-  it("起動用スクリプトは保存した表示を描く前に当てる", () => {
-    localStorage.setItem(themeStorageKey, "light");
+});
+
+describe("起動時の背景色", () => {
+  const background = () => document.documentElement.style.getPropertyValue("--startup-splash-background");
+
+  it.each(["dark", "light"] as const)("明示した %s を端末設定より優先し、後から届く meta にも適用する", (theme) => {
+    localStorage.setItem(themeStorageKey, theme);
+    vi.stubGlobal("matchMedia", () => ({ matches: theme !== "dark" }));
+    const first = addMeta("screen", "");
     new Function(themeStartupScript)();
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(background()).toBe(themeColors[theme]);
+    expect(document.documentElement.dataset.theme).toBe(theme);
+    expect(first.content).toBe(themeColors[theme]);
+    const late = addMeta("screen", "");
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    expect(late.content).toBe(themeColors[theme]);
+    applyThemePreference(theme === "dark" ? "light" : "dark");
+    expect(background()).toBe(themeColors[theme]);
   });
 
-  it("保存が無ければ起動用スクリプトは何もしない", () => {
+  it.each([
+    [null, true, "dark"],
+    [null, false, "light"],
+    ["system", true, "dark"],
+    ["blue", true, "dark"],
+  ] as const)("保存値 %s、端末ダーク %s なら背景だけを %s にする", (saved, dark, expected) => {
+    if (saved) localStorage.setItem(themeStorageKey, saved);
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(prefers-color-scheme: dark)" && dark }));
+    const meta = addMeta("screen", "original");
     new Function(themeStartupScript)();
-    applyThemePreference(readThemePreference());
+    expect(background()).toBe(themeColors[expected]);
     expect(document.documentElement.hasAttribute("data-theme")).toBe(false);
+    expect(meta.content).toBe("original");
+  });
+
+  it("保存値を読めなくても端末設定を使う", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    new Function(themeStartupScript)();
+    expect(background()).toBe(themeColors.dark);
+  });
+
+  it("matchMedia がなければライト色を使う", () => {
+    vi.stubGlobal("matchMedia", undefined);
+    new Function(themeStartupScript)();
+    expect(background()).toBe(themeColors.light);
   });
 });
