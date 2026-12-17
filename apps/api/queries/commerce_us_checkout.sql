@@ -2,14 +2,14 @@
 INSERT INTO commerce_us_checkouts (
     order_id, request_digest, application, video_public_ids, billing_state, billing_zip,
     declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id,
-    language, reserved_until, stripe_expires_at)
+    language, reserved_until, stripe_expires_at, referral_code)
 VALUES (
     sqlc.arg(order_id)::text, sqlc.arg(request_digest)::bytea, sqlc.arg(application)::jsonb,
     sqlc.arg(video_public_ids)::text[], sqlc.arg(billing_state)::text, sqlc.arg(billing_zip)::text,
     sqlc.arg(declared_state)::text, sqlc.arg(price_cents)::bigint, sqlc.arg(coupon_cents)::bigint,
     sqlc.arg(tax_cents)::bigint, sqlc.arg(total_cents)::bigint, sqlc.arg(rate_bps)::bigint, sqlc.narg(coupon_id)::text,
     sqlc.arg(language)::text, sqlc.arg(reserved_until)::timestamptz,
-    sqlc.arg(stripe_expires_at)::timestamptz)
+    sqlc.arg(stripe_expires_at)::timestamptz, sqlc.narg(referral_code)::text)
 RETURNING *;
 
 -- name: GetUSDCheckoutForUpdate :one

@@ -111,6 +111,9 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 				return err
 			}
 		}
+		if err := recordUSDReferral(ctx, q, order, row, now); err != nil {
+			return err
+		}
 		if _, err := q.SetCommerceReservationStatus(ctx, db.SetCommerceReservationStatusParams{
 			ReservationID: orderID, Status: "consumed",
 		}); err != nil && !errors.Is(err, pgx.ErrNoRows) {

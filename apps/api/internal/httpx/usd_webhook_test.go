@@ -136,3 +136,57 @@ func TestUSDWebhookExpiredBeforePayment(t *testing.T) {
 		t.Fatalf("closed=%v paid=%v", closed, paid)
 	}
 }
+
+// Simulate a live payment entirely through the local Stripe fake.
+func TestUSDWebhookReferral(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripeConfigWithSalesTax(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true }, syntheticUSRates{})
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
+	uid, tok := demoRequester(t, h, admin)
+	setTestResidence(t, uid, "US", "KY")
+	setTestAdultAssessment(t, uid, "KY")
+	seedUSConsents(t, uid)
+	execSQLArgs(t, "SELECT coaching_issue_referral_code($1,'purchase',NULL,NULL)", coach)
+	var code string
+	queryRowArgs(t, "SELECT code FROM coaching_referral_codes WHERE owner_id=$1 AND closed_at IS NULL", []any{coach}, &code)
+	body := addUSConsentBody(reviewBodyFor(t, h, tok))
+	body["method"] = "card"
+	body["referral_code"] = code
+	quote := attachUSDQuote(t, h, tok, body, coach, "standard", "KY", false)
+	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("checkout: %d %s", rec.Code, rec.Body)
+	}
+	id := created.ID
+	t.Cleanup(func() {
+		execSQLArgs(t, "DELETE FROM commerce_referral_counts WHERE order_id=$1", id)
+		execSQLArgs(t, "DELETE FROM review_requests WHERE id=$1", id)
+		execSQLArgs(t, "DELETE FROM commerce_us_checkouts WHERE order_id=$1", id)
+		execSQLArgs(t, "DELETE FROM commerce_orders WHERE order_id=$1", id)
+	})
+	body["referral_code"] = ""
+	if retry := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body); retry.Code != http.StatusConflict {
+		t.Fatalf("changed referral: %d %s", retry.Code, retry.Body)
+	}
+	var session string
+	queryRowArgs(t, "SELECT checkout_id FROM commerce_us_checkouts WHERE order_id=$1 AND referral_code=$2", []any{id, code}, &session)
+	execSQLArgs(t, "UPDATE commerce_orders SET is_test=false WHERE order_id=$1", id)
+	obj := map[string]any{"id": session, "payment_status": "paid", "payment_intent": "pi_" + id, "amount_total": quote.TotalCents, "currency": "usd", "client_reference_id": id, "livemode": true, "metadata": map[string]string{"kind": "commerce_us", "order_id": id}}
+	for range 2 {
+		if res := stripeWebhook(t, h, testWebhookSecret, "checkout.session.completed", obj); res.Code != http.StatusOK {
+			t.Fatalf("webhook: %d %s", res.Code, res.Body)
+		}
+	}
+	var counts, domestic, own int
+	queryRowArgs(t, `SELECT (SELECT count(*) FROM commerce_referral_counts WHERE order_id=$1 AND referrer_id=$2 AND referee_id=$3),
+ (SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$2 AND buyer_id=$3),
+ (SELECT count(*) FROM coaching_referral_codes WHERE owner_id=$3)`, []any{id, coach, uid}, &counts, &domestic, &own)
+	if counts != 1 || domestic != 0 || own != 0 {
+		t.Fatalf("counts=%d domestic=%d own=%d", counts, domestic, own)
+	}
+}

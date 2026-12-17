@@ -607,6 +607,7 @@ func (p *ReferralProgram) EvaluatePair(pair *Pair, outcomes [2]OrderOutcome, now
 		return false, nil
 	}
 	byOrder := map[string]OrderOutcome{outcomes[0].OrderID: outcomes[0], outcomes[1].OrderID: outcomes[1]}
+	removedCount := 0
 	var survivor *ReferralCount
 	ready := true
 	for i, count := range pair.Counts {
@@ -617,6 +618,7 @@ func (p *ReferralProgram) EvaluatePair(pair *Pair, outcomes [2]OrderOutcome, now
 		removed := outcome.Canceled ||
 			(!outcome.ProvisionCompletedAt.IsZero() && outcome.ProvidedUnits == 0)
 		if removed {
+			removedCount++
 			other := pair.Counts[1-i]
 			survivor = &other
 			ready = false
@@ -636,7 +638,7 @@ func (p *ReferralProgram) EvaluatePair(pair *Pair, outcomes [2]OrderOutcome, now
 		// The surviving count may pair again; its seen marks stay so the same
 		// purchase cannot be submitted twice, but pairing uses the carried
 		// copy directly.
-		if !now.After(survivor.PurchasedAt.Add(CarryoverWindow)) {
+		if removedCount == 1 && !now.After(survivor.PurchasedAt.Add(CarryoverWindow)) {
 			p.unpaired = append([]ReferralCount{*survivor}, p.unpaired...)
 			if len(p.unpaired) >= 2 {
 				// Form the next pair immediately from the carryover head.

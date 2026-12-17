@@ -363,7 +363,7 @@ export function PremiumRequestForm() {
       }
     : undefined;
   const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile);
-  const referralEligible = !isUS && cashPayment && method === "card";
+  const referralEligible = cashPayment && method === "card";
 
   useEffect(() => {
     if (!loading && !session) router.replace(loginPathFrom(window.location));

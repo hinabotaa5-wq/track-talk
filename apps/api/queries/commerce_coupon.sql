@@ -153,3 +153,26 @@ SET reminded_30d_at = CASE WHEN sqlc.arg(days)::integer >= 30 THEN sqlc.arg(now)
     updated_at = now()
 WHERE coupon_id = sqlc.arg(coupon_id)::text AND status = 'available'
   AND (CASE WHEN sqlc.arg(days)::integer >= 30 THEN reminded_30d_at ELSE reminded_7d_at END) IS NULL;
+
+-- name: CommerceReferralAlreadyCounted :one
+SELECT EXISTS (SELECT FROM commerce_referral_counts a
+    JOIN coaching_referral_codes c ON c.owner_id = a.referrer_id
+    WHERE c.code = $1 AND a.referee_id = $2 AND a.status <> 'dissolved')::boolean;
+
+-- name: LockUSDReferralOwner :one
+SELECT owner_id FROM coaching_referral_codes WHERE code = $1 AND closed_at IS NULL
+FOR NO KEY UPDATE;
+
+-- name: CountUSDReferralCarryover :one
+SELECT count(*)::int FROM commerce_referral_counts
+WHERE referrer_id = $1 AND status = 'unpaired' AND purchased_at >= now() - interval '365 days';
+
+-- name: ListPendingUSDReferralPairs :many
+SELECT pair_key FROM commerce_coupon_pairs
+WHERE currency = 'USD' AND NOT active AND NOT dissolved AND discount_percent = 25
+ORDER BY pair_key;
+
+-- name: ListUSDReferralOrders :many
+SELECT o.* FROM commerce_referral_counts c JOIN commerce_orders o USING (order_id)
+WHERE c.pair_key = $1 AND NOT o.is_test
+ORDER BY o.order_id FOR UPDATE OF o;

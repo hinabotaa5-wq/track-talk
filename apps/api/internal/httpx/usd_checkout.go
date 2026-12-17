@@ -354,8 +354,15 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		}); err != nil {
 			return err
 		}
+		var referral *string
+		if !req.UseCoupon {
+			referral, err = usableUSDReferralCode(ctx, q, owner, req.ReferralCode)
+			if err != nil {
+				return err
+			}
+		}
 		if _, err := q.CreateUSDCheckout(ctx, db.CreateUSDCheckoutParams{
-			OrderID: orderID.String(), RequestDigest: digest, Application: application, VideoPublicIds: videos,
+			OrderID: orderID.String(), RequestDigest: digest, ReferralCode: referral, Application: application, VideoPublicIds: videos,
 			BillingState: tax.State, BillingZip: input.BillingAddress.ZIP, DeclaredState: state,
 			PriceCents: quote.PriceCents, CouponCents: quote.CouponCents, TaxCents: quote.TaxCents,
 			TotalCents: quote.TotalCents, RateBps: tax.RateBps, CouponID: commerceStrPtr(coupon.CouponID),

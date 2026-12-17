@@ -203,7 +203,7 @@ function StandardRequestPage() {
   const [confirming, setConfirming] = useState(false);
   const needsConfirm = isUS || cashPayment || method === "coupon";
   // 紹介IDは、定価で払う申込みにだけ入れられる（クーポンを使った申込みは紹介の対象外）。
-  const referralEligible = !isUS && cashPayment && method !== "coupon";
+  const referralEligible = cashPayment && method !== "coupon";
   // 選んだ動画のアップロード結果。File と紐付けて持ち、選び直し・離脱時は古い通信を止める。
   const preparedVideoUpload = useRef<PreparedVideoUpload | null>(null);
   const fileSelection = useRef(0);
