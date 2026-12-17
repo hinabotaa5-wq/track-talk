@@ -151,7 +151,7 @@ export async function refreshPushSubscription(userId: string | null): Promise<bo
     if ((await readPushBinding())?.userId !== session.user.id) await clearPushBinding();
     const existing = await currentPushSubscription();
     if (!existing) {
-      return resubscribeIfPreviouslyEnabled(session.access_token);
+      return resubscribeIfPreviouslyEnabled(session.access_token, session.user.id);
     }
     await registerCurrentPushSubscription(session.access_token, session.user.id);
     return true;
@@ -160,14 +160,16 @@ export async function refreshPushSubscription(userId: string | null): Promise<bo
 
 // OS の許可が granted のまま端末の購読だけが消えたとき、以前に有効化した端末だけ自動で再購読する。
 // 許可はあるので OS ダイアログは出ない。未決定・拒否の人には出さず、既存の案内導線に任せる。
-async function resubscribeIfPreviouslyEnabled(token: string): Promise<boolean> {
+// 通常の登録と同じく端末の紐付け（binding）も保存する。保存しないと Service Worker が
+// 購読 ID の照合でプッシュを表示せずに捨てる（本体 #1999）。
+async function resubscribeIfPreviouslyEnabled(token: string, userId: string): Promise<boolean> {
   if (!pushSupported() || Notification.permission !== "granted") return false;
   const { ever_subscribed } = await apiFetch<{ ever_subscribed: boolean }>("/v1/me/push-subscriptions/status", { token });
   if (!ever_subscribed) return false;
   const { public_key } = await apiFetch<{ public_key: string }>("/v1/push/public-key");
   if (!public_key) return false;
   const subscription = await subscribePush(public_key);
-  await apiFetch<void>("/v1/me/push-subscriptions", { method: "POST", token, body: JSON.stringify(subscription) });
+  await savePushBinding(token, userId, subscription);
   return true;
 }
 
