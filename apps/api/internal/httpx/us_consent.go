@@ -27,11 +27,14 @@ import (
 // 追加条項の支払期限に「完了30日目との早い方」を追加）。
 // us-privacy-2026-12-17: /coaching のUTM記録例外（本体 #1927・PR #1929）を
 // USプライバシー§4に反映（PostHogはコーチング画面対象外のまま）。
+// us-terms-2026-12-17b・us-privacy-2026-12-17b・chdpp-2026-12-17・
+// coach-addendum-2026-12-17: 本体 #1954（健康情報・翻訳の開示を実態に合わせて
+// 書き直し。マスキング前提の主張を削除）。同日の版が公開済みのため枝番にする。
 const (
-	usTermsVersion         = "us-terms-2026-12-17"
-	usPrivacyVersion       = "us-privacy-2026-12-17"
-	usCHDPPVersion         = "chdpp-2026-12-16"
-	usCoachAddendumVersion = "coach-addendum-2026-12-16b"
+	usTermsVersion         = "us-terms-2026-12-17b"
+	usPrivacyVersion       = "us-privacy-2026-12-17b"
+	usCHDPPVersion         = "chdpp-2026-12-17"
+	usCoachAddendumVersion = "coach-addendum-2026-12-17"
 	// coachTermsVersion は海外コーチ向け Terms of Engagement の版
 	// （Web の lib/coach-terms.ts と一致させる）。
 	coachTermsVersion = "2026-12-16b"

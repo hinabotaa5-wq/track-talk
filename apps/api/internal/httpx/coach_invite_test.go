@@ -98,7 +98,7 @@ func useInvite(t *testing.T, h http.Handler, tok, code string) *httptest.Respons
 		"code":                    code,
 		"coach_terms_consent":     true,
 		"coach_terms_version":     "2026-12-16b",
-		"coach_addendum_version":  "coach-addendum-2026-12-16b",
+		"coach_addendum_version":  "coach-addendum-2026-12-17",
 		"coach_terms_language":    "en",
 	})
 }
@@ -155,7 +155,7 @@ func TestCoachInviteUseCreatesApprovedProfile(t *testing.T) {
 	var consentLogs int
 	queryRowArgs(t, `SELECT count(*) FROM consent_logs WHERE user_id=$1 AND language='en' AND (
 		(kind='coach_terms' AND version=$2) OR (kind='us_coach_addendum' AND version=$3))`,
-		[]any{user, "2026-12-16b", "coach-addendum-2026-12-16b"}, &consentLogs)
+		[]any{user, "2026-12-16b", "coach-addendum-2026-12-17"}, &consentLogs)
 	if consentLogs != 2 {
 		t.Fatalf("coach terms consent logs %d", consentLogs)
 	}
