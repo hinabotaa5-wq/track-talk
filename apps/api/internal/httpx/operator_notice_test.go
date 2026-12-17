@@ -608,3 +608,27 @@ func TestCoachPayoutReadyNotifiesOperatorByMail(t *testing.T) {
 		t.Fatalf("mails after re-enable retry = %d, want 2", got)
 	}
 }
+
+func TestNYOperatorNoticeCycle(t *testing.T) {
+	h, _ := setupStripe(t)
+	id, _ := settlementCoach(t, h, "suspended", "US")
+	execSQLArgs(t, `INSERT INTO coach_matrix_records(coach_id,work_country,work_state,work_city,tax_status,ny_payment_aggregate_cents) VALUES ($1,'US','NY','Albany','us_person',60000)`, id)
+	baseline := operatorMailCount()
+	check := func(n int) {
+		t.Helper()
+		tickOperatorNotice(t, h)
+		if got := operatorMailCount() - baseline; got != n {
+			t.Fatalf("operator notices %d want %d", got, n)
+		}
+	}
+	check(0)
+	execSQLArgs(t, `UPDATE coach_matrix_records SET ny_payment_aggregate_cents=60001 WHERE coach_id=$1`, id)
+	check(1)
+	check(1)
+	execSQLArgs(t, `UPDATE coach_matrix_records SET ny_payment_aggregate_cents=0 WHERE coach_id=$1`, id)
+	check(1)
+	execSQLArgs(t, `UPDATE coach_matrix_records SET ny_payment_aggregate_cents=80000 WHERE coach_id=$1`, id)
+	check(2)
+	execSQLArgs(t, `UPDATE coach_matrix_records SET ny_written_contract_done=true WHERE coach_id=$1`, id)
+	check(2)
+}
