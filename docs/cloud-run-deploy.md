@@ -206,9 +206,6 @@ bash scripts/deploy-preflight.sh
 - 出力は1行の JSON（`event: db_migrate`）で、適用前後の版・dirty・適用件数・適用後の確認（真偽と件数）だけです。接続先・SQL・エラーの原文は出しません
 - 冪等です。適用済みなら `applied: 0` で終わります。実行前が dirty なら何も当てずに終了コード3（`dirty_before_apply`）、本番がイメージより新しいときも終了コード3（`database_ahead_of_image`）で止まります。dirty の解消は人の判断が要るので、ジョブは自動で行いません
 - 引数 `check` を付けると、何も当てずに現在の版・dirty・未適用の件数だけを出します
-- 適用に失敗したときは、Postgres エラーの分類だけ（`error_code`＝SQLSTATE、`error_constraint`・`error_table`・`error_column`・`error_schema`・`error_routine`）も出します。原文・detail・hint は行の値を含みうるため出しません
-- 引数 `diagnose` は 000273 失敗の調査用です。対象3表（`coaching_coupons`・`commerce_coupon_pairs`・`commerce_coupons`）の所有者・`discount_percent` 列の有無・CHECK制約、関係関数の所有者・設定、実行ロールの timeout 設定を読み、000273 の up をトランザクション内で試して必ずロールバックします（本番へは何も残しません）。試行の成否とエラー分類が `checks` に出ます
-- 引数 `force <版>` は dirty の解消用です。現在が dirty で、戻し先が現在版の直前（現在版-1）のときだけ実行します。部分適用が無いことを `diagnose` 等で確認した人の判断でのみ使ってください
 
 ```bash
 gcloud iam service-accounts create track-talk-db-migrate --display-name "TrackTalk DB migrate job"
@@ -296,7 +293,7 @@ gcloud run jobs execute track-talk-identity-provision --region asia-northeast1 -
 
 Cloud Run Job `track-talk-payment-counts` は、決済まわりのテーブルの状態別件数と孤立決済の件数だけを、1行の JSON（`event: payment_counts`）でログに出して終わります。行の中身・ID・金額・Stripe の ID は取得も出力もしません。SQL は `SELECT count(*)` と `GROUP BY` だけで、読み取り専用トランザクションで実行してロールバックします。スケジュールは無く、手動で流すときだけ動きます。コードは `deploy/cloud-run/payment-counts/` にあります。
 
-接続はバックアップと同じ秘密 `track-talk-db-backup-url` を `DATABASE_URL` として参照し、同じサービスアカウントで動かします。新しい秘密は作りません。
+接続は、用途別ロール `track_talk_counts_ro`（対象テーブルへの SELECT のみ）の秘密を `DATABASE_URL` として参照します。以前はバックアップと同じ秘密 `track-talk-db-backup-url` を共用していましたが、ops #147 の本番適用後は集計専用ロールへ切り替えます（手順は ops の設計書 `records/db-role-split-design-20261217.md`）。切り替え前は従来どおりバックアップ用秘密で動きます。
 
 ```bash
 docker build --platform linux/amd64 -t asia-northeast1-docker.pkg.dev/<プロジェクトID>/track-talk/payment-counts:<日付-版> deploy/cloud-run/payment-counts
