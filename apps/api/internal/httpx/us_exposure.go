@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/jackc/pgx/v5"
@@ -32,16 +33,19 @@ const (
 )
 
 var (
-	errUSExposureLimit   = errors.New("us exposure limit reached")
-	errUSExposureWindow  = errors.New("us exposure window ended")
-	errUSAutoCutoff      = errors.New("us auto cutoff active")
-	errTranslationCutoff = errors.New("translation stopped by cost cutoff")
+	errUSExposureUserLimit = errors.New("unpaid US exposure limit reached")
+	errUSExposureLimit     = errors.New("us exposure limit reached")
+	errUSExposureWindow    = errors.New("us exposure window ended")
+	errUSAutoCutoff        = errors.New("us auto cutoff active")
+	errTranslationCutoff   = errors.New("translation stopped by cost cutoff")
 )
+
+const usExposureUnpaidPerUser = 2
 
 // claimUSExposureIntent は注文作成tx内で購入意図を1件数える。
 // 戻り値 warn は8件警告を送るべき場合に true。
 // 期間未開始なら数えずに通す。障害時はエラーを返し呼び出し側で止める（fail-closed）。
-func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, orderID string, now time.Time) (warn bool, err error) {
+func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, now time.Time) (warn bool, err error) {
 	state, err := q.GetUSExposureStateForUpdate(ctx)
 	if err != nil {
 		return false, err
@@ -52,19 +56,23 @@ func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, order
 	if !now.Before(state.StartedAt.Add(usExposureWindow)) {
 		return false, errUSExposureWindow
 	}
+	// 期間行のロック下で再送を除外し、利用者別、全体の順で数える。
+	exists, err := usExposureIntentExists(ctx, q, orderID)
+	if err != nil || exists {
+		return false, err
+	}
+	unpaid, err := q.CountUnpaidUSExposureIntentsForUser(ctx, owner)
+	if err != nil {
+		return false, err
+	}
+	if unpaid >= usExposureUnpaidPerUser {
+		return false, errUSExposureUserLimit
+	}
 	count, err := q.CountUSExposureIntents(ctx)
 	if err != nil {
 		return false, err
 	}
-	// 既に数えた注文のリトライは上限到達後でも通す（進行中を完了させる）。
 	if count >= int64(state.LimitCount) {
-		exists, err := usExposureIntentExists(ctx, q, orderID)
-		if err != nil {
-			return false, err
-		}
-		if exists {
-			return false, nil
-		}
 		return false, errUSExposureLimit
 	}
 	inserted, err := q.InsertUSExposureIntent(ctx, orderID)
@@ -206,15 +214,20 @@ func (s *Server) adminUSExposure(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	users, err := s.q.ListUSExposureUsers(ctx)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	total, _ := numericToFloat(sum)
 	var windowEndsAt any
 	if state.StartedAt != nil {
 		windowEndsAt = state.StartedAt.Add(usExposureWindow)
 	}
 	JSON(w, http.StatusOK, map[string]any{
-		"started_at": state.StartedAt, "window_ends_at": windowEndsAt,
+		"users": users, "started_at": state.StartedAt, "window_ends_at": windowEndsAt,
 		"limit_count": state.LimitCount, "count": count,
-		"warned_at": state.WarnedAt,
+		"warned_at":     state.WarnedAt,
 		"cutoff_active": cutoff.Active, "cutoff_trigger": cutoff.TriggerKind,
 		"cutoff_reason": cutoff.Reason, "cutoff_activated_at": cutoff.ActivatedAt,
 		"cost_last_hour_yen": total, "cost_cutoff_hourly_yen": costCutoffHourlyYen,
@@ -230,6 +243,10 @@ func (s *Server) adminStartUSExposure(w http.ResponseWriter, r *http.Request) {
 	}
 	var state db.UsExposureState
 	err := s.tx(r.Context(), func(q *db.Queries) error {
+		// 新規申込みと同じ順序で期間行をロックし、旧期間の意図の混入を防ぐ。
+		if _, err := q.GetUSExposureStateForUpdate(r.Context()); err != nil {
+			return err
+		}
 		if err := q.ClearUSExposureIntents(r.Context()); err != nil {
 			return err
 		}

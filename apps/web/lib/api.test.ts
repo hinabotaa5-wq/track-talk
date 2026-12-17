@@ -69,6 +69,7 @@ describe("API のエラー文の表示言語（本体 #530）", () => {
     installEnglish(en);
     setActiveLocale("en");
     expect(new ApiRequestError(404, { error: { code: "not_found", message: "見つかりませんでした" } }).message).toBe("Not found");
+    expect(apiErrorText(new ApiRequestError(409, { error: { code: "us_exposure_user_limit", message: "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください" } }), "")).toBe("You have unpaid requests. Complete payment for one of them or try again later.");
     const unknown = new ApiRequestError(422, { error: { code: "x", message: "辞書に無いエラーの文です", fields: { a: "辞書に無い項目の指摘です" } } });
     expect(unknown.message).toBe("This can't be done. Please check your input and try again.");
     expect(apiErrorText(unknown, "")).toBe("This can't be done. Please check your input and try again.");
