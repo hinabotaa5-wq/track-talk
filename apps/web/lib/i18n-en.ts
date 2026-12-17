@@ -3132,6 +3132,7 @@ export const en: Readonly<Record<string, string>> = {
   "まとめを作れませんでした。少したってからもう一度お試しください": "We couldn't create the summary. Please try again shortly.",
   "まとめを保存できませんでした": "We couldn't save the summary",
   "新しい申し込みは準備中です": "New applications are coming soon",
+  "現在、新規のお申し込みを受け付けていません": "We are not accepting new applications right now.",
   "データベースに接続できません": "Can't connect to the database",
   "この通知は受け付けていません": "This notification isn't accepted",
   "自分には相談できません": "You can't consult yourself",
