@@ -76,13 +76,13 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllEnvs(); vi.mocked(Date.now).mockRestore(); });
 // 特集の並びはモジュール単位で取り置く（lib/featured-coaches.ts）ので、テストごとに読み込み直してから描く。
-const mount = async () => {
+const mount = async (english = false) => {
   vi.resetModules();
-  const Page = (await import("./page")).default;
+  const Page = english ? (await import("../en/coaching/page")).default : (await import("./page")).default;
   await act(async () => root.render(<Page />));
 };
-const render = async () => {
-  await mount();
+const render = async (english = false) => {
+  await mount(english);
   // 遅延読み込み中の DOM が変化しない時間ではなく、見出しまたは取得エラーを待つ。
   await vi.waitFor(async () => {
     await act(async () => { await Promise.resolve(); });
@@ -234,16 +234,20 @@ it("特集の取得に失敗したら準備中ではなく失敗と再試行を�
 
 it("/coaching のタイトル・canonical・OGP はフォーム診断の文案に揃える（#1710 T2）", () => {
   expect(metadata.title).toBe("動画で陸上フォーム診断");
-  expect(metadata.alternates).toEqual({ canonical: "/coaching" });
+  expect(metadata.alternates).toEqual({ canonical: "/coaching", languages: { ja: "/coaching", en: "/en/coaching", "x-default": "/coaching" } });
+  expect(metadata.twitter).toEqual({ card: "summary", title: "動画で陸上フォーム診断｜TrackTalk", description: metadata.description });
   expect(metadata.openGraph).toEqual({
+    locale: "ja_JP",
+    alternateLocale: ["en_US"],
+    url: "/coaching",
     title: "動画で陸上フォーム診断｜TrackTalk",
     description: metadata.description,
   });
 });
 
-it.each([true, false])("FAQ と Service・FAQPage は coachingEnabled=%s に追随する（#1710 T4/T6）", async (enabled) => {
+it.each([[true, false], [false, false], [true, true], [false, true]])("FAQ と Service・FAQPage は coachingEnabled=%s に追随する（#1710 T4/T6, en=%s）", async (enabled, english) => {
   flags.coaching = enabled;
-  await render();
+  await render(english);
   const faq = container.querySelector('section[aria-labelledby="coaching-faq"]');
   const scripts = container.querySelectorAll('script[type="application/ld+json"]');
   if (!enabled) {

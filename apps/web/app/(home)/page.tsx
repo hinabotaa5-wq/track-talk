@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { homeMetadata } from "@/lib/share-metadata";
 import { Suspense } from "react";
 import { apiFetch } from "@/lib/api";
 import { HomeView } from "@/components/home-view";
@@ -14,11 +15,7 @@ type HomeSearchParams = Promise<{ sort?: string; q?: string; page?: string }>;
 
 // 並び替えやページ送りは同じ一覧の別表示なので "/" にまとめ、検索結果のページは検索エンジンに載せない。
 export async function generateMetadata({ searchParams }: { searchParams: HomeSearchParams }): Promise<Metadata> {
-  const sp = await searchParams;
-  return {
-    alternates: { canonical: "/" },
-    ...((sp.q ?? "").trim() ? { robots: { index: false, follow: true } } : {}),
-  };
+  return homeMetadata("ja", (await searchParams).q);
 }
 
 async function ServerHomeFeed({ path }: { path: string }) {

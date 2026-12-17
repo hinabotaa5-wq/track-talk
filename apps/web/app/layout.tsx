@@ -28,7 +28,7 @@ import { InstallGuide } from "@/components/install-guide";
 import { LocaleProvider } from "@/components/locale-provider";
 import { localeStartupScript } from "@/lib/i18n";
 import { CaretGuard } from "@/components/caret-guard";
-import { siteDescription, siteName, siteUrl } from "@/lib/site";
+import { siteNameKatakana, siteTitle, siteDescription, siteName, siteUrl } from "@/lib/site";
 import { siteDescriptionEn } from "@/lib/metadata-en";
 import { JsonLd } from "@/components/json-ld";
 import { umamiBeforeSendName, umamiBeforeSendScript } from "@/lib/analytics";
@@ -43,9 +43,6 @@ const geistSans = Geist({
   subsets: ["latin"],
   preload: false,
 });
-
-const siteNameKatakana = "トラックトーク"; // i18n-data
-const siteTitle = `${siteName}（${siteNameKatakana}）｜陸上競技のフォーム診断サービス`; // i18n-data
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

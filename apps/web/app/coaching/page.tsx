@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
+import { shareMetadata } from "@/lib/share-metadata";
 import { CoachingGate } from "@/components/coaching-gate";
 import { coachingEnabled } from "@/lib/features";
 import dynamic from "next/dynamic";
 import { JsonLd } from "@/components/json-ld";
 import { PageLoading } from "@/components/page-loading";
-import { siteUrl } from "@/lib/site";
+import { coachingDescription, siteUrl } from "@/lib/site";
 import { CoachingFaq, coachingFaqItems, coachingFaqItemsEn } from "./coaching-faq";
 import { metadataDescriptionEn } from "@/lib/metadata-en";
 
@@ -16,17 +16,7 @@ const CoachingBody = dynamic(() => import("./featured-body"), {
   loading: () => <PageLoading screen />,
 });
 
-const coachingDescription = "トラックトーク（TrackTalk）の陸上フォーム診断。走りの動画を1本送ると、コーチが動画添削で良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。"; // i18n-data
-
-export const metadata: Metadata = {
-  title: "動画で陸上フォーム診断",
-  description: coachingDescription,
-  alternates: { canonical: "/coaching" },
-  openGraph: {
-    title: "動画で陸上フォーム診断｜TrackTalk",
-    description: coachingDescription,
-  },
-};
+export const metadata = shareMetadata("/coaching", "ja", "動画で陸上フォーム診断", coachingDescription);
 
 // 文言は表示言語に合わせて画面側で描く（本体 #530）。
 // 下部ナビの「コーチ」と /coaches のリダイレクトはこの特集ページを開く。

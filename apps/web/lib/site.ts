@@ -10,3 +10,8 @@ export function snippet(text: string | undefined, max = 120) {
   const flat = (text ?? "").replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
+
+export const siteNameKatakana = "トラックトーク"; // i18n-data
+export const siteTitle = `${siteName}（${siteNameKatakana}）｜陸上競技のフォーム診断サービス`; // i18n-data
+
+export const coachingDescription = "トラックトーク（TrackTalk）の陸上フォーム診断。走りの動画を1本送ると、コーチが動画添削で良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを48時間以内に返します。"; // i18n-data
