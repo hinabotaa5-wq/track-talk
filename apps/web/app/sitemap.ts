@@ -5,7 +5,7 @@ import { isPrefecturePageCode, prefecturePageHref } from "@/lib/prefecture-page"
 import { PREFECTURES } from "@/lib/prefectures";
 import { siteUrl } from "@/lib/site";
 import type { Meta, Post } from "@/lib/types";
-import { injuryEnabled } from "@/lib/features";
+import { communityEnabled, injuryEnabled } from "@/lib/features";
 
 // 1時間ごとに作り直す。API が落ちていても固定ページだけは返す。
 export const revalidate = 3600;
@@ -17,10 +17,12 @@ const staticPagesLastModified = "2026-12-17";
 const staticPages = [
   "/",
   ...(injuryEnabled ? ["/injury", ...injuryBodyParts.map((part) => `/injury/${part.value}`), "/injury/data"] : []),
-  // 大会の日程と県ページは、ログインなしで読める。県ページはクラブチームの募集の入口にする。
   "/competitions",
   "/competitions/major-hosts",
-  ...PREFECTURES.filter((item) => isPrefecturePageCode(item.code)).map((item) => prefecturePageHref(item.code)),
+  // 県ページはクラブチームの募集の入口なので、コミュニティ提供中だけ載せる（本体 #1962）。
+  ...(communityEnabled
+    ? PREFECTURES.filter((item) => isPrefecturePageCode(item.code)).map((item) => prefecturePageHref(item.code))
+    : []),
   "/coaching",
   "/en",
   "/en/coaching",
