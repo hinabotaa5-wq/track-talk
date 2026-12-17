@@ -1,10 +1,12 @@
 -- name: SetBirthMonth :one
 -- 生まれた年月は一度だけ登録できる。18歳未満が大人に書き換えるのを防ぐため、変更は問い合わせで受ける。
+-- 申告済みの生年（birth_year）と年が一致しない生年月は受け付けない（本体 #1959）。
 UPDATE profiles
 SET birth_month = $2,
     updated_at = now()
 WHERE id = $1
   AND birth_month IS NULL
+  AND (birth_year IS NULL OR birth_year = EXTRACT(YEAR FROM $2::date)::int)
 RETURNING *;
 
 -- name: GetGuardianConsentByMinor :one

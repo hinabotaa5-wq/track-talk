@@ -2532,6 +2532,7 @@ export const en: Readonly<Record<string, string>> = {
   "生まれた年を選択してください": "Please select your birth year.",
   "生まれた年は西暦4桁で入力してください": "Please enter your birth year as four digits.",
   "生まれた年が正しくありません": "Your birth year is not valid.",
+  "13歳未満の方は登録できません": "You must be at least 13 years old to register.",
   "生まれた年はすでに登録されています。変更はお問い合わせからお願いします": "Your birth year is already registered. To change it, please contact us.",
   "購入前の注意事項を確認して、チェックを入れてください。": "Please review the notice and check the box before purchasing.",
   "保護者に許可をもらいました": "I have my guardian's permission",
