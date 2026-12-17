@@ -318,6 +318,51 @@ func TestApplyFailsWithoutBoundaryReader(t *testing.T) {
 	}
 }
 
+// 000272 の状態で 000273 が失敗して dirty になった想定：diagnose は何も残さず
+// 試行結果を返し、force は直前の版へだけ戻せる。
+func TestDiagnoseAndForce273(t *testing.T) {
+	ctx := context.Background()
+	dsn, conn := isolatedDB(t, 272)
+	if _, err := conn.Exec(ctx, "UPDATE schema_migrations SET version = 273, dirty = true"); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if code := run("diagnose", dsn, &buf); code != 0 {
+		t.Fatalf("diagnose exit %d: %s", code, buf.String())
+	}
+	out := decode(t, &buf)
+	checks := out["checks"].(map[string]any)
+	if checks["schema_version"] != float64(273) || checks["schema_dirty"] != true ||
+		checks["coaching_coupons_has_discount_percent"] != false ||
+		checks["trial_273_ok"] != true || checks["record_percentage_exists"] != false {
+		t.Fatalf("diagnose checks %v", checks)
+	}
+	// diagnose はロールバックするので列も関数も残らない。
+	var exists bool
+	if err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_attribute
+		WHERE attrelid = 'public.coaching_coupons'::regclass AND attname = 'discount_percent')`).Scan(&exists); err != nil || exists {
+		t.Fatalf("diagnose left column: %v %v", exists, err)
+	}
+	// 直前でない版への force は拒否する。
+	buf.Reset()
+	if code := run("force", dsn, &buf, "271"); code != 1 {
+		t.Fatalf("force 271 exit %d: %s", code, buf.String())
+	}
+	buf.Reset()
+	if code := run("force", dsn, &buf, "272"); code != 0 {
+		t.Fatalf("force 272 exit %d: %s", code, buf.String())
+	}
+	out = decode(t, &buf)
+	if out["after_version"] != float64(272) || out["after_dirty"] != false {
+		t.Fatalf("force output %v", out)
+	}
+	// dirty でなくなったら force は拒否する。
+	buf.Reset()
+	if code := run("force", dsn, &buf, "271"); code != 1 {
+		t.Fatalf("force after clean exit %d: %s", code, buf.String())
+	}
+}
+
 func TestCheckURL(t *testing.T) {
 	for raw, want := range map[string]string{
 		"":                         "database_url_missing",

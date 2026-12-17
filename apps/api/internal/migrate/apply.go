@@ -132,6 +132,48 @@ func version(m *migrate.Migrate) (uint, bool, error) {
 	return v, dirty, err
 }
 
+// Force は dirty の版を直前の版へ戻す。migration がトランザクションで
+// ロールバックされ部分適用が無いことを確認した人の判断でのみ使う。
+// 安全のため、現在が dirty で、戻し先が現在版の直前（現在版-1）のときだけ実行する。
+func Force(databaseURL string, target uint) (Report, error) {
+	var r Report
+	expected, err := ExpectedVersion()
+	if err != nil {
+		return r, err
+	}
+	r.Expected = expected
+	src, err := iofs.New(migrations.FS, ".")
+	if err != nil {
+		return r, err
+	}
+	m, err := migrate.NewWithSourceInstance("iofs", src, withAppName(databaseURL))
+	if err != nil {
+		return r, err
+	}
+	defer m.Close()
+	before, dirty, err := version(m)
+	if err != nil {
+		return r, err
+	}
+	r.BeforeVersion, r.BeforeDirty = before, dirty
+	r.AfterVersion, r.AfterDirty = before, dirty
+	if !dirty {
+		return r, errors.New("database is not dirty")
+	}
+	if before == 0 || target != before-1 {
+		return r, errors.New("force target must be the version before the dirty version")
+	}
+	if err := m.Force(int(target)); err != nil {
+		return r, err
+	}
+	after, afterDirty, err := version(m)
+	if err != nil {
+		return r, err
+	}
+	r.AfterVersion, r.AfterDirty = after, afterDirty
+	return r, nil
+}
+
 // Status は何も当てずに、現在の版と未適用の件数だけを返す（読み取りのみ）。
 func Status(databaseURL string) (Report, int, error) {
 	var r Report
