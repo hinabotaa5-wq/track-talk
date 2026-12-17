@@ -153,6 +153,8 @@ resource.labels.service_name="track-talk-api"
 (textPayload:"coaching tick stage failed" OR textPayload:"storage cleanup stage failed" OR textPayload:"job heartbeat stale" OR textPayload:"job heartbeat update failed")
 ```
 
+運営者通知メールの送信失敗・再送の打ち切り（`operator notice mail failed`・`operator notice retry abandoned`）のアラートは `docs/operator-notice-alert.md` に分けています（本体 #1992）。
+
 #### アラートが来たときの切り分け
 
 1. メールまたは `job_heartbeats.last_failed_stages` で失敗した段名を見る。

@@ -297,6 +297,10 @@ type coachingTickResult struct {
 	// 運営者通知メール: 申請から10分たった価格申請と、申し込みから1時間たった依頼。
 	OperatorPriceNoticesSent  int `json:"operator_price_notices_sent"`
 	OperatorReviewNoticesSent int `json:"operator_review_notices_sent"`
+	// 送れなかったチャージバック・口座登録完了の運営者通知の再送と、72時間での打ち切り（本体 #1992）。
+	OperatorDisputeNoticesSent       int `json:"operator_dispute_notices_sent"`
+	OperatorPayoutAccountNoticesSent int `json:"operator_payout_account_notices_sent"`
+	OperatorNoticeRetriesAbandoned   int `json:"operator_notice_retries_abandoned"`
 	// 問い合わせ・通報の集約運営者通知（本体 #1963）。
 	OperatorAggregatedNoticesSent int `json:"operator_aggregated_notices_sent"`
 	// 失敗した段の名前（本体 #1979）。全段成功なら空の配列。エラー本文はログにだけ残す。
@@ -438,8 +442,22 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 			out.CoachListingSnapshots, err = s.ensureCoachListingSnapshots(ctx, time.Now())
 			return err
 		}},
-		// 運営者通知メール。価格申請は申請から10分後を毎tick判定し、
+		// 運営者通知メール。72時間たっても送れていないものを先に打ち切り（本体 #1992）、
+		// 価格申請は申請から10分後を毎tick判定し、
 		// 申し込みは1時間後を30分ごと（分が00/30のtickだけ）判定する。
+		{"operator_notice_abandon", func(ctx context.Context) (err error) {
+			out.OperatorNoticeRetriesAbandoned, err = s.abandonOperatorNoticeRetries(ctx)
+			return err
+		}},
+		// 送信に失敗して印を戻したチャージバック・口座登録完了は、記録から5分後に送り直す（本体 #1992）。
+		{"operator_dispute_notices", func(ctx context.Context) (err error) {
+			out.OperatorDisputeNoticesSent, err = s.sendDueDisputeOperatorNotices(ctx)
+			return err
+		}},
+		{"operator_payout_account_notices", func(ctx context.Context) (err error) {
+			out.OperatorPayoutAccountNoticesSent, err = s.sendDueCoachPayoutOperatorNotices(ctx)
+			return err
+		}},
 		{"operator_price_notices", func(ctx context.Context) (err error) {
 			out.OperatorPriceNoticesSent, err = s.sendDueCoachPriceOperatorNotices(ctx)
 			return err

@@ -2,12 +2,15 @@ package httpx
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/hinata/track-talk/apps/api/internal/baseprice"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/jst"
@@ -135,16 +138,33 @@ func inquiryNoticeMail(source, category, subject, userID string, contactEmail *s
 	}
 }
 
+// operatorNoticeMailFailed・operatorNoticeRetryAbandoned は、運営者通知の欠落を
+// ログベースのアラートで拾うための定数メッセージ（本体 #1992、docs/cloud-run-deploy.md）。
+// 文言を変えるとアラートが外れるので変えない。
+const (
+	operatorNoticeMailFailed     = "operator notice mail failed"
+	operatorNoticeRetryAbandoned = "operator notice retry abandoned"
+)
+
 // notifyOperatorNotice は保存成功後の運営者通知を送る。送信に失敗しても（メール未設定を含む）
-// 呼び出し元の保存は成功のままにし、識別子とエラーの種類だけをログに残す。
-// 本文・連絡先の値はログに出さない。失敗は戻り値でも返し、集約対象
-// （問い合わせ・通報）は呼び出し側が保留に戻して tick で再送を試みる。
+// 呼び出し元の保存は成功のままにし、識別子とエラーの種類だけを ERROR でログに残す。
+// 本文・連絡先の値はログに出さない。失敗は戻り値でも返す。送信済みの印を使う4種
+// （価格申請・申し込み・チャージバック・口座登録完了）は呼び出し側が印を戻して tick で再送し、
+// 集約対象（問い合わせ・通報）は保留に戻して tick の集約メールで再送を試みる。
 func (s *Server) notifyOperatorNotice(ctx context.Context, msg mail.Message, idempotencyKey, idKey, idValue string) error {
 	if err := s.mail.Send(ctx, msg, idempotencyKey); err != nil {
-		slog.Warn("operator notice mail failed", idKey, idValue, "err", err)
+		slog.Error(operatorNoticeMailFailed, idKey, idValue, "err", err)
 		return err
 	}
 	return nil
+}
+
+// releaseOperatorNotice は送信に失敗した通知の印を戻す。戻せなくても（DB エラー）ログに残して続ける。
+// 戻せなかった印は送信済みのまま残るため、ERROR で知らせる。
+func releaseOperatorNotice(kind, ref string, err error) {
+	if err != nil {
+		slog.Error("operator notice release failed", "kind", kind, "ref", ref, "err", err)
+	}
 }
 
 // coachApplicationNoticeKey の冪等キーはプロフィールID＋保存後の applied_at。
@@ -228,19 +248,28 @@ func coachPriceNoticeMail(row db.ClaimDueCoachPriceOperatorNoticesRow, adminLink
 }
 
 // sendDueCoachPriceOperatorNotices は、申請から10分たった価格申請を運営者へ知らせる。
-// claim で送信済みの印を先に付けるため、送信に失敗しても再送はしない（既存通知と同じ）。
+// claim で送信済みの印を先に付け、送信に失敗したら印を戻して次の tick で送り直す（本体 #1992）。
+// 戻り値は送れた数。
 func (s *Server) sendDueCoachPriceOperatorNotices(ctx context.Context) (int, error) {
 	rows, err := s.q.ClaimDueCoachPriceOperatorNotices(ctx)
 	if err != nil {
 		return 0, err
 	}
+	sent := 0
 	for _, row := range rows {
-		s.notifyOperatorNotice(ctx,
+		if err := s.notifyOperatorNotice(ctx,
 			coachPriceNoticeMail(row, s.operatorAdminLink()+"/coaching/prices"),
 			"coach-price-operator-notice-"+row.ID.String()+"-"+row.UpdatedAt.UTC().Format(time.RFC3339Nano),
-			"coach_price_application_id", row.ID.String())
+			"coach_price_application_id", row.ID.String()); err != nil {
+			if row.ClaimedAt != nil {
+				releaseOperatorNotice("coach_price_application", row.ID.String(),
+					s.q.ReleaseCoachPriceOperatorNotice(ctx, db.ReleaseCoachPriceOperatorNoticeParams{ID: row.ID, ClaimedAt: *row.ClaimedAt}))
+			}
+			continue
+		}
+		sent++
 	}
-	return len(rows), nil
+	return sent, nil
 }
 
 // reviewNoticeMail は、選手の申し込みの運営者通知。相談文・動画・選手の個人情報は入れない。
@@ -284,18 +313,27 @@ func (s *Server) reviewNoticeCoachName(ctx context.Context, row db.ClaimDueRevie
 
 // sendDueReviewOperatorNotices は、申し込みから1時間たった依頼を運営者へ知らせる。
 // 状態によらず1通送る。判定の間隔（30分ごと）は tick 側で絞る。
+// 送信に失敗したら印を戻して次の判定で送り直す（本体 #1992）。戻り値は送れた数。
 func (s *Server) sendDueReviewOperatorNotices(ctx context.Context) (int, error) {
 	rows, err := s.q.ClaimDueReviewOperatorNotices(ctx)
 	if err != nil {
 		return 0, err
 	}
+	sent := 0
 	for _, row := range rows {
-		s.notifyOperatorNotice(ctx,
+		if err := s.notifyOperatorNotice(ctx,
 			reviewNoticeMail(row, s.reviewNoticeCoachName(ctx, row), s.operatorAdminLink()),
 			"review-operator-notice-"+row.ID.String(),
-			"review_request_id", row.ID.String())
+			"review_request_id", row.ID.String()); err != nil {
+			if row.ClaimedAt != nil {
+				releaseOperatorNotice("review_request", row.ID.String(),
+					s.q.ReleaseReviewOperatorNotice(ctx, db.ReleaseReviewOperatorNoticeParams{ID: row.ID, ClaimedAt: *row.ClaimedAt}))
+			}
+			continue
+		}
+		sent++
 	}
-	return len(rows), nil
+	return sent, nil
 }
 
 // disputeNoticeMail は、チャージバックの運営者通知。カード情報・個人情報は入れない。
@@ -328,24 +366,57 @@ func disputeNoticeMail(amount int, currency, reason string, dueBy, occurredAt ti
 // notifyDisputeOperator は、チャージバックを運営者へメールでも知らせる。
 // fraud_disputes の送信済みの印を claim できたときだけ送り、webhook 再送で二重に送らない。
 // 印を付けられなかった場合（記録が無い・DBエラー）は、知らせを落とさないよう送る側に倒す。
+// 送信に失敗したら印を戻し、tick の operator_dispute_notices 段が記録から5分後に送り直す（本体 #1992）。
 func (s *Server) notifyDisputeOperator(ctx context.Context, disputeID string, amount int, currency, reason string, dueBy, occurredAt time.Time) {
+	var claimedAt *time.Time
 	if disputeID != "" {
-		rows, err := s.q.ClaimDisputeOperatorNotice(ctx, disputeID)
-		if err == nil && rows == 0 {
+		at, err := s.q.ClaimDisputeOperatorNotice(ctx, disputeID)
+		switch {
+		case err == nil:
+			claimedAt = &at
+		case errors.Is(err, pgx.ErrNoRows):
 			// 既に送った異議（再送）。記録が無い場合もここに来るが、その場合は
 			// recordFraudDispute が先に記録しているはずなので、再送とみなす。
 			if _, gerr := s.q.GetFraudDispute(ctx, disputeID); gerr == nil {
 				return
 			}
-		}
-		if err != nil {
+		default:
 			slog.Warn("dispute operator notice claim", "err", err)
 		}
 	}
-	s.notifyOperatorNotice(ctx,
+	if err := s.notifyOperatorNotice(ctx,
 		disputeNoticeMail(amount, currency, reason, dueBy, occurredAt, s.operatorAdminLink()),
 		"dispute-operator-notice-"+disputeID,
-		"dispute_id", disputeID)
+		"dispute_id", disputeID); err != nil && claimedAt != nil {
+		releaseOperatorNotice("dispute", disputeID,
+			s.q.ReleaseDisputeOperatorNotice(ctx, db.ReleaseDisputeOperatorNoticeParams{DisputeID: disputeID, ClaimedAt: *claimedAt}))
+	}
+}
+
+// sendDueDisputeOperatorNotices は、webhook 時に送れなかったチャージバックの通知を、
+// 記録から5分たってから保存済みの金額・理由・期限で送り直す（72時間まで）。戻り値は送れた数。
+func (s *Server) sendDueDisputeOperatorNotices(ctx context.Context) (int, error) {
+	rows, err := s.q.ClaimDueDisputeOperatorNotices(ctx)
+	if err != nil {
+		return 0, err
+	}
+	sent := 0
+	for _, row := range rows {
+		var due time.Time
+		if row.EvidenceDueBy != nil {
+			due = *row.EvidenceDueBy
+		}
+		if err := s.notifyOperatorNotice(ctx,
+			disputeNoticeMail(int(row.AmountMinor), row.Currency, row.Reason, due, row.CreatedAt, s.operatorAdminLink()),
+			"dispute-operator-notice-"+row.DisputeID,
+			"dispute_id", row.DisputeID); err != nil {
+			releaseOperatorNotice("dispute", row.DisputeID,
+				s.q.ReleaseDisputeOperatorNotice(ctx, db.ReleaseDisputeOperatorNoticeParams{DisputeID: row.DisputeID, ClaimedAt: row.ClaimedAt}))
+			continue
+		}
+		sent++
+	}
+	return sent, nil
 }
 
 // reportTargetLabel は通報の対象を運営者向けの表記にする。対象の中身は載せない。
@@ -419,13 +490,53 @@ func coachPayoutNoticeMail(name string, at time.Time, adminLink string) mail.Mes
 // どちらが先に遷移を拾っても二重に送らない。既に受け取り可能な既存コーチは
 // migration の backfill で印が付いているので送られない。
 func (s *Server) notifyCoachPayoutReady(ctx context.Context, coachID uuid.UUID) {
-	name, err := s.q.ClaimCoachPayoutOperatorNotice(ctx, coachID)
+	claimed, err := s.q.ClaimCoachPayoutOperatorNotice(ctx, coachID)
 	if err != nil {
 		// 印が既に付いている（送信済み）か、まだ受け取り可能でない場合は送らない。
 		return
 	}
-	s.notifyOperatorNotice(ctx,
-		coachPayoutNoticeMail(name, s.now(), s.operatorAdminLink()),
+	if err := s.notifyOperatorNotice(ctx,
+		coachPayoutNoticeMail(claimed.Name, s.now(), s.operatorAdminLink()),
 		"coach-payout-operator-notice-"+coachID.String(),
-		"coach_id", coachID.String())
+		"coach_id", coachID.String()); err != nil {
+		// 送れなければ印を戻し、tick の operator_payout_account_notices 段が5分後に送り直す（本体 #1992）。
+		releaseOperatorNotice("coach_payout", coachID.String(),
+			s.q.ReleaseCoachPayoutOperatorNotice(ctx, db.ReleaseCoachPayoutOperatorNoticeParams{ProfileID: coachID, ClaimedAt: claimed.ClaimedAt}))
+	}
+}
+
+// sendDueCoachPayoutOperatorNotices は、送れなかった口座登録完了の通知を、最後の更新から
+// 5分たってから送り直す（72時間まで）。完了時刻は保存していないため、送り直しの時刻を載せる。
+// 戻り値は送れた数。
+func (s *Server) sendDueCoachPayoutOperatorNotices(ctx context.Context) (int, error) {
+	rows, err := s.q.ClaimDueCoachPayoutOperatorNotices(ctx)
+	if err != nil {
+		return 0, err
+	}
+	sent := 0
+	for _, row := range rows {
+		if err := s.notifyOperatorNotice(ctx,
+			coachPayoutNoticeMail(row.Name, row.UpdatedAt, s.operatorAdminLink()),
+			"coach-payout-operator-notice-"+row.ProfileID.String(),
+			"coach_id", row.ProfileID.String()); err != nil {
+			releaseOperatorNotice("coach_payout", row.ProfileID.String(),
+				s.q.ReleaseCoachPayoutOperatorNotice(ctx, db.ReleaseCoachPayoutOperatorNoticeParams{ProfileID: row.ProfileID, ClaimedAt: row.ClaimedAt}))
+			continue
+		}
+		sent++
+	}
+	return sent, nil
+}
+
+// abandonOperatorNoticeRetries は、記録から72時間たっても送れていない通知の再送を打ち切り、
+// 1件ごとに ERROR の定数ログを1回出す（印を付けるので二度目は出ない）。戻り値は打ち切った数。
+func (s *Server) abandonOperatorNoticeRetries(ctx context.Context) (int, error) {
+	rows, err := s.q.AbandonOperatorNoticeRetries(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, row := range rows {
+		slog.Error(operatorNoticeRetryAbandoned, "kind", row.Kind, "ref", row.Ref)
+	}
+	return len(rows), nil
 }
