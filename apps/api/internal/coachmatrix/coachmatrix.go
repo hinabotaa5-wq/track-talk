@@ -7,10 +7,13 @@
 //     全判定が揃ってからとする。
 //   - CA（カリフォルニア）在住・就労コーチは使わない。就労地が CA の
 //     コーチは判定結果にかかわらず販売可能にならない（fail-closed）。
-//   - 税務身分確認は販売可能化前の必須条件で、リスク受容不可
-//     （US-F9）。未確認コーチは販売可能にならない。外国人×米国役務の
-//     場合は、源泉徴収・Form 1042/1042-S・EIN の要否判定と必要な
-//     体制構築を最初の支払い前に完了する（PaymentReady で判定）。
+//   - 就労地・税務身分の確認は販売前必須にせず、初回支払い前に
+//     確認完了を必須とする（2026-12-14 02:06 運営者決定）。未確認でも
+//     販売・受付開始は可だが、送金は確認完了まで行わない
+//     （PaymentReady で判定）。外国人×米国役務の場合は、源泉徴収・
+//     Form 1042/1042-S・EIN の要否判定と必要な体制構築も最初の
+//     支払い前に完了する。Wise（受け取り口座）も同様に販売前必須に
+//     しないため、本パッケージに Wise 用フィールドは持たない。
 //   - ABC／IRS／FLSA／保険／フリーランス法／契約必須項目の判定が
 //     未了（pending）または不適合（fail）の間は販売可能にならない。
 //     AZ Declaration of Independent Business Status は任意のため
@@ -55,7 +58,7 @@ const (
 type TaxStatus string
 
 const (
-	// TaxStatusUnconfirmed は未確認。販売可能にならない。
+	// TaxStatusUnconfirmed は未確認。販売は可だが、初回支払い前に確認完了が必要。
 	TaxStatusUnconfirmed TaxStatus = "unconfirmed"
 	// TaxStatusUSPerson は米国人（市民・居住者）として確認済み。
 	TaxStatusUSPerson TaxStatus = "us_person"
@@ -149,19 +152,15 @@ const NYWrittenContractThresholdCents int64 = 80000
 
 // Sellable は販売可能かどうかと、不可の理由一覧を返します。
 // 理由が空の場合のみ販売可能です。価格は判定材料にしません。
+// 就労地・税務身分の未確認は販売前遮断にせず、PaymentReady の
+// 初回支払い前確認として扱います（2026-12-14 02:06 運営者決定）。
 func (r CoachRecord) Sellable() (bool, []string) {
 	var reasons []string
-	if !r.Work.Confirmed() {
-		reasons = append(reasons, "work_location_unconfirmed")
-	}
 	if r.Work.IsCalifornia() {
 		reasons = append(reasons, "california_work_not_allowed")
 	}
 	if r.ReassessmentPending {
 		reasons = append(reasons, "reassessment_pending")
-	}
-	if r.TaxStatus == TaxStatusUnconfirmed || r.TaxStatus == "" {
-		reasons = append(reasons, "tax_status_unconfirmed")
 	}
 	for _, item := range []struct {
 		name string
@@ -197,10 +196,21 @@ func (r CoachRecord) Sellable() (bool, []string) {
 }
 
 // PaymentReady は最初の支払いを行えるかどうかを返します。
-// 販売可能であることに加え、外国人×米国役務では源泉・1042・EIN
-// 体制の構築完了が必要です。
+// 販売可能であることに加え、就労地・税務身分の確認完了
+// （2026-12-14 02:06 運営者決定で初回支払い前確認）が必要です。
+// 外国人×米国役務では源泉・1042・EIN 体制の構築完了も必要です。
+// 税務身分が未確認の間は外国人かどうか自体が未確定のため、
+// tax_status_unconfirmed で止め、源泉判定を先回りしません。
 func (r CoachRecord) PaymentReady() (bool, []string) {
 	ok, reasons := r.Sellable()
+	if !r.Work.Confirmed() {
+		reasons = append(reasons, "work_location_unconfirmed")
+		ok = false
+	}
+	if r.TaxStatus == TaxStatusUnconfirmed || r.TaxStatus == "" {
+		reasons = append(reasons, "tax_status_unconfirmed")
+		ok = false
+	}
 	if r.TaxStatus == TaxStatusForeign &&
 		strings.EqualFold(r.Work.Country, "US") &&
 		!r.WithholdingSetupDone {

@@ -327,9 +327,11 @@ func (s StatementLine) Validate() error {
 	return nil
 }
 
-// TaxStatus is the coach tax-status record foundation. Confirmation of
-// every coach's tax status is required before the coach can be sold;
-// this package only provides the record shape and the gate predicate.
+// TaxStatus is the coach tax-status record foundation. Per the
+// 2026-12-14 02:06 operator decision, tax-status confirmation is not
+// required before sale; it must be complete before the first payment.
+// This package only provides the record shape and the payment-side
+// gate predicate.
 type TaxStatus string
 
 const (
@@ -350,8 +352,10 @@ type CoachTaxRecord struct {
 }
 
 // Sellable reports whether the tax/work-location record is complete
-// enough for the coach to be made sellable. Unconfirmed tax status
-// blocks sale (risk acceptance is not permitted).
+// enough for payment (remittance eligibility and admin display).
+// Despite the name (kept for compatibility), this is a payment-side
+// predicate: unconfirmed tax status does not block sale, but no
+// remittance is made until confirmation completes.
 func (r CoachTaxRecord) Sellable() bool {
 	if r.CoachID == "" || r.WorkCountry == "" || r.ConfirmedAt == nil {
 		return false
