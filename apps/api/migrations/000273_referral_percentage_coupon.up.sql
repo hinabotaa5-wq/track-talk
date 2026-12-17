@@ -75,13 +75,17 @@ $$;
 -- CREATE OR REPLACE は関数の SET 句を消すため、000196 の search_path 固定を付け直す。
 ALTER FUNCTION public.coaching_grant_referral(text) SET search_path = 'public';
 
--- The setting is scoped to the wrapper call and restored even if it errors.
+-- The setting is transaction-local, so it only covers this wrapper call.
+-- A custom GUC in the function SET clause needs superuser (42501 on Supabase),
+-- so set it with set_config inside the body instead.
 CREATE FUNCTION public.coaching_record_percentage_referral(buyer uuid, entered_code text, payment_id uuid)
-RETURNS uuid LANGUAGE sql
+RETURNS uuid LANGUAGE plpgsql
 SET search_path = 'public'
-SET tracktalk.referral_percentage = 'on'
 AS $$
-    SELECT public.coaching_record_referral(buyer, entered_code, NULL, payment_id)
+BEGIN
+    PERFORM set_config('tracktalk.referral_percentage', 'on', true);
+    RETURN public.coaching_record_referral(buyer, entered_code, NULL, payment_id);
+END
 $$;
 
 REVOKE EXECUTE ON FUNCTION public.coaching_record_percentage_referral(uuid, text, uuid) FROM PUBLIC;
