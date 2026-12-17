@@ -14,17 +14,28 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/hinata/track-talk/apps/api/internal/migrate"
+	"github.com/hinata/track-talk/apps/api/migrations"
 )
 
 type output struct {
 	Event  string `json:"event"`
 	Result string `json:"result"`
 	Error  string `json:"error,omitempty"`
+	// Postgres のエラー分類だけ（SQLSTATE・制約名・表名等）。原文・detail・hint は
+	// 行の値を含みうるため出さない。
+	ErrorCode       string `json:"error_code,omitempty"`
+	ErrorConstraint string `json:"error_constraint,omitempty"`
+	ErrorTable      string `json:"error_table,omitempty"`
+	ErrorColumn     string `json:"error_column,omitempty"`
+	ErrorSchema     string `json:"error_schema,omitempty"`
+	ErrorRoutine    string `json:"error_routine,omitempty"`
 	migrate.Report
 	Mode    string         `json:"mode"`
 	Pending *int           `json:"pending,omitempty"`
@@ -32,18 +43,23 @@ type output struct {
 }
 
 // 引数なし（または apply）で適用、check で読み取りだけ（版・dirty・未適用の件数）。
+// diagnose は 000273 の本番失敗調査用：対象スキーマの状態を読み、000273 の up を
+// トランザクション内で試して必ずロールバックする。force <版> は dirty の版を
+// 直前の版へ戻す（部分適用が無いことを diagnose で確認した人の判断でのみ使う）。
 func main() {
 	mode := "apply"
+	var rest []string
 	if len(os.Args) > 1 {
 		mode = os.Args[1]
+		rest = os.Args[2:]
 	}
-	os.Exit(run(mode, os.Getenv("DATABASE_URL"), os.Stdout))
+	os.Exit(run(mode, os.Getenv("DATABASE_URL"), os.Stdout, rest...))
 }
 
-func run(mode, databaseURL string, w io.Writer) int {
+func run(mode, databaseURL string, w io.Writer, rest ...string) int {
 	out := output{Event: "db_migrate", Result: "failed", Mode: mode}
 	defer func() { _ = json.NewEncoder(w).Encode(out) }()
-	if mode != "apply" && mode != "check" {
+	if mode != "apply" && mode != "check" && mode != "diagnose" && mode != "force" {
 		out.Error = "unknown_mode"
 		return 2
 	}
@@ -62,6 +78,39 @@ func run(mode, databaseURL string, w io.Writer) int {
 		out.Result = "ok"
 		return 0
 	}
+	if mode == "diagnose" {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		checks, err := diagnose273(ctx, databaseURL)
+		out.Checks = checks
+		if err != nil {
+			out.Error = "diagnose_failed"
+			setPgError(&out, err)
+			return 1
+		}
+		out.Result = "ok"
+		return 0
+	}
+	if mode == "force" {
+		if len(rest) != 1 {
+			out.Error = "force_version_missing"
+			return 2
+		}
+		v, err := strconv.ParseUint(rest[0], 10, 32)
+		if err != nil {
+			out.Error = "force_version_invalid"
+			return 2
+		}
+		report, err := migrate.Force(databaseURL, uint(v))
+		out.Report = report
+		if err != nil {
+			out.Error = "force_failed"
+			setPgError(&out, err)
+			return 1
+		}
+		out.Result = "ok"
+		return 0
+	}
 	report, err := migrate.Apply(databaseURL)
 	out.Report = report
 	switch {
@@ -73,6 +122,7 @@ func run(mode, databaseURL string, w io.Writer) int {
 		return 3
 	case err != nil:
 		out.Error = "migration_failed"
+		setPgError(&out, err)
 		return 1
 	}
 	if report.AfterDirty || report.AfterVersion != report.Expected {
@@ -93,6 +143,144 @@ func run(mode, databaseURL string, w io.Writer) int {
 	}
 	out.Result = "ok"
 	return 0
+}
+
+// setPgError は Postgres エラーの分類項目だけを出力へ写す。原文は出さない。
+func setPgError(out *output, err error) {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		out.ErrorCode = pgErr.Code
+		out.ErrorConstraint = pgErr.ConstraintName
+		out.ErrorTable = pgErr.TableName
+		out.ErrorColumn = pgErr.ColumnName
+		out.ErrorSchema = pgErr.SchemaName
+		out.ErrorRoutine = pgErr.Routine
+	}
+}
+
+// diagnose273 は 000273 失敗の原因特定用。対象3表の所有者・列・制約、関係関数の
+// 所有者・設定、実行ロールの timeout 設定を読み、最後に 000273 の up 全文を
+// トランザクション内で試して必ずロールバックする。行の中身は読まない・出さない。
+func diagnose273(ctx context.Context, databaseURL string) (map[string]any, error) {
+	conn, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close(ctx)
+	checks := map[string]any{}
+	var version int
+	var dirty bool
+	if err := conn.QueryRow(ctx, `SELECT version, dirty FROM schema_migrations`).Scan(&version, &dirty); err != nil {
+		return checks, err
+	}
+	checks["schema_version"] = version
+	checks["schema_dirty"] = dirty
+	var currentUser, serverVersion, statementTimeout, lockTimeout string
+	if err := conn.QueryRow(ctx, `SELECT current_user, current_setting('server_version'),
+		current_setting('statement_timeout'), current_setting('lock_timeout')`).
+		Scan(&currentUser, &serverVersion, &statementTimeout, &lockTimeout); err != nil {
+		return checks, err
+	}
+	checks["current_user"] = currentUser
+	checks["server_version"] = serverVersion
+	checks["statement_timeout"] = statementTimeout
+	checks["lock_timeout"] = lockTimeout
+	for _, table := range []string{"coaching_coupons", "commerce_coupon_pairs", "commerce_coupons"} {
+		var owner string
+		var hasPercent bool
+		var rows int64
+		if err := conn.QueryRow(ctx, `
+			SELECT pg_get_userbyid(c.relowner),
+			       EXISTS (SELECT FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'discount_percent' AND NOT a.attisdropped),
+			       c.reltuples::bigint
+			FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = 'public' AND c.relname = $1`, table).Scan(&owner, &hasPercent, &rows); err != nil {
+			return checks, err
+		}
+		checks[table+"_owner"] = owner
+		checks[table+"_has_discount_percent"] = hasPercent
+		checks[table+"_reltuples"] = rows
+		crows, err := conn.Query(ctx, `
+			SELECT conname, pg_get_constraintdef(oid), convalidated
+			FROM pg_constraint
+			WHERE conrelid = ('public.' || $1)::regclass AND contype = 'c'
+			ORDER BY conname`, table)
+		if err != nil {
+			return checks, err
+		}
+		constraints, err := pgx.CollectRows(crows, func(row pgx.CollectableRow) (map[string]any, error) {
+			var name, def string
+			var validated bool
+			if err := row.Scan(&name, &def, &validated); err != nil {
+				return nil, err
+			}
+			return map[string]any{"name": name, "def": def, "validated": validated}, nil
+		})
+		if err != nil {
+			return checks, err
+		}
+		checks[table+"_check_constraints"] = constraints
+	}
+	for key, fn := range map[string]string{
+		"grant_referral":            "public.coaching_grant_referral(text)",
+		"record_referral":           "public.coaching_record_referral(uuid, text, uuid, uuid)",
+		"record_percentage":         "public.coaching_record_percentage_referral(uuid, text, uuid)",
+		"grant_referral_searchpath": "public.coaching_grant_referral(text)",
+	} {
+		var owner string
+		var config []string
+		err := conn.QueryRow(ctx, `
+			SELECT pg_get_userbyid(proowner), COALESCE(proconfig, '{}')
+			FROM pg_proc WHERE oid = to_regprocedure($1)`, fn).Scan(&owner, &config)
+		if errors.Is(err, pgx.ErrNoRows) {
+			checks[key+"_exists"] = false
+			continue
+		}
+		if err != nil {
+			return checks, err
+		}
+		checks[key+"_exists"] = true
+		checks[key+"_owner"] = owner
+		checks[key+"_config"] = config
+	}
+	var apiRole bool
+	if err := conn.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = 'track_talk_api')`).Scan(&apiRole); err != nil {
+		return checks, err
+	}
+	checks["track_talk_api_exists"] = apiRole
+	// 000273 の up を試す。必ずロールバックし、本番へは何も残さない。
+	sqlBytes, err := migrations.FS.ReadFile("000273_referral_percentage_coupon.up.sql")
+	if err != nil {
+		return checks, err
+	}
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return checks, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '5s'`); err != nil {
+		return checks, err
+	}
+	if _, err := tx.Exec(ctx, string(sqlBytes)); err != nil {
+		checks["trial_273_ok"] = false
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			checks["trial_273_error_code"] = pgErr.Code
+			checks["trial_273_error_constraint"] = pgErr.ConstraintName
+			checks["trial_273_error_table"] = pgErr.TableName
+			checks["trial_273_error_column"] = pgErr.ColumnName
+			checks["trial_273_error_schema"] = pgErr.SchemaName
+			checks["trial_273_error_routine"] = pgErr.Routine
+			// Message はスキーマ名・制約名等の分類情報で、行の値は含まない
+			// （detail/hint は含みうるため出さない）。
+			checks["trial_273_error_message"] = pgErr.Message
+		} else {
+			checks["trial_273_error_kind"] = fmt.Sprintf("%T", err)
+		}
+		return checks, nil
+	}
+	checks["trial_273_ok"] = true
+	return checks, nil
 }
 
 // checkURL は、接続文字列の形と暗号化の有無だけを確かめ、使う接続文字列を返す。値は出力しない。
