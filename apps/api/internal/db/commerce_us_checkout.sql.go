@@ -12,6 +12,42 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearExpiredUSCheckoutApplications = `-- name: ClearExpiredUSCheckoutApplications :execrows
+UPDATE commerce_us_checkouts AS c SET application = '{}'::jsonb
+FROM commerce_orders AS o
+WHERE c.order_id = o.order_id AND o.paid_at IS NULL AND c.application <> '{}'::jsonb
+  AND (c.closed_at IS NOT NULL OR c.stripe_expires_at <= $1::timestamptz - interval '24 hours')
+`
+
+func (q *Queries) ClearExpiredUSCheckoutApplications(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, clearExpiredUSCheckoutApplications, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearUSCheckoutApplication = `-- name: ClearUSCheckoutApplication :exec
+UPDATE commerce_us_checkouts SET application = '{}'::jsonb
+WHERE order_id = $1::text AND application <> '{}'::jsonb
+`
+
+func (q *Queries) ClearUSCheckoutApplication(ctx context.Context, orderID string) error {
+	_, err := q.db.Exec(ctx, clearUSCheckoutApplication, orderID)
+	return err
+}
+
+const clearUSCheckoutApplicationsForUser = `-- name: ClearUSCheckoutApplicationsForUser :exec
+UPDATE commerce_us_checkouts AS c SET application = '{}'::jsonb
+FROM commerce_orders AS o
+WHERE c.order_id = o.order_id AND o.user_id = $1::uuid AND c.application <> '{}'::jsonb
+`
+
+func (q *Queries) ClearUSCheckoutApplicationsForUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearUSCheckoutApplicationsForUser, userID)
+	return err
+}
+
 const closeUSDCheckout = `-- name: CloseUSDCheckout :exec
 UPDATE commerce_us_checkouts SET closed_at = COALESCE(closed_at, now())
 WHERE order_id = $1::text

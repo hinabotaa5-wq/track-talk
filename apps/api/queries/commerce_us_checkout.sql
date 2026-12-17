@@ -40,3 +40,18 @@ WHERE o.order_id = sqlc.arg(order_id)::text AND o.user_id = sqlc.arg(user_id)::u
 
 -- name: LockUSDCheckoutResidence :one
 SELECT user_id FROM profile_residences WHERE user_id = sqlc.arg(user_id)::uuid FOR SHARE;
+
+-- name: ClearUSCheckoutApplication :exec
+UPDATE commerce_us_checkouts SET application = '{}'::jsonb
+WHERE order_id = sqlc.arg(order_id)::text AND application <> '{}'::jsonb;
+
+-- name: ClearExpiredUSCheckoutApplications :execrows
+UPDATE commerce_us_checkouts AS c SET application = '{}'::jsonb
+FROM commerce_orders AS o
+WHERE c.order_id = o.order_id AND o.paid_at IS NULL AND c.application <> '{}'::jsonb
+  AND (c.closed_at IS NOT NULL OR c.stripe_expires_at <= sqlc.arg(now)::timestamptz - interval '24 hours');
+
+-- name: ClearUSCheckoutApplicationsForUser :exec
+UPDATE commerce_us_checkouts AS c SET application = '{}'::jsonb
+FROM commerce_orders AS o
+WHERE c.order_id = o.order_id AND o.user_id = sqlc.arg(user_id)::uuid AND c.application <> '{}'::jsonb;
