@@ -2,10 +2,11 @@ name: Imports
 
 on:
   schedule:
-    - cron: "0 21 * * *"
+    # 国際大会は週1回（日曜21:00 UTC＝月曜06:00 JST）
+    - cron: "0 21 * * 0"
     - cron: "0 0 1 4,10 *"
-    # 国内主要大会は日程の発表を早く拾えるよう毎月取り込む
-    - cron: "0 0 1 * *"
+    # 国内主要大会は週1回（月曜00:00 UTC＝月曜09:00 JST）
+    - cron: "0 0 * * 1"
   workflow_dispatch:
     inputs:
       job:
@@ -19,7 +20,7 @@ on:
 
 # リポジトリは読むだけ。GITHUB_TOKEN に書き込みの権限を持たせない。
 # 本番 DB の接続先（DATABASE_URL）は、リポジトリ全体ではなく Environment「Imports」のシークレットに置く（#1423 項目6）。
-# 「Imports」は main からの実行だけに限り、承認（Required reviewers）は付けない（毎日の定期実行が承認待ちで止まらないように）。
+# 「Imports」は main からの実行だけに限り、承認（Required reviewers）は付けない（定期実行が承認待ちで止まらないように）。
 # Environment に DATABASE_URL が無い間は、同名のリポジトリのシークレットが使われる。
 permissions:
   contents: read
@@ -30,7 +31,7 @@ concurrency:
 
 jobs:
   competitions:
-    if: github.event.schedule == '0 21 * * *' || inputs.job == 'competitions'
+    if: github.event.schedule == '0 21 * * 0' || inputs.job == 'competitions'
     environment: Imports
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -64,7 +65,7 @@ jobs:
         run: go run ./cmd/importmajors
 
   domestic-majors:
-    if: github.event.schedule == '0 0 1 * *' || inputs.job == 'domestic-majors'
+    if: github.event.schedule == '0 0 * * 1' || inputs.job == 'domestic-majors'
     environment: Imports
     runs-on: ubuntu-latest
     timeout-minutes: 10
