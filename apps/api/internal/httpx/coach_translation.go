@@ -237,7 +237,15 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	}
 	callCtx, cancel := context.WithTimeout(ctx, coachTranslationTimeout)
 	defer cancel()
-	prompt := coachTranslationPrompt(c)
+	// 文単位withholding（#1955）: 検知文はプロンプトに入れない。
+	hitokotoF := splitWithheldField(c.Hitokoto)
+	achievementsF := splitWithheldField(c.Achievements)
+	bestRecordF := splitWithheldField(c.BestRecord)
+	sendRow := c
+	sendRow.Hitokoto = hitokotoF.send
+	sendRow.Achievements = achievementsF.send
+	sendRow.BestRecord = bestRecordF.send
+	prompt := coachTranslationPrompt(sendRow)
 	raw, err := s.ai.GenerateJSON(callCtx, prompt, coachTranslationSchema)
 	if err == nil {
 		s.recordTranslationCost(ctx, prompt, raw)
@@ -249,11 +257,15 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	if err != nil {
 		return false, false, err
 	}
-	content = clearEmptySourceTranslation(c, content)
-	if err := validateCoachTranslation(c, content); err != nil {
+	content = clearEmptySourceTranslation(sendRow, content)
+	if err := validateCoachTranslation(sendRow, content); err != nil {
 		return false, false, err
 	}
 	content = dropContactLikeTranslation(content)
+	// 検知文は原文のまま戻す（翻訳器には送っていない）。
+	content.Hitokoto = hitokotoF.splice(content.Hitokoto)
+	content.Achievements = achievementsF.splice(content.Achievements)
+	content.BestRecord = bestRecordF.splice(content.BestRecord)
 	if _, err := s.q.UpsertCoachProfileTranslation(ctx, db.UpsertCoachProfileTranslationParams{
 		CoachID: c.ProfileID, SourceHash: hash, NameEn: content.Name, HitokotoEn: content.Hitokoto, AchievementsEn: content.Achievements, BestRecordEn: content.BestRecord,
 	}); err != nil {

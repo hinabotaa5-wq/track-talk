@@ -12,6 +12,7 @@ import { apiFetch } from "@/lib/api";
 import { type PrefecturePage } from "@/lib/prefecture-page";
 import { prefectureName } from "@/lib/prefectures";
 import { practiceListPath, practicePagePath, type PracticeList } from "@/lib/practice-list";
+import { communityEnabled } from "@/lib/features";
 
 // この県の練習相手募集。件数だけを取りに行き、一覧は /practice で見る。件数が取れなくてもリンクは出す。
 function PracticeSection({ code, name }: { code: string; name: string }) {
@@ -37,7 +38,7 @@ export function PrefectureView({ code, initialPage, titleJa = "" }: { code: stri
   const [page, setPage] = useState(initialPage);
   const [failed, setFailed] = useState(false);
   const name = prefectureName(code);
-  useTitleTranslation(titleJa, L("{name}のクラブチームの募集", { name }));
+  useTitleTranslation(titleJa, communityEnabled ? L("{name}のクラブチームの募集", { name }) : name);
 
   useEffect(() => {
     if (initialPage) return;
@@ -54,10 +55,14 @@ export function PrefectureView({ code, initialPage, titleJa = "" }: { code: stri
     <div className="mx-auto max-w-2xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-slate-100">{name}</h1>
-        <p className="mt-1 text-sm text-slate-200">{L("{name}のクラブチームの募集をまとめています。", { name })}</p>
+        {communityEnabled ? (
+          <p className="mt-1 text-sm text-slate-200">{L("{name}のクラブチームの募集をまとめています。", { name })}</p>
+        ) : (
+          <p className="mt-1 text-sm text-slate-200">{L("投稿・コメント・募集・レビューなどのコミュニティ機能は現在提供していません。")}</p>
+        )}
       </div>
 
-      {failed ? (
+      {!communityEnabled ? null : failed ? (
         <ErrorState message={L("取得に失敗しました。時間をおいて開き直してください。")} />
       ) : !page ? (
         <PageLoading label={L("読み込み中...")} />

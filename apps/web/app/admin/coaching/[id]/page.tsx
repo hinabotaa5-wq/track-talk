@@ -1,5 +1,6 @@
 "use client";
 
+import { CoachingVideo } from "@/components/coaching-video";
 import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
@@ -107,7 +108,7 @@ function OpenContract() {
               </p>
               {m.body ? <p className="whitespace-pre-wrap text-slate-100">{m.body}</p> : null}
               {m.video_url ? (
-                <video src={m.video_url} poster={m.thumbnail_url || undefined} controls playsInline preload="metadata" className="w-full rounded-lg bg-black" />
+                <CoachingVideo src={m.video_url} poster={m.thumbnail_url || undefined} controls playsInline preload="metadata" className="w-full rounded-lg bg-black" />
               ) : null}
               {m.menu ? (
                 <div className="rounded-lg border border-blue-400/40 p-2 text-xs text-slate-100">

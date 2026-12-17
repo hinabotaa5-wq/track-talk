@@ -41,6 +41,9 @@ it("shows counts, warning and stopped gate with fulfillment continuing", async (
     expect(text).toContain("awaited execution");
     expect(text).toContain("停止中（理由: incident）");
     expect(text).toContain("履行 継続");
+    // 本体 #1960: 停止で実際に止まる範囲と、発行済み画面の扱いを表示する。
+    expect(text).toContain("日本・米国の新規申込と未払い支払い画面の開き直しが止まります");
+    expect(text).toContain("発行済みの支払い画面は期限まで支払える場合があります");
   } finally {
     await act(async () => root.unmount());
     container.remove();

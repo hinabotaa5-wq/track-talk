@@ -48,6 +48,14 @@ type Config struct {
 	// InjuryEnabled が false の間は、ケガタブ・グループ・集計・履歴・経過報告の API を 404 にする。
 	// 既存データと管理用の非表示・通報・退会はこのフラグの対象外。既定は停止。
 	InjuryEnabled bool
+	// CommunityEnabled が false の間は、無料コミュニティ（投稿・コメント・募集・練習参加・
+	// 商品レビュー）の作成系 API を 404 にする（本体 #1962）。募集投稿による全員への
+	// ベル・プッシュ通知もこの閉鎖で止まる。既存投稿の閲覧、自分の投稿・コメント・
+	// レビューの削除、通報、管理用の非表示は対象外。大会実況（kind=meet）への
+	// コメントと、ケガ有効時のケガ投稿へのコメント・いいね・保存も対象外。
+	// 提供を始めるまで本番では立てない。再開は Web の NEXT_PUBLIC_COMMUNITY_ENABLED と
+	// 両方を立ててデプロイする。既定は停止。
+	CommunityEnabled bool
 	// CoachingNewAcceptance が false の間は、新しい申し込み・購入だけを止める。
 	// 既存の契約・会話・決済の処理は CoachingEnabled の側で続ける。
 	CoachingNewAcceptance bool
@@ -187,6 +195,7 @@ func Load() (Config, error) {
 		VAPIDSubject:                     os.Getenv("VAPID_SUBJECT"),
 		CoachingEnabled:                  enabled(os.Getenv("COACHING_ENABLED")),
 		InjuryEnabled:                    enabled(os.Getenv("INJURY_ENABLED")),
+		CommunityEnabled:                 enabled(os.Getenv("COMMUNITY_ENABLED")),
 		CoachingNewAcceptance:            enabled(os.Getenv("COACHING_NEW_ACCEPTANCE_ENABLED")),
 		CoachingMessaging:                enabled(os.Getenv("COACHING_MESSAGING_ENABLED")),
 		CoachingConsultation:             enabled(os.Getenv("COACHING_CONSULTATION_ENABLED")),

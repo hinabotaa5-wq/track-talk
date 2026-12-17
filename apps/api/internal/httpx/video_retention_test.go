@@ -219,3 +219,32 @@ func TestStorageCleanupPurgesVideosAfterRetention(t *testing.T) {
 		t.Fatalf("released review kept after grace: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestWithdrawPreservesSharedDemoAndConsultationMedia(t *testing.T) {
+	_, deleted := retentionCloud(t)
+	h := setupConfig(t, func(c *config.Config) { c.StorageCleanupSecret = "cleanup" })
+	admin := adminToken(t, h)
+	coachID, tc := onDutyCoach(t, h, admin)
+	requesterID, tok := demoRequester(t, h, admin)
+
+	answered := seedReview(t, requesterID, coachID, "returned", "50 days", "", "50 days")
+	unshared := seedReview(t, requesterID, coachID, "returned", "1 day", "", "1 day")
+	grantUpload(t, h, tc, answered.demo)
+	applyCoachOffer(t, h, tc, nil, []string{answered.demo})
+	consultQ, consultA, consultID := coachingVideoID(), coachingVideoID(), uuid.NewString()
+	execSQLArgs(t, `INSERT INTO coaching_consultations (id, review_request_id, requester_id, coach_id, request_key, minor, funding, price_yen, share_percent, question, status, payment_state, paid_at, answered_at, closed_at, answer, video_public_id, answer_video_public_id, payment_intent_id)
+		VALUES ($1, $2, $3, $4, gen_random_uuid(), false, 'cash', 600, 70, '質問', 'answered', 'paid', now() - interval '39 days', now() - interval '38 days', now() - interval '38 days', '回答', $5, $6, 'pi_'||gen_random_uuid())`,
+		consultID, answered.id, requesterID, coachID, consultQ, consultA)
+	withdrawExpect(t, h, tok, http.StatusOK)
+	checkMediaRetired(t, unshared.demo, true)
+	for _, id := range []string{answered.demo, consultQ, consultA} {
+		checkMediaRetired(t, id, false)
+	}
+	if r := cleanupRequest(h, "cleanup"); r.Code != 200 {
+		t.Fatal(r.Body.String())
+	}
+	got := deleted()
+	if slices.Contains(got, answered.demo) || !slices.Contains(got, consultQ) || !slices.Contains(got, consultA) {
+		t.Fatal("unexpected shared demo or consultation retention")
+	}
+}

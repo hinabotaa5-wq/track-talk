@@ -1,3 +1,4 @@
+import { CoachingVideo } from "@/components/coaching-video";
 import { L } from "@/lib/i18n";
 import { athleteText, coachText, coachTexts, originalTextClass, type DisplayedText, type TranslationState } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
@@ -121,7 +122,7 @@ export function ReviewResponseView({ response, viewer = "requester", coach, prem
         <DocSection title={L("見本動画")} tone="text-slate-300">
           {/* 見どころ（本体 #1177）。見てから再生できるよう動画の上に出す。無い返答（000207 より前）では文だけ出さない。 */}
           {demoNote ? <div data-testid="demo-video-note"><ShownText shown={demoNote} /></div> : null}
-          <video src={response.demo_video_url} controls playsInline preload="metadata" className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-lg bg-black" />
+          <CoachingVideo src={response.demo_video_url} controls playsInline preload="metadata" className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-lg bg-black" />
         </DocSection>
       ) : null}
       {/* 返却後の無料の確認質問と補足（本体 #1181）。新しい質問は自由記述だけで理由が無く、見出しは「確認質問」だけ。

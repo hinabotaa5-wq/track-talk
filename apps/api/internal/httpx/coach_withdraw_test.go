@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 )
 
 const coachWithdrawPath = "/v1/coach/me/withdraw"
@@ -17,10 +19,11 @@ func withdrawCoachBody() map[string]any {
 
 // コーチだけをやめても、アカウントは残る。コーチ一覧から外れ、もう一度応募すれば審査からやり直す。
 func TestCoachWithdrawKeepsAccount(t *testing.T) {
-	fakeCoachingCloudinary(t)
+	_, deleted := retentionCloud(t)
 	h := setup(t)
 	tadmin := adminToken(t, h)
 	id, tc := onDutyCoach(t, h, tadmin)
+	pics := setWithdrawPhotos(t, id)
 
 	if rec := doJSON(t, h, http.MethodPost, coachWithdrawPath, tc, map[string]any{"confirm": "退会する"}); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("wrong confirm %d %s", rec.Code, rec.Body.String())
@@ -28,6 +31,15 @@ func TestCoachWithdrawKeepsAccount(t *testing.T) {
 	rec := doJSON(t, h, http.MethodPost, coachWithdrawPath, tc, withdrawCoachBody())
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"withdrawn"`) {
 		t.Fatalf("withdraw %d %s", rec.Code, rec.Body.String())
+	}
+	gotPhotos := map[string]bool{}
+	for _, id := range deleted() {
+		gotPhotos[id] = true
+	}
+	for _, pic := range pics {
+		if !gotPhotos[pic] {
+			t.Fatal("missing photo deletion")
+		}
 	}
 	var onDuty bool
 	var photo *string
@@ -55,6 +67,11 @@ func TestCoachWithdrawKeepsAccount(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &me)
 	if rec.Code != http.StatusOK || me.Application == nil || me.Application.Status != "pending" || me.Application.ReviewedAt != nil {
 		t.Fatalf("reapply %d %s", rec.Code, rec.Body.String())
+	}
+	var clear bool
+	queryRowArgs(t, `SELECT proof_image_public_id IS NULL AND cardinality(profile_photo_public_ids)=0 FROM coach_profiles WHERE profile_id=$1`, []any{id}, &clear)
+	if !clear {
+		t.Fatal("photos retained after reapplication")
 	}
 }
 
@@ -177,5 +194,36 @@ func TestAccountDeleteBlockedByFailedCoachPayout(t *testing.T) {
 	execSQLArgs(t, `INSERT INTO coach_payouts (id, coach_id, month, amount_yen, status) VALUES (gen_random_uuid(), $1, date_trunc('month', now())::date, 3000, 'failed')`, id)
 	if rec := doJSON(t, h, http.MethodDelete, "/v1/me", tc, map[string]string{"confirm": "退会する"}); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "coach_earnings_unpaid") {
 		t.Fatalf("delete with failed payout %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func setWithdrawPhotos(t *testing.T, id any) []string {
+	pics := []string{cloudinary.NewPublicID(), cloudinary.NewPublicID(), cloudinary.NewPublicID()}
+	execSQLArgs(t, `UPDATE coach_profiles SET profile_photo_public_ids=$2,proof_image_public_id=$3 WHERE profile_id=$1`, id, pics[:2], pics[2])
+	return pics
+}
+func checkMediaRetired(t *testing.T, id string, want bool) {
+	t.Helper()
+	var got bool
+	queryRowArgs(t, `SELECT EXISTS(SELECT FROM cloudinary_retirements WHERE public_id=$1)`, []any{id}, &got)
+	if got != want {
+		t.Fatalf("media retired=%v want %v", got, want)
+	}
+}
+
+func TestWithdrawRetiresOtherPartyMessageVideos(t *testing.T) {
+	for _, sender := range []string{"coach", "requester"} {
+		t.Run(sender, func(t *testing.T) {
+			h, _ := setupStripe(t)
+			athlete, coach, _, contract := settledCoachFixture(t, h)
+			leaver := athlete
+			if sender == "requester" {
+				leaver = coach
+			}
+			video := coachingVideoID()
+			execSQLArgs(t, `INSERT INTO coaching_messages(id,contract_id,sender_role,video_public_id) VALUES(gen_random_uuid(),$1,$2,$3)`, contract, sender, video)
+			withdrawExpect(t, h, leaver, http.StatusOK)
+			checkMediaRetired(t, video, true)
+		})
 	}
 }

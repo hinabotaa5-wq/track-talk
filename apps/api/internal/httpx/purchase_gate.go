@@ -82,10 +82,14 @@ func testCoachingOpened(id uuid.UUID) bool {
 
 // guardianConsentEligibility はサポートプランの追加相談に使う年齢・保護者同意確認。
 func (s *Server) guardianConsentEligibility(ctx context.Context, q *db.Queries, p db.Profile) error {
+	if err := requireNotUnder13(p, time.Now()); err != nil {
+		return err
+	}
 	if p.BirthMonth == nil {
 		return &ticketRuleError{"birth_month_required", "先に生まれた年月を登録してください"}
 	}
-	if !isMinor(*p.BirthMonth, time.Now()) {
+	// 生年と生年月の若い方で判定する（矛盾データでも成人化しない。本体 #1959）。
+	if !possiblyMinor(p, time.Now()) {
 		return nil
 	}
 	c, err := q.GetGuardianConsentByMinor(ctx, p.ID)

@@ -1,5 +1,6 @@
 "use client";
 
+import { CoachingVideo } from "@/components/coaching-video";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
@@ -567,7 +568,7 @@ export default function CoachReviewRequestPage() {
           </>
         ) : null}
         {isPremium(request) ? null : request.video_url ? (
-          <video
+          <CoachingVideo
             src={request.video_url}
             poster={request.thumbnail_url || undefined}
             controls

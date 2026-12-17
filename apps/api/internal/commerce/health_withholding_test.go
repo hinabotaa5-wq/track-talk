@@ -1,0 +1,50 @@
+package commerce
+
+import (
+	"strings"
+	"testing"
+)
+
+// 文単位withholding（#1955）: 検知文は翻訳器入力に含まれない。
+func TestSplitWithheldSentences(t *testing.T) {
+	src := "スタートの姿勢を見てください。膝が痛いです。加速区間もお願いします。"
+	segments := SplitWithheldSentences(src)
+	if len(segments) != 3 {
+		t.Fatalf("segments = %d (%+v)", len(segments), segments)
+	}
+	if segments[0].Withheld || !segments[1].Withheld || segments[2].Withheld {
+		t.Fatalf("withheld flags = %+v", segments)
+	}
+	send := TranslatableText(segments)
+	if strings.Contains(send, "膝") || strings.Contains(send, "痛い") {
+		t.Fatalf("detected sentence leaked into translator input: %q", send)
+	}
+	out := SpliceWithheld(segments, "Please check my start. Acceleration too.")
+	if !strings.Contains(out, "膝が痛いです。") {
+		t.Fatalf("withheld sentence not kept in original: %q", out)
+	}
+}
+
+func TestSplitWithheldEnglishAndNewlines(t *testing.T) {
+	src := "Please check my form.\nMy knee hurts a lot.\nTime was 11.20 seconds."
+	segments := SplitWithheldSentences(src)
+	send := TranslatableText(segments)
+	if strings.Contains(send, "knee") || strings.Contains(send, "hurts") {
+		t.Fatalf("detected sentence leaked: %q", send)
+	}
+	if !strings.Contains(send, "11.20") {
+		t.Fatalf("decimal sentence should be translatable: %q", send)
+	}
+}
+
+func TestAllWithheld(t *testing.T) {
+	if !AllWithheld(SplitWithheldSentences("膝が痛いです。")) {
+		t.Fatal("single detected sentence must be all-withheld")
+	}
+	if AllWithheld(SplitWithheldSentences("膝が痛いです。姿勢を見てください。")) {
+		t.Fatal("mixed text must not be all-withheld")
+	}
+	if AllWithheld(SplitWithheldSentences("姿勢を見てください")) {
+		t.Fatal("no-period clean text must not be all-withheld")
+	}
+}

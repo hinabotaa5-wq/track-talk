@@ -8,6 +8,9 @@ import { useCallback, useEffect, useState } from "react";
 
 // A16 (CM-11): 運用監視・注文検索/出力・Tier1停止/再開。
 // 停止は新規販売のみ止め、履行・返金は継続する。再開はチェックリスト全項目必須。
+// 本体 #1960: 停止は日本・米国の新規申込と未払い支払い画面の開き直しを
+// 実際に止める (米国販売式の Tier1 にも同期)。発行済みの支払い画面は
+// 期限まで支払える場合があり、その完了は既存注文の履行として処理される。
 
 export type SalesGate = {
   stopped: boolean;
@@ -65,6 +68,9 @@ export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
           v2: gate.can_fulfill_existing ? L("継続") : L("停止"),
           v3: gate.can_refund ? L("継続") : L("停止"),
         })}
+      </p>
+      <p className="text-muted-foreground">
+        {L("停止すると日本・米国の新規申込と未払い支払い画面の開き直しが止まります。既存注文の履行と返金は継続し、発行済みの支払い画面は期限まで支払える場合があります。")}
       </p>
       {data.warnings.length > 0 ? (
         <ul className="list-disc pl-5">
@@ -195,7 +201,7 @@ export function AdminOps({ token }: { token: string }) {
       {gate && !gate.stopped ? (
         <div className="space-y-2">
           <h2 className="font-semibold">{L("新規販売の停止（Tier1）")}</h2>
-          <p className="text-sm">{L("停止しても既存注文の履行と返金は継続します。")}</p>
+          <p className="text-sm">{L("停止すると日本・米国の新規申込と未払い支払い画面の開き直しが止まります。既存注文の履行と返金は継続し、発行済みの支払い画面は期限まで支払える場合があります。")}</p>
           <div className="flex gap-2">
             <Input
               name="stop_reason"

@@ -266,8 +266,8 @@ describe("ProfilePage", () => {
     }
   });
 
-  // W2：選択肢は空の「選択してください」と、日本時間の今年から 1900 までの降順。
-  it("生まれた年の選択肢は、日本時間の今年から1900までの降順で、先頭が空の「選択してください」", async () => {
+  // W2：選択肢は空の「選択してください」と、日本時間の今年−13（13歳になる年）から 1900 までの降順。
+  it("生まれた年の選択肢は、日本時間の今年−13から1900までの降順で、先頭が空の「選択してください」", async () => {
     state.profile = { event: "100m", birth_year_known: false };
     const view = await renderPage();
     try {
@@ -276,8 +276,8 @@ describe("ProfilePage", () => {
       expect(options[0].value).toBe("");
       expect(options[0].textContent).toBe("選択してください");
       const years = options.slice(1).map((o) => Number(o.value));
-      expect(years.length).toBe(thisYear - 1900 + 1);
-      expect(years[0]).toBe(thisYear);
+      expect(years.length).toBe(thisYear - 13 - 1900 + 1);
+      expect(years[0]).toBe(thisYear - 13);
       expect(years[years.length - 1]).toBe(1900);
       for (let i = 1; i < years.length; i++) expect(years[i]).toBe(years[i - 1] - 1);
       expect(view.div.textContent).not.toContain("西暦で選択してください");

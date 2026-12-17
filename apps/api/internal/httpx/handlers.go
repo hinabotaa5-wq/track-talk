@@ -121,6 +121,8 @@ func profileJSON(p db.Profile) map[string]any {
 }
 
 // parseBirthYear は、生まれた年（4桁の西暦。数値でも文字列でもよい）を受け取り、1900〜日本時間の今年の範囲かを確かめる。
+// 今年−生年≦12 は確実に13歳未満なので登録を拒否する（本体 #1959。規約第3条）。
+// 今年−生年=13 は今年13歳になる年で、誕生日を過ぎていれば13歳のため受理する。
 func parseBirthYear(raw json.RawMessage, now time.Time) (int32, string) {
 	value := strings.TrimSpace(string(raw))
 	if value == "" || value == "null" || value == `""` {
@@ -141,6 +143,9 @@ func parseBirthYear(raw json.RawMessage, now time.Time) (int32, string) {
 	year, _ := strconv.Atoi(value)
 	if year < 1900 || year > now.In(jst.Zone).Year() {
 		return 0, "生まれた年が正しくありません"
+	}
+	if now.In(jst.Zone).Year()-year <= 12 {
+		return 0, "13歳未満の方は登録できません"
 	}
 	return int32(year), ""
 }
@@ -1021,7 +1026,12 @@ func (s *Server) savePost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := s.getReadablePost(w, r, id); !ok {
+	post, ok := s.getReadablePost(w, r, id)
+	if !ok {
+		return
+	}
+	if !s.communityInteractionAllowed(post.Kind) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
 	if _, err := s.q.InsertSave(r.Context(), db.InsertSaveParams{PostID: id, UserID: p.ID}); err != nil {
@@ -1058,6 +1068,10 @@ func (s *Server) likePost(w http.ResponseWriter, r *http.Request) {
 	}
 	post, ok := s.getReadablePost(w, r, id)
 	if !ok {
+		return
+	}
+	if !s.communityInteractionAllowed(post.Kind) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
 	tx, err := s.pool.Begin(r.Context())
@@ -1215,6 +1229,12 @@ func (s *Server) createComment(w http.ResponseWriter, r *http.Request) {
 	}
 	post, ok := s.getReadablePost(w, r, postID)
 	if !ok {
+		return
+	}
+	// コミュニティ閉鎖中は、大会実況（kind=meet）とケガ有効時のケガ投稿以外への
+	// コメント作成を無いものとして扱う（本体 #1962）。
+	if !s.communityInteractionAllowed(post.Kind) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
 	allowed, err := s.practiceCommentAllowed(r.Context(), post, p.ID)

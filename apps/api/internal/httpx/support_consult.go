@@ -473,7 +473,11 @@ func (s *Server) createSupportConsult(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	minor := isMinor(*me.BirthMonth, now)
+	if err := requireNotUnder13(me, now); err != nil {
+		writeTicketRuleError(w, err)
+		return
+	}
+	minor := possiblyMinor(me, now)
 	var c db.SupportConsult
 	err = s.tx(r.Context(), func(q *db.Queries) error {
 		if err := q.LockCoachingPlans(r.Context(), req.CoachID); err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -110,8 +111,8 @@ func (s *Server) drainMediaPurgeQueue(ctx context.Context, only []string, limit 
 	if !s.cloud.Configured() {
 		return 0, cloudinary.ErrNotConfigured
 	}
-	rows, err := s.pool.Query(ctx, `SELECT public_id, purge_resource, purge_delivery FROM cloudinary_retirements
-WHERE purge_resource IS NOT NULL AND ($1::text[] IS NULL OR public_id = ANY($1::text[]))
+	rows, err := s.pool.Query(ctx, `SELECT public_id, purge_resource, purge_delivery FROM cloudinary_retirements queued
+WHERE purge_resource IS NOT NULL AND NOT (`+strings.ReplaceAll(storedMediaInUse, "$1", "queued.public_id")+`) AND ($1::text[] IS NULL OR public_id = ANY($1::text[]))
 ORDER BY retired_at, public_id LIMIT $2`, only, limit)
 	if err != nil {
 		return 0, err

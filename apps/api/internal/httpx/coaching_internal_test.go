@@ -42,8 +42,16 @@ func TestParseBirthMonth(t *testing.T) {
 	if got, msg := parseBirthMonth("2009-04", now); msg != "" || !got.Equal(time.Date(2009, time.April, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("2009-04 = %v %q", got, msg)
 	}
-	if _, msg := parseBirthMonth("2026-10", now); msg != "" {
-		t.Fatalf("this month: %q", msg)
+	// 今月生まれは確実に13歳未満なので拒否する（本体 #1959）。
+	if _, msg := parseBirthMonth("2026-10", now); msg == "" {
+		t.Fatal("this month (under 13) should be rejected")
+	}
+	// ちょうど13年前の月は受理し、その翌月は拒否する。
+	if _, msg := parseBirthMonth("2013-10", now); msg != "" {
+		t.Fatalf("13 years ago this month: %q", msg)
+	}
+	if _, msg := parseBirthMonth("2013-11", now); msg == "" {
+		t.Fatal("under 13 by one month should be rejected")
 	}
 	for _, raw := range []string{"", "2026-11", "1925-09", "2009/04", "2009-13"} {
 		if _, msg := parseBirthMonth(raw, now); msg == "" {

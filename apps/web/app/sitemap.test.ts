@@ -7,6 +7,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://track-talk.netlify.app");
   vi.stubEnv("NEXT_PUBLIC_INJURY_ENABLED", "0");
+  vi.stubEnv("NEXT_PUBLIC_COMMUNITY_ENABLED", "0");
   apiFetch.mockReset();
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -40,4 +41,17 @@ it("投稿の updated_at を維持し、ケガ投稿は載せない（#1710 T9�
   for (const entry of entries.filter((entry) => !entry.url.includes("/posts/"))) {
     expect(entry.lastModified).toBe("2026-12-17");
   }
+});
+
+it("コミュニティ閉鎖中は都道府県ページを載せず、開放中は載せる（#1962）", async () => {
+  apiFetch.mockRejectedValue(new Error("offline"));
+  const { default: sitemap } = await import("./sitemap");
+  const closed = await sitemap();
+  expect(closed.some((entry) => entry.url.includes("/prefectures/"))).toBe(false);
+
+  vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_COMMUNITY_ENABLED", "1");
+  const { default: openSitemap } = await import("./sitemap");
+  const open = await openSitemap();
+  expect(open.some((entry) => entry.url.includes("/prefectures/"))).toBe(true);
 });

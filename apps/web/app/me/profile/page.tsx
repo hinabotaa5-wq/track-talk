@@ -114,8 +114,8 @@ export default function ProfilePage() {
   const askBirthYear = birthYearMissing(profile);
   // 種目は決めてあり、生まれた年だけがまだの人（以前から使っている人）。
   const onlyBirthYear = askBirthYear && hasProfileEvents;
-  // 生まれた年の選択肢（本体 #1205）。API と同じく日本時間の今年から 1900 までの降順。
-  const birthYearOptions = askBirthYear ? Array.from({ length: currentJstYear() - 1900 + 1 }, (_, i) => String(currentJstYear() - i)) : [];
+  // 生まれた年の選択肢（本体 #1205）。API と同じく日本時間の今年−13（13歳になる年）から 1900 までの降順。
+  const birthYearOptions = askBirthYear ? Array.from({ length: currentJstYear() - 13 - 1900 + 1 }, (_, i) => String(currentJstYear() - 13 - i)) : [];
 
   if (loading || !session) {
     return <PageLoading screen label={t(locale, "common.loading")} />;

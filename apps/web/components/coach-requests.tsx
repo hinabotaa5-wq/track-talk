@@ -1,5 +1,6 @@
 "use client";
 
+import { CoachingVideo } from "@/components/coaching-video";
 import { PremiumBadge } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
 import { ReviewInfoHistory } from "@/components/review-info-request";
@@ -78,7 +79,7 @@ export function CoachRequestsSection({ token, locale }: { token: string | null; 
             <RequestSummary request={request} locale={locale} />
             {request.info_request && request.status === "needs_info" ? <ReviewInfoHistory info={request.info_request} viewer="coach" /> : null}
             {request.video_url ? (
-              <video
+              <CoachingVideo
                 src={request.video_url}
                 poster={request.thumbnail_url || undefined}
                 controls

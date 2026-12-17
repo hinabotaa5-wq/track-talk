@@ -371,13 +371,15 @@ RETURNING r.id;
 UPDATE coach_profiles c
 SET status = 'withdrawn',
     on_duty = false,
+    proof_image_public_id = NULL,
+    profile_photo_public_ids = '{}',
     photo_public_id = NULL,
     reviewed_at = COALESCE(c.reviewed_at, now()),
     updated_at = now()
-FROM (SELECT photo_public_id AS old_photo_public_id FROM coach_profiles WHERE profile_id = sqlc.arg('profile_id')) o
+FROM (SELECT photo_public_id AS old_photo_public_id, proof_image_public_id AS old_proof, profile_photo_public_ids AS old_photos FROM coach_profiles WHERE profile_id = sqlc.arg('profile_id') FOR UPDATE) o
 WHERE c.profile_id = sqlc.arg('profile_id')
   AND c.status IN ('pending', 'approved')
-RETURNING o.old_photo_public_id;
+RETURNING o.old_photo_public_id, o.old_proof, o.old_photos;
 
 -- name: GetCoachProfileTranslation :one
 SELECT * FROM coach_profile_translations

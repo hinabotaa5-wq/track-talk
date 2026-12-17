@@ -1,3 +1,4 @@
+import { CoachingVideo } from "@/components/coaching-video";
 import { L, videoCountLabel } from "@/lib/i18n";
 import { athleteText, coachText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
@@ -67,7 +68,7 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
                 <li key={video.position} className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
                   <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>
                   {video.video_url ? (
-                    <video
+                    <CoachingVideo
                       src={video.video_url}
                       poster={video.thumbnail_url || undefined}
                       controls
@@ -137,7 +138,7 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: Premi
             <li key={video.position} className="space-y-2">
               <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>
               {video.video_url ? (
-                <video
+                <CoachingVideo
                   src={video.video_url}
                   poster={video.thumbnail_url || undefined}
                   controls

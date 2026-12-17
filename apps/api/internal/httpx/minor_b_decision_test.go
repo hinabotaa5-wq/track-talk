@@ -9,7 +9,7 @@ import (
 
 func TestMinorPurchaseAmountLimitBoundary(t *testing.T) {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.FixedZone("JST", 9*60*60))
-	minorBirth := time.Date(2015, 1, 1, 0, 0, 0, 0, time.UTC)
+	minorBirth := time.Date(2012, 1, 1, 0, 0, 0, 0, time.UTC)
 	p := db.Profile{BirthMonth: &minorBirth}
 	if err := requireMinorPurchaseAmount(p, 10000, now); err != nil {
 		t.Fatalf("¥10,000 must be allowed: %v", err)

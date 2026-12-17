@@ -37,10 +37,6 @@ func wantsEager(r *http.Request) bool {
 // videoUploadStatus は、上げ終えた動画が投稿・送信に使える状態かを返す（POST /v1/uploads/video/status）。
 // 大きな動画は、配信用の変換を Cloudinary が裏で作り終えるまで ready=false になる。画面はこれを待ってから送る。
 func (s *Server) videoUploadStatus(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireProfile(w, r)
-	if !ok {
-		return
-	}
 	var req struct {
 		PublicID string `json:"public_id"`
 	}
@@ -48,11 +44,21 @@ func (s *Server) videoUploadStatus(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "bad_request", "リクエストを読めませんでした")
 		return
 	}
+	// 添削動画の状態確認は、無料コミュニティを提供していない環境でも申込みに必要。
+	coaching := cloudinary.ValidCoachingPublicID(req.PublicID)
+	if (coaching && !s.cfg.CoachingEnabled) || (!coaching && !s.cfg.CommunityEnabled) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+		return
+	}
+	p, ok := s.requireProfile(w, r)
+	if !ok {
+		return
+	}
 	var check func() error
 	switch {
 	case cloudinary.ValidPublicID(req.PublicID):
 		check = func() error { return s.cloud.Ready(r.Context(), req.PublicID) }
-	case cloudinary.ValidCoachingPublicID(req.PublicID):
+	case coaching:
 		check = func() error { return s.cloud.CoachingVideoReady(r.Context(), req.PublicID) }
 	default:
 		FieldError(w, map[string]string{"public_id": "動画を選び直してください"})
@@ -125,6 +131,21 @@ func (s *Server) issueUpload(w http.ResponseWriter, r *http.Request, owner uuid.
 		Error(w, http.StatusTooManyRequests, "rate_limited", "アップロードの回数が1日の上限に達しました。明日またお試しください")
 		return
 	}
+	// 同じ本人ロック内で未使用の署名を確認。発行済みでも紐付け後は枠を空ける。
+	rows, err := tx.Query(r.Context(), unusedUploadSQL+` AND issued.owner_id=$1 LIMIT $2`, owner, maxUnusedUploads)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if len(ids) >= maxUnusedUploads {
+		Error(w, http.StatusTooManyRequests, "rate_limited", "未使用のアップロードが上限に達しました。時間をおいてお試しください")
+		return
+	}
 	signed, err := sign()
 	if err != nil {
 		writeAssetReadyError(w, err, noun)
@@ -187,6 +208,7 @@ func writeAssetReadyError(w http.ResponseWriter, err error, noun string) {
 
 // maxUploadSignsPerDay は、1人が1日(24時間)に受け取れる署名の数。署名があれば Cloudinary に直接アップロードできるので、数を絞る。
 const maxUploadSignsPerDay = 30
+const maxUnusedUploads = 15
 
 // uploadIssuedToMe は、この public_id の署名を、ログイン中の本人に出したかを確かめる。
 // public_id は公開 URL や署名付き URL に出るので、ID を知っているだけでは他人の画像・動画を使えないようにする。

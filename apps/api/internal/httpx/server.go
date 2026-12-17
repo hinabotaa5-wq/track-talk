@@ -195,7 +195,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		r.Get("/posts/{id}/comments", s.listComments)
 		r.With(s.requireInjury).Get("/injury/stats", s.injuryStats)
 		r.With(s.requireInjury).Get("/injury/data", s.injuryData)
-		r.Get("/practice", s.listUpcomingPractice)
+		r.With(s.requireCommunity).Get("/practice", s.listUpcomingPractice)
 		r.With(s.requireInjury).Get("/injury/groups", s.listInjuryGroups)
 		r.With(s.requireInjury).Get("/injury/groups/{part}/public", s.getPublicInjuryGroup)
 		r.Get("/products", s.listProducts)
@@ -226,6 +226,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Delete("/me", s.deleteAccount)
 			r.Get("/me/health-consent", s.getMyHealthConsent)
 			r.Post("/me/health-consent", s.myHealthConsent)
+			r.Get("/me/translation-consent", s.getMyTranslationConsent)
+			r.Post("/me/translation-consent", s.myTranslationConsent)
 			r.Post("/me/consents/overseas", s.consentOverseas)
 			r.Post("/me/consents/documents", s.consentDocuments)
 			r.Get("/me/consents/text-retention", s.getTextRetentionConsentDeadline)
@@ -279,14 +281,15 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Put("/coach/me/photos", s.setCoachProfilePhotos)
 			// コーチをやめるのは、提供を閉じているあいだもできるようにする。
 			r.Post("/coach/me/withdraw", s.withdrawCoach)
-			r.Post("/posts", s.createPost)
-			r.Post("/posts/youtube", s.citeYouTube)
-			r.Post("/posts/instagram", s.citeInstagram)
-			r.Post("/posts/x", s.citeXPost)
-			r.Post("/uploads/video", s.signVideoUpload)
+			r.With(s.requireCommunity).Post("/posts", s.createPost)
+			r.With(s.requireCommunity).Post("/posts/youtube", s.citeYouTube)
+			r.With(s.requireCommunity).Post("/posts/instagram", s.citeInstagram)
+			r.With(s.requireCommunity).Post("/posts/x", s.citeXPost)
+			r.With(s.requireCommunity).Post("/uploads/video", s.signVideoUpload)
+			// 投稿と添削で共用するため、提供フラグはハンドラで動画の種別ごとに確認する。
 			r.Post("/uploads/video/status", s.videoUploadStatus)
 			r.Post("/uploads/image", s.signImageUpload)
-			r.Patch("/posts/{id}", s.updatePost)
+			r.With(s.requireCommunity).Patch("/posts/{id}", s.updatePost)
 			r.Delete("/posts/{id}", s.deletePost)
 			r.Post("/posts/{id}/likes", s.likePost)
 			r.Delete("/posts/{id}/likes", s.unlikePost)
@@ -302,15 +305,15 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.With(s.requireInjury).Post("/posts/{id}/injury/updates", s.createInjuryUpdate)
 			r.With(s.requireInjury).Patch("/posts/{id}/injury/updates/{updateID}", s.updateInjuryUpdate)
 			r.With(s.requireInjury).Delete("/posts/{id}/injury/updates/{updateID}", s.deleteInjuryUpdate)
-			r.Post("/posts/{id}/practice/applications", s.applyPractice)
-			r.Post("/posts/{id}/practice/applications/{applicationID}/accept", s.acceptPractice)
-			r.Post("/posts/{id}/practice/applications/{applicationID}/decline", s.declinePractice)
-			r.Post("/posts/{id}/practice/applications/{applicationID}/rating", s.ratePractice)
-			r.Post("/posts/{id}/practice/dissolve", s.dissolvePractice)
+			r.With(s.requireCommunity).Post("/posts/{id}/practice/applications", s.applyPractice)
+			r.With(s.requireCommunity).Post("/posts/{id}/practice/applications/{applicationID}/accept", s.acceptPractice)
+			r.With(s.requireCommunity).Post("/posts/{id}/practice/applications/{applicationID}/decline", s.declinePractice)
+			r.With(s.requireCommunity).Post("/posts/{id}/practice/applications/{applicationID}/rating", s.ratePractice)
+			r.With(s.requireCommunity).Post("/posts/{id}/practice/dissolve", s.dissolvePractice)
 			r.Patch("/comments/{id}", s.updateComment)
 			r.Delete("/comments/{id}", s.deleteComment)
-			r.Post("/products/{id}/reviews", s.createProductReview)
-			r.Post("/product-requests", s.createProductRequest)
+			r.With(s.requireCommunity).Post("/products/{id}/reviews", s.createProductReview)
+			r.With(s.requireCommunity).Post("/product-requests", s.createProductRequest)
 			r.Delete("/product-reviews/{id}", s.deleteProductReview)
 			r.Post("/reports", s.createReport)
 			r.Get("/posts/{id}/my-reports", s.myReports)
@@ -623,10 +626,17 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 
 // requireNewAcceptance は、新規受付を止めている間、新しい申し込み・購入だけを断る。
 // 既存の契約・会話・返金・精算はこの対象にしない。
+// ops の新規販売停止 (本体 #1960) もここで効かせる。新規申込の作成と
+// 未払い Checkout の開き直しはこのミドルウェアで束ねられているため、
+// 停止中は全販売 (日本・米国) の入口が止まる。
 func (s *Server) requireNewAcceptance(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.cfg.CoachingNewAcceptance {
 			Error(w, http.StatusConflict, "new_acceptance_closed", "新しい申し込みは準備中です")
+			return
+		}
+		if err := s.requireSalesOpen(r.Context(), s.q); err != nil {
+			writeCheckoutError(w, err)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -665,6 +675,33 @@ func (s *Server) requireInjury(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// requireCommunity は、無料コミュニティを提供していない間、その作成系 API を無いものとして扱う（本体 #1962）。
+// 募集投稿による全員へのベル・プッシュ通知もここで止まる。既存投稿の閲覧・削除・通報・
+// 管理用の非表示はこの対象にしない。コメント・いいね・保存は、大会実況（kind=meet）と
+// ケガ有効時のケガ投稿を許可するため、ハンドラ側の communityInteractionAllowed で判定する。
+func (s *Server) requireCommunity(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.cfg.CommunityEnabled {
+			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// communityInteractionAllowed は、投稿へのコメント・いいね・保存を受け付けてよいかを返す。
+// コミュニティ提供中は常によい。閉鎖中は、大会タブの実況スレッド（kind=meet）と、
+// ケガ機能が有効な間のケガ投稿（kind=injury）だけを許可する。
+func (s *Server) communityInteractionAllowed(kind string) bool {
+	if s.cfg.CommunityEnabled {
+		return true
+	}
+	if kind == "meet" {
+		return true
+	}
+	return kind == "injury" && s.cfg.InjuryEnabled
 }
 
 // requireCoachList は、コーチ一覧を公開していない間、一覧 API を無いものとして扱う。

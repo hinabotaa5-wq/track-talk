@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("login then publish a text post", async ({ page }) => {
+test("login then post page redirects to coaching while community is closed", async ({ page }) => {
   test.skip(!process.env.CI, "CI の API と一緒に実行する");
   test.setTimeout(90_000);
 
@@ -26,17 +26,8 @@ test("login then publish a text post", async ({ page }) => {
   // 生まれた年は選択形式（本体 #1205）。
   await page.getByLabel("生まれた年").selectOption("2000");
   await page.getByRole("button", { name: "保存" }).click();
-  // 初回設定のあと、ログイン前に開こうとしていた投稿フォームへ戻る（#1261）。
-  await expect(page).toHaveURL("/posts/new", { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "文章・写真" })).toBeVisible({ timeout: 20_000 });
-
-  const body = `朝練の話 ${Date.now()}\n今日のスタートを共有します`;
-  await page.getByLabel("詳細").fill(body);
-  await page.getByRole("button", { name: "投稿する" }).click();
-  // フィードを当面閉じたため、投稿後は /?sort=new からリダイレクトで /coaching?sort=new に着地する（#1008）。
-  // フィード復帰時に投稿の見え方確認（投稿本文のリンクが見えること）へ戻す。
-  await expect.poll(() => {
-    const url = new URL(page.url());
-    return `${url.pathname}?${url.searchParams.toString()}`;
-  }, { timeout: 20_000 }).toBe("/coaching?sort=new");
+  // 無料コミュニティは未提供のため、初回設定のあと投稿フォームへ戻っても
+  // /coaching へリダイレクトされる（本体 #1962）。提供開始時は投稿フォームの
+  // 確認（見出し「文章・写真」・投稿して /coaching?sort=new に着地）へ戻す。
+  await expect(page).toHaveURL("/coaching", { timeout: 20_000 });
 });
