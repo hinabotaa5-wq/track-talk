@@ -571,3 +571,51 @@ func commerceTickRecord(key, reason string, now time.Time) commerce.Record {
 		ActorKind: commerce.ActorSystem, ActorID: "commerce-tick", At: now,
 	}
 }
+
+// スタンダードもプレミアムも回答全体を一括で返す。回答と同じtxで全単位を確定する。
+func (s *Server) markUSDOrderProvidedQ(ctx context.Context, q *db.Queries, requestID uuid.UUID, now time.Time, actor uuid.UUID) error {
+	id := requestID.String()
+	order, err := q.GetCommerceOrder(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	} // JPY
+	if err != nil {
+		return err
+	}
+	if order.CoachID != actor {
+		return commerce.ErrContract
+	}
+	units, err := q.ListCommerceUnits(ctx, id)
+	if err != nil {
+		return err
+	}
+	if len(units) == 0 {
+		return commerce.ErrContract
+	}
+	for _, u := range units {
+		row, err := q.GetCommerceUnitForUpdate(ctx, u.UnitID)
+		if err != nil {
+			return err
+		}
+		advance := func(to commerce.UnitState) error {
+			key := string(to) + ":" + row.UnitID
+			_, err := s.transitionCommerceUnitQ(ctx, q, row.UnitID, to, commerce.Record{ID: key, IdempotencyKey: key, ActorKind: commerce.ActorCoach, ActorID: actor.String(), At: now, ReasonCode: "answer_returned"})
+			return err
+		}
+		switch commerce.UnitState(row.State) {
+		case commerce.AwaitingAnswer:
+			if err := advance(commerce.AnswerStarted); err != nil {
+				return err
+			}
+		case commerce.AnswerStarted:
+		case commerce.Provided, commerce.QualityReview:
+			continue
+		default:
+			return commerce.ErrContract
+		}
+		if err := advance(commerce.Provided); err != nil {
+			return err
+		}
+	}
+	return nil
+}

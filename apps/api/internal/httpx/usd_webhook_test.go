@@ -12,9 +12,9 @@ import (
 // A09: USD Webhook の完了・再送・順序逆転・改変・署名不正。
 func TestUSDWebhookCompletesOnce(t *testing.T) {
 	fakeCoachingCloudinary(t)
-	h, _ := setupStripeConfigWithSalesTax(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true }, syntheticUSRates{})
+	h, fake := setupStripeConfigWithProviders(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true; cfg.CoachingEnabled = true }, syntheticUSRates{}, syntheticTTM{})
 	admin := adminToken(t, h)
-	coach, _ := onDutyCoach(t, h, admin)
+	coach, coachSession := onDutyCoach(t, h, admin)
 	seedUSDCheckoutPrices(t, coach)
 	uid, tok := demoRequester(t, h, admin)
 	registerTaxState(t, "KY")
@@ -93,6 +93,50 @@ func TestUSDWebhookCompletesOnce(t *testing.T) {
 	if balance != 0 || held != 0 {
 		t.Fatalf("coupon balance=%d held=%d after commit", balance, held)
 	}
+	if start := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+orderID+"/start", coachSession, nil); start.Code != 200 {
+		t.Fatalf("start %d %s", start.Code, start.Body)
+	}
+	// 返金側が先に進んでいる場合は回答を含めて取り消す。
+	for _, state := range []string{"unfulfilled_awaiting_refund", "refund_approved_awaiting_execution"} {
+		execSQLArgs(t, "UPDATE commerce_units SET state=$2 WHERE order_id=$1", orderID, state)
+		res := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+orderID+"/response", coachSession, responseBody())
+		if res.Code != 409 {
+			t.Fatalf("return during %s: %d %s", state, res.Code, res.Body)
+		}
+		var rolledBack bool
+		queryRowArgs(t, `SELECT status='in_review' AND NOT EXISTS(SELECT 1 FROM review_responses WHERE request_id=$1) FROM review_requests WHERE id=$1`, []any{orderID}, &rolledBack)
+		if !rolledBack {
+			t.Fatal("response persisted during refund")
+		}
+	}
+	execSQLArgs(t, "UPDATE commerce_units SET state='awaiting_answer' WHERE order_id=$1", orderID)
+	if res := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+orderID+"/response", coachSession, responseBody()); res.Code != http.StatusOK {
+		t.Fatalf("return %d %s", res.Code, res.Body)
+	}
+	var completed bool
+	queryRowArgs(t, `SELECT state FROM commerce_units WHERE order_id=$1`, []any{orderID}, &unitState)
+	queryRowArgs(t, `SELECT provision_completed_at IS NOT NULL FROM commerce_orders WHERE order_id=$1`, []any{orderID}, &completed)
+	if unitState != "provided" || !completed {
+		t.Fatalf("state=%s completed=%v", unitState, completed)
+	}
+
+	execSQLArgs(t, "UPDATE commerce_units SET submitted_at=now()-interval '49 hours' WHERE order_id=$1", orderID)
+	if res := tick(t, h, "tick-secret"); res.Code != 200 {
+		t.Fatalf("tick %d", res.Code)
+	}
+	if len(fake.refundList()) != 0 {
+		t.Fatal("returned order refunded")
+	}
+	var delivery, refund int
+	queryRowArgs(t, `SELECT count(*) FILTER (WHERE kind='delivery'),count(*) FILTER (WHERE kind='refund') FROM order_record_events WHERE order_id=$1`, []any{orderID}, &delivery, &refund)
+	if delivery != 1 || refund != 0 {
+		t.Fatalf("delivery=%d refund=%d", delivery, refund)
+	}
+	queryRowArgs(t, `SELECT balance_minor, reserved_minor FROM commerce_coupons WHERE coupon_id=$1`, []any{couponID}, &balance, &held)
+	if balance != 0 || held != 0 {
+		t.Fatal("coupon changed after return")
+	}
+
 }
 
 // A09: 支払い前の期限切れで Session を閉じ、注文は未払いのまま残る。
