@@ -368,6 +368,22 @@ func fillSessionFields(t *testing.T, object map[string]any) {
 	_ = json.Unmarshal(raw, &md)
 	var tables []string
 	switch md["kind"] {
+	case "commerce_us":
+		// 実際の Stripe の通知と同じく、Checkout が集めた請求先住所（国・州）を入れる（本体 #1988）。
+		// テストが customer_details を指定したときは変えない。
+		if _, ok := object["customer_details"]; ok {
+			return
+		}
+		pool, err := pgxpool.New(context.Background(), testDSN(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		var state string
+		if err := pool.QueryRow(context.Background(), `SELECT declared_state FROM commerce_us_checkouts WHERE order_id=$1`, md["order_id"]).Scan(&state); err == nil {
+			object["customer_details"] = map[string]any{"address": map[string]any{"country": "US", "state": state}}
+		}
+		return
 	case "review":
 		tables = []string{"review_payments"}
 	case "personal":
