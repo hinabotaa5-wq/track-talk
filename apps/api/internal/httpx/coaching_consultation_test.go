@@ -485,6 +485,7 @@ func TestConsultationPrivateReportsAndRetention(t *testing.T) {
 	}
 	// 新規の既定は退会まで保持。旧条件（legacy1y）の削除を確かめるため明示する。
 	execSQLArgs(t, `UPDATE coaching_consultations SET text_retention_policy='legacy1y',closed_at=now()-interval '13 months' WHERE id=$1`, c.ID)
+	seedWithdrawalTranslation(t, "consultation", c.ID)
 	if r := tick(t, h, "tick-secret"); r.Code != 200 {
 		t.Fatal(r.Body.String())
 	}
@@ -503,6 +504,7 @@ func TestConsultationPrivateReportsAndRetention(t *testing.T) {
 	if body != "" {
 		t.Fatal("old consultation retained")
 	}
+	checkWithdrawalTranslation(t, "consultation", c.ID, 0)
 }
 
 func TestConsultationGuardianPaymentAndMonthlyLimit(t *testing.T) {

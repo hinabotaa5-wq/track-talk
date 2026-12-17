@@ -46,6 +46,22 @@ func (q *Queries) DecrementLikeCountsForUser(ctx context.Context, userID uuid.UU
 	return err
 }
 
+const deleteAccountTranslationItems = `-- name: DeleteAccountTranslationItems :exec
+DELETE FROM coaching_translation_items t
+WHERE (t.ref_type = 'review' AND t.ref_id IN (
+    SELECT r.id FROM review_requests r WHERE r.requester_id = $1
+)) OR (t.ref_type = 'message' AND t.ref_id IN (
+    SELECT m.id FROM coaching_messages m JOIN coaching_contracts c ON c.id = m.contract_id
+    WHERE c.coach_id = $1 OR c.requester_id = $1
+))
+`
+
+// 退会で元の行も消えるものだけを対象とする。相談と退会コーチの回答は保持する。
+func (q *Queries) DeleteAccountTranslationItems(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAccountTranslationItems, userID)
+	return err
+}
+
 const deleteCoachProfileForUser = `-- name: DeleteCoachProfileForUser :exec
 DELETE FROM coach_profiles
 WHERE profile_id = $1

@@ -125,6 +125,21 @@ func (s *Server) issueUpload(w http.ResponseWriter, r *http.Request, owner uuid.
 		Error(w, http.StatusTooManyRequests, "rate_limited", "アップロードの回数が1日の上限に達しました。明日またお試しください")
 		return
 	}
+	// 同じ本人ロック内で未使用の署名を確認。発行済みでも紐付け後は枠を空ける。
+	rows, err := tx.Query(r.Context(), unusedUploadSQL+` AND issued.owner_id=$1 LIMIT $2`, owner, maxUnusedUploads)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	if len(ids) >= maxUnusedUploads {
+		Error(w, http.StatusTooManyRequests, "rate_limited", "未使用のアップロードが上限に達しました。時間をおいてお試しください")
+		return
+	}
 	signed, err := sign()
 	if err != nil {
 		writeAssetReadyError(w, err, noun)
@@ -187,6 +202,7 @@ func writeAssetReadyError(w http.ResponseWriter, err error, noun string) {
 
 // maxUploadSignsPerDay は、1人が1日(24時間)に受け取れる署名の数。署名があれば Cloudinary に直接アップロードできるので、数を絞る。
 const maxUploadSignsPerDay = 30
+const maxUnusedUploads = 15
 
 // uploadIssuedToMe は、この public_id の署名を、ログイン中の本人に出したかを確かめる。
 // public_id は公開 URL や署名付き URL に出るので、ID を知っているだけでは他人の画像・動画を使えないようにする。
