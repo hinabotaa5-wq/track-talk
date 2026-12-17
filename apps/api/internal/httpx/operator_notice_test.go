@@ -72,12 +72,8 @@ func TestCoachApplicationClosedSendsNoOperatorNotice(t *testing.T) {
 }
 
 // 問い合わせは送信元3種で各1通。本文に問い合わせ本文を含まず、連絡先は入力がある場合だけ載る。
+// 運営者通知は15分集約される（本体 #1963）ため、送信元ごとに新しいサーバーで確かめる。
 func TestInquiryNotifiesOperator(t *testing.T) {
-	h := setup(t)
-	user := uuid.New()
-	tu := tokenWithProfile(t, user, "合成利用者", true)
-	before := operatorMailCount()
-
 	cases := []struct {
 		source    string
 		category  string
@@ -91,6 +87,10 @@ func TestInquiryNotifiesOperator(t *testing.T) {
 		{source: "product_request", category: "other", subject: "相談の件名", body: "問い合わせ本文その3-含めてはいけない"},
 	}
 	for _, tc := range cases {
+		h := setup(t)
+		user := uuid.New()
+		tu := tokenWithProfile(t, user, "合成利用者", true)
+		before := operatorMailCount()
 		req := map[string]string{
 			"category": tc.category, "subject": tc.subject, "body": tc.body, "source": tc.source,
 		}
@@ -101,24 +101,10 @@ func TestInquiryNotifiesOperator(t *testing.T) {
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create %s %d %s", tc.source, rec.Code, rec.Body.String())
 		}
-	}
-	if got := operatorMailCount() - before; got != len(cases) {
-		t.Fatalf("mails = %d, want %d", got, len(cases))
-	}
-	// 直近3通を取り出して1通ずつ確かめる。
-	testOutboxMu.Lock()
-	var recent []sentMail
-	for i := len(testOutbox) - 1; i >= 0 && len(recent) < len(cases); i-- {
-		if m := testOutbox[i]; len(m.To) == 1 && m.To[0] == operatorNoticeTo {
-			recent = append([]sentMail{m}, recent...)
+		if got := operatorMailCount() - before; got != 1 {
+			t.Fatalf("source %s mails = %d, want 1", tc.source, got)
 		}
-	}
-	testOutboxMu.Unlock()
-	if len(recent) != len(cases) {
-		t.Fatalf("recent mails = %d, want %d", len(recent), len(cases))
-	}
-	for i, tc := range cases {
-		m := recent[i]
+		m := lastOperatorMail(t)
 		if m.Subject != "お問い合わせがありました" {
 			t.Fatalf("source %s subject %q", tc.source, m.Subject)
 		}

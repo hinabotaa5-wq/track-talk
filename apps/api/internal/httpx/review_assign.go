@@ -297,6 +297,8 @@ type coachingTickResult struct {
 	// 運営者通知メール: 申請から10分たった価格申請と、申し込みから1時間たった依頼。
 	OperatorPriceNoticesSent  int `json:"operator_price_notices_sent"`
 	OperatorReviewNoticesSent int `json:"operator_review_notices_sent"`
+	// 問い合わせ・通報の集約運営者通知（本体 #1963）。
+	OperatorAggregatedNoticesSent int `json:"operator_aggregated_notices_sent"`
 	// 失敗した段の名前（本体 #1979）。全段成功なら空の配列。エラー本文はログにだけ残す。
 	FailedStages []string `json:"failed_stages"`
 }
@@ -449,6 +451,12 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 			return err
 		}})
 	}
+	// 問い合わせ・通報の集約通知は、集約窓（15分）を過ぎた保留分を毎tick送る（本体 #1963）。
+	// 送信の失敗は関数の中でログに残し、段の失敗にはしない（エラーを返さない関数のため）。
+	stages = append(stages, jobStage{"operator_aggregated_notices", func(ctx context.Context) error {
+		out.OperatorAggregatedNoticesSent = s.flushAggregatedOperatorNotices(ctx)
+		return nil
+	}})
 	failed := runJobStages(ctx, "coaching tick stage failed", stages)
 	out.FailedStages = failed
 	return out, failed

@@ -115,7 +115,7 @@ tick が遅れている場合、依頼を開いた時にも期限切れを処理
 
 ### 段隔離・実行記録・アラート（本体 #1979）
 
-tick の各段（`expire_overdue_reviews` から `operator_review_notices` まで）は独立に実行し、1段が失敗しても後続段は止めません。失敗した段があれば、応答は HTTP 500 で件数と `failed_stages`（段名の配列）だけを返し、Scheduler の失敗として記録されます。エラー本文は応答に入れず、段ごとに次の定数メッセージの ERROR ログ（属性 `stage`・`err`）にだけ残します。全段成功のときは `coaching tick completed`（INFO）を出し、`failed_stages` は空の配列です。
+tick の各段（`expire_overdue_reviews` から `operator_aggregated_notices` まで）は独立に実行し、1段が失敗しても後続段は止めません。失敗した段があれば、応答は HTTP 500 で件数と `failed_stages`（段名の配列）だけを返し、Scheduler の失敗として記録されます。エラー本文は応答に入れず、段ごとに次の定数メッセージの ERROR ログ（属性 `stage`・`err`）にだけ残します。全段成功のときは `coaching tick completed`（INFO）を出し、`failed_stages` は空の配列です。
 
 ```
 coaching tick stage failed
