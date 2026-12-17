@@ -42,6 +42,7 @@ func (s *Server) getPrefecturePage(w http.ResponseWriter, r *http.Request) {
 	if recruitments == nil {
 		recruitments = []db.ListPrefectureRecruitmentsRow{}
 	}
+	w.Header().Set("Cache-Control", publicListCache)
 	JSON(w, http.StatusOK, map[string]any{
 		"prefecture":        map[string]string{"code": code, "name": prefectureNameOf(code)},
 		"recruitments":      recruitments,

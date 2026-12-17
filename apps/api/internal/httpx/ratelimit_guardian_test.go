@@ -87,3 +87,33 @@ func TestRateLimiterSweepDropsIdleGuardianReads(t *testing.T) {
 		t.Fatalf("guardian reads %v", l.guardianReads)
 	}
 }
+
+func TestRateLimiterPublicReads(t *testing.T) {
+	h := NewRateLimiter(nil).Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	check := func(method, path, ip string, want int) {
+		t.Helper()
+		r := httptest.NewRequest(method, path, nil)
+		r.RemoteAddr = ip + ":1111"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s got %d want %d", method, path, w.Code, want)
+		}
+	}
+	for _, tc := range []struct {
+		path  string
+		limit int
+	}{{"/v1/posts?q=test", 120}, {"/v1/posts", 600}, {"/health", 60}} {
+		for i := 0; i < tc.limit; i++ {
+			check([]string{"HEAD", "GET"}[i%2], tc.path, "203.0.113.1", 200)
+		}
+		check("GET", tc.path, "203.0.113.1", 429)
+		check("GET", tc.path, "203.0.113.2", 200)
+	}
+	for _, path := range []string{"posts?keyword=x", "coaches", "coaches/support-plan", "coaches/id", "coaches/id/availability", "coaches/id/support-consult", "coaching/plans/id", "coaching/featured-coaches", "posts/id/comments", "posts/id/meet-resources", "products/id/reviews", "injury/groups/x/public", "competitions"} {
+		check("GET", "/v1/"+path, "203.0.113.1", 429)
+	}
+	for _, path := range []string{"me", "coaching/contracts/id/messages", "injury/groups/x/posts"} {
+		check("GET", "/v1/"+path, "203.0.113.1", 200)
+	}
+}

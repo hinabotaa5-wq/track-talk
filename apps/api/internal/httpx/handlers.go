@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -324,6 +325,12 @@ func (s *Server) listMyPosts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listPosts(w http.ResponseWriter, r *http.Request) {
+	for _, field := range []string{"q", "keyword"} {
+		if utf8.RuneCountInString(r.URL.Query().Get(field)) > 100 {
+			JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{Code: "validation_error", Message: "入力内容を確認してください", Fields: map[string]string{field: "検索語は100文字以内で入力してください"}}})
+			return
+		}
+	}
 	var kind *string
 	if value := strings.TrimSpace(r.URL.Query().Get("kind")); value == "injury" {
 		// ケガの投稿は、部位のグループ(GET /v1/injury/groups/{part}/posts)から、参加した人だけが読める。

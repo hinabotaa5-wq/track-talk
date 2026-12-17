@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -279,6 +280,7 @@ type RateLimiter struct {
 	inquiries map[string][]time.Time
 	signups   map[string][]time.Time
 	// guardianReads は、保護者トークンの URL（/v1/guardian/...）への GET を IP ごとに数える。
+	publicReads   map[string][]time.Time
 	guardianReads map[string][]time.Time
 	// lastSweep は、来なくなった IP の行を最後にまとめて消した時刻。
 	lastSweep time.Time
@@ -292,6 +294,7 @@ func NewRateLimiter(v *auth.Verifier) *RateLimiter {
 		inquiries: map[string][]time.Time{},
 		signups:   map[string][]time.Time{},
 
+		publicReads:   map[string][]time.Time{},
 		guardianReads: map[string][]time.Time{},
 	}
 }
@@ -307,9 +310,15 @@ const guardianReadLimit = 60
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 保護者トークンの URL への GET は、トークンの総当たり・列挙を抑えるため IP ごとに数える（監査 S9-02）。
-		// ほかの GET は今までどおり数えない。
+		// 通常の公開 GET・検索・監視はそれぞれ独立した枠で数える。
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if bucket, limit := publicReadLimit(r); limit > 0 && !l.allowRead(l.publicReads, bucket, limit, r) {
+				Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
+				return
+			}
+		}
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, guardianPathPrefix) {
-			if !l.allowGuardianRead(r) {
+			if !l.allowRead(l.guardianReads, "", guardianReadLimit, r) {
 				Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
 				return
 			}
@@ -369,18 +378,38 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// allowGuardianRead は、保護者トークンの URL への GET をこの IP からもう1回受けてよいかを返し、受けるなら数える。
-func (l *RateLimiter) allowGuardianRead(r *http.Request) bool {
-	ip := rateKey(clientIP(r))
+// server.go の公開経路のみ。認証を要する同じ接頭辞の経路は対象外。
+var publicReadPath = regexp.MustCompile(`^/v1/(posts(/[^/]+(/(comments|meet-resources))?)?|practice|products(/[^/]+(/reviews)?)?|` +
+	`meet-threads/today|meet-resources|push/public-key|competitions|major-hosts|domestic-majors|prefectures/[^/]+|` +
+	`coaches(/[^/]+(/(availability|support-consult))?)?|coaching/(plans/[^/]+|featured-coaches)|injury/(stats|data|groups(/[^/]+/public)?))$`)
+
+func publicReadLimit(r *http.Request) (string, int) {
+	switch r.URL.Path {
+	case "/health":
+		return "health:", 60
+	case "/v1/posts":
+		q := r.URL.Query()
+		if strings.TrimSpace(q.Get("q")) != "" || strings.TrimSpace(q.Get("keyword")) != "" {
+			return "search:", 120
+		}
+	}
+	if publicReadPath.MatchString(r.URL.Path) {
+		return "public:", 600
+	}
+	return "", 0
+}
+
+func (l *RateLimiter) allowRead(reads map[string][]time.Time, bucket string, limit int, r *http.Request) bool {
+	ip := bucket + rateKey(clientIP(r))
 	now := time.Now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.sweep(now)
-	l.guardianReads[ip] = prune(l.guardianReads[ip], now.Add(-time.Minute))
-	if len(l.guardianReads[ip]) >= guardianReadLimit {
+	reads[ip] = prune(reads[ip], now.Add(-time.Minute))
+	if len(reads[ip]) >= limit {
 		return false
 	}
-	l.guardianReads[ip] = append(l.guardianReads[ip], now)
+	reads[ip] = append(reads[ip], now)
 	return true
 }
 
@@ -407,7 +436,7 @@ func (l *RateLimiter) sweep(now time.Time) {
 		return
 	}
 	l.lastSweep = now
-	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour, &l.signups: time.Hour, &l.guardianReads: time.Minute} {
+	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour, &l.signups: time.Hour, &l.guardianReads: time.Minute, &l.publicReads: time.Minute} {
 		for ip, times := range *m {
 			if times = prune(times, now.Add(-window)); len(times) == 0 {
 				delete(*m, ip)
@@ -475,3 +504,5 @@ func forwardedClient(header string) string {
 	}
 	return ""
 }
+
+const publicListCache = "public, max-age=60, s-maxage=300, stale-while-revalidate=60"

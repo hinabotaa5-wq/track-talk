@@ -147,3 +147,7 @@ API更新は同じイメージを予算停止用サービスにも反映しま�
 管理者は `profiles.is_admin = true` の利用者です。マイページの「アプリ管理」から、通報・問い合わせ・商品・コーチ応募の審査などを扱えます。管理APIはサーバー側で権限確認します。
 
 大会の自動取り込みは `.github/workflows/imports.yml`、コーチングの期限処理等は `deploy` 内の運用スクリプトを参照してください。詳しい公開手順は [docs/cloud-run-deploy.md](docs/cloud-run-deploy.md)、確認項目は [docs/launch.md](docs/launch.md) にあります。
+
+### APIのインスタンス数とリクエスト制限
+
+公開GET・HEADと書き込みの回数はインスタンスのメモリ内で数えるため、Cloud Run は max-instances=1 を前提とする。増やす前に必ずカウンターを全インスタンスで共有できる外部ストアに移す。
