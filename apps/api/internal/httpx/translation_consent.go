@@ -13,8 +13,10 @@ import (
 
 // 翻訳同意（#1955）。言語が異なる相手とのやり取りを外部翻訳（Anthropic）へ
 // 送ることへの同意を、規約・プライバシー同意とは分けて取る。
-// 同意しない・撤回した場合は翻訳を行わず原文のみ表示し、申込み・購入・
-// 回答受領は妨げない（同意をサービス条件にしない）。
+// 2026-12-18 運営者決定で形を変えた：言語が異なるコーチ（選手側と表示言語が
+// 違うコーチ）への新規申込みでは同意を必須にし、同じ言語のコーチでは聞かない
+// （チェックを表示しない）。撤回は設定画面からいつでもでき、撤回後は新しい
+// 翻訳を行わず原文のみ表示する（既存の依頼の回答受領は妨げない）。
 // 記録は consent_logs の kind=translation に、consented / declined /
 // withdrawn の最新行で状態を表す（日時・同意文版つき）。
 // 同意文の版は開示レーン（#1954）の文面確定に合わせて差し替える。
@@ -57,6 +59,32 @@ func (s *Server) requesterTranslationConsented(ctx context.Context, pairKey stri
 	}
 	granted, err := s.translationConsentGranted(ctx, id)
 	return err == nil && granted
+}
+
+// translationConsentMissingMessage は、言語が異なるコーチへの申込みで同意が無いときの欄エラー。
+const translationConsentMissingMessage = "言語が異なるコーチへのお申し込みには、翻訳への同意が必要です。説明を確認して、チェックを入れてください"
+
+// translationConsentRequired は、この選手側とコーチの組で翻訳同意が申込みに必要か
+// （両者の表示言語が異なるか）を返す。コーチの言語が読めない場合は必要としない
+// （翻訳の対象外になるため）。
+func (s *Server) translationConsentRequired(ctx context.Context, requesterID, coachID uuid.UUID) bool {
+	return s.translationPairFor(ctx, &coachID, &requesterID).target()
+}
+
+// validateTranslationConsent は、言語が異なるコーチへの申込みで翻訳同意が記録されて
+// いなければ fields に欄エラーを入れる。同意はチェックの操作時に記録済みのものを見る。
+func (s *Server) validateTranslationConsent(ctx context.Context, fields map[string]string, requesterID, coachID uuid.UUID) error {
+	if !s.translationConsentRequired(ctx, requesterID, coachID) {
+		return nil
+	}
+	granted, err := s.translationConsentGranted(ctx, requesterID)
+	if err != nil {
+		return err
+	}
+	if !granted {
+		fields["translation_consent"] = translationConsentMissingMessage
+	}
+	return nil
 }
 
 func (s *Server) getMyTranslationConsent(w http.ResponseWriter, r *http.Request) {
@@ -111,6 +139,15 @@ func (s *Server) writeTranslationConsent(w http.ResponseWriter, r *http.Request,
 		"consented": false,
 		"version":   translationConsentVersion,
 		"state":     "none",
+	}
+	// coach_id を付けて読むと、そのコーチへの申込みで同意が必要か（required）も返す。
+	// 読めない ID は必要なし（false）として返し、申込み時のサーバー判定に任せる。
+	if raw := r.URL.Query().Get("coach_id"); raw != "" {
+		required := false
+		if coachID, err := uuid.Parse(raw); err == nil {
+			required = s.translationConsentRequired(r.Context(), userID, coachID)
+		}
+		out["required"] = required
 	}
 	if err == nil {
 		state := "none"

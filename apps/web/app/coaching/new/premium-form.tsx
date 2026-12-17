@@ -197,6 +197,7 @@ export function PremiumRequestForm() {
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
   const [foreignConsent, setForeignConsent] = useState(false);
+  const [translationReady, setTranslationReady] = useState(false);
   // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
   const residence = useResidence(token);
   const residenceCountry = residence.country;
@@ -994,14 +995,15 @@ export function PremiumRequestForm() {
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
         {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-        <TranslationConsentCheckbox />
-        <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
+        <TranslationConsentCheckbox coachID={coach?.id ?? ""} onReadyChange={setTranslationReady} disabled={pending} />
+        <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady}>
           {pending ? L("送っています") : L("申込み内容を確認する")}
         </Button>
-        {!pending && (!estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)) ? (
+        {!pending && (!estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady) ? (
           <div role="status" className="space-y-1 text-xs text-slate-300">
             {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
             {videos.length === 0 ? <p>{L("動画を1本以上追加してください。")}</p> : null}
+            {coach && !translationReady ? <p>{L("翻訳への同意にチェックを入れてください。")}</p> : null}
                       </div>
         ) : null}
       </form>

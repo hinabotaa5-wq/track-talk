@@ -143,6 +143,7 @@ function StandardRequestPage() {
   const declared = declaration.checked;
   // 海外コーチ指名の特定同意（本体 #1557）。コーチを変えたらチェックは外す。
   const [foreignConsent, setForeignConsent] = useState(false);
+  const [translationReady, setTranslationReady] = useState(false);
   // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
   const residence = useResidence(token);
   const residenceCountry = residence.country;
@@ -764,14 +765,15 @@ function StandardRequestPage() {
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
           {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
           {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-          <TranslationConsentCheckbox />
-          <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
+          <TranslationConsentCheckbox coachID={coach?.id ?? ""} onReadyChange={setTranslationReady} disabled={pending} />
+          <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady}>
             {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}
           </Button>
-          {!pending && (!estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)) ? (
+          {!pending && (!estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady) ? (
             <div role="status" className="space-y-1 text-xs text-slate-300">
               {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
               {estimate && !coach ? <p>{L("コーチを選んでください。")}</p> : null}
+              {coach && !translationReady ? <p>{L("翻訳への同意にチェックを入れてください。")}</p> : null}
                           </div>
           ) : null}
         </form>
