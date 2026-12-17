@@ -26,18 +26,20 @@ import (
 )
 
 type Server struct {
-	cfg       config.Config
-	pool      *pgxpool.Pool
-	q         *db.Queries
-	auth      *auth.Verifier
-	authAdmin auth.Admin
-	identity  identityReader
-	limit     *RateLimiter
-	cloud     cloudinary.Client
-	push      push.Sender
-	stripe    stripe.Client
-	mail      mail.Client
-	ai        claude.Client
+	importWarnings importWarnings
+	schema         schemaCache
+	cfg            config.Config
+	pool           *pgxpool.Pool
+	q              *db.Queries
+	auth           *auth.Verifier
+	authAdmin      auth.Admin
+	identity       identityReader
+	limit          *RateLimiter
+	cloud          cloudinary.Client
+	push           push.Sender
+	stripe         stripe.Client
+	mail           mail.Client
+	ai             claude.Client
 	// 翻訳専用の設定。モデルは要約用と同じで、effort は一段上げて Medium（本体 #1567。翻訳版数は上げない）。
 	coachingTranslationModel  string
 	coachingTranslationEffort claude.Effort
@@ -168,6 +170,10 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		MaxAge:           300,
 	}))
 	r.Use(s.limit.Middleware)
+	if s.pool != nil {
+		s.logSchema()
+	}
+	r.Get("/version", s.version)
 	r.Get("/health", s.health)
 	r.Post(signupHookPath, s.beforeUserCreated)
 	// Cloud Scheduler から1分ごとに呼ばれる。秘密のヘッダーで確かめる。
@@ -781,12 +787,4 @@ func (s *Server) present(p postDTO) postDTO {
 		}
 	}
 	return p
-}
-
-func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	if err := s.pool.Ping(r.Context()); err != nil {
-		Error(w, http.StatusServiceUnavailable, "unhealthy", "データベースに接続できません")
-		return
-	}
-	JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

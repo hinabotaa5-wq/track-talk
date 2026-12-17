@@ -25,6 +25,7 @@ on:
 # Environment に DATABASE_URL が無い間は、同名のリポジトリのシークレットが使われる。
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: imports-${{ github.event.schedule || inputs.job }}
@@ -48,6 +49,18 @@ jobs:
         working-directory: apps/api
         run: go run ./cmd/importcompetitions
 
+      - name: Report import failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="[大会] ${GITHUB_JOB} の取り込み失敗"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $GITHUB_JOB" --limit 100 --json title | jq -r --arg title "$title" '[.[] | select(.title == $title)] | length')
+          if [[ "$existing" == 0 ]]; then
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "ジョブ $GITHUB_JOB が $(date -u +%FT%TZ) に失敗しました。実行記録 $url を確認し、失敗した取得元と欠落範囲を特定してください。直前のデータを保全し、原因の修正後に該当一覧の更新日時・欠落・公式発表との一致を確認し、復旧結果と実行記録を残してください。"
+          fi
+
   major-hosts:
     if: github.event.schedule == '0 0 1 1,5,9 *' || inputs.job == 'major-hosts'
     environment: Imports
@@ -65,6 +78,18 @@ jobs:
         working-directory: apps/api
         run: go run ./cmd/importmajors
 
+      - name: Report import failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="[大会] ${GITHUB_JOB} の取り込み失敗"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $GITHUB_JOB" --limit 100 --json title | jq -r --arg title "$title" '[.[] | select(.title == $title)] | length')
+          if [[ "$existing" == 0 ]]; then
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "ジョブ $GITHUB_JOB が $(date -u +%FT%TZ) に失敗しました。実行記録 $url を確認し、失敗した取得元と欠落範囲を特定してください。直前のデータを保全し、原因の修正後に該当一覧の更新日時・欠落・公式発表との一致を確認し、復旧結果と実行記録を残してください。"
+          fi
+
   domestic-majors:
     if: github.event.schedule == '0 0 * * 1' || inputs.job == 'domestic-majors'
     environment: Imports
@@ -81,3 +106,15 @@ jobs:
       - name: Import domestic majors
         working-directory: apps/api
         run: go run ./cmd/importdomestic
+
+      - name: Report import failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="[大会] ${GITHUB_JOB} の取り込み失敗"
+          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title $GITHUB_JOB" --limit 100 --json title | jq -r --arg title "$title" '[.[] | select(.title == $title)] | length')
+          if [[ "$existing" == 0 ]]; then
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "ジョブ $GITHUB_JOB が $(date -u +%FT%TZ) に失敗しました。実行記録 $url を確認し、失敗した取得元と欠落範囲を特定してください。直前のデータを保全し、原因の修正後に該当一覧の更新日時・欠落・公式発表との一致を確認し、復旧結果と実行記録を残してください。"
+          fi

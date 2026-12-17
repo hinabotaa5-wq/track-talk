@@ -1,6 +1,7 @@
 package httpx_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -28,6 +29,17 @@ func TestTargetMeetRoutesRemoved(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		if rec := doJSON(t, h, method, "/v1/me/target-meet", me, nil); rec.Code != http.StatusNotFound {
 			t.Fatalf("%s: got %d, want 404 (%s)", method, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestImportFreshnessFields(t *testing.T) {
+	h := setup(t)
+	for path, key := range map[string]string{"/v1/competitions?prefecture=00": "competitions", "/v1/domestic-majors?country=jp": "majors", "/v1/domestic-majors?country=us": "majors", "/v1/major-hosts": "hosts"} {
+		rec := doJSON(t, h, http.MethodGet, path, "", nil)
+		var data map[string]json.RawMessage
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &data) != nil || data[key] == nil || data["data_updated_at"] == nil || data["data_stale"] == nil {
+			t.Fatalf("%s code=%d keys missing", path, rec.Code)
 		}
 	}
 }

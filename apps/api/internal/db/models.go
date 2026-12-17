@@ -1811,6 +1811,13 @@ type NotificationSetting struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type NyAggregateNoticeState struct {
+	CoachID        uuid.UUID `json:"coach_id"`
+	Kind           string    `json:"kind"`
+	NotifiedAt     time.Time `json:"notified_at"`
+	EffectiveCents int64     `json:"effective_cents"`
+}
+
 type OrderRecord struct {
 	OrderID            string    `json:"order_id"`
 	UserID             uuid.UUID `json:"user_id"`

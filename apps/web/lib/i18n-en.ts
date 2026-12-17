@@ -4,6 +4,8 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "データ最終更新: {date}": "Last updated: {date}",
+  "更新が止まっている可能性があります。最新情報は大会の公式サイトでご確認ください。": "Updates may have stopped. Check the official event website for the latest information.",
   "〜": "–",
   "{v0} 〜 {v1}": "{v0} – {v1}",
   "{start} 〜 {end}": "{start} – {end}",
@@ -3153,6 +3155,7 @@ export const en: Readonly<Record<string, string>> = {
   "種類を選び直してください": "Choose the type again",
   "コーチの質問に答えるように、相談内容を直してください": "Edit your consultation to answer the coach's question",
   "この依頼はお支払いを待っていません": "This request isn't awaiting payment",
+  "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください": "You have unpaid requests. Complete payment for one of them or try again later.",
   "この依頼は返金手続き中のため、回答を返却できません": "You cannot return an answer while a refund is being processed for this request",
   "この依頼にはもう返答できません": "You can no longer reply to this request",
   "この見本動画はもう使っています": "This sample video is already in use",

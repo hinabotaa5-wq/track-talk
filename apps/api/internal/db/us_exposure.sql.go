@@ -9,6 +9,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -57,6 +58,19 @@ SELECT count(*)::bigint FROM us_exposure_intents
 
 func (q *Queries) CountUSExposureIntents(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countUSExposureIntents)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countUnpaidUSExposureIntentsForUser = `-- name: CountUnpaidUSExposureIntentsForUser :one
+SELECT count(*)::bigint FROM us_exposure_intents i
+JOIN commerce_orders o USING (order_id)
+WHERE o.user_id = $1::uuid AND o.paid_at IS NULL
+`
+
+func (q *Queries) CountUnpaidUSExposureIntentsForUser(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnpaidUSExposureIntentsForUser, userID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -143,6 +157,39 @@ func (q *Queries) InsertUSExposureIntent(ctx context.Context, orderID string) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listUSExposureUsers = `-- name: ListUSExposureUsers :many
+SELECT o.user_id, count(*) FILTER (WHERE o.paid_at IS NULL)::bigint AS unpaid,
+       count(*) FILTER (WHERE o.paid_at IS NOT NULL)::bigint AS paid
+FROM us_exposure_intents i JOIN commerce_orders o USING (order_id)
+GROUP BY o.user_id ORDER BY unpaid DESC, o.user_id LIMIT 10
+`
+
+type ListUSExposureUsersRow struct {
+	UserID uuid.UUID `json:"user_id"`
+	Unpaid int64     `json:"unpaid"`
+	Paid   int64     `json:"paid"`
+}
+
+func (q *Queries) ListUSExposureUsers(ctx context.Context) ([]ListUSExposureUsersRow, error) {
+	rows, err := q.db.Query(ctx, listUSExposureUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUSExposureUsersRow
+	for rows.Next() {
+		var i ListUSExposureUsersRow
+		if err := rows.Scan(&i.UserID, &i.Unpaid, &i.Paid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markUSExposureWarned = `-- name: MarkUSExposureWarned :execrows

@@ -385,6 +385,8 @@ var publicReadPath = regexp.MustCompile(`^/v1/(posts(/[^/]+(/(comments|meet-reso
 
 func publicReadLimit(r *http.Request) (string, int) {
 	switch r.URL.Path {
+	case "/version":
+		return "public:", 600
 	case "/health":
 		return "health:", 60
 	case "/v1/posts":

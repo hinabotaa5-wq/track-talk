@@ -192,6 +192,8 @@ PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/monthly-reminder.sh
 
 ## DB とメディアのバックアップ
 
+本体DBの喪失時は[復元手順と照合](runbooks/db-restore.md)に従う。
+
 Cloud Run Job `track-talk-db-backup` が毎日3時30分（日本時間、Cloud Scheduler）に DB を読み取り専用でダンプし、バックアップ用バケットの `database/` に置きます。日曜だけ、続けて Cloudinary の全メディアを `media/` に写します。バケットは30日で古いものを消します。コードは `deploy/cloud-run/db-backup/` にあります。
 
 使う設定は、`DATABASE_URL`（秘密 `track-talk-db-backup-url` への参照）、`BACKUP_BUCKET`、`CLOUDINARY_BACKUP`（秘密 `track-talk-cloudinary-backup` への参照。`cloud`・`key`・`secret` を持つ JSON で、Admin API の一覧と非公開メディアのダウンロードを使います。認証は Admin API の宛先にだけ付け、公開メディアの配信 URL は認証なしで取得します）です。Cloudinary のキーを作り直したら、この秘密にも新しいバージョンを足してください。古いキーのままだとメディアだけが `http_status: 401` で失敗します。
@@ -388,3 +390,13 @@ gcloud run jobs update track-talk-payment-counts --region asia-northeast1 \
 migration 000127以降の返金・調整・適用・除外が存在するとき、downは拒否します。実際の返金や送金はDBスキーマの巻き戻しでは取り消せません。取引発生後は前進修正を基本とし、旧APIリビジョンへ戻すだけでは安全と扱いません（旧コードは返金済み報酬の除外台帳を参照しません）。戻す必要がある場合は、先に送金・返金と関連する定期処理を止め、Stripeとアプリの操作・残高・処理中状態を照合し、台帳を保全した復旧手順を個別に確定してください。
 
 遅延返金失敗の継続照合は、Stripeが銀行からの返却に最大30日かかると説明する期間に7日の余裕を加え、成功記録後37日間を対象とします（[Stripe公式](https://docs.stripe.com/refunds#handle-failed-refunds)）。`refund.updated`・`refund.failed`の受信追加も投入時に設定確認してください。tick停止中は定期照合は動かず、再開は機能開放時の別判断です。
+
+### 大会データの更新確認
+
+Imports の各ジョブが失敗すると同じジョブの未解決通知を検索し、なければ実行記録を付けて Issue を作る。国内主要は国内・米国を独立に保存する。国内は取得できなかった大会の識別子をログに出し、重複を除いて25大会未満なら取得分を保存した後に失敗とする。国際大会の再取得間隔は6日で、週次実行の時刻差を吸収する。
+
+国際・国内・米国の一覧はそれぞれ最終更新から8日超、開催地は世界選手権と五輪それぞれの最新更新のうち古い方から135日超で注意を表示する。欠損も警告対象とする。15分ごとの見回りは対象ごとに日本時間で1日1回まで通知する。再起動時は再通知する場合がある。部分取得でも更新日は進むため、失敗通知の欠落一覧も確認する。
+
+## 公開コミットの確認
+
+Deploy API の Version check、Deploy Web の Published check、EXPECT_COMMIT に対象の完全な SHA を指定した deploy/smoke/readonly-smoke.sh のすべての合格をもってデプロイ完了とする。
