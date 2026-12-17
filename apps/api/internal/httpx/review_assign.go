@@ -295,6 +295,8 @@ type coachingTickResult struct {
 	// 運営者通知メール: 申請から10分たった価格申請と、申し込みから1時間たった依頼。
 	OperatorPriceNoticesSent  int `json:"operator_price_notices_sent"`
 	OperatorReviewNoticesSent int `json:"operator_review_notices_sent"`
+	// 問い合わせ・通報の集約運営者通知（本体 #1963）。
+	OperatorAggregatedNoticesSent int `json:"operator_aggregated_notices_sent"`
 }
 
 // runCoachingTick は、返却期限の処理・リマインド・決済の再試行を行う。
@@ -405,6 +407,8 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error
 			return out, err
 		}
 	}
+	// 問い合わせ・通報の集約通知は、集約窓（15分）を過ぎた保留分を毎tick送る。
+	out.OperatorAggregatedNoticesSent = s.flushAggregatedOperatorNotices(ctx)
 	return out, nil
 }
 

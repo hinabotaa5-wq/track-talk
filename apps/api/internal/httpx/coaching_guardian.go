@@ -280,7 +280,10 @@ func (s *Server) reportGuardianMessage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var reportID uuid.UUID
 	var reportCreatedAt time.Time
-	err = s.tx(ctx, func(q *db.Queries) error {
+	err = s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
+		if err := checkReportLimit(ctx, tx, minor, true); err != nil {
+			return err
+		}
 		if err := q.LockConsultationRoot(ctx, m.ContractID); err != nil {
 			return err
 		}
@@ -294,12 +297,16 @@ func (s *Server) reportGuardianMessage(w http.ResponseWriter, r *http.Request) {
 		reportID, reportCreatedAt = row.ID, row.CreatedAt
 		return err
 	})
+	if errors.Is(err, errContactReportLimit) {
+		writeContactReportLimit(w, "report")
+		return
+	}
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
 	s.notifyAdminsMinorReport(r.Context())
-	s.notifyReportOperator(r.Context(), reportID, "coaching_message", req.Reason, true, reportCreatedAt)
+	s.notifyReportOperator(r.Context(), reportID, "coaching_message", req.Reason, true, true, reportCreatedAt)
 	// 通報の行には子の ID が入るので返さない。
 	JSON(w, http.StatusCreated, map[string]any{"reported": true})
 }
