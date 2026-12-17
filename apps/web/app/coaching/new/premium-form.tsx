@@ -1,5 +1,6 @@
 "use client";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
+import { TranslationConsentCheckbox } from "@/components/translation-consent";
 import { useHeaderBackOverride } from "@/components/header-back-override";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
@@ -993,6 +994,7 @@ export function PremiumRequestForm() {
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
         {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
+        <TranslationConsentCheckbox />
         <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent)}>
           {pending ? L("送っています") : L("申込み内容を確認する")}
         </Button>

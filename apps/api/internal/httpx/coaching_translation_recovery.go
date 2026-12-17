@@ -249,6 +249,10 @@ func (s *Server) ensureTranslationWork(ctx context.Context, work []translationWo
 }
 
 func (s *Server) ensureOneTranslation(ctx context.Context, w translationWork, existing map[uuid.UUID]map[string]db.CoachingTranslationItem) workResult {
+	// 翻訳同意（#1955）: 同意なし・撤回後は外部呼び出しを一切行わない。
+	if !s.requesterTranslationConsented(ctx, w.pairKey) {
+		return workResult{outcome: translateDeferred}
+	}
 	hash := itemSourceHash(w.unit.source)
 	ex, exOK := existing[w.refID][w.unit.key]
 	if exOK && ex.State == itemStateDone && ex.SourceHash == hash &&
@@ -323,6 +327,8 @@ type translationViewer struct {
 	locale string
 	flagOn bool
 	pair   translationPair
+	// consent は選手側の翻訳同意（#1955）。同意なし・撤回後は生成も表示もしない。
+	consent bool
 }
 
 func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID *uuid.UUID) translationViewer {
@@ -332,18 +338,22 @@ func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID 
 		v.locale = s.recipientLocale(ctx, uid)
 	}
 	v.pair = s.translationPairFor(ctx, coachID, requesterID)
+	if requesterID != nil {
+		granted, err := s.translationConsentGranted(ctx, *requesterID)
+		v.consent = err == nil && granted
+	}
 	return v
 }
 
 func (v translationViewer) generationOn(s *Server) bool {
-	return v.flagOn && v.pair.target() && s.cfg.AnthropicAPIKey != ""
+	return v.flagOn && v.consent && v.pair.target() && s.cfg.AnthropicAPIKey != ""
 }
 
 // displayStateFor は1項目の表示状態と、訳を表示してよいかを返す。
 // 対象外・自分の文・表示言語と訳の言語が合わない・フラグOFF・同言語ペアは not_applicable で訳も出さない。
 // 版数だけ古い項目は旧訳を表示し ready。生成中・未生成は pending、直近の失敗は failed。
 func (v translationViewer) displayStateFor(u translationUnit, own bool, ex db.CoachingTranslationItem, ok bool, legacyReady bool, now time.Time) (string, bool) {
-	if !v.flagOn || !v.pair.target() || own || v.locale != targetLang(u.dir) {
+	if !v.flagOn || !v.consent || !v.pair.target() || own || v.locale != targetLang(u.dir) {
 		return displayNotApplicable, false
 	}
 	if legacyReady {
