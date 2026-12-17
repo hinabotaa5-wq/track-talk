@@ -2,6 +2,7 @@ package httpx_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -143,5 +144,43 @@ func TestCommunityClosedKeepsReadingDeletionAndMeetComments(t *testing.T) {
 	// 自分の投稿の削除は残る（非表示後でも本人は消せる）。
 	if rec := doJSON(t, h, http.MethodDelete, "/v1/posts/"+textPost.String(), ta, nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete own post %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// 投稿用の動画を閉じていても、添削の申込みは同じ状態確認APIを使う。
+func TestCommunityClosedCoachingVideoStatus(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setupNoCommunity(t)
+	owner := token(t, uuid.New())
+	rec := doJSON(t, h, http.MethodPost, "/v1/uploads/coaching-video?eager=1", owner, nil)
+	var signed struct {
+		PublicID string `json:"public_id"`
+	}
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &signed) != nil || signed.PublicID == "" {
+		t.Fatalf("sign %d", rec.Code)
+	}
+	const path = "/v1/uploads/video/status"
+	check := func(tok, id string, want int) {
+		t.Helper()
+		rec := doJSON(t, h, http.MethodPost, path, tok, map[string]string{"public_id": id})
+		var status struct {
+			Ready bool `json:"ready"`
+		}
+		if rec.Code != want || want == 200 && (json.Unmarshal(rec.Body.Bytes(), &status) != nil || !status.Ready) {
+			t.Fatalf("status %d want %d: %s", rec.Code, want, rec.Body.String())
+		}
+	}
+	check(owner, signed.PublicID, 200)
+	check(token(t, uuid.New()), signed.PublicID, 422)
+	check(owner, "track-talk/"+uuid.NewString(), 404)
+}
+
+func TestCoachingVideoStatusHiddenWithoutCoaching(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setupConfig(t, func(c *config.Config) { c.CoachingEnabled = false })
+	owner := token(t, uuid.New())
+	id := signedCoachingVideo(t, h, owner)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/uploads/video/status", owner, map[string]string{"public_id": id}); rec.Code != 404 {
+		t.Fatalf("status %d", rec.Code)
 	}
 }
