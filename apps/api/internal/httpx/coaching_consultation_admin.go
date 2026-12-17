@@ -15,7 +15,10 @@ import (
 func (s *Server) reportConsultation(w http.ResponseWriter, r *http.Request, reporter, id uuid.UUID, reason, detail string, guardian bool) {
 	var reportID uuid.UUID
 	var reportCreatedAt time.Time
-	err := s.tx(r.Context(), func(q *db.Queries) error {
+	err := s.txRaw(r.Context(), func(q *db.Queries, tx pgx.Tx) error {
+		if err := checkReportLimit(r.Context(), tx, reporter, guardian); err != nil {
+			return err
+		}
 		initial, err := q.GetConsultation(r.Context(), id)
 		if err != nil {
 			return err
@@ -42,15 +45,20 @@ func (s *Server) reportConsultation(w http.ResponseWriter, r *http.Request, repo
 		reportID, reportCreatedAt = row.ID, row.CreatedAt
 		return err
 	})
+	if errors.Is(err, errContactReportLimit) {
+		writeContactReportLimit(w, "report")
+		return
+	}
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
 	c, err := s.q.GetConsultation(r.Context(), id)
-	if err == nil && c.Minor {
+	minor := err == nil && c.Minor
+	if minor {
 		s.notifyAdminsMinorReport(r.Context())
 	}
-	s.notifyReportOperator(r.Context(), reportID, "coaching_consultation", reason, guardian, reportCreatedAt)
+	s.notifyReportOperator(r.Context(), reportID, "coaching_consultation", reason, guardian, guardian || minor, reportCreatedAt)
 	JSON(w, 201, map[string]any{"reported": true})
 }
 func (s *Server) reportGuardianConsultation(w http.ResponseWriter, r *http.Request) {

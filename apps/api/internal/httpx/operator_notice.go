@@ -137,11 +137,14 @@ func inquiryNoticeMail(source, category, subject, userID string, contactEmail *s
 
 // notifyOperatorNotice は保存成功後の運営者通知を送る。送信に失敗しても（メール未設定を含む）
 // 呼び出し元の保存は成功のままにし、識別子とエラーの種類だけをログに残す。
-// 本文・連絡先の値はログに出さない。再送キュー・outbox は作らない。
-func (s *Server) notifyOperatorNotice(ctx context.Context, msg mail.Message, idempotencyKey, idKey, idValue string) {
+// 本文・連絡先の値はログに出さない。失敗は戻り値でも返し、集約対象
+// （問い合わせ・通報）は呼び出し側が保留に戻して tick で再送を試みる。
+func (s *Server) notifyOperatorNotice(ctx context.Context, msg mail.Message, idempotencyKey, idKey, idValue string) error {
 	if err := s.mail.Send(ctx, msg, idempotencyKey); err != nil {
 		slog.Warn("operator notice mail failed", idKey, idValue, "err", err)
+		return err
 	}
+	return nil
 }
 
 // coachApplicationNoticeKey の冪等キーはプロフィールID＋保存後の applied_at。
@@ -192,9 +195,11 @@ func (s *Server) notifyCoachProfileUpdate(ctx context.Context, profileID, name s
 		"profile_id", profileID)
 }
 
-// notifyInquiry は問い合わせの保存成功後に運営者へ1通送る。応答を失敗させない。
+// notifyInquiry は問い合わせの保存成功後に運営者へ知らせる。応答を失敗させない。
+// 量産対策として15分集約＋全体上限を通す（本体 #1963）。脆弱性報告
+// （category=disclosure）は集約せず即時送信する。
 func (s *Server) notifyInquiry(ctx context.Context, inquiryID, source, category, subject, userID string, contactEmail *string, receivedAt time.Time) {
-	s.notifyOperatorNotice(ctx,
+	s.notifyAggregatedOperatorNotice(ctx, operatorNoticeInquiry, category == "disclosure",
 		inquiryNoticeMail(source, category, subject, userID, contactEmail, receivedAt, s.operatorAdminLink()),
 		inquiryNoticeKey(inquiryID),
 		"inquiry_id", inquiryID)
@@ -385,9 +390,11 @@ func reportNoticeMail(targetType, reason string, byGuardian bool, createdAt time
 	}
 }
 
-// notifyReportOperator は、通報の保存成功後に運営者へ1通送る。応答を失敗させない。
-func (s *Server) notifyReportOperator(ctx context.Context, reportID uuid.UUID, targetType, reason string, byGuardian bool, createdAt time.Time) {
-	s.notifyOperatorNotice(ctx,
+// notifyReportOperator は、通報の保存成功後に運営者へ知らせる。応答を失敗させない。
+// 量産対策として15分集約＋全体上限を通す（本体 #1963）。保護者からの通報と
+// 未成年が絡む通報（urgent）は安全に関わるため集約せず即時送信する。
+func (s *Server) notifyReportOperator(ctx context.Context, reportID uuid.UUID, targetType, reason string, byGuardian, urgent bool, createdAt time.Time) {
+	s.notifyAggregatedOperatorNotice(ctx, operatorNoticeReport, urgent || byGuardian,
 		reportNoticeMail(targetType, reason, byGuardian, createdAt, s.operatorAdminLink()),
 		"report-operator-notice-"+reportID.String(),
 		"report_id", reportID.String())

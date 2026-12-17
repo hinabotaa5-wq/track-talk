@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -425,14 +426,25 @@ func (s *Server) createProductRequest(w http.ResponseWriter, r *http.Request) {
 	if req.URL != "" {
 		body += "\n公式ページ: " + req.URL
 	}
-	if _, err := s.q.CreateInquiry(r.Context(), db.CreateInquiryParams{
-		ID:       uuid.New(),
-		UserID:   p.ID,
-		Category: "request",
-		Subject:  subject,
-		Body:     body,
-		Source:   "product_request",
-	}); err != nil {
+	err := s.txRaw(r.Context(), func(q *db.Queries, tx pgx.Tx) error {
+		if err := checkInquiryLimit(r.Context(), tx, p.ID, "product_request"); err != nil {
+			return err
+		}
+		_, err := q.CreateInquiry(r.Context(), db.CreateInquiryParams{
+			ID:       uuid.New(),
+			UserID:   p.ID,
+			Category: "request",
+			Subject:  subject,
+			Body:     body,
+			Source:   "product_request",
+		})
+		return err
+	})
+	if errors.Is(err, errContactReportLimit) {
+		writeContactReportLimit(w, "inquiry")
+		return
+	}
+	if err != nil {
 		MapDBError(w, err)
 		return
 	}
