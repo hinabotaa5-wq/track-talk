@@ -342,7 +342,7 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			items = foreignProvisionPremiumItems
 		}
 		// 露出カウンタ: 注文作成と同じtxで同期的に数える（本体 #1903）。
-		w, err := s.claimUSExposureIntent(ctx, q, orderID.String(), now)
+		w, err := s.claimUSExposureIntent(ctx, q, owner, orderID.String(), now)
 		if err != nil {
 			return err
 		}
@@ -579,6 +579,8 @@ func writeUSDCheckoutError(w http.ResponseWriter, err error) {
 		writeSalesTaxQuoteError(w, tax.error)
 	case errors.Is(err, errUSDQuoteChanged), errors.Is(err, commerce.ErrConflict):
 		Error(w, http.StatusConflict, "usd_quote_changed", "見積りが変わりました。もう一度ご確認ください。")
+	case errors.Is(err, errUSExposureUserLimit):
+		Error(w, http.StatusConflict, "us_exposure_user_limit", "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください")
 	case errors.Is(err, errLaunchGateClosed), errors.Is(err, errUSExposureLimit), errors.Is(err, errUSExposureWindow), errors.Is(err, errUSAutoCutoff):
 		Error(w, http.StatusConflict, "us_launch_gate_closed", "米国での販売は現在受け付けていません。")
 	case errors.Is(err, errUSDCheckoutClosed):
