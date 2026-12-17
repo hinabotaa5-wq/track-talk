@@ -252,3 +252,61 @@ func TestCommerceTickTimersAndPauseExclusion(t *testing.T) {
 		t.Fatalf("unit state after tick: %+v %v", units, err)
 	}
 }
+
+func TestUSDReturnedUnits(t *testing.T) {
+	for _, scenario := range []string{"standard", "premium", "rollback"} {
+		t.Run(scenario, func(t *testing.T) {
+			s := commerceTestServer(t)
+			ctx := context.Background()
+			id, coach := uuid.New(), uuid.New()
+			now := time.Now().UTC().Truncate(time.Second)
+			product := "standard"
+			units := []commerceUnitInput{{UnitID: id.String() + ":single", Kind: commerce.UnitSingle}}
+			if scenario != "standard" {
+				product = "premium"
+				units = []commerceUnitInput{{UnitID: id.String() + ":group:1", Kind: commerce.UnitGroup}, {UnitID: id.String() + ":group:2", Kind: commerce.UnitGroup}, {UnitID: id.String() + ":summary", Kind: commerce.UnitSummary}}
+			}
+			if _, err := s.createCommerceOrder(ctx, commerceOrderInput{OrderID: id.String(), CoachID: coach, UserID: uuid.New(), Product: product, Units: units, IsTest: commerce.No, State: commerce.OrderInProgress, PaidAt: &now}); err != nil {
+				t.Fatal(err)
+			}
+			for _, u := range units {
+				if _, err := s.transitionCommerceUnit(ctx, u.UnitID, commerce.AwaitingAnswer, commerceRec("submit:"+u.UnitID, commerce.ActorUser, now)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			complete := func(q *db.Queries) error { return s.markUSDOrderProvidedQ(ctx, q, id, now.Add(time.Minute), coach) }
+			if scenario == "rollback" {
+				if _, err := s.transitionCommerceUnit(ctx, units[2].UnitID, commerce.Unfulfilled, commerceRec("timeout", commerce.ActorSystem, now.Add(49*time.Hour))); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.tx(ctx, complete); !errors.Is(err, commerce.ErrContract) {
+					t.Fatalf("unexpected return: %v", err)
+				}
+				row, err := s.q.GetCommerceUnitForUpdate(ctx, units[0].UnitID)
+				if err != nil || row.State != "awaiting_answer" {
+					t.Fatalf("partial return: %s %v", row.State, err)
+				}
+				return
+			}
+			for i := 0; i < 2; i++ {
+				if err := s.tx(ctx, complete); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out, err := s.runCommerceTick(ctx, now.Add(49*time.Hour))
+			if err != nil || out.RefundsExecuted != 0 {
+				t.Fatalf("tick %+v %v", out, err)
+			}
+			order, err := s.q.GetCommerceOrder(ctx, id.String())
+			if err != nil || order.ProvisionCompletedAt == nil {
+				t.Fatalf("completion %v", err)
+			}
+			for _, u := range units {
+				row, err := s.q.GetCommerceUnitForUpdate(ctx, u.UnitID)
+				if err != nil || row.State != "provided" {
+					t.Fatalf("unit after tick %s %v", row.State, err)
+				}
+			}
+		})
+	}
+}
