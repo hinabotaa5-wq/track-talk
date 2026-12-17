@@ -202,22 +202,26 @@ func (r CoachRecord) Sellable() (bool, []string) {
 // 税務身分が未確認の間は外国人かどうか自体が未確定のため、
 // tax_status_unconfirmed で止め、源泉判定を先回りしません。
 func (r CoachRecord) PaymentReady() (bool, []string) {
-	ok, reasons := r.Sellable()
+	_, reasons := r.Sellable()
+	reasons = append(reasons, r.PaymentOnlyReasons()...)
+	return len(reasons) == 0, reasons
+}
+
+// PaymentOnlyReasons excludes sale restrictions that must not block earned payouts.
+func (r CoachRecord) PaymentOnlyReasons() []string {
+	var reasons []string
 	if !r.Work.Confirmed() {
 		reasons = append(reasons, "work_location_unconfirmed")
-		ok = false
 	}
 	if r.TaxStatus == TaxStatusUnconfirmed || r.TaxStatus == "" {
 		reasons = append(reasons, "tax_status_unconfirmed")
-		ok = false
 	}
 	if r.TaxStatus == TaxStatusForeign &&
 		strings.EqualFold(r.Work.Country, "US") &&
 		!r.WithholdingSetupDone {
 		reasons = append(reasons, "withholding_setup_incomplete")
-		ok = false
 	}
-	return ok, reasons
+	return reasons
 }
 
 // Registry はコーチ判定記録の集合です。永続化は呼び出し側のアダプタが

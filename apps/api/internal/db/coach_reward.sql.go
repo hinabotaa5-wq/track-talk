@@ -204,6 +204,31 @@ func (q *Queries) GetCoachTaxRecord(ctx context.Context, coachID uuid.UUID) (Coa
 	return i, err
 }
 
+const hasPayableUSDCoachReward = `-- name: HasPayableUSDCoachReward :one
+SELECT EXISTS (
+  SELECT 1 FROM coach_reward_records
+  WHERE coach_id = $1::uuid
+    AND base_currency = 'USD'
+    AND status IN ('accrued', 'partially_cancelled')
+    AND remittance_id IS NULL
+    AND closing_date <= $2::date
+    AND reward_amount_minor - cancellation_minor - offset_minor > 0
+)
+`
+
+type HasPayableUSDCoachRewardParams struct {
+	CoachID           uuid.UUID `json:"coach_id"`
+	ClosingOnOrBefore time.Time `json:"closing_on_or_before"`
+}
+
+// Checkout は送金候補をロックせず、純額が正のものだけを見る。
+func (q *Queries) HasPayableUSDCoachReward(ctx context.Context, arg HasPayableUSDCoachRewardParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPayableUSDCoachReward, arg.CoachID, arg.ClosingOnOrBefore)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertCoachRemittance = `-- name: InsertCoachRemittance :one
 INSERT INTO coach_remittances (
     id, coach_id, currency, amount_minor, route, idempotency_key)

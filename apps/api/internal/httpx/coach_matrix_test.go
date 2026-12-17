@@ -1,12 +1,15 @@
 package httpx
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/coachmatrix"
+	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func completeCoachMatrixRecord() coachmatrix.CoachRecord {
@@ -94,5 +97,36 @@ func TestApplyCoachMatrixUpdateWorkChangeForcesReassessment(t *testing.T) {
 	bad.Judgments.ABC = "maybe"
 	if _, err := applyCoachMatrixUpdate(nil, bad, now); err == nil {
 		t.Fatal("invalid judgment accepted")
+	}
+}
+
+func TestCoachMatrixPayableReadFailure(t *testing.T) {
+	s := commerceTestServer(t)
+	ctx := t.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// Temporary relations isolate a broken reward read from all other connections.
+	for _, stmt := range []string{
+		"CREATE TEMP TABLE coach_matrix_records (LIKE public.coach_matrix_records INCLUDING DEFAULTS)",
+		"CREATE TEMP TABLE coach_reward_records (id uuid)",
+	} {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := uuid.New()
+	_, err = tx.Exec(ctx, `INSERT INTO coach_matrix_records
+		(coach_id, abc,irs,flsa,insurance,freelance,contract,final_consent,final_consent_version,final_consent_at)
+		VALUES ($1,'pass','pass','pass','pass','pass','pass','pass','test',now())`, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = requireCoachUSSellable(ctx, db.New(tx), id)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42703" {
+		t.Fatalf("expected missing reward column error, got %v", err)
 	}
 }

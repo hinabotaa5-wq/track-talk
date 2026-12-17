@@ -414,6 +414,21 @@ func coachRemittanceEligible(tax db.CoachTaxRecord) bool {
 	return tax.IdentityVerifiedAt != nil && rec.Sellable()
 }
 
+func requireCoachRemittanceEligible(ctx context.Context, q *db.Queries, coachID uuid.UUID, currency string) error {
+	tax, err := q.GetCoachTaxRecord(ctx, coachID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !coachRemittanceEligible(tax)) {
+		return errCoachUnverified
+	}
+	if err != nil || currency != "USD" {
+		return err
+	}
+	row, err := q.GetCoachMatrix(ctx, coachID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && len(coachMatrixDomain(row, "").PaymentOnlyReasons()) > 0) {
+		return errCoachUnverified
+	}
+	return err
+}
+
 type coachRemittanceCreateReq struct {
 	CoachID         uuid.UUID `json:"coach_id"`
 	Currency        string    `json:"currency"`
@@ -454,11 +469,7 @@ func (s *Server) adminCreateCoachRemittance(w http.ResponseWriter, r *http.Reque
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		tax, err := q.GetCoachTaxRecord(r.Context(), req.CoachID)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !coachRemittanceEligible(tax)) {
-			return errCoachUnverified
-		}
-		if err != nil {
+		if err := requireCoachRemittanceEligible(r.Context(), q, req.CoachID, req.Currency); err != nil {
 			return err
 		}
 		rows, err := q.ListPayableCoachRewards(r.Context(), db.ListPayableCoachRewardsParams{
@@ -555,8 +566,8 @@ func (s *Server) adminSendCoachRemittance(w http.ResponseWriter, r *http.Request
 		return
 	}
 	// Re-check the B4/B5 boundary at send time, not only at creation.
-	tax, err := s.q.GetCoachTaxRecord(r.Context(), current.CoachID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !coachRemittanceEligible(tax)) {
+	err = requireCoachRemittanceEligible(r.Context(), s.q, current.CoachID, current.Currency)
+	if errors.Is(err, errCoachUnverified) {
 		Error(w, http.StatusConflict, "coach_unverified",
 			"本人確認・税務身分が未確定のコーチは送金対象にできません")
 		return

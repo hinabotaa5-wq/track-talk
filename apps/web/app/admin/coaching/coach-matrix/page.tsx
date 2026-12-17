@@ -116,6 +116,7 @@ function CoachMatrixEditor({ coach, token, onSaved }: {
       {coach.reasons.length ? (
         <p className="text-sm">販売不可理由: {coach.reasons.map(reasonLabel).join("、")}</p>
       ) : null}
+      <p className="text-sm">{coach.payment_ready ? "支払い準備完了" : "支払い準備未完了"}</p>
       {coach.payment_reasons.length ? (
         <p className="text-sm">支払い未準備理由: {coach.payment_reasons.map(reasonLabel).join("、")}</p>
       ) : null}

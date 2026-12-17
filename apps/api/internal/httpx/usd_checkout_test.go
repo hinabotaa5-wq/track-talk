@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/config"
@@ -234,4 +235,70 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUSDCheckoutPaymentReadiness(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, f := setupStripeConfigWithSalesTax(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true }, syntheticUSRates{})
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
+	uid, tok := demoRequester(t, h, admin)
+	setTestResidence(t, uid, "US", "PA")
+	setTestAdultAssessment(t, uid, "PA")
+	seedUSConsents(t, uid)
+	body := addUSConsentBody(reviewBodyFor(t, h, tok))
+	body["body_condition"] = "synthetic condition"
+	body["method"] = "card"
+	attachUSDQuote(t, h, tok, body, coach, "standard", "PA", false)
+	check := func(block bool) {
+		t.Helper()
+		r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+		if block {
+			if r.Code < 400 || !strings.Contains(r.Body.String(), "coach_not_us_sellable") || !strings.Contains(r.Body.String(), "このコーチは現在、米国向けの受付をしていません") {
+				t.Fatalf("expected generic refusal: %d %s", r.Code, r.Body)
+			}
+		} else if r.Code != 201 {
+			t.Fatalf("expected checkout: %d %s", r.Code, r.Body)
+		}
+	}
+	missing := func() {
+		t.Helper()
+		for _, pair := range [][2]string{{"", "us_person"}, {"US", "unconfirmed"}, {"US", "foreign"}} {
+			execSQLArgs(t, `UPDATE coach_matrix_records SET work_country=$2,tax_status=$3 WHERE coach_id=$1`, coach, pair[0], pair[1])
+			check(true)
+		}
+	}
+	id := seedDueUSDReward(t, coach)
+	missing()
+	if len(f.sessions) != 0 {
+		t.Fatal("created blocked session")
+	}
+	execSQLArgs(t, `UPDATE coach_matrix_records SET work_country='',tax_status='unconfirmed' WHERE coach_id=$1`, coach)
+	execSQLArgs(t, `UPDATE coach_reward_records SET closing_date=closing_date+1 WHERE id=$1`, id)
+	check(false)
+	execSQLArgs(t, `UPDATE coach_reward_records SET closing_date=closing_date-1,status='partially_cancelled', cancellation_minor=50,offset_minor=20 WHERE id=$1`, id)
+	check(false)
+	execSQLArgs(t, `UPDATE coach_reward_records SET offset_minor=0,base_currency='JPY' WHERE id=$1`, id)
+	check(false)
+	execSQLArgs(t, `INSERT INTO coach_remittances (id,coach_id,currency,amount_minor,route,idempotency_key) VALUES ($1,$2,'USD',20,'wise',$3)`, id, coach, id.String())
+	execSQLArgs(t, `UPDATE coach_reward_records SET base_currency='USD',remittance_id=id WHERE id=$1`, id)
+	check(false)
+	execSQLArgs(t, `UPDATE coach_reward_records SET remittance_id=NULL WHERE id=$1`, id)
+	missing()
+	execSQLArgs(t, `UPDATE coach_matrix_records SET withholding_setup_done=true WHERE coach_id=$1`, coach)
+	check(false)
+	if len(f.sessions) != 1 {
+		t.Fatal("unexpected session count")
+	}
+}
+
+func seedDueUSDReward(t *testing.T, coach uuid.UUID) uuid.UUID {
+	t.Helper()
+	id := uuid.New()
+	today := time.Now()
+	execSQLArgs(t, `INSERT INTO coach_reward_records
+	(id,coach_id,order_id,unit_id,unit_kind,base_currency,base_amount_minor,rate_bps,reward_amount_minor,route,closing_date,pay_earliest,pay_latest,completed_at,idempotency_key)
+	VALUES ($1,$2,$3,'one','single','USD',100,7000,70,'wise',$4,$4,$4,now(),$3)`, id, coach, id.String(), today)
+	return id
 }
