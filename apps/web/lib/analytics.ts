@@ -10,7 +10,8 @@ export const umamiBeforeSendName = "umamiBeforeSend";
 // 例外は /coaching のページビューだけ：広告のUTM（source/medium/campaign）だけを
 // 最小payloadで記録し、フォーム内容・個人情報・他のクエリは送らない（#1927）。
 export function isCoachingPath(pathname: string): boolean {
-  const path = pathname.split(/[?#]/)[0];
+  // 英語版(/en/coaching)も同じコーチング画面として除外する。
+  const path = pathname.split(/[?#]/)[0].replace(/^\/en(?=\/|$)/, "");
   return ["/coaching", "/coaches", "/coach", "/admin/coaching", "/reviews"].some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
@@ -18,7 +19,7 @@ export function isCoachingPath(pathname: string): boolean {
 
 export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(type,payload){
   var hide=function(v){return typeof v==="string"?v.split(/[?#]/)[0].replace(/\\/guardian\\/(?!paid(?:[/?#]|$))[^/?#]+/g,"/guardian/:token"):v;};
-  var coaching=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0];return ["/coaching","/coaches","/coach","/admin/coaching","/reviews"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
+  var coaching=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/^\\/en(?=\\/|$)/,"");return ["/coaching","/coaches","/coach","/admin/coaching","/reviews"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
   var utm=function(payload){
     if(typeof payload.name==="string")return false;
     if(typeof payload.url!=="string")return false;

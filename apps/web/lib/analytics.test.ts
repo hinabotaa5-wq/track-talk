@@ -37,6 +37,24 @@ describe("umamiBeforeSend", () => {
     expect(send("event", { url: "/memo" })).toEqual({ url: "/memo", referrer: undefined });
   });
 
+  it("cancels analytics on the English coaching screen and its subpaths", () => {
+    const send = load();
+    for (const url of [
+      "/en/coaching",
+      "/en/coaching/",
+      "/en/coaching/apply",
+      "/en/coaching?utm_campaign=x",
+      "/en/coaching/apply?utm_campaign=x",
+      "https://track-talk.netlify.app/en/coaching",
+      "https://track-talk.netlify.app/en/coaching?utm_source=instagram&utm_medium=cpc&utm_campaign=x",
+    ]) {
+      expect(send("event", { url })).toBe(false);
+    }
+    expect(send("event", { url: "/en/coaching?utm_campaign=x", name: "search_submitted" })).toBe(false);
+    expect(send("event", { url: "/en/coaching?utm_campaign=x", name: "push_guide_shown" })).toBe(false);
+    expect(send("event", { url: "/en" })).toEqual({ url: "/en", referrer: undefined });
+  });
+
   it("strips identifiers and device details from push guide events", () => {
     expect(load()("event", {
       name: "push_guide_shown", website: "site", hostname: "track-talk.netlify.app",
@@ -166,6 +184,13 @@ describe("operation analytics", () => {
   it("does not track events on coaching screens", () => {
     const track = vi.fn();
     vi.stubGlobal("window", { location: { hostname: "track-talk.netlify.app", pathname: "/coaching/apply" }, umami: { track } });
+    trackEvent("search_submitted");
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("does not track events on the English coaching screen", () => {
+    const track = vi.fn();
+    vi.stubGlobal("window", { location: { hostname: "track-talk.netlify.app", pathname: "/en/coaching" }, umami: { track } });
     trackEvent("search_submitted");
     expect(track).not.toHaveBeenCalled();
   });
