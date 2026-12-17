@@ -98,7 +98,7 @@ func TestCoachingTranslationJapaneseCoachEnglishAthleteReview(t *testing.T) {
 	})
 	ov = reviewViewMap(t, h, "/v1/coaching/requests/"+id, owner)
 	resp := nestedMap(t, ov, "response")
-	if resp["good_point_en"] != fakeEnglishTranslation("1台目までの8歩が安定しています") || resp["good_point_en_translation_state"] != "ready" ||
+	if resp["good_point_en"] != fakeEnglishTranslation(translationGoodPoint) || resp["good_point_en_translation_state"] != "ready" ||
 		resp["good_point_ja"] != nil || resp["good_point_ja_translation_state"] != "not_applicable" {
 		t.Fatalf("owner response good_point %+v", resp)
 	}
@@ -338,14 +338,14 @@ func TestCoachingTranslationLocaleSwitchBothDirections(t *testing.T) {
 	waitForItem(t, trReview, id, "response.good_point", trDone)
 	ov = reviewViewMap(t, h, "/v1/coaching/requests/"+id, owner)
 	resp = nestedMap(t, ov, "response")
-	if resp["good_point_ja"] != fakeJapaneseTranslation("1台目までの8歩が安定しています") || resp["good_point_en"] != nil {
+	if resp["good_point_ja"] != fakeJapaneseTranslation(translationGoodPoint) || resp["good_point_en"] != nil {
 		t.Fatalf("direction switch good_point %+v", resp)
 	}
 	// 両方向の訳が互いを上書きせず共存する。
 	if got := storedItem(t, trReview, id, "question@ja"); got.Translation != fakeJapaneseTranslation(translationQuestion) {
 		t.Fatalf("question@ja overwritten %+v", got)
 	}
-	if got := storedItem(t, trReview, id, "response.good_point@en"); got.Translation != fakeEnglishTranslation("1台目までの8歩が安定しています") {
+	if got := storedItem(t, trReview, id, "response.good_point@en"); got.Translation != fakeEnglishTranslation(translationGoodPoint) {
 		t.Fatalf("good_point@en overwritten %+v", got)
 	}
 }

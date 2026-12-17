@@ -319,12 +319,40 @@ const (
 	translationSubject = "3レーン、青いユニフォーム"
 )
 
+// 文字数下限（本体 #1924）を満たす翻訳テスト用の回答本文。
+var (
+	translationGoodPoint = longJP("1台目までの8歩が安定しています。", 120)
+	translationFixPoint  = longJP("踏切が近いので半足ぶん手前で踏み切りましょう。", 160)
+	translationDrill     = longJP("ミニハードル5台を1.5m間隔で3セット行いましょう。", 120)
+	translationHitokoto  = longJP("次は抜き脚だけ意識してみましょう。", 120)
+)
+
+// englishResponseBody は文字数下限（本体 #1924、英語250 words）を満たす英語の回答。
+func englishResponseBody() map[string]any {
+	longEN := func(prefix string, words int) string {
+		body := prefix
+		for len(strings.Fields(body)) < words {
+			body += " Keep your hips tall, strike the ground under your body, and switch your arms and legs quickly together."
+		}
+		return body
+	}
+	return map[string]any{
+		"good_point":       longEN("Your first eight steps are stable.", 60),
+		"fix_points":       []string{longEN("Take off half a foot earlier and lift the trail knee higher.", 90)},
+		"drill":            longEN("Mini hurdles, 5 hurdles at 1.5m spacing, 3 sets.", 60),
+		"hitokoto":         longEN("Focus only on the trail leg next time.", 60),
+		"cue":              "Push the ground straight down.",
+		"success_criteria": "The knee lines up above the ankle at touchdown.",
+		"next_video":       "From the side, 5m away, hurdles 1 to 3.",
+	}
+}
+
 func translationResponseBody() map[string]any {
 	return map[string]any{
-		"good_point": "1台目までの8歩が安定しています",
-		"fix_points": []string{"踏切が近いので半足ぶん手前で踏み切りましょう", "抜き脚の膝を高く"},
-		"drill":      "ミニハードル5台を1.5m間隔で3セット",
-		"hitokoto":   "次は抜き脚だけ意識してみましょう",
+		"good_point": translationGoodPoint,
+		"fix_points": []string{translationFixPoint, "抜き脚の膝を高く"},
+		"drill":      translationDrill,
+		"hitokoto":   translationHitokoto,
 		// 回答の新しい型（本体 #1013）の3欄。本変更で訳の対象になった（本体 #1565）。
 		"cue":              "地面を真下に押す",
 		"success_criteria": "接地の瞬間に膝が足首の真上にそろって見える",
@@ -492,8 +520,8 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	fixes := body["fix_points"].([]string)
 	for key, want := range map[string]string{
-		"response.good_point": fakeJapaneseTranslation("1台目までの8歩が安定しています"),
-		"response.drill":      fakeJapaneseTranslation("ミニハードル5台を1.5m間隔で3セット"),
+		"response.good_point": fakeJapaneseTranslation(translationGoodPoint),
+		"response.drill":      fakeJapaneseTranslation(translationDrill),
 		"response.hitokoto":   "日本語訳",
 		"response.cue":        "日本語訳",
 	} {
@@ -505,7 +533,7 @@ func TestCoachingTranslationReview(t *testing.T) {
 		t.Fatalf("fix_point item %+v", got)
 	}
 	rv, raw = getReviewTranslationView(t, h, "/v1/coaching/requests/"+id, owner)
-	if rv.Response == nil || rv.Response.GoodPoint != "1台目までの8歩が安定しています" || rv.Response.GoodPointJa == nil ||
+	if rv.Response == nil || rv.Response.GoodPoint != translationGoodPoint || rv.Response.GoodPointJa == nil ||
 		len(rv.Response.FixPointsJa) != 2 || rv.Response.DrillJa == nil || rv.Response.HitokotoJa == nil || rv.Response.CueJa == nil {
 		t.Fatalf("requester response view %s", raw)
 	}
@@ -1179,15 +1207,7 @@ func TestCoachingTranslationSkipsEnglishEnglishReview(t *testing.T) {
 	ai := &fakeTranslator{}
 	h := setupTranslationStripe(t, ai, nil)
 	owner, coach, _, id := translationReviewLocales(t, h, "en", "en")
-	body := map[string]any{
-		"good_point":       "Your first eight steps are stable.",
-		"fix_points":       []string{"Take off half a foot earlier.", "Lift the trail knee higher."},
-		"drill":            "Mini hurdles, 5 hurdles at 1.5m spacing, 3 sets.",
-		"hitokoto":         "Focus only on the trail leg next time.",
-		"cue":              "Push the ground straight down.",
-		"success_criteria": "The knee lines up above the ankle at touchdown.",
-		"next_video":       "From the side, 5m away, hurdles 1 to 3.",
-	}
+	body := englishResponseBody()
 	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, body); r.Code != http.StatusOK {
 		t.Fatalf("response %d %s", r.Code, r.Body.String())
 	}
@@ -1415,15 +1435,7 @@ func TestCoachingTranslationLegacyFallbackHiddenForEnglishEnglish(t *testing.T) 
 	ai := &fakeTranslator{}
 	h := setupTranslationStripe(t, ai, nil)
 	owner, coach, _, id := translationReviewLocales(t, h, "en", "en")
-	body := map[string]any{
-		"good_point":       "Your first eight steps are stable.",
-		"fix_points":       []string{"Take off half a foot earlier.", "Lift the trail knee higher."},
-		"drill":            "Mini hurdles, 5 hurdles at 1.5m spacing, 3 sets.",
-		"hitokoto":         "Focus only on the trail leg next time.",
-		"cue":              "Push the ground straight down.",
-		"success_criteria": "The knee lines up above the ankle at touchdown.",
-		"next_video":       "From the side, 5m away, hurdles 1 to 3.",
-	}
+	body := englishResponseBody()
 	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, body); r.Code != http.StatusOK {
 		t.Fatalf("response %d %s", r.Code, r.Body.String())
 	}

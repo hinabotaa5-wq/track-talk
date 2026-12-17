@@ -21,12 +21,16 @@ import (
 
 // 添削の返答・評価。確認質問と補足（本体 #1181）は review_clarify.go。
 // コーチは回答の型（本体 #1067）どおり、良い点1つ・改善点（fix_points、UIは1つ・APIは1〜2つ）・おすすめのドリル・
-// コーチなら明日から何をするか（hitokoto 列を流用）の4項目（各300字・必須）と、任意で見本動画を返す。
+// コーチなら明日から何をするか（hitokoto 列を流用）の4項目（各1000字・必須、版1以上の依頼は文字数下限つき）と、任意で見本動画を返す。
 // キュー・成功の目安・次に撮る動画（本体 #1013 の型）は任意。旧 Web からの送信の互換のため、値があるときだけ検証して保存し、
 // 無い・空のときは NULL で保存する。
 // ★の評価と、7日後の「役に立ちましたか」も扱う。
 
 const maxResponseChars = 300
+
+// スタンダード4項目の上限（本体 #1924）。英語の下限（改善点80 words・合計250 words）が
+// 300字上限では届かないため、4項目だけ1000字へ上げる。追加項目・見どころ・任意欄は300字のまま。
+const maxStandardResponseChars = 1000
 
 var helpfulAnswers = []string{"yes", "some", "no"}
 
@@ -41,10 +45,17 @@ func oneOf(v string, options []string) bool {
 
 // responseTextError は、返答の1項目の文字数と連絡先らしき文字列を確かめる。問題がなければ空。
 func responseTextError(label, value string) string {
+	return responseTextErrorMax(label, value, maxResponseChars)
+}
+
+func responseTextErrorMax(label, value string, maxChars int) string {
 	if value == "" {
 		return label + "を入力してください"
 	}
-	if utf8.RuneCountInString(value) > maxResponseChars {
+	if utf8.RuneCountInString(value) > maxChars {
+		if maxChars == maxStandardResponseChars {
+			return label + "は1000文字以内で入力してください"
+		}
 		return label + "は300文字以内で入力してください"
 	}
 	if looksLikeContact(value) {
@@ -284,7 +295,7 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	fields := map[string]string{}
-	if e := responseTextError("良い点", good); e != "" {
+	if e := responseTextErrorMax("良い点", good, maxStandardResponseChars); e != "" {
 		fields["good_point"] = e
 	}
 	switch {
@@ -294,17 +305,26 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		fields["fix_points"] = "改善点は2つまでです"
 	default:
 		for _, f := range fixes {
-			if e := responseTextError("改善点", f); e != "" {
+			if e := responseTextErrorMax("改善点", f, maxStandardResponseChars); e != "" {
 				fields["fix_points"] = e
 				break
 			}
 		}
 	}
-	if e := responseTextError("ドリル", drill); e != "" {
+	if e := responseTextErrorMax("ドリル", drill, maxStandardResponseChars); e != "" {
 		fields["drill"] = e
 	}
-	if e := responseTextError("コーチなら明日から何をするか", hitokoto); e != "" {
+	if e := responseTextErrorMax("コーチなら明日から何をするか", hitokoto, maxStandardResponseChars); e != "" {
 		fields["hitokoto"] = e
+	}
+	// 文字数下限（本体 #1924）。版1以上の依頼にだけ掛ける。
+	if current.AnswerMinLengthVersion >= 1 {
+		validateAnswerMinLength(fields, "response_total", "回答全体で500文字以上、または英語で250 words以上で入力してください", 500, 250, p.Locale, []answerMinField{
+			{key: "good_point", message: "良い点は80文字以上、または英語で45 words以上で入力してください", value: good, minJP: 80, minEN: 45},
+			{key: "fix_points", message: "改善点は150文字以上、または英語で80 words以上で入力してください", value: strings.Join(fixes, "\n"), minJP: 150, minEN: 80},
+			{key: "drill", message: "ドリルは80文字以上、または英語で45 words以上で入力してください", value: drill, minJP: 80, minEN: 45},
+			{key: "hitokoto", message: "コーチなら明日から何をするかは80文字以上、または英語で45 words以上で入力してください", value: hitokoto, minJP: 80, minEN: 45},
+		})
 	}
 	// キュー・成功の目安・次に撮る動画は任意（本体 #1067）。値があるときだけ従来どおり確かめる。
 	if cue != "" {

@@ -2265,6 +2265,7 @@ type ReviewRequest struct {
 	TextRetentionCoachConsentAt   *time.Time `json:"text_retention_coach_consent_at"`
 	Events                        []string   `json:"events"`
 	OperatorNoticeSentAt          *time.Time `json:"operator_notice_sent_at"`
+	AnswerMinLengthVersion        int16      `json:"answer_min_length_version"`
 }
 
 type ReviewRequestVideo struct {

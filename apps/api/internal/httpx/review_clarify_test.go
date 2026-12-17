@@ -214,7 +214,7 @@ func TestPremiumExistingReviewClarify(t *testing.T) {
 	created := createPremium(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1)), "pi_card_premium_clarify")
 	premiumStart(t, h, tc, created.ID)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc,
-		map[string]any{"summary": "まとめ：リズムは良いです", "sections": premiumSections(1)}); rec.Code != http.StatusOK {
+		map[string]any{"summary": premiumSummary(), "sections": premiumSections(1)}); rec.Code != http.StatusOK {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	raw := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.String()

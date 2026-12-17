@@ -532,9 +532,11 @@ func (s *Server) coachRequestJSON(rr db.ReviewRequest, withVideo bool) map[strin
 		"requested_coach_id": rr.RequestedCoachID,
 		"coach_reward_yen":   rr.BasePriceYen * reviewSharePercent / 100,
 		// 依頼の作成時に固定した追加項目のタイトル（本体 #1086）。回答フォームの追加の欄になる。
-		"offer_items":  nonNilStrings(rr.OfferItems),
-		"info_request": infoRequestJSON(rr),
-		"withdrawal":   withdrawalJSON(rr),
+		"offer_items": nonNilStrings(rr.OfferItems),
+		// 回答の文字数下限の版（本体 #1924）。版1以上の依頼でだけフォームに下限を出す。
+		"answer_min_length_version": rr.AnswerMinLengthVersion,
+		"info_request":              infoRequestJSON(rr),
+		"withdrawal":                withdrawalJSON(rr),
 		// 海外コーチとのやり取りの訳（本体 #916）。詳細の応答でだけ withReviewTranslations が入れ、それ以外は null。
 		"question_en":     nil,
 		"info_request_ja": nil,
