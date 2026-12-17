@@ -66,6 +66,7 @@ func (s *Server) listProducts(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		out = append(out, productJSON(row.ID, row.Kind, row.Brand, row.Name, row.ImageUrl, row.ProductUrl, row.Discontinued, row.ReviewCount, row.AvgRating))
 	}
+	w.Header().Set("Cache-Control", publicListCache)
 	JSON(w, http.StatusOK, map[string]any{"products": out, "meta": meta{Page: int(page), PerPage: int(per), Total: total}})
 }
 
@@ -104,6 +105,7 @@ func (s *Server) productRanking(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		out = append(out, productJSON(row.ID, row.Kind, row.Brand, row.Name, row.ImageUrl, row.ProductUrl, row.Discontinued, row.ReviewCount, row.AvgRating))
 	}
+	w.Header().Set("Cache-Control", publicListCache)
 	JSON(w, http.StatusOK, map[string]any{
 		"event":       event,
 		"event_label": eventLabel(event),

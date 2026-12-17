@@ -25,6 +25,7 @@ func (s *Server) listMajorHosts(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.ListUpcomingMajorHostsRow{}
 	}
+	w.Header().Set("Cache-Control", publicListCache)
 	JSON(w, http.StatusOK, map[string]any{"hosts": rows})
 }
 
@@ -55,6 +56,7 @@ func (s *Server) listDomesticMajors(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.ListDomesticMajorsRow{}
 	}
+	w.Header().Set("Cache-Control", publicListCache)
 	JSON(w, http.StatusOK, map[string]any{"majors": rows})
 }
 
@@ -97,6 +99,7 @@ func (s *Server) listCompetitions(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.Competition{}
 	}
+	w.Header().Set("Cache-Control", publicListCache)
 	JSON(w, http.StatusOK, map[string]any{
 		"competitions": rows,
 		"season_year":  season,
