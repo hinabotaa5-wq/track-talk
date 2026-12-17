@@ -1026,7 +1026,12 @@ func (s *Server) savePost(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := s.getReadablePost(w, r, id); !ok {
+	post, ok := s.getReadablePost(w, r, id)
+	if !ok {
+		return
+	}
+	if !s.communityInteractionAllowed(post.Kind) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
 	if _, err := s.q.InsertSave(r.Context(), db.InsertSaveParams{PostID: id, UserID: p.ID}); err != nil {
@@ -1063,6 +1068,10 @@ func (s *Server) likePost(w http.ResponseWriter, r *http.Request) {
 	}
 	post, ok := s.getReadablePost(w, r, id)
 	if !ok {
+		return
+	}
+	if !s.communityInteractionAllowed(post.Kind) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
 	tx, err := s.pool.Begin(r.Context())
@@ -1220,6 +1229,12 @@ func (s *Server) createComment(w http.ResponseWriter, r *http.Request) {
 	}
 	post, ok := s.getReadablePost(w, r, postID)
 	if !ok {
+		return
+	}
+	// コミュニティ閉鎖中は、大会実況（kind=meet）とケガ有効時のケガ投稿以外への
+	// コメント作成を無いものとして扱う（本体 #1962）。
+	if !s.communityInteractionAllowed(post.Kind) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
 	allowed, err := s.practiceCommentAllowed(r.Context(), post, p.ID)

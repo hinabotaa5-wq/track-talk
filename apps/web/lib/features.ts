@@ -12,6 +12,12 @@ export const coachingEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_ENAB
 // この値と API の INJURY_ENABLED の両方を "1" にしてから Deploy する。
 export const injuryEnabled = flagEnabled(process.env.NEXT_PUBLIC_INJURY_ENABLED);
 
+// 無料コミュニティ（投稿・コメント・募集・練習参加・商品レビュー）。未提供のため空の間は
+// 作成系ページへ入れず、sitemap・通知設定・投稿詳細からも入口を出さない（本体 #1962）。
+// 既存投稿の閲覧・削除・通報と大会実況へのコメントは残す。復活は運営者の指示で
+// この値と API の COMMUNITY_ENABLED の両方を "1" にしてから Deploy する。
+export const communityEnabled = flagEnabled(process.env.NEXT_PUBLIC_COMMUNITY_ENABLED);
+
 // 有料の1対1のやりとり(契約のやりとり欄・追加相談・添削の確認質問と補足)。電気通信事業の届出が
 // 受理されるまで立てない。空の間は読むだけにして、送る欄は出さない。APIのCOACHING_MESSAGING_ENABLEDと揃えること。
 export const coachingMessagingEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_MESSAGING_ENABLED);

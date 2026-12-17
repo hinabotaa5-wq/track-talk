@@ -774,6 +774,7 @@ export const en: Readonly<Record<string, string>> = {
   "不具合や要望はヘッダーの箱アイコンの「ご意見」ボタンから開く「なんでも書いてね」へ。返信が必要な連絡はマイページの「お問い合わせ」から送ってください。過去の投稿など不適切な内容を見つけたときは、お問い合わせから知らせてください。": "Send bugs and requests to \"Tell us anything\", opened with the \"Feedback\" button (box icon) in the header. For messages that need a reply, use \"Contact us\" in My Page. If you find inappropriate content such as an old post, let us know through Contact us.",
   "アカウントを乗っ取られたかもしれないときは、": "If your account may have been taken over, follow the instructions on the ",
   "のページの案内に沿ってメールでお知らせください。": " page and let us know by email.",
+  "投稿・コメント・募集・レビューなどのコミュニティ機能は現在提供していません。": "Community features such as posts, comments, recruitment, and reviews are not currently available.",
   "コミュニティガイドライン": "Community Guidelines",
   "も確認してください。": ".",
   "利用ガイド": "User guide",
