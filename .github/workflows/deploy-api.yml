@@ -39,7 +39,7 @@ jobs:
       # 予算超過で API を止める budget-stop も同じイメージなので、古いイメージが掃除されても動くよう一緒に差し替える。
       - name: Deploy
         run: |
-          gcloud run deploy track-talk-api --image "$IMAGE" --region "$REGION" --project "$GCP_PROJECT_ID" --quiet
+          gcloud run deploy track-talk-api --update-env-vars "APP_COMMIT=${{ github.sha }}" --image "$IMAGE" --region "$REGION" --project "$GCP_PROJECT_ID" --quiet
           STOPPER_URL=$(gcloud run services describe track-talk-budget-stop --region "$REGION" --project "$GCP_PROJECT_ID" --format='value(status.url)')
           test -n "$STOPPER_URL"
           gcloud run deploy track-talk-budget-stop --invoker-iam-check --no-allow-unauthenticated --update-env-vars "PUSH_AUDIENCE=$STOPPER_URL,PUSH_SERVICE_ACCOUNT=budget-stop@$GCP_PROJECT_ID.iam.gserviceaccount.com" --image "$IMAGE" --command /app/budgetstop --region "$REGION" --project "$GCP_PROJECT_ID" --quiet
@@ -67,3 +67,10 @@ jobs:
           done
           echo "::error::Health check failed: $API_URL/health did not return 200 with {\"status\":\"ok\"} after 10 attempts"
           exit 1
+      - name: Version check
+        run: |
+          API_URL=$(gcloud run services describe track-talk-api --region "$REGION" --project "$GCP_PROJECT_ID" --format='value(status.url)')
+          if ! curl -fsS --max-time 15 "$API_URL/version" | jq -e --arg sha "$GITHUB_SHA" '.commit == $sha and (.schema_expected | type == "number") and (.schema_db | type == "number") and .schema_db >= .schema_expected and .schema_dirty == false'; then
+            echo "::error::db-migrate を先に実行したか、トラフィックが新リビジョンに寄っているか確認してください"
+            exit 1
+          fi
