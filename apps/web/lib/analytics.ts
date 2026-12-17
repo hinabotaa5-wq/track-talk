@@ -7,6 +7,8 @@ export const umamiBeforeSendName = "umamiBeforeSend";
 
 // コーチング画面には解析・トラッカーを置かない（US-09）。
 // Umami の自動計測も、送信直前にここで止める。
+// 例外は /coaching のページビューだけ：広告のUTM（source/medium/campaign）だけを
+// 最小payloadで記録し、フォーム内容・個人情報・他のクエリは送らない（#1927）。
 export function isCoachingPath(pathname: string): boolean {
   const path = pathname.split(/[?#]/)[0];
   return ["/coaching", "/coaches", "/coach", "/admin/coaching", "/reviews"].some(
@@ -17,7 +19,29 @@ export function isCoachingPath(pathname: string): boolean {
 export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(type,payload){
   var hide=function(v){return typeof v==="string"?v.split(/[?#]/)[0].replace(/\\/guardian\\/(?!paid(?:[/?#]|$))[^/?#]+/g,"/guardian/:token"):v;};
   var coaching=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0];return ["/coaching","/coaches","/coach","/admin/coaching","/reviews"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
-  if(payload&&coaching(payload.url))return false;
+  var utm=function(payload){
+    if(typeof payload.name==="string")return false;
+    if(typeof payload.url!=="string")return false;
+    var rest=payload.url.replace(/^https?:\\/\\/[^/]+/,"");
+    var hash=rest.indexOf("#");if(hash>=0)rest=rest.slice(0,hash);
+    var q=rest.indexOf("?");var path=q>=0?rest.slice(0,q):rest;
+    if(path!=="/coaching"&&path!=="/coaching/")return false;
+    if(q<0)return false;
+    var keys=["utm_source","utm_medium","utm_campaign"];var found={};
+    var pairs=rest.slice(q+1).split("&");
+    for(var i=0;i<pairs.length;i++){
+      var eq=pairs[i].indexOf("=");if(eq<0)continue;
+      var key=pairs[i].slice(0,eq);
+      if(keys.indexOf(key)<0||key in found)continue;
+      var value;try{value=decodeURIComponent(pairs[i].slice(eq+1));}catch(e){found[key]=null;continue;}
+      found[key]=/^[A-Za-z0-9._~-]{1,100}$/.test(value)?value:null;
+    }
+    var parts=[];
+    for(var j=0;j<keys.length;j++){if(found[keys[j]])parts.push(keys[j]+"="+found[keys[j]]);}
+    if(parts.length===0)return false;
+    return {website:payload.website,hostname:payload.hostname,url:"/coaching?"+parts.join("&")};
+  };
+  if(payload&&coaching(payload.url))return utm(payload);
   if(payload&&typeof payload.name==="string"&&payload.name.startsWith("push_")){
     return {website:payload.website,hostname:payload.hostname,url:hide(payload.url),name:payload.name};
   }
