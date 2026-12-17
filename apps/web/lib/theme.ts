@@ -45,4 +45,17 @@ export function saveThemePreference(preference: ThemePreference) {
 
 // 画面を描く前に読む。React を待つと、一瞬だけ別の表示が見えてしまう。
 // theme-color の meta はまだ無いことがあるので、DOM が揃ったあとにもう一度合わせる。
-export const themeStartupScript = `(()=>{try{const t=localStorage.getItem(${JSON.stringify(themeStorageKey)});if(t!=="light"&&t!=="dark")return;document.documentElement.setAttribute("data-theme",t);const c=t==="dark"?${JSON.stringify(themeColors.dark)}:${JSON.stringify(themeColors.light)};const f=()=>document.querySelectorAll('meta[name="theme-color"]').forEach((m)=>{m.content=c;});f();document.addEventListener("DOMContentLoaded",f);}catch{}})();`;
+export const themeStartupScript = `(()=>{
+  let t;
+  try { t = localStorage.getItem(${JSON.stringify(themeStorageKey)}); } catch {}
+  const explicit = t === "light" || t === "dark";
+  const dark = explicit ? t === "dark" : typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+  const color = dark ? ${JSON.stringify(themeColors.dark)} : ${JSON.stringify(themeColors.light)};
+  const root = document.documentElement;
+  root.style.setProperty("--startup-splash-background", color);
+  if (!explicit) return;
+  root.setAttribute("data-theme", t);
+  const sync = () => document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => { meta.content = color; });
+  sync();
+  document.addEventListener("DOMContentLoaded", sync, { once: true });
+})();`;
