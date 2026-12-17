@@ -415,10 +415,8 @@ func TestHealthRealCasesStillDetected(t *testing.T) {
 		{"入院しています", FilterRed},
 		{"手術を受けました", FilterRed},
 		{"リハビリ中です", FilterRed},
-		{"違和感があります", FilterYellow},
 		{"しびれがあります", FilterYellow},
 		{"医師に診断されました", FilterRed},
-		{"怪我はもう治りました", FilterYellow},
 		// Japanese double negation must still be detected.
 		{"怪我をしていないわけではない", FilterYellow},
 		{"痛くないわけではない", FilterYellow},
@@ -468,5 +466,117 @@ func TestHealthRealCasesStillDetected(t *testing.T) {
 			t.Errorf("detected case %q: masked text %q has no placeholder",
 				tc.text, got.MaskedText)
 		}
+	}
+}
+
+// Issue #1931: dictionary / context-exclusion / normalisation fixes.
+// Boundary decisions (2026-12-17): muscle soreness passes, a bare
+// 違和感 passes (body-part co-occurrence only), a past injury stated as
+// healed/returned/over passes, hypotheticals pass, third-person health
+// information is detected. Two pre-existing cases changed under these
+// decisions: 違和感があります and 怪我はもう治りました are now clear.
+func TestHealthIssue1931(t *testing.T) {
+	clear := []string{
+		"接地に違和感があります",
+		"フォームに違和感があるので見てください",
+		"スパイクに違和感があります",
+		"Could you give me a form diagnosis?",
+		"My biggest pain point is the first three steps",
+		"The track is next to a hospital",
+		"I work at a hospital and run after my shift",
+		"I am not taking any medication",
+		"I do not take medication",
+		"I have never taken medication for running",
+		"No pain, swelling, or injury",
+		"怪我などしていません",
+		"特に痛いところはありません",
+		"怪我をした経験はありません",
+		"怪我を避けるためにフォームを直したいです",
+		"怪我しにくい接地を教えてください",
+		"耳の痛い指摘も歓迎します",
+		"この敗北は痛いですが、次に活かしたいです",
+		"That false start was painful to watch",
+		"How do I avoid hamstring injuries?",
+		"Zero injuries this season is my goal",
+		"病院の隣にある競技場で撮影しました",
+		"薬指の位置が気になります",
+		"No pain, no gain",
+		"脚が鉛のように重いです",
+		"筋肉痛があります",
+		"My muscles are sore after training",
+		"脚の張りが取れません",
+		"My legs feel tight today",
+		"生理周期に合わせて練習量を調整しています",
+		"アイシングをしてから寝ています",
+		"膝サポーターを着けて走っています",
+		"I wear a knee brace when I sprint",
+		"もし怪我をしたらどうすればいいですか",
+		"怪我をしない走り方を教えてください",
+		"違和感があります",
+		"3年前に骨折しましたが今は完治しています",
+		"怪我明けのスタートを見てください",
+		"怪我はもう治りました",
+	}
+	for _, text := range clear {
+		got := ScanHealthText(text)
+		if got.Level != FilterClear || got.MaskedText != text ||
+			got.RedCount != 0 || got.YellowHits != 0 {
+			t.Errorf("clear case %q: got %+v, want clear and unchanged", text, got)
+		}
+	}
+	detected := []string{
+		"膝が痛くて全力で走れません",
+		"走ると膝が痛かったです",
+		"腰痛があって前傾が保てません",
+		"頭痛がひどくて練習を休みました",
+		"先週、肉離れをしました",
+		"足首を捻挫してから接地が怖いです",
+		"病院に行って診てもらいました",
+		"整形外科でレントゲンを撮りました",
+		"ケガをして走れません",
+		"膝がいたいです",
+		"ｹｶﾞをして走れません",
+		"膝に違和感があります",
+		"I sprained my ankle last month",
+		"I pulled my hamstring",
+		"I tore my ACL last year",
+		"I am in physical therapy",
+		"My doctor told me to rest",
+		"I have diabetes",
+		"My knee aches when I sprint",
+		"My hammy is acting up again",
+		"My knee flared up after practice",
+		"I take painkillers before races",
+		"膝のMRIを撮りました",
+		"友達が骨折して大会に出られません",
+		"妊娠中です",
+		"無月経で婦人科に通っています",
+		"生理痛がひどいです",
+		"膝が痛いときは休んだ方がいいですか",
+		"My throat is sore",
+	}
+	for _, text := range detected {
+		got := ScanHealthText(text)
+		if got.Level == FilterClear {
+			t.Errorf("detected case %q: got clear (%+v)", text, got)
+		}
+		if !strings.Contains(got.MaskedText, MaskPlaceholder) {
+			t.Errorf("detected case %q: masked text %q has no placeholder",
+				text, got.MaskedText)
+		}
+	}
+	// Normalisation masks only the original span and keeps the original
+	// spelling in Terms.
+	got := ScanHealthText("ｹｶﾞをして走れません")
+	if got.MaskedText != MaskPlaceholder+"をして走れません" {
+		t.Errorf("half-width kana masked text = %q", got.MaskedText)
+	}
+	if len(got.Terms) != 1 || got.Terms[0] != "ｹｶﾞ" {
+		t.Errorf("half-width kana terms = %v", got.Terms)
+	}
+	got = ScanHealthText("ケガをして走れません")
+	if got.MaskedText != MaskPlaceholder+"をして走れません" ||
+		len(got.Terms) != 1 || got.Terms[0] != "ケガ" {
+		t.Errorf("katakana case = %+v", got)
 	}
 }
