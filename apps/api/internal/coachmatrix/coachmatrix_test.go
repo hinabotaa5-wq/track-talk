@@ -85,17 +85,21 @@ func TestCaliforniaCoachNotSellable(t *testing.T) {
 	}
 }
 
-// TestTaxStatusUnconfirmedNotSellable は Issue 指定3項目目:
-// 税務身分未確認コーチが販売可能にならないこと。
+// TestTaxStatusUnconfirmedNotSellable は 2026-12-14 02:06 決定の形:
+// 税務身分未確認でも他条件が揃えば販売可で、支払いは不可。
 func TestTaxStatusUnconfirmedNotSellable(t *testing.T) {
 	r := sellableRecord()
 	r.TaxStatus = TaxStatusUnconfirmed
 	ok, reasons := r.Sellable()
-	if ok {
-		t.Fatal("tax-unconfirmed coach sellable, want not sellable")
+	if !ok {
+		t.Fatalf("tax-unconfirmed coach not sellable: %v, want sellable", reasons)
 	}
-	if !contains(reasons, "tax_status_unconfirmed") {
-		t.Errorf("reasons = %v, want tax_status_unconfirmed", reasons)
+	if contains(reasons, "tax_status_unconfirmed") {
+		t.Errorf("Sellable reasons = %v, want no tax_status_unconfirmed", reasons)
+	}
+	if ok, reasons := r.PaymentReady(); ok ||
+		!contains(reasons, "tax_status_unconfirmed") {
+		t.Errorf("PaymentReady = %v %v, want tax_status_unconfirmed", ok, reasons)
 	}
 
 	// 外国人×米国役務は、販売可能でも源泉体制が揃うまで支払えない。
@@ -110,6 +114,25 @@ func TestTaxStatusUnconfirmedNotSellable(t *testing.T) {
 	r.WithholdingSetupDone = true
 	if ok, _ := r.PaymentReady(); !ok {
 		t.Error("PaymentReady = false after withholding setup, want true")
+	}
+}
+
+// TestWorkLocationUnconfirmedSellableButNotPaymentReady は
+// 就労地未確認でも販売可・支払い不可で、確定すれば支払い側の
+// 理由が消えることを確認します。
+func TestWorkLocationUnconfirmedSellableButNotPaymentReady(t *testing.T) {
+	r := sellableRecord()
+	r.Work = WorkLocation{}
+	if ok, reasons := r.Sellable(); !ok {
+		t.Fatalf("work-unconfirmed coach not sellable: %v, want sellable", reasons)
+	}
+	if ok, reasons := r.PaymentReady(); ok ||
+		!contains(reasons, "work_location_unconfirmed") {
+		t.Errorf("PaymentReady = %v %v, want work_location_unconfirmed", ok, reasons)
+	}
+	r.Work = WorkLocation{Country: "US", State: "FL"}
+	if ok, reasons := r.PaymentReady(); !ok {
+		t.Errorf("PaymentReady after confirming work = %v %v, want true", ok, reasons)
 	}
 }
 
