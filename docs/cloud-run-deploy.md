@@ -206,6 +206,9 @@ bash scripts/deploy-preflight.sh
 - 出力は1行の JSON（`event: db_migrate`）で、適用前後の版・dirty・適用件数・適用後の確認（真偽と件数）だけです。接続先・SQL・エラーの原文は出しません
 - 冪等です。適用済みなら `applied: 0` で終わります。実行前が dirty なら何も当てずに終了コード3（`dirty_before_apply`）、本番がイメージより新しいときも終了コード3（`database_ahead_of_image`）で止まります。dirty の解消は人の判断が要るので、ジョブは自動で行いません
 - 引数 `check` を付けると、何も当てずに現在の版・dirty・未適用の件数だけを出します
+- 適用に失敗したときは、Postgres エラーの分類だけ（`error_code`＝SQLSTATE、`error_constraint`・`error_table`・`error_column`・`error_schema`・`error_routine`）も出します。原文・detail・hint は行の値を含みうるため出しません
+- 引数 `diagnose` は 000273 失敗の調査用です。対象3表（`coaching_coupons`・`commerce_coupon_pairs`・`commerce_coupons`）の所有者・`discount_percent` 列の有無・CHECK制約、関係関数の所有者・設定、実行ロールの timeout 設定を読み、000273 の up をトランザクション内で試して必ずロールバックします（本番へは何も残しません）。試行の成否とエラー分類が `checks` に出ます
+- 引数 `force <版>` は dirty の解消用です。現在が dirty で、戻し先が現在版の直前（現在版-1）のときだけ実行します。部分適用が無いことを `diagnose` 等で確認した人の判断でのみ使ってください
 
 ```bash
 gcloud iam service-accounts create track-talk-db-migrate --display-name "TrackTalk DB migrate job"
