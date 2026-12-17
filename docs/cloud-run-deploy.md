@@ -123,7 +123,7 @@ coaching tick stage failed
 
 **Scheduler の再試行は付けません**（`coaching-tick.sh`）。次の分の実行が実質の再試行で、付けると同じ分に二重に走ります。
 
-実行の開始・結果は `job_heartbeats`（migration 000280）に残ります。確認の SQL:
+実行の開始・結果は `job_heartbeats`（migration 000282）に残ります。確認の SQL:
 
 ```sql
 SELECT job, last_started_at, last_succeeded_at, last_failed_at, consecutive_failures,

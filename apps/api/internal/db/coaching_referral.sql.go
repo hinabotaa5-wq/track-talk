@@ -172,6 +172,22 @@ func (q *Queries) IssueCoachingReferralOrigin(ctx context.Context, arg IssueCoac
 	return err
 }
 
+const issueUSDCoachingReferralOrigin = `-- name: IssueUSDCoachingReferralOrigin :exec
+SELECT coaching_issue_referral_code($1::uuid, 'purchase', NULL, NULL, $2::text)
+`
+
+type IssueUSDCoachingReferralOriginParams struct {
+	Owner   uuid.UUID `json:"owner"`
+	OrderID string    `json:"order_id"`
+}
+
+// USD注文の支払い完了時点の起点購入として紹介IDを発行し、注文を紐付ける
+// （有効なIDがあれば何もしない。起点注文の全額返金・異議で周を取り消すため）。
+func (q *Queries) IssueUSDCoachingReferralOrigin(ctx context.Context, arg IssueUSDCoachingReferralOriginParams) error {
+	_, err := q.db.Exec(ctx, issueUSDCoachingReferralOrigin, arg.Owner, arg.OrderID)
+	return err
+}
+
 const recordCoachingReferral = `-- name: RecordCoachingReferral :one
 SELECT COALESCE(coaching_record_percentage_referral($1::uuid, $2::text,
     $3::uuid)::text, '')::text AS recipient
@@ -189,4 +205,14 @@ func (q *Queries) RecordCoachingReferral(ctx context.Context, arg RecordCoaching
 	var recipient string
 	err := row.Scan(&recipient)
 	return recipient, err
+}
+
+const voidReferralOriginOrder = `-- name: VoidReferralOriginOrder :exec
+SELECT coaching_void_referral_origin_order($1::text)
+`
+
+// USD注文が起点の紹介の周を無効化する（全額返金確定時に呼ぶ。冪等）。
+func (q *Queries) VoidReferralOriginOrder(ctx context.Context, orderID string) error {
+	_, err := q.db.Exec(ctx, voidReferralOriginOrder, orderID)
+	return err
 }
