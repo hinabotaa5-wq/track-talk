@@ -164,3 +164,15 @@ SELECT COALESCE(sum(amount_minor), 0)::bigint AS total_minor,
        count(*)::bigint AS event_count
 FROM order_record_events
 WHERE order_id = sqlc.arg(order_id)::text AND kind = 'coach_reward';
+
+-- name: HasPayableUSDCoachReward :one
+-- Checkout は送金候補をロックせず、純額が正のものだけを見る。
+SELECT EXISTS (
+  SELECT 1 FROM coach_reward_records
+  WHERE coach_id = sqlc.arg(coach_id)::uuid
+    AND base_currency = 'USD'
+    AND status IN ('accrued', 'partially_cancelled')
+    AND remittance_id IS NULL
+    AND closing_date <= sqlc.arg(closing_on_or_before)::date
+    AND reward_amount_minor - cancellation_minor - offset_minor > 0
+);

@@ -333,7 +333,18 @@ func requireCoachUSSellable(ctx context.Context, q *db.Queries, coachID uuid.UUI
 	if err != nil {
 		return err
 	}
-	if sellable, _ := coachMatrixDomain(row, "").Sellable(); !sellable {
+	record := coachMatrixDomain(row, "")
+	sellable, _ := record.Sellable()
+	if sellable && len(record.PaymentOnlyReasons()) > 0 {
+		due, err := q.HasPayableUSDCoachReward(ctx, db.HasPayableUSDCoachRewardParams{
+			CoachID: coachID, ClosingOnOrBefore: time.Now(),
+		})
+		if err != nil {
+			return err
+		}
+		sellable = !due
+	}
+	if !sellable {
 		return &ticketRuleError{"coach_not_us_sellable",
 			"このコーチは現在、米国向けの受付をしていません"}
 	}

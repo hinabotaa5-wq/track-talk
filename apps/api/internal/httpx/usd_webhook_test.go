@@ -38,6 +38,9 @@ func TestUSDWebhookCompletesOnce(t *testing.T) {
 		t.Fatalf("checkout %d %s: %v", rec.Code, rec.Body, err)
 	}
 	orderID := created.ID
+	// A new checkout would now be blocked, but the existing order must proceed.
+	seedDueUSDReward(t, coach)
+	execSQLArgs(t, `UPDATE coach_matrix_records SET tax_status='unconfirmed' WHERE coach_id=$1`, coach)
 	t.Cleanup(func() {
 		execSQLArgs(t, `DELETE FROM review_requests WHERE id=$1`, orderID)
 		execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
