@@ -49,14 +49,18 @@ func runImport(ctx context.Context, pool *pgxpool.Pool, now time.Time, fetch fet
 	first := int32(seasons[0])
 	// 英語原文のバックフィルが済んでいない場合は週次更新を待たない。
 	var due bool
+	var last *time.Time
 	err := pool.QueryRow(ctx, `SELECT COALESCE(max(updated_at) <= $1, true)
  OR COALESCE(bool_or(btrim(name_en) = '' OR btrim(location_en) = ''), false)
- FROM competitions WHERE prefecture=$2 AND season_year BETWEEN $3 AND $4`,
-		now.Add(-competitions.InternationalRefreshAfter), competitions.InternationalPrefecture, first, seasons[1]).Scan(&due)
+, max(updated_at) FROM competitions WHERE prefecture=$2 AND season_year BETWEEN $3 AND $4`,
+		now.Add(-competitions.InternationalRefreshAfter), competitions.InternationalPrefecture, first, seasons[1]).Scan(&due, &last)
 	if err != nil {
 		return err
 	}
 	if !due {
+		if last != nil {
+			log.Printf("international import skipped: age=%s", now.Sub(*last))
+		}
 		if _, err := db.New(pool).DeletePastCompetitionSeasons(ctx, first); err != nil {
 			return err
 		}

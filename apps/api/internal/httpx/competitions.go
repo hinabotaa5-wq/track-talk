@@ -25,8 +25,7 @@ func (s *Server) listMajorHosts(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.ListUpcomingMajorHostsRow{}
 	}
-	w.Header().Set("Cache-Control", publicListCache)
-	JSON(w, http.StatusOK, map[string]any{"hosts": rows})
+	s.importList(w, r, "hosts", map[string]any{"hosts": rows})
 }
 
 func (s *Server) listDomesticMajors(w http.ResponseWriter, r *http.Request) {
@@ -56,8 +55,7 @@ func (s *Server) listDomesticMajors(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.ListDomesticMajorsRow{}
 	}
-	w.Header().Set("Cache-Control", publicListCache)
-	JSON(w, http.StatusOK, map[string]any{"majors": rows})
+	s.importList(w, r, country, map[string]any{"majors": rows})
 }
 
 // listCompetitions は国際大会（00）だけを返す。県別（01〜47）の取り込み・表示は
@@ -99,8 +97,7 @@ func (s *Server) listCompetitions(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = []db.Competition{}
 	}
-	w.Header().Set("Cache-Control", publicListCache)
-	JSON(w, http.StatusOK, map[string]any{
+	s.importList(w, r, "international", map[string]any{
 		"competitions": rows,
 		"season_year":  season,
 		"month":        month,

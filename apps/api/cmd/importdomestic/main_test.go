@@ -59,7 +59,7 @@ func TestIndependentCountryImports(t *testing.T) {
 	}{
 		{source("", true), source("us-new", false), true, "us-new,us-old"},
 		{source("jp-new", false), source("us-static", true), true, "jp-new,us-new,us-old,us-static"},
-		{source("", false), source("us-static", false), false, "jp-new,us-new,us-old,us-static"},
+		{source("", false), source("us-static", false), true, "jp-new,us-new,us-old,us-static"},
 	} {
 		if err := run(ctx, pool, now, tc.jp, tc.us); (err != nil) != tc.fail {
 			t.Fatalf("failure=%t err=%v", tc.fail, err)
@@ -67,6 +67,18 @@ func TestIndependentCountryImports(t *testing.T) {
 		var names string
 		if err := pool.QueryRow(ctx, `SELECT string_agg(slug,',' ORDER BY slug) FROM domestic_majors WHERE country=left(slug,2)`).Scan(&names); err != nil || names != tc.want {
 			t.Fatal(names, err)
+		}
+	}
+}
+
+func TestDomesticCoverage(t *testing.T) {
+	var rows []competitions.DomesticMajor
+	for i, m := range competitions.DomesticMeets {
+		row := competitions.DomesticMajor{Slug: m.Slug}
+		rows = append(rows, row, row)
+		n, missing := domesticCoverage(rows)
+		if n != i+1 || n+len(missing) != len(competitions.DomesticMeets) {
+			t.Fatalf("index %d count %d missing %v", i, n, missing)
 		}
 	}
 }

@@ -26,19 +26,20 @@ import (
 )
 
 type Server struct {
-	schema    schemaCache
-	cfg       config.Config
-	pool      *pgxpool.Pool
-	q         *db.Queries
-	auth      *auth.Verifier
-	authAdmin auth.Admin
-	identity  identityReader
-	limit     *RateLimiter
-	cloud     cloudinary.Client
-	push      push.Sender
-	stripe    stripe.Client
-	mail      mail.Client
-	ai        claude.Client
+	importWarnings importWarnings
+	schema         schemaCache
+	cfg            config.Config
+	pool           *pgxpool.Pool
+	q              *db.Queries
+	auth           *auth.Verifier
+	authAdmin      auth.Admin
+	identity       identityReader
+	limit          *RateLimiter
+	cloud          cloudinary.Client
+	push           push.Sender
+	stripe         stripe.Client
+	mail           mail.Client
+	ai             claude.Client
 	// 翻訳専用の設定。モデルは要約用と同じで、effort は一段上げて Medium（本体 #1567。翻訳版数は上げない）。
 	coachingTranslationModel  string
 	coachingTranslationEffort claude.Effort
