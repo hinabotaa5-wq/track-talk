@@ -85,6 +85,14 @@ class Snapshot:
                 return rows
             rows.append(line)
 
+    def migration(self):
+        if self.query("SELECT to_regclass('public.schema_migrations') IS NOT NULL;") != ["t"]:
+            return None
+        rows = self.query("SELECT json_build_object('version',version,'dirty',dirty) FROM public.schema_migrations;")
+        if len(rows) != 1:
+            raise RuntimeError("invalid_migration_state")
+        return json.loads(rows[0])
+
     def audit(self):
         names = ",".join("'" + x + "'" for x in SCHEMAS)
         tables = [json.loads(x) for x in self.query(f"SELECT json_build_array(n.nspname,c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname IN ({names}) ORDER BY n.nspname,c.relname;")]
@@ -254,7 +262,7 @@ def create_backup(directory, env):
             audit = snapshot.audit()
             manifest = dict(format_version=1, created_at=dt.datetime.now(dt.timezone.utc).isoformat(),
                             server_version=snapshot.info["server_version"], read_only=True,
-                            database_bytes=dump.stat().st_size,
+                            migration=snapshot.migration(), database_bytes=dump.stat().st_size,
                             database_sha256=hashlib.sha256(dump.read_bytes()).hexdigest(),
                             roles_sha256=hashlib.sha256(roles.read_bytes()).hexdigest(), **audit)
             (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
