@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // CM-08 health-information detection, masking and translation foundation
@@ -46,14 +48,46 @@ const (
 var redTerms = []string{
 	"診断", "病名", "通院", "入院", "手術", "処方", "服薬", "薬を飲",
 	"リハビリ", "骨折", "靭帯", "半月板", "ヘルニア", "貧血", "喘息",
+	// Issue #1931: representative disease / treatment / visit terms.
+	// Exhaustive disease and drug lists are deliberately not attempted.
+	"病気", "病院", "治療", "医師", "整形外科", "接骨院", "鍼灸",
+	"注射", "点滴", "松葉杖", "退院", "熱中症", "救急車", "腫瘍",
+	"糖尿病", "高血圧", "妊娠", "花粉症", "アレルギー", "無月経",
+	"摂食障害", "不整脈", "MRI", "CT検査", "レントゲン", "血液検査",
+	"イブプロフェン", "湿布", "吸入薬",
 	"diagnosed", "diagnosis", "prescription", "medication", "surgery",
 	"hospital", "fracture", "ligament", "hernia", "anemia", "asthma",
 	"rehabilitation", "medical history",
+	"doctor", "therapy", "physiotherapy", "rehab", "diabetes", "diabetic",
+	"pregnant", "pregnancy", "injection", "crutches", "crutch", "stitches",
+	"stitch", "concussion", "tendinitis", "fasciitis", "sciatica",
+	"migraine", "tumor", "tumour", "inhaler", "antidepressants", "acl",
+	"eating disorder", "x-ray", "blood test", "medical advice",
+	"muscle strain", "went to a clinic", "clinic visit",
 }
 
 var yellowTerms = []string{
 	"痛い", "痛み", "怪我", "けが", "違和感", "腫れ", "痺れ", "しびれ",
+	// Issue #1931: inflections / compounds of 痛い. 筋肉痛 is deliberately
+	// absent (muscle soreness is ordinary condition talk, boundary 1).
+	"痛く", "痛かっ", "痛む", "痛め", "痛がって", "痛がっている",
+	"痛がります", "痛さ", "いたい", "いたく", "いたかっ",
+	"腰痛", "頭痛", "腹痛", "胸痛", "関節痛", "神経痛", "成長痛",
+	"生理痛", "坐骨神経痛", "片頭痛",
+	"肉離れ", "捻挫", "脱臼", "打撲", "負傷", "炎症", "出血", "麻痺",
+	"発熱", "風邪", "めまい", "脚がつる", "脚がつっ", "こむら返り",
+	"くじく", "くじい", "ズキズキ", "ヒリヒリ",
+	"膝を壊", "腰を壊", "足首を壊", "肩を壊", "肘を壊",
+	"ふくらはぎがピキッ", "ハムストリングスがピキッ", "太ももがピキッ",
+	"脚がピキッ", "膝がピキッ", "腰がピキッ", "アキレス腱がピキッ",
 	"pain", "hurt", "injury", "injured", "swelling", "numbness", "sore",
+	"sprain", "ache", "aching", "headache", "backache", "stomachache",
+	"toothache", "fever", "wound", "painkiller", "swollen", "numb",
+	"bruise", "banged up", "hammy", "pulled",
+	// Colloquial symptom phrases; these only count with a body part in
+	// the same clause (see englishHealthFalsePositive).
+	"acting up", "flared up", "bothering me", "nagging", "tender",
+	"gave out", "popped",
 }
 
 // ScanResult carries the verdict and the masked text. Terms carries the
@@ -75,11 +109,27 @@ func ScanHealthText(text string) ScanResult {
 		start, end int
 		red        bool
 	}
-	lower := strings.ToLower(text)
+	// Matching runs on a normalised copy (full-width Latin, half-width
+	// katakana and katakana spellings fold to the dictionary forms,
+	// issue #1931 A); hits are mapped back to original byte spans so
+	// the author's text and Terms keep the original spelling.
+	lower, origStart, origEnd := normalizeHealthText(text)
+	toOrig := func(start, end int) (int, int) {
+		si := sort.Search(len(origStart), func(i int) bool {
+			return origStart[i].norm > start
+		}) - 1
+		ei := sort.Search(len(origEnd), func(i int) bool {
+			return origEnd[i].norm >= end
+		})
+		if si < 0 || ei >= len(origEnd) {
+			return start, end
+		}
+		return origStart[si].orig, origEnd[ei].orig
+	}
 	var hits []hit
 	collect := func(terms []string, red bool) {
 		for _, term := range terms {
-			for _, needle := range healthNeedles(strings.ToLower(term)) {
+			for _, needle := range healthNeedles(normalizeHealthString(term)) {
 				for from := 0; ; {
 					i := strings.Index(lower[from:], needle)
 					if i < 0 {
@@ -93,7 +143,8 @@ func ScanHealthText(text string) ScanResult {
 					// Excluded matches are skipped; scanning advances past
 					// them so a later real term in the same text still hits.
 					if excluded, effEnd := isHealthFalsePositive(lower, needle, start, end); !excluded {
-						hits = append(hits, hit{start, effEnd, red})
+						os, oe := toOrig(start, effEnd)
+						hits = append(hits, hit{os, oe, red})
 					}
 					from = end
 				}
@@ -118,7 +169,8 @@ func ScanHealthText(text string) ScanResult {
 				break
 			}
 			start := from + i
-			hits = append(hits, hit{start, start + len("痛く"), false})
+			os, oe := toOrig(start, start+len("痛く"))
+			hits = append(hits, hit{os, oe, false})
 			from = start + len(phrase)
 		}
 	}
@@ -168,6 +220,162 @@ func ScanHealthText(text string) ScanResult {
 	return res
 }
 
+type healthSpanMap struct {
+	norm int
+	orig int
+}
+
+var halfwidthKatakana = []rune("｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ")
+var fullwidthKatakana = []rune("。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン")
+
+func normalizeHealthRune(r rune) rune {
+	switch {
+	case r >= 'Ａ' && r <= 'Ｚ':
+		return r - 'Ａ' + 'a'
+	case r >= 'ａ' && r <= 'ｚ':
+		return r - 'ａ' + 'a'
+	case r >= '０' && r <= '９':
+		return r - '０' + '0'
+	case r == '　':
+		return ' '
+	case r >= 'ァ' && r <= 'ヶ':
+		return r - 'ァ' + 'ぁ' // katakana -> hiragana (ケガ -> けが)
+	case r == 'ヰ':
+		return 'ゐ'
+	case r == 'ヱ':
+		return 'ゑ'
+	case r == 'ヲ':
+		return 'を'
+	case r == 'ン':
+		return 'ん'
+	}
+	return unicode.ToLower(r)
+}
+
+// normalizeHealthText folds width and kana variants for matching and
+// returns byte-offset maps from the normalised text back to the original:
+// origStart[i] is the normalised start of a rune and its original start;
+// origEnd[i] is the normalised end of a rune and its original end.
+func normalizeHealthText(text string) (string, []healthSpanMap, []healthSpanMap) {
+	var b strings.Builder
+	var starts, ends []healthSpanMap
+	runes := []rune(text)
+	origPos := 0
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		runeLen := utf8.RuneLen(r)
+		// Half-width katakana, with a following dakuten/handakuten mark
+		// folding into the same normalised rune (ｹﾞ -> げ).
+		if idx := indexRune(halfwidthKatakana, r); idx >= 0 {
+			nr := normalizeHealthRune(fullwidthKatakana[idx])
+			origEndPos := origPos + runeLen
+			if i+1 < len(runes) && (runes[i+1] == 'ﾞ' || runes[i+1] == 'ﾟ') {
+				if voiced, ok := voicedKana(nr, runes[i+1] == 'ﾟ'); ok {
+					nr = voiced
+					origEndPos += utf8.RuneLen(runes[i+1])
+					i++
+				}
+			}
+			starts = append(starts, healthSpanMap{b.Len(), origPos})
+			b.WriteRune(nr)
+			ends = append(ends, healthSpanMap{b.Len(), origEndPos})
+			origPos = origEndPos
+			continue
+		}
+		nr := normalizeHealthRune(r)
+		starts = append(starts, healthSpanMap{b.Len(), origPos})
+		b.WriteRune(nr)
+		ends = append(ends, healthSpanMap{b.Len(), origPos + runeLen})
+		origPos += runeLen
+	}
+	return b.String(), starts, ends
+}
+
+func indexRune(rs []rune, r rune) int {
+	for i, x := range rs {
+		if x == r {
+			return i
+		}
+	}
+	return -1
+}
+
+func voicedKana(r rune, handakuten bool) (rune, bool) {
+	if handakuten {
+		switch r {
+		case 'は':
+			return 'ぱ', true
+		case 'ひ':
+			return 'ぴ', true
+		case 'ふ':
+			return 'ぷ', true
+		case 'へ':
+			return 'ぺ', true
+		case 'ほ':
+			return 'ぽ', true
+		}
+		return r, false
+	}
+	switch r {
+	case 'か':
+		return 'が', true
+	case 'き':
+		return 'ぎ', true
+	case 'く':
+		return 'ぐ', true
+	case 'け':
+		return 'げ', true
+	case 'こ':
+		return 'ご', true
+	case 'さ':
+		return 'ざ', true
+	case 'し':
+		return 'じ', true
+	case 'す':
+		return 'ず', true
+	case 'せ':
+		return 'ぜ', true
+	case 'そ':
+		return 'ぞ', true
+	case 'た':
+		return 'だ', true
+	case 'ち':
+		return 'ぢ', true
+	case 'つ':
+		return 'づ', true
+	case 'て':
+		return 'で', true
+	case 'と':
+		return 'ど', true
+	case 'は':
+		return 'ば', true
+	case 'ひ':
+		return 'び', true
+	case 'ふ':
+		return 'ぶ', true
+	case 'へ':
+		return 'べ', true
+	case 'ほ':
+		return 'ぼ', true
+	case 'う':
+		return 'ゔ', true
+	}
+	return r, false
+}
+
+func normalizeHealthString(s string) string {
+	n, _, _ := normalizeHealthText(s)
+	return n
+}
+
+func normalizeHealthList(in []string) []string {
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[i] = normalizeHealthString(s)
+	}
+	return out
+}
+
 // healthNeedles returns the search forms of a term. Latin terms ending in
 // a consonant+y pluralise to -ies (injury/injuries, surgery/surgeries,
 // medical history/histories) and diagnosis to diagnoses; those forms do
@@ -203,11 +411,24 @@ var healthExceptionPhrases = []string{
 	"痛い出費", "痛い敗北", "痛いミス", "痛い失点", "しびれを切ら",
 	"痺れを切ら", "山椒のしびれ", "花椒のしびれ",
 	"フォーム診断", "性格診断", "適職診断", "運勢診断",
+	// Issue #1931 idiom variants and non-medical contexts of the new
+	// vocabulary (hospital as a place/workplace, doctor as an ambition).
+	"耳の痛い", "敗北は痛い", "財布が痛い", "心が痛い", "痛いほど",
+	"AI診断", "病院実習", "病院の隣", "病気の家族", "治療費",
+	"医師を目指", "医師志望", "医師になりたい",
 	// English idioms.
 	"sore loser", "sore point", "sore subject", "hurt feelings",
 	"hurt feeling", "hurt pride", "hurt ego", "injured pride",
 	"injured feelings", "injured ego", "hospital pass",
 	"pain in the ass", "pain in the butt",
+	"form diagnosis", "pain point", "painful to watch",
+	"painful lesson", "injury time", "self-diagnosis",
+	"next to a hospital", "work at a hospital", "works at a hospital",
+	"working at a hospital", "hurts to lose", "hurt to lose",
+	"pride is hurt", "pride was hurt",
+	// Muscle soreness is ordinary condition talk (boundary 1); a sore
+	// throat and the like stay detected.
+	"muscles are sore", "sore muscles", "sore muscle", "muscle soreness",
 }
 
 // Japanese adjacent-negation / prevention suffixes. A term followed
@@ -250,9 +471,17 @@ var healthJapaneseNegationForms = []string{
 	"じゃありません", "じゃない",
 	"ありませんでした", "ありません", "なかった", "ない", "なし", "無し",
 	"なく", "無く", "くありません", "くない", "くはない", "ゼロ",
+	// Issue #1931 negation variants: 痛いところはない, 経験はない,
+	// 感じることはない.
+	"ところはありません", "ところは特にありません", "ところがありません",
+	"ところはない", "ところがはない", "した経験はありません",
+	"した経験はない", "感じることはありません", "感じることはない",
+	"感じたことはありません", "感じたことはない",
 	// Prevention.
 	"予防", "防止", "対策", "回避", "防ぐ", "防ぎ", "防いで", "防げる",
 	"防げ", "ならないように", "ならないよう", "ならないため", "ならない",
+	"避ける", "避けたい", "避けられる", "避けやすく", "しにくい",
+	"しにくく", "なりにくい", "なりにくく", "出ない", "出にくい",
 }
 
 // healthJapaneseDoubleNegationGuards: when one of these immediately
@@ -275,7 +504,7 @@ var healthJapaneseDoubleNegationGuards = []string{
 // of the span to mask when it is not (extended over an allowed Latin
 // inflection suffix such as the s in hurts or ness in soreness).
 func isHealthFalsePositive(lower, term string, start, end int) (bool, int) {
-	for _, phrase := range healthExceptionPhrases {
+	for _, phrase := range healthExceptionPhrasesNorm {
 		for from := 0; ; {
 			i := strings.Index(lower[from:], phrase)
 			if i < 0 {
@@ -291,16 +520,72 @@ func isHealthFalsePositive(lower, term string, start, end int) (bool, int) {
 	if len(term) > 0 && term[0] >= 'a' && term[0] <= 'z' {
 		return englishHealthFalsePositive(lower, term, start, end)
 	}
-	return japaneseHealthFalsePositive(lower, end), end
+	return japaneseHealthFalsePositive(lower, term, start, end), end
 }
+
+var healthExceptionPhrasesNorm = normalizeHealthList(healthExceptionPhrases)
+var healthJapaneseNegationFormsNorm = normalizeHealthList(healthJapaneseNegationForms)
+var healthJapaneseDoubleNegationGuardsNorm = normalizeHealthList(healthJapaneseDoubleNegationGuards)
 
 // japaneseHealthFalsePositive checks the suffix after a Japanese term for
 // an adjacent negation / prevention form, allowing optional particles and
 // adverbs between the term and the form (怪我はもうありません,
 // 怪我にならないように). Only adjacency counts: 怪我は大したことない or
 // 怪我はもう治りました do not match any form and stay detected.
-func japaneseHealthFalsePositive(lower string, end int) bool {
+var healthBodyPartsJP = normalizeHealthList([]string{
+	"膝", "足首", "腰", "肩", "肘", "手首", "股関節", "アキレス腱",
+	"ふくらはぎ", "太もも", "ハムストリングス", "脚", "足", "首",
+	"背中", "脛", "すね", "かかと", "指", "腕", "胸", "腹", "頭",
+	"喉", "のど", "関節", "筋肉", "腱", "靭帯", "半月板", "骨",
+	"皮膚", "目", "耳", "体", "身体", "股", "尻", "お尻",
+})
+
+func japaneseHealthFalsePositive(lower, term string, start, end int) bool {
 	suffix := lower[end:]
+	// Clause containing the match (for hypothetical / healed context).
+	clauseStart := strings.LastIndexAny(lower[:start], "。、.!?！？\n") + 1
+	clauseEnd := len(lower)
+	if i := strings.IndexAny(lower[end:], "。、.!?！？\n"); i >= 0 {
+		clauseEnd = end + i
+	}
+	clause := lower[clauseStart:clauseEnd]
+	// 違和感 only counts with a body part in the same clause: a bare
+	// 違和感があります and form/gear targets (接地に違和感) pass
+	// (boundary 2, issue #1931).
+	if term == "違和感" {
+		found := false
+		for _, part := range healthBodyPartsJP {
+			if strings.Contains(lower[clauseStart:start], part) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	// Hypothetical questions are nobody's health information
+	// (もし怪我をしたらどうすればいいですか, boundary 4).
+	if strings.Contains(lower[clauseStart:start], "もし") &&
+		(strings.HasPrefix(suffix, "をしたら") || strings.HasPrefix(suffix, "したら") ||
+			strings.HasPrefix(suffix, "をすると") || strings.HasPrefix(suffix, "すると")) {
+		return true
+	}
+	// A past injury stated as healed / returned / over passes
+	// (完治しています, 怪我明け, 復帰した; boundary 3). A bare past-tense
+	// report (先週、肉離れをしました) has no such marker and stays
+	// detected.
+	if strings.HasPrefix(suffix, "明け") {
+		return true
+	}
+	for _, marker := range []string{
+		"完治し", "完治した", "完治しています", "治りました", "治った",
+		"治っています", "復帰し", "復帰した", "復帰後", "復帰明け",
+	} {
+		if strings.Contains(clause, marker) {
+			return true
+		}
+	}
 	// Coordinated negation: 怪我も痛みもありません / 怪我や痛みはない —
 	// the first term is negated through the second term's negation.
 	for _, particle := range []string{"も", "や", "と", "／", "/"} {
@@ -310,14 +595,16 @@ func japaneseHealthFalsePositive(lower string, end int) bool {
 		rest := suffix[len(particle):]
 		for _, terms := range [][]string{redTerms, yellowTerms} {
 			for _, term := range terms {
-				if strings.HasPrefix(rest, term) &&
-					japaneseHealthFalsePositive(lower, end+len(particle)+len(term)) {
+				nterm := normalizeHealthString(term)
+				if strings.HasPrefix(rest, nterm) &&
+					japaneseHealthFalsePositive(lower, nterm,
+						end+len(particle), end+len(particle)+len(nterm)) {
 					return true
 				}
 			}
 		}
 	}
-	particles := []string{"は", "が", "も", "を", "の", "に"}
+	particles := []string{"は", "が", "も", "を", "の", "に", "など", "なんて", "なんか"}
 	adverbs := []string{"もう", "全く", "まったく", "全然", "一切", "特に",
 		"今は", "現在は", "今", "現在", "決して"}
 	// Candidate rests: the suffix itself plus rests after stripping up to
@@ -348,7 +635,7 @@ func japaneseHealthFalsePositive(lower string, end int) bool {
 		// Longest matching form wins, so the guard check sees the true
 		// remainder (しないよう…, していませんわけではない).
 		best := ""
-		for _, form := range healthJapaneseNegationForms {
+		for _, form := range healthJapaneseNegationFormsNorm {
 			if len(form) > len(best) && strings.HasPrefix(cand, form) {
 				best = form
 			}
@@ -357,7 +644,7 @@ func japaneseHealthFalsePositive(lower string, end int) bool {
 			continue
 		}
 		remainder := cand[len(best):]
-		for _, guard := range healthJapaneseDoubleNegationGuards {
+		for _, guard := range healthJapaneseDoubleNegationGuardsNorm {
 			if strings.HasPrefix(remainder, guard) {
 				return false // double negation: still detected
 			}
@@ -399,6 +686,19 @@ func englishAllowedSuffix(term, suffix string) bool {
 		return suffix == "tic" || suffix == "tics"
 	case "hernia":
 		return suffix == "l"
+	case "sprain", "bruise", "wound", "fever":
+		return suffix == "ed" || suffix == "ing" || suffix == "ish"
+	case "ache":
+		return suffix == "d"
+	case "doctor", "tumor", "tumour", "inhaler", "painkiller",
+		"migraine", "injection", "crutch":
+		return suffix == "s" || suffix == "es"
+	case "numb":
+		return suffix == "ness" || suffix == "ing"
+	case "tender":
+		return suffix == "ness"
+	case "diabetes":
+		return false
 	}
 	return false
 }
@@ -458,7 +758,7 @@ func englishHealthFalsePositive(lower, term string, start, end int) (bool, int) 
 	}
 	// pain-free / injury free / free-standing prevention and form-field
 	// negation (injury prevention, medication: none).
-	for _, p := range []string{"-free", " free"} {
+	for _, p := range []string{"-free", " free", "-resistant", " resistant"} {
 		if strings.HasPrefix(post, p) && boundaryAfter(len(p)) {
 			if englishPrecededByDoubleNegator(lower, start) {
 				return false, effEnd // not pain-free
@@ -477,7 +777,64 @@ func englishHealthFalsePositive(lower, term string, start, end int) (bool, int) 
 	if englishPreNegated(lower, term, start) {
 		return true, effEnd
 	}
+	// Colloquial symptom phrases only count with a body part in the
+	// same clause (my knee flared up, not my temper flared up).
+	switch term {
+	case "acting up", "flared up", "bothering me", "nagging", "tender",
+		"gave out", "popped":
+		if !englishBodyPartBefore(lower, start) {
+			return true, effEnd
+		}
+	case "pulled":
+		// pulled my hamstring / pulled a muscle, not pulled out.
+		if !englishBodyPartAfter(lower, effEnd) {
+			return true, effEnd
+		}
+	}
 	return false, effEnd
+}
+
+var englishBodyParts = map[string]bool{
+	"knee": true, "back": true, "neck": true, "shoulder": true,
+	"ankle": true, "hip": true, "leg": true, "legs": true, "arm": true,
+	"foot": true, "feet": true, "heel": true, "shin": true, "calf": true,
+	"calves": true, "hamstring": true, "hammy": true, "achilles": true,
+	"joint": true, "muscle": true, "muscles": true, "chest": true,
+	"groin": true, "thigh": true, "elbow": true, "wrist": true,
+	"toe": true, "finger": true, "head": true, "stomach": true,
+	"throat": true, "rib": true, "ribs": true, "quad": true,
+	"quads": true, "glute": true, "glutes": true, "tendon": true,
+	"ligament": true, "bone": true, "skin": true, "eye": true,
+	"ear": true, "body": true,
+}
+
+func englishBodyPartBefore(lower string, start int) bool {
+	words := englishWordsBefore(lower, start)
+	for i := len(words) - 1; i >= 0 && i >= len(words)-6; i-- {
+		if englishBodyParts[words[i]] {
+			return true
+		}
+	}
+	return false
+}
+
+func englishBodyPartAfter(lower string, end int) bool {
+	rest := lower[end:]
+	if i := strings.IndexAny(rest, ".,;:!?\n"); i >= 0 {
+		rest = rest[:i]
+	}
+	words := strings.FieldsFunc(rest, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r == '\'')
+	})
+	for i, w := range words {
+		if i >= 3 {
+			break
+		}
+		if englishBodyParts[w] {
+			return true
+		}
+	}
+	return false
 }
 
 // englishWordsBefore tokenises the clause immediately before start
@@ -516,6 +873,9 @@ func englishPrecededByDoubleNegator(lower string, start int) bool {
 // safer side). A double negator before the cue (not without pain,
 // isn't not injured) cancels the exclusion.
 func englishPreNegated(lower, term string, start int) bool {
+	if englishCoordinatedNoList(lower, start) {
+		return true
+	}
 	words := englishWordsBefore(lower, start)
 	if len(words) == 0 {
 		return false
@@ -540,6 +900,7 @@ func englishPreNegated(lower, term string, start int) bool {
 		"denies": true, "denied": true, "deny": true,
 		"prevent": true, "prevents": true, "preventing": true,
 		"prevention": true, "non": true, "neither": true, "nor": true,
+		"avoid": true, "avoids": true, "avoiding": true, "zero": true,
 	}
 	if term == "hurt" {
 		// it can't / won't hurt (to try) is idiomatic, not a symptom.
@@ -559,6 +920,8 @@ func englishPreNegated(lower, term string, start int) bool {
 		"suffering": true, "a": true, "an": true, "the": true,
 		"history": true, "had": true, "on": true, "at": true,
 		"risk": true, "or": true, "and": true, "nor": true,
+		"taking": true, "take": true, "taken": true, "currently": true,
+		"using": true, "use": true, "used": true, "prescribed": true,
 		// Body parts between cue and term: no knee pain.
 		"knee": true, "back": true, "neck": true, "shoulder": true,
 		"ankle": true, "hip": true, "leg": true, "arm": true,
@@ -585,7 +948,9 @@ func englishPreNegated(lower, term string, start int) bool {
 			"medication": true, "surgery": true, "surgeries": true,
 			"hospital": true, "fracture": true, "ligament": true,
 			"hernia": true, "anemia": true, "asthma": true,
-			"rehabilitation": true,
+			"rehabilitation": true, "sprain": true, "ache": true,
+			"fever": true, "wound": true, "bruise": true, "doctor": true,
+			"therapy": true, "diabetes": true, "migraine": true,
 		}
 		slashCoord := strings.HasSuffix(strings.TrimSpace(lower[:start]), "/")
 		intervening := words[len(words)-d+1:]
@@ -611,6 +976,47 @@ func englishPreNegated(lower, term string, start int) bool {
 		return true
 	}
 	return false
+}
+
+// englishCoordinatedNoList handles "No pain, swelling, or injury": a
+// no-led list of health words joined only by commas and or/and/nor.
+// "no pain but swelling" is not a list and stays detected.
+func englishCoordinatedNoList(lower string, start int) bool {
+	seg := lower[:start]
+	if i := strings.LastIndexAny(seg, ".;!?\n"); i >= 0 {
+		seg = seg[i+1:]
+	}
+	healthWords := map[string]bool{
+		"pain": true, "hurt": true, "injury": true, "injuries": true,
+		"injured": true, "swelling": true, "numbness": true,
+		"sore": true, "soreness": true, "medication": true,
+		"surgery": true, "hospital": true, "fracture": true,
+		"sprain": true, "ache": true, "fever": true, "wound": true,
+		"bruise": true, "diagnosis": true, "prescription": true,
+	}
+	words := strings.FieldsFunc(seg, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r == '\'')
+	})
+	// Find the last "no" and require everything after it to be list items.
+	noIdx := -1
+	for i, w := range words {
+		if w == "no" {
+			noIdx = i
+		}
+	}
+	if noIdx < 0 || noIdx == len(words)-1 {
+		return false
+	}
+	if !strings.Contains(seg, ",") {
+		return false
+	}
+	for _, w := range words[noIdx+1:] {
+		if healthWords[w] || w == "or" || w == "and" || w == "nor" {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // ShareTarget enumerates who quarantined material must not reach.
