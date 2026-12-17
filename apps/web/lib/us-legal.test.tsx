@@ -121,6 +121,10 @@ it("米国プライバシーに display name・継続プラン規定がなく委
     expect(allText).toContain(name);
   }
   expect(allText).toContain("If we send promotional email");
+  expect(allText).toContain("PostHog (product analytics, not on coaching screens)");
+  expect(allText).toContain("only the utm_source, utm_medium, and utm_campaign advertising parameters in the page address, when present");
+  expect(allText).toContain("except that Umami records only those three UTM parameters from the /coaching page address itself");
+  expect(allText).toContain("nothing from coaching sub-pages or other coaching screens");
 })
 
 it("米国向け文面は販売停止5州（WA・CT・NV・AK・CO）を明記し、PA・WV を停止州として書かない", () => {
@@ -170,7 +174,7 @@ it("US文書4点すべてに英語版が正式・優先する条項があり版�
   }
   expect(usLegalVersions).toEqual({
     terms: "us-terms-2026-12-17",
-    privacy: "us-privacy-2026-12-16",
+    privacy: "us-privacy-2026-12-17",
     consumerHealthData: "chdpp-2026-12-16",
     coachAddendum: "coach-addendum-2026-12-16b",
   });
