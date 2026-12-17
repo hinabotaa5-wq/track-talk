@@ -47,6 +47,17 @@ describe("redirects", () => {
 });
 
 describe("headers", () => {
+  it("robots と sitemap だけに CDN の5分キャッシュと再検証の猶予60秒を設定する", async () => {
+    const entries = await nextConfig.headers!();
+    const value = "public, max-age=300, stale-while-revalidate=60";
+    const matches = entries.filter((entry) => entry.headers.some((header) => header.value === value));
+    expect(matches.map((entry) => entry.source).sort()).toEqual(["/robots.txt", "/sitemap.xml"]);
+    for (const entry of matches) {
+      expect(entry.headers).toContainEqual({ key: "Netlify-CDN-Cache-Control", value });
+      expect(entry.headers.some((header) => header.key.toLowerCase() === "cache-control")).toBe(false);
+    }
+  });
+
   it("/coaching の HTML を端で短くキャッシュし、Cookie やクエリで分けない（本体 #1165）", async () => {
     const entries = await nextConfig.headers!();
     const coaching = entries.filter((entry) => entry.source === "/coaching");

@@ -95,7 +95,7 @@ const nextConfig: NextConfig = {
       },
       ...["/robots.txt", "/sitemap.xml"].map((source) => ({
         source,
-        headers: [{ key: "Cache-Control", value: "public, s-maxage=300, stale-while-revalidate=60" }],
+        headers: [{ key: "Netlify-CDN-Cache-Control", value: "public, max-age=300, stale-while-revalidate=60" }],
       })),
       {
         source: "/manifest.webmanifest",
