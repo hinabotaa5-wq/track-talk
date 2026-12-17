@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -92,10 +93,11 @@ func checkReportLimit(ctx context.Context, tx pgx.Tx, reporterID uuid.UUID, byGu
 }
 
 // writeContactReportLimit は上限超過を429で返す。kind は "inquiry" / "report"。
+// 文面はIP単位制限（middleware.go）と同じにし、英語辞書の登録済み文を使う。
 func writeContactReportLimit(w http.ResponseWriter, kind string) {
-	msg := "お問い合わせの回数制限に達しました。しばらくしてからもう一度試してください"
+	msg := "お問い合わせの回数制限に達しました"
 	if kind == "report" {
-		msg = "通報の回数制限に達しました。しばらくしてからもう一度試してください"
+		msg = "通報の回数制限に達しました"
 	}
 	Error(w, http.StatusTooManyRequests, "rate_limited", msg)
 }
@@ -216,7 +218,7 @@ func (s *Server) notifyAggregatedOperatorNotice(ctx context.Context, kind operat
 		return
 	}
 	if aggregated > 0 {
-		msg.Text += fmt.Sprintf("\n前回の通知以降、他に%d件の%sがあります。管理画面で確認してください。", aggregated, kind.label())
+		msg.Text += "\n前回の通知以降、他に" + strconv.Itoa(aggregated) + "件の" + kind.label() + "があります。管理画面で確認してください。"
 	}
 	if err := s.notifyOperatorNotice(ctx, msg, idempotencyKey, idKey, idValue); err != nil {
 		s.noticeAgg.holdBack(kind, aggregated+1)
