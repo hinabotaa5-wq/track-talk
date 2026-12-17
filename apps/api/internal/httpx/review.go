@@ -457,6 +457,11 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		coachCountry = nominees[0].CountryCode
 		// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 		validateForeignCoachConsent(fields, coachCountry, req.foreignCoachConsentReq)
+		// 言語が異なるコーチへの申込みは翻訳同意が必須（2026-12-18 運営者決定）。
+		if err := s.validateTranslationConsent(r.Context(), fields, p.ID, *req.RequestedCoachID); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	// 料金は指名したコーチのいま有効な基準価格から算出する。未確定は販売しない。
 	// クーポンを使うときは価格から額面を引いた額を払う（0円になれば支払いはない。本体 #1031）。

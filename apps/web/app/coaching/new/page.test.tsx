@@ -86,7 +86,7 @@ it("成人と確定できる人には購入前チェックを出さない。未�
   mocks.auth.profile = { purchase_notice_required: false };
   await render();
   expect(container.querySelector("form")).not.toBeNull();
-  // 翻訳同意（#1955）のチェックボックスは常に出る。購入前チェック（保護者許可）だけを見る。
+  // 翻訳同意（#1955）のチェックは言語が異なるコーチのときだけ出る。ここでは購入前チェック（保護者許可）だけを見る。
   const guardianBox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
     .find((b) => b.closest("label")?.textContent?.includes("保護者に許可をもらいました"));
   expect(guardianBox).toBeUndefined();
