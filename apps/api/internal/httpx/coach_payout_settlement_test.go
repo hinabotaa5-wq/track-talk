@@ -195,6 +195,7 @@ func TestPayoutSettlementWiseRecording(t *testing.T) {
 	} {
 		t.Run(tc.status, func(t *testing.T) {
 			coachID, tok := settlementCoach(t, h, tc.status, "GB")
+			readyWiseSettlement(t, coachID)
 			old := settlementEarning(t, coachID, 200)
 			execSQLArgs(t, `UPDATE coach_earnings SET confirmed_at=`+lastMonthJST+`,created_at=now()-interval '1 day' WHERE id=$1`, old)
 			current := settlementEarning(t, coachID, 1000)
@@ -315,6 +316,7 @@ func TestPayoutSettlementWiseDoesNotInterfereWithStripe(t *testing.T) {
 	h, stripe := setupStripe(t)
 	admin := adminToken(t, h)
 	id, _ := settlementCoach(t, h, "withdrawn", "US")
+	readyWiseSettlement(t, id)
 	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id=$2,payouts_enabled=true WHERE profile_id=$1`, id, "acct_"+id.String())
 	settlementEarning(t, id, 100)
 	if rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/manual", admin, map[string]any{"coach_id": id, "expected_unpaid_yen": 100}); rec.Code != 201 {
@@ -417,4 +419,40 @@ func TestPayoutSettlementAfterLateDomesticEarning(t *testing.T) {
 	if rec := deleteSettlementAccount(t, h, tok); rec.Code != 200 {
 		t.Fatalf("delete after late payout %d %s", rec.Code, rec.Body)
 	}
+}
+
+func readyWiseSettlement(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	execSQLArgs(t, `INSERT INTO coach_matrix_records(coach_id,work_country,work_state,work_city,tax_status) VALUES ($1,'US','FL','Orlando','us_person')`, id)
+	execSQLArgs(t, `UPDATE coach_profiles SET wise_identity_verified_at=now() WHERE profile_id=$1`, id)
+}
+
+func TestWisePayoutBlockers(t *testing.T) {
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	id, _ := settlementCoach(t, h, "ended", "GB")
+	settlementEarning(t, id, 100)
+	body := map[string]any{"coach_id": id, "expected_unpaid_yen": 100}
+	check := func(reason string) {
+		t.Helper()
+		list := doJSON(t, h, http.MethodGet, adminPayoutsPath, admin, nil)
+		if list.Code != 200 || !strings.Contains(list.Body.String(), reason) {
+			t.Fatalf("list missing %s status %d", reason, list.Code)
+		}
+		rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/manual", admin, body)
+		if rec.Code != 409 || !strings.Contains(rec.Body.String(), "payout_confirmation_required") || !strings.Contains(rec.Body.String(), reason) {
+			t.Fatalf("expected %s got %d %s", reason, rec.Code, rec.Body)
+		}
+		if scalar(t, `SELECT count(*) FROM coach_payouts WHERE method='wise'`) != 0 {
+			t.Fatal("unexpected payment")
+		}
+	}
+	check("coach_matrix_missing")
+	execSQLArgs(t, `INSERT INTO coach_matrix_records(coach_id) VALUES ($1)`, id)
+	check("work_location_unconfirmed")
+	check("tax_status_unconfirmed")
+	execSQLArgs(t, `UPDATE coach_matrix_records SET work_country='US',work_state='FL',work_city='Orlando',tax_status='foreign' WHERE coach_id=$1`, id)
+	check("withholding_setup_incomplete")
+	execSQLArgs(t, `UPDATE coach_matrix_records SET tax_status='us_person' WHERE coach_id=$1`, id)
+	check("wise_identity_unverified")
 }

@@ -117,8 +117,12 @@ func (s *Server) adminListCoachMatrix(w http.ResponseWriter, r *http.Request) {
 	views := make([]coachMatrixView, 0, len(coaches))
 	for _, coach := range coaches {
 		if row, ok := byCoach[coach.ProfileID]; ok {
-			views = append(views, coachMatrixViewOf(coach.ProfileID, coach.Name,
-				coach.Status, coachMatrixDomain(row, coach.Name), true))
+			rec, err := nyRecord(r.Context(), s.q, row, coach.Name, s.now())
+			if err != nil {
+				MapDBError(w, err)
+				return
+			}
+			views = append(views, coachMatrixViewOf(coach.ProfileID, coach.Name, coach.Status, rec, true))
 		} else {
 			views = append(views, coachMatrixViewOf(coach.ProfileID, coach.Name,
 				coach.Status, defaultCoachMatrixRecord(coach.ProfileID, coach.Name), false))
@@ -255,13 +259,23 @@ func (s *Server) adminPutCoachMatrix(w http.ResponseWriter, r *http.Request) {
 		var existing *coachmatrix.CoachRecord
 		var before any
 		if row, err := q.GetCoachMatrix(r.Context(), coachID); err == nil {
-			record := coachMatrixDomain(row, "")
+			record, err := nyRecord(r.Context(), q, row, "", now)
+			if err != nil {
+				return err
+			}
 			existing = &record
 			sellable, reasons := record.Sellable()
 			before = map[string]any{"sellable": sellable, "reasons": reasons,
 				"tax_status": string(record.TaxStatus)}
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		if submitted.WorksInNY() {
+			totals, err := nyRecord(r.Context(), q, db.CoachMatrixRecord{CoachID: coachID, WorkCountry: submitted.Work.Country, WorkState: submitted.Work.State, NyPaymentAggregateCents: submitted.NYPaymentAggregateCents}, "", now)
+			if err != nil {
+				return err
+			}
+			submitted.NYAutomaticCents, submitted.NYEffectiveCents, submitted.NYAggregateUnverifiable = totals.NYAutomaticCents, totals.NYEffectiveCents, totals.NYAggregateUnverifiable
 		}
 		merged, err := applyCoachMatrixUpdate(existing, submitted, now)
 		if err != nil {
@@ -298,7 +312,11 @@ func (s *Server) adminPutCoachMatrix(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		view = coachMatrixViewOf(coachID, "", "", coachMatrixDomain(row, ""), true)
+		computed, err := nyRecord(r.Context(), q, row, "", s.now())
+		if err != nil {
+			return err
+		}
+		view = coachMatrixViewOf(coachID, "", "", computed, true)
 		return recordAdminAction(r.Context(), q, r, admin.ID,
 			"coach_matrix.update", "coach", coachID, before,
 			map[string]any{"sellable": view.Sellable, "reasons": view.Reasons,
@@ -333,7 +351,10 @@ func requireCoachUSSellable(ctx context.Context, q *db.Queries, coachID uuid.UUI
 	if err != nil {
 		return err
 	}
-	record := coachMatrixDomain(row, "")
+	record, err := nyRecord(ctx, q, row, "", time.Now())
+	if err != nil {
+		return err
+	}
 	sellable, _ := record.Sellable()
 	if sellable && len(record.PaymentOnlyReasons()) > 0 {
 		due, err := q.HasPayableUSDCoachReward(ctx, db.HasPayableUSDCoachRewardParams{
