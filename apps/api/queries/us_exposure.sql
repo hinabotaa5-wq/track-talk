@@ -52,3 +52,14 @@ WHERE created_at >= sqlc.arg(since)::timestamptz;
 
 -- name: USExposureIntentExists :one
 SELECT EXISTS (SELECT 1 FROM us_exposure_intents WHERE order_id = sqlc.arg(order_id)::text);
+
+-- name: CountUnpaidUSExposureIntentsForUser :one
+SELECT count(*)::bigint FROM us_exposure_intents i
+JOIN commerce_orders o USING (order_id)
+WHERE o.user_id = sqlc.arg(user_id)::uuid AND o.paid_at IS NULL;
+
+-- name: ListUSExposureUsers :many
+SELECT o.user_id, count(*) FILTER (WHERE o.paid_at IS NULL)::bigint AS unpaid,
+       count(*) FILTER (WHERE o.paid_at IS NOT NULL)::bigint AS paid
+FROM us_exposure_intents i JOIN commerce_orders o USING (order_id)
+GROUP BY o.user_id ORDER BY unpaid DESC, o.user_id LIMIT 10;
