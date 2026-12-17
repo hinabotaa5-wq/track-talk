@@ -18,7 +18,7 @@ jobs:
   deploy:
     environment: Production
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 16
     steps:
       - name: Call deploy hook
         run: |
@@ -50,4 +50,15 @@ jobs:
             fi
           done
           echo "::error::Health check failed: $failed did not return 200 after 6 attempts"
+          exit 1
+      - name: Published check
+        run: |
+          deadline=$((SECONDS + 600))
+          while (( SECONDS < deadline )); do
+            if curl -fsS --max-time 10 "https://track-talk.netlify.app/version.json" | jq -e --arg sha "$GITHUB_SHA" '.commit == $sha'; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::Auto Publishing がロック中なら Netlify の Deploys で該当デプロイを Publish し、Published のコミットを確認してからこのジョブを再実行してください"
           exit 1
