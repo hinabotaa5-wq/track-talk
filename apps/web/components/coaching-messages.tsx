@@ -1,4 +1,5 @@
 "use client";
+import { CoachingVideo } from "@/components/coaching-video";
 import { currentLocale, L } from "@/lib/i18n";
 import { systemMessageText } from "@/lib/system-message";
 
@@ -136,7 +137,7 @@ function MessageItem({ message, contract, access }: { message: CoachingMessage; 
         {message.body && body.original !== null ? <p lang={body.originalLang} className={originalTextClass}>{body.original}</p> : null}
         {message.video_purged ? <p className="text-xs text-slate-300">{L("動画は削除済みです。")}</p> : null}
         {message.video_url ? (
-          <video
+          <CoachingVideo
             src={message.video_url}
             poster={message.thumbnail_url || undefined}
             controls

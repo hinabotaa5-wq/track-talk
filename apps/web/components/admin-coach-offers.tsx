@@ -1,4 +1,5 @@
 "use client";
+import { CoachingVideo } from "@/components/coaching-video";
 import { L } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ function Videos({ videos }: { videos: readonly CoachDemoVideo[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {videos.map((v, i) => (
-        <video key={`${i}-${v.url}`} src={v.url} controls playsInline preload="metadata" aria-label={L("見本動画 {n}", { n: i + 1 })} className="w-32 max-h-[160px] rounded-lg bg-black" />
+        <CoachingVideo key={`${i}-${v.url}`} src={v.url} controls playsInline preload="metadata" aria-label={L("見本動画 {n}", { n: i + 1 })} className="w-32 max-h-[160px] rounded-lg bg-black" />
       ))}
     </div>
   );

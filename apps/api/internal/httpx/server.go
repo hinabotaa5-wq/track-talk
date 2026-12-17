@@ -284,7 +284,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.With(s.requireCommunity).Post("/posts/instagram", s.citeInstagram)
 			r.With(s.requireCommunity).Post("/posts/x", s.citeXPost)
 			r.With(s.requireCommunity).Post("/uploads/video", s.signVideoUpload)
-			r.With(s.requireCommunity).Post("/uploads/video/status", s.videoUploadStatus)
+			// 投稿と添削で共用するため、提供フラグはハンドラで動画の種別ごとに確認する。
+			r.Post("/uploads/video/status", s.videoUploadStatus)
 			r.Post("/uploads/image", s.signImageUpload)
 			r.With(s.requireCommunity).Patch("/posts/{id}", s.updatePost)
 			r.Delete("/posts/{id}", s.deletePost)

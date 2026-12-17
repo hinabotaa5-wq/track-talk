@@ -37,10 +37,6 @@ func wantsEager(r *http.Request) bool {
 // videoUploadStatus は、上げ終えた動画が投稿・送信に使える状態かを返す（POST /v1/uploads/video/status）。
 // 大きな動画は、配信用の変換を Cloudinary が裏で作り終えるまで ready=false になる。画面はこれを待ってから送る。
 func (s *Server) videoUploadStatus(w http.ResponseWriter, r *http.Request) {
-	p, ok := s.requireProfile(w, r)
-	if !ok {
-		return
-	}
 	var req struct {
 		PublicID string `json:"public_id"`
 	}
@@ -48,11 +44,21 @@ func (s *Server) videoUploadStatus(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "bad_request", "リクエストを読めませんでした")
 		return
 	}
+	// 添削動画の状態確認は、無料コミュニティを提供していない環境でも申込みに必要。
+	coaching := cloudinary.ValidCoachingPublicID(req.PublicID)
+	if (coaching && !s.cfg.CoachingEnabled) || (!coaching && !s.cfg.CommunityEnabled) {
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+		return
+	}
+	p, ok := s.requireProfile(w, r)
+	if !ok {
+		return
+	}
 	var check func() error
 	switch {
 	case cloudinary.ValidPublicID(req.PublicID):
 		check = func() error { return s.cloud.Ready(r.Context(), req.PublicID) }
-	case cloudinary.ValidCoachingPublicID(req.PublicID):
+	case coaching:
 		check = func() error { return s.cloud.CoachingVideoReady(r.Context(), req.PublicID) }
 	default:
 		FieldError(w, map[string]string{"public_id": "動画を選び直してください"})
