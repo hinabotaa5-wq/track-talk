@@ -76,6 +76,11 @@ func TestUSDWebhookCompletesOnce(t *testing.T) {
 			t.Fatalf("%s: %d %s", typ, rec.Code, rec.Body)
 		}
 	}
+	var cleared bool
+	queryRowArgs(t, `SELECT application='{}'::jsonb AND cardinality(video_public_ids)>0 AND billing_zip<>'' FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &cleared)
+	if !cleared {
+		t.Fatal("checkout application was not cleared selectively")
+	}
 	var state, unitState, reservation, couponStatus string
 	var paid bool
 	queryRowArgs(t, `SELECT state, paid_at IS NOT NULL FROM commerce_orders WHERE order_id=$1`, []any{orderID}, &state, &paid)
