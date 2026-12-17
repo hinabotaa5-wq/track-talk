@@ -20,6 +20,9 @@ func TestCoachingTranslationBackfillDeliveredConsultations(t *testing.T) {
 	admin := adminToken(t, h)
 	coachID, _ := demoRequester(t, h, admin)
 	setLocale(t, coachID, "en")
+	// 翻訳同意（#1955）済みの選手側を用意する（profile作成時に同意記録が入る）。
+	requesterID := uuid.New()
+	execSQLArgs(t, `INSERT INTO profiles (id) VALUES ($1)`, requesterID)
 
 	cases := []struct {
 		status string
@@ -43,11 +46,11 @@ func TestCoachingTranslationBackfillDeliveredConsultations(t *testing.T) {
 		for _, tc := range cases {
 			id := uuid.New()
 			execSQLArgs(t, `INSERT INTO coaching_consultations
-				(id, coach_id, request_key, review_request_id, minor, funding, price_yen, share_percent,
+				(id, coach_id, requester_id, request_key, review_request_id, minor, funding, price_yen, share_percent,
 				 status, question, respond_by, answered_at, offered_at)
-				VALUES ($1,$2,$1,$1,false,$3,500,70,$4,'大会前の調整について',
+				VALUES ($1,$2,$6,$1,$1,false,$3,500,70,$4,'大会前の調整について',
 				        now(), CASE WHEN $4='answered' THEN now() END, CASE WHEN $5 THEN now() END)`,
-				id, coachID, funding, tc.status, tc.marked)
+				id, coachID, funding, tc.status, tc.marked, requesterID)
 			expectedTranslations[id] = tc.want
 			if tc.want {
 				wantCalls++

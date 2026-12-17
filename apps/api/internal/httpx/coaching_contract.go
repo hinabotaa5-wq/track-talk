@@ -216,7 +216,11 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	minor := isMinor(*me.BirthMonth, time.Now())
+	if err := requireNotUnder13(me, time.Now()); err != nil {
+		writeTicketRuleError(w, err)
+		return
+	}
+	minor := possiblyMinor(me, time.Now())
 	// 18歳未満でも、申し込みの時点では保護者のメールアドレスは聞かない。
 	// コーチが承諾したあとに本人が保護者へリンクを送り、保護者がそのリンクから同意とお支払いをする。
 	var ct db.CoachingContract

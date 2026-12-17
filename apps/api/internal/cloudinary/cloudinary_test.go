@@ -2,10 +2,15 @@ package cloudinary
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -330,13 +335,41 @@ func TestCoachingURLsCarryExpiringTokenWithAuthKey(t *testing.T) {
 		Now:          func() time.Time { return time.Unix(1800000000, 0).Add(-AuthTokenTTL) },
 	}
 	id := "track-talk-coaching/0b8f0f5e-0c39-4f7e-9d3a-5f0b5d6c7a11"
-	// 期待値は Cloudinary の公式 Python SDK（cloudinary_url の auth_token）で、同じ鍵・期限・acl から作ったもの。
-	token := "?__cld_token__=exp=1800000000~acl=%2fvideo%2fauthenticated%2f*track-talk-coaching%2f0b8f0f5e-0c39-4f7e-9d3a-5f0b5d6c7a11*~hmac=d4aea924058f847b18a5c8ed9a4a9b1e114fbdec9421de90650d1e185c53f7d8"
-	if got, want := c.CoachingPlaybackURL(id), "https://res.cloudinary.com/demo/video/authenticated/c_limit,w_1280,h_1280,q_auto,du_60/v1/"+id+".mp4"+token; got != want {
-		t.Fatalf("playback\n got %s\nwant %s", got, want)
+	play, thumb := c.CoachingPlaybackURL(id), c.CoachingThumbnailURL(id)
+	key, _ := hex.DecodeString(c.AuthTokenKey)
+	// CDNの代わりに署名、時刻、パスを独立に検証する。
+	valid := func(raw, path string, now int64) bool {
+		_, token, ok := strings.Cut(raw, "?__cld_token__=")
+		if !ok {
+			return false
+		}
+		parts, sig, ok := strings.Cut(token, "~hmac=")
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte(parts))
+		if !ok || sig != hex.EncodeToString(mac.Sum(nil)) {
+			return false
+		}
+		exp, encoded, ok := strings.Cut(parts, "~acl=")
+		expires, err := strconv.ParseInt(strings.TrimPrefix(exp, "exp="), 10, 64)
+		acl, decodeErr := url.PathUnescape(encoded)
+		return ok && err == nil && decodeErr == nil && now < expires && acl == path && !strings.ContainsAny(acl, "*!") && encoded == strings.ReplaceAll(path, "/", "%2f")
 	}
-	if got, want := c.CoachingThumbnailURL(id), "https://res.cloudinary.com/demo/video/authenticated/so_auto,c_limit,w_800,f_jpg/v1/"+id+".jpg"+token; got != want {
-		t.Fatalf("thumbnail\n got %s\nwant %s", got, want)
+	base := "/demo/video/authenticated/"
+	video := base + "c_limit,w_1280,h_1280,q_auto,du_60/v1/" + id + ".mp4"
+	image := base + "so_auto,c_limit,w_800,f_jpg/v1/" + id + ".jpg"
+	for raw, path := range map[string]string{play: video, thumb: image} {
+		if !strings.HasPrefix(raw, "https://res.cloudinary.com"+path+"?") || !valid(raw, path, 1799999999) || valid(raw, path, 1800000000) {
+			t.Fatal("invalid expiry or path")
+		}
+		for _, other := range []string{video, image, base + id + ".mp4", base + "v1/" + id + ".mp4", strings.Replace(video, ",du_60", "", 1), strings.Replace(video, "w_1280", "w_1920", 1), strings.Replace(path, "/v1/", "/v2/", 1)} {
+			if other != path && valid(raw, other, 1799999999) {
+				t.Fatal("token reused for a different rendition")
+			}
+		}
+	}
+	c.Now = func() time.Time { return time.Unix(1800000000, 0) }
+	if !valid(c.CoachingPlaybackURL(id), video, 1800000001) || !valid(c.CoachingThumbnailURL(id), image, 1800000001) {
+		t.Fatal("reissue failed")
 	}
 	c.AuthTokenKey = "not-hex"
 	if c.CoachingPlaybackURL(id) != "" {
@@ -546,5 +579,34 @@ func TestReadyDeletesOversizedAsset(t *testing.T) {
 	}
 	if len(deletes) != 3 {
 		t.Fatalf("foreign asset must not be deleted: %v", deletes)
+	}
+}
+
+func TestRejectedCoachingVideoImmediateDeletion(t *testing.T) {
+	id := NewCoachingPublicID()
+	for _, tc := range []struct {
+		format  string
+		bytes   int64
+		seconds int
+		want    error
+	}{{"mp4", 1024, 61, ErrTooLong}, {"bad", 1024, 30, ErrRejected}, {"mp4", MaxVideoBytes + 1, 30, ErrTooLarge}, {"mp4", 1024, 60, nil}} {
+		deleted := make(chan string, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "DELETE" {
+				deleted <- r.URL.Query().Get("public_ids[]")
+				w.WriteHeader(503)
+				return
+			}
+			fmt.Fprintf(w, `{"resource_type":"video","type":"authenticated","format":%q,"bytes":%d,"duration":%d}`, tc.format, tc.bytes, tc.seconds)
+		}))
+		c := Client{Cloud: "demo", Key: "key", Secret: "secret", APIBase: srv.URL}
+		err := c.CoachingVideoReady(t.Context(), id)
+		srv.Close()
+		if err != tc.want {
+			t.Fatal(err)
+		}
+		if tc.want == nil && len(deleted) != 0 || tc.want != nil && (len(deleted) != 1 || <-deleted != id) {
+			t.Fatal("unexpected deletion")
+		}
 	}
 }

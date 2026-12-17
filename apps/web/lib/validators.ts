@@ -102,13 +102,15 @@ export function normalizeBirthYear(raw: string) {
   return raw.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 }
 
-// 生まれた年（本体 #1045）の入力を確かめる。西暦4桁で、1900〜日本時間の今年。正しければ null、だめなら理由。
+// 生まれた年（本体 #1045）の入力を確かめる。西暦4桁で、1900〜日本時間の今年−13。
+// 今年−生年≦12 は確実に13歳未満なので拒否する（本体 #1959）。正しければ null、だめなら理由。
 export function birthYearError(raw: string, now: Date = new Date()): string | null {
   const value = normalizeBirthYear(raw);
   if (!value) return L("生まれた年を選択してください");
   if (!/^[0-9]{4}$/.test(value)) return L("生まれた年は西暦4桁で入力してください");
   const year = Number(value);
   if (year < 1900 || year > currentJstYear(now)) return L("生まれた年が正しくありません");
+  if (currentJstYear(now) - year <= 12) return L("13歳未満の方は登録できません");
   return null;
 }
 

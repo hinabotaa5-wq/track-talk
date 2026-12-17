@@ -453,21 +453,24 @@ func (c Client) signedVideoURL(transformation, publicID, ext string) string {
 		return ""
 	}
 	source := deliveryPath(publicID) + "." + ext
-	base := "https://res.cloudinary.com/" + url.PathEscape(c.Cloud) + "/video/" + CoachingVideoType + "/"
+	const origin = "https://res.cloudinary.com"
+	prefix := "/" + url.PathEscape(c.Cloud) + "/video/" + CoachingVideoType + "/"
 	if c.AuthTokenKey != "" {
-		token, err := c.authToken(publicID)
+		// 共有CDNではクラウド名を含め、変換・バージョン・拡張子まで完全一致させる。
+		path := prefix + transformation + "/v1/" + source
+		token, err := c.authToken(path)
 		if err != nil {
 			return ""
 		}
-		return base + transformation + "/v1/" + source + "?" + token
+		return origin + path + "?" + token
 	}
 	sum := sha256.Sum256([]byte(transformation + "/" + source + c.Secret))
 	signature := "s--" + base64.URLEncoding.EncodeToString(sum[:])[:8] + "--"
-	return base + signature + "/" + transformation + "/v1/" + source
+	return origin + prefix + signature + "/" + transformation + "/v1/" + source
 }
 
-// authToken は、その動画の配信（変換やサムネイルを含む）だけに使える、AuthTokenTTL で切れるトークンを返す。
-func (c Client) authToken(publicID string) (string, error) {
+// authToken は、指定した配信パス1つだけに使える、AuthTokenTTL で切れるトークンを返す。
+func (c Client) authToken(acl string) (string, error) {
 	key, err := hex.DecodeString(c.AuthTokenKey)
 	if err != nil {
 		return "", err
@@ -476,7 +479,7 @@ func (c Client) authToken(publicID string) (string, error) {
 	if c.Now != nil {
 		now = c.Now
 	}
-	acl := "/video/" + CoachingVideoType + "/*" + publicID + "*"
+
 	parts := fmt.Sprintf("exp=%d~acl=%s", now().Add(AuthTokenTTL).Unix(), escapeToLower(acl))
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(parts))
@@ -557,13 +560,13 @@ func (c Client) deleteResources(ctx context.Context, resource, deliveryType stri
 	return nil
 }
 
-// deleteOversized は、上限を超えた資産をその場で Cloudinary から消す。
+// deleteRejected は、利用を拒否した資産をその場で Cloudinary から消す。
 // アップロードの署名・プリセットではファイルサイズを強制できないため、
 // サーバーが実サイズを確かめたこの時点で消して、保存・帯域の消費を止める。
-// 削除に失敗しても資産は上限超過のまま利用できず、次回の確認で再び削除を試みる。
-// 呼び出し側は形式・種別・フォルダ（ValidPublicID / ValidCoachingPublicID）を
+// 削除に失敗しても資産は利用できず、次回の確認で再び削除を試みる。
+// 呼び出し側は削除先の種別・フォルダ（ValidPublicID / ValidCoachingPublicID）を
 // 確かめた後にだけここへ来るので、対象外の資産を消すことはない。
-func (c Client) deleteOversized(ctx context.Context, resource, deliveryType, publicID string) {
+func (c Client) deleteRejected(ctx context.Context, resource, deliveryType, publicID string) {
 	_ = c.deleteResources(ctx, resource, deliveryType, []string{publicID})
 }
 
@@ -619,7 +622,7 @@ func (c Client) ready(ctx context.Context, resource, publicID string) error {
 		return ErrTooLarge
 	}
 	if info.Bytes > maxBytes {
-		c.deleteOversized(ctx, resource, "upload", publicID)
+		c.deleteRejected(ctx, resource, "upload", publicID)
 		return ErrTooLarge
 	}
 	if resource == "video" && !derivedReady(info.Bytes, info.Derived, publicVideoDerived) {
@@ -665,17 +668,16 @@ func (c Client) CoachingVideoReady(ctx context.Context, publicID string) error {
 		return ErrUnavailable
 	}
 	if info.ResourceType != "video" || info.Type != CoachingVideoType || !formatAllowed(info.Format, VideoFormats) {
+		c.deleteRejected(ctx, "video", CoachingVideoType, publicID)
 		return ErrRejected
 	}
-	if info.Bytes <= 0 {
-		return ErrTooLarge
-	}
-	if info.Bytes > MaxVideoBytes {
-		c.deleteOversized(ctx, "video", CoachingVideoType, publicID)
+	if info.Bytes <= 0 || info.Bytes > MaxVideoBytes {
+		c.deleteRejected(ctx, "video", CoachingVideoType, publicID)
 		return ErrTooLarge
 	}
 	// 長さが返ってこないときは配信側の du_60 に任せる。
 	if info.Duration > MaxCoachingSeconds+coachingSecondsSlop {
+		c.deleteRejected(ctx, "video", CoachingVideoType, publicID)
 		return ErrTooLong
 	}
 	if !derivedReady(info.Bytes, info.Derived, coachingVideoDerived) {

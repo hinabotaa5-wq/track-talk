@@ -63,6 +63,10 @@ func parseBirthMonth(raw string, now time.Time) (time.Time, string) {
 	if month.Before(time.Date(today.Year()-100, today.Month(), 1, 0, 0, 0, 0, time.UTC)) {
 		return time.Time{}, "生まれた年月が不正です"
 	}
+	// 13年前の月より後は確実に13歳未満（本体 #1959。規約第3条）。
+	if month.After(time.Date(today.Year()-13, today.Month(), 1, 0, 0, 0, 0, time.UTC)) {
+		return time.Time{}, "13歳未満の方は登録できません"
+	}
 	return month, ""
 }
 
@@ -117,7 +121,10 @@ func (s *Server) writeCoachingMe(w http.ResponseWriter, r *http.Request, p db.Pr
 	}
 	if p.BirthMonth != nil {
 		out["birth_month"] = p.BirthMonth.Format("2006-01")
-		out["is_minor"] = isMinor(*p.BirthMonth, time.Now())
+	}
+	if p.BirthMonth != nil || p.BirthYear != nil {
+		// 生年と生年月の若い方で判定する（矛盾データでも成人化しない。本体 #1959）。
+		out["is_minor"] = possiblyMinor(p, time.Now())
 	}
 	consent, err := s.q.GetGuardianConsentByMinor(r.Context(), p.ID)
 	switch {
@@ -167,6 +174,12 @@ func (s *Server) setBirthMonth(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"birth_month": message})
 		return
 	}
+	// 申告済みの生年と矛盾する生年月は受け付けない（未成年→成人・成人→未成年の
+	// どちらの書き換えも防ぐ。本体 #1959。誤登録の訂正は問い合わせ経由）。
+	if p.BirthYear != nil && month.Year() != int(*p.BirthYear) {
+		FieldError(w, map[string]string{"birth_month": "登録済みの生まれた年と一致する年月を入力してください。変更はお問い合わせからお願いします"})
+		return
+	}
 	updated, err := s.q.SetBirthMonth(r.Context(), db.SetBirthMonthParams{ID: p.ID, BirthMonth: &month})
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusConflict, "conflict", "生まれた年月はすでに登録されています。変更はお問い合わせからお願いします")
@@ -198,7 +211,11 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "先に生まれた年月を登録してください")
 		return
 	}
-	if !isMinor(*p.BirthMonth, time.Now()) {
+	if under13Certain(p, time.Now()) {
+		Error(w, http.StatusUnprocessableEntity, "under_13_not_allowed", "13歳未満の方は登録・申込みできません")
+		return
+	}
+	if !possiblyMinor(p, time.Now()) {
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "18歳以上の人は保護者の同意はいりません")
 		return
 	}

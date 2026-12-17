@@ -1,4 +1,4 @@
--- 000278 の巻き戻し。関数を旧形へ戻し、USD起点の列を落とす。
+-- 000280 の巻き戻し。関数を旧形へ戻し、USD起点の列を落とす。
 -- 無効化済みの周・取り消し済みクーポンのデータは戻さない。
 
 CREATE OR REPLACE FUNCTION coaching_issue_referral_code(owner uuid, source text, ticket_id uuid, payment_id uuid)

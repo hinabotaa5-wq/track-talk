@@ -58,7 +58,9 @@ const (
 	// （doneは版が古い場合のみ再生成可）に乗せて再生成対象にし、不良訳は
 	// storedTranslationUsable で表示からも外す。正常な旧訳は表示し続けながら
 	// 遅延再生成で置き換わる。
-	translationVersion int32 = 4
+	// 版5: 文単位withholding（#1955）。検知文は翻訳に送らず原文のまま残すため、
+	// 旧訳（語単位マスキング済み文脈を含む）は再生成対象にする。
+	translationVersion int32 = 5
 
 	// 訳の対象レコードの種類。
 	refTypeReview       = "review"
@@ -691,23 +693,48 @@ func validateCoachingTranslation(dir translationDir, source, translation string)
 	return nil
 }
 
-// translateOne は1つの原文を1回の呼び出しで訳す。訳が空・失敗のときはエラーにはせず、呼び出し側で失敗として扱う。
+// translateOne は1つの原文を訳す。訳が空・失敗のときはエラーにはせず、呼び出し側で失敗として扱う。
+// 文単位withholding（#1955）: 健康兆候を検知した文は外部翻訳へ送らず原文のまま残し、
+// 検知のない連続文のまとまりだけを訳して原文の順序で再構成する。
+// 全文が検知された場合は外部呼び出し自体を行わず原文を返す。
 func (s *Server) translateOne(ctx context.Context, dir translationDir, writer, source string, heading bool) (string, error) {
-	// A14: 外部翻訳へ渡すのはマスキング後のテキストだけ。原文は送らない。
-	// 失敗時のフォールバック表示もマスキング後テキストになる。
-	source = commerce.ScanHealthText(source).MaskedText
-	raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(dir, writer, textTranslationFormat, source, heading), textTranslationSchema)
-	if err != nil {
-		return "", err
+	segments := commerce.SplitWithheldSentences(source)
+	if commerce.AllWithheld(segments) {
+		return source, nil
 	}
-	text, err := parseTextTranslation(raw)
-	if err != nil {
-		return "", err
+	var out strings.Builder
+	for i := 0; i < len(segments); {
+		if segments[i].Withheld {
+			out.WriteString(segments[i].Text)
+			i++
+			continue
+		}
+		// 検知のない連続文を1回の呼び出しにまとめる。
+		var run strings.Builder
+		for i < len(segments) && !segments[i].Withheld {
+			run.WriteString(segments[i].Text)
+			i++
+		}
+		// 識別子等の語単位マスキングは従来どおり送る文に適用する。
+		masked := commerce.ScanHealthText(run.String()).MaskedText
+		if strings.TrimSpace(masked) == "" {
+			out.WriteString(run.String())
+			continue
+		}
+		raw, err := s.callCoachingTranslation(ctx, coachingTranslationPrompt(dir, writer, textTranslationFormat, masked, heading), textTranslationSchema)
+		if err != nil {
+			return "", err
+		}
+		text, err := parseTextTranslation(raw)
+		if err != nil {
+			return "", err
+		}
+		if err := validateCoachingTranslation(dir, masked, text); err != nil {
+			return "", err
+		}
+		out.WriteString(text)
 	}
-	if err := validateCoachingTranslation(dir, source, text); err != nil {
-		return "", err
-	}
-	return text, nil
+	return out.String(), nil
 }
 
 // ---- 項目単位の保存と読み出し ----
@@ -797,6 +824,18 @@ func storedTranslationUsable(u translationUnit, ex db.CoachingTranslationItem) b
 	t := derefString(ex.Translation)
 	if strings.TrimSpace(t) == "" {
 		return false
+	}
+	// 文単位withholding（#1955）の結果は、検知文が原文のまま残るため
+	// 残留言語の検証では弾かれてしまう。検知文がそのまま含まれていれば
+	// withholding済みの訳として表示・現行扱いする。
+	segments := commerce.SplitWithheldSentences(u.source)
+	if commerce.HasWithheld(segments) {
+		for _, seg := range segments {
+			if seg.Withheld && !strings.Contains(t, seg.Text) {
+				return false
+			}
+		}
+		return true
 	}
 	return validateCoachingTranslation(u.dir, u.source, t) == nil
 }

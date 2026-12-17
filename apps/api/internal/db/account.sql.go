@@ -46,6 +46,22 @@ func (q *Queries) DecrementLikeCountsForUser(ctx context.Context, userID uuid.UU
 	return err
 }
 
+const deleteAccountTranslationItems = `-- name: DeleteAccountTranslationItems :exec
+DELETE FROM coaching_translation_items t
+WHERE (t.ref_type = 'review' AND t.ref_id IN (
+    SELECT r.id FROM review_requests r WHERE r.requester_id = $1
+)) OR (t.ref_type = 'message' AND t.ref_id IN (
+    SELECT m.id FROM coaching_messages m JOIN coaching_contracts c ON c.id = m.contract_id
+    WHERE c.coach_id = $1 OR c.requester_id = $1
+))
+`
+
+// 退会で元の行も消えるものだけを対象とする。相談と退会コーチの回答は保持する。
+func (q *Queries) DeleteAccountTranslationItems(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAccountTranslationItems, userID)
+	return err
+}
+
 const deleteCoachProfileForUser = `-- name: DeleteCoachProfileForUser :exec
 DELETE FROM coach_profiles
 WHERE profile_id = $1
@@ -148,6 +164,20 @@ UNION ALL
 SELECT 'image'::text, cp.photo_public_id::text
 FROM coach_profiles cp WHERE cp.profile_id = $1 AND cp.photo_public_id IS NOT NULL
 UNION ALL
+SELECT 'image'::text, unnest(cp.profile_photo_public_ids)
+FROM coach_profiles cp WHERE cp.profile_id = $1
+UNION ALL
+SELECT 'image'::text, cp.proof_image_public_id::text
+FROM coach_profiles cp WHERE cp.profile_id = $1 AND cp.proof_image_public_id IS NOT NULL
+UNION ALL
+SELECT 'coaching'::text, m.video_public_id::text
+FROM coaching_messages m JOIN coaching_contracts c ON c.id = m.contract_id
+WHERE (c.requester_id = $1 OR c.coach_id = $1) AND m.video_public_id IS NOT NULL
+UNION ALL
+SELECT 'coaching'::text, rs.demo_video_public_id::text
+FROM review_responses rs JOIN review_requests r ON r.id = rs.request_id
+WHERE r.requester_id = $1 AND rs.demo_video_public_id IS NOT NULL
+UNION ALL
 SELECT 'coaching'::text, r.video_public_id
 FROM review_requests r WHERE r.requester_id = $1 AND r.video_public_id IS NOT NULL
 UNION ALL
@@ -166,6 +196,7 @@ type ListAccountMediaRow struct {
 }
 
 // 退会で消える行が使っている Cloudinary の写真・動画。resource は image / video / coaching（非公開の添削動画）。
+// 残る回答・見本との共有は、行削除後に queueWithdrawnMedia が一括で確認する。
 // プレミアムの動画（本体 #1053）。依頼と一緒に消えるので、依頼の動画と同じく退会で消す。
 // コーチ詳細の見本動画（本体 #1086）。申請ごとコーチと一緒に消えるので消す。ただし同じ動画を回答の見本動画にも使っていて、
 // その回答が残る（選手の依頼は消えない）ときは消さない。

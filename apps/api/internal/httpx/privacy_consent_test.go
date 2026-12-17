@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -80,7 +81,7 @@ func TestOverseasConsentWithVersion(t *testing.T) {
 func TestOverseasConsentMinorWithoutGuardianDeclaration(t *testing.T) {
 	h := setup(t)
 	user := token(t, uuid.New())
-	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", user, map[string]any{"event": "100m", "birth_year": 2015}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPatch, "/v1/me", user, map[string]any{"event": "100m", "birth_year": time.Now().Year() - 15}); rec.Code != http.StatusOK {
 		t.Fatalf("patch profile %d %s", rec.Code, rec.Body.String())
 	}
 	for _, body := range []any{map[string]any{"guardian_permission": false}, nil} {

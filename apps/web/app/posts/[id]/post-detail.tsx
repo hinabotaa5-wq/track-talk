@@ -16,6 +16,7 @@ import { prefectureName } from "@/lib/prefectures";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { canCommentOnPost } from "@/lib/practice-comments";
+import { communityEnabled, injuryEnabled } from "@/lib/features";
 import { buildCommentThreads, replyLabel, type CommentThread } from "@/lib/comment-thread";
 import { commentSchema } from "@/lib/validators";
 import { deleteConfirmOptions, hideConfirmOptions, reportConfirmOptions, useConfirm } from "@/components/confirm-dialog";
@@ -135,7 +136,11 @@ export function PostDetail({
 
   const current = post;
   const mine = current.mine;
-  const allowComment = canCommentOnPost(current);
+  // コミュニティ閉鎖中は、大会実況（kind=meet）とケガ有効時のケガ投稿以外への
+  // コメント・いいね・保存の入口を出さない（API側の判定と揃える、本体 #1962）。
+  const interactionAllowed =
+    communityEnabled || current.kind === "meet" || (current.kind === "injury" && injuryEnabled);
+  const allowComment = interactionAllowed && canCommentOnPost(current);
 
   async function toggleLike() {
     if (!session) {
@@ -526,7 +531,7 @@ export function PostDetail({
       ) : post.kind === "practice" ? (
         <>
           <PracticeFacts post={post} />
-          <PracticeJoin post={post} onDone={load} />
+          {communityEnabled ? <PracticeJoin post={post} onDone={load} /> : null}
         </>
       ) : post.kind === "video" && post.playback_url ? (
         <ZoomableVideo
@@ -574,7 +579,7 @@ export function PostDetail({
         <InjuryTypicalRecovery bodyPart={post.injury.body_part} bodyPartLabel={L(post.injury.body_part_label)} />
       ) : null}
       <div className="flex flex-wrap items-center gap-2.5 pt-2">
-        {post.kind === "meet" ? null : (
+        {post.kind === "meet" || !interactionAllowed ? null : (
           <>
             <LikeButton
               liked={post.liked_by_me}
@@ -592,11 +597,13 @@ export function PostDetail({
         )}
         {mine ? (
           <>
+            {interactionAllowed ? (
             <Link
               href={returnTo === "me" ? `/posts/${post.id}/edit?from=me` : `/posts/${post.id}/edit`}
               aria-disabled={action.pending}
               className="inline-flex items-center justify-center rounded-full border border-white/25 glass bg-white/12 px-4 py-2 text-sm font-semibold text-slate-200 shadow-xs transition hover:bg-white/16 active:scale-[0.98] aria-disabled:pointer-events-none aria-disabled:opacity-50"
             >{L("編集")}</Link>
+            ) : null}
             <Button
               type="button"
               variant="danger"
@@ -672,9 +679,9 @@ export function PostDetail({
             </div>
             {commentError ? <p className="mt-2 text-sm text-red-400">{commentError}</p> : null}
           </form>
-        ) : (
+        ) : interactionAllowed ? (
           <p className="rounded-xl border border-white/20 glass bg-white/10 p-3.5 text-sm text-slate-200">{L("募集は終了しています。")}</p>
-        )}
+        ) : null}
       </section>
       {menuComment ? renderMenu(menuComment) : null}
     </article>

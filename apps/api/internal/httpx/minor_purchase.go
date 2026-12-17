@@ -41,19 +41,66 @@ func birthYearKnown(p db.Profile) bool {
 	return p.BirthYear != nil || p.BirthMonth != nil
 }
 
-// purchaseNoticeRequired は、(1) の購入前チェックを求める相手か（本体 #1045）。クライアントの申告ではなく profile から決める。
-//   - birth_month がある人は、月精度の isMinor をそのまま使う（サポートプランと同じ判定）。
-//   - birth_year だけの人は、日本時間の今年 − 生まれた年 が 18 以下の間を「未成年の可能性あり」とする
-//     （今年18歳になる人は誕生日の前は17歳なので含める。19以上なら確実に成人）。
-//   - 年の情報がない人（画面のゲートを通らず API を直接呼んだ場合）は、安全側でチェックを求める。
-func purchaseNoticeRequired(p db.Profile, now time.Time) bool {
+// under13Certain は、登録済みの生年・生年月から確実に13歳未満と言えるか（本体 #1959）。
+// 年精度では今年−生年≦12、月精度では生年月が13年前の月より後なら、誕生日によらず13歳未満。
+// どちらか一方でも該当すれば13歳未満として扱う（若い方を採用し、矛盾データで成人化しない）。
+// birthDataConsistent は、生年と生年月が両方あり年が一致するか。
+// 一致する場合は月精度の判定をそのまま使い、矛盾する場合だけ若い方を採用する。
+func birthDataConsistent(p db.Profile) bool {
+	return p.BirthYear != nil && p.BirthMonth != nil && int(*p.BirthYear) == p.BirthMonth.Year()
+}
+
+func under13Certain(p db.Profile, now time.Time) bool {
+	jstNow := now.In(jst.Zone)
+	if p.BirthYear != nil && !birthDataConsistent(p) && jstNow.Year()-int(*p.BirthYear) <= 12 {
+		return true
+	}
 	if p.BirthMonth != nil {
+		threshold := time.Date(jstNow.Year()-13, jstNow.Month(), 1, 0, 0, 0, 0, time.UTC)
+		birth := time.Date(p.BirthMonth.Year(), p.BirthMonth.Month(), 1, 0, 0, 0, 0, time.UTC)
+		if birth.After(threshold) {
+			return true
+		}
+	}
+	return false
+}
+
+var errUnder13 = &ticketRuleError{"under_13_not_allowed", "13歳未満の方は登録・申込みできません。"}
+
+// requireNotUnder13 は、確実に13歳未満の既存アカウントの新規購入・申込みを遮断する（本体 #1959）。
+// アカウント自体の停止・削除はせず、ログイン・閲覧・退会は妨げない。
+func requireNotUnder13(p db.Profile, now time.Time) error {
+	if under13Certain(p, now) {
+		return errUnder13
+	}
+	return nil
+}
+
+// possiblyMinor は、未成年（の可能性がある人）か。birth_year と birth_month の両方を見て
+// 若い方を採用する（本体 #1959。片方を成人に書き換えても、もう片方の未成年申告が残れば未成年扱い）。
+//   - birth_month: 月精度の isMinor。
+//   - birth_year: 今年−生年が18以下なら「未成年の可能性あり」（今年18歳になる人は誕生日前は17歳）。
+//   - 年の情報がない人は、安全側で未成年側に倒す。
+func possiblyMinor(p db.Profile, now time.Time) bool {
+	if p.BirthMonth == nil && p.BirthYear == nil {
+		return true
+	}
+	if p.BirthMonth != nil && (p.BirthYear == nil || birthDataConsistent(p)) {
 		return isMinor(*p.BirthMonth, now)
 	}
-	if p.BirthYear != nil {
-		return now.In(jst.Zone).Year()-int(*p.BirthYear) <= 18
+	if p.BirthMonth != nil && isMinor(*p.BirthMonth, now) {
+		return true
 	}
-	return true
+	if p.BirthYear != nil && now.In(jst.Zone).Year()-int(*p.BirthYear) <= 18 {
+		return true
+	}
+	return false
+}
+
+// purchaseNoticeRequired は、(1) の購入前チェックを求める相手か（本体 #1045）。
+// クライアントの申告ではなく profile から決める。判定は possiblyMinor（若い方を採用）。
+func purchaseNoticeRequired(p db.Profile, now time.Time) bool {
+	return possiblyMinor(p, now)
 }
 
 const minorPurchaseAmountLimitYen int32 = 10000
@@ -64,6 +111,10 @@ var errMinorPurchaseAmountLimit = &ticketRuleError{"minor_purchase_amount_limit"
 // birth_month 優先。birth_year のみは今年−生年≦16を安全側で対象とする。
 func minorUnder16Required(p db.Profile, now time.Time) bool {
 	jstNow := now.In(jst.Zone)
+	if p.BirthMonth == nil && p.BirthYear == nil {
+		return true
+	}
+	monthOnly := p.BirthMonth != nil && (p.BirthYear == nil || birthDataConsistent(p))
 	if p.BirthMonth != nil {
 		birth := *p.BirthMonth
 		age := jstNow.Year() - birth.Year()
@@ -71,15 +122,23 @@ func minorUnder16Required(p db.Profile, now time.Time) bool {
 		if birth.Month() > todayMonth || (birth.Month() == todayMonth && birth.Day() > todayDay) {
 			age--
 		}
-		return age < 16
+		if age < 16 {
+			return true
+		}
+		if monthOnly {
+			return false
+		}
 	}
-	if p.BirthYear != nil {
-		return jstNow.Year()-int(*p.BirthYear) <= 16
+	if p.BirthYear != nil && jstNow.Year()-int(*p.BirthYear) <= 16 {
+		return true
 	}
-	return true
+	return false
 }
 
 func requireMinorPurchaseAmount(p db.Profile, amount int32, now time.Time) error {
+	if err := requireNotUnder13(p, now); err != nil {
+		return err
+	}
 	if purchaseNoticeRequired(p, now) && amount > minorPurchaseAmountLimitYen {
 		return errMinorPurchaseAmountLimit
 	}
@@ -135,6 +194,9 @@ SELECT (
 // requireMinorMonthlyCumulative は、未成年（の可能性がある人）の当月累計上限（本体 #1594）。
 // 当月累計 + 今回の請求額が上限を超える購入を遮断する（ちょうど上限は可）。現金0円は対象外。
 func requireMinorMonthlyCumulative(ctx context.Context, q minorCumulativeQuerier, p db.Profile, amount int32, now time.Time, excludeReviewRequestID, excludeConsultationID *uuid.UUID) error {
+	if err := requireNotUnder13(p, now); err != nil {
+		return err
+	}
 	if amount <= 0 || !purchaseNoticeRequired(p, now) {
 		return nil
 	}
@@ -154,6 +216,9 @@ func requireMinorMonthlyCumulative(ctx context.Context, q minorCumulativeQuerier
 // 呼び出し側は本人ロック（LockReviewRequester）を持ったトランザクションの中で呼ぶこと。
 // 超える場合は提供を始めず、既存の解放経路（仮押さえ取消・返金）に回す。
 func minorCompletionExceedsLimit(ctx context.Context, q minorCumulativeQuerier, p db.Profile, amount int32, now time.Time) (bool, error) {
+	if under13Certain(p, now) {
+		return true, nil
+	}
 	if amount <= 0 || !purchaseNoticeRequired(p, now) {
 		return false, nil
 	}

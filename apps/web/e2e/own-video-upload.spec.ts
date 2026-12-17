@@ -65,6 +65,8 @@ async function mockApis(page: Page, { signDelayMs = 0, processingPolls = -1 } = 
 
 test("動画を選んだらすぐ送り始め、送信中も詳細を書け、選び直すと前の送信を止める", async ({ page, context, baseURL }) => {
   test.skip(!process.env.CI && process.env.PLAYWRIGHT_OWN_VIDEO !== "1", "auth-stub と一緒に実行する");
+  // 投稿動画の画面は無料コミュニティの一部で未提供のため、開いた Web（NEXT_PUBLIC_COMMUNITY_ENABLED=1）と一緒に実行する（本体 #1962）。
+  test.skip(process.env.PLAYWRIGHT_COMMUNITY_ENABLED !== "1", "コミュニティを開いた Web と一緒に実行する");
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(context, page, baseURL!);
 
@@ -107,6 +109,8 @@ test("動画を選んだらすぐ送り始め、送信中も詳細を書け、�
 
 test("署名の取得中にもう一度求めても、取得は1回にまとめ、同じ署名を2本で使わない", async ({ page, context, baseURL }) => {
   test.skip(!process.env.CI && process.env.PLAYWRIGHT_OWN_VIDEO !== "1", "auth-stub と一緒に実行する");
+  // 投稿動画の画面は無料コミュニティの一部で未提供のため、開いた Web（NEXT_PUBLIC_COMMUNITY_ENABLED=1）と一緒に実行する（本体 #1962）。
+  test.skip(process.env.PLAYWRIGHT_COMMUNITY_ENABLED !== "1", "コミュニティを開いた Web と一緒に実行する");
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(context, page, baseURL!);
   const mocks = await mockApis(page, { signDelayMs: 1500 });
@@ -140,6 +144,8 @@ test("署名の取得中にもう一度求めても、取得は1回にまとめ�
 
 test("大きな動画は、配信用の変換ができるまで投稿ボタンを押せない（#494）", async ({ page, context, baseURL }) => {
   test.skip(!process.env.CI && process.env.PLAYWRIGHT_OWN_VIDEO !== "1", "auth-stub と一緒に実行する");
+  // 投稿動画の画面は無料コミュニティの一部で未提供のため、開いた Web（NEXT_PUBLIC_COMMUNITY_ENABLED=1）と一緒に実行する（本体 #1962）。
+  test.skip(process.env.PLAYWRIGHT_COMMUNITY_ENABLED !== "1", "コミュニティを開いた Web と一緒に実行する");
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(context, page, baseURL!);
   const mocks = await mockApis(page, { processingPolls: 2 });

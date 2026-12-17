@@ -96,8 +96,10 @@ func setupConfigWithProviders(t *testing.T, mutate func(*config.Config), rates s
 		DatabaseURL: dsn,
 		// 本番は空（コーチングを閉じた状態）が既定だが、テストはコーチングの機能を
 		// 確かめるものがほとんどなので開けておく。閉じたときの 404 は coaching_test.go で確かめる。
+		// 無料コミュニティも同様に開けておき、閉じたときの 404 は community_flag_test.go で確かめる（本体 #1962）。
 		CoachingEnabled:       true,
 		InjuryEnabled:         true,
+		CommunityEnabled:      true,
 		CoachingNewAcceptance: true,
 		CoachingMessaging:     true,
 		// 動画添削のあとの追加質問の送信も、確かめるテストが多いので開けておく。閉じたときの動きは coaching_consultation_test.go で確かめる。

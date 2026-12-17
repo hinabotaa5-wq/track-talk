@@ -82,8 +82,8 @@ func TestProfileBirthYearRegistration(t *testing.T) {
 		t.Fatalf("changed after 409: %+v", me)
 	}
 
-	// 1900年と今年は受け付ける（境界）。
-	for _, ok := range []int{1900, thisYear} {
+	// 1900年と今年−13（13歳になる年）は受け付ける（境界。本体 #1959）。
+	for _, ok := range []int{1900, thisYear - 13} {
 		other := token(t, uuid.New())
 		if rec := doJSON(t, h, http.MethodPatch, "/v1/me", other, with(ok)); rec.Code != http.StatusOK {
 			t.Fatalf("boundary %d: %d %s", ok, rec.Code, rec.Body.String())

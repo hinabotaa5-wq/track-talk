@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
@@ -16,6 +17,7 @@ import (
 )
 
 type storageCleanupResult struct {
+	TranslationItems int64 `json:"translation_items_deleted"`
 	DocumentConsents int64 `json:"document_consents_deleted"`
 	Notifications    int64 `json:"notifications_deleted"`
 	Competitions     int64 `json:"competitions_deleted"`
@@ -64,8 +66,13 @@ func (s *Server) storageCleanup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, error) {
+	// Scheduler の180秒に対し、後続処理と応答の余裕を残す。
+	unusedDeadline := time.Now().Add(140 * time.Second)
 	var out storageCleanupResult
 	var err error
+	if out.TranslationItems, err = s.cleanupTranslationItems(ctx); err != nil {
+		return out, err
+	}
 	if out.Notifications, err = s.q.DeleteOldNotifications(ctx); err != nil {
 		return out, err
 	}
@@ -156,7 +163,13 @@ func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, e
 	if out.QueuedMedia, err = s.drainMediaPurgeQueue(ctx, nil, queuedMediaPurgeLimit); err != nil {
 		return out, err
 	}
-	if out.Assets, err = s.purgeUnusedStoredAssets(ctx, now.Add(-7*24*time.Hour)); err != nil {
+	unusedCtx, cancel := context.WithDeadline(ctx, unusedDeadline)
+	defer cancel()
+	if out.Assets, err = s.purgeUnusedStoredAssets(unusedCtx, now.Add(-48*time.Hour)); err != nil {
+		if unusedCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+			slog.Warn("unused asset cleanup time limit reached; remaining assets deferred", "deleted", out.Assets)
+			return out, nil
+		}
 		return out, err
 	}
 	out.Originals = s.shrinkPendingOriginals(ctx)
@@ -179,6 +192,12 @@ const storedMediaInUse = `SELECT
            WHERE v.video_public_id=$1 AND (a.status IN ('pending','approved') OR EXISTS(SELECT 1 FROM coach_offers o WHERE o.application_id=a.id)))
  OR EXISTS(SELECT 1 FROM products WHERE strpos(replace(image_url,'%2F','/'),$1)>0)
  OR EXISTS(SELECT 1 FROM major_hosts WHERE strpos(replace(image_url,'%2F','/'),$1)>0)`
+
+// 列名は固定。退役時と同じ使用中判定を発行記録にも使う。
+var unusedUploadSQL = `SELECT issued.public_id FROM cloudinary_uploads issued WHERE NOT (` +
+	strings.ReplaceAll(storedMediaInUse, "$1", "issued.public_id") + `)`
+
+const unusedAssetLimit = 100
 
 func (s *Server) retireUnusedAsset(ctx context.Context, id string) (bool, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
@@ -221,6 +240,20 @@ func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) 
 	if _, err := s.pool.Exec(ctx, `DELETE FROM cloudinary_uploads u USING cloudinary_retirements r WHERE u.public_id=r.public_id`); err != nil {
 		return deleted, err
 	}
+	// 署名後のキャンセルや即時削除で実体のない発行記録も、全一覧の取得に成功した回だけ回収する。
+	rows, err := s.pool.Query(ctx, unusedUploadSQL+` AND issued.created_at < $1 ORDER BY issued.created_at LIMIT $2`, cutoff, unusedAssetLimit)
+	if err != nil {
+		return deleted, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return deleted, err
+	}
+	missing := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		missing[id] = true
+	}
+	attempts := 0
 	for _, kind := range []struct{ resource, delivery string }{{"image", "upload"}, {"video", "upload"}, {"video", cloudinary.CoachingVideoType}} {
 		cursor := ""
 		seen := map[string]bool{}
@@ -230,6 +263,7 @@ func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) 
 				return deleted, err
 			}
 			for _, asset := range assets {
+				delete(missing, asset.PublicID)
 				valid := cloudinary.ValidPublicID(asset.PublicID)
 				if kind.delivery == cloudinary.CoachingVideoType {
 					valid = cloudinary.ValidCoachingPublicID(asset.PublicID)
@@ -244,12 +278,18 @@ func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) 
 				if !retired {
 					continue
 				}
+				attempts++
 				if err = s.cloud.DeleteStoredAsset(ctx, kind.resource, kind.delivery, asset.PublicID); err != nil {
-					return deleted, err
+					if ctx.Err() != nil {
+						return deleted, ctx.Err()
+					}
+					slog.Warn("unused asset deletion failed; retry on next cleanup", "resource", kind.resource, "error", err)
+				} else {
+					deleted++
 				}
-				deleted++
-				// 1回の応答時間を抑える。残りは次の日に続ける。
-				if deleted >= 10 {
+				// 障害中でも削除API呼び出しは上限内に収める。
+				if attempts >= unusedAssetLimit {
+					slog.Info("unused asset limit reached; remaining assets deferred", "attempts", attempts, "deleted", deleted)
 					return deleted, nil
 				}
 			}
@@ -263,5 +303,37 @@ func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) 
 			cursor = next
 		}
 	}
+	for id := range missing {
+		if _, err := s.retireUnusedAsset(ctx, id); err != nil {
+			return deleted, err
+		}
+	}
 	return deleted, nil
+}
+
+// 生成と退会が競合して残った行も、翌日以降に回収する。
+func (s *Server) cleanupTranslationItems(ctx context.Context) (int64, error) {
+	var deleted, unknown int64
+	err := s.pool.QueryRow(ctx, `
+WITH stale AS (
+ SELECT ref_type,ref_id,item_key FROM coaching_translation_items t
+ WHERE updated_at < now()-interval '24 hours' AND (
+ (ref_type='review' AND NOT EXISTS (SELECT FROM review_requests WHERE id=t.ref_id)) OR
+ (ref_type='message' AND NOT EXISTS (SELECT FROM coaching_messages WHERE id=t.ref_id)) OR
+ (ref_type='consultation' AND NOT EXISTS (SELECT FROM coaching_consultations WHERE id=t.ref_id)))
+ ORDER BY updated_at,ref_type,ref_id,item_key LIMIT 1000 FOR UPDATE SKIP LOCKED
+), removed AS (
+ DELETE FROM coaching_translation_items USING stale
+ WHERE (coaching_translation_items.ref_type,coaching_translation_items.ref_id,coaching_translation_items.item_key)
+ = (stale.ref_type,stale.ref_id,stale.item_key) RETURNING 1
+)
+SELECT (SELECT count(*) FROM removed), count(*) FROM coaching_translation_items
+WHERE ref_type NOT IN ('review','message','consultation')`).Scan(&deleted, &unknown)
+	if unknown > 0 {
+		slog.Warn("unknown translation reference types", "items", unknown)
+	}
+	if deleted == 1000 {
+		slog.Info("translation cleanup limit reached; remaining items deferred", "deleted", deleted)
+	}
+	return deleted, err
 }

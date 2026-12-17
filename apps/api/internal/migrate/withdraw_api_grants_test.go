@@ -137,6 +137,10 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		ADD COLUMN text_legacy_delete_at timestamptz,
 		ADD COLUMN text_retention_athlete_consent_at timestamptz,
 		ADD COLUMN text_retention_coach_consent_at timestamptz`)
+	// ListAccountMedia が参照する版218の写真列だけを補い、旧版でも同じクエリで権限を監査する。
+	exec(`ALTER TABLE coach_profiles
+		ADD COLUMN profile_photo_public_ids text[] NOT NULL DEFAULT '{}',
+		ADD COLUMN proof_image_public_id text`)
 	// ベースライン：読み取りはアプリの通常機能が本番で動いている分を与える。
 	exec(`GRANT USAGE ON SCHEMA public TO ` + role)
 	exec(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ` + role)

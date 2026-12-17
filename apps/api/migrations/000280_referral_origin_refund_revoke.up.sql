@@ -6,11 +6,12 @@
 -- （友達側返金と同じ扱い）。部分返金では取り消さない（既存の境界仕様）。
 
 -- USD起点を注文に紐付ける。起点は review支払い / ticket購入 / USD注文のうち最大1つ。
+-- 既存表への制約は NOT VALID で足し、検証は 000281 で分ける（#1468 の分割決まり）。
 ALTER TABLE coaching_referral_codes
     ADD COLUMN origin_order_id text UNIQUE REFERENCES commerce_orders(order_id) ON DELETE SET NULL,
     DROP CONSTRAINT coaching_referral_code_origin,
     ADD CONSTRAINT coaching_referral_code_origin
-        CHECK (num_nonnulls(origin_ticket_purchase_id, origin_review_payment_id, origin_order_id) <= 1);
+        CHECK (num_nonnulls(origin_ticket_purchase_id, origin_review_payment_id, origin_order_id) <= 1) NOT VALID;
 
 -- 周を無効化する共通処理。起点の仮押さえ解放・全額返金・チャージバック・USD全額返金の
 -- 全てから呼ぶ。冪等（voided_at が入っていれば無操作）。
