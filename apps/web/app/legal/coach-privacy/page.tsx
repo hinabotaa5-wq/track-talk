@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-const updated = "December 16, 2026";
+const updated = "December 17, 2026";
 
 export default function CoachPrivacyPage() {
   return (
@@ -69,7 +69,10 @@ export default function CoachPrivacyPage() {
         <p>
           Messages between you and athletes are translated by AI, and the original text is shown next to the translation. We use Anthropic (Claude API, United States) for translation and send the text of the messages to it for that purpose.
         </p>
-        <p>Anthropic does not use the text we send to train its AI models.</p>
+        <p>Anthropic does not use the text we send to train its AI models. Anthropic deletes the content it receives and generates within 30 days, except that content flagged by Anthropic&apos;s automated safety review may be retained for up to two years, and records of that review for up to seven years.</p>
+        <p>
+          Consultation, answer and message text, and videos, may contain health information if an athlete or a coach includes it, despite our request not to include it and our health-information check and other minimization measures, which are not complete and may miss health information. We do not guarantee that health information is fully blocked. When you and an athlete use different languages, the text may be sent to Anthropic for translation, including any health information it contains.
+        </p>
         <p>
           Separately, TrackTalk uses source texts, translations, our corrected translations and candidate terms to improve our translation glossary and instructions. Before doing so, we remove names and other information that could identify a person, and we never use information about injuries or physical condition. We select and record these texts by hand and do not collect conversations automatically.
         </p>

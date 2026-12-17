@@ -12,7 +12,9 @@ it("海外コーチ向けの英語の通知：Wise と翻訳の委託、学習�
   expect(html).toContain('lang="en"');
   expect(html).toContain("Privacy Notice for Overseas Coaches");
   expect(html).toContain("Wise Payments Japan (Japan): sending your fees.");
-  expect(html).toContain("<p>Anthropic does not use the text we send to train its AI models.</p>");
+  expect(html).toContain("Anthropic does not use the text we send to train its AI models.");
+  expect(html).toContain("may contain health information");
+  expect(html).toContain("do not guarantee that health information is fully blocked");
   expect(html).toContain("we never use information about injuries or physical condition");
   expect(html).toContain("do not collect conversations automatically");
   expect(html).toContain('href="/legal/us-privacy"');

@@ -11,11 +11,14 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 早い方」を追加した。
 // us-privacy-2026-12-17: /coaching のUTM記録例外（本体 #1927・PR #1929）を
 // §4に反映（PostHogはコーチング画面対象外のまま）。
+// 本体 #1954（2026-12-17）: 健康情報・翻訳の開示を実態に合わせて書き直し、
+// 4文書とも版を上げた（同日版が公開済みのため枝番）。マスキング前提の主張を
+// 削除し、健康情報が含まれることがあること、最小化は完全ではないことを明記。
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-17",
-  privacy: "us-privacy-2026-12-17",
-  consumerHealthData: "chdpp-2026-12-16",
-  coachAddendum: "coach-addendum-2026-12-16b",
+  terms: "us-terms-2026-12-17b",
+  privacy: "us-privacy-2026-12-17b",
+  consumerHealthData: "chdpp-2026-12-17",
+  coachAddendum: "coach-addendum-2026-12-17",
 } as const;
 
 // 英語版が正式であることの条項（4文書共通の趣旨。対象者だけ文書ごとに変える）。
@@ -104,7 +107,7 @@ export const usTermsSections: LegalSection[] = [
     title: "5. Delivery, video storage, and the 48-hour period",
     body: [
       "How your videos are stored and delivered: videos are stored with Cloudinary in the United States on its Free plan and delivered through a content delivery network. We have no data processing agreement with Cloudinary. See sections 4 and 7 of the Privacy Policy (United States) for Cloudinary’s use of data, access, and deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
-      "Your application text goes through a health-information check. If wording that may contain health information is detected, the application is not accepted and the field and detected wording are shown; please revise that part and apply again.",
+      "Your application text goes through a health-information check. If wording that may contain health information is detected, the application is not accepted and the field and detected wording are shown; please revise that part and apply again. This check is not complete: application, answer and message text, and videos, may still contain health information, and we do not guarantee that health information is fully blocked.",
       "Once your paid request appears in the coach's queue, the coach returns the answer within 48 hours from that moment, counting nights and weekends. If your consultation text is unclear, the coach may send it back once with a question; please resubmit within 24 hours, and the 48-hour period then runs from resubmission. If you do not resubmit in time, the order ends and section 6 applies.",
     ],
   },
@@ -129,7 +132,7 @@ export const usTermsSections: LegalSection[] = [
     title: "8. Health information",
     body: [
       healthDeterrenceNoticeEn,
-      "We do not ask for health declarations and do not intentionally collect, keep, use for other purposes, share, analyze, or infer health information. If health information is included, we mask or delete it when we notice it, before sharing with the coach where possible; if it cannot be removed, we stop the order, refund, and delete the data. See the Consumer Health Data Privacy Policy, linked separately from the Privacy Policy, for Washington and Nevada residents. Sales to residents of these states are currently suspended; that policy is kept available for disclosure under applicable law.",
+      "We do not ask for health declarations. Even so, consultation, answer and message text, and videos, may contain health information if you or the coach include it. We ask you not to include it, and we use a health-information check and other minimization measures, but those measures are not complete and may miss health information; we do not guarantee that health information is fully blocked. When you and the coach use different languages, the text may be sent to Anthropic (Claude API, United States) for translation, including any health information it contains. Anthropic does not use the content we send to train its AI models and deletes the content it receives and generates within 30 days, subject to the exception retention described in the Privacy Policy (United States). See the Consumer Health Data Privacy Policy, linked separately from the Privacy Policy, for Washington and Nevada residents. Sales to residents of these states are currently suspended; that policy is kept available for disclosure under applicable law.",
     ],
   },
   {
@@ -188,19 +191,19 @@ export const usPrivacySections: LegalSection[] = [
     body: [
       "Account data (email address), your declared country and state of residence and the result of the age-threshold check (we do not retain your date of birth itself), order and payment records, the videos and consultation text you submit, coach answers, consent records (document, version, language, time), and technical logs needed for security and operation. We use these to provide the reviews you buy, let you revisit and compare your training, process payment and refunds, meet tax and accounting duties, prevent fraud, and answer your inquiries.",
       healthDeterrenceNoticeEn +
-        " We do not intentionally collect health information; see the Consumer Health Data Privacy Policy.",
+        " Even so, consultation, answer and message text, and videos, may contain health information if you or the coach include it. Our health-information check and other minimization measures are not complete and may miss health information; we do not guarantee that health information is fully blocked. When you and the coach use different languages, the text may be sent to Anthropic (Claude API, United States) for translation, including any health information it contains. Anthropic does not use the content we send to train its AI models and deletes the content it receives and generates within 30 days, except that content flagged by Anthropic's automated safety review may be retained for up to two years, and records of that review for up to seven years. See the Consumer Health Data Privacy Policy.",
     ],
   },
   {
     title: "3. What the coach sees",
     body: [
-      "The coach you nominate sees only your video, which athlete in the video is you, the masked consultation text, the theme, your personal best (PB), your goal time, the wind speed, what you are focusing on, your country of residence, your language, the answer deadline, and the product type. Your email address, postal address, payment information, and date of birth are not shared with the coach. Coaches are contractually barred from using what they receive for any other purpose, keeping it, passing it on, or contacting you directly, and must delete their copies within seven days after the order ends.",
+      "The coach you nominate sees only your video, which athlete in the video is you, the consultation text, the theme, your personal best (PB), your goal time, the wind speed, what you are focusing on, your country of residence, your language, the answer deadline, and the product type. Your email address, postal address, payment information, and date of birth are not shared with the coach. Coaches are contractually barred from using what they receive for any other purpose, keeping it, passing it on, or contacting you directly, and must delete their copies within seven days after the order ends.",
     ],
   },
   {
     title: "4. Service providers",
     body: [
-      "We use service providers only as needed to run TrackTalk: Stripe (payments), Supabase (authentication and database), Cloudinary (video and image storage and delivery), PostHog (product analytics, not on coaching screens), Umami (page and feature-use counts; on the /coaching page itself, only the utm_source, utm_medium, and utm_campaign advertising parameters in the page address, when present), Google (Gmail) (email delivery), Netlify and Google Cloud (hosting), Anthropic (translation of coaching text after masking), Cloudflare Turnstile (bot checks at sign-up, sign-in, and password reset or change, when enabled), Have I Been Pwned (checking the first five characters of a password hash against leaked passwords), Wise (paying overseas coaches), and Google, Mozilla, Apple, and Microsoft (push-notification delivery to devices that have notifications on, depending on the browser). We do not sell personal information and do not share it for cross-context behavioral advertising. Analytics and trackers are not placed on coaching screens, except that Umami records only those three UTM parameters from the /coaching page address itself — no form content, no other query parameters or fragments, and nothing from coaching sub-pages or other coaching screens. We do not infer health information, and we do not extract biometric templates from videos.",
+      "We use service providers only as needed to run TrackTalk: Stripe (payments), Supabase (authentication and database), Cloudinary (video and image storage and delivery), PostHog (product analytics, not on coaching screens), Umami (page and feature-use counts; on the /coaching page itself, only the utm_source, utm_medium, and utm_campaign advertising parameters in the page address, when present), Google (Gmail) (email delivery), Netlify and Google Cloud (hosting), Anthropic (translation of coaching text; the text may contain health information, as described in section 2), Cloudflare Turnstile (bot checks at sign-up, sign-in, and password reset or change, when enabled), Have I Been Pwned (checking the first five characters of a password hash against leaked passwords), Wise (paying overseas coaches), and Google, Mozilla, Apple, and Microsoft (push-notification delivery to devices that have notifications on, depending on the browser). We do not sell personal information and do not share it for cross-context behavioral advertising. Analytics and trackers are not placed on coaching screens, except that Umami records only those three UTM parameters from the /coaching page address itself — no form content, no other query parameters or fragments, and nothing from coaching sub-pages or other coaching screens. We do not infer health information, and we do not extract biometric templates from videos.",
       "We store videos with Cloudinary in the United States on its Free plan. TrackTalk has no data processing agreement (DPA) with Cloudinary for its handling of personal information. There are no contractual commitments or procedures to prevent use for other purposes, require notice of a data breach, or let us object to changes to Cloudinary's subcontractors (subprocessors). Cloudinary's terms allow it to use data to provide, develop, and support its services.",
       "TrackTalk has not connected Cloudinary's malware-scanning add-on, Perception Point (United States), and does not send it videos. If we use it in the future, we will update our disclosures about the recipient and its handling of videos and obtain consent to the updated disclosures before sending any videos.",
     ],
@@ -260,7 +263,7 @@ export const consumerHealthDataSections: LegalSection[] = [
   {
     title: "3. Purposes and sharing",
     body: [
-      "If such information is included, we use it only to detect, mask, or delete it before the text is translated or shared, or to stop and refund the order if it cannot be removed. We do not use it for any secondary purpose, do not analyze it, and do not sell it. The assigned coach receives only the masked text; see the Privacy Policy (United States) for our service providers. Where consent is required, consent to the collection and sharing described in this policy is obtained through a single checkbox at registration, on the consent screen, or at purchase, and is recorded together with the version of this policy and the language in which it was given. You may withdraw consent at any time; withdrawal does not affect processing already done.",
+      "If such information is included, we use minimization measures such as a health-information check at application, but those measures are not complete and may miss health information; we do not guarantee that health information is fully blocked. Consultation, answer and message text, and videos, may therefore contain consumer health data, and the assigned coach may receive text that contains it. When the athlete and the coach use different languages, the text may be sent to Anthropic (Claude API, United States) for translation, including any consumer health data it contains. Anthropic does not use the content we send to train its AI models and deletes the content it receives and generates within 30 days, except that content flagged by Anthropic's automated safety review may be retained for up to two years, and records of that review for up to seven years. We do not use consumer health data for any secondary purpose, do not analyze it, and do not sell it. See the Privacy Policy (United States) for our service providers. Where consent is required, consent to the collection and sharing described in this policy is obtained through a single checkbox at registration, on the consent screen, or at purchase, and is recorded together with the version of this policy and the language in which it was given. You may withdraw consent at any time; withdrawal does not affect processing already done.",
       "A video can contain consumer health data if you include it. We store videos in the United States with Cloudinary on its Free plan and deliver them through a content delivery network. We have no data processing agreement with Cloudinary. Cloudinary can use data to provide, develop, and support its services under its terms. See the Privacy Policy (United States) for provider terms, signed links, and backup deletion. We do not send videos to Perception Point. If we begin using it, we will update our disclosures and obtain consent before sending videos.",
     ],
   },
@@ -300,7 +303,7 @@ export const coachAddendumSections: LegalSection[] = [
     body: [
       "Use the customer's video and text only to provide the review. Do not keep, copy, publish, pass on, or use them for any other purpose, and do not contact the customer directly or exchange private contact details. Delete your copies within seven days after the order ends and confirm deletion when asked. " +
         healthDeterrenceNoticeEn +
-        " If you notice health information in what you receive, tell the Operator so it can be masked or deleted, and do not use it.",
+        " Consultation, answer and message text, and videos, may contain health information despite the notice above and our minimization measures, which are not complete. If you notice health information in what you receive, tell the Operator, and do not use it for any purpose other than providing the review. When you and the athlete use different languages, the text may be sent to Anthropic (Claude API, United States) for translation, including any health information it contains.",
     ],
   },
   {

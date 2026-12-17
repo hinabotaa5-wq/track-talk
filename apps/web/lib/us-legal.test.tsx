@@ -173,10 +173,10 @@ it("US文書4点すべてに英語版が正式・優先する条項があり版�
     expect(text).toContain("this English version prevails");
   }
   expect(usLegalVersions).toEqual({
-    terms: "us-terms-2026-12-17",
-    privacy: "us-privacy-2026-12-17",
-    consumerHealthData: "chdpp-2026-12-16",
-    coachAddendum: "coach-addendum-2026-12-16b",
+    terms: "us-terms-2026-12-17b",
+    privacy: "us-privacy-2026-12-17b",
+    consumerHealthData: "chdpp-2026-12-17",
+    coachAddendum: "coach-addendum-2026-12-17",
   });
 });
 

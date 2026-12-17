@@ -35,7 +35,7 @@ it("送信が成功すると、応答の application が親へ渡る", async () 
     code: "ABCD1234",
     coach_terms_consent: true,
     coach_terms_version: "2026-12-16b",
-    coach_addendum_version: "coach-addendum-2026-12-16b",
+    coach_addendum_version: "coach-addendum-2026-12-17",
     coach_terms_language: expect.stringMatching(/^(ja|en)$/),
   });
   // 追加条項への導線が招待画面にある。

@@ -64,10 +64,14 @@ import (
 // privacy-2026-12-17: /coaching のUTM記録例外（本体 #1927・PR #1929）を
 // プライバシー文面（第2条・第7条「外部送信について」）に反映。最終更新日は
 // 2026年12月17日。
+// terms-2026-12-17b・privacy-2026-12-17b: 本体 #1954（健康情報・翻訳の開示を
+// 実態に合わせて書き直し。健康情報が含まれることがあること、最小化は完全では
+// ないこと、翻訳のためAnthropicへ送られることがあることを明記）。同日の版が
+// 公開済みのため枝番にする。最終更新日は2026年12月17日のまま。
 const (
-	termsDocumentVersion      = "terms-2026-12-17"
+	termsDocumentVersion      = "terms-2026-12-17b"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
-	privacyDocumentVersion    = "privacy-2026-12-17"
+	privacyDocumentVersion    = "privacy-2026-12-17b"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )
