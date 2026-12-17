@@ -108,7 +108,9 @@ describe("DeleteAccountPage", () => {
   it("支払い画面を開いたままの USD 注文があると、退会せずに理由を表示する（本体 #1989）", async () => {
     const { ApiRequestError } = await import("@/lib/api");
     const msg = "お支払い画面を開いたままのお申し込みがあります。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください";
-    apiFetch.mockRejectedValue(new ApiRequestError(msg));
+    // このファイルでは ApiRequestError を message だけ受け取るモックにしている（上の vi.mock）。
+    const MockError = ApiRequestError as unknown as new (message: string) => Error;
+    apiFetch.mockRejectedValue(new MockError(msg));
     const view = await renderPage();
     const phrase = view.div.querySelector("input");
     if (!(phrase instanceof HTMLInputElement)) throw new Error("phrase missing");
