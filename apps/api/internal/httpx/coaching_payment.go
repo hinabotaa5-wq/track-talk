@@ -354,6 +354,12 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
+		// 引戻しの後で代金が戻った（won）ら、コーチ報酬の差引き判定を自動で取り消す（本体 #1982）。
+		if err := s.restoreWonChargeback(r.Context(), ev); err != nil {
+			slog.Error("chargeback restore", "event", logval.String(ev.ID), "err", err)
+			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+			return
+		}
 	case "charge.dispute.created":
 		// 請求台帳と証拠バンドルへ捕捉する（US配線 A17）。捕捉できなければ
 		// 再送でやり直せるよう 500 を返す（claim ledger で再送は無変化）。

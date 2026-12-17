@@ -679,7 +679,7 @@ func (s *Server) adminCapturedPayments(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	rows, err = s.pool.Query(r.Context(), `SELECT json_build_object('id',a.id,'coach_id',a.coach_id,'refund_id',a.refund_id,'kind',a.kind,'amount_yen',a.amount_yen,'applied_yen',a.applied_yen,'canceled_yen',COALESCE(c.amount_yen,0),'remaining_yen',a.amount_yen-a.applied_yen-COALESCE(c.amount_yen,0),
+	rows, err = s.pool.Query(r.Context(), `SELECT json_build_object('id',a.id,'coach_id',a.coach_id,'refund_id',a.refund_id,'dispute_id',(SELECT dispute_id FROM dispute_coach_determinations d WHERE d.id=a.determination_id),'kind',a.kind,'amount_yen',a.amount_yen,'applied_yen',a.applied_yen,'canceled_yen',COALESCE(c.amount_yen,0),'remaining_yen',a.amount_yen-a.applied_yen-COALESCE(c.amount_yen,0),
  'cancellation',row_to_json(c),'compensation',(SELECT json_build_object('id',k.id,'earning_id',k.earning_id,'amount_yen',k.amount_yen,'payout_id',e.payout_id) FROM coach_refund_compensations k JOIN coach_earnings e ON e.id=k.earning_id WHERE k.adjustment_id=a.id),
  'applications',COALESCE((SELECT json_agg(json_build_object('id',x.id,'earning_id',x.earning_reference_id,'amount_yen',x.amount_yen,'payout_id',x.payout_id,'reversal',(SELECT row_to_json(v) FROM coach_refund_application_reversals v WHERE v.application_id=x.id))) FROM coach_refund_applications x WHERE x.adjustment_id=a.id),'[]'))
  FROM coach_refund_adjustments a LEFT JOIN coach_refund_cancellations c ON c.adjustment_id=a.id
@@ -753,7 +753,7 @@ func planCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, 
 	if lock {
 		lockClause = " FOR UPDATE"
 	}
-	rows, err := tx.Query(ctx, `SELECT id,coach_id,amount_yen-applied_yen-COALESCE((SELECT sum(c.amount_yen) FROM coach_refund_cancellations c WHERE c.adjustment_id=coach_refund_adjustments.id),0)::int FROM coach_refund_adjustments WHERE applied_yen<amount_yen AND NOT EXISTS(SELECT 1 FROM coach_refund_cancellations c WHERE c.adjustment_id=coach_refund_adjustments.id) AND coach_id IS NOT NULL AND ($1::uuid IS NULL OR coach_id=$1) ORDER BY created_at,id`+lockClause, coachID)
+	rows, err := tx.Query(ctx, `SELECT id,coach_id,amount_yen-applied_yen-COALESCE((SELECT sum(c.amount_yen) FROM coach_refund_cancellations c WHERE c.adjustment_id=coach_refund_adjustments.id),0)::int FROM coach_refund_adjustments WHERE NOT EXISTS(SELECT 1 FROM chargeback_holds h WHERE h.adjustment_id=coach_refund_adjustments.id) AND applied_yen<amount_yen AND NOT EXISTS(SELECT 1 FROM coach_refund_cancellations c WHERE c.adjustment_id=coach_refund_adjustments.id) AND coach_id IS NOT NULL AND ($1::uuid IS NULL OR coach_id=$1) ORDER BY created_at,id`+lockClause, coachID)
 	if err != nil {
 		return nil, err
 	}
@@ -773,7 +773,7 @@ func planCoachRefundOffsets(ctx context.Context, tx pgx.Tx, coachID *uuid.UUID, 
 	var plan []coachRefundOffset
 	allocated := make(map[uuid.UUID]int)
 	for _, d := range debts {
-		rows, err := tx.Query(ctx, `SELECT e.id,e.amount_yen-COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)::int FROM coach_earnings e WHERE e.coach_id=$1 AND e.payout_id IS NULL AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AND ($2::boolean OR e.confirmed_at<date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo') AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded) ORDER BY e.created_at,e.id`+lockClause, d.coach, includeCurrentMonth)
+		rows, err := tx.Query(ctx, `SELECT e.id,e.amount_yen-COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0)::int FROM coach_earnings e WHERE e.coach_id=$1 AND e.payout_id IS NULL AND NOT EXISTS(SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id) AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AND ($2::boolean OR e.confirmed_at<date_trunc('month',now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo') AND NOT EXISTS(SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded) ORDER BY e.created_at,e.id`+lockClause, d.coach, includeCurrentMonth)
 		if err != nil {
 			return nil, err
 		}

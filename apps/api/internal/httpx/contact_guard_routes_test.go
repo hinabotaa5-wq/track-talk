@@ -148,6 +148,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/guardian/{token}/consultations/{id}/report":               noGuardToOperator,
 	"POST /v1/guardian/{token}/messages/{mid}/report":                   noGuardToOperator,
 	"POST /v1/me/inquiries":                                             noGuardToOperator,
+	"POST /v1/coach/chargeback-determinations/{id}/objection":           noGuardToOperator,
 	"POST /v1/reports":                                                  noGuardToOperator,
 	"POST /v1/product-requests":                                         noGuardToOperator,
 	// 過失判定への異議で、運営者あて（相手には届かない）
@@ -247,7 +248,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 27 || len(got) != 157 {
+	if len(contactGuardedRoutes) != 27 || len(got) != 158 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }

@@ -90,6 +90,11 @@ type CapturedRefundEarning struct {
 	Excluded  bool      `json:"excluded"`
 }
 
+type ChargebackHold struct {
+	AdjustmentID uuid.UUID  `json:"adjustment_id"`
+	EarningID    *uuid.UUID `json:"earning_id"`
+}
+
 type CloudinaryRetirement struct {
 	PublicID      string    `json:"public_id"`
 	RetiredAt     time.Time `json:"retired_at"`
@@ -395,15 +400,16 @@ type CoachProfileTranslationAttempt struct {
 }
 
 type CoachRefundAdjustment struct {
-	ID         uuid.UUID  `json:"id"`
-	RefundID   *uuid.UUID `json:"refund_id"`
-	EarningID  *uuid.UUID `json:"earning_id"`
-	CoachID    *uuid.UUID `json:"coach_id"`
-	Kind       string     `json:"kind"`
-	AmountYen  int32      `json:"amount_yen"`
-	AppliedYen int32      `json:"applied_yen"`
-	CreatedAt  time.Time  `json:"created_at"`
-	ContractID *uuid.UUID `json:"contract_id"`
+	ID              uuid.UUID  `json:"id"`
+	RefundID        *uuid.UUID `json:"refund_id"`
+	EarningID       *uuid.UUID `json:"earning_id"`
+	CoachID         *uuid.UUID `json:"coach_id"`
+	Kind            string     `json:"kind"`
+	AmountYen       int32      `json:"amount_yen"`
+	AppliedYen      int32      `json:"applied_yen"`
+	CreatedAt       time.Time  `json:"created_at"`
+	ContractID      *uuid.UUID `json:"contract_id"`
+	DeterminationID *uuid.UUID `json:"determination_id"`
 }
 
 type CoachRefundApplication struct {
@@ -425,20 +431,22 @@ type CoachRefundApplicationReversal struct {
 }
 
 type CoachRefundCancellation struct {
-	ID           uuid.UUID `json:"id"`
-	AdjustmentID uuid.UUID `json:"adjustment_id"`
-	RefundID     uuid.UUID `json:"refund_id"`
-	AmountYen    int32     `json:"amount_yen"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID              uuid.UUID  `json:"id"`
+	AdjustmentID    uuid.UUID  `json:"adjustment_id"`
+	RefundID        *uuid.UUID `json:"refund_id"`
+	AmountYen       int32      `json:"amount_yen"`
+	CreatedAt       time.Time  `json:"created_at"`
+	DeterminationID *uuid.UUID `json:"determination_id"`
 }
 
 type CoachRefundCompensation struct {
-	ID           uuid.UUID `json:"id"`
-	AdjustmentID uuid.UUID `json:"adjustment_id"`
-	RefundID     uuid.UUID `json:"refund_id"`
-	EarningID    uuid.UUID `json:"earning_id"`
-	AmountYen    int32     `json:"amount_yen"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID              uuid.UUID  `json:"id"`
+	AdjustmentID    uuid.UUID  `json:"adjustment_id"`
+	RefundID        *uuid.UUID `json:"refund_id"`
+	EarningID       uuid.UUID  `json:"earning_id"`
+	AmountYen       int32      `json:"amount_yen"`
+	CreatedAt       time.Time  `json:"created_at"`
+	DeterminationID *uuid.UUID `json:"determination_id"`
 }
 
 type CoachRegistrationEnding struct {
@@ -1330,6 +1338,24 @@ type DailyUsageCount struct {
 type DeletedAccount struct {
 	ID        uuid.UUID `json:"id"`
 	DeletedAt time.Time `json:"deleted_at"`
+}
+
+type DisputeCoachDetermination struct {
+	ID             uuid.UUID  `json:"id"`
+	DisputeID      string     `json:"dispute_id"`
+	CoachID        *uuid.UUID `json:"coach_id"`
+	Responsible    bool       `json:"responsible"`
+	Reason         string     `json:"reason"`
+	DisputeYen     int64      `json:"dispute_yen"`
+	OffsetYen      int64      `json:"offset_yen"`
+	CreatedAt      time.Time  `json:"created_at"`
+	NotifiedAt     *time.Time `json:"notified_at"`
+	Objection      *string    `json:"objection"`
+	ObjectedAt     *time.Time `json:"objected_at"`
+	ResolvedAt     *time.Time `json:"resolved_at"`
+	Resolution     *string    `json:"resolution"`
+	ReversedAt     *time.Time `json:"reversed_at"`
+	ReversalReason *string    `json:"reversal_reason"`
 }
 
 type DocumentConsent struct {

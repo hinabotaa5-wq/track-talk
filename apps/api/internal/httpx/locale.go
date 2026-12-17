@@ -131,6 +131,10 @@ var pushTitleEN = map[string]string{
 	"対面指導が更新されました":          "In-person session updated",
 	"大会サポートの通話が更新されました":     "Meet-support call updated",
 	"報酬を送金しました":             "Payout sent",
+	// チャージバックによる報酬の差引き（本体 #1982）
+	"チャージバックによる報酬の差引きのお知らせ":    "Payout deduction for a chargeback",
+	"チャージバックによる報酬の差引きを取り消しました": "Chargeback payout deduction canceled",
+	"報酬の差引きへの異議を確認しました":        "We reviewed your objection to the payout deduction",
 	// 共通
 	"大会の記録を残せていますか？":                         "Have you logged your meet results?",
 	"いいねがありました":                              "New like",
@@ -171,6 +175,8 @@ var pushTitleEN = map[string]string{
 // 名前・金額・日時が入る本文はここに置かず、日本語のまま出す。
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
+	"まだ差し引いていない分は取り消し、差し引いた分は次の支払いで戻します。":                      "Any amount not yet deducted is canceled, and any amount already deducted will be returned in your next payout.",
+	"判断を維持し、差引きを再開します。回答は報酬画面で確認できます。":                         "We are keeping the decision and resuming the deduction. You can read our answer on your payouts screen.",
 	"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
 	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。":                   "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
 	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。":                     "The guardian declined the absence extension. The contract end date is unchanged.",
@@ -290,6 +296,7 @@ var (
 	healthQueueBodyPattern   = regexp.MustCompile(`^審査キューを開いて確認してください（(.+)）$`)
 	couponExpiryBodyPattern  = regexp.MustCompile(`^(.+)クーポン（残高(.+)）の有効期限が近づいています。期限を過ぎると使えなくなります。$`)
 	couponReissueBodyPattern = regexp.MustCompile(`^運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい(¥[\d,]+)クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで$`)
+	chargebackNoticePattern  = regexp.MustCompile(`^引戻し額 (¥[\d,]+)、差引き額 (¥[\d,]+)。理由：(.+)。通知から7日間は差し引きません。異議は報酬画面から申し立てられます。$`)
 	disputeDeadlinePattern   = regexp.MustCompile(`^証拠の提出期限は (\d+)年(\d+)月(\d+)日 (\d+:\d{2})（日本時間）です。Stripe のダッシュボードで、期限までに対応してください。`)
 )
 
@@ -315,6 +322,9 @@ func localizeNotificationBodyPattern(body string) string {
 		return returnByBodyPattern.ReplaceAllString(body, `Please return the review by $1/$2 $3 (JST).`)
 	case partialRefundBodyPattern.MatchString(body):
 		return partialRefundBodyPattern.ReplaceAllString(body, `We refunded $1 of your payment.`)
+	case chargebackNoticePattern.MatchString(body):
+		// 判断理由は運営の自由文なのでそのまま残し、定型部分だけを英語にする。
+		return chargebackNoticePattern.ReplaceAllString(body, `Chargeback amount $1, deduction $2. Reason: $3. Nothing is deducted for 7 days after this notice. You can object from your payouts screen.`)
 	case priceRejectedBodyPattern.MatchString(body):
 		// 却下理由は運営の自由文なのでそのまま残し、定型部分だけを英語にする。
 		return priceRejectedBodyPattern.ReplaceAllString(body, `Reason: $1. You can submit a new price request`)
@@ -433,6 +443,7 @@ var (
 	planStartedBodyPatternEN   = regexp.MustCompile(`^"(.+)" has started$`)
 	deadlineBodyPatternEN      = regexp.MustCompile(`^Response deadline: (\d+)/(\d+) (\d+:\d{2}) \(JST\)$`)
 	returnByBodyPatternEN      = regexp.MustCompile(`^Please return the review by (\d+)/(\d+) (\d+:\d{2}) \(JST\)\.$`)
+	chargebackNoticePatternEN  = regexp.MustCompile(`^Chargeback amount (¥[\d,]+), deduction (¥[\d,]+)\. Reason: (.+)\. Nothing is deducted for 7 days after this notice\. You can object from your payouts screen\.$`)
 	partialRefundBodyPatternEN = regexp.MustCompile(`^We refunded (.+) of your payment\.$`)
 	healthQueueBodyPatternEN   = regexp.MustCompile(`^Open the review queue to check \((.+)\)$`)
 )
@@ -457,6 +468,8 @@ func delocalizeNotificationBodyPattern(body string) string {
 		return returnByBodyPatternEN.ReplaceAllString(body, `$1月$2日 $3までに添削を返却してください。`)
 	case partialRefundBodyPatternEN.MatchString(body):
 		return partialRefundBodyPatternEN.ReplaceAllString(body, `お支払いのうち $1 を返金しました。`)
+	case chargebackNoticePatternEN.MatchString(body):
+		return chargebackNoticePatternEN.ReplaceAllString(body, `引戻し額 $1、差引き額 $2。理由：$3。通知から7日間は差し引きません。異議は報酬画面から申し立てられます。`)
 	case healthQueueBodyPatternEN.MatchString(body):
 		return healthQueueBodyPatternEN.ReplaceAllString(body, `審査キューを開いて確認してください（$1）`)
 	}
