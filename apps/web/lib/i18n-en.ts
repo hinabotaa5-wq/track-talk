@@ -3776,6 +3776,7 @@ export const en: Readonly<Record<string, string>> = {
   // 年齢判定（CM-04 #1685）のAPIエラー文。
   "生年月日を入力してください": "Please enter your date of birth",
   "この居住地からは登録できません": "Registration is unavailable in your place of residence.",
+  "米国居住の方のお申し込みは、まだ受け付けていません。登録は今でもできます。受付を始めたらお知らせします。WA・CT・NV・AK・CO の5州にお住まいの方はお申し込みいただけません。": "Ordering for US residents has not opened yet. You can create an account now; we will let you know when ordering opens. Residents of WA, CT, NV, AK and CO cannot place orders.",
   "年齢確認をもう一度行ってください": "Verify your age again.",
   "しばらくしてからもう一度お試しください": "Please wait a while and try again",
   "ご利用いただけません": "This service is not available to you",

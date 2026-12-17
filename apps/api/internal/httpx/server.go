@@ -212,6 +212,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		r.Get("/major-hosts", s.listMajorHosts)
 		r.Get("/domestic-majors", s.listDomesticMajors)
 		r.Get("/prefectures/{code}", s.getPrefecturePage)
+		// 米国の受付開始前の告知（本体 #1991）。登録画面はログイン前なので認証なしで読む。
+		r.Get("/public/us-status", s.publicUSStatus)
 
 		r.Group(func(r chi.Router) {
 			r.Use(requireAuth(v, s.mfa, s.coachEmail, s.authAdmin))
