@@ -26,15 +26,15 @@ const createUSDCheckout = `-- name: CreateUSDCheckout :one
 INSERT INTO commerce_us_checkouts (
     order_id, request_digest, application, video_public_ids, billing_state, billing_zip,
     declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id,
-    language, reserved_until, stripe_expires_at)
+    language, reserved_until, stripe_expires_at, referral_code)
 VALUES (
     $1::text, $2::bytea, $3::jsonb,
     $4::text[], $5::text, $6::text,
     $7::text, $8::bigint, $9::bigint,
     $10::bigint, $11::bigint, $12::bigint, $13::text,
     $14::text, $15::timestamptz,
-    $16::timestamptz)
-RETURNING order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at
+    $16::timestamptz, $17::text)
+RETURNING order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at, referral_code
 `
 
 type CreateUSDCheckoutParams struct {
@@ -54,6 +54,7 @@ type CreateUSDCheckoutParams struct {
 	Language        string    `json:"language"`
 	ReservedUntil   time.Time `json:"reserved_until"`
 	StripeExpiresAt time.Time `json:"stripe_expires_at"`
+	ReferralCode    *string   `json:"referral_code"`
 }
 
 func (q *Queries) CreateUSDCheckout(ctx context.Context, arg CreateUSDCheckoutParams) (CommerceUsCheckout, error) {
@@ -74,6 +75,7 @@ func (q *Queries) CreateUSDCheckout(ctx context.Context, arg CreateUSDCheckoutPa
 		arg.Language,
 		arg.ReservedUntil,
 		arg.StripeExpiresAt,
+		arg.ReferralCode,
 	)
 	var i CommerceUsCheckout
 	err := row.Scan(
@@ -96,6 +98,7 @@ func (q *Queries) CreateUSDCheckout(ctx context.Context, arg CreateUSDCheckoutPa
 		&i.ReservedUntil,
 		&i.StripeExpiresAt,
 		&i.CreatedAt,
+		&i.ReferralCode,
 	)
 	return i, err
 }
@@ -126,7 +129,7 @@ func (q *Queries) GetOwnedUSDCheckout(ctx context.Context, arg GetOwnedUSDChecko
 }
 
 const getUSDCheckoutForUpdate = `-- name: GetUSDCheckoutForUpdate :one
-SELECT order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at FROM commerce_us_checkouts WHERE order_id = $1::text FOR UPDATE
+SELECT order_id, request_digest, application, video_public_ids, billing_state, billing_zip, declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps, coupon_id, checkout_id, closed_at, language, reserved_until, stripe_expires_at, created_at, referral_code FROM commerce_us_checkouts WHERE order_id = $1::text FOR UPDATE
 `
 
 func (q *Queries) GetUSDCheckoutForUpdate(ctx context.Context, orderID string) (CommerceUsCheckout, error) {
@@ -152,6 +155,7 @@ func (q *Queries) GetUSDCheckoutForUpdate(ctx context.Context, orderID string) (
 		&i.ReservedUntil,
 		&i.StripeExpiresAt,
 		&i.CreatedAt,
+		&i.ReferralCode,
 	)
 	return i, err
 }

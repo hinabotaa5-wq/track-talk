@@ -44,6 +44,36 @@ func (q *Queries) CommerceCouponLock(ctx context.Context, lockKey string) error 
 	return err
 }
 
+const commerceReferralAlreadyCounted = `-- name: CommerceReferralAlreadyCounted :one
+SELECT EXISTS (SELECT FROM commerce_referral_counts a
+    JOIN coaching_referral_codes c ON c.owner_id = a.referrer_id
+    WHERE c.code = $1 AND a.referee_id = $2 AND a.status <> 'dissolved')::boolean
+`
+
+type CommerceReferralAlreadyCountedParams struct {
+	Code      string    `json:"code"`
+	RefereeID uuid.UUID `json:"referee_id"`
+}
+
+func (q *Queries) CommerceReferralAlreadyCounted(ctx context.Context, arg CommerceReferralAlreadyCountedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, commerceReferralAlreadyCounted, arg.Code, arg.RefereeID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countUSDReferralCarryover = `-- name: CountUSDReferralCarryover :one
+SELECT count(*)::int FROM commerce_referral_counts
+WHERE referrer_id = $1 AND status = 'unpaired' AND purchased_at >= now() - interval '365 days'
+`
+
+func (q *Queries) CountUSDReferralCarryover(ctx context.Context, referrerID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countUSDReferralCarryover, referrerID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getCommerceAttribution = `-- name: GetCommerceAttribution :one
 SELECT referee_id, referrer_id, registered_at, created_at FROM commerce_referral_attributions WHERE referee_id = $1::uuid
 `
@@ -775,6 +805,82 @@ func (q *Queries) ListCommerceReferralCounts(ctx context.Context, referrerID uui
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPendingUSDReferralPairs = `-- name: ListPendingUSDReferralPairs :many
+SELECT pair_key FROM commerce_coupon_pairs
+WHERE currency = 'USD' AND NOT active AND NOT dissolved AND discount_percent = 25
+ORDER BY pair_key
+`
+
+func (q *Queries) ListPendingUSDReferralPairs(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPendingUSDReferralPairs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var pair_key string
+		if err := rows.Scan(&pair_key); err != nil {
+			return nil, err
+		}
+		items = append(items, pair_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUSDReferralOrders = `-- name: ListUSDReferralOrders :many
+SELECT o.order_id, o.user_id, o.coach_id, o.product, o.state, o.is_test, o.paid_at, o.declared_at, o.provision_completed_at, o.created_at, o.updated_at FROM commerce_referral_counts c JOIN commerce_orders o USING (order_id)
+WHERE c.pair_key = $1 AND NOT o.is_test
+ORDER BY o.order_id FOR UPDATE OF o
+`
+
+func (q *Queries) ListUSDReferralOrders(ctx context.Context, pairKey *string) ([]CommerceOrder, error) {
+	rows, err := q.db.Query(ctx, listUSDReferralOrders, pairKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommerceOrder
+	for rows.Next() {
+		var i CommerceOrder
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.UserID,
+			&i.CoachID,
+			&i.Product,
+			&i.State,
+			&i.IsTest,
+			&i.PaidAt,
+			&i.DeclaredAt,
+			&i.ProvisionCompletedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockUSDReferralOwner = `-- name: LockUSDReferralOwner :one
+SELECT owner_id FROM coaching_referral_codes WHERE code = $1 AND closed_at IS NULL
+FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockUSDReferralOwner(ctx context.Context, code string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUSDReferralOwner, code)
+	var owner_id uuid.UUID
+	err := row.Scan(&owner_id)
+	return owner_id, err
 }
 
 const markCommerceCouponReminded = `-- name: MarkCommerceCouponReminded :execrows

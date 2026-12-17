@@ -761,11 +761,12 @@ const pendingStatus = () => confirmSection()?.querySelector('[role="status"]');
 // 申込みの画面を開いて、相談内容（と動画）を入れ、最終確認を開く。
 // sign は署名の取得の応答、request は /v1/coaching/requests の応答を返す。
 // 申込の動画は必須（#1036）なので、既定で動画を1本選んでから確認画面を開く。
-async function openReviewConfirm({ usd = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
+async function openReviewConfirm({ usd = false, usdCoupon = false, video = new File(["x"], "run.mp4", { type: "video/mp4" }) as File | null, sign = async () => ({ public_id: "pre1" }) as unknown, request = async () => ({ id: "r1" }) as unknown }) {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
+    if (path === "/v1/coaching/referrals/check" && usd) return { valid: true };
     if (path === "/v1/me/residence" && usd) return { country: "US", state: "KY" };
     if (path === "/v1/coaching/us-tax-quote" && usd) return {
       currency: "USD", state: "KY", purchasable: true,
@@ -790,6 +791,7 @@ async function openReviewConfirm({ usd = false, video = new File(["x"], "run.mp4
     fillSubject();
   });
   if (video) await pickVideo(video);
+  if (usdCoupon) await act(async () => button("米ドルクーポンを使う")!.click());
   if (!usd) await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
   await act(async () => container.querySelector("form")!.requestSubmit());
   await act(async () => {});
@@ -1603,11 +1605,21 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
 });
 
 
+it("米国単発のクーポン利用時は紹介コード欄を出さない", async () => {
+  await openReviewConfirm({ usd: true, usdCoupon: true });
+  expect(confirmSection()!.textContent).not.toContain("紹介コード");
+});
+
 it("米国単発では確認済みドル金額と住所だけを決済入口へ渡す", async () => {
   const assign = vi.fn();
   try {
     await openReviewConfirm({ usd: true, request: async () => ({ id: "order", checkout_url: "https://checkout.stripe.com/test" }) });
     const confirm = confirmSection()!;
+    const input = [...confirm.querySelectorAll("label")].find(label => label.textContent?.includes("紹介コード"))!.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "ABC234");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     const pay = [...confirm.querySelectorAll("button")].find((button) => button.textContent === "確定してお支払いへ")!;
     expect(pay.disabled).toBe(true);
     await act(async () => {
@@ -1624,7 +1636,7 @@ it("米国単発では確認済みドル金額と住所だけを決済入口へ�
     vi.stubGlobal("location", { ...window.location, assign });
     const posted = await postedBody(confirm, "確定してお支払いへ");
     expect(posted).toMatchObject({
-      method: "card", use_coupon: false,
+      method: "card", use_coupon: false, referral_code: "ABC234",
       usd_checkout: {
         attempt_id: expect.any(String), billing_address: { name: "Test User", line1: "100 Main St", city: "Louisville", state: "KY", zip: "40202" },
         price_cents: 5000, coupon_cents: 0, tax_cents: 300, total_cents: 5300,

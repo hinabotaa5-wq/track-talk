@@ -832,7 +832,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
 });
 
 
-it("米国プレミアムではクーポン適用後の見積りを Checkout に送る", async () => {
+it.each([true, false])("米国プレミアムで紹介コードとクーポンを併用しない (coupon=%s)", async (coupon) => {
   window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1&pay=coupon");
   const baseApi = apiFetch.getMockImplementation()!;
   const assign = vi.fn();
@@ -859,9 +859,11 @@ it("米国プレミアムではクーポン適用後の見積りを Checkout に
     await render();
     await addGroup("練習");
     await addVideo(groups()[0], "run.mp4");
-    await act(async () => button("米ドルクーポンを使う").click());
+    if (coupon) await act(async () => button("米ドルクーポンを使う").click());
     await act(async () => button("申込み内容を確認する").click());
     const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
+    expect(confirm.textContent?.includes("紹介コード")).toBe(!coupon);
+    if (!coupon) return;
     expect(button("確定してお支払いへ").disabled).toBe(true);
     for (const [name, value] of Object.entries({ name: "Test User", line1: "100 Main St", city: "Charleston", zip: "25301" })) {
       await type(confirm.querySelector<HTMLInputElement>('input[name="billing_' + name + '"]')!, value);

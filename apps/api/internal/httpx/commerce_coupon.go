@@ -83,23 +83,32 @@ type commerceReferralCountInput struct {
 // 二重発行しない。クーポン利用注文はカウントしない (判定層が拒否)。
 // 戻り値は成立したペアキー (未成立・再送で未成立なら "")。
 func (s *Server) recordCommerceReferralCount(ctx context.Context, in commerceReferralCountInput) (string, error) {
+	var key string
+	err := s.tx(ctx, func(q *db.Queries) error {
+		var err error
+		key, err = recordCommerceReferralCountQ(ctx, q, in)
+		return err
+	})
+	return key, err
+}
+
+func recordCommerceReferralCountQ(ctx context.Context, q *db.Queries, in commerceReferralCountInput) (string, error) {
 	if in.CountID == "" || in.OrderID == "" || in.ReferrerID == uuid.Nil ||
 		in.RefereeID == uuid.Nil || in.ReferrerID == in.RefereeID ||
 		in.PurchasedAt.IsZero() || in.Now.IsZero() || !validCommerceCouponCurrency(in.Terms.Currency) {
 		return "", commerce.ErrContract
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback(ctx)
-	q := s.q.WithTx(tx)
 	if err := q.CommerceCouponLock(ctx, "commerce-referrer:"+in.ReferrerID.String()); err != nil {
 		return "", err
 	}
 	program, stored, err := loadCommerceReferralProgram(ctx, q, in.ReferrerID, commerce.PercentageReferralTerms(in.Terms.Currency))
 	if err != nil {
 		return "", err
+	}
+	for _, prior := range stored.counts {
+		if prior.RefereeID == in.RefereeID && prior.OrderID != in.OrderID && prior.Status != "dissolved" {
+			return "", nil
+		}
 	}
 	pair, err := program.AddCount(commerce.ReferralCount{
 		ID: in.CountID, OrderID: in.OrderID, RefereeID: in.RefereeID.String(),
@@ -127,9 +136,6 @@ func (s *Server) recordCommerceReferralCount(ctx context.Context, in commerceRef
 	if err := syncCommerceReferralProgram(ctx, q, in.ReferrerID, program, stored, in.Now); err != nil {
 		return "", err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return "", err
-	}
 	if pair == nil {
 		return "", nil
 	}
@@ -155,6 +161,22 @@ func (s *Server) evaluateCommerceCouponPair(ctx context.Context, pairKey string,
 	}
 	if err := q.CommerceCouponLock(ctx, "commerce-referrer:"+pairRow.ReferrerID.String()); err != nil {
 		return false, err
+	}
+	if pairRow.Active || pairRow.Dissolved {
+		return false, nil
+	}
+	// tick はペアをロックした後に注文を再読込する。
+	if outcomes == [2]commerce.OrderOutcome{} {
+		orders, err := q.ListUSDReferralOrders(ctx, &pairKey)
+		if err != nil || len(orders) != 2 {
+			return false, err
+		}
+		for i, order := range orders {
+			outcomes[i], err = usdReferralOutcome(ctx, q, order)
+			if err != nil {
+				return false, err
+			}
+		}
 	}
 	program, stored, err := loadCommerceReferralProgram(ctx, q, pairRow.ReferrerID, commerce.PercentageReferralTerms(terms.Currency))
 	if err != nil {
@@ -770,6 +792,15 @@ type commerceCouponTickResult struct {
 // 通知はベル (InsertMessageNotification) のみで、実メール送信はしない。
 func (s *Server) runCommerceCouponTick(ctx context.Context, now time.Time) (commerceCouponTickResult, error) {
 	var out commerceCouponTickResult
+	keys, err := s.q.ListPendingUSDReferralPairs(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, key := range keys {
+		if _, err := s.evaluateCommerceCouponPair(ctx, key, [2]commerce.OrderOutcome{}, now, commerce.PercentageReferralTerms(commerce.CurrencyUSD)); err != nil {
+			return out, err
+		}
+	}
 	candidates, err := s.q.ListCommerceCouponTickCandidates(ctx, now)
 	if err != nil {
 		return out, err

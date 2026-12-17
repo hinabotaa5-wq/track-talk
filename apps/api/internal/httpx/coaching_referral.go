@@ -68,6 +68,20 @@ func (s *Server) myCoachingReferral(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	if progress.Active {
+		country, _, err := residenceCountryState(r.Context(), s.q, p.ID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if country == "US" {
+			progress.FriendCount, err = s.q.CountUSDReferralCarryover(r.Context(), p.ID)
+			if err != nil {
+				MapDBError(w, err)
+				return
+			}
+		}
+	}
 	// 特典の種類（本体 #1031）：coupon＝紹介特典のクーポン。まだ付与していなければ null。
 	var kind, expires any
 	if progress.CouponExpiresAt != nil {
@@ -92,7 +106,16 @@ func (s *Server) checkCoachingReferral(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusBadRequest, "validation_error", "紹介IDを確認してください")
 		return
 	}
-	code, err := usableReferralCode(r.Context(), s.q, p.ID, req.Code)
+	country, _, err := residenceCountryState(r.Context(), s.q, p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	check := usableReferralCode
+	if country == "US" {
+		check = usableUSDReferralCode
+	}
+	code, err := check(r.Context(), s.q, p.ID, req.Code)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -101,9 +124,18 @@ func (s *Server) checkCoachingReferral(w http.ResponseWriter, r *http.Request) {
 	counted := false
 	if code == nil {
 		if normalized := normalizeReferralCode(req.Code); len(normalized) == 6 {
-			if counted, err = s.q.CoachingReferralAlreadyCounted(r.Context(), db.CoachingReferralAlreadyCountedParams{Code: normalized, Buyer: p.ID}); err != nil {
-				MapDBError(w, err)
-				return
+			if country == "US" {
+				counted, err = s.q.CommerceReferralAlreadyCounted(r.Context(), db.CommerceReferralAlreadyCountedParams{Code: normalized, RefereeID: p.ID})
+				if err != nil {
+					MapDBError(w, err)
+					return
+				}
+			}
+			if !counted {
+				if counted, err = s.q.CoachingReferralAlreadyCounted(r.Context(), db.CoachingReferralAlreadyCountedParams{Code: normalized, Buyer: p.ID}); err != nil {
+					MapDBError(w, err)
+					return
+				}
 			}
 		}
 	}

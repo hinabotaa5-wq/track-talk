@@ -426,3 +426,18 @@ func TestCouponExpiryCalendar(t *testing.T) {
 		t.Fatalf("coupon must expire after the instant: %+v", c)
 	}
 }
+
+func TestBothReferralOrdersCanceled(t *testing.T) {
+	p := NewReferralProgram("r", PercentageReferralTerms(CurrencyUSD))
+	if _, err := p.AddCount(count("a", "one", couponT0), couponT0); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := p.AddCount(count("b", "two", couponT0), couponT0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dissolved, err := p.EvaluatePair(pair, [2]OrderOutcome{{OrderID: "one", Canceled: true}, {OrderID: "two", Canceled: true}}, couponT0)
+	if err != nil || !dissolved || len(p.Unpaired()) != 0 {
+		t.Fatalf("dissolved=%v carryover=%v err=%v", dissolved, p.Unpaired(), err)
+	}
+}

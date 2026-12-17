@@ -1262,6 +1262,7 @@ type CommerceUsCheckout struct {
 	ReservedUntil   time.Time  `json:"reserved_until"`
 	StripeExpiresAt time.Time  `json:"stripe_expires_at"`
 	CreatedAt       time.Time  `json:"created_at"`
+	ReferralCode    *string    `json:"referral_code"`
 }
 
 type Competition struct {
