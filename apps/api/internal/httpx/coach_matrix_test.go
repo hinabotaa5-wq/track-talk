@@ -130,3 +130,84 @@ func TestCoachMatrixPayableReadFailure(t *testing.T) {
 		t.Fatalf("expected missing reward column error, got %v", err)
 	}
 }
+
+func TestNYAggregate(t *testing.T) {
+	ctx := t.Context()
+	s := commerceTestServer(t)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	q := db.New(tx)
+	id := uuid.New()
+	now := time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC)
+	row := db.CoachMatrixRecord{CoachID: id, WorkCountry: "US", WorkState: "NY"}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("CREATE TEMP TABLE coach_payouts(coach_id uuid,paid_at timestamptz,amount_yen int,status text)")
+	exec("CREATE TEMP TABLE coach_remittances(coach_id uuid,sent_at timestamptz,amount_minor bigint,currency text,status text)")
+	exec("CREATE TEMP TABLE ttm_rates(currency text,published_on date,rate_micros bigint)")
+	exec("CREATE TEMP TABLE ny_aggregate_notice_state(coach_id uuid primary key,kind text,notified_at timestamptz,effective_cents bigint)")
+	exec(`INSERT INTO coach_payouts VALUES ($1,$2,151,'paid'),($1,$2,10000,'failed'),($1,$2::timestamptz+interval '1 second',500,'paid')`, id, now)
+	exec(`INSERT INTO coach_remittances VALUES ($1,$2,79897,'USD','sent'),($1,$2::timestamptz-interval '1 second',500,'USD','sent'),($1,$2,400,'USD','pending')`, id, now.Add(-120*24*time.Hour))
+	exec(`INSERT INTO coach_remittances VALUES ($1,$2,1,'GBP','sent')`, id, now)
+	read := func() coachmatrix.CoachRecord {
+		t.Helper()
+		r, e := nyRecord(ctx, q, row, "", now)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return r
+	}
+	rec := read()
+	_, reasons := rec.Sellable()
+	if !slices.Contains(reasons, "ny_aggregate_unverifiable") || nyNoticeKind(rec) != "unverifiable" {
+		t.Fatal(reasons)
+	}
+	exec(`INSERT INTO ttm_rates VALUES ('USD','2026-12-02',150000000),('GBP','2026-12-16',190000000)`)
+	rec = read()
+	_, reasons = rec.Sellable()
+	if rec.NYEffectiveCents != 80000 || rec.NYAutomaticCents != 80000 || rec.NYPaymentAggregateCents != 0 || !slices.Contains(reasons, "ny_written_contract_required") {
+		t.Fatal(rec, reasons)
+	}
+	row.NyPaymentAggregateCents = 81000
+	if read().NYEffectiveCents != 81000 {
+		t.Fatal("manual floor")
+	}
+	row.NyWrittenContractDone = true
+	if nyNoticeKind(read()) != "" {
+		t.Fatal("contract complete")
+	}
+	row.WorkState = "FL"
+	if read().NYAutomaticCents != 0 {
+		t.Fatal("not NY")
+	}
+	rec.NYEffectiveCents = 60000
+	if nyNoticeKind(rec) != "" {
+		t.Fatal("600 exactly")
+	}
+	rec.NYEffectiveCents++
+	if nyNoticeKind(rec) != "over_600" {
+		t.Fatal("over 600")
+	}
+	claim := func(kind string, want int64) {
+		t.Helper()
+		n, err := q.ClaimNYNotice(ctx, db.ClaimNYNoticeParams{CoachID: id, Kind: kind, NotifiedAt: now, EffectiveCents: rec.NYEffectiveCents})
+		if err != nil || n != want {
+			t.Fatalf("claim %d %v", n, err)
+		}
+	}
+	claim("over_600", 1)
+	claim("over_600", 0)
+	claim("unverifiable", 1)
+	claim("unverifiable", 0)
+	if err := q.ClearNYNotice(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	claim("over_600", 1)
+}

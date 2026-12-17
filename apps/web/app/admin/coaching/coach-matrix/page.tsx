@@ -23,6 +23,9 @@ type Record_ = {
   FinalConsentVersion: string;
   FinalConsentAt: string;
   NYPaymentAggregateCents: number;
+  NYAutomaticCents?: number;
+  NYEffectiveCents?: number;
+  NYAggregateUnverifiable?: boolean;
   NYWrittenContractDone: boolean;
   ReassessmentPending: boolean;
 };
@@ -59,6 +62,7 @@ const reasonLabels: Record<string, string> = {
   reassessment_pending: "再判定待ち",
   tax_status_unconfirmed: "税務身分が未確認",
   final_consent_incomplete: "最終同意が未完了",
+  ny_aggregate_unverifiable: "NYの実支払いを換算できません",
   ny_written_contract_required: "NY書面契約が必要",
   withholding_setup_incomplete: "源泉徴収体制が未構築",
 };
@@ -153,11 +157,16 @@ function CoachMatrixEditor({ coach, token, onSaved }: {
           <Input name="final_consent_at" value={record.FinalConsentAt.startsWith("0001") ? "" : record.FinalConsentAt}
             onChange={(e) => setRecord({ ...record, FinalConsentAt: e.target.value })} />
         </label>
-        <label className="text-sm">NY支払累計（セント）
+        <label className="text-sm">NY支払累計（セント）・手入力下限
           <Input name="ny_payment_aggregate_cents" type="number" value={record.NYPaymentAggregateCents} onChange={(e) =>
             setRecord({ ...record, NYPaymentAggregateCents: Number(e.target.value) })} />
         </label>
       </div>
+      {record.Work.Country === "US" && record.Work.State === "NY" && record.NYAutomaticCents !== undefined ? (
+        <p className="text-sm">{record.NYAggregateUnverifiable
+          ? "実支払いを換算できません。支払日のTTMを確認してください。"
+          : `直近120日の実支払い ${record.NYAutomaticCents} セント・有効合算 ${Math.max(record.NYAutomaticCents, record.NYPaymentAggregateCents)} セント`}</p>
+      ) : null}
       <div className="grid grid-cols-2 gap-2">
         {JUDGMENT_KEYS.map((key) => (
           <label key={key} className="text-sm">{key}

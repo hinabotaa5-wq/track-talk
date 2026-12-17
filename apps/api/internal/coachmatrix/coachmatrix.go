@@ -136,6 +136,9 @@ type CoachRecord struct {
 	// NYPaymentAggregateCents は NY 就労コーチへの120日合算支払額
 	// （セント）。800ドル以上で書面契約が必須になる。
 	NYPaymentAggregateCents int64
+	NYAutomaticCents        int64
+	NYEffectiveCents        int64
+	NYAggregateUnverifiable bool
 	// NYWrittenContractDone は NY 書面契約の締結完了。
 	NYWrittenContractDone bool
 
@@ -186,11 +189,12 @@ func (r CoachRecord) Sellable() (bool, []string) {
 		r.FinalConsentAt.IsZero() {
 		reasons = append(reasons, "final_consent_incomplete")
 	}
-	if strings.EqualFold(r.Work.Country, "US") &&
-		strings.EqualFold(strings.TrimSpace(r.Work.State), "NY") &&
-		r.NYPaymentAggregateCents >= NYWrittenContractThresholdCents &&
-		!r.NYWrittenContractDone {
-		reasons = append(reasons, "ny_written_contract_required")
+	if r.WorksInNY() && !r.NYWrittenContractDone {
+		if r.NYAggregateUnverifiable {
+			reasons = append(reasons, "ny_aggregate_unverifiable")
+		} else if max(r.NYPaymentAggregateCents, r.NYAutomaticCents) >= NYWrittenContractThresholdCents {
+			reasons = append(reasons, "ny_written_contract_required")
+		}
 	}
 	return len(reasons) == 0, reasons
 }
@@ -404,4 +408,8 @@ func SeedRegistry() *Registry {
 		_ = g.Add(r)
 	}
 	return g
+}
+
+func (r CoachRecord) WorksInNY() bool {
+	return strings.EqualFold(r.Work.Country, "US") && strings.EqualFold(strings.TrimSpace(r.Work.State), "NY")
 }
