@@ -1,3 +1,4 @@
+import { rememberImport, type ImportInfo } from "./import-freshness";
 import { L } from "@/lib/i18n";
 import { apiFetch } from "@/lib/api";
 import type { Competition } from "@/lib/types";
@@ -42,9 +43,11 @@ export function loadCompetitions(prefecture: string, month: number) {
 
   const startedAt = generation;
   const query = month ? `prefecture=${prefecture}&month=${month}` : `prefecture=${prefecture}`;
-  const request = apiFetch<{ competitions: Competition[] }>(`/v1/competitions?${query}`)
+  const request = apiFetch<ImportInfo & { competitions: Competition[] }>(`/v1/competitions?${query}`)
     .then((data) => {
-      const entry = { items: data.competitions ?? [], error: "", at: Date.now() };
+      const items = data.competitions ?? [];
+      rememberImport(items, data);
+      const entry = { items, error: "", at: Date.now() };
       if (startedAt === generation) cache.set(key, entry);
       return entry;
     })

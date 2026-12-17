@@ -1,3 +1,4 @@
+import { rememberImport, type ImportInfo } from "./import-freshness";
 import { apiFetch } from "./api";
 import type { MajorHost } from "./types";
 
@@ -20,9 +21,10 @@ export function loadMajorHosts() {
   if (cachedHosts) return Promise.resolve(cachedHosts);
   if (!hostsRequest) {
     const startedAt = generation;
-    const request: Promise<MajorHost[]> = apiFetch<{ hosts: MajorHost[] }>("/v1/major-hosts")
+    const request: Promise<MajorHost[]> = apiFetch<ImportInfo & { hosts: MajorHost[] }>("/v1/major-hosts")
       .then((data) => {
         const hosts = data.hosts ?? [];
+        rememberImport(hosts, data);
         if (startedAt === generation) cachedHosts = hosts;
         return hosts;
       })
