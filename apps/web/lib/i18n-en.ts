@@ -4,6 +4,8 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "データ最終更新: {date}": "Last updated: {date}",
+  "更新が止まっている可能性があります。最新情報は大会の公式サイトでご確認ください。": "Updates may have stopped. Check the official event website for the latest information.",
   "〜": "–",
   "{v0} 〜 {v1}": "{v0} – {v1}",
   "{start} 〜 {end}": "{start} – {end}",
