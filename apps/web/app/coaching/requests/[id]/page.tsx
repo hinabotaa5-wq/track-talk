@@ -1,4 +1,5 @@
 "use client";
+import { CoachingVideo } from "@/components/coaching-video";
 import { privacyHrefForResidence } from "@/lib/legal-links";
 import { useResidenceCountry } from "@/components/us-legal-consent";
 import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
@@ -347,7 +348,7 @@ function ReviewRequestView() {
             <PremiumVideoGroups groups={request.premium_groups ?? []} purgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
           </>
         ) : request.video_url ? (
-          <video
+          <CoachingVideo
             src={request.video_url}
             poster={request.thumbnail_url || undefined}
             controls

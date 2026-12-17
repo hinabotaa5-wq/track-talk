@@ -1,4 +1,5 @@
 "use client";
+import { CoachingVideo } from "@/components/coaching-video";
 import { L } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
@@ -210,7 +211,7 @@ function OfferEditor({ data, token, onChange, message, onEdit }: { data: CoachOf
           {videos.map((v, i) => (
             <div key={v.key} className="flex items-center gap-2">
               {v.existing?.url ? (
-                <video src={v.existing.url} controls playsInline preload="metadata" className="w-32 max-h-[160px] shrink-0 rounded-lg bg-black" />
+                <CoachingVideo src={v.existing.url} controls playsInline preload="metadata" className="w-32 max-h-[160px] shrink-0 rounded-lg bg-black" />
               ) : null}
               <span className="min-w-0 flex-1 break-words text-slate-200">{v.file ? v.file.name : L("見本動画 {n}", { n: i + 1 })}</span>
               <Button type="button" className="shrink-0 bg-white/15 hover:bg-white/25" disabled={pending} onClick={() => setVideos((prev) => prev.filter((x) => x.key !== v.key))}>

@@ -453,21 +453,24 @@ func (c Client) signedVideoURL(transformation, publicID, ext string) string {
 		return ""
 	}
 	source := deliveryPath(publicID) + "." + ext
-	base := "https://res.cloudinary.com/" + url.PathEscape(c.Cloud) + "/video/" + CoachingVideoType + "/"
+	const origin = "https://res.cloudinary.com"
+	prefix := "/" + url.PathEscape(c.Cloud) + "/video/" + CoachingVideoType + "/"
 	if c.AuthTokenKey != "" {
-		token, err := c.authToken(publicID)
+		// 共有CDNではクラウド名を含め、変換・バージョン・拡張子まで完全一致させる。
+		path := prefix + transformation + "/v1/" + source
+		token, err := c.authToken(path)
 		if err != nil {
 			return ""
 		}
-		return base + transformation + "/v1/" + source + "?" + token
+		return origin + path + "?" + token
 	}
 	sum := sha256.Sum256([]byte(transformation + "/" + source + c.Secret))
 	signature := "s--" + base64.URLEncoding.EncodeToString(sum[:])[:8] + "--"
-	return base + signature + "/" + transformation + "/v1/" + source
+	return origin + prefix + signature + "/" + transformation + "/v1/" + source
 }
 
-// authToken は、その動画の配信（変換やサムネイルを含む）だけに使える、AuthTokenTTL で切れるトークンを返す。
-func (c Client) authToken(publicID string) (string, error) {
+// authToken は、指定した配信パス1つだけに使える、AuthTokenTTL で切れるトークンを返す。
+func (c Client) authToken(acl string) (string, error) {
 	key, err := hex.DecodeString(c.AuthTokenKey)
 	if err != nil {
 		return "", err
@@ -476,7 +479,7 @@ func (c Client) authToken(publicID string) (string, error) {
 	if c.Now != nil {
 		now = c.Now
 	}
-	acl := "/video/" + CoachingVideoType + "/*" + publicID + "*"
+
 	parts := fmt.Sprintf("exp=%d~acl=%s", now().Add(AuthTokenTTL).Unix(), escapeToLower(acl))
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(parts))

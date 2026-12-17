@@ -2260,6 +2260,8 @@ export const en: Readonly<Record<string, string>> = {
   "Xで元の投稿を開く ↗": "Open the original post on X ↗",
   "写真を拡大表示": "Enlarge photo",
   "写真の拡大表示": "Enlarged photo",
+  "動画リンクの有効期限が切れました。入力中の内容を保存してから、ページを再読み込みしてください。": "This video link has expired. Save any changes before reloading the page.",
+  "再読み込みして動画を開く": "Reload to open the video",
   "動画を再生できませんでした。": "Couldn't play the video.",
   "再試行": "Retry",
   "10秒戻る": "Back 10 seconds",
