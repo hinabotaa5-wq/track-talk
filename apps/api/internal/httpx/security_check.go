@@ -69,7 +69,13 @@ func (s *Server) securityCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	// コーチングの公開停止中も、Webhook で確定した通知は再試行する。
 	s.retryRefundCompletionNotices(r.Context())
-	JSON(w, http.StatusOK, map[string]any{"unknown_connections": unknown, "alerted": alerted})
+	// 定期ジョブ（tick・storage cleanup）が止まっていないかも同じ見回りで見る（本体 #1979）。
+	jobAlerts, err := s.checkJobHeartbeats(r.Context())
+	if err != nil {
+		// 見回りの失敗で DB 接続の結果まで落とさない。
+		slog.Error("job heartbeat check failed", "err", err)
+	}
+	JSON(w, http.StatusOK, map[string]any{"unknown_connections": unknown, "alerted": alerted, "job_alerts": jobAlerts})
 }
 
 // checkDBConnections は、同じ DB ユーザーの接続のうち名札が許可リストにないものを数え、

@@ -3,6 +3,8 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -230,6 +232,7 @@ func (s *Server) purgeConsultations(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	n := 0
+	var errs []error
 	for _, initial := range rows {
 		purged := false
 		err = s.tx(ctx, func(q *db.Queries) error {
@@ -274,16 +277,19 @@ func (s *Server) purgeConsultations(ctx context.Context) (int, error) {
 			return nil
 		})
 		if err != nil {
-			if errors.Is(err, context.Canceled) {
-				return n, err
+			// 中断されたらすぐ終える。それ以外の1件の失敗では残りを止めず、集約して返す（本体 #1979）。
+			if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+				return n, errors.Join(append(errs, err)...)
 			}
-			return n, err
+			slog.Warn("consultation purge failed; retry on next run", "consultation", initial.ID, "err", err)
+			errs = append(errs, fmt.Errorf("consultation %s: %w", initial.ID, err))
+			continue
 		}
 		if purged {
 			n++
 		}
 	}
-	return n, nil
+	return n, errors.Join(errs...)
 }
 
 func (s *Server) listGuardianConsultationReviews(w http.ResponseWriter, r *http.Request) {

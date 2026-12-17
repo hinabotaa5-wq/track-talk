@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -23,6 +24,7 @@ func (s *Server) purgeCoachingMessages(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	purged := 0
+	var errs []error
 	for _, id := range ids {
 		done := false
 		err = s.tx(ctx, func(q *db.Queries) error {
@@ -59,14 +61,19 @@ func (s *Server) purgeCoachingMessages(ctx context.Context) (int, error) {
 			return nil
 		})
 		if err != nil {
+			// 1件ごとに続け、失敗は集約して返す（本体 #1979）。
 			slog.Warn("delete coaching message videos", "contract", id, "err", err)
+			errs = append(errs, fmt.Errorf("contract %s: %w", id, err))
 			continue
 		}
 		if done {
 			purged++
 		}
 	}
-	return purged, s.q.PurgeArchivedLegacyContractText(ctx)
+	if err := s.q.PurgeArchivedLegacyContractText(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("legacy contract text: %w", err))
+	}
+	return purged, errors.Join(errs...)
 }
 
 // closeReport は、運営が通報の対応を終える。やりとり欄の通報は、終えるまで保存期間を過ぎても会話を消さない。

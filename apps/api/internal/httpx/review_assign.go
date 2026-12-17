@@ -205,24 +205,26 @@ func (s *Server) remindReviews(ctx context.Context) error {
 }
 
 // dispatchQueuedReviews は、待機中の依頼を古い順に割り当てる。
-func (s *Server) dispatchQueuedReviews(ctx context.Context) int {
+// 依頼1件の割当に失敗しても他の依頼の割当は続け、失敗は集約して返す（本体 #1979）。
+func (s *Server) dispatchQueuedReviews(ctx context.Context) (int, error) {
 	ids, err := s.q.ListQueuedReviewRequests(ctx)
 	if err != nil {
-		slog.Warn("review dispatch: list queued", "err", err)
-		return 0
+		return 0, fmt.Errorf("list queued: %w", err)
 	}
 	offered := 0
+	var errs []error
 	for _, id := range ids {
 		ok, err := s.offerReview(ctx, id)
 		if err != nil {
 			slog.Warn("review dispatch: offer", "request", id, "err", err)
+			errs = append(errs, err)
 			continue
 		}
 		if ok {
 			offered++
 		}
 	}
-	return offered
+	return offered, errors.Join(errs...)
 }
 
 // pushQuietly は Web プッシュを送る。その種類のプッシュを本人がオフにしていたら送らない。
@@ -297,119 +299,167 @@ type coachingTickResult struct {
 	OperatorReviewNoticesSent int `json:"operator_review_notices_sent"`
 	// 問い合わせ・通報の集約運営者通知（本体 #1963）。
 	OperatorAggregatedNoticesSent int `json:"operator_aggregated_notices_sent"`
+	// 失敗した段の名前（本体 #1979）。全段成功なら空の配列。エラー本文はログにだけ残す。
+	FailedStages []string `json:"failed_stages"`
 }
 
 // runCoachingTick は、返却期限の処理・リマインド・決済の再試行を行う。
 // 返却から7日たった返答には「役に立ちましたか」を聞く。パーソナル指導の申し込みの期限切れと、期間の終わりも片付ける。
-func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, error) {
+// 各段は独立に実行し、1段の失敗で後続段を止めない（本体 #1979）。失敗した段名を返す（全段成功なら空の配列）。
+func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []string) {
 	var out coachingTickResult
-	overdue, err := s.expireOverdueReviews(ctx)
-	if err != nil {
-		return out, err
-	}
-	out.Expired = len(overdue)
-	for _, rr := range overdue {
-		s.notifyReviewExpired(ctx, rr)
-	}
-	if out.Unresubmitted, err = s.expireUnresubmittedReviews(ctx); err != nil {
-		return out, err
-	}
-	out.Offered = s.dispatchQueuedReviews(ctx)
-	if err := s.remindReviews(ctx); err != nil {
-		slog.Warn("review offer reminder", "err", err)
-	}
-	// 送れなかった Push を送り直す（本体 #421 F04）。期限切れの待ちは送らない。
-	out.PushResent = s.sendPendingOutbox(ctx, pushOutboxBatch)
-	if out.HelpfulAsk, err = s.askHelpful(ctx); err != nil {
-		return out, err
-	}
-	if out.FeedbackNotified, err = s.notifyVisibleFeedbacks(ctx); err != nil {
-		return out, err
-	}
-	if out.ContractsExpired, out.ContractsEnded, err = s.closeCoachingContracts(ctx); err != nil {
-		return out, err
-	}
-	if out.SupportConsultsExpired, err = s.expireSupportConsults(ctx); err != nil {
-		return out, err
-	}
-	if out.PaymentsRefunded, err = s.refundCoachingPayments(ctx); err != nil {
-		return out, err
-	}
-	if out.CouponsReleased, err = s.releaseEndedCoupons(ctx); err != nil {
-		return out, err
-	}
-	if out.CouponsExpired, err = s.expireCoupons(ctx); err != nil {
-		return out, err
-	}
-	// 承認済みの価格のうち、承認の時点で対応中だった依頼が終わったものを有効にする（本体 #1052）。
-	if out.CoachPricesApplied, err = s.applyDueCoachPrices(ctx); err != nil {
-		return out, err
-	}
-	// 添削項目・見本動画の申請も同じ条件で有効にする（本体 #1086）。
-	if out.CoachOffersApplied, err = s.applyDueCoachOffers(ctx); err != nil {
-		return out, err
-	}
-	if out.ReviewPaymentsReleased, err = s.settleReviewPayments(ctx); err != nil {
-		return out, err
-	}
-	if out.SupportSettled, err = s.settleSupportContracts(ctx); err != nil {
-		return out, err
-	}
-	if out.InPersonSettled, err = s.settleInPersonContracts(ctx); err != nil {
-		return out, err
-	}
-	if out.EarningsRecorded, err = s.recordCoachEarnings(ctx); err != nil {
-		return out, err
-	}
-	if out.ConsultationsExpired, err = s.expireConsultations(ctx); err != nil {
-		return out, err
-	}
-	if out.ConsultationRefunds, err = s.settleConsultationRefunds(ctx); err != nil {
-		return out, err
-	}
-	s.retryRefundCompletionNotices(ctx)
-	if out.ConsultationsPurged, err = s.purgeConsultations(ctx); err != nil {
-		return out, err
-	}
-	if out.MessagesPurged, err = s.purgeCoachingMessages(ctx); err != nil {
-		return out, err
-	}
-	if out.GuardianNoticesSent, err = s.retryGuardianNotices(ctx); err != nil {
-		return out, err
-	}
-	commerceTick, err := s.runCommerceTick(ctx, time.Now())
-	if err != nil {
-		return out, err
-	}
-	out.CommerceReservationsExpired = commerceTick.ReservationsExpired
-	out.CommerceOrdersCanceled = commerceTick.OrdersCanceled
-	out.CommerceUnitsTransitioned = commerceTick.UnitsTransitioned
-	couponTick, err := s.runCommerceCouponTick(ctx, time.Now())
-	if err != nil {
-		return out, err
-	}
-	out.CommerceCouponReservationsReleased = couponTick.ReservationsReleased
-	out.CommerceCouponsExpired = couponTick.CouponsExpired
-	out.CommerceCouponReminders = couponTick.RemindersSent
-	if out.AgeIdentifierHashesPurged, err = s.purgeExpiredAgeIdentifierHashes(ctx, time.Now()); err != nil {
-		return out, err
-	}
-	if out.CoachListingSnapshots, err = s.ensureCoachListingSnapshots(ctx, time.Now()); err != nil {
-		return out, err
-	}
-	// 運営者通知メール。価格申請は申請から10分後を毎tick判定し、
-	// 申し込みは1時間後を30分ごと（分が00/30のtickだけ）判定する。
-	if out.OperatorPriceNoticesSent, err = s.sendDueCoachPriceOperatorNotices(ctx); err != nil {
-		return out, err
+	stages := []jobStage{
+		{"expire_overdue_reviews", func(ctx context.Context) error {
+			overdue, err := s.expireOverdueReviews(ctx)
+			if err != nil {
+				return err
+			}
+			out.Expired = len(overdue)
+			for _, rr := range overdue {
+				s.notifyReviewExpired(ctx, rr)
+			}
+			return nil
+		}},
+		{"expire_unresubmitted_reviews", func(ctx context.Context) (err error) {
+			out.Unresubmitted, err = s.expireUnresubmittedReviews(ctx)
+			return err
+		}},
+		{"dispatch_queued_reviews", func(ctx context.Context) (err error) {
+			out.Offered, err = s.dispatchQueuedReviews(ctx)
+			return err
+		}},
+		{"remind_reviews", func(ctx context.Context) error {
+			err := s.remindReviews(ctx)
+			// 送れなかった Push を送り直す（本体 #421 F04）。期限切れの待ちは送らない。失敗は内部でログに残す。
+			out.PushResent = s.sendPendingOutbox(ctx, pushOutboxBatch)
+			return err
+		}},
+		{"ask_helpful", func(ctx context.Context) (err error) {
+			out.HelpfulAsk, err = s.askHelpful(ctx)
+			return err
+		}},
+		{"notify_visible_feedbacks", func(ctx context.Context) (err error) {
+			out.FeedbackNotified, err = s.notifyVisibleFeedbacks(ctx)
+			return err
+		}},
+		{"close_coaching_contracts", func(ctx context.Context) (err error) {
+			out.ContractsExpired, out.ContractsEnded, err = s.closeCoachingContracts(ctx)
+			return err
+		}},
+		{"expire_support_consults", func(ctx context.Context) (err error) {
+			out.SupportConsultsExpired, err = s.expireSupportConsults(ctx)
+			return err
+		}},
+		{"refund_coaching_payments", func(ctx context.Context) (err error) {
+			out.PaymentsRefunded, err = s.refundCoachingPayments(ctx)
+			return err
+		}},
+		{"release_ended_coupons", func(ctx context.Context) (err error) {
+			out.CouponsReleased, err = s.releaseEndedCoupons(ctx)
+			return err
+		}},
+		{"expire_coupons", func(ctx context.Context) (err error) {
+			out.CouponsExpired, err = s.expireCoupons(ctx)
+			return err
+		}},
+		// 承認済みの価格のうち、承認の時点で対応中だった依頼が終わったものを有効にする（本体 #1052）。
+		{"apply_due_coach_prices", func(ctx context.Context) (err error) {
+			out.CoachPricesApplied, err = s.applyDueCoachPrices(ctx)
+			return err
+		}},
+		// 添削項目・見本動画の申請も同じ条件で有効にする（本体 #1086）。
+		{"apply_due_coach_offers", func(ctx context.Context) (err error) {
+			out.CoachOffersApplied, err = s.applyDueCoachOffers(ctx)
+			return err
+		}},
+		{"settle_review_payments", func(ctx context.Context) (err error) {
+			out.ReviewPaymentsReleased, err = s.settleReviewPayments(ctx)
+			return err
+		}},
+		{"settle_support_contracts", func(ctx context.Context) (err error) {
+			out.SupportSettled, err = s.settleSupportContracts(ctx)
+			return err
+		}},
+		{"settle_in_person_contracts", func(ctx context.Context) (err error) {
+			out.InPersonSettled, err = s.settleInPersonContracts(ctx)
+			return err
+		}},
+		{"record_coach_earnings", func(ctx context.Context) (err error) {
+			out.EarningsRecorded, err = s.recordCoachEarnings(ctx)
+			return err
+		}},
+		{"expire_consultations", func(ctx context.Context) (err error) {
+			out.ConsultationsExpired, err = s.expireConsultations(ctx)
+			return err
+		}},
+		{"settle_consultation_refunds", func(ctx context.Context) (err error) {
+			out.ConsultationRefunds, err = s.settleConsultationRefunds(ctx)
+			// 返金完了の通知の再試行は失敗を返さない（内部でログに残す）。
+			s.retryRefundCompletionNotices(ctx)
+			return err
+		}},
+		{"purge_consultations", func(ctx context.Context) (err error) {
+			out.ConsultationsPurged, err = s.purgeConsultations(ctx)
+			return err
+		}},
+		{"purge_coaching_messages", func(ctx context.Context) (err error) {
+			out.MessagesPurged, err = s.purgeCoachingMessages(ctx)
+			return err
+		}},
+		{"retry_guardian_notices", func(ctx context.Context) (err error) {
+			out.GuardianNoticesSent, err = s.retryGuardianNotices(ctx)
+			return err
+		}},
+		{"commerce_tick", func(ctx context.Context) error {
+			commerceTick, err := s.runCommerceTick(ctx, time.Now())
+			if err != nil {
+				return err
+			}
+			out.CommerceReservationsExpired = commerceTick.ReservationsExpired
+			out.CommerceOrdersCanceled = commerceTick.OrdersCanceled
+			out.CommerceUnitsTransitioned = commerceTick.UnitsTransitioned
+			return nil
+		}},
+		{"commerce_coupon_tick", func(ctx context.Context) error {
+			couponTick, err := s.runCommerceCouponTick(ctx, time.Now())
+			if err != nil {
+				return err
+			}
+			out.CommerceCouponReservationsReleased = couponTick.ReservationsReleased
+			out.CommerceCouponsExpired = couponTick.CouponsExpired
+			out.CommerceCouponReminders = couponTick.RemindersSent
+			return nil
+		}},
+		{"purge_age_identifier_hashes", func(ctx context.Context) (err error) {
+			out.AgeIdentifierHashesPurged, err = s.purgeExpiredAgeIdentifierHashes(ctx, time.Now())
+			return err
+		}},
+		{"coach_listing_snapshots", func(ctx context.Context) (err error) {
+			out.CoachListingSnapshots, err = s.ensureCoachListingSnapshots(ctx, time.Now())
+			return err
+		}},
+		// 運営者通知メール。価格申請は申請から10分後を毎tick判定し、
+		// 申し込みは1時間後を30分ごと（分が00/30のtickだけ）判定する。
+		{"operator_price_notices", func(ctx context.Context) (err error) {
+			out.OperatorPriceNoticesSent, err = s.sendDueCoachPriceOperatorNotices(ctx)
+			return err
+		}},
 	}
 	if s.now().Minute()%30 == 0 {
-		if out.OperatorReviewNoticesSent, err = s.sendDueReviewOperatorNotices(ctx); err != nil {
-			return out, err
-		}
+		stages = append(stages, jobStage{"operator_review_notices", func(ctx context.Context) (err error) {
+			out.OperatorReviewNoticesSent, err = s.sendDueReviewOperatorNotices(ctx)
+			return err
+		}})
 	}
-	// 問い合わせ・通報の集約通知は、集約窓（15分）を過ぎた保留分を毎tick送る。
-	out.OperatorAggregatedNoticesSent = s.flushAggregatedOperatorNotices(ctx)
-	return out, nil
+	// 問い合わせ・通報の集約通知は、集約窓（15分）を過ぎた保留分を毎tick送る（本体 #1963）。
+	// 送信の失敗は関数の中でログに残し、段の失敗にはしない（エラーを返さない関数のため）。
+	stages = append(stages, jobStage{"operator_aggregated_notices", func(ctx context.Context) error {
+		out.OperatorAggregatedNoticesSent = s.flushAggregatedOperatorNotices(ctx)
+		return nil
+	}})
+	failed := runJobStages(ctx, "coaching tick stage failed", stages)
+	out.FailedStages = failed
+	return out, failed
 }
 
 func (s *Server) notifyReviewExpired(ctx context.Context, rr db.ExpireOverdueReviewRequestsRow) {
@@ -475,12 +525,16 @@ func (s *Server) coachingTick(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
+	s.startJobHeartbeat(r.Context(), jobCoachingTick)
 	s.retryNotificationJobs(r.Context())
-	out, err := s.runCoachingTick(r.Context())
-	if err != nil {
-		MapDBError(w, err)
+	out, failed := s.runCoachingTick(r.Context())
+	s.finishJobHeartbeat(r.Context(), jobCoachingTick, failed)
+	if len(failed) > 0 {
+		// Scheduler に失敗として記録させる。応答には件数と失敗段名だけを入れる。
+		JSON(w, http.StatusInternalServerError, out)
 		return
 	}
+	slog.Info("coaching tick completed", "result", out)
 	JSON(w, http.StatusOK, out)
 }
 

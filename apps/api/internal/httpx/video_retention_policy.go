@@ -3,6 +3,8 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -215,6 +217,7 @@ ORDER BY candidate_anchor NULLS LAST, id`, now)
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, key := range keys {
 		err := s.withRetentionRoot(ctx, key.Kind, key.ID, func(tx pgx.Tx, root retentionRoot) error {
 			if root.Kind != "consultation" || root.Anchor == nil || root.Contract != nil {
@@ -229,10 +232,15 @@ WHERE id = $1 AND retention_anchor_at IS NOT NULL`,
 			return err
 		})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
+			// 1件の失敗で残りの root を止めない。中断されたらすぐ終える（本体 #1979）。
+			if ctx.Err() != nil {
+				return errors.Join(append(errs, err)...)
+			}
+			slog.Warn("video retention reconcile failed; retry on next run", "kind", key.Kind, "root", key.ID, "err", err)
+			errs = append(errs, fmt.Errorf("reconcile %s %s: %w", key.Kind, key.ID, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // releaseRetentionHold runs under the same lock as report, objection and

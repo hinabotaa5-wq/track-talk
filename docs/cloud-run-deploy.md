@@ -113,6 +113,53 @@ PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/coaching-tick.sh
 
 tick が遅れている場合、依頼を開いた時にも期限切れを処理します。期限切れで新規受付を自動でオフにし、決済の取消し・返金やクーポンの返還は定期処理が担います。
 
+### 段隔離・実行記録・アラート（本体 #1979）
+
+tick の各段（`expire_overdue_reviews` から `operator_aggregated_notices` まで）は独立に実行し、1段が失敗しても後続段は止めません。失敗した段があれば、応答は HTTP 500 で件数と `failed_stages`（段名の配列）だけを返し、Scheduler の失敗として記録されます。エラー本文は応答に入れず、段ごとに次の定数メッセージの ERROR ログ（属性 `stage`・`err`）にだけ残します。全段成功のときは `coaching tick completed`（INFO）を出し、`failed_stages` は空の配列です。
+
+```
+coaching tick stage failed
+```
+
+**Scheduler の再試行は付けません**（`coaching-tick.sh`）。次の分の実行が実質の再試行で、付けると同じ分に二重に走ります。
+
+実行の開始・結果は `job_heartbeats`（migration 000282）に残ります。確認の SQL:
+
+```sql
+SELECT job, last_started_at, last_succeeded_at, last_failed_at, consecutive_failures,
+       last_failed_stages, last_alerted_at, alert_active
+FROM job_heartbeats ORDER BY job;
+```
+
+運営者へのメール（`OPS_ALERT_EMAIL`、宛先かメール設定が無ければ送らない）:
+
+| 条件 | 送る時点 | 再送 |
+| --- | --- | --- |
+| tick の失敗 | 連続3回（約3分続いた失敗。一過性の1〜2分では送らない） | 失敗が続く間は60分に1回まで |
+| storage cleanup の失敗 | 1回目（日次で、次回は翌日のため） | 6時間に1回まで |
+| tick の停止 | 最後の開始から10分超（15分ごとの見回り `/internal/security/check` で判定。デプロイ時の数分では鳴らさない）。コーチングを提供していない間は判定しない | 60分に1回まで |
+| storage cleanup の停止 | 最後の開始から36時間超（日次04:00＋12時間の猶予） | 6時間に1回まで |
+| 回復 | 知らせたジョブが全段成功したとき1通 | — |
+
+本文はジョブ名・失敗段名・連続失敗回数・最終成功時刻だけで、エラー本文と利用者の情報は入れません。停止の判定は migration で入る初期行の時刻（投入時刻）から数えるので、初回実行前には誤報しません。`/health` の意味は変えていません（DB ping のみ）。tick の停止で health を落とすと、修正版のデプロイ自体の health check が tick 再開前に落ちるためです。
+
+#### ログベースのアラート（設定は運営者）
+
+メール未設定・送信失敗のときの受け皿として、Cloud Logging のログベースのアラートを作ります。**アプリのデプロイだけでは GCP 側のアラートは設定されません。** 作り方は `docs/stripe-webhook-alert.md` と同じで、ログ エクスプローラでクエリを実行 →「アラートを作成」→ 通知チャンネルに運営者のメールを選びます。条件は1件でも出たら通知、再通知の間隔は1時間程度にします。
+
+```
+resource.type="cloud_run_revision"
+resource.labels.service_name="track-talk-api"
+(textPayload:"coaching tick stage failed" OR textPayload:"storage cleanup stage failed" OR textPayload:"job heartbeat stale" OR textPayload:"job heartbeat update failed")
+```
+
+#### アラートが来たときの切り分け
+
+1. メールまたは `job_heartbeats.last_failed_stages` で失敗した段名を見る。
+2. Cloud Logging で `coaching tick stage failed`（または `storage cleanup stage failed`）を段名（`stage`）で絞り、`err` を読む。同じ段が毎回同じ行で落ちていれば毒行で、その行を直すまで段は失敗し続けます（他の段は動き続けます）。
+3. 停止（`job heartbeat stale`）なら、Scheduler のジョブが一時停止していないか、最近の実行が 404（秘密のヘッダー不一致・コーチング閉鎖）や 5xx になっていないか、API が動いているかを確認します。
+4. 直したら tick は次の分、storage cleanup は Scheduler の手動実行で確かめ、回復メール（または `consecutive_failures=0`）を確認します。
+
 ## 見慣れない DB 接続の見回り
 
 API・imports・移行の DB 接続には `application_name` の名札（`track-talk-api` / `track-talk-import` / `track-talk-migrate`）が付きます。Cloud Scheduler が15分ごとに `/internal/security/check` を呼び、同じ DB ユーザーの接続のうち名札が許可リスト（自前の名札と Supabase 内部）にないものがあれば、`OPS_ALERT_EMAIL` へ「名札・接続開始時刻・状態」だけをメールします。クエリ本文や IP は送りません。setup.sh のあと、Cloud Shell で一度だけ流します。

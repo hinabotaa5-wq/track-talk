@@ -31,9 +31,15 @@ run('services', 'enable', 'cloudscheduler.googleapis.com', '--project', project)
 existing = subprocess.run(['gcloud', 'scheduler', 'jobs', 'describe', job, '--project', project, '--location', region], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
 action = 'update' if existing else 'create'
 headers_flag = '--update-headers' if existing else '--headers'
-run('scheduler', 'jobs', action, 'http', job, '--project', project, '--location', region,
+args = ['scheduler', 'jobs', action, 'http', job, '--project', project, '--location', region,
     '--schedule', schedule, '--time-zone', 'Asia/Tokyo',
     '--uri', service['status']['url']+path, '--http-method', 'POST',
-    headers_flag, 'X-Storage-Cleanup-Secret='+secret, '--attempt-deadline', '180s', '--quiet')
+    headers_flag, 'X-Storage-Cleanup-Secret='+secret, '--attempt-deadline', '180s', '--quiet']
+if mode == 'cleanup':
+    # 日次の削除は段ごとに冪等（消えた物は消し直さない）なので、再実行しても二重に消さない。
+    # 一過性の失敗を翌日まで持ち越さないよう、5〜15分あけて2回まで再試行する（本体 #1979）。
+    # 再試行も含めて失敗が続けば、API が運営者へ知らせる（docs/storage-cleanup.md）。retention-notices には付けない。
+    args += ['--max-retry-attempts', '2', '--min-backoff', '300s', '--max-backoff', '900s']
+run(*args)
 print(f'{job}: {schedule} (Asia/Tokyo)')
 PY

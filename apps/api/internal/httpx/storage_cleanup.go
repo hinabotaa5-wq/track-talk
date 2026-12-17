@@ -42,6 +42,9 @@ type storageCleanupResult struct {
 	Originals int `json:"original_videos_replaced"`
 	// 保持期限を過ぎたか、削除要求を受けた動画ファイル（本体 #1763）。
 	Videos videoRetentionResult `json:"videos"`
+	// 失敗した段と、実行しなかった段の名前（本体 #1979）。どちらも常に配列。エラー本文はログにだけ残す。
+	FailedStages  []string `json:"failed_stages"`
+	SkippedStages []string `json:"skipped_stages"`
 }
 
 // 日次の専用処理。コーチングの新規受付が閉じていても保存期限の処理は続ける。
@@ -55,125 +58,178 @@ func (s *Server) storageCleanup(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
 		return
 	}
-	out, err := s.runStorageCleanup(r.Context())
-	if err != nil {
-		slog.Error("storage cleanup failed", "result", out, "err", err)
-		MapDBError(w, err)
+	s.startJobHeartbeat(r.Context(), jobStorageCleanup)
+	out := s.runStorageCleanup(r.Context())
+	s.finishJobHeartbeat(r.Context(), jobStorageCleanup, out.FailedStages)
+	if len(out.FailedStages) > 0 {
+		// Scheduler に失敗として記録させる。応答には件数と段名だけを入れ、エラー本文は段ごとのログに残す。
+		slog.Error("storage cleanup failed", "result", out)
+		JSON(w, http.StatusInternalServerError, out)
 		return
 	}
 	slog.Info("storage cleanup completed", "result", out)
 	JSON(w, http.StatusOK, out)
 }
 
-func (s *Server) runStorageCleanup(ctx context.Context) (storageCleanupResult, error) {
-	// Scheduler の180秒に対し、後続処理と応答の余裕を残す。
-	unusedDeadline := time.Now().Add(140 * time.Second)
-	var out storageCleanupResult
-	var err error
-	if out.TranslationItems, err = s.cleanupTranslationItems(ctx); err != nil {
-		return out, err
-	}
-	if out.Notifications, err = s.q.DeleteOldNotifications(ctx); err != nil {
-		return out, err
-	}
+// storageCleanupUnusedLimit は、未使用資産の掃除に使える時間。Scheduler の180秒に対し、後続処理と応答の余裕を残す。
+const storageCleanupUnusedLimit = 140 * time.Second
+
+// runStorageCleanup は、保存期限を過ぎたデータを段ごとに消す。各段は独立に実行し、
+// 1段の失敗で後続段を止めない（本体 #1979）。失敗段は FailedStages、実行しなかった段は SkippedStages に入る。
+func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
+	unusedDeadline := time.Now().Add(storageCleanupUnusedLimit)
+	out := storageCleanupResult{FailedStages: []string{}, SkippedStages: []string{}}
 	now := time.Now()
 	if s.cfg.Clock != nil {
 		now = s.cfg.Clock()
 	}
 	season := competitions.SeasonYear(now)
-	if out.Competitions, err = s.q.DeletePastCompetitionSeasons(ctx, int32(season)); err != nil {
-		return out, err
-	}
 	start := time.Date(season, time.April, 1, 0, 0, 0, 0, time.UTC)
-	for _, target := range []struct {
-		table string
-		count *int64
-	}{{"domestic_majors", &out.DomesticMajors}, {"major_hosts", &out.MajorHosts}} {
-		query := "DELETE FROM " + target.table + " WHERE ends_on < $1"
-		args := []any{start}
-		if target.table == "domestic_majors" {
-			// 米国の室内大会は4月以降も同じ暦年の一覧に残す。
-			query += " AND (country='jp' OR ends_on < $2)"
-			args = append(args, time.Date(now.In(jst.Zone).Year(), 1, 1, 0, 0, 0, 0, time.UTC))
+	count := func(dst *int64, run func(context.Context) (int64, error)) func(context.Context) error {
+		return func(ctx context.Context) (err error) {
+			*dst, err = run(ctx)
+			return err
 		}
-		tag, err := s.pool.Exec(ctx, query, args...)
-		if err != nil {
-			return out, err
+	}
+	deleteEnded := func(dst *int64, table string) func(context.Context) error {
+		return func(ctx context.Context) error {
+			query := "DELETE FROM " + table + " WHERE ends_on < $1"
+			args := []any{start}
+			if table == "domestic_majors" {
+				// 米国の室内大会は4月以降も同じ暦年の一覧に残す。
+				query += " AND (country='jp' OR ends_on < $2)"
+				args = append(args, time.Date(now.In(jst.Zone).Year(), 1, 1, 0, 0, 0, 0, time.UTC))
+			}
+			tag, err := s.pool.Exec(ctx, query, args...)
+			if err != nil {
+				return err
+			}
+			*dst = tag.RowsAffected()
+			return nil
 		}
-		*target.count = tag.RowsAffected()
+	}
+	execAt := func(query string) func(context.Context) error {
+		return func(ctx context.Context) error {
+			_, err := s.pool.Exec(ctx, query, now)
+			return err
+		}
 	}
 	// 退会した未成年の保護者同意の証跡と購入の記録、購入のたびの宣言は、本人が23歳になる月の終わりまで残してから消す
 	// （生まれた年だけの人は12月末日まで）。生年月・生まれた年を確認できない退会済みの旧記録だけ、最後の取引から5年で消す。
 	legacyCutoff := now.AddDate(-guardianRecordRetentionYears, 0, 0)
-	if out.GuardianRecord, err = s.q.DeleteExpiredGuardianRecords(ctx, db.DeleteExpiredGuardianRecordsParams{
-		KeepUntilAge: minorRecordRetentionAge, Now: now, Cutoff: legacyCutoff,
-	}); err != nil {
-		return out, err
-	}
-	if out.MinorDeclaration, err = s.q.DeleteExpiredMinorPurchaseDeclarations(ctx, db.DeleteExpiredMinorPurchaseDeclarationsParams{
-		KeepUntilAge: minorRecordRetentionAge, Now: now, Cutoff: legacyCutoff,
-	}); err != nil {
-		return out, err
-	}
-	if out.DocumentConsents, err = s.q.DeleteExpiredDocumentConsents(ctx, now.AddDate(-documentConsentRetentionYears, 0, 0)); err != nil {
-		return out, err
-	}
-	// 提供記録は最後の提供から3年（未提供の同意行は同意から3年）を過ぎたら消す。ちょうど3年は残す。
-	if out.ForeignProvision, err = s.q.DeleteExpiredForeignProvisionRecords(ctx, now.AddDate(-3, 0, 0)); err != nil {
-		return out, err
+	dbStages := []jobStage{
+		{"translation_items", count(&out.TranslationItems, s.cleanupTranslationItems)},
+		{"notifications", count(&out.Notifications, s.q.DeleteOldNotifications)},
+		{"competitions", count(&out.Competitions, func(ctx context.Context) (int64, error) {
+			return s.q.DeletePastCompetitionSeasons(ctx, int32(season))
+		})},
+		{"domestic_majors", deleteEnded(&out.DomesticMajors, "domestic_majors")},
+		{"major_hosts", deleteEnded(&out.MajorHosts, "major_hosts")},
+		{"guardian_records", count(&out.GuardianRecord, func(ctx context.Context) (int64, error) {
+			return s.q.DeleteExpiredGuardianRecords(ctx, db.DeleteExpiredGuardianRecordsParams{
+				KeepUntilAge: minorRecordRetentionAge, Now: now, Cutoff: legacyCutoff,
+			})
+		})},
+		{"minor_declarations", count(&out.MinorDeclaration, func(ctx context.Context) (int64, error) {
+			return s.q.DeleteExpiredMinorPurchaseDeclarations(ctx, db.DeleteExpiredMinorPurchaseDeclarationsParams{
+				KeepUntilAge: minorRecordRetentionAge, Now: now, Cutoff: legacyCutoff,
+			})
+		})},
+		{"document_consents", count(&out.DocumentConsents, func(ctx context.Context) (int64, error) {
+			return s.q.DeleteExpiredDocumentConsents(ctx, now.AddDate(-documentConsentRetentionYears, 0, 0))
+		})},
+		// 提供記録は最後の提供から3年（未提供の同意行は同意から3年）を過ぎたら消す。ちょうど3年は残す。
+		{"foreign_provision", count(&out.ForeignProvision, func(ctx context.Context) (int64, error) {
+			return s.q.DeleteExpiredForeignProvisionRecords(ctx, now.AddDate(-3, 0, 0))
+		})},
 	}
 	// 取引条件の明示と精算記録は、契約が消えたものだけを、作成年の税務期限と契約終了＋7年の遅い方を過ぎてから消す。
 	// 外部ストレージに依存しないので、Cloudinary の設定に関係なく動かす。
 	for _, target := range []struct {
+		name  string
 		count *int64
 		run   func(context.Context, time.Time) (int64, error)
 	}{
-		{&out.SupportContractStatements, s.q.DeleteExpiredSupportContractStatements},
-		{&out.SupportCoachSettlements, s.q.DeleteExpiredSupportCoachSettlements},
-		{&out.SupportCoachAdvances, s.q.DeleteExpiredSupportCoachAdvances},
-		{&out.SupportFaultDeterminations, s.q.DeleteExpiredSupportFaultDeterminations},
+		{"support_contract_statements", &out.SupportContractStatements, s.q.DeleteExpiredSupportContractStatements},
+		{"support_coach_settlements", &out.SupportCoachSettlements, s.q.DeleteExpiredSupportCoachSettlements},
+		{"support_coach_advances", &out.SupportCoachAdvances, s.q.DeleteExpiredSupportCoachAdvances},
+		{"support_fault_determinations", &out.SupportFaultDeterminations, s.q.DeleteExpiredSupportFaultDeterminations},
 	} {
-		if *target.count, err = target.run(ctx, now); err != nil {
-			return out, err
+		dbStages = append(dbStages, jobStage{target.name, count(target.count, func(ctx context.Context) (int64, error) {
+			return target.run(ctx, now)
+		})})
+	}
+	unusedTimedOut := false
+	cloudStages := []jobStage{
+		{"videos", func(ctx context.Context) (err error) {
+			out.Videos, err = s.purgeExpiredVideos(ctx)
+			return err
+		}},
+		{"consultations", func(ctx context.Context) (err error) {
+			out.Consultations, err = s.purgeConsultations(ctx)
+			return err
+		}},
+		{"messages", func(ctx context.Context) (err error) {
+			out.Messages, err = s.purgeCoachingMessages(ctx)
+			return err
+		}},
+	}
+	auditStages := []jobStage{
+		{"video_retention_consents", execAt(`DELETE FROM video_retention_consents WHERE consented_at < $1::timestamptz - interval '7 years'`)},
+		{"video_deletion_evidence", execAt(`DELETE FROM video_deletion_evidence WHERE created_at < $1::timestamptz - interval '7 years'`)},
+		{"video_download_audit", execAt(`DELETE FROM video_download_audit WHERE started_at < $1::timestamptz - interval '1 year'`)},
+	}
+	lateCloudStages := []jobStage{
+		// 退会で積んだ削除待ちを先に消す。応答後の削除が失敗・打ち切りになった分はここで回収する。
+		{"queued_media", func(ctx context.Context) (err error) {
+			out.QueuedMedia, err = s.drainMediaPurgeQueue(ctx, nil, queuedMediaPurgeLimit)
+			return err
+		}},
+		{"unused_assets", func(ctx context.Context) (err error) {
+			unusedCtx, cancel := context.WithDeadline(ctx, unusedDeadline)
+			defer cancel()
+			out.Assets, err = s.purgeUnusedStoredAssets(unusedCtx, now.Add(-48*time.Hour))
+			if err != nil && unusedCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+				// 時間上限は失敗にしない。残りは翌日に回し、180秒の枠を超えないよう後続の縮小もしない。
+				slog.Warn("unused asset cleanup time limit reached; remaining assets deferred", "deleted", out.Assets)
+				unusedTimedOut = true
+				return nil
+			}
+			return err
+		}},
+	}
+	stages := dbStages
+	skip := func(list []jobStage) {
+		for _, st := range list {
+			out.SkippedStages = append(out.SkippedStages, st.name)
 		}
 	}
-	// 外部ストレージを消せない設定では文章も消さない。
-	if !s.cloud.Configured() {
-		return out, cloudinary.ErrNotConfigured
+	// 外部ストレージを消せない設定では文章も消さない。DB だけの段（保持監査を含む）は実行する。
+	configured := s.cloud.Configured()
+	if configured {
+		stages = append(stages, cloudStages...)
+	} else {
+		skip(cloudStages)
 	}
-	if out.Videos, err = s.purgeExpiredVideos(ctx); err != nil {
-		return out, err
+	stages = append(stages, auditStages...)
+	if configured {
+		stages = append(stages, lateCloudStages...)
+	} else {
+		skip(lateCloudStages)
 	}
-	if out.Consultations, err = s.purgeConsultations(ctx); err != nil {
-		return out, err
+	out.FailedStages = runJobStages(ctx, "storage cleanup stage failed", stages)
+	if !configured {
+		slog.Error("storage cleanup stage failed", "stage", "cloudinary_configured", "err", cloudinary.ErrNotConfigured)
+		out.FailedStages = append(out.FailedStages, "cloudinary_configured")
+		out.SkippedStages = append(out.SkippedStages, "originals")
+		return out
 	}
-	if out.Messages, err = s.purgeCoachingMessages(ctx); err != nil {
-		return out, err
-	}
-	for _, query := range []string{
-		`DELETE FROM video_retention_consents WHERE consented_at < $1::timestamptz - interval '7 years'`,
-		`DELETE FROM video_deletion_evidence WHERE created_at < $1::timestamptz - interval '7 years'`,
-		`DELETE FROM video_download_audit WHERE started_at < $1::timestamptz - interval '1 year'`,
-	} {
-		if _, err := s.pool.Exec(ctx, query, now); err != nil {
-			return out, err
-		}
-	}
-	// 退会で積んだ削除待ちを先に消す。応答後の削除が失敗・打ち切りになった分はここで回収する。
-	if out.QueuedMedia, err = s.drainMediaPurgeQueue(ctx, nil, queuedMediaPurgeLimit); err != nil {
-		return out, err
-	}
-	unusedCtx, cancel := context.WithDeadline(ctx, unusedDeadline)
-	defer cancel()
-	if out.Assets, err = s.purgeUnusedStoredAssets(unusedCtx, now.Add(-48*time.Hour)); err != nil {
-		if unusedCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
-			slog.Warn("unused asset cleanup time limit reached; remaining assets deferred", "deleted", out.Assets)
-			return out, nil
-		}
-		return out, err
+	if unusedTimedOut {
+		out.SkippedStages = append(out.SkippedStages, "originals")
+		return out
 	}
 	out.Originals = s.shrinkPendingOriginals(ctx)
-	return out, nil
+	return out
 }
 
 // 生きている投稿は非表示・保存年数にかかわらず保護する。ケガ・レビュー・指導も残す。
