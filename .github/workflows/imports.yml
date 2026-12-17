@@ -4,7 +4,8 @@ on:
   schedule:
     # 国際大会は週1回（日曜21:00 UTC＝月曜06:00 JST）
     - cron: "0 21 * * 0"
-    - cron: "0 0 1 4,10 *"
+    # オリンピック・世界陸上開催地は年3回（1/1・5/1・9/1 09:00 JST）
+    - cron: "0 0 1 1,5,9 *"
     # 国内主要大会は週1回（月曜00:00 UTC＝月曜09:00 JST）
     - cron: "0 0 * * 1"
   workflow_dispatch:
@@ -48,7 +49,7 @@ jobs:
         run: go run ./cmd/importcompetitions
 
   major-hosts:
-    if: github.event.schedule == '0 0 1 4,10 *' || inputs.job == 'major-hosts'
+    if: github.event.schedule == '0 0 1 1,5,9 *' || inputs.job == 'major-hosts'
     environment: Imports
     runs-on: ubuntu-latest
     timeout-minutes: 10
