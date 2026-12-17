@@ -11,7 +11,7 @@ import { injuryEnabled } from "@/lib/features";
 export const revalidate = 3600;
 
 // 公開ページの文面を見直したらこの日付を更新する。
-const staticPagesLastModified = "2026-12-16";
+const staticPagesLastModified = "2026-12-17";
 
 // ケガ部のグループページはログインなしで読める集計ページなので載せる(会話は参加者だけ)。
 const staticPages = [
@@ -22,6 +22,8 @@ const staticPages = [
   "/competitions/major-hosts",
   ...PREFECTURES.filter((item) => isPrefecturePageCode(item.code)).map((item) => prefecturePageHref(item.code)),
   "/coaching",
+  "/en",
+  "/en/coaching",
   "/guidelines",
   "/terms",
   "/privacy",

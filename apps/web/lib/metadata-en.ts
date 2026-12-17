@@ -1,8 +1,7 @@
-// metadata / OG の英語版（英語化 R-05）。
-// 静的生成のためサーバー側 metadata は日本語のまま出し、英語表示のブラウザでは
-// LocaleProvider が meta タグをこここの対応表で英語に差し替える。
-// 共有プレビュー（OG スクレイパー）は JS を実行しないため日本語のまま残る点は
-// 既知の制限（URL 分離が必要で、米国開放の前提にはしない）。
+// 英語の共有プレビューには /en と /en/coaching を使う。
+// 日本語 URL を英語ブラウザで開いた場合は LocaleProvider が metadata を差し替える。
+export const siteTitleEn = "TrackTalk | Track & field form diagnosis service";
+export const coachingTitleEn = "Track form review by video";
 export const siteDescriptionEn =
   "TrackTalk is a track and field form-review service. Send a video of your running and a coach replies within 48 hours with what is working, what to fix, and recommended drills.";
 
