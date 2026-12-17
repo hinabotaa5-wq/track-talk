@@ -289,6 +289,10 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		}
 		consentFields := map[string]string{}
 		validateForeignCoachConsent(consentFields, nominees[0].CountryCode, req.foreignCoachConsentReq)
+		// 言語が異なるコーチへの申込みは翻訳同意が必須（2026-12-18 運営者決定）。
+		if err := s.validateTranslationConsent(ctx, consentFields, owner, coachID); err != nil {
+			return err
+		}
 		if len(consentFields) > 0 {
 			return &usdCheckoutFields{consentFields}
 		}
