@@ -93,6 +93,10 @@ const nextConfig: NextConfig = {
         source: "/icons/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=604800, stale-while-revalidate=86400" }],
       },
+      ...["/robots.txt", "/sitemap.xml"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, s-maxage=300, stale-while-revalidate=60" }],
+      })),
       {
         source: "/manifest.webmanifest",
         headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }],
