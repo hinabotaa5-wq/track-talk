@@ -75,7 +75,7 @@ func (s *Server) securityCheck(w http.ResponseWriter, r *http.Request) {
 		// 見回りの失敗で DB 接続の結果まで落とさない。
 		slog.Error("job heartbeat check failed", "err", err)
 	}
-	JSON(w, http.StatusOK, map[string]any{"unknown_connections": unknown, "alerted": alerted, "job_alerts": jobAlerts})
+	JSON(w, http.StatusOK, map[string]any{"unknown_connections": unknown, "alerted": alerted, "job_alerts": jobAlerts, "stale_datasets": s.checkImportFreshness(r.Context())})
 }
 
 // checkDBConnections は、同じ DB ユーザーの接続のうち名札が許可リストにないものを数え、

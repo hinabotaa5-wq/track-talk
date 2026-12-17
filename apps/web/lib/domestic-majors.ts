@@ -1,3 +1,4 @@
+import { rememberImport, type ImportInfo } from "./import-freshness";
 import { currentLocale, L } from "./i18n";
 import { apiFetch } from "./api";
 import type { DomesticMajor } from "./types";
@@ -103,11 +104,12 @@ export function loadDomesticMajors(country = majorCountry()) {
   const cache = caches[country];
   if (cache.majors) return Promise.resolve(cache.majors);
   if (!cache.request) {
-    cache.request = apiFetch<{ majors: DomesticMajor[] }>(`/v1/domestic-majors?country=${country}`)
+    cache.request = apiFetch<ImportInfo & { majors: DomesticMajor[] }>(`/v1/domestic-majors?country=${country}`)
       .then((data) => {
         const majors = data.majors ?? [];
         // 一括デプロイの切り替わりに旧APIが国指定を無視しても日本分を英語画面に出さない。
         if (majors.some((m) => (m.country ?? "jp") !== country)) throw new Error("Unexpected meet country");
+        rememberImport(majors, data);
         cache.majors = majors;
         return majors;
       })
