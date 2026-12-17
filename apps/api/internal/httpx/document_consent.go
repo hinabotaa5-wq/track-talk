@@ -61,10 +61,13 @@ import (
 // （チケット制度の完全廃止。規約のチケット条項・報酬700円・併用不可・未成年・退会の
 // 記述を削除し項番号を繰り上げ、ガイドラインとプライバシーのチケット言及も削除）。
 // 同日の版が公開済みのため枝番にする。最終更新日はいずれも2026年12月16日のまま。
+// privacy-2026-12-17: /coaching のUTM記録例外（本体 #1927・PR #1929）を
+// プライバシー文面（第2条・第7条「外部送信について」）に反映。最終更新日は
+// 2026年12月17日。
 const (
 	termsDocumentVersion      = "terms-2026-12-17"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
-	privacyDocumentVersion    = "privacy-2026-12-16c"
+	privacyDocumentVersion    = "privacy-2026-12-17"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

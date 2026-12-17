@@ -25,9 +25,11 @@ import (
 // CHDPP の同意の形は文書の「別チェック・1年有効」を実装の単一チェックに合わせた
 // （WA/NV は販売停止中。再開前に別チェック化を再判定すること）。
 // 追加条項の支払期限に「完了30日目との早い方」を追加）。
+// us-privacy-2026-12-17: /coaching のUTM記録例外（本体 #1927・PR #1929）を
+// USプライバシー§4に反映（PostHogはコーチング画面対象外のまま）。
 const (
 	usTermsVersion         = "us-terms-2026-12-17"
-	usPrivacyVersion       = "us-privacy-2026-12-16"
+	usPrivacyVersion       = "us-privacy-2026-12-17"
 	usCHDPPVersion         = "chdpp-2026-12-16"
 	usCoachAddendumVersion = "coach-addendum-2026-12-16b"
 	// coachTermsVersion は海外コーチ向け Terms of Engagement の版

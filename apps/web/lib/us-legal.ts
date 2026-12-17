@@ -9,9 +9,11 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 「別チェック・1年有効」を実装（単一チェック）に合わせた（WA/NV は販売停止中。
 // 再開前に別チェック化を再判定すること）。追加条項の支払期限に「完了30日目との
 // 早い方」を追加した。
+// us-privacy-2026-12-17: /coaching のUTM記録例外（本体 #1927・PR #1929）を
+// §4に反映（PostHogはコーチング画面対象外のまま）。
 export const usLegalVersions = {
   terms: "us-terms-2026-12-17",
-  privacy: "us-privacy-2026-12-16",
+  privacy: "us-privacy-2026-12-17",
   consumerHealthData: "chdpp-2026-12-16",
   coachAddendum: "coach-addendum-2026-12-16b",
 } as const;
@@ -198,7 +200,7 @@ export const usPrivacySections: LegalSection[] = [
   {
     title: "4. Service providers",
     body: [
-      "We use service providers only as needed to run TrackTalk: Stripe (payments), Supabase (authentication and database), Cloudinary (video and image storage and delivery), PostHog (product analytics, not on coaching screens), Umami (page and feature-use counts), Google (Gmail) (email delivery), Netlify and Google Cloud (hosting), Anthropic (translation of coaching text after masking), Cloudflare Turnstile (bot checks at sign-up, sign-in, and password reset or change, when enabled), Have I Been Pwned (checking the first five characters of a password hash against leaked passwords), Wise (paying overseas coaches), and Google, Mozilla, Apple, and Microsoft (push-notification delivery to devices that have notifications on, depending on the browser). We do not sell personal information and do not share it for cross-context behavioral advertising. Analytics and trackers are not placed on coaching screens, we do not infer health information, and we do not extract biometric templates from videos.",
+      "We use service providers only as needed to run TrackTalk: Stripe (payments), Supabase (authentication and database), Cloudinary (video and image storage and delivery), PostHog (product analytics, not on coaching screens), Umami (page and feature-use counts; on the /coaching page itself, only the utm_source, utm_medium, and utm_campaign advertising parameters in the page address, when present), Google (Gmail) (email delivery), Netlify and Google Cloud (hosting), Anthropic (translation of coaching text after masking), Cloudflare Turnstile (bot checks at sign-up, sign-in, and password reset or change, when enabled), Have I Been Pwned (checking the first five characters of a password hash against leaked passwords), Wise (paying overseas coaches), and Google, Mozilla, Apple, and Microsoft (push-notification delivery to devices that have notifications on, depending on the browser). We do not sell personal information and do not share it for cross-context behavioral advertising. Analytics and trackers are not placed on coaching screens, except that Umami records only those three UTM parameters from the /coaching page address itself — no form content, no other query parameters or fragments, and nothing from coaching sub-pages or other coaching screens. We do not infer health information, and we do not extract biometric templates from videos.",
       "We store videos with Cloudinary in the United States on its Free plan. TrackTalk has no data processing agreement (DPA) with Cloudinary for its handling of personal information. There are no contractual commitments or procedures to prevent use for other purposes, require notice of a data breach, or let us object to changes to Cloudinary's subcontractors (subprocessors). Cloudinary's terms allow it to use data to provide, develop, and support its services.",
       "TrackTalk has not connected Cloudinary's malware-scanning add-on, Perception Point (United States), and does not send it videos. If we use it in the future, we will update our disclosures about the recipient and its handling of videos and obtain consent to the updated disclosures before sending any videos.",
     ],

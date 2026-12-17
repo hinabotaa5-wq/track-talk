@@ -782,6 +782,7 @@ export const en: Readonly<Record<string, string>> = {
   "投稿・コメント・募集・レビューなどのコミュニティ機能は現在提供しておらず、新規の投稿は受け付けていません。このガイドラインは、過去に作成された投稿などと、本サービスの利用全般に適用するルールです。人への攻撃、権利の侵害、募集の悪用は禁止です。違反した内容は非表示や削除、利用停止の対象になります。": "Community features such as posts, comments, recruitment, and reviews are not currently available, and new posts are not accepted. These guidelines apply to content created in the past and to use of the service in general. Attacking people, infringing rights, and misusing recruitment are prohibited. Violating content may be hidden or deleted, and accounts may be suspended.",
   "最終更新日: 2026年12月14日": "Last updated: December 14, 2026",
   "最終更新日: 2026年12月16日": "Last updated: December 16, 2026",
+  "最終更新日: 2026年12月17日": "Last updated: December 17, 2026",
   "コーチ向けの条件を確認してください。海外コーチは": "Please read the coach terms. Overseas coaches are engaged under the",
   "と、米国居住の顧客からの依頼に適用される": "and, for orders from customers residing in the United States, the",
   "、国内コーチは": "; coaches in Japan are engaged under the coach provisions of the",
