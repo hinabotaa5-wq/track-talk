@@ -1,6 +1,6 @@
 "use client";
 
-import { reasonLabel } from "@/lib/coach-matrix-reasons";
+import { reasonLabel } from "@/app/admin/coaching/coach-matrix/reasons";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

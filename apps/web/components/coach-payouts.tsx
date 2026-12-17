@@ -1,5 +1,5 @@
 "use client";
-import { reasonLabel } from "@/lib/coach-matrix-reasons";
+import { reasonLabel } from "@/app/admin/coaching/coach-matrix/reasons";
 import { L } from "@/lib/i18n";
 
 import Link from "next/link";
