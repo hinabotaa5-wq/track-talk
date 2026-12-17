@@ -7,6 +7,7 @@ const reasonLabels: Record<string, string> = {
   reassessment_pending: "再判定待ち",
   tax_status_unconfirmed: "税務身分が未確認",
   final_consent_incomplete: "最終同意が未完了",
+  ny_aggregate_unverifiable: "NYの実支払いを換算できません",
   ny_written_contract_required: "NY書面契約が必要",
   withholding_setup_incomplete: "源泉徴収体制が未構築",
 };
