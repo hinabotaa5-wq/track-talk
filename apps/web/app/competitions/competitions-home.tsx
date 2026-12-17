@@ -1,4 +1,5 @@
 "use client";
+import { ImportFreshness } from "@/components/import-freshness";
 import { L } from "@/lib/i18n";
 
 import { Suspense, use, useEffect, useState, type ReactNode } from "react";
@@ -188,7 +189,7 @@ function Schedule<T extends Scheduled>({
   const today = now === null ? "0000-01-01" : todayInTokyo(new Date(now));
   const { upcoming, ended } = seasonSchedule(items, today);
   if (items.length === 0 && undecided.length === 0) {
-    return <EmptyState title={L("大会がありません")} body={emptyBody} />;
+    return <><ImportFreshness rows={items} /><EmptyState title={L("大会がありません")} body={emptyBody} /></>;
   }
 
   const months = (groups: MonthGroup<T>[]) =>
@@ -205,6 +206,7 @@ function Schedule<T extends Scheduled>({
 
   return (
     <div className="space-y-8">
+      <ImportFreshness rows={items} />
       <section className="space-y-4">
         <h2 className="text-xl font-semibold text-slate-100">{L("開催予定")}</h2>
         {upcoming.length === 0 && undecided.length === 0 ? (

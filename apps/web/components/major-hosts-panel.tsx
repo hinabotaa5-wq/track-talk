@@ -1,4 +1,5 @@
 "use client";
+import { ImportFreshness } from "@/components/import-freshness";
 import { currentLocale, englishLoaded, L, localizeJaDate } from "@/lib/i18n";
 import { formatMonthHeading } from "@/lib/format";
 
@@ -42,6 +43,7 @@ export function MajorHostsPanel({ initialHosts = null }: { initialHosts?: MajorH
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-slate-100">{L("今後の世界陸上・オリンピック")}</h1>
+      {hosts ? <ImportFreshness rows={hosts} /> : null}
       {loading ? <PageLoading label={L("読み込み中...")} /> : <MajorHostList hosts={hosts ?? []} error={error} />}
     </div>
   );
