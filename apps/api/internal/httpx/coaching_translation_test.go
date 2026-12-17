@@ -191,10 +191,32 @@ func translationConfig(endpoint string, mutate func(*config.Config)) func(*confi
 }
 
 // setupTranslationStripe は、決済の代役つきのサーバー（添削・追加質問用）。
+// grantTranslationConsentForTests は、翻訳同意（#1955）済みの選手として
+// 既存の翻訳テストを回すための下ごしらえ。profile 作成時に同意記録を入れる
+// トリガーをテストDBにだけ置き、終了時に外す。同意なし・撤回の確認は
+// 記録を消す／declined を入れる形で別テストが行う。
+func grantTranslationConsentForTests(t *testing.T) {
+	t.Helper()
+	execSQLArgs(t, `CREATE OR REPLACE FUNCTION test_grant_translation_consent() RETURNS trigger AS $$
+	BEGIN
+		INSERT INTO consent_logs (user_id, kind, version, language, judgment_result)
+		VALUES (NEW.id, 'translation', 'translation-2026-12-17', 'ja', 'consented');
+		RETURN NEW;
+	END $$ LANGUAGE plpgsql`)
+	execSQLArgs(t, `DROP TRIGGER IF EXISTS test_grant_translation_consent ON profiles`)
+	execSQLArgs(t, `CREATE TRIGGER test_grant_translation_consent AFTER INSERT ON profiles
+		FOR EACH ROW EXECUTE FUNCTION test_grant_translation_consent()`)
+	t.Cleanup(func() {
+		execSQLArgs(t, `DROP TRIGGER IF EXISTS test_grant_translation_consent ON profiles`)
+		execSQLArgs(t, `DROP FUNCTION IF EXISTS test_grant_translation_consent()`)
+	})
+}
+
 func setupTranslationStripe(t *testing.T, ai *fakeTranslator, mutate func(*config.Config)) http.Handler {
 	t.Helper()
 	h, _ := setupStripeConfig(t, translationConfig(ai.serve(t), mutate))
 	execSQLArgs(t, `TRUNCATE coaching_translation_attempts`)
+	grantTranslationConsentForTests(t)
 	return h
 }
 
@@ -203,6 +225,7 @@ func setupTranslation(t *testing.T, ai *fakeTranslator, mutate func(*config.Conf
 	t.Helper()
 	h := setupConfig(t, translationConfig(ai.serve(t), mutate))
 	execSQLArgs(t, `TRUNCATE coaching_translation_attempts`)
+	grantTranslationConsentForTests(t)
 	return h
 }
 
@@ -559,7 +582,7 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	waitForCalls(t, ai, 13)
 	waitForCondition(t, "question version restored", func() bool {
-		return storedItem(t, trReview, id, "question").Version == 4
+		return storedItem(t, trReview, id, "question").Version == 5
 	})
 
 	// A5・A11: 原文が変わらなければ backfill でも API を呼ばない（全て skipped）。対象外は無い。
@@ -1514,15 +1537,18 @@ func TestCoachingTranslationConsultationNullRequester(t *testing.T) {
 		t.Fatalf("answer %d %s", r.Code, r.Body.String())
 	}
 	waitForCalls(t, ai, 2)
-	// requester を null にして訳を消し、backfill で再生成されること（対象外にしない）。
+	// requester を null にして訳を消すと、翻訳同意（#1955）の主体がいないため
+	// backfill でも再生成されず、外部呼び出しも増えない（原文のみ）。
 	execSQLArgs(t, `UPDATE coaching_consultations SET requester_id = NULL WHERE id = $1`, c.ID)
 	execSQLArgs(t, `DELETE FROM coaching_translation_items WHERE ref_type=$1 AND ref_id=$2`, trConsultation, c.ID)
-	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 2 || rep.Failed != 0 {
+	callsBefore := ai.calls()
+	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 0 || rep.Failed != 0 {
 		t.Fatalf("backfill null requester %+v", rep)
 	}
-	if got := storedItem(t, trConsultation, c.ID, "question"); got.State != trDone || got.Translation != fakeEnglishTranslation(question) {
+	if ai.calls() != callsBefore {
+		t.Fatalf("null requester must not call translator: %d -> %d", callsBefore, ai.calls())
+	}
+	if got := storedItem(t, trConsultation, c.ID, "question"); got.Rows != 0 {
 		t.Fatalf("null requester item %+v", got)
 	}
-	// requester が null の行はルーム一覧自体に出ない（既存挙動）。生成が有効であることは
-	// 上の backfill 再生成で確認する。
 }

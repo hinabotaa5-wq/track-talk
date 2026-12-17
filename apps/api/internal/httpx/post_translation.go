@@ -109,7 +109,10 @@ func (s *Server) ensurePostTranslation(ctx context.Context, id uuid.UUID, kind, 
 	}
 	callCtx, cancel := context.WithTimeout(ctx, postTranslationTimeout)
 	defer cancel()
-	prompt := postTranslationPrompt(title, body)
+	// 文単位withholding（#1955）: 検知文はプロンプトに入れない。
+	titleF := splitWithheldField(title)
+	bodyF := splitWithheldField(body)
+	prompt := postTranslationPrompt(titleF.send, bodyF.send)
 	raw, err := s.ai.GenerateJSON(callCtx, prompt, postTranslationSchema)
 	if err == nil {
 		s.recordTranslationCost(ctx, prompt, raw)
@@ -121,6 +124,8 @@ func (s *Server) ensurePostTranslation(ctx context.Context, id uuid.UUID, kind, 
 	if err != nil {
 		return false, false, err
 	}
+	content.Title = titleF.splice(content.Title)
+	content.Body = bodyF.splice(content.Body)
 	_, err = s.q.UpsertPostTranslation(ctx, db.UpsertPostTranslationParams{PostID: id, SourceHash: hash, TitleEn: content.Title, BodyEn: content.Body})
 	return err == nil, false, err
 }

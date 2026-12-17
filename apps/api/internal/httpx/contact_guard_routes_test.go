@@ -86,6 +86,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/me/consents/residence/start":                              noGuardAccount,
 	"POST /v1/me/consents/overseas":                                     noGuardAccount,
 	"POST /v1/me/health-consent":                                        noGuardAccount,
+	"POST /v1/me/translation-consent":                                   noGuardAccount,
 	"POST /v1/me/residence/google-registration":                         noGuardAccount,
 	"PATCH /v1/me/locale":                                               noGuardAccount,
 	"PUT /v1/me/notification-settings/{category}":                       noGuardAccount,
@@ -246,7 +247,7 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 27 || len(got) != 156 {
+	if len(contactGuardedRoutes) != 27 || len(got) != 157 {
 		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
 	}
 }

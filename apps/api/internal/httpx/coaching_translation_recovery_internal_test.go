@@ -125,10 +125,10 @@ func TestTranslationFailureLogHasNoSourceText(t *testing.T) {
 func TestDisplayStateFor(t *testing.T) {
 	now := time.Now()
 	// コーチ en×選手側 ja（既存方向）とコーチ ja×選手側 en（逆向き、本体 #1912）。
-	ja := translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}
-	en := translationViewer{locale: "en", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}
-	jaCoachEnAthlete := translationViewer{locale: "en", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "en"}}
-	jaCoachJaViewer := translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "en"}}
+	ja := translationViewer{consent: true, locale: "ja", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}
+	en := translationViewer{consent: true, locale: "en", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}
+	jaCoachEnAthlete := translationViewer{consent: true, locale: "en", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "en"}}
+	jaCoachJaViewer := translationViewer{consent: true, locale: "ja", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "en"}}
 	coachUnit := translationUnit{key: "body", base: "body", dir: toJapanese, writer: writerCoach, source: "Run strides"}
 	athleteUnit := translationUnit{key: "body", base: "body", dir: toEnglish, writer: writerAthlete, source: "流しをしました"}
 	coachJaUnit := translationUnit{key: "body@en", base: "body", dir: toEnglish, writer: writerCoach, source: "流しをしましょう"}
@@ -182,6 +182,7 @@ func TestDisplayStateFor(t *testing.T) {
 			SourceHash: itemSourceHash(coachUnit.source), State: itemStateDone,
 			Translation: strPtr(coachUnit.source), TranslationVersion: translationVersion,
 		}, true, displayPending, false},
+		{"no consent hides existing", translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}, coachUnit, false, done, true, displayNotApplicable, false},
 		{"flag off hides existing", translationViewer{locale: "ja", flagOn: false, pair: translationPair{coachLocale: "en", athleteLocale: "ja"}}, coachUnit, false, done, true, displayNotApplicable, false},
 		// 同言語ペア（ja/ja・en/en）は生成も表示もしない。管理者（locale ja）閲覧でも既存訳を出さない。
 		{"ja/ja pair hides existing", translationViewer{locale: "ja", flagOn: true, pair: translationPair{coachLocale: "ja", athleteLocale: "ja"}}, coachUnit, false, done, true, displayNotApplicable, false},
