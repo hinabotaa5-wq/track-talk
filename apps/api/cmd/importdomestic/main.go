@@ -55,6 +55,14 @@ func run(ctx context.Context, pool *pgxpool.Pool, now time.Time, japan, usa fetc
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", country, err))
 		}
+		if country == "jp" {
+			n, missing := domesticCoverage(majors)
+			fmt.Printf("[jp] distinct=%d missing=%v\n", n, missing)
+			// 不足時も得られた行は保存し、米国分も処理してから失敗を返す。
+			if n < 25 {
+				errs = append(errs, fmt.Errorf("jp: only %d distinct meets, need 25", n))
+			}
+		}
 		if len(majors) == 0 {
 			fmt.Printf("[%s] 取り込める大会が無いので前回のデータを残します\n", country)
 			continue
@@ -102,4 +110,18 @@ func storeDomesticMajors(ctx context.Context, pool *pgxpool.Pool, country string
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+func domesticCoverage(majors []competitions.DomesticMajor) (int, []string) {
+	seen := map[string]bool{}
+	for _, m := range majors {
+		seen[m.Slug] = true
+	}
+	var missing []string
+	for _, m := range competitions.DomesticMeets {
+		if !seen[m.Slug] {
+			missing = append(missing, m.Slug)
+		}
+	}
+	return len(competitions.DomesticMeets) - len(missing), missing
 }
