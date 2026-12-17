@@ -548,3 +548,32 @@ func TestReadyDeletesOversizedAsset(t *testing.T) {
 		t.Fatalf("foreign asset must not be deleted: %v", deletes)
 	}
 }
+
+func TestRejectedCoachingVideoImmediateDeletion(t *testing.T) {
+	id := NewCoachingPublicID()
+	for _, tc := range []struct {
+		format  string
+		bytes   int64
+		seconds int
+		want    error
+	}{{"mp4", 1024, 61, ErrTooLong}, {"bad", 1024, 30, ErrRejected}, {"mp4", MaxVideoBytes + 1, 30, ErrTooLarge}, {"mp4", 1024, 60, nil}} {
+		deleted := make(chan string, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "DELETE" {
+				deleted <- r.URL.Query().Get("public_ids[]")
+				w.WriteHeader(503)
+				return
+			}
+			fmt.Fprintf(w, `{"resource_type":"video","type":"authenticated","format":%q,"bytes":%d,"duration":%d}`, tc.format, tc.bytes, tc.seconds)
+		}))
+		c := Client{Cloud: "demo", Key: "key", Secret: "secret", APIBase: srv.URL}
+		err := c.CoachingVideoReady(t.Context(), id)
+		srv.Close()
+		if err != tc.want {
+			t.Fatal(err)
+		}
+		if tc.want == nil && len(deleted) != 0 || tc.want != nil && (len(deleted) != 1 || <-deleted != id) {
+			t.Fatal("unexpected deletion")
+		}
+	}
+}

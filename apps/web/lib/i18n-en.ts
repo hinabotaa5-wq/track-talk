@@ -3162,6 +3162,7 @@ export const en: Readonly<Record<string, string>> = {
   "異議申立てはできません（1回まで・精算の確定前のコーチ都合の判定のみ）": "An objection can't be filed (once only, and only for coach-at-fault decisions before settlement is final)",
   "対象の ID を指定してください": "Specify the target ID",
   "対象は review か contract です": "The target must be review or contract",
+  "未使用のアップロードが上限に達しました。時間をおいてお試しください": "You have too many unused uploads. Please try again later.",
   "アップロードの回数が1日の上限に達しました。明日またお試しください": "You've reached today's upload limit. Please try again tomorrow.",
   "この動画の情報を取得できませんでした": "We couldn't get this video's information",
   "この動画のスレはすでにあります": "A thread for this video already exists",

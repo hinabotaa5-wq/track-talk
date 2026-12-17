@@ -59,7 +59,7 @@ func TestUploadSigningIsLimitedPerUserPerDay(t *testing.T) {
 	tok := token(t, uuid.New())
 	first := signedCoachingVideo(t, h, tok)
 	for i := 1; i < 30; i++ {
-		grantUpload(t, h, tok, "track-talk/"+uuid.NewString())
+		grantLinkedUpload(t, h, tok)
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/uploads/image", tok, map[string]any{}); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("over limit %d %s", rec.Code, rec.Body.String())
@@ -76,8 +76,26 @@ func TestUploadSigningLimitHoldsUnderConcurrency(t *testing.T) {
 	h := setup(t)
 	tok := token(t, uuid.New())
 	for i := 0; i < 25; i++ {
+		grantLinkedUpload(t, h, tok)
+	}
+	checkConcurrentSigning(t, h, tok, 5)
+}
+func grantLinkedUpload(t *testing.T, h http.Handler, tok string) {
+	id := "track-talk/" + uuid.NewString()
+	grantUpload(t, h, tok, id)
+	execSQLArgs(t, `INSERT INTO posts(id,author_id,kind,title,body,cloudinary_public_id) SELECT gen_random_uuid(),owner_id,'text','test','test',public_id FROM cloudinary_uploads WHERE public_id=$1`, id)
+}
+func TestUploadUnusedLimitHoldsUnderConcurrency(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h := setup(t)
+	tok := token(t, uuid.New())
+	for i := 0; i < 14; i++ {
 		grantUpload(t, h, tok, "track-talk/"+uuid.NewString())
 	}
+	checkConcurrentSigning(t, h, tok, 1)
+}
+func checkConcurrentSigning(t *testing.T, h http.Handler, tok string, want int32) {
+	t.Helper()
 	var wg sync.WaitGroup
 	var ok atomic.Int32
 	for i := 0; i < 30; i++ {
@@ -97,7 +115,10 @@ func TestUploadSigningLimitHoldsUnderConcurrency(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	if got := ok.Load(); got != 5 {
-		t.Fatalf("signed %d uploads concurrently, want 5", got)
+	if r := doJSON(t, h, http.MethodPost, "/v1/uploads/image", tok, map[string]any{}); r.Code != 429 {
+		t.Fatal(r.Code)
+	}
+	if got := ok.Load(); got != want {
+		t.Fatalf("signed %d uploads concurrently, want %d", got, want)
 	}
 }
