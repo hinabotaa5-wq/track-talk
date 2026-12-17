@@ -34,7 +34,11 @@ func TestStorageCleanupPreservesUserDataAndRecoversFailedDeletion(t *testing.T) 
 			mu.Lock()
 			defer mu.Unlock()
 			id := r.URL.Query().Get("public_ids[]")
-			if failed {
+			if !failed && id == removed {
+				json.NewEncoder(w).Encode(map[string]any{"deleted": map[string]string{id: "not_found"}})
+				return
+			}
+			if failed && id == orphan {
 				w.WriteHeader(http.StatusServiceUnavailable)
 				return
 			}
@@ -45,9 +49,9 @@ func TestStorageCleanupPreservesUserDataAndRecoversFailedDeletion(t *testing.T) 
 		assets := []cloudinary.StoredAsset{}
 		if strings.HasSuffix(r.URL.Path, "/image/upload") {
 			for _, id := range []string{live, orphan, recent, removed, productImage} {
-				at := now.Add(-8 * 24 * time.Hour)
+				at := now.Add(-49 * time.Hour)
 				if id == recent {
-					at = now.Add(-6 * 24 * time.Hour)
+					at = now.Add(-47 * time.Hour)
 				}
 				assets = append(assets, cloudinary.StoredAsset{PublicID: id, CreatedAt: at})
 			}
@@ -98,10 +102,19 @@ func TestStorageCleanupPreservesUserDataAndRecoversFailedDeletion(t *testing.T) 
 	if w := cleanupRequest(h, ""); w.Code != 404 {
 		t.Fatalf("unauthenticated %d", w.Code)
 	}
-	if w := cleanupRequest(h, "storage-secret"); w.Code != 500 {
+	if w := cleanupRequest(h, "storage-secret"); w.Code != 200 {
 		t.Fatalf("failure %d %s", w.Code, w.Body.String())
 	}
+	var retiredOrphan bool
+	queryRowArgs(t, `SELECT EXISTS(SELECT FROM cloudinary_retirements WHERE public_id=$1)`, []any{orphan}, &retiredOrphan)
+	if !retiredOrphan {
+		t.Fatal("failed asset reusable")
+	}
 	mu.Lock()
+	if len(deleted) != 1 || deleted[0] != removed {
+		mu.Unlock()
+		t.Fatal("failed asset blocked subsequent deletion")
+	}
 	failed = false
 	mu.Unlock()
 	w := cleanupRequest(h, "storage-secret")
@@ -157,7 +170,7 @@ func TestStorageCleanupWaitsForConcurrentPostBeforeDeleting(t *testing.T) {
 		}
 		assets := []cloudinary.StoredAsset{}
 		if strings.HasSuffix(r.URL.Path, "/image/upload") {
-			assets = append(assets, cloudinary.StoredAsset{PublicID: id, CreatedAt: time.Now().Add(-8 * 24 * time.Hour)})
+			assets = append(assets, cloudinary.StoredAsset{PublicID: id, CreatedAt: time.Now().Add(-49 * time.Hour)})
 			listed <- struct{}{}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"resources": assets})
@@ -205,6 +218,57 @@ func TestStorageCleanupWaitsForConcurrentPostBeforeDeleting(t *testing.T) {
 }
 
 // Only expired histories belonging to deleted accounts are removed, including the no-transaction fallback.
+func TestStorageCleanupUnusedBatchLimit(t *testing.T) {
+	now := time.Now()
+	var mu sync.Mutex
+	remaining := map[string]bool{}
+	for range 101 {
+		remaining[coachingVideoID()] = true
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == "DELETE" {
+			delete(remaining, r.URL.Query().Get("public_ids[]"))
+			json.NewEncoder(w).Encode(map[string]any{"deleted": map[string]string{r.URL.Query().Get("public_ids[]"): "deleted"}})
+			return
+		}
+		var assets []cloudinary.StoredAsset
+		if strings.HasSuffix(r.URL.Path, "/video/authenticated") {
+			for id := range remaining {
+				assets = append(assets, cloudinary.StoredAsset{PublicID: id, CreatedAt: now.Add(-49 * time.Hour)})
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"resources": assets})
+	}))
+	defer srv.Close()
+	h := setupConfig(t, func(c *config.Config) {
+		c.CloudName = "demo"
+		c.CloudAPIBase = srv.URL
+		c.CloudAPIKey = "key"
+		c.CloudAPISecret = "secret"
+		c.StorageCleanupSecret = "cleanup"
+	})
+	author := uuid.New()
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1)`, author)
+	canceled := coachingVideoID()
+	execSQLArgs(t, `INSERT INTO cloudinary_uploads(public_id,owner_id,created_at) VALUES($1,$2,now()-interval '49 hours')`, canceled, author)
+	for _, want := range []int{100, 1} {
+		r := cleanupRequest(h, "cleanup")
+		var out struct {
+			N int `json:"unused_assets_deleted"`
+		}
+		if r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &out) != nil || out.N != want {
+			t.Fatalf("want %d got %s", want, r.Body.String())
+		}
+		var exists bool
+		queryRowArgs(t, `SELECT EXISTS(SELECT FROM cloudinary_uploads WHERE public_id=$1)`, []any{canceled}, &exists)
+		if exists != (want == 100) {
+			t.Fatal("missing uploads must only be retired after a full scan")
+		}
+	}
+}
+
 func TestStorageCleanupDocumentConsents(t *testing.T) {
 	now := time.Date(2035, 11, 19, 0, 0, 0, 0, time.UTC)
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -252,6 +316,7 @@ func TestStorageCleanupDocumentConsents(t *testing.T) {
 // 回収が確定した public_id の発行記録は消し、実在する未紐づけアップロードの発行記録は残す（gap-1）。
 func TestStorageCleanupProtectsPremiumVideosAndDropsRetiredUploadRecords(t *testing.T) {
 	now := time.Now()
+	checkout := coachingVideoID()
 	premiumVideo, orphan, recent, backlog := coachingVideoID(), coachingVideoID(), coachingVideoID(), coachingVideoID()
 	var mu sync.Mutex
 	var deleted []string
@@ -266,10 +331,10 @@ func TestStorageCleanupProtectsPremiumVideosAndDropsRetiredUploadRecords(t *test
 		}
 		assets := []cloudinary.StoredAsset{}
 		if strings.HasSuffix(r.URL.Path, "/video/"+cloudinary.CoachingVideoType) {
-			for _, id := range []string{premiumVideo, orphan} {
-				assets = append(assets, cloudinary.StoredAsset{PublicID: id, CreatedAt: now.Add(-8 * 24 * time.Hour)})
+			for _, id := range []string{premiumVideo, orphan, checkout} {
+				assets = append(assets, cloudinary.StoredAsset{PublicID: id, CreatedAt: now.Add(-49 * time.Hour)})
 			}
-			assets = append(assets, cloudinary.StoredAsset{PublicID: recent, CreatedAt: now.Add(-6 * 24 * time.Hour)})
+			assets = append(assets, cloudinary.StoredAsset{PublicID: recent, CreatedAt: now.Add(-47 * time.Hour)})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"resources": assets})
 	}))
@@ -281,6 +346,8 @@ func TestStorageCleanupProtectsPremiumVideosAndDropsRetiredUploadRecords(t *test
 		c.CloudAPISecret = "secret"
 		c.CloudAPIBase = cloud.URL
 	})
+	seedNexusSale(t, "CA", "NY")
+	execSQLArgs(t, `UPDATE commerce_us_checkouts SET video_public_ids=ARRAY[$1::text] WHERE video_public_ids=ARRAY['fixture']`, checkout)
 	requester, coach, request := uuid.New(), uuid.New(), uuid.New()
 	execSQLArgs(t, `INSERT INTO profiles(id) VALUES($1),($2)`, requester, coach)
 	execSQLArgs(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, returned_at, plan)
