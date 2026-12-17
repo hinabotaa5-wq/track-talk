@@ -3129,6 +3129,7 @@ export const en: Readonly<Record<string, string>> = {
   "種類を選び直してください": "Choose the type again",
   "コーチの質問に答えるように、相談内容を直してください": "Edit your consultation to answer the coach's question",
   "この依頼はお支払いを待っていません": "This request isn't awaiting payment",
+  "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください": "You have unpaid requests. Complete payment for one of them or try again later.",
   "この依頼にはもう返答できません": "You can no longer reply to this request",
   "この見本動画はもう使っています": "This sample video is already in use",
   "この依頼には補足を返せません": "A follow-up can't be returned for this request",
