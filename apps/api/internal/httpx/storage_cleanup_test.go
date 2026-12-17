@@ -318,3 +318,46 @@ func TestStorageCleanupProtectsPremiumVideosAndDropsRetiredUploadRecords(t *test
 		}
 	}
 }
+
+func TestStorageCleanupOrphanTranslations(t *testing.T) {
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"resources": []any{}})
+	}))
+	defer cloud.Close()
+	h := setupConfig(t, func(c *config.Config) {
+		c.StorageCleanupSecret = "cleanup"
+
+		c.CloudName = "demo"
+		c.CloudAPIKey = "key"
+		c.CloudAPISecret = "secret"
+		c.CloudAPIBase = cloud.URL
+	})
+	execSQLArgs(t, `INSERT INTO coaching_translation_items(ref_type,ref_id,item_key,source_hash,state,translation_version,updated_at)
+SELECT CASE WHEN i=1002 THEN 'unknown' ELSE (ARRAY['message','review','consultation'])[i%3+1] END,gen_random_uuid(),'orphan-test','hash','done',1,
+CASE WHEN i=1003 THEN now() ELSE now()-interval '25 hours' END FROM generate_series(1,1003) i`)
+	for _, want := range []int{1000, 1, 0} {
+		rec := cleanupRequest(h, "cleanup")
+		var out struct {
+			Deleted int `json:"translation_items_deleted"`
+		}
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil || out.Deleted != want {
+			t.Fatalf("want %d got %s", want, rec.Body.String())
+		}
+	}
+	var n int
+	queryRowArgs(t, `SELECT count(*) FROM coaching_translation_items WHERE item_key='orphan-test' AND (ref_type='unknown' OR updated_at>now()-interval '24 hours')`, nil, &n)
+	if n != 2 {
+		t.Fatal(n)
+	}
+}
+
+func seedWithdrawalTranslation(t *testing.T, kind string, id any) {
+	execSQLArgs(t, `INSERT INTO coaching_translation_items(ref_type,ref_id,item_key,source_hash,state,translation_version) VALUES($1,$2,'withdraw-test','hash','done',1)`, kind, id)
+}
+func checkWithdrawalTranslation(t *testing.T, kind string, id any, want int) {
+	var n int
+	queryRowArgs(t, `SELECT count(*) FROM coaching_translation_items WHERE ref_type=$1 AND ref_id=$2 AND item_key='withdraw-test'`, []any{kind, id}, &n)
+	if n != want {
+		t.Fatalf("%s items %d want %d", kind, n, want)
+	}
+}
