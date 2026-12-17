@@ -164,6 +164,21 @@ UNION ALL
 SELECT 'image'::text, cp.photo_public_id::text
 FROM coach_profiles cp WHERE cp.profile_id = sqlc.arg('user_id') AND cp.photo_public_id IS NOT NULL
 UNION ALL
+SELECT 'image'::text, unnest(cp.profile_photo_public_ids)
+FROM coach_profiles cp WHERE cp.profile_id = sqlc.arg('user_id')
+UNION ALL
+SELECT 'image'::text, cp.proof_image_public_id::text
+FROM coach_profiles cp WHERE cp.profile_id = sqlc.arg('user_id') AND cp.proof_image_public_id IS NOT NULL
+UNION ALL
+SELECT 'coaching'::text, m.video_public_id::text
+FROM coaching_messages m JOIN coaching_contracts c ON c.id = m.contract_id
+WHERE (c.requester_id = sqlc.arg('user_id') OR c.coach_id = sqlc.arg('user_id')) AND m.video_public_id IS NOT NULL
+UNION ALL
+-- 残る回答・見本との共有は、行削除後に queueWithdrawnMedia が一括で確認する。
+SELECT 'coaching'::text, rs.demo_video_public_id::text
+FROM review_responses rs JOIN review_requests r ON r.id = rs.request_id
+WHERE r.requester_id = sqlc.arg('user_id') AND rs.demo_video_public_id IS NOT NULL
+UNION ALL
 SELECT 'coaching'::text, r.video_public_id
 FROM review_requests r WHERE r.requester_id = sqlc.arg('user_id') AND r.video_public_id IS NOT NULL
 UNION ALL

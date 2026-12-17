@@ -1647,20 +1647,28 @@ const withdrawCoach = `-- name: WithdrawCoach :one
 UPDATE coach_profiles c
 SET status = 'withdrawn',
     on_duty = false,
+    proof_image_public_id = NULL,
+    profile_photo_public_ids = '{}',
     photo_public_id = NULL,
     reviewed_at = COALESCE(c.reviewed_at, now()),
     updated_at = now()
-FROM (SELECT photo_public_id AS old_photo_public_id FROM coach_profiles WHERE profile_id = $1) o
+FROM (SELECT photo_public_id AS old_photo_public_id, proof_image_public_id AS old_proof, profile_photo_public_ids AS old_photos FROM coach_profiles WHERE profile_id = $1 FOR UPDATE) o
 WHERE c.profile_id = $1
   AND c.status IN ('pending', 'approved')
-RETURNING o.old_photo_public_id
+RETURNING o.old_photo_public_id, o.old_proof, o.old_photos
 `
+
+type WithdrawCoachRow struct {
+	OldPhotoPublicID *string  `json:"old_photo_public_id"`
+	OldProof         *string  `json:"old_proof"`
+	OldPhotos        []string `json:"old_photos"`
+}
 
 // 承認済みのコーチ(または審査待ちの応募)を、本人がやめた状態にする。受付も止め、顔写真も外す。
 // 外した写真の ID を返すので、Cloudinary から消す。
-func (q *Queries) WithdrawCoach(ctx context.Context, profileID uuid.UUID) (*string, error) {
+func (q *Queries) WithdrawCoach(ctx context.Context, profileID uuid.UUID) (WithdrawCoachRow, error) {
 	row := q.db.QueryRow(ctx, withdrawCoach, profileID)
-	var old_photo_public_id *string
-	err := row.Scan(&old_photo_public_id)
-	return old_photo_public_id, err
+	var i WithdrawCoachRow
+	err := row.Scan(&i.OldPhotoPublicID, &i.OldProof, &i.OldPhotos)
+	return i, err
 }

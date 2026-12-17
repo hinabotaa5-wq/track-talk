@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -274,7 +275,8 @@ func TestDeletedAccountTokenCannotRecreateProfile(t *testing.T) {
 // profiles／coach_profiles の行が消え、公開一覧・詳細・サポートプラン一覧のいずれにも
 // 出ないことを確かめる。
 func TestDeleteAccountRemovesApprovedCoach(t *testing.T) {
-	h := setup(t)
+	_, deleted := retentionCloud(t)
+	h := setupConfig(t, func(c *config.Config) { c.StorageCleanupSecret = "cleanup" })
 	coach, tc := consultCoach(t, h)
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/availability", tc, availabilityBody(availabilityDay(2), "available", "")); rec.Code != http.StatusOK {
 		t.Fatalf("availability %d %s", rec.Code, rec.Body.String())
@@ -291,11 +293,21 @@ func TestDeleteAccountRemovesApprovedCoach(t *testing.T) {
 		t.Fatalf("coach missing from support-plan list before withdraw: %s", body)
 	}
 
+	pics := setWithdrawPhotos(t, coach)
 	rec := doJSON(t, h, http.MethodDelete, "/v1/me", tc, map[string]string{"confirm": "退会する"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("delete %d %s", rec.Code, rec.Body.String())
 	}
 
+	if r := cleanupRequest(h, "cleanup"); r.Code != 200 {
+		t.Fatal(r.Body.String())
+	}
+	for _, pic := range pics {
+		if !slices.Contains(deleted(), pic) {
+			t.Fatal("photo deletion missing")
+		}
+		checkMediaRetired(t, pic, true)
+	}
 	var profiles, coachProfiles int
 	queryRowArgs(t, `SELECT count(*) FROM profiles WHERE id = $1`, []any{coach}, &profiles)
 	queryRowArgs(t, `SELECT count(*) FROM coach_profiles WHERE profile_id = $1`, []any{coach}, &coachProfiles)
