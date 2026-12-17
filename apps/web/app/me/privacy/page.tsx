@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { PageLoading } from "@/components/page-loading";
 import { Button } from "@/components/ui/button";
+import { TranslationConsentCheckbox } from "@/components/translation-consent";
 import { apiErrorText, apiFetch } from "@/lib/api";
 import { L } from "@/lib/i18n";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -133,6 +134,12 @@ function PrivacySettings({ token }: { token: string }) {
           ))}
         </ul>
       ) : null}
+      <section className="mt-8">
+        <h2 className="text-base font-bold text-slate-100">{L("翻訳への同意")}</h2>
+        <div className="mt-2">
+          <TranslationConsentCheckbox />
+        </div>
+      </section>
       <section className="mt-8">
         <h2 className="text-base font-bold text-slate-100">{L("販促メール")}</h2>
         {optedOut ? (

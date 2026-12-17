@@ -198,6 +198,8 @@ export const en: Readonly<Record<string, string>> = {
   "詳しい内容（任意）": "Details (optional)",
   "請求を受け付けられませんでした": "We could not accept your request.",
   "請求を受け付けました": "Your request has been received.",
+  "翻訳への同意": "Translation consent",
+  "言語が異なるコーチとのやり取りを翻訳するため、文面を外部の翻訳サービス（Anthropic）へ送ることに同意します。同意しなくても申し込めます。その場合は原文のみ表示されます。同意は設定画面からいつでも撤回できます。": "I agree that my messages may be sent to an external translation service (Anthropic) to translate exchanges with a coach who uses a different language. You can apply without agreeing; in that case only the original text is shown. You can withdraw this consent at any time in settings.",
   "販促メール": "Promotional email",
   "販促メールは配信停止中です": "Promotional email is turned off.",
   "販促メールの配信を停止する": "Stop promotional email",

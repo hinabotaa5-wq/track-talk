@@ -224,6 +224,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Delete("/me", s.deleteAccount)
 			r.Get("/me/health-consent", s.getMyHealthConsent)
 			r.Post("/me/health-consent", s.myHealthConsent)
+			r.Get("/me/translation-consent", s.getMyTranslationConsent)
+			r.Post("/me/translation-consent", s.myTranslationConsent)
 			r.Post("/me/consents/overseas", s.consentOverseas)
 			r.Post("/me/consents/documents", s.consentDocuments)
 			r.Get("/me/consents/text-retention", s.getTextRetentionConsentDeadline)

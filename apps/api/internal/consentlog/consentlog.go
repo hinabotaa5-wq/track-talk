@@ -106,7 +106,7 @@ func (r Record) Validate() error {
 		return errors.New("consent language must be ja or en")
 	}
 	switch r.JudgmentResult {
-	case "", "consented", "adult", "underage":
+	case "", "consented", "declined", "withdrawn", "adult", "underage":
 	default:
 		return errors.New("invalid judgment result")
 	}
