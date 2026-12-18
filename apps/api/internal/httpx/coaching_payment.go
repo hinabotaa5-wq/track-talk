@@ -193,6 +193,10 @@ func writeCheckoutError(w http.ResponseWriter, err error) {
 	if writeTicketRuleError(w, err) {
 		return
 	}
+	if errors.Is(err, errReviewCoachNotAccepting) {
+		Error(w, http.StatusConflict, "coach_not_accepting", "このコーチは現在お申し込みを受け付けていません。別のコーチを選んでください")
+		return
+	}
 	if errors.Is(err, errStripe) {
 		slog.Warn("stripe checkout", "err", err)
 		Error(w, http.StatusBadGateway, "payment_unavailable", "支払い画面を開けませんでした。少したってからもう一度お試しください")

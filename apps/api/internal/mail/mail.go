@@ -77,7 +77,8 @@ func (c Client) httpClient() *http.Client {
 	return &http.Client{Timeout: 15 * time.Second}
 }
 
-// Send は1通送る。idempotencyKey が同じなら、Resend は24時間のあいだ二重に送らない。
+// Send は1通送る。idempotencyKey は Resend の Idempotency-Key にだけ渡る（Gmail SMTP の経路では使われない）。
+// 経路によらず同じキーで二重に送らないことは、呼び出し側（httpx の sendMailOnce、mail_sends の送信記録）が守る（本体 #1998）。
 func (c Client) Send(ctx context.Context, m Message, idempotencyKey string) error {
 	if !c.Configured() {
 		return ErrNotConfigured

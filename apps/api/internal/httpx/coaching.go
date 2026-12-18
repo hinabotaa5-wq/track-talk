@@ -282,7 +282,7 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := s.mail.Send(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token, p.Locale), "guardian-link-"+hash); err != nil {
+		if err := s.sendMailOnce(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token, p.Locale), "guardian-link-"+hash); err != nil {
 			slog.Warn("guardian link mail", "err", err)
 			return errMail
 		}
