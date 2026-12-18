@@ -113,12 +113,14 @@ function MfaVerify() {
           inputMode="numeric"
           autoComplete="one-time-code"
           placeholder="123456"
+          aria-label={L("認証コード（6桁）")}
+          aria-invalid={error ? true : undefined}
           maxLength={8}
           value={code}
           onChange={(e) => setCode(e.target.value)}
           autoFocus
         />
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         <Button type="submit" className="w-full" disabled={pending}>{L("確認する")}</Button>
       </form>
       <p className="text-sm text-slate-300">{L("認証アプリを使えなくなったときは、")}<Link href="/contact" className="inline-block text-blue-400 transition active:scale-[0.98]">{L("お問い合わせ")}</Link>{L("から運営に連絡してください。")}</p>

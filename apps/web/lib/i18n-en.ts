@@ -536,6 +536,7 @@ export const en: Readonly<Record<string, string>> = {
   "受付中": "Accepting",
   "受付停止中": "Paused",
   "現在は満杯です": "Currently full",
+  "スタンダードは満杯です。プレミアムは開始まで待つ場合があります": "Standard is full. Premium may wait before it starts",
   "他通貨プレビュー：日本 {v0}／米国 {v1}": "Other-currency preview: Japan {v0} / United States {v1}",
   "本人確認済み": "Identity verified",
   "Stripe による本人確認が完了しています": "Identity verification completed by Stripe",
@@ -3798,6 +3799,16 @@ export const en: Readonly<Record<string, string>> = {
   // 最終画面アクセシビリティ（CM-13）。
   "本文へ移動": "Skip to main content",
   "状態: {v0}": "Status: {v0}",
+  // 依頼画面の注文の再掲（穴調査 13-3）。
+  "お支払い額: {v0}（税込）": "Amount: {v0} (tax incl.)",
+  "（クーポンで{v0}引き）": " ({v0} off with coupon)",
+  "お支払い: {v0}": "Payment: {v0}",
+  // 支払いボタン・2FA欄の読み上げ名（穴調査 13-6）。
+  "カードで払う {v0}／回（税込）": "Pay by card, {v0} per review (tax incl.)",
+  "認証コード（6桁）": "Authentication code (6 digits)",
+  "済み": "Paid",
+  "まだです": "Not yet paid",
+  "取り消し・返金済み": "Canceled or refunded",
   "再提出期限: {v0}": "Resubmit by: {v0}",
   "コーチが対応を始めたため、この画面からはキャンセルできません。": "The coach has started, so you can no longer cancel from this screen.",
   "取消・返金・品質・苦情について": "About cancellations, refunds, quality, and complaints",
