@@ -239,7 +239,8 @@ function FeaturedContent({ result, country, children }: { result: Loaded; countr
       <div data-testid="featured-cta" data-bottom-action-bar="" className="glass fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-20 border-t border-white/20 bg-white/10 p-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {open ? null : <p className="text-center text-xs font-semibold text-red-400">{L("現在は受付を停止しています")}</p>}
-          {open && capacityFull ? <p className="text-center text-xs font-semibold text-amber-300">{L("現在は満杯です")}</p> : null}
+          {/* 満杯でもプレミアムは押せるので、待ちが出ることを添える（穴調査 13-4） */}
+          {open && capacityFull ? <p className="text-center text-xs font-semibold text-amber-300">{premiumLabel ? L("スタンダードは満杯です。プレミアムは開始まで待つ場合があります") : L("現在は満杯です")}</p> : null}
           {rateNotice ? <p className="text-center text-xs text-slate-300">{rateNotice}</p> : null}
           <div className="flex gap-2">
             {ctas.map((item) => open && (item.premium || (standardAvailable && !capacityFull)) ? (

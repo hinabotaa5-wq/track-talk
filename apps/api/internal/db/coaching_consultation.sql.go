@@ -480,24 +480,24 @@ func (q *Queries) CreateConsultationRefund(ctx context.Context, arg CreateConsul
 
 const createGuardianConsultationReport = `-- name: CreateGuardianConsultationReport :one
 INSERT INTO reports(id,reporter_id,by_guardian,target_type,target_id,reason,detail)
-VALUES ($1,$2,true,'coaching_consultation',$3,$4,$5) RETURNING id, reporter_id, target_type, target_id, reason, detail, status, created_at, by_guardian
+VALUES ($1,$5::uuid,true,'coaching_consultation',$2,$3,$4) RETURNING id, reporter_id, target_type, target_id, reason, detail, status, created_at, by_guardian
 `
 
 type CreateGuardianConsultationReportParams struct {
 	ID         uuid.UUID `json:"id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
 	TargetID   uuid.UUID `json:"target_id"`
 	Reason     string    `json:"reason"`
 	Detail     string    `json:"detail"`
+	ReporterID uuid.UUID `json:"reporter_id"`
 }
 
 func (q *Queries) CreateGuardianConsultationReport(ctx context.Context, arg CreateGuardianConsultationReportParams) (Report, error) {
 	row := q.db.QueryRow(ctx, createGuardianConsultationReport,
 		arg.ID,
-		arg.ReporterID,
 		arg.TargetID,
 		arg.Reason,
 		arg.Detail,
+		arg.ReporterID,
 	)
 	var i Report
 	err := row.Scan(

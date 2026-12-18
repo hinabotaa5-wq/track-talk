@@ -24,6 +24,7 @@ import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaratio
 import { PushPermissionGuide } from "@/components/push-permission-guide";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { ReviewOrderSummary } from "@/components/review-order-summary";
 import { reviewPriceYen } from "@/lib/review-pricing";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { availableReviewPayMethods, helpfulLabels, reviewQuestionText, reviewStatusLabels, reviewVideosPurgedNote } from "@/lib/review";
@@ -317,6 +318,7 @@ function ReviewRequestView() {
           {request.status === "needs_info" && request.info_request ? (
             <p className="text-sm text-slate-300">{L("再提出期限: {v0}", { v0: formatDateTime(request.info_request.resubmit_by) })}</p>
           ) : null}
+          <ReviewOrderSummary request={request} />
         </div>
       </div>
 

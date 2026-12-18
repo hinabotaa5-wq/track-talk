@@ -1101,6 +1101,8 @@ export type CoachInvite = {
   label: string;
   /** 誰に渡すかの運営用メモ（本体 #1465）。本人確認には使わない。 */
   intended_for?: string;
+  /** 渡す相手のメール（穴調査 2-6）。このメールでログインしたアカウントだけが使える。以前の発行は null。 */
+  intended_email?: string | null;
   name: string;
   events?: CoachEvent[];
   best_record?: string;
@@ -1114,7 +1116,7 @@ export type CoachInvite = {
   desired_standard_price_yen?: number | null;
   desired_premium_price_yen?: number | null;
   created_at: string;
-  /** 有効期限（発行から180日、本体 #1465）。過ぎた未使用コードは使えない。 */
+  /** 有効期限（発行から30日、本体 #1465 の180日を穴調査 2-6 で短縮。以前の発行は180日）。過ぎた未使用コードは使えない。 */
   expires_at?: string;
   used_by: string | null;
   used_at: string | null;

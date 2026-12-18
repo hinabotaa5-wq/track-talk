@@ -687,7 +687,8 @@ function StandardRequestPage() {
 
           {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
           {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
-          {!coachID ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
+          {/* 指定コーチが受付外になったときも、一覧へ戻る導線を出す（穴調査 13-5。プレミアムと揃える） */}
+          {!coachID || visibleCoachNotice ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
           <div className="space-y-2 text-sm">
             <label htmlFor="review-question" className="block font-semibold">{L("相談内容")}</label>
             <HealthInfoNotice />
@@ -728,7 +729,7 @@ function StandardRequestPage() {
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
               <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
+                <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
                   {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}
                   {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
                 </button>
