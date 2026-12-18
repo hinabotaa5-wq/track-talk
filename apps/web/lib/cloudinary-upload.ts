@@ -175,6 +175,22 @@ export async function waitForVideoReady(
   }
 }
 
+// sendVideoToCloudinary は、動画を Cloudinary へ送るだけで、変換ができるまでは待たない（本体 #2030）。
+// 変換待ちを別に進めたい呼び出し元（プレミアムの申込み）は、これの後に needsVideoReadyWait を見て waitForVideoReady を呼ぶ。
+export function sendVideoToCloudinary(
+  file: File,
+  signed: CloudinarySignature,
+  onProgress: (progress: CloudinaryUploadProgress) => void,
+  signal?: AbortSignal,
+): Promise<CloudinaryUploadResult> {
+  return uploadToCloudinary("video", file, signed, onProgress, signal);
+}
+
+// needsVideoReadyWait は、送ったあとに変換完了を待つ必要があるか。署名に eager が無い（古い API が出した）ときは待たない。
+export function needsVideoReadyWait(signed: CloudinarySignature): boolean {
+  return !!signed.eager;
+}
+
 // uploadVideoToCloudinary は、動画を上げてから、配信用の変換ができるまで待つ。
 // 署名に eager が無い（古い API が出した）ときは、これまでどおり上げるだけ。
 export async function uploadVideoToCloudinary(
@@ -184,8 +200,8 @@ export async function uploadVideoToCloudinary(
   onProgress: (progress: CloudinaryUploadProgress) => void,
   signal?: AbortSignal,
 ): Promise<CloudinaryUploadResult> {
-  const payload = await uploadToCloudinary("video", file, signed, onProgress, signal);
-  if (signed.eager && payload.public_id) {
+  const payload = await sendVideoToCloudinary(file, signed, onProgress, signal);
+  if (needsVideoReadyWait(signed) && payload.public_id) {
     await waitForVideoReady(payload.public_id, token, signal);
   }
   return payload;

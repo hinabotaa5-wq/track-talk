@@ -111,3 +111,8 @@ WHERE id = $1 AND status = 'awaiting_payment';
 
 -- name: GetReviewPaymentForRefund :one
 SELECT * FROM review_payments WHERE id=$1 FOR UPDATE;
+
+-- name: CountAwaitingPaymentReviews :one
+-- 同じ人の未払いの依頼（スタンダード・プレミアム）の数。未払いの申込みの量産を止める（穴調査 9-5）。
+SELECT count(*)::bigint FROM review_requests
+WHERE requester_id = sqlc.arg(requester_id)::uuid AND status = 'awaiting_payment';

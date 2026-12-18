@@ -143,11 +143,23 @@ func (q *Queries) DeleteProfile(ctx context.Context, userID uuid.UUID) error {
 
 const deleteReportsForUser = `-- name: DeleteReportsForUser :exec
 DELETE FROM reports
-WHERE reporter_id = $1
+WHERE reporter_id = $1::uuid
 `
 
+// 対応済みの通報は退会で消す（未解決は KeepOpenReportsOnWithdraw で先に申告者IDを外している）。
 func (q *Queries) DeleteReportsForUser(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteReportsForUser, userID)
+	return err
+}
+
+const keepOpenReportsOnWithdraw = `-- name: KeepOpenReportsOnWithdraw :exec
+UPDATE reports SET reporter_id = NULL
+WHERE reporter_id = $1::uuid AND status = 'open'
+`
+
+// 退会した人の未解決（open）の通報は、申告者IDだけ外して運営の対応が終わるまで残す（穴調査 6-5）。
+func (q *Queries) KeepOpenReportsOnWithdraw(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, keepOpenReportsOnWithdraw, userID)
 	return err
 }
 
