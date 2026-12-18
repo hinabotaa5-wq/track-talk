@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -40,10 +41,12 @@ func (s *Server) filterReviewPlayback(ctx context.Context, out map[string]any, i
 	if blocked["video"] {
 		out["video_url"], out["thumbnail_url"] = nil, nil
 	}
-	if blocked["demo"] {
-		if response, ok := out["response"].(map[string]any); ok {
+	if response, ok := out["response"].(map[string]any); ok {
+		if blocked["demo"] {
 			response["demo_video_url"] = nil
 		}
+		// 注釈写真（本体 #2052）は1枚ずつ保持の対象。期限・削除の後は URL を出さず、期限切れとして示す。
+		expireAnnotationPhotos(response, blocked)
 	}
 	if groups, ok := out["premium_groups"].([]map[string]any); ok {
 		for _, group := range groups {
@@ -72,4 +75,18 @@ func (s *Server) filterConsultationPlayback(ctx context.Context, out map[string]
 	}
 	out["clarification_due"] = root.ClarificationDue
 	return nil
+}
+
+// expireAnnotationPhotos は、見せられなくなった注釈写真の URL を消して expired にする。blocked が nil なら全部。
+func expireAnnotationPhotos(response map[string]any, blocked map[string]bool) {
+	photos, ok := response["annotation_photos"].([]map[string]any)
+	if !ok {
+		return
+	}
+	for _, photo := range photos {
+		key := fmt.Sprintf("annotation-%v", photo["id"])
+		if blocked == nil || blocked[key] {
+			photo["url"], photo["expired"] = nil, true
+		}
+	}
 }

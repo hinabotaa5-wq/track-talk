@@ -449,12 +449,20 @@ func (c Client) CoachingThumbnailURL(publicID string) string {
 // URL 用の Base64 にした先頭8文字。バージョン（v1）は署名に含めない。
 // https://cloudinary.com/documentation/delivery_url_signatures
 func (c Client) signedVideoURL(transformation, publicID, ext string) string {
-	if c.Cloud == "" || c.Secret == "" || !ValidCoachingPublicID(publicID) {
+	if !ValidCoachingPublicID(publicID) {
+		return ""
+	}
+	return c.signedAuthenticatedURL("video", transformation, publicID, ext)
+}
+
+// signedAuthenticatedURL は、非公開（authenticated）の資産を配信する署名付き URL を返す。動画と注釈写真（本体 #2052）で共通。
+func (c Client) signedAuthenticatedURL(resource, transformation, publicID, ext string) string {
+	if c.Cloud == "" || c.Secret == "" {
 		return ""
 	}
 	source := deliveryPath(publicID) + "." + ext
 	const origin = "https://res.cloudinary.com"
-	prefix := "/" + url.PathEscape(c.Cloud) + "/video/" + CoachingVideoType + "/"
+	prefix := "/" + url.PathEscape(c.Cloud) + "/" + resource + "/" + CoachingVideoType + "/"
 	if c.AuthTokenKey != "" {
 		// 共有CDNではクラウド名を含め、変換・バージョン・拡張子まで完全一致させる。
 		path := prefix + transformation + "/v1/" + source

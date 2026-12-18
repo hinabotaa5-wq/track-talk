@@ -609,6 +609,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Get("/coach/requests/{id}", s.getCoachReviewRequest)
 				r.Get("/coach/feedback", s.listCoachFeedback)
 				r.Post("/coaching/requests/{id}/response", s.submitReviewResponse)
+				// 注釈写真（本体 #2052）。担当コーチが返却前の依頼に1枚ずつ置き、回答を返すときに ID を添えて添付する。
+				r.Post("/coach/requests/{id}/annotation-photos", s.uploadAnnotationPhoto)
 				// 確認質問への補足（本体 #1181、1依頼1回）。新規質問は #1883 で廃止し、既存分だけ受ける。
 				r.With(s.requireMessaging).Post("/coaching/requests/{id}/clarification", s.submitClarification)
 				// 返却前の「内容確認のための差し戻し」（1依頼1回）。コーチから依頼者への質問なので、メッセージ機能と一緒に開ける。

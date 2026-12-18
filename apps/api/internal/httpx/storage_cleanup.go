@@ -44,6 +44,8 @@ type storageCleanupResult struct {
 	Assets                     int   `json:"unused_assets_deleted"`
 	// 退会のときに回収テーブルへ積んだ削除待ちのうち、Cloudinary から消せた数（本体 #1422）。
 	QueuedMedia int `json:"queued_media_deleted"`
+	// 回答に添付されないまま48時間たった注釈写真（本体 #2052）。行を消して実体を削除待ちに積んだ数。
+	AnnotationPhotos int64 `json:"annotation_photos_unattached"`
 	// 縮めずに保存していた動画のうち、縮めた版へ置き換えた数（本体 #497）。
 	Originals int `json:"original_videos_replaced"`
 	// 保持期限を過ぎたか、削除要求を受けた動画ファイル（本体 #1763）。
@@ -195,6 +197,10 @@ func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
 		{"video_download_audit", execAt(`DELETE FROM video_download_audit WHERE started_at < $1::timestamptz - interval '1 year'`)},
 	}
 	lateCloudStages := []jobStage{
+		// 回答に添付されなかった注釈写真（本体 #2052）を削除待ちに積む。実体は次の段（queued_media）で消す。
+		{"annotation_photos", count(&out.AnnotationPhotos, func(ctx context.Context) (int64, error) {
+			return s.purgeUnattachedAnnotationPhotos(ctx, now)
+		})},
 		// 退会で積んだ削除待ちを先に消す。応答後の削除が失敗・打ち切りになった分はここで回収する。
 		{"queued_media", func(ctx context.Context) (err error) {
 			out.QueuedMedia, err = s.drainMediaPurgeQueue(ctx, nil, queuedMediaPurgeLimit)
@@ -257,6 +263,7 @@ const storedMediaInUse = `SELECT
  OR EXISTS(SELECT 1 FROM review_requests WHERE video_public_id=$1)
  OR EXISTS(SELECT 1 FROM review_request_videos WHERE video_public_id=$1)
  OR EXISTS(SELECT 1 FROM review_responses WHERE demo_video_public_id=$1)
+ OR EXISTS(SELECT 1 FROM review_annotation_photos WHERE public_id=$1)
  OR EXISTS(SELECT 1 FROM coaching_messages WHERE video_public_id=$1)
  OR EXISTS(SELECT 1 FROM coaching_consultations WHERE video_public_id=$1 OR answer_video_public_id=$1)
  OR EXISTS(SELECT 1 FROM coach_offer_application_videos v JOIN coach_offer_applications a ON a.id=v.application_id
@@ -325,7 +332,7 @@ func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) 
 		missing[id] = true
 	}
 	attempts := 0
-	for _, kind := range []struct{ resource, delivery string }{{"image", "upload"}, {"video", "upload"}, {"video", cloudinary.CoachingVideoType}} {
+	for _, kind := range []struct{ resource, delivery string }{{"image", "upload"}, {"video", "upload"}, {"video", cloudinary.CoachingVideoType}, {"image", cloudinary.CoachingVideoType}} {
 		cursor := ""
 		seen := map[string]bool{}
 		for {
@@ -338,6 +345,9 @@ func (s *Server) purgeUnusedStoredAssets(ctx context.Context, cutoff time.Time) 
 				valid := cloudinary.ValidPublicID(asset.PublicID)
 				if kind.delivery == cloudinary.CoachingVideoType {
 					valid = cloudinary.ValidCoachingPublicID(asset.PublicID)
+					if kind.resource == "image" {
+						valid = cloudinary.ValidAnnotationPublicID(asset.PublicID)
+					}
 				}
 				if !valid || asset.CreatedAt.IsZero() || !asset.CreatedAt.Before(cutoff) {
 					continue

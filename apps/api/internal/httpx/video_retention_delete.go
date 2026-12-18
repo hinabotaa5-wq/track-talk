@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
 )
@@ -129,7 +130,7 @@ SET videos_purged_at = statement_timestamp() WHERE id = $1`, id)
 func (s *Server) purgeRetentionAsset(ctx context.Context, tx pgx.Tx, root retentionRoot, a retentionAsset) (bool, error) {
 	outcome := "shared_retained"
 	if !a.Shared || a.Forced {
-		if err := s.cloud.DeleteCoachingVideo(ctx, a.ID); err != nil {
+		if err := s.deleteRetentionAsset(ctx, a.ID); err != nil {
 			slog.Warn("retention video deletion failed", "kind", root.Kind, "id", root.ID, "err", err)
 			_, err := tx.Exec(ctx, `UPDATE video_asset_deletions SET failure_count = failure_count + 1
 WHERE root_type = $1 AND root_id = $2 AND asset_id = $3`, root.Kind, root.ID, a.ID)
@@ -148,4 +149,12 @@ INSERT INTO video_deletion_evidence (root_type, root_id, asset_id, owner_role, r
 SELECT root_type, root_id, asset_id, owner_role, requested_at, completed_at, state FROM completed`,
 		root.Kind, root.ID, a.ID, outcome)
 	return err == nil, err
+}
+
+// deleteRetentionAsset は、保持の対象の実体を1つ消す。注釈写真（本体 #2052）は非公開の image、それ以外は非公開の動画。
+func (s *Server) deleteRetentionAsset(ctx context.Context, assetID string) error {
+	if cloudinary.ValidAnnotationPublicID(assetID) {
+		return s.cloud.DeleteStoredAsset(ctx, "image", cloudinary.CoachingVideoType, assetID)
+	}
+	return s.cloud.DeleteCoachingVideo(ctx, assetID)
 }

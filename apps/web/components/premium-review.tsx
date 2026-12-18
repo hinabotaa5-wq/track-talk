@@ -2,6 +2,8 @@ import { CoachingVideo } from "@/components/coaching-video";
 import { L, videoCountLabel } from "@/lib/i18n";
 import { athleteText, coachText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
+import { AnnotationPhotoList } from "@/components/annotation-photos";
+import type { ReviewAnnotationPhoto } from "@/lib/types";
 import type { PremiumSection, PremiumVideoGroup } from "@/lib/types";
 
 // プレミアム（本体 #1053）の表示部品。選手・コーチの両方の画面で使う。
@@ -173,7 +175,7 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: Premi
 // 返却のグループごとの記入。テーマ名を見出しにして、API が返した分だけ（動画があるグループの順に）出す。
 // テーマ名は選手の文（コーチ画面で英訳）、本文はコーチの文（選手画面で和訳）。
 // groups を渡した表示（選手側・コーチ本人の確認）では、各回答の直前に同じ group_position の質問文と動画を付ける（本体 #1882・#1893）。
-export function PremiumSummarySections({ sections, viewer = "requester", groups, purgedNote }: { sections: PremiumSection[]; viewer?: "requester" | "coach"; groups?: PremiumVideoGroup[]; purgedNote?: string | null }) {
+export function PremiumSummarySections({ sections, viewer = "requester", groups, purgedNote, annotationPhotos = [] }: { sections: PremiumSection[]; viewer?: "requester" | "coach"; groups?: PremiumVideoGroup[]; purgedNote?: string | null; annotationPhotos?: ReviewAnnotationPhoto[] }) {
   return (
     <>
       {sections.map((section) => {
@@ -186,6 +188,8 @@ export function PremiumSummarySections({ sections, viewer = "requester", groups,
             {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
             {group ? <PremiumAnswerGroupContext group={group} purgedNote={purgedNote} viewer={viewer} /> : null}
             <Shown shown={body} className="whitespace-pre-wrap text-slate-100" />
+            {/* グループの注釈写真（本体 #2052）。 */}
+            <AnnotationPhotoList photos={annotationPhotos.filter((photo) => photo.group_position === section.group_position)} />
           </section>
         );
       })}
