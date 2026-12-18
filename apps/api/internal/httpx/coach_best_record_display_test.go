@@ -204,6 +204,7 @@ func TestBestRecordDisplayInviteBundle(t *testing.T) {
 	}
 	var created inviteCreatedView
 	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	clearInviteEmail(t, created.Invite.Code)
 	user := uuid.New()
 	tu := token(t, user)
 	used := useInvite(t, h, tu, created.Invite.Code)
