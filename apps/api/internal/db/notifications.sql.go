@@ -156,6 +156,39 @@ func (q *Queries) GetNotificationSetting(ctx context.Context, arg GetNotificatio
 	return i, err
 }
 
+const hasRecentAnnouncementTest = `-- name: HasRecentAnnouncementTest :one
+SELECT EXISTS (
+    SELECT 1 FROM notifications
+    WHERE recipient_id = $1
+      AND kind = 'message'
+      AND announcement_id IS NULL
+      AND title = $2
+      AND body = $3
+      AND url = $4
+      AND created_at > now() - interval '24 hours'
+)::boolean AS tested
+`
+
+type HasRecentAnnouncementTestParams struct {
+	RecipientID uuid.UUID `json:"recipient_id"`
+	Title       *string   `json:"title"`
+	Body        *string   `json:"body"`
+	Url         *string   `json:"url"`
+}
+
+// 全員へのお知らせの前に、同じ文面を自分に試し送信したか（穴調査 8-4）。試し送信はベルに kind=message で入る。
+func (q *Queries) HasRecentAnnouncementTest(ctx context.Context, arg HasRecentAnnouncementTestParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRecentAnnouncementTest,
+		arg.RecipientID,
+		arg.Title,
+		arg.Body,
+		arg.Url,
+	)
+	var tested bool
+	err := row.Scan(&tested)
+	return tested, err
+}
+
 const insertMessageNotification = `-- name: InsertMessageNotification :exec
 WITH bumped AS (
     UPDATE notifications

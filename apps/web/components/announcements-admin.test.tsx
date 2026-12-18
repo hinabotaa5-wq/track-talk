@@ -53,6 +53,8 @@ it("人数を見て「送信」と入力するまで、全員には送れない"
     container.querySelector<HTMLInputElement>('input[type="radio"]')!.click();
     check.click();
   });
+  expect(button("全員に送る...").disabled).toBe(true);
+  await act(async () => button("自分にだけ試し送信").click());
   await act(async () => button("全員に送る...").click());
   expect(container.textContent).toContain("ベル: 120人");
   expect(container.textContent).toContain("プッシュ: 45人");
@@ -109,4 +111,37 @@ it("送信の記録では規約・プライバシーの行き先を名前で出�
   }));
   await act(async () => root.render(<AnnouncementsAdmin token="t" />));
   expect(container.textContent).toContain("開く: プライバシー");
+});
+
+it("同じ文面で試し送信するまで全員には送れず、文面を変えたら試し直しが要る（穴調査 8-4）", async () => {
+  await act(async () => root.render(<AnnouncementsAdmin token="t" />));
+  await act(async () => {
+    type(container.querySelector("input")!, "お知らせ");
+    type(container.querySelector("textarea")!, "本文です");
+    container.querySelector<HTMLInputElement>('input[type="radio"]')!.click();
+  });
+  expect(button("全員に送る...").disabled).toBe(true);
+  expect(container.textContent).toContain("この文面で自分に試し送信すると、全員に送れるようになります。");
+  await act(async () => button("自分にだけ試し送信").click());
+  expect(button("全員に送る...").disabled).toBe(false);
+  expect(container.textContent).not.toContain("この文面で自分に試し送信すると");
+  await act(async () => type(container.querySelector("textarea")!, "本文を直しました"));
+  expect(button("全員に送る...").disabled).toBe(true);
+  await act(async () => button("自分にだけ試し送信").click());
+  expect(button("全員に送る...").disabled).toBe(false);
+});
+
+it("試し送信に失敗したら全員には送れないまま", async () => {
+  fetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/admin/announcements/test") throw new Error("down");
+    return { announcements: [] };
+  });
+  await act(async () => root.render(<AnnouncementsAdmin token="t" />));
+  await act(async () => {
+    type(container.querySelector("input")!, "お知らせ");
+    type(container.querySelector("textarea")!, "本文です");
+    container.querySelector<HTMLInputElement>('input[type="radio"]')!.click();
+  });
+  await act(async () => button("自分にだけ試し送信").click());
+  expect(button("全員に送る...").disabled).toBe(true);
 });

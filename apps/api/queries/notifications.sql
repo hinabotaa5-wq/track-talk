@@ -205,3 +205,16 @@ WHERE recipient_id = $1
 DELETE FROM notifications
 WHERE (read_at IS NOT NULL AND created_at < now() - interval '90 days')
    OR created_at < now() - interval '180 days';
+
+-- name: HasRecentAnnouncementTest :one
+-- 全員へのお知らせの前に、同じ文面を自分に試し送信したか（穴調査 8-4）。試し送信はベルに kind=message で入る。
+SELECT EXISTS (
+    SELECT 1 FROM notifications
+    WHERE recipient_id = sqlc.arg('recipient_id')
+      AND kind = 'message'
+      AND announcement_id IS NULL
+      AND title = sqlc.arg('title')
+      AND body = sqlc.arg('body')
+      AND url = sqlc.arg('url')
+      AND created_at > now() - interval '24 hours'
+)::boolean AS tested;

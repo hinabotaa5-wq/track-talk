@@ -162,6 +162,7 @@ func TestAnnouncementPushCarriesUnreadCount(t *testing.T) {
 	send := func(title, body string) {
 		t.Helper()
 		msg := map[string]any{"push": true, "title": title, "body": body, "url": "/coaches"}
+		testAnnouncementFirst(t, h, admin, msg)
 		if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", admin, withAnnouncement(msg, uuid.NewString(), "送信")); rec.Code != http.StatusOK {
 			t.Fatalf("send %d %s", rec.Code, rec.Body.String())
 		}
@@ -253,6 +254,7 @@ func (b *badgeHarness) announce(t *testing.T, title string) float64 {
 	t.Helper()
 	before := len(b.captures.get(b.path))
 	msg := map[string]any{"push": true, "title": title, "body": "本文", "url": "/coaches"}
+	testAnnouncementFirst(t, b.h, b.admin, msg)
 	if rec := doJSON(t, b.h, http.MethodPost, "/v1/admin/announcements", b.admin, withAnnouncement(msg, uuid.NewString(), "送信")); rec.Code != http.StatusOK {
 		t.Fatalf("send %d %s", rec.Code, rec.Body.String())
 	}

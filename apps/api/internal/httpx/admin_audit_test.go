@@ -422,6 +422,7 @@ func TestAdminActionsCreateRecordsCreatedTarget(t *testing.T) {
 	// お知らせ送信：対象は本文の id。題名・本文は残さない。
 	annID := uuid.NewString()
 	msg := map[string]any{"title": "監査テスト " + annID[:8], "body": "履歴の確認です", "url": "/coaches"}
+	testAnnouncementFirst(t, h, tadmin, msg)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", tadmin, withAnnouncement(msg, annID, "送信")); rec.Code != http.StatusOK {
 		t.Fatalf("announcement %d %s", rec.Code, rec.Body.String())
 	}
@@ -502,6 +503,7 @@ func TestAdminActionsCreateWriteFailureRollsBack(t *testing.T) {
 
 	annID := uuid.New()
 	msg := map[string]any{"title": "監査失敗 " + annID.String()[:8], "body": "届かないはず", "url": "/coaches"}
+	testAnnouncementFirst(t, h, tadmin, msg)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", tadmin, withAnnouncement(msg, annID.String(), "送信")); rec.Code < 500 {
 		t.Fatalf("announcement with broken history %d %s", rec.Code, rec.Body.String())
 	}
