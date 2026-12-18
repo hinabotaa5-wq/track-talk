@@ -5,14 +5,16 @@ import type { PremiumKind, ReviewRequest } from "./types";
 // コーチがグループごとの自由記入＋最後の「まとめ」で返す。制限は合計5本・5グループまで（グループごとの本数に制限なし）。
 // テンプレ・本数・入力の上限は API（apps/api/internal/httpx/premium.go）と揃える。
 
-// グループのテーマのテンプレ。全部を埋める必要はなく、同じテンプレのグループを何個作ってもよい。
-export const premiumKinds: PremiumKind[] = ["race", "start", "second_half", "practice", "other"];
+// 新しく選べるグループのテーマのテンプレ（本体 #2053 で レース／スタート／後半／トレーニング の4枠）。全部を埋める必要はなく、
+// 同じテンプレのグループを何個作ってもよい。「その他」（other）は新しく選べないが、既存の依頼の表示のためにラベルを残す。
+// 「トレーニング」の内部値は既存データと DB の CHECK 制約に合わせて practice のまま。API（premium.go）と揃える。
+export const premiumKinds: PremiumKind[] = ["race", "start", "second_half", "practice"];
 
 export const premiumKindLabels: Record<PremiumKind, string> = {
-  get race() { return L("レース全体"); },
+  get race() { return L("レース"); },
   get start() { return L("スタート"); },
   get second_half() { return L("後半"); },
-  get practice() { return L("練習"); },
+  get practice() { return L("トレーニング"); },
   get other() { return L("その他"); },
 };
 
@@ -22,7 +24,7 @@ export const maxPremiumGroups = 5;
 export const maxPremiumSectionChars = 2000;
 export const maxPremiumSummaryChars = 2000;
 
-// グループの入力の上限。意識・目的・見てほしいことは全グループ共通で必須（本体 #1269）、タイム・風速はレース全体のグループの動画だけ（コンディションは本体 #1201 で入力をやめた。API の上限は休眠で残る）。
+// グループの入力の上限。意識・目的・見てほしいことは全グループ共通で必須（本体 #1269）、タイム・風速はレースのグループの動画だけ（コンディションは本体 #1201 で入力をやめた。API の上限は休眠で残る）。
 export const premiumGroupInputLimits = { title: 30, focus_note: 300 } as const;
 export const premiumVideoInputLimits = { race_time: 100, wind_speed: 50 } as const;
 
