@@ -23,7 +23,7 @@ func inviteExpiresAt(t *testing.T, code string) (created, expires time.Time) {
 	return created, expires
 }
 
-// T1：新規発行コードに expires_at（発行＋180日）と intended_for が入り、作成応答と一覧で見られる（T8 の API 側）。
+// T1：新規発行コードに expires_at（発行＋30日、穴調査 2-6 で180日から短縮）と intended_for が入り、作成応答と一覧で見られる（T8 の API 側）。
 func TestCoachInviteExpiryAndIntendedForOnCreate(t *testing.T) {
 	var deleted []string
 	fakeInviteCloud(t, &deleted)
@@ -47,11 +47,11 @@ func TestCoachInviteExpiryAndIntendedForOnCreate(t *testing.T) {
 	if out.Invite.IntendedFor != "Elliot Jones（Instagram DM で12/09に送付）" {
 		t.Fatalf("intended_for %q", out.Invite.IntendedFor)
 	}
-	if d := out.Invite.ExpiresAt.Sub(out.Invite.CreatedAt); d < 180*24*time.Hour-time.Minute || d > 180*24*time.Hour+time.Minute {
+	if d := out.Invite.ExpiresAt.Sub(out.Invite.CreatedAt); d < 30*24*time.Hour-time.Minute || d > 30*24*time.Hour+time.Minute {
 		t.Fatalf("response expiry %v", d)
 	}
 	created, expires := inviteExpiresAt(t, out.Invite.Code)
-	if d := expires.Sub(created); d < 180*24*time.Hour-time.Minute || d > 180*24*time.Hour+time.Minute {
+	if d := expires.Sub(created); d < 30*24*time.Hour-time.Minute || d > 30*24*time.Hour+time.Minute {
 		t.Fatalf("db expiry %v", d)
 	}
 	list := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/invite-codes", tadmin, nil)
@@ -61,7 +61,7 @@ func TestCoachInviteExpiryAndIntendedForOnCreate(t *testing.T) {
 	}
 	// 発行の履歴にも期限が残る（宛先メモは履歴に複製しない）。
 	var after string
-	queryRowArgs(t, `SELECT after_state::text FROM admin_actions WHERE target_id=$1 AND action='coach_invite.create'`, []any{out.Invite.Code}, &after)
+	queryRowArgs(t, `SELECT after_state::text FROM admin_actions WHERE target_id=$1 AND action='coach_invite.create'`, []any{maskInviteCode(out.Invite.Code)}, &after)
 	if !strings.Contains(after, `"expires_at"`) || strings.Contains(after, "Elliot") {
 		t.Fatalf("create audit %s", after)
 	}
@@ -144,7 +144,7 @@ func TestCoachInviteUseNotifiesAdminsAndRecords(t *testing.T) {
 	var actor uuid.UUID
 	var source, after string
 	queryRowArgs(t, `SELECT actor_id, source, after_state::text FROM admin_actions WHERE action='coach_invite.use' AND target_type='coach_invite' AND target_id=$1`,
-		[]any{code}, &actor, &source, &after)
+		[]any{maskInviteCode(code)}, &actor, &source, &after)
 	if actor != user || source != "handler" || !strings.Contains(after, `"used_by": "`+user.String()+`"`) || !strings.Contains(after, `"used_at"`) {
 		t.Fatalf("use audit actor=%s source=%s after=%s", actor, source, after)
 	}

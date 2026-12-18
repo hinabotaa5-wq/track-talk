@@ -20,14 +20,14 @@ RETURNING id, reporter_id, target_type, target_id, reason, detail, status, creat
 `
 
 type CloseReportRow struct {
-	ID         uuid.UUID `json:"id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
-	TargetType string    `json:"target_type"`
-	TargetID   uuid.UUID `json:"target_id"`
-	Reason     string    `json:"reason"`
-	Detail     string    `json:"detail"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         uuid.UUID  `json:"id"`
+	ReporterID *uuid.UUID `json:"reporter_id"`
+	TargetType string     `json:"target_type"`
+	TargetID   uuid.UUID  `json:"target_id"`
+	Reason     string     `json:"reason"`
+	Detail     string     `json:"detail"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
 
 // 運営が通報の対応を終える。やりとり欄の通報は、終えるまで保存期間を過ぎても会話を消さない。
@@ -72,37 +72,37 @@ func (q *Queries) CountReports(ctx context.Context) (int64, error) {
 
 const createGuardianReport = `-- name: CreateGuardianReport :one
 INSERT INTO reports (id, reporter_id, by_guardian, target_type, target_id, reason, detail)
-VALUES ($1, $2, true, 'coaching_message', $3, $4, $5)
+VALUES ($1, $5::uuid, true, 'coaching_message', $2, $3, $4)
 RETURNING id, reporter_id, target_type, target_id, reason, detail, status, created_at
 `
 
 type CreateGuardianReportParams struct {
 	ID         uuid.UUID `json:"id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
 	TargetID   uuid.UUID `json:"target_id"`
 	Reason     string    `json:"reason"`
 	Detail     string    `json:"detail"`
+	ReporterID uuid.UUID `json:"reporter_id"`
 }
 
 type CreateGuardianReportRow struct {
-	ID         uuid.UUID `json:"id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
-	TargetType string    `json:"target_type"`
-	TargetID   uuid.UUID `json:"target_id"`
-	Reason     string    `json:"reason"`
-	Detail     string    `json:"detail"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         uuid.UUID  `json:"id"`
+	ReporterID *uuid.UUID `json:"reporter_id"`
+	TargetType string     `json:"target_type"`
+	TargetID   uuid.UUID  `json:"target_id"`
+	Reason     string     `json:"reason"`
+	Detail     string     `json:"detail"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
 
 // 保護者からの通報。保護者はアカウントを持たないので、子のアカウントで by_guardian を立てる。
 func (q *Queries) CreateGuardianReport(ctx context.Context, arg CreateGuardianReportParams) (CreateGuardianReportRow, error) {
 	row := q.db.QueryRow(ctx, createGuardianReport,
 		arg.ID,
-		arg.ReporterID,
 		arg.TargetID,
 		arg.Reason,
 		arg.Detail,
+		arg.ReporterID,
 	)
 	var i CreateGuardianReportRow
 	err := row.Scan(
@@ -120,38 +120,38 @@ func (q *Queries) CreateGuardianReport(ctx context.Context, arg CreateGuardianRe
 
 const createReport = `-- name: CreateReport :one
 INSERT INTO reports (id, reporter_id, target_type, target_id, reason, detail)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1, $6::uuid, $2, $3, $4, $5)
 RETURNING id, reporter_id, target_type, target_id, reason, detail, status, created_at
 `
 
 type CreateReportParams struct {
 	ID         uuid.UUID `json:"id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
 	TargetType string    `json:"target_type"`
 	TargetID   uuid.UUID `json:"target_id"`
 	Reason     string    `json:"reason"`
 	Detail     string    `json:"detail"`
+	ReporterID uuid.UUID `json:"reporter_id"`
 }
 
 type CreateReportRow struct {
-	ID         uuid.UUID `json:"id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
-	TargetType string    `json:"target_type"`
-	TargetID   uuid.UUID `json:"target_id"`
-	Reason     string    `json:"reason"`
-	Detail     string    `json:"detail"`
-	Status     string    `json:"status"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         uuid.UUID  `json:"id"`
+	ReporterID *uuid.UUID `json:"reporter_id"`
+	TargetType string     `json:"target_type"`
+	TargetID   uuid.UUID  `json:"target_id"`
+	Reason     string     `json:"reason"`
+	Detail     string     `json:"detail"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
 }
 
 func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) (CreateReportRow, error) {
 	row := q.db.QueryRow(ctx, createReport,
 		arg.ID,
-		arg.ReporterID,
 		arg.TargetType,
 		arg.TargetID,
 		arg.Reason,
 		arg.Detail,
+		arg.ReporterID,
 	)
 	var i CreateReportRow
 	err := row.Scan(
@@ -206,21 +206,21 @@ type ListAdminReportsParams struct {
 }
 
 type ListAdminReportsRow struct {
-	ID                 uuid.UUID `json:"id"`
-	TargetType         string    `json:"target_type"`
-	TargetID           uuid.UUID `json:"target_id"`
-	Reason             string    `json:"reason"`
-	Detail             string    `json:"detail"`
-	Status             string    `json:"status"`
-	CreatedAt          time.Time `json:"created_at"`
-	ReporterID         uuid.UUID `json:"reporter_id"`
-	ByGuardian         bool      `json:"by_guardian"`
-	CoachingContractID uuid.UUID `json:"coaching_contract_id"`
-	PostID             uuid.UUID `json:"post_id"`
-	TargetTitle        string    `json:"target_title"`
-	TargetBody         string    `json:"target_body"`
-	TargetHidden       bool      `json:"target_hidden"`
-	InjuryPart         string    `json:"injury_part"`
+	ID                 uuid.UUID  `json:"id"`
+	TargetType         string     `json:"target_type"`
+	TargetID           uuid.UUID  `json:"target_id"`
+	Reason             string     `json:"reason"`
+	Detail             string     `json:"detail"`
+	Status             string     `json:"status"`
+	CreatedAt          time.Time  `json:"created_at"`
+	ReporterID         *uuid.UUID `json:"reporter_id"`
+	ByGuardian         bool       `json:"by_guardian"`
+	CoachingContractID uuid.UUID  `json:"coaching_contract_id"`
+	PostID             uuid.UUID  `json:"post_id"`
+	TargetTitle        string     `json:"target_title"`
+	TargetBody         string     `json:"target_body"`
+	TargetHidden       bool       `json:"target_hidden"`
+	InjuryPart         string     `json:"injury_part"`
 }
 
 // 先に新しい順で20件台に絞ってから表引きする。全件に6つの LEFT JOIN を当てて並べ替えると遅くなるため。
@@ -263,7 +263,7 @@ func (q *Queries) ListAdminReports(ctx context.Context, arg ListAdminReportsPara
 const listMyReportedTargets = `-- name: ListMyReportedTargets :many
 SELECT target_type, target_id
 FROM reports
-WHERE reporter_id = $1
+WHERE reporter_id = $1::uuid
   AND (
     (target_type = 'post' AND target_id = $2::uuid)
     OR (target_type = 'comment' AND target_id IN (SELECT c.id FROM comments c WHERE c.post_id = $2::uuid))
@@ -303,7 +303,7 @@ func (q *Queries) ListMyReportedTargets(ctx context.Context, arg ListMyReportedT
 const reportExists = `-- name: ReportExists :one
 SELECT EXISTS(
     SELECT 1 FROM reports
-    WHERE reporter_id = $1
+    WHERE reporter_id = $1::uuid
       AND by_guardian = $2
       AND target_type = $3
       AND target_id = $4
