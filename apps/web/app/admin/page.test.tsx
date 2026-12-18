@@ -461,6 +461,27 @@ it("コーチタブで特集を設定すると管理エンドポイントを呼�
   expect(JSON.parse(String((call?.[1] as { body: string }).body))).toEqual({ is_featured: true, featured_order: 2 });
   expect(states()).toEqual(["特集: する（2番目）", "特集: しない"]);
   expect(container.textContent).toContain("特集を設定しました");
+
+  // 穴調査 8-5：最後の1人を外すときは、特集モードが切れて全員が並ぶことを確認画面で知らせる。やめれば送らない。
+  const form2 = rows()[0].querySelector('[data-testid="coach-featured"]')!.closest("form")!;
+  await act(async () => { form2.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  const featuredCalls = () => mocks.api.mock.calls.filter((c) => c[0] === "/v1/admin/coaching/coaches/coach-1/featured").length;
+  const before = featuredCalls();
+  const submit2 = () => Array.from(form2.querySelectorAll("button")).find((b) => b.textContent === "特集を設定")!;
+  await act(async () => { submit2().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  let dialog = container.querySelector('[role="alertdialog"]')!;
+  expect(dialog.textContent).toContain("特集モードが切れ、承認済みのコーチ全員が公開面に並びます");
+  await act(async () => { [...dialog.querySelectorAll("button")].find((b) => b.textContent === "やめる")!.click(); });
+  await act(async () => {});
+  expect(featuredCalls()).toBe(before);
+  await act(async () => { submit2().dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  dialog = container.querySelector('[role="alertdialog"]')!;
+  await act(async () => { [...dialog.querySelectorAll("button")].find((b) => b.textContent === "特集から外す")!.click(); });
+  await act(async () => {});
+  expect(featuredCalls()).toBe(before + 1);
+  expect(states()).toEqual(["特集: しない", "特集: しない"]);
 });
 
 // 本体 #1413 T13・#1576 T3: コーチタブの各行に証拠リンクの現在値だけを出し、運営が設定・解除できる。
