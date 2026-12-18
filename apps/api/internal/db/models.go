@@ -2150,9 +2150,9 @@ type RefundCompletionNotice struct {
 }
 
 type Report struct {
-	ID         uuid.UUID `json:"id"`
-	ReporterID uuid.UUID `json:"reporter_id"`
-	TargetType string    `json:"target_type"`
+	ID         uuid.UUID  `json:"id"`
+	ReporterID *uuid.UUID `json:"reporter_id"`
+	TargetType string     `json:"target_type"`
 	// target_type に対応する多態 ID。対象が削除されたあとも通報の記録に残すため FK を張らない。
 	TargetID   uuid.UUID `json:"target_id"`
 	Reason     string    `json:"reason"`
