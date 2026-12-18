@@ -88,8 +88,8 @@ gcloud run services describe track-talk-api --region asia-northeast1 \
 ### payment-counts の結果確認（デプロイの必須手順）
 
 - payment-counts は手動専用ジョブで、失敗してもメール通知・GCPアラートは来ません（GitHub Actions の失敗メールはオフ、GCPジョブ失敗アラートからは手動専用ジョブを除外済み）。**実行した人がその場で結果を確認することが唯一の検知経路です。**
-- デプロイのたびに payment-counts を実行し（migration を当てたバッチでは、`EXPECTED_MIGRATION` を上げたイメージへの差し替え後）、`result=clear`・`migration.version` がデプロイ対象のDB版数と一致・`migration.dirty=false`・孤児（`orphans`）全カテゴリ0 を確認して、デプロイ記録（ops STATE）に実行の識別子（GitHub Actions の run ID、または Cloud Run の execution 名）と結果を残してください。確認できないままデプロイ完了としないでください。
-- `result` が `clear` でない（`attention`）、スキーマ不一致（終了コード2）、または実行自体が失敗した場合は、デプロイ完了を宣言せず、原因（`EXPECTED_MIGRATION` の同期漏れ、イメージ差し替え漏れ、孤児・想定外状態の発生等）を切り分けてから再実行してください。切り分けの結果と再実行の結果も ops STATE に残してください。
+- デプロイのたびに payment-counts を実行し（migration を当てたバッチでは、そのバッチの main からビルドし直したイメージへの差し替え後）、`result=clear`・`migration.version` がデプロイ対象のDB版数と一致・`migration.dirty=false`・孤児（`orphans`）全カテゴリ0 を確認して、デプロイ記録（ops STATE）に実行の識別子（GitHub Actions の run ID、または Cloud Run の execution 名）と結果を残してください。確認できないままデプロイ完了としないでください。
+- `result` が `clear` でない（`attention`）、スキーマ不一致（終了コード2）、または実行自体が失敗した場合は、デプロイ完了を宣言せず、原因（古い main からのビルド、イメージ差し替え漏れ、孤児・想定外状態の発生等）を切り分けてから再実行してください。切り分けの結果と再実行の結果も ops STATE に残してください。
 
 ### Web（Netlify）のロールバック
 
@@ -250,7 +250,7 @@ Deploy API（GitHub Actions）はクリーンチェックアウトからビル�
 bash scripts/deploy-preflight.sh
 ```
 
-検査内容：migrations配下のGit管理外ファイル（ignore含む）、`apps/api`配下の管理外`.sql`、migrationsと `counts.py` の未コミット変更、migrationの命名・番号重複・up/down対、`EXPECTED_MIGRATION` と最大migration番号の一致。出力の件数・最大番号・HEADはデプロイ記録に残してください。管理外ファイルが見つかったら、削除せずリポジトリ外へ退避してから再検査します。
+検査内容：migrations配下のGit管理外ファイル（ignore含む）、`apps/api`配下の管理外`.sql`、migrationsと `counts.py` の未コミット変更、migrationの命名・番号重複・up/down対、`counts.py` に版数が直書きされていないこと（想定版は `scripts/latest-migration.sh` が最大migration番号から出す）。出力の件数・最大番号・HEADはデプロイ記録に残してください。管理外ファイルが見つかったら、削除せずリポジトリ外へ退避してから再検査します。
 
 - イメージは API と同じもの（Deploy API が作る `api:<コミット>`）で、`/app/dbmigrate` を `--command` で起動します。新しい migration をマージしたら、Deploy API で作られたイメージにジョブを差し替えてから実行します
 - 接続は公開 API の旧接続と同じ秘密（migration を流してきた所有者ロール）の版を `DATABASE_URL` として参照します。値はジョブの秘密参照にだけあり、起動する人の手元・引数・ログには出ません。サービスアカウントはこのジョブ専用で、その秘密1つの読み取りだけを持ちます
@@ -287,7 +287,7 @@ gcloud run jobs update track-talk-db-migrate --region asia-northeast1 \
 
 - 1つの migration ファイルは1回の実行（1トランザクション）で当たるので、同じファイルに追加と検証を書くと、`ALTER TABLE ... ADD CONSTRAINT` が取る強いロックを持ったまま全行の検証が走ります。行の多い表では、その間その表への書き込みが止まり、ジョブの `--task-timeout` に掛かるおそれもあります
 - 分けると、追加（`NOT VALID`）はすぐ終わり、検証（`VALIDATE CONSTRAINT`）は書き込みを止めない弱いロックで走ります。検証で違反行が見つかっても、追加は当たったまま新しい行には効いているので、違反行を直してから検証の migration だけを流し直せます
-- 番号は続けて取り（例：`0002xx_<名前>_add` と `0002xx+1_<名前>_validate`）、同じデプロイのバッチで続けて当ててかまいません。`EXPECTED_MIGRATION` は後ろの番号に合わせます
+- 番号は続けて取り（例：`0002xx_<名前>_add` と `0002xx+1_<名前>_validate`）、同じデプロイのバッチで続けて当ててかまいません。payment-counts の想定版はビルド時に最大番号（後ろの番号）から自動で決まります
 - 新しく作る表や、空であることが確かな表への制約は、この決まりの対象外です（ふつうに `ADD CONSTRAINT` で足します）
 - 適用済みの migration は書き換えません。000219（`docs/db-constraints.md`）は追加と検証を1つのファイルで行っていますが、適用済みで実害はなかったので、そのままにしています
 
@@ -350,7 +350,8 @@ Cloud Run Job `track-talk-payment-counts` は、決済まわりのテーブル�
 接続は、用途別ロール `track_talk_counts_ro`（対象テーブルへの SELECT のみ）の秘密を `DATABASE_URL` として参照します。以前はバックアップと同じ秘密 `track-talk-db-backup-url` を共用していましたが、ops #147 の本番適用後は集計専用ロールへ切り替えます（手順は ops の設計書 `records/db-role-split-design-20261217.md`）。切り替え前は従来どおりバックアップ用秘密で動きます。
 
 ```bash
-docker build --platform linux/amd64 -t asia-northeast1-docker.pkg.dev/<プロジェクトID>/track-talk/payment-counts:<日付-版> deploy/cloud-run/payment-counts
+docker build --platform linux/amd64 --build-arg EXPECTED_MIGRATION="$(bash scripts/latest-migration.sh)" \
+  -t asia-northeast1-docker.pkg.dev/<プロジェクトID>/track-talk/payment-counts:<日付-版> deploy/cloud-run/payment-counts
 docker push asia-northeast1-docker.pkg.dev/<プロジェクトID>/track-talk/payment-counts:<日付-版>
 gcloud run jobs create track-talk-payment-counts --region asia-northeast1 \
   --image asia-northeast1-docker.pkg.dev/<プロジェクトID>/track-talk/payment-counts:<日付-版> \
@@ -360,16 +361,16 @@ gcloud run jobs create track-talk-payment-counts --region asia-northeast1 \
 gcloud run jobs execute track-talk-payment-counts --region asia-northeast1 --wait
 ```
 
-新しい migration を本番に当てたあとは、`counts.py` の `EXPECTED_MIGRATION` を同じ版に上げてコミットし、`bash scripts/deploy-preflight.sh` の通過を確認してからイメージを作り直してジョブのイメージを差し替えます。差し替えるまでは終了コード2で止まります。
+想定版（`EXPECTED_MIGRATION`）は `counts.py` に書かず、ビルド時に `scripts/latest-migration.sh`（`apps/api/migrations` の Git 管理下の最大番号）から `--build-arg` で渡し、イメージ内の `/app/expected_migration` に焼き込みます（本体 #1977）。migration を足しても手で数字を上げる作業はありません。渡し忘れるとビルドが失敗し、ファイルが無いイメージは件数を取らず終了コード2で止まります。新しい migration を本番に当てたあとは、そのバッチの main で `bash scripts/deploy-preflight.sh` の通過を確認してからイメージを作り直してジョブのイメージを差し替えます（GitHub Actions の Payment Counts は自動で最大番号を渡します）。差し替えるまでは終了コード2で止まります。
 
-migration 000219 のバッチでは、db-migrate → API → Web の順に反映します。payment-counts は `EXPECTED_MIGRATION = 219` でビルドした新しいタグに差し替え、旧タグ `20261111-1d603eb` を入力に使わず、新しいタグ指定で再実行します。
+migration 000219 のバッチでは、db-migrate → API → Web の順に反映します。payment-counts は想定版 219 でビルドした新しいタグに差し替え、旧タグ `20261111-1d603eb` を入力に使わず、新しいタグ指定で再実行します。
 
 ```bash
 gcloud run jobs update track-talk-payment-counts --region asia-northeast1 \
   --image asia-northeast1-docker.pkg.dev/<プロジェクトID>/track-talk/payment-counts:<日付-版>
 ```
 
-`result` が `clear` なら孤立・想定外の状態は0件、`attention` なら `orphans`・`flagged_states`・`unexpected_values` のどれかが0でありません。本番のスキーマが想定（`counts.py` の `EXPECTED_MIGRATION`）と違うときは件数を取らず `payment_counts_schema_mismatch` を出して終了コード2で止まります。手元のテストは `cd deploy/cloud-run/payment-counts && python3 -m unittest test_counts` です。
+`result` が `clear` なら孤立・想定外の状態は0件、`attention` なら `orphans`・`flagged_states`・`unexpected_values` のどれかが0でありません。本番のスキーマが想定（イメージに焼き込んだ `EXPECTED_MIGRATION`）と違うときは件数を取らず `payment_counts_schema_mismatch` を出して終了コード2で止まります。手元のテストは `cd deploy/cloud-run/payment-counts && python3 -m unittest test_counts` です。
 
 ## トラブル
 
