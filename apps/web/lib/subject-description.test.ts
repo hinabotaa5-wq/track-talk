@@ -42,6 +42,14 @@ describe("premiumConfirmRows", () => {
     expect(rows[at + 4].label).toBe("回答期限");
   });
 
+  it("ファイル名があれば、動画ごとの行に添える（穴調査 13-9、本体 #2059）", () => {
+    const rows = premiumConfirmRows({
+      priceYen: 8000, eventLabel: "100m", pb: "", goalTime: "",
+      groups: [{ title: "レース", count: 1, subjects: [" 3レーン "], fileNames: ["race-final.mp4"] }],
+    });
+    expect(rows.find((r) => r.label === "レース 動画1")?.value).toBe("3レーン（ファイル：race-final.mp4）");
+  });
+
   // 本体 #1201 T6：PB 行のラベルは「自己ベスト」（「PB（自己ベスト）」表記はやめた）。
   it("自己ベストの行は「自己ベスト」のラベルで、種目の直後に出す", () => {
     const rows = premiumConfirmRows({ priceYen: 8000, eventLabel: "100m", pb: " 11秒20 ", goalTime: "", groups: [{ title: "レース全体", count: 1, subjects: ["3レーン"] }] });

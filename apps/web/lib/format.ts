@@ -11,9 +11,10 @@ export function formatChatDateTime(iso: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
   if (showsEnglish()) {
-    return new Intl.DateTimeFormat("en-US", {
+    // 日本時間で出すので、現地時刻と読み違えないよう "JST" を付ける（穴調査 12-11、本体 #2059）。
+    return `${new Intl.DateTimeFormat("en-US", {
       timeZone: jst, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-    }).format(date);
+    }).format(date)} JST`;
   }
   const parts = Object.fromEntries(new Intl.DateTimeFormat("ja-JP", {
     timeZone: jst, month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hourCycle: "h23",

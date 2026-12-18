@@ -789,7 +789,7 @@ export function PremiumRequestForm() {
         <PurchaseConfirm
           rows={premiumConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined,
             priceYen, couponYen, eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coach.name ?? undefined, pb, goalTime,
-            groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, subjects: g.videos.map((v) => v.subject_description) })),
+            groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, subjects: g.videos.map((v) => v.subject_description), fileNames: g.videos.map((v) => v.file.name) })),
             usAmounts,
           })}
           confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
