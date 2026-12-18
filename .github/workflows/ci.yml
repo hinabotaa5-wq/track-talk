@@ -44,9 +44,10 @@ jobs:
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
+      # DB 必須モード：DB に接続できない、または DB が無いことを理由にスキップしたテストがあれば失敗にする（本体 #1977）。
+      # ローカルの make ci-api と同じスクリプトを使う。
       - name: Test
-        working-directory: apps/api
-        run: go test -timeout 30m ./...
+        run: bash scripts/ci-api.sh
       - name: Check Go vulnerabilities
         working-directory: apps/api
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
