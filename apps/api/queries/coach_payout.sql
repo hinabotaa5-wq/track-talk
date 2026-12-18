@@ -92,6 +92,7 @@ WITH candidates AS (
     JOIN coach_profiles cp ON cp.profile_id = e.coach_id
     WHERE e.payout_id IS NULL
       AND (sqlc.narg(coach_id)::uuid IS NULL OR e.coach_id = sqlc.narg(coach_id))
+      AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
       AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
       AND e.confirmed_at < date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo'
@@ -132,7 +133,8 @@ UPDATE coach_earnings e
 SET payout_id = sqlc.arg(payout_id)
 WHERE coach_id = sqlc.arg(coach_id) AND payout_id IS NULL
   AND NOT EXISTS (SELECT 1 FROM coach_profiles cp WHERE cp.profile_id = e.coach_id AND cp.is_test)
-  AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
+  AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
+      AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
   AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
   AND confirmed_at < date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo') AT TIME ZONE 'Asia/Tokyo';
 
@@ -183,7 +185,7 @@ SELECT cp.profile_id, cp.name, cp.tier, cp.status, cp.country_code, cp.is_test,
        GREATEST(totals.eligible_yen - COALESCE((
            SELECT sum(a.amount_yen - a.applied_yen)
            FROM coach_refund_adjustments a
-           WHERE a.coach_id=cp.profile_id AND a.applied_yen < a.amount_yen
+           WHERE a.coach_id=cp.profile_id AND a.applied_yen < a.amount_yen AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.adjustment_id=a.id)
              AND NOT EXISTS (SELECT 1 FROM coach_refund_cancellations c WHERE c.adjustment_id=a.id)
        ), 0), 0)::int AS settleable_yen
 FROM coach_profiles cp
@@ -192,7 +194,7 @@ CROSS JOIN LATERAL (
            COALESCE(sum(e.net_yen) FILTER (WHERE NOT e.refund_pending), 0)::int AS eligible_yen
     FROM (
         SELECT e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen,
-               EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AS refund_pending
+               EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id) OR EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AS refund_pending
         FROM coach_earnings e
         WHERE e.coach_id=cp.profile_id AND e.payout_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
@@ -217,6 +219,7 @@ WITH eligible AS (
     FROM coach_earnings e
     JOIN coach_profiles cp ON cp.profile_id = e.coach_id AND NOT cp.is_test
     WHERE e.coach_id=sqlc.arg(coach_id) AND e.payout_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
       AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
       AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
 ), recorded AS (

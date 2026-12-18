@@ -408,6 +408,10 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
 			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
 			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)
+			// チャージバック確定時のコーチ起因判定・異議への回答・取消（本体 #1982）。
+			r.Post("/admin/coaching/fraud/disputes/{id}/determination", s.adminDetermineChargeback)
+			r.Post("/admin/coaching/fraud/disputes/{id}/determination/resolve-objection", s.adminResolveChargebackObjection)
+			r.Post("/admin/coaching/fraud/disputes/{id}/determination/reverse", s.adminReverseChargebackDetermination)
 			r.Post("/admin/coaching/fraud/refund-guard", s.adminFraudRefundGuard)
 			r.Get("/admin/coaching/contracts", s.adminListCoachingContracts)
 			r.Get("/admin/coaching/contracts/{id}", s.adminOpenCoachingContract)
@@ -577,6 +581,9 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/coach/me/pledge", s.pledgeCoach)
 				r.Patch("/coach/me/services", s.updateCoachServices)
 				r.Get("/coach/me/earnings", s.coachEarnings)
+				// チャージバックによる差引きの判定と異議申立て（本体 #1982）。
+				r.Get("/coach/chargeback-determinations", s.coachChargebackDeterminations)
+				r.Post("/coach/chargeback-determinations/{id}/objection", s.coachObjectChargeback)
 				r.Get("/coach/me/rewards", s.myCoachRewards)
 				r.Get("/coach/me/identity-status", s.coachIdentityStatus)
 				r.Post("/coach/stripe/onboarding", s.startCoachOnboarding)

@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminChargebackDeterminations } from "./chargebacks";
 import { useAuth } from "@/components/auth-provider";
 import { CoachingGate } from "@/components/coaching-gate";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -17,7 +18,7 @@ type Payment = { id: string; source: "review" | "consultation"; amount_yen: numb
 // 18歳未満の本人が自分で払った動画添削・追加質問の返金（自動の返金を含む）。admin_* は管理画面から返金した分。
 type MinorRefundCounts = { review_count: number; review_amount_yen: number; consultation_count: number; consultation_amount_yen: number; admin_count: number; admin_amount_yen: number };
 type Refund = { id: string; payment_id: string; source: string; amount_yen: number; reason: string; reason_category?: string | null; admin_id: string | null; origin: string; status: string; failure: string | null; stripe_refund_id: string | null; created_at: string };
-type Adjustment = { id: string; coach_id: string | null; refund_id: string; amount_yen: number; applied_yen: number; remaining_yen: number; canceled_yen?: number; compensation?: { amount_yen: number; earning_id: string; payout_id: string | null } | null };
+type Adjustment = { id: string; coach_id: string | null; refund_id: string | null; dispute_id?: string | null; kind?: string; amount_yen: number; applied_yen: number; remaining_yen: number; canceled_yen?: number; compensation?: { amount_yen: number; earning_id: string; payout_id: string | null } | null };
 type Data = { payments: Payment[]; refunds: Refund[]; adjustments: Adjustment[]; has_more?: boolean; page?: number; minor_refunds?: { month: MinorRefundCounts; total: MinorRefundCounts } };
 
 function minorRefundLine(label: string, c: MinorRefundCounts) {
@@ -105,14 +106,17 @@ function PaymentAdmin() {
      <Button disabled={pending || !(reasons[key] ?? "").trim() || !categoryLabels[categories[key] ?? ""]} onClick={() => void refund(p)}>{p.status === "refund_pending" ? "返金状況を照合" : p.status === "partially_refunded" ? "残額を返金する" : "全額返金する"}</Button>
     </> : null}
    </li>; })}</ul>
+   <AdminChargebackDeterminations token={token} />
    <h2 className="font-bold">コーチ報酬の相殺台帳</h2>
    {data.adjustments.length === 0 ? <p className="text-sm">相殺の記録はありません</p> : null}
    <ul className="space-y-2">{data.adjustments.map(a => <li key={a.id} className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
     <p className="break-all">コーチ：{a.coach_id ?? "退会済み"}</p>
     <p>相殺額 {formatYen(a.amount_yen)} · 適用済み {formatYen(a.applied_yen)} · 取消 {formatYen(a.canceled_yen ?? 0)} · 未適用 {formatYen(a.remaining_yen)}</p>
     {a.compensation ? <p>支払う補償額 {formatYen(a.compensation.amount_yen)} · {a.compensation.payout_id ? "送金に組込み済み" : "月次送金待ち"}</p> : null}
-    <p className="break-all text-xs">発生元の返金：{a.refund_id}</p>
-    <Button type="button" disabled={pending} onClick={() => { const f = { ...filters, refund: a.refund_id, unapplied: false }; setDraft(f); setFilters(f); setPage(1); }}>発生元の返金・監査を確認</Button>
+    {a.refund_id ? <>
+     <p className="break-all text-xs">発生元の返金：{a.refund_id}</p>
+     <Button type="button" disabled={pending} onClick={() => { const f = { ...filters, refund: a.refund_id ?? "", unapplied: false }; setDraft(f); setFilters(f); setPage(1); }}>発生元の返金・監査を確認</Button>
+    </> : a.dispute_id ? <p className="break-all text-xs">発生元のチャージバック：{a.dispute_id}</p> : null}
    </li>)}</ul>
    <h2 className="font-bold">返金の監査記録</h2>
    <ul className="space-y-2">{data.refunds.map(f => <li key={f.id} className="space-y-1 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">

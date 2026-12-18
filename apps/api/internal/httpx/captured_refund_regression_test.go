@@ -155,7 +155,8 @@ func TestCapturedMigrationEmptyRoundtripAndBackfill(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	// No refund accounting exists; payment/earning association alone permits rollback.
-	for _, n := range []string{"000128_refund_failure_compensation.down.sql", "000127_captured_payment_refunds.down.sql"} {
+	// 000284（チャージバック差引き、本体 #1982）は同じ表に制約・ビューを足すので、先に戻す。
+	for _, n := range []string{"000285_chargeback_offsets_validate.down.sql", "000284_chargeback_offsets.down.sql", "000128_refund_failure_compensation.down.sql", "000127_captured_payment_refunds.down.sql"} {
 		if _, err := tx.Exec(ctx, migrationSQL(t, n)); err != nil {
 			t.Fatal(err)
 		}

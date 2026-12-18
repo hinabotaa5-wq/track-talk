@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({ api: vi.fn(), confirm: vi.fn() }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => ({ token: "admin" }) }));
 vi.mock("@/components/coaching-gate", () => ({ CoachingGate: ({ children }: { children: ReactNode }) => children }));
+// チャージバック判定（本体 #1982）は chargebacks.test.tsx で見る。
+vi.mock("./chargebacks", () => ({ AdminChargebackDeterminations: () => null }));
 vi.mock("@/components/confirm-dialog", () => ({ useConfirm: () => mocks.confirm }));
 vi.mock("@/lib/api", async original => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => mocks.api(...args) }));
 const data = {
