@@ -197,8 +197,15 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
   }, [load]);
 
   async function run() {
-    if (!confirm(L("前の月までの報酬を、口座を登録したコーチに送金しますか？前に失敗した送金もやり直します。"))) return;
-    if (!acquire()) return;
+    // 対象の人数と合計（目安）を確認画面に出す（穴調査 8-5）。実際の送金額はサーバーが前の月までの分で決める。
+    const targets = coaches.filter((c) => c.country_code === "JP" && !c.is_test && c.status !== "suspended" && c.unpaid_yen > 0 && c.payouts_enabled);
+    const total = targets.reduce((sum, c) => sum + c.unpaid_yen, 0);
+    const confirmed = await confirmAction({
+      title: L("国内コーチ {count}人に送金しますか？", { count: targets.length }),
+      body: L("口座を登録したコーチへ、前の月までの報酬を送金します。未送金の合計は目安で {amount} です（今月分と、最低額に届かず繰り越す分は送られません）。前に失敗した送金もやり直します。", { amount: formatYen(total) }),
+      confirmLabel: L("送金する"),
+    });
+    if (!confirmed || !acquire()) return;
     setMessage("");
     try {
       const d = await apiFetch<{ created: number; paid: number; failed: number }>("/v1/admin/coaching/payouts/run", {
@@ -247,6 +254,15 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
   }
 
   async function toggleTestFlag(coach: AdminPayoutCoach) {
+    // テスト用にすると実送金から外れるので、名前と未送金額を出して確かめる（穴調査 8-5）。外すときは確認しない。
+    if (!coach.is_test) {
+      const confirmed = await confirmAction({
+        title: L("{name} をテスト用にしますか？", { name: coach.name || L("名前なし") }),
+        body: L("テスト用のコーチは実送金の対象から外れます（未送金 {amount}）。", { amount: formatYen(coach.unpaid_yen) }),
+        confirmLabel: L("テスト用にする"),
+      });
+      if (!confirmed) return;
+    }
     if (!acquire()) return;
     setMessage("");
     try {

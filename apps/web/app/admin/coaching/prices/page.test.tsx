@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { ConfirmProvider } from "@/components/confirm-dialog";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -33,7 +34,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
 
 async function render() {
-  await act(async () => root.render(<Page />));
+  await act(async () => root.render(<ConfirmProvider><Page /></ConfirmProvider>));
   await act(async () => { await Promise.resolve(); });
 }
 
@@ -179,4 +180,21 @@ it("#1650 T6: 理由未入力では却下を確定できず、入力すると押
   await typeReason(li.querySelector("textarea")!, "表示内容と整合しません");
   expect(buttonByText(li, "却下を確定する")!.disabled).toBe(false);
   expect(api.mock.calls.some(([path]) => String(path).includes("/reject"))).toBe(false);
+});
+
+// 穴調査 8-5：承認は取り消せないので、コーチ名・プラン・新旧の価格を出して確かめてから送る。
+it("承認するは確認画面にコーチ名と新旧の価格を出し、確かめてから送る", async () => {
+  api.mockImplementation(respond([application("コーチ乙")]));
+  await render();
+  const li = container.querySelector("li")!;
+  await act(async () => buttonByText(li, "承認する")!.click());
+  expect(api.mock.calls.some(([path]) => String(path).includes("/approve"))).toBe(false);
+  const dialog = container.querySelector('[role="alertdialog"]')!;
+  expect(dialog.textContent).toContain("コーチ乙 の価格申請を承認しますか？");
+  expect(dialog.textContent).toContain("1,000円 → 2,000円");
+  expect(dialog.textContent).toContain("承認は取り消せません");
+  const ok = [...dialog.querySelectorAll("button")].find((b) => b.textContent === "承認する")!;
+  await act(async () => ok.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(api.mock.calls.some(([path, init]) => String(path) === "/v1/admin/coaching/coach-prices/app-コーチ乙/approve" && (init as { method?: string })?.method === "POST")).toBe(true);
 });

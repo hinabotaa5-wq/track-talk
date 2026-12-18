@@ -518,6 +518,15 @@ function CoachesAdmin({ token }: { token: string | null }) {
 
   // コーチの特集指定と並び順を設定する（本体 #1193）。運営だけが設定し、再デプロイなしで公開面に反映される。
   async function setFeatured(a: AdminCoachApplication, isFeatured: boolean, order: number | null) {
+    // 最後の1人を特集から外すと特集モードが切れ、承認済みのコーチ全員が公開面に出る（featured_coach.go）。先に知らせる（穴調査 8-5）。
+    if (!isFeatured && a.is_featured && items.filter((x) => x.is_featured).length <= 1) {
+      const confirmed = await confirmDialog({
+        title: `${a.name || "名前なし"} を特集から外しますか？`,
+        body: "特集のコーチが1人もいなくなります。特集モードが切れ、承認済みのコーチ全員が公開面に並びます。",
+        confirmLabel: "特集から外す",
+      });
+      if (!confirmed) return;
+    }
     try {
       const d = await apiFetch<{ application: { is_featured: boolean; featured_order: number | null } }>(`/v1/admin/coaching/coaches/${a.profile_id}/featured`, {
         method: "POST",
