@@ -1459,6 +1459,25 @@ func (q *Queries) ResubmitReviewRequest(ctx context.Context, arg ResubmitReviewR
 	return i, err
 }
 
+const reviewCoachAcceptingPayments = `-- name: ReviewCoachAcceptingPayments :one
+SELECT EXISTS (
+    SELECT 1 FROM coach_profiles c
+    WHERE c.profile_id = $1
+      AND c.status = 'approved'
+      AND c.on_duty
+      AND (c.payouts_enabled OR c.country_code <> 'JP')
+)::boolean AS accepting
+`
+
+// 本体 #2000: 指名コーチが今も有料の申込みを受け付けているか（承認済み・受付中・国内コーチは報酬口座が有効）。
+// 申込み作成時の ListReviewNominees と同じ条件のうち、作成後に変わりうるものを支払い画面の作成と割り当ての時に確かめ直す。
+func (q *Queries) ReviewCoachAcceptingPayments(ctx context.Context, coachID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, reviewCoachAcceptingPayments, coachID)
+	var accepting bool
+	err := row.Scan(&accepting)
+	return accepting, err
+}
+
 const startReviewWork = `-- name: StartReviewWork :one
 UPDATE review_requests
 SET started_at = COALESCE(started_at, statement_timestamp()),
