@@ -94,7 +94,7 @@ WITH target AS (
         updated_at = now()
     FROM target
     WHERE r.id = target.id
-    RETURNING r.id, r.requester_id, r.coach_id, r.requested_coach_id, target.old_status
+    RETURNING r.id, r.requester_id, r.coach_id, r.requested_coach_id, target.old_status, r.plan
 ), closed AS (
     UPDATE review_offers o
     SET result = 'expired',
@@ -103,7 +103,7 @@ WITH target AS (
     WHERE o.request_id = overdue.id
       AND o.result IS NULL
 )
-SELECT id, requester_id, coach_id, requested_coach_id, old_status FROM overdue;
+SELECT id, requester_id, coach_id, requested_coach_id, old_status, plan FROM overdue;
 
 -- name: CountOnDutyCoaches :one
 SELECT count(*) FROM coach_profiles c
@@ -291,7 +291,7 @@ WHERE status = 'in_review' AND coach_id IS NOT NULL
   AND CASE WHEN sqlc.arg(hours_left)::int = 24
            THEN reminder_12h_at IS NULL AND due_at > now() + interval '4 hours'
            ELSE reminder_4h_at IS NULL END
-RETURNING id, coach_id, due_at;
+RETURNING id, coach_id, due_at, plan;
 
 -- name: ReviewCoachAcceptingPayments :one
 -- 本体 #2000: 指名コーチが今も有料の申込みを受け付けているか（承認済み・受付中・国内コーチは報酬口座が有効）。

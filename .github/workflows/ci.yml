@@ -17,16 +17,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # api のテストを5つに分けて並列に流す（本体 #1977 フェーズ4）。所要の9割以上が internal/httpx なので、
-  # httpx はテスト名で4分割し、残りのパッケージを1つにまとめる。失敗したらジョブ名でどこかすぐ分かる。
+  # api のテストを流す必要があるかを決める（本体 #1977）。PR で api のテストが読むファイルに触れていなければ
+  # api-test を飛ばし、必須チェック「api」は「対象外で成功」にする。push（main）と手動実行では必ず流す。
+  # api のテストは apps/api の外も読む（apps/web/lib の版定数、deploy/ の payment-counts・identity-vault、
+  # scripts/latest-migration.sh、.github/workflows/payment-counts.yml）ので、それらも対象に含める。
+  api-changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "push: 必ず流す"; exit 0; fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)') || {
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "変更ファイルを取れないので流す"; exit 0; }
+          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '^(apps/api/|apps/web/lib/|deploy/|scripts/|\.github/workflows/|Makefile$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "api のテストが読むファイルに変更あり（または一覧が空）: 流す"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "api のテストが読むファイルに変更なし: 飛ばす"
+          fi
+
+  # api のテストを分けて並列に流す（本体 #1977 フェーズ4・6）。所要の9割以上が internal/httpx なので、
+  # httpx はテスト名で8分割し、残りのパッケージを1つにまとめる。失敗したらジョブ名でどこかすぐ分かる。
+  # httpx のテストは1つの DB を共有して1件ずつ流れるため、速くするには分割を増やすしかない（公開リポジトリなので実行時間は無料）。
   api-test:
     name: api-test (${{ matrix.shard }})
+    needs: api-changes
+    if: needs.api-changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: ["rest", "httpx:1/4", "httpx:2/4", "httpx:3/4", "httpx:4/4"]
+        shard: ["rest", "httpx:1/8", "httpx:2/8", "httpx:3/8", "httpx:4/8", "httpx:5/8", "httpx:6/8", "httpx:7/8", "httpx:8/8"]
     services:
       postgres:
         image: postgres:16-alpine
@@ -72,19 +103,27 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   # main 保護の必須チェック「api」はこのジョブ。分割した全ジョブの成功を集約する。
-  # 分割ジョブが失敗・キャンセル・スキップのどれでも失敗にし、必須チェックが欠けたまま通る状態を作らない。
+  # 分割ジョブが失敗・キャンセルなら失敗。スキップを成功と見るのは、api-changes が「対象外」と判定した
+  # ときだけ（それ以外のスキップは失敗にし、必須チェックが欠けたまま通る状態を作らない）。
   api:
     runs-on: ubuntu-latest
-    needs: [api-test, api-vuln]
+    needs: [api-changes, api-test, api-vuln]
     if: always()
     steps:
       - name: All api jobs succeeded
         env:
+          CHANGES_RESULT: ${{ needs.api-changes.result }}
+          RUN_TESTS: ${{ needs.api-changes.outputs.run }}
           TEST_RESULT: ${{ needs.api-test.result }}
           VULN_RESULT: ${{ needs.api-vuln.result }}
         run: |
-          echo "api-test=$TEST_RESULT api-vuln=$VULN_RESULT"
-          [ "$TEST_RESULT" = success ] && [ "$VULN_RESULT" = success ]
+          echo "api-changes=$CHANGES_RESULT run=$RUN_TESTS api-test=$TEST_RESULT api-vuln=$VULN_RESULT"
+          [ "$CHANGES_RESULT" = success ] && [ "$VULN_RESULT" = success ] || exit 1
+          if [ "$RUN_TESTS" = false ]; then
+            [ "$TEST_RESULT" = skipped ] && { echo "api のテストは対象外（変更なし）"; exit 0; }
+            exit 1
+          fi
+          [ "$TEST_RESULT" = success ]
 
   vault-export:
     # 金庫 DB の輸出（deploy/identity-vault/export）を合成データだけで確かめる。
