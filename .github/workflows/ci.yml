@@ -17,8 +17,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  api:
+  # api のテストを5つに分けて並列に流す（本体 #1977 フェーズ4）。所要の9割以上が internal/httpx なので、
+  # httpx はテスト名で4分割し、残りのパッケージを1つにまとめる。失敗したらジョブ名でどこかすぐ分かる。
+  api-test:
+    name: api-test (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["rest", "httpx:1/4", "httpx:2/4", "httpx:3/4", "httpx:4/4"]
     services:
       postgres:
         image: postgres:16-alpine
@@ -38,6 +46,7 @@ jobs:
       SUPABASE_JWT_SECRET: test-jwt-secret-for-ci-only
       SUPABASE_JWT_AUD: authenticated
       CORS_ORIGINS: http://localhost:3000
+      CI_API_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
@@ -45,12 +54,37 @@ jobs:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
       # DB 必須モード：DB に接続できない、または DB が無いことを理由にスキップしたテストがあれば失敗にする（本体 #1977）。
-      # ローカルの make ci-api と同じスクリプトを使う。
+      # ローカルの make ci-api と同じスクリプトを使う（分割は CI_API_SHARD）。
       - name: Test
         run: bash scripts/ci-api.sh
+
+  api-vuln:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
       - name: Check Go vulnerabilities
         working-directory: apps/api
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
+  # main 保護の必須チェック「api」はこのジョブ。分割した全ジョブの成功を集約する。
+  # 分割ジョブが失敗・キャンセル・スキップのどれでも失敗にし、必須チェックが欠けたまま通る状態を作らない。
+  api:
+    runs-on: ubuntu-latest
+    needs: [api-test, api-vuln]
+    if: always()
+    steps:
+      - name: All api jobs succeeded
+        env:
+          TEST_RESULT: ${{ needs.api-test.result }}
+          VULN_RESULT: ${{ needs.api-vuln.result }}
+        run: |
+          echo "api-test=$TEST_RESULT api-vuln=$VULN_RESULT"
+          [ "$TEST_RESULT" = success ] && [ "$VULN_RESULT" = success ]
 
   vault-export:
     # 金庫 DB の輸出（deploy/identity-vault/export）を合成データだけで確かめる。
