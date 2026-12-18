@@ -5,7 +5,7 @@
 #   bash scripts/ci-api.sh                 # 全パッケージ
 #   bash scripts/ci-api.sh ./internal/migrate   # パッケージを絞る（apps/api からの相対）
 #   CI_API_SHARD=rest bash scripts/ci-api.sh     # internal/httpx 以外の全パッケージ（CI の分割ジョブ）
-#   CI_API_SHARD=httpx:2/4 bash scripts/ci-api.sh  # internal/httpx のテストを4つに分けた2つ目（本体 #1977 フェーズ4）
+#   CI_API_SHARD=httpx:2/8 bash scripts/ci-api.sh  # internal/httpx のテストを8つに分けた2つ目（本体 #1977 フェーズ4・6）
 #
 # 分割は CI の往復時間を縮めるため。httpx が全体の9割以上の時間を占めるので、パッケージではなくテスト名で分ける。
 # テスト名は実行のたびに go test -list で取り直すので、テストを足しても分割の表を直す必要はない。
