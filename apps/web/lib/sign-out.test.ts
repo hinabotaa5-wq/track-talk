@@ -24,6 +24,7 @@ describe("clearPersonalStorage", () => {
       "review-attrs": '{"size":"26.5"}',
       "review-request-draft:v1": '{"question":"x"}',
       "post-onboarding-next:v1": '{"path":"/coaching/new"}',
+      "ph_phc_example_posthog": "{\"distinct_id\":\"x\"}",
       "tracktalk-theme": "dark",
     });
     clearPersonalStorage(storage);

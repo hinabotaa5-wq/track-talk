@@ -12,7 +12,8 @@ export type PremiumConfirmInput = {
   pb: string;
   goalTime: string;
   // グループ（テーマ名と本数）。並びは選手が作った順。subjects はグループ内の動画ごとの「動画の中でどの選手か」（本体 #1175、追加した順）。
-  groups: { title: string; count: number; subjects?: string[] }[];
+  // fileNames は動画ごとのファイル名（subjects と同じ並び）。取り違えに気づけるよう確認に出す（穴調査 13-9、本体 #2059）。
+  groups: { title: string; count: number; subjects?: string[]; fileNames?: string[] }[];
   // 米国購入（US配線 A07）の P・C・T・A。スタンダードと同じ行を使う。
   usAmounts?: ReviewConfirmInput["usAmounts"];
 };
@@ -35,7 +36,9 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
     // 動画ごとの「動画の中でどの選手か」（本体 #1175）。誤送信防止のため1本ずつ出す。
     ...groups.flatMap((group) => (group.subjects ?? []).map((subject, i) => ({
       label: L("{slot} 動画{n}", { slot: group.title, n: i + 1 }),
-      value: subject.trim(),
+      value: group.fileNames?.[i]
+        ? L("{subject}（ファイル：{file}）", { subject: subject.trim(), file: group.fileNames[i] })
+        : subject.trim(),
     }))),
     // 米国購入では usConfirmRows 側の回答期限を使うため、ここでは出さない。
     ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます") }]),

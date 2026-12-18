@@ -112,7 +112,7 @@ function baseRequest(override: RequestFixture = {}) {
 }
 
 const feedbackLabel = "この添削はどうでしたか（任意）";
-const feedbackNotice = "感想はすぐにコーチへ届きます。どの添削への感想かもコーチに分かります。";
+const feedbackNotice = "感想はすぐにコーチへ届きます。どの添削への感想かもコーチに分かります。あなたの名前はコーチに表示されず、感想が公開されることもありません。";
 
 function mockConsultationsEmpty(path: string): unknown {
   if (path.endsWith("/consultations")) {
