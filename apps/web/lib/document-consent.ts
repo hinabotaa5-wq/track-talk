@@ -23,8 +23,10 @@ import { usLegalVersions } from "./us-legal";
 // 実態に合わせて書き直し。健康情報が含まれることがあること、最小化は完全では
 // ないこと、翻訳のためAnthropicへ送られることがあることを明記）。同日の版が
 // 公開済みのため枝番にする。最終更新日は2026年12月17日のまま。
+// terms-2026-12-18: 穴調査 11-4（第6条に回答が医療上の診断・治療・リハビリの指示ではない旨、
+// 第7条にコーチが医療判断をしない義務を追加）。12/15 決定どおり通知＋継続利用で、再同意ゲートは出さない。
 export const documentConsentVersions = {
-  terms: "terms-2026-12-17b",
+  terms: "terms-2026-12-18",
   guidelines: "guidelines-2026-12-16b",
   privacy: "privacy-2026-12-17b",
 } as const;
