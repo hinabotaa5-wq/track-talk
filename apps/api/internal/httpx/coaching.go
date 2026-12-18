@@ -697,6 +697,11 @@ func (s *Server) revokeGuardian(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// 取り消したら保護者のページのリンクはすべて失効させる。再び同意したときに古いリンクが生き返らないようにする（穴調査 1-1）。
+	// 同意用のリンク（このリンクが同意用なら）は状態の確認のため残す。
+	if err := s.q.DeleteGuardianManageLinks(r.Context(), consent.MinorID); err != nil {
+		slog.Error("guardian manage links revoke", "err", err)
+	}
 	recordGuardianEvent(r.Context(), s.q, db.InsertGuardianConsentEventParams{
 		MinorID: consent.MinorID, Event: "revoked", GuardianEmail: consent.GuardianEmail,
 		SelfPayLimitYen: &consent.SelfPayLimitYen, Ip: optionalText(clientIP(r)),
