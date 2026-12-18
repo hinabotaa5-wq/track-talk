@@ -5,7 +5,8 @@ import { clearPushBinding, currentPushSession, deletePushBinding, ensurePushWork
 
 // 人ごとの localStorage のキー(ケガの復帰のお祝いを出したか、レビューの足のサイズなど)。端末の設定(言語など)は残す。
 // 動画添削の申込みの下書き（本体 #1182）も、入力した人のものなので消す。
-const personalKeyPrefixes = ["injury-celebrated:", "review-attrs", "review-request-draft:", "post-onboarding-next:"];
+// PostHog の匿名識別子（ph_<key>_posthog）も、退会・ログアウトで消して同じ端末の次の人に引き継がない（穴調査 6-9、本体 #2059）。
+const personalKeyPrefixes = ["injury-celebrated:", "review-attrs", "review-request-draft:", "post-onboarding-next:", "ph_"];
 
 export function clearPersonalStorage(storage: Pick<Storage, "length" | "key" | "removeItem">) {
   const keys: string[] = [];

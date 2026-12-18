@@ -1,3 +1,4 @@
+import { AnnotationPhotoList } from "@/components/annotation-photos";
 import { CoachingVideo } from "@/components/coaching-video";
 import { L } from "@/lib/i18n";
 import { athleteText, coachText, coachTexts, originalTextClass, type DisplayedText, type TranslationState } from "@/lib/coaching-display";
@@ -70,7 +71,7 @@ export function ReviewResponseView({ response, viewer = "requester", coach, prem
       </header>
       <TranslationNotices states={blockStates} />
       {premium ? (<>
-        <PremiumSummarySections sections={response.sections ?? []} viewer={viewer} groups={premiumGroups} purgedNote={premiumVideosPurgedNote} />
+        <PremiumSummarySections sections={response.sections ?? []} viewer={viewer} groups={premiumGroups} purgedNote={premiumVideosPurgedNote} annotationPhotos={response.annotation_photos ?? []} />
         {summary ? (
           <div data-testid="premium-summary">
             <DocSection title={L("まとめ")} tone="text-violet-300">
@@ -117,7 +118,10 @@ export function ReviewResponseView({ response, viewer = "requester", coach, prem
           {item.title.original !== null ? <p lang={item.title.originalLang} className={originalTextClass}>{item.title.original}</p> : null}
         </DocSection>
       ))}
+      {/* 注釈写真（本体 #2052）。コーチが動画のコマに描き込んだ写真。手書きの文字は翻訳しない。 */}
+      <AnnotationPhotoList photos={(response.annotation_photos ?? []).filter((photo) => photo.group_position === null)} />
       </>)}
+      {/* 見本動画（本体 #1177）は本体 #2052 で新しい回答には付かない。既存の回答だけ表示に残す。 */}
       {response.demo_video_url ? (
         <DocSection title={L("見本動画")} tone="text-slate-300">
           {/* 見どころ（本体 #1177）。見てから再生できるよう動画の上に出す。無い返答（000207 より前）では文だけ出さない。 */}

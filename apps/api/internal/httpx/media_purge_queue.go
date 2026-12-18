@@ -38,6 +38,9 @@ func withdrawMediaKind(row db.ListAccountMediaRow) (queuedMedia, bool) {
 		return queuedMedia{"video", "upload"}, cloudinary.ValidPublicID(row.PublicID)
 	case "coaching":
 		return queuedMedia{"video", cloudinary.CoachingVideoType}, cloudinary.ValidCoachingPublicID(row.PublicID)
+	case "annotation":
+		// 注釈写真（本体 #2052）。非公開の image。
+		return queuedMedia{"image", cloudinary.CoachingVideoType}, cloudinary.ValidAnnotationPublicID(row.PublicID)
 	}
 	return queuedMedia{}, false
 }
@@ -155,6 +158,9 @@ WHERE public_id = ANY($1::text[]) AND purge_resource IS NOT NULL`, batch); err !
 }
 
 func (s *Server) deleteQueuedMedia(ctx context.Context, kind queuedMedia, ids []string) error {
+	if kind.delivery == cloudinary.CoachingVideoType && kind.resource == "image" {
+		return s.cloud.DeleteAnnotations(ctx, ids)
+	}
 	if kind.delivery == cloudinary.CoachingVideoType {
 		return s.cloud.DeleteCoachingVideos(ctx, ids)
 	}

@@ -822,15 +822,17 @@ it("T5: 確定画面の進捗カードは送信中のうち並びが先の1本�
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してお支払いへ").click());
   await flush();
-  expect(container.textContent).toContain("first.mp4");
-  expect(container.textContent).not.toContain("second.mp4");
+  // 確認画面には全動画のファイル名が出る（穴調査 13-9、本体 #2059）ので、進捗カードの中だけを見る。
+  const card = () => container.querySelector('[role="progressbar"]')?.closest(".rounded-2xl")?.textContent ?? "";
+  expect(card()).toContain("first.mp4");
+  expect(card()).not.toContain("second.mp4");
   await sends.finish("first.mp4");
   expect(container.querySelector('[role="progressbar"]')?.getAttribute("aria-label")).toBe("動画を読み込んでいます");
-  expect(container.textContent).toContain("second.mp4");
-  expect(container.textContent).not.toContain("first.mp4");
+  expect(card()).toContain("second.mp4");
+  expect(card()).not.toContain("first.mp4");
   await sends.finish("second.mp4");
   // 送信中が無く変換待ちだけ → カードは出さず、完了数で待ちを示す。
-  expect(container.textContent).not.toContain("second.mp4");
+  expect(card()).toBe("");
   expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を読み込んでいます（0/2本完了）");
   await readies.finish("coaching/v1");
   expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を読み込んでいます（1/2本完了）");
@@ -979,8 +981,8 @@ it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指
   expect(confirmShown()).toBe(true);
   const dts = [...container.querySelectorAll("dt")];
   const row = (label: string) => dts.find((d) => d.textContent === label)?.nextElementSibling?.textContent;
-  expect(row("トレーニング 動画1")).toBe("画面の手前、黒いスパイク");
-  expect(row("レース 動画1")).toBe("3レーン、青いユニフォーム");
+  expect(row("トレーニング 動画1")).toMatch(/^画面の手前、黒いスパイク（ファイル：.+）$/);
+  expect(row("レース 動画1")).toMatch(/^3レーン、青いユニフォーム（ファイル：.+）$/);
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   const sent = created[0].groups as { videos: { subject_description: string }[] }[];

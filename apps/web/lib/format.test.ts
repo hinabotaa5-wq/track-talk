@@ -34,6 +34,7 @@ describe("formatDateTime の表示言語（本体 #944）", () => {
     expect(formatMonthHeading(2026, 12, true)).toBe("December 2026");
     expect(formatChatDateTime("2026-11-17T21:19:37Z")).toContain("Nov 18");
     expect(formatChatDateTime("2026-11-17T21:19:37Z")).toContain("06:19");
+    expect(formatChatDateTime("2026-11-17T21:19:37Z")).toMatch(/ JST$/);
   });
 
   it("日本語表示では日付・月見出しは従来どおり", () => {

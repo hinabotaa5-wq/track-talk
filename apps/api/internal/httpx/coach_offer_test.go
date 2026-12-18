@@ -444,12 +444,11 @@ func TestCoachOfferDemoVideoSharedWithResponse(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coach/requests/"+id+"/start", tc, nil); rec.Code != http.StatusOK {
 		t.Fatalf("start %d %s", rec.Code, rec.Body.String())
 	}
-	body := responseBody()
-	body["demo_video_public_id"] = shared
-	body["demo_video_note"] = "接地の瞬間の足の向きを見てください"
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, body); rec.Code != http.StatusOK {
-		t.Fatalf("response with shared demo %d %s", rec.Code, rec.Body.String())
+	// 回答への見本動画の添付は本体 #2052 で廃止。廃止前に作られた回答（列に見本動画が残る）を SQL で作る。
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", tc, responseBody()); rec.Code != http.StatusOK {
+		t.Fatalf("response %d %s", rec.Code, rec.Body.String())
 	}
+	execSQLArgs(t, `UPDATE review_responses SET demo_video_public_id = $2, demo_video_note = '接地の瞬間の足の向きを見てください' WHERE request_id = $1`, id, shared)
 	// 回答に使ったあとでも、プロフィールの見本として出し直せる。
 	applyCoachOffer(t, h, tc, []string{"接地の分析"}, []string{shared})
 	// 保持期間の削除で消す動画の一覧（回答の見本動画）から、プロフィールで使っている動画は外す。

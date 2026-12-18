@@ -397,3 +397,42 @@ it("プレミアム回答の各グループに質問文と動画が付き、ま�
   const coachText = container.textContent ?? "";
   expect(coachText.indexOf("全体のまとめです")).toBeGreaterThan(coachText.indexOf("回答6です"));
 });
+
+// 本体 #2052：注釈写真。スタンダードは回答の最後、プレミアムはグループの記入の下に出る。期限切れは壊れた画像を出さない。英語表示にも訳がある。
+it("#2052: 注釈写真をスタンダードは回答の最後に出し、期限切れは文で知らせる。英語でも出る", async () => {
+  const response = {
+    ...baseResponse,
+    annotation_photos: [
+      { id: "p1", group_position: null, url: "https://res.cloudinary.example/image/authenticated/p1.jpg", expired: false },
+      { id: "p2", group_position: null, url: null, expired: true },
+    ],
+  } as unknown as ReviewResponse;
+  await act(async () => root.render(<ReviewResponseView response={response} />));
+  const list = container.querySelector('[data-testid="annotation-photos"]')!;
+  const images = [...list.querySelectorAll("img")];
+  expect(images.map((img) => img.getAttribute("alt"))).toEqual(["コーチの注釈写真1"]);
+  expect(images[0].getAttribute("src")).toContain("/image/authenticated/");
+  expect(list.textContent).toContain("保存期間が過ぎたため、注釈写真は表示できません");
+  installEnglish(en);
+  setActiveLocale("en");
+  await act(async () => root.render(<ReviewResponseView response={{ ...response }} />));
+  const english = container.querySelector('[data-testid="annotation-photos"]')!;
+  expect(english.textContent).toContain("Annotated photos");
+  expect(english.querySelector("img")?.getAttribute("alt")).toBe("Coach's annotated photo 1");
+  expect(english.textContent).toContain("This annotated photo is no longer available because its storage period has ended");
+});
+
+it("#2052: プレミアムはグループごとの記入の下に、そのグループの注釈写真だけを出す", async () => {
+  const response = {
+    ...baseResponse,
+    good_point: null, fix_points: [], drill: null, hitokoto: null, summary: "まとめ",
+    sections: [
+      { group_position: 1, title: "レース", body: "レースの回答" },
+      { group_position: 2, title: "スタート", body: "スタートの回答" },
+    ],
+    annotation_photos: [{ id: "p1", group_position: 2, url: "https://x.example/p1.jpg", expired: false }],
+  } as unknown as ReviewResponse;
+  await act(async () => root.render(<ReviewResponseView response={response} />));
+  expect(container.querySelector('[data-testid="premium-section-1"] [data-testid="annotation-photos"]')).toBeNull();
+  expect(container.querySelector('[data-testid="premium-section-2"] [data-testid="annotation-photos"] img')).not.toBeNull();
+});
