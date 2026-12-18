@@ -61,7 +61,7 @@ func TestAnnouncementReachesEveryoneOnce(t *testing.T) {
 		t.Fatalf("mute all %d %s", rec.Code, rec.Body.String())
 	}
 
-	msg := map[string]any{"title": "コーチ機能が始まりました", "body": "パーソナル指導を受けられるようになりました", "url": "/coaches"}
+	msg := map[string]any{"push": true, "title": "コーチ機能が始まりました", "body": "パーソナル指導を受けられるようになりました", "url": "/coaches"}
 
 	// 管理者でなければ、人数も見られず、送れない。
 	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/announcements/recipients", a, nil); rec.Code != http.StatusForbidden {
@@ -169,4 +169,36 @@ func withAnnouncement(msg map[string]any, id, confirm string) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+func TestAnnouncementBellOnly(t *testing.T) {
+	h := setup(t)
+	admin := adminToken(t, h)
+	id := uuid.NewString()
+	path := "/v1/admin/announcements"
+	msg := map[string]any{"title": "改定", "body": "確認", "confirm": "送信", "id": id, "push": false}
+	for _, url := range []string{path, path + "/test"} {
+		if rec := doJSON(t, h, "POST", url, admin, msg); rec.Code != 422 {
+			t.Fatalf("empty destination %s %d", url, rec.Code)
+		}
+	}
+	msg["url"] = "/terms"
+	for _, url := range []string{path + "/test", path} {
+		if rec := doJSON(t, h, "POST", url, admin, msg); rec.Code != 200 {
+			t.Fatalf("%s %d %s", url, rec.Code, rec.Body.String())
+		}
+	}
+	msg["push"] = true
+	if rec := doJSON(t, h, "POST", path, admin, msg); rec.Code != 409 {
+		t.Fatal("push on replay")
+	}
+	if items, _ := listNotifications(t, h, admin); len(items) != 2 || items[0].URL != "/terms" {
+		t.Fatalf("bells %+v", items)
+	}
+	if scalar(t, "SELECT count(*) FROM push_outbox") != 0 {
+		t.Fatal("outbox")
+	}
+	if rec := doJSON(t, h, "POST", path+"/"+id+"/cancel", admin, nil); rec.Code != 200 {
+		t.Fatalf("cancel %d", rec.Code)
+	}
 }

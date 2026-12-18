@@ -104,6 +104,16 @@ func (q *Queries) CreateGuardianManageLink(ctx context.Context, arg CreateGuardi
 	return err
 }
 
+const deleteGuardianManageLinks = `-- name: DeleteGuardianManageLinks :exec
+DELETE FROM guardian_manage_links WHERE minor_id = $1
+`
+
+// 保護者のページのリンクを、その本人の分すべて失効させる。新しいリンクを出す前と、同意の取り消し時に呼ぶ（穴調査 1-1）。
+func (q *Queries) DeleteGuardianManageLinks(ctx context.Context, minorID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteGuardianManageLinks, minorID)
+	return err
+}
+
 const createGuardianNotice = `-- name: CreateGuardianNotice :one
 INSERT INTO guardian_notices (id, minor_id, kind, ref_type, ref_id, guardian_email, amount_yen, coach_name, purchased_at, status, payment_intent_id, sent_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $10 = 'sent' THEN now() END)

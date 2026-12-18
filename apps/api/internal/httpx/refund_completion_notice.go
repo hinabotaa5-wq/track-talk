@@ -76,7 +76,7 @@ func (s *Server) deliverRefundCompletionNotice(ctx context.Context, id uuid.UUID
 			return err
 		}
 		recipient = notice.RecipientID
-		message = refundCompletionMessage(notice)
+		message = refundCompletionMessage(notice, refundNoticePlan(ctx, q, notice))
 		message.Title, message.Body = localizeNotificationText(ctx, q, recipient, message.Title, message.Body)
 		inserted, err = q.InsertRefundCompletionBell(ctx, db.InsertRefundCompletionBellParams{
 			ID: id, RecipientID: recipient, Title: &message.Title, Body: &message.Body, Url: &message.URL,
@@ -101,18 +101,20 @@ func (s *Server) deliverRefundCompletionNotice(ctx context.Context, id uuid.UUID
 	}
 }
 
-func refundCompletionMessage(notice db.RefundCompletionNotice) push.Message {
+// plan は添削の依頼の plan（standard／premium）。添削の返金・取り消しの表題だけを出し分ける（本体 #1996）。
+func refundCompletionMessage(notice db.RefundCompletionNotice, plan string) push.Message {
+	label := reviewPlanLabel(plan)
 	message := push.Message{
-		Title: "スタンダードの返金が完了しました",
+		Title: label + "の返金が完了しました",
 		URL:   notice.Url,
 		Tag:   "refund-complete-" + notice.ID.String(),
 	}
 	switch notice.Kind {
 	case "review_cancel":
-		message.Title = "スタンダードの仮押さえの取り消しが完了しました"
+		message.Title = label + "の仮押さえの取り消しが完了しました"
 	case "review_partial_refund":
 		// 一部だけの返金は、全額の返金が済んだと誤解されない文面にし、返金した金額を出す（本体 #1097）。
-		message.Title = "スタンダードの代金の一部を返金しました"
+		message.Title = label + "の代金の一部を返金しました"
 		message.Body = partialRefundBody(notice)
 	case "consultation_partial_refund":
 		message.Title = "追加相談の代金の一部を返金しました"

@@ -100,6 +100,10 @@ WHERE l.token_hash = $1
 INSERT INTO guardian_manage_links (token_hash, minor_id, expires_at)
 VALUES ($1, $2, $3);
 
+-- name: DeleteGuardianManageLinks :exec
+-- 保護者のページのリンクを、その本人の分すべて失効させる。新しいリンクを出す前と、同意の取り消し時に呼ぶ（穴調査 1-1）。
+DELETE FROM guardian_manage_links WHERE minor_id = $1;
+
 -- name: InsertGuardianConsentEvent :exec
 INSERT INTO guardian_consent_events (minor_id, event, guardian_email, guardian_name, relationship, self_pay_limit_yen, previous_self_pay_limit_yen, terms_version, ip)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
