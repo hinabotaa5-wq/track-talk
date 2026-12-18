@@ -164,7 +164,8 @@ func optionalAuth(v *auth.Verifier, mfa *MFAEnrollment, coachEmail *CoachEmailGa
 // RequireAuth は、ログインしていなければ 401 を返す。
 // 二段階認証を設定済みの人が、コードを入れる前のログインで呼んだら 403(mfa_required)を返す。
 // 書き込み(POST／PUT／PATCH／DELETE)の前には、トークンのセッションがまだ有効かも確かめる。
-// 読み取りは従来どおり JWT のみで、セッションの確認はしない。
+// 読み取りは JWT のみだが、管理画面（/v1/admin/）の読み取りと、やりとりや注文を持ち出す export は
+// 書き込みと同じくセッションを確かめる（穴調査 2-4・8-2）。
 func RequireAuth(v *auth.Verifier, mfa *MFAEnrollment, admin auth.Admin) func(http.Handler) http.Handler {
 	return requireAuth(v, mfa, nil, admin)
 }
@@ -228,10 +229,22 @@ func isWriteMethod(method string) bool {
 	return false
 }
 
-// checkWriteSession は、書き込みの前にトークンのセッションが Supabase Auth でまだ有効かを確かめる。
-// 退会の requireActiveSession と応答を揃える。結果は覚えず、書き込みごとに毎回確かめる。
+// isSensitiveRead は、読み取りでもセッションを確かめるリクエストかどうかを返す（穴調査 2-4・8-2）。
+// ログアウト・パスワード変更・停止のあとも、漏れたアクセストークンの期限まで管理データの閲覧や
+// CSV・やりとりの閲覧と持ち出しができないようにする。ほかの読み取りは応答の速さを優先して JWT のみのまま。
+func isSensitiveRead(r *http.Request) bool {
+	path := r.URL.Path
+	if strings.HasPrefix(path, "/v1/admin/") || strings.HasSuffix(path, "/export") {
+		return true
+	}
+	// パーソナル指導のやりとり（本文の閲覧）も持ち出しと同じ扱いにする。
+	return strings.HasPrefix(path, "/v1/coaching/contracts/") && strings.HasSuffix(path, "/messages")
+}
+
+// checkWriteSession は、書き込み（と isSensitiveRead の読み取り）の前にトークンのセッションが Supabase Auth でまだ有効かを確かめる。
+// 退会の requireActiveSession と応答を揃える。結果は覚えず、毎回確かめる。
 func checkWriteSession(w http.ResponseWriter, r *http.Request, admin auth.Admin, identity auth.Identity, raw string) bool {
-	if !isWriteMethod(r.Method) {
+	if !isWriteMethod(r.Method) && !isSensitiveRead(r) {
 		return true
 	}
 	if admin.Misconfigured() {

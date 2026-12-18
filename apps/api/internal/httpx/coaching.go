@@ -282,7 +282,7 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := s.mail.Send(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token, p.Locale), "guardian-link-"+hash); err != nil {
+		if err := s.sendMailOnce(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token, p.Locale), "guardian-link-"+hash); err != nil {
 			slog.Warn("guardian link mail", "err", err)
 			return errMail
 		}
@@ -696,6 +696,11 @@ func (s *Server) revokeGuardian(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		MapDBError(w, err)
 		return
+	}
+	// 取り消したら保護者のページのリンクはすべて失効させる。再び同意したときに古いリンクが生き返らないようにする（穴調査 1-1）。
+	// 同意用のリンク（このリンクが同意用なら）は状態の確認のため残す。
+	if err := s.q.DeleteGuardianManageLinks(r.Context(), consent.MinorID); err != nil {
+		slog.Error("guardian manage links revoke", "err", err)
 	}
 	recordGuardianEvent(r.Context(), s.q, db.InsertGuardianConsentEventParams{
 		MinorID: consent.MinorID, Event: "revoked", GuardianEmail: consent.GuardianEmail,

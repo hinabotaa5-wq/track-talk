@@ -37,7 +37,8 @@ const (
 	usCoachAddendumVersion = "coach-addendum-2026-12-17"
 	// coachTermsVersion は海外コーチ向け Terms of Engagement の版
 	// （Web の lib/coach-terms.ts と一致させる）。
-	coachTermsVersion = "2026-12-16b"
+	// 2026-12-18: 穴調査 11-4（1B. No medical advice を追加）。
+	coachTermsVersion = "2026-12-18"
 )
 
 // usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・

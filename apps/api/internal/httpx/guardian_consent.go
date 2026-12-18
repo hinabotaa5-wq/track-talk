@@ -30,7 +30,8 @@ const minorRecordRetentionAge = 23
 // guardianRecordRetentionYears は、生まれた年月を書き写す前（マイグレーション134より前）に退会した本人の記録を残す年数（最後の取引から）。
 const guardianRecordRetentionYears = 5
 
-// guardianManageLinkLife は、上限の変更・撤回のためのリンクが使える期間。メールを送るたびに新しく作る。
+// guardianManageLinkLife は、上限の変更・撤回のためのリンクが使える期間。メールを送るたびに新しく作り、
+// 前に出したリンクは失効させる（使えるのは最新の1本だけ。穴調査 1-1）。
 const guardianManageLinkLife = 30 * 24 * time.Hour
 
 // guardianAccess は、保護者のリンクで分かること。manage は、同意用ではなく上限の変更・撤回のためのリンクで開いたとき。
@@ -44,6 +45,10 @@ type guardianAccess struct {
 func (s *Server) newGuardianManageLink(ctx context.Context, q *db.Queries, minorID uuid.UUID) (string, error) {
 	token, hash, err := newGuardianToken()
 	if err != nil {
+		return "", err
+	}
+	// リンクは保護者のページの全操作（契約・メッセージ・お支払い・上限・撤回）に使えるので、増やさない。
+	if err := q.DeleteGuardianManageLinks(ctx, minorID); err != nil {
 		return "", err
 	}
 	if err := q.CreateGuardianManageLink(ctx, db.CreateGuardianManageLinkParams{
@@ -90,7 +95,7 @@ func (s *Server) sendGuardianNotice(ctx context.Context, n db.GuardianNotice) bo
 		return false
 	}
 	m := guardianPurchaseMail(n, used, consent.SelfPayLimitYen, link, s.recipientLocale(ctx, n.MinorID))
-	if err := s.mail.Send(ctx, m, "guardian-purchase-"+n.ID.String()); err != nil {
+	if err := s.sendMailOnce(ctx, m, "guardian-purchase-"+n.ID.String()); err != nil {
 		slog.Warn("guardian purchase mail", "notice", n.ID, "err", err)
 		if err := s.q.MarkGuardianNotice(ctx, db.MarkGuardianNoticeParams{ID: n.ID, Status: "failed", LastError: optionalText(err.Error())}); err != nil {
 			slog.Error("mark guardian notice", "err", err)
@@ -134,7 +139,7 @@ func (s *Server) sendGuardianConsentedMail(ctx context.Context, consent db.Guard
 	}
 	id := uuid.New()
 	status, lastErr := "sent", (*string)(nil)
-	if err := s.mail.Send(ctx, guardianConsentedMail(*consent.GuardianEmail, consent, link, s.recipientLocale(ctx, consent.MinorID)), "guardian-consented-"+id.String()); err != nil {
+	if err := s.sendMailOnce(ctx, guardianConsentedMail(*consent.GuardianEmail, consent, link, s.recipientLocale(ctx, consent.MinorID)), "guardian-consented-"+id.String()); err != nil {
 		slog.Warn("guardian consented mail", "err", err)
 		status, lastErr = "failed", optionalText(err.Error())
 	}

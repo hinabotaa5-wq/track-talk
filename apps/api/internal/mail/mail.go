@@ -1,5 +1,7 @@
 // Package mail は、API からメールを送る。いまは保護者の同意のリンクだけ。
-// 送信は SMTP(Gmail など。独自ドメインが要らない)か Resend の API。SMTP が設定されていれば SMTP を使う。
+// 送信は SMTP(Gmail など。独自ドメインが要らない)。プライバシーポリシーで開示している送信先は Gmail だけなので、
+// SMTP が設定されていないときに Resend の本番 API へ切り替えて送ることはしない（送れないエラーにする。穴調査 7-2）。
+// Resend の経路は、テストで APIBase に偽のサーバーを入れたときだけ使う。
 package mail
 
 import (
@@ -60,7 +62,8 @@ func (c Client) Configured() bool {
 	if c.useSMTP() {
 		return c.SMTPUser != "" && c.SMTPPassword != "" && c.From != ""
 	}
-	return c.DevLog || (c.APIKey != "" && c.From != "")
+	// Resend の本番 API（APIBase が空）は開示していない送信先なので、使わない。
+	return c.DevLog || (c.APIKey != "" && c.From != "" && c.APIBase != "")
 }
 
 func (c Client) base() string {
@@ -77,7 +80,8 @@ func (c Client) httpClient() *http.Client {
 	return &http.Client{Timeout: 15 * time.Second}
 }
 
-// Send は1通送る。idempotencyKey が同じなら、Resend は24時間のあいだ二重に送らない。
+// Send は1通送る。idempotencyKey は Resend の Idempotency-Key にだけ渡る（Gmail SMTP の経路では使われない）。
+// 経路によらず同じキーで二重に送らないことは、呼び出し側（httpx の sendMailOnce、mail_sends の送信記録）が守る（本体 #1998）。
 func (c Client) Send(ctx context.Context, m Message, idempotencyKey string) error {
 	if !c.Configured() {
 		return ErrNotConfigured

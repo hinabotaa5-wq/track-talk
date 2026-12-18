@@ -37,7 +37,7 @@ const titleEnMax = 80;
 const bodyEnMax = 400;
 
 // 送信の確認を開いたときの中身。id は二度押しや再送で二重に送らないためのもの。
-type Pending = { id: string; title: string; body: string; title_en: string; body_en: string; url: string; recipients: Recipients };
+type Pending = { id: string; title: string; body: string; title_en: string; body_en: string; url: string; push: boolean; recipients: Recipients };
 
 // タップしたときに開くページの選択肢。主要タブに、規約改定などのお知らせ用に規約・プライバシーを足す（#1866）。
 const destinations = [
@@ -54,7 +54,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
   const [body, setBody] = useState("");
   const [titleEn, setTitleEn] = useState("");
   const [bodyEn, setBodyEn] = useState("");
-  const [url, setURL] = useState("/coaching");
+  const [url, setURL] = useState("");
+  const [push, setPush] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState<"" | "test" | "open" | "send" | "cancel">("");
@@ -76,8 +77,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
     void load();
   }, [load]);
 
-  const draft = { title: title.trim(), body: body.trim(), title_en: titleEn.trim(), body_en: bodyEn.trim(), url: url.trim() || "/coaching" };
-  const filled = draft.title !== "" && draft.body !== "";
+  const draft = { title: title.trim(), body: body.trim(), title_en: titleEn.trim(), body_en: bodyEn.trim(), url: url.trim(), push };
+  const filled = draft.title !== "" && draft.body !== "" && draft.url !== "";
 
   async function sendTest() {
     setBusy("test");
@@ -86,7 +87,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
     try {
       const res = await apiFetch<{ push_sent: number }>("/v1/admin/announcements/test", { method: "POST", token, body: JSON.stringify(draft) });
       setMessage(
-        res.push_sent > 0
+        !draft.push ? "自分のベルだけに試し送信しました。開くページを確認してください。" : res.push_sent > 0
           ? `自分のベルと端末(${res.push_sent}台)に試し送信しました。見え方を確かめてください`
           : "自分のベルに試し送信しました。この端末で通知をオンにすると、プッシュの見え方も確かめられます",
       );
@@ -120,7 +121,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
       const res = await apiFetch<{ in_app: number; push_recipients: number }>("/v1/admin/announcements", {
         method: "POST",
         token,
-        body: JSON.stringify({ id: pending.id, title: pending.title, body: pending.body, title_en: pending.title_en, body_en: pending.body_en, url: pending.url, confirm: typed.trim() }),
+        body: JSON.stringify({ id: pending.id, title: pending.title, body: pending.body, title_en: pending.title_en, body_en: pending.body_en, url: pending.url, push: pending.push, confirm: typed.trim() }),
       });
       setMessage(`ベル ${res.in_app}人、プッシュ ${res.push_recipients}人に送りました`);
       setPending(null);
@@ -128,7 +129,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
       setBody("");
       setTitleEn("");
       setBodyEn("");
-      setURL("/");
+      setURL("");
+      setPush(false);
     } catch (err) {
       setError(apiErrorText(err, "送信できませんでした。送信の記録を確かめてから、もう一度試してください"));
     } finally {
@@ -165,7 +167,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
       <section className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-4">
         <h2 className="font-semibold">全員にお知らせを送る</h2>
         <p className="text-xs text-slate-300">
-          全員のベルと、通知をオンにした人の端末に届きます(「運営からのお知らせ」をオフにした人を除く)。プッシュは届いたら取り消せないので、先に自分に試し送信してください。
+          通常はお知らせを受け取る人のベルにだけ届きます。プッシュは届いたら取り消せないので、先に自分に試し送信してください。
         </p>
         <label className={label}>
           <span>見出し({title.trim().length}/{titleMax})</span>
@@ -197,6 +199,10 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
               </label>
             ))}
           </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={push} onChange={e => setPush(e.target.checked)} />
+            プッシュ通知も送る
+          </label>
         </fieldset>
         {pending ? null : (
           <div className="flex flex-wrap gap-2">
@@ -231,8 +237,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
               <p className="mt-1 text-xs text-slate-400">タップで開く: {destinations.find((tab) => tab.href === pending.url)?.label ?? pending.url}</p>
             </div>
             <p className="text-sm text-slate-100">
-              ベル: <strong>{pending.recipients.in_app}人</strong> ／ プッシュ: <strong>{pending.recipients.push}人</strong>
-              {pending.recipients.push_configured ? "" : "(プッシュは未設定のため送りません)"}
+              ベル: <strong>{pending.recipients.in_app}人</strong> ／ プッシュ: <strong>{pending.push ? `${pending.recipients.push}人` : "送らない"}</strong>
+              {!pending.push || pending.recipients.push_configured ? "" : "(プッシュは未設定のため送りません)"}
             </p>
             <p className="text-xs text-amber-200">プッシュ通知は送ったら取り消せません。ベルの分はあとから消せます。</p>
             <label className={label}>

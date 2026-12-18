@@ -26,7 +26,7 @@ const (
 	// 管理画面で空欄警告を出す。長さは英語の方が長くなる分だけ広く取る。
 	announcementTitleEnMax = 80
 	announcementBodyEnMax  = 400
-	announcementURLMax   = 200
+	announcementURLMax     = 200
 	// 届かないまま3日たったら、もう出さない。
 	announcementTTL = 72 * time.Hour
 	// 送り終えるまでの上限。管理者画面の接続が切れても、ここまでは送り続ける。
@@ -36,6 +36,7 @@ const (
 )
 
 type announcementReq struct {
+	Push    bool   `json:"push"`
 	ID      string `json:"id"`
 	Title   string `json:"title"`
 	Body    string `json:"body"`
@@ -66,9 +67,7 @@ func validateAnnouncement(req announcementReq) (announcementInput, map[string]st
 		bodyEn:  strings.TrimSpace(req.BodyEn),
 		url:     strings.TrimSpace(req.URL),
 	}
-	if in.url == "" {
-		in.url = "/"
-	}
+
 	fields := map[string]string{}
 	if n := utf8.RuneCountInString(in.title); n < 1 || n > announcementTitleMax {
 		fields["title"] = "見出しは1〜40文字で入力してください"
@@ -182,7 +181,7 @@ func (s *Server) adminTestAnnouncement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent := 0
-	if s.push.Configured() {
+	if req.Push && s.push.Configured() {
 		n, err := s.sendPush(r.Context(), p.ID, testMsg, 10*time.Minute)
 		if err != nil {
 			MapDBError(w, err)
@@ -247,7 +246,7 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 			MapDBError(w, gerr)
 			return
 		}
-		if retiredNewCoachAnnouncement(existing) || existing.CanceledAt != nil ||
+		if !req.Push || retiredNewCoachAnnouncement(existing) || existing.CanceledAt != nil ||
 			existing.Title != in.title || existing.Body != in.body || existing.Url != in.url || existing.FinishedAt != nil ||
 			!sameOptionalText(existing.TitleEn, in.titleEn) || !sameOptionalText(existing.BodyEn, in.bodyEn) {
 			Error(w, http.StatusConflict, "conflict", "このお知らせはもう送りました")
@@ -262,7 +261,7 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 		}
 		// 送り直しも運営の操作として、送る前に対象つきで残す（本体 #1420）。書けなければ送らない。
 		before := map[string]any{"in_app_count": inApp, "push_recipients": existing.PushRecipients}
-		if err := recordAdminAction(r.Context(), s.q, r, p.ID, "announcement.resend", "announcement", id, before, nil); err != nil {
+		if err := recordAdminAction(r.Context(), s.q, r, p.ID, "announcement.resend", "announcement", id, before, map[string]any{"push": req.Push}); err != nil {
 			MapDBError(w, err)
 			return
 		}
@@ -286,9 +285,16 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 		}
 		// 作ったお知らせを対象に、ベルへ入れたのと同じトランザクションで残す（本体 #1420）。
 		// 書けなければベルにも入れず、プッシュも送らない。本文・題名は残さない（announcements の行で引ける）。
-		if err := recordAdminAction(r.Context(), q, r, p.ID, "announcement.send", "announcement", id, nil, map[string]any{"in_app_count": inApp}); err != nil {
+		if err := recordAdminAction(r.Context(), q, r, p.ID, "announcement.send", "announcement", id, nil, map[string]any{"in_app_count": inApp, "push": req.Push}); err != nil {
 			MapDBError(w, err)
 			return
+		}
+		// Atomically finish bell-only announcements so a retry can never enable push.
+		if !req.Push {
+			if err := q.FinishAnnouncement(r.Context(), db.FinishAnnouncementParams{ID: id}); err != nil {
+				MapDBError(w, err)
+				return
+			}
 		}
 		if err := tx.Commit(r.Context()); err != nil {
 			MapDBError(w, err)
@@ -296,13 +302,17 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if !req.Push {
+		JSON(w, http.StatusOK, map[string]any{"id": id, "in_app": inApp, "push_recipients": 0})
+		return
+	}
 	// ベルに入れたあとは、管理者画面の接続が切れても最後まで送る。Cloud Run は返事のあとに CPU を絞るので、
 	// 裏ではなく、このリクエストの中で送り切る。プッシュは待ちに入れて送り、
 	// 途中で止まっても同じ id の送り直しで未送信分だけ送る。
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), announcementSendTimeout)
 	defer cancel()
 	recipients := 0
-	if s.push.Configured() {
+	if req.Push && s.push.Configured() {
 		c, _ := findNotificationCategory(notifyAnnouncement)
 		ids, err := s.q.ListPushRecipients(ctx, db.ListPushRecipientsParams{Category: notifyAnnouncement, Exclude: []uuid.UUID{}, PushDefault: c.PushDefault})
 		if err != nil {
