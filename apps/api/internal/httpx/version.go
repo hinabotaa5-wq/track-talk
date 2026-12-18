@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hinata/track-talk/apps/api/internal/migrate"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type schemaInfo struct {
@@ -63,7 +65,8 @@ func (s *Server) logSchema() {
 	defer cancel()
 	v, err := s.schemaVersion(ctx, time.Now())
 	if err != nil {
-		slog.Error("schema version unavailable")
+		// 原因を切り分けられるよう、SQLSTATE だけを出す（本文は出さない）。42501 は権限不足（#286 の付与漏れ）。
+		slog.Error("schema version unavailable", "sqlstate", sqlState(err))
 		return
 	}
 	slog.Info("schema version", "expected", v.Expected, "db", v.DB, "dirty", v.Dirty)
@@ -101,4 +104,13 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		code = http.StatusServiceUnavailable
 	}
 	JSON(w, code, map[string]string{"status": status})
+}
+
+// sqlState は Postgres のエラーなら SQLSTATE を、それ以外は空文字を返す。
+func sqlState(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code
+	}
+	return ""
 }
