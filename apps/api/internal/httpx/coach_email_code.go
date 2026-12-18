@@ -185,7 +185,7 @@ func (s *Server) issueCoachEmailCode(w http.ResponseWriter, r *http.Request) {
 	if p, err := s.q.GetProfileByID(r.Context(), user); err == nil {
 		locale = p.Locale
 	}
-	if err := s.mail.Send(r.Context(), coachEmailCodeMail(identity.Email, code, locale), "coach-email-code-"+id.String()); err != nil {
+	if err := s.sendMailOnce(r.Context(), coachEmailCodeMail(identity.Email, code, locale), "coach-email-code-"+id.String()); err != nil {
 		// 届いていないコードが使えるまま残らないよう、無効にする。
 		if err := s.q.MarkCoachEmailCodeSendFailed(context.WithoutCancel(r.Context()), id); err != nil {
 			slog.Error("coach email code: mark send failure", "err", err, "user_id", user.String())

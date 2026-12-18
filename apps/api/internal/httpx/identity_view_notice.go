@@ -57,7 +57,7 @@ func (s *Server) notifyIdentityView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "identity-view-" + coach.String() + "-" + in.ViewedAt.UTC().Format(time.RFC3339Nano)
-	if err := s.mail.Send(r.Context(), identityViewNoticeMail(coach, in.ViewedAt), key); err != nil {
+	if err := s.sendMailOnce(r.Context(), identityViewNoticeMail(coach, in.ViewedAt), key); err != nil {
 		slog.Warn("identity view notice mail failed", "coach_id", coach, "err", err)
 		Error(w, http.StatusServiceUnavailable, "mail_unavailable", "通知を送れませんでした")
 		return

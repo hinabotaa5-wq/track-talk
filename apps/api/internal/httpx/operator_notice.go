@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -152,7 +153,7 @@ const (
 // （価格申請・申し込み・チャージバック・口座登録完了）は呼び出し側が印を戻して tick で再送し、
 // 集約対象（問い合わせ・通報）は保留に戻して tick の集約メールで再送を試みる。
 func (s *Server) notifyOperatorNotice(ctx context.Context, msg mail.Message, idempotencyKey, idKey, idValue string) error {
-	if err := s.mail.Send(ctx, msg, idempotencyKey); err != nil {
+	if err := s.sendMailOnce(ctx, msg, idempotencyKey); err != nil {
 		slog.Error(operatorNoticeMailFailed, idKey, idValue, "err", err)
 		return err
 	}
@@ -485,6 +486,12 @@ func coachPayoutNoticeMail(name string, at time.Time, adminLink string) mail.Mes
 	}
 }
 
+// coachPayoutNoticeKey は、口座登録完了の運営者通知の冪等キー。受け取れなくなってから再び受け取れるようになったら
+// 改めて知らせる設計なので、コーチごとではなく印を付けた時刻ごとに分ける（送信記録 mail_sends で7日止まらないように、本体 #1998）。
+func coachPayoutNoticeKey(coachID uuid.UUID, claimedAt time.Time) string {
+	return "coach-payout-operator-notice-" + coachID.String() + "-" + strconv.FormatInt(claimedAt.UnixMicro(), 10)
+}
+
 // notifyCoachPayoutReady は、受け取り可能になったコーチを運営者へ知らせる。
 // 送信済みの印を claim できたときだけ送るため、画面側の確認と account.updated の
 // どちらが先に遷移を拾っても二重に送らない。既に受け取り可能な既存コーチは
@@ -497,7 +504,7 @@ func (s *Server) notifyCoachPayoutReady(ctx context.Context, coachID uuid.UUID) 
 	}
 	if err := s.notifyOperatorNotice(ctx,
 		coachPayoutNoticeMail(claimed.Name, s.now(), s.operatorAdminLink()),
-		"coach-payout-operator-notice-"+coachID.String(),
+		coachPayoutNoticeKey(coachID, claimed.ClaimedAt),
 		"coach_id", coachID.String()); err != nil {
 		// 送れなければ印を戻し、tick の operator_payout_account_notices 段が5分後に送り直す（本体 #1992）。
 		releaseOperatorNotice("coach_payout", coachID.String(),
@@ -517,7 +524,7 @@ func (s *Server) sendDueCoachPayoutOperatorNotices(ctx context.Context) (int, er
 	for _, row := range rows {
 		if err := s.notifyOperatorNotice(ctx,
 			coachPayoutNoticeMail(row.Name, row.UpdatedAt, s.operatorAdminLink()),
-			"coach-payout-operator-notice-"+row.ProfileID.String(),
+			coachPayoutNoticeKey(row.ProfileID, row.ClaimedAt),
 			"coach_id", row.ProfileID.String()); err != nil {
 			releaseOperatorNotice("coach_payout", row.ProfileID.String(),
 				s.q.ReleaseCoachPayoutOperatorNotice(ctx, db.ReleaseCoachPayoutOperatorNoticeParams{ProfileID: row.ProfileID, ClaimedAt: row.ClaimedAt}))
