@@ -130,11 +130,11 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
   const result = determined && determined.source === fetched ? determined.result : undefined;
 
   // 本体 #1601：紹介バナーは、クーポンを使える申込みが実際に存在するときだけ出す。
-  // 受付中（on_duty）で、標準・プレミアムのどちらかが3,000円以上のコーチが1人以上いる場合に限る。
+  // 受付中（on_duty）で、標準・プレミアムのどちらかの価格が設定されたコーチが1人以上いる場合に限る。
+  // 25%OFFクーポンは最低利用額がないので、旧固定額クーポンの「3,000円以上」の条件は外した（運営者決定 2026-12-19、穴調査 11-7・13-7）。
   // 取得エラー・0人・価格未設定（null・古いAPI）のコーチだけのときは出さない。判定は表示中のスライドによらない。
   const showReferralBanner = result !== undefined && !("error" in result) && result.coaches.some((coach) =>
-    coach.on_duty && ((typeof coach.review_price_yen === "number" && coach.review_price_yen >= 3000)
-      || (typeof coach.premium_price_yen === "number" && coach.premium_price_yen >= 3000)));
+    coach.on_duty && (typeof coach.review_price_yen === "number" || typeof coach.premium_price_yen === "number"));
 
   // 初回読み込み中（取得中・認証の確定待ち）は、通常一覧と同じくストップウォッチだけにする。バナーや見出し文も出さない。
   // FAQ（children）は初期 HTML に残すため描くが、読み込み表示の間は globals.css の規則で隠れる（#1825）。
