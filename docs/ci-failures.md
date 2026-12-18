@@ -69,6 +69,19 @@ PR ごとに出す値：
 - 再 push：平均 1.53・中央値 1・最大 6（main 取り込みを含む）
 - 全緑までの時間：中央値 19分・最大 139分
 
+## 旧版DB前提テストの棚卸し（#1977 フェーズ3、2026-12-18）
+
+`olddb` の原因は「旧い版の DB に、最新の schema 向けに書かれた現行の sqlc クエリを流す」テストだった。生の SQL で当時の表だけを触るテストは、後の migration で列が増えても壊れない。
+
+| テスト | 旧版で流すもの | 扱い |
+|---|---|---|
+| `TestWithdrawAPIGrantsMigration`（201→202） | 退会の現行クエリ一式 | 手書きの除外リスト（`laterSchemaRead`）をやめ、SQLSTATE 42703／42P01／42883（後の版の列・表・関数が無い）で自動判定。版202の退会はステップごとのセーブポイントで流す。検証の中心の書き込み（`withdrawCoreStep`）は飛ばさず、無いエラーなら「どこへ列の準備を足すか」を出して落ちる |
+| `TestStorageCleanupSupportGrantsMigration`（199→200） | cleanup の削除4文 | 4文とも検証の中心なので飛ばさない。無いエラーのときは失敗文に準備を足す場所を出す |
+| そのほかの旧版テスト（`abolish_nickname`・`coaching_referral_*`・`coaching_upgrade`・`support_*`・`review_subject_description` など） | 当時の表への生 SQL | 後続の列追加では壊れないので変更なし |
+| `post_translation_test.go` の `CREATE TABLE posts(id)` | 一時スキーマで単一 migration を当てる最小の土台 | 参照する列が `id` だけなので残す。auth スキーマの `CREATE TABLE`（Supabase 側の表の代役）も対象外 |
+
+共通の判定は `internal/migrate/old_schema_test.go`（`laterSchemaError`・`laterSchemaHint`）。新しく旧版DBで現行クエリを流すテストを書くときは、これを使う。
+
 ## 記録
 
 | PR | ジョブ | タグ | 一言 |
