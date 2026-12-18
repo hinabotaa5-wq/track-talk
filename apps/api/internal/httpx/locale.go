@@ -175,6 +175,7 @@ var pushTitleEN = map[string]string{
 var pushBodyEN = map[string]string{
 	"お支払い情報の住所がお申し込み時の州と一致しなかったため、全額を返金します":                    "The billing address didn't match the state you declared when ordering, so we will refund the full amount.",
 	"お申し込みの条件が変わったため、全額を返金します":                                 "Your order conditions changed, so we will refund the full amount.",
+	"選んだコーチが受付を終了したため、全額を返金します":                                "The coach you chose has stopped accepting orders, so we will refund the full amount.",
 	"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
 	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。":                   "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
 	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。":                     "The guardian declined the absence extension. The contract end date is unchanged.",
