@@ -121,7 +121,7 @@ func (s *Server) notifyAdminsCoachInviteUsed(ctx context.Context, invite db.Coac
 // （coachInviteAuditState と同じ方針）。誰に渡したかのメモ（intended_for）は coach_invite_codes の行で引ける。
 func coachInviteUseAuditState(i db.CoachInviteCode) map[string]any {
 	return map[string]any{
-		"code":         i.Code,
+		"code":         maskInviteCode(i.Code),
 		"country_code": i.CountryCode,
 		"used_by":      i.UsedBy,
 		"used_at":      i.UsedAt,

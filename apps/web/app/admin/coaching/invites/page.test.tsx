@@ -40,10 +40,11 @@ async function fillRequired(withPhoto: boolean) {
   const form = container.querySelector("form")!;
   const inputs = [...form.querySelectorAll("input")];
   const areas = [...form.querySelectorAll("textarea")];
-  await type(inputs[2], "新規コーチ");
+  await type(form.querySelector<HTMLInputElement>('[data-testid="invite-intended-email"]')!, "coach@example.com");
+  await type(inputs[3], "新規コーチ");
   const eventButton = [...form.querySelectorAll("button")].find((b) => b.textContent === "100m")!;
   await act(async () => eventButton.click());
-  await type(inputs[3], "100m 10秒00");
+  await type(inputs[4], "100m 10秒00");
   await type(areas[0], "全国大会の実績");
   await type(areas[1], "https://example.com/coach");
   if (withPhoto) {
@@ -263,4 +264,22 @@ it("一覧で渡す相手・メモ・期限が見られ、未使用で期限を�
   expect(rows[1].textContent).toContain("期限切れ");
   expect(rows[2].textContent).toContain("使用済み");
   expect(rows[2].textContent).not.toContain("期限切れ");
+});
+
+// ---- 穴調査 2-6：宛先メールは必須で、発行時に送る ----
+it("宛先メールを入れずに発行しようとすると送らずにエラーを出し、入れれば intended_email を送る", async () => {
+  await render();
+  await fillRequired(true);
+  const email = container.querySelector<HTMLInputElement>('[data-testid="invite-intended-email"]')!;
+  expect(email.type).toBe("email");
+  await type(email, "");
+  await submit();
+  await act(async () => { await Promise.resolve(); });
+  const posted = () => apiFetch.mock.calls.filter(([path, options]) => path === "/v1/admin/coaching/invite-codes" && options?.method === "POST");
+  expect(posted()).toHaveLength(0);
+  expect(container.textContent).toContain("渡す相手のメールアドレスを入力してください");
+  await type(email, "Elliot@example.com");
+  await submit();
+  await act(async () => { await Promise.resolve(); });
+  expect(JSON.parse(posted()[0][1].body)).toMatchObject({ intended_email: "Elliot@example.com" });
 });

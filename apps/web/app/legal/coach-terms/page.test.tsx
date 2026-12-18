@@ -101,9 +101,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-16b");
+  expect(coachTermsVersion).toBe("2026-12-18");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-16b");
+  expect(html).toContain("Version: 2026-12-18");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {
@@ -161,4 +161,10 @@ it("#1650 T4: clause 8/9 に基準と通知・弁明手続が出る", () => {
     expect(html).toContain(phrase);
   }
   expect(html).not.toContain("payout account has been registered");
+});
+
+it("coach does not give medical diagnosis, treatment or rehabilitation instructions (hole audit 11-4)", () => {
+  const html = renderToStaticMarkup(<CoachTermsPage />);
+  expect(html).toContain("1B. No medical advice");
+  expect(html).toContain("does not give medical diagnosis, treatment, or rehabilitation instructions");
 });

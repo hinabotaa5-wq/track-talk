@@ -204,6 +204,7 @@ type CoachInviteCode struct {
 	BestRecordDisplay       string     `json:"best_record_display"`
 	ExpiresAt               time.Time  `json:"expires_at"`
 	IntendedFor             string     `json:"intended_for"`
+	IntendedEmail           *string    `json:"intended_email"`
 }
 
 type CoachLegalIdentity struct {

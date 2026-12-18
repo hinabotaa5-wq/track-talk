@@ -52,6 +52,7 @@ func signInvitePhoto(t *testing.T, h http.Handler, tok string) string {
 func inviteBody(photo string) map[string]any {
 	return map[string]any{
 		"label":           "Elliot Jones 向け",
+		"intended_email":  "elliot@example.com",
 		"name":            "Elliot Jones",
 		"events":          []string{"100m", "200m"},
 		"best_record":     "100m 10.12",
@@ -81,7 +82,15 @@ func createInvite(t *testing.T, h http.Handler, adminTok string, body map[string
 	if len(out.Invite.Code) != 8 {
 		t.Fatalf("invite code %q", out.Invite.Code)
 	}
+	// 宛先メールの照合（穴調査 2-6）は coach_invite_email_test.go で確かめる。ほかのテストは
+	// メールの無いテスト用トークンで使うため、宛先のない既存コードと同じ扱いにしておく。
+	clearInviteEmail(t, out.Invite.Code)
 	return out.Invite.Code
+}
+
+func clearInviteEmail(t *testing.T, code string) {
+	t.Helper()
+	execSQLArgs(t, `UPDATE coach_invite_codes SET intended_email=NULL WHERE code=$1`, code)
 }
 
 type inviteApplicationView struct {
@@ -97,7 +106,7 @@ func useInvite(t *testing.T, h http.Handler, tok, code string) *httptest.Respons
 	return doJSON(t, h, http.MethodPost, "/v1/coach/invite", tok, map[string]any{
 		"code":                    code,
 		"coach_terms_consent":     true,
-		"coach_terms_version":     "2026-12-16b",
+		"coach_terms_version":     "2026-12-18",
 		"coach_addendum_version":  "coach-addendum-2026-12-17",
 		"coach_terms_language":    "en",
 	})
@@ -155,7 +164,7 @@ func TestCoachInviteUseCreatesApprovedProfile(t *testing.T) {
 	var consentLogs int
 	queryRowArgs(t, `SELECT count(*) FROM consent_logs WHERE user_id=$1 AND language='en' AND (
 		(kind='coach_terms' AND version=$2) OR (kind='us_coach_addendum' AND version=$3))`,
-		[]any{user, "2026-12-16b", "coach-addendum-2026-12-17"}, &consentLogs)
+		[]any{user, "2026-12-18", "coach-addendum-2026-12-17"}, &consentLogs)
 	if consentLogs != 2 {
 		t.Fatalf("coach terms consent logs %d", consentLogs)
 	}

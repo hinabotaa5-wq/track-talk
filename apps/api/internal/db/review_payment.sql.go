@@ -12,6 +12,19 @@ import (
 	"github.com/google/uuid"
 )
 
+const countAwaitingPaymentReviews = `-- name: CountAwaitingPaymentReviews :one
+SELECT count(*)::bigint FROM review_requests
+WHERE requester_id = $1::uuid AND status = 'awaiting_payment'
+`
+
+// 同じ人の未払いの依頼（スタンダード・プレミアム）の数。未払いの申込みの量産を止める（穴調査 9-5）。
+func (q *Queries) CountAwaitingPaymentReviews(ctx context.Context, requesterID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countAwaitingPaymentReviews, requesterID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createReviewPayment = `-- name: CreateReviewPayment :one
 INSERT INTO review_payments (id, request_id, payer_id, method, amount_yen, checkout_session_id, checkout_url, session_expires_at, minor, referral_code)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)

@@ -127,6 +127,34 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 	return sess.URL, nil
 }
 
+// unpaidReviewRetention は、未払いの依頼を消すまでの時間（queries/review_payment.sql の
+// DeleteUnpaidReviewRequests の interval '2 hours' と揃える）。
+const unpaidReviewRetention = 2 * time.Hour
+
+// maxUnpaidReviews は、同じ人が同時に持てる未払いの依頼の数（穴調査 9-5）。
+const maxUnpaidReviews = 3
+
+// requireUnpaidReviewRoom は、未払いの依頼が上限に達していれば 429 を返して false にする。
+// 同じ人の作成を1つずつにするロック（LockReviewRequester）の中で数える。locked は呼び出し側で取得済みか。
+func requireUnpaidReviewRoom(w http.ResponseWriter, r *http.Request, q *db.Queries, requester uuid.UUID, locked bool) bool {
+	if !locked {
+		if err := q.LockReviewRequester(r.Context(), requester); err != nil {
+			MapDBError(w, err)
+			return false
+		}
+	}
+	n, err := q.CountAwaitingPaymentReviews(r.Context(), requester)
+	if err != nil {
+		MapDBError(w, err)
+		return false
+	}
+	if n >= maxUnpaidReviews {
+		Error(w, http.StatusTooManyRequests, "too_many_unpaid", "お支払いがまだの申込みが3件あります。お支払いを済ませるか取り消してから、もう一度お申し込みください")
+		return false
+	}
+	return true
+}
+
 // checkoutReviewRequest は、支払いがまだの依頼の支払い画面を開き直す。
 // 18歳未満は、開き直すときも宣言（guardian_permission）が要る。
 func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
@@ -145,6 +173,12 @@ func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if rr.Status != "awaiting_payment" || !rr.DueAt.After(time.Now().Add(checkoutMinLife)) {
 		Error(w, http.StatusConflict, "conflict", "この依頼はお支払いを待っていません")
+		return
+	}
+	// 未払いの依頼は作成から2時間で消える（DeleteUnpaidReviewRequests）。開き直した支払い画面が
+	// 依頼の削除後に払われないよう、削除予定時刻より前に閉じる画面だけを開く（穴調査 3-8）。
+	if !rr.CreatedAt.Add(unpaidReviewRetention).After(time.Now().Add(checkoutMinLife)) {
+		Error(w, http.StatusConflict, "checkout_window_closed", "お支払いの期限が過ぎました。もう一度お申し込みください")
 		return
 	}
 	p, ok := s.requireProfile(w, r)
@@ -226,7 +260,13 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 		return nil
 	}
 	pay, err := s.q.GetReviewPaymentBySession(ctx, sess.ID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && pay.Status != "pending") {
+	if errors.Is(err, pgx.ErrNoRows) {
+		// 支払い行の無い完了（セッション作成後に DB 記録が失敗した孤児 Checkout）。仮押さえが残ったままに
+		// ならないよう運営に知らせる（穴調査 3-5）。自動の返金・取り消しはしない。再送ループにもしない。
+		s.alertUnknownCheckout(ctx, sess)
+		return nil
+	}
+	if err == nil && pay.Status != "pending" {
 		return nil
 	}
 	if err != nil {

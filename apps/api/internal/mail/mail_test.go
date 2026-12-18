@@ -157,3 +157,14 @@ func TestBoundaryUnique(t *testing.T) {
 		seen[b] = true
 	}
 }
+
+// SMTP が未設定でも、開示していない Resend の本番 API へは切り替えない（穴調査 7-2）。
+func TestDoesNotFallBackToResendProduction(t *testing.T) {
+	c := Client{APIKey: "re_test", From: "TrackTalk <no-reply@example.com>"}
+	if c.Configured() {
+		t.Fatal("SMTP なし・APIBase なしで送信可能と判定した（Resend 本番へ切り替わる）")
+	}
+	if err := c.Send(context.Background(), Message{To: "a@example.com", Subject: "s", Text: "t"}, "k"); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("Send err=%v, want ErrNotConfigured", err)
+	}
+}

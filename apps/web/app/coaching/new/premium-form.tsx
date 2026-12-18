@@ -954,7 +954,7 @@ export function PremiumRequestForm() {
         </fieldset>
 
         {healthDetections.map((d) => <p key={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         {usPricePreview ? (
           <p className="text-sm text-slate-300">
             {L("参考価格 {price}", { price: usPricePreview })}
@@ -967,7 +967,7 @@ export function PremiumRequestForm() {
             <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             <div className="flex flex-wrap gap-2">
-              <button type="button" aria-pressed={method === "card"} onClick={() => setMethod("card")} className={chip(method === "card")}>
+              <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(priceYen) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
                 {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(priceYen) })}
                 {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
               </button>

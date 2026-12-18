@@ -132,6 +132,20 @@ describe("umamiBeforeSend", () => {
     expect(send("event", { url: "/coaching?utm_campaign=x", name: "push_guide_shown" })).toBe(false);
   });
 
+  it("does not send the page title", () => {
+    const sent = load()("event", { url: "/posts/1", title: "利用者が書いた投稿タイトル" }) as Record<string, unknown>;
+    expect(sent.url).toBe("/posts/1");
+    expect("title" in sent).toBe(false);
+  });
+
+  it("cancels analytics on admin and injury screens", () => {
+    const send = load();
+    for (const url of ["/admin", "/admin/users", "https://track-talk.netlify.app/admin/reports?x=1", "/en/admin", "/injury", "/injury/knee"]) {
+      expect(send("event", { url, title: "t" })).toBe(false);
+    }
+    expect(send("event", { url: "/administrator" })).not.toBe(false);
+  });
+
   it("removes search terms and authentication query/hash values", () => {
     expect(load()("event", {
       url: "/?q=private+search#secret",
