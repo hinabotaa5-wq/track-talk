@@ -363,6 +363,7 @@ func TestAnnouncementResumesAfterInterruption(t *testing.T) {
 	mustTokenWithSubscription(t, h, "あとで直る人", gate.server.URL+"/y")
 	id := uuid.New().String()
 	body := map[string]any{"push": true, "title": "送り直しの確認", "body": "本文です", "url": "/x", "confirm": "送信"}
+	testAnnouncementFirst(t, h, admin, body)
 	rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", admin, withID(body, id))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("first %d %s", rec.Code, rec.Body.String())

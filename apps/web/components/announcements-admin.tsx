@@ -62,6 +62,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [history, setHistory] = useState<Announcement[] | null>(null);
+  // 最後に試し送信した文面。今の文面と同じときだけ「全員に送る」を押せる（穴調査 8-4、API でも確かめる）。
+  const [testedKey, setTestedKey] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -79,6 +81,8 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
 
   const draft = { title: title.trim(), body: body.trim(), title_en: titleEn.trim(), body_en: bodyEn.trim(), url: url.trim(), push };
   const filled = draft.title !== "" && draft.body !== "" && draft.url !== "";
+  const draftKey = JSON.stringify([draft.title, draft.body, draft.title_en, draft.body_en, draft.url]);
+  const tested = filled && testedKey === draftKey;
 
   async function sendTest() {
     setBusy("test");
@@ -86,6 +90,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
     setMessage("");
     try {
       const res = await apiFetch<{ push_sent: number }>("/v1/admin/announcements/test", { method: "POST", token, body: JSON.stringify(draft) });
+      setTestedKey(draftKey);
       setMessage(
         !draft.push ? "自分のベルだけに試し送信しました。開くページを確認してください。" : res.push_sent > 0
           ? `自分のベルと端末(${res.push_sent}台)に試し送信しました。見え方を確かめてください`
@@ -131,6 +136,7 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
       setBodyEn("");
       setURL("");
       setPush(false);
+      setTestedKey("");
     } catch (err) {
       setError(apiErrorText(err, "送信できませんでした。送信の記録を確かめてから、もう一度試してください"));
     } finally {
@@ -209,9 +215,12 @@ export function AnnouncementsAdmin({ token }: { token: string | null }) {
             <Button type="button" variant="secondary" disabled={!filled || busy !== ""} onClick={() => void sendTest()}>
               {busy === "test" ? "送信中..." : "自分にだけ試し送信"}
             </Button>
-            <Button type="button" disabled={!filled || busy !== ""} onClick={() => void openConfirm()}>
+            <Button type="button" disabled={!tested || busy !== ""} onClick={() => void openConfirm()}>
               全員に送る...
             </Button>
+            {filled && !tested ? (
+              <p className="w-full text-xs text-amber-200">この文面で自分に試し送信すると、全員に送れるようになります。文面や開くページを変えたら、もう一度試し送信してください。</p>
+            ) : null}
           </div>
         )}
         {pending ? (

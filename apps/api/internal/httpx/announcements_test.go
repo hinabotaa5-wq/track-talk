@@ -202,3 +202,55 @@ func TestAnnouncementBellOnly(t *testing.T) {
 		t.Fatalf("cancel %d", rec.Code)
 	}
 }
+
+// testAnnouncementFirst は、全員へ送る前に同じ文面を管理者自身へ試し送信する（穴調査 8-4 で必須になった）。
+// 試し送信のプッシュは数に入れたくないので、ベルだけにする。
+func testAnnouncementFirst(t *testing.T, h http.Handler, token string, msg map[string]any) {
+	t.Helper()
+	body := map[string]any{"push": false}
+	for _, k := range []string{"title", "body", "url", "title_en", "body_en"} {
+		if v, ok := msg[k]; ok {
+			body[k] = v
+		}
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements/test", token, body); rec.Code != http.StatusOK {
+		t.Fatalf("announcement test send %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// 穴調査 8-4：同じ文面を自分に試し送信していなければ、全員へは送らない。文面が1文字でも違えば試し直しが要る。
+func TestAnnouncementRequiresMatchingTest(t *testing.T) {
+	h := setup(t)
+	admin := adminToken(t, h)
+	path := "/v1/admin/announcements"
+	msg := map[string]any{"title": "試し送信の確認", "body": "本文です", "url": "/coaches", "push": false}
+
+	rec := doJSON(t, h, http.MethodPost, path, admin, withAnnouncement(msg, uuid.NewString(), "送信"))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "test_required") {
+		t.Fatalf("send without test %d %s", rec.Code, rec.Body.String())
+	}
+	if n := scalar(t, "SELECT count(*) FROM announcements"); n != 0 {
+		t.Fatalf("announcement created without test: %d", n)
+	}
+
+	testAnnouncementFirst(t, h, admin, map[string]any{"title": "試し送信の確認", "body": "本文が違う", "url": "/coaches"})
+	if rec := doJSON(t, h, http.MethodPost, path, admin, withAnnouncement(msg, uuid.NewString(), "送信")); rec.Code != http.StatusConflict {
+		t.Fatalf("send after different test %d %s", rec.Code, rec.Body.String())
+	}
+	testAnnouncementFirst(t, h, admin, map[string]any{"title": "試し送信の確認", "body": "本文です", "url": "/terms"})
+	if rec := doJSON(t, h, http.MethodPost, path, admin, withAnnouncement(msg, uuid.NewString(), "送信")); rec.Code != http.StatusConflict {
+		t.Fatalf("send after test with other url %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 24時間より前の試し送信は数えない。
+	testAnnouncementFirst(t, h, admin, msg)
+	execSQLArgs(t, `UPDATE notifications SET created_at = now() - interval '25 hours' WHERE title = $1 AND body = $2 AND url = '/coaches'`, "試し送信の確認", "本文です")
+	if rec := doJSON(t, h, http.MethodPost, path, admin, withAnnouncement(msg, uuid.NewString(), "送信")); rec.Code != http.StatusConflict {
+		t.Fatalf("send after stale test %d %s", rec.Code, rec.Body.String())
+	}
+
+	testAnnouncementFirst(t, h, admin, msg)
+	if rec := doJSON(t, h, http.MethodPost, path, admin, withAnnouncement(msg, uuid.NewString(), "送信")); rec.Code != http.StatusOK {
+		t.Fatalf("send after matching test %d %s", rec.Code, rec.Body.String())
+	}
+}

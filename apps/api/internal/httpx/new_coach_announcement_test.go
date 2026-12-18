@@ -101,6 +101,7 @@ func TestNewCoachAnnouncementPendingPushIsNotRetried(t *testing.T) {
 
 	// 同じ見出しの手動配信は、一時障害後も tick から再送できる。
 	manualID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("manual:"+uuid.NewString()))
+	testAnnouncementFirst(t, h, admin, map[string]any{"title": title, "body": "運営からのお知らせです", "url": "/coaching/new"})
 	gate.failNext(1)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", admin, map[string]any{
 		"id": manualID, "push": true, "title": title, "body": "運営からのお知らせです", "url": "/coaching/new", "confirm": "送信",

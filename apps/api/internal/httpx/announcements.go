@@ -266,6 +266,20 @@ func (s *Server) adminSendAnnouncement(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		// 新しく送るお知らせは、同じ文面を24時間以内に自分へ試し送信していなければ送らない（穴調査 8-4）。
+		// 画面の文言で促すだけだったのを API でも強制する。送り直し（上の分岐）は作成時に確かめ済み。
+		testMsg := announcementMessageFor("test", in, s.recipientLocale(r.Context(), p.ID))
+		tested, terr := q.HasRecentAnnouncementTest(r.Context(), db.HasRecentAnnouncementTestParams{
+			RecipientID: p.ID, Title: &testMsg.Title, Body: &testMsg.Body, Url: &in.url,
+		})
+		if terr != nil {
+			MapDBError(w, terr)
+			return
+		}
+		if !tested {
+			Error(w, http.StatusConflict, "test_required", "先に同じ文面を自分に試し送信してください")
+			return
+		}
 		if n, err := s.q.RecentSameAnnouncement(r.Context(), db.RecentSameAnnouncementParams{Title: in.title, Body: in.body}); err != nil {
 			MapDBError(w, err)
 			return
