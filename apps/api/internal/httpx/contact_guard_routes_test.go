@@ -189,6 +189,7 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"DELETE /v1/posts/{id}/saves":                                       noGuardOutsideCoaching,
 	"DELETE /v1/product-reviews/{id}":                                   noGuardOutsideCoaching,
 	"POST /v1/products/{id}/reviews":                                    noGuardOutsideCoaching,
+	"POST /v1/coach/requests/{id}/annotation-photos":                    "注釈写真の画像だけを受け取る（本文なし。書き込みは画像として焼き込まれ、機械確認の対象外と規約第6条第5項に明記）",
 	"POST /v1/uploads/coaching-video":                                   noGuardUpload,
 	"POST /v1/uploads/image":                                            noGuardUpload,
 	"POST /v1/uploads/video":                                            noGuardUpload,

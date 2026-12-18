@@ -165,7 +165,7 @@ SELECT
     )::boolean AS open_usd_checkout;
 
 -- name: ListAccountMedia :many
--- 退会で消える行が使っている Cloudinary の写真・動画。resource は image / video / coaching（非公開の添削動画）。
+-- 退会で消える行が使っている Cloudinary の写真・動画。resource は image / video / coaching（非公開の添削動画）/ annotation（非公開の注釈写真）。
 SELECT 'image'::text AS resource, p.cloudinary_public_id::text AS public_id
 FROM posts p WHERE p.author_id = sqlc.arg('user_id') AND p.kind IN ('text', 'instagram') AND p.cloudinary_public_id IS NOT NULL
 UNION ALL
@@ -195,6 +195,10 @@ WHERE r.requester_id = sqlc.arg('user_id') AND rs.demo_video_public_id IS NOT NU
 UNION ALL
 SELECT 'coaching'::text, r.video_public_id
 FROM review_requests r WHERE r.requester_id = sqlc.arg('user_id') AND r.video_public_id IS NOT NULL
+UNION ALL
+-- 注釈写真（本体 #2052）。依頼と一緒に行が消えるので、選手の退会で消す。
+SELECT 'annotation'::text, ap.public_id
+FROM review_annotation_photos ap JOIN review_requests r ON r.id = ap.request_id WHERE r.requester_id = sqlc.arg('user_id')
 UNION ALL
 -- プレミアムの動画（本体 #1053）。依頼と一緒に消えるので、依頼の動画と同じく退会で消す。
 SELECT 'coaching'::text, v.video_public_id

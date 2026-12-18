@@ -257,7 +257,7 @@ func TestStorageCleanupWithoutCloudinarySkipsStorageStages(t *testing.T) {
 	if !slices.Equal(out.FailedStages, []string{"cloudinary_configured"}) {
 		t.Fatalf("failed %v", out.FailedStages)
 	}
-	if want := []string{"videos", "consultations", "messages", "queued_media", "unused_assets", "originals"}; !slices.Equal(out.SkippedStages, want) {
+	if want := []string{"videos", "consultations", "messages", "annotation_photos", "queued_media", "unused_assets", "originals"}; !slices.Equal(out.SkippedStages, want) {
 		t.Fatalf("skipped %v, want %v", out.SkippedStages, want)
 	}
 	var kept int

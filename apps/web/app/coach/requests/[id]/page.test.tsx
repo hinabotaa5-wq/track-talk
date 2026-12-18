@@ -196,7 +196,10 @@ it("返答フォームの項目名は4つ＋見本動画で改善点は1欄だ�
   await renderPage();
   const form = responseForm();
   const labels = [...form.querySelectorAll("label > span.font-semibold")].map((s) => s.textContent);
-  expect(labels).toEqual(["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか", "見本動画（任意、60秒まで）"]);
+  // 本体 #2052：見本動画の欄は廃止し、注釈写真（任意）の入口に置き換えた。
+  expect(labels).toEqual(["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"]);
+  expect(form.querySelector('input[type="file"]')).toBeNull();
+  expect(form.querySelector('[data-testid="annotation-photo-picker"]')?.textContent).toContain("注釈写真（任意・2枚まで）");
   const text = container.textContent!;
   for (const stale of ["（1つ）", "（1つ目）", "（2つ目", "なくてもよい"]) {
     expect(text).not.toContain(stale);
@@ -418,7 +421,7 @@ it("W1: 回答の型の4欄が順に出て、送信内容に cue・success_crite
     fix_points: ["課題"],
     drill: "ドリル 10秒×3本",
     hitokoto: "明日からこうする",
-    demo_video_public_id: "",
+    annotation_photo_ids: [],
   });
   for (const key of ["cue", "success_criteria", "next_video"]) {
     expect(key in payload).toBe(false);
@@ -612,14 +615,14 @@ it("プレミアム：グループごとに動画と意識・目的・レース�
 
   const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
   const labels = [...form.querySelectorAll("label > span.font-semibold")].map((s) => s.textContent);
-  expect(labels).toEqual(["レース全体", "ミニハードル", "まとめ", "見本動画（任意、60秒まで）"]);
+  expect(labels).toEqual(["レース全体", "ミニハードル", "まとめ"]);
   expect(form.textContent).not.toContain("一言診断");
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
   await fillTextarea(areas[0], "レースの回答");
   await fillTextarea(areas[1], "練習の回答");
   await fillTextarea(areas[2], "全体のまとめ");
   await act(async () => submitButton("回答を送る").click());
-  expect(sent).toEqual([{ sections: [{ group_position: 1, body: "レースの回答" }, { group_position: 2, body: "練習の回答" }], summary: "全体のまとめ", demo_video_public_id: "" }]);
+  expect(sent).toEqual([{ sections: [{ group_position: 1, body: "レースの回答", annotation_photo_ids: [] }, { group_position: 2, body: "練習の回答", annotation_photo_ids: [] }], summary: "全体のまとめ" }]);
   // 返却後の表示：グループごとの記入のあと、まとめが末尾に出る。
   const article = container.querySelector('article[aria-label="コーチの回答"]')!;
   const text = article.textContent!;
