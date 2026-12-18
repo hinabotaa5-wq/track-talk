@@ -4,6 +4,7 @@ import { L } from "@/lib/i18n";
 
 import { AdminCoachOffers } from "@/components/admin-coach-offers";
 import { useAuth } from "@/components/auth-provider";
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { apiErrorText, apiFetch } from "@/lib/api";
@@ -38,6 +39,7 @@ export default function CoachPricesAdmin() {
   const rows = userKey && rowsLoaded.key === userKey ? rowsLoaded.rows : null;
   const error = userKey && errorLoaded.key === userKey ? errorLoaded.message : "";
   const [pending, setPending] = useState(false);
+  const confirmAction = useConfirm();
   // 却下の確認を開いている申請（誤操作防止の2段階目）と、その理由の入力。
   const [rejecting, setRejecting] = useState<{ id: string; reason: string } | null>(null);
 
@@ -69,8 +71,20 @@ export default function CoachPricesAdmin() {
     };
   }, [token, userKey, fetchRows]);
 
-  async function approve(id: string) {
+  async function approve(r: AdminCoachPriceApplication) {
     if (pending) return;
+    // 承認は取り消せないので、コーチ名・プラン・新旧の価格を出して確かめる（穴調査 8-5）。
+    const confirmed = await confirmAction({
+      title: L("{name} の価格申請を承認しますか？", { name: r.coach_name || L("名前なし") }),
+      body: L("{plan}：{from} → {to}。承認の時点で対応中の依頼がすべて終わると切り替わります。承認は取り消せません。", {
+        plan: coachPricePlanLabels[r.plan],
+        from: r.current_price_yen != null ? formatYen(r.current_price_yen) : L("未設定"),
+        to: r.base_price ? formatBasePrice(r.base_price) : formatYen(r.price_yen),
+      }),
+      confirmLabel: L("承認する"),
+    });
+    if (!confirmed) return;
+    const id = r.id;
     setPending(true);
     setErrorLoaded({ key: userKey, message: "" });
     try {
@@ -134,7 +148,7 @@ export default function CoachPricesAdmin() {
             ) : null}
             {r.status === "pending" && rejecting?.id !== r.id ? (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={pending} onClick={() => void approve(r.id)}>{L("承認する")}</Button>
+                <Button type="button" disabled={pending} onClick={() => void approve(r)}>{L("承認する")}</Button>
                 <Button type="button" variant="secondary" disabled={pending} onClick={() => setRejecting({ id: r.id, reason: "" })}>{L("却下する")}</Button>
               </div>
             ) : null}
