@@ -294,15 +294,24 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		q := db.New(tx)
 		for _, s := range withdrawSteps(uid, withEarnings) {
-			// 後の版で足した列・表を読むステップは版202では 42703／42P01 になるため除く。
-			if laterSchemaRead(s.name) {
-				continue
+			// ステップごとにセーブポイントを切る。後の版で足した列・表を読む読み取りは版202では「無い」エラーになるので、
+			// そのステップだけ戻して続ける（権限の話ではない）。必須ステップでは許さない。
+			sp, err := tx.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if err := s.run(q); err != nil {
+			if err := s.run(db.New(sp)); err != nil {
+				sp.Rollback(ctx)
+				if laterSchemaError(err) && !withdrawCoreStep(s.name) {
+					t.Logf("withdraw step %s: 後の版の列・表を読むため版202では飛ばす: %v", s.name, err)
+					continue
+				}
 				tx.Rollback(ctx)
-				t.Fatalf("withdraw step %s: %v", s.name, err)
+				t.Fatalf("withdraw step %s: %v%s", s.name, err, withdrawHint(s.name, err))
+			}
+			if err := sp.Commit(ctx); err != nil {
+				t.Fatal(err)
 			}
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -317,14 +326,14 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		t.Fatal("201: withdraw steps unexpectedly all passed")
 	}
 	for name, err := range failures {
-		if laterSchemaRead(name) {
+		if laterSchemaError(err) && !withdrawCoreStep(name) {
 			continue // 後の版で足した列・表を読むため版201では 42703／42P01 になる。権限の話ではない。
 		}
 		if name == "DeleteProfile" {
 			continue // 監査では削除順を踏まないため RESTRICT (23503) になりうる。権限の話ではない。
 		}
 		if !denied(err) {
-			t.Fatalf("201: step %s failed with non-42501 error: %v", name, err)
+			t.Fatalf("201: step %s failed with non-42501 error: %v%s", name, err, withdrawHint(name, err))
 		}
 	}
 	if err, ok := failures["DeleteCoachingContractsForCoach"]; !ok || !denied(err) {
@@ -421,14 +430,23 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 	migrateTo2(202)
 }
 
-// laterSchemaRead は、版201・202より後の migration で足した列・表を読む読み取りステップ。
-// 版201・202の隔離 DB では列・表が無いエラーになり、権限（42501）の検査対象にならない。
-//   - ListSupportAdvanceCandidates・ListSupportFinalizations：版245の保持列
-//   - WithdrawBlockers：版247の commerce_us_checkouts（未払いの USD チェックアウト、本体 #1989）
-func laterSchemaRead(name string) bool {
+// withdrawCoreStep は、退会の検証の中心になる書き込みステップ。版201の 42501（障害の再現）と版202の成功（解消）を
+// 必ず実際に流して確かめるため、後の版の列・表が無いエラーで飛ばすことを許さない。
+// 読み取りだけのステップ（WithdrawBlockers など）は、後の版で読む列が増えても権限の検証に影響しないので対象外。
+func withdrawCoreStep(name string) bool {
 	switch name {
-	case "ListSupportAdvanceCandidates", "ListSupportFinalizations", "WithdrawBlockers":
+	case "DeleteCoachingContractsForCoach", "DeleteCoachProfileForUser", "RetireCoachProfileForWithdraw", "DeleteProfile",
+		"InsertReviewEarnings", "InsertPersonalEarnings", "InsertSupportAdvance", "InsertSupportFinalEarning",
+		"InsertSupportClawback", "InsertSupportSettlement", "DeleteUnpaidSupportAdvances",
+		"DeletePostsForUser", "DeleteCommentsForUser", "RememberDeletedAccount":
 		return true
 	}
 	return false
+}
+
+func withdrawHint(name string, err error) string {
+	if !withdrawCoreStep(name) {
+		return ""
+	}
+	return laterSchemaHint(err, "migrateTo(201) の直後の ALTER TABLE（旧版の準備）")
 }
