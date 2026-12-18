@@ -21,10 +21,12 @@ type storageCleanupResult struct {
 	TranslationItems       int64 `json:"translation_items_deleted"`
 	DocumentConsents       int64 `json:"document_consents_deleted"`
 	Notifications          int64 `json:"notifications_deleted"`
-	Competitions           int64 `json:"competitions_deleted"`
-	DomesticMajors         int64 `json:"domestic_majors_deleted"`
-	MajorHosts             int64 `json:"major_hosts_deleted"`
-	GuardianRecord         int64 `json:"guardian_records_deleted"`
+	// メールの送信記録（冪等キー）のうち7日を過ぎたもの（本体 #1998）。
+	MailSends      int64 `json:"mail_sends_deleted"`
+	Competitions   int64 `json:"competitions_deleted"`
+	DomesticMajors int64 `json:"domestic_majors_deleted"`
+	MajorHosts     int64 `json:"major_hosts_deleted"`
+	GuardianRecord int64 `json:"guardian_records_deleted"`
 	// 退会した未成年の、購入のたびの宣言の記録（保護者同意の記録と同じく、本人が23歳になる月の終わりまで）。
 	MinorDeclaration int64 `json:"minor_purchase_declarations_deleted"`
 	// 海外コーチへの提供記録のうち、最後の提供（未提供は同意）から3年を過ぎたもの（本体 #1557）。
@@ -122,6 +124,7 @@ func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
 		{"us_checkout_applications", count(&out.USCheckoutApplications, func(ctx context.Context) (int64, error) { return s.q.ClearExpiredUSCheckoutApplications(ctx, now) })},
 		{"translation_items", count(&out.TranslationItems, s.cleanupTranslationItems)},
 		{"notifications", count(&out.Notifications, s.q.DeleteOldNotifications)},
+		{"mail_sends", count(&out.MailSends, s.q.DeleteOldMailSends)},
 		{"competitions", count(&out.Competitions, func(ctx context.Context) (int64, error) {
 			return s.q.DeletePastCompetitionSeasons(ctx, int32(season))
 		})},

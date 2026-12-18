@@ -3254,6 +3254,8 @@ export const en: Readonly<Record<string, string>> = {
   "スタンダードを申し込む": "Request Standard",
   "残り {n} 枚": "{n} left",
   "このコーチは現在、スタンダードを受け付けていません": "This coach isn't currently accepting Standard requests. You can choose another coach.",
+  // 支払い時の受付再確認（本体 #2000）。
+  "このコーチは現在お申し込みを受け付けていません。別のコーチを選んでください": "This coach isn't currently accepting requests. Please choose another coach.",
   "1ヶ月プランの受付設定です。": "Settings for accepting the 1-month plan.",
   "誓約の文面が新しくなりました。もう一度同意してください。": "The pledge wording has been updated. Please agree again.",
   "受付設定": "Intake settings",

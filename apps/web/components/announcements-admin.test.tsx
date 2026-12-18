@@ -45,6 +45,14 @@ it("人数を見て「送信」と入力するまで、全員には送れない"
     type(container.querySelector("input")!, "コーチ機能が始まりました");
     type(container.querySelector("textarea")!, "パーソナル指導を受けられます");
   });
+  expect(button("全員に送る...").disabled).toBe(true);
+  expect(button("自分にだけ試し送信").disabled).toBe(true);
+  const check = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  expect(check.checked).toBe(false);
+  await act(async () => {
+    container.querySelector<HTMLInputElement>('input[type="radio"]')!.click();
+    check.click();
+  });
   await act(async () => button("全員に送る...").click());
   expect(container.textContent).toContain("ベル: 120人");
   expect(container.textContent).toContain("プッシュ: 45人");
@@ -58,7 +66,7 @@ it("人数を見て「送信」と入力するまで、全員には送れない"
   await act(async () => send.click());
   const post = fetch.mock.calls.find(([path, init]) => path === "/v1/admin/announcements" && init?.method === "POST")!;
   const payload = JSON.parse(post[1].body as string);
-  expect(payload).toMatchObject({ title: "コーチ機能が始まりました", body: "パーソナル指導を受けられます", url: "/coaching", confirm: "送信" });
+  expect(payload).toMatchObject({ title: "コーチ機能が始まりました", body: "パーソナル指導を受けられます", url: "/coaching", push: true, confirm: "送信" });
   expect(payload.id).toMatch(/^[0-9a-f-]{36}$/);
   expect(container.textContent).toContain("ベル 120人、プッシュ 44人に送りました");
 });
@@ -77,6 +85,8 @@ it("主要タブに規約・プライバシーを足した移動先から選べ�
   const request = fetch.mock.calls.find(([path]) => path === "/v1/admin/announcements/test")!;
   expect(JSON.parse(request[1].body as string).url).toBe("/terms");
   await act(async () => button("全員に送る...").click());
+  expect(JSON.parse(request[1].body as string).push).toBe(false);
+  expect(container.textContent).toContain("プッシュ: 送らない");
   expect(container.textContent).toContain("タップで開く: 規約");
 });
 

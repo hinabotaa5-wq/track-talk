@@ -164,6 +164,9 @@ jobs:
         # 決済件数確認ジョブ（deploy/cloud-run/payment-counts）。想定版を migrations の最大番号から導く形を含めて確かめる（#1977）。
         working-directory: deploy/cloud-run/payment-counts
         run: python3 -m unittest -v test_counts
+      - name: Storage cleanup setup script
+        # deploy/cloud-run/storage-cleanup.sh を gcloud のスタブで確かめる（本体 #2017）。
+        run: bash deploy/cloud-run/test_storage_cleanup.sh
 
   web:
     runs-on: ubuntu-latest

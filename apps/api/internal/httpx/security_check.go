@@ -148,7 +148,7 @@ func (s *Server) alertOps(ctx context.Context, subject, text, idempotencyKey str
 	if to == "" || !s.mail.Configured() {
 		return false
 	}
-	if err := s.mail.Send(ctx, mail.Message{To: to, Subject: "[TrackTalk] " + subject, Text: text}, idempotencyKey); err != nil {
+	if err := s.sendMailOnce(ctx, mail.Message{To: to, Subject: "[TrackTalk] " + subject, Text: text}, idempotencyKey); err != nil {
 		slog.Warn("ops alert mail", "err", err)
 		return false
 	}

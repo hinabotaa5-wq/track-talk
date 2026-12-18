@@ -65,16 +65,21 @@ func recipientLocaleQ(ctx context.Context, q *db.Queries, id uuid.UUID) string {
 var pushTitleEN = map[string]string{
 	// 添削ワークフロー
 	"スタンダードの依頼が届きました":         "New Standard request",
+	"プレミアムの依頼が届きました":          "New Premium request",
 	"スタンダードの引受期限が近づいています":     "Standard request expiring soon",
 	"スタンダードの依頼が期限を過ぎました":      "Standard request expired",
+	"プレミアムの依頼が期限を過ぎました":       "Premium request expired",
 	"添削中の依頼が期限を過ぎました":         "In-progress review expired",
 	"指名されたスタンダードの依頼が終了しました":   "Nominated review request closed",
+	"指名されたプレミアムの依頼が終了しました":    "Nominated Premium request closed",
 	"選んだコーチが依頼を引き受けられませんでした":  "Chosen coach couldn't take the request",
 	"コーチがスタンダードの依頼を引き受けました":   "Coach accepted the review request",
 	"コーチが依頼を辞退しました":           "Coach declined the request",
 	"コーチが依頼を返却しました":           "Coach returned the request",
 	"スタンダードの返金が完了しました":        "Standard refund completed",
+	"プレミアムの返金が完了しました":         "Premium refund completed",
 	"スタンダードの仮押さえの取り消しが完了しました": "Standard hold voided",
+	"プレミアムの仮押さえの取り消しが完了しました":  "Premium hold voided",
 	"追加相談の返金が完了しました":          "Consultation refund completed",
 	"スタンダードの返答が届きました":         "Your Standard response arrived",
 	"添削の補足を頼まれました":            "Asked for a review follow-up",
@@ -147,6 +152,7 @@ var pushTitleEN = map[string]string{
 	"コメントがありました":                             "New comment",
 	"コーチの不在日の延長について、ご確認ください":                 "Please review the coach's absence extension",
 	"スタンダードの代金の一部を返金しました":                    "Partial refund for your Standard request",
+	"プレミアムの代金の一部を返金しました":                     "Partial refund for your Premium request",
 	"プレミアムの回答が届きました":                         "Your Premium response arrived",
 	"不在日の延長に合意し、契約の終了日を変更しました":               "Absence extension agreed; contract end date changed",
 	"保護者からメッセージが届きました":                       "Message from a guardian",
@@ -261,17 +267,21 @@ func localizeNotificationText(ctx context.Context, q *db.Queries, recipient uuid
 }
 
 var (
-	reviewDueTitlePattern    = regexp.MustCompile(`^スタンダードの返却期限まであと(\d+)時間$`)
+	reviewDueTitlePattern    = regexp.MustCompile(`^(スタンダード|プレミアム)の返却期限まであと(\d+)時間$`)
 	couponExpiryTitlePattern = regexp.MustCompile(`^紹介特典クーポンの有効期限まであと(\d+)日以内です$`)
 )
 
 func localizeNotificationTitlePattern(title string) string {
 	if m := reviewDueTitlePattern.FindStringSubmatch(title); m != nil {
 		unit := "hours"
-		if m[1] == "1" {
+		if m[2] == "1" {
 			unit = "hour"
 		}
-		return "Standard response due in " + m[1] + " " + unit
+		plan := "Standard"
+		if m[1] == "プレミアム" {
+			plan = "Premium"
+		}
+		return plan + " response due in " + m[2] + " " + unit
 	}
 	if m := couponExpiryTitlePattern.FindStringSubmatch(title); m != nil {
 		return "Your referral coupon expires within " + m[1] + " days"
@@ -419,13 +429,13 @@ func invertPushTable(table map[string]string) map[string]string {
 }
 
 var (
-	reviewDueTitlePatternEN    = regexp.MustCompile(`^Standard response due in (\d+) hours?$`)
+	reviewDueTitlePatternEN    = regexp.MustCompile(`^(Standard|Premium) response due in (\d+) hours?$`)
 	couponExpiryTitlePatternEN = regexp.MustCompile(`^Your referral coupon expires within (\d+) days$`)
 )
 
 func delocalizeNotificationTitlePattern(title string) string {
 	if m := reviewDueTitlePatternEN.FindStringSubmatch(title); m != nil {
-		return "スタンダードの返却期限まであと" + m[1] + "時間"
+		return reviewPlanLabel(strings.ToLower(m[1])) + "の返却期限まであと" + m[2] + "時間"
 	}
 	if m := couponExpiryTitlePatternEN.FindStringSubmatch(title); m != nil {
 		return "紹介特典クーポンの有効期限まであと" + m[1] + "日以内です"
