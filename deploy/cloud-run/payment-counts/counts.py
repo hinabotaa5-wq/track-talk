@@ -69,6 +69,12 @@ INFO = {
     "coaching_payment_pending_session_open": "SELECT count(*) FROM coaching_payments p WHERE p.status = 'pending' AND p.session_expires_at > now()",
     # Card payments for reviews that used a coupon (the charged amount is price - coupon, #1031).
     "review_payment_with_coupon": "SELECT count(*) FROM review_payments p JOIN review_requests r ON r.id = p.request_id WHERE r.coupon_discount_yen > 0",
+    # CHECK/FK constraints still NOT VALID in the public schema (#2044: 000273 was validated by 000290; #2052: 000292 by 000293).
+    "constraints_not_validated": "SELECT count(*) FROM pg_constraint c WHERE c.connamespace = 'public'::regnamespace AND NOT c.convalidated",
+    # The four coupon checks that 000290 validates (hole audit 12-10). 0 means validated.
+    "coupon_constraints_not_validated": "SELECT count(*) FROM pg_constraint c WHERE c.connamespace = 'public'::regnamespace AND NOT c.convalidated AND c.conname IN ('coaching_coupons_amount_yen_check','coaching_coupons_terms_check','commerce_coupon_pairs_terms_check','commerce_coupons_terms_check')",
+    # Reviews answered with a demo video before #2052 retired it; their display is kept.
+    "review_response_with_demo_video": "SELECT count(*) FROM review_responses rs WHERE rs.demo_video_public_id IS NOT NULL",
 }
 
 ROW_COUNT_TABLES = ("review_payment_earning_links", "captured_refund_earnings", "coach_refund_adjustments",
@@ -76,7 +82,7 @@ ROW_COUNT_TABLES = ("review_payment_earning_links", "captured_refund_earnings", 
                     "coach_refund_application_reversals")
 
 REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), ("review_payments", "session_expires_at"),
-                           ("review_requests", "returned_at"), ("review_requests", "use_tickets"), ("review_requests", "coach_id"),
+                           ("review_requests", "returned_at"), ("review_responses", "demo_video_public_id"), ("review_requests", "use_tickets"), ("review_requests", "coach_id"),
                            ("coach_earnings", "source"), ("coach_earnings", "review_request_id"), ("coach_earnings", "consultation_id"),
                            ("coach_earnings", "gross_yen"), ("coach_earnings", "platform_subsidy_yen"), ("review_requests", "coupon_discount_yen"),
                            ("review_payment_earning_links", "payment_id"), ("review_payment_earning_links", "earning_id"),
