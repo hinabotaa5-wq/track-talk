@@ -63,25 +63,30 @@ export function UsLegalConsentCheckboxes({
 
 // 申告居住国・州。取得できるまでは空文字で、米国向け同意チェックは
 // 出さない（サーバ側でも未同意の購入は止める）。
-export function useResidence(token: string | null): { country: string; state: string; loaded: boolean } {
-  const [residence, setResidence] = useState<{ token: string; country: string; state: string; loaded: boolean }>();
+export function useResidence(token: string | null): { country: string; state: string; purchaseReason: string; loaded: boolean } {
+  const [residence, setResidence] = useState<{ token: string; country: string; state: string; purchaseReason: string; loaded: boolean }>();
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    apiFetch<{ country: string; state: string }>("/v1/me/residence", { token })
+    apiFetch<{ country: string; state: string; purchase_reason?: string }>("/v1/me/residence", { token })
       .then((data) => {
-        if (!cancelled) setResidence({ token, country: data.country ?? "", state: data.state ?? "", loaded: true });
+        if (!cancelled) setResidence({ token, country: data.country ?? "", state: data.state ?? "", purchaseReason: data.purchase_reason ?? "", loaded: true });
       })
       .catch(() => {
         // 取得失敗時は日本向け表示のまま。同意・購入可否はサーバが判定する。
-        if (!cancelled) setResidence({ token, country: "", state: "", loaded: true });
+        if (!cancelled) setResidence({ token, country: "", state: "", purchaseReason: "", loaded: true });
       });
     return () => {
       cancelled = true;
     };
   }, [token]);
   // 特集はログアウト後も表示されるので、前のセッションの価格を残さない。
-  return residence?.token === token ? residence : { country: "", state: "", loaded: false };
+  return residence?.token === token ? residence : { country: "", state: "", purchaseReason: "", loaded: false };
+}
+
+// 米国居住で、購入スイッチが閉じているために申し込めない（本体 #1991）。
+export function usOrderingClosed(residence: { country: string; purchaseReason: string }): boolean {
+  return residence.country === "US" && residence.purchaseReason === "us_purchase_disabled";
 }
 
 export function useResidenceCountry(token: string | null): string {

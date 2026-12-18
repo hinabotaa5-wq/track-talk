@@ -964,3 +964,25 @@ it("本体 #1882: 種目を複数選んで申し込める。最後の種目は�
   expect(created[0].use_tickets).toBeUndefined();
   expect(created[0].ticket_kind).toBeUndefined();
 });
+
+it.each([
+  ["us_purchase_disabled", true],
+  ["age_assessment_required", false],
+])("#1991: プレミアムの申込みも、米国でスイッチが閉じている間だけ告知に差し替える (%s)", async (reason, closed) => {
+  window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1");
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/me/residence") return { country: "US", state: "KY", purchase_reason: reason };
+    return baseApi(path, options);
+  });
+  await render();
+  const notice = container.querySelector('[data-testid="us-ordering-not-open"]');
+  const submit = container.querySelector('form button[type="submit"]');
+  if (closed) {
+    expect(notice).not.toBeNull();
+    expect(submit).toBeNull();
+  } else {
+    expect(notice).toBeNull();
+    expect(submit).not.toBeNull();
+  }
+});

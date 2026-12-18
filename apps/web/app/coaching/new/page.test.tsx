@@ -1670,3 +1670,37 @@ it("割合クーポンを最低利用額未満で選べ、固定額だけに理�
   expect(confirm.textContent).toContain("クーポン−375円（クーポン1枚）");
   expect(await postedBody(confirm, "確定してお支払いへ")).toMatchObject({ use_coupon: true, coupon_id: "percent" });
 });
+
+// ---- 本体 #1991：米国の受付開始前は、申込みボタンの代わりに告知を出す ----
+
+async function renderUSResidence(purchaseReason: string) {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === "/v1/me/coaching") return mocks.me;
+    if (path === "/v1/me/residence") return { country: "US", state: "KY", purchase_reason: purchaseReason };
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
+    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1500, payments: true, due_at: "2026-11-06T00:00:00Z" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  await act(async () => {});
+}
+
+const submitButton = () => container.querySelector<HTMLButtonElement>('form button[type="submit"]');
+
+it("#1991: 米国居住でスイッチが閉じている間は、申込みボタンの代わりに受付開始前の告知を出す", async () => {
+  await renderUSResidence("us_purchase_disabled");
+  const notice = container.querySelector('[data-testid="us-ordering-not-open"]');
+  expect(notice?.textContent).toBe("米国居住の方のお申し込みは、まだ受け付けていません。登録は今でもできます。受付を始めたらお知らせします。WA・CT・NV・AK・CO の5州にお住まいの方はお申し込みいただけません。");
+  expect(submitButton()).toBeNull();
+});
+
+it("#1991: 他の理由や購入可のときは従来どおり申込みボタンを出し、告知は出さない", async () => {
+  for (const reason of ["age_assessment_required", "us_residence"]) {
+    await renderUSResidence(reason);
+    expect(container.querySelector('[data-testid="us-ordering-not-open"]')).toBeNull();
+    expect(submitButton()).not.toBeNull();
+  }
+});
