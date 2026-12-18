@@ -126,3 +126,21 @@ func TestAlertOpsNotConfigured(t *testing.T) {
 		t.Fatal("mail not configured: alerted")
 	}
 }
+
+// 穴調査 3-5：支払い行の無い Checkout の完了は運営に知らせる。同じセッションは1回だけ。
+func TestAlertUnknownCheckoutOnce(t *testing.T) {
+	ctx := context.Background()
+	s := &Server{cfg: config.Config{OpsAlertEmail: "ops@example.com"}, mail: mail.Client{DevLog: true}}
+	sess := stripe.CheckoutSession{ID: "cs_orphan_1", PaymentIntent: "pi_orphan_1", AmountTotal: 5500, Currency: "jpy", Metadata: map[string]string{"kind": "review"}}
+	if !s.alertUnknownCheckout(ctx, sess) {
+		t.Fatal("first: not alerted")
+	}
+	if s.alertUnknownCheckout(ctx, sess) {
+		t.Fatal("second: alerted twice")
+	}
+	other := sess
+	other.ID = "cs_orphan_2"
+	if !s.alertUnknownCheckout(ctx, other) {
+		t.Fatal("other session: not alerted")
+	}
+}

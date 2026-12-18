@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -168,6 +169,25 @@ func (s *Server) alertUnknownRefund(ctx context.Context, n refundNotice, when ti
 	s.alertOps(ctx, "見覚えのない返金がありました",
 		fmt.Sprintf("種類: 返金\nStripe ID: %s\n支払い: %s\n金額: %d円\n日時: %s\nダッシュボード: https://dashboard.stripe.com/payments/%s\n\n心当たりがなければ、Stripe のセキュリティ履歴を確認し、APIキーを入れ替えてください。",
 			n.RefundID, n.PaymentIntent, n.Amount, when.Format(time.RFC3339), n.PaymentIntent),
+		key)
+}
+
+// alertUnknownCheckout は、こちらに支払い行の無い Checkout の完了を運営へ知らせる（穴調査 3-5）。
+// 支払い画面を作った後に DB 記録が失敗すると、URL は利用者に返らないが、払われた場合は仮押さえ・入金が
+// 宙に浮く。同じセッションは1回だけ。返金・取り消しは運営がダッシュボードで判断する。
+// 知らせを送れたら true。
+func (s *Server) alertUnknownCheckout(ctx context.Context, sess stripe.CheckoutSession) bool {
+	key := "checkout:" + sess.ID
+	if !s.markSecurityConnectionSeen(key) {
+		return false
+	}
+	// codeql[go/log-injection] 金額は数値（int）で改行を含み得ない。文字列の値は logval.String を通している（本体 #1490）。
+	slog.Warn("unknown stripe checkout completed", "session", logval.String(sess.ID), "payment_intent", logval.String(sess.PaymentIntent),
+		"amount", sess.AmountTotal, "currency", logval.String(sess.Currency), "kind", logval.String(sess.Metadata["kind"]))
+	return s.alertOps(ctx, "記録のない支払いが完了しました",
+		fmt.Sprintf("種類: 支払い画面（%s）\nStripe セッション: %s\n支払い: %s\n金額: %d %s\n\nこちらに支払いの記録がありません（支払い画面を作った後の記録に失敗した可能性）。"+
+			"ダッシュボードで支払いを確かめ、仮押さえの取り消しか返金を判断してください: https://dashboard.stripe.com/payments/%s",
+			sess.Metadata["kind"], sess.ID, sess.PaymentIntent, sess.AmountTotal, strings.ToUpper(sess.Currency), sess.PaymentIntent),
 		key)
 }
 
