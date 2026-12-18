@@ -293,6 +293,25 @@ func (c Config) StripeMode() string {
 	return "test"
 }
 
+// SecurityWarnings は、本番（Stripe の本番鍵がある構成）で欠けていると防御が静かに外れる設定を、起動時の警告にする
+// （穴調査 2-8・8-9・6-10、本体 #2060）。値は出さず、どの設定かだけを返す。本番以外では何も返さない。
+func (c Config) SecurityWarnings() []string {
+	if c.StripeMode() != "live" {
+		return nil
+	}
+	var out []string
+	if !c.StaffMFARequired {
+		out = append(out, "STAFF_MFA_REQUIRED is not enabled: admin APIs do not require aal2")
+	}
+	if !c.CoachEmail2FARequired {
+		out = append(out, "COACH_EMAIL_2FA_REQUIRED is not enabled: coaches can sign in without the email code")
+	}
+	if c.MailDevLog {
+		out = append(out, "MAIL_DEV_LOG is enabled: mail bodies are logged instead of being sent")
+	}
+	return out
+}
+
 // parseCORSOrigins は CORS_ORIGINS（カンマ区切り）を検証して origin の列にする（防御監査 INF-FULL-29）。
 // `*` や http(s) でない値を起動時に止める。`*` を通すと、資格情報つきの跨ぎ通信を
 // 全サイトに開く設定ミスに気づけなくなるため。値そのものの解釈（末尾スラッシュ等）は変えない。

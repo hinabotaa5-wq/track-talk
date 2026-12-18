@@ -295,6 +295,11 @@ func TestCoachPriceSwitchWaitsForActiveRequests(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"price_yen":2500`) {
 		t.Fatalf("estimate after switch %d %s", rec.Code, rec.Body.String())
 	}
+	// 公開していない（存在しない・特集で隠れた）コーチの価格は、詳細と同じ coach_not_public（穴調査 1-3、本体 #2060）。
+	rec = doJSON(t, h, http.MethodGet, "/v1/coaching/estimate?tier=coach&event=100m&coach="+uuid.NewString(), a3, nil)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "coach_not_public") {
+		t.Fatalf("estimate for a non-public coach %d %s", rec.Code, rec.Body.String())
+	}
 	after := chosenReview(t, h, a3, coach.String(), "card")
 	if base := requestBasePrice(t, after); base != 2500 {
 		t.Fatalf("after base %d", base)

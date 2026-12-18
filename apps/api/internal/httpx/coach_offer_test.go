@@ -217,12 +217,16 @@ func TestCoachOfferApplyOverwriteWithdraw(t *testing.T) {
 		t.Fatal("offer created a price application")
 	}
 
-	// コーチ詳細に追加項目（原文）と見本動画が出る。
+	// 非表示のあいだ（coachOffersHidden、本体 #1234）は、承認済みでもコーチ詳細の API に追加項目・見本動画を出さない
+	// （穴調査 5-2-8、本体 #2060）。コーチ本人の画面（myCoachOffers）には有効セットが出る。
 	c := publicCoachJSON(t, h, coach)
 	items, _ := c["offer_items"].([]any)
 	videos, _ := c["demo_videos"].([]any)
-	if len(items) != 1 || items[0] != "スタート局面の詳しい分析" || len(videos) != 1 {
-		t.Fatalf("public offers %v %v", c["offer_items"], c["demo_videos"])
+	if len(items) != 0 || len(videos) != 0 {
+		t.Fatalf("public offers while hidden %v %v", c["offer_items"], c["demo_videos"])
+	}
+	if v := myCoachOffers(t, h, tc); len(v.Items) != 1 || len(v.DemoVideos) != 1 {
+		t.Fatalf("own offers %+v", v)
 	}
 	if strings.Contains(publicCoachJSONRaw(t, h, coach), mine) && strings.Contains(publicCoachJSONRaw(t, h, coach), `"public_id"`) {
 		t.Fatal("public detail exposes public_id")

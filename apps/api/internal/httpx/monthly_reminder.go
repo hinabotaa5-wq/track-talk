@@ -125,9 +125,9 @@ func (s *Server) sendMonthly(ctx context.Context, month time.Time) (int64, int64
 			Body:    &monthlyReminderMessage.Body,
 			Url:     &monthlyReminderMessage.URL,
 		}); err != nil {
+			// 入れられなかった月は印を付けず、呼び直しで入れ直す（穴調査 10、本体 #2060）。
 			slog.Warn("monthly reminder: notifications", "err", err)
-		}
-		if err := s.q.MarkMonthlyReminderInAppDone(ctx, month); err != nil {
+		} else if err := s.q.MarkMonthlyReminderInAppDone(ctx, month); err != nil {
 			slog.Warn("monthly reminder: in-app done", "err", err)
 		}
 	}

@@ -1099,7 +1099,22 @@ func (s *Server) getPublicCoach(w http.ResponseWriter, r *http.Request) {
 	}
 	out[0]["offer_items"] = offers[id].Items
 	out[0]["demo_videos"] = s.demoVideosJSON(offers[id].Videos, false)
+	// 追加項目・見本動画を非表示にしているあいだは、公開 API からも出さない（穴調査 5-2-8、本体 #2060）。
+	if coachOffersHidden {
+		out[0]["offer_items"] = []string{}
+		out[0]["demo_videos"] = []any{}
+	}
 	JSON(w, http.StatusOK, out[0])
+}
+
+// coachIsPublic は、コーチが公開コーチ詳細に出る条件（承認・公開価格・特集で隠れていない）を満たすか。
+// 価格を返す見積りの経路は、これを満たさないコーチに詳細と同じ coach_not_public を返す（穴調査 1-3、本体 #2060）。
+func (s *Server) coachIsPublic(ctx context.Context, coachID uuid.UUID) (bool, error) {
+	out, err := s.publicCoaches(ctx, &coachID)
+	if err != nil {
+		return false, err
+	}
+	return len(out) > 0, nil
 }
 
 func publicCoachNotFound(w http.ResponseWriter) {

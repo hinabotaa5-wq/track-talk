@@ -36,6 +36,8 @@ import (
 	"time"
 )
 
+// 非正本（穴調査 6-14、本体 #2060）：本番のどこからも呼ばれていない。現行の方針・実挙動の正本ではなく、
+// 実際の削除・計測・委託先は各ジョブ（storage cleanup・保持の削除など）、Web の計測設定、プライバシーポリシーが決める。
 // AnalyticsAllowed は解析・トラッカーを置いてよい画面かを返します。
 // コーチング画面（申込み・やりとり・管理のコーチング）では置きません。
 func AnalyticsAllowed(pathname string) bool {
@@ -72,7 +74,9 @@ type Vendor struct {
 	Disclosed bool
 }
 
-// CurrentVendors は現行実態の委託先一覧です。
+// 非正本（穴調査 6-14、本体 #2060）：本番のどこからも呼ばれていない。現行の方針・実挙動の正本ではなく、
+// 実際の削除・計測・委託先は各ジョブ（storage cleanup・保持の削除など）、Web の計測設定、プライバシーポリシーが決める。
+// CurrentVendors は委託先一覧の古い写しです（Gmail SMTP への移行を反映していない）。
 // 開示文面の列挙と一致させることが開放前ゲートです。
 func CurrentVendors() []Vendor {
 	return []Vendor{
@@ -89,6 +93,8 @@ func CurrentVendors() []Vendor {
 	}
 }
 
+// 非正本（穴調査 6-14、本体 #2060）：本番のどこからも呼ばれていない。現行の方針・実挙動の正本ではなく、
+// 実際の削除・計測・委託先は各ジョブ（storage cleanup・保持の削除など）、Web の計測設定、プライバシーポリシーが決める。
 // ValidateDisclosure は委託先一覧と開示文面の列挙が一致し、
 // 使ってよい委託先だけかを検証します。
 func ValidateDisclosure(vendors []Vendor, disclosedNames []string) error {
@@ -334,6 +340,8 @@ const (
 	RetentionFailedUpload  RetentionCategory = "failed_upload"
 )
 
+// 非正本（穴調査 6-14、本体 #2060）：本番のどこからも呼ばれていない。現行の方針・実挙動の正本ではなく、
+// 実際の削除・計測・委託先は各ジョブ（storage cleanup・保持の削除など）、Web の計測設定、プライバシーポリシーが決める。
 // DeletionDue は注文終端・契約終了等を起算点とする削除期限です。
 // 失敗アップロード・未成年疑いは確認完了後速やかに削除するため
 // 起算点そのものを返します。税記録は米国7年を採ります。

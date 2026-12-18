@@ -122,6 +122,8 @@ func TestLogPathHidesGuardianToken(t *testing.T) {
 		"/v1/guardian/" + token:                           "/v1/guardian/:token",
 		"/v1/guardian/" + token + "/contracts/x/messages": "/v1/guardian/:token/contracts/x/messages",
 		"/v1/posts/123":                                   "/v1/posts/123",
+		"/v1/admin/coaching/invite-codes/TT-ABCD-1234":    "/v1/admin/coaching/invite-codes/:code",
+		"/v1/admin/coaching/invite-codes":                 "/v1/admin/coaching/invite-codes",
 		"/health":                                         "/health",
 	} {
 		if got := logPath(in); got != want {
