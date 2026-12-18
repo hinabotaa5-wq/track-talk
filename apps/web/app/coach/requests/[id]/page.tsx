@@ -471,7 +471,7 @@ export default function CoachReviewRequestPage() {
 
       <section aria-label={L("依頼内容")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
         <h2 className="text-sm font-semibold text-slate-300">{L("依頼内容")}</h2>
-        {/* プレミアム（本体 #1053 補足）は、動画をグループごとにまとめ、各グループの意識・目的と、レース全体のグループの動画のタイム・風速・コンディションを併記する。 */}
+        {/* プレミアム（本体 #1053 補足）は、動画をグループごとにまとめ、各グループの意識・目的と、レースのグループの動画のタイム・風速・コンディションを併記する。 */}
         {isPremium(request) ? (
           <>
             <AthleteInfo request={request} />

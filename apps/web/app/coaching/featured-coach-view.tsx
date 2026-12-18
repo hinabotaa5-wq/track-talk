@@ -310,7 +310,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
       heading: L("プレミアム"),
       titles: [
         L("動画5本を見てもらえる"),
-        L("レース・スタート・後半・練習内容のコメント"),
+        L("レース・スタート・後半・トレーニングのコメント"),
         L("全体のまとめ"),
       ],
       chipClass: premiumOfferChipClass,

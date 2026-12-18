@@ -46,7 +46,7 @@ export function PremiumCoachList({ onSettled }: { onSettled?: () => void }) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-200">
-        {L("動画をテーマごとのグループ（{slots}など）に分けて、合わせて{max}本まで送れます。練習の動画だけでも大丈夫です。コーチがグループごとに回答し、最後にまとめを返します。", {
+        {L("動画をテーマごとのグループ（{slots}など）に分けて、合わせて{max}本まで送れます。トレーニングの動画だけでも大丈夫です。コーチがグループごとに回答し、最後にまとめを返します。", {
           slots: premiumKinds.map((kind) => premiumKindLabels[kind]).join(L("、")),
           max: maxPremiumVideos,
         })}

@@ -37,7 +37,7 @@ type premiumGroupSpec struct {
 
 func g(kind string, n int) premiumGroupSpec { return premiumGroupSpec{kind: kind, n: n} }
 
-// premiumBody は、プレミアムの申込の本文。グループごとに「意識・目的」を書き、レース全体のグループの動画にはタイム等を付ける。
+// premiumBody は、プレミアムの申込の本文。グループごとに「意識・目的」を書き、レースのグループの動画にはタイム等を付ける。
 // 同じテンプレのグループが重なるときはテーマ名に番号を付ける。
 func premiumBody(t *testing.T, h http.Handler, tok string, coach uuid.UUID, specs ...premiumGroupSpec) map[string]any {
 	t.Helper()
@@ -234,23 +234,25 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	// T2：0本・6本・6グループは弾く。
 	expect422(t, h, tu, premiumBody(t, h, tu, coach), "videos")
 	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("practice", 3), g("race", 3)), "videos")
-	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("other", 1), g("practice", 1), g("start", 1)), "groups")
+	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("second_half", 1), g("practice", 1), g("start", 1)), "groups")
+	// 本体 #2053：新規の枠はレース／スタート／後半／トレーニング（practice）の4つ。「その他」（other）は新しく作れない。
+	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1), g("other", 1)), "groups.1.kind")
 	// 動画のないグループは作れない。
 	empty := premiumBody(t, h, tu, coach, g("race", 1), g("start", 0))
 	expect422(t, h, tu, empty, "groups.1.videos")
-	// T3：レース全体以外のグループの動画にはタイム等を書けない。
+	// T3：レース以外のグループの動画にはタイム等を書けない。
 	wrong := premiumBody(t, h, tu, coach, g("start", 1))
 	premiumGroupsOf(wrong)[0]["videos"].([]map[string]any)[0]["race_time"] = "11秒00"
 	expect422(t, h, tu, wrong, "groups.0.videos.0.race_time")
 	// G3：意識・目的に連絡先らしき文字列は書けない（どのグループでも）。
-	contact := premiumBody(t, h, tu, coach, g("race", 1), g("other", 1))
+	contact := premiumBody(t, h, tu, coach, g("race", 1), g("second_half", 1))
 	premiumGroupsOf(contact)[1]["focus_note"] = "詳しくは example@example.com へ"
 	expect422(t, h, tu, contact, "groups.1.focus_note")
 	// 本体 #1269：意識・目的・見てほしいことは必須。未送信・空白だけ・記号だけは弾く。
-	missing := premiumBody(t, h, tu, coach, g("race", 1), g("other", 1))
+	missing := premiumBody(t, h, tu, coach, g("race", 1), g("second_half", 1))
 	delete(premiumGroupsOf(missing)[0], "focus_note")
 	expect422(t, h, tu, missing, "groups.0.focus_note")
-	blank := premiumBody(t, h, tu, coach, g("race", 1), g("other", 1))
+	blank := premiumBody(t, h, tu, coach, g("race", 1), g("second_half", 1))
 	premiumGroupsOf(blank)[1]["focus_note"] = "   "
 	expect422(t, h, tu, blank, "groups.1.focus_note")
 	symbols := premiumBody(t, h, tu, coach, g("practice", 1))
@@ -265,7 +267,7 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 
 	// T2・G1：5本ちょうど・5グループ（同じテンプレの2つ目も可）で申し込める。テーマ名は自由に付けられる。
 	// 旧形式（event のみ）でも申込でき、events は [event] に正規化される。
-	five := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("other", 1), g("practice", 1))
+	five := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("second_half", 1), g("practice", 1))
 	premiumGroupsOf(five)[3]["title"] = "腕振りドリル"
 	created := createPremium(t, h, tu, five, "pi_card_premium_groups")
 	if created.Event != "100m" || !slices.Equal(created.Events, []string{"100m"}) {
@@ -328,7 +330,7 @@ func assertPremiumGroups(t *testing.T, v premiumView) {
 		}
 	}
 	// グループは選手が作った順。テーマ名の既定はテンプレ名。
-	if !slices.Equal(titles, []string{"レース全体", "スタート", "練習", "腕振りドリル", "practice2"}) {
+	if !slices.Equal(titles, []string{"レース", "スタート", "トレーニング", "腕振りドリル", "practice2"}) {
 		t.Fatalf("groups %v", titles)
 	}
 	if v.VideoCount != 5 || len(v.PremiumGroups[0].Videos) != 1 {
@@ -427,7 +429,7 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	for _, s := range mine.Response.Sections {
 		got = append(got, fmt.Sprintf("%d:%s", s.GroupPosition, s.Title))
 	}
-	if !slices.Equal(got, []string{"1:レース全体", "2:練習", "3:スタート"}) {
+	if !slices.Equal(got, []string{"1:レース", "2:トレーニング", "3:スタート"}) {
 		t.Fatalf("sections %v", got)
 	}
 	// 報酬は tick で記録する。割引前 ¥8,000 × 70% = ¥5,600。
@@ -700,6 +702,7 @@ func TestPremiumGroupsMigrationRoundTrip(t *testing.T) {
 		got = append(got, fmt.Sprintf("%d:%s:%s:%s:%d:%s", pos, kind, title, note, n, body))
 	}
 	rows.Close()
+	// 既存データ（000199 で作られた旧テーマ名）は #2053 後も書き換えない。
 	if !slices.Equal(got, []string{"1:race:レース全体::1:レースについて", "2:practice:練習:前傾を保つ:2:練習について"}) {
 		t.Fatalf("migrated %v", got)
 	}
@@ -770,7 +773,7 @@ func TestProbationIncludesPremiumSections(t *testing.T) {
 		if r.Summary == nil || !strings.HasPrefix(*r.Summary, "全体のまとめです") {
 			t.Fatalf("probation summary %v", r.Summary)
 		}
-		if len(r.Sections) != 2 || r.Sections[0].Title != "レース全体" || r.Sections[1].Title != "スタート" ||
+		if len(r.Sections) != 2 || r.Sections[0].Title != "レース" || r.Sections[1].Title != "スタート" ||
 			!strings.Contains(r.Sections[0].Body, "グループ1について") || !strings.Contains(r.Sections[1].Body, "グループ2について") {
 			t.Fatalf("probation sections %+v", r.Sections)
 		}
@@ -862,7 +865,7 @@ func TestPremiumMultiEventAndLegacySix(t *testing.T) {
 	}
 
 	// 上限変更前の6本・6グループ依頼は、新規上限に掛からず閲覧・回答できる。
-	legacyBody := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("other", 1), g("practice", 1))
+	legacyBody := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("second_half", 1), g("practice", 1))
 	legacy := createPremium(t, h, tu, legacyBody, "pi_card_premium_legacy_six")
 	execSQLArgs(t, `INSERT INTO review_request_video_groups (request_id, position, kind, title, focus_note)
 		VALUES ($1, 6, 'other', 'その他', '既存6本目の意識')`, legacy.ID)

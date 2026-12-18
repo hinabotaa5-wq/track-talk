@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // プレミアムの申込（本体 #1053、補足 7231984993・補足2 7231991592）。動画をテーマごとのグループに分けて合計5本まで送る。
-// 意識・目的の欄は全グループにあり、この時のタイム・風速・コンディションはレース全体のグループの動画にだけ出る。
+// 意識・目的の欄は全グループにあり、この時のタイム・風速・コンディションはレースのグループの動画にだけ出る。
 const apiFetch = vi.fn();
 const upload = vi.hoisted(() => vi.fn());
 // 変換待ち（本体 #2030 で送信と分けた）。既定はすぐ ready。
@@ -141,15 +141,15 @@ it("未ログインならフォームを描画せず、プラン・コーチ・�
   expect(apiFetch).not.toHaveBeenCalled();
 });
 
-it("グループはテンプレ5つから作れ、同じテンプレの2つ目は番号付きのテーマ名になる。意識・目的は全グループに出て、タイム等はレース全体の動画だけ", async () => {
+it("グループはテンプレ4つ（#2053）から作れ、同じテンプレの2つ目は番号付きのテーマ名になる。意識・目的は全グループに出て、タイム等はレースの動画だけ", async () => {
   await render();
   const templates = [...container.querySelectorAll('[data-testid="premium-add-group"] button')].map((b) => b.textContent);
-  expect(templates).toEqual(["＋レース全体", "＋スタート", "＋後半", "＋練習", "＋その他"]);
-  await addGroup("レース全体");
-  await addGroup("練習");
-  await addGroup("練習");
-  expect(groups().map((g) => g.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("レース全体"), expect.stringContaining("練習")]));
-  expect(container.textContent).not.toContain("練習2");
+  expect(templates).toEqual(["＋レース", "＋スタート", "＋後半", "＋トレーニング"]);
+  await addGroup("レース");
+  await addGroup("トレーニング");
+  await addGroup("トレーニング");
+  expect(groups().map((g) => g.textContent)).toEqual(expect.arrayContaining([expect.stringContaining("レース"), expect.stringContaining("トレーニング")]));
+  expect(container.textContent).not.toContain("トレーニング2");
   expect(container.querySelector('input[name="title"]')).toBeNull();
   for (const g of groups()) expect(g.querySelector('textarea[name="focus_note"]')).not.toBeNull();
   await addVideo(groups()[0], "race.mp4");
@@ -159,7 +159,7 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
   expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual(["アップロード完了"]);
   expect(groups()[0].querySelector('input[name="race_time"]')).not.toBeNull();
   expect(groups()[0].querySelector('input[name="wind_speed"]')).not.toBeNull();
-  // 本体 #1201 T5：レース全体の動画の入力は「この時のタイム／風速」だけで、コンディションの欄は無い。
+  // 本体 #1201 T5：レースの動画の入力は「この時のタイム／風速」だけで、コンディションの欄は無い。
   expect(groups()[0].querySelector('[name="body_condition"]')).toBeNull();
   expect(groups()[0].textContent).not.toContain("コンディション");
   expect(groups()[1].querySelector('input[name="race_time"]')).toBeNull();
@@ -168,7 +168,7 @@ it("グループはテンプレ5つから作れ、同じテンプレの2つ目�
 // 本体 #1269 T1：グループの記入欄は意識・目的に加えて「何を見てほしいか」も書ける文言にする（欄・キー・上限は不変）。
 it("#1269 T1: グループの記入欄のラベルと入力例に「何を見てほしいか」が含まれ、旧文言は出ない", async () => {
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   const area = groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement;
   expect(area.closest("label")?.querySelector("span")?.textContent).toBe("何を意識して取り組んでいるか・何が目的か・何を見てほしいか");
   expect(area.placeholder).toBe("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい");
@@ -177,8 +177,8 @@ it("#1269 T1: グループの記入欄のラベルと入力例に「何を見て
 
 it("#1269: 記入欄は必須（必須の表示は出さない）。未記入・空白だけのグループがあると確認へ進めず、その欄に指摘が出る", async () => {
   await render();
-  await addGroup("練習", null);
-  await addGroup("その他", "   ");
+  await addGroup("トレーニング", null);
+  await addGroup("スタート", "   ");
   await addVideo(groups()[0], "a.mp4");
   await addVideo(groups()[1], "b.mp4");
   const label = groups()[0].querySelector('textarea[name="focus_note"]')!.closest("label")!;
@@ -213,7 +213,7 @@ it("T2: 内容確認の案内文を動画欄（グループ）の下、お支払
   expect(notice?.textContent).toBe("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。");
   expect(notice?.getAttribute("role")).toBeNull();
   expect(container.querySelector('[data-testid="premium-add-group"]')!.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  await addGroup("レース全体");
+  await addGroup("レース");
   expect(groups()[0].compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(container.querySelector('button[type="submit"]')!.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
 });
@@ -232,9 +232,9 @@ it("本体 #1200: 期限切れ時の返金案内は割引クーポンの返還�
 
 it("動画のないグループがあると確認へ進めず、外せば送れる。送る形はグループごとの意識・目的とレースの入力（T2・T3・G3）", async () => {
   await render();
-  await addGroup("レース全体");
-  await addGroup("練習");
-  await addGroup("その他");
+  await addGroup("レース");
+  await addGroup("トレーニング");
+  await addGroup("後半");
   await addVideo(groups()[0], "race.mp4");
   await addVideo(groups()[1], "drill1.mp4");
   await addVideo(groups()[1], "drill2.mp4");
@@ -249,7 +249,7 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   await act(async () => (groups()[2].querySelector("button") as HTMLButtonElement).click());
   await act(async () => button("申込み内容を確認する").click());
   expect(container.textContent).toContain("グループごとの動画");
-  expect(container.textContent).toContain("レース全体 1本、練習 2本");
+  expect(container.textContent).toContain("レース 1本、トレーニング 2本");
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(created).toHaveLength(1);
@@ -258,14 +258,14 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   expect(created[0].plan).toBe("premium");
   expect(created[0].videos).toBeUndefined();
   expect(created[0].groups).toEqual([
-    { kind: "race", title: "レース全体", focus_note: "後半の失速を減らしたい", videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン", race_time: "11秒02", wind_speed: null }] },
-    { kind: "practice", title: "練習", focus_note: "接地を体の真下に", videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }, { video_public_id: "coaching/v3", subject_description: "3レーン" }] },
+    { kind: "race", title: "レース", focus_note: "後半の失速を減らしたい", videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン", race_time: "11秒02", wind_speed: null }] },
+    { kind: "practice", title: "トレーニング", focus_note: "接地を体の真下に", videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }, { video_public_id: "coaching/v3", subject_description: "3レーン" }] },
   ]);
 });
 
 it("合計5本で追加の入口が消える。1つのグループに5本全部入れられる（G4・本体 #1882）", async () => {
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   for (let i = 1; i <= 4; i++) await addVideo(groups()[0], `drill${i}.mp4`);
   const input = groups()[0].querySelector('input[type="file"]') as HTMLInputElement;
   Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "drill5.mp4", { type: "video/mp4" })] });
@@ -287,7 +287,7 @@ it("合計5本で追加の入口が消える。1つのグループに5本全部�
 
 it("動画でないファイルを選ぶと「動画ファイルを選んでください」が出て取り込まれず、動画は従来どおり取り込まれる（本体 #1109 T3）", async () => {
   await render();
-  await addGroup("レース全体");
+  await addGroup("レース");
   const group = groups()[0];
   const input = group.querySelector('input[type="file"]') as HTMLInputElement;
   Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "memo.png", { type: "image/png" })] });
@@ -378,7 +378,7 @@ it.each([
 
 it("PT2: 100MB超・60.5秒超の動画は署名取得もアップロードも始めない（60.5秒までは通る）", async () => {
   await render();
-  await addGroup("レース全体");
+  await addGroup("レース");
   const group = groups()[0];
   const input = group.querySelector('input[type="file"]') as HTMLInputElement;
   const tooBig = new File(["x"], "too-big.mp4", { type: "video/mp4" });
@@ -401,8 +401,8 @@ it("PT2: 100MB超・60.5秒超の動画は署名取得もアップロードも�
 
 it("PT11: 同じテーマのグループが複数あっても確認へ進める", async () => {
   await render();
-  await addGroup("レース全体");
-  await addGroup("レース全体");
+  await addGroup("レース");
+  await addGroup("レース");
   await addVideo(groups()[0], "race1.mp4");
   await addVideo(groups()[1], "race2.mp4");
   await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "全体");
@@ -419,7 +419,7 @@ it("PT4: アップロード・変換待ちの途中で確定すると完了を�
     return pending.promise;
   });
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   expect(signCalls()).toBe(1);
   expect(upload).toHaveBeenCalledTimes(1);
@@ -439,7 +439,7 @@ it("PT4: アップロード・変換待ちの途中で確定すると完了を�
   await flush();
   expect(requestCalls()).toBe(1);
   expect(upload).toHaveBeenCalledTimes(1);
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン" }] }]);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "トレーニング", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v1", subject_description: "3レーン" }] }]);
 });
 
 it("アップロード途中で確定すると、確定後の進捗カードも「動画を読み込んでいます」になる", async () => {
@@ -450,7 +450,7 @@ it("アップロード途中で確定すると、確定後の進捗カードも�
     return pending.promise;
   });
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   await act(async () => progress({ loaded: 5, total: 10, percent: 50 }));
   await act(async () => button("申込み内容を確認する").click());
@@ -471,7 +471,7 @@ it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1
     .mockImplementationOnce(async () => { throw new Error("failed"); })
     .mockImplementationOnce(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }));
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "first.mp4");
   await addVideo(groups()[0], "second.mp4");
   await flush();
@@ -484,14 +484,14 @@ it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1
   await flush();
   expect(uploadCallsFor("first.mp4")).toBe(1);
   expect(uploadCallsFor("second.mp4")).toBe(2);
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "トレーニング", focus_note: defaultNote, videos: [
     { video_public_id: "coaching/v1", subject_description: "3レーン" }, { video_public_id: "coaching/v3", subject_description: "3レーン" },
   ] }]);
 });
 
 it("PT6: POST が失敗した後の再送信では完了済み動画をアップロードし直さない", async () => {
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   expect(upload).toHaveBeenCalledTimes(1);
   const baseApi = apiFetch.getMockImplementation()!;
@@ -527,7 +527,7 @@ it.each([
     return baseApi(path, options);
   });
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   await act(async () => button("申込み内容を確認する").click());
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
@@ -559,7 +559,7 @@ it("有効な紹介コードで checkout_url があればロックを保持し�
   });
   try {
     await render();
-    await addGroup("練習");
+    await addGroup("トレーニング");
     await addVideo(groups()[0], "run.mp4");
     await act(async () => button("申込み内容を確認する").click());
     const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
@@ -585,7 +585,7 @@ it("紹介コードチェックの通信失敗は catch でロックを解放し
     return baseApi(path, options);
   });
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   await act(async () => button("申込み内容を確認する").click());
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
@@ -602,7 +602,7 @@ it.each(["動画", "グループ"])("PT7: 実行中の%sを外すと abort し�
   const pending = deferred<{ public_id: string }>();
   upload.mockImplementationOnce(() => pending.promise);
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "removed.mp4");
   const signal = upload.mock.calls[0][4] as AbortSignal;
   expect(signal.aborted).toBe(false);
@@ -613,18 +613,18 @@ it.each(["動画", "グループ"])("PT7: 実行中の%sを外すと abort し�
   expect(signal.aborted).toBe(true);
   await act(async () => pending.reject(new DOMException("Aborted", "AbortError")));
   await flush();
-  if (target === "グループ") await addGroup("練習");
+  if (target === "グループ") await addGroup("トレーニング");
   await addVideo(groups()[0], "kept.mp4");
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してお支払いへ").click());
   await flush();
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "トレーニング", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
   expect(uploadCallsFor("removed.mp4")).toBe(1);
 });
 
 it("PT8: 完了済みの動画を外すと POST に含めず、残りの順序で組み立てる", async () => {
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "removed.mp4");
   await addVideo(groups()[0], "kept.mp4");
   const remove = groups()[0].querySelectorAll('[data-testid="premium-video"] button')[0] as HTMLButtonElement;
@@ -634,7 +634,7 @@ it("PT8: 完了済みの動画を外すと POST に含めず、残りの順序�
   await flush();
   expect(signCalls()).toBe(2);
   expect(upload).toHaveBeenCalledTimes(2);
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "トレーニング", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
 });
 
 // 本体 #2030：送信と変換待ちを分ける。同時送信は最大2本、変換待ちは送信枠を使わない。
@@ -678,7 +678,7 @@ it("T1: 同時送信は2本まで。3本目はアップロード待ちで、1本
   const sends = manualSends();
   manualReadies();
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4");
   await addVideo(groups()[0], "b.mp4");
   await addVideo(groups()[0], "c.mp4");
@@ -698,7 +698,7 @@ it("T2: 変換待ちの間に次の送信が進み、変換待ちは並行。完
   const sends = manualSends();
   const readies = manualReadies();
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4");
   await addVideo(groups()[0], "b.mp4");
   await addVideo(groups()[0], "c.mp4");
@@ -729,7 +729,7 @@ it("T3: 送信中・アップロード待ち・変換待ちのどれを外して
   const sends = manualSends();
   const readies = manualReadies();
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4");
   await addVideo(groups()[0], "b.mp4");
   await addVideo(groups()[0], "c.mp4");
@@ -761,7 +761,7 @@ it("T3: 送信中・アップロード待ち・変換待ちのどれを外して
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してお支払いへ").click());
   await flush();
-  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v3", subject_description: "3レーン" }] }]);
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "トレーニング", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v3", subject_description: "3レーン" }] }]);
   expect(signCalls()).toBe(3);
 });
 
@@ -772,7 +772,7 @@ it("T4: 送信失敗・変換待ちの失敗（タイムアウト）があって
     .mockImplementation(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }));
   const readies = manualReadies();
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4");
   await addVideo(groups()[0], "b.mp4");
   await addVideo(groups()[0], "c.mp4");
@@ -816,7 +816,7 @@ it("T5: 確定画面の進捗カードは送信中のうち並びが先の1本�
   const sends = manualSends();
   const readies = manualReadies();
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "first.mp4");
   await addVideo(groups()[0], "second.mp4");
   await act(async () => button("申込み内容を確認する").click());
@@ -843,7 +843,7 @@ it("T6: コンポーネントの破棄で送信中・変換待ちのすべてを
   const sends = manualSends();
   const readies = manualReadies();
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4");
   await addVideo(groups()[0], "b.mp4");
   await addVideo(groups()[0], "c.mp4");
@@ -862,7 +862,7 @@ it("T6: コンポーネントの破棄で送信中・変換待ちのすべてを
 
 it("T7: 即 ready の1本は待ちなく確定でき、複数グループの5本でも同時送信は2本・POST は並び順", async () => {
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "only.mp4");
   expect(statuses()).toEqual(["アップロード完了"]);
   await act(async () => button("申込み内容を確認する").click());
@@ -877,8 +877,8 @@ it("T7: グループが分かれた5本でも T1・T2 が成り立つ", async ()
   const sends = manualSends();
   const readies = manualReadies();
   await render();
-  await addGroup("レース全体");
-  await addGroup("練習");
+  await addGroup("レース");
+  await addGroup("トレーニング");
   for (const name of ["r1.mp4", "r2.mp4"]) await addVideo(groups()[0], name);
   for (const name of ["p1.mp4", "p2.mp4", "p3.mp4"]) await addVideo(groups()[1], name);
   expect(upload).toHaveBeenCalledTimes(2);
@@ -914,7 +914,7 @@ it("PT10: クーポン経由でも完了済み動画を再利用し、checkout_u
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   await act(async () => button("クーポンを使う（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
@@ -931,7 +931,7 @@ it("PT12: コンポーネントの破棄で実行中のアップロードを abo
   const pending = deferred<{ public_id: string }>();
   upload.mockImplementationOnce(() => pending.promise);
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   const signal = upload.mock.calls[0][4] as AbortSignal;
   expect(signal.aborted).toBe(false);
@@ -950,8 +950,8 @@ const confirmShown = () => container.textContent?.includes("確定してお支�
 
 it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指摘が出る。全本入力すると確認画面に動画ごとの行が出て、送信の各動画に含まれる", async () => {
   await render();
-  await addGroup("練習");
-  await addGroup("レース全体");
+  await addGroup("トレーニング");
+  await addGroup("レース");
   await addVideo(groups()[0], "drill.mp4", null);
   // 練習グループ（レース情報なし）でも、動画の直下に必須欄が出る。
   const [first] = subjectInputs();
@@ -979,8 +979,8 @@ it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指
   expect(confirmShown()).toBe(true);
   const dts = [...container.querySelectorAll("dt")];
   const row = (label: string) => dts.find((d) => d.textContent === label)?.nextElementSibling?.textContent;
-  expect(row("練習 動画1")).toBe("画面の手前、黒いスパイク");
-  expect(row("レース全体 動画1")).toBe("3レーン、青いユニフォーム");
+  expect(row("トレーニング 動画1")).toBe("画面の手前、黒いスパイク");
+  expect(row("レース 動画1")).toBe("3レーン、青いユニフォーム");
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   const sent = created[0].groups as { videos: { subject_description: string }[] }[];
@@ -989,8 +989,8 @@ it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指
 
 it("T11: 2本目以降は直前の入力済みの値が初期値になり（グループを跨ぐ）、書き換えた値が送られ、前の動画を直しても連動しない", async () => {
   await render();
-  await addGroup("レース全体");
-  await addGroup("練習");
+  await addGroup("レース");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4", null);
   await type(subjectInputs()[0], "3レーン、青いユニフォーム");
   await addVideo(groups()[0], "b.mp4", null);
@@ -1011,7 +1011,7 @@ it("T11: 2本目以降は直前の入力済みの値が初期値になり（グ�
 
 it("T11: 入力済みの動画が無ければ、追加した動画の欄は空のまま", async () => {
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4", null);
   await addVideo(groups()[0], "b.mp4", null);
   expect(subjectInputs().map((i) => i.value)).toEqual(["", ""]);
@@ -1019,7 +1019,7 @@ it("T11: 入力済みの動画が無ければ、追加した動画の欄は空�
 
 it.each(["！！！", " 、。・ "])("T12: 記号だけ（%j）では確定に進めない。チップ「私だけが映っています」で文が入れば進める", async (value) => {
   await render();
-  await addGroup("その他");
+  await addGroup("後半");
   await addVideo(groups()[0], "a.mp4", null);
   await type(subjectInputs()[0], value);
   await submitForm();
@@ -1033,7 +1033,7 @@ it.each(["！！！", " 、。・ "])("T12: 記号だけ（%j）では確定に�
 
 it("T7: 連絡先らしき文字列では確定に進めず、その動画の欄に連絡先の指摘が出る", async () => {
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "a.mp4", null);
   await type(subjectInputs()[0], "instagram.com/abc で連絡ください");
   await submitForm();
@@ -1055,7 +1055,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   await act(async () => button("クーポンを使う（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
@@ -1074,7 +1074,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
     throw new Error(`unexpected ${path}`);
   });
   await render();
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   await act(async () => button("クーポンを使う（残り 1 枚）").click());
   await act(async () => button("申込み内容を確認する").click());
@@ -1107,7 +1107,7 @@ it.each([true, false])("米国プレミアムで紹介コードとクーポン�
   });
   try {
     await render();
-    await addGroup("練習");
+    await addGroup("トレーニング");
     await addVideo(groups()[0], "run.mp4");
     if (coupon) await act(async () => button("米ドルクーポンを使う").click());
     await act(async () => button("申込み内容を確認する").click());
@@ -1148,7 +1148,7 @@ it("本体 #1882: 上限文の後に医療情報注意を出し、選手情報�
   expect(text).toContain(cap);
   expect(text.indexOf(medical)).toBeGreaterThan(text.indexOf(cap));
   expect(text).not.toContain("動画をテーマごとのグループに分けて送ります。");
-  expect(text).not.toContain("（練習の動画だけでも大丈夫です）");
+  expect(text).not.toContain("（トレーニングの動画だけでも大丈夫です）");
   expect(text).not.toContain("1回分の申込みです。自動更新はありません。");
   expect(text).not.toContain("プレミアムはチケットでは申し込めません。");
   const video = container.querySelector('section[aria-label="動画"]')!;
@@ -1160,7 +1160,7 @@ it("本体 #1882: 上限文の後に医療情報注意を出し、選手情報�
 
 it("本体 #1882: グループは5つまでで、5つ目を作ると追加の入口が消える", async () => {
   await render();
-  for (const label of ["レース全体", "スタート", "後半", "練習", "その他"]) await addGroup(label);
+  for (const label of ["レース", "スタート", "後半", "トレーニング", "レース"]) await addGroup(label);
   expect(groups()).toHaveLength(5);
   expect(container.querySelector('[data-testid="premium-add-group"]')).toBeNull();
 });
@@ -1197,7 +1197,7 @@ it("本体 #1882: 種目を複数選んで申し込める。最後の種目は�
   await act(async () => eventButton("100m").click());
   await flush();
 
-  await addGroup("練習");
+  await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   expect(container.textContent).not.toContain("チケット");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
@@ -1235,4 +1235,18 @@ it.each([
     expect(notice).toBeNull();
     expect(submit).not.toBeNull();
   }
+});
+
+it("#2053: 新規の枠は4つだけで「その他」「練習」「レース全体」は選べない。同じ枠を2つ作れ、1グループに複数動画を入れられる", async () => {
+  await render();
+  const templates = [...container.querySelectorAll('[data-testid="premium-add-group"] button')].map((b) => b.textContent);
+  expect(templates).not.toContain("＋その他");
+  expect(templates).not.toContain("＋練習");
+  expect(templates).not.toContain("＋レース全体");
+  await addGroup("トレーニング");
+  await addGroup("トレーニング");
+  expect(groups()).toHaveLength(2);
+  await addVideo(groups()[0], "a.mp4");
+  await addVideo(groups()[0], "b.mp4");
+  expect(groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')).toHaveLength(2);
 });

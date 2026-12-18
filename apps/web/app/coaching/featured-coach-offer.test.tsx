@@ -47,7 +47,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const fixed = ["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"];
 const premiumTitles = [
   "動画5本を見てもらえる",
-  "レース・スタート・後半・練習内容のコメント",
+  "レース・スタート・後半・トレーニングのコメント",
   "全体のまとめ",
 ];
 const render = async (ids: string[] = [id]) => {

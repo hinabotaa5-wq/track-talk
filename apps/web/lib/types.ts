@@ -869,11 +869,11 @@ export type ReviewCoachOption = {
   locale?: string;
 };
 
-// プレミアム（本体 #1053 補足）。動画をテーマごとのグループに分けて送る。kind はテーマのテンプレ：レース全体／スタート／後半／練習／その他。
+// プレミアム（本体 #1053 補足）。動画をテーマごとのグループに分けて送る。kind はテーマのテンプレ：レース／スタート／後半／トレーニング（practice）、既存の依頼だけ other（その他）がある（本体 #2053）。
 export type PremiumKind = "race" | "start" | "second_half" | "practice" | "other";
 type ReviewPlan = "standard" | "premium";
 
-// プレミアムの動画1本。レース全体のグループの動画だけタイム・風速・コンディションが入る（未入力は null）。
+// プレミアムの動画1本。レースのグループの動画だけタイム・風速・コンディションが入る（未入力は null）。
 type PremiumVideo = {
   position: number;
   video_url: string | null;
