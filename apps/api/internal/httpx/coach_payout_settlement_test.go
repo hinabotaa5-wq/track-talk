@@ -292,12 +292,15 @@ func TestPayoutSettlementWiseValidation(t *testing.T) {
 		amount, code int
 		ref          string
 	}{
-		{overseas, owner, 500, 403, ""},
-		{jp, admin, 500, 409, ""},
-		{overseas, admin, 499, 409, ""},
-		{empty, admin, 1, 409, ""},
-		{overseas, admin, 0, 400, ""},
+		{overseas, owner, 500, 403, "wise-ref"},
+		{jp, admin, 500, 409, "wise-ref"},
+		{overseas, admin, 499, 409, "wise-ref"},
+		{empty, admin, 1, 409, "wise-ref"},
+		{overseas, admin, 0, 400, "wise-ref"},
 		{overseas, admin, 500, 400, strings.Repeat("参", 201)},
+		// 送金番号は必須（穴調査 4-7）。空・空白だけは受け付けない。
+		{overseas, admin, 500, 400, ""},
+		{overseas, admin, 500, 400, "   "},
 	} {
 		body := map[string]any{"coach_id": tc.coach, "expected_unpaid_yen": tc.amount, "external_reference": tc.ref}
 		if rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/manual", tc.tok, body); rec.Code != tc.code {
@@ -319,7 +322,7 @@ func TestPayoutSettlementWiseDoesNotInterfereWithStripe(t *testing.T) {
 	readyWiseSettlement(t, id)
 	execSQLArgs(t, `UPDATE coach_profiles SET stripe_account_id=$2,payouts_enabled=true WHERE profile_id=$1`, id, "acct_"+id.String())
 	settlementEarning(t, id, 100)
-	if rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/manual", admin, map[string]any{"coach_id": id, "expected_unpaid_yen": 100}); rec.Code != 201 {
+	if rec := doJSON(t, h, http.MethodPost, adminPayoutsPath+"/manual", admin, map[string]any{"coach_id": id, "expected_unpaid_yen": 100, "external_reference": "wise-ref-1"}); rec.Code != 201 {
 		t.Fatalf("record Wise %d %s", rec.Code, rec.Body)
 	}
 	execSQLArgs(t, `UPDATE coach_payouts SET month=(`+currentMonthJST+`-interval '1 month')::date WHERE coach_id=$1`, id)
@@ -432,7 +435,7 @@ func TestWisePayoutBlockers(t *testing.T) {
 	admin := adminToken(t, h)
 	id, _ := settlementCoach(t, h, "ended", "GB")
 	settlementEarning(t, id, 100)
-	body := map[string]any{"coach_id": id, "expected_unpaid_yen": 100}
+	body := map[string]any{"coach_id": id, "expected_unpaid_yen": 100, "external_reference": "wise-ref-2"}
 	check := func(reason string) {
 		t.Helper()
 		list := doJSON(t, h, http.MethodGet, adminPayoutsPath, admin, nil)

@@ -126,3 +126,23 @@ func TestAlertOpsNotConfigured(t *testing.T) {
 		t.Fatal("mail not configured: alerted")
 	}
 }
+
+// 穴調査 12-8：運営への警告メールが送れない設定は、起動時に警告ログで分かる。
+func TestWarnOpsAlertSetup(t *testing.T) {
+	for _, tc := range []struct {
+		s    *Server
+		want string
+	}{
+		{&Server{cfg: config.Config{}, mail: mail.Client{DevLog: true}}, "ops_alert_email_missing"},
+		{&Server{cfg: config.Config{OpsAlertEmail: "ops@example.com"}}, "mail_not_configured"},
+		{&Server{cfg: config.Config{OpsAlertEmail: "ops@example.com"}, mail: mail.Client{DevLog: true}}, ""},
+	} {
+		if got := tc.s.opsAlertSetupProblem(); got != tc.want {
+			t.Fatalf("problem %q want %q", got, tc.want)
+		}
+		if warned := tc.s.warnOpsAlertSetup(); warned != (tc.want != "") {
+			t.Fatalf("warned %v for %q", warned, tc.want)
+		}
+	}
+}
+

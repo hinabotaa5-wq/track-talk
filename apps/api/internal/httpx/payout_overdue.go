@@ -1,0 +1,53 @@
+package httpx
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+
+	"github.com/hinata/track-talk/apps/api/internal/jst"
+)
+
+// overduePayoutSummary は、支払期日を過ぎた未送金の報酬の集計（見回りの応答に載せる）。
+type overduePayoutSummary struct {
+	Domestic  bool  `json:"domestic"`
+	Coaches   int64 `json:"coaches"`
+	Earnings  int64 `json:"earnings"`
+	AmountYen int64 `json:"amount_yen"`
+}
+
+// checkOverduePayouts は、支払期日（国内は確定月の翌々月15日、海外は確定から30日）を過ぎた未送金の報酬を
+// 数え、あれば運営へ1日1回だけ知らせる（穴調査 4-6）。送金は運営の操作のまま（自動送金はしない）。
+func (s *Server) checkOverduePayouts(ctx context.Context) ([]overduePayoutSummary, bool) {
+	now := s.now()
+	rows, err := s.q.OverdueCoachEarnings(ctx, now)
+	if err != nil {
+		slog.Warn("overdue payout check failed", "err", err)
+		return nil, false
+	}
+	out := make([]overduePayoutSummary, 0, len(rows))
+	lines := []string{}
+	for _, r := range rows {
+		out = append(out, overduePayoutSummary{Domestic: r.Domestic, Coaches: r.Coaches, Earnings: r.Earnings, AmountYen: r.AmountYen})
+		kind := "海外（Wise、確定から30日）"
+		if r.Domestic {
+			kind = "国内（確定月の翌々月15日）"
+		}
+		lines = append(lines, fmt.Sprintf("%s: コーチ %d人・報酬 %d件・合計 %d円（最も古い確定 %s）",
+			kind, r.Coaches, r.Earnings, r.AmountYen, r.Oldest.In(jst.Zone).Format("2006-01-02")))
+	}
+	if len(out) == 0 {
+		return out, false
+	}
+	day := now.In(jst.Zone).Format("2006-01-02")
+	if !s.importWarnings.mark("payout-overdue", day) {
+		return out, false
+	}
+	slog.Warn("overdue coach payouts", "groups", len(out))
+	alerted := s.alertOps(ctx, "支払期日を過ぎた未送金の報酬があります",
+		"次の報酬が支払期日を過ぎても送金されていません。管理画面で確認してください。\n\n"+
+			strings.Join(lines, "\n")+"\n\n管理画面: /admin（コーチへの送金）",
+		"payout-overdue-"+day)
+	return out, alerted
+}

@@ -91,3 +91,14 @@ class CloudinaryGetAuthTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NearLimitWarningTest(unittest.TestCase):
+    # 穴調査 12-9：成功したバックアップでも、上限の70%を超えたら警告を出す。
+    def test_warns_only_above_seventy_percent(self):
+        limit = backup.MAX_BYTES
+        self.assertIsNone(backup.near_limit_warning("database_backup_near_limit", int(limit * 0.7), limit))
+        warning = backup.near_limit_warning("database_backup_near_limit", int(limit * 0.71) + 1, limit)
+        self.assertEqual((warning["severity"], warning["event"], warning["limit_bytes"], warning["percent"]),
+                         ("WARNING", "database_backup_near_limit", limit, 71))
+
