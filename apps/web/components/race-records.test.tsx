@@ -17,6 +17,11 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
 async function render() { await act(async () => root.render(<RaceRecordsPanel token="test" />)); }
+// 記録フォームの欄は、例文プレースホルダーが無いのでラベルで探す（本体 #2054）。
+function labeled(form: Element, label: string) {
+  const span = [...form.querySelectorAll("label > span")].find((el) => el.textContent === label)!;
+  return span.closest("label")!.querySelector<HTMLInputElement>("input, textarea")!;
+}
 async function fill(input: HTMLInputElement, value: string) {
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(input,value); input.dispatchEvent(new Event("input",{bubbles:true})); });
 }
@@ -26,15 +31,15 @@ it("ラウンド欄は大会名の下に常に出し、空欄でも保存でき�
   expect(form.querySelector("details")).toBeNull();
   expect(form.textContent).not.toContain("記録会などは空欄のまま");
   const round = form.querySelector<HTMLInputElement>("input[list]")!;
-  const meet = form.querySelector<HTMLInputElement>('input[placeholder="例: 県高校総体"]')!;
+  const meet = labeled(form, "大会名");
   expect(meet.compareDocumentPosition(round) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(round.required).toBe(false);
-  await fill(form.querySelector<HTMLInputElement>('input[placeholder^="例: 10.85"]')!, "11.12");
+  await fill(labeled(form, "記録"), "11.12");
   await act(async () => form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
   let saved = apiFetch.mock.calls.find(([,options]) => options.method === "POST");
   expect(JSON.parse(saved![1].body)).toMatchObject({round:"",mark:1112});
   await fill(round,"第2レース");
-  await fill(form.querySelector<HTMLInputElement>('input[placeholder^="例: 10.85"]')!, "11.10");
+  await fill(labeled(form, "記録"), "11.10");
   await act(async () => form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})));
   saved = apiFetch.mock.calls.filter(([,options]) => options.method === "POST").at(-1);
   expect(JSON.parse(saved![1].body)).toMatchObject({round:"第2レース",mark:1110});
@@ -87,4 +92,16 @@ it("全種目の凡例を下に一箇所だけ表示する", async () => {
   const graphs = container.querySelectorAll("figure");
   expect(graphs).toHaveLength(2);
   expect(graphs[1].compareDocumentPosition([...container.querySelectorAll("span")].find((el) => el.textContent === "自己ベスト更新")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("#2054: 記録入力欄（記録・風・大会名・ラウンド・感想）に例文のプレースホルダーを出さない", async () => {
+  await render();
+  const form = container.querySelector("form")!;
+  for (const label of ["記録", "風(m/s)", "大会名", "ラウンド（任意）", "感想"]) {
+    expect(labeled(form, label).getAttribute("placeholder"), label).toBeNull();
+  }
+  expect(form.querySelectorAll("[placeholder]")).toHaveLength(0);
+  expect(form.innerHTML).not.toContain("例:");
+  // ラウンドの候補（datalist）は例文ではないので残す。
+  expect(form.querySelectorAll("datalist option").length).toBeGreaterThan(0);
 });
