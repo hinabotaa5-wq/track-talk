@@ -40,12 +40,22 @@ const (
 	maxPremiumSummaryChars = 2000
 )
 
-// premiumKinds は、グループのテーマのテンプレ（レース全体／スタート／後半／練習／その他）。並びは選ぶ画面の順。
+// premiumKinds は、新しく選べるグループのテーマのテンプレ（レース／スタート／後半／トレーニング）。並びは選ぶ画面の順。
 // 全部を埋める義務はなく、同じテンプレのグループを何個作ってもよい。
-var premiumKinds = []string{"race", "start", "second_half", "practice", "other"}
+// 本体 #2053 で4枠にした。「その他」（other）は新しく選べないが、既存の依頼のグループは読めるようにラベルを残す。
+// 「トレーニング」の内部値は既存データと CHECK 制約（migration 000199）に合わせて practice のまま据え置く。
+var premiumKinds = []string{"race", "start", "second_half", "practice"}
 
 var premiumKindLabels = map[string]string{
-	"race": "レース全体", "start": "スタート", "second_half": "後半", "practice": "練習", "other": "その他",
+	"race": "レース", "start": "スタート", "second_half": "後半", "practice": "トレーニング", "other": "その他",
+}
+
+// premiumKindLegacyLabels は、#2053 より前の既定のテーマ名。既存のグループの title に残っている。
+var premiumKindLegacyLabels = map[string]string{"race": "レース全体", "practice": "練習"}
+
+// isPremiumTemplateTitle は、グループの title がテンプレの既定名（今の名前か #2053 より前の名前）のままか。
+func isPremiumTemplateTitle(kind, title string) bool {
+	return title == premiumKindLabels[kind] || (premiumKindLegacyLabels[kind] != "" && title == premiumKindLegacyLabels[kind])
 }
 
 func validPremiumKind(kind string) bool {
@@ -60,7 +70,7 @@ func stringOrNil(p *string) any {
 }
 
 // premiumVideoReq は、グループの中の動画1本。この時のタイム・風速・その時の体のコンディションは任意で、
-// レース全体のグループの動画にだけ書ける。
+// レース（race）のグループの動画にだけ書ける。
 type premiumVideoReq struct {
 	VideoPublicID string `json:"video_public_id"`
 	// 動画の中でどの選手か（本体 #1175）。グループの種別を問わず動画1本ごとに必須。
@@ -152,7 +162,7 @@ func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) [
 			} else if optionalRequestText(map[string]string{}, "", v.RaceTime, 100) != nil ||
 				optionalRequestText(map[string]string{}, "", v.WindSpeed, 50) != nil ||
 				optionalRequestText(map[string]string{}, "", v.BodyCondition, 300) != nil {
-				fields[vkey+".race_time"] = "この時のタイム・風速・コンディションは、レース全体のグループの動画にだけ書けます"
+				fields[vkey+".race_time"] = "この時のタイム・風速・コンディションは、レースのグループの動画にだけ書けます"
 			}
 			pg.videos = append(pg.videos, pv)
 		}
@@ -220,7 +230,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	if len(events) > 0 {
 		primaryEvent = events[0]
 	}
-	// PB・目標タイムは申込全体に1回。風速・コンディションは申込全体には持たず、レース全体のグループの動画ごとに持つ。
+	// PB・目標タイムは申込全体に1回。風速・コンディションは申込全体には持たず、レースのグループの動画ごとに持つ。
 	// 意識していること（focus_note）も申込全体には持たず、グループごとに持つ。
 	pb := optionalRequestText(fields, "pb", req.PB, 100)
 	goalTime := optionalRequestText(fields, "goal_time", req.GoalTime, 100)
@@ -463,7 +473,7 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 
 // premiumGroupsJSON は、プレミアムの動画をグループごとにまとめた形。グループは選手が作った順、グループ内は追加した順。
 // withVideo が false（コーチがまだ動画を見られない状態）や保持期限で消した後は、URL を null にする。
-// レース全体のグループの動画にだけ、この時のタイム・風速・コンディションを出す。
+// レース（race）のグループの動画にだけ、この時のタイム・風速・コンディションを出す。
 func (s *Server) premiumGroupsJSON(groups []db.ReviewRequestVideoGroup, rows []db.ReviewRequestVideo, withVideo, purged bool) []map[string]any {
 	out := make([]map[string]any, 0, len(groups))
 	for _, g := range groups {

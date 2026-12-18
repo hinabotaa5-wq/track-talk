@@ -125,7 +125,7 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 	// T12：記号だけ・空白と記号だけも同じキーで 422。
 	for name, value := range map[string]any{"missing": nil, "empty": "", "symbols": "！！！", "spaces and symbols": " 、。・ "} {
 		t.Run(name, func(t *testing.T) {
-			body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("other", 1))
+			body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("second_half", 1))
 			video := premiumGroupsOf(body)[1]["videos"].([]map[string]any)[1]
 			if value == nil {
 				delete(video, "subject_description")
@@ -135,7 +135,7 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 			expect422(t, h, tu, body, "groups.1.videos.1.subject_description")
 		})
 	}
-	other := premiumBody(t, h, tu, coach, g("other", 1))
+	other := premiumBody(t, h, tu, coach, g("second_half", 1))
 	premiumGroupsOf(other)[0]["videos"].([]map[string]any)[0]["subject_description"] = strings.Repeat("あ", 101)
 	expect422(t, h, tu, other, "groups.0.videos.0.subject_description")
 	contact := premiumBody(t, h, tu, coach, g("start", 1))
@@ -148,7 +148,7 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 	}
 
 	// T4：全本入力で作成でき、各動画に保存され、依頼者・コーチの JSON に動画ごとに返る（レース以外のグループでも）。
-	body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("other", 1))
+	body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("second_half", 1))
 	created := createPremium(t, h, tu, body, "pi_card_premium_subject")
 	var rows, filled int
 	queryRowArgs(t, `SELECT count(*), count(subject_description) FROM review_request_videos WHERE request_id=$1`, []any{created.ID}, &rows, &filled)

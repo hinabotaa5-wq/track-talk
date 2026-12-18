@@ -26,7 +26,7 @@ function Shown({ shown, className }: { shown: DisplayedText; className: string }
 }
 
 // 動画をグループごとにまとめて出す（本体 #1053 補足）。テーマ名を見出しにし、グループの「意識していること・目的・見てほしいこと」を併記する。
-// レース全体のグループの動画には、この時のタイム・風速・コンディションを併記する。返却の根拠はテーマ名で引用するので、テーマ名をそのまま見出しにする。
+// レースのグループの動画には、この時のタイム・風速・コンディションを併記する。返却の根拠はテーマ名で引用するので、テーマ名をそのまま見出しにする。
 // viewer は見る人の役割。選手本人の文は原文だけ、コーチ画面では英訳があれば英訳を主に・原文を併記する。
 export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }: { groups: PremiumVideoGroup[]; purgedNote?: string | null; viewer?: "requester" | "coach" }) {
   const mine = viewer === "requester";
