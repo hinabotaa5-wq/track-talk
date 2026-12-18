@@ -2,63 +2,95 @@ package httpx
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/jackc/pgx/v5"
 )
 
-// 翻訳同意（#1955）。言語が異なる相手とのやり取りを外部翻訳（Anthropic）へ
-// 送ることへの同意を、規約・プライバシー同意とは分けて取る。
-// 2026-12-18 運営者決定で形を変えた：言語が異なるコーチ（選手側と表示言語が
-// 違うコーチ）への新規申込みでは同意を必須にし、同じ言語のコーチでは聞かない
-// （チェックを表示しない）。撤回は設定画面からいつでもでき、撤回後は新しい
-// 翻訳を行わず原文のみ表示する（既存の依頼の回答受領は妨げない）。
-// 記録は consent_logs の kind=translation に、consented / declined /
-// withdrawn の最新行で状態を表す（日時・同意文版つき）。
-// 同意文の版は開示レーン（#1954）の文面確定に合わせて差し替える。
+// 翻訳同意（#1955 → 本体 #2023 で申込単位に変更）。言語が異なる相手とのやり取りを
+// 外部翻訳（Anthropic）へ送ることへの同意を、規約・プライバシー同意とは分けて取る。
+//
+// 2026-12-18 運営者決定（#2023）：翻訳同意は海外コーチへのデータ提供同意と同格の必須項目。
+// - 言語が異なるコーチへの申込みでは、申込みごとに黄色枠のチェックを必須にし、申込作成と
+//   同一トランザクションで申込単位の記録を残す。同じ言語のコーチでは聞かず、記録も作らない。
+// - 撤回機能は無い（設定画面の同意・撤回と GET/POST /v1/me/translation-consent は撤去）。
+//   その申込みのやり取りは途中で翻訳が止まらない。次の申込みでは改めてチェックする。
+// - 翻訳の生成・表示は、その申込みの範囲に選手本人の記録があるかで判定する。全体同意の
+//   最新行はもう見ない。
+//
+// 記録は consent_logs の kind=translation、judgment_result=consented に、
+// declared_value = {"ref_type", "ref_id", "coach_id"} で残す。ref_type は海外コーチ提供記録と
+// 同じ語彙（review / contract / consultation）。効く範囲：
+// - review の記録：その review のやり取りと、その review を親とする consultation。
+// - contract の記録：その contract のメッセージと、その contract を親とする consultation。
+// - consultation の記録：その consultation。
+// 移行（000291）で全体同意済みの利用者の既存申込みへ写した記録は migrated_from_global を持つ。
+//
+// 同意文の版とチェック文言は Web（lib/translation-consent.ts）と一致させる。文面を変えたら版を上げる。
 
 const (
 	translationConsentKind    = "translation"
-	translationConsentVersion = "translation-2026-12-17"
+	translationConsentVersion = "translation-2026-12-18"
+
+	translationRefReview       = "review"
+	translationRefContract     = "contract"
+	translationRefConsultation = "consultation"
 )
 
+// translationConsentReq は申込リクエストに埋め込む翻訳同意の欄（海外コーチ同意と同じ分担）。
 type translationConsentReq struct {
-	Consented bool   `json:"consented"`
-	Language  string `json:"language"`
+	TranslationConsent        bool   `json:"translation_consent"`
+	TranslationConsentVersion string `json:"translation_consent_version"`
 }
 
-// translationConsentGranted は、最新の翻訳同意記録が consented かを返す。
-// 記録が無い・declined・withdrawn はいずれも同意なし（原文のみ）。
-func (s *Server) translationConsentGranted(ctx context.Context, userID uuid.UUID) (bool, error) {
-	latest, err := s.q.LatestConsentLog(ctx, db.LatestConsentLogParams{
-		UserID: userID, Kind: translationConsentKind,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return latest.JudgmentResult != nil && *latest.JudgmentResult == "consented", nil
+func (r translationConsentReq) checked() bool {
+	return r.TranslationConsent && r.TranslationConsentVersion == translationConsentVersion
 }
 
-// requesterTranslationConsented は pairKey（requester:coach）の選手側の
-// 翻訳同意を見る。pairKey が読めない場合は同意なしとして翻訳しない。
-func (s *Server) requesterTranslationConsented(ctx context.Context, pairKey string) bool {
-	requester, _, ok := strings.Cut(pairKey, ":")
-	if !ok {
+// translationConsentRef は同意の効く範囲の1つ（ref_type と ref_id）。
+type translationConsentRef struct {
+	refType string
+	refID   uuid.UUID
+}
+
+func (r translationConsentRef) key() string { return r.refType + ":" + r.refID.String() }
+
+// reviewConsentRefs は review のやり取りに効く記録の範囲。
+func reviewConsentRefs(id uuid.UUID) []translationConsentRef {
+	return []translationConsentRef{{translationRefReview, id}}
+}
+
+// contractConsentRefs は contract のメッセージに効く記録の範囲。
+func contractConsentRefs(id uuid.UUID) []translationConsentRef {
+	return []translationConsentRef{{translationRefContract, id}}
+}
+
+// consultationConsentRefs は consultation に効く記録の範囲（自身と親の review / contract）。
+func consultationConsentRefs(c db.CoachingConsultation) []translationConsentRef {
+	refs := []translationConsentRef{{translationRefConsultation, c.ID}}
+	if c.ReviewRequestID != nil {
+		refs = append(refs, translationConsentRef{translationRefReview, *c.ReviewRequestID})
+	}
+	if c.ContractID != nil {
+		refs = append(refs, translationConsentRef{translationRefContract, *c.ContractID})
+	}
+	return refs
+}
+
+// hasTranslationConsent は、選手本人の申込単位の記録が範囲のどれかにあるかを返す。
+// 選手が分からない・範囲が空・問い合わせに失敗した場合は同意なし（fail closed）。
+func hasTranslationConsent(ctx context.Context, q *db.Queries, requesterID *uuid.UUID, refs []translationConsentRef) bool {
+	if requesterID == nil || len(refs) == 0 {
 		return false
 	}
-	id, err := uuid.Parse(requester)
-	if err != nil {
-		return false
+	keys := make([]string, 0, len(refs))
+	for _, r := range refs {
+		keys = append(keys, r.key())
 	}
-	granted, err := s.translationConsentGranted(ctx, id)
-	return err == nil && granted
+	ok, err := q.HasTranslationConsentForRefs(ctx, db.HasTranslationConsentForRefsParams{UserID: *requesterID, Refs: keys})
+	return err == nil && ok
 }
 
 // translationConsentMissingMessage は、言語が異なるコーチへの申込みで同意が無いときの欄エラー。
@@ -66,101 +98,191 @@ const translationConsentMissingMessage = "言語が異なるコーチへのお�
 
 // translationConsentRequired は、この選手側とコーチの組で翻訳同意が申込みに必要か
 // （両者の表示言語が異なるか）を返す。コーチの言語が読めない場合は必要としない
-// （翻訳の対象外になるため）。
+// （翻訳の対象外になるため。現行の翻訳対象判定と一致させる）。
 func (s *Server) translationConsentRequired(ctx context.Context, requesterID, coachID uuid.UUID) bool {
 	return s.translationPairFor(ctx, &coachID, &requesterID).target()
 }
 
-// validateTranslationConsent は、言語が異なるコーチへの申込みで翻訳同意が記録されて
-// いなければ fields に欄エラーを入れる。同意はチェックの操作時に記録済みのものを見る。
-func (s *Server) validateTranslationConsent(ctx context.Context, fields map[string]string, requesterID, coachID uuid.UUID) error {
+// validateTranslationConsent は、言語が異なるコーチへの申込みでこの申込みのチェック＋版が
+// 無ければ fields に欄エラーを入れる。全体同意や前回の記録はこの申込みのチェックの代わりにしない。
+func (s *Server) validateTranslationConsent(ctx context.Context, fields map[string]string, requesterID, coachID uuid.UUID, req translationConsentReq) {
 	if !s.translationConsentRequired(ctx, requesterID, coachID) {
+		return
+	}
+	if !req.checked() {
+		fields["translation_consent"] = translationConsentMissingMessage
+	}
+}
+
+// recordTranslationConsent は申込単位の記録を申込作成と同一トランザクション（q）で作る。
+// 同じ言語の組・チェックなしでは何もしない（検証は validateTranslationConsent が先に行う）。
+func (s *Server) recordTranslationConsent(ctx context.Context, q *db.Queries, requesterID, coachID uuid.UUID, ref translationConsentRef, req translationConsentReq) error {
+	if !req.checked() || !s.translationConsentRequired(ctx, requesterID, coachID) {
 		return nil
 	}
-	granted, err := s.translationConsentGranted(ctx, requesterID)
+	return insertTranslationConsent(ctx, q, requesterID, s.athleteLocale(ctx, &requesterID), coachID, ref)
+}
+
+func insertTranslationConsent(ctx context.Context, q *db.Queries, requesterID uuid.UUID, language string, coachID uuid.UUID, ref translationConsentRef) error {
+	if language != "en" {
+		language = "ja"
+	}
+	value, err := json.Marshal(map[string]string{
+		"ref_type": ref.refType, "ref_id": ref.refID.String(), "coach_id": coachID.String(),
+	})
 	if err != nil {
 		return err
 	}
-	if !granted {
-		fields["translation_consent"] = translationConsentMissingMessage
-	}
-	return nil
+	result := "consented"
+	return q.RecordConsentLog(ctx, db.RecordConsentLogParams{
+		UserID: requesterID, Kind: translationConsentKind, Version: translationConsentVersion,
+		Language: &language, DeclaredValue: value, JudgmentResult: &result,
+	})
 }
 
-func (s *Server) getMyTranslationConsent(w http.ResponseWriter, r *http.Request) {
+// recordConsultationTranslationConsent は、追加相談の下書き保存時にチェック＋版が送られていれば
+// その consultation の記録を作る（無ければ何もせず、送信時に改めて求める）。
+func (s *Server) recordConsultationTranslationConsent(ctx context.Context, q *db.Queries, c db.CoachingConsultation, req translationConsentReq) error {
+	if c.CoachID == nil || c.RequesterID == nil {
+		return nil
+	}
+	if hasTranslationConsent(ctx, q, c.RequesterID, []translationConsentRef{{translationRefConsultation, c.ID}}) {
+		return nil
+	}
+	return s.recordTranslationConsent(ctx, q, *c.RequesterID, *c.CoachID, translationConsentRef{translationRefConsultation, c.ID}, req)
+}
+
+// requireConsultationTranslationConsent は、追加相談の送信時に言語が異なるコーチならその consultation の
+// 記録があることを保証する。無ければ送信時のチェック＋版で作り、それも無ければ送らせない。
+// 親（review / contract）の記録では省略しない（申込みごとの必須項目）。
+func (s *Server) requireConsultationTranslationConsent(ctx context.Context, q *db.Queries, c db.CoachingConsultation, req translationConsentReq) error {
+	if c.CoachID == nil || c.RequesterID == nil {
+		return nil
+	}
+	if !s.translationConsentRequired(ctx, *c.RequesterID, *c.CoachID) {
+		return nil
+	}
+	ref := translationConsentRef{translationRefConsultation, c.ID}
+	if hasTranslationConsent(ctx, q, c.RequesterID, []translationConsentRef{ref}) {
+		return nil
+	}
+	if !req.checked() {
+		return &ticketRuleError{"translation_consent_required", translationConsentMissingMessage}
+	}
+	return insertTranslationConsent(ctx, q, *c.RequesterID, s.athleteLocale(ctx, c.RequesterID), *c.CoachID, ref)
+}
+
+// ---- 進行中の申込みへの同意取得（移行で写されなかった申込み向け） ----
+
+// 進行中の状態。完了済みの申込みには同意取得口を出さない。
+var (
+	translationPromptReviewStatuses       = map[string]bool{"awaiting_payment": true, "queued": true, "offered": true, "in_review": true, "needs_info": true, "clarifying": true}
+	translationPromptConsultationStatuses = map[string]bool{"awaiting_payment": true, "offered": true, "in_review": true}
+	translationPromptContractStatuses     = map[string]bool{"applied": true, "accepted": true, "active": true, "suspended": true}
+)
+
+// translationConsentPrompt は、詳細 payload の translation_consent_prompt を返す。
+// 言語が異なり、進行中で、その範囲に記録が無く、閲覧者が選手本人のときだけ {ref_type, ref_id}、それ以外は nil。
+func (s *Server) translationConsentPrompt(ctx context.Context, viewerID uuid.UUID, requesterID, coachID *uuid.UUID, status string, ref translationConsentRef, scope []translationConsentRef) map[string]any {
+	if requesterID == nil || coachID == nil || viewerID != *requesterID {
+		return nil
+	}
+	var active bool
+	switch ref.refType {
+	case translationRefReview:
+		active = translationPromptReviewStatuses[status]
+	case translationRefConsultation:
+		active = translationPromptConsultationStatuses[status]
+	case translationRefContract:
+		active = translationPromptContractStatuses[status]
+	}
+	if !active || !s.translationConsentRequired(ctx, *requesterID, *coachID) {
+		return nil
+	}
+	if hasTranslationConsent(ctx, s.q, requesterID, scope) {
+		return nil
+	}
+	return map[string]any{"ref_type": ref.refType, "ref_id": ref.refID}
+}
+
+type applicationTranslationConsentReq struct {
+	RefType string    `json:"ref_type"`
+	RefID   uuid.UUID `json:"ref_id"`
+	translationConsentReq
+}
+
+// postApplicationTranslationConsent は POST /v1/coaching/translation-consent。
+// 選手本人が、進行中の申込み1件の翻訳に同意する。設定画面のトグルではない。
+// 本人・言語が異なる・進行中・チェック＋版を検証して記録を作り、その申込みの翻訳生成を起動する。
+// 既に範囲に記録があれば冪等に成功として扱い、二重に記録しない。
+func (s *Server) postApplicationTranslationConsent(w http.ResponseWriter, r *http.Request) {
 	profile, ok := s.requireProfile(w, r)
 	if !ok {
 		return
 	}
-	s.writeTranslationConsent(w, r, profile.ID)
-}
-
-func (s *Server) myTranslationConsent(w http.ResponseWriter, r *http.Request) {
-	profile, ok := s.requireProfile(w, r)
-	if !ok {
-		return
-	}
-	var req translationConsentReq
+	var req applicationTranslationConsentReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
 		return
 	}
-	if req.Language != "ja" && req.Language != "en" {
-		req.Language = "ja"
-	}
-	granted, err := s.translationConsentGranted(r.Context(), profile.ID)
-	if err != nil {
-		MapDBError(w, err)
+	if !req.checked() {
+		FieldError(w, map[string]string{"translation_consent": translationConsentMissingMessage})
 		return
 	}
-	result := "declined"
-	if req.Consented {
-		result = "consented"
-	} else if granted {
-		// 同意済みからの取消は撤回として記録する（即時に効く）。
-		result = "withdrawn"
-	}
-	if err := s.q.RecordConsentLog(r.Context(), db.RecordConsentLogParams{
-		UserID: profile.ID, Kind: translationConsentKind,
-		Version: translationConsentVersion, Language: &req.Language,
-		JudgmentResult: &result,
-	}); err != nil {
-		MapDBError(w, err)
-		return
-	}
-	s.writeTranslationConsent(w, r, profile.ID)
-}
-
-func (s *Server) writeTranslationConsent(w http.ResponseWriter, r *http.Request, userID uuid.UUID) {
-	latest, err := s.q.LatestConsentLog(r.Context(), db.LatestConsentLogParams{
-		UserID: userID, Kind: translationConsentKind,
-	})
-	out := map[string]any{
-		"consented": false,
-		"version":   translationConsentVersion,
-		"state":     "none",
-	}
-	// coach_id を付けて読むと、そのコーチへの申込みで同意が必要か（required）も返す。
-	// 読めない ID は必要なし（false）として返し、申込み時のサーバー判定に任せる。
-	if raw := r.URL.Query().Get("coach_id"); raw != "" {
-		required := false
-		if coachID, err := uuid.Parse(raw); err == nil {
-			required = s.translationConsentRequired(r.Context(), userID, coachID)
+	ctx := r.Context()
+	ref := translationConsentRef{req.RefType, req.RefID}
+	var (
+		requesterID, coachID *uuid.UUID
+		status               string
+		scope                []translationConsentRef
+		after                func()
+	)
+	switch req.RefType {
+	case translationRefReview:
+		rr, err := s.q.GetReviewRequest(ctx, req.RefID)
+		if err != nil {
+			MapDBError(w, err)
+			return
 		}
-		out["required"] = required
-	}
-	if err == nil {
-		state := "none"
-		if latest.JudgmentResult != nil {
-			state = *latest.JudgmentResult
+		requesterID, coachID, status, scope = &rr.RequesterID, rr.CoachID, rr.Status, reviewConsentRefs(rr.ID)
+		after = func() { s.translateReviewAfterWrite(ctx, rr) }
+	case translationRefContract:
+		ct, err := s.q.GetCoachingContract(ctx, req.RefID)
+		if err != nil {
+			MapDBError(w, err)
+			return
 		}
-		out["consented"] = state == "consented"
-		out["state"] = state
-		out["version"] = latest.Version
-		out["recorded_at"] = latest.ConsentedAt
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+		requesterID, coachID, status, scope = &ct.RequesterID, &ct.CoachID, ct.Status, contractConsentRefs(ct.ID)
+		after = func() { s.translateContractMessagesAfterConsent(ctx, ct) }
+	case translationRefConsultation:
+		c, err := s.q.GetConsultation(ctx, req.RefID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		requesterID, coachID, status, scope = c.RequesterID, c.CoachID, c.Status, consultationConsentRefs(c)
+		after = func() { s.translateConsultationAfterWrite(ctx, c) }
+	default:
+		FieldError(w, map[string]string{"ref_type": "申込みの種類が正しくありません"})
+		return
+	}
+	// 他人の申込みは存在も含めて見せない。
+	if requesterID == nil || *requesterID != profile.ID {
+		Error(w, http.StatusNotFound, "not_found", "見つかりません")
+		return
+	}
+	if hasTranslationConsent(ctx, s.q, requesterID, scope) {
+		JSON(w, http.StatusOK, map[string]any{"recorded": true})
+		return
+	}
+	if s.translationConsentPrompt(ctx, profile.ID, requesterID, coachID, status, ref, scope) == nil {
+		Error(w, http.StatusConflict, "translation_consent_not_applicable", "この申込みには翻訳への同意は必要ありません")
+		return
+	}
+	if err := insertTranslationConsent(ctx, s.q, profile.ID, s.athleteLocale(ctx, requesterID), *coachID, ref); err != nil {
 		MapDBError(w, err)
 		return
 	}
-	JSON(w, http.StatusOK, out)
+	after()
+	JSON(w, http.StatusOK, map[string]any{"recorded": true})
 }

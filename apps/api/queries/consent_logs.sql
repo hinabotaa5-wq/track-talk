@@ -38,3 +38,11 @@ WHERE identifier_hash = sqlc.arg(identifier_hash)::text
 UPDATE age_assessments SET identifier_hash = NULL
 WHERE identifier_hash IS NOT NULL
   AND assessed_at <= sqlc.arg(cutoff)::timestamptz;
+
+-- name: HasTranslationConsentForRefs :one
+-- 翻訳同意（本体 #2023）: 選手本人の申込単位の記録が、渡した "ref_type:ref_id" のどれかにあるか。
+SELECT EXISTS (
+    SELECT 1 FROM consent_logs
+    WHERE user_id = sqlc.arg(user_id)::uuid AND kind = 'translation' AND judgment_result = 'consented'
+      AND ((declared_value ->> 'ref_type') || ':' || (declared_value ->> 'ref_id')) = ANY(sqlc.arg(refs)::text[])
+)::boolean;

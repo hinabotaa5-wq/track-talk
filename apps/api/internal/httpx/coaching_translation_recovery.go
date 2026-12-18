@@ -27,6 +27,9 @@ type translationWork struct {
 	pairKey     string
 	purpose     translationPurpose
 	bypassRetry bool // 管理者backfill: 次回再試行時刻を迂回する（最大試行回数はリセットしない）
+	// consented は、この項目の申込みの範囲に選手本人の翻訳同意の記録があるか（本体 #2023）。
+	// 呼び出し側が申込単位で1回だけ解決して渡す。偽なら外部呼び出しを一切行わない（fail closed）。
+	consented bool
 }
 
 type workResult struct {
@@ -58,12 +61,12 @@ func pairKeyFor(requesterID, coachID *uuid.UUID) string {
 	return requesterID.String() + ":" + coachID.String()
 }
 
-func workForUnits(refType string, refID uuid.UUID, units []translationUnit, pairKey string) []translationWork {
+func workForUnits(refType string, refID uuid.UUID, units []translationUnit, pairKey string, consented bool) []translationWork {
 	work := make([]translationWork, 0, len(units))
 	for _, u := range units {
 		work = append(work, translationWork{
 			refType: refType, refID: refID, unit: u, pairKey: pairKey,
-			purpose: purposeForUnit(refType, u.key),
+			purpose: purposeForUnit(refType, u.key), consented: consented,
 		})
 	}
 	return work
@@ -249,8 +252,8 @@ func (s *Server) ensureTranslationWork(ctx context.Context, work []translationWo
 }
 
 func (s *Server) ensureOneTranslation(ctx context.Context, w translationWork, existing map[uuid.UUID]map[string]db.CoachingTranslationItem) workResult {
-	// 翻訳同意（#1955）: 同意なし・撤回後は外部呼び出しを一切行わない。
-	if !s.requesterTranslationConsented(ctx, w.pairKey) {
+	// 翻訳同意（本体 #2023）: その申込みの範囲に同意の記録が無ければ外部呼び出しを一切行わない。
+	if !w.consented {
 		return workResult{outcome: translateDeferred}
 	}
 	hash := itemSourceHash(w.unit.source)
@@ -327,21 +330,19 @@ type translationViewer struct {
 	locale string
 	flagOn bool
 	pair   translationPair
-	// consent は選手側の翻訳同意（#1955）。同意なし・撤回後は生成も表示もしない。
+	// consent はこの申込みの範囲の翻訳同意の記録（本体 #2023）。無ければ生成も表示もしない（旧形式訳も含む）。
 	consent bool
 }
 
-func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID *uuid.UUID) translationViewer {
+// translationViewerFor は表示判定の材料を作る。refs はその申込みの同意の範囲（reviewConsentRefs 等）。
+func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID *uuid.UUID, refs []translationConsentRef) translationViewer {
 	v := translationViewer{locale: "ja", flagOn: s.cfg.CoachingTranslationEnabled}
 	if uid, ok := UserID(ctx); ok {
 		v.id = &uid
 		v.locale = s.recipientLocale(ctx, uid)
 	}
 	v.pair = s.translationPairFor(ctx, coachID, requesterID)
-	if requesterID != nil {
-		granted, err := s.translationConsentGranted(ctx, *requesterID)
-		v.consent = err == nil && granted
-	}
+	v.consent = hasTranslationConsent(ctx, s.q, requesterID, refs)
 	return v
 }
 
@@ -407,6 +408,10 @@ func (s *Server) lazyLaunch(v translationViewer, work []translationWork, existin
 	now := time.Now()
 	var eligible []translationWork
 	for _, w := range work {
+		// 同意のある申込みの閲覧をきっかけに、同意の無い申込みの生成を起動しない。
+		if !w.consented {
+			continue
+		}
 		ex, ok := existing[w.refID][w.unit.key]
 		if generationEligible(w.unit, ex, ok, now, false) {
 			eligible = append(eligible, w)

@@ -234,8 +234,6 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Delete("/me", s.deleteAccount)
 			r.Get("/me/health-consent", s.getMyHealthConsent)
 			r.Post("/me/health-consent", s.myHealthConsent)
-			r.Get("/me/translation-consent", s.getMyTranslationConsent)
-			r.Post("/me/translation-consent", s.myTranslationConsent)
 			r.Post("/me/consents/overseas", s.consentOverseas)
 			r.Post("/me/consents/documents", s.consentDocuments)
 			r.Get("/me/consents/text-retention", s.getTextRetentionConsentDeadline)
@@ -544,6 +542,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Get("/coaching/us-checkouts/{id}", s.myUSDCheckout)
 				r.With(s.requireCoachList).Get("/coaching/nominees", s.listReviewNominees)
 				r.Post("/coaching/health-check", s.healthCheck)
+				// 進行中の申込み1件への翻訳同意（本体 #2023。設定画面の同意・撤回は撤去）。
+				r.Post("/coaching/translation-consent", s.postApplicationTranslationConsent)
 				r.With(s.requireNewAcceptance).Post("/coaching/requests", s.createReviewRequest)
 				r.Get("/coaching/requests/{id}/consultations", s.listConsultationRoom)
 				r.Post("/coaching/requests/{id}/consultations", s.saveConsultationDraft)

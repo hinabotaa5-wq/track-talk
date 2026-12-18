@@ -592,6 +592,14 @@ func (s *Server) writeRequesterReview(w http.ResponseWriter, r *http.Request, rr
 		MapDBError(w, err)
 		return
 	}
+	// 進行中で翻訳同意の記録が無い申込みへの同意取得口（本体 #2023）。選手本人にだけ出す。
+	out["translation_consent_prompt"] = nil
+	if viewer, ok := UserID(r.Context()); ok {
+		if prompt := s.translationConsentPrompt(r.Context(), viewer, &rr.RequesterID, rr.CoachID, rr.Status,
+			translationConsentRef{translationRefReview, rr.ID}, reviewConsentRefs(rr.ID)); prompt != nil {
+			out["translation_consent_prompt"] = prompt
+		}
+	}
 	JSON(w, http.StatusOK, out)
 }
 

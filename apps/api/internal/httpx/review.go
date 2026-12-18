@@ -303,6 +303,8 @@ type reviewRequestReq struct {
 	minorDeclarationReq
 	// 海外コーチ指名のときの特定同意（foreign_provision.go、本体 #1557）。国内指名・指名なしでは使わない。
 	foreignCoachConsentReq
+	// 言語が異なるコーチへの申込みでの翻訳同意（translation_consent.go、本体 #2023）。同じ言語では使わない。
+	translationConsentReq
 	// 米国居住の申込での US 規約・プライバシー・CHDPP への同意（us_consent.go、US配線 A03）。
 	usConsentReq
 }
@@ -457,11 +459,8 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		coachCountry = nominees[0].CountryCode
 		// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 		validateForeignCoachConsent(fields, coachCountry, req.foreignCoachConsentReq)
-		// 言語が異なるコーチへの申込みは翻訳同意が必須（2026-12-18 運営者決定）。
-		if err := s.validateTranslationConsent(r.Context(), fields, p.ID, *req.RequestedCoachID); err != nil {
-			MapDBError(w, err)
-			return
-		}
+		// 言語が異なるコーチへの申込みは、この申込みの翻訳同意チェックが必須（本体 #2023）。
+		s.validateTranslationConsent(r.Context(), fields, p.ID, *req.RequestedCoachID, req.translationConsentReq)
 	}
 	// 料金は指名したコーチのいま有効な基準価格から算出する。未確定は販売しない。
 	// クーポンを使うときは価格から額面を引いた額を払う（0円になれば支払いはない。本体 #1031）。
@@ -619,6 +618,11 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
 	if req.RequestedCoachID != nil {
 		if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, coachName, coachCountry, "review", rr.ID, foreignProvisionStandardItems); err != nil {
+			MapDBError(w, err)
+			return
+		}
+		// 翻訳同意の申込単位の記録も同一トランザクションで作る（同じ言語では何もしない）。
+		if err := s.recordTranslationConsent(r.Context(), q, p.ID, *req.RequestedCoachID, translationConsentRef{translationRefReview, rr.ID}, req.translationConsentReq); err != nil {
 			MapDBError(w, err)
 			return
 		}

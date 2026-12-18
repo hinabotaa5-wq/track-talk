@@ -258,11 +258,8 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 	consentFields := map[string]string{}
 	validateForeignCoachConsent(consentFields, nominee.CountryCode, req.foreignCoachConsentReq)
-	// 言語が異なるコーチへの申込みは翻訳同意が必須（2026-12-18 運営者決定）。
-	if err := s.validateTranslationConsent(r.Context(), consentFields, p.ID, *req.RequestedCoachID); err != nil {
-		MapDBError(w, err)
-		return
-	}
+	// 言語が異なるコーチへの申込みは、この申込みの翻訳同意チェックが必須（本体 #2023）。
+	s.validateTranslationConsent(r.Context(), consentFields, p.ID, *req.RequestedCoachID, req.translationConsentReq)
 	if len(consentFields) > 0 {
 		FieldError(w, consentFields)
 		return
@@ -424,6 +421,11 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	}
 	// 特定同意の記録は申込作成と同一トランザクションで作る（国内コーチでは何もしない）。
 	if err := recordForeignProvisionConsent(r.Context(), q, p.ID, p.ID, *req.RequestedCoachID, nominee.Name, nominee.CountryCode, "review", rr.ID, foreignProvisionPremiumItems); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	// 翻訳同意の申込単位の記録も同一トランザクションで作る（同じ言語では何もしない）。
+	if err := s.recordTranslationConsent(r.Context(), q, p.ID, *req.RequestedCoachID, translationConsentRef{translationRefReview, rr.ID}, req.translationConsentReq); err != nil {
 		MapDBError(w, err)
 		return
 	}
@@ -589,7 +591,9 @@ func (s *Server) premiumNomineesJSON(ctx context.Context, rows []db.ListReviewNo
 			continue
 		}
 		out = append(out, map[string]any{"id": c.ProfileID, "name": c.Name, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
-			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price, "prices": prices[c.ProfileID].Quotes, "country_code": c.CountryCode})
+			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price, "prices": prices[c.ProfileID].Quotes, "country_code": c.CountryCode,
+			// 翻訳同意の黄色枠を出すかの判定材料（本体 #2023）。
+			"locale": s.coachLocaleValue(ctx, c.ProfileID)})
 	}
 	return out, nil
 }
