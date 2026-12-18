@@ -475,6 +475,7 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 		out.OperatorAggregatedNoticesSent = s.flushAggregatedOperatorNotices(ctx)
 		return nil
 	}})
+	stages = append(stages, jobStage{"ny_aggregate", s.monitorNY})
 	failed := runJobStages(ctx, "coaching tick stage failed", stages)
 	out.FailedStages = failed
 	return out, failed

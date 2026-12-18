@@ -248,6 +248,13 @@ type CheckoutSession struct {
 	// CustomerDetails は支払い者の連絡先（US配線 A11 の受付メール宛先）。
 	CustomerDetails struct {
 		Email string `json:"email"`
+		// Address は Checkout が集めた請求先住所のうち、国と州だけ（本体 #1988）。
+		// 米国の州ゲートの照合にだけ使い、保存・ログ・通知には出さない。
+		// 公式: https://docs.stripe.com/api/checkout/sessions/object#checkout_session_object-customer_details-address
+		Address *struct {
+			Country string `json:"country"`
+			State   string `json:"state"`
+		} `json:"address"`
 	} `json:"customer_details"`
 }
 

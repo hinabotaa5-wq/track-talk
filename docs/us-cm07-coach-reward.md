@@ -33,3 +33,7 @@
 - HTTP: 運営の計上 `POST /v1/admin/coaching/rewards/accrue`（注文・単位で冪等、内容違いは競合。基準額スナップショットは呼び出し側が渡し、推測しない）、品質減額 `POST /v1/admin/coaching/rewards/{id}/quality-cancel`、明細 `GET /v1/coach/me/rewards`・`GET /v1/admin/coaching/rewards`（A10 取引記録の coach_reward イベントと突合）、送金記録作成 `POST /v1/admin/coaching/remittances`、送信 `POST /v1/admin/coaching/remittances/{id}/send`、税務記録・プレミアム条件の入力 PUT。操作は admin_actions に記録する。
 - 送金アダプタは境界のみで既定は未接続。送信は拒否され実送金は起きない。失敗した送金だけが同一金額・同一通貨・同一冪等キーで再送でき、送金済みは再送できない。本人確認・税務身分が未確定のコーチは作成時・送信時とも送金対象にならない (B4/B5)。
 - 画面: コーチの報酬画面と管理画面（/admin/coaching/rewards）に合意通貨明細を表示する。
+
+## 海外コーチの Wise 送金記録
+
+送金前に管理画面で判定表の就労地と税務身分、米国で働く外国人の場合は源泉徴収体制、Wise の本人確認を確認する。未確認の理由が表示された場合は、該当する確認を済ませるまで送金・記録を保留する。国内コーチの一括送金は Stripe Connect の本人確認と payouts_enabled で管理し、海外向け判定表を要求しない。
