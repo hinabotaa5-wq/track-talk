@@ -57,6 +57,14 @@ class SummarizeTest(unittest.TestCase):
     def test_clear_when_all_zero(self):
         self.assertEqual(counts.summarize(raw_counts())["result"], "clear")
 
+    def test_unvalidated_constraints_are_informational(self):
+        # #2044・#2052: NOT VALID のまま残った制約の数は info に出すだけで、判定（result）は変えない。
+        report = counts.summarize(raw_counts(constraints_not_validated=2, coupon_constraints_not_validated=1, review_response_with_demo_video=3))
+        self.assertEqual(report["info"]["constraints_not_validated"], 2)
+        self.assertEqual(report["info"]["coupon_constraints_not_validated"], 1)
+        self.assertEqual(report["info"]["review_response_with_demo_video"], 3)
+        self.assertEqual(report["result"], "clear")
+
     def test_flagged_and_unexpected_states(self):
         report = counts.summarize(raw_counts(**{"review_payments.status": {"captured": 2, "refund_pending": 1, "disputed": 3, "Bad Value!": 1}}))
         self.assertEqual(report["status_counts"]["review_payments"]["status"]["captured"], 2)
