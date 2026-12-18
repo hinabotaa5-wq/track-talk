@@ -146,6 +146,16 @@ describe("umamiBeforeSend", () => {
     expect(send("event", { url: "/administrator" })).not.toBe(false);
   });
 
+  // 同意・選手の画面も送らない（穴調査 6-9、本体 #2059）。マイページはプッシュ案内の計測に使うため、
+  // 保護者の画面はトークンを伏せて送る形のまま残す。
+  it("cancels analytics on consent and player screens", () => {
+    const send = load();
+    for (const url of ["/consent", "/en/consent", "/player", "/player/x"]) {
+      expect(send("event", { url, title: "t" })).toBe(false);
+    }
+    expect(send("event", { url: "/players" })).not.toBe(false);
+  });
+
   it("removes search terms and authentication query/hash values", () => {
     expect(load()("event", {
       url: "/?q=private+search#secret",

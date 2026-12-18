@@ -134,7 +134,7 @@ it.each([
   }
 });
 
-it("見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000（税込）、特集コーチ指名で依頼へ）の順に出し、3,000円以上の受付中コーチがいないので紹介バナーは出さない（本体 #1601）", async () => {
+it("見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000（税込）、特集コーチ指名で依頼へ）の順に出し、受付中で価格のあるコーチがいるので紹介バナーを見出し文の上に出す（本体 #1601、3,000円条件は 2026-12-19 運営者決定で廃止）", async () => {
   await render();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);
   // ヒーロー（コーチの紹介）と旧キャッチコピーは出さず、見出し文を h1 にする（#1710）。
@@ -176,9 +176,10 @@ it("見出し文 → コーチのプロフィール（顔写真・種目チッ�
   expect(container.querySelector('[aria-labelledby="featured-sample"], #featured-sample')).toBeNull();
   expect(container.textContent).not.toContain("回答の見本");
   // T1（本体 #1054）：切り替えは出さず、その位置に見出し文を出す。並び：見出し文 → プロフィール → 固定 CTA。
-  // 本体 #1601 T-A5：受付中でも標準¥1,000・プレミアムなしでは、クーポンを使える申込みが無いのでバナーを出さない。
+  // 本体 #1601：受付中で標準¥1,000のコーチがいれば、25%OFFクーポン（最低利用額なし）を使えるのでバナーを出す（3,000円条件は 2026-12-19 に廃止）。
   const banner = container.querySelector('a[href="/referral"]');
-  expect(banner).toBeNull();
+  expect(banner).not.toBeNull();
+  expect(before(banner, lead())).toBe(true);
   expect(container.querySelector('[role="group"][aria-label="コーチの一覧を切り替える"]')).toBeNull();
   expect(lead()?.textContent).toBe("フォームや練習内容を診断してもらおう！");
   expect(before(lead(), about())).toBe(true);
@@ -272,9 +273,11 @@ it("ルートに -mt-2 を足し、紹介バナーから下全部を 8px 上げ�
   expect(rootClasses).toEqual(expect.arrayContaining(["mx-auto", "-mt-2", "max-w-md", "space-y-6"]));
   // 直下の FAQ が固定 CTA 分の余白を持つので、ここに pb-32 を付けると空白が残る（運営者指示 2026-12-13）。
   expect(rootClasses).not.toContain("pb-32");
-  // 本体 #1601：標準¥1,000・プレミアムなしでは紹介バナーを出さないので、最初の子は見出し行。
-  expect(root?.querySelector('a[href="/referral"]')).toBeNull();
-  expect(root?.firstElementChild).toBe(row);
+  // 本体 #1601：受付中で価格のあるコーチがいるので紹介バナーが先頭に出て、見出し行はその後（3,000円条件は 2026-12-19 に廃止）。
+  const banner = root?.querySelector('a[href="/referral"]') ?? null;
+  expect(banner).not.toBeNull();
+  expect(root?.firstElementChild?.contains(banner)).toBe(true);
+  expect(before(banner, row ?? null)).toBe(true);
   // 見出し行は現行形（-mt-2 でバナー→見出し 16px）のまま。
   expect(row?.className).toBe("flex items-center justify-evenly gap-2 -mt-2");
 });
@@ -1178,9 +1181,9 @@ it("#1710 T3：見出し文は唯一の h1、名前行は h2（id=featured-about
   expect(h2?.textContent).not.toContain("コーチについて");
 });
 
-it("#1238 A3：見出し文 → プロフィール → 得られるもの → 固定 CTA の並びは変わらない（本体 #1601：3,000円以上の受付中コーチがいないので紹介バナーは出ない）", async () => {
+it("#1238 A3：見出し文 → プロフィール → 得られるもの → 固定 CTA の並びは変わらない（紹介バナーは見出し文より上）", async () => {
   await render();
-  expect(container.querySelector('a[href="/referral"]')).toBeNull();
+  expect(before(container.querySelector('a[href="/referral"]'), lead())).toBe(true);
   const offer = container.querySelector('[data-testid="featured-offer-items"]');
   expect(before(lead(), about())).toBe(true);
   expect(before(about(), offer)).toBe(true);
@@ -2701,7 +2704,8 @@ describe("本体 #1502 下スワイプで閉じる", () => {
   });
 });
 
-// 本体 #1601 T-A4〜T-A6：特集ページの紹介バナーは、受付中かつ標準／プレミアムのどちらかが3,000円以上のコーチがいるときだけ出す。
+// 本体 #1601 T-A4〜T-A6：特集ページの紹介バナーは、受付中かつ標準／プレミアムのどちらかの価格があるコーチがいるときだけ出す。
+// 3,000円以上の条件は旧固定額クーポンの名残で、2026-12-19 の運営者決定で外した（穴調査 11-7・13-7）。
 const referralBanner = () => container.querySelector('a[href="/referral"]');
 it("#1601 T-A4・#1612：受付中で標準3,000円ちょうどのコーチがいれば、タイトルだけの紹介バナーを出す", async () => {
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 3000 }));
@@ -2709,6 +2713,12 @@ it("#1601 T-A4・#1612：受付中で標準3,000円ちょうどのコーチが�
   expect(referralBanner()?.textContent).toContain("2人に紹介すると25%OFFクーポン！");
   expect(referralBanner()?.textContent).not.toContain("友達2人の購入で25%OFFクーポン1枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
   expect(before(referralBanner(), lead())).toBe(true);
+});
+
+it("受付中で標準1,000円だけのコーチでも紹介バナーを出す（3,000円条件の廃止、2026-12-19 運営者決定）", async () => {
+  apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 1000, premium_price_yen: null }));
+  await render();
+  expect(referralBanner()).not.toBeNull();
 });
 
 it("#1601 T-A4：受付中でプレミアムだけ3,000円以上でも紹介バナーを出す", async () => {

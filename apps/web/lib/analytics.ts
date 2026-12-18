@@ -44,7 +44,7 @@ export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(typ
     if(parts.length===0)return false;
     return {website:payload.website,hostname:payload.hostname,url:"/coaching?"+parts.join("&")};
   };
-  var blocked=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/^\\/en(?=\\/|$)/,"");return ["/admin","/injury"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
+  var blocked=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/^\\/en(?=\\/|$)/,"");return ["/admin","/injury","/consent","/player"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
   if(payload&&blocked(payload.url))return false;
   if(payload&&coaching(payload.url))return utm(payload);
   if(payload&&typeof payload.name==="string"&&payload.name.startsWith("push_")){

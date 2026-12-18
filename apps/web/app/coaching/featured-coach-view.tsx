@@ -130,11 +130,11 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
   const result = determined && determined.source === fetched ? determined.result : undefined;
 
   // 本体 #1601：紹介バナーは、クーポンを使える申込みが実際に存在するときだけ出す。
-  // 受付中（on_duty）で、標準・プレミアムのどちらかが3,000円以上のコーチが1人以上いる場合に限る。
+  // 受付中（on_duty）で、標準・プレミアムのどちらかの価格が設定されたコーチが1人以上いる場合に限る。
+  // 25%OFFクーポンは最低利用額がないので、旧固定額クーポンの「3,000円以上」の条件は外した（運営者決定 2026-12-19、穴調査 11-7・13-7）。
   // 取得エラー・0人・価格未設定（null・古いAPI）のコーチだけのときは出さない。判定は表示中のスライドによらない。
   const showReferralBanner = result !== undefined && !("error" in result) && result.coaches.some((coach) =>
-    coach.on_duty && ((typeof coach.review_price_yen === "number" && coach.review_price_yen >= 3000)
-      || (typeof coach.premium_price_yen === "number" && coach.premium_price_yen >= 3000)));
+    coach.on_duty && (typeof coach.review_price_yen === "number" || typeof coach.premium_price_yen === "number"));
 
   // 初回読み込み中（取得中・認証の確定待ち）は、通常一覧と同じくストップウォッチだけにする。バナーや見出し文も出さない。
   // FAQ（children）は初期 HTML に残すため描くが、読み込み表示の間は globals.css の規則で隠れる（#1825）。
@@ -204,15 +204,20 @@ function FeaturedContent({ result, country, children }: { result: Loaded; countr
   const usStandardPrice = formatUSDisplayPrice(standardQuote);
   const usPremiumPrice = formatUSDisplayPrice(premiumQuote);
 
+  // 国内の円表示には（税込）を付ける。旧 API の円表示と揃える（穴調査 13-8、本体 #2059）。
+  const jpQuoteLabel = (plan: "standard" | "premium") => {
+    const label = formatQuote(coach.prices!, plan);
+    return coach.prices?.[plan]?.JP?.available ? L("{price}（税込）", { price: label }) : label;
+  };
   // 国内の CTA は旧 API の円表示にも対応する。米国価格は API のドル見積もりを使う。
   const standardLabel = country === "US"
     ? `${L("スタンダード")} ${usStandardPrice ?? L("価格未確定・販売不可")}`
-    : coach.prices ? `${L("スタンダード")} ${formatQuote(coach.prices, "standard")}` : typeof coach.review_price_yen === "number"
+    : coach.prices ? `${L("スタンダード")} ${jpQuoteLabel("standard")}` : typeof coach.review_price_yen === "number"
       ? L("スタンダード ¥{v0}（税込）", { v0: displayPriceAmount(coach.review_price_yen) })
       : L("スタンダード");
   const premiumLabel = country === "US"
     ? (usPremiumPrice ? `${L("プレミアム")} ${usPremiumPrice}` : null)
-    : coach.prices ? (premiumQuote?.available ? `${L("プレミアム")} ${formatQuote(coach.prices, "premium")}` : null) : typeof coach.premium_price_yen === "number"
+    : coach.prices ? (premiumQuote?.available ? `${L("プレミアム")} ${jpQuoteLabel("premium")}` : null) : typeof coach.premium_price_yen === "number"
       ? L("プレミアム ¥{v0}（税込）", { v0: displayPriceAmount(coach.premium_price_yen) })
       : null;
   const ctas = [
@@ -294,7 +299,7 @@ function FeaturedSteps() {
 // このコーチの診断で得られるもの（本体 #1204、見出しは #1247）。各スライドの流れの後に、そのコーチ用の節を1組ずつ置く。
 // タイトルだけをプラン別に出す（説明文・価格は書かない）。スタンダードのチップの見た目はコーチ詳細の CoachOfferItems に揃える。
 // スタンダード：固定4項目だけ。コーチの追加項目は特集ページには出さない（2026-12-05 運営者指示）。
-// プレミアム：動画5本・コメント・全体のまとめを、運営者指定の3タイトルで表示する（#1224）。
+// プレミアム：動画5本まで・コメント・全体のまとめを、運営者指定の3タイトルで表示する（#1224）。合計1〜5本なので「まで」を付ける（穴調査 13-10、本体 #2059）。
 // プレミアムのチップは固定 CTA のプレミアムボタン（本体 #1088）と同じ黒×金にして、スタンダードより濃く見せる（2026-12-05 運営者指示）。
 // プレミアムの部分（小見出し＋3チップ）は、プレミアムを設定している（premium_price_yen が number の）コーチだけに出す。
 // 判定は固定 CTA のプレミアムボタンと同じで、null・フィールドなし（古い API）では DOM に出さない。受付停止中かどうかは条件に入れない（本体 #1242）。
@@ -309,7 +314,7 @@ function FeaturedOfferItems({ showPremium }: { showPremium: boolean }) {
       key: "premium",
       heading: L("プレミアム"),
       titles: [
-        L("動画5本を見てもらえる"),
+        L("動画5本まで見てもらえる"),
         L("レース・スタート・後半・トレーニングのコメント"),
         L("全体のまとめ"),
       ],

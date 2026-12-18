@@ -103,15 +103,21 @@ func RequestLog(next http.Handler) http.Handler {
 func logPath(path string) string {
 	// ログに渡す値なので改行を取り除く（本体 #1490）。
 	path = logval.String(path)
-	const prefix = "/v1/guardian/"
-	rest, ok := strings.CutPrefix(path, prefix)
-	if !ok {
-		return path
+	// 保護者トークンと、運営の招待コード削除ルートのコード（穴調査 6-10、本体 #2060）はログに残さない。
+	for _, m := range []struct{ prefix, name string }{
+		{"/v1/guardian/", ":token"},
+		{"/v1/admin/coaching/invite-codes/", ":code"},
+	} {
+		rest, ok := strings.CutPrefix(path, m.prefix)
+		if !ok || rest == "" {
+			continue
+		}
+		if i := strings.IndexByte(rest, '/'); i >= 0 {
+			return m.prefix + m.name + rest[i:]
+		}
+		return m.prefix + m.name
 	}
-	if i := strings.IndexByte(rest, '/'); i >= 0 {
-		return prefix + ":token" + rest[i:]
-	}
-	return prefix + ":token"
+	return path
 }
 
 type statusWriter struct {
