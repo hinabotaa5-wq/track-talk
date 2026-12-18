@@ -19,7 +19,7 @@ const draft: Consultation = {
  clarify_body: null, clarification: null, clarify_requested_at: null, clarified_at: null, answered_at: null, respond_by: null, answer_by: null,
  expires_at: "2026-12-01T00:00:00Z", created_at: "2026-10-23T00:00:00Z", purged: false, hidden: false,
 };
-const room: ConsultationRoom = { consultations: [draft], role: "requester", funding: "cash", price_yen: 500, can_purchase: true, block_reason: "", requires_video: false };
+const room: ConsultationRoom = { consultations: [draft], role: "requester", funding: "cash", price_yen: 500, can_purchase: true, block_reason: "", requires_video: false, coach_locale: "ja" };
 let root: Root; let container: HTMLDivElement;
 beforeEach(() => { (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true; container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container); apiFetch.mockReset(); flags.messaging = true; flags.consultation = true; });
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); });

@@ -191,25 +191,43 @@ func translationConfig(endpoint string, mutate func(*config.Config)) func(*confi
 }
 
 // setupTranslationStripe は、決済の代役つきのサーバー（添削・追加質問用）。
-// grantTranslationConsentForTests は、翻訳同意（#1955）済みの選手として
-// 既存の翻訳テストを回すための下ごしらえ。profile 作成時に同意記録を入れる
-// トリガーをテストDBにだけ置き、終了時に外す。同意なし・撤回の確認は
-// 記録を消す／declined を入れる形で別テストが行う。
+// grantTranslationConsentForTests は、翻訳同意（本体 #2023 で申込単位に変更）済みの申込みとして
+// 既存の翻訳テストを回すための下ごしらえ。DB へ直接入れる申込み（review / contract / consultation）にも
+// 申込単位の記録が入るよう、作成時に記録を入れるトリガーをテストDBにだけ置き、終了時に外す。
+// API 経由の申込みは実クライアントと同じくチェック＋版を送る（translationConsentBody）。
+// 同意なしの確認は、記録を消す・トリガーを置かない形で別テストが行う。
 func grantTranslationConsentForTests(t *testing.T) {
 	t.Helper()
 	execSQLArgs(t, `CREATE OR REPLACE FUNCTION test_grant_translation_consent() RETURNS trigger AS $$
+	DECLARE ref text := TG_ARGV[0];
 	BEGIN
-		INSERT INTO consent_logs (user_id, kind, version, language, judgment_result)
-		VALUES (NEW.id, 'translation', 'translation-2026-12-17', 'ja', 'consented');
+		IF NEW.requester_id IS NOT NULL AND NOT EXISTS (
+			SELECT 1 FROM consent_logs WHERE user_id = NEW.requester_id AND kind = 'translation'
+				AND declared_value->>'ref_type' = ref AND declared_value->>'ref_id' = NEW.id::text) THEN
+			INSERT INTO consent_logs (user_id, kind, version, language, declared_value, judgment_result)
+			VALUES (NEW.requester_id, 'translation', 'translation-2026-12-18', 'ja',
+				jsonb_build_object('ref_type', ref, 'ref_id', NEW.id::text), 'consented');
+		END IF;
 		RETURN NEW;
 	END $$ LANGUAGE plpgsql`)
-	execSQLArgs(t, `DROP TRIGGER IF EXISTS test_grant_translation_consent ON profiles`)
-	execSQLArgs(t, `CREATE TRIGGER test_grant_translation_consent AFTER INSERT ON profiles
-		FOR EACH ROW EXECUTE FUNCTION test_grant_translation_consent()`)
+	for _, tc := range [][2]string{{"review_requests", "review"}, {"coaching_contracts", "contract"}, {"coaching_consultations", "consultation"}} {
+		execSQLArgs(t, `DROP TRIGGER IF EXISTS test_grant_translation_consent ON `+tc[0])
+		execSQLArgs(t, `CREATE TRIGGER test_grant_translation_consent AFTER INSERT ON `+tc[0]+`
+			FOR EACH ROW EXECUTE FUNCTION test_grant_translation_consent('`+tc[1]+`')`)
+	}
 	t.Cleanup(func() {
-		execSQLArgs(t, `DROP TRIGGER IF EXISTS test_grant_translation_consent ON profiles`)
+		for _, table := range []string{"review_requests", "coaching_contracts", "coaching_consultations"} {
+			execSQLArgs(t, `DROP TRIGGER IF EXISTS test_grant_translation_consent ON `+table)
+		}
 		execSQLArgs(t, `DROP FUNCTION IF EXISTS test_grant_translation_consent()`)
 	})
+}
+
+// translationConsentBody は、言語が異なるコーチへの申込みで実クライアントが送る翻訳同意の欄（本体 #2023）。
+func translationConsentBody(body map[string]any) map[string]any {
+	body["translation_consent"] = true
+	body["translation_consent_version"] = "translation-2026-12-18"
+	return body
 }
 
 func setupTranslationStripe(t *testing.T, ai *fakeTranslator, mutate func(*config.Config)) http.Handler {
@@ -655,7 +673,7 @@ func TestCoachingTranslationPremiumVideoIDKeys(t *testing.T) {
 	setPremiumPrice(t, coachID, 8000)
 	setLocale(t, coachID, "en")
 	_, owner := demoRequester(t, h, admin)
-	body := premiumBody(t, h, owner, coachID, g("race", 1))
+	body := translationConsentBody(premiumBody(t, h, owner, coachID, g("race", 1)))
 	created := createPremium(t, h, owner, body, "pi_card_premium_translation_video_id")
 	premiumStart(t, h, coach, created.ID)
 

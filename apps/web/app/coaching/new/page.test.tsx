@@ -212,7 +212,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", offer_items: ["スタート局面の詳しい分析"] }] };
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", locale: "ja", offer_items: ["スタート局面の詳しい分析"] }] };
     if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
     if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
@@ -288,7 +288,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect([...confirm!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["確定してお支払いへ", "戻って直す"]);
 });
 
-const reviewCoach = (id: string) => ({ id, name: `コーチ${id}`, photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "" });
+const reviewCoach = (id: string) => ({ id, name: `コーチ${id}`, photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", locale: "ja" });
 
 function mockReviewOpen(nominees: ReturnType<typeof reviewCoach>[]) {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
@@ -1471,7 +1471,7 @@ it("選んだコーチの有効価格を料金に出す（#1052 T10）", async (
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
-    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", price_yen: 2500 }] };
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", locale: "ja", price_yen: 2500 }] };
     if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1000, payments: true, due_at: "2026-11-06T00:00:00Z" };
     throw new Error(`unexpected ${path}`);
@@ -1600,6 +1600,11 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
   setActiveLocale("en");
   await renderCoupons("&pay=coupon", 1);
   await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  // 英語表示の選手 × 日本語のコーチは言語が異なるので、翻訳同意の黄色枠（英語）が出る（本体 #2023 T12・W8）。
+  const translationBox = container.querySelector('[data-testid="translation-consent"]')!;
+  expect(translationBox.textContent).toContain("About translation of your exchanges");
+  expect(translationBox.textContent).toContain("I have read the above and agree to translation of the exchanges in this application");
+  await act(async () => { translationBox.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
   expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe(
     "Applications are open to residents of Japan. Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be canceled.",
@@ -1703,4 +1708,97 @@ it("#1991: 他の理由や購入可のときは従来どおり申込みボタン
     expect(container.querySelector('[data-testid="us-ordering-not-open"]')).toBeNull();
     expect(submitButton()).not.toBeNull();
   }
+});
+
+// 本体 #2023：翻訳同意は、言語が異なるコーチへの申込みごとの黄色枠の必須項目。
+async function openTranslationForm(locale: string | undefined, request: () => Promise<unknown> = async () => ({ id: "r1" })) {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  const coach = { ...reviewCoach("c1"), locale };
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === "/v1/me/coaching") return mocks.me;
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [coach] };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
+    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
+    if (path === "/v1/uploads/coaching-video") return { public_id: "vid1" };
+    if (path === "/v1/coaching/requests") return request();
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  await act(async () => {});
+  const textarea = container.querySelector("#review-question")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    fillSubject();
+  });
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, "files", { value: [new File(["x"], "run.mp4", { type: "video/mp4" })] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await act(async () => {});
+  // 購入前の注意事項（最初のチェック）。
+  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+}
+const translationBox = () => container.querySelector('[data-testid="translation-consent"]');
+const tcSubmit = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+it("#2023 W1: 同じ言語のコーチでは黄色枠を出さず、送信を止めず、同意欄も送らない", async () => {
+  await openTranslationForm("ja");
+  expect(translationBox()).toBeNull();
+  expect(tcSubmit().disabled).toBe(false);
+  await act(async () => { tcSubmit().form!.requestSubmit(); });
+  const body = await postedBody(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!, "確定してお支払いへ");
+  expect(body).not.toHaveProperty("translation_consent");
+  expect(body).not.toHaveProperty("translation_consent_version");
+});
+
+it("#2023 W2・W3: 言語が異なるコーチでは黄色枠が未チェックで出て、チェックするまで送れず、チェックすると同意と版を送る", async () => {
+  await openTranslationForm("en");
+  const box = translationBox()!;
+  expect(box).not.toBeNull();
+  expect(box.textContent).toContain("やり取りの翻訳について");
+  expect(box.textContent).toContain("コーチc1さんとは使う言語が異なるため、この申込みのやり取り（質問文・回答文など）を翻訳して表示します。");
+  expect(box.textContent).toContain("上記を確認し、この申込みのやり取りを翻訳することに同意します");
+  expect(box.textContent).not.toContain("撤回");
+  const check = box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  expect(check.checked).toBe(false);
+  expect(tcSubmit().disabled).toBe(true);
+  expect(container.textContent).toContain("翻訳への同意にチェックを入れてください。");
+  await act(async () => { check.click(); });
+  expect(tcSubmit().disabled).toBe(false);
+  await act(async () => { tcSubmit().form!.requestSubmit(); });
+  const body = await postedBody(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!, "確定してお支払いへ");
+  expect(body.translation_consent).toBe(true);
+  expect(body.translation_consent_version).toBe("translation-2026-12-18");
+});
+
+it("#2023 W4: コーチの言語が欠けているときは安全側で黄色枠を出す", async () => {
+  await openTranslationForm(undefined);
+  expect(translationBox()).not.toBeNull();
+  expect(tcSubmit().disabled).toBe(true);
+});
+
+it("#2023 W5: サーバーの欄エラー translation_consent を受けたら、枠を出していなくても表示して再送できる", async () => {
+  const { ApiRequestError } = await import("@/lib/api");
+  let calls = 0;
+  await openTranslationForm("ja", async () => {
+    calls += 1;
+    if (calls === 1) throw new ApiRequestError(422, { error: { code: "validation_error", message: "入力内容を確認してください", fields: { translation_consent: "言語が異なるコーチへのお申し込みには、翻訳への同意が必要です。説明を確認して、チェックを入れてください" } } });
+    return { id: "r1" };
+  });
+  expect(translationBox()).toBeNull();
+  await act(async () => { tcSubmit().form!.requestSubmit(); });
+  await postedBody(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!, "確定してお支払いへ");
+  expect(translationBox()).not.toBeNull();
+  expect(container.textContent).toContain("言語が異なるコーチへのお申し込みには、翻訳への同意が必要です。");
+  expect(tcSubmit().disabled).toBe(true);
+  await act(async () => { translationBox()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  expect(tcSubmit().disabled).toBe(false);
+  await act(async () => { tcSubmit().form!.requestSubmit(); });
+  await act(async () => { [...container.querySelectorAll('section[aria-labelledby="purchase-confirm-heading"] button')].find((b) => b.textContent === "確定してお支払いへ")!.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  await act(async () => {});
+  const posts = mocks.api.mock.calls.filter(([path]) => path === "/v1/coaching/requests");
+  expect(posts).toHaveLength(2);
+  const second = JSON.parse(String((posts[1] as unknown as [string, { body: string }])[1].body));
+  expect(second.translation_consent).toBe(true);
 });

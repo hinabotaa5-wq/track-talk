@@ -479,6 +479,25 @@ func (s *Server) listConsultationRoom(w http.ResponseWriter, r *http.Request) {
 			out["coach_display_name"] = name
 			out["coach_country_code"] = country
 		}
+		// 翻訳同意の黄色枠を出すかの判定材料（本体 #2023）。
+		out["coach_locale"] = s.coachLocaleValue(r.Context(), *room.coach)
+	}
+	// 進行中の相談で翻訳同意の記録が無いもののうち、最も古い1件への同意取得口（本体 #2023）。
+	out["translation_consent_prompt"] = nil
+	if role == "requester" {
+		var oldest *db.CoachingConsultation
+		var prompt map[string]any
+		for i := range kept {
+			c := kept[i]
+			p := s.translationConsentPrompt(r.Context(), room.owner, c.RequesterID, c.CoachID, c.Status,
+				translationConsentRef{translationRefConsultation, c.ID}, consultationConsentRefs(c))
+			if p != nil && (oldest == nil || c.CreatedAt.Before(oldest.CreatedAt)) {
+				oldest, prompt = &kept[i], p
+			}
+		}
+		if prompt != nil {
+			out["translation_consent_prompt"] = prompt
+		}
 	}
 	JSON(w, 200, out)
 }
@@ -532,6 +551,8 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 		// 海外コーチのときの特定同意（本体 #1557）。下書き保存時に同意があれば記録を作り、
 		// 無ければ送信時に求める。下書きの間はコーチに見えないので提供扱いにしない。
 		foreignCoachConsentReq
+		// 言語が異なるコーチのときの翻訳同意（本体 #2023）。海外コーチ同意と同じ形。
+		translationConsentReq
 	}
 	if err := DecodeJSON(r, &req); err != nil || req.RequestKey == uuid.Nil {
 		FieldError(w, map[string]string{"body": "質問を保存し直してください"})
@@ -598,7 +619,10 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			return s.recordConsultationForeignConsent(r.Context(), q, saved, req.foreignCoachConsentReq)
+			if err := s.recordConsultationForeignConsent(r.Context(), q, saved, req.foreignCoachConsentReq); err != nil {
+				return err
+			}
+			return s.recordConsultationTranslationConsent(r.Context(), q, saved, req.translationConsentReq)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -617,7 +641,10 @@ func (s *Server) saveConsultationDraft(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		return s.recordConsultationForeignConsent(r.Context(), q, saved, req.foreignCoachConsentReq)
+		if err := s.recordConsultationForeignConsent(r.Context(), q, saved, req.foreignCoachConsentReq); err != nil {
+			return err
+		}
+		return s.recordConsultationTranslationConsent(r.Context(), q, saved, req.translationConsentReq)
 	})
 	if err != nil {
 		writeCheckoutError(w, err)
@@ -667,6 +694,7 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 	var submitReq struct {
 		minorDeclarationReq
 		foreignCoachConsentReq
+		translationConsentReq
 	}
 	if err := DecodeJSON(r, &submitReq); err != nil && !errors.Is(err, io.EOF) {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -707,6 +735,10 @@ func (s *Server) submitConsultation(w http.ResponseWriter, r *http.Request) {
 		// 海外コーチへは特定同意の記録があるときだけ送る（本体 #1557）。下書き保存時に
 		// 記録が無ければ、送信時の同意でここで作る。どちらも無ければ送らせない。
 		if err := s.requireConsultationForeignConsent(r.Context(), q, current, submitReq.foreignCoachConsentReq); err != nil {
+			return err
+		}
+		// 言語が異なるコーチへは、この相談の翻訳同意の記録があるときだけ送る（本体 #2023）。
+		if err := s.requireConsultationTranslationConsent(r.Context(), q, current, submitReq.translationConsentReq); err != nil {
 			return err
 		}
 		owner, err := q.GetProfileByID(r.Context(), *current.RequesterID)

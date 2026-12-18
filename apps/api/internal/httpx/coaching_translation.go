@@ -411,6 +411,13 @@ func (s *Server) coachLocale(ctx context.Context, coachID uuid.UUID) (string, bo
 	return "ja", true
 }
 
+// coachLocaleValue は、申込画面が翻訳同意の黄色枠を出すかの判定に使うコーチの表示言語（本体 #2023）。
+// 読めないときは空文字（画面は安全側で枠を出す）。
+func (s *Server) coachLocaleValue(ctx context.Context, coachID uuid.UUID) string {
+	locale, _ := s.coachLocale(ctx, coachID)
+	return locale
+}
+
 var errTranslationBudget = errors.New("coaching translation: 呼び出し回数の上限に達しました")
 
 // callCoachingTranslation は1回呼ぶ。予算の予約は生成権の確保後に呼び出し側が行う（本体 #1567）。
@@ -988,7 +995,11 @@ func (s *Server) translateReviewAfterWrite(ctx context.Context, rr db.ReviewRequ
 		slog.Error("coaching translation: review units", "err", err, "request_id", rr.ID)
 		return
 	}
-	s.launchTranslationWork(workForUnits(refTypeReview, rr.ID, units, pairKeyFor(&rr.RequesterID, rr.CoachID)))
+	consented := hasTranslationConsent(ctx, s.q, &rr.RequesterID, reviewConsentRefs(rr.ID))
+	if !consented {
+		return
+	}
+	s.launchTranslationWork(workForUnits(refTypeReview, rr.ID, units, pairKeyFor(&rr.RequesterID, rr.CoachID), consented))
 }
 
 // translateReviewByID は、割り当ての直後など手元の行が古いときに取り直して訳す。
@@ -1025,7 +1036,7 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 	if rr.CoachID == nil {
 		return
 	}
-	viewer := s.translationViewerFor(ctx, rr.CoachID, &rr.RequesterID)
+	viewer := s.translationViewerFor(ctx, rr.CoachID, &rr.RequesterID, reviewConsentRefs(rr.ID))
 	units, err := s.reviewUnits(ctx, rr, viewer.pair)
 	if err != nil {
 		slog.Warn("coaching translation: review units unavailable", "err", err, "request_id", rr.ID)
@@ -1037,7 +1048,7 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 		return
 	}
 	items := existing[rr.ID]
-	s.lazyLaunch(viewer, workForUnits(refTypeReview, rr.ID, units, pairKeyFor(&rr.RequesterID, rr.CoachID)), existing)
+	s.lazyLaunch(viewer, workForUnits(refTypeReview, rr.ID, units, pairKeyFor(&rr.RequesterID, rr.CoachID), viewer.consent), existing)
 
 	byKey := unitsByKey(units)
 	now := time.Now()
@@ -1186,7 +1197,7 @@ func (s *Server) withReviewTranslations(ctx context.Context, out map[string]any,
 
 	// 旧形式の回答3点は、migration で項目単位へ移せないため旧テーブルを残し、
 	// 原文ハッシュが一致する場合だけフォールバック表示する。表示判定（フラグ・locale・自分の文・表示言語）は項目単位と同じ。
-	legacyViewer := viewer.flagOn && viewer.pair.legacy() && viewer.locale == "ja" &&
+	legacyViewer := viewer.flagOn && viewer.consent && viewer.pair.legacy() && viewer.locale == "ja" &&
 		(viewer.id == nil || rr.CoachID == nil || *viewer.id != *rr.CoachID)
 	if legacyViewer && (resp["good_point_ja"] == nil || resp["fix_points_ja"] == nil || resp["drill_ja"] == nil) {
 		tr, err := s.q.GetReviewTranslation(ctx, rr.ID)
@@ -1253,7 +1264,11 @@ func (s *Server) translateConsultationAfterWrite(ctx context.Context, c db.Coach
 	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || !pair.target() {
 		return
 	}
-	s.launchTranslationWork(workForUnits(refTypeConsultation, c.ID, consultationUnits(c, pair), pairKeyFor(c.RequesterID, c.CoachID)))
+	consented := hasTranslationConsent(ctx, s.q, c.RequesterID, consultationConsentRefs(c))
+	if !consented {
+		return
+	}
+	s.launchTranslationWork(workForUnits(refTypeConsultation, c.ID, consultationUnits(c, pair), pairKeyFor(c.RequesterID, c.CoachID), consented))
 }
 
 // consultationTranslationJSONKeys は、項目の安定キー → 返却 JSON の訳の項目名（両方向分）。
@@ -1290,7 +1305,7 @@ func (s *Server) withConsultationTranslations(ctx context.Context, rows []db.Coa
 	var launchViewer *translationViewer
 	for id, i := range byID {
 		c := rows[i]
-		viewer := s.translationViewerFor(ctx, c.CoachID, c.RequesterID)
+		viewer := s.translationViewerFor(ctx, c.CoachID, c.RequesterID, consultationConsentRefs(c))
 		// 遅延再生成の可否はペアごとに違うため、生成できるペアの閲覧者を起動判定に使う
 		// （en/en ペアの行が先に来ても、他のペアの再生成を止めない）。
 		if launchViewer == nil || (!launchViewer.generationOn(s) && viewer.generationOn(s)) {
@@ -1299,7 +1314,7 @@ func (s *Server) withConsultationTranslations(ctx context.Context, rows []db.Coa
 		}
 		units := consultationUnits(c, viewer.pair)
 		if viewer.pair.target() {
-			allWork = append(allWork, workForUnits(refTypeConsultation, c.ID, units, pairKeyFor(c.RequesterID, c.CoachID))...)
+			allWork = append(allWork, workForUnits(refTypeConsultation, c.ID, units, pairKeyFor(c.RequesterID, c.CoachID), viewer.consent)...)
 		}
 		byKey := unitsByKey(units)
 		for key, jsonKeys := range consultationTranslationJSONKeys {
@@ -1377,7 +1392,34 @@ func (s *Server) translateCoachingMessageAfterWrite(ctx context.Context, ct db.C
 	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || !pair.target() {
 		return
 	}
-	s.launchTranslationWork(workForUnits(refTypeMessage, m.ID, messageUnits(m, pair), pairKeyFor(&ct.RequesterID, &ct.CoachID)))
+	consented := hasTranslationConsent(ctx, s.q, &ct.RequesterID, contractConsentRefs(ct.ID))
+	if !consented {
+		return
+	}
+	s.launchTranslationWork(workForUnits(refTypeMessage, m.ID, messageUnits(m, pair), pairKeyFor(&ct.RequesterID, &ct.CoachID), consented))
+}
+
+// translateContractMessagesAfterConsent は、進行中の契約に同意が記録された直後に、その契約の
+// メッセージの翻訳生成を起動する（本体 #2023）。
+func (s *Server) translateContractMessagesAfterConsent(ctx context.Context, ct db.CoachingContract) {
+	ctx = context.WithoutCancel(ctx)
+	pair := s.translationPairFor(ctx, &ct.CoachID, &ct.RequesterID)
+	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || !pair.target() {
+		return
+	}
+	if !hasTranslationConsent(ctx, s.q, &ct.RequesterID, contractConsentRefs(ct.ID)) {
+		return
+	}
+	msgs, err := s.q.ListCoachingMessages(ctx, ct.ID)
+	if err != nil {
+		slog.Warn("coaching translation: contract messages after consent", "err", err, "contract_id", ct.ID)
+		return
+	}
+	var work []translationWork
+	for _, m := range msgs {
+		work = append(work, workForUnits(refTypeMessage, m.ID, messageUnits(m, pair), pairKeyFor(&ct.RequesterID, &ct.CoachID), true)...)
+	}
+	s.launchTranslationWork(work)
 }
 
 // withCoachingMessageTranslations は、やりとり欄の JSON に訳と表示状態を足す（message_id = ANY(...) の1回の取得）。
@@ -1395,7 +1437,7 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 	if len(msgs) == 0 {
 		return
 	}
-	viewer := s.translationViewerFor(ctx, &ct.CoachID, &ct.RequesterID)
+	viewer := s.translationViewerFor(ctx, &ct.CoachID, &ct.RequesterID, contractConsentRefs(ct.ID))
 	ids := make([]uuid.UUID, 0, len(msgs))
 	for _, m := range msgs {
 		ids = append(ids, m.ID)
@@ -1409,7 +1451,7 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 	var allWork []translationWork
 	for i, m := range msgs {
 		units := messageUnits(m, viewer.pair)
-		allWork = append(allWork, workForUnits(refTypeMessage, m.ID, units, pairKeyFor(&ct.RequesterID, &ct.CoachID))...)
+		allWork = append(allWork, workForUnits(refTypeMessage, m.ID, units, pairKeyFor(&ct.RequesterID, &ct.CoachID), viewer.consent)...)
 		byKey := unitsByKey(units)
 		mine, _ := items[i]["mine"].(bool)
 		// 本文
@@ -1443,7 +1485,7 @@ func (s *Server) withCoachingMessageTranslations(ctx context.Context, ct db.Coac
 	s.lazyLaunch(viewer, allWork, existing)
 
 	// 旧形式のフォールバック。表示判定（フラグ・locale・自分の文・表示言語）は項目単位と同じ。
-	if !viewer.flagOn || !viewer.pair.legacy() {
+	if !viewer.flagOn || !viewer.consent || !viewer.pair.legacy() {
 		return
 	}
 	trs, err := s.q.ListCoachingMessageTranslations(ctx, ids)
@@ -1566,16 +1608,39 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 
 	var work []translationWork
 	existing := map[uuid.UUID]map[string]db.CoachingTranslationItem{}
-	collect := func(refType string, refID uuid.UUID, units []translationUnit, pairKey string) {
+	// consented は申込みの範囲の同意（申込みごとに1回だけ引く）。同意の無い申込みの項目は生成せず deferred に数える。
+	collect := func(refType string, refID uuid.UUID, units []translationUnit, pairKey string, consented func() bool) {
 		if !enabled {
 			counts.none += len(units)
+			return
+		}
+		if len(units) == 0 {
+			return
+		}
+		if !consented() {
+			counts.deferred += len(units)
 			return
 		}
 		for _, u := range units {
 			work = append(work, translationWork{
 				refType: refType, refID: refID, unit: u, pairKey: pairKey,
-				purpose: purposeBackfill, bypassRetry: true,
+				purpose: purposeBackfill, bypassRetry: true, consented: true,
 			})
+		}
+	}
+	consentCache := map[string]bool{}
+	consentFor := func(requesterID *uuid.UUID, refs []translationConsentRef) func() bool {
+		return func() bool {
+			if requesterID == nil || len(refs) == 0 {
+				return false
+			}
+			key := requesterID.String() + "|" + refs[0].key()
+			if v, ok := consentCache[key]; ok {
+				return v
+			}
+			v := hasTranslationConsent(ctx, s.q, requesterID, refs)
+			consentCache[key] = v
+			return v
 		}
 	}
 	mergeExisting := func(m map[uuid.UUID]map[string]db.CoachingTranslationItem) {
@@ -1621,7 +1686,7 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 			counts.failed++
 			continue
 		}
-		collect(refTypeReview, rr.ID, units, pairKeyFor(&rr.RequesterID, rr.CoachID))
+		collect(refTypeReview, rr.ID, units, pairKeyFor(&rr.RequesterID, rr.CoachID), consentFor(&rr.RequesterID, reviewConsentRefs(rr.ID)))
 	}
 	consultations, err := s.q.ListBackfillConsultations(ctx)
 	if err != nil {
@@ -1639,7 +1704,7 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 	}
 	mergeExisting(consultationItems)
 	for _, c := range consultations {
-		collect(refTypeConsultation, c.ID, consultationUnits(c, pairFor(c.CoachID, c.RequesterID)), pairKeyFor(c.RequesterID, c.CoachID))
+		collect(refTypeConsultation, c.ID, consultationUnits(c, pairFor(c.CoachID, c.RequesterID)), pairKeyFor(c.RequesterID, c.CoachID), consentFor(c.RequesterID, consultationConsentRefs(c)))
 	}
 	msgs, err := s.q.ListBackfillMessages(ctx)
 	if err != nil {
@@ -1659,19 +1724,25 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 	// メッセージのペアは契約から引く。引けないものはペア上限なしで処理する（backfill は用途上限で区切る）。
 	// 対象ペアの絞り込みは SQL 側で済んでいる。
 	type contractPair struct {
-		pair string
-		tp   translationPair
+		pair      string
+		tp        translationPair
+		consented func() bool
 	}
 	contractPairs := map[uuid.UUID]contractPair{}
 	for _, m := range msgs {
 		cp, ok := contractPairs[m.ContractID]
 		if !ok {
 			if ct, err := s.q.GetCoachingContract(ctx, m.ContractID); err == nil {
-				cp = contractPair{pair: pairKeyFor(&ct.RequesterID, &ct.CoachID), tp: pairFor(&ct.CoachID, &ct.RequesterID)}
+				requester := ct.RequesterID
+				cp = contractPair{pair: pairKeyFor(&ct.RequesterID, &ct.CoachID), tp: pairFor(&ct.CoachID, &ct.RequesterID),
+					consented: consentFor(&requester, contractConsentRefs(ct.ID))}
+			} else {
+				// 契約が引けないメッセージは同意を確かめられないので生成しない（fail closed）。
+				cp.consented = func() bool { return false }
 			}
 			contractPairs[m.ContractID] = cp
 		}
-		collect(refTypeMessage, m.ID, messageUnits(m, cp.tp), cp.pair)
+		collect(refTypeMessage, m.ID, messageUnits(m, cp.tp), cp.pair, cp.consented)
 	}
 
 	if enabled {

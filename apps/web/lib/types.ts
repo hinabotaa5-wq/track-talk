@@ -572,6 +572,8 @@ export type CoachingContractStatus =
   | "expired"
   | "cancelled";
 export type CoachingContract = PlanIncludes & {
+  // 同意の記録が無いまま言語が異なるコーチと進行中のとき、申込者にだけ返る（本体 #2023）。
+  translation_consent_prompt?: { ref_type: "contract"; ref_id: string } | null;
   preferred_dates?: string[];
   fulfillment_version?: number;
   fulfillment_state?: string;
@@ -724,7 +726,8 @@ export type PublicCoachingPlan = {
   // false のあいだは支払いなしのデモ版。
   payments: boolean;
   plan: CoachingPlan;
-  coach: { id: string; name: string | null; name_en?: string | null; photo_url: string; tier: CoachTier; events: CoachEvent[]; country_code?: string };
+  // locale はコーチの表示言語（本体 #2023。翻訳同意の黄色枠の判定に使う）。古い API では無い。
+  coach: { id: string; name: string | null; name_en?: string | null; photo_url: string; tier: CoachTier; events: CoachEvent[]; country_code?: string; locale?: string };
   commerce?: PublicCommerce;
 };
 
@@ -860,6 +863,8 @@ export type ReviewCoachOption = {
   offer_items?: string[];
   // コーチの所在国（本体 #1557。海外コーチの特定同意の表示に使う）。古い API では無い。
   country_code?: string;
+  // コーチの表示言語（本体 #2023。翻訳同意の黄色枠を出すかの判定に使う）。古い API では無い。
+  locale?: string;
 };
 
 // プレミアム（本体 #1053 補足）。動画をテーマごとのグループに分けて送る。kind はテーマのテンプレ：レース全体／スタート／後半／練習／その他。
@@ -925,6 +930,8 @@ export type ReviewRequest = {
   canceled_at?: string | null;
   requested_coach_id?: string | null;
   requested_coach_name?: string;
+  // 同意の記録が無いまま言語が異なるコーチと進行中のとき、申込者にだけ返る（本体 #2023）。
+  translation_consent_prompt?: { ref_type: "review"; ref_id: string } | null;
   base_price_yen?: number;
   // クーポンで引いた額（本体 #1031）。古い API では無い。
   coupon_discount_yen?: number;

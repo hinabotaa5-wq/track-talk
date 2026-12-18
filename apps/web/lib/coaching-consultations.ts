@@ -29,6 +29,10 @@ export type ConsultationRoom = {
   // 担当コーチの表示名と所在国（本体 #1557。海外コーチの特定同意の表示に使う）。
   coach_display_name?: string;
   coach_country_code?: string;
+  // 担当コーチの表示言語（本体 #2023。翻訳同意の黄色枠の判定に使う）。コーチ本人には返らない。
+  coach_locale?: string;
+  // 同意の記録が無いまま言語が異なる相手と続いている相談があるとき、申込者にだけ返る（本体 #2023）。
+  translation_consent_prompt?: { ref_type: "consultation"; ref_id: string } | null;
 };
 export const consultationStatus: Record<Consultation["status"], string> = {
   get draft() { return L("下書き"); }, get awaiting_payment() { return L("お支払い待ち"); }, get offered() { return L("コーチの受諾待ち"); }, get in_review() { return L("回答待ち"); }, get answered() { return L("回答済み"); }, get declined() { return L("辞退されました"); }, get expired() { return L("期限切れ"); }, get cancelled() { return L("取り下げ済み"); },

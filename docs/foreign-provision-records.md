@@ -68,3 +68,8 @@
 海外コーチとのやりとりの翻訳で選手の文章が Anthropic を経由する事実は、申込時の特定同意文と
 項目列挙（`translation_via_anthropic`）に明記している。将来「委託分も記録する」と判断が
 変わった場合は、`recipient_kind` を使って記録表を広げる。
+
+言語が異なるコーチとのやり取りを翻訳するかは、申込みごとの翻訳同意（本体 #2023、版
+`translation-2026-12-18`）で決める。記録は consent_logs の kind='translation' に申込みごと
+（declared_value の `ref_type`・`ref_id`・`coach_id`）で残し、撤回機能は無い。この記録表とは別物で、
+翻訳同意の有無はこの記録表の作成条件に影響しない。

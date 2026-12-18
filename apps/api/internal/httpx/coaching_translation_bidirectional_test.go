@@ -132,7 +132,7 @@ func TestCoachingTranslationJapaneseCoachEnglishAthletePremium(t *testing.T) {
 	setLocale(t, coachID, "ja")
 	ownerID, owner := demoRequester(t, h, admin)
 	setLocale(t, ownerID, "en")
-	body := premiumBody(t, h, owner, coachID, g("race", 1))
+	body := translationConsentBody(premiumBody(t, h, owner, coachID, g("race", 1)))
 	created := createPremium(t, h, owner, body, "pi_card_premium_translation_ja_coach")
 	premiumStart(t, h, coach, created.ID)
 

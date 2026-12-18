@@ -54,7 +54,7 @@ beforeEach(() => {
   apiFetch.mockReset();
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
-      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") return { coupons: { count: 0 } };
@@ -305,7 +305,7 @@ it("利用者を切り替えると、前の利用者のクーポン残数は新�
   let resolveCoupons!: (value: unknown) => void;
   apiFetch.mockImplementation(async (path: string, options?: { token?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
-      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") {
@@ -333,7 +333,7 @@ it("英語表示ではプレミアムのクーポン額もドル換算で出す�
   try {
     apiFetch.mockImplementation(async (path: string) => {
       if (path.startsWith("/v1/coaching/nominees")) {
-        return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
+        return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 8000 }] };
       }
       if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
       if (path === "/v1/me/coaching/coupons") return { coupons: { available: 2, amount_yen: 1000, next_expires_at: null } };
@@ -355,7 +355,7 @@ it.each([
 ] as const)("プレミアム価格 %d 円ではクーポンの選択肢が disabled=%s（#1453 T8）", async (price, disabled, breakdown) => {
   apiFetch.mockImplementation(async (path: string) => {
     if (path.startsWith("/v1/coaching/nominees")) {
-      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: price }] };
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: price }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
@@ -902,7 +902,7 @@ it("T7: グループが分かれた5本でも T1・T2 が成り立つ", async ()
 it("PT10: クーポン経由でも完了済み動画を再利用し、checkout_url なしで通常遷移する", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
-      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 3000 }] };
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 3000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 3000, next_expires_at: null } };
@@ -1046,7 +1046,7 @@ it("T7: 連絡先らしき文字列では確定に進めず、その動画の欄
 it("日本語表示の最終確認では対象・カード文言が出ない（プレミアム、クーポン一部利用＋現金払い）", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
-      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 1000, next_expires_at: null } };
@@ -1065,7 +1065,7 @@ it("日本語表示の最終確認では対象・カード文言が出ない（�
 it("日本語表示の最終確認では対象・カード文言が出ない（プレミアム、クーポン全額）", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
-      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", premium_price_yen: 3000 }] };
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 3000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") return { coupons: { available: 1, amount_yen: 3000, next_expires_at: null } };
@@ -1168,7 +1168,7 @@ it("本体 #1882: グループは5つまでで、5つ目を作ると追加の入
 it("本体 #1882: 種目を複数選んで申し込める。最後の種目は外せない（チケットの選択肢はない）", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
-      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m", "200m", "400m"], years: 1, best_record: "", achievements: "", premium_price_yen: 8000 }] };
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m", "200m", "400m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 8000 }] };
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") {

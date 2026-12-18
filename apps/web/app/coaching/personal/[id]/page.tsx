@@ -1,4 +1,5 @@
 "use client";
+import { TranslationConsentPromptBox } from "@/components/translation-consent";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -161,6 +162,8 @@ function CoachingContractView() {
               : "" })}</p>
         ) : null}
       </section>
+
+      {!isCoach ? <TranslationConsentPromptBox prompt={contract.translation_consent_prompt} coachName={partnerName} kind="contract" /> : null}
 
       {contract.status === "active" && contract.plan_kind === "period" ? (
         <SenseNoteSharing contractId={contract.id} token={token} isCoach={isCoach} startsAt={contract.starts_at} />

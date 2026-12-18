@@ -95,6 +95,8 @@ func (s *Server) getPublicCoachingPlan(w http.ResponseWriter, r *http.Request) {
 			"tier":         p.CoachTier,
 			"events":       p.CoachEvents,
 			"country_code": p.CoachCountryCode,
+			// 翻訳同意の黄色枠を出すかの判定材料（本体 #2023）。
+			"locale": s.coachLocaleValue(r.Context(), p.CoachID),
 		},
 	})
 }
@@ -109,6 +111,8 @@ type coachingContractReq struct {
 	contractConsentReq
 	// 海外コーチのプランのときの特定同意（foreign_provision.go、本体 #1557）。
 	foreignCoachConsentReq
+	// 言語が異なるコーチのときの翻訳同意（translation_consent.go、本体 #2023）。
+	translationConsentReq
 }
 
 func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +164,8 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 	fields := req.fields()
 	// 海外コーチのプランでは担当コーチを特定した同意が必須（本体 #1557）。
 	validateForeignCoachConsent(fields, plan.CoachCountryCode, req.foreignCoachConsentReq)
+	// 言語が異なるコーチのプランでは、この申込みの翻訳同意チェックが必須（本体 #2023）。
+	s.validateTranslationConsent(r.Context(), fields, me.ID, plan.CoachID, req.translationConsentReq)
 	preferredDates := make([]time.Time, 0, len(req.PreferredDates))
 	today := availabilityToday(time.Now())
 	seenDates := map[string]bool{}
@@ -296,6 +302,10 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 		// 契約作成時点でコーチが申込内容を見られるため、同意記録と提供開始を同じ
 		// トランザクションで記録する（国内コーチでは何もしない。本体 #1557）。
 		if err := recordForeignProvisionConsent(r.Context(), q, me.ID, me.ID, plan.CoachID, plan.CoachName, plan.CoachCountryCode, "contract", ct.ID, foreignProvisionContractItems); err != nil {
+			return err
+		}
+		// 翻訳同意の申込単位の記録も同一トランザクションで作る（同じ言語では何もしない）。
+		if err := s.recordTranslationConsent(r.Context(), q, me.ID, plan.CoachID, translationConsentRef{translationRefContract, ct.ID}, req.translationConsentReq); err != nil {
 			return err
 		}
 		return q.MarkForeignProvisionProvided(r.Context(), db.MarkForeignProvisionProvidedParams{
@@ -467,6 +477,12 @@ func (s *Server) getCoachingContract(w http.ResponseWriter, r *http.Request) {
 	}
 	c["role"] = role
 	c["coach"] = map[string]any{"id": row.CoachID, "name": row.CoachName, "photo_url": s.coachPhotoURL(row.CoachPhotoPublicID)}
+	// 進行中で翻訳同意の記録が無い契約への同意取得口（本体 #2023）。選手本人にだけ出す。
+	c["translation_consent_prompt"] = nil
+	if prompt := s.translationConsentPrompt(r.Context(), me.ID, &row.RequesterID, &row.CoachID, row.Status,
+		translationConsentRef{translationRefContract, row.ID}, contractConsentRefs(row.ID)); prompt != nil {
+		c["translation_consent_prompt"] = prompt
+	}
 	if err := s.attachPayment(r.Context(), c, row.ID); err != nil {
 		MapDBError(w, err)
 		return

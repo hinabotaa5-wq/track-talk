@@ -78,6 +78,27 @@ func (q *Queries) DeleteExpiredAgeAssessmentIdentifiers(ctx context.Context, cut
 	return result.RowsAffected(), nil
 }
 
+const hasTranslationConsentForRefs = `-- name: HasTranslationConsentForRefs :one
+SELECT EXISTS (
+    SELECT 1 FROM consent_logs
+    WHERE user_id = $1::uuid AND kind = 'translation' AND judgment_result = 'consented'
+      AND ((declared_value ->> 'ref_type') || ':' || (declared_value ->> 'ref_id')) = ANY($2::text[])
+)::boolean
+`
+
+type HasTranslationConsentForRefsParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	Refs   []string  `json:"refs"`
+}
+
+// 翻訳同意（本体 #2023）: 選手本人の申込単位の記録が、渡した "ref_type:ref_id" のどれかにあるか。
+func (q *Queries) HasTranslationConsentForRefs(ctx context.Context, arg HasTranslationConsentForRefsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasTranslationConsentForRefs, arg.UserID, arg.Refs)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const latestConsentLog = `-- name: LatestConsentLog :one
 SELECT id, user_id, kind, version, language, declared_value, judgment_result, order_id, consented_at FROM consent_logs
 WHERE user_id = $1::uuid AND kind = $2::text
