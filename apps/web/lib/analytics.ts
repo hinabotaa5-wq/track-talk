@@ -1,6 +1,8 @@
 import { capturePosthog } from "./posthog";
 
 // Umami に送る前に、ページの URL から秘密と検索語を外す。
+// ページタイトル（投稿タイトルなど利用者が書いた文が入る）は送らない。管理画面（/admin）とケガ画面（/injury）は
+// 送信そのものを止める（穴調査 7-1。開示している送信項目に合わせる）。
 // 保護者のページ(/guardian/{token})のトークンは、知っていれば保護者として同意やメッセージができてしまう。
 // Umami の data-before-send は関数の名前で受け取るので、window に置く。インラインの script で読み込ませる。
 export const umamiBeforeSendName = "umamiBeforeSend";
@@ -42,11 +44,13 @@ export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(typ
     if(parts.length===0)return false;
     return {website:payload.website,hostname:payload.hostname,url:"/coaching?"+parts.join("&")};
   };
+  var blocked=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/^\\/en(?=\\/|$)/,"");return ["/admin","/injury"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
+  if(payload&&blocked(payload.url))return false;
   if(payload&&coaching(payload.url))return utm(payload);
   if(payload&&typeof payload.name==="string"&&payload.name.startsWith("push_")){
     return {website:payload.website,hostname:payload.hostname,url:hide(payload.url),name:payload.name};
   }
-  if(payload){payload.url=hide(payload.url);payload.referrer=hide(payload.referrer);}
+  if(payload){payload.url=hide(payload.url);payload.referrer=hide(payload.referrer);delete payload.title;}
   return payload;
 };`;
 

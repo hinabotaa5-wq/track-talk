@@ -358,3 +358,46 @@ func TestRequireAuthWriteSessionWithoutAdmin(t *testing.T) {
 		t.Fatal("handler not called")
 	}
 }
+
+// 管理画面の読み取り・やりとりの閲覧・export は、GET でもセッションを確かめ、失効していれば止める（穴調査 2-4・8-2）。
+func TestRequireAuthSensitiveReadChecksSession(t *testing.T) {
+	for _, path := range []string{"/v1/admin/reports", "/v1/admin/ops/orders/export", "/v1/coaching/contracts/abc/messages/export", "/v1/coaching/contracts/abc/messages"} {
+		t.Run(path, func(t *testing.T) {
+			stub := &sessionStub{status: http.StatusForbidden, body: `{"error_code":"session_not_found"}`}
+			srv := httptest.NewServer(stub)
+			t.Cleanup(srv.Close)
+			var called bool
+			h := RequireAuth(sessionTestVerifier(t), nil, sessionTestAdmin(srv))(
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					called = true
+					w.WriteHeader(http.StatusNoContent)
+				}))
+			tok := sessionTestToken(t, uuid.New(), uuid.NewString(), "")
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Authorization", "Bearer "+tok)
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"session_inactive"`) {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+			}
+			if called {
+				t.Fatal("失効したセッションで管理画面・export の読み取りが通った")
+			}
+			if got := stub.count(); got != 1 {
+				t.Fatalf("auth checked %d times want 1", got)
+			}
+		})
+	}
+	// 有効なセッションなら通る。
+	stub := &sessionStub{status: http.StatusOK, body: `{}`}
+	srv := httptest.NewServer(stub)
+	t.Cleanup(srv.Close)
+	h := RequireAuth(sessionTestVerifier(t), nil, sessionTestAdmin(srv))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/v1/admin/reports", nil)
+	req.Header.Set("Authorization", "Bearer "+sessionTestToken(t, uuid.New(), uuid.NewString(), ""))
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("valid session status %d", rec.Code)
+	}
+}

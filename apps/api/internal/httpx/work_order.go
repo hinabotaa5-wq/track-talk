@@ -252,8 +252,9 @@ func saveWorkOrder(ctx context.Context, q *db.Queries, kind string, review, cons
 // workOrderNotice は、取引条件を届けるお知らせの見出し・本文・開く先。
 // お知らせは「何が届いたか」の1行だけにして本文は空にし、9項目の全文は開く先の依頼の画面
 // (コーチ本人だけが見られる)にだけ出す(本体 #609)。
-func workOrderNotice(kind string, roomID uuid.UUID) (title, body, url string) {
-	title = "スタンダードの依頼が届きました"
+// plan は添削の依頼の plan（standard／premium）。表題だけを出し分け、取引条件の本文と版は変えない（本体 #1996）。
+func workOrderNotice(kind, plan string, roomID uuid.UUID) (title, body, url string) {
+	title = reviewPlanLabel(plan) + "の依頼が届きました"
 	if kind == "consultation" {
 		title = "追加質問が届きました"
 	}
@@ -265,7 +266,11 @@ func workOrderNotice(kind string, roomID uuid.UUID) (title, body, url string) {
 // フリーランス保護法3条の電磁的方法による明示(受信者を特定した送信)にあたるので、
 // 本人の通知の設定に関わらず届け、記録とあわせて引き受けと同じトランザクションで行う。
 func deliverWorkOrder(ctx context.Context, q *db.Queries, wo db.CoachWorkOrder, coachID, roomID uuid.UUID) error {
-	title, body, url := workOrderNotice(wo.Kind, roomID)
+	plan := ""
+	if wo.Kind == "review" && wo.ReviewRequestID != nil {
+		plan = reviewPlanByID(ctx, q, *wo.ReviewRequestID)
+	}
+	title, body, url := workOrderNotice(wo.Kind, plan, roomID)
 	// 届ける文面と交付記録は同じ言語で残す（受信者の表示言語）。
 	title, body = localizeNotificationText(ctx, q, coachID, title, body)
 	if err := q.InsertWorkOrderNotification(ctx, db.InsertWorkOrderNotificationParams{
