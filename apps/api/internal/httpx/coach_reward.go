@@ -174,6 +174,8 @@ type coachRewardAccrueReq struct {
 // adminAccrueCoachReward records one completed unit's agreed-currency
 // reward. The caller (order completion) supplies the base-amount snapshot
 // agreed at order time; this endpoint never guesses a price.
+var errRewardCoachNotFound = errors.New("reward coach not found")
+
 func (s *Server) adminAccrueCoachReward(w http.ResponseWriter, r *http.Request) {
 	admin, ok := s.requireAdmin(w, r)
 	if !ok {
@@ -198,6 +200,12 @@ func (s *Server) adminAccrueCoachReward(w http.ResponseWriter, r *http.Request) 
 	}
 	var rec db.CoachRewardRecord
 	err := s.tx(r.Context(), func(q *db.Queries) error {
+		// 実在しないコーチの報酬記録を作らない（穴調査 4-12、本体 #2060）。coach_id には FK が無い（000248）。
+		if _, err := q.GetCoachProfile(r.Context(), req.CoachID); errors.Is(err, pgx.ErrNoRows) {
+			return errRewardCoachNotFound
+		} else if err != nil {
+			return err
+		}
 		var err error
 		rec, err = accrueCoachRewardQ(r.Context(), q, coachRewardAccrualInput{
 			CoachID: req.CoachID, OrderID: strings.TrimSpace(req.OrderID),
@@ -213,6 +221,10 @@ func (s *Server) adminAccrueCoachReward(w http.ResponseWriter, r *http.Request) 
 		return recordAdminAction(r.Context(), q, r, admin.ID, "coach_reward.accrue",
 			"coach_reward_record", rec.ID, nil, coachRewardJSON(rec))
 	})
+	if errors.Is(err, errRewardCoachNotFound) {
+		Error(w, http.StatusNotFound, "coach_not_found", "コーチが見つかりません")
+		return
+	}
 	if errors.Is(err, errRewardIneligible) {
 		Error(w, http.StatusUnprocessableEntity, "reward_ineligible",
 			"報酬対象ではありません（未完了・品質全額減額・プレミアム条件未確定など）")

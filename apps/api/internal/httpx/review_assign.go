@@ -578,6 +578,14 @@ func (s *Server) reviewEstimate(w http.ResponseWriter, r *http.Request) {
 	price := reviewPriceYen
 	if raw := r.URL.Query().Get("coach"); raw != "" {
 		if coach, err := uuid.Parse(raw); err == nil {
+			// 公開していないコーチの価格と存在を出さない（穴調査 1-3、本体 #2060）。詳細（coach_not_public）と同じ応答にする。
+			if public, err := s.coachIsPublic(r.Context(), coach); err != nil {
+				MapDBError(w, err)
+				return
+			} else if !public {
+				publicCoachNotFound(w)
+				return
+			}
 			if price, err = s.coachStandardPriceYen(r.Context(), s.q, &coach); err != nil {
 				MapDBError(w, err)
 				return

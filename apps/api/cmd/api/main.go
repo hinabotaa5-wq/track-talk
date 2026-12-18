@@ -25,6 +25,9 @@ func main() {
 		os.Exit(1)
 	}
 	slog.Info("stripe", "mode", cfg.StripeMode(), "coaching_enabled", cfg.CoachingEnabled)
+	for _, warning := range cfg.SecurityWarnings() {
+		slog.Warn("config: security setting missing", "warning", warning)
+	}
 	if err := config.RequireLocalDatabase(cfg.DatabaseURL); err != nil {
 		slog.Error("config", "err", err)
 		os.Exit(1)

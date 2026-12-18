@@ -65,6 +65,14 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"requested_coach_id": "コーチを選んでください"})
 		return
 	}
+	// 公開していないコーチの価格・税額を出さない（穴調査 1-3、本体 #2060）。
+	if public, err := s.coachIsPublic(r.Context(), coachID); err != nil {
+		MapDBError(w, err)
+		return
+	} else if !public {
+		publicCoachNotFound(w)
+		return
+	}
 	country, declaredState, err := residenceCountryState(r.Context(), s.q, p.ID)
 	if err != nil {
 		MapDBError(w, err)

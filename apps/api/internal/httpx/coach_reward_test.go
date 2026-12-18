@@ -51,6 +51,16 @@ func TestCoachRewardAccrualRemittanceAndStatement(t *testing.T) {
 	if code, _ := accrue(changed); code != http.StatusConflict {
 		t.Fatalf("conflict code %d", code)
 	}
+	// 実在しないコーチには計上しない（穴調査 4-12、本体 #2060）。
+	ghost := map[string]any{}
+	for k, val := range body {
+		ghost[k] = val
+	}
+	ghost["coach_id"] = uuid.New()
+	ghost["unit_id"] = "unit-ghost"
+	if code, v := accrue(ghost); code != http.StatusNotFound {
+		t.Fatalf("ghost coach %d %v", code, v)
+	}
 	// Ineligible outcome and unconfirmed premium accrue nothing.
 	changed["unit_id"] = "unit-2"
 	changed["base_amount_minor"] = 5000
