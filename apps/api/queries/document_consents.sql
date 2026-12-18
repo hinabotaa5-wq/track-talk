@@ -34,3 +34,19 @@ WHERE dc.user_id = sqlc.arg(user_id)::uuid;
 DELETE FROM document_consents
 WHERE account_deleted_at IS NOT NULL
   AND COALESCE(last_transaction_at, consented_at) < sqlc.arg(cutoff)::timestamptz;
+
+-- name: DeleteExpiredConsentLogs :execrows
+-- 同意ログ（文書同意の複製と米国・コーチ・健康関連の同意）は、退会してプロフィールが無く、文書同意の記録も
+-- 消えた人の分だけ、同意から5年を過ぎたら消す（document_consents と同じ5年、穴調査 6-3）。
+DELETE FROM consent_logs cl
+WHERE cl.consented_at < sqlc.arg(cutoff)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = cl.user_id)
+  AND NOT EXISTS (SELECT 1 FROM document_consents dc WHERE dc.user_id = cl.user_id);
+
+-- name: DeleteExpiredAgeAssessments :execrows
+-- 年齢判定の記録も同じ条件で消す（user_id が無い行は判定から5年）（穴調査 6-3）。
+DELETE FROM age_assessments a
+WHERE a.assessed_at < sqlc.arg(cutoff)::timestamptz
+  AND (a.user_id IS NULL OR (
+    NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = a.user_id)
+    AND NOT EXISTS (SELECT 1 FROM document_consents dc WHERE dc.user_id = a.user_id)));
