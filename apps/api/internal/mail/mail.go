@@ -1,5 +1,7 @@
 // Package mail は、API からメールを送る。いまは保護者の同意のリンクだけ。
-// 送信は SMTP(Gmail など。独自ドメインが要らない)か Resend の API。SMTP が設定されていれば SMTP を使う。
+// 送信は SMTP(Gmail など。独自ドメインが要らない)。プライバシーポリシーで開示している送信先は Gmail だけなので、
+// SMTP が設定されていないときに Resend の本番 API へ切り替えて送ることはしない（送れないエラーにする。穴調査 7-2）。
+// Resend の経路は、テストで APIBase に偽のサーバーを入れたときだけ使う。
 package mail
 
 import (
@@ -60,7 +62,8 @@ func (c Client) Configured() bool {
 	if c.useSMTP() {
 		return c.SMTPUser != "" && c.SMTPPassword != "" && c.From != ""
 	}
-	return c.DevLog || (c.APIKey != "" && c.From != "")
+	// Resend の本番 API（APIBase が空）は開示していない送信先なので、使わない。
+	return c.DevLog || (c.APIKey != "" && c.From != "" && c.APIBase != "")
 }
 
 func (c Client) base() string {
