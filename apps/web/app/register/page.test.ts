@@ -3,6 +3,8 @@ import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { documentConsentVersions } from "@/lib/document-consent";
+import { overseasConsentVersion } from "@/lib/overseas-consent";
 import { takePostOnboardingNext } from "@/lib/post-onboarding-next";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
@@ -166,13 +168,10 @@ describe("RegisterPage", () => {
       expect(signUp).not.toHaveBeenCalled();
       expect(signupWithPassword.mock.calls[0][0].country).toBe("JP");
       expect(signupWithPassword.mock.calls[0][0].data).toEqual({
-        overseas_consent_version: "overseas-2026-12-14",
+        // 版は定数から導く（本体 #1977）。版上げで書き写しを直す必要はない。
+        overseas_consent_version: overseasConsentVersion,
         locale: "en",
-        document_consent_versions: {
-          terms: "terms-2026-12-17b",
-          guidelines: "guidelines-2026-12-16b",
-          privacy: "privacy-2026-12-17b",
-        },
+        document_consent_versions: documentConsentVersions,
       });
       expect(router.push).toHaveBeenCalledWith("/register/sent");
       expect(sessionStorage.getItem("tracktalk-signup-sent-email")).toBe("runner@example.com");

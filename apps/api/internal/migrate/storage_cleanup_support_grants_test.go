@@ -177,7 +177,7 @@ func TestStorageCleanupSupportGrantsMigration(t *testing.T) {
 	contract := seed()
 	api := asAPI()
 	if _, err := db.New(api).DeleteExpiredSupportContractStatements(ctx, now); !denied(err) {
-		t.Fatalf("199: cleanup delete was not denied: %v", err)
+		t.Fatalf("199: cleanup delete was not denied: %v%s", err, laterSchemaHint(err, "seed（版199の準備）"))
 	}
 	if _, err := api.Exec(ctx, `DELETE FROM coaching_contracts WHERE id=$1`, contract); !denied(err) {
 		t.Fatalf("199: contract delete was not denied: %v", err)
@@ -190,7 +190,7 @@ func TestStorageCleanupSupportGrantsMigration(t *testing.T) {
 	for i, step := range cleanupSteps(db.New(api)) {
 		n, err := step(ctx, now)
 		if err != nil {
-			t.Fatalf("200: cleanup step %d: %v", i, err)
+			t.Fatalf("200: cleanup step %d: %v%s", i, err, laterSchemaHint(err, "seed（版199の準備）"))
 		}
 		if n != 1 {
 			t.Fatalf("200: cleanup step %d deleted %d, want 1", i, n)
@@ -241,7 +241,7 @@ func TestStorageCleanupSupportGrantsMigration(t *testing.T) {
 	defer api.Close(ctx)
 	for i, step := range cleanupSteps(db.New(api)) {
 		if _, err := step(ctx, now); err != nil {
-			t.Fatalf("re-up: cleanup step %d: %v", i, err)
+			t.Fatalf("re-up: cleanup step %d: %v%s", i, err, laterSchemaHint(err, "seed（版199の準備）"))
 		}
 	}
 	if detached() != 0 {

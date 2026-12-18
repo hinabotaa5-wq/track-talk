@@ -42,6 +42,21 @@ PR ごとに出す値：
 
 `flaky` と `external` は「再実行で通った」だけでは付けない。同じコミットで一度だけ再実行し、ログで外部要因を確かめてから付ける。
 
+## 版ピン・固定表の棚卸し（#1977 フェーズ2、2026-12-18）
+
+`pin` を減らすため、手で書き写していた固定値を「正本から導く」形に変えた。残しているものは、意図して止める理由があるものだけ。
+
+| 対象 | 正本 | 扱い |
+|---|---|---|
+| payment-counts の想定版 `EXPECTED_MIGRATION` | `apps/api/migrations` の最大番号（`scripts/latest-migration.sh`） | `counts.py` から数字を消し、ビルド時に `--build-arg` で焼き込む。migration を足しても手作業なし。版が無いイメージは終了コード2で止まる（本番の安全側の挙動は不変） |
+| httpx の `counts.py` 文字列検査（2か所） | 同上 | 「数字が直書きされていない・Dockerfile と workflow が正本から渡している」検査に置き換え |
+| `test_counts.py` の `286` 固定 | 同上 | migrations の最大番号との照合に置き換え。CI（vault-export ジョブ）でも流すようにした |
+| 3文書の同意版（API の結合テスト） | `document_consent.go` の定数 | `httpx.CurrentDocumentVersionsForTest()` から導く。API と Web の一致は `TestDocumentConsentVersionsMatchWeb` が引き続き見る |
+| 3文書・海外提供の同意版（Web `register/page.test.ts`） | `lib/document-consent.ts`・`lib/overseas-consent.ts` | 定数の import に置き換え |
+| 連絡先ガード表の件数 `27`／`158` | ルート表そのもの | 件数の手固定をやめた。網羅（全書き込みルートがどちらか一方の表にある・表の行がルートにある）は従来どおり強制し、失敗文に「どの表へ足すか」を出す |
+| 規約・プライバシー表示の版（Web `terms/page.test.tsx`・`privacy-policy-display-alignment.test.tsx`） | — | **意図して残す**。「この PR では同意版を上げない」ことを止めるためのピンで、版上げは運営者判断（全員再同意に関わる）なので、上げるときに手で直すのが正しい |
+| 旧版の同意値（`terms-2026-12-04` など、409 を確かめる側） | — | 過去の値そのものが検査対象なので残す |
+
 ## 記録の置き場所
 
 下の「記録」に、失敗した push を1行ずつ足す（PR・コミット・ジョブ・タグ・一言）。月に一度か、まとまった作業の前後で `ci-failure-report.py` を流し、要約（初回失敗率・再push・全緑までの時間）を「測定の履歴」に残す。
@@ -53,6 +68,19 @@ PR ごとに出す値：
 - 初回 CI の失敗率：9/30（30%）
 - 再 push：平均 1.53・中央値 1・最大 6（main 取り込みを含む）
 - 全緑までの時間：中央値 19分・最大 139分
+
+## 旧版DB前提テストの棚卸し（#1977 フェーズ3、2026-12-18）
+
+`olddb` の原因は「旧い版の DB に、最新の schema 向けに書かれた現行の sqlc クエリを流す」テストだった。生の SQL で当時の表だけを触るテストは、後の migration で列が増えても壊れない。
+
+| テスト | 旧版で流すもの | 扱い |
+|---|---|---|
+| `TestWithdrawAPIGrantsMigration`（201→202） | 退会の現行クエリ一式 | 手書きの除外リスト（`laterSchemaRead`）をやめ、SQLSTATE 42703／42P01／42883（後の版の列・表・関数が無い）で自動判定。版202の退会はステップごとのセーブポイントで流す。検証の中心の書き込み（`withdrawCoreStep`）は飛ばさず、無いエラーなら「どこへ列の準備を足すか」を出して落ちる |
+| `TestStorageCleanupSupportGrantsMigration`（199→200） | cleanup の削除4文 | 4文とも検証の中心なので飛ばさない。無いエラーのときは失敗文に準備を足す場所を出す |
+| そのほかの旧版テスト（`abolish_nickname`・`coaching_referral_*`・`coaching_upgrade`・`support_*`・`review_subject_description` など） | 当時の表への生 SQL | 後続の列追加では壊れないので変更なし |
+| `post_translation_test.go` の `CREATE TABLE posts(id)` | 一時スキーマで単一 migration を当てる最小の土台 | 参照する列が `id` だけなので残す。auth スキーマの `CREATE TABLE`（Supabase 側の表の代役）も対象外 |
+
+共通の判定は `internal/migrate/old_schema_test.go`（`laterSchemaError`・`laterSchemaHint`）。新しく旧版DBで現行クエリを流すテストを書くときは、これを使う。
 
 ## 記録
 

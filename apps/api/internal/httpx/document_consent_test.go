@@ -3,21 +3,19 @@ package httpx_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/hinata/track-talk/apps/api/internal/migrate"
+	"github.com/hinata/track-talk/apps/api/internal/httpx"
 	"github.com/jackc/pgx/v5"
 )
 
 func documentVersions() map[string]string {
-	return map[string]string{"terms": "terms-2026-12-17b", "guidelines": "guidelines-2026-12-16b", "privacy": "privacy-2026-12-17b"}
+	return httpx.CurrentDocumentVersionsForTest()
 }
 
 func TestDocumentConsentHistoryAndGate(t *testing.T) {
@@ -140,12 +138,5 @@ func TestDocumentConsentMigrationRoundTrip(t *testing.T) {
 	if err = tx.QueryRow(ctx, `SELECT count(*) FROM pg_constraint WHERE conrelid='document_consents'::regclass AND contype='f'`).Scan(&fks); err != nil || fks != 0 {
 		t.Fatalf("FKs %d %v", fks, err)
 	}
-	src, err := os.ReadFile("../../../../deploy/cloud-run/payment-counts/counts.py")
-	if err != nil {
-		t.Fatal(err)
-	}
-	latest, err := migrate.ExpectedVersion()
-	if err != nil || !strings.Contains(string(src), fmt.Sprintf("EXPECTED_MIGRATION = %d", latest)) {
-		t.Fatalf("migration count does not match latest %d: %v", latest, err)
-	}
+	assertPaymentCountsDerivesMigration(t)
 }
