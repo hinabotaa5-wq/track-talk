@@ -369,12 +369,14 @@ func TestAdminActionsCreateRecordsCreatedTarget(t *testing.T) {
 
 	// 招待コード発行：対象は作ったコード。名前などの文面は残さない。削除は従来どおり URL の対象で残る。
 	code := createInvite(t, h, tadmin, inviteBody(signInvitePhoto(t, h, tadmin)))
-	got := adminActionsFor(t, code)
+	// 履歴の対象とコードは伏せ字（穴調査 2-6）。
+	masked := maskInviteCode(code)
+	got := adminActionsFor(t, masked)
 	if len(got) != 1 {
 		t.Fatalf("invite history %+v", got)
 	}
-	wantAdminAction(t, "invite", got[0], adminID, "coach_invite.create", "coach_invite", code, "handler")
-	if got[0].Before != nil || got[0].After["code"] != code || got[0].After["country_code"] != "US" {
+	wantAdminAction(t, "invite", got[0], adminID, "coach_invite.create", "coach_invite", masked, "handler")
+	if got[0].Before != nil || got[0].After["code"] != masked || masked == code || got[0].After["country_code"] != "US" {
 		t.Fatalf("invite state %v %v", got[0].Before, got[0].After)
 	}
 	if _, ok := got[0].After["name"]; ok {
@@ -386,11 +388,12 @@ func TestAdminActionsCreateRecordsCreatedTarget(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodDelete, "/v1/admin/coaching/invite-codes/"+code, tadmin, nil); rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
 		t.Fatalf("delete invite %d %s", rec.Code, rec.Body.String())
 	}
+	// 削除は URL の対象（消したコード）で残る。消したコードはもう使えないので伏せ字にしない。
 	got = adminActionsFor(t, code)
-	if len(got) != 2 {
+	if len(got) != 1 {
 		t.Fatalf("invite history after delete %+v", got)
 	}
-	wantAdminAction(t, "invite delete", got[1], adminID, "DELETE /v1/admin/coaching/invite-codes/{code}", "invite-codes", code, "request")
+	wantAdminAction(t, "invite delete", got[0], adminID, "DELETE /v1/admin/coaching/invite-codes/{code}", "invite-codes", code, "request")
 
 	// デモコード発行（demo_code.create）は本体 #1546 で撤去した。作成系の handler 記録が1回だけになることは、
 	// 上のコーチ招待コード（coach_invite.create）で確かめている。

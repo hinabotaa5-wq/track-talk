@@ -3597,6 +3597,12 @@ export const en: Readonly<Record<string, string>> = {
   "未使用": "Unused",
   // 招待コードの有効期限・渡す相手・使用時の通知（本体 #1465）。
   "渡す相手（任意）": "Recipient (optional)",
+  "渡す相手のメールアドレス（必須）": "Recipient email (required)",
+  "このメールアドレスでログインしたアカウントだけがコードを使えます。有効期限は発行から30日です。": "Only an account signed in with this email can use the code. It expires 30 days after it's issued.",
+  "渡す相手のメールアドレスを入力してください": "Enter the recipient's email address",
+  "宛先メール：{v0}": "Recipient email: {v0}",
+  "指定なし（以前の発行）": "None (issued earlier)",
+  "この招待コードは、別のメールアドレス宛てに発行されています。招待を受け取ったメールアドレスでログインしてください": "This invite code was issued to a different email address. Sign in with the email address that received the invite.",
   "誰に・どの方法で渡すかを記録します。使われたときの運営への通知に載ります。本人確認には使いません。": "Record who you're giving the code to and how. It appears in the operator notice when the code is used. It isn't used for identity checks.",
   "メモ：{v0}": "Note: {v0}",
   "渡す相手：{v0}": "Recipient: {v0}",

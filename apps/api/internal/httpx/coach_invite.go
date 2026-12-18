@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/auth"
 	"github.com/hinata/track-talk/apps/api/internal/baseprice"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/jackc/pgx/v5"
@@ -19,10 +20,12 @@ type coachInviteReq struct {
 	BasePrices map[string]baseprice.Price `json:"base_prices"`
 	Label      string                     `json:"label"`
 	// 誰に渡すかの運営用メモ（任意、本体 #1465）。本人確認には使わず、記録と抑止のためだけに持つ。
-	IntendedFor string   `json:"intended_for"`
-	Name        string   `json:"name"`
-	Events      []string `json:"events"`
-	BestRecord  string   `json:"best_record"`
+	IntendedFor string `json:"intended_for"`
+	// 渡す相手のメールアドレス（必須、穴調査 2-6）。使うアカウントのログイン用メールと一致したときだけ受け付ける。
+	IntendedEmail string   `json:"intended_email"`
+	Name          string   `json:"name"`
+	Events        []string `json:"events"`
+	BestRecord    string   `json:"best_record"`
 	// 記録ピルの表示モード（任意、本体 #1191）。省略時は 'best_record'。検証済みの値は displayMode に残す。
 	BestRecordDisplay       bestRecordDisplay `json:"best_record_display"`
 	displayMode             string
@@ -45,7 +48,7 @@ func coachInviteJSON(i db.CoachInviteCode) map[string]any {
 		"desired_standard_price_yen": i.DesiredStandardPriceYen,
 		"desired_premium_price_yen":  i.DesiredPremiumPriceYen,
 		"created_at":                 i.CreatedAt, "used_by": i.UsedBy, "used_at": i.UsedAt,
-		"expires_at": i.ExpiresAt, "intended_for": i.IntendedFor,
+		"expires_at": i.ExpiresAt, "intended_for": i.IntendedFor, "intended_email": i.IntendedEmail,
 	}
 }
 
@@ -53,6 +56,7 @@ func validateCoachInvite(req *coachInviteReq) (map[string]string, []string, []st
 	fields := map[string]string{}
 	req.Label = strings.TrimSpace(req.Label)
 	req.IntendedFor = strings.TrimSpace(req.IntendedFor)
+	req.IntendedEmail = auth.NormalizeSignupEmail(req.IntendedEmail)
 	req.Name = strings.TrimSpace(req.Name)
 	req.BestRecord = strings.TrimSpace(req.BestRecord)
 	req.Achievements = strings.TrimSpace(req.Achievements)
@@ -61,6 +65,9 @@ func validateCoachInvite(req *coachInviteReq) (map[string]string, []string, []st
 	}
 	if utf8.RuneCountInString(req.IntendedFor) > 200 {
 		fields["intended_for"] = "渡す相手のメモは200文字以内で入力してください"
+	}
+	if !validInviteEmail(req.IntendedEmail) {
+		fields["intended_email"] = "渡す相手のメールアドレスを入力してください"
 	}
 	if e := coachPublicTextError("名前", req.Name, 80); e != "" {
 		fields["name"] = e
@@ -162,7 +169,7 @@ func (s *Server) createCoachInvite(w http.ResponseWriter, r *http.Request) {
 			Achievements:      req.Achievements, Years: int16(*req.Years), SnsUrls: sns, Hitokoto: hitokoto,
 			PhotoPublicID: id, CountryCode: req.CountryCode, DesiredStandardPriceYen: int64ToInt32(req.DesiredStandardPriceYen),
 			DesiredPremiumPriceYen: int64ToInt32(req.DesiredPremiumPriceYen), CreatedBy: &admin.ID,
-			IntendedFor: req.IntendedFor,
+			IntendedFor: req.IntendedFor, IntendedEmail: req.IntendedEmail,
 		}, req.BasePrices)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -212,7 +219,7 @@ func (s *Server) createCoachInviteTx(r *http.Request, actor uuid.UUID, arg db.Cr
 	if err := q.SetInviteBasePrices(ctx, arg.Code, bases); err != nil {
 		return db.CoachInviteCode{}, err
 	}
-	if err := recordAdminActionKey(ctx, q, r, actor, "coach_invite.create", "coach_invite", invite.Code, nil, coachInviteAuditState(invite)); err != nil {
+	if err := recordAdminActionKey(ctx, q, r, actor, "coach_invite.create", "coach_invite", maskInviteCode(invite.Code), nil, coachInviteAuditState(invite)); err != nil {
 		return db.CoachInviteCode{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -223,9 +230,10 @@ func (s *Server) createCoachInviteTx(r *http.Request, actor uuid.UUID, arg db.Cr
 
 // coachInviteAuditState は、招待コードの履歴に残す形。名前・記録・自己紹介などの文面と写真は残さない
 // （本文を履歴に複製しない設計。中身は coach_invite_codes の行で引ける）。
+// コードは伏せ字にする（穴調査 2-6。履歴の閲覧・出力から使えるコードが漏れないように）。
 func coachInviteAuditState(i db.CoachInviteCode) map[string]any {
 	return map[string]any{
-		"code":                       i.Code,
+		"code":                       maskInviteCode(i.Code),
 		"country_code":               i.CountryCode,
 		"desired_standard_price_yen": i.DesiredStandardPriceYen,
 		"desired_premium_price_yen":  i.DesiredPremiumPriceYen,
@@ -298,6 +306,7 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	identity, _ := userIdentity(r.Context())
 	var req coachInviteUseReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -345,6 +354,11 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		// 宛先メールのあるコードは、ログイン用メールが一致するアカウントだけが使える（穴調査 2-6）。
+		// 一致しなければコードを消費せずに取り消す。宛先のない既存コードは従来どおり。
+		if !inviteEmailMatches(invite, identity.Email) {
+			return errCoachInviteWrongEmail
+		}
 		// 海外コーチは、コーチ向け条件（Terms of Engagement と、米国居住顧客の
 		// 依頼に適用される Coach Contract Addendum）の現行版への同意がなければ
 		// 登録を完了させない。同意がなければコードを消費せずに取り消す。
@@ -379,7 +393,7 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		}
 		// 使用の記録（本体 #1465 実装3）。運営操作の履歴 admin_actions に、作成（coach_invite.create）と同じ形
 		// （source=handler、対象は招待コード）で残す。実行者は使ったアカウント。書けなければ使用ごと取り消す。
-		if err := recordAdminActionKey(r.Context(), q, r, p.ID, "coach_invite.use", "coach_invite", invite.Code, nil, coachInviteUseAuditState(invite)); err != nil {
+		if err := recordAdminActionKey(r.Context(), q, r, p.ID, "coach_invite.use", "coach_invite", maskInviteCode(invite.Code), nil, coachInviteUseAuditState(invite)); err != nil {
 			return err
 		}
 		bases, err := q.InviteBasePrices(r.Context(), invite.Code)
@@ -417,6 +431,11 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusConflict, "conflict", "このアカウントでは招待コードを使えません")
 		return
 	}
+	if errors.Is(err, errCoachInviteWrongEmail) {
+		s.inviteFails.fail(failKeys, time.Now())
+		FieldError(w, map[string]string{"code": "この招待コードは、別のメールアドレス宛てに発行されています。招待を受け取ったメールアドレスでログインしてください"})
+		return
+	}
 	if errors.Is(err, errCoachInviteExpired) {
 		s.inviteFails.fail(failKeys, time.Now())
 		Error(w, http.StatusGone, "invite_expired", "この招待コードは有効期限が切れています。運営に新しいコードを依頼してください")
@@ -450,6 +469,36 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 var errCoachInviteUnavailable = errors.New("coach invite unavailable")
 
 var errCoachInviteExpired = errors.New("coach invite expired")
+
+var errCoachInviteWrongEmail = errors.New("coach invite issued to another email")
+
+// validInviteEmail は、招待の宛先メールとして受け付ける形か（正規化済みの値を渡す）。
+func validInviteEmail(email string) bool {
+	if len(email) < 3 || len(email) > 254 || strings.ContainsAny(email, " \t\r\n,;<>") {
+		return false
+	}
+	local, domain, ok := strings.Cut(email, "@")
+	return ok && local != "" && strings.Contains(domain, ".") && !strings.Contains(domain, "@") &&
+		!strings.HasPrefix(domain, ".") && !strings.HasSuffix(domain, ".")
+}
+
+// inviteEmailMatches は、招待コードを使うアカウントのログイン用メールが宛先と一致するか。
+// 宛先のない既存コード（穴調査 2-6 以前の発行）は一致扱いにする。
+func inviteEmailMatches(invite db.CoachInviteCode, loginEmail string) bool {
+	if invite.IntendedEmail == nil || *invite.IntendedEmail == "" {
+		return true
+	}
+	login := auth.NormalizeSignupEmail(loginEmail)
+	return login != "" && login == *invite.IntendedEmail
+}
+
+// maskInviteCode は、履歴に残す招待コードを先頭2文字と末尾2文字だけにする（穴調査 2-6）。
+func maskInviteCode(code string) string {
+	if len(code) <= 4 {
+		return strings.Repeat("*", len(code))
+	}
+	return code[:2] + strings.Repeat("*", len(code)-4) + code[len(code)-2:]
+}
 
 func int32ToInt64(v *int32) *int64 {
 	if v == nil {
