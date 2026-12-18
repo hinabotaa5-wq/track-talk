@@ -24,6 +24,9 @@ type usdBlockFixture struct {
 	coupon   string
 	total    int64
 	couponMn int64
+	coach    uuid.UUID
+	coachTok string
+	admin    string
 }
 
 // newUSDBlockFixture は KY 在住（申告2日前）の利用者の、未払いの USD 注文（クーポン付き）を作る。
@@ -32,7 +35,7 @@ func newUSDBlockFixture(t *testing.T) usdBlockFixture {
 	fakeCoachingCloudinary(t)
 	h, fake := setupStripeConfigWithProviders(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true; cfg.CoachingEnabled = true }, syntheticUSRates{}, syntheticTTM{})
 	admin := adminToken(t, h)
-	coach, _ := onDutyCoach(t, h, admin)
+	coach, coachTok := onDutyCoach(t, h, admin)
 	seedUSDCheckoutPrices(t, coach)
 	uid, tok := demoRequester(t, h, admin)
 	registerTaxState(t, "KY")
@@ -66,7 +69,7 @@ func newUSDBlockFixture(t *testing.T) usdBlockFixture {
 	})
 	var session string
 	queryRowArgs(t, `SELECT checkout_id FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &session)
-	return usdBlockFixture{h, fake, uid, tok, orderID, session, couponID, q.TotalCents, q.CouponCents}
+	return usdBlockFixture{h, fake, uid, tok, orderID, session, couponID, q.TotalCents, q.CouponCents, coach, coachTok, admin}
 }
 
 func (x usdBlockFixture) complete(t *testing.T, address map[string]any) {

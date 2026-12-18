@@ -296,8 +296,8 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		}
 		q := db.New(tx)
 		for _, s := range withdrawSteps(uid, withEarnings) {
-			// 版245で追加した保持列をSELECTする読み取りステップは版202では42703になるため除く。
-			if s.name == "ListSupportAdvanceCandidates" || s.name == "ListSupportFinalizations" {
+			// 後の版で足した列・表を読むステップは版202では 42703／42P01 になるため除く。
+			if laterSchemaRead(s.name) {
 				continue
 			}
 			if err := s.run(q); err != nil {
@@ -317,8 +317,8 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 		t.Fatal("201: withdraw steps unexpectedly all passed")
 	}
 	for name, err := range failures {
-		if name == "ListSupportAdvanceCandidates" || name == "ListSupportFinalizations" {
-			continue // 版245で追加した保持列をSELECTするため版201では42703になる。権限の話ではない。
+		if laterSchemaRead(name) {
+			continue // 後の版で足した列・表を読むため版201では 42703／42P01 になる。権限の話ではない。
 		}
 		if name == "DeleteProfile" {
 			continue // 監査では削除順を踏まないため RESTRICT (23503) になりうる。権限の話ではない。
@@ -419,4 +419,16 @@ func TestWithdrawAPIGrantsMigration(t *testing.T) {
 	migrateTo2(202)
 	migrateTo2(201)
 	migrateTo2(202)
+}
+
+// laterSchemaRead は、版201・202より後の migration で足した列・表を読む読み取りステップ。
+// 版201・202の隔離 DB では列・表が無いエラーになり、権限（42501）の検査対象にならない。
+//   - ListSupportAdvanceCandidates・ListSupportFinalizations：版245の保持列
+//   - WithdrawBlockers：版247の commerce_us_checkouts（未払いの USD チェックアウト、本体 #1989）
+func laterSchemaRead(name string) bool {
+	switch name {
+	case "ListSupportAdvanceCandidates", "ListSupportFinalizations", "WithdrawBlockers":
+		return true
+	}
+	return false
 }
