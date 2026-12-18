@@ -248,8 +248,11 @@ func TestContactGuardCoversWriteRoutes(t *testing.T) {
 			}
 		}
 	}
-	if len(contactGuardedRoutes) != 27 || len(got) != 158 {
-		t.Fatalf("guarded %d, write routes %d", len(contactGuardedRoutes), len(got))
+	// 件数は手で固定しない（本体 #1977）。上の照合で「全書き込みルートがどちらか一方の表にある」ことは保証済みなので、
+	// ここでは重複登録などで両者の数がずれていないかだけを見る。
+	if len(got) != len(contactGuardedRoutes)+len(contactUnguardedWriteRoutes) {
+		t.Fatalf("書き込みルート %d 件に対し、表は contactGuardedRoutes %d 件＋contactUnguardedWriteRoutes %d 件。同じルートの重複登録がないか確かめる",
+			len(got), len(contactGuardedRoutes), len(contactUnguardedWriteRoutes))
 	}
 }
 

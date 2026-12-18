@@ -42,16 +42,17 @@ jobs:
           workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ env.GCP_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      # 想定版の値をログに出すだけにする。一致確認はジョブ実行側の設計に任せ、ここでは握り潰さない。
+      # 想定版は apps/api/migrations の最大番号から導く（本体 #1977）。一致確認はジョブ実行側（不一致なら終了コード2）に任せる。
       - name: Show expected migration
         run: |
-          grep -n "EXPECTED_MIGRATION =" deploy/cloud-run/payment-counts/counts.py
+          EXPECTED_MIGRATION=$(bash scripts/latest-migration.sh)
+          echo "EXPECTED_MIGRATION=$EXPECTED_MIGRATION" | tee -a "$GITHUB_ENV"
       - name: Build and push
         run: |
           IMAGE="$REGISTRY/payment-counts:$IMAGE_TAG"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
           gcloud auth configure-docker asia-northeast1-docker.pkg.dev --quiet
-          docker build -t "$IMAGE" deploy/cloud-run/payment-counts
+          docker build --build-arg EXPECTED_MIGRATION="$EXPECTED_MIGRATION" -t "$IMAGE" deploy/cloud-run/payment-counts
           docker push "$IMAGE"
       - name: Update job
         run: |

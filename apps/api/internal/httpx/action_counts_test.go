@@ -3,7 +3,6 @@ package httpx_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
-	"github.com/hinata/track-talk/apps/api/internal/migrate"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -319,14 +317,7 @@ func TestCircleMigrationBackfillAndDown(t *testing.T) {
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE recipient_id=$1`, player).Scan(&all); err != nil || all <= int(bell) {
 		t.Fatalf("down restores all bell rows=%d err=%v", all, err)
 	}
-	counts, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "deploy", "cloud-run", "payment-counts", "counts.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	latest, err := migrate.ExpectedVersion()
-	if err != nil || !strings.Contains(string(counts), fmt.Sprintf("EXPECTED_MIGRATION = %d", latest)) {
-		t.Fatalf("migration count does not match latest %d: %v", latest, err)
-	}
+	assertPaymentCountsDerivesMigration(t)
 }
 
 // コーチタブの円ボタンのバッジ用の件数（本体 #891）。GET /v1/me/coaching/action-counts。
