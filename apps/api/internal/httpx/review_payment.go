@@ -195,6 +195,11 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 	if err := requireMinorMonthlyCumulative(ctx, tx, p, reviewCashPrice(rr), time.Now(), &rr.ID, nil); err != nil {
 		return "", err
 	}
+	// 指名したコーチが今も受け付けているかを、支払い画面を作る（開き直す）たびに確かめる（本体 #2000）。
+	// 申込みを作った後に受付を止めた・国内コーチの報酬口座が無効になったコーチには払えないようにする。
+	if err := requireReviewCoachAccepting(ctx, q, rr.RequestedCoachID); err != nil {
+		return "", err
+	}
 	coach := rr.RequestedCoachID
 	if coach == nil {
 		coach = rr.CoachID
@@ -298,6 +303,20 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 		}
 		if pay.RequestID == nil {
 			return nil
+		}
+		// 支払い画面を作った後に指名コーチが受付を止めた（口座が無効になった）ら、割り当てずに
+		// started が nil のまま下の解放経路（仮押さえの取り消し・返金と、その通知）に回す（本体 #2000）。
+		if waiting, err := q.GetReviewRequest(ctx, *pay.RequestID); err == nil && waiting.RequestedCoachID != nil {
+			accepting, err := q.ReviewCoachAcceptingPayments(ctx, *waiting.RequestedCoachID)
+			if err != nil {
+				return err
+			}
+			if !accepting {
+				slog.Warn("nominated coach stopped accepting before payment completed", "payment", pay.ID)
+				return nil
+			}
+		} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
 		}
 		rr, err := q.StartPaidReviewRequest(ctx, *pay.RequestID)
 		if errors.Is(err, pgx.ErrNoRows) {

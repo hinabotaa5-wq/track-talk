@@ -292,3 +292,14 @@ WHERE status = 'in_review' AND coach_id IS NOT NULL
            THEN reminder_12h_at IS NULL AND due_at > now() + interval '4 hours'
            ELSE reminder_4h_at IS NULL END
 RETURNING id, coach_id, due_at;
+
+-- name: ReviewCoachAcceptingPayments :one
+-- 本体 #2000: 指名コーチが今も有料の申込みを受け付けているか（承認済み・受付中・国内コーチは報酬口座が有効）。
+-- 申込み作成時の ListReviewNominees と同じ条件のうち、作成後に変わりうるものを支払い画面の作成と割り当ての時に確かめ直す。
+SELECT EXISTS (
+    SELECT 1 FROM coach_profiles c
+    WHERE c.profile_id = sqlc.arg(coach_id)
+      AND c.status = 'approved'
+      AND c.on_duty
+      AND (c.payouts_enabled OR c.country_code <> 'JP')
+)::boolean AS accepting;
