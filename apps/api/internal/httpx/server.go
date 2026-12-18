@@ -149,6 +149,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		s.ttmRateProvider = dbTTMProvider{s: s}
 	}
 	s.consumeSignupProof = s.storeSignupProofConsumption
+	s.warnOpsAlertSetup()
 	if cfg.PushHTTP != nil {
 		s.push.HTTP = cfg.PushHTTP
 	}

@@ -20,7 +20,10 @@ type storageCleanupResult struct {
 	USCheckoutApplications int64 `json:"us_checkout_applications"`
 	TranslationItems       int64 `json:"translation_items_deleted"`
 	DocumentConsents       int64 `json:"document_consents_deleted"`
-	Notifications          int64 `json:"notifications_deleted"`
+	// 同意ログ・年齢判定の記録のうち、退会済みで文書同意の記録も消えた人の分の5年超（穴調査 6-3）。
+	ConsentLogs    int64 `json:"consent_logs_deleted"`
+	AgeAssessments int64 `json:"age_assessments_deleted"`
+	Notifications  int64 `json:"notifications_deleted"`
 	// メールの送信記録（冪等キー）のうち7日を過ぎたもの（本体 #1998）。
 	MailSends      int64 `json:"mail_sends_deleted"`
 	Competitions   int64 `json:"competitions_deleted"`
@@ -142,6 +145,13 @@ func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
 		})},
 		{"document_consents", count(&out.DocumentConsents, func(ctx context.Context) (int64, error) {
 			return s.q.DeleteExpiredDocumentConsents(ctx, now.AddDate(-documentConsentRetentionYears, 0, 0))
+		})},
+		// 同意ログと年齢判定の記録は、文書同意の記録（上の段）が消えた退会者の分だけ、5年を過ぎたら消す（穴調査 6-3）。
+		{"consent_logs", count(&out.ConsentLogs, func(ctx context.Context) (int64, error) {
+			return s.q.DeleteExpiredConsentLogs(ctx, now.AddDate(-documentConsentRetentionYears, 0, 0))
+		})},
+		{"age_assessments", count(&out.AgeAssessments, func(ctx context.Context) (int64, error) {
+			return s.q.DeleteExpiredAgeAssessments(ctx, now.AddDate(-documentConsentRetentionYears, 0, 0))
 		})},
 		// 提供記録は最後の提供から3年（未提供の同意行は同意から3年）を過ぎたら消す。ちょうど3年は残す。
 		{"foreign_provision", count(&out.ForeignProvision, func(ctx context.Context) (int64, error) {

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CloudinaryUploadError,
   cloudinaryErrorMessage,
+  needsVideoReadyWait,
+  sendVideoToCloudinary,
   uploadVideoToCloudinary,
   videoProcessingTimeoutMessage,
   waitForVideoReady,
@@ -98,7 +100,33 @@ describe("uploadVideoToCloudinary", () => {
   });
 });
 
+describe("sendVideoToCloudinary (#2030)", () => {
+  it("sends the eager parameters but never asks for the processing status", async () => {
+    const sent = stubXHR(200, { public_id: "track-talk/v1" });
+    const calls = stubStatus([false]);
+    const file = new File(["x"], "a.mov", { type: "video/quicktime" });
+    await expect(sendVideoToCloudinary(file, signed, () => {})).resolves.toEqual({ public_id: "track-talk/v1" });
+    expect(sent[0].get("eager")).toBe(signed.eager);
+    expect(sent[0].get("eager_async")).toBe("true");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("needsVideoReadyWait follows whether the signature has eager", () => {
+    expect(needsVideoReadyWait(signed)).toBe(true);
+    expect(needsVideoReadyWait({ ...signed, eager: undefined, eager_async: undefined })).toBe(false);
+  });
+});
+
 describe("waitForVideoReady", () => {
+  it("polls the status until the derived videos are ready (#2030)", async () => {
+    vi.useFakeTimers();
+    const calls = stubStatus([false, false, true]);
+    const done = waitForVideoReady("track-talk/v1", "tok");
+    await vi.runAllTimersAsync();
+    await expect(done).resolves.toBeUndefined();
+    expect(calls).toHaveLength(3);
+  });
+
   it("gives up after about ten minutes", async () => {
     vi.useFakeTimers();
     stubStatus([false]);

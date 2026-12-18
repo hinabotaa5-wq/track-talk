@@ -50,9 +50,15 @@ WHERE rater_id = sqlc.arg('user_id')
 DELETE FROM practice_applications
 WHERE user_id = sqlc.arg('user_id');
 
+-- name: KeepOpenReportsOnWithdraw :exec
+-- 退会した人の未解決（open）の通報は、申告者IDだけ外して運営の対応が終わるまで残す（穴調査 6-5）。
+UPDATE reports SET reporter_id = NULL
+WHERE reporter_id = sqlc.arg('user_id')::uuid AND status = 'open';
+
 -- name: DeleteReportsForUser :exec
+-- 対応済みの通報は退会で消す（未解決は KeepOpenReportsOnWithdraw で先に申告者IDを外している）。
 DELETE FROM reports
-WHERE reporter_id = sqlc.arg('user_id');
+WHERE reporter_id = sqlc.arg('user_id')::uuid;
 
 -- name: DeleteCommentsForUser :exec
 DELETE FROM comments

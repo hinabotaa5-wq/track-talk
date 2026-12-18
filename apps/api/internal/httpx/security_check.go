@@ -75,7 +75,9 @@ func (s *Server) securityCheck(w http.ResponseWriter, r *http.Request) {
 		// 見回りの失敗で DB 接続の結果まで落とさない。
 		slog.Error("job heartbeat check failed", "err", err)
 	}
-	JSON(w, http.StatusOK, map[string]any{"unknown_connections": unknown, "alerted": alerted, "job_alerts": jobAlerts, "stale_datasets": s.checkImportFreshness(r.Context())})
+	// 支払期日を過ぎた未送金の報酬も同じ見回りで知らせる（穴調査 4-6）。
+	overdue, _ := s.checkOverduePayouts(r.Context())
+	JSON(w, http.StatusOK, map[string]any{"unknown_connections": unknown, "alerted": alerted, "job_alerts": jobAlerts, "stale_datasets": s.checkImportFreshness(r.Context()), "overdue_payouts": overdue})
 }
 
 // checkDBConnections は、同じ DB ユーザーの接続のうち名札が許可リストにないものを数え、
@@ -138,6 +140,28 @@ func (s *Server) markSecurityConnectionSeen(key string) bool {
 		return false
 	}
 	s.securitySeen[key] = true
+	return true
+}
+
+// opsAlertSetupProblem は、運営への警告メールが送れない設定の理由（送れるなら空）。
+func (s *Server) opsAlertSetupProblem() string {
+	if strings.TrimSpace(s.cfg.OpsAlertEmail) == "" {
+		return "ops_alert_email_missing"
+	}
+	if !s.mail.Configured() {
+		return "mail_not_configured"
+	}
+	return ""
+}
+
+// warnOpsAlertSetup は、起動時に運営への警告メールが送れない設定なら警告ログを1行残す（穴調査 12-8）。
+// 見覚えのない返金・送金、DB 接続、定期ジョブの停止、未送金の期日超過などの知らせが黙って捨てられるのを、起動ログで気づけるようにする。
+func (s *Server) warnOpsAlertSetup() bool {
+	reason := s.opsAlertSetupProblem()
+	if reason == "" {
+		return false
+	}
+	slog.Warn("ops alerts disabled", "reason", reason)
 	return true
 }
 

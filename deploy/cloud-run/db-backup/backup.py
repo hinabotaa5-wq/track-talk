@@ -233,6 +233,17 @@ def copy_media(cfg, bucket, prefix, access_token, upload_fn, progress):
     return manifest
 
 
+NEAR_LIMIT_RATIO = 0.7
+
+
+def near_limit_warning(event, size, limit):
+    """上限の70%を超えたら警告の1行（穴調査 12-9）。上限に達して毎日失敗し続ける前に気づけるようにする。"""
+    if size <= limit * NEAR_LIMIT_RATIO:
+        return None
+    return {"severity": "WARNING", "event": event, "bytes": size, "limit_bytes": limit,
+            "percent": int(size * 100 // limit)}
+
+
 def create_backup(directory, env):
     directory = Path(directory)
     errors_path = directory / "private-errors.log"
@@ -288,6 +299,8 @@ def main():
         upload(bucket, prefix + "/manifest.json", (Path(temp) / "manifest.json").read_bytes(), access_token)
         print(json.dumps({"severity": "INFO", "event": "database_backup_completed", "prefix": prefix,
                           "bytes": manifest["database_bytes"], "tables": len(manifest["tables"])}, ensure_ascii=False), flush=True)
+        if warning := near_limit_warning("database_backup_near_limit", manifest["database_bytes"], MAX_BYTES):
+            print(json.dumps(warning), flush=True)
     if os.environ.get("CLOUDINARY_BACKUP") and media_due(dt.datetime.now(dt.timezone.utc)):
         # Runs after the database set is stored, so a media failure never costs the database backup.
         progress = {"step": "config"}
@@ -301,6 +314,8 @@ def main():
             sys.exit(1)
         print(json.dumps({"severity": "INFO", "event": "media_backup_completed", "prefix": media_prefix,
                           "files": media["files"], "bytes": media["bytes"]}), flush=True)
+        if warning := near_limit_warning("media_backup_near_limit", media["bytes"], MEDIA_MAX_TOTAL_BYTES):
+            print(json.dumps(warning), flush=True)
 
 
 if __name__ == "__main__":

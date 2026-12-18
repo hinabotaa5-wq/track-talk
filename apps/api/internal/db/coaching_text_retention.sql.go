@@ -57,11 +57,14 @@ func (q *Queries) ArchiveWithdrawnCoachContractText(ctx context.Context, coachID
 }
 
 const endWithdrawnAthleteConsultationTextRetention = `-- name: EndWithdrawnAthleteConsultationTextRetention :exec
-UPDATE coaching_consultations c SET text_retention_policy='legacy1y'
-WHERE c.requester_id=$1::uuid AND c.text_retention_policy='until_withdrawal'
+UPDATE coaching_consultations c SET text_retention_policy='legacy1y',
+    text_legacy_delete_at=LEAST(COALESCE(c.text_legacy_delete_at, now()), now())
+WHERE c.requester_id=$1::uuid AND c.text_retention_policy IN ('until_withdrawal','legacy1y')
 `
 
 // 相談の決済・保全記録は残し、選手の退会で恒久保持を終える。
+// 文章は「終了から1年」を待たず、日次の削除（ListConsultationsToPurge）の保護条件（未解決の通報・保全・
+// 進行中の兄弟相談・動画の保存期間）が外れた時点で消す（穴調査 6-7「選手退会後は双方見られなくなる」に合わせる）。
 func (q *Queries) EndWithdrawnAthleteConsultationTextRetention(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, endWithdrawnAthleteConsultationTextRetention, userID)
 	return err

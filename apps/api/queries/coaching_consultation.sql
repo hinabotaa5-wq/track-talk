@@ -126,7 +126,7 @@ UPDATE coaching_consultations SET payment_state=$2,updated_at=now() WHERE id=$1;
 
 -- name: CreateGuardianConsultationReport :one
 INSERT INTO reports(id,reporter_id,by_guardian,target_type,target_id,reason,detail)
-VALUES ($1,$2,true,'coaching_consultation',$3,$4,$5) RETURNING *;
+VALUES ($1,sqlc.arg(reporter_id)::uuid,true,'coaching_consultation',$2,$3,$4) RETURNING *;
 
 -- name: ConsultationHasReport :one
 SELECT EXISTS(SELECT 1 FROM reports WHERE id=$1 AND target_type='coaching_consultation' AND target_id=$2)::boolean;

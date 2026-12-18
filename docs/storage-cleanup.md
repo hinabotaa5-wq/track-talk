@@ -12,6 +12,8 @@
 - コーチの登録情報：コーチ終了と最後の取引の遅い方から5年を過ぎた暗号化済みの特商法情報。活動中・審査待ちのコーチは対象外。
 - 退会した未成年の保護者同意・証跡・購入通知：本人が23歳になる月の終わり（日本時間）まで残す。未成年者取消しの取消権の行使期間（成年になってから5年、民法126条）に合わせる。退会時に生まれた年月を `guardian_consents.birth_month` に書き写して数える。マイグレーション134より前に退会して生まれた年月がない分は、従来どおり最後の取引から5年（取引がなければ同意、同意もなければ最後の記録を起算点）。
 - 退会した未成年の、動画添削・追加相談の購入のたびの宣言（`minor_purchase_declarations`）：上と同じく本人が23歳になる月の終わりまで（`minor_purchase_declarations.birth_month` で数える）。生まれた年月がない分は最後の取引から5年（取引がなければ最後の宣言を起算点）。削除件数は `minor_purchase_declarations_deleted`。
+- 同意ログ（`consent_logs`）と年齢判定の記録（`age_assessments`）：退会してプロフィールが無く、文書同意の記録（`document_consents`、最後の取引か同意から5年）も消えた人の分だけ、同意・判定から5年を過ぎたら消す（穴調査 6-3）。`age_assessments` の user_id が無い行は判定から5年。削除件数は `consent_logs_deleted`・`age_assessments_deleted`。
+- 通報：申告者が退会したとき、対応済みの通報は消し、未解決（open）の通報は申告者IDだけ外して運営の対応が終わるまで残す（穴調査 6-5）。
 - 未使用の画像・動画：Cloudinary のアプリ専用フォルダ内で作成から7日を過ぎ、使用先がないもの。削除済み投稿の添付ファイルの取り残しも含む。1回に最大10ファイルを削除し、失敗したものは次回に再試行する。
 - 退会で使われなくなった画像・動画：退会のときに `cloudinary_retirements` に削除待ちとして積んだもの（本体 #1422）。作成からの日数に関係なく、古い順に1回最大100ファイルを削除し、削除待ちを外す。失敗したものは次回に再試行する。削除件数は `queued_media_deleted`。手順と確認の SQL は `docs/runbooks/withdraw-auth-orphan.md`。
 
@@ -42,7 +44,7 @@
 
 ## 段隔離・失敗の扱い（本体 #1979）
 
-段（`translation_items` / `notifications` / `competitions` / `domestic_majors` / `major_hosts` / `guardian_records` / `minor_declarations` / `document_consents` / `foreign_provision` / `support_contract_statements` / `support_coach_settlements` / `support_coach_advances` / `support_fault_determinations` / `videos` / `consultations` / `messages` / `video_retention_consents` / `video_deletion_evidence` / `video_download_audit` / `queued_media` / `unused_assets` / `originals`）はこの順に独立に実行し、1段の失敗で後続段を止めない。動画・相談・やりとりの削除は、段の中でも1件の失敗で残りを止めず、失敗を集約して段の失敗にする。
+段（`translation_items` / `notifications` / `competitions` / `domestic_majors` / `major_hosts` / `guardian_records` / `minor_declarations` / `document_consents` / `consent_logs` / `age_assessments` / `foreign_provision` / `support_contract_statements` / `support_coach_settlements` / `support_coach_advances` / `support_fault_determinations` / `videos` / `consultations` / `messages` / `video_retention_consents` / `video_deletion_evidence` / `video_download_audit` / `queued_media` / `unused_assets` / `originals`）はこの順に独立に実行し、1段の失敗で後続段を止めない。動画・相談・やりとりの削除は、段の中でも1件の失敗で残りを止めず、失敗を集約して段の失敗にする。
 
 - 失敗した段があれば HTTP 500 で、件数・`failed_stages`・`skipped_stages`（どちらも常に配列）を返し、Scheduler の失敗として扱う。エラー本文は段ごとの ERROR ログ `storage cleanup stage failed`（属性 `stage`・`err`）にだけ残し、まとめて `storage cleanup failed` も出す。全段成功なら 200 と `storage cleanup completed`。
 - Cloudinary が未設定のときは、外部ストレージを消せない設定では文章も消さない前提を守り、`videos` / `consultations` / `messages` / `queued_media` / `unused_assets` / `originals` を実行せず `skipped_stages` に入れ、`cloudinary_configured` を失敗段にする。DB だけの段（保持監査3段を含む）は実行する。

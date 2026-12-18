@@ -140,6 +140,27 @@ class ExpectedMigrationTest(unittest.TestCase):
         report = json.loads(out.getvalue())
         self.assertEqual((report["migration"]["version"], report["expected_migration"]), (latest - 1, latest))
 
+    def run_main_with(self, raw):
+        latest = latest_migration()
+        head = {"read_only": "on", "missing": [], "migration": {"version": latest, "dirty": False}}
+        out = io.StringIO()
+        with mock.patch.object(counts, "EXPECTED_MIGRATION_FILE", self.write(str(latest))), \
+                mock.patch.dict(os.environ, {"DATABASE_URL": "postgresql://u:p@127.0.0.1:5432/postgres"}), \
+                mock.patch.object(counts, "run_psql", side_effect=[[head], ["on", raw]]), contextlib.redirect_stdout(out):
+            try:
+                counts.main()
+                code = 0
+            except SystemExit as stop:
+                code = stop.code
+        return code, json.loads(out.getvalue())
+
+    def test_clear_exits_0_and_attention_exits_3(self):
+        # 穴調査 12-7：週次の定期実行で孤児・想定外の状態を検知できるよう、attention は終了コード3にする。
+        code, report = self.run_main_with(raw_counts())
+        self.assertEqual((code, report["result"], report["severity"]), (0, "clear", "INFO"))
+        code, report = self.run_main_with(raw_counts(review_payment_settled_unlinked=1))
+        self.assertEqual((code, report["result"], report["severity"]), (3, "attention", "WARNING"))
+
     def test_no_hand_written_pin(self):
         with open(os.path.join(HERE, "counts.py"), encoding="utf-8") as f:
             self.assertIsNone(re.search(r"^EXPECTED_MIGRATION\s*=\s*[0-9]", f.read(), re.M),

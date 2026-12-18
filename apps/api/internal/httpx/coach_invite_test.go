@@ -52,6 +52,7 @@ func signInvitePhoto(t *testing.T, h http.Handler, tok string) string {
 func inviteBody(photo string) map[string]any {
 	return map[string]any{
 		"label":           "Elliot Jones 向け",
+		"intended_email":  "elliot@example.com",
 		"name":            "Elliot Jones",
 		"events":          []string{"100m", "200m"},
 		"best_record":     "100m 10.12",
@@ -81,7 +82,15 @@ func createInvite(t *testing.T, h http.Handler, adminTok string, body map[string
 	if len(out.Invite.Code) != 8 {
 		t.Fatalf("invite code %q", out.Invite.Code)
 	}
+	// 宛先メールの照合（穴調査 2-6）は coach_invite_email_test.go で確かめる。ほかのテストは
+	// メールの無いテスト用トークンで使うため、宛先のない既存コードと同じ扱いにしておく。
+	clearInviteEmail(t, out.Invite.Code)
 	return out.Invite.Code
+}
+
+func clearInviteEmail(t *testing.T, code string) {
+	t.Helper()
+	execSQLArgs(t, `UPDATE coach_invite_codes SET intended_email=NULL WHERE code=$1`, code)
 }
 
 type inviteApplicationView struct {
