@@ -12,38 +12,149 @@ import (
 	"github.com/google/uuid"
 )
 
+const abandonOperatorNoticeRetries = `-- name: AbandonOperatorNoticeRetries :many
+WITH price AS (
+    UPDATE coach_price_applications
+    SET operator_notice_sent_at = now()
+    WHERE status = 'pending' AND source = 'price'
+      AND operator_notice_sent_at IS NULL
+      AND updated_at <= now() - interval '72 hours'
+    RETURNING 'coach_price_application'::text AS kind, id::text AS ref
+), review AS (
+    UPDATE review_requests
+    SET operator_notice_sent_at = now()
+    WHERE operator_notice_sent_at IS NULL
+      AND created_at <= now() - interval '72 hours'
+    RETURNING 'review_request'::text AS kind, id::text AS ref
+), dispute AS (
+    UPDATE fraud_disputes
+    SET operator_notice_sent_at = now()
+    WHERE operator_notice_sent_at = 'epoch'::timestamptz
+      AND created_at <= now() - interval '72 hours'
+    RETURNING 'dispute'::text AS kind, dispute_id AS ref
+), payout AS (
+    UPDATE coach_profiles
+    SET payout_notice_sent_at = now()
+    WHERE payouts_enabled
+      AND payout_notice_sent_at = 'epoch'::timestamptz
+      AND updated_at <= now() - interval '72 hours'
+    RETURNING 'coach_payout'::text AS kind, profile_id::text AS ref
+)
+SELECT kind, ref FROM price
+UNION ALL SELECT kind, ref FROM review
+UNION ALL SELECT kind, ref FROM dispute
+UNION ALL SELECT kind, ref FROM payout
+`
+
+type AbandonOperatorNoticeRetriesRow struct {
+	Kind string `json:"kind"`
+	Ref  string `json:"ref"`
+}
+
+// 記録から72時間たっても送れていない通知は、再送を打ち切る。印を付けて（送信済みと同じ扱い）
+// 二度と拾わないようにし、呼び出し側が種類ごとに ERROR ログを1回出す。
+func (q *Queries) AbandonOperatorNoticeRetries(ctx context.Context) ([]AbandonOperatorNoticeRetriesRow, error) {
+	rows, err := q.db.Query(ctx, abandonOperatorNoticeRetries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AbandonOperatorNoticeRetriesRow
+	for rows.Next() {
+		var i AbandonOperatorNoticeRetriesRow
+		if err := rows.Scan(&i.Kind, &i.Ref); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimCoachPayoutOperatorNotice = `-- name: ClaimCoachPayoutOperatorNotice :one
 UPDATE coach_profiles
 SET payout_notice_sent_at = now()
 WHERE profile_id = $1
   AND payouts_enabled
   AND payout_notice_sent_at IS NULL
-RETURNING name
+RETURNING name, payout_notice_sent_at::timestamptz AS claimed_at
 `
+
+type ClaimCoachPayoutOperatorNoticeRow struct {
+	Name      string    `json:"name"`
+	ClaimedAt time.Time `json:"claimed_at"`
+}
 
 // 受け取り口座登録完了の運営者メール。画面側の確認と account.updated の
 // どちらが先に遷移を拾っても、claim できた側だけが1通送る。
-func (q *Queries) ClaimCoachPayoutOperatorNotice(ctx context.Context, profileID uuid.UUID) (string, error) {
+func (q *Queries) ClaimCoachPayoutOperatorNotice(ctx context.Context, profileID uuid.UUID) (ClaimCoachPayoutOperatorNoticeRow, error) {
 	row := q.db.QueryRow(ctx, claimCoachPayoutOperatorNotice, profileID)
-	var name string
-	err := row.Scan(&name)
-	return name, err
+	var i ClaimCoachPayoutOperatorNoticeRow
+	err := row.Scan(&i.Name, &i.ClaimedAt)
+	return i, err
 }
 
-const claimDisputeOperatorNotice = `-- name: ClaimDisputeOperatorNotice :execrows
+const claimDisputeOperatorNotice = `-- name: ClaimDisputeOperatorNotice :one
 UPDATE fraud_disputes
 SET operator_notice_sent_at = now()
 WHERE dispute_id = $1::text
   AND operator_notice_sent_at IS NULL
+RETURNING operator_notice_sent_at::timestamptz AS claimed_at
 `
 
 // チャージバックの運営者メール。webhook が再送されても1通だけ送る。
-func (q *Queries) ClaimDisputeOperatorNotice(ctx context.Context, disputeID string) (int64, error) {
-	result, err := q.db.Exec(ctx, claimDisputeOperatorNotice, disputeID)
+// 印を付けられなければ ErrNoRows（送信済み・記録なし）。
+func (q *Queries) ClaimDisputeOperatorNotice(ctx context.Context, disputeID string) (time.Time, error) {
+	row := q.db.QueryRow(ctx, claimDisputeOperatorNotice, disputeID)
+	var claimed_at time.Time
+	err := row.Scan(&claimed_at)
+	return claimed_at, err
+}
+
+const claimDueCoachPayoutOperatorNotices = `-- name: ClaimDueCoachPayoutOperatorNotices :many
+UPDATE coach_profiles
+SET payout_notice_sent_at = now()
+WHERE payouts_enabled
+  AND payout_notice_sent_at = 'epoch'::timestamptz
+  AND updated_at <= now() - interval '5 minutes'
+  AND updated_at > now() - interval '72 hours'
+RETURNING profile_id, name, updated_at, payout_notice_sent_at::timestamptz AS claimed_at
+`
+
+type ClaimDueCoachPayoutOperatorNoticesRow struct {
+	ProfileID uuid.UUID `json:"profile_id"`
+	Name      string    `json:"name"`
+	UpdatedAt time.Time `json:"updated_at"`
+	ClaimedAt time.Time `json:"claimed_at"`
+}
+
+// 送れなかった口座登録完了の通知を、最後の更新から5分たってから送り直す（72時間まで）。
+// 口座登録完了の時刻は保存していないため、coach_profiles.updated_at を記録の時刻とみなす。
+func (q *Queries) ClaimDueCoachPayoutOperatorNotices(ctx context.Context) ([]ClaimDueCoachPayoutOperatorNoticesRow, error) {
+	rows, err := q.db.Query(ctx, claimDueCoachPayoutOperatorNotices)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []ClaimDueCoachPayoutOperatorNoticesRow
+	for rows.Next() {
+		var i ClaimDueCoachPayoutOperatorNoticesRow
+		if err := rows.Scan(
+			&i.ProfileID,
+			&i.Name,
+			&i.UpdatedAt,
+			&i.ClaimedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const claimDueCoachPriceOperatorNotices = `-- name: ClaimDueCoachPriceOperatorNotices :many
@@ -55,9 +166,10 @@ WITH claimed AS (
       AND source = 'price'
       AND operator_notice_sent_at IS NULL
       AND updated_at <= now() - interval '10 minutes'
-    RETURNING id, coach_id, plan, price_yen, updated_at
+      AND updated_at > now() - interval '72 hours'
+    RETURNING id, coach_id, plan, price_yen, updated_at, operator_notice_sent_at
 )
-SELECT c.id, c.coach_id, c.plan, c.price_yen, c.updated_at,
+SELECT c.id, c.coach_id, c.plan, c.price_yen, c.updated_at, c.operator_notice_sent_at AS claimed_at,
        cp.name AS coach_name,
        b.currency AS base_currency, b.amount_minor AS base_amount_minor
 FROM claimed c
@@ -67,14 +179,15 @@ ORDER BY c.updated_at
 `
 
 type ClaimDueCoachPriceOperatorNoticesRow struct {
-	ID              uuid.UUID `json:"id"`
-	CoachID         uuid.UUID `json:"coach_id"`
-	Plan            string    `json:"plan"`
-	PriceYen        int32     `json:"price_yen"`
-	UpdatedAt       time.Time `json:"updated_at"`
-	CoachName       string    `json:"coach_name"`
-	BaseCurrency    *string   `json:"base_currency"`
-	BaseAmountMinor *int64    `json:"base_amount_minor"`
+	ID              uuid.UUID  `json:"id"`
+	CoachID         uuid.UUID  `json:"coach_id"`
+	Plan            string     `json:"plan"`
+	PriceYen        int32      `json:"price_yen"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	ClaimedAt       *time.Time `json:"claimed_at"`
+	CoachName       string     `json:"coach_name"`
+	BaseCurrency    *string    `json:"base_currency"`
+	BaseAmountMinor *int64     `json:"base_amount_minor"`
 }
 
 // 運営者通知メール（価格申請は10分後、申し込みは1時間後）の claim。
@@ -97,9 +210,59 @@ func (q *Queries) ClaimDueCoachPriceOperatorNotices(ctx context.Context) ([]Clai
 			&i.Plan,
 			&i.PriceYen,
 			&i.UpdatedAt,
+			&i.ClaimedAt,
 			&i.CoachName,
 			&i.BaseCurrency,
 			&i.BaseAmountMinor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const claimDueDisputeOperatorNotices = `-- name: ClaimDueDisputeOperatorNotices :many
+UPDATE fraud_disputes
+SET operator_notice_sent_at = now()
+WHERE operator_notice_sent_at = 'epoch'::timestamptz
+  AND created_at <= now() - interval '5 minutes'
+  AND created_at > now() - interval '72 hours'
+RETURNING dispute_id, amount_minor, currency, reason, evidence_due_by, created_at,
+          operator_notice_sent_at::timestamptz AS claimed_at
+`
+
+type ClaimDueDisputeOperatorNoticesRow struct {
+	DisputeID     string     `json:"dispute_id"`
+	AmountMinor   int64      `json:"amount_minor"`
+	Currency      string     `json:"currency"`
+	Reason        string     `json:"reason"`
+	EvidenceDueBy *time.Time `json:"evidence_due_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	ClaimedAt     time.Time  `json:"claimed_at"`
+}
+
+// webhook 時に送れなかった（再送待ちの印の）チャージバックを、記録から5分たってから送り直す（72時間まで）。
+func (q *Queries) ClaimDueDisputeOperatorNotices(ctx context.Context) ([]ClaimDueDisputeOperatorNoticesRow, error) {
+	rows, err := q.db.Query(ctx, claimDueDisputeOperatorNotices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimDueDisputeOperatorNoticesRow
+	for rows.Next() {
+		var i ClaimDueDisputeOperatorNoticesRow
+		if err := rows.Scan(
+			&i.DisputeID,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.Reason,
+			&i.EvidenceDueBy,
+			&i.CreatedAt,
+			&i.ClaimedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -116,8 +279,10 @@ UPDATE review_requests
 SET operator_notice_sent_at = now()
 WHERE operator_notice_sent_at IS NULL
   AND created_at <= now() - interval '1 hour'
+  AND created_at > now() - interval '72 hours'
 RETURNING id, plan, status, base_price_yen, coupon_discount_yen,
-          requested_coach_name, coach_id, requested_coach_id, created_at
+          requested_coach_name, coach_id, requested_coach_id, created_at,
+          operator_notice_sent_at AS claimed_at
 `
 
 type ClaimDueReviewOperatorNoticesRow struct {
@@ -130,6 +295,7 @@ type ClaimDueReviewOperatorNoticesRow struct {
 	CoachID            *uuid.UUID `json:"coach_id"`
 	RequestedCoachID   *uuid.UUID `json:"requested_coach_id"`
 	CreatedAt          time.Time  `json:"created_at"`
+	ClaimedAt          *time.Time `json:"claimed_at"`
 }
 
 // 申し込みから1時間たったもの。状態によらず1通送るため status では絞らない。
@@ -153,6 +319,7 @@ func (q *Queries) ClaimDueReviewOperatorNotices(ctx context.Context) ([]ClaimDue
 			&i.CoachID,
 			&i.RequestedCoachID,
 			&i.CreatedAt,
+			&i.ClaimedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -162,4 +329,75 @@ func (q *Queries) ClaimDueReviewOperatorNotices(ctx context.Context) ([]ClaimDue
 		return nil, err
 	}
 	return items, nil
+}
+
+const releaseCoachPayoutOperatorNotice = `-- name: ReleaseCoachPayoutOperatorNotice :exec
+UPDATE coach_profiles
+SET payout_notice_sent_at = 'epoch'::timestamptz
+WHERE profile_id = $1 AND payout_notice_sent_at = $2::timestamptz
+`
+
+type ReleaseCoachPayoutOperatorNoticeParams struct {
+	ProfileID uuid.UUID `json:"profile_id"`
+	ClaimedAt time.Time `json:"claimed_at"`
+}
+
+func (q *Queries) ReleaseCoachPayoutOperatorNotice(ctx context.Context, arg ReleaseCoachPayoutOperatorNoticeParams) error {
+	_, err := q.db.Exec(ctx, releaseCoachPayoutOperatorNotice, arg.ProfileID, arg.ClaimedAt)
+	return err
+}
+
+const releaseCoachPriceOperatorNotice = `-- name: ReleaseCoachPriceOperatorNotice :exec
+
+UPDATE coach_price_applications
+SET operator_notice_sent_at = NULL
+WHERE id = $1 AND operator_notice_sent_at = $2::timestamptz
+`
+
+type ReleaseCoachPriceOperatorNoticeParams struct {
+	ID        uuid.UUID `json:"id"`
+	ClaimedAt time.Time `json:"claimed_at"`
+}
+
+// 本体 #1992：送信に失敗したら印を戻して次の tick で送り直す。
+// 印を付けた値と一致するときだけ戻し、その間に別の処理が付け直した印は消さない。
+// 価格申請・申し込みは NULL に戻す（既存の期限 claim がそのまま拾う）。
+// チャージバック・口座登録完了は「送信失敗・再送待ち」の印（epoch = 1970-01-01）に戻す。
+// NULL に戻すと、送信を試みていない行（口座の状態を直接書き換えた行など）まで
+// 再送の段が拾ってしまうため、失敗した行だけを区別する（migration は足さない）。
+func (q *Queries) ReleaseCoachPriceOperatorNotice(ctx context.Context, arg ReleaseCoachPriceOperatorNoticeParams) error {
+	_, err := q.db.Exec(ctx, releaseCoachPriceOperatorNotice, arg.ID, arg.ClaimedAt)
+	return err
+}
+
+const releaseDisputeOperatorNotice = `-- name: ReleaseDisputeOperatorNotice :exec
+UPDATE fraud_disputes
+SET operator_notice_sent_at = 'epoch'::timestamptz
+WHERE dispute_id = $1::text AND operator_notice_sent_at = $2::timestamptz
+`
+
+type ReleaseDisputeOperatorNoticeParams struct {
+	DisputeID string    `json:"dispute_id"`
+	ClaimedAt time.Time `json:"claimed_at"`
+}
+
+func (q *Queries) ReleaseDisputeOperatorNotice(ctx context.Context, arg ReleaseDisputeOperatorNoticeParams) error {
+	_, err := q.db.Exec(ctx, releaseDisputeOperatorNotice, arg.DisputeID, arg.ClaimedAt)
+	return err
+}
+
+const releaseReviewOperatorNotice = `-- name: ReleaseReviewOperatorNotice :exec
+UPDATE review_requests
+SET operator_notice_sent_at = NULL
+WHERE id = $1 AND operator_notice_sent_at = $2::timestamptz
+`
+
+type ReleaseReviewOperatorNoticeParams struct {
+	ID        uuid.UUID `json:"id"`
+	ClaimedAt time.Time `json:"claimed_at"`
+}
+
+func (q *Queries) ReleaseReviewOperatorNotice(ctx context.Context, arg ReleaseReviewOperatorNoticeParams) error {
+	_, err := q.db.Exec(ctx, releaseReviewOperatorNotice, arg.ID, arg.ClaimedAt)
+	return err
 }
