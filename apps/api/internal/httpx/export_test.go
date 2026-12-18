@@ -15,3 +15,9 @@ const ReferralRewardTermsForTest = referralRewardTerms
 func OpenCoachingForTest(id uuid.UUID) {
 	testCoachingOpenProfiles.Store(id, struct{}{})
 }
+
+// CurrentDocumentVersionsForTest は currentDocumentVersions（3文書の同意の現行版）。
+// 結合テストに版を書き写さず、定数を上げるだけで追随させる（本体 #1977）。
+func CurrentDocumentVersionsForTest() map[string]string {
+	return currentDocumentVersions()
+}

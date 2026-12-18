@@ -43,19 +43,19 @@ multiname=$(printf '%s\n' "$keys" | awk '{print $1" "$2}' | sort -u | awk '{prin
 unpaired=$(printf '%s\n' "$keys" | awk '{print $1" "$3}' | sort -u | awk '{c[$1]++} END {for (k in c) if (c[k] != 2) print k}' | sort)
 [ -n "$unpaired" ] && err "up/downが揃っていない番号がある:"$'\n'"$unpaired"
 
-# 7. EXPECTED_MIGRATION == 最大migration番号
+# 7. payment-counts の想定版は最大migration番号から導く（本体 #1977）。counts.py に数字を書き戻していないか
 maxver=$(printf '%s\n' "$keys" | awk '{print $1}' | sort | tail -n 1)
-maxnum=$((10#$maxver))
-expected=$(sed -nE 's/^EXPECTED_MIGRATION[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$counts" | head -n 1)
+expected=$(bash scripts/latest-migration.sh 2>/dev/null || true)
 if [ -z "$expected" ]; then
-  err "$counts から EXPECTED_MIGRATION を読めない"
-elif [ "$expected" -ne "$maxnum" ]; then
-  err "EXPECTED_MIGRATION=$expected が最大migration番号 $maxnum と一致しない"
+  err "scripts/latest-migration.sh で最大migration番号を出せない"
+elif [ "$expected" -ne "$((10#$maxver))" ]; then
+  err "scripts/latest-migration.sh=$expected が最大migration番号 $maxver と一致しない"
 fi
+grep -nE '^EXPECTED_MIGRATION[[:space:]]*=[[:space:]]*[0-9]' "$counts" >/dev/null && err "$counts に EXPECTED_MIGRATION の数字が直書きされている（ビルド時に --build-arg で渡す）"
 
 # 8. 記録用サマリ
 versions=$(printf '%s\n' "$keys" | awk '{print $1}' | sort -u | grep -c . || true)
-echo "migrations: SQL ${total}件 / ${versions}版 / 最大番号 ${maxver} / EXPECTED_MIGRATION ${expected:-不明}"
+echo "migrations: SQL ${total}件 / ${versions}版 / 最大番号 ${maxver} / EXPECTED_MIGRATION ${expected:-不明}（payment-counts は --build-arg EXPECTED_MIGRATION=${expected:-?} でビルド）"
 
 if [ "$fail" -ne 0 ]; then
   echo "preflight NG: ビルド・push・ジョブ差し替えに進まないこと" >&2
