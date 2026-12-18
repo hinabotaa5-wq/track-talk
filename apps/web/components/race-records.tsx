@@ -42,7 +42,6 @@ import {
 const selectClass =
   "w-full rounded-md border border-white/25 glass bg-white/10 px-3 py-2 text-base text-slate-100 outline-none focus:border-blue-400";
 
-const markPlaceholder: Record<RaceMarkKind, string> = { get time() { return L("例: 10.85 / 1:58.32"); }, get distance() { return L("例: 7.05"); }, get points() { return L("例: 5800"); } };
 
 // 記録を書く欄。新しく書くときと、直すときの両方で使う。
 function RaceRecordForm({
@@ -137,13 +136,13 @@ function RaceRecordForm({
         </label>
         <label className="block">
           <span className="mb-1 block text-xs text-slate-300">{L("記録")}</span>
-          <Input inputMode="decimal" value={mark} onChange={(e) => setMark(e.target.value)} placeholder={markPlaceholder[kind]} required />
+          <Input inputMode="decimal" value={mark} onChange={(e) => setMark(e.target.value)} required />
         </label>
         {hasWind ? (
           <label className="block">
             <span className="mb-1 block text-xs text-slate-300">{L("風(m/s)")}</span>
             <span className="flex gap-1">
-              <Input inputMode="decimal" value={wind} onChange={(e) => setWind(e.target.value)} placeholder={L("例: +1.8")} className="min-w-0 flex-1" />
+              <Input inputMode="decimal" value={wind} onChange={(e) => setWind(e.target.value)} className="min-w-0 flex-1" />
               <button
                 type="button"
                 onClick={() => setWind((current) => toggleRaceWindSign(current))}
@@ -158,16 +157,16 @@ function RaceRecordForm({
       </div>
       <label className="block">
         <span className="mb-1 block text-xs text-slate-300">{L("大会名")}</span>
-        <Input value={meetName} onChange={(e) => setMeetName(e.target.value)} maxLength={raceRecordMeetNameMaxLength} placeholder={L("例: 県高校総体")} />
+        <Input value={meetName} onChange={(e) => setMeetName(e.target.value)} maxLength={raceRecordMeetNameMaxLength} />
       </label>
       <label className="block">
         <span className="mb-1 block text-xs text-slate-300">{L("ラウンド（任意）")}</span>
-        <Input value={round} onChange={(e) => setRound(e.target.value)} list={roundListId} maxLength={raceRecordRoundMaxLength} placeholder={L("例: 予選 / 準決勝 / 決勝")} />
+        <Input value={round} onChange={(e) => setRound(e.target.value)} list={roundListId} maxLength={raceRecordRoundMaxLength} />
         <datalist id={roundListId}>{raceRoundSuggestions.map((value) => <option key={value} value={L(value)} />)}</datalist>
       </label>
       <label className="block">
         <span className="mb-1 block text-xs text-slate-300">{L("感想")}</span>
-        <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} maxLength={raceRecordMemoMaxLength + 20} placeholder={L("例: 後半で腕振りが小さくなった")} />
+        <Textarea value={memo} onChange={(e) => setMemo(e.target.value)} rows={2} maxLength={raceRecordMemoMaxLength + 20} />
       </label>
       {error ? <p className="text-sm text-red-300">{error}</p> : null}
       <div className="flex items-center justify-between gap-3">
