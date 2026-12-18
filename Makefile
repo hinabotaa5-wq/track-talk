@@ -1,4 +1,4 @@
-.PHONY: db api web migrate seed-injury unseed-injury sqlc test-api test-web lint local local-down
+.PHONY: db api web migrate seed-injury unseed-injury sqlc test-api ci-api test-web lint local local-down
 
 # 開発用 DB(docker)。.env の DATABASE_URL が何であっても、これらのターゲットは必ずここに接続する。
 # 本番に流すときは make を使わず、ALLOW_REMOTE_DB=1 を付けて直接実行すること。
@@ -30,6 +30,13 @@ sqlc:
 
 test-api:
 	cd apps/api && go test ./...
+
+# push 前に通す。CI の api ジョブと同じ条件（DB 必須・timeout 30m・CI と同じ環境変数）で回す。
+# DB に接続できない、または DB が無いことを理由にスキップしたテストがあると失敗する（本体 #1977）。
+# 既定の接続先は CI と同じ 127.0.0.1:5432。make db の DB（55432）で回すときは CI_DATABASE_URL で渡す。
+CI_DATABASE_URL ?= postgres://tracktalk:tracktalk@127.0.0.1:5432/tracktalk?sslmode=disable
+ci-api:
+	DATABASE_URL=$(CI_DATABASE_URL) bash scripts/ci-api.sh
 
 test-web:
 	cd apps/web && npm test

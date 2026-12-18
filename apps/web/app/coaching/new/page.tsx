@@ -4,7 +4,8 @@ import { TranslationConsentCheckbox } from "@/components/translation-consent";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L, currentLocale } from "@/lib/i18n";
-import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence } from "@/components/us-legal-consent";
+import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
+import { UsOrderingNotOpenNotice } from "@/components/us-ordering-notice";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
 import { ReviewCouponChoices } from "@/components/review-coupon-choices";
 import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
@@ -766,9 +767,13 @@ function StandardRequestPage() {
           {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
           {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
           <TranslationConsentCheckbox coachID={coach?.id ?? ""} onReadyChange={setTranslationReady} disabled={pending} />
-          <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady}>
-            {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}
-          </Button>
+          {usOrderingClosed(residence) ? (
+            <UsOrderingNotOpenNotice />
+          ) : (
+            <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady}>
+              {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}
+            </Button>
+          )}
           {!pending && (!estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady) ? (
             <div role="status" className="space-y-1 text-xs text-slate-300">
               {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}

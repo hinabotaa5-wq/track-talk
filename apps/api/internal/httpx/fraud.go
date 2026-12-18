@@ -326,7 +326,12 @@ func (s *Server) adminListFraudDisputes(w http.ResponseWriter, r *http.Request) 
 	if rows == nil {
 		rows = []db.FraudDispute{}
 	}
-	JSON(w, http.StatusOK, map[string]any{"disputes": rows})
+	determinations, err := adminChargebackDeterminations(r.Context(), s.pool)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"disputes": rows, "determinations": determinations})
 }
 
 type fraudEvidenceRequest struct {

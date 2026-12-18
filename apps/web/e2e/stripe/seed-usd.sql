@@ -49,9 +49,11 @@ ON CONFLICT (id) DO UPDATE SET tier1_stopped = false;
 
 -- 申込者（auth-stub.mjs の固定ユーザー）は、オレゴン州に住む成人として申告済みにする。
 -- オレゴン州は sales tax がない州なので、税額は 0 で Stripe Tax を使わない。
-INSERT INTO profile_residences (user_id, country, state)
-VALUES ('11111111-1111-4111-8111-111111111111', 'US', 'OR')
-ON CONFLICT (user_id) DO UPDATE SET country = 'US', state = 'OR', reassessment_pending = false;
+-- 申告直後の24時間は USD の決済に進めない（本体 #1988）ので、申告は2日前にしておく。
+INSERT INTO profile_residences (user_id, country, state, declared_at)
+VALUES ('11111111-1111-4111-8111-111111111111', 'US', 'OR', now() - interval '2 days')
+ON CONFLICT (user_id) DO UPDATE SET country = 'US', state = 'OR', reassessment_pending = false,
+  declared_at = now() - interval '2 days';
 
 INSERT INTO age_assessments (user_id, declared_country, declared_state, threshold_age, result, method, terms_version)
 SELECT '11111111-1111-4111-8111-111111111111', 'US', 'OR', 18, 'adult', 'self_declared_dob', 'e2e'

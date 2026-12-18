@@ -25,8 +25,9 @@ func setTestResidence(t *testing.T, id uuid.UUID, country, state string) {
 	if state != "" {
 		stateArg = state
 	}
-	execSQLArgs(t, `INSERT INTO profile_residences (user_id, country, state) VALUES ($1,$2,$3)
-		ON CONFLICT (user_id) DO UPDATE SET country=EXCLUDED.country, state=EXCLUDED.state, reassessment_pending=false`, id, country, stateArg)
+	// 申告は2日前のものにする（申告から24時間は USD 決済を止める。本体 #1988）。
+	execSQLArgs(t, `INSERT INTO profile_residences (user_id, country, state, declared_at) VALUES ($1,$2,$3,now()-interval '2 days')
+		ON CONFLICT (user_id) DO UPDATE SET country=EXCLUDED.country, state=EXCLUDED.state, reassessment_pending=false, declared_at=EXCLUDED.declared_at`, id, country, stateArg)
 }
 
 func setTestAdultAssessment(t *testing.T, id uuid.UUID, state string) {

@@ -343,7 +343,14 @@ SELECT
         SELECT 1 FROM coaching_consultations c
         WHERE c.coach_id = sqlc.arg('coach_id')
           AND (c.status IN ('awaiting_payment','offered','in_review') OR c.payment_state='refund_pending' OR (c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL AND c.hidden_at IS NULL AND c.purged_at IS NULL))
-    )::boolean AS open_consultation;
+    )::boolean AS open_consultation,
+    -- 指名先として支払い画面が開いたままの USD 注文（本体 #1989）。期限切れ・支払い済み・閉じたものは止めない。
+    EXISTS (
+        SELECT 1 FROM commerce_us_checkouts c
+        JOIN commerce_orders o ON o.order_id = c.order_id
+        WHERE o.coach_id = sqlc.arg('coach_id')
+          AND o.paid_at IS NULL AND c.closed_at IS NULL AND c.stripe_expires_at > now()
+    )::boolean AS open_usd_checkout;
 
 -- name: DeclineCoachOpenOffers :many
 -- やめるコーチへの、返事をしていない添削の打診を断った扱いにする。選ばれていた依頼は別のコーチに回さず終わりにし、

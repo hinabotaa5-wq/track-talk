@@ -2,6 +2,7 @@
 import { L } from "@/lib/i18n";
 
 import { useAuth } from "@/components/auth-provider";
+import { CoachChargebackSection } from "@/components/coach-chargebacks";
 import { CoachEarningsSection } from "@/components/coach-payouts";
 import { CoachRewardsSection } from "@/components/coach-rewards";
 import { CoachSubpageShell } from "@/components/coach-subpage";
@@ -25,6 +26,7 @@ export default function CoachPayoutsPage() {
   return (
     <CoachSubpageShell title={L("報酬・口座")}>
       <CoachEarningsSection token={token} onReady={() => {}} />
+      <CoachChargebackSection token={token} />
       <CoachRewardsSection token={token} />
     </CoachSubpageShell>
   );

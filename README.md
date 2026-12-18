@@ -124,8 +124,12 @@ Webは `http://localhost:3000`、APIは `http://localhost:8080/health`。Makefil
 
 ## 検証
 
+push の前に、API は `make ci-api` を通してください。CI の api ジョブと同じ条件（ローカル DB 必須・`go test -timeout 30m ./...`・CI と同じ環境変数）で回し、DB に接続できないときや、DB が無いことを理由にスキップしたテストがあるときは失敗します。既定の接続先は CI と同じ `127.0.0.1:5432` で、`make db` の DB で回すときは `make ci-api CI_DATABASE_URL=postgres://tracktalk:tracktalk@127.0.0.1:55432/tracktalk?sslmode=disable` とします。パッケージを絞るときは `bash scripts/ci-api.sh ./internal/httpx` のように指定できます（push 前には全体を通す）。
+
+PR の積み方（未マージ3件・積み上げ1段まで）、migration 番号の取り方、マージの直列化、CI が落ちたとき・不安定なテスト・外部障害のときの判定は [docs/ci-operations.md](docs/ci-operations.md) に従ってください。
+
 ```bash
-make test-api
+make ci-api
 make test-web
 cd apps/web
 npm run lint

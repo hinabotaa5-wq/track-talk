@@ -1,7 +1,21 @@
+import contextlib
+import io
 import json
+import os
+import re
+import tempfile
 import unittest
+from unittest import mock
 
 import counts
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+MIGRATIONS = os.path.join(HERE, "..", "..", "..", "apps", "api", "migrations")
+
+
+def latest_migration():
+    """scripts/latest-migration.sh と同じ規則（*.up.sql の最大番号）。"""
+    return max(int(m.group(1)) for name in os.listdir(MIGRATIONS) if (m := re.fullmatch(r"([0-9]{6})_.+\.up\.sql", name)))
 
 
 def raw_counts(**overrides):
@@ -72,15 +86,66 @@ class CouponTest(unittest.TestCase):
         self.assertIn("NOT (e.platform_subsidy_yen > 0 AND e.platform_subsidy_yen >= e.gross_yen)", sql)
         self.assertIn(("coach_earnings", "platform_subsidy_yen"), counts.REQUIRED_COLUMNS)
 
-    def test_coupon_status_and_migration(self):
+    def test_coupon_status(self):
         self.assertEqual(counts.STATUS_COLUMNS[("coaching_coupons", "status")], ("unused", "reserved", "used", "expired", "canceled"))
-        self.assertEqual(counts.EXPECTED_MIGRATION, 283)
 
     def test_partially_refunded_is_a_regular_state(self):
         # 本体 #1097：部分返金は正規の状態。状態の列挙には入れ、異常（FLAGGED_STATES）には入れない。
         for key in (("review_payments", "status"), ("coaching_consultations", "payment_state")):
             self.assertIn("partially_refunded", counts.STATUS_COLUMNS[key])
             self.assertNotIn("partially_refunded", counts.FLAGGED_STATES.get(key, ()))
+
+
+class ExpectedMigrationTest(unittest.TestCase):
+    # 本体 #1977：想定版は migrations の最大番号からビルド時に焼き込む。counts.py に数字を直書きしない。
+    def write(self, text):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "expected_migration")
+        with open(path, "w", encoding="ascii") as f:
+            f.write(text)
+        self.addCleanup(lambda: (os.remove(path), os.rmdir(d)))
+        return path
+
+    def test_reads_the_baked_latest_migration(self):
+        latest = latest_migration()
+        self.assertEqual(counts.expected_migration(self.write(f"{latest}\n")), latest)
+
+    def test_missing_or_malformed_is_an_error(self):
+        with self.assertRaisesRegex(RuntimeError, "expected_migration_missing"):
+            counts.expected_migration(os.path.join(HERE, "no-such-expected_migration"))
+        for bad in ("", "abc", "0286", "-1", "286 287", "1234567"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "expected_migration_invalid"):
+                counts.expected_migration(self.write(bad))
+
+    def test_main_stops_with_exit_2_without_a_baked_version(self):
+        out = io.StringIO()
+        with mock.patch.object(counts, "EXPECTED_MIGRATION_FILE", os.path.join(HERE, "no-such-expected_migration")), \
+                mock.patch.object(counts, "run_psql") as psql, contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            counts.main()
+        self.assertEqual(stop.exception.code, 2)
+        psql.assert_not_called()
+        self.assertEqual(json.loads(out.getvalue())["event"], "payment_counts_schema_mismatch")
+
+    def test_mismatch_stops_with_exit_2_before_counting(self):
+        latest = latest_migration()
+        head = {"read_only": "on", "missing": [], "migration": {"version": latest - 1, "dirty": False}}
+        out = io.StringIO()
+        with mock.patch.object(counts, "EXPECTED_MIGRATION_FILE", self.write(str(latest))), \
+                mock.patch.dict(os.environ, {"DATABASE_URL": "postgresql://u:p@127.0.0.1:5432/postgres"}), \
+                mock.patch.object(counts, "run_psql", return_value=[head]) as psql, contextlib.redirect_stdout(out), \
+                self.assertRaises(SystemExit) as stop:
+            counts.main()
+        self.assertEqual(stop.exception.code, 2)
+        self.assertEqual(psql.call_count, 1)
+        report = json.loads(out.getvalue())
+        self.assertEqual((report["migration"]["version"], report["expected_migration"]), (latest - 1, latest))
+
+    def test_no_hand_written_pin(self):
+        with open(os.path.join(HERE, "counts.py"), encoding="utf-8") as f:
+            self.assertIsNone(re.search(r"^EXPECTED_MIGRATION\s*=\s*[0-9]", f.read(), re.M),
+                              "counts.py に版数を直書きしないでください（Dockerfile の --build-arg EXPECTED_MIGRATION で渡す）")
+        with open(os.path.join(HERE, "Dockerfile"), encoding="utf-8") as f:
+            self.assertIn("ARG EXPECTED_MIGRATION", f.read())
 
 
 class ConnectionTest(unittest.TestCase):

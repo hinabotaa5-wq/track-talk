@@ -1023,6 +1023,11 @@ func (s *Server) endCoachRegistration(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusConflict, "coaching_in_progress", "進行中のパーソナル指導・添削中の依頼・対応中の追加相談があるあいだは登録を終えられません。先に終了や返金の手続きを済ませてください")
 		return
 	}
+	// 指名先として支払い画面が開いたままの USD 注文（本体 #1989）。
+	if blockers.OpenUsdCheckout {
+		Error(w, http.StatusConflict, "open_usd_checkout", "このコーチを指名したお申し込みのお支払い画面が開いたままです。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください")
+		return
+	}
 	// 終えたあとはコーチが口座を登録し直せないので、残りの報酬を受け取る口座がないままでは終えない。
 	for {
 		n, err := recordCoachEarningsWith(r.Context(), q)

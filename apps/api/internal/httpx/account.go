@@ -87,6 +87,11 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusConflict, "review_in_progress", "添削中の依頼があるあいだは退会できません。返却してから退会するか、お問い合わせからご連絡ください")
 		return
 	}
+	// 支払い画面を開いたままの USD 注文（本体 #1989）。退会後の支払いで提供も返金もされない注文を残さない。
+	if blockers.OpenUsdCheckout {
+		Error(w, http.StatusConflict, "open_usd_checkout", "お支払い画面を開いたままのお申し込みがあります。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください")
+		return
+	}
 	if blockers.OpenReport {
 		Error(w, http.StatusConflict, "report_in_progress", "パーソナル指導のやりとりへの通報を運営が確認しているあいだは退会できません。お問い合わせからご連絡ください")
 		return

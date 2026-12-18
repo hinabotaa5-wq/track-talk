@@ -85,7 +85,9 @@ REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), (
                            ("coaching_consultations", "review_request_id"), ("coaching_consultations", "contract_id"),
                            ("captured_payment_refunds", "source"),
                            ("captured_payment_refunds", "payment_id")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
-EXPECTED_MIGRATION = 283
+# The schema version this image was built for. It is not written here by hand: the Dockerfile bakes the
+# largest migration number (scripts/latest-migration.sh) into expected_migration beside this file (#1977).
+EXPECTED_MIGRATION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "expected_migration")
 
 # row_security=off makes RLS raise an error instead of silently hiding rows from the count.
 BEGIN = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL row_security = off;\n"
@@ -193,18 +195,37 @@ def summarize(raw):
     }
 
 
+def expected_migration(path=None):
+    """Reads the baked schema version. A missing or malformed file is an error, never a guess."""
+    try:
+        with open(path or EXPECTED_MIGRATION_FILE, encoding="ascii") as f:
+            raw = f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        raise RuntimeError("expected_migration_missing") from None
+    if not re.fullmatch(r"[1-9][0-9]{0,5}", raw):
+        raise RuntimeError("expected_migration_invalid")
+    return int(raw)
+
+
 def main():
-    env = pg_env(os.environ["DATABASE_URL"])
     started = dt.datetime.now(dt.timezone.utc).isoformat()
+    try:
+        expected = expected_migration()
+    except RuntimeError as e:
+        # Same safe side as a schema mismatch: no counts, exit code 2.
+        print(json.dumps({"severity": "WARNING", "event": "payment_counts_schema_mismatch", "generated_at": started,
+                          "reason": str(e)}), flush=True)
+        sys.exit(2)
+    env = pg_env(os.environ["DATABASE_URL"])
     # The schema check runs first, so a mismatch is reported instead of failing inside the counts.
     rows = run_psql(env, build_sql())
     if len(rows) != 1 or rows[0]["read_only"] != "on":
         raise RuntimeError("read_only_transaction_required")
     head = rows[0]
     migration = {"version": head["migration"]["version"], "dirty": bool(head["migration"]["dirty"])}
-    if head["missing"] or migration["dirty"] or migration["version"] != EXPECTED_MIGRATION:
+    if head["missing"] or migration["dirty"] or migration["version"] != expected:
         print(json.dumps({"severity": "WARNING", "event": "payment_counts_schema_mismatch", "generated_at": started,
-                          "migration": migration, "missing_columns": [m for m in head["missing"] if re.fullmatch(r"[a-z0-9_.]+", m)]}), flush=True)
+                          "migration": migration, "expected_migration": expected, "missing_columns": [m for m in head["missing"] if re.fullmatch(r"[a-z0-9_.]+", m)]}), flush=True)
         sys.exit(2)
     rows = run_psql(env, counts_sql())
     if len(rows) != 2 or rows[0] != "on":

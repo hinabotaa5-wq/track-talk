@@ -65,16 +65,21 @@ func recipientLocaleQ(ctx context.Context, q *db.Queries, id uuid.UUID) string {
 var pushTitleEN = map[string]string{
 	// 添削ワークフロー
 	"スタンダードの依頼が届きました":         "New Standard request",
+	"プレミアムの依頼が届きました":          "New Premium request",
 	"スタンダードの引受期限が近づいています":     "Standard request expiring soon",
 	"スタンダードの依頼が期限を過ぎました":      "Standard request expired",
+	"プレミアムの依頼が期限を過ぎました":       "Premium request expired",
 	"添削中の依頼が期限を過ぎました":         "In-progress review expired",
 	"指名されたスタンダードの依頼が終了しました":   "Nominated review request closed",
+	"指名されたプレミアムの依頼が終了しました":    "Nominated Premium request closed",
 	"選んだコーチが依頼を引き受けられませんでした":  "Chosen coach couldn't take the request",
 	"コーチがスタンダードの依頼を引き受けました":   "Coach accepted the review request",
 	"コーチが依頼を辞退しました":           "Coach declined the request",
 	"コーチが依頼を返却しました":           "Coach returned the request",
 	"スタンダードの返金が完了しました":        "Standard refund completed",
+	"プレミアムの返金が完了しました":         "Premium refund completed",
 	"スタンダードの仮押さえの取り消しが完了しました": "Standard hold voided",
+	"プレミアムの仮押さえの取り消しが完了しました":  "Premium hold voided",
 	"追加相談の返金が完了しました":          "Consultation refund completed",
 	"スタンダードの返答が届きました":         "Your Standard response arrived",
 	"添削の補足を頼まれました":            "Asked for a review follow-up",
@@ -131,6 +136,12 @@ var pushTitleEN = map[string]string{
 	"対面指導が更新されました":          "In-person session updated",
 	"大会サポートの通話が更新されました":     "Meet-support call updated",
 	"報酬を送金しました":             "Payout sent",
+	// チャージバックによる報酬の差引き（本体 #1982）
+	"チャージバックによる報酬の差引きのお知らせ":    "Payout deduction for a chargeback",
+	"チャージバックによる報酬の差引きを取り消しました": "Chargeback payout deduction canceled",
+	"報酬の差引きへの異議を確認しました":        "We reviewed your objection to the payout deduction",
+	// 米国の州ゲートで履行しなかった注文（本体 #1988）
+	"お申し込みを受け付けられませんでした": "We couldn't accept your order",
 	// 共通
 	"大会の記録を残せていますか？":                         "Have you logged your meet results?",
 	"いいねがありました":                              "New like",
@@ -141,6 +152,7 @@ var pushTitleEN = map[string]string{
 	"コメントがありました":                             "New comment",
 	"コーチの不在日の延長について、ご確認ください":                 "Please review the coach's absence extension",
 	"スタンダードの代金の一部を返金しました":                    "Partial refund for your Standard request",
+	"プレミアムの代金の一部を返金しました":                     "Partial refund for your Premium request",
 	"プレミアムの回答が届きました":                         "Your Premium response arrived",
 	"不在日の延長に合意し、契約の終了日を変更しました":               "Absence extension agreed; contract end date changed",
 	"保護者からメッセージが届きました":                       "Message from a guardian",
@@ -171,6 +183,11 @@ var pushTitleEN = map[string]string{
 // 名前・金額・日時が入る本文はここに置かず、日本語のまま出す。
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
+	"まだ差し引いていない分は取り消し、差し引いた分は次の支払いで戻します。":                      "Any amount not yet deducted is canceled, and any amount already deducted will be returned in your next payout.",
+	"判断を維持し、差引きを再開します。回答は報酬画面で確認できます。":                         "We are keeping the decision and resuming the deduction. You can read our answer on your payouts screen.",
+	"お支払い情報の住所がお申し込み時の州と一致しなかったため、全額を返金します":                    "The billing address didn't match the state you declared when ordering, so we will refund the full amount.",
+	"お申し込みの条件が変わったため、全額を返金します":                                 "Your order conditions changed, so we will refund the full amount.",
+	"選んだコーチが受付を終了したため、全額を返金します":                                "The coach you chose has stopped accepting orders, so we will refund the full amount.",
 	"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
 	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。":                   "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
 	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。":                     "The guardian declined the absence extension. The contract end date is unchanged.",
@@ -250,17 +267,21 @@ func localizeNotificationText(ctx context.Context, q *db.Queries, recipient uuid
 }
 
 var (
-	reviewDueTitlePattern    = regexp.MustCompile(`^スタンダードの返却期限まであと(\d+)時間$`)
+	reviewDueTitlePattern    = regexp.MustCompile(`^(スタンダード|プレミアム)の返却期限まであと(\d+)時間$`)
 	couponExpiryTitlePattern = regexp.MustCompile(`^紹介特典クーポンの有効期限まであと(\d+)日以内です$`)
 )
 
 func localizeNotificationTitlePattern(title string) string {
 	if m := reviewDueTitlePattern.FindStringSubmatch(title); m != nil {
 		unit := "hours"
-		if m[1] == "1" {
+		if m[2] == "1" {
 			unit = "hour"
 		}
-		return "Standard response due in " + m[1] + " " + unit
+		plan := "Standard"
+		if m[1] == "プレミアム" {
+			plan = "Premium"
+		}
+		return plan + " response due in " + m[2] + " " + unit
 	}
 	if m := couponExpiryTitlePattern.FindStringSubmatch(title); m != nil {
 		return "Your referral coupon expires within " + m[1] + " days"
@@ -290,6 +311,7 @@ var (
 	healthQueueBodyPattern   = regexp.MustCompile(`^審査キューを開いて確認してください（(.+)）$`)
 	couponExpiryBodyPattern  = regexp.MustCompile(`^(.+)クーポン（残高(.+)）の有効期限が近づいています。期限を過ぎると使えなくなります。$`)
 	couponReissueBodyPattern = regexp.MustCompile(`^運営者・コーチの都合で終わったスタンダードで使った分を出し直しました。新しい(¥[\d,]+)クーポン：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで$`)
+	chargebackNoticePattern  = regexp.MustCompile(`^引戻し額 (¥[\d,]+)、差引き額 (¥[\d,]+)。理由：(.+)。通知から7日間は差し引きません。異議は報酬画面から申し立てられます。$`)
 	disputeDeadlinePattern   = regexp.MustCompile(`^証拠の提出期限は (\d+)年(\d+)月(\d+)日 (\d+:\d{2})（日本時間）です。Stripe のダッシュボードで、期限までに対応してください。`)
 )
 
@@ -315,6 +337,9 @@ func localizeNotificationBodyPattern(body string) string {
 		return returnByBodyPattern.ReplaceAllString(body, `Please return the review by $1/$2 $3 (JST).`)
 	case partialRefundBodyPattern.MatchString(body):
 		return partialRefundBodyPattern.ReplaceAllString(body, `We refunded $1 of your payment.`)
+	case chargebackNoticePattern.MatchString(body):
+		// 判断理由は運営の自由文なのでそのまま残し、定型部分だけを英語にする。
+		return chargebackNoticePattern.ReplaceAllString(body, `Chargeback amount $1, deduction $2. Reason: $3. Nothing is deducted for 7 days after this notice. You can object from your payouts screen.`)
 	case priceRejectedBodyPattern.MatchString(body):
 		// 却下理由は運営の自由文なのでそのまま残し、定型部分だけを英語にする。
 		return priceRejectedBodyPattern.ReplaceAllString(body, `Reason: $1. You can submit a new price request`)
@@ -404,13 +429,13 @@ func invertPushTable(table map[string]string) map[string]string {
 }
 
 var (
-	reviewDueTitlePatternEN    = regexp.MustCompile(`^Standard response due in (\d+) hours?$`)
+	reviewDueTitlePatternEN    = regexp.MustCompile(`^(Standard|Premium) response due in (\d+) hours?$`)
 	couponExpiryTitlePatternEN = regexp.MustCompile(`^Your referral coupon expires within (\d+) days$`)
 )
 
 func delocalizeNotificationTitlePattern(title string) string {
 	if m := reviewDueTitlePatternEN.FindStringSubmatch(title); m != nil {
-		return "スタンダードの返却期限まであと" + m[1] + "時間"
+		return reviewPlanLabel(strings.ToLower(m[1])) + "の返却期限まであと" + m[2] + "時間"
 	}
 	if m := couponExpiryTitlePatternEN.FindStringSubmatch(title); m != nil {
 		return "紹介特典クーポンの有効期限まであと" + m[1] + "日以内です"
@@ -433,6 +458,7 @@ var (
 	planStartedBodyPatternEN   = regexp.MustCompile(`^"(.+)" has started$`)
 	deadlineBodyPatternEN      = regexp.MustCompile(`^Response deadline: (\d+)/(\d+) (\d+:\d{2}) \(JST\)$`)
 	returnByBodyPatternEN      = regexp.MustCompile(`^Please return the review by (\d+)/(\d+) (\d+:\d{2}) \(JST\)\.$`)
+	chargebackNoticePatternEN  = regexp.MustCompile(`^Chargeback amount (¥[\d,]+), deduction (¥[\d,]+)\. Reason: (.+)\. Nothing is deducted for 7 days after this notice\. You can object from your payouts screen\.$`)
 	partialRefundBodyPatternEN = regexp.MustCompile(`^We refunded (.+) of your payment\.$`)
 	healthQueueBodyPatternEN   = regexp.MustCompile(`^Open the review queue to check \((.+)\)$`)
 )
@@ -457,6 +483,8 @@ func delocalizeNotificationBodyPattern(body string) string {
 		return returnByBodyPatternEN.ReplaceAllString(body, `$1月$2日 $3までに添削を返却してください。`)
 	case partialRefundBodyPatternEN.MatchString(body):
 		return partialRefundBodyPatternEN.ReplaceAllString(body, `お支払いのうち $1 を返金しました。`)
+	case chargebackNoticePatternEN.MatchString(body):
+		return chargebackNoticePatternEN.ReplaceAllString(body, `引戻し額 $1、差引き額 $2。理由：$3。通知から7日間は差し引きません。異議は報酬画面から申し立てられます。`)
 	case healthQueueBodyPatternEN.MatchString(body):
 		return healthQueueBodyPatternEN.ReplaceAllString(body, `審査キューを開いて確認してください（$1）`)
 	}

@@ -193,6 +193,10 @@ func writeCheckoutError(w http.ResponseWriter, err error) {
 	if writeTicketRuleError(w, err) {
 		return
 	}
+	if errors.Is(err, errReviewCoachNotAccepting) {
+		Error(w, http.StatusConflict, "coach_not_accepting", "このコーチは現在お申し込みを受け付けていません。別のコーチを選んでください")
+		return
+	}
 	if errors.Is(err, errStripe) {
 		slog.Warn("stripe checkout", "err", err)
 		Error(w, http.StatusBadGateway, "payment_unavailable", "支払い画面を開けませんでした。少したってからもう一度お試しください")
@@ -351,6 +355,12 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		// 異議の状態遷移を請求台帳へ捕捉する（US配線 A17）。
 		if err := s.recordFraudDispute(r.Context(), ev); err != nil {
 			slog.Error("fraud dispute record", "event", logval.String(ev.ID), "err", err)
+			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+			return
+		}
+		// 引戻しの後で代金が戻った（won）ら、コーチ報酬の差引き判定を自動で取り消す（本体 #1982）。
+		if err := s.restoreWonChargeback(r.Context(), ev); err != nil {
+			slog.Error("chargeback restore", "event", logval.String(ev.ID), "err", err)
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}

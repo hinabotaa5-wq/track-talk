@@ -148,7 +148,15 @@ SELECT
         SELECT 1 FROM review_requests r
         WHERE r.coach_id = sqlc.arg('user_id')
           AND r.status IN ('in_review', 'needs_info', 'clarifying')
-    )::boolean AS open_review;
+    )::boolean AS open_review,
+    -- 支払い画面を開いたままの USD 注文（本体 #1989）。退会後に支払うと提供も返金もされない注文が残るので、
+    -- 支払い画面の有効期限（最大約30分）が過ぎるまで退会させない。期限切れ・支払い済み・閉じたものは止めない。
+    EXISTS (
+        SELECT 1 FROM commerce_us_checkouts c
+        JOIN commerce_orders o ON o.order_id = c.order_id
+        WHERE o.user_id = sqlc.arg('user_id')
+          AND o.paid_at IS NULL AND c.closed_at IS NULL AND c.stripe_expires_at > now()
+    )::boolean AS open_usd_checkout;
 
 -- name: ListAccountMedia :many
 -- 退会で消える行が使っている Cloudinary の写真・動画。resource は image / video / coaching（非公開の添削動画）。

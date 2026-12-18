@@ -17,6 +17,7 @@ import { ServiceConsentText } from "@/components/service-consent-text";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { documentConsentMetadata, rememberDocumentConsent, rememberUsDocumentConsent, usDocumentConsentMetadata } from "@/lib/document-consent";
 import { UsLegalConsentCheckboxes } from "@/components/us-legal-consent";
+import { UsOrderingNotOpenNotice, useUSPurchaseOpen } from "@/components/us-ordering-notice";
 import { rememberOverseasConsent, signupConsentMetadata } from "@/lib/overseas-consent";
 import { rememberSignupSentEmail } from "@/lib/signup-sent";
 import { registrationStates, registrationTerritories, rememberGoogleJapanRegistration } from "@/lib/registration-residence";
@@ -61,6 +62,7 @@ export default function RegisterPage() {
   const email = useWatch({ control: form.control, name: "email" });
   const password = useWatch({ control: form.control, name: "password" });
   const supportedUSState = country === "US" && registrationStates.some(([code]) => code === state);
+  const usPurchaseOpen = useUSPurchaseOpen(country === "US");
   // 消費者健康データ同意は WA/NV 居住のときだけ出す（#1837。販売停止州でも登録自体は従来どおり）。
   const healthConsentRequired = country === "US" && (state === "WA" || state === "NV");
   const unsupportedResidence = country === "other" || (country === "US" && state !== "" && !supportedUSState);
@@ -212,6 +214,7 @@ export default function RegisterPage() {
             </select>
           </label>
         ) : null}
+        {country === "US" && usPurchaseOpen === false ? <UsOrderingNotOpenNotice /> : null}
       </fieldset>
       {unsupportedResidence ? <p role="alert" className="text-sm text-red-400">{L("この居住地からは登録できません")}</p> : null}
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
