@@ -2845,6 +2845,9 @@ export const en: Readonly<Record<string, string>> = {
   "お住まいの地域を変更した直後のため、24時間後からお申し込みいただけます": "You can place an order 24 hours after changing your place of residence.",
   "対応中の追加相談・確認質問・返金があります。完了後に退会できます": "You have an add-on consultation, follow-up question, or refund in progress. You can delete your account after it's done.",
   "進行中のパーソナル指導があるあいだは退会できません。終わってから退会するか、お問い合わせからご連絡ください": "You can't delete your account while personal coaching is in progress. Delete it after it ends, or contact us.",
+  "お支払い画面を開いたままのお申し込みがあります。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください": "You have an order with its payment page still open. Please try again after the payment page expires (up to about 30 minutes).",
+  "あなたを指名したお申し込みのお支払い画面が開いたままです。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください": "An order that chose you still has its payment page open. Please try again after the payment page expires (up to about 30 minutes).",
+  "このコーチを指名したお申し込みのお支払い画面が開いたままです。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください": "An order that chose this coach still has its payment page open. Try again after the payment page expires (up to about 30 minutes).",
   "支払いが確定していないスタンダードの依頼があるあいだは退会できません。返却されてから退会するか、お問い合わせからご連絡ください": "You can't delete your account while a Standard request is awaiting payment confirmation. Delete it after it's returned, or contact us.",
   "パーソナル指導のやりとりへの通報を運営が確認しているあいだは退会できません。お問い合わせからご連絡ください": "You can't delete your account while we're reviewing a report about a personal coaching conversation. Please contact us.",
   "まだ送金していないコーチの報酬があります。コーチとして活動中なら先に「コーチをやめる」を手続きしてください。残りの報酬は最低額に届かなくても次の月次の送金でお送りします。送金が済んでから退会してください": "You have coach earnings that haven't been paid out yet. If you're still coaching, first complete \"Leave coaching\". The remaining earnings will be sent in the next monthly payout even if they're below the minimum. Delete your account after the payout.",
@@ -3803,6 +3806,7 @@ export const en: Readonly<Record<string, string>> = {
   // 年齢判定（CM-04 #1685）のAPIエラー文。
   "生年月日を入力してください": "Please enter your date of birth",
   "この居住地からは登録できません": "Registration is unavailable in your place of residence.",
+  "米国居住の方のお申し込みは、まだ受け付けていません。登録は今でもできます。受付を始めたらお知らせします。WA・CT・NV・AK・CO の5州にお住まいの方はお申し込みいただけません。": "Ordering for US residents has not opened yet. You can create an account now; we will let you know when ordering opens. Residents of WA, CT, NV, AK and CO cannot place orders.",
   "年齢確認をもう一度行ってください": "Verify your age again.",
   "しばらくしてからもう一度お試しください": "Please wait a while and try again",
   "ご利用いただけません": "This service is not available to you",
