@@ -2939,6 +2939,7 @@ export const en: Readonly<Record<string, string>> = {
   "送信の id が不正です": "Invalid send ID",
   "このお知らせはもう送りました": "This announcement has already been sent",
   "同じ内容のお知らせを1時間以内に送っています": "An announcement with the same content was sent within the last hour",
+  "先に同じ文面を自分に試し送信してください": "Send a test of the same text to yourself first",
   "見出しは1〜40文字で入力してください": "Enter a heading of 1–40 characters",
   "本文は1〜200文字で入力してください": "Enter a body of 1–200 characters",
   "開くページは / から始まるサイト内のパスで入力してください": "Enter a site path that starts with /",
