@@ -27,7 +27,7 @@ import { apiFetch, apiErrorText, ApiRequestError } from "@/lib/api";
 import { loginPathFrom } from "@/lib/safe-next";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
-import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
+import { eagerVideoQuery, needsVideoReadyWait, sendVideoToCloudinary, waitForVideoReady, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, tooLong, videoDuration } from "@/lib/review";
 import { couponCashPrice, couponCount, pricedCouponOptions, type CouponAccount } from "@/lib/coaching-coupons";
 import { formatYen, formatDisplayPrice } from "@/lib/format";
@@ -79,10 +79,15 @@ type UploadTask = {
   publicId: string | null;
   controller: AbortController | null;
   queued: boolean;
+  // 送信枠（署名取得から Cloudinary の応答まで）を持っているか。変換待ちの間は持たない（本体 #2030）。
+  slotHeld: boolean;
   promise: Promise<string>;
   resolve: (publicId: string) => void;
   reject: (error: unknown) => void;
 };
+
+// 同時に送る動画の本数（本体 #2030）。変換待ちはこの枠を使わず、全本並行で待つ。
+const maxConcurrentSends = 2;
 
 type DraftGroup = {
   key: number;
@@ -177,11 +182,14 @@ export function PremiumRequestForm() {
   const groupsRef = useRef<DraftGroup[]>([]);
   const uploadTasks = useRef(new Map<number, UploadTask>());
   const uploadQueue = useRef<number[]>([]);
-  const queueRunning = useRef(false);
+  const activeSends = useRef(0);
+  // 送信中（送信枠を持っている）動画の key。確認画面の進捗カードは、このうち画面上の並びが先の1本を出す。
+  const [sendingKeys, setSendingKeys] = useState<number[]>([]);
   const disposed = useRef(false);
   const nextKey = useRef(1);
   const videos = groups.flatMap((group) => group.videos);
   const completedVideos = videos.filter((video) => video.upload_status === "complete").length;
+  const sendingVideo = videos.find((video) => sendingKeys.includes(video.key));
   const [chosenMethod, setMethod] = useState<"card" | "coupon">("card");
   const [referralCode, setReferralCode] = useState("");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
@@ -209,7 +217,6 @@ export function PremiumRequestForm() {
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
   const [confirming, setConfirming] = useState(false);
   useHeaderBackOverride("/coaching/new", confirming ? () => { setConfirming(false); setError(""); } : null);
-  const [upload, setUpload] = useState<{ progress: CloudinaryUploadProgress; file: File } | null>(null);
   const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const { pending, acquire, release } = useActionLock();
 
@@ -231,7 +238,7 @@ export function PremiumRequestForm() {
     let reject!: (error: unknown) => void;
     const promise = new Promise<string>((res, rej) => { resolve = res; reject = rej; });
     void promise.catch(() => {});
-    return { key, file, status: "idle", publicId: null, controller: null, queued: false, promise, resolve, reject };
+    return { key, file, status: "idle", publicId: null, controller: null, queued: false, slotHeld: false, promise, resolve, reject };
   }
 
   function enqueueUpload(key: number, file: File) {
@@ -239,7 +246,7 @@ export function PremiumRequestForm() {
     task.queued = true;
     uploadTasks.current.set(key, task);
     uploadQueue.current.push(key);
-    void drainUploadQueue();
+    pumpUploadQueue();
   }
 
   function retryUpload(key: number) {
@@ -256,7 +263,7 @@ export function PremiumRequestForm() {
       upload_error: null,
     });
     setError("");
-    void drainUploadQueue();
+    pumpUploadQueue();
   }
 
   function cancelUpload(key: number) {
@@ -265,67 +272,90 @@ export function PremiumRequestForm() {
     task.controller?.abort();
     task.reject(new DOMException("Aborted", "AbortError"));
     uploadTasks.current.delete(key);
+    // 送信中の動画を外したら、応答を待たずに枠を空けて次の動画を始める。
+    releaseSendSlot(task);
   }
 
-  async function drainUploadQueue() {
-    if (queueRunning.current || disposed.current) return;
-    queueRunning.current = true;
-    try {
-      while (!disposed.current && uploadQueue.current.length > 0) {
-        const key = uploadQueue.current.shift()!;
-        const task = uploadTasks.current.get(key);
-        if (!task || task.status !== "idle") continue;
-        task.queued = false;
-        const controller = new AbortController();
-        task.controller = controller;
-        task.status = "uploading";
-        const initialProgress = { loaded: 0, total: task.file.size, percent: 0 };
-        updateVideoUpload(key, { upload_status: "uploading", upload_progress: initialProgress, upload_error: null });
-        setUpload({ file: task.file, progress: initialProgress });
-        void (async () => {
-          try {
-            const signed = await apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, {
-              method: "POST", token, signal: controller.signal,
-            });
-            if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
-            const payload = await uploadVideoToCloudinary(task.file, signed, token, (progress) => {
-              if (disposed.current || controller.signal.aborted || uploadTasks.current.get(key) !== task) return;
-              const status = progress.total > 0 && progress.loaded >= progress.total ? "processing" : "uploading";
-              task.status = status;
-              updateVideoUpload(key, { upload_status: status, upload_progress: progress });
-              setUpload({ file: task.file, progress });
-            }, controller.signal);
-            if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
-            if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
-            if (disposed.current || uploadTasks.current.get(key) !== task) return;
-            task.status = "complete";
-            task.publicId = payload.public_id;
-            updateVideoUpload(key, {
-              upload_status: "complete",
-              upload_progress: { loaded: task.file.size, total: task.file.size, percent: 100 },
-              public_id: payload.public_id,
-              upload_error: null,
-            });
-            setUpload(null);
-            task.resolve(payload.public_id);
-          } catch (err) {
-            if (!controller.signal.aborted && !disposed.current && uploadTasks.current.get(key) === task) {
-              task.status = "failed";
-              updateVideoUpload(key, {
-                upload_status: "failed",
-                upload_error: apiErrorText(err, err instanceof Error ? err.message : L("アップロードに失敗しました")),
-              });
-            }
-            task.reject(err);
-          } finally {
-            if (task.controller === controller) task.controller = null;
-          }
-        })();
-        try { await task.promise; } catch { /* 失敗した動画はあとでそのものだけ再試行する。 */ }
-      }
-    } finally {
-      queueRunning.current = false;
+  function releaseSendSlot(task: UploadTask) {
+    if (!task.slotHeld) return;
+    task.slotHeld = false;
+    activeSends.current = Math.max(0, activeSends.current - 1);
+    if (disposed.current) return;
+    setSendingKeys((prev) => prev.filter((key) => key !== task.key));
+    pumpUploadQueue();
+  }
+
+  // 送信枠が空いている間、待ち行列の先頭から動画を始める（同時送信は最大 maxConcurrentSends 本）。
+  function pumpUploadQueue() {
+    while (!disposed.current && activeSends.current < maxConcurrentSends && uploadQueue.current.length > 0) {
+      const key = uploadQueue.current.shift()!;
+      const task = uploadTasks.current.get(key);
+      if (!task || task.status !== "idle") continue;
+      startUpload(task);
     }
+  }
+
+  // 1本分：署名取得 → Cloudinary へ送信（ここまで送信枠を使う）→ 応答の public_id を確かめて枠を空ける → 変換待ち。
+  function startUpload(task: UploadTask) {
+    const key = task.key;
+    task.queued = false;
+    const controller = new AbortController();
+    task.controller = controller;
+    task.status = "uploading";
+    task.slotHeld = true;
+    activeSends.current += 1;
+    setSendingKeys((prev) => [...prev, key]);
+    const initialProgress = { loaded: 0, total: task.file.size, percent: 0 };
+    updateVideoUpload(key, { upload_status: "uploading", upload_progress: initialProgress, upload_error: null });
+    const current = () => !disposed.current && !controller.signal.aborted && uploadTasks.current.get(key) === task;
+    void (async () => {
+      try {
+        const signed = await apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, {
+          method: "POST", token, signal: controller.signal,
+        });
+        if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+        const payload = await sendVideoToCloudinary(task.file, signed, (progress) => {
+          if (!current()) return;
+          const status = progress.total > 0 && progress.loaded >= progress.total ? "processing" : "uploading";
+          task.status = status;
+          updateVideoUpload(key, { upload_status: status, upload_progress: progress });
+        }, controller.signal);
+        if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+        if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
+        // 送信は終わった。変換待ちは枠を使わないので、ここで次の動画を始める。
+        releaseSendSlot(task);
+        if (needsVideoReadyWait(signed)) {
+          if (current()) {
+            task.status = "processing";
+            updateVideoUpload(key, { upload_status: "processing" });
+          }
+          await waitForVideoReady(payload.public_id, token, controller.signal);
+          if (controller.signal.aborted) throw new DOMException("Aborted", "AbortError");
+        }
+        if (disposed.current || uploadTasks.current.get(key) !== task) return;
+        task.status = "complete";
+        task.publicId = payload.public_id;
+        updateVideoUpload(key, {
+          upload_status: "complete",
+          upload_progress: { loaded: task.file.size, total: task.file.size, percent: 100 },
+          public_id: payload.public_id,
+          upload_error: null,
+        });
+        task.resolve(payload.public_id);
+      } catch (err) {
+        if (current()) {
+          task.status = "failed";
+          updateVideoUpload(key, {
+            upload_status: "failed",
+            upload_error: apiErrorText(err, err instanceof Error ? err.message : L("アップロードに失敗しました")),
+          });
+        }
+        task.reject(err);
+      } finally {
+        releaseSendSlot(task);
+        if (task.controller === controller) task.controller = null;
+      }
+    })();
   }
 
   async function ensureUploaded(key: number): Promise<string> {
@@ -381,9 +411,11 @@ export function PremiumRequestForm() {
       for (const task of tasks.values()) {
         task.controller?.abort();
         task.reject(new DOMException("Aborted", "AbortError"));
+        task.slotHeld = false;
       }
       tasks.clear();
       queue.length = 0;
+      activeSends.current = 0;
     };
   }, []);
 
@@ -679,15 +711,12 @@ export function PremiumRequestForm() {
         release();
         return;
       }
-      // 完了済みは使い、実行中は待ち、失敗した動画だけを再試行する。POST は Draft の並び順で組み立てる。
-      const uploaded: ReturnType<typeof groupBody>[] = [];
+      // 完了済みは使い、実行中は待ち、失敗した動画だけを再試行する。全本を並行で待ち（本体 #2030）、
+      // POST は完了順ではなく Draft の並び順で組み立てる。1本でも失敗したら POST は送らない（他の動画は止めない）。
       const draftGroups = groupsRef.current;
       setUploadPhase("upload");
-      for (const group of draftGroups) {
-        const ids: string[] = [];
-        for (const video of group.videos) ids.push(await ensureUploaded(video.key));
-        uploaded.push(groupBody(group, ids));
-      }
+      const uploaded = await Promise.all(draftGroups.map(async (group) =>
+        groupBody(group, await Promise.all(group.videos.map((video) => ensureUploaded(video.key))))));
       setUploadPhase("saving");
       const body = {
           plan: "premium", tier, event, events, pb: pb.trim() || null, goal_time: goalTime.trim() || null, groups: uploaded,
@@ -719,7 +748,6 @@ export function PremiumRequestForm() {
       if (err instanceof ApiRequestError && err.code === "coupon_unavailable") {
         try { setCouponLoaded({ key: userKey, data: await apiFetch<CouponAccount>("/v1/me/coaching/coupons", { token }) }); } catch { /* 元のエラーを表示する。 */ }
       }
-      setUpload(null);
       setConfirming(false);
       release();
     }
@@ -790,7 +818,7 @@ export function PremiumRequestForm() {
           {currentLocale() === "ja" ? <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link> : null}
         <VideoRetentionPurchaseNotice />
           </PurchaseConfirm>
-        {pending && uploadPhase === "upload" && upload ? <UploadProgress noun="動画" phase={uploadPhase} progress={upload.progress} fileName={upload.file.name} fileSize={upload.file.size} uploadingWording="loading" /> : null}
+        {pending && uploadPhase === "upload" && sendingVideo ? <UploadProgress noun="動画" phase={uploadPhase} progress={sendingVideo.upload_progress} fileName={sendingVideo.file.name} fileSize={sendingVideo.file.size} uploadingWording="loading" /> : null}
         {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
       </div>
     );

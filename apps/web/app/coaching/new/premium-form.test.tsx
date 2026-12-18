@@ -7,6 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 // 意識・目的の欄は全グループにあり、この時のタイム・風速・コンディションはレース全体のグループの動画にだけ出る。
 const apiFetch = vi.fn();
 const upload = vi.hoisted(() => vi.fn());
+// 変換待ち（本体 #2030 で送信と分けた）。既定はすぐ ready。
+const ready = vi.hoisted(() => vi.fn());
 const duration = vi.hoisted(() => vi.fn());
 const router = { replace: vi.fn(), push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -19,13 +21,17 @@ vi.mock("@/components/auth-provider", () => ({
 vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: (...args: unknown[]) => duration(...args) }));
 vi.mock("@/lib/cloudinary-upload", async (original) => ({
   ...await original<typeof import("@/lib/cloudinary-upload")>(),
-  uploadVideoToCloudinary: (...args: unknown[]) => upload(...args),
+  // プレミアムは送信だけの関数と変換待ちを分けて使う（本体 #2030）。upload の引数位置（signal は 5 番目）は従来どおりにそろえる。
+  sendVideoToCloudinary: (file: unknown, signed: unknown, onProgress: unknown, signal: unknown) => upload(file, signed, null, onProgress, signal),
+  waitForVideoReady: (...args: unknown[]) => ready(...args),
 }));
 const { PremiumRequestForm } = await import("./premium-form");
 
 let root: Root;
 let container: HTMLDivElement;
 let uploads = 0;
+// true にすると署名に eager が付き、送信後に変換待ち（ready）を呼ぶ。
+let eagerSign = false;
 const created: Record<string, unknown>[] = [];
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,6 +41,9 @@ beforeEach(() => {
   uploads = 0;
   upload.mockReset();
   upload.mockImplementation(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }));
+  ready.mockReset();
+  ready.mockResolvedValue(undefined);
+  eagerSign = false;
   duration.mockReset();
   duration.mockResolvedValue(10);
   created.length = 0;
@@ -49,7 +58,7 @@ beforeEach(() => {
     }
     if (path.startsWith("/v1/coaching/estimate")) return { payments: true, due_at: "2026-11-29T12:00:00+09:00" };
     if (path === "/v1/me/coaching/coupons") return { coupons: { count: 0 } };
-    if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}` };
+    if (path.startsWith("/v1/uploads/coaching-video")) return { public_id: `coaching/v${++uploads}`, ...(eagerSign ? { eager: "e", eager_async: "true" } : {}) };
     if (path === "/v1/coaching/requests" && options?.method === "POST") {
       created.push(JSON.parse(options.body ?? "{}"));
       return { id: "r1" };
@@ -628,23 +637,264 @@ it("PT8: 完了済みの動画を外すと POST に含めず、残りの順序�
   expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v2", subject_description: "3レーン" }] }]);
 });
 
-it("PT9: 2本目以降は前の動画の処理が終わるまで署名取得・アップロードを始めない", async () => {
-  const first = deferred<{ public_id: string }>();
-  upload.mockImplementationOnce(() => first.promise);
+// 本体 #2030：送信と変換待ちを分ける。同時送信は最大2本、変換待ちは送信枠を使わない。
+// PT9（前の動画の処理が終わるまで次を始めない）は旧仕様だったので、T1・T2 に書き換えた。
+const statuses = () => [...container.querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent);
+const signalFor = (name: string) => upload.mock.calls.find(([file]) => (file as File).name === name)![4] as AbortSignal;
+
+// 名前ごとに送信（upload）を手で終わらせられるようにする。
+function manualSends() {
+  const sends = new Map<string, ReturnType<typeof deferred<{ public_id: string }>> & { publicId: string }>();
+  upload.mockImplementation((file: File, signed: { public_id: string }) => {
+    const d = deferred<{ public_id: string }>();
+    sends.set(file.name, { ...d, publicId: signed.public_id });
+    return d.promise;
+  });
+  const finish = async (name: string) => {
+    const send = sends.get(name)!;
+    await act(async () => send.resolve({ public_id: send.publicId }));
+    await flush();
+  };
+  return { sends, finish };
+}
+
+// public_id ごとに変換待ち（ready）を手で終わらせられるようにする。
+function manualReadies() {
+  const waits = new Map<string, ReturnType<typeof deferred<void>> & { signal: AbortSignal }>();
+  ready.mockImplementation((publicId: string, _token: unknown, signal: AbortSignal) => {
+    const d = deferred<void>();
+    waits.set(publicId, { ...d, signal });
+    return d.promise;
+  });
+  const finish = async (publicId: string) => {
+    await act(async () => waits.get(publicId)!.resolve());
+    await flush();
+  };
+  return { waits, finish };
+}
+
+it("T1: 同時送信は2本まで。3本目はアップロード待ちで、1本目の送信が終われば変換待ちを待たずに始まる（旧 PT9 の置き換え）", async () => {
+  eagerSign = true;
+  const sends = manualSends();
+  manualReadies();
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "a.mp4");
+  await addVideo(groups()[0], "b.mp4");
+  await addVideo(groups()[0], "c.mp4");
+  expect(signCalls()).toBe(2);
+  expect(upload).toHaveBeenCalledTimes(2);
+  expect(uploadCallsFor("c.mp4")).toBe(0);
+  expect(statuses()[2]).toContain("アップロード待ち");
+  await sends.finish("a.mp4");
+  expect(ready).toHaveBeenCalledWith("coaching/v1", "tok", expect.any(AbortSignal));
+  expect(statuses()[0]).toContain("取り込み中");
+  expect(signCalls()).toBe(3);
+  expect(uploadCallsFor("c.mp4")).toBe(1);
+});
+
+it("T2: 変換待ちの間に次の送信が進み、変換待ちは並行。完了順が逆でも POST は画面の並び順", async () => {
+  eagerSign = true;
+  const sends = manualSends();
+  const readies = manualReadies();
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "a.mp4");
+  await addVideo(groups()[0], "b.mp4");
+  await addVideo(groups()[0], "c.mp4");
+  await sends.finish("a.mp4");
+  await sends.finish("b.mp4");
+  await sends.finish("c.mp4");
+  // 3本とも変換待ちが同時に進んでいる。
+  expect(ready).toHaveBeenCalledTimes(3);
+  expect(statuses().every((text) => text?.includes("取り込み中"))).toBe(true);
+  await readies.finish("coaching/v3");
+  await readies.finish("coaching/v2");
+  expect(statuses()).toEqual([expect.stringContaining("取り込み中"), "アップロード完了", "アップロード完了"]);
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(0);
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を読み込んでいます（2/3本完了）");
+  await readies.finish("coaching/v1");
+  expect(requestCalls()).toBe(1);
+  expect(upload).toHaveBeenCalledTimes(3);
+  expect((created[0].groups as { videos: { video_public_id: string }[] }[])[0].videos.map((v) => v.video_public_id)).toEqual([
+    "coaching/v1", "coaching/v2", "coaching/v3",
+  ]);
+});
+
+it("T3: 送信中・アップロード待ち・変換待ちのどれを外しても他は止まらず、外した動画は POST に含めない", async () => {
+  eagerSign = true;
+  const sends = manualSends();
+  const readies = manualReadies();
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "a.mp4");
+  await addVideo(groups()[0], "b.mp4");
+  await addVideo(groups()[0], "c.mp4");
+  await addVideo(groups()[0], "d.mp4");
+  const removeByName = async (name: string) => {
+    const rows = [...groups()[0].querySelectorAll('[data-testid="premium-video"]')] as HTMLElement[];
+    const row = rows.find((el) => el.textContent?.includes(name))!;
+    await act(async () => (row.querySelector("button") as HTMLButtonElement).click());
+    await flush();
+  };
+  // 送信中の a を外す → 枠が空いて c が始まる。b は止まらない。
+  await removeByName("a.mp4");
+  expect(signalFor("a.mp4").aborted).toBe(true);
+  expect(signalFor("b.mp4").aborted).toBe(false);
+  expect(uploadCallsFor("c.mp4")).toBe(1);
+  expect(uploadCallsFor("d.mp4")).toBe(0);
+  // アップロード待ちの d を外す → 後から送信は始まらない。
+  await removeByName("d.mp4");
+  await sends.finish("b.mp4");
+  await flush();
+  expect(uploadCallsFor("d.mp4")).toBe(0);
+  // 変換待ちの b を外す → c は止まらない。
+  expect(readies.waits.has("coaching/v2")).toBe(true);
+  await removeByName("b.mp4");
+  expect(readies.waits.get("coaching/v2")!.signal.aborted).toBe(true);
+  expect(signalFor("c.mp4").aborted).toBe(false);
+  await sends.finish("c.mp4");
+  await readies.finish("coaching/v3");
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(created[0].groups).toEqual([{ kind: "practice", title: "練習", focus_note: defaultNote, videos: [{ video_public_id: "coaching/v3", subject_description: "3レーン" }] }]);
+  expect(signCalls()).toBe(3);
+});
+
+it("T4: 送信失敗・変換待ちの失敗（タイムアウト）があっても他は完了し、POST は送らない。失敗した分だけ再試行して送れる", async () => {
+  eagerSign = true;
+  upload
+    .mockImplementationOnce(async () => { throw new Error("send failed"); })
+    .mockImplementation(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }));
+  const readies = manualReadies();
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "a.mp4");
+  await addVideo(groups()[0], "b.mp4");
+  await addVideo(groups()[0], "c.mp4");
+  await flush();
+  // a は送信失敗、b は変換待ちがタイムアウト、c は完了する。
+  await act(async () => readies.waits.get("coaching/v2")!.reject(new Error("動画の準備に時間がかかっています。しばらくしてからもう一度試してください")));
+  await readies.finish("coaching/v3");
+  expect(statuses()).toEqual([
+    "アップロードに失敗しました再試行",
+    "アップロードに失敗しました再試行",
+    "アップロード完了",
+  ]);
+  // 失敗したまま確定 → 失敗分は再試行されるが、その再試行も失敗すれば POST は送らない。
+  upload.mockImplementationOnce(async () => { throw new Error("send failed again"); });
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  await readies.finish("coaching/v5");
+  expect(requestCalls()).toBe(0);
+  expect(container.textContent).toContain("send failed again");
+  expect(uploadCallsFor("c.mp4")).toBe(1);
+  // 失敗した a だけを再試行して成功 → 完了済みの b・c は上げ直さずに送れる。
+  await act(async () => button("再試行").click());
+  await flush();
+  await readies.finish("coaching/v6");
+  expect(statuses()).toEqual(["アップロード完了", "アップロード完了", "アップロード完了"]);
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(1);
+  expect(uploadCallsFor("a.mp4")).toBe(3);
+  expect(uploadCallsFor("b.mp4")).toBe(2);
+  expect(uploadCallsFor("c.mp4")).toBe(1);
+  expect((created[0].groups as { videos: { video_public_id: string }[] }[])[0].videos.map((v) => v.video_public_id)).toEqual([
+    "coaching/v6", "coaching/v5", "coaching/v3",
+  ]);
+});
+
+it("T5: 確定画面の進捗カードは送信中のうち並びが先の1本を出し、その送信が終わっても消えずに次の1本へ切り替わる", async () => {
+  eagerSign = true;
+  const sends = manualSends();
+  const readies = manualReadies();
   await render();
   await addGroup("練習");
   await addVideo(groups()[0], "first.mp4");
   await addVideo(groups()[0], "second.mp4");
-  expect(signCalls()).toBe(1);
-  expect(upload).toHaveBeenCalledTimes(1);
-  expect(groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')[1].textContent).toContain("アップロード待ち");
-  await act(async () => first.resolve({ public_id: "coaching/v1" }));
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
   await flush();
-  expect(signCalls()).toBe(2);
+  expect(container.textContent).toContain("first.mp4");
+  expect(container.textContent).not.toContain("second.mp4");
+  await sends.finish("first.mp4");
+  expect(container.querySelector('[role="progressbar"]')?.getAttribute("aria-label")).toBe("動画を読み込んでいます");
+  expect(container.textContent).toContain("second.mp4");
+  expect(container.textContent).not.toContain("first.mp4");
+  await sends.finish("second.mp4");
+  // 送信中が無く変換待ちだけ → カードは出さず、完了数で待ちを示す。
+  expect(container.textContent).not.toContain("second.mp4");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を読み込んでいます（0/2本完了）");
+  await readies.finish("coaching/v1");
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("動画を読み込んでいます（1/2本完了）");
+  await readies.finish("coaching/v2");
+  expect(requestCalls()).toBe(1);
+});
+
+it("T6: コンポーネントの破棄で送信中・変換待ちのすべてを abort し、破棄後に POST しない（PT12 の拡張）", async () => {
+  eagerSign = true;
+  const sends = manualSends();
+  const readies = manualReadies();
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "a.mp4");
+  await addVideo(groups()[0], "b.mp4");
+  await addVideo(groups()[0], "c.mp4");
+  await sends.finish("a.mp4");
+  const waiting = readies.waits.get("coaching/v1")!.signal;
+  expect(waiting.aborted).toBe(false);
+  await act(async () => root.render(null));
+  expect(waiting.aborted).toBe(true);
+  expect(signalFor("b.mp4").aborted).toBe(true);
+  expect(signalFor("c.mp4").aborted).toBe(true);
+  await act(async () => readies.waits.get("coaching/v1")!.resolve());
+  await flush();
+  expect(requestCalls()).toBe(0);
+  expect(signCalls()).toBe(3);
+});
+
+it("T7: 即 ready の1本は待ちなく確定でき、複数グループの5本でも同時送信は2本・POST は並び順", async () => {
+  await render();
+  await addGroup("練習");
+  await addVideo(groups()[0], "only.mp4");
+  expect(statuses()).toEqual(["アップロード完了"]);
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(1);
+  expect(ready).not.toHaveBeenCalled();
+});
+
+it("T7: グループが分かれた5本でも T1・T2 が成り立つ", async () => {
+  eagerSign = true;
+  const sends = manualSends();
+  const readies = manualReadies();
+  await render();
+  await addGroup("レース全体");
+  await addGroup("練習");
+  for (const name of ["r1.mp4", "r2.mp4"]) await addVideo(groups()[0], name);
+  for (const name of ["p1.mp4", "p2.mp4", "p3.mp4"]) await addVideo(groups()[1], name);
   expect(upload).toHaveBeenCalledTimes(2);
-  expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual([
-    "アップロード完了", "アップロード完了",
-  ]);
+  for (const name of ["r1.mp4", "r2.mp4", "p1.mp4", "p2.mp4", "p3.mp4"]) {
+    expect(upload.mock.calls.length - ready.mock.calls.length).toBeLessThanOrEqual(2);
+    await sends.finish(name);
+  }
+  expect(ready).toHaveBeenCalledTimes(5);
+  for (const id of ["coaching/v5", "coaching/v4", "coaching/v3", "coaching/v2", "coaching/v1"]) await readies.finish(id);
+  for (const input of container.querySelectorAll<HTMLInputElement>('input[name="race_time"]')) await type(input, "11.00");
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(requestCalls()).toBe(1);
+  const sent = created[0].groups as { videos: { video_public_id: string }[] }[];
+  expect(sent.map((g) => g.videos.map((v) => v.video_public_id))).toEqual([["coaching/v1", "coaching/v2"], ["coaching/v3", "coaching/v4", "coaching/v5"]]);
 });
 
 // 現行の額面（¥2,000）と下限（¥3,000）では支払い0円の申込みは起きないが、0円の経路は残している（#1453）。
