@@ -90,7 +90,7 @@ func (s *Server) sendGuardianNotice(ctx context.Context, n db.GuardianNotice) bo
 		return false
 	}
 	m := guardianPurchaseMail(n, used, consent.SelfPayLimitYen, link, s.recipientLocale(ctx, n.MinorID))
-	if err := s.mail.Send(ctx, m, "guardian-purchase-"+n.ID.String()); err != nil {
+	if err := s.sendMailOnce(ctx, m, "guardian-purchase-"+n.ID.String()); err != nil {
 		slog.Warn("guardian purchase mail", "notice", n.ID, "err", err)
 		if err := s.q.MarkGuardianNotice(ctx, db.MarkGuardianNoticeParams{ID: n.ID, Status: "failed", LastError: optionalText(err.Error())}); err != nil {
 			slog.Error("mark guardian notice", "err", err)
@@ -134,7 +134,7 @@ func (s *Server) sendGuardianConsentedMail(ctx context.Context, consent db.Guard
 	}
 	id := uuid.New()
 	status, lastErr := "sent", (*string)(nil)
-	if err := s.mail.Send(ctx, guardianConsentedMail(*consent.GuardianEmail, consent, link, s.recipientLocale(ctx, consent.MinorID)), "guardian-consented-"+id.String()); err != nil {
+	if err := s.sendMailOnce(ctx, guardianConsentedMail(*consent.GuardianEmail, consent, link, s.recipientLocale(ctx, consent.MinorID)), "guardian-consented-"+id.String()); err != nil {
 		slog.Warn("guardian consented mail", "err", err)
 		status, lastErr = "failed", optionalText(err.Error())
 	}

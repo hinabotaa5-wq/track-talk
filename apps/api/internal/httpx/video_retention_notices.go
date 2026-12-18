@@ -281,7 +281,7 @@ VALUES ($1, $2, 'message', $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING`, n.ID, n
 			}
 			if address != nil {
 				text := msg.Body + "\n\n" + s.cfg.WebBaseURL + msg.URL
-				if err := s.mail.Send(ctx, mail.Message{To: *address, Subject: msg.Title, Text: text}, "retention-"+n.ID.String()); err != nil {
+				if err := s.sendMailOnce(ctx, mail.Message{To: *address, Subject: msg.Title, Text: text}, "retention-"+n.ID.String()); err != nil {
 					return err
 				}
 			}

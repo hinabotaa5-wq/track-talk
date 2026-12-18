@@ -1681,6 +1681,12 @@ type MajorHost struct {
 	ImageTitle      string    `json:"image_title"`
 }
 
+type MailSend struct {
+	IdempotencyKey string     `json:"idempotency_key"`
+	ClaimedAt      time.Time  `json:"claimed_at"`
+	SentAt         *time.Time `json:"sent_at"`
+}
+
 type MeetResource struct {
 	MeetKey        string    `json:"meet_key"`
 	OfficialUrl    string    `json:"official_url"`
