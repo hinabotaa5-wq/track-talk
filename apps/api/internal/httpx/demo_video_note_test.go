@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// 本体 #1177：見本動画の「見どころ」（demo_video_note）。
+// 本体 #1177：見本動画の「見どころ」（demo_video_note）。本体 #2052 で新しい回答では廃止し、既存分の表示だけ残す。
 
 type demoNoteView struct {
 	Response *struct {
@@ -31,8 +31,9 @@ func readDemoNote(t *testing.T, h http.Handler, path, tok string) demoNoteView {
 	return got
 }
 
-// T1〜T3・T5（スタンダード）。
-func TestReviewResponseDemoVideoNote(t *testing.T) {
+// 本体 #2052：回答への見本動画・見どころの添付は廃止（注釈写真に置き換え）。新しい回答では欄ごとに 422 になり、
+// 廃止前に作られた回答（列に見本動画・見どころが残る）は、選手・コーチの両方でこれまでどおり表示される。
+func TestReviewResponseDemoVideoRetired(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h := setup(t)
 	tadmin := adminToken(t, h)
@@ -45,76 +46,40 @@ func TestReviewResponseDemoVideoNote(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 	demo := signedCoachingVideo(t, h, tc)
-	withDemo := func(note any) map[string]any {
-		b := responseBody()
-		b["demo_video_public_id"] = demo
-		if note != nil {
-			b["demo_video_note"] = note
-		}
-		return b
+	withDemo := responseBody()
+	withDemo["demo_video_public_id"] = demo
+	withDemo["demo_video_note"] = "接地を見てください"
+	if code, raw := post(withDemo); code != http.StatusUnprocessableEntity || !strings.Contains(raw, `"demo_video_public_id"`) || !strings.Contains(raw, `"demo_video_note"`) || !strings.Contains(raw, "注釈写真") {
+		t.Fatalf("demo rejected: %d %s", code, raw)
 	}
-
-	// T1：動画あり＋見どころなし（キーなし・空白だけ）は 422。
-	for _, note := range []any{nil, "", "   "} {
-		if code, raw := post(withDemo(note)); code != http.StatusUnprocessableEntity || !strings.Contains(raw, `"demo_video_note"`) || !strings.Contains(raw, "見本動画の見どころを入力してください") {
-			t.Fatalf("T1 note=%q: %d %s", note, code, raw)
-		}
+	noteOnly := responseBody()
+	noteOnly["demo_video_note"] = "接地を見てください"
+	if code, raw := post(noteOnly); code != http.StatusUnprocessableEntity || !strings.Contains(raw, `"demo_video_note"`) {
+		t.Fatalf("note rejected: %d %s", code, raw)
 	}
-	// T2：動画なし＋見どころありは 422。
-	noDemo := responseBody()
-	noDemo["demo_video_note"] = "接地を見てください"
-	if code, raw := post(noDemo); code != http.StatusUnprocessableEntity || !strings.Contains(raw, `"demo_video_note"`) {
-		t.Fatalf("T2 note without demo: %d %s", code, raw)
+	// 空の値は古い画面が送っても通る（何も付けないのと同じ）。
+	empty := responseBody()
+	empty["demo_video_public_id"], empty["demo_video_note"] = "", "  "
+	if code, raw := post(empty); code != http.StatusOK {
+		t.Fatalf("empty demo fields: %d %s", code, raw)
 	}
-	// T3：301字・連絡先は不可。
-	if code, raw := post(withDemo(strings.Repeat("あ", 301))); code != http.StatusUnprocessableEntity || !strings.Contains(raw, "300文字以内") {
-		t.Fatalf("T3 301: %d %s", code, raw)
+	if v := readDemoNote(t, h, "/v1/coaching/requests/"+id, tu); v.Response.DemoVideoNote != nil || v.Response.DemoVideoURL != nil {
+		t.Fatalf("new response has demo %+v", v.Response)
 	}
-	for _, c := range []string{"詳しくは LINE ID: coach123 まで", "https://instagram.com/coach_tt を見てください", "coach@example.com"} {
-		if code, raw := post(withDemo(c)); code != http.StatusUnprocessableEntity || !strings.Contains(raw, `"demo_video_note"`) {
-			t.Fatalf("T3 contact %q: %d %s", c, code, raw)
-		}
-	}
-	// T1・T3：300字ちょうど（前後の空白は落とす）は保存され、選手・コーチ両方の JSON に返る。
-	note := strings.Repeat("あ", 300)
-	if code, raw := post(withDemo("  " + note + "\n")); code != http.StatusOK {
-		t.Fatalf("T1 valid: %d %s", code, raw)
-	}
+	// 廃止前の回答は表示に残す。
+	execSQLArgs(t, `UPDATE review_responses SET demo_video_public_id = $2, demo_video_note = '接地を見てください' WHERE request_id = $1`, id, demo)
 	for _, v := range []demoNoteView{
 		readDemoNote(t, h, "/v1/coaching/requests/"+id, tu),
 		readDemoNote(t, h, "/v1/coach/requests/"+id, tc),
 	} {
-		if v.Response.DemoVideoNote == nil || *v.Response.DemoVideoNote != note || v.Response.DemoVideoURL == nil {
-			t.Fatalf("T1 view %+v", v.Response)
+		if v.Response.DemoVideoNote == nil || *v.Response.DemoVideoNote != "接地を見てください" || v.Response.DemoVideoURL == nil {
+			t.Fatalf("legacy view %+v", v.Response)
 		}
-	}
-
-	// T2：動画なし＋見どころなしは従来どおり作成でき、値は null。
-	_, tu2 := demoRequester(t, h, tadmin)
-	id2 := acceptedReview(t, h, tadmin, tc, tu2)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id2+"/response", tc, responseBody()); rec.Code != http.StatusOK {
-		t.Fatalf("T2 no demo %d %s", rec.Code, rec.Body.String())
-	}
-	if v := readDemoNote(t, h, "/v1/coaching/requests/"+id2, tu2); v.Response.DemoVideoNote != nil || v.Response.DemoVideoURL != nil {
-		t.Fatalf("T2 view %+v", v.Response)
-	}
-
-	// T5：000207 より前に作られた返答（列が NULL、動画あり）も壊れずに null で返る。
-	_, tu3 := demoRequester(t, h, tadmin)
-	id3 := acceptedReview(t, h, tadmin, tc, tu3)
-	old := withDemo("接地を見てください")
-	old["demo_video_public_id"] = signedCoachingVideo(t, h, tc)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id3+"/response", tc, old); rec.Code != http.StatusOK {
-		t.Fatalf("T5 create %d %s", rec.Code, rec.Body.String())
-	}
-	execSQLArgs(t, `UPDATE review_responses SET demo_video_note = NULL WHERE request_id = $1`, id3)
-	if v := readDemoNote(t, h, "/v1/coaching/requests/"+id3, tu3); v.Response.DemoVideoNote != nil || v.Response.DemoVideoURL == nil {
-		t.Fatalf("T5 view %+v", v.Response)
 	}
 }
 
-// T4：プレミアムの返却も同じ検証で、プレミアムの返答 JSON に返る。
-func TestPremiumResponseDemoVideoNote(t *testing.T) {
+// 本体 #2052：プレミアムの返却でも見本動画・見どころは 422。
+func TestPremiumResponseDemoVideoRetired(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)
@@ -128,22 +93,11 @@ func TestPremiumResponseDemoVideoNote(t *testing.T) {
 		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, body)
 		return rec.Code, rec.Body.String()
 	}
-	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_public_id": demo}); code != 422 || !strings.Contains(raw, `"demo_video_note"`) {
-		t.Fatalf("T4 missing note %d %s", code, raw)
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_public_id": demo, "demo_video_note": "腕振りを見てください"}); code != 422 || !strings.Contains(raw, `"demo_video_public_id"`) || !strings.Contains(raw, `"demo_video_note"`) {
+		t.Fatalf("premium demo rejected %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_note": "腕振りを見てください"}); code != 422 || !strings.Contains(raw, `"demo_video_note"`) {
-		t.Fatalf("T4 note without demo %d %s", code, raw)
-	}
-	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_public_id": demo, "demo_video_note": "腕振りを見てください"}); code != 200 {
-		t.Fatalf("T4 valid %d %s", code, raw)
-	}
-	for _, v := range []demoNoteView{
-		readDemoNote(t, h, "/v1/coaching/requests/"+created.ID, tu),
-		readDemoNote(t, h, "/v1/coach/requests/"+created.ID, tc),
-	} {
-		if v.Response.DemoVideoNote == nil || *v.Response.DemoVideoNote != "腕振りを見てください" {
-			t.Fatalf("T4 view %+v", v.Response)
-		}
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1)}); code != 200 {
+		t.Fatalf("premium without demo %d %s", code, raw)
 	}
 }
 

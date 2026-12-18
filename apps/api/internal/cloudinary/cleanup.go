@@ -24,6 +24,9 @@ func (c Client) ListStoredAssets(ctx context.Context, resource, deliveryType, cu
 	prefix := Folder + "/"
 	if deliveryType == CoachingVideoType && resource == "video" {
 		prefix = CoachingFolder + "/"
+	} else if deliveryType == CoachingVideoType && resource == "image" {
+		// 注釈写真（本体 #2052）。
+		prefix = AnnotationFolder + "/"
 	} else if deliveryType != "upload" || (resource != "image" && resource != "video") {
 		return nil, "", ErrInvalid
 	}
@@ -61,7 +64,7 @@ func (c Client) DeleteStoredAsset(ctx context.Context, resource, deliveryType, i
 		return ErrNotConfigured
 	}
 	if deliveryType == CoachingVideoType {
-		if resource != "video" || !ValidCoachingPublicID(id) {
+		if !(resource == "video" && ValidCoachingPublicID(id) || resource == "image" && ValidAnnotationPublicID(id)) {
 			return ErrInvalid
 		}
 	} else if deliveryType != "upload" || (resource != "image" && resource != "video") || !ValidPublicID(id) {

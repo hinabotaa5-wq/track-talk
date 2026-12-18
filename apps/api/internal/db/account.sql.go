@@ -193,6 +193,9 @@ UNION ALL
 SELECT 'coaching'::text, r.video_public_id
 FROM review_requests r WHERE r.requester_id = $1 AND r.video_public_id IS NOT NULL
 UNION ALL
+SELECT 'annotation'::text, ap.public_id
+FROM review_annotation_photos ap JOIN review_requests r ON r.id = ap.request_id WHERE r.requester_id = $1
+UNION ALL
 SELECT 'coaching'::text, v.video_public_id
 FROM review_request_videos v JOIN review_requests r ON r.id = v.request_id WHERE r.requester_id = $1
 UNION
@@ -207,8 +210,9 @@ type ListAccountMediaRow struct {
 	PublicID string `json:"public_id"`
 }
 
-// 退会で消える行が使っている Cloudinary の写真・動画。resource は image / video / coaching（非公開の添削動画）。
+// 退会で消える行が使っている Cloudinary の写真・動画。resource は image / video / coaching（非公開の添削動画）/ annotation（非公開の注釈写真）。
 // 残る回答・見本との共有は、行削除後に queueWithdrawnMedia が一括で確認する。
+// 注釈写真（本体 #2052）。依頼と一緒に行が消えるので、選手の退会で消す。
 // プレミアムの動画（本体 #1053）。依頼と一緒に消えるので、依頼の動画と同じく退会で消す。
 // コーチ詳細の見本動画（本体 #1086）。申請ごとコーチと一緒に消えるので消す。ただし同じ動画を回答の見本動画にも使っていて、
 // その回答が残る（選手の依頼は消えない）ときは消さない。

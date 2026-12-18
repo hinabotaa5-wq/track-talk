@@ -527,11 +527,14 @@ func (s *Server) withPremium(ctx context.Context, q *db.Queries, out map[string]
 type premiumSectionReq struct {
 	GroupPosition int16  `json:"group_position"`
 	Body          string `json:"body"`
+	// このグループに添える注釈写真（本体 #2052）。2枚まで。
+	AnnotationPhotoIDs []string `json:"annotation_photo_ids"`
 }
 
 type premiumSection struct {
 	groupPosition int16
 	body          string
+	photos        []uuid.UUID
 }
 
 // validatePremiumSections は、返却のグループごとの記入を確かめる。動画があるグループすべてに1つずつ書き、
@@ -542,9 +545,13 @@ func validatePremiumSections(fields map[string]string, sections []premiumSection
 		known[g.Position] = g.Title
 	}
 	byGroup := map[int16]string{}
+	photos := map[int16][]uuid.UUID{}
 	for _, sec := range sections {
 		key := fmt.Sprintf("sections.%d", sec.GroupPosition)
 		body := strings.TrimSpace(sec.Body)
+		if known[sec.GroupPosition] != "" && photos[sec.GroupPosition] == nil {
+			photos[sec.GroupPosition] = annotationPhotoIDs(fields, key+".annotation_photo_ids", sec.AnnotationPhotoIDs)
+		}
 		switch {
 		case known[sec.GroupPosition] == "":
 			fields[key] = "動画のグループを選び直してください"
@@ -574,7 +581,7 @@ func validatePremiumSections(fields map[string]string, sections []premiumSection
 			}
 			continue
 		}
-		out = append(out, premiumSection{groupPosition: g.Position, body: byGroup[g.Position]})
+		out = append(out, premiumSection{groupPosition: g.Position, body: byGroup[g.Position], photos: photos[g.Position]})
 	}
 	return out
 }
@@ -627,30 +634,13 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 			{key: "summary", message: "まとめは200文字以上、または英語で100 words以上で入力してください", value: summary, minJP: 200, minEN: 100},
 		})
 	}
-	var demo *string
-	if req.DemoVideoPublicID != "" {
-		if !cloudinary.ValidCoachingPublicID(req.DemoVideoPublicID) {
-			fields["demo_video_public_id"] = "見本動画を選び直してください"
-		} else {
-			demo = &req.DemoVideoPublicID
-		}
+	rejectDemoVideo(fields, req.DemoVideoPublicID, req.DemoVideoNote)
+	if len(req.AnnotationPhotoIDs) > 0 {
+		fields["annotation_photo_ids"] = "注釈写真はグループごとに付けてください（まとめには付けられません）"
 	}
-	demoNote := demoVideoNoteField(fields, req.DemoVideoPublicID, req.DemoVideoNote)
 	if len(fields) > 0 {
 		FieldError(w, fields)
 		return
-	}
-	if demo != nil {
-		if !s.coachingVideoFree(w, r, *demo, "demo_video_public_id") {
-			return
-		}
-		if !s.uploadIssuedToMe(w, r, p.ID, *demo, "demo_video_public_id", "見本動画") {
-			return
-		}
-		if err := s.cloud.CoachingVideoReady(r.Context(), *demo); err != nil {
-			writeAssetReadyError(w, err, "見本動画")
-			return
-		}
 	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
@@ -668,18 +658,9 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		MapDBError(w, err)
 		return
 	}
-	if err := lockUnusedCoachingVideo(r.Context(), q, demo, nil); err != nil {
-		writeCheckoutError(w, err)
-		return
-	}
 	rs, err := q.CreatePremiumReviewResponse(r.Context(), db.CreatePremiumReviewResponseParams{
-		RequestID: rr.ID, CoachID: &p.ID, Summary: &summary, DemoVideoPublicID: demo, DemoVideoNote: demoNote,
+		RequestID: rr.ID, CoachID: &p.ID, Summary: &summary,
 	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		Error(w, http.StatusConflict, "conflict", "この見本動画はもう使っています")
-		return
-	}
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -687,6 +668,10 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	for _, sec := range sections {
 		if err := q.CreateReviewResponseSection(r.Context(), db.CreateReviewResponseSectionParams{RequestID: rr.ID, GroupPosition: sec.groupPosition, Body: sec.body}); err != nil {
 			MapDBError(w, err)
+			return
+		}
+		if err := attachAnnotationPhotos(r.Context(), tx, rr.ID, p.ID, sec.groupPosition, sec.photos); err != nil {
+			writeAnnotationAttachError(w, err, fmt.Sprintf("sections.%d.annotation_photo_ids", sec.groupPosition))
 			return
 		}
 	}
@@ -720,7 +705,12 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	// 返却した回答（グループごとの記入とまとめ）を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
 	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
-	out["response"] = s.reviewResponseJSON(rs)
+	resp := s.reviewResponseJSON(rs)
+	if err := s.withAnnotationPhotos(r.Context(), s.pool, resp, rr.ID); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	out["response"] = resp
 	if err := s.withPremium(r.Context(), s.q, out, rr, true); err != nil {
 		MapDBError(w, err)
 		return

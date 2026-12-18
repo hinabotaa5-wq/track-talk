@@ -12,12 +12,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/hinata/track-talk/apps/api/internal/cloudinary"
 	"github.com/hinata/track-talk/apps/api/internal/commerce"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // 添削の返答・評価。確認質問と補足（本体 #1181）は review_clarify.go。
@@ -65,22 +63,15 @@ func responseTextErrorMax(label, value string, maxChars int) string {
 	return ""
 }
 
-// demoVideoNoteField は、見本動画の見どころ（本体 #1177）を確かめ、保存する値を返す。
-// 送られた demo_video_public_id を基準にする（Web が前に上げた動画を使い回す場合も同じ）。
-// 動画があるときは必須・300字以内・連絡先ガード、動画がないときは表示先がないので空でなければ受け付けない。
-func demoVideoNoteField(fields map[string]string, demoPublicID, raw string) *string {
-	note := strings.TrimSpace(raw)
-	if demoPublicID == "" {
-		if note != "" {
-			fields["demo_video_note"] = "見本動画を付けないときは、見どころは書けません"
-		}
-		return nil
+// rejectDemoVideo は、回答に見本動画・見どころを付けようとした送信を断る（本体 #2052 で注釈写真に置き換えて廃止）。
+// 古い画面から送られても黙って捨てず、どこが使えなくなったかを欄ごとに返す。既存の回答の見本動画・見どころは表示に残す。
+func rejectDemoVideo(fields map[string]string, publicID, note string) {
+	if strings.TrimSpace(publicID) != "" {
+		fields["demo_video_public_id"] = "回答に見本動画は付けられなくなりました。注釈写真を使ってください"
 	}
-	if e := responseTextError("見本動画の見どころ", note); e != "" {
-		fields["demo_video_note"] = e
-		return nil
+	if strings.TrimSpace(note) != "" {
+		fields["demo_video_note"] = "見本動画の見どころは書けなくなりました"
 	}
-	return &note
 }
 
 // reviewResponseJSON は、返答を見せる形。運営が隠した返答は中身を出さない。
@@ -113,6 +104,8 @@ func (s *Server) reviewResponseJSON(rs db.ReviewResponse) map[string]any {
 		"demo_video_note": rs.DemoVideoNote,
 		// 依頼に固定した追加項目の回答（本体 #1086、タイトル＋本文）。withResponse・返却の応答が入れる。
 		"offer_items": []map[string]any{},
+		// 注釈写真（本体 #2052）。withAnnotationPhotos が入れる。
+		"annotation_photos": []map[string]any{},
 	}
 	// 海外コーチの回答の訳（本体 #916、項目単位の状態管理は #1565）。withReviewTranslations が入れ、無い・古い・対象外のときは null。
 	setResponseTranslationKeys(out)
@@ -142,9 +135,13 @@ func (s *Server) withResponse(ctx context.Context, out map[string]any, requestID
 		}
 		resp["offer_items"] = responseItemsJSON(items[requestID])
 	}
-	// 動画ファイルを消した後は、コーチの見本動画も出さない。
+	if err := s.withAnnotationPhotos(ctx, s.pool, resp, requestID); err != nil {
+		return err
+	}
+	// 動画ファイルを消した後は、コーチの見本動画・注釈写真も出さない。
 	if out["videos_purged"] == true {
 		resp["demo_video_url"] = nil
+		expireAnnotationPhotos(resp, nil)
 	}
 	out["response"] = resp
 	rating, err := s.q.GetReviewRating(ctx, requestID)
@@ -242,16 +239,18 @@ func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 type reviewResponseReq struct {
-	GoodPoint         string   `json:"good_point"`
-	FixPoints         []string `json:"fix_points"`
-	Drill             string   `json:"drill"`
-	Hitokoto          string   `json:"hitokoto"`
-	Cue               string   `json:"cue"`
-	SuccessCriteria   string   `json:"success_criteria"`
-	NextVideo         string   `json:"next_video"`
-	DemoVideoPublicID string   `json:"demo_video_public_id"`
-	// 見本動画の見どころ（本体 #1177）。動画を付けるときは必須、付けないときは空。スタンダード・プレミアム共通。
-	DemoVideoNote string `json:"demo_video_note"`
+	GoodPoint       string   `json:"good_point"`
+	FixPoints       []string `json:"fix_points"`
+	Drill           string   `json:"drill"`
+	Hitokoto        string   `json:"hitokoto"`
+	Cue             string   `json:"cue"`
+	SuccessCriteria string   `json:"success_criteria"`
+	NextVideo       string   `json:"next_video"`
+	// 見本動画と見どころ（本体 #1177）は本体 #2052 で廃止。送られたら 422 にする（rejectDemoVideo）。
+	DemoVideoPublicID string `json:"demo_video_public_id"`
+	DemoVideoNote     string `json:"demo_video_note"`
+	// スタンダードの注釈写真（本体 #2052）。uploadAnnotationPhoto で置いた写真の ID、2枚まで。プレミアムは sections に付ける。
+	AnnotationPhotoIDs []string `json:"annotation_photo_ids"`
 	// プレミアムの返却（本体 #1053 補足）：グループごとの記入と最後のまとめ。スタンダードでは使わない。
 	Sections []premiumSectionReq `json:"sections"`
 	Summary  string              `json:"summary"`
@@ -360,30 +359,11 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	if len(req.OfferItems) > len(offerTitles) {
 		fields["offer_items"] = "この依頼にない項目が含まれています。画面を読み込み直してください"
 	}
-	var demo *string
-	if req.DemoVideoPublicID != "" {
-		if !cloudinary.ValidCoachingPublicID(req.DemoVideoPublicID) {
-			fields["demo_video_public_id"] = "見本動画を選び直してください"
-		} else {
-			demo = &req.DemoVideoPublicID
-		}
-	}
-	demoNote := demoVideoNoteField(fields, req.DemoVideoPublicID, req.DemoVideoNote)
+	rejectDemoVideo(fields, req.DemoVideoPublicID, req.DemoVideoNote)
+	photos := annotationPhotoIDs(fields, "annotation_photo_ids", req.AnnotationPhotoIDs)
 	if len(fields) > 0 {
 		FieldError(w, fields)
 		return
-	}
-	if demo != nil {
-		if !s.coachingVideoFree(w, r, *demo, "demo_video_public_id") {
-			return
-		}
-		if !s.uploadIssuedToMe(w, r, p.ID, *demo, "demo_video_public_id", "見本動画") {
-			return
-		}
-		if err := s.cloud.CoachingVideoReady(r.Context(), *demo); err != nil {
-			writeAssetReadyError(w, err, "見本動画")
-			return
-		}
 	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
@@ -401,30 +381,23 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	if err := lockUnusedCoachingVideo(r.Context(), q, demo, nil); err != nil {
-		writeCheckoutError(w, err)
-		return
-	}
 	rs, err := q.CreateReviewResponse(r.Context(), db.CreateReviewResponseParams{
-		RequestID:         rr.ID,
-		CoachID:           &p.ID,
-		GoodPoint:         &good,
-		FixPoints:         fixes,
-		Drill:             &drill,
-		DemoVideoPublicID: demo,
-		DemoVideoNote:     demoNote,
-		Hitokoto:          &hitokoto,
-		Cue:               optionalText(cue),
-		SuccessCriteria:   optionalText(success),
-		NextVideo:         optionalText(nextVideo),
+		RequestID:       rr.ID,
+		CoachID:         &p.ID,
+		GoodPoint:       &good,
+		FixPoints:       fixes,
+		Drill:           &drill,
+		Hitokoto:        &hitokoto,
+		Cue:             optionalText(cue),
+		SuccessCriteria: optionalText(success),
+		NextVideo:       optionalText(nextVideo),
 	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		Error(w, http.StatusConflict, "conflict", "この見本動画はもう使っています")
-		return
-	}
 	if err != nil {
 		MapDBError(w, err)
+		return
+	}
+	if err := attachAnnotationPhotos(r.Context(), tx, rr.ID, p.ID, 0, photos); err != nil {
+		writeAnnotationAttachError(w, err, "annotation_photo_ids")
 		return
 	}
 	// 依頼に固定した順に、追加項目の本文を残す。返却の時点の依頼（rr）の固定タイトルと突き合わせる。
@@ -475,6 +448,10 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	out := s.coachRequestJSON(rr, true)
 	resp := s.reviewResponseJSON(rs)
 	resp["offer_items"] = responseItemsJSON(responseItems)
+	if err := s.withAnnotationPhotos(r.Context(), s.pool, resp, rr.ID); err != nil {
+		MapDBError(w, err)
+		return
+	}
 	out["response"] = resp
 	s.withReviewTranslations(r.Context(), out, rr)
 	if err := s.filterReviewPlayback(r.Context(), out, rr.ID, "coach"); err != nil {
