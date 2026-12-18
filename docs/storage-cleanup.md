@@ -32,6 +32,9 @@
 
 1. APIを更新し、起動時に未適用のマイグレーションを適用する。メディア保護は `000100`、コーチ登録情報・保護者記録の保持はそれぞれの後続マイグレーションと削除クエリを含める。
 2. Cloud Shell で `PROJECT_ID=refined-bolt-493709-a8 bash deploy/cloud-run/storage-cleanup.sh` を実行する。秘密の値は表示しない。
+   - API の `STORAGE_CLEANUP_SECRET` が平文でも Secret Manager の参照（valueFrom）でも、API の環境変数は変えずに、その値をスケジューラのヘッダーに使う（本体 #2017）。
+   - どちらも無いときは何も変えずに止まる（終了コード3）。新しく作って API に入れるときだけ `--create-secret` を付ける。
+   - 再試行の設定（2回・5〜15分）だけを付け直すときは `--retry-only`（API とヘッダーには触れない。cleanup ジョブだけ）。
 3. Scheduler のジョブ `track-talk-storage-cleanup` を手動実行して、API の `storage cleanup completed` と削除件数、応答の `failed_stages` が空であることを確認する。
 4. 停止するときは `gcloud scheduler jobs pause track-talk-storage-cleanup --location asia-northeast1 --project refined-bolt-493709-a8`。
 
