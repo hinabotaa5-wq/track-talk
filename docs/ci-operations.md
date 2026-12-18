@@ -6,7 +6,8 @@ CI の失敗と往復を減らすための、PR の積み方・マージの順�
 
 ## 1. push の前
 
-- API を変えた PR は、push の前に `make ci-api` を通す（CI の api と同じ条件。DB に接続できない・DB が無いことを理由にスキップしたテストがあると失敗する）。パッケージを絞った実行は修正中の確認用で、push の前には全体を通す。
+- API を変えた PR は、push の前に **変えたパッケージと旧版 DB のテスト（`internal/migrate`）** を `bash scripts/ci-api.sh ./internal/<変えたパッケージ> ./internal/migrate` で通す（DB 必須モード。DB に接続できない・DB が無いことを理由にスキップしたテストがあると失敗する）。`internal/httpx` は全体で約10分かかるので、変えた機能のテストを `go test -run '<テスト名の正規表現>' ./internal/httpx` で絞ってよい。全件は CI の並列実行（rest＋httpx 8分割）で必ず通す（2026-12-18 運営者決定。CI のほうがローカル全件より速く、二重に流していたため）。
+- 全件をローカルで流すのは、CI の失敗を手元で再現するときと、migration・テスト基盤（`server_test.go` の setup、`scripts/ci-api.sh`）を変えたとき。
 - Web を変えた PR は `apps/web` で `npx tsc --noEmit` と、変えたファイルの `npx vitest run <ファイル>` を通す。
 - migration を足した PR は `bash scripts/deploy-preflight.sh` を通す（版の固定値の手直しは不要。payment-counts の想定版は migrations の最大番号から自動で決まる）。
 
@@ -20,14 +21,15 @@ CI の失敗と往復を減らすための、PR の積み方・マージの順�
 
 1. 着手するときに `git fetch origin main` し、`bash scripts/latest-migration.sh` で最大番号を確かめて、その次の番号を使う。
 2. 番号はまだ予約ではない。PR を出す直前にもう一度 main を取り込み、同じ番号の migration が先に入っていたら、自分の migration の番号を付け替える（ファイル名の変更だけ。中身は変えない）。
-3. 付け替えたら `bash scripts/deploy-preflight.sh` と `make ci-api` をやり直す。
+3. 付け替えたら `bash scripts/deploy-preflight.sh` と `make ci-api`（全件）をやり直す。
 4. NOT VALID の制約を足す migration と VALIDATE する migration は、続けて2つ番号を取る（[cloud-run-deploy.md](cloud-run-deploy.md) の制約の節）。
 5. 本番に当てた番号は変えない。マージ済みでも未デプロイなら付け替えてよいが、その場合は同じバッチのデプロイ手順書の番号も直す。
 
 ## 4. マージは1件ずつ（直列化）
 
 - 自動マージは使わない。マージは人の指示か、指示を受けたエージェントが1件ずつ行う。
-- **1件マージしたら、残りの開いている PR には最新の main を取り込み、関係するローカルテストを通してから push し、CI がもう一度全部緑になるのを待ってからマージする**。前に緑だった結果は使わない。
+- **1件マージしたら、次にマージする1本だけに最新の main を取り込み、CI がもう一度全部緑になるのを待ってからマージする**。前に緑だった結果は使わない。ほかの PR は順番が来てから取り込む（取り込むたびに全 PR の CI がやり直しになるのを避ける。GitHub のマージキューは個人所有のリポジトリでは使えない）。
+- 取り込んだ main の変更が、その PR と同じファイルか migration に触れるときだけ、ローカルで関係するテストをやり直す。触れないときは CI に任せる（2026-12-18 運営者決定）。
 - 同時に2件をマージしない。マージボタンを押す前に、その PR の base が main の先頭と一致していること（GitHub の表示が「clean」）を確かめる。
 - squash マージで、件名は PR タイトル＋`(#番号)`。Issue は PR では閉じない（`Refs #N`）。閉じるのは完了の証拠を Issue にコメントしてから。
 
@@ -59,6 +61,6 @@ CI の失敗と往復を減らすための、PR の積み方・マージの順�
 
 ```
 PR と CI は docs/ci-operations.md に従う（積み上げは未マージ3件・1段まで、migration 番号は着手時と PR 直前に確認、
-マージは1件ずつで毎回 main 取り込み＋CI 再実行、同じ PR で CI が2回失敗したら止めて報告、flaky と外部障害は
-一度だけ再実行して記録）。push 前に make ci-api を通す。
+マージは1件ずつで次の1本だけ main 取り込み＋CI 再実行、同じ PR で CI が2回失敗したら止めて報告、flaky と外部障害は
+一度だけ再実行して記録）。push 前は変えたパッケージと internal/migrate をローカルで通し、全件は CI で通す。
 ```

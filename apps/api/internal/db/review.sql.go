@@ -203,13 +203,14 @@ WHERE status = 'in_review' AND coach_id IS NOT NULL
   AND CASE WHEN $1::int = 24
            THEN reminder_12h_at IS NULL AND due_at > now() + interval '4 hours'
            ELSE reminder_4h_at IS NULL END
-RETURNING id, coach_id, due_at
+RETURNING id, coach_id, due_at, plan
 `
 
 type ClaimReviewDueRemindersRow struct {
 	ID      uuid.UUID  `json:"id"`
 	CoachID *uuid.UUID `json:"coach_id"`
 	DueAt   time.Time  `json:"due_at"`
+	Plan    string     `json:"plan"`
 }
 
 // reminder_12h_at は列名が旧仕様（24時間期限時代）の名残で、48時間化以降は「残り24時間リマインド送信済み」の印として使う（rename しない決定。Issue #1438 補足1）。
@@ -222,7 +223,12 @@ func (q *Queries) ClaimReviewDueReminders(ctx context.Context, hoursLeft int32) 
 	var items []ClaimReviewDueRemindersRow
 	for rows.Next() {
 		var i ClaimReviewDueRemindersRow
-		if err := rows.Scan(&i.ID, &i.CoachID, &i.DueAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.CoachID,
+			&i.DueAt,
+			&i.Plan,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -424,7 +430,7 @@ WITH target AS (
         updated_at = now()
     FROM target
     WHERE r.id = target.id
-    RETURNING r.id, r.requester_id, r.coach_id, r.requested_coach_id, target.old_status
+    RETURNING r.id, r.requester_id, r.coach_id, r.requested_coach_id, target.old_status, r.plan
 ), closed AS (
     UPDATE review_offers o
     SET result = 'expired',
@@ -433,7 +439,7 @@ WITH target AS (
     WHERE o.request_id = overdue.id
       AND o.result IS NULL
 )
-SELECT id, requester_id, coach_id, requested_coach_id, old_status FROM overdue
+SELECT id, requester_id, coach_id, requested_coach_id, old_status, plan FROM overdue
 `
 
 type ExpireOverdueReviewRequestsRow struct {
@@ -442,6 +448,7 @@ type ExpireOverdueReviewRequestsRow struct {
 	CoachID          *uuid.UUID `json:"coach_id"`
 	RequestedCoachID *uuid.UUID `json:"requested_coach_id"`
 	OldStatus        string     `json:"old_status"`
+	Plan             string     `json:"plan"`
 }
 
 // 返却の目安を過ぎた依頼を expired にする。添削中だった依頼はコーチを残し、遵守率に使う。
@@ -460,6 +467,7 @@ func (q *Queries) ExpireOverdueReviewRequests(ctx context.Context) ([]ExpireOver
 			&i.CoachID,
 			&i.RequestedCoachID,
 			&i.OldStatus,
+			&i.Plan,
 		); err != nil {
 			return nil, err
 		}
