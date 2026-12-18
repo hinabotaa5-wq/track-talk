@@ -361,6 +361,11 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
+	if payments {
+		if !requireUnpaidReviewRoom(w, r, q, p.ID, useCoupon) {
+			return
+		}
+	}
 	for _, v := range videos {
 		id := v.publicID
 		if err := lockUnusedCoachingVideo(r.Context(), q, &id, nil); err != nil {

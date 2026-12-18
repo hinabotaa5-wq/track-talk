@@ -232,7 +232,12 @@ def main():
         raise RuntimeError("read_only_transaction_required")
     raw = rows[1]
     report = {"severity": "INFO", "event": "payment_counts", "generated_at": started, "read_only": True, "migration": migration, **summarize(raw)}
+    if report["result"] != "clear":
+        report["severity"] = "WARNING"
     print(json.dumps(report, ensure_ascii=False, sort_keys=True), flush=True)
+    # 孤児・想定外の状態（attention）は終了コード3で知らせる（穴調査 12-7。週次の定期実行で run を失敗させて検知する）。
+    if report["result"] != "clear":
+        sys.exit(3)
 
 
 if __name__ == "__main__":

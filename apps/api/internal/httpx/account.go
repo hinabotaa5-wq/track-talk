@@ -257,6 +257,7 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		q.DeleteAccountTranslationItems,
 		q.DeletePracticeRatingsForUser,
 		q.DeletePracticeApplicationsForUser,
+		q.KeepOpenReportsOnWithdraw,
 		q.DeleteReportsForUser,
 		q.DeleteCommentsForUser,
 		q.DeletePostsForUser,

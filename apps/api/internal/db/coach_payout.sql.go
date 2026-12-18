@@ -659,6 +659,63 @@ func (q *Queries) MarkCoachPayoutPaid(ctx context.Context, arg MarkCoachPayoutPa
 	return i, err
 }
 
+const overdueCoachEarnings = `-- name: OverdueCoachEarnings :many
+SELECT (cp.country_code = 'JP')::boolean AS domestic,
+       count(*)::bigint AS earnings,
+       count(DISTINCT e.coach_id)::bigint AS coaches,
+       COALESCE(sum(e.amount_yen), 0)::bigint AS amount_yen,
+       min(e.confirmed_at)::timestamptz AS oldest
+FROM coach_earnings e
+JOIN coach_profiles cp ON cp.profile_id = e.coach_id
+WHERE e.payout_id IS NULL AND NOT cp.is_test AND cp.status <> 'suspended'
+  AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
+  AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
+  AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+  AND ((cp.country_code = 'JP'
+        AND date_trunc('month', e.confirmed_at AT TIME ZONE 'Asia/Tokyo') + interval '2 months 15 days'
+            <= $1::timestamptz AT TIME ZONE 'Asia/Tokyo')
+    OR (cp.country_code <> 'JP' AND e.confirmed_at <= $1::timestamptz - interval '30 days'))
+GROUP BY 1
+ORDER BY 1 DESC
+`
+
+type OverdueCoachEarningsRow struct {
+	Domestic  bool      `json:"domestic"`
+	Earnings  int64     `json:"earnings"`
+	Coaches   int64     `json:"coaches"`
+	AmountYen int64     `json:"amount_yen"`
+	Oldest    time.Time `json:"oldest"`
+}
+
+// 支払期日を過ぎた未送金の報酬（穴調査 4-6）。国内は確定月の翌々月15日（繰り越し1回まで＋翌々月15日に全額、本体 #1501）、
+// 海外（Wise）は確定から30日。ListPayableCoachEarnings と同じく、異議・返金の保留中、精算対象外、
+// 運営が止めている（suspended、留保）コーチ、テスト用コーチは除く。運営への知らせ用の集計で、送金はしない。
+func (q *Queries) OverdueCoachEarnings(ctx context.Context, now time.Time) ([]OverdueCoachEarningsRow, error) {
+	rows, err := q.db.Query(ctx, overdueCoachEarnings, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OverdueCoachEarningsRow
+	for rows.Next() {
+		var i OverdueCoachEarningsRow
+		if err := rows.Scan(
+			&i.Domestic,
+			&i.Earnings,
+			&i.Coaches,
+			&i.AmountYen,
+			&i.Oldest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordWiseCoachPayout = `-- name: RecordWiseCoachPayout :one
 WITH eligible AS (
     SELECT e.id, e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen

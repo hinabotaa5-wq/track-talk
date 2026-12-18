@@ -571,6 +571,11 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if payments {
+		if !requireUnpaidReviewRoom(w, r, q, p.ID, useCoupon) {
+			return
+		}
+	}
 	if err := lockUnusedCoachingVideo(r.Context(), q, video, nil); err != nil {
 		var rule *ticketRuleError
 		if errors.As(err, &rule) {

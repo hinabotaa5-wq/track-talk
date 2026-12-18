@@ -1,12 +1,12 @@
 -- name: CreateReport :one
 INSERT INTO reports (id, reporter_id, target_type, target_id, reason, detail)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1, sqlc.arg(reporter_id)::uuid, $2, $3, $4, $5)
 RETURNING id, reporter_id, target_type, target_id, reason, detail, status, created_at;
 
 -- name: CreateGuardianReport :one
 -- 保護者からの通報。保護者はアカウントを持たないので、子のアカウントで by_guardian を立てる。
 INSERT INTO reports (id, reporter_id, by_guardian, target_type, target_id, reason, detail)
-VALUES ($1, $2, true, 'coaching_message', $3, $4, $5)
+VALUES ($1, sqlc.arg(reporter_id)::uuid, true, 'coaching_message', $2, $3, $4)
 RETURNING id, reporter_id, target_type, target_id, reason, detail, status, created_at;
 
 -- name: CountReports :one
@@ -19,7 +19,7 @@ SELECT count(*) FROM reports WHERE status = 'open';
 -- name: ReportExists :one
 SELECT EXISTS(
     SELECT 1 FROM reports
-    WHERE reporter_id = sqlc.arg(reporter_id)
+    WHERE reporter_id = sqlc.arg(reporter_id)::uuid
       AND by_guardian = sqlc.arg(by_guardian)
       AND target_type = sqlc.arg(target_type)
       AND target_id = sqlc.arg(target_id)
@@ -61,7 +61,7 @@ ORDER BY r.created_at DESC;
 -- name: ListMyReportedTargets :many
 SELECT target_type, target_id
 FROM reports
-WHERE reporter_id = sqlc.arg(reporter_id)
+WHERE reporter_id = sqlc.arg(reporter_id)::uuid
   AND (
     (target_type = 'post' AND target_id = sqlc.arg(post_id)::uuid)
     OR (target_type = 'comment' AND target_id IN (SELECT c.id FROM comments c WHERE c.post_id = sqlc.arg(post_id)::uuid))
