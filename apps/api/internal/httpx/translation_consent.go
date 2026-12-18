@@ -268,7 +268,7 @@ func (s *Server) postApplicationTranslationConsent(w http.ResponseWriter, r *htt
 	}
 	// 他人の申込みは存在も含めて見せない。
 	if requesterID == nil || *requesterID != profile.ID {
-		Error(w, http.StatusNotFound, "not_found", "見つかりません")
+		Error(w, http.StatusNotFound, "not_found", "申込みが見つかりません")
 		return
 	}
 	if hasTranslationConsent(ctx, s.q, requesterID, scope) {

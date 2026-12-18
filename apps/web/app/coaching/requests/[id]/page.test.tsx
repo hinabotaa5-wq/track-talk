@@ -1227,3 +1227,38 @@ it("プレミアム詳細に複数種目と、回答グループごとの質問�
     await teardown(root, container);
   }
 });
+
+// 本体 #2023 W7：進行中で同意記録が無い申込みだけ、API が返す translation_consent_prompt に従って黄色枠＋同意ボタンを出す。
+it.each([
+  [{ ref_type: "review", ref_id: "review-1" }, true],
+  [null, false],
+])("W7: translation_consent_prompt=%j なら同意枠の表示は %s", async (prompt, shown) => {
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path !== "/v1/coaching/requests/review-1") throw new Error(`Unexpected request: ${path}`);
+    return {
+      id: "review-1",
+      status: "in_review",
+      tier: "coach",
+      event: "100m",
+      focus: [],
+      question: "スタートの姿勢について",
+      created_at: new Date().toISOString(),
+      due_at: new Date(Date.now() + 86400000).toISOString(),
+      requested_coach_id: "coach-1",
+      requested_coach_name: "Elliot",
+      total_price_yen: 500,
+      translation_consent_prompt: prompt,
+    };
+  });
+  const { container, root } = await renderPage();
+  try {
+    const box = container.querySelector('[data-testid="translation-consent-prompt"]');
+    expect(box !== null).toBe(shown);
+    if (box) {
+      expect(box.textContent).toContain("Elliotさんとは使う言語が異なるため");
+      expect(box.querySelector("button")!.disabled).toBe(true);
+    }
+  } finally {
+    await unmountPage(container, root);
+  }
+});

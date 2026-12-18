@@ -1,4 +1,5 @@
 "use client";
+import { TranslationConsentPromptBox } from "@/components/translation-consent";
 import { CoachingVideo } from "@/components/coaching-video";
 import { privacyHrefForResidence } from "@/lib/legal-links";
 import { useResidenceCountry } from "@/components/us-legal-consent";
@@ -322,6 +323,7 @@ function ReviewRequestView() {
         </div>
       </div>
 
+      <TranslationConsentPromptBox prompt={request.translation_consent_prompt} coachName={request.coach?.name ?? request.requested_coach_name ?? L("名前なし")} kind={isPremium(request) ? "premium" : "standard"} />
       {canCancel ? <Button type="button" variant="secondary" disabled={canceling} onClick={() => void cancelReview()}>{L("依頼をキャンセルする")}</Button> : null}
       {active && request.started_at ? (
         <p className="text-sm text-slate-300">{L("コーチが対応を始めたため、この画面からはキャンセルできません。")}</p>

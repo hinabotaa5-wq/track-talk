@@ -1,6 +1,7 @@
 "use client";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
-import { TranslationConsentCheckbox } from "@/components/translation-consent";
+import { TranslationConsent } from "@/components/translation-consent";
+import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L, currentLocale } from "@/lib/i18n";
@@ -144,7 +145,10 @@ function StandardRequestPage() {
   const declared = declaration.checked;
   // 海外コーチ指名の特定同意（本体 #1557）。コーチを変えたらチェックは外す。
   const [foreignConsent, setForeignConsent] = useState(false);
-  const [translationReady, setTranslationReady] = useState(false);
+  // 翻訳同意（本体 #2023）はチェックしたコーチの id で持ち、コーチを選び直したら未チェックに戻す。
+  const [translationCheckedFor, setTranslationCheckedFor] = useState("");
+  // サーバーが翻訳同意の欄エラーを返したら、画面側の言語判定によらず枠を出す。
+  const [translationForcedFor, setTranslationForcedFor] = useState("");
   // 米国居住の申込では US 規約・プライバシーと CHDPP への同意を確認画面で取る。
   const residence = useResidence(token);
   const residenceCountry = residence.country;
@@ -168,6 +172,9 @@ function StandardRequestPage() {
   const [coachNotice, setCoachNotice] = useState("");
   const appliedCoachRef = useRef("");
   const coach = coaches.find((c) => c.id === coachID);
+  const translationRequired = !!coach && translationConsentNeeded(coach.locale, translationForcedFor === coach.id);
+  const translationChecked = !!coach && translationCheckedFor === coach.id;
+  const translationReady = !translationRequired || translationChecked;
   // 料金は選んだコーチのいま有効な価格（本体 #1052）。コーチを選ぶ前・古い API では共通の価格。
   const displayBilledPrice = coach?.prices ? formatYen : formatDisplayPrice;
   const totalPrice = coach?.price_yen ?? estimate?.price_yen ?? reviewPriceYen;
@@ -467,6 +474,10 @@ function StandardRequestPage() {
       setError(L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。"));
       return false;
     }
+    if (!translationReady) {
+      setError(L("言語が異なるコーチへのお申し込みには、翻訳への同意が必要です。説明を確認して、チェックを入れてください"));
+      return false;
+    }
     setError("");
     return true;
   }
@@ -501,7 +512,7 @@ function StandardRequestPage() {
       const body = { tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
           method: method === "coupon" ? "card" : method, use_coupon: method === "coupon",
           coupon_id: !isUS && method === "coupon" ? selectedCoupon?.coupon.id ?? undefined : undefined,
-          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) };
+          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...translationConsentBody(translationRequired, translationChecked), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) };
       let usdCheckout;
       if (isUS) {
         if (!usTaxQuote) throw new Error(L("請求先住所を入力して、税額と総額を確認してください。"));
@@ -524,6 +535,7 @@ function StandardRequestPage() {
     } catch (err) {
       if (err instanceof ApiRequestError && err.detections?.length) setHealthDetections(err.detections);
       setError(apiErrorText(err, err instanceof Error ? err.message : L("送信に失敗しました")));
+      if (isTranslationConsentFieldError(err) && coach) setTranslationForcedFor(coach.id);
       if (err instanceof ApiRequestError && err.code === "coupon_unavailable") {
         // クーポンの残りを読み直す。
         try { setCouponAccount(await apiFetch<CouponAccount>("/v1/me/coaching/coupons", { token })); } catch { /* 元のエラーを表示する。 */ }
@@ -767,7 +779,7 @@ function StandardRequestPage() {
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
           {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
           {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-          <TranslationConsentCheckbox coachID={coach?.id ?? ""} onReadyChange={setTranslationReady} disabled={pending} />
+          {coach ? <TranslationConsent show={translationRequired} coachName={coach.name ?? L("名前なし")} kind="standard" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /> : null}
           {usOrderingClosed(residence) ? (
             <UsOrderingNotOpenNotice />
           ) : (
