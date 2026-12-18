@@ -234,8 +234,22 @@ func (s *Server) lockUSDCheckoutEligibility(ctx context.Context, q *db.Queries, 
 	if country != "US" {
 		return "", &ticketRuleError{"residence_not_us", "米国居住の方のみご利用いただけます"}
 	}
+	// 本体 #1988：居住地の申告（州の変更を含む）から24時間は USD 決済を止める。変更そのものは止めない。
+	// 基準は申告の保存時刻（profile_residences.declared_at。居住地の同意と同じトランザクションで更新）。
+	residence, err := q.GetProfileResidence(ctx, owner)
+	if err != nil {
+		return "", err
+	}
+	if s.now().Before(residence.DeclaredAt.Add(usdResidenceWait)) {
+		return "", errResidenceRecentlyChanged
+	}
 	return state, nil
 }
+
+// usdResidenceWait は居住地の申告から USD 決済を受け付けるまでの待ち時間（本体 #1988）。
+const usdResidenceWait = 24 * time.Hour
+
+var errResidenceRecentlyChanged = errors.New("residence recently changed")
 
 func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUID, req reviewRequestReq, digest, application []byte, videos []string) (bool, error) {
 	input := req.USDCheckout
@@ -583,6 +597,8 @@ func writeUSDCheckoutError(w http.ResponseWriter, err error) {
 		Error(w, http.StatusConflict, "us_exposure_user_limit", "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください")
 	case errors.Is(err, errLaunchGateClosed), errors.Is(err, errUSExposureLimit), errors.Is(err, errUSExposureWindow), errors.Is(err, errUSAutoCutoff):
 		Error(w, http.StatusConflict, "us_launch_gate_closed", "米国での販売は現在受け付けていません。")
+	case errors.Is(err, errResidenceRecentlyChanged):
+		Error(w, http.StatusConflict, "residence_recently_changed", "お住まいの地域を変更した直後のため、24時間後からお申し込みいただけます")
 	case errors.Is(err, errUSDCheckoutClosed):
 		Error(w, http.StatusConflict, "usd_checkout_closed", "この支払い画面の受付は終了しました。")
 	case errors.Is(err, errCommerceCapacityFull):

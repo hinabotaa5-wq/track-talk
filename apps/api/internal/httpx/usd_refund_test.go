@@ -70,7 +70,7 @@ func TestUSDUnitRefundExecutesOnce(t *testing.T) {
 		"id": sessionID, "payment_status": "paid", "payment_intent": "pi_usd_refund",
 		"amount_total": q.TotalCents, "currency": "usd", "client_reference_id": orderID,
 		"livemode":         false,
-		"customer_details": map[string]any{"email": buyerEmail},
+		"customer_details": map[string]any{"email": buyerEmail, "address": map[string]any{"country": "US", "state": "KY"}},
 		"metadata":         map[string]string{"kind": "commerce_us", "order_id": orderID},
 	}
 	if rec := stripeWebhook(t, h, testWebhookSecret, "checkout.session.completed", object); rec.Code != http.StatusOK {

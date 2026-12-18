@@ -135,6 +135,8 @@ var pushTitleEN = map[string]string{
 	"チャージバックによる報酬の差引きのお知らせ":    "Payout deduction for a chargeback",
 	"チャージバックによる報酬の差引きを取り消しました": "Chargeback payout deduction canceled",
 	"報酬の差引きへの異議を確認しました":        "We reviewed your objection to the payout deduction",
+	// 米国の州ゲートで履行しなかった注文（本体 #1988）
+	"お申し込みを受け付けられませんでした": "We couldn't accept your order",
 	// 共通
 	"大会の記録を残せていますか？":                         "Have you logged your meet results?",
 	"いいねがありました":                              "New like",
@@ -177,6 +179,8 @@ var pushTitleEN = map[string]string{
 var pushBodyEN = map[string]string{
 	"まだ差し引いていない分は取り消し、差し引いた分は次の支払いで戻します。":                      "Any amount not yet deducted is canceled, and any amount already deducted will be returned in your next payout.",
 	"判断を維持し、差引きを再開します。回答は報酬画面で確認できます。":                         "We are keeping the decision and resuming the deduction. You can read our answer on your payouts screen.",
+	"お支払い情報の住所がお申し込み時の州と一致しなかったため、全額を返金します":                    "The billing address didn't match the state you declared when ordering, so we will refund the full amount.",
+	"お申し込みの条件が変わったため、全額を返金します":                                 "Your order conditions changed, so we will refund the full amount.",
 	"選手は、不在日の延長をしないと答えました。契約の終了日は元のままです。継続するか、いつでも終了するかを選べます。": "The athlete declined the absence extension. The contract end date is unchanged. You can continue, or end it at any time.",
 	"コーチは、不在日の延長の申し出を取り下げました。契約の終了日は元のままです。":                   "The coach withdrew the absence-extension offer. The contract end date is unchanged.",
 	"保護者は、不在日の延長をしないと答えました。契約の終了日は元のままです。":                     "The guardian declined the absence extension. The contract end date is unchanged.",

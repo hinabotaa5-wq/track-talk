@@ -45,6 +45,7 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 	}
 	now := time.Now().UTC()
 	var started *db.ReviewRequest
+	var blocked *usdBlockedFulfillment
 	language := "ja" // A11: 受付メールの言語（注文時の表示言語）
 	err := s.tx(ctx, func(q *db.Queries) error {
 		if err := q.LockReviewAssignment(ctx); err != nil {
@@ -75,6 +76,16 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 		var app usdReviewApplication
 		if err := json.Unmarshal(row.Application, &app); err != nil {
 			return err
+		}
+		// 本体 #1988：Stripe が集めた請求先住所と、決済時点の購入資格で裏付ける。
+		// 当たれば依頼を作らず、支払い済みとして記録して全額返金の経路へ回す（再送ループにしない）。
+		reason, err := s.usdFulfillmentBlock(ctx, q, order, row, sess)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			blocked = &usdBlockedFulfillment{orderID: orderID, userID: order.UserID, reason: reason}
+			return s.blockUSDFulfillment(ctx, q, order, row, app, sess, reason, now)
 		}
 		rr, err := s.createUSDReviewRequest(ctx, q, order, row, app, now)
 		if err != nil {
@@ -134,6 +145,9 @@ func (s *Server) completeUSDCheckout(ctx context.Context, sess stripe.CheckoutSe
 	})
 	if err != nil {
 		return err
+	}
+	if blocked != nil {
+		s.notifyUSDFulfillmentBlocked(ctx, *blocked)
 	}
 	if started != nil {
 		// A11: 受付メール（orderConfirmed）。宛先は Stripe の支払い者メール、
