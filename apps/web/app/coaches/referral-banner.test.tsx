@@ -74,7 +74,7 @@ it("バナーはタイトル1行でも高さ（min-h-14）と横パディング�
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
-  for (const name of ["min-h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-slate-900", "rounded-xl"]) {
+  for (const name of ["min-h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-[#26262b]", "rounded-xl"]) {
     expect(link?.classList.contains(name)).toBe(true);
   }
   for (const name of ["h-12", "px-4", "gap-3"]) {
@@ -120,7 +120,7 @@ it("バナーの構造は変えず、アイコンは Gift が左端・ChevronRig
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
   expect(link?.getAttribute("aria-label")).toBe(HEADLINE_JA);
-  for (const name of ["flex", "items-center", "min-h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-slate-900", "rounded-xl"]) {
+  for (const name of ["flex", "items-center", "min-h-14", "px-3", "gap-2", "bg-yellow-400/70", "text-[#26262b]", "rounded-xl"]) {
     expect(link?.classList.contains(name)).toBe(true);
   }
   expect(link?.classList.contains("justify-center")).toBe(false);
@@ -140,7 +140,7 @@ it("黄色地に濃色文字で、見出しはセミボールド・閉じるボ�
   await act(async () => root.render(<ReferralBanner />));
   const link = container.querySelector('a[href="/referral"]');
   expect(link?.className).toContain("bg-yellow-400/70");
-  expect(link?.className).toContain("text-slate-900");
+  expect(link?.className).toContain("text-[#26262b]");
   const headline = [...(container.querySelectorAll("span") ?? [])].find((el) => el.textContent === HEADLINE_JA && el.querySelector("span") === null);
   expect(headline?.className).toContain("font-semibold");
   expect(container.querySelector("button")).toBeNull();
