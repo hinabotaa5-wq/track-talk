@@ -116,7 +116,8 @@ export async function apiFetch<T>(
       ...rest,
       headers: {
         Accept: "application/json",
-        ...(rest.body ? { "Content-Type": "application/json" } : {}),
+        // FormData（注釈写真のアップロード、本体 #2052）はブラウザが multipart の境界付きで付けるので、JSON のときだけ付ける。
+        ...(typeof rest.body === "string" ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },

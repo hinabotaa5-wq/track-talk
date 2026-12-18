@@ -28,9 +28,10 @@ DROP TABLE IF EXISTS review_annotation_photos;
 -- 積まれたままの注釈写真の削除待ちは、戻す前の形に合わないので外す（実体は残る）。
 UPDATE cloudinary_retirements SET purge_resource = NULL, purge_delivery = NULL
 WHERE purge_resource = 'image' AND purge_delivery = 'authenticated';
+ALTER TABLE cloudinary_retirements DROP CONSTRAINT cloudinary_retirements_purge_kind;
 ALTER TABLE cloudinary_retirements
-    DROP CONSTRAINT cloudinary_retirements_purge_kind,
     ADD CONSTRAINT cloudinary_retirements_purge_kind CHECK (
         COALESCE(purge_resource, '') || '/' || COALESCE(purge_delivery, '')
             IN ('/', 'image/upload', 'video/upload', 'video/authenticated')
-    );
+    ) NOT VALID;
+ALTER TABLE cloudinary_retirements VALIDATE CONSTRAINT cloudinary_retirements_purge_kind;

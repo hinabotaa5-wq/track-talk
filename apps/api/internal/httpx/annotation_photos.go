@@ -149,7 +149,8 @@ VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, id, p.ID, publicID, width, height
 // annotationPhotoIDs は、回答に添える注釈写真の ID を確かめる。2枚まで・重複なし・UUID の形。
 func annotationPhotoIDs(fields map[string]string, key string, raw []string) []uuid.UUID {
 	if len(raw) > maxAnnotationPhotosPerAnswer {
-		fields[key] = fmt.Sprintf("注釈写真は%d枚までです", maxAnnotationPhotosPerAnswer)
+		// 上限は maxAnnotationPhotosPerAnswer（2）。Web の英訳表が文言で引くので、数字は文に書く。
+		fields[key] = "注釈写真は2枚までです"
 		return nil
 	}
 	out := make([]uuid.UUID, 0, len(raw))

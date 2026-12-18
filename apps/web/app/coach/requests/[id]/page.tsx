@@ -1,6 +1,7 @@
 "use client";
 
 import { CoachingVideo } from "@/components/coaching-video";
+import { AnnotationPhotoPicker } from "@/components/annotation-photos";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
@@ -17,10 +18,8 @@ import { CoachWithdrawForm } from "@/components/review-withdraw";
 import { CoachingConsultations } from "@/components/coaching-consultations";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { UploadProgress } from "@/components/upload-progress";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
-import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { coachingMessagingEnabled } from "@/lib/features";
 import { answerMinState } from "@/lib/answer-min-length";
 import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
@@ -32,20 +31,15 @@ import { useLocale } from "@/components/locale-provider";
 import {
   maxResponseChars,
   maxStandardResponseChars,
-  maxReviewSeconds,
   reviewQuestionText,
   reviewVideosPurgedNote,
-  tooLong,
-  videoDuration,
 } from "@/lib/review";
-import type { CoachReviewRequest } from "@/lib/types";
+import type { CoachReviewRequest, ReviewAnnotationPhoto } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 // 引き受けた依頼に返答を書くコーチの画面。
-
-const maxBytes = 100 * 1024 * 1024;
 
 // コーチの添削回答は、自分のレッスンや公開している SNS・ホームページへの案内を警告しない。私的な誘導だけ初回に止める（本体 #1153）。
 const coachResponseGuard = { detect: looksLikePrivateSolicitation, warningText: coachResponseWarningText };
@@ -100,24 +94,6 @@ function Field({
   );
 }
 
-// 見本動画の見どころ（本体 #1177）。見本動画のファイルを選んだときだけ出す必須欄（300字）。翻訳はせず原文のまま選手に出る。
-function DemoVideoNoteField({ value, onChange, error }: { value: string; onChange: (v: string) => void; error?: string }) {
-  return (
-    <Field
-      label={L("見本動画の見どころ（必須）")}
-      value={value}
-      onChange={onChange}
-      error={error}
-      help={L("動画を付けるときは、どこを見てほしいかを必ず書いてください")}
-    />
-  );
-}
-
-// demoNoteMissing は、動画を付けるのに見どころが空なら、アップロードの前に止めるための指摘を返す（API も同じ検証をする）。
-function demoNoteMissing(file: File | null, note: string): Record<string, string> | null {
-  return file && note.trim() === "" ? { demo_video_note: L("見本動画の見どころを入力してください") } : null;
-}
-
 function fieldErrors(err: unknown, locale: Locale): Record<string, string> {
   if (err instanceof ApiRequestError) return err.fields ?? { form: err.message };
   return { form: err instanceof Error ? err.message : t(locale, "common.sendFailed") };
@@ -133,11 +109,9 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   // 依頼の作成時に固定した追加項目（本体 #1086）。固定の4項目の後に、同じ検証（300字・必須）の欄として出す。
   const offerItems = request.offer_items ?? [];
   const [offerBodies, setOfferBodies] = useState<string[]>(() => offerItems.map(() => ""));
-  const [file, setFile] = useState<File | null>(null);
-  const uploaded = useRef<{ file: File; id: string } | null>(null);
-  const [demoNote, setDemoNote] = useState("");
+  // 注釈写真（本体 #2052）。回答の見本動画・見どころの代わり。任意・2枚まで。
+  const [photos, setPhotos] = useState<ReviewAnnotationPhoto[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const { pending, acquire, release } = useActionLock();
   // 文字数下限（本体 #1924）。版1以上の依頼でだけ表示と送信前チェックを行う。
   const minLengthApplies = (request.answer_min_length_version ?? 0) >= 1;
@@ -161,19 +135,6 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
         : L("下限クリア")
       : undefined;
 
-  async function onPickFile(picked: File | null) {
-    setErrors({});
-    setFile(picked);
-    if (!picked) return;
-    if (picked.size > maxBytes) {
-      setErrors({ demo_video_public_id: t(locale, "coach.detail.demoTooBig") });
-      setFile(null);
-    } else if (tooLong(await videoDuration(picked))) {
-      setErrors({ demo_video_public_id: t(locale, "coach.detail.demoTooLong", { seconds: maxReviewSeconds }) });
-      setFile(null);
-    }
-  }
-
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (minLengthApplies && !minState.ok) {
@@ -192,28 +153,11 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       setErrors(next);
       return;
     }
-    const missing = demoNoteMissing(file, demoNote);
-    if (missing) {
-      setErrors(missing);
-      return;
-    }
-    if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies, ...(file ? [demoNote] : [])].join("\n"))) return;
+    if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies].join("\n"))) return;
     if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
     if (!acquire()) return;
     setErrors({});
     try {
-      let demo = "";
-      if (file && uploaded.current?.file === file) {
-        // 返答がエラーになって直して送り直すときは、上げ済みの動画を使い回す（同じ動画を上げ直して孤児を増やさない）。
-        demo = uploaded.current.id;
-      } else if (file) {
-        const signed = await apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, { method: "POST", token });
-        setUpload({ loaded: 0, total: file.size, percent: 0 });
-        const payload = await uploadVideoToCloudinary(file, signed, token, setUpload);
-        if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
-        demo = payload.public_id;
-        uploaded.current = { file, id: demo };
-      }
       const sent = await apiFetch<CoachReviewRequest>(`/v1/coaching/requests/${request.id}/response`, {
         method: "POST",
         token,
@@ -223,16 +167,13 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
           drill,
           hitokoto,
           ...(offerItems.length ? { offer_items: offerBodies } : {}),
-          demo_video_public_id: demo,
-          // 見どころは動画を送るときだけ付ける（ファイルを取り消したら、欄に残った値は送らない）。
-          ...(demo ? { demo_video_note: demoNote } : {}),
+          annotation_photo_ids: photos.map((photo) => photo.id),
         }),
       });
       onSent(sent);
     } catch (err) {
       setErrors(fieldErrors(err, locale));
     } finally {
-      setUpload(null);
       release();
     }
   }
@@ -271,19 +212,15 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
         />
       ))}
       {errors.offer_items ? <p className="text-sm text-red-400">{errors.offer_items}</p> : null}
-      <label className="block space-y-1 text-sm">
-        <span className="font-semibold">{t(locale, "coach.detail.demoVideo", { seconds: maxReviewSeconds })}</span>
-        <input
-          className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
-          type="file"
-          accept="video/mp4,video/quicktime,video/webm"
-          onChange={(e) => void onPickFile(e.target.files?.[0] ?? null)}
-          disabled={pending}
-        />
-        {errors.demo_video_public_id ? <span className="block text-sm text-red-400">{errors.demo_video_public_id}</span> : null}
-      </label>
-      {file ? <DemoVideoNoteField value={demoNote} onChange={setDemoNote} error={errors.demo_video_note} /> : null}
-      {upload && file ? <UploadProgress noun="動画" phase="upload" progress={upload} fileName={file.name} fileSize={file.size} /> : null}
+      <AnnotationPhotoPicker
+        requestId={request.id}
+        videos={request.video_url ? [{ label: L("選手の動画"), url: request.video_url }] : []}
+        token={token}
+        photos={photos}
+        onChange={setPhotos}
+        error={errors.annotation_photo_ids}
+        disabled={pending}
+      />
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? t(locale, "common.sending") : t(locale, "coach.detail.sendResponse")}
@@ -292,7 +229,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   );
 }
 
-// プレミアムの返却（本体 #1053 補足）：動画があるグループごとの自由記入（各2000字、項目分けなし）＋最後のまとめ（2000字）＋任意の見本動画。
+// プレミアムの返却（本体 #1053 補足）：動画があるグループごとの自由記入（各2000字、項目分けなし）＋グループごとの任意の注釈写真（本体 #2052、各2枚まで）＋最後のまとめ（2000字）。
 // 根拠はグループ名（テーマ名）で引用する（依頼内容のグループ表示がそのまま引用になる）。
 function PremiumResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
   const confirmDialog = useConfirm();
@@ -300,11 +237,9 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const guard = useSolicitationGuard(coachResponseGuard);
   const [summary, setSummary] = useState("");
   const [sections, setSections] = useState<Record<number, string>>({});
-  const [file, setFile] = useState<File | null>(null);
-  const uploaded = useRef<{ file: File; id: string } | null>(null);
-  const [demoNote, setDemoNote] = useState("");
+  // グループごとの注釈写真（本体 #2052）。各2枚まで、まとめには付けない。
+  const [photos, setPhotos] = useState<Record<number, ReviewAnnotationPhoto[]>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const { pending, acquire, release } = useActionLock();
   // 文字数下限（本体 #1924）。版1以上の依頼でだけ、各グループとまとめに表示と送信前チェックを行う。
   const minLengthApplies = (request.answer_min_length_version ?? 0) >= 1;
@@ -317,19 +252,6 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         ? L("あと{v0}字", { v0: state.remaining[0] })
         : L("あと{v0} words", { v0: state.remaining[0] })
       : L("下限クリア");
-
-  async function onPickFile(picked: File | null) {
-    setErrors({});
-    setFile(picked);
-    if (!picked) return;
-    if (picked.size > maxBytes) {
-      setErrors({ demo_video_public_id: t(locale, "coach.detail.demoTooBig") });
-      setFile(null);
-    } else if (tooLong(await videoDuration(picked))) {
-      setErrors({ demo_video_public_id: t(locale, "coach.detail.demoTooLong", { seconds: maxReviewSeconds }) });
-      setFile(null);
-    }
-  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -348,37 +270,27 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         return;
       }
     }
-    const missing = demoNoteMissing(file, demoNote);
-    if (missing) {
-      setErrors(missing);
-      return;
-    }
-    if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary, ...(file ? [demoNote] : [])].join("\n"))) return;
+    if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary].join("\n"))) return;
     if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
     if (!acquire()) return;
     setErrors({});
     try {
-      let demo = "";
-      if (file && uploaded.current?.file === file) {
-        demo = uploaded.current.id;
-      } else if (file) {
-        const signed = await apiFetch<CloudinarySignature>(`/v1/uploads/coaching-video${eagerVideoQuery}`, { method: "POST", token });
-        setUpload({ loaded: 0, total: file.size, percent: 0 });
-        const payload = await uploadVideoToCloudinary(file, signed, token, setUpload);
-        if (payload.public_id !== signed.public_id) throw new Error(L("アップロードに失敗しました"));
-        demo = payload.public_id;
-        uploaded.current = { file, id: demo };
-      }
       const sent = await apiFetch<CoachReviewRequest>(`/v1/coaching/requests/${request.id}/response`, {
         method: "POST",
         token,
-        body: JSON.stringify({ sections: groups.map((group) => ({ group_position: group.position, body: sections[group.position] ?? "" })), summary, demo_video_public_id: demo, ...(demo ? { demo_video_note: demoNote } : {}) }),
+        body: JSON.stringify({
+          sections: groups.map((group) => ({
+            group_position: group.position,
+            body: sections[group.position] ?? "",
+            annotation_photo_ids: (photos[group.position] ?? []).map((photo) => photo.id),
+          })),
+          summary,
+        }),
       });
       onSent(sent);
     } catch (err) {
       setErrors(fieldErrors(err, locale));
     } finally {
-      setUpload(null);
       release();
     }
   }
@@ -397,7 +309,8 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         const over = value.length > maxPremiumSectionChars;
         const error = errors[`sections.${group.position}`];
         return (
-          <label key={group.position} className="block space-y-1 text-sm">
+          <div key={group.position} className="space-y-2">
+          <label className="block space-y-1 text-sm">
             <span className="block break-words font-semibold">{group.title}</span>
             <Textarea rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
             <span className="flex items-baseline justify-between text-xs">
@@ -405,7 +318,18 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
               <span className={over ? "text-red-400" : "text-slate-300"}>{value.length}/{maxPremiumSectionChars}</span>
             </span>
             {error ? <span className="block text-sm text-red-400">{error}</span> : null}
-          </label>
+            </label>
+            <AnnotationPhotoPicker
+              requestId={request.id}
+              videos={group.videos.flatMap((video, i) => (video.video_url ? [{ label: L("{title} 動画{n}", { title: group.title, n: i + 1 }), url: video.video_url }] : []))}
+              token={token}
+              photos={photos[group.position] ?? []}
+              onChange={(next) => setPhotos((prev) => ({ ...prev, [group.position]: next }))}
+              error={errors[`sections.${group.position}.annotation_photo_ids`]}
+              disabled={pending}
+              label={L("「{title}」の注釈写真（任意・{max}枚まで）", { title: group.title, max: 2 })}
+            />
+          </div>
         );
       })}
       <label className="block space-y-1 text-sm">
@@ -417,19 +341,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         </span>
         {errors.summary ? <span className="block text-sm text-red-400">{errors.summary}</span> : null}
       </label>
-      <label className="block space-y-1 text-sm">
-        <span className="font-semibold">{t(locale, "coach.detail.demoVideo", { seconds: maxReviewSeconds })}</span>
-        <input
-          className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
-          type="file"
-          accept="video/mp4,video/quicktime,video/webm"
-          onChange={(e) => void onPickFile(e.target.files?.[0] ?? null)}
-          disabled={pending}
-        />
-        {errors.demo_video_public_id ? <span className="block text-sm text-red-400">{errors.demo_video_public_id}</span> : null}
-      </label>
-      {file ? <DemoVideoNoteField value={demoNote} onChange={setDemoNote} error={errors.demo_video_note} /> : null}
-      {upload && file ? <UploadProgress noun="動画" phase="upload" progress={upload} fileName={file.name} fileSize={file.size} /> : null}
+      {errors.annotation_photo_ids ? <p className="text-sm text-red-400">{errors.annotation_photo_ids}</p> : null}
       {errors.sections ? <p className="text-sm text-red-400">{errors.sections}</p> : null}
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
       <Button type="submit" className="w-full" disabled={pending}>

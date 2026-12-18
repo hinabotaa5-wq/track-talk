@@ -777,9 +777,11 @@ export type ReviewResponse =
       cue?: string | null;
       success_criteria?: string | null;
       next_video?: string | null;
+      // 見本動画と見どころ（本体 #1177）。本体 #2052 で新しい回答には付かなくなり、既存の回答だけに残る。
       demo_video_url: string | null;
-      // 見本動画の見どころ（本体 #1177）。この欄より前の返答と動画なしの返答は null（古い API では無い）。訳は付かない。
       demo_video_note?: string | null;
+      // 注釈写真（本体 #2052）。スタンダードは group_position が null、プレミアムはグループの位置。古い API では無い。
+      annotation_photos?: ReviewAnnotationPhoto[];
       created_at: string;
       clarify_reason: ClarifyReason | null;
       // 返却後の確認質問と補足（本体 #1181）。新しい質問は自由記述だけで clarify_reason は null。
@@ -1229,4 +1231,14 @@ export type SupportPlanCoach = {
     areas: string[];
     reception: { status: "open" | "paused" };
   } | null;
+};
+
+// 注釈写真（本体 #2052）。コーチが選手動画のコマに描き込んだ静止画。url は署名付きで、保持期限・削除の後は null・expired が true。
+export type ReviewAnnotationPhoto = {
+  id: string;
+  group_position: number | null;
+  url: string | null;
+  expired: boolean;
+  width?: number;
+  height?: number;
 };

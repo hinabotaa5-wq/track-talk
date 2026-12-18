@@ -30,12 +30,13 @@ END
 $$;
 
 -- 削除待ち（cloudinary_retirements）に非公開の image（注釈写真）も積めるようにする（退会・未添付の回収）。
+ALTER TABLE cloudinary_retirements DROP CONSTRAINT cloudinary_retirements_purge_kind;
 ALTER TABLE cloudinary_retirements
-    DROP CONSTRAINT cloudinary_retirements_purge_kind,
     ADD CONSTRAINT cloudinary_retirements_purge_kind CHECK (
         COALESCE(purge_resource, '') || '/' || COALESCE(purge_delivery, '')
             IN ('/', 'image/upload', 'video/upload', 'video/authenticated', 'image/authenticated')
-    );
+    ) NOT VALID;
+-- 既存行の検証は 000293 で行う（追加と検証は別の migration に分ける決まり）。
 
 -- 保持の対象に、添付した注釈写真を足す（000245 の定義に1節足すだけ。持ち主はコーチ、鍵は annotation-<id>）。
 CREATE OR REPLACE VIEW video_retention_assets WITH (security_invoker = true) AS
