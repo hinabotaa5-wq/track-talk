@@ -103,7 +103,7 @@ func TestNewCoachAnnouncementPendingPushIsNotRetried(t *testing.T) {
 	manualID := uuid.NewSHA1(uuid.NameSpaceURL, []byte("manual:"+uuid.NewString()))
 	gate.failNext(1)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/announcements", admin, map[string]any{
-		"id": manualID, "title": title, "body": "運営からのお知らせです", "url": "/coaching/new", "confirm": "送信",
+		"id": manualID, "push": true, "title": title, "body": "運営からのお知らせです", "url": "/coaching/new", "confirm": "送信",
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("manual announcement: %d %s", rec.Code, rec.Body.String())
 	}

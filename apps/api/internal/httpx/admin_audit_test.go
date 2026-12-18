@@ -430,7 +430,7 @@ func TestAdminActionsCreateRecordsCreatedTarget(t *testing.T) {
 		t.Fatalf("announcement history %+v", got)
 	}
 	wantAdminAction(t, "announcement", got[0], adminID, "announcement.send", "announcement", annID, "handler")
-	if _, ok := got[0].After["in_app_count"]; !ok || len(got[0].After) != 1 {
+	if _, ok := got[0].After["in_app_count"]; !ok || got[0].After["push"] != false || len(got[0].After) != 2 {
 		t.Fatalf("announcement state %v", got[0].After)
 	}
 	if n := adminRequestRowsFor(t, adminID, "POST /v1/admin/announcements"); n != 0 {

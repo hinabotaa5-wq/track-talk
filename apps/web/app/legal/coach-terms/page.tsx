@@ -36,6 +36,10 @@ export default function CoachTermsPage() {
         <p>TrackTalk keeps the Coach’s demonstration and response videos for 30 days after the exchange ends and then deletes them. Retention cannot be extended. For orders where extended retention was already selected, and legacy orders with an existing selection deadline, coach material is kept until that existing deadline expires. Deletion may be paused while a report or dispute is handled or evidence must be preserved. The Coach may request deletion of the Coach’s own uploaded videos through the contact page.</p>
       </Rule>
 
+      <Rule title="1B. No medical advice">
+        <p>The Coach&apos;s responses are coaching advice on technique and training based on the athlete&apos;s videos and consultation text. The Coach does not give medical diagnosis, treatment, or rehabilitation instructions in any response or message. If a request asks for a medical judgment, or the athlete&apos;s injury or pain needs one, the Coach either sends the request back with that reason within the deadline or advises the athlete in the response to consult a medical professional.</p>
+      </Rule>
+
       <Rule title="2. Fees">
         <p>
           The price for each review or premium package is set by the Coach through a price application in the currency the Coach applied in (the applied currency), approved by TrackTalk, and confirmed in the individual work order before the Coach starts work. The Coach&apos;s fee is determined from that price in the applied currency. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).

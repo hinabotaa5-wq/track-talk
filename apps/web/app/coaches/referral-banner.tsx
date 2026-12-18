@@ -11,6 +11,7 @@ import { L } from "@/lib/i18n";
 // 特集ページでバナーを出すかどうか（使える申込みがある期間だけ）は featured-coach-view.tsx が決める。
 // ログイン状態・購入実績によらず表示し、タップでログイン不要の説明ページ /referral へ移動する。閉じるボタンは付けない。
 // 見出しは左右アイコンの間の領域で中央寄せにする（本体 #1043）。アイコンは両端のまま動かさない。
+// 文字色はライト・ダークとも固定の濃色（#26262b）。text-slate-900 はライトで白に反転し、橙地で 2.2:1 しか出ていなかった（穴調査 13-1）。
 // 見出しは既定14px・390px以上で16px（本体 #1461：¥2,000 化で長くなった見出しが途切れないよう2px下げた）。
 export function ReferralBanner() {
   const headline = L("2人に紹介すると25%OFFクーポン！");
@@ -18,7 +19,7 @@ export function ReferralBanner() {
     <Link
       href="/referral"
       aria-label={headline}
-      className="flex min-h-14 items-center gap-2 rounded-xl bg-yellow-400/70 px-3 py-2 text-slate-900"
+      className="flex min-h-14 items-center gap-2 rounded-xl bg-yellow-400/70 px-3 py-2 text-[#26262b]"
     >
       <Gift className="size-6 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1">
