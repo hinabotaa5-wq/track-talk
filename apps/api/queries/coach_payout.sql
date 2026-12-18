@@ -259,3 +259,25 @@ DELETE FROM coach_earnings WHERE contract_id = $1 AND payout_id IS NULL;
 
 -- name: CoachStripeAccountExists :one
 SELECT EXISTS (SELECT 1 FROM coach_profiles WHERE stripe_account_id = sqlc.arg(stripe_account_id)::text);
+
+-- name: OverdueCoachEarnings :many
+-- 支払期日を過ぎた未送金の報酬（穴調査 4-6）。国内は確定月の翌々月15日（繰り越し1回まで＋翌々月15日に全額、本体 #1501）、
+-- 海外（Wise）は確定から30日。ListPayableCoachEarnings と同じく、異議・返金の保留中、精算対象外、
+-- 運営が止めている（suspended、留保）コーチ、テスト用コーチは除く。運営への知らせ用の集計で、送金はしない。
+SELECT (cp.country_code = 'JP')::boolean AS domestic,
+       count(*)::bigint AS earnings,
+       count(DISTINCT e.coach_id)::bigint AS coaches,
+       COALESCE(sum(e.amount_yen), 0)::bigint AS amount_yen,
+       min(e.confirmed_at)::timestamptz AS oldest
+FROM coach_earnings e
+JOIN coach_profiles cp ON cp.profile_id = e.coach_id
+WHERE e.payout_id IS NULL AND NOT cp.is_test AND cp.status <> 'suspended'
+  AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
+  AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
+  AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+  AND ((cp.country_code = 'JP'
+        AND date_trunc('month', e.confirmed_at AT TIME ZONE 'Asia/Tokyo') + interval '2 months 15 days'
+            <= sqlc.arg(now)::timestamptz AT TIME ZONE 'Asia/Tokyo')
+    OR (cp.country_code <> 'JP' AND e.confirmed_at <= sqlc.arg(now)::timestamptz - interval '30 days'))
+GROUP BY 1
+ORDER BY 1 DESC;

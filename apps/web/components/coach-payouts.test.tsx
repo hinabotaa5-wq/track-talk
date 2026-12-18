@@ -242,15 +242,24 @@ it.each([false, true, "blocked"])("confirms the Wise amount and refreshes the li
     expect(findRow("国内コーチ")?.querySelector("button")?.textContent).toBe("テスト用にする");
     const open = overseasRow?.querySelector("button");
     expect(open?.textContent).toBe("Wiseで送金済みにする");
+    // 送金番号を入れるまでは押せない（穴調査 4-7）。
+    expect((open as HTMLButtonElement).disabled).toBe(true);
+    const ref = overseasRow!.querySelector<HTMLInputElement>('[data-testid="wise-reference-overseas"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(ref, " W-123456 ");
+      ref.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect((open as HTMLButtonElement).disabled).toBe(false);
     await act(async () => open?.click());
     const dialog = container.querySelector('[role="alertdialog"]');
     expect(dialog?.textContent).toContain("Wise で送金済みの 1,200円 を記録します。");
     expect(dialog?.textContent).toContain("一覧の未払い額は 1,900円 です。");
+    expect(dialog?.textContent).toContain("送金番号：W-123456");
     expect(apiFetch).toHaveBeenCalledTimes(1);
     await act(async () => dialog?.querySelector("button")?.click());
     expect(apiFetch.mock.calls).toEqual([
       ["/v1/admin/coaching/payouts", { token: "admin" }],
-      ["/v1/admin/coaching/payouts/manual", { method: "POST", token: "admin", body: '{"coach_id":"overseas","expected_unpaid_yen":1200}' }],
+      ["/v1/admin/coaching/payouts/manual", { method: "POST", token: "admin", body: '{"coach_id":"overseas","expected_unpaid_yen":1200,"external_reference":"W-123456"}' }],
       ["/v1/admin/coaching/payouts", { token: "admin" }],
     ]);
     if (conflict === "blocked") {

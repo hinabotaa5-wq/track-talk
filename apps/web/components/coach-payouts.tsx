@@ -175,6 +175,8 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
   const [coaches, setCoaches] = useState<AdminPayoutCoach[]>([]);
   const [payouts, setPayouts] = useState<AdminCoachPayout[]>([]);
   const [message, setMessage] = useState("");
+  // Wise の送金番号（コーチごと、必須。穴調査 4-7）。
+  const [wiseRefs, setWiseRefs] = useState<Record<string, string>>({});
   const { pending, acquire, release } = useActionLock();
 
   const load = useCallback(async () => {
@@ -215,13 +217,18 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
   }
 
   async function recordWisePayout(coach: AdminPayoutCoach) {
+    const reference = (wiseRefs[coach.profile_id] ?? "").trim();
+    if (!reference) {
+      setMessage(L("Wise の送金番号（参照番号）を入力してください"));
+      return;
+    }
     const amount = formatYen(coach.settleable_yen);
     const body = coach.settleable_yen === coach.unpaid_yen
       ? L("Wise で送金済みの {amount} を記録します。", { amount })
       : L("Wise で送金済みの {amount} を記録します。返金保留中の報酬は精算対象外です。一覧の未払い額は {unpaid} です。", { amount, unpaid: formatYen(coach.unpaid_yen) });
     const confirmed = await confirmAction({
       title: L("{name} の Wise 送金を記録しますか？", { name: coach.name || L("名前なし") }),
-      body,
+      body: `${body} ${L("送金番号：{ref}", { ref: reference })}`,
       confirmLabel: L("Wiseで送金済みにする"),
     });
     if (!confirmed || !acquire()) return;
@@ -230,7 +237,7 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
       await apiFetch("/v1/admin/coaching/payouts/manual", {
         method: "POST",
         token,
-        body: JSON.stringify({ coach_id: coach.profile_id, expected_unpaid_yen: coach.settleable_yen }),
+        body: JSON.stringify({ coach_id: coach.profile_id, expected_unpaid_yen: coach.settleable_yen, external_reference: reference }),
       });
       setMessage(L("Wise の送金を記録しました"));
       await load();
@@ -289,9 +296,21 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
               </p>
               {c.payout_blockers?.length ? <p className="text-sm">{c.payout_blockers.map(reasonLabel).join("、")}</p> : null}
               {c.country_code !== "JP" && !c.is_test && c.settleable_yen > 0 && !c.payout_blockers?.length ? (
-                <Button type="button" disabled={pending} onClick={() => void recordWisePayout(c)} className="min-h-11">
-                  {L("Wiseで送金済みにする")}
-                </Button>
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="block text-xs text-slate-200">
+                    {L("Wise の送金番号（必須）")}
+                    <input
+                      data-testid={`wise-reference-${c.profile_id}`}
+                      value={wiseRefs[c.profile_id] ?? ""}
+                      maxLength={200}
+                      onChange={(e) => setWiseRefs((refs) => ({ ...refs, [c.profile_id]: e.target.value }))}
+                      className="mt-1 block min-h-11 w-56 rounded-lg border border-white/20 bg-white/10 px-3 text-sm text-white"
+                    />
+                  </label>
+                  <Button type="button" disabled={pending || !(wiseRefs[c.profile_id] ?? "").trim()} onClick={() => void recordWisePayout(c)} className="min-h-11">
+                    {L("Wiseで送金済みにする")}
+                  </Button>
+                </div>
               ) : null}
               <Button type="button" disabled={pending} onClick={() => void toggleTestFlag(c)} className="min-h-11">
                 {c.is_test ? L("テスト用を外す") : L("テスト用にする")}

@@ -87,7 +87,7 @@ gcloud run services describe track-talk-api --region asia-northeast1 \
 
 ### payment-counts の結果確認（デプロイの必須手順）
 
-- payment-counts は手動専用ジョブで、失敗してもメール通知・GCPアラートは来ません（GitHub Actions の失敗メールはオフ、GCPジョブ失敗アラートからは手動専用ジョブを除外済み）。**実行した人がその場で結果を確認することが唯一の検知経路です。**
+- payment-counts は手動実行に加えて、週1回（月曜 9:00 JST）Payment Counts ワークフローの定期実行でも動きます（穴調査 12-7。定期実行はイメージを差し替えず、いまのジョブを実行するだけ）。`result=attention` は終了コード3、スキーマ不一致は終了コード2で run が失敗し、定期実行の失敗は Issue「週次の決済件数確認が失敗しました」で知らせます（GitHub Actions の失敗メールはオフ、GCPジョブ失敗アラートからはこのジョブを除外済みのため）。手動実行は、実行した人がその場で結果を確認してください。
 - デプロイのたびに payment-counts を実行し（migration を当てたバッチでは、そのバッチの main からビルドし直したイメージへの差し替え後）、`result=clear`・`migration.version` がデプロイ対象のDB版数と一致・`migration.dirty=false`・孤児（`orphans`）全カテゴリ0 を確認して、デプロイ記録（ops STATE）に実行の識別子（GitHub Actions の run ID、または Cloud Run の execution 名）と結果を残してください。確認できないままデプロイ完了としないでください。
 - `result` が `clear` でない（`attention`）、スキーマ不一致（終了コード2）、または実行自体が失敗した場合は、デプロイ完了を宣言せず、原因（古い main からのビルド、イメージ差し替え漏れ、孤児・想定外状態の発生等）を切り分けてから再実行してください。切り分けの結果と再実行の結果も ops STATE に残してください。
 
@@ -196,7 +196,7 @@ PROJECT_ID=<プロジェクトID> bash deploy/cloud-run/monthly-reminder.sh
 
 本体DBの喪失時は[復元手順と照合](runbooks/db-restore.md)に従う。
 
-Cloud Run Job `track-talk-db-backup` が毎日3時30分（日本時間、Cloud Scheduler）に DB を読み取り専用でダンプし、バックアップ用バケットの `database/` に置きます。日曜だけ、続けて Cloudinary の全メディアを `media/` に写します。バケットは30日で古いものを消します。コードは `deploy/cloud-run/db-backup/` にあります。
+Cloud Run Job `track-talk-db-backup` が毎日3時30分（日本時間、Cloud Scheduler）に DB を読み取り専用でダンプし、バックアップ用バケットの `database/` に置きます。成功したダンプが上限（64MB）の70%を超えると、`database_backup_near_limit`（severity WARNING）を1行出します。メディアも合計上限（2GB）の70%超で `media_backup_near_limit` を出します（穴調査 12-9。上限に達すると毎日失敗し続けるため、手前で気づけるように）。日曜だけ、続けて Cloudinary の全メディアを `media/` に写します。バケットは30日で古いものを消します。コードは `deploy/cloud-run/db-backup/` にあります。
 
 使う設定は、`DATABASE_URL`（秘密 `track-talk-db-backup-url` への参照）、`BACKUP_BUCKET`、`CLOUDINARY_BACKUP`（秘密 `track-talk-cloudinary-backup` への参照。`cloud`・`key`・`secret` を持つ JSON で、Admin API の一覧と非公開メディアのダウンロードを使います。認証は Admin API の宛先にだけ付け、公開メディアの配信 URL は認証なしで取得します）です。Cloudinary のキーを作り直したら、この秘密にも新しいバージョンを足してください。古いキーのままだとメディアだけが `http_status: 401` で失敗します。
 
@@ -345,7 +345,7 @@ gcloud run jobs execute track-talk-identity-provision --region asia-northeast1 -
 
 ## 決済の件数確認（読み取り専用）
 
-Cloud Run Job `track-talk-payment-counts` は、決済まわりのテーブルの状態別件数と孤立決済の件数だけを、1行の JSON（`event: payment_counts`）でログに出して終わります。行の中身・ID・金額・Stripe の ID は取得も出力もしません。SQL は `SELECT count(*)` と `GROUP BY` だけで、読み取り専用トランザクションで実行してロールバックします。スケジュールは無く、手動で流すときだけ動きます。コードは `deploy/cloud-run/payment-counts/` にあります。
+Cloud Run Job `track-talk-payment-counts` は、決済まわりのテーブルの状態別件数と孤立決済の件数だけを、1行の JSON（`event: payment_counts`）でログに出して終わります。行の中身・ID・金額・Stripe の ID は取得も出力もしません。SQL は `SELECT count(*)` と `GROUP BY` だけで、読み取り専用トランザクションで実行してロールバックします。手動で流すほか、週1回（月曜 9:00 JST）の定期実行があります。孤児・想定外の状態（`result=attention`）は終了コード3で終わります。コードは `deploy/cloud-run/payment-counts/` にあります。
 
 接続は、用途別ロール `track_talk_counts_ro`（対象テーブルへの SELECT のみ）の秘密を `DATABASE_URL` として参照します。以前はバックアップと同じ秘密 `track-talk-db-backup-url` を共用していましたが、ops #147 の本番適用後は集計専用ロールへ切り替えます（手順は ops の設計書 `records/db-role-split-design-20261217.md`）。切り替え前は従来どおりバックアップ用秘密で動きます。
 

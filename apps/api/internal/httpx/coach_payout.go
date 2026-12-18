@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -596,7 +597,16 @@ func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Reque
 		Error(w, http.StatusBadRequest, "bad_request", "コーチと、0円より大きい精算金額を指定してください")
 		return
 	}
-	if in.ExternalReference != nil && utf8.RuneCountInString(*in.ExternalReference) > 200 {
+	// Wise の送金番号は必須（穴調査 4-7）。送った証跡なしに精算済みにしない。
+	if in.ExternalReference != nil {
+		trimmed := strings.TrimSpace(*in.ExternalReference)
+		in.ExternalReference = &trimmed
+	}
+	if in.ExternalReference == nil || *in.ExternalReference == "" {
+		Error(w, http.StatusBadRequest, "bad_request", "Wise の送金番号（参照番号）を入力してください")
+		return
+	}
+	if utf8.RuneCountInString(*in.ExternalReference) > 200 {
 		Error(w, http.StatusBadRequest, "bad_request", "送金の参照番号は200文字以内で入力してください")
 		return
 	}
