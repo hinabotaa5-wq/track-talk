@@ -30,7 +30,8 @@ const minorRecordRetentionAge = 23
 // guardianRecordRetentionYears は、生まれた年月を書き写す前（マイグレーション134より前）に退会した本人の記録を残す年数（最後の取引から）。
 const guardianRecordRetentionYears = 5
 
-// guardianManageLinkLife は、上限の変更・撤回のためのリンクが使える期間。メールを送るたびに新しく作る。
+// guardianManageLinkLife は、上限の変更・撤回のためのリンクが使える期間。メールを送るたびに新しく作り、
+// 前に出したリンクは失効させる（使えるのは最新の1本だけ。穴調査 1-1）。
 const guardianManageLinkLife = 30 * 24 * time.Hour
 
 // guardianAccess は、保護者のリンクで分かること。manage は、同意用ではなく上限の変更・撤回のためのリンクで開いたとき。
@@ -44,6 +45,10 @@ type guardianAccess struct {
 func (s *Server) newGuardianManageLink(ctx context.Context, q *db.Queries, minorID uuid.UUID) (string, error) {
 	token, hash, err := newGuardianToken()
 	if err != nil {
+		return "", err
+	}
+	// リンクは保護者のページの全操作（契約・メッセージ・お支払い・上限・撤回）に使えるので、増やさない。
+	if err := q.DeleteGuardianManageLinks(ctx, minorID); err != nil {
 		return "", err
 	}
 	if err := q.CreateGuardianManageLink(ctx, db.CreateGuardianManageLinkParams{

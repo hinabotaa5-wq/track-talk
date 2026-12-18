@@ -110,19 +110,19 @@ export default function ContactPage() {
             ))}
           </select>
         </label>
-        <Input type="email" autoComplete="email" placeholder={L("返信先のメールアドレス")} {...form.register("email")} />
+        <Input type="email" autoComplete="email" placeholder={L("返信先のメールアドレス")} aria-label={L("返信先のメールアドレス")} aria-invalid={form.formState.errors.email ? true : undefined} {...form.register("email")} />
         {form.formState.errors.email ? (
-          <p className="text-sm text-red-400">{form.formState.errors.email.message}</p>
+          <p role="alert" className="text-sm text-red-400">{form.formState.errors.email.message}</p>
         ) : null}
-        <Input placeholder={L("件名")} {...form.register("subject")} />
+        <Input placeholder={L("件名")} aria-label={L("件名")} aria-invalid={form.formState.errors.subject ? true : undefined} {...form.register("subject")} />
         {form.formState.errors.subject ? (
-          <p className="text-sm text-red-400">{form.formState.errors.subject.message}</p>
+          <p role="alert" className="text-sm text-red-400">{form.formState.errors.subject.message}</p>
         ) : null}
-        <Textarea rows={6} placeholder={L("内容")} {...form.register("body")} />
+        <Textarea rows={6} placeholder={L("内容")} aria-label={L("内容")} aria-invalid={form.formState.errors.body ? true : undefined} {...form.register("body")} />
         {form.formState.errors.body ? (
-          <p className="text-sm text-red-400">{form.formState.errors.body.message}</p>
+          <p role="alert" className="text-sm text-red-400">{form.formState.errors.body.message}</p>
         ) : null}
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         {sent ? <p className="text-sm text-blue-400">{L("送信しました。")}</p> : null}
         <Button type="submit" className="w-full" disabled={pending}>{L("送信")}</Button>
       </form>

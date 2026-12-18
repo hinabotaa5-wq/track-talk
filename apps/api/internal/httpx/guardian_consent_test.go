@@ -109,3 +109,52 @@ func TestGuardianPublicGetRateLimit(t *testing.T) {
 		t.Fatalf("health %d", rec.Code)
 	}
 }
+
+// 保護者のページのリンク（manage）は最新の1本だけが使える。新しいリンクを出すと前のリンクは失効し、
+// 同意を取り消すとすべて失効する。再び同意しても古いリンクは生き返らない（穴調査 1-1）。
+func TestGuardianManageLinksAreRevokedOnReissueAndRevoke(t *testing.T) {
+	h := setup(t)
+	minor, tm := demoUser(t, h, time.Date(time.Now().Year()-15, 1, 1, 0, 0, 0, 0, time.UTC))
+	email := guardianEmail()
+	consent := map[string]any{"guardian_name": "山田 太郎", "relationship": "father", "self_pay_limit_yen": 1500, "agree": true}
+	gt := issueGuardianLink(t, h, tm, email)
+	// 前に出したリンクが残っていても、新しいリンクを出すと消える（同意の確認メールで新しいリンクを出す）。
+	execSQLArgs(t, `INSERT INTO guardian_manage_links (token_hash, minor_id, expires_at) VALUES ('stale-hash', $1, now() + interval '30 days')`, minor)
+	if rec := doJSON(t, h, "POST", "/v1/guardian/"+gt+"/consent", "", consent); rec.Code != 200 {
+		t.Fatalf("consent %d %s", rec.Code, rec.Body.String())
+	}
+	var links int
+	queryRowArgs(t, `SELECT count(*) FROM guardian_manage_links WHERE minor_id = $1`, []any{minor}, &links)
+	if links != 1 {
+		t.Fatalf("manage links after consent = %d, want 1", links)
+	}
+	first := guardianLinkPattern.FindStringSubmatch(lastMailTo(t, email).Text)[1]
+	if rec := doJSON(t, h, "GET", "/v1/guardian/"+first, "", nil); rec.Code != 200 {
+		t.Fatalf("manage link %d", rec.Code)
+	}
+
+	// manage リンクで取り消すと、そのリンクを含めすべて失効する。
+	if rec := doJSON(t, h, "POST", "/v1/guardian/"+first+"/revoke", "", nil); rec.Code != 200 {
+		t.Fatalf("revoke %d %s", rec.Code, rec.Body.String())
+	}
+	queryRowArgs(t, `SELECT count(*) FROM guardian_manage_links WHERE minor_id = $1`, []any{minor}, &links)
+	if links != 0 {
+		t.Fatalf("manage links after revoke = %d, want 0", links)
+	}
+
+	// 新しい同意用リンクで同意し直しても、取り消し前のリンクは使えない。新しいリンクは使える。
+	fresh := issueGuardianLink(t, h, tm, email)
+	if rec := doJSON(t, h, "POST", "/v1/guardian/"+fresh+"/consent", "", consent); rec.Code != 200 {
+		t.Fatalf("reconsent %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, h, "GET", "/v1/guardian/"+first, "", nil); rec.Code != 404 {
+		t.Fatalf("old manage link after reconsent %d", rec.Code)
+	}
+	second := guardianLinkPattern.FindStringSubmatch(lastMailTo(t, email).Text)[1]
+	if second == first {
+		t.Fatal("新しいリンクが出ていない")
+	}
+	if rec := doJSON(t, h, "GET", "/v1/guardian/"+second, "", nil); rec.Code != 200 {
+		t.Fatalf("new manage link %d", rec.Code)
+	}
+}
