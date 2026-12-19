@@ -6,6 +6,7 @@ name: E2E Stripe
 # 鍵は Environment「Stripe test」のシークレット STRIPE_TEST_SECRET_KEY に置く（運営者が登録する）。
 #   - テストモードの鍵だけ（sk_test_… か、権限を絞った rk_test_…）。本番の鍵（sk_live_・rk_live_）を入れると、このジョブは最初に止まる。
 #   - 権限を絞る場合に要るのは、Checkout Sessions（書き込み）・PaymentIntents（読み取り）・Events（読み取り。checkout-usd だけ）。
+#     checkout-usd の返金・チャージバック演習（本体 #2075）には、Refunds（読み書き）・Disputes（読み書き）・Charges（読み取り）も要る。
 #   - 鍵が無い間は、ジョブは何もせずに成功で終わる（PR の画面が赤くならないように）。
 # 動画の送信先（Cloudinary）は e2e/stripe/fake-cloudinary.mjs とテスト内の差し替えで代える。
 #
@@ -16,6 +17,9 @@ name: E2E Stripe
 #     このジョブで起きた Checkout のイベントを読み、使い捨ての Webhook 用の鍵で署名し直して API に届ける。
 #     そのため鍵には Events の読み取りの権限も要る。米国購入スイッチ（US_PURCHASE_ENABLED）と開放ゲートは、
 #     このジョブの使い捨ての API・DB の中だけで開ける（本番の設定・DB には触れない）。
+#     続けて、返金・部分返金・チャージバック演習（本体 #2075、2026-12-19 運営者決定）を同じジョブで行う：
+#     stripe-usd-money.spec.ts が画面からさらに4件支払い、e2e/stripe/money-drill.mjs が tick・Stripe の API・DB で返金と異議を確かめ、
+#     結果（金額と状態だけ）をジョブの要約に出す。部分返金は、単位ごとに時計を進めて作った状態で確かめる。
 on:
   workflow_dispatch:
   pull_request:
@@ -25,6 +29,12 @@ on:
       - "apps/api/internal/httpx/coaching_payment.go"
       - "apps/api/internal/httpx/usd_*.go"
       - "apps/api/internal/httpx/launch_gate.go"
+      - "apps/api/internal/httpx/captured_refund.go"
+      - "apps/api/internal/httpx/commerce_state.go"
+      - "apps/api/internal/httpx/fraud.go"
+      - "apps/api/internal/httpx/chargeback*.go"
+      - "apps/api/internal/httpx/video_retention.go"
+      - "apps/api/internal/commerce/**"
       - "apps/api/internal/usdcheckout/**"
       - "apps/api/internal/salestax/**"
       - "apps/web/app/coaching/new/**"
@@ -32,6 +42,7 @@ on:
       - "apps/web/app/coaching/checkout/**"
       - "apps/web/components/us-tax-quote.tsx"
       - "apps/web/e2e/stripe-usd-payment.spec.ts"
+      - "apps/web/e2e/stripe-usd-money.spec.ts"
       - "apps/web/e2e/stripe-payment.spec.ts"
       - "apps/web/e2e/stripe/**"
       - ".github/workflows/e2e-stripe.yml"
@@ -171,7 +182,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.user.login != 'dependabot[bot]'
     environment: Stripe test
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:16-alpine
@@ -210,6 +221,10 @@ jobs:
       NEXT_PUBLIC_COACHING_ENABLED: "1"
       NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED: "1"
       STRIPE_E2E: "1"
+      # 返金の実行（tick）を呼ぶための合言葉。このジョブだけの値で、本番の値とは関係がない。
+      COACHING_TICK_SECRET: e2e-tick-secret-for-ci-only
+      # 本番と同じく、管理 API は二段階認証済み（aal2）のログインだけにする（演習で運営の証拠提出 API を呼ぶ）。
+      STAFF_MFA_REQUIRED: "1"
     steps:
       - name: Check key
         id: key
@@ -286,6 +301,21 @@ jobs:
           result=$(psql "$DATABASE_URL" -Atc "SELECT o.state || '/' || (o.paid_at IS NOT NULL) || '/' || o.is_test || '/' || r.status || '/' || c.price_cents || '/' || c.tax_cents || '/' || c.total_cents || '/' || res.status FROM commerce_orders o JOIN commerce_us_checkouts c USING (order_id) JOIN review_requests r ON r.id::text = o.order_id JOIN commerce_capacity_reservations res ON res.reservation_id = o.order_id")
           echo "$result"
           [ "$result" = "in_progress/true/true/in_review/5000/0/5000/consumed" ]
+      - name: Pay four more orders for refunds and disputes
+        # 本体 #2075：B（請求先の州の不一致）・C（プレミアム）・D1・D2（異議申し立てになるテストカード）を画面から支払う。
+        # API・Web・転送は前の手順で起動したものがそのまま動いている。
+        if: steps.key.outputs.run == 'true'
+        working-directory: apps/web
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f e2e/stripe/seed-usd-money.sql
+          npx playwright test e2e/stripe-usd-money.spec.ts
+      - name: Refunds, partial refund and chargeback drill
+        # 本体 #2075：支払いのあとの全額返金（2経路）・部分返金・異議の間の凍結・証拠提出・決着を確かめ、ジョブの要約に出す。
+        if: steps.key.outputs.run == 'true'
+        working-directory: apps/web
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: node e2e/stripe/money-drill.mjs
       - name: Show webhook log
         if: always() && steps.key.outputs.run == 'true'
         run: cat "$RUNNER_TEMP/forward-webhooks.log" || true

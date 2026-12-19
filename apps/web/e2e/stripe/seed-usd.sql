@@ -50,6 +50,13 @@ ON CONFLICT (id) DO UPDATE SET tier1_stopped = false;
 -- 米国の注文は露出期間の起点が記録されていないと作れない（本体 #2067）。本番の ON 手順と同じく、先に起点を記録する。
 UPDATE us_exposure_state SET started_at = now(), warned_at = NULL WHERE id = 1;
 
+-- 取引記録のドルのイベント（支払い・返金）は、円換算に TTM（運営者が取り込む仲値）を使い、無ければ記録しない（本体 #2075 で判明）。
+-- この使い捨て DB にはテスト用の値（1ドル=150円）を入れる。実際の公表値ではない。
+INSERT INTO ttm_rates (currency, published_on, rate_micros, source)
+SELECT 'USD', d::date, 150000000, 'mufg'
+FROM generate_series(current_date - 7, current_date + 1, interval '1 day') AS d
+ON CONFLICT (currency, published_on) DO NOTHING;
+
 -- 申込者（auth-stub.mjs の固定ユーザー）は、オレゴン州に住む成人として申告済みにする。
 -- オレゴン州は sales tax がない州なので、税額は 0 で Stripe Tax を使わない。
 -- 申告直後の24時間は USD の決済に進めない（本体 #1988）ので、申告は2日前にしておく。
