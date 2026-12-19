@@ -2,7 +2,9 @@ package httpx_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/hinata/track-talk/apps/api/internal/config"
@@ -39,6 +41,9 @@ func TestLaunchGateFailClosedMatrix(t *testing.T) {
 		{"insurance", "pass", ""},
 		{"sales_tax_table_and_registration", "accepted", "risk accepted"},
 		{"unknown_gate", "pass", "evidence"},
+		// 外した項目には新しい記録を付けられない。
+		{"coach_tax_status", "pass", "evidence"},
+		{"ein_1042_path", "pass", "evidence"},
 		{"insurance", "bogus", "evidence"},
 	} {
 		rec := doJSON(t, h, http.MethodPost, "/v1/admin/launch-gates/"+tc.gate, tadmin,
@@ -47,11 +52,19 @@ func TestLaunchGateFailClosedMatrix(t *testing.T) {
 			t.Fatalf("record %v = %d %s", tc, rec.Code, rec.Body.String())
 		}
 	}
+	// 外した項目の古い行が DB に残っていても、読み込みは失敗せず、判定にも出ない。
+	execSQL(t, `INSERT INTO launch_gate_checks (gate_id, status, evidence, checked_by)
+		VALUES ('coach_tax_status', 'pending', '', 'legacy'), ('ein_1042_path', 'pass', 'legacy', 'legacy')
+		ON CONFLICT (gate_id) DO NOTHING`)
+	if out := get(); fmt.Sprint(out["unsatisfied"]) == "" || strings.Contains(fmt.Sprint(out["unsatisfied"]), "coach_tax_status") ||
+		strings.Contains(fmt.Sprint(out["gates"]), "ein_1042_path") {
+		t.Fatalf("retired gates must be ignored %+v", out)
+	}
 	// 全ゲートを根拠付きで記録しても、Tier1状態が未知なら販売不可。
 	execSQL(t, `DELETE FROM launch_gate_state`)
 	gates := []string{
 		"seven_coaches_sellable", "sales_tax_table_and_registration",
-		"abc_and_work_states", "coach_tax_status", "ein_1042_path",
+		"abc_and_work_states",
 		"insurance", "vendor_dpa_disclosure", "delegate_stop_authority",
 		"real_payment_verification", "ci_all_green",
 	}

@@ -15,9 +15,14 @@
 //   - DMCA 指定代理人登録はゲート外。英国・カナダ・オーストラリア・
 //     ドイツは保留で、本パッケージの対象にしない。
 //   - 未確定州が残る間は米国販売を開始しない。sales tax 判定表確定と
-//     必要州登録（US-F4）、ABC 判定と就労州一覧（US-F5・US-F9）、
-//     全コーチ税務身分確認（US-F7）、EIN・1042 経路（US-F15）は
+//     必要州登録（US-F4）と ABC 判定と就労州一覧（US-F5・US-F9）は
 //     リスク受容不可で、受容記録では充足扱いにできない。
+//   - 全コーチ税務身分確認（US-F7）と EIN・1042 経路（US-F15）は
+//     2026-12-19 運営者決定で開放ゲートから外した。2026-12-14 02:06 決定
+//     （#1928／PR #1930）どおり初回支払い前の確認に任せる（coachmatrix の
+//     PaymentReady／PaymentOnlyReasons。未了なら送金を止め、支払い時期が来た
+//     米国コーチは新規受付も止まる）。ABC 判定は販売前のまま残し、
+//     就労地の確認は初回支払い前とする。
 //   - 保険判定（US-F3）と代行担当確定（US-F11）はリスク受容可。
 //     受容する場合は想定最大損失等を含む受容記録（根拠文）が必須。
 package launchgate
@@ -40,10 +45,6 @@ const (
 	GateSalesTax GateID = "sales_tax_table_and_registration"
 	// GateABCWorkStates は ABC 判定と就労州一覧確定（US-F5・US-F9、受容不可）。
 	GateABCWorkStates GateID = "abc_and_work_states"
-	// GateCoachTaxStatus は全コーチ税務身分確認（US-F7、受容不可）。
-	GateCoachTaxStatus GateID = "coach_tax_status"
-	// GateEIN1042 は EIN・1042 預託経路等の確定（US-F15、受容不可）。
-	GateEIN1042 GateID = "ein_1042_path"
 	// GateInsurance は保険見積り取得と開放判定（US-F3、受容可）。
 	GateInsurance GateID = "insurance"
 	// GateVendorDPA は委託先 DPA・開示列挙の最終突合（US-F6）。
@@ -56,6 +57,17 @@ const (
 	// GateCIGreen は先行 PR の CI 全緑確認。
 	GateCIGreen GateID = "ci_all_green"
 )
+
+// retiredGates は開放ゲートから外した項目です（2026-12-19 運営者決定）。
+// 本番 DB に以前の記録行が残っていても判定には使わず、読み込みも
+// 失敗させない。新しい記録は受け付けない（未知の項目として拒否する）。
+var retiredGates = map[GateID]bool{
+	"coach_tax_status": true,
+	"ein_1042_path":    true,
+}
+
+// IsRetired は開放ゲートから外した項目かを返します。
+func IsRetired(g GateID) bool { return retiredGates[g] }
 
 // gateRiskAcceptable はリスク受容で充足扱いにできる項目です。
 var gateRiskAcceptable = map[GateID]bool{
@@ -70,8 +82,6 @@ func AllGates() []GateID {
 		GateSevenCoaches,
 		GateSalesTax,
 		GateABCWorkStates,
-		GateCoachTaxStatus,
-		GateEIN1042,
 		GateInsurance,
 		GateVendorDPA,
 		GateDelegate,

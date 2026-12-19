@@ -30,6 +30,10 @@ func (s *Server) loadLaunchChecklist(ctx context.Context, q *db.Queries) (*launc
 		return nil, commerce.Unknown, err
 	}
 	for _, row := range rows {
+		// 外した項目の古い行は読み飛ばす（それ以外の未知の項目は従来どおりエラー）。
+		if launchgate.IsRetired(launchgate.GateID(row.GateID)) {
+			continue
+		}
 		if err := checklist.Record(launchgate.GateCheck{
 			Gate: launchgate.GateID(row.GateID), Status: launchgate.GateStatus(row.Status),
 			Evidence: row.Evidence, CheckedBy: row.CheckedBy, At: row.CheckedAt,
