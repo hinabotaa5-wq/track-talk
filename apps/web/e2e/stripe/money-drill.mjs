@@ -288,6 +288,8 @@ try {
   check("実行", "途中で止まった", false, err instanceof Error ? err.message : String(err));
 }
 
+// 要約に書く値は、日本語・英数字と一部の記号だけに絞る（API の応答の文字をそのまま Markdown に入れない）。
+const safe = (text) => String(text).replace(/[^\p{L}\p{N} $.,:/+()（）・＋\-_{}"]/gu, "").slice(0, 200);
 const summary = [
   "## Stripe テストモード：購入・返金・部分返金・チャージバック演習（本体 #2075）",
   "",
@@ -295,7 +297,7 @@ const summary = [
   "",
   "| シナリオ | 確認 | 結果 | 値 |",
   "| --- | --- | --- | --- |",
-  ...results.map((r) => `| ${r.scenario} | ${r.name} | ${r.ok ? "OK" : "NG"} | ${r.detail.replaceAll("|", "／")} |`),
+  ...results.map((r) => `| ${r.scenario} | ${r.name} | ${r.ok ? "OK" : "NG"} | ${safe(r.detail)} |`),
   "",
 ].join("\n");
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
