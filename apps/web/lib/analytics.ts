@@ -19,9 +19,11 @@ export function isCoachingPath(pathname: string): boolean {
   );
 }
 
+// 参照元（直前の画面）がコーチング系・停止対象のときは参照元を送らない。経路は大文字小文字・連続スラッシュ・%2F をそろえて判定する（本体 #2069）。
 export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(type,payload){
   var hide=function(v){return typeof v==="string"?v.split(/[?#]/)[0].replace(/\\/guardian\\/(?!paid(?:[/?#]|$))[^/?#]+/g,"/guardian/:token"):v;};
-  var coaching=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/^\\/en(?=\\/|$)/,"");return ["/coaching","/coaches","/coach","/admin/coaching","/reviews"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
+  var norm=function(v){return v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/%2f/gi,"/").toLowerCase().replace(/\\/{2,}/g,"/").replace(/^\\/en(?=\\/|$)/,"");};
+  var coaching=function(v){if(typeof v!=="string")return false;var p=norm(v);return ["/coaching","/coaches","/coach","/admin/coaching","/reviews"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
   var utm=function(payload){
     if(typeof payload.name==="string")return false;
     if(typeof payload.url!=="string")return false;
@@ -44,13 +46,13 @@ export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(typ
     if(parts.length===0)return false;
     return {website:payload.website,hostname:payload.hostname,url:"/coaching?"+parts.join("&")};
   };
-  var blocked=function(v){if(typeof v!=="string")return false;var p=v.replace(/^https?:\\/\\/[^/]+/,"").split(/[?#]/)[0].replace(/^\\/en(?=\\/|$)/,"");return ["/admin","/injury","/consent","/player"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
+  var blocked=function(v){if(typeof v!=="string")return false;var p=norm(v);return ["/admin","/injury","/consent","/player"].some(function(x){return p===x||p.indexOf(x+"/")===0;});};
   if(payload&&blocked(payload.url))return false;
   if(payload&&coaching(payload.url))return utm(payload);
   if(payload&&typeof payload.name==="string"&&payload.name.startsWith("push_")){
     return {website:payload.website,hostname:payload.hostname,url:hide(payload.url),name:payload.name};
   }
-  if(payload){payload.url=hide(payload.url);payload.referrer=hide(payload.referrer);delete payload.title;}
+  if(payload){payload.url=hide(payload.url);if(coaching(payload.referrer)||blocked(payload.referrer))delete payload.referrer;else payload.referrer=hide(payload.referrer);delete payload.title;}
   return payload;
 };`;
 
