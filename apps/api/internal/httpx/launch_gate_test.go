@@ -44,6 +44,7 @@ func TestLaunchGateFailClosedMatrix(t *testing.T) {
 		// 外した項目には新しい記録を付けられない。
 		{"coach_tax_status", "pass", "evidence"},
 		{"ein_1042_path", "pass", "evidence"},
+		{"abc_and_work_states", "pass", "evidence"},
 		{"insurance", "bogus", "evidence"},
 	} {
 		rec := doJSON(t, h, http.MethodPost, "/v1/admin/launch-gates/"+tc.gate, tadmin,
@@ -64,7 +65,6 @@ func TestLaunchGateFailClosedMatrix(t *testing.T) {
 	execSQL(t, `DELETE FROM launch_gate_state`)
 	gates := []string{
 		"seven_coaches_sellable", "sales_tax_table_and_registration",
-		"abc_and_work_states",
 		"insurance", "vendor_dpa_disclosure", "delegate_stop_authority",
 		"real_payment_verification", "ci_all_green",
 	}

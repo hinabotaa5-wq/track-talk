@@ -172,6 +172,18 @@ func applyCoachMatrixUpdate(existing *coachmatrix.CoachRecord,
 			return coachmatrix.CoachRecord{}, errors.New("invalid judgment")
 		}
 	}
+	// 勤務地（米国なら州まで）が未確認のまま ABC・IRS・FLSA を合格・対象外に
+	// しない。勤務地が空だと CA 就労の遮断が働かないため、分類の判定より先に
+	// 勤務地を入れる（2026-12-19 運営者決定。勤務地自体は初回支払い前の項目のまま）。
+	if !submitted.Work.Confirmed() {
+		for _, j := range []coachmatrix.Judgment{
+			submitted.Judgments.ABC, submitted.Judgments.IRS, submitted.Judgments.FLSA,
+		} {
+			if j == coachmatrix.JudgmentPass || j == coachmatrix.JudgmentNotApplicable {
+				return coachmatrix.CoachRecord{}, errors.New("invalid classification without confirmed work location")
+			}
+		}
+	}
 	switch submitted.TaxStatus {
 	case coachmatrix.TaxStatusUnconfirmed, coachmatrix.TaxStatusUSPerson,
 		coachmatrix.TaxStatusForeign:
