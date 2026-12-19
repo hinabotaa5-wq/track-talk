@@ -240,3 +240,19 @@ func contains(list []string, want string) bool {
 	}
 	return false
 }
+
+// TestFinalConsentNotRequiredForSale は 2026-12-20 02:23 運営者決定:
+// 最終同意が未記録でも、ほかの条件が揃えば販売可能。
+func TestFinalConsentNotRequiredForSale(t *testing.T) {
+	r := sellableRecord()
+	r.Judgments.FinalConsent = JudgmentPending
+	r.FinalConsentVersion = ""
+	r.FinalConsentAt = time.Time{}
+	ok, reasons := r.Sellable()
+	if !ok {
+		t.Fatalf("Sellable = false %v, want true without final consent", reasons)
+	}
+	if ok, reasons := r.PaymentReady(); !ok {
+		t.Fatalf("PaymentReady = false %v, want true without final consent", reasons)
+	}
+}

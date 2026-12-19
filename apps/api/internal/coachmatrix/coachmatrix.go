@@ -157,6 +157,7 @@ const NYWrittenContractThresholdCents int64 = 80000
 // 理由が空の場合のみ販売可能です。価格は判定材料にしません。
 // 就労地・税務身分の未確認は販売前遮断にせず、PaymentReady の
 // 初回支払い前確認として扱います（2026-12-14 02:06 運営者決定）。
+// 最終同意（版・日時）は記録するが販売条件にしません（2026-12-20 02:23 運営者決定）。
 func (r CoachRecord) Sellable() (bool, []string) {
 	var reasons []string
 	if r.Work.IsCalifornia() {
@@ -183,11 +184,6 @@ func (r CoachRecord) Sellable() (bool, []string) {
 		default:
 			reasons = append(reasons, item.name+"_pending")
 		}
-	}
-	if r.Judgments.FinalConsent != JudgmentPass ||
-		strings.TrimSpace(r.FinalConsentVersion) == "" ||
-		r.FinalConsentAt.IsZero() {
-		reasons = append(reasons, "final_consent_incomplete")
 	}
 	if r.WorksInNY() && !r.NYWrittenContractDone {
 		if r.NYAggregateUnverifiable {
