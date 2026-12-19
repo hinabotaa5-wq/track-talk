@@ -3,8 +3,9 @@ import { NextRequest } from "next/server";
 import type { CookieMethodsServer } from "@supabase/ssr";
 import { GET } from "./route";
 
-const { exchangeCodeForSession, sessionOptions } = vi.hoisted(() => ({
+const { exchangeCodeForSession, signOut, sessionOptions } = vi.hoisted(() => ({
   exchangeCodeForSession: vi.fn(),
+  signOut: vi.fn(),
   // setAll に渡す Cookie 属性。Supabase の既定どおり secure は含めない。
   sessionOptions: { current: {} as Record<string, unknown> },
 }));
@@ -18,6 +19,7 @@ vi.mock("@supabase/ssr", () => ({
         ], {});
         return exchangeCodeForSession(code);
       },
+      signOut,
     },
   }),
 }));
@@ -28,6 +30,8 @@ describe("auth callback redirect", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://auth.example");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
     exchangeCodeForSession.mockResolvedValue({ error: null });
+    signOut.mockReset();
+    signOut.mockResolvedValue({ error: null });
   });
 
   afterEach(() => vi.unstubAllEnvs());
@@ -134,6 +138,36 @@ describe("auth callback redirect", () => {
         expect(response.cookies.get("session")?.httpOnly).toBeFalsy();
         expect(response.headers.get("set-cookie")).not.toMatch(/httponly/i);
       }
+    });
+  });
+
+  describe("email change (#2068)", () => {
+    it("signs out other devices once the email change is confirmed", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
+      const response = await callback("/me/email");
+      expect(signOut).toHaveBeenCalledWith({ scope: "others" });
+      expect(response.headers.get("location")).toBe("/me/email");
+    });
+
+    it("keeps other devices while the change still waits for the other address", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "old@example.com", new_email: "new@example.com" } }, error: null });
+      await callback("/me/email");
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it("does not sign out other devices for other destinations", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "a@example.com" } }, error: null });
+      await callback("/me");
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it("still redirects when signing out other devices fails", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
+      signOut.mockRejectedValue(new Error("network"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const response = await callback("/me/email");
+      expect(response.headers.get("location")).toBe("/me/email");
+      warn.mockRestore();
     });
   });
 });

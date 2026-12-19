@@ -65,10 +65,20 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  const { error } = await supabase.auth.exchangeCodeForSession(code);
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
     login.searchParams.set("error", callbackExchangeError);
     return finish(redirectWithinSite(login));
+  }
+  // メールアドレスの変更が確定したら、この端末以外のログインを終了する（本体 #2068）。
+  // 変更待ち（安全なメール変更で片方だけ確認した）の間は終了しない。失敗しても変更は完了しているので移動は続ける。
+  if (dest.pathname === "/me/email" && data?.user && !data.user.new_email) {
+    try {
+      const { error: revokeError } = await supabase.auth.signOut({ scope: "others" });
+      if (revokeError) console.warn("failed to revoke other sessions after email change");
+    } catch {
+      console.warn("failed to revoke other sessions after email change");
+    }
   }
   return finish(success);
 }

@@ -35,7 +35,7 @@ vi.mock("@/lib/password-auth-api", async (original) => ({
   updatePassword: h.updatePassword,
 }));
 
-import { PasswordSection } from "./account-forms";
+import { EmailSection, PasswordSection } from "./account-forms";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -128,6 +128,44 @@ describe("PasswordSection のパスワード変更（防御監査 AUT-FULL-09）
       expect(view.div.textContent).toContain("パスワードを変更しました。");
     } finally {
       await view.unmount();
+    }
+  });
+});
+
+describe("EmailSection のメール変更（本体 #2068）", () => {
+  beforeEach(() => {
+    h.updateUser.mockReset();
+    h.confirmCurrentPassword.mockReset();
+    h.signOut.mockReset();
+  });
+
+  it("確認メールを送ったら、確定で他の端末がログアウトされることを案内する（その場では失効させない）", async () => {
+    h.confirmCurrentPassword.mockResolvedValue("");
+    h.updateUser.mockResolvedValue({ error: null });
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => {
+      root = createRoot(div);
+      root.render(<EmailSection email="old@example.com" />);
+    });
+    try {
+      await act(async () => {
+        setValue(div.querySelector("input[type='email']") as HTMLInputElement, "new@example.com");
+        setValue(div.querySelector("input[type='password']") as HTMLInputElement, "current-password");
+      });
+      await act(async () => {
+        div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await act(async () => {});
+      expect(h.updateUser).toHaveBeenCalledTimes(1);
+      expect(div.textContent).toContain("変更が確定すると、他の端末ではログアウトされます。");
+      expect(h.signOut).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        root!.unmount();
+      });
+      div.remove();
     }
   });
 });
