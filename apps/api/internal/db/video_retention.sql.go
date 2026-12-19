@@ -76,6 +76,9 @@ WHERE p.payment_intent_id = $1::text AND p.contract_id IS NOT NULL
 UNION
 SELECT 'contract'::text, c.contract_id::uuid FROM coaching_consultations c
 WHERE c.payment_intent_id = $1::text AND c.contract_id IS NOT NULL
+UNION
+SELECT 'review'::text, r.id FROM order_records o JOIN review_requests r ON r.id::text = o.order_id
+WHERE o.payment_id = $1::text
 ORDER BY 1, 2
 `
 
@@ -87,6 +90,7 @@ type ListDisputeRetentionTargetsRow struct {
 // チャージバック（異議の申立て）を受けた支払いから、保全ホールドを立てる対象を引く（本体 #1471）。
 // 動画添削（スタンダード・プレミアム）の支払いは依頼、サポートプランの支払いは契約。
 // 追加相談の支払いは、相談の元の依頼か契約（追加相談の動画は元の依頼・契約のホールドで止まる）。
+// 米国（USD）の注文は、取引記録の支払いから注文と同じ ID の依頼（本体 #2077。依頼を作らずに返金へ回った注文は対象なし）。
 // 動画のない支払いは対象なし。
 func (q *Queries) ListDisputeRetentionTargets(ctx context.Context, paymentIntent string) ([]ListDisputeRetentionTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listDisputeRetentionTargets, paymentIntent)
