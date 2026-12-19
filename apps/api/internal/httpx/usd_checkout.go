@@ -597,7 +597,7 @@ func writeUSDCheckoutError(w http.ResponseWriter, err error) {
 		Error(w, http.StatusConflict, "usd_quote_changed", "見積りが変わりました。もう一度ご確認ください。")
 	case errors.Is(err, errUSExposureUserLimit):
 		Error(w, http.StatusConflict, "us_exposure_user_limit", "お支払いが済んでいないお申込みがあります。そちらを完了するか、しばらくたってからお試しください")
-	case errors.Is(err, errLaunchGateClosed), errors.Is(err, errUSExposureLimit), errors.Is(err, errUSExposureWindow), errors.Is(err, errUSAutoCutoff):
+	case errors.Is(err, errLaunchGateClosed), errors.Is(err, errUSExposureLimit), errors.Is(err, errUSExposureWindow), errors.Is(err, errUSExposureNotStarted), errors.Is(err, errUSAutoCutoff):
 		Error(w, http.StatusConflict, "us_launch_gate_closed", "米国での販売は現在受け付けていません。")
 	case errors.Is(err, errResidenceRecentlyChanged):
 		Error(w, http.StatusConflict, "residence_recently_changed", "お住まいの地域を変更した直後のため、24時間後からお申し込みいただけます")

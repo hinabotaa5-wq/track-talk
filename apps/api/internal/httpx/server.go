@@ -145,6 +145,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		coachingTranslationModel:  cfg.SenseSummaryModel,
 		coachingTranslationEffort: claude.EffortMedium,
 	}
+	s.ai.OnUsage = s.recordClaudeUsage
 	if s.ttmRateProvider == nil && pool != nil {
 		s.ttmRateProvider = dbTTMProvider{s: s}
 	}

@@ -82,7 +82,8 @@ func setupConfigWithProviders(t *testing.T, mutate func(*config.Config), rates s
 	// 応答後の削除がテストの終了（接続の切断）に間に合わず、削除待ちが残ることもある。
 	_, _ = pool.Exec(ctx, `UPDATE cloudinary_retirements SET purge_resource=NULL, purge_delivery=NULL WHERE purge_resource IS NOT NULL`)
 	_, _ = pool.Exec(ctx, `TRUNCATE us_exposure_intents, cost_events, mail_sends`)
-	_, _ = pool.Exec(ctx, `UPDATE us_exposure_state SET started_at=NULL, warned_at=NULL WHERE id=1`)
+	// 米国の注文は露出起点が無いと作れない（本体 #2067）。既定では期間を開始し、件数上限は他のテストの邪魔にならないよう大きくする。
+	_, _ = pool.Exec(ctx, `UPDATE us_exposure_state SET started_at=now(), warned_at=NULL, limit_count=10000 WHERE id=1`)
 	_, _ = pool.Exec(ctx, `UPDATE us_auto_cutoff_state SET active=false, trigger_kind='', reason='', activated_at=NULL WHERE id=1`)
 	_, _ = pool.Exec(ctx, `TRUNCATE sense_note_contract_exclusions, sense_summary_attempts, coach_profile_translation_attempts, coaching_translation_attempts, coaching_translation_items, review_translations, coaching_message_translations, notifications, inquiries, reports, post_saves, post_likes, comments, practice_ratings, practice_applications, posts, profiles CASCADE`)
 	v, err := auth.NewVerifier(secret, "", "authenticated")

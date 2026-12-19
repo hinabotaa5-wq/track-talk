@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
 	"github.com/jackc/pgx/v5"
@@ -20,38 +20,56 @@ import (
 // 米国露出上限（10件/168時間）と自動遮断（本体 #1903）。
 // - カウンタは米国Checkout注文作成のトランザクション内で同期的に数える。
 //   注文ID単位で、リトライ・返金・キャンセルで戻さない。
-// - 露出期間の起点が未記録（ON前）の間は数えず止めない。
+// - 露出期間の起点が未記録の間は米国の注文を作らせない（fail-closed、本体 #2067）。
+//   スイッチ OFF の間はゲートで先に止まる。ON の手順は「起点を記録→スイッチON」。
 // - 遮断中は新規米国販売を止める（履行・返金は止めない）。
 //   コスト異常の遮断では翻訳生成も止める。
 // - 解除・期間開始は運営者（管理者）のみ。自動再開しない。
 
 const (
-	usExposureWindow      = 168 * time.Hour
-	usExposureWarnAt      = 8
-	costCutoffHourlyYen   = 100.0
-	translationYenPerRune = 0.0001 // 推定単価。実測で再確定する前提（本体 #1903）
+	usExposureWindow    = 168 * time.Hour
+	usExposureWarnAt    = 8
+	costCutoffHourlyYen = 100.0
+	// usdToYen は API 料金（USD）を円に換える保守的な換算レート（本体 #2067）。多めに数えて早めに止める。
+	usdToYen = 200.0
 )
 
+// claudePrice はモデル別の料金（USD／100万トークン）。表にないモデルは unknownClaudePrice で数える。
+// Haiku は長い入力の単価（高い方）で数える。料金が変わったら直す（本体 #2067）。
+type claudePrice struct{ input, output float64 }
+
+var claudePrices = map[string]claudePrice{
+	"claude-haiku-5-5":  {0.50, 2.50},
+	"claude-sonnet-5-5": {2, 10},
+	"claude-sonnet-5":   {2, 10},
+	"claude-opus-5-5":   {4, 20},
+	"claude-opus-5":     {5, 25},
+}
+
+// unknownClaudePrice は表の最高単価以上（Fable 5.1 と同じ）。
+var unknownClaudePrice = claudePrice{10, 50}
+
 var (
-	errUSExposureUserLimit = errors.New("unpaid US exposure limit reached")
-	errUSExposureLimit     = errors.New("us exposure limit reached")
-	errUSExposureWindow    = errors.New("us exposure window ended")
-	errUSAutoCutoff        = errors.New("us auto cutoff active")
-	errTranslationCutoff   = errors.New("translation stopped by cost cutoff")
+	errUSExposureUserLimit  = errors.New("unpaid US exposure limit reached")
+	errUSExposureLimit      = errors.New("us exposure limit reached")
+	errUSExposureWindow     = errors.New("us exposure window ended")
+	errUSExposureNotStarted = errors.New("us exposure window not started")
+	errUSAutoCutoff         = errors.New("us auto cutoff active")
+	errTranslationCutoff    = errors.New("translation stopped by cost cutoff")
 )
 
 const usExposureUnpaidPerUser = 2
 
 // claimUSExposureIntent は注文作成tx内で購入意図を1件数える。
 // 戻り値 warn は8件警告を送るべき場合に true。
-// 期間未開始なら数えずに通す。障害時はエラーを返し呼び出し側で止める（fail-closed）。
+// 期間未開始（起点未記録）なら errUSExposureNotStarted で止める。障害時もエラーを返し呼び出し側で止める（fail-closed）。
 func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, now time.Time) (warn bool, err error) {
 	state, err := q.GetUSExposureStateForUpdate(ctx)
 	if err != nil {
 		return false, err
 	}
 	if state.StartedAt == nil {
-		return false, nil
+		return false, errUSExposureNotStarted
 	}
 	if !now.Before(state.StartedAt.Add(usExposureWindow)) {
 		return false, errUSExposureWindow
@@ -123,7 +141,7 @@ func (s *Server) translationCutoffActive(ctx context.Context) bool {
 }
 
 // recordCostEvent は従量コストを記録し、直近1時間合計が上限を超えたら
-// 自動遮断する。記録失敗は呼び出し元を失敗させない（ログのみ）。
+// 自動遮断する。記録・集計に失敗したら遮断する側に倒す（本体 #2067）。呼び出し元は失敗させない。
 func (s *Server) recordCostEvent(ctx context.Context, kind string, amountYen float64) {
 	if amountYen <= 0 {
 		return
@@ -134,7 +152,8 @@ func (s *Server) recordCostEvent(ctx context.Context, kind string, amountYen flo
 		return
 	}
 	if err := s.q.InsertCostEvent(ctx, db.InsertCostEventParams{Kind: kind, AmountYen: amount}); err != nil {
-		slog.Warn("cost event insert", "kind", kind, "err", err)
+		slog.Error("cost event insert", "kind", kind, "err", err)
+		s.activateCostCutoff(ctx, "従量コストを計測できません（記録に失敗しました）")
 		return
 	}
 	s.checkCostCutoff(ctx)
@@ -143,22 +162,28 @@ func (s *Server) recordCostEvent(ctx context.Context, kind string, amountYen flo
 func (s *Server) checkCostCutoff(ctx context.Context) {
 	sum, err := s.q.SumCostEventsSince(ctx, s.now().Add(-time.Hour))
 	if err != nil {
-		slog.Warn("cost event sum", "err", err)
+		slog.Error("cost event sum", "err", err)
+		s.activateCostCutoff(ctx, "従量コストを計測できません（直近1時間の集計に失敗しました）")
 		return
 	}
 	total, err := numericToFloat(sum)
 	if err != nil {
-		slog.Warn("cost event sum parse", "err", err)
+		slog.Error("cost event sum parse", "err", err)
+		s.activateCostCutoff(ctx, "従量コストを計測できません（直近1時間の集計を読めません）")
 		return
 	}
 	if total <= costCutoffHourlyYen {
 		return
 	}
+	s.activateCostCutoff(ctx, fmt.Sprintf("直近1時間の従量コスト合計 %.2f円が上限 %.0f円を超えました", total, costCutoffHourlyYen))
+}
+
+// activateCostCutoff はコスト異常の遮断を有効にし、運営者へ知らせる。既に遮断中なら何もしない。
+func (s *Server) activateCostCutoff(ctx context.Context, reason string) {
 	state, err := s.q.GetUSAutoCutoffState(ctx)
 	if err == nil && state.Active {
 		return
 	}
-	reason := fmt.Sprintf("直近1時間の従量コスト合計 %.2f円が上限 %.0f円を超えました", total, costCutoffHourlyYen)
 	if _, err := s.q.ActivateUSAutoCutoff(ctx, db.ActivateUSAutoCutoffParams{
 		TriggerKind: "cost_anomaly", Reason: reason, UpdatedBy: "auto",
 	}); err != nil {
@@ -168,10 +193,22 @@ func (s *Server) checkCostCutoff(ctx context.Context) {
 	s.notifyUSExposureOperator(ctx, "自動遮断が作動しました", reason+"。米国購入と翻訳生成を止めています。解除は運営者のみが行えます。")
 }
 
-// recordTranslationCost は翻訳API呼び出しの推定コストを記録する。
-func (s *Server) recordTranslationCost(ctx context.Context, prompt, raw string) {
-	runes := utf8.RuneCountInString(prompt) + utf8.RuneCountInString(raw)
-	s.recordCostEvent(ctx, "translation", float64(runes)*translationYenPerRune)
+// recordClaudeUsage は Claude API の1回の呼び出しの費用を、応答のモデルと使ったトークン数から記録する（本体 #2067）。
+// 成功・拒否・切れた応答のどれも数える。claude.Client.OnUsage から呼ばれる。
+func (s *Server) recordClaudeUsage(ctx context.Context, usage claude.Usage) {
+	// 呼び出し元の取り消し・時間切れで記録を落とさない。
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	s.recordCostEvent(recordCtx, "translation", claudeUsageYen(usage))
+}
+
+func claudeUsageYen(usage claude.Usage) float64 {
+	price, ok := claudePrices[usage.Model]
+	if !ok {
+		price = unknownClaudePrice
+	}
+	usd := (float64(usage.InputTokens)*price.input + float64(usage.OutputTokens)*price.output) / 1_000_000
+	return usd * usdToYen
 }
 
 func numericToFloat(n pgtype.Numeric) (float64, error) {
