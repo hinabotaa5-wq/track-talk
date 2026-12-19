@@ -47,6 +47,9 @@ INSERT INTO launch_gate_state (id, tier1_stopped, updated_by)
 VALUES (1, false, 'e2e')
 ON CONFLICT (id) DO UPDATE SET tier1_stopped = false;
 
+-- 米国の注文は露出期間の起点が記録されていないと作れない（本体 #2067）。本番の ON 手順と同じく、先に起点を記録する。
+UPDATE us_exposure_state SET started_at = now(), warned_at = NULL WHERE id = 1;
+
 -- 申込者（auth-stub.mjs の固定ユーザー）は、オレゴン州に住む成人として申告済みにする。
 -- オレゴン州は sales tax がない州なので、税額は 0 で Stripe Tax を使わない。
 -- 申告直後の24時間は USD の決済に進めない（本体 #1988）ので、申告は2日前にしておく。
