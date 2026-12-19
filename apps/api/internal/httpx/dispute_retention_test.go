@@ -184,3 +184,57 @@ func TestDisputeWithoutDueOrTargetStillAlerts(t *testing.T) {
 		}
 	}
 }
+
+// 本体 #2077：米国（USD）の注文の支払いは取引記録（order_records）にあり、依頼の ID は注文 ID と同じ。
+// その支払いへの異議でも依頼にホールドを立てる。再送では変わらない。依頼を作らずに返金へ回った注文（依頼なし）は対象なし。
+func TestUSDDisputeHoldsReviewVideos(t *testing.T) {
+	h, _ := setupStripeConfig(t, nil)
+	tadmin := adminToken(t, h)
+	requesterID, coachID := uuid.New(), uuid.New()
+	tu := token(t, requesterID)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
+		t.Fatalf("me %d", rec.Code)
+	}
+	execSQLArgs(t, `INSERT INTO profiles(id) VALUES ($1)`, coachID)
+
+	usdOrder := func(orderID, intent string) {
+		t.Helper()
+		execSQLArgs(t, `INSERT INTO order_records
+			(order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state, currency,
+			 price_minor, coupon_minor, tax_minor, charged_minor, payment_id, status, retain_until)
+			VALUES ($1, $2, $3, 'standard', now(), 'US', 'OR', 'USD', 5000, 0, 0, 5000, $4, 'contracted', '2033-01-01')`,
+			orderID, requesterID, coachID, intent)
+	}
+	review := seedReview(t, requesterID, coachID, "in_review", "", "", "1 hour")
+	usdOrder(review.id, "pi_usd_dispute_review")
+	// 依頼を作らずに返金へ回った注文（州の不一致など）。
+	usdOrder(uuid.NewString(), "pi_usd_dispute_blocked")
+	control := seedReview(t, requesterID, coachID, "in_review", "", "", "1 hour")
+
+	dispute := func(id, intent string) {
+		t.Helper()
+		rec := stripeWebhook(t, h, testWebhookSecret, "charge.dispute.created", map[string]any{
+			"id": id, "amount": 5000, "currency": "usd", "reason": "fraudulent", "payment_intent": intent,
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("dispute %s %d %s", intent, rec.Code, rec.Body.String())
+		}
+	}
+	dispute("dp_usd_review", "pi_usd_dispute_review")
+	first := reviewHoldAt(t, review.id)
+	if first == nil {
+		t.Fatal("usd review not held")
+	}
+	bodies := disputeBodies(t, tadmin)
+	if len(bodies) != 1 || !strings.Contains(bodies[0], "保全ホールドを自動で立てました（動画添削 1件）") {
+		t.Fatalf("usd dispute body %q", bodies)
+	}
+	dispute("dp_usd_review", "pi_usd_dispute_review")
+	if again := reviewHoldAt(t, review.id); again == nil || !again.Equal(*first) {
+		t.Fatalf("hold moved %v %v", first, again)
+	}
+	dispute("dp_usd_blocked", "pi_usd_dispute_blocked")
+	if reviewHoldAt(t, control.id) != nil {
+		t.Fatal("control held")
+	}
+}
