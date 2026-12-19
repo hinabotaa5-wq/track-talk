@@ -28,6 +28,11 @@ export async function signInAsNewAdult(page: Page, { usResident = false }: { usR
   await page.getByPlaceholder("メール").fill("runner@example.com");
   await page.getByPlaceholder("パスワード").fill("password1");
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await completeFirstSignIn(page, { usResident });
+}
+
+// ログインのあとに出る同意の画面から、種目・生まれた年の登録までを済ませる。
+export async function completeFirstSignIn(page: Page, { usResident = false }: { usResident?: boolean } = {}) {
   await expect(page.getByRole("heading", { name: "利用にあたっての同意" })).toBeVisible({ timeout: 20_000 });
   if (usResident) {
     await expect(page.getByRole("checkbox", { name: /利用規約・コミュニティガイドライン・プライバシーポリシー/ })).toHaveCount(0);
