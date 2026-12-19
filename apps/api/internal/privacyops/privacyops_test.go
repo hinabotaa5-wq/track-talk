@@ -47,6 +47,12 @@ func TestVendorDisclosureConsistency(t *testing.T) {
 	if _, ok := byName["Google (Gmail)"]; !ok {
 		t.Error("メール送信の委託先は Google (Gmail)")
 	}
+	// 公開文書に列挙済みの委託先は一覧にもある。
+	for _, name := range []string{"Cloudflare Turnstile", "Have I Been Pwned", "Google, Mozilla, Apple, and Microsoft"} {
+		if _, ok := byName[name]; !ok {
+			t.Errorf("%s は公開文書に列挙済みなので一覧にも入れる", name)
+		}
+	}
 	if _, ok := byName["Resend"]; ok {
 		t.Error("Resend は使っていないので委託先に入れない")
 	}
