@@ -1266,6 +1266,7 @@ export const en: Readonly<Record<string, string>> = {
   "パスワードを忘れた方はこちら": "Forgot your password?",
   "いまのメールアドレスと同じです。": "This is your current email address.",
   "確認メールを送りました。メール内のリンクを開くと、メールアドレスが変わります。届かないときは迷惑メールを確認してください。": "We sent a confirmation email. Open the link in the email to change your email address. If it doesn't arrive, check your spam folder.",
+  "変更が確定すると、他の端末ではログアウトされます。": "Once the change is confirmed, you will be signed out on your other devices.",
   "いま: {email}": "Current: {email}",
   "新しいメールアドレス": "New email address",
   "いまのパスワード": "Current password",

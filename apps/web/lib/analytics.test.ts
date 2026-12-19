@@ -12,6 +12,37 @@ function load(): BeforeSend {
 }
 
 describe("umamiBeforeSend", () => {
+  it("drops coaching and blocked referrers and keeps others (#2069)", () => {
+    const send = load();
+    for (const referrer of [
+      "https://track-talk.netlify.app/coaching/requests/0b0e7c4e-1111-4222-8333-444455556666",
+      "/en/coaching/requests/x",
+      "/coach/requests/y",
+      "/coaches/z",
+      "/admin/users",
+      "/injury/groups/knee",
+      "/EN/Coaching/requests/x",
+      "//coaching/requests/x",
+      "/coaching%2Frequests%2Fx",
+    ]) {
+      const out = send("event", { url: "/memo", referrer }) as Record<string, unknown>;
+      expect(out.url).toBe("/memo");
+      expect("referrer" in out).toBe(false);
+    }
+    expect(send("event", { url: "/memo", referrer: "https://track-talk.netlify.app/posts/1?q=secret" })).toEqual({
+      url: "/memo", referrer: "https://track-talk.netlify.app/posts/1",
+    });
+  });
+
+  it("normalizes case, repeated slashes and encoded slashes in the url (#2069)", () => {
+    const send = load();
+    for (const url of ["/EN/coaching", "/en//coaching", "/en/coaching%2Frequests", "//Admin/users", "/INJURY"]) {
+      expect(send("event", { url })).toBe(false);
+    }
+    expect(send("event", { url: "/COACHING?utm_source=ig" })).toBe(false);
+    expect(send("event", { url: "/coaching?utm_source=ig&x=1" })).toEqual({ website: undefined, hostname: undefined, url: "/coaching?utm_source=ig" });
+  });
+
   const token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";
 
   it("hides the guardian token in the url and referrer", () => {
