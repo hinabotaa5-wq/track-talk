@@ -38,7 +38,6 @@ INSERT INTO launch_gate_checks (gate_id, status, evidence, checked_by)
 SELECT gate_id, 'pass', 'e2e fixture (not a real check)', 'e2e'
 FROM unnest(ARRAY[
   'seven_coaches_sellable', 'sales_tax_table_and_registration',
-  'abc_and_work_states',
   'insurance', 'vendor_dpa_disclosure', 'delegate_stop_authority',
   'real_payment_verification', 'ci_all_green']) AS gate_id
 ON CONFLICT (gate_id) DO UPDATE SET status = 'pass', evidence = EXCLUDED.evidence;

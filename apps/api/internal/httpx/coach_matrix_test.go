@@ -92,6 +92,18 @@ func TestApplyCoachMatrixUpdateWorkChangeForcesReassessment(t *testing.T) {
 	if _, err := applyCoachMatrixUpdate(nil, bad, now); err == nil {
 		t.Fatal("consent pass without version/time accepted")
 	}
+	// ABC・IRS・FLSA を合格・対象外にするには勤務地（米国なら州）が先に要る。
+	for _, work := range []coachmatrix.WorkLocation{{}, {Country: "US"}} {
+		bad = completeCoachMatrixRecord()
+		bad.Work = work
+		if _, err := applyCoachMatrixUpdate(nil, bad, now); err == nil {
+			t.Fatalf("classification pass without work location accepted: %+v", work)
+		}
+		bad.Judgments.ABC, bad.Judgments.IRS, bad.Judgments.FLSA = coachmatrix.JudgmentPending, coachmatrix.JudgmentPending, coachmatrix.JudgmentPending
+		if _, err := applyCoachMatrixUpdate(nil, bad, now); err != nil {
+			t.Fatalf("pending classification without work location rejected: %v", err)
+		}
+	}
 	// Invalid judgment values are rejected.
 	bad = completeCoachMatrixRecord()
 	bad.Judgments.ABC = "maybe"

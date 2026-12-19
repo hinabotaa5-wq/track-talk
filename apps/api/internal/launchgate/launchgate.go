@@ -15,8 +15,11 @@
 //   - DMCA 指定代理人登録はゲート外。英国・カナダ・オーストラリア・
 //     ドイツは保留で、本パッケージの対象にしない。
 //   - 未確定州が残る間は米国販売を開始しない。sales tax 判定表確定と
-//     必要州登録（US-F4）と ABC 判定と就労州一覧（US-F5・US-F9）は
-//     リスク受容不可で、受容記録では充足扱いにできない。
+//     必要州登録（US-F4）はリスク受容不可で、受容記録では充足扱いにできない。
+//   - ABC 判定と就労州一覧（US-F5・US-F9）は 2026-12-19 運営者決定で
+//     開放ゲートから外した。ABC など6判定と最終同意はコーチ単位の
+//     coachmatrix.Sellable() で販売前に担保し、seven_coaches_sellable
+//     （今いるメンバー全員が米国販売可）がそれを含む。
 //   - 全コーチ税務身分確認（US-F7）と EIN・1042 経路（US-F15）は
 //     2026-12-19 運営者決定で開放ゲートから外した。2026-12-14 02:06 決定
 //     （#1928／PR #1930）どおり初回支払い前の確認に任せる（coachmatrix の
@@ -39,12 +42,12 @@ import (
 type GateID string
 
 const (
-	// GateSevenCoaches は単発7名全員が販売可能であること。
+	// GateSevenCoaches は今いるメンバー（承認済みの実コーチ）全員が米国で
+	// 販売可能であること（2026-12-19 22:41 運営者決定。後から登録・承認された
+	// コーチは対象に加わる）。項目 ID は互換のため seven のまま。
 	GateSevenCoaches GateID = "seven_coaches_sellable"
 	// GateSalesTax は sales tax 判定表確定と必要州登録（US-F4、受容不可）。
 	GateSalesTax GateID = "sales_tax_table_and_registration"
-	// GateABCWorkStates は ABC 判定と就労州一覧確定（US-F5・US-F9、受容不可）。
-	GateABCWorkStates GateID = "abc_and_work_states"
 	// GateInsurance は保険見積り取得と開放判定（US-F3、受容可）。
 	GateInsurance GateID = "insurance"
 	// GateVendorDPA は委託先 DPA・開示列挙の最終突合（US-F6）。
@@ -62,8 +65,9 @@ const (
 // 本番 DB に以前の記録行が残っていても判定には使わず、読み込みも
 // 失敗させない。新しい記録は受け付けない（未知の項目として拒否する）。
 var retiredGates = map[GateID]bool{
-	"coach_tax_status": true,
-	"ein_1042_path":    true,
+	"coach_tax_status":    true,
+	"ein_1042_path":       true,
+	"abc_and_work_states": true,
 }
 
 // IsRetired は開放ゲートから外した項目かを返します。
@@ -81,7 +85,6 @@ func AllGates() []GateID {
 	return []GateID{
 		GateSevenCoaches,
 		GateSalesTax,
-		GateABCWorkStates,
 		GateInsurance,
 		GateVendorDPA,
 		GateDelegate,
