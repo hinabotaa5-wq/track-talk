@@ -93,6 +93,12 @@ func CurrentVendors() []Vendor {
 		{Name: "Google (Gmail)", Purpose: "登録確認・パスワードの再設定・通知などのメール送信", DPA: DPAAmbiguityAccepted, Disclosed: true},
 		{Name: "Anthropic", Purpose: "翻訳と感覚メモのふりかえりの作成", DPA: DPAAutoApplied, Disclosed: true},
 		{Name: "Wise", Purpose: "海外コーチへの委託費の送金", DPA: DPAAutoApplied, Disclosed: true},
+		// 以下3つは公開文書（日本向け・米国向け）に列挙済み。DPA の適用は確認できておらず、Gmail と同じく曖昧さ受容として記録する（2026-12-19）。
+		{Name: "Cloudflare Turnstile", Purpose: "登録・ログイン・パスワード再設定時のボット確認", DPA: DPAAmbiguityAccepted, Disclosed: true},
+		// パスワードのハッシュの先頭5文字だけを送る。
+		{Name: "Have I Been Pwned", Purpose: "漏洩したパスワードとの照合", DPA: DPAAmbiguityAccepted, Disclosed: true},
+		// 通知を有効にした端末だけ。内容は暗号化して渡す。
+		{Name: "Google, Mozilla, Apple, and Microsoft", Purpose: "プッシュ通知の配信（ブラウザごと）", DPA: DPAAmbiguityAccepted, Disclosed: true},
 	}
 }
 
