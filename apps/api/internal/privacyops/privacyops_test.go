@@ -43,8 +43,12 @@ func TestVendorDisclosureConsistency(t *testing.T) {
 	if byName["Cloudinary"].DPA != DPAAmbiguityAccepted {
 		t.Error("Cloudinary は無料継続・曖昧さ受容")
 	}
-	if _, ok := byName["Gmail"]; ok {
-		t.Error("認証メールは Resend 移行済みで Gmail は委託先にない")
+	// メールは Gmail SMTP で送り、Resend は使っていない（2026-12-19 確認）。
+	if _, ok := byName["Google (Gmail)"]; !ok {
+		t.Error("メール送信の委託先は Google (Gmail)")
+	}
+	if _, ok := byName["Resend"]; ok {
+		t.Error("Resend は使っていないので委託先に入れない")
 	}
 	// 開示漏れ・実態にない列挙・DPA 未確認は使えない。
 	if err := ValidateDisclosure(vendors, names[:len(names)-1]); err == nil {
