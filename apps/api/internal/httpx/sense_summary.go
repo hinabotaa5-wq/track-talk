@@ -331,9 +331,6 @@ func (s *Server) generateSenseSummary(w http.ResponseWriter, r *http.Request, no
 	defer cancel()
 	prompt := senseSummaryPrompt(notes)
 	raw, err := s.ai.GenerateJSON(ctx, prompt, senseSummarySchema)
-	if err == nil {
-		s.recordTranslationCost(r.Context(), prompt, raw)
-	}
 	var content senseSummaryContent
 	if err == nil {
 		content, err = parseSenseSummary(raw)

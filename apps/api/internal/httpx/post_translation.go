@@ -114,9 +114,6 @@ func (s *Server) ensurePostTranslation(ctx context.Context, id uuid.UUID, kind, 
 	bodyF := splitWithheldField(body)
 	prompt := postTranslationPrompt(titleF.send, bodyF.send)
 	raw, err := s.ai.GenerateJSON(callCtx, prompt, postTranslationSchema)
-	if err == nil {
-		s.recordTranslationCost(ctx, prompt, raw)
-	}
 	if err != nil {
 		return false, false, err
 	}

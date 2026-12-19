@@ -247,9 +247,6 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	sendRow.BestRecord = bestRecordF.send
 	prompt := coachTranslationPrompt(sendRow)
 	raw, err := s.ai.GenerateJSON(callCtx, prompt, coachTranslationSchema)
-	if err == nil {
-		s.recordTranslationCost(ctx, prompt, raw)
-	}
 	if err != nil {
 		return false, false, err
 	}

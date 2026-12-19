@@ -31,6 +31,16 @@ type Client struct {
 	MaxTokens int64
 	// Endpoint はテストで Claude の代わりのサーバーに向けるためのもの。空なら本物の API。
 	Endpoint string
+	// OnUsage は、API が応答を返した呼び出しごとに、応答のモデルと使ったトークン数を渡す。
+	// 拒否・出力上限で切れた・本文なしの応答も課金されるので渡す。nil なら何もしない。
+	OnUsage func(ctx context.Context, usage Usage)
+}
+
+// Usage は1回の呼び出しで使ったトークン数。OutputTokens は考える分を含む。
+type Usage struct {
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
 }
 
 type Effort = anthropic.OutputConfigEffort
@@ -82,6 +92,13 @@ func (c Client) GenerateJSONWithOptions(ctx context.Context, prompt string, sche
 			return "", fmt.Errorf("%w: %d", ErrRateLimited, apiErr.StatusCode)
 		}
 		return "", err
+	}
+	if c.OnUsage != nil {
+		used := string(res.Model)
+		if used == "" {
+			used = model
+		}
+		c.OnUsage(ctx, Usage{Model: used, InputTokens: res.Usage.InputTokens, OutputTokens: res.Usage.OutputTokens})
 	}
 	if res.StopReason == anthropic.StopReasonRefusal {
 		return "", ErrRefusal

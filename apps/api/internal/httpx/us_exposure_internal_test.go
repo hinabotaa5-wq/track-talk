@@ -4,11 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/hinata/track-talk/apps/api/internal/commerce"
+	"math"
+	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/hinata/track-talk/apps/api/internal/claude"
+	"github.com/hinata/track-talk/apps/api/internal/commerce"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -33,7 +38,7 @@ func exposureTestServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, sql := range []string{
 		`TRUNCATE us_exposure_intents, cost_events`,
-		`UPDATE us_exposure_state SET started_at=NULL, warned_at=NULL WHERE id=1`,
+		`UPDATE us_exposure_state SET started_at=NULL, warned_at=NULL, limit_count=10 WHERE id=1`,
 		`UPDATE us_auto_cutoff_state SET active=false, trigger_kind='', reason='', activated_at=NULL WHERE id=1`,
 	} {
 		if _, err := pool.Exec(ctx, sql); err != nil {
@@ -48,9 +53,14 @@ func TestUSExposureCounter(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	// 期間未開始（ON前）は数えず止めない。
-	if _, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), "order-pre", now); err != nil {
-		t.Fatalf("pre-start claim: %v", err)
+	// 期間未開始（起点未記録）は止める（本体 #2067）。数えもしない。
+	if _, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), "order-pre", now); !errors.Is(err, errUSExposureNotStarted) {
+		t.Fatalf("pre-start claim err=%v, want not started", err)
+	}
+	w := httptest.NewRecorder()
+	writeUSDCheckoutError(w, errUSExposureNotStarted)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "us_launch_gate_closed") {
+		t.Fatalf("pre-start response %d %s", w.Code, w.Body.String())
 	}
 	var count int64
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM us_exposure_intents`).Scan(&count); err != nil || count != 0 {
@@ -177,5 +187,102 @@ func TestUSExposurePerUser(t *testing.T) {
 	}
 	if err := claim(owner, uuid.New()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// 同時に申し込まれても、件数は上限ちょうどで止まり、同じ注文の再送は数えない（本体 #2067）。
+func TestUSExposureConcurrentClaims(t *testing.T) {
+	s, pool := exposureTestServer(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if _, err := s.q.StartUSExposure(ctx, "test"); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	other := 0
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			// 40件のうち10件は、先の注文と同じ注文番号の再送。
+			order := fmt.Sprintf("order-%d", i%30)
+			err := s.tx(ctx, func(q *db.Queries) error {
+				_, err := s.claimUSExposureIntent(ctx, q, uuid.New(), order, now)
+				return err
+			})
+			if err != nil && !errors.Is(err, errUSExposureLimit) {
+				mu.Lock()
+				other++
+				mu.Unlock()
+				t.Logf("claim %s: %v", order, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	var n int64
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM us_exposure_intents`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 10 || other != 0 {
+		t.Fatalf("intents=%d unexpected errors=%d, want 10 and 0", n, other)
+	}
+}
+
+func TestClaudeUsageYen(t *testing.T) {
+	cases := []struct {
+		usage claude.Usage
+		want  float64
+	}{
+		// Haiku は長い入力の単価で数える：入力100万トークン × $0.50 × 200円。
+		{claude.Usage{Model: "claude-haiku-5-5", InputTokens: 1_000_000}, 100},
+		// 出力（考える分を含む）10万トークン × $2.50 × 200円。
+		{claude.Usage{Model: "claude-haiku-5-5", OutputTokens: 100_000}, 50},
+		{claude.Usage{Model: "claude-opus-5-5", InputTokens: 1000, OutputTokens: 1000}, (1000*4.0 + 1000*20.0) / 1_000_000 * 200},
+		// 表にないモデルは最高単価。
+		{claude.Usage{Model: "claude-unknown", InputTokens: 1000, OutputTokens: 1000}, (1000*10.0 + 1000*50.0) / 1_000_000 * 200},
+	}
+	for _, c := range cases {
+		if got := claudeUsageYen(c.usage); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%+v: got %v want %v", c.usage, got, c.want)
+		}
+	}
+}
+
+// 応答が拒否でも、使ったトークン数で費用を記録して遮断する（本体 #2067）。
+func TestClaudeUsageRecordedOnRefusal(t *testing.T) {
+	s, pool := exposureTestServer(t)
+	ctx := context.Background()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","role":"assistant","model":"claude-unknown","content":[],"stop_reason":"refusal","usage":{"input_tokens":100000,"output_tokens":100000}}`))
+	}))
+	defer srv.Close()
+	ai := claude.Client{Key: "test", MaxTokens: 100, Endpoint: srv.URL, OnUsage: s.recordClaudeUsage}
+	if _, err := ai.GenerateJSON(ctx, "x", map[string]any{"type": "object"}); !errors.Is(err, claude.ErrRefusal) {
+		t.Fatalf("err=%v, want refusal", err)
+	}
+	var n int64
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM cost_events WHERE kind='translation'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("cost events=%d err=%v", n, err)
+	}
+	// (0.1×$10 + 0.1×$50) × 200円 = 1,200円 → 上限100円を超えて遮断。
+	if err := s.requireUSAutoCutoffOpen(ctx, s.q); !errors.Is(err, errUSAutoCutoff) {
+		t.Fatalf("err=%v, want cutoff", err)
+	}
+}
+
+// 費用を記録できなければ、遮断する側に倒す（本体 #2067）。
+func TestCostCutoffWhenRecordFails(t *testing.T) {
+	s, _ := exposureTestServer(t)
+	ctx := context.Background()
+	// 種類の制約に反する記録は失敗する。
+	s.recordCostEvent(ctx, "unknown-kind", 1)
+	if err := s.requireUSAutoCutoffOpen(ctx, s.q); !errors.Is(err, errUSAutoCutoff) {
+		t.Fatalf("err=%v, want cutoff", err)
+	}
+	state, err := s.q.GetUSAutoCutoffState(ctx)
+	if err != nil || state.TriggerKind != "cost_anomaly" || !strings.Contains(state.Reason, "計測できません") {
+		t.Fatalf("state=%+v err=%v", state, err)
 	}
 }

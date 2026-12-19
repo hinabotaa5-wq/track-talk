@@ -434,9 +434,6 @@ func (s *Server) callCoachingTranslation(ctx context.Context, prompt string, sch
 	raw, err := ai.GenerateJSONWithOptions(callCtx, prompt, schema, claude.GenerateOptions{
 		Model: s.coachingTranslationModel, Effort: s.coachingTranslationEffort,
 	})
-	if err == nil {
-		s.recordTranslationCost(ctx, prompt, raw)
-	}
 	return raw, err
 }
 
