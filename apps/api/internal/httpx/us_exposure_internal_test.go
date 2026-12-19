@@ -234,10 +234,12 @@ func TestClaudeUsageYen(t *testing.T) {
 		usage claude.Usage
 		want  float64
 	}{
-		// Haiku は長い入力の単価で数える：入力100万トークン × $0.50 × 200円。
-		{claude.Usage{Model: "claude-haiku-5-5", InputTokens: 1_000_000}, 100},
-		// 出力（考える分を含む）10万トークン × $2.50 × 200円。
-		{claude.Usage{Model: "claude-haiku-5-5", OutputTokens: 100_000}, 50},
+		// Haiku の通常の入力（10万トークン以下）：入力1万 × $0.10、出力（考える分を含む）1万 × $0.50、× 200円（本体 #2073）。
+		{claude.Usage{Model: "claude-haiku-5-5", InputTokens: 10_000, OutputTokens: 10_000}, (10_000*0.10 + 10_000*0.50) / 1_000_000 * 200},
+		// ちょうど10万トークンまでは通常の単価。
+		{claude.Usage{Model: "claude-haiku-5-5", InputTokens: 100_000}, 100_000 * 0.10 / 1_000_000 * 200},
+		// 10万トークンを超える入力の呼び出しは、入力・出力とも長い入力の単価。
+		{claude.Usage{Model: "claude-haiku-5-5", InputTokens: 1_000_000, OutputTokens: 100_000}, (1_000_000*0.50 + 100_000*2.50) / 1_000_000 * 200},
 		{claude.Usage{Model: "claude-opus-5-5", InputTokens: 1000, OutputTokens: 1000}, (1000*4.0 + 1000*20.0) / 1_000_000 * 200},
 		// 表にないモデルは最高単価。
 		{claude.Usage{Model: "claude-unknown", InputTokens: 1000, OutputTokens: 1000}, (1000*10.0 + 1000*50.0) / 1_000_000 * 200},

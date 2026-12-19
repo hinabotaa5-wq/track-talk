@@ -35,19 +35,25 @@ const (
 )
 
 // claudePrice はモデル別の料金（USD／100万トークン）。表にないモデルは unknownClaudePrice で数える。
-// Haiku は長い入力の単価（高い方）で数える。料金が変わったら直す（本体 #2067）。
-type claudePrice struct{ input, output float64 }
+// 長い入力（longInputOver トークン超）で単価が上がるモデルは、その呼び出しだけ long の単価で数える（本体 #2073）。
+// 料金が変わったら直す（本体 #2067）。
+type claudePrice struct {
+	input, output float64
+	// longInputOver が 0 より大きいとき、入力がそれを超えた呼び出しは longInput・longOutput で数える。
+	longInputOver         int64
+	longInput, longOutput float64
+}
 
 var claudePrices = map[string]claudePrice{
-	"claude-haiku-5-5":  {0.50, 2.50},
-	"claude-sonnet-5-5": {2, 10},
-	"claude-sonnet-5":   {2, 10},
-	"claude-opus-5-5":   {4, 20},
-	"claude-opus-5":     {5, 25},
+	"claude-haiku-5-5":  {input: 0.10, output: 0.50, longInputOver: 100_000, longInput: 0.50, longOutput: 2.50},
+	"claude-sonnet-5-5": {input: 2, output: 10},
+	"claude-sonnet-5":   {input: 2, output: 10},
+	"claude-opus-5-5":   {input: 4, output: 20},
+	"claude-opus-5":     {input: 5, output: 25},
 }
 
 // unknownClaudePrice は表の最高単価以上（Fable 5.1 と同じ）。
-var unknownClaudePrice = claudePrice{10, 50}
+var unknownClaudePrice = claudePrice{input: 10, output: 50}
 
 var (
 	errUSExposureUserLimit  = errors.New("unpaid US exposure limit reached")
@@ -207,7 +213,11 @@ func claudeUsageYen(usage claude.Usage) float64 {
 	if !ok {
 		price = unknownClaudePrice
 	}
-	usd := (float64(usage.InputTokens)*price.input + float64(usage.OutputTokens)*price.output) / 1_000_000
+	in, out := price.input, price.output
+	if price.longInputOver > 0 && usage.InputTokens > price.longInputOver {
+		in, out = price.longInput, price.longOutput
+	}
+	usd := (float64(usage.InputTokens)*in + float64(usage.OutputTokens)*out) / 1_000_000
 	return usd * usdToYen
 }
 
