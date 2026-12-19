@@ -5,8 +5,10 @@
 //   - 解析・トラッカーはコーチング画面に置かない。健康情報の推論、
 //     生体情報テンプレート抽出、自由記述の二次利用はしない。
 //   - PostHog は止めない（匿名・人物プロファイルなし・IP マスク・
-//     保持1年・米国、DPA 署名済み）。認証メールは Resend 経由で
-//     Gmail SMTP は終了済み。Cloudinary は無料継続で DPA 適用の
+//     保持1年・米国、DPA 署名済み）。メールは認証メール（Supabase）・
+//     API のメールとも Gmail SMTP（smtp.gmail.com）で送る。Resend は
+//     使っていない（2026-12-19 ハブが Supabase の SMTP 設定で確認）。
+//     Cloudinary は無料継続で DPA 適用の
 //     曖昧さを受け入れる。委託先の実態と開示文面が一致しない
 //     委託先は使わない。
 //   - 権利行使（開示・訂正・削除）の受付と、保持・削除の実行と
@@ -76,7 +78,7 @@ type Vendor struct {
 
 // 非正本（穴調査 6-14、本体 #2060）：本番のどこからも呼ばれていない。現行の方針・実挙動の正本ではなく、
 // 実際の削除・計測・委託先は各ジョブ（storage cleanup・保持の削除など）、Web の計測設定、プライバシーポリシーが決める。
-// CurrentVendors は委託先一覧の古い写しです（Gmail SMTP への移行を反映していない）。
+// CurrentVendors は委託先一覧の写しです（2026-12-19 にメール送信を Gmail に直した）。
 // 開示文面の列挙と一致させることが開放前ゲートです。
 func CurrentVendors() []Vendor {
 	return []Vendor{
@@ -87,7 +89,8 @@ func CurrentVendors() []Vendor {
 		{Name: "Umami", Purpose: "画面を開いた人数と回数、機能の利用回数の計測", DPA: DPAAutoApplied, Disclosed: true},
 		{Name: "PostHog", Purpose: "匿名の識別子による機能の利用、画面の移動と再訪の計測", DPA: DPASigned, Disclosed: true},
 		{Name: "Stripe", Purpose: "支払いの処理とコーチへの報酬の送金", DPA: DPAAutoApplied, Disclosed: true},
-		{Name: "Resend", Purpose: "メールの送信", DPA: DPAAutoApplied, Disclosed: true},
+		// 個人の Gmail アカウントで送るため、Google の DPA が適用されるかは曖昧。Cloudinary と同じく曖昧さ受容として記録する。
+		{Name: "Google (Gmail)", Purpose: "登録確認・パスワードの再設定・通知などのメール送信", DPA: DPAAmbiguityAccepted, Disclosed: true},
 		{Name: "Anthropic", Purpose: "翻訳と感覚メモのふりかえりの作成", DPA: DPAAutoApplied, Disclosed: true},
 		{Name: "Wise", Purpose: "海外コーチへの委託費の送金", DPA: DPAAutoApplied, Disclosed: true},
 	}
