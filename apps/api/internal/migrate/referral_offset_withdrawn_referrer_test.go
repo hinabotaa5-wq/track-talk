@@ -16,8 +16,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// #2154: 版299で referral_offset_apply が owner NULL（退会済みの紹介者）を 0 で受け流し、
-// 版298（000295 の定義）では 23502 で失敗すること、down→up でも同じに戻ることを確かめる。
+// #2154: 版301で referral_offset_apply が owner NULL（退会済みの紹介者）を 0 で受け流し、
+// 版300（000295 の定義のまま）では 23502 で失敗すること、down→up でも同じに戻ることを確かめる。
 func TestReferralOffsetWithdrawnReferrerMigration(t *testing.T) {
 	ctx := context.Background()
 	dsn := os.Getenv("DATABASE_URL")
@@ -107,26 +107,26 @@ func TestReferralOffsetWithdrawnReferrerMigration(t *testing.T) {
 		_, err := apply(nil, "null-"+uuid.NewString())
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23502" {
-			t.Fatalf("NULL owner at 298: %v, want 23502", err)
+			t.Fatalf("NULL owner at 300: %v, want 23502", err)
 		}
 	}
 	nullIgnored := func() {
 		t.Helper()
 		before := events()
 		if bal, err := apply(nil, "null-"+uuid.NewString()); err != nil || bal != 0 {
-			t.Fatalf("NULL owner at 299: bal=%d err=%v", bal, err)
+			t.Fatalf("NULL owner at 301: bal=%d err=%v", bal, err)
 		}
 		if events() != before {
 			t.Fatal("NULL owner recorded an offset event")
 		}
 	}
 
-	migrateTo(298)
+	migrateTo(300)
 	nullFails()
-	migrateTo(299)
+	migrateTo(301)
 	nullIgnored()
 	if !searchPath() {
-		t.Fatal("search_path not kept at 299")
+		t.Fatal("search_path not kept at 301")
 	}
 	// 在籍中の owner は従来どおり記録し、同じ source は冪等。
 	owner := uuid.New()
@@ -136,11 +136,11 @@ func TestReferralOffsetWithdrawnReferrerMigration(t *testing.T) {
 			t.Fatalf("owner apply #%d bal=%d err=%v", i, bal, err)
 		}
 	}
-	migrateTo(298)
+	migrateTo(300)
 	nullFails()
 	if !searchPath() {
 		t.Fatal("search_path not kept after down")
 	}
-	migrateTo(299)
+	migrateTo(301)
 	nullIgnored()
 }

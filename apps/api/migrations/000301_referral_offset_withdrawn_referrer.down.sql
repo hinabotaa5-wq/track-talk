@@ -1,4 +1,4 @@
--- 000299 を戻す: referral_offset_apply と referral_cancel_grant を 000295 の定義に戻す。
+-- 000301 を戻す: referral_offset_apply と referral_cancel_grant を 000295 の定義に戻す。
 
 CREATE OR REPLACE FUNCTION referral_offset_apply(p_owner uuid, p_currency text, p_delta bigint,
     p_kind text, p_source text) RETURNS bigint LANGUAGE plpgsql AS $$
