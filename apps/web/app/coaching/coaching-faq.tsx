@@ -33,6 +33,10 @@ export const coachingFaqItems = [
     answer: "プレミアム価格を設定したコーチのみ利用できます。動画は合計5本までテーマ別に送り、グループごとの回答と全体のまとめが48時間以内に返ります。設定コーチがいない間は申し込めません。",
   },
   {
+    question: "未成年でも申し込めますか？",
+    answer: "日本国内に住むコーチには、保護者の許可を得て申し込めます。日本国外に住むコーチへの申込みは、18歳以上であることが確認できる方のみで、保護者の許可があっても未成年者は申し込めません。13歳未満の方は登録・申込みできません。",
+  },
+  {
     question: "医療関係の診断はできますか？",
     answer: "いいえ。フォームと技術の診断で、医療上の診断ではありません。ケガ・痛み・病気の相談は受け付けていません。",
   },
@@ -68,6 +72,10 @@ export const coachingFaqItemsEn = [
   {
     question: "What is Premium?",
     answer: "Only with coaches who have set a Premium price. Send up to five videos grouped by theme and get feedback per group plus an overall summary within 48 hours. If no coach offers it, it cannot be booked.",
+  },
+  {
+    question: "Can minors request a review?",
+    answer: "Minors may request a coach residing in Japan with a guardian's permission. Requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old; a minor may not place such a request even with a guardian's permission. Children under 13 may not register or request a review.",
   },
   {
     question: "Can you diagnose medical conditions?",
