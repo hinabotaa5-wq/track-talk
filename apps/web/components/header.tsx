@@ -13,6 +13,8 @@ import { useCurrentMainTab, headerBackFallback, isCoachChildPage, hasBackOnlyHea
 import { useGuardedLinkClick, useLeaveGuard } from "./leave-guard";
 import { useHeaderBackDestination } from "./header-back-override";
 import { trackHeaderHistory } from "@/lib/header-history";
+import { afterStartup } from "@/lib/after-startup";
+import { markLinkPending, useIsLinkPending } from "@/lib/pending-link";
 import { mainTabLabel, t } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { profileIncomplete } from "@/lib/profile-gate";
@@ -56,21 +58,52 @@ export function Header() {
     };
   }, []);
 
+  // 戻り先の決定は従来どおり。先読みと読み込み表示のために、行き先のパスも同じ判定で返す。
+  // 画面内の段階戻し（関数）だけは移動しないので、パスは null で読み込み表示も出さない。
+  function resolveBack(): { path: string | null; run: () => void } {
+    if (typeof backDestination === "function") return { path: null, run: backDestination };
+    if (backDestination) return { path: backDestination, run: () => router.push(backDestination) };
+    if (/^\/coaching\/requests\/[^/]+(\/feedback)?$/.test(pathname)) return { path: "/coaching", run: () => router.replace("/coaching") };
+    if (pathname === "/coach/apply") return { path: "/coach", run: () => router.replace("/coach") };
+    if (pathname === "/coach/about") return { path: "/coach/apply", run: () => router.replace("/coach/apply") };
+    if (isCoachChildPage(pathname)) return { path: "/coach", run: () => router.replace("/coach") };
+    const previousPath = history.current?.previousPath() ?? "";
+    // 返却済みの依頼詳細や、子画面から戻ったときに重複した /coach へは戻らない。
+    const repeatsCoachDashboard = pathname === "/coach" && previousPath === "/coach";
+    if (history.current?.canGoBack(!!session) && !isCoachChildPage(previousPath) && !repeatsCoachDashboard) {
+      return { path: previousPath || null, run: () => router.back() };
+    }
+    const fallback = headerBackFallback(pathname, !!session);
+    return { path: fallback, run: () => router.replace(fallback) };
+  }
+
+  const backPending = useIsLinkPending("header-back");
+
+  // コーチ・選手の専用画面（入れ子含む）では、戻り先を空き時間に先読みしておく（#2102）。
+  // 戻り先もログイン必須の動的画面で、押してからサーバー往復が始まると無反応に見えていた。
+  // 先読みはこの範囲だけに絞り、他の画面の通信は増やさない。
+  const prefetchBackTarget =
+    showBack &&
+    (/^\/coach(\/|$)/.test(pathname) ||
+      pathname === "/player" ||
+      /^\/me\/(coaching|push)(\/|$)/.test(pathname) ||
+      /^\/coaching\/(requests|personal|support-consults)(\/|$)/.test(pathname));
+  useEffect(() => {
+    if (!prefetchBackTarget) return;
+    return afterStartup(() => {
+      const { path } = resolveBack();
+      if (path && path !== pathname && typeof router.prefetch === "function") router.prefetch(path);
+    });
+    // resolveBack は pathname・session・backDestination から決まる。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefetchBackTarget, pathname, session, backDestination, router]);
+
   function goBack() {
     const go = () => {
-      if (typeof backDestination === "function") backDestination();
-      else if (backDestination) router.push(backDestination);
-      else if (/^\/coaching\/requests\/[^/]+(\/feedback)?$/.test(pathname)) router.replace("/coaching");
-      else if (pathname === "/coach/apply") router.replace("/coach");
-      else if (pathname === "/coach/about") router.replace("/coach/apply");
-      else if (isCoachChildPage(pathname)) router.replace("/coach");
-      else {
-        const previousPath = history.current?.previousPath() ?? "";
-        // 返却済みの依頼詳細や、子画面から戻ったときに重複した /coach へは戻らない。
-        const repeatsCoachDashboard = pathname === "/coach" && previousPath === "/coach";
-        if (history.current?.canGoBack(!!session) && !isCoachChildPage(previousPath) && !repeatsCoachDashboard) router.back();
-        else router.replace(headerBackFallback(pathname, !!session));
-      }
+      const { path, run } = resolveBack();
+      // タブと同じ読み込み表示を、押した瞬間から出す。確認ダイアログで止まるときは出さない。
+      if (path) markLinkPending("header-back", path);
+      run();
     };
     if (!confirmLeave(go)) go();
   }
@@ -95,7 +128,8 @@ export function Header() {
               type="button"
               onClick={goBack}
               aria-label={t(locale, "common.back")}
-              className="-ml-2 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-slate-300 hover:bg-white/16 transition active:scale-[0.98]"
+              aria-busy={backPending || undefined}
+              className={`-ml-2 inline-flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/16 transition active:scale-[0.98] ${backPending ? "text-blue-300" : "text-slate-300"}`}
             >
               <ChevronLeft className="size-6" strokeWidth={2.4} aria-hidden />
             </button>

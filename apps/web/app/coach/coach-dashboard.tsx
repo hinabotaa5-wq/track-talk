@@ -33,6 +33,7 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
+import { MainTabLink } from "@/components/main-tab-link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -57,8 +58,13 @@ function Tile({
 }) {
   const count = badge ?? 0;
   const ariaLabel = count > 0 ? t(locale, "coach.tile.count", { label, count }) : dot ? t(locale, "coach.tile.attention", { label }) : label;
+  // タイル先は全てログイン必須の動的画面で、通常の先読みでは中身が用意されず、タップ後に
+  // サーバー往復が始まるまで無反応に見えていた（#2102）。全体を先読みし、タップした瞬間に
+  // 読み込み表示（ScreenLoader とタイルの色）が出る入口にする。先読みはコーチ本人の画面だけ。
   return (
-    <Link
+    <MainTabLink
+      prefetch={true}
+      eagerPrefetch
       href={href}
       aria-label={ariaLabel}
       className="relative flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-white/20 bg-white/10 px-1 py-3 text-center transition active:scale-[0.98]"
@@ -76,7 +82,7 @@ function Tile({
       {count === 0 && dot ? (
         <span aria-hidden className={`absolute -right-1 -top-1 size-3 rounded-full ${dot === "red" ? "bg-red-500" : "bg-amber-400"}`} />
       ) : null}
-    </Link>
+    </MainTabLink>
   );
 }
 
