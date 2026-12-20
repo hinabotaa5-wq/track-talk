@@ -173,7 +173,7 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusUnprocessableEntity, "coach_country_unsupported", "この国のコーチの受付はまだ始められません。運営へお問い合わせください")
 		return
 	}
-	if onDuty && !current.OnDuty && !s.payoutsReady(s.refreshPayoutsEnabled(r.Context(), current)) {
+	if onDuty && !current.OnDuty && !current.IsTest && !s.payoutsReady(s.refreshPayoutsEnabled(r.Context(), current)) {
 		Error(w, http.StatusUnprocessableEntity, "payouts_required", payoutsNotReadyMessage)
 		return
 	}

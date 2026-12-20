@@ -8,8 +8,11 @@ RETURNING *;
 
 -- name: SetCoachIsTest :one
 -- テスト用コーチのフラグ（#1814）。true のコーチは実送金対象から外れる。
+-- true にしたら特集からも外す（本体 #2101。公開一覧・特集に出さず、運営だけが申込みを試せる形）。
 UPDATE coach_profiles
 SET is_test = sqlc.arg(is_test),
+    is_featured = CASE WHEN sqlc.arg(is_test)::boolean THEN false ELSE is_featured END,
+    featured_order = CASE WHEN sqlc.arg(is_test)::boolean THEN NULL ELSE featured_order END,
     updated_at = now()
 WHERE profile_id = sqlc.arg(profile_id)
 RETURNING *;

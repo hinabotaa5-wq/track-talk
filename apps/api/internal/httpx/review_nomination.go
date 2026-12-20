@@ -30,7 +30,8 @@ func (s *Server) reviewNominees(ctx context.Context, q *db.Queries, requester uu
 	if err != nil {
 		return nil, err
 	}
-	rows = slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return featured.hidden(c.ProfileID) })
+	// テスト用コーチは特集に入らない（本体 #2101）。運営の指名候補にだけ出る行は特集モードでも外さない。
+	rows = slices.DeleteFunc(rows, func(c db.ListReviewNomineesRow) bool { return !c.IsTest && featured.hidden(c.ProfileID) })
 	return rows, nil
 }
 

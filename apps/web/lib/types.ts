@@ -443,6 +443,10 @@ export type CoachApplication = {
   applied_at: string;
   reviewed_at: string | null;
   on_duty: boolean;
+  // 実際に申込みを受け付けているか（本体 #2101）。受付ONでも国内・口座未登録なら false。古い API では無い。
+  accepting?: boolean;
+  // テスト用コーチか（本体 #2101）。公開一覧に出ず、運営だけが申込みを試せる。古い API では無い。
+  is_test?: boolean;
   daily_cap: number;
   // 顔写真。登録していなければ空。
   photo_url: string;

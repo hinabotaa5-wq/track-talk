@@ -264,7 +264,7 @@ export function CoachDashboard() {
         <div className="flex items-center gap-3">
           <CoachAvatar url={coach.photo_url} name={coach.name || null} size={40} />
           <div className="min-w-0 flex-1">
-            <p className="text-base font-bold leading-tight">{coach.on_duty ? t(locale, "coach.onDuty") : t(locale, "coach.offDuty")}</p>
+            <p className="text-base font-bold leading-tight">{(coach.accepting ?? coach.on_duty) ? t(locale, "coach.onDuty") : t(locale, "coach.offDuty")}</p>
           </div>
           <button
             type="button"
@@ -280,6 +280,9 @@ export function CoachDashboard() {
             />
           </button>
         </div>
+        {coach.on_duty && coach.accepting === false ? (
+          <p className="text-xs text-amber-300">{t(locale, "coach.onDutyButNotAccepting")}</p>
+        ) : null}
         <FormError message={error} />
         {error.includes("/coach/commerce") ? (
           <Link href="/coach/commerce" className="block text-sm text-blue-300 underline">{t(locale, "coach.tile.identity")}</Link>
