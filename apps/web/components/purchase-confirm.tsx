@@ -10,7 +10,7 @@ import type { ConfirmRow } from "@/lib/purchase-confirm";
 // 確定を押してから画面が移るまで（pending のあいだ）は、画面全体を覆ってストップウォッチを回し、pendingLabel の文言を出す（本体 #917）。
 // pendingLabel を渡さないときは「処理しています」。待ちが見えるよう、遅らせずに pending になった最初の描画から出す。
 // pending のあいだは、この部品のオーバーレイ以外の部分を inert にして背面を不活性化する（操作できなくなる保証を、フォーカスの所在だけに依存させない）。
-export function PurchaseConfirm({ rows, confirmLabel, onConfirm, onBack, pending, confirmDisabled, pendingLabel, children }: {
+export function PurchaseConfirm({ rows, confirmLabel, onConfirm, onBack, pending, confirmDisabled, pendingLabel, topContent, children }: {
   rows: ConfirmRow[];
   confirmLabel: string;
   onConfirm: () => void;
@@ -18,10 +18,17 @@ export function PurchaseConfirm({ rows, confirmLabel, onConfirm, onBack, pending
   pending?: boolean;
   confirmDisabled?: boolean;
   pendingLabel?: string;
+  // 確認項目の前に出すもの（選んだ動画の小さい再生表示など。本体 #2089）。
+  topContent?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const overlay = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  // 確認画面へ移ったら一番上から見せる（本体 #2089）。記入欄の下部から進んでも
+  // 確認画面の途中が表示されたままにならないようにする。
+  useEffect(() => {
+    if (typeof window.scrollTo === "function") window.scrollTo(0, 0);
+  }, []);
   useEffect(() => {
     if (!pending) return;
     const previous = document.activeElement;
@@ -45,6 +52,7 @@ export function PurchaseConfirm({ rows, confirmLabel, onConfirm, onBack, pending
   return (
     <section ref={sectionRef} aria-labelledby="purchase-confirm-heading" className="space-y-3 rounded-xl border border-blue-400/40 bg-blue-500/10 p-4 text-sm">
       <h2 id="purchase-confirm-heading" className="font-bold">{L("お申込み内容の確認")}</h2>
+      {topContent}
       <dl className="space-y-2">
         {rows.map((row) => (
           <div key={row.label} className="space-y-0.5">

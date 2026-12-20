@@ -12,11 +12,12 @@ const mocks = vi.hoisted(() => ({
   me: { review_open: true, birth_month: "2011-01", is_minor: true, guardian: null, push_devices: 0 } as Record<string, unknown>,
   router: { replace: vi.fn(), push: vi.fn() },
   auth: { session: {} as Record<string, unknown> | null, token: "token" as string | null, loading: false, profile: null as Record<string, unknown> | null },
+  duration: vi.fn(async (_file: File) => 1),
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
 vi.mock("@/lib/cloudinary-upload", () => ({ eagerVideoQuery: "", uploadVideoToCloudinary: (...args: unknown[]) => mocks.upload(...args) }));
-vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: async () => 1, tooLong: () => false }));
+vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: (...args: unknown[]) => mocks.duration(...(args as [File])) }));
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => mocks.auth }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => mocks.api(...args) }));
 
@@ -29,6 +30,8 @@ beforeEach(() => {
   // アップロードは、受け取った署名の public_id で上がったことにする。
   mocks.upload.mockReset();
   mocks.upload.mockImplementation(async (_file: File, signed: { public_id: string }) => ({ public_id: signed.public_id }));
+  mocks.duration.mockReset();
+  mocks.duration.mockResolvedValue(1);
   mocks.router.replace.mockReset();
   mocks.router.push.mockReset();
   mocks.auth.session = {};
@@ -1801,4 +1804,106 @@ it("#2023 W5: サーバーの欄エラー translation_consent を受けたら、
   expect(posts).toHaveLength(2);
   const second = JSON.parse(String((posts[1] as unknown as [string, { body: string }])[1].body));
   expect(second.translation_consent).toBe(true);
+});
+
+// ---- 本体 #2089: 動画表示・制限エラー・確認画面 ----
+function stubObjectUrls() {
+  const create = vi.fn(() => "blob:preview");
+  const revoke = vi.fn();
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: create });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
+  return { create, revoke };
+}
+
+it("#2089: 選んだ動画を小さく再生できる表示にし、確認画面でも同じで、戻っても入力が保持される", async () => {
+  stubObjectUrls();
+  const scrollTo = vi.fn();
+  const originalScrollTo = window.scrollTo;
+  window.scrollTo = scrollTo as typeof window.scrollTo;
+  try {
+    await openReviewConfirm({ video: new File(["x"], "run.mp4", { type: "video/mp4" }) });
+    // 確認画面：最上部へ移動し、再生できる小さい表示がある。
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    const confirmVideo = confirmSection()!.querySelector("video")!;
+    expect(confirmVideo).not.toBeNull();
+    expect(confirmVideo.controls).toBe(true);
+    expect(confirmVideo.getAttribute("src")).toBe("blob:preview");
+    expect(confirmSection()!.textContent).toContain("run.mp4");
+    // 戻る：記入欄へ戻り、動画・文章・同意チェックが保持される。
+    await act(async () => [...confirmSection()!.querySelectorAll("button")].find((b) => b.textContent === "戻って直す")!.click());
+    expect(container.querySelector("form")).not.toBeNull();
+    const formVideo = container.querySelector("video")!;
+    expect(formVideo.controls).toBe(true);
+    expect(container.querySelector<HTMLTextAreaElement>("#review-question")!.value).toBe("後半に失速します。");
+    expect(container.querySelector<HTMLInputElement>('input[name="subject_description"]')!.value).not.toBe("");
+    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
+  } finally {
+    window.scrollTo = originalScrollTo;
+  }
+});
+
+it("#2089: 61秒の動画は動画欄の直下にファイル名付きで長さ制限を出し、前に選んだ動画は消えない", async () => {
+  stubObjectUrls();
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await act(async () => {});
+  await pickVideo(new File(["x"], "ok.mp4", { type: "video/mp4" }));
+  expect(container.querySelector('[data-testid="selected-video-preview"]')?.textContent).toContain("ok.mp4");
+  mocks.duration.mockResolvedValueOnce(61);
+  await pickVideo(new File(["x"], "long.mp4", { type: "video/mp4" }));
+  const alert = [...container.querySelectorAll('[role="alert"]')].map((el) => el.textContent).join(" ");
+  expect(alert).toContain("long.mp4");
+  expect(alert).toContain("60秒以内にしてください");
+  expect(alert).not.toContain("100MB");
+  // 前の動画のプレビューとアップロードは保持される。
+  expect(container.querySelector('[data-testid="selected-video-preview"]')?.textContent).toContain("ok.mp4");
+  expect(signCalls()).toBe(1);
+});
+
+it("#2089: 60秒以内・100MB超は容量制限、両方超えたら両方の文言を出す", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await act(async () => {});
+  const big = new File(["x"], "big.mp4", { type: "video/mp4" });
+  Object.defineProperty(big, "size", { value: 100 * 1024 * 1024 + 1 });
+  mocks.duration.mockResolvedValueOnce(30);
+  await pickVideo(big);
+  let alert = [...container.querySelectorAll('[role="alert"]')].map((el) => el.textContent).join(" ");
+  expect(alert).toContain("big.mp4");
+  expect(alert).toContain("100MB以内の動画にしてください");
+  expect(alert).not.toContain("60秒以内");
+  const bigLong = new File(["x"], "big-long.mp4", { type: "video/mp4" });
+  Object.defineProperty(bigLong, "size", { value: 100 * 1024 * 1024 + 1 });
+  mocks.duration.mockResolvedValueOnce(61);
+  await pickVideo(bigLong);
+  alert = [...container.querySelectorAll('[role="alert"]')].map((el) => el.textContent).join(" ");
+  expect(alert).toContain("60秒以内にしてください");
+  expect(alert).toContain("100MB以内の動画にしてください");
+  expect(signCalls()).toBe(0);
+});
+
+it("#2089: 記入漏れが複数あるときは上から順に最初の箇所へスクロールする", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await act(async () => {});
+  const scrolled: string[] = [];
+  for (const el of container.querySelectorAll("input, textarea")) {
+    (el as HTMLElement).scrollIntoView = vi.fn(() => { scrolled.push((el as HTMLInputElement).name || el.id); });
+  }
+  // 動画なし・選手欄なし・相談内容なし。画面で一番上は動画欄。
+  await act(async () => container.querySelector("form")!.requestSubmit());
+  expect(scrolled[0]).toBe("");
+  expect(container.querySelector('[data-testid="selected-video-preview"]')).toBeNull();
+  expect(confirmSection()).toBeNull();
+  // 動画と選手欄を埋めると、次は相談内容へ移動する。
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  await act(async () => fillSubject());
+  scrolled.length = 0;
+  await act(async () => container.querySelector("form")!.requestSubmit());
+  expect(scrolled).toEqual(["question"]);
+  expect(container.textContent).toContain("相談内容を記入してください");
+  expect(document.activeElement).toBe(container.querySelector("#review-question"));
 });

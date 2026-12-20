@@ -13,7 +13,8 @@ export type PremiumConfirmInput = {
   goalTime: string;
   // グループ（テーマ名と本数）。並びは選手が作った順。subjects はグループ内の動画ごとの「動画の中でどの選手か」（本体 #1175、追加した順）。
   // fileNames は動画ごとのファイル名（subjects と同じ並び）。取り違えに気づけるよう確認に出す（穴調査 13-9、本体 #2059）。
-  groups: { title: string; count: number; subjects?: string[]; fileNames?: string[] }[];
+  // focusNote はグループの説明文（本体 #2089）。同名グループをファイル名以外でも区別できるよう確認に出す。
+  groups: { title: string; count: number; focusNote?: string; subjects?: string[]; fileNames?: string[] }[];
   // 米国購入（US配線 A07）の P・C・T・A。スタンダードと同じ行を使う。
   usAmounts?: ReviewConfirmInput["usAmounts"];
 };
@@ -23,9 +24,11 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
   const content = coachName
     ? L("プレミアム（動画{videos}・担当 {coachName}）", { videos: videoCountLabel(total), coachName })
     : L("プレミアム（動画{videos}）", { videos: videoCountLabel(total) });
+  // 同名グループ（レースが2つ等）でも区別できるよう、グループ番号を添える（本体 #2089）。
   const perGroup = groups
-    .filter((group) => group.count > 0)
-    .map((group) => L("{slot} {n}本", { slot: group.title, n: group.count }))
+    .map((group, index) => ({ group, index }))
+    .filter(({ group }) => group.count > 0)
+    .map(({ group, index }) => L("グループ{g} {slot} {n}本", { g: index + 1, slot: group.title, n: group.count }))
     .join(L("、"));
   const rows: ConfirmRow[] = [
     { label: L("内容"), value: content },
@@ -33,13 +36,19 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
     ...(pb.trim() ? [{ label: L("自己ベスト"), value: pb.trim() }] : []),
     ...(goalTime.trim() ? [{ label: L("目標タイム"), value: goalTime.trim() }] : []),
     { label: L("グループごとの動画"), value: perGroup },
-    // 動画ごとの「動画の中でどの選手か」（本体 #1175）。誤送信防止のため1本ずつ出す。
-    ...groups.flatMap((group) => (group.subjects ?? []).map((subject, i) => ({
-      label: L("{slot} 動画{n}", { slot: group.title, n: i + 1 }),
-      value: group.fileNames?.[i]
-        ? L("{subject}（ファイル：{file}）", { subject: subject.trim(), file: group.fileNames[i] })
-        : subject.trim(),
-    }))),
+    // グループごとの説明文と、動画ごとの「動画の中でどの選手か」（本体 #1175、#2089）。
+    // 誤送信防止のため1グループずつ出し、同名グループは番号と説明文で区別できるようにする。
+    ...groups.flatMap((group, groupIndex) => [
+      ...(group.focusNote?.trim()
+        ? [{ label: L("グループ{g} {slot}の説明", { g: groupIndex + 1, slot: group.title }), value: group.focusNote.trim(), multiline: true }]
+        : []),
+      ...(group.subjects ?? []).map((subject, i) => ({
+        label: L("グループ{g} {slot} 動画{n}", { g: groupIndex + 1, slot: group.title, n: i + 1 }),
+        value: group.fileNames?.[i]
+          ? L("{subject}（ファイル：{file}）", { subject: subject.trim(), file: group.fileNames[i] })
+          : subject.trim(),
+      })),
+    ]),
     // 米国購入では usConfirmRows 側の回答期限を使うため、ここでは出さない。
     ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます") }]),
   ];
