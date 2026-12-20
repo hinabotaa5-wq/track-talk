@@ -128,8 +128,9 @@ func insertReviewNotificationWithURL(ctx context.Context, q *db.Queries, recipie
 func (s *Server) notify(ctx context.Context, to uuid.UUID, category string, msg push.Message, ttl time.Duration) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	// 文面は受け手の表示言語に合わせ、未訳は日本語のまま出す（本体 #521）。
-	msg = localizePushMessage(s.recipientLocale(ctx, to), msg)
+	// 文面は通知の言語に合わせ、未訳は日本語のまま出す（本体 #521）。
+	// コーチ宛ては登録国判定、それ以外はブラウザ言語（本体 #2097）。
+	msg = localizePushMessage(notificationLocaleQ(ctx, s.q, to, msg.URL), msg)
 	if ok, err := notificationWanted(ctx, s.q, to, category, true); err != nil {
 		slog.Warn("notification setting", "err", err)
 	} else if ok {
@@ -410,9 +411,15 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	// コーチ宛ての行は登録国判定の言語で合わせ直す（本体 #2097）。それ以外はブラウザ言語。
+	coachLocale, isCoach := coachLocaleQ(r.Context(), s.q, p.ID)
 	out := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, notificationJSON(row, p.Locale))
+		locale := p.Locale
+		if isCoach && row.Url != nil && isCoachAddressed(r.Context(), s.q, p.ID, *row.Url) {
+			locale = coachLocale
+		}
+		out = append(out, notificationJSON(row, locale))
 	}
 	JSON(w, http.StatusOK, map[string]any{
 		"notifications": out,

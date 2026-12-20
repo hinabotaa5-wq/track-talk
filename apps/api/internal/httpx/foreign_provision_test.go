@@ -32,6 +32,10 @@ func foreignOnDutyCoach(t *testing.T, h http.Handler, tadmin, country string) (u
 func withForeignConsent(body map[string]any) map[string]any {
 	body["foreign_coach_consent"] = true
 	body["foreign_coach_consent_version"] = "foreign-coach-2026-12e"
+	// 海外コーチは登録国判定で英語（本体 #2097）なので、日本語の選手は翻訳同意も要る。
+	// 英語の選手では同言語ペアで記録は作られない。
+	body["translation_consent"] = true
+	body["translation_consent_version"] = "translation-2026-12-18"
 	return body
 }
 

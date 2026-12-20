@@ -168,7 +168,7 @@ func (s *Server) failOutboxRow(ctx context.Context, id uuid.UUID, result string)
 
 // sendToSubscriptions は、その人のいまの購読すべてに送る。届いた端末数、購読数、使えなくなっていた宛先数、購読の読み出し失敗を返す。
 // 使えなくなっていた宛先は消す。送信の一時失敗は数えるだけで、呼び出し側が送り直すかどうかを決める。
-// 文面は受け手の表示言語に合わせ、未訳は日本語のまま出す（本体 #521）。
+// 文面は通知の言語（コーチ宛ては登録国判定、それ以外はブラウザ言語、本体 #2097）に合わせ、未訳は日本語のまま出す（本体 #521）。
 func (s *Server) sendToSubscriptions(ctx context.Context, profileID uuid.UUID, msg push.Message, ttl time.Duration) (sent, subs, gone int, err error) {
 	return s.sendToSubscriptionsWithQueries(ctx, s.q, profileID, msg, ttl)
 }
@@ -181,7 +181,7 @@ func (s *Server) sendToSubscriptionsWithQueries(ctx context.Context, q *db.Queri
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	msg = localizePushMessage(profile.Locale, msg)
+	msg = localizePushMessage(notificationLocaleForProfile(ctx, q, profileID, msg.URL, profile.Locale), msg)
 	// アイコンバッジ用に、その時点の受け手の未読総数を付ける。ベルの未読に役割付きの
 	// コーチング通知の未読も含めた全未読（CountUnreadNotificationsForBadge、#1142）で、
 	// 可視性の条件はベルと同一。送る直前に数え直すので DB の変更は要らない。

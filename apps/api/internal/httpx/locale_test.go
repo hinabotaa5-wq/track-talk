@@ -24,6 +24,15 @@ func TestNormalizeLocale(t *testing.T) {
 	}
 }
 
+// コーチの言語は登録国で決める（本体 #2097）。JP は日本語、それ以外は英語。
+func TestCoachLanguageForCountry(t *testing.T) {
+	for in, want := range map[string]string{"JP": "ja", "GB": "en", "US": "en", "CA": "en", "AU": "en"} {
+		if got := coachLanguageForCountry(in); got != want {
+			t.Fatalf("coachLanguageForCountry(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestLocalizePushMessageEnglish(t *testing.T) {
 	got := localizePushMessage("en", push.Message{
 		Title: "スタンダードの依頼が届きました",

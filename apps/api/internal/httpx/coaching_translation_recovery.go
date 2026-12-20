@@ -335,13 +335,20 @@ type translationViewer struct {
 }
 
 // translationViewerFor は表示判定の材料を作る。refs はその申込みの同意の範囲（reviewConsentRefs 等）。
+// 閲覧者が担当コーチ本人のときは、表示判定の言語も登録国判定に合わせる（本体 #2097）。
+// 日本語ブラウザの海外コーチに英訳が出ない、英語ブラウザの国内コーチに和訳が出ない、を防ぐ。
+// 選手側・第三者（運営）の閲覧はブラウザ言語のまま。
 func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID *uuid.UUID, refs []translationConsentRef) translationViewer {
 	v := translationViewer{locale: "ja", flagOn: s.cfg.CoachingTranslationEnabled}
+	v.pair = s.translationPairFor(ctx, coachID, requesterID)
 	if uid, ok := UserID(ctx); ok {
 		v.id = &uid
-		v.locale = s.recipientLocale(ctx, uid)
+		if coachID != nil && uid == *coachID && v.pair.coachLocale != "" {
+			v.locale = v.pair.coachLocale
+		} else {
+			v.locale = s.recipientLocale(ctx, uid)
+		}
 	}
-	v.pair = s.translationPairFor(ctx, coachID, requesterID)
 	v.consent = hasTranslationConsent(ctx, s.q, requesterID, refs)
 	return v
 }
