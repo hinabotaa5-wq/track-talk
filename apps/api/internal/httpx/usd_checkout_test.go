@@ -178,8 +178,14 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 				t.Fatalf("new attempt with the same upload %d %s (sessions=%d)", rec.Code, rec.Body, len(f.sessions))
 			}
 			form := f.sessions[0]
+			// 本体 #2091：USD 経路でも商品名は plan どおり（en 表示）。
+			wantName := "Standard"
+			if tc.plan == "premium" {
+				wantName = "Premium"
+			}
 			for key, want := range map[string]string{
-				"line_items[0][price_data][currency]": "usd", "line_items[0][price_data][unit_amount]": strconv.FormatInt(tc.total, 10),
+				"line_items[0][price_data][product_data][name]": wantName,
+				"line_items[0][price_data][currency]":           "usd", "line_items[0][price_data][unit_amount]": strconv.FormatInt(tc.total, 10),
 				"payment_method_types[0]": "card", "automatic_tax[enabled]": "false", "adaptive_pricing[enabled]": "false",
 				"payment_method_options[card][request_three_d_secure]": "any", "locale": "en",
 				"metadata[kind]": "commerce_us", "client_reference_id": orderID,
