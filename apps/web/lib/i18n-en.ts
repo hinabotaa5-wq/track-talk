@@ -245,7 +245,11 @@ export const en: Readonly<Record<string, string>> = {
   "プレミアムとは何ですか？": "What is Premium?",
   "プレミアム価格を設定したコーチのみ利用できます。動画は合計5本までテーマ別に送り、グループごとの回答と全体のまとめが48時間以内に返ります。設定コーチがいない間は申し込めません。": "Only with coaches who have set a Premium price. Send up to five videos grouped by theme and get feedback per group plus an overall summary within 48 hours. If no coach offers it, it cannot be booked.",
   "未成年でも申し込めますか？": "Can minors request a review?",
-  "日本国内に住むコーチには、保護者の許可を得て申し込めます。日本国外に住むコーチへの申込みは、18歳以上であることが確認できる方のみで、保護者の許可があっても未成年者は申し込めません。13歳未満の方は登録・申込みできません。": "Minors may request a coach residing in Japan with a guardian's permission. Requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old; a minor may not place such a request even with a guardian's permission. Children under 13 may not register or request a review.",
+  "アカウント登録は、日本に住む方は13歳以上、米国に住む方は18歳以上（州により19歳・21歳）です。日本に住む未成年者は、日本国内に住むコーチには保護者の許可を得て申し込めます。日本国外に住むコーチへの申込みは、18歳以上であることが確認できる方のみで、保護者の許可があっても未成年者は申し込めません。13歳未満の方は登録・申込みできません。": "Account registration is open to residents of Japan aged 13 or older, and residents of the United States aged 18 or older (19 or 21 in some states). Minors residing in Japan may request a coach residing in Japan with a guardian's permission. Requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old; a minor may not place such a request even with a guardian's permission. Children under 13 may not register or request a review.",
+  "渡す相手が18歳以上であることを確認してください": "Please confirm that the recipient is at least 18 years old",
+  "渡す相手が18歳以上であることを確認しました（コーチ登録は国内外とも18歳以上のみ）": "I have confirmed that the recipient is at least 18 years old (coach registration is limited to those 18 or older, in Japan and overseas)",
+  "コーチ登録は国内外とも18歳以上の方のみです。": "Coach registration is limited to those aged 18 or older, in Japan and overseas.",
+  "コーチ登録は18歳以上であることが確認できる方のみです": "Coach registration is available only if we can confirm you are 18 or older",
   "医療関係の診断はできますか？": "Can you diagnose medical conditions?",
   "いいえ。フォームと技術の診断で、医療上の診断ではありません。ケガ・痛み・病気の相談は受け付けていません。": "No. This covers form and technique, not medical diagnosis. Injury, pain, and illness consultations are not handled.",
 

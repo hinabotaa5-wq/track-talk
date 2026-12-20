@@ -30,7 +30,7 @@ const statusNotes: Record<CoachApplication["status"], string> = {
 };
 
 export default function CoachApplyPage() {
-  const { session, token, loading } = useAuth();
+  const { session, token, loading, profile } = useAuth();
   const router = useRouter();
   const [application, setApplication] = useState<CoachApplication | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -94,7 +94,9 @@ export default function CoachApplyPage() {
 
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
 
-      {inviteOpen ? <CoachInviteForm token={token} onAccepted={setApplication} /> : null}
+      {inviteOpen && profile?.purchase_notice_required ? (
+        <p className="rounded-xl border border-blue-400/40 bg-blue-500/15 p-3 text-sm text-slate-100">{L("コーチ登録は18歳以上であることが確認できる方のみです")}</p>
+      ) : inviteOpen ? <CoachInviteForm token={token} onAccepted={setApplication} /> : null}
 
       {application ? (
         <dl className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">

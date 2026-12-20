@@ -77,7 +77,7 @@ export default function CoachTermsPage() {
       </Rule>
 
       <Rule title="7. Eligibility declaration">
-        <p>The Coach declares that they are not a current student athlete and that the Coach is a resident of the country stated in the individual work order and is legally able to receive coaching fees in that country.</p>
+        <p>The Coach must be at least 18 years old (or the age of majority in the Coach&apos;s place of residence, if higher). TrackTalk confirms this when issuing the invitation code for coach registration. The Coach declares that they are not a current student athlete and that the Coach is a resident of the country stated in the individual work order and is legally able to receive coaching fees in that country.</p>
       </Rule>
 
       <Rule title="8. No exclusivity">
