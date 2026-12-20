@@ -85,8 +85,11 @@ import (
 // 合わせる実態是正。特商法表示も同文面に揃える）。同日版 terms-2026-12-21
 // （#2122）と区別するため枝番にする。最終更新日は2026年12月21日のまま。
 // 米国版は本文無変更のため据え置く。ベル送信はせず、効力はデプロイ時から。
+// terms-2026-12-21c: 本体 #2137（第3条に登録年齢は日本13歳以上・米国18歳以上、
+// 第5条にコーチ登録は国内外18歳以上を明記）。実態合わせと新規条件の明記のため
+// 効力はデプロイ時から、ベル送信はしない（運営者決定2026-12-21）。最終更新日は2026年12月21日。
 const (
-	termsDocumentVersion      = "terms-2026-12-21b"
+	termsDocumentVersion      = "terms-2026-12-21c"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
 	privacyDocumentVersion    = "privacy-2026-12-17b"
 	// Provisional retention approved in #953; replace here after legal confirmation.

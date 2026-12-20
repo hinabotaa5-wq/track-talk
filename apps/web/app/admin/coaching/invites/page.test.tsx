@@ -47,6 +47,7 @@ async function fillRequired(withPhoto: boolean) {
   await type(inputs[4], "100m 10秒00");
   await type(areas[0], "全国大会の実績");
   await type(areas[1], "https://example.com/coach");
+  await act(async () => form.querySelector<HTMLInputElement>('[data-testid="invite-age-18-confirmed"]')!.click());
   if (withPhoto) {
     const fileInput = form.querySelector<HTMLInputElement>('input[type="file"]')!;
     const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
@@ -282,4 +283,22 @@ it("宛先メールを入れずに発行しようとすると送らずにエラ�
   await submit();
   await act(async () => { await Promise.resolve(); });
   expect(JSON.parse(posted()[0][1].body)).toMatchObject({ intended_email: "Elliot@example.com" });
+});
+
+// 本体 #2137：コーチ登録は国内外とも18歳以上。発行時の確認チェックがなければ送らない。
+it("18歳以上確認を入れずに発行しようとすると送らずにエラーを出し、入れれば age_18_confirmed を送る", async () => {
+  await render();
+  await fillRequired(true);
+  const check = container.querySelector<HTMLInputElement>('[data-testid="invite-age-18-confirmed"]')!;
+  expect(check.checked).toBe(true);
+  await act(async () => check.click());
+  await submit();
+  await act(async () => { await Promise.resolve(); });
+  const posted = () => apiFetch.mock.calls.filter(([path, options]) => path === "/v1/admin/coaching/invite-codes" && options?.method === "POST");
+  expect(posted()).toHaveLength(0);
+  expect(container.textContent).toContain("渡す相手が18歳以上であることを確認してください");
+  await act(async () => check.click());
+  await submit();
+  await act(async () => { await Promise.resolve(); });
+  expect(JSON.parse(posted()[0][1].body)).toMatchObject({ age_18_confirmed: true });
 });

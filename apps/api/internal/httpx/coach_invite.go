@@ -37,6 +37,9 @@ type coachInviteReq struct {
 	CountryCode             string   `json:"country_code"`
 	DesiredStandardPriceYen *int64   `json:"desired_standard_price_yen"`
 	DesiredPremiumPriceYen  *int64   `json:"desired_premium_price_yen"`
+	// 渡す相手が18歳以上であることの運営確認（本体 #2137）。コーチ登録は国内外とも
+	// 18歳以上のみで、申請画面の年齢判定ではなく発行時の確認で担保する。
+	Age18Confirmed bool `json:"age_18_confirmed"`
 }
 
 func coachInviteJSON(i db.CoachInviteCode) map[string]any {
@@ -68,6 +71,9 @@ func validateCoachInvite(req *coachInviteReq) (map[string]string, []string, []st
 	}
 	if !validInviteEmail(req.IntendedEmail) {
 		fields["intended_email"] = "渡す相手のメールアドレスを入力してください"
+	}
+	if !req.Age18Confirmed {
+		fields["age_18_confirmed"] = "渡す相手が18歳以上であることを確認してください"
 	}
 	if e := coachPublicTextError("名前", req.Name, 80); e != "" {
 		fields["name"] = e
@@ -237,8 +243,10 @@ func coachInviteAuditState(i db.CoachInviteCode) map[string]any {
 		"country_code":               i.CountryCode,
 		"desired_standard_price_yen": i.DesiredStandardPriceYen,
 		"desired_premium_price_yen":  i.DesiredPremiumPriceYen,
-		"created_at":                 i.CreatedAt,
-		"expires_at":                 i.ExpiresAt,
+		// 発行は18歳以上確認（age_18_confirmed）がなければ検証で止まるため、履歴に残る発行は確認済み（本体 #2137）。
+		"age_18_confirmed": true,
+		"created_at":       i.CreatedAt,
+		"expires_at":       i.ExpiresAt,
 	}
 }
 
@@ -342,6 +350,11 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		if current.Status == "suspended" || current.Status == "ended" {
 			return errCoachInviteUnavailable
 		}
+		// コーチ登録は国内外とも18歳以上（本体 #2137）。規約明記と発行時確認に加え、
+		// 直接申請画面に来た場合も、未成年（の可能性がある人）はコードを消費せずに止める。
+		if possiblyMinor(p, time.Now()) {
+			return errCoachAdultRequired
+		}
 		invite, err := q.UseCoachInvite(r.Context(), db.UseCoachInviteParams{Code: code, UsedBy: &p.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			// 未使用のまま期限が過ぎたコードは、存在しない・使用済みと分けて期限切れと返す（本体 #1465 実装1）。
@@ -423,6 +436,10 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	if errors.Is(err, errCoachAdultRequired) {
+		Error(w, http.StatusForbidden, "coach_adult_required", "コーチ登録は18歳以上であることが確認できる方のみです")
+		return
+	}
 	if errors.Is(err, errCoachTermsConsentRequired) {
 		Error(w, http.StatusConflict, "consent_version_changed", "コーチ向け条件への同意が必要です。条件を確認して、チェックを入れてからもう一度お試しください")
 		return
@@ -467,6 +484,8 @@ func (s *Server) useCoachInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 var errCoachInviteUnavailable = errors.New("coach invite unavailable")
+
+var errCoachAdultRequired = errors.New("coach registration requires confirmed adult")
 
 var errCoachInviteExpired = errors.New("coach invite expired")
 
