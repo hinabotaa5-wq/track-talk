@@ -10,6 +10,28 @@ import (
 // 日本語は空白・改行・URLを除いた文字数、英語はURLを除いた単語数で数える。
 // 言語は回答本文で判定する（日本語文字の割合20%以上で日本語）。
 
+// 下限の値（本体 #2093）。プレミアム各グループ200文字／100 words、まとめ100文字／50 words。
+// スタンダードは各グループと同じ2/3の比例で下げ、切りよく丸めた：
+// 合計500→330文字／250→170 words、各項目80→50・150→100文字／45→30・80→55 words。
+// Web（lib/answer-min-length.ts の定数）と必ず揃える。
+// エラー文は日本語表示では文字数だけを示し、英語辞書（i18n-en.ts）で単語数だけの文に訳す。
+const (
+	premiumSectionMinJP = 200
+	premiumSectionMinEN = 100
+	premiumSummaryMinJP = 100
+	premiumSummaryMinEN = 50
+	standardTotalMinJP  = 330
+	standardTotalMinEN  = 170
+	standardGoodMinJP   = 50
+	standardGoodMinEN   = 30
+	standardFixMinJP    = 100
+	standardFixMinEN    = 55
+	standardDrillMinJP  = 50
+	standardDrillMinEN  = 30
+	standardNextMinJP   = 50
+	standardNextMinEN   = 30
+)
+
 var answerURLPattern = regexp.MustCompile(`(?i)(https?://|www\.)\S+`)
 
 func stripAnswerURLs(s string) string {

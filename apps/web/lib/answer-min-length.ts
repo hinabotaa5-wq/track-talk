@@ -33,6 +33,23 @@ export function answerIsJapanese(texts: string[], fallbackLocale: string): boole
 
 export type AnswerMinField = { key: string; value: string; minJP: number; minEN: number };
 
+// 下限の値（本体 #2093）。プレミアム各グループ200文字／100 words、まとめ100文字／50 words。
+// スタンダードは各グループと同じ2/3の比例で下げ、切りよく丸めた：
+// 合計500→330文字／250→170 words、各項目80→50・150→100文字／45→30・80→55 words。
+// API（answer_min_length.go の定数）と必ず揃える。
+export const premiumSectionMinJP = 200;
+export const premiumSectionMinEN = 100;
+export const premiumSummaryMinJP = 100;
+export const premiumSummaryMinEN = 50;
+export const standardTotalMinJP = 330;
+export const standardTotalMinEN = 170;
+export const standardFieldMins: readonly { minJP: number; minEN: number }[] = [
+  { minJP: 50, minEN: 30 }, // 良い点
+  { minJP: 100, minEN: 55 }, // 改善点
+  { minJP: 50, minEN: 30 }, // ドリル
+  { minJP: 50, minEN: 30 }, // コーチなら明日から何をするか
+];
+
 // answerMinState は欄ごとの現在数・下限・不足と、合計の不足を返す。
 export function answerMinState(
   fields: AnswerMinField[],
