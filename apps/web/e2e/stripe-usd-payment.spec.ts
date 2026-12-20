@@ -26,6 +26,8 @@ test("米国居住の選手がスタンダードをドルで支払い、Webhook 
   await page.getByLabel("相談内容").fill("スタートの1歩目が詰まります。どこを直せばよいですか。");
   // 米国の選手から見て、米国在住のコーチは海外のコーチ。提供先の同意を取る。
   await page.getByRole("checkbox", { name: "上記を確認し、このコーチへのデータ提供に同意します" }).check();
+  // コーチの言語は登録国で決まる（本体 #2097）。米国コーチ（英語）×日本語表示の選手は言語が異なるため、翻訳同意も必須。
+  await page.getByRole("checkbox", { name: "上記を確認し、この申込みのやり取りを翻訳することに同意します" }).check();
   await expect(page.getByRole("button", { name: "申込み内容を確認する" })).toBeEnabled({ timeout: 30_000 });
   await page.getByRole("button", { name: "申込み内容を確認する" }).click();
 
