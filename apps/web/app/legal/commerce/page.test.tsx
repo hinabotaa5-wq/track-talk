@@ -54,6 +54,8 @@ it("公開文面に開発中の注記や販売を終えた追加相談を表示�
   // 支払時期・キャンセル・返金の欄にも PayPay の条件文を残さない（支払方法がカードのみのため）。
   expect(html).not.toContain("PayPay");
   expect(html).not.toContain("購入の時に6枚分の代金をまとめて決済します。");
+  expect(html).toContain("日本国外に住むコーチ（海外コーチ）へのスタンダードおよびプレミアムの申込みは、18歳以上であることが確認できる方のみができます。");
+  expect(html).toContain("法定代理人の許可があっても海外コーチへ申し込むことはできません。");
   expect(html).toContain("コーチが対応を始める前は依頼画面からキャンセルできます。");
   expect(html).toContain("スタンダードの契約は申込み時に成立し");
   expect(html).toContain("コーチの対応中一覧に表示された時刻から48時間以内");
