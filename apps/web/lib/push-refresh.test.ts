@@ -113,6 +113,57 @@ describe("refreshPushSubscription", () => {
     }
   });
 
+  it("keeps a registered device on when re-registration is rate limited on reload", async () => {
+    const existing = {
+      endpoint: "https://example.com/sub",
+      toJSON: () => ({ endpoint: "https://example.com/sub" }),
+      options: { userVisibleOnly: true, applicationServerKey: Uint8Array.from([1, 2, 3]).buffer },
+    };
+    stubServiceWorker(existing);
+    const store = stubCaches();
+    store.set("/.tracktalk-push-binding", Response.json({ userId: "user-1", subscriptionId: "sub-1" }));
+    mockedFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path === "/v1/push/public-key") return { public_key: "AQID" };
+      if (options?.method === "POST") throw Object.assign(new Error("rate limited"), { status: 429 });
+      return {};
+    });
+    // 429 で再登録が弾かれても、登録済みの端末をオフ／失敗と表示しない。
+    await expect(refreshPushSubscription("user-1")).resolves.toBe(true);
+  });
+
+  it("still fails when rate limited before this account was ever registered on the device", async () => {
+    const existing = {
+      endpoint: "https://example.com/sub",
+      toJSON: () => ({ endpoint: "https://example.com/sub" }),
+      options: { userVisibleOnly: true, applicationServerKey: Uint8Array.from([1, 2, 3]).buffer },
+    };
+    stubServiceWorker(existing);
+    stubCaches();
+    mockedFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path === "/v1/push/public-key") return { public_key: "AQID" };
+      if (options?.method === "POST") throw Object.assign(new Error("rate limited"), { status: 429 });
+      return {};
+    });
+    await expect(refreshPushSubscription("user-1")).rejects.toThrow("rate limited");
+  });
+
+  it("still fails on a non-transient registration error even with a saved binding", async () => {
+    const existing = {
+      endpoint: "https://example.com/sub",
+      toJSON: () => ({ endpoint: "https://example.com/sub" }),
+      options: { userVisibleOnly: true, applicationServerKey: Uint8Array.from([1, 2, 3]).buffer },
+    };
+    stubServiceWorker(existing);
+    const store = stubCaches();
+    store.set("/.tracktalk-push-binding", Response.json({ userId: "user-1", subscriptionId: "sub-1" }));
+    mockedFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+      if (path === "/v1/push/public-key") return { public_key: "AQID" };
+      if (options?.method === "POST") throw Object.assign(new Error("bad request"), { status: 400 });
+      return {};
+    });
+    await expect(refreshPushSubscription("user-1")).rejects.toThrow("bad request");
+  });
+
   it("still re-registers an existing subscription without asking the status endpoint", async () => {
     const existing = {
       endpoint: "https://example.com/sub",

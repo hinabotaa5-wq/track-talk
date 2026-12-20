@@ -1978,7 +1978,7 @@ export const en: Readonly<Record<string, string>> = {
   "コーチが添削を返したら通知します。あとから設定でいつでも切れます。": "We'll notify you when a coach returns your review. You can turn it off anytime in settings.",
   "あなたの投稿へのコメントやコメントへの返信、運営からのお知らせがこの端末に届きます。あとからマイページで変更できます。": "Comments on your posts, replies to your comments, and news from the operator will reach this device. You can change this later in My Page.",
   "通知を設定できませんでした。もう一度お試しください。": "Couldn't set up notifications. Please try again.",
-  "「あとで」を選んでから7日経つと、通知を設定できます。": "You can set up notifications 7 days after choosing \"Later\".",
+  "iPhone・iPadでは、ホーム画面に追加したアプリからだけ通知を許可できます。": "On iPhone and iPad, notifications can only be allowed from the app added to your Home Screen.",
   "通知の状態を確認できませんでした。もう一度お試しください。": "Couldn't check notification status. Please try again.",
   "ホーム画面に追加して通知を受け取る": "Add to Home Screen to get notifications",
   "返信が届いたら、すぐお知らせします": "We'll let you know as soon as you get a reply",
