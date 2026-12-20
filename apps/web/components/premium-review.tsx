@@ -76,7 +76,7 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
                       controls
                       playsInline
                       preload="metadata"
-                      className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"
+                      className={viewer === "coach" ? "mx-auto w-full max-w-[180px] max-h-[220px] rounded-xl bg-black object-contain" : "mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"}
                     />
                   ) : purgedNote ? (
                     <p className="text-xs text-slate-300">{purgedNote}</p>

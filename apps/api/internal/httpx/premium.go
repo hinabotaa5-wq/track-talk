@@ -265,6 +265,11 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
+	// 未成年（の可能性がある人）は海外コーチに申し込めない（本体 #2090）。
+	if err := requireCoachAgeEligible(p, nominee.CountryCode, time.Now()); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 	consentFields := map[string]string{}
 	validateForeignCoachConsent(consentFields, nominee.CountryCode, req.foreignCoachConsentReq)

@@ -6,8 +6,8 @@ import type { WorkOrder, WorkOrderTerms } from "@/lib/types";
 // 画面の最下部に置き、初期状態は折りたたみ(本体 #625)。配信記録の表示は出さない。
 export function WorkOrderTermsView({ terms, offered = false }: { terms: WorkOrderTerms; offered?: boolean }) {
   return (
-    <details id="work-order" className="scroll-mt-20 rounded-lg border border-white/20 bg-white/5 p-2 text-sm">
-      <summary className="cursor-pointer font-semibold text-white">{L("取引条件")}</summary>
+    <details id="work-order" className="scroll-mt-20 rounded-2xl border border-white/20 bg-white/5 p-4 text-sm">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-white">{L("取引条件")}</summary>
       <dl className="mt-2 space-y-1">
         {terms.items.map((item) => (
           <div key={item.label}>

@@ -447,6 +447,22 @@ export function hasEnglish(ja: string): boolean {
   return !!english && english[ja] !== undefined;
 }
 
+// 保存済みの定型文（プレミアムのグループ名「後半」等、チップで入る「私だけが映っています」等）を
+// 英語表示で出すときの辞書引き（本体 #2096）。機械翻訳が無い・対象外でも、辞書にある定型文は
+// 日本語のまま残さない。グループ名の重複回避で付く番号（「後半2」）は基の名前を引いて番号を保つ。
+// 辞書に無い自由文・日本語表示は原文のまま。L と違い、辞書に無くても警告を出さない。
+export function translateStoredText(text: string, locale: Locale = activeLocale): string {
+  if (locale !== "en" || !english) return text;
+  const found = english[text];
+  if (found !== undefined) return found;
+  const numbered = /^(.+?)(\d+)$/.exec(text);
+  if (numbered) {
+    const base = english[numbered[1]];
+    if (base !== undefined) return `${base}${numbered[2]}`;
+  }
+  return text;
+}
+
 // 英語の人は、辞書を当てるまで画面を隠す（日本語が一瞬見えるのを防ぐ）。3秒で必ず見せる。
 // 判定はブラウザ言語だけを見る（運営者決定 2026-11-13）。描画前の同期実行でチラつきを避ける。
 export const localePendingClass = "locale-pending";
