@@ -36,6 +36,15 @@ WHERE requester_id = $1;
 SELECT * FROM review_requests
 WHERE id = $1;
 
+-- name: MarkReviewAthleteOpened :exec
+-- 選手本人が、回答の届いた依頼詳細を開いた印（本体 #2095）。一覧の「開封済み」に使う。
+-- 回答前（添削中など）の閲覧では付けない。最初の1回だけ入れる。
+UPDATE review_requests
+SET athlete_opened_at = now()
+WHERE id = $1 AND requester_id = $2
+  AND status IN ('returned', 'clarifying')
+  AND athlete_opened_at IS NULL;
+
 -- name: LockReviewRequest :one
 SELECT * FROM review_requests WHERE id = $1 FOR UPDATE;
 

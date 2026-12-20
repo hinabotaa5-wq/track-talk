@@ -920,6 +920,8 @@ export type MyReviewRequestListItem = {
   canceled_at: string | null;
   withdrawal: ReviewWithdrawal | null;
   created_at: string;
+  // 回答の届いた詳細を選手が開いた時刻（本体 #2095）。開いていなければ null、古い API では無い。
+  athlete_opened_at?: string | null;
 };
 
 export type ReviewRequest = {

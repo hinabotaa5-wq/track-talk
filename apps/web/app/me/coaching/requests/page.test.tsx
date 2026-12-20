@@ -152,3 +152,22 @@ it("クエリなしで未ログインなら、戻り先はクエリなしの一�
   await render();
   expect(mocks.router.replace).toHaveBeenCalledWith(`/login?next=${encodeURIComponent("/me/coaching/requests")}`);
 });
+
+// 本体 #2095：回答を開いた依頼には、スタンダード・プレミアムとも「開封済み」を付け、
+// 状態は「回答済み」と出す。開いていないものには付けない。
+it.each([
+  ["スタンダード", "", { ...oneRequest, id: "req-open", status: "returned" as const, athlete_opened_at: "2026-11-18T00:00:00Z" }],
+  ["プレミアム", "plan=premium", { ...premiumRequest, id: "req-open", status: "returned" as const, athlete_opened_at: "2026-11-18T00:00:00Z" }],
+])("%sの一覧で開いた回答に「開封済み」と「回答済み」を出す（本体 #2095）", async (_label, query, opened) => {
+  mocks.query = query;
+  const unopened = { ...opened, id: "req-unopened", athlete_opened_at: null };
+  mocks.api.mockResolvedValue({ requests: [opened, unopened], meta: {} });
+  await render();
+  const rows = [...container.querySelectorAll("li")];
+  expect(rows).toHaveLength(2);
+  expect(rows[0].textContent).toContain("回答済み");
+  expect(rows[0].textContent).toContain("開封済み");
+  expect(rows[0].textContent).not.toContain("返却済み");
+  expect(rows[1].textContent).toContain("回答済み");
+  expect(rows[1].textContent).not.toContain("開封済み");
+});

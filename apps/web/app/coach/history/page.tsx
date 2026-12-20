@@ -64,7 +64,7 @@ export default function CoachHistoryPage() {
               </p>
               {isPremium(request) ? null : <p className="whitespace-pre-wrap break-words text-sm text-slate-200">{reviewQuestionText(request)}</p>}
               {request.returned_at ? (
-                <p className="text-xs text-slate-300">{L("返却 {date}", { date: formatDateTime(request.returned_at) })}</p>
+                <p className="text-xs text-slate-300">{L("回答 {date}", { date: formatDateTime(request.returned_at) })}</p>
               ) : null}
             </div>
             <Link
