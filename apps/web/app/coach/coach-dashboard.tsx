@@ -70,7 +70,7 @@ function Tile({
       className="relative flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-white/20 bg-white/10 px-1 py-3 text-center transition active:scale-[0.98]"
     >
       <Icon className="size-6" aria-hidden />
-      <span className="coach-tile-label whitespace-nowrap text-[11px] font-semibold leading-tight">{label}</span>
+      <span className="coach-tile-label max-w-full text-center text-[11px] font-semibold leading-tight [overflow-wrap:break-word]">{label}</span>
       {count > 0 ? (
         <span
           aria-hidden

@@ -1,5 +1,5 @@
 "use client";
-import { PremiumBadge } from "@/components/premium-review";
+import { PremiumBadge, StandardBadge } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
 import { L, t } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
@@ -10,7 +10,6 @@ import { PageLoading } from "@/components/page-loading";
 import { apiFetch } from "@/lib/api";
 import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
 import { formatDateTime } from "@/lib/format";
-import { reviewQuestionText } from "@/lib/review";
 import type { CoachRequests, CoachReviewRequest } from "@/lib/types";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -60,9 +59,8 @@ export default function CoachHistoryPage() {
             <div className="space-y-0.5">
               <p className="flex flex-wrap items-center gap-2 font-semibold text-white">
                 <span>{coachEventLabels[request.event]} · {coachTierLabels[request.tier]}</span>
-                {isPremium(request) ? <PremiumBadge /> : null}
+                {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
               </p>
-              {isPremium(request) ? null : <p className="whitespace-pre-wrap break-words text-sm text-slate-200">{reviewQuestionText(request)}</p>}
               {request.returned_at ? (
                 <p className="text-xs text-slate-300">{L("回答 {date}", { date: formatDateTime(request.returned_at) })}</p>
               ) : null}
@@ -71,7 +69,7 @@ export default function CoachHistoryPage() {
               href={`/coach/requests/${request.id}`}
               className="flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 text-sm font-semibold text-pure-white"
             >
-              {L("開く")}
+              {t(locale, "coach.reviewing.open")}
             </Link>
           </li>
         ))}
