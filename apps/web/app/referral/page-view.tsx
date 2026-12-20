@@ -4,6 +4,7 @@ import type { ComponentType, ReactNode } from "react";
 import { Copy, Gift, GraduationCap, Keyboard, Ticket } from "lucide-react";
 import { L } from "@/lib/i18n";
 import { YenPriceNote } from "@/components/yen-price-note";
+import { ReferralConditionsList } from "@/components/referral-conditions";
 
 // 紹介特典（¥1,000 クーポン2枚、本体 #1031・#1623）の説明ページ（本体 #823）。ログイン不要の静的ページで、データ取得はしない。
 type Step = { icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; title: string; body: string };
@@ -53,8 +54,8 @@ export function ReferralGuideView() {
     <div className="mx-auto max-w-2xl space-y-8">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("友達もあなたも20%OFF！")}</h1>
-        {/* 本体 #1612：バナーから移した条件文。タイトル直下・紹介の流れの前に置く。 */}
-        <p className="text-sm leading-relaxed">{L("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可")}</p>
+        {/* 本体 #1612：バナーから移した条件文。タイトル直下・紹介の流れの前に箇条書きで置く（本体 #2139）。 */}
+        <ReferralConditionsList className="text-sm leading-relaxed" />
         <p className="text-sm font-semibold leading-relaxed">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p>
         <YenPriceNote />
       </div>

@@ -2711,7 +2711,7 @@ it("#1601 T-A4・#1612：受付中で標準3,000円ちょうどのコーチが�
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 3000 }));
   await render();
   expect(referralBanner()?.textContent).toContain("友達もあなたも20%OFF！");
-  expect(referralBanner()?.textContent).not.toContain("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可");
+  for (const item of ["友達の初回購入で友達も20%OFF", "あなたにも友達1人ごとに20%OFFクーポン1枚", "有効化から6か月", "本人のみ", "1回の申込に1枚まで", "クーポンとの併用不可"]) expect(referralBanner()?.textContent).not.toContain(item);
   expect(before(referralBanner(), lead())).toBe(true);
 });
 
