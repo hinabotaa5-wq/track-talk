@@ -38,83 +38,95 @@ func recordCount(t *testing.T, s *Server, referrer, referee uuid.UUID, countID, 
 	return pairKey
 }
 
-func TestCommerceCouponAttributionPairAndActivation(t *testing.T) {
-	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
+// USD側も友達1人ごとに20%OFFクーポン1枚が pending で付与される（ペア成立を
+// 待たない）。再送では二重発行せず、履行完了＋48時間期限の経過後に有効化し、
+// 期限は有効化から6か月。JPY一覧にはUSDクーポンが混ざらない。
+func TestCommerceCouponPerFriendGrantAndActivation(t *testing.T) {
 	s := commerceTestServer(t)
 	ctx := context.Background()
-	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
-	referrer, referee1, referee2 := uuid.New(), uuid.New(), uuid.New()
-	terms := usCouponTerms(t)
-
-	// 帰属90日: 境界ちょうどは内、1秒過ぎは外。付け替えは競合。
-	if err := s.recordCommerceAttribution(ctx, referrer, referee1, now); err != nil {
+	referrer, buyer1, buyer2, coach := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	if _, err := s.pool.Exec(ctx, `INSERT INTO profiles (id) VALUES ($1), ($2), ($3), ($4)`,
+		referrer, buyer1, buyer2, coach); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.recordCommerceAttribution(ctx, referrer, referee1, now); err != nil {
-		t.Fatalf("attribution replay: %v", err)
+	// USD注文に対応する依頼行（返却済み、48時間期限は未来）。
+	mkRequest := func(buyer uuid.UUID) uuid.UUID {
+		t.Helper()
+		id := uuid.New()
+		if _, err := s.pool.Exec(ctx, `INSERT INTO review_requests
+			(id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, returned_at)
+			VALUES ($1, $2, 'coach', '100m', ARRAY['start'], $4, 'returned',
+				now()+interval '48 hours', $3, now())`, id, buyer, coach, id.String()); err != nil {
+			t.Fatal(err)
+		}
+		return id
 	}
-	if err := s.recordCommerceAttribution(ctx, uuid.New(), referee1, now); !errors.Is(err, commerce.ErrConflict) {
-		t.Fatalf("attribution reassignment accepted: %v", err)
+	order1 := mkRequest(buyer1)
+	created, err := s.q.CreateUSDReferralGrant(ctx, referrer, buyer1, order1.String())
+	if err != nil || !created {
+		t.Fatalf("first grant created=%v err=%v", created, err)
 	}
-	if counts, _, err := s.commerceAttributionCounts(ctx, referee1, now.Add(commerce.AttributionWindow)); err != nil || !counts {
-		t.Fatalf("90d boundary counts=%v err=%v", counts, err)
-	}
-	if counts, _, err := s.commerceAttributionCounts(ctx, referee1, now.Add(commerce.AttributionWindow+time.Second)); err != nil || counts {
-		t.Fatalf("past 90d counts=%v err=%v", counts, err)
-	}
-
-	// 1件目は繰越し、2件目でペア成立＋pending 2枚。再送で二重発行しない。
-	if key := recordCount(t, s, referrer, referee1, "c1", "ord-1", now, now, terms); key != "" {
-		t.Fatalf("first count formed pair %q", key)
-	}
-	pairKey := recordCount(t, s, referrer, referee2, "c2", "ord-2", now, now, terms)
-	if pairKey == "" {
-		t.Fatal("second count did not form pair")
-	}
-	if replay := recordCount(t, s, referrer, referee2, "c2", "ord-2", now, now, terms); replay != pairKey {
-		t.Fatalf("replay pair=%q want %q", replay, pairKey)
+	// 同じ注文の再送では二重発行しない。
+	if created, err := s.q.CreateUSDReferralGrant(ctx, referrer, buyer1, order1.String()); err != nil || created {
+		t.Fatalf("grant replay created=%v err=%v", created, err)
 	}
 	coupons, err := s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
 	if err != nil || len(coupons) != 1 {
 		t.Fatalf("coupons=%d err=%v, want 1 pending", len(coupons), err)
 	}
-	for _, coupon := range coupons {
-		if coupon.Status != commerce.CouponPending || coupon.BalanceMinor != 0 || coupon.Terms.DiscountPercent == nil || *coupon.Terms.DiscountPercent != 25 {
-			t.Fatalf("pending coupon = %+v", coupon)
-		}
+	if c := coupons[0]; c.Status != commerce.CouponPending || c.BalanceMinor != 0 ||
+		c.Terms.DiscountPercent == nil || *c.Terms.DiscountPercent != 20 {
+		t.Fatalf("pending coupon = %+v", c)
 	}
-	// クーポン利用注文はカウントしない。
-	if _, err := s.recordCommerceReferralCount(ctx, commerceReferralCountInput{
-		CountID: "c3", OrderID: "ord-3", ReferrerID: referrer, RefereeID: uuid.New(),
-		PurchasedAt: now, CouponUsed: true, Terms: terms, Now: now,
-	}); !errors.Is(err, commerce.ErrCouponUnusable) {
-		t.Fatalf("coupon-used count accepted: %v", err)
-	}
-
-	// 提供完了+14日未満は pending のまま、14日ちょうどで2枚同時 available。
-	completed := now.Add(48 * time.Hour)
-	outcomes := [2]commerce.OrderOutcome{
-		{OrderID: "ord-1", ProvisionCompletedAt: completed, ProvidedUnits: 1},
-		{OrderID: "ord-2", ProvisionCompletedAt: completed, ProvidedUnits: 1},
-	}
-	if dissolved, err := s.evaluateCommerceCouponPair(ctx, pairKey, outcomes, completed.Add(commerce.QualityClaimWindow-time.Second), terms); err != nil || dissolved {
-		t.Fatalf("early evaluate dissolved=%v err=%v", dissolved, err)
-	}
-	activateAt := completed.Add(commerce.QualityClaimWindow)
-	if dissolved, err := s.evaluateCommerceCouponPair(ctx, pairKey, outcomes, activateAt, terms); err != nil || dissolved {
-		t.Fatalf("activate dissolved=%v err=%v", dissolved, err)
+	// 2人目で2枚目が付く（1人目の有効化を待たない）。
+	order2 := mkRequest(buyer2)
+	if created, err := s.q.CreateUSDReferralGrant(ctx, referrer, buyer2, order2.String()); err != nil || !created {
+		t.Fatalf("second grant created=%v err=%v", created, err)
 	}
 	coupons, err = s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 1 {
+	if err != nil || len(coupons) != 2 {
+		t.Fatalf("coupons=%d err=%v, want 2 pending", len(coupons), err)
+	}
+	// 48時間期限前は有効化しない。
+	if err := s.activateReferralGrants(ctx, referrer); err != nil {
+		t.Fatal(err)
+	}
+	coupons, err = s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range coupons {
+		if c.Status != commerce.CouponPending {
+			t.Fatalf("coupon activated before the 48h deadline: %+v", c)
+		}
+	}
+	// 1人目の期限が過ぎたら、その1枚だけ有効化し、期限は有効化から6か月。
+	if _, err := s.pool.Exec(ctx, `UPDATE review_requests SET due_at=now()-interval '1 hour' WHERE id=$1`, order1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.activateReferralGrants(ctx, referrer); err != nil {
+		t.Fatal(err)
+	}
+	coupons, err = s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
+	if err != nil || len(coupons) != 2 {
 		t.Fatalf("coupons=%d err=%v", len(coupons), err)
 	}
-	for _, coupon := range coupons {
-		if coupon.Status != commerce.CouponAvailable || coupon.ExpiresAt.IsZero() {
-			t.Fatalf("activated coupon = %+v", coupon)
-		}
-		if want := commerce.AddCalendarMonths(activateAt, 6); !coupon.ExpiresAt.Equal(want) {
-			t.Fatalf("expiry=%v want %v (6 calendar months)", coupon.ExpiresAt, want)
-		}
+	byID := map[string]commerce.Coupon{}
+	for _, c := range coupons {
+		byID[c.ID] = c
+	}
+	active, ok := byID["referral20:"+order1.String()]
+	if !ok || active.Status != commerce.CouponAvailable || active.ExpiresAt.IsZero() {
+		t.Fatalf("activated coupon = %+v", active)
+	}
+	var expiryOK bool
+	if err := s.pool.QueryRow(ctx, `SELECT c.expires_at = g.available_at + interval '6 months'
+		FROM referral_grants g JOIN commerce_coupons c ON c.coupon_id=g.commerce_coupon_id
+		WHERE g.commerce_coupon_id=$1`, active.ID).Scan(&expiryOK); err != nil || !expiryOK {
+		t.Fatalf("expiry is not activation + 6 months: ok=%v err=%v", expiryOK, err)
+	}
+	if pending := byID["referral20:"+order2.String()]; pending.Status != commerce.CouponPending {
+		t.Fatalf("second coupon should stay pending: %+v", pending)
 	}
 	// JPY 一覧には USD クーポンが混ざらない。
 	if jpy, err := s.listCommerceCoupons(ctx, referrer, commerce.CurrencyJPY); err != nil || len(jpy) != 0 {
@@ -144,7 +156,7 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 	}
 	couponID := coupons[0].ID
 
-	// 25%OFFは$20未満で使える。他人・他通貨は使えない。
+	// 20%OFFは最低利用額なしで$20未満でも使える。他人・他通貨は使えない。
 	for _, in := range []commerceCouponReserveInput{
 		{CouponID: couponID, OwnerID: uuid.New(), OrderCurrency: commerce.CurrencyUSD, PriceMinor: 5000, ReservationID: "r-other", OrderID: "buy-other", Now: activateAt},
 		{CouponID: couponID, OwnerID: referrer, OrderCurrency: commerce.CurrencyJPY, PriceMinor: 5000, ReservationID: "r-jpy", OrderID: "buy-jpy", Now: activateAt},
@@ -155,7 +167,7 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 	}
 
 	estimateBelowMinimum, err := coupons[0].EstimateUse(referrer.String(), commerce.CurrencyUSD, 1999, false, activateAt)
-	if err != nil || estimateBelowMinimum.DiscountMinor != 499 {
+	if err != nil || estimateBelowMinimum.DiscountMinor != 399 {
 		t.Fatalf("no minimum and floor: %+v err=%v", estimateBelowMinimum, err)
 	}
 
@@ -184,7 +196,7 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 		t.Fatalf("concurrent reserves wins=%d errs=%v", wins, errs)
 	}
 	held, err := s.q.GetCommerceCoupon(ctx, couponID)
-	if err != nil || held.Status != "reserved" || held.BalanceMinor != 0 || held.ReservedMinor != 1250 {
+	if err != nil || held.Status != "reserved" || held.BalanceMinor != 0 || held.ReservedMinor != 1000 {
 		t.Fatalf("held coupon = %+v err=%v", held, err)
 	}
 	reservationID := *held.ReservationID
@@ -195,7 +207,7 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 		CouponID: couponID, OwnerID: referrer, OrderCurrency: commerce.CurrencyUSD,
 		PriceMinor: 5000, ReservationID: reservationID, OrderID: orderID, Now: activateAt,
 	})
-	if err != nil || estimate.DiscountMinor != 1250 {
+	if err != nil || estimate.DiscountMinor != 1000 {
 		t.Fatalf("reserve replay estimate=%+v err=%v", estimate, err)
 	}
 
@@ -233,11 +245,11 @@ func TestCommerceCouponReserveCommitReleaseConcurrency(t *testing.T) {
 	}
 
 	// 返金相殺の戻しは冪等で、額面を超えない。
-	restored, err := s.restoreCommerceCouponOffset(ctx, couponID, 1250, "refund-1", activateAt.Add(4*time.Hour))
+	restored, err := s.restoreCommerceCouponOffset(ctx, couponID, 1000, "refund-1", activateAt.Add(4*time.Hour))
 	if err != nil || restored.Status != commerce.CouponAvailable || restored.BalanceMinor != 0 {
 		t.Fatalf("restore = %+v err=%v", restored, err)
 	}
-	restored, err = s.restoreCommerceCouponOffset(ctx, couponID, 1250, "refund-1", activateAt.Add(5*time.Hour))
+	restored, err = s.restoreCommerceCouponOffset(ctx, couponID, 1000, "refund-1", activateAt.Add(5*time.Hour))
 	if err != nil || restored.BalanceMinor != 0 {
 		t.Fatalf("restore replay double-credited: %+v err=%v", restored, err)
 	}

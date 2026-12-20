@@ -441,3 +441,23 @@ func TestBothReferralOrdersCanceled(t *testing.T) {
 		t.Fatalf("dissolved=%v carryover=%v err=%v", dissolved, p.Unpaired(), err)
 	}
 }
+
+// #2088/#2121: 割合クーポンは発行時の率で計算する（新規20%・発行済み25%）。
+func TestPercentageCouponUsesIssuedPercent(t *testing.T) {
+	for _, tc := range []struct {
+		percent int16
+		want    int64
+	}{{20, 1999}, {25, 2499}} {
+		pct := tc.percent
+		c := Coupon{ID: "pct", OwnerID: "r1",
+			Terms:  CouponTerms{Currency: CurrencyUSD, DiscountPercent: &pct, ExpiryMonths: 6},
+			Status: CouponAvailable, AvailableAt: couponT0, ExpiresAt: AddCalendarMonths(couponT0, 6)}
+		est, err := c.EstimateUse("r1", CurrencyUSD, 9999, false, couponT0)
+		if err != nil || est.DiscountMinor != tc.want {
+			t.Fatalf("percent %d estimate %+v err=%v, want %d", tc.percent, est, err, tc.want)
+		}
+		if err := c.Reserve("res", "order", est, couponT0); err != nil {
+			t.Fatalf("percent %d reserve: %v", tc.percent, err)
+		}
+	}
+}
