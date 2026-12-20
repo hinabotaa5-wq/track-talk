@@ -6,7 +6,7 @@ import { L } from "@/lib/i18n";
 import type { ReviewAnnotationPhoto } from "@/lib/types";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
-// 注釈写真（本体 #2052）。コーチが選手動画を止めたコマを取り込み、ペン・直線・矢印・丸・文字で描き込んで回答に添える。
+// 注釈写真（本体 #2052）。コーチが選手動画を止めたコマを取り込み、ペン・直線・矢印・丸で描き込んで回答に添える。
 // 標準の Canvas と Pointer Events だけで作り、マウス・タッチ・ペンで動く。書き出しは JPEG で、API が中身を確かめて書き直す。
 // スタンダードは1回答に2枚まで、プレミアムはグループごとに2枚まで（まとめには付けない）。任意。
 
@@ -14,12 +14,11 @@ export const maxAnnotationPhotos = 2;
 // 取り込んだコマの長辺。API の上限（2048px）より小さく、手書きの線が読める大きさ。
 export const annotationLongSide = 1600;
 
-export type AnnotationTool = "pen" | "line" | "arrow" | "circle" | "text";
+export type AnnotationTool = "pen" | "line" | "arrow" | "circle";
 type Point = { x: number; y: number };
 export type AnnotationShape =
   | { tool: "pen"; color: string; points: Point[] }
-  | { tool: "line" | "arrow" | "circle"; color: string; from: Point; to: Point }
-  | { tool: "text"; color: string; at: Point; text: string };
+  | { tool: "line" | "arrow" | "circle"; color: string; from: Point; to: Point };
 
 export const annotationColors = [
   { value: "#ef4444", get label() { return L("赤"); } },
@@ -32,7 +31,6 @@ const toolLabels: Record<AnnotationTool, () => string> = {
   line: () => L("直線"),
   arrow: () => L("矢印"),
   circle: () => L("丸"),
-  text: () => L("文字"),
 };
 
 // 線の太さは画像の大きさに合わせる（長辺1600pxで6px）。
@@ -85,12 +83,6 @@ export function drawShape(ctx: CanvasRenderingContext2D, shape: AnnotationShape)
       ctx.stroke();
       break;
     }
-    case "text": {
-      ctx.font = `bold ${width * 6}px sans-serif`;
-      ctx.textBaseline = "top";
-      ctx.fillText(shape.text, shape.at.x, shape.at.y);
-      break;
-    }
   }
   ctx.restore();
 }
@@ -120,8 +112,6 @@ export function AnnotationEditor({
   const [color, setColor] = useState(annotationColors[0].value);
   const [shapes, setShapes] = useState<AnnotationShape[]>([]);
   const drawing = useRef<AnnotationShape | null>(null);
-  const [textAt, setTextAt] = useState<Point | null>(null);
-  const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
 
@@ -177,11 +167,6 @@ export function AnnotationEditor({
   function onPointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (!captured || sending) return;
     const at = point(event);
-    if (tool === "text") {
-      setTextAt(at);
-      setText("");
-      return;
-    }
     event.currentTarget.setPointerCapture?.(event.pointerId);
     drawing.current = tool === "pen" ? { tool, color, points: [at] } : { tool, color, from: at, to: at };
     redraw(shapes, drawing.current);
@@ -192,7 +177,7 @@ export function AnnotationEditor({
     if (!current) return;
     const at = point(event);
     if (current.tool === "pen") current.points.push(at);
-    else if (current.tool !== "text") current.to = at;
+    else current.to = at;
     redraw(shapes, current);
   }
 
@@ -200,13 +185,6 @@ export function AnnotationEditor({
     const current = drawing.current;
     drawing.current = null;
     if (current) setShapes((prev) => [...prev, current]);
-  }
-
-  function placeText() {
-    const value = text.trim();
-    if (textAt && value) setShapes((prev) => [...prev, { tool: "text", color, at: textAt, text: value }]);
-    setTextAt(null);
-    setText("");
   }
 
   async function save() {
@@ -284,28 +262,6 @@ export function AnnotationEditor({
             <button type="button" className="min-h-11 rounded-full border border-white/25 px-3 text-sm" disabled={shapes.length === 0}
               onClick={() => setShapes([])}>{L("全部消す")}</button>
           </div>
-          {textAt ? (
-            <div className="flex gap-2">
-              <input
-                autoFocus
-                className="min-w-0 flex-1 rounded-lg border border-white/20 bg-transparent p-2 text-sm"
-                aria-label={L("入れる文字")}
-                value={text}
-                maxLength={40}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  // 日本語の変換を確定する Enter では置かない。
-                  if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                    e.preventDefault();
-                    placeText();
-                  }
-                }}
-              />
-              <Button type="button" onClick={placeText}>{L("置く")}</Button>
-            </div>
-          ) : tool === "text" ? (
-            <p className="text-xs text-slate-300">{L("文字を入れたい場所をタップしてください")}</p>
-          ) : null}
           <p className="text-xs text-slate-300">{L("連絡先（SNS・メール・電話番号など）は書き込まないでください。描き込みの文字は翻訳されません。")}</p>
         </div>
       ) : null}

@@ -3,6 +3,8 @@
 import { CoachingVideo } from "@/components/coaching-video";
 import { AnnotationPhotoPicker } from "@/components/annotation-photos";
 import { useConfirm } from "@/components/confirm-dialog";
+import { useLeaveGuardOptional } from "@/components/leave-guard";
+import { clearCoachAnswerDraft, loadCoachAnswerDraft, saveCoachAnswerDraft, type PremiumAnswerDraft, type StandardAnswerDraft } from "@/lib/coach-answer-draft";
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
 import { WorkOrderView } from "@/components/work-order-terms";
@@ -37,7 +39,7 @@ import {
 import type { CoachReviewRequest, ReviewAnnotationPhoto } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 // 引き受けた依頼に返答を書くコーチの画面。
 
@@ -53,6 +55,7 @@ function Field({
   help,
   maxChars = maxResponseChars,
   minHint,
+  fieldKey,
 }: {
   label: string;
   value: string;
@@ -64,6 +67,8 @@ function Field({
   maxChars?: number;
   // 文字数下限の残り表示（本体 #1924）。下限対象の依頼でだけ渡す。
   minHint?: string;
+  // 記入漏れ時にスクロールする先の目印（本体 #2092）。
+  fieldKey?: string;
 }) {
   const over = value.length > maxChars;
   const helpId = useId();
@@ -71,6 +76,7 @@ function Field({
     <label className="block space-y-1 text-sm">
       <span className="font-semibold">{label}</span>
       <Textarea
+        data-answer-field={fieldKey}
         rows={3}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -99,18 +105,87 @@ function fieldErrors(err: unknown, locale: Locale): Record<string, string> {
   return { form: err instanceof Error ? err.message : t(locale, "common.sendFailed") };
 }
 
+// 下書き（本体 #2092）の復元値の形を確かめる。壊れた保存値は空として扱う。
+function draftString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+function draftPhotos(value: unknown): ReviewAnnotationPhoto[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((photo) => {
+    if (!photo || typeof photo !== "object") return [];
+    const p = photo as Record<string, unknown>;
+    if (typeof p.id !== "string") return [];
+    return [{
+      id: p.id,
+      url: typeof p.url === "string" ? p.url : null,
+      group_position: typeof p.group_position === "number" ? p.group_position : null,
+      expired: p.expired === true,
+      width: typeof p.width === "number" ? p.width : undefined,
+      height: typeof p.height === "number" ? p.height : undefined,
+    } as ReviewAnnotationPhoto];
+  });
+}
+
+// 記入中に画面を離れようとしたら「本当に離れますか？」と確認する（本体 #2092）。
+// 下書きは端末に残るので、既定の「データが消えます」ではなく下書き保存を伝える。
+function useAnswerLeaveGuard(dirty: boolean, locale: Locale) {
+  const guard = useLeaveGuardOptional();
+  useEffect(() => {
+    guard?.setLeaveMessage({
+      title: L("本当に離れますか？"),
+      body: L("入力中の回答は、この端末に下書きとして自動保存されます。"),
+    });
+    return () => guard?.setLeaveMessage(null);
+    // locale が変わったら文言も作り直す。
+  }, [guard, locale]);
+  useEffect(() => {
+    guard?.setDirty(dirty);
+    return () => guard?.setDirty(false);
+  }, [guard, dirty]);
+  return guard;
+}
+
+// 「回答を送る」で記入漏れ・文字数不足の欄へスクロールしてフォーカスする（本体 #2092）。
+function scrollToAnswerField(form: HTMLFormElement | null, key: string | null) {
+  if (!form || !key) return;
+  const el = form.querySelector<HTMLTextAreaElement>(`textarea[data-answer-field="${key}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.focus({ preventScroll: true });
+}
+function firstErrorField(errors: Record<string, string>, orderedKeys: string[]): string | null {
+  for (const key of orderedKeys) if (errors[key]) return key;
+  for (const key of Object.keys(errors)) {
+    const match = /^(sections\.\d+)\.annotation_photo_ids$/.exec(key);
+    if (match) return match[1];
+  }
+  return null;
+}
+
 function ResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
   const confirmDialog = useConfirm();
-  const [good, setGood] = useState("");
+  // 下書き（本体 #2092）。この端末の localStorage から復元し、入力のたびに保存する。送信成功で破棄する。
+  const [draft] = useState(() => loadCoachAnswerDraft<StandardAnswerDraft>(request.id, "standard"));
+  const [good, setGood] = useState(() => draftString(draft?.good));
   const guard = useSolicitationGuard(coachResponseGuard);
-  const [fix1, setFix1] = useState("");
-  const [drill, setDrill] = useState("");
-  const [hitokoto, setHitokoto] = useState("");
+  const [fix1, setFix1] = useState(() => draftString(draft?.fix1));
+  const [drill, setDrill] = useState(() => draftString(draft?.drill));
+  const [hitokoto, setHitokoto] = useState(() => draftString(draft?.hitokoto));
   // 依頼の作成時に固定した追加項目（本体 #1086）。固定の4項目の後に、同じ検証（300字・必須）の欄として出す。
   const offerItems = request.offer_items ?? [];
-  const [offerBodies, setOfferBodies] = useState<string[]>(() => offerItems.map(() => ""));
+  const [offerBodies, setOfferBodies] = useState<string[]>(() => offerItems.map((_, i) => draftString(draft?.offerBodies?.[i])));
   // 注釈写真（本体 #2052）。回答の見本動画・見どころの代わり。任意・2枚まで。
-  const [photos, setPhotos] = useState<ReviewAnnotationPhoto[]>([]);
+  const [photos, setPhotos] = useState<ReviewAnnotationPhoto[]>(() => draftPhotos(draft?.photos));
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = [good, fix1, drill, hitokoto, ...offerBodies].some((value) => value !== "") || photos.length > 0;
+  const leaveGuard = useAnswerLeaveGuard(dirty, locale);
+  useEffect(() => {
+    if (!dirty) {
+      clearCoachAnswerDraft(request.id, "standard");
+      return;
+    }
+    saveCoachAnswerDraft<StandardAnswerDraft>(request.id, "standard", { good, fix1, drill, hitokoto, offerBodies, photos });
+  }, [dirty, good, fix1, drill, hitokoto, offerBodies, photos, request.id]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { pending, acquire, release } = useActionLock();
   // 文字数下限（本体 #1924）。版1以上の依頼でだけ表示と送信前チェックを行う。
@@ -151,6 +226,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       });
       if (minState.totalRemaining > 0) next.response_total = L("回答全体で500文字以上、または英語で250 words以上で入力してください");
       setErrors(next);
+      scrollToAnswerField(formRef.current, firstErrorField(next, keys) ?? "good_point");
       return;
     }
     if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies].join("\n"))) return;
@@ -170,20 +246,25 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
           annotation_photo_ids: photos.map((photo) => photo.id),
         }),
       });
+      clearCoachAnswerDraft(request.id, "standard");
+      leaveGuard?.setDirty(false);
       onSent(sent);
     } catch (err) {
-      setErrors(fieldErrors(err, locale));
+      const next = fieldErrors(err, locale);
+      setErrors(next);
+      scrollToAnswerField(formRef.current, firstErrorField(next, ["good_point", "fix_points", "drill", "hitokoto", ...offerItems.map((_, i) => `offer_items.${i}`)]));
     } finally {
       release();
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
       <h2 className="font-bold">{t(locale, "coach.detail.responseTitle")}</h2>
       <p className="text-xs text-slate-300">
         {t(locale, "coach.detail.contactNote")}
       </p>
+      <p className="text-xs text-slate-300">{L("入力中の回答は、この端末に下書きとして自動保存されます。")}</p>
       {guard.warning}
       {minLengthApplies ? (
         <p className="text-xs text-slate-300">
@@ -197,13 +278,14 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       ) : null}
       {errors.response_total ? <p className="text-sm text-red-400">{errors.response_total}</p> : null}
       {/* 回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto 列を流用）。 */}
-      <Field label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} maxChars={maxStandardResponseChars} minHint={minHint(0)} help={minLengthApplies ? L("どこが良くて、なぜ良いかを書いてください") : undefined} />
-      <Field label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} maxChars={maxStandardResponseChars} minHint={minHint(1)} help={minLengthApplies ? L("どこで何が起きていて、なぜ直す必要があるかを書いてください") : undefined} />
-      <Field label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} maxChars={maxStandardResponseChars} minHint={minHint(2)} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
-      <Field label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} maxChars={maxStandardResponseChars} minHint={minHint(3)} help={minLengthApplies ? L("何を、どのくらい、どう意識してやるかを書いてください") : undefined} />
+      <Field fieldKey="good_point" label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} maxChars={maxStandardResponseChars} minHint={minHint(0)} help={minLengthApplies ? L("どこが良くて、なぜ良いかを書いてください") : undefined} />
+      <Field fieldKey="fix_points" label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} maxChars={maxStandardResponseChars} minHint={minHint(1)} help={minLengthApplies ? L("どこで何が起きていて、なぜ直す必要があるかを書いてください") : undefined} />
+      <Field fieldKey="drill" label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} maxChars={maxStandardResponseChars} minHint={minHint(2)} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
+      <Field fieldKey="hitokoto" label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} maxChars={maxStandardResponseChars} minHint={minHint(3)} help={minLengthApplies ? L("何を、どのくらい、どう意識してやるかを書いてください") : undefined} />
       {/* 追加項目（本体 #1086）。タイトルはコーチの自由入力なので原文のまま出す。 */}
       {offerItems.map((title, i) => (
         <Field
+          fieldKey={`offer_items.${i}`}
           key={`${i}-${title}`}
           label={title}
           value={offerBodies[i] ?? ""}
@@ -235,10 +317,31 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const confirmDialog = useConfirm();
   const groups = request.premium_groups ?? [];
   const guard = useSolicitationGuard(coachResponseGuard);
-  const [summary, setSummary] = useState("");
-  const [sections, setSections] = useState<Record<number, string>>({});
+  // 下書き（本体 #2092）。この端末の localStorage から復元し、入力のたびに保存する。送信成功で破棄する。
+  const [draft] = useState(() => loadCoachAnswerDraft<PremiumAnswerDraft>(request.id, "premium"));
+  const [summary, setSummary] = useState(() => draftString(draft?.summary));
+  const [sections, setSections] = useState<Record<number, string>>(() =>
+    Object.fromEntries(groups.flatMap((group) => {
+      const value = draftString(draft?.sections?.[group.position]);
+      return value ? [[group.position, value]] : [];
+    })));
   // グループごとの注釈写真（本体 #2052）。各2枚まで、まとめには付けない。
-  const [photos, setPhotos] = useState<Record<number, ReviewAnnotationPhoto[]>>({});
+  const [photos, setPhotos] = useState<Record<number, ReviewAnnotationPhoto[]>>(() =>
+    Object.fromEntries(groups.flatMap((group) => {
+      const list = draftPhotos(draft?.photos?.[group.position]);
+      return list.length ? [[group.position, list]] : [];
+    })));
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = summary !== "" || Object.values(sections).some((value) => value !== "")
+    || Object.values(photos).some((list) => list.length > 0);
+  const leaveGuard = useAnswerLeaveGuard(dirty, locale);
+  useEffect(() => {
+    if (!dirty) {
+      clearCoachAnswerDraft(request.id, "premium");
+      return;
+    }
+    saveCoachAnswerDraft<PremiumAnswerDraft>(request.id, "premium", { sections, summary, photos });
+  }, [dirty, sections, summary, photos, request.id]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { pending, acquire, release } = useActionLock();
   // 文字数下限（本体 #1924）。版1以上の依頼でだけ、各グループとまとめに表示と送信前チェックを行う。
@@ -267,6 +370,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       }
       if (Object.keys(next).length > 0) {
         setErrors(next);
+        scrollToAnswerField(formRef.current, firstErrorField(next, [...groups.map((group) => `sections.${group.position}`), "summary"]));
         return;
       }
     }
@@ -287,19 +391,23 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
           summary,
         }),
       });
+      clearCoachAnswerDraft(request.id, "premium");
+      leaveGuard?.setDirty(false);
       onSent(sent);
     } catch (err) {
-      setErrors(fieldErrors(err, locale));
+      const next = fieldErrors(err, locale);
+      setErrors(next);
+      scrollToAnswerField(formRef.current, firstErrorField(next, [...groups.map((group) => `sections.${group.position}`), "summary"]));
     } finally {
       release();
     }
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4" data-testid="premium-response-form">
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-4" data-testid="premium-response-form">
       <h2 className="font-bold">{L("回答を書く")}</h2>
       <p className="text-xs text-slate-300">{t(locale, "coach.detail.contactNote")}</p>
-      <p className="text-xs text-slate-300">{L("動画のグループごとに自由に書き、最後にまとめを書きます。根拠はグループ名で示してください（例：「スタートの動画2で…」）。")}</p>
+      <p className="text-xs text-slate-300">{L("入力中の回答は、この端末に下書きとして自動保存されます。")}</p>
       {minLengthApplies ? (
         <p className="text-xs text-slate-300">{L("各グループは300文字以上（英語は150 words以上）、まとめは200文字以上（英語は100 words以上）で書いてください。")}</p>
       ) : null}
@@ -308,11 +416,45 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         const value = sections[group.position] ?? "";
         const over = value.length > maxPremiumSectionChars;
         const error = errors[`sections.${group.position}`];
+        const focus = group.focus_note
+          ? athleteText(group.focus_note, group.focus_note_en, group.focus_note_ja, { mine: false, locale, state: group.focus_note_en_translation_state, altState: group.focus_note_ja_translation_state })
+          : null;
+        const groupVideos = group.videos.flatMap((video, i) => (video.video_url ? [{ video, index: i }] : []));
         return (
           <div key={group.position} className="space-y-2">
+          {/* 記入欄の上に、そのグループの質問文と小さい動画を付ける（本体 #2092）。 */}
+          {focus || groupVideos.length > 0 ? (
+            <div data-testid={`premium-form-context-${group.position}`} className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
+              {focus ? (
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm">{focus.text}</p>
+                  {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{focus.original}</p> : null}
+                  <TranslationNotices states={[focus.state]} />
+                </div>
+              ) : null}
+              {groupVideos.length > 0 ? (
+                <ul className="flex flex-wrap gap-2">
+                  {groupVideos.map(({ video, index }) => (
+                    <li key={video.position} className="space-y-1">
+                      <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: group.title, n: index + 1 })}</p>
+                      <CoachingVideo
+                        src={video.video_url ?? undefined}
+                        poster={video.thumbnail_url || undefined}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-[150px] max-w-full max-h-[190px] rounded-lg bg-black object-contain"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
           <label className="block space-y-1 text-sm">
             <span className="block break-words font-semibold">{translateStoredText(group.title)}</span>
-            <Textarea rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
+            <Textarea data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
             <span className="flex items-baseline justify-between text-xs">
               <span className="text-slate-300">{minLengthApplies ? remainingHint(sectionState(value)) : ""}</span>
               <span className={over ? "text-red-400" : "text-slate-300"}>{value.length}/{maxPremiumSectionChars}</span>
@@ -334,7 +476,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       })}
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <Textarea rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <Textarea data-answer-field="summary" rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
         <span className="flex items-baseline justify-between text-xs">
           <span className="text-slate-300">{minLengthApplies ? remainingHint(summaryState) : ""}</span>
           <span className={summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}>{summary.length}/{maxPremiumSummaryChars}</span>
@@ -358,12 +500,12 @@ function ChildSafetyContact({ requestID }: { requestID: string }) {
   const body = L("依頼ID: {id}\n日時:\n見聞きした内容（本人の言葉のまま）:\n通報した当局と日時:\n\nファイルを添付しないでください。", { id: requestID });
   const href = `mailto:${supportEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   return (
-    <details aria-label={L("児童安全に関する運営への連絡")} className="space-y-2 rounded-2xl border border-white/20 bg-white/5 p-4">
-      <summary className="cursor-pointer text-sm font-semibold">{L("児童安全に関する運営への連絡")}</summary>
-      <p className="text-xs leading-6 text-slate-200">
+    <details aria-label={L("児童安全に関する運営への連絡")} className="rounded-2xl border border-white/20 bg-white/5 p-4 text-sm">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">{L("児童安全に関する運営への連絡")}</summary>
+      <p className="mt-2 text-xs leading-6 text-slate-200">
         {L("未成年への虐待・ネグレクト・性的被害の疑いを知った場合は、当局へ直接通報し、運営へは並行して知らせてください（運営の返信を待たないでください）。未成年が関わる性的内容は、閲覧を止め、ダウンロード・スクリーンショット・保存・転送をしないでください。")}
       </p>
-      <a href={href} className="inline-block rounded-full border border-white/25 px-4 py-2 text-sm font-semibold text-slate-100 underline">
+      <a href={href} className="mt-3 inline-block rounded-full border border-white/25 px-4 py-2 text-sm font-semibold text-slate-100 underline">
         {L("依頼IDを入れて運営へメールする")}
       </a>
     </details>
@@ -486,7 +628,7 @@ export default function CoachReviewRequestPage() {
             controls
             playsInline
             preload="metadata"
-            className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"
+            className="mx-auto w-full max-w-[180px] max-h-[220px] rounded-xl bg-black object-contain"
           />
         ) : null}
         {isPremium(request) ? null : (<>
@@ -523,7 +665,7 @@ export default function CoachReviewRequestPage() {
       ) : null}
 
       {request.status === "in_review" || (request.status === "needs_info" && request.info_request?.from_status === "in_review") ? (
-        <CoachWithdrawForm requestID={request.id} token={token} onWithdrawn={() => router.push("/coach/reviewing")} />
+        <CoachWithdrawForm requestID={request.id} token={token} onWithdrawn={() => { clearCoachAnswerDraft(request.id); router.push("/coach/reviewing"); }} />
       ) : null}
 
       {sent === "response" && response ? <SentBanner text={t(locale, "coach.detail.responseSent")} /> : null}

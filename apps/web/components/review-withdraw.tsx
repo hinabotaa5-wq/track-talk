@@ -68,8 +68,8 @@ export function CoachWithdrawForm({
   }
 
   return (
-    <details className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
-      <summary className="cursor-pointer font-semibold">{L("この依頼を返却する")}</summary>
+    <details className="rounded-2xl border border-white/20 bg-white/5 p-4 text-sm">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">{L("この依頼を返却する")}</summary>
       <form onSubmit={onSubmit} className="mt-3 space-y-3">
         <p className="text-xs text-slate-300">{L("動画を確認できない場合や、添削として扱えない依頼を終了し、お支払いを全額返金・取消します。割引クーポンは返還します。")}</p>
         <label className="block space-y-1">
