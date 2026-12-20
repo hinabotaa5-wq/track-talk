@@ -126,10 +126,9 @@ func TestFeaturedAdminEndpoint(t *testing.T) {
 	if isF, order := storedFeatured(t, id); isF || order != nil {
 		t.Fatalf("stored after unset %v %v", isF, order)
 	}
-	// 検証エラー（true で order 欠落・null・0・負数・文字列・小数）は 400＋フィールドエラー。
+	// 検証エラー（true で order が0・負数・文字列・小数）は 400＋フィールドエラー。
+	// order 欠落・null は空欄として末尾に入る（本体 #2101。test_coach_setup_test.go）。
 	for _, body := range []map[string]any{
-		{"is_featured": true},
-		{"is_featured": true, "featured_order": nil},
 		{"is_featured": true, "featured_order": 0},
 		{"is_featured": true, "featured_order": -2},
 		{"is_featured": true, "featured_order": "1"},

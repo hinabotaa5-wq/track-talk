@@ -74,6 +74,7 @@ SELECT c.profile_id
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND NOT c.is_test
   AND c.country_code = 'JP'
   AND c.tier = sqlc.arg(tier)
   AND (sqlc.narg(requested_coach_id)::uuid IS NULL OR c.profile_id = sqlc.narg(requested_coach_id)::uuid)
@@ -118,6 +119,7 @@ SELECT id, requester_id, coach_id, requested_coach_id, old_status, plan FROM ove
 SELECT count(*) FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND NOT c.is_test
   AND c.tier = sqlc.arg(tier)
   AND sqlc.arg(event)::text = ANY (c.events)
   AND c.profile_id <> sqlc.arg(requester_id);
@@ -145,14 +147,16 @@ SELECT pg_advisory_xact_lock(hashtext('review_requester:' || sqlc.arg(requester_
 -- 動画添削で選べるコーチ。受付中で、担当種目・報酬口座の条件を満たす人。
 -- 海外コーチは運営が Wise で送金するため、Stripe の口座状態を条件にしない (本体 #1155)。
 -- 並びは人気や実績によらず日替わり(コーチの ID と今日の日付から決める)にし、全員が上に来る日が同じように回る。
-SELECT c.profile_id, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code
+SELECT c.profile_id, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code, c.is_test
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
   -- 受付可能な海外コーチの国は当面 US と GB のみ（本体 #1557）。それ以外の国の制度説明を
   -- 用意するまで指名候補に出さない（fail closed）。
   AND c.country_code IN ('JP', 'US', 'GB')
-  AND (NOT sqlc.arg(payments)::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
+  -- テスト用コーチは運営（admin）の指名候補にだけ出し、口座未登録でも申込みテストができる（本体 #2101）。
+  AND (NOT c.is_test OR EXISTS (SELECT 1 FROM profiles p WHERE p.id = sqlc.arg(requester_id) AND p.is_admin))
+  AND (NOT sqlc.arg(payments)::boolean OR c.payouts_enabled OR c.country_code <> 'JP' OR c.is_test)
   AND c.tier = sqlc.arg(tier)
   AND (sqlc.narg(requested_coach_id)::uuid IS NULL OR c.profile_id = sqlc.narg(requested_coach_id)::uuid)
   AND sqlc.arg(event)::text = ANY (c.events)
@@ -310,5 +314,5 @@ SELECT EXISTS (
     WHERE c.profile_id = sqlc.arg(coach_id)
       AND c.status = 'approved'
       AND c.on_duty
-      AND (c.payouts_enabled OR c.country_code <> 'JP')
+      AND (c.payouts_enabled OR c.country_code <> 'JP' OR c.is_test)
 )::boolean AS accepting;

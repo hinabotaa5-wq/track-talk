@@ -272,6 +272,7 @@ const countOnDutyCoaches = `-- name: CountOnDutyCoaches :one
 SELECT count(*) FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND NOT c.is_test
   AND c.tier = $1
   AND $2::text = ANY (c.events)
   AND c.profile_id <> $3
@@ -964,28 +965,30 @@ func (q *Queries) ListRecentReviewOutcomes(ctx context.Context, coachID *uuid.UU
 }
 
 const listReviewNominees = `-- name: ListReviewNominees :many
-SELECT c.profile_id, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code
+SELECT c.profile_id, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code, c.is_test
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
   -- 受付可能な海外コーチの国は当面 US と GB のみ（本体 #1557）。それ以外の国の制度説明を
   -- 用意するまで指名候補に出さない（fail closed）。
   AND c.country_code IN ('JP', 'US', 'GB')
-  AND (NOT $1::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
-  AND c.tier = $2
-  AND ($3::uuid IS NULL OR c.profile_id = $3::uuid)
-  AND $4::text = ANY (c.events)
-  AND c.profile_id <> $5
+  -- テスト用コーチは運営（admin）の指名候補にだけ出し、口座未登録でも申込みテストができる（本体 #2101）。
+  AND (NOT c.is_test OR EXISTS (SELECT 1 FROM profiles p WHERE p.id = $1 AND p.is_admin))
+  AND (NOT $2::boolean OR c.payouts_enabled OR c.country_code <> 'JP' OR c.is_test)
+  AND c.tier = $3
+  AND ($4::uuid IS NULL OR c.profile_id = $4::uuid)
+  AND $5::text = ANY (c.events)
+  AND c.profile_id <> $1
 ORDER BY md5(c.profile_id::text || extract(epoch FROM $6::timestamptz)::bigint::text)
 LIMIT 200
 `
 
 type ListReviewNomineesParams struct {
+	RequesterID      uuid.UUID  `json:"requester_id"`
 	Payments         bool       `json:"payments"`
 	Tier             string     `json:"tier"`
 	RequestedCoachID *uuid.UUID `json:"requested_coach_id"`
 	Event            string     `json:"event"`
-	RequesterID      uuid.UUID  `json:"requester_id"`
 	DayStart         time.Time  `json:"day_start"`
 }
 
@@ -998,6 +1001,7 @@ type ListReviewNomineesRow struct {
 	Achievements  string    `json:"achievements"`
 	PhotoPublicID *string   `json:"photo_public_id"`
 	CountryCode   string    `json:"country_code"`
+	IsTest        bool      `json:"is_test"`
 }
 
 // 動画添削で選べるコーチ。受付中で、担当種目・報酬口座の条件を満たす人。
@@ -1005,11 +1009,11 @@ type ListReviewNomineesRow struct {
 // 並びは人気や実績によらず日替わり(コーチの ID と今日の日付から決める)にし、全員が上に来る日が同じように回る。
 func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNomineesParams) ([]ListReviewNomineesRow, error) {
 	rows, err := q.db.Query(ctx, listReviewNominees,
+		arg.RequesterID,
 		arg.Payments,
 		arg.Tier,
 		arg.RequestedCoachID,
 		arg.Event,
-		arg.RequesterID,
 		arg.DayStart,
 	)
 	if err != nil {
@@ -1028,6 +1032,7 @@ func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNominees
 			&i.Achievements,
 			&i.PhotoPublicID,
 			&i.CountryCode,
+			&i.IsTest,
 		); err != nil {
 			return nil, err
 		}
@@ -1249,6 +1254,7 @@ SELECT c.profile_id
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND NOT c.is_test
   AND c.country_code = 'JP'
   AND c.tier = $1
   AND ($2::uuid IS NULL OR c.profile_id = $2::uuid)
@@ -1496,7 +1502,7 @@ SELECT EXISTS (
     WHERE c.profile_id = $1
       AND c.status = 'approved'
       AND c.on_duty
-      AND (c.payouts_enabled OR c.country_code <> 'JP')
+      AND (c.payouts_enabled OR c.country_code <> 'JP' OR c.is_test)
 )::boolean AS accepting
 `
 
