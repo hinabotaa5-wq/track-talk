@@ -20,11 +20,16 @@ export async function proxy(request: NextRequest) {
   ) {
     const guidance = new URL("/legal/japanese-documents", request.nextUrl.origin);
     guidance.searchParams.set("from", request.nextUrl.pathname);
-    const rewrite = NextResponse.rewrite(guidance);
-    rewrite.headers.set(
-      "Content-Security-Policy",
-      contentSecurityPolicy(Buffer.from(crypto.randomUUID()).toString("base64")),
-    );
+    // 通常経路と同じく、nonce はリクエストヘッダー側にも入れる。応答にだけ
+    // CSP を付けると Next が描くスクリプトに nonce が付かず、CSP で
+    // ブロックされてローディング表示のまま本文に差し替わらない（#2129）。
+    const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+    const csp = contentSecurityPolicy(nonce);
+    const headers = new Headers(request.headers);
+    headers.set("x-nonce", nonce);
+    headers.set("Content-Security-Policy", csp);
+    const rewrite = NextResponse.rewrite(guidance, { request: { headers } });
+    rewrite.headers.set("Content-Security-Policy", csp);
     return rewrite;
   }
   const url = process.env.SUPABASE_INTERNAL_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
