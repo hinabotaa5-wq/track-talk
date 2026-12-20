@@ -531,12 +531,13 @@ function CoachesAdmin({ token }: { token: string | null }) {
       const d = await apiFetch<{ application: { is_featured: boolean; featured_order: number | null } }>(`/v1/admin/coaching/coaches/${a.profile_id}/featured`, {
         method: "POST",
         token,
-        body: JSON.stringify(isFeatured ? { is_featured: true, featured_order: order } : { is_featured: false }),
+        body: JSON.stringify(isFeatured ? (order == null ? { is_featured: true } : { is_featured: true, featured_order: order }) : { is_featured: false }),
       });
       setItems((current) => current.map((x) => (x.profile_id === a.profile_id ? { ...x, is_featured: d.application.is_featured, featured_order: d.application.featured_order } : x)));
       setMessage("特集を設定しました");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "特集を設定できませんでした");
+      if (err instanceof ApiRequestError && err.fields) setMessage(Object.values(err.fields).join(" "));
+      else setMessage(err instanceof Error ? err.message : "特集を設定できませんでした");
     }
   }
 
@@ -649,6 +650,13 @@ function CoachesAdmin({ token }: { token: string | null }) {
             <CoachNameKanaForm key={`kana-${a.name_kana ?? ""}`} application={a} onSubmit={(kana) => setNameKana(a, kana)} />
             <CoachBestRecordDisplayForm key={a.best_record_display ?? "best_record"} application={a} onSubmit={(mode) => setBestRecordDisplay(a, mode)} />
             <CoachFeaturedForm key={`${a.is_featured ?? false}-${a.featured_order ?? ""}`} application={a} onSubmit={(isFeatured, order) => setFeatured(a, isFeatured, order)} />
+            {a.status === "approved" ? (
+              <p className="text-xs text-slate-200">
+                受付: {(a.accepting ?? a.on_duty) ? "受付中" : "受付停止中"}
+                {a.on_duty && a.accepting === false ? "（受付ON・口座未登録のため申込み不可）" : ""}
+                {a.is_test ? "／テスト用（公開一覧に出ない・運営だけ申込み可）" : ""}
+              </p>
+            ) : null}
             <CoachProofForm key={a.proof_url ?? ""} application={a} onSubmit={(url) => setProof(a, url)} />
             <CoachGalleryAdminForm key={(a.profile_photo_public_ids ?? []).join(",")} application={a} token={token} onSubmit={(ids) => setPhotos(a, ids)} />
             {a.status === "approved" ? (
@@ -798,7 +806,7 @@ function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachA
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
-        void onSubmit(featured, featured ? Number(order) : null).finally(() => setBusy(false));
+        void onSubmit(featured, featured && order.trim() !== "" ? Number(order) : null).finally(() => setBusy(false));
       }}
     >
       <span data-testid="coach-featured">
@@ -809,7 +817,7 @@ function CoachFeaturedForm({ application, onSubmit }: { application: AdminCoachA
         特集にする
       </label>
       <input
-        name="featured_order" aria-label="特集の並び順"
+        name="featured_order" aria-label="特集の並び順" placeholder="空欄で末尾"
         value={order}
         inputMode="numeric"
         onChange={(e) => setOrder(e.target.value)}

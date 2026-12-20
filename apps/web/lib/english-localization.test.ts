@@ -10,6 +10,7 @@ import {
   domesticMajorName,
   domesticMajorNameEn,
   domesticMajorVenue,
+  majorHostCountry,
 } from "./competition-display";
 import { formatEarningsYen } from "./format";
 import { installEnglish, setActiveLocale } from "./i18n";
@@ -69,6 +70,26 @@ describe("R-07 大会名の英語表示", () => {
     );
     expect(competitionLocation({ location: "東京", location_en: "" })).toBe("");
     expect(competitionLocation({ location: "東京", location_en: "Tokyo, Japan" })).toBe("Tokyo, Japan");
+  });
+
+  it("世界陸上・オリンピックの開催国は英語名で出す（#2099）", () => {
+    // 日本語表示は取り込み値のまま。
+    expect(majorHostCountry("中国")).toBe("中国");
+    expect(majorHostCountry("")).toBe("");
+    setActiveLocale("en");
+    // これからの開催国（世界陸上2027/2029/2031・五輪2028/2032）と正式名の表記ゆれ。
+    expect(majorHostCountry("中国")).toBe("China");
+    expect(majorHostCountry("中華人民共和国")).toBe("China");
+    expect(majorHostCountry("ケニア")).toBe("Kenya");
+    expect(majorHostCountry("ドイツ")).toBe("Germany");
+    expect(majorHostCountry("アメリカ合衆国")).toBe("United States");
+    expect(majorHostCountry("オーストラリア")).toBe("Australia");
+    expect(majorHostCountry("日本")).toBe("Japan");
+    // 不明・空は空にして、呼び出し側が行ごと出さない。英語名はそのまま。
+    expect(majorHostCountry("未知の国")).toBe("");
+    expect(majorHostCountry("")).toBe("");
+    expect(majorHostCountry("  ")).toBe("");
+    expect(majorHostCountry("China")).toBe("China");
   });
 });
 

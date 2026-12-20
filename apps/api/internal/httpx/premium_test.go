@@ -362,8 +362,11 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	if rec.Code != http.StatusCreated || created.BasePriceYen != 8000 || created.CashPriceYen != 6000 {
 		t.Fatalf("coupon create %d %s", rec.Code, rec.Body.String())
 	}
-	if form := f.lastSession(); form.Get("line_items[0][price_data][unit_amount]") != "6000" {
-		t.Fatalf("checkout amount %v", form)
+	if form := f.lastSession(); form.Get("line_items[0][price_data][unit_amount]") != "6000" ||
+		form.Get("line_items[0][price_data][currency]") != "jpy" ||
+		form.Get("line_items[0][price_data][product_data][name]") != "プレミアム" {
+		// 本体 #2091：クーポン適用時も金額は割引後のまま、商品名はプレミアム。
+		t.Fatalf("checkout amount/name %v", form)
 	}
 	if s := couponStatus(t, coupon); s != "reserved" {
 		t.Fatalf("coupon %s", s)

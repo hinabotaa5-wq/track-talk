@@ -25,7 +25,7 @@ WHERE id = $2 AND status = 'queued'
       WHERE c.profile_id = $1::uuid AND c.status = 'approved'
       FOR NO KEY UPDATE
   )
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type AssignReviewRequestParams struct {
@@ -101,6 +101,7 @@ func (q *Queries) AssignReviewRequest(ctx context.Context, arg AssignReviewReque
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -114,7 +115,7 @@ WHERE id = $1
   AND ((status = 'in_review' AND due_at > statement_timestamp())
     OR (status = 'needs_info' AND resubmit_by > statement_timestamp())
     OR status = 'awaiting_payment')
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type CancelUnstartedReviewParams struct {
@@ -189,6 +190,7 @@ func (q *Queries) CancelUnstartedReview(ctx context.Context, arg CancelUnstarted
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -270,6 +272,7 @@ const countOnDutyCoaches = `-- name: CountOnDutyCoaches :one
 SELECT count(*) FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND NOT c.is_test
   AND c.tier = $1
   AND $2::text = ANY (c.events)
   AND c.profile_id <> $3
@@ -291,7 +294,7 @@ func (q *Queries) CountOnDutyCoaches(ctx context.Context, arg CountOnDutyCoaches
 const createReviewRequest = `-- name: CreateReviewRequest :one
 INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, due_at, status, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, focus_note, subject_description, events, answer_min_length_version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, 1)
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type CreateReviewRequestParams struct {
@@ -411,6 +414,7 @@ func (q *Queries) CreateReviewRequest(ctx context.Context, arg CreateReviewReque
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -539,7 +543,7 @@ func (q *Queries) ExpireUnresubmittedReviewRequests(ctx context.Context) ([]Expi
 }
 
 const getReviewRequest = `-- name: GetReviewRequest :one
-SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version FROM review_requests
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at FROM review_requests
 WHERE id = $1
 `
 
@@ -610,12 +614,13 @@ func (q *Queries) GetReviewRequest(ctx context.Context, id uuid.UUID) (ReviewReq
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
 
 const listCoachCompleted = `-- name: ListCoachCompleted :many
-SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version FROM review_requests
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at FROM review_requests
 WHERE coach_id = $1::uuid
   AND status IN ('returned', 'clarifying')
 ORDER BY returned_at DESC NULLS LAST, id DESC
@@ -696,6 +701,7 @@ func (q *Queries) ListCoachCompleted(ctx context.Context, coachID uuid.UUID) ([]
 			&i.Events,
 			&i.OperatorNoticeSentAt,
 			&i.AnswerMinLengthVersion,
+			&i.AthleteOpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -708,7 +714,7 @@ func (q *Queries) ListCoachCompleted(ctx context.Context, coachID uuid.UUID) ([]
 }
 
 const listCoachReviewing = `-- name: ListCoachReviewing :many
-SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version FROM review_requests
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at FROM review_requests
 WHERE coach_id = $1::uuid
   AND status IN ('in_review', 'needs_info', 'clarifying')
 ORDER BY due_at
@@ -788,6 +794,7 @@ func (q *Queries) ListCoachReviewing(ctx context.Context, coachID uuid.UUID) ([]
 			&i.Events,
 			&i.OperatorNoticeSentAt,
 			&i.AnswerMinLengthVersion,
+			&i.AthleteOpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -800,7 +807,7 @@ func (q *Queries) ListCoachReviewing(ctx context.Context, coachID uuid.UUID) ([]
 }
 
 const listMyReviewRequests = `-- name: ListMyReviewRequests :many
-SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version FROM review_requests
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at FROM review_requests
 WHERE requester_id = $1
 ORDER BY created_at DESC
 LIMIT $2 OFFSET $3
@@ -885,6 +892,7 @@ func (q *Queries) ListMyReviewRequests(ctx context.Context, arg ListMyReviewRequ
 			&i.Events,
 			&i.OperatorNoticeSentAt,
 			&i.AnswerMinLengthVersion,
+			&i.AthleteOpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -957,28 +965,30 @@ func (q *Queries) ListRecentReviewOutcomes(ctx context.Context, coachID *uuid.UU
 }
 
 const listReviewNominees = `-- name: ListReviewNominees :many
-SELECT c.profile_id, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code
+SELECT c.profile_id, COALESCE(NULLIF(c.name, ''), 'コーチ')::text AS name, c.events, c.years, c.best_record, c.achievements, c.photo_public_id, c.country_code, c.is_test
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
   -- 受付可能な海外コーチの国は当面 US と GB のみ（本体 #1557）。それ以外の国の制度説明を
   -- 用意するまで指名候補に出さない（fail closed）。
   AND c.country_code IN ('JP', 'US', 'GB')
-  AND (NOT $1::boolean OR c.payouts_enabled OR c.country_code <> 'JP')
-  AND c.tier = $2
-  AND ($3::uuid IS NULL OR c.profile_id = $3::uuid)
-  AND $4::text = ANY (c.events)
-  AND c.profile_id <> $5
+  -- テスト用コーチは運営（admin）の指名候補にだけ出し、口座未登録でも申込みテストができる（本体 #2101）。
+  AND (NOT c.is_test OR EXISTS (SELECT 1 FROM profiles p WHERE p.id = $1 AND p.is_admin))
+  AND (NOT $2::boolean OR c.payouts_enabled OR c.country_code <> 'JP' OR c.is_test)
+  AND c.tier = $3
+  AND ($4::uuid IS NULL OR c.profile_id = $4::uuid)
+  AND $5::text = ANY (c.events)
+  AND c.profile_id <> $1
 ORDER BY md5(c.profile_id::text || extract(epoch FROM $6::timestamptz)::bigint::text)
 LIMIT 200
 `
 
 type ListReviewNomineesParams struct {
+	RequesterID      uuid.UUID  `json:"requester_id"`
 	Payments         bool       `json:"payments"`
 	Tier             string     `json:"tier"`
 	RequestedCoachID *uuid.UUID `json:"requested_coach_id"`
 	Event            string     `json:"event"`
-	RequesterID      uuid.UUID  `json:"requester_id"`
 	DayStart         time.Time  `json:"day_start"`
 }
 
@@ -991,6 +1001,7 @@ type ListReviewNomineesRow struct {
 	Achievements  string    `json:"achievements"`
 	PhotoPublicID *string   `json:"photo_public_id"`
 	CountryCode   string    `json:"country_code"`
+	IsTest        bool      `json:"is_test"`
 }
 
 // 動画添削で選べるコーチ。受付中で、担当種目・報酬口座の条件を満たす人。
@@ -998,11 +1009,11 @@ type ListReviewNomineesRow struct {
 // 並びは人気や実績によらず日替わり(コーチの ID と今日の日付から決める)にし、全員が上に来る日が同じように回る。
 func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNomineesParams) ([]ListReviewNomineesRow, error) {
 	rows, err := q.db.Query(ctx, listReviewNominees,
+		arg.RequesterID,
 		arg.Payments,
 		arg.Tier,
 		arg.RequestedCoachID,
 		arg.Event,
-		arg.RequesterID,
 		arg.DayStart,
 	)
 	if err != nil {
@@ -1021,6 +1032,7 @@ func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNominees
 			&i.Achievements,
 			&i.PhotoPublicID,
 			&i.CountryCode,
+			&i.IsTest,
 		); err != nil {
 			return nil, err
 		}
@@ -1033,7 +1045,7 @@ func (q *Queries) ListReviewNominees(ctx context.Context, arg ListReviewNominees
 }
 
 const lockQueuedReviewRequest = `-- name: LockQueuedReviewRequest :one
-SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version FROM review_requests
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at FROM review_requests
 WHERE id = $1
   AND status = 'queued'
   AND due_at > now()
@@ -1107,6 +1119,7 @@ func (q *Queries) LockQueuedReviewRequest(ctx context.Context, id uuid.UUID) (Re
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -1122,7 +1135,7 @@ func (q *Queries) LockReviewAssignment(ctx context.Context) error {
 }
 
 const lockReviewRequest = `-- name: LockReviewRequest :one
-SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version FROM review_requests WHERE id = $1 FOR UPDATE
+SELECT id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at FROM review_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockReviewRequest(ctx context.Context, id uuid.UUID) (ReviewRequest, error) {
@@ -1192,6 +1205,7 @@ func (q *Queries) LockReviewRequest(ctx context.Context, id uuid.UUID) (ReviewRe
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -1203,6 +1217,26 @@ SELECT pg_advisory_xact_lock(hashtext('review_requester:' || $1::uuid::text))
 // 同じ人の依頼の作成を1つずつにする。「同意待ちの18歳未満は1本目まで」の確認と作成のあいだに、別の作成を割り込ませない。
 func (q *Queries) LockReviewRequester(ctx context.Context, requesterID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockReviewRequester, requesterID)
+	return err
+}
+
+const markReviewAthleteOpened = `-- name: MarkReviewAthleteOpened :exec
+UPDATE review_requests
+SET athlete_opened_at = now()
+WHERE id = $1 AND requester_id = $2
+  AND status IN ('returned', 'clarifying')
+  AND athlete_opened_at IS NULL
+`
+
+type MarkReviewAthleteOpenedParams struct {
+	ID          uuid.UUID `json:"id"`
+	RequesterID uuid.UUID `json:"requester_id"`
+}
+
+// 選手本人が、回答の届いた依頼詳細を開いた印（本体 #2095）。一覧の「開封済み」に使う。
+// 回答前（添削中など）の閲覧では付けない。最初の1回だけ入れる。
+func (q *Queries) MarkReviewAthleteOpened(ctx context.Context, arg MarkReviewAthleteOpenedParams) error {
+	_, err := q.db.Exec(ctx, markReviewAthleteOpened, arg.ID, arg.RequesterID)
 	return err
 }
 
@@ -1220,6 +1254,7 @@ SELECT c.profile_id
 FROM coach_profiles c
 WHERE c.status = 'approved'
   AND c.on_duty
+  AND NOT c.is_test
   AND c.country_code = 'JP'
   AND c.tier = $1
   AND ($2::uuid IS NULL OR c.profile_id = $2::uuid)
@@ -1265,7 +1300,7 @@ WHERE id = $4
   AND status = 'in_review'
   AND info_requested_at IS NULL
   AND due_at > now()
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type RequestReviewInfoParams struct {
@@ -1351,6 +1386,7 @@ func (q *Queries) RequestReviewInfo(ctx context.Context, arg RequestReviewInfoPa
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -1371,7 +1407,7 @@ WHERE id = $3
   AND requester_id = $4
   AND status = 'needs_info'
   AND resubmit_by > now()
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type ResubmitReviewRequestParams struct {
@@ -1455,6 +1491,7 @@ func (q *Queries) ResubmitReviewRequest(ctx context.Context, arg ResubmitReviewR
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -1465,7 +1502,7 @@ SELECT EXISTS (
     WHERE c.profile_id = $1
       AND c.status = 'approved'
       AND c.on_duty
-      AND (c.payouts_enabled OR c.country_code <> 'JP')
+      AND (c.payouts_enabled OR c.country_code <> 'JP' OR c.is_test)
 )::boolean AS accepting
 `
 
@@ -1486,7 +1523,7 @@ WHERE id = $1
   AND coach_id = $2::uuid
   AND status = 'in_review'
   AND due_at > statement_timestamp()
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type StartReviewWorkParams struct {
@@ -1561,6 +1598,7 @@ func (q *Queries) StartReviewWork(ctx context.Context, arg StartReviewWorkParams
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }
@@ -1651,7 +1689,7 @@ WHERE id = $4
   AND (status = 'in_review' OR (status = 'needs_info' AND info_from_status = 'in_review'))
   AND returned_at IS NULL
   AND due_at > statement_timestamp()
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type WithdrawReviewRequestParams struct {
@@ -1736,6 +1774,7 @@ func (q *Queries) WithdrawReviewRequest(ctx context.Context, arg WithdrawReviewR
 		&i.Events,
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
+		&i.AthleteOpenedAt,
 	)
 	return i, err
 }

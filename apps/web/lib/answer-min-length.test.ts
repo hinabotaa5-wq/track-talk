@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { answerCharCount, answerIsJapanese, answerMinState, answerWordCount } from "./answer-min-length";
+import {
+  answerCharCount,
+  answerIsJapanese,
+  answerMinState,
+  answerWordCount,
+  premiumSectionMinEN,
+  premiumSectionMinJP,
+  premiumSummaryMinEN,
+  premiumSummaryMinJP,
+  standardFieldMins,
+  standardTotalMinEN,
+  standardTotalMinJP,
+} from "./answer-min-length";
 
 describe("answer min length", () => {
   it("counts Japanese chars without whitespace or URLs", () => {
@@ -16,13 +28,37 @@ describe("answer min length", () => {
   });
   it("reports per-field and total remaining", () => {
     const state = answerMinState(
-      [{ key: "good_point", value: "あ".repeat(80), minJP: 80, minEN: 45 }],
-      500,
-      250,
+      [{ key: "good_point", value: "あ".repeat(50), ...standardFieldMins[0] }],
+      standardTotalMinJP,
+      standardTotalMinEN,
       "ja",
     );
     expect(state.remaining).toEqual([0]);
-    expect(state.totalRemaining).toBe(420);
+    expect(state.totalRemaining).toBe(280);
     expect(state.ok).toBe(false);
+  });
+  // 本体 #2093：新しい下限の境界（プレミアム各グループ200文字／100 words、まとめ100文字／50 words、
+  // スタンダード合計330文字／170 words・各項目50/100/50/50文字／30/55/30/30 words）。
+  it("uses the lowered minimums at their boundaries", () => {
+    const section = (value: string) =>
+      answerMinState([{ key: "section", value, minJP: premiumSectionMinJP, minEN: premiumSectionMinEN }], 0, 0, "ja");
+    expect(section("あ".repeat(199)).ok).toBe(false);
+    expect(section("あ".repeat(200)).ok).toBe(true);
+    expect(section("word ".repeat(99)).ok).toBe(false);
+    expect(section("word ".repeat(100)).ok).toBe(true);
+    const summary = (value: string) =>
+      answerMinState([{ key: "summary", value, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN }], 0, 0, "ja");
+    expect(summary("").ok).toBe(false);
+    expect(summary("ま".repeat(99)).ok).toBe(false);
+    expect(summary("ま".repeat(100)).ok).toBe(true);
+    expect(summary("word ".repeat(49)).ok).toBe(false);
+    expect(summary("word ".repeat(50)).ok).toBe(true);
+    expect(standardFieldMins).toEqual([
+      { minJP: 50, minEN: 30 },
+      { minJP: 100, minEN: 55 },
+      { minJP: 50, minEN: 30 },
+      { minJP: 50, minEN: 30 },
+    ]);
+    expect([standardTotalMinJP, standardTotalMinEN]).toEqual([330, 170]);
   });
 });

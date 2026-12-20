@@ -12,8 +12,8 @@ export default function UsTermsPage() {
     <UsLegalPage
       title="Terms of Service (United States)"
       version={usLegalVersions.terms}
-      updated="December 17, 2026"
-      intro="These terms apply to customers who declare residence in the United States. Purchases are currently not accepted from residents of Washington, Connecticut, Nevada, Alaska and Colorado. Please read them together with the Privacy Policy (United States). For Washington and Nevada residents, the Consumer Health Data Privacy Policy is linked separately below; sales to residents of these states are currently suspended, and that policy is kept available for disclosure under applicable law."
+      updated="December 20, 2026"
+      intro="These terms apply to customers who declare residence in the United States. Purchases are currently not accepted from residents of Washington, Connecticut, Nevada, Alaska and Colorado. Please read them together with the Privacy Policy (United States). The liability-limit revision (sections 2, 12 and 14) takes effect on January 18, 2027 (Japan time); see the transitional provision in section 15. For Washington and Nevada residents, the Consumer Health Data Privacy Policy is linked separately below; sales to residents of these states are currently suspended, and that policy is kept available for disclosure under applicable law."
       sections={usTermsSections}
     />
   );

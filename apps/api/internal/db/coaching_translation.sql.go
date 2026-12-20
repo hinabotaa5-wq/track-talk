@@ -193,7 +193,7 @@ func (q *Queries) ListBackfillMessages(ctx context.Context) ([]CoachingMessage, 
 }
 
 const listBackfillReviewRequests = `-- name: ListBackfillReviewRequests :many
-SELECT r.id, r.requester_id, r.tier, r.event, r.focus, r.video_public_id, r.status, r.due_at, r.coach_id, r.created_at, r.updated_at, r.returned_at, r.question, r.requested_coach_id, r.requested_coach_name, r.base_price_yen, r.use_tickets, r.info_request, r.info_reason, r.info_requested_at, r.info_from_status, r.resubmit_by, r.original_question, r.video_replaced, r.resubmitted_at, r.withdrawn_at, r.withdrawn_by, r.withdrawn_from_status, r.withdraw_reason, r.videos_purged_at, r.retention_hold_at, r.assigned_at, r.started_at, r.timed_out_at, r.canceled_at, r.return_reason, r.reminder_12h_at, r.reminder_4h_at, r.pb, r.goal_time, r.wind_speed, r.body_condition, r.coupon_discount_yen, r.plan, r.offer_items, r.focus_note, r.subject_description, r.retention_anchor_at, r.video_retention_until, r.coach_material_retention_until, r.retention_policy, r.retention_selection_deadline, r.video_deletion_requested_at, r.video_deletion_requested_by, r.retention_access_closed, r.retention_was_held, r.text_retention_policy, r.text_legacy_delete_at, r.text_retention_athlete_consent_at, r.text_retention_coach_consent_at, r.events, r.operator_notice_sent_at, r.answer_min_length_version FROM review_requests r
+SELECT r.id, r.requester_id, r.tier, r.event, r.focus, r.video_public_id, r.status, r.due_at, r.coach_id, r.created_at, r.updated_at, r.returned_at, r.question, r.requested_coach_id, r.requested_coach_name, r.base_price_yen, r.use_tickets, r.info_request, r.info_reason, r.info_requested_at, r.info_from_status, r.resubmit_by, r.original_question, r.video_replaced, r.resubmitted_at, r.withdrawn_at, r.withdrawn_by, r.withdrawn_from_status, r.withdraw_reason, r.videos_purged_at, r.retention_hold_at, r.assigned_at, r.started_at, r.timed_out_at, r.canceled_at, r.return_reason, r.reminder_12h_at, r.reminder_4h_at, r.pb, r.goal_time, r.wind_speed, r.body_condition, r.coupon_discount_yen, r.plan, r.offer_items, r.focus_note, r.subject_description, r.retention_anchor_at, r.video_retention_until, r.coach_material_retention_until, r.retention_policy, r.retention_selection_deadline, r.video_deletion_requested_at, r.video_deletion_requested_by, r.retention_access_closed, r.retention_was_held, r.text_retention_policy, r.text_legacy_delete_at, r.text_retention_athlete_consent_at, r.text_retention_coach_consent_at, r.events, r.operator_notice_sent_at, r.answer_min_length_version, r.athlete_opened_at FROM review_requests r
 JOIN coach_profiles cp ON cp.profile_id = r.coach_id
 LEFT JOIN profiles ap ON ap.id = r.requester_id
 WHERE (CASE WHEN cp.country_code = 'JP' THEN 'ja' ELSE 'en' END) <> coalesce(ap.locale, 'ja')
@@ -274,6 +274,7 @@ func (q *Queries) ListBackfillReviewRequests(ctx context.Context) ([]ReviewReque
 			&i.Events,
 			&i.OperatorNoticeSentAt,
 			&i.AnswerMinLengthVersion,
+			&i.AthleteOpenedAt,
 		); err != nil {
 			return nil, err
 		}

@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch }));
 const label = "この添削はどうでしたか（任意）";
-const notice = "感想はすぐにコーチへ届きます。どの添削への感想かもコーチに分かります。あなたの名前はコーチに表示されず、感想が公開されることもありません。";
+const notice = "フィードバックとして今後の参考にさせていただきます。";
 const request = { id: "review-1", status: "returned", response: {}, feedback_submitted: false };
 let container: HTMLDivElement;
 let root: Root;
@@ -68,7 +68,8 @@ it("B2/D2: 空白は送信不可、既存APIに送信後は完了文だけにな
   await act(async () => send().click());
   expect(apiFetch).toHaveBeenCalledWith("/v1/coaching/requests/review-1/feedback", { method: "POST", token: "token", body: JSON.stringify({ body: "分かりやすかったです" }) });
   expect(textarea()).toBeNull();
-  expect(container.textContent).toBe("感想を送りました");
+  expect(container.textContent).toContain("感想を送りました");
+  expect(container.textContent).toContain("ありがとうございました。");
   await back(); expect(router.replace).toHaveBeenLastCalledWith("/coaching"); expect(router.back).not.toHaveBeenCalled();
 });
 it.each([new Error("network"), new ApiRequestError(500, "送信エラー")])("B2: 送信失敗はフォームを残す %s", async error => {

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useLeaveGuard } from "@/components/leave-guard";
 import { EmptyState, ErrorState } from "@/components/empty-state";
 import { cityPhotoSrc, preloadCityPhotos } from "@/lib/city-photo";
+import { majorHostCountry } from "@/lib/competition-display";
 import { displayableHostPhoto, displayableHostPhotoUrls, loadMajorHosts, peekMajorHosts, type HostPhotoCredit } from "@/lib/major-hosts";
 import type { MajorHost } from "@/lib/types";
 
@@ -73,11 +74,13 @@ function MajorHostList({ hosts, error }: { hosts: MajorHost[]; error: string }) 
   return (
     <div className="space-y-10">
       {hosts.map((host) => {
+        // 開催国は英語表示でも出す（#2099）。英語名が分からない国は行ごと出さない。
+        const country = majorHostCountry(host.country);
         const rows = [
           { label: L("日程"), value: scheduleRange(host.schedule_label, host.year) },
-          // 英語表示では日本語の会場・開催国を出さない（R-07）。
+          // 英語表示では日本語の会場を出さない（R-07）。
           host.venue && !(currentLocale() === "en" && /[぀-ヿ㐀-鿿]/.test(host.venue)) ? { label: L("会場"), value: host.venue } : null,
-          host.country && !(currentLocale() === "en" && /[぀-ヿ㐀-鿿]/.test(host.country)) ? { label: L("開催国"), value: host.country } : null,
+          country ? { label: L("開催国"), value: country } : null,
         ].filter((row) => row !== null);
         return (
           <article key={`${host.kind}-${host.year}`} className="space-y-6">

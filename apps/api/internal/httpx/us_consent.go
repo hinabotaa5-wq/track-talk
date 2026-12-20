@@ -30,8 +30,13 @@ import (
 // us-terms-2026-12-17b・us-privacy-2026-12-17b・chdpp-2026-12-17・
 // coach-addendum-2026-12-17: 本体 #1954（健康情報・翻訳の開示を実態に合わせて
 // 書き直し。マスキング前提の主張を削除）。同日の版が公開済みのため枝番にする。
+// us-terms-2026-12-20: 本体 #2103（責任限定条項 §12・分離可能性 §14・
+// §2 の助言実施の自己責任・経過措置 §15）。効力発生日は 2027-01-18（日本時間）
+// で、周知開始（掲載とベル通知の遅い方）は 2027-01-04 までに行うことが条件。
+// 間に合わない場合はデプロイ・通知の前に効力発生日を後ろへ移すこと。
+// プライバシー・CHDPP・追加条項は本文を変えていないため版を上げない。
 const (
-	usTermsVersion         = "us-terms-2026-12-17b"
+	usTermsVersion         = "us-terms-2026-12-20"
 	usPrivacyVersion       = "us-privacy-2026-12-17b"
 	usCHDPPVersion         = "chdpp-2026-12-17"
 	usCoachAddendumVersion = "coach-addendum-2026-12-17"

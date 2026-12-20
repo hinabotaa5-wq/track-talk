@@ -115,6 +115,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
+  localStorage.clear();
   apiFetch.mockReset();
   posted = [];
   uploads = [];
@@ -216,7 +217,7 @@ it("スタンダード：見本動画の欄・見どころは無く、注釈写�
   expect(container.textContent).toContain("接地の瞬間を見てください");
 });
 
-it("コマを取り込み、ペン・直線・矢印・丸・文字で描け、1つ戻す・全部消すが効く。保存した写真の ID を回答と一緒に送る", async () => {
+it("コマを取り込み、ペン・直線・矢印・丸で描け（文字は無い）、1つ戻す・全部消すが効く。保存した写真の ID を回答と一緒に送る", async () => {
   serve(base, (body) => ({ ...responded, response: { ...(responded.response as object), annotation_photos: (body.annotation_photo_ids as string[]).map((id) => ({ id, group_position: null, url: `https://x.example/${id}.jpg`, expired: false })) } }));
   await renderPage();
   await click("動画のコマに描き込んで写真を付ける");
@@ -239,19 +240,12 @@ it("コマを取り込み、ペン・直線・矢印・丸・文字で描け、1
   await click("1つ戻す", editor);
   await click("全部消す", editor);
   expect(undo().disabled).toBe(true);
-  // 文字：変換中の Enter では置かず、確定後の Enter で置く。
-  await click("文字", editor);
-  await stroke(canvas, [20, 20], [20, 20]);
-  const input = editor.querySelector('input[aria-label="入れる文字"]') as HTMLInputElement;
-  await fill(input, "接地");
-  await act(async () => {
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, isComposing: true }));
-  });
-  expect(undo().disabled).toBe(true);
-  await act(async () => {
-    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  });
-  expect(drawn).toContain("fillText");
+  // 本体 #2092：「文字」道具は無く、ペン・直線・矢印・丸だけが並ぶ。
+  const tools = [...editor.querySelectorAll('[role="group"][aria-label="道具"] button')].map((b) => b.textContent);
+  expect(tools).toEqual(["ペン", "直線", "矢印", "丸"]);
+  expect(editor.querySelector('input[aria-label="入れる文字"]')).toBeNull();
+  await click("ペン", editor);
+  await stroke(canvas, [20, 20], [40, 40]);
   expect(undo().disabled).toBe(false);
   await click("この写真を付ける", editor);
   expect(uploads).toHaveLength(1);
@@ -317,4 +311,26 @@ it("取り込めない動画（CORS で Canvas が汚れる）は、写真を作
   await captureFrame(editor);
   expect(editor.textContent).toContain("この動画からは写真を作れませんでした");
   expect(uploads).toHaveLength(0);
+});
+
+// 本体 #2092：付けた注釈写真も下書きに残り、再読み込み後に復元されて送信に添えられる。送信後は下書きが残らない。
+it("#2092 注釈写真が下書きで復元され、送信後に下書きが破棄される", async () => {
+  serve(base);
+  await renderPage();
+  await click("動画のコマに描き込んで写真を付ける");
+  const editor = container.querySelector('[data-testid="annotation-editor"]')!;
+  await captureFrame(editor);
+  await click("この写真を付ける", editor);
+  expect(localStorage.getItem("coach-answer-draft:r1:standard")).toContain("p");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  serve(base);
+  await renderPage();
+  const picker = container.querySelector('[data-testid="annotation-photo-picker"]')!;
+  expect(picker.querySelectorAll("img")).toHaveLength(1);
+  await fillStandard();
+  await click("返答を送る");
+  expect(posted).toHaveLength(1);
+  expect(posted[0].annotation_photo_ids).toHaveLength(1);
+  expect(localStorage.getItem("coach-answer-draft:r1:standard")).toBeNull();
 });
