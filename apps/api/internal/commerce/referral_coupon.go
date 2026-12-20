@@ -325,7 +325,7 @@ func (c Coupon) EstimateUse(ownerID string, orderCurrency CouponCurrency, priceM
 	discount := min(c.BalanceMinor, priceMinor)
 	if c.Terms.DiscountPercent != nil {
 		// Percentage is the issued coupon's own rate (20 new / 25 legacy).
-		discount = priceMinor / 4
+		discount = priceMinor * int64(*c.Terms.DiscountPercent) / 100
 	}
 	if discount <= 0 {
 		return Estimate{}, fmt.Errorf("%w: no balance", ErrCouponUnusable)
@@ -351,7 +351,7 @@ func (c *Coupon) Reserve(reservationID, orderID string, est Estimate, now time.T
 		return ErrConflict
 	}
 	if c.Terms.DiscountPercent != nil {
-		if est.DiscountMinor != est.PriceMinor/4 {
+		if est.DiscountMinor != est.PriceMinor*int64(*c.Terms.DiscountPercent)/100 {
 			return ErrConflict
 		}
 	} else if c.BalanceMinor < est.DiscountMinor {
