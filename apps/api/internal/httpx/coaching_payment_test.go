@@ -45,7 +45,9 @@ type fakeStripe struct {
 	enabled   map[string]bool
 	transfers []url.Values
 	// 送金を断らせるときの数。
-	failTransfers    int
+	failTransfers int
+	// 支払い画面（Checkout Session）の作成を断らせるときの数（#2153）。
+	failSessions     int
 	failAccountReads bool
 	accountReads     int
 	// 返金に答えるまで待つ時間（同時に送ったときの確かめに使う）。
@@ -218,6 +220,12 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 			state["status"] = "expired"
 			_ = json.NewEncoder(w).Encode(state)
 		case r.URL.Path == "/v1/checkout/sessions":
+			if f.failSessions > 0 {
+				f.failSessions--
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "api_error", "message": "synthetic failure"}})
+				return
+			}
 			f.sessions = append(f.sessions, r.PostForm)
 			f.sessionVersions = append(f.sessionVersions, r.Header.Get("Stripe-Version"))
 			n := len(f.sessions)
