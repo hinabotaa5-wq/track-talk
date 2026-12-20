@@ -352,3 +352,55 @@ func (q *Queries) FinalizeGrantCancelForCoupon(ctx context.Context, couponID uui
 		WHERE coaching_coupon_id=$1 AND cancel_pending_at IS NOT NULL AND canceled_at IS NULL`, couponID)
 	return err
 }
+
+// CancelPendingGrantsForCoachingCoupon は、取消し待ちの grant を、クーポンが確保中から
+// 抜けた後の状態で取り消し直す（#2148）。使用済みなら相殺して取り消し、それ以外は取り消す。
+// 取消し待ちでない grant には何もしない。
+func (q *Queries) CancelPendingGrantsForCoachingCoupon(ctx context.Context, couponID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, `SELECT referral_cancel_grant(id, cancel_reason) FROM referral_grants
+		WHERE coaching_coupon_id=$1 AND cancel_pending_at IS NOT NULL AND canceled_at IS NULL`, couponID)
+	return err
+}
+
+// CancelPendingGrantsForCommerceCoupon は USD クーポン版（#2148）。確保から戻って available なら
+// クーポンを取り消し（balance 0・イベント canceled）、使用済みなら相殺して grant を取り消す。
+func (q *Queries) CancelPendingGrantsForCommerceCoupon(ctx context.Context, couponID string) error {
+	_, err := q.db.Exec(ctx, `SELECT referral_cancel_grant(id, cancel_reason) FROM referral_grants
+		WHERE commerce_coupon_id=$1 AND cancel_pending_at IS NOT NULL AND canceled_at IS NULL`, couponID)
+	return err
+}
+
+// unpaidReviewRequestCond は DeleteUnpaidReviewRequests（queries/review_payment.sql）と同じ削除条件。
+const unpaidReviewRequestCond = `r.status = 'awaiting_payment'
+	AND r.created_at <= now() - interval '2 hours'
+	AND NOT EXISTS (SELECT 1 FROM review_payments pay WHERE pay.request_id = r.id
+		AND pay.status IN ('authorized', 'captured', 'partially_refunded', 'refund_pending'))`
+
+// UnpaidReviewRequestsWithReservedCoupon は、2時間で消える未払いの依頼のうち、クーポンを確保しているもの（#2148）。
+// 依頼が消えるとクーポンの request_id が NULL になり、取消し待ちと相殺の戻しを依頼から判定できなくなるため、
+// 消す前に依頼と一緒にクーポンを戻す。
+func (q *Queries) UnpaidReviewRequestsWithReservedCoupon(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, `SELECT r.id FROM review_requests r
+		WHERE `+unpaidReviewRequestCond+`
+		  AND EXISTS (SELECT 1 FROM coaching_coupons c WHERE c.request_id = r.id AND c.status = 'reserved')
+		ORDER BY r.created_at LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// DeleteUnpaidReviewRequest は、削除条件を満たしていれば依頼1件を消す（消したら true）。
+func (q *Queries) DeleteUnpaidReviewRequest(ctx context.Context, id uuid.UUID) (bool, error) {
+	tag, err := q.db.Exec(ctx, `DELETE FROM review_requests r WHERE r.id = $1 AND `+unpaidReviewRequestCond, id)
+	return err == nil && tag.RowsAffected() > 0, err
+}
