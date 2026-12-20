@@ -303,6 +303,8 @@ export type Profile = {
   birth_year_known?: boolean;
   // 購入前チェック「未成年の方は保護者に許可を取ってください」を出す相手なら true（API が profile から判定）。
   purchase_notice_required?: boolean;
+  // 確実に13歳未満なら true（API が判定）。申込み画面で早期に理由を出すために使う（本体 #2090）。
+  under_13_not_allowed?: boolean;
   minor_under_16_required?: boolean;
   created_at: string;
   updated_at?: string;

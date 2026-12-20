@@ -28,7 +28,7 @@ import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coachi
 import { TranslationNotices } from "@/components/translation-notice";
 import { formatDateTime } from "@/lib/format";
 import { supportEmail } from "@/lib/operator";
-import { t, type Locale, L } from "@/lib/i18n";
+import { t, type Locale, L, translateStoredText } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import {
   maxResponseChars,
@@ -453,7 +453,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
             </div>
           ) : null}
           <label className="block space-y-1 text-sm">
-            <span className="block break-words font-semibold">{group.title}</span>
+            <span className="block break-words font-semibold">{translateStoredText(group.title)}</span>
             <Textarea data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
             <span className="flex items-baseline justify-between text-xs">
               <span className="text-slate-300">{minLengthApplies ? remainingHint(sectionState(value)) : ""}</span>
@@ -463,13 +463,13 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
             </label>
             <AnnotationPhotoPicker
               requestId={request.id}
-              videos={group.videos.flatMap((video, i) => (video.video_url ? [{ label: L("{title} 動画{n}", { title: group.title, n: i + 1 }), url: video.video_url }] : []))}
+              videos={group.videos.flatMap((video, i) => (video.video_url ? [{ label: L("{title} 動画{n}", { title: translateStoredText(group.title), n: i + 1 }), url: video.video_url }] : []))}
               token={token}
               photos={photos[group.position] ?? []}
               onChange={(next) => setPhotos((prev) => ({ ...prev, [group.position]: next }))}
               error={errors[`sections.${group.position}.annotation_photo_ids`]}
               disabled={pending}
-              label={L("「{title}」の注釈写真（任意・{max}枚まで）", { title: group.title, max: 2 })}
+              label={L("「{title}」の注釈写真（任意・{max}枚まで）", { title: translateStoredText(group.title), max: 2 })}
             />
           </div>
         );

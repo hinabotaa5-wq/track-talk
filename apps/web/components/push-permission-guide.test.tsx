@@ -91,7 +91,7 @@ it("does not show an automatic sheet when this browser already has a subscriptio
   expect(requestPermission).not.toHaveBeenCalled();
 });
 
-it("honors the seven-day deferral when the user opens notification settings", async () => {
+it("lets the user open the sheet manually during the seven-day deferral and enable notifications", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
   try {
     await render();
@@ -99,30 +99,62 @@ it("honors the seven-day deferral when the user opens notification settings", as
     await click("あとで");
     expect(requestPermission).not.toHaveBeenCalled();
 
-    clock.mockReturnValue(1_000_000 + 7 * 24 * 60 * 60 * 1000 - 1);
+    // 「あとで」は自動表示だけを止める。自分で開けば期間中でもその場でオンにできる。
+    clock.mockReturnValue(1_000_000 + 60 * 1000);
     await click("通知設定");
+    expect(container.querySelector("dialog[open]")).not.toBeNull();
+    await click("通知を受け取る");
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(push.registerPushSubscription).toHaveBeenCalledExactlyOnceWith("fixture");
     expect(container.querySelector("dialog")).toBeNull();
-    // 「あとで」の期間中でも、通知のトグル画面へは辿れる。
-    expect(container.querySelector('a[href="/me/push"]')?.textContent).toContain("通知設定を開く");
+  } finally {
+    clock.mockRestore();
+  }
+});
 
+it("shows the home sheet again after seven days instead of only once ever", async () => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  try {
+    await render(true);
+    expect(container.querySelector("dialog[open]")).not.toBeNull();
+    await click("あとで");
+
+    // 7日以内は自動で出ない。
+    clock.mockReturnValue(1_000_000 + 7 * 24 * 60 * 60 * 1000 - 1);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render(true);
+    expect(container.querySelector("dialog")).toBeNull();
+
+    // 7日過ぎればまた自動で出る。
     clock.mockReturnValue(1_000_000 + 7 * 24 * 60 * 60 * 1000);
-    await click("通知設定");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render(true);
     expect(container.querySelector("dialog[open]")).not.toBeNull();
   } finally {
     clock.mockRestore();
   }
 });
 
-it("offers the review-specific sheet once per completed checkout and restarts the deferral on dismissal", async () => {
+it("offers the review-specific sheet once per completed checkout, but not during the deferral", async () => {
   const key = "tracktalk:push-guide:default:fixture:snoozed-until";
   localStorage.setItem(key, String(Date.now() + 1000));
 
+  // 「あとで」の期間中は、申込み完了でも自動では出さない。
+  await render(false, "first-review");
+  expect(container.querySelector("dialog")).toBeNull();
+  expect(requestPermission).not.toHaveBeenCalled();
+
+  localStorage.removeItem(key);
+  await render();
   await render(false, "first-review");
   expect(container.querySelector("dialog[open]")?.textContent).toContain("コーチが添削を返したら通知します。");
-  expect(requestPermission).not.toHaveBeenCalled();
   await click("あとで");
   expect(Number(localStorage.getItem(key))).toBeGreaterThan(Date.now() + 6 * 24 * 60 * 60 * 1000);
 
+  // 同じ申込みでは二度出ない。期間が過ぎれば次の申込みで出る。
+  localStorage.removeItem(key);
   await render();
   await render(false, "first-review");
   expect(container.querySelector("dialog[open]")).toBeNull();
@@ -149,6 +181,10 @@ it.each([
   expect(text).toContain("「ホーム画面に追加」を選び、「追加」をタップ");
   expect(text).toContain("ホーム画面の TrackTalk を開く");
   expect(text).not.toContain("Safari の共有ボタンをタップ");
+  // 未追加の iPhone ではこの場で許可できないので、理由を出して追加案内だけにする。
+  expect(text).toContain("ホーム画面に追加したアプリからだけ通知を許可できます");
+  const labels = [...container.querySelectorAll("dialog button")].map((item) => item.textContent);
+  expect(labels).not.toContain("通知を受け取る");
 });
 
 it("shows the Android app-settings step in an Android in-app browser when permission is denied", async () => {

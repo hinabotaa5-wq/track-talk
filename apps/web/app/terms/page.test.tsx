@@ -335,8 +335,8 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月18日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-18");
+  expect(html).toContain("最終更新日: 2026年12月20日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16b");
@@ -450,7 +450,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-18");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -514,7 +514,7 @@ it("A03: 第2条に対象地域とカード発行国条件の段落が出て、�
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-18");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -530,7 +530,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-18");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。
@@ -580,4 +580,50 @@ it("回答が医療上の診断・治療・リハビリの指示ではないこ�
   expect(html).toContain("医療上の診断・治療・リハビリテーションの指示ではありません");
   expect(html).toContain("ケガや痛みがあるときは、医療機関に相談してください。");
   expect(html).toContain("コーチは、回答・やりとりの中で、医療上の診断・治療・リハビリテーションの指示をしません。");
+});
+
+// 本体 #2103：責任限定（第16条の上限・例外・集計、第6条の助言実施の自己責任、附則の経過措置）。
+it("#2103: 第16条に定価基準の賠償上限と例外・集計・弁護士費用・漏洩・返金の定めがある", () => {
+  const a16 = article(16);
+  expect(a16).toContain("賠償額は、その損害の原因となった申込み1件の定価を上限とします。");
+  expect(a16).toContain("クーポン・紹介割引等の割引を適用する前の申込み料金（消費税込みの表示額）");
+  expect(a16).toContain("無料・全額割引の申込みの場合でも、上限は割引前の定価とし、実際に支払った額まで下がったり、ゼロになったりはしません。");
+  expect(a16).toContain("上限額は、その申込みの定価の通貨建てとし、換算はしません。");
+  expect(a16).toContain("同一の申込みに起因する複数の請求は合算してその申込みの定価を上限とし、異なる申込みに起因する請求は申込みごとに上限を適用して、申込みをまたいで合算しません。");
+  expect(a16).toContain("継続プランの場合は課金期間1期分を1単位とし、その期間に発生した事由に起因する請求の上限は、その期間の定価");
+  // 特別損害の除外と法令上の権利は弱めず、死亡・身体傷害等は上限・除外の対象外。
+  expect(a16).toContain("故意または重大な過失がある場合を除き、逸失利益などの特別な損害は賠償しません。");
+  expect(a16).toContain("次の損害・請求には、上記の金額上限も特別な損害の賠償除外も適用しません。(1) 死亡・身体傷害に起因する損害、(2) 運営の故意または重大な過失による損害、(3) 法定損害賠償請求（プライバシー法上の法定損害賠償請求を含みます）、(4) 法令で制限できない責任に基づく請求。");
+  expect(a16).toContain("法令で認められる利用者の権利を制限するものではありません。");
+  expect(a16).toContain("弁護士費用は原則として上限の内側とします。ただし、死亡・身体傷害に起因する請求、法定損害賠償請求に付随する弁護士費用、および法令で制限できない弁護士費用は上限の対象外とします。");
+  expect(a16).toContain("データ漏洩に起因する通常過失の損害賠償請求のうち、法定損害賠償請求でないものは上限の内側とします。ただし、漏洩時の通知・当局への報告・開示や削除の請求への対応など、法令上の対応義務自体は、上限や賠償除外によって制限しません。");
+  expect(a16).toContain("本条の上限は損害賠償の上限であり、返金条件に基づく返金義務そのものを減らすものではありません。返金を受けた額と同一の損害について、重ねて損害賠償を受けることはできません。");
+  // 全面免責にはしない（海外コーチ規約第12条(a)と矛盾させない）。
+  const html = renderToStaticMarkup(<TermsPage />);
+  expect(html).not.toContain("一切の責任を負いません");
+  expect(html).not.toContain("一切責任を負わない");
+  // 第17条の分離可能性は弱めていない。
+  expect(article(17)).toContain("一部の条項が無効でも、残りの条項は有効です。");
+});
+
+it("#2103: 第6条に助言実施の自己責任（体調と判断・痛み時は中止・未成年は保護者）がある", () => {
+  const a6 = article(6);
+  expect(a6).toContain("スタンダードおよびプレミアムの回答に含まれる助言を実際に練習に取り入れるかどうかは、利用者自身の体調と判断で決めてください。");
+  expect(a6).toContain("痛みや異常があるときは、助言に従って練習を続けず、練習を中止して医療機関に相談してください。");
+  expect(a6).toContain("未成年者が利用する場合は、保護者が助言を取り入れるかどうかを判断し、練習を見守ってください。");
+});
+
+it("#2103: 附則に効力発生日・経過措置・旧版の責任条項があり、版と最終更新日が揃う", () => {
+  const html = renderToStaticMarkup(<TermsPage />);
+  expect(html).toContain("最終更新日: 2026年12月20日");
+  expect(html).toContain("責任限定に関する改定（第6条・第16条）の効力発生日: 2027年1月18日（附則）");
+  const a18 = article(18);
+  expect(a18).toContain("2027年1月18日午前0時（日本時間）に効力を生じます。効力発生日は、最終更新日（2026年12月20日）とは別の日です。");
+  expect(a18).toContain("効力発生日前に購入した申込みと進行中の依頼には、購入時の規約版（terms-2026-12-18）を適用し、新定めの上限を遡って適用しません。");
+  expect(a18).toContain("金額上限の定めはありませんでした。");
+  expect(a18).toContain("効力発生日以後に購入する新規の申込みから新定めを適用します。継続プランは、効力発生日以後に開始する課金期間から新定めを適用します。");
+  expect(a18).toContain("本版への同意が記録されている場合でも、効力発生日前に購入した申込みについては、本附則により購入時版の責任に関する定めを適用します。");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
+  expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16b");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-17b");
 });

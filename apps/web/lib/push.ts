@@ -136,6 +136,13 @@ export async function currentPushSession(userId: string | null) {
   return session;
 }
 
+// 再登録の一時的な失敗か（429・通信断・サーバー側の失敗）。購読そのものの失敗
+// （status を持たない）や 4xx の確定した失敗は含めない。
+function isTransientPushError(err: unknown): boolean {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status === "number" && (status === 0 || status === 408 || status === 429 || status >= 500);
+}
+
 // VAPID の鍵を入れ替えたあと、前の鍵の購読を今の鍵で作り直して API に登録し直す。
 // 鍵が変わっていなくても登録し直す。API は届かなかった宛先を消すので、消されたままにしない。
 // OS の許可が granted のまま端末の購読だけが消えたとき、以前に有効化した端末だけ自動で再購読する。
@@ -148,12 +155,22 @@ export async function refreshPushSubscription(userId: string | null): Promise<bo
       await clearPushBinding();
       return false;
     }
-    if ((await readPushBinding())?.userId !== session.user.id) await clearPushBinding();
+    const binding = await readPushBinding();
+    if (binding?.userId !== session.user.id) await clearPushBinding();
     const existing = await currentPushSubscription();
     if (!existing) {
       return resubscribeIfPreviouslyEnabled(session.access_token, session.user.id);
     }
-    await registerCurrentPushSubscription(session.access_token, session.user.id);
+    try {
+      await registerCurrentPushSubscription(session.access_token, session.user.id);
+    } catch (err) {
+      // 既にこのアカウントで登録済み（紐付け保存済み）の端末は、再読み込み時の再登録が
+      // 429等の一時的な失敗で弾かれても登録自体は消えていない。「この端末: オフ／
+      // 通知を登録できませんでした」と誤表示せず、オンのまま次回の読み込みで再登録する。
+      // レート制限の枠そのものの見直しは #2100 の担当で、ここでは表示の誤りを直す。
+      if (binding?.userId === session.user.id && isTransientPushError(err)) return true;
+      throw err;
+    }
     return true;
   });
 }

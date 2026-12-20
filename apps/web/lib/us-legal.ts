@@ -14,8 +14,13 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 本体 #1954（2026-12-17）: 健康情報・翻訳の開示を実態に合わせて書き直し、
 // 4文書とも版を上げた（同日版が公開済みのため枝番）。マスキング前提の主張を
 // 削除し、健康情報が含まれることがあること、最小化は完全ではないことを明記。
+// us-terms-2026-12-20: 本体 #2103（責任限定条項 §12・分離可能性 §14・
+// §2 の助言実施の自己責任・経過措置 §15）。効力発生日は 2027-01-18（日本時間）
+// で、周知開始（掲載とベル通知の遅い方）は 2027-01-04 までに行うことが条件。
+// 間に合わない場合はデプロイ・通知の前に効力発生日を後ろへ移すこと。
+// プライバシー・CHDPP・追加条項は本文を変えていないため版を上げない。
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-17b",
+  terms: "us-terms-2026-12-20",
   privacy: "us-privacy-2026-12-17b",
   consumerHealthData: "chdpp-2026-12-17",
   coachAddendum: "coach-addendum-2026-12-17",
@@ -85,6 +90,7 @@ export const usTermsSections: LegalSection[] = [
     body: [
       "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, no paid follow-up question product, and no free clarification question for new questions. If a clarification question was already sent before this change, the coach replies once within seven days of that question; if no reply arrives within that period, the exchange ends.",
       "A form review (\"form diagnosis\") comments on running form and technique only. It is not a medical diagnosis, treatment, or rehabilitation instruction, and no result, record improvement, or medical effect is guaranteed.",
+      "Whether to put any advice in an answer into practice is for you to decide based on your own physical condition and judgment. If you have pain or anything feels abnormal, do not keep training by following the advice; stop training and consult a medical professional. Where a guardian is the contracting party for a minor's use, the guardian must decide whether the advice is put into practice and supervise the training.",
     ],
   },
   {
@@ -158,7 +164,19 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "12. Disputes: no arbitration",
+    title: "12. Liability limits, excluded damages, and service availability",
+    body: [
+      "To the fullest extent permitted by law, the Operator's total liability for damages arising from an order is capped at the list price of that order. \"List price\" means the order price shown on the confirmation screen before any coupon, referral, or other discount is applied, excluding sales tax (sales tax is collected for the state and is not consideration paid to the Operator). Even if a discount means you paid less than the list price, or paid nothing under a free or fully discounted order, the cap remains the pre-discount list price; it is not reduced to the amount you paid and does not become zero. The cap is denominated in the currency of that order's list price, without currency conversion. The cap does not apply to a claim that does not arise from an order or a billing period.",
+      "All claims arising from the same order are aggregated and subject to that order's single cap. Claims arising from different orders are subject to the cap for each order separately and are not aggregated across orders. For a continuing plan, one billing period is one unit, and the cap for claims arising from events in that period is the list price for that period (the price for that period before any discount, excluding sales tax).",
+      "To the fullest extent permitted by law, the Operator is not liable for indirect or consequential damages, or for lost profits.",
+      "Neither the cap nor the exclusion of indirect or consequential damages or lost profits applies to: (a) death or personal injury; (b) damages caused by the Operator's willful misconduct or gross negligence; (c) statutory damages claims, including statutory damages under privacy laws such as the CCPA; or (d) liability that cannot be limited by law, including claims under state consumer protection law. Nothing in this section limits any right that the law gives you and that cannot be waived.",
+      "Statutory damages, including statutory damages under privacy laws, are outside the cap. Attorneys' fees are within the cap in principle, except that attorneys' fees accompanying a claim for death or personal injury or a statutory claim, and attorneys' fees that cannot be limited by law, are outside the cap. Ordinary-negligence damages arising from a data breach that are not a statutory claim are within the cap. The cap and the exclusion do not limit the Operator's duties under law to give notice of a breach, report to authorities, or respond to access or deletion requests.",
+      "The cap is a cap on damages. It does not reduce any refund obligation under the refund terms in section 6, and you may not recover both a refund and damages for the same loss.",
+      "Subject to the exceptions above and to rights that cannot be waived by law, the service is provided \"as is\" and \"as available\". The Operator does not guarantee that the service will always be available without interruption.",
+    ],
+  },
+  {
+    title: "13. Disputes: no arbitration",
     body: [
       "These terms contain no arbitration clause and no class-action waiver. Please first contact the refund and support desk at " +
         supportEmailAddress +
@@ -166,14 +184,21 @@ export const usTermsSections: LegalSection[] = [
     ],
   },
   {
-    title: "13. Changes and contact",
+    title: "14. Severability",
+    body: [
+      "If any provision of these terms is held invalid or unenforceable, the remaining provisions remain in full effect. Some states do not allow the exclusion or limitation of certain damages or liability; if the law of your state does not allow a limitation or exclusion in section 12, that limitation or exclusion does not apply to you to the extent it is not allowed.",
+    ],
+  },
+  {
+    title: "15. Changes, transitional provision, and contact",
     body: [
       "When these terms change, we notify you of the changes and the date they take effect through an announcement in the service, and the version changes. If you continue using the service after that notice, you are deemed to have agreed to the revised terms. If you do not agree, stop using the service and close your account. The version and language of the terms you first consented to are recorded in our consent log.",
+      "Transitional provision for the December 20, 2026 revision (liability limits): the advice provision added to section 2, section 12, and section 14 take effect at 12:00 a.m. Japan time on January 18, 2027. That effective date is different from the last updated date (December 20, 2026). Orders purchased before the effective date, and requests already in progress, are governed by the version in effect at the time of purchase (us-terms-2026-12-17b), and the new cap and exclusion do not apply retroactively. Under that prior version there was no monetary cap, no exclusion of indirect or consequential damages or lost profits, no \"as is\" clause, and no severability clause in these terms, and section 2 stated that a form review is not a medical diagnosis, treatment, or rehabilitation instruction and that no result, record improvement, or medical effect is guaranteed, without the advice provision added by this revision. The new provisions apply to new orders purchased on or after the effective date and, for a continuing plan, to billing periods that begin on or after the effective date. Even if the consent log records this version, an order purchased before the effective date is governed by the prior liability provisions under this transitional provision.",
       `Operator: Hinata Nakakubo (sole proprietor, Japan). Postal address: ${promotionalPostalAddress}. Contact: ${supportEmailAddress}.`,
     ],
   },
   {
-    title: "14. Language",
+    title: "16. Language",
     body: [englishPrevailsClause("for customers who reside in the United States")],
   },
 ];

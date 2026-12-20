@@ -65,6 +65,15 @@ describe("API のエラー文の表示言語（本体 #530）", () => {
     expect(apiErrorText(err, "")).toBe("本文は1〜200文字で入力してください");
   });
 
+  it("レート制限の文は日英とも待機案内つきで出す（本体 #2100）", () => {
+    const message = "リクエストが多すぎます。しばらく待ってからもう一度お試しください";
+    expect(new ApiRequestError(429, { error: { code: "rate_limited", message } }).message).toBe(message);
+    installEnglish(en);
+    setActiveLocale("en");
+    expect(new ApiRequestError(429, { error: { code: "rate_limited", message } }).message)
+      .toBe("Too many requests. Please wait a moment and try again.");
+  });
+
   it("英語の表示では辞書の英語にし、辞書に無い文は日本語を混ぜずに一般的な英語にする", () => {
     installEnglish(en);
     setActiveLocale("en");
