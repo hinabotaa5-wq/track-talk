@@ -161,7 +161,7 @@ func TestCoachingTranslationBudgetPriority(t *testing.T) {
 	execSQLArgs(t, `TRUNCATE coaching_translation_attempts`)
 	execSQLArgs(t, `INSERT INTO coaching_translation_attempts (attempted_at, purpose)
 		SELECT now() - interval '2 hours', 'chat' FROM generate_series(1, 200)`)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, foreignCoachConsentBody(translationConsentBody(map[string]any{"guardian_permission": true}))); rec.Code != http.StatusOK {
 		t.Fatalf("submit %d %s", rec.Code, rec.Body.String())
 	}
 	waitForItem(t, trConsultation, c.ID, "question", trFailed)

@@ -125,7 +125,7 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		// 記録ピルの表示モード（本体 #1191）。キーは常に出す。
 		"best_record_display": c.BestRecordDisplay,
 		// 特集の指定と並び順（本体 #1193）。運営が読み戻すために返す。公開側には出さない。
-		"is_featured":    c.IsFeatured,
+		"is_featured": c.IsFeatured,
 		// テスト用フラグ（#1814）。運営が読み戻すために返す。公開側には出さない。
 		"is_test":        c.IsTest,
 		"featured_order": c.FeaturedOrder,
@@ -137,13 +137,16 @@ func (s *Server) coachProfileJSON(c db.CoachProfile) map[string]any {
 		"applied_at":     c.AppliedAt,
 		"reviewed_at":    c.ReviewedAt,
 		"on_duty":        c.OnDuty,
+		// 実際に申込みを受け付けているか（本体 #2101）。受付ONでも国内・口座未登録なら申込みは受け付けていない。
+		// テスト用コーチは口座未登録でも運営の申込みテストを受け付ける。表示はこの値に合わせる。
+		"accepting":      c.Status == "approved" && c.OnDuty && (s.payoutsReady(c) || c.IsTest),
 		"daily_cap":      c.DailyCap,
 		"capacity_limit": c.CapacityLimit,
 		// コーチの国（本体 #932）。運営が設定する。コーチ本人は読み取りのみ。
 		"country_code": c.CountryCode,
 		// 名前のカタカナ読み（本体 #1888）。運営が設定する。コーチ本人は読み取りのみ。未設定は空文字。
 		"name_kana": c.NameKana,
-		"photo_url":    s.coachPhotoURL(c.PhotoPublicID),
+		"photo_url": s.coachPhotoURL(c.PhotoPublicID),
 		// いまの版のパーソナル指導の誓約をしたか。
 		"pledged": pledged(c), "pledged_current": pledgedCurrent(c), "pledge_version": c.PledgeVersion,
 		// 報酬の受け取り口座（Stripe）の登録が済み、受付やパーソナル指導の承諾ができるか。
@@ -626,6 +629,8 @@ func (s *Server) listCoachApplications(w http.ResponseWriter, r *http.Request) {
 		// 応募フォームの希望価格（本体 #1052）。未入力なら null。承認は価格申請の一覧で行う。
 		DesiredStandardPriceYen *int32 `json:"desired_standard_price_yen"`
 		DesiredPremiumPriceYen  *int32 `json:"desired_premium_price_yen"`
+		// 実際に申込みを受け付けているか（本体 #2101）。coachProfileJSON の accepting と同じ判定。
+		Accepting bool `json:"accepting"`
 	}
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
@@ -638,7 +643,8 @@ func (s *Server) listCoachApplications(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]application, 0, len(rows))
 	for _, row := range rows {
-		a := application{ListCoachApplicationsRow: row, PhotoURL: s.coachPhotoURL(row.PhotoPublicID), ProofImageURL: s.coachGalleryImageURL(row.ProofImagePublicID), ProfilePhotoURLs: s.coachGalleryImageURLs(row.ProfilePhotoPublicIds)}
+		a := application{ListCoachApplicationsRow: row, PhotoURL: s.coachPhotoURL(row.PhotoPublicID), ProofImageURL: s.coachGalleryImageURL(row.ProofImagePublicID), ProfilePhotoURLs: s.coachGalleryImageURLs(row.ProfilePhotoPublicIds),
+			Accepting: row.Status == "approved" && row.OnDuty && (!s.stripe.Configured() || row.PayoutsEnabled || row.CountryCode != "JP" || row.IsTest)}
 		for _, w := range wanted {
 			if w.CoachID != row.ProfileID {
 				continue

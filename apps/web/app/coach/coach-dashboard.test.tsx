@@ -25,10 +25,14 @@ vi.mock("@/components/auth-provider", () => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 // 表示言語は LocaleProvider が決める。ここでは利用者の言語（flags.locale）をそのまま使う。
 vi.mock("@/components/locale-provider", () => ({ useLocale: () => (flags.locale === "en" ? "en" : "ja") }));
+const linkPrefetch = vi.hoisted(() => new Map<string, unknown>());
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
-    <a href={href} {...props}>{children}</a>
-  ),
+  default: ({ href, children, prefetch, onNavigate: _onNavigate, ...props }: { href: string; children: ReactNode; prefetch?: unknown; onNavigate?: unknown }) => {
+    void _onNavigate;
+    linkPrefetch.set(href, prefetch);
+    return <a href={href} {...props}>{children}</a>;
+  },
+  useLinkStatus: () => ({ pending: false }),
 }));
 
 const application = {
@@ -185,6 +189,21 @@ it("ランチャーは7タイルの入口だけで（カレンダーは廃止）
   expect(container.querySelector('a[href="/coach/withdraw"]')).not.toBeNull();
 });
 
+// #2102：タイル先は動的画面なので、全体を先読みし、タップ直後から読み込み表示を出す入口にする。
+it("タイルは全部、全体の先読みと読み込み表示付きで遷移する（#2102）", async () => {
+  mockAll();
+  linkPrefetch.clear();
+  await act(async () => root.render(<CoachDashboard />));
+  expect(tileHrefs()).toHaveLength(7);
+  for (const href of tileHrefs()) {
+    expect(linkPrefetch.get(href!)).toBe(true);
+  }
+  for (const tile of tileLinks()) {
+    expect(tile.hasAttribute("data-screen-loader")).toBe(true);
+    expect(tile.hasAttribute("data-pending-link")).toBe(true);
+  }
+});
+
 it("paused が true でも停止注記は出ない（評価制度は廃止）", async () => {
   mockAll({ "/v1/coach/me": { application, rating: { count: 8, average: 2.1, paused: true } } });
   await act(async () => root.render(<CoachDashboard />));
@@ -338,14 +357,15 @@ it("ランチャーは高さいっぱいに広がる枠で描き、タイルは3
   expect(launcher!.lastElementChild?.tagName).toBe("FOOTER");
 });
 
-it("タイルは横幅駆動で固定の大きさを持たず、ラベルは折り返さない（#580）", async () => {
+it("タイルは横幅駆動で固定の大きさを持たず、ラベルは省略せず折り返せる（#580・#2094）", async () => {
   mockAll();
   await act(async () => root.render(<CoachDashboard />));
   const grid = container.querySelector("nav.grid")!;
   expect(grid.getAttribute("style") ?? "").not.toContain("--coach-tile");
-  const labels = [...container.querySelectorAll("nav.grid a > span.coach-tile-label")];
+  const labels = [...container.querySelectorAll("nav.grid a span.coach-tile-label")];
   expect(labels).toHaveLength(7);
-  for (const label of labels) expect(label.className).toContain("whitespace-nowrap");
+  // 「Notification settings」のような長いラベルを省略しないため、折り返しを止めない（本体 #2094）。
+  for (const label of labels) expect(label.className).not.toContain("whitespace-nowrap");
 });
 
 // 選手からの匿名の感想（本体 #911）。既存タイルの後ろに1つ足し、件数バッジは付けない。
@@ -394,6 +414,9 @@ it("英語では History と出す（#1014）", async () => {
   const feedbackTile = tileLinks().find((a) => a.getAttribute("href") === "/coach/feedback");
   expect(feedbackTile?.getAttribute("aria-label")).toBe("Feedback");
   expect(feedbackTile?.querySelector("span.coach-tile-label")?.textContent).toBe("Feedback");
+  // 本体 #2094：「Notification settings」が省略されず全文出る。
+  const pushTile = tileLinks().find((a) => a.getAttribute("href") === "/me/push");
+  expect(pushTile?.querySelector("span.coach-tile-label")?.textContent).toBe("Notification settings");
 });
 
 function statusSection() {
@@ -431,6 +454,17 @@ it("0件・キーなしでも件数の行は出ず、他は従来どおり（#12
   expect(tileLabels()).toContain("対応中（1件）");
   expect(tileLabels()).toContain("価格");
   expect(container.textContent).toContain("未払い1,050円");
+});
+
+// 本体 #2096: 英語表示の未払いは「Unpaid approx.」と空白入りで出す（Unpaidapprox. にしない）。
+it("英語表示の未払いは空白入りで出す（#2096）", async () => {
+  flags.locale = "en";
+  installEnglish(en);
+  setActiveLocale("en");
+  mockMe({ application: { ...application, country_code: "US" }, rating: { count: 3, average: 4.5, paused: false } });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(container.textContent).toContain("Unpaid approx.");
+  expect(container.textContent).not.toContain("Unpaidapprox.");
 });
 
 it("英語でも Reviews completed so far は出さない（#1233 W1）", async () => {

@@ -497,9 +497,9 @@ func updateCommerceCouponIfChanged(ctx context.Context, q *db.Queries, before db
 	if wanted, err := notificationWanted(ctx, q, before.OwnerID, notifyCoaching, true); err != nil || !wanted {
 		return err
 	}
-	title, body := localizeNotificationText(ctx, q, before.OwnerID,
-		fmt.Sprintf("紹介特典：%d%%OFFクーポン1枚をプレゼントしました", *coupon.Terms.DiscountPercent), referralRewardTerms)
 	url, role := "/me/coaching/tickets", "player"
+	title, body := localizeNotificationText(ctx, q, before.OwnerID, url,
+		fmt.Sprintf("紹介特典：%d%%OFFクーポン1枚をプレゼントしました", *coupon.Terms.DiscountPercent), referralRewardTerms)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: before.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})
@@ -946,7 +946,7 @@ func (s *Server) remindCommerceCouponExpiry(ctx context.Context, row db.Commerce
 		body = fmt.Sprintf("%d%%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。", *coupon.Terms.DiscountPercent)
 	}
 	url, role := "/me/coaching/tickets", "player"
-	title, body = localizeNotificationText(ctx, s.q, row.OwnerID, title, body)
+	title, body = localizeNotificationText(ctx, s.q, row.OwnerID, url, title, body)
 	if err := s.q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: row.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	}); err != nil {

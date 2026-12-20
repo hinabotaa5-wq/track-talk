@@ -4,7 +4,7 @@ import { CoachingVideo } from "@/components/coaching-video";
 import { privacyHrefForResidence } from "@/lib/legal-links";
 import { useResidenceCountry } from "@/components/us-legal-consent";
 import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
-import { L } from "@/lib/i18n";
+import { L, translateStoredText } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
 import { useHeaderBackOverride } from "@/components/header-back-override";
@@ -26,7 +26,6 @@ import { PushPermissionGuide } from "@/components/push-permission-guide";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { ReviewOrderSummary } from "@/components/review-order-summary";
-import { reviewPriceYen } from "@/lib/review-pricing";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { availableReviewPayMethods, helpfulLabels, reviewQuestionText, reviewStatusLabels, reviewVideosPurgedNote } from "@/lib/review";
 import type { HelpfulAnswer, ReviewPayMethod, ReviewRequest } from "@/lib/types";
@@ -34,7 +33,7 @@ import { useNow } from "@/lib/use-now";
 import { useActionLock } from "@/lib/use-action-lock";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 const chip = (on: boolean) =>
   `rounded-full border px-3 py-1.5 text-sm transition active:scale-[0.98] disabled:opacity-50 ${
@@ -216,6 +215,26 @@ function ReviewRequestView() {
   const now = useNow();
   const { pending: canceling, acquire: acquireCancel, release: releaseCancel } = useActionLock();
   const confirmDialog = useConfirm();
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // 下部リンク（お問い合わせ・プライバシー）から戻ると、画面が真っ暗なまま再描画が止まり、
+  // タップやスクロールで戻ることがある（本体 #2095）。詳細が描かれた直後と、履歴キャッシュから
+  // 戻ったときに、一瞬だけ合成レイヤーを作って外し、再描画を促す。見た目と配置は変えない。
+  const loadedRequestID = request?.id;
+  useEffect(() => {
+    if (!loadedRequestID) return;
+    const repaint = () => {
+      const root = rootRef.current;
+      if (!root) return;
+      root.style.transform = "translateZ(0)";
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (rootRef.current === root) root.style.transform = "";
+      }));
+    };
+    repaint();
+    window.addEventListener("pageshow", repaint);
+    return () => window.removeEventListener("pageshow", repaint);
+  }, [loadedRequestID]);
 
   async function cancelReview() {
     if (!await confirmDialog({
@@ -231,10 +250,14 @@ function ReviewRequestView() {
     try {
       setRequest(await apiFetch<ReviewRequest>(`${path}/cancel`, { method: "POST", token }));
     } catch (err) {
-      setCancelError(err instanceof ApiRequestError ? err.message : L("依頼をキャンセルできませんでした"));
       if (err instanceof ApiRequestError && err.status === 409) {
         const latest = await apiFetch<ReviewRequest>(path, { token }).catch(() => null);
         if (latest) setRequest(latest);
+        // コーチが対応を始めていたら、その旨の赤字一本だけを出す（本体 #2095）。
+        // API の「この依頼はいまキャンセルできません」を重ねて出さない。
+        if (!latest?.started_at) setCancelError(err.message);
+      } else {
+        setCancelError(err instanceof ApiRequestError ? err.message : L("依頼をキャンセルできませんでした"));
       }
     } finally {
       releaseCancel();
@@ -298,7 +321,7 @@ function ReviewRequestView() {
   const canCancel = request.status === "awaiting_payment" || (active && !request.started_at && !!deadline && now !== null && Date.parse(deadline) > now);
 
   return (
-    <div className="mx-auto max-w-md space-y-5">
+    <div ref={rootRef} className="mx-auto max-w-md space-y-5">
       {/* 紹介の案内は支払いの済んだ申込みに出す（#2088：クーポン利用・紹介コード割引購入でも出す。#2095 と同じ最終形）。 */}
       {completedPayment ? <LoadedReferralCard token={token} variant="compact" /> : null}
       {offerPushGuide && token ? <ReviewCompletionPushGuide key={`${session.user.id}:${id}`} id={id} userId={session.user.id} token={token} /> : null}
@@ -326,7 +349,7 @@ function ReviewRequestView() {
       <TranslationConsentPromptBox prompt={request.translation_consent_prompt} coachName={request.coach?.name ?? request.requested_coach_name ?? L("名前なし")} kind={isPremium(request) ? "premium" : "standard"} />
       {canCancel ? <Button type="button" variant="secondary" disabled={canceling} onClick={() => void cancelReview()}>{L("依頼をキャンセルする")}</Button> : null}
       {active && request.started_at ? (
-        <p className="text-sm text-slate-300">{L("コーチが対応を始めたため、この画面からはキャンセルできません。")}</p>
+        <p className="text-sm font-semibold text-red-400">{L("コーチが対応を始めたため、キャンセルできません。")}</p>
       ) : null}
       {cancelError ? <p role="alert" className="text-sm text-red-400">{cancelError}</p> : null}
       {request.requested_coach_id && !(request.response && request.coach) && request.status === "expired" ? <Link href="/coaching/new" className="inline-block text-sm text-blue-300 underline">{L("別のコーチを選んで申し込む")}</Link> : null}
@@ -369,7 +392,7 @@ function ReviewRequestView() {
             {request.subject_description ? (
               <dl data-testid="review-subject-description" className="space-y-0.5 pb-1">
                 <dt className="text-xs font-semibold text-slate-300">{L("動画の中でどの選手か")}</dt>
-                <dd className="whitespace-pre-wrap break-words text-sm">{request.subject_description}</dd>
+                <dd className="whitespace-pre-wrap break-words text-sm">{translateStoredText(request.subject_description)}</dd>
               </dl>
             ) : null}
             <p className="whitespace-pre-wrap break-words text-sm">{reviewQuestionText(request)}</p>

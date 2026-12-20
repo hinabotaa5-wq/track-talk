@@ -1,0 +1,9 @@
+import { redirect } from "next/navigation";
+
+// 英語の入口として開かれたコーチ依頼詳細（本体 #2096）。表示言語はブラウザ言語の
+// 自動判定で決まるため、実体は /coach/requests/[id] の1つだけにし、ここからは転送する。
+// 英語ブラウザでは転送先が英語表示になる。
+export default async function EnglishCoachRequestPage({ params }: { params: Promise<{ id: string }> }): Promise<never> {
+  const { id } = await params;
+  redirect(`/coach/requests/${encodeURIComponent(id)}`);
+}

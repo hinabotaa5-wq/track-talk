@@ -33,6 +33,7 @@ import {
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
+import { MainTabLink } from "@/components/main-tab-link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
@@ -57,14 +58,19 @@ function Tile({
 }) {
   const count = badge ?? 0;
   const ariaLabel = count > 0 ? t(locale, "coach.tile.count", { label, count }) : dot ? t(locale, "coach.tile.attention", { label }) : label;
+  // タイル先は全てログイン必須の動的画面で、通常の先読みでは中身が用意されず、タップ後に
+  // サーバー往復が始まるまで無反応に見えていた（#2102）。全体を先読みし、タップした瞬間に
+  // 読み込み表示（ScreenLoader とタイルの色）が出る入口にする。先読みはコーチ本人の画面だけ。
   return (
-    <Link
+    <MainTabLink
+      prefetch={true}
+      eagerPrefetch
       href={href}
       aria-label={ariaLabel}
       className="relative flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-white/20 bg-white/10 px-1 py-3 text-center transition active:scale-[0.98]"
     >
       <Icon className="size-6" aria-hidden />
-      <span className="coach-tile-label whitespace-nowrap text-[11px] font-semibold leading-tight">{label}</span>
+      <span className="coach-tile-label max-w-full text-center text-[11px] font-semibold leading-tight [overflow-wrap:break-word]">{label}</span>
       {count > 0 ? (
         <span
           aria-hidden
@@ -76,7 +82,7 @@ function Tile({
       {count === 0 && dot ? (
         <span aria-hidden className={`absolute -right-1 -top-1 size-3 rounded-full ${dot === "red" ? "bg-red-500" : "bg-amber-400"}`} />
       ) : null}
-    </Link>
+    </MainTabLink>
   );
 }
 
@@ -264,7 +270,7 @@ export function CoachDashboard() {
         <div className="flex items-center gap-3">
           <CoachAvatar url={coach.photo_url} name={coach.name || null} size={40} />
           <div className="min-w-0 flex-1">
-            <p className="text-base font-bold leading-tight">{coach.on_duty ? t(locale, "coach.onDuty") : t(locale, "coach.offDuty")}</p>
+            <p className="text-base font-bold leading-tight">{(coach.accepting ?? coach.on_duty) ? t(locale, "coach.onDuty") : t(locale, "coach.offDuty")}</p>
           </div>
           <button
             type="button"
@@ -280,6 +286,9 @@ export function CoachDashboard() {
             />
           </button>
         </div>
+        {coach.on_duty && coach.accepting === false ? (
+          <p className="text-xs text-amber-300">{t(locale, "coach.onDutyButNotAccepting")}</p>
+        ) : null}
         <FormError message={error} />
         {error.includes("/coach/commerce") ? (
           <Link href="/coach/commerce" className="block text-sm text-blue-300 underline">{t(locale, "coach.tile.identity")}</Link>
@@ -308,7 +317,7 @@ export function CoachDashboard() {
       <footer className="space-y-1 border-t border-white/15 pt-3">
         {earnings ? (
           <p className="text-sm text-slate-200">
-            {t(locale, "coach.unpaid")}{formatEarningsYen(earnings.unpaid_yen, isForeignCoach(coach.country_code), coach.country_code)}
+            {t(locale, "coach.unpaid")}{locale === "en" ? " " : ""}{formatEarningsYen(earnings.unpaid_yen, isForeignCoach(coach.country_code), coach.country_code)}
             {earnings.next_payout_date && earnings.next_payout_yen != null
               ? ` · ${t(locale, "coach.nextPayout", { month: Number(payoutMonth), day: Number(payoutDay) })} ${formatEarningsYen(earnings.next_payout_yen, isForeignCoach(coach.country_code), coach.country_code)}`
               : null}

@@ -238,7 +238,7 @@ func reissueExpiredCoupon(ctx context.Context, q *db.Queries, old db.CoachingCou
 		body = "運営者・コーチの都合で終了した申込みに使ったクーポンを出し直しました。" + referralRewardTerms
 	}
 	url, role := "/me/coaching/tickets", "player"
-	title, body = localizeNotificationText(ctx, q, *old.OwnerID, title, body)
+	title, body = localizeNotificationText(ctx, q, *old.OwnerID, url, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: *old.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})

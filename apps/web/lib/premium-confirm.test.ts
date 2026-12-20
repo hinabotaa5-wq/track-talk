@@ -42,3 +42,22 @@ it("premium confirmation summary is unchanged in Japanese", () => {
   expect(contentValue(2, "Demo Coach")).toBe("プレミアム（動画2本・担当 Demo Coach）");
   expect(contentValue(1)).toBe("プレミアム（動画1本）");
 });
+
+// 本体 #2089：確認画面にグループ説明文を出し、同名グループを番号と説明文で区別できる。
+it("premium confirmation shows group descriptions and numbers same-name groups", () => {
+  const rows = premiumConfirmRows({
+    priceYen: 5000, eventLabel: "100m", pb: "", goalTime: "",
+    groups: [
+      { title: "レース", count: 1, focusNote: "前半の加速を見てほしい", subjects: ["3レーン"], fileNames: ["a.mp4"] },
+      { title: "レース", count: 1, focusNote: "後半の失速を見てほしい", subjects: ["3レーン"], fileNames: ["a.mp4"] },
+    ],
+  });
+  const byLabel = new Map(rows.map((row) => [row.label, row.value]));
+  expect(byLabel.get("グループごとの動画")).toBe("グループ1 レース 1本、グループ2 レース 1本");
+  expect(byLabel.get("グループ1 レースの説明")).toBe("前半の加速を見てほしい");
+  expect(byLabel.get("グループ2 レースの説明")).toBe("後半の失速を見てほしい");
+  expect(byLabel.get("グループ1 レース 動画1")).toContain("a.mp4");
+  expect(byLabel.get("グループ2 レース 動画1")).toContain("a.mp4");
+  // 行ラベルが重複しない（PurchaseConfirm の key になる）。
+  expect(new Set(rows.map((row) => row.label)).size).toBe(rows.length);
+});

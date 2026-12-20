@@ -60,7 +60,7 @@ SELECT
      WHERE rr.coach_id = c.profile_id
        AND rr.status IN ('offered', 'in_review', 'clarifying'))::int AS active_singles
 FROM coach_profiles c
-WHERE c.status = 'approved' AND c.is_featured
+WHERE c.status = 'approved' AND c.is_featured AND NOT c.is_test
 ORDER BY c.featured_order ASC, c.profile_id ASC
 `
 

@@ -106,6 +106,8 @@ func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusOK, map[string]any{"coach_ids": out, "country": country, "capacity_full": capacityFull})
 }
 
+var errTestCoachFeatured = errors.New("test coach cannot be featured")
+
 // setCoachFeatured は、運営がコーチの特集指定と並び順を設定する（本体 #1193）。
 // setCoachCountry と同じ形。状態は問わない（承認前のコーチにも先に設定できる）。
 func (s *Server) setCoachFeatured(w http.ResponseWriter, r *http.Request) {
@@ -139,30 +141,42 @@ func (s *Server) setCoachFeatured(w http.ResponseWriter, r *http.Request) {
 	}
 	var order *int32
 	if isFeatured {
+		// 並び順が空欄（未指定・null）なら特集の末尾に入れる（本体 #2101）。
+		// 既に特集なら今の並び順のまま保存できる。明示した番号はそのまま使う（11番目なども可）。
 		rawOrder, present := raw["featured_order"]
-		if !present || string(rawOrder) == "null" {
-			JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
-				Code:    "validation_error",
-				Message: "入力内容を確認してください",
-				Fields:  map[string]string{"featured_order": "特集の並び順を指定してください"},
-			}})
-			return
+		if present && string(rawOrder) != "null" {
+			var parsed int32
+			if err := json.Unmarshal(rawOrder, &parsed); err != nil || parsed <= 0 {
+				JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
+					Code:    "validation_error",
+					Message: "入力内容を確認してください",
+					Fields:  map[string]string{"featured_order": "特集の並び順は1以上の整数で指定してください"},
+				}})
+				return
+			}
+			order = &parsed
 		}
-		var parsed int32
-		if err := json.Unmarshal(rawOrder, &parsed); err != nil || parsed <= 0 {
-			JSON(w, http.StatusBadRequest, errorBody{Error: errDetail{
-				Code:    "validation_error",
-				Message: "入力内容を確認してください",
-				Fields:  map[string]string{"featured_order": "特集の並び順は1以上の整数で指定してください"},
-			}})
-			return
-		}
-		order = &parsed
 	}
 	// 特集でないとき featured_order は無視し、保存値は NULL にする（列の CHECK と揃える）。
 	c, err := s.withAdminCoachTx(r, admin.ID, "coach.featured", id, func(q *db.Queries) (db.CoachProfile, error) {
+		if isFeatured {
+			current, err := q.GetCoachProfile(r.Context(), id)
+			if err != nil {
+				return db.CoachProfile{}, err
+			}
+			if current.IsTest {
+				return db.CoachProfile{}, errTestCoachFeatured
+			}
+			if order == nil {
+				return assignFeaturedOnApproval(r.Context(), q, id)
+			}
+		}
 		return q.SetCoachFeatured(r.Context(), db.SetCoachFeaturedParams{IsFeatured: isFeatured, FeaturedOrder: order, ProfileID: id})
 	})
+	if errors.Is(err, errTestCoachFeatured) {
+		featuredError("テスト用コーチは特集にできません（公開一覧に出さないため）")
+		return
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		Error(w, http.StatusNotFound, "not_found", "コーチが見つかりません")
 		return

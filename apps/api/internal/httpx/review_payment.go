@@ -64,6 +64,22 @@ func (s *Server) attachReviewPayment(ctx context.Context, out map[string]any, id
 	return nil
 }
 
+// reviewCheckoutName は、Stripe Checkout（Apple Pay シート・領収明細を含む）に
+// 出る商品名。プレミアムは「プレミアム／Premium review」、それ以外は従来どおり
+// 「スタンダード／Standard review」（本体 #2091）。
+func reviewCheckoutName(plan, locale string) string {
+	if locale == "en" {
+		if plan == planPremium {
+			return "Premium review"
+		}
+		return "Standard review"
+	}
+	if plan == planPremium {
+		return "プレミアム"
+	}
+	return "スタンダード"
+}
+
 // reviewCheckoutURL は、依頼の支払い画面の URL を返す。まだ使える画面があればそれを、なければ新しく作る。
 // minor は、18歳未満の本人が自分で払う支払いか。支払いの行に印を付け、返金を後から集計できるようにする。
 func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.ReviewRequest, method string, code *string, minor bool) (string, error) {
@@ -80,18 +96,10 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 	// q はロックを持つトランザクションのクエリのことがある。プールから
 	// 別の接続を取ると、接続が尽きたときに全員が止まるので q で読む。
 	locale := recipientLocaleQ(ctx, q, rr.RequesterID)
-	// 商品名は tier で出し分ける。プレミアムも「スタンダード／Standard review」
-	// 固定になっていた（英語化残件 B-08）。
-	name := "スタンダード"
-	if rr.Tier == "premium" {
-		name = "プレミアム"
-	}
-	if locale == "en" {
-		name = "Standard review"
-		if rr.Tier == "premium" {
-			name = "Premium review"
-		}
-	}
+	// 商品名は plan で出し分ける（本体 #2091）。tier はコーチ区分（"coach"）で
+	// プランではないため、tier で判定するとプレミアムでも「スタンダード」に
+	// なっていた。
+	name := reviewCheckoutName(rr.Plan, locale)
 	params := stripe.CheckoutParams{
 		Name:           name,
 		Locale:         locale,
@@ -206,6 +214,19 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 	}
 	if err := requireMinorPurchaseAmount(p, reviewCashPrice(rr), time.Now()); err != nil {
 		return "", err
+	}
+	// 未成年（の可能性がある人）の海外コーチ申込みは、支払い画面の開き直しでも進めない（本体 #2090）。
+	// 保護者許可チェックを求める前に、正しい理由で止める。
+	coachID := rr.RequestedCoachID
+	if coachID == nil {
+		coachID = rr.CoachID
+	}
+	if coachID != nil {
+		if coachProfile, err := s.q.GetCoachProfile(ctx, *coachID); err == nil {
+			if err := requireCoachAgeEligible(p, coachProfile.CountryCode, time.Now()); err != nil {
+				return "", err
+			}
+		}
 	}
 	if err := requirePurchaseNotice(purchaseNoticeRequired(p, time.Now()), decl.GuardianPermission); err != nil {
 		return "", err

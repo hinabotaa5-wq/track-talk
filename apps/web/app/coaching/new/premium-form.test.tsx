@@ -14,9 +14,9 @@ const router = { replace: vi.fn(), push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
-const auth = vi.hoisted(() => ({ session: { user: { id: "u1" } } as { user: { id: string } } | null, token: "tok" as string | null }));
+const auth = vi.hoisted(() => ({ session: { user: { id: "u1" } } as { user: { id: string } } | null, token: "tok" as string | null, profile: { purchase_notice_required: false } as Record<string, unknown> }));
 vi.mock("@/components/auth-provider", () => ({
-  useAuth: () => ({ session: auth.session, token: auth.token, loading: false, profile: { purchase_notice_required: false } }),
+  useAuth: () => ({ session: auth.session, token: auth.token, loading: false, profile: auth.profile }),
 }));
 vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: (...args: unknown[]) => duration(...args) }));
 vi.mock("@/lib/cloudinary-upload", async (original) => ({
@@ -49,7 +49,7 @@ beforeEach(() => {
   created.length = 0;
   router.push.mockReset();
   router.replace.mockReset();
-  auth.session = { user: { id: "u1" } }; auth.token = "tok";
+  auth.session = { user: { id: "u1" } }; auth.token = "tok"; auth.profile = { purchase_notice_required: false };
   window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1&pay=card");
   apiFetch.mockReset();
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
@@ -187,7 +187,7 @@ it("#1269: 記入欄は必須（必須の表示は出さない）。未記入・
   await submitForm();
   expect(confirmShown()).toBe(false);
   const alerts = groups().map((g) => g.querySelector('textarea[name="focus_note"]')!.closest("label")!.querySelector('[role="alert"]')?.textContent);
-  expect(alerts).toEqual(["このグループの説明を入力してください", "このグループの説明を入力してください"]);
+  expect(alerts).toEqual(["グループ1（トレーニング）：このグループの説明を入力してください", "グループ2（スタート）：このグループの説明を入力してください"]);
   expect(groups()[0].querySelector('textarea[name="focus_note"]')!.getAttribute("aria-invalid")).toBe("true");
   // 書いた欄から指摘が消え、全グループ記入すると確認へ進める。
   await type(groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement, "スタートを見てほしい");
@@ -249,7 +249,7 @@ it("動画のないグループがあると確認へ進めず、外せば送れ�
   await act(async () => (groups()[2].querySelector("button") as HTMLButtonElement).click());
   await act(async () => button("申込み内容を確認する").click());
   expect(container.textContent).toContain("グループごとの動画");
-  expect(container.textContent).toContain("レース 1本、トレーニング 2本");
+  expect(container.textContent).toContain("グループ1 レース 1本、グループ2 トレーニング 2本");
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(created).toHaveLength(1);
@@ -981,8 +981,8 @@ it("T8: 動画追加直後は未入力で確定に進めず、動画ごとに指
   expect(confirmShown()).toBe(true);
   const dts = [...container.querySelectorAll("dt")];
   const row = (label: string) => dts.find((d) => d.textContent === label)?.nextElementSibling?.textContent;
-  expect(row("トレーニング 動画1")).toMatch(/^画面の手前、黒いスパイク（ファイル：.+）$/);
-  expect(row("レース 動画1")).toMatch(/^3レーン、青いユニフォーム（ファイル：.+）$/);
+  expect(row("グループ1 トレーニング 動画1")).toMatch(/^画面の手前、黒いスパイク（ファイル：.+）$/);
+  expect(row("グループ2 レース 動画1")).toMatch(/^3レーン、青いユニフォーム（ファイル：.+）$/);
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   const sent = created[0].groups as { videos: { subject_description: string }[] }[];
@@ -1251,4 +1251,159 @@ it("#2053: 新規の枠は4つだけで「その他」「練習」「レース�
   await addVideo(groups()[0], "a.mp4");
   await addVideo(groups()[0], "b.mp4");
   expect(groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')).toHaveLength(2);
+});
+
+// ---- 本体 #2089: 動画表示・制限エラー・確認画面 ----
+function stubObjectUrls2089() {
+  Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:preview") });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+}
+
+it("#2089: 選んだ動画を小さく再生できる表示にし、確認画面でも同じで、戻っても入力が保持される", async () => {
+  stubObjectUrls2089();
+  await render();
+  await addGroup("レース", "前半の加速を見てほしい");
+  await addVideo(groups()[0], "race.mp4");
+  const formVideo = groups()[0].querySelector("video")!;
+  expect(formVideo).not.toBeNull();
+  expect(formVideo.controls).toBe(true);
+  expect(formVideo.getAttribute("src")).toBe("blob:preview");
+  await act(async () => button("申込み内容を確認する").click());
+  await flush();
+  const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
+  expect(confirm).not.toBeNull();
+  expect(confirm.querySelector("video")!.controls).toBe(true);
+  // グループ説明文が確認画面に出る。
+  expect(confirm.textContent).toContain("グループ1 レースの説明");
+  expect(confirm.textContent).toContain("前半の加速を見てほしい");
+  await act(async () => button("戻って直す").click());
+  expect(groups()[0].querySelector("video")).not.toBeNull();
+  expect(groups()[0].querySelector<HTMLTextAreaElement>('textarea[name="focus_note"]')!.value).toBe("前半の加速を見てほしい");
+  expect(groups()[0].querySelector<HTMLInputElement>('input[name="subject_description"]')!.value).toBe("3レーン");
+});
+
+it("#2089: 同じ動画を複数グループに入れると警告が出る（止めはしない）", async () => {
+  stubObjectUrls2089();
+  await render();
+  await addGroup("レース");
+  await addGroup("スタート");
+  const file = new File(["x"], "same.mp4", { type: "video/mp4", lastModified: 100 });
+  for (const group of groups()) {
+    const input = group.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+    const subject = group.querySelector<HTMLInputElement>('input[name="subject_description"]')!;
+    if (!subject.value) await type(subject, "3レーン");
+  }
+  expect(container.textContent).toContain("同じ動画が複数入っています");
+  // 警告のみで、確認へは進める。確認画面でも警告が出る。
+  await act(async () => button("申込み内容を確認する").click());
+  await flush();
+  const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]');
+  expect(confirm).not.toBeNull();
+  expect(confirm!.textContent).toContain("同じ動画が複数入っています");
+});
+
+it("#2089: 空グループが複数あるとき最初の空グループが特定されスクロールする", async () => {
+  await render();
+  await addGroup("レース");
+  await addGroup("スタート");
+  await addGroup("後半");
+  await addVideo(groups()[0], "race.mp4");
+  const scrolled: (string | null)[] = [];
+  for (const group of groups()) {
+    group.scrollIntoView = vi.fn(() => { scrolled.push(group.getAttribute("data-group-key")); });
+  }
+  await act(async () => button("申込み内容を確認する").click());
+  await flush();
+  // グループ2と3が空。特定できる文言がそれぞれのグループに出て、最初（グループ2）へ移動する。
+  expect(groups()[1].textContent).toContain("グループ2（スタート）：このグループに動画を追加してください");
+  expect(groups()[2].textContent).toContain("グループ3（後半）：このグループに動画を追加してください");
+  expect(scrolled).toEqual([groups()[1].getAttribute("data-group-key")]);
+  expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
+});
+
+it("#2089: 61秒はそのグループに長さ制限、60秒以内・100MB超は容量制限を出す", async () => {
+  await render();
+  await addGroup("レース");
+  const group = groups()[0];
+  duration.mockResolvedValueOnce(61);
+  await addVideo(group, "long.mp4", null);
+  expect(group.textContent).toContain("long.mp4");
+  expect(group.textContent).toContain("60秒以内にしてください");
+  expect(group.textContent).not.toContain("100MB");
+  expect(group.querySelectorAll('[data-testid="premium-video"]')).toHaveLength(0);
+  const input = group.querySelector('input[type="file"]') as HTMLInputElement;
+  const big = new File(["x"], "big.mp4", { type: "video/mp4" });
+  Object.defineProperty(big, "size", { value: 100 * 1024 * 1024 + 1 });
+  duration.mockResolvedValueOnce(30);
+  Object.defineProperty(input, "files", { configurable: true, value: [big] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await flush();
+  expect(group.textContent).toContain("big.mp4");
+  expect(group.textContent).toContain("100MB以内の動画にしてください");
+  expect(group.textContent).not.toContain("60秒以内にしてください");
+  expect(signCalls()).toBe(0);
+});
+
+it("#2089: 記入漏れが複数あるときは上から順に最初の箇所へスクロールする", async () => {
+  await render();
+  await addGroup("レース", null);
+  await addGroup("スタート", null);
+  await addVideo(groups()[1], "start.mp4", null);
+  const scrolled: string[] = [];
+  for (const el of container.querySelectorAll("input, textarea")) {
+    (el as HTMLElement).scrollIntoView = vi.fn(() => { scrolled.push((el as HTMLInputElement).name); });
+  }
+  for (const group of groups()) {
+    group.scrollIntoView = vi.fn(() => { scrolled.push(`group:${group.getAttribute("data-group-key")}`); });
+  }
+  await act(async () => button("申込み内容を確認する").click());
+  await flush();
+  // グループ1が空（動画なし・説明なし）で一番上。そこへ移動する。
+  expect(scrolled[0]).toBe(`group:${groups()[0].getAttribute("data-group-key")}`);
+  expect(groups()[0].textContent).toContain("グループ1（レース）：このグループに動画を追加してください");
+  expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
+});
+
+// 本体 #2090：未成年×海外コーチは保護者許可チェックを出さず、理由を表示して止める。
+it("未成年×海外コーチのプレミアムは理由を表示し、保護者許可チェックを出さない", async () => {
+  auth.profile = { purchase_notice_required: true, under_13_not_allowed: false };
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path.startsWith("/v1/coaching/nominees")) {
+      return { coaches: [{ id: "c1", name: "海外コーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "en", country_code: "GB", premium_price_yen: 500 }] };
+    }
+    return baseApi(path, options);
+  });
+  await render();
+  expect(container.textContent).toContain("海外のコーチへのお申し込みは、18歳以上であることが確認できる方のみです");
+  expect(container.textContent).not.toContain("保護者に許可をもらいました");
+  expect(container.querySelector("form")).toBeNull();
+});
+
+// 本体 #2090：13歳未満は国内コーチでも理由を表示して止める。
+it("13歳未満のプレミアムは13歳未満の理由を表示する", async () => {
+  auth.profile = { purchase_notice_required: true, under_13_not_allowed: true };
+  await render();
+  expect(container.textContent).toContain("13歳未満の方は登録・申込みできません。");
+  expect(container.textContent).not.toContain("保護者に許可をもらいました");
+  expect(container.querySelector("form")).toBeNull();
+});
+
+// 本体 #2090：自己申込み・プレミアム未設定は「受け付けていません」ではなく正しい理由を出す。
+it.each([
+  ["self", "ご自身のコーチアカウントには申し込めません"],
+  ["premium_not_offered", "このコーチはプレミアムプランを設定していません"],
+  ["not_accepting", "このコーチは現在、プレミアムを受け付けていません"],
+])("指定コーチ不可理由 %s を表示する", async (reason, message) => {
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [], coach_unavailable_reason: reason };
+    return baseApi(path, options);
+  });
+  await render();
+  expect(container.textContent).toContain(message);
+  expect(container.querySelector('a[href="/coaching"]')).not.toBeNull();
 });

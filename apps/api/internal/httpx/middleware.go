@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -292,12 +293,16 @@ func bearer(r *http.Request) string {
 
 type RateLimiter struct {
 	// auth は、書き込みを人ごとに数えるためにトークンを読む。nil なら全部 IP で数える。
-	auth      *auth.Verifier
-	mu        sync.Mutex
-	writes    map[string][]time.Time
-	reports   map[string][]time.Time
-	inquiries map[string][]time.Time
-	signups   map[string][]time.Time
+	auth   *auth.Verifier
+	mu     sync.Mutex
+	writes map[string][]time.Time
+	// autoWrites は、locale 同期・通知登録のような自動処理の書き込みを数える枠（本体 #2100）。
+	// 通常操作の writes と分けることで、自動処理が通常の書き込み（添削開始など）を弾かない。
+	// 上限自体は writes と同じ1分30回で、悪用防止は弱めない。
+	autoWrites map[string][]time.Time
+	reports    map[string][]time.Time
+	inquiries  map[string][]time.Time
+	signups    map[string][]time.Time
 	// guardianReads は、保護者トークンの URL（/v1/guardian/...）への GET を IP ごとに数える。
 	publicReads   map[string][]time.Time
 	guardianReads map[string][]time.Time
@@ -307,11 +312,12 @@ type RateLimiter struct {
 
 func NewRateLimiter(v *auth.Verifier) *RateLimiter {
 	return &RateLimiter{
-		auth:      v,
-		writes:    map[string][]time.Time{},
-		reports:   map[string][]time.Time{},
-		inquiries: map[string][]time.Time{},
-		signups:   map[string][]time.Time{},
+		auth:       v,
+		writes:     map[string][]time.Time{},
+		autoWrites: map[string][]time.Time{},
+		reports:    map[string][]time.Time{},
+		inquiries:  map[string][]time.Time{},
+		signups:    map[string][]time.Time{},
 
 		publicReads:   map[string][]time.Time{},
 		guardianReads: map[string][]time.Time{},
@@ -326,19 +332,64 @@ const guardianPathPrefix = "/v1/guardian/"
 // 何度か重ねても届かず、トークンの総当たり・列挙には層になる水準にする（監査 S9-02）。
 const guardianReadLimit = 60
 
+// rateLimitedMessage は、共通レート制限に当たったときの表示文。待てば通ることを伝える（本体 #2100）。
+// 英語表示は Web 辞書（i18n-en.ts）の同じ文で引く。
+const rateLimitedMessage = "リクエストが多すぎます。しばらく待ってからもう一度お試しください"
+
+// writeLimit は、書き込み共通レート制限の1分あたりの上限（通常操作・自動処理とも同じ）。
+const writeLimit = 30
+
+// automaticWrite は、利用者の操作ではなく画面側が自動で送る書き込みかどうかを返す（本体 #2100）。
+// locale 同期（auth-provider）と通知登録の自動更新（push.ts の refreshPushSubscription）。
+// 通知登録は手動の有効化・無効化も同じ経路を通るが、枠を分けるだけで上限は同じなので問題ない。
+// テスト送信（/v1/me/push-subscriptions/test）は利用者の操作なので含めない。
+func automaticWrite(r *http.Request) bool {
+	switch r.URL.Path {
+	case "/v1/me/locale":
+		return r.Method == http.MethodPatch
+	case "/v1/me/push-subscriptions":
+		return r.Method == http.MethodPost || r.Method == http.MethodDelete
+	}
+	return false
+}
+
+// retryAfterSeconds は、窓のいちばん古い記録が窓から出るまでの秒数（切り上げ、最低1秒）を返す。
+func retryAfterSeconds(times []time.Time, window time.Duration, now time.Time) int {
+	if len(times) == 0 {
+		return 1
+	}
+	wait := times[0].Add(window).Sub(now)
+	seconds := int(wait / time.Second)
+	if wait%time.Second > 0 {
+		seconds++
+	}
+	if seconds < 1 {
+		return 1
+	}
+	return seconds
+}
+
+// writeRateLimited は 429 を、待つ目安（Retry-After、秒）付きで返す（本体 #2100）。
+func writeRateLimited(w http.ResponseWriter, message string, retryAfter int) {
+	w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+	Error(w, http.StatusTooManyRequests, "rate_limited", message)
+}
+
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// 保護者トークンの URL への GET は、トークンの総当たり・列挙を抑えるため IP ごとに数える（監査 S9-02）。
 		// 通常の公開 GET・検索・監視はそれぞれ独立した枠で数える。
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
-			if bucket, limit := publicReadLimit(r); limit > 0 && !l.allowRead(l.publicReads, bucket, limit, r) {
-				Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
-				return
+			if bucket, limit := publicReadLimit(r); limit > 0 {
+				if ok, retry := l.allowRead(l.publicReads, bucket, limit, r); !ok {
+					writeRateLimited(w, rateLimitedMessage, retry)
+					return
+				}
 			}
 		}
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(r.URL.Path, guardianPathPrefix) {
-			if !l.allowRead(l.guardianReads, "", guardianReadLimit, r) {
-				Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
+			if ok, retry := l.allowRead(l.guardianReads, "", guardianReadLimit, r); !ok {
+				writeRateLimited(w, rateLimitedMessage, retry)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -356,8 +407,9 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 		if r.URL.Path == signupPath {
 			l.signups[ip] = prune(l.signups[ip], now.Add(-time.Hour))
 			if len(l.signups[ip]) >= 60 {
+				retry := retryAfterSeconds(l.signups[ip], time.Hour, now)
 				l.mu.Unlock()
-				Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
+				writeRateLimited(w, rateLimitedMessage, retry)
 				return
 			}
 			l.signups[ip] = append(l.signups[ip], now)
@@ -368,8 +420,9 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/v1/reports") {
 			l.reports[ip] = prune(l.reports[ip], now.Add(-time.Hour))
 			if len(l.reports[ip]) >= 10 {
+				retry := retryAfterSeconds(l.reports[ip], time.Hour, now)
 				l.mu.Unlock()
-				Error(w, http.StatusTooManyRequests, "rate_limited", "通報の回数制限に達しました")
+				writeRateLimited(w, "通報の回数制限に達しました。しばらく待ってからもう一度お試しください", retry)
 				return
 			}
 			l.reports[ip] = append(l.reports[ip], now)
@@ -377,21 +430,28 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 		if r.URL.Path == "/v1/me/inquiries" {
 			l.inquiries[ip] = prune(l.inquiries[ip], now.Add(-time.Hour))
 			if len(l.inquiries[ip]) >= 10 {
+				retry := retryAfterSeconds(l.inquiries[ip], time.Hour, now)
 				l.mu.Unlock()
-				Error(w, http.StatusTooManyRequests, "rate_limited", "お問い合わせの回数制限に達しました")
+				writeRateLimited(w, "お問い合わせの回数制限に達しました。しばらく待ってからもう一度お試しください", retry)
 				return
 			}
 			l.inquiries[ip] = append(l.inquiries[ip], now)
 		}
 		// 同じ Wi-Fi や携帯回線の部員は IP を分け合うので、ログイン中は人ごとに数える。
+		// 自動処理（locale 同期・通知登録）は別枠で数え、通常操作を弾かない（本体 #2100）。
 		key := l.writeKey(r, ip)
-		l.writes[key] = prune(l.writes[key], now.Add(-time.Minute))
-		if len(l.writes[key]) >= 30 {
+		bucket := l.writes
+		if automaticWrite(r) {
+			bucket = l.autoWrites
+		}
+		bucket[key] = prune(bucket[key], now.Add(-time.Minute))
+		if len(bucket[key]) >= writeLimit {
+			retry := retryAfterSeconds(bucket[key], time.Minute, now)
 			l.mu.Unlock()
-			Error(w, http.StatusTooManyRequests, "rate_limited", "リクエストが多すぎます")
+			writeRateLimited(w, rateLimitedMessage, retry)
 			return
 		}
-		l.writes[key] = append(l.writes[key], now)
+		bucket[key] = append(bucket[key], now)
 		l.mu.Unlock()
 		next.ServeHTTP(w, r)
 	})
@@ -420,7 +480,8 @@ func publicReadLimit(r *http.Request) (string, int) {
 	return "", 0
 }
 
-func (l *RateLimiter) allowRead(reads map[string][]time.Time, bucket string, limit int, r *http.Request) bool {
+// allowRead は読み取りを1回数える。上限を超えたら false と、待つ目安（秒）を返す。
+func (l *RateLimiter) allowRead(reads map[string][]time.Time, bucket string, limit int, r *http.Request) (bool, int) {
 	ip := bucket + rateKey(clientIP(r))
 	now := time.Now()
 	l.mu.Lock()
@@ -428,10 +489,10 @@ func (l *RateLimiter) allowRead(reads map[string][]time.Time, bucket string, lim
 	l.sweep(now)
 	reads[ip] = prune(reads[ip], now.Add(-time.Minute))
 	if len(reads[ip]) >= limit {
-		return false
+		return false, retryAfterSeconds(reads[ip], time.Minute, now)
 	}
 	reads[ip] = append(reads[ip], now)
-	return true
+	return true, 0
 }
 
 // writeKey は、書き込みの回数を数える単位を返す。正しいトークンがあれば利用者、なければ IP。
@@ -457,7 +518,7 @@ func (l *RateLimiter) sweep(now time.Time) {
 		return
 	}
 	l.lastSweep = now
-	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour, &l.signups: time.Hour, &l.guardianReads: time.Minute, &l.publicReads: time.Minute} {
+	for m, window := range map[*map[string][]time.Time]time.Duration{&l.writes: time.Minute, &l.autoWrites: time.Minute, &l.reports: time.Hour, &l.inquiries: time.Hour, &l.signups: time.Hour, &l.guardianReads: time.Minute, &l.publicReads: time.Minute} {
 		for ip, times := range *m {
 			if times = prune(times, now.Add(-window)); len(times) == 0 {
 				delete(*m, ip)

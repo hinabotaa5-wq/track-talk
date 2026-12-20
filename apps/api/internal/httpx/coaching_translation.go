@@ -24,10 +24,11 @@ import (
 
 // 言語の異なるコーチとのやり取りの自動翻訳（本体 #916、項目単位の状態管理は #1565、
 // 失敗の自動復旧・予算優先順位・表示状態・競合対策は #1567、双方向化は本体 #1912）。
-// 対象はコーチと選手側（選手・保護者）の profiles.locale が異なるペア。選手側が書いた文はコーチの言語へ、
+// 対象は、コーチの登録国から決まる言語（JP=ja、それ以外=en、本体 #2097）と
+// 選手側（選手・保護者）の profiles.locale（ブラウザ言語）が異なるペア。選手側が書いた文はコーチの言語へ、
 // コーチが書いた文は選手側の言語へ訳す（コーチ en×選手側 ja は従来どおり、コーチ ja×選手側 en も対象）。
 // 同言語ペア（ja/ja・en/en）は対象外とし、生成も表示もしない（en/en は本体 #1897）。
-// 選手側 locale が読めない・選手側 ID が無い場合は ja とみなす。コーチ locale が読めない場合は対象外。
+// 選手側 locale が読めない・選手側 ID が無い場合は ja とみなす。コーチの登録国が読めない場合は対象外。
 // 生成は書き込み応答を待たせない非同期とし、失敗・未生成の項目は表示取得時の遅延再生成で埋め直す
 // （定期実行基盤は使わない）。訳は原文とは別のテーブル（coaching_translation_items）に置く。
 //
@@ -41,9 +42,9 @@ import (
 // 生成の失敗・上限で諦めたときは失敗として記録し、本体の書き込みは失敗させない（fail-open）。
 // 再試行は間隔を空け（初回短く、続くほど長く）、最大試行回数で止める。
 // フラグOFFはキルスイッチ：新規生成も既存訳の表示も止める（データは削除しない）。
-// locale が変わって同言語ペアになった場合も同じく生成・表示を止め、対象ペアに戻れば既存訳の表示と遅延再生成が再開する。
+// 判定が変わって同言語ペアになった場合（登録国の変更・選手側の表示言語切替）も同じく生成・表示を止め、対象ペアに戻れば既存訳の表示と遅延再生成が再開する。
 // 保存キーは既存方向（選手側→英訳・コーチ→和訳）が従来どおり欄名のみ、逆向きは欄名に「@訳の言語」を付けて区別する。
-// locale 切替で向きが変わっても、前の向きの訳が新しい向きの訳として表示・上書きされない。
+// 判定の切替で向きが変わっても、前の向きの訳が新しい向きの訳として表示・上書きされない。
 // 連絡先らしさによる訳の空化（旧 dropContactLike）は、競技の表記（@100%・ID: 2 など）を誤検出して
 // 訳全体を消す害があるため廃止した。原文は送信前に連絡先ガードを通っているので、訳を消す必要はない。
 
@@ -325,14 +326,14 @@ const (
 	writerCoach   = "coach"
 )
 
-// translationPair はコーチと選手側の locale の組。coachLocale が空はコーチ未割当・取得失敗で対象外。
+// translationPair はコーチ（登録国判定）と選手側（ブラウザ言語）の言語の組。coachLocale が空はコーチ未割当・取得失敗で対象外。
 // athleteLocale は読めない場合 ja とみなす。
 type translationPair struct {
 	coachLocale   string
 	athleteLocale string
 }
 
-// target は翻訳対象ペアか（locale が異なる）。
+// target は翻訳対象ペアか（言語が異なる）。
 func (p translationPair) target() bool {
 	return p.coachLocale != "" && p.coachLocale != p.athleteLocale
 }
@@ -358,7 +359,7 @@ func (p translationPair) coachDir() translationDir {
 	return toJapanese
 }
 
-// translationPairFor は両者の locale を引く。
+// translationPairFor は両者の言語を引く（コーチは登録国、選手側はブラウザ言語）。
 func (s *Server) translationPairFor(ctx context.Context, coachID, requesterID *uuid.UUID) translationPair {
 	p := translationPair{athleteLocale: s.athleteLocale(ctx, requesterID)}
 	if coachID != nil {
@@ -369,7 +370,7 @@ func (s *Server) translationPairFor(ctx context.Context, coachID, requesterID *u
 	return p
 }
 
-// coachingTranslationOn は、このペアのやり取りを訳すか。フラグ・API キー・両者の locale を見る。
+// coachingTranslationOn は、このペアのやり取りを訳すか。フラグ・API キー・両者の言語を見る。
 func (s *Server) coachingTranslationOn(ctx context.Context, coachID, requesterID *uuid.UUID) bool {
 	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || coachID == nil {
 		return false
@@ -396,22 +397,13 @@ func (s *Server) athleteLocale(ctx context.Context, requesterID *uuid.UUID) stri
 	return "ja"
 }
 
-// coachLocale は、コーチの表示言語。取得に失敗したら対象外（ok=false）として扱う。
+// coachLocale は、コーチの登録国から決まる言語（JP=ja、それ以外=en、本体 #2097）。
+// コーチ本人のブラウザ言語（profiles.locale）は見ない。取得に失敗したら対象外（ok=false）として扱う。
 func (s *Server) coachLocale(ctx context.Context, coachID uuid.UUID) (string, bool) {
-	locale, err := s.q.GetProfileLocale(ctx, coachID)
-	if err != nil {
-		if !errors.Is(err, pgx.ErrNoRows) {
-			slog.Warn("coaching translation: coach locale", "err", err, "coach_id", coachID)
-		}
-		return "", false
-	}
-	if locale == "en" {
-		return "en", true
-	}
-	return "ja", true
+	return coachLocaleQ(ctx, s.q, coachID)
 }
 
-// coachLocaleValue は、申込画面が翻訳同意の黄色枠を出すかの判定に使うコーチの表示言語（本体 #2023）。
+// coachLocaleValue は、申込画面が翻訳同意の黄色枠を出すかの判定に使うコーチの言語（登録国判定、本体 #2023・#2097）。
 // 読めないときは空文字（画面は安全側で枠を出す）。
 func (s *Server) coachLocaleValue(ctx context.Context, coachID uuid.UUID) string {
 	locale, _ := s.coachLocale(ctx, coachID)

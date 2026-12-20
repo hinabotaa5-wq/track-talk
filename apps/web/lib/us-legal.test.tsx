@@ -143,7 +143,7 @@ it("米国向け文面は販売停止5州（WA・CT・NV・AK・CO）を明記�
 it("条番号に9Aがなく、文章保持の段落は保持の条（第10条）にあり、販売停止州への案内に保持理由が付く（#1841）", () => {
   expect(termsText).not.toContain("9A.");
   expect(termsText).toContain("10. Video retention");
-  expect(termsText).toContain("13. Changes and contact");
+  expect(termsText).toContain("15. Changes, transitional provision, and contact");
   const eligibility = usTermsSections.find((sec) => sec.title.startsWith("3."))!;
   expect(eligibility.body.join("\n")).not.toContain("We keep review questions");
   const retentionSec = usTermsSections.find((sec) => sec.title.startsWith("10."))!;
@@ -187,4 +187,64 @@ it("CHDPPの同意の形は実装（単一チェック）に合い、追加条�
   expect(chdpp).not.toContain("valid for one year");
   const addendum = JSON.stringify(coachAddendumSections);
   expect(addendum).toContain("earlier of the 15th of the month following completion and the 30th day after completion");
+});
+
+it("#2103: 米国版に責任上限・間接損害除外・例外・現状有姿・分離可能性と州法留保がある", () => {
+  const liability = usTermsSections.find((sec) => sec.title.startsWith("12."))!;
+  const text = liability.body.join("\n");
+  expect(liability.title).toContain("Liability limits");
+  expect(text).toContain("capped at the list price of that order");
+  expect(text).toContain("before any coupon, referral, or other discount is applied, excluding sales tax");
+  expect(text).toContain("paid nothing under a free or fully discounted order, the cap remains the pre-discount list price");
+  expect(text).toContain("does not become zero");
+  expect(text).toContain("denominated in the currency of that order's list price, without currency conversion");
+  expect(text).toContain("All claims arising from the same order are aggregated");
+  expect(text).toContain("not aggregated across orders");
+  expect(text).toContain("one billing period is one unit");
+  expect(text).toContain("not liable for indirect or consequential damages, or for lost profits");
+  expect(text).toContain("Neither the cap nor the exclusion");
+  expect(text).toContain("(a) death or personal injury");
+  expect(text).toContain("(b) damages caused by the Operator's willful misconduct or gross negligence");
+  expect(text).toContain("statutory damages under privacy laws such as the CCPA");
+  expect(text).toContain("liability that cannot be limited by law, including claims under state consumer protection law");
+  expect(text).toContain("Attorneys' fees are within the cap in principle");
+  expect(text).toContain("Ordinary-negligence damages arising from a data breach that are not a statutory claim are within the cap");
+  expect(text).toContain("do not limit the Operator's duties under law to give notice of a breach, report to authorities, or respond to access or deletion requests");
+  expect(text).toContain("does not reduce any refund obligation");
+  expect(text).toContain("may not recover both a refund and damages for the same loss");
+  expect(text).toContain('"as is" and "as available"');
+  expect(text).toContain("does not guarantee that the service will always be available without interruption");
+  const severability = usTermsSections.find((sec) => sec.title.startsWith("14."))!;
+  expect(severability.body.join("\n")).toContain("the remaining provisions remain in full effect");
+  expect(severability.body.join("\n")).toContain("Some states do not allow the exclusion or limitation of certain damages or liability");
+  // 全面免責にはしない。仲裁・集団訴訟放棄も追加しない（§13 の現行形を維持）。
+  expect(termsText).not.toContain("bears no responsibility whatsoever");
+  expect(termsText).not.toContain("not liable for any damages whatsoever");
+  expect(termsText).toContain("13. Disputes: no arbitration");
+  expect(termsText).toContain("no arbitration clause and no class-action waiver");
+});
+
+it("#2103: 米国版§2に助言実施の自己責任があり、§15に効力発生日と経過措置・旧版の内容がある", () => {
+  const service = usTermsSections.find((sec) => sec.title.startsWith("2."))!;
+  const s2 = service.body.join("\n");
+  expect(s2).toContain("Whether to put any advice in an answer into practice is for you to decide based on your own physical condition and judgment.");
+  expect(s2).toContain("stop training and consult a medical professional");
+  expect(s2).toContain("the guardian must decide whether the advice is put into practice and supervise the training");
+  const changes = usTermsSections.find((sec) => sec.title.startsWith("15."))!;
+  const s15 = changes.body.join("\n");
+  expect(s15).toContain("take effect at 12:00 a.m. Japan time on January 18, 2027");
+  expect(s15).toContain("different from the last updated date (December 20, 2026)");
+  expect(s15).toContain("governed by the version in effect at the time of purchase (us-terms-2026-12-17b)");
+  expect(s15).toContain("do not apply retroactively");
+  expect(s15).toContain("there was no monetary cap, no exclusion of indirect or consequential damages or lost profits");
+  expect(s15).toContain("billing periods that begin on or after the effective date");
+  expect(s15).toContain("Even if the consent log records this version");
+  const html = renderToStaticMarkup(<UsTermsPage />);
+  expect(html).toContain("Last updated: December 20, 2026");
+  expect(html).toContain("takes effect on January 18, 2027 (Japan time)");
+  expect(usLegalVersions.terms).toBe("us-terms-2026-12-20b");
+  // 本文を変えていない文書の版は上げない。
+  expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-17b");
+  expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-17");
+  expect(usLegalVersions.coachAddendum).toBe("coach-addendum-2026-12-17");
 });

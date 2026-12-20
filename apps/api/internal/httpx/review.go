@@ -173,7 +173,7 @@ func (s *Server) updateCoachDuty(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusUnprocessableEntity, "coach_country_unsupported", "この国のコーチの受付はまだ始められません。運営へお問い合わせください")
 		return
 	}
-	if onDuty && !current.OnDuty && !s.payoutsReady(s.refreshPayoutsEnabled(r.Context(), current)) {
+	if onDuty && !current.OnDuty && !current.IsTest && !s.payoutsReady(s.refreshPayoutsEnabled(r.Context(), current)) {
 		Error(w, http.StatusUnprocessableEntity, "payouts_required", payoutsNotReadyMessage)
 		return
 	}
@@ -380,6 +380,12 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		writeCheckoutError(w, err)
 		return
 	}
+	// 13歳未満はプラン・コーチを問わず申し込めない。保護者許可チェックや確定まで進ませず、
+	// 入口で正しい理由を返す（本体 #2090）。
+	if err := requireNotUnder13(p, time.Now()); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	var req reviewRequestReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -460,6 +466,12 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		coachName = nominees[0].Name
 		coachCountry = nominees[0].CountryCode
+		// 未成年（の可能性がある人）は海外コーチに申し込めない（本体 #2090）。
+		// 同意チェックの不足より先に、正しい理由で止める。
+		if err := requireCoachAgeEligible(p, coachCountry, time.Now()); err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
 		// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 		validateForeignCoachConsent(fields, coachCountry, req.foreignCoachConsentReq)
 		// 言語が異なるコーチへの申込みは、この申込みの翻訳同意チェックが必須（本体 #2023）。
@@ -757,18 +769,20 @@ func (s *Server) listMyReviewRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 // myReviewRequestListItemJSON は、選手の依頼一覧の1行。一覧ページが使う項目だけを返す（本体 #1072）。
-// 6項目に、プレミアムの印に使う plan（本体 #1053）と全種目 events（本体 #1882）を加えた8項目。
+// 6項目に、プレミアムの印に使う plan（本体 #1053）、全種目 events（本体 #1882）、
+// 回答を開いた印 athlete_opened_at（本体 #2095、一覧の「開封済み」）を加えた9項目。
 // 詳細と作成の応答は reviewRequestJSON のまま全項目を返す。
 func myReviewRequestListItemJSON(rr db.ReviewRequest) map[string]any {
 	return map[string]any{
-		"id":          rr.ID,
-		"plan":        rr.Plan,
-		"event":       rr.Event,
-		"events":      reviewRequestEvents(rr),
-		"status":      rr.Status,
-		"canceled_at": rr.CanceledAt,
-		"withdrawal":  withdrawalJSON(rr),
-		"created_at":  rr.CreatedAt,
+		"id":                rr.ID,
+		"plan":              rr.Plan,
+		"event":             rr.Event,
+		"events":            reviewRequestEvents(rr),
+		"status":            rr.Status,
+		"canceled_at":       rr.CanceledAt,
+		"withdrawal":        withdrawalJSON(rr),
+		"created_at":        rr.CreatedAt,
+		"athlete_opened_at": rr.AthleteOpenedAt,
 	}
 }
 
@@ -814,6 +828,13 @@ func (s *Server) getReviewRequest(w http.ResponseWriter, r *http.Request) {
 			if fresh, err := s.q.GetReviewRequest(ctx, id); err == nil {
 				rr = fresh
 			}
+		}
+	}
+	// 回答の届いた詳細を選手本人が開いた印を付ける（本体 #2095、一覧の「開封済み」）。
+	// 印付けに失敗しても詳細は返す（表示の印なので、閲覧を止めない）。
+	if (rr.Status == "returned" || rr.Status == "clarifying") && rr.AthleteOpenedAt == nil {
+		if err := s.q.MarkReviewAthleteOpened(r.Context(), db.MarkReviewAthleteOpenedParams{ID: id, RequesterID: p.ID}); err != nil {
+			slog.Warn("mark review athlete opened", "err", err)
 		}
 	}
 	w, read := s.coachingReadOnSuccess(w, r, p.ID, "player", &id, "/coaching/requests/"+id.String())

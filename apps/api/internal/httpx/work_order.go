@@ -271,8 +271,8 @@ func deliverWorkOrder(ctx context.Context, q *db.Queries, wo db.CoachWorkOrder, 
 		plan = reviewPlanByID(ctx, q, *wo.ReviewRequestID)
 	}
 	title, body, url := workOrderNotice(wo.Kind, plan, roomID)
-	// 届ける文面と交付記録は同じ言語で残す（受信者の表示言語）。
-	title, body = localizeNotificationText(ctx, q, coachID, title, body)
+	// 届ける文面と交付記録は同じ言語で残す（コーチ宛てなので登録国判定の言語、本体 #2097）。
+	title, body = localizeNotificationText(ctx, q, coachID, url, title, body)
 	if err := q.InsertWorkOrderNotification(ctx, db.InsertWorkOrderNotificationParams{
 		ID: uuid.New(), RecipientID: coachID, Title: &title, Body: &body, Url: &url,
 	}); err != nil {

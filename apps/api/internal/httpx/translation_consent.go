@@ -97,7 +97,8 @@ func hasTranslationConsent(ctx context.Context, q *db.Queries, requesterID *uuid
 const translationConsentMissingMessage = "言語が異なるコーチへのお申し込みには、翻訳への同意が必要です。説明を確認して、チェックを入れてください"
 
 // translationConsentRequired は、この選手側とコーチの組で翻訳同意が申込みに必要か
-// （両者の表示言語が異なるか）を返す。コーチの言語が読めない場合は必要としない
+// （コーチの登録国言語と選手側のブラウザ言語が異なるか、本体 #2097）を返す。
+// コーチの登録国が読めない場合は必要としない
 // （翻訳の対象外になるため。現行の翻訳対象判定と一致させる）。
 func (s *Server) translationConsentRequired(ctx context.Context, requesterID, coachID uuid.UUID) bool {
 	return s.translationPairFor(ctx, &coachID, &requesterID).target()

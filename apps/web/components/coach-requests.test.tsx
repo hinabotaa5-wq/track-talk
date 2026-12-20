@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// コーチの対応中一覧（/coach/reviewing）で、動画を消した依頼の注記が表示言語どおりに出ること（本体 #944 A1）。
+// コーチの対応中一覧（/coach/reviewing）。両プランとも同じ形で、相談文・動画・削除注記は出さない（本体 #2094）。
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -54,22 +54,30 @@ afterEach(() => {
   setActiveLocale("ja");
 });
 
-it("日本語では動画削除の注記を従来どおりの日本語で出す", async () => {
+it("スタンダード行は種目・プラン印・返却期限・「依頼を開く」だけを出し、相談文と削除注記は出さない", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<CoachRequestsSection token="t" locale="ja" />));
-  expect(container.textContent).toContain("動画は削除済みです。回答の文章は引き続き見られます。動画は復元できません。");
+  expect(container.querySelector('[data-testid="standard-badge"]')?.textContent).toBe("スタンダード");
+  expect(container.textContent).toContain("100m");
+  expect(container.textContent).toContain("返却期限:");
+  expect(container.querySelector("a")?.textContent).toBe("依頼を開く");
+  expect(container.textContent).not.toContain("スタートの姿勢について");
+  expect(container.textContent).not.toContain("動画は削除済みです");
+  expect(container.querySelector("video")).toBeNull();
 });
 
-it("英語では動画削除の注記を英語で出し、日本語を残さない", async () => {
+it("英語では Standard・Due・Open request と出し、日本語を残さない", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await act(async () => root.render(<CoachRequestsSection token="t" locale="en" />));
-  expect(container.textContent).toContain("The videos were deleted. You can still view the written response. Video deletion can't be undone.");
-  expect(container.textContent).not.toContain("動画は保存期間");
+  expect(container.querySelector('[data-testid="standard-badge"]')?.textContent).toBe("Standard");
+  expect(container.textContent).toContain("Due:");
+  expect(container.querySelector("a")?.textContent).toBe("Open request");
+  expect(container.textContent).not.toContain("スタートの姿勢について");
 });
 
-// 本体 #1071 A4・A5：対応中だけを取り、一覧の動画は先読みしない（ポスター・操作は従来どおり）。
-it("対応中だけを scope=reviewing で取り、一覧の動画は preload=none で出す", async () => {
+// 本体 #1071 A4：対応中だけを scope=reviewing で取る。大きいサムネイル（動画）は出さない（本体 #2094）。
+it("対応中だけを scope=reviewing で取り、動画URLがあっても一覧に動画を出さない", async () => {
   apiFetch.mockResolvedValue({
     offers: [],
     reviewing: [{
@@ -83,11 +91,20 @@ it("対応中だけを scope=reviewing で取り、一覧の動画は preload=no
   await act(async () => root.render(<CoachRequestsSection token="t" locale="ja" />));
   expect(apiFetch).toHaveBeenCalledWith("/v1/coach/requests?scope=reviewing", { token: "t" });
   expect(apiFetch.mock.calls.every(([path]) => path === "/v1/coach/requests?scope=reviewing")).toBe(true);
-  const video = container.querySelector("video");
-  expect(video).not.toBeNull();
-  expect(video?.getAttribute("preload")).toBe("none");
-  expect(video?.getAttribute("src")).toBe("https://video.example/r1.mp4");
-  expect(video?.getAttribute("poster")).toBe("https://video.example/r1.jpg");
-  expect(video?.hasAttribute("controls")).toBe(true);
-  expect(video?.hasAttribute("playsinline")).toBe(true);
+  expect(container.querySelector("video")).toBeNull();
+  expect(container.querySelector("img")).toBeNull();
+});
+
+it("プレミアム行も同じ形で、プラン印だけがプレミアムになる", async () => {
+  apiFetch.mockResolvedValue({
+    offers: [],
+    reviewing: [{ ...purged.reviewing[0], plan: "premium", videos_purged: false }],
+  } satisfies CoachRequests);
+  setActiveLocale("ja");
+  await act(async () => root.render(<CoachRequestsSection token="t" locale="ja" />));
+  expect(container.querySelector('[data-testid="premium-badge"]')?.textContent).toBe("プレミアム");
+  expect(container.querySelector('[data-testid="standard-badge"]')).toBeNull();
+  expect(container.textContent).toContain("返却期限:");
+  expect(container.querySelector("a")?.textContent).toBe("依頼を開く");
+  expect(container.textContent).not.toContain("スタートの姿勢について");
 });

@@ -75,8 +75,8 @@ function rows(container: HTMLElement) {
   return [...container.querySelectorAll("li")];
 }
 
-// B3：行ごとに種目・区分・相談内容・返却日時、詳細へのリンク。
-it("返却済みの添削を1件ずつ、見出し・相談内容・返却日時・詳細へのリンク付きで並べる（B3）", async () => {
+// B3：行ごとに種目・区分・プラン印・返却日時、詳細へのリンク。相談文プレビューは出さない（本体 #2094）。
+it("添削を1件ずつ、見出し・プラン印・返却日時・詳細へのリンク付きで並べ、相談文は出さない（B3）", async () => {
   mockCompleted([
     request({ id: "r1" }),
     request({ id: "r2", event: "long-jump", question: "踏み切りを見てください", returned_at: "2026-11-23T05:30:00Z" }),
@@ -89,12 +89,13 @@ it("返却済みの添削を1件ずつ、見出し・相談内容・返却日時
     const items = rows(container);
     expect(items).toHaveLength(2);
     expect(items[0].textContent).toContain("100m · コーチ");
-    expect(items[0].textContent).toContain("スタートを見てください");
-    expect(items[0].textContent).toContain(`返却 ${formatDateTime("2026-11-24T03:00:00Z")}`);
-    expect(items[1].textContent).toContain("踏み切りを見てください");
-    expect(items[1].textContent).toContain(`返却 ${formatDateTime("2026-11-23T05:30:00Z")}`);
+    expect(items[0].querySelector('[data-testid="standard-badge"]')?.textContent).toBe("スタンダード");
+    expect(items[0].textContent).not.toContain("スタートを見てください");
+    expect(items[0].textContent).toContain(`回答 ${formatDateTime("2026-11-24T03:00:00Z")}`);
+    expect(items[1].textContent).not.toContain("踏み切りを見てください");
+    expect(items[1].textContent).toContain(`回答 ${formatDateTime("2026-11-23T05:30:00Z")}`);
     expect(items.map((li) => li.querySelector("a")?.getAttribute("href"))).toEqual(["/coach/requests/r1", "/coach/requests/r2"]);
-    expect(items[0].querySelector("a")?.textContent).toBe("開く");
+    expect(items[0].querySelector("a")?.textContent).toBe("依頼を開く");
     expect(container.textContent).not.toContain("まだ返却した添削はありません。");
   } finally {
     await teardown(root, container);
@@ -120,9 +121,24 @@ it("補足回答待ち（clarifying）の行も同じ形で出し、特別なバ
   try {
     const [returned, clarifying] = rows(container);
     expect(clarifying.querySelector("a")?.getAttribute("href")).toBe("/coach/requests/r2");
-    expect(clarifying.querySelector("a")?.textContent).toBe("開く");
+    expect(clarifying.querySelector("a")?.textContent).toBe("依頼を開く");
     expect(clarifying.querySelectorAll("span")).toHaveLength(returned.querySelectorAll("span").length);
     expect(clarifying.textContent).not.toMatch(/補足|確認待ち|clarifying/);
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+// 本体 #2094：プレミアム行もスタンダード行と同じ形（プラン印だけが違う）。
+it("プレミアム行にはプレミアム印を出し、相談文は出さない", async () => {
+  mockCompleted([request({ id: "r1", plan: "premium" })]);
+  const { container, root } = await renderPage();
+  try {
+    const [item] = rows(container);
+    expect(item.querySelector('[data-testid="premium-badge"]')?.textContent).toBe("プレミアム");
+    expect(item.querySelector('[data-testid="standard-badge"]')).toBeNull();
+    expect(item.textContent).not.toContain("スタートを見てください");
+    expect(item.querySelector("a")?.textContent).toBe("依頼を開く");
   } finally {
     await teardown(root, container);
   }
@@ -171,16 +187,19 @@ it("一覧には動画・見本動画・削除済みの注記を出さない", a
   }
 });
 
-it("英語では History・Returned・Open と出す", async () => {
+it("英語では History・Answered・Open request・Standard と出す", async () => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   installEnglish(en);
   setActiveLocale("en");
+  localeState.locale = "en";
   mockCompleted([request({ id: "r1" })]);
   const { container, root } = await renderPage();
   try {
     expect(container.querySelector("h1")?.textContent).toBe("History");
-    expect(container.textContent).toContain("Returned ");
-    expect(container.querySelector("a")?.textContent).toBe("Open");
+    expect(container.textContent).toContain("Answered ");
+    expect(container.textContent).not.toContain("Returned");
+    expect(container.querySelector('[data-testid="standard-badge"]')?.textContent).toBe("Standard");
+    expect(container.querySelector("a")?.textContent).toBe("Open request");
   } finally {
     setActiveLocale("ja");
     await teardown(root, container);

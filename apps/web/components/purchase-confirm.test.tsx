@@ -110,3 +110,22 @@ it("pending のままアンマウントしても inert が残らない", async (
   for (const el of elements) expect(el.inert === true).toBe(false);
   root = createRoot(container);
 });
+
+// 本体 #2089：確認画面へ移ったら一番上へ移動し、topContent（動画プレビュー）を項目の前に出す。
+it("表示直後に最上部へスクロールし、topContent を確認項目より前に出す", async () => {
+  const scrollTo = vi.fn();
+  const original = window.scrollTo;
+  window.scrollTo = scrollTo as typeof window.scrollTo;
+  try {
+    await act(async () => root.render(
+      <PurchaseConfirm rows={rows} confirmLabel="確定してお支払いへ" onConfirm={() => {}} onBack={() => {}}
+        topContent={<div data-testid="preview">run.mp4</div>} />,
+    ));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    const preview = container.querySelector('[data-testid="preview"]')!;
+    const list = container.querySelector("dl")!;
+    expect(preview.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  } finally {
+    window.scrollTo = original;
+  }
+});

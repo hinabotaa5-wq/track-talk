@@ -11,6 +11,10 @@ import { detectInstallPlatform } from "@/lib/install-guide";
 import { pushSupported, readPushSubscription, registerPushSubscription } from "@/lib/push";
 import { useActionLock } from "@/lib/use-action-lock";
 
+// 「あとで」の再表示条件（#2098）：止めるのは自動表示（ホーム・添削申込み完了）だけで、
+// 7日間は自動で出さない。7日過ぎれば次の自動表示の機会にまた出る（ホームで一度見たきり
+// 二度と出ない、にはしない）。マイページ・通知設定から自分で開く手動表示は、
+// 「あとで」の期間中でもいつでも開けて、その場で通知をオンにできる。
 const snoozeMs = 7 * 24 * 60 * 60 * 1000;
 const modalSelector = 'dialog[open], [aria-modal="true"]';
 type Status = NotificationPermission | "install" | "unsupported";
@@ -95,11 +99,16 @@ function PushGuideSheet({
               <li>{L("「通知」を許可する")}</li>
             </ol>
           ) : install ? (
+            <>
+            {/* iPhone・iPad はホーム画面に追加したアプリからしか通知を許可できないので、
+                ここでは「通知を受け取る」ボタンは出さず、追加の手順だけを案内する。 */}
+            <p>{L("iPhone・iPadでは、ホーム画面に追加したアプリからだけ通知を許可できます。")}</p>
             <ol className="list-decimal space-y-1 pl-5">
               <li>{device === "ios-other" ? L("Safari で TrackTalk を開き、アドレスバー左の「≡」から「共有」を開く") : L("Safari で、アドレスバー左の「≡」から「共有」を開く")}</li>
               <li>{L("「ホーム画面に追加」を選び、「追加」をタップ")}</li>
               <li>{L("ホーム画面の TrackTalk を開く")}</li>
             </ol>
+            </>
           ) : reviewCompletion ? (
             <p>{L("コーチが添削を返したら通知します。あとから設定でいつでも切れます。")}</p>
           ) : (
@@ -142,7 +151,6 @@ export function PushPermissionGuide({
   const [status, setStatus] = useState<Status | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [message, setMessage] = useState("");
-  const [messageSettingsLink, setMessageSettingsLink] = useState(false);
   const { pending, acquire, release } = useActionLock();
 
   useEffect(() => {
@@ -169,9 +177,19 @@ export function PushPermissionGuide({
       observer.disconnect();
       document.removeEventListener("visibilitychange", tryOpen);
       try {
-        const seenKey = completedReviewId ? `${key}:review:${completedReviewId}` : `${key}:home-seen`;
-        if (permissionStatus() !== status || localStorage.getItem(seenKey) || (!completedReviewId && snoozed(key))) return;
-        localStorage.setItem(seenKey, "1");
+        // 「あとで」から7日間は自動表示しない（ホーム・申込み完了とも）。
+        // 添削申込み完了のシートは同じ申込みで一度だけ。ホームのシートは一度見ても
+        // 永久には止めず、自動表示は7日に一度まで（閉じずに離れた場合も次回すぐ出さない）。
+        if (permissionStatus() !== status || snoozed(key)) return;
+        if (completedReviewId) {
+          const seenKey = `${key}:review:${completedReviewId}`;
+          if (localStorage.getItem(seenKey)) return;
+          localStorage.setItem(seenKey, "1");
+        } else {
+          const shownAt = Number(localStorage.getItem(`${key}:home-shown-at`));
+          if (shownAt > 0 && Date.now() - shownAt < snoozeMs) return;
+          localStorage.setItem(`${key}:home-shown-at`, String(Date.now()));
+        }
         setSheet(kind);
       } catch {
         // 保存できない環境で毎回自動表示しない。
@@ -243,7 +261,6 @@ export function PushPermissionGuide({
     const current = permissionStatus();
     setStatus(current);
     setMessage("");
-    setMessageSettingsLink(false);
     if (document.querySelector(modalSelector)) return;
     if (current === "denied") {
       setSheet("denied");
@@ -254,15 +271,7 @@ export function PushPermissionGuide({
       await enable(false);
       return;
     }
-    try {
-      if (snoozed(storageKey(userId, current))) {
-        setMessage(L("「あとで」を選んでから7日経つと、通知を設定できます。"));
-        setMessageSettingsLink(true);
-        return;
-      }
-    } catch {
-      // 保存できなくても手動で設定できる。
-    }
+    // 自分で開いたときは「あとで」の期間中でも止めない（止めるのは自動表示だけ）。
     try {
       if (current === "default" && await readPushSubscription()) return;
       if (permissionStatus() === current && !document.querySelector(modalSelector)) setSheet(current);
@@ -277,15 +286,7 @@ export function PushPermissionGuide({
       {sheet ? (
         <PushGuideSheet kind={sheet} reviewCompletion={Boolean(completedReviewId)} busy={pending} message={message} showSettingsLink={Boolean(renderControl)} onAccept={() => void enable(true)} onClose={later} />
       ) : message && !home ? (
-        <p role="status" className="px-4 py-2 text-sm text-slate-300">
-          {message}
-          {messageSettingsLink ? (
-            <>
-              {" "}
-              <Link href="/me/push" className="font-semibold text-blue-300 underline">{L("通知設定を開く")}</Link>
-            </>
-          ) : null}
-        </p>
+        <p role="status" className="px-4 py-2 text-sm text-slate-300">{message}</p>
       ) : null}
     </>
   );

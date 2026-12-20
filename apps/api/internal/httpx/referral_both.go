@@ -120,7 +120,7 @@ func notifyReferralPending(ctx context.Context, q *db.Queries, owner uuid.UUID) 
 	title := "紹介特典：20%OFFクーポン1枚が付与待ちです"
 	body := "友達の購入が確定しました。コーチの回答返却と回答期限（48時間）の経過後に、20%OFFクーポン1枚が使えるようになります。有効化から6か月有効／最低利用額・割引上限なし／本人のみ／現金への払戻しはできません／1回の申込に1枚まで。返金・チャージバックの場合は取り消されます。"
 	url, role := "/me/coaching/tickets", "player"
-	title, body = localizeNotificationText(ctx, q, owner, title, body)
+	title, body = localizeNotificationText(ctx, q, owner, url, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: owner, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})
@@ -134,7 +134,7 @@ func notifyReferralAvailable(ctx context.Context, q *db.Queries, owner uuid.UUID
 	title := "紹介特典：20%OFFクーポン1枚をプレゼントしました"
 	body := referralRewardTerms
 	url, role := "/me/coaching/tickets", "player"
-	title, body = localizeNotificationText(ctx, q, owner, title, body)
+	title, body = localizeNotificationText(ctx, q, owner, url, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: owner, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})

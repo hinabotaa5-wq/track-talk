@@ -247,9 +247,30 @@ func setupTranslation(t *testing.T, ai *fakeTranslator, mutate func(*config.Conf
 	return h
 }
 
+// setLocale は表示言語を決める。コーチの言語判定は登録国基準（本体 #2097）なので、
+// コーチ登録がある相手は登録国も言語に合わせる（en=GB、ja=JP）。
+// ブラウザ言語と登録国をずらして確かめるテストは setBrowserLocale / setCoachCountry を使う。
 func setLocale(t *testing.T, id any, locale string) {
 	t.Helper()
 	execSQLArgs(t, `UPDATE profiles SET locale = $2 WHERE id = $1`, id, locale)
+	country := "JP"
+	if locale == "en" {
+		country = "GB"
+	}
+	execSQLArgs(t, `UPDATE coach_profiles SET country_code = $2 WHERE profile_id = $1`, id, country)
+}
+
+// setBrowserLocale は profiles.locale（ブラウザ言語）だけを変える。
+func setBrowserLocale(t *testing.T, id any, locale string) {
+	t.Helper()
+	execSQLArgs(t, `UPDATE profiles SET locale = $2 WHERE id = $1`, id, locale)
+}
+
+// foreignCoachConsentBody は、海外コーチ指名の申込みで実クライアントが送る特定同意の欄。
+func foreignCoachConsentBody(body map[string]any) map[string]any {
+	body["foreign_coach_consent"] = true
+	body["foreign_coach_consent_version"] = "foreign-coach-2026-12e"
+	return body
 }
 
 // jsonText は、応答の JSON の中に現れる形（< や > はエスケープされる）の文字列リテラル。
@@ -368,7 +389,7 @@ var (
 	translationHitokoto  = longJP("次は抜き脚だけ意識してみましょう。", 120)
 )
 
-// englishResponseBody は文字数下限（本体 #1924、英語250 words）を満たす英語の回答。
+// englishResponseBody は文字数下限（本体 #1924・#2093、英語170 words）を満たす英語の回答。
 func englishResponseBody() map[string]any {
 	longEN := func(prefix string, words int) string {
 		body := prefix
@@ -418,6 +439,9 @@ func translationReviewLocales(t *testing.T, h http.Handler, coachLocale, athlete
 	body := reviewBodyFor(t, h, owner)
 	body["method"] = "card"
 	body["question"] = translationQuestion
+	// 海外コーチは自動割当の対象外（特定同意が前提）なので指名で申し込む。
+	body["requested_coach_id"] = coachID.String()
+	body = foreignCoachConsentBody(translationConsentBody(body))
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", owner, body)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
@@ -673,7 +697,7 @@ func TestCoachingTranslationPremiumVideoIDKeys(t *testing.T) {
 	setPremiumPrice(t, coachID, 8000)
 	setLocale(t, coachID, "en")
 	_, owner := demoRequester(t, h, admin)
-	body := translationConsentBody(premiumBody(t, h, owner, coachID, g("race", 1)))
+	body := foreignCoachConsentBody(translationConsentBody(premiumBody(t, h, owner, coachID, g("race", 1))))
 	created := createPremium(t, h, owner, body, "pi_card_premium_translation_video_id")
 	premiumStart(t, h, coach, created.ID)
 
@@ -925,7 +949,7 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 	if ai.calls() != 0 {
 		t.Fatalf("draft called API %d", ai.calls())
 	}
-	submitted := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true})
+	submitted := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, foreignCoachConsentBody(translationConsentBody(map[string]any{"guardian_permission": true})))
 	// 書き込み応答は翻訳を待たない。自分の文の英訳は本人には出ない。
 	if submitted.Code != http.StatusOK || strings.Contains(submitted.Body.String(), `"question_en":`+jsonText(fakeEnglishTranslation(question))) {
 		t.Fatalf("submit %d %s", submitted.Code, submitted.Body.String())
@@ -1299,7 +1323,7 @@ func TestCoachingTranslationSkipsEnglishEnglishConsultation(t *testing.T) {
 	path := "/v1/coaching/contracts/" + root + "/consultations"
 	question := "How many strides should I do before the meet?"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), question)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, foreignCoachConsentBody(translationConsentBody(map[string]any{"guardian_permission": true}))); rec.Code != http.StatusOK {
 		t.Fatalf("submit %d %s", rec.Code, rec.Body.String())
 	}
 	if code := payConsultation(t, h, c.ID, 1200); code != 200 {
@@ -1542,7 +1566,7 @@ func TestCoachingTranslationConsultationNullRequester(t *testing.T) {
 	path := "/v1/coaching/contracts/" + root + "/consultations"
 	question := "大会前の調整で、流しは何本がいいですか"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), question)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, foreignCoachConsentBody(translationConsentBody(map[string]any{"guardian_permission": true}))); rec.Code != http.StatusOK {
 		t.Fatalf("submit %d %s", rec.Code, rec.Body.String())
 	}
 	waitForCalls(t, ai, 1)

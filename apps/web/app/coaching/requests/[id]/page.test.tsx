@@ -112,7 +112,7 @@ function baseRequest(override: RequestFixture = {}) {
 }
 
 const feedbackLabel = "この添削はどうでしたか（任意）";
-const feedbackNotice = "感想はすぐにコーチへ届きます。どの添削への感想かもコーチに分かります。あなたの名前はコーチに表示されず、感想が公開されることもありません。";
+const feedbackNotice = "フィードバックとして今後の参考にさせていただきます。";
 
 function mockConsultationsEmpty(path: string): unknown {
   if (path.endsWith("/consultations")) {
@@ -778,7 +778,10 @@ it("状態と返却期限をテキストで出し、サポート導線を出す"
   try {
     expect(container.textContent).toContain("状態: 添削中");
     expect(container.textContent).toContain("返却期限:");
-    expect(container.textContent).toContain("コーチが対応を始めたため、この画面からはキャンセルできません。");
+    expect(container.textContent).toContain("コーチが対応を始めたため、キャンセルできません。");
+    expect(container.textContent).not.toContain("この画面からは");
+    expect(container.textContent).not.toContain("この依頼はいまキャンセルできません");
+    expect([...container.querySelectorAll("p")].find((p) => p.textContent === "コーチが対応を始めたため、キャンセルできません。")?.className).toContain("text-red-400");
     const nav = container.querySelector('nav[aria-label="取消・返金・品質・苦情について"]')!;
     expect(nav).not.toBeNull();
     const hrefs = [...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"));
@@ -987,6 +990,7 @@ it.each(["returned", "expired", "awaiting_payment"])("A5・A6・A8: %s の既存
     expectRemovedSummary(container);
     expect(container.textContent).not.toContain("返却期限:");
     expect([...container.querySelectorAll("p")].some((p) => p.textContent === "返却済み")).toBe(false);
+    if (status === "returned") expect(container.textContent).toContain("状態: 回答済み");
     if (status === "returned") {
       expect(container.textContent).toContain("腕振り");
       expect(container.querySelector('a[href^="/coaches/"]')).toBeNull();
@@ -1260,5 +1264,72 @@ it.each([
     }
   } finally {
     await unmountPage(container, root);
+  }
+});
+
+// 本体 #2095：クーポンで買った依頼でも紹介バナーを出す。定価購入でも従来どおり出す。
+// 紹介20%OFF化（本体 #2088）の実装時に表示条件・文言の再確認が要る。
+it.each([
+  ["クーポン購入", { amount_yen: 400, coupon_discount_yen: 600 }],
+  ["定価購入", { amount_yen: 1000, coupon_discount_yen: 0 }],
+])("%sの依頼詳細に紹介バナーを出す（本体 #2095）", async (_label, payment) => {
+  const request = baseRequest({ extra: { base_price_yen: 1000, payment: { method: "card", status: "captured", ...payment } } });
+  apiFetch.mockImplementation(async (path: string) => {
+    const consultations = mockConsultationsEmpty(path);
+    if (consultations !== undefined) return consultations;
+    if (path.endsWith("/referral")) return { referral: { code: "ABC123", active: true, friend_count: 0, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z" } };
+    if (path === "/v1/coaching/requests/review-1") return request;
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const { container, root } = await renderPage();
+  try {
+    expect(container.textContent).toContain("あなたの紹介コード ABC123");
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+// 本体 #2095：キャンセル競合（409）でも、対応開始の赤字一本だけを出し、API の文言を重ねない。
+it("キャンセルが409で対応開始済みなら赤字一本だけを出す（本体 #2095）", async () => {
+  let started = false;
+  const due = new Date(Date.now() + 86400000).toISOString();
+  apiFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
+    const consultations = mockConsultationsEmpty(path);
+    if (consultations !== undefined) return consultations;
+    if (path === "/v1/coaching/requests/review-1/cancel" && init?.method === "POST") {
+      started = true;
+      throw new ApiRequestError(409, "この依頼はいまキャンセルできません");
+    }
+    if (path === "/v1/coaching/requests/review-1") {
+      return baseRequest({ response: null, extra: { status: "in_review", due_at: due, started_at: started ? new Date().toISOString() : null } });
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+  const { container, root } = await renderPage();
+  try {
+    await click(cancelButton(container)!);
+    expect(container.textContent).toContain("コーチが対応を始めたため、キャンセルできません。");
+    expect(container.textContent).not.toContain("この依頼はいまキャンセルできません");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+// 本体 #2095：下部リンクから戻ったときの再描画停止対策。pageshow で一瞬だけレイヤーを作って外す。
+it("pageshow で詳細の再描画を促し、配置は元に戻す（本体 #2095）", async () => {
+  const { container, root } = await renderWith({});
+  try {
+    const detailRoot = [...container.querySelectorAll("div")].find((d) => d.className === "mx-auto max-w-md space-y-5")!;
+    expect(detailRoot).toBeDefined();
+    await act(async () => { window.dispatchEvent(new Event("pageshow")); });
+    expect(detailRoot.style.transform).toContain("translateZ(0");
+    await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+    expect(detailRoot.style.transform).toBe("");
+    // 下部リンク自体は従来どおり出す。
+    const nav = container.querySelector('nav[aria-label="取消・返金・品質・苦情について"]')!;
+    expect([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/me/contact", "/privacy"]);
+  } finally {
+    await teardown(root, container);
   }
 });

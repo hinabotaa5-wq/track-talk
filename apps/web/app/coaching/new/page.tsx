@@ -19,12 +19,16 @@ import { useAuth } from "@/components/auth-provider";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
 import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
+import { applicationBlockMessage, applicationBlockReason, coachUnavailableMessage, pickCoachUnavailableReason } from "@/lib/application-eligibility";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { HealthInfoNotice } from "@/components/health-info-notice";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { UploadProgress } from "@/components/upload-progress";
+import { SelectedVideoPreview } from "@/components/selected-video-preview";
+import { useHeaderBackOverride } from "@/components/header-back-override";
+import { scrollToFirstProblem, type ProblemTarget } from "@/lib/form-scroll";
 import { apiFetch, apiErrorText, ApiRequestError } from "@/lib/api";
 import { loginPathFrom } from "@/lib/safe-next";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
@@ -32,10 +36,12 @@ import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import {
   maxReviewSeconds,
+  maxVideoBytes,
   reviewEvents,
   reviewPayMethodLabels,
-  tooLong,
   videoDuration,
+  videoLimitProblemText,
+  videoLimitProblems,
 } from "@/lib/review";
 import { couponCashPrice, couponCount, pricedCouponOptions, initialReviewPayment, parseReviewPayParam, type CouponAccount } from "@/lib/coaching-coupons";
 import { formatYen, formatDisplayPrice } from "@/lib/format";
@@ -59,8 +65,6 @@ import { PremiumRequestForm } from "./premium-form";
 // Stripe の鍵がない検証用の環境では申し込めない（デモ招待コードは本体 #1546 で撤去）。
 // 未ログインでもフォームを最後まで入力でき、ログインは送信の直前にだけ求める（本体 #1182）。
 // ゲストが読むのは指名候補と目安（どちらも公開の範囲）だけで、入力はこの端末の下書きにだけ残す。
-
-const maxBytes = 100 * 1024 * 1024;
 
 type VideoUploadResult = Awaited<ReturnType<typeof uploadVideoToCloudinary>>;
 type PreparedVideoUpload = {
@@ -170,6 +174,8 @@ function StandardRequestPage() {
   const [coachesError, setCoachesError] = useState("");
   // コーチ詳細からの指定（?coach=）。受付中なら初期選択し、受付中でなければ明示を出す（指定は捨てない）。
   const [coachNotice, setCoachNotice] = useState("");
+  // 指定コーチが候補に入らない理由（本体 #2090）。自己申込み・プラン未設定などを出し分ける。
+  const [coachUnavailableReason, setCoachUnavailableReason] = useState<string | null>(null);
   const appliedCoachRef = useRef("");
   const coach = coaches.find((c) => c.id === coachID);
   const translationRequired = !!coach && translationConsentNeeded(coach.locale, translationForcedFor === coach.id);
@@ -207,12 +213,18 @@ function StandardRequestPage() {
       }
     : undefined;
   // 未成年（の可能性がある人）が自分で払うときだけ、宣言のチェックを出して必須にする（本体 #1045）。
-  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile);
+  // 未成年×海外コーチ・13歳未満は申込み自体ができない（本体 #2090）。
+  // 保護者許可チェックを出す前に理由を表示し、確定後の差し戻しにしない。
+  const blockReason = applicationBlockReason(profile, coach?.country_code);
+  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile) && !blockReason;
   // 申し込めるか（支払いのある環境では誰でも。本体 #569、#1546）。
   const reviewOpen = !!me?.review_open;
   const fetchReady = !!token && reviewOpen;
   // 最終確認を出しているか。お金が動く申込みだけ確認を挟む（デモ版はそのまま送る）。
   const [confirming, setConfirming] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // 確認画面の「戻る」（ヘッダー含む）は記入欄へ戻り、入力を保持する（本体 #2089）。
+  useHeaderBackOverride("/coaching/new", confirming ? () => { setConfirming(false); setError(""); } : null);
   const needsConfirm = isUS || cashPayment || method === "coupon";
   // 紹介IDは、定価で払う申込みにだけ入れられる（クーポンを使った申込みは紹介の対象外）。
   const referralEligible = cashPayment && method !== "coupon";
@@ -277,12 +289,16 @@ function StandardRequestPage() {
   useEffect(() => {
     if (!fetchReady) return;
     let cancelled = false;
-    apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(event)}`, { token })
-      .then((data) => { if (!cancelled) setCoaches(data.coaches); })
+    apiFetch<{ coaches: ReviewCoachOption[]; coach_unavailable_reason?: string }>(`/v1/coaching/nominees?event=${encodeURIComponent(event)}${coachID ? `&coach=${encodeURIComponent(coachID)}` : ""}`, { token })
+      .then((data) => {
+        if (cancelled) return;
+        setCoaches(data.coaches);
+        setCoachUnavailableReason(data.coach_unavailable_reason ?? null);
+      })
       .catch(() => { if (!cancelled) setCoachesError(L("コーチの一覧を読み込めませんでした。ページを開き直してください。")); })
       .finally(() => { if (!cancelled) setCoachesLoading(false); });
     return () => { cancelled = true; };
-  }, [event, token, fetchReady]);
+  }, [event, token, fetchReady, coachID]);
 
   // コーチ詳細からの ?coach= の引き継ぎ。受付中（いずれかの担当種目で nominees に含まれる）なら
   // そのコーチを初期選択し、初期の種目はコーチの担当種目の並び順を優先する。
@@ -294,11 +310,11 @@ function StandardRequestPage() {
     void (async () => {
       const lists = await Promise.all(reviewEvents.map(async (reviewEvent) => {
         try {
-          const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(reviewEvent)}`, { token });
-          return { event: reviewEvent, coaches: data.coaches as ReviewCoachOption[] | null };
+          const data = await apiFetch<{ coaches: ReviewCoachOption[]; coach_unavailable_reason?: string }>(`/v1/coaching/nominees?event=${encodeURIComponent(reviewEvent)}&coach=${encodeURIComponent(requested)}`, { token });
+          return { event: reviewEvent, coaches: data.coaches as ReviewCoachOption[] | null, reason: data.coach_unavailable_reason ?? null };
         } catch {
           // 取得に失敗した種目は判定に使わない。全種目で失敗したら何もしない。
-          return { event: reviewEvent, coaches: null as ReviewCoachOption[] | null };
+          return { event: reviewEvent, coaches: null as ReviewCoachOption[] | null, reason: null };
         }
       }));
       if (cancelled) return;
@@ -306,7 +322,9 @@ function StandardRequestPage() {
       appliedCoachRef.current = requested;
       const accepting = lists.filter(({ coaches: list }) => (list ?? []).some((c) => c.id === requested));
       if (accepting.length === 0) {
-        setCoachNotice(L("このコーチは現在、スタンダードを受け付けていません"));
+        const reason = pickCoachUnavailableReason(lists.map((item) => item.reason));
+        setCoachUnavailableReason(reason);
+        setCoachNotice(coachUnavailableMessage(reason, "standard"));
         return;
       }
       const record = accepting.flatMap(({ coaches: list }) => list ?? []).find((c) => c.id === requested);
@@ -325,7 +343,7 @@ function StandardRequestPage() {
   // 種目切替時の整合：指定コーチが今の種目で受付中にいない（切替後など）ときも、
   // 送信を止めて枠なしの注意で分かるようにする（state を増やさず描画時に判定する）。
   const coachInactiveForEvent = !!coachID && !coachesLoading && !coachesError && !coaches.some((c) => c.id === coachID);
-  const visibleCoachNotice = coachNotice || (coachInactiveForEvent ? L("このコーチは現在、スタンダードを受け付けていません") : "");
+  const visibleCoachNotice = coachNotice || (coachInactiveForEvent ? coachUnavailableMessage(coachUnavailableReason, "standard") : "");
 
   useEffect(() => {
     if (!token) return;
@@ -375,59 +393,98 @@ function StandardRequestPage() {
     const current = preparedVideoUpload.current;
     if (picked && current?.file === picked && current.status !== "failed") {
       setError("");
+      setVideoError("");
+      return;
+    }
+    if (!picked) {
+      // 選択解除は進行中のアップロードを止めて結果を破棄する（従来どおり）。
+      current?.controller.abort();
+      preparedVideoUpload.current = null;
+      setError("");
+      setVideoError("");
+      setFile(null);
+      setUpload(null);
+      return;
+    }
+    // 種別（MIME）が動画でないファイルは、長さを見る前に知らせる（本体 #1109）。
+    // 弾くときは前に選んだ動画を消さず、理由を動画欄の直下にファイル名付きで出す（本体 #2089）。
+    if (!picked.type.startsWith("video/")) {
+      setError("");
+      setVideoError(`${picked.name}${L("：")}${L("動画ファイルを選んでください")}`);
+      return;
+    }
+    // 長さと容量の両方を見て、どちらに引っかかったか分かる文言を出す（本体 #2089）。
+    // 容量だけを先に見ると、長さ超過でも「100MB」とだけ出て理由が分からなくなる。
+    const problems = videoLimitProblems(picked, await videoDuration(picked));
+    if (selection !== fileSelection.current) return;
+    if (problems.length > 0) {
+      setError("");
+      setVideoError(`${picked.name}${L("：")}${videoLimitProblemText(problems)}`);
       return;
     }
     current?.controller.abort();
     preparedVideoUpload.current = null;
     setError("");
     setVideoError("");
-    setFile(null);
     setUpload(null);
-    if (!picked) return;
-    // 種別（MIME）が動画でないファイルは、長さを見る前に知らせる（本体 #1109）。
-    if (!picked.type.startsWith("video/")) {
-      setError(L("動画ファイルを選んでください"));
-      return;
-    }
-    if (picked.size > maxBytes) {
-      setError(""); setVideoError(L("100MB以内の動画にしてください"));
-      return;
-    }
-    if (tooLong(await videoDuration(picked))) {
-      if (selection !== fileSelection.current) return;
-      setError(L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds }));
-      return;
-    }
-    if (selection !== fileSelection.current) return;
     setFile(picked);
     startVideoUpload(picked);
   }
 
   // 入力を確かめて、最終確認を出す（確認のいらないデモ版はそのまま送る）。
+  // 記入漏れが複数あるときは全部にエラーを出し、画面の上から順に最初の箇所へ
+  // スクロールする（本体 #2089）。
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = e.currentTarget;
+    const field = (name: string) => {
+      const el = form.elements.namedItem(name);
+      return el instanceof HTMLElement ? el : null;
+    };
+    const area = (name: string) => form.querySelector(`[data-problem="${name}"]`);
+    const consentTarget = (name: string): ProblemTarget => {
+      const wrapper = area(name);
+      return { scroll: wrapper, focus: wrapper?.querySelector('input[type="checkbox"]') };
+    };
+    const problems: ProblemTarget[] = [];
+
+    if (!file) {
+      problems.push({ scroll: form.querySelector('input[type="file"]'), message: L("動画を選んでください") });
+    } else if (file.size > maxVideoBytes) {
+      setVideoError(`${file.name}${L("：")}${L("100MB以内の動画にしてください")}`);
+      problems.push({ scroll: form.querySelector('input[type="file"]') });
+    }
     // 動画の中でどの選手か（本体 #1175）。未入力・記号だけ・連絡先らしき文字列では確認へ進めない。
     const subjectProblem = subjectDescriptionError(subjectDescription);
     if (subjectProblem) {
-      setError("");
       setSubjectError(subjectProblem);
-      const input = e.currentTarget.elements.namedItem("subject_description");
-      if (input instanceof HTMLElement) input.focus();
-      return;
+      problems.push({ scroll: field("subject_description") });
     }
+    const contactKeys = reviewAthleteInfoKeys.filter((key) => looksLikeContact(athleteInfo[key] ?? ""));
+    if (contactKeys.length > 0) {
+      setAthleteInfoContact(contactKeys[0]);
+      for (const key of contactKeys) problems.push({ scroll: field(key) });
+    }
+    if (!coach) problems.push({ scroll: area("coach"), message: L("コーチを選んでください。") });
     if (looksLikeContact(question)) {
-      setError("");
       setContactBlocked(true);
-      const input = e.currentTarget.elements.namedItem("question");
-      if (input instanceof HTMLTextAreaElement) input.focus();
-      return;
+      problems.push({ scroll: field("question") });
+    } else if (!question.trim()) {
+      problems.push({ scroll: field("question"), message: L("相談内容を記入してください") });
     }
-    const contactKey = reviewAthleteInfoKeys.find((key) => looksLikeContact(athleteInfo[key] ?? ""));
-    if (contactKey) {
-      setError("");
-      setAthleteInfoContact(contactKey);
-      const input = e.currentTarget.elements.namedItem(contactKey);
-      if (input instanceof HTMLElement) input.focus();
+    if (!estimate) problems.push({ scroll: area("estimate"), message: L("料金と受付状況を確認してから送信してください。") });
+    if (coach && isForeignCoach(coach.country_code) && !foreignConsent) {
+      problems.push({ ...consentTarget("foreign-consent"), message: L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。") });
+    }
+    if (needsDeclaration && !declared) {
+      problems.push({ ...consentTarget("minor-declaration"), message: L("購入前の注意事項を確認して、チェックを入れてください。") });
+    }
+    if (!translationReady) {
+      problems.push({ ...consentTarget("translation-consent"), message: L("言語が異なるコーチへのお申し込みには、翻訳への同意が必要です。説明を確認して、チェックを入れてください") });
+    }
+    if (problems.length > 0) {
+      const first = scrollToFirstProblem(problems);
+      setError(first?.message ?? "");
       return;
     }
     if (!validate()) return;
@@ -439,7 +496,12 @@ function StandardRequestPage() {
           ...reviewAthleteInfoKeys.map((key) => ({ field: key, text: athleteInfo[key] ?? "" })),
         ]);
         setHealthDetections(detections);
-        if (detections.length > 0) { setError(""); return; }
+        if (detections.length > 0) {
+          setError("");
+          // 検知の表示が出たあと、その箇所へ移動する（本体 #2089）。
+          requestAnimationFrame(() => scrollToFirstProblem([formRef.current?.querySelector("[data-health-field]")]));
+          return;
+        }
       } catch { /* 事前チェック失敗時はサーバー側の検知に任せる */ }
       if (needsConfirm) { setConfirming(true); return; }
       void send();
@@ -449,8 +511,12 @@ function StandardRequestPage() {
   function validate(): boolean {
     if (!estimate) { setError(L("料金と受付状況を確認してから送信してください。")); return false; }
     if (!coach) { setError(L("コーチを選んでください。")); return false; }
+    if (blockReason) { setError(applicationBlockMessage(blockReason)); return false; }
     if (subjectDescriptionError(subjectDescription)) { setError(L("動画の中でどの選手かを記入してください")); return false; }
-    if (question.trim() && !guard.allow([question, subjectDescription, ...reviewAthleteInfoKeys.map((key) => athleteInfo[key] ?? "")].join("\n"))) return false;
+    if (question.trim() && !guard.allow([question, subjectDescription, ...reviewAthleteInfoKeys.map((key) => athleteInfo[key] ?? "")].join("\n"))) {
+      scrollToFirstProblem([formRef.current?.querySelector('[data-problem="guard"]')]);
+      return false;
+    }
     if (!question.trim()) {
       setError(L("相談内容を記入してください"));
       return false;
@@ -459,12 +525,13 @@ function StandardRequestPage() {
       setError(L("動画を選んでください"));
       return false;
     }
-    if (file.size > maxBytes) {
-      setError(""); setVideoError(L("100MB以内の動画にしてください"));
+    if (file.size > maxVideoBytes) {
+      setError(""); setVideoError(`${file.name}${L("：")}${L("100MB以内の動画にしてください")}`);
       return false;
     }
     if (method === "coupon" && !couponsUsable) {
       setError(L("使えるクーポンがありません。別のお支払い方法を選んでください。"));
+      scrollToFirstProblem([formRef.current?.querySelector('[data-problem="payment"]')]);
       return false;
     }
 
@@ -569,6 +636,11 @@ function StandardRequestPage() {
 
       {!reviewOpen ? (
         <p className="text-sm text-slate-200" data-testid="review-closed">{L("この環境では支払いを受け付けていないため、申し込めません。")}</p>
+      ) : blockReason ? (
+        <div className="space-y-4">
+          <p role="note" className="text-sm text-amber-200">{applicationBlockMessage(blockReason)}</p>
+          <Link href="/coaching" className="text-sm text-blue-300 underline">{L("コーチ紹介ページを見る")}</Link>
+        </div>
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
@@ -579,6 +651,7 @@ function StandardRequestPage() {
             onBack={() => { setConfirming(false); setError(""); }}
             pending={pending}
             pendingLabel={cashPayment ? L("お支払い画面へ移動しています") : undefined}
+            topContent={file ? <SelectedVideoPreview file={file} /> : null}
           >
             {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
               onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
@@ -614,7 +687,7 @@ function StandardRequestPage() {
           {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
         </div>
       ) : (
-        <form onSubmit={onSubmit} className="space-y-5">
+        <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
           <fieldset disabled={pending} className="space-y-2">
             <legend className="text-sm font-semibold">{L("種目")}</legend>
             <div className="flex flex-wrap gap-2">
@@ -637,6 +710,7 @@ function StandardRequestPage() {
             />
           </label>
           {videoError ? <p role="alert" className="text-sm text-red-400">{videoError}</p> : null}
+          {file ? <SelectedVideoPreview file={file} /> : null}
           {upload ? (
             <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} uploadingWording="loading" />
           ) : null}
@@ -701,14 +775,16 @@ function StandardRequestPage() {
             ))}
           </fieldset>
 
-          {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
-          {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
-          {/* 指定コーチが受付外になったときも、一覧へ戻る導線を出す（穴調査 13-5。プレミアムと揃える） */}
-          {!coachID || visibleCoachNotice ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
+          <div data-problem="coach" className="space-y-2">
+            {visibleCoachNotice ? <p role="note" className="text-sm text-amber-200">{visibleCoachNotice}</p> : null}
+            {coachesError ? <p role="alert" className="text-sm text-red-400">{coachesError}</p> : null}
+            {/* 指定コーチが受付外になったときも、一覧へ戻る導線を出す（穴調査 13-5。プレミアムと揃える） */}
+            {!coachID || visibleCoachNotice ? <p className="text-sm"><Link href="/coaching" className="text-blue-300 underline">{L("コーチ一覧")}</Link></p> : null}
+          </div>
           <div className="space-y-2 text-sm">
             <label htmlFor="review-question" className="block font-semibold">{L("相談内容")}</label>
             <HealthInfoNotice />
-            {!contactBlocked && guard.warning}
+            <div data-problem="guard">{!contactBlocked && guard.warning}</div>
             <Textarea
               id="review-question"
               name="question"
@@ -731,7 +807,7 @@ function StandardRequestPage() {
             <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>
 
-          {healthDetections.map((d) => <p key={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
+          {healthDetections.map((d) => <p key={d.field} data-health-field={d.field} role="alert" className="text-sm text-red-400">{healthDetectionText(d)}</p>)}
           <FormError message={error} />
           {usPricePreview ? (
             <p className="text-sm text-slate-300">
@@ -739,9 +815,9 @@ function StandardRequestPage() {
               {rateNotice ? <span className="block text-xs">{rateNotice}</span> : null}
             </p>
           ) : null}
-          {!estimate ? <p role="status" className="text-sm text-slate-300">{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
+          {!estimate ? <p role="status" data-problem="estimate" className="text-sm text-slate-300">{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
           {estimate?.payments || couponsUsable ? (
-            <fieldset disabled={pending} className="space-y-2">
+            <fieldset disabled={pending} data-problem="payment" className="space-y-2">
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
               <div className="flex flex-wrap gap-2">
@@ -781,9 +857,9 @@ function StandardRequestPage() {
             </p>
           ) : null}
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
-          {coach ? <ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /> : null}
-          {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-          {coach ? <TranslationConsent show={translationRequired} coachName={coach.name ?? L("名前なし")} kind="standard" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /> : null}
+          {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
+          {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
+          {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coach.name ?? L("名前なし")} kind="standard" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
           {usOrderingClosed(residence) ? (
             <UsOrderingNotOpenNotice />
           ) : (
