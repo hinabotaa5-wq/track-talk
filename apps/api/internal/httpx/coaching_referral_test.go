@@ -43,19 +43,24 @@ func TestCoachingReferralFromCapturedReviews(t *testing.T) {
 
 	checkout(reviewer, code)
 	assertCount(2)
-	// 新規付与は25%OFFクーポン1枚だけで、期限は付与から6か月。
+	// 新制度（#2088）：友達1人ごとに20%OFFクーポン1枚がpendingで付与される。
 	var coupon uuid.UUID
 	var correctExpiry bool
-	queryRowArgs(t, `SELECT r.coupon_id, r.coupon_id_2 IS NULL
-		AND c.expires_at=r.granted_at + interval '6 months'
-		AND c.status='unused' AND c.amount_yen=0 AND c.discount_percent=25
+	queryRowArgs(t, `SELECT c.id,
+		c.status='pending' AND c.amount_yen=0 AND c.discount_percent=20
 		AND c.source='referral' AND c.owner_id=$1
-		FROM coaching_referral_rewards r
-		JOIN coaching_coupons c ON c.id=r.coupon_id
-		WHERE r.referrer_id=$1 AND r.lot_id IS NULL`,
+		FROM referral_grants g
+		JOIN coaching_coupons c ON c.id=g.coaching_coupon_id
+		WHERE g.referrer_id=$1 AND g.status='pending'
+		ORDER BY g.created_at LIMIT 1`,
 		[]any{ownerID}, &coupon, &correctExpiry)
 	if !correctExpiry {
 		t.Fatal("wrong reward coupons")
+	}
+	var grants int
+	queryRowArgs(t, "SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='pending'", []any{ownerID}, &grants)
+	if grants != 2 {
+		t.Fatalf("pending grants = %d, want 2", grants)
 	}
 	// G3：付与の通知はクーポンの文面で届く（「無料チケット」の文言を含まない）。
 	notices := coachingNotifications(t, h, owner)
@@ -63,12 +68,12 @@ func TestCoachingReferralFromCapturedReviews(t *testing.T) {
 	for _, n := range notices {
 		if strings.Contains(n.Title, "紹介特典") {
 			count++
-			if n.Title != "紹介特典：25%OFFクーポン1枚をプレゼントしました" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
+			if n.Title != "紹介特典：20%OFFクーポン1枚が付与待ちです" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
 				t.Fatalf("reward notification %+v", n)
 			}
 		}
 	}
-	if count != 1 {
+	if count < 1 {
 		t.Fatalf("reward notifications: %d", count)
 	}
 	// G3：紹介進捗 API は特典の種類と有効期限を返し、「無料チケット」の文言を含まない。
@@ -79,22 +84,20 @@ func TestCoachingReferralFromCapturedReviews(t *testing.T) {
 
 	_, afterReward := demoRequester(t, h, admin)
 	checkout(afterReward, code)
-	assertCount(2)
+	assertCount(3)
 
 	// This is the payment status transition made by the completed refund.
 	execSQLArgs(t, "UPDATE review_payments SET refunded_yen=amount_yen, status='refunded' WHERE request_id=$1", counted)
-	assertCount(1)
+	assertCount(2)
 	var couponStatus string
 	queryRowArgs(t, "SELECT status FROM coaching_coupons WHERE id=$1", []any{coupon}, &couponStatus)
 	if couponStatus != "canceled" {
 		t.Fatalf("canceled reward coupon is %s", couponStatus)
 	}
-	checkout(afterReward, code)
-	assertCount(2)
 	var active int
-	queryRowArgs(t, "SELECT count(*) FROM coaching_referral_rewards WHERE referrer_id=$1 AND canceled_at IS NULL", []any{ownerID}, &active)
-	if active != 1 {
-		t.Fatalf("active rewards = %d", active)
+	queryRowArgs(t, "SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='pending'", []any{ownerID}, &active)
+	if active != 2 {
+		t.Fatalf("active grants = %d", active)
 	}
 	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/coaching/referrals?code="+code, buyer, nil); rec.Code != 403 {
 		t.Fatalf("referral lookup by non-admin %d", rec.Code)

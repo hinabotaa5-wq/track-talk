@@ -39,7 +39,7 @@ func TestCouponCashPriceAndPaymentSkip(t *testing.T) {
 
 func TestReferralCouponDiscountAndMinimum(t *testing.T) {
 	percent := referralCouponPercent
-	for price, want := range map[int32]int32{900: 225, 999: 249, 1500: 375, 4500: 1125, 5000: 1250, 8000: 2000, 25000: 6250} {
+	for price, want := range map[int32]int32{900: 180, 999: 199, 1500: 300, 4500: 900, 5000: 1000, 8000: 1600, 25000: 5000} {
 		if discount, usable := couponDiscount(price, db.CoachingCoupon{DiscountPercent: &percent}); !usable || discount != want {
 			t.Errorf("price %d discount %d usable %v, want %d", price, discount, usable, want)
 		}

@@ -28,6 +28,8 @@ type usTaxQuoteRequest struct {
 	Plan             string `json:"plan"` // standard / premium
 	RequestedCoachID string `json:"requested_coach_id"`
 	UseCoupon        bool   `json:"use_coupon"`
+	ReferralCode     string `json:"referral_code"`
+	ReferralDiscount bool   `json:"referral_discount"`
 	BillingAddress   struct {
 		Name    string `json:"name"`
 		Line1   string `json:"line1"`
@@ -120,6 +122,17 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 	}
 	couponCents := int64(0)
 	couponID := ""
+	if in.UseCoupon && in.ReferralDiscount {
+		writeCheckoutError(w, stackingError())
+		return
+	}
+	if in.ReferralDiscount {
+		if _, _, err := resolveReferralDiscount(r.Context(), s.q, p.ID, in.ReferralCode); err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
+		couponCents = quote.Amount * int64(referralDiscountPercent) / 100
+	}
 	if in.UseCoupon {
 		est, found, err := s.estimateUSCoupon(r, p.ID, quote.Amount)
 		if err != nil {
@@ -159,7 +172,12 @@ func (s *Server) usTaxQuote(w http.ResponseWriter, r *http.Request) {
 // 割引 C を見積もる。確保（30分仮確保）は Checkout 作成時（A08）に行い、
 // ここでは残高を動かさない。JPY クーポンは USD 注文に使えない。
 func (s *Server) estimateUSCoupon(r *http.Request, ownerID uuid.UUID, priceCents int64) (commerce.Estimate, bool, error) {
+	_ = s.activateReferralGrants(r.Context(), ownerID)
 	coupons, err := s.listCommerceCoupons(r.Context(), ownerID, commerce.CurrencyUSD)
+	if err != nil {
+		return commerce.Estimate{}, false, err
+	}
+	offset, err := s.q.ReferralOffsetBalance(r.Context(), ownerID, "USD")
 	if err != nil {
 		return commerce.Estimate{}, false, err
 	}
@@ -168,8 +186,12 @@ func (s *Server) estimateUSCoupon(r *http.Request, ownerID uuid.UUID, priceCents
 	var expiry time.Time
 	for _, coupon := range coupons {
 		est, err := coupon.EstimateUse(ownerID.String(), commerce.CurrencyUSD, priceCents, false, now)
+		if err == nil {
+			// 相殺残高を差し引いた実割引額で見積もる（#2088）。
+			est.DiscountMinor -= min(offset, est.DiscountMinor)
+		}
 		effective := coupon.EffectiveExpiry(now)
-		if err == nil && (est.DiscountMinor > best.DiscountMinor ||
+		if err == nil && (best.CouponID == "" || est.DiscountMinor > best.DiscountMinor ||
 			(est.DiscountMinor == best.DiscountMinor && !effective.IsZero() && (expiry.IsZero() || effective.Before(expiry)))) {
 			best, expiry = est, effective
 		}

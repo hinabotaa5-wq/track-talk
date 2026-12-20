@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
 
 const JA_TEXTS = [
-  "2人に紹介すると25%OFFクーポン！",
+  "友達もあなたも20%OFF！",
   "紹介の流れ",
   "購入すると、あなたの紹介コードが発行されます",
   "購入完了の画面と、購入後のマイページに、あなたの紹介コード（6文字）が表示されます。",
@@ -27,17 +27,17 @@ const JA_TEXTS = [
   "友達は、スタンダードかプレミアムの購入で申し込めます。",
   "友達が、購入の手続きで紹介コードを入力して購入を完了する",
   "「紹介コード」の欄に、受け取ったコードを入力します。入力しないと、紹介として数えられません。購入が完了すると、紹介してくれた方に「1人分」として数えられます。",
-  "友達2人が購入すると、25%OFFクーポン1枚をプレゼント",
-  "あと何人かは、マイページで確認できます。クーポンを使うと、申込時の価格から25%（円未満切り捨て）を割り引きます。最低利用額・割引上限はありません。",
+  "友達は初回購入が20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚をプレゼント",
+  "クーポンは、友達へのコーチの回答返却と回答期限48時間の経過後に使えるようになります。使うと申込時の価格から20%（円未満切り捨て）を割り引きます。最低利用額・割引上限はありません。",
   "注意点",
   "紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。",
   "紹介コードの入力は任意です。空欄でも購入できます。",
-  "使えない紹介コードを入力しても、購入は止まりません（紹介として数えられないだけです）。",
+  "紹介コードの20%割引は、そのアカウントの初回購入だけ使えます。使えない場合は理由が表示され、コードを外して定価で購入するか確認してから進みます。",
   "自分の紹介コードは、自分の購入には使えません。",
   "同じ友達は、同じ紹介者には1回だけ数えられます。",
-  "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みは対象外です。",
-  "クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
-  "25%OFFクーポンは最低利用額・割引上限なしで使えます。1回の申込に使えるのは1枚までです。",
+  "対象はスタンダードとプレミアムのカード購入です。クーポンを使った申込みは紹介の対象外で、紹介コード割引とクーポンは併用できません。",
+  "クーポンは、有効化されてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。友達の購入が返金・チャージバックされた場合は、クーポンの取り消しや相殺が行われます。",
+  "20%OFFクーポンは最低利用額・割引上限なしで使えます。1回の申込に使えるのは1枚までです。",
 ];
 
 it("日本語で見出し・全ステップ・注意書き・末尾リンクを表示し、導入文は表示しない", async () => {
@@ -45,7 +45,7 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
   await act(async () => root.render(<ReferralGuideView />));
   const text = container.textContent ?? "";
   for (const expected of JA_TEXTS) expect(text).toContain(expected);
-  expect(container.querySelector("h1")?.textContent).toBe("2人に紹介すると25%OFFクーポン！");
+  expect(container.querySelector("h1")?.textContent).toBe("友達もあなたも20%OFF！");
   expect(text).not.toContain("友達2人に紹介すると、1回無料！");
   expect(text).not.toContain("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に無料チケットがプレゼントされます。");
   expect(text).not.toContain("無料チケットは動画添削1回分です。有効期限は、プレゼントされてから6か月です。");
@@ -55,7 +55,7 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
   expect(stepTitles[1]).toContain("紹介コードを友達に伝える");
   expect(stepTitles[2]).toContain("友達がコーチを選んで、申し込みに進む");
   expect(stepTitles[3]).toContain("友達が、購入の手続きで紹介コードを入力して購入を完了する");
-  expect(stepTitles[4]).toContain("友達2人が購入すると、25%OFFクーポン1枚をプレゼント");
+  expect(stepTitles[4]).toContain("友達は初回購入が20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚をプレゼント");
   expect(container.querySelector('a[href="/me"]')).toBeNull();
   expect(container.querySelector('a[href="/coaching"]')).toBeNull();
   expect(text).not.toContain("紹介コードを使わずに購入すると、あなたの紹介コードが発行されます");
@@ -66,13 +66,13 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
   expect(text).toContain("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。");
   expect(noteItems).toEqual([
     "紹介コードの入力は任意です。空欄でも購入できます。",
-    "使えない紹介コードを入力しても、購入は止まりません（紹介として数えられないだけです）。",
+    "紹介コードの20%割引は、そのアカウントの初回購入だけ使えます。使えない場合は理由が表示され、コードを外して定価で購入するか確認してから進みます。",
     "自分の紹介コードは、自分の購入には使えません。",
     "同じ友達は、同じ紹介者には1回だけ数えられます。",
-    "対象はスタンダードの都度払いと、プレミアムの定価でのカード購入です。クーポンを使った申込みは対象外です。",
-    "クーポンは、プレゼントされてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。",
-    "25%OFFクーポンは最低利用額・割引上限なしで使えます。1回の申込に使えるのは1枚までです。",
-    "発行済みの固定額クーポンは、3,000円以上の申込みで有効期限まで使えます。",
+    "対象はスタンダードとプレミアムのカード購入です。クーポンを使った申込みは紹介の対象外で、紹介コード割引とクーポンは併用できません。",
+    "クーポンは、有効化されてから6か月有効です。もらった本人だけが使えます。現金への払戻しはできません。友達の購入が返金・チャージバックされた場合は、クーポンの取り消しや相殺が行われます。",
+    "20%OFFクーポンは最低利用額・割引上限なしで使えます。1回の申込に使えるのは1枚までです。",
+    "発行済みの25%OFFクーポンと固定額クーポンは、発行時の条件のまま有効期限まで使えます。",
   ]);
 });
 
@@ -103,7 +103,7 @@ it("英語表示では固定の英訳が出て、新規文の日本語が残ら�
   await act(async () => root.render(<ReferralGuideView />));
   const text = container.textContent ?? "";
   expect(text).toContain("How it works");
-  expect(container.querySelector("h1")?.textContent).toBe("Refer 2 friends, get a 25% OFF coupon!");
+  expect(container.querySelector("h1")?.textContent).toBe("20% OFF for your friend and for you!");
   expect(text).not.toContain("Refer two friends and get one free review (¥1,000)!");
   expect(text).not.toMatch(/free ticket/i);
   expect(text).not.toContain("Refer two friends and get a free review!");
@@ -126,7 +126,7 @@ it("ステップ5のクーポン説明は価格に依らない一般形で、旧
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralGuideView />));
   const fifth = container.querySelectorAll("ol > li")[4]?.textContent ?? "";
-  expect(fifth).toContain("あと何人かは、マイページで確認できます。クーポンを使うと、申込時の価格から25%（円未満切り捨て）を割り引きます。最低利用額・割引上限はありません。");
+  expect(fifth).toContain("クーポンは、友達へのコーチの回答返却と回答期限48時間の経過後に使えるようになります。使うと申込時の価格から20%（円未満切り捨て）を割り引きます。最低利用額・割引上限はありません。");
   expect(container.textContent).not.toContain("1,000円の申込みなら");
   expect(fifth).not.toContain("スタンダードの申込みで使");
   expect(fifth).not.toContain("プレミアム");
@@ -137,15 +137,15 @@ it("ステップ5のクーポン説明は価格に依らない一般形で、旧
   setActiveLocale("en");
   await act(async () => root.render(<ReferralGuideView />));
   const fifthEn = container.querySelectorAll("ol > li")[4]?.textContent ?? "";
-  expect(fifthEn).toContain("Check your progress on My Page. The coupon takes 25% off the order price, rounded down to the nearest yen. There is no minimum purchase or discount cap.");
+  expect(fifthEn).toContain("The coupon becomes usable after your friend's review is returned and the 48-hour answer deadline has passed. It takes 20% off the order price, rounded down. There is no minimum purchase or discount cap.");
   expect(container.textContent).not.toContain("¥1,000 request");
   expect(fifthEn).not.toMatch(/Standard request/);
   expect(fifthEn).not.toMatch(/[ぁ-んァ-ン]/);
 });
 
 it("英訳辞書は新キーだけを持ち、旧キーは無い（本体 #1060）", () => {
-  expect(en["あと何人かは、マイページで確認できます。クーポンを使うと、申込時の価格から25%（円未満切り捨て）を割り引きます。最低利用額・割引上限はありません。"]).toBe(
-    "Check your progress on My Page. The coupon takes 25% off the order price, rounded down to the nearest yen. There is no minimum purchase or discount cap.",
+  expect(en["クーポンは、友達へのコーチの回答返却と回答期限48時間の経過後に使えるようになります。使うと申込時の価格から20%（円未満切り捨て）を割り引きます。最低利用額・割引上限はありません。"]).toBe(
+    "The coupon becomes usable after your friend's review is returned and the 48-hour answer deadline has passed. It takes 20% off the order price, rounded down. There is no minimum purchase or discount cap.",
   );
   expect(Object.keys(en).some((k) => k.includes("1,000円の申込みなら"))).toBe(false);
 });
@@ -184,12 +184,12 @@ it("英訳辞書はステップ3の新キーだけを持ち、旧キーは無い
 // 本体 #1601 T-A3：メタデータ description に最低利用額がないことと有効期限6か月を含める。
 it("#1601 T-A3: メタデータ description にクーポンに最低利用額がないことと有効期限6か月が含まれる", () => {
   expect(metadata.description).toContain("クーポンに最低利用額・割引上限はありません");
-  expect(metadata.description).toContain("有効期限は、プレゼントされてから6か月です");
+  expect(metadata.description).toContain("有効期限は、有効化されてから6か月です");
 });
 
 // 本体 #1612 T3・T4：バナーから移した条件文を、タイトル直下・紹介の流れの前に表示する。
-const CONDITIONS_JA = "友達2人の購入で25%OFFクーポン1枚・有効期限6か月・本人のみ・1回の申込に1枚まで";
-const CONDITIONS_EN = "One 25% OFF coupon when two friends buy · valid for 6 months · recipient only · one per request";
+const CONDITIONS_JA = "友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可";
+const CONDITIONS_EN = "Your friend gets 20% OFF their first purchase · you get one 20% OFF coupon per friend · valid 6 months after activation · recipient only · one per request · cannot combine with a coupon";
 
 it("#1612 T3: 条件文をタイトル直下・紹介の流れの前に表示する（JA）", async () => {
   setActiveLocale("ja");

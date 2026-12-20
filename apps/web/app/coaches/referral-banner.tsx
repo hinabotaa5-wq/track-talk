@@ -14,7 +14,7 @@ import { L } from "@/lib/i18n";
 // 文字色はライト・ダークとも固定の濃色（#26262b）。text-slate-900 はライトで白に反転し、橙地で 2.2:1 しか出ていなかった（穴調査 13-1）。
 // 見出しは既定14px・390px以上で16px（本体 #1461：¥2,000 化で長くなった見出しが途切れないよう2px下げた）。
 export function ReferralBanner() {
-  const headline = L("2人に紹介すると25%OFFクーポン！");
+  const headline = L("友達もあなたも20%OFF！");
   return (
     <Link
       href="/referral"

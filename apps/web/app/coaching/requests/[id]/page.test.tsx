@@ -934,11 +934,11 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
     expectRemovedSummary(container);
     expect(cancelButton(container)).toBeDefined();
     expect(container.textContent).toContain("あなたの紹介コード ABC123");
-    expect(container.textContent).toContain("25%OFFクーポン1枚をプレゼントしました");
+    expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
     expect(container.querySelector("section h2")?.classList).toContain("text-sm");
     for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "このコードは終了しました。"]) expect(container.textContent).not.toContain(text);
     // 本体 #1601：compact でも紹介条件（3,000円以上・有効期限6か月・本人のみ）は出す。
-    expect(container.textContent).toContain("友達2人の購入で25%OFFクーポン1枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
+    expect(container.textContent).toContain("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可");
   } finally { searchState.paid = false; await teardown(root, container); }
 });
 

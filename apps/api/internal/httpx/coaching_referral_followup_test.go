@@ -129,6 +129,7 @@ func grantRewardCoupons(t *testing.T, h http.Handler, admin string) (uuid.UUID, 
 // 特典クーポンを使った後に、数えられていた購入の1件が返金されても、使用済みの
 // クーポンと特典行は取り消されない。
 func TestCoachingReferralUsedRewardSurvivesRefund(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)

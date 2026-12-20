@@ -23,11 +23,18 @@ func usableUSDReferralCode(ctx context.Context, q *db.Queries, buyer uuid.UUID, 
 	return code, nil
 }
 
+// recordUSDReferral は支払い成立時に紹介を記録する（#2088）。
+// クーポン利用購入は対象外。紹介コード割引購入・定価購入は友達1人として
+// 数え、紹介者に20%OFFクーポン1枚を pending で付与する。数えた購入では
+// 購入者自身のコードは発行しない。
 func recordUSDReferral(ctx context.Context, q *db.Queries, order db.CommerceOrder, row db.CommerceUsCheckout, now time.Time) error {
-	if order.IsTest || row.CouponCents != 0 || row.CouponID != nil {
+	if order.IsTest {
 		return nil
 	}
-	if row.ReferralCode != nil {
+	if row.CouponID != nil || (row.ReferralCode == nil && row.CouponCents > 0) {
+		return nil
+	}
+	if row.CouponID == nil && row.ReferralCode != nil {
 		owner, err := q.LockUSDReferralOwner(ctx, *row.ReferralCode)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -38,13 +45,26 @@ func recordUSDReferral(ctx context.Context, q *db.Queries, order db.CommerceOrde
 				return err
 			}
 			if code != nil {
-				_, err = recordCommerceReferralCountQ(ctx, q, commerceReferralCountInput{
+				if _, err := q.InsertCommerceReferralCount(ctx, db.InsertCommerceReferralCountParams{
 					CountID: "usd:" + order.OrderID, OrderID: order.OrderID,
 					ReferrerID: owner, RefereeID: order.UserID,
-					PurchasedAt: now, Now: now, Terms: commerce.PercentageReferralTerms(commerce.CurrencyUSD),
-				})
-				return err
+					PurchasedAt: now, CouponUsed: false, Status: "granted",
+				}); err != nil {
+					return err
+				}
+				created, err := q.CreateUSDReferralGrant(ctx, owner, order.UserID, order.OrderID)
+				if err != nil {
+					return err
+				}
+				if created {
+					return notifyReferralPending(ctx, q, owner)
+				}
+				return nil
 			}
+		}
+		// 数えられなかった紹介コード購入は起点にしない（既存の発行条件）。
+		if row.CouponCents > 0 {
+			return nil
 		}
 	}
 	return q.IssueUSDCoachingReferralOrigin(ctx, db.IssueUSDCoachingReferralOriginParams{Owner: order.UserID, OrderID: order.OrderID})

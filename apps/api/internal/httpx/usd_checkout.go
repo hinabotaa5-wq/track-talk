@@ -327,7 +327,7 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			}
 		}
 		now := time.Now().UTC()
-		coupon, err := reserveUSDReviewCoupon(ctx, q, owner, orderID.String(), req, price.Amount, now)
+		coupon, discount, err := reserveUSDReviewCoupon(ctx, q, owner, orderID.String(), req, price.Amount, now)
 		if err != nil {
 			return err
 		}
@@ -372,7 +372,9 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			return err
 		}
 		var referral *string
-		if !req.UseCoupon {
+		if discount.code != "" {
+			referral = &discount.code
+		} else if !req.UseCoupon {
 			referral, err = usableUSDReferralCode(ctx, q, owner, req.ReferralCode)
 			if err != nil {
 				return err
@@ -387,6 +389,21 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			StripeExpiresAt: now.Truncate(time.Second).Add(32 * time.Minute),
 		}); err != nil {
 			return err
+		}
+		if discount.kind != "" {
+			var pct *int16
+			if discount.percent != 0 {
+				pct = &discount.percent
+			}
+			if err := q.SetUSDCheckoutDiscountSnapshot(ctx, orderID.String(), discount.kind, pct,
+				discount.gross, discount.offset, discount.referrer); err != nil {
+				return err
+			}
+			if discount.offset > 0 {
+				if _, err := q.ReferralOffsetApply(ctx, owner, "USD", -discount.offset, "offset_use", "offset-use:"+orderID.String()); err != nil {
+					return err
+				}
+			}
 		}
 		// A14: 検知済み申込はマスキング後内容で審査キューへ入れる。
 		var app usdReviewApplication
@@ -414,16 +431,44 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 	return warn, err
 }
 
-func reserveUSDReviewCoupon(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, req reviewRequestReq, price int64, now time.Time) (commerce.Estimate, error) {
+type usdDiscountSnapshot struct {
+	kind     string
+	percent  int16
+	gross    int64
+	offset   int64
+	referrer *uuid.UUID
+	code     string
+}
+
+func reserveUSDReviewCoupon(ctx context.Context, q *db.Queries, owner uuid.UUID, orderID string, req reviewRequestReq, price int64, now time.Time) (commerce.Estimate, usdDiscountSnapshot, error) {
 	input := req.USDCheckout
+	if req.UseCoupon && req.ReferralDiscount {
+		return commerce.Estimate{}, usdDiscountSnapshot{}, stackingError()
+	}
+	if req.ReferralDiscount {
+		if input.CouponID != "" {
+			return commerce.Estimate{}, usdDiscountSnapshot{}, errUSDQuoteChanged
+		}
+		referrer, code, err := resolveReferralDiscount(ctx, q, owner, req.ReferralCode)
+		if err != nil {
+			return commerce.Estimate{}, usdDiscountSnapshot{}, err
+		}
+		discount := price * int64(referralDiscountPercent) / 100
+		return commerce.Estimate{DiscountMinor: discount, PriceMinor: price},
+			usdDiscountSnapshot{kind: "referral_code", percent: referralDiscountPercent,
+				gross: discount, referrer: &referrer, code: code}, nil
+	}
 	if !req.UseCoupon {
 		if input.CouponID != "" {
-			return commerce.Estimate{}, errUSDQuoteChanged
+			return commerce.Estimate{}, usdDiscountSnapshot{}, errUSDQuoteChanged
 		}
-		return commerce.Estimate{}, nil
+		return commerce.Estimate{}, usdDiscountSnapshot{}, nil
 	}
-	if input.CouponID == "" || input.CouponCents <= 0 {
-		return commerce.Estimate{}, errUSDQuoteChanged
+	if input.CouponID == "" {
+		return commerce.Estimate{}, usdDiscountSnapshot{}, errUSDQuoteChanged
+	}
+	if _, err := q.ActivateDueReferralGrants(ctx, owner); err != nil {
+		return commerce.Estimate{}, usdDiscountSnapshot{}, err
 	}
 	est, _, err := reserveCommerceCouponQ(ctx, q, commerceCouponReserveInput{
 		CouponID: input.CouponID, OwnerID: owner, OrderCurrency: commerce.CurrencyUSD,
@@ -431,9 +476,23 @@ func reserveUSDReviewCoupon(ctx context.Context, q *db.Queries, owner uuid.UUID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, commerce.ErrCouponExpired) ||
 		errors.Is(err, commerce.ErrCouponUnusable) || errors.Is(err, commerce.ErrConflict) {
-		return commerce.Estimate{}, &ticketRuleError{"coupon_unavailable", "使えるクーポンがありません。別のお支払い方法を選んでください。"}
+		return commerce.Estimate{}, usdDiscountSnapshot{}, &ticketRuleError{"coupon_unavailable", "使えるクーポンがありません。別のお支払い方法を選んでください。"}
 	}
-	return est, err
+	if err != nil {
+		return commerce.Estimate{}, usdDiscountSnapshot{}, err
+	}
+	gross := est.DiscountMinor
+	offsetBal, err := q.ReferralOffsetBalance(ctx, owner, "USD")
+	if err != nil {
+		return commerce.Estimate{}, usdDiscountSnapshot{}, err
+	}
+	applied := min(offsetBal, gross)
+	est.DiscountMinor = gross - applied
+	var pct int16
+	if row, err := q.GetCommerceCoupon(ctx, input.CouponID); err == nil && row.DiscountPercent != nil {
+		pct = *row.DiscountPercent
+	}
+	return est, usdDiscountSnapshot{kind: "coupon", percent: pct, gross: gross, offset: applied}, nil
 }
 
 func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid.UUID, plan string) (stripe.CheckoutSession, error) {

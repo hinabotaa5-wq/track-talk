@@ -322,8 +322,7 @@ function ReviewRequestView() {
 
   return (
     <div ref={rootRef} className="mx-auto max-w-md space-y-5">
-      {/* 紹介の案内は、支払いの済んだ申込みに出す（本体 #2095：クーポンを使った申込みでも出す）。
-          紹介20%OFF化（本体 #2088）の実装時に、表示条件と文言を再確認すること。 */}
+      {/* 紹介の案内は支払いの済んだ申込みに出す（#2088：クーポン利用・紹介コード割引購入でも出す。#2095 と同じ最終形）。 */}
       {completedPayment ? <LoadedReferralCard token={token} variant="compact" /> : null}
       {offerPushGuide && token ? <ReviewCompletionPushGuide key={`${session.user.id}:${id}`} id={id} userId={session.user.id} token={token} /> : null}
       <div className="flex items-start justify-between gap-3">

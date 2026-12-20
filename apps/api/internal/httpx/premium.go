@@ -280,6 +280,21 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	couponYen := int32(0)
+	var referralReferrer *uuid.UUID
+	var referralCodeSnap *string
+	if useCoupon && req.ReferralDiscount {
+		writeCheckoutError(w, stackingError())
+		return
+	}
+	if req.ReferralDiscount {
+		referrer, code, err := resolveReferralDiscount(r.Context(), s.q, p.ID, req.ReferralCode)
+		if err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
+		referralReferrer, referralCodeSnap = &referrer, &code
+		couponYen = int32(int64(price) * int64(referralDiscountPercent) / 100)
+	}
 	if useCoupon {
 		_, discount, err := couponForOrder(r.Context(), s.q, p.ID, req.CouponID, price)
 		if err != nil {
@@ -370,14 +385,20 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	if useCoupon {
+	if useCoupon || req.ReferralDiscount {
 		if err := q.LockReviewRequester(r.Context(), p.ID); err != nil {
 			MapDBError(w, err)
 			return
 		}
 	}
+	if req.ReferralDiscount {
+		if _, _, err := resolveReferralDiscount(r.Context(), q, p.ID, req.ReferralCode); err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
+	}
 	if payments {
-		if !requireUnpaidReviewRoom(w, r, q, p.ID, useCoupon) {
+		if !requireUnpaidReviewRoom(w, r, q, p.ID, useCoupon || req.ReferralDiscount) {
 			return
 		}
 	}
@@ -452,6 +473,13 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	// US 同意は注文ID付きで同意ログに記録する（申込作成と同一トランザクション）。
 	if residenceCountry == "US" {
 		if err := recordUSConsents(r.Context(), q, p.ID, req.USConsentLanguage, rr.ID.String()); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
+	if req.ReferralDiscount {
+		pct := referralDiscountPercent
+		if err := q.SetReviewDiscountSnapshot(r.Context(), rr.ID, "referral_code", &pct, couponYen, 0, referralReferrer, referralCodeSnap); err != nil {
 			MapDBError(w, err)
 			return
 		}

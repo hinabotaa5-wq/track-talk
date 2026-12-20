@@ -366,6 +366,9 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 			out.CouponsExpired, err = s.expireCoupons(ctx)
 			return err
 		}},
+		{"activate_referral_grants", func(ctx context.Context) error {
+			return s.activateReferralGrants(ctx, uuid.Nil)
+		}},
 		// 承認済みの価格のうち、承認の時点で対応中だった依頼が終わったものを有効にする（本体 #1052）。
 		{"apply_due_coach_prices", func(ctx context.Context) (err error) {
 			out.CoachPricesApplied, err = s.applyDueCoachPrices(ctx)

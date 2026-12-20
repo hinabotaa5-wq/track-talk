@@ -499,7 +499,7 @@ func updateCommerceCouponIfChanged(ctx context.Context, q *db.Queries, before db
 	}
 	url, role := "/me/coaching/tickets", "player"
 	title, body := localizeNotificationText(ctx, q, before.OwnerID, url,
-		"紹介特典：25%OFFクーポン1枚をプレゼントしました", referralRewardTerms)
+		fmt.Sprintf("紹介特典：%d%%OFFクーポン1枚をプレゼントしました", *coupon.Terms.DiscountPercent), referralRewardTerms)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: before.OwnerID, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})
@@ -943,7 +943,7 @@ func (s *Server) remindCommerceCouponExpiry(ctx context.Context, row db.Commerce
 	body := fmt.Sprintf("%sクーポン（残高%s）の有効期限が近づいています。期限を過ぎると使えなくなります。",
 		commerceCouponFaceLabel(coupon), commerceCouponAmountLabel(coupon.Terms.Currency, coupon.BalanceMinor))
 	if coupon.Terms.DiscountPercent != nil {
-		body = "25%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。"
+		body = fmt.Sprintf("%d%%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。", *coupon.Terms.DiscountPercent)
 	}
 	url, role := "/me/coaching/tickets", "player"
 	title, body = localizeNotificationText(ctx, s.q, row.OwnerID, url, title, body)

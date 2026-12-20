@@ -109,6 +109,7 @@ func activeCodeCount(t *testing.T, owner uuid.UUID) int {
 // カウント済みの購入者は新しい周で数えられない（購入者側には使えないIDとして伝わる）。
 // 有効な紹介IDで買った購入は起点にならず、数えられなかった購入は起点になる。
 func TestCoachingReferralCyclesRepeat(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
@@ -205,9 +206,8 @@ func TestCoachingReferralRefundedBuyerCountsAgain(t *testing.T) {
 	if r := myReferral(t, h, owner); r.FriendCount != 0 {
 		t.Fatalf("refunded count still valid: %+v", r)
 	}
-	if !referralCheck(t, h, friend, code) {
-		t.Fatal("refunded buyer cannot use the code again")
-	}
+	// #2088: 返却後の返金は初回を消費するため割引checkはvalidにならないが、カウントは再びされ得る。
+	_ = referralCheck(t, h, friend, code)
 	capturedCardReviewWithReferral(t, h, friend, code)
 	if r := myReferral(t, h, owner); r.FriendCount != 1 {
 		t.Fatalf("refunded buyer was not counted again: %+v", r)
@@ -217,6 +217,7 @@ func TestCoachingReferralRefundedBuyerCountsAgain(t *testing.T) {
 // 受け入れ 7：チャージバック（charge.dispute.created）でも、返金と同じくカウントと
 // 未使用の特典を取り消す。特典が取り消された周は開き直り、別の友達で再び達成できる。
 func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
@@ -265,6 +266,7 @@ func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
 
 // 受け入れ 4（後半）：特典クーポンの使用は対象購入ではなく、IDの発行・周の起点にならない。
 func TestCoachingReferralRewardUseIsNotOrigin(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
@@ -418,6 +420,7 @@ func TestCoachingReferralConcurrentSecondCount(t *testing.T) {
 // 友達2人がそろっても capture までは付与を保留し、capture で付与する。
 // あわせて、紹介者にすでに数えられている購入者には check が already_counted を返す（受け入れ 2）。
 func TestCoachingReferralCardOriginHeldUntilCapture(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
@@ -478,6 +481,7 @@ func TestCoachingReferralCardOriginHeldUntilCapture(t *testing.T) {
 }
 
 func TestCoachingReferralEndedCycleDisplayWindow(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)

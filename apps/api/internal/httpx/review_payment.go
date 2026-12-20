@@ -267,6 +267,11 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 	if err != nil {
 		return "", err
 	}
+	// 紹介コード割引の依頼は申込時点のコードで固定する（開き直しで差し替えない）。
+	if kind, _, _, _, _, snap, err := q.ReviewDiscountSnapshot(ctx, rr.ID); err == nil &&
+		kind != nil && *kind == "referral_code" && snap != nil {
+		code = snap
+	}
 	url, err := s.reviewCheckoutURL(ctx, q, rr, method, code, false)
 	if err != nil {
 		return "", err
@@ -391,9 +396,9 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 			return err
 		}
 		started = &rr
-		// 紹介の対象は、クーポンを使わず定価（その依頼の base_price_yen）で払った申込みだけ（本体 #1052 でコーチごとの価格に）。
+		// 紹介の対象はクーポン利用以外の購入（紹介コード割引購入を含む、#2088）。
 		fullPrice := fullPriceReviewPayment(pay, rr)
-		if status == "captured" && fullPrice {
+		if status == "captured" && !rr.UseTickets && pay.AmountYen == rr.BasePriceYen-rr.CouponDiscountYen {
 			return recordCoachingReferral(ctx, q, pay.PayerID, &pay.ID, pay.ReferralCode)
 		}
 		// 単発カードは決済完了（仮押さえ）の時点で紹介IDを発行し、カウントは capture で行う（本体 #686）。
@@ -555,7 +560,7 @@ func (s *Server) captureReviewPayment(ctx context.Context, pay db.ReviewPayment)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
-		if err != nil || !fullPriceReviewPayment(captured, rr) {
+		if err != nil || rr.UseTickets || captured.AmountYen != rr.BasePriceYen-rr.CouponDiscountYen {
 			return err
 		}
 		return recordCoachingReferral(ctx, q, captured.PayerID, &captured.ID, captured.ReferralCode)

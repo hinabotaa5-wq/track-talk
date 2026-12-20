@@ -9,7 +9,7 @@ export type CouponItem = {
   expires_at: string | null;
 };
 
-export type CouponSummary = { available: number; next_expires_at: string | null; amount_yen: number; terms?: string; items?: CouponItem[] };
+export type CouponSummary = { available: number; next_expires_at: string | null; amount_yen: number; terms?: string; items?: CouponItem[]; pending?: CouponItem[]; offset_yen?: number; offset_usd_cents?: number };
 
 // GET /v1/me/coaching/coupons の応答（本体 #1909 でチケット残高の取得口から分離）。
 export type CouponAccount = {
@@ -38,16 +38,16 @@ export function couponItems(summary?: CouponSummary | null): CouponItem[] {
 
 export function couponLabel(coupon: CouponItem) {
   return coupon.kind === "percentage"
-    ? L("{v0}%OFFクーポン", { v0: coupon.discount_percent ?? 25 })
+    ? L("{v0}%OFFクーポン", { v0: coupon.discount_percent ?? 20 })
     : L("¥{v0}クーポン", { v0: displayCouponAmount(coupon.amount_yen) });
 }
 
 export function pricedCouponOptions(summary: CouponSummary | null | undefined, price: number) {
   return couponItems(summary).map((coupon) => ({
     coupon,
-    discount: coupon.kind === "percentage"
-      ? Math.floor(price * (coupon.discount_percent ?? 25) / 100)
-      : Math.min(price, coupon.amount_yen),
+    discount: Math.max(0, (coupon.kind === "percentage"
+      ? Math.floor(price * (coupon.discount_percent ?? 20) / 100)
+      : Math.min(price, coupon.amount_yen)) - (summary?.offset_yen ?? 0)),
     usable: coupon.kind === "percentage" || price >= legacyCouponMinPriceYen,
   })).sort((a, b) => Number(b.usable) - Number(a.usable) || b.discount - a.discount ||
     (a.coupon.expires_at && b.coupon.expires_at ? Date.parse(a.coupon.expires_at) - Date.parse(b.coupon.expires_at) : 0));
@@ -83,4 +83,8 @@ export type Referral = {
   discount_percent?: number | null;
   amount_yen?: number | null;
   two_coupons?: boolean;
+  pending_count?: number;
+  available_count?: number;
+  offset_yen?: number;
+  offset_usd_cents?: number;
 };

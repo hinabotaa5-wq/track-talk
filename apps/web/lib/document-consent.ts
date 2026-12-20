@@ -30,8 +30,9 @@ import { usLegalVersions } from "./us-legal";
 // ベル通知の遅い方）は 2027-01-04 までに行うことが条件。間に合わない場合は
 // デプロイ・通知の前に効力発生日を後ろへ移すこと。ガイドライン・プライバシーは
 // 本文を変えていないため版を上げない。
+// terms-2026-12-20b: 本体 #2088（紹介した方も紹介された方も20%OFF）。同日版 terms-2026-12-20（#2103）と区別するため枝番にする。最終更新日は2026年12月20日。
 export const documentConsentVersions = {
-  terms: "terms-2026-12-20",
+  terms: "terms-2026-12-20b",
   guidelines: "guidelines-2026-12-16b",
   privacy: "privacy-2026-12-17b",
 } as const;

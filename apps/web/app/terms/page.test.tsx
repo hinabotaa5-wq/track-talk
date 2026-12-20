@@ -47,22 +47,22 @@ it("フォーム添削は運営者が提供者で、料金・返金の責任と�
   expect(text).not.toContain("スタンダードは1回1,000円（税込）");
   expect(text).not.toContain("一律1,000円");
   expect(text).not.toContain("料金1,000円の場合は500円");
-  expect(text).toContain("申込時の割引前の料金から25%（1円未満切り捨て）を割り引いた額を支払います。");
+  expect(text).toContain("申込時の割引前の料金から20%（1円未満切り捨て）を割り引いた額を支払います。");
   expect(text).not.toContain("6枚を1組として5,000円");
   // 紹介特典は ¥2,000 クーポン（#1453：申込金額 ¥3,000 以上だけ・付与から6か月・本人限定・払戻しなし・1回1枚・運営負担）。
   expect(text).toContain("紹介特典クーポンについて");
-  expect(text).toContain("(3) 25%OFFクーポンには最低利用額も割引上限もありません。");
+  expect(text).toContain("(4) 20%OFFクーポンには最低利用額も割引上限もありません。");
   expect(text).not.toContain("代金から500円を割り引く");
   expect(text).not.toContain("料金から500円を割り引いた額");
   // 本体 #1101 T1：クーポンの対象にプレミアムを加える（実装はプレミアムにも使える）。
-  expect(text).toContain("スタンダードまたはプレミアムの代金の25%を割り引くクーポン（以下「クーポン」）1枚を無償で付与します");
+  expect(text).toContain("友達1人の購入ごとに代金の20%を割り引くクーポン（以下「クーポン」）1枚を無償で付与します");
   // 本体 #1101 T3：旧定義（スタンダードだけ）の文言を残さない。
   expect(text).not.toContain("スタンダードの代金から500円を割り引く");
   // 本体 #1101 T2：(5) の終了時の扱いはスタンダードとプレミアムの両方が対象。
-  expect(text).toContain("(5) クーポンを使って申し込んだスタンダードまたはプレミアムが第3項・第4項の事由（着手前のキャンセルを含みます）で終了した場合は、使用したクーポンを戻します。");
+  expect(text).toContain("(6) クーポンを使って申し込んだスタンダードまたはプレミアムが第3項・第4項の事由（着手前のキャンセルを含みます）で終了した場合は、使用したクーポンを戻します。");
   expect(text).not.toContain("クーポンを使って申し込んだスタンダードが");
-  expect(text).toContain("クーポンの有効期限は、付与した日時から6か月です。");
-  expect(text).toContain("1回の申込みに使えるクーポンは1枚までです。");
+  expect(text).toContain("有効期限は有効化した日時から6か月です。");
+  expect(text).toContain("1回の申込みに使える割引は1種類までで、紹介コード割引とクーポンは併用できません。");
   expect(text).toContain("クーポン自体について現金への払戻しは行いません");
   expect(text).toContain("クーポンの割引分は運営者が負担します。");
   expect(article(7)).toContain("利用者が紹介特典クーポンを使って申し込んだスタンダードは、割引前の料金をもとに、その70%です。");
@@ -222,10 +222,10 @@ it("スタンダード・プレミアムの保持と既存契約の読み取り�
 
 it("第6条第8項に紹介特典クーポンの本人利用・付与日起算の期限・払戻し条件を定め、特典チケットの定めは残さない（本体 #1909）", () => {
   const text = article(6);
-  expect(text).toContain("紹介特典クーポンについて");
-  expect(text).toContain("(1) クーポンは、付与された本人だけが使えます。");
-  expect(text).toContain("(2) クーポンの有効期限は、付与した日時から6か月です。");
-  expect(text).toContain("(4) クーポンは無償で付与するものであるため、クーポン自体について現金への払戻しは行いません。");
+  expect(text).toContain("紹介割引と紹介特典クーポンについて");
+  expect(text).toContain("(2) クーポンは、付与された本人だけが使えます。");
+  expect(text).toContain("有効期限は有効化した日時から6か月です。");
+  expect(text).toContain("(5) クーポンは無償で付与するものであるため、クーポン自体について現金への払戻しは行いません。");
   expect(text).not.toContain("特典チケット");
 });
 
@@ -336,7 +336,7 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
   expect(html).toContain("最終更新日: 2026年12月20日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20b");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16b");
@@ -450,7 +450,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20b");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -514,7 +514,7 @@ it("A03: 第2条に対象地域とカード発行国条件の段落が出て、�
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20b");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -530,7 +530,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20b");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。
@@ -623,7 +623,7 @@ it("#2103: 附則に効力発生日・経過措置・旧版の責任条項があ
   expect(a18).toContain("金額上限の定めはありませんでした。");
   expect(a18).toContain("効力発生日以後に購入する新規の申込みから新定めを適用します。継続プランは、効力発生日以後に開始する課金期間から新定めを適用します。");
   expect(a18).toContain("本版への同意が記録されている場合でも、効力発生日前に購入した申込みについては、本附則により購入時版の責任に関する定めを適用します。");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-20");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-20b");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16b");
   expect(documentConsentVersions.privacy).toBe("privacy-2026-12-17b");
 });
