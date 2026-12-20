@@ -128,7 +128,7 @@ func TestCircleActionNotificationDeduplication(t *testing.T) {
 	seedCoachStatus(t, coach, "approved")
 	id := circleReview(t, player, coach, "queued")
 	n := circleNotice(t, coach, "review_offer", "coach", "", &id)
-	wantActionCounts(t, h, tc, 0, 1)
+	wantActionCounts(t, h, tc, 0, 0) // 本体 #2094：対応中に入っていない依頼と未読通知はコーチ分に数えない
 	actionSeed(t, `UPDATE review_requests SET status='in_review' WHERE id=$1`, id)
 	wantActionCounts(t, h, tc, 0, 1)
 	circleUnread(t, n, true)
@@ -144,10 +144,10 @@ func TestCircleActionNotificationDeduplication(t *testing.T) {
 	seedActionSupport(t, player, coach, "requested")
 	circleNotice(t, coach, "message", "coach", "/coach/contracts", nil)
 	circleNotice(t, coach, "message", "coach", "/coach/support-consults", nil)
-	wantActionCounts(t, h, tc, 0, 3)
+	wantActionCounts(t, h, tc, 0, 1) // 本体 #2094：契約・無料相談・未読通知は数えず、対応中の1件だけ
 	// Work-order links have a fragment but refer to the same dependency already counted in (a).
 	circleNotice(t, coach, "message", "coach", "/coach/requests/"+id.String()+"#work-order", nil)
-	wantActionCounts(t, h, tc, 0, 3)
+	wantActionCounts(t, h, tc, 0, 1)
 }
 
 // B8/C11: active contract chat counts once per recipient/role and clears only for the viewer.
@@ -166,7 +166,7 @@ func TestCircleContractAndScreenReads(t *testing.T) {
 	pn := circleNotice(t, player, "message", "player", url, nil)
 	cn := circleNotice(t, coach, "message", "coach", url, nil)
 	wantActionCounts(t, h, tu, 1, 0)
-	wantActionCounts(t, h, tc, 0, 1)
+	wantActionCounts(t, h, tc, 0, 0) // 本体 #2094：契約チャットの未読はコーチ分に数えない
 	circleGet(t, h, tu, "/v1/coaching/contracts/"+id.String())
 	circleUnread(t, pn, false)
 	circleUnread(t, cn, true)
@@ -476,9 +476,10 @@ func TestActionCountsCoach(t *testing.T) {
 	seedActionConsultation(t, athlete, me, "in_review", "none", false)
 	seedActionConsultation(t, athlete, me, "answered", "asked", false)
 	seedActionContract(t, uuid.New(), me, "applied")
-	// 無料相談は requested だけを数える（#891 補足 2026-11-17）。選手が回答して requested に戻った行もこの状態で数える。
 	seedActionSupport(t, uuid.New(), me, "requested")
-	wantActionCounts(t, h, tok, 0, 7)
+	// 本体 #2094：コーチ分は対応中（in_review・needs_info）の2件だけ。相談・契約・無料相談・未読通知は数えない。
+	circleNotice(t, me, "message", "coach", "/coach/price", nil)
+	wantActionCounts(t, h, tok, 0, 2)
 
 	// 数えないもの。
 	seedActionConsultation(t, athlete, me, "answered", "none", false) // 補足依頼なし
@@ -490,7 +491,7 @@ func TestActionCountsCoach(t *testing.T) {
 	seedActionSupport(t, uuid.New(), me, "clarifying")
 	seedActionReview(t, athlete, me, "returned")
 	seedActionContract(t, uuid.New(), me, "active")
-	wantActionCounts(t, h, tok, 0, 7)
+	wantActionCounts(t, h, tok, 0, 2)
 }
 
 func TestActionCountsT1WithdrawnCoachCountIsZero(t *testing.T) {
@@ -536,7 +537,7 @@ func TestActionCountsT4ApprovedCoachKeepsCounts(t *testing.T) {
 	me := uuid.New()
 	seedCoachStatus(t, me, "approved")
 	seedCoachActionResidual(t, me)
-	wantActionCounts(t, h, token(t, me), 0, 5)
+	wantActionCounts(t, h, token(t, me), 0, 1) // 本体 #2094：残るのは対応中の1件だけ
 }
 
 func TestActionCountsT5ApprovedOffDutyCoachKeepsCounts(t *testing.T) {
@@ -544,9 +545,10 @@ func TestActionCountsT5ApprovedOffDutyCoachKeepsCounts(t *testing.T) {
 	me := uuid.New()
 	seedCoachStatus(t, me, "approved")
 	actionSeed(t, `UPDATE coach_profiles SET on_duty=false WHERE profile_id=$1`, me)
+	seedActionReview(t, uuid.New(), me, "in_review")
 	seedActionSupport(t, uuid.New(), me, "requested")
 	circleNotice(t, me, "message", "coach", "/coach/price", nil)
-	wantActionCounts(t, h, token(t, me), 0, 2)
+	wantActionCounts(t, h, token(t, me), 0, 1) // 本体 #2094：受付停止中でも対応中の1件だけ数える
 }
 
 func TestActionCountsT6CountsReturnWhenApproved(t *testing.T) {
@@ -554,13 +556,14 @@ func TestActionCountsT6CountsReturnWhenApproved(t *testing.T) {
 	me := uuid.New()
 	seedCoachStatus(t, me, "withdrawn")
 	notice := circleNotice(t, me, "message", "coach", "/coach/price", nil)
+	seedActionReview(t, uuid.New(), me, "in_review")
 	seedActionSupport(t, uuid.New(), me, "requested")
 	tok := token(t, me)
 
 	wantActionCounts(t, h, tok, 0, 0)
 	circleUnread(t, notice, true)
 	actionSeed(t, `UPDATE coach_profiles SET status='approved' WHERE profile_id=$1`, me)
-	wantActionCounts(t, h, tok, 0, 2)
+	wantActionCounts(t, h, tok, 0, 1) // 本体 #2094：戻るのは対応中の1件だけ
 	circleUnread(t, notice, true)
 	actionSeed(t, `UPDATE coach_profiles SET status='withdrawn' WHERE profile_id=$1`, me)
 	wantActionCounts(t, h, tok, 0, 0)
@@ -602,7 +605,7 @@ func TestActionCountsIgnoresOthers(t *testing.T) {
 	}
 	seedCoachStatus(t, coach, "approved")
 	wantActionCounts(t, h, token(t, someone), 4, 0)
-	wantActionCounts(t, h, token(t, coach), 0, 3)
+	wantActionCounts(t, h, token(t, coach), 0, 2) // 本体 #2094：対応中の2件だけ
 }
 
 // 細目4・5: コーチの行が無い利用者は coach_count=0 で 200。未ログインは 401。応答は2キーの整数。
@@ -788,17 +791,15 @@ func TestCoachActionCountsReviewLinks(t *testing.T) {
 		{"T1/returned", "returned", 0, 1},
 		{"T2/expired", "expired", 0, 1},
 		{"T3/in_review", "in_review", 1, 1},
-		{"T4/queued", "queued", 1, 1},
+		{"T4/queued", "queued", 0, 1}, // 本体 #2094：対応中に入っていない依頼は数えない
 		{"T5/needs_info", "needs_info", 1, 1},
 		{"T5/clarifying", "clarifying", 1, 1},
-		{"offered", "offered", 1, 1},
-		{"awaiting_payment", "awaiting_payment", 1, 1},
+		{"offered", "offered", 0, 1},
+		{"awaiting_payment", "awaiting_payment", 0, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			player, coach := uuid.New(), uuid.New()
-			if tc.coachCount > 0 {
-				seedCoachStatus(t, coach, "approved")
-			}
+			seedCoachStatus(t, coach, "approved")
 			id := circleReview(t, player, coach, tc.status)
 			path := "/coach/requests/" + id.String() + "#work-order"
 			if tc.status == "queued" {
@@ -834,15 +835,13 @@ func TestCoachActionCountsConsultationLinks(t *testing.T) {
 		{"T6/expired", "expired", "none", false, 0},
 		{"T6/cancelled", "cancelled", "none", false, 0},
 		{"T6/purged", "offered", "none", true, 0},
-		{"T7/in_review", "in_review", "none", false, 1},
-		{"T7/awaiting_clarification", "answered", "asked", false, 1},
-		{"offered", "offered", "none", false, 1},
+		{"T7/in_review", "in_review", "none", false, 0}, // 本体 #2094：相談はコーチ分に数えない
+		{"T7/awaiting_clarification", "answered", "asked", false, 0},
+		{"offered", "offered", "none", false, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			player, coach := uuid.New(), uuid.New()
-			if tc.want > 0 {
-				seedCoachStatus(t, coach, "approved")
-			}
+			seedCoachStatus(t, coach, "approved")
 			seedActionConsultation(t, player, coach, tc.status, tc.clarify, tc.purged)
 			var root uuid.UUID
 			queryRowArgs(t, `SELECT review_request_id FROM coaching_consultations WHERE requester_id=$1`, []any{player}, &root)
@@ -863,13 +862,11 @@ func TestCoachActionCountsContractLinks(t *testing.T) {
 		want   int64
 	}{
 		{"ended", 0}, {"declined", 0}, {"cancelled", 0}, {"expired", 0},
-		{"active", 1}, {"accepted", 1}, {"applied", 1},
+		{"active", 0}, {"accepted", 0}, {"applied", 0}, // 本体 #2094：契約はコーチ分に数えない
 	} {
 		t.Run("T8/"+tc.status, func(t *testing.T) {
 			player, coach := uuid.New(), uuid.New()
-			if tc.want > 0 {
-				seedCoachStatus(t, coach, "approved")
-			}
+			seedCoachStatus(t, coach, "approved")
 			seedActionContract(t, player, coach, tc.status)
 			var id uuid.UUID
 			queryRowArgs(t, `SELECT id FROM coaching_contracts WHERE requester_id=$1`, []any{player}, &id)
@@ -929,7 +926,7 @@ func TestCoachActionCountsUnrelatedAndResidualNotices(t *testing.T) {
 		seedCoachStatus(t, coach, "approved")
 		circleNotice(t, coach, "message", "coach", "/unrelated", nil)
 		circleNotice(t, coach, "message", "player", "/unrelated", nil)
-		wantActionCounts(t, h, token(t, coach), 1, 1) // T10
+		wantActionCounts(t, h, token(t, coach), 1, 0) // T10、本体 #2094：コーチ分は未読通知を数えない
 	})
 	t.Run("T11", func(t *testing.T) {
 		player, coach := uuid.New(), uuid.New()
@@ -970,7 +967,7 @@ func TestCoachActionCountsScreenReads(t *testing.T) {
 	for _, screen := range screens {
 		t.Run(screen.name, func(t *testing.T) {
 			n := circleNotice(t, coach, "message", "coach", screen.url, nil)
-			wantActionCounts(t, h, tc, 0, 1)
+			wantActionCounts(t, h, tc, 0, 0) // 本体 #2094：未読通知だけではコーチ分は増えない
 			switch screen.name {
 			case "T13":
 				circleGet(t, h, otherToken, screen.path)

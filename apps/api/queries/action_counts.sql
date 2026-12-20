@@ -23,39 +23,17 @@ SELECT (
 )::bigint AS player_count;
 
 -- name: CountCoachActionItems :one
--- コーチタブの円ボタン（コーチ）に出す件数。条件は ListCoachReviewing・ListCoachConsultations・
--- コーチ画面の契約タイル（applied）と同じで、無料相談の未返信（requested のみ）だけが新規。
--- 無料相談の clarifying はコーチが確認質問を出して選手の回答待ちなので数えない（#891 補足 2026-11-17）。
+-- コーチタブの円ボタン（コーチ）に出す件数。コーチ画面で数字バッジを持つのは対応中タイルだけなので、
+-- 件数は対応中一覧（ListCoachReviewing）と同じ条件の件数だけにする（本体 #2094）。
+-- 休眠中の相談・契約・無料相談や、未読のコーチング通知は数えない。数えると対応中が空でも
+-- バッジが残り、開いても対応する場所が無い件数になる（2026-12-20 実購入テストで確認）。
 -- 添削の clarifying（選手の確認質問への補足待ち、本体 #1181）はコーチが書く番なので、ListCoachReviewing と同じく数える。
 SELECT CASE WHEN EXISTS (
     SELECT 1 FROM coach_profiles cp
     WHERE cp.profile_id = sqlc.arg(profile_id)::uuid AND cp.status = 'approved'
   ) THEN (
-    (SELECT count(*) FROM review_requests rr
-      WHERE rr.coach_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('in_review', 'needs_info', 'clarifying'))
-  + (SELECT count(*) FROM coaching_consultations c
-      WHERE c.coach_id = sqlc.arg(profile_id)::uuid AND c.purged_at IS NULL
-        AND (c.status IN ('offered', 'in_review')
-             OR (c.status = 'answered' AND c.clarify_requested_at IS NOT NULL AND c.clarified_at IS NULL)))
-  + (SELECT count(*) FROM coaching_contracts cc
-      WHERE cc.coach_id = sqlc.arg(profile_id)::uuid AND cc.status = 'applied')
-  + (SELECT count(*) FROM support_consults sc
-      WHERE sc.coach_id = sqlc.arg(profile_id)::uuid AND sc.status = 'requested')
-  + (SELECT count(*) FROM notifications n
-      WHERE n.recipient_id = sqlc.arg(profile_id)::uuid AND n.coaching_role = 'coach' AND n.read_at IS NULL
-        AND COALESCE(split_part(n.url, '#', 1), '') NOT IN ('/coach/contracts', '/coach/support-consults')
-        AND NOT EXISTS (SELECT 1 FROM review_requests rr
-          WHERE rr.coach_id = sqlc.arg(profile_id)::uuid
-            AND rr.status IN ('in_review', 'needs_info', 'clarifying', 'returned', 'expired')
-            AND (rr.id = n.review_request_id OR split_part(n.url, '#', 1) = '/coach/requests/' || rr.id::text))
-        AND NOT EXISTS (SELECT 1 FROM coaching_contracts cc
-          WHERE cc.coach_id = sqlc.arg(profile_id)::uuid
-            AND cc.status IN ('applied', 'declined', 'cancelled', 'completed', 'ended', 'expired')
-            AND split_part(n.url, '#', 1) = '/coaching/personal/' || cc.id::text)
-        AND NOT EXISTS (SELECT 1 FROM coaching_consultations c
-          WHERE c.coach_id = sqlc.arg(profile_id)::uuid
-            AND (c.purged_at IS NOT NULL OR c.status IN ('offered', 'in_review', 'answered', 'declined', 'expired', 'cancelled'))
-            AND split_part(n.url, '#', 1) = '/coach/requests/' || c.review_request_id::text))
+    SELECT count(*) FROM review_requests rr
+      WHERE rr.coach_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('in_review', 'needs_info', 'clarifying')
   ) ELSE 0
 END::bigint AS coach_count;
 

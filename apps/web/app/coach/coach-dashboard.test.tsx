@@ -338,14 +338,15 @@ it("ランチャーは高さいっぱいに広がる枠で描き、タイルは3
   expect(launcher!.lastElementChild?.tagName).toBe("FOOTER");
 });
 
-it("タイルは横幅駆動で固定の大きさを持たず、ラベルは折り返さない（#580）", async () => {
+it("タイルは横幅駆動で固定の大きさを持たず、ラベルは省略せず折り返せる（#580・#2094）", async () => {
   mockAll();
   await act(async () => root.render(<CoachDashboard />));
   const grid = container.querySelector("nav.grid")!;
   expect(grid.getAttribute("style") ?? "").not.toContain("--coach-tile");
   const labels = [...container.querySelectorAll("nav.grid a > span.coach-tile-label")];
   expect(labels).toHaveLength(7);
-  for (const label of labels) expect(label.className).toContain("whitespace-nowrap");
+  // 「Notification settings」のような長いラベルを省略しないため、折り返しを止めない（本体 #2094）。
+  for (const label of labels) expect(label.className).not.toContain("whitespace-nowrap");
 });
 
 // 選手からの匿名の感想（本体 #911）。既存タイルの後ろに1つ足し、件数バッジは付けない。
@@ -394,6 +395,9 @@ it("英語では History と出す（#1014）", async () => {
   const feedbackTile = tileLinks().find((a) => a.getAttribute("href") === "/coach/feedback");
   expect(feedbackTile?.getAttribute("aria-label")).toBe("Feedback");
   expect(feedbackTile?.querySelector("span.coach-tile-label")?.textContent).toBe("Feedback");
+  // 本体 #2094：「Notification settings」が省略されず全文出る。
+  const pushTile = tileLinks().find((a) => a.getAttribute("href") === "/me/push");
+  expect(pushTile?.querySelector("span.coach-tile-label")?.textContent).toBe("Notification settings");
 });
 
 function statusSection() {

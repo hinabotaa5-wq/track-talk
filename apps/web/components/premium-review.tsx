@@ -10,6 +10,15 @@ import type { PremiumSection, PremiumVideoGroup } from "@/lib/types";
 // 選手が書いたテーマ名・意識・選手情報はコーチ画面で英訳を主に、コーチの記入は選手画面で和訳を主に出す（本体 #1567）。
 
 // 一覧・詳細で、その依頼がプレミアムだと分かる印。
+// スタンダードにも同じ形の印を出し、一覧では両プランが同じ形で並ぶ（本体 #2094）。
+export function StandardBadge() {
+  return (
+    <span data-testid="standard-badge" className="inline-flex shrink-0 items-center rounded-full border border-white/30 bg-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-200">
+      {L("スタンダード")}
+    </span>
+  );
+}
+
 export function PremiumBadge() {
   return (
     <span data-testid="premium-badge" className="inline-flex shrink-0 items-center rounded-full border border-blue-400/50 bg-blue-500/15 px-2 py-0.5 text-[11px] font-bold text-blue-300">
