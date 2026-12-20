@@ -1053,7 +1053,8 @@ func TestPlayerTilesPremiumActionItems(t *testing.T) {
 	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 2)
 }
 
-// 細目16＋17: 未読通知は review_request_id で引けた依頼の plan で分かれ、引けない通知は one_time 側のまま。
+// 細目16＋17: 未読通知は依頼の plan で分かれる。依頼は review_request_id を優先し、無いときは URL パスから引く
+// （本体 #2124：返金完了通知の形）。どちらでも引けない通知は one_time 側のまま。
 func TestPlayerTilesPremiumNotices(t *testing.T) {
 	h := setup(t)
 	player, coach := uuid.New(), uuid.New()
@@ -1065,21 +1066,25 @@ func TestPlayerTilesPremiumNotices(t *testing.T) {
 	circleNotice(t, player, "review_returned", "player", "", &premium)
 	wantPlayerTilesPremium(t, h, tu, 2, 1, 1, 0, 0, 2)
 
-	// 依頼に紐づかない従来の one_time 通知（パスだけ）は、プレミアムの依頼のパスでも one_time 側。
+	// 返金完了通知の形（review_request_id 無し・URL だけ）は、URL の依頼の plan で分かれる。
+	// プレミアムのパス（フラグメント付き）はプレミアム側、スタンダードのパスは one_time 側。
 	circleNotice(t, player, "message", "player", "/coaching/requests/"+premium.String()+"#chat", nil)
+	circleNotice(t, player, "message", "player", "/coaching/requests/"+standard.String(), nil)
+	// 一覧パスだけの通知と、UUID でない文字列が依頼ID位置にあるパスは、エラーにならず one_time 側。
 	circleNotice(t, player, "message", "player", "/coaching/requests", nil)
-	wantPlayerTilesPremium(t, h, tu, 4, 3, 1, 0, 0, 4)
+	circleNotice(t, player, "message", "player", "/coaching/requests/not-a-uuid", nil)
+	wantPlayerTilesPremium(t, h, tu, 6, 4, 2, 0, 0, 6)
 
 	// 実在しない review_request_id の通知（外部キー検査を外して入れる）は plan を引けないので one_time 側。
 	missing := uuid.New()
 	circleNotice(t, player, "review_returned", "player", "", &missing)
-	wantPlayerTilesPremium(t, h, tu, 5, 4, 1, 0, 0, 5)
+	wantPlayerTilesPremium(t, h, tu, 7, 5, 2, 0, 0, 7)
 
 	// ほかのタイルの未読は変わらない。
 	circleNotice(t, player, "message", "player", "/me/coaching/tickets", nil)
-	wantPlayerTilesPremium(t, h, tu, 6, 4, 1, 0, 0, 5)
+	wantPlayerTilesPremium(t, h, tu, 8, 5, 2, 0, 0, 7)
 
-	// プレミアムの依頼詳細を開けばその未読だけ消える。
+	// プレミアムの依頼詳細を開けばその未読（返金通知の形を含む）だけ消える。
 	circleGet(t, h, tu, "/v1/coaching/requests/"+premium.String())
 	code, got, _ := getActionCounts(t, h, tu)
 	if code != http.StatusOK || got.PlayerPremiumCount == nil || *got.PlayerPremiumCount != 0 {
