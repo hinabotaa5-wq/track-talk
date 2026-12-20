@@ -377,6 +377,12 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		writeCheckoutError(w, err)
 		return
 	}
+	// 13歳未満はプラン・コーチを問わず申し込めない。保護者許可チェックや確定まで進ませず、
+	// 入口で正しい理由を返す（本体 #2090）。
+	if err := requireNotUnder13(p, time.Now()); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	var req reviewRequestReq
 	if err := DecodeJSON(r, &req); err != nil {
 		Error(w, http.StatusBadRequest, "validation_error", "JSONが不正です")
@@ -457,6 +463,12 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		}
 		coachName = nominees[0].Name
 		coachCountry = nominees[0].CountryCode
+		// 未成年（の可能性がある人）は海外コーチに申し込めない（本体 #2090）。
+		// 同意チェックの不足より先に、正しい理由で止める。
+		if err := requireCoachAgeEligible(p, coachCountry, time.Now()); err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
 		// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 		validateForeignCoachConsent(fields, coachCountry, req.foreignCoachConsentReq)
 		// 言語が異なるコーチへの申込みは、この申込みの翻訳同意チェックが必須（本体 #2023）。
