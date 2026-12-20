@@ -24,4 +24,10 @@ describe("shouldShowJapaneseLegalGuidance", () => {
     expect(shouldShowJapaneseLegalGuidance("/legal/us-terms", null, "en-US")).toBe(false);
     expect(shouldShowJapaneseLegalGuidance("/terms", null, null)).toBe(false);
   });
+
+  it("/legal/platform は本文が404の間は英語案内へ回さない（死にリンク防止）", () => {
+    expect(shouldShowJapaneseLegalGuidance("/legal/platform", null, "en-US", false)).toBe(false);
+    expect(shouldShowJapaneseLegalGuidance("/legal/platform", null, "en-US", true)).toBe(true);
+    expect(shouldShowJapaneseLegalGuidance("/legal/platform", "ja", "en-US", true)).toBe(false);
+  });
 });

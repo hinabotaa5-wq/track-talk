@@ -22,6 +22,11 @@ export const communityEnabled = flagEnabled(process.env.NEXT_PUBLIC_COMMUNITY_EN
 // 受理されるまで立てない。空の間は読むだけにして、送る欄は出さない。APIのCOACHING_MESSAGING_ENABLEDと揃えること。
 export const coachingMessagingEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_MESSAGING_ENABLED);
 
+// 取引デジタルプラットフォーム消費者保護法の措置ページ（/legal/platform）の公開。
+// 継続プランの提供とメッセージ送信の両方が開くまでは本文を404にするため、
+// 英語案内へのrewriteと日本語文書リンクも同じ条件で止める（死にリンク防止）。
+export const platformMeasuresEnabled = coachingEnabled && coachingMessagingEnabled;
+
 // コーチ一覧(/coaches とコーチの詳細)の公開。coachingEnabled が立っていても、空の間は一覧を準備中にする。
 // 動画添削の申込み(/coaching/new)は指名候補の API を使うので、このフラグでは止めない。APIのCOACHING_COACH_LIST_ENABLEDと揃えること。
 export const coachingCoachListEnabled = flagEnabled(process.env.NEXT_PUBLIC_COACHING_COACH_LIST_ENABLED);
