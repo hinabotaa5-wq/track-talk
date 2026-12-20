@@ -65,7 +65,8 @@ func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 		t.Fatalf("available grants = %d", available)
 	}
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 ||
-		!strings.Contains(rec.Body.String(), `"unused"`) {
+		!strings.Contains(rec.Body.String(), `"discount_percent":20`) ||
+		strings.Contains(rec.Body.String(), `"pending":[{`) {
 		t.Fatalf("coupons available %d %s", rec.Code, rec.Body.String())
 	}
 	var status string

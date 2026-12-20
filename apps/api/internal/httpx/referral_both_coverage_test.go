@@ -275,7 +275,11 @@ func TestReferralBothChargebackPendingCanceledAndWonRestores(t *testing.T) {
 	}
 	rbDispute(t, h, "charge.dispute.closed", "dp_rb_pending", intent, "won", amount)
 	rbDispute(t, h, "charge.dispute.closed", "dp_rb_pending", intent, "won", amount)
-	if _, _, gs, cs := rbGrant(t, ownerID, buyerID); gs != "pending" || cs != "pending" {
+	// 返却済みなので、wonで戻った時点で有効化される（#2142）。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 {
+		t.Fatalf("coupons after won %d %s", rec.Code, rec.Body.String())
+	}
+	if _, _, gs, cs := rbGrant(t, ownerID, buyerID); gs != "available" || cs != "unused" {
 		t.Fatalf("grant after won %s/%s", gs, cs)
 	}
 	if n := scalar(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND buyer_id=$2 AND canceled_at IS NULL`, ownerID, buyerID); n != 1 {
