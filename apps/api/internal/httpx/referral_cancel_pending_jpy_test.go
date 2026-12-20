@@ -72,7 +72,8 @@ func TestReferralCancelPendingCouponUsedThenChargebackWon(t *testing.T) {
 		t.Fatalf("tick %d %s", rec.Code, rec.Body.String())
 	}
 	intent, amount := rbIntentAmount(t, friendReq)
-	rbDispute(t, h, "charge.dispute.created", "dp_2148_used", intent, "needs_response", amount)
+	dpID := "dp_2148_" + uuid.NewString()
+	rbDispute(t, h, "charge.dispute.created", dpID, intent, "needs_response", amount)
 	if couponStatus(t, coupon) != "reserved" {
 		t.Fatalf("coupon %s", couponStatus(t, coupon))
 	}
@@ -83,7 +84,7 @@ func TestReferralCancelPendingCouponUsedThenChargebackWon(t *testing.T) {
 	if got := rbOffset(t, ownerID, "JPY"); got != 1000 {
 		t.Fatalf("offset balance %d, want 1000", got)
 	}
-	rbDispute(t, h, "charge.dispute.closed", "dp_2148_used", intent, "won", amount)
+	rbDispute(t, h, "charge.dispute.closed", dpID, intent, "won", amount)
 	if got := rbOffset(t, ownerID, "JPY"); got != 0 {
 		t.Fatalf("offset after won %d, want 0", got)
 	}
