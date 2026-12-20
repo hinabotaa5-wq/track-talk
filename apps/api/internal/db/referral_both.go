@@ -63,7 +63,9 @@ func (q *Queries) IsFirstPurchase(ctx context.Context, buyer uuid.UUID) (bool, e
 			  AND NOT (o.state='canceled_refunded' AND o.provision_completed_at IS NULL))
 		OR EXISTS(SELECT FROM review_requests r
 			WHERE r.requester_id=$1 AND r.discount_kind='referral_code'
-			  AND r.status NOT IN ('expired'))
+			  AND r.status NOT IN ('expired')
+			  AND NOT EXISTS(SELECT FROM review_payments p
+				WHERE p.request_id=r.id AND p.status='refunded' AND r.returned_at IS NULL))
 		OR EXISTS(SELECT FROM commerce_us_checkouts c JOIN commerce_orders o ON o.order_id=c.order_id
 			WHERE o.user_id=$1 AND c.discount_kind='referral_code' AND c.closed_at IS NULL)`,
 		buyer).Scan(&exists)
@@ -343,8 +345,11 @@ func (q *Queries) GrantCancelPendingForCoupon(ctx context.Context, couponID uuid
 }
 
 // FinalizeGrantCancelForCoupon は戻し時に取り消した grant を確定する。
+// チャージバック起因なら chargeback_canceled_at も付け、won で戻せるようにする。
 func (q *Queries) FinalizeGrantCancelForCoupon(ctx context.Context, couponID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, `UPDATE referral_grants SET status='canceled', canceled_at=now(), updated_at=now()
+	_, err := q.db.Exec(ctx, `UPDATE referral_grants SET status='canceled', canceled_at=now(), updated_at=now(),
+		chargeback_canceled_at=CASE WHEN cancel_reason='chargeback'
+			THEN COALESCE(chargeback_canceled_at, now()) ELSE chargeback_canceled_at END
 		WHERE coaching_coupon_id=$1 AND cancel_pending_at IS NOT NULL AND canceled_at IS NULL`, couponID)
 	return err
 }
