@@ -47,6 +47,12 @@ it("起動後に投稿画面全体を先読みし、遷移中は反応を表示�
   expect(container.querySelector("[aria-busy]")).not.toBeNull();
   expect(container.querySelector("svg.animate-spin")).toBeNull();
 });
+it("eagerPrefetch の入口は起動後の空き時間を待たずに全体を先読みする（#2102）", async () => {
+  await act(async () => root.render(<MainTabLink prefetch={true} eagerPrefetch href="/coach/price">価格</MainTabLink>));
+  expect(state.prefetch).toBe(true);
+  expect(container.querySelector("a")?.hasAttribute("data-screen-loader")).toBe(true);
+});
+
 it("ログイン済みならプロフィール取得待ちでも投稿の入口とフォームを表示する", async () => {
   state.loading = true;
   await act(async () => root.render(<UploadPage />));

@@ -26,9 +26,12 @@ function TabContent({ id, children, delay }: { id: string; children: ReactNode; 
 }
 
 // 起動時の通信を優先し、空き時間か操作の気配があった時点でタブを準備する。
-export function MainTabLink({ children, prefetch = null, pendingDelay = 0, ...props }: ComponentProps<typeof Link> & { pendingDelay?: number }) {
+// eagerPrefetch は、起動が済んだ画面（コーチメニューのタイルなど）で最初から先読みする入口に使う。
+// タイル先はログイン必須範囲で動的描画のため、通常の先読みでは画面の中身が用意されず、
+// タップしてからサーバー往復が始まって反応が遅く感じられる（#2102）。prefetch={true} と組み合わせる。
+export function MainTabLink({ children, prefetch = null, pendingDelay = 0, eagerPrefetch = false, ...props }: ComponentProps<typeof Link> & { pendingDelay?: number; eagerPrefetch?: boolean }) {
   const id = useId();
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(eagerPrefetch);
   useEffect(() => afterStartup(() => setReady(true)), []);
   return (
     <Link
