@@ -368,7 +368,7 @@ var (
 	translationHitokoto  = longJP("次は抜き脚だけ意識してみましょう。", 120)
 )
 
-// englishResponseBody は文字数下限（本体 #1924、英語250 words）を満たす英語の回答。
+// englishResponseBody は文字数下限（本体 #1924・#2093、英語170 words）を満たす英語の回答。
 func englishResponseBody() map[string]any {
 	longEN := func(prefix string, words int) string {
 		body := prefix

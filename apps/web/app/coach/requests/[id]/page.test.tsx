@@ -880,3 +880,129 @@ it("#1597 T4: 運営連絡導線の mailto に依頼IDと添付しない注意�
   expect(href).toContain("依頼ID: req-1597");
   expect(href).toContain("ファイルを添付しないでください");
 });
+
+// 本体 #2093：下限を下げ、案内・カウンタを表示言語で分ける（日本語は文字数だけ、英語は単語数だけ）。
+it("#2093: 日本語表示のスタンダードは文字数だけの案内・カウンタで、words案内を出さない", async () => {
+  const posts: unknown[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") posts.push(path);
+    return { ...base, answer_min_length_version: 1 };
+  });
+  await renderPage();
+  const form = responseForm();
+  expect(form.textContent).toContain("回答は全体で330文字以上、目安は470文字です");
+  expect(form.textContent).toContain("0/1000");
+  expect(form.textContent).not.toContain("words");
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("良い点は50文字以上で入力してください");
+  expect(form.textContent).toContain("回答全体で330文字以上で入力してください");
+  expect(form.textContent).not.toContain("words");
+  expect(posts).toEqual([]);
+});
+
+it("#2093: 英語表示のスタンダードは単語数だけの案内・カウンタで、文字数案内を出さない", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  try {
+    apiFetch.mockImplementation(async (path: string) =>
+      path.includes("/consultations") ? emptyRoom : { ...base, answer_min_length_version: 1 },
+    );
+    await renderPage();
+    const form = [...container.querySelectorAll("form")].find((f) => f.textContent?.includes("170 words"))!;
+    expect(form.textContent).toContain("Write at least 170 words in total, aiming for about 230 words");
+    expect(form.textContent).not.toContain("characters");
+    expect(form.textContent).not.toContain("/1000");
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], "keep your hips tall");
+    expect(form.textContent).toContain("4 words");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.textContent).toContain("Enter the strong point in at least 30 words.");
+    expect(form.textContent).toContain("Enter at least 170 words in total.");
+    expect(form.textContent).not.toContain("characters");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
+it("#2093: プレミアムのまとめは空欄不可で、100文字未満は送信前に止まる", async () => {
+  const sent: unknown[] = [];
+  const req = { ...premiumRequest, answer_min_length_version: 1 };
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      sent.push(JSON.parse(options.body ?? "{}"));
+      return { ...req, status: "returned", response: { ...responded.response, summary: "ま".repeat(100), sections: [] } };
+    }
+    return req;
+  });
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+  expect(form.textContent).toContain("各グループは200文字以上で、まとめは空欄にできず100文字以上で書いてください。");
+  expect(form.textContent).not.toContain("words");
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(199));
+  await fillTextarea(areas[1], "い".repeat(200));
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("このグループは200文字以上で入力してください");
+  expect(form.textContent).toContain("まとめは100文字以上で入力してください");
+  expect(sent).toEqual([]);
+  await fillTextarea(areas[0], "あ".repeat(200));
+  await fillTextarea(areas[2], "ま".repeat(99));
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("まとめは100文字以上で入力してください");
+  expect(sent).toEqual([]);
+  await fillTextarea(areas[2], "ま".repeat(100));
+  await act(async () => submitButton("回答を送る").click());
+  expect(sent).toHaveLength(1);
+});
+
+it("#2093: 英語表示のプレミアムは単語数だけの案内・カウンタで、まとめ49 wordsは止まる", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  const words = (n: number) => "word ".repeat(n).trim();
+  try {
+    const req = { ...premiumRequest, answer_min_length_version: 1 };
+    const sent: unknown[] = [];
+    apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+      if (!options?.method && path.includes("/consultations")) return emptyRoom;
+      if (options?.method === "POST") {
+        sent.push(JSON.parse(options.body ?? "{}"));
+        return { ...req, status: "returned", response: { ...responded.response, summary: words(50), sections: [] } };
+      }
+      return req;
+    });
+    await renderPage();
+    const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+    expect(form.textContent).toContain("Write at least 100 words for each group and at least 50 words for the summary (the summary cannot be left blank).");
+    expect(form.textContent).not.toContain("characters");
+    expect(form.textContent).not.toContain("/2000");
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], words(99));
+    await fillTextarea(areas[1], words(100));
+    await fillTextarea(areas[2], words(49));
+    expect(form.textContent).toContain("99 words");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.textContent).toContain("Enter this group in at least 100 words.");
+    expect(form.textContent).toContain("Enter the summary in at least 50 words.");
+    expect(sent).toEqual([]);
+    await fillTextarea(areas[0], words(100));
+    await fillTextarea(areas[2], words(50));
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(sent).toHaveLength(1);
+  } finally {
+    setActiveLocale("ja");
+  }
+});
