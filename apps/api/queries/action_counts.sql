@@ -50,10 +50,14 @@ END::bigint AS coach_count;
 -- どちらでも依頼を引けない未読（一覧パス・UUIDでないパス・実在しない依頼）は従来どおり one_time 側。
 -- 不変条件：player_one_time_count +
 -- player_premium_count は変更前の player_one_time_count と一致し、他のタイルの件数と player_count は変わらない。
+-- クーポン（本体 #2126）：クーポン通知の未読を player_coupon_count に出す。数え方はクーポン画面を開く既読化
+-- （MarkCoachingNotificationsRead）と同じ条件に揃える：パスが /me/coaching/tickets のものと、旧形 url='/me'＋
+-- 表題「紹介特典：」で始まるもの。タイル合計（one_time＋premium＋personal＋support＋coupon）は、どのタイルにも
+-- 入らない未読（例：/me/coaching ちょうど）の分を除き player_count と一致する。
 WITH unread AS (
-  SELECT u.path, u.review_request_id, u.title, rq.plan AS req_plan
+  SELECT u.path, u.url, u.review_request_id, u.title, rq.plan AS req_plan
     FROM (
-      SELECT split_part(n.url, '#', 1) AS path, n.review_request_id, COALESCE(n.title, '') AS title,
+      SELECT split_part(n.url, '#', 1) AS path, n.url, n.review_request_id, COALESCE(n.title, '') AS title,
              COALESCE(n.review_request_id,
                CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/requests/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(\?.*)?$'
                     THEN substring(split_part(n.url, '#', 1) FROM '^/coaching/requests/([0-9a-fA-F-]{36})')::uuid
@@ -74,6 +78,8 @@ WITH unread AS (
     LEFT JOIN review_requests rq ON rq.id = u.join_request_id
 ), tiled AS (
   SELECT CASE
+           WHEN u.path = '/me/coaching/tickets'
+             OR (u.url = '/me' AND u.title LIKE '紹介特典：%') THEN 'coupon'
            WHEN u.req_plan = 'premium' THEN 'premium'
            WHEN u.review_request_id IS NOT NULL
              OR u.path = '/coaching/requests' OR starts_with(u.path, '/coaching/requests/') THEN 'one_time'
@@ -96,4 +102,5 @@ SELECT
    + (SELECT count(*) FROM tiled WHERE tile = 'personal'))::bigint AS player_personal_count,
   ((SELECT count(*) FROM support_consults sc
      WHERE sc.athlete_id = sqlc.arg(profile_id)::uuid AND sc.status = 'proposed')
-   + (SELECT count(*) FROM tiled WHERE tile = 'support'))::bigint AS player_support_count;
+   + (SELECT count(*) FROM tiled WHERE tile = 'support'))::bigint AS player_support_count,
+  (SELECT count(*) FROM tiled WHERE tile = 'coupon')::bigint AS player_coupon_count;

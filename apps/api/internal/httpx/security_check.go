@@ -143,10 +143,21 @@ func (s *Server) markSecurityConnectionSeen(key string) bool {
 	return true
 }
 
+// opsAlertPlaceholderEmail は、設定例のプレースホルダー宛先。実在しないため、
+// 本番設定に残っていても未設定と同等に扱い、警告メールを送らない（#2123）。
+const opsAlertPlaceholderEmail = "your-address@gmail.com"
+
+func isOpsAlertPlaceholderEmail(email string) bool {
+	return strings.EqualFold(strings.TrimSpace(email), opsAlertPlaceholderEmail)
+}
+
 // opsAlertSetupProblem は、運営への警告メールが送れない設定の理由（送れるなら空）。
 func (s *Server) opsAlertSetupProblem() string {
 	if strings.TrimSpace(s.cfg.OpsAlertEmail) == "" {
 		return "ops_alert_email_missing"
+	}
+	if isOpsAlertPlaceholderEmail(s.cfg.OpsAlertEmail) {
+		return "ops_alert_email_placeholder"
 	}
 	if !s.mail.Configured() {
 		return "mail_not_configured"
@@ -169,6 +180,10 @@ func (s *Server) warnOpsAlertSetup() bool {
 // ログにだけ残す（呼び出し側でログ済みの場合もある）。
 func (s *Server) alertOps(ctx context.Context, subject, text, idempotencyKey string) bool {
 	to := strings.TrimSpace(s.cfg.OpsAlertEmail)
+	if isOpsAlertPlaceholderEmail(to) {
+		slog.Warn("ops alert mail skipped", "reason", "ops_alert_email_placeholder")
+		return false
+	}
 	if to == "" || !s.mail.Configured() {
 		return false
 	}

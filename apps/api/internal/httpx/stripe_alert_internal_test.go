@@ -125,6 +125,18 @@ func TestAlertOpsNotConfigured(t *testing.T) {
 	if s.alertOps(ctx, "件名", "本文", "key-2") {
 		t.Fatal("mail not configured: alerted")
 	}
+	// プレースホルダー宛先は未設定同等で送らない（大文字小文字・前後空白不問、#2123）。
+	for _, to := range []string{"your-address@gmail.com", "Your-Address@Gmail.com", " your-address@gmail.com "} {
+		s = &Server{cfg: config.Config{OpsAlertEmail: to}, mail: mail.Client{DevLog: true}}
+		if s.alertOps(ctx, "件名", "本文", "key-placeholder") {
+			t.Fatalf("placeholder %q: alerted", to)
+		}
+	}
+	// 実在の運営者アドレスが宛先なら送る。
+	s = &Server{cfg: config.Config{OpsAlertEmail: "tracktalk.office@gmail.com"}, mail: mail.Client{DevLog: true}}
+	if !s.alertOps(ctx, "件名", "本文", "key-real") {
+		t.Fatal("real recipient: not alerted")
+	}
 }
 
 // 穴調査 12-8：運営への警告メールが送れない設定は、起動時に警告ログで分かる。
@@ -134,6 +146,7 @@ func TestWarnOpsAlertSetup(t *testing.T) {
 		want string
 	}{
 		{&Server{cfg: config.Config{}, mail: mail.Client{DevLog: true}}, "ops_alert_email_missing"},
+		{&Server{cfg: config.Config{OpsAlertEmail: "your-address@gmail.com"}, mail: mail.Client{DevLog: true}}, "ops_alert_email_placeholder"},
 		{&Server{cfg: config.Config{OpsAlertEmail: "ops@example.com"}}, "mail_not_configured"},
 		{&Server{cfg: config.Config{OpsAlertEmail: "ops@example.com"}, mail: mail.Client{DevLog: true}}, ""},
 	} {
@@ -161,5 +174,18 @@ func TestAlertUnknownCheckoutOnce(t *testing.T) {
 	other.ID = "cs_orphan_2"
 	if !s.alertUnknownCheckout(ctx, other) {
 		t.Fatal("other session: not alerted")
+	}
+}
+
+// #2123: charge.refunded では返金警告を出さない（refund.* と重なって2通になるため）。
+// 警告の記録（securitySeen）にも何も残らないこと。
+func TestHandleStripeMoneyAlertChargeRefundedNoAlert(t *testing.T) {
+	s := &Server{cfg: config.Config{OpsAlertEmail: "ops@example.com"}, mail: mail.Client{DevLog: true}}
+	var ev stripe.Event
+	ev.Type = "charge.refunded"
+	ev.Data.Object = json.RawMessage(`{"id":"ch_1","amount_refunded":500,"payment_intent":"pi_1","refunds":{"data":[]}}`)
+	s.handleStripeMoneyAlert(context.Background(), ev)
+	if len(s.securitySeen) != 0 {
+		t.Fatalf("charge.refunded marked seen: %v", s.securitySeen)
 	}
 }
