@@ -101,9 +101,11 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-18");
+  expect(coachTermsVersion).toBe("2026-12-21");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-18");
+  expect(html).toContain("Version: 2026-12-21");
+  // #2137: コーチは18歳以上、招待コード発行時に確認する。
+  expect(html).toContain("The Coach must be at least 18 years old (or the age of majority in the Coach&#x27;s place of residence, if higher). TrackTalk confirms this when issuing the invitation code for coach registration.");
 });
 
 it("clause 5: operator bears dispute fees (#1594)", () => {

@@ -62,7 +62,7 @@ func TestCoachInviteExpiryAndIntendedForOnCreate(t *testing.T) {
 	// 発行の履歴にも期限が残る（宛先メモは履歴に複製しない）。
 	var after string
 	queryRowArgs(t, `SELECT after_state::text FROM admin_actions WHERE target_id=$1 AND action='coach_invite.create'`, []any{maskInviteCode(out.Invite.Code)}, &after)
-	if !strings.Contains(after, `"expires_at"`) || strings.Contains(after, "Elliot") {
+	if !strings.Contains(after, `"expires_at"`) || !strings.Contains(after, `"age_18_confirmed": true`) || strings.Contains(after, "Elliot") {
 		t.Fatalf("create audit %s", after)
 	}
 
@@ -163,8 +163,9 @@ func TestCoachInviteUseNotifiesAdminsAndRecords(t *testing.T) {
 
 func useInviteFrom(t *testing.T, h http.Handler, tok, code, remote string) *httptest.ResponseRecorder {
 	t.Helper()
+	ensureAdultInviteUser(t, tok)
 	var buf bytes.Buffer
-	_ = json.NewEncoder(&buf).Encode(map[string]any{"code": code, "coach_terms_consent": true, "coach_terms_version": "2026-12-18", "coach_addendum_version": "coach-addendum-2026-12-17", "coach_terms_language": "en"})
+	_ = json.NewEncoder(&buf).Encode(map[string]any{"code": code, "coach_terms_consent": true, "coach_terms_version": "2026-12-21", "coach_addendum_version": "coach-addendum-2026-12-17", "coach_terms_language": "en"})
 	req := httptest.NewRequest(http.MethodPost, "/v1/coach/invite", &buf)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+tok)

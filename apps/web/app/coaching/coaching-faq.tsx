@@ -34,7 +34,7 @@ export const coachingFaqItems = [
   },
   {
     question: "未成年でも申し込めますか？",
-    answer: "日本国内に住むコーチには、保護者の許可を得て申し込めます。日本国外に住むコーチへの申込みは、18歳以上であることが確認できる方のみで、保護者の許可があっても未成年者は申し込めません。13歳未満の方は登録・申込みできません。",
+    answer: "アカウント登録は、日本に住む方は13歳以上、米国に住む方は18歳以上（州により19歳・21歳）です。日本に住む未成年者は、日本国内に住むコーチには保護者の許可を得て申し込めます。日本国外に住むコーチへの申込みは、18歳以上であることが確認できる方のみで、保護者の許可があっても未成年者は申し込めません。13歳未満の方は登録・申込みできません。",
   },
   {
     question: "医療関係の診断はできますか？",
@@ -75,7 +75,7 @@ export const coachingFaqItemsEn = [
   },
   {
     question: "Can minors request a review?",
-    answer: "Minors may request a coach residing in Japan with a guardian's permission. Requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old; a minor may not place such a request even with a guardian's permission. Children under 13 may not register or request a review.",
+    answer: "Account registration is open to residents of Japan aged 13 or older, and residents of the United States aged 18 or older (19 or 21 in some states). Minors residing in Japan may request a coach residing in Japan with a guardian's permission. Requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old; a minor may not place such a request even with a guardian's permission. Children under 13 may not register or request a review.",
   },
   {
     question: "Can you diagnose medical conditions?",
