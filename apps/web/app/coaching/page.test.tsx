@@ -255,8 +255,8 @@ it.each([[true, false], [false, false], [true, true], [false, true]])("FAQ と S
     expect(scripts).toHaveLength(0);
     return;
   }
-  expect(faq?.querySelectorAll("h3")).toHaveLength(6);
-  expect(faq?.querySelectorAll("p")).toHaveLength(6);
+  expect(faq?.querySelectorAll("h3")).toHaveLength(7);
+  expect(faq?.querySelectorAll("p")).toHaveLength(7);
   expect(scripts).toHaveLength(1);
   const graph = JSON.parse(scripts[0].textContent ?? "{}")["@graph"];
   expect(graph.map((node: { "@type": string; inLanguage: string }) => [node["@type"], node.inLanguage])).toEqual([["Service", "ja"], ["Service", "en"], ["FAQPage", "ja"], ["FAQPage", "en"]]);
