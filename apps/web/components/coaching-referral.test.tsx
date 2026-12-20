@@ -57,20 +57,7 @@ it("入力欄のラベルは「紹介コード」だけで、「友達からも�
   expect(container.textContent).not.toContain("友達からもらった場合");
 });
 
-const conditionItems = [
-  "友達の初回購入で友達も20%OFF",
-  "あなたにも友達1人ごとに20%OFFクーポン1枚",
-  "有効化から6か月",
-  "本人のみ",
-  "1回の申込に1枚まで",
-  "クーポンとの併用不可",
-];
-// 本体 #2139：条件は6項目の箇条書きで出す。
-const expectConditionItems = () => {
-  const items = [...container.querySelectorAll("li")].map((el) => el.textContent);
-  expect(items).toEqual(expect.arrayContaining(conditionItems));
-  expect(container.textContent).not.toContain(conditionItems.join("・"));
-};
+const conditions = "友達の初回購入は20%OFFあなたには友達1人ごとに20%OFFクーポン1枚発行から6か月有効本人だけ使える1回の申込みに1枚まで紹介コードとの併用はできない";
 const endedNotice = "このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。";
 const endedClasses = ["line-through", "decoration-red-500", "text-slate-500"];
 
@@ -120,7 +107,7 @@ it("compact は見出し・ID・コピー・状態だけでコピー結果も表
   expect(container.querySelector("section")?.classList).toContain("p-3");
   expect(container.textContent).toContain("あなたの紹介コード ABC123");
   expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
-  expectConditionItems();
+  expect(container.textContent).toContain(conditions);
   expect(container.textContent).not.toContain("購入すると、紹介コードが発行されます。");
   await act(async () => copyButton()!.click());
   expect(writeText).toHaveBeenCalledWith("ABC123");
@@ -133,7 +120,7 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
   for (const c of endedClasses) expect(container.querySelector("strong")?.classList).toContain(c);
   expect(copyButton()).toBeUndefined();
   expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
-  expectConditionItems();
+  expect(container.textContent).toContain(conditions);
   for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効", endedNotice]) {
     expect(container.textContent?.includes(text)).toBe(variant === "full");
   }
@@ -376,5 +363,5 @@ it.each([
 // 本体 #1601 T-A2：full（付与前）にも条件行を出す。
 it("full の付与前カードに条件行を出す（本体 #1601）", async () => {
   await renderActive("full");
-  expectConditionItems();
+  expect(container.textContent).toContain(conditions);
 });

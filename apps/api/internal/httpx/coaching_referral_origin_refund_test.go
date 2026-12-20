@@ -12,7 +12,7 @@ import (
 // 友達1人ごとに付与された20%OFFクーポン（pending／未使用）も取り消す。
 // 使用済みは相殺記録になり、確保中は戻し時に取り消される。部分返金では維持する。
 
-// grantWithOrigin は、起点購入→友達1人の購入で20%OFFクーポンをpending付与し、
+// grantWithOrigin は、起点購入→友達1人の購入で20%OFFクーポンを付与・有効化し（#2142）、
 // 起点依頼ID・紹介コード・クーポンIDを返す。
 func grantWithOrigin(t *testing.T, h http.Handler, admin, owner string, ownerID uuid.UUID) (string, string, string) {
 	t.Helper()
@@ -27,10 +27,10 @@ func grantWithOrigin(t *testing.T, h http.Handler, admin, owner string, ownerID 
 	var percent int
 	queryRowArgs(t, `SELECT c.id::text, c.discount_percent FROM referral_grants g
 		JOIN coaching_coupons c ON c.id=g.coaching_coupon_id
-		WHERE g.referrer_id=$1 AND g.status='pending' AND c.status='pending'`,
+		WHERE g.referrer_id=$1 AND g.status='available' AND c.status='unused'`,
 		[]any{ownerID}, &coupon, &percent)
 	if coupon == "" || percent != 20 {
-		t.Fatalf("pending grant coupon=%q percent=%d", coupon, percent)
+		t.Fatalf("available grant coupon=%q percent=%d", coupon, percent)
 	}
 	return origin, code, coupon
 }
@@ -184,7 +184,7 @@ func TestCoachingReferralOriginPartialRefundKeepsReward(t *testing.T) {
 	origin, code, coupon := grantWithOrigin(t, h, admin, owner, ownerID)
 
 	execSQLArgs(t, `UPDATE review_payments SET refunded_yen=100, status='partially_refunded' WHERE request_id=$1`, origin)
-	if got := couponStatus(t, coupon); got != "pending" {
+	if got := couponStatus(t, coupon); got != "unused" {
 		t.Fatalf("coupon after partial origin refund: %s", got)
 	}
 	var voided bool
@@ -195,8 +195,8 @@ func TestCoachingReferralOriginPartialRefundKeepsReward(t *testing.T) {
 	if voided || valid != 1 {
 		t.Fatalf("partial refund voided=%v valid counts=%d", voided, valid)
 	}
-	if n := scalar(t, `SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='pending'`, ownerID); n != 1 {
-		t.Fatalf("pending grants after partial refund %d", n)
+	if n := scalar(t, `SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='available'`, ownerID); n != 1 {
+		t.Fatalf("available grants after partial refund %d", n)
 	}
 }
 

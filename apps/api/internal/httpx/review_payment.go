@@ -568,7 +568,14 @@ func (s *Server) captureReviewPayment(ctx context.Context, pay db.ReviewPayment)
 }
 
 // captureReturnedReview は、返答を出したあとに呼ぶ。確定できなかったものは tick が拾い直す。
+// 返却時点で紹介クーポンを有効化する（#2142）。PayPay等で付与が返却より先に
+// 済んでいる場合も、読み取り・tickを待たずに使えるようにして通知する。
 func (s *Server) captureReturnedReview(ctx context.Context, requestID uuid.UUID) {
+	defer func() {
+		if err := s.activateReferralGrants(ctx, uuid.Nil); err != nil {
+			slog.Error("activate referral grants on return", "request", requestID, "err", err)
+		}
+	}()
 	if !s.stripe.Configured() {
 		return
 	}

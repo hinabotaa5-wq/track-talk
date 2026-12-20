@@ -40,6 +40,9 @@ export type ReviewConfirmInput = {
   // 本体 #1031：適用する紹介特典クーポンの割引額（運営負担）。使わないときは 0 か未指定。
   // 指定があれば、内訳（価格・クーポン・支払額）を出す。支払額が0円なら支払いの行は出さない。
   couponYen?: number;
+  // 本体 #2138：割引の種類。紹介コード割引は「紹介コード割引（20%OFF）」と表示し、
+  // クーポンの戻り条件文を付けない。未指定はクーポン。
+  discountKind?: "coupon" | "referral";
   hasVideo: boolean;
   // 申込内容そのもの（誤送信防止のため確認画面に出す）。
   question: string;
@@ -66,7 +69,7 @@ export type ReviewConfirmInput = {
   };
 };
 
-export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen = 0, hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, athleteInfo, offerTitles, usAmounts }: ReviewConfirmInput): ConfirmRow[] {
+export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen = 0, discountKind = "coupon", hasVideo, question, subjectDescription, eventLabel, videoFileName, videoFileSizeBytes, coachName, athleteInfo, offerTitles, usAmounts }: ReviewConfirmInput): ConfirmRow[] {
   const displayPrice = priceCurrency === "JPY" ? formatYen : formatDisplayPrice;
   const content = hasVideo
     ? (coachName ? L("スタンダード（動画1本・担当 {coachName}）", { coachName }) : L("スタンダード（動画1本）"))
@@ -111,15 +114,21 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
     const payYen = Math.max(priceYen - couponYen, 0);
     rows.push(
       { label: L("価格"), value: L("{v0}（税込）", { v0: displayPrice(priceYen) }) },
-      { label: L("クーポン"), value: L("−{v0}（クーポン1枚）", { v0: displayPrice(couponYen) }) },
+      discountKind === "referral"
+        ? { label: L("紹介コード割引（20%OFF）"), value: L("−{v0}", { v0: displayPrice(couponYen) }) }
+        : { label: L("クーポン"), value: L("−{v0}（クーポン1枚）", { v0: displayPrice(couponYen) }) },
       { label: L("お支払い額"), value: L("{v0}（税込）", { v0: displayPrice(payYen) }) },
     );
+    if (discountKind === "referral") {
+      // 紹介コード割引にクーポンの戻り条件は付けない（本体 #2138）。
+    } else {
     const couponCancel = L("送信時にクーポン1枚を確保し、回答の返却時に使います。着手前のキャンセル、期限までに返らない場合、コーチが返却した場合はクーポンが戻ります（有効期限を過ぎた分は失効します。運営者またはコーチの都合で終了した場合は出し直します）。");
     if (payYen === 0) {
       rows.push({ label: L("キャンセル・クーポンの戻り"), value: couponCancel });
       return rows;
     }
     rows.push({ label: L("クーポンの戻り"), value: couponCancel });
+    }
   } else {
     rows.push({ label: L("総額"), value: L("{v0}（税込）", { v0: displayPrice(priceYen) }) });
   }

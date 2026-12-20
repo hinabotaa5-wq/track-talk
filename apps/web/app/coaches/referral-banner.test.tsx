@@ -37,15 +37,8 @@ const OLD_HEADLINES_JA = ["2人に紹介すると、1回(1000円)無料！", "�
 const BODY_JA = "購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。";
 const HEADLINE_EN = "20% OFF for your friend and for you!";
 const OLD_HEADLINES_EN = ["Refer 2 people, get 1 free (¥1,000)!", "Refer two friends and get one free review (¥1,000)!", "Refer two friends and get a free review!"];
-const CONDITIONS_JA = [
-  "友達の初回購入で友達も20%OFF",
-  "あなたにも友達1人ごとに20%OFFクーポン1枚",
-  "有効化から6か月",
-  "本人のみ",
-  "1回の申込に1枚まで",
-  "クーポンとの併用不可",
-];
-const CONDITIONS_EN = "Your friend gets 20% OFF their first purchase · you get one 20% OFF coupon per friend · valid 6 months after activation · recipient only · one per request · cannot combine with a coupon";
+const CONDITIONS_JA = "友達の初回購入は20%OFF・あなたには友達1人ごとに20%OFFクーポン1枚・発行から6か月有効・本人だけ使える・1回の申込みに1枚まで・紹介コードとの併用はできない";
+const CONDITIONS_EN = "Your friend's first purchase is 20% OFF · you get one 20% OFF coupon for each friend · valid for 6 months from issue · only you can use it · one per request · cannot be combined with a referral code";
 const BODY_EN = "When you make a purchase, you get a referral code. When a friend uses it on their first purchase, they get 20% OFF and you get one 20% OFF coupon for each friend.";
 
 let root: Root;
@@ -63,7 +56,7 @@ it("タイトルだけを表示し、条件行と本文は表示しない（本�
   await act(async () => root.render(<ReferralBanner />));
   const text = container.textContent ?? "";
   expect(text).toBe(HEADLINE_JA);
-  for (const item of CONDITIONS_JA) expect(text).not.toContain(item);
+  expect(text).not.toContain(CONDITIONS_JA);
   for (const old of OLD_HEADLINES_JA) expect(text).not.toContain(old);
   expect(text).not.toContain(BODY_JA);
 });

@@ -170,7 +170,7 @@ func TestReferralBothPreFulfillmentFullRefundRestoresFirstPurchase(t *testing.T)
 		t.Fatalf("restored discount %d, want 1000", discount)
 	}
 	rbReturn(t, h, coachTok, req2)
-	if _, _, grantStatus, coupon = rbGrant(t, ownerID, buyerID); grantStatus != "pending" || coupon != "pending" {
+	if _, _, grantStatus, coupon = rbGrant(t, ownerID, buyerID); grantStatus != "available" || coupon != "unused" {
 		t.Fatalf("grant after repurchase %s/%s", grantStatus, coupon)
 	}
 }
@@ -189,7 +189,7 @@ func TestReferralBothPartialAndPostFulfillmentRefundKeepFirstConsumed(t *testing
 	req1, _, coachTok1 := rbPurchase(t, h, admin, buyer1, code, true, "card", 5000)
 	rbReturn(t, h, coachTok1, req1)
 	execSQLArgs(t, `UPDATE review_payments SET refunded_yen=100, status='partially_refunded' WHERE request_id=$1`, req1)
-	if _, _, gs, cs := rbGrant(t, ownerID, buyer1ID); gs != "pending" || cs != "pending" {
+	if _, _, gs, cs := rbGrant(t, ownerID, buyer1ID); gs != "available" || cs != "unused" {
 		t.Fatalf("grant after partial refund %s/%s", gs, cs)
 	}
 	if n := scalar(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND buyer_id=$2 AND canceled_at IS NULL`, ownerID, buyer1ID); n != 1 {
@@ -275,7 +275,11 @@ func TestReferralBothChargebackPendingCanceledAndWonRestores(t *testing.T) {
 	}
 	rbDispute(t, h, "charge.dispute.closed", "dp_rb_pending", intent, "won", amount)
 	rbDispute(t, h, "charge.dispute.closed", "dp_rb_pending", intent, "won", amount)
-	if _, _, gs, cs := rbGrant(t, ownerID, buyerID); gs != "pending" || cs != "pending" {
+	// 返却済みなので、wonで戻った時点で有効化される（#2142）。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 {
+		t.Fatalf("coupons after won %d %s", rec.Code, rec.Body.String())
+	}
+	if _, _, gs, cs := rbGrant(t, ownerID, buyerID); gs != "available" || cs != "unused" {
 		t.Fatalf("grant after won %s/%s", gs, cs)
 	}
 	if n := scalar(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND buyer_id=$2 AND canceled_at IS NULL`, ownerID, buyerID); n != 1 {
@@ -554,9 +558,9 @@ func TestReferralBothReservedCouponReleaseCancelReissue(t *testing.T) {
 	}
 }
 
-// 有効化は履行完了と48時間期限判定の両方が要る。期限を過ぎても未履行なら
-// 読み取り・tick・使用のどれでも使えず、履行後は定期処理を待たず使用時点で
-// 有効化が追いつく。期限前は履行済みでも使えず、tickで有効化する。
+// 有効化は履行完了（返却）だけでよい（#2142）。期限を過ぎても未履行なら
+// 読み取り・tick・使用のどれでも使えず、履行後は期限前でも定期処理を待たず
+// 使用時点で有効化が追いつく。tickでも期限前に有効化する。
 func TestReferralBothActivationTiming(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -584,10 +588,9 @@ func TestReferralBothActivationTiming(t *testing.T) {
 		t.Fatalf("grant activated before fulfillment %s/%s", gs, cs)
 	}
 	// 履行完了後は、読み取りもtickも挟まず使用時点で有効化が追いつく。
-	// （返却操作自体は期限内に行い、その後で期限判定を過ぎた状態にする。）
+	// 返却操作は期限内に行い、期限前のまま使用時点で有効化が追いつく。
 	execSQLArgs(t, `UPDATE review_requests SET due_at=now()+interval '1 hour' WHERE id=$1`, req)
 	rbReturn(t, h, coachTok, req)
-	execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 hour' WHERE id=$1`, req)
 	use, status, body := couponReview(t, h, owner, coachID, map[string]any{"coupon_id": coupon})
 	if status != http.StatusCreated || !strings.Contains(body, `"coupon_discount_yen":1000`) {
 		t.Fatalf("use-time activation %d %s", status, body)
@@ -596,22 +599,12 @@ func TestReferralBothActivationTiming(t *testing.T) {
 		t.Fatalf("coupon after use-time activation %s (request %s)", got, use)
 	}
 
-	// 履行済みでも期限判定前は使えず、期限経過後のtickで有効化する。
+	// 履行済みなら期限判定前でもtickで有効化する（#2142）。
 	buyer2ID, _, req2 := rbFriend(t, h, admin, code)
 	_, coupon2, _, _ := rbGrant(t, ownerID, buyer2ID)
 	execSQLArgs(t, `UPDATE review_requests SET due_at=now()+interval '1 hour' WHERE id=$1`, req2)
-	if _, status, body := couponReview(t, h, owner, coachID, map[string]any{"coupon_id": coupon2}); status == http.StatusCreated {
-		t.Fatalf("coupon usable before due time: %d %s", status, body)
-	}
 	if rec := tick(t, h, "tick-secret"); rec.Code != 200 {
 		t.Fatalf("tick before due %d %s", rec.Code, rec.Body.String())
-	}
-	if _, _, gs, cs = rbGrant(t, ownerID, buyer2ID); gs != "pending" || cs != "pending" {
-		t.Fatalf("grant activated before due %s/%s", gs, cs)
-	}
-	execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 minute' WHERE id=$1`, req2)
-	if rec := tick(t, h, "tick-secret"); rec.Code != 200 {
-		t.Fatalf("tick after due %d %s", rec.Code, rec.Body.String())
 	}
 	if _, _, gs, cs = rbGrant(t, ownerID, buyer2ID); gs != "available" || cs != "unused" {
 		t.Fatalf("grant after tick activation %s/%s", gs, cs)

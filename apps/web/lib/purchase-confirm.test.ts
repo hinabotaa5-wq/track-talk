@@ -308,4 +308,13 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     expect(rows.find((r) => r.label === "総額")?.value).toContain("8,000");
     expect(rows.some((r) => r.label === "税")).toBe(false);
   });
+
+  it("#2138: 紹介コード割引は紹介コード割引（20%OFF）と表示し、クーポンの戻り条件を付けない", () => {
+    setActiveLocale("ja");
+    const rows = reviewConfirmRows({ ...base, couponYen: 1600, discountKind: "referral" });
+    const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+    expect(byLabel["紹介コード割引（20%OFF）"]).toContain("1,600");
+    expect(byLabel["お支払い額"]).toContain("6,400");
+    expect(rows.some((r) => r.label === "クーポン" || r.label.includes("クーポンの戻り"))).toBe(false);
+  });
 });

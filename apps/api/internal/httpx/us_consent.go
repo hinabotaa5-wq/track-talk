@@ -41,8 +41,10 @@ import (
 // 効力発生日は 2027-01-18（日本時間）で、周知開始（掲載とベル通知の遅い方）は
 // 2027-01-04 までに行うことが条件。間に合わない場合はデプロイ・通知の前に
 // 効力発生日を後ろへ移すこと。
+// us-terms-2026-12-21b: 本体 #2142（§4 紹介クーポンはコーチの回答返却時点で
+// 有効化し、48時間期限の経過待ちを廃止）。効力はデプロイ時から、ベル送信なし。
 const (
-	usTermsVersion         = "us-terms-2026-12-21"
+	usTermsVersion         = "us-terms-2026-12-21b"
 	usPrivacyVersion       = "us-privacy-2026-12-17b"
 	usCHDPPVersion         = "chdpp-2026-12-17"
 	usCoachAddendumVersion = "coach-addendum-2026-12-17"

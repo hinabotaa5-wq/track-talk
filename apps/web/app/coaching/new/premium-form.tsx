@@ -399,8 +399,8 @@ export function PremiumRequestForm() {
     ?? couponOptions.find((option) => option.usable);
   const couponBlocked = !isUS && !!coach && !selectedCoupon;
   const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
-  const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0
-    : !isUS && method !== "coupon" && referralCode.trim() ? Math.floor(priceYen * 20 / 100) : 0;
+  const referralDiscountYen = !isUS && method !== "coupon" && referralCode.trim() ? Math.floor(priceYen * 20 / 100) : 0;
+  const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0 : referralDiscountYen;
   const cashPrice = couponCashPrice(priceYen, couponYen);
   const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
   // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
@@ -857,7 +857,7 @@ export function PremiumRequestForm() {
         {heading}
         <PurchaseConfirm
           rows={premiumConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined,
-            priceYen, couponYen, eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coach.name ?? undefined, pb, goalTime,
+            priceYen, couponYen, discountKind: referralDiscountYen > 0 ? "referral" : "coupon", eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coach.name ?? undefined, pb, goalTime,
             groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, focusNote: g.focus_note, subjects: g.videos.map((v) => v.subject_description), fileNames: g.videos.map((v) => v.file.name) })),
             usAmounts,
           })}
@@ -1095,8 +1095,8 @@ export function PremiumRequestForm() {
             <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             <div className="flex flex-wrap gap-2">
-              <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(priceYen) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
-                {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(priceYen) })}
+              <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : priceYen) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
+                {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : priceYen) })}
                 {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
               </button>
               {couponsUsable ? (
@@ -1113,6 +1113,11 @@ export function PremiumRequestForm() {
                 />
               ) : null}
             {method === "card" ? <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p> : null}
+            {!isUS && referralDiscountYen > 0 ? (
+              <div className="space-y-1 text-sm" aria-label={L("紹介コード割引の内訳")}>
+                <p>{L("価格 {price}（税込） − 紹介コード割引（20%OFF） {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(priceYen), coupon: displayBilledPrice(referralDiscountYen), pay: displayBilledPrice(cashPrice) })}</p>
+              </div>
+            ) : null}
             {!isUS && method === "coupon" ? (
               <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
                 <p>{L("価格 {price}（税込） − クーポン {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(priceYen), coupon: displayBilledPrice(couponYen), pay: displayBilledPrice(cashPrice) })}</p>

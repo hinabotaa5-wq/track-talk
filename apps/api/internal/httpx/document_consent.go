@@ -88,8 +88,11 @@ import (
 // terms-2026-12-21c: 本体 #2137（第3条に登録年齢は日本13歳以上・米国18歳以上、
 // 第5条にコーチ登録は国内外18歳以上を明記）。実態合わせと新規条件の明記のため
 // 効力はデプロイ時から、ベル送信はしない（運営者決定2026-12-21）。最終更新日は2026年12月21日。
+// terms-2026-12-21d: 本体 #2142（紹介クーポンはコーチの回答返却時点で有効化し、
+// 回答期限48時間の経過待ちを廃止）。利用者に有利な変更のため効力はデプロイ時から、
+// ベル送信はしない（運営者決定2026-12-21）。最終更新日は2026年12月21日。
 const (
-	termsDocumentVersion      = "terms-2026-12-21c"
+	termsDocumentVersion      = "terms-2026-12-21d"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
 	privacyDocumentVersion    = "privacy-2026-12-17b"
 	// Provisional retention approved in #953; replace here after legal confirmation.

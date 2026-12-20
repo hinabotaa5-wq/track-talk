@@ -4,7 +4,7 @@ import type { ComponentType, ReactNode } from "react";
 import { Copy, Gift, GraduationCap, Keyboard, Ticket } from "lucide-react";
 import { L } from "@/lib/i18n";
 import { YenPriceNote } from "@/components/yen-price-note";
-import { ReferralConditionsList } from "@/components/referral-conditions";
+import { ReferralConditions } from "@/components/referral-conditions";
 
 // 紹介特典（¥1,000 クーポン2枚、本体 #1031・#1623）の説明ページ（本体 #823）。ログイン不要の静的ページで、データ取得はしない。
 type Step = { icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; title: string; body: string };
@@ -31,11 +31,11 @@ function StepCard({ step, index, children }: { step: Step; index: number; childr
 }
 
 const steps: Step[] = [
-  { icon: Ticket, title: "購入すると、あなたの紹介コードが発行されます", body: "購入完了の画面と、購入後のマイページに、あなたの紹介コード（6文字）が表示されます。" },
-  { icon: Copy, title: "紹介コードを友達に伝える", body: "マイページで、紹介コードをコピーしたり共有ボタンで送ったりできます。" },
-  { icon: GraduationCap, title: "友達がコーチを選んで、申し込みに進む", body: "友達は、スタンダードかプレミアムの購入で申し込めます。" },
-  { icon: Keyboard, title: "友達が、購入の手続きで紹介コードを入力して購入を完了する", body: "「紹介コード」の欄に、受け取ったコードを入力します。入力しないと、紹介として数えられません。購入が完了すると、紹介してくれた方に「1人分」として数えられます。" },
-  { icon: Gift, title: "友達は初回購入が20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚をプレゼント", body: "クーポンは、友達へのコーチの回答返却と回答期限48時間の経過後に使えるようになります。使うと申込時の価格から20%（円未満切り捨て）を割り引きます。最低利用額・割引上限はありません。" },
+  { icon: Ticket, title: "購入すると紹介コードがもらえます", body: "コードはマイページに表示されます。" },
+  { icon: Copy, title: "コードを友達に送る", body: "マイページからコピーや共有で送れます。" },
+  { icon: GraduationCap, title: "友達がコーチを選んで申し込む", body: "スタンダードでもプレミアムでも大丈夫です。" },
+  { icon: Keyboard, title: "友達が購入時にコードを入力する", body: "入力しないと紹介になりません。友達は初回購入が20%OFFになります。" },
+  { icon: Gift, title: "コーチの回答が来たら、あなたにクーポン", body: "友達1人ごとに20%OFFクーポン1枚。回答が返却された時点で使えます。最低利用額・割引上限はありません。" },
 ];
 
 const notes = [
@@ -54,8 +54,8 @@ export function ReferralGuideView() {
     <div className="mx-auto max-w-2xl space-y-8">
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("友達もあなたも20%OFF！")}</h1>
-        {/* 本体 #1612：バナーから移した条件文。タイトル直下・紹介の流れの前に箇条書きで置く（本体 #2139）。 */}
-        <ReferralConditionsList className="text-sm leading-relaxed" />
+        {/* 本体 #1612：バナーから移した条件文。タイトル直下・紹介の流れの前に置く。 */}
+        <ReferralConditions />
         <p className="text-sm font-semibold leading-relaxed">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p>
         <YenPriceNote />
       </div>

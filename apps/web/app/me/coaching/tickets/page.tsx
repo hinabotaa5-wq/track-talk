@@ -35,7 +35,7 @@ function CouponBalance({ coupons }: { coupons: CouponSummary }) {
       </ul>
       {(coupons.pending?.length ?? 0) > 0 ? <div className="space-y-1">
         <p className="font-semibold">{L("付与待ち {n} 枚", { n: coupons.pending?.length })}</p>
-        {(coupons.pending ?? []).map((coupon) => <p key={coupon.id} className="text-xs">{couponLabel(coupon)} · {L("コーチの回答返却と回答期限48時間の経過後に使えるようになります。有効化から6か月有効です。")}</p>)}
+        {(coupons.pending ?? []).map((coupon) => <p key={coupon.id} className="text-xs">{couponLabel(coupon)} · {L("コーチから回答が返却された時点で使えるようになります。有効化から6か月有効です。")}</p>)}
       </div> : null}
       {(coupons.offset_yen ?? 0) > 0 ? <p className="text-xs">{L("相殺残高 ¥{v0}（次に紹介クーポンを使うとき、割引額から差し引かれます。割引額が相殺残高以下のときは割引0円でクーポンが消費されます）", { v0: coupons.offset_yen?.toLocaleString("ja-JP") })}</p> : null}
       {(coupons.offset_usd_cents ?? 0) > 0 ? <p className="text-xs">{L("相殺残高 ${v0}（次に紹介クーポンを使うとき、割引額から差し引かれます）", { v0: ((coupons.offset_usd_cents ?? 0) / 100).toFixed(2) })}</p> : null}
