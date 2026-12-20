@@ -489,6 +489,7 @@ DELETE FROM guardian_manage_links l USING marked WHERE l.minor_id = marked.minor
 // 退会の時に、保護者同意の証跡を残すための印を付ける。退会した日時と、その時点での最後の完了した取引の日時を書き留める
 // （退会のあとは支払いの記録から本人が外れるため）。取引は、本人が払った動画添削（確定・返金）と追加相談（支払い・返金）、
 // 保護者に通知した購入。変更・撤回用のリンクは消し、同意用のリンクも使えなくする（GetGuardianConsentByToken などで見る）。
+// 米国（USD）の注文は含めない（未成年は米国購入の対象外。KeepDocumentConsentsOnWithdraw だけが USD を含む、#2157）。
 // 保管期間を本人の年齢で数えるため、生まれた年月も書き写す（プロフィールはこのあと消える）。
 func (q *Queries) KeepGuardianRecordsOnWithdraw(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, keepGuardianRecordsOnWithdraw, userID)
