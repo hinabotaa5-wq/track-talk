@@ -314,7 +314,7 @@ export function CoachDashboard() {
       <footer className="space-y-1 border-t border-white/15 pt-3">
         {earnings ? (
           <p className="text-sm text-slate-200">
-            {t(locale, "coach.unpaid")}{formatEarningsYen(earnings.unpaid_yen, isForeignCoach(coach.country_code), coach.country_code)}
+            {t(locale, "coach.unpaid")}{locale === "en" ? " " : ""}{formatEarningsYen(earnings.unpaid_yen, isForeignCoach(coach.country_code), coach.country_code)}
             {earnings.next_payout_date && earnings.next_payout_yen != null
               ? ` · ${t(locale, "coach.nextPayout", { month: Number(payoutMonth), day: Number(payoutDay) })} ${formatEarningsYen(earnings.next_payout_yen, isForeignCoach(coach.country_code), coach.country_code)}`
               : null}

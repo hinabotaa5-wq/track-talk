@@ -4,7 +4,7 @@ import { CoachingVideo } from "@/components/coaching-video";
 import { privacyHrefForResidence } from "@/lib/legal-links";
 import { useResidenceCountry } from "@/components/us-legal-consent";
 import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
-import { L } from "@/lib/i18n";
+import { L, translateStoredText } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
 import { useHeaderBackOverride } from "@/components/header-back-override";
@@ -369,7 +369,7 @@ function ReviewRequestView() {
             {request.subject_description ? (
               <dl data-testid="review-subject-description" className="space-y-0.5 pb-1">
                 <dt className="text-xs font-semibold text-slate-300">{L("動画の中でどの選手か")}</dt>
-                <dd className="whitespace-pre-wrap break-words text-sm">{request.subject_description}</dd>
+                <dd className="whitespace-pre-wrap break-words text-sm">{translateStoredText(request.subject_description)}</dd>
               </dl>
             ) : null}
             <p className="whitespace-pre-wrap break-words text-sm">{reviewQuestionText(request)}</p>

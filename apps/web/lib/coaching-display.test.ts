@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { athleteText, coachMenu, coachText, coachTexts, detectOriginalLang, translationBlockNotices, translationNoticeText } from "./coaching-display";
-import { setActiveLocale } from "./i18n";
+import { installEnglish, setActiveLocale, translateStoredText } from "./i18n";
+import { en } from "./i18n-en";
 import type { PlanMenu } from "./types";
 
 // 言語の異なるコーチとのやり取りの訳の出し方（本体 #916・#1912、テスト細目 B1〜B4 の判定部分）。
@@ -134,5 +135,35 @@ describe("逆向き（コーチ ja × 選手側 en）", () => {
     expect(shown.original).toBe(menu);
     expect(coachMenu(menu, null, en, { mine: false, locale: "ja", state: "ready" }).original).toBeNull();
     expect(coachMenu(menu, null, en, { mine: true, locale: "en", state: "ready" }).state).toBe("not_applicable");
+  });
+});
+
+// 本体 #2096: 機械翻訳が無くても、保存済みの定型文は英語表示で辞書の英訳を出す。
+describe("定型文の辞書フォールバック（#2096）", () => {
+  it("グループ名・チップ文・固定見出しが英語表示で英訳になる", () => {
+    installEnglish(en);
+    for (const [ja, expected] of [
+      ["後半", "Second half"],
+      ["スタート", "Start"],
+      ["トレーニング", "Training"],
+      ["レース", "Race"],
+      ["私だけが映っています", "I'm the only one in the video"],
+      ["コーチなら明日から何をするか", "What I would do starting tomorrow if I were you"],
+    ] as const) {
+      expect(athleteText(ja, null, null, { mine: false, locale: "en" })).toEqual({ text: expected, original: null, state: "not_applicable" });
+      expect(coachText(ja, null, null, { mine: false, locale: "en" }).text).toBe(expected);
+    }
+    // グループ名の番号付き（後半2）は番号を保つ。
+    expect(athleteText("後半2", null, null, { mine: false, locale: "en" }).text).toBe("Second half2");
+    // 生成中・失敗でも定型文は辞書で出して、翻訳ラベルを付けない。
+    expect(athleteText("後半", null, null, { mine: false, locale: "en", state: "pending" })).toEqual({ text: "Second half", original: null, state: "not_applicable" });
+  });
+  it("日本語表示・自由文は従来どおり原文のまま、機械翻訳があればそちらを優先する", () => {
+    installEnglish(en);
+    expect(athleteText("後半", null, null, { mine: false, locale: "ja" }).text).toBe("後半");
+    expect(translateStoredText("後半", "ja")).toBe("後半");
+    expect(athleteText("3レーン、青いユニフォーム", null, null, { mine: false, locale: "en" }).text).toBe("3レーン、青いユニフォーム");
+    expect(athleteText("後半", "Late race", null, { mine: false, locale: "en", state: "ready" }))
+      .toEqual({ text: "Late race", original: "後半", originalLang: undefined, state: "ready" });
   });
 });

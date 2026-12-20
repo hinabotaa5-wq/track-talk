@@ -452,6 +452,17 @@ it("0件・キーなしでも件数の行は出ず、他は従来どおり（#12
   expect(container.textContent).toContain("未払い1,050円");
 });
 
+// 本体 #2096: 英語表示の未払いは「Unpaid approx.」と空白入りで出す（Unpaidapprox. にしない）。
+it("英語表示の未払いは空白入りで出す（#2096）", async () => {
+  flags.locale = "en";
+  installEnglish(en);
+  setActiveLocale("en");
+  mockMe({ application: { ...application, country_code: "US" }, rating: { count: 3, average: 4.5, paused: false } });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(container.textContent).toContain("Unpaid approx.");
+  expect(container.textContent).not.toContain("Unpaidapprox.");
+});
+
 it("英語でも Reviews completed so far は出さない（#1233 W1）", async () => {
   flags.locale = "en";
   installEnglish(en);
