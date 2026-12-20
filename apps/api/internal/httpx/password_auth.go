@@ -224,7 +224,7 @@ func (s *Server) requireCleanPassword(w http.ResponseWriter, r *http.Request, pa
 func writePasswordAuthError(w http.ResponseWriter, status int) {
 	switch status {
 	case http.StatusTooManyRequests:
-		Error(w, status, "rate_limited", "リクエストが多すぎます")
+		Error(w, status, "rate_limited", rateLimitedMessage)
 	case http.StatusUnauthorized, http.StatusForbidden:
 		Error(w, status, "auth_rejected", "認証を確認できませんでした")
 	case http.StatusBadRequest, http.StatusConflict, http.StatusUnprocessableEntity:
