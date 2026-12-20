@@ -3410,7 +3410,7 @@ export const en: Readonly<Record<string, string>> = {
   "友達もあなたも20%OFF！": "20% OFF for your friend and for you!",
   "友達の初回購入は20%OFF": "Your friend's first purchase is 20% OFF",
   "あなたには友達1人ごとに20%OFFクーポン1枚": "You get one 20% OFF coupon for each friend",
-  "発行から6か月有効": "Valid for 6 months from issue",
+  "有効化から6か月有効": "Valid for 6 months after activation",
   "本人だけ使える": "Only you can use it",
   "1回の申込みに1枚まで": "One per request",
   "紹介コードとの併用はできない": "Cannot be combined with a referral code",

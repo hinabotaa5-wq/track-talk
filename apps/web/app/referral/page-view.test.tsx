@@ -188,8 +188,8 @@ it("#1601 T-A3: メタデータ description にクーポンに最低利用額が
 });
 
 // 本体 #1612 T3・T4：バナーから移した条件文を、タイトル直下・紹介の流れの前に表示する。
-const CONDITIONS_JA_ITEMS = ["友達の初回購入は20%OFF", "あなたには友達1人ごとに20%OFFクーポン1枚", "発行から6か月有効", "本人だけ使える", "1回の申込みに1枚まで", "紹介コードとの併用はできない"];
-const CONDITIONS_EN_ITEMS = ["Your friend's first purchase is 20% OFF", "You get one 20% OFF coupon for each friend", "Valid for 6 months from issue", "Only you can use it", "One per request", "Cannot be combined with a referral code"];
+const CONDITIONS_JA_ITEMS = ["友達の初回購入は20%OFF", "あなたには友達1人ごとに20%OFFクーポン1枚", "有効化から6か月有効", "本人だけ使える", "1回の申込みに1枚まで", "紹介コードとの併用はできない"];
+const CONDITIONS_EN_ITEMS = ["Your friend's first purchase is 20% OFF", "You get one 20% OFF coupon for each friend", "Valid for 6 months after activation", "Only you can use it", "One per request", "Cannot be combined with a referral code"];
 const CONDITIONS_JA = CONDITIONS_JA_ITEMS.join("");
 const CONDITIONS_EN = CONDITIONS_EN_ITEMS.join("");
 
