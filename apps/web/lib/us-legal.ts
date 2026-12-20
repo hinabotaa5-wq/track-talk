@@ -24,8 +24,10 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 効力発生日は 2027-01-18（日本時間）で、周知開始（掲載とベル通知の遅い方）は
 // 2027-01-04 までに行うことが条件。間に合わない場合はデプロイ・通知の前に
 // 効力発生日を後ろへ移すこと。
+// us-terms-2026-12-21b: 本体 #2142（§4 紹介クーポンはコーチの回答返却時点で
+// 有効化し、48時間期限の経過待ちを廃止）。効力はデプロイ時から、ベル送信なし。
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-21",
+  terms: "us-terms-2026-12-21b",
   privacy: "us-privacy-2026-12-17b",
   consumerHealthData: "chdpp-2026-12-17",
   coachAddendum: "coach-addendum-2026-12-17",
@@ -111,7 +113,7 @@ export const usTermsSections: LegalSection[] = [
     title: "4. Prices, coupons, and sales tax",
     body: [
       "Prices are set by each coach through a price application approved by the Operator; the minimum price is $5 for both a single review and a premium review. A price change applies only to new orders after approval and never changes an order already placed. The price shown when you order is the price for that order.",
-      "Entering another person's referral code on your first purchase gives you 20% OFF. For each friend who makes a qualifying purchase, the referrer receives one 20% OFF coupon with no minimum purchase or discount cap; it becomes usable after the coach's review is returned and the 48-hour answer deadline has passed. The discount is calculated on the price at the time of purchase and rounded down to the nearest cent. One discount may be used per order — the referral-code discount and coupons cannot be combined. A coupon is valid within six calendar months after activation and only by the person it was issued to. Orders using coupons do not count toward referral rewards. Previously issued 25% OFF and fixed-value coupons remain valid under their original conditions, including the $20 minimum for fixed-value coupons, until they expire. Coupons have no cash value and are not refunded in cash. If a referred purchase is refunded or charged back, the coupon may be canceled or offset against a later coupon. If an order using a coupon ends for a reason in section 6, the coupon is restored as described there.",
+      "Entering another person's referral code on your first purchase gives you 20% OFF. For each friend who makes a qualifying purchase, the referrer receives one 20% OFF coupon with no minimum purchase or discount cap; it becomes usable as soon as the coach's review is returned. The discount is calculated on the price at the time of purchase and rounded down to the nearest cent. One discount may be used per order — the referral-code discount and coupons cannot be combined. A coupon is valid within six calendar months after activation and only by the person it was issued to. Orders using coupons do not count toward referral rewards. Previously issued 25% OFF and fixed-value coupons remain valid under their original conditions, including the $20 minimum for fixed-value coupons, until they expire. Coupons have no cash value and are not refunded in cash. If a referred purchase is refunded or charged back, the coupon may be canceled or offset against a later coupon. If an order using a coupon ends for a reason in section 6, the coupon is restored as described there.",
       "Sales tax, where it applies to your state, is calculated and shown separately before you confirm: the amount charged equals the price, minus any coupon discount, plus the tax on the discounted price. The total shown on the confirmation screen is the total charged; it is not increased afterwards.",
     ],
   },

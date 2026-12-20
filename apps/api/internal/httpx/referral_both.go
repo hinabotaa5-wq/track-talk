@@ -1,8 +1,8 @@
 package httpx
 
 // #2088 紹介両方20%OFF：紹介された方=初回購入20%割引、紹介した方=
-// 友達1人ごとに20%OFFクーポン1枚（pending→履行完了＋48時間期限後に
-// available、期限は有効化から6か月）。1購入の割引は1種類だけ。
+// 友達1人ごとに20%OFFクーポン1枚（pending→履行完了で available、
+// 期限は有効化から6か月。#2142で48時間待ちを廃止）。1購入の割引は1種類だけ。
 
 import (
 	"context"
@@ -86,7 +86,7 @@ func recordCoachingReferral(ctx context.Context, q *db.Queries, buyer, paymentID
 					return err
 				}
 				if created {
-					if err := notifyReferralPending(ctx, q, *owner); err != nil {
+					if err := notifyReferralGrantCreated(ctx, q, *owner); err != nil {
 						return err
 					}
 				}
@@ -112,13 +112,32 @@ func recordCoachingReferral(ctx context.Context, q *db.Queries, buyer, paymentID
 	return nil
 }
 
+// notifyReferralGrantCreated は付与直後に有効化を試みる（#2142：回答返却時点で
+// 使える）。返却済みならその場で有効化して「プレゼント」通知、未返却なら
+// 「付与待ち」通知を送る。
+func notifyReferralGrantCreated(ctx context.Context, q *db.Queries, owner uuid.UUID) error {
+	owners, err := q.ActivateDueReferralGrants(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if len(owners) == 0 {
+		return notifyReferralPending(ctx, q, owner)
+	}
+	for _, id := range owners {
+		if err := notifyReferralAvailable(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func notifyReferralPending(ctx context.Context, q *db.Queries, owner uuid.UUID) error {
 	wanted, err := notificationWanted(ctx, q, owner, notifyCoaching, true)
 	if err != nil || !wanted {
 		return err
 	}
 	title := "紹介特典：20%OFFクーポン1枚が付与待ちです"
-	body := "友達の購入が確定しました。コーチの回答返却と回答期限（48時間）の経過後に、20%OFFクーポン1枚が使えるようになります。有効化から6か月有効／最低利用額・割引上限なし／本人のみ／現金への払戻しはできません／1回の申込に1枚まで。返金・チャージバックの場合は取り消されます。"
+	body := "友達の購入が確定しました。コーチから回答が返却された時点で、20%OFFクーポン1枚が使えるようになります。有効化から6か月有効／最低利用額・割引上限なし／本人のみ／現金への払戻しはできません／1回の申込に1枚まで。返金・チャージバックの場合は取り消されます。"
 	url, role := "/me/coaching/tickets", "player"
 	title, body = localizeNotificationText(ctx, q, owner, url, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{

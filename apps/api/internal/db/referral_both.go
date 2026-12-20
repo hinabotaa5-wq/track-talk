@@ -130,8 +130,8 @@ func (q *Queries) CreateUSDReferralGrant(ctx context.Context, referrer, buyer uu
 	return err == nil, err
 }
 
-// ActivateDueReferralGrants は履行完了（返却済み／提供完了）かつ48時間期限
-// （due_at）経過後の pending を available 化する。期限は有効化から6か月。
+// ActivateDueReferralGrants は履行完了（返却済み／提供完了）した pending を
+// available 化する（#2142: 回答期限48時間の経過は待たない）。期限は有効化から6か月。
 // owner が非ゼロならその紹介者分だけ（読み取り・使用時点の追いつき）。
 func (q *Queries) ActivateDueReferralGrants(ctx context.Context, owner uuid.UUID) ([]uuid.UUID, error) {
 	var ownerArg any
@@ -148,8 +148,7 @@ func (q *Queries) ActivateDueReferralGrants(ctx context.Context, owner uuid.UUID
 			LEFT JOIN commerce_orders o ON o.order_id = g.order_id
 			WHERE g.status='pending' AND g.canceled_at IS NULL AND g.cancel_pending_at IS NULL
 			  AND ($1::uuid IS NULL OR g.referrer_id=$1)
-			  AND ((r.returned_at IS NOT NULL AND r.due_at <= now())
-			    OR (o.provision_completed_at IS NOT NULL AND r.due_at <= now()))
+			  AND (r.returned_at IS NOT NULL OR o.provision_completed_at IS NOT NULL)
 			FOR UPDATE OF g SKIP LOCKED
 		), act AS (
 			UPDATE referral_grants g SET status='available', available_at=now(), updated_at=now()

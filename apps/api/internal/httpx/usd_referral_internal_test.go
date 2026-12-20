@@ -1,7 +1,7 @@
 package httpx
 
 // #2088/#2121: USD紹介の新制度（友達1人ごとに20%OFFクーポン1枚 pending、
-// 履行完了＋48時間期限後に available）の tick・起点返金経路。
+// 履行完了時点で available）の tick・起点返金経路。
 // 旧ペア制度（友達2人で25%）前提だった2テストを新制度へ書き換えた。
 
 import (
@@ -112,7 +112,7 @@ func (f *usdReferralFixture) coupons(t *testing.T) []commerce.Coupon {
 }
 
 // 友達1人ごとに pending 20%OFF が1枚付き、tick の有効化
-// （履行完了＋48時間期限経過）で available になる。期限前は使えない。
+// （履行完了時点）で available になる。
 func TestUSDReferralTick(t *testing.T) {
 	f := newUSDReferralFixture(t)
 	now := time.Now().UTC()
@@ -135,30 +135,22 @@ func TestUSDReferralTick(t *testing.T) {
 		t.Fatalf("invalid code usable: %v %v", c, err)
 	}
 
-	// 友達1人目: 期限が未来の間は pending のまま tick でも有効化しない。
+	// 友達1人目: 返却済みなら期限が未来でも有効化する（#2142）。
 	first := f.profile()
 	firstOrder := f.friendPurchase(t, first, now.Add(time.Hour))
 	// 同じ友達の再購入・再送では2枚目を作らない。
 	f.friendPurchase(t, first, now.Add(-time.Hour))
-	if got := f.grantStatuses(t); len(got) != 1 || got[firstOrder] != "pending" {
+	if got := f.grantStatuses(t); len(got) != 1 || got[firstOrder] != "available" {
 		t.Fatalf("grants after first friend: %v", got)
 	}
-	if cs := f.coupons(t); len(cs) != 1 || cs[0].Status != commerce.CouponPending ||
+	if cs := f.coupons(t); len(cs) != 1 || cs[0].Status != commerce.CouponAvailable ||
 		cs[0].Terms.DiscountPercent == nil || *cs[0].Terms.DiscountPercent != 20 {
-		t.Fatalf("pending coupon: %+v", cs)
-	}
-	if err := f.s.activateReferralGrants(f.ctx, uuid.Nil); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.grantStatuses(t); got[firstOrder] != "pending" {
-		t.Fatalf("grant activated before due: %v", got)
+		t.Fatalf("available coupon: %+v", cs)
 	}
 	if _, err := f.s.runCommerceCouponTick(f.ctx, now); err != nil {
 		t.Fatal(err)
 	}
-
-	// 期限を過ぎたら tick 有効化で available、期限は有効化から約6か月。
-	f.exec("UPDATE review_requests SET due_at=now()-interval '1 minute' WHERE id=$1", firstOrder)
+	// tick 有効化で available、期限は有効化から約6か月。
 	if err := f.s.activateReferralGrants(f.ctx, uuid.Nil); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +159,7 @@ func TestUSDReferralTick(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := f.grantStatuses(t); got[firstOrder] != "available" {
-		t.Fatalf("grant after due: %v", got)
+		t.Fatalf("grant after activation: %v", got)
 	}
 	cs := f.coupons(t)
 	if len(cs) != 1 || cs[0].Status != commerce.CouponAvailable {
@@ -192,10 +184,10 @@ func TestUSDReferralTick(t *testing.T) {
 		t.Fatalf("20%% coupon estimate %+v err=%v", est, err)
 	}
 
-	// 友達2人目でもう1枚 pending が付く（ペア成立を待たない）。
+	// 友達2人目でもう1枚付く（ペア成立を待たない。返却済みなので有効化済み）。
 	second := f.profile()
 	secondOrder := f.friendPurchase(t, second, now.Add(time.Hour))
-	if got := f.grantStatuses(t); len(got) != 2 || got[secondOrder] != "pending" {
+	if got := f.grantStatuses(t); len(got) != 2 || got[secondOrder] != "available" {
 		t.Fatalf("grants after second friend: %v", got)
 	}
 	var countStatus string

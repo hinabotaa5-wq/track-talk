@@ -10,7 +10,7 @@ import (
 )
 
 // #2088: 初回購入の紹介コード20%割引、重ねがけ禁止、友達1人ごとのpending付与と
-// 履行完了+48時間後の有効化、相殺残高の表示を確認する。
+// 履行完了（返却）時点の有効化、相殺残高の表示を確認する。
 func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -68,7 +68,7 @@ func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 		!strings.Contains(rec.Body.String(), `"pending"`) {
 		t.Fatalf("coupons pending %d %s", rec.Code, rec.Body.String())
 	}
-	// due_at を過去にすると読み取りで有効化し、期限は有効化から6か月。
+	// 読み取りで有効化し、期限は有効化から6か月（due_atは問わない）。
 	execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 hour' WHERE id=$1`, created.ID)
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 {
 		t.Fatalf("coupons activate %d %s", rec.Code, rec.Body.String())

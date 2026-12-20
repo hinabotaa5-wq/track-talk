@@ -14,7 +14,7 @@ import (
 
 // 本体 #2121：紹介両方20%OFF（#2088）の受け入れテスト。
 // 紹介コードは周で終了せず、友達1人ごとに20%OFFクーポン1枚が pending で付与され、
-// 履行完了＋48時間期限の経過後に有効化する（有効化から6か月）。
+// 履行完了（返却）時点で有効化する（#2142、有効化から6か月）。
 
 type referralView struct {
 	Code           string  `json:"code"`
@@ -117,7 +117,7 @@ func referralGrantCount(t *testing.T, owner uuid.UUID, status string) int {
 	return n
 }
 
-// 友達1人ごとに20%OFFクーポン1枚が pending で付与され、紹介コードは終了しない。
+// 友達1人ごとに20%OFFクーポン1枚が付与され（返却時点で有効化、#2142）、紹介コードは終了しない。
 // 数えられた購入では購入者自身のコードは発行されず、同じ友達は二重に数えられない。
 // 無効なコードでの購入は数えられず、その購入者の起点になる。
 func TestCoachingReferralPerFriendGrantsRepeat(t *testing.T) {
@@ -134,22 +134,22 @@ func TestCoachingReferralPerFriendGrantsRepeat(t *testing.T) {
 		t.Fatalf("initial referral %+v", first)
 	}
 	capturedCardReviewWithReferral(t, h, f1, first.Code)
-	if r := myReferral(t, h, owner); r.Code != first.Code || !r.Active || r.FriendCount != 1 || r.PendingCount != 1 {
+	if r := myReferral(t, h, owner); r.Code != first.Code || !r.Active || r.FriendCount != 1 || r.AvailableCount != 1 {
 		t.Fatalf("first friend: %+v", r)
 	}
 	capturedCardReviewWithReferral(t, h, f2, first.Code)
-	if r := myReferral(t, h, owner); r.Code != first.Code || !r.Active || r.FriendCount != 2 || r.PendingCount != 2 || r.GrantedAt != nil {
+	if r := myReferral(t, h, owner); r.Code != first.Code || !r.Active || r.FriendCount != 2 || r.AvailableCount != 2 || r.GrantedAt != nil {
 		t.Fatalf("second friend does not close the code: %+v", r)
 	}
-	if n := referralGrantCount(t, ownerID, "pending"); n != 2 {
-		t.Fatalf("pending grants = %d, want 2 (one per friend)", n)
+	if n := referralGrantCount(t, ownerID, "available"); n != 2 {
+		t.Fatalf("available grants = %d, want 2 (one per friend)", n)
 	}
 	var percentOK bool
-	queryRowArgs(t, `SELECT bool_and(c.discount_percent=20 AND c.amount_yen=0 AND c.status='pending')
+	queryRowArgs(t, `SELECT bool_and(c.discount_percent=20 AND c.amount_yen=0 AND c.status='unused')
 		FROM referral_grants g JOIN coaching_coupons c ON c.id=g.coaching_coupon_id
 		WHERE g.referrer_id=$1`, []any{ownerID}, &percentOK)
 	if !percentOK {
-		t.Fatal("pending coupons are not 20%OFF")
+		t.Fatal("available coupons are not 20%OFF")
 	}
 	// 数えられた友達は、その購入では自分のコードが発行されない。
 	for _, id := range []uuid.UUID{f1ID, f2ID} {
@@ -159,13 +159,13 @@ func TestCoachingReferralPerFriendGrantsRepeat(t *testing.T) {
 			t.Fatalf("counted purchase became an origin for %s", id)
 		}
 	}
-	// 3人目も同じコードで数えられ、3枚目の pending が付く（上限・周の終了はない）。
+	// 3人目も同じコードで数えられ、3枚目が付く（上限・周の終了はない）。
 	_, f3 := demoRequester(t, h, admin)
 	if !referralCheck(t, h, f3, first.Code) {
 		t.Fatal("code is not usable for a third friend")
 	}
 	capturedCardReviewWithReferral(t, h, f3, first.Code)
-	if r := myReferral(t, h, owner); r.Code != first.Code || !r.Active || r.FriendCount != 3 || r.PendingCount != 3 {
+	if r := myReferral(t, h, owner); r.Code != first.Code || !r.Active || r.FriendCount != 3 || r.AvailableCount != 3 {
 		t.Fatalf("third friend: %+v", r)
 	}
 	// 本人がさらに買ってもコードと進捗はそのまま。
@@ -179,7 +179,7 @@ func TestCoachingReferralPerFriendGrantsRepeat(t *testing.T) {
 		t.Fatal("already counted buyer can use the code again")
 	}
 	capturedCardReviewWithReferral(t, h, f1, first.Code)
-	if r := myReferral(t, h, owner); r.FriendCount != 3 || r.PendingCount != 3 {
+	if r := myReferral(t, h, owner); r.FriendCount != 3 || r.AvailableCount != 3 {
 		t.Fatalf("already counted buyer was counted again: %+v", r)
 	}
 	if activeCodeCount(t, f1ID) != 1 {
@@ -240,8 +240,8 @@ func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
 	code := myReferral(t, h, owner).Code
 	capturedCardReviewWithReferral(t, h, f1, code)
 	disputed := capturedCardReviewWithReferral(t, h, f2, code)
-	if n := referralGrantCount(t, ownerID, "pending"); n != 2 {
-		t.Fatalf("pending grants = %d, want 2", n)
+	if n := referralGrantCount(t, ownerID, "available"); n != 2 {
+		t.Fatalf("available grants = %d, want 2", n)
 	}
 	var disputedIntent string
 	queryRowArgs(t, `SELECT payment_intent_id FROM review_payments WHERE request_id=$1`, []any{disputed}, &disputedIntent)
@@ -261,7 +261,7 @@ func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
 	if status != "canceled" || grantStatus != "canceled" || reason != "chargeback" {
 		t.Fatalf("disputed grant coupon=%s grant=%s reason=%s", status, grantStatus, reason)
 	}
-	if r := myReferral(t, h, owner); r.Code != code || !r.Active || r.FriendCount != 1 || r.PendingCount != 1 {
+	if r := myReferral(t, h, owner); r.Code != code || !r.Active || r.FriendCount != 1 || r.AvailableCount != 1 {
 		t.Fatalf("referral after dispute %+v", r)
 	}
 	// 同じ知らせが再送されても何も変わらない。
@@ -275,7 +275,7 @@ func TestCoachingReferralDisputeCancelsCountAndReward(t *testing.T) {
 	}
 	_, f3 := demoRequester(t, h, admin)
 	capturedCardReviewWithReferral(t, h, f3, code)
-	if r := myReferral(t, h, owner); r.FriendCount != 2 || r.PendingCount != 2 {
+	if r := myReferral(t, h, owner); r.FriendCount != 2 || r.AvailableCount != 2 {
 		t.Fatalf("another friend was not granted after dispute: %+v", r)
 	}
 }
@@ -489,11 +489,11 @@ func TestCoachingReferralCardOriginIssuedAtAuthorization(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+review.ID+"/response", coach, responseBody()); rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
-	if got := myReferral(t, h, payer); got.Code != r.Code || !got.Active || got.FriendCount != 2 || got.PendingCount != 2 {
+	if got := myReferral(t, h, payer); got.Code != r.Code || !got.Active || got.FriendCount != 2 || got.AvailableCount != 2 {
 		t.Fatalf("referral after origin capture %+v", got)
 	}
-	if n := referralGrantCount(t, payerID, "pending"); n != 2 {
-		t.Fatalf("pending grants = %d, want 2 (one per friend)", n)
+	if n := referralGrantCount(t, payerID, "available"); n != 2 {
+		t.Fatalf("available grants = %d, want 2 (one per friend)", n)
 	}
 	check := doJSON(t, h, http.MethodPost, "/v1/coaching/referrals/check", friends[0], map[string]any{"code": r.Code})
 	var out struct {

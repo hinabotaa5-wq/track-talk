@@ -101,7 +101,7 @@ func TestCoachingReferralConsultationPurchaseCreatesNoCount(t *testing.T) {
 	}
 }
 
-// activateReferralGrant は、友達の依頼の48時間期限を過ぎた状態にして、
+// activateReferralGrant は、友達の依頼を返却済みの状態にして、
 // 紹介者のクーポン読み取りで pending を有効化させる。
 func activateReferralGrant(t *testing.T, h http.Handler, referrer string, buyerRequestID string) {
 	t.Helper()
@@ -131,8 +131,8 @@ func grantRewardCoupons(t *testing.T, h http.Handler, admin string) (uuid.UUID, 
 	queryRowArgs(t, `SELECT c.id::text, c.status, c.discount_percent=20
 		FROM referral_grants g JOIN coaching_coupons c ON c.id=g.coaching_coupon_id
 		WHERE g.referrer_id=$1`, []any{referrerID}, &couponID, &status, &percentOK)
-	if couponID == "" || status != "pending" || !percentOK {
-		t.Fatalf("pending grant coupon=%q status=%s percent20=%v", couponID, status, percentOK)
+	if couponID == "" || status != "unused" || !percentOK {
+		t.Fatalf("available grant coupon=%q status=%s percent20=%v", couponID, status, percentOK)
 	}
 	activateReferralGrant(t, h, referrer, buyerRequest)
 	var expiryOK bool

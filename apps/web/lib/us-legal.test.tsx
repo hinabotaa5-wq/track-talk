@@ -173,7 +173,7 @@ it("US文書4点すべてに英語版が正式・優先する条項があり版�
     expect(text).toContain("this English version prevails");
   }
   expect(usLegalVersions).toEqual({
-    terms: "us-terms-2026-12-21",
+    terms: "us-terms-2026-12-21b",
     privacy: "us-privacy-2026-12-17b",
     consumerHealthData: "chdpp-2026-12-17",
     coachAddendum: "coach-addendum-2026-12-17",
@@ -247,7 +247,7 @@ it("#2103: 米国版§2に助言実施の自己責任があり、§15に効力�
   const html = renderToStaticMarkup(<UsTermsPage />);
   expect(html).toContain("Last updated: December 21, 2026");
   expect(html).toContain("take effect on January 18, 2027 (Japan time)");
-  expect(usLegalVersions.terms).toBe("us-terms-2026-12-21");
+  expect(usLegalVersions.terms).toBe("us-terms-2026-12-21b");
   // 本文を変えていない文書の版は上げない。
   expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-17b");
   expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-17");

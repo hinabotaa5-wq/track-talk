@@ -43,24 +43,24 @@ func TestCoachingReferralFromCapturedReviews(t *testing.T) {
 
 	checkout(reviewer, code)
 	assertCount(2)
-	// 新制度（#2088）：友達1人ごとに20%OFFクーポン1枚がpendingで付与される。
+	// 新制度（#2088／#2142）：友達1人ごとに20%OFFクーポン1枚が付与され、返却時点で有効化される。
 	var coupon uuid.UUID
 	var correctExpiry bool
 	queryRowArgs(t, `SELECT c.id,
-		c.status='pending' AND c.amount_yen=0 AND c.discount_percent=20
+		c.status='unused' AND c.amount_yen=0 AND c.discount_percent=20
 		AND c.source='referral' AND c.owner_id=$1
 		FROM referral_grants g
 		JOIN coaching_coupons c ON c.id=g.coaching_coupon_id
-		WHERE g.referrer_id=$1 AND g.status='pending'
+		WHERE g.referrer_id=$1 AND g.status='available'
 		ORDER BY g.created_at LIMIT 1`,
 		[]any{ownerID}, &coupon, &correctExpiry)
 	if !correctExpiry {
 		t.Fatal("wrong reward coupons")
 	}
 	var grants int
-	queryRowArgs(t, "SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='pending'", []any{ownerID}, &grants)
+	queryRowArgs(t, "SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='available'", []any{ownerID}, &grants)
 	if grants != 2 {
-		t.Fatalf("pending grants = %d, want 2", grants)
+		t.Fatalf("available grants = %d, want 2", grants)
 	}
 	// G3：付与の通知はクーポンの文面で届く（「無料チケット」の文言を含まない）。
 	notices := coachingNotifications(t, h, owner)
@@ -68,7 +68,7 @@ func TestCoachingReferralFromCapturedReviews(t *testing.T) {
 	for _, n := range notices {
 		if strings.Contains(n.Title, "紹介特典") {
 			count++
-			if n.Title != "紹介特典：20%OFFクーポン1枚が付与待ちです" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
+			if n.Title != "紹介特典：20%OFFクーポン1枚をプレゼントしました" || strings.Contains(n.Title+n.Body, "無料チケット") || !strings.Contains(n.Body, "6か月有効") {
 				t.Fatalf("reward notification %+v", n)
 			}
 		}
@@ -95,7 +95,7 @@ func TestCoachingReferralFromCapturedReviews(t *testing.T) {
 		t.Fatalf("canceled reward coupon is %s", couponStatus)
 	}
 	var active int
-	queryRowArgs(t, "SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='pending'", []any{ownerID}, &active)
+	queryRowArgs(t, "SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND status='available'", []any{ownerID}, &active)
 	if active != 2 {
 		t.Fatalf("active grants = %d", active)
 	}

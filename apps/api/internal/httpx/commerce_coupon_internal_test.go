@@ -39,7 +39,8 @@ func recordCount(t *testing.T, s *Server, referrer, referee uuid.UUID, countID, 
 }
 
 // USD側も友達1人ごとに20%OFFクーポン1枚が pending で付与される（ペア成立を
-// 待たない）。再送では二重発行せず、履行完了＋48時間期限の経過後に有効化し、
+// 待たない）。再送では二重発行せず、履行完了（返却）時点で有効化し（#2142、
+// 回答期限48時間の経過は待たない）、
 // 期限は有効化から6か月。JPY一覧にはUSDクーポンが混ざらない。
 func TestCommerceCouponPerFriendGrantAndActivation(t *testing.T) {
 	s := commerceTestServer(t)
@@ -49,7 +50,7 @@ func TestCommerceCouponPerFriendGrantAndActivation(t *testing.T) {
 		referrer, buyer1, buyer2, coach); err != nil {
 		t.Fatal(err)
 	}
-	// USD注文に対応する依頼行（返却済み、48時間期限は未来）。
+	// USD注文に対応する依頼行（返却済み、48時間期限は未来でも有効化する）。
 	mkRequest := func(buyer uuid.UUID) uuid.UUID {
 		t.Helper()
 		id := uuid.New()
@@ -87,23 +88,7 @@ func TestCommerceCouponPerFriendGrantAndActivation(t *testing.T) {
 	if err != nil || len(coupons) != 2 {
 		t.Fatalf("coupons=%d err=%v, want 2 pending", len(coupons), err)
 	}
-	// 48時間期限前は有効化しない。
-	if err := s.activateReferralGrants(ctx, referrer); err != nil {
-		t.Fatal(err)
-	}
-	coupons, err = s.listCommerceCoupons(ctx, referrer, commerce.CurrencyUSD)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range coupons {
-		if c.Status != commerce.CouponPending {
-			t.Fatalf("coupon activated before the 48h deadline: %+v", c)
-		}
-	}
-	// 1人目の期限が過ぎたら、その1枚だけ有効化し、期限は有効化から6か月。
-	if _, err := s.pool.Exec(ctx, `UPDATE review_requests SET due_at=now()-interval '1 hour' WHERE id=$1`, order1); err != nil {
-		t.Fatal(err)
-	}
+	// #2142: 返却済みなら48時間期限前でも有効化する。期限は有効化から6か月。
 	if err := s.activateReferralGrants(ctx, referrer); err != nil {
 		t.Fatal(err)
 	}
@@ -125,8 +110,8 @@ func TestCommerceCouponPerFriendGrantAndActivation(t *testing.T) {
 		WHERE g.commerce_coupon_id=$1`, active.ID).Scan(&expiryOK); err != nil || !expiryOK {
 		t.Fatalf("expiry is not activation + 6 months: ok=%v err=%v", expiryOK, err)
 	}
-	if pending := byID["referral20:"+order2.String()]; pending.Status != commerce.CouponPending {
-		t.Fatalf("second coupon should stay pending: %+v", pending)
+	if second := byID["referral20:"+order2.String()]; second.Status != commerce.CouponAvailable {
+		t.Fatalf("second coupon should also be available after return: %+v", second)
 	}
 	// JPY 一覧には USD クーポンが混ざらない。
 	if jpy, err := s.listCommerceCoupons(ctx, referrer, commerce.CurrencyJPY); err != nil || len(jpy) != 0 {
