@@ -666,7 +666,13 @@ func TestCoachingTranslationLegacyFallback(t *testing.T) {
 	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/response", coach, body); r.Code != http.StatusOK {
 		t.Fatalf("response %d %s", r.Code, r.Body.String())
 	}
-	waitForItem(t, trReview, id, "response.good_point", trDone)
+	// 回答送信で始まった非同期翻訳が全項目（good_point・fix_points×2・drill・
+	// hitokoto・cue・success_criteria・next_video の8件）終わるまで待つ。
+	// good_point だけ待って削除すると、残りの生成が削除のあとで項目を
+	// 書き戻し、旧形式 fallback を通らずに新しい訳が返ることがある（#2031）。
+	waitForCondition(t, "all response items done", func() bool {
+		return countItems(t, trReview, id, "response.%", trDone) >= 8
+	})
 
 	execSQLArgs(t, `DELETE FROM coaching_translation_items
 		WHERE ref_type=$1 AND ref_id=$2 AND item_key LIKE 'response.%'`, trReview, id)
