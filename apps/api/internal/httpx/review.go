@@ -737,18 +737,20 @@ func (s *Server) listMyReviewRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 // myReviewRequestListItemJSON は、選手の依頼一覧の1行。一覧ページが使う項目だけを返す（本体 #1072）。
-// 6項目に、プレミアムの印に使う plan（本体 #1053）と全種目 events（本体 #1882）を加えた8項目。
+// 6項目に、プレミアムの印に使う plan（本体 #1053）、全種目 events（本体 #1882）、
+// 回答を開いた印 athlete_opened_at（本体 #2095、一覧の「開封済み」）を加えた9項目。
 // 詳細と作成の応答は reviewRequestJSON のまま全項目を返す。
 func myReviewRequestListItemJSON(rr db.ReviewRequest) map[string]any {
 	return map[string]any{
-		"id":          rr.ID,
-		"plan":        rr.Plan,
-		"event":       rr.Event,
-		"events":      reviewRequestEvents(rr),
-		"status":      rr.Status,
-		"canceled_at": rr.CanceledAt,
-		"withdrawal":  withdrawalJSON(rr),
-		"created_at":  rr.CreatedAt,
+		"id":                rr.ID,
+		"plan":              rr.Plan,
+		"event":             rr.Event,
+		"events":            reviewRequestEvents(rr),
+		"status":            rr.Status,
+		"canceled_at":       rr.CanceledAt,
+		"withdrawal":        withdrawalJSON(rr),
+		"created_at":        rr.CreatedAt,
+		"athlete_opened_at": rr.AthleteOpenedAt,
 	}
 }
 
@@ -794,6 +796,13 @@ func (s *Server) getReviewRequest(w http.ResponseWriter, r *http.Request) {
 			if fresh, err := s.q.GetReviewRequest(ctx, id); err == nil {
 				rr = fresh
 			}
+		}
+	}
+	// 回答の届いた詳細を選手本人が開いた印を付ける（本体 #2095、一覧の「開封済み」）。
+	// 印付けに失敗しても詳細は返す（表示の印なので、閲覧を止めない）。
+	if (rr.Status == "returned" || rr.Status == "clarifying") && rr.AthleteOpenedAt == nil {
+		if err := s.q.MarkReviewAthleteOpened(r.Context(), db.MarkReviewAthleteOpenedParams{ID: id, RequesterID: p.ID}); err != nil {
+			slog.Warn("mark review athlete opened", "err", err)
 		}
 	}
 	w, read := s.coachingReadOnSuccess(w, r, p.ID, "player", &id, "/coaching/requests/"+id.String())

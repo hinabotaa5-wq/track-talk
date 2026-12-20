@@ -2307,6 +2307,7 @@ type ReviewRequest struct {
 	Events                        []string   `json:"events"`
 	OperatorNoticeSentAt          *time.Time `json:"operator_notice_sent_at"`
 	AnswerMinLengthVersion        int16      `json:"answer_min_length_version"`
+	AthleteOpenedAt               *time.Time `json:"athlete_opened_at"`
 }
 
 type ReviewRequestVideo struct {

@@ -203,7 +203,7 @@ func TestReviewRequestClosedWithoutPayments(t *testing.T) {
 	if len(list.Requests) != 2 || list.Meta.Page != 1 || list.Meta.PerPage != 20 || list.Meta.Total != 2 {
 		t.Fatalf("list meta %s", rec.Body.String())
 	}
-	wantKeys := []string{"id", "plan", "event", "events", "status", "canceled_at", "withdrawal", "created_at"}
+	wantKeys := []string{"id", "plan", "event", "events", "status", "canceled_at", "withdrawal", "created_at", "athlete_opened_at"}
 	for _, it := range list.Requests {
 		if len(it) != len(wantKeys) {
 			t.Fatalf("list item keys %s", rec.Body.String())
@@ -529,6 +529,81 @@ func TestReviewRequestAthleteInfo(t *testing.T) {
 	for i, want := range []string{"11秒20（2025年）", "10秒台", "+1.2", "前日に脚が張っていた", "接地で地面を押すこと"} {
 		if stored[i] == nil || *stored[i] != want {
 			t.Fatalf("A7 stored[%d] %v", i, stored[i])
+		}
+	}
+}
+
+// 本体 #2095：回答の届いた依頼詳細を選手本人が開くと、一覧の athlete_opened_at に印が付く（両プラン）。
+// 回答前（添削中）の閲覧と、他人の閲覧（404）では付かない。
+func TestReviewAthleteOpenedMark(t *testing.T) {
+	h := setup(t)
+	user := uuid.New()
+	tu := token(t, user)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tu, nil); rec.Code != http.StatusOK {
+		t.Fatalf("me %d %s", rec.Code, rec.Body.String())
+	}
+	seed := func(plan, status string) string {
+		id := uuid.NewString()
+		actionSeed(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, question, status, due_at, plan, returned_at)
+			VALUES ($1, $2, 'coach', '100m', ARRAY['start'], 'スタートを見てください', $3, now() + interval '1 day', $4,
+				CASE WHEN $3 = 'returned' THEN now() END)`, id, user, status, plan)
+		return id
+	}
+	standard := seed("standard", "returned")
+	premium := seed("premium", "returned")
+	reviewing := seed("standard", "in_review")
+
+	openedAt := func() map[string]json.RawMessage {
+		t.Helper()
+		rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/requests?per_page=50", tu, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+		}
+		var list struct {
+			Requests []struct {
+				ID              string          `json:"id"`
+				AthleteOpenedAt json.RawMessage `json:"athlete_opened_at"`
+			} `json:"requests"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]json.RawMessage{}
+		for _, r := range list.Requests {
+			out[r.ID] = r.AthleteOpenedAt
+		}
+		return out
+	}
+
+	// 開く前は両プランとも null。
+	before := openedAt()
+	for _, id := range []string{standard, premium, reviewing} {
+		if string(before[id]) != "null" {
+			t.Fatalf("before opened %s = %s", id, before[id])
+		}
+	}
+	// 他人は開けないし、印も付かない。
+	other := token(t, uuid.New())
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+standard, other, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("other get %d", rec.Code)
+	}
+	if string(openedAt()[standard]) != "null" {
+		t.Fatal("other view marked opened")
+	}
+	// 添削中の詳細を開いても付かない。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+reviewing, tu, nil); rec.Code != http.StatusOK {
+		t.Fatalf("reviewing get %d %s", rec.Code, rec.Body.String())
+	}
+	if string(openedAt()[reviewing]) != "null" {
+		t.Fatal("in_review view marked opened")
+	}
+	// 回答済みの詳細を開くと、その依頼だけに付く（スタンダード→プレミアムの順に確かめる）。
+	for _, id := range []string{standard, premium} {
+		if rec := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+id, tu, nil); rec.Code != http.StatusOK {
+			t.Fatalf("returned get %d %s", rec.Code, rec.Body.String())
+		}
+		if v := string(openedAt()[id]); v == "null" || v == "" {
+			t.Fatalf("opened %s = %q", id, v)
 		}
 	}
 }

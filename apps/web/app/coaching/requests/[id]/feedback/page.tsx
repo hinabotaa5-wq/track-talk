@@ -46,7 +46,7 @@ function FeedbackForm({ request, token, onSubmitted }: { request: ReviewRequest;
         onChange={(e) => setBody(e.target.value)}
         className="w-full rounded-xl border border-white/25 bg-white/10 p-3 text-sm"
       />
-      <p className="text-xs text-slate-300">{L("感想はすぐにコーチへ届きます。どの添削への感想かもコーチに分かります。あなたの名前はコーチに表示されず、感想が公開されることもありません。")}</p>
+      <p className="text-xs text-slate-300">{L("フィードバックとして今後の参考にさせていただきます。")}</p>
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
       <Button type="button" disabled={pending || !trimmed} onClick={() => void submit()}>{L("感想を送る")}</Button>
     </section>
@@ -84,7 +84,12 @@ export default function FeedbackPage() {
   }
   return (
     <div className="mx-auto max-w-md space-y-5">
-      {submitted ? <p className="text-sm text-slate-200">{L("感想を送りました")}</p> :
+      {submitted ? (
+        <section className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4 text-center">
+          <p className="text-base font-semibold text-white">{L("感想を送りました")}</p>
+          <p className="text-sm text-slate-200">{L("ありがとうございました。")}</p>
+        </section>
+      ) :
         <FeedbackForm request={eligible.request} token={token} onSubmitted={() => setSubmitted(true)} />}
     </div>
   );

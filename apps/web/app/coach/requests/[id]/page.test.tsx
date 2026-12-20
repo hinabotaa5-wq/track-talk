@@ -115,7 +115,7 @@ async function fillTextarea(textarea: HTMLTextAreaElement, value: string) {
 }
 
 // 完了バナーだけが3秒で消え、返答カードは残る。
-it("返答を送ると上部オーバーレイが出て3秒で消え、返答は残る", async () => {
+it("返答を送ると中央カードが出て3秒で消え、返答は残る", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
     if (options?.method === "POST") return responded;
@@ -158,7 +158,7 @@ it("保存済みの確認質問と補足は表示し、補足の送信フォー�
 });
 
 // 差し戻しも同じオーバーレイ・消去になり、履歴は残る。
-it("差し戻すと上部オーバーレイが出て3秒で消え、履歴は残る", async () => {
+it("差し戻すと中央カードが出て3秒で消え、履歴は残る", async () => {
   const sentBack = {
     ...base,
     status: "needs_info",
@@ -343,10 +343,15 @@ it("返答前は空の返答を出さず、期限とフォームを従来どお�
 });
 
 function expectOverlay() {
+  // 本体 #2095：上部ではなく画面中央のカードで出す。
   const banner = document.querySelector('[role="status"]')!;
-  expect(banner.parentElement).toBe(document.body);
+  const overlay = banner.parentElement!;
+  expect(overlay.parentElement).toBe(document.body);
   expect(container.contains(banner)).toBe(false);
-  for (const name of ["fixed", "top-4", "z-50", "pointer-events-none", "max-w-md", "border-emerald-500/60", "bg-emerald-950/50"]) {
+  for (const name of ["fixed", "inset-0", "z-50", "pointer-events-none", "items-center", "justify-center"]) {
+    expect(overlay.classList.contains(name)).toBe(true);
+  }
+  for (const name of ["max-w-md", "border-emerald-500/60", "bg-emerald-950/90"]) {
     expect(banner.classList.contains(name)).toBe(true);
   }
   expect(banner.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
@@ -364,7 +369,7 @@ async function expectBannerExpires(remainingText: string) {
   expect(container.textContent).toContain(remainingText);
 }
 
-it("英語の Response sent も上部オーバーレイで3秒後に消える", async () => {
+it("英語の Response sent も中央カードで3秒後に消える", async () => {
   localeState.value = "en";
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;

@@ -43,3 +43,17 @@ it("3秒前のアンマウントでタイマーを破棄する", async () => {
   await act(async () => vi.advanceTimersByTime(3000));
   expect(document.querySelector('[role="status"]')).toBeNull();
 });
+
+// 本体 #2095：「返答を送りました」は上部ではなく画面中央のカードで出す。操作は止めない。
+it("画面中央のカードで出し、操作を止めない（本体 #2095）", async () => {
+  await act(async () => root.render(<SentBanner text="返答を送りました" />));
+  const status = document.querySelector('[role="status"]')!;
+  expect(status.textContent).toBe("返答を送りました");
+  const overlay = status.parentElement!;
+  expect(overlay.className).toContain("fixed");
+  expect(overlay.className).toContain("inset-0");
+  expect(overlay.className).toContain("items-center");
+  expect(overlay.className).toContain("justify-center");
+  expect(overlay.className).toContain("pointer-events-none");
+  expect(overlay.className).not.toContain("top-4");
+});

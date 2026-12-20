@@ -577,7 +577,7 @@ export default function CoachReviewRequestPage() {
   const [error, setError] = useState("");
   const [startError, setStartError] = useState("");
   const { pending: starting, acquire: acquireStart, release: releaseStart } = useActionLock();
-  // 直前に送った種類。完了バナーを画面上部に重ねて表示し、部品内のタイマーで3秒後に消す。
+  // 直前に送った種類。完了バナーを画面中央のカードで表示し、部品内のタイマーで3秒後に消す。
   const [sent, setSent] = useState<"response" | "info" | "clarification" | null>(null);
 
   useEffect(() => {
