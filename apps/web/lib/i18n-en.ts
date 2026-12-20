@@ -4199,4 +4199,10 @@ export const en: Readonly<Record<string, string>> = {
   "改善点は1000文字以内で入力してください": "Enter the point to improve in up to 1,000 characters.",
   "ドリルは1000文字以内で入力してください": "Enter the drill in up to 1,000 characters.",
   "コーチなら明日から何をするかは1000文字以内で入力してください": "Enter what you would do from tomorrow as the coach in up to 1,000 characters.",
+  // 本体 #2090：申込み可否の早期表示と、指定コーチが選べない理由。
+  "海外のコーチへのお申し込みは、18歳以上であることが確認できる方のみです。国内のコーチには、保護者の許可を得てお申し込みいただけます。": "Requests to coaches outside Japan are only available if we can confirm you are 18 or older. You can still request a coach in Japan with a guardian's permission.",
+  "ご自身のコーチアカウントには申し込めません": "You can't send a request to your own coach account.",
+  "このコーチはプレミアムプランを設定していません": "This coach has not set up a Premium plan.",
+  "このコーチはスタンダードプランを設定していません": "This coach has not set up a Standard plan.",
+  "このコーチは選んだ種目を受け付けていません": "This coach doesn't accept requests for the selected event.",
 };

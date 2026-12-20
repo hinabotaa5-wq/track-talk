@@ -76,6 +76,22 @@ func requireNotUnder13(p db.Profile, now time.Time) error {
 	return nil
 }
 
+// 海外コーチへの申込みは当面、18歳以上であることが確認できる人だけ（本体 #2090）。
+// 未成年（の可能性がある人）は保護者許可チェックを通しても海外コーチには申し込めないため、
+// チェックや確定の前に理由を出して止める。国内コーチは従来どおり保護者許可で申し込める。
+// 13歳未満は海外・国内を問わず errUnder13 を優先し、理由を取り違えない。
+var errMinorForeignCoach = &ticketRuleError{"minor_foreign_coach_not_allowed", "海外のコーチへのお申し込みは、18歳以上であることが確認できる方のみです。国内のコーチには、保護者の許可を得てお申し込みいただけます。"}
+
+func requireCoachAgeEligible(p db.Profile, coachCountryCode string, now time.Time) error {
+	if err := requireNotUnder13(p, now); err != nil {
+		return err
+	}
+	if possiblyMinor(p, now) && isForeignCoach(coachCountryCode) {
+		return errMinorForeignCoach
+	}
+	return nil
+}
+
 // possiblyMinor は、未成年（の可能性がある人）か。birth_year と birth_month の両方を見て
 // 若い方を採用する（本体 #1959。片方を成人に書き換えても、もう片方の未成年申告が残れば未成年扱い）。
 //   - birth_month: 月精度の isMinor。

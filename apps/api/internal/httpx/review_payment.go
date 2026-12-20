@@ -207,6 +207,19 @@ func (s *Server) reviewCheckoutFor(ctx context.Context, rr db.ReviewRequest, p d
 	if err := requireMinorPurchaseAmount(p, reviewCashPrice(rr), time.Now()); err != nil {
 		return "", err
 	}
+	// 未成年（の可能性がある人）の海外コーチ申込みは、支払い画面の開き直しでも進めない（本体 #2090）。
+	// 保護者許可チェックを求める前に、正しい理由で止める。
+	coachID := rr.RequestedCoachID
+	if coachID == nil {
+		coachID = rr.CoachID
+	}
+	if coachID != nil {
+		if coachProfile, err := s.q.GetCoachProfile(ctx, *coachID); err == nil {
+			if err := requireCoachAgeEligible(p, coachProfile.CountryCode, time.Now()); err != nil {
+				return "", err
+			}
+		}
+	}
 	if err := requirePurchaseNotice(purchaseNoticeRequired(p, time.Now()), decl.GuardianPermission); err != nil {
 		return "", err
 	}
