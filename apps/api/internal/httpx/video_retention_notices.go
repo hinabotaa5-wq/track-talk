@@ -252,7 +252,13 @@ func (s *Server) sendRetentionNotice(ctx context.Context, n retentionNotice) err
 		}
 
 		var locale string
-		if err := tx.QueryRow(ctx, `SELECT locale FROM profiles WHERE id = $1`, n.Recipient).Scan(&locale); errors.Is(err, pgx.ErrNoRows) {
+		// コーチ宛ては登録国判定の言語（本体 #2097）。選手宛てはブラウザ言語のまま。
+		localeQuery := `SELECT locale FROM profiles WHERE id = $1`
+		if n.Role == "coach" {
+			localeQuery = `SELECT CASE WHEN cp.country_code IS NULL THEN p.locale WHEN cp.country_code = 'JP' THEN 'ja' ELSE 'en' END
+FROM profiles p LEFT JOIN coach_profiles cp ON cp.profile_id = p.id WHERE p.id = $1`
+		}
+		if err := tx.QueryRow(ctx, localeQuery, n.Recipient).Scan(&locale); errors.Is(err, pgx.ErrNoRows) {
 			_, err = tx.Exec(ctx, `UPDATE retention_notices SET state = 'cancelled' WHERE id = $1`, n.ID)
 			return err
 		} else if err != nil {

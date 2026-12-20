@@ -62,6 +62,7 @@ func TestTranslationConsentStandardApplication(t *testing.T) {
 		body := reviewBodyFor(t, h, owner)
 		body["method"] = "card"
 		body["requested_coach_id"] = coachID.String()
+		body = foreignCoachConsentBody(body)
 		if consent {
 			body["translation_consent"] = true
 			body["translation_consent_version"] = version
@@ -160,7 +161,7 @@ func TestTranslationConsentPremiumApplication(t *testing.T) {
 	if n := countReviews(t, ownerID); n != 0 {
 		t.Fatalf("premium created without consent: %d", n)
 	}
-	created := createPremium(t, h, owner, translationConsentBody(premiumBody(t, h, owner, coachID, g("race", 1))), "pi_card_premium_translation_consent")
+	created := createPremium(t, h, owner, foreignCoachConsentBody(translationConsentBody(premiumBody(t, h, owner, coachID, g("race", 1)))), "pi_card_premium_translation_consent")
 	recs := translationRecords(t, ownerID)
 	if len(recs) != 1 || recs[0].RefType != "review" || recs[0].RefID != created.ID || recs[0].CoachID != coachID.String() {
 		t.Fatalf("premium record %+v, want %s", recs, created.ID)
@@ -182,7 +183,7 @@ func TestTranslationConsentUSDApplication(t *testing.T) {
 	seedUSConsents(t, uid)
 	body := reviewBodyFor(t, h, tok)
 	body["method"] = "card"
-	body = addUSConsentBody(body)
+	body = foreignCoachConsentBody(addUSConsentBody(body))
 	attachUSDQuote(t, h, tok, body, coach, "standard", "PA", false)
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"translation_consent"`) {
@@ -212,7 +213,7 @@ func TestTranslationConsentContractApplication(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"translation_consent"`) {
 		t.Fatalf("contract without consent = %d %s", rec.Code, rec.Body.String())
 	}
-	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/contracts", tu, translationConsentBody(contractBody(planID)))
+	rec = doJSON(t, h, http.MethodPost, "/v1/coaching/contracts", tu, foreignCoachConsentBody(translationConsentBody(contractBody(planID))))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("contract with consent %d %s", rec.Code, rec.Body.String())
 	}
@@ -238,7 +239,7 @@ func TestTranslationConsentConsultationSubmit(t *testing.T) {
 		ownerID, translationConsentTestVersion, root)
 	path := "/v1/coaching/contracts/" + root + "/consultations"
 	submit := func(id string, consent bool) (int, string) {
-		body := map[string]any{"guardian_permission": true}
+		body := foreignCoachConsentBody(map[string]any{"guardian_permission": true})
 		if consent {
 			body = translationConsentBody(body)
 		}
@@ -274,7 +275,7 @@ func TestTranslationConsentConsultationDraftRecord(t *testing.T) {
 	setLocale(t, coachID, "en")
 	setLocale(t, ownerID, "ja")
 	path := "/v1/coaching/contracts/" + root + "/consultations"
-	rec := doJSON(t, h, http.MethodPost, path, owner, translationConsentBody(map[string]any{"request_key": uuid.NewString(), "body": "流しの本数を教えてください"}))
+	rec := doJSON(t, h, http.MethodPost, path, owner, foreignCoachConsentBody(translationConsentBody(map[string]any{"request_key": uuid.NewString(), "body": "流しの本数を教えてください"})))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("draft %d %s", rec.Code, rec.Body.String())
 	}
@@ -383,7 +384,7 @@ func TestTranslationConsentScopeForConsultation(t *testing.T) {
 	// 相談自身の記録を消し、親の契約の記録だけで翻訳できることを確かめる。
 	execSQLArgs(t, `DELETE FROM consent_logs WHERE kind = 'translation' AND declared_value->>'ref_id' = $1`, c.ID)
 	if r := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner,
-		translationConsentBody(map[string]any{"guardian_permission": true})); r.Code != http.StatusOK {
+		foreignCoachConsentBody(translationConsentBody(map[string]any{"guardian_permission": true}))); r.Code != http.StatusOK {
 		t.Fatalf("submit %d %s", r.Code, r.Body.String())
 	}
 	execSQLArgs(t, `DELETE FROM consent_logs WHERE kind = 'translation' AND declared_value->>'ref_id' = $1`, c.ID)

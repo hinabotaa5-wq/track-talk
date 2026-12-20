@@ -20,6 +20,9 @@ func TestCoachingTranslationBackfillDeliveredConsultations(t *testing.T) {
 	admin := adminToken(t, h)
 	coachID, _ := demoRequester(t, h, admin)
 	setLocale(t, coachID, "en")
+	// backfill の対象判定はコーチの登録国（本体 #2097）なので、コーチ登録行を用意する。
+	execSQLArgs(t, `INSERT INTO coach_profiles (profile_id,tier,events,best_record,achievements,years,status,reviewed_at,country_code)
+		VALUES ($1,'coach',ARRAY['100m'],'12.00','test',4,'approved',now(),'GB')`, coachID)
 	// 翻訳同意（#1955）済みの選手側を用意する（profile作成時に同意記録が入る）。
 	requesterID := uuid.New()
 	execSQLArgs(t, `INSERT INTO profiles (id) VALUES ($1)`, requesterID)

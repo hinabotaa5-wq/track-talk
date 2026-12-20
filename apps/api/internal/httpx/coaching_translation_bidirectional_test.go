@@ -177,7 +177,7 @@ func TestCoachingTranslationJapaneseCoachEnglishAthleteConsultation(t *testing.T
 	path := "/v1/coaching/contracts/" + root + "/consultations"
 	question := "How many strides should I do before the meet?"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), question)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, foreignCoachConsentBody(translationConsentBody(map[string]any{"guardian_permission": true}))); rec.Code != http.StatusOK {
 		t.Fatalf("submit %d %s", rec.Code, rec.Body.String())
 	}
 	waitForCalls(t, ai, 1)
@@ -435,7 +435,7 @@ func TestCoachingTranslationConsultationNullRequesterJapaneseCoach(t *testing.T)
 	setLocale(t, coachID, "ja")
 	path := "/v1/coaching/contracts/" + root + "/consultations"
 	c := consultationDraft(t, h, owner, path, uuid.NewString(), "大会前の調整を教えてください")
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, map[string]any{"guardian_permission": true}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/consultations/"+c.ID+"/submit", owner, foreignCoachConsentBody(translationConsentBody(map[string]any{"guardian_permission": true}))); rec.Code != http.StatusOK {
 		t.Fatalf("submit %d %s", rec.Code, rec.Body.String())
 	}
 	if code := payConsultation(t, h, c.ID, 1200); code != 200 {
