@@ -44,14 +44,22 @@ END::bigint AS coach_count;
 -- URL（# より前）と review_request_id で上から順に振り分ける。どれにも当たらない未読（例：/me/coaching ちょうど）は
 -- どのタイルにも入らず、player_count にだけ入る。
 -- プラン別（本体 #1267）：スタンダードとプレミアムを別タイルにするため、(a) の依頼は plan で、(b) の未読は
--- review_request_id から引けた依頼の plan で分け、プレミアムの分を player_premium_count に出す。依頼を引けない未読
--- （review_request_id が無い・パスだけの通知）は従来どおり one_time 側。不変条件：player_one_time_count +
+-- 依頼の plan で分け、プレミアムの分を player_premium_count に出す。依頼は review_request_id を優先し、無いときは
+-- URL パス /coaching/requests/<UUID> から切り出した依頼IDで引く（本体 #2124：返金完了通知は review_request_id を
+-- 持たず URL だけを持つため。表題側 refundNoticePlan と判定材料を揃える。既存の未読も遡って振り分け直される）。
+-- どちらでも依頼を引けない未読（一覧パス・UUIDでないパス・実在しない依頼）は従来どおり one_time 側。
+-- 不変条件：player_one_time_count +
 -- player_premium_count は変更前の player_one_time_count と一致し、他のタイルの件数と player_count は変わらない。
 WITH unread AS (
-  SELECT split_part(n.url, '#', 1) AS path, n.review_request_id, COALESCE(n.title, '') AS title, rq.plan AS req_plan
-    FROM notifications n
-    LEFT JOIN review_requests rq ON rq.id = n.review_request_id
-   WHERE n.recipient_id = sqlc.arg(profile_id)::uuid AND n.coaching_role = 'player' AND n.read_at IS NULL
+  SELECT u.path, u.review_request_id, u.title, rq.plan AS req_plan
+    FROM (
+      SELECT split_part(n.url, '#', 1) AS path, n.review_request_id, COALESCE(n.title, '') AS title,
+             COALESCE(n.review_request_id,
+               CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/requests/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(\?.*)?$'
+                    THEN substring(split_part(n.url, '#', 1) FROM '^/coaching/requests/([0-9a-fA-F-]{36})')::uuid
+               END) AS join_request_id
+        FROM notifications n
+       WHERE n.recipient_id = sqlc.arg(profile_id)::uuid AND n.coaching_role = 'player' AND n.read_at IS NULL
      AND COALESCE(split_part(n.url, '#', 1), '') NOT IN ('/coach/contracts', '/coach/support-consults')
      AND NOT EXISTS (SELECT 1 FROM review_requests rr
        WHERE rr.requester_id = sqlc.arg(profile_id)::uuid AND rr.status IN ('needs_info', 'awaiting_payment')
@@ -62,6 +70,8 @@ WITH unread AS (
      AND NOT EXISTS (SELECT 1 FROM coaching_contracts cc
        WHERE cc.requester_id = sqlc.arg(profile_id)::uuid AND cc.status = 'accepted'
          AND split_part(n.url, '#', 1) = '/coaching/personal/' || cc.id::text)
+    ) u
+    LEFT JOIN review_requests rq ON rq.id = u.join_request_id
 ), tiled AS (
   SELECT CASE
            WHEN u.req_plan = 'premium' THEN 'premium'
