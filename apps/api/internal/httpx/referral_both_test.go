@@ -57,21 +57,16 @@ func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", coach, responseBody()); rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
-	// 紹介者へpending 1枚。期限前は使えない。
-	var pending int
-	queryRowArgs(t, `SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND buyer_id=$2 AND status='pending'`,
-		[]any{ownerID, buyerID}, &pending)
-	if pending != 1 {
-		t.Fatalf("pending grants = %d", pending)
+	// 紹介者へ1枚。返却時点で有効化し、回答期限（due_at）の経過は待たない（#2142）。
+	var available int
+	queryRowArgs(t, `SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND buyer_id=$2 AND status='available'`,
+		[]any{ownerID, buyerID}, &available)
+	if available != 1 {
+		t.Fatalf("available grants = %d", available)
 	}
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 ||
-		!strings.Contains(rec.Body.String(), `"pending"`) {
-		t.Fatalf("coupons pending %d %s", rec.Code, rec.Body.String())
-	}
-	// 読み取りで有効化し、期限は有効化から6か月（due_atは問わない）。
-	execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 hour' WHERE id=$1`, created.ID)
-	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 {
-		t.Fatalf("coupons activate %d %s", rec.Code, rec.Body.String())
+		!strings.Contains(rec.Body.String(), `"unused"`) {
+		t.Fatalf("coupons available %d %s", rec.Code, rec.Body.String())
 	}
 	var status string
 	var expiryOK bool
