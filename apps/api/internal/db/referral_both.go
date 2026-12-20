@@ -48,6 +48,8 @@ func (q *Queries) ReferralDiscountEligibility(ctx context.Context, buyer uuid.UU
 
 // IsFirstPurchase は初回購入か（JPY/USD合算）。履行前全額返金で終了した
 // 申込みだけなら初回に戻る。部分返金・履行後返金は初回を消費する。
+// USD の紹介コード注文は、まだ生きている checkout（GetOwnedUSDCheckout の expired と同じ定義の反対）だけを数える。
+// 支払い画面を作れずに確保期限を過ぎた checkout は閉じられないまま残るため（#2153）。
 func (q *Queries) IsFirstPurchase(ctx context.Context, buyer uuid.UUID) (bool, error) {
 	var exists bool
 	err := q.db.QueryRow(ctx, `SELECT
@@ -67,7 +69,8 @@ func (q *Queries) IsFirstPurchase(ctx context.Context, buyer uuid.UUID) (bool, e
 			  AND NOT EXISTS(SELECT FROM review_payments p
 				WHERE p.request_id=r.id AND p.status='refunded' AND r.returned_at IS NULL))
 		OR EXISTS(SELECT FROM commerce_us_checkouts c JOIN commerce_orders o ON o.order_id=c.order_id
-			WHERE o.user_id=$1 AND c.discount_kind='referral_code' AND c.closed_at IS NULL)`,
+			WHERE o.user_id=$1 AND c.discount_kind='referral_code' AND c.closed_at IS NULL
+			  AND NOT (c.checkout_id IS NULL AND c.reserved_until <= now()))`,
 		buyer).Scan(&exists)
 	return !exists, err
 }
