@@ -14,6 +14,12 @@ export function SelectedVideoPreview({ file }: { file: File }) {
     } catch {
       return;
     }
+    // ブラウザが生成する blob: URL だけを表示する。想定外の値が返ったら
+    // 解放してプレビューを出さない（ファイル名の表示は残る）。
+    if (!objectUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(objectUrl);
+      return;
+    }
     // オブジェクトURLは外部資源なので、生成・解放と表示を effect で同期する。
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setUrl(objectUrl);
@@ -27,7 +33,9 @@ export function SelectedVideoPreview({ file }: { file: File }) {
     <div className="space-y-1" data-testid="selected-video-preview">
       {url ? (
         <video
-          src={url}
+          // blob: URL はブラウザ生成で中身を選べないが、属性へ入れる前に
+          // encodeURI で引用符や山括弧などのメタ文字を潰しておく。
+          src={encodeURI(url)}
           controls
           playsInline
           preload="metadata"

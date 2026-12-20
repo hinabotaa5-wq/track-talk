@@ -28,16 +28,17 @@ describe("inheritedSubjectDescription", () => {
 });
 
 describe("premiumConfirmRows", () => {
-  it("動画ごとに「{テーマ名} 動画{n}」の行を出す", () => {
+  // 本体 #2089：同名グループを区別できるよう、行ラベルにグループ番号を添える。
+  it("動画ごとに「グループ{g} {テーマ名} 動画{n}」の行を出す", () => {
     const rows = premiumConfirmRows({
       priceYen: 8000, eventLabel: "100m", pb: "", goalTime: "",
       groups: [{ title: "レース全体", count: 1, subjects: ["3レーン"] }, { title: "練習", count: 2, subjects: ["画面の手前", " 私だけが映っています "] }],
     });
     const at = rows.findIndex((r) => r.label === "グループごとの動画");
     expect(rows.slice(at + 1, at + 4)).toEqual([
-      { label: "レース全体 動画1", value: "3レーン" },
-      { label: "練習 動画1", value: "画面の手前" },
-      { label: "練習 動画2", value: "私だけが映っています" },
+      { label: "グループ1 レース全体 動画1", value: "3レーン" },
+      { label: "グループ2 練習 動画1", value: "画面の手前" },
+      { label: "グループ2 練習 動画2", value: "私だけが映っています" },
     ]);
     expect(rows[at + 4].label).toBe("回答期限");
   });
@@ -47,7 +48,7 @@ describe("premiumConfirmRows", () => {
       priceYen: 8000, eventLabel: "100m", pb: "", goalTime: "",
       groups: [{ title: "レース", count: 1, subjects: [" 3レーン "], fileNames: ["race-final.mp4"] }],
     });
-    expect(rows.find((r) => r.label === "レース 動画1")?.value).toBe("3レーン（ファイル：race-final.mp4）");
+    expect(rows.find((r) => r.label === "グループ1 レース 動画1")?.value).toBe("3レーン（ファイル：race-final.mp4）");
   });
 
   // 本体 #1201 T6：PB 行のラベルは「自己ベスト」（「PB（自己ベスト）」表記はやめた）。
