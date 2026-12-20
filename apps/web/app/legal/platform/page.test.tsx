@@ -10,6 +10,7 @@ vi.mock("@/lib/features", async (original) => ({
   ...await original<typeof import("@/lib/features")>(),
   get coachingEnabled() { return flags.coaching; },
   get coachingMessagingEnabled() { return flags.messaging; },
+  get platformMeasuresEnabled() { return flags.coaching && flags.messaging; },
 }));
 vi.mock("next/link", () => ({ default: ({ href, children }: { href: string; children: ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, usePathname: () => "/legal/platform" }));

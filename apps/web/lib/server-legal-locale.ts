@@ -1,4 +1,5 @@
 import type { Locale } from "./i18n";
+import { platformMeasuresEnabled } from "./features";
 
 // 日本語文書ページのサーバー側判定（2026-12-16 英語化残件修正）。
 // 従来は日本語本文が SSR 初期 HTML に入り、英語表示ではクライアント側の
@@ -32,8 +33,12 @@ export function shouldShowJapaneseLegalGuidance(
   pathname: string,
   documentParam: string | null,
   acceptLanguage: string | null,
+  platformAvailable: boolean = platformMeasuresEnabled,
 ): boolean {
   if (!isJapaneseLegalPath(pathname)) return false;
+  // /legal/platform は継続プラン未提供の間は本文自体が404。英語案内へ
+  // rewriteすると、案内の日本語文書リンクが404への死にリンクになる。
+  if (pathname === "/legal/platform" && !platformAvailable) return false;
   if (documentParam === "ja") return false;
   return localeFromAcceptLanguage(acceptLanguage) === "en";
 }

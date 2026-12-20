@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Rule } from "@/components/legal-prose";
-import { coachingEnabled, coachingMessagingEnabled } from "@/lib/features";
+import { platformMeasuresEnabled } from "@/lib/features";
 
 // 取引デジタルプラットフォーム消費者保護法 第3条の措置の概要（サポートプラン向け）。文面は運営者が承認したもの。
 // 措置1の「メッセージ機能で連絡を取り合える」は、契約のやりとり欄の送信が開いていないと事実にならない。
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export default function PlatformMeasuresPage() {
-  if (!coachingEnabled || !coachingMessagingEnabled) notFound();
+  if (!platformMeasuresEnabled) notFound();
   return (
     <JapaneseLegalGate>
     <div className="mx-auto max-w-2xl space-y-6 [overflow-wrap:anywhere]">
