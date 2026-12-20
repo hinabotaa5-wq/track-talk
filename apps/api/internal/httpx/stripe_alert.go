@@ -214,9 +214,13 @@ func (s *Server) alertUnknownTransfer(ctx context.Context, n transferNotice, whe
 }
 
 // handleStripeMoneyAlert は、返金・送金の Webhook を照合する。読めない知らせでも落とさず、記録だけ残す。
+// 返金の警告は返金IDを持つ refund.* だけで出す。charge.refunded は同じ返金で重ねて届き、
+// 返金一覧が空だと返金IDなしの別キーになって警告が2通になるため、警告には使わない（#2123）。
+// 返金の同期（syncCapturedRefund）は別経路で charge.refunded も従来どおり処理する。
+// refund.* の取りこぼしは日次照合（ListRefunds、返金ID付き）が拾う。
 func (s *Server) handleStripeMoneyAlert(ctx context.Context, ev stripe.Event) {
 	switch ev.Type {
-	case "charge.refunded", "refund.created", "refund.updated", "refund.failed":
+	case "refund.created", "refund.updated", "refund.failed":
 		n, err := parseRefundObject(ev.Data.Object)
 		if err != nil {
 			slog.Warn("stripe refund parse", "event", logval.String(ev.ID), "err", err)
