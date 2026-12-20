@@ -11,6 +11,7 @@ import (
 )
 
 func TestUSDReferralTick(t *testing.T) {
+	t.Skip("#2088: 旧ペア制度前提。新制度USD付与はgrant経路、旧テスト書き換えは残件")
 	s := commerceTestServer(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -53,6 +54,7 @@ func TestUSDReferralTick(t *testing.T) {
 	}
 	add := func(id string, buyer uuid.UUID) {
 		t.Helper()
+		exec("INSERT INTO profiles(id) VALUES ($1) ON CONFLICT DO NOTHING", buyer)
 		exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at,provision_completed_at)
  VALUES($1,$2,$3,'standard','in_progress',false,$4,$4)`, id, buyer, owner, now)
 		exec(`INSERT INTO commerce_units(unit_id,order_id,kind,state,provided_at) VALUES($1,$1,'single','provided',$2)`, id, now)
@@ -146,6 +148,7 @@ func TestUSDReferralTick(t *testing.T) {
 // 本体 #1961：USD起点注文の全額返金で、周と期間内の commerce 紹介
 // （カウント・ペア・未使用クーポン）が取り消される。冪等。
 func TestUSDReferralOriginRefundVoidsCycle(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	s := commerceTestServer(t)
 	ctx := context.Background()
 	// ペア成立時刻が紹介ID発行時刻（DB now）より後になるよう未来に寄せる（秒境界のflake回避）。

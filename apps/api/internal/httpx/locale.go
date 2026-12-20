@@ -175,6 +175,8 @@ var pushTitleEN = map[string]string{
 	"選手からの感想が届きました":                          "New feedback from an athlete",
 	"紹介特典：¥1,000クーポン2枚（合計2,000円分）をプレゼントしました": "Referral reward: two ¥1,000 coupons (¥2,000 total)",
 	"紹介特典：25%OFFクーポン1枚をプレゼントしました":            "Referral reward: one 25% OFF coupon",
+	"紹介特典：20%OFFクーポン1枚をプレゼントしました":            "Referral reward: one 20% OFF coupon",
+	"紹介特典：20%OFFクーポン1枚が付与待ちです":               "Referral reward: one 20% OFF coupon is pending",
 	"紹介特典：期限切れのクーポンを出し直しました":                 "Referral reward: expired coupon reissued",
 	"スタンダードが3回連続で期限切れになりました":                 "Standard requests expired three times in a row",
 }
@@ -229,9 +231,11 @@ var pushBodyEN = map[string]string{
 	"添削への感想が届いています。":                      "Feedback on your review has arrived.",
 	"お支払いの一部を返金しました。":                     "We refunded part of your payment.",
 	"TrackTalk を開いて確認してください":              "Open TrackTalk to check",
-	referralRewardTerms: "One 25% OFF coupon: no minimum or discount cap / valid for 6 months from issue / only the recipient can use it / no cash refund / one per request",
-	"運営者・コーチの都合で終了した申込みに使ったクーポンを出し直しました。" + referralRewardTerms:                                    "We reissued your coupon after the operator or coach ended your request. One 25% OFF coupon: no minimum or discount cap / valid for 6 months from issue / only the recipient can use it / no cash refund / one per request",
+	referralRewardTerms: "One 20% OFF coupon: no minimum or discount cap / valid for 6 months from activation / only the recipient can use it / no cash refund / one per request / cannot be combined with a referral-code discount",
+	"運営者・コーチの都合で終了した申込みに使ったクーポンを出し直しました。" + referralRewardTerms: "We reissued your coupon after the operator or coach ended your request. One 20% OFF coupon: no minimum or discount cap / valid for 6 months from activation / only the recipient can use it / no cash refund / one per request / cannot be combined with a referral-code discount",
+	"友達の購入が確定しました。コーチの回答返却と回答期限（48時間）の経過後に、20%OFFクーポン1枚が使えるようになります。有効化から6か月有効／最低利用額・割引上限なし／本人のみ／現金への払戻しはできません／1回の申込に1枚まで。返金・チャージバックの場合は取り消されます。": "Your friend's purchase is confirmed. One 20% OFF coupon becomes usable after the coach's response is returned and the 48-hour response deadline has passed. Valid for 6 months from activation / no minimum or discount cap / recipient only / no cash refund / one per request. It is canceled if the purchase is refunded or charged back.",
 	"25%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。":                                                     "Your 25% OFF coupon is expiring soon. It cannot be used after the deadline.",
+	"20%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。":                                                     "Your 20% OFF coupon is expiring soon. It cannot be used after the deadline.",
 	"¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで": "Two ¥1,000 coupons (¥2,000 total): usable on requests of ¥3,000 or more / valid for 6 months from issue / only the recipient can use them / no cash refund / one per request",
 }
 

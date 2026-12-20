@@ -23,6 +23,7 @@ export function UsTaxQuoteForm({
   plan,
   coachID,
   useCoupon,
+  referralCode,
   initialState,
   disabled,
   onQuoteChange,
@@ -31,6 +32,7 @@ export function UsTaxQuoteForm({
   plan: "standard" | "premium";
   coachID: string;
   useCoupon: boolean;
+  referralCode?: string;
   initialState: string;
   disabled?: boolean;
   onQuoteChange: (quote: UsConfirmedTaxQuote | null) => void;
@@ -47,7 +49,7 @@ export function UsTaxQuoteForm({
 
   const complete = usBillingAddressComplete(address);
   const requestKey = complete && token && coachID
-    ? JSON.stringify([plan, coachID, useCoupon, address])
+    ? JSON.stringify([plan, coachID, useCoupon, referralCode ?? "", address])
     : "";
   const loading = requestKey !== "" && result?.key !== requestKey;
   const errorCode = result?.key === requestKey && requestKey !== "" ? result.errorCode : "";
@@ -65,6 +67,8 @@ export function UsTaxQuoteForm({
           plan,
           requested_coach_id: coachID,
           use_coupon: useCoupon,
+          referral_code: referralCode ?? "",
+          referral_discount: !useCoupon && !!referralCode?.trim(),
           billing_address: { ...address, country: "US" },
         }),
       })
@@ -89,7 +93,7 @@ export function UsTaxQuoteForm({
     };
     // address は requestKey に含まれるため、依存は requestKey で足りる。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coachID, plan, requestKey, token, useCoupon]);
+  }, [coachID, plan, referralCode, requestKey, token, useCoupon]);
 
   function changeAddress(name: keyof typeof fields, value: string) {
     onQuoteChange(null);

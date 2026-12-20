@@ -26,7 +26,7 @@ import { usLegalVersions } from "./us-legal";
 // terms-2026-12-18: 穴調査 11-4（第6条に回答が医療上の診断・治療・リハビリの指示ではない旨、
 // 第7条にコーチが医療判断をしない義務を追加）。12/15 決定どおり通知＋継続利用で、再同意ゲートは出さない。
 export const documentConsentVersions = {
-  terms: "terms-2026-12-18",
+  terms: "terms-2026-12-20b",
   guidelines: "guidelines-2026-12-16b",
   privacy: "privacy-2026-12-17b",
 } as const;

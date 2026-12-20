@@ -31,7 +31,7 @@ import (
 // coach-addendum-2026-12-17: 本体 #1954（健康情報・翻訳の開示を実態に合わせて
 // 書き直し。マスキング前提の主張を削除）。同日の版が公開済みのため枝番にする。
 const (
-	usTermsVersion         = "us-terms-2026-12-17b"
+	usTermsVersion         = "us-terms-2026-12-20b"
 	usPrivacyVersion       = "us-privacy-2026-12-17b"
 	usCHDPPVersion         = "chdpp-2026-12-17"
 	usCoachAddendumVersion = "coach-addendum-2026-12-17"

@@ -9,16 +9,18 @@ import type { Referral } from "@/lib/coaching-coupons";
 import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
 
-// ReferralWarning は、紹介コード欄の警告。counted は、その紹介者にすでに数えられている購入者（本体 #686）。
-export type ReferralWarning = false | "invalid" | "counted";
+// ReferralWarning は、紹介コード割引が使えない理由（#2088）。
+export type ReferralWarning = false | "invalid" | "counted" | "self" | "not_first_purchase";
 
-export async function checkReferralInput(code: string, token: string | null): Promise<"ok" | "invalid" | "counted"> {
+export async function checkReferralInput(code: string, token: string | null): Promise<"ok" | Exclude<ReferralWarning, false>> {
   if (!code.trim()) return "ok";
-  const result = await apiFetch<{ valid: boolean; already_counted?: boolean }>("/v1/coaching/referrals/check", {
+  const result = await apiFetch<{ valid: boolean; already_counted?: boolean; reason?: string }>("/v1/coaching/referrals/check", {
     method: "POST", token, body: JSON.stringify({ code }),
   });
   if (result.valid) return "ok";
-  return result.already_counted ? "counted" : "invalid";
+  if (result.reason === "already_counted") return "counted";
+  if (result.reason === "self" || result.reason === "not_first_purchase") return result.reason;
+  return "invalid";
 }
 
 // useMyReferral は、自分の紹介コードの周（有効な周、なければ直近に終了した周）を読む。
@@ -70,8 +72,11 @@ export function ReferralInput({ code, onChange, warning, disabled, token }: {
         autoComplete="off" autoCapitalize="characters" maxLength={32} value={code} disabled={disabled}
         onChange={(event) => onChange(event.target.value)} />
     </label>
-    {warning === "counted" ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。")}</p>
-      : warning ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードは使えません。空欄のまま購入できます。")}</p> : null}
+    <p className="text-xs">{L("初回購入で紹介コードを入力すると20%OFFになります。クーポンとは併用できません。クーポンを選ぶと紹介コード割引は使えず、その購入は紹介として数えられません。")}</p>
+    {warning === "counted" ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードの紹介者には、あなたの購入がすでに数えられているため、割引は使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
+      : warning === "self" ? <p role="status" className="text-xs text-amber-300">{L("自分の紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
+      : warning === "not_first_purchase" ? <p role="status" className="text-xs text-amber-300">{L("紹介コードの20%割引は初回購入だけ使えます。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
+      : warning ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p> : null}
     {noOwnCode ? <p className="text-xs">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p> : null}
   </div>;
 }
@@ -80,12 +85,12 @@ export function ReferralInput({ code, onChange, warning, disabled, token }: {
 const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
 
 // 新規付与の条件。付与済みの固定額は実際に発行した条件を表示する。
-const referralHeadline = () => L("2人に紹介すると25%OFFクーポン！");
-const referralBody = () => L("購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に25%OFFクーポン1枚がプレゼントされます。");
+const referralHeadline = () => L("友達もあなたも20%OFF！");
+const referralBody = () => L("購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。");
 // 本体 #1601：見出しに隣接させる短い条件行（バナーと同じ文言）。full / compact・付与前後を問わず出す。
-const referralConditions = () => L("友達2人の購入で25%OFFクーポン1枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
+const referralConditions = () => L("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可");
 // クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
-const couponTerms = () => L("25%OFFクーポン1枚：最低利用額・割引上限なし／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
+const couponTerms = () => L("20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで／紹介コードの割引とは併用できません");
 
 export function LoadedReferralCard({ token, variant = "full" }: { token: string | null; variant?: "full" | "compact" }) {
   const { referral } = useMyReferral(token);
@@ -135,8 +140,11 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
       }}>{L("共有")}</Button> : null}
     </div>
     {copyStatus ? <p role="status" className="text-xs">{copyStatus}</p> : null}
-    {granted_at ? <p className="text-sm font-semibold">{fixedReward ?? L("25%OFFクーポン1枚をプレゼントしました")}</p>
-      : active ? <p className="text-sm font-semibold">{friend_count === 1 ? L("あと1人で25%OFFクーポン1枚") : L("あと2人で25%OFFクーポン1枚")}</p> : null}
+    {fixedReward ? <p className="text-sm font-semibold">{fixedReward}</p> : null}
+    {(referral.pending_count ?? 0) > 0 ? <p className="text-sm font-semibold">{L("付与待ちの20%OFFクーポン {v0}枚（コーチの回答返却と回答期限48時間の経過後に使えます）", { v0: referral.pending_count })}</p> : null}
+    {(referral.available_count ?? 0) > 0 ? <p className="text-sm font-semibold">{L("使える20%OFFクーポン {v0}枚", { v0: referral.available_count })}</p> : null}
+    {(referral.offset_yen ?? 0) > 0 ? <p className="text-sm">{L("相殺残高 ¥{v0}（次に紹介クーポンを使うとき、割引額から差し引かれます）", { v0: referral.offset_yen?.toLocaleString("ja-JP") })}</p> : null}
+    {active && !referral.pending_count && !referral.available_count ? <p className="text-sm font-semibold">{L("友達1人の購入ごとに20%OFFクーポン1枚")}</p> : null}
     {!compact && granted_at && expires_at ? <div className="space-y-1 text-xs">
       <p>{L("付与日 {v0}", { v0: formatDateTime(granted_at) })}</p>
       <p>{L("有効期限 {v0}", { v0: formatDateTime(expires_at) })}</p>

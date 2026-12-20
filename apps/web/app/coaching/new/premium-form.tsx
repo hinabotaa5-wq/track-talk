@@ -389,7 +389,8 @@ export function PremiumRequestForm() {
     ?? couponOptions.find((option) => option.usable);
   const couponBlocked = !isUS && !!coach && !selectedCoupon;
   const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
-  const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0 : 0;
+  const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0
+    : !isUS && method !== "coupon" && referralCode.trim() ? Math.floor(priceYen * 20 / 100) : 0;
   const cashPrice = couponCashPrice(priceYen, couponYen);
   const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
   // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
@@ -730,7 +731,8 @@ export function PremiumRequestForm() {
           plan: "premium", tier, event, events, pb: pb.trim() || null, goal_time: goalTime.trim() || null, groups: uploaded,
           method: "card", use_coupon: method === "coupon",
           coupon_id: !isUS && method === "coupon" ? selectedCoupon?.coupon.id ?? undefined : undefined,
-          referral_code: referralEligible ? referralCode : undefined, requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...translationConsentBody(translationRequired, translationChecked), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()),
+          referral_code: referralEligible ? referralCode : undefined,
+          referral_discount: referralEligible && !!referralCode.trim(), requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...translationConsentBody(translationRequired, translationChecked), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()),
         };
       let usdCheckout;
       if (isUS) {
@@ -810,6 +812,7 @@ export function PremiumRequestForm() {
               plan="premium"
               coachID={coach.id}
               useCoupon={method === "coupon"}
+              referralCode={method === "coupon" ? "" : referralCode}
               initialState={residence.state}
               disabled={pending}
               onQuoteChange={setUsTaxQuote}

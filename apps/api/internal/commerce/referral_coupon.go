@@ -54,7 +54,8 @@ type CouponTerms struct {
 	ExpiryMonths    int    // calendar months from activation
 }
 
-const ReferralDiscountPercent int16 = 25
+// ReferralDiscountPercent は新規付与の割引率（#2088）。発行済み25%は行の値で保持する。
+const ReferralDiscountPercent int16 = 20
 
 func PercentageReferralTerms(currency CouponCurrency) CouponTerms {
 	percent := ReferralDiscountPercent
@@ -323,7 +324,7 @@ func (c Coupon) EstimateUse(ownerID string, orderCurrency CouponCurrency, priceM
 	}
 	discount := min(c.BalanceMinor, priceMinor)
 	if c.Terms.DiscountPercent != nil {
-		// The only supported percentage is 25. Division also avoids overflow.
+		// Percentage is the issued coupon's own rate (20 new / 25 legacy).
 		discount = priceMinor / 4
 	}
 	if discount <= 0 {

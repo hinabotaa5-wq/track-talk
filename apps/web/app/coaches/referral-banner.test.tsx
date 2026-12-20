@@ -32,12 +32,12 @@ const { CoachesView } = await import("./page-view");
 
 // 本体 #1031：紹介特典を ¥500 クーポン（#1453 で ¥2,000）に変え、バナー・説明ページ・紹介カードの見出しを揃える。
 // 旧見出し（1回無料・1,000円無料・無料チケット）はどこにも残さない。
-const HEADLINE_JA = "2人に紹介すると25%OFFクーポン！";
+const HEADLINE_JA = "友達もあなたも20%OFF！";
 const OLD_HEADLINES_JA = ["2人に紹介すると、1回(1000円)無料！", "友達2人に紹介すると、1回分(1,000円)無料！", "友達2人に紹介すると、1回無料！"];
-const BODY_JA = "購入すると、紹介コードが発行されます。そのコードで友達2人が購入すると、紹介してくれた方に25%OFFクーポン1枚がプレゼントされます。";
+const BODY_JA = "購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。";
 const HEADLINE_EN = "Refer 2 friends, get a 25% OFF coupon!";
 const OLD_HEADLINES_EN = ["Refer 2 people, get 1 free (¥1,000)!", "Refer two friends and get one free review (¥1,000)!", "Refer two friends and get a free review!"];
-const CONDITIONS_JA = "友達2人の購入で25%OFFクーポン1枚・有効期限6か月・本人のみ・1回の申込に1枚まで";
+const CONDITIONS_JA = "友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可";
 const CONDITIONS_EN = "One 25% OFF coupon when two friends buy · valid for 6 months · recipient only · one per request";
 const BODY_EN = "When you make a purchase, you get a referral code. When 2 friends buy with that code, the person who referred them gets one 25% OFF coupon.";
 

@@ -2710,8 +2710,8 @@ const referralBanner = () => container.querySelector('a[href="/referral"]');
 it("#1601 T-A4・#1612：受付中で標準3,000円ちょうどのコーチがいれば、タイトルだけの紹介バナーを出す", async () => {
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 3000 }));
   await render();
-  expect(referralBanner()?.textContent).toContain("2人に紹介すると25%OFFクーポン！");
-  expect(referralBanner()?.textContent).not.toContain("友達2人の購入で25%OFFクーポン1枚・有効期限6か月・本人のみ・1回の申込に1枚まで");
+  expect(referralBanner()?.textContent).toContain("友達もあなたも20%OFF！");
+  expect(referralBanner()?.textContent).not.toContain("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可");
   expect(before(referralBanner(), lead())).toBe(true);
 });
 

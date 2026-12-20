@@ -18,6 +18,7 @@ package httpx
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -326,6 +327,15 @@ func (s *Server) restoreWonChargeback(ctx context.Context, ev stripe.Event) erro
 	d, ok := parseFraudDispute(ev)
 	if !ok || d.Status != "won" {
 		return nil
+	}
+	// #2088: チャージバックで取り消した grant・相殺を戻す（判定の有無によらない）。
+	var intent struct {
+		PaymentIntent string `json:"payment_intent"`
+	}
+	if json.Unmarshal(ev.Data.Object, &intent) == nil && intent.PaymentIntent != "" {
+		_ = s.tx(ctx, func(q *db.Queries) error {
+			return q.RestoreReferralGrantsByPaymentIntent(ctx, intent.PaymentIntent)
+		})
 	}
 	var restored bool
 	var det chargebackDetermination

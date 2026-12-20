@@ -15,8 +15,8 @@ import (
 // Fixed-value coupons retain their original minimum. Percentage coupons have no minimum.
 const couponMinPriceYen int32 = 3000
 const couponMinPriceMessage = "クーポンは3,000円以上の申込みで使えます"
-const referralCouponPercent int16 = 25
-const referralRewardTerms = "25%OFFクーポン1枚：最低利用額・割引上限なし／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで"
+const referralCouponPercent int16 = 20
+const referralRewardTerms = "20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで／紹介コードの割引とは併用できません"
 
 // couponCashPrice は、価格 price にクーポン discount を適用したときの選手の支払額（0円未満にはしない）。
 func couponCashPrice(price, discount int32) int32 {
@@ -35,7 +35,12 @@ func couponDiscount(price int32, c db.CoachingCoupon) (int32, bool) {
 	return min(price, c.AmountYen), price >= couponMinPriceYen
 }
 
-func selectReviewCoupon(coupons []db.CoachingCoupon, couponID *uuid.UUID, price int32) (db.CoachingCoupon, int32, error) {
+// selectReviewCoupon は相殺残高を差し引いた実割引額が最大の枚を選ぶ（同額は期限の早いもの）。
+func selectReviewCoupon(coupons []db.CoachingCoupon, couponID *uuid.UUID, price int32, offset ...int64) (db.CoachingCoupon, int32, error) {
+	var offsetBal int64
+	if len(offset) > 0 {
+		offsetBal = offset[0]
+	}
 	var selected db.CoachingCoupon
 	var largest int32
 	belowMinimum := false
@@ -44,11 +49,12 @@ func selectReviewCoupon(coupons []db.CoachingCoupon, couponID *uuid.UUID, price 
 		if couponID != nil && coupon.ID != *couponID {
 			continue
 		}
-		discount, usable := couponDiscount(price, coupon)
+		gross, usable := couponDiscount(price, coupon)
 		if !usable {
 			belowMinimum = true
 			continue
 		}
+		discount := gross - int32(min(offsetBal, int64(gross)))
 		if selected.ID == uuid.Nil || discount > largest {
 			selected, largest = coupon, discount
 		}
@@ -64,11 +70,18 @@ func selectReviewCoupon(coupons []db.CoachingCoupon, couponID *uuid.UUID, price 
 }
 
 func couponForOrder(ctx context.Context, q *db.Queries, owner uuid.UUID, couponID *uuid.UUID, price int32) (db.CoachingCoupon, int32, error) {
+	if _, err := q.ActivateDueReferralGrants(ctx, owner); err != nil {
+		return db.CoachingCoupon{}, 0, err
+	}
 	coupons, err := q.ListAvailableCoachingCoupons(ctx, owner)
 	if err != nil {
 		return db.CoachingCoupon{}, 0, err
 	}
-	return selectReviewCoupon(coupons, couponID, price)
+	offset, err := q.ReferralOffsetBalance(ctx, owner, "JPY")
+	if err != nil {
+		return db.CoachingCoupon{}, 0, err
+	}
+	return selectReviewCoupon(coupons, couponID, price, offset)
 }
 
 func couponJSON(coupons []db.CoachingCoupon) map[string]any {
@@ -107,11 +120,24 @@ func reserveReviewCoupon(ctx context.Context, q *db.Queries, owner uuid.UUID, co
 	if err != nil {
 		return err
 	}
-	discount, usable := couponDiscount(rr.BasePriceYen, c)
-	if !usable || discount != rr.CouponDiscountYen {
+	gross, usable := couponDiscount(rr.BasePriceYen, c)
+	offsetBal, err := q.ReferralOffsetBalance(ctx, owner, "JPY")
+	if err != nil {
+		return err
+	}
+	applied := min(offsetBal, int64(gross))
+	if !usable || gross-int32(applied) != rr.CouponDiscountYen {
 		return &ticketRuleError{"coupon_unavailable", "クーポンの内容が変わりました。画面を更新してください"}
 	}
-	return q.ReserveCoupon(ctx, db.ReserveCouponParams{ID: c.ID, RequestID: &rr.ID})
+	if err := q.ReserveCoupon(ctx, db.ReserveCouponParams{ID: c.ID, RequestID: &rr.ID}); err != nil {
+		return err
+	}
+	if applied > 0 {
+		if _, err := q.ReferralOffsetApply(ctx, owner, "JPY", -applied, "offset_use", "offset-use:"+rr.ID.String()); err != nil {
+			return err
+		}
+	}
+	return q.SetReviewDiscountSnapshot(ctx, rr.ID, "coupon", c.DiscountPercent, gross, int32(applied), nil, nil)
 }
 
 // consumeReviewCoupon は、返却した依頼のクーポンを使用済にする。支払いが0円になった依頼の報酬もここで記録する
@@ -141,6 +167,21 @@ func releaseReviewCoupon(ctx context.Context, q *db.Queries, id uuid.UUID) error
 	}
 	if c.Status != "reserved" {
 		return nil
+	}
+	if c.RequestID != nil && c.OwnerID != nil {
+		if _, _, _, off, _, _, err := q.ReviewDiscountSnapshot(ctx, *c.RequestID); err == nil && off > 0 {
+			if _, err := q.ReferralOffsetApply(ctx, *c.OwnerID, "JPY", int64(off), "offset_restore", "offset-restore:"+c.RequestID.String()); err != nil {
+				return err
+			}
+		}
+		if pending, err := q.GrantCancelPendingForCoupon(ctx, c.ID); err != nil {
+			return err
+		} else if pending {
+			if err := q.EndCoupon(ctx, db.EndCouponParams{Status: "canceled", ID: c.ID}); err != nil {
+				return err
+			}
+			return q.FinalizeGrantCancelForCoupon(ctx, c.ID)
+		}
 	}
 	refunded, err := q.CouponRewardHasRefund(ctx, &c.ID)
 	if err != nil {
@@ -256,12 +297,27 @@ func (s *Server) myCoupons(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	_ = s.activateReferralGrants(r.Context(), p.ID)
 	coupons, err := s.q.ListAvailableCoachingCoupons(r.Context(), p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	pending, err := s.q.PendingCoachingCoupons(r.Context(), p.ID)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	_, _, offsetJPY, offsetUSD, err := s.q.ReferralGrantCounts(r.Context(), p.ID)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
 	w, read := s.coachingReadOnSuccess(w, r, p.ID, "player", nil, "/me/coaching/tickets")
 	defer read()
-	JSON(w, 200, map[string]any{"coupons": couponJSON(coupons)})
+	out := couponJSON(coupons)
+	out["pending"] = couponJSON(pending)["items"]
+	out["offset_yen"] = offsetJPY
+	out["offset_usd_cents"] = offsetUSD
+	JSON(w, 200, map[string]any{"coupons": out})
 }

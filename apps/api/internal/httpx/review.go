@@ -281,6 +281,9 @@ type reviewRequestReq struct {
 	UseTickets   bool   `json:"use_tickets"`
 	TicketKind   string `json:"ticket_kind"`
 	ReferralCode string `json:"referral_code"`
+	// 紹介コードで初回購入20%割引を明示的に要求するか（#2088）。旧Webが
+	// コードだけ送った申込みでは割引を黙って適用しない。
+	ReferralDiscount bool `json:"referral_discount"`
 	// 紹介特典のクーポンを1枚使うか。coupon_id を指定したらその1枚、なければ割引額が最大の枚（同額なら期限が早いもの）。
 	UseCoupon bool       `json:"use_coupon"`
 	CouponID  *uuid.UUID `json:"coupon_id"`
@@ -490,6 +493,21 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	cashPrice := int32(0)
 	couponYen := int32(0)
+	var referralReferrer *uuid.UUID
+	var referralCodeSnap *string
+	if useCoupon && req.ReferralDiscount {
+		writeCheckoutError(w, stackingError())
+		return
+	}
+	if req.ReferralDiscount && len(fields) == 0 {
+		referrer, code, err := resolveReferralDiscount(r.Context(), s.q, p.ID, req.ReferralCode)
+		if err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
+		referralReferrer, referralCodeSnap = &referrer, &code
+		couponYen = int32(int64(basePrice) * int64(referralDiscountPercent) / 100)
+	}
 	if useCoupon && len(fields) == 0 {
 		_, discount, err := couponForOrder(r.Context(), s.q, p.ID, req.CouponID, basePrice)
 		if err != nil {
@@ -564,15 +582,22 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if useCoupon {
+	if useCoupon || req.ReferralDiscount {
 		// 同時に送られた2本が、どちらも「まだ0本」と読んで作られないように、ロックを取ってから確かめ直す。
 		if err := q.LockReviewRequester(r.Context(), p.ID); err != nil {
 			MapDBError(w, err)
 			return
 		}
 	}
+	if req.ReferralDiscount {
+		// 本人ロック内で初回購入・重複を再判定し、並行申込の二重割引を防ぐ。
+		if _, _, err := resolveReferralDiscount(r.Context(), q, p.ID, req.ReferralCode); err != nil {
+			writeCheckoutError(w, err)
+			return
+		}
+	}
 	if payments {
-		if !requireUnpaidReviewRoom(w, r, q, p.ID, useCoupon) {
+		if !requireUnpaidReviewRoom(w, r, q, p.ID, useCoupon || req.ReferralDiscount) {
 			return
 		}
 	}
@@ -635,6 +660,13 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 	// US 同意は注文ID付きで同意ログに記録する（申込作成と同一トランザクション）。
 	if country == "US" {
 		if err := recordUSConsents(r.Context(), q, p.ID, req.USConsentLanguage, rr.ID.String()); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
+	if req.ReferralDiscount {
+		pct := referralDiscountPercent
+		if err := q.SetReviewDiscountSnapshot(r.Context(), rr.ID, "referral_code", &pct, couponYen, 0, referralReferrer, referralCodeSnap); err != nil {
 			MapDBError(w, err)
 			return
 		}

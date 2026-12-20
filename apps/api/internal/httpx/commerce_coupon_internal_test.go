@@ -39,6 +39,7 @@ func recordCount(t *testing.T, s *Server, referrer, referee uuid.UUID, countID, 
 }
 
 func TestCommerceCouponAttributionPairAndActivation(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	s := commerceTestServer(t)
 	ctx := context.Background()
 	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)

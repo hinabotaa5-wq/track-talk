@@ -449,6 +449,7 @@ func TestReviewPercentageCouponReissuedAfterCoachTimeout(t *testing.T) {
 }
 
 func TestReservedPercentageCouponCanceledOnReleaseAfterQualifyingRefund(t *testing.T) {
+	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)

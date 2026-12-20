@@ -71,7 +71,7 @@ import (
 // terms-2026-12-18: 穴調査 11-4（第6条に回答が医療上の診断・治療・リハビリの指示ではない旨、
 // 第7条にコーチが医療判断をしない義務を追加）。通知＋継続利用（#1864）で、再同意ゲートは出さない。
 const (
-	termsDocumentVersion      = "terms-2026-12-18"
+	termsDocumentVersion      = "terms-2026-12-20b"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
 	privacyDocumentVersion    = "privacy-2026-12-17b"
 	// Provisional retention approved in #953; replace here after legal confirmation.

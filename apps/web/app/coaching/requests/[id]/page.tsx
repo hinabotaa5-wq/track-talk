@@ -299,8 +299,8 @@ function ReviewRequestView() {
 
   return (
     <div className="mx-auto max-w-md space-y-5">
-      {/* 紹介の案内は、クーポンを使わず定価（この依頼の価格。本体 #1052 でコーチごと）で払った申込みだけ。 */}
-      {completedPayment && request.payment?.amount_yen === (request.base_price_yen ?? reviewPriceYen) && !request.coupon_discount_yen ? <LoadedReferralCard token={token} variant="compact" /> : null}
+      {/* 紹介の案内は支払いの済んだ申込みに出す（#2088：クーポン利用・紹介コード割引購入でも出す。#2095 と同じ最終形）。 */}
+      {completedPayment ? <LoadedReferralCard token={token} variant="compact" /> : null}
       {offerPushGuide && token ? <ReviewCompletionPushGuide key={`${session.user.id}:${id}`} id={id} userId={session.user.id} token={token} /> : null}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">

@@ -296,6 +296,19 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 		// 起点注文の全額返金が確定したら、紹介の周と未使用特典を取り消す（#1961）。
 		// 部分返金（単位単位）では取り消さない。
 		if plan.fully {
+			// #2088: この注文で付与された grant を取り消し（使用済みは相殺記録）、
+			// クーポン購入で差し引いた相殺残高を戻す。
+			if err := q.CancelReferralGrantBySource(ctx, "order:"+plan.orderID, "refund"); err != nil {
+				return err
+			}
+			if kind, _, _, off, _, err := q.USDCheckoutDiscountSnapshot(ctx, plan.orderID); err == nil &&
+				kind != nil && *kind == "coupon" && off > 0 {
+				if order, err := q.GetCommerceOrder(ctx, plan.orderID); err == nil {
+					if _, err := q.ReferralOffsetApply(ctx, order.UserID, "USD", off, "offset_restore", "offset-restore:"+plan.orderID); err != nil {
+						return err
+					}
+				}
+			}
 			return q.VoidReferralOriginOrder(ctx, plan.orderID)
 		}
 		return nil

@@ -33,7 +33,13 @@ function CouponBalance({ coupons }: { coupons: CouponSummary }) {
           </li>
         ))}
       </ul>
-      <p className="text-xs">{L("本人のみ・1回の申込みに1枚まで・現金への払戻しなし")}</p>
+      {(coupons.pending?.length ?? 0) > 0 ? <div className="space-y-1">
+        <p className="font-semibold">{L("付与待ち {n} 枚", { n: coupons.pending?.length })}</p>
+        {(coupons.pending ?? []).map((coupon) => <p key={coupon.id} className="text-xs">{couponLabel(coupon)} · {L("コーチの回答返却と回答期限48時間の経過後に使えるようになります。有効化から6か月有効です。")}</p>)}
+      </div> : null}
+      {(coupons.offset_yen ?? 0) > 0 ? <p className="text-xs">{L("相殺残高 ¥{v0}（次に紹介クーポンを使うとき、割引額から差し引かれます。割引額が相殺残高以下のときは割引0円でクーポンが消費されます）", { v0: coupons.offset_yen?.toLocaleString("ja-JP") })}</p> : null}
+      {(coupons.offset_usd_cents ?? 0) > 0 ? <p className="text-xs">{L("相殺残高 ${v0}（次に紹介クーポンを使うとき、割引額から差し引かれます）", { v0: ((coupons.offset_usd_cents ?? 0) / 100).toFixed(2) })}</p> : null}
+      <p className="text-xs">{L("本人のみ・1回の申込みに1枚まで・現金への払戻しなし・紹介コードの割引とは併用不可")}</p>
       {count > 0 ? (
         <Link href="/coaching" className="inline-block text-xs text-blue-300 underline">{L("コーチを選んでクーポンを使う")}</Link>
       ) : (
