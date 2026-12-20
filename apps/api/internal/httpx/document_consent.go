@@ -81,8 +81,12 @@ import (
 // 効力発生日は 2027-01-18（日本時間）で、周知開始（掲載とベル通知の遅い方）は
 // 2027-01-04 までに行うことが条件。間に合わない場合はデプロイ・通知の前に
 // 効力発生日を後ろへ移すこと。最終更新日は2026年12月21日。
+// terms-2026-12-21b: 本体 #2135（規約第2条の米国ON前文面を現行の対象地域表現に
+// 合わせる実態是正。特商法表示も同文面に揃える）。同日版 terms-2026-12-21
+// （#2122）と区別するため枝番にする。最終更新日は2026年12月21日のまま。
+// 米国版は本文無変更のため据え置く。ベル送信はせず、効力はデプロイ時から。
 const (
-	termsDocumentVersion      = "terms-2026-12-21"
+	termsDocumentVersion      = "terms-2026-12-21b"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
 	privacyDocumentVersion    = "privacy-2026-12-17b"
 	// Provisional retention approved in #953; replace here after legal confirmation.
