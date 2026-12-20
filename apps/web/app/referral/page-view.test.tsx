@@ -61,7 +61,9 @@ it("日本語で見出し・全ステップ・注意書き・末尾リンクを�
   expect(text).not.toContain("紹介コードを使わずに購入すると、あなたの紹介コードが発行されます");
   expect(text).not.toContain("知っておいてほしいこと");
   expect(text).not.toContain("あなたの紹介コードと進捗を見る");
-  const noteItems = [...container.querySelectorAll("ul > li")].map((li) => li.textContent ?? "");
+  // 条件6項目も箇条書き（本体 #2139）のため、注意点の ul だけを見る。
+  const noteList = [...container.querySelectorAll("ul")].at(-1);
+  const noteItems = [...(noteList?.querySelectorAll(":scope > li") ?? [])].map((li) => li.textContent ?? "");
   expect(noteItems).toHaveLength(8);
   expect(text).toContain("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。");
   expect(noteItems).toEqual([
@@ -188,30 +190,44 @@ it("#1601 T-A3: メタデータ description にクーポンに最低利用額が
 });
 
 // 本体 #1612 T3・T4：バナーから移した条件文を、タイトル直下・紹介の流れの前に表示する。
-const CONDITIONS_JA = "友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可";
-const CONDITIONS_EN = "Your friend gets 20% OFF their first purchase · you get one 20% OFF coupon per friend · valid 6 months after activation · recipient only · one per request · cannot combine with a coupon";
+const CONDITIONS_JA = [
+  "友達の初回購入で友達も20%OFF",
+  "あなたにも友達1人ごとに20%OFFクーポン1枚",
+  "有効化から6か月",
+  "本人のみ",
+  "1回の申込に1枚まで",
+  "クーポンとの併用不可",
+];
+const CONDITIONS_EN = [
+  "Your friend gets 20% OFF their first purchase",
+  "You get one 20% OFF coupon per friend",
+  "Valid 6 months after activation",
+  "Recipient only",
+  "One per request",
+  "Cannot combine with a coupon",
+];
 
-it("#1612 T3: 条件文をタイトル直下・紹介の流れの前に表示する（JA）", async () => {
+it("#1612 T3・#2139: 条件6項目を箇条書きでタイトル直下・紹介の流れの前に表示する（JA）", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralGuideView />));
   const h1 = container.querySelector("h1");
-  const conditions = [...container.querySelectorAll("p")].find((el) => el.textContent === CONDITIONS_JA);
+  const conditions = [...container.querySelectorAll("ul")].find((el) => [...el.querySelectorAll("li")].map((li) => li.textContent).join("|") === CONDITIONS_JA.join("|"));
   const flow = [...container.querySelectorAll("h2")].find((el) => el.textContent === "紹介の流れ");
   expect(conditions).toBeDefined();
   expect(h1?.compareDocumentPosition(conditions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(conditions!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
-it("#1612 T4: 条件文の英訳をタイトル直下・紹介の流れの前に表示し、日本語は残らない（EN）", async () => {
+it("#1612 T4・#2139: 条件6項目の英訳を箇条書きでタイトル直下・紹介の流れの前に表示し、日本語は残らない（EN）", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await act(async () => root.render(<ReferralGuideView />));
   const h1 = container.querySelector("h1");
-  const conditions = [...container.querySelectorAll("p")].find((el) => el.textContent === CONDITIONS_EN);
+  const conditions = [...container.querySelectorAll("ul")].find((el) => [...el.querySelectorAll("li")].map((li) => li.textContent).join("|") === CONDITIONS_EN.join("|"));
   const flow = [...container.querySelectorAll("h2")].find((el) => el.textContent === "How it works");
   expect(conditions).toBeDefined();
   expect(h1?.compareDocumentPosition(conditions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(conditions!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(container.textContent).not.toContain(CONDITIONS_JA);
-  expect(en[CONDITIONS_JA]).toBe(CONDITIONS_EN);
+  for (const item of CONDITIONS_JA) expect(container.textContent).not.toContain(item);
+  CONDITIONS_JA.forEach((item, i) => expect(en[item]).toBe(CONDITIONS_EN[i]));
 });

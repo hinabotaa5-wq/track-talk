@@ -8,6 +8,7 @@ import { apiFetch } from "@/lib/api";
 import type { Referral } from "@/lib/coaching-coupons";
 import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
+import { ReferralConditionsList } from "@/components/referral-conditions";
 
 // ReferralWarning は、紹介コード割引が使えない理由（#2088）。
 export type ReferralWarning = false | "invalid" | "counted" | "self" | "not_first_purchase";
@@ -87,8 +88,7 @@ const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
 // 新規付与の条件。付与済みの固定額は実際に発行した条件を表示する。
 const referralHeadline = () => L("友達もあなたも20%OFF！");
 const referralBody = () => L("購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。");
-// 本体 #1601：見出しに隣接させる短い条件行（バナーと同じ文言）。full / compact・付与前後を問わず出す。
-const referralConditions = () => L("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可");
+// 本体 #1601：見出しに隣接させる条件（紹介ページと同じ6項目）。full / compact・付与前後を問わず箇条書きで出す（本体 #2139）。
 // クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
 const couponTerms = () => L("20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで／紹介コードの割引とは併用できません");
 
@@ -109,7 +109,7 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
   return <section className={compact ? "app-card space-y-1 rounded-xl p-3" : "app-card space-y-2 rounded-xl p-4"}>
     <h2 className={compact ? "text-sm font-semibold" : "font-semibold"}>{referralHeadline()}</h2>
     {compact ? null : <p className="text-sm">{referralBody()}</p>}
-    <p className="text-xs">{referralConditions()}</p>
+    <ReferralConditionsList className="text-xs" />
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p className="text-sm">{L("あなたの紹介コード")} <strong className={active ? "font-mono tracking-wider" : "font-mono tracking-wider text-slate-500 line-through decoration-red-500 decoration-2"}>{code}</strong></p>
       {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" onClick={async () => {
