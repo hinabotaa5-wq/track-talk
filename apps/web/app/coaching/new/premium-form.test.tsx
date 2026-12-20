@@ -518,8 +518,8 @@ it("PT6: POST が失敗した後の再送信では完了済み動画をアップ
 });
 
 it.each([
-  ["invalid", "この紹介コードは使えません。空欄のまま購入できます。"],
-  ["counted", "この紹介コードの紹介者には、あなたの購入がすでに数えられています。空欄のまま購入できます。"],
+  ["invalid", "この紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。"],
+  ["counted", "この紹介コードの紹介者には、あなたの購入がすでに数えられているため、割引は使えません。コードを外して定価で購入する場合は、もう一度確定してください。"],
 ] as const)("紹介コードチェックが %s のときはロックを解放し、空欄で再確定できる（本体 #1120 T3・T4）", async (result, warning) => {
   const baseApi = apiFetch.getMockImplementation()!;
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {

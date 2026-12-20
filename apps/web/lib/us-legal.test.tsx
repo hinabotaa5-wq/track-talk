@@ -71,7 +71,7 @@ it("規約に非専属・辞退自由・客観基準と通知弁明・返金条�
   // 確定決定: coach-set pricing, $5 floor, premium five videos, coupon, tax.
   expect(termsText).toContain("minimum price is $5");
   expect(termsText).toContain("total of up to five videos");
-  expect(termsText).toContain("one 25% OFF coupon with no minimum purchase or discount cap");
+  expect(termsText).toContain("one 20% OFF coupon with no minimum purchase or discount cap");
   expect(termsText).toContain("including the $20 minimum");
   expect(termsText).toContain("six calendar months");
 });

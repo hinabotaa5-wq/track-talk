@@ -47,7 +47,7 @@ it("紹介者にすでに数えられている購入者には、その旨を伝�
   expect(await checkReferralInput("ABCDEF", "test")).toBe("invalid");
   expect(await checkReferralInput("  ", "test")).toBe("ok");
   await renderInput("", null, "counted");
-  expect(container.textContent).toContain("この紹介コードの紹介者には、あなたの購入がすでに数えられています。");
+  expect(container.textContent).toContain("この紹介コードの紹介者には、あなたの購入がすでに数えられているため、割引は使えません。");
 });
 
 it("入力欄のラベルは「紹介コード」だけで、「友達からもらった場合」を含まない", async () => {
@@ -339,8 +339,8 @@ it("紹介コードの input は共通の Input のクラス（rounded-md・bord
 
 // 本体 #1453 T9：マイページの進捗ラベルと条件文は ¥2,000 表記。英語表示でも ¥2,000 のまま（ドル換算しない）。
 it.each([
-  { friend_count: 0, ja: "友達1人の購入ごとに20%OFFクーポン1枚", en: "2 more friends for one 25% OFF coupon" },
-  { friend_count: 1, ja: "友達1人の購入ごとに20%OFFクーポン1枚", en: "1 more friend for one 25% OFF coupon" },
+  { friend_count: 0, ja: "友達1人の購入ごとに20%OFFクーポン1枚", en: "One 20% OFF coupon for each friend who buys" },
+  { friend_count: 1, ja: "友達1人の購入ごとに20%OFFクーポン1枚", en: "One 20% OFF coupon for each friend who buys" },
 ])("進捗ラベルは ¥2,000 クーポンで、英語表示でも円のまま（friend_count=$friend_count）", async ({ friend_count, ja, en: label }) => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   const { en } = await import("@/lib/i18n-en");
@@ -353,7 +353,7 @@ it.each([
   try {
     await act(async () => root.render(<LoadedReferralCard token="test" variant="compact" key="en" />));
     expect(container.textContent).toContain(label);
-    expect(container.textContent).toContain("Refer 2 friends, get a 25% OFF coupon!");
+    expect(container.textContent).toContain("20% OFF for your friend and for you!");
     expect(container.textContent).not.toContain("$");
   } finally {
     setActiveLocale("ja");

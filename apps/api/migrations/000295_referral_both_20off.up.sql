@@ -1,29 +1,31 @@
 -- 紹介両方20%OFF（#2088）。発行済み25%・固定額は書き換えない。
 -- #2095 が 000294 を使うため本 migration は 000295。マージ直列時に番号衝突が
 -- あれば後続側を繰り下げる（payment-counts は latest-migration.sh が焼き込む）。
+-- 既存表への制約付け直しは NOT VALID で追加し、検証は 000296 で行う
+-- （追加と検証を分ける決まり、docs/cloud-run-deploy.md）。
 
 ALTER TABLE coaching_coupons DROP CONSTRAINT coaching_coupons_terms_check,
     ADD CONSTRAINT coaching_coupons_terms_check CHECK (
         (discount_percent IS NULL AND amount_yen > 0) OR
-        (discount_percent IN (20, 25) AND amount_yen = 0));
+        (discount_percent IN (20, 25) AND amount_yen = 0)) NOT VALID;
 ALTER TABLE commerce_coupon_pairs DROP CONSTRAINT commerce_coupon_pairs_terms_check,
     ADD CONSTRAINT commerce_coupon_pairs_terms_check CHECK (
         (discount_percent IS NULL AND face_minor > 0 AND min_price_minor > 0) OR
-        (discount_percent IN (20, 25) AND face_minor = 0 AND min_price_minor = 0));
+        (discount_percent IN (20, 25) AND face_minor = 0 AND min_price_minor = 0)) NOT VALID;
 ALTER TABLE commerce_coupons DROP CONSTRAINT commerce_coupons_terms_check,
     ADD CONSTRAINT commerce_coupons_terms_check CHECK (
         (discount_percent IS NULL AND face_minor > 0 AND min_price_minor > 0 AND balance_minor + reserved_minor <= face_minor) OR
-        (discount_percent IN (20, 25) AND face_minor = 0 AND min_price_minor = 0 AND balance_minor = 0));
+        (discount_percent IN (20, 25) AND face_minor = 0 AND min_price_minor = 0 AND balance_minor = 0)) NOT VALID;
 
 -- 国内クーポンに pending（履行完了＋48時間期限判定待ち）を足す。
 ALTER TABLE coaching_coupons DROP CONSTRAINT coaching_coupons_status_check,
     ADD CONSTRAINT coaching_coupons_status_check
-        CHECK (status IN ('pending', 'unused', 'reserved', 'used', 'expired', 'canceled'));
+        CHECK (status IN ('pending', 'unused', 'reserved', 'used', 'expired', 'canceled')) NOT VALID;
 
 -- USD カウントの新規状態 granted（ペアではなく1人ごとに付与済み）。
 ALTER TABLE commerce_referral_counts DROP CONSTRAINT commerce_referral_counts_status_check,
     ADD CONSTRAINT commerce_referral_counts_status_check
-        CHECK (status IN ('unpaired', 'paired', 'dissolved', 'aged_out', 'granted'));
+        CHECK (status IN ('unpaired', 'paired', 'dissolved', 'aged_out', 'granted')) NOT VALID;
 
 -- 割引スナップショット（種別・率・額・相殺・帰属）。coupon_discount_yen /
 -- coupon_cents は実割引額（相殺後）を従来どおり保持する。

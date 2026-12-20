@@ -18,7 +18,7 @@ export async function checkReferralInput(code: string, token: string | null): Pr
     method: "POST", token, body: JSON.stringify({ code }),
   });
   if (result.valid) return "ok";
-  if (result.reason === "already_counted") return "counted";
+  if (result.reason === "already_counted" || result.already_counted) return "counted";
   if (result.reason === "self" || result.reason === "not_first_purchase") return result.reason;
   return "invalid";
 }
@@ -100,7 +100,7 @@ export function LoadedReferralCard({ token, variant = "full" }: { token: string 
 
 function ReferralCard({ referral, variant = "full" }: { referral: Referral; variant?: "full" | "compact" }) {
   const [copyStatus, setCopyStatus] = useState("");
-  const { code, active, friend_count, granted_at, expires_at } = referral;
+  const { code, active, granted_at, expires_at } = referral;
   const compact = variant === "compact";
   const fixed = referral.amount_yen != null && referral.amount_yen > 0 && !referral.discount_percent;
   const fixedReward = fixed
@@ -144,7 +144,7 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
     {(referral.pending_count ?? 0) > 0 ? <p className="text-sm font-semibold">{L("付与待ちの20%OFFクーポン {v0}枚（コーチの回答返却と回答期限48時間の経過後に使えます）", { v0: referral.pending_count })}</p> : null}
     {(referral.available_count ?? 0) > 0 ? <p className="text-sm font-semibold">{L("使える20%OFFクーポン {v0}枚", { v0: referral.available_count })}</p> : null}
     {(referral.offset_yen ?? 0) > 0 ? <p className="text-sm">{L("相殺残高 ¥{v0}（次に紹介クーポンを使うとき、割引額から差し引かれます）", { v0: referral.offset_yen?.toLocaleString("ja-JP") })}</p> : null}
-    {active && !referral.pending_count && !referral.available_count ? <p className="text-sm font-semibold">{L("友達1人の購入ごとに20%OFFクーポン1枚")}</p> : null}
+    {!referral.pending_count && !referral.available_count ? <p className="text-sm font-semibold">{L("友達1人の購入ごとに20%OFFクーポン1枚")}</p> : null}
     {!compact && granted_at && expires_at ? <div className="space-y-1 text-xs">
       <p>{L("付与日 {v0}", { v0: formatDateTime(granted_at) })}</p>
       <p>{L("有効期限 {v0}", { v0: formatDateTime(expires_at) })}</p>
