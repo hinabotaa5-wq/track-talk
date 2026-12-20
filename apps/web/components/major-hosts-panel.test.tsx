@@ -146,6 +146,47 @@ describe("開催都市写真の作者・ライセンス・出典（#1553）", ()
   });
 });
 
+describe("大会詳細の開催国表示（#2099）", () => {
+  it("日本語表示では詳細に開催国を出す", async () => {
+    const view = await show([host({ city: "北京市", country: "中国", venue: "国家体育場" })]);
+    expect(view.container.textContent).toContain("開催国");
+    expect(view.container.textContent).toContain("中国");
+    await view.unmount();
+  });
+
+  it("英語表示でも詳細に開催国を英語名で出す", async () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    const view = await show([
+      host({ city: "北京市", country: "中国", venue: "国家体育場" }),
+      host({ kind: "olympics", year: 2028, city: "ロサンゼルス", country: "アメリカ合衆国", schedule_label: "2028年" }),
+    ]);
+    expect(view.container.textContent).toContain("Host country");
+    expect(view.container.textContent).toContain("China");
+    expect(view.container.textContent).toContain("United States");
+    // 日本語の国名・会場は英語表示に残さない。
+    expect(view.container.textContent).not.toContain("中国");
+    expect(view.container.textContent).not.toContain("アメリカ合衆国");
+    await view.unmount();
+  });
+
+  it("開催国が空・不明でも表示が壊れず、行ごと出さない", async () => {
+    let view = await show([host({ country: "" })]);
+    expect(view.container.textContent).toContain("東京");
+    expect(view.container.textContent).not.toContain("開催国");
+    await view.unmount();
+
+    clearMajorHosts();
+    installEnglish(en);
+    setActiveLocale("en");
+    view = await show([host({ country: "未知の国" })]);
+    expect(view.container.textContent).toContain("Details");
+    expect(view.container.textContent).not.toContain("Host country");
+    expect(view.container.textContent).not.toContain("未知の国");
+    await view.unmount();
+  });
+});
+
 describe("開催地の日程表示（英語化残件）", () => {
   it("月だけ決まった開催地は英語で月名を出し、Date TBD にしない", async () => {
     installEnglish(en);

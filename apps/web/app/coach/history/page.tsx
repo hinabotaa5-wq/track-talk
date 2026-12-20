@@ -62,7 +62,7 @@ export default function CoachHistoryPage() {
                 {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
               </p>
               {request.returned_at ? (
-                <p className="text-xs text-slate-300">{L("返却 {date}", { date: formatDateTime(request.returned_at) })}</p>
+                <p className="text-xs text-slate-300">{L("回答 {date}", { date: formatDateTime(request.returned_at) })}</p>
               ) : null}
             </div>
             <Link

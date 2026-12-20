@@ -19,6 +19,7 @@ import { useAuth } from "@/components/auth-provider";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
 import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
+import { applicationBlockMessage, applicationBlockReason, coachUnavailableMessage, pickCoachUnavailableReason } from "@/lib/application-eligibility";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { HealthInfoNotice } from "@/components/health-info-notice";
 import { Textarea } from "@/components/ui/textarea";
@@ -170,6 +171,8 @@ function StandardRequestPage() {
   const [coachesError, setCoachesError] = useState("");
   // コーチ詳細からの指定（?coach=）。受付中なら初期選択し、受付中でなければ明示を出す（指定は捨てない）。
   const [coachNotice, setCoachNotice] = useState("");
+  // 指定コーチが候補に入らない理由（本体 #2090）。自己申込み・プラン未設定などを出し分ける。
+  const [coachUnavailableReason, setCoachUnavailableReason] = useState<string | null>(null);
   const appliedCoachRef = useRef("");
   const coach = coaches.find((c) => c.id === coachID);
   const translationRequired = !!coach && translationConsentNeeded(coach.locale, translationForcedFor === coach.id);
@@ -205,7 +208,10 @@ function StandardRequestPage() {
       }
     : undefined;
   // 未成年（の可能性がある人）が自分で払うときだけ、宣言のチェックを出して必須にする（本体 #1045）。
-  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile);
+  // 未成年×海外コーチ・13歳未満は申込み自体ができない（本体 #2090）。
+  // 保護者許可チェックを出す前に理由を表示し、確定後の差し戻しにしない。
+  const blockReason = applicationBlockReason(profile, coach?.country_code);
+  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile) && !blockReason;
   // 申し込めるか（支払いのある環境では誰でも。本体 #569、#1546）。
   const reviewOpen = !!me?.review_open;
   const fetchReady = !!token && reviewOpen;
@@ -275,12 +281,16 @@ function StandardRequestPage() {
   useEffect(() => {
     if (!fetchReady) return;
     let cancelled = false;
-    apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(event)}`, { token })
-      .then((data) => { if (!cancelled) setCoaches(data.coaches); })
+    apiFetch<{ coaches: ReviewCoachOption[]; coach_unavailable_reason?: string }>(`/v1/coaching/nominees?event=${encodeURIComponent(event)}${coachID ? `&coach=${encodeURIComponent(coachID)}` : ""}`, { token })
+      .then((data) => {
+        if (cancelled) return;
+        setCoaches(data.coaches);
+        setCoachUnavailableReason(data.coach_unavailable_reason ?? null);
+      })
       .catch(() => { if (!cancelled) setCoachesError(L("コーチの一覧を読み込めませんでした。ページを開き直してください。")); })
       .finally(() => { if (!cancelled) setCoachesLoading(false); });
     return () => { cancelled = true; };
-  }, [event, token, fetchReady]);
+  }, [event, token, fetchReady, coachID]);
 
   // コーチ詳細からの ?coach= の引き継ぎ。受付中（いずれかの担当種目で nominees に含まれる）なら
   // そのコーチを初期選択し、初期の種目はコーチの担当種目の並び順を優先する。
@@ -292,11 +302,11 @@ function StandardRequestPage() {
     void (async () => {
       const lists = await Promise.all(reviewEvents.map(async (reviewEvent) => {
         try {
-          const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(reviewEvent)}`, { token });
-          return { event: reviewEvent, coaches: data.coaches as ReviewCoachOption[] | null };
+          const data = await apiFetch<{ coaches: ReviewCoachOption[]; coach_unavailable_reason?: string }>(`/v1/coaching/nominees?event=${encodeURIComponent(reviewEvent)}&coach=${encodeURIComponent(requested)}`, { token });
+          return { event: reviewEvent, coaches: data.coaches as ReviewCoachOption[] | null, reason: data.coach_unavailable_reason ?? null };
         } catch {
           // 取得に失敗した種目は判定に使わない。全種目で失敗したら何もしない。
-          return { event: reviewEvent, coaches: null as ReviewCoachOption[] | null };
+          return { event: reviewEvent, coaches: null as ReviewCoachOption[] | null, reason: null };
         }
       }));
       if (cancelled) return;
@@ -304,7 +314,9 @@ function StandardRequestPage() {
       appliedCoachRef.current = requested;
       const accepting = lists.filter(({ coaches: list }) => (list ?? []).some((c) => c.id === requested));
       if (accepting.length === 0) {
-        setCoachNotice(L("このコーチは現在、スタンダードを受け付けていません"));
+        const reason = pickCoachUnavailableReason(lists.map((item) => item.reason));
+        setCoachUnavailableReason(reason);
+        setCoachNotice(coachUnavailableMessage(reason, "standard"));
         return;
       }
       const record = accepting.flatMap(({ coaches: list }) => list ?? []).find((c) => c.id === requested);
@@ -323,7 +335,7 @@ function StandardRequestPage() {
   // 種目切替時の整合：指定コーチが今の種目で受付中にいない（切替後など）ときも、
   // 送信を止めて枠なしの注意で分かるようにする（state を増やさず描画時に判定する）。
   const coachInactiveForEvent = !!coachID && !coachesLoading && !coachesError && !coaches.some((c) => c.id === coachID);
-  const visibleCoachNotice = coachNotice || (coachInactiveForEvent ? L("このコーチは現在、スタンダードを受け付けていません") : "");
+  const visibleCoachNotice = coachNotice || (coachInactiveForEvent ? coachUnavailableMessage(coachUnavailableReason, "standard") : "");
 
   useEffect(() => {
     if (!token) return;
@@ -447,6 +459,7 @@ function StandardRequestPage() {
   function validate(): boolean {
     if (!estimate) { setError(L("料金と受付状況を確認してから送信してください。")); return false; }
     if (!coach) { setError(L("コーチを選んでください。")); return false; }
+    if (blockReason) { setError(applicationBlockMessage(blockReason)); return false; }
     if (subjectDescriptionError(subjectDescription)) { setError(L("動画の中でどの選手かを記入してください")); return false; }
     if (question.trim() && !guard.allow([question, subjectDescription, ...reviewAthleteInfoKeys.map((key) => athleteInfo[key] ?? "")].join("\n"))) return false;
     if (!question.trim()) {
@@ -566,6 +579,11 @@ function StandardRequestPage() {
 
       {!reviewOpen ? (
         <p className="text-sm text-slate-200" data-testid="review-closed">{L("この環境では支払いを受け付けていないため、申し込めません。")}</p>
+      ) : blockReason ? (
+        <div className="space-y-4">
+          <p role="note" className="text-sm text-amber-200">{applicationBlockMessage(blockReason)}</p>
+          <Link href="/coaching" className="text-sm text-blue-300 underline">{L("コーチ紹介ページを見る")}</Link>
+        </div>
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm

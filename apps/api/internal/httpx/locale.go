@@ -15,6 +15,11 @@ import (
 // Web はログイン後にその判定結果を profiles.locale へ同期する。通知は生成側（API）で
 // 受信者の profiles.locale を見て文面を決めるので、この同期が生成側と表示側の整合を保つ。
 // 未訳の箇所は日本語にフォールバックする。送るときに落ちないよう、読めない相手は ja とみなす。
+//
+// ただしコーチ側の言語判定（翻訳要否・翻訳同意枠・コーチ宛て通知）は、コーチ本人の
+// ブラウザ言語ではなく登録国で決める（本体 #2097）。海外コーチが日本語ブラウザで
+// ログインすると profiles.locale が ja に同期され、翻訳も同意枠も英語通知も働かなく
+// なっていたため。選手側はブラウザ言語判定のまま。
 
 // normalizeLocale は、言語設定を ja / en に正規化する。en 以外はすべて ja。
 func normalizeLocale(v string) string {
@@ -58,6 +63,59 @@ func recipientLocaleQ(ctx context.Context, q *db.Queries, id uuid.UUID) string {
 		return "ja"
 	}
 	return normalizeLocale(p.Locale)
+}
+
+// coachLanguageForCountry は、コーチの登録国からコーチ側の言語を決める（本体 #2097）。
+// JP は日本語、それ以外は英語。将来、非英語圏のコーチが入る場合は、
+// coach_profiles に言語の列を持たせてここで優先する形に広げる（今回は登録国判定でよい）。
+func coachLanguageForCountry(countryCode string) string {
+	if countryCode == "JP" {
+		return "ja"
+	}
+	return "en"
+}
+
+// coachLocaleQ は、コーチの登録国から決まる言語を返す。コーチ登録が無い・
+// 登録国が読めない場合は ok=false（翻訳対象外として扱う。現行の判定と一致させる）。
+func coachLocaleQ(ctx context.Context, q *db.Queries, coachID uuid.UUID) (string, bool) {
+	country, err := q.GetCoachCountryCode(ctx, coachID)
+	if err != nil || country == "" {
+		return "", false
+	}
+	return coachLanguageForCountry(country), true
+}
+
+// notificationLocaleQ は、通知の文面言語を決める（本体 #2097）。
+// コーチ宛て（宛先がコーチ画面、または契約の担当コーチ宛て）は登録国判定、
+// それ以外（選手宛て・一般のお知らせ）は受信者のブラウザ言語（profiles.locale）。
+// 同じ人がコーチと選手の両方を兼ねても、選手宛ての通知はブラウザ言語のまま。
+func notificationLocaleQ(ctx context.Context, q *db.Queries, recipient uuid.UUID, url string) string {
+	return notificationLocaleForProfile(ctx, q, recipient, url, recipientLocaleQ(ctx, q, recipient))
+}
+
+// notificationLocaleForProfile は notificationLocaleQ の、ブラウザ言語を読み済みの版。
+// プッシュ送信のようにプロフィール取得の失敗自体をエラーにしたい経路で使う。
+func notificationLocaleForProfile(ctx context.Context, q *db.Queries, recipient uuid.UUID, url, profileLocale string) string {
+	if isCoachAddressed(ctx, q, recipient, url) {
+		if locale, ok := coachLocaleQ(ctx, q, recipient); ok {
+			return locale
+		}
+	}
+	return normalizeLocale(profileLocale)
+}
+
+// isCoachAddressed は、その宛先の通知がコーチ宛てか。宛先画面で決め、
+// 契約画面（/coaching/personal/…）は契約の担当コーチかどうかで決める。
+func isCoachAddressed(ctx context.Context, q *db.Queries, recipient uuid.UUID, url string) bool {
+	role, contract := coachingNotificationDestination(url)
+	if role == "coach" {
+		return true
+	}
+	if contract != uuid.Nil {
+		got, err := q.CoachingContractNotificationRole(ctx, db.CoachingContractNotificationRoleParams{ContractID: contract, RecipientID: recipient})
+		return err == nil && got == "coach"
+	}
+	return false
 }
 
 // pushTitleEN は、プッシュ・ベルの表題の日英対応。表題はすべて固定文なので、一致すれば置き換える。
@@ -256,13 +314,10 @@ func localizePushMessage(locale string, msg push.Message) push.Message {
 }
 
 // localizeNotificationText は、ベルへ直接書き込む経路（notify を通らないもの）用に、
-// 受信者の表示言語で表題・本文を決める。読めなければ日本語のまま返す。
-func localizeNotificationText(ctx context.Context, q *db.Queries, recipient uuid.UUID, title, body string) (string, string) {
-	locale := "ja"
-	if p, err := q.GetProfileByID(ctx, recipient); err == nil {
-		locale = p.Locale
-	}
-	msg := localizePushMessage(locale, push.Message{Title: title, Body: body})
+// 通知の文面言語（コーチ宛ては登録国判定、それ以外はブラウザ言語）で表題・本文を決める。
+// url は通知の宛先。読めなければ日本語のまま返す。
+func localizeNotificationText(ctx context.Context, q *db.Queries, recipient uuid.UUID, url, title, body string) (string, string) {
+	msg := localizePushMessage(notificationLocaleQ(ctx, q, recipient, url), push.Message{Title: title, Body: body})
 	return msg.Title, msg.Body
 }
 

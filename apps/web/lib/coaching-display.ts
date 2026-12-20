@@ -4,7 +4,7 @@
 // - 選手側（選手・保護者）が書いた文：表示言語が en で英訳、ja で和訳があるとき、訳を主に原文を併記。
 // - コーチが書いた文：表示言語が ja で和訳、en で英訳があるとき、訳を主に原文を併記。
 // - 自分の書いた文・対象外（not_applicable）は常に原文だけ。ラベルも出さない。
-import { currentLocale, type Locale } from "./i18n";
+import { currentLocale, translateStoredText, type Locale } from "./i18n";
 import type { PlanMenu } from "./types";
 
 export type TranslationState = "ready" | "pending" | "failed" | "not_applicable";
@@ -34,11 +34,17 @@ export function detectOriginalLang(text: string): "ja" | "en" | undefined {
   return undefined;
 }
 
-function pick(original: string, translated: string | null | undefined, want: boolean, state?: TranslationState | null): DisplayedText {
+function pick(original: string, translated: string | null | undefined, want: boolean, state?: TranslationState | null, locale?: Locale): DisplayedText {
   const has = typeof translated === "string" && translated.trim() !== "";
   // API の表示状態が対象外・生成中・失敗のときは、訳が入っていても出さない。
   if (want && has && (state === undefined || state === null || state === "ready")) {
     return { text: translated, original, originalLang: detectOriginalLang(original), state: "ready" };
+  }
+  // 英語表示で機械翻訳が出ないときも、辞書にある定型文（グループ名・チップ文・固定見出し等）は
+  // 辞書の英訳を出す（本体 #2096）。定型文なので原文併記・自動翻訳ラベルは付けない。
+  if (locale === "en") {
+    const stored = translateStoredText(original, locale);
+    if (stored !== original) return { text: stored, original: null, state: "not_applicable" };
   }
   const resolved: TranslationState = !want
     ? "not_applicable"
@@ -51,15 +57,15 @@ function pick(original: string, translated: string | null | undefined, want: boo
 // 選手側（選手・保護者）が書いた文。en は英訳、ja は和訳（日本コーチ×英語ユーザーの向き）。
 export function athleteText(original: string, en: string | null | undefined, ja: string | null | undefined, { mine, locale = currentLocale(), state, altState }: Options): DisplayedText {
   return locale === "en"
-    ? pick(original, en, !mine, state)
-    : pick(original, ja, !mine, altState);
+    ? pick(original, en, !mine, state, locale)
+    : pick(original, ja, !mine, altState, locale);
 }
 
 // コーチが書いた文。ja は和訳、en は英訳（日本コーチ×英語ユーザーの向き）。
 export function coachText(original: string, ja: string | null | undefined, en: string | null | undefined, { mine, locale = currentLocale(), state, altState }: Options): DisplayedText {
   return locale === "ja"
-    ? pick(original, ja, !mine, state)
-    : pick(original, en, !mine, altState);
+    ? pick(original, ja, !mine, state, locale)
+    : pick(original, en, !mine, altState, locale);
 }
 
 // コーチの直す点（配列）。要素ごとに判定し、数が原文と合わない訳は使わない。

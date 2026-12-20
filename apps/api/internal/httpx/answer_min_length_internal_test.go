@@ -19,8 +19,8 @@ func TestAnswerMinLengthCounting(t *testing.T) {
 		t.Fatal("fallback locale")
 	}
 	fields := map[string]string{}
-	validateAnswerMinLength(fields, "response_total", "total", 500, 250, "ja", []answerMinField{
-		{key: "good_point", message: "good", value: "あ", minJP: 80, minEN: 45},
+	validateAnswerMinLength(fields, "response_total", "total", standardTotalMinJP, standardTotalMinEN, "ja", []answerMinField{
+		{key: "good_point", message: "good", value: "あ", minJP: standardGoodMinJP, minEN: standardGoodMinEN},
 	})
 	if fields["good_point"] == "" || fields["response_total"] == "" {
 		t.Fatalf("fields %v", fields)

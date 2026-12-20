@@ -91,9 +91,9 @@ it("添削を1件ずつ、見出し・プラン印・返却日時・詳細への
     expect(items[0].textContent).toContain("100m · コーチ");
     expect(items[0].querySelector('[data-testid="standard-badge"]')?.textContent).toBe("スタンダード");
     expect(items[0].textContent).not.toContain("スタートを見てください");
-    expect(items[0].textContent).toContain(`返却 ${formatDateTime("2026-11-24T03:00:00Z")}`);
+    expect(items[0].textContent).toContain(`回答 ${formatDateTime("2026-11-24T03:00:00Z")}`);
     expect(items[1].textContent).not.toContain("踏み切りを見てください");
-    expect(items[1].textContent).toContain(`返却 ${formatDateTime("2026-11-23T05:30:00Z")}`);
+    expect(items[1].textContent).toContain(`回答 ${formatDateTime("2026-11-23T05:30:00Z")}`);
     expect(items.map((li) => li.querySelector("a")?.getAttribute("href"))).toEqual(["/coach/requests/r1", "/coach/requests/r2"]);
     expect(items[0].querySelector("a")?.textContent).toBe("依頼を開く");
     expect(container.textContent).not.toContain("まだ返却した添削はありません。");
@@ -187,7 +187,7 @@ it("一覧には動画・見本動画・削除済みの注記を出さない", a
   }
 });
 
-it("英語では History・Returned・Open request・Standard と出す", async () => {
+it("英語では History・Answered・Open request・Standard と出す", async () => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   installEnglish(en);
   setActiveLocale("en");
@@ -196,7 +196,8 @@ it("英語では History・Returned・Open request・Standard と出す", async 
   const { container, root } = await renderPage();
   try {
     expect(container.querySelector("h1")?.textContent).toBe("History");
-    expect(container.textContent).toContain("Returned ");
+    expect(container.textContent).toContain("Answered ");
+    expect(container.textContent).not.toContain("Returned");
     expect(container.querySelector('[data-testid="standard-badge"]')?.textContent).toBe("Standard");
     expect(container.querySelector("a")?.textContent).toBe("Open request");
   } finally {

@@ -17,7 +17,7 @@ import type { CoachReviewRequest, ReviewInfoReason, ReviewInfoRequest, ReviewReq
 import { useActionLock } from "@/lib/use-action-lock";
 import { useEffect, useState, type FormEvent } from "react";
 
-// 送信直後の完了表示。チャットの配置・操作を変えず、画面上部に重ねて3秒で消す。
+// 送信直後の完了表示。チャットの配置・操作を変えず、画面の真ん中のカードで出して3秒で消す（本体 #2095）。
 export function SentBanner({ text }: { text: string }) {
   const [visible, setVisible] = useState(true);
   useEffect(() => {
@@ -26,10 +26,13 @@ export function SentBanner({ text }: { text: string }) {
   }, []);
   if (!visible) return null;
   // space-y の余白や祖先の重なり順に影響しないよう、本文の外に出す。
+  // 操作は止めない（pointer-events-none）。カードは画面中央に置く。
   return createPortal(
-    <div role="status" className="pointer-events-none fixed top-4 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 shadow-lg flex items-start gap-2 rounded-lg border border-emerald-500/60 bg-emerald-950/50 p-3">
-      <CircleCheck className="mt-0.5 size-5 shrink-0 text-emerald-300" aria-hidden />
-      <p className="text-sm font-semibold text-emerald-200">{text}</p>
+    <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center px-4">
+      <div role="status" className="flex w-full max-w-md items-center gap-2 rounded-2xl border border-emerald-500/60 bg-emerald-950/90 p-4 shadow-lg">
+        <CircleCheck className="size-5 shrink-0 text-emerald-300" aria-hidden />
+        <p className="text-sm font-semibold text-emerald-200">{text}</p>
+      </div>
     </div>,
     document.body,
   );

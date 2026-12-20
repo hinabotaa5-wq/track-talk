@@ -71,6 +71,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   apiFetch.mockReset();
   localeState.value = "ja";
+  localStorage.clear();
   scroll = vi.fn();
   previousScroll = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = scroll as unknown as typeof HTMLElement.prototype.scrollIntoView;
@@ -114,7 +115,7 @@ async function fillTextarea(textarea: HTMLTextAreaElement, value: string) {
 }
 
 // 完了バナーだけが3秒で消え、返答カードは残る。
-it("返答を送ると上部オーバーレイが出て3秒で消え、返答は残る", async () => {
+it("返答を送ると中央カードが出て3秒で消え、返答は残る", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
     if (options?.method === "POST") return responded;
@@ -157,7 +158,7 @@ it("保存済みの確認質問と補足は表示し、補足の送信フォー�
 });
 
 // 差し戻しも同じオーバーレイ・消去になり、履歴は残る。
-it("差し戻すと上部オーバーレイが出て3秒で消え、履歴は残る", async () => {
+it("差し戻すと中央カードが出て3秒で消え、履歴は残る", async () => {
   const sentBack = {
     ...base,
     status: "needs_info",
@@ -318,8 +319,8 @@ it("依頼内容（動画→相談文）は吹き出しにせず上にまとめ�
   expect(video.controls).toBe(true);
   expect(video.playsInline).toBe(true);
   expect(video.getAttribute("poster")).toBe("https://example.com/run.jpg");
-  expect(video.classList).toContain("max-w-[260px]");
-  expect(video.classList).toContain("max-h-[300px]");
+  expect(video.classList).toContain("max-w-[180px]");
+  expect(video.classList).toContain("max-h-[220px]");
   expect(video.classList).toContain("mx-auto");
   expect(video.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   const response = [...container.querySelectorAll("h3")].find((h) => h.textContent === "良い点")!.closest("article")!;
@@ -342,10 +343,15 @@ it("返答前は空の返答を出さず、期限とフォームを従来どお�
 });
 
 function expectOverlay() {
+  // 本体 #2095：上部ではなく画面中央のカードで出す。
   const banner = document.querySelector('[role="status"]')!;
-  expect(banner.parentElement).toBe(document.body);
+  const overlay = banner.parentElement!;
+  expect(overlay.parentElement).toBe(document.body);
   expect(container.contains(banner)).toBe(false);
-  for (const name of ["fixed", "top-4", "z-50", "pointer-events-none", "max-w-md", "border-emerald-500/60", "bg-emerald-950/50"]) {
+  for (const name of ["fixed", "inset-0", "z-50", "pointer-events-none", "items-center", "justify-center"]) {
+    expect(overlay.classList.contains(name)).toBe(true);
+  }
+  for (const name of ["max-w-md", "border-emerald-500/60", "bg-emerald-950/90"]) {
     expect(banner.classList.contains(name)).toBe(true);
   }
   expect(banner.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
@@ -363,7 +369,7 @@ async function expectBannerExpires(remainingText: string) {
   expect(container.textContent).toContain(remainingText);
 }
 
-it("英語の Response sent も上部オーバーレイで3秒後に消える", async () => {
+it("英語の Response sent も中央カードで3秒後に消える", async () => {
   localeState.value = "en";
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
@@ -879,4 +885,261 @@ it("#1597 T4: 運営連絡導線の mailto に依頼IDと添付しない注意�
   expect(href).toContain("児童安全に関する連絡（依頼ID: req-1597）");
   expect(href).toContain("依頼ID: req-1597");
   expect(href).toContain("ファイルを添付しないでください");
+});
+
+// 本体 #2093：下限を下げ、案内・カウンタを表示言語で分ける（日本語は文字数だけ、英語は単語数だけ）。
+it("#2093: 日本語表示のスタンダードは文字数だけの案内・カウンタで、words案内を出さない", async () => {
+  const posts: unknown[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") posts.push(path);
+    return { ...base, answer_min_length_version: 1 };
+  });
+  await renderPage();
+  const form = responseForm();
+  expect(form.textContent).toContain("回答は全体で330文字以上、目安は470文字です");
+  expect(form.textContent).toContain("0/1000");
+  expect(form.textContent).not.toContain("words");
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("良い点は50文字以上で入力してください");
+  expect(form.textContent).toContain("回答全体で330文字以上で入力してください");
+  expect(form.textContent).not.toContain("words");
+  expect(posts).toEqual([]);
+});
+
+it("#2093: 英語表示のスタンダードは単語数だけの案内・カウンタで、文字数案内を出さない", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  try {
+    apiFetch.mockImplementation(async (path: string) =>
+      path.includes("/consultations") ? emptyRoom : { ...base, answer_min_length_version: 1 },
+    );
+    await renderPage();
+    const form = [...container.querySelectorAll("form")].find((f) => f.textContent?.includes("170 words"))!;
+    expect(form.textContent).toContain("Write at least 170 words in total, aiming for about 230 words");
+    expect(form.textContent).not.toContain("characters");
+    expect(form.textContent).not.toContain("/1000");
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], "keep your hips tall");
+    expect(form.textContent).toContain("4 words");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.textContent).toContain("Enter the strong point in at least 30 words.");
+    expect(form.textContent).toContain("Enter at least 170 words in total.");
+    expect(form.textContent).not.toContain("characters");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
+it("#2093: プレミアムのまとめは空欄不可で、100文字未満は送信前に止まる", async () => {
+  const sent: unknown[] = [];
+  const req = { ...premiumRequest, answer_min_length_version: 1 };
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      sent.push(JSON.parse(options.body ?? "{}"));
+      return { ...req, status: "returned", response: { ...responded.response, summary: "ま".repeat(100), sections: [] } };
+    }
+    return req;
+  });
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+  expect(form.textContent).toContain("各グループは200文字以上で、まとめは空欄にできず100文字以上で書いてください。");
+  expect(form.textContent).not.toContain("words");
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(199));
+  await fillTextarea(areas[1], "い".repeat(200));
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("このグループは200文字以上で入力してください");
+  expect(form.textContent).toContain("まとめは100文字以上で入力してください");
+  expect(sent).toEqual([]);
+  await fillTextarea(areas[0], "あ".repeat(200));
+  await fillTextarea(areas[2], "ま".repeat(99));
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("まとめは100文字以上で入力してください");
+  expect(sent).toEqual([]);
+  await fillTextarea(areas[2], "ま".repeat(100));
+  await act(async () => submitButton("回答を送る").click());
+  expect(sent).toHaveLength(1);
+});
+
+it("#2093: 英語表示のプレミアムは単語数だけの案内・カウンタで、まとめ49 wordsは止まる", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  const words = (n: number) => "word ".repeat(n).trim();
+  try {
+    const req = { ...premiumRequest, answer_min_length_version: 1 };
+    const sent: unknown[] = [];
+    apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+      if (!options?.method && path.includes("/consultations")) return emptyRoom;
+      if (options?.method === "POST") {
+        sent.push(JSON.parse(options.body ?? "{}"));
+        return { ...req, status: "returned", response: { ...responded.response, summary: words(50), sections: [] } };
+      }
+      return req;
+    });
+    await renderPage();
+    const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+    expect(form.textContent).toContain("Write at least 100 words for each group and at least 50 words for the summary (the summary cannot be left blank).");
+    expect(form.textContent).not.toContain("characters");
+    expect(form.textContent).not.toContain("/2000");
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], words(99));
+    await fillTextarea(areas[1], words(100));
+    await fillTextarea(areas[2], words(49));
+    expect(form.textContent).toContain("99 words");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.textContent).toContain("Enter this group in at least 100 words.");
+    expect(form.textContent).toContain("Enter the summary in at least 50 words.");
+    expect(sent).toEqual([]);
+    await fillTextarea(areas[0], words(100));
+    await fillTextarea(areas[2], words(50));
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(sent).toHaveLength(1);
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
+// 本体 #2092：プレミアムの案内文を消し、各記入欄の上にグループの質問文と小さい動画を付ける。
+it("#2092 プレミアム：案内文が無く、記入欄の上に質問文と小さい動画が出る", async () => {
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : premiumRequest));
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]')!;
+  expect(form.textContent).not.toContain("動画のグループごとに自由に書き");
+  expect(form.textContent).toContain("入力中の回答は、この端末に下書きとして自動保存されます。");
+  const context1 = form.querySelector('[data-testid="premium-form-context-1"]')!;
+  const context2 = form.querySelector('[data-testid="premium-form-context-2"]')!;
+  expect(context1.textContent).toContain("後半の失速を減らしたい");
+  expect(context2.textContent).toContain("接地を体の真下に");
+  const videos1 = [...context1.querySelectorAll("video")];
+  expect(videos1.map((v) => v.getAttribute("src"))).toEqual(["https://example.test/1.mp4"]);
+  expect(videos1[0].controls).toBe(true);
+  expect(videos1[0].classList).toContain("w-[150px]");
+  expect(videos1[0].classList).toContain("max-h-[190px]");
+  expect([...context2.querySelectorAll("video")].map((v) => v.getAttribute("src")))
+    .toEqual(["https://example.test/2.mp4", "https://example.test/3.mp4"]);
+  // 質問文と動画は、そのグループの記入欄より上にある。
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  expect(context1.compareDocumentPosition(areas[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(context2.compareDocumentPosition(areas[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // 依頼詳細のプレミアム動画も小さい表示になる。
+  const detailVideo = container.querySelector('[data-testid="premium-group-1"] video')!;
+  expect(detailVideo.classList).toContain("max-w-[180px]");
+  expect(detailVideo.classList).toContain("max-h-[220px]");
+});
+
+// 本体 #2092：下部3つ（返却・取引条件・児童安全）の形と高さを揃える。
+it("#2092 下部3つの形・高さが揃う", async () => {
+  const withTerms = {
+    ...base,
+    work_order: {
+      id: "w1",
+      terms_version: 5,
+      created_at: "2026-11-01T03:00:00Z",
+      terms: { items: [{ label: "報酬", value: "¥350" }], amount_yen: 350, deliver_by: "2026-11-02T03:00:00Z", payment_due: "2026-12-15T00:00:00+09:00", consigned_at: "2026-11-01T03:00:00Z" },
+    },
+  } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : withTerms));
+  await renderPage();
+  const boxes = ["この依頼を返却する", "取引条件", "児童安全に関する運営への連絡"].map((label) => {
+    const summary = [...container.querySelectorAll("summary")].find((el) => el.textContent === label)!;
+    expect(summary, label).toBeTruthy();
+    return summary.closest("details")!;
+  });
+  for (const box of boxes) {
+    for (const cls of ["rounded-2xl", "border", "border-white/20", "bg-white/5", "p-4", "text-sm"]) {
+      expect(box.classList).toContain(cls);
+    }
+    const summary = box.querySelector("summary")!;
+    for (const cls of ["flex", "min-h-11", "cursor-pointer", "items-center", "text-sm", "font-semibold"]) {
+      expect(summary.classList).toContain(cls);
+    }
+  }
+});
+
+// 本体 #2092：下書きは再読み込み（再マウント）で復元され、送信後に残らない。
+it("#2092 スタンダード：下書きが復元され、送信後に破棄される", async () => {
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") return responded;
+    return base;
+  });
+  await renderPage();
+  const areas = [...responseForm().querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "下書きの良い点");
+  await fillTextarea(areas[1], "下書きの改善点");
+  expect(localStorage.getItem("coach-answer-draft:r1:standard")).toContain("下書きの良い点");
+  // 再読み込み相当：いったん外して作り直す。
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await renderPage();
+  const restored = [...responseForm().querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  expect(restored.map((a) => a.value)).toEqual(["下書きの良い点", "下書きの改善点", "", ""]);
+  await fillTextarea(restored[2], "ドリル");
+  await fillTextarea(restored[3], "明日から");
+  await act(async () => submitButton("返答を送る").click());
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("返答を送りました");
+  expect(localStorage.getItem("coach-answer-draft:r1:standard")).toBeNull();
+});
+
+it("#2092 プレミアム：下書きが復元され、送信後に破棄される", async () => {
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      return { ...premiumRequest, status: "returned", response: { ...responded.response, summary: "まとめ", sections: [] } };
+    }
+    return premiumRequest;
+  });
+  await renderPage();
+  const form = () => container.querySelector('[data-testid="premium-response-form"]')!;
+  const areas = [...form().querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "レースの下書き");
+  await fillTextarea(areas[2], "まとめの下書き");
+  expect(localStorage.getItem("coach-answer-draft:r1:premium")).toContain("レースの下書き");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await renderPage();
+  const restored = [...form().querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  expect(restored.map((a) => a.value)).toEqual(["レースの下書き", "", "まとめの下書き"]);
+  await fillTextarea(restored[1], "練習の回答");
+  await act(async () => submitButton("回答を送る").click());
+  expect(localStorage.getItem("coach-answer-draft:r1:premium")).toBeNull();
+});
+
+// 本体 #2092：文字数不足で送信すると、不足している最初の欄へスクロールしてフォーカスする。
+it("#2092 文字数不足で送信すると該当欄へスクロールする", async () => {
+  const minRequest = { ...base, answer_min_length_version: 1 } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : minRequest));
+  await renderPage();
+  const areas = [...responseForm().querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(80));
+  await act(async () => submitButton("返答を送る").click());
+  expect(scroll).toHaveBeenCalled();
+  expect(document.activeElement).toBe(areas[1]);
+  expect(responseForm().textContent).toContain("改善点は100文字以上");
+});
+
+it("#2092 プレミアムの文字数不足でも該当欄へスクロールする", async () => {
+  const minPremium = { ...premiumRequest, answer_min_length_version: 1 } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : minPremium));
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]')!;
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(300));
+  await act(async () => submitButton("回答を送る").click());
+  expect(scroll).toHaveBeenCalled();
+  expect(document.activeElement).toBe(areas[1]);
 });

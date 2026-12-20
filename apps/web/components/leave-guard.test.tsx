@@ -79,3 +79,31 @@ describe("既存の dirty 確認（回帰）", () => {
     expect(container.textContent).not.toContain("ページを離れますか？");
   });
 });
+
+describe("文言の差し替え（本体 #2092）", () => {
+  it("下書きが残る画面では「本当に離れますか？」と下書き保存を出し、キャンセルで留まる", async () => {
+    await renderProvider();
+    const go = vi.fn();
+    act(() => {
+      guard!.setLeaveMessage({
+        title: "本当に離れますか？",
+        body: "入力中の回答は、この端末に下書きとして自動保存されます。",
+      });
+      guard!.setDirty(true);
+    });
+    act(() => {
+      guard!.confirmLeave(go);
+    });
+    expect(container.textContent).toContain("本当に離れますか？");
+    expect(container.textContent).toContain("下書きとして自動保存されます");
+    expect(container.textContent).not.toContain("データが消えます");
+    const stay = Array.from(container.querySelectorAll("button")).find(
+      (button) => button.textContent === "入力を続ける",
+    )!;
+    await act(async () => {
+      stay.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+    expect(go).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("本当に離れますか？");
+  });
+});

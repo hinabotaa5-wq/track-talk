@@ -1,12 +1,16 @@
 "use client";
 
 // 英語表示では辞書の読み込み状態によらず英語で出す（本体 #1834）。日本語表示は従来どおり。
+// /en 配下の URL は英語の入口なので、ブラウザ言語が日本語でも英語の404を出す（本体 #2096）。
+// 表示言語そのものはブラウザ言語の自動判定だけで決まる（/en は言語切替ではない）。
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useLocale } from "@/components/locale-provider";
 
 export default function NotFound() {
   const locale = useLocale();
-  const en = locale === "en";
+  const pathname = usePathname();
+  const en = locale === "en" || pathname === "/en" || (pathname?.startsWith("/en/") ?? false);
   return (
     <div className="space-y-3">
       <h1 className="text-2xl font-bold">{en ? "Page not found" : "ページが見つかりません"}</h1>

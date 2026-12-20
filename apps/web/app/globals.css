@@ -1053,12 +1053,13 @@ html.locale-pending body > :not(#startup-splash):not(script) {
     padding: 10px 2px;
     border-radius: clamp(16px, 4.5vw, 20px);
   }
-  .coach-tiles > nav > a > svg {
+  /* コーチのタイルは読み込み表示の span（display: contents）で中身を包むため、直下でなく子孫で当てる（#2102）。選手側タイルの直下構造にも同じ規則が当たる。 */
+  .coach-tiles > nav > a svg {
     width: clamp(30px, 8.5vw, 36px);
     height: clamp(30px, 8.5vw, 36px);
   }
   /* 英語の「Notification settings」のような長いラベルは省略せず折り返して読めるようにする（本体 #2094）。 */
-  .coach-tiles > nav > a > .coach-tile-label {
+  .coach-tiles > nav > a .coach-tile-label {
     font-size: clamp(13px, 3.6vw, 15px);
     max-width: 100%;
     overflow-wrap: break-word;

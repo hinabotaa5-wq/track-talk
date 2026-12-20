@@ -8,8 +8,10 @@ export const translationConsentVersion = "translation-2026-12-18";
 export const translationConsentLabel = "上記を確認し、この申込みのやり取りを翻訳することに同意します";
 
 // translationConsentNeeded は、黄色枠を出してチェックを必須にするか。
-// コーチの表示言語と、いまの表示言語が異なるときだけ出す。コーチの言語が読めない・欠けている場合は
-// 安全側で出す。サーバーが欄エラー translation_consent を返したら（forced）、画面側の判定によらず出す。
+// coachLocale は API がコーチの登録国から決めた言語（JP=ja、それ以外=en、本体 #2097）で、
+// コーチ本人のブラウザ言語ではない。いまの表示言語（選手側のブラウザ言語）と異なるときだけ出す。
+// コーチの言語が読めない・欠けている場合は安全側で出す。
+// サーバーが欄エラー translation_consent を返したら（forced）、画面側の判定によらず出す。
 export function translationConsentNeeded(coachLocale: string | null | undefined, forced = false): boolean {
   if (forced) return true;
   if (coachLocale !== "ja" && coachLocale !== "en") return true;

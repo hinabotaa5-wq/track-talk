@@ -37,8 +37,11 @@ func TestRateLimiterGuardianReads(t *testing.T) {
 		t.Fatalf("over limit: %d", rec.Code)
 	}
 	var body errorBody
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Error.Code != "rate_limited" || body.Error.Message != "リクエストが多すぎます" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Error.Code != "rate_limited" || body.Error.Message != rateLimitedMessage {
 		t.Fatalf("body %s", rec.Body.String())
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("Retry-After missing")
 	}
 	if rec := do(http.MethodHead, paths[0], "203.0.113.7"); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("head over limit: %d", rec.Code)

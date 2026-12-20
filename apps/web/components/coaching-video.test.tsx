@@ -30,3 +30,36 @@ it("only marks an expired token after a playback error and accepts a reissued UR
     setActiveLocale("ja");
   }
 });
+
+// 本体 #2092：ダブルタップ／ダブルクリックで10秒スキップしない。
+it("double tap and double click are swallowed so playback does not skip", async () => {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(<CoachingVideo src="https://example.test/v.mp4" controls playsInline />));
+    const video = host.querySelector("video")!;
+    Object.defineProperty(video, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({ left: 0, top: 0, width: 180, height: 220, right: 180, bottom: 220, x: 0, y: 0, toJSON: () => ({}) }),
+    });
+    const tap = (x: number, y: number) => {
+      const event = new Event("touchend", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "changedTouches", { value: [{ clientX: x, clientY: y }] });
+      video.dispatchEvent(event);
+      return event;
+    };
+    // 1回目は通常のタップ、すぐの2回目は止める。
+    expect(tap(40, 60).defaultPrevented).toBe(false);
+    expect(tap(44, 62).defaultPrevented).toBe(true);
+    // 下端のコントロール帯は通常操作のまま。
+    expect(tap(40, 210).defaultPrevented).toBe(false);
+    expect(tap(40, 210).defaultPrevented).toBe(false);
+    const dbl = new MouseEvent("dblclick", { bubbles: true, cancelable: true });
+    video.dispatchEvent(dbl);
+    expect(dbl.defaultPrevented).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
