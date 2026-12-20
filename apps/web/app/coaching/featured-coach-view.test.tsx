@@ -2774,7 +2774,7 @@ it("#1825：2人では横スクローラが1つだけで、各スライドに FA
   expect(faqs.every(Boolean)).toBe(true);
   expect(faqs.map((faq) => faq?.querySelector("h2")?.id)).toEqual(["coaching-faq", "coaching-faq-2"]);
   expect(faqs.map((faq) => faq?.getAttribute("aria-labelledby"))).toEqual(["coaching-faq", "coaching-faq-2"]);
-  for (const faq of faqs) expect(faq?.querySelectorAll("details")).toHaveLength(7);
+  for (const faq of faqs) expect(faq?.querySelectorAll("details")).toHaveLength(9);
   // 非表示スライドの FAQ も inert の対象。
   expect(slides()[1].hasAttribute("inert")).toBe(true);
   expect(slides()[1].getAttribute("aria-hidden")).toBe("true");

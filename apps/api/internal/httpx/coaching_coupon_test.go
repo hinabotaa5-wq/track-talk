@@ -420,6 +420,8 @@ func TestReviewPercentageCouponSelection(t *testing.T) {
 	}
 }
 
+// 発行済み25%クーポンは発行時条件のまま（新制度の20%に書き換えない）。
+// コーチ都合の期限切れで出し直されるときも25%・6か月を引き継ぐ。
 func TestReviewPercentageCouponReissuedAfterCoachTimeout(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -448,24 +450,31 @@ func TestReviewPercentageCouponReissuedAfterCoachTimeout(t *testing.T) {
 	}
 }
 
+// 確保中の特典クーポンは、対象購入が返金されても確保は中断されず、
+// 依頼が不成立で戻るときに取り消される（grant も取消しで確定する）。
 func TestReservedPercentageCouponCanceledOnReleaseAfterQualifyingRefund(t *testing.T) {
-	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
 	admin := adminToken(t, h)
-	user, token, coupon := grantRewardCoupons(t, h, admin)
+	_, token, coupon := grantRewardCoupons(t, h, admin)
 	coach, _ := onDutyCoach(t, h, admin)
 	setStandardPrice(t, coach, 1500)
 	id, status, body := couponReview(t, h, token, coach, nil)
-	if status != http.StatusCreated {
+	if status != http.StatusCreated || !strings.Contains(body, `"coupon_discount_yen":300`) {
 		t.Fatalf("create %d %s", status, body)
 	}
 	authorizeReview(t, h, id, "pi_card_percent_refund_release")
-	execSQLArgs(t, `UPDATE review_payments p SET refunded_yen=p.amount_yen, status='refunded'
-		FROM coaching_referral_rewards r JOIN coaching_referral_counts c ON c.id=r.first_count_id
-		WHERE p.id=c.review_payment_id AND r.referrer_id=$1`, user)
+	// 数えられていた友達の購入を返金する。
+	execSQLArgs(t, `UPDATE review_payments SET refunded_yen=amount_yen, status='refunded'
+		WHERE id=(SELECT review_payment_id FROM referral_grants WHERE coaching_coupon_id=$1)`, coupon)
 	if got := couponStatus(t, coupon); got != "reserved" {
 		t.Fatalf("refund interrupted reservation: %s", got)
+	}
+	var cancelPending, grantCanceled bool
+	queryRowArgs(t, `SELECT cancel_pending_at IS NOT NULL, canceled_at IS NOT NULL
+		FROM referral_grants WHERE coaching_coupon_id=$1`, []any{coupon}, &cancelPending, &grantCanceled)
+	if !cancelPending || grantCanceled {
+		t.Fatalf("grant cancelPending=%v canceled=%v, want true/false while reserved", cancelPending, grantCanceled)
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+id+"/cancel", token, nil); rec.Code != http.StatusOK {
 		t.Fatalf("cancel %d %s", rec.Code, rec.Body)
@@ -473,10 +482,9 @@ func TestReservedPercentageCouponCanceledOnReleaseAfterQualifyingRefund(t *testi
 	if rec := tick(t, h, "tick-secret"); rec.Code != http.StatusOK {
 		t.Fatalf("tick %d %s", rec.Code, rec.Body)
 	}
-	var canceled bool
-	queryRowArgs(t, `SELECT qualifying_refund_at IS NOT NULL AND canceled_at IS NOT NULL
-		FROM coaching_referral_rewards WHERE coupon_id=$1`, []any{coupon}, &canceled)
-	if !canceled || couponStatus(t, coupon) != "canceled" {
-		t.Fatalf("expected reserved coupon and its single-coupon reward to be canceled")
+	queryRowArgs(t, `SELECT cancel_pending_at IS NOT NULL, canceled_at IS NOT NULL AND status='canceled'
+		FROM referral_grants WHERE coaching_coupon_id=$1`, []any{coupon}, &cancelPending, &grantCanceled)
+	if !grantCanceled || couponStatus(t, coupon) != "canceled" {
+		t.Fatalf("expected reserved coupon and its grant to be canceled on release")
 	}
 }
