@@ -70,8 +70,13 @@ import (
 // 公開済みのため枝番にする。最終更新日は2026年12月17日のまま。
 // terms-2026-12-18: 穴調査 11-4（第6条に回答が医療上の診断・治療・リハビリの指示ではない旨、
 // 第7条にコーチが医療判断をしない義務を追加）。通知＋継続利用（#1864）で、再同意ゲートは出さない。
+// terms-2026-12-20: 本体 #2103（第16条の賠償上限・第6条の助言実施の自己責任・
+// 附則の経過措置）。効力発生日は 2027-01-18（日本時間）で、周知開始（掲載と
+// ベル通知の遅い方）は 2027-01-04 までに行うことが条件。間に合わない場合は
+// デプロイ・通知の前に効力発生日を後ろへ移すこと。ガイドライン・プライバシーは
+// 本文を変えていないため版を上げない。
 const (
-	termsDocumentVersion      = "terms-2026-12-18"
+	termsDocumentVersion      = "terms-2026-12-20"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
 	privacyDocumentVersion    = "privacy-2026-12-17b"
 	// Provisional retention approved in #953; replace here after legal confirmation.
