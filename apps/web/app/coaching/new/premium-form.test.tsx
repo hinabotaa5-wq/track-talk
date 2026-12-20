@@ -14,9 +14,9 @@ const router = { replace: vi.fn(), push: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: { href: string; children: ReactNode }) => <a href={href} {...props}>{children}</a> }));
 vi.mock("@/lib/api", async (original) => ({ ...await original<typeof import("@/lib/api")>(), apiFetch: (...args: unknown[]) => apiFetch(...args) }));
-const auth = vi.hoisted(() => ({ session: { user: { id: "u1" } } as { user: { id: string } } | null, token: "tok" as string | null }));
+const auth = vi.hoisted(() => ({ session: { user: { id: "u1" } } as { user: { id: string } } | null, token: "tok" as string | null, profile: { purchase_notice_required: false } as Record<string, unknown> }));
 vi.mock("@/components/auth-provider", () => ({
-  useAuth: () => ({ session: auth.session, token: auth.token, loading: false, profile: { purchase_notice_required: false } }),
+  useAuth: () => ({ session: auth.session, token: auth.token, loading: false, profile: auth.profile }),
 }));
 vi.mock("@/lib/review", async (original) => ({ ...await original<typeof import("@/lib/review")>(), videoDuration: (...args: unknown[]) => duration(...args) }));
 vi.mock("@/lib/cloudinary-upload", async (original) => ({
@@ -49,7 +49,7 @@ beforeEach(() => {
   created.length = 0;
   router.push.mockReset();
   router.replace.mockReset();
-  auth.session = { user: { id: "u1" } }; auth.token = "tok";
+  auth.session = { user: { id: "u1" } }; auth.token = "tok"; auth.profile = { purchase_notice_required: false };
   window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1&pay=card");
   apiFetch.mockReset();
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
@@ -1365,4 +1365,45 @@ it("#2089: 記入漏れが複数あるときは上から順に最初の箇所へ
   expect(scrolled[0]).toBe(`group:${groups()[0].getAttribute("data-group-key")}`);
   expect(groups()[0].textContent).toContain("グループ1（レース）：このグループに動画を追加してください");
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
+});
+
+// 本体 #2090：未成年×海外コーチは保護者許可チェックを出さず、理由を表示して止める。
+it("未成年×海外コーチのプレミアムは理由を表示し、保護者許可チェックを出さない", async () => {
+  auth.profile = { purchase_notice_required: true, under_13_not_allowed: false };
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path.startsWith("/v1/coaching/nominees")) {
+      return { coaches: [{ id: "c1", name: "海外コーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "en", country_code: "GB", premium_price_yen: 500 }] };
+    }
+    return baseApi(path, options);
+  });
+  await render();
+  expect(container.textContent).toContain("海外のコーチへのお申し込みは、18歳以上であることが確認できる方のみです");
+  expect(container.textContent).not.toContain("保護者に許可をもらいました");
+  expect(container.querySelector("form")).toBeNull();
+});
+
+// 本体 #2090：13歳未満は国内コーチでも理由を表示して止める。
+it("13歳未満のプレミアムは13歳未満の理由を表示する", async () => {
+  auth.profile = { purchase_notice_required: true, under_13_not_allowed: true };
+  await render();
+  expect(container.textContent).toContain("13歳未満の方は登録・申込みできません。");
+  expect(container.textContent).not.toContain("保護者に許可をもらいました");
+  expect(container.querySelector("form")).toBeNull();
+});
+
+// 本体 #2090：自己申込み・プレミアム未設定は「受け付けていません」ではなく正しい理由を出す。
+it.each([
+  ["self", "ご自身のコーチアカウントには申し込めません"],
+  ["premium_not_offered", "このコーチはプレミアムプランを設定していません"],
+  ["not_accepting", "このコーチは現在、プレミアムを受け付けていません"],
+])("指定コーチ不可理由 %s を表示する", async (reason, message) => {
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [], coach_unavailable_reason: reason };
+    return baseApi(path, options);
+  });
+  await render();
+  expect(container.textContent).toContain(message);
+  expect(container.querySelector('a[href="/coaching"]')).not.toBeNull();
 });

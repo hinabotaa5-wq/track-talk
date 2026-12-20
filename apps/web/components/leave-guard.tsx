@@ -14,8 +14,12 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 
+export type LeaveGuardMessage = { title: string; body: string };
+
 type LeaveGuardValue = {
   setDirty: (dirty: boolean) => void;
+  /** 確認ダイアログの文言を差し替える（本体 #2092：下書きが残る画面用）。null で既定に戻す。 */
+  setLeaveMessage: (message: LeaveGuardMessage | null) => void;
   /** 入力中なら確認ダイアログを出し、確認後に go を実行する。入力中でなければ false を返し何もしない。 */
   confirmLeave: (go: () => void) => boolean;
 };
@@ -24,15 +28,20 @@ const LeaveGuardContext = createContext<LeaveGuardValue | null>(null);
 
 export function LeaveGuardProvider({ children }: { children: ReactNode }) {
   const dirtyRef = useRef(false);
-  const [pending, setPending] = useState<(() => void) | null>(null);
+  const messageRef = useRef<LeaveGuardMessage | null>(null);
+  const [pending, setPending] = useState<{ go: () => void; message: LeaveGuardMessage | null } | null>(null);
 
   const setDirty = useCallback((dirty: boolean) => {
     dirtyRef.current = dirty;
   }, []);
 
+  const setLeaveMessage = useCallback((message: LeaveGuardMessage | null) => {
+    messageRef.current = message;
+  }, []);
+
   const confirmLeave = useCallback((go: () => void) => {
     if (!dirtyRef.current) return false;
-    setPending(() => go);
+    setPending({ go, message: messageRef.current });
     return true;
   }, []);
 
@@ -46,7 +55,7 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, []);
 
-  const value = useMemo(() => ({ setDirty, confirmLeave }), [setDirty, confirmLeave]);
+  const value = useMemo(() => ({ setDirty, setLeaveMessage, confirmLeave }), [setDirty, setLeaveMessage, confirmLeave]);
 
   return (
     <LeaveGuardContext.Provider value={value}>
@@ -60,8 +69,8 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
             aria-describedby="leave-guard-desc"
             className="w-full max-w-sm space-y-4 rounded-2xl border border-white/20 bg-slate-900 p-5 text-white shadow-xl"
           >
-            <h2 id="leave-guard-title" className="text-lg font-bold">{L("ページを離れますか？")}</h2>
-            <p id="leave-guard-desc" className="text-sm text-slate-300">{L("ページを離れると入力されたデータが消えます。")}</p>
+            <h2 id="leave-guard-title" className="text-lg font-bold">{pending.message?.title ?? L("ページを離れますか？")}</h2>
+            <p id="leave-guard-desc" className="text-sm text-slate-300">{pending.message?.body ?? L("ページを離れると入力されたデータが消えます。")}</p>
             <div className="flex flex-col gap-2">
               <button
                 type="button"
@@ -72,7 +81,7 @@ export function LeaveGuardProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  const go = pending;
+                  const go = pending.go;
                   dirtyRef.current = false;
                   setPending(null);
                   go();
@@ -93,6 +102,11 @@ export function useLeaveGuard() {
   return value;
 }
 
+/** Provider の外（単体テスト等）でも落ちない版。本番は layout の Provider の中にある。 */
+export function useLeaveGuardOptional() {
+  return useContext(LeaveGuardContext);
+}
+
 /** リンクのクリックを入力中なら確認ダイアログ経由にする。 */
 export function useGuardedLinkClick() {
   const { confirmLeave } = useLeaveGuard();
@@ -108,12 +122,13 @@ export function useGuardedLinkClick() {
 
 /** 子孫の入力要素に変更があれば離脱警告を有効にし、アンマウント時に解除する。 */
 export function LeaveGuardArea({ children, className }: { children: ReactNode; className?: string }) {
-  const { setDirty } = useLeaveGuard();
+  const guard = useLeaveGuardOptional();
+  const setDirty = guard?.setDirty;
 
-  useEffect(() => () => setDirty(false), [setDirty]);
+  useEffect(() => () => setDirty?.(false), [setDirty]);
 
   return (
-    <div className={className} onInput={() => setDirty(true)} onChange={() => setDirty(true)}>
+    <div className={className} onInput={() => setDirty?.(true)} onChange={() => setDirty?.(true)}>
       {children}
     </div>
   );

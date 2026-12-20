@@ -14,7 +14,7 @@ import (
 
 func usConsentVersionsBody() map[string]string {
 	return map[string]string{
-		"terms":              "us-terms-2026-12-17b",
+		"terms":              "us-terms-2026-12-20",
 		"privacy":            "us-privacy-2026-12-17b",
 		"consumerHealthData": "chdpp-2026-12-17",
 	}

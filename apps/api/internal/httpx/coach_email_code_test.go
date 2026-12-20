@@ -733,11 +733,12 @@ func TestCoachEmailCodeMissingClaims(t *testing.T) {
 	}
 }
 
-// T19：英語の表示の人には英語の文面で送る。
+// T19：海外コーチには英語の文面で送る。判定は登録国で、日本語ブラウザでも英語になる（本体 #2097）。
 func TestCoachEmailCodeEnglishMail(t *testing.T) {
 	h := setupConfig(t, coachEmailOn)
 	c := newEmailCoach(t, h, "approved")
-	execSQLArgs(t, `UPDATE profiles SET locale = 'en' WHERE id = $1`, c.id)
+	execSQLArgs(t, `UPDATE profiles SET locale = 'ja' WHERE id = $1`, c.id)
+	execSQLArgs(t, `UPDATE coach_profiles SET country_code = 'GB' WHERE profile_id = $1`, c.id)
 	code := issueCode(t, h, c, "s-"+uuid.NewString())
 	m := lastCodeMail(t, c.email)
 	want := "Your TrackTalk sign-in code is " + code + ".\nThis code expires in 10 minutes.\nIf you did not request this code, you can ignore this email. Do not share the code with anyone.\n"

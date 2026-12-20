@@ -764,6 +764,8 @@ func (q *Queries) RecordWiseCoachPayout(ctx context.Context, arg RecordWiseCoach
 const setCoachIsTest = `-- name: SetCoachIsTest :one
 UPDATE coach_profiles
 SET is_test = $1,
+    is_featured = CASE WHEN $1::boolean THEN false ELSE is_featured END,
+    featured_order = CASE WHEN $1::boolean THEN NULL ELSE featured_order END,
     updated_at = now()
 WHERE profile_id = $2
 RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana, payout_notice_sent_at
@@ -775,6 +777,7 @@ type SetCoachIsTestParams struct {
 }
 
 // テスト用コーチのフラグ（#1814）。true のコーチは実送金対象から外れる。
+// true にしたら特集からも外す（本体 #2101。公開一覧・特集に出さず、運営だけが申込みを試せる形）。
 func (q *Queries) SetCoachIsTest(ctx context.Context, arg SetCoachIsTestParams) (CoachProfile, error) {
 	row := q.db.QueryRow(ctx, setCoachIsTest, arg.IsTest, arg.ProfileID)
 	var i CoachProfile

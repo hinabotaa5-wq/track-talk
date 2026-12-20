@@ -56,6 +56,9 @@ SELECT
     c.country_code,
     -- 名前のカタカナ読み（本体 #1888）。運営が管理画面で現在の値を見るために返す。
     c.name_kana,
+    -- 受付の実効表示（本体 #2101）。on_duty と is_test を運営画面へ返し、accepting はハンドラで算出する。
+    c.on_duty,
+    c.is_test,
     r.rating_count,
     r.rating_average
 FROM coach_profiles c
@@ -187,6 +190,8 @@ CROSS JOIN LATERAL (
     ) x
 ) r
 WHERE c.status = 'approved'
+  -- テスト用コーチは公開一覧・詳細に出さない（本体 #2101）。申込みは運営だけが指名候補から試せる。
+  AND NOT c.is_test
   AND (sqlc.narg(profile_id)::uuid IS NULL OR c.profile_id = sqlc.narg(profile_id))
 ORDER BY c.tier, c.reviewed_at, c.profile_id;
 
@@ -218,7 +223,7 @@ RETURNING *;
 -- name: ListFeaturedCoaches :many
 -- 特集コーチのプロフィール ID を並び順で返す（本体 #1193）。同順なら ID 順で決定的にする。
 SELECT profile_id FROM coach_profiles
-WHERE is_featured
+WHERE is_featured AND NOT is_test
 ORDER BY featured_order ASC, profile_id ASC;
 
 -- name: SetCoachFeatured :one
@@ -242,10 +247,12 @@ SELECT pg_advisory_xact_lock(hashtext('coach_featured_order'));
 -- 特集が0人なら 1。既存の番号の隙間は詰めない。呼び出し前に LockCoachFeaturedOrder を同じトランザクションで取る。
 UPDATE coach_profiles
 SET is_featured = true,
-    featured_order = (SELECT COALESCE(MAX(f.featured_order), 0) + 1 FROM coach_profiles f WHERE f.is_featured),
+    featured_order = (SELECT COALESCE(MAX(f.featured_order), 0) + 1 FROM coach_profiles f WHERE f.is_featured AND NOT f.is_test),
     updated_at = now()
 WHERE coach_profiles.profile_id = $1
   AND NOT coach_profiles.is_featured
+  -- テスト用コーチは承認時に特集へ自動投入しない（本体 #2101）。
+  AND NOT coach_profiles.is_test
 RETURNING *;
 
 -- name: SetCoachWiseIdentityVerified :one

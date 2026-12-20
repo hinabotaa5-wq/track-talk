@@ -265,6 +265,11 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
+	// 未成年（の可能性がある人）は海外コーチに申し込めない（本体 #2090）。
+	if err := requireCoachAgeEligible(p, nominee.CountryCode, time.Now()); err != nil {
+		writeCheckoutError(w, err)
+		return
+	}
 	// 海外コーチ指名では担当コーチを特定した同意が必須（本体 #1557）。決済へ進ませない。
 	consentFields := map[string]string{}
 	validateForeignCoachConsent(consentFields, nominee.CountryCode, req.foreignCoachConsentReq)
@@ -577,7 +582,7 @@ func validatePremiumSections(fields map[string]string, sections []premiumSection
 			byGroup[sec.GroupPosition] = body
 			if minLengthVersion >= 1 {
 				validateAnswerMinLength(fields, "", "", 0, 0, locale, []answerMinField{
-					{key: key, message: "このグループは300文字以上、または英語で150 words以上で入力してください", value: body, minJP: 300, minEN: 150},
+					{key: key, message: "このグループは200文字以上で入力してください", value: body, minJP: premiumSectionMinJP, minEN: premiumSectionMinEN},
 				})
 			}
 		}
@@ -641,7 +646,7 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	sections := validatePremiumSections(fields, req.Sections, groups, current.AnswerMinLengthVersion, p.Locale)
 	if current.AnswerMinLengthVersion >= 1 && summary != "" {
 		validateAnswerMinLength(fields, "", "", 0, 0, p.Locale, []answerMinField{
-			{key: "summary", message: "まとめは200文字以上、または英語で100 words以上で入力してください", value: summary, minJP: 200, minEN: 100},
+			{key: "summary", message: "まとめは100文字以上で入力してください", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN},
 		})
 	}
 	rejectDemoVideo(fields, req.DemoVideoPublicID, req.DemoVideoNote)

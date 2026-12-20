@@ -181,8 +181,11 @@ func (s *Server) issueCoachEmailCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// コーチ宛てなので登録国判定の言語で送る（本体 #2097）。読めなければブラウザ言語に倒す。
 	locale := "ja"
-	if p, err := s.q.GetProfileByID(r.Context(), user); err == nil {
+	if loc, ok := s.coachLocale(r.Context(), user); ok {
+		locale = loc
+	} else if p, err := s.q.GetProfileByID(r.Context(), user); err == nil {
 		locale = p.Locale
 	}
 	if err := s.sendMailOnce(r.Context(), coachEmailCodeMail(identity.Email, code, locale), "coach-email-code-"+id.String()); err != nil {

@@ -202,6 +202,9 @@ export default function PushSettingsPage() {
                 {status === "denied" ? L("通知がオフになっています")
                   : status === "unsupported" ? L("このブラウザは通知に対応していません")
                   : status === "granted" ? L("この端末で通知をオンにする")
+                  // iPhone・iPad でホーム画面未追加のときは、この場では許可できず追加案内になる。
+                  // ボタンの文言もそれに合わせ、「通知を受け取る」と出して案内だけ出る形にしない。
+                  : status === "install" ? L("ホーム画面に追加して通知を受け取る")
                   : L("通知を受け取る")}
               </Button>
             )}

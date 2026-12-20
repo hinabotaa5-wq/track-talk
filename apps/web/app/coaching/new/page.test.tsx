@@ -483,7 +483,7 @@ it("W4: ?coach= のコーチの担当が200m・400mなら、そのコーチを�
   mockReviewByEvent([sprintCoach("c1", ["100m"]), sprintCoach("c2", ["200m", "400m"])]);
   await render();
   await act(async () => {});
-  for (const label of ["100m", "200m", "400m"]) expect(apiPaths()).toContain(`/v1/coaching/nominees?event=${label}`);
+  for (const label of ["100m", "200m", "400m"]) expect(apiPaths()).toContain(`/v1/coaching/nominees?event=${label}&coach=c2`);
   expect(eventChips().filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent)).toEqual(["200m"]);
   expect(container.querySelector('[role="note"]')).toBeNull();
   expect(container.querySelector('a[href="/coaching"]')).toBeNull();
@@ -1906,4 +1906,51 @@ it("#2089: 記入漏れが複数あるときは上から順に最初の箇所へ
   expect(scrolled).toEqual(["question"]);
   expect(container.textContent).toContain("相談内容を記入してください");
   expect(document.activeElement).toBe(container.querySelector("#review-question"));
+});
+
+// 本体 #2090：未成年×海外コーチは保護者許可チェックを出さず、理由を表示して止める。
+// 国内コーチでは従来どおり保護者許可チェックが出る。
+it("未成年×海外コーチは理由を表示し、国内コーチでは保護者許可チェックが出る", async () => {
+  mocks.auth.profile = { purchase_notice_required: true, under_13_not_allowed: false };
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  const coachWith = (country: string) => async (path: string) => {
+    if (path === "/v1/me/coaching") return mocks.me;
+    if (path.startsWith("/v1/coaching/nominees")) {
+      return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m"], years: 3, best_record: "", achievements: "", locale: "ja", country_code: country }] };
+    }
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
+    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
+    throw new Error(`unexpected ${path}`);
+  };
+  mocks.api.mockImplementation(coachWith("GB"));
+  await render();
+  await act(async () => {});
+  expect(container.textContent).toContain("海外のコーチへのお申し込みは、18歳以上であることが確認できる方のみです");
+  expect(container.textContent).not.toContain("保護者に許可をもらいました");
+  expect(container.querySelector("form")).toBeNull();
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  mocks.api.mockImplementation(coachWith("JP"));
+  await render();
+  await act(async () => {});
+  expect(container.querySelector("form")).not.toBeNull();
+  expect(container.textContent).toContain("保護者に許可をもらいました");
+});
+
+// 本体 #2090：指定コーチが自己申込みで選べないときは正しい理由を出す。
+it("指定コーチが自己申込みのときはその理由を表示する", async () => {
+  mocks.auth.profile = { purchase_notice_required: false };
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mocks.api.mockImplementation(async (path: string) => {
+    if (path === "/v1/me/coaching") return mocks.me;
+    if (path.startsWith("/v1/coaching/nominees")) return { coaches: [], coach_unavailable_reason: "self" };
+    if (path === "/v1/me/coaching/coupons") return { coupons: null };
+    if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 500, payments: true, due_at: "2026-11-06T00:00:00Z" };
+    throw new Error(`unexpected ${path}`);
+  });
+  await render();
+  await act(async () => {});
+  expect(container.textContent).toContain("ご自身のコーチアカウントには申し込めません");
+  expect(container.textContent).not.toContain("このコーチは現在、スタンダードを受け付けていません");
 });

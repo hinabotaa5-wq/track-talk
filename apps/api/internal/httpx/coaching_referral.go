@@ -48,7 +48,7 @@ func recordCoachingReferral(ctx context.Context, q *db.Queries, buyer, paymentID
 	}
 	title, body, url := "紹介特典：25%OFFクーポン1枚をプレゼントしました", referralRewardTerms, "/me/coaching/tickets"
 	role := "player"
-	title, body = localizeNotificationText(ctx, q, id, title, body)
+	title, body = localizeNotificationText(ctx, q, id, url, title, body)
 	return q.InsertMessageNotification(ctx, db.InsertMessageNotificationParams{
 		ID: uuid.New(), RecipientID: id, Title: &title, Body: &body, Url: &url, CoachingRole: &role,
 	})

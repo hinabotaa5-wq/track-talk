@@ -1,4 +1,4 @@
-import { L, videoCountLabel } from "@/lib/i18n";
+import { L, translateStoredText, videoCountLabel } from "@/lib/i18n";
 import { reviewConfirmRows, type ConfirmRow, type ReviewConfirmInput } from "@/lib/purchase-confirm";
 
 // プレミアム（本体 #1053）の最終確認の項目。内容（担当・種目・選手情報・グループごとの本数）はプレミアム用に出し、
@@ -28,7 +28,7 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
   const perGroup = groups
     .map((group, index) => ({ group, index }))
     .filter(({ group }) => group.count > 0)
-    .map(({ group, index }) => L("グループ{g} {slot} {n}本", { g: index + 1, slot: group.title, n: group.count }))
+    .map(({ group, index }) => L("グループ{g} {slot} {n}本", { g: index + 1, slot: translateStoredText(group.title), n: group.count }))
     .join(L("、"));
   const rows: ConfirmRow[] = [
     { label: L("内容"), value: content },
@@ -40,13 +40,13 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
     // 誤送信防止のため1グループずつ出し、同名グループは番号と説明文で区別できるようにする。
     ...groups.flatMap((group, groupIndex) => [
       ...(group.focusNote?.trim()
-        ? [{ label: L("グループ{g} {slot}の説明", { g: groupIndex + 1, slot: group.title }), value: group.focusNote.trim(), multiline: true }]
+        ? [{ label: L("グループ{g} {slot}の説明", { g: groupIndex + 1, slot: translateStoredText(group.title) }), value: translateStoredText(group.focusNote.trim()), multiline: true }]
         : []),
       ...(group.subjects ?? []).map((subject, i) => ({
-        label: L("グループ{g} {slot} 動画{n}", { g: groupIndex + 1, slot: group.title, n: i + 1 }),
+        label: L("グループ{g} {slot} 動画{n}", { g: groupIndex + 1, slot: translateStoredText(group.title), n: i + 1 }),
         value: group.fileNames?.[i]
-          ? L("{subject}（ファイル：{file}）", { subject: subject.trim(), file: group.fileNames[i] })
-          : subject.trim(),
+          ? L("{subject}（ファイル：{file}）", { subject: translateStoredText(subject.trim()), file: group.fileNames[i] })
+          : translateStoredText(subject.trim()),
       })),
     ]),
     // 米国購入では usConfirmRows 側の回答期限を使うため、ここでは出さない。

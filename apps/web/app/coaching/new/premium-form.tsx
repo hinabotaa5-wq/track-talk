@@ -18,6 +18,7 @@ import { useAuth } from "@/components/auth-provider";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
 import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
+import { applicationBlockMessage, applicationBlockReason, coachUnavailableMessage, pickCoachUnavailableReason } from "@/lib/application-eligibility";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { HealthInfoNotice } from "@/components/health-info-notice";
 import { Textarea } from "@/components/ui/textarea";
@@ -173,6 +174,8 @@ export function PremiumRequestForm() {
   const event = events[0];
   const [coach, setCoach] = useState<ReviewCoachOption | null>(null);
   const [coachChecked, setCoachChecked] = useState(false);
+  // 指定コーチが候補に入らない理由（本体 #2090）。自己申込み・プレミアム未設定などを出し分ける。
+  const [coachUnavailableReason, setCoachUnavailableReason] = useState<string | null>(null);
   const [estimate, setEstimate] = useState<ReviewEstimate | null>(null);
   // 本体 #1108：クーポンの残りは「どの利用者の分か」と組で持ち、表示中の利用者と一致するときだけ使う（#1011 の方式に揃える）。
   const userKey = token ? session?.user?.id ?? token : null;
@@ -409,7 +412,10 @@ export function PremiumRequestForm() {
         totalCents: usTaxQuote?.total_cents,
       }
     : undefined;
-  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile);
+  // 未成年×海外コーチ・13歳未満は申込み自体ができない（本体 #2090）。
+  // 保護者許可チェックを出す前に理由を表示し、確定後の差し戻しにしない。
+  const blockReason = applicationBlockReason(profile, coach?.country_code);
+  const needsDeclaration = !isUS && cashPayment && purchaseNoticeShown(profile) && !blockReason;
   const referralEligible = cashPayment && method === "card";
 
   useEffect(() => {
@@ -451,10 +457,10 @@ export function PremiumRequestForm() {
     void (async () => {
       const lists = await Promise.all(reviewEvents.map(async (reviewEvent) => {
         try {
-          const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(reviewEvent)}&plan=premium`, { token });
-          return { event: reviewEvent, coach: data.coaches.find((c) => c.id === requestedCoach) ?? null };
+          const data = await apiFetch<{ coaches: ReviewCoachOption[]; coach_unavailable_reason?: string }>(`/v1/coaching/nominees?event=${encodeURIComponent(reviewEvent)}&plan=premium&coach=${encodeURIComponent(requestedCoach)}`, { token });
+          return { event: reviewEvent, coach: data.coaches.find((c) => c.id === requestedCoach) ?? null, reason: data.coach_unavailable_reason ?? null };
         } catch {
-          return { event: reviewEvent, coach: null };
+          return { event: reviewEvent, coach: null, reason: null };
         }
       }));
       if (cancelled) return;
@@ -463,6 +469,8 @@ export function PremiumRequestForm() {
       if (preferred) {
         setEvents([preferred.event]);
         setCoach(preferred.coach);
+      } else {
+        setCoachUnavailableReason(pickCoachUnavailableReason(lists.map((item) => item.reason)));
       }
       setCoachChecked(true);
     })();
@@ -479,7 +487,7 @@ export function PremiumRequestForm() {
     setEvents(nextEvents);
     if (selected) return;
     try {
-      const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(next)}&plan=premium`, { token });
+      const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(next)}&plan=premium&coach=${encodeURIComponent(requestedCoach)}`, { token });
       const found = data.coaches.find((c) => c.id === requestedCoach);
       if (found) setCoach(found);
     } catch {
@@ -618,7 +626,8 @@ export function PremiumRequestForm() {
 
   function validate(): boolean {
     if (!estimate) { setError(L("料金と受付状況を確認してから送信してください。")); return false; }
-    if (!coach) { setError(L("このコーチは現在、プレミアムを受け付けていません")); return false; }
+    if (!coach) { setError(coachUnavailableMessage(coachUnavailableReason, "premium")); return false; }
+    if (blockReason) { setError(applicationBlockMessage(blockReason)); return false; }
     if (!guard.allow(texts().map((t) => t.value).join("\n"))) {
       scrollToFirstProblem([formRef.current?.querySelector('[data-problem="guard"]')]);
       return false;
@@ -819,11 +828,22 @@ export function PremiumRequestForm() {
     </div>
   );
 
+  // 13歳未満・未成年×海外コーチは、入力や保護者許可チェックの前に理由を出す（本体 #2090）。
+  if (blockReason) {
+    return (
+      <div className="mx-auto max-w-md space-y-4">
+        {heading}
+        <p role="note" className="text-sm text-amber-200">{applicationBlockMessage(blockReason)}</p>
+        <Link href="/coaching" className="text-sm text-blue-300 underline">{L("コーチ紹介ページを見る")}</Link>
+      </div>
+    );
+  }
+
   if (!coach) {
     return (
       <div className="mx-auto max-w-md space-y-4">
         {heading}
-        <p role="note" className="text-sm text-amber-200">{L("このコーチは現在、プレミアムを受け付けていません")}</p>
+        <p role="note" className="text-sm text-amber-200">{coachUnavailableMessage(coachUnavailableReason, "premium")}</p>
         <Link href="/coaching" className="text-sm text-blue-300 underline">{L("コーチ紹介ページを見る")}</Link>
       </div>
     );

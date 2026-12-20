@@ -114,9 +114,11 @@ func profileJSON(p db.Profile) map[string]any {
 		"birth_year_known": birthYearKnown(p),
 		// 購入前チェック「未成年の方は保護者に許可を取ってください」を出す相手なら true（API でも同じ判定で検証する）。
 		"purchase_notice_required": purchaseNoticeRequired(p, time.Now()),
-		"minor_under_16_required":  minorUnder16Required(p, time.Now()),
-		"created_at":               p.CreatedAt,
-		"updated_at":               p.UpdatedAt,
+		// 確実に13歳未満なら true。申込み画面が保護者許可チェックを出す前に理由を表示するために使う（本体 #2090）。
+		"under_13_not_allowed":    under13Certain(p, time.Now()),
+		"minor_under_16_required": minorUnder16Required(p, time.Now()),
+		"created_at":              p.CreatedAt,
+		"updated_at":              p.UpdatedAt,
 	}
 }
 

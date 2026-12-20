@@ -303,6 +303,8 @@ export type Profile = {
   birth_year_known?: boolean;
   // 購入前チェック「未成年の方は保護者に許可を取ってください」を出す相手なら true（API が profile から判定）。
   purchase_notice_required?: boolean;
+  // 確実に13歳未満なら true（API が判定）。申込み画面で早期に理由を出すために使う（本体 #2090）。
+  under_13_not_allowed?: boolean;
   minor_under_16_required?: boolean;
   created_at: string;
   updated_at?: string;
@@ -443,6 +445,10 @@ export type CoachApplication = {
   applied_at: string;
   reviewed_at: string | null;
   on_duty: boolean;
+  // 実際に申込みを受け付けているか（本体 #2101）。受付ONでも国内・口座未登録なら false。古い API では無い。
+  accepting?: boolean;
+  // テスト用コーチか（本体 #2101）。公開一覧に出ず、運営だけが申込みを試せる。古い API では無い。
+  is_test?: boolean;
   daily_cap: number;
   // 顔写真。登録していなければ空。
   photo_url: string;
@@ -920,6 +926,8 @@ export type MyReviewRequestListItem = {
   canceled_at: string | null;
   withdrawal: ReviewWithdrawal | null;
   created_at: string;
+  // 回答の届いた詳細を選手が開いた時刻（本体 #2095）。開いていなければ null、古い API では無い。
+  athlete_opened_at?: string | null;
 };
 
 export type ReviewRequest = {

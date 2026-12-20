@@ -96,3 +96,102 @@ export function competitionLocation(competition: Pick<Competition, "location" | 
   if (competition.location_en) return competition.location_en;
   return japaneseText.test(competition.location) ? "" : competition.location;
 }
+
+// 世界陸上・オリンピックの開催国の英語名（#2099）。開催国は日本語 Wikipedia の
+// 取り込み値しか無く（API に英語名の項目が無い）、英語表示では詳細から行ごと
+// 消えていたため、写真クレジットの都市名でしか場所が分からなかった。
+// 国内主要大会の英語名（domesticMajorNameEn）と同じく、英語名はここで持つ。
+// 新しい開催国が決まったらここにも足すこと。辞書に無い日本語の国名は、
+// 英語表示で日本語を残さない（R-07）ため行ごと出さない。
+// 国旗の alt 由来の正式名（中華人民共和国・アメリカ合衆国など）も引けるようにする。
+export const majorHostCountryEn: Record<string, string> = {
+  "日本": "Japan",
+  "中国": "China",
+  "中華人民共和国": "China",
+  "ケニア": "Kenya",
+  "ドイツ": "Germany",
+  "アメリカ": "United States",
+  "アメリカ合衆国": "United States",
+  "米国": "United States",
+  "オーストラリア": "Australia",
+  "フランス": "France",
+  "イギリス": "United Kingdom",
+  "英国": "United Kingdom",
+  "グレートブリテン及び北アイルランド連合王国": "United Kingdom",
+  "カタール": "Qatar",
+  "ハンガリー": "Hungary",
+  "スペイン": "Spain",
+  "イタリア": "Italy",
+  "カナダ": "Canada",
+  "ブラジル": "Brazil",
+  "メキシコ": "Mexico",
+  "韓国": "South Korea",
+  "大韓民国": "South Korea",
+  "ロシア": "Russia",
+  "ロシア連邦": "Russia",
+  "フィンランド": "Finland",
+  "スウェーデン": "Sweden",
+  "ノルウェー": "Norway",
+  "デンマーク": "Denmark",
+  "オランダ": "Netherlands",
+  "ベルギー": "Belgium",
+  "スイス": "Switzerland",
+  "オーストリア": "Austria",
+  "ポーランド": "Poland",
+  "チェコ": "Czechia",
+  "ギリシャ": "Greece",
+  "トルコ": "Turkey",
+  "南アフリカ": "South Africa",
+  "南アフリカ共和国": "South Africa",
+  "モロッコ": "Morocco",
+  "エジプト": "Egypt",
+  "ナイジェリア": "Nigeria",
+  "エチオピア": "Ethiopia",
+  "インド": "India",
+  "インドネシア": "Indonesia",
+  "タイ": "Thailand",
+  "ベトナム": "Vietnam",
+  "マレーシア": "Malaysia",
+  "シンガポール": "Singapore",
+  "フィリピン": "Philippines",
+  "台湾": "Taiwan",
+  "ニュージーランド": "New Zealand",
+  "アルゼンチン": "Argentina",
+  "チリ": "Chile",
+  "ペルー": "Peru",
+  "コロンビア": "Colombia",
+  "ジャマイカ": "Jamaica",
+  "バハマ": "Bahamas",
+  "キューバ": "Cuba",
+  "アイルランド": "Ireland",
+  "ポルトガル": "Portugal",
+  "クロアチア": "Croatia",
+  "セルビア": "Serbia",
+  "ウクライナ": "Ukraine",
+  "ルーマニア": "Romania",
+  "ブルガリア": "Bulgaria",
+  "スロベニア": "Slovenia",
+  "スロバキア": "Slovakia",
+  "エストニア": "Estonia",
+  "ラトビア": "Latvia",
+  "リトアニア": "Lithuania",
+  "アイスランド": "Iceland",
+  "カザフスタン": "Kazakhstan",
+  "ウズベキスタン": "Uzbekistan",
+  "サウジアラビア": "Saudi Arabia",
+  "アラブ首長国連邦": "United Arab Emirates",
+  "イスラエル": "Israel",
+  "イラン": "Iran",
+  "バーレーン": "Bahrain",
+  "オマーン": "Oman",
+  "クウェート": "Kuwait",
+};
+
+// 開催国の表示名。空・不明（辞書に無い日本語名を英語表示する場合）は空を返し、
+// 呼び出し側は行ごと出さない。すでに英語などの非日本語名はそのまま出す。
+export function majorHostCountry(country: string): string {
+  const name = country.trim();
+  if (!name) return "";
+  if (currentLocale() !== "en") return name;
+  return majorHostCountryEn[name] ?? (japaneseText.test(name) ? "" : name);
+}

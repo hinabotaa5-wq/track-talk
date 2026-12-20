@@ -26,7 +26,7 @@ export const reviewStatusLabels: Record<ReviewStatus, string> = {
   get offered() { return L("コーチを探しています"); },
   get in_review() { return L("添削中"); },
   get needs_info() { return L("コーチが内容の確認を求めています"); },
-  get returned() { return L("返却済み"); },
+  get returned() { return L("回答済み"); },
   get clarifying() { return L("補足を待っています"); },
   get expired() { return L("期限切れ"); },
 };

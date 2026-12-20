@@ -15,10 +15,12 @@ import (
 const assignCoachFeaturedIfAbsent = `-- name: AssignCoachFeaturedIfAbsent :one
 UPDATE coach_profiles
 SET is_featured = true,
-    featured_order = (SELECT COALESCE(MAX(f.featured_order), 0) + 1 FROM coach_profiles f WHERE f.is_featured),
+    featured_order = (SELECT COALESCE(MAX(f.featured_order), 0) + 1 FROM coach_profiles f WHERE f.is_featured AND NOT f.is_test),
     updated_at = now()
 WHERE coach_profiles.profile_id = $1
   AND NOT coach_profiles.is_featured
+  -- テスト用コーチは承認時に特集へ自動投入しない（本体 #2101）。
+  AND NOT coach_profiles.is_test
 RETURNING profile_id, tier, events, best_record, achievements, years, status, applied_at, reviewed_at, created_at, updated_at, on_duty, daily_cap, last_offered_at, rating_reset_at, photo_public_id, pledged_at, pledge_version, stripe_account_id, payouts_enabled, service_types, sns_urls, name, hitokoto, country_code, wise_identity_verified_at, best_record_display, is_featured, featured_order, proof_url, proof_image_public_id, profile_photo_public_ids, capacity_limit, is_test, name_kana, payout_notice_sent_at
 `
 
@@ -343,6 +345,9 @@ SELECT
     c.country_code,
     -- 名前のカタカナ読み（本体 #1888）。運営が管理画面で現在の値を見るために返す。
     c.name_kana,
+    -- 受付の実効表示（本体 #2101）。on_duty と is_test を運営画面へ返し、accepting はハンドラで算出する。
+    c.on_duty,
+    c.is_test,
     r.rating_count,
     r.rating_average
 FROM coach_profiles c
@@ -389,6 +394,8 @@ type ListCoachApplicationsRow struct {
 	PayoutsEnabled        bool       `json:"payouts_enabled"`
 	CountryCode           string     `json:"country_code"`
 	NameKana              string     `json:"name_kana"`
+	OnDuty                bool       `json:"on_duty"`
+	IsTest                bool       `json:"is_test"`
 	RatingCount           int32      `json:"rating_count"`
 	RatingAverage         float64    `json:"rating_average"`
 }
@@ -426,6 +433,8 @@ func (q *Queries) ListCoachApplications(ctx context.Context, arg ListCoachApplic
 			&i.PayoutsEnabled,
 			&i.CountryCode,
 			&i.NameKana,
+			&i.OnDuty,
+			&i.IsTest,
 			&i.RatingCount,
 			&i.RatingAverage,
 		); err != nil {
@@ -475,7 +484,7 @@ func (q *Queries) ListCoachProfileTranslations(ctx context.Context, dollar_1 []u
 
 const listFeaturedCoaches = `-- name: ListFeaturedCoaches :many
 SELECT profile_id FROM coach_profiles
-WHERE is_featured
+WHERE is_featured AND NOT is_test
 ORDER BY featured_order ASC, profile_id ASC
 `
 
@@ -551,6 +560,8 @@ CROSS JOIN LATERAL (
     ) x
 ) r
 WHERE c.status = 'approved'
+  -- テスト用コーチは公開一覧・詳細に出さない（本体 #2101）。申込みは運営だけが指名候補から試せる。
+  AND NOT c.is_test
   AND ($1::uuid IS NULL OR c.profile_id = $1)
 ORDER BY c.tier, c.reviewed_at, c.profile_id
 `
