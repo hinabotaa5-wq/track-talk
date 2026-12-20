@@ -352,7 +352,16 @@ SELECT
         JOIN commerce_orders o ON o.order_id = c.order_id
         WHERE o.user_id = $1
           AND o.paid_at IS NULL AND c.closed_at IS NULL AND c.stripe_expires_at > now()
-    )::boolean AS open_usd_checkout
+    )::boolean AS open_usd_checkout,
+    -- 支払い済みで、まだ提供完了・返金・取消しで終わっていない USD 注文（#2156）。依頼は退会で消えるので、
+    -- JPY の open_review_payment と同じく回答前の申込みがあるあいだは退会させない。
+    -- 終わった注文（提供完了・terminal・返金済み canceled_refunded）だけなら止めない。
+    EXISTS (
+        SELECT 1 FROM commerce_orders o
+        WHERE o.user_id = $1
+          AND o.paid_at IS NOT NULL AND o.provision_completed_at IS NULL
+          AND o.state NOT IN ('terminal', 'canceled_refunded')
+    )::boolean AS open_usd_order
 `
 
 type WithdrawBlockersRow struct {
@@ -361,6 +370,7 @@ type WithdrawBlockersRow struct {
 	OpenReviewPayment bool `json:"open_review_payment"`
 	OpenReview        bool `json:"open_review"`
 	OpenUsdCheckout   bool `json:"open_usd_checkout"`
+	OpenUsdOrder      bool `json:"open_usd_order"`
 }
 
 // 退会すると契約とやりとりが消えるので、進行中のパーソナル指導と、
@@ -374,6 +384,7 @@ func (q *Queries) WithdrawBlockers(ctx context.Context, userID uuid.UUID) (Withd
 		&i.OpenReviewPayment,
 		&i.OpenReview,
 		&i.OpenUsdCheckout,
+		&i.OpenUsdOrder,
 	)
 	return i, err
 }
