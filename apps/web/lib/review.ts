@@ -117,6 +117,34 @@ export function tooLong(seconds: number | null) {
   return seconds !== null && seconds > maxReviewSeconds + secondsSlop;
 }
 
+// 申込み動画の容量上限（本体 #2089）。長さ上限とは別に判定し、
+// どちらに引っかかったか分かる表示にするために両方を返す。
+export const maxVideoBytes = 100 * 1024 * 1024;
+
+export type VideoLimitProblem = "duration" | "size";
+
+export function videoLimitProblems(file: Pick<File, "size">, seconds: number | null): VideoLimitProblem[] {
+  const problems: VideoLimitProblem[] = [];
+  if (tooLong(seconds)) problems.push("duration");
+  if (file.size > maxVideoBytes) problems.push("size");
+  return problems;
+}
+
+// 制限に引っかかった理由の文言。長さと容量の両方を超えたら両方出す（本体 #2089）。
+export function videoLimitProblemText(problems: readonly VideoLimitProblem[]): string {
+  return problems
+    .map((problem) => problem === "duration"
+      ? L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds })
+      : L("100MB以内の動画にしてください"))
+    .join(" ");
+}
+
+// 同じ動画ファイルかどうか（本体 #2089）。同じ File を選び直した場合と、
+// 名前・容量・更新時刻・種別がすべて同じファイルを別グループに入れた場合を同じとみなす。
+export function sameVideoFile(a: File, b: File): boolean {
+  return a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified && a.type === b.type);
+}
+
 export function reviewVideosPurgedNote() {
   return L("動画は削除済みです。回答の文章は引き続き見られます。動画は復元できません。");
 }
