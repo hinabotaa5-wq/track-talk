@@ -242,6 +242,13 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 		}); err != nil {
 			return err
 		}
+		// 米国へ変更して成人判定済みなら生まれた年は聞かない。
+		// 日本へ変更したら従来どおり生まれた年で判定する。
+		if _, err := q.SetUsAdultAssessed(ctx, db.SetUsAdultAssessedParams{
+			ID: p.ID, UsAdultAssessed: a.Country == "US",
+		}); err != nil {
+			return err
+		}
 		return syncResidenceCouponClocks(ctx, q, p.ID, a.Country)
 	})
 	if err != nil {

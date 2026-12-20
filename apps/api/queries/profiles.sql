@@ -42,3 +42,7 @@ SET locale = $2,
     updated_at = now()
 WHERE id = $1
 RETURNING *;
+
+-- name: SetUsAdultAssessed :execrows
+-- 米国居住で成人判定済みかどうかを写す。日本へ変更したら false に戻す。
+UPDATE profiles SET us_adult_assessed = $2 WHERE id = $1;

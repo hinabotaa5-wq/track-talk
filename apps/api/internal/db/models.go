@@ -2052,6 +2052,7 @@ type Profile struct {
 	Locale                string     `json:"locale"`
 	BirthYear             *int32     `json:"birth_year"`
 	Events                []string   `json:"events"`
+	UsAdultAssessed       bool       `json:"us_adult_assessed"`
 }
 
 type ProfileResidence struct {
