@@ -615,7 +615,7 @@ SET birth_month = $2,
 WHERE id = $1
   AND birth_month IS NULL
   AND (birth_year IS NULL OR birth_year = EXTRACT(YEAR FROM $2::date)::int)
-RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events, us_adult_assessed
 `
 
 type SetBirthMonthParams struct {
@@ -639,6 +639,7 @@ func (q *Queries) SetBirthMonth(ctx context.Context, arg SetBirthMonthParams) (P
 		&i.Locale,
 		&i.BirthYear,
 		&i.Events,
+		&i.UsAdultAssessed,
 	)
 	return i, err
 }

@@ -17,7 +17,7 @@ SELECT $1::uuid
 WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.id = $1::uuid)
 ON CONFLICT (id) DO UPDATE
 SET updated_at = profiles.updated_at
-RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events, us_adult_assessed
 `
 
 // 退会したアカウントでは作らない（行が返らない）。
@@ -36,6 +36,7 @@ func (q *Queries) EnsureProfile(ctx context.Context, id uuid.UUID) (Profile, err
 		&i.Locale,
 		&i.BirthYear,
 		&i.Events,
+		&i.UsAdultAssessed,
 	)
 	return i, err
 }
@@ -46,7 +47,7 @@ SELECT $1::uuid, $2::text
 WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.id = $1::uuid)
 ON CONFLICT (id) DO UPDATE
 SET updated_at = profiles.updated_at
-RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events, us_adult_assessed
 `
 
 type EnsureProfileWithLocaleParams struct {
@@ -71,12 +72,13 @@ func (q *Queries) EnsureProfileWithLocale(ctx context.Context, arg EnsureProfile
 		&i.Locale,
 		&i.BirthYear,
 		&i.Events,
+		&i.UsAdultAssessed,
 	)
 	return i, err
 }
 
 const getProfileByID = `-- name: GetProfileByID :one
-SELECT id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events FROM profiles WHERE id = $1
+SELECT id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events, us_adult_assessed FROM profiles WHERE id = $1
 `
 
 // ほぼ全リクエストで呼ぶので、既存の行を更新せずに読むだけにする（行ロックや dead tuple を作らない）。
@@ -95,8 +97,27 @@ func (q *Queries) GetProfileByID(ctx context.Context, id uuid.UUID) (Profile, er
 		&i.Locale,
 		&i.BirthYear,
 		&i.Events,
+		&i.UsAdultAssessed,
 	)
 	return i, err
+}
+
+const setUsAdultAssessed = `-- name: SetUsAdultAssessed :execrows
+UPDATE profiles SET us_adult_assessed = $2 WHERE id = $1
+`
+
+type SetUsAdultAssessedParams struct {
+	ID              uuid.UUID `json:"id"`
+	UsAdultAssessed bool      `json:"us_adult_assessed"`
+}
+
+// 米国居住で成人判定済みかどうかを写す。日本へ変更したら false に戻す。
+func (q *Queries) SetUsAdultAssessed(ctx context.Context, arg SetUsAdultAssessedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setUsAdultAssessed, arg.ID, arg.UsAdultAssessed)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateProfile = `-- name: UpdateProfile :one
@@ -108,7 +129,7 @@ SET events = COALESCE($2::text[], events),
     updated_at = now()
 WHERE id = $1
   AND ($4::int IS NULL OR (birth_year IS NULL AND birth_month IS NULL))
-RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events, us_adult_assessed
 `
 
 type UpdateProfileParams struct {
@@ -141,6 +162,7 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (P
 		&i.Locale,
 		&i.BirthYear,
 		&i.Events,
+		&i.UsAdultAssessed,
 	)
 	return i, err
 }
@@ -150,7 +172,7 @@ UPDATE profiles
 SET locale = $2,
     updated_at = now()
 WHERE id = $1
-RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events
+RETURNING id, is_admin, created_at, updated_at, birth_month, post_master_badge_public, event, push_ever_subscribed, locale, birth_year, events, us_adult_assessed
 `
 
 type UpdateProfileLocaleParams struct {
@@ -174,6 +196,7 @@ func (q *Queries) UpdateProfileLocale(ctx context.Context, arg UpdateProfileLoca
 		&i.Locale,
 		&i.BirthYear,
 		&i.Events,
+		&i.UsAdultAssessed,
 	)
 	return i, err
 }
