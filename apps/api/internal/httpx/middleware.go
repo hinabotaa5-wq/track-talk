@@ -339,6 +339,13 @@ const rateLimitedMessage = "リクエストが多すぎます。しばらく待�
 // writeLimit は、書き込み共通レート制限の1分あたりの上限（通常操作・自動処理とも同じ）。
 const writeLimit = 30
 
+// signupHourlyLimit は、サインアップを1時間あたり IP ごとに何回まで受けるか（本体 #2182）。
+// サインアップ1回で確認メール1通が出て、認証メールと運用通知は同じ送信枠
+// （500通/日）を共有する。同一 Wi-Fi の部員が分け合う IP でも、1時間に20人の
+// 新規登録は通常量を大きく超えるため、正規利用を止めずに1 IP から出せる
+// 確認メールを従来（60回/時）の3分の1に抑える水準にする。
+const signupHourlyLimit = 20
+
 // automaticWrite は、利用者の操作ではなく画面側が自動で送る書き込みかどうかを返す（本体 #2100）。
 // locale 同期（auth-provider）と通知登録の自動更新（push.ts の refreshPushSubscription）。
 // 通知登録は手動の有効化・無効化も同じ経路を通るが、枠を分けるだけで上限は同じなので問題ない。
@@ -406,7 +413,7 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 		l.sweep(now)
 		if r.URL.Path == signupPath {
 			l.signups[ip] = prune(l.signups[ip], now.Add(-time.Hour))
-			if len(l.signups[ip]) >= 60 {
+			if len(l.signups[ip]) >= signupHourlyLimit {
 				retry := retryAfterSeconds(l.signups[ip], time.Hour, now)
 				l.mu.Unlock()
 				writeRateLimited(w, rateLimitedMessage, retry)
