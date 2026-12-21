@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -46,7 +47,39 @@ func cooldownRetryAfter(d time.Duration) int {
 const (
 	opsAlertTestSubject  = "警告メールの試験送信"
 	opsAlertTestRetryMsg = "試験送信は60秒に1回までです。しばらく待ってから再度お試しください"
+	// opsAlertTestKeyPrefix は試験送信の冪等キー（mail_sends.idempotency_key）の接頭辞。後ろに送信時刻（UnixMicro）を付ける。
+	opsAlertTestKeyPrefix = "ops-alert-test-"
 )
+
+// opsAlertTestDailyLimit は、試験送信の1日（日本時間0時区切り）あたりの回数上限（本体 #2192）。
+// 通常の到達確認は設定変更のたびに数回で足りるので、10回あれば支障がない。60秒のクールダウンだけだと
+// 管理者セッションがあれば1日最大約1,440通を出せ、認証メールと共有の送信枠を圧迫するため総量にも歯止めを掛ける。
+const opsAlertTestDailyLimit = 10
+
+const opsAlertTestDailyLimitMsg = "試験送信は1日10回までです。日本時間の0時以降にもう一度お試しください"
+
+// opsAlertTestDayStart は now を含む日本時間の日の0時。
+func opsAlertTestDayStart(now time.Time) time.Time {
+	j := now.In(opsAlertTestJST)
+	return time.Date(j.Year(), j.Month(), j.Day(), 0, 0, 0, 0, opsAlertTestJST)
+}
+
+// opsAlertTestSentToday は、now を含む日本時間の日に送った試験送信の件数を数える。
+// 送信記録（mail_sends、7日保持）の冪等キーに入れた送信時刻で数えるので、API の再起動・複数インスタンスでも
+// 数え漏れない。送信に失敗した試行は記録が消えるので数えない（失敗は60秒のクールダウンに数える）。
+func (s *Server) opsAlertTestSentToday(ctx context.Context, now time.Time) (int, error) {
+	if s.pool == nil {
+		return 0, nil
+	}
+	start := opsAlertTestDayStart(now)
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM mail_sends
+		WHERE idempotency_key ~ ('^' || $1 || '[0-9]{1,19}$')
+		  AND substring(idempotency_key FROM length($1) + 1)::bigint >= $2
+		  AND substring(idempotency_key FROM length($1) + 1)::bigint < $3`,
+		opsAlertTestKeyPrefix, start.UnixMicro(), start.AddDate(0, 0, 1).UnixMicro()).Scan(&n)
+	return n, err
+}
 
 var opsAlertTestJST = time.FixedZone("JST", 9*60*60)
 
@@ -72,13 +105,26 @@ func (s *Server) adminOpsAlertTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := s.now()
+	sent, err := s.opsAlertTestSentToday(r.Context(), now)
+	if err != nil {
+		slog.Warn("ops alert test", "actor_id", actor, "result", "count_failed", "err", err)
+		Error(w, http.StatusInternalServerError, "internal_error", "サーバーエラーが発生しました")
+		return
+	}
+	if sent >= opsAlertTestDailyLimit {
+		slog.Warn("ops alert test", "actor_id", actor, "result", "daily_limit")
+		w.Header().Set("Retry-After", fmt.Sprint(cooldownRetryAfter(opsAlertTestDayStart(now).AddDate(0, 0, 1).Sub(now))))
+		Error(w, http.StatusTooManyRequests, "ops_alert_test_daily_limit", opsAlertTestDailyLimitMsg)
+		return
+	}
 	if ok, retry := s.opsAlertTest.reserve(now); !ok {
 		slog.Warn("ops alert test", "actor_id", actor, "result", "cooldown")
 		writeRateLimited(w, opsAlertTestRetryMsg, retry)
 		return
 	}
 	// 送信ごとに一意な冪等キー。固定キーだと sendMailOnce が2回目以降を握り潰し、再試験ができない。
-	key := fmt.Sprintf("ops-alert-test-%d", now.UnixMicro())
+	// 1日の回数はこのキーの送信時刻で数える（opsAlertTestSentToday）。
+	key := fmt.Sprintf("%s%d", opsAlertTestKeyPrefix, now.UnixMicro())
 	if !s.alertOps(r.Context(), opsAlertTestSubject, opsAlertTestText(now), key) {
 		slog.Warn("ops alert test", "actor_id", actor, "result", "send_failed")
 		Error(w, http.StatusBadGateway, "ops_alert_send_failed", "送信できませんでした。時間をおいて再度お試しください")
