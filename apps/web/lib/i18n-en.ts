@@ -77,6 +77,7 @@ export const en: Readonly<Record<string, string>> = {
   "メールの送信設定がないため送信しませんでした": "Not sent because mail sending is not configured",
   "送信できませんでした。時間をおいて再度お試しください": "Could not send. Please try again later.",
   "試験送信は60秒に1回までです。しばらく待ってから再度お試しください": "Test sends are limited to once every 60 seconds. Please wait and try again.",
+  "ご自身の添削には申し込めません": "You can't request a review from yourself.",
   "同時対応上限は1以上の整数か未設定で指定してください": "Set the concurrent capacity limit to a positive integer or leave it unset.",
   "コーチIDが正しくありません": "The coach ID is invalid.",
   "税務義務の入力が正しくありません": "The tax obligation input is invalid.",
