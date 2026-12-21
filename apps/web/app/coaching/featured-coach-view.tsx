@@ -1,6 +1,6 @@
 "use client";
 import { formatQuote, formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
-import { L } from "@/lib/i18n";
+import { currentLocale, englishLoaded, L } from "@/lib/i18n";
 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Trophy } from "lucide-react";
@@ -148,7 +148,9 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
       {showReferralBanner ? <ReferralBanner /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
-        <h1 data-testid="featured-lead" className="min-w-0 text-xl font-bold">
+        {/* 英語表示は1行目「Get your form and training」が 20px（Geist 太字で約257px）だと右の円ボタン2つ（56px×2＋間8px）に押されて3行に折れるため、
+            画面幅に合わせて 15px → 16px（375px 以上）→ 18px（400px 以上）→ 20px（440px 以上）にして2行に収める。日本語は 20px のまま（本体 #2198）。 */}
+        <h1 data-testid="featured-lead" className={`min-w-0 font-bold ${featuredLeadSizeClass()}`}>
           <span className="block">{L("フォームや練習内容を")}</span>
           <span className="block">{L("診断してもらおう！")}</span>
         </h1>
@@ -158,6 +160,15 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
       <FeaturedContent result={result} country={country} priceCountry={priceCountry}>{children}</FeaturedContent>
     </div>
   );
+}
+
+// トップ見出しの文字の大きさ（本体 #2198）。日本語は従来どおり 20px（text-xl、本体 #1415）。
+// 英語の1行目「Get your form and training」は Geist 太字で 20px だと約257px。見出しに使える幅は「画面幅 − 左右余白32 − 円ボタン120 − 間8」なので、
+// 375px 未満（360px 級の Android、約200px）は 15px（約193px）、375px 以上（iPhone SE、約215px）は 16px（約206px）、
+// 400px 以上（約240px）は 18px（約232px）、440px 以上（約280px）は 20px にする。320px 幅は 12px まで下げないと収まらないので対象外。
+const featuredLeadEnglishSizeClass = "text-[15px] min-[375px]:text-base min-[400px]:text-lg min-[440px]:text-xl";
+function featuredLeadSizeClass(): string {
+  return currentLocale() === "en" && englishLoaded() ? featuredLeadEnglishSizeClass : "text-xl";
 }
 
 // 受付中の固定 CTA（本体 #1041）。タップした瞬間から下部タブと同じ「画面を開いています」の幕（ScreenLoader）を出す。
