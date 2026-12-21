@@ -79,7 +79,7 @@ func TestWiseIdentityExpiresOnCoachNameChange(t *testing.T) {
 	body["hitokoto"] = "名前は変えずにひとことだけ変える"
 	body["best_record"] = "100m 10秒90（2026年）"
 	body["achievements"] = "日本選手権 100m 出場"
-	body["sns_urls"] = []string{"https://example-club.jp/coach"}
+	body["sns_urls"] = []string{"https://www.instagram.com/example_coach/"}
 	body["events"] = []string{"100m", "200m"}
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", tc, body); rec.Code != http.StatusOK {
 		t.Fatalf("other fields %d %s", rec.Code, rec.Body.String())
