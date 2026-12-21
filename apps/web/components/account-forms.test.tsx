@@ -8,11 +8,12 @@ const h = vi.hoisted(() => ({
   updatePassword: vi.fn(),
   confirmCurrentPassword: vi.fn(),
   signOut: vi.fn(),
+  refreshSession: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
   createClient: () => ({ auth: {
-    updateUser: h.updateUser, signOut: h.signOut,
+    updateUser: h.updateUser, signOut: h.signOut, refreshSession: h.refreshSession,
     getSession: async () => ({ data: { session: { access_token: "tok" } } }),
   } }),
 }));
@@ -35,7 +36,7 @@ vi.mock("@/lib/password-auth-api", async (original) => ({
   updatePassword: h.updatePassword,
 }));
 
-import { EmailSection, PasswordSection } from "./account-forms";
+import { EmailSection, PasswordSection, SetPasswordSection } from "./account-forms";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -209,5 +210,52 @@ describe("EmailSection の変更待ち表示（本体 #2226）", () => {
       await act(async () => { root!.unmount(); });
       div.remove();
     }
+  });
+});
+
+describe("SetPasswordSection のパスワード設定（Googleログインからの移行）", () => {
+  beforeEach(() => {
+    h.updateUser.mockReset();
+    h.refreshSession.mockReset();
+    h.refreshSession.mockResolvedValue({ data: { session: null }, error: null });
+  });
+
+  async function renderSet() {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => { root = createRoot(div); root.render(<SetPasswordSection email="user@example.com" />); });
+    await act(async () => {
+      const inputs = div.querySelectorAll("input[type='password']");
+      setValue(inputs[0] as HTMLInputElement, "new-password-1");
+      setValue(inputs[1] as HTMLInputElement, "new-password-1");
+    });
+    return { div, async submit() {
+      await act(async () => { div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      await act(async () => {});
+    }, async unmount() { await act(async () => { root!.unmount(); }); div.remove(); } };
+  }
+
+  it("設定が成功したら updateUser とセッション再取得をし、案内と導線を出す", async () => {
+    h.updateUser.mockResolvedValue({ error: null });
+    const view = await renderSet();
+    try {
+      expect(view.div.textContent).toContain("いまは Google でログインしています");
+      await view.submit();
+      expect(h.updateUser).toHaveBeenCalledWith({ password: "new-password-1" });
+      expect(h.refreshSession).toHaveBeenCalledTimes(1);
+      expect(view.div.textContent).toContain("パスワードを設定しました");
+      expect(view.div.querySelector("a[href='/me/email']")).not.toBeNull();
+    } finally { await view.unmount(); }
+  });
+
+  it("設定が失敗したら成功表示を出さない", async () => {
+    h.updateUser.mockResolvedValue({ error: { code: "weak_password", message: "weak" } });
+    const view = await renderSet();
+    try {
+      await view.submit();
+      expect(view.div.textContent).not.toContain("パスワードを設定しました");
+      expect(h.refreshSession).not.toHaveBeenCalled();
+    } finally { await view.unmount(); }
   });
 });
