@@ -399,6 +399,26 @@ it("プレミアムボタンは名称を金、価格を白の別要素で描き�
   expect(premiumParts(premium)).toEqual([["プレミアム", "tracking-[0.06em] text-[#E8C766]"], ["¥6,000（税込）", "text-pure-white"]]);
 });
 
+// 本体 #2198：英語表示の見出しは画面幅に合わせて 15px → 16px（375px 以上）→ 18px（400px 以上）→ 20px（440px 以上）にし、2行に収める。
+// 文言・2行の block 構成・行のクラス・円ボタンは日本語と同じまま変えない。
+it("英語表示の見出しは文言を変えずに 15px／375px 以上 16px／400px 以上 18px／440px 以上 20px にする（本体 #2198）", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  await render();
+  const el = lead();
+  const classes = (el?.className ?? "").split(/\s+/);
+  expect(classes).toEqual(expect.arrayContaining(["min-w-0", "font-bold", "text-[15px]", "min-[375px]:text-base", "min-[400px]:text-lg", "min-[440px]:text-xl"]));
+  expect(classes).not.toContain("text-xl");
+  expect(classes).not.toContain("flex-1");
+  expect(leadLines()).toEqual(["Get your form and training", "diagnosed!"]);
+  const row = el?.parentElement;
+  expect(row?.className.split(/\s+/)).toEqual(expect.arrayContaining(["flex", "items-center", "justify-evenly", "gap-2", "-mt-2"]));
+  for (const href of ["/player", "/coach"]) {
+    const a = row?.querySelector(`a[href="${href}"]`);
+    expect(a?.className.split(/\s+/)).toContain("size-14");
+  }
+});
+
 it("英語表示でもプレミアムボタンは名称 Premium を金、価格を白で描く（本体 #1088 T3）", async () => {
   installEnglish(en);
   setActiveLocale("en");
