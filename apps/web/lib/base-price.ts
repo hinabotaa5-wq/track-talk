@@ -73,7 +73,7 @@ export function priceDisplayCountry(residenceCountry: string, signedIn: boolean,
   return english ? "US" : "JP";
 }
 
-// 一覧で1件の見積もりを出すときの表示（本体 #2199）。米国居住、または未ログイン・未申告の英語表示（priceCountry が US）で
+// 一覧で1件の見積もりを出すときの表示（本体 #2199）。価格の表示国が US（未ログインの英語表示、またはログイン後の米国居住）で
 // 米国見積もりがあるときは、米国見積もりのドル（税別）と月次レートの注記。それ以外は従来どおり日本の見積もり（円）。
 // 未ログイン英語で米国見積もりが無い（旧 API・見積もり不可）ときは円に倒す。米国居住で米国見積もりが無いときは「価格未確定・販売不可」。
 export function listQuoteDisplay(
