@@ -81,7 +81,9 @@ func setupConfigWithProviders(t *testing.T, mutate func(*config.Config), rates s
 	// 退会で積まれた削除待ち（本体 #1422）は表に残るので、前のテストの分を次のテストの cleanup が消しにいかないよう外しておく。
 	// 応答後の削除がテストの終了（接続の切断）に間に合わず、削除待ちが残ることもある。
 	_, _ = pool.Exec(ctx, `UPDATE cloudinary_retirements SET purge_resource=NULL, purge_delivery=NULL WHERE purge_resource IS NOT NULL`)
-	_, _ = pool.Exec(ctx, `TRUNCATE us_exposure_intents, cost_events, mail_sends`)
+	// guardian_consent_events は profiles への外部キーが無いため CASCADE で消えず、
+	// 保護者リンクの全体上限（本体 #2182）がテストをまたいで積み上がるので明示的に消す。
+	_, _ = pool.Exec(ctx, `TRUNCATE us_exposure_intents, cost_events, mail_sends, guardian_consent_events`)
 	// 米国の注文は露出起点が無いと作れない（本体 #2067）。既定では期間を開始し、件数上限は他のテストの邪魔にならないよう大きくする。
 	_, _ = pool.Exec(ctx, `UPDATE us_exposure_state SET started_at=now(), warned_at=NULL, limit_count=10000 WHERE id=1`)
 	_, _ = pool.Exec(ctx, `UPDATE us_auto_cutoff_state SET active=false, trigger_kind='', reason='', activated_at=NULL WHERE id=1`)
