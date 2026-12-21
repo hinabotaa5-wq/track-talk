@@ -53,4 +53,15 @@ describe("contentSecurityPolicy", () => {
         .join("; ");
     expect(strip(contentSecurityPolicy("test-nonce"))).toBe(strip(contentSecurityPolicy()));
   });
+
+  it("analytics: false（管理画面・コーチ画面向け、#2189）は Umami を script-src・connect-src に入れず、ほかは変えない", () => {
+    for (const nonce of ["test-nonce", undefined]) {
+      const on = contentSecurityPolicy(nonce);
+      const off = contentSecurityPolicy(nonce, { analytics: false });
+      expect(on).toContain("https://cloud.umami.is");
+      expect(on).toContain("https://gateway.umami.is");
+      expect(off).not.toContain("umami");
+      expect(off).toBe(on.replace(/ https:\/\/(?:cloud|gateway)\.umami\.is/g, ""));
+    }
+  });
 });

@@ -112,6 +112,26 @@ describe("proxy session cookies", () => {
       expect(script.match(/'sha256-[^']+'/g)).toHaveLength(6);
     });
 
+    it.each(["/admin", "/admin/ops", "/coach", "/coach/requests/x", "/coach/profile"])(
+      "管理画面・コーチ画面（%s）の CSP は計測（Umami）の読み込み先・送信先を許可しない（#2189）",
+      async (path) => {
+        getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+        const csp = (await proxy(new NextRequest(`https://tracktalk.example${path}`))).headers.get("content-security-policy")!;
+        expect(csp).not.toContain("umami");
+        expect(scriptSrc(csp)).toContain("https://challenges.cloudflare.com");
+      },
+    );
+
+    it.each(["/me", "/coaching/requests/x", "/player", "/consent"])(
+      "一般のログイン必須画面（%s）の CSP は従来どおり Umami を許可する（#2189）",
+      async (path) => {
+        getClaims.mockResolvedValue({ data: { claims: { sub: "user" } } });
+        const csp = (await proxy(new NextRequest(`https://tracktalk.example${path}`))).headers.get("content-security-policy")!;
+        expect(scriptSrc(csp)).toContain("https://cloud.umami.is");
+        expect(csp).toContain("https://gateway.umami.is");
+      },
+    );
+
     it("#1466 で足した範囲は未ログインでもログインへ送らず、nonce 付き CSP を返す（案内は画面側のまま）", async () => {
       getClaims.mockResolvedValue({ data: { claims: null } });
       for (const path of ["/admin", "/coach", "/coach/apply", "/coaching/personal/plans/example", "/coaching/requests/x", "/player", "/consent"]) {
