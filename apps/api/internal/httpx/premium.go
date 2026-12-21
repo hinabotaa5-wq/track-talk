@@ -736,6 +736,8 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.captureReturnedReview(r.Context(), rr.ID)
+	// 同じコーチの過去の回答とよく似ていないかを記録する（#2185、記録だけで返却には影響しない）。
+	s.recordAnswerSimilarity(r.Context(), rr.ID, p.ID)
 	if err := insertReviewNotification(r.Context(), s.q, rr.RequesterID, "review_returned", rr.ID); err != nil {
 		slog.Warn("review notification", "kind", "review_returned", "err", err)
 	}

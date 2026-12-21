@@ -414,6 +414,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/sales-tax/liability", s.adminSalesTaxLiability)
 			r.Get("/admin/coaching/coach-matrix", s.adminListCoachMatrix)
 			r.Put("/admin/coaching/coaches/{id}/matrix", s.adminPutCoachMatrix)
+			// 同じコーチの過去の回答とよく似た回答の記録（#2185、判定は運営者）。
+			r.Get("/admin/coaching/answer-similarities", s.adminListAnswerSimilarities)
 			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
 			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
 			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)
