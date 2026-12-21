@@ -426,7 +426,7 @@ func (s *Server) createSupportConsult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !personalCoachingOpenTo(me) {
-		Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
+		writePersonalCoachingClosed(w)
 		return
 	}
 	var req struct {
@@ -697,6 +697,12 @@ func (s *Server) answerSupportConsult(w http.ResponseWriter, r *http.Request) {
 			fail = true
 			return nil
 		}
+		// 提供を閉じている間は、残っている聞き直しに答えても先へ進めない（本体 #2170）。
+		if !personalCoachingOpenFor(c.AthleteID) {
+			writePersonalCoachingClosed(w)
+			fail = true
+			return nil
+		}
 		n, err := q.AnswerSupportConsultQuestion(r.Context(), db.AnswerSupportConsultQuestionParams{ConsultID: c.ID, Answer: &req.Answer})
 		if err != nil {
 			return err
@@ -937,6 +943,12 @@ func (s *Server) proposeSupportConsult(w http.ResponseWriter, r *http.Request) {
 			fail = true
 			return nil
 		}
+		// 提供を閉じている間は、残っている相談に提案を作れない。判定は相談の選手で行う（本体 #2170）。
+		if !personalCoachingOpenFor(c.AthleteID) {
+			writePersonalCoachingClosed(w)
+			fail = true
+			return nil
+		}
 		var answers consultAnswers
 		_ = json.Unmarshal(c.Answers, &answers)
 		fields, start, end, validUntil := req.validate(availabilityToday(time.Now()), answers.QuestionToCoach != "")
@@ -1097,7 +1109,7 @@ func (s *Server) acceptSupportConsult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !personalCoachingOpenTo(me) {
-		Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
+		writePersonalCoachingClosed(w)
 		return
 	}
 	if err := s.requirePurchaseEligible(r.Context(), me.ID); err != nil {
@@ -1179,6 +1191,12 @@ func (s *Server) sendSupportConsultToGuardian(w http.ResponseWriter, r *http.Req
 		}
 		if c.AthleteID != me.ID || c.Status != "proposed" || !c.Minor {
 			s.consultConflict(w)
+			fail = true
+			return nil
+		}
+		// 提供を閉じている間は、保護者に送れない（本体 #2170）。
+		if !personalCoachingOpenFor(c.AthleteID) {
+			writePersonalCoachingClosed(w)
 			fail = true
 			return nil
 		}
@@ -1310,6 +1328,13 @@ func (s *Server) consentGuardianSupportConsult(w http.ResponseWriter, r *http.Re
 			fail = true
 			return nil
 		}
+		// 提供を閉じている間は、保護者の同意でも契約を作らず支払い画面も返さない。判定は相談の選手で行う
+		// （大人の承諾 acceptSupportConsult と同じ扱い、本体 #2170）。
+		if !personalCoachingOpenFor(c.AthleteID) {
+			writePersonalCoachingClosed(w)
+			fail = true
+			return nil
+		}
 		if err := s.requirePurchaseEligibleQ(r.Context(), q, c.AthleteID); err != nil {
 			writeCheckoutError(w, err)
 			fail = true
@@ -1406,7 +1431,8 @@ func consultGoalSummary(a consultAnswers, p db.SupportConsultProposal) string {
 	return truncateRunes(p.CompetitionName+"に向けた1ヶ月のサポート", 200)
 }
 
-// expireSupportConsults は、コーチが 48 時間返事をしなかった相談と、有効期限が過ぎた提案を閉じる。
+// expireSupportConsults は、コーチが 48 時間返事をしなかった相談、選手が 48 時間聞き直しに答えなかった相談、
+// 有効期限が過ぎた提案を閉じる。
 func (s *Server) expireSupportConsults(ctx context.Context) (int, error) {
 	rows, err := s.q.ExpireSupportConsults(ctx)
 	if err != nil {

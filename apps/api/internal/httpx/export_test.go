@@ -21,3 +21,9 @@ func OpenCoachingForTest(id uuid.UUID) {
 func CurrentDocumentVersionsForTest() map[string]string {
 	return currentDocumentVersions()
 }
+
+// CloseCoachingForTest は OpenCoachingForTest で開けたゲートを閉じ直す（本番と同じ「提供を閉じている」状態にする）。
+// 閉じる前に作られて残っている相談・契約が、閉じたあとに先へ進めないことを確かめるのに使う（本体 #2170）。
+func CloseCoachingForTest(id uuid.UUID) {
+	testCoachingOpenProfiles.Delete(id)
+}
