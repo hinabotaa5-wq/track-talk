@@ -103,7 +103,7 @@ export function useResidenceCountry(token: string | null): string {
 export function usePriceCountries(token: string | null): { residence: ReturnType<typeof useResidence>; country: "JP" | "US"; priceCountry: "JP" | "US" } {
   const residence = useResidence(token);
   const country = residence.country === "US" ? "US" : "JP";
-  const priceCountry = priceDisplayCountry(residence, token !== null, currentLocale() === "en" && englishLoaded());
+  const priceCountry = priceDisplayCountry(residence.country, token !== null, currentLocale() === "en" && englishLoaded());
   return { residence, country, priceCountry };
 }
 
