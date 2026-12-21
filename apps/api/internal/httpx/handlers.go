@@ -94,6 +94,8 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (db.Profil
 	if !s.requireStaffMFA(w, r) {
 		return db.Profile{}, false
 	}
+	// 管理者として認証が済んだ新しいログイン（セッション）を運営者へ知らせる（本体 #2183）。
+	s.noteAdminLogin(r.Context(), p.ID)
 	// 書き込みなら、この要求の実行者として履歴に残す（本体 #1379、adminAudit）。
 	markAdminActor(r, p.ID)
 	return p, true

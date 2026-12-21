@@ -64,6 +64,8 @@ type Server struct {
 	noticeAgg operatorNoticeAggregator
 	// opsAlertTest は警告メールの試験送信のクールダウン（本体 #2177、プロセス内メモリ）。ゼロ値のまま使える。
 	opsAlertTest opsAlertTestGate
+	// adminLogins は管理者ログイン通知（本体 #2183）を確かめ済みのセッション（プロセス内メモリ）。ゼロ値のまま使える。
+	adminLogins adminLoginSeen
 	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
 	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
@@ -417,6 +419,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
 			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
 			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)
+			// 異議対応で使う記録（返却・閲覧・支払い）の取り出し（#2186）。外部へは送らない。
+			r.Get("/admin/coaching/fraud/disputes/{id}/evidence-pack", s.adminChargebackEvidencePack)
 			// チャージバック確定時のコーチ起因判定・異議への回答・取消（本体 #1982）。
 			r.Post("/admin/coaching/fraud/disputes/{id}/determination", s.adminDetermineChargeback)
 			r.Post("/admin/coaching/fraud/disputes/{id}/determination/resolve-objection", s.adminResolveChargebackObjection)
