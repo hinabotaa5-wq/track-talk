@@ -3,7 +3,6 @@
 import type { ComponentType, ReactNode } from "react";
 import { Copy, Gift, GraduationCap, Keyboard, Ticket } from "lucide-react";
 import { L } from "@/lib/i18n";
-import { YenPriceNote } from "@/components/yen-price-note";
 import { ReferralConditions } from "@/components/referral-conditions";
 
 // 紹介特典（¥1,000 クーポン2枚、本体 #1031・#1623）の説明ページ（本体 #823）。ログイン不要の静的ページで、データ取得はしない。
@@ -57,7 +56,6 @@ export function ReferralGuideView() {
         {/* 本体 #1612：バナーから移した条件文。タイトル直下・紹介の流れの前に置く。 */}
         <ReferralConditions />
         <p className="text-sm font-semibold leading-relaxed">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p>
-        <YenPriceNote />
       </div>
 
       <section className="space-y-3">
