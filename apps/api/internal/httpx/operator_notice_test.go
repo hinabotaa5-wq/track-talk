@@ -17,7 +17,7 @@ import (
 )
 
 // 運営者通知の宛先。公開ページ掲載のサポート用アドレスで、実装側の定数と同じ。
-const operatorNoticeTo = "tracktalk.office@gmail.com"
+const operatorNoticeTo = testOperatorNoticeTo
 
 // operatorMailCount は、そのテストまでに運営者宛てに届いたメールの数。
 // testOutbox はテスト全体で共有されるため、差分で数える。
@@ -175,6 +175,64 @@ func TestOperatorNoticeFailureKeepsSaveWithoutLeak(t *testing.T) {
 	defer testMailDown.Store(false)
 	run(t, h)
 	testMailDown.Store(false)
+
+	// 宛先（OPERATOR_NOTICE_EMAIL）が未設定・設定例のままでも保存は成功し、送らずに失敗としてログに残す（本体 #2180）。
+	for _, to := range []string{"", "your-address@gmail.com"} {
+		h = setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = to })
+		run(t, h)
+	}
+}
+
+// 本体 #2180: 運営者通知の宛先は設定値で、コードの固定値ではない。設定した宛先にだけ届き、
+// 送信失敗のログ・応答に宛先の値は出ない。
+func TestOperatorNoticeRecipientFromConfig(t *testing.T) {
+	to := "operator-" + uuid.NewString() + "@example.com"
+	h := setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = "  " + to + " " })
+	user := uuid.New()
+	tu := tokenWithProfile(t, user, "合成利用者", true)
+	countTo := func(addr string) int {
+		testOutboxMu.Lock()
+		defer testOutboxMu.Unlock()
+		n := 0
+		for _, m := range testOutbox {
+			if len(m.To) == 1 && m.To[0] == addr {
+				n++
+			}
+		}
+		return n
+	}
+	beforeDefault := countTo(testOperatorNoticeTo)
+	rec := doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
+		"category": "bug", "subject": "宛先確認", "body": "本文", "source": "feedback",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	if n := countTo(to); n != 1 {
+		t.Fatalf("mails to configured recipient = %d, want 1", n)
+	}
+	if n := countTo(testOperatorNoticeTo) - beforeDefault; n != 0 {
+		t.Fatalf("mails to other recipient = %d, want 0", n)
+	}
+
+	logs := captureOperatorLogs(t)
+	testMailDown.Store(true)
+	// 問い合わせは集約窓に入るので、失敗の確認は新しいサーバー（集約窓が空）で行う。
+	h = setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = to })
+	tu = tokenWithProfile(t, uuid.New(), "合成利用者2", true)
+	rec = doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
+		"category": "bug", "subject": "宛先確認2", "body": "本文", "source": "feedback",
+	})
+	testMailDown.Store(false)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create on failure %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(logs.String(), "operator notice mail failed") {
+		t.Fatalf("no failure log: %q", logs.String())
+	}
+	if strings.Contains(logs.String(), to) || strings.Contains(rec.Body.String(), to) {
+		t.Fatalf("recipient leaked: log=%q body=%q", logs.String(), rec.Body.String())
+	}
 }
 
 // tickOperatorNotice は tick を1回回し、成功を確かめる。
