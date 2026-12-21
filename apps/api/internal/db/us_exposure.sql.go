@@ -76,6 +76,22 @@ func (q *Queries) CountUnpaidUSExposureIntentsForUser(ctx context.Context, userI
 	return column_1, err
 }
 
+const deleteUnpaidUSExposureIntent = `-- name: DeleteUnpaidUSExposureIntent :execrows
+DELETE FROM us_exposure_intents i
+USING commerce_orders o
+WHERE i.order_id = o.order_id
+  AND i.order_id = $1::text
+  AND o.paid_at IS NULL
+`
+
+func (q *Queries) DeleteUnpaidUSExposureIntent(ctx context.Context, orderID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUnpaidUSExposureIntent, orderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getUSAutoCutoffState = `-- name: GetUSAutoCutoffState :one
 SELECT id, active, trigger_kind, reason, activated_at, updated_by, updated_at FROM us_auto_cutoff_state WHERE id = 1
 `

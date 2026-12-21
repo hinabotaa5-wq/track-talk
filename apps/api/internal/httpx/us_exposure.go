@@ -19,7 +19,8 @@ import (
 
 // 米国露出上限（10件/168時間）と自動遮断（本体 #1903）。
 // - カウンタは米国Checkout注文作成のトランザクション内で同期的に数える。
-//   注文ID単位で、リトライ・返金・キャンセルで戻さない。
+//   注文ID単位で、リトライ・返金・キャンセルで戻さない。ただし支払い画面の
+//   失効が確定した未払い注文の意図は解放する（本体 #2179）。支払済みは戻さない。
 // - 露出期間の起点が未記録の間は米国の注文を作らせない（fail-closed、本体 #2067）。
 //   スイッチ OFF の間はゲートで先に止まる。ON の手順は「起点を記録→スイッチON」。
 // - 遮断中は新規米国販売を止める（履行・返金は止めない）。
@@ -118,6 +119,15 @@ func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner
 
 func usExposureIntentExists(ctx context.Context, q *db.Queries, orderID string) (bool, error) {
 	return q.USExposureIntentExists(ctx, orderID)
+}
+
+// releaseUSExposureIntent は支払い画面の失効が確定した注文の露出意図を解放する（本体 #2179）。
+// 未払いの意図だけを消すため、支払済み注文では何も起きず、繰り返し呼んでも二重に減らない。
+// 呼び出し側はCheckout行をロックしたトランザクション内で、失効確定後に呼ぶこと
+// （完了処理も同じ行を先にロックするため、支払い確定と競合しない）。
+func releaseUSExposureIntent(ctx context.Context, q *db.Queries, orderID string) error {
+	_, err := q.DeleteUnpaidUSExposureIntent(ctx, orderID)
+	return err
 }
 
 // requireUSAutoCutoffOpen は遮断中なら errUSAutoCutoff を返す。
