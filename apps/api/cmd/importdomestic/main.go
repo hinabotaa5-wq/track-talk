@@ -34,15 +34,23 @@ func main() {
 		}
 		defer pool.Close()
 	}
-	if err := run(context.Background(), pool, time.Now(), competitions.FetchDomesticMajors, competitions.FetchUSMajors); err != nil {
+	allowCountChange := os.Getenv(competitions.AllowCountChangeEnv) == "1"
+	if err := run(context.Background(), pool, time.Now(), competitions.FetchDomesticMajors, competitions.FetchUSMajors, allowCountChange); err != nil {
 		log.Fatal(err)
 	}
 }
 
 type fetchMajors func(context.Context, time.Time) ([]competitions.DomesticMajor, error)
 
+// domesticCountRules は国ごとの通常範囲（#2195）。upsert だけで前回の行は消さないので、減少では止めない。
+// 日本は対象大会の一覧（2シーズン分）に余裕を見た数、米国は USATF の一覧（最大20ページ）から読む。
+var domesticCountRules = map[string]competitions.ImportCountRule{
+	"jp": {Label: "国内主要大会（日本）", MinBaseline: 10, Max: len(competitions.DomesticMeets) * 3},
+	"us": {Label: "国内主要大会（米国）", MinBaseline: 10, Max: 500},
+}
+
 // 国ごとに取得期限とトランザクションを分ける。nil の pool は dry-run。
-func run(ctx context.Context, pool *pgxpool.Pool, now time.Time, japan, usa fetchMajors) error {
+func run(ctx context.Context, pool *pgxpool.Pool, now time.Time, japan, usa fetchMajors, allowCountChange bool) error {
 	var errs []error
 	for _, source := range []struct {
 		country string
@@ -74,7 +82,10 @@ func run(ctx context.Context, pool *pgxpool.Pool, now time.Time, japan, usa fetc
 			continue
 		}
 		saveCtx, stop := context.WithTimeout(ctx, time.Minute)
-		err = storeDomesticMajors(saveCtx, pool, country, majors)
+		err = guardDomesticCount(saveCtx, pool, country, majors, allowCountChange)
+		if err == nil {
+			err = storeDomesticMajors(saveCtx, pool, country, majors)
+		}
 		stop()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", country, err))
@@ -83,6 +94,23 @@ func run(ctx context.Context, pool *pgxpool.Pool, now time.Time, japan, usa fetc
 		fmt.Printf("[%s] imported %d domestic majors\n", country, len(majors))
 	}
 	return errors.Join(errs...)
+}
+
+// guardDomesticCount は、今回取れた年の前回件数と比べて、件数が大きく外れていれば保存の前に止める（#2195）。
+func guardDomesticCount(ctx context.Context, pool *pgxpool.Pool, country string, majors []competitions.DomesticMajor, allowCountChange bool) error {
+	years := map[int32]bool{}
+	list := []int32{}
+	for _, m := range majors {
+		if y := int32(m.Year); !years[y] {
+			years[y] = true
+			list = append(list, y)
+		}
+	}
+	var previous int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM domestic_majors WHERE country=$1 AND year = ANY($2)`, country, list).Scan(&previous); err != nil {
+		return err
+	}
+	return competitions.CheckImportCount(domesticCountRules[country], previous, len(majors), allowCountChange)
 }
 
 // storeDomesticMajors は (country, slug, year) で upsert するので、今回の実行で見つからなかった回は前の行が残る。
