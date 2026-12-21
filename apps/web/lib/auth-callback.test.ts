@@ -15,7 +15,7 @@ describe("callbackParamsError", () => {
   });
 
   it("has a message for every kind", () => {
-    for (const kind of ["google", "link-expired", callbackExchangeError]) {
+    for (const kind of ["google", "link-expired", callbackExchangeError, "email-change-failed"]) {
       expect(callbackErrorMessages[kind]).toBeTruthy();
     }
   });

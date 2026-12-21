@@ -34,7 +34,10 @@ function ForgotPasswordLink() {
   );
 }
 
-export function EmailSection({ email }: { email: string }) {
+export function EmailSection({ email, newEmail }: { email: string; newEmail?: string }) {
+  // 確認リンクから戻った直後は、確定したかどうかを URL の印で知らせる（callback が付ける）。
+  const [changeStatus] = useState(() =>
+    typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("email-change") ?? "");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const { pending, acquire, release } = useActionLock();
@@ -61,13 +64,15 @@ export function EmailSection({ email }: { email: string }) {
         return;
       }
       rememberNextPath("/me/email", 86400);
-      const { error: err } = await supabase.auth.updateUser({ email: values.email }, { emailRedirectTo: `${window.location.origin}/auth/callback` });
+      // 戻り先はクッキーだけに頼らない。確認リンクを別ブラウザで開いても /me/email に戻れるよう、
+      // emailRedirectTo 自体に戻り先を含める（callback 側で同じサイト内のパスだけ許可する）。
+      const { error: err } = await supabase.auth.updateUser({ email: values.email }, { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/me/email")}` });
       if (err) {
         setError(authErrorMessage(err));
         return;
       }
       form.reset();
-      setMessage(L("確認メールを送りました。メール内のリンクを開くと、メールアドレスが変わります。届かないときは迷惑メールを確認してください。") + " " + L("変更が確定すると、他の端末ではログアウトされます。"));
+      setMessage(L("新しいメールアドレス宛てに確認メールを送りました。そのメール内のリンクを開くと、メールアドレスの変更が確定します。届かないときは迷惑メールを確認してください。") + " " + L("変更が確定すると、他の端末ではログアウトされます。"));
     } finally {
       // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
       captcha.reset();
@@ -78,6 +83,15 @@ export function EmailSection({ email }: { email: string }) {
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
       <p className="text-sm text-slate-300">{L("いま: {email}", { email })}</p>
+      {newEmail ? (
+        <p className="text-sm text-amber-300">{L("変更待ち: {email}（新しいメールアドレス宛ての確認メール内のリンクを開くと確定します）", { email: newEmail })}</p>
+      ) : null}
+      {changeStatus === "confirmed" && !newEmail ? (
+        <p className="text-sm text-emerald-300">{L("メールアドレスの変更が確定しました。")}</p>
+      ) : null}
+      {changeStatus === "pending" ? (
+        <p className="text-sm text-amber-300">{L("メールアドレスの変更はまだ確定していません。新しいメールアドレス宛ての確認メール内のリンクを開いてください。")}</p>
+      ) : null}
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("新しいメールアドレス")}</span>
@@ -164,7 +178,7 @@ export function PasswordSection() {
 
 // ログインを確かめ、メールアドレスとパスワードでログインしている人にだけフォームを出す。
 // Google でログインしている人は、メールアドレスもパスワードも Google 側で管理する。
-export function AccountPageShell({ title, subject, path, children }: { title: string; subject: string; path: string; children: (email: string) => ReactNode }) {
+export function AccountPageShell({ title, subject, path, children }: { title: string; subject: string; path: string; children: (email: string, newEmail?: string) => ReactNode }) {
   const { session, loading } = useAuth();
   const router = useRouter();
 
@@ -182,7 +196,7 @@ export function AccountPageShell({ title, subject, path, children }: { title: st
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{title}</h1>
       {hasPassword && email ? (
-        children(email)
+        children(email, session.user.new_email ?? undefined)
       ) : (
         <p className="text-sm text-slate-300">{L("Google でログインしているので、{v0}は Google のアカウントで変更してください。", { v0: subject })}</p>
       )}

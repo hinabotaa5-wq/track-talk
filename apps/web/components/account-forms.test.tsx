@@ -159,12 +159,54 @@ describe("EmailSection のメール変更（本体 #2068）", () => {
       });
       await act(async () => {});
       expect(h.updateUser).toHaveBeenCalledTimes(1);
+      // 戻り先はクッキーだけでなく emailRedirectTo 自体に含める（別ブラウザで開いても /me/email に戻る）。
+      expect(h.updateUser).toHaveBeenCalledWith(
+        { email: "new@example.com" },
+        { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/me/email")}` },
+      );
+      // 新しいメールアドレスの確認だけで確定する案内（旧アドレスの確認は案内しない）。
+      expect(div.textContent).toContain("新しいメールアドレス宛てに確認メールを送りました。そのメール内のリンクを開くと、メールアドレスの変更が確定します。");
       expect(div.textContent).toContain("変更が確定すると、他の端末ではログアウトされます。");
       expect(h.signOut).not.toHaveBeenCalled();
     } finally {
       await act(async () => {
         root!.unmount();
       });
+      div.remove();
+    }
+  });
+});
+
+describe("EmailSection の変更待ち表示（本体 #2226）", () => {
+  it("new_email があるとき変更待ちを表示する", async () => {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => {
+      root = createRoot(div);
+      root.render(<EmailSection email="old@example.com" newEmail="new@example.com" />);
+    });
+    try {
+      expect(div.textContent).toContain("いま: old@example.com");
+      expect(div.textContent).toContain("変更待ち: new@example.com");
+    } finally {
+      await act(async () => { root!.unmount(); });
+      div.remove();
+    }
+  });
+
+  it("new_email が無いとき変更待ちを表示しない", async () => {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => {
+      root = createRoot(div);
+      root.render(<EmailSection email="old@example.com" />);
+    });
+    try {
+      expect(div.textContent).not.toContain("変更待ち");
+    } finally {
+      await act(async () => { root!.unmount(); });
       div.remove();
     }
   });
