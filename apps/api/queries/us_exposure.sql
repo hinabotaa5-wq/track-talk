@@ -13,6 +13,13 @@ RETURNING *;
 -- name: ClearUSExposureIntents :exec
 DELETE FROM us_exposure_intents;
 
+-- name: DeleteUnpaidUSExposureIntent :execrows
+DELETE FROM us_exposure_intents i
+USING commerce_orders o
+WHERE i.order_id = o.order_id
+  AND i.order_id = sqlc.arg(order_id)::text
+  AND o.paid_at IS NULL;
+
 -- name: CountUSExposureIntents :one
 SELECT count(*)::bigint FROM us_exposure_intents;
 

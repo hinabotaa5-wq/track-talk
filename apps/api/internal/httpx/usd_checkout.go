@@ -577,6 +577,8 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 // Stripe's hosted session cannot automatically expire before its minimum
 // lifetime. Close an open session before making the coupon spendable again.
 // A completed payment keeps its hold for the completion handler.
+// Once expiry is confirmed, the unpaid order's US exposure intent is released
+// too (#2179); paid intents are kept by the delete query itself.
 func (s *Server) canReleaseExpiredUSDHold(ctx context.Context, q *db.Queries, orderID string) (bool, error) {
 	row, err := q.GetUSDCheckoutForUpdate(ctx, orderID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -586,11 +588,19 @@ func (s *Server) canReleaseExpiredUSDHold(ctx context.Context, q *db.Queries, or
 		return false, err
 	}
 	if row.ClosedAt != nil {
+		if err := releaseUSExposureIntent(ctx, q, orderID); err != nil {
+			return false, err
+		}
 		return true, nil
 	}
 	if row.CheckoutID == nil {
-		err := q.CloseUSDCheckout(ctx, orderID)
-		return err == nil, err
+		if err := q.CloseUSDCheckout(ctx, orderID); err != nil {
+			return false, err
+		}
+		if err := releaseUSExposureIntent(ctx, q, orderID); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
 	session, err := s.stripe.GetCheckoutSession(ctx, *row.CheckoutID)
 	if err != nil {
@@ -606,8 +616,13 @@ func (s *Server) canReleaseExpiredUSDHold(ctx context.Context, q *db.Queries, or
 	if session.ID != *row.CheckoutID || session.Status != "expired" {
 		return false, nil
 	}
-	err = q.CloseUSDCheckout(ctx, orderID)
-	return err == nil, err
+	if err := q.CloseUSDCheckout(ctx, orderID); err != nil {
+		return false, err
+	}
+	if err := releaseUSExposureIntent(ctx, q, orderID); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func validateUSDStripeSession(session stripe.CheckoutSession, row db.CommerceUsCheckout, isTest bool) error {
