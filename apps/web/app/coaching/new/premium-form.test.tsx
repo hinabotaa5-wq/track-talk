@@ -1239,6 +1239,48 @@ it.each([
   }
 });
 
+it.each([
+  ["us_exposure_window", undefined, "米国居住の方のお申し込みは、現在受付期間外です。"],
+  ["us_exposure_limit", undefined, "米国居住の方のお申し込みは、今回の受付件数の上限に達したため締め切りました。"],
+  ["us_sale_gate", undefined, "米国居住の方のお申し込みは、現在受け付けていません。"],
+  ["residence_recently_changed", "2026-12-22T03:00:00Z", "お住まいの地域を変更した直後のため、2026/12/22 12:00以降にお申し込みいただけます。"],
+])("#2155: プレミアムの申込みも、最終段で止まる理由 %s は入力前から閉じた表示にする", async (reason, at, text) => {
+  window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1");
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path === "/v1/me/residence") return { country: "US", state: "KY", purchase_reason: reason, purchase_available_at: at };
+    return baseApi(path, options);
+  });
+  await render();
+  const notices = [...container.querySelectorAll('[data-testid="us-ordering-closed"]')];
+  expect(notices.map((n) => n.textContent)).toEqual([text, text]);
+  expect(container.querySelector('[data-testid="premium-form"]')?.firstElementChild?.getAttribute("data-testid")).toBe("us-ordering-closed");
+  expect(container.querySelector('form button[type="submit"]')).toBeNull();
+});
+
+it("#2155: プレミアムの英語表示でも理由ごとの案内を出す", async () => {
+  const { en } = await import("@/lib/i18n-en");
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  installEnglish(en);
+  setActiveLocale("en");
+  try {
+    window.history.replaceState(null, "", "/coaching/new?plan=premium&coach=c1");
+    const baseApi = apiFetch.getMockImplementation()!;
+    apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+      if (path === "/v1/me/residence") return { country: "US", state: "KY", purchase_reason: "us_exposure_limit" };
+      return baseApi(path, options);
+    });
+    await render();
+    const notices = [...container.querySelectorAll('[data-testid="us-ordering-closed"]')];
+    expect(notices.map((n) => n.textContent)).toEqual([
+      "Ordering for US residents has closed because this period's order limit has been reached.",
+      "Ordering for US residents has closed because this period's order limit has been reached.",
+    ]);
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
 it("#2053: 新規の枠は4つだけで「その他」「練習」「レース全体」は選べない。同じ枠を2つ作れ、1グループに複数動画を入れられる", async () => {
   await render();
   const templates = [...container.querySelectorAll('[data-testid="premium-add-group"] button')].map((b) => b.textContent);

@@ -1681,12 +1681,12 @@ it("割合クーポンを最低利用額未満で選べ、固定額だけに理�
 
 // ---- 本体 #1991：米国の受付開始前は、申込みボタンの代わりに告知を出す ----
 
-async function renderUSResidence(purchaseReason: string) {
+async function renderUSResidence(purchaseReason: string, purchaseAvailableAt?: string) {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
-    if (path === "/v1/me/residence") return { country: "US", state: "KY", purchase_reason: purchaseReason };
+    if (path === "/v1/me/residence") return { country: "US", state: "KY", purchase_reason: purchaseReason, purchase_available_at: purchaseAvailableAt };
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
     if (path === "/v1/me/coaching/coupons") return { coupons: null };
     if (path.startsWith("/v1/coaching/estimate")) return { price_yen: 1500, payments: true, due_at: "2026-11-06T00:00:00Z" };
@@ -1711,6 +1711,38 @@ it("#1991: 他の理由や購入可のときは従来どおり申込みボタン
     expect(container.querySelector('[data-testid="us-ordering-not-open"]')).toBeNull();
     expect(submitButton()).not.toBeNull();
   }
+});
+
+// #2155: 最終段で止まる理由は、入力前（フォームの先頭）と送信欄の両方で閉じた表示にする（日英）。
+const closedReasonCases: [string, string | undefined, string, string][] = [
+  ["us_exposure_window", undefined, "米国居住の方のお申し込みは、現在受付期間外です。", "Ordering for US residents is outside the current ordering period."],
+  ["us_exposure_limit", undefined, "米国居住の方のお申し込みは、今回の受付件数の上限に達したため締め切りました。", "Ordering for US residents has closed because this period's order limit has been reached."],
+  ["us_sale_gate", undefined, "米国居住の方のお申し込みは、現在受け付けていません。", "Ordering for US residents is not open right now."],
+  ["us_birth_data_underage", undefined, "ご利用いただけません", "This service is not available to you"],
+  ["residence_recently_changed", "2026-12-22T03:00:00Z", "お住まいの地域を変更した直後のため、2026/12/22 12:00以降にお申し込みいただけます。", "Because you recently changed where you live, you can place an order from Dec 22, 2026, 12:00 JST."],
+];
+
+it.each(closedReasonCases.flatMap(([reason, at, ja, english]) => [["ja", reason, at, ja], ["en", reason, at, english]] as const))(
+  "#2155: スタンダードの申込みは %s 表示で %s のとき入力前から閉じる",
+  async (locale, reason, at, text) => {
+    if (locale === "en") {
+      installEnglish(en);
+      setActiveLocale("en");
+    }
+    await renderUSResidence(reason, at);
+    const notices = [...container.querySelectorAll('[data-testid="us-ordering-closed"]')];
+    expect(notices.map((n) => n.textContent)).toEqual([text, text]);
+    const form = container.querySelector("form");
+    expect(form?.firstElementChild?.getAttribute("data-testid")).toBe("us-ordering-closed");
+    expect(submitButton()).toBeNull();
+    expect(container.querySelector('[data-testid="us-ordering-not-open"]')).toBeNull();
+  },
+);
+
+it("#2155: スイッチが閉じている告知は従来どおり送信欄の1か所だけ", async () => {
+  await renderUSResidence("us_purchase_disabled");
+  expect(container.querySelectorAll('[data-testid="us-ordering-not-open"]')).toHaveLength(1);
+  expect(container.querySelector('[data-testid="us-ordering-closed"]')).toBeNull();
 });
 
 // 本体 #2023：翻訳同意は、言語が異なるコーチへの申込みごとの黄色枠の必須項目。
