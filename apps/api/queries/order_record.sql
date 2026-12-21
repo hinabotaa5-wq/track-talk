@@ -4,7 +4,7 @@ INSERT INTO order_records (
     declared_country, declared_state, currency,
     price_minor, coupon_minor, tax_rate_bps, tax_minor, charged_minor,
     coupon_id, payment_id, checkout_id, status, retain_until,
-    is_test, billing_state, coupon_face_currency)
+    is_test, billing_state, coupon_face_currency, discount_kind)
 VALUES (
     sqlc.arg(order_id)::text, sqlc.arg(user_id)::uuid, sqlc.arg(coach_id)::uuid,
     sqlc.arg(product)::text, sqlc.arg(contracted_at)::timestamptz,
@@ -16,7 +16,8 @@ VALUES (
     sqlc.narg(coupon_id)::text, sqlc.narg(payment_id)::text,
     sqlc.narg(checkout_id)::text, sqlc.arg(status)::text,
     sqlc.arg(retain_until)::date, sqlc.arg(is_test)::boolean,
-    sqlc.narg(billing_state)::text, sqlc.narg(coupon_face_currency)::text)
+    sqlc.narg(billing_state)::text, sqlc.narg(coupon_face_currency)::text,
+    sqlc.narg(discount_kind)::text)
 RETURNING *;
 
 -- name: GetOrderRecord :one
