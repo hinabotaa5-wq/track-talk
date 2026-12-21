@@ -64,6 +64,8 @@ type Server struct {
 	noticeAgg operatorNoticeAggregator
 	// opsAlertTest は警告メールの試験送信のクールダウン（本体 #2177、プロセス内メモリ）。ゼロ値のまま使える。
 	opsAlertTest opsAlertTestGate
+	// adminLogins は管理者ログイン通知（本体 #2183）を確かめ済みのセッション（プロセス内メモリ）。ゼロ値のまま使える。
+	adminLogins adminLoginSeen
 	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
 	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。

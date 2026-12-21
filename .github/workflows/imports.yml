@@ -18,6 +18,12 @@ on:
           - major-hosts
           - domestic-majors
         default: competitions
+      allow_count_change:
+        # 取り込み件数が前回から大きく変わって止まったとき（#2195）、取得元を確認して正しい場合だけ付けて手動実行する。
+        # 前回件数との比較だけを外す。件数の絶対上限は外れない。定期実行では常にオフ。
+        description: 件数の大きな変化を許可する（取得元を確認したあとだけ）
+        type: boolean
+        default: false
 
 # リポジトリは読むだけ。GITHUB_TOKEN に書き込みの権限を持たせない。
 # 本番 DB の接続先（DATABASE_URL）は、リポジトリ全体ではなく Environment「Imports」のシークレットに置く（#1423 項目6）。
@@ -39,6 +45,7 @@ jobs:
     timeout-minutes: 30
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IMPORT_ALLOW_COUNT_CHANGE: ${{ inputs.allow_count_change && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
@@ -68,6 +75,7 @@ jobs:
     timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IMPORT_ALLOW_COUNT_CHANGE: ${{ inputs.allow_count_change && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5
@@ -97,6 +105,7 @@ jobs:
     timeout-minutes: 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      IMPORT_ALLOW_COUNT_CHANGE: ${{ inputs.allow_count_change && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v5

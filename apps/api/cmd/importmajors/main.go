@@ -29,6 +29,7 @@ func main() {
 	defer pool.Close()
 
 	now := time.Now()
+	allowCountChange := os.Getenv(competitions.AllowCountChangeEnv) == "1"
 	failed := false
 	for _, kind := range []string{competitions.MajorWorlds, competitions.MajorOlympics} {
 		hosts, err := competitions.FetchMajorHosts(ctx, kind, now)
@@ -42,6 +43,11 @@ func main() {
 			fmt.Fprintf(os.Stdout, "%s: 今後の開催地が無いので前回のデータを残します\n", kind)
 			continue
 		}
+		if err := guardMajorHostsCount(ctx, pool, kind, next, allowCountChange); err != nil {
+			log.Printf("%s: %v", kind, err)
+			failed = true
+			continue
+		}
 		if err := storeMajorHosts(ctx, pool, kind, next); err != nil {
 			log.Printf("%s: %v", kind, err)
 			failed = true
@@ -52,6 +58,20 @@ func main() {
 	if failed {
 		os.Exit(1)
 	}
+}
+
+// majorHostsCountRule は今後の開催地（数回分）の通常範囲。取り込みで外れた年の行を消すので、減少でも止める（#2195）。
+var majorHostsCountRule = competitions.ImportCountRule{MinBaseline: 3, CheckDrop: true, Max: 20}
+
+// guardMajorHostsCount は、前回の件数から大きく外れていれば保存（と外れた年の削除）の前に止める。
+func guardMajorHostsCount(ctx context.Context, pool *pgxpool.Pool, kind string, hosts []competitions.MajorHost, allowCountChange bool) error {
+	var previous int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM major_hosts WHERE kind = $1`, kind).Scan(&previous); err != nil {
+		return err
+	}
+	rule := majorHostsCountRule
+	rule.Label = "開催地（" + kind + "）"
+	return competitions.CheckImportCount(rule, previous, len(hosts), allowCountChange)
 }
 
 func storeMajorHosts(ctx context.Context, pool *pgxpool.Pool, kind string, hosts []competitions.MajorHost) error {

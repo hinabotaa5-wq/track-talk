@@ -19,10 +19,10 @@ import (
 )
 
 // コーチ応募・問い合わせの運営者メール通知（#624、運営者決定 2026-11-13）。
-// 宛先は公開ページ掲載のサポート用アドレスで固定し、新しい環境変数・秘密・送信設定は作らない。
+// 宛先は設定値 OPERATOR_NOTICE_EMAIL（config.OperatorNoticeEmail）で、コードに固定しない（本体 #2180）。
+// 各メールの組み立てでは宛先を入れず、送る直前（notifyOperatorNotice・operatorNoticeRecipient）で設定値を入れる。
 // 問い合わせ本文・応募の実績文はメールに入れない。未ログインの /contact の mailto は対象外。
 const (
-	operatorNoticeTo                = "tracktalk.office@gmail.com"
 	coachApplicationNoticeSubject   = "コーチ応募がありました"
 	coachProfileUpdateNoticeSubject = "コーチがプロフィールを変更しました"
 	inquiryNoticeSubject            = "お問い合わせがありました"
@@ -58,7 +58,6 @@ func coachApplicationNoticeMail(name, tier string, events []string, desiredPrice
 		"応募時刻："+operatorNoticeTime(appliedAt),
 		"管理画面："+adminLink)
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: coachApplicationNoticeSubject,
 		Text:    strings.Join(lines, "\n"),
 	}
@@ -133,7 +132,6 @@ func inquiryNoticeMail(source, category, subject, userID string, contactEmail *s
 	}
 	lines = append(lines, "受付時刻："+operatorNoticeTime(receivedAt), "管理画面："+adminLink)
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: inquiryNoticeSubject,
 		Text:    strings.Join(lines, "\n"),
 	}
@@ -153,11 +151,32 @@ const (
 // （価格申請・申し込み・チャージバック・口座登録完了）は呼び出し側が印を戻して tick で再送し、
 // 集約対象（問い合わせ・通報）は保留に戻して tick の集約メールで再送を試みる。
 func (s *Server) notifyOperatorNotice(ctx context.Context, msg mail.Message, idempotencyKey, idKey, idValue string) error {
+	to, err := s.operatorNoticeRecipient()
+	if err != nil {
+		slog.Error(operatorNoticeMailFailed, idKey, idValue, "err", err)
+		return err
+	}
+	msg.To = to
 	if err := s.sendMailOnce(ctx, msg, idempotencyKey); err != nil {
 		slog.Error(operatorNoticeMailFailed, idKey, idValue, "err", err)
 		return err
 	}
 	return nil
+}
+
+// errOperatorNoticeRecipientMissing は、運営者通知の宛先（OPERATOR_NOTICE_EMAIL）が未設定のとき。
+// 宛先の値はエラー・ログに出さない。
+var errOperatorNoticeRecipientMissing = errors.New("operator notice recipient not configured")
+
+// operatorNoticeRecipient は運営者通知の宛先（設定値）。未設定・設定例のままなら送らない（本体 #2180）。
+// 未設定時に以前の固定の宛先へ送り続けると、コードから宛先をなくせないため、送信失敗と同じ扱いにして
+// 既存の ERROR ログ（operatorNoticeMailFailed のアラート）で気づけるようにする。印を使う通知は再送対象のまま残る。
+func (s *Server) operatorNoticeRecipient() (string, error) {
+	to := strings.TrimSpace(s.cfg.OperatorNoticeEmail)
+	if to == "" || isOpsAlertPlaceholderEmail(to) {
+		return "", errOperatorNoticeRecipientMissing
+	}
+	return to, nil
 }
 
 // releaseOperatorNotice は送信に失敗した通知の印を戻す。戻せなくても（DB エラー）ログに残して続ける。
@@ -191,7 +210,6 @@ func (s *Server) notifyCoachApplication(ctx context.Context, profileID, name, ti
 // 変更した項目の名前だけを載せ、変更前後の内容（実績文など）はメールに入れない。
 func coachProfileUpdateNoticeMail(name string, fields []string, updatedAt time.Time, adminLink string) mail.Message {
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: coachProfileUpdateNoticeSubject,
 		Text: strings.Join([]string{
 			"コーチがプロフィールを変更しました。",
@@ -235,7 +253,6 @@ func coachPriceNoticeMail(row db.ClaimDueCoachPriceOperatorNoticesRow, adminLink
 			"（円換算（申請時）¥" + formatYenNumber(row.PriceYen) + "）"
 	}
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: coachPriceNoticeSubject,
 		Text: strings.Join([]string{
 			"コーチから価格申請がありました。",
@@ -281,7 +298,6 @@ func reviewNoticeMail(row db.ClaimDueReviewOperatorNoticesRow, coachName, adminL
 			"、クーポン割引 -¥" + formatYenNumber(row.CouponDiscountYen) + "）"
 	}
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: reviewNoticeSubject,
 		Text: strings.Join([]string{
 			"申し込みがありました。",
@@ -351,7 +367,6 @@ func disputeNoticeMail(amount int, currency, reason string, dueBy, occurredAt ti
 		reason = "不明"
 	}
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: disputeNoticeSubject,
 		Text: strings.Join([]string{
 			"支払いに異議が申し立てられました。Stripe のダッシュボードで期限までに対応してください。",
@@ -449,7 +464,6 @@ func reportNoticeMail(targetType, reason string, byGuardian bool, createdAt time
 		kind = "保護者からの通報"
 	}
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: reportNoticeSubject,
 		Text: strings.Join([]string{
 			"通報がありました。管理画面で確認してください。",
@@ -475,7 +489,6 @@ func (s *Server) notifyReportOperator(ctx context.Context, reportID uuid.UUID, t
 // coachPayoutNoticeMail は、受け取り口座登録完了の運営者通知。口座情報は入れない。
 func coachPayoutNoticeMail(name string, at time.Time, adminLink string) mail.Message {
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: coachPayoutNoticeSubject,
 		Text: strings.Join([]string{
 			"コーチの受け取り口座登録が完了しました。",
