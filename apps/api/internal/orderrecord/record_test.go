@@ -201,3 +201,33 @@ func TestEventKindsAndSign(t *testing.T) {
 		t.Fatal("negative sign on payment accepted")
 	}
 }
+
+// #2160: 紹介コード割引（割引額あり・クーポンなし）の取引記録を受け付け、
+// クーポンも紹介コードも無い割引は従来どおり拒否する。
+func TestCaptureReferralDiscount(t *testing.T) {
+	ref := usCapture()
+	ref.CouponID, ref.ReferralDiscount = "", true
+	if err := ref.Validate(); err != nil {
+		t.Fatalf("referral discount capture: %v", err)
+	}
+	sep, err := ref.Separate()
+	if err != nil || sep.CouponDiscountMinor != 1300 || sep.NetSalesMinor != 3700 {
+		t.Fatalf("referral separation %+v err=%v", sep, err)
+	}
+	none := usCapture()
+	none.CouponID = ""
+	if err := none.Validate(); err != ErrRecord {
+		t.Fatalf("discount without coupon or referral code: %v", err)
+	}
+	both := usCapture()
+	both.ReferralDiscount = true
+	if err := both.Validate(); err != ErrRecord {
+		t.Fatalf("referral discount with coupon id: %v", err)
+	}
+	zero := usCapture()
+	zero.CouponID, zero.ReferralDiscount = "", true
+	zero.CouponMinor, zero.ChargedMinor = 0, 5296
+	if err := zero.Validate(); err != ErrRecord {
+		t.Fatalf("referral discount without amount: %v", err)
+	}
+}

@@ -587,7 +587,21 @@ func mutateCommerceCouponQ(ctx context.Context, q *db.Queries, couponID, eventKe
 	if err := insertCommerceCouponEvent(ctx, q, couponID, eventKey, kind, amount, orderID, now); err != nil {
 		return commerce.Coupon{}, err
 	}
+	if err := settleCommerceGrantCancelPending(ctx, q, row.Status, coupon); err != nil {
+		return commerce.Coupon{}, err
+	}
 	return coupon, nil
+}
+
+// settleCommerceGrantCancelPending は、確保中に紹介の対象購入が返金・チャージバックされ取消し待ちになった
+// 特典クーポンが確保から抜けたとき、同じトランザクションで取消しを確定する（#2148）。
+// 確定（used）なら相殺して grant を取り消し、解放・期限切れなら使えない状態（canceled・残高0）で終える。
+// 取消し待ちでない特典には何もしない。
+func settleCommerceGrantCancelPending(ctx context.Context, q *db.Queries, before string, after commerce.Coupon) error {
+	if before != string(commerce.CouponReserved) || after.Status == commerce.CouponReserved {
+		return nil
+	}
+	return q.CancelPendingGrantsForCommerceCoupon(ctx, after.ID)
 }
 
 type commerceCouponReserveInput struct {
@@ -888,6 +902,9 @@ func (s *Server) expireCommerceCouponCandidate(ctx context.Context, couponID str
 			if err := insertCommerceCouponEvent(ctx, q, couponID, "origin-void-release:"+couponID, "canceled", 0, "", now); err != nil {
 				return false, false, err
 			}
+			if err := settleCommerceGrantCancelPending(ctx, q, row.Status, coupon); err != nil {
+				return false, false, err
+			}
 			return false, false, tx.Commit(ctx)
 		}
 	}
@@ -913,6 +930,9 @@ func (s *Server) expireCommerceCouponCandidate(ctx context.Context, couponID str
 		kind, key = "expired", "tick-expire:"+couponID
 	}
 	if err := insertCommerceCouponEvent(ctx, q, couponID, key, kind, coupon.BalanceMinor, "", now); err != nil {
+		return false, false, err
+	}
+	if err := settleCommerceGrantCancelPending(ctx, q, row.Status, coupon); err != nil {
 		return false, false, err
 	}
 	return released, expired, tx.Commit(ctx)

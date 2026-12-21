@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/consentlog"
@@ -48,6 +49,15 @@ func (s *Server) purchaseDecisionQ(ctx context.Context, q *db.Queries, userID uu
 			return consentlog.PurchaseDecision{}, err
 		}
 		gate.AdultAssessed = count > 0
+		state := ""
+		if row.State != nil {
+			state = *row.State
+		}
+		under, err := usBirthDataUnderage(ctx, q, userID, state, time.Now())
+		if err != nil {
+			return consentlog.PurchaseDecision{}, err
+		}
+		gate.BirthDataUnderage = under
 	}
 	return consentlog.DecidePurchase(gate), nil
 }

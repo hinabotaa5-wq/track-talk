@@ -84,6 +84,12 @@ func (s *Server) usdFulfillmentBlock(ctx context.Context, q *db.Queries, order d
 	if country != "US" || !strings.EqualFold(declared, row.DeclaredState) || stateSaleBlockFor(declared) != nil {
 		return usdBlockEligibilityChanged, nil
 	}
+	// 進行中注文の再判定は成年判定の記録を見ないため、保存済みの生年が未成年を示す場合はここで止める（#2149）。
+	if under, err := usBirthDataUnderage(ctx, q, order.UserID, declared, time.Now()); err != nil {
+		return "", err
+	} else if under {
+		return usdBlockEligibilityChanged, nil
+	}
 	consented, err := hasInitialUSConsents(ctx, q, order.UserID)
 	if err != nil {
 		return "", err

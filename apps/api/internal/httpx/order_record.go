@@ -54,6 +54,17 @@ func (s *Server) captureUSDOrderRecord(ctx context.Context, q *db.Queries, order
 	if row.CouponID != nil {
 		capture.CouponID = *row.CouponID
 	}
+	// 割引の種類（紹介コード割引はクーポンなしで割引額がある。#2160）。
+	var discountKind *string
+	if kind, _, _, _, _, err := q.USDCheckoutDiscountSnapshot(ctx, order.OrderID); err != nil {
+		return err
+	} else if kind != nil {
+		discountKind = kind
+	} else if row.CouponID != nil {
+		k := "coupon"
+		discountKind = &k
+	}
+	capture.ReferralDiscount = discountKind != nil && *discountKind == "referral_code"
 	if err := capture.Validate(); err != nil {
 		return err
 	}
@@ -74,7 +85,7 @@ func (s *Server) captureUSDOrderRecord(ctx context.Context, q *db.Queries, order
 		CouponID: row.CouponID, PaymentID: &sess.PaymentIntent, CheckoutID: &sess.ID,
 		Status: "paid", RetainUntil: orderrecord.RetentionUntil("US", now),
 		IsTest: order.IsTest, BillingState: &billingState,
-		CouponFaceCurrency: couponFaceCurrency,
+		CouponFaceCurrency: couponFaceCurrency, DiscountKind: discountKind,
 	}); err != nil {
 		return err
 	}
