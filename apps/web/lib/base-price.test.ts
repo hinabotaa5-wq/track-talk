@@ -1,5 +1,5 @@
-import { afterEach, expect, it } from "vitest";
-import { baseCurrencyForCountry, formatQuote, formatQuoteNotice, parseBasePrice } from "./base-price";
+import { afterEach, describe, expect, it } from "vitest";
+import { baseCurrencyForCountry, formatQuote, formatQuoteNotice, parseBasePrice, priceDisplayCountry } from "./base-price";
 import { installEnglish, setActiveLocale } from "./i18n";
 import { en } from "./i18n-en";
 
@@ -34,4 +34,20 @@ it("shows the effective date of the adopted rate beside a future price",()=>{
  expect(formatQuoteNotice(q)).toContain("2026-12の月次レート");
  expect(formatQuoteNotice(q)).toContain("成立済みの注文の価格は変わりません");
  expect(formatQuote({standard:{US:q}},"standard","US")).toBe("$6.50");
+});
+
+
+// [米国表示] 英語表示のドル表示：価格の表示通貨の国の分岐。
+describe("priceDisplayCountry", () => {
+  it.each([
+    { name: "米国居住申告は表示言語によらず US", residence: { country: "US", loaded: true }, signedIn: true, english: false, want: "US" },
+    { name: "日本居住申告は英語表示でも JP", residence: { country: "JP", loaded: true }, signedIn: true, english: true, want: "JP" },
+    { name: "ログイン中で居住国の取得前は JP（ドルに切り替えない）", residence: { country: "", loaded: false }, signedIn: true, english: true, want: "JP" },
+    { name: "未ログイン＋英語表示は US", residence: { country: "", loaded: false }, signedIn: false, english: true, want: "US" },
+    { name: "未ログイン＋日本語表示は JP", residence: { country: "", loaded: false }, signedIn: false, english: false, want: "JP" },
+    { name: "ログイン中・未申告（取得済み）＋英語表示は US", residence: { country: "", loaded: true }, signedIn: true, english: true, want: "US" },
+    { name: "ログイン中・未申告（取得済み）＋日本語表示は JP", residence: { country: "", loaded: true }, signedIn: true, english: false, want: "JP" },
+  ] as const)("$name", ({ residence, signedIn, english, want }) => {
+    expect(priceDisplayCountry(residence, signedIn, english)).toBe(want);
+  });
 });
