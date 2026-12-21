@@ -169,7 +169,11 @@ func (s *Server) updatePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity, _ := userIdentity(r.Context())
-	if in.CurrentPassword == "" && !identity.IsRecentRecovery(time.Now()) {
+	// Google のみでログインしている人の初めてのパスワード設定は、いまの
+	// パスワードが存在しないので要求しない。その代わり漏洩照合はこの API で
+	// fail-closed に行う（requireCleanPassword）。直接 updateUser する経路の
+	// クライアント側 fail-open 照合に頼らない（M-14、PR #2228 はこの API を使う）。
+	if in.CurrentPassword == "" && !identity.IsRecentRecovery(time.Now()) && !identity.HasNoPasswordProvider() {
 		FieldError(w, map[string]string{"current_password": "いまのパスワードを入力してください"})
 		return
 	}

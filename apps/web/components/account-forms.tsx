@@ -11,7 +11,8 @@ import { passwordAuthError, updatePassword } from "@/lib/password-auth-api";
 import { rememberNextPath } from "@/lib/safe-next";
 import { confirmCurrentPassword } from "@/lib/confirm-password";
 import { createClient } from "@/lib/supabase";
-import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
+import { checkPwnedPassword, pwnedCheckUnavailableMessage, pwnedPasswordMessage } from "@/lib/pwned-password";
+import { RevokeOthersNotice } from "@/components/revoke-others-notice";
 import { revokeOtherSessions } from "@/lib/revoke-other-sessions";
 import { useCaptcha } from "./auth-captcha";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -37,6 +38,18 @@ function ForgotPasswordLink() {
 export function EmailSection({ email }: { email: string }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  // メールアドレス変更の確定時に他の端末をログアウトできなかった場合は、
+  // コールバックが ?others_revoke=failed を付けて戻す（同種ミス M-3）。
+  const [revokeFailed, setRevokeFailed] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("others_revoke") === "failed") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- URL の失敗フラグを初回表示へ反映するため
+      setRevokeFailed(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("others_revoke");
+      window.history.replaceState(null, "", url);
+    }
+  }, []);
   const { pending, acquire, release } = useActionLock();
   const captcha = useCaptcha();
   const form = useForm<z.infer<typeof changeEmailSchema>>({
@@ -93,6 +106,7 @@ export function EmailSection({ email }: { email: string }) {
         {captcha.widget}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         {message ? <p className="text-sm text-emerald-300">{message}</p> : null}
+        <RevokeOthersNotice failed={revokeFailed} />
         <Button type="submit" className="w-full" disabled={pending || !captcha.ready}>{L("変更する")}</Button>
       </form>
     </section>
@@ -102,6 +116,7 @@ export function EmailSection({ email }: { email: string }) {
 export function PasswordSection() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [revokeFailed, setRevokeFailed] = useState(false);
   const { pending, acquire, release } = useActionLock();
   const form = useForm<z.infer<typeof changePasswordSchema>>({
     resolver: zodResolver(changePasswordSchema),
@@ -113,9 +128,11 @@ export function PasswordSection() {
     if (!supabase || !acquire()) return;
     setError("");
     setMessage("");
+    setRevokeFailed(false);
     try {
-      if (await isPwnedPassword(values.password)) {
-        setError(L(pwnedPasswordMessage));
+      const pwned = await checkPwnedPassword(values.password);
+      if (pwned !== "clean") {
+        setError(L(pwned === "pwned" ? pwnedPasswordMessage : pwnedCheckUnavailableMessage));
         return;
       }
       const { data: { session } } = await supabase.auth.getSession();
@@ -125,7 +142,8 @@ export function PasswordSection() {
       }
       await updatePassword(session.access_token, values.password, values.current);
       // 変えたら、他の端末のセッションは失効させる（防御監査 AUT-FULL-09）。
-      await revokeOtherSessions(supabase);
+      // 失敗しても変更の成功は妨げないが、警告と再試行を出す（M-3）。
+      setRevokeFailed(!(await revokeOtherSessions(supabase)));
       form.reset();
       setMessage(L("パスワードを変更しました。"));
     } catch (error) {
@@ -156,6 +174,7 @@ export function PasswordSection() {
         {form.formState.errors.confirm ? <p className="text-sm text-red-400">{form.formState.errors.confirm.message}</p> : null}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         {message ? <p className="text-sm text-emerald-300">{message}</p> : null}
+        <RevokeOthersNotice failed={revokeFailed} />
         <Button type="submit" className="w-full" disabled={pending}>{L("変更する")}</Button>
       </form>
     </section>

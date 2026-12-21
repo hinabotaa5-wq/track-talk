@@ -62,10 +62,21 @@ INSERT INTO promotional_email_suppressions
     (recipient_hash, user_id, stopped_at, retain_until)
 VALUES (sqlc.arg(recipient_hash)::text, sqlc.narg(user_id)::uuid,
         now(), sqlc.arg(retain_until)::date)
-ON CONFLICT (recipient_hash) DO NOTHING;
+ON CONFLICT (recipient_hash) DO UPDATE
+SET user_id = COALESCE(EXCLUDED.user_id, promotional_email_suppressions.user_id),
+    retain_until = GREATEST(promotional_email_suppressions.retain_until, EXCLUDED.retain_until);
 
 -- name: IsPromotionalEmailSuppressed :one
 SELECT EXISTS (
     SELECT 1 FROM promotional_email_suppressions
     WHERE recipient_hash = sqlc.arg(recipient_hash)::text
+);
+
+-- 配信停止はアドレス単位だけでなく user_id 単位でも引く（M-13）。
+-- メールアドレスを変更しても、同じ利用者の停止が外れないようにする。
+-- name: IsPromotionalEmailSuppressedForUser :one
+SELECT EXISTS (
+    SELECT 1 FROM promotional_email_suppressions
+    WHERE recipient_hash = sqlc.arg(recipient_hash)::text
+       OR (sqlc.narg(user_id)::uuid IS NOT NULL AND user_id = sqlc.narg(user_id)::uuid)
 );

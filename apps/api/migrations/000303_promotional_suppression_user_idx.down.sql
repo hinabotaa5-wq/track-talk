@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS promotional_email_suppressions_user_idx;

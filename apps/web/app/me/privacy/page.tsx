@@ -30,12 +30,15 @@ function PrivacySettings({ token }: { token: string }) {
   const [detail, setDetail] = useState("");
   const [requests, setRequests] = useState<PrivacyRequest[]>([]);
   const [optedOut, setOptedOut] = useState<boolean>();
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const { pending, acquire, release } = useActionLock();
 
   useEffect(() => {
     const controller = new AbortController();
+    // 読込失敗を「請求なし・配信中」と同じ表示にしない（M-13）。
     apiFetch<{ requests: PrivacyRequest[] }>("/v1/me/privacy-requests", {
       token,
       signal: controller.signal,
@@ -43,7 +46,9 @@ function PrivacySettings({ token }: { token: string }) {
       (res) => {
         if (!controller.signal.aborted) setRequests(res.requests);
       },
-      () => undefined,
+      () => {
+        if (!controller.signal.aborted) setLoadError(L("読み込めませんでした。表示が実態と違うことがあるので、もう一度読み込んでください。"));
+      },
     );
     apiFetch<{ opted_out: boolean }>("/v1/me/promotional-email", {
       token,
@@ -52,10 +57,12 @@ function PrivacySettings({ token }: { token: string }) {
       (res) => {
         if (!controller.signal.aborted) setOptedOut(res.opted_out);
       },
-      () => undefined,
+      () => {
+        if (!controller.signal.aborted) setLoadError(L("読み込めませんでした。表示が実態と違うことがあるので、もう一度読み込んでください。"));
+      },
     );
     return () => controller.abort();
-  }, [token]);
+  }, [token, reload]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -133,14 +140,28 @@ function PrivacySettings({ token }: { token: string }) {
           ))}
         </ul>
       ) : null}
+      {loadError ? (
+        <div className="mt-6 space-y-2">
+          <p role="alert" className="text-sm text-red-300">{loadError}</p>
+          <Button type="button" variant="secondary" onClick={() => { setLoadError(""); setReload((n) => n + 1); }}>
+            {L("もう一度読み込む")}
+          </Button>
+        </div>
+      ) : null}
       <section className="mt-8">
         <h2 className="text-base font-bold text-slate-100">{L("販促メール")}</h2>
         {optedOut ? (
           <p className="mt-2 text-sm text-slate-300">{L("販促メールは配信停止中です")}</p>
         ) : (
-          <Button type="button" disabled={pending || optedOut === undefined} onClick={optOut} className="mt-2">
-            {L("販促メールの配信を停止する")}
-          </Button>
+          <>
+            {optedOut === undefined && !loadError ? (
+              <p className="mt-2 text-sm text-slate-300">{L("読み込み中...")}</p>
+            ) : null}
+            {/* 状態を読めなくても配信停止の受付自体は冪等なので止めない。 */}
+            <Button type="button" disabled={pending} onClick={optOut} className="mt-2">
+              {L("販促メールの配信を停止する")}
+            </Button>
+          </>
         )}
       </section>
     </main>

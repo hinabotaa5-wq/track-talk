@@ -7,7 +7,7 @@ import { useLocale } from "@/components/locale-provider";
 import { rememberNextPath } from "@/lib/safe-next";
 import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
 import { createClient } from "@/lib/supabase";
-import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
+import { checkPwnedPassword, pwnedCheckUnavailableMessage, pwnedPasswordMessage } from "@/lib/pwned-password";
 import { useActionLock } from "@/lib/use-action-lock";
 import { loginSchema } from "@/lib/validators";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -118,8 +118,9 @@ export default function RegisterPage() {
     setError("");
     let pkce: Awaited<ReturnType<typeof prepareSignupChallenge>> | undefined;
     try {
-      if (await isPwnedPassword(values.password)) {
-        setError(L(pwnedPasswordMessage));
+      const pwned = await checkPwnedPassword(values.password);
+      if (pwned !== "clean") {
+        setError(L(pwned === "pwned" ? pwnedPasswordMessage : pwnedCheckUnavailableMessage));
         return;
       }
       rememberNextPath("/me/profile?onboarding=1", 86400);

@@ -19,13 +19,14 @@ import { useEffect, useState, type FormEvent } from "react";
 const confirmPhrase = "コーチをやめる";
 
 export default function CoachWithdrawPage() {
-  const { session, token, loading } = useAuth();
+  const { session, token, loading, refreshProfile } = useAuth();
   const router = useRouter();
   const [application, setApplication] = useState<CoachApplication | null | undefined>(undefined);
   const [phrase, setPhrase] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const { pending: submitting, acquire, release } = useActionLock();
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
@@ -44,7 +45,7 @@ export default function CoachWithdrawPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, reload]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -58,6 +59,9 @@ export default function CoachWithdrawPage() {
       });
       setApplication(d.application);
       setDone(true);
+      // 成功後のプロフィール（コーチ表示など）が古いまま残らないように取り直す。
+      void refreshProfile();
+      router.refresh();
     } catch (err) {
       setError(err instanceof ApiRequestError ? err.fields?.confirm || err.message : L("コーチをやめられませんでした"));
     } finally {
@@ -84,7 +88,12 @@ export default function CoachWithdrawPage() {
     return (
       <div className="mx-auto max-w-md space-y-4">
         <h1 className="text-2xl font-bold">{L("コーチをやめる")}</h1>
-        {error ? <p className="text-sm text-red-400">{error}</p> : <p className="text-sm text-slate-300">{L("いまはコーチとして活動していません。")}</p>}
+        {error ? (
+          <div className="space-y-2">
+            <p className="text-sm text-red-400">{error}</p>
+            <Button type="button" variant="secondary" onClick={() => { setError(""); setReload((n) => n + 1); }}>{L("もう一度読み込む")}</Button>
+          </div>
+        ) : <p className="text-sm text-slate-300">{L("いまはコーチとして活動していません。")}</p>}
         <Link href="/me" className="block text-sm text-blue-300 underline">{L("マイページへ")}</Link>
       </div>
     );

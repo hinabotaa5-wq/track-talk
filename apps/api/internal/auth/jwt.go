@@ -23,8 +23,11 @@ type Identity struct {
 	// AAL は Supabase の JWT の aal。二段階認証を済ませたログインなら "aal2"。
 	AAL string
 	// SessionID は Supabase の JWT の session_id。このトークンを発行したログインのセッション。
-	SessionID  string
-	Provider   string
+	SessionID string
+	Provider  string
+	// Providers は app_metadata.providers（連携済みのログイン方法）。
+	// 空のときは不明として扱い、パスワード有無の判定には使わない。
+	Providers []string
 	// SignupLocale は登録時に user_metadata へ入れた表示言語（ja / en、R-23）。
 	SignupLocale string
 	recoveryAt   time.Time
@@ -64,6 +67,13 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 	identity.SessionID, _ = claims["session_id"].(string)
 	if metadata, ok := claims["app_metadata"].(map[string]any); ok {
 		identity.Provider, _ = metadata["provider"].(string)
+		if providers, ok := metadata["providers"].([]any); ok {
+			for _, provider := range providers {
+				if name, ok := provider.(string); ok && name != "" {
+					identity.Providers = append(identity.Providers, name)
+				}
+			}
+		}
 	}
 	if metadata, ok := claims["user_metadata"].(map[string]any); ok {
 		if locale, _ := metadata["locale"].(string); locale == "ja" || locale == "en" {
@@ -85,6 +95,21 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 		}
 	}
 	return identity, nil
+}
+
+// HasNoPasswordProvider は、連携済みログイン方法が分かっていて、その中に
+// メール＋パスワード（email）が無いときだけ true。Google のみでログインして
+// いる人が初めてパスワードを設定する場面の判定に使う。不明（空）は false。
+func (i Identity) HasNoPasswordProvider() bool {
+	if len(i.Providers) == 0 {
+		return false
+	}
+	for _, provider := range i.Providers {
+		if provider == "email" {
+			return false
+		}
+	}
+	return true
 }
 
 func (i Identity) IsRecentRecovery(now time.Time) bool {
