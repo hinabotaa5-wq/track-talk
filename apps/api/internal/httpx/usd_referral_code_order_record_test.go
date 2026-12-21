@@ -135,4 +135,10 @@ func TestUSDReferralCodeOrderRecordCaptured(t *testing.T) {
 	if refundAmt != q.TotalCents || taxAmt != q.TaxCents {
 		t.Fatalf("events refund=%d tax=%d quote=%+v", refundAmt, taxAmt, q)
 	}
+	// #2152: クーポンが無いので戻すものはなく、coupon_return も記録しない。
+	var couponReturns int64
+	queryRowArgs(t, `SELECT count(*) FROM order_record_events WHERE order_id=$1 AND kind='coupon_return'`, []any{orderID}, &couponReturns)
+	if couponReturns != 0 {
+		t.Fatalf("coupon_return events=%d want 0", couponReturns)
+	}
 }
