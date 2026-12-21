@@ -295,3 +295,18 @@ it("英語では Reviews completed so far: {count} と出す（#1233 W2）", asy
     await teardown(root, container);
   }
 });
+
+it("読み込みに失敗したら再試行でき、全件数が一覧を超えるときは打ち切りを出す", async () => {
+  apiFetch.mockRejectedValueOnce(new Error("network"));
+  const { container, root } = await renderPage();
+  try {
+    const button = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "もう一度読み込む");
+    expect(button).toBeTruthy();
+    mockCompleted([request({ id: "r1" })], 120);
+    await act(async () => button?.click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain("最新1件を表示しています（全120件）");
+  } finally {
+    await teardown(root, container);
+  }
+});

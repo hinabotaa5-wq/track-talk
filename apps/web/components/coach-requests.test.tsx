@@ -108,3 +108,15 @@ it("プレミアム行も同じ形で、プラン印だけがプレミアムに�
   expect(container.querySelector("a")?.textContent).toBe("依頼を開く");
   expect(container.textContent).not.toContain("スタートの姿勢について");
 });
+
+it("読み込みに失敗したらエラーと再試行を出し、再試行で一覧を取り直す", async () => {
+  setActiveLocale("ja");
+  apiFetch.mockRejectedValueOnce(new Error("network"));
+  await act(async () => root.render(<CoachRequestsSection token="<redacted>" locale="ja" />));
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("依頼を読み込めませんでした");
+  const button = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "もう一度読み込む");
+  expect(button).toBeTruthy();
+  await act(async () => button?.click());
+  expect(apiFetch).toHaveBeenCalledTimes(2);
+  expect(container.querySelector("a")?.textContent).toBe("依頼を開く");
+});
