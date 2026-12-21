@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
 
 // 本体 #1991：米国購入スイッチが閉じている間だけ、米国の利用者に「まだ申し込めない」ことを知らせる。
@@ -13,6 +14,28 @@ export function UsOrderingNotOpenNotice() {
   return (
     <p role="note" data-testid="us-ordering-not-open" className="text-sm text-amber-200">
       {L(usOrderingNotOpenText)}
+    </p>
+  );
+}
+
+// #2155: 最終段で止まる理由ごとの短い案内。購入スイッチが閉じているときは従来の告知のまま。
+export const usOrderingClosedTexts: Record<string, string> = {
+  us_exposure_window: "米国居住の方のお申し込みは、現在受付期間外です。",
+  us_exposure_limit: "米国居住の方のお申し込みは、今回の受付件数の上限に達したため締め切りました。",
+  us_sale_gate: "米国居住の方のお申し込みは、現在受け付けていません。",
+};
+
+export function UsOrderingClosedNotice({ reason, availableAt }: { reason: string; availableAt?: string }) {
+  if (reason === "us_purchase_disabled") return <UsOrderingNotOpenNotice />;
+  const text =
+    reason === "residence_recently_changed"
+      ? availableAt
+        ? L("お住まいの地域を変更した直後のため、{time}以降にお申し込みいただけます。", { time: formatDateTime(availableAt) })
+        : L("お住まいの地域を変更した直後のため、24時間後からお申し込みいただけます。")
+      : L(usOrderingClosedTexts[reason] ?? usOrderingClosedTexts.us_sale_gate);
+  return (
+    <p role="note" data-testid="us-ordering-closed" data-reason={reason} className="text-sm text-amber-200">
+      {text}
     </p>
   );
 }
