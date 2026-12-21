@@ -10,7 +10,7 @@ import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResi
 import { UsOrderingClosedNotice } from "@/components/us-ordering-notice";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
 import { ReviewCouponChoices } from "@/components/review-coupon-choices";
-import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
+import { usdCheckoutRequest, usQuoteDiscountKind, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -857,7 +857,7 @@ export function PremiumRequestForm() {
         {heading}
         <PurchaseConfirm
           rows={premiumConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined,
-            priceYen, couponYen, discountKind: referralDiscountYen > 0 ? "referral" : "coupon", eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coach.name ?? undefined, pb, goalTime,
+            priceYen, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coach.name ?? undefined, pb, goalTime,
             groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, focusNote: g.focus_note, subjects: g.videos.map((v) => v.subject_description), fileNames: g.videos.map((v) => v.file.name) })),
             usAmounts,
           })}
