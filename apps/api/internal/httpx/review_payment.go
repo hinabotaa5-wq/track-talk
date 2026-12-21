@@ -630,10 +630,54 @@ func (s *Server) settleReviewPayments(ctx context.Context) (released int, err er
 			released++
 		}
 	}
+	if err := s.deleteUnpaidReviewRequestsWithCoupon(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("delete unpaid review requests with coupon: %w", err))
+	}
 	if _, err := s.q.DeleteUnpaidReviewRequests(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("delete unpaid review requests: %w", err))
 	}
 	return released, errors.Join(errs...)
+}
+
+// errUnpaidRequestKept は、確認の間に削除条件を外れた依頼（支払いが届いた等）を消さずに戻すための印。
+var errUnpaidRequestKept = errors.New("unpaid review request kept")
+
+// deleteUnpaidReviewRequestsWithCoupon は、クーポンを確保したまま2時間で消える未払いの依頼を、
+// 同じトランザクションでクーポンを戻してから消す（#2148）。依頼が先に消えると request_id が NULL になり、
+// 確保時に差し引いた相殺額を戻せず、取消し待ちの特典も判定できなくなるため。
+// 1件ごとに分け、1件の失敗で他を止めない。
+func (s *Server) deleteUnpaidReviewRequestsWithCoupon(ctx context.Context) error {
+	ids, err := s.q.UnpaidReviewRequestsWithReservedCoupon(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range ids {
+		err := s.tx(ctx, func(q *db.Queries) error {
+			// 回答処理・tick と同じ順（依頼→クーポン）でロックする。
+			if _, err := q.LockReviewRequest(ctx, id); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return nil
+				}
+				return err
+			}
+			if err := releaseReviewCouponFor(ctx, q, id); err != nil {
+				return err
+			}
+			deleted, err := q.DeleteUnpaidReviewRequest(ctx, id)
+			if err != nil {
+				return err
+			}
+			if !deleted {
+				return errUnpaidRequestKept
+			}
+			return nil
+		})
+		if err != nil && !errors.Is(err, errUnpaidRequestKept) {
+			errs = append(errs, fmt.Errorf("request %s: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // syncReviewPayment は、支払い画面から戻ったとき（成功・キャンセルとも）に呼ぶ。戻った URL ではなく、
