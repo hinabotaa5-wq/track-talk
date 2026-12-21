@@ -103,6 +103,9 @@ type Config struct {
 	DailyUsageSecret string
 	// OpsAlertEmail は、見覚えのないお金の動きや DB 接続などを運営へ知らせる宛先。秘密情報ではない。空ならメールは送らない。
 	OpsAlertEmail string
+	// OperatorNoticeEmail は、コーチ応募・問い合わせ・申し込み・通報・異議・身元情報の閲覧などの運営者通知の宛先（本体 #2180）。
+	// 秘密情報ではないが、コードに固定しない。空なら運営者通知は送らず、送信失敗と同じ扱い（ERROR ログ・再送対象）にする。
+	OperatorNoticeEmail string
 	// OpsPayoutExpectedLast4 は、Stripe から運営の銀行へ入金されるときの宛先口座の末尾4桁（数字4桁だけ）。
 	// 秘密情報ではない。空なら入金の宛先チェックはしない。実際の値はコードや設定例に書かない。
 	OpsPayoutExpectedLast4 string
@@ -211,6 +214,7 @@ func Load() (Config, error) {
 		SecurityCheckSecret:              os.Getenv("SECURITY_CHECK_SECRET"),
 		DailyUsageSecret:                 os.Getenv("DAILY_USAGE_SECRET"),
 		OpsAlertEmail:                    strings.TrimSpace(os.Getenv("OPS_ALERT_EMAIL")),
+		OperatorNoticeEmail:              strings.TrimSpace(os.Getenv("OPERATOR_NOTICE_EMAIL")),
 		OpsPayoutExpectedLast4:           strings.TrimSpace(os.Getenv("OPS_PAYOUT_EXPECTED_LAST4")),
 		StripeSecretKey:                  os.Getenv("STRIPE_SECRET_KEY"),
 		StripeWebhookSecret:              os.Getenv("STRIPE_WEBHOOK_SECRET"),
