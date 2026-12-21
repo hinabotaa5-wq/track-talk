@@ -1,7 +1,9 @@
 package httpx
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -211,5 +213,31 @@ func TestAcceptLanguageLocale(t *testing.T) {
 		if got := acceptLanguageLocale(header); got != want {
 			t.Errorf("acceptLanguageLocale(%q) = %q, want %q", header, got, want)
 		}
+	}
+}
+
+// 本体 #2171：動画の保持期限のベル4種類も、作った後に表示言語が変わったら今の言語で読める。
+// 期限のお知らせは日時入りなので、日本語（JST）と英語（UTC）の間で時刻をずらさずに言い直す。
+func TestRelocalizeRetentionNotices(t *testing.T) {
+	due := time.Date(2026, 12, 31, 16, 30, 0, 0, time.UTC) // JST では 2027年1月1日 01:30
+	for _, stage := range []string{"seven_days", "one_day", "clarification_expired", "player_deleted", "coach_deleted"} {
+		for _, material := range []string{"player", "coach", "both"} {
+			n := retentionNotice{ID: uuid.New(), Stage: stage, Material: material, Due: due, Role: "player", RootType: "review", RootID: uuid.New()}
+			ja := retentionNoticeMessage(n, "ja")
+			en := retentionNoticeMessage(n, "en")
+			if title, body := relocalizeNotificationText("en", ja.Title, ja.Body); title != en.Title || body != en.Body {
+				t.Errorf("%s/%s ja→en: %q / %q, want %q / %q", stage, material, title, body, en.Title, en.Body)
+			}
+			if title, body := relocalizeNotificationText("ja", en.Title, en.Body); title != ja.Title || body != ja.Body {
+				t.Errorf("%s/%s en→ja: %q / %q, want %q / %q", stage, material, title, body, ja.Title, ja.Body)
+			}
+		}
+	}
+	n := retentionNotice{ID: uuid.New(), Stage: "seven_days", Material: "player", Due: due, Role: "player", RootType: "review", RootID: uuid.New()}
+	if body := retentionNoticeMessage(n, "ja").Body; !strings.Contains(body, "2027年1月1日 01:30 JST") {
+		t.Fatalf("ja body %q", body)
+	}
+	if body := retentionNoticeMessage(n, "en").Body; !strings.Contains(body, "31 Dec 2026 at 16:30 UTC") {
+		t.Fatalf("en body %q", body)
 	}
 }

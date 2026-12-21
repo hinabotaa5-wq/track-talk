@@ -122,7 +122,12 @@ func isCoachAddressed(ctx context.Context, q *db.Queries, recipient uuid.UUID, u
 // 本文に名前・金額・日時が入るものは置き換えない（日本語フォールバック）。
 var pushTitleEN = map[string]string{
 	// 添削ワークフロー
-	"スタンダードの依頼が届きました":         "New Standard request",
+	"スタンダードの依頼が届きました": "New Standard request",
+	// 動画の保持期限（video_retention_notices.go の retentionNoticeMessage と同じ文。本体 #2171）
+	"動画を見返せる期限のお知らせ":          "Your video retention deadline",
+	"確認質問のやりとりが終了しました":        "The follow-up period ended",
+	"選手が動画の削除を依頼しました":         "The athlete requested video deletion",
+	"コーチが投稿動画を削除しました":         "The coach removed their videos",
 	"プレミアムの依頼が届きました":          "New Premium request",
 	"スタンダードの引受期限が近づいています":     "Standard request expiring soon",
 	"スタンダードの依頼が期限を過ぎました":      "Standard request expired",
@@ -243,6 +248,10 @@ var pushTitleEN = map[string]string{
 // 名前・金額・日時が入る本文はここに置かず、日本語のまま出す。
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
+	// 動画の保持期限（video_retention_notices.go の retentionNoticeMessage と同じ文。本体 #2171）
+	"確認質問への補足期限（7日）が過ぎました。":                                    "The seven-day deadline to add a clarification has passed.",
+	"注文は継続します。TrackTalkでは依頼の動画を再生できません。":                       "The order is still active. Its videos are no longer available in TrackTalk.",
+	"回答の文章は引き続き見られます。":                                         "You can still view the written response.",
 	"まだ差し引いていない分は取り消し、差し引いた分は次の支払いで戻します。":                      "Any amount not yet deducted is canceled, and any amount already deducted will be returned in your next payout.",
 	"判断を維持し、差引きを再開します。回答は報酬画面で確認できます。":                         "We are keeping the decision and resuming the deduction. You can read our answer on your payouts screen.",
 	"お支払い情報の住所がお申し込み時の州と一致しなかったため、全額を返金します":                    "The billing address didn't match the state you declared when ordering, so we will refund the full amount.",
@@ -375,6 +384,9 @@ var (
 )
 
 func localizeNotificationBodyPattern(body string) string {
+	if en, ok := retentionDueBodyToEN(body); ok {
+		return en
+	}
 	switch {
 	case planAcceptedBodyPattern.MatchString(body):
 		return planAcceptedBodyPattern.ReplaceAllString(body, `The coach accepted your application for "$1"`)
@@ -523,6 +535,9 @@ var (
 )
 
 func delocalizeNotificationBodyPattern(body string) string {
+	if ja, ok := retentionDueBodyToJA(body); ok {
+		return ja
+	}
 	switch {
 	case planAcceptedBodyPatternEN.MatchString(body):
 		return planAcceptedBodyPatternEN.ReplaceAllString(body, `コーチが「$1」の申し込みを承諾しました`)
