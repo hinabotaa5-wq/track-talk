@@ -8,7 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { CoachAvatar } from "@/components/coach-photo";
 import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { useAuth } from "@/components/auth-provider";
-import { useResidenceCountry } from "@/components/us-legal-consent";
+import { usePriceCountries } from "@/components/us-legal-consent";
 import { PageLoading } from "@/components/page-loading";
 import { CoachProofEntry, CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachPhotoStrip } from "@/components/coach-photo-strip";
@@ -22,7 +22,6 @@ import { premiumRequestHref } from "@/lib/premium";
 import type { PublicCoach } from "@/lib/types";
 import { CoachSelfButton } from "../coaches/coach-self-button";
 import { ReferralBanner } from "../coaches/referral-banner";
-import { YenPriceNote } from "@/components/yen-price-note";
 
 // コーチタブの特集ページ（本体 #985、表示の手直しは #991）。特集モードの間、/coaching の一覧の代わりに出す。特集の指定は API の DB が正本（本体 #1193）。
 // 名前・写真・記録・種目・紹介文・実績・SNS はプロフィールデータから出し、コードに個人の固定文言を書かない。
@@ -66,7 +65,9 @@ type Loaded = { coaches: PublicCoach[] } | { error: true };
 
 export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly string[]; children?: ReactNode }) {
   const { profile, session, token, loading: authLoading } = useAuth();
-  const country = useResidenceCountry(token) === "US" ? "US" : "JP";
+  // 申込み・並びの国（country＝申告居住国）と、価格の表示通貨の国（priceCountry）。
+  // 未ログインの英語表示は米国の見積もり（ドル）を見せる。表示だけで、申込み・請求の国は country のまま。
+  const { country, priceCountry } = usePriceCountries(token);
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
   const [fetched, setFetched] = useState<Loaded>();
   const [determined, setDetermined] = useState<{ source: Loaded; result: Loaded }>();
@@ -145,7 +146,6 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
     // 下の余白は付けない。パネル内のよくある質問が固定 CTA 分の pb-32 を持つ（運営者指示 2026-12-13）。
     <div className="mx-auto -mt-2 max-w-md space-y-6">
       {showReferralBanner ? <ReferralBanner /> : null}
-      {country === "JP" ? <YenPriceNote /> : null}
       <div className="flex items-center justify-evenly gap-2 -mt-2">
         {/* 見出し文は枠なし。左に詰めず、見出しとアイコンの左・間・右を均等に空ける（12/05 運営者指示）。改行は2行に固定する。紹介バナーとの間は -mt-2 で 24px → 16px に詰める（下の間隔 24px は不変）（本体 #1274）。文字は 20px（text-xl）（本体 #1415）。 */}
         <h1 data-testid="featured-lead" className="min-w-0 text-xl font-bold">
@@ -155,7 +155,7 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
         {/* 特集ページの選手・コーチの円ボタンだけ 56px に大きくする。コーチ一覧は 44px のまま（本体 #1274）。 */}
         <CoachSelfButton large />
       </div>
-      <FeaturedContent result={result} country={country}>{children}</FeaturedContent>
+      <FeaturedContent result={result} country={country} priceCountry={priceCountry}>{children}</FeaturedContent>
     </div>
   );
 }
@@ -189,7 +189,7 @@ function PremiumCtaLabel({ label }: { label: string }) {
   );
 }
 
-function FeaturedContent({ result, country, children }: { result: Loaded; country: "JP" | "US"; children?: ReactNode }) {
+function FeaturedContent({ result, country, priceCountry, children }: { result: Loaded; country: "JP" | "US"; priceCountry: "JP" | "US"; children?: ReactNode }) {
   // 表示中のコーチ。初期表示は回した並びの先頭（本体 #1169。前回の表示は保存・復元しない）。
   const [index, setIndex] = useState(0);
   // 取得失敗・0人でも FAQ（children）は表示する（#1825）。
@@ -199,8 +199,12 @@ function FeaturedContent({ result, country, children }: { result: Loaded; countr
   const current = Math.min(index, coaches.length - 1);
   const coach = coaches[current];
 
-  const standardQuote = coach.prices?.standard?.[country];
-  const premiumQuote = coach.prices?.premium?.[country];
+  // ドルで見せるか。米国居住は従来どおり常にドル。未ログインの英語表示（priceCountry が US）は、
+  // API の米国見積もりがあるコーチだけドルにし、無いコーチ（旧 API・見積もり不可）は従来の円表示に倒す。
+  const usdLabels = country === "US" || (priceCountry === "US" && formatUSDisplayPrice(coach.prices?.standard?.US) !== null);
+  const quoteCountry = usdLabels ? "US" : "JP";
+  const standardQuote = coach.prices?.standard?.[quoteCountry];
+  const premiumQuote = coach.prices?.premium?.[quoteCountry];
   const usStandardPrice = formatUSDisplayPrice(standardQuote);
   const usPremiumPrice = formatUSDisplayPrice(premiumQuote);
 
@@ -210,12 +214,12 @@ function FeaturedContent({ result, country, children }: { result: Loaded; countr
     return coach.prices?.[plan]?.JP?.available ? L("{price}（税込）", { price: label }) : label;
   };
   // 国内の CTA は旧 API の円表示にも対応する。米国価格は API のドル見積もりを使う。
-  const standardLabel = country === "US"
+  const standardLabel = usdLabels
     ? `${L("スタンダード")} ${usStandardPrice ?? L("価格未確定・販売不可")}`
     : coach.prices ? `${L("スタンダード")} ${jpQuoteLabel("standard")}` : typeof coach.review_price_yen === "number"
       ? L("スタンダード ¥{v0}（税込）", { v0: displayPriceAmount(coach.review_price_yen) })
       : L("スタンダード");
-  const premiumLabel = country === "US"
+  const premiumLabel = usdLabels
     ? (usPremiumPrice ? `${L("プレミアム")} ${usPremiumPrice}` : null)
     : coach.prices ? (premiumQuote?.available ? `${L("プレミアム")} ${jpQuoteLabel("premium")}` : null) : typeof coach.premium_price_yen === "number"
       ? L("プレミアム ¥{v0}（税込）", { v0: displayPriceAmount(coach.premium_price_yen) })
@@ -227,6 +231,7 @@ function FeaturedContent({ result, country, children }: { result: Loaded; countr
   const open = coach.on_duty;
   // A15: 容量満杯は単発だけ止め、プレミアムは待ち案内付きで購入可能 (coachonboarding.Display)。
   const capacityFull = coach.capacity_full === true;
+  // 申込みできるかは申込みの国（country）で決める。表示通貨（usdLabels）では変えない。
   const standardAvailable = coach.standard_available !== false && (country === "JP" || usStandardPrice !== null);
   const rateNotice = formatQuoteNotice(standardQuote) ?? formatQuoteNotice(premiumQuote);
 

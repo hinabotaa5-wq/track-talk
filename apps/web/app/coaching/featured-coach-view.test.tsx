@@ -134,6 +134,105 @@ it.each([
   }
 });
 
+// [米国表示] 英語表示のドル表示：価格の表示通貨は申告居住国、未ログインの英語表示は API の米国見積もり（ドル・税別）。
+// 申込みの国・リンク先・請求は変えない（表示だけ）。
+describe("英語表示のコーチ価格の通貨", () => {
+  // 申請通貨 USD のコーチ（Cameron 相当：Standard $100／Premium $300。円は月次レートで換算した ¥16,000／¥48,000）。
+  const usdCoach = {
+    ...coach,
+    prices: {
+      standard: { JP: { currency: "JPY", amount_minor: 16000, available: true }, US: { currency: "USD", amount_minor: 10000, available: true } },
+      premium: { JP: { currency: "JPY", amount_minor: 48000, available: true }, US: { currency: "USD", amount_minor: 30000, available: true } },
+    },
+  };
+  // 申請通貨 JPY のコーチ（松尾相当：¥1,500／¥4,500）。ドルは API の米国見積もり（月次レート・刻みの丸め済み）をそのまま出す。
+  const jpyCoach = {
+    ...coach,
+    prices: {
+      standard: { JP: { currency: "JPY", amount_minor: 1500, available: true }, US: { currency: "USD", amount_minor: 1000, available: true, rate_month: "2026-12", rate_effective_at: "2026-12-01T00:00:00Z" } },
+      premium: { JP: { currency: "JPY", amount_minor: 4500, available: true }, US: { currency: "USD", amount_minor: 2900, available: true, rate_month: "2026-12", rate_effective_at: "2026-12-01T00:00:00Z" } },
+    },
+  };
+  const ctaTexts = () => Array.from(cta()?.querySelectorAll("a") ?? []).map((a) => a.textContent);
+  const ctaHrefs = () => Array.from(cta()?.querySelectorAll("a") ?? []).map((a) => a.getAttribute("href"));
+  const english = () => { installEnglish(en); setActiveLocale("en"); };
+  const serve = (coachBody: object, residence?: { country: string } | Promise<never>) => {
+    apiFetch.mockImplementation(async (path: string) => {
+      if (path === "/v1/me/residence") return residence;
+      if (path === "/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f") return { ...coachBody };
+      throw new Error(`unexpected ${path}`);
+    });
+  };
+
+  it("未ログイン＋英語表示では、申請通貨 USD のコーチを申請額そのままのドル（Standard $100／Premium $300、税別）で出し、円は出さない", async () => {
+    english();
+    serve(usdCoach);
+    await render();
+    expect(ctaTexts()).toEqual(["Standard $100.00 + tax", "Premium $300.00 + tax"]);
+    expect(cta()?.textContent).not.toContain("¥");
+    // 価格の注記ボックスは出さない（運営者指示 2026-12-22。税別は価格ラベルの「+ tax」で伝わる）。
+    expect(container.textContent).not.toContain("Prices shown in yen");
+    expect(container.textContent).not.toContain("Prices in U.S. dollars");
+    // 申込みのリンク先は変えない（表示だけの変更）。
+    expect(ctaHrefs()[0]).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
+  });
+
+  it("未ログイン＋英語表示の申請通貨 JPY のコーチは、米国居住者の画面・米国の申込みと同じ API の米国見積もりのドル額を出す", async () => {
+    english();
+    serve(jpyCoach);
+    await render();
+    const guest = ctaTexts();
+    expect(guest).toEqual(["Standard $10.00 + tax", "Premium $29.00 + tax"]);
+    expect(cta()?.textContent).toContain("2026-12 monthly exchange rates");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    auth.token = "us-token";
+    serve(jpyCoach, { country: "US" });
+    await render();
+    expect(ctaTexts()).toEqual(guest);
+  });
+
+  it("米国居住申告アカウントは英語表示でドル（税別）", async () => {
+    english();
+    auth.token = "us-token";
+    serve(usdCoach, { country: "US" });
+    await render();
+    expect(ctaTexts()).toEqual(["Standard $100.00 + tax", "Premium $300.00 + tax"]);
+  });
+
+  it("日本居住申告アカウントは英語表示でも従来どおり円（税込）", async () => {
+    english();
+    auth.token = "jp-token";
+    serve(usdCoach, { country: "JP" });
+    await render();
+    expect(ctaTexts()[0]).toContain("¥16,000");
+    expect(ctaTexts()[1]).toContain("¥48,000");
+    expect(cta()?.textContent).not.toContain("$");
+  });
+
+  it("ログイン中で居住国の取得が済むまでは、英語表示でもドルに切り替えず円のまま", async () => {
+    english();
+    auth.token = "pending-token";
+    serve(usdCoach, new Promise<never>(() => {}));
+    await render();
+    expect(ctaTexts()[0]).toContain("¥16,000");
+    expect(cta()?.textContent).not.toContain("$");
+  });
+
+  it("未ログインでも日本語表示は従来どおり円（税込）", async () => {
+    serve(usdCoach);
+    await render();
+    expect(ctaTexts()).toEqual(["スタンダード 16,000円（税込）", "プレミアム 48,000円（税込）"]);
+  });
+
+  it("未ログイン＋英語表示でも、米国見積もりが無いコーチ（旧 API）は従来の表示に倒す", async () => {
+    english();
+    serve({ ...coach, review_price_yen: 1600 });
+    await render();
+    expect(ctaTexts()[0]).not.toContain("+ tax");
+  });
+});
+
 it("見出し文 → コーチのプロフィール（顔写真・種目チップ・記録チップ）→ 固定 CTA（¥1,000（税込）、特集コーチ指名で依頼へ）の順に出し、受付中で価格のあるコーチがいるので紹介バナーを見出し文の上に出す（本体 #1601、3,000円条件は 2026-12-19 運営者決定で廃止）", async () => {
   await render();
   expect(apiFetch.mock.calls.map(([path]) => path)).toEqual(["/v1/coaches/2f6d0a8e-1111-4c2b-9a7e-3c332627b25f"]);

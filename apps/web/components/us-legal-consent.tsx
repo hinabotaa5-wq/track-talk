@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
-import { currentLocale, L } from "@/lib/i18n";
+import { currentLocale, englishLoaded, L } from "@/lib/i18n";
+import { priceDisplayCountry } from "@/lib/base-price";
 import { usLegalVersions } from "@/lib/us-legal";
 
 // 米国居住者向けの同意チェック（US配線 A03）。US 規約・プライバシーと
@@ -95,6 +96,15 @@ export function usOrderingClosed(residence: { country: string; purchaseReason: s
 
 export function useResidenceCountry(token: string | null): string {
   return useResidence(token).country;
+}
+
+// 申込みの国（申告居住国。未申告は日本）と、価格を見せる通貨の国（priceDisplayCountry）をまとめて返す。
+// 価格の表示通貨だけが変わり、申込み可否・請求・税は country（申告居住国）のまま。
+export function usePriceCountries(token: string | null): { residence: ReturnType<typeof useResidence>; country: "JP" | "US"; priceCountry: "JP" | "US" } {
+  const residence = useResidence(token);
+  const country = residence.country === "US" ? "US" : "JP";
+  const priceCountry = priceDisplayCountry(residence.country, token !== null, currentLocale() === "en" && englishLoaded());
+  return { residence, country, priceCountry };
 }
 
 // 申込リクエストに載せる US 同意の欄（米国居住のときだけ送る）。
