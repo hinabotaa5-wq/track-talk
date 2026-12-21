@@ -44,7 +44,9 @@ export const publicCspSource =
 // Next が描くスクリプトは nonce、レイアウトの固定スクリプトは hash で許可する）。
 // 渡さないと公開ページ向け（現行どおり）。style-src は style 属性（style={{…}}）を
 // nonce で許可できないため、両方とも 'unsafe-inline' のまま（対象は script のみ）。
-export function contentSecurityPolicy(nonce?: string) {
+// analytics: false は権限のある画面（/admin・/coach、#2189）向けで、計測（Umami）の読み込み先・送信先を許可しない。
+export function contentSecurityPolicy(nonce?: string, { analytics = true }: { analytics?: boolean } = {}) {
+  const umami = analytics ? ["https://cloud.umami.is"] : [];
   const api = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
   const connect = [
     "'self'",
@@ -56,8 +58,7 @@ export function contentSecurityPolicy(nonce?: string) {
     "wss://*.supabase.co",
     "https://api.cloudinary.com",
     "https://res.cloudinary.com",
-    "https://cloud.umami.is",
-    "https://gateway.umami.is",
+    ...(analytics ? ["https://cloud.umami.is", "https://gateway.umami.is"] : []),
     ...origin(process.env.NEXT_PUBLIC_POSTHOG_HOST),
     // 登録・ログインの自動操作対策(Cloudflare Turnstile)
     "https://challenges.cloudflare.com",
@@ -67,10 +68,10 @@ export function contentSecurityPolicy(nonce?: string) {
   // 公開ページに 'unsafe-inline' を残す理由（防御監査 INF-FULL-25）: 公開ページは端で
   // キャッシュする静的描画で、リクエストごとの nonce を付けられない。ログイン必須エリアは
   // proxy が nonce を付けるので、そちらだけ外した（#1423 項目7、C案）。
-  // 外部スクリプトの読み込み先は Umami と Turnstile の2ドメインに限定している。
+  // 外部スクリプトの読み込み先は Umami と Turnstile の2ドメインに限定している（権限のある画面は Turnstile だけ）。
   const script = nonce
-    ? ["'self'", `'nonce-${nonce}'`, ...inlineScriptHashes(), "https://cloud.umami.is", "https://challenges.cloudflare.com"]
-    : ["'self'", "'unsafe-inline'", "https://cloud.umami.is", "https://challenges.cloudflare.com"];
+    ? ["'self'", `'nonce-${nonce}'`, ...inlineScriptHashes(), ...umami, "https://challenges.cloudflare.com"]
+    : ["'self'", "'unsafe-inline'", ...umami, "https://challenges.cloudflare.com"];
   if (process.env.NODE_ENV !== "production") script.push("'unsafe-eval'");
   const directives = [
     "default-src 'self'",
