@@ -170,6 +170,9 @@ describe("英語表示のコーチ価格の通貨", () => {
     await render();
     expect(ctaTexts()).toEqual(["Standard $100.00 + tax", "Premium $300.00 + tax"]);
     expect(cta()?.textContent).not.toContain("¥");
+    // 価格の注記ボックスは出さない（運営者指示 2026-12-22。税別は価格ラベルの「+ tax」で伝わる）。
+    expect(container.textContent).not.toContain("Prices shown in yen");
+    expect(container.textContent).not.toContain("Prices in U.S. dollars");
     // 申込みのリンク先は変えない（表示だけの変更）。
     expect(ctaHrefs()[0]).toBe(`/coaching/new?coach=${coach.id}&pay=card`);
   });
