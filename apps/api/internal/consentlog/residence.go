@@ -74,6 +74,9 @@ type PurchaseGate struct {
 	ReassessmentPending bool
 	// ExistingOrder は進行中注文の履行か。スイッチOFFでも止めない。
 	ExistingOrder bool
+	// BirthDataUnderage は、プロフィールに保存済みの生年・生年月が申告州の成年基準未満を示すか（#2149）。
+	// 成年判定の記録があっても、保存済みの生年が未成年を示す矛盾データでは米国の新規購入を止める。
+	BirthDataUnderage bool
 }
 
 // PurchaseDecision は購入資格の判定結果。Reason は機械可読な理由。
@@ -112,6 +115,9 @@ func DecidePurchase(g PurchaseGate) PurchaseDecision {
 		}
 		if !g.AdultAssessed {
 			return PurchaseDecision{Reason: "age_assessment_required"}
+		}
+		if g.BirthDataUnderage {
+			return PurchaseDecision{Reason: "us_birth_data_underage"}
 		}
 		return PurchaseDecision{Allowed: true, Reason: "us_residence"}
 	default:

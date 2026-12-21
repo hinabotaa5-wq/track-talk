@@ -217,6 +217,8 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 			usdRefundRecord(plan.orderID, plan.unitID, "refund_executed", now)); err != nil {
 			return err
 		}
+		// 実際にクーポン残高（率クーポンは使用1回）を戻した額。coupon_return はこの額だけ記録する（#2152）。
+		var couponReturned int64
 		if plan.inc.CouponRestore > 0 && plan.couponID != "" {
 			// 起点返金で解消済みのペアのクーポンは、戻る場面でも復活させず取り消す（#1961）。
 			dissolved, err := commerceCouponPairDissolved(ctx, q, plan.couponID)
@@ -247,7 +249,15 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 					if c.Terms.DiscountPercent != nil && (!plan.fully || c.ReservedOrderID != plan.orderID) {
 						return nil
 					}
-					return c.RestoreOffset(plan.inc.CouponRestore, now)
+					before := c.BalanceMinor
+					if err := c.RestoreOffset(plan.inc.CouponRestore, now); err != nil {
+						return err
+					}
+					couponReturned = plan.inc.CouponRestore
+					if c.Terms.DiscountPercent == nil {
+						couponReturned = c.BalanceMinor - before
+					}
+					return nil
 				}); err != nil {
 				// 期限切れクーポンは復活させない（判定層が失効として確定する）。
 				// それ以外は確定を止めて再試行に委ねる。
@@ -265,9 +275,9 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 				return err
 			}
 		}
-		if plan.inc.CouponRestore > 0 {
+		if couponReturned > 0 {
 			if _, err := s.recordOrderRecordEventQ(ctx, q, plan.orderID, orderrecord.EventCouponReturn,
-				plan.unitIndex, now, "USD", plan.inc.CouponRestore, ""); err != nil {
+				plan.unitIndex, now, "USD", couponReturned, ""); err != nil {
 				return err
 			}
 		}

@@ -7,7 +7,7 @@ import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/compo
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L, currentLocale } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
-import { UsOrderingNotOpenNotice } from "@/components/us-ordering-notice";
+import { UsOrderingClosedNotice } from "@/components/us-ordering-notice";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
 import { ReviewCouponChoices } from "@/components/review-coupon-choices";
 import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
@@ -924,6 +924,8 @@ export function PremiumRequestForm() {
     <div className="mx-auto max-w-md space-y-6">
       {heading}
       <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5" data-testid="premium-form">
+        {/* #2155: 最終段で止まる理由は、入力を始める前に知らせる（購入スイッチが閉じている告知は従来どおり送信欄だけ）。 */}
+        {usOrderingClosed(residence) && residence.purchaseReason !== "us_purchase_disabled" ? <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} /> : null}
         <fieldset disabled={pending} className="space-y-2">
           <legend className="text-sm font-semibold">{L("種目")}</legend>
           <div className="flex flex-wrap gap-2">
@@ -1131,7 +1133,7 @@ export function PremiumRequestForm() {
         {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
         {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coach.name ?? L("名前なし")} kind="premium" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
         {usOrderingClosed(residence) ? (
-          <UsOrderingNotOpenNotice />
+          <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} />
         ) : (
           <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || videos.length === 0 || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady}>
             {pending ? L("送っています") : L("申込み内容を確認する")}

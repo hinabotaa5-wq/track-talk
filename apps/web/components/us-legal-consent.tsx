@@ -63,30 +63,34 @@ export function UsLegalConsentCheckboxes({
 
 // 申告居住国・州。取得できるまでは空文字で、米国向け同意チェックは
 // 出さない（サーバ側でも未同意の購入は止める）。
-export function useResidence(token: string | null): { country: string; state: string; purchaseReason: string; loaded: boolean } {
-  const [residence, setResidence] = useState<{ token: string; country: string; state: string; purchaseReason: string; loaded: boolean }>();
+export function useResidence(token: string | null): { country: string; state: string; purchaseReason: string; purchaseAvailableAt: string; loaded: boolean } {
+  const [residence, setResidence] = useState<{ token: string; country: string; state: string; purchaseReason: string; purchaseAvailableAt: string; loaded: boolean }>();
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    apiFetch<{ country: string; state: string; purchase_reason?: string }>("/v1/me/residence", { token })
+    apiFetch<{ country: string; state: string; purchase_reason?: string; purchase_available_at?: string }>("/v1/me/residence", { token })
       .then((data) => {
-        if (!cancelled) setResidence({ token, country: data.country ?? "", state: data.state ?? "", purchaseReason: data.purchase_reason ?? "", loaded: true });
+        if (!cancelled) setResidence({ token, country: data.country ?? "", state: data.state ?? "", purchaseReason: data.purchase_reason ?? "", purchaseAvailableAt: data.purchase_available_at ?? "", loaded: true });
       })
       .catch(() => {
         // 取得失敗時は日本向け表示のまま。同意・購入可否はサーバが判定する。
-        if (!cancelled) setResidence({ token, country: "", state: "", purchaseReason: "", loaded: true });
+        if (!cancelled) setResidence({ token, country: "", state: "", purchaseReason: "", purchaseAvailableAt: "", loaded: true });
       });
     return () => {
       cancelled = true;
     };
   }, [token]);
   // 特集はログアウト後も表示されるので、前のセッションの価格を残さない。
-  return residence?.token === token ? residence : { country: "", state: "", purchaseReason: "", loaded: false };
+  return residence?.token === token ? residence : { country: "", state: "", purchaseReason: "", purchaseAvailableAt: "", loaded: false };
 }
 
 // 米国居住で、購入スイッチが閉じているために申し込めない（本体 #1991）。
+// #2155: 最終段（支払い画面作成）で止まる理由（受付期間外・件数の上限・販売停止・居住地変更直後）と、
+// 保存済みの生年が未成年を示す理由（#2149）も閉じる。
+export const usOrderingClosedReasons = ["us_purchase_disabled", "us_exposure_window", "us_exposure_limit", "us_sale_gate", "residence_recently_changed", "us_birth_data_underage"];
+
 export function usOrderingClosed(residence: { country: string; purchaseReason: string }): boolean {
-  return residence.country === "US" && residence.purchaseReason === "us_purchase_disabled";
+  return residence.country === "US" && usOrderingClosedReasons.includes(residence.purchaseReason);
 }
 
 export function useResidenceCountry(token: string | null): string {

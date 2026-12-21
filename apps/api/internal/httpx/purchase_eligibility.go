@@ -25,6 +25,7 @@ var purchaseEligibilityMessages = map[string]string{
 	"residence_not_supported":        "申告された居住地からはお申し込みいただけません",
 	"us_territory_not_supported":     "申告された居住地からはお申し込みいただけません",
 	"age_assessment_required":        "お申し込みの前に、年齢確認を完了してください",
+	"us_birth_data_underage":         "ご利用いただけません",
 	"residence_reassessment_pending": "居住地の変更手続きが完了するまで、お申し込みいただけません",
 	"us_consent_required":            "お申し込みの前に、米国向けの利用規約・プライバシーポリシーと消費者健康データプライバシーポリシーへの同意が必要です",
 	"sales_tax_state_suspended":      "申告された州では、現在お申し込みを受け付けていません",

@@ -38,8 +38,10 @@ type Capture struct {
 	TaxMinor        int64 // T
 	ChargedMinor    int64 // A = P - C + T
 	CouponID        string
-	PaymentID       string // Stripe payment intent / charge id
-	CheckoutID      string
+	// ReferralDiscount は紹介コード割引（20%OFF）。割引額 C はあるがクーポンは無い（#2160）。
+	ReferralDiscount bool
+	PaymentID        string // Stripe payment intent / charge id
+	CheckoutID       string
 }
 
 // Separation splits one capture into accounting buckets. The coupon discount
@@ -75,7 +77,10 @@ func (c Capture) Validate() error {
 	if c.ChargedMinor != c.PriceMinor-c.CouponMinor+c.TaxMinor {
 		return ErrRecord
 	}
-	if c.CouponMinor > 0 && c.CouponID == "" {
+	if c.CouponMinor > 0 && c.CouponID == "" && !c.ReferralDiscount {
+		return ErrRecord
+	}
+	if c.ReferralDiscount && (c.CouponID != "" || c.CouponMinor <= 0) {
 		return ErrRecord
 	}
 	return nil
