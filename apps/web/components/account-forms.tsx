@@ -6,7 +6,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { authErrorMessage } from "@/lib/auth-errors";
+import { authErrorMessage, authUnavailableMessage, captchaNotReadyMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
 import { passwordAuthError, updatePassword } from "@/lib/password-auth-api";
 import { rememberNextPath } from "@/lib/safe-next";
 import { confirmCurrentPassword } from "@/lib/confirm-password";
@@ -49,7 +49,15 @@ export function EmailSection({ email, newEmail }: { email: string; newEmail?: st
 
   async function onSubmit(values: z.infer<typeof changeEmailSchema>) {
     const supabase = createClient();
-    if (!supabase || !captcha.ready || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!captcha.ready) {
+      setError(captchaNotReadyMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     setMessage("");
     try {
@@ -66,13 +74,16 @@ export function EmailSection({ email, newEmail }: { email: string; newEmail?: st
       rememberNextPath("/me/email", 86400);
       // 戻り先はクッキーだけに頼らない。確認リンクを別ブラウザで開いても /me/email に戻れるよう、
       // emailRedirectTo 自体に戻り先を含める（callback 側で同じサイト内のパスだけ許可する）。
-      const { error: err } = await supabase.auth.updateUser({ email: values.email }, { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/me/email")}` });
+      const params = new URLSearchParams({ flow: "email-change", next: "/me/email" });
+      const { error: err } = await supabase.auth.updateUser({ email: values.email }, { emailRedirectTo: `${window.location.origin}/auth/callback?${params.toString()}` });
       if (err) {
         setError(authErrorMessage(err));
         return;
       }
       form.reset();
-      setMessage(L("新しいメールアドレス宛てに確認メールを送りました。そのメール内のリンクを開くと、メールアドレスの変更が確定します。届かないときは迷惑メールを確認してください。") + " " + L("変更が確定すると、他の端末ではログアウトされます。"));
+      setMessage(L("新しいメールアドレス宛てに確認メールを送りました。そのメール内のリンクを開くと、メールアドレスの変更が確定します。リンクには有効期限があるので、届いたら早めに、変更を申し込んだのと同じブラウザで開いてください。届かないときは迷惑メールを確認してください。") + " " + L("変更が確定すると、他の端末ではログアウトされます。"));
+    } catch {
+      setError(genericAuthErrorMessage());
     } finally {
       // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
       captcha.reset();
@@ -124,7 +135,11 @@ export function PasswordSection() {
 
   async function onSubmit(values: z.infer<typeof changePasswordSchema>) {
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     setMessage("");
     try {
@@ -186,6 +201,9 @@ export function SetPasswordSection({ email }: { email: string }) {
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  // メールアドレス変更へのリンクは、パスワード設定が終わったときだけ出す。
+  // コード送信の成功メッセージでも出てしまうと、設定前に変更できると誤解するため。
+  const [done, setDone] = useState(false);
   const { pending, acquire, release } = useActionLock();
   const form = useForm<z.infer<typeof newPasswordSchema>>({
     resolver: zodResolver(newPasswordSchema),
@@ -194,7 +212,11 @@ export function SetPasswordSection({ email }: { email: string }) {
 
   async function sendCode() {
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     setMessage("");
     try {
@@ -204,7 +226,9 @@ export function SetPasswordSection({ email }: { email: string }) {
         return;
       }
       setCodeSent(true);
-      setMessage(L("{email} 宛てに確認コードを送りました。メール内のコードを入力してください。届かないときは迷惑メールを確認してください。", { email }));
+      setMessage(L("{email} 宛てに確認コードを送りました。メール内のコードを入力してください。コードには有効期限があるので、届いたら早めに入力してください。届かないときは迷惑メールを確認してください。", { email }));
+    } catch {
+      setError(genericAuthErrorMessage());
     } finally {
       release();
     }
@@ -212,7 +236,11 @@ export function SetPasswordSection({ email }: { email: string }) {
 
   async function onSubmit(values: z.infer<typeof newPasswordSchema>) {
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     setMessage("");
     try {
@@ -239,7 +267,10 @@ export function SetPasswordSection({ email }: { email: string }) {
       form.reset();
       setCode("");
       setCodeSent(false);
+      setDone(true);
       setMessage(L("パスワードを設定しました。これからは {email} とパスワードでもログインできます。メールアドレスの変更もできるようになりました。他の端末ではログアウトされます。", { email }));
+    } catch {
+      setError(genericAuthErrorMessage());
     } finally {
       release();
     }
@@ -266,7 +297,7 @@ export function SetPasswordSection({ email }: { email: string }) {
         {form.formState.errors.confirm ? <p className="text-sm text-red-400">{form.formState.errors.confirm.message}</p> : null}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         {message ? <p className="text-sm text-emerald-300">{message}</p> : null}
-        {message ? (
+        {done ? (
           <p className="text-sm">
             <Link href="/me/email" className="inline-block text-blue-400 transition active:scale-[0.98]">{L("メールアドレスを変更する")}</Link>
           </p>

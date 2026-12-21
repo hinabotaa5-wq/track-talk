@@ -8,6 +8,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { MfaEnrollSteps } from "@/components/mfa-enroll-steps";
 import { Button } from "@/components/ui/button";
 import { isTotpCode, mfaErrorMessage, normalizeTotpCode } from "@/lib/account-security";
+import { authUnavailableMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
 import { safeNextPath } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -35,10 +36,20 @@ export default function SecurityPage() {
 
   const load = useCallback(async () => {
     const supabase = createClient();
-    if (!supabase) return;
-    const { data, error: err } = await supabase.auth.mfa.listFactors();
-    if (err) {
-      setError(mfaErrorMessage(err));
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    let data: Awaited<ReturnType<typeof supabase.auth.mfa.listFactors>>["data"];
+    let err: Awaited<ReturnType<typeof supabase.auth.mfa.listFactors>>["error"];
+    try {
+      ({ data, error: err } = await supabase.auth.mfa.listFactors());
+    } catch {
+      setError(genericAuthErrorMessage());
+      return;
+    }
+    if (err || !data) {
+      setError(mfaErrorMessage(err ?? {}));
       return;
     }
     setFactors(data.totp);
@@ -48,10 +59,19 @@ export default function SecurityPage() {
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    void createClient()?.auth.mfa.listFactors().then(({ data, error: err }) => {
+    const client = createClient();
+    if (!client) {
+      // 設定が無い環境では読み込み中のままにせず、理由を出す。
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setError(authUnavailableMessage());
+      return;
+    }
+    void client.auth.mfa.listFactors().then(({ data, error: err }) => {
       if (!active) return;
       if (err) setError(mfaErrorMessage(err));
       else setFactors(data.totp);
+    }).catch(() => {
+      if (active) setError(genericAuthErrorMessage());
     });
     return () => {
       active = false;
@@ -60,7 +80,11 @@ export default function SecurityPage() {
 
   async function startEnroll() {
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     setMessage("");
     try {
@@ -82,6 +106,8 @@ export default function SecurityPage() {
       }
       setEnrolling({ factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
       setCode("");
+    } catch {
+      setError(genericAuthErrorMessage());
     } finally {
       release();
     }
@@ -95,7 +121,11 @@ export default function SecurityPage() {
       return;
     }
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     try {
       const { error: err } = await supabase.auth.mfa.challengeAndVerify({ factorId: enrolling.factorId, code: normalizeTotpCode(code) });
@@ -110,6 +140,8 @@ export default function SecurityPage() {
       await refreshProfile();
       const next = new URLSearchParams(window.location.search).get("next");
       if (next) router.replace(safeNextPath(next));
+    } catch {
+      setError(genericAuthErrorMessage());
     } finally {
       release();
     }
@@ -123,7 +155,11 @@ export default function SecurityPage() {
     });
     if (!ok) return;
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     setMessage("");
     try {
@@ -136,6 +172,8 @@ export default function SecurityPage() {
       await supabase.auth.refreshSession();
       setMessage(L("二段階認証を解除しました。"));
       await load();
+    } catch {
+      setError(genericAuthErrorMessage());
     } finally {
       release();
     }

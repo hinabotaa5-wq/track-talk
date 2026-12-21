@@ -141,6 +141,49 @@ describe("auth callback redirect", () => {
     });
   });
 
+  describe("failure keeps the destination and matches the flow", () => {
+    it("keeps next when the Google exchange fails", async () => {
+      exchangeCodeForSession.mockResolvedValue({ error: new Error("invalid code") });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=google&next=%2Fcoaching%2Fnew"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("google");
+      expect(destination.searchParams.get("next")).toBe("/coaching/new");
+    });
+
+    it("keeps next and uses the signup message when a confirmation link expired", async () => {
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?error=access_denied&error_code=otp_expired&flow=signup&next=%2Fme%2Fprofile%3Fonboarding%3D1"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("signup-link-expired");
+      expect(destination.searchParams.get("next")).toBe("/me/profile?onboarding=1");
+    });
+
+    it("keeps next when the exchange throws instead of returning an error page", async () => {
+      exchangeCodeForSession.mockRejectedValue(new Error("network"));
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=signup&next=%2Fme%2Fprofile%3Fonboarding%3D1"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("signup-other-browser");
+      expect(destination.searchParams.get("next")).toBe("/me/profile?onboarding=1");
+    });
+
+    it("keeps next even when the auth settings are missing", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=google&next=%2Fme"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.searchParams.get("error")).toBe("config");
+      expect(destination.searchParams.get("next")).toBe("/me");
+    });
+
+    it("does not treat a Google return to /me/email as an email change", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "a@example.com" } }, error: null });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=google&next=%2Fme%2Femail"));
+      expect(signOut).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe("/me/email");
+    });
+  });
+
   describe("email change (#2068)", () => {
     it("signs out other devices once the email change is confirmed", async () => {
       exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });

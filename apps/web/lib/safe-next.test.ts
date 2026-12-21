@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loginPathFrom, nextCookiePath, safeNextPath } from "./safe-next";
+import { gateLoginPath, loginPathFrom, nextCookiePath, safeNextPath } from "./safe-next";
 
 describe("safeNextPath", () => {
   it("keeps same-site paths", () => {
@@ -48,5 +48,28 @@ describe("loginPathFrom", () => {
     const path = loginPathFrom({ pathname: "/posts/abc", search: "?tab=comments" });
     expect(path).toBe("/login?next=%2Fposts%2Fabc%3Ftab%3Dcomments");
     expect(safeNextPath(new URLSearchParams(path.split("?")[1]).get("next"))).toBe("/posts/abc?tab=comments");
+  });
+});
+
+describe("gateLoginPath", () => {
+  it("keeps the page the gate was guarding", () => {
+    expect(gateLoginPath({ pathname: "/coaching/new", search: "?coach=1" })).toBe(
+      "/login?next=%2Fcoaching%2Fnew%3Fcoach%3D1",
+    );
+    expect(gateLoginPath({ pathname: "/me/profile", search: "?onboarding=1" })).toBe(
+      "/login?next=%2Fme%2Fprofile%3Fonboarding%3D1",
+    );
+  });
+
+  it("keeps the destination behind the consent gate", () => {
+    expect(gateLoginPath({ pathname: "/consent", search: "?next=%2Fcoaching%2Fnew" })).toBe(
+      "/login?next=%2Fcoaching%2Fnew",
+    );
+    expect(gateLoginPath({ pathname: "/consent", search: "?next=https%3A%2F%2Fevil.example" })).toBe("/login");
+    expect(gateLoginPath({ pathname: "/consent", search: "" })).toBe("/login");
+  });
+
+  it("does not return to the password reset screen after login", () => {
+    expect(gateLoginPath({ pathname: "/reset-password/update", search: "?code=abc" })).toBe("/login");
   });
 });

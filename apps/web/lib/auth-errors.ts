@@ -36,6 +36,21 @@ const messages: Record<string, string> = {
 
 const fallback = "処理に失敗しました。もう一度試してください。";
 
+// 例外（通信の失敗など）で送信が止まったときの共通文面。内部のサービス名は出さない。
+export function genericAuthErrorMessage(): string {
+  return L(fallback);
+}
+
+// 認証の設定が無い環境で出す文面。内部のサービス名は出さない。
+export function authUnavailableMessage(): string {
+  return L("いまはログインできません。しばらくしてからもう一度試してください。");
+}
+
+// 「人間であることの確認」が終わっていない・期限切れで送信できないときの共通文面。
+export function captchaNotReadyMessage(): string {
+  return L("「人間であることの確認」が終わるまでお待ちください。確認が表示されないときは、ページを読み直してください。");
+}
+
 export function authErrorMessage(error: { message?: string; code?: string }): string {
   if (error.code && messages[error.code]) return messages[error.code];
   const message = (error.message ?? "").toLowerCase();

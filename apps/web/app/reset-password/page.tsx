@@ -1,7 +1,7 @@
 "use client";
 import { L } from "@/lib/i18n";
 
-import { authErrorMessage } from "@/lib/auth-errors";
+import { authErrorMessage, authUnavailableMessage, captchaNotReadyMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { resetSchema } from "@/lib/validators";
@@ -24,21 +24,34 @@ export default function ResetPasswordPage() {
 
   async function onSubmit(values: z.infer<typeof resetSchema>) {
     const supabase = createClient();
-    if (!supabase || !captcha.ready || !acquire()) return;
-    // リンクを開いたら、新しいパスワードを設定する画面に戻す(Supabase の Redirect URLs にこの URL を入れておく)。
-    const redirectTo = `${process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"}/reset-password/update`;
-    const { error } = await supabase.auth
-      .resetPasswordForEmail(values.email, { redirectTo, captchaToken: captcha.captchaToken })
-      .finally(() => {
-        // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
-        captcha.reset();
-        release();
-      });
-    setMessage(
-      error
-        ? authErrorMessage(error)
-        : L("リセット用メールを送信しました。\n届かない場合は迷惑メールに入っているかアカウントを作成していない可能性があります。"),
-    );
+    if (!supabase) {
+      setMessage(authUnavailableMessage());
+      return;
+    }
+    if (!captcha.ready) {
+      setMessage(captchaNotReadyMessage());
+      return;
+    }
+    if (!acquire()) return;
+    setMessage("");
+    try {
+      // リンクを開いたら、新しいパスワードを設定する画面に戻す。
+      // 戻り先の origin は、ほかの認証導線と同じくいま開いているサイトにそろえる。
+      // 別の origin を指すと、申し込んだブラウザの確認情報と合わずに失敗するため。
+      const redirectTo = `${window.location.origin}/reset-password/update`;
+      const { error } = await supabase.auth.resetPasswordForEmail(values.email, { redirectTo, captchaToken: captcha.captchaToken });
+      setMessage(
+        error
+          ? authErrorMessage(error)
+          : L("リセット用メールを送信しました。\n届かない場合は迷惑メールに入っているかアカウントを作成していない可能性があります。リンクには有効期限があるので、届いたら早めに、申し込んだのと同じブラウザで開いてください。"),
+      );
+    } catch {
+      setMessage(genericAuthErrorMessage());
+    } finally {
+      // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
+      captcha.reset();
+      release();
+    }
   }
 
   return (
