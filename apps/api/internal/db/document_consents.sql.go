@@ -87,12 +87,20 @@ UPDATE document_consents dc SET account_deleted_at = now(),
             UNION ALL
             SELECT max(n.purchased_at) FROM guardian_notices n
             WHERE n.minor_id = dc.user_id AND n.kind = 'purchase'
+            UNION ALL
+            -- 米国（USD）の注文（#2157）: 支払い・提供完了・返金／チャージバックの最も遅い時刻。テスト注文は含めない。
+            SELECT max(GREATEST(o.paid_at, o.provision_completed_at,
+                (SELECT max(e.occurred_at) FROM order_record_events e
+                 WHERE e.order_id = o.order_id AND e.kind IN ('refund', 'chargeback'))))
+            FROM commerce_orders o
+            WHERE o.user_id = dc.user_id AND o.paid_at IS NOT NULL AND NOT o.is_test
         ) x
     )
 WHERE dc.user_id = $1::uuid
 `
 
 // Same transaction sources and timestamp as KeepGuardianRecordsOnWithdraw, before profiles/payments lose their user.
+// USD 注文は KeepGuardianRecordsOnWithdraw には入れない（未成年は米国購入の対象外のため）。こちらだけに足す（#2157）。
 func (q *Queries) KeepDocumentConsentsOnWithdraw(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, keepDocumentConsentsOnWithdraw, userID)
 	return err
