@@ -129,6 +129,8 @@ func setupConfigWithProviders(t *testing.T, mutate func(*config.Config), rates s
 		MailAPIBase:  mailServerURL(),
 		// 運営者通知の宛先（本体 #2180、本番は設定値 OPERATOR_NOTICE_EMAIL）。テスト用の宛先で受け取る。
 		OperatorNoticeEmail: testOperatorNoticeTo,
+		// 管理者ログイン通知（本体 #2183）は admin_login_notice_test.go だけで確かめる。ほかのテストの運営者通知の数を変えない。
+		AdminLoginNoticeOff: true,
 	}
 	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

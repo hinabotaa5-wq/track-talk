@@ -106,6 +106,9 @@ type Config struct {
 	// OperatorNoticeEmail は、コーチ応募・問い合わせ・申し込み・通報・異議・身元情報の閲覧などの運営者通知の宛先（本体 #2180）。
 	// 秘密情報ではないが、コードに固定しない。空なら運営者通知は送らず、送信失敗と同じ扱い（ERROR ログ・再送対象）にする。
 	OperatorNoticeEmail string
+	// AdminLoginNoticeOff が true なら、管理者のログイン通知（本体 #2183）を送らない。テスト用で、環境変数からは読まない
+	// （本番は常に送る）。管理者の操作のたびに運営者通知の数を確かめる既存のテストへ影響させないため。
+	AdminLoginNoticeOff bool
 	// OpsPayoutExpectedLast4 は、Stripe から運営の銀行へ入金されるときの宛先口座の末尾4桁（数字4桁だけ）。
 	// 秘密情報ではない。空なら入金の宛先チェックはしない。実際の値はコードや設定例に書かない。
 	OpsPayoutExpectedLast4 string
