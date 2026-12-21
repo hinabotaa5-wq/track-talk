@@ -45,15 +45,16 @@ func seedCouponReturnOrder(t *testing.T, couponID string) couponReturnFixture {
 		t.Fatal(err)
 	}
 	var coupon any
+	kind := "referral_code"
 	if couponID != "" {
-		coupon = couponID
+		coupon, kind = couponID, "coupon"
 	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO order_records
 		(order_id, user_id, coach_id, product, contracted_at, declared_country, declared_state,
 		 billing_state, currency, price_minor, coupon_minor, tax_minor, charged_minor, coupon_id,
-		 payment_id, status, retain_until)
-		VALUES ($1,$2,$3,'premium',$4,'US','KY','KY','USD',20000,2000,1080,19080,$5,$6,'paid','2033-12-31')`,
-		orderID, uuid.New(), uuid.New(), paid, coupon, "pi_cr_"+uuid.NewString()); err != nil {
+		 payment_id, status, retain_until, discount_kind)
+		VALUES ($1,$2,$3,'premium',$4,'US','KY','KY','USD',20000,2000,1080,19080,$5,$6,'paid','2033-12-31',$7)`,
+		orderID, uuid.New(), uuid.New(), paid, coupon, "pi_cr_"+uuid.NewString(), kind); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO order_record_units
