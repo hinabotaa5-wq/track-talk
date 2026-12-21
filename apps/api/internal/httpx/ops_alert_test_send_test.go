@@ -211,3 +211,63 @@ func TestAdminOpsAlertTestSetupProblems(t *testing.T) {
 		})
 	}
 }
+
+// 本体 #2192: 試験送信は1日（日本時間0時区切り）10回まで。上限到達後は 429 と専用コードで止まり、日付が変わると再び送れる。
+func TestAdminOpsAlertTestDailyLimit(t *testing.T) {
+	opsTo := "ops-alert-" + uuid.NewString() + "@example.com"
+	// 2026-12-21 23:00 JST
+	clock := &testClock{now: time.Date(2026, 12, 21, 14, 0, 0, 0, time.UTC)}
+	h := setupConfig(t, func(c *config.Config) {
+		c.OpsAlertEmail = opsTo
+		c.Clock = clock.Now
+	})
+	_, tadmin := auditAdmin(t, h)
+
+	// 送信失敗は回数に数えない（記録が残らない）。クールダウンには数える。
+	testMailDown.Store(true)
+	if rec := doJSON(t, h, http.MethodPost, opsAlertTestPath, tadmin, nil); rec.Code != http.StatusBadGateway {
+		t.Fatalf("failed send = %d %s", rec.Code, rec.Body.String())
+	}
+	testMailDown.Store(false)
+	clock.Advance(time.Minute)
+
+	// 上限内（10回）は従来どおり60秒ごとに送れる。
+	for i := 0; i < 10; i++ {
+		if rec := doJSON(t, h, http.MethodPost, opsAlertTestPath, tadmin, nil); rec.Code != http.StatusOK {
+			t.Fatalf("send %d = %d %s", i+1, rec.Code, rec.Body.String())
+		}
+		clock.Advance(time.Minute)
+	}
+	if n := len(mailsSentTo(opsTo)); n != 10 {
+		t.Fatalf("mails = %d, want 10", n)
+	}
+
+	// 11回目（23:11 JST）は止まり、理由のコードと日付が変わるまでの秒数が返る。宛先は出さない。
+	rec := doJSON(t, h, http.MethodPost, opsAlertTestPath, tadmin, nil)
+	if rec.Code != http.StatusTooManyRequests || opsAlertErrorCode(t, rec.Body.Bytes()) != "ops_alert_test_daily_limit" {
+		t.Fatalf("11th = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Retry-After"); got != "2940" {
+		t.Fatalf("Retry-After = %q, want 2940", got)
+	}
+	if strings.Contains(rec.Body.String(), opsTo) {
+		t.Fatalf("response leaks recipient: %s", rec.Body.String())
+	}
+	if n := len(mailsSentTo(opsTo)); n != 10 {
+		t.Fatalf("mails after limit = %d, want 10", n)
+	}
+	// 上限中に時間が経っても、同じ日のうちは止まったまま。
+	clock.Advance(48 * time.Minute) // 23:59 JST
+	if rec := doJSON(t, h, http.MethodPost, opsAlertTestPath, tadmin, nil); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("23:59 = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 日本時間の0時を過ぎると再び送れる。
+	clock.Advance(time.Minute) // 00:00 JST
+	if rec := doJSON(t, h, http.MethodPost, opsAlertTestPath, tadmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("next day = %d %s", rec.Code, rec.Body.String())
+	}
+	if n := len(mailsSentTo(opsTo)); n != 11 {
+		t.Fatalf("mails next day = %d, want 11", n)
+	}
+}

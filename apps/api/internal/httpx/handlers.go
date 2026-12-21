@@ -1259,6 +1259,10 @@ func (s *Server) createComment(w http.ResponseWriter, r *http.Request) {
 		FieldError(w, map[string]string{"body": e})
 		return
 	}
+	if e := meetCommentContactError(post.Kind, req.Body); e != "" {
+		FieldError(w, map[string]string{"body": e})
+		return
+	}
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		MapDBError(w, err)
@@ -1328,6 +1332,17 @@ func (s *Server) createComment(w http.ResponseWriter, r *http.Request) {
 	JSON(w, http.StatusCreated, commentJSON(r, c.ID, c.PostID, c.AuthorID, c.Body, c.CreatedAt, c.UpdatedAt, c.ParentID, c.ReplyToID))
 }
 
+// meetCommentContactError は、大会実況スレッド（kind=meet）へのコメントに連絡先らしきもの（URL・メール・電話番号・
+// SNS の ID）があれば、本文の欄に出すエラー文を返す（本体 #2193）。判定は添削回答と同じ looksLikeContact で、
+// 応援の言葉や記録（「10.52」「ラップ 12.1 12.3」など）は止めない。コミュニティの投稿・ケガ投稿へのコメントは対象外。
+// 表示は文字のみで自動リンクしない現行仕様はそのまま。
+func meetCommentContactError(kind, body string) string {
+	if kind == "meet" && looksLikeContact(body) {
+		return "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
+	}
+	return ""
+}
+
 func (s *Server) updateComment(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireProfile(w, r)
 	if !ok {
@@ -1343,6 +1358,17 @@ func (s *Server) updateComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e := Body(req.Body, 2000); e != "" {
+		FieldError(w, map[string]string{"body": e})
+		return
+	}
+	// 実況コメントは編集でも連絡先チェックを通す（本体 #2193）。自分のコメントでなければ下の更新が 403 にする。
+	var kind string
+	err := s.pool.QueryRow(r.Context(), `SELECT p.kind FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id = $1`, id).Scan(&kind)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		MapDBError(w, err)
+		return
+	}
+	if e := meetCommentContactError(kind, req.Body); e != "" {
 		FieldError(w, map[string]string{"body": e})
 		return
 	}

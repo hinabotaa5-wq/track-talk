@@ -105,6 +105,13 @@ it("shows the cooldown message on 429", async () => {
   expect(statusText()).toBe("試験送信は60秒に1回までです。しばらく待ってから再度お試しください。");
 });
 
+it("shows the daily limit message on 429 ops_alert_test_daily_limit (#2192)", async () => {
+  apiFetch.mockRejectedValue(new ApiRequestError(429, { error: { code: "ops_alert_test_daily_limit", message: "server text" } }));
+  await click(sendButton());
+  await click(dialogButton("試験送信する"));
+  expect(statusText()).toBe("試験送信は1日10回までです。日本時間の0時以降にもう一度お試しください。");
+});
+
 it.each([
   ["502", new ApiRequestError(502, { error: { code: "ops_alert_send_failed", message: "smtp: auth failed" } })],
   ["network", new ApiRequestError(0, { error: { code: "network", message: "x" } })],
