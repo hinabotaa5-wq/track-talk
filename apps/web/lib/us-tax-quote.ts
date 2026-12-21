@@ -42,6 +42,13 @@ export function usdCheckoutRequest(quote: UsConfirmedTaxQuote): CheckoutRequest 
   return { billing_address, price_cents, coupon_cents, tax_cents, total_cents, coupon_id };
 }
 
+// 見積りの割引 C の種類。サーバはクーポンを使うときだけ coupon_id を返し、
+// 紹介コード割引のときは coupon_id なしで coupon_cents に割引額を入れる（sales_tax_quote.go）。
+// 確認画面の見出しを分けるためだけに使い、金額には使わない（本体 #2172）。
+export function usQuoteDiscountKind(quote: Pick<UsTaxQuote, "coupon_cents" | "coupon_id"> | null | undefined): "coupon" | "referral" {
+  return quote && quote.coupon_cents > 0 && !quote.coupon_id ? "referral" : "coupon";
+}
+
 export function usBillingAddressComplete(address: UsBillingAddress): boolean {
   return (
     address.name.trim() !== "" &&

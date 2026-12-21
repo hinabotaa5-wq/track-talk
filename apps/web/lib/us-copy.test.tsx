@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { HealthInfoNotice } from "@/components/health-info-notice";
+import { usQuoteDiscountKind } from "./us-tax-quote";
 import {
   allUsCopyText,
   forbiddenGuaranteePhrases,
@@ -85,4 +86,23 @@ it("自動更新の文は購入画面・プレミアムフォーム・米国確�
   const rows = usConfirmRows({ price: "$20", coupon: "$0", tax: "$0", total: "$20" });
   expect(rows.some((row) => row.label === "自動更新")).toBe(false);
   expect(rows.map((row) => row.value).join("\n")).not.toContain("自動更新はありません");
+});
+
+it("#2172: 割引の見出しは紹介コード割引なら「紹介コード割引（20%OFF）」、それ以外は「クーポン」", () => {
+  const input = { price: "$50.00", coupon: "−$10.00", tax: "$2.40", total: "$42.40" };
+  const referral = usConfirmRows({ ...input, discountKind: "referral" });
+  expect(referral[1]).toEqual({ label: "紹介コード割引（20%OFF）", value: "−$10.00" });
+  expect(referral.some((row) => row.label === "クーポン")).toBe(false);
+  expect(usConfirmRows({ ...input, discountKind: "coupon" })[1].label).toBe("クーポン");
+  expect(usConfirmRows(input)[1].label).toBe("クーポン");
+  // 金額の行は見出しの種類で変わらない。
+  expect(referral.map((row) => row.value)).toEqual(usConfirmRows(input).map((row) => row.value));
+});
+
+it("#2172: 見積りの割引の種類は coupon_id の有無で決まる（紹介コード割引は coupon_id なし）", () => {
+  expect(usQuoteDiscountKind({ coupon_cents: 1000 })).toBe("referral");
+  expect(usQuoteDiscountKind({ coupon_cents: 1000, coupon_id: "c1" })).toBe("coupon");
+  expect(usQuoteDiscountKind({ coupon_cents: 0 })).toBe("coupon");
+  expect(usQuoteDiscountKind(null)).toBe("coupon");
+  expect(usQuoteDiscountKind(undefined)).toBe("coupon");
 });

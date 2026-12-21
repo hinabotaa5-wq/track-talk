@@ -309,6 +309,39 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     expect(rows.some((r) => r.label === "税")).toBe(false);
   });
 
+  it("#2172: 米国で紹介コード割引のときは割引の行を「紹介コード割引（20%OFF）」と出し、金額は変えない", () => {
+    setActiveLocale("ja");
+    const amounts = { priceCents: 5000, couponCents: 1000, taxCents: 240, totalCents: 4240 };
+    const referral = reviewConfirmRows({ ...base, usAmounts: { ...amounts, discountKind: "referral" } });
+    const byLabel = Object.fromEntries(referral.map((r) => [r.label, r.value]));
+    expect(byLabel["紹介コード割引（20%OFF）"]).toBe("−$10.00");
+    expect(referral.some((r) => r.label === "クーポン")).toBe(false);
+    expect(byLabel["税"]).toBe("$2.40（別途徴収）");
+    expect(byLabel["総額"]).toBe("$42.40（表示額がそのまま請求額です）");
+    // クーポンのとき・種類を渡さないときは従来どおり「クーポン」。
+    for (const kind of ["coupon" as const, undefined]) {
+      const rows = reviewConfirmRows({ ...base, usAmounts: { ...amounts, discountKind: kind } });
+      const labels = rows.map((r) => r.label);
+      expect(labels).toContain("クーポン");
+      expect(labels).not.toContain("紹介コード割引（20%OFF）");
+    }
+  });
+
+  it("#2172: 米国の紹介コード割引の見出しは英語表示で Referral code discount (20% OFF) になる", () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    try {
+      const rows = reviewConfirmRows({ ...base, usAmounts: { priceCents: 5000, couponCents: 1000, taxCents: 240, totalCents: 4240, discountKind: "referral" } });
+      const labels = rows.map((r) => r.label);
+      expect(labels).toContain("Referral code discount (20% OFF)");
+      expect(labels).not.toContain("Coupon");
+      const coupon = reviewConfirmRows({ ...base, usAmounts: { priceCents: 5000, couponCents: 1000, taxCents: 240, totalCents: 4240, discountKind: "coupon" } });
+      expect(coupon.map((r) => r.label)).toContain("Coupon");
+    } finally {
+      setActiveLocale("ja");
+    }
+  });
+
   it("#2138: 紹介コード割引は紹介コード割引（20%OFF）と表示し、クーポンの戻り条件を付けない", () => {
     setActiveLocale("ja");
     const rows = reviewConfirmRows({ ...base, couponYen: 1600, discountKind: "referral" });

@@ -61,3 +61,28 @@ it("premium confirmation shows group descriptions and numbers same-name groups",
   // 行ラベルが重複しない（PurchaseConfirm の key になる）。
   expect(new Set(rows.map((row) => row.label)).size).toBe(rows.length);
 });
+
+// 本体 #2172：米国のプレミアムでも、紹介コード割引は「紹介コード割引（20%OFF）」の見出しで出す。
+it("US premium confirmation labels a referral-code discount as the referral discount, not a coupon", () => {
+  const rows = (discountKind?: "coupon" | "referral") => premiumConfirmRows({
+    priceYen: 5000,
+    eventLabel: "100m",
+    pb: "",
+    goalTime: "",
+    groups: [{ title: "Race overall", count: 1 }],
+    usAmounts: { priceCents: 5000, couponCents: 1000, taxCents: 240, totalCents: 4240, discountKind },
+  });
+  setActiveLocale("ja");
+  const ja = Object.fromEntries(rows("referral").map((r) => [r.label, r.value]));
+  expect(ja["紹介コード割引（20%OFF）"]).toBe("−$10.00");
+  expect(ja["クーポン"]).toBeUndefined();
+  expect(ja["総額"]).toBe("$42.40（表示額がそのまま請求額です）");
+  expect(rows("coupon").map((r) => r.label)).toContain("クーポン");
+  expect(rows().map((r) => r.label)).toContain("クーポン");
+
+  installEnglish(en);
+  setActiveLocale("en");
+  const enLabels = rows("referral").map((r) => r.label);
+  expect(enLabels).toContain("Referral code discount (20% OFF)");
+  expect(enLabels).not.toContain("Coupon");
+});

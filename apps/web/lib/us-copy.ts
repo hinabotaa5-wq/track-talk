@@ -33,17 +33,20 @@ export function refundConditionNotice(): string {
 
 // 米国購入の確認画面行。P（価格）・C（クーポン）・税・A（総額）を分け、
 // A = P - C + T を表示額＝請求額として出す。税は米国向け表示のみ別途徴収として示す。
+// C が紹介コード割引のときは、日本の確認画面と同じ「紹介コード割引（20%OFF）」の見出しにする
+// （本体 #2172。金額・計算は変えず、見出しだけを分ける）。
 export type UsConfirmInput = {
   price: string;
   coupon: string;
   tax: string;
   total: string;
+  discountKind?: "coupon" | "referral";
 };
 
-export function usConfirmRows({ price, coupon, tax, total }: UsConfirmInput): ConfirmRow[] {
+export function usConfirmRows({ price, coupon, tax, total, discountKind = "coupon" }: UsConfirmInput): ConfirmRow[] {
   return [
     { label: L("価格"), value: price },
-    { label: L("クーポン"), value: coupon },
+    { label: discountKind === "referral" ? L("紹介コード割引（20%OFF）") : L("クーポン"), value: coupon },
     { label: L("税"), value: L("{v0}（別途徴収）", { v0: tax }) },
     { label: L("総額"), value: L("{v0}（表示額がそのまま請求額です）", { v0: total }) },
     { label: L("返金条件"), value: refundConditionNotice() },

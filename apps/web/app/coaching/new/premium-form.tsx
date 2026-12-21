@@ -10,7 +10,7 @@ import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResi
 import { UsOrderingClosedNotice } from "@/components/us-ordering-notice";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
 import { ReviewCouponChoices } from "@/components/review-coupon-choices";
-import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
+import { usdCheckoutRequest, usQuoteDiscountKind, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { PageLoading } from "@/components/page-loading";
@@ -411,6 +411,7 @@ export function PremiumRequestForm() {
         couponCents: usTaxQuote?.coupon_cents,
         taxCents: usTaxQuote?.tax_cents,
         totalCents: usTaxQuote?.total_cents,
+        discountKind: usQuoteDiscountKind(usTaxQuote),
       }
     : undefined;
   // 未成年×海外コーチ・13歳未満は申込み自体ができない（本体 #2090）。
