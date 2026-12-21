@@ -12,18 +12,22 @@ import { safeNextPath } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Factor = { id: string; friendly_name?: string; created_at: string };
-type Enrolling = { factorId: string; qr: string; secret: string };
+type Enrolling = { userId: string; factorId: string; qr: string; secret: string };
 
 // マイページの「二段階認証」。認証アプリ(TOTP)を登録・解除する。
 export default function SecurityPage() {
   const { session, loading, profile, refreshProfile } = useAuth();
   const router = useRouter();
   const confirm = useConfirm();
-  const [factors, setFactors] = useState<Factor[] | null>(null);
-  const [enrolling, setEnrolling] = useState<Enrolling | null>(null);
+  // 読み込んだ設定はアカウントごとに持つ。前のアカウントの古い状態を出さないため（M-15）。
+  const [loaded, setLoaded] = useState<{ userId: string; factors: Factor[] } | null>(null);
+  // 読み込みの失敗は、操作（設定・解除）の失敗とは分けて持つ。失敗しても読み込み中のままにしない。
+  const [loadError, setLoadError] = useState<{ userId: string; message: string } | null>(null);
+  const [loadPending, setLoadPending] = useState(false);
+  const [enrollingState, setEnrolling] = useState<Enrolling | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -33,30 +37,39 @@ export default function SecurityPage() {
     if (!loading && !session) router.replace("/login?next=/me/security");
   }, [loading, session, router]);
 
-  const load = useCallback(async () => {
-    const supabase = createClient();
-    if (!supabase) return;
-    const { data, error: err } = await supabase.auth.mfa.listFactors();
-    if (err) {
-      setError(mfaErrorMessage(err));
-      return;
+  const userId = session?.user.id;
+  const factors = loaded && loaded.userId === userId ? loaded.factors : null;
+  const currentLoadError = loadError && loadError.userId === userId ? loadError.message : "";
+  const enrolling = enrollingState && enrollingState.userId === userId ? enrollingState : null;
+
+  // 読み込みが重なったら、最後に始めたものの結果だけを使う。
+  const loadSeq = useRef(0);
+  const load = useCallback(async (forUserId: string) => {
+    const seq = ++loadSeq.current;
+    setLoadPending(true);
+    try {
+      const supabase = createClient();
+      if (!supabase) throw new Error("supabase client unavailable");
+      const { data, error: err } = await supabase.auth.mfa.listFactors();
+      if (err) throw err;
+      if (seq !== loadSeq.current) return;
+      setLoaded({ userId: forUserId, factors: data.totp });
+      setLoadError((prev) => (prev?.userId === forUserId ? null : prev));
+    } catch (err) {
+      if (seq !== loadSeq.current) return;
+      // 失敗しても前回読み込めた分は消さない（表示が古いことは画面で伝える）。
+      setLoadError({ userId: forUserId, message: mfaErrorMessage(err as { code?: string; message?: string }) });
+    } finally {
+      if (seq === loadSeq.current) setLoadPending(false);
     }
-    setFactors(data.totp);
   }, []);
 
-  const userId = session?.user.id;
   useEffect(() => {
     if (!userId) return;
-    let active = true;
-    void createClient()?.auth.mfa.listFactors().then(({ data, error: err }) => {
-      if (!active) return;
-      if (err) setError(mfaErrorMessage(err));
-      else setFactors(data.totp);
-    });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
+    // 読み込みの結果（await の後）で表示を変えるだけで、同期の setState ではない。
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load(userId);
+  }, [userId, load]);
 
   async function startEnroll() {
     const supabase = createClient();
@@ -71,8 +84,16 @@ export default function SecurityPage() {
       if (err?.code === "too_many_enrolled_mfa_factors") {
         // 途中でやめた登録がたまって上限に達したときだけ、確認前のものを片づけてやり直す。
         const { data: all } = await supabase.auth.mfa.listFactors();
+        let removed = 0;
         for (const f of all?.all ?? []) {
-          if (f.status === "unverified") await supabase.auth.mfa.unenroll({ factorId: f.id });
+          if (f.status === "unverified") {
+            const { error: removeError } = await supabase.auth.mfa.unenroll({ factorId: f.id });
+            if (!removeError) removed++;
+          }
+        }
+        if (removed > 0) {
+          // 片づけでも「解除しました」のメールが飛ぶことがある。設定済みの解除ではないと伝える。
+          setMessage(L("設定途中の登録を片づけたため、「二段階認証を解除しました」というメールが届くことがあります。設定済みの二段階認証を解除したものではありません。"));
         }
         ({ data, error: err } = await enroll());
       }
@@ -80,7 +101,7 @@ export default function SecurityPage() {
         setError(mfaErrorMessage(err ?? {}));
         return;
       }
-      setEnrolling({ factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
+      setEnrolling({ userId: session?.user.id ?? "", factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret });
       setCode("");
     } finally {
       release();
@@ -106,7 +127,7 @@ export default function SecurityPage() {
       }
       setEnrolling(null);
       setMessage(L("二段階認証を設定しました。次からログインのときに、認証アプリのコードも入れます。"));
-      await load();
+      if (userId) await load(userId);
       await refreshProfile();
       const next = new URLSearchParams(window.location.search).get("next");
       if (next) router.replace(safeNextPath(next));
@@ -118,7 +139,7 @@ export default function SecurityPage() {
   async function remove(factor: Factor) {
     const ok = await confirm({
       title: L("二段階認証を解除しますか？"),
-      body: L("解除すると、パスワードだけでログインできるようになります。管理者は、設定し直すまで管理の画面と操作が使えなくなります。"),
+      body: L("解除すると、パスワードや Google でのログインだけで入れるようになります。管理者は、設定し直すまで管理の画面と操作が使えなくなります。"),
       confirmLabel: L("解除する"),
     });
     if (!ok) return;
@@ -135,7 +156,7 @@ export default function SecurityPage() {
       // 解除しても手元のセッションは aal2 のままなので、取り直して段階を下げる。
       await supabase.auth.refreshSession();
       setMessage(L("二段階認証を解除しました。"));
-      await load();
+      if (userId) await load(userId);
     } finally {
       release();
     }
@@ -146,7 +167,7 @@ export default function SecurityPage() {
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{L("二段階認証")}</h1>
-      <p className="text-sm text-slate-300">{L("ログインのときに、パスワードに加えて認証アプリ(Google Authenticator・Microsoft Authenticator など)の6桁のコードを入れます。パスワードが漏れても、他人にログインされにくくなります。")}</p>
+      <p className="text-sm text-slate-300">{L("ログインのときに、パスワードや Google でのログインに加えて、認証アプリ(Google Authenticator・Microsoft Authenticator など)の6桁のコードを入れます。パスワードが漏れても、他人にログインされにくくなります。")}</p>
       {profile?.coach_email_login_code ? (
         <p className="text-sm text-slate-300">{L("コーチは、ログインのたびに登録メールアドレスへ送られる確認コードの入力が必要です。認証アプリの二段階認証は任意のままです（設定した場合は両方が必要です）。")}</p>
       ) : null}
@@ -154,8 +175,16 @@ export default function SecurityPage() {
         <p className="rounded-md border border-amber-300/40 bg-amber-400/10 p-3 text-sm text-amber-100">{L("管理の画面と操作は、二段階認証を設定してから使えます。")}</p>
       ) : null}
       <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
+        {currentLoadError ? (
+          <div className="space-y-2" data-testid="security-load-error">
+            <p role="alert" className="text-sm text-red-400">{factors === null
+              ? L("二段階認証の設定を読み込めませんでした。{v0}", { v0: currentLoadError })
+              : L("最新の状態を読み込めませんでした。表示は前回読み込めたものです。{v0}", { v0: currentLoadError })}</p>
+            <Button type="button" variant="secondary" className="w-full" disabled={loadPending} onClick={() => { if (userId) void load(userId); }}>{L("再試行")}</Button>
+          </div>
+        ) : null}
         {factors === null ? (
-          <PageLoading label={L("読み込み中...")} />
+          currentLoadError ? null : <PageLoading label={L("読み込み中...")} />
         ) : factors.length > 0 ? (
           <>
             <p className="text-sm font-semibold text-emerald-300">{L("二段階認証は設定済みです")}</p>

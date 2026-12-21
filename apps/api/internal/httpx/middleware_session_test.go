@@ -277,7 +277,7 @@ func TestRequireAuthMFARequiredBeforeSessionCheck(t *testing.T) {
 		}
 		t.Cleanup(pool.Close)
 		mfa := NewMFAEnrollment(pool)
-		mfa.cache[id] = mfaEnrollEntry{enrolled: true, until: time.Now().Add(time.Hour)}
+		mfa.cache[id] = mfaEnrollEntry{until: time.Now().Add(time.Hour)}
 		return mfa
 	}
 
