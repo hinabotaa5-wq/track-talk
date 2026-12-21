@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isPrivilegedPath } from "./lib/analytics";
 import { contentSecurityPolicy } from "./lib/csp";
 import { shouldShowJapaneseLegalGuidance } from "./lib/server-legal-locale";
 
@@ -38,7 +39,8 @@ export async function proxy(request: NextRequest) {
   // https のときだけ Secure を付ける。http（ローカル開発など）で付けるとセッションを保存できない。
   const secure = request.nextUrl.protocol === "https:";
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const csp = contentSecurityPolicy(nonce);
+  // 管理画面・コーチ画面は計測（Umami）の読み込み先・送信先も許可しない（#2189）。
+  const csp = contentSecurityPolicy(nonce, { analytics: !isPrivilegedPath(request.nextUrl.pathname) });
   // Next はリクエスト側の CSP ヘッダーから nonce を読み、描くスクリプトに付ける。
   // Cookie の更新を取りこぼさないよう、レスポンスを作るたびに現在のヘッダーから組み直す。
   const next = () => {
