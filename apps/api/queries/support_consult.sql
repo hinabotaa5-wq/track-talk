@@ -107,10 +107,12 @@ WHERE ct.id = sqlc.arg(contract_id) AND pr.consult_id = sqlc.arg(consult_id)
 RETURNING ct.*;
 
 -- name: ExpireSupportConsults :many
--- コーチが48時間返事をしなかった相談と、有効期限が過ぎた提案を閉じる。
+-- コーチが48時間返事をしなかった相談、選手が48時間聞き直しに答えなかった相談、有効期限が過ぎた提案を閉じる。
+-- 聞き直し中（clarifying）は answer_by を持たないので、聞き直した時刻（updated_at）から数える（本体 #2170）。
 UPDATE support_consults sc
 SET status = 'expired', updated_at = now()
 WHERE (sc.status = 'requested' AND sc.answer_by <= now())
+   OR (sc.status = 'clarifying' AND sc.updated_at <= now() - interval '48 hours')
    OR (sc.status IN ('proposed', 'sent_to_guardian') AND EXISTS (SELECT 1 FROM support_consult_proposals pr WHERE pr.consult_id = sc.id AND pr.valid_until <= now()))
 RETURNING sc.*;
 

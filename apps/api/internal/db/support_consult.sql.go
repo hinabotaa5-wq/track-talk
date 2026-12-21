@@ -210,11 +210,13 @@ const expireSupportConsults = `-- name: ExpireSupportConsults :many
 UPDATE support_consults sc
 SET status = 'expired', updated_at = now()
 WHERE (sc.status = 'requested' AND sc.answer_by <= now())
+   OR (sc.status = 'clarifying' AND sc.updated_at <= now() - interval '48 hours')
    OR (sc.status IN ('proposed', 'sent_to_guardian') AND EXISTS (SELECT 1 FROM support_consult_proposals pr WHERE pr.consult_id = sc.id AND pr.valid_until <= now()))
 RETURNING sc.id, sc.athlete_id, sc.coach_id, sc.status, sc.minor, sc.event, sc.answers, sc.answer_by, sc.contract_id, sc.created_at, sc.updated_at
 `
 
-// コーチが48時間返事をしなかった相談と、有効期限が過ぎた提案を閉じる。
+// コーチが48時間返事をしなかった相談、選手が48時間聞き直しに答えなかった相談、有効期限が過ぎた提案を閉じる。
+// 聞き直し中（clarifying）は answer_by を持たないので、聞き直した時刻（updated_at）から数える（本体 #2170）。
 func (q *Queries) ExpireSupportConsults(ctx context.Context) ([]SupportConsult, error) {
 	rows, err := q.db.Query(ctx, expireSupportConsults)
 	if err != nil {

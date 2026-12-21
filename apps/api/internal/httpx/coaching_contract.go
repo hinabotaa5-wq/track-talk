@@ -121,7 +121,7 @@ func (s *Server) createCoachingContract(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !personalCoachingOpenTo(me) {
-		Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
+		writePersonalCoachingClosed(w)
 		return
 	}
 	if err := s.requirePurchaseEligible(r.Context(), me.ID); err != nil {
