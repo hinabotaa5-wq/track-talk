@@ -11,9 +11,10 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/httpx"
 )
 
-// 無料コミュニティの提供フラグ（本体 #1962）。閉鎖中は作成系 API が 404 になり、
-// 募集投稿による全員へのベル・プッシュ通知も成立しない。既存投稿の閲覧・削除・
-// 通報・管理用の非表示と、大会実況（kind=meet）へのコメントは残る。
+// 無料コミュニティの提供フラグ（本体 #1962・#2207）。閉鎖中は作成系 API が 404 になり、
+// 募集投稿による全員へのベル・プッシュ通知も成立しない。投稿の一覧・保存一覧・商品レビューの
+// 読み取りも 404 になり、大会実況（kind=meet）以外の投稿は、書いた本人と運営だけが読める。
+// 削除・管理用の非表示と、大会実況の閲覧・コメント・通報は残る。
 
 func setupNoCommunity(t *testing.T) http.Handler {
 	return setupConfig(t, func(cfg *config.Config) { cfg.CommunityEnabled = false })
@@ -41,6 +42,15 @@ func TestCommunityRoutesAreHiddenUntilEnabled(t *testing.T) {
 		{http.MethodPost, "/v1/posts/" + id + "/practice/dissolve", tok},
 		{http.MethodPost, "/v1/products/" + id + "/reviews", tok},
 		{http.MethodPost, "/v1/product-requests", tok},
+		// 閉鎖中の読み取り（本体 #2207）。ログインの有無にかかわらず閉じる。
+		{http.MethodGet, "/v1/posts", ""},
+		{http.MethodGet, "/v1/posts", tok},
+		{http.MethodGet, "/v1/posts?pagination=cursor", ""},
+		{http.MethodGet, "/v1/posts?kind=recruitment", ""},
+		{http.MethodGet, "/v1/me/saves", tok},
+		{http.MethodGet, "/v1/me/saves?pagination=cursor", tok},
+		{http.MethodGet, "/v1/products/ranking?kind=spike", ""},
+		{http.MethodGet, "/v1/products/" + id + "/reviews", ""},
 	}
 	for _, route := range routes {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
@@ -110,11 +120,31 @@ func TestCommunityClosedKeepsReadingDeletionAndMeetComments(t *testing.T) {
 		t.Fatalf("comment on meet post %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 公開 GET 閲覧は残る。
-	for _, path := range []string{"/v1/posts", "/v1/posts/" + textPost.String(), "/v1/posts/" + textPost.String() + "/comments", "/v1/products"} {
+	// 投稿の一覧と、通常投稿の詳細・コメントは、ログインなし・他人では読めない（本体 #2207）。
+	for _, path := range []string{"/v1/posts", "/v1/posts/" + textPost.String(), "/v1/posts/" + textPost.String() + "/comments"} {
+		for _, tok := range []string{"", to} {
+			if rec := doJSON(t, h, http.MethodGet, path, tok, nil); rec.Code != http.StatusNotFound {
+				t.Fatalf("GET %s (token=%t) = %d, want 404; %s", path, tok != "", rec.Code, rec.Body.String())
+			}
+		}
+	}
+	// 書いた本人（削除のため）と運営（通報の対応のため）は、通常投稿の詳細とコメントを読める。
+	for _, tok := range []string{ta, tad} {
+		for _, path := range []string{"/v1/posts/" + textPost.String(), "/v1/posts/" + textPost.String() + "/comments"} {
+			if rec := doJSON(t, h, http.MethodGet, path, tok, nil); rec.Code != http.StatusOK {
+				t.Fatalf("GET %s as author/admin = %d %s", path, rec.Code, rec.Body.String())
+			}
+		}
+	}
+	// 大会実況はログインなしでも読める。商品の一覧（運営が登録する内容）も残る。
+	for _, path := range []string{"/v1/posts/" + meetPost.String(), "/v1/posts/" + meetPost.String() + "/comments", "/v1/products"} {
 		if rec := doJSON(t, h, http.MethodGet, path, "", nil); rec.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d %s", path, rec.Code, rec.Body.String())
 		}
+	}
+	// 自分の投稿一覧は本人だけのもので、閉鎖中も読める（削除の入口）。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me/posts", ta, nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/me/posts = %d %s", rec.Code, rec.Body.String())
 	}
 
 	// いいね・保存の取り消し、自分のコメント編集・削除は残る。
@@ -131,11 +161,16 @@ func TestCommunityClosedKeepsReadingDeletionAndMeetComments(t *testing.T) {
 		t.Fatalf("delete own comment %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 通報と管理者の非表示は残る。
+	// 大会実況の通報と管理者の非表示は残る。読めない通常投稿は、他人からは通報できない（本人が読めるものだけ通報できる）。
+	if rec := doJSON(t, h, http.MethodPost, "/v1/reports", to, map[string]string{
+		"target_type": "post", "target_id": meetPost.String(), "reason": "spam", "detail": "",
+	}); rec.Code != http.StatusCreated && rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
+		t.Fatalf("report meet post %d %s", rec.Code, rec.Body.String())
+	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/reports", to, map[string]string{
 		"target_type": "post", "target_id": textPost.String(), "reason": "spam", "detail": "",
-	}); rec.Code != http.StatusCreated && rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
-		t.Fatalf("report %d %s", rec.Code, rec.Body.String())
+	}); rec.Code != http.StatusNotFound {
+		t.Fatalf("report closed text post %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/posts/"+textPost.String()+"/hide", tad, nil); rec.Code != http.StatusOK && rec.Code != http.StatusNoContent {
 		t.Fatalf("admin hide %d %s", rec.Code, rec.Body.String())
@@ -182,5 +217,44 @@ func TestCoachingVideoStatusHiddenWithoutCoaching(t *testing.T) {
 	id := signedCoachingVideo(t, h, owner)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/uploads/video/status", owner, map[string]string{"public_id": id}); rec.Code != 404 {
 		t.Fatalf("status %d", rec.Code)
+	}
+}
+
+// 県ページの中身はクラブチームの募集だけなので、閉鎖中は県名だけを返し、募集は空にする（本体 #2207）。
+func TestCommunityClosedPrefecturePageHidesRecruitments(t *testing.T) {
+	h := setupNoCommunity(t)
+	ctx := context.Background()
+	pool := openPool(t)
+	author := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO profiles (id) VALUES ($1)`, author); err != nil {
+		t.Fatal(err)
+	}
+	post := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO posts (id, author_id, title, body, kind) VALUES ($1, $2, 'クラブ募集', '本文', 'recruitment')`, post, author); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO recruitment_details (post_id, schedule) VALUES ($1, '毎週火曜')`, post); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO recruitment_prefectures (post_id, prefecture, position) VALUES ($1, '13', 0)`, post); err != nil {
+		t.Fatal(err)
+	}
+	rec := doJSON(t, h, http.MethodGet, "/v1/prefectures/13", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("prefecture page %d %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Prefecture       map[string]string `json:"prefecture"`
+		Recruitments     []json.RawMessage `json:"recruitments"`
+		RecruitmentTotal int64             `json:"recruitment_total"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Prefecture["code"] != "13" || body.Prefecture["name"] == "" {
+		t.Fatalf("prefecture = %v", body.Prefecture)
+	}
+	if body.Recruitments == nil || len(body.Recruitments) != 0 || body.RecruitmentTotal != 0 {
+		t.Fatalf("recruitments = %v total = %d, want empty", body.Recruitments, body.RecruitmentTotal)
 	}
 }
