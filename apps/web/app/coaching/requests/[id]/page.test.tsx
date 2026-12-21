@@ -957,7 +957,7 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
     expect(container.querySelector("section h2")?.classList).toContain("text-sm");
     for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "このコードは終了しました。"]) expect(container.textContent).not.toContain(text);
     // 本体 #1601：compact でも紹介条件（3,000円以上・有効期限6か月・本人のみ）は出す。
-    expect(container.textContent).toContain("友達の初回購入は20%OFFあなたには友達1人ごとに20%OFFクーポン1枚発行から6か月有効本人だけ使える1回の申込みに1枚まで紹介コードとの併用はできない");
+    expect(container.textContent).toContain("友達の初回購入は20%OFFあなたには友達1人ごとに20%OFFクーポン1枚有効化から6か月有効本人だけ使える1回の申込みに1枚まで紹介コードとの併用はできない");
   } finally { searchState.paid = false; await teardown(root, container); }
 });
 
