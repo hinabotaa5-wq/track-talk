@@ -1,6 +1,6 @@
 "use client";
-import { formatQuote, formatQuoteNotice, formatUSDisplayPrice, priceDisplayCountry } from "@/lib/base-price";
-import { currentLocale, englishLoaded, L } from "@/lib/i18n";
+import { formatQuote, formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
+import { L } from "@/lib/i18n";
 
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Trophy } from "lucide-react";
@@ -8,7 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { CoachAvatar } from "@/components/coach-photo";
 import { CoachNameWithKana } from "@/components/coach-name-kana";
 import { useAuth } from "@/components/auth-provider";
-import { useResidence } from "@/components/us-legal-consent";
+import { usePriceCountries } from "@/components/us-legal-consent";
 import { PageLoading } from "@/components/page-loading";
 import { CoachProofEntry, CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachPhotoStrip } from "@/components/coach-photo-strip";
@@ -66,11 +66,9 @@ type Loaded = { coaches: PublicCoach[] } | { error: true };
 
 export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly string[]; children?: ReactNode }) {
   const { profile, session, token, loading: authLoading } = useAuth();
-  const residence = useResidence(token);
-  // 申込み・並びの国（申告居住国）。価格の表示通貨はこれとは別に priceCountry で決める。
-  const country = residence.country === "US" ? "US" : "JP";
+  // 申込み・並びの国（country＝申告居住国）と、価格の表示通貨の国（priceCountry）。
   // 未ログイン・未申告の英語表示は米国の見積もり（ドル）を見せる。表示だけで、申込み・請求の国は country のまま。
-  const priceCountry = priceDisplayCountry(residence, token !== null, currentLocale() === "en" && englishLoaded());
+  const { country, priceCountry } = usePriceCountries(token);
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
   const [fetched, setFetched] = useState<Loaded>();
   const [determined, setDetermined] = useState<{ source: Loaded; result: Loaded }>();
