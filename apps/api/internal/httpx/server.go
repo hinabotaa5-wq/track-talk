@@ -200,7 +200,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		r.Use(optionalAuth(v, s.mfa, s.coachEmail))
 		r.Post(signupRoute, s.signup)
 		r.Post("/age-assessments", s.ageAssessment)
-		r.Get("/posts", s.listPosts)
+		// 投稿の一覧は無料コミュニティの一部。閉鎖中はログインの有無にかかわらず無いものとして扱う（本体 #2207）。
+		r.With(s.requireCommunity).Get("/posts", s.listPosts)
 		r.Get("/posts/{id}", s.getPost)
 		r.Get("/posts/{id}/comments", s.listComments)
 		r.With(s.requireInjury).Get("/injury/stats", s.injuryStats)
@@ -209,9 +210,11 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		r.With(s.requireInjury).Get("/injury/groups", s.listInjuryGroups)
 		r.With(s.requireInjury).Get("/injury/groups/{part}/public", s.getPublicInjuryGroup)
 		r.Get("/products", s.listProducts)
-		r.Get("/products/ranking", s.productRanking)
+		// 商品レビューの本文と、レビューから作るランキングは無料コミュニティの一部（本体 #2207）。
+		// 商品そのもの（運営が登録する一覧・詳細）は管理画面でも読むので閉じない。
+		r.With(s.requireCommunity).Get("/products/ranking", s.productRanking)
 		r.Get("/products/{id}", s.getProduct)
-		r.Get("/products/{id}/reviews", s.listProductReviews)
+		r.With(s.requireCommunity).Get("/products/{id}/reviews", s.listProductReviews)
 		r.Get("/meet-threads/today", s.todayMeetThreads)
 		r.Get("/meet-resources", s.listMeetResources)
 		r.Get("/posts/{id}/meet-resources", s.getPostMeetResources)
@@ -272,7 +275,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/me/race-records", s.createRaceRecord)
 			r.Patch("/me/race-records/{id}", s.updateRaceRecord)
 			r.Delete("/me/race-records/{id}", s.deleteRaceRecord)
-			r.Get("/me/saves", s.listSaves)
+			// 保存した投稿の一覧は他人の投稿を含むので、閉鎖中は閉じる（本体 #2207）。
+			r.With(s.requireCommunity).Get("/me/saves", s.listSaves)
 			r.Get("/me/inquiries", s.listMyInquiries)
 			r.Post("/me/inquiries", s.createInquiry)
 			r.Get("/me/notifications", s.listNotifications)
@@ -699,10 +703,11 @@ func (s *Server) requireInjury(next http.Handler) http.Handler {
 	})
 }
 
-// requireCommunity は、無料コミュニティを提供していない間、その作成系 API を無いものとして扱う（本体 #1962）。
-// 募集投稿による全員へのベル・プッシュ通知もここで止まる。既存投稿の閲覧・削除・通報・
-// 管理用の非表示はこの対象にしない。コメント・いいね・保存は、大会実況（kind=meet）と
-// ケガ有効時のケガ投稿を許可するため、ハンドラ側の communityInteractionAllowed で判定する。
+// requireCommunity は、無料コミュニティを提供していない間、その API を無いものとして扱う（本体 #1962・#2207）。
+// 募集投稿による全員へのベル・プッシュ通知もここで止まる。投稿の一覧・保存一覧・商品レビューの読み取りも閉じる。
+// 投稿1件ごとの読み取り・コメント・いいね・保存は、大会実況（kind=meet）とケガ有効時のケガ投稿を
+// 許可するため、getReadablePost（閲覧）と communityInteractionAllowed（反応）で判定する。
+// 削除・通報・管理用の非表示はこの対象にしない。
 func (s *Server) requireCommunity(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.cfg.CommunityEnabled {

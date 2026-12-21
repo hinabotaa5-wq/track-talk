@@ -438,6 +438,7 @@ func (s *Server) updateInjuryUpdate(w http.ResponseWriter, r *http.Request) {
 
 // getReadablePost は、読んだり反応したりするリクエストのために投稿を読み込む。ケガの投稿を読めるのは、
 // 書いた本人、その部位のグループのメンバー、運営だけで、それ以外の人は断る。
+// 無料コミュニティの閉鎖中は、大会実況（kind=meet）以外の投稿を、書いた本人と運営にだけ見せる（本体 #2207）。
 func (s *Server) getReadablePost(w http.ResponseWriter, r *http.Request, id uuid.UUID) (db.GetPostRow, bool) {
 	post, err := s.q.GetPost(r.Context(), id)
 	if err != nil {
@@ -445,7 +446,16 @@ func (s *Server) getReadablePost(w http.ResponseWriter, r *http.Request, id uuid
 		return db.GetPostRow{}, false
 	}
 	if post.Kind != "injury" {
-		return post, true
+		readable, err := s.communityPostReadable(r, post)
+		if err != nil {
+			MapDBError(w, err)
+			return db.GetPostRow{}, false
+		}
+		if readable {
+			return post, true
+		}
+		Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
+		return db.GetPostRow{}, false
 	}
 	if !s.cfg.InjuryEnabled {
 		uid, ok := UserID(r.Context())
@@ -506,4 +516,20 @@ func filterClosedInjuryPosts(items []postDTO) []postDTO {
 		}
 	}
 	return filtered
+}
+
+// communityPostReadable は、ケガ以外の投稿を今の利用者が読めるかを返す。コミュニティ提供中と大会実況は誰でも読める。
+// 閉鎖中のそれ以外の投稿は、書いた本人（削除のため）と運営（通報の対応のため）だけが読める。
+func (s *Server) communityPostReadable(r *http.Request, post db.GetPostRow) (bool, error) {
+	if s.cfg.CommunityEnabled || post.Kind == "meet" {
+		return true, nil
+	}
+	uid, ok := UserID(r.Context())
+	if !ok {
+		return false, nil
+	}
+	if uid == post.AuthorID {
+		return true, nil
+	}
+	return s.q.IsProfileAdmin(r.Context(), uid)
 }
