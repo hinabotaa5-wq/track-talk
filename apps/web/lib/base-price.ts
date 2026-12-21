@@ -64,18 +64,12 @@ export function formatUSDisplayPrice(q: PriceQuote | undefined): string | null {
   return L("{price}（税別）", { price: formatBasePrice(q) });
 }
 
-// 価格を見せる通貨の国（表示だけ。申込み・請求の国は申告居住国のまま変えない）。
-// 申告居住国があればそれに従う（表示言語によらない）。ログイン中で居住国の取得が済むまでは従来どおり日本（円）。
-// 未ログイン・未申告で英語表示のときは、米国居住者と同じ API の米国見積もり（ドル・税別）を見せる。
+// 価格を見せる通貨の国（表示だけ。申込み・請求の国は申告居住国のまま変えない）。運営者決定 2026-12-22：
+// - 未ログイン：英語表示ならドル（API の米国見積もり・税別）、日本語表示なら円
+// - ログイン後：申告居住国が米国ならドル、それ以外（日本居住・未申告・取得前）は円。表示言語は見ない
 // 米国 Instagram 広告から来た未ログインの人が、申込み前にドル価格を読めるようにする（本体 [米国表示] 英語表示のドル表示）。
-export function priceDisplayCountry(
-  residence: { country: string; loaded: boolean },
-  signedIn: boolean,
-  english: boolean,
-): "JP" | "US" {
-  if (residence.country === "US") return "US";
-  if (residence.country === "JP") return "JP";
-  if (signedIn && !residence.loaded) return "JP";
+export function priceDisplayCountry(residenceCountry: string, signedIn: boolean, english: boolean): "JP" | "US" {
+  if (signedIn) return residenceCountry === "US" ? "US" : "JP";
   return english ? "US" : "JP";
 }
 

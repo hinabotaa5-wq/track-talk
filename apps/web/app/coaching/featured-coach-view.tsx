@@ -66,7 +66,7 @@ type Loaded = { coaches: PublicCoach[] } | { error: true };
 export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly string[]; children?: ReactNode }) {
   const { profile, session, token, loading: authLoading } = useAuth();
   // 申込み・並びの国（country＝申告居住国）と、価格の表示通貨の国（priceCountry）。
-  // 未ログイン・未申告の英語表示は米国の見積もり（ドル）を見せる。表示だけで、申込み・請求の国は country のまま。
+  // 未ログインの英語表示は米国の見積もり（ドル）を見せる。表示だけで、申込み・請求の国は country のまま。
   const { country, priceCountry } = usePriceCountries(token);
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
   const [fetched, setFetched] = useState<Loaded>();
@@ -199,7 +199,7 @@ function FeaturedContent({ result, country, priceCountry, children }: { result: 
   const current = Math.min(index, coaches.length - 1);
   const coach = coaches[current];
 
-  // ドルで見せるか。米国居住は従来どおり常にドル。未ログイン・未申告の英語表示（priceCountry が US）は、
+  // ドルで見せるか。米国居住は従来どおり常にドル。未ログインの英語表示（priceCountry が US）は、
   // API の米国見積もりがあるコーチだけドルにし、無いコーチ（旧 API・見積もり不可）は従来の円表示に倒す。
   const usdLabels = country === "US" || (priceCountry === "US" && formatUSDisplayPrice(coach.prices?.standard?.US) !== null);
   const quoteCountry = usdLabels ? "US" : "JP";
