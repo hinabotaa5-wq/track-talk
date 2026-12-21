@@ -397,6 +397,14 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		writeTicketsAbolished(w, r, p.Locale)
 		return
 	}
+	// コーチ本人による自分の添削の申込み（件数・実績の水増し）を止める（本体 #2194）。
+	// 国内スタンダード・プレミアム・米国（USD）のどの経路でもここを通るので、入口でまとめて断る。
+	// 指名候補の検索（ListReviewNominees・PickCoachForRequest）も申込者本人を外しているが、
+	// SQL の条件だけに頼らず、理由の分かる応答で明示的に止める。同一人物の別アカウントは判定できない。
+	if req.RequestedCoachID != nil && *req.RequestedCoachID == p.ID {
+		Error(w, http.StatusUnprocessableEntity, "self_purchase_not_allowed", "ご自身の添削には申し込めません")
+		return
+	}
 	// 米国居住の申込では US 同意のチェックと版を確かめる（スタンダード・プレミアム共通）。
 	// 未同意・版不一致では申込を作らない。
 	country, err := residenceCountry(r.Context(), s.q, p.ID)
