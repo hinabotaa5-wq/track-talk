@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/migrate"
+	"github.com/hinata/track-talk/apps/api/internal/stripe"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -287,4 +288,162 @@ func TestCostCutoffWhenRecordFails(t *testing.T) {
 	if err != nil || state.TriggerKind != "cost_anomaly" || !strings.Contains(state.Reason, "計測できません") {
 		t.Fatalf("state=%+v err=%v", state, err)
 	}
+}
+
+// 支払い画面の失効が確定した未払い注文の意図は解放され、支払済みは残る（本体 #2179）。
+func TestUSExposureReleaseOnExpiry(t *testing.T) {
+	s, pool := exposureTestServer(t)
+	ctx := context.Background()
+	owner := uuid.New()
+	now := time.Now().UTC()
+	if _, err := s.q.StartUSExposure(ctx, "test"); err != nil {
+		t.Fatal(err)
+	}
+	// 注文・Checkout行・意図を1件作る。checkoutID が空なら Session 未作成の形。
+	makeOrder := func(checkoutID string, paid bool) string {
+		id := uuid.New()
+		err := s.tx(ctx, func(q *db.Queries) error {
+			if _, err := s.claimUSExposureIntent(ctx, q, owner, id.String(), now); err != nil {
+				return err
+			}
+			if _, err := createCommerceOrderQ(ctx, q, commerceOrderInput{OrderID: id.String(), UserID: owner, CoachID: uuid.New(), Product: "standard", State: commerce.OrderUndeclared, IsTest: commerce.No}); err != nil {
+				return err
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var checkout any
+		if checkoutID != "" {
+			checkout = checkoutID
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO commerce_us_checkouts
+				(order_id, request_digest, application, video_public_ids, billing_state, billing_zip,
+				 declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps,
+				 checkout_id, language, reserved_until, stripe_expires_at)
+				VALUES ($1, decode(repeat('00',32),'hex'), '{}', ARRAY['v1'], 'KY', '40201',
+				 'KY', 10000, 0, 0, 10000, 0, $2, 'en', now(), now()+interval '32 minutes')`, id.String(), checkout); err != nil {
+			t.Fatal(err)
+		}
+		if paid {
+			if _, err := pool.Exec(ctx, `UPDATE commerce_orders SET paid_at=now() WHERE order_id=$1`, id.String()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id.String()
+	}
+	count := func() int64 {
+		n, err := s.q.CountUSExposureIntents(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	expired := func(orderID, sessionID string) {
+		t.Helper()
+		sess := stripe.CheckoutSession{ID: sessionID, Status: "expired", PaymentStatus: "unpaid",
+			ClientReferenceID: orderID, Metadata: map[string]string{"kind": usdCheckoutKind, "order_id": orderID}}
+		if err := s.failUSDCheckout(ctx, sess); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// 未払い2件で利用者上限に達する。失効前は数える。
+	sessA := "cs_exp_a_" + uuid.NewString()[:8]
+	a := makeOrder(sessA, false)
+	sessB := "cs_exp_b_" + uuid.NewString()[:8]
+	b := makeOrder(sessB, false)
+	if err := s.tx(ctx, func(q *db.Queries) error {
+		_, err := s.claimUSExposureIntent(ctx, q, owner, uuid.NewString(), now)
+		return err
+	}); !errors.Is(err, errUSExposureUserLimit) {
+		t.Fatalf("third claim err=%v, want user limit", err)
+	}
+	// 失効Webhookで1件減り、同じ利用者が再度申し込める。
+	expired(a, sessA)
+	if n := count(); n != 1 {
+		t.Fatalf("after expiry count=%d, want 1", n)
+	}
+	sessC := "cs_exp_c_" + uuid.NewString()[:8]
+	c := makeOrder(sessC, false)
+	if n := count(); n != 2 {
+		t.Fatalf("after re-claim count=%d, want 2", n)
+	}
+	// 同じ失効イベントの再送では二重に減らない。
+	expired(a, sessA)
+	if n := count(); n != 2 {
+		t.Fatalf("after duplicate expiry count=%d, want 2", n)
+	}
+	// 遅延解放（Session未作成の失効）でも減る。
+	expired(c, sessC)
+	d := makeOrder("", false)
+	if n := count(); n != 2 {
+		t.Fatalf("before delayed release count=%d, want 2", n)
+	}
+	if ok, err := s.canReleaseExpiredUSDHold(ctx, s.q, d); err != nil || !ok {
+		t.Fatalf("canRelease ok=%v err=%v", ok, err)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("after delayed release count=%d, want 1", n)
+	}
+	// 支払済み注文の意図は失効イベントでも解放処理でも減らない。
+	if _, err := pool.Exec(ctx, `UPDATE commerce_orders SET paid_at=now() WHERE order_id=$1`, b); err != nil {
+		t.Fatal(err)
+	}
+	expired(b, sessB)
+	if _, err := pool.Exec(ctx, `UPDATE commerce_us_checkouts SET closed_at=now() WHERE order_id=$1`, b); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.canReleaseExpiredUSDHold(ctx, s.q, b); err != nil || !ok {
+		t.Fatalf("canRelease paid ok=%v err=%v", ok, err)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("paid intent released: count=%d, want 1", n)
+	}
+}
+
+// 全体上限到達後に未払いが失効すると新規申込みが再び通る（本体 #2179）。
+func TestUSExposureReleaseAfterLimit(t *testing.T) {
+	s, pool := exposureTestServer(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, `UPDATE us_exposure_state SET started_at=$1, limit_count=2 WHERE id=1`, now); err != nil {
+		t.Fatal(err)
+	}
+	makeOrder := func() string {
+		id := uuid.New()
+		err := s.tx(ctx, func(q *db.Queries) error {
+			if _, err := s.claimUSExposureIntent(ctx, q, uuid.New(), id.String(), now); err != nil {
+				return err
+			}
+			_, err := createCommerceOrderQ(ctx, q, commerceOrderInput{OrderID: id.String(), UserID: uuid.New(), CoachID: uuid.New(), Product: "standard", State: commerce.OrderUndeclared, IsTest: commerce.No})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id.String()
+	}
+	first := makeOrder()
+	makeOrder()
+	if _, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), uuid.NewString(), now); !errors.Is(err, errUSExposureLimit) {
+		t.Fatalf("over limit err=%v, want limit", err)
+	}
+	// 失効確定（Checkout行なしの注文は解放クエリの対象外のため、行を作って失効させる）。
+	sessLimit := "cs_limit_" + uuid.NewString()[:8]
+	if _, err := pool.Exec(ctx, `INSERT INTO commerce_us_checkouts
+		(order_id, request_digest, application, video_public_ids, billing_state, billing_zip,
+		 declared_state, price_cents, coupon_cents, tax_cents, total_cents, rate_bps,
+		 checkout_id, language, reserved_until, stripe_expires_at)
+		VALUES ($1, decode(repeat('00',32),'hex'), '{}', ARRAY['v1'], 'KY', '40201',
+		 'KY', 10000, 0, 0, 10000, 0, $2, 'en', now(), now()+interval '32 minutes')`, first, sessLimit); err != nil {
+		t.Fatal(err)
+	}
+	sess := stripe.CheckoutSession{ID: sessLimit, Status: "expired", PaymentStatus: "unpaid",
+		ClientReferenceID: first, Metadata: map[string]string{"kind": usdCheckoutKind, "order_id": first}}
+	if err := s.failUSDCheckout(ctx, sess); err != nil {
+		t.Fatal(err)
+	}
+	makeOrder()
 }

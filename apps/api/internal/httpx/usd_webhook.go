@@ -244,8 +244,9 @@ func (s *Server) createUSDReviewRequest(ctx context.Context, q *db.Queries, orde
 
 // failUSDCheckout は期限切れ・非同期失敗を反映する。成立済み注文には触らない
 // （順序逆転で完了後に期限切れが届いても巻き戻さない）。クーポン・容量の
-// 解放は既存 tick の失効処理と二重にならないよう、ここでは Session の
-// クローズだけを行い、解放は tick に委ねる。
+// 解放は既存 tick の失効処理と二重にならないよう tick に委ねるが、露出意図は
+// ここで解放する（本体 #2179）。既にクローズ済みでも未払いの意図が残っていれば
+// 解放し、再送では二重に減らない。
 func (s *Server) failUSDCheckout(ctx context.Context, sess stripe.CheckoutSession) error {
 	orderID := sess.Metadata["order_id"]
 	if orderID == "" || sess.ClientReferenceID != orderID {
@@ -266,7 +267,13 @@ func (s *Server) failUSDCheckout(ctx context.Context, sess stripe.CheckoutSessio
 		if err != nil {
 			return err
 		}
-		if order.PaidAt != nil || row.ClosedAt != nil {
+		if order.PaidAt != nil {
+			return nil
+		}
+		if err := releaseUSExposureIntent(ctx, q, orderID); err != nil {
+			return err
+		}
+		if row.ClosedAt != nil {
 			return nil
 		}
 		slog.Info("usd checkout closed by webhook", "order", orderID)
