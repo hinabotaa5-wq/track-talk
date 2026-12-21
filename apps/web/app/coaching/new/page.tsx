@@ -9,7 +9,7 @@ import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResi
 import { UsOrderingClosedNotice } from "@/components/us-ordering-notice";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
 import { ReviewCouponChoices } from "@/components/review-coupon-choices";
-import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
+import { usdCheckoutRequest, usQuoteDiscountKind, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { FormError } from "@/components/form-error";
@@ -644,7 +644,7 @@ function StandardRequestPage() {
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
-            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, discountKind: referralDiscountYen > 0 ? "referral" : "coupon", hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
+            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
             confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
             confirmDisabled={!usConsentReady || !usTaxReady}

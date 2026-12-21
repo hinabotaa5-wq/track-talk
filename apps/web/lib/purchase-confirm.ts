@@ -103,6 +103,7 @@ export function reviewConfirmRows({ priceCurrency, method, priceYen, couponYen =
       coupon: `−${formatUsdCents(usAmounts.couponCents ?? 0)}`,
       tax: usAmounts.taxCents === undefined ? pending : formatUsdCents(usAmounts.taxCents),
       total: usAmounts.totalCents === undefined ? pending : formatUsdCents(usAmounts.totalCents),
+      discountKind,
     }).map((row) => {
       if (row.label === L("税") && usAmounts.taxCents === undefined) return { ...row, value: pending };
       if (row.label === L("総額") && usAmounts.totalCents === undefined) return { ...row, value: pending };

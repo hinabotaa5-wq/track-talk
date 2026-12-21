@@ -86,3 +86,11 @@ it("自動更新の文は購入画面・プレミアムフォーム・米国確�
   expect(rows.some((row) => row.label === "自動更新")).toBe(false);
   expect(rows.map((row) => row.value).join("\n")).not.toContain("自動更新はありません");
 });
+
+// 本体 #2172：割引の行の見出しは割引の種類で分ける。未指定はクーポン。
+it("usConfirmRows labels the discount row by kind", () => {
+  const input = { price: "$50.00", coupon: "−$10.00", tax: "$3.20", total: "$43.20" };
+  expect(usConfirmRows(input)[1]).toEqual({ label: "クーポン", value: "−$10.00" });
+  expect(usConfirmRows({ ...input, discountKind: "coupon" })[1].label).toBe("クーポン");
+  expect(usConfirmRows({ ...input, discountKind: "referral" })[1]).toEqual({ label: "紹介コード割引（20%OFF）", value: "−$10.00" });
+});
