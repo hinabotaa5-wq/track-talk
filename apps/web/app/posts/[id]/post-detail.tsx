@@ -261,7 +261,8 @@ export function PostDetail({
       setReplyTo(null);
       await load();
     } catch (e) {
-      setCommentError(e instanceof ApiRequestError ? e.message : L("コメントできませんでした"));
+      // 実況コメントの連絡先チェック（本体 #2193）など、本文の欄のエラーは理由をそのまま出す。
+      setCommentError(e instanceof ApiRequestError ? (e.fields?.body ?? e.message) : L("コメントできませんでした"));
       await load();
     } finally {
       commentLock.release();
@@ -324,7 +325,7 @@ export function PostDetail({
       });
       await load();
     } catch (e) {
-      alert(e instanceof ApiRequestError ? e.message : L("編集できませんでした"));
+      alert(e instanceof ApiRequestError ? (e.fields?.body ?? e.message) : L("編集できませんでした"));
     } finally {
       action.release();
     }
