@@ -186,13 +186,37 @@ func (s *Server) residenceConsent(w http.ResponseWriter, r *http.Request) {
 			FieldError(w, map[string]string{"date_of_birth": "生年月日を入力してください"})
 			return
 		}
-		assessed, err := consentlog.Assess(dob, residence.Country, residence.State, time.Now())
+		// 登録時と同じ強さの再入力制限（#2149）。本人の未成年判定の後24時間は、別の生年月日で再判定しない。
+		// 識別子（セッションCookie＋IP）が取れれば、登録と同じ「同一識別子で再入力1回まで」も合算する。
+		now := time.Now()
+		since := now.Add(-24 * time.Hour)
+		identifierHash, _ := s.ageIdentifierHash(w, r)
+		userRecent, err := s.q.CountRecentUnderageAssessmentsForUser(r.Context(), p.ID, since)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		var idRecent int64
+		if identifierHash != "" {
+			idRecent, err = s.q.CountRecentUnderageAssessments(r.Context(), db.CountRecentUnderageAssessmentsParams{
+				IdentifierHash: identifierHash, Since: since,
+			})
+			if err != nil {
+				MapDBError(w, err)
+				return
+			}
+		}
+		if userRecent > 0 || !consentlog.RetryAllowed(idRecent) {
+			Error(w, http.StatusTooManyRequests, "age_assessment_locked", "しばらくしてからもう一度お試しください")
+			return
+		}
+		assessed, err := consentlog.Assess(dob, residence.Country, residence.State, now)
 		if err != nil {
 			Error(w, http.StatusUnprocessableEntity, "validation_error", "入力内容を確認してください")
 			return
 		}
 		a = assessed
-		if _, err := s.recordAgeAssessment(r, &p.ID, a, ""); err != nil {
+		if _, err := s.recordAgeAssessment(r, &p.ID, a, identifierHash); err != nil {
 			MapDBError(w, err)
 			return
 		}
