@@ -2711,7 +2711,7 @@ it("#1601 T-A4・#1612：受付中で標準3,000円ちょうどのコーチが�
   apiFetch.mockImplementation(async () => ({ ...coach, review_price_yen: 3000 }));
   await render();
   expect(referralBanner()?.textContent).toContain("友達もあなたも20%OFF！");
-  expect(referralBanner()?.textContent).not.toContain("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可");
+  expect(referralBanner()?.textContent).not.toContain("友達の初回購入は20%OFF・あなたには友達1人ごとに20%OFFクーポン1枚・有効化から6か月有効・本人だけ使える・1回の申込みに1枚まで・紹介コードとの併用はできない");
   expect(before(referralBanner(), lead())).toBe(true);
 });
 
@@ -2774,7 +2774,7 @@ it("#1825：2人では横スクローラが1つだけで、各スライドに FA
   expect(faqs.every(Boolean)).toBe(true);
   expect(faqs.map((faq) => faq?.querySelector("h2")?.id)).toEqual(["coaching-faq", "coaching-faq-2"]);
   expect(faqs.map((faq) => faq?.getAttribute("aria-labelledby"))).toEqual(["coaching-faq", "coaching-faq-2"]);
-  for (const faq of faqs) expect(faq?.querySelectorAll("details")).toHaveLength(6);
+  for (const faq of faqs) expect(faq?.querySelectorAll("details")).toHaveLength(9);
   // 非表示スライドの FAQ も inert の対象。
   expect(slides()[1].hasAttribute("inert")).toBe(true);
   expect(slides()[1].getAttribute("aria-hidden")).toBe("true");

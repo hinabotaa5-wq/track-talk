@@ -176,6 +176,15 @@ describe("proxy session cookies", () => {
 });
 
 describe("proxy japanese legal guidance", () => {
+  function scriptSrc(policy: string): string {
+    const directive = policy
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("script-src "));
+    if (!directive) throw new Error("script-src がありません");
+    return directive;
+  }
+
   it("英語の希望言語で日本語文書に来たら案内ページへ rewrite する", async () => {
     const response = await proxy(
       new NextRequest("https://tracktalk.example/terms", { headers: { "accept-language": "en-US" } }),
@@ -183,6 +192,28 @@ describe("proxy japanese legal guidance", () => {
     expect(response.headers.get("x-middleware-rewrite")).toBe(
       "https://tracktalk.example/legal/japanese-documents?from=%2Fterms",
     );
+  });
+
+  it("rewrite でも描画側へ nonce を渡し、応答 CSP と一致させる（#2129）", async () => {
+    const response = await proxy(
+      new NextRequest("https://tracktalk.example/terms", { headers: { "accept-language": "en-US" } }),
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "https://tracktalk.example/legal/japanese-documents?from=%2Fterms",
+    );
+    const csp = response.headers.get("content-security-policy");
+    expect(csp).toBeTruthy();
+    const script = scriptSrc(csp!);
+    const matched = script.match(/'nonce-([^']+)'/);
+    expect(matched).toBeTruthy();
+    expect(script).not.toContain("'unsafe-inline'");
+    // 描画側へ渡るリクエストヘッダーに同じ nonce と CSP が入ること。
+    // ここが欠けると Next のインラインスクリプトが CSP でブロックされ、
+    // ローディング表示のまま本文に差し替わらない。
+    expect(response.headers.get("x-middleware-request-x-nonce")).toBe(matched![1]);
+    const requestCsp = response.headers.get("x-middleware-request-content-security-policy");
+    expect(requestCsp).toBeTruthy();
+    expect(scriptSrc(requestCsp!)).toContain(`'nonce-${matched![1]}'`);
   });
 
   it("?document=ja と日本語の希望言語はそのまま通す", async () => {

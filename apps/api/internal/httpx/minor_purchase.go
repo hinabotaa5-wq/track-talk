@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/consentlog"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/jackc/pgx/v5"
@@ -35,10 +36,49 @@ type minorPurchase struct {
 // errMinorDeclarationRequired は、購入前チェックがないときの互換エラーコード。
 var errMinorDeclarationRequired = &ticketRuleError{"guardian_permission_required", "購入前の注意事項を確認して、チェックを入れてください。"}
 
-// birthYearKnown は、年齢の判定に使える年の情報（birth_year か、旧方式の birth_month）があるか。
-// ない人はプロフィール画面で生まれた年を登録するまで、ほかの画面へ進めない（Web のゲート）。
+// birthYearKnown は、年齢の判定に使える情報があるか。
+// 生まれた年（birth_year か、旧方式の birth_month）に加え、米国登録・居住変更で
+// 成人判定済みの人（us_adult_assessed）は生まれた年を聞かない。
+// 情報がない人はプロフィール画面で生まれた年を登録するまで、ほかの画面へ進めない（Web のゲート）。
 func birthYearKnown(p db.Profile) bool {
-	return p.BirthYear != nil || p.BirthMonth != nil
+	return p.BirthYear != nil || p.BirthMonth != nil || p.UsAdultAssessed
+}
+
+// birthDataSaysMinor は、登録済みの生年・生年月が未成年を示すか。
+// 米国で成人判定済みでも、生年側が未成年を示す矛盾データでは安全側に倒す。
+func birthDataSaysMinor(p db.Profile, now time.Time) bool {
+	return birthDataUnderAge(p, 18, now)
+}
+
+// birthDataUnderAge は、登録済みの生年・生年月が threshold 歳未満を示すか（#2149: 米国の州ごとの成年基準 18／19／21）。
+// 年精度では今年−生年≦threshold−1、月精度では生年月の threshold 年後の翌月1日より前なら未満（isMinor と同じ数え方）。
+func birthDataUnderAge(p db.Profile, threshold int, now time.Time) bool {
+	if p.BirthMonth != nil {
+		adult := time.Date(p.BirthMonth.Year()+threshold, p.BirthMonth.Month()+1, 1, 0, 0, 0, 0, jst.Zone)
+		if now.In(jst.Zone).Before(adult) {
+			return true
+		}
+	}
+	if p.BirthYear != nil && now.In(jst.Zone).Year()-int(*p.BirthYear) <= threshold-1 {
+		return true
+	}
+	return false
+}
+
+// usBirthDataUnderage は、米国居住者の保存済みの生年・生年月が申告州の成年基準未満を示すか（#2149）。
+func usBirthDataUnderage(ctx context.Context, q *db.Queries, userID uuid.UUID, state string, now time.Time) (bool, error) {
+	threshold, ok := consentlog.ThresholdAge("US", state)
+	if !ok {
+		return false, nil
+	}
+	p, err := q.GetProfileByID(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return birthDataUnderAge(p, threshold, now), nil
 }
 
 // under13Certain は、登録済みの生年・生年月から確実に13歳未満と言えるか（本体 #1959）。
@@ -98,6 +138,9 @@ func requireCoachAgeEligible(p db.Profile, coachCountryCode string, now time.Tim
 //   - birth_year: 今年−生年が18以下なら「未成年の可能性あり」（今年18歳になる人は誕生日前は17歳）。
 //   - 年の情報がない人は、安全側で未成年側に倒す。
 func possiblyMinor(p db.Profile, now time.Time) bool {
+	if p.UsAdultAssessed && !birthDataSaysMinor(p, now) {
+		return false
+	}
 	if p.BirthMonth == nil && p.BirthYear == nil {
 		return true
 	}
@@ -127,6 +170,9 @@ var errMinorPurchaseAmountLimit = &ticketRuleError{"minor_purchase_amount_limit"
 // birth_month 優先。birth_year のみは今年−生年≦16を安全側で対象とする。
 func minorUnder16Required(p db.Profile, now time.Time) bool {
 	jstNow := now.In(jst.Zone)
+	if p.UsAdultAssessed && !birthDataSaysMinor(p, now) {
+		return false
+	}
 	if p.BirthMonth == nil && p.BirthYear == nil {
 		return true
 	}

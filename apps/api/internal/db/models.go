@@ -1852,6 +1852,7 @@ type OrderRecord struct {
 	DisplayRateMicros  *int64    `json:"display_rate_micros"`
 	DisplayRateMonth   *string   `json:"display_rate_month"`
 	BillingState       *string   `json:"billing_state"`
+	DiscountKind       *string   `json:"discount_kind"`
 }
 
 type OrderRecordEvent struct {
@@ -2052,6 +2053,7 @@ type Profile struct {
 	Locale                string     `json:"locale"`
 	BirthYear             *int32     `json:"birth_year"`
 	Events                []string   `json:"events"`
+	UsAdultAssessed       bool       `json:"us_adult_assessed"`
 }
 
 type ProfileResidence struct {

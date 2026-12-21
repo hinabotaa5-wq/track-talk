@@ -14,7 +14,15 @@ export const coachingFaqItems = [
   },
   {
     question: "料金はいくらですか？",
-    answer: "料金はコーチごと（税込表示、下限500円）。友達が初回購入で紹介コードを使うと友達は20%OFF、紹介した方には友達1人ごとに20%OFFクーポン1枚を付与します（最低利用額・割引上限なし、期限は有効化から6か月、1回の申込みに1枚、紹介コード割引とクーポンは併用不可）。発行済みの25%OFFクーポン・固定額クーポンは発行時の条件で使えます。現在、申込みは日本に居住する方を対象とし、お支払いは日本で発行されたクレジットカードのみです。",
+    answer: "料金はコーチごとに異なります。各コーチのページに表示された料金をご確認ください。",
+  },
+  {
+    question: "クーポンは使えますか？",
+    answer: "友達が初回購入で紹介コードを使うと友達は20%OFF、紹介した方には友達1人ごとに20%OFFクーポン1枚を付与します（最低利用額・割引上限なし、期限は有効化から6か月、1回の申込みに1枚、紹介コード割引とクーポンは併用不可）。発行済みの25%OFFクーポン・固定額クーポンは発行時の条件で使えます。",
+  },
+  {
+    question: "どこから申し込めますか？",
+    answer: "日本、または米国45州とワシントンDC（WA・CT・NV・AK・COを除く）に居住する方が申し込めます。日本に居住する方のお支払いは日本で発行されたクレジットカードのみです。米国に居住する方が使うカードの発行国に制限はありません。",
   },
   {
     question: "回答はいつ返ってきますか？",
@@ -23,6 +31,10 @@ export const coachingFaqItems = [
   {
     question: "プレミアムとは何ですか？",
     answer: "プレミアム価格を設定したコーチのみ利用できます。動画は合計5本までテーマ別に送り、グループごとの回答と全体のまとめが48時間以内に返ります。設定コーチがいない間は申し込めません。",
+  },
+  {
+    question: "未成年でも申し込めますか？",
+    answer: "アカウント登録は、日本に住む方は13歳以上、米国に住む方は18歳以上（州により19歳・21歳）です。日本に住む未成年者は、日本国内に住むコーチには保護者の許可を得て申し込めます。日本国外に住むコーチへの申込みは、18歳以上であることが確認できる方のみで、保護者の許可があっても未成年者は申し込めません。13歳未満の方は登録・申込みできません。",
   },
   {
     question: "医療関係の診断はできますか？",
@@ -43,7 +55,15 @@ export const coachingFaqItemsEn = [
   },
   {
     question: "How much does it cost?",
-    answer: "Prices vary by coach (tax included, minimum 500 yen). When a friend uses your code on their first purchase, they get 20% OFF and you receive one 20% OFF coupon for each friend, valid for 6 months after activation with no minimum purchase or discount cap. One discount per request; the referral-code discount and coupons cannot be combined. Previously issued 25% OFF and fixed-value coupons keep their original terms. Requests are currently for Japan residents paying with a Japan-issued card. US opening will cover 45 states and DC (excluding WA, CT, NV, AK and CO); US residents may use a card from any country.",
+    answer: "Prices vary by coach. Please check the price shown on each coach's page.",
+  },
+  {
+    question: "Can I use a coupon?",
+    answer: "When a friend uses your code on their first purchase, they get 20% OFF and you receive one 20% OFF coupon for each friend, valid for 6 months after activation with no minimum purchase or discount cap. One coupon per request; the referral-code discount and coupons cannot be combined. Previously issued 25% OFF and fixed-value coupons keep their original terms.",
+  },
+  {
+    question: "Where can I request a review from?",
+    answer: "Residents of Japan, or of 45 U.S. states and Washington, DC (excluding WA, CT, NV, AK and CO), can request a review. Japan residents must pay with a Japan-issued credit card. There is no restriction on the issuing country of cards used by U.S. residents.",
   },
   {
     question: "When will I get my review?",
@@ -52,6 +72,10 @@ export const coachingFaqItemsEn = [
   {
     question: "What is Premium?",
     answer: "Only with coaches who have set a Premium price. Send up to five videos grouped by theme and get feedback per group plus an overall summary within 48 hours. If no coach offers it, it cannot be booked.",
+  },
+  {
+    question: "Can minors request a review?",
+    answer: "Account registration is open to residents of Japan aged 13 or older, and residents of the United States aged 18 or older (19 or 21 in some states). Minors residing in Japan may request a coach residing in Japan with a guardian's permission. Requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old; a minor may not place such a request even with a guardian's permission. Children under 13 may not register or request a review.",
   },
   {
     question: "Can you diagnose medical conditions?",

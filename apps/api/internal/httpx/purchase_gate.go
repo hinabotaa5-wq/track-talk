@@ -66,7 +66,18 @@ func (s *Server) reviewOpenTo(p db.Profile) bool {
 // 提供していないため、本番では全員一律で閉じる（本体 #1546。以前はデモ参加者だけ通していた）。
 // 契約・相談の本体ロジックは将来の提供開始に備えて残し、ここで閉じる。
 func personalCoachingOpenTo(p db.Profile) bool {
-	return testCoachingOpened(p.ID)
+	return personalCoachingOpenFor(p.ID)
+}
+
+// personalCoachingOpenFor は personalCoachingOpenTo の、選手の ID だけで判定する形。コーチや保護者が操作する
+// 経路（提案・保護者の同意）では、操作する人ではなく相談・契約の選手で判定する（本体 #2170）。
+func personalCoachingOpenFor(athleteID uuid.UUID) bool {
+	return testCoachingOpened(athleteID)
+}
+
+// writePersonalCoachingClosed は、パーソナル指導を閉じている間の拒否（大人の承諾と同じ 403）。
+func writePersonalCoachingClosed(w http.ResponseWriter) {
+	Error(w, http.StatusForbidden, "forbidden", "パーソナル指導は準備中です")
 }
 
 // testCoachingOpenProfiles は、テストだけが登録する「申込みを開ける利用者」（キーは profiles.id）。

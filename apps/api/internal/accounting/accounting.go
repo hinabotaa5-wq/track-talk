@@ -68,6 +68,9 @@ type Order struct {
 	ChargedMinor  int64 // A = P - C + T
 	Status        string
 	IsTest        bool
+	// CouponIsDiscount は、C が率クーポン・紹介コード割引の値引きで、発行時にクーポン負債として
+	// 積んでいないもの（#2152）。クーポン負債の導出・使用額に入れない。
+	CouponIsDiscount bool
 }
 
 // Unit は order_record_units 1行分（前受配分、基礎は P-C）。
@@ -95,6 +98,9 @@ type Event struct {
 	StripeObjectID string
 	CoachID        string
 	IsTest         bool
+	// CouponIsDiscount は、注文のクーポンが率クーポン・紹介コード割引（負債でない値引き）か（#2152）。
+	// その注文の coupon_return はクーポン負債の導出・戻し額に入れない（既存の記録は書き換えない）。
+	CouponIsDiscount bool
 }
 
 // CouponFlow はクーポン発行・活性化・失効・無効化の集計入力。
@@ -259,7 +265,9 @@ func Summarize(in Input) Summary {
 		cs := get(o.Currency)
 		if o.ContractedAt.Before(p.End) {
 			cs.TaxPayable.ClosingMinor += o.TaxMinor
-			cs.Coupon.ClosingDerivedMinor -= o.CouponMinor
+			if !o.CouponIsDiscount {
+				cs.Coupon.ClosingDerivedMinor -= o.CouponMinor
+			}
 		}
 		if p.contains(o.ContractedAt) {
 			cs.OrderCount++
@@ -268,7 +276,9 @@ func Summarize(in Input) Summary {
 			cs.TaxMinor += o.TaxMinor
 			cs.ChargedMinor += o.ChargedMinor
 			cs.TaxPayable.CollectedMinor += o.TaxMinor
-			cs.Coupon.UsedMinor += o.CouponMinor
+			if !o.CouponIsDiscount {
+				cs.Coupon.UsedMinor += o.CouponMinor
+			}
 		}
 	}
 
@@ -291,7 +301,9 @@ func Summarize(in Input) Summary {
 			case "tax_payment":
 				cs.TaxPayable.ClosingMinor -= amount
 			case "coupon_return":
-				cs.Coupon.ClosingDerivedMinor += amount
+				if !e.CouponIsDiscount {
+					cs.Coupon.ClosingDerivedMinor += amount
+				}
 			case "coach_reward":
 				cs.CoachUnpaidClosingMinor += amount
 			case "payout":
@@ -314,7 +326,9 @@ func Summarize(in Input) Summary {
 		case "tax_payment":
 			cs.TaxPayable.RemittedMinor += amount
 		case "coupon_return":
-			cs.Coupon.ReturnedMinor += amount
+			if !e.CouponIsDiscount {
+				cs.Coupon.ReturnedMinor += amount
+			}
 		case "coach_reward":
 			cs.CoachRewardMinor += amount
 		case "payout":

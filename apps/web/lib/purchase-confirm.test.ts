@@ -274,6 +274,31 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     expect(rows.some((r) => r.value.includes("8,000"))).toBe(false);
   });
 
+  // 本体 #2172：米国でも紹介コード割引は「紹介コード割引（20%OFF）」の行に出し、クーポンの行にしない。金額は同じ。
+  it("米国×紹介コード割引は割引の行を紹介コード割引として出す（日英）", () => {
+    const amounts = { priceCents: 5000, couponCents: 1000, taxCents: 320, totalCents: 4320 };
+    setActiveLocale("ja");
+    let rows = reviewConfirmRows({ ...base, discountKind: "referral", usAmounts: amounts });
+    let byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+    expect(byLabel["紹介コード割引（20%OFF）"]).toBe("−$10.00");
+    expect(rows.some((r) => r.label === "クーポン")).toBe(false);
+    expect(byLabel["総額"]).toBe("$43.20（表示額がそのまま請求額です）");
+    // クーポンを使ったときはクーポンの行のまま。
+    rows = reviewConfirmRows({ ...base, discountKind: "coupon", usAmounts: amounts });
+    expect(rows.some((r) => r.label === "クーポン")).toBe(true);
+    expect(rows.some((r) => r.label === "紹介コード割引（20%OFF）")).toBe(false);
+
+    installEnglish(en);
+    setActiveLocale("en");
+    rows = reviewConfirmRows({ ...base, discountKind: "referral", usAmounts: amounts });
+    byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+    expect(byLabel["Referral code discount (20% OFF)"]).toBe("−$10.00");
+    expect(rows.some((r) => r.label === "Coupon")).toBe(false);
+    rows = reviewConfirmRows({ ...base, usAmounts: amounts });
+    expect(rows.some((r) => r.label === "Coupon")).toBe(true);
+    setActiveLocale("ja");
+  });
+
   it("税・総額が未確定の間は確定したように見せず、住所入力後の計算と出す", () => {
     setActiveLocale("ja");
     const rows = reviewConfirmRows({ ...base, usAmounts: { priceCents: 5000 } });
@@ -307,5 +332,14 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     const rows = reviewConfirmRows(base);
     expect(rows.find((r) => r.label === "総額")?.value).toContain("8,000");
     expect(rows.some((r) => r.label === "税")).toBe(false);
+  });
+
+  it("#2138: 紹介コード割引は紹介コード割引（20%OFF）と表示し、クーポンの戻り条件を付けない", () => {
+    setActiveLocale("ja");
+    const rows = reviewConfirmRows({ ...base, couponYen: 1600, discountKind: "referral" });
+    const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+    expect(byLabel["紹介コード割引（20%OFF）"]).toContain("1,600");
+    expect(byLabel["お支払い額"]).toContain("6,400");
+    expect(rows.some((r) => r.label === "クーポン" || r.label.includes("クーポンの戻り"))).toBe(false);
   });
 });

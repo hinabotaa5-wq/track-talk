@@ -7,6 +7,7 @@ export type PremiumConfirmInput = {
   priceYen: number;
   priceCurrency?: "JPY";
   couponYen?: number;
+  discountKind?: "coupon" | "referral";
   eventLabel: string;
   coachName?: string;
   pb: string;
@@ -19,7 +20,7 @@ export type PremiumConfirmInput = {
   usAmounts?: ReviewConfirmInput["usAmounts"];
 };
 
-export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eventLabel, coachName, pb, goalTime, groups, usAmounts }: PremiumConfirmInput): ConfirmRow[] {
+export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, discountKind, eventLabel, coachName, pb, goalTime, groups, usAmounts }: PremiumConfirmInput): ConfirmRow[] {
   const total = groups.reduce((sum, group) => sum + group.count, 0);
   const content = coachName
     ? L("プレミアム（動画{videos}・担当 {coachName}）", { videos: videoCountLabel(total), coachName })
@@ -54,7 +55,7 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, eve
   ];
   // お支払いの行は、スタンダードの確認と同じものを使う。JP は回答期限より後ろ、
   // 米国は価格行から（usConfirmRows 一式）を取り込む。
-  const standard = reviewConfirmRows({ priceCurrency, method: "card", priceYen, couponYen, hasVideo: true, question: "", eventLabel, videoFileName: null, videoFileSizeBytes: null, usAmounts });
+  const standard = reviewConfirmRows({ priceCurrency, method: "card", priceYen, couponYen, discountKind, hasVideo: true, question: "", eventLabel, videoFileName: null, videoFileSizeBytes: null, usAmounts });
   const start = usAmounts
     ? standard.findIndex((row) => row.label === L("価格"))
     : standard.findIndex((row) => row.label === L("回答期限")) + 1;

@@ -100,6 +100,8 @@ with open(path, encoding="utf-8") as f:
             passed += 1
 for key in failed:
     print("".join(out.get(key, [])), end="")
+    # GitHub Actions の注釈にも失敗テスト名を出す（ログを開かずに特定できるように）。
+    print(f"::error::ci-api failed: {key[0]} {key[1]}")
 db_skips = [k for k in skipped if db.search("".join(out.get(k, [])))]
 other = [k for k in skipped if k not in db_skips]
 print(f"ci-api: passed={passed} failed={len(failed)} skipped={len(skipped)}（DB 理由={len(db_skips)}・その他={len(other)}）")

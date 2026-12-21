@@ -57,7 +57,7 @@ func recordUSDReferral(ctx context.Context, q *db.Queries, order db.CommerceOrde
 					return err
 				}
 				if created {
-					return notifyReferralPending(ctx, q, owner)
+					return notifyReferralGrantCreated(ctx, q, owner)
 				}
 				return nil
 			}

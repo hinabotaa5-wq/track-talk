@@ -505,8 +505,19 @@ it("期限切れは選んだコーチ枠を出さず別のコーチへのリン�
   }
 });
 
-it("お支払い待ちの依頼の支払いボタンは「確定してお支払いへ」で、金額も方法名も含まず、紹介コードの欄は「紹介コード」だけ", async () => {
-  apiFetch.mockImplementation(async (path: string) => {
+// 開き直しでは紹介コードを受け付けない（#2151）。紹介コード欄・20%OFF の案内を出さず、送信本文にも referral_code を含めない。
+it.each(["ja", "en"] as const)("お支払い待ちの依頼の支払いボタンは「確定してお支払いへ」で、金額も方法名も含まず、紹介コードの欄は出さない（%s）", async (locale) => {
+  if (locale === "en") {
+    installEnglish(en);
+    setActiveLocale("en");
+  }
+  authProfile.current = { purchase_notice_required: false };
+  const posted: Record<string, unknown>[] = [];
+  apiFetch.mockImplementation(async (path: string, init?: { method?: string; body?: string }) => {
+    if (path === "/v1/coaching/requests/review-1/checkout" && init?.method === "POST") {
+      posted.push(JSON.parse(init.body ?? "{}"));
+      return { id: "review-1", status: "awaiting_payment" };
+    }
     if (path === "/v1/coaching/requests/review-1") {
       return {
         id: "review-1",
@@ -527,13 +538,21 @@ it("お支払い待ちの依頼の支払いボタンは「確定してお支払�
   });
   const { container, root } = await renderPage();
   try {
+    const payLabel = locale === "en" ? en["確定してお支払いへ"] : "確定してお支払いへ";
     const labels = [...container.querySelectorAll("button")].map((b) => b.textContent);
-    expect(labels).toContain("確定してお支払いへ");
+    expect(labels).toContain(payLabel);
     expect(labels.some((t) => t?.includes("で払う") || t?.includes("500円"))).toBe(false);
-    const referralLabel = [...container.querySelectorAll("label")].find((l) => l.textContent?.startsWith("紹介コード"));
-    expect(referralLabel?.firstChild?.textContent).toBe("紹介コード");
+    const referralLabel = locale === "en" ? en["紹介コード"] : "紹介コード";
+    expect([...container.querySelectorAll("label")].some((l) => l.textContent?.startsWith(referralLabel))).toBe(false);
+    const hint = "初回購入で紹介コードを入力すると20%OFFになります。クーポンとは併用できません。クーポンを選ぶと紹介コード割引は使えず、その購入は紹介として数えられません。";
+    expect(container.textContent).not.toContain(locale === "en" ? en[hint] : hint);
     expect(container.textContent).not.toContain("友達からもらった場合");
+    await click([...container.querySelectorAll("button")].find((b) => b.textContent === payLabel)!);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).not.toHaveProperty("referral_code");
   } finally {
+    authProfile.current = null;
+    setActiveLocale("ja");
     await unmountPage(container, root);
   }
 });
@@ -938,7 +957,7 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
     expect(container.querySelector("section h2")?.classList).toContain("text-sm");
     for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "このコードは終了しました。"]) expect(container.textContent).not.toContain(text);
     // 本体 #1601：compact でも紹介条件（3,000円以上・有効期限6か月・本人のみ）は出す。
-    expect(container.textContent).toContain("友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可");
+    expect(container.textContent).toContain("友達の初回購入は20%OFFあなたには友達1人ごとに20%OFFクーポン1枚有効化から6か月有効本人だけ使える1回の申込みに1枚まで紹介コードとの併用はできない");
   } finally { searchState.paid = false; await teardown(root, container); }
 });
 

@@ -18,7 +18,7 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 const maxPhotoBytes = 10 * 1024 * 1024;
-const blank = { label: "", intended_for: "", intended_email: "", name: "", events: [] as CoachEvent[], best_record: "", best_record_display: "best_record" as BestRecordDisplay, achievements: "", years: "", sns_urls: "", hitokoto: "", country_code: "JP", desired_standard_price_yen: "", desired_premium_price_yen: "" };
+const blank = { label: "", intended_for: "", intended_email: "", name: "", events: [] as CoachEvent[], best_record: "", best_record_display: "best_record" as BestRecordDisplay, achievements: "", years: "", sns_urls: "", hitokoto: "", country_code: "JP", desired_standard_price_yen: "", desired_premium_price_yen: "", age_18_confirmed: false };
 
 
 
@@ -81,6 +81,7 @@ export default function CoachInvitesAdmin() {
     if (!draft.best_record.trim()) missing.best_record = L("記録を入力してください");
     if (!draft.achievements.trim()) missing.achievements = L("成績や指導経験を入力してください");
     if (!draft.sns_urls.split("\n").some(Boolean)) missing.sns_urls = L("SNS・ホームページを1件以上入力してください");
+    if (!draft.age_18_confirmed) missing.age_18_confirmed = L("渡す相手が18歳以上であることを確認してください");
     const standardPrice = desiredPriceYen(draft.desired_standard_price_yen, currency);
     const premiumPrice = desiredPriceYen(draft.desired_premium_price_yen, currency);
     if (standardPrice.error) missing.desired_standard_price_yen = standardPrice.error;
@@ -140,6 +141,8 @@ export default function CoachInvitesAdmin() {
       <label className="block text-sm">{L("希望価格スタンダード（任意）")}<Input inputMode={priceInputMode} value={draft.desired_standard_price_yen} onChange={(e) => setDraft({ ...draft, desired_standard_price_yen: e.target.value })} />{field("desired_standard_price_yen")}</label>
       <label className="block text-sm">{L("希望価格プレミアム（任意）")}<Input inputMode={priceInputMode} value={draft.desired_premium_price_yen} onChange={(e) => setDraft({ ...draft, desired_premium_price_yen: e.target.value })} />{field("desired_premium_price_yen")}</label>
       <label className="block text-sm">{L("顔写真")}<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />{field("photo_public_id")}</label>
+      <label className="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" data-testid="invite-age-18-confirmed" className="mt-1 size-4 shrink-0 accent-blue-600" checked={draft.age_18_confirmed} onChange={(e) => setDraft({ ...draft, age_18_confirmed: e.target.checked })} /><span>{L("渡す相手が18歳以上であることを確認しました（コーチ登録は国内外とも18歳以上のみ）")}</span></label>
+      {field("age_18_confirmed")}
       <Button type="submit" className="w-full" disabled={pending}>{L("招待コードを発行する")}</Button>
     </form>
     {issued ? <div className="rounded-xl border border-green-400/40 bg-green-500/15 p-4"><p className="text-sm">{L("発行した招待コード")}</p><code className="mt-1 block text-xl font-bold tracking-widest">{issued}</code><Button type="button" className="mt-3" onClick={() => void navigator.clipboard.writeText(issued)}>{L("コードをコピー")}</Button></div> : null}

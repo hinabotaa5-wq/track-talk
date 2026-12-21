@@ -57,7 +57,7 @@ it("入力欄のラベルは「紹介コード」だけで、「友達からも�
   expect(container.textContent).not.toContain("友達からもらった場合");
 });
 
-const conditions = "友達の初回購入で友達も20%OFF・あなたにも友達1人ごとに20%OFFクーポン1枚・有効化から6か月・本人のみ・1回の申込に1枚まで・クーポンとの併用不可";
+const conditions = "友達の初回購入は20%OFFあなたには友達1人ごとに20%OFFクーポン1枚有効化から6か月有効本人だけ使える1回の申込みに1枚まで紹介コードとの併用はできない";
 const endedNotice = "このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。";
 const endedClasses = ["line-through", "decoration-red-500", "text-slate-500"];
 

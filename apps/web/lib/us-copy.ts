@@ -38,12 +38,15 @@ export type UsConfirmInput = {
   coupon: string;
   tax: string;
   total: string;
+  // 割引 C の種類。紹介コード割引は日本の申込みと同じ「紹介コード割引（20%OFF）」の見出しで出す
+  // （本体 #2172）。未指定はクーポン。金額（C）そのものはどちらでも同じ扱い。
+  discountKind?: "coupon" | "referral";
 };
 
-export function usConfirmRows({ price, coupon, tax, total }: UsConfirmInput): ConfirmRow[] {
+export function usConfirmRows({ price, coupon, tax, total, discountKind = "coupon" }: UsConfirmInput): ConfirmRow[] {
   return [
     { label: L("価格"), value: price },
-    { label: L("クーポン"), value: coupon },
+    { label: discountKind === "referral" ? L("紹介コード割引（20%OFF）") : L("クーポン"), value: coupon },
     { label: L("税"), value: L("{v0}（別途徴収）", { v0: tax }) },
     { label: L("総額"), value: L("{v0}（表示額がそのまま請求額です）", { v0: total }) },
     { label: L("返金条件"), value: refundConditionNotice() },

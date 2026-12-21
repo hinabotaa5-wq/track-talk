@@ -146,6 +146,11 @@ func (s *Server) consentGuardianContract(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
+	// 提供を閉じている間は、保護者の同意でも始めず、支払い画面も返さない（本体 #2170）。
+	if !personalCoachingOpenFor(ct.RequesterID) {
+		writePersonalCoachingClosed(w)
+		return
+	}
 	if err := s.requirePurchaseEligible(r.Context(), ct.RequesterID); err != nil {
 		writeCheckoutError(w, err)
 		return

@@ -332,6 +332,8 @@ type actionCountsView struct {
 	PlayerSupportCount  *int64 `json:"player_support_count"`
 	// プレミアムの依頼の分（本体 #1267）。
 	PlayerPremiumCount *int64 `json:"player_premium_count"`
+	// クーポン通知の分（本体 #2126）。
+	PlayerCouponCount *int64 `json:"player_coupon_count"`
 }
 
 func actionSeed(t *testing.T, sql string, args ...any) {
@@ -622,11 +624,11 @@ func TestActionCountsNoCoachRowsAndAuth(t *testing.T) {
 	if code != http.StatusOK || got.PlayerCount == nil || got.CoachCount == nil || *got.PlayerCount != 1 || *got.CoachCount != 0 {
 		t.Fatalf("%d %+v", code, got)
 	}
-	// #1909 で player_ticket_count を撤去し6キー。
-	if len(raw) != 6 {
+	// #1909 で player_ticket_count を撤去し6キー、#2126 で player_coupon_count を足して7キー。
+	if len(raw) != 7 {
 		t.Fatalf("keys %v", raw)
 	}
-	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_premium_count"} {
+	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_premium_count", "player_coupon_count"} {
 		v, ok := raw[k]
 		if !ok {
 			t.Fatalf("missing %s", k)
@@ -647,7 +649,7 @@ func wantPlayerTiles(t *testing.T, h http.Handler, tok string, player, oneTime, 
 	t.Helper()
 	code, got, _ := getActionCounts(t, h, tok)
 	if code != http.StatusOK || got.PlayerCount == nil || got.PlayerOneTimeCount == nil || got.PlayerPersonalCount == nil ||
-		got.PlayerSupportCount == nil {
+		got.PlayerSupportCount == nil || got.PlayerCouponCount == nil {
 		t.Fatalf("action-counts %d %+v", code, got)
 	}
 	gotAll := []int64{*got.PlayerCount, *got.PlayerOneTimeCount, *got.PlayerPersonalCount, *got.PlayerSupportCount}
@@ -656,6 +658,15 @@ func wantPlayerTiles(t *testing.T, h http.Handler, tok string, player, oneTime, 
 		if gotAll[i] != want[i] {
 			t.Fatalf("player/one_time/personal/support=%v want %v", gotAll, want)
 		}
+	}
+}
+
+// クーポンタイルの件数だけを確かめる（本体 #2126）。
+func wantPlayerCoupon(t *testing.T, h http.Handler, tok string, coupon int64) {
+	t.Helper()
+	code, got, _ := getActionCounts(t, h, tok)
+	if code != http.StatusOK || got.PlayerCouponCount == nil || *got.PlayerCouponCount != coupon {
+		t.Fatalf("player_coupon_count=%+v want %d (code %d)", got.PlayerCouponCount, coupon, code)
 	}
 }
 
@@ -731,22 +742,30 @@ func TestPlayerTilesSupportConsult(t *testing.T) {
 	wantPlayerTiles(t, h, tu, 2, 0, 0, 2)
 }
 
-// 紹介特典の未読はどのタイルにも入らず player_count にだけ入り、クーポン画面を開けば消える（本体 #1909）。
+// クーポン通知の未読はクーポンタイルに入り、player_count にも従来どおり入り、クーポン画面を開けば消える（本体 #2126）。
 func TestPlayerTilesCouponNotice(t *testing.T) {
 	h := setup(t)
 	player := uuid.New()
 	tu := token(t, player)
 	circleNotice(t, player, "message", "player", "/me/coaching/tickets", nil)
 	wantPlayerTiles(t, h, tu, 1, 0, 0, 0)
+	wantPlayerCoupon(t, h, tu, 1)
 	circleGet(t, h, tu, "/v1/me/coaching/coupons")
 	wantPlayerTiles(t, h, tu, 0, 0, 0, 0)
+	wantPlayerCoupon(t, h, tu, 0)
+	// 旧形 url='/me'＋表題「紹介特典：」も既読化条件と揃えてクーポンタイルに入る。
 	legacy := circleNotice(t, player, "message", "player", "/me", nil)
 	actionSeed(t, `UPDATE notifications SET title='紹介特典：クーポン' WHERE id=$1`, legacy)
 	wantPlayerTiles(t, h, tu, 1, 0, 0, 0)
-	// /me の未読もタイルには入らない（player_count には入る）。
+	wantPlayerCoupon(t, h, tu, 1)
+	circleGet(t, h, tu, "/v1/me/coaching/coupons")
+	wantPlayerTiles(t, h, tu, 0, 0, 0, 0)
+	wantPlayerCoupon(t, h, tu, 0)
+	// 表題が紹介特典でない /me の未読はタイルに入らない（player_count には入る）。
 	other := circleNotice(t, player, "message", "player", "/me", nil)
 	actionSeed(t, `UPDATE notifications SET title='お知らせ' WHERE id=$1`, other)
-	wantPlayerTiles(t, h, tu, 2, 0, 0, 0)
+	wantPlayerTiles(t, h, tu, 1, 0, 0, 0)
+	wantPlayerCoupon(t, h, tu, 0)
 }
 
 // 細目6: URL がちょうど /me/coaching の未読はどのタイルにも入らず player_count にだけ入る。
@@ -774,7 +793,9 @@ func TestPlayerTilesIgnoresOthers(t *testing.T) {
 	seedActionSupport(t, someone, coach, "proposed")
 	circleNotice(t, someone, "message", "player", "/me/coaching/tickets", nil)
 	wantPlayerTiles(t, h, tok, 0, 0, 0, 0)
+	wantPlayerCoupon(t, h, tok, 0)
 	wantPlayerTiles(t, h, token(t, someone), 5, 2, 1, 1)
+	wantPlayerCoupon(t, h, token(t, someone), 1)
 
 	seedActionReview(t, me, coach, "awaiting_payment")
 	seedActionContract(t, me, coach, "accepted")
@@ -1053,7 +1074,8 @@ func TestPlayerTilesPremiumActionItems(t *testing.T) {
 	wantPlayerTilesPremium(t, h, tu, 4, 1, 1, 1, 1, 2)
 }
 
-// 細目16＋17: 未読通知は review_request_id で引けた依頼の plan で分かれ、引けない通知は one_time 側のまま。
+// 細目16＋17: 未読通知は依頼の plan で分かれる。依頼は review_request_id を優先し、無いときは URL パスから引く
+// （本体 #2124：返金完了通知の形）。どちらでも引けない通知は one_time 側のまま。
 func TestPlayerTilesPremiumNotices(t *testing.T) {
 	h := setup(t)
 	player, coach := uuid.New(), uuid.New()
@@ -1065,21 +1087,26 @@ func TestPlayerTilesPremiumNotices(t *testing.T) {
 	circleNotice(t, player, "review_returned", "player", "", &premium)
 	wantPlayerTilesPremium(t, h, tu, 2, 1, 1, 0, 0, 2)
 
-	// 依頼に紐づかない従来の one_time 通知（パスだけ）は、プレミアムの依頼のパスでも one_time 側。
+	// 返金完了通知の形（review_request_id 無し・URL だけ）は、URL の依頼の plan で分かれる。
+	// プレミアムのパス（フラグメント付き）はプレミアム側、スタンダードのパスは one_time 側。
 	circleNotice(t, player, "message", "player", "/coaching/requests/"+premium.String()+"#chat", nil)
+	circleNotice(t, player, "message", "player", "/coaching/requests/"+standard.String(), nil)
+	// 一覧パスだけの通知と、UUID でない文字列が依頼ID位置にあるパスは、エラーにならず one_time 側。
 	circleNotice(t, player, "message", "player", "/coaching/requests", nil)
-	wantPlayerTilesPremium(t, h, tu, 4, 3, 1, 0, 0, 4)
+	circleNotice(t, player, "message", "player", "/coaching/requests/not-a-uuid", nil)
+	wantPlayerTilesPremium(t, h, tu, 6, 4, 2, 0, 0, 6)
 
 	// 実在しない review_request_id の通知（外部キー検査を外して入れる）は plan を引けないので one_time 側。
 	missing := uuid.New()
 	circleNotice(t, player, "review_returned", "player", "", &missing)
-	wantPlayerTilesPremium(t, h, tu, 5, 4, 1, 0, 0, 5)
+	wantPlayerTilesPremium(t, h, tu, 7, 5, 2, 0, 0, 7)
 
-	// ほかのタイルの未読は変わらない。
+	// クーポン通知はクーポンタイルに入り、ほかのタイルは変わらない（本体 #2126）。
 	circleNotice(t, player, "message", "player", "/me/coaching/tickets", nil)
-	wantPlayerTilesPremium(t, h, tu, 6, 4, 1, 0, 0, 5)
+	wantPlayerTilesPremium(t, h, tu, 8, 5, 2, 0, 0, 7)
+	wantPlayerCoupon(t, h, tu, 1)
 
-	// プレミアムの依頼詳細を開けばその未読だけ消える。
+	// プレミアムの依頼詳細を開けばその未読（返金通知の形を含む）だけ消える。
 	circleGet(t, h, tu, "/v1/coaching/requests/"+premium.String())
 	code, got, _ := getActionCounts(t, h, tu)
 	if code != http.StatusOK || got.PlayerPremiumCount == nil || *got.PlayerPremiumCount != 0 {

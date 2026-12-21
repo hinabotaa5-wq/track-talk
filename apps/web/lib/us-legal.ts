@@ -20,8 +20,14 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 間に合わない場合はデプロイ・通知の前に効力発生日を後ろへ移すこと。
 // プライバシー・CHDPP・追加条項は本文を変えていないため版を上げない。
 // us-terms-2026-12-20b: 本体 #2088（紹介した方も紹介された方も20%OFF）。同日版 us-terms-2026-12-20（#2103）と区別するため枝番にする。
+// us-terms-2026-12-21: 本体 #2122（§3に日本国外に住むコーチは18歳以上のみを追記し、実装と規約を一致させる）。
+// 効力発生日は 2027-01-18（日本時間）で、周知開始（掲載とベル通知の遅い方）は
+// 2027-01-04 までに行うことが条件。間に合わない場合はデプロイ・通知の前に
+// 効力発生日を後ろへ移すこと。
+// us-terms-2026-12-21b: 本体 #2142（§4 紹介クーポンはコーチの回答返却時点で
+// 有効化し、48時間期限の経過待ちを廃止）。効力はデプロイ時から、ベル送信なし。
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-20b",
+  terms: "us-terms-2026-12-21b",
   privacy: "us-privacy-2026-12-17b",
   consumerHealthData: "chdpp-2026-12-17",
   coachAddendum: "coach-addendum-2026-12-17",
@@ -99,6 +105,7 @@ export const usTermsSections: LegalSection[] = [
     body: [
       "Purchases are currently not accepted from residents of Washington, Connecticut, Nevada, Alaska and Colorado. Orders are open only to residents of the other 45 states and Washington, DC. If we discover that an order was placed from one of these five states, we will stop the order and refund the payment.",
       "You may buy only if you meet the age threshold for your state of residence: 18 years old generally, 19 in Alabama and Nebraska, and 21 in Mississippi. We ask for your state of residence and date of birth to check this; we do not retain your date of birth itself, only the declared state, the threshold result, the time, the terms version, and the confirmation method.",
+      "In addition, requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old, and the state age threshold above still applies. A minor may not place such an order even with a guardian's permission.",
       "The athlete in the video must be you. Do not submit videos of another person, a minor, or a third party. If we discover that a buyer did not meet the age threshold, we will stop the order, refund the payment, and delete the submitted data.",
     ],
   },
@@ -106,7 +113,7 @@ export const usTermsSections: LegalSection[] = [
     title: "4. Prices, coupons, and sales tax",
     body: [
       "Prices are set by each coach through a price application approved by the Operator; the minimum price is $5 for both a single review and a premium review. A price change applies only to new orders after approval and never changes an order already placed. The price shown when you order is the price for that order.",
-      "Entering another person's referral code on your first purchase gives you 20% OFF. For each friend who makes a qualifying purchase, the referrer receives one 20% OFF coupon with no minimum purchase or discount cap; it becomes usable after the coach's review is returned and the 48-hour answer deadline has passed. The discount is calculated on the price at the time of purchase and rounded down to the nearest cent. One discount may be used per order — the referral-code discount and coupons cannot be combined. A coupon is valid within six calendar months after activation and only by the person it was issued to. Orders using coupons do not count toward referral rewards. Previously issued 25% OFF and fixed-value coupons remain valid under their original conditions, including the $20 minimum for fixed-value coupons, until they expire. Coupons have no cash value and are not refunded in cash. If a referred purchase is refunded or charged back, the coupon may be canceled or offset against a later coupon. If an order using a coupon ends for a reason in section 6, the coupon is restored as described there.",
+      "Entering another person's referral code on your first purchase gives you 20% OFF. For each friend who makes a qualifying purchase, the referrer receives one 20% OFF coupon with no minimum purchase or discount cap; it becomes usable as soon as the coach's review is returned. The discount is calculated on the price at the time of purchase and rounded down to the nearest cent. One discount may be used per order — the referral-code discount and coupons cannot be combined. A coupon is valid within six calendar months after activation and only by the person it was issued to. Orders using coupons do not count toward referral rewards. Previously issued 25% OFF and fixed-value coupons remain valid under their original conditions, including the $20 minimum for fixed-value coupons, until they expire. Coupons have no cash value and are not refunded in cash. If a referred purchase is refunded or charged back, the coupon may be canceled or offset against a later coupon. If an order using a coupon ends for a reason in section 6, the coupon is restored as described there.",
       "Sales tax, where it applies to your state, is calculated and shown separately before you confirm: the amount charged equals the price, minus any coupon discount, plus the tax on the discounted price. The total shown on the confirmation screen is the total charged; it is not increased afterwards.",
     ],
   },
@@ -195,6 +202,7 @@ export const usTermsSections: LegalSection[] = [
     body: [
       "When these terms change, we notify you of the changes and the date they take effect through an announcement in the service, and the version changes. If you continue using the service after that notice, you are deemed to have agreed to the revised terms. If you do not agree, stop using the service and close your account. The version and language of the terms you first consented to are recorded in our consent log.",
       "Transitional provision for the December 20, 2026 revision (liability limits): the advice provision added to section 2, section 12, and section 14 take effect at 12:00 a.m. Japan time on January 18, 2027. That effective date is different from the last updated date (December 20, 2026). Orders purchased before the effective date, and requests already in progress, are governed by the version in effect at the time of purchase (us-terms-2026-12-17b), and the new cap and exclusion do not apply retroactively. Under that prior version there was no monetary cap, no exclusion of indirect or consequential damages or lost profits, no \"as is\" clause, and no severability clause in these terms, and section 2 stated that a form review is not a medical diagnosis, treatment, or rehabilitation instruction and that no result, record improvement, or medical effect is guaranteed, without the advice provision added by this revision. The new provisions apply to new orders purchased on or after the effective date and, for a continuing plan, to billing periods that begin on or after the effective date. Even if the consent log records this version, an order purchased before the effective date is governed by the prior liability provisions under this transitional provision.",
+      "Transitional provision for the December 21, 2026 revision (age condition for coaches residing outside Japan): the provision added to section 3 takes effect at 12:00 a.m. Japan time on January 18, 2027. Orders purchased before the effective date, and requests already in progress, are governed by the version in effect at the time of purchase. The application screen already accepted requests to coaches residing outside Japan only from buyers confirmed to be at least 18 years old before the effective date, and no purchase by a minor from such a coach has been established, so this revision does not affect existing orders or requests in progress.",
       `Operator: Hinata Nakakubo (sole proprietor, Japan). Postal address: ${promotionalPostalAddress}. Contact: ${supportEmailAddress}.`,
     ],
   },

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -332,9 +333,7 @@ func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
 	}
 	msg := push.Message{URL: path, Tag: "retention-" + n.ID.String()}
 	if locale == "en" {
-		date := n.Due.UTC().Format("02 Jan 2006 at 15:04 UTC")
-		material := map[string]string{"player": "Your uploaded videos", "coach": "The coach’s videos", "both": "The videos"}[n.Material]
-		msg.Title, msg.Body = "Your video retention deadline", fmt.Sprintf("%s can be watched until %s. They’ll be deleted after that. Open TrackTalk for the deadline in your local time.", material, date)
+		msg.Title, msg.Body = "Your video retention deadline", retentionDueBodyEN(retentionMaterialEN[n.Material], n.Due)
 		switch n.Stage {
 		case "clarification_expired":
 			msg.Title, msg.Body = "The follow-up period ended", "The seven-day deadline to add a clarification has passed."
@@ -345,9 +344,7 @@ func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
 		}
 		return msg
 	}
-	date := n.Due.In(jst.Zone).Format("2006年1月2日 15:04 JST")
-	material := map[string]string{"player": "選手が投稿した動画", "coach": "コーチの動画", "both": "動画"}[n.Material]
-	msg.Title, msg.Body = "動画を見返せる期限のお知らせ", material+"は"+date+"まで見返せます。その後、順次削除されます。"
+	msg.Title, msg.Body = "動画を見返せる期限のお知らせ", retentionDueBodyJA(retentionMaterialJA[n.Material], n.Due)
 	switch n.Stage {
 	case "clarification_expired":
 		msg.Title, msg.Body = "確認質問のやりとりが終了しました", "確認質問への補足期限（7日）が過ぎました。"
@@ -357,6 +354,66 @@ func retentionNoticeMessage(n retentionNotice, locale string) push.Message {
 		msg.Title, msg.Body = "コーチが投稿動画を削除しました", "回答の文章は引き続き見られます。"
 	}
 	return msg
+}
+
+// 期限のお知らせの本文。日本語は JST、英語は UTC で日時を書く。ベルの読み直し（relocalizeNotificationText）でも
+// 同じ組み立てを使い、日英を相互に言い直す（本体 #2171）。
+var (
+	retentionMaterialJA = map[string]string{"player": "選手が投稿した動画", "coach": "コーチの動画", "both": "動画"}
+	retentionMaterialEN = map[string]string{"player": "Your uploaded videos", "coach": "The coach’s videos", "both": "The videos"}
+)
+
+const (
+	retentionDueLayoutJA = "2006年1月2日 15:04"
+	retentionDueLayoutEN = "02 Jan 2006 at 15:04"
+)
+
+var (
+	retentionDueBodyPatternJA = regexp.MustCompile(`^(選手が投稿した動画|コーチの動画|動画)は(\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}) JSTまで見返せます。その後、順次削除されます。$`)
+	retentionDueBodyPatternEN = regexp.MustCompile(`^(Your uploaded videos|The coach’s videos|The videos) can be watched until (\d{2} [A-Z][a-z]{2} \d{4} at \d{2}:\d{2}) UTC\. They’ll be deleted after that\. Open TrackTalk for the deadline in your local time\.$`)
+)
+
+func retentionDueBodyJA(material string, due time.Time) string {
+	return material + "は" + due.In(jst.Zone).Format(retentionDueLayoutJA) + " JSTまで見返せます。その後、順次削除されます。"
+}
+
+func retentionDueBodyEN(material string, due time.Time) string {
+	return fmt.Sprintf("%s can be watched until %s UTC. They’ll be deleted after that. Open TrackTalk for the deadline in your local time.", material, due.UTC().Format(retentionDueLayoutEN))
+}
+
+// retentionDueBodyToEN は、日本語の期限のお知らせ本文を英語に言い直す（JST の日時を UTC に直す）。当てはまらなければ ok=false。
+func retentionDueBodyToEN(body string) (string, bool) {
+	m := retentionDueBodyPatternJA.FindStringSubmatch(body)
+	if m == nil {
+		return "", false
+	}
+	due, err := time.ParseInLocation(retentionDueLayoutJA, m[2], jst.Zone)
+	if err != nil {
+		return "", false
+	}
+	return retentionDueBodyEN(retentionMaterialSwap(m[1], retentionMaterialJA, retentionMaterialEN), due), true
+}
+
+// retentionDueBodyToJA は、英語の期限のお知らせ本文を日本語に言い直す（UTC の日時を JST に直す）。当てはまらなければ ok=false。
+func retentionDueBodyToJA(body string) (string, bool) {
+	m := retentionDueBodyPatternEN.FindStringSubmatch(body)
+	if m == nil {
+		return "", false
+	}
+	due, err := time.ParseInLocation(retentionDueLayoutEN, m[2], time.UTC)
+	if err != nil {
+		return "", false
+	}
+	return retentionDueBodyJA(retentionMaterialSwap(m[1], retentionMaterialEN, retentionMaterialJA), due), true
+}
+
+func retentionMaterialSwap(label string, from, to map[string]string) string {
+	for k, v := range from {
+		if v == label {
+			return to[k]
+		}
+	}
+	return label
 }
 
 func firstRetentionDate(a, b *time.Time) *time.Time {

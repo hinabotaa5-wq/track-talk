@@ -1,5 +1,9 @@
 package httpx
 
+// #2088/#2121: USD紹介の新制度（友達1人ごとに20%OFFクーポン1枚 pending、
+// 履行完了時点で available）の tick・起点返金経路。
+// 旧ペア制度（友達2人で25%）前提だった2テストを新制度へ書き換えた。
+
 import (
 	"context"
 	"testing"
@@ -10,212 +14,257 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/db"
 )
 
-func TestUSDReferralTick(t *testing.T) {
-	t.Skip("#2088: 旧ペア制度前提。新制度USD付与はgrant経路、旧テスト書き換えは残件")
+// usdReferralFixture は起点注文で紹介コードを発行した紹介者を用意する。
+type usdReferralFixture struct {
+	s       *Server
+	ctx     context.Context
+	owner   uuid.UUID
+	code    string
+	origin  string
+	exec    func(sql string, args ...any)
+	record  func(o db.CommerceOrder, row db.CommerceUsCheckout)
+	profile func() uuid.UUID
+}
+
+func newUSDReferralFixture(t *testing.T) *usdReferralFixture {
+	t.Helper()
 	s := commerceTestServer(t)
 	ctx := context.Background()
-	now := time.Now().UTC().Truncate(time.Second)
-	owner := uuid.New()
-	exec := func(sql string, args ...any) {
+	f := &usdReferralFixture{s: s, ctx: ctx, owner: uuid.New(), origin: uuid.NewString()}
+	f.exec = func(sql string, args ...any) {
 		t.Helper()
 		if _, err := s.pool.Exec(ctx, sql, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
-	exec("INSERT INTO profiles(id) VALUES ($1)", owner)
-	// 起点注文は紹介IDに紐付く（#1961）ため、注文行が先に存在するのが本番の形。
-	exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
- VALUES('origin',$1,$1,'standard','in_progress',false,$2)`, owner, now)
-	origin := db.CommerceOrder{UserID: owner, OrderID: "origin"}
-	record := func(o db.CommerceOrder, row db.CommerceUsCheckout) {
+	f.record = func(o db.CommerceOrder, row db.CommerceUsCheckout) {
 		t.Helper()
-		if err := s.tx(ctx, func(q *db.Queries) error { return recordUSDReferral(ctx, q, o, row, now) }); err != nil {
+		if err := s.tx(ctx, func(q *db.Queries) error {
+			return recordUSDReferral(ctx, q, o, row, time.Now().UTC())
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	origin.IsTest = true
-	record(origin, db.CommerceUsCheckout{})
-	origin.IsTest = false
-	record(origin, db.CommerceUsCheckout{CouponCents: 1})
-	if _, err := s.q.GetCoachingReferralProgress(ctx, owner); err == nil {
-		t.Fatal("test or coupon order issued code")
+	f.profile = func() uuid.UUID {
+		t.Helper()
+		id := uuid.New()
+		f.exec("INSERT INTO profiles(id) VALUES ($1)", id)
+		return id
 	}
-	record(origin, db.CommerceUsCheckout{})
-	record(origin, db.CommerceUsCheckout{})
-	progress, err := s.q.GetCoachingReferralProgress(ctx, owner)
+	f.exec("INSERT INTO profiles(id) VALUES ($1)", f.owner)
+	// 起点注文は紹介IDに紐付く（#1961）ため、注文行が先に存在するのが本番の形。
+	f.exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
+		VALUES($1,$2,$2,'standard','in_progress',false,now())`, f.origin, f.owner)
+	f.record(db.CommerceOrder{UserID: f.owner, OrderID: f.origin}, db.CommerceUsCheckout{})
+	progress, err := s.q.GetCoachingReferralProgress(ctx, f.owner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	code := progress.Code
-	for _, input := range []string{code, "000000"} {
-		if c, err := usableUSDReferralCode(ctx, s.q, owner, input); err != nil || c != nil {
-			t.Fatalf("invalid code %v %v", c, err)
-		}
+	f.code = progress.Code
+	return f
+}
+
+// friendPurchase は友達のUSD購入（支払い成立）を記録し、注文IDを返す。
+// dueAt は回答期限（48時間期限）。履行完了済みの形にする。
+func (f *usdReferralFixture) friendPurchase(t *testing.T, buyer uuid.UUID, dueAt time.Time) string {
+	t.Helper()
+	orderID := uuid.NewString()
+	f.exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at,provision_completed_at)
+		VALUES($1,$2,$3,'standard','in_progress',false,now(),now())`, orderID, buyer, f.owner)
+	f.exec(`INSERT INTO review_requests(id,requester_id,tier,event,focus,video_public_id,status,due_at,coach_id,returned_at)
+		VALUES($1,$2,'coach','100m',ARRAY['start'],$3,'returned',$4,$5,now())`,
+		orderID, buyer, "vid-"+orderID, dueAt, f.owner)
+	code := f.code
+	f.record(db.CommerceOrder{UserID: buyer, OrderID: orderID},
+		db.CommerceUsCheckout{ReferralCode: &code, CouponCents: 2000})
+	return orderID
+}
+
+func (f *usdReferralFixture) grantStatuses(t *testing.T) map[string]string {
+	t.Helper()
+	rows, err := f.s.pool.Query(f.ctx,
+		`SELECT order_id, status FROM referral_grants WHERE referrer_id=$1`, f.owner)
+	if err != nil {
+		t.Fatal(err)
 	}
-	add := func(id string, buyer uuid.UUID) {
-		t.Helper()
-		exec("INSERT INTO profiles(id) VALUES ($1) ON CONFLICT DO NOTHING", buyer)
-		exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at,provision_completed_at)
- VALUES($1,$2,$3,'standard','in_progress',false,$4,$4)`, id, buyer, owner, now)
-		exec(`INSERT INTO commerce_units(unit_id,order_id,kind,state,provided_at) VALUES($1,$1,'single','provided',$2)`, id, now)
-		record(db.CommerceOrder{UserID: buyer, OrderID: id}, db.CommerceUsCheckout{ReferralCode: &code})
-	}
-	excluded := uuid.New()
-	exec("INSERT INTO profiles(id) VALUES ($1)", excluded)
-	sample := db.CommerceOrder{UserID: excluded, OrderID: "excluded", IsTest: true}
-	record(sample, db.CommerceUsCheckout{ReferralCode: &code})
-	sample.IsTest = false
-	couponID := "coupon"
-	record(sample, db.CommerceUsCheckout{ReferralCode: &code, CouponID: &couponID})
-	if c, err := usableUSDReferralCode(ctx, s.q, excluded, code); err != nil || c == nil {
-		t.Fatal("test or coupon purchase counted")
-	}
-	first := uuid.New()
-	add("one", first)
-	if c, err := usableUSDReferralCode(ctx, s.q, first, code); err != nil || c != nil {
-		t.Fatal("duplicate buyer accepted")
-	}
-	terms := commerce.PercentageReferralTerms(commerce.CurrencyUSD)
-	if key := recordCount(t, s, owner, first, "dup", "dup", now, now, terms); key != "" {
-		t.Fatal("duplicate formed pair")
-	}
-	add("two", uuid.New())
-	tick := func(at time.Time) {
-		t.Helper()
-		if _, err := s.runCommerceCouponTick(ctx, at); err != nil {
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var orderID, status string
+		if err := rows.Scan(&orderID, &status); err != nil {
 			t.Fatal(err)
 		}
+		out[orderID] = status
 	}
-	coupons := func() []commerce.Coupon {
-		t.Helper()
-		cs, err := s.listCommerceCoupons(ctx, owner, commerce.CurrencyUSD)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return cs
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
-	if cs := coupons(); len(cs) != 1 || cs[0].Status != commerce.CouponPending {
-		t.Fatalf("pending %+v", cs)
+	return out
+}
+
+func (f *usdReferralFixture) coupons(t *testing.T) []commerce.Coupon {
+	t.Helper()
+	cs, err := f.s.listCommerceCoupons(f.ctx, f.owner, commerce.CurrencyUSD)
+	if err != nil {
+		t.Fatal(err)
 	}
-	exec("UPDATE commerce_orders SET state='canceled_refunded' WHERE order_id='two'")
-	tick(now)
-	if row, err := s.q.GetCommerceReferralCountByOrder(ctx, "one"); err != nil || row.Status != "unpaired" {
-		t.Fatalf("carryover %+v %v", row, err)
+	return cs
+}
+
+// 友達1人ごとに pending 20%OFF が1枚付き、tick の有効化
+// （履行完了時点）で available になる。
+func TestUSDReferralTick(t *testing.T) {
+	f := newUSDReferralFixture(t)
+	now := time.Now().UTC()
+
+	// テスト注文・クーポン利用購入・自己紹介・無効コードでは数えない。
+	testBuyer := f.profile()
+	code := f.code
+	f.record(db.CommerceOrder{UserID: testBuyer, OrderID: uuid.NewString(), IsTest: true},
+		db.CommerceUsCheckout{ReferralCode: &code})
+	couponID := "some-coupon"
+	f.record(db.CommerceOrder{UserID: testBuyer, OrderID: uuid.NewString()},
+		db.CommerceUsCheckout{ReferralCode: &code, CouponID: &couponID, CouponCents: 100})
+	if got := f.grantStatuses(t); len(got) != 0 {
+		t.Fatalf("test/coupon purchase granted: %v", got)
 	}
-	add("three", uuid.New())
-	exec("UPDATE commerce_units SET state='refunded' WHERE order_id='three'")
-	tick(now)
-	add("four", uuid.New())
-	at := now.Add(commerce.QualityClaimWindow)
-	tick(at.Add(-time.Second))
-	tick(at)
-	tick(at)
-	var n int
-	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE recipient_id=$1", owner).Scan(&n); err != nil || n != 1 {
-		t.Fatalf("notifications %d %v", n, err)
+	if c, err := usableUSDReferralCode(f.ctx, f.s.q, f.owner, code); err != nil || c != nil {
+		t.Fatalf("self code usable: %v %v", c, err)
 	}
-	var canceled, available int
-	for _, c := range coupons() {
-		switch c.Status {
-		case commerce.CouponCanceled:
-			canceled++
-		case commerce.CouponAvailable:
-			available++
-			est, _, err := s.reserveCommerceCoupon(ctx, commerceCouponReserveInput{
-				CouponID: c.ID, OwnerID: owner, OrderCurrency: commerce.CurrencyUSD, PriceMinor: 101,
-				ReservationID: "claim", OrderID: "discounted", Now: at,
-			})
-			if err != nil || est.DiscountMinor != 25 || !c.AvailableAt.Equal(at) {
-				t.Fatalf("coupon %+v estimate %+v err %v", c, est, err)
-			}
-		}
+	if c, err := usableUSDReferralCode(f.ctx, f.s.q, testBuyer, "!!!!!!"); err != nil || c != nil {
+		t.Fatalf("invalid code usable: %v %v", c, err)
 	}
-	exec("UPDATE coaching_referral_codes SET closed_at=now() WHERE code=$1", code)
-	if c, err := usableUSDReferralCode(ctx, s.q, excluded, code); err != nil || c != nil {
-		t.Fatal("closed code accepted")
+
+	// 友達1人目: 返却済みなら期限が未来でも有効化する（#2142）。
+	first := f.profile()
+	firstOrder := f.friendPurchase(t, first, now.Add(time.Hour))
+	// 同じ友達の再購入・再送では2枚目を作らない。
+	f.friendPurchase(t, first, now.Add(-time.Hour))
+	if got := f.grantStatuses(t); len(got) != 1 || got[firstOrder] != "available" {
+		t.Fatalf("grants after first friend: %v", got)
 	}
-	exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
- VALUES('excluded',$1,$2,'standard','in_progress',false,$3)`, excluded, owner, now)
-	record(sample, db.CommerceUsCheckout{ReferralCode: &code})
-	if _, err := s.q.GetCoachingReferralProgress(ctx, excluded); err != nil {
-		t.Fatal("invalid code prevented origin issue", err)
+	if cs := f.coupons(t); len(cs) != 1 || cs[0].Status != commerce.CouponAvailable ||
+		cs[0].Terms.DiscountPercent == nil || *cs[0].Terms.DiscountPercent != 20 {
+		t.Fatalf("available coupon: %+v", cs)
 	}
-	if canceled != 2 || available != 1 {
-		t.Fatalf("canceled=%d available=%d", canceled, available)
+	if _, err := f.s.runCommerceCouponTick(f.ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	// tick 有効化で available、期限は有効化から約6か月。
+	if err := f.s.activateReferralGrants(f.ctx, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	// 再実行しても二重通知・二重有効化にならない。
+	if err := f.s.activateReferralGrants(f.ctx, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.grantStatuses(t); got[firstOrder] != "available" {
+		t.Fatalf("grant after activation: %v", got)
+	}
+	cs := f.coupons(t)
+	if len(cs) != 1 || cs[0].Status != commerce.CouponAvailable {
+		t.Fatalf("available coupon: %+v", cs)
+	}
+	if cs[0].ExpiresAt.Before(now.AddDate(0, 5, 0)) || cs[0].ExpiresAt.After(now.AddDate(0, 7, 0)) {
+		t.Fatalf("expiry not ~6 months: %v", cs[0].ExpiresAt)
+	}
+	var notices int
+	if err := f.s.pool.QueryRow(f.ctx,
+		`SELECT count(*) FROM notifications WHERE recipient_id=$1 AND title LIKE '%プレゼントしました%'`,
+		f.owner).Scan(&notices); err != nil || notices != 1 {
+		t.Fatalf("available notices=%d err=%v", notices, err)
+	}
+
+	// available な20%クーポンは価格の20%で確保できる（25%ではない）。
+	est, _, err := f.s.reserveCommerceCoupon(f.ctx, commerceCouponReserveInput{
+		CouponID: cs[0].ID, OwnerID: f.owner, OrderCurrency: commerce.CurrencyUSD,
+		PriceMinor: 10000, ReservationID: "claim-2121", OrderID: "discounted-2121", Now: now,
+	})
+	if err != nil || est.DiscountMinor != 2000 {
+		t.Fatalf("20%% coupon estimate %+v err=%v", est, err)
+	}
+
+	// 友達2人目でもう1枚付く（ペア成立を待たない。返却済みなので有効化済み）。
+	second := f.profile()
+	secondOrder := f.friendPurchase(t, second, now.Add(time.Hour))
+	if got := f.grantStatuses(t); len(got) != 2 || got[secondOrder] != "available" {
+		t.Fatalf("grants after second friend: %v", got)
+	}
+	var countStatus string
+	if err := f.s.pool.QueryRow(f.ctx,
+		`SELECT status FROM commerce_referral_counts WHERE order_id=$1`, secondOrder).Scan(&countStatus); err != nil || countStatus != "granted" {
+		t.Fatalf("count status=%q err=%v", countStatus, err)
 	}
 }
 
-// 本体 #1961：USD起点注文の全額返金で、周と期間内の commerce 紹介
-// （カウント・ペア・未使用クーポン）が取り消される。冪等。
+// 起点注文の全額返金で、周と新制度 grant（pending/available）が取り消される。
+// 使用済みクーポンは遡及取り立てなし。冪等。
 func TestUSDReferralOriginRefundVoidsCycle(t *testing.T) {
-	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
-	s := commerceTestServer(t)
-	ctx := context.Background()
-	// ペア成立時刻が紹介ID発行時刻（DB now）より後になるよう未来に寄せる（秒境界のflake回避）。
-	now := time.Now().UTC().Add(2 * time.Minute).Truncate(time.Second)
-	owner := uuid.New()
-	exec := func(sql string, args ...any) {
-		t.Helper()
-		if _, err := s.pool.Exec(ctx, sql, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec("INSERT INTO profiles(id) VALUES ($1)", owner)
-	exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at)
- VALUES('origin',$1,$1,'standard','in_progress',false,$2)`, owner, now)
-	record := func(o db.CommerceOrder, row db.CommerceUsCheckout) {
-		t.Helper()
-		if err := s.tx(ctx, func(q *db.Queries) error { return recordUSDReferral(ctx, q, o, row, now) }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	record(db.CommerceOrder{UserID: owner, OrderID: "origin"}, db.CommerceUsCheckout{})
-	progress, err := s.q.GetCoachingReferralProgress(ctx, owner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	code := progress.Code
+	f := newUSDReferralFixture(t)
+	now := time.Now().UTC()
+
 	var linked *string
-	if err := s.pool.QueryRow(ctx, "SELECT origin_order_id FROM coaching_referral_codes WHERE code=$1", code).Scan(&linked); err != nil || linked == nil || *linked != "origin" {
+	if err := f.s.pool.QueryRow(f.ctx,
+		"SELECT origin_order_id FROM coaching_referral_codes WHERE code=$1", f.code).Scan(&linked); err != nil ||
+		linked == nil || *linked != f.origin {
 		t.Fatalf("origin order not linked: %v %v", linked, err)
 	}
-	for _, id := range []string{"one", "two"} {
-		buyer := uuid.New()
-		exec("INSERT INTO profiles(id) VALUES ($1)", buyer)
-		exec(`INSERT INTO commerce_orders(order_id,user_id,coach_id,product,state,is_test,paid_at,provision_completed_at)
- VALUES($1,$2,$3,'standard','in_progress',false,$4,$4)`, id, buyer, owner, now)
-		exec(`INSERT INTO commerce_units(unit_id,order_id,kind,state,provided_at) VALUES($1,$1,'single','provided',$2)`, id, now)
-		record(db.CommerceOrder{UserID: buyer, OrderID: id}, db.CommerceUsCheckout{ReferralCode: &code})
+
+	pendingOrder := f.friendPurchase(t, f.profile(), now.Add(time.Hour))
+	availableOrder := f.friendPurchase(t, f.profile(), now.Add(-time.Hour))
+	usedOrder := f.friendPurchase(t, f.profile(), now.Add(-time.Hour))
+	if err := f.s.activateReferralGrants(f.ctx, uuid.Nil); err != nil {
+		t.Fatal(err)
 	}
-	coupons, err := s.listCommerceCoupons(ctx, owner, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 1 || coupons[0].Status != commerce.CouponPending {
-		t.Fatalf("pending coupon %+v %v", coupons, err)
-	}
+	// 1枚は使用済みにする。
+	f.exec(`UPDATE commerce_coupons SET status='used' WHERE coupon_id=$1`, "referral20:"+usedOrder)
+
 	// 全額返金確定時に finalizeUSDUnitRefund が呼ぶ無効化（冪等に2回）。
 	for i := 0; i < 2; i++ {
-		if err := s.q.VoidReferralOriginOrder(ctx, "origin"); err != nil {
+		if err := f.s.q.VoidReferralOriginOrder(f.ctx, f.origin); err != nil {
 			t.Fatal(err)
 		}
 	}
+
 	var voided bool
-	if err := s.pool.QueryRow(ctx, "SELECT voided_at IS NOT NULL AND closed_at IS NOT NULL FROM coaching_referral_codes WHERE code=$1", code).Scan(&voided); err != nil || !voided {
+	if err := f.s.pool.QueryRow(f.ctx,
+		"SELECT voided_at IS NOT NULL AND closed_at IS NOT NULL FROM coaching_referral_codes WHERE code=$1",
+		f.code).Scan(&voided); err != nil || !voided {
 		t.Fatalf("cycle not voided: %v %v", voided, err)
 	}
-	coupons, err = s.listCommerceCoupons(ctx, owner, commerce.CurrencyUSD)
-	if err != nil || len(coupons) != 1 || coupons[0].Status != commerce.CouponCanceled {
-		t.Fatalf("coupon after origin refund %+v %v", coupons, err)
+	got := f.grantStatuses(t)
+	if got[pendingOrder] != "canceled" || got[availableOrder] != "canceled" {
+		t.Fatalf("grants after origin refund: %v", got)
 	}
-	for _, id := range []string{"one", "two"} {
-		row, err := s.q.GetCommerceReferralCountByOrder(ctx, id)
+	if got[usedOrder] == "canceled" {
+		t.Fatalf("used grant clawed back: %v", got)
+	}
+	statusByID := map[string]commerce.CouponStatus{}
+	for _, c := range f.coupons(t) {
+		statusByID[c.ID] = c.Status
+	}
+	if statusByID["referral20:"+pendingOrder] != commerce.CouponCanceled ||
+		statusByID["referral20:"+availableOrder] != commerce.CouponCanceled ||
+		statusByID["referral20:"+usedOrder] != commerce.CouponUsed {
+		t.Fatalf("coupons after origin refund: %v", statusByID)
+	}
+	// 使用済みの相殺記録は作らない（遡及取り立てなし）。
+	var offset int64
+	if err := f.s.pool.QueryRow(f.ctx,
+		`SELECT COALESCE((SELECT balance_minor FROM referral_offsets WHERE owner_id=$1 AND currency='USD'),0)`,
+		f.owner).Scan(&offset); err != nil || offset != 0 {
+		t.Fatalf("offset after origin refund=%d err=%v", offset, err)
+	}
+	for _, orderID := range []string{pendingOrder, availableOrder} {
+		row, err := f.s.q.GetCommerceReferralCountByOrder(f.ctx, orderID)
 		if err != nil || row.Status != "dissolved" || row.PairKey != nil {
-			t.Fatalf("count %s after origin refund %+v %v", id, row, err)
+			t.Fatalf("count %s after origin refund %+v %v", orderID, row, err)
 		}
 	}
-	var dissolved bool
-	if err := s.pool.QueryRow(ctx, "SELECT dissolved AND NOT active FROM commerce_coupon_pairs WHERE referrer_id=$1", owner).Scan(&dissolved); err != nil || !dissolved {
-		t.Fatalf("pair not dissolved: %v %v", dissolved, err)
-	}
-	if c, err := usableUSDReferralCode(ctx, s.q, uuid.New(), code); err != nil || c != nil {
+	if c, err := usableUSDReferralCode(f.ctx, f.s.q, f.profile(), f.code); err != nil || c != nil {
 		t.Fatalf("voided code usable: %v %v", c, err)
+	}
+	if _, reason, err := f.s.q.ReferralDiscountEligibility(f.ctx, f.profile(), f.code); err != nil || reason != "invalid" {
+		t.Fatalf("voided code discount reason=%q err=%v", reason, err)
 	}
 }

@@ -173,7 +173,7 @@ it("US文書4点すべてに英語版が正式・優先する条項があり版�
     expect(text).toContain("this English version prevails");
   }
   expect(usLegalVersions).toEqual({
-    terms: "us-terms-2026-12-20b",
+    terms: "us-terms-2026-12-21b",
     privacy: "us-privacy-2026-12-17b",
     consumerHealthData: "chdpp-2026-12-17",
     coachAddendum: "coach-addendum-2026-12-17",
@@ -239,10 +239,15 @@ it("#2103: 米国版§2に助言実施の自己責任があり、§15に効力�
   expect(s15).toContain("there was no monetary cap, no exclusion of indirect or consequential damages or lost profits");
   expect(s15).toContain("billing periods that begin on or after the effective date");
   expect(s15).toContain("Even if the consent log records this version");
+  const eligibility = usTermsSections.find((sec) => sec.title.startsWith("3."))!;
+  expect(eligibility.body.join("\n")).toContain("requests to a coach residing outside Japan are available only to buyers who are confirmed to be at least 18 years old");
+  expect(eligibility.body.join("\n")).toContain("A minor may not place such an order even with a guardian's permission.");
+  expect(s15).toContain("Transitional provision for the December 21, 2026 revision (age condition for coaches residing outside Japan)");
+  expect(s15).toContain("no purchase by a minor from such a coach has been established");
   const html = renderToStaticMarkup(<UsTermsPage />);
-  expect(html).toContain("Last updated: December 20, 2026");
-  expect(html).toContain("takes effect on January 18, 2027 (Japan time)");
-  expect(usLegalVersions.terms).toBe("us-terms-2026-12-20b");
+  expect(html).toContain("Last updated: December 21, 2026");
+  expect(html).toContain("take effect on January 18, 2027 (Japan time)");
+  expect(usLegalVersions.terms).toBe("us-terms-2026-12-21b");
   // 本文を変えていない文書の版は上げない。
   expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-17b");
   expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-17");

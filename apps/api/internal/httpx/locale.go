@@ -122,7 +122,12 @@ func isCoachAddressed(ctx context.Context, q *db.Queries, recipient uuid.UUID, u
 // 本文に名前・金額・日時が入るものは置き換えない（日本語フォールバック）。
 var pushTitleEN = map[string]string{
 	// 添削ワークフロー
-	"スタンダードの依頼が届きました":         "New Standard request",
+	"スタンダードの依頼が届きました": "New Standard request",
+	// 動画の保持期限（video_retention_notices.go の retentionNoticeMessage と同じ文。本体 #2171）
+	"動画を見返せる期限のお知らせ":          "Your video retention deadline",
+	"確認質問のやりとりが終了しました":        "The follow-up period ended",
+	"選手が動画の削除を依頼しました":         "The athlete requested video deletion",
+	"コーチが投稿動画を削除しました":         "The coach removed their videos",
 	"プレミアムの依頼が届きました":          "New Premium request",
 	"スタンダードの引受期限が近づいています":     "Standard request expiring soon",
 	"スタンダードの依頼が期限を過ぎました":      "Standard request expired",
@@ -243,6 +248,10 @@ var pushTitleEN = map[string]string{
 // 名前・金額・日時が入る本文はここに置かず、日本語のまま出す。
 // 通知は表題1行だけにして本文は原則空にした（本体 #609）。空の本文は置き換えずに空のまま出す。
 var pushBodyEN = map[string]string{
+	// 動画の保持期限（video_retention_notices.go の retentionNoticeMessage と同じ文。本体 #2171）
+	"確認質問への補足期限（7日）が過ぎました。":                                    "The seven-day deadline to add a clarification has passed.",
+	"注文は継続します。TrackTalkでは依頼の動画を再生できません。":                       "The order is still active. Its videos are no longer available in TrackTalk.",
+	"回答の文章は引き続き見られます。":                                         "You can still view the written response.",
 	"まだ差し引いていない分は取り消し、差し引いた分は次の支払いで戻します。":                      "Any amount not yet deducted is canceled, and any amount already deducted will be returned in your next payout.",
 	"判断を維持し、差引きを再開します。回答は報酬画面で確認できます。":                         "We are keeping the decision and resuming the deduction. You can read our answer on your payouts screen.",
 	"お支払い情報の住所がお申し込み時の州と一致しなかったため、全額を返金します":                    "The billing address didn't match the state you declared when ordering, so we will refund the full amount.",
@@ -291,7 +300,7 @@ var pushBodyEN = map[string]string{
 	"TrackTalk を開いて確認してください":              "Open TrackTalk to check",
 	referralRewardTerms: "One 20% OFF coupon: no minimum or discount cap / valid for 6 months from activation / only the recipient can use it / no cash refund / one per request / cannot be combined with a referral-code discount",
 	"運営者・コーチの都合で終了した申込みに使ったクーポンを出し直しました。" + referralRewardTerms: "We reissued your coupon after the operator or coach ended your request. One 20% OFF coupon: no minimum or discount cap / valid for 6 months from activation / only the recipient can use it / no cash refund / one per request / cannot be combined with a referral-code discount",
-	"友達の購入が確定しました。コーチの回答返却と回答期限（48時間）の経過後に、20%OFFクーポン1枚が使えるようになります。有効化から6か月有効／最低利用額・割引上限なし／本人のみ／現金への払戻しはできません／1回の申込に1枚まで。返金・チャージバックの場合は取り消されます。": "Your friend's purchase is confirmed. One 20% OFF coupon becomes usable after the coach's response is returned and the 48-hour response deadline has passed. Valid for 6 months from activation / no minimum or discount cap / recipient only / no cash refund / one per request. It is canceled if the purchase is refunded or charged back.",
+	"友達の購入が確定しました。コーチから回答が返却された時点で、20%OFFクーポン1枚が使えるようになります。有効化から6か月有効／最低利用額・割引上限なし／本人のみ／現金への払戻しはできません／1回の申込に1枚まで。返金・チャージバックの場合は取り消されます。": "Your friend's purchase is confirmed. One 20% OFF coupon becomes usable as soon as the coach's response is returned. Valid for 6 months from activation / no minimum or discount cap / recipient only / no cash refund / one per request. It is canceled if the purchase is refunded or charged back.",
 	"25%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。":                                                     "Your 25% OFF coupon is expiring soon. It cannot be used after the deadline.",
 	"20%OFFクーポンの有効期限が近づいています。期限を過ぎると使えなくなります。":                                                     "Your 20% OFF coupon is expiring soon. It cannot be used after the deadline.",
 	"¥1,000クーポン2枚（合計2,000円分）：3,000円以上の申込みで使えます／付与日から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで": "Two ¥1,000 coupons (¥2,000 total): usable on requests of ¥3,000 or more / valid for 6 months from issue / only the recipient can use them / no cash refund / one per request",
@@ -375,6 +384,9 @@ var (
 )
 
 func localizeNotificationBodyPattern(body string) string {
+	if en, ok := retentionDueBodyToEN(body); ok {
+		return en
+	}
 	switch {
 	case planAcceptedBodyPattern.MatchString(body):
 		return planAcceptedBodyPattern.ReplaceAllString(body, `The coach accepted your application for "$1"`)
@@ -523,6 +535,9 @@ var (
 )
 
 func delocalizeNotificationBodyPattern(body string) string {
+	if ja, ok := retentionDueBodyToJA(body); ok {
+		return ja
+	}
 	switch {
 	case planAcceptedBodyPatternEN.MatchString(body):
 		return planAcceptedBodyPatternEN.ReplaceAllString(body, `コーチが「$1」の申し込みを承諾しました`)

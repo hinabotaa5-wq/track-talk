@@ -112,9 +112,17 @@ func (s *Server) storeRegistrationResidence(ctx context.Context, userID uuid.UUI
 				return errRegistrationProofUsed
 			}
 		}
-		return q.RecordRegistrationResidence(ctx, db.RecordRegistrationResidenceParams{
+		if err := q.RecordRegistrationResidence(ctx, db.RecordRegistrationResidenceParams{
 			UserID: userID, Country: r.Country, State: state,
-		})
+		}); err != nil {
+			return err
+		}
+		if r.Country == "US" {
+			// 成人判定済みとして写す。初期設定で生まれた年を聞かないため。
+			_, err := tx.Exec(ctx, `INSERT INTO profiles (id, us_adult_assessed) SELECT $1, true WHERE NOT EXISTS (SELECT 1 FROM deleted_accounts d WHERE d.id = $1) ON CONFLICT (id) DO UPDATE SET us_adult_assessed = true`, userID)
+			return err
+		}
+		return nil
 	})
 	if errors.Is(err, errRegistrationProofUsed) {
 		return false, nil

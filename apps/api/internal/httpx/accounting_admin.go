@@ -46,8 +46,10 @@ func (s *Server) loadAccountingInput(ctx context.Context, period accounting.Peri
 	rows, err := s.pool.Query(ctx, `
 		SELECT order_id, coach_id::text, product, contracted_at, declared_country,
 		       COALESCE(declared_state, ''), COALESCE(billing_state, ''), currency,
-		       price_minor, coupon_minor, tax_minor, charged_minor, status, is_test
-		FROM order_records ORDER BY contracted_at, order_id`)
+		       price_minor, coupon_minor, tax_minor, charged_minor, status, is_test,
+		       -- 率クーポン・紹介コード割引（クーポンなしの割引）は負債でない値引き（#2152）。
+		       COALESCE((SELECT c.discount_percent IS NOT NULL FROM commerce_coupons c WHERE c.coupon_id = r.coupon_id), r.coupon_id IS NULL AND r.coupon_minor > 0)
+		FROM order_records r ORDER BY contracted_at, order_id`)
 	if err != nil {
 		return in, err
 	}
@@ -56,7 +58,7 @@ func (s *Server) loadAccountingInput(ctx context.Context, period accounting.Peri
 		if err := rows.Scan(&o.OrderID, &o.CoachID, &o.Product, &o.ContractedAt,
 			&o.Country, &o.DeclaredState, &o.BillingState, &o.Currency,
 			&o.PriceMinor, &o.CouponMinor, &o.TaxMinor, &o.ChargedMinor,
-			&o.Status, &o.IsTest); err != nil {
+			&o.Status, &o.IsTest, &o.CouponIsDiscount); err != nil {
 			rows.Close()
 			return in, err
 		}
@@ -93,7 +95,8 @@ func (s *Server) loadAccountingInput(ctx context.Context, period accounting.Peri
 	rows, err = s.pool.Query(ctx, `
 		SELECT e.order_id, e.kind, e.occurred_at, e.currency, e.amount_minor,
 		       e.jpy_amount, e.sign::bigint, COALESCE(e.stripe_object_id, ''),
-		       COALESCE(e.coach_id::text, r.coach_id::text), r.is_test
+		       COALESCE(e.coach_id::text, r.coach_id::text), r.is_test,
+		       COALESCE((SELECT c.discount_percent IS NOT NULL FROM commerce_coupons c WHERE c.coupon_id = r.coupon_id), r.coupon_id IS NULL AND r.coupon_minor > 0)
 		FROM order_record_events e
 		JOIN order_records r ON r.order_id = e.order_id
 		ORDER BY e.occurred_at, e.id`)
@@ -104,7 +107,7 @@ func (s *Server) loadAccountingInput(ctx context.Context, period accounting.Peri
 		var e accounting.Event
 		if err := rows.Scan(&e.OrderID, &e.Kind, &e.OccurredAt, &e.Currency,
 			&e.AmountMinor, &e.JPYAmount, &e.Sign, &e.StripeObjectID,
-			&e.CoachID, &e.IsTest); err != nil {
+			&e.CoachID, &e.IsTest, &e.CouponIsDiscount); err != nil {
 			rows.Close()
 			return in, err
 		}

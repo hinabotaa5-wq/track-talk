@@ -101,8 +101,18 @@ func TestCoachingReferralConsultationPurchaseCreatesNoCount(t *testing.T) {
 	}
 }
 
-// grantRewardCoupons は、購入なしの紹介者に2人ぶんの紹介購入で特典クーポンを
-// 付与し、紹介者のID・トークンと特典クーポンのIDを返す。
+// activateReferralGrant は、友達の依頼を返却済みの状態にして、
+// 紹介者のクーポン読み取りで pending を有効化させる。
+func activateReferralGrant(t *testing.T, h http.Handler, referrer string, buyerRequestID string) {
+	t.Helper()
+	execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 hour' WHERE id=$1`, buyerRequestID)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", referrer, nil); rec.Code != 200 {
+		t.Fatalf("activate referral grant %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// grantRewardCoupons は、購入なしの紹介者に友達1人の紹介購入で20%OFFクーポン
+// 1枚を付与し、有効化まで済ませて、紹介者のID・トークンとクーポンのIDを返す。
 func grantRewardCoupons(t *testing.T, h http.Handler, admin string) (uuid.UUID, string, string) {
 	t.Helper()
 	referrerID, referrer := demoRequester(t, h, admin)
@@ -114,22 +124,29 @@ func grantRewardCoupons(t *testing.T, h http.Handler, admin string) (uuid.UUID, 
 	if len(code) != 6 {
 		t.Fatalf("referrer has no code: %q", code)
 	}
-	for i := 0; i < 2; i++ {
-		_, buyer := demoRequester(t, h, admin)
-		capturedCardReviewWithReferral(t, h, buyer, code)
+	_, buyer := demoRequester(t, h, admin)
+	buyerRequest := capturedCardReviewWithReferral(t, h, buyer, code)
+	var couponID, status string
+	var percentOK bool
+	queryRowArgs(t, `SELECT c.id::text, c.status, c.discount_percent=20
+		FROM referral_grants g JOIN coaching_coupons c ON c.id=g.coaching_coupon_id
+		WHERE g.referrer_id=$1`, []any{referrerID}, &couponID, &status, &percentOK)
+	if couponID == "" || status != "unused" || !percentOK {
+		t.Fatalf("available grant coupon=%q status=%s percent20=%v", couponID, status, percentOK)
 	}
-	var couponID string
-	queryRowArgs(t, `SELECT coupon_id::text FROM coaching_referral_rewards WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &couponID)
-	if couponID == "" {
-		t.Fatal("no reward granted")
+	activateReferralGrant(t, h, referrer, buyerRequest)
+	var expiryOK bool
+	queryRowArgs(t, `SELECT status, expires_at > now()+interval '5 months' AND expires_at < now()+interval '7 months'
+		FROM coaching_coupons WHERE id=$1`, []any{couponID}, &status, &expiryOK)
+	if status != "unused" || !expiryOK {
+		t.Fatalf("activated coupon status=%s expiry6months=%v", status, expiryOK)
 	}
 	return referrerID, referrer, couponID
 }
 
-// 特典クーポンを使った後に、数えられていた購入の1件が返金されても、使用済みの
-// クーポンと特典行は取り消されない。
+// 特典クーポンを使った後に、数えられていた購入が返金されても、使用済み
+// クーポンは取り消されず、割引額が相殺残高として記録される。
 func TestCoachingReferralUsedRewardSurvivesRefund(t *testing.T) {
-	t.Skip("#2088: 旧制度（友達2人で25%・周単位）の前提テスト。新制度の検証は TestReferralBoth20OffDiscountAndGrant と TestCoachingReferralFromCapturedReviews。旧テストの新制度への書き換えは残件としてPR本文に明記")
 	fakeCoachingCloudinary(t)
 	h := setupIsolatedStripe(t)
 	admin := adminToken(t, h)
@@ -140,30 +157,33 @@ func TestCoachingReferralUsedRewardSurvivesRefund(t *testing.T) {
 	if len(code) != 6 {
 		t.Fatalf("referrer has no code: %q", code)
 	}
-	_, buyer1 := demoRequester(t, h, admin)
-	_, buyer2 := demoRequester(t, h, admin)
-	counted1 := capturedCardReviewWithReferral(t, h, buyer1, code)
-	capturedCardReviewWithReferral(t, h, buyer2, code)
+	_, buyer := demoRequester(t, h, admin)
+	counted := capturedCardReviewWithReferral(t, h, buyer, code)
 	var active int
 	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &active)
-	if active != 2 {
-		t.Fatalf("friend count = %d, want 2", active)
-	}
-	useRewardCoupon(t, h, admin, referrer)
-	// 数えられていた購入の1件を返金する（完了した返金の支払い状態遷移）。
-	execSQLArgs(t, `UPDATE review_payments SET refunded_yen=amount_yen, status='refunded' WHERE request_id=$1`, counted1)
-	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &active)
 	if active != 1 {
-		t.Fatalf("friend count after refund = %d, want 1", active)
+		t.Fatalf("friend count = %d, want 1", active)
 	}
-	var canceledAt, qualifyingRefundAt *string
-	queryRowArgs(t, `SELECT canceled_at::text, qualifying_refund_at::text FROM coaching_referral_rewards WHERE referrer_id=$1`, []any{referrerID},
-		&canceledAt, &qualifyingRefundAt)
-	if canceledAt != nil {
-		t.Fatalf("used reward was canceled at %s", *canceledAt)
+	activateReferralGrant(t, h, referrer, counted)
+	// ¥8,000 の20%OFF＝¥1,600割引で使う（useRewardCoupon が価格を置く）。
+	useRewardCoupon(t, h, admin, referrer)
+	// 数えられていた購入を返金する（完了した返金の支払い状態遷移）。
+	execSQLArgs(t, `UPDATE review_payments SET refunded_yen=amount_yen, status='refunded' WHERE request_id=$1`, counted)
+	queryRowArgs(t, `SELECT count(*) FROM coaching_referral_counts WHERE referrer_id=$1 AND canceled_at IS NULL`, []any{referrerID}, &active)
+	if active != 0 {
+		t.Fatalf("friend count after refund = %d, want 0", active)
 	}
-	if qualifyingRefundAt == nil {
-		t.Fatal("qualifying refund was not recorded")
+	var grantStatus, reason string
+	var offset int
+	queryRowArgs(t, `SELECT status, cancel_reason, offset_amount_minor FROM referral_grants WHERE referrer_id=$1`,
+		[]any{referrerID}, &grantStatus, &reason, &offset)
+	if grantStatus != "canceled" || reason != "refund" || offset != 1600 {
+		t.Fatalf("grant after refund status=%s reason=%s offset=%d, want canceled/refund/1600", grantStatus, reason, offset)
+	}
+	var balance int
+	queryRowArgs(t, `SELECT balance_minor FROM referral_offsets WHERE owner_id=$1 AND currency='JPY'`, []any{referrerID}, &balance)
+	if balance != 1600 {
+		t.Fatalf("offset balance = %d, want 1600", balance)
 	}
 	var used, canceled int
 	queryRowArgs(t, `SELECT count(*) FILTER (WHERE status='used'), count(*) FILTER (WHERE status='canceled')

@@ -6,10 +6,10 @@ import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/compo
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L, currentLocale } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
-import { UsOrderingNotOpenNotice } from "@/components/us-ordering-notice";
+import { UsOrderingClosedNotice } from "@/components/us-ordering-notice";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
 import { ReviewCouponChoices } from "@/components/review-coupon-choices";
-import { usdCheckoutRequest, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
+import { usdCheckoutRequest, usQuoteDiscountKind, type UsConfirmedTaxQuote } from "@/lib/us-tax-quote";
 
 import { useSolicitationGuard } from "@/components/contact-notice";
 import { FormError } from "@/components/form-error";
@@ -198,8 +198,8 @@ function StandardRequestPage() {
   const couponBlocked = !isUS && !!coach && !selectedCoupon;
   const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
   // 割引は1種類だけ：クーポン選択時は紹介割引なし、カード＋紹介コード入力時は初回20%割引を表示する。
-  const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0
-    : !isUS && method !== "coupon" && referralCode.trim() ? Math.floor(totalPrice * 20 / 100) : 0;
+  const referralDiscountYen = !isUS && method !== "coupon" && referralCode.trim() ? Math.floor(totalPrice * 20 / 100) : 0;
+  const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0 : referralDiscountYen;
   const cashPrice = couponCashPrice(totalPrice, couponYen);
   const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
   // 米国購入は請求先住所で税額・総額が確定するまで確定できない（US配線 A07）。
@@ -644,7 +644,7 @@ function StandardRequestPage() {
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
-            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
+            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
             confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
             confirmDisabled={!usConsentReady || !usTaxReady}
@@ -688,6 +688,8 @@ function StandardRequestPage() {
         </div>
       ) : (
         <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
+          {/* #2155: 最終段で止まる理由は、入力を始める前に知らせる（購入スイッチが閉じている告知は従来どおり送信欄だけ）。 */}
+          {usOrderingClosed(residence) && residence.purchaseReason !== "us_purchase_disabled" ? <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} /> : null}
           <fieldset disabled={pending} className="space-y-2">
             <legend className="text-sm font-semibold">{L("種目")}</legend>
             <div className="flex flex-wrap gap-2">
@@ -821,8 +823,8 @@ function StandardRequestPage() {
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
               <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
-                  {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}
+                <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
+                  {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })}
                   {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
                 </button>
                 {couponsUsable ? (
@@ -840,6 +842,11 @@ function StandardRequestPage() {
               ) : null}
               {method === "card" ? (
                 <p className="text-xs text-slate-300">{reviewPayMethodLabels.card}</p>
+              ) : null}
+              {!isUS && referralDiscountYen > 0 ? (
+                <div className="space-y-1 text-sm" aria-label={L("紹介コード割引の内訳")}>
+                  <p>{L("価格 {price}（税込） − 紹介コード割引（20%OFF） {coupon} ＝ お支払い {pay}（税込）", { price: displayBilledPrice(totalPrice), coupon: displayBilledPrice(referralDiscountYen), pay: displayBilledPrice(cashPrice) })}</p>
+                </div>
               ) : null}
               {!isUS && method === "coupon" && couponsUsable ? (
                 <div className="space-y-1 text-sm" aria-label={L("クーポンの内訳")}>
@@ -861,7 +868,7 @@ function StandardRequestPage() {
           {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
           {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coach.name ?? L("名前なし")} kind="standard" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
           {usOrderingClosed(residence) ? (
-            <UsOrderingNotOpenNotice />
+            <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} />
           ) : (
             <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady}>
               {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}

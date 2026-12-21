@@ -10,7 +10,7 @@ import (
 )
 
 // #2088: 初回購入の紹介コード20%割引、重ねがけ禁止、友達1人ごとのpending付与と
-// 履行完了+48時間後の有効化、相殺残高の表示を確認する。
+// 履行完了（返却）時点の有効化、相殺残高の表示を確認する。
 func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -57,21 +57,17 @@ func TestReferralBoth20OffDiscountAndGrant(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", coach, responseBody()); rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
-	// 紹介者へpending 1枚。期限前は使えない。
-	var pending int
-	queryRowArgs(t, `SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND buyer_id=$2 AND status='pending'`,
-		[]any{ownerID, buyerID}, &pending)
-	if pending != 1 {
-		t.Fatalf("pending grants = %d", pending)
+	// 紹介者へ1枚。返却時点で有効化し、回答期限（due_at）の経過は待たない（#2142）。
+	var available int
+	queryRowArgs(t, `SELECT count(*) FROM referral_grants WHERE referrer_id=$1 AND buyer_id=$2 AND status='available'`,
+		[]any{ownerID, buyerID}, &available)
+	if available != 1 {
+		t.Fatalf("available grants = %d", available)
 	}
 	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 ||
-		!strings.Contains(rec.Body.String(), `"pending"`) {
-		t.Fatalf("coupons pending %d %s", rec.Code, rec.Body.String())
-	}
-	// due_at を過去にすると読み取りで有効化し、期限は有効化から6か月。
-	execSQLArgs(t, `UPDATE review_requests SET due_at=now()-interval '1 hour' WHERE id=$1`, created.ID)
-	if rec := doJSON(t, h, http.MethodGet, "/v1/me/coaching/coupons", owner, nil); rec.Code != 200 {
-		t.Fatalf("coupons activate %d %s", rec.Code, rec.Body.String())
+		!strings.Contains(rec.Body.String(), `"discount_percent":20`) ||
+		strings.Contains(rec.Body.String(), `"pending":[{`) {
+		t.Fatalf("coupons available %d %s", rec.Code, rec.Body.String())
 	}
 	var status string
 	var expiryOK bool

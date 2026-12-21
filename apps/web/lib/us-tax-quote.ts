@@ -55,3 +55,9 @@ export function usBillingAddressComplete(address: UsBillingAddress): boolean {
 export function formatUsdCents(cents: number): string {
   return formatBasePrice({ currency: "USD", amount_minor: cents });
 }
+
+// usQuoteDiscountKind は、確定した見積りの割引 C が紹介コード割引かクーポンかを返す（確認画面の見出し用、本体 #2172）。
+// サーバはクーポンを使ったときだけ coupon_id を返し、紹介コード割引では coupon_id なしで coupon_cents に20%の額を入れる。
+export function usQuoteDiscountKind(quote: Pick<UsConfirmedTaxQuote, "coupon_cents" | "coupon_id"> | null | undefined): "coupon" | "referral" {
+  return quote && quote.coupon_cents > 0 && !quote.coupon_id ? "referral" : "coupon";
+}

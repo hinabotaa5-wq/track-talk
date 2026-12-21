@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatUsdCents, usBillingAddressComplete } from "./us-tax-quote";
+import { formatUsdCents, usBillingAddressComplete, usQuoteDiscountKind } from "./us-tax-quote";
 import { usTaxQuoteErrorMessage } from "./us-copy";
 import { installEnglish, setActiveLocale } from "./i18n";
 import { en } from "./i18n-en";
@@ -46,5 +46,15 @@ describe("us-tax-quote", () => {
     } finally {
       setActiveLocale("ja");
     }
+  });
+});
+
+// 本体 #2172：見積りの割引が紹介コード割引かクーポンかは coupon_id の有無で分かる。
+describe("usQuoteDiscountKind", () => {
+  it("coupon_id なしの割引は紹介コード割引、coupon_id ありはクーポン、割引なし・未確定はクーポン扱い", () => {
+    expect(usQuoteDiscountKind({ coupon_cents: 1000 })).toBe("referral");
+    expect(usQuoteDiscountKind({ coupon_cents: 1000, coupon_id: "c1" })).toBe("coupon");
+    expect(usQuoteDiscountKind({ coupon_cents: 0 })).toBe("coupon");
+    expect(usQuoteDiscountKind(null)).toBe("coupon");
   });
 });

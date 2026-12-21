@@ -37,15 +37,22 @@ import (
 // プライバシー・CHDPP・追加条項は本文を変えていないため版を上げない。
 // us-terms-2026-12-20b: 本体 #2088（紹介した方も紹介された方も20%OFF）。
 // 同日版 us-terms-2026-12-20（#2103）と区別するため枝番にする。
+// us-terms-2026-12-21: 本体 #2122（§3に日本国外に住むコーチは18歳以上のみを追記し、実装と規約を一致させる）。
+// 効力発生日は 2027-01-18（日本時間）で、周知開始（掲載とベル通知の遅い方）は
+// 2027-01-04 までに行うことが条件。間に合わない場合はデプロイ・通知の前に
+// 効力発生日を後ろへ移すこと。
+// us-terms-2026-12-21b: 本体 #2142（§4 紹介クーポンはコーチの回答返却時点で
+// 有効化し、48時間期限の経過待ちを廃止）。効力はデプロイ時から、ベル送信なし。
 const (
-	usTermsVersion         = "us-terms-2026-12-20b"
+	usTermsVersion         = "us-terms-2026-12-21b"
 	usPrivacyVersion       = "us-privacy-2026-12-17b"
 	usCHDPPVersion         = "chdpp-2026-12-17"
 	usCoachAddendumVersion = "coach-addendum-2026-12-17"
 	// coachTermsVersion は海外コーチ向け Terms of Engagement の版
 	// （Web の lib/coach-terms.ts と一致させる）。
 	// 2026-12-18: 穴調査 11-4（1B. No medical advice を追加）。
-	coachTermsVersion = "2026-12-18"
+	// 2026-12-21: 本体 #2137（clause 7にコーチは18歳以上を追加）。
+	coachTermsVersion = "2026-12-21"
 )
 
 // usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・
