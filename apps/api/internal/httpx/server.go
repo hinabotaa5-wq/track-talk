@@ -62,6 +62,8 @@ type Server struct {
 	inviteFails coachInviteFailureLimiter
 	// noticeAgg は問い合わせ・通報の運営者通知の集約状態（本体 #1963）。ゼロ値のまま使える。
 	noticeAgg operatorNoticeAggregator
+	// opsAlertTest は警告メールの試験送信のクールダウン（本体 #2177、プロセス内メモリ）。ゼロ値のまま使える。
+	opsAlertTest opsAlertTestGate
 	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
 	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
@@ -331,6 +333,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/admin/ops/orders/{id}", s.adminOpsOrderDetail)
 			r.Post("/admin/ops/sales-stop", s.adminOpsStopSales)
 			r.Post("/admin/ops/sales-resume", s.adminOpsResumeSales)
+			r.Post("/admin/ops/alert-test", s.adminOpsAlertTest)
 			r.Get("/admin/ttm-rates", s.adminListTTMRates)
 			r.Post("/admin/ttm-rates/import", s.adminImportTTMRates)
 			r.Get("/admin/ttm-rates/export", s.adminExportTTMRates)

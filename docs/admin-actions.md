@@ -24,6 +24,7 @@
 | `PUT /v1/admin/meet-sessions`、`PUT /v1/admin/meet-resources` | request（対象 NULL） | 丸ごと置き換える一括操作 |
 | `POST /v1/admin/*-translations/backfill`（3本） | request（対象 NULL） | まとめて翻訳する一括処理 |
 | `POST /v1/admin/announcements/test` | request（対象 NULL） | 運営者自身にだけ届く試し送信 |
+| `POST /v1/admin/ops/alert-test` | request（対象 NULL） | 設定済みの宛先への警告メールの試験送信（本体 #2177） |
 | `POST /v1/admin/coaching/payouts/run` | request（対象 NULL） | 送金の一括実行（外部への送金は巻き戻せない。送金ごとの記録は `coach_payouts`） |
 
 添削デモの招待コード（`POST /v1/admin/coaching/demo-codes`）は本体 #1546 で撤去した。発行時に書いた過去の `demo_code.create` 行はそのまま残る（追記専用で消さない）。`action` は自由文字列で、履歴を読む側（SQL での確認）は知らない action があっても壊れない。

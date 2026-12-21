@@ -43,6 +43,7 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/post-translations/backfill":          "request: 同上（投稿の翻訳）",
 	"POST /v1/admin/coaching-translations/backfill":      "request: 同上（コーチングの翻訳）",
 	"POST /v1/admin/announcements/test":                  "request: 運営者自身にだけ届く試し送信で、作るものの記録は要らない",
+	"POST /v1/admin/ops/alert-test":                      "request: 設定済みの宛先への警告メールの試験送信で、作るものの記録は要らない（本体 #2177）",
 	"POST /v1/admin/coaching/payouts/run":                "request: 送金対象をまとめて処理する一括操作で、外部への送金は巻き戻せない（送金ごとの記録は coach_payouts）",
 	"POST /v1/admin/launch-gates/tier1":                  "request: Tier1停止状態そのものの変更で、対象が1件に決まらない（A23）",
 	"POST /v1/admin/us-exposure/start":                   "request: 露出期間の開始で、対象が1件に決まらない（本体 #1903）",

@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
@@ -81,6 +82,92 @@ export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
       ) : (
         <p>{L("警告はありません。")}</p>
       )}
+    </div>
+  );
+}
+
+type AlertTestResult =
+  | { kind: "sent" }
+  | { kind: "setup"; code: string }
+  | { kind: "cooldown" }
+  | { kind: "failed" };
+
+function alertTestSetupMessage(code: string): string {
+  switch (code) {
+    case "ops_alert_email_missing":
+      return L("警告メールの宛先（OPS_ALERT_EMAIL）が設定されていないため送信しませんでした。宛先を設定してから再度お試しください。");
+    case "ops_alert_email_placeholder":
+      return L("警告メールの宛先（OPS_ALERT_EMAIL）が設定例のプレースホルダーのままのため送信しませんでした。実在する宛先に設定してから再度お試しください。");
+    case "mail_not_configured":
+      return L("メールの送信設定（SMTP または Resend）がないため送信しませんでした。送信設定をしてから再度お試しください。");
+    default:
+      return L("送信の設定に問題があるため送信しませんでした。");
+  }
+}
+
+function alertTestMessage(result: AlertTestResult): string {
+  switch (result.kind) {
+    case "sent":
+      return L("試験メールを送信しました。受信箱を確認してください。");
+    case "setup":
+      return alertTestSetupMessage(result.code);
+    case "cooldown":
+      return L("試験送信は60秒に1回までです。しばらく待ってから再度お試しください。");
+    default:
+      return L("送信できませんでした。時間をおいて再度お試しください。");
+  }
+}
+
+// 本体 #2177: 運営への警告メールを、設定済みの宛先（OPS_ALERT_EMAIL）へ1通だけ試験送信する。
+// 宛先アドレスは画面に出さない。「送信しました」は送信の受付までで、届いたかは受信箱で確かめる。
+export function OpsAlertTestSend({ token }: { token: string }) {
+  const confirm = useConfirm();
+  const [sending, setSending] = useState(false);
+  const [result, setResult] = useState<AlertTestResult | null>(null);
+
+  async function send() {
+    const ok = await confirm({
+      title: L("設定済みの宛先へ警告メールの試験送信を1通送りますか？"),
+      body: L("異常は起こさず、試験であることが分かる固定の文面を送ります。"),
+      confirmLabel: L("試験送信する"),
+    });
+    if (!ok) return;
+    setSending(true);
+    setResult(null);
+    try {
+      await apiFetch("/v1/admin/ops/alert-test", { token, method: "POST" });
+      setResult({ kind: "sent" });
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.status === 409) {
+        setResult({ kind: "setup", code: err.code });
+      } else if (err instanceof ApiRequestError && err.status === 429) {
+        setResult({ kind: "cooldown" });
+      } else {
+        setResult({ kind: "failed" });
+      }
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2" data-testid="ops-alert-test">
+      <h2 className="font-semibold">{L("警告メールの試験送信")}</h2>
+      <p className="text-sm">
+        {L("設定済みの宛先へ、警告メールの試験送信を1通送ります。届いたかと不達通知が来ていないかは受信箱で確認してください。")}
+      </p>
+      <Button disabled={sending} onClick={() => void send()}>
+        {sending ? L("送信中…") : L("試験送信する")}
+      </Button>
+      {result ? (
+        <p
+          role="status"
+          data-result={result.kind}
+          className={result.kind === "sent" ? "text-sm" : "text-sm text-destructive"}
+        >
+          {alertTestMessage(result)}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -197,6 +284,8 @@ export function AdminOps({ token }: { token: string }) {
           ))}
         </ul>
       </div>
+
+      <OpsAlertTestSend token={token} />
 
       {gate && !gate.stopped ? (
         <div className="space-y-2">
