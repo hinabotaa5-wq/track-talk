@@ -85,8 +85,9 @@ export function useResidence(token: string | null): { country: string; state: st
 }
 
 // 米国居住で、購入スイッチが閉じているために申し込めない（本体 #1991）。
-// #2155: 最終段（支払い画面作成）で止まる理由（受付期間外・件数の上限・販売停止・居住地変更直後）も閉じる。
-export const usOrderingClosedReasons = ["us_purchase_disabled", "us_exposure_window", "us_exposure_limit", "us_sale_gate", "residence_recently_changed"];
+// #2155: 最終段（支払い画面作成）で止まる理由（受付期間外・件数の上限・販売停止・居住地変更直後）と、
+// 保存済みの生年が未成年を示す理由（#2149）も閉じる。
+export const usOrderingClosedReasons = ["us_purchase_disabled", "us_exposure_window", "us_exposure_limit", "us_sale_gate", "residence_recently_changed", "us_birth_data_underage"];
 
 export function usOrderingClosed(residence: { country: string; purchaseReason: string }): boolean {
   return residence.country === "US" && usOrderingClosedReasons.includes(residence.purchaseReason);
