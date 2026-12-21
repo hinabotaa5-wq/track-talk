@@ -133,7 +133,7 @@ func TestAlertOpsNotConfigured(t *testing.T) {
 		}
 	}
 	// 実在の運営者アドレスが宛先なら送る。
-	s = &Server{cfg: config.Config{OpsAlertEmail: "tracktalk.office@gmail.com"}, mail: mail.Client{DevLog: true}}
+	s = &Server{cfg: config.Config{OpsAlertEmail: "ops-alert@example.com"}, mail: mail.Client{DevLog: true}}
 	if !s.alertOps(ctx, "件名", "本文", "key-real") {
 		t.Fatal("real recipient: not alerted")
 	}

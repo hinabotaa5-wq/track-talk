@@ -114,6 +114,6 @@ func (s *Server) sendNYNotice(ctx context.Context, q *db.Queries, id uuid.UUID, 
 		subject = "NY就労コーチへの支払いを換算できません"
 		values = fmt.Sprintf("有効合算・実支払いは換算不可。手入力下限 %d セント。支払日のTTMを確認してください。", rec.NYPaymentAggregateCents)
 	}
-	msg := mail.Message{To: operatorNoticeTo, Subject: subject, Text: strings.Join([]string{profile.Name, values, s.operatorAdminLink() + "/coaching/coach-matrix"}, "\n")}
+	msg := mail.Message{Subject: subject, Text: strings.Join([]string{profile.Name, values, s.operatorAdminLink() + "/coaching/coach-matrix"}, "\n")}
 	return s.notifyOperatorNotice(ctx, msg, fmt.Sprintf("ny-%s-%s-%d", id, kind, now.UnixNano()), "coach_id", id.String())
 }
