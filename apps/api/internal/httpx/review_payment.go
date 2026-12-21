@@ -193,7 +193,10 @@ func (s *Server) checkoutReviewRequest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	url, err := s.reviewCheckoutFor(r.Context(), rr, p, req.Method, req.ReferralCode, req.minorDeclarationReq)
+	// 開き直しでは紹介コードを受け付けない（#2151）。申込み時に紹介コード割引が付いた依頼は、
+	// reviewCheckoutFor が申込み時のコード（スナップショット）を使う。それ以外では、古い Web から
+	// referral_code が届いても割引されない支払いに紹介を記録しないよう、エラーにせず無視する。
+	url, err := s.reviewCheckoutFor(r.Context(), rr, p, req.Method, "", req.minorDeclarationReq)
 	if err != nil {
 		writeCheckoutError(w, err)
 		return
