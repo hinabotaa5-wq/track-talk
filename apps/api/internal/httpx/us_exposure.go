@@ -240,7 +240,7 @@ func numericToFloat(n pgtype.Numeric) (float64, error) {
 }
 
 func (s *Server) notifyUSExposureOperator(ctx context.Context, subject, text string) {
-	msg := mail.Message{To: operatorNoticeTo, Subject: "[TrackTalk] " + subject, Text: text + "\n管理画面：" + s.operatorAdminLink()}
+	msg := mail.Message{Subject: "[TrackTalk] " + subject, Text: text + "\n管理画面：" + s.operatorAdminLink()}
 	s.notifyOperatorNotice(ctx, msg, "us-exposure-"+subject+"-"+s.now().UTC().Format("20060102150405"), "kind", "us_exposure")
 }
 

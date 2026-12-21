@@ -38,7 +38,7 @@ func profileUpdateBody() map[string]any {
 		"events":       []string{"100m"},
 		"best_record":  "100m 10秒95（2025年）",
 		"achievements": "インターハイ 100m 準決勝",
-		"sns_urls":     []string{"https://example-club.jp/"},
+		"sns_urls":     []string{"https://www.instagram.com/example_club/"},
 		"hitokoto":     "よろしくお願いします",
 	}
 }
@@ -251,5 +251,46 @@ func TestCoachApplicationHitokoto(t *testing.T) {
 	rec = doJSON(t, h, http.MethodGet, "/v1/coach/me", ta, nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"hitokoto":""`) {
 		t.Fatalf("hitokoto changed on invalid submit %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// 本体 #2184: SNS 欄の URL は主要 SNS のドメインだけ。許可外は登録時に理由つきで断る。
+// 保存済みの許可外の値は勝手に消さず、そのまま残して保存・表示できる。
+func TestCoachProfileUpdateSnsDomainAllowlist(t *testing.T) {
+	h := setup(t)
+	applicant := uuid.New()
+	ta := token(t, applicant)
+	applyApproveCoach(t, h, applicant, ta)
+
+	// 許可外ドメインの新規登録は 422、理由が sns_urls に出る。
+	body := profileUpdateBody()
+	body["sns_urls"] = []string{"https://example.com/lesson"}
+	rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, body)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Instagram・X・YouTube・TikTok・Facebook・LINE・note・Threads のものだけ") {
+		t.Fatalf("disallowed = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 許可ドメインは登録・表示できる。
+	body["sns_urls"] = []string{"https://www.instagram.com/example_coach/", "https://www.youtube.com/@example_coach"}
+	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, body); rec.Code != http.StatusOK {
+		t.Fatalf("allowed = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// 以前から保存されている許可外の値（本 Issue 前の登録）は、そのまま残して他の欄を保存できる。
+	execSQLArgs(t, `UPDATE coach_profiles SET sns_urls = $2 WHERE profile_id = $1`, applicant, []string{"https://example-club.jp/lesson", "https://www.instagram.com/example_coach/"})
+	body["sns_urls"] = []string{"https://example-club.jp/lesson", "https://www.instagram.com/example_coach/"}
+	body["hitokoto"] = "よろしくお願いします"
+	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, body); rec.Code != http.StatusOK {
+		t.Fatalf("keep existing = %d %s", rec.Code, rec.Body.String())
+	}
+	var saved []string
+	queryRowArgs(t, `SELECT sns_urls FROM coach_profiles WHERE profile_id = $1`, []any{applicant}, &saved)
+	if strings.Join(saved, ",") != "https://example-club.jp/lesson,https://www.instagram.com/example_coach/" {
+		t.Fatalf("saved = %v", saved)
+	}
+	// 保存済みの値を残したまま、許可外の値を新しく足すことはできない。
+	body["sns_urls"] = []string{"https://example-club.jp/lesson", "https://example.com/other"}
+	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, body); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("add disallowed with existing = %d %s", rec.Code, rec.Body.String())
 	}
 }

@@ -15,18 +15,18 @@ import (
 // 身元情報の閲覧通知（#431 作業1、運営者決定 2026-11-11）。
 // 管理画面が身元専用サービスで身元情報を表示したあとに、対象コーチの識別子と表示時刻だけをここへ渡し、
 // 本体の既存のメール送信で運営者へ1通知らせる。身元専用サービス（金庫）側には送信設定も秘密も置かない。
+// 宛先は運営者通知と同じ設定値（OPERATOR_NOTICE_EMAIL、本体 #2180）。
 // ここは身元情報の値を受け取らない（未知の項目は 400 で拒否する）ので、メール・ログ・エラーにも値は出ない。
 const (
-	identityViewNoticeTo      = "tracktalk.office@gmail.com"
 	identityViewNoticeSubject = "身元情報の閲覧通知"
 	// 表示時刻として受け付ける幅。画面の時計ずれと再送を見込み、明らかに古い・未来の時刻は受け付けない。
 	identityViewNoticePast   = time.Hour
 	identityViewNoticeFuture = 5 * time.Minute
 )
 
-func identityViewNoticeMail(coach uuid.UUID, viewedAt time.Time) mail.Message {
+func identityViewNoticeMail(to string, coach uuid.UUID, viewedAt time.Time) mail.Message {
 	return mail.Message{
-		To:      identityViewNoticeTo,
+		To:      to,
 		Subject: identityViewNoticeSubject,
 		Text: fmt.Sprintf("管理画面でコーチの身元情報が表示されました。対象コーチID：%s／時刻：%s。このメールに身元情報の値は含まれていません。心当たりがない場合はアカウント乗っ取り対応ランブックに従ってください。",
 			coach, viewedAt.In(jst.Zone).Format("2006-01-02 15:04:05 JST")),
@@ -57,7 +57,13 @@ func (s *Server) notifyIdentityView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := "identity-view-" + coach.String() + "-" + in.ViewedAt.UTC().Format(time.RFC3339Nano)
-	if err := s.sendMailOnce(r.Context(), identityViewNoticeMail(coach, in.ViewedAt), key); err != nil {
+	to, err := s.operatorNoticeRecipient()
+	if err != nil {
+		slog.Warn("identity view notice mail failed", "coach_id", coach, "err", err)
+		Error(w, http.StatusServiceUnavailable, "mail_unavailable", "通知を送れませんでした")
+		return
+	}
+	if err := s.sendMailOnce(r.Context(), identityViewNoticeMail(to, coach, in.ViewedAt), key); err != nil {
 		slog.Warn("identity view notice mail failed", "coach_id", coach, "err", err)
 		Error(w, http.StatusServiceUnavailable, "mail_unavailable", "通知を送れませんでした")
 		return
