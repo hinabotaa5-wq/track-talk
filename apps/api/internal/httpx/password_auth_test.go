@@ -271,9 +271,9 @@ func TestSignupHookGate(t *testing.T) {
 func TestSignupRateLimit(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
 	h := NewRateLimiter(nil).Middleware(ok)
-	for i := 1; i <= 61; i++ {
+	for i := 1; i <= 21; i++ {
 		want := 200
-		if i == 61 {
+		if i == 21 {
 			want = 429
 		}
 		if got := passwordTestRequest(h, signupPath, "").Code; got != want {
