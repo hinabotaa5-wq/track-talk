@@ -195,6 +195,16 @@ func (s *Server) setBirthMonth(w http.ResponseWriter, r *http.Request) {
 // 保護者の同意のリンクを1日（日本時間）に送れる回数。
 const guardianLinkDailyLimit int32 = 5
 
+// guardianLinkGlobalDailyCeiling は、保護者リンクのメール全体の24時間上限（本体 #2182）。
+// 利用者単位の上限（5通/日）だけではアカウントを増やして回避でき、認証メールと
+// 共有する送信枠（500通/日）を焼き切る。問い合わせ・通報の運営者通知の全体上限
+// （operatorNoticeDailyCeiling、60通/24時間）と同じ水準にし、通常量では届かない
+// 天井として、確認メール・運用警告の枠を残す。
+const guardianLinkGlobalDailyCeiling = 60
+
+// errGuardianLinkGlobalLimit は全体上限に達したことを表す。
+var errGuardianLinkGlobalLimit = errors.New("guardian link global daily limit reached")
+
 type guardianLinkReq struct {
 	GuardianEmail string `json:"guardian_email"`
 }
@@ -274,7 +284,24 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 	// 保護者が持っている前のリンクを使えるままにし、1日の回数も減らさない。
 	var consent db.GuardianConsent
 	errMail := errors.New("guardian link mail")
-	err = s.tx(r.Context(), func(q *db.Queries) error {
+	err = s.txRaw(r.Context(), func(q *db.Queries, tx pgx.Tx) error {
+		// 全体上限（本体 #2182）は、送信記録（link_sent）と同じトランザクションで
+		// 数える。advisory lockで同時送信を直列化し、数えてから送るまでの
+		// すり抜けを防ぐ。送信記録も同じトランザクションに入れることで、
+		// 次の送信の集計に必ず数えられる。
+		if _, err := tx.Exec(r.Context(),
+			`SELECT pg_advisory_xact_lock(hashtextextended('guardian-link-global-limit', 0))`); err != nil {
+			return err
+		}
+		var sent int
+		if err := tx.QueryRow(r.Context(),
+			`SELECT count(*) FROM guardian_consent_events
+			 WHERE event = 'link_sent' AND created_at > now() - interval '24 hours'`).Scan(&sent); err != nil {
+			return err
+		}
+		if sent >= guardianLinkGlobalDailyCeiling {
+			return errGuardianLinkGlobalLimit
+		}
 		var err error
 		consent, err = q.IssueGuardianLink(r.Context(), db.IssueGuardianLinkParams{
 			MinorID: p.ID, TokenHash: hash, GuardianEmail: &email, DailyLimit: guardianLinkDailyLimit,
@@ -286,9 +313,12 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("guardian link mail", "err", err)
 			return errMail
 		}
+		recordGuardianEvent(r.Context(), q, db.InsertGuardianConsentEventParams{
+			MinorID: p.ID, Event: "link_sent", GuardianEmail: &email, Ip: optionalText(clientIP(r)),
+		})
 		return nil
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, errGuardianLinkGlobalLimit) {
 		Error(w, http.StatusTooManyRequests, "rate_limited", "今日はこれ以上送れません。明日もう一度お試しください")
 		return
 	}
@@ -300,9 +330,6 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	recordGuardianEvent(r.Context(), s.q, db.InsertGuardianConsentEventParams{
-		MinorID: p.ID, Event: "link_sent", GuardianEmail: &email, Ip: optionalText(clientIP(r)),
-	})
 	if _, err := s.q.CreateGuardianNotice(r.Context(), db.CreateGuardianNoticeParams{
 		ID: uuid.New(), MinorID: p.ID, Kind: "consent_request", GuardianEmail: email, Status: "sent",
 	}); err != nil {
