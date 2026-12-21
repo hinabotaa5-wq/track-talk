@@ -125,6 +125,11 @@ func TestResidenceGate(t *testing.T) {
 	if got["state"] != "CA" || got["reassessment_pending"] != true {
 		t.Fatalf("after underage change: %v", got)
 	}
+	// 未成年判定から24時間は別の生年月日でも再判定しない（#2149）。
+	if code := consent("US", "MS", "2000-01-01"); code != 429 {
+		t.Fatalf("retry within 24h: %d", code)
+	}
+	execSQLArgs(t, `UPDATE age_assessments SET assessed_at=now()-interval '25 hours' WHERE user_id=$1`, id)
 	// 成年判定が済めば保存され、停止が解ける（スイッチOFFの理由に戻る）。
 	if code := consent("US", "MS", "2000-01-01"); code != 200 {
 		t.Fatalf("adult state change: %d", code)

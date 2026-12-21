@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hinata/track-talk/apps/api/internal/consentlog"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/jst"
 	"github.com/jackc/pgx/v5"
@@ -46,13 +47,38 @@ func birthYearKnown(p db.Profile) bool {
 // birthDataSaysMinor は、登録済みの生年・生年月が未成年を示すか。
 // 米国で成人判定済みでも、生年側が未成年を示す矛盾データでは安全側に倒す。
 func birthDataSaysMinor(p db.Profile, now time.Time) bool {
-	if p.BirthMonth != nil && isMinor(*p.BirthMonth, now) {
-		return true
+	return birthDataUnderAge(p, 18, now)
+}
+
+// birthDataUnderAge は、登録済みの生年・生年月が threshold 歳未満を示すか（#2149: 米国の州ごとの成年基準 18／19／21）。
+// 年精度では今年−生年≦threshold−1、月精度では生年月の threshold 年後の翌月1日より前なら未満（isMinor と同じ数え方）。
+func birthDataUnderAge(p db.Profile, threshold int, now time.Time) bool {
+	if p.BirthMonth != nil {
+		adult := time.Date(p.BirthMonth.Year()+threshold, p.BirthMonth.Month()+1, 1, 0, 0, 0, 0, jst.Zone)
+		if now.In(jst.Zone).Before(adult) {
+			return true
+		}
 	}
-	if p.BirthYear != nil && now.In(jst.Zone).Year()-int(*p.BirthYear) <= 17 {
+	if p.BirthYear != nil && now.In(jst.Zone).Year()-int(*p.BirthYear) <= threshold-1 {
 		return true
 	}
 	return false
+}
+
+// usBirthDataUnderage は、米国居住者の保存済みの生年・生年月が申告州の成年基準未満を示すか（#2149）。
+func usBirthDataUnderage(ctx context.Context, q *db.Queries, userID uuid.UUID, state string, now time.Time) (bool, error) {
+	threshold, ok := consentlog.ThresholdAge("US", state)
+	if !ok {
+		return false, nil
+	}
+	p, err := q.GetProfileByID(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return birthDataUnderAge(p, threshold, now), nil
 }
 
 // under13Certain は、登録済みの生年・生年月から確実に13歳未満と言えるか（本体 #1959）。
