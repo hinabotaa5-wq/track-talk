@@ -9,11 +9,12 @@ const h = vi.hoisted(() => ({
   confirmCurrentPassword: vi.fn(),
   signOut: vi.fn(),
   refreshSession: vi.fn(),
+  reauthenticate: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
   createClient: () => ({ auth: {
-    updateUser: h.updateUser, signOut: h.signOut, refreshSession: h.refreshSession,
+    updateUser: h.updateUser, signOut: h.signOut, refreshSession: h.refreshSession, reauthenticate: h.reauthenticate,
     getSession: async () => ({ data: { session: { access_token: "tok" } } }),
   } }),
 }));
@@ -218,6 +219,10 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
     h.updateUser.mockReset();
     h.refreshSession.mockReset();
     h.refreshSession.mockResolvedValue({ data: { session: null }, error: null });
+    h.reauthenticate.mockReset();
+    h.reauthenticate.mockResolvedValue({ error: null });
+    h.signOut.mockReset();
+    h.signOut.mockResolvedValue({ error: null });
   });
 
   async function renderSet() {
@@ -230,31 +235,69 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
       setValue(inputs[0] as HTMLInputElement, "new-password-1");
       setValue(inputs[1] as HTMLInputElement, "new-password-1");
     });
-    return { div, async submit() {
-      await act(async () => { div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-      await act(async () => {});
-    }, async unmount() { await act(async () => { root!.unmount(); }); div.remove(); } };
+    return { div,
+      async sendCodeAndFill() {
+        const button = [...div.querySelectorAll("button")].find((b) => b.textContent?.includes("確認コードを送る"))!;
+        await act(async () => { button.dispatchEvent(new Event("click", { bubbles: true })); });
+        await act(async () => {});
+        await act(async () => {
+          setValue(div.querySelector("input[autocomplete='one-time-code']") as HTMLInputElement, "123456");
+        });
+      },
+      async submit() {
+        await act(async () => { div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+        await act(async () => {});
+      }, async unmount() { await act(async () => { root!.unmount(); }); div.remove(); } };
   }
 
-  it("設定が成功したら updateUser とセッション再取得をし、案内と導線を出す", async () => {
+  it("本人確認（確認コード）なしでは設定できない", async () => {
+    h.updateUser.mockResolvedValue({ error: null });
+    const view = await renderSet();
+    try {
+      await view.submit();
+      expect(h.updateUser).not.toHaveBeenCalled();
+      expect(view.div.textContent).toContain("先に確認コードを送り、メール内のコードを入力してください。");
+    } finally { await view.unmount(); }
+  });
+
+  it("確認コードで本人確認して設定が成功したら、nonce を渡し、他のセッションを失効させ、案内と導線を出す", async () => {
     h.updateUser.mockResolvedValue({ error: null });
     const view = await renderSet();
     try {
       expect(view.div.textContent).toContain("いまは Google でログインしています");
+      expect(view.div.textContent).toContain("他の端末ではログアウトされます");
+      await view.sendCodeAndFill();
+      expect(h.reauthenticate).toHaveBeenCalledTimes(1);
       await view.submit();
-      expect(h.updateUser).toHaveBeenCalledWith({ password: "new-password-1" });
+      expect(h.updateUser).toHaveBeenCalledWith({ password: "new-password-1", nonce: "123456" });
+      expect(h.signOut).toHaveBeenCalledTimes(1);
+      expect(h.signOut).toHaveBeenCalledWith({ scope: "others" });
       expect(h.refreshSession).toHaveBeenCalledTimes(1);
       expect(view.div.textContent).toContain("パスワードを設定しました");
       expect(view.div.querySelector("a[href='/me/email']")).not.toBeNull();
     } finally { await view.unmount(); }
   });
 
-  it("設定が失敗したら成功表示を出さない", async () => {
+  it("他のセッションの失効に失敗しても設定の成功表示は出る", async () => {
+    h.updateUser.mockResolvedValue({ error: null });
+    h.signOut.mockResolvedValue({ error: { message: "network" } });
+    const view = await renderSet();
+    try {
+      await view.sendCodeAndFill();
+      await view.submit();
+      expect(h.signOut).toHaveBeenCalledTimes(1);
+      expect(view.div.textContent).toContain("パスワードを設定しました");
+    } finally { await view.unmount(); }
+  });
+
+  it("設定が失敗したら成功表示を出さず、失効もしない", async () => {
     h.updateUser.mockResolvedValue({ error: { code: "weak_password", message: "weak" } });
     const view = await renderSet();
     try {
+      await view.sendCodeAndFill();
       await view.submit();
       expect(view.div.textContent).not.toContain("パスワードを設定しました");
+      expect(h.signOut).not.toHaveBeenCalled();
       expect(h.refreshSession).not.toHaveBeenCalled();
     } finally { await view.unmount(); }
   });

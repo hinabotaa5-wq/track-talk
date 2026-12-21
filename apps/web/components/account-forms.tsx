@@ -178,14 +178,37 @@ export function PasswordSection() {
 
 // Google ログイン（メール＋パスワードの identity が無い）の人が、パスワードを設定して
 // メール＋パスワードでもログインできるようにするフォーム。設定後はメールアドレス変更もできる。
+// ログイン済みセッションだけでは設定できないよう、設定前にメール宛ての確認コード
+// （Supabase の reauthenticate が送る nonce）で本人確認する。コードは updateUser にも渡すため、
+// Supabase 側で Secure password change が有効な場合はサーバーでも検証される。
 export function SetPasswordSection({ email }: { email: string }) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [code, setCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
   const { pending, acquire, release } = useActionLock();
   const form = useForm<z.infer<typeof newPasswordSchema>>({
     resolver: zodResolver(newPasswordSchema),
     defaultValues: { password: "", confirm: "" },
   });
+
+  async function sendCode() {
+    const supabase = createClient();
+    if (!supabase || !acquire()) return;
+    setError("");
+    setMessage("");
+    try {
+      const { error: err } = await supabase.auth.reauthenticate();
+      if (err) {
+        setError(authErrorMessage(err));
+        return;
+      }
+      setCodeSent(true);
+      setMessage(L("{email} 宛てに確認コードを送りました。メール内のコードを入力してください。届かないときは迷惑メールを確認してください。", { email }));
+    } finally {
+      release();
+    }
+  }
 
   async function onSubmit(values: z.infer<typeof newPasswordSchema>) {
     const supabase = createClient();
@@ -193,20 +216,30 @@ export function SetPasswordSection({ email }: { email: string }) {
     setError("");
     setMessage("");
     try {
+      // 本人確認（確認コード）なしでは設定できない。
+      if (!codeSent || !code.trim()) {
+        setError(L("先に確認コードを送り、メール内のコードを入力してください。"));
+        return;
+      }
       if (await isPwnedPassword(values.password)) {
         setError(L(pwnedPasswordMessage));
         return;
       }
-      const { error: err } = await supabase.auth.updateUser({ password: values.password });
+      const { error: err } = await supabase.auth.updateUser({ password: values.password, nonce: code.trim() });
       if (err) {
         setError(authErrorMessage(err));
         return;
       }
+      // 設定できたら、他の端末のセッションは失効させる（パスワード変更時と同じ扱い）。
+      // 失敗しても設定自体は完了しているので、成功表示は妨げない。
+      await revokeOtherSessions(supabase);
       // providers 判定（email identity の有無）が画面に追随するようセッションを取り直す。
       // 失敗しても設定自体は完了しているので、成功表示は出す。
       await supabase.auth.refreshSession().catch(() => undefined);
       form.reset();
-      setMessage(L("パスワードを設定しました。これからは {email} とパスワードでもログインできます。メールアドレスの変更もできるようになりました。", { email }));
+      setCode("");
+      setCodeSent(false);
+      setMessage(L("パスワードを設定しました。これからは {email} とパスワードでもログインできます。メールアドレスの変更もできるようになりました。他の端末ではログアウトされます。", { email }));
     } finally {
       release();
     }
@@ -214,8 +247,13 @@ export function SetPasswordSection({ email }: { email: string }) {
 
   return (
     <section className="space-y-3 rounded-2xl border border-white/20 glass bg-white/10 p-4">
-      <p className="text-sm text-slate-300">{L("いまは Google でログインしています。パスワードを設定すると、{email} とパスワードでもログインできるようになります。", { email })}</p>
+      <p className="text-sm text-slate-300">{L("いまは Google でログインしています。パスワードを設定すると、{email} とパスワードでもログインできるようになります。設定の前に、本人確認のため {email} 宛てに確認コードを送ります。設定すると、他の端末ではログアウトされます。", { email })}</p>
       <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+        <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={sendCode}>{L("確認コードを送る")}</Button>
+        <label className="block space-y-1 text-sm">
+          <span className="text-slate-300">{L("確認コード")}</span>
+          <Input type="text" inputMode="numeric" autoComplete="one-time-code" aria-label={L("確認コード")} placeholder={L("確認コード")} value={code} onChange={(e) => setCode(e.target.value)} />
+        </label>
         <label className="block space-y-1 text-sm">
           <span className="text-slate-300">{L("パスワード(8文字以上)")}</span>
           <Input type="password" autoComplete="new-password" aria-label={L("パスワード(8文字以上)")} placeholder={L("パスワード(8文字以上)")} {...form.register("password")} />
