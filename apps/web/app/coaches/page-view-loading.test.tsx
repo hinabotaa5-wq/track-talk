@@ -35,6 +35,8 @@ beforeEach(() => {
     // 継続プランの一覧は休眠（本体 #1007）なので取得されない。取得されたら下の unexpected で落ちる。
     // 円ボタンのバッジ用の件数（本体 #891）。一覧の読み込みとは別で、ここでは 0 件。
     if (path === "/v1/me/coaching/action-counts") return Promise.resolve({ player_count: 0, coach_count: 0 });
+    // 一覧の価格の通貨を決める申告居住国（本体 #2199）。一覧の読み込みとは別で、ここでは日本。
+    if (path === "/v1/me/residence") return Promise.resolve({ country: "JP" });
     throw new Error(`unexpected ${path}`);
   });
 });
@@ -110,7 +112,8 @@ it("読み込み完了後はバナー・タブ切り替え・一覧が出て、�
 
 // §5.4：エラー時はストップウォッチが消え、従来のエラー表示に到達する。
 it("取得に失敗したらストップウォッチが消え、エラー表示になる", async () => {
-  apiFetch.mockRejectedValueOnce(new Error("network down"));
+  const base = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation((path: string) => path === "/v1/coaches" ? Promise.reject(new Error("network down")) : base(path));
   await render();
   expect(container.querySelector(".page-loading-screen")).toBeNull();
   expect(container.querySelector('[role="alert"]')?.textContent).toBe("読み込みに失敗しました");

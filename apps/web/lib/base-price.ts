@@ -78,3 +78,20 @@ export function priceDisplayCountry(
   if (signedIn && !residence.loaded) return "JP";
   return english ? "US" : "JP";
 }
+
+// 一覧で1件の見積もりを出すときの表示（本体 #2199）。米国居住、または未ログイン・未申告の英語表示（priceCountry が US）で
+// 米国見積もりがあるときは、米国見積もりのドル（税別）と月次レートの注記。それ以外は従来どおり日本の見積もり（円）。
+// 未ログイン英語で米国見積もりが無い（旧 API・見積もり不可）ときは円に倒す。米国居住で米国見積もりが無いときは「価格未確定・販売不可」。
+export function listQuoteDisplay(
+  quotes: PriceQuotes,
+  plan: "standard" | "premium",
+  country: "JP" | "US",
+  priceCountry: "JP" | "US",
+): { label: string; notice: string | null } {
+  const us = quotes[plan]?.US;
+  const usLabel = formatUSDisplayPrice(us);
+  if (country === "US" || (priceCountry === "US" && usLabel !== null)) {
+    return { label: usLabel ?? formatQuote(quotes, plan, "US"), notice: formatQuoteNotice(us) };
+  }
+  return { label: formatQuote(quotes, plan), notice: formatQuoteNotice(quotes[plan]?.JP) };
+}
