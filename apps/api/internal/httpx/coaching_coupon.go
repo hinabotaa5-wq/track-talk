@@ -153,6 +153,10 @@ func consumeReviewCoupon(ctx context.Context, q *db.Queries, requestID uuid.UUID
 	if err := q.UseCoupon(ctx, c.ID); err != nil {
 		return err
 	}
+	// 確保中に紹介の対象購入が返金・チャージバックされ取消し待ちになった特典は、使用で相殺して取り消す（#2148）。
+	if err := q.CancelPendingGrantsForCoachingCoupon(ctx, c.ID); err != nil {
+		return err
+	}
 	return q.RecordCouponReviewEarnings(ctx, db.RecordCouponReviewEarningsParams{SharePercent: reviewSharePercent, RequestID: requestID})
 }
 
@@ -174,14 +178,15 @@ func releaseReviewCoupon(ctx context.Context, q *db.Queries, id uuid.UUID) error
 				return err
 			}
 		}
-		if pending, err := q.GrantCancelPendingForCoupon(ctx, c.ID); err != nil {
+	}
+	// 取消し待ちの判定はクーポンで行う。依頼が消えて request_id が NULL になったクーポンでも戻さない（#2148）。
+	if pending, err := q.GrantCancelPendingForCoupon(ctx, c.ID); err != nil {
+		return err
+	} else if pending {
+		if err := q.EndCoupon(ctx, db.EndCouponParams{Status: "canceled", ID: c.ID}); err != nil {
 			return err
-		} else if pending {
-			if err := q.EndCoupon(ctx, db.EndCouponParams{Status: "canceled", ID: c.ID}); err != nil {
-				return err
-			}
-			return q.FinalizeGrantCancelForCoupon(ctx, c.ID)
 		}
+		return q.FinalizeGrantCancelForCoupon(ctx, c.ID)
 	}
 	refunded, err := q.CouponRewardHasRefund(ctx, &c.ID)
 	if err != nil {

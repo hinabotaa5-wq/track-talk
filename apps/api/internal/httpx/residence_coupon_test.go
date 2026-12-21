@@ -89,6 +89,9 @@ func TestResidenceConsentUpdatesCouponClocks(t *testing.T) {
 		t.Fatalf("rejected requests added %d consent logs", logs)
 	}
 
+	// 未成年判定から24時間は再判定しない（#2149）。ここでは時計の確かめのため判定を24時間前にずらす。
+	consent("US", "CA", "2000-01-01", false, 429, "age_assessment_locked")
+	execSQLArgs(t, `UPDATE age_assessments SET assessed_at=now()-interval '25 hours' WHERE user_id=$1`, owner)
 	for range 2 {
 		consent("US", "CA", "2000-01-01", false, 200, "")
 		for _, kind := range []string{"jpy-available", "jpy-pending", "jpy-reserved"} {

@@ -3,7 +3,7 @@ import { TranslationConsentPromptBox } from "@/components/translation-consent";
 import { CoachingVideo } from "@/components/coaching-video";
 import { privacyHrefForResidence } from "@/lib/legal-links";
 import { useResidenceCountry } from "@/components/us-legal-consent";
-import { LoadedReferralCard, ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
+import { LoadedReferralCard } from "@/components/coaching-referral";
 import { L, translateStoredText } from "@/lib/i18n";
 
 import { Button } from "@/components/ui/button";
@@ -121,12 +121,11 @@ function CompletedNextSteps({ coachID }: { coachID: string | null }) {
 const paidPolls = 10;
 
 // お支払いがまだの依頼。支払い方法を選んで、支払い画面を開き直す。
+// 開き直しでは紹介コードを受け付けない（#2151）。申込み時に紹介コード割引が付いた依頼は、申込み時の金額のまま支払う。
 // 未成年（の可能性がある人）は、開き直すときも購入のたびの宣言にチェックが要る（本体 #1045）。
 function PayAgain({ request, token }: { request: ReviewRequest; token: string | null }) {
   const { profile } = useAuth();
   const needsDeclaration = purchaseNoticeShown(profile);
-  const [referralCode, setReferralCode] = useState("");
-  const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [error, setError] = useState("");
   const declaration = useMinorDeclaration();
   const declared = declaration.checked;
@@ -140,17 +139,10 @@ function PayAgain({ request, token }: { request: ReviewRequest; token: string | 
     if (!acquire()) return;
     setError("");
     try {
-      const referralCheck = await checkReferralInput(referralCode, token);
-      if (referralCheck !== "ok") {
-        setReferralCode("");
-        setReferralWarning(referralCheck);
-        release();
-        return;
-      }
       const d = await apiFetch<ReviewRequest>(`/v1/coaching/requests/${request.id}/checkout`, {
         method: "POST",
         token,
-        body: JSON.stringify({ method, referral_code: referralCode, ...declaration.body(needsDeclaration) }),
+        body: JSON.stringify({ method, ...declaration.body(needsDeclaration) }),
       });
       if (d.checkout_url) window.location.assign(d.checkout_url);
     } catch (err) {
@@ -163,8 +155,6 @@ function PayAgain({ request, token }: { request: ReviewRequest; token: string | 
     <section className="space-y-2">
       <p className="text-sm text-slate-200">{L("2時間たってもお支払いがなければ、この依頼は消えます。")}</p>
       {needsDeclaration ? <MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /> : null}
-      <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
-        onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} />
       {availableReviewPayMethods.map((m) => (
         <button
           key={m}
