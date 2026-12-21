@@ -25,7 +25,7 @@ type couponReturnFixture struct {
 }
 
 // seedCouponReturnOrder は2単位（group・summary）の USD 注文と取引記録を作る。
-// 単位はどちらも開始前キャンセル（返金待ち）。
+// 単位はどちらも返金承認済み（Stripe 返金後の確定待ち）。
 func seedCouponReturnOrder(t *testing.T, couponID string) couponReturnFixture {
 	t.Helper()
 	s := commerceTestServer(t)
@@ -38,8 +38,8 @@ func seedCouponReturnOrder(t *testing.T, couponID string) couponReturnFixture {
 		OrderID: orderID, UserID: uuid.New(), CoachID: uuid.New(), Product: "premium",
 		State: commerce.OrderInProgress, IsTest: commerce.No, PaidAt: &paid,
 		Units: []commerceUnitInput{
-			{UnitID: units[0], Kind: commerce.UnitGroup, State: commerce.CanceledBeforeStart},
-			{UnitID: units[1], Kind: commerce.UnitSummary, State: commerce.CanceledBeforeStart},
+			{UnitID: units[0], Kind: commerce.UnitGroup, State: commerce.RefundApproved},
+			{UnitID: units[1], Kind: commerce.UnitSummary, State: commerce.RefundApproved},
 		},
 	}); err != nil {
 		t.Fatal(err)
