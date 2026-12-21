@@ -95,6 +95,7 @@ func (s *Server) myResidence(w http.ResponseWriter, r *http.Request) {
 	// 州別の停止理由はスイッチOFFでも参照できる。主理由は購入入口の
 	// 判定順に合わせ、居住地・成年判定・スイッチの理由を優先する。
 	if out["country"] == "US" {
+		var stateBlock *stateSaleBlock
 		if _, err := purchaseState(r.Context(), s.q, out["state"].(string)); err != nil {
 			block, ok := err.(*stateSaleBlock)
 			if !ok {
@@ -102,13 +103,66 @@ func (s *Server) myResidence(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			out["purchase_state_block_reasons"] = block.Reasons
-			if decision.Allowed {
+			stateBlock = block
+		}
+		// #2155: 最終段（USD 支払い画面作成）で止まる条件も、入力前に分かるよう理由として返す。
+		// 判定は読み取りだけで、露出枠は確保しない。最終段の判定はそのまま（表示が古くても最終段で止まる）。
+		if decision.Allowed {
+			reason, availableAt, err := s.usPurchaseClosedReason(r.Context(), p.ID, stateBlock)
+			if err != nil {
+				MapDBError(w, err)
+				return
+			}
+			if reason != "" {
 				out["purchase_allowed"] = false
-				out["purchase_reason"] = block.Code
+				out["purchase_reason"] = reason
+			}
+			if availableAt != nil {
+				out["purchase_available_at"] = availableAt.UTC().Format(time.RFC3339)
 			}
 		}
 	}
 	JSON(w, http.StatusOK, out)
+}
+
+// usPurchaseClosedReason は、購入判定を通った米国居住者が最終段（USD 支払い画面作成）で
+// 止まる理由を、最終段と同じ順（販売ゲート → 居住申告から24時間 → 州 → 露出の期間・件数）で
+// 読み取りだけで判定する（#2155）。露出の intent は作らない。本人の未払い上限は対象外。
+func (s *Server) usPurchaseClosedReason(ctx context.Context, owner uuid.UUID, stateBlock *stateSaleBlock) (string, *time.Time, error) {
+	if err := s.requireUSLaunchGate(ctx, s.q); err != nil {
+		if errors.Is(err, errLaunchGateClosed) {
+			return "us_sale_gate", nil, nil
+		}
+		return "", nil, err
+	}
+	residence, err := s.q.GetProfileResidence(ctx, owner)
+	if err != nil {
+		return "", nil, err
+	}
+	if until := residence.DeclaredAt.Add(usdResidenceWait); s.now().Before(until) {
+		return "residence_recently_changed", &until, nil
+	}
+	if stateBlock != nil {
+		return stateBlock.Code, nil, nil
+	}
+	state, err := s.q.GetUSExposureState(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "us_exposure_window", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	if state.StartedAt == nil || !s.now().Before(state.StartedAt.Add(usExposureWindow)) {
+		return "us_exposure_window", nil, nil
+	}
+	count, err := s.q.CountUSExposureIntents(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	if count >= int64(state.LimitCount) {
+		return "us_exposure_limit", nil, nil
+	}
+	return "", nil, nil
 }
 
 type residenceChangeStartRequest struct {
