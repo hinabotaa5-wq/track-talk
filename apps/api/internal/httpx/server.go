@@ -417,6 +417,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
 			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
 			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)
+			// 異議対応で使う記録（返却・閲覧・支払い）の取り出し（#2186）。外部へは送らない。
+			r.Get("/admin/coaching/fraud/disputes/{id}/evidence-pack", s.adminChargebackEvidencePack)
 			// チャージバック確定時のコーチ起因判定・異議への回答・取消（本体 #1982）。
 			r.Post("/admin/coaching/fraud/disputes/{id}/determination", s.adminDetermineChargeback)
 			r.Post("/admin/coaching/fraud/disputes/{id}/determination/resolve-objection", s.adminResolveChargebackObjection)

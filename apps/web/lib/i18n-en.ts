@@ -213,6 +213,7 @@ export const en: Readonly<Record<string, string>> = {
   "健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。": "Purchases in this state are paused while we address health data privacy requirements.",
   "売上税と健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。": "Purchases in this state are paused while we address sales tax and health data privacy requirements.",
   "申告された州では、現在お申し込みを受け付けていません": "We are not currently accepting requests in your declared state.",
+  "お支払いへの異議（チャージバック）が確定しているため、新しいお申し込みはお受けできません。お問い合わせからご連絡ください": "A payment dispute (chargeback) on your account has been finalized, so we can't accept new requests. Please contact us through the inquiry form.",
   "居住国の変更": "Change country of residence",
   "プライバシーの請求": "Privacy requests",
   "開示・訂正・削除の請求を受け付けます。注文・決済・返金・報酬などの取引記録は税務証拠として7年間保持し、削除の対象外です。": "Request access to, correction of, or deletion of your personal information. Transaction records such as orders, payments, refunds, and coach rewards are kept as tax evidence for seven years and are not deleted.",

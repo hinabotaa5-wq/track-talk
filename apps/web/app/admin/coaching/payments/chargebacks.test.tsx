@@ -56,3 +56,20 @@ it("異議に維持で回答し、判定を取り消せる", async () => {
  await act(async () => button("判定を取り消す").click());
  expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/fraud/disputes/dp_obj/determination/reverse", expect.objectContaining({ body: JSON.stringify({ reason: "誤判定" }) }));
 });
+
+it("異議対応の証拠の記録を JSON で保存する（#2186）", async () => {
+ mocks.api.mockResolvedValue(data);
+ const created = vi.fn(() => "blob:evidence");
+ const revoked = vi.fn();
+ const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+ Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });
+ await act(async () => root.render(<AdminChargebackDeterminations token="admin" />));
+ mocks.api.mockResolvedValueOnce({ dispute_id: "dp_lost", reviews: [], delivery_records: [] });
+ await act(async () => button("証拠の記録を取り出す（返却・閲覧・支払い）").click());
+ expect(mocks.api).toHaveBeenCalledWith("/v1/admin/coaching/fraud/disputes/dp_lost/evidence-pack", { token: "admin" });
+ expect(created).toHaveBeenCalled();
+ expect(clicked).toHaveBeenCalled();
+ expect(revoked).toHaveBeenCalledWith("blob:evidence");
+ expect(container.textContent).toContain("証拠の記録を保存しました");
+ clicked.mockRestore();
+});
