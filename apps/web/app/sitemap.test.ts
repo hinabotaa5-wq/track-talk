@@ -22,10 +22,29 @@ it("API が落ちても静的ページ（特商法・coaching 含む）に見直
     expect(entries).toContainEqual({ url: `https://track-talk.netlify.app${path}`, lastModified: "2026-12-17" });
   }
   expect(entries.every((entry) => entry.lastModified === "2026-12-17")).toBe(true);
+  // コミュニティ閉鎖中は投稿の一覧を読みに行かない（本体 #2207）。
+  expect(apiFetch).not.toHaveBeenCalled();
+});
+
+it("コミュニティ開放中に API が落ちても静的ページを返す（#1710 T9）", async () => {
+  vi.stubEnv("NEXT_PUBLIC_COMMUNITY_ENABLED", "1");
+  apiFetch.mockRejectedValue(new Error("offline"));
+  const { default: sitemap } = await import("./sitemap");
+  const entries = await sitemap();
+  expect(entries).toContainEqual({ url: "https://track-talk.netlify.app/coaching", lastModified: "2026-12-17" });
   expect(apiFetch).toHaveBeenCalledTimes(4);
 });
 
-it("投稿の updated_at を維持し、ケガ投稿は載せない（#1710 T9）", async () => {
+it("コミュニティ閉鎖中は投稿を載せない（本体 #2207）", async () => {
+  apiFetch.mockResolvedValue({ posts: [{ id: "old-post", kind: "video", updated_at: "2026-11-10T00:00:00Z" }] });
+  const { default: sitemap } = await import("./sitemap");
+  const entries = await sitemap();
+  expect(entries.some((entry) => entry.url.includes("/posts/"))).toBe(false);
+  expect(apiFetch).not.toHaveBeenCalled();
+});
+
+it("コミュニティ開放中は投稿の updated_at を維持し、ケガ投稿は載せない（#1710 T9）", async () => {
+  vi.stubEnv("NEXT_PUBLIC_COMMUNITY_ENABLED", "1");
   const updatedAt = "2026-12-10T12:34:56Z";
   apiFetch.mockImplementation(async (path: string) => ({
     posts: path.includes("page=1&") ? [

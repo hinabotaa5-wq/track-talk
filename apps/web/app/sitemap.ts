@@ -38,6 +38,8 @@ const staticPages = [
 ];
 
 async function recentPosts(): Promise<Post[]> {
+  // 無料コミュニティの閉鎖中は投稿を検索エンジンに載せない。API の一覧も閉鎖中は 404（本体 #2207）。
+  if (!communityEnabled) return [];
   // ログインなしで読める投稿だけを載せる(ケガの投稿はグループ参加者しか読めないので一覧に出てこない)。
   const pages = await Promise.all(
     [1, 2, 3, 4].map((page) =>
