@@ -59,7 +59,7 @@ func inviteBody(photo string) map[string]any {
 		"best_record":      "100m 10.12",
 		"achievements":     "World Championships relay finalist",
 		"years":            6,
-		"sns_urls":         []string{"https://example.com/elliot"},
+		"sns_urls":         []string{"https://www.instagram.com/example_elliot/"},
 		"hitokoto":         "Start fast, stay relaxed.",
 		"photo_public_id":  photo,
 		"country_code":     "US",
