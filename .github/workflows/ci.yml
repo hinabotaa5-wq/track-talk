@@ -8,7 +8,7 @@ on:
       - "docs/**"
   pull_request:
 
-# リポジトリは読むだけ。GITHUB_TOKEN に書き込みの権限を持たせない(Dependabot の自動マージのジョブだけ例外)。
+# リポジトリは読むだけ。GITHUB_TOKEN に書き込みの権限を持たせない。
 permissions:
   contents: read
 
@@ -300,25 +300,5 @@ jobs:
           fi
           ./gitleaks git --redact --config .gitleaks.toml --log-opts="$range" .
 
-  # Dependabot の更新 PR は、パッチ更新(1.2.3 → 1.2.4 など)だけ、上のテストがすべて通ったら自動でマージする。
-  # マイナー更新以上(1.2 → 1.3、1.x → 2.x など)は人が見てマージする(#1423、2026-12-08 運営者決定)。
-  # まとめた PR(groups)は、中でいちばん大きい更新の種類で判定される。マイナーが1件でも混ざれば手動になる。
-  # 本番へは自動で出さない。デプロイは main 全体が出るので、マージ済みで未投入の変更も事前確認なしに本番に入ってしまうため。
-  # 本番に出すときは、Actions の「Deploy API」「Deploy Web」を手で流す。
-  dependabot-merge:
-    needs: [api, web, e2e, secrets]
-    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - id: meta
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      - name: Merge
-        if: steps.meta.outputs.update-type == 'version-update:semver-patch'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-        run: gh pr merge --squash --auto "$PR_URL"
+  # Dependabot の更新 PR も、ほかの PR と同じく人が見て1件ずつ手でマージする（自動マージはしない、#2187）。
+  # 以前はパッチ更新だけ CI 通過で自動マージしていたが、マージ済みの変更は次の一括デプロイで事前確認なしに本番へ入るため止めた。
