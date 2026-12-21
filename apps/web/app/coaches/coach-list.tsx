@@ -1,5 +1,7 @@
 "use client";
-import { formatQuote, formatQuoteNotice } from "@/lib/base-price";
+import { listQuoteDisplay } from "@/lib/base-price";
+import { useAuth } from "@/components/auth-provider";
+import { usePriceCountries } from "@/components/us-legal-consent";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
@@ -15,8 +17,9 @@ import { useEffect, useState } from "react";
 
 // スタンダードの一覧なので、価格はコーチのいま有効なスタンダード価格を出す（本体 #1052）。
 // 古い API（review_price_yen が無い）では従来どおり、公開中の非・動画添削プランの価格を出し、なければ価格行を出さない。
-function coachPrice(coach: PublicCoach): string | null {
-  if (coach.prices) return formatQuote(coach.prices,"standard");
+// 価格の通貨は特集トップと同じ判定（本体 #2199）：米国居住、または未ログイン・未申告の英語表示は米国見積もりのドル（税別）。表示だけ。
+function coachPrice(coach: PublicCoach, country: "JP" | "US", priceCountry: "JP" | "US"): string | null {
+  if (coach.prices) return listQuoteDisplay(coach.prices, "standard", country, priceCountry).label;
   if (typeof coach.review_price_yen === "number") return formatDisplayPrice(coach.review_price_yen);
   const prices = (coach.plans ?? []).filter((plan) => plan.published && plan.service_type !== "video_review").map((plan) => plan.price_yen);
   if (prices.length === 0) return null;
@@ -27,6 +30,8 @@ function coachPrice(coach: PublicCoach): string | null {
 export function CoachList({ onSettled }: { onSettled?: () => void }) {
   const [coaches, setCoaches] = useState<PublicCoach[] | null>(null);
   const [error, setError] = useState("");
+  const { token } = useAuth();
+  const { country, priceCountry } = usePriceCountries(token);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,7 +64,8 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
       {shown.length > 0 ? (
         <ul className="grid grid-cols-2 gap-3">
           {shown.map((c) => {
-            const price = coachPrice(c);
+            const price = coachPrice(c, country, priceCountry);
+            const notice = c.prices ? listQuoteDisplay(c.prices, "standard", country, priceCountry).notice : null;
             const displayName = coachDisplayText(c.name, c.name_en);
             const flag = countryFlagEmoji(c.country_code);
             const kana = coachKanaReading(c.name_kana);
@@ -76,7 +82,7 @@ export function CoachList({ onSettled }: { onSettled?: () => void }) {
                   {/* 本人確認済みのバッジ（本体 #1155）。小さなピルで出す（#1199）。未確認のコーチ・表示フラグがオフのときは何も出さない。 */}
                   {coachIdentityVerified(c.identity_verifier) ? <p data-testid="coach-identity-verified-badge" className="mx-auto w-fit rounded-full border border-emerald-400/40 bg-emerald-500/10 px-2 py-0.5 text-xs font-bold text-emerald-300">{L("本人確認済み")}</p> : null}
                   {price ? <p className="font-semibold text-blue-300">{price}</p> : null}
- {formatQuoteNotice(c.prices?.standard?.JP) ? <p className="text-xs text-slate-300">{formatQuoteNotice(c.prices?.standard?.JP)}</p> : null}
+ {notice ? <p className="text-xs text-slate-300">{notice}</p> : null}
                 </div>
               </div>
             </li>
