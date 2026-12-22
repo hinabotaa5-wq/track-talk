@@ -312,8 +312,10 @@ function ReviewRequestView() {
 
   return (
     <div ref={rootRef} className="mx-auto max-w-md space-y-5">
-      {/* 紹介の案内は支払いの済んだ申込みに出す（#2088：クーポン利用・紹介コード割引購入でも出す。#2095 と同じ最終形）。 */}
-      {completedPayment ? <LoadedReferralCard token={token} variant="compact" /> : null}
+      {/* 支払い画面から戻った直後は、まず支払いが済んだことを出す（点検 2026-12-22 L4。以前は紹介の案内が先頭に来て、済んだのか分かりにくかった）。 */}
+      {paid && request.id === id && completedPayment ? (
+        <p role="status" className="rounded-xl border border-emerald-300/40 bg-emerald-400/10 p-3 text-sm font-semibold text-emerald-100">{L("お支払いが完了し、依頼を受け付けました。")}</p>
+      ) : null}
       {offerPushGuide && token ? <ReviewCompletionPushGuide key={`${session.user.id}:${id}`} id={id} userId={session.user.id} token={token} /> : null}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
@@ -335,6 +337,9 @@ function ReviewRequestView() {
           <ReviewOrderSummary request={request} />
         </div>
       </div>
+      {/* 紹介の案内は支払いの済んだ申込みに出す（#2088：クーポン利用・紹介コード割引購入でも出す。#2095 と同じ最終形）。
+          状態と注文内容の下に置き、依頼そのものの情報を先に読めるようにする（点検 L4）。 */}
+      {completedPayment ? <LoadedReferralCard token={token} variant="compact" /> : null}
 
       <TranslationConsentPromptBox prompt={request.translation_consent_prompt} coachName={request.coach?.name ?? request.requested_coach_name ?? L("名前なし")} kind={isPremium(request) ? "premium" : "standard"} />
       {canCancel ? <Button type="button" variant="secondary" disabled={canceling} onClick={() => void cancelReview()}>{L("依頼をキャンセルする")}</Button> : null}

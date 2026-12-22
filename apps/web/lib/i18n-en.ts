@@ -661,6 +661,7 @@ export const en: Readonly<Record<string, string>> = {
   "お支払い {v0}（{v1}）{v2}": "Payment {v0} ({v1}){v2}",
   "· 返金": " · Refunded",
   "お支払いを確かめています。このままお待ちください。": "Checking your payment. Please wait.",
+  "お支払いが完了し、依頼を受け付けました。": "Payment complete. Your request has been received.",
   "お支払いへ進む（{v0}）": "Go to payment ({v0})",
   "カード・Apple Pay・Google Pay で払えます。始まってから72時間コーチの書き込みがなければ、全額を返金します。": "You can pay by card, Apple Pay, or Google Pay. If the coach doesn't post within 72 hours after the start, you'll get a full refund.",
   "申し込みを取り下げる": "Withdraw application",
