@@ -2,6 +2,7 @@ package commerce
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
@@ -64,6 +65,16 @@ var redTerms = []string{
 	"migraine", "tumor", "tumour", "inhaler", "antidepressants", "acl",
 	"eating disorder", "x-ray", "blood test", "medical advice",
 	"muscle strain", "went to a clinic", "clinic visit",
+	// Issue #2191: paraphrases that escaped the evaluation table.
+	// Visits / treatment / named conditions common among athletes.
+	"整骨院", "整体", "医者", "ドクターストップ", "ギプス", "ギブス",
+	"シンスプリント", "オスグッド", "ジャンパー膝", "筋膜炎", "腱炎",
+	"腱鞘炎", "うつ病", "適応障害", "パニック障害", "生理が止ま",
+	"生理不順", "低用量ピル", "ピルを飲",
+	"physio", "ortho", "meds", "shin splints", "it band", "doc told me",
+	"doc said", "go to pt", "going to pt", "in the er", "to the er",
+	"panic attack", "on the pill", "birth control", "period stopped",
+	"missed my period", "missed period",
 }
 
 var yellowTerms = []string{
@@ -88,7 +99,41 @@ var yellowTerms = []string{
 	// the same clause (see englishHealthFalsePositive).
 	"acting up", "flared up", "bothering me", "nagging", "tender",
 	"gave out", "popped",
+	// Issue #2191 paraphrases. The colloquial English ones below are
+	// body-part gated in englishHealthFalsePositive (giving me trouble /
+	// killing me need a body part before; tweaked / rolled / strained
+	// need one right after).
+	"肉ばなれ", "ねんざ", "故障", "ズキッ", "過呼吸", "気分が落ち込",
+	"走るのを止められ", "練習を止められ", "運動を止められ",
+	"食事を抜", "ご飯を抜",
+	"giving me trouble", "killing me", "back went out", "tweaked",
+	"rolled", "strained", "achy", "skip meals", "skipping meals",
 }
+
+// Issue #2191: vague symptom phrases only count when attached directly to
+// a body part (膝の調子が悪い, 足首がおかしい, 腰をやってしまった). Bare
+// phrases are ordinary form talk (走りの調子が悪い, 腕を振る練習をやって),
+// so the term is the body part plus the phrase. ひねる is limited to the
+// foot/ankle/wrist because 腰をひねる is throwing form and 首をひねる is
+// an idiom.
+var healthBodyPartPhraseTerms = func() []string {
+	parts := []string{
+		"膝", "ひざ", "足首", "腰", "肩", "肘", "ひじ", "手首", "股関節",
+		"アキレス腱", "ふくらはぎ", "太もも", "もも", "ハムストリングス",
+		"ハム", "脚", "足", "背中", "すね", "脛", "かかと", "足の裏", "足裏",
+	}
+	templates := []string{
+		"%sの調子が悪", "%sの調子がおかし", "%sがおかしい", "%sがおかしく",
+		"%sに爆弾", "%sを傷め", "%sをやっ", "%sに水がたま", "%sの古傷",
+	}
+	var out []string
+	for _, p := range parts {
+		for _, t := range templates {
+			out = append(out, fmt.Sprintf(t, p))
+		}
+	}
+	return append(out, "足をひね", "足首をひね", "手首をひね")
+}()
 
 // ScanResult carries the verdict and the masked text. Terms carries the
 // matched original spans only so the author can be told what to rewrite
@@ -153,6 +198,7 @@ func ScanHealthText(text string) ScanResult {
 	}
 	collect(redTerms, true)
 	collect(yellowTerms, false)
+	collect(healthBodyPartPhraseTerms, false)
 	// "痛くない" alone contains no vocabulary term (痛い) and stays clear,
 	// but its double negation "痛くないわけではない" asserts pain and must
 	// be detected. This is the only stem hit, and only in double-negation
@@ -429,6 +475,10 @@ var healthExceptionPhrases = []string{
 	// Muscle soreness is ordinary condition talk (boundary 1); a sore
 	// throat and the like stay detected.
 	"muscles are sore", "sore muscles", "sore muscle", "muscle soreness",
+	// Issue #2191: 故障 of equipment is not health information.
+	"カメラが故障", "カメラの故障", "スマホが故障", "スマホの故障",
+	"時計が故障", "時計の故障", "機械が故障", "機械の故障", "故障したカメラ",
+	"故障したスマホ",
 }
 
 // Japanese adjacent-negation / prevention suffixes. A term followed
@@ -785,6 +835,16 @@ func englishHealthFalsePositive(lower, term string, start, end int) (bool, int) 
 		if !englishBodyPartBefore(lower, start) {
 			return true, effEnd
 		}
+	case "giving me trouble", "killing me":
+		if !englishBodyPartBefore(lower, start) {
+			return true, effEnd
+		}
+	case "tweaked", "rolled", "strained":
+		// rolled my ankle / strained my left calf, not rolled the ball
+		// back or tweaked my form: the object itself must be a body part.
+		if !englishBodyPartObject(lower, effEnd) {
+			return true, effEnd
+		}
 	case "pulled":
 		// pulled my hamstring / pulled a muscle, not pulled out.
 		if !englishBodyPartAfter(lower, effEnd) {
@@ -833,6 +893,26 @@ func englishBodyPartAfter(lower string, end int) bool {
 		if englishBodyParts[w] {
 			return true
 		}
+	}
+	return false
+}
+
+// englishBodyPartObject reports whether the first word after end, skipping
+// determiners and sides (my, a, the, left, right, …), is a body part.
+func englishBodyPartObject(lower string, end int) bool {
+	rest := lower[end:]
+	if i := strings.IndexAny(rest, ".,;:!?\n"); i >= 0 {
+		rest = rest[:i]
+	}
+	words := strings.FieldsFunc(rest, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r == '\'')
+	})
+	for _, w := range words {
+		switch w {
+		case "my", "a", "an", "the", "his", "her", "their", "left", "right", "both":
+			continue
+		}
+		return englishBodyParts[w]
 	}
 	return false
 }
