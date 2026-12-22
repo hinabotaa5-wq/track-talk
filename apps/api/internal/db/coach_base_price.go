@@ -4,6 +4,7 @@ package db
 // approval/application IDs and order snapshots continue to use those queries.
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,18 +24,32 @@ type CoachBasePriceWithRates struct {
 }
 
 func (q *Queries) ListCoachBasePrices(ctx context.Context, ids []uuid.UUID) ([]CoachBasePriceWithRates, error) {
+	// レート（1行だけの表）と価格を別々に読む。以前は1つのクエリで CROSS JOIN していたが、
+	// 更新の少ない1行の表は自動の統計取得が走らず、PostgreSQL が行数を大きく見込んで
+	// 毎回 JIT コンパイルが走り、特集の取得が約150ms遅くなっていた（点検 2026-12-22 M1）。
+	// レートの行が無いときは、以前の CROSS JOIN と同じく価格を返さない。
+	var rates baseprice.Rates
+	var rateMonth *string
+	var rateEffectiveAt *time.Time
+	err := q.db.QueryRow(ctx, `SELECT s.usd_jpy_micros,s.gbp_jpy_micros,to_char(s.last_month,'YYYY-MM'),
+        (SELECT (r.record->>'recorded_at')::timestamptz FROM monthly_price_rate_records r WHERE r.month=s.last_month)
+ FROM monthly_price_rate_state s WHERE s.singleton`).Scan(&rates.USDJPY, &rates.GBPJPY, &rateMonth, &rateEffectiveAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.db.Query(ctx, `SELECT b.coach_id,b.plan,b.currency,b.amount_minor,
         EXISTS(SELECT 1 FROM coach_price_exceptions e WHERE e.coach_id=b.coach_id AND e.ended_at IS NULL)
-        ,s.usd_jpy_micros,s.gbp_jpy_micros,to_char(s.last_month,'YYYY-MM'),(r.record->>'recorded_at')::timestamptz
- FROM coach_base_prices b CROSS JOIN monthly_price_rate_state s
- LEFT JOIN monthly_price_rate_records r ON r.month=s.last_month WHERE b.coach_id=ANY($1::uuid[])`, ids)
+ FROM coach_base_prices b WHERE b.coach_id=ANY($1::uuid[])`, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (CoachBasePriceWithRates, error) {
-		var b CoachBasePriceWithRates
-		err := row.Scan(&b.CoachID, &b.Plan, &b.Price.Currency, &b.Price.Amount, &b.ElliotException, &b.Rates.USDJPY, &b.Rates.GBPJPY, &b.RateMonth, &b.RateEffectiveAt)
+		b := CoachBasePriceWithRates{Rates: rates, RateMonth: rateMonth, RateEffectiveAt: rateEffectiveAt}
+		err := row.Scan(&b.CoachID, &b.Plan, &b.Price.Currency, &b.Price.Amount, &b.ElliotException)
 		return b, err
 	})
 }
