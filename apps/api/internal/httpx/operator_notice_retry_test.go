@@ -57,7 +57,7 @@ func TestCoachPriceOperatorNoticeRetriesAfterMailFailure(t *testing.T) {
 	expectOperatorMails(t, before, 1, "after second tick")
 }
 
-// 申し込み：送信失敗で印が戻り、次の判定（00/30分）で送られる。
+// 支払い完了：送信失敗で印が戻り、次の判定（00/30分）で送られる。
 func TestReviewOperatorNoticeRetriesAfterMailFailure(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 30, 0, 0, time.UTC)
 	h := setupConfig(t, func(cfg *config.Config) {
@@ -71,6 +71,9 @@ func TestReviewOperatorNoticeRetriesAfterMailFailure(t *testing.T) {
 		 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
 		VALUES ($1, $2, 'coach', '100m', '{}', '相談文', now() + interval '47 hours', 'returned', now() - interval '61 minutes',
 		 'standard', 1500, 0, '再送コーチ')`, id, uuid.New())
+	actionSeed(t, `INSERT INTO review_payments
+		(id, request_id, method, amount_yen, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, status, authorized_at)
+		VALUES (gen_random_uuid(), $1, 'card', 1500, 'cs_paid_notice_retry', 'https://test.invalid', now() + interval '1 hour', 'pi_paid_notice_retry', 'authorized', now() - interval '61 minutes')`, id)
 	testMailDown.Store(true)
 	tickOperatorNotice(t, h)
 	testMailDown.Store(false)

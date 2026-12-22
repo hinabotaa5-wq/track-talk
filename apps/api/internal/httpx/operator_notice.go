@@ -27,7 +27,7 @@ const (
 	coachProfileUpdateNoticeSubject = "コーチがプロフィールを変更しました"
 	inquiryNoticeSubject            = "お問い合わせがありました"
 	coachPriceNoticeSubject         = "コーチから価格申請がありました"
-	reviewNoticeSubject             = "申し込みがありました"
+	reviewNoticeSubject             = "支払いが完了しました"
 	disputeNoticeSubject            = "支払いに異議が申し立てられました"
 	reportNoticeSubject             = "通報がありました"
 	coachPayoutNoticeSubject        = "コーチの受け取り口座登録が完了しました"
@@ -63,7 +63,7 @@ func coachApplicationNoticeMail(name, tier string, events []string, desiredPrice
 	}
 }
 
-// coachPlanLabel は価格申請・申し込みのプラン名を運営者向けの表記にする。
+// coachPlanLabel は価格申請・支払い完了のプラン名を運営者向けの表記にする。
 func coachPlanLabel(plan string) string {
 	switch plan {
 	case coachPlanStandard:
@@ -148,7 +148,7 @@ const (
 // notifyOperatorNotice は保存成功後の運営者通知を送る。送信に失敗しても（メール未設定を含む）
 // 呼び出し元の保存は成功のままにし、識別子とエラーの種類だけを ERROR でログに残す。
 // 本文・連絡先の値はログに出さない。失敗は戻り値でも返す。送信済みの印を使う4種
-// （価格申請・申し込み・チャージバック・口座登録完了）は呼び出し側が印を戻して tick で再送し、
+// （価格申請・支払い完了・チャージバック・口座登録完了）は呼び出し側が印を戻して tick で再送し、
 // 集約対象（問い合わせ・通報）は保留に戻して tick の集約メールで再送を試みる。
 func (s *Server) notifyOperatorNotice(ctx context.Context, msg mail.Message, idempotencyKey, idKey, idValue string) error {
 	to, err := s.operatorNoticeRecipient()
@@ -290,7 +290,7 @@ func (s *Server) sendDueCoachPriceOperatorNotices(ctx context.Context) (int, err
 	return sent, nil
 }
 
-// reviewNoticeMail は、選手の申し込みの運営者通知。相談文・動画・選手の個人情報は入れない。
+// reviewNoticeMail は、選手の支払い完了の運営者通知。相談文・動画・選手の個人情報は入れない。
 func reviewNoticeMail(row db.ClaimDueReviewOperatorNoticesRow, coachName, adminLink string) mail.Message {
 	amount := "¥" + formatYenNumber(row.BasePriceYen-row.CouponDiscountYen)
 	if row.CouponDiscountYen > 0 {
@@ -300,18 +300,18 @@ func reviewNoticeMail(row db.ClaimDueReviewOperatorNoticesRow, coachName, adminL
 	return mail.Message{
 		Subject: reviewNoticeSubject,
 		Text: strings.Join([]string{
-			"申し込みがありました。",
+			"支払いが完了しました。",
 			"プラン：" + coachPlanLabel(row.Plan),
 			"コーチ名：" + coachName,
 			"金額：" + amount,
-			"状態：" + row.Status,
+			"状態：支払い完了",
 			"申込時刻：" + operatorNoticeTime(row.CreatedAt),
 			"管理画面：" + adminLink,
 		}, "\n"),
 	}
 }
 
-// reviewNoticeCoachName は、申し込み通知に載せるコーチ名を決める。
+// reviewNoticeCoachName は、支払い完了通知に載せるコーチ名を決める。
 // 指名時の名前を優先し、無ければ担当コーチ、次に指名先の現在の名前を引く。
 func (s *Server) reviewNoticeCoachName(ctx context.Context, row db.ClaimDueReviewOperatorNoticesRow) string {
 	if name := strings.TrimSpace(row.RequestedCoachName); name != "" {
@@ -328,8 +328,8 @@ func (s *Server) reviewNoticeCoachName(ctx context.Context, row db.ClaimDueRevie
 	return "指名なし"
 }
 
-// sendDueReviewOperatorNotices は、申し込みから1時間たった依頼を運営者へ知らせる。
-// 状態によらず1通送る。判定の間隔（30分ごと）は tick 側で絞る。
+// sendDueReviewOperatorNotices は、申込から1時間たち支払いが完了している依頼を運営者へ知らせる。
+// 未払いの申込は送らない。判定の間隔（30分ごと）は tick 側で絞る。
 // 送信に失敗したら印を戻して次の判定で送り直す（本体 #1992）。戻り値は送れた数。
 func (s *Server) sendDueReviewOperatorNotices(ctx context.Context) (int, error) {
 	rows, err := s.q.ClaimDueReviewOperatorNotices(ctx)
