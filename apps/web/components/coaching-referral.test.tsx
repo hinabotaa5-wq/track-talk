@@ -57,7 +57,7 @@ it("入力欄のラベルは「紹介コード」だけで、「友達からも�
   expect(container.textContent).not.toContain("友達からもらった場合");
 });
 
-const conditions = "友達の初回購入は20%OFFあなたには友達1人ごとに20%OFFクーポン1枚有効化から6か月有効本人だけ使える1回の申込みに1枚まで紹介コードとの併用はできない";
+const body = "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。";
 const endedNotice = "このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。";
 const endedClasses = ["line-through", "decoration-red-500", "text-slate-500"];
 
@@ -83,7 +83,7 @@ it("特典付与済みで終了した周でも同じ見た目にし、付与済�
   const strong = await renderCard({ code: "K7M3QX", active: false, friend_count: 2, granted_at: "2026-11-14T09:00:00Z", expires_at: "2027-05-14T09:00:00Z" });
   expect(strong.textContent).toBe("K7M3QX");
   for (const c of [...endedClasses, "font-mono", "tracking-wider"]) expect(strong.classList).toContain(c);
-  expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
+  expect(container.textContent).not.toContain("友達1人の購入ごとに20%OFFクーポン1枚");
   expect(container.textContent).toContain(endedNotice);
   expect(copyButton()).toBeUndefined();
 });
@@ -106,9 +106,11 @@ it("compact は見出し・ID・コピー・状態だけでコピー結果も表
   expect(container.querySelector("h2")?.classList).toContain("text-sm");
   expect(container.querySelector("section")?.classList).toContain("p-3");
   expect(container.textContent).toContain("あなたの紹介コード ABC123");
-  expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
-  expect(container.textContent).toContain(conditions);
+  expect(container.textContent).not.toContain("友達1人の購入ごとに20%OFFクーポン1枚");
+  expect(container.textContent).toContain(body);
   expect(container.textContent).not.toContain("購入すると、紹介コードが発行されます。");
+  expect(copyButton()!.parentElement).toBe(shareButton()!.parentElement);
+  expect(container.querySelector("strong")!.parentElement!.parentElement).not.toBe(copyButton()!.parentElement);
   await act(async () => copyButton()!.click());
   expect(writeText).toHaveBeenCalledWith("ABC123");
   expect(container.querySelector('[role="status"]')?.textContent).toBe("コピーしました");
@@ -119,9 +121,9 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
   await act(async () => root.render(<LoadedReferralCard token="test" variant={variant} />));
   for (const c of endedClasses) expect(container.querySelector("strong")?.classList).toContain(c);
   expect(copyButton()).toBeUndefined();
-  expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
-  expect(container.textContent).toContain(conditions);
-  for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効", endedNotice]) {
+  expect(container.textContent).not.toContain("友達1人の購入ごとに20%OFFクーポン1枚");
+  expect(container.textContent).toContain(body);
+  for (const text of ["付与日", "有効期限 2027", "20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効", endedNotice]) {
     expect(container.textContent?.includes(text)).toBe(variant === "full");
   }
 });
@@ -241,7 +243,7 @@ it("T5（カード）：A の紹介コードのあと B に切り替えると、
   mocks.api.mockResolvedValueOnce({ referral: referralA });
   await act(async () => root.render(<LoadedReferralCard token="tok-a" />));
   expect(container.textContent).toContain("AAAAAA");
-  expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
+  expect(container.textContent).not.toContain("友達1人の購入ごとに20%OFFクーポン1枚");
 
   const b = deferredReferral();
   mocks.api.mockReturnValueOnce(b.promise);
@@ -339,9 +341,9 @@ it("紹介コードの input は共通の Input のクラス（rounded-md・bord
 
 // 本体 #1453 T9：マイページの進捗ラベルと条件文は ¥2,000 表記。英語表示でも ¥2,000 のまま（ドル換算しない）。
 it.each([
-  { friend_count: 0, ja: "友達1人の購入ごとに20%OFFクーポン1枚", en: "One 20% OFF coupon for each friend who buys" },
-  { friend_count: 1, ja: "友達1人の購入ごとに20%OFFクーポン1枚", en: "One 20% OFF coupon for each friend who buys" },
-])("進捗ラベルは ¥2,000 クーポンで、英語表示でも円のまま（friend_count=$friend_count）", async ({ friend_count, ja, en: label }) => {
+  { friend_count: 0, ja: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。", en: "When a friend buys with this code, they get 20% off. You also receive a 20% OFF coupon, valid for 6 months." },
+  { friend_count: 1, ja: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。", en: "When a friend buys with this code, they get 20% off. You also receive a 20% OFF coupon, valid for 6 months." },
+])("紹介文は日英とも新しい短い文面（friend_count=$friend_count）", async ({ friend_count, ja, en: label }) => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   const { en } = await import("@/lib/i18n-en");
   mocks.api.mockResolvedValue({ referral: { code: "ABC123", active: true, friend_count, granted_at: null, expires_at: null } });
@@ -361,7 +363,7 @@ it.each([
 });
 
 // 本体 #1601 T-A2：full（付与前）にも条件行を出す。
-it("full の付与前カードに条件行を出す（本体 #1601）", async () => {
+it("full の付与前カードに新しい紹介文を出す", async () => {
   await renderActive("full");
-  expect(container.textContent).toContain(conditions);
+  expect(container.textContent).toContain(body);
 });

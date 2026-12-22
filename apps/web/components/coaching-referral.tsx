@@ -8,7 +8,6 @@ import { apiFetch } from "@/lib/api";
 import type { Referral } from "@/lib/coaching-coupons";
 import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
-import { ReferralConditions } from "@/components/referral-conditions";
 
 // ReferralWarning は、紹介コード割引が使えない理由（#2088）。
 export type ReferralWarning = false | "invalid" | "counted" | "self" | "not_first_purchase";
@@ -119,8 +118,7 @@ const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
 
 // 新規付与の条件。付与済みの固定額は実際に発行した条件を表示する。
 const referralHeadline = () => L("友達もあなたも20%OFF！");
-const referralBody = () => L("購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。");
-// 本体 #1601：見出しに隣接させる短い条件行（バナーと同じ文言）。full / compact・付与前後を問わず出す。
+const referralBody = () => L("このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。");
 // クーポンの条件。API の referralRewardTerms と同じ（必ず揃える）。
 const couponTerms = () => L("20%OFFクーポン1枚：最低利用額・割引上限なし／有効化から6か月有効／付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで／紹介コードの割引とは併用できません");
 
@@ -140,10 +138,11 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
     : null;
   return <section className={compact ? "app-card space-y-1 rounded-xl p-3" : "app-card space-y-2 rounded-xl p-4"}>
     <h2 className={compact ? "text-sm font-semibold" : "font-semibold"}>{referralHeadline()}</h2>
-    {compact ? null : <p className="text-sm">{referralBody()}</p>}
-    <ReferralConditions className="text-xs" />
+    <p className={compact ? "text-xs" : "text-sm"}>{referralBody()}</p>
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <p className="text-sm">{L("あなたの紹介コード")} <strong className={active ? "font-mono tracking-wider" : "font-mono tracking-wider text-slate-500 line-through decoration-red-500 decoration-2"}>{code}</strong></p>
+    </div>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       {active ? <Button type="button" variant="secondary" className="shrink-0 whitespace-nowrap px-3" onClick={async () => {
         try {
           await navigator.clipboard.writeText(code);
@@ -176,7 +175,6 @@ function ReferralCard({ referral, variant = "full" }: { referral: Referral; vari
     {(referral.pending_count ?? 0) > 0 ? <p className="text-sm font-semibold">{L("付与待ちの20%OFFクーポン {v0}枚（コーチから回答が返却された時点で使えます）", { v0: referral.pending_count })}</p> : null}
     {(referral.available_count ?? 0) > 0 ? <p className="text-sm font-semibold">{L("使える20%OFFクーポン {v0}枚", { v0: referral.available_count })}</p> : null}
     {(referral.offset_yen ?? 0) > 0 ? <p className="text-sm">{L("相殺残高 ¥{v0}（次に紹介クーポンを使うとき、割引額から差し引かれます）", { v0: referral.offset_yen?.toLocaleString("ja-JP") })}</p> : null}
-    {!referral.pending_count && !referral.available_count ? <p className="text-sm font-semibold">{L("友達1人の購入ごとに20%OFFクーポン1枚")}</p> : null}
     {!compact && granted_at && expires_at ? <div className="space-y-1 text-xs">
       <p>{L("付与日 {v0}", { v0: formatDateTime(granted_at) })}</p>
       <p>{L("有効期限 {v0}", { v0: formatDateTime(expires_at) })}</p>
