@@ -649,6 +649,8 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
                         playsInline
                         preload="metadata"
                         className="w-[150px] max-w-full max-h-[190px] rounded-lg bg-black object-contain"
+                        stepControls
+                        wrapperClassName="w-[150px] max-w-full"
                       />
                     </li>
                   ))}
@@ -883,6 +885,7 @@ export default function CoachReviewRequestPage() {
             playsInline
             preload="metadata"
             className="mx-auto w-full max-w-[180px] max-h-[220px] rounded-xl bg-black object-contain"
+            stepControls
           />
         ) : null}
         {isPremium(request) ? null : (<>
