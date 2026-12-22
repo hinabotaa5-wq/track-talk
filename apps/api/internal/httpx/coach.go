@@ -1256,6 +1256,9 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 		return nil, err
 	}
 	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return featured.hidden(c.ProfileID) })
+	// 添削を受け付ける種目（100m・200m・400m）を1つも担当していないコーチは、申し込めないので公開面に出さない
+	// （点検 2026-12-22 M3。以前は特集・一覧に申込みボタン付きで出て、申込み画面で止まっていた）。
+	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return !acceptsReviewEvent(c.Events) })
 	// 公開表示には有効価格が要る（規約第5条「価格が承認され」、本体 #1895）。
 	// 価格未承認の承認済みコーチは一覧・詳細に出さない（詳細は coach_not_public）。
 	coachIDs := make([]uuid.UUID, 0, len(rows))

@@ -832,8 +832,8 @@ function StandardRequestPage() {
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
               <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
-                  {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })}
+                <button type="button" aria-pressed={method === "card"} aria-label={isUS || !coach ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
+                  {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : coach ? L("{v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) }) : L("価格は、依頼するコーチが決まると表示されます")}
                   {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
                 </button>
                 {couponsUsable ? (

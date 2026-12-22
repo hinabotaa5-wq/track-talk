@@ -352,3 +352,42 @@ func TestFeaturedPublicEndpointIncludesCoachDetails(t *testing.T) {
 		}
 	}
 }
+
+// 点検 2026-12-22 M3：添削を受け付ける種目（100m・200m・400m）を1つも担当していないコーチは、
+// 申し込めないので特集・一覧・詳細に出さない。短距離を1つでも含めば出る。
+func TestPublicCoachesExcludeCoachesWithoutReviewEvent(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
+	admin := adminToken(t, h)
+	jumper, _ := onDutyCoach(t, h, admin)
+	mixed, _ := onDutyCoach(t, h, admin)
+	setFeaturedForTest(t, jumper, 1)
+	setFeaturedForTest(t, mixed, 2)
+	execSQLArgs(t, `UPDATE coach_profiles SET events = ARRAY['long-jump'] WHERE profile_id = $1`, jumper)
+	execSQLArgs(t, `UPDATE coach_profiles SET events = ARRAY['long-jump','400m'] WHERE profile_id = $1`, mixed)
+	ids := featuredEndpointIDs(t, h, "")
+	has := func(want uuid.UUID) bool {
+		for _, id := range ids {
+			if id == want.String() {
+				return true
+			}
+		}
+		return false
+	}
+	if has(jumper) || !has(mixed) {
+		t.Fatalf("want long-jump-only coach out and 400m coach in, got %v", ids)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaches/"+jumper.String(), "", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("long-jump-only coach detail: want 404, got %d", rec.Code)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaches/"+mixed.String(), "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("400m coach detail: want 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	rec := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), jumper.String()) {
+		t.Fatalf("long-jump-only coach is listed: %s", rec.Body.String())
+	}
+}

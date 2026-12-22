@@ -93,7 +93,7 @@ func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 	}
 	public := make(map[uuid.UUID]bool, len(rows))
 	for _, row := range rows {
-		if hasPublicPrice(prices[row.ProfileID]) {
+		if hasPublicPrice(prices[row.ProfileID]) && acceptsReviewEvent(row.Events) {
 			public[row.ProfileID] = true
 		}
 	}

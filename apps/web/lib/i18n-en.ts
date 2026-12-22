@@ -628,6 +628,8 @@ export const en: Readonly<Record<string, string>> = {
   "100MB以内の動画にしてください": "Please keep the video under 100MB",
   "デモ版": "Demo",
   "フォーム添削や競技に関する悩み": "Form feedback or concerns about competing",
+  // 点検 2026-12-22 M3：コーチが決まる前は共通の価格を出さない（コーチごとに価格が違うため）。
+  "価格は、依頼するコーチが決まると表示されます": "The price appears once you choose a coach",
   "この環境では支払いを受け付けていないため、申し込めません。": "Payments aren't accepted in this environment, so you can't apply.",
   "生まれた年月を登録する": "Register birth year and month",
   "種目": "Event",
