@@ -21,7 +21,7 @@ import { UsLegalConsentCheckboxes } from "@/components/us-legal-consent";
 import { UsOrderingNotOpenNotice, useUSPurchaseOpen } from "@/components/us-ordering-notice";
 import { rememberOverseasConsent, signupConsentMetadata } from "@/lib/overseas-consent";
 import { rememberSignupSentEmail } from "@/lib/signup-sent";
-import { registrationStates, registrationTerritories, rememberGoogleJapanRegistration } from "@/lib/registration-residence";
+import { registrationStates, registrationTerritories, rememberGoogleJapanRegistration, usPurchasePausedStates } from "@/lib/registration-residence";
 import { useCaptcha } from "@/components/auth-captcha";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -221,6 +221,9 @@ export default function RegisterPage() {
           </label>
         ) : null}
         {country === "US" && usPurchaseOpen === false ? <UsOrderingNotOpenNotice /> : null}
+        {country === "US" && usPurchasePausedStates.includes(state) ? (
+          <p role="note" data-testid="us-state-purchase-paused" className="text-sm text-amber-200">{L("この州にお住まいの方は、現在お申し込み（購入）いただけません。登録はできます。")}</p>
+        ) : null}
       </fieldset>
       {unsupportedResidence ? <p role="alert" className="text-sm text-red-400">{L("この居住地からは登録できません")}</p> : null}
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}

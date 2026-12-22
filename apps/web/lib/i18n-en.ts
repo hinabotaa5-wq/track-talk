@@ -773,6 +773,7 @@ export const en: Readonly<Record<string, string>> = {
   "TrackTalkのセキュリティ上の問題を見つけたときは、件名を「脆弱性報告」として、上のメールアドレスへお知らせください。日本語・英語のどちらでも受け付けます。見つけた日時、対象の画面や機能、再現の手順を書いていただけると確認が早くなります。": "If you find a security issue in TrackTalk, email the address above with the subject \"Vulnerability report\". We accept reports in Japanese and English. Including when you found it, the screen or feature involved, and steps to reproduce it helps us check it sooner.",
   "報告への報奨金はお支払いしていません。他の利用者の個人情報や、パスワード・認証コードなどの認証情報は送らないでください。確認のため、ご登録のメールアドレスから送っていただけると助かります。": "We do not offer rewards for reports. Please do not send other users' personal information or credentials such as passwords or verification codes. Sending from your registered email address helps us follow up.",
   "利用規約": "Terms of Service",
+  "この州にお住まいの方は、現在お申し込み（購入）いただけません。登録はできます。": "Purchases are currently not available to residents of this state. You can still register.",
   "プライバシーポリシー": "Privacy Policy",
   "特定商取引法に基づく表記": "Specified Commercial Transactions Act notice",
   "規約と表記": "Terms and notices",
@@ -3642,7 +3643,7 @@ export const en: Readonly<Record<string, string>> = {
   "前回の申請（{v0}）は却下されました": "Your previous request ({v0}) was declined",
   "新しい価格で申請し直すことができます": "You can submit a new price request",
   "管理画面へ": "Back to admin",
-  "希望価格: スタンダード {v0} ／ プレミアム {v1}": "Preferred price: Standard {v0} / Premium {v1}",
+  "応募時の希望価格（いまの価格ではありません）: スタンダード {v0} ／ プレミアム {v1}": "Price requested at application (not the current price): Standard {v0} / Premium {v1}",
   "未入力": "Not entered",
   "価格申請の一覧へ": "Go to price requests",
   // 添削項目・見本動画の変更申請（本体 #1086）
