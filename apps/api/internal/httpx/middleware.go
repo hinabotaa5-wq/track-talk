@@ -65,6 +65,9 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+		// 応答は既定でブラウザ・途中の中継に保存させない。公開一覧など保存してよい応答は、
+		// handler が publicListCache などで上書きする（Set なので後から書いた方が残る）。
+		h.Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
 }
