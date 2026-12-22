@@ -1,4 +1,4 @@
-import { callbackExchangeError, callbackParamsError } from "@/lib/auth-callback";
+import { callbackExchangeError, callbackFlow, callbackParamsError, type CallbackError } from "@/lib/auth-callback";
 import { nextCookiePath, safeNextPath } from "@/lib/safe-next";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
@@ -23,13 +23,9 @@ export async function GET(request: NextRequest) {
   const url = process.env.SUPABASE_INTERNAL_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (!url || !key) {
-    login.searchParams.set("error", "config");
-    return finish(redirectWithinSite(login));
-  }
-
-  // 戻り先は URL の next を優先する。メールアドレス変更の確認リンクは別ブラウザで開かれることがあり、
-  // クッキー（tracktalk-next）が無い・消費済みでも /me/email に戻れるようにするため。
+  // 戻り先は URL の next を優先する。確認リンクは別ブラウザで開かれることがあり、
+  // クッキー（tracktalk-next）が無い・期限切れ・消費済みでも戻り先を失わないようにするため。
+  // クッキーは、next を載せていなかった古いリンクのための予備として残す。
   // どちらも同じサイト内のパスだけ許可し、リダイレクト先の origin は固定する。
   const nextParam = request.nextUrl.searchParams.get("next");
   const dest = new URL(nextParam !== null ? safeNextPath(nextParam) : nextCookiePath(request.cookies.get("tracktalk-next")?.value), origin);
@@ -39,21 +35,24 @@ export async function GET(request: NextRequest) {
     dest.search = "";
     dest.hash = "";
   }
-  const isEmailChange = dest.pathname === "/me/email";
-  const failure = () => {
-    if (isEmailChange) {
-      // 変更が確定したとは言えない失敗。次の一手（再申込み）が分かる表示へ送る。
-      login.searchParams.set("error", "email-change-failed");
-      login.searchParams.set("next", "/me/email");
-    }
+  const flow = callbackFlow(request.nextUrl.searchParams, dest.pathname);
+  const isEmailChange = flow === "email-change";
+  // 失敗しても戻り先は消さない。ログインし直したあと、行くはずだった画面へ戻れるようにする。
+  const failure = (error: CallbackError) => {
+    login.searchParams.set("error", error);
+    const next = `${dest.pathname}${dest.search}${dest.hash}`;
+    if (next !== "/") login.searchParams.set("next", next);
     return finish(redirectWithinSite(login));
   };
 
-  const failed = callbackParamsError(request.nextUrl.searchParams);
+  if (!url || !key) {
+    return failure("config");
+  }
+
+  const failed = callbackParamsError(request.nextUrl.searchParams, flow);
   const code = request.nextUrl.searchParams.get("code");
   if (failed || !code) {
-    login.searchParams.set("error", failed ?? "google");
-    return failure();
+    return failure(failed ?? callbackExchangeError(flow));
   }
   let success = redirectWithinSite(dest);
   // https のときだけ Secure を付ける。http（ローカル開発など）で付けるとセッションを保存できない。
@@ -77,10 +76,16 @@ export async function GET(request: NextRequest) {
     },
   });
 
-  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) {
-    login.searchParams.set("error", callbackExchangeError);
-    return failure();
+  let data: Awaited<ReturnType<typeof supabase.auth.exchangeCodeForSession>>["data"];
+  try {
+    const exchanged = await supabase.auth.exchangeCodeForSession(code);
+    if (exchanged.error) {
+      return failure(callbackExchangeError(flow));
+    }
+    data = exchanged.data;
+  } catch {
+    // 通信の例外でエラー画面に落とさず、導線に合った文面と戻り先を付けてログインへ戻す。
+    return failure(callbackExchangeError(flow));
   }
   if (isEmailChange) {
     // 確定したかどうかを戻り先の画面で知らせる。セッション Cookie は setAll で success に付いているため、

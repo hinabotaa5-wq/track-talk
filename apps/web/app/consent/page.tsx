@@ -54,7 +54,11 @@ function ConsentForm() {
   }, [token]);
 
   async function onConsent() {
-    if (!checked || !usConsentReady || !acquire()) return;
+    if (!checked || !usConsentReady) {
+      setError(L("同意のチェックを入れてから続けてください。"));
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     try {
       if (!profile?.overseas_consent) {

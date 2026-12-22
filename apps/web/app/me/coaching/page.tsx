@@ -102,7 +102,11 @@ export default function CoachingSetupPage() {
       });
       setMeLoaded({ key: userKey, me: me ? { ...me, guardian } : null });
       setGuardianEmail("");
-      setLinkMessage(L("{v0} にメールを送りました。届いたメールのリンクから、保護者が同意します。", { v0: guardian.guardian_email ?? L("保護者") }));
+      setLinkMessage(
+        guardian.status === "consented"
+          ? L("{v0} にメールを送りました。届いたメールのリンク（発行から30日間有効）から、保護者がプランへの同意・お支払いや同意の取り消しをします。", { v0: guardian.guardian_email ?? L("保護者") })
+          : L("{v0} にメールを送りました。届いたメールのリンクから、保護者が同意します。", { v0: guardian.guardian_email ?? L("保護者") }),
+      );
     } catch (err) {
       if (err instanceof ApiRequestError && err.fields?.guardian_email) {
         setGuardianEmailError(err.fields.guardian_email);
@@ -178,6 +182,9 @@ export default function CoachingSetupPage() {
               {me.guardian?.guardian_email ? L("保護者にメールを送り直す") : L("保護者にメールを送る")}
             </Button>
           </form>
+          {me.guardian?.status === "consented" ? (
+            <p className="text-sm text-slate-300">{L("同意済みでも、プランへの同意・お支払いや同意の取り消しに使うリンクを、同じメールアドレスへ送り直せます。リンクは発行から30日間有効です。")}</p>
+          ) : null}
           {me.guardian ? (
             <p className="text-xs text-slate-400">{L("送り直すと、前に送ったリンクは使えなくなります。メールは1日5回まで送れます。")}</p>
           ) : null}

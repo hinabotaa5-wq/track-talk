@@ -2,6 +2,7 @@
 
 import { assessRegistrationAge, passwordAuthError, prepareSignupChallenge, signupWithPassword } from "@/lib/password-auth-api";
 import { ApiRequestError } from "@/lib/api";
+import { authUnavailableMessage, captchaNotReadyMessage } from "@/lib/auth-errors";
 import { detectBrowserLocale, t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { rememberNextPath } from "@/lib/safe-next";
@@ -98,7 +99,10 @@ export default function RegisterPage() {
   }
 
   async function onSubmit(values: z.infer<typeof loginSchema>) {
-    if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) return;
+    if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) {
+      setError(L("居住国を選んでから登録してください。"));
+      return;
+    }
     if (!agreed || (country === "US" && (!usAgreed || (healthConsentRequired && !usHealthAgreed)))) {
       setError(country === "US"
         ? L("登録には米国向け利用規約・米国向けプライバシーポリシーと、海外の事業者に預けることへの同意が必要です。")
@@ -107,11 +111,11 @@ export default function RegisterPage() {
     }
     const supabase = createClient();
     if (!supabase) {
-      setError(L("Supabase の公開設定がありません。"));
+      setError(authUnavailableMessage());
       return;
     }
     if (!captcha.ready) {
-      setError(L("「人間であることの確認」が終わるまでお待ちください。"));
+      setError(captchaNotReadyMessage());
       return;
     }
     if (!acquire()) return;
@@ -122,6 +126,7 @@ export default function RegisterPage() {
         setError(L(pwnedPasswordMessage));
         return;
       }
+      // 戻り先は確認リンクの URL（flow=signup）にも載る。クッキーは予備として24時間残す。
       rememberNextPath("/me/profile?onboarding=1", 86400);
       rememberOverseasConsent();
       // 米国居住者は日本語文書への同意を取らない（R-01）。

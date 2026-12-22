@@ -11,6 +11,8 @@ import { ApiRequestError, apiFetch } from "@/lib/api";
 import { coachEmailGateState, isCoachEmailCode, normalizeCoachEmailCode } from "@/lib/coach-email-code";
 import { useActionLock } from "@/lib/use-action-lock";
 import { signOutOnThisDevice } from "@/lib/sign-out";
+import { gateLoginPath } from "@/lib/safe-next";
+import { authUnavailableMessage } from "@/lib/auth-errors";
 import { useAuth } from "./auth-provider";
 
 // 自動の送信を済ませたログイン（JWT の session_id。無ければトークン）。部品を付け直しても、同じログインでは二度送らない。
@@ -124,13 +126,21 @@ function CoachEmailCodeVerify({ token }: { token: string }) {
   async function signOut() {
     const { createClient } = await import("@/lib/supabase");
     const supabase = createClient();
-    if (!supabase || !session || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!session) {
+      setError(L("ログインの有効期限が切れました。もう一度ログインしてください。"));
+      return;
+    }
+    if (!acquire()) return;
     try {
       await signOutOnThisDevice(session.user.id, async () => {
         const { error } = await supabase.auth.signOut({ scope: "local" });
         if (error && (await supabase.auth.getSession()).data.session) throw error;
       });
-      router.replace("/login");
+      router.replace(gateLoginPath(window.location));
     } catch {
       setError(L("ログアウトできませんでした。もう一度お試しください。"));
     } finally {

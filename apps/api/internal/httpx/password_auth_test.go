@@ -129,7 +129,7 @@ func TestSignupRelayAndSanitization(t *testing.T) {
 				request["captcha_token"] = "test-captcha"
 			}
 			s.passwordAPI.HTTP = passwordTestHTTP(func(r *http.Request) (*http.Response, error) {
-				if r.Method != http.MethodPost || r.URL.Path != "/auth/v1/signup" || r.URL.Query().Get("redirect_to") != "https://web.example.test/auth/callback" ||
+				if r.Method != http.MethodPost || r.URL.Path != "/auth/v1/signup" || r.URL.Query().Get("redirect_to") != "https://web.example.test/auth/callback?flow=signup&next=%2Fme%2Fprofile%3Fonboarding%3D1" ||
 					r.Header.Get("Authorization") != "" || r.Header.Get("apikey") != "test-anon" {
 					t.Fatal("unexpected signup relay")
 				}

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -89,7 +90,10 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		params.CodeChallenge = in.CodeChallenge
 		params.CodeChallengeMethod = "s256"
 	}
-	body, status, err := s.passwordAPI.Signup(r.Context(), strings.TrimRight(s.cfg.WebBaseURL, "/")+"/auth/callback", params, proof)
+	// 確認リンクの戻り先はクッキーだけに頼らず、URL 自体に載せる。
+	// 別ブラウザで開いても、期限切れ・失敗でも、戻り先と導線（登録）が分かるようにするため。
+	redirect := strings.TrimRight(s.cfg.WebBaseURL, "/") + "/auth/callback?flow=signup&next=" + url.QueryEscape("/me/profile?onboarding=1")
+	body, status, err := s.passwordAPI.Signup(r.Context(), redirect, params, proof)
 	if err != nil || (status != http.StatusOK && status != http.StatusCreated) {
 		writePasswordAuthError(w, status)
 		return
