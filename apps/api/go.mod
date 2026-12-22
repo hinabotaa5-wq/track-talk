@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.2
 	github.com/SherClockHolmes/webpush-go v1.4.0
-	github.com/anthropics/anthropic-sdk-go/v2 v2.21.0
+	github.com/anthropics/anthropic-sdk-go/v2 v2.22.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-chi/cors v1.2.2
 	github.com/golang-jwt/jwt/v5 v5.4.0
