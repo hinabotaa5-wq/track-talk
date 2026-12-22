@@ -1167,7 +1167,7 @@ it("本体 #1882: グループは5つまでで、5つ目を作ると追加の入
   expect(container.querySelector('[data-testid="premium-add-group"]')).toBeNull();
 });
 
-it("本体 #1882: 種目を複数選んで申し込める。最後の種目は外せない（チケットの選択肢はない）", async () => {
+it("本体 #2271: コーチ名が一番上に出て、種目は1つだけ選んで申し込める（チケットの選択肢はない）", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
     if (path.startsWith("/v1/coaching/nominees")) {
       return { coaches: [{ id: "c1", name: "テストコーチ", photo_url: "", events: ["100m", "200m", "400m"], years: 1, best_record: "", achievements: "", locale: "ja", premium_price_yen: 8000 }] };
@@ -1184,33 +1184,32 @@ it("本体 #1882: 種目を複数選んで申し込める。最後の種目は�
     throw new Error(`unexpected ${path}`);
   });
   await render();
+  const heading = container.querySelector("h1")!.parentElement!;
+  expect(heading.firstElementChild?.textContent).toBe("担当：テストコーチ");
   const eventButton = (label: string) => [...container.querySelectorAll("fieldset")][0].querySelectorAll("button")[
     ["100m", "200m", "400m"].indexOf(label)
   ] as HTMLButtonElement;
   expect(eventButton("100m").getAttribute("aria-pressed")).toBe("true");
   await act(async () => eventButton("200m").click());
   await flush();
-  expect(eventButton("100m").getAttribute("aria-pressed")).toBe("true");
-  expect(eventButton("200m").getAttribute("aria-pressed")).toBe("true");
-  await act(async () => eventButton("100m").click());
   expect(eventButton("100m").getAttribute("aria-pressed")).toBe("false");
+  expect(eventButton("200m").getAttribute("aria-pressed")).toBe("true");
   await act(async () => eventButton("200m").click());
   expect(eventButton("200m").getAttribute("aria-pressed")).toBe("true");
-  await act(async () => eventButton("100m").click());
-  await flush();
 
   await addGroup("トレーニング");
   await addVideo(groups()[0], "run.mp4");
   expect(container.textContent).not.toContain("チケット");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
   await act(async () => button("申込み内容を確認する").click());
-  expect(container.textContent).toContain("100m、200m");
+  expect(container.textContent).toContain("200m");
+  expect(container.textContent).not.toContain("100m、200m");
   expect(container.textContent).not.toContain("チケット");
   await act(async () => button("確定してお支払いへ").click());
   await flush();
   expect(created).toHaveLength(1);
   expect(created[0]).toMatchObject({
-    plan: "premium", event: "100m", events: ["100m", "200m"],
+    plan: "premium", event: "200m", events: ["200m"],
     method: "card", use_coupon: false,
   });
   expect(created[0].use_tickets).toBeUndefined();

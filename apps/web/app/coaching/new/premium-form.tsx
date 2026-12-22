@@ -482,15 +482,11 @@ export function PremiumRequestForm() {
     return () => { cancelled = true; };
   }, [token, requestedCoach]);
 
-  // 種目は複数選択できる（本体 #1882）。チップはトグルで、最後の1つは外せない。
+  // 種目は1つだけ選ぶ（本体 #2271）。別の種目を押したら選択が移り、選択中を押しても外れない。
   // その種目の候補にコーチがいなくても画面ごと「受け付けていません」に置き換えない（本体 #1876）。
   async function pickEvent(next: CoachEvent) {
-    if (!requestedCoach) return;
-    const selected = events.includes(next);
-    if (selected && events.length === 1) return;
-    const nextEvents = selected ? events.filter((value) => value !== next) : reviewEvents.filter((value) => value === next || events.includes(value));
-    setEvents(nextEvents);
-    if (selected) return;
+    if (!requestedCoach || events[0] === next) return;
+    setEvents([next]);
     try {
       const data = await apiFetch<{ coaches: ReviewCoachOption[] }>(`/v1/coaching/nominees?event=${encodeURIComponent(next)}&plan=premium&coach=${encodeURIComponent(requestedCoach)}`, { token });
       const found = data.coaches.find((c) => c.id === requestedCoach);
@@ -828,9 +824,9 @@ export function PremiumRequestForm() {
 
   const heading = (
     <div className="space-y-2">
+      {coach ? <p className="text-sm font-semibold text-slate-100">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
       <p className="inline-flex rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">{L("プレミアム")}</p>
       <h1 className="text-2xl font-bold">{L("プレミアムを申し込む")}</h1>
-      {coach ? <p className="text-sm text-slate-200">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
     </div>
   );
 
