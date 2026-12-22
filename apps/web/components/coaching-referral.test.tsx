@@ -131,7 +131,7 @@ it.each(["full", "compact"] as const)("%s の終了IDは取り消し線・グレ
 // 共有ボタン（本体 #996）。
 const shareButton = () => [...container.querySelectorAll("button")].find((b) => b.textContent === "共有");
 const shareText = "TrackTalkでコーチにフォーム添削してもらえるよ。購入のときに紹介コード「K7M3QX」を入れてね。";
-const shareUrl = "https://track-talk.netlify.app/referral";
+const shareUrl = "https://track-talk.netlify.app/coaching";
 const activeReferral = { code: "K7M3QX", active: true, friend_count: 0, granted_at: null, expires_at: null };
 const status = () => container.querySelector('[role="status"]');
 
