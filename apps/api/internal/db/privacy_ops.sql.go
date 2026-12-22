@@ -203,6 +203,28 @@ func (q *Queries) IsPromotionalEmailSuppressed(ctx context.Context, recipientHas
 	return exists, err
 }
 
+const isPromotionalEmailSuppressedForUser = `-- name: IsPromotionalEmailSuppressedForUser :one
+SELECT EXISTS (
+    SELECT 1 FROM promotional_email_suppressions
+    WHERE recipient_hash = $1::text
+       OR ($2::uuid IS NOT NULL AND user_id = $2::uuid)
+)
+`
+
+type IsPromotionalEmailSuppressedForUserParams struct {
+	RecipientHash string     `json:"recipient_hash"`
+	UserID        *uuid.UUID `json:"user_id"`
+}
+
+// 配信停止はアドレス単位だけでなく user_id 単位でも引く（M-13）。
+// メールアドレスを変更しても、同じ利用者の停止が外れないようにする。
+func (q *Queries) IsPromotionalEmailSuppressedForUser(ctx context.Context, arg IsPromotionalEmailSuppressedForUserParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isPromotionalEmailSuppressedForUser, arg.RecipientHash, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listAdminPrivacyRightsRequests = `-- name: ListAdminPrivacyRightsRequests :many
 SELECT id, user_id, kind, status, detail, received_at, extended, denial_note, denied_at, appeal_received_at, appeal_decided_at, completed_at, created_at, updated_at FROM privacy_rights_requests
 ORDER BY received_at DESC, id DESC
@@ -328,7 +350,9 @@ INSERT INTO promotional_email_suppressions
     (recipient_hash, user_id, stopped_at, retain_until)
 VALUES ($1::text, $2::uuid,
         now(), $3::date)
-ON CONFLICT (recipient_hash) DO NOTHING
+ON CONFLICT (recipient_hash) DO UPDATE
+SET user_id = COALESCE(EXCLUDED.user_id, promotional_email_suppressions.user_id),
+    retain_until = GREATEST(promotional_email_suppressions.retain_until, EXCLUDED.retain_until)
 `
 
 type SuppressPromotionalEmailParams struct {

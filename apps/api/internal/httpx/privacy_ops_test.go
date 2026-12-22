@@ -109,6 +109,25 @@ func TestPrivacyOpsRightsAndSuppression(t *testing.T) {
 	if status["opted_out"] != true {
 		t.Fatalf("opted_out %+v", status)
 	}
+	// M-13: メールアドレスを変更しても、user_id 単位で停止が引き継がれる。
+	tuNew := privacyTokenWithEmail(t, user, "privacy-user-new@example.com")
+	rec = doJSON(t, h, http.MethodGet, "/v1/me/promotional-email", tuNew, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("promo status after email change %d %s", rec.Code, rec.Body.String())
+	}
+	status = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if status["opted_out"] != true {
+		t.Fatalf("opted_out after email change %+v", status)
+	}
+	// 現在のアドレスにも停止行が引き継がれている（送信側のアドレス確認でも止まる）。
+	var carried int
+	queryRowArgs(t, `SELECT count(*) FROM promotional_email_suppressions WHERE user_id=$1`, []any{user}, &carried)
+	if carried != 2 {
+		t.Fatalf("suppression rows for user = %d, want 2 (old and new address)", carried)
+	}
 	// 停止リストには原文メールを保持しない。
 	var raw int
 	queryRowArgs(t, `SELECT count(*) FROM promotional_email_suppressions WHERE recipient_hash LIKE '%@%'`, nil, &raw)

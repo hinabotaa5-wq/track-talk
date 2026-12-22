@@ -12,7 +12,7 @@ const signUp = vi.hoisted(() => vi.fn());
 const setSession = vi.hoisted(() => vi.fn());
 const signupWithPassword = vi.hoisted(() => vi.fn());
 const clearChallenge = vi.hoisted(() => vi.fn());
-const isPwnedPassword = vi.hoisted(() => vi.fn());
+const checkPwnedPassword = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
 }));
@@ -27,7 +27,8 @@ vi.mock("@/lib/password-auth-api", async (original) => ({
 // HIBP の実通信をしない。既定は通過、必要なテストだけ漏洩ありにする。
 vi.mock("@/lib/pwned-password", () => ({
   pwnedPasswordMessage: "このパスワードは漏洩情報に含まれているため使えません。別のパスワードを設定してください。",
-  isPwnedPassword,
+  pwnedCheckUnavailableMessage: "パスワードの安全性を確認できませんでした。しばらくしてからもう一度試してください。",
+  checkPwnedPassword,
 }));
 
 import RegisterPage from "./page";
@@ -84,7 +85,7 @@ describe("RegisterPage", () => {
   });
 
   beforeEach(() => {
-    isPwnedPassword.mockResolvedValue(false);
+    checkPwnedPassword.mockResolvedValue("clean");
     signupWithPassword.mockReset();
     router.push.mockClear();
     router.replace.mockClear();
@@ -222,7 +223,7 @@ describe("RegisterPage", () => {
   });
 
   it("漏洩済みパスワードでは登録せず案内を出す", async () => {
-    isPwnedPassword.mockResolvedValue(true);
+    checkPwnedPassword.mockResolvedValue("pwned");
     const view = await renderPage();
     try {
       const setValue = (el: HTMLInputElement, value: string) => {
@@ -253,7 +254,7 @@ describe("RegisterPage", () => {
 describe("RegisterPage のフィールドエラー表示", () => {
   beforeEach(() => {
     // 上の describe の beforeEach はここには効かない。漏洩テストの true が残らないよう戻す。
-    isPwnedPassword.mockResolvedValue(false);
+    checkPwnedPassword.mockResolvedValue("clean");
     signupWithPassword.mockReset();
   });
   function setValue(div: HTMLElement, type: string, value: string) {

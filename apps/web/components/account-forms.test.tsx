@@ -22,8 +22,9 @@ vi.mock("@/lib/confirm-password", () => ({
   confirmCurrentPassword: h.confirmCurrentPassword,
 }));
 vi.mock("@/lib/pwned-password", () => ({
-  isPwnedPassword: async () => false,
+  checkPwnedPassword: async () => "clean",
   pwnedPasswordMessage: "このパスワードは漏洩しています",
+  pwnedCheckUnavailableMessage: "パスワードの安全性を確認できませんでした。しばらくしてからもう一度試してください。",
 }));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ session: null, loading: false }),
@@ -120,14 +121,21 @@ describe("PasswordSection のパスワード変更（防御監査 AUT-FULL-09）
     }
   });
 
-  it("失効に失敗しても変更の成功表示は出る", async () => {
+  it("失効に失敗しても変更の成功表示は出るが、警告と再試行も出る（M-3）", async () => {
     h.updatePassword.mockResolvedValue(undefined);
-    h.signOut.mockResolvedValue({ error: { message: "network" } });
+    h.signOut.mockResolvedValueOnce({ error: { message: "network" } });
+    h.signOut.mockResolvedValue({ error: null });
     const view = await renderAndFill();
     try {
       await view.submit();
       expect(h.signOut).toHaveBeenCalledTimes(1);
       expect(view.div.textContent).toContain("パスワードを変更しました。");
+      expect(view.div.textContent).toContain("他の端末ではまだログアウトできていません");
+      const retry = Array.from(view.div.querySelectorAll("button")).find((b) => b.textContent?.includes("他の端末をログアウトする"));
+      expect(retry).toBeTruthy();
+      await act(async () => { retry!.click(); });
+      expect(h.signOut).toHaveBeenCalledTimes(2);
+      expect(view.div.textContent).toContain("他の端末ではログアウトしました。");
     } finally {
       await view.unmount();
     }

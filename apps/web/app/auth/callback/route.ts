@@ -99,11 +99,23 @@ export async function GET(request: NextRequest) {
   // メールアドレスの変更が確定したら、この端末以外のログインを終了する（本体 #2068）。
   // 変更待ち（new_email が残っている）の間は終了しない。失敗しても変更は完了しているので移動は続ける。
   if (isEmailChange && data?.user && !data.user.new_email) {
+    let revoked = false;
     try {
       const { error: revokeError } = await supabase.auth.signOut({ scope: "others" });
+      revoked = !revokeError;
       if (revokeError) console.warn("failed to revoke other sessions after email change");
     } catch {
       console.warn("failed to revoke other sessions after email change");
+    }
+    if (!revoked) {
+      // 失敗を成功と同じ表示にしない（M-3）。戻り先で警告と再試行を出す。
+      dest.searchParams.set("others_revoke", "failed");
+      const failed = redirectWithinSite(dest);
+      success.cookies.getAll().forEach((cookie) => failed.cookies.set(cookie));
+      success.headers.forEach((value, name) => {
+        if (name.toLowerCase() !== "location" && name.toLowerCase() !== "set-cookie") failed.headers.set(name, value);
+      });
+      return finish(failed);
     }
   }
   return finish(success);
