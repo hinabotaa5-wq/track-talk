@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   refreshProfile: vi.fn(async () => {}),
   profile: { coach_email_verification_required: true } as Record<string, unknown> | null,
   levels: { currentLevel: "aal1", nextLevel: "aal1" },
+  levelsError: false,
   pathname: "/coach",
 }));
 
@@ -17,7 +18,7 @@ vi.mock("@/lib/api", async (original) => ({
 }));
 vi.mock("@/lib/supabase", () => ({
   createClient: () => ({ auth: {
-    mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: h.levels }) },
+    mfa: { getAuthenticatorAssuranceLevel: async () => (h.levelsError ? { data: null, error: { message: "unavailable" } } : { data: h.levels }) },
     signOut: async () => ({ error: null }),
     getSession: async () => ({ data: { session: null } }),
   } }),
@@ -33,7 +34,7 @@ vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({
     profile: h.profile,
     token: currentToken,
-    session: { access_token: currentToken, user: { id: "u1" } },
+    session: { access_token: currentToken, user: { id: "u1", email: "coach@example.com" } },
     refreshProfile: h.refreshProfile,
     loading: false,
   }),
@@ -76,6 +77,7 @@ beforeEach(() => {
   h.refreshProfile.mockClear();
   h.profile = { coach_email_verification_required: true };
   h.levels = { currentLevel: "aal1", nextLevel: "aal1" };
+  h.levelsError = false;
   h.pathname = "/coach";
   div = document.createElement("div");
   document.body.appendChild(div);
@@ -174,5 +176,61 @@ describe("CoachEmailCodeGate", () => {
     await act(async () => {});
     expect(div.querySelector("[data-testid=coach-email-code-gate]")).not.toBeNull();
     expect(issueCalls()).toBe(1);
+  });
+
+  it("M-7：送信できたときだけ「送りました」と出し、宛先も出す", async () => {
+    let resolveIssue: (value: unknown) => void = () => {};
+    h.apiFetch.mockImplementationOnce(() => new Promise((resolve) => { resolveIssue = resolve; }));
+    await render(gate());
+    // 送っている最中は断定しない。
+    expect(div.textContent).toContain("coach@example.com に確認コードを送っています");
+    expect(div.textContent).not.toContain("送りました");
+    await act(async () => resolveIssue({ expires_in_seconds: 600, resend_after_seconds: 60 }));
+    expect(div.textContent).toContain("coach@example.com に6桁の確認コードを送りました");
+  });
+
+  it("M-7：送信に失敗したら「送りました」と言わず、再送を案内する", async () => {
+    h.apiFetch.mockRejectedValueOnce(new ApiRequestError(503, { error: { code: "unavailable", message: "いまは確認できません" } }));
+    await render(gate());
+    expect(div.textContent).toContain("確認コードを送れませんでした");
+    expect(div.textContent).not.toContain("送りました");
+    expect(div.textContent).toContain("いまは確認できません");
+  });
+
+  it("M-7：少し前に送ったコードがあるときは、その旨と宛先を出す", async () => {
+    h.apiFetch.mockRejectedValueOnce(new ApiRequestError(429, { error: { code: "code_resend_too_soon", message: "コードの再送は60秒待ってからにしてください" } }));
+    await render(gate());
+    expect(div.textContent).toContain("少し前に送った確認コードがあります");
+    expect(div.textContent).toContain("coach@example.com");
+  });
+
+  it("M-8：照合成功後の読み直しが済まなくても、コードの入れ直しではなく読み直しを案内する", async () => {
+    await render(gate());
+    h.apiFetch.mockResolvedValueOnce(undefined);
+    const input = div.querySelector("input") as HTMLInputElement;
+    await act(async () => setValue(input, "123456"));
+    await act(async () => (div.querySelector("form") as HTMLFormElement).dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    // プロフィールは required のまま（読み直し失敗を模す）。
+    expect(div.querySelector("[data-testid=coach-email-code-verified-reload]")).not.toBeNull();
+    expect(div.querySelector("input")).toBeNull();
+    expect(div.textContent).toContain("コードの入れ直しは要りません");
+    const before = h.refreshProfile.mock.calls.length;
+    await act(async () => buttonByText("もう一度読み込む").click());
+    expect(h.refreshProfile.mock.calls.length).toBeGreaterThan(before);
+    expect(verifyCalls()).toHaveLength(1);
+  });
+
+  it("M-4：二段階認証の要否を取得できなければ素通しせず、再試行で開ける", async () => {
+    h.levelsError = true;
+    h.profile = null;
+    const nested = () => <AccountMfaGate><p data-testid="content">content</p></AccountMfaGate>;
+    await render(nested());
+    await act(async () => {});
+    expect(div.querySelector("[data-testid=mfa-gate-load-error]")).not.toBeNull();
+    expect(div.querySelector("[data-testid=content]")).toBeNull();
+    h.levelsError = false;
+    await act(async () => buttonByText("再試行").click());
+    await act(async () => {});
+    expect(div.querySelector("[data-testid=content]")).not.toBeNull();
   });
 });

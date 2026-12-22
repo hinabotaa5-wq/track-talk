@@ -36,13 +36,24 @@ const PROFILE_CACHE_KEY = "tracktalk-profile-cache";
 
 // プロフィールをタブ内だけに残し、次回表示では即描画して裏で再検証する（#1573）。
 // 保存するのはプロフィール本体だけで、トークン等の認証情報は含めない。
+// キャッシュのプロフィールは前回のログインの状態なので、確認ゲートの要否は安全側に倒す。
+// 前回確認済みだったコーチ・管理者が、読み直しの前に一瞬素通しにならないようにする。
+// 読み直した結果が届けば上書きされる（コーチは確認済みならコード送信なしで外れる）。
+export function sanitizeCachedProfile(profile: Profile): Profile {
+  return {
+    ...profile,
+    ...(profile.coach_email_login_code ? { coach_email_verification_required: true } : {}),
+    ...(profile.is_admin ? { mfa_required: true } : {}),
+  };
+}
+
 function readProfileCache(userId: string | null): Profile | null {
   if (!userId) return null;
   try {
     const raw = window.sessionStorage.getItem(PROFILE_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Profile;
-    return parsed && parsed.id === userId ? parsed : null;
+    return parsed && parsed.id === userId ? sanitizeCachedProfile(parsed) : null;
   } catch { return null; }
 }
 function writeProfileCache(profile: Profile | null) {
