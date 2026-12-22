@@ -37,3 +37,15 @@ export function privacyHrefForResidence(country: string, locale: Locale = curren
   if (country) return japanesePrivacyHref;
   return privacyHref(locale);
 }
+
+// 特定商取引法に基づく表記（日本の運営者が売るスタンダード・プレミアム）。
+// 米国居住者は米国向け文書で案内するので出さない（null）。日本居住など米国以外は表示言語にかかわらず
+// 日本語文書を明示して開く。居住国が分からない公開画面は、日本語表示なら表記へ、英語表示は出さない
+// （英語表示の未ログインは米国向け文書の案内になるため）（本番点検 12/22）。
+export const japaneseCommerceHref = "/legal/commerce?document=ja";
+
+export function commerceHrefForResidence(country: string, locale: Locale = currentLocale()): string | null {
+  if (country === "US") return null;
+  if (country) return japaneseCommerceHref;
+  return locale === "en" ? null : "/legal/commerce";
+}

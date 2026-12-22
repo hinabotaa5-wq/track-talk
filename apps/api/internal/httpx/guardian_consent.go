@@ -199,8 +199,9 @@ func guardianConsentedMail(to string, c db.GuardianConsent, link, locale string)
 				"We have received your consent for your child's account to use a support plan (one month of ongoing support).\n\n" +
 				"- Consented at: " + when + "\n\n" +
 				"When a coach accepts your child's application, it will appear under \"Personal coaching\" on the page at the link below. Please review each plan and give your consent and payment. Plans with a fee are paid by credit card.\n" +
-				"You can also withdraw your consent at any time from the link below.\n\n" +
+				"You can also withdraw your consent from the link below.\n\n" +
 				"Consent and payment for plans, and withdrawing consent: " + link + "\n" +
+				"(The link is valid for 30 days from when it was issued. If it has expired, ask your child to log in to TrackTalk and email you a new link from the \"Support plan setup\" page (/me/coaching). You can withdraw your consent from the new link as well.)\n" +
 				"\nTrackTalk",
 		}
 	}
@@ -215,8 +216,38 @@ func guardianConsentedMail(to string, c db.GuardianConsent, link, locale string)
 			"お子さまのアカウントの継続プラン（1ヶ月の継続サポート）利用について、保護者の方の同意を受け付けました。\n\n" +
 			"・同意日時：" + when + "\n\n" +
 			"コーチがお子さまのお申し込みを引き受けると、下記のリンクのページの「パーソナル指導」に表示されます。プランごとに内容を確認して、同意とお支払いをしてください。お支払いがあるプランは、クレジットカードでお支払いいただきます。\n" +
-			"同意の取り消しも、下記のリンクからいつでも行えます。\n\n" +
+			"同意の取り消しも、下記のリンクから行えます。\n\n" +
 			"プランへの同意・お支払い、同意の取り消しはこちら：" + link + "\n" +
+			"（リンクの有効期限は発行から30日です。期限が過ぎた場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください。同意の取り消しも、新しいリンクから行えます。）\n" +
+			guardianMailSignature,
+	}
+}
+
+// guardianManageLinkMail は、同意済みの保護者に管理用リンクを送り直すメール。
+// 同意のお願い（guardianLinkMail）と違い、同意し直しは求めない。link は発行から30日有効で、
+// 送り直すと前のリンクは使えなくなる（newGuardianManageLink が古いリンクを消す）。
+// locale は未成年本人の表示言語。
+func guardianManageLinkMail(to, link, locale string) mail.Message {
+	if locale == "en" {
+		return mail.Message{
+			To:      to,
+			Subject: "Your guardian page link has been resent",
+			Text: "Thank you for using TrackTalk.\n" +
+				"We have resent the link to the guardian page for your child's account, where you can review each support plan (one month of ongoing support), give your consent and payment, and withdraw your consent. Plans with a fee are paid by credit card.\n\n" +
+				"Consent and payment for plans, and withdrawing consent: " + link + "\n" +
+				"(The link is valid for 30 days from when it was issued, and resending disables the previous link. If it has expired, ask your child to log in to TrackTalk and email you a new link from the \"Support plan setup\" page (/me/coaching).)\n\n" +
+				"If you do not recognize this request, please discard this email.\n" +
+				"\nTrackTalk",
+		}
+	}
+	return mail.Message{
+		To:      to,
+		Subject: "保護者のページのリンクを送り直しました",
+		Text: guardianMailGreeting +
+			"お子さまのアカウントについて、継続プラン（1ヶ月の継続サポート）のプランごとに内容を確認して同意とお支払いをしたり、同意を取り消したりできる保護者のページのリンクを送り直しました。お支払いがあるプランは、クレジットカードでお支払いいただきます。\n\n" +
+			"プランへの同意・お支払い、同意の取り消しはこちら：" + link + "\n" +
+			"（リンクの有効期限は発行から30日です。送り直すと、前に送ったリンクは使えなくなります。期限が過ぎた場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください。）\n\n" +
+			"心当たりがない場合は、このメールを破棄してください。\n" +
 			guardianMailSignature,
 	}
 }
@@ -259,7 +290,8 @@ func guardianPurchaseMail(n db.GuardianNotice, used int64, limit int32, link, lo
 				"- Date and time: " + guardianMailTimeEn(at) + "\n" +
 				"- Total this month: ¥" + formatYen64(used) + " (monthly limit: ¥" + formatYenNumber(limit) + ")\n\n" +
 				"You can change the limit or withdraw your consent from the link below.\n" +
-				link + "\n\n" +
+				link + "\n" +
+				"(The link is valid for 30 days from when it was issued. If it has expired, ask your child to log in to TrackTalk and email you a new link from the \"Support plan setup\" page (/me/coaching).)\n\n" +
 				"If you do not recognize this purchase, please contact us by replying to this email.\n" +
 				"\nTrackTalk",
 		}
@@ -274,7 +306,8 @@ func guardianPurchaseMail(n db.GuardianNotice, used int64, limit int32, link, lo
 			"・日時：" + guardianMailTime(at) + "\n" +
 			"・今月の利用合計：" + formatYen64(used) + "円（月の上限：" + formatYenNumber(limit) + "円）\n\n" +
 			"上限の変更、または同意の取り消しは、下記のリンクから行えます。\n" +
-			link + "\n\n" +
+			link + "\n" +
+			"（リンクの有効期限は発行から30日です。期限が過ぎた場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください。）\n\n" +
 			"購入に心当たりがない場合は、このメールへの返信で運営者までご連絡ください。\n" +
 			guardianMailSignature,
 	}

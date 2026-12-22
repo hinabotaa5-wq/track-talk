@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -89,7 +90,10 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		params.CodeChallenge = in.CodeChallenge
 		params.CodeChallengeMethod = "s256"
 	}
-	body, status, err := s.passwordAPI.Signup(r.Context(), strings.TrimRight(s.cfg.WebBaseURL, "/")+"/auth/callback", params, proof)
+	// 確認リンクの戻り先はクッキーだけに頼らず、URL 自体に載せる。
+	// 別ブラウザで開いても、期限切れ・失敗でも、戻り先と導線（登録）が分かるようにするため。
+	redirect := strings.TrimRight(s.cfg.WebBaseURL, "/") + "/auth/callback?flow=signup&next=" + url.QueryEscape("/me/profile?onboarding=1")
+	body, status, err := s.passwordAPI.Signup(r.Context(), redirect, params, proof)
 	if err != nil || (status != http.StatusOK && status != http.StatusCreated) {
 		writePasswordAuthError(w, status)
 		return
@@ -169,7 +173,11 @@ func (s *Server) updatePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	identity, _ := userIdentity(r.Context())
-	if in.CurrentPassword == "" && !identity.IsRecentRecovery(time.Now()) {
+	// Google のみでログインしている人の初めてのパスワード設定は、いまの
+	// パスワードが存在しないので要求しない。その代わり漏洩照合はこの API で
+	// fail-closed に行う（requireCleanPassword）。直接 updateUser する経路の
+	// クライアント側 fail-open 照合に頼らない（M-14、PR #2228 はこの API を使う）。
+	if in.CurrentPassword == "" && !identity.IsRecentRecovery(time.Now()) && !identity.HasNoPasswordProvider() {
 		FieldError(w, map[string]string{"current_password": "いまのパスワードを入力してください"})
 		return
 	}

@@ -64,6 +64,8 @@ type Server struct {
 	noticeAgg operatorNoticeAggregator
 	// opsAlertTest は警告メールの試験送信のクールダウン（本体 #2177、プロセス内メモリ）。ゼロ値のまま使える。
 	opsAlertTest opsAlertTestGate
+	// adminLogins は管理者ログイン通知（本体 #2183）を確かめ済みのセッション（プロセス内メモリ）。ゼロ値のまま使える。
+	adminLogins adminLoginSeen
 	// salesTaxRateProvider は買主課税州（SD・KY）の税率取得口（US配線 A07）。
 	// 分類判定は salestax の判定表が正本で、ここは税率だけを差し替える。
 	// 未設定（nil）の間、買主課税州の見積りは税額0で通さず明示エラーにする。
@@ -200,7 +202,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		r.Use(optionalAuth(v, s.mfa, s.coachEmail))
 		r.Post(signupRoute, s.signup)
 		r.Post("/age-assessments", s.ageAssessment)
-		r.Get("/posts", s.listPosts)
+		// 投稿の一覧は無料コミュニティの一部。閉鎖中はログインの有無にかかわらず無いものとして扱う（本体 #2207）。
+		r.With(s.requireCommunity).Get("/posts", s.listPosts)
 		r.Get("/posts/{id}", s.getPost)
 		r.Get("/posts/{id}/comments", s.listComments)
 		r.With(s.requireInjury).Get("/injury/stats", s.injuryStats)
@@ -209,9 +212,11 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		r.With(s.requireInjury).Get("/injury/groups", s.listInjuryGroups)
 		r.With(s.requireInjury).Get("/injury/groups/{part}/public", s.getPublicInjuryGroup)
 		r.Get("/products", s.listProducts)
-		r.Get("/products/ranking", s.productRanking)
+		// 商品レビューの本文と、レビューから作るランキングは無料コミュニティの一部（本体 #2207）。
+		// 商品そのもの（運営が登録する一覧・詳細）は管理画面でも読むので閉じない。
+		r.With(s.requireCommunity).Get("/products/ranking", s.productRanking)
 		r.Get("/products/{id}", s.getProduct)
-		r.Get("/products/{id}/reviews", s.listProductReviews)
+		r.With(s.requireCommunity).Get("/products/{id}/reviews", s.listProductReviews)
 		r.Get("/meet-threads/today", s.todayMeetThreads)
 		r.Get("/meet-resources", s.listMeetResources)
 		r.Get("/posts/{id}/meet-resources", s.getPostMeetResources)
@@ -272,7 +277,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/me/race-records", s.createRaceRecord)
 			r.Patch("/me/race-records/{id}", s.updateRaceRecord)
 			r.Delete("/me/race-records/{id}", s.deleteRaceRecord)
-			r.Get("/me/saves", s.listSaves)
+			// 保存した投稿の一覧は他人の投稿を含むので、閉鎖中は閉じる（本体 #2207）。
+			r.With(s.requireCommunity).Get("/me/saves", s.listSaves)
 			r.Get("/me/inquiries", s.listMyInquiries)
 			r.Post("/me/inquiries", s.createInquiry)
 			r.Get("/me/notifications", s.listNotifications)
@@ -408,9 +414,13 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Post("/admin/sales-tax/liability", s.adminSalesTaxLiability)
 			r.Get("/admin/coaching/coach-matrix", s.adminListCoachMatrix)
 			r.Put("/admin/coaching/coaches/{id}/matrix", s.adminPutCoachMatrix)
+			// 同じコーチの過去の回答とよく似た回答の記録（#2185、判定は運営者）。
+			r.Get("/admin/coaching/answer-similarities", s.adminListAnswerSimilarities)
 			r.Get("/admin/coaching/fraud/disputes", s.adminListFraudDisputes)
 			r.Post("/admin/coaching/fraud/evidence", s.adminRecordFraudEvidence)
 			r.Post("/admin/coaching/fraud/disputes/{id}/evidence", s.adminSubmitFraudEvidence)
+			// 異議対応で使う記録（返却・閲覧・支払い）の取り出し（#2186）。外部へは送らない。
+			r.Get("/admin/coaching/fraud/disputes/{id}/evidence-pack", s.adminChargebackEvidencePack)
 			// チャージバック確定時のコーチ起因判定・異議への回答・取消（本体 #1982）。
 			r.Post("/admin/coaching/fraud/disputes/{id}/determination", s.adminDetermineChargeback)
 			r.Post("/admin/coaching/fraud/disputes/{id}/determination/resolve-objection", s.adminResolveChargebackObjection)
@@ -699,10 +709,11 @@ func (s *Server) requireInjury(next http.Handler) http.Handler {
 	})
 }
 
-// requireCommunity は、無料コミュニティを提供していない間、その作成系 API を無いものとして扱う（本体 #1962）。
-// 募集投稿による全員へのベル・プッシュ通知もここで止まる。既存投稿の閲覧・削除・通報・
-// 管理用の非表示はこの対象にしない。コメント・いいね・保存は、大会実況（kind=meet）と
-// ケガ有効時のケガ投稿を許可するため、ハンドラ側の communityInteractionAllowed で判定する。
+// requireCommunity は、無料コミュニティを提供していない間、その API を無いものとして扱う（本体 #1962・#2207）。
+// 募集投稿による全員へのベル・プッシュ通知もここで止まる。投稿の一覧・保存一覧・商品レビューの読み取りも閉じる。
+// 投稿1件ごとの読み取り・コメント・いいね・保存は、大会実況（kind=meet）とケガ有効時のケガ投稿を
+// 許可するため、getReadablePost（閲覧）と communityInteractionAllowed（反応）で判定する。
+// 削除・通報・管理用の非表示はこの対象にしない。
 func (s *Server) requireCommunity(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.cfg.CommunityEnabled {

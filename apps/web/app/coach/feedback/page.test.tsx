@@ -106,3 +106,20 @@ it("新しい文言には英訳がある", () => {
     expect(en[key]).toBeTruthy();
   }
 });
+
+it("読み込みに失敗したら再試行でき、上限200件に達したら打ち切りを出す", async () => {
+  apiFetch.mockRejectedValueOnce(new Error("network"));
+  const { container, root } = await renderPage();
+  try {
+    const button = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "もう一度読み込む");
+    expect(button).toBeTruthy();
+    apiFetch.mockResolvedValue({
+      feedbacks: Array.from({ length: 200 }, (_, i) => ({ id: `f${i}`, body: `感想${i}`, anonymous: true })),
+    });
+    await act(async () => button?.click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain("最新200件を表示しています");
+  } finally {
+    await teardown(root, container);
+  }
+});

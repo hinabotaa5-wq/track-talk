@@ -353,4 +353,29 @@ describe("ProfilePage", () => {
       await view.unmount();
     }
   });
+
+  it("編集中の選択は、トークン更新で profile が取り直されても上書きされない", async () => {
+    state.profile = { events: ["100m"], birth_year_known: true };
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    const root = createRoot(div);
+    try {
+      await act(async () => { root.render(createElement(ProfilePage)); });
+      await act(async () => { eventChip(div, "200m").click(); });
+      expect(eventChip(div, "200m").getAttribute("aria-pressed")).toBe("true");
+      // トークン更新相当：中身は同じでも profile オブジェクトが新しくなる。
+      state.profile = { events: ["100m"], birth_year_known: true };
+      await act(async () => { root.render(createElement(ProfilePage)); });
+      expect(eventChip(div, "100m").getAttribute("aria-pressed")).toBe("true");
+      expect(eventChip(div, "200m").getAttribute("aria-pressed")).toBe("true");
+      // サーバー側の値が変わって届いても、編集中は利用者の選択を残す。
+      state.profile = { events: ["400m"], birth_year_known: true };
+      await act(async () => { root.render(createElement(ProfilePage)); });
+      expect(eventChip(div, "200m").getAttribute("aria-pressed")).toBe("true");
+      expect(eventChip(div, "400m").getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      await act(async () => { root.unmount(); });
+      div.remove();
+    }
+  });
 });

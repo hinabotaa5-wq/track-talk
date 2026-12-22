@@ -25,6 +25,11 @@ export default function DeleteAccountPage() {
   const [error, setError] = useState("");
   const { pending: submitting, acquire, release } = useActionLock();
   const [authLeft, setAuthLeft] = useState(false);
+  const [coachLoadError, setCoachLoadError] = useState(false);
+  const [coachReload, setCoachReload] = useState(0);
+  // 退会後のログアウトに失敗したら、成功したように見せず再試行を出す（M-9）。
+  const [leaveError, setLeaveError] = useState("");
+  const [leaveDest, setLeaveDest] = useState("");
   // コーチとして活動中なら、退会しなくてもコーチだけをやめられることを案内する。
   const [coachStatus, setCoachStatus] = useState<CoachStatus | null>(null);
   const coaching = coachStatus === "approved" || coachStatus === "pending";
@@ -34,13 +39,19 @@ export default function DeleteAccountPage() {
     let cancelled = false;
     apiFetch<{ application: CoachApplication | null }>("/v1/coach/me", { token })
       .then((d) => {
-        if (!cancelled) setCoachStatus(d?.application?.status ?? null);
+        if (!cancelled) {
+          setCoachStatus(d?.application?.status ?? null);
+          setCoachLoadError(false);
+        }
       })
-      .catch(() => {});
+      .catch(() => {
+        // 前段の取得失敗を「コーチではない」と同じ表示にしない。
+        if (!cancelled) setCoachLoadError(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, coachReload]);
 
   useEffect(() => {
     if (!loading && !session && !leaving.current) router.replace("/login");
@@ -48,12 +59,32 @@ export default function DeleteAccountPage() {
 
   async function leave(done: string) {
     leaving.current = true;
+    setLeaveError("");
     // 退会で消えた投稿が、ホームの一覧に残らないようにする。
     clearHomeFeeds();
     clearSavedFeeds();
+    // この端末の通知の購読を外す。再びログインしたときは通知を有効にし直す必要がある。
     await unsubscribePushOnThisDevice(null);
     const supabase = createClient();
-    await supabase?.auth.signOut();
+    // 退会後はアカウント自体が消えている（または残っていてもこの端末だけ出る）ので
+    // global ではなく local で出し、セッションが残っていないか確かめる（M-9）。
+    let signedOut = false;
+    if (supabase) {
+      try {
+        const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+        if (!signOutError) {
+          const { data } = await supabase.auth.getSession();
+          signedOut = !data.session;
+        }
+      } catch {
+        signedOut = false;
+      }
+    }
+    if (!signedOut) {
+      setLeaveDest(done);
+      setLeaveError(L("この端末からログアウトできませんでした。ログインしたままの状態が残っている可能性があるので、もう一度試してください。"));
+      return;
+    }
     router.replace(done);
     router.refresh();
   }
@@ -87,11 +118,23 @@ export default function DeleteAccountPage() {
     return <PageLoading screen label={L("読み込み中...")} />;
   }
 
+  if (leaveError) {
+    return (
+      <div className="mx-auto max-w-md space-y-4">
+        <h1 className="text-2xl font-bold">{L("退会")}</h1>
+        <p className="text-sm text-red-400">{leaveError}</p>
+        <p className="text-sm text-slate-300">{L("この端末の通知は止めました。再びログインしたときは、マイページの通知の設定で有効にし直してください。")}</p>
+        <Button type="button" className="w-full" onClick={() => void leave(leaveDest || "/goodbye")}>{L("もう一度ログアウトする")}</Button>
+      </div>
+    );
+  }
+
   if (authLeft) {
     return (
       <div className="mx-auto max-w-md space-y-4">
         <h1 className="text-2xl font-bold">{L("退会")}</h1>
         <p className="text-sm text-slate-300">{L("投稿・コメントなどのデータは削除しました。ログイン用アカウントは削除できなかったため、同じメールアドレスで再びログインできることがあります。")}</p>
+        <p className="text-sm text-slate-300">{L("ログアウトするとこの端末の通知は止まります。再びログインしたときは、マイページの通知の設定で有効にし直してください。")}</p>
         <Button type="button" className="w-full" onClick={() => void leave("/coaching")}>{L("ログアウトしてコーチ一覧へ")}</Button>
       </div>
     );
@@ -105,6 +148,12 @@ export default function DeleteAccountPage() {
         <h1 className="text-2xl font-bold">{L("退会")}</h1>
         <p className="text-sm text-slate-300">{L("退会すると、次のデータが削除され、元に戻せません。")}</p>
       </div>
+      {coachLoadError ? (
+        <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3 text-sm text-slate-300">
+          <p>{L("コーチの登録状態を読み込めませんでした。コーチとして活動している場合の案内が表示されていないことがあります。")}</p>
+          <Button type="button" variant="secondary" onClick={() => setCoachReload((n) => n + 1)}>{L("もう一度読み込む")}</Button>
+        </div>
+      ) : null}
       {coachStatus ? (
         <div className="space-y-2 rounded-xl border border-blue-400/40 bg-blue-500/15 p-3 text-sm text-slate-300">
           <p>{L("まだ送金していないコーチの報酬があるあいだは退会できません。報酬の状態は報酬・口座の画面で確認できます。")}{" "}

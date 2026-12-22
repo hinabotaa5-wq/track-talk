@@ -65,10 +65,16 @@ function AuthCaptcha({ onToken, resetKey }: { onToken: (token: string) => void; 
   const widgetId = useRef<string | null>(null);
   const tokenRef = useRef(onToken);
   const [failed, setFailed] = useState(false);
+  // 期限切れ・失敗で送信ボタンが無言で押せなくならないよう、理由を文面で出す。
+  const [notice, setNotice] = useState<"expired" | "error" | "">("");
 
   useEffect(() => {
     tokenRef.current = onToken;
   }, [onToken]);
+
+  function resetWidget() {
+    if (widgetId.current) window.turnstile?.reset(widgetId.current);
+  }
 
   useEffect(() => {
     let active = true;
@@ -82,9 +88,26 @@ function AuthCaptcha({ onToken, resetKey }: { onToken: (token: string) => void; 
           size: "flexible",
           language: detectBrowserLocale() === "en" ? "en" : "ja",
           theme: "dark",
-          callback: (token: string) => tokenRef.current(token),
-          "expired-callback": () => tokenRef.current(""),
-          "error-callback": () => tokenRef.current(""),
+          callback: (token: string) => {
+            setNotice("");
+            tokenRef.current(token);
+          },
+          // 期限切れ・時間切れは、文面を出して確認を取り直す（reset）。
+          "expired-callback": () => {
+            tokenRef.current("");
+            setNotice("expired");
+            resetWidget();
+          },
+          "timeout-callback": () => {
+            tokenRef.current("");
+            setNotice("expired");
+            resetWidget();
+          },
+          // 失敗は自動で繰り返さず、文面と「もう一度確認する」で取り直せるようにする。
+          "error-callback": () => {
+            tokenRef.current("");
+            setNotice("error");
+          },
         });
       })
       .catch(() => {
@@ -106,6 +129,24 @@ function AuthCaptcha({ onToken, resetKey }: { onToken: (token: string) => void; 
       {/* flexible ウィジェットがコンテナ幅に収まるよう、幅の上限と iframe の追随を明示する。 */}
       <div ref={ref} className="min-h-[65px] w-full max-w-full [&>iframe]:block [&>iframe]:w-full [&>iframe]:max-w-full" />
       {failed ? <p className="text-sm text-red-400">{L("確認の読み込みに失敗しました。ページを読み直してください。")}</p> : null}
+      {notice === "expired" ? (
+        <p className="text-sm text-red-400">{L("「人間であることの確認」の有効期限が切れました。もう一度確認してください。確認が終わるまで送信できません。")}</p>
+      ) : null}
+      {notice === "error" ? (
+        <div className="space-y-1">
+          <p className="text-sm text-red-400">{L("「人間であることの確認」に失敗しました。もう一度確認してください。確認が終わるまで送信できません。")}</p>
+          <button
+            type="button"
+            className="text-sm text-blue-400 underline transition active:scale-[0.98]"
+            onClick={() => {
+              setNotice("");
+              resetWidget();
+            }}
+          >
+            {L("もう一度確認する")}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

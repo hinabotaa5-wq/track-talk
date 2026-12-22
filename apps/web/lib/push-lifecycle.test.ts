@@ -79,3 +79,44 @@ it("binds an existing browser subscription only after registration succeeds", as
   await expect(refreshPushSubscription("first")).resolves.toBe(true);
   expect(await stored?.clone().json()).toEqual({ userId: "first", subscriptionId: "3" });
 });
+
+it("still signs out when clearing the push binding fails (#2226)", async () => {
+  mocks.getSession.mockResolvedValue({
+    data: { session: { user: { id: "first" }, access_token: "first" } },
+  });
+  const registration = {
+    active: { state: "activated" },
+    getNotifications: vi.fn().mockResolvedValue([]),
+    pushManager: {
+      getSubscription: async () => ({
+        endpoint: "https://example.test/push",
+        options: { applicationServerKey: new Uint8Array([0]).buffer },
+        toJSON: () => ({ endpoint: "https://example.test/push" }),
+      }),
+    },
+  };
+  vi.stubGlobal("navigator", {
+    locks: { request: (_: string, work: () => Promise<unknown>) => work() },
+    serviceWorker: { getRegistration: async () => registration, register: async () => registration },
+  });
+  vi.stubGlobal("PushManager", {});
+  vi.stubGlobal("Notification", { permission: "granted" });
+  vi.stubGlobal("caches", {
+    open: async () => ({
+      match: async () => undefined,
+      put: async () => {},
+      delete: async () => {},
+    }),
+  });
+  // push 紐付け解除（DELETE）が失敗しても signOut まで到達する。
+  mocks.apiFetch.mockImplementation(async (path: string, options: { method?: string }) => {
+    if (path === "/v1/push/public-key") return { public_key: "AA" };
+    if (options.method === "DELETE") throw new Error("push delete failed");
+    return { subscription_id: "1" };
+  });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const signOut = vi.fn().mockResolvedValue(undefined);
+  await expect(signOutOnThisDevice("first", signOut)).resolves.toBeUndefined();
+  expect(signOut).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
+});

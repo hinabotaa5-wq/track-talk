@@ -4,6 +4,7 @@ import { isPremium } from "@/lib/premium";
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
+import { ListTruncationNote, LoadError } from "@/components/load-error";
 
 import { useAuth } from "@/components/auth-provider";
 import { apiFetch } from "@/lib/api";
@@ -25,7 +26,9 @@ function MyReviewRequestsPage() {
   const params = useSearchParams();
   const premiumView = params.get("plan") === "premium";
   const [requests, setRequests] = useState<MyReviewRequestListItem[] | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!loading && !session) {
@@ -39,7 +42,10 @@ function MyReviewRequestsPage() {
     let cancelled = false;
     apiFetch<{ requests: MyReviewRequestListItem[]; meta: Meta }>("/v1/me/coaching/requests?per_page=50", { token })
       .then((d) => {
-        if (!cancelled) setRequests(d.requests ?? []);
+        if (cancelled) return;
+        setRequests(d.requests ?? []);
+        setTotal(typeof d.meta?.total === "number" ? d.meta.total : null);
+        setError("");
       })
       .catch(() => {
         if (!cancelled) setError(L("読み込みに失敗しました"));
@@ -47,15 +53,24 @@ function MyReviewRequestsPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, attempt]);
 
-  if (error) return <p className="text-sm text-red-400">{error}</p>;
+  if (error && !requests) {
+    return (
+      <div className="mx-auto max-w-md">
+        <LoadError message={error} onRetry={() => { setError(""); setAttempt((value) => value + 1); }} />
+      </div>
+    );
+  }
   if (loading || !session || !requests) return <PageLoading screen label={L("読み込み中...")} />;
   const shown = requests.filter((r) => isPremium(r) === premiumView);
 
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{premiumView ? L("プレミアムの依頼") : L("スタンダードの依頼")}</h1>
+      {/* 取得は最新50件まで。全件数がそれを超えるときは、古い依頼が見えていないことを出す。 */}
+      <ListTruncationNote shown={requests.length} total={total} />
+      {error ? <LoadError message={error} onRetry={() => { setError(""); setAttempt((value) => value + 1); }} /> : null}
       {shown.length === 0 ? (
         <p className="text-sm text-slate-200">{premiumView ? L("まだ依頼はありません。プレミアムは、プレミアム価格を設定しているコーチがいる場合にのみ申し込めます。設定しているコーチがいない間は申し込めません。") : L("まだ依頼はありません。")}<Link href="/coaching" className="text-blue-300 underline">{L("コーチング")}</Link>{premiumView ? L("で確認できます。") : L("から依頼できます。")}</p>
       ) : null}

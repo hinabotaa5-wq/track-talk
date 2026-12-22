@@ -83,6 +83,16 @@ func (s *Server) adminTaxCalendarOverview(w http.ResponseWriter, r *http.Request
 		MapDBError(w, err)
 		return
 	}
+	// 0件のとき sqlc は nil を返し JSON では null になる。管理画面は配列として読むので空配列で返す（本番点検 12/22）。
+	if obligations == nil {
+		obligations = []db.TaxObligation{}
+	}
+	if basis == nil {
+		basis = []db.TaxBasisRecord{}
+	}
+	if deposits == nil {
+		deposits = []db.TaxDepositRecord{}
+	}
 	now := time.Now().UTC()
 	calendar := taxcalendar.NewCalendar()
 	for _, row := range obligations {

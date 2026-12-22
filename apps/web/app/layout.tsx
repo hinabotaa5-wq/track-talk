@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Suspense, type ReactNode } from "react";
 import { Geist } from "next/font/google";
 import { preconnect } from "react-dom";
-import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "@/components/auth-provider";
 import { ProfileGate } from "@/components/profile-gate";
@@ -31,7 +30,8 @@ import { CaretGuard } from "@/components/caret-guard";
 import { siteNameKatakana, siteTitle, siteDescription, siteName, siteUrl } from "@/lib/site";
 import { siteDescriptionEn } from "@/lib/metadata-en";
 import { JsonLd } from "@/components/json-ld";
-import { umamiBeforeSendName, umamiBeforeSendScript } from "@/lib/analytics";
+import { umamiBeforeSendScript } from "@/lib/analytics";
+import { UmamiScript } from "@/components/umami-script";
 import { ProductAnalytics } from "@/components/product-analytics";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 
@@ -119,14 +119,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         }} />
         {/* Umami より先に読み込ませる。送る URL から保護者のリンクのトークンを外す。 */}
         <script dangerouslySetInnerHTML={{ __html: umamiBeforeSendScript }} />
-        <Script
-          defer
-          src="https://cloud.umami.is/script.js"
-          data-website-id="0442ad3b-c5a2-45d8-825e-09bb48eded74"
-          data-before-send={umamiBeforeSendName}
-          data-domains="track-talk.netlify.app"
-          strategy="lazyOnload"
-        />
+        {/* 管理画面・コーチ画面では読み込まない（#2189）。 */}
+        <UmamiScript />
         <AuthProvider>
           <StartupSplash />
           {/* ロゴを描画してから復元する。Reactの起動は待たない。 */}

@@ -35,3 +35,16 @@ export function nextCookiePath(value: string | null | undefined) {
     return safeNextPath(value);
   }
 }
+
+// 同意・プロフィール・二段階認証などのゲート画面からログアウトしたあとのログイン画面。
+// 行くはずだった画面（next）を失わず、ログインし直したらそこへ戻れるようにする。
+// 同意画面では、同意後に行くはずだった next のほうを残す。
+// パスワード再設定の画面は、ログインし直しても戻る意味が無いので残さない。
+export function gateLoginPath(location: { pathname: string; search: string }) {
+  if (location.pathname.startsWith("/reset-password")) return "/login";
+  if (location.pathname === "/consent") {
+    const next = safeNextPath(new URLSearchParams(location.search).get("next"));
+    return next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
+  }
+  return loginPathFrom(location);
+}

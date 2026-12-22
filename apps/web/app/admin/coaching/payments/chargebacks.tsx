@@ -52,6 +52,23 @@ export function AdminChargebackDeterminations({ token }: { token: string | null 
     finally { release(); }
   }
 
+  // 異議対応で使う記録（返却・閲覧・支払い）を JSON で保存する（#2186）。外部へは送らない。
+  async function exportEvidence(d: Dispute) {
+    if (!acquire()) return;
+    setError(""); setMessage("");
+    try {
+      const pack = await apiFetch<unknown>(`/v1/admin/coaching/fraud/disputes/${encodeURIComponent(d.dispute_id)}/evidence-pack`, { token });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `evidence-${d.dispute_id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMessage("証拠の記録を保存しました");
+    } catch (err) { setError(err instanceof ApiRequestError ? err.message : "証拠の記録を取り出せませんでした"); }
+    finally { release(); }
+  }
+
   async function determine(d: Dispute) {
     const choice = responsible[d.dispute_id];
     const reason = (texts[`d:${d.dispute_id}`] ?? "").trim();
@@ -87,6 +104,7 @@ export function AdminChargebackDeterminations({ token }: { token: string | null 
       return <li key={d.dispute_id} className="space-y-2 rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm">
         <p>{amountLabel(d)} · {disputeStatusLabels[d.status] ?? d.status} · {formatDateTime(d.created_at)}</p>
         <p className="break-all text-xs">{d.dispute_id} · {d.payment_intent_id}</p>
+        <Button disabled={pending} onClick={() => void exportEvidence(d)}>証拠の記録を取り出す（返却・閲覧・支払い）</Button>
         {history.map(x => <div key={x.id} className="space-y-1 rounded-lg border border-white/15 p-2">
           <p>{x.responsible ? "コーチ起因" : "コーチ起因でない"} · {stateLabels[x.state]} · 判定時の引戻し額 {formatYen(x.dispute_yen)}（現在 {amountLabel(d)}）· 差引き額 {formatYen(x.offset_yen)}</p>
           <p>判断理由：{x.reason}</p>

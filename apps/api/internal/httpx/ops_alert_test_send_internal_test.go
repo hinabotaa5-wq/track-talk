@@ -38,3 +38,15 @@ func TestOpsAlertTestTextIsFixed(t *testing.T) {
 		t.Fatalf("text contains an address-like value: %q", text)
 	}
 }
+
+// 本体 #2192: 1日の区切りは日本時間の0時。
+func TestOpsAlertTestDayStart(t *testing.T) {
+	for _, tc := range []struct{ now, want time.Time }{
+		{time.Date(2026, 12, 21, 14, 59, 59, 0, time.UTC), time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC)},
+		{time.Date(2026, 12, 21, 15, 0, 0, 0, time.UTC), time.Date(2026, 12, 21, 15, 0, 0, 0, time.UTC)},
+	} {
+		if got := opsAlertTestDayStart(tc.now); !got.Equal(tc.want) {
+			t.Fatalf("day start of %v = %v, want %v", tc.now, got, tc.want)
+		}
+	}
+}

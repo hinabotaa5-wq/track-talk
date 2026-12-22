@@ -30,6 +30,7 @@ var purchaseEligibilityMessages = map[string]string{
 	"us_consent_required":            "お申し込みの前に、米国向けの利用規約・プライバシーポリシーと消費者健康データプライバシーポリシーへの同意が必要です",
 	"sales_tax_state_suspended":      "申告された州では、現在お申し込みを受け付けていません",
 	"sales_tax_state_undetermined":   "申告された州では、現在お申し込みを受け付けていません",
+	"chargeback_lost":                "お支払いへの異議（チャージバック）が確定しているため、新しいお申し込みはお受けできません。お問い合わせからご連絡ください",
 }
 
 // requirePurchaseEligible は新規購入の資格を共通判定で確かめる。
@@ -42,6 +43,16 @@ func (s *Server) requirePurchaseEligible(ctx context.Context, userID uuid.UUID) 
 // requirePurchaseEligibleQ は、入口が既にトランザクションとロックを持つ場合に
 // その接続で判定するための形。接続プールの枯渇を避ける。
 func (s *Server) requirePurchaseEligibleQ(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
+	// 引戻しが確定（lost）した支払いがある利用者は、新規購入を止める（#2186）。
+	// 異議の申立て中（needs_response・under_review など）は止めない（返金保留・動画保全は既存のまま）。
+	// 後から won になれば自動で外れる。進行中注文の履行はこの関数を通らないので影響しない。
+	lost, err := q.HasLostChargeback(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if lost {
+		return &ticketRuleError{code: "chargeback_lost", message: purchaseEligibilityMessages["chargeback_lost"]}
+	}
 	decision, err := s.purchaseDecisionQ(ctx, q, userID, false)
 	if err != nil {
 		return err

@@ -90,6 +90,7 @@ type AlertTestResult =
   | { kind: "sent" }
   | { kind: "setup"; code: string }
   | { kind: "cooldown" }
+  | { kind: "daily_limit" }
   | { kind: "failed" };
 
 function alertTestSetupMessage(code: string): string {
@@ -113,6 +114,8 @@ function alertTestMessage(result: AlertTestResult): string {
       return alertTestSetupMessage(result.code);
     case "cooldown":
       return L("試験送信は60秒に1回までです。しばらく待ってから再度お試しください。");
+    case "daily_limit":
+      return L("試験送信は1日10回までです。日本時間の0時以降にもう一度お試しください。");
     default:
       return L("送信できませんでした。時間をおいて再度お試しください。");
   }
@@ -141,7 +144,8 @@ export function OpsAlertTestSend({ token }: { token: string }) {
       if (err instanceof ApiRequestError && err.status === 409) {
         setResult({ kind: "setup", code: err.code });
       } else if (err instanceof ApiRequestError && err.status === 429) {
-        setResult({ kind: "cooldown" });
+        // 1日の回数上限（本体 #2192）と60秒の間隔制限を言い分ける。
+        setResult({ kind: err.code === "ops_alert_test_daily_limit" ? "daily_limit" : "cooldown" });
       } else {
         setResult({ kind: "failed" });
       }

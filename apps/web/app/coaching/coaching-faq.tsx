@@ -1,5 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { CoachingFaqText } from "./coaching-faq-text";
+import { ContextPurchaseLegalLinks } from "@/components/purchase-legal-links";
 
 // 表示と FAQPage の共通正本。JSON-LD には日本語をそのまま渡す。
 export const coachingFaqItems = [
@@ -98,6 +99,8 @@ export function CoachingFaq() {
           <p className="mt-2 text-sm leading-7 text-slate-300"><CoachingFaqText text={answer} /></p>
         </details>
       ))}
+      {/* 未ログインでも読めるよう、申込みの前に規約類へのリンクを置く（本番点検 12/22）。 */}
+      <ContextPurchaseLegalLinks className="justify-center" />
     </section>
   );
 }
