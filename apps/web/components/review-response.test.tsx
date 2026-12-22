@@ -86,7 +86,7 @@ it("英語ユーザーには日本コーチの回答が英語メイン＋日本�
   expect(originals).toEqual(["最初の8歩が安定しています", "半足ぶん手前で踏み切りましょう"]);
   expect(container.textContent).toContain("ミニハードル3セット");
   expect(container.textContent).toContain("Machine-translated. Check the original if anything is unclear.");
-  expect(container.textContent).toContain("Translation is being prepared.");
+  expect(container.textContent).toContain("Translation is being prepared. The text shown is the original.");
   await act(async () => root.render(<ReviewResponseView viewer="coach" response={jaResponse} />));
   expect(container.querySelectorAll("p[lang='ja']")).toHaveLength(0);
   expect(container.textContent).not.toContain("Your first 8 steps are stable");
@@ -315,7 +315,7 @@ it("訳がある回答には自動翻訳ラベルが1回だけ出る", async () 
 });
 it("pending／failed の項目には準備中・失敗の文言が出て、原文が主表示になる", async () => {
   await act(async () => root.render(<ReviewResponseView response={{ ...shownResponse, good_point_ja: null, good_point_ja_translation_state: "pending", fix_points_ja: null, fix_points_ja_translation_state: "failed", drill_ja: null, drill_ja_translation_state: "not_applicable" }} />));
-  expect(container.textContent).toContain("翻訳を準備中です。");
+  expect(container.textContent).toContain("翻訳を準備中です。表示中の文は原文です。");
   expect(container.textContent).toContain("この部分は自動翻訳できませんでした。");
   expect(container.textContent).toContain("Stable first 8 steps");
   expect(container.textContent).not.toContain("自動翻訳です");

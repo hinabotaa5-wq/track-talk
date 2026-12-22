@@ -323,6 +323,9 @@ export function CoachDashboard() {
               : null}
           </p>
         ) : null}
+        {earnings ? (
+          <p className="text-xs text-slate-400">{L("回答を送った直後は、報酬が未払い額にまだ反映されていない場合があります。少し待ってから開き直してください。")}</p>
+        ) : null}
         <CoachWithdrawLink bare locale={locale} />
       </footer>
     </div>

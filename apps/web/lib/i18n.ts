@@ -302,10 +302,10 @@ const en: Record<I18nKey, string> = {
   "coach.nextPayout": "Next {month}/{day}",
   "coach.loadError": "Couldn't load. Please try again.",
   "coach.saveError": "Couldn't save. Please try again.",
-  "coach.reviewingTitle": "In progress",
+  "coach.reviewingTitle": "Requests to answer",
 
   "coach.offers.loadError": "Couldn't load requests",
-  "coach.reviewing.empty": "No reviews in progress",
+  "coach.reviewing.empty": "No requests to answer",
   "coach.reviewing.writeFollowup": "Write a follow-up",
   "coach.reviewing.open": "Open request",
   "coach.reviewing.due": "Due: {date}",

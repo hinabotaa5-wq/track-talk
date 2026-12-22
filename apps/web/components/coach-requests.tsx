@@ -5,8 +5,9 @@ import { isPremium } from "@/lib/premium";
 import { ReviewInfoHistory } from "@/components/review-info-request";
 import { apiFetch } from "@/lib/api";
 import { LoadError } from "@/components/load-error";
-import { formatDateTime } from "@/lib/format";
-import { t, type Locale } from "@/lib/i18n";
+import { formatDateTime, formatLocalDateTime, formatTimeLeft, formatYen } from "@/lib/format";
+import { coachReviewStatusLabel } from "@/lib/review";
+import { L, t, type Locale } from "@/lib/i18n";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import type { CoachRequests, CoachReviewRequest } from "@/lib/types";
 import Link from "next/link";
@@ -21,7 +22,17 @@ function RequestSummary({ request, locale }: { request: CoachReviewRequest; loca
         <span>{coachEventLabels[request.event]}</span>
         {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
       </p>
-      {request.status === "needs_info" ? null : <p className="text-xs text-slate-300">{t(locale, "coach.reviewing.due", { date: formatDateTime(request.due_at) })}</p>}
+      <p className="text-xs text-slate-300">{L("状態")}: {coachReviewStatusLabel(request)}</p>
+      {request.status === "needs_info" ? null : (
+        <p className="text-xs text-slate-300">
+          {t(locale, "coach.reviewing.due", { date: formatDateTime(request.due_at) })}
+          {formatLocalDateTime(request.due_at) ? <> · {L("あなたの現地時刻")}: {formatLocalDateTime(request.due_at)}</> : null}
+          {" · "}{formatTimeLeft(request.due_at)}
+        </p>
+      )}
+      {typeof request.coach_reward_yen === "number" ? (
+        <p className="text-xs text-slate-300">{L("この依頼の報酬")}: {formatYen(request.coach_reward_yen)}</p>
+      ) : null}
     </div>
   );
 }

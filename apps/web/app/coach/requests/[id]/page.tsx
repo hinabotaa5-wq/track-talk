@@ -36,11 +36,12 @@ import {
 } from "@/lib/answer-min-length";
 import { athleteText, originalTextClass, type DisplayedText } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatLocalDateTime, formatTimeLeft, formatYen } from "@/lib/format";
 import { supportEmail } from "@/lib/operator";
 import { t, type Locale, L, translateStoredText } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import {
+  coachReviewStatusLabel,
   maxResponseChars,
   maxStandardResponseChars,
   reviewQuestionText,
@@ -49,7 +50,7 @@ import {
 import type { CoachReviewRequest, ReviewAnnotationPhoto } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type TextareaHTMLAttributes } from "react";
 
 // 引き受けた依頼に返答を書くコーチの画面。
 
@@ -60,6 +61,19 @@ const coachResponseGuard = { detect: looksLikePrivateSolicitation, warningText: 
 // 上限そのものは文字数で判定する（APIと同じ）ため、英語表示では上限の数値を出さない。
 function counterText(value: string, maxChars: number, locale: Locale): string {
   return locale === "en" ? L("{v0} words", { v0: answerWordCount(value) }) : `${value.length}/${maxChars}`;
+}
+
+// 入力量に応じて高さが伸びる回答欄（本体 #2286）。下書き復元・貼り付けでも伸びるよう value の変化で測り直す。
+// 上限を超えた分は欄内スクロールにする。
+function AutoGrowTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [props.value]);
+  return <Textarea ref={ref} {...props} className="max-h-[50vh] resize-none overflow-y-auto" />;
 }
 
 function Field({
@@ -93,7 +107,7 @@ function Field({
   return (
     <label className="block space-y-1 text-sm">
       <span className="font-semibold">{label}</span>
-      <Textarea
+      <AutoGrowTextarea
         data-answer-field={fieldKey}
         rows={3}
         value={value}
@@ -450,7 +464,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
                 <div className="space-y-0.5">
                   <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
                   <p className="whitespace-pre-wrap break-words text-sm">{focus.text}</p>
-                  {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{focus.original}</p> : null}
+                  {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{L("原文")}: {focus.original}</p> : null}
                   <TranslationNotices states={[focus.state]} />
                 </div>
               ) : null}
@@ -475,7 +489,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
           ) : null}
           <label className="block space-y-1 text-sm">
             <span className="block break-words font-semibold">{translateStoredText(group.title)}</span>
-            <Textarea data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
+            <AutoGrowTextarea data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
             <span className="flex items-baseline justify-between text-xs">
               <span className="text-slate-300">{minLengthApplies ? remainingHint(sectionState(value)) : ""}</span>
               <span className={over ? "text-red-400" : "text-slate-300"}>{counterText(value, maxPremiumSectionChars, locale)}</span>
@@ -497,7 +511,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       })}
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <Textarea data-answer-field="summary" rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <AutoGrowTextarea data-answer-field="summary" rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
         <span className="flex items-baseline justify-between text-xs">
           <span className="text-slate-300">{minLengthApplies ? remainingHint(summaryState) : ""}</span>
           <span className={summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}>{counterText(summary, maxPremiumSummaryChars, locale)}</span>
@@ -533,6 +547,28 @@ function ChildSafetyContact({ requestID }: { requestID: string }) {
   );
 }
 
+// 翻訳準備中（pending）の項目が残っているか。入れ子（グループ・回答）も含めて探す（本体 #2286）。
+function hasPendingTranslation(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasPendingTranslation);
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, v]) =>
+    (key.endsWith("_translation_state") && v === "pending") || hasPendingTranslation(v));
+}
+
+// 期限の行。日本時間に加え、現地時刻（異なる場合）と残り時間を出す（本体 #2286）。
+// 回答後も消さない。残り時間は回答前だけ出す。
+function DueLine({ request, locale }: { request: CoachReviewRequest; locale: Locale }) {
+  const local = formatLocalDateTime(request.due_at);
+  const answered = request.status === "returned" || request.status === "clarifying";
+  return (
+    <p className="text-sm text-slate-300">
+      {t(locale, "coach.detail.due", { date: formatDateTime(request.due_at) })}
+      {local ? <> · {L("あなたの現地時刻")}: {local}</> : null}
+      {!answered ? <> · {formatTimeLeft(request.due_at)}</> : null}
+    </p>
+  );
+}
+
 // 申込で選手が任意で書いた選手情報（本体 #1013 補足）。値のある項目だけを、相談内容と並べて出す。
 function AthleteInfo({ request }: { request: CoachReviewRequest }) {
   // 選手が書いた欄は、コーチ画面では表示言語の訳があれば訳を主に・原文を併記する（本体 #1567・#1912）。
@@ -559,7 +595,7 @@ function AthleteInfo({ request }: { request: CoachReviewRequest }) {
           <dt className="text-xs font-semibold text-slate-300">{row.label}</dt>
           <dd className="whitespace-pre-wrap break-words text-sm">
             {row.shown ? row.shown.text : row.value}
-            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{row.shown.original}</span> : null}
+            {row.shown?.original != null ? <span lang={row.shown.originalLang} className={`block ${originalTextClass}`}>{L("原文")}: {row.shown.original}</span> : null}
           </dd>
         </div>
       ))}
@@ -579,6 +615,7 @@ export default function CoachReviewRequestPage() {
   const { pending: starting, acquire: acquireStart, release: releaseStart } = useActionLock();
   // 直前に送った種類。完了バナーを画面中央のカードで表示し、部品内のタイマーで3秒後に消す。
   const [sent, setSent] = useState<"response" | "info" | "clarification" | null>(null);
+  const answerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!loading && !session) {
@@ -600,6 +637,25 @@ export default function CoachReviewRequestPage() {
       cancelled = true;
     };
   }, [token, id, locale ]);
+
+  // 翻訳準備中は開き直しなしで訳に切り替わるよう自動で再取得する（本体 #2286）。
+  // 画面が見えていない間は取得せず、失敗しても既存表示を保つ。
+  const translationPending = request ? hasPendingTranslation(request) : false;
+  useEffect(() => {
+    if (!token || !id || !translationPending) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      apiFetch<CoachReviewRequest>(`/v1/coach/requests/${id}`, { token })
+        .then((d) => setRequest((prev) => (prev && prev.id === d.id ? { ...prev, ...d } : d)))
+        .catch(() => {});
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [token, id, translationPending]);
+
+  // 回答送信後は「あなたの回答」見出しが見える位置へ着地させる（本体 #2286）。
+  useEffect(() => {
+    if (sent === "response") answerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [sent, request?.response]);
 
   async function start() {
     if (!acquireStart()) return;
@@ -627,13 +683,15 @@ export default function CoachReviewRequestPage() {
           <span>{coachEventLabels[request.event]}</span>
           {isPremium(request) ? <PremiumBadge /> : null}
         </h1>
-        {request.status === "in_review" ? (
-          <p className="text-sm text-slate-300">{t(locale, "coach.detail.due", { date: formatDateTime(request.due_at) })}</p>
+        <p className="text-sm text-slate-300">{L("状態")}: {coachReviewStatusLabel(request)}</p>
+        <DueLine request={request} locale={locale} />
+        {typeof request.coach_reward_yen === "number" ? (
+          <p className="text-sm text-slate-300">{L("この依頼の報酬")}: {formatYen(request.coach_reward_yen)}</p>
         ) : null}
       </div>
 
-      <section aria-label={L("依頼内容")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
-        <h2 className="text-sm font-semibold text-slate-300">{L("依頼内容")}</h2>
+      <section aria-label={L("選手の依頼")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
+        <h2 className="text-sm font-semibold text-slate-300">{L("選手の依頼")}</h2>
         {/* プレミアム（本体 #1053 補足）は、動画をグループごとにまとめ、各グループの意識・目的と、レースのグループの動画のタイム・風速・コンディションを併記する。 */}
         {isPremium(request) ? (
           <>
@@ -655,7 +713,7 @@ export default function CoachReviewRequestPage() {
         {isPremium(request) ? null : (<>
         <div className="space-y-1">
           <p className="whitespace-pre-wrap break-words text-sm">{question ? question.text : reviewQuestionText(request)}</p>
-          {question?.original != null ? <p lang={question.originalLang} className={originalTextClass}>{question.original}</p> : null}
+          {question?.original != null ? <p lang={question.originalLang} className={originalTextClass}>{L("原文")}: {question.original}</p> : null}
           {question ? <TranslationNotices states={[question.state]} /> : null}
           <p className="text-xs text-slate-300"><time dateTime={request.created_at}>{formatDateTime(request.created_at)}</time></p>
         </div>
@@ -677,8 +735,8 @@ export default function CoachReviewRequestPage() {
 
       {request.status === "in_review" && request.started_at ? (
         isPremium(request)
-          ? <PremiumResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest(r); }} locale={locale} />
-          : <ResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest(r); }} locale={locale} />
+          ? <PremiumResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest((prev) => (prev ? { ...prev, ...r } : r)); }} locale={locale} />
+          : <ResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest((prev) => (prev ? { ...prev, ...r } : r)); }} locale={locale} />
       ) : null}
 
       {request.status === "in_review" && !request.info_request && coachingMessagingEnabled ? (
@@ -691,7 +749,14 @@ export default function CoachReviewRequestPage() {
 
       {sent === "response" && response ? <SentBanner text={t(locale, "coach.detail.responseSent")} /> : null}
 
-      {response ? <ReviewResponseView response={response} viewer="coach" premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} /> : null}
+      {response ? (
+        <div ref={answerRef} className="scroll-mt-4">
+          <ReviewResponseView response={response} viewer="coach" premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
+        </div>
+      ) : null}
+      {sent === "response" ? (
+        <p className="text-xs text-slate-300">{L("報酬は、未払い額へ反映されるまで少し時間がかかる場合があります。反映されていないときは、少し待ってからコーチホームを開き直してください。")}</p>
+      ) : null}
 
       {/* 選手の確認質問への補足（本体 #1181、1回だけ）。送ると状態が返却済みに戻ってフォームが消え、補足は回答の最後に出る。
           応答には取引条件が無いので、手元の依頼に重ねて残す。 */}

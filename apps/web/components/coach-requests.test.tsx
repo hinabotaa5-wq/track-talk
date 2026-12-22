@@ -32,6 +32,7 @@ const purged: CoachRequests = {
       due_at: "2026-11-18T03:00:00Z",
       created_at: "2026-11-17T03:00:00Z",
       videos_purged: true,
+      coach_reward_yen: 350,
     },
   ],
 };
@@ -60,6 +61,9 @@ it("スタンダード行は種目・プラン印・返却期限・「依頼を�
   expect(container.querySelector('[data-testid="standard-badge"]')?.textContent).toBe("スタンダード");
   expect(container.textContent).toContain("100m");
   expect(container.textContent).toContain("返却期限:");
+  // 本体 #2286：Start前は「未開始」、報酬額も出す。
+  expect(container.textContent).toContain("状態: 未開始");
+  expect(container.textContent).toContain("この依頼の報酬: 350円");
   expect(container.querySelector("a")?.textContent).toBe("依頼を開く");
   expect(container.textContent).not.toContain("スタートの姿勢について");
   expect(container.textContent).not.toContain("動画は削除済みです");
@@ -72,6 +76,8 @@ it("英語では Standard・Due・Open request と出し、日本語を残さな
   await act(async () => root.render(<CoachRequestsSection token="t" locale="en" />));
   expect(container.querySelector('[data-testid="standard-badge"]')?.textContent).toBe("Standard");
   expect(container.textContent).toContain("Due:");
+  expect(container.textContent).toContain("Status: Not started");
+  expect(container.textContent).toContain("Your earnings for this request: ¥350");
   expect(container.querySelector("a")?.textContent).toBe("Open request");
   expect(container.textContent).not.toContain("スタートの姿勢について");
 });
