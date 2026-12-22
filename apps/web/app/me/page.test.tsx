@@ -353,9 +353,9 @@ it("表示言語の項目はマイページの設定一覧に出さない（運�
 });
 
 it.each([
-  { friends: 0, granted: false, label: "友達1人の購入ごとに20%OFFクーポン1枚" },
-  { friends: 1, granted: false, label: "友達1人の購入ごとに20%OFFクーポン1枚" },
-  { friends: 2, granted: true, label: "友達1人の購入ごとに20%OFFクーポン1枚" },
+  { friends: 0, granted: false, label: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。" },
+  { friends: 1, granted: false, label: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。" },
+  { friends: 2, granted: true, label: "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。" },
 ])("マイページに紹介コードと進捗を表示する ($friends人)", async ({ friends, granted, label }) => {
   mock.referral.mockResolvedValue({ referral: {
     code: "K7M3QX", active: !granted, friend_count: friends,
@@ -371,7 +371,8 @@ it.each([
     expect(container.textContent).toContain("付与された本人だけが使えます／現金への払戻しはできません／1回の申込に1枚まで");
     expect(container.textContent).toContain("このコードは終了しました。紹介コードを使わずに購入すると、新しい紹介コードが発行されます。");
   }
-  expect(container.textContent).toContain("購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。");
+  expect(container.textContent).not.toContain("購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。");
+  expect(container.textContent).not.toContain("友達1人の購入ごとに20%OFFクーポン1枚");
   expect(container.textContent).not.toContain("無料チケット");
   // 本体 #1031：見出しは「友達もあなたも20%OFF！」。
   expect(container.textContent).toContain("友達もあなたも20%OFF！");

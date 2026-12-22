@@ -187,33 +187,32 @@ it("#1601 T-A3: メタデータ description にクーポンに最低利用額が
   expect(metadata.description).toContain("有効期限は、有効化されてから6か月です");
 });
 
-// 本体 #1612 T3・T4：バナーから移した条件文を、タイトル直下・紹介の流れの前に表示する。
-const CONDITIONS_JA_ITEMS = ["友達の初回購入は20%OFF", "あなたには友達1人ごとに20%OFFクーポン1枚", "有効化から6か月有効", "本人だけ使える", "1回の申込みに1枚まで", "紹介コードとの併用はできない"];
-const CONDITIONS_EN_ITEMS = ["Your friend's first purchase is 20% OFF", "You get one 20% OFF coupon for each friend", "Valid for 6 months after activation", "Only you can use it", "One per request", "Cannot be combined with a referral code"];
-const CONDITIONS_JA = CONDITIONS_JA_ITEMS.join("");
-const CONDITIONS_EN = CONDITIONS_EN_ITEMS.join("");
+// 紹介文はタイトル直下・紹介の流れの前に表示する。
+const BODY_JA = "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。";
+const BODY_EN = "When a friend buys with this code, they get 20% off. You also receive a 20% OFF coupon, valid for 6 months.";
 
-it("#1612 T3: 条件文をタイトル直下・紹介の流れの前に表示する（JA）", async () => {
+it("紹介文をタイトル直下・紹介の流れの前に表示する（JA）", async () => {
   setActiveLocale("ja");
   await act(async () => root.render(<ReferralGuideView />));
   const h1 = container.querySelector("h1");
-  const conditions = [...container.querySelectorAll("ul")].find((el) => el.textContent === CONDITIONS_JA);
+  const body = [...container.querySelectorAll("p")].find((el) => el.textContent === BODY_JA);
   const flow = [...container.querySelectorAll("h2")].find((el) => el.textContent === "紹介の流れ");
-  expect(conditions).toBeDefined();
-  expect(h1?.compareDocumentPosition(conditions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(conditions!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(body).toBeDefined();
+  expect(h1?.compareDocumentPosition(body!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(body!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(container.textContent).not.toContain("友達の初回購入は20%OFF");
 });
 
-it("#1612 T4: 条件文の英訳をタイトル直下・紹介の流れの前に表示し、日本語は残らない（EN）", async () => {
+it("紹介文の英訳をタイトル直下・紹介の流れの前に表示し、日本語は残らない（EN）", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await act(async () => root.render(<ReferralGuideView />));
   const h1 = container.querySelector("h1");
-  const conditions = [...container.querySelectorAll("ul")].find((el) => el.textContent === CONDITIONS_EN);
+  const body = [...container.querySelectorAll("p")].find((el) => el.textContent === BODY_EN);
   const flow = [...container.querySelectorAll("h2")].find((el) => el.textContent === "How it works");
-  expect(conditions).toBeDefined();
-  expect(h1?.compareDocumentPosition(conditions!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(conditions!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  expect(container.textContent).not.toContain(CONDITIONS_JA);
-  CONDITIONS_JA_ITEMS.forEach((ja, i) => expect(en[ja]).toBe(CONDITIONS_EN_ITEMS[i]));
+  expect(body).toBeDefined();
+  expect(h1?.compareDocumentPosition(body!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(body!.compareDocumentPosition(flow!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(container.textContent).not.toContain(BODY_JA);
+  expect(en[BODY_JA]).toBe(BODY_EN);
 });

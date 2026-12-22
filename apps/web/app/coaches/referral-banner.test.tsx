@@ -34,12 +34,12 @@ const { CoachesView } = await import("./page-view");
 // 旧見出し（1回無料・1,000円無料・無料チケット）はどこにも残さない。
 const HEADLINE_JA = "友達もあなたも20%OFF！";
 const OLD_HEADLINES_JA = ["2人に紹介すると、1回(1000円)無料！", "友達2人に紹介すると、1回分(1,000円)無料！", "友達2人に紹介すると、1回無料！"];
-const BODY_JA = "購入すると、紹介コードが発行されます。友達が初回購入でそのコードを使うと友達は20%OFF、あなたには友達1人ごとに20%OFFクーポン1枚がプレゼントされます。";
+const BODY_JA = "このコードを使って友達が購入すると、20%が割り引かれます。また、あなたには20%OFFクーポンが配布されます。有効期限は6ヶ月です。";
 const HEADLINE_EN = "20% OFF for your friend and for you!";
 const OLD_HEADLINES_EN = ["Refer 2 people, get 1 free (¥1,000)!", "Refer two friends and get one free review (¥1,000)!", "Refer two friends and get a free review!"];
 const CONDITIONS_JA = "友達の初回購入は20%OFF・あなたには友達1人ごとに20%OFFクーポン1枚・有効化から6か月有効・本人だけ使える・1回の申込みに1枚まで・紹介コードとの併用はできない";
 const CONDITIONS_EN = "Your friend's first purchase is 20% OFF · you get one 20% OFF coupon for each friend · valid for 6 months after activation · only you can use it · one per request · cannot be combined with a referral code";
-const BODY_EN = "When you make a purchase, you get a referral code. When a friend uses it on their first purchase, they get 20% OFF and you get one 20% OFF coupon for each friend.";
+const BODY_EN = "When a friend buys with this code, they get 20% off. You also receive a 20% OFF coupon, valid for 6 months.";
 
 let root: Root;
 let container: HTMLDivElement;
