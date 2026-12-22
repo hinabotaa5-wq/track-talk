@@ -17,6 +17,7 @@ import { ReviewClarificationForm } from "@/components/review-clarify";
 import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
 import { isPremium, maxPremiumSectionChars, maxPremiumSummaryChars } from "@/lib/premium";
 import { CoachWithdrawForm } from "@/components/review-withdraw";
+import { AnswerLengthCounter } from "@/components/text-length";
 import { CoachingConsultations } from "@/components/coaching-consultations";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,8 +25,8 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { coachingMessagingEnabled } from "@/lib/features";
 import {
+  answerIsJapanese,
   answerMinState,
-  answerWordCount,
   premiumSectionMinEN,
   premiumSectionMinJP,
   premiumSummaryMinEN,
@@ -56,10 +57,40 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 // コーチの添削回答は、自分のレッスンや公開している SNS・ホームページへの案内を警告しない。私的な誘導だけ初回に止める（本体 #1153）。
 const coachResponseGuard = { detect: looksLikePrivateSolicitation, warningText: coachResponseWarningText };
 
-// 入力欄のカウンタ（本体 #2093）。日本語表示は文字数／上限、英語表示は単語数だけを出す。
-// 上限そのものは文字数で判定する（APIと同じ）ため、英語表示では上限の数値を出さない。
-function counterText(value: string, maxChars: number, locale: Locale): string {
-  return locale === "en" ? L("{v0} words", { v0: answerWordCount(value) }) : `${value.length}/${maxChars}`;
+// 長さ起因の赤字エラー文（下限未達・上限超過・空欄）。直したら入力中に消す対象（本体 #2287）。
+// 連絡先など長さ以外のエラーはここに入れず、入力では消さない。
+function lengthErrorTexts(extra: string[] = []): Set<string> {
+  return new Set([
+    L("良い点は50文字以上で入力してください"),
+    L("良い点は30 words以上で入力してください"),
+    L("改善点は100文字以上で入力してください"),
+    L("改善点は55 words以上で入力してください"),
+    L("ドリルは50文字以上で入力してください"),
+    L("ドリルは30 words以上で入力してください"),
+    L("コーチなら明日から何をするかは50文字以上で入力してください"),
+    L("コーチなら明日から何をするかは30 words以上で入力してください"),
+    L("回答全体で330文字以上で入力してください"),
+    L("回答全体で170 words以上で入力してください"),
+    L("このグループは200文字以上で入力してください"),
+    L("このグループは100 words以上で入力してください"),
+    L("まとめは100文字以上で入力してください"),
+    L("まとめは50 words以上で入力してください"),
+    L("まとめを入力してください"),
+    L("良い点は1000文字以内で入力してください"),
+    L("改善点は1000文字以内で入力してください"),
+    L("ドリルは1000文字以内で入力してください"),
+    L("コーチなら明日から何をするかは1000文字以内で入力してください"),
+    L("この項目は300文字以内で入力してください"),
+    L("まとめは2000文字以内で入力してください"),
+    ...extra,
+  ]);
+}
+
+function clearLengthError(errors: Record<string, string>, key: string, extra: string[] = []): Record<string, string> {
+  if (!errors[key] || !lengthErrorTexts(extra).has(errors[key])) return errors;
+  const next = { ...errors };
+  delete next[key];
+  return next;
 }
 
 function Field({
@@ -70,8 +101,10 @@ function Field({
   placeholder,
   help,
   maxChars = maxResponseChars,
-  minHint,
-  locale,
+  japanese,
+  minCount,
+  min,
+  minRemaining,
   fieldKey,
 }: {
   label: string;
@@ -82,9 +115,12 @@ function Field({
   // 欄の直下に常時出す書き方の補助文。textarea と aria-describedby で紐付ける（本体 #1176）。
   help?: string;
   maxChars?: number;
-  // 文字数下限の残り表示（本体 #1924）。下限対象の依頼でだけ渡す。
-  minHint?: string;
-  locale: Locale;
+  // 本文の言語判定（本体 #2287）。日本語本文は文字数、英語本文は単語数で表示する。
+  japanese: boolean;
+  // 文字数下限の現在数・下限・不足（本体 #1924）。下限対象の依頼でだけ渡す。
+  minCount?: number;
+  min?: number;
+  minRemaining?: number;
   // 記入漏れ時にスクロールする先の目印（本体 #2092）。
   fieldKey?: string;
 }) {
@@ -107,10 +143,7 @@ function Field({
           {help}
         </span>
       ) : null}
-      <span className="flex items-baseline justify-between text-xs">
-        <span className="text-slate-300">{minHint ?? ""}</span>
-        <span className={over ? "text-red-400" : "text-slate-300"}>{counterText(value, maxChars, locale)}</span>
-      </span>
+      <AnswerLengthCounter value={value} maxChars={maxChars} japanese={japanese} minCount={minCount} min={min} minRemaining={minRemaining} />
       {error ? <span className="block text-sm text-red-400">{error}</span> : null}
     </label>
   );
@@ -217,34 +250,85 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
     standardTotalMinEN,
     locale,
   );
-  const minHint = (i: number) =>
+  const standardKeys = ["good_point", "fix_points", "drill", "hitokoto"];
+  const standardValues = [good, fix1, drill, hitokoto];
+  const standardSetters = [setGood, setFix1, setDrill, setHitokoto];
+  // 入力のたびに再判定し、直った欄の長さ起因の赤字エラーを消す（本体 #2287）。
+  const updateStandard = (i: number, value: string) => {
+    standardSetters[i](value);
+    const nextValues = standardValues.map((v, j) => (j === i ? value : v));
+    const nextState = answerMinState(
+      nextValues.map((v, j) => ({ key: standardKeys[j], value: v, ...standardFieldMins[j] })),
+      standardTotalMinJP,
+      standardTotalMinEN,
+      locale,
+    );
+    setErrors((prev) => {
+      let next = prev;
+      if ((!minLengthApplies || nextState.remaining[i] === 0) && value.length <= maxStandardResponseChars) {
+        next = clearLengthError(next, standardKeys[i]);
+      }
+      if (!minLengthApplies || nextState.totalRemaining === 0) {
+        next = clearLengthError(next, "response_total");
+      }
+      return next;
+    });
+  };
+  const updateOffer = (i: number, value: string) => {
+    setOfferBodies((prev) => prev.map((b, j) => (j === i ? value : b)));
+    if (value.length <= maxResponseChars) {
+      setErrors((prev) => clearLengthError(prev, `offer_items.${i}`, [`${offerItems[i]}は300文字以内で入力してください`])); // i18n-data: APIのエラー文との照合用
+    }
+  };
+  const minProps = (i: number) =>
     minLengthApplies
-      ? minState.remaining[i] > 0
-        ? minState.japanese
-          ? L("あと{v0}字", { v0: minState.remaining[i] })
-          : L("あと{v0} words", { v0: minState.remaining[i] })
-        : L("下限クリア")
-      : undefined;
+      ? { minCount: minState.counts[i], min: minState.mins[i], minRemaining: minState.remaining[i] }
+      : {};
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (minLengthApplies && !minState.ok) {
-      // 案内は表示言語で分ける（本体 #2093）：日本語表示は文字数だけ、英語表示は単語数だけ（辞書で訳し分ける）。
-      const messages = [
-        L("良い点は50文字以上で入力してください"),
-        L("改善点は100文字以上で入力してください"),
-        L("ドリルは50文字以上で入力してください"),
-        L("コーチなら明日から何をするかは50文字以上で入力してください"),
+    {
+      // 下限未達と上限超過を送信前にまとめて出す（本体 #2287）。文面の単位は本文の言語判定に合わせる。
+      const messages = minState.japanese
+        ? [
+            L("良い点は50文字以上で入力してください"),
+            L("改善点は100文字以上で入力してください"),
+            L("ドリルは50文字以上で入力してください"),
+            L("コーチなら明日から何をするかは50文字以上で入力してください"),
+          ]
+        : [
+            L("良い点は30 words以上で入力してください"),
+            L("改善点は55 words以上で入力してください"),
+            L("ドリルは30 words以上で入力してください"),
+            L("コーチなら明日から何をするかは30 words以上で入力してください"),
+          ];
+      const overMessages = [
+        L("良い点は1000文字以内で入力してください"),
+        L("改善点は1000文字以内で入力してください"),
+        L("ドリルは1000文字以内で入力してください"),
+        L("コーチなら明日から何をするかは1000文字以内で入力してください"),
       ];
-      const keys = ["good_point", "fix_points", "drill", "hitokoto"];
       const next: Record<string, string> = {};
-      minState.remaining.forEach((r, i) => {
-        if (r > 0) next[keys[i]] = messages[i];
+      standardValues.forEach((value, i) => {
+        if (value.length > maxStandardResponseChars) next[standardKeys[i]] = overMessages[i];
+        else if (minLengthApplies && minState.remaining[i] > 0) next[standardKeys[i]] = messages[i];
       });
-      if (minState.totalRemaining > 0) next.response_total = L("回答全体で330文字以上で入力してください");
-      setErrors(next);
-      scrollToAnswerField(formRef.current, firstErrorField(next, keys) ?? "good_point");
-      return;
+      offerBodies.forEach((value, i) => {
+        if (value.length > maxResponseChars) next[`offer_items.${i}`] = L("この項目は300文字以内で入力してください");
+      });
+      if (minLengthApplies && minState.totalRemaining > 0) {
+        next.response_total = minState.japanese
+          ? L("回答全体で330文字以上で入力してください")
+          : L("回答全体で170 words以上で入力してください");
+      }
+      if (Object.keys(next).length > 0) {
+        setErrors(next);
+        scrollToAnswerField(
+          formRef.current,
+          firstErrorField(next, [...standardKeys, ...offerItems.map((_, i) => `offer_items.${i}`)]) ?? "good_point",
+        );
+        return;
+      }
     }
     if (!guard.allow([good, fix1, drill, hitokoto, ...offerBodies].join("\n"))) return;
     if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
@@ -284,21 +368,31 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
       <p className="text-xs text-slate-300">{L("入力中の回答は、この端末に下書きとして自動保存されます。")}</p>
       {guard.warning}
       {minLengthApplies ? (
-        <p className="text-xs text-slate-300">
-          {L("回答は全体で330文字以上、目安は470文字です。各項目の下限も満たしてください。")}
-          {minState.totalRemaining > 0
-            ? minState.japanese
-              ? L("全体であと{v0}字です。", { v0: minState.totalRemaining })
-              : L("全体であと{v0} wordsです。", { v0: minState.totalRemaining })
-            : null}
-        </p>
+        <>
+          <p className="text-xs text-slate-300">
+            {minState.japanese
+              ? L("回答は全体で330文字以上、目安は470文字です。各項目の下限も満たしてください。日本語の回答は文字数で数えます。")
+              : L("回答は全体で170 words以上、目安は230 wordsです。各項目の下限も満たしてください。英語の回答は単語数で数えます。")}
+          </p>
+          <p data-testid="answer-total-count" className="text-xs text-slate-300">
+            {minState.japanese
+              ? L("合計{total}/{min}字", { total: minState.total, min: minState.totalMin })
+              : L("合計{total}/{min} words", { total: minState.total, min: minState.totalMin })}
+            {minState.totalRemaining > 0
+              ? " " +
+                (minState.japanese
+                  ? L("全体であと{v0}字です。", { v0: minState.totalRemaining })
+                  : L("全体であと{v0} wordsです。", { v0: minState.totalRemaining }))
+              : null}
+          </p>
+        </>
       ) : null}
       {errors.response_total ? <p className="text-sm text-red-400">{errors.response_total}</p> : null}
       {/* 回答の型（本体 #1067）：良い点→改善点→おすすめのドリル→コーチなら明日から何をするか（hitokoto 列を流用）。 */}
-      <Field fieldKey="good_point" label={t(locale, "coach.detail.good")} value={good} onChange={setGood} error={errors.good_point} maxChars={maxStandardResponseChars} minHint={minHint(0)} locale={locale} help={minLengthApplies ? L("どこが良くて、なぜ良いかを書いてください") : undefined} />
-      <Field fieldKey="fix_points" label={L("改善点")} value={fix1} onChange={setFix1} error={errors.fix_points} maxChars={maxStandardResponseChars} minHint={minHint(1)} locale={locale} help={minLengthApplies ? L("どこで何が起きていて、なぜ直す必要があるかを書いてください") : undefined} />
-      <Field fieldKey="drill" label={t(locale, "coach.detail.drill")} value={drill} onChange={setDrill} error={errors.drill} maxChars={maxStandardResponseChars} minHint={minHint(2)} locale={locale} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
-      <Field fieldKey="hitokoto" label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={setHitokoto} error={errors.hitokoto} maxChars={maxStandardResponseChars} minHint={minHint(3)} locale={locale} help={minLengthApplies ? L("何を、どのくらい、どう意識してやるかを書いてください") : undefined} />
+      <Field fieldKey="good_point" label={t(locale, "coach.detail.good")} value={good} onChange={(v) => updateStandard(0, v)} error={errors.good_point} maxChars={maxStandardResponseChars} japanese={minState.japanese} {...minProps(0)} help={minLengthApplies ? L("どこが良くて、なぜ良いかを書いてください") : undefined} />
+      <Field fieldKey="fix_points" label={L("改善点")} value={fix1} onChange={(v) => updateStandard(1, v)} error={errors.fix_points} maxChars={maxStandardResponseChars} japanese={minState.japanese} {...minProps(1)} help={minLengthApplies ? L("どこで何が起きていて、なぜ直す必要があるかを書いてください") : undefined} />
+      <Field fieldKey="drill" label={t(locale, "coach.detail.drill")} value={drill} onChange={(v) => updateStandard(2, v)} error={errors.drill} maxChars={maxStandardResponseChars} japanese={minState.japanese} {...minProps(2)} help={L("ドリル名・意図（どの改善点のためか）・やり方・回数やセット数・意識するポイントを書いてください")} />
+      <Field fieldKey="hitokoto" label={L("コーチなら明日から何をするか")} value={hitokoto} onChange={(v) => updateStandard(3, v)} error={errors.hitokoto} maxChars={maxStandardResponseChars} japanese={minState.japanese} {...minProps(3)} help={minLengthApplies ? L("何を、どのくらい、どう意識してやるかを書いてください") : undefined} />
       {/* 追加項目（本体 #1086）。タイトルはコーチの自由入力なので原文のまま出す。 */}
       {offerItems.map((title, i) => (
         <Field
@@ -306,9 +400,9 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
           key={`${i}-${title}`}
           label={title}
           value={offerBodies[i] ?? ""}
-          onChange={(v) => setOfferBodies((prev) => prev.map((b, j) => (j === i ? v : b)))}
+          onChange={(v) => updateOffer(i, v)}
           error={errors[`offer_items.${i}`]}
-          locale={locale}
+          japanese={answerIsJapanese([offerBodies[i] ?? ""], locale)}
         />
       ))}
       {errors.offer_items ? <p className="text-sm text-red-400">{errors.offer_items}</p> : null}
@@ -367,28 +461,71 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const sectionState = (value: string) =>
     answerMinState([{ key: "section", value, minJP: premiumSectionMinJP, minEN: premiumSectionMinEN }], 0, 0, locale);
   const summaryState = answerMinState([{ key: "summary", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN }], 0, 0, locale);
-  const remainingHint = (state: ReturnType<typeof answerMinState>) =>
-    state.remaining[0] > 0
-      ? state.japanese
-        ? L("あと{v0}字", { v0: state.remaining[0] })
-        : L("あと{v0} words", { v0: state.remaining[0] })
-      : L("下限クリア");
+  // 合計表示用（本体 #2287）。各欄の下限判定は欄ごとの言語判定のままで、合計は全体の判定の単位で出す。
+  const combinedState = answerMinState(
+    [
+      ...groups.map((group) => ({
+        key: `sections.${group.position}`,
+        value: sections[group.position] ?? "",
+        minJP: premiumSectionMinJP,
+        minEN: premiumSectionMinEN,
+      })),
+      { key: "summary", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN },
+    ],
+    groups.length * premiumSectionMinJP + premiumSummaryMinJP,
+    groups.length * premiumSectionMinEN + premiumSummaryMinEN,
+    locale,
+  );
+  const sectionOverText = (title: string) =>
+    L("「{title}」は{max}文字以内で入力してください", { title: translateStoredText(title), max: maxPremiumSectionChars });
+  // 入力のたびに再判定し、直った欄の長さ起因の赤字エラーを消す（本体 #2287）。
+  const updateSection = (group: (typeof groups)[number], value: string) => {
+    setSections((prev) => ({ ...prev, [group.position]: value }));
+    if ((!minLengthApplies || sectionState(value).ok) && value.length <= maxPremiumSectionChars) {
+      setErrors((prev) =>
+        clearLengthError(prev, `sections.${group.position}`, [
+          sectionOverText(group.title),
+          `「${group.title}」を入力してください`, // i18n-data: APIのエラー文との照合用
+          L("「{title}」を入力してください", { title: translateStoredText(group.title) }),
+        ]),
+      );
+    }
+  };
+  const updateSummary = (value: string) => {
+    setSummary(value);
+    const state = answerMinState([{ key: "summary", value, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN }], 0, 0, locale);
+    if (value.trim() !== "" && (!minLengthApplies || state.ok) && value.length <= maxPremiumSummaryChars) {
+      setErrors((prev) => clearLengthError(prev, "summary"));
+    }
+  };
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const next: Record<string, string> = {};
-    if (minLengthApplies) {
-      for (const group of groups) {
-        if (!sectionState(sections[group.position] ?? "").ok) {
-          next[`sections.${group.position}`] = L("このグループは200文字以上で入力してください");
-        }
+    for (const group of groups) {
+      const value = sections[group.position] ?? "";
+      const state = sectionState(value);
+      if (value.length > maxPremiumSectionChars) {
+        next[`sections.${group.position}`] = sectionOverText(group.title);
+      } else if (minLengthApplies && !state.ok) {
+        next[`sections.${group.position}`] = state.japanese
+          ? L("このグループは200文字以上で入力してください")
+          : L("このグループは100 words以上で入力してください");
       }
     }
     // まとめは必須で空欄不可（本体 #2093）。APIも空欄を弾くため、送信前に同じ判定で止める。
-    if (summary.trim() === "") {
-      next.summary = minLengthApplies ? L("まとめは100文字以上で入力してください") : L("まとめを入力してください");
+    if (summary.length > maxPremiumSummaryChars) {
+      next.summary = L("まとめは2000文字以内で入力してください");
+    } else if (summary.trim() === "") {
+      next.summary = minLengthApplies
+        ? summaryState.japanese
+          ? L("まとめは100文字以上で入力してください")
+          : L("まとめは50 words以上で入力してください")
+        : L("まとめを入力してください");
     } else if (minLengthApplies && !summaryState.ok) {
-      next.summary = L("まとめは100文字以上で入力してください");
+      next.summary = summaryState.japanese
+        ? L("まとめは100文字以上で入力してください")
+        : L("まとめは50 words以上で入力してください");
     }
     if (Object.keys(next).length > 0) {
       setErrors(next);
@@ -430,12 +567,30 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       <p className="text-xs text-slate-300">{t(locale, "coach.detail.contactNote")}</p>
       <p className="text-xs text-slate-300">{L("入力中の回答は、この端末に下書きとして自動保存されます。")}</p>
       {minLengthApplies ? (
-        <p className="text-xs text-slate-300">{L("各グループは200文字以上で、まとめは空欄にできず100文字以上で書いてください。")}</p>
+        <>
+          <p className="text-xs text-slate-300">
+            {combinedState.japanese
+              ? L("各グループは200文字以上で、まとめは空欄にできず100文字以上で書いてください。日本語の回答は文字数で数えます。")
+              : L("各グループは100 words以上で、まとめは空欄にできず50 words以上で書いてください。英語の回答は単語数で数えます。")}
+          </p>
+          <p data-testid="answer-total-count" className="text-xs text-slate-300">
+            {combinedState.japanese
+              ? L("合計{total}/{min}字", { total: combinedState.total, min: combinedState.totalMin })
+              : L("合計{total}/{min} words", { total: combinedState.total, min: combinedState.totalMin })}
+            {combinedState.totalRemaining > 0
+              ? " " +
+                (combinedState.japanese
+                  ? L("全体であと{v0}字です。", { v0: combinedState.totalRemaining })
+                  : L("全体であと{v0} wordsです。", { v0: combinedState.totalRemaining }))
+              : null}
+          </p>
+        </>
       ) : null}
       {guard.warning}
       {groups.map((group) => {
         const value = sections[group.position] ?? "";
         const over = value.length > maxPremiumSectionChars;
+        const state = sectionState(value);
         const error = errors[`sections.${group.position}`];
         const focus = group.focus_note
           ? athleteText(group.focus_note, group.focus_note_en, group.focus_note_ja, { mine: false, locale, state: group.focus_note_en_translation_state, altState: group.focus_note_ja_translation_state })
@@ -475,11 +630,13 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
           ) : null}
           <label className="block space-y-1 text-sm">
             <span className="block break-words font-semibold">{translateStoredText(group.title)}</span>
-            <Textarea data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
-            <span className="flex items-baseline justify-between text-xs">
-              <span className="text-slate-300">{minLengthApplies ? remainingHint(sectionState(value)) : ""}</span>
-              <span className={over ? "text-red-400" : "text-slate-300"}>{counterText(value, maxPremiumSectionChars, locale)}</span>
-            </span>
+            <Textarea data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => updateSection(group, e.target.value)} aria-invalid={Boolean(error) || over} />
+            <AnswerLengthCounter
+              value={value}
+              maxChars={maxPremiumSectionChars}
+              japanese={state.japanese}
+              {...(minLengthApplies ? { minCount: state.counts[0], min: state.mins[0], minRemaining: state.remaining[0] } : {})}
+            />
             {error ? <span className="block text-sm text-red-400">{error}</span> : null}
             </label>
             <AnnotationPhotoPicker
@@ -497,11 +654,13 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       })}
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <Textarea data-answer-field="summary" rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
-        <span className="flex items-baseline justify-between text-xs">
-          <span className="text-slate-300">{minLengthApplies ? remainingHint(summaryState) : ""}</span>
-          <span className={summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}>{counterText(summary, maxPremiumSummaryChars, locale)}</span>
-        </span>
+        <Textarea data-answer-field="summary" rows={5} value={summary} onChange={(e) => updateSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <AnswerLengthCounter
+          value={summary}
+          maxChars={maxPremiumSummaryChars}
+          japanese={summaryState.japanese}
+          {...(minLengthApplies ? { minCount: summaryState.counts[0], min: summaryState.mins[0], minRemaining: summaryState.remaining[0] } : {})}
+        />
         {errors.summary ? <span className="block text-sm text-red-400">{errors.summary}</span> : null}
       </label>
       {errors.annotation_photo_ids ? <p className="text-sm text-red-400">{errors.annotation_photo_ids}</p> : null}

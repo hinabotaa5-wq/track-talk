@@ -123,6 +123,39 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   expect(container.textContent).not.toContain("PayPay");
 });
 
+
+// 本体 #2287：相談内容と「意識していること」にカウンタ・接近警告・貼り付け超過の通知を付ける。
+it("#2287: 相談内容の貼り付け超過は切れた旨を出し、接近で警告色になる", async () => {
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  await render();
+  const setValue = async (el: HTMLTextAreaElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const question = container.querySelector<HTMLTextAreaElement>("#review-question")!;
+  await setValue(question, "あ".repeat(990));
+  expect(container.textContent).toContain("990/1000文字");
+  const counter = [...container.querySelectorAll("p")].find((p) => p.textContent === "990/1000文字")!;
+  expect(counter.className).toContain("text-amber-300");
+  question.focus();
+  question.setSelectionRange(990, 990);
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "い".repeat(30) } });
+  await act(async () => question.dispatchEvent(paste));
+  await setValue(question, "あ".repeat(990) + "い".repeat(10));
+  expect(container.textContent).toContain("上限1000文字を超えたため、貼り付けた文章のうち20文字は入力されませんでした");
+  await setValue(question, "あ".repeat(100));
+  expect(container.textContent).not.toContain("入力されませんでした");
+
+  const focus = container.querySelector<HTMLTextAreaElement>('textarea[name="focus_note"]')!;
+  expect(container.textContent).toContain("0/300文字");
+  await setValue(focus, "う".repeat(270));
+  const focusCounter = [...container.querySelectorAll("p")].find((p) => p.textContent === "270/300文字")!;
+  expect(focusCounter.className).toContain("text-amber-300");
+});
+
 it("「コーチを選ぶ」の見出しと選択ラジオを出さない", async () => {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();

@@ -1013,6 +1013,141 @@ it("#2093: 英語表示のプレミアムは単語数だけの案内・カウン
   }
 });
 
+
+// 本体 #2287：英語表示でも日本語本文は文字数で数えて表示し、判定と一致させる。合計も出す。
+it("#2287: 英語表示で日本語本文は文字数表示になり、直すと赤字エラーが消える", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  try {
+    apiFetch.mockImplementation(async (path: string) =>
+      path.includes("/consultations") ? emptyRoom : { ...base, answer_min_length_version: 1 },
+    );
+    await renderPage();
+    const form = [...container.querySelectorAll("form")].find((f) => f.textContent?.includes("170 words"))!;
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], "あ".repeat(60));
+    expect(form.textContent).toContain("Write at least 330 characters in total");
+    expect(form.textContent).toContain("Minimum met (60/50 characters)");
+    expect(form.textContent).toContain("60/1000 characters");
+    expect(form.textContent).toContain("Total: 60/330 characters");
+    expect(form.textContent).not.toContain("minimum.170");
+    expect(form.textContent).not.toContain("words");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.textContent).toContain("Enter the point to improve in at least 100 characters.");
+    expect(form.textContent).toContain("Enter at least 330 characters in total.");
+    // 下限を満たすまで直すと、再送信しなくても赤字エラーが消える。
+    await fillTextarea(areas[1], "い".repeat(110));
+    await fillTextarea(areas[2], "う".repeat(60));
+    await fillTextarea(areas[3], "え".repeat(110));
+    expect(form.textContent).not.toContain("Enter the point to improve in at least 100 characters.");
+    expect(form.textContent).not.toContain("Enter at least 330 characters in total.");
+    expect(form.textContent).toContain("Total: 340/330 characters");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
+// 本体 #2287：日本語表示でも英語本文は単語数で数えて表示する。
+it("#2287: 日本語表示で英語本文は単語数表示になる", async () => {
+  apiFetch.mockImplementation(async (path: string) =>
+    path.includes("/consultations") ? emptyRoom : { ...base, answer_min_length_version: 1 },
+  );
+  await renderPage();
+  const form = responseForm();
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "word ".repeat(30).trim());
+  expect(form.textContent).toContain("回答は全体で170 words以上");
+  expect(form.textContent).toContain("下限クリア（30/30 words）");
+  expect(form.textContent).toContain("合計30/170 words");
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("ドリルは30 words以上で入力してください");
+  expect(form.textContent).toContain("回答全体で170 words以上で入力してください");
+});
+
+// 本体 #2287：上限超過はその場で警告し、送信前に止め、直すと警告と赤字エラーが消える。
+it("#2287: スタンダードの上限超過をその場で警告し、直すと消える", async () => {
+  const posts: unknown[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") posts.push(path);
+    return { ...base, answer_min_length_version: 1 };
+  });
+  await renderPage();
+  const form = responseForm();
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(1001));
+  expect(form.textContent).toContain("上限を1文字超えています。1文字以上減らしてください");
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("良い点は1000文字以内で入力してください");
+  expect(posts).toEqual([]);
+  await fillTextarea(areas[0], "あ".repeat(100));
+  expect(form.textContent).not.toContain("上限を1文字超えています");
+  expect(form.textContent).not.toContain("良い点は1000文字以内で入力してください");
+});
+
+// 本体 #2287：プレミアムも合計表示・上限超過警告・エラー消去が同じ形。
+it("#2287: プレミアムの合計表示と上限超過警告、直すと赤字エラーが消える", async () => {
+  const sent: unknown[] = [];
+  const req = { ...premiumRequest, answer_min_length_version: 1 };
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") sent.push(JSON.parse(options.body ?? "{}"));
+    return req;
+  });
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("このグループは200文字以上で入力してください");
+  expect(form.textContent).toContain("まとめは100文字以上で入力してください");
+  await fillTextarea(areas[0], "あ".repeat(200));
+  await fillTextarea(areas[1], "い".repeat(200));
+  await fillTextarea(areas[2], "ま".repeat(100));
+  expect(form.textContent).not.toContain("このグループは200文字以上で入力してください");
+  expect(form.textContent).not.toContain("まとめは100文字以上で入力してください");
+  expect(form.textContent).toContain("合計500/500字");
+  await fillTextarea(areas[0], "あ".repeat(2001));
+  expect(form.textContent).toContain("上限を1文字超えています。1文字以上減らしてください");
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("「レース全体」は2000文字以内で入力してください");
+  expect(sent).toEqual([]);
+  await fillTextarea(areas[0], "あ".repeat(200));
+  expect(form.textContent).not.toContain("「レース全体」は2000文字以内で入力してください");
+});
+
+// 本体 #2287：連絡先など長さ以外の赤字エラーは、長さを直しても消さない。
+it("#2287: 連絡先の赤字エラーは入力で消えない", async () => {
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      throw new ApiRequestError(422, {
+        error: {
+          code: "validation_error",
+          message: "入力内容を確認してください",
+          fields: { good_point: "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません" },
+        },
+      });
+    }
+    return { ...base, answer_min_length_version: 1 };
+  });
+  await renderPage();
+  const form = responseForm();
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(60));
+  await fillTextarea(areas[1], "い".repeat(110));
+  await fillTextarea(areas[2], "う".repeat(60));
+  await fillTextarea(areas[3], "え".repeat(110));
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("連絡先らしきものは書けません");
+  await fillTextarea(areas[0], "か".repeat(60));
+  expect(form.textContent).toContain("連絡先らしきものは書けません");
+});
+
 // 本体 #2092：プレミアムの案内文を消し、各記入欄の上にグループの質問文と小さい動画を付ける。
 it("#2092 プレミアム：案内文が無く、記入欄の上に質問文と小さい動画が出る", async () => {
   apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : premiumRequest));

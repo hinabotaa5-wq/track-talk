@@ -319,11 +319,11 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	}
 	// 文字数下限（本体 #1924）。版1以上の依頼にだけ掛ける。
 	if current.AnswerMinLengthVersion >= 1 {
-		validateAnswerMinLength(fields, "response_total", "回答全体で330文字以上で入力してください", standardTotalMinJP, standardTotalMinEN, p.Locale, []answerMinField{
-			{key: "good_point", message: "良い点は50文字以上で入力してください", value: good, minJP: standardGoodMinJP, minEN: standardGoodMinEN},
-			{key: "fix_points", message: "改善点は100文字以上で入力してください", value: strings.Join(fixes, "\n"), minJP: standardFixMinJP, minEN: standardFixMinEN},
-			{key: "drill", message: "ドリルは50文字以上で入力してください", value: drill, minJP: standardDrillMinJP, minEN: standardDrillMinEN},
-			{key: "hitokoto", message: "コーチなら明日から何をするかは50文字以上で入力してください", value: hitokoto, minJP: standardNextMinJP, minEN: standardNextMinEN},
+		validateAnswerMinLength(fields, "response_total", "回答全体で330文字以上で入力してください", "回答全体で170 words以上で入力してください", standardTotalMinJP, standardTotalMinEN, p.Locale, []answerMinField{
+			{key: "good_point", message: "良い点は50文字以上で入力してください", messageEN: "良い点は30 words以上で入力してください", value: good, minJP: standardGoodMinJP, minEN: standardGoodMinEN},
+			{key: "fix_points", message: "改善点は100文字以上で入力してください", messageEN: "改善点は55 words以上で入力してください", value: strings.Join(fixes, "\n"), minJP: standardFixMinJP, minEN: standardFixMinEN},
+			{key: "drill", message: "ドリルは50文字以上で入力してください", messageEN: "ドリルは30 words以上で入力してください", value: drill, minJP: standardDrillMinJP, minEN: standardDrillMinEN},
+			{key: "hitokoto", message: "コーチなら明日から何をするかは50文字以上で入力してください", messageEN: "コーチなら明日から何をするかは30 words以上で入力してください", value: hitokoto, minJP: standardNextMinJP, minEN: standardNextMinEN},
 		})
 	}
 	// キュー・成功の目安・次に撮る動画は任意（本体 #1067）。値があるときだけ従来どおり確かめる。

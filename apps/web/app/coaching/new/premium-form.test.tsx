@@ -175,6 +175,27 @@ it("#1269 T1: グループの記入欄のラベルと入力例に「何を見て
   expect(area.maxLength).toBe(300);
 });
 
+
+// 本体 #2287：グループ説明にカウンタ・接近警告・貼り付け超過の通知を付ける（上限300は現行のまま）。
+it("#2287: グループ説明のカウンタと貼り付け超過の通知", async () => {
+  await render();
+  await addGroup("トレーニング", null);
+  const area = groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement;
+  expect(groups()[0].textContent).toContain("0/300文字");
+  await type(area, "あ".repeat(270));
+  const counter = [...groups()[0].querySelectorAll("p")].find((p) => p.textContent === "270/300文字")!;
+  expect(counter.className).toContain("text-amber-300");
+  area.focus();
+  area.setSelectionRange(270, 270);
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "い".repeat(50) } });
+  await act(async () => area.dispatchEvent(paste));
+  await type(area, "あ".repeat(270) + "い".repeat(30));
+  expect(groups()[0].textContent).toContain("上限300文字を超えたため、貼り付けた文章のうち20文字は入力されませんでした");
+  await type(area, "あ".repeat(100));
+  expect(groups()[0].textContent).not.toContain("入力されませんでした");
+});
+
 it("#1269: 記入欄は必須（必須の表示は出さない）。未記入・空白だけのグループがあると確認へ進めず、その欄に指摘が出る", async () => {
   await render();
   await addGroup("トレーニング", null);
