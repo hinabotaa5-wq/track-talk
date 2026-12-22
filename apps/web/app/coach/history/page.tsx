@@ -7,8 +7,9 @@ import { useLocale } from "@/components/locale-provider";
 import { useAuth } from "@/components/auth-provider";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
+import { ListTruncationNote, LoadError } from "@/components/load-error";
 import { apiFetch } from "@/lib/api";
-import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
+import { coachEventLabels } from "@/lib/coach-recruit";
 import { formatDateTime } from "@/lib/format";
 import type { CoachRequests, CoachReviewRequest } from "@/lib/types";
 import Link from "next/link";
@@ -26,6 +27,7 @@ export default function CoachHistoryPage() {
   // API の completed_count を使う。キーが無い（古い API）ときは null のままで、行を出さない（0件と偽らない）。
   const [completedCount, setCompletedCount] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!loading && !session) router.replace(`/login?next=${encodeURIComponent("/coach/history")}`);
@@ -39,10 +41,11 @@ export default function CoachHistoryPage() {
         if (cancelled) return;
         setRows(d.completed ?? []);
         setCompletedCount(typeof d.completed_count === "number" ? d.completed_count : null);
+        setError("");
       })
       .catch(() => { if (!cancelled) setError(L("履歴を読み込めませんでした")); });
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, attempt]);
 
   if (loading || !session || (rows === null && !error)) return <PageLoading screen label={L("読み込み中...")} />;
 
@@ -51,14 +54,17 @@ export default function CoachHistoryPage() {
       {!error && completedCount !== null ? (
         <p className="text-sm text-slate-200">{t(locale, "coach.completedReviews", { count: completedCount })}</p>
       ) : null}
-      {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
+      {error ? <LoadError message={error} onRetry={() => { setError(""); setAttempt((value) => value + 1); }} /> : null}
+      {/* 一覧は最新100件まで。全件数がそれを超えるときは打ち切りを出す。 */}
+      {rows ? <ListTruncationNote shown={rows.length} total={completedCount} /> : null}
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("まだ返却した添削はありません。")}</p> : null}
       <ul className="space-y-3">
         {rows?.map((request) => (
           <li key={request.id} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3">
             <div className="space-y-0.5">
               <p className="flex flex-wrap items-center gap-2 font-semibold text-white">
-                <span>{coachEventLabels[request.event]} · {coachTierLabels[request.tier]}</span>
+                {/* ティアは「コーチ」1種類だけなので行には出さない（本番点検 12/22：「100m · Coach」と出ていた）。 */}
+                <span>{coachEventLabels[request.event]}</span>
                 {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
               </p>
               {request.returned_at ? (

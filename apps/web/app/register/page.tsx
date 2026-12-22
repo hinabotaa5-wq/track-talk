@@ -2,12 +2,13 @@
 
 import { assessRegistrationAge, passwordAuthError, prepareSignupChallenge, signupWithPassword } from "@/lib/password-auth-api";
 import { ApiRequestError } from "@/lib/api";
+import { authUnavailableMessage, captchaNotReadyMessage } from "@/lib/auth-errors";
 import { detectBrowserLocale, t, L } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { rememberNextPath } from "@/lib/safe-next";
 import { rememberPostOnboardingNext } from "@/lib/post-onboarding-next";
 import { createClient } from "@/lib/supabase";
-import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
+import { checkPwnedPassword, pwnedCheckUnavailableMessage, pwnedPasswordMessage } from "@/lib/pwned-password";
 import { useActionLock } from "@/lib/use-action-lock";
 import { loginSchema } from "@/lib/validators";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -20,7 +21,7 @@ import { UsLegalConsentCheckboxes } from "@/components/us-legal-consent";
 import { UsOrderingNotOpenNotice, useUSPurchaseOpen } from "@/components/us-ordering-notice";
 import { rememberOverseasConsent, signupConsentMetadata } from "@/lib/overseas-consent";
 import { rememberSignupSentEmail } from "@/lib/signup-sent";
-import { registrationStates, registrationTerritories, rememberGoogleJapanRegistration } from "@/lib/registration-residence";
+import { registrationStates, registrationTerritories, rememberGoogleJapanRegistration, usPurchasePausedStates } from "@/lib/registration-residence";
 import { useCaptcha } from "@/components/auth-captcha";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -98,7 +99,10 @@ export default function RegisterPage() {
   }
 
   async function onSubmit(values: z.infer<typeof loginSchema>) {
-    if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) return;
+    if (country !== "JP" && (country !== "US" || !supportedUSState || !ageProof)) {
+      setError(L("居住国を選んでから登録してください。"));
+      return;
+    }
     if (!agreed || (country === "US" && (!usAgreed || (healthConsentRequired && !usHealthAgreed)))) {
       setError(country === "US"
         ? L("登録には米国向け利用規約・米国向けプライバシーポリシーと、海外の事業者に預けることへの同意が必要です。")
@@ -107,21 +111,23 @@ export default function RegisterPage() {
     }
     const supabase = createClient();
     if (!supabase) {
-      setError(L("Supabase の公開設定がありません。"));
+      setError(authUnavailableMessage());
       return;
     }
     if (!captcha.ready) {
-      setError(L("「人間であることの確認」が終わるまでお待ちください。"));
+      setError(captchaNotReadyMessage());
       return;
     }
     if (!acquire()) return;
     setError("");
     let pkce: Awaited<ReturnType<typeof prepareSignupChallenge>> | undefined;
     try {
-      if (await isPwnedPassword(values.password)) {
-        setError(L(pwnedPasswordMessage));
+      const pwned = await checkPwnedPassword(values.password);
+      if (pwned !== "clean") {
+        setError(L(pwned === "pwned" ? pwnedPasswordMessage : pwnedCheckUnavailableMessage));
         return;
       }
+      // 戻り先は確認リンクの URL（flow=signup）にも載る。クッキーは予備として24時間残す。
       rememberNextPath("/me/profile?onboarding=1", 86400);
       rememberOverseasConsent();
       // 米国居住者は日本語文書への同意を取らない（R-01）。
@@ -215,6 +221,9 @@ export default function RegisterPage() {
           </label>
         ) : null}
         {country === "US" && usPurchaseOpen === false ? <UsOrderingNotOpenNotice /> : null}
+        {country === "US" && usPurchasePausedStates.includes(state) ? (
+          <p role="note" data-testid="us-state-purchase-paused" className="text-sm text-amber-200">{L("この州にお住まいの方は、現在お申し込み（購入）いただけません。登録はできます。")}</p>
+        ) : null}
       </fieldset>
       {unsupportedResidence ? <p role="alert" className="text-sm text-red-400">{L("この居住地からは登録できません")}</p> : null}
       {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}

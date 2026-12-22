@@ -81,7 +81,7 @@ export default function TaxCalendarAdminPage() {
         </div>
       </section>
       <ul className="space-y-2">
-        {data?.obligations.map((o) => (
+        {(data?.obligations ?? []).map((o) => (
           <li key={o.ID} className="flex flex-wrap items-center gap-2 rounded border p-3 text-sm">
             <span>{o.DueDate.slice(0, 10)} {o.Kind} {o.Jurisdiction} {o.Route} {o.Status}</span>
             {o.DepositRequired ? <span>預託要</span> : null}

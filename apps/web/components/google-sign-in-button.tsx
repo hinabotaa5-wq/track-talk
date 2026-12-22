@@ -1,7 +1,8 @@
 "use client";
 import { L } from "@/lib/i18n";
 
-import { authErrorMessage } from "@/lib/auth-errors";
+import { authErrorMessage, authUnavailableMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
+import { rememberNextPath, safeNextPath } from "@/lib/safe-next";
 import { createClient } from "@/lib/supabase";
 import { clearGoogleJapanRegistration } from "@/lib/registration-residence";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -49,24 +50,35 @@ export function GoogleSignInButton({
   async function signIn() {
     const supabase = createClient();
     if (!supabase) {
-      setError(L("Supabase の公開設定がありません。"));
+      setError(authUnavailableMessage());
       return;
     }
     if (!acquire()) return;
     setError("");
-    clearGoogleJapanRegistration();
-    onStart?.();
-    if (nextPath) {
-      document.cookie = `tracktalk-next=${encodeURIComponent(nextPath)}; Path=/; Max-Age=600; SameSite=Lax`;
-    }
-    const { error: err } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback` },
-    });
-    if (err) {
+    try {
+      clearGoogleJapanRegistration();
+      onStart?.();
+      // 戻り先はクッキー（600秒）だけに頼らず、戻り先 URL 自体に載せる。
+      // Google の画面で時間がかかっても、失敗しても、戻り先を失わないため。
+      // クッキーは予備として残す。
+      const next = safeNextPath(nextPath);
+      if (nextPath) rememberNextPath(next);
+      const params = new URLSearchParams({ flow: "google" });
+      if (next !== "/") params.set("next", next);
+      const { error: err } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}/auth/callback?${params.toString()}` },
+      });
+      if (err) {
+        clearGoogleJapanRegistration();
+        release();
+        setError(authErrorMessage(err));
+      }
+      // 成功時は Google へ移るので、ロックは解放しない（戻ってきた画面で作り直される）。
+    } catch {
       clearGoogleJapanRegistration();
       release();
-      setError(authErrorMessage(err));
+      setError(genericAuthErrorMessage());
     }
   }
 

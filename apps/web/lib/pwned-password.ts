@@ -7,6 +7,9 @@
 export const pwnedPasswordMessage =
   "このパスワードは漏洩情報に含まれているため使えません。別のパスワードを設定してください。";
 
+export const pwnedCheckUnavailableMessage =
+  "パスワードの安全性を確認できませんでした。しばらくしてからもう一度試してください。";
+
 // Issue の目安（2〜3秒）の範囲内。登録フローを遅くしない。
 const pwnedCheckTimeoutMs = 2500;
 
@@ -34,9 +37,15 @@ type PwnedDeps = {
   timeoutMs?: number;
 };
 
-// コーパスに一致したら true。届かない・エラー・タイムアウト・非200は通す（fail-open）。
-export async function isPwnedPassword(password: string, deps: PwnedDeps = {}): Promise<boolean> {
-  if (!password) return false;
+export type PwnedCheckResult = "clean" | "pwned" | "unavailable";
+
+// 漏洩照合は三値で返す。届かない・エラー・タイムアウト・非200は "unavailable" で、
+// 呼び出し側は設定を止めて再試行を案内する（fail-closed、同種ミス M-14）。
+// 以前の isPwnedPassword は検査不能を通していた（fail-open）ため廃止した。
+// 登録・変更・再設定は API 側でも同じ照合を fail-closed で行うので、
+// ここで止めても API の判定より緩くなることはない。
+export async function checkPwnedPassword(password: string, deps: PwnedDeps = {}): Promise<PwnedCheckResult> {
+  if (!password) return "unavailable";
   const fetchFn = deps.fetchFn ?? fetch;
   const hashFn = deps.hashFn ?? sha1HexText;
   const timeoutMs = deps.timeoutMs ?? pwnedCheckTimeoutMs;
@@ -44,11 +53,11 @@ export async function isPwnedPassword(password: string, deps: PwnedDeps = {}): P
   try {
     hash = await hashFn(password);
   } catch {
-    return false;
+    return "unavailable";
   }
   const prefix = hash.slice(0, 5);
   const suffix = hash.slice(5);
-  if (prefix.length !== 5 || suffix.length === 0) return false;
+  if (prefix.length !== 5 || suffix.length === 0) return "unavailable";
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -56,11 +65,11 @@ export async function isPwnedPassword(password: string, deps: PwnedDeps = {}): P
       headers: { "Add-Padding": "true" },
       signal: controller.signal,
     });
-    if (!res.ok) return false;
+    if (!res.ok) return "unavailable";
     const body = await res.text();
-    return matchesPwnedRangeBody(body, suffix);
+    return matchesPwnedRangeBody(body, suffix) ? "pwned" : "clean";
   } catch {
-    return false;
+    return "unavailable";
   } finally {
     clearTimeout(timer);
   }

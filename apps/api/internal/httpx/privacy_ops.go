@@ -113,7 +113,8 @@ func (s *Server) appealPrivacyRequest(w http.ResponseWriter, r *http.Request) {
 
 // promotionalEmailStatus は本人の販促メール配信停止状態を返す。
 func (s *Server) promotionalEmailStatus(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireProfile(w, r); !ok {
+	p, ok := s.requireProfile(w, r)
+	if !ok {
 		return
 	}
 	identity, _ := userIdentity(r.Context())
@@ -121,10 +122,25 @@ func (s *Server) promotionalEmailStatus(w http.ResponseWriter, r *http.Request) 
 		Error(w, http.StatusUnprocessableEntity, "validation_error", "メールアドレスを確認できませんでした")
 		return
 	}
-	suppressed, err := s.q.IsPromotionalEmailSuppressed(r.Context(), mail.RecipientHash(identity.Email))
+	userID := p.ID
+	hash := mail.RecipientHash(identity.Email)
+	// アドレス単位だけでなく user_id 単位でも引く。アドレス変更で停止が外れない（M-13）。
+	suppressed, err := s.q.IsPromotionalEmailSuppressedForUser(r.Context(), db.IsPromotionalEmailSuppressedForUserParams{
+		RecipientHash: hash, UserID: &userID,
+	})
 	if err != nil {
 		MapDBError(w, err)
 		return
+	}
+	if suppressed {
+		// 現在のアドレスにも停止を引き継ぐ。送信側のアドレス単位の確認でも止まるようにする。
+		// 引き継ぎに失敗したら、停止中と表示する前にエラーにする（表示と実態を合わせる）。
+		if err := s.q.SuppressPromotionalEmail(r.Context(), db.SuppressPromotionalEmailParams{
+			RecipientHash: hash, UserID: &userID, RetainUntil: s.now().AddDate(6, 0, 0),
+		}); err != nil {
+			MapDBError(w, err)
+			return
+		}
 	}
 	JSON(w, http.StatusOK, map[string]any{"opted_out": suppressed})
 }
@@ -159,9 +175,13 @@ func (s *Server) optOutPromotionalEmail(w http.ResponseWriter, r *http.Request) 
 // sendPromotionalEmail は販促メール送信の配線口。停止リストを
 // DB で確認し、停止中は送らない。実送信先の販促企画自体は範囲外で、
 // ここは抑制とフッターの基盤まで。
-func (s *Server) sendPromotionalEmail(ctx context.Context, m mail.Message, unsubscribeURL, idempotencyKey string) error {
+// userID が分かっている送信では、アドレス単位に加えて user_id 単位でも
+// 停止を確認する（アドレス変更後の引き継ぎ前でも止める、M-13）。
+func (s *Server) sendPromotionalEmail(ctx context.Context, userID *uuid.UUID, m mail.Message, unsubscribeURL, idempotencyKey string) error {
 	return s.mail.SendPromotional(ctx, m, unsubscribeURL, func(ctx context.Context, hash string) (bool, error) {
-		return s.q.IsPromotionalEmailSuppressed(ctx, hash)
+		return s.q.IsPromotionalEmailSuppressedForUser(ctx, db.IsPromotionalEmailSuppressedForUserParams{
+			RecipientHash: hash, UserID: userID,
+		})
 	}, idempotencyKey)
 }
 

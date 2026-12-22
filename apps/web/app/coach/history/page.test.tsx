@@ -88,7 +88,9 @@ it("添削を1件ずつ、見出し・プラン印・返却日時・詳細への
     expect(container.querySelector("h1")?.textContent).toBe("履歴");
     const items = rows(container);
     expect(items).toHaveLength(2);
-    expect(items[0].textContent).toContain("100m · コーチ");
+    expect(items[0].textContent).toContain("100m");
+    // ティアは1種類だけなので行に出さない（本番点検 12/22）。
+    expect(items[0].textContent).not.toContain("· コーチ");
     expect(items[0].querySelector('[data-testid="standard-badge"]')?.textContent).toBe("スタンダード");
     expect(items[0].textContent).not.toContain("スタートを見てください");
     expect(items[0].textContent).toContain(`回答 ${formatDateTime("2026-11-24T03:00:00Z")}`);
@@ -292,6 +294,21 @@ it("英語では Reviews completed so far: {count} と出す（#1233 W2）", asy
     expect(container.textContent).toContain("You haven't returned any reviews yet.");
   } finally {
     setActiveLocale("ja");
+    await teardown(root, container);
+  }
+});
+
+it("読み込みに失敗したら再試行でき、全件数が一覧を超えるときは打ち切りを出す", async () => {
+  apiFetch.mockRejectedValueOnce(new Error("network"));
+  const { container, root } = await renderPage();
+  try {
+    const button = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "もう一度読み込む");
+    expect(button).toBeTruthy();
+    mockCompleted([request({ id: "r1" })], 120);
+    await act(async () => button?.click());
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.textContent).toContain("最新1件を表示しています（全120件）");
+  } finally {
     await teardown(root, container);
   }
 });

@@ -1,8 +1,8 @@
 "use client";
 
-import { callbackErrorMessages } from "@/lib/auth-callback";
-import { authErrorMessage } from "@/lib/auth-errors";
-import { t, L } from "@/lib/i18n";
+import { callbackErrorMessages, callbackErrorRecoveryLinks } from "@/lib/auth-callback";
+import { authErrorMessage, authUnavailableMessage, captchaNotReadyMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
+import { t } from "@/lib/i18n";
 import { useLocale } from "@/components/locale-provider";
 import { createClient } from "@/lib/supabase";
 import { safeNextPath } from "@/lib/safe-next";
@@ -60,7 +60,7 @@ export default function LoginPage() {
       // 戻る/進むのキャッシュから復元された画面は、ログイン前の状態のままなので読み直して確かめる。
       void createClient()?.auth.getSession().then(({ data }) => {
         if (data.session) leaveLogin();
-      });
+      }).catch(() => undefined);
     }
     window.addEventListener("pageshow", onPageShow);
     return () => window.removeEventListener("pageshow", onPageShow);
@@ -74,18 +74,26 @@ export default function LoginPage() {
   async function onSubmit(values: z.infer<typeof loginSchema>) {
     const supabase = createClient();
     if (!supabase) {
-      setError(L("Supabase の公開設定がありません。"));
+      setError(authUnavailableMessage());
       return;
     }
     if (!captcha.ready) {
-      setError(L("「人間であることの確認」が終わるまでお待ちください。"));
+      setError(captchaNotReadyMessage());
       return;
     }
     if (!acquire()) return;
-    const { error: err } = await supabase.auth.signInWithPassword({ ...values, options: { captchaToken: captcha.captchaToken } });
-    if (err) {
-      setError(authErrorMessage(err));
-      // 確認のトークンは1回しか使えないので、取り直してからもう一度試せるようにする。
+    try {
+      const { error: err } = await supabase.auth.signInWithPassword({ ...values, options: { captchaToken: captcha.captchaToken } });
+      if (err) {
+        setError(authErrorMessage(err));
+        // 確認のトークンは1回しか使えないので、取り直してからもう一度試せるようにする。
+        captcha.reset();
+        release();
+        return;
+      }
+    } catch {
+      // 例外で pending のまま固まらないよう、文面を出してロックと確認を取り直す。
+      setError(genericAuthErrorMessage());
       captcha.reset();
       release();
       return;
@@ -110,6 +118,11 @@ export default function LoginPage() {
         {form.formState.errors.password ? <p className="text-sm text-red-400">{form.formState.errors.password.message}</p> : null}
         {captcha.widget}
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        {!submitError && code ? callbackErrorRecoveryLinks(code).map((link) => (
+          <p key={link.href} className="text-sm">
+            <Link href={link.href} className="inline-block text-blue-400 transition active:scale-[0.98]">{link.label}</Link>
+          </p>
+        )) : null}
         <Button type="submit" className="w-full" disabled={pending || !captcha.ready}>
           {t(shown, "login.submit")}
         </Button>

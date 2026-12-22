@@ -218,6 +218,47 @@ type USDCheckoutParams struct {
 	AmountCents         int64
 	Locale              string
 	RequestThreeDSecure string
+	// Customer は確認画面の請求先住所を配送先として持たせた Customer（本体 #2248）。
+	// ホスト型 Checkout には請求先住所を直接渡すパラメータが無いため、配送先欄を事前入力させ、
+	// 請求先は「配送先と同じ」で通るようにする。空なら付けない。
+	// 公式: https://docs.stripe.com/payments/existing-customers
+	Customer string
+}
+
+// USCustomerAddress は、米国購入の確認画面で入力された請求先住所（本体 #2248）。
+// Stripe の Customer にだけ渡し、自前の DB・ログ・通知には出さない。
+type USCustomerAddress struct {
+	Name       string
+	Line1      string
+	City       string
+	State      string
+	PostalCode string
+}
+
+type Customer struct {
+	ID string `json:"id"`
+}
+
+// CreateUSCheckoutCustomer は、米国購入の Checkout 用に、請求先住所を住所・配送先として持つ Customer を作る（本体 #2248）。
+// 同じ注文の再送では同じ Idempotency-Key で送り、Customer を増やさない。
+// 公式: https://docs.stripe.com/api/customers/create
+func (c Client) CreateUSCheckoutCustomer(ctx context.Context, addr USCustomerAddress, metadata map[string]string, idempotencyKey string) (Customer, error) {
+	form := url.Values{}
+	form.Set("name", addr.Name)
+	for _, prefix := range []string{"address", "shipping[address]"} {
+		form.Set(prefix+"[line1]", addr.Line1)
+		form.Set(prefix+"[city]", addr.City)
+		form.Set(prefix+"[state]", addr.State)
+		form.Set(prefix+"[postal_code]", addr.PostalCode)
+		form.Set(prefix+"[country]", "US")
+	}
+	form.Set("shipping[name]", addr.Name)
+	for k, v := range metadata {
+		form.Set("metadata["+k+"]", v)
+	}
+	var cu Customer
+	err := c.post(ctx, "/v1/customers", form, idempotencyKey, &cu)
+	return cu, err
 }
 
 // KeyMode returns the Stripe environment encoded in a supported API key prefix.
@@ -291,6 +332,14 @@ func (c Client) CreateCheckoutSession(ctx context.Context, p CheckoutParams) (Ch
 		form.Set("adaptive_pricing[enabled]", "false")
 		form.Set("billing_address_collection", "required")
 		form.Set("payment_method_options[card][request_three_d_secure]", usd.RequestThreeDSecure)
+		if usd.Customer != "" {
+			// 配送先欄を Customer の shipping で事前入力させ、請求先は「配送先と同じ」で通す（本体 #2248）。
+			// Checkout 上で直された住所は Customer にも戻す（税・州の照合の前提とずれないように）。
+			form.Set("customer", usd.Customer)
+			form.Set("shipping_address_collection[allowed_countries][0]", "US")
+			form.Set("customer_update[shipping]", "auto")
+			form.Set("customer_update[address]", "auto")
+		}
 	}
 	form.Set("line_items[0][price_data][product_data][name]", p.Name)
 	form.Set("success_url", p.SuccessURL)

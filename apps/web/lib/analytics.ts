@@ -19,6 +19,19 @@ export function isCoachingPath(pathname: string): boolean {
   );
 }
 
+// 権限のある画面（管理画面 /admin・コーチ画面 /coach 配下）には第三者の計測スクリプト（Umami）を読み込まない（#2189）。
+// 送信を止めるだけでなく、スクリプト自体を載せない（乗っ取られた計測スクリプトにセッションを読ませないため）。
+// 英語版（/en/coach）も同じ扱い。/coaching・/coaches は一般画面なので対象外。
+export function isPrivilegedPath(pathname: string): boolean {
+  const path = pathname
+    .split(/[?#]/)[0]
+    .replace(/%2f/gi, "/")
+    .toLowerCase()
+    .replace(/\/{2,}/g, "/")
+    .replace(/^\/en(?=\/|$)/, "");
+  return ["/admin", "/coach"].some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+}
+
 // 参照元（直前の画面）がコーチング系・停止対象のときは参照元を送らない。経路は大文字小文字・連続スラッシュ・%2F をそろえて判定する（本体 #2069）。
 export const umamiBeforeSendScript = `window.${umamiBeforeSendName}=function(type,payload){
   var hide=function(v){return typeof v==="string"?v.split(/[?#]/)[0].replace(/\\/guardian\\/(?!paid(?:[/?#]|$))[^/?#]+/g,"/guardian/:token"):v;};

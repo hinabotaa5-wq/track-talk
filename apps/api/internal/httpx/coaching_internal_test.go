@@ -80,6 +80,7 @@ func TestGuardianMailsAreForTheSupportPlan(t *testing.T) {
 			db.GuardianConsent{ConsentedAt: &at, SelfPayLimitYen: 1500}, "https://example.com/guardian/y", "ja").Text,
 		"purchase": guardianPurchaseMail(db.GuardianNotice{GuardianEmail: "parent@example.com", AmountYen: &amount, CreatedAt: at},
 			1000, 1500, "https://example.com/guardian/z", "ja").Text,
+		"manage": guardianManageLinkMail("parent@example.com", "https://example.com/guardian/w", "ja").Text,
 	}
 	// 本体 #1577：保護者メール3通ともアカウント名を示さず「お子さまのアカウント」とだけ書く。
 	for name, text := range mails {
@@ -103,6 +104,18 @@ func TestGuardianMailsAreForTheSupportPlan(t *testing.T) {
 			}
 		}
 	}
+	// 管理用リンク入りのメールは、同意受付・購入通知・送り直しのどれも期限（発行から30日）と
+	// 期限切れのときの送り直し手順を書く。「いつでも取り消せます」とだけ書かない。
+	for _, name := range []string{"consented", "purchase", "manage"} {
+		for _, want := range []string{"リンクの有効期限は発行から30日です", "/me/coaching"} {
+			if !strings.Contains(mails[name], want) {
+				t.Errorf("%s mail should contain %q:\n%s", name, want, mails[name])
+			}
+		}
+	}
+	if strings.Contains(mails["manage"], "同意依頼が届いています") {
+		t.Errorf("manage mail should not ask for consent again:\n%s", mails["manage"])
+	}
 	if !strings.Contains(mails["consented"], "2026年11月5日 21:00") {
 		t.Errorf("consented mail should show the consent time in JST:\n%s", mails["consented"])
 	}
@@ -121,6 +134,8 @@ func TestGuardianMailsInEnglish(t *testing.T) {
 	purchase := guardianPurchaseMail(db.GuardianNotice{GuardianEmail: "parent@example.com", AmountYen: &amount, CreatedAt: at},
 		1000, 1500, "https://example.com/guardian/z", "en")
 	mails["purchase"] = struct{ subject, text string }{purchase.Subject, purchase.Text}
+	manage := guardianManageLinkMail("parent@example.com", "https://example.com/guardian/w", "en")
+	mails["manage"] = struct{ subject, text string }{manage.Subject, manage.Text}
 	for name, m := range mails {
 		for _, r := range m.subject + m.text {
 			if r > 0x2fff {
@@ -134,6 +149,13 @@ func TestGuardianMailsInEnglish(t *testing.T) {
 	}
 	if !strings.Contains(mails["consented"].text, "2026-11-05 21:00 JST") {
 		t.Errorf("consented mail time:\n%s", mails["consented"].text)
+	}
+	for _, name := range []string{"consented", "purchase", "manage"} {
+		for _, want := range []string{"valid for 30 days", "/me/coaching"} {
+			if !strings.Contains(mails[name].text, want) {
+				t.Errorf("%s mail should contain %q:\n%s", name, want, mails[name].text)
+			}
+		}
 	}
 	if !strings.Contains(mails["purchase"].subject, "¥1,000") {
 		t.Errorf("purchase mail subject: %s", mails["purchase"].subject)

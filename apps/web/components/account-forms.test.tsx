@@ -8,11 +8,13 @@ const h = vi.hoisted(() => ({
   updatePassword: vi.fn(),
   confirmCurrentPassword: vi.fn(),
   signOut: vi.fn(),
+  refreshSession: vi.fn(),
+  reauthenticate: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase", () => ({
   createClient: () => ({ auth: {
-    updateUser: h.updateUser, signOut: h.signOut,
+    updateUser: h.updateUser, signOut: h.signOut, refreshSession: h.refreshSession, reauthenticate: h.reauthenticate,
     getSession: async () => ({ data: { session: { access_token: "tok" } } }),
   } }),
 }));
@@ -20,8 +22,9 @@ vi.mock("@/lib/confirm-password", () => ({
   confirmCurrentPassword: h.confirmCurrentPassword,
 }));
 vi.mock("@/lib/pwned-password", () => ({
-  isPwnedPassword: async () => false,
+  checkPwnedPassword: async () => "clean",
   pwnedPasswordMessage: "このパスワードは漏洩しています",
+  pwnedCheckUnavailableMessage: "パスワードの安全性を確認できませんでした。しばらくしてからもう一度試してください。",
 }));
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ session: null, loading: false }),
@@ -35,7 +38,7 @@ vi.mock("@/lib/password-auth-api", async (original) => ({
   updatePassword: h.updatePassword,
 }));
 
-import { EmailSection, PasswordSection } from "./account-forms";
+import { EmailSection, PasswordSection, SetPasswordSection } from "./account-forms";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -118,14 +121,21 @@ describe("PasswordSection のパスワード変更（防御監査 AUT-FULL-09）
     }
   });
 
-  it("失効に失敗しても変更の成功表示は出る", async () => {
+  it("失効に失敗しても変更の成功表示は出るが、警告と再試行も出る（M-3）", async () => {
     h.updatePassword.mockResolvedValue(undefined);
-    h.signOut.mockResolvedValue({ error: { message: "network" } });
+    h.signOut.mockResolvedValueOnce({ error: { message: "network" } });
+    h.signOut.mockResolvedValue({ error: null });
     const view = await renderAndFill();
     try {
       await view.submit();
       expect(h.signOut).toHaveBeenCalledTimes(1);
       expect(view.div.textContent).toContain("パスワードを変更しました。");
+      expect(view.div.textContent).toContain("他の端末ではまだログアウトできていません");
+      const retry = Array.from(view.div.querySelectorAll("button")).find((b) => b.textContent?.includes("他の端末をログアウトする"));
+      expect(retry).toBeTruthy();
+      await act(async () => { retry!.click(); });
+      expect(h.signOut).toHaveBeenCalledTimes(2);
+      expect(view.div.textContent).toContain("他の端末ではログアウトしました。");
     } finally {
       await view.unmount();
     }
@@ -159,6 +169,13 @@ describe("EmailSection のメール変更（本体 #2068）", () => {
       });
       await act(async () => {});
       expect(h.updateUser).toHaveBeenCalledTimes(1);
+      // 戻り先はクッキーだけでなく emailRedirectTo 自体に含める（別ブラウザで開いても /me/email に戻る）。
+      expect(h.updateUser).toHaveBeenCalledWith(
+        { email: "new@example.com" },
+        { emailRedirectTo: `${window.location.origin}/auth/callback?flow=email-change&next=${encodeURIComponent("/me/email")}` },
+      );
+      // 新しいメールアドレスの確認だけで確定する案内（旧アドレスの確認は案内しない）。
+      expect(div.textContent).toContain("新しいメールアドレス宛てに確認メールを送りました。そのメール内のリンクを開くと、メールアドレスの変更が確定します。");
       expect(div.textContent).toContain("変更が確定すると、他の端末ではログアウトされます。");
       expect(h.signOut).not.toHaveBeenCalled();
     } finally {
@@ -167,5 +184,131 @@ describe("EmailSection のメール変更（本体 #2068）", () => {
       });
       div.remove();
     }
+  });
+});
+
+describe("EmailSection の変更待ち表示（本体 #2226）", () => {
+  it("new_email があるとき変更待ちを表示する", async () => {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => {
+      root = createRoot(div);
+      root.render(<EmailSection email="old@example.com" newEmail="new@example.com" />);
+    });
+    try {
+      expect(div.textContent).toContain("いま: old@example.com");
+      expect(div.textContent).toContain("変更待ち: new@example.com");
+    } finally {
+      await act(async () => { root!.unmount(); });
+      div.remove();
+    }
+  });
+
+  it("new_email が無いとき変更待ちを表示しない", async () => {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => {
+      root = createRoot(div);
+      root.render(<EmailSection email="old@example.com" />);
+    });
+    try {
+      expect(div.textContent).not.toContain("変更待ち");
+    } finally {
+      await act(async () => { root!.unmount(); });
+      div.remove();
+    }
+  });
+});
+
+describe("SetPasswordSection のパスワード設定（Googleログインからの移行）", () => {
+  beforeEach(() => {
+    h.updateUser.mockReset();
+    h.refreshSession.mockReset();
+    h.refreshSession.mockResolvedValue({ data: { session: null }, error: null });
+    h.reauthenticate.mockReset();
+    h.reauthenticate.mockResolvedValue({ error: null });
+    h.signOut.mockReset();
+    h.signOut.mockResolvedValue({ error: null });
+  });
+
+  async function renderSet() {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => { root = createRoot(div); root.render(<SetPasswordSection email="user@example.com" />); });
+    await act(async () => {
+      const inputs = div.querySelectorAll("input[type='password']");
+      setValue(inputs[0] as HTMLInputElement, "new-password-1");
+      setValue(inputs[1] as HTMLInputElement, "new-password-1");
+    });
+    return { div,
+      async sendCodeAndFill() {
+        const button = [...div.querySelectorAll("button")].find((b) => b.textContent?.includes("確認コードを送る"))!;
+        await act(async () => { button.dispatchEvent(new Event("click", { bubbles: true })); });
+        await act(async () => {});
+        await act(async () => {
+          setValue(div.querySelector("input[autocomplete='one-time-code']") as HTMLInputElement, "123456");
+        });
+      },
+      async submit() {
+        await act(async () => { div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+        await act(async () => {});
+      }, async unmount() { await act(async () => { root!.unmount(); }); div.remove(); } };
+  }
+
+  it("本人確認（確認コード）なしでは設定できない", async () => {
+    h.updateUser.mockResolvedValue({ error: null });
+    const view = await renderSet();
+    try {
+      await view.submit();
+      expect(h.updateUser).not.toHaveBeenCalled();
+      expect(view.div.textContent).toContain("先に確認コードを送り、メール内のコードを入力してください。");
+    } finally { await view.unmount(); }
+  });
+
+  it("確認コードで本人確認して設定が成功したら、nonce を渡し、他のセッションを失効させ、案内と導線を出す", async () => {
+    h.updateUser.mockResolvedValue({ error: null });
+    const view = await renderSet();
+    try {
+      expect(view.div.textContent).toContain("いまは Google でログインしています");
+      expect(view.div.textContent).toContain("他の端末ではログアウトされます");
+      await view.sendCodeAndFill();
+      expect(h.reauthenticate).toHaveBeenCalledTimes(1);
+      // コードを送っただけでは、メールアドレス変更へのリンクを出さない。
+      expect(view.div.querySelector("a[href='/me/email']")).toBeNull();
+      await view.submit();
+      expect(h.updateUser).toHaveBeenCalledWith({ password: "new-password-1", nonce: "123456" });
+      expect(h.signOut).toHaveBeenCalledTimes(1);
+      expect(h.signOut).toHaveBeenCalledWith({ scope: "others" });
+      expect(h.refreshSession).toHaveBeenCalledTimes(1);
+      expect(view.div.textContent).toContain("パスワードを設定しました");
+      expect(view.div.querySelector("a[href='/me/email']")).not.toBeNull();
+    } finally { await view.unmount(); }
+  });
+
+  it("他のセッションの失効に失敗しても設定の成功表示は出る", async () => {
+    h.updateUser.mockResolvedValue({ error: null });
+    h.signOut.mockResolvedValue({ error: { message: "network" } });
+    const view = await renderSet();
+    try {
+      await view.sendCodeAndFill();
+      await view.submit();
+      expect(h.signOut).toHaveBeenCalledTimes(1);
+      expect(view.div.textContent).toContain("パスワードを設定しました");
+    } finally { await view.unmount(); }
+  });
+
+  it("設定が失敗したら成功表示を出さず、失効もしない", async () => {
+    h.updateUser.mockResolvedValue({ error: { code: "weak_password", message: "weak" } });
+    const view = await renderSet();
+    try {
+      await view.sendCodeAndFill();
+      await view.submit();
+      expect(view.div.textContent).not.toContain("パスワードを設定しました");
+      expect(h.signOut).not.toHaveBeenCalled();
+      expect(h.refreshSession).not.toHaveBeenCalled();
+    } finally { await view.unmount(); }
   });
 });

@@ -25,8 +25,9 @@ vi.mock("@/lib/password-recovery", () => ({
   recoveryWindowSeconds: 3600,
 }));
 vi.mock("@/lib/pwned-password", () => ({
-  isPwnedPassword: async () => false,
+  checkPwnedPassword: async () => "clean",
   pwnedPasswordMessage: "このパスワードは漏洩しています",
+  pwnedCheckUnavailableMessage: "パスワードの安全性を確認できませんでした。しばらくしてからもう一度試してください。",
 }));
 
 vi.mock("@/lib/password-auth-api", async (original) => ({
