@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { signOutOnThisDevice } from "@/lib/sign-out";
+import { gateLoginPath } from "@/lib/safe-next";
+import { authUnavailableMessage } from "@/lib/auth-errors";
 import { useActionLock } from "@/lib/use-action-lock";
 
 // 同意やプロフィールの登録が済むまでほかの画面へ進めない画面の出口（全体監査 #1418 の別判断）。
@@ -18,14 +20,22 @@ export function GateSignOutButton({ label, beforeLeave }: { label?: string; befo
   async function signOut() {
     const { createClient } = await import("@/lib/supabase");
     const supabase = createClient();
-    if (!supabase || !session || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!session) {
+      setError(L("ログインの有効期限が切れました。もう一度ログインしてください。"));
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     try {
       await signOutOnThisDevice(session.user.id, async () => {
         const { error } = await supabase.auth.signOut({ scope: "local" });
         if (error && (await supabase.auth.getSession()).data.session) throw error;
       });
-      router.replace("/login");
+      router.replace(gateLoginPath(window.location));
     } catch {
       setError(L("ログアウトできませんでした。もう一度お試しください。"));
     } finally {

@@ -20,6 +20,23 @@ describe("認証メールテンプレート", () => {
     }
   });
 
+  it("本人確認コード（reauthentication）のテンプレートがある", () => {
+    const html = fs.readFileSync(path.join(emailsDir, "reauthentication.html"), "utf8");
+    expect(html).toContain("{{ .Token }}");
+    expect(html).toContain("本人確認コード");
+    expect(html).toContain("Your verification code");
+    expect(html).toContain("有効期限");
+  });
+
+  it("リンク系テンプレートは同じブラウザで開く注意と期限を書いている", () => {
+    for (const file of ["confirm-signup.html", "change-email.html", "reset-password.html"]) {
+      const html = fs.readFileSync(path.join(emailsDir, file), "utf8");
+      expect(html, file).toContain("同じブラウザで開いてください");
+      expect(html, file).toContain("有効期限があります");
+      expect(html, file).toContain("same browser");
+    }
+  });
+
   it("プリヘッダーが日英併記になっている", () => {
     for (const file of files) {
       const html = fs.readFileSync(path.join(emailsDir, file), "utf8");
