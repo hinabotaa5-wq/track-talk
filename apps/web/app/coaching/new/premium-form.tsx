@@ -1,11 +1,12 @@
 "use client";
+import { PurchaseLegalLinks } from "@/components/purchase-legal-links";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { TranslationConsent } from "@/components/translation-consent";
 import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
 import { useHeaderBackOverride } from "@/components/header-back-override";
 import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
-import { detectBrowserLocale, L, currentLocale } from "@/lib/i18n";
+import { detectBrowserLocale, L } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
 import { UsOrderingClosedNotice } from "@/components/us-ordering-notice";
 import { UsTaxQuoteForm } from "@/components/us-tax-quote";
@@ -909,7 +910,8 @@ export function PremiumRequestForm() {
               disabled={pending}
             />
           ) : null}
-          {currentLocale() === "ja" ? <Link href="/legal/commerce" className="inline-block text-xs text-slate-200 underline">{L("特定商取引法に基づく表記")}</Link> : null}
+          {/* 米国居住は上の同意欄に米国向け文書のリンクがある。それ以外は規約・プライバシー・特商法を並べる（本番点検 12/22）。 */}
+          {residenceCountry !== "US" ? <PurchaseLegalLinks residenceCountry={residenceCountry} /> : null}
         <VideoRetentionPurchaseNotice />
           </PurchaseConfirm>
         {pending && uploadPhase === "upload" && sendingVideo ? <UploadProgress noun="動画" phase={uploadPhase} progress={sendingVideo.upload_progress} fileName={sendingVideo.file.name} fileSize={sendingVideo.file.size} uploadingWording="loading" /> : null}

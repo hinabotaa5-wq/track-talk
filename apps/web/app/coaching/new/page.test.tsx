@@ -275,6 +275,9 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect(confirm?.textContent).not.toContain("返却期限");
   expect(confirm?.textContent).not.toContain("2026/11/06");
   expect(confirm?.querySelector('a[href="/legal/commerce"]')?.textContent).toBe("特定商取引法に基づく表記");
+  // 申込みの前に読めるよう、確認画面に利用規約・プライバシーポリシーも並べる（本番点検 12/22）。
+  expect(confirm?.querySelector('a[href="/terms"]')?.textContent).toBe("利用規約");
+  expect(confirm?.querySelector('a[href="/privacy"]')?.textContent).toBe("プライバシーポリシー");
   expect(confirm?.textContent).toContain("回答が返った時に確定します");
   expect(confirm?.textContent).not.toContain("返却時に確定します");
   expect(confirm?.textContent).not.toContain("確定のタイミング");
