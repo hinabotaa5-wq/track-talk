@@ -15,8 +15,8 @@ import (
 func usConsentVersionsBody() map[string]string {
 	return map[string]string{
 		"terms":              "us-terms-2026-12-23",
-		"privacy":            "us-privacy-2026-12-17b",
-		"consumerHealthData": "chdpp-2026-12-17",
+		"privacy":            "us-privacy-2026-12-23",
+		"consumerHealthData": "chdpp-2026-12-23",
 	}
 }
 
@@ -24,8 +24,8 @@ func seedUSConsents(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	for kind, version := range map[string]string{
 		"us_terms":                "us-terms-2026-12-23",
-		"us_privacy":              "us-privacy-2026-12-17b",
-		"us_consumer_health_data": "chdpp-2026-12-17",
+		"us_privacy":              "us-privacy-2026-12-23",
+		"us_consumer_health_data": "chdpp-2026-12-23",
 	} {
 		execSQLArgs(t, `INSERT INTO consent_logs (user_id, kind, version, language, judgment_result)
 			VALUES ($1,$2,$3,'en','consented')`, id, kind, version)

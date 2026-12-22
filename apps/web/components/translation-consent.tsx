@@ -22,7 +22,7 @@ function ConsentText({ coachName, kind }: { coachName: string; kind: Translation
     <>
       <p className="font-semibold text-slate-100">{L("やり取りの翻訳について")}</p>
       <p className="leading-6 text-slate-200">
-        {L("{name}さんとは使う言語が異なるため、この申込みのやり取り（{items}）を翻訳して表示します。翻訳のため、文面を外部の翻訳サービス（Anthropic、米国）へ送ります。", {
+        {L("{name}さんとは使う言語が異なるため、この申込みのやり取り（{items}）を翻訳して表示します。翻訳のため、文面を外部の翻訳サービス（OpenAI、米国）へ送ります。", {
           name: coachName,
           items: itemsText(kind),
         })}

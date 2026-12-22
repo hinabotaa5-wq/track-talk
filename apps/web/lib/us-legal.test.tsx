@@ -117,7 +117,7 @@ it("同意ログに規約版・言語が記録される", () => {
 it("米国プライバシーに display name・継続プラン規定がなく委託先が実態と合う", () => {
   expect(allText).not.toContain("display name");
   expect(allText).not.toContain("existing ongoing");
-  for (const name of ["Anthropic", "Umami", "Cloudflare Turnstile", "Have I Been Pwned", "Wise", "Gmail"]) {
+  for (const name of ["OpenAI", "Umami", "Cloudflare Turnstile", "Have I Been Pwned", "Wise", "Gmail"]) {
     expect(allText).toContain(name);
   }
   expect(allText).toContain("If we send promotional email");
@@ -174,8 +174,8 @@ it("US文書4点すべてに英語版が正式・優先する条項があり版�
   }
   expect(usLegalVersions).toEqual({
     terms: "us-terms-2026-12-23",
-    privacy: "us-privacy-2026-12-17b",
-    consumerHealthData: "chdpp-2026-12-17",
+    privacy: "us-privacy-2026-12-23",
+    consumerHealthData: "chdpp-2026-12-23",
     coachAddendum: "coach-addendum-2026-12-17",
   });
 });
@@ -245,11 +245,28 @@ it("#2103: 米国版§2に助言実施の自己責任があり、§15に効力�
   expect(s15).toContain("Transitional provision for the December 21, 2026 revision (age condition for coaches residing outside Japan)");
   expect(s15).toContain("no purchase by a minor from such a coach has been established");
   const html = renderToStaticMarkup(<UsTermsPage />);
-  expect(html).toContain("Last updated: December 21, 2026");
+  expect(html).toContain("Last updated: December 23, 2026");
   expect(html).toContain("take effect on January 18, 2027 (Japan time)");
   expect(usLegalVersions.terms).toBe("us-terms-2026-12-23");
   // 本文を変えていない文書の版は上げない。
-  expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-17b");
-  expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-17");
+  expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-23");
+  expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-23");
   expect(usLegalVersions.coachAddendum).toBe("coach-addendum-2026-12-17");
+});
+
+// 2026-12-23: 翻訳の委託先を OpenAI に変更。US 規約・プライバシー・CHDPP の翻訳の記述から Anthropic 固有の
+// 例外保持（2年・7年）を外し、OpenAI の学習不使用・不正利用監視の最長30日保持を書く。ZDR とは書かない。
+it("US 文書の翻訳の記述は OpenAI 前提で、Anthropic の2年・7年を残さない", () => {
+  const docs = [usTermsSections, usPrivacySections, consumerHealthDataSections].map((d) => d.map((sec) => sec.body.join("\n")).join("\n"));
+  for (const text of docs) {
+    expect(text).not.toContain("up to two years");
+    expect(text).not.toContain("up to seven years");
+    expect(text).not.toContain("sent to Anthropic");
+    expect(text).not.toContain("Zero Data Retention");
+  }
+  const [terms, privacy, chdpp] = docs;
+  expect(terms).toContain("the text may be sent to OpenAI (OpenAI API, United States) for translation");
+  expect(privacy).toContain("OpenAI (translation of coaching text;");
+  expect(privacy).toContain("up to 30 days to monitor for abuse, and longer where required by law");
+  expect(chdpp).toContain("OpenAI does not use content sent through its API to train its models unless we opt in");
 });
