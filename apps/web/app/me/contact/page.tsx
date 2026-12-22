@@ -2,6 +2,7 @@
 import { L } from "@/lib/i18n";
 
 import { PageLoading } from "@/components/page-loading";
+import { ListTruncationNote, LoadError } from "@/components/load-error";
 
 import { useAuth } from "@/components/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { inquiryCategories, inquiryCategoryLabels, inquirySchema } from "@/lib/v
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import type { z } from "zod";
 
 type Values = z.infer<typeof inquirySchema>;
@@ -24,8 +25,11 @@ export default function ContactPage() {
   const { session, token, loading } = useAuth();
   const router = useRouter();
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
+  const [historyTotal, setHistoryTotal] = useState<number | null>(null);
+  const [historyError, setHistoryError] = useState("");
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [error, setError] = useState("");
-  const [sent, setSent] = useState(false);
+  const [sentTo, setSentTo] = useState("");
   const { pending, acquire, release } = useActionLock();
   const form = useForm<Values>({
     resolver: zodResolver(inquirySchema),
@@ -46,29 +50,34 @@ export default function ContactPage() {
     }
   }, [loading, session, router]);
 
+  // 送信履歴は最新50件まで。全件数がそれを超えるときは打ち切りを出す（下の注記）。
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    apiFetch<{ inquiries: Inquiry[]; meta: Meta }>("/v1/me/inquiries", { token })
+    apiFetch<{ inquiries: Inquiry[]; meta: Meta }>("/v1/me/inquiries?per_page=50", { token })
       .then((d) => {
         if (cancelled) return;
+        setHistoryError("");
+        setHistoryTotal(typeof d.meta?.total === "number" ? d.meta.total : null);
         setInquiries((current) => {
           const shown = new Set(current.map((inquiry) => inquiry.id));
           return [...current, ...(d.inquiries ?? []).filter((inquiry) => !shown.has(inquiry.id))];
         });
       })
       .catch(() => {
-        if (!cancelled) setError(L("送信履歴の取得に失敗しました"));
+        if (!cancelled) setHistoryError(L("送信履歴の取得に失敗しました"));
       });
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, historyAttempt]);
+
+  const replyEmail = useWatch({ control: form.control, name: "email" });
 
   async function onSubmit(values: Values) {
     if (!acquire()) return;
     setError("");
-    setSent(false);
+    setSentTo("");
     try {
       const created = await apiFetch<Inquiry>("/v1/me/inquiries", {
         method: "POST",
@@ -76,8 +85,10 @@ export default function ContactPage() {
         body: JSON.stringify(values),
       });
       setInquiries((current) => [created, ...current]);
+      setHistoryTotal((current) => (current === null ? current : current + 1));
       form.reset({ category: values.category, email: values.email, subject: "", body: "" });
-      setSent(true);
+      // 返信がどの宛先へ行くかを、送信直後にも明示する。
+      setSentTo(created.contact_email ?? values.email);
     } catch (err) {
       setError(apiErrorText(err, L("送信に失敗しました")));
     } finally {
@@ -111,6 +122,9 @@ export default function ContactPage() {
           </select>
         </label>
         <Input type="email" autoComplete="email" placeholder={L("返信先のメールアドレス")} aria-label={L("返信先のメールアドレス")} aria-invalid={form.formState.errors.email ? true : undefined} {...form.register("email")} />
+        {replyEmail?.trim() ? (
+          <p className="text-xs text-slate-300">{L("返信は {email} へ送ります。送信前に確認してください。", { email: replyEmail.trim() })}</p>
+        ) : null}
         {form.formState.errors.email ? (
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.email.message}</p>
         ) : null}
@@ -123,12 +137,16 @@ export default function ContactPage() {
           <p role="alert" className="text-sm text-red-400">{form.formState.errors.body.message}</p>
         ) : null}
         {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
-        {sent ? <p className="text-sm text-blue-400">{L("送信しました。")}</p> : null}
+        {sentTo ? <p className="text-sm text-blue-400">{L("送信しました。返信は {email} へ送ります。", { email: sentTo })}</p> : null}
         <Button type="submit" className="w-full" disabled={pending}>{L("送信")}</Button>
       </form>
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{L("送信履歴")}</h2>
-        {inquiries.length === 0 ? (
+        {historyError ? (
+          <LoadError message={historyError} onRetry={() => { setHistoryError(""); setHistoryAttempt((value) => value + 1); }} />
+        ) : null}
+        <ListTruncationNote shown={inquiries.length} total={historyTotal} />
+        {!historyError && inquiries.length === 0 ? (
           <p className="text-sm text-slate-200">{L("まだお問い合わせはありません")}</p>
         ) : (
           <ul className="space-y-3">
@@ -138,6 +156,7 @@ export default function ContactPage() {
                   {inquiryCategoryLabels[item.category]} · {formatDateTime(item.created_at)}
                 </p>
                 <p className="font-medium">{item.subject}</p>
+                <p className="text-xs text-slate-300">{item.contact_email ? L("返信先: {email}", { email: item.contact_email }) : L("返信先: 登録なし")}</p>
                 <p className="whitespace-pre-wrap text-sm text-slate-300">{item.body}</p>
               </li>
             ))}

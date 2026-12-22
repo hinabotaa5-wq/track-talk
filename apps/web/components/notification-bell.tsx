@@ -87,13 +87,14 @@ export function NotificationBell() {
   const userKey = token ? session?.user?.id ?? token : null;
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [unreadState, setUnread] = useState<{ key: string | null; count: number }>({ key: null, count: 0 });
-  const [itemsState, setItems] = useState<{ key: string | null; list: AppNotification[] }>({ key: null, list: [] });
+  const [itemsState, setItems] = useState<{ key: string | null; list: AppNotification[]; total: number | null }>({ key: null, list: [], total: null });
   const [loadingFor, setLoadingFor] = useState<string | null>(null);
   const [errorState, setError] = useState<{ key: string | null; text: string }>({ key: null, text: "" });
   const current = userKey !== null;
   const open = current && openFor === userKey;
   const unread = current && unreadState.key === userKey ? unreadState.count : 0;
   const items = current && itemsState.key === userKey ? itemsState.list : [];
+  const itemsTotal = current && itemsState.key === userKey ? itemsState.total : null;
   const loading = current && loadingFor === userKey;
   const error = current && errorState.key === userKey ? errorState.text : "";
   // 取得結果が返った時点の利用者。切替前に出した取得の結果は、ベルにもアプリバッジにも写さない。
@@ -127,7 +128,7 @@ export function NotificationBell() {
           // （プッシュで付いたコーチング込みのバッジを消してしまうため）。その場合は無操作になる。
           void applyAppBadge(data.badge_count);
           if (list) {
-            setItems({ key, list: data.notifications ?? [] });
+            setItems({ key, list: data.notifications ?? [], total: typeof data.meta?.total === "number" ? data.meta.total : null });
             setError({ key, text: "" });
           }
         })
@@ -234,7 +235,18 @@ export function NotificationBell() {
             ) : null}
           </div>
           {loading && items.length === 0 ? <PageLoading label={t(locale, "common.loading")} /> : null}
-          {error && items.length === 0 ? <p className="px-3 py-3 text-sm text-red-400">{error}</p> : null}
+          {error ? (
+            <div className="space-y-2 px-3 py-3">
+              <p role="alert" className="text-sm text-red-400">{error}</p>
+              <button
+                type="button"
+                className="rounded-full border border-slate-500 px-3 py-1.5 text-xs text-slate-100 transition-colors hover:border-blue-400 hover:text-white active:scale-[0.98]"
+                onClick={() => { if (items.length === 0) setLoadingFor(userKey); load(true); }}
+              >
+                {t(locale, "notify.retry")}
+              </button>
+            </div>
+          ) : null}
           {!loading && !error && items.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-slate-200">{t(locale, "notify.empty")}</p>
           ) : null}
@@ -261,6 +273,9 @@ export function NotificationBell() {
                 </li>
               ))}
             </ul>
+          ) : null}
+          {itemsTotal !== null && itemsTotal > items.length ? (
+            <p className="border-t border-white/20 px-3 py-2 text-xs text-slate-300">{t(locale, "notify.latestOnly", { count: items.length, total: itemsTotal })}</p>
           ) : null}
       </AnchoredPanel>
     </div>

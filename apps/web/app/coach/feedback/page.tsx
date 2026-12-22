@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useLocale } from "@/components/locale-provider";
 import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
+import { ListTruncationNote, LoadError } from "@/components/load-error";
 import { apiFetch } from "@/lib/api";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { formatDateTime } from "@/lib/format";
@@ -22,6 +23,7 @@ export default function CoachFeedbackPage() {
   const router = useRouter();
   const [rows, setRows] = useState<CoachFeedback[] | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!loading && !session) router.replace(`/login?next=${encodeURIComponent("/coach/feedback")}`);
@@ -31,16 +33,18 @@ export default function CoachFeedbackPage() {
     if (!token) return;
     let cancelled = false;
     apiFetch<{ feedbacks: CoachFeedback[] }>("/v1/coach/feedback", { token })
-      .then((d) => { if (!cancelled) setRows(d.feedbacks); })
+      .then((d) => { if (!cancelled) { setRows(d.feedbacks); setError(""); } })
       .catch(() => { if (!cancelled) setError(L("感想を読み込めませんでした")); });
     return () => { cancelled = true; };
-  }, [token]);
+  }, [token, attempt]);
 
   if (loading || !session || (rows === null && !error)) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
     <CoachSubpageShell title={t(locale, "coach.feedback")}>
-      {error ? <p role="alert" className="text-sm text-red-400">{error}</p> : null}
+      {error ? <LoadError message={error} onRetry={() => { setError(""); setAttempt((value) => value + 1); }} /> : null}
+      {/* API は最新200件までしか返さない。上限に達したら打ち切りを出す。 */}
+      {rows && rows.length >= 200 ? <ListTruncationNote shown={rows.length} /> : null}
       {rows?.length === 0 ? <p className="text-sm text-slate-200">{L("まだ感想はありません。")}</p> : null}
       <ul className="space-y-2">
         {rows?.map((f) => (
