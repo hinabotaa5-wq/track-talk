@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   signOut: vi.fn(),
   refreshSession: vi.fn(),
   reauthenticate: vi.fn(),
+  session: null as null | { user: { email: string; new_email?: string; app_metadata: { provider?: string; providers?: string[] }; user_metadata: Record<string, unknown> } },
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -27,8 +28,9 @@ vi.mock("@/lib/pwned-password", () => ({
   pwnedCheckUnavailableMessage: "パスワードの安全性を確認できませんでした。しばらくしてからもう一度試してください。",
 }));
 vi.mock("@/components/auth-provider", () => ({
-  useAuth: () => ({ session: null, loading: false }),
+  useAuth: () => ({ session: h.session, loading: false }),
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => {} }) }));
 vi.mock("./auth-captcha", () => ({
   useCaptcha: () => ({ required: false, token: "", ready: true, captchaToken: undefined, reset: () => {}, widget: null }),
 }));
@@ -39,6 +41,8 @@ vi.mock("@/lib/password-auth-api", async (original) => ({
 }));
 
 import { EmailSection, PasswordSection, SetPasswordSection } from "./account-forms";
+import EmailPage from "../app/me/email/page";
+import PasswordPage from "../app/me/password/page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -279,7 +283,7 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
       // コードを送っただけでは、メールアドレス変更へのリンクを出さない。
       expect(view.div.querySelector("a[href='/me/email']")).toBeNull();
       await view.submit();
-      expect(h.updateUser).toHaveBeenCalledWith({ password: "new-password-1", nonce: "123456" });
+      expect(h.updateUser).toHaveBeenCalledWith({ password: "new-password-1", nonce: "123456", data: { tt_password_set: true } });
       expect(h.signOut).toHaveBeenCalledTimes(1);
       expect(h.signOut).toHaveBeenCalledWith({ scope: "others" });
       expect(h.refreshSession).toHaveBeenCalledTimes(1);
@@ -309,6 +313,50 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
       expect(view.div.textContent).not.toContain("パスワードを設定しました");
       expect(h.signOut).not.toHaveBeenCalled();
       expect(h.refreshSession).not.toHaveBeenCalled();
+    } finally { await view.unmount(); }
+  });
+});
+
+describe("パスワード設定済み判定（#2267）", () => {
+  beforeEach(() => { h.session = null; });
+
+  async function renderPage(page: React.ReactNode) {
+    const div = document.createElement("div");
+    document.body.appendChild(div);
+    let root: Root | undefined;
+    await act(async () => { root = createRoot(div); root.render(page); });
+    return { div, async unmount() { await act(async () => { root!.unmount(); }); div.remove(); } };
+  }
+
+  it("印あり（providersはgoogleのみ）でメール変更フォームが出る", async () => {
+    h.session = { user: { email: "user@example.com", app_metadata: { provider: "google", providers: ["google"] }, user_metadata: { tt_password_set: true } } };
+    const view = await renderPage(<EmailPage />);
+    try {
+      expect(view.div.textContent).not.toContain("先にパスワードを設定してください");
+      expect(view.div.querySelector("input[type='email']")).not.toBeNull();
+    } finally { await view.unmount(); }
+  });
+
+  it("印なし・googleのみでは案内が出て、設定済み導線でフォームが開く", async () => {
+    h.session = { user: { email: "user@example.com", app_metadata: { provider: "google", providers: ["google"] }, user_metadata: {} } };
+    const view = await renderPage(<EmailPage />);
+    try {
+      expect(view.div.textContent).toContain("先にパスワードを設定してください");
+      const button = [...view.div.querySelectorAll("button")].find((b) => b.textContent?.includes("パスワードを設定済みの方はこちら"))!;
+      await act(async () => { button.dispatchEvent(new Event("click", { bubbles: true })); });
+      expect(view.div.querySelector("input[type='email']")).not.toBeNull();
+    } finally { await view.unmount(); }
+  });
+
+  it("印なし・googleのみのパスワード画面で設定済み導線から変更フォームに切り替わる", async () => {
+    h.session = { user: { email: "user@example.com", app_metadata: { provider: "google", providers: ["google"] }, user_metadata: {} } };
+    const view = await renderPage(<PasswordPage />);
+    try {
+      expect(view.div.textContent).toContain("確認コードを送る");
+      const button = [...view.div.querySelectorAll("button")].find((b) => b.textContent?.includes("パスワードを設定済みの方はこちら"))!;
+      await act(async () => { button.dispatchEvent(new Event("click", { bubbles: true })); });
+      expect(view.div.textContent).toContain("いまのパスワード");
+      expect(view.div.textContent).not.toContain("確認コードを送る");
     } finally { await view.unmount(); }
   });
 });

@@ -188,6 +188,8 @@ func (s *Server) updatePassword(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusServiceUnavailable, "unavailable", authUnavailable)
 		return
 	}
+	// 設定・変更の成功で印が付くよう、クライアント送信分は使わず固定値で上書きする（#2267）。
+	in.Data = map[string]any{"tt_password_set": true}
 	status, code, err := s.passwordAPI.Update(r.Context(), bearer(r), in)
 	if err != nil || (status != http.StatusOK && status != http.StatusNoContent) {
 		switch code {

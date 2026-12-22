@@ -294,22 +294,25 @@ func TestPasswordUpdateGate(t *testing.T) {
 		lookup       bool
 		relay        bool
 		providers    []string
+		passwordSet  bool
 	}{
-		{"success", "old-password", 0, 0, 200, 200, 204, true, true, nil},
-		{"pwned", "old-password", 0, 2, 200, 200, 422, true, false, nil},
-		{"unknown", "old-password", 0, -1, 200, 200, 503, true, false, nil},
-		{"upstream error", "old-password", 0, 0, 200, 400, 422, true, true, nil},
-		{"needs current", "", 0, 0, 200, 200, 422, false, false, nil},
-		{"recent recovery", "", time.Minute, 0, 200, 200, 204, true, true, nil},
-		{"old recovery", "", 2 * time.Hour, 0, 200, 200, 422, false, false, nil},
-		{"revoked session", "old-password", 0, 0, 403, 200, 401, false, false, nil},
+		{"success", "old-password", 0, 0, 200, 200, 204, true, true, nil, false},
+		{"pwned", "old-password", 0, 2, 200, 200, 422, true, false, nil, false},
+		{"unknown", "old-password", 0, -1, 200, 200, 503, true, false, nil, false},
+		{"upstream error", "old-password", 0, 0, 200, 400, 422, true, true, nil, false},
+		{"needs current", "", 0, 0, 200, 200, 422, false, false, nil, false},
+		{"recent recovery", "", time.Minute, 0, 200, 200, 204, true, true, nil, false},
+		{"old recovery", "", 2 * time.Hour, 0, 200, 200, 422, false, false, nil, false},
+		{"revoked session", "old-password", 0, 0, 403, 200, 401, false, false, nil, false},
 		// M-14: Google のみ（email 連携なし）の初めての設定は現在パスワード不要だが、
 		// 漏洩照合は API で fail-closed に行う。
-		{"google first password", "", 0, 0, 200, 200, 204, true, true, []string{"google"}},
-		{"google first password pwned", "", 0, 2, 200, 200, 422, true, false, []string{"google"}},
-		{"google first password unknown", "", 0, -1, 200, 200, 503, true, false, []string{"google"}},
+		{"google first password", "", 0, 0, 200, 200, 204, true, true, []string{"google"}, false},
+		{"google first password pwned", "", 0, 2, 200, 200, 422, true, false, []string{"google"}, false},
+		{"google first password unknown", "", 0, -1, 200, 200, 503, true, false, []string{"google"}, false},
 		// email 連携済みなら現在パスワードが要る。不明（providers なし）も要る。
-		{"google plus email needs current", "", 0, 0, 200, 200, 422, false, false, []string{"google", "email"}},
+		{"google plus email needs current", "", 0, 0, 200, 200, 422, false, false, []string{"google", "email"}, false},
+		// #2267: 設定しても providers に email は増えない。印があれば設定済みとして現在パスワードが要る。
+		{"google password set needs current", "", 0, 0, 200, 200, 422, false, false, []string{"google"}, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := passwordTestServer()
@@ -325,6 +328,9 @@ func TestPasswordUpdateGate(t *testing.T) {
 			}
 			if tt.providers != nil {
 				claims["app_metadata"] = map[string]any{"provider": tt.providers[0], "providers": tt.providers}
+			}
+			if tt.passwordSet {
+				claims["user_metadata"] = map[string]any{"tt_password_set": true}
 			}
 			if tt.recoveryAge > 0 {
 				claims["amr"] = []map[string]any{{"method": "recovery", "timestamp": time.Now().Add(-tt.recoveryAge).Unix()}}
@@ -348,7 +354,7 @@ func TestPasswordUpdateGate(t *testing.T) {
 					t.Fatal("invalid password relay")
 				}
 				var payload auth.PasswordUpdate
-				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Password != "password" || payload.CurrentPassword != tt.current {
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil || payload.Password != "password" || payload.CurrentPassword != tt.current || payload.Data["tt_password_set"] != true {
 					t.Fatal("invalid password update payload")
 				}
 				return passwordTestResponse(tt.upstream, `{"message":"upstream private body"}`)

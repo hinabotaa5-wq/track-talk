@@ -30,7 +30,11 @@ type Identity struct {
 	Providers []string
 	// SignupLocale は登録時に user_metadata へ入れた表示言語（ja / en、R-23）。
 	SignupLocale string
-	recoveryAt   time.Time
+	// PasswordSet は user_metadata.tt_password_set（パスワード設定・変更の成功時に付ける印）。
+	// Google起点の人はパスワードを設定しても providers に email が増えないため、この印で補う（#2267）。
+	// user_metadata は本人が書き換え可能なので、セキュリティ境界にはしない。
+	PasswordSet bool
+	recoveryAt  time.Time
 }
 
 func NewVerifier(secret, supabaseURL, aud string) (*Verifier, error) {
@@ -79,6 +83,7 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 		if locale, _ := metadata["locale"].(string); locale == "ja" || locale == "en" {
 			identity.SignupLocale = locale
 		}
+		identity.PasswordSet, _ = metadata["tt_password_set"].(bool)
 	}
 	if entries, ok := claims["amr"].([]any); ok {
 		for _, entry := range entries {
@@ -98,10 +103,12 @@ func (v *Verifier) ParseIdentity(tokenString string) (Identity, error) {
 }
 
 // HasNoPasswordProvider は、連携済みログイン方法が分かっていて、その中に
-// メール＋パスワード（email）が無いときだけ true。Google のみでログインして
-// いる人が初めてパスワードを設定する場面の判定に使う。不明（空）は false。
+// メール＋パスワード（email）が無く、パスワード設定済みの印も無いときだけ true。
+// Google のみでログインしている人が初めてパスワードを設定する場面の判定に使う。
+// 設定しても providers に email は増えないため、印がある人は設定済みとして扱う（#2267）。
+// 不明（空）は false。
 func (i Identity) HasNoPasswordProvider() bool {
-	if len(i.Providers) == 0 {
+	if i.PasswordSet || len(i.Providers) == 0 {
 		return false
 	}
 	for _, provider := range i.Providers {
