@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Frame, type Page } from "@playwright/test";
+import { expect, type Frame, type Page } from "@playwright/test";
 
 // 決済 E2E（e2e-stripe.yml）の円・ドルの両方の spec が使う手順。
 
@@ -98,12 +98,10 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   await form.getByRole("textbox", { name: "有効期限 (月/年)" }).fill("12 / 34");
   await form.getByRole("textbox", { name: "セキュリティコード" }).fill("123");
   if (prefilled) {
-    const same = await expectPrefilledAddress(page, form, { ...prefilled, postal: prefilled.postal ?? postal });
+    const billing = await expectPrefilledAddress(form, { ...prefilled, postal: prefilled.postal ?? postal });
     if (address) {
-      // 申込みの州と違う請求先で支払う経路（全額返金の確かめ）だけ、「配送先と同じ」を外して請求先を入れ直す。
-      await same.uncheck({ timeout: 5_000 }).catch(() => undefined);
-      if (await same.isChecked().catch(() => false)) await same.click({ timeout: 5_000 }).catch(() => undefined);
-      await expect(same).not.toBeChecked({ timeout: 5_000 });
+      // 申込みの州と違う請求先で支払う経路（全額返金の確かめ）だけ、「請求詳細」の「変更」から請求先を入れ直す。
+      await billing.getByRole("button", { name: "変更" }).click();
       const names = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
       if (await names.count()) await names.last().fill("TrackTalk E2E");
       const countries = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
@@ -127,7 +125,8 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     // 開かないときは、単一の住所欄に触れて手入力の導線（あれば）を押すか、住所を入れて候補を選ぶ。
     // 配送先欄（事前入力）と請求先欄の両方が出ているときは、後ろにある請求先欄を使う。
     const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" }).last();
-    await payButton.click();
+    // 「変更」で請求先の欄がもう開いているとき（事前入力のある経路）は押さない。入力済みの住所のまま支払いが通ってしまうため。
+    if (!(await line1.isVisible({ timeout: 3_000 }).catch(() => false))) await payButton.click();
     const expanded = await expect(line1).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
     if (!expanded) {
       const single = form.getByRole("combobox", { name: "住所", exact: true });
@@ -169,22 +168,25 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   if (threeDSecure) await completeTestThreeDSecure(page);
 }
 
-// 本体 #2248：確認画面の請求先住所が、Checkout の配送先欄に事前入力されていることを確かめる。
-// 欄の表示名は Stripe の画面の版で変わりうるので、frame の中の入力欄の値の集まりで見る（住所はテスト用の架空のもの）。
-// 「請求先は配送先と同じ」のチェックが最初から入っていて、請求先の入れ直しが要らないことも確かめる。
-async function expectPrefilledAddress(page: Page, form: Frame, want: { name: string; line1: string; city: string; state: string; postal: string }) {
-  const values = async () => form.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select"))
-      .filter((el) => el.type !== "hidden")
-      .map((el) => el.value));
-  await expect.poll(values, { timeout: 20_000 }).toEqual(expect.arrayContaining([want.name, want.line1, want.city, want.state, want.postal, "US"]));
-  const same = form.getByRole("checkbox", { name: /請求.*同じ|同じ.*請求|same as shipping/i }).first();
-  // 画面の文言（配送先欄の見出し・説明）を記録する（デジタル提供と矛盾しないかの確認用、本体 #2248 方針7）。
+// 本体 #2248：確認画面の請求先住所が、Checkout の「配送」と「請求詳細」の両方に入力済み（要約の表示と「変更」ボタン）で
+// 出ていて、請求先の入れ直しが要らないことを確かめる（run 50956441318 の実画面：どちらも氏名・1行目・「市, 州 ZIP US」の要約）。
+// 返すのは「請求詳細」の欄。州の違う請求先で払う経路だけ、そこの「変更」から入れ直す。
+async function expectPrefilledAddress(form: Frame, want: { name: string; line1: string; city: string; state: string; postal: string }) {
+  const shipping = form.getByRole("group", { name: "配送", exact: true });
+  const billing = form.getByRole("group", { name: "請求詳細", exact: true });
+  // 画面の文言（配送欄の見出し・説明）を記録する（デジタル提供と矛盾しないかの確認用、本体 #2248 方針7）。住所はテスト用の架空のもの。
   const text = await form.locator("body").innerText().catch(() => "");
-  console.log(`[stripe-checkout-prefill] same-as-shipping checkboxes=${await same.count()} checked=${await same.isChecked().catch(() => "n/a")}\n${text}`);
-  await page.screenshot({ path: test.info().outputPath("checkout-prefilled.png"), fullPage: true }).catch(() => undefined);
-  await expect(same).toBeChecked({ timeout: 10_000 });
-  return same;
+  console.log(`[stripe-checkout-prefill]\n${text}`);
+  for (const group of [shipping, billing]) {
+    await expect(group).toBeVisible({ timeout: 20_000 });
+    await expect(group.getByRole("heading", { name: want.name, exact: true })).toBeVisible();
+    await expect(group.getByText(want.line1, { exact: true })).toBeVisible();
+    await expect(group.getByText(`${want.city}, ${want.state} ${want.postal} US`, { exact: true })).toBeVisible();
+    await expect(group.getByRole("button", { name: "変更" })).toBeVisible();
+  }
+  // 請求先の入力欄（1行目）は開いていない＝入れ直しを求められていない。
+  await expect(form.getByRole("combobox", { name: "住所 (1 行目)" })).toHaveCount(0);
+  return billing;
 }
 
 // Link の「情報を保存」を外す。Stripe の画面によっては、チェックボックス本体を押しても状態が変わらない
