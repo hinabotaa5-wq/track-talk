@@ -2284,6 +2284,8 @@ export const en: Readonly<Record<string, string>> = {
   "その時の体のコンディション": "How your body felt at the time",
   "例：11秒20（2025年）": "e.g. 11.20 s (2025)",
   "例：10秒台": "e.g. 10.xx s",
+  "例：11.20": "e.g. 11.20",
+  "例：10.90": "e.g. 10.90",
   "例：-1.2、向かい風で強い": "e.g. -1.2, strong headwind",
   // 申込の「意識していること」（本体 #1093）。
   "意識していること": "What you're focusing on",
@@ -3711,7 +3713,7 @@ export const en: Readonly<Record<string, string>> = {
   "全体を通しての結論と、次に取り組むこと": "Your overall conclusion and what to work on next",
   "動画をテーマごとのグループ（{slots}など）に分けて、合わせて{max}本まで送れます。トレーニングの動画だけでも大丈夫です。コーチがグループごとに回答し、最後にまとめを返します。": "Send up to {max} videos in total, grouped by theme ({slots}, and so on). Training videos alone are fine. The coach answers each group and finishes with a summary.",
   "この時のタイム": "Time in this race",
-  "例：11秒02": "e.g. 11.02s",
+  "例：11.02": "e.g. 11.02",
   "動画は全部で{max}本までです": "You can send up to {max} videos in total",
   "このコーチは現在、プレミアムを受け付けていません": "This coach is not currently accepting Premium",
   "動画を1本以上追加してください": "Add at least one video",
