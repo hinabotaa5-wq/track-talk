@@ -12,14 +12,14 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.16",
+    "@hookform/resolvers": "^7.0.20",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.92.0",
     "motion": "^15.0.2",
     "next": "16.5.1",
-    "posthog-js": "^1.459.2",
+    "posthog-js": "^1.460.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.93.0",
