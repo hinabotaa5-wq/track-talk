@@ -31,15 +31,6 @@ export const reviewStatusLabels: Record<ReviewStatus, string> = {
   get expired() { return L("期限切れ"); },
 };
 
-// コーチ画面の状態名（本体 #2286）。選手向けの reviewStatusLabels と違い、
-// Start（添削をはじめる）前は「未開始」と出し、進行中に見せない。
-export function coachReviewStatusLabel(request: Pick<ReviewRequest, "status" | "started_at">): string {
-  if (request.status === "in_review" && !request.started_at) return L("未開始");
-  if (request.status === "needs_info") return L("差し戻し中");
-  if (request.status === "clarifying") return L("補足回答待ち");
-  return reviewStatusLabels[request.status];
-}
-
 export const reviewPayMethodLabels: Record<ReviewPayMethod, string> = {
   get card() { return L("カード・Apple Pay・Google Pay"); },
   paypay: "PayPay",

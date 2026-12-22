@@ -4,22 +4,6 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
-  // コーチ側の流れ（本体 #2286）。
-  "選手の依頼": "Athlete's request",
-  "翻訳を準備中です。表示中の文は原文です。": "Translation is being prepared. The text shown is the original.",
-  "原文": "Original",
-  "この依頼の報酬": "Your earnings for this request",
-  "あなたの現地時刻": "Your local time",
-  "期限を過ぎています": "Past the deadline",
-  "残り1分未満": "Less than 1 minute left",
-  "残り{v0}分": "{v0} minutes left",
-  "残り{v0}時間": "{v0} hours left",
-  "残り{v0}日": "{v0} days left",
-  "未開始": "Not started",
-  "差し戻し中": "Waiting for the athlete's reply",
-  "補足回答待ち": "Follow-up requested",
-  "報酬は、未払い額へ反映されるまで少し時間がかかる場合があります。反映されていないときは、少し待ってからコーチホームを開き直してください。": "It can take a little while for your earnings to appear in your unpaid balance. If they are not there yet, wait a bit and reopen your coach home.",
-  "回答を送った直後は、報酬が未払い額にまだ反映されていない場合があります。少し待ってから開き直してください。": "Right after you send an answer, your earnings may not be reflected in your unpaid balance yet. Wait a little and reopen this page.",
   // MFA・コーチ確認コードのゲート（同種ミス修正レーンC）。
   "二段階認証の確認に必要な情報を読み込めませんでした。通信を確認して、もう一度試してください。": "We couldn't load the information needed to check two-factor authentication. Check your connection and try again.",
   "確認できました。画面を読み直しています。": "Verified. Reloading the screen.",

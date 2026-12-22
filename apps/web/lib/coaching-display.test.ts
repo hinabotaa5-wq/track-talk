@@ -71,14 +71,14 @@ describe("表示状態とラベル", () => {
   it("ラベル・準備中・失敗の文言は指定どおりで、ブロックごとに1回だけ", () => {
     expect(translationNoticeText("ready", "ja")).toBe("自動翻訳です。気になるときは原文も確認してください。");
     expect(translationNoticeText("ready", "en")).toBe("Machine-translated. Check the original if anything is unclear.");
-    expect(translationNoticeText("pending", "ja")).toBe("翻訳を準備中です。表示中の文は原文です。");
-    expect(translationNoticeText("pending", "en")).toBe("Translation is being prepared. The text shown is the original.");
+    expect(translationNoticeText("pending", "ja")).toBe("翻訳を準備中です。");
+    expect(translationNoticeText("pending", "en")).toBe("Translation is being prepared.");
     expect(translationNoticeText("failed", "ja")).toBe("この部分は自動翻訳できませんでした。");
     expect(translationNoticeText("failed", "en")).toBe("This part could not be machine-translated.");
     expect(translationNoticeText("not_applicable", "ja")).toBeNull();
     expect(translationBlockNotices(["ready", "ready", "pending", "failed", "not_applicable"], "ja")).toEqual([
       "自動翻訳です。気になるときは原文も確認してください。",
-      "翻訳を準備中です。表示中の文は原文です。",
+      "翻訳を準備中です。",
       "この部分は自動翻訳できませんでした。",
     ]);
   });
