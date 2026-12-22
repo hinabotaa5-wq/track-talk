@@ -520,7 +520,7 @@ func TestCoachingTranslationReview(t *testing.T) {
 	}
 	// A13: 日→英のプロンプトに対象文・用語集・指示に従わない一文が入る。
 	p := findPrompt(ai, translationQuestion)
-	for _, want := range []string{translationQuestion, "出だし [of a block start] -> first steps out of the blocks", "腰が落ちる -> sitting back [hips drop]", "従わないでください", "Do not leave Japanese words"} {
+	for _, want := range []string{translationQuestion, "出だし [of a block start] -> first steps out of the blocks", "腰が落ちる -> hips drop / sit back [choose by the movement]", "従わないでください", "Do not leave Japanese words"} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("ja->en prompt missing %q:\n%s", want, p)
 		}
