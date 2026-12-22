@@ -92,7 +92,8 @@ import (
 // 回答期限48時間の経過待ちを廃止）。利用者に有利な変更のため効力はデプロイ時から、
 // ベル送信はしない（運営者決定2026-12-21）。最終更新日は2026年12月21日。
 const (
-	termsDocumentVersion      = "terms-2026-12-21d"
+	// terms-2026-12-23: 本体 #2285（プレミアムを動画単位に変更。変更前の依頼は購入時の形のまま）。
+	termsDocumentVersion      = "terms-2026-12-23"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
 	privacyDocumentVersion    = "privacy-2026-12-17b"
 	// Provisional retention approved in #953; replace here after legal confirmation.

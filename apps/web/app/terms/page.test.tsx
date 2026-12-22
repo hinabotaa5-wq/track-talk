@@ -273,7 +273,7 @@ it("第8条のパイロット商品は現在販売していないと書き、旧
 it("第2条は「スタンダードの提供」で、継続プランの準備中の提示が無い", () => {
   const two = article(2);
   expect(two).toContain("第2条（スタンダードとプレミアムの提供）");
-  expect(two).toContain("本サービスでは、スタンダード（フォーム添削や競技に関する悩み）を提供しています。プレミアム（テーマ別に分けた複数の動画への、グループごとの回答と全体のまとめ）は、プレミアム価格を設定しているコーチがいる場合に、そのコーチへ申し込めます。");
+  expect(two).toContain("本サービスでは、スタンダード（フォーム添削や競技に関する悩み）を提供しています。プレミアム（複数の動画への、動画ごとの回答）は、プレミアム価格を設定しているコーチがいる場合に、そのコーチへ申し込めます。");
   expect(two).not.toContain("継続プラン");
   expect(two).not.toContain("準備中");
   expect(renderToStaticMarkup(<TermsPage />)).not.toContain("1回プラン");
@@ -343,8 +343,8 @@ it("第4条：未成年の当月累計上限と詐術例外を定める（#1594�
 
 it("最終更新日が同意版の日付に揃っている", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月21日");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-21d");
+  expect(html).toContain("最終更新日: 2026年12月23日");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-23");
   expect(html).not.toContain("2026年12月3日");
   expect(html).not.toContain("2026年11月28日");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16b");
@@ -397,12 +397,12 @@ it("T4: 回答の見本とコーチのページの見本の保管条件を参照
   expect(article(6)).not.toContain("コーチの見本動画のファイルは");
 });
 
-it("T1（#1113）: 第6条にプレミアムの定めを置き、定義（運営者提供・グループ制・合計5本・まとめ）を定める", () => {
+it("T1（#1113・#2285）: 第6条にプレミアムの定めを置き、定義（運営者提供・動画単位・合計5本）を定める", () => {
   const a6 = article(6);
   expect(a6).toContain("プレミアムについて");
   expect(a6).toContain("(1) プレミアムは、運営者が利用者に提供するサービスです。利用者の契約の相手は運営者で、回答は運営者がコーチに委託して行います。");
-  expect(a6).toContain("テーマごとのグループに分けて、合計5本までの動画を送ることとします。");
-  expect(a6).toContain("コーチは、グループごとに回答し、最後に全体のまとめを回答します。");
+  expect(a6).toContain("合計5本までの動画を送り、動画ごとに、その動画について見てほしいことを記入することとします。");
+  expect(a6).toContain("コーチは、動画ごとに回答します。");
 });
 
 it("T2（#1113）: プレミアムの料金はコーチごとの申請・承認額で、契約は申込み時に成立し48時間以内に返却する", () => {
@@ -410,7 +410,7 @@ it("T2（#1113）: プレミアムの料金はコーチごとの申請・承認�
   expect(a6).toContain("(2) プレミアムの料金は、コーチごとに異なります。各コーチの料金は、コーチが申請し運営者が承認した額で、各コーチのページと申込画面に表示する額（税込）です。");
   expect(a6).toContain("申込みの後に料金が変わっても、その申込みの料金は申込みの時の額のままです。");
   expect(a6).toContain("(3) プレミアムの契約は申込み時に成立し、受付中のコーチが担当します。");
-  expect(a6).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に、グループごとの回答とまとめを返却します。");
+  expect(a6).toContain("決済を確認した依頼がコーチの対応中一覧に表示された時刻から48時間以内に、動画ごとの回答を返却します。");
 });
 
 it("T3（#1113・#1909）: プレミアムのキャンセル・終了は第3項・第4項の事由と扱いを適用する", () => {
@@ -458,7 +458,7 @@ it("第7条の末尾（第12項）に国内コーチの税務の取扱いを定�
   // 変わりうる税率は書かない。
   expect(tax).not.toMatch(/10\.21|20\.42|%|％/);
   // 同意版は #1318 では据え置き。その後 #1501 で terms-2026-12-10 に上げた。
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-21d");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-23");
 });
 
 // 本体 #1153：第6条第8項の解禁は添削だけ。継続プランの第8条第10項・第11項（外部誘導の全面禁止と機械での確認）は変えない。
@@ -525,7 +525,7 @@ it("A03: 第2条に対象地域とカード発行国条件の段落が出て、�
   expect(html).toContain('href="/legal/us-terms"');
   expect(html).toContain('href="/legal/us-privacy"');
   expect(html).toContain('href="/legal/consumer-health-data-privacy"');
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-21d");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-23");
 });
 
 // 本体 #1583：第7条に国内コーチの非専属・辞退自由・受付切替自由を明記する。
@@ -541,7 +541,7 @@ it("#1597 T1: 第7条の守秘義務に児童安全の開示例外があり英�
   const key = "ただし、未成年への虐待・ネグレクト・性的被害の疑いを知った場合に、当局への通報・通告と運営への通知を行うことは、この守秘義務に違反しません。通報・通告は運営の返信を待たずに行ってください（運営への通知は並行して行ってください）。";
   expect(en[key]).toContain("not a breach of this duty of confidentiality");
   expect(en[key]).toContain("without waiting for the operator");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-21d");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-23");
 });
 
 // 本体 #1650 T1：停止・取消の事由と通知・弁明手続（第14条）と報酬保留の範囲（第7条6号）。
@@ -626,17 +626,17 @@ it("#2103: 第6条に助言実施の自己責任（体調と判断・痛み時�
 
 it("#2103: 附則に効力発生日・経過措置・旧版の責任条項があり、版と最終更新日が揃う", () => {
   const html = renderToStaticMarkup(<TermsPage />);
-  expect(html).toContain("最終更新日: 2026年12月21日");
+  expect(html).toContain("最終更新日: 2026年12月23日");
   expect(html).toContain("責任限定に関する改定（第6条・第16条）および海外コーチの年齢条件に関する改定（第4条）の効力発生日: 2027年1月18日（附則）");
   const a18 = article(18);
-  expect(a18).toContain("2027年1月18日午前0時（日本時間）に効力を生じます。効力発生日は、最終更新日（2026年12月21日）とは別の日です。");
+  expect(a18).toContain("2027年1月18日午前0時（日本時間）に効力を生じます。効力発生日は、最終更新日（2026年12月23日）とは別の日です。");
   expect(a18).toContain("効力発生日前に購入した申込みと進行中の依頼には、購入時の規約版（terms-2026-12-18）を適用し、新定めの上限を遡って適用しません。");
   expect(a18).toContain("金額上限の定めはありませんでした。");
   expect(a18).toContain("効力発生日以後に購入する新規の申込みから新定めを適用します。継続プランは、効力発生日以後に開始する課金期間から新定めを適用します。");
   expect(a18).toContain("本版への同意が記録されている場合でも、効力発生日前に購入した申込みについては、本附則により購入時版の責任に関する定めを適用します。");
   expect(a18).toContain("第4条第4項の海外コーチの年齢条件に関する定め");
   expect(a18).toContain("未成年者と海外コーチの間の購入は成立していません。そのため、この改定により既存の購入や進行中の依頼が影響を受けることはありません。");
-  expect(documentConsentVersions.terms).toBe("terms-2026-12-21d");
+  expect(documentConsentVersions.terms).toBe("terms-2026-12-23");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16b");
   expect(documentConsentVersions.privacy).toBe("privacy-2026-12-17b");
 });

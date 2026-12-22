@@ -189,8 +189,9 @@ it("英語でも見出しを出さず、切り替えの選択肢は Standard／P
   await act(async () => switchLink("Premium")!.click());
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
   const premiumPanel = panels().filter((panel) => !panel.hidden)[0].textContent ?? "";
-  expect(premiumPanel).toContain("Send up to 5 videos in total, grouped by theme");
-  expect(premiumPanel).toContain("Race, Start, Second half, Training");
+  expect(premiumPanel).toContain("Send up to 5 videos in total. Write what you want the coach to look at for each video.");
+  expect(premiumPanel).toContain("The coach responds to each video.");
+  expect(premiumPanel).not.toContain("grouped by theme");
   expect(premiumPanel).toMatch(/^[\x00-\x7F]*$/);
   expect(switchLink("Ongoing plan")).toBeUndefined();
   expect(container.textContent).not.toContain("Coaches");

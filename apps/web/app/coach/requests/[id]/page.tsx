@@ -15,7 +15,7 @@ import { CoachInfoRequestForm, ReviewInfoHistory, SentBanner } from "@/component
 import { ReviewResponseView } from "@/components/review-response";
 import { ReviewClarificationForm } from "@/components/review-clarify";
 import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
-import { isPremium, maxPremiumSectionChars, maxPremiumSummaryChars } from "@/lib/premium";
+import { isPremium, isPremiumVideoFormat, maxPremiumSectionChars, maxPremiumSummaryChars } from "@/lib/premium";
 import { CoachWithdrawForm } from "@/components/review-withdraw";
 import { AnswerLengthCounter } from "@/components/text-length";
 import { CoachingConsultations } from "@/components/coaching-consultations";
@@ -29,6 +29,8 @@ import {
   answerMinState,
   premiumSectionMinEN,
   premiumSectionMinJP,
+  premiumVideoMinEN,
+  premiumVideoMinJP,
   premiumSummaryMinEN,
   premiumSummaryMinJP,
   standardFieldMins,
@@ -438,11 +440,12 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   );
 }
 
-// プレミアムの返却（本体 #1053 補足）：動画があるグループごとの自由記入（各2000字、項目分けなし）＋グループごとの任意の注釈写真（本体 #2052、各2枚まで）＋最後のまとめ（2000字）。
-// 根拠はグループ名（テーマ名）で引用する（依頼内容のグループ表示がそのまま引用になる）。
+// プレミアムの返却（本体 #1053、#2285 で動画単位）：動画ごとの自由記入（各2000字、項目分けなし）＋動画ごとの任意の注釈写真（本体 #2052、各2枚まで）。
+// 既存の旧依頼だけグループごとの記入＋最後のまとめ（2000字）で、根拠はテーマ名で引用する。
 function PremiumResponseForm({ request, token, onSent, locale }: { request: CoachReviewRequest; token: string | null; onSent: (r: CoachReviewRequest) => void; locale: Locale }) {
   const confirmDialog = useConfirm();
   const groups = request.premium_groups ?? [];
+  const videoFormat = isPremiumVideoFormat(request);
   const guard = useSolicitationGuard(coachResponseGuard);
   // 下書き（本体 #2092）。この端末の localStorage から復元し、入力のたびに保存する。送信成功で破棄する。
   const [draft] = useState(() => loadCoachAnswerDraft<PremiumAnswerDraft>(request.id, "premium"));
@@ -452,14 +455,14 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       const value = draftString(draft?.sections?.[group.position]);
       return value ? [[group.position, value]] : [];
     })));
-  // グループごとの注釈写真（本体 #2052）。各2枚まで、まとめには付けない。
+  // 注釈写真（本体 #2052）。動画単位では動画ごと、旧依頼ではグループごとに各2枚まで。
   const [photos, setPhotos] = useState<Record<number, ReviewAnnotationPhoto[]>>(() =>
     Object.fromEntries(groups.flatMap((group) => {
       const list = draftPhotos(draft?.photos?.[group.position]);
       return list.length ? [[group.position, list]] : [];
     })));
   const formRef = useRef<HTMLFormElement>(null);
-  const dirty = summary !== "" || Object.values(sections).some((value) => value !== "")
+  const dirty = (!videoFormat && summary !== "") || Object.values(sections).some((value) => value !== "")
     || Object.values(photos).some((list) => list.length > 0);
   const leaveGuard = useAnswerLeaveGuard(dirty, locale);
   useEffect(() => {
@@ -467,14 +470,15 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       clearCoachAnswerDraft(request.id, "premium");
       return;
     }
-    saveCoachAnswerDraft<PremiumAnswerDraft>(request.id, "premium", { sections, summary, photos });
-  }, [dirty, sections, summary, photos, request.id]);
+    saveCoachAnswerDraft<PremiumAnswerDraft>(request.id, "premium", { sections, summary: videoFormat ? "" : summary, photos });
+  }, [dirty, sections, summary, photos, request.id, videoFormat]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { pending, acquire, release } = useActionLock();
-  // 文字数下限（本体 #1924）。版1以上の依頼でだけ、各グループとまとめに表示と送信前チェックを行う。
-  const minLengthApplies = (request.answer_min_length_version ?? 0) >= 1;
+  // 文字数下限（本体 #1924、#2285）。動画単位は動画ごと100文字／50 words。
+  // 旧依頼は版1以上でだけ、各グループ200文字／100 wordsとまとめに表示と送信前チェックを行う。
+  const minLengthApplies = videoFormat || (request.answer_min_length_version ?? 0) >= 1;
   const sectionState = (value: string) =>
-    answerMinState([{ key: "section", value, minJP: premiumSectionMinJP, minEN: premiumSectionMinEN }], 0, 0, locale);
+    answerMinState([{ key: "section", value, minJP: videoFormat ? premiumVideoMinJP : premiumSectionMinJP, minEN: videoFormat ? premiumVideoMinEN : premiumSectionMinEN }], 0, 0, locale);
   const summaryState = answerMinState([{ key: "summary", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN }], 0, 0, locale);
   // 合計表示用（本体 #2287）。各欄の下限判定は欄ごとの言語判定のままで、合計は全体の判定の単位で出す。
   const combinedState = answerMinState(
@@ -523,31 +527,36 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       if (value.length > maxPremiumSectionChars) {
         next[`sections.${group.position}`] = sectionOverText(group.title);
       } else if (minLengthApplies && !state.ok) {
-        next[`sections.${group.position}`] = state.japanese
-          ? L("このグループは200文字以上で入力してください")
-          : L("このグループは100 words以上で入力してください");
+        // 動画単位は動画ごと100文字／50 words、旧依頼はグループごと200文字／100 words（本体 #2285・#2287）。
+        next[`sections.${group.position}`] = videoFormat
+          ? state.japanese
+            ? L("この動画は100文字以上で入力してください")
+            : L("この動画は50 words以上で入力してください")
+          : state.japanese
+            ? L("このグループは200文字以上で入力してください")
+            : L("このグループは100 words以上で入力してください");
       }
     }
-    // まとめは必須で空欄不可（本体 #2093）。APIも空欄を弾くため、送信前に同じ判定で止める。
-    if (summary.length > maxPremiumSummaryChars) {
+    // まとめは旧依頼だけ必須で空欄不可（本体 #2093）。動画単位ではまとめ欄自体が無い（本体 #2285）。
+    if (!videoFormat && summary.length > maxPremiumSummaryChars) {
       next.summary = L("まとめは2000文字以内で入力してください");
-    } else if (summary.trim() === "") {
+    } else if (!videoFormat && summary.trim() === "") {
       next.summary = minLengthApplies
         ? summaryState.japanese
           ? L("まとめは100文字以上で入力してください")
           : L("まとめは50 words以上で入力してください")
         : L("まとめを入力してください");
-    } else if (minLengthApplies && !summaryState.ok) {
+    } else if (!videoFormat && minLengthApplies && !summaryState.ok) {
       next.summary = summaryState.japanese
         ? L("まとめは100文字以上で入力してください")
         : L("まとめは50 words以上で入力してください");
     }
     if (Object.keys(next).length > 0) {
       setErrors(next);
-      scrollToAnswerField(formRef.current, firstErrorField(next, [...groups.map((group) => `sections.${group.position}`), "summary"]));
+      scrollToAnswerField(formRef.current, firstErrorField(next, [...groups.map((group) => `sections.${group.position}`), ...(videoFormat ? [] : ["summary"])]));
       return;
     }
-    if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), summary].join("\n"))) return;
+    if (!guard.allow([...groups.map((group) => sections[group.position] ?? ""), ...(videoFormat ? [] : [summary])].join("\n"))) return;
     if (!(await confirmDialog({ title: L("送信しますか？"), body: "", confirmLabel: L("送信する"), cancelLabel: L("戻る") }))) return;
     if (!acquire()) return;
     setErrors({});
@@ -561,7 +570,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
             body: sections[group.position] ?? "",
             annotation_photo_ids: (photos[group.position] ?? []).map((photo) => photo.id),
           })),
-          summary,
+          ...(videoFormat ? {} : { summary }),
         }),
       });
       clearCoachAnswerDraft(request.id, "premium");
@@ -570,7 +579,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
     } catch (err) {
       const next = fieldErrors(err, locale);
       setErrors(next);
-      scrollToAnswerField(formRef.current, firstErrorField(next, [...groups.map((group) => `sections.${group.position}`), "summary"]));
+      scrollToAnswerField(formRef.current, firstErrorField(next, [...groups.map((group) => `sections.${group.position}`), ...(videoFormat ? [] : ["summary"])]));
     } finally {
       release();
     }
@@ -581,7 +590,11 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       <h2 className="font-bold">{L("回答を書く")}</h2>
       <p className="text-xs text-slate-300">{t(locale, "coach.detail.contactNote")}</p>
       <p className="text-xs text-slate-300">{L("入力中の回答は、この端末に下書きとして自動保存されます。")}</p>
-      {minLengthApplies ? (
+      {videoFormat ? (
+        <p className="text-xs text-slate-300">
+          {combinedState.japanese ? L("動画ごとに100文字以上で書いてください。") : L("動画ごとに50 words以上で書いてください。")}
+        </p>
+      ) : minLengthApplies ? (
         <>
           <p className="text-xs text-slate-300">
             {combinedState.japanese
@@ -613,12 +626,12 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         const groupVideos = group.videos.flatMap((video, i) => (video.video_url ? [{ video, index: i }] : []));
         return (
           <div key={group.position} className="space-y-2">
-          {/* 記入欄の上に、そのグループの質問文と小さい動画を付ける（本体 #2092）。 */}
+          {/* 記入欄の上に、その動画（旧依頼ではグループ）の質問文と小さい動画を付ける（本体 #2092）。 */}
           {focus || groupVideos.length > 0 ? (
             <div data-testid={`premium-form-context-${group.position}`} className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
               {focus ? (
                 <div className="space-y-0.5">
-                  <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
+                  <p className="text-xs font-semibold text-slate-300">{videoFormat ? L("この動画について見てほしいこと") : L("意識していること・目的・見てほしいこと")}</p>
                   <p className="whitespace-pre-wrap break-words text-sm">{focus.text}</p>
                   {focus.original != null ? <p lang={focus.originalLang} className={originalTextClass}>{L("原文")}: {focus.original}</p> : null}
                   <TranslationNotices states={[focus.state]} />
@@ -628,7 +641,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
                 <ul className="flex flex-wrap gap-2">
                   {groupVideos.map(({ video, index }) => (
                     <li key={video.position} className="space-y-1">
-                      <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: group.title, n: index + 1 })}</p>
+                      {videoFormat ? null : <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: group.title, n: index + 1 })}</p>}
                       <CoachingVideo
                         src={video.video_url ?? undefined}
                         poster={video.thumbnail_url || undefined}
@@ -644,7 +657,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
             </div>
           ) : null}
           <label className="block space-y-1 text-sm">
-            <span className="block break-words font-semibold">{translateStoredText(group.title)}</span>
+            <span className="block break-words font-semibold">{videoFormat ? L("動画{n}への回答", { n: group.position }) : translateStoredText(group.title)}</span>
             <AutoGrowTextarea name={`sections.${group.position}`} data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => updateSection(group, e.target.value)} aria-invalid={Boolean(error) || over} />
             <AnswerLengthCounter
               value={value}
@@ -656,17 +669,18 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
             </label>
             <AnnotationPhotoPicker
               requestId={request.id}
-              videos={group.videos.flatMap((video, i) => (video.video_url ? [{ label: L("{title} 動画{n}", { title: translateStoredText(group.title), n: i + 1 }), url: video.video_url }] : []))}
+              videos={group.videos.flatMap((video, i) => (video.video_url ? [{ label: videoFormat ? L("動画{n}", { n: group.position }) : L("{title} 動画{n}", { title: translateStoredText(group.title), n: i + 1 }), url: video.video_url }] : []))}
               token={token}
               photos={photos[group.position] ?? []}
               onChange={(next) => setPhotos((prev) => ({ ...prev, [group.position]: next }))}
               error={errors[`sections.${group.position}.annotation_photo_ids`]}
               disabled={pending}
-              label={L("「{title}」の注釈写真（任意・{max}枚まで）", { title: translateStoredText(group.title), max: 2 })}
+              label={videoFormat ? L("動画{n}の注釈写真（任意・{max}枚まで）", { n: group.position, max: 2 }) : L("「{title}」の注釈写真（任意・{max}枚まで）", { title: translateStoredText(group.title), max: 2 })}
             />
           </div>
         );
       })}
+      {videoFormat ? null : (
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
         <AutoGrowTextarea name="summary" data-answer-field="summary" rows={5} value={summary} onChange={(e) => updateSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
@@ -678,6 +692,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         />
         {errors.summary ? <span className="block text-sm text-red-400">{errors.summary}</span> : null}
       </label>
+      )}
       {errors.annotation_photo_ids ? <p className="text-sm text-red-400">{errors.annotation_photo_ids}</p> : null}
       {errors.sections ? <p className="text-sm text-red-400">{errors.sections}</p> : null}
       {errors.form ? <p className="text-sm text-red-400">{errors.form}</p> : null}
@@ -852,11 +867,11 @@ export default function CoachReviewRequestPage() {
 
       <section aria-label={L("選手の依頼")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
         <h2 className="text-sm font-semibold text-slate-300">{L("選手の依頼")}</h2>
-        {/* プレミアム（本体 #1053 補足）は、動画をグループごとにまとめ、各グループの意識・目的と、レースのグループの動画のタイム・風速・コンディションを併記する。 */}
+        {/* プレミアムは動画ごとに記入欄とタイム・風速を併記する（旧依頼はグループごと。本体 #2285）。 */}
         {isPremium(request) ? (
           <>
             <AthleteInfo request={request} />
-            <PremiumVideoGroups groups={request.premium_groups ?? []} viewer="coach" />
+            <PremiumVideoGroups groups={request.premium_groups ?? []} viewer="coach" format={isPremiumVideoFormat(request) ? "video" : "group"} />
             <p className="text-xs text-slate-300"><time dateTime={request.created_at}>{formatDateTime(request.created_at)}</time></p>
           </>
         ) : null}
@@ -911,7 +926,7 @@ export default function CoachReviewRequestPage() {
 
       {response ? (
         <div ref={answerRef} className="scroll-mt-4">
-          <ReviewResponseView response={response} viewer="coach" premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
+          <ReviewResponseView response={response} viewer="coach" premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} premiumFormat={isPremiumVideoFormat(request) ? "video" : "group"} />
         </div>
       ) : null}
       {sent === "response" ? (

@@ -33,10 +33,12 @@ export function answerIsJapanese(texts: string[], fallbackLocale: string): boole
 
 export type AnswerMinField = { key: string; value: string; minJP: number; minEN: number };
 
-// 下限の値（本体 #2093）。プレミアム各グループ200文字／100 words、まとめ100文字／50 words。
+// 下限の値（本体 #2093、#2285）。動画単位のプレミアムは動画ごと100文字／50 words。旧グループ形式は各グループ200文字／100 words、まとめ100文字／50 words。
 // スタンダードは各グループと同じ2/3の比例で下げ、切りよく丸めた：
 // 合計500→330文字／250→170 words、各項目80→50・150→100文字／45→30・80→55 words。
 // API（answer_min_length.go の定数）と必ず揃える。
+export const premiumVideoMinJP = 100;
+export const premiumVideoMinEN = 50;
 export const premiumSectionMinJP = 200;
 export const premiumSectionMinEN = 100;
 export const premiumSummaryMinJP = 100;

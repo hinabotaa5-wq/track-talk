@@ -309,9 +309,11 @@ type reviewRequestReq struct {
 	FocusNote *string `json:"focus_note"`
 	// 動画の中でどの選手か（本体 #1175）。必須・100字まで。相談内容の経路・動画のみの経路のどちらでも必須。
 	SubjectDescription *string `json:"subject_description"`
-	// プラン（standard／premium。空はスタンダード）と、プレミアムの動画のグループ（本体 #1053 補足）。スタンダードでは groups を使わない。
+	// プラン（standard／premium。空はスタンダード）。プレミアム新規申込みは動画単位の videos（本体 #2285）。
+	// groups は旧形式で、新規申込みでは欄エラーにするためだけに読む。スタンダードではどちらも使わない。
 	Plan        string                    `json:"plan"`
 	Groups      []premiumGroupReq         `json:"groups"`
+	Videos      []premiumVideoUnitReq     `json:"videos"`
 	USDCheckout *usdReviewCheckoutRequest `json:"usd_checkout"`
 	// 18歳未満が自分で払うときの、購入のたびの宣言（minor_purchase.go）。
 	minorDeclarationReq
@@ -659,6 +661,8 @@ func (s *Server) createReviewRequest(w http.ResponseWriter, r *http.Request) {
 		// 支払いがあるときは、支払いが届いてから割り当てを始める。
 		Status: map[bool]string{true: "awaiting_payment", false: "queued"}[payments],
 		Plan:   planStandard,
+		// スタンダードの最低文字数は版1のまま（本体 #2285 の版2はプレミアム動画単位だけ）。
+		AnswerMinLengthVersion: 1,
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

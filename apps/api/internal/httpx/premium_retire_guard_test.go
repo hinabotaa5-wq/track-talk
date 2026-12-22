@@ -203,7 +203,7 @@ func TestPremiumRequestWithRetiredVideoReturns422(t *testing.T) {
 		t.Fatalf("rows left requests=%d videos=%d groups=%d", requests, attached, groups)
 	}
 	// 退役していない動画に差し替えれば、同じ申込は通る（T5 の一部）。
-	premiumGroupsOf(body)[1]["videos"].([]map[string]any)[1]["video_public_id"] = signedCoachingVideo(t, h, tu)
+	premiumUnitsOf(body)[2]["video_public_id"] = signedCoachingVideo(t, h, tu)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, body); rec.Code != http.StatusCreated {
 		t.Fatalf("create after replacing %d %s", rec.Code, rec.Body.String())
 	}

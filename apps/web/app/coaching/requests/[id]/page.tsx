@@ -19,7 +19,7 @@ import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { eventListLabel, coachText } from "@/lib/coaching-display";
 import { ReviewResponseView } from "@/components/review-response";
 import { PremiumVideoGroups } from "@/components/premium-review";
-import { isPremium } from "@/lib/premium";
+import { isPremium, isPremiumVideoFormat } from "@/lib/premium";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { PushPermissionGuide } from "@/components/push-permission-guide";
@@ -372,7 +372,7 @@ function ReviewRequestView() {
         {isPremium(request) ? (
           <>
             <PremiumAthleteInfo request={request} />
-            <PremiumVideoGroups groups={request.premium_groups ?? []} purgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
+            <PremiumVideoGroups groups={request.premium_groups ?? []} purgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} format={isPremiumVideoFormat(request) ? "video" : "group"} />
           </>
         ) : request.video_url ? (
           <CoachingVideo
@@ -402,7 +402,7 @@ function ReviewRequestView() {
 
       {request.response ? (
         <>
-          <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
+          <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} premiumFormat={isPremiumVideoFormat(request) ? "video" : "group"} />
           {/* 担当コーチの SNS・ホームページ（本体 #1124）。コーチ詳細と同じ部品・同じリンク仕様。登録が無ければ欄ごと出さない。 */}
           {request.coach?.sns_urls?.length ? (
             <section aria-label={L("SNS・ホームページ")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4">

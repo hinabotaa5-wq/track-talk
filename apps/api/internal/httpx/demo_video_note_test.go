@@ -93,10 +93,10 @@ func TestPremiumResponseDemoVideoRetired(t *testing.T) {
 		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, body)
 		return rec.Code, rec.Body.String()
 	}
-	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1), "demo_video_public_id": demo, "demo_video_note": "腕振りを見てください"}); code != 422 || !strings.Contains(raw, `"demo_video_public_id"`) || !strings.Contains(raw, `"demo_video_note"`) {
+	if code, raw := respond(map[string]any{"sections": premiumSections(1), "demo_video_public_id": demo, "demo_video_note": "腕振りを見てください"}); code != 422 || !strings.Contains(raw, `"demo_video_public_id"`) || !strings.Contains(raw, `"demo_video_note"`) {
 		t.Fatalf("premium demo rejected %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1)}); code != 200 {
+	if code, raw := respond(map[string]any{"sections": premiumSections(1)}); code != 200 {
 		t.Fatalf("premium without demo %d %s", code, raw)
 	}
 }

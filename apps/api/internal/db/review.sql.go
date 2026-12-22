@@ -293,33 +293,34 @@ func (q *Queries) CountOnDutyCoaches(ctx context.Context, arg CountOnDutyCoaches
 
 const createReviewRequest = `-- name: CreateReviewRequest :one
 INSERT INTO review_requests (id, requester_id, tier, event, focus, video_public_id, due_at, status, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, focus_note, subject_description, events, answer_min_length_version)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, 1)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
 RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
 `
 
 type CreateReviewRequestParams struct {
-	ID                 uuid.UUID  `json:"id"`
-	RequesterID        uuid.UUID  `json:"requester_id"`
-	Tier               string     `json:"tier"`
-	Event              string     `json:"event"`
-	Focus              []string   `json:"focus"`
-	VideoPublicID      *string    `json:"video_public_id"`
-	DueAt              time.Time  `json:"due_at"`
-	Status             string     `json:"status"`
-	Question           string     `json:"question"`
-	RequestedCoachID   *uuid.UUID `json:"requested_coach_id"`
-	RequestedCoachName string     `json:"requested_coach_name"`
-	BasePriceYen       int32      `json:"base_price_yen"`
-	UseTickets         bool       `json:"use_tickets"`
-	Pb                 *string    `json:"pb"`
-	GoalTime           *string    `json:"goal_time"`
-	WindSpeed          *string    `json:"wind_speed"`
-	BodyCondition      *string    `json:"body_condition"`
-	CouponDiscountYen  int32      `json:"coupon_discount_yen"`
-	Plan               string     `json:"plan"`
-	FocusNote          *string    `json:"focus_note"`
-	SubjectDescription *string    `json:"subject_description"`
-	Events             []string   `json:"events"`
+	ID                     uuid.UUID  `json:"id"`
+	RequesterID            uuid.UUID  `json:"requester_id"`
+	Tier                   string     `json:"tier"`
+	Event                  string     `json:"event"`
+	Focus                  []string   `json:"focus"`
+	VideoPublicID          *string    `json:"video_public_id"`
+	DueAt                  time.Time  `json:"due_at"`
+	Status                 string     `json:"status"`
+	Question               string     `json:"question"`
+	RequestedCoachID       *uuid.UUID `json:"requested_coach_id"`
+	RequestedCoachName     string     `json:"requested_coach_name"`
+	BasePriceYen           int32      `json:"base_price_yen"`
+	UseTickets             bool       `json:"use_tickets"`
+	Pb                     *string    `json:"pb"`
+	GoalTime               *string    `json:"goal_time"`
+	WindSpeed              *string    `json:"wind_speed"`
+	BodyCondition          *string    `json:"body_condition"`
+	CouponDiscountYen      int32      `json:"coupon_discount_yen"`
+	Plan                   string     `json:"plan"`
+	FocusNote              *string    `json:"focus_note"`
+	SubjectDescription     *string    `json:"subject_description"`
+	Events                 []string   `json:"events"`
+	AnswerMinLengthVersion int16      `json:"answer_min_length_version"`
 }
 
 // status は queued（支払いなしのデモ版）か awaiting_payment（支払いが届いたら queued になる）。
@@ -348,6 +349,7 @@ func (q *Queries) CreateReviewRequest(ctx context.Context, arg CreateReviewReque
 		arg.FocusNote,
 		arg.SubjectDescription,
 		arg.Events,
+		arg.AnswerMinLengthVersion,
 	)
 	var i ReviewRequest
 	err := row.Scan(

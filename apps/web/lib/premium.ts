@@ -1,13 +1,11 @@
 import { currentLocale, L } from "@/lib/i18n";
 import type { PremiumKind, ReviewRequest } from "./types";
 
-// プレミアム（本体 #1053、補足 7231984993・補足2 7231991592 の再設計）。動画をテーマごとのグループに分けて申込全体で1〜5本送り、
-// コーチがグループごとの自由記入＋最後の「まとめ」で返す。制限は合計5本・5グループまで（グループごとの本数に制限なし）。
-// テンプレ・本数・入力の上限は API（apps/api/internal/httpx/premium.go）と揃える。
+// プレミアム（本体 #1053、#2285 で動画単位）。新規申込みは動画1〜5本で、動画ごとに選手の記入欄と
+// コーチの回答欄を持つ。テーマ／グループとまとめは新規では使わず、既存の旧依頼の表示だけに残す。
+// 本数・入力の上限は API（apps/api/internal/httpx/premium.go）と揃える。
 
-// 新しく選べるグループのテーマのテンプレ（本体 #2053 で レース／スタート／後半／トレーニング の4枠）。全部を埋める必要はなく、
-// 同じテンプレのグループを何個作ってもよい。「その他」（other）は新しく選べないが、既存の依頼の表示のためにラベルを残す。
-// 「トレーニング」の内部値は既存データと DB の CHECK 制約に合わせて practice のまま。API（premium.go）と揃える。
+// 旧依頼の表示にだけ使うテーマのテンプレ。内部値は既存データと DB の CHECK 制約に合わせる。
 export const premiumKinds: PremiumKind[] = ["race", "start", "second_half", "practice"];
 
 export const premiumKindLabels: Record<PremiumKind, string> = {
@@ -19,16 +17,18 @@ export const premiumKindLabels: Record<PremiumKind, string> = {
 };
 
 export const maxPremiumVideos = 5;
+// 旧依頼の表示互換のために残す（新規申込みではグループを作らない）。
 export const maxPremiumGroups = 5;
-// 返却のグループごとの記入と、最後のまとめの上限。
+// 返却の動画ごと（旧依頼ではグループごと）の記入と、旧依頼のまとめの上限。
 export const maxPremiumSectionChars = 2000;
 export const maxPremiumSummaryChars = 2000;
-
-// グループの入力の上限。意識・目的・見てほしいことは全グループ共通で必須（本体 #1269）、タイム・風速はレースのグループの動画だけ（コンディションは本体 #1201 で入力をやめた。API の上限は休眠で残る）。
+// 選手の記入欄は動画ごとに500文字まで（本体 #2285）。超過は切り捨てず、その場で警告する。
+export const maxPremiumVideoNoteChars = 500;
+// 旧依頼の入力上限の記録。新規申込みでは使わない。
 export const premiumGroupInputLimits = { title: 30, focus_note: 300 } as const;
 export const premiumVideoInputLimits = { race_time: 100, wind_speed: 50 } as const;
 
-// defaultGroupTitle は、テンプレを選んだときのテーマ名。同じ名前がもうあれば番号を付ける（返却の引用単位はテーマ名なので重ねない）。
+// defaultGroupTitle は旧依頼の表示互換のために残す。新規申込みでは使わない。
 export function defaultGroupTitle(kind: PremiumKind, taken: string[]): string {
   const base = premiumKindLabels[kind];
   if (!taken.includes(base)) return base;
@@ -46,4 +46,10 @@ export function isPremium(request: Pick<ReviewRequest, "plan">): boolean {
 // プレミアムの申込画面への道。コーチ一覧のプレミアムタブ・特集ページから使う。
 export function premiumRequestHref(coachID: string): string {
   return `/coaching/new?plan=premium&coach=${encodeURIComponent(coachID)}&pay=card`;
+}
+
+// premium_format が無い古い応答は、回答の最低文字数の版で判定する（版2以上が動画単位）。
+export function isPremiumVideoFormat(request: Pick<ReviewRequest, "premium_format" | "answer_min_length_version">): boolean {
+  if (request.premium_format) return request.premium_format === "video";
+  return (request.answer_min_length_version ?? 0) >= 2;
 }
