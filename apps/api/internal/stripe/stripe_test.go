@@ -380,3 +380,62 @@ func TestCreateUSCheckoutCustomer(t *testing.T) {
 		t.Fatalf("unexpected fields: %v", form)
 	}
 }
+
+// 本体 #2283：連絡先メールは JPY 経路では customer_email、USD 経路では Customer の email で事前入力する。
+func TestCheckoutContactEmailPrefill(t *testing.T) {
+	var forms []url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		forms = append(forms, r.PostForm)
+		if r.URL.Path == "/v1/customers" {
+			_, _ = w.Write([]byte(`{"id":"cus_1"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id":"cs_1","url":"https://checkout.stripe.com/pay/cs_1"}`))
+	}))
+	defer srv.Close()
+	c := Client{Secret: "sk_test_x", APIBase: srv.URL, APIVersion: "2026-08-26.dahlia", RetryDelay: time.Millisecond}
+	base := CheckoutParams{Name: "Standard", AmountYen: 1500, SuccessURL: "https://web.test/ok", CancelURL: "https://web.test/ok",
+		Reference: "ref-1", ExpiresAt: time.Unix(1700000000, 0), IdempotencyKey: "k1", CustomerEmail: "athlete@example.com"}
+	if _, err := c.CreateCheckoutSession(context.Background(), base); err != nil {
+		t.Fatal(err)
+	}
+	if got := forms[0].Get("customer_email"); got != "athlete@example.com" {
+		t.Errorf("customer_email = %q", got)
+	}
+	// メール無しでは付けない。
+	base.CustomerEmail = ""
+	if _, err := c.CreateCheckoutSession(context.Background(), base); err != nil {
+		t.Fatal(err)
+	}
+	if forms[1].Has("customer_email") {
+		t.Errorf("empty email form has customer_email: %v", forms[1])
+	}
+	// Customer 付き USD では customer_email を併用しない。
+	usd := base
+	usd.CustomerEmail = "athlete@example.com"
+	usd.USD = &USDCheckoutParams{AmountCents: 5000, Locale: "en", RequestThreeDSecure: "any", Customer: "cus_1"}
+	if _, err := c.CreateCheckoutSession(context.Background(), usd); err != nil {
+		t.Fatal(err)
+	}
+	if forms[2].Has("customer_email") || forms[2].Get("customer") != "cus_1" {
+		t.Errorf("USD form: %v", forms[2])
+	}
+	// Customer 作成では email を付ける。無ければ付けない。
+	if _, err := c.CreateUSCheckoutCustomer(context.Background(),
+		USCustomerAddress{Email: "athlete@example.com", Name: "Test Buyer", Line1: "1 SW Main St", City: "Portland", State: "OR", PostalCode: "97204"},
+		map[string]string{"order_id": "o-1"}, "k2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := forms[3].Get("email"); got != "athlete@example.com" {
+		t.Errorf("customer email = %q", got)
+	}
+	if _, err := c.CreateUSCheckoutCustomer(context.Background(),
+		USCustomerAddress{Name: "Test Buyer", Line1: "1 SW Main St", City: "Portland", State: "OR", PostalCode: "97204"},
+		map[string]string{"order_id": "o-1"}, "k3"); err != nil {
+		t.Fatal(err)
+	}
+	if forms[4].Has("email") {
+		t.Errorf("empty customer email form: %v", forms[4])
+	}
+}
