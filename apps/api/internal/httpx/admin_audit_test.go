@@ -516,3 +516,82 @@ func TestAdminActionsCreateWriteFailureRollsBack(t *testing.T) {
 		t.Fatalf("announcement bell without history: %d", n)
 	}
 }
+
+// 運営の読み取りは、1件の詳細と書き出しだけを source=request で残す（書き出しは、ハンドラが記録を
+// 忘れたときの受け皿）。一覧・集計の表示と、見つからなかった詳細（404）は残さない。
+// ハンドラが自分で記録する書き出しは二重にしない。
+func TestAdminActionsRecordDetailAndExportReads(t *testing.T) {
+	h := setup(t)
+	adminID, tadmin := auditAdmin(t, h)
+	user := uuid.New()
+	tuser := token(t, user)
+	if rec := doJSON(t, h, http.MethodGet, "/v1/me", tuser, nil); rec.Code != http.StatusOK {
+		t.Fatalf("user me %d", rec.Code)
+	}
+	orderID := "audit-read-order-" + uuid.NewString()
+	execSQLArgs(t, `
+		INSERT INTO order_records
+			(order_id, user_id, coach_id, product, contracted_at, declared_country,
+			 declared_state, currency, price_minor, charged_minor, payment_id,
+			 checkout_id, status, retain_until)
+		VALUES ($1, $2, $3, 'standard', now(), 'US', 'CA', 'USD', 5000, 5000,
+		        'pi_audit_read', 'cs_audit_read', 'contracted', '2033-01-01')`,
+		orderID, user, uuid.New())
+
+	countBy := func(action string) int {
+		t.Helper()
+		var n int
+		queryRowArgs(t, `SELECT count(*)::int FROM admin_actions WHERE actor_id = $1 AND action = $2`, []any{adminID, action}, &n)
+		return n
+	}
+
+	// 詳細を開くと、対象の注文つきで残る。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/ops/orders/"+orderID, tadmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("detail %d %s", rec.Code, rec.Body.String())
+	}
+	got := adminActionsFor(t, orderID)
+	if len(got) != 1 {
+		t.Fatalf("detail history %+v", got)
+	}
+	wantAdminAction(t, "detail", got[0], adminID, "GET /v1/admin/ops/orders/{id}", "orders", orderID, "request")
+
+	// 見つからない詳細は残らない。
+	missing := "audit-read-missing-" + uuid.NewString()
+	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/ops/orders/"+missing, tadmin, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing detail %d", rec.Code)
+	}
+	if got := adminActionsFor(t, missing); len(got) != 0 {
+		t.Fatalf("missing detail recorded %+v", got)
+	}
+
+	// 一覧・検索・監視の表示は残らない。
+	for _, path := range []string{"/v1/admin/ops/orders?q=" + orderID, "/v1/admin/ops/monitoring"} {
+		if rec := doJSON(t, h, http.MethodGet, path, tadmin, nil); rec.Code != http.StatusOK {
+			t.Fatalf("list %s %d", path, rec.Code)
+		}
+	}
+	if n := countBy("GET /v1/admin/ops/orders") + countBy("GET /v1/admin/ops/monitoring"); n != 0 {
+		t.Fatalf("list reads recorded %d", n)
+	}
+
+	// いまの書き出しはどれもハンドラが自分で記録する。後追いの記録を重ねず、handler の1件だけになる。
+	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/ttm-rates/export", tadmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("ttm export %d %s", rec.Code, rec.Body.String())
+	}
+	if n := countBy("ttm.export") + countBy("GET /v1/admin/ttm-rates/export"); n != 1 {
+		t.Fatalf("ttm export recorded %d", n)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/v1/admin/ops/orders/export", tadmin, nil); rec.Code != http.StatusOK {
+		t.Fatalf("orders export %d", rec.Code)
+	}
+	if n := countBy("ops.orders_export") + countBy("GET /v1/admin/ops/orders/export"); n != 1 {
+		t.Fatalf("orders export recorded %d", n)
+	}
+
+	// 一般利用者の読み取りは残らない。
+	var n int
+	queryRowArgs(t, `SELECT count(*)::int FROM admin_actions WHERE actor_id = $1`, []any{user}, &n)
+	if n != 0 {
+		t.Fatalf("user read recorded %d", n)
+	}
+}
