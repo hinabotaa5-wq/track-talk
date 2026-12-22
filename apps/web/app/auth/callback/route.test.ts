@@ -228,12 +228,21 @@ describe("auth callback redirect", () => {
       expect(signOut).not.toHaveBeenCalled();
     });
 
-    it("still redirects when signing out other devices fails", async () => {
+    it("still redirects when signing out other devices fails, with a failure flag (M-3)", async () => {
       exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
       signOut.mockRejectedValue(new Error("network"));
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       const response = await callback("/me/email");
-      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed");
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed&others_revoke=failed");
+      warn.mockRestore();
+    });
+
+    it("flags failure when signOut returns an error (M-3)", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
+      signOut.mockResolvedValue({ error: new Error("network") });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const response = await callback("/me/email");
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed&others_revoke=failed");
       warn.mockRestore();
     });
   });

@@ -7,7 +7,8 @@ import { passwordAuthError, updatePassword } from "@/lib/password-auth-api";
 import { authUnavailableMessage } from "@/lib/auth-errors";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
-import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
+import { checkPwnedPassword, pwnedCheckUnavailableMessage, pwnedPasswordMessage } from "@/lib/pwned-password";
+import { RevokeOthersNotice } from "@/components/revoke-others-notice";
 import { isRecentRecoverySession } from "@/lib/password-recovery";
 import { revokeOtherSessions } from "@/lib/revoke-other-sessions";
 import { newPasswordSchema } from "@/lib/validators";
@@ -30,6 +31,7 @@ export default function UpdatePasswordPage() {
   );
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
+  const [revokeFailed, setRevokeFailed] = useState(false);
   const { pending, acquire, release } = useActionLock();
   const { confirmLeave } = useLeaveGuard();
   const form = useForm<z.infer<typeof newPasswordSchema>>({
@@ -71,8 +73,9 @@ export default function UpdatePasswordPage() {
     if (!acquire()) return;
     setMessage("");
     try {
-      if (await isPwnedPassword(values.password)) {
-        setMessage(L(pwnedPasswordMessage));
+      const pwned = await checkPwnedPassword(values.password);
+      if (pwned !== "clean") {
+        setMessage(L(pwned === "pwned" ? pwnedPasswordMessage : pwnedCheckUnavailableMessage));
         return;
       }
       const { data: { session } } = await supabase.auth.getSession();
@@ -81,7 +84,7 @@ export default function UpdatePasswordPage() {
         return;
       }
       await updatePassword(session.access_token, values.password);
-      await revokeOtherSessions(supabase);
+      setRevokeFailed(!(await revokeOtherSessions(supabase)));
       setDone(true);
     } catch (error) {
       setMessage(passwordAuthError(error));
@@ -94,8 +97,11 @@ export default function UpdatePasswordPage() {
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-bold">{L("新しいパスワード")}</h1>
       {done ? (
-        <p className="text-sm">{L("パスワードを変更しました。")}<Link href="/coaching" className="underline">{L("コーチ一覧へ")}</Link>
-        </p>
+        <>
+          <p className="text-sm">{L("パスワードを変更しました。")}<Link href="/coaching" className="underline">{L("コーチ一覧へ")}</Link>
+          </p>
+          <RevokeOthersNotice failed={revokeFailed} />
+        </>
       ) : ready === "checking" ? (
         <PageLoading label={L("確認しています…")} />
       ) : ready === "expired" ? (
