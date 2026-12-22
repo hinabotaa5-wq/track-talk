@@ -146,13 +146,37 @@ describe("auth callback redirect", () => {
       exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
       const response = await callback("/me/email");
       expect(signOut).toHaveBeenCalledWith({ scope: "others" });
-      expect(response.headers.get("location")).toBe("/me/email");
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed");
     });
 
-    it("keeps other devices while the change still waits for the other address", async () => {
+    it("keeps other devices while the change still waits for confirmation", async () => {
       exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "old@example.com", new_email: "new@example.com" } }, error: null });
-      await callback("/me/email");
+      const response = await callback("/me/email");
       expect(signOut).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe("/me/email?email-change=pending");
+    });
+
+    it("returns to /me/email from the next parameter even without the cookie", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&next=%2Fme%2Femail"));
+      expect(signOut).toHaveBeenCalledWith({ scope: "others" });
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed");
+      // セッション Cookie が差し替え後も保たれる。
+      expect(response.cookies.get("session")).toMatchObject({ value: "token" });
+    });
+
+    it("rejects an external next parameter", async () => {
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&next=https%3A%2F%2Fevil.example%2Fphishing"));
+      expect(response.headers.get("location")).toBe("/");
+    });
+
+    it("sends email-change failures to login with a retry message and next", async () => {
+      exchangeCodeForSession.mockResolvedValue({ error: new Error("invalid code") });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&next=%2Fme%2Femail"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("email-change-failed");
+      expect(destination.searchParams.get("next")).toBe("/me/email");
     });
 
     it("does not sign out other devices for other destinations", async () => {
@@ -166,7 +190,7 @@ describe("auth callback redirect", () => {
       signOut.mockRejectedValue(new Error("network"));
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       const response = await callback("/me/email");
-      expect(response.headers.get("location")).toBe("/me/email");
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed");
       warn.mockRestore();
     });
   });

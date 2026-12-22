@@ -19,19 +19,37 @@ export function clearPersonalStorage(storage: Pick<Storage, "length" | "key" | "
 
 // ブラウザの購読は次のログインで使えるように残し、アカウントとの紐付けを外す。
 export async function signOutOnThisDevice(userId: string, signOut: () => Promise<void>) {
-  await withPushDeviceLock(async () => {
-    const session = await currentPushSession(userId);
-    const registration = await navigator.serviceWorker?.getRegistration("/");
-    const subscription = await registration?.pushManager.getSubscription();
-    if (subscription && session) {
-      await ensurePushWorker();
-      await clearPushBinding();
-      await deletePushBinding(session.access_token, subscription.endpoint);
-    } else {
-      await clearPushBinding();
-    }
+  // push の紐付け解除が失敗しても、端末のセッション終了（signOut）には必ず到達する。
+  // 解除の失敗でログアウト自体ができなくなる形にしない（本体 #2226）。
+  let signedOut = false;
+  const doSignOut = async () => {
+    if (signedOut) return;
+    signedOut = true;
     await signOut();
-  });
+  };
+  try {
+    await withPushDeviceLock(async () => {
+      try {
+        const session = await currentPushSession(userId);
+        const registration = await navigator.serviceWorker?.getRegistration("/");
+        const subscription = await registration?.pushManager.getSubscription();
+        if (subscription && session) {
+          await ensurePushWorker();
+          await clearPushBinding();
+          await deletePushBinding(session.access_token, subscription.endpoint);
+        } else {
+          await clearPushBinding();
+        }
+      } catch {
+        console.warn("failed to clear push binding on sign out");
+      }
+      await doSignOut();
+    });
+  } catch (error) {
+    // ロック取得自体が失敗してもセッション終了は試みる。signOut 済みなら元のエラーを返す。
+    if (signedOut) throw error;
+    await doSignOut();
+  }
 }
 
 // この端末の通知の購読を外す。API に知らせないと、ログアウトしたあとも前の人あての通知(保護者の同意や
