@@ -179,6 +179,17 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     console.log(`[stripe-response] ${res.status()} ${res.url().split("?")[0]} ${body.slice(0, 600)}`);
   });
   await payButton.click();
+  // 事前入力の画面（本体 #2248）では、カード欄の入力直後の1回目の「支払う」で何も起きないことがあった
+  // （run 50956991732・50958203236：Stripe の API へのエラー応答も無く、画面はそのまま）。
+  // 10秒たっても Checkout から離れず、3D セキュアの枠も出ず、ボタンが押せるままなら、もう一度だけ押す。
+  for (let retry = 0; retry < 2; retry++) {
+    const moved = await expect.poll(async () => !page.url().startsWith("https://checkout.stripe.com/") ||
+      page.frames().some((f) => /3ds|authenticate|three[-_]?d/i.test(f.url())) ||
+      !(await payButton.isEnabled().catch(() => false)), { timeout: 10_000 }).toBe(true).then(() => true, () => false);
+    if (moved) break;
+    console.log(`[stripe-pay-retry] ${retry + 1}`);
+    await payButton.click().catch(() => undefined);
+  }
   if (threeDSecure) {
     await completeTestThreeDSecure(page).catch(async (err) => {
       console.log(`[stripe-stuck] frames=${page.frames().map((f) => f.url().split("?")[0]).join(" | ")}`);
