@@ -300,7 +300,7 @@ it("B4: 英訳が null なら、en でも原文だけ", async () => {
 
 // 本体 #1068: 「依頼内容」枠の中に「相談内容」の見出しは出さない（本文・作成日時・選手情報は従来どおり）。
 function questionHeadings() {
-  const section = container.querySelector('section[aria-label="選手の依頼"], section[aria-label="Athlete's request"]')!;
+  const section = container.querySelector("section[aria-label='選手の依頼'], section[aria-label=\"Athlete's request\"]")!;
   expect(section).not.toBeNull();
   return [...section.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => h.textContent);
 }
