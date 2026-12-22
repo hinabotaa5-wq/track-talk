@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeaveGuardProvider } from "@/components/leave-guard";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
@@ -987,7 +987,10 @@ payment: { method: "card", status, amount_yen: 500 },
       expect(sent.textContent).toBe("送った日時 2026/11/19 6:00");
       // CM-13：状態をテキストで出し、その下に回答期限を出す。着手前は着手待ち（本体 #2282）。
       expect(sent.nextElementSibling?.textContent).toBe(started ? "状態: 添削中" : "状態: 着手待ち");
-      expect(sent.nextElementSibling?.nextElementSibling?.textContent).toBe("回答期限: 2026/11/21 6:00");
+      // 期限の行は日本時間を主に、残り時間を付ける（#2294 F-4）。現地時刻の併記は端末のタイムゾーン次第なので、ここでは先頭と残り時間だけを見る。
+      const due = sent.nextElementSibling?.nextElementSibling?.textContent ?? "";
+      expect(due.startsWith("回答期限: 2026/11/21 6:00")).toBe(true);
+      expect(due.endsWith(" · 期限を過ぎています")).toBe(true);
       expect(sent.nextElementSibling?.nextElementSibling?.className).toBe(sent.className);
       expectRemovedSummary(container);
       if (started) expect(cancelButton(container)).toBeUndefined();
@@ -1041,7 +1044,10 @@ it("B1: 英語でも回答期限が送った日時の直下に出る", async () 
     expect(sent?.textContent).toMatch(/^Sent /);
     // CM-13：状態行の下に回答期限を出す。着手前は着手待ち（本体 #2282）。
     expect(sent?.nextElementSibling?.textContent).toBe(en["状態: {v0}"].replace("{v0}", en["着手待ち"]));
-    expect(sent?.nextElementSibling?.nextElementSibling?.textContent).toBe(en["回答期限: {v0}"].replace("{v0}", "Nov 21, 2026, 06:00 JST"));
+    // 期限の後ろに現地時刻（端末次第）と残り時間が続く（#2294 F-4）。ここでは先頭と末尾だけを見る。
+    const due = sent?.nextElementSibling?.nextElementSibling?.textContent ?? "";
+    expect(due.startsWith(en["回答期限: {v0}"].replace("{v0}", "Nov 21, 2026, 06:00 JST"))).toBe(true);
+    expect(due.endsWith(` · ${en["期限を過ぎています"]}`)).toBe(true);
   } finally {
     setActiveLocale("ja");
     if (rendered) await teardown(rendered.root, rendered.container);
@@ -1358,4 +1364,76 @@ it("pageshow で詳細の再描画を促し、配置は元に戻す（本体 #20
   } finally {
     await teardown(root, container);
   }
+});
+
+// #2294 F-4：選手側の回答期限・再提出期限も、コーチ側と同じく日本時間を主に、端末が日本時間以外なら現地時刻を併記し、残り時間を付ける。
+describe("期限の現地時刻と残り時間（#2294 F-4）", () => {
+  const originalTZ = process.env.TZ;
+  const due = "2026-11-20T21:00:00Z"; // 日本時間 11/21 6:00、ニューヨーク 11/20 16:00
+  const needsInfo = {
+    status: "needs_info", due_at: due,
+    info_request: { body: "動画を補足してください", reason: "scene", requested_at: "2026-11-18T21:00:00Z", from_status: "in_review", resubmit_by: due, original_question: null, video_replaced: false, resubmitted_at: null },
+  };
+
+  function deadlineLine(container: HTMLDivElement, prefix: string) {
+    return [...container.querySelectorAll("p")].find((p) => p.textContent?.startsWith(prefix))?.textContent;
+  }
+
+  async function renderAt(timeZone: string, extra: Record<string, unknown>, locale: "ja" | "en" = "ja") {
+    process.env.TZ = timeZone;
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-20T18:00:00Z")); // 期限の3時間前
+    if (locale === "en") {
+      installEnglish(en);
+      setActiveLocale("en");
+    }
+    return renderWith({ response: null, extra });
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTZ;
+  });
+
+  it("端末が日本時間以外なら、回答期限に現地時刻と残り時間を併記する", async () => {
+    const { container, root } = await renderAt("America/New_York", { status: "in_review", due_at: due });
+    try {
+      expect(deadlineLine(container, "回答期限:")).toBe("回答期限: 2026/11/21 6:00 · あなたの現地時刻: 2026/11/20 16:00 · 残り3時間");
+    } finally { await teardown(root, container); }
+  });
+
+  it("端末が日本時間なら、現地時刻は併記せず日本時間と残り時間だけを出す", async () => {
+    const { container, root } = await renderAt("Asia/Tokyo", { status: "in_review", due_at: due });
+    try {
+      expect(deadlineLine(container, "回答期限:")).toBe("回答期限: 2026/11/21 6:00 · 残り3時間");
+      expect(container.textContent).not.toContain("あなたの現地時刻");
+    } finally { await teardown(root, container); }
+  });
+
+  it("再提出期限（needs_info）でも同じ形で併記する", async () => {
+    const { container, root } = await renderAt("America/New_York", needsInfo);
+    try {
+      expect(deadlineLine(container, "再提出期限:")).toBe("再提出期限: 2026/11/21 6:00 · あなたの現地時刻: 2026/11/20 16:00 · 残り3時間");
+    } finally { await teardown(root, container); }
+  });
+
+  it("再提出期限も、端末が日本時間なら現地時刻を出さない", async () => {
+    const { container, root } = await renderAt("Asia/Tokyo", needsInfo);
+    try {
+      expect(deadlineLine(container, "再提出期限:")).toBe("再提出期限: 2026/11/21 6:00 · 残り3時間");
+    } finally { await teardown(root, container); }
+  });
+
+  it.each([
+    ["in_review", { status: "in_review", due_at: due }, "Reply deadline:", "Reply deadline: Nov 21, 2026, 06:00 JST · Your local time: Nov 20, 2026, 16:00 · 3 hours left"],
+    ["needs_info", needsInfo, "Resubmit by:", "Resubmit by: Nov 21, 2026, 06:00 JST · Your local time: Nov 20, 2026, 16:00 · 3 hours left"],
+  ] as const)("英語表示でも併記し、日本語を残さない（%s）", async (_status, extra, prefix, expected) => {
+    const { container, root } = await renderAt("America/New_York", extra, "en");
+    try {
+      const line = deadlineLine(container, prefix);
+      expect(line).toBe(expected);
+      expect(line).not.toMatch(/[\u3040-\u30ff\u4e00-\u9fff]/);
+    } finally { await teardown(root, container); }
+  });
 });
