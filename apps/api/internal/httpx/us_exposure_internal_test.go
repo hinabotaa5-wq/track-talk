@@ -14,6 +14,7 @@ import (
 
 	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/commerce"
+	"github.com/hinata/track-talk/apps/api/internal/openai"
 
 	"github.com/google/uuid"
 	"github.com/hinata/track-talk/apps/api/internal/db"
@@ -272,6 +273,60 @@ func TestClaudeUsageRecordedOnRefusal(t *testing.T) {
 	// (0.1×$10 + 0.1×$50) × 200円 = 1,200円 → 上限100円を超えて遮断。
 	if err := s.requireUSAutoCutoffOpen(ctx, s.q); !errors.Is(err, errUSAutoCutoff) {
 		t.Fatalf("err=%v, want cutoff", err)
+	}
+}
+
+// 翻訳（OpenAI）の費用換算。Terra は入力 $1・出力 $5（2026-12-23 確認）、× 200円。
+// 入力はキャッシュ分も割引なしで数え、推論トークンは出力として数える（過小にしない）。
+func TestOpenAIUsageYen(t *testing.T) {
+	cases := []struct {
+		usage openai.Usage
+		want  float64
+	}{
+		{openai.Usage{Model: "gpt-6.1-terra", InputTokens: 10_000, OutputTokens: 10_000}, (10_000*1.0 + 10_000*5.0) / 1_000_000 * 200},
+		// 応答のモデル名は日付付きスナップショットで返ることがある。
+		{openai.Usage{Model: "gpt-6.1-terra-2026-12-01", InputTokens: 1000, OutputTokens: 1000}, (1000*1.0 + 1000*5.0) / 1_000_000 * 200},
+		// キャッシュ入力も入力の単価で数える（キャッシュ書き込みの別料金を取りこぼさない）。
+		{openai.Usage{Model: "gpt-6.1-terra", InputTokens: 10_000, CachedInputTokens: 9_000}, 10_000 * 1.0 / 1_000_000 * 200},
+		// 推論トークンが出力の内数を超えて報告されても、多い方で数える。
+		{openai.Usage{Model: "gpt-6.1-terra", OutputTokens: 100, ReasoningTokens: 1000}, 1000 * 5.0 / 1_000_000 * 200},
+		// 表にないモデル（TRANSLATION_MODEL の上書きなど）は高い単価。
+		{openai.Usage{Model: "gpt-unknown", InputTokens: 1000, OutputTokens: 1000}, (1000*10.0 + 1000*50.0) / 1_000_000 * 200},
+	}
+	for _, c := range cases {
+		if got := openaiUsageYen(c.usage); math.Abs(got-c.want) > 1e-9 {
+			t.Errorf("%+v: got %v want %v", c.usage, got, c.want)
+		}
+	}
+}
+
+// 翻訳（OpenAI）の応答が拒否でも、使ったトークン数で費用を記録し、上限超えで遮断する。
+// 遮断後は翻訳の呼び出し自体が止まる（新しい経路でも自動遮断が効く）。
+func TestOpenAIUsageRecordedAndCutoff(t *testing.T) {
+	s, pool := exposureTestServer(t)
+	ctx := context.Background()
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"model":"gpt-6.1-terra","status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"no"}]}],"usage":{"input_tokens":100000,"output_tokens":100000}}`))
+	}))
+	defer srv.Close()
+	s.cfg.OpenAIAPIKey = "test"
+	s.translator = openai.Client{Key: "test", MaxOutputTokens: 100, Endpoint: srv.URL, OnUsage: s.recordOpenAIUsage}
+	if _, err := s.callCoachingTranslation(ctx, "x", map[string]any{"type": "object"}); !errors.Is(err, openai.ErrRefusal) {
+		t.Fatalf("err=%v, want refusal", err)
+	}
+	var n int64
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM cost_events WHERE kind='translation'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("cost events=%d err=%v", n, err)
+	}
+	// (0.1×$1 + 0.1×$5) × 200円 = 120円 → 上限100円を超えて遮断。
+	if err := s.requireUSAutoCutoffOpen(ctx, s.q); !errors.Is(err, errUSAutoCutoff) {
+		t.Fatalf("err=%v, want cutoff", err)
+	}
+	if _, err := s.callCoachingTranslation(ctx, "x", map[string]any{"type": "object"}); !errors.Is(err, errTranslationCutoff) || calls != 1 {
+		t.Fatalf("after cutoff err=%v calls=%d, want cutoff without calling", err, calls)
 	}
 }
 

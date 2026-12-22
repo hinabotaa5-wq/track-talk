@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -18,7 +17,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 )
 
-// 海外コーチとのやり取りの自動翻訳（本体 #916）。Anthropic は AnthropicEndpoint の代役サーバーで確かめる（実 API は叩かない）。
+// 海外コーチとのやり取りの自動翻訳（本体 #916）。翻訳器（OpenAI）は OpenAIEndpoint の代役サーバーで確かめる（実 API は叩かない）。
 // 訳は項目単位（対象レコード＋欄名の安定キー）で coaching_translation_items に持つ（本体 #1565）。
 
 // 訳の対象レコードの種類と状態。実装側の非公開の定数と同じ値。
@@ -30,17 +29,18 @@ const (
 	trFailed       = "failed"
 )
 
-// fakeTranslator は Claude の代役。既定では英訳を英語の固定文（原文ごとに異なる）、和訳を日本語の固定文で返す。
+// fakeTranslator は翻訳器（OpenAI Responses API）の代役。既定では英訳を英語の固定文（原文ごとに異なる）、和訳を日本語の固定文で返す。
 // 英訳に日本語原文を埋め込むと、原文返しを弾く検証（本体 #1879）に正しく棄却されるため埋め込まない。
 type fakeTranslator struct {
 	mu      sync.Mutex
 	prompts []string
 	models  []string
 	efforts []string
+	stores  []any
 	status  int
 	// delay は応答までの待ち（書き込み応答が翻訳を待たないことの確認用）。
 	delay time.Duration
-	// stopReason は空でなければ stop_reason に入れる（refusal／max_tokens の確認用）。
+	// stopReason は空でなければ応答をその形にする（"refusal"＝拒否、"max_tokens"＝出力上限で途中切れ）。
 	stopReason string
 	// override が空でない文字列を返したら、その本文（JSON）をそのまま返す。
 	override func(prompt string) string
@@ -52,10 +52,10 @@ func (f *fakeTranslator) calls() int {
 	return len(f.prompts)
 }
 
-func (f *fakeTranslator) settings() ([]string, []string) {
+func (f *fakeTranslator) settings() ([]string, []string, []any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]string(nil), f.models...), append([]string(nil), f.efforts...)
+	return append([]string(nil), f.models...), append([]string(nil), f.efforts...), append([]any(nil), f.stores...)
 }
 
 // findPrompt は、指定の文字列を含む最初のプロンプトを返す。項目ごとに呼び出すため、直前の1件では確かめられない。
@@ -126,24 +126,13 @@ func defaultTranslation(prompt string) string {
 
 func (f *fakeTranslator) serve(t *testing.T) string {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		var body struct {
-			Model        string `json:"model"`
-			OutputConfig struct {
-				Effort string `json:"effort"`
-			} `json:"output_config"`
-			Messages []struct {
-				Content []struct {
-					Text string `json:"text"`
-				} `json:"content"`
-			} `json:"messages"`
-		}
-		_ = json.Unmarshal(raw, &body)
-		prompt := body.Messages[0].Content[0].Text
+		body := decodeOpenAIRequest(t, r)
+		prompt := body.prompt()
 		f.mu.Lock()
 		f.prompts = append(f.prompts, prompt)
 		f.models = append(f.models, body.Model)
-		f.efforts = append(f.efforts, body.OutputConfig.Effort)
+		f.efforts = append(f.efforts, body.Reasoning.Effort)
+		f.stores = append(f.stores, body.Store)
 		status, override, delay, stopReason := f.status, f.override, f.delay, f.stopReason
 		f.mu.Unlock()
 		if delay > 0 {
@@ -152,7 +141,7 @@ func (f *fakeTranslator) serve(t *testing.T) string {
 		w.Header().Set("Content-Type", "application/json")
 		if status != 0 {
 			w.WriteHeader(status)
-			_, _ = w.Write([]byte(`{"type":"error","error":{"type":"api_error","message":"boom"}}`))
+			_, _ = w.Write([]byte(`{"error":{"type":"server_error","message":"boom"}}`))
 			return
 		}
 		text := ""
@@ -162,18 +151,24 @@ func (f *fakeTranslator) serve(t *testing.T) string {
 		if text == "" {
 			text = defaultTranslation(prompt)
 		}
-		payload, _ := json.Marshal(map[string]any{
-			"id": "msg_test", "type": "message", "role": "assistant", "model": body.Model,
-			"content": []any{map[string]string{"type": "text", "text": text}},
-			"stop_reason": func() string {
-				if stopReason != "" {
-					return stopReason
-				}
-				return "end_turn"
-			}(),
-			"usage": map[string]int{"input_tokens": 1, "output_tokens": 1},
-		})
-		_, _ = w.Write(payload)
+		switch stopReason {
+		case "refusal":
+			payload, _ := json.Marshal(map[string]any{
+				"model": body.Model, "status": "completed",
+				"output": []any{map[string]any{"type": "message", "content": []any{map[string]any{"type": "refusal", "refusal": "no"}}}},
+				"usage":  map[string]int{"input_tokens": 1, "output_tokens": 1},
+			})
+			_, _ = w.Write(payload)
+		case "max_tokens":
+			payload, _ := json.Marshal(map[string]any{
+				"model": body.Model, "status": "incomplete", "incomplete_details": map[string]string{"reason": "max_output_tokens"},
+				"output": []any{map[string]any{"type": "message", "content": []any{map[string]any{"type": "output_text", "text": text[:len(text)/2]}}}},
+				"usage":  map[string]int{"input_tokens": 1, "output_tokens": 1},
+			})
+			_, _ = w.Write(payload)
+		default:
+			_, _ = w.Write(openAICompleted(body.Model, text))
+		}
 	}))
 	t.Cleanup(server.Close)
 	return server.URL
@@ -182,8 +177,8 @@ func (f *fakeTranslator) serve(t *testing.T) string {
 func translationConfig(endpoint string, mutate func(*config.Config)) func(*config.Config) {
 	return func(c *config.Config) {
 		c.CoachingTranslationEnabled = true
-		c.AnthropicAPIKey = "test"
-		c.AnthropicEndpoint = endpoint
+		c.OpenAIAPIKey = "test"
+		c.OpenAIEndpoint = endpoint
 		if mutate != nil {
 			mutate(c)
 		}
@@ -205,7 +200,7 @@ func grantTranslationConsentForTests(t *testing.T) {
 			SELECT 1 FROM consent_logs WHERE user_id = NEW.requester_id AND kind = 'translation'
 				AND declared_value->>'ref_type' = ref AND declared_value->>'ref_id' = NEW.id::text) THEN
 			INSERT INTO consent_logs (user_id, kind, version, language, declared_value, judgment_result)
-			VALUES (NEW.requester_id, 'translation', 'translation-2026-12-18', 'ja',
+			VALUES (NEW.requester_id, 'translation', 'translation-2026-12-23', 'ja',
 				jsonb_build_object('ref_type', ref, 'ref_id', NEW.id::text), 'consented');
 		END IF;
 		RETURN NEW;
@@ -226,7 +221,7 @@ func grantTranslationConsentForTests(t *testing.T) {
 // translationConsentBody は、言語が異なるコーチへの申込みで実クライアントが送る翻訳同意の欄（本体 #2023）。
 func translationConsentBody(body map[string]any) map[string]any {
 	body["translation_consent"] = true
-	body["translation_consent_version"] = "translation-2026-12-18"
+	body["translation_consent_version"] = "translation-2026-12-23"
 	return body
 }
 
@@ -512,10 +507,11 @@ func TestCoachingTranslationReview(t *testing.T) {
 	if ai.calls() != 2 {
 		t.Fatalf("calls %d, want 2 (question, subject_description)", ai.calls())
 	}
-	models, efforts := ai.settings()
+	// 受入条件1: 翻訳は gpt-6.1-terra・推論 none・store false（2026-12-23 運営者決定）。
+	models, efforts, stores := ai.settings()
 	for i := range models {
-		if models[i] != "claude-haiku-5-5" || efforts[i] != "medium" {
-			t.Fatalf("translation settings request %d: model=%s effort=%s", i, models[i], efforts[i])
+		if models[i] != "gpt-6.1-terra" || efforts[i] != "none" || stores[i] != false {
+			t.Fatalf("translation settings request %d: model=%s effort=%s store=%v", i, models[i], efforts[i], stores[i])
 		}
 	}
 	// A13: 日→英のプロンプトに対象文・用語集・指示に従わない一文が入る。
@@ -812,7 +808,8 @@ func TestCoachingTranslationFlagAndKey(t *testing.T) {
 			c.CoachingTranslationEnabled = false
 			c.CoachProfileTranslationEnabled = true
 		},
-		"no api key": func(c *config.Config) { c.AnthropicAPIKey = "" },
+		// 翻訳の鍵は OPENAI_API_KEY。感覚メモ用の Anthropic キーだけがあっても翻訳は作らない。
+		"no api key": func(c *config.Config) { c.OpenAIAPIKey = ""; c.AnthropicAPIKey = "test" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			ai := &fakeTranslator{}

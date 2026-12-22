@@ -12,7 +12,9 @@ it("海外コーチ向けの英語の通知：Wise と翻訳の委託、学習�
   expect(html).toContain('lang="en"');
   expect(html).toContain("Privacy Notice for Overseas Coaches");
   expect(html).toContain("Wise Payments Japan (Japan): sending your fees.");
-  expect(html).toContain("Anthropic does not use the text we send to train its AI models.");
+  expect(html).toContain("OpenAI does not use content sent through its API to train its models unless we opt in, and we have not opted in.");
+  expect(html).toContain("up to 30 days to monitor for abuse, and longer where required by law");
+  expect(html).not.toContain("seven years");
   expect(html).toContain("may contain health information");
   expect(html).toContain("do not guarantee that health information is fully blocked");
   expect(html).toContain("we never use information about injuries or physical condition");
@@ -25,12 +27,12 @@ it("海外コーチ向けの英語の通知：Wise と翻訳の委託、学習�
 
 it("プライバシーポリシー：翻訳と Wise を委託先に加え、改善利用は個人を特定できない形・要配慮情報なし・手動で、英語の通知へリンクする", () => {
   const html = renderToStaticMarkup(<PrivacyPolicy />);
-  expect(html).toContain("<li>Anthropic は、送られた文章を AI の学習に使いません。</li>");
+  expect(html).toContain("<li>OpenAI は、API で送られた内容を、運営者が明示的に許可しない限り AI の学習に使いません。運営者は許可していません。応答を OpenAI に保存させない設定で送ります。OpenAI は、不正利用の監視のため、受け取った内容と生成した内容を最長30日間保持することがあり、法令等で必要な場合はそれより長く保持することがあります。</li>");
   expect(html).toContain("個人を特定できない形にして、翻訳の用語集と指示文の改善に使います");
   expect(html).toContain("ケガや体調についての情報は使いません");
   expect(html).toContain("やりとりを自動で集めることはしません");
   expect(html).toContain("Wise Payments Japan（日本）: 海外コーチへの委託費の送金");
-  expect(html).toContain("言語の異なるコーチとのやりとりの翻訳（第3条）。送った内容は、AI の学習には使われません");
+  expect(html).toContain("言語の異なるコーチとのやりとりの翻訳（第3条）。OpenAI は、API で送られた内容を");
   expect(html).toContain('href="/legal/coach-privacy"');
 });
 

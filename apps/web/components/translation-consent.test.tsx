@@ -96,14 +96,15 @@ describe("TranslationConsent（申込みの黄色枠）", () => {
     expect(container.querySelector('[data-testid="translation-consent"]')).toBeNull();
   });
 
-  it("黄色枠に見出し・説明（送り先 Anthropic・米国）・チェックを出し、API を呼ばない", async () => {
+  it("黄色枠に見出し・説明（送り先 OpenAI・米国）・チェックを出し、API を呼ばない", async () => {
     await render(<TranslationConsent show coachName="Elliot" kind="standard" checked={false} onChange={() => {}} />);
     const box = container.querySelector('[data-testid="translation-consent"]');
     expect(box).not.toBeNull();
     expect(box?.className).toContain("border-amber-400/40");
     expect(box?.textContent).toContain("やり取りの翻訳について");
     expect(box?.textContent).toContain("Elliotさんとは使う言語が異なるため、この申込みのやり取り（質問文・回答文など）を翻訳して表示します。");
-    expect(box?.textContent).toContain("Anthropic、米国");
+    expect(box?.textContent).toContain("OpenAI、米国");
+    expect(box?.textContent).not.toContain("Anthropic");
     expect(box?.textContent).toContain("上記を確認し、この申込みのやり取りを翻訳することに同意します");
     expect(box?.textContent).not.toContain("撤回");
     const input = box?.querySelector("input[type=checkbox]") as HTMLInputElement;

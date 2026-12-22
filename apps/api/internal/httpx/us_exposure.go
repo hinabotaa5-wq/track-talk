@@ -13,6 +13,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
+	"github.com/hinata/track-talk/apps/api/internal/openai"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -55,6 +56,22 @@ var claudePrices = map[string]claudePrice{
 
 // unknownClaudePrice は表の最高単価以上（Fable 5.1 と同じ）。
 var unknownClaudePrice = claudePrice{input: 10, output: 50}
+
+// openaiPrice は翻訳（OpenAI）の1Mトークンあたりの米ドル単価。
+// 推論トークンは出力として課金されるので output で数える（usage.output_tokens は推論分を含む）。
+// キャッシュ入力（Terra は $0.05）の割引は数えず、入力は全量を input で数える。キャッシュ書き込みは
+// 別料金で usage に件数が出ないため、割引を入れると換算が実額より小さくなり得る（遮断の判定は過大側に倒す）。
+// 料金が変わったら直す（2026-12-23 確認：gpt-6.1-terra 入力 $1・キャッシュ入力 $0.05・出力 $5）。
+type openaiPrice struct {
+	input, output float64
+}
+
+var openaiPrices = map[string]openaiPrice{
+	"gpt-6.1-terra": {input: 1, output: 5},
+}
+
+// unknownOpenAIPrice は表にないモデル（TRANSLATION_MODEL の上書きなど）。Claude の不明時と同じ高い単価で数え、過小にしない。
+var unknownOpenAIPrice = openaiPrice{input: 10, output: 50}
 
 var (
 	errUSExposureUserLimit  = errors.New("unpaid US exposure limit reached")
@@ -229,6 +246,42 @@ func claudeUsageYen(usage claude.Usage) float64 {
 	}
 	usd := (float64(usage.InputTokens)*in + float64(usage.OutputTokens)*out) / 1_000_000
 	return usd * usdToYen
+}
+
+// recordOpenAIUsage は翻訳（OpenAI）の1回の呼び出しの費用を記録する。成功・拒否・切れた応答のどれも数える。
+// 自動遮断（直近1時間の合計が上限超えで米国購入 OFF＋翻訳停止）は Claude 分と同じ cost_events で合算される。
+func (s *Server) recordOpenAIUsage(ctx context.Context, usage openai.Usage) {
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	s.recordCostEvent(recordCtx, "translation", openaiUsageYen(usage))
+}
+
+func openaiUsageYen(usage openai.Usage) float64 {
+	price, ok := openaiPrices[usage.Model]
+	if !ok {
+		price, ok = openaiPrices[openaiBaseModel(usage.Model)]
+	}
+	if !ok {
+		price = unknownOpenAIPrice
+	}
+	out := usage.OutputTokens
+	// 推論トークンは出力の内数。万一 output_tokens が推論分を含まない形で返っても過小にしない。
+	if usage.ReasoningTokens > out {
+		out = usage.ReasoningTokens
+	}
+	usd := (float64(usage.InputTokens)*price.input + float64(out)*price.output) / 1_000_000
+	return usd * usdToYen
+}
+
+// openaiBaseModel は応答のモデル名の日付付きスナップショット（gpt-6.1-terra-2026-12-01）を元の名前に戻す。
+func openaiBaseModel(model string) string {
+	if len(model) > 11 && model[len(model)-11] == '-' {
+		tail := model[len(model)-10:]
+		if len(tail) == 10 && tail[4] == '-' && tail[7] == '-' {
+			return model[:len(model)-11]
+		}
+	}
+	return model
 }
 
 func numericToFloat(n pgtype.Numeric) (float64, error) {
