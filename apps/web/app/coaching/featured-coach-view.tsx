@@ -170,8 +170,10 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
 // 375px 未満（360px 級の Android、約200px）は 15px（約193px）、375px 以上（iPhone SE、約215px）は 16px（約206px）、
 // 400px 以上（約240px）は 18px（約232px）、440px 以上（約280px）は 20px にする。320px 幅は 12px まで下げないと収まらないので対象外。
 const featuredLeadEnglishSizeClass = "text-[15px] min-[375px]:text-base min-[400px]:text-lg min-[440px]:text-xl";
+// 日本語の1行目「フォームや練習内容を」は 20px×10字＝200px で、360px 幅の見出し幅（約200px）とちょうど同じになり、
+// Noto Sans JP などでは端数で「を」だけが3行目に落ちる（12/22 iPhone 幅点検）。文字は 20px のまま、字間を -0.025em（tracking-tight、約195px）詰めて2行に収める。
 function featuredLeadSizeClass(): string {
-  return currentLocale() === "en" && englishLoaded() ? featuredLeadEnglishSizeClass : "text-xl";
+  return currentLocale() === "en" && englishLoaded() ? featuredLeadEnglishSizeClass : "text-xl tracking-tight";
 }
 
 // 受付中の固定 CTA（本体 #1041）。タップした瞬間から下部タブと同じ「画面を開いています」の幕（ScreenLoader）を出す。
@@ -299,8 +301,19 @@ function CoachPanel({ coach, headingID }: { coach: PublicCoach; headingID: strin
 // 流れ（1・2・3ステップ、本体 #1247）。各スライドのプロフィールと得られるものの間に1組ずつ置く。
 // スタンダード／プレミアムに分けず、文言はコーチ・プラン・受付状態によらず共通。見た目は #1222 で削除する前の節と同じ。
 // 可視の見出しは付けず、section のラベルだけ「添削の流れ」にする。
+// 日本語は文節ごとに inline-block で区切り、狭い枠でも「送／る」「回／答」のように語の途中で折れないようにする（12/22 iPhone 幅点検）。
+// 英語は語の区切りで折れるので、辞書の訳をそのまま出す。
+// label は L() を通した文言。日本語のときだけ breakAt 文字目で2つの文節に分ける。
+function featuredStepLabel(label: string, breakAt: number): ReactNode {
+  if (currentLocale() === "en" && englishLoaded()) return label;
+  return [label.slice(0, breakAt), label.slice(breakAt)].map((p, i) => <span key={i} className="inline-block">{p}</span>);
+}
 function FeaturedSteps() {
-  const steps = [L("動画と質問を送る"), L("コーチに届く"), L("48時間以内に回答")];
+  const steps = [
+    featuredStepLabel(L("動画と質問を送る"), 6),
+    featuredStepLabel(L("コーチに届く"), 4),
+    featuredStepLabel(L("48時間以内に回答"), 7),
+  ];
   return (
     <section aria-label={L("添削の流れ")} className="space-y-2">
       <ol data-testid="featured-steps" className="grid grid-cols-3 gap-2 text-center text-xs">

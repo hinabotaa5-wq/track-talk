@@ -10,6 +10,13 @@ export function isForeignCoach(countryCode: string | null | undefined): boolean 
   return !!countryCode && countryCode !== "JP";
 }
 
+// 申込者ごとに特定同意を求めるか。米国居住の方が米国のコーチに申し込むときは求めない
+// （2026-12-22 運営者決定）。API の foreignConsentRequired と同じ判定にする。
+export function foreignConsentRequired(residenceCountry: string | null | undefined, coachCountry: string | null | undefined): boolean {
+  if (!isForeignCoach(coachCountry)) return false;
+  return !(residenceCountry === "US" && coachCountry === "US");
+}
+
 export type ForeignCoachConsentBody = {
   foreign_coach_consent?: boolean;
   foreign_coach_consent_version?: string;

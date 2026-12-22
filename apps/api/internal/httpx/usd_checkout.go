@@ -303,7 +303,10 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 			return err
 		}
 		consentFields := map[string]string{}
-		validateForeignCoachConsent(consentFields, nominees[0].CountryCode, req.foreignCoachConsentReq)
+		// 米国居住×米国コーチでは特定同意を求めない（2026-12-22 運営者決定）。この経路の申込者は米国居住。
+		if foreignConsentRequired("US", nominees[0].CountryCode) {
+			validateForeignCoachConsent(consentFields, nominees[0].CountryCode, req.foreignCoachConsentReq)
+		}
 		// 言語が異なるコーチへの申込みは、この申込みの翻訳同意チェックが必須（本体 #2023）。
 		s.validateTranslationConsent(ctx, consentFields, owner, coachID, req.translationConsentReq)
 		if len(consentFields) > 0 {
@@ -419,9 +422,11 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 				return err
 			}
 		}
-		if err := recordForeignProvisionConsent(ctx, q, owner, owner, coachID, nominees[0].Name,
-			nominees[0].CountryCode, "review", orderID, items); err != nil {
-			return err
+		if foreignConsentRequired("US", nominees[0].CountryCode) {
+			if err := recordForeignProvisionConsent(ctx, q, owner, owner, coachID, nominees[0].Name,
+				nominees[0].CountryCode, "review", orderID, items); err != nil {
+				return err
+			}
 		}
 		// 翻訳同意の申込単位の記録（ref は海外コーチ記録と同じく review / orderID）。決済完了時に再検証しない。
 		if err := s.recordTranslationConsent(ctx, q, owner, coachID, translationConsentRef{translationRefReview, orderID}, req.translationConsentReq); err != nil {

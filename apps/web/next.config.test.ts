@@ -28,6 +28,9 @@ describe("contentSecurityPolicy", () => {
   });
 });
 
+// コーチ詳細 /coaches/〈ID〉 は #1412 で廃止。古い URL は UUID 形だけ /coaching へ送る（12/22 iPhone 幅点検）。
+const coachDetailSource = "/coaches/:id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
+
 describe("redirects", () => {
   it("/coaches と /（フィードを当面閉じる #1008）は /coaching へ（ちょうどだけ・暫定）、/posts も /coaching へ直接", async () => {
     const redirects = await nextConfig.redirects!();
@@ -36,13 +39,18 @@ describe("redirects", () => {
       { source: "/posts", destination: "/coaching", permanent: false },
       { source: "/coach/availability", destination: "/coach", permanent: false },
       { source: "/coaches", destination: "/coaching", permanent: false },
+      { source: coachDetailSource, destination: "/coaching", permanent: false },
       { source: "/", destination: "/coaching", permanent: false },
     ]);
   });
 
-  it("個別 URL を巻き込むワイルドカードを使わない", async () => {
+  it("個別 URL を巻き込むワイルドカードを使わない（廃止したコーチ詳細の UUID 形だけは例外）", async () => {
     const redirects = await nextConfig.redirects!();
-    for (const { source } of redirects) expect(source).not.toMatch(/:|\*/);
+    for (const { source } of redirects) {
+      if (source === coachDetailSource) continue;
+      expect(source).not.toMatch(/:|\*/);
+    }
+    expect(coachDetailSource).not.toMatch(/\*/);
   });
 });
 

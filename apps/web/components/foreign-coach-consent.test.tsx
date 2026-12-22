@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ForeignCoachConsent } from "./foreign-coach-consent";
-import { foreignCoachConsentBody, foreignCoachConsentVersion, isForeignCoach } from "@/lib/foreign-coach-consent";
+import { foreignCoachConsentBody, foreignCoachConsentVersion, foreignConsentRequired, isForeignCoach } from "@/lib/foreign-coach-consent";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
 
@@ -26,6 +26,24 @@ describe("ForeignCoachConsent", () => {
     for (const absent of ["グループのテーマ", "レーススタイル", "レースタイム", "練習の目的", "体のコンディション", "Anthropic", "同等水準"]) {
       expect(html).not.toContain(absent);
     }
+  });
+
+  it("米国居住の方が米国のコーチに申し込むときは何も出さない（2026-12-22 運営者決定）", () => {
+    expect(renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode="US" residenceCountry="US" />)).toBe("");
+    const gb = renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode="GB" residenceCountry="US" />);
+    expect(gb).toContain("上記を確認し、このコーチへのデータ提供に同意します");
+    const jp = renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode="US" residenceCountry="JP" />);
+    expect(jp).toContain("上記を確認し、このコーチへのデータ提供に同意します");
+  });
+
+  it("foreignConsentRequired は国外コーチで、米国×米国だけを除く", () => {
+    expect(foreignConsentRequired("US", "US")).toBe(false);
+    expect(foreignConsentRequired("US", "JP")).toBe(false);
+    expect(foreignConsentRequired("JP", "JP")).toBe(false);
+    expect(foreignConsentRequired("JP", "US")).toBe(true);
+    expect(foreignConsentRequired("US", "GB")).toBe(true);
+    expect(foreignConsentRequired(null, "US")).toBe(true);
+    expect(foreignConsentRequired(undefined, null)).toBe(false);
   });
 
   it("GB のコーチでは同等水準の文を出し、米国の導線は出さない", () => {
