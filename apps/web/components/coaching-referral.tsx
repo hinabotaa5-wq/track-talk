@@ -24,6 +24,36 @@ export async function checkReferralInput(code: string, token: string | null): Pr
   return "invalid";
 }
 
+// useReferralCheck は、入力中の紹介コードを少し待ってから確かめる（本番点検 12/22）。
+// 確かめ終わって使えると分かったコードだけ "ok" にし、それまでは割引を見せない（"checking"）。
+// 使えないコードは理由を返し、確定を押す前に欄の下へ出す。確定時の checkReferralInput はそのまま残す。
+export type ReferralCheckStatus = "empty" | "checking" | "unchecked" | "ok" | Exclude<ReferralWarning, false>;
+
+export function useReferralCheck(code: string, token: string | null, enabled: boolean, delayMs = 400): ReferralCheckStatus {
+  const trimmed = enabled ? code.trim() : "";
+  const [checked, setChecked] = useState<{ code: string; status: ReferralCheckStatus } | null>(null);
+  useEffect(() => {
+    if (!trimmed) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      checkReferralInput(trimmed, token)
+        .then((status) => { if (active) setChecked({ code: trimmed, status }); })
+        // 確かめられないとき（通信失敗）は割引も警告も見せない。確定時にもう一度確かめる。
+        .catch(() => { if (active) setChecked({ code: trimmed, status: "unchecked" }); });
+    }, delayMs);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [trimmed, token, delayMs]);
+  if (!trimmed) return "empty";
+  return checked?.code === trimmed ? checked.status : "checking";
+}
+
+export function referralWarningOf(status: ReferralCheckStatus): ReferralWarning {
+  return status === "empty" || status === "checking" || status === "unchecked" || status === "ok" ? false : status;
+}
+
 // useMyReferral は、自分の紹介コードの周（有効な周、なければ直近に終了した周）を読む。
 // 読み込み前・失敗時は loaded=false のまま。
 // 本体 #1009：読んだ値は「どの利用者の分か」と組で持ち、表示中の利用者と一致するときだけ返す（切替直後は未読込扱い）。
@@ -56,10 +86,11 @@ function useMyReferral(token: string | null | undefined) {
   return { loaded: state.loaded, referral: state.referral };
 }
 
-export function ReferralInput({ code, onChange, warning, disabled, token }: {
+export function ReferralInput({ code, onChange, warning, checking = false, disabled, token }: {
   code: string;
   onChange: (value: string) => void;
   warning: ReferralWarning;
+  checking?: boolean;
   disabled?: boolean;
   token?: string | null;
 }) {
@@ -78,6 +109,7 @@ export function ReferralInput({ code, onChange, warning, disabled, token }: {
       : warning === "self" ? <p role="status" className="text-xs text-amber-300">{L("自分の紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
       : warning === "not_first_purchase" ? <p role="status" className="text-xs text-amber-300">{L("紹介コードの20%割引は初回購入だけ使えます。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
       : warning ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p> : null}
+    {checking && !warning ? <p role="status" className="text-xs text-slate-300">{L("紹介コードを確認しています")}</p> : null}
     {noOwnCode ? <p className="text-xs">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p> : null}
   </div>;
 }

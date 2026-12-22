@@ -4,7 +4,7 @@ import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { TranslationConsent } from "@/components/translation-consent";
 import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
 import { useHeaderBackOverride } from "@/components/header-back-override";
-import { ReferralInput, checkReferralInput, type ReferralWarning } from "@/components/coaching-referral";
+import { ReferralInput, checkReferralInput, useReferralCheck, referralWarningOf, type ReferralWarning } from "@/components/coaching-referral";
 import { formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { detectBrowserLocale, L } from "@/lib/i18n";
 import { EligibilityCardNotice, UsLegalConsentCheckboxes, usConsentBody, useResidence, usOrderingClosed } from "@/components/us-legal-consent";
@@ -400,7 +400,9 @@ export function PremiumRequestForm() {
     ?? couponOptions.find((option) => option.usable);
   const couponBlocked = !isUS && !!coach && !selectedCoupon;
   const method = chosenMethod === "coupon" && couponBlocked ? "card" : chosenMethod;
-  const referralDiscountYen = !isUS && method !== "coupon" && referralCode.trim() ? Math.floor(priceYen * 20 / 100) : 0;
+  // 割引は、入力した紹介コードが使えると確かめられてから見せる（本番点検 12/22：無効なコードでも −20% が出ていた）。
+  const referralStatus = useReferralCheck(referralCode, token, !isUS && !!estimate?.payments && method === "card");
+  const referralDiscountYen = !isUS && method !== "coupon" && referralStatus === "ok" ? Math.floor(priceYen * 20 / 100) : 0;
   const couponYen = !isUS && method === "coupon" ? selectedCoupon?.discount ?? 0 : referralDiscountYen;
   const cashPrice = couponCashPrice(priceYen, couponYen);
   const cashPayment = !!estimate?.payments && (isUS || cashPrice > 0);
@@ -886,7 +888,7 @@ export function PremiumRequestForm() {
             </div>
           )}
         >
-          {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning} disabled={pending}
+          {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} disabled={pending}
             onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
           <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
           {residenceCountry === "US" ? (
