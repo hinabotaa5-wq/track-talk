@@ -97,7 +97,8 @@ export function InstallGuide() {
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
   // 固定バー（申し込みボタン等）の上に積むときの bottom（px）。バーが無い画面では null（通常位置）。
-  const [stackedBottomPx, setStackedBottomPx] = useState<number | null>(null);
+  // 測った画面（pathname）と一緒に持ち、画面が変わったら古い値を当てない。
+  const [stacked, setStacked] = useState<{ pathname: string; bottomPx: number | null } | null>(null);
   // バナーの実測高さ（px）。通常位置ではこの高さ分の余白を本文側に確保し、
   // ページ最下部のボタン等がバナーの裏に隠れたままにならないようにする（本体 #2278）。
   const bannerRef = useRef<HTMLDivElement | null>(null);
@@ -190,15 +191,12 @@ export function InstallGuide() {
   const showBanner = platform !== null && platform !== "other" && !standalone && !dismissed && !open
     && pathname !== "/me/install" && isInstallGuideSecondVisitOrLater(visitCount);
   const navHidden = hidesBottomNav(pathname);
+  const stackedBottomPx = stacked?.pathname === pathname ? stacked.bottomPx : null;
 
   // 固定バー（data-bottom-action-bar）の出現・消滅・高さ変化に追随して、バナーをその上に積む（本体 #1614）。
   // バーが無い画面では null に戻し、従来のクラス指定の位置を使う。
   useEffect(() => {
-    if (!showBanner) {
-      // 非表示のあいだに古い積み上げ位置を残すと、再表示直後に一瞬ずれる。
-      setStackedBottomPx((prev) => (prev === null ? prev : null));
-      return;
-    }
+    if (!showBanner) return;
     const observed = new Set<Element>();
     const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
     function measure() {
@@ -225,7 +223,7 @@ export function InstallGuide() {
           visible: style.display !== "none",
         };
       }));
-      setStackedBottomPx((prev) => (prev === next ? prev : next));
+      setStacked((prev) => (prev?.pathname === pathname && prev.bottomPx === next ? prev : { pathname, bottomPx: next }));
     }
     // 出現・消滅は childList、コメント入力の開始・終了（bottom だけが変わる）は body の属性で拾う。
     // バナー自身の位置変更は style 属性なので監視対象に含まれず、自己発火しない。
