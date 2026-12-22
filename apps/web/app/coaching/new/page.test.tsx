@@ -1989,3 +1989,44 @@ it("指定コーチが自己申込みのときはその理由を表示する", a
   expect(container.textContent).toContain("ご自身のコーチアカウントには申し込めません");
   expect(container.textContent).not.toContain("このコーチは現在、スタンダードを受け付けていません");
 });
+
+// 本番点検 12/22：無効な紹介コードでも確定前に −20% が出ていた。確かめてから割引を見せ、使えない理由は確定前に出す。
+async function typeReferral(code: string, check: () => unknown) {
+  await openReviewConfirm({});
+  const baseApi = mocks.api.getMockImplementation()!;
+  mocks.api.mockImplementation(async (path: string, options?: unknown) => {
+    if (path === "/v1/coaching/referrals/check") return check();
+    return baseApi(path, options);
+  });
+  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, code);
+    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return referralInput;
+}
+
+it("紹介コードは確かめ終わるまで割引を見せず、無効なら確定前に理由を出す（本番点検 12/22）", async () => {
+  await typeReferral("BAD123", () => ({ valid: false, reason: "invalid" }));
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).toContain("紹介コードを確認しています");
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).not.toContain("紹介コードを確認しています");
+  expect(confirmSection()?.textContent).toContain("この紹介コードは使えません。");
+});
+
+it("使える紹介コードは確かめたあとに割引を見せる（本番点検 12/22）", async () => {
+  await typeReferral("GOOD12", () => ({ valid: true }));
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  expect(confirmSection()?.textContent).toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
+});
+
+it("紹介コードを確かめる通信が失敗しても、割引も「使えません」も出さない（本番点検 12/22）", async () => {
+  await typeReferral("GOOD12", () => { throw new Error("network"); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
+});

@@ -11,6 +11,7 @@ import {
   healthInfoNoticeJa,
   usConfirmRows,
   usEmail,
+  usTaxQuoteErrorMessage,
 } from "./us-copy";
 
 const webRoot = join(__dirname, "..");
@@ -93,4 +94,14 @@ it("usConfirmRows labels the discount row by kind", () => {
   expect(usConfirmRows(input)[1]).toEqual({ label: "クーポン", value: "−$10.00" });
   expect(usConfirmRows({ ...input, discountKind: "coupon" })[1].label).toBe("クーポン");
   expect(usConfirmRows({ ...input, discountKind: "referral" })[1]).toEqual({ label: "紹介コード割引（20%OFF）", value: "−$10.00" });
+});
+
+// 本番点検 12/22：米国で無効な紹介コードを入れると「税額を確認できませんでした」と出ていた。
+it("紹介コードが使えないときは、税ではなく紹介コードの問題だと分かる文を出す", () => {
+  expect(usTaxQuoteErrorMessage("referral_discount_unavailable:invalid")).toBe("この紹介コードは使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+  expect(usTaxQuoteErrorMessage("referral_discount_unavailable:self")).toBe("自分の紹介コードは使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+  expect(usTaxQuoteErrorMessage("referral_discount_unavailable:not_first_purchase")).toContain("初回購入だけ");
+  expect(usTaxQuoteErrorMessage("referral_discount_unavailable:already_counted")).toContain("すでに数えられている");
+  expect(usTaxQuoteErrorMessage("discount_stacking_not_allowed")).toBe("紹介コードの20%割引とクーポンは併用できません。どちらか1つを選んでください");
+  expect(usTaxQuoteErrorMessage("unknown")).toBe("税額を確認できませんでした。入力内容を確認して、もう一度お試しください。");
 });

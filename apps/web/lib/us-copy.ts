@@ -62,7 +62,23 @@ export function usTaxQuoteErrorMessage(code: string, reasons: readonly string[] 
   if (code === "sales_tax_state_suspended" && reasons.includes("health_data_state_suspended")) {
     return L("売上税と健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。");
   }
+  // 紹介コードが使えないときは税の問題ではないので、紹介コードのことだと分かる文にする（本番点検 12/22）。
+  // API のコードは referral_discount_unavailable:<理由>。
+  if (code.startsWith("referral_discount_unavailable")) {
+    switch (code.slice("referral_discount_unavailable:".length)) {
+      case "self":
+        return L("自分の紹介コードは使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+      case "not_first_purchase":
+        return L("紹介コードの20%割引は初回購入だけ使えます。紹介コード欄を空にすると、定価で税額を確認できます。");
+      case "already_counted":
+        return L("この紹介コードの紹介者には、あなたの購入がすでに数えられているため、割引は使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+      default:
+        return L("この紹介コードは使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+    }
+  }
   switch (code) {
+    case "discount_stacking_not_allowed":
+      return L("紹介コードの20%割引とクーポンは併用できません。どちらか1つを選んでください");
     case "health_data_state_suspended":
       return L("健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。");
     case "sales_tax_state_suspended":

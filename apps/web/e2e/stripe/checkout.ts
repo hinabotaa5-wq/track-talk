@@ -100,7 +100,7 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   // 住所欄を開くための「支払う」より前に外す。run 49556545552 ではチェックが残ったまま
   // 「支払う」を押しても住所欄が開かなかったため、電話番号の未入力が先に止めた可能性を潰す。
   const save = form.getByRole("checkbox", { name: "次回以降のチェックアウトを迅速にするために情報を保存" });
-  if (await save.isChecked().catch(() => false)) await save.uncheck();
+  await uncheckLinkSave(form, save);
   const payButton = form.getByRole("button", { name: "支払う", exact: true });
   if (address) {
     // 住所は最初、候補を出す1つの欄（combobox「住所」）だけが出ていて、1行目・市区町村・州・郵便番号の欄は隠れている。
@@ -145,6 +145,17 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
   await payButton.click();
   if (threeDSecure) await completeTestThreeDSecure(page);
+}
+
+// Link の「情報を保存」を外す。Stripe の画面によっては、チェックボックス本体を押しても状態が変わらない
+// （run 50947195915：aria-checked=true のまま「Clicking the checkbox did not change its state」）。
+// そのときは横の文言（ラベル）を押して外す。どちらでも外れなければ、ここで分かるように失敗させる。
+async function uncheckLinkSave(form: Frame, save: ReturnType<Frame["getByRole"]>) {
+  if (!(await save.isChecked().catch(() => false))) return;
+  await save.uncheck({ timeout: 5_000 }).catch(() => undefined);
+  if (!(await save.isChecked().catch(() => false))) return;
+  await form.getByText("次回以降のチェックアウトを迅速にするために情報を保存", { exact: true }).click({ timeout: 5_000 }).catch(() => undefined);
+  await expect(save).not.toBeChecked({ timeout: 5_000 });
 }
 
 // テストモードの 3D セキュアの画面（入れ子の iframe）で「完了」を押す。
