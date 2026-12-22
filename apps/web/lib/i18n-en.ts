@@ -2228,6 +2228,12 @@ export const en: Readonly<Record<string, string>> = {
   "描き込む動画": "Video to draw on",
   "描き込みたいところで動画を止めて、「このコマに描き込む」を押してください。": "Pause the video where you want to draw, then press \"Draw on this frame\".",
   "このコマに描き込む": "Draw on this frame",
+  // 動画のスロー再生・コマ送り・再生位置スクラバー（レーンI）。
+  "再生位置": "Playback position",
+  "1コマ戻す": "Back one frame",
+  "1コマ進む": "Forward one frame",
+  "再生速度": "Playback speed",
+  "再生速度{rate}倍": "Playback speed {rate}x",
   "注釈写真の描き込み": "Drawing area for the annotated photo",
   "道具": "Tools",
   "色": "Color",
