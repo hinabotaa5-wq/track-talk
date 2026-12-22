@@ -477,7 +477,8 @@ it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1
   await flush();
   expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual([
     "アップロード完了",
-    "アップロードに失敗しました再試行",
+    // 失敗理由もその場に出る（本体 #2280）。
+    "アップロードに失敗しました再試行failed",
   ]);
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してお支払いへ").click());
@@ -781,8 +782,9 @@ it("T4: 送信失敗・変換待ちの失敗（タイムアウト）があって
   await act(async () => readies.waits.get("coaching/v2")!.reject(new Error("動画の準備に時間がかかっています。しばらくしてからもう一度試してください")));
   await readies.finish("coaching/v3");
   expect(statuses()).toEqual([
-    "アップロードに失敗しました再試行",
-    "アップロードに失敗しました再試行",
+    // 失敗理由もその場に出る（本体 #2280）。
+    "アップロードに失敗しました再試行send failed",
+    "アップロードに失敗しました再試行動画の準備に時間がかかっています。しばらくしてからもう一度試してください",
     "アップロード完了",
   ]);
   // 失敗したまま確定 → 失敗分は再試行されるが、その再試行も失敗すれば POST は送らない。
@@ -1371,9 +1373,11 @@ it("#2089: 61秒はそのグループに長さ制限、60秒以内・100MB超は
   const group = groups()[0];
   duration.mockResolvedValueOnce(61);
   await addVideo(group, "long.mp4", null);
-  expect(group.textContent).toContain("long.mp4");
-  expect(group.textContent).toContain("60秒以内にしてください");
-  expect(group.textContent).not.toContain("100MB");
+  // 理由は入力欄直下の alert に出る（案内文の100MBと区別する。本体 #2280）。
+  const longAlert = group.querySelector('[role="alert"]')?.textContent ?? "";
+  expect(longAlert).toContain("long.mp4");
+  expect(longAlert).toContain("60秒以内にしてください");
+  expect(longAlert).not.toContain("100MB");
   expect(group.querySelectorAll('[data-testid="premium-video"]')).toHaveLength(0);
   const input = group.querySelector('input[type="file"]') as HTMLInputElement;
   const big = new File(["x"], "big.mp4", { type: "video/mp4" });
@@ -1382,9 +1386,10 @@ it("#2089: 61秒はそのグループに長さ制限、60秒以内・100MB超は
   Object.defineProperty(input, "files", { configurable: true, value: [big] });
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
   await flush();
-  expect(group.textContent).toContain("big.mp4");
-  expect(group.textContent).toContain("100MB以内の動画にしてください");
-  expect(group.textContent).not.toContain("60秒以内にしてください");
+  const bigAlert = group.querySelector('[role="alert"]')?.textContent ?? "";
+  expect(bigAlert).toContain("big.mp4");
+  expect(bigAlert).toContain("100MB以内の動画にしてください");
+  expect(bigAlert).not.toContain("60秒以内にしてください");
   expect(signCalls()).toBe(0);
 });
 

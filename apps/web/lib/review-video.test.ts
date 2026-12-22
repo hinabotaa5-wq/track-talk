@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sameVideoFile, videoDuration, videoLimitProblemText, videoLimitProblems } from "./review";
+import { isSupportedVideoFile, sameVideoFile, videoDuration, videoLimitProblemText, videoLimitProblems } from "./review";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -45,5 +45,20 @@ describe("sameVideoFile", () => {
     expect(sameVideoFile(a, b)).toBe(true);
     expect(sameVideoFile(a, a)).toBe(true);
     expect(sameVideoFile(a, c)).toBe(false);
+  });
+});
+
+// 本体 #2280：mp4・mov・webm 以外は選んだ時点で弾く（アップロード後の無言拒否にしない）。
+describe("isSupportedVideoFile", () => {
+  it("mp4・mov・webm は可、avi 等は不可", () => {
+    expect(isSupportedVideoFile({ name: "a.mp4", type: "video/mp4" })).toBe(true);
+    expect(isSupportedVideoFile({ name: "a.mov", type: "video/quicktime" })).toBe(true);
+    expect(isSupportedVideoFile({ name: "a.webm", type: "video/webm" })).toBe(true);
+    expect(isSupportedVideoFile({ name: "a.avi", type: "video/x-msvideo" })).toBe(false);
+    expect(isSupportedVideoFile({ name: "a.mkv", type: "video/x-matroska" })).toBe(false);
+  });
+  it("種別が空なら拡張子で判定する", () => {
+    expect(isSupportedVideoFile({ name: "IMG_0001.MOV", type: "" })).toBe(true);
+    expect(isSupportedVideoFile({ name: "a.avi", type: "" })).toBe(false);
   });
 });
