@@ -164,8 +164,20 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ }).last();
     if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
   }
+  // 支払いが進まないときの原因を CI のログで読めるように、Stripe の API が断った応答を記録する（テストモード、本体 #2248）。
+  page.on("response", async (res) => {
+    if (res.status() < 400 || !/stripe\.com/.test(res.url())) return;
+    const body = await res.text().catch(() => "");
+    console.log(`[stripe-response] ${res.status()} ${res.url().split("?")[0]} ${body.slice(0, 600)}`);
+  });
   await payButton.click();
-  if (threeDSecure) await completeTestThreeDSecure(page);
+  if (threeDSecure) {
+    await completeTestThreeDSecure(page).catch(async (err) => {
+      console.log(`[stripe-stuck] frames=${page.frames().map((f) => f.url().split("?")[0]).join(" | ")}`);
+      console.log(`[stripe-stuck] form=${(await form.locator("body").innerText().catch(() => "")).replace(/\n+/g, " / ").slice(0, 3000)}`);
+      throw err;
+    });
+  }
 }
 
 // 本体 #2248：確認画面の請求先住所が、Checkout の「配送」と「請求詳細」の両方に入力済み（要約の表示と「変更」ボタン）で
