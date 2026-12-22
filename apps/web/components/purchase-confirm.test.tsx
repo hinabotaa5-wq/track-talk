@@ -129,3 +129,21 @@ it("表示直後に最上部へスクロールし、topContent を確認項目�
     window.scrollTo = original;
   }
 });
+
+// 本体 #2282：総額と確定ボタンを下部に固定表示する。
+it("総額行があるときは固定欄に金額と確定ボタンを出し、無いときは金額を出さない", async () => {
+  await act(async () => root.render(
+    <PurchaseConfirm rows={[{ label: "内容", value: "スタンダード" }, { label: "総額", value: "500円（税込）" }]}
+      confirmLabel="確定してお支払いへ" onConfirm={() => {}} onBack={() => {}} />,
+  ));
+  const sticky = container.querySelector('[data-testid="purchase-confirm-sticky"]')!;
+  expect(sticky.className).toContain("sticky");
+  expect(sticky.textContent).toContain("総額");
+  expect(sticky.textContent).toContain("500円（税込）");
+  expect([...sticky.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["確定してお支払いへ", "戻って直す"]);
+
+  await render({});
+  const bare = container.querySelector('[data-testid="purchase-confirm-sticky"]')!;
+  expect(bare.textContent).not.toContain("総額");
+  expect([...bare.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["確定してお支払いへ", "戻って直す"]);
+});

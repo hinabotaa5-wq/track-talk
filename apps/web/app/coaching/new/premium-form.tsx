@@ -28,15 +28,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { UploadProgress } from "@/components/upload-progress";
+import { CharCounter } from "@/components/text-length";
+import { pasteCutCount } from "@/lib/text-length";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { VideoUploadState, type VideoUploadStatus } from "@/components/video-upload-state";
+import { VideoFileInput } from "@/components/video-file-input";
 import { scrollToFirstProblem, type ProblemTarget } from "@/lib/form-scroll";
 import { apiFetch, apiErrorText, ApiRequestError } from "@/lib/api";
 import { loginPathFrom } from "@/lib/safe-next";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, needsVideoReadyWait, sendVideoToCloudinary, waitForVideoReady, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
-import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, sameVideoFile, videoDuration, videoLimitProblemText, videoLimitProblems } from "@/lib/review";
+import { isSupportedVideoFile, maxReviewSeconds, reviewEvents, reviewPayMethodLabels, sameVideoFile, videoDuration, videoLimitProblemText, videoLimitProblems } from "@/lib/review";
 import { couponCashPrice, couponCount, pricedCouponOptions, type CouponAccount } from "@/lib/coaching-coupons";
 import { formatYen, formatDisplayPrice } from "@/lib/format";
 import { maxPremiumVideoNoteChars, maxPremiumVideos, premiumVideoInputLimits } from "@/lib/premium";
@@ -520,8 +523,13 @@ export function PremiumRequestForm() {
     if (!picked) return;
     // 種別（MIME）が動画でないファイルは、容量・長さを見る前に知らせる（本体 #1109）。
     // 理由はその組の中にファイル名付きで出し、無言で消えたように見せない（本体 #2089）。
-    if (!picked.type.startsWith("video/")) {
+    if (picked.type && !picked.type.startsWith("video/")) {
       setUnitVideoError({ unitKey, text: `${picked.name}${L("：")}${L("動画ファイルを選んでください")}` });
+      return;
+    }
+    // mp4・mov・webm 以外は、アップロード後に弾かれる前に理由を出す（本体 #2280）。
+    if (!isSupportedVideoFile(picked)) {
+      setUnitVideoError({ unitKey, text: `${picked.name}${L("：")}${L("mp4・mov・webmの動画を選んでください")}` });
       return;
     }
     // 長さと容量の両方を見て、どちらに引っかかったか分かる文言を出す（本体 #2089）。
@@ -530,7 +538,8 @@ export function PremiumRequestForm() {
       setUnitVideoError({ unitKey, text: `${picked.name}${L("：")}${videoLimitProblemText(problems)}` });
       return;
     }
-    setUnitVideoError(null);
+    // 他の組の拒否理由は消さない（本体 #2280）。
+    setUnitVideoError((prev) => (prev?.unitKey === unitKey ? null : prev));
     const current = unitsRef.current.find((unit) => unit.key === unitKey);
     if (!current || current.video) return;
     const key = nextKey.current++;
@@ -795,7 +804,7 @@ export function PremiumRequestForm() {
             </div>
           )}
         >
-          {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} disabled={pending}
+          {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
             onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
           <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
           {residenceCountry === "US" ? (
@@ -891,7 +900,7 @@ export function PremiumRequestForm() {
                       {duplicateVideoKeys.has(video.key) ? (
                         <p role="alert" className="text-sm text-amber-200">{L("同じ動画が複数入っています。意図したものでなければ、どちらかを外してください")}</p>
                       ) : null}
-                      <VideoUploadState status={video.upload_status} percent={video.upload_progress.percent} disabled={pending} onRetry={() => retryUpload(video.key)} testId="premium-video-upload-status" />
+                      <VideoUploadState status={video.upload_status} percent={video.upload_progress.percent} disabled={pending} onRetry={() => retryUpload(video.key)} testId="premium-video-upload-status" errorText={video.upload_error} />
                       <div className="space-y-1">
                         <label htmlFor={`premium-subject-${video.key}`} className="block text-xs font-semibold text-slate-300">
                           {subjectDescriptionLabel()}
@@ -941,21 +950,17 @@ export function PremiumRequestForm() {
                       })}
                     </div>
                   ) : (
-                    <label className="block space-y-1">
-                      <span className="font-semibold">{L("動画を追加する")}</span>
-                      <input
-                        className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
-                        type="file"
-                        accept="video/mp4,video/quicktime,video/webm"
-                        value=""
-                        onChange={(e) => void addVideo(unit.key, e.target.files?.[0] ?? null)}
+                    <div className="space-y-1">
+                      <VideoFileInput
+                        label={L("動画を追加する")}
+                        error={unitVideoError?.unitKey === unit.key ? unitVideoError.text : null}
                         disabled={pending}
-                        aria-invalid={problemIDs.has(`video-${unit.key}`) || undefined}
+                        onPick={(picked) => addVideo(unit.key, picked)}
                       />
                       {problemIDs.has(`video-${unit.key}`) ? <span role="alert" className="block text-sm text-red-400">{L("動画{n}：動画を追加してください", { n: unitIndex + 1 })}</span> : null}
-                    </label>
+                    </div>
                   )}
-                  {unitVideoError?.unitKey === unit.key ? <span role="alert" className="block text-sm text-red-400">{unitVideoError.text}</span> : null}
+                  {unit.video && unitVideoError?.unitKey === unit.key ? <span role="alert" className="block text-sm text-red-400">{unitVideoError.text}</span> : null}
                   <label className="block space-y-1">
                     <span className="block text-xs font-semibold text-slate-300">{L("この動画について見てほしいこと")}</span>
                     <Textarea rows={3} name="note" data-note-key={unit.key} data-contact-field={noteField} value={unit.note}
@@ -1011,7 +1016,7 @@ export function PremiumRequestForm() {
             <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             <div className="flex flex-wrap gap-2">
-              <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : priceYen) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
+              <button type="button" aria-pressed={method === "card"} aria-label={isUS ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : priceYen) })} onClick={() => setMethod("card")} className={`${chip(method === "card")} [word-break:keep-all]`}>
                 {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : L("{v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : priceYen) })}
                 {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
               </button>

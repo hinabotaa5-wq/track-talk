@@ -126,7 +126,8 @@ it("返答を送ると中央カードが出て3秒で消え、返答は残る", 
   await act(async () => submitButton("返答を送る").click());
   expect(document.querySelector('[role="status"]')?.textContent).toContain("返答を送りました");
   expectOverlay();
-  expect(scroll).not.toHaveBeenCalled();
+  // 本体 #2286：送信後は「あなたの回答」見出しが見える位置へスクロールする。
+  expect(scroll).toHaveBeenCalled();
   await expectBannerExpires("腕振りが良い");
 });
 
@@ -206,6 +207,8 @@ it("返答フォームの項目名は4つ＋見本動画で改善点は1欄だ�
     expect(text).not.toContain(stale);
   }
   expect(form.querySelectorAll("textarea")).toHaveLength(4);
+  // 本体 #2279: id/name が無い入力欄は DevTools Issues に欄ごとに数えられる。
+  expect([...form.querySelectorAll("textarea")].map((t) => t.getAttribute("name"))).toEqual(["good_point", "fix_points", "drill", "hitokoto"]);
 });
 
 // 送信内容は改善点1つ・コーチなら明日から何をするか（hitokoto）1つで、成功すると完了バナーが出る。
@@ -285,7 +288,7 @@ it("B1: コーチ（en）には相談文が英語メイン＋日本語原文の�
   apiFetch.mockResolvedValue({ ...base, question_en: "My start is slow" });
   await renderPage();
   expect(container.textContent).toContain("My start is slow");
-  expect(container.querySelector("p[lang='ja']")?.textContent).toBe("スタートが遅いです");
+  expect(container.querySelector("p[lang='ja']")?.textContent).toBe("原文: スタートが遅いです");
   expect(questionHeadings()).not.toContain("Your question");
   expect(questionHeadings()).not.toContain("相談内容");
 });
@@ -299,7 +302,7 @@ it("B4: 英訳が null なら、en でも原文だけ", async () => {
 
 // 本体 #1068: 「依頼内容」枠の中に「相談内容」の見出しは出さない（本文・作成日時・選手情報は従来どおり）。
 function questionHeadings() {
-  const section = container.querySelector('section[aria-label="依頼内容"], section[aria-label="Your request"]')!;
+  const section = container.querySelector("section[aria-label='選手の依頼'], section[aria-label=\"Athlete's request\"]")!;
   expect(section).not.toBeNull();
   return [...section.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => h.textContent);
 }
@@ -308,7 +311,7 @@ it("依頼内容（動画→相談文）は吹き出しにせず上にまとめ�
   apiFetch.mockImplementation(async (path: string) => path.includes("/consultations") ? emptyRoom : { ...responded, status: "returned", video_url: "https://example.com/run.mp4", thumbnail_url: "https://example.com/run.jpg" });
   await renderPage();
   const question = [...container.querySelectorAll("p")].find((p) => p.textContent === base.question)!;
-  const request = question.closest('section[aria-label="依頼内容"]')!;
+  const request = question.closest('section[aria-label="選手の依頼"]')!;
   expect(request).not.toBeNull();
   expect(request.querySelector("time")?.getAttribute("datetime")).toBe(base.created_at);
   expect(questionHeadings()).not.toContain("相談内容");
@@ -380,7 +383,7 @@ it("英語の Response sent も中央カードで3秒後に消える", async () 
   await act(async () => submitButton("Send response").click());
   expect(document.querySelector('[role="status"]')?.textContent).toContain("Response sent");
   expectOverlay();
-  expect(scroll).not.toHaveBeenCalled();
+  expect(scroll).toHaveBeenCalled();
   await expectBannerExpires("腕振りが良い");
 });
 
@@ -463,7 +466,7 @@ it("B5: 値のある選手情報だけが相談内容と並んで表示される
   const withInfo = { ...base, focus_note: "接地で地面を押すこと", pb: "11秒20（2025年）", goal_time: null, wind_speed: "+1.2", body_condition: "" } as unknown as CoachReviewRequest;
   apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : withInfo));
   await renderPage();
-  const request = container.querySelector('section[aria-label="依頼内容"]')!;
+  const request = container.querySelector('section[aria-label="選手の依頼"]')!;
   const info = request.querySelector('dl[aria-label="選手情報"]')!;
   // 本体 #1201 T7：並びはフォームと同じ「自己ベスト → 風速 → 目標タイム → 意識していること」。値のある項目だけ出る。
   expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["自己ベスト", "風速", "意識していること"]);
@@ -479,7 +482,7 @@ it("#1201 T7: 全項目のある既存依頼は（どの選手か）→自己ベ
   const legacy = { ...base, subject_description: "3レーン", focus_note: "接地で地面を押すこと", pb: "11秒20（2025年）", goal_time: "10秒台", wind_speed: "+1.2", body_condition: "前日に脚が張っていた" } as unknown as CoachReviewRequest;
   apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : legacy));
   await renderPage();
-  const info = container.querySelector('section[aria-label="依頼内容"] dl[aria-label="選手情報"]')!;
+  const info = container.querySelector('section[aria-label="選手の依頼"] dl[aria-label="選手情報"]')!;
   expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["動画の中でどの選手か", "自己ベスト", "風速", "目標タイム", "意識していること", "その時の体のコンディション"]);
   expect([...info.querySelectorAll("dd")].at(-1)?.textContent).toBe("前日に脚が張っていた");
 });
@@ -497,7 +500,7 @@ it("T9: 動画の中でどの選手かは選手情報の先頭行に出る", asy
   const withSubject = { ...base, subject_description: "3レーン、青いユニフォーム", focus_note: "接地で地面を押すこと", pb: "11秒20（2025年）" } as unknown as CoachReviewRequest;
   apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : withSubject));
   await renderPage();
-  const info = container.querySelector('section[aria-label="依頼内容"] dl[aria-label="選手情報"]')!;
+  const info = container.querySelector('section[aria-label="選手の依頼"] dl[aria-label="選手情報"]')!;
   expect([...info.querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["動画の中でどの選手か", "自己ベスト", "意識していること"]);
   expect(info.querySelector("dd")?.textContent).toBe("3レーン、青いユニフォーム");
 });
@@ -624,6 +627,8 @@ it("プレミアム：グループごとに動画と意識・目的・レース�
   expect(labels).toEqual(["レース全体", "ミニハードル", "まとめ"]);
   expect(form.textContent).not.toContain("一言診断");
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  // 本体 #2279: id/name が無い入力欄は DevTools Issues に欄ごとに数えられる。
+  expect(areas.map((t) => t.getAttribute("name"))).toEqual(["sections.1", "sections.2", "summary"]);
   await fillTextarea(areas[0], "レースの回答");
   await fillTextarea(areas[1], "練習の回答");
   await fillTextarea(areas[2], "全体のまとめ");
@@ -1013,6 +1018,141 @@ it("#2093: 英語表示のプレミアムは単語数だけの案内・カウン
   }
 });
 
+
+// 本体 #2287：英語表示でも日本語本文は文字数で数えて表示し、判定と一致させる。合計も出す。
+it("#2287: 英語表示で日本語本文は文字数表示になり、直すと赤字エラーが消える", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  try {
+    apiFetch.mockImplementation(async (path: string) =>
+      path.includes("/consultations") ? emptyRoom : { ...base, answer_min_length_version: 1 },
+    );
+    await renderPage();
+    const form = [...container.querySelectorAll("form")].find((f) => f.textContent?.includes("170 words"))!;
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], "あ".repeat(60));
+    expect(form.textContent).toContain("Write at least 330 characters in total");
+    expect(form.textContent).toContain("Minimum met (60/50 characters)");
+    expect(form.textContent).toContain("60/1000 characters");
+    expect(form.textContent).toContain("Total: 60/330 characters");
+    expect(form.textContent).not.toContain("minimum.170");
+    expect(form.textContent).not.toContain("words");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(form.textContent).toContain("Enter the point to improve in at least 100 characters.");
+    expect(form.textContent).toContain("Enter at least 330 characters in total.");
+    // 下限を満たすまで直すと、再送信しなくても赤字エラーが消える。
+    await fillTextarea(areas[1], "い".repeat(110));
+    await fillTextarea(areas[2], "う".repeat(60));
+    await fillTextarea(areas[3], "え".repeat(110));
+    expect(form.textContent).not.toContain("Enter the point to improve in at least 100 characters.");
+    expect(form.textContent).not.toContain("Enter at least 330 characters in total.");
+    expect(form.textContent).toContain("Total: 340/330 characters");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
+// 本体 #2287：日本語表示でも英語本文は単語数で数えて表示する。
+it("#2287: 日本語表示で英語本文は単語数表示になる", async () => {
+  apiFetch.mockImplementation(async (path: string) =>
+    path.includes("/consultations") ? emptyRoom : { ...base, answer_min_length_version: 1 },
+  );
+  await renderPage();
+  const form = responseForm();
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "word ".repeat(30).trim());
+  expect(form.textContent).toContain("回答は全体で170 words以上");
+  expect(form.textContent).toContain("下限クリア（30/30 words）");
+  expect(form.textContent).toContain("合計30/170 words");
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("ドリルは30 words以上で入力してください");
+  expect(form.textContent).toContain("回答全体で170 words以上で入力してください");
+});
+
+// 本体 #2287：上限超過はその場で警告し、送信前に止め、直すと警告と赤字エラーが消える。
+it("#2287: スタンダードの上限超過をその場で警告し、直すと消える", async () => {
+  const posts: unknown[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") posts.push(path);
+    return { ...base, answer_min_length_version: 1 };
+  });
+  await renderPage();
+  const form = responseForm();
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(1001));
+  expect(form.textContent).toContain("上限を1文字超えています。1文字以上減らしてください");
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("良い点は1000文字以内で入力してください");
+  expect(posts).toEqual([]);
+  await fillTextarea(areas[0], "あ".repeat(100));
+  expect(form.textContent).not.toContain("上限を1文字超えています");
+  expect(form.textContent).not.toContain("良い点は1000文字以内で入力してください");
+});
+
+// 本体 #2287：プレミアムも合計表示・上限超過警告・エラー消去が同じ形。
+it("#2287: プレミアムの合計表示と上限超過警告、直すと赤字エラーが消える", async () => {
+  const sent: unknown[] = [];
+  const req = { ...premiumRequest, answer_min_length_version: 1 };
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") sent.push(JSON.parse(options.body ?? "{}"));
+    return req;
+  });
+  await renderPage();
+  const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("このグループは200文字以上で入力してください");
+  expect(form.textContent).toContain("まとめは100文字以上で入力してください");
+  await fillTextarea(areas[0], "あ".repeat(200));
+  await fillTextarea(areas[1], "い".repeat(200));
+  await fillTextarea(areas[2], "ま".repeat(100));
+  expect(form.textContent).not.toContain("このグループは200文字以上で入力してください");
+  expect(form.textContent).not.toContain("まとめは100文字以上で入力してください");
+  expect(form.textContent).toContain("合計500/500字");
+  await fillTextarea(areas[0], "あ".repeat(2001));
+  expect(form.textContent).toContain("上限を1文字超えています。1文字以上減らしてください");
+  await act(async () => submitButton("回答を送る").click());
+  expect(form.textContent).toContain("「レース全体」は2000文字以内で入力してください");
+  expect(sent).toEqual([]);
+  await fillTextarea(areas[0], "あ".repeat(200));
+  expect(form.textContent).not.toContain("「レース全体」は2000文字以内で入力してください");
+});
+
+// 本体 #2287：連絡先など長さ以外の赤字エラーは、長さを直しても消さない。
+it("#2287: 連絡先の赤字エラーは入力で消えない", async () => {
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      throw new ApiRequestError(422, {
+        error: {
+          code: "validation_error",
+          message: "入力内容を確認してください",
+          fields: { good_point: "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません" },
+        },
+      });
+    }
+    return { ...base, answer_min_length_version: 1 };
+  });
+  await renderPage();
+  const form = responseForm();
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  await fillTextarea(areas[0], "あ".repeat(60));
+  await fillTextarea(areas[1], "い".repeat(110));
+  await fillTextarea(areas[2], "う".repeat(60));
+  await fillTextarea(areas[3], "え".repeat(110));
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("連絡先らしきものは書けません");
+  await fillTextarea(areas[0], "か".repeat(60));
+  expect(form.textContent).toContain("連絡先らしきものは書けません");
+});
+
 // 本体 #2092：プレミアムの案内文を消し、各記入欄の上にグループの質問文と小さい動画を付ける。
 it("#2092 プレミアム：案内文が無く、記入欄の上に質問文と小さい動画が出る", async () => {
   apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : premiumRequest));
@@ -1142,4 +1282,68 @@ it("#2092 プレミアムの文字数不足でも該当欄へスクロールす�
   await act(async () => submitButton("回答を送る").click());
   expect(scroll).toHaveBeenCalled();
   expect(document.activeElement).toBe(areas[1]);
+});
+
+// 本体 #2286：Start前は「未開始」と出し、報酬額と期限の残り時間を出す。
+it("#2286 未開始の状態名・報酬額・残り時間を出す", async () => {
+  const notStarted = {
+    ...base,
+    started_at: null,
+    coach_reward_yen: 350,
+    due_at: new Date(Date.now() + 26.5 * 60 * 60 * 1000).toISOString(),
+  } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : notStarted));
+  await renderPage();
+  expect(container.textContent).toContain("状態: 未開始");
+  expect(container.textContent).toContain("この依頼の報酬: 350円");
+  expect(container.textContent).toContain("残り26時間");
+  expect(container.textContent).toContain("選手の依頼");
+});
+
+// 本体 #2286：回答送信後も期限・状態・PB・目標が残り、未払い反映の説明が出る。
+it("#2286 回答後も期限・状態・PB・目標が残る", async () => {
+  const withInfo = { ...base, pb: "11.45", goal_time: "10.8", coach_reward_yen: 350 } as unknown as CoachReviewRequest;
+  const sentBack = { ...responded, status: "returned" } as unknown as CoachReviewRequest;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") return sentBack;
+    return withInfo;
+  });
+  await renderPage();
+  await act(async () => submitButton("返答を送る").click());
+  expect(container.textContent).toContain("状態: 回答済み");
+  expect(container.textContent).toContain("返却期限:");
+  expect(container.textContent).toContain("11.45");
+  expect(container.textContent).toContain("10.8");
+  expect(container.textContent).toContain("未払い額へ反映されるまで少し時間がかかる場合があります");
+  expect(scroll).toHaveBeenCalled();
+});
+
+// 本体 #2286：翻訳準備中は自動で再取得し、訳が来たら切り替わる。
+it("#2286 翻訳準備中は自動更新される", async () => {
+  const pending = {
+    ...base,
+    question: "My start is slow",
+    question_ja: null,
+    question_ja_translation_state: "pending",
+  } as unknown as CoachReviewRequest;
+  const ready = {
+    ...pending,
+    question_ja: "スタートが遅いです",
+    question_ja_translation_state: "ready",
+  } as unknown as CoachReviewRequest;
+  let gets = 0;
+  apiFetch.mockImplementation(async (path: string) => {
+    if (path.includes("/consultations")) return emptyRoom;
+    gets += 1;
+    return gets === 1 ? pending : ready;
+  });
+  await renderPage();
+  expect(container.textContent).toContain("翻訳を準備中です。表示中の文は原文です。");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(gets).toBeGreaterThan(1);
+  expect(container.textContent).toContain("スタートが遅いです");
+  expect(container.textContent).toContain("原文: My start is slow");
 });

@@ -16,6 +16,8 @@ import { useActionLock } from "@/lib/use-action-lock";
 // 二度と出ない、にはしない）。マイページ・通知設定から自分で開く手動表示は、
 // 「あとで」の期間中でもいつでも開けて、その場で通知をオンにできる。
 const snoozeMs = 7 * 24 * 60 * 60 * 1000;
+// 申込み完了直後は完了内容を先に読めるよう、自動表示を3秒遅らせる（本体 #2282）。
+export const completedReviewGuideDelayMs = 3_000;
 const modalSelector = 'dialog[open], [aria-modal="true"]';
 type Status = NotificationPermission | "install" | "unsupported";
 type Sheet = "default" | "install" | "denied";
@@ -171,9 +173,10 @@ export function PushPermissionGuide({
     const kind = status;
     const key = storageKey(userId, kind);
     let active = true;
+    const readyAt = completedReviewId ? Date.now() + completedReviewGuideDelayMs : 0;
     const observer = new MutationObserver(tryOpen);
     function tryOpen() {
-      if (!active || document.visibilityState === "hidden" || document.querySelector(modalSelector)) return;
+      if (!active || Date.now() < readyAt || document.visibilityState === "hidden" || document.querySelector(modalSelector)) return;
       observer.disconnect();
       document.removeEventListener("visibilitychange", tryOpen);
       try {
@@ -195,18 +198,24 @@ export function PushPermissionGuide({
         // 保存できない環境で毎回自動表示しない。
       }
     }
+    let delayTimer: ReturnType<typeof setTimeout> | undefined;
     const cancel = afterStartup(() => {
       const existing = status === "default" ? readPushSubscription() : Promise.resolve(null);
       void existing.then((subscription) => {
         if (!active || subscription) return;
         observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-modal"] });
         document.addEventListener("visibilitychange", tryOpen);
-        tryOpen();
+        if (completedReviewId) {
+          delayTimer = setTimeout(tryOpen, completedReviewGuideDelayMs);
+        } else {
+          tryOpen();
+        }
       }).catch(() => {});
     });
     return () => {
       active = false;
       cancel();
+      clearTimeout(delayTimer);
       observer.disconnect();
       document.removeEventListener("visibilitychange", tryOpen);
     };

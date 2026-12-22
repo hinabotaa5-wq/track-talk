@@ -10,12 +10,15 @@ export function VideoUploadState({
   onRetry,
   disabled,
   testId,
+  errorText,
 }: {
   status: VideoUploadStatus;
   percent: number;
   onRetry?: () => void;
   disabled?: boolean;
   testId?: string;
+  // 失敗した理由（サーバー拒否など）。汎用の失敗表示だけにせず、その場に出す（本体 #2280）。
+  errorText?: string | null;
 }) {
   const percent = Math.min(99, Math.round(rawPercent));
   const label = status === "idle"
@@ -35,6 +38,9 @@ export function VideoUploadState({
           <button type="button" className="shrink-0 text-xs text-blue-300 underline" disabled={disabled} onClick={onRetry}>{L("再試行")}</button>
         ) : null}
       </div>
+      {status === "failed" && errorText && errorText !== label ? (
+        <p role="alert" className="text-sm text-red-400">{errorText}</p>
+      ) : null}
       {status === "uploading" ? (
         <div
           className="h-1.5 overflow-hidden rounded-full bg-white/12"

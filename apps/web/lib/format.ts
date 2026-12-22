@@ -36,6 +36,31 @@ export function formatDateTime(iso: string) {
   return english ? `${formatted} JST` : formatted;
 }
 
+// 端末の現地時刻。日本時間と同じ地域では null（併記しない）。コーチの期限表示用（本体 #2286）。
+export function formatLocalDateTime(iso: string): string | null {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  if (Intl.DateTimeFormat().resolvedOptions().timeZone === jst) return null;
+  return new Intl.DateTimeFormat(showsEnglish() ? "en-US" : "ja-JP", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+// 期限までの残り時間。過ぎていればその旨を返す（本体 #2286）。
+export function formatTimeLeft(iso: string, now = Date.now()): string {
+  const diff = new Date(iso).getTime() - now;
+  if (Number.isNaN(diff)) return "";
+  if (diff <= 0) return L("期限を過ぎています");
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return L("残り1分未満");
+  if (minutes < 60) return L("残り{v0}分", { v0: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return L("残り{v0}時間", { v0: hours });
+  return L("残り{v0}日", { v0: Math.floor(hours / 24) });
+}
+
 export function formatRelativeTime(iso: string, now = Date.now()) {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return "";
