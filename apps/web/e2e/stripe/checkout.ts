@@ -103,7 +103,17 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
       // 申込みの州と違う請求先で支払う経路（全額返金の確かめ）だけ、「請求詳細」の「変更」から請求先を入れ直す。
       // 「変更」で保存済みの住所の一覧と「新しい住所」が出る（run 50958792095）。「新しい住所」で入力欄を開く。
       await billing.getByRole("button", { name: "変更" }).click();
-      await billing.getByRole("button", { name: "新しい住所" }).click();
+      const newAddress = billing.getByRole("button", { name: "新しい住所" });
+      await newAddress.click();
+      const line1Shown = () => form.getByRole("combobox", { name: /^住所/ }).last().isVisible().catch(() => false);
+      if (!(await expect.poll(line1Shown, { timeout: 5_000 }).toBe(true).then(() => true, () => false))) {
+        // 押しても開かなかったとき（run 50959285563）は、キーボードで押し直す。
+        await newAddress.focus().catch(() => undefined);
+        await newAddress.press("Enter").catch(() => undefined);
+        await expect.poll(line1Shown, { timeout: 5_000 }).toBe(true).catch(() => undefined);
+      }
+      console.log(`[stripe-billing-edit] frames=${page.frames().map((f) => f.url().split(/[?#]/)[0]).join(" | ")}`);
+      console.log(`[stripe-billing-edit] top=${(await page.locator("body").ariaSnapshot().catch(() => "")).split("\n").filter((l) => !/- option "/.test(l)).join("\n")}`);
       // 開いた欄の形を記録する（選択肢の長い一覧は省く）。
       await form.waitForTimeout(1_500);
       const tree = (await form.locator("body").ariaSnapshot().catch(() => "")).split("\n").filter((l) => !/- option "/.test(l)).join("\n");
