@@ -20,7 +20,7 @@ import { PageLoading } from "@/components/page-loading";
 import { useAuth } from "@/components/auth-provider";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { ForeignCoachConsent } from "@/components/foreign-coach-consent";
-import { foreignCoachConsentBody, isForeignCoach } from "@/lib/foreign-coach-consent";
+import { foreignCoachConsentBody, foreignConsentRequired } from "@/lib/foreign-coach-consent";
 import { applicationBlockMessage, applicationBlockReason, coachUnavailableMessage, pickCoachUnavailableReason } from "@/lib/application-eligibility";
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { HealthInfoNotice } from "@/components/health-info-notice";
@@ -482,7 +482,7 @@ function StandardRequestPage() {
       problems.push({ scroll: field("question") });
     }
     if (!estimate) problems.push({ scroll: area("estimate"), message: L("料金と受付状況を確認してから送信してください。") });
-    if (coach && isForeignCoach(coach.country_code) && !foreignConsent) {
+    if (coach && foreignConsentRequired(residenceCountry, coach.country_code) && !foreignConsent) {
       problems.push({ ...consentTarget("foreign-consent"), message: L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。") });
     }
     if (needsDeclaration && !declared) {
@@ -548,7 +548,7 @@ function StandardRequestPage() {
       setError(L("購入前の注意事項を確認して、チェックを入れてください。"));
       return false;
     }
-    if (isForeignCoach(coach.country_code) && !foreignConsent) {
+    if (foreignConsentRequired(residenceCountry, coach.country_code) && !foreignConsent) {
       setError(L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。"));
       return false;
     }
@@ -591,7 +591,7 @@ function StandardRequestPage() {
           method: method === "coupon" ? "card" : method, use_coupon: method === "coupon",
           coupon_id: !isUS && method === "coupon" ? selectedCoupon?.coupon.id ?? undefined : undefined,
           referral_code: referralEligible ? referralCode : undefined,
-          referral_discount: referralEligible && !!referralCode.trim(), requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(isForeignCoach(coach.country_code), foreignConsent), ...translationConsentBody(translationRequired, translationChecked), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) };
+          referral_discount: referralEligible && !!referralCode.trim(), requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(foreignConsentRequired(residenceCountry, coach.country_code), foreignConsent), ...translationConsentBody(translationRequired, translationChecked), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()) };
       let usdCheckout;
       if (isUS) {
         if (!usTaxQuote) throw new Error(L("請求先住所を入力して、税額と総額を確認してください。"));
@@ -873,17 +873,17 @@ function StandardRequestPage() {
             </p>
           ) : null}
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
-          {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
+          {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} countryCode={coach.country_code} residenceCountry={residenceCountry} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
           {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
           {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} kind="standard" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
           {usOrderingClosed(residence) ? (
             <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} />
           ) : (
-            <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady}>
+            <Button type="submit" className="w-full bg-[#0d3d8f] hover:bg-[#0a49c2] active:bg-[#0c2654]" disabled={pending || !estimate || !coach || (needsDeclaration && !declared) || (foreignConsentRequired(residenceCountry, coach?.country_code) && !foreignConsent) || !translationReady}>
               {pending ? L("送っています") : needsConfirm ? L("申込み内容を確認する") : L("送る")}
             </Button>
           )}
-          {!pending && (!estimate || !coach || (needsDeclaration && !declared) || (isForeignCoach(coach?.country_code) && !foreignConsent) || !translationReady) ? (
+          {!pending && (!estimate || !coach || (needsDeclaration && !declared) || (foreignConsentRequired(residenceCountry, coach?.country_code) && !foreignConsent) || !translationReady) ? (
             <div role="status" className="space-y-1 text-xs text-slate-300">
               {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
               {estimate && !coach ? <p>{L("コーチを選んでください。")}</p> : null}

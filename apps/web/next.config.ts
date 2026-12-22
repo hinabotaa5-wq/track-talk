@@ -111,6 +111,9 @@ const nextConfig: NextConfig = {
       { source: "/coach/availability", destination: "/coach", permanent: false },
       // コーチ一覧は /coaching に統一（2026-11-17）。/coaches ちょうどだけ。
       { source: "/coaches", destination: "/coaching", permanent: false },
+      // コーチ詳細 /coaches/〈コーチID〉 は #1412 で廃止。古いリンク・共有 URL がヘッダーなしの 404 になるので、
+      // UUID 形のものだけ /coaching へ送る（12/22 iPhone 幅点検）。それ以外の /coaches/〜 は巻き込まない。
+      { source: "/coaches/:id([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", destination: "/coaching", permanent: false },
       // フィードは当面閉じる（#1008）。/ はクエリ付きも含めてコーチへ。フィードのコードは残し、復帰時はこの行を外す。
       { source: "/", destination: "/coaching", permanent: false },
     ];

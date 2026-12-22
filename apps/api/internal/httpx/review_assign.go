@@ -78,12 +78,23 @@ func (s *Server) assignReview(ctx context.Context, q *db.Queries, rr db.ReviewRe
 		if !foreignCoachCountryGateAllows(coachProfile.CountryCode) {
 			return rr, nil
 		}
-		consented, err := hasForeignProvisionConsent(ctx, q, "review", rr.ID, coachID)
-		if err != nil {
-			return rr, err
+		// 米国居住×米国コーチは特定同意を求めない（2026-12-22 運営者決定）ので、記録が無くても割り当てる。
+		buyerCountry := ""
+		if coachProfile.CountryCode == "US" {
+			c, err := residenceCountry(ctx, q, rr.RequesterID)
+			if err != nil {
+				return rr, err
+			}
+			buyerCountry = c
 		}
-		if !consented {
-			return rr, nil
+		if foreignConsentRequired(buyerCountry, coachProfile.CountryCode) {
+			consented, err := hasForeignProvisionConsent(ctx, q, "review", rr.ID, coachID)
+			if err != nil {
+				return rr, err
+			}
+			if !consented {
+				return rr, nil
+			}
 		}
 	}
 	assigned, err := q.AssignReviewRequest(ctx, db.AssignReviewRequestParams{ID: rr.ID, CoachID: coachID})

@@ -1,7 +1,7 @@
 "use client";
 import { L } from "@/lib/i18n";
 
-import { foreignCoachConsentLabel, isForeignCoach } from "@/lib/foreign-coach-consent";
+import { foreignCoachConsentLabel, foreignConsentRequired } from "@/lib/foreign-coach-consent";
 import { japanesePrivacyArticle7Href } from "@/lib/legal-links";
 import Link from "next/link";
 
@@ -33,15 +33,17 @@ function itemsText(kind: ForeignCoachConsentKind): string {
   }
 }
 
-export function ForeignCoachConsent({ coachName, countryCode, kind, checked, onChange, disabled }: {
+export function ForeignCoachConsent({ coachName, countryCode, residenceCountry, kind, checked, onChange, disabled }: {
   coachName: string;
   countryCode: string | null | undefined;
+  // 申込者の申告居住国。米国居住×米国コーチでは同意欄を出さない（2026-12-22 運営者決定）。
+  residenceCountry?: string | null;
   kind: ForeignCoachConsentKind;
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
 }) {
-  if (!isForeignCoach(countryCode)) return null;
+  if (!foreignConsentRequired(residenceCountry, countryCode)) return null;
   const country = countryName(countryCode as string);
   return (
     <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm" data-testid="foreign-coach-consent">

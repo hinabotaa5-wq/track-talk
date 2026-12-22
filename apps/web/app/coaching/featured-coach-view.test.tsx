@@ -320,6 +320,8 @@ it("見出し文は枠なしで「フォームや練習内容を／診断して�
   const classes = (el?.className ?? "").split(/\s+/);
   // 本体 #1415：文字は 20px（text-xl）。16px（text-base）・18px（text-lg）・任意値・行間の個別指定は使わない。
   expect(classes).toEqual(expect.arrayContaining(["min-w-0", "text-xl", "font-bold"]));
+  // 12/22 iPhone 幅点検：360px で「を」だけ3行目に落ちないよう、日本語は字間だけ詰める（文字は 20px のまま）。
+  expect(classes).toContain("tracking-tight");
   for (const c of ["text-base", "text-lg", "text-2xl"]) expect(classes).not.toContain(c);
   expect(classes.filter((c) => /^text-\[|^leading-/.test(c))).toEqual([]);
   expect(classes).not.toContain("flex-1");
@@ -361,6 +363,9 @@ it("見出し文は枠なしで「フォームや練習内容を／診断して�
   // 本体 #1415 T4：見出しの大きさ変更にステップ番号（1・2・3）を巻き込まない。番号は text-base のまま。
   const stepNumbers = Array.from(steps()?.querySelectorAll(":scope > li > span:first-child") ?? []);
   expect(stepNumbers.map((n) => n.textContent)).toEqual(["1", "2", "3"]);
+  // 12/22 iPhone 幅点検：日本語は文節ごとの inline-block で、語の途中では折れない。
+  const phrases = Array.from(steps()?.querySelectorAll(":scope > li > span.inline-block") ?? []).map((n) => n.textContent);
+  expect(phrases).toEqual(["動画と質問を", "送る", "コーチに", "届く", "48時間以内に", "回答"]);
   for (const n of stepNumbers) expect(n.className.split(/\s+/)).toContain("text-base");
 });
 
