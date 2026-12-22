@@ -148,6 +148,16 @@ export function videoLimitProblemText(problems: readonly VideoLimitProblem[]): s
     .join(" ");
 }
 
+// 受け付ける動画形式（サーバーの Cloudinary プリセット mov,mp4,webm と同じ。本体 #2280）。
+// avi 等はアップロード後に弾かれて理由が見えなくなるため、選んだ時点で知らせる。
+// 種別（MIME）が空の環境では拡張子で判定する。
+const supportedVideoTypes = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+
+export function isSupportedVideoFile(file: Pick<File, "name" | "type">): boolean {
+  if (file.type) return supportedVideoTypes.has(file.type);
+  return /\.(mp4|mov|webm)$/i.test(file.name);
+}
+
 // 同じ動画ファイルかどうか（本体 #2089）。同じ File を選び直した場合と、
 // 名前・容量・更新時刻・種別がすべて同じファイルを別グループに入れた場合を同じとみなす。
 export function sameVideoFile(a: File, b: File): boolean {

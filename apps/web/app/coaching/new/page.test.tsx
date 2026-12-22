@@ -1039,7 +1039,7 @@ it("同じ File を再選択しても進行中・完了済みのアップロー�
   expect(mocks.upload).toHaveBeenCalledTimes(1);
 });
 
-it("動画の選択を解除すると進行中のアップロードを abort し、結果を破棄する", async () => {
+it("動画を選ばずに閉じても進行中のアップロードは止まらず、選んだ動画も消えない（本体 #2280）", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -1050,12 +1050,14 @@ it("動画の選択を解除すると進行中のアップロードを abort し
   });
   await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  await act(async () => input.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   Object.defineProperty(input, "files", { value: [], configurable: true });
   await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
-  expect(signal?.aborted).toBe(true);
+  expect(signal?.aborted).toBe(false);
   expect(signCalls()).toBe(1);
   expect(mocks.upload).toHaveBeenCalledTimes(1);
-  expect(container.querySelector('[role="progressbar"]')).toBeNull();
+  expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(container.textContent).toContain("動画は選ばれませんでした");
 });
 
 it("T10: 入力フォームは担当コーチ名→種目→動画→動画の中でどの選手か→相談内容→選手情報→支払い方法の順で、本数欄はない（本体 #2271）", async () => {
@@ -1626,8 +1628,9 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
   expect(translationBox.textContent).toContain("I have read the above and agree to translation of the exchanges in this application");
   await act(async () => { translationBox.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
+  // 居住国モックは未申告なので、日本・米国両方を述べた中立文言が出る（レーンF）。
   expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe(
-    "Applications are open to residents of Japan. Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be canceled.",
+    "Applications are open to residents of Japan, or of the United States (45 states and Washington, DC, excluding WA, CT, NV, AK and CO). Japan residents must pay with a Japan-issued credit card. US residents can pay by credit card regardless of its country of issue.",
   );
   expect(en["申込みは、日本に居住する方を対象とします。"]).toBe("Applications are open to residents of Japan.");
   expect(en["お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。"]).toBe("Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be canceled.");

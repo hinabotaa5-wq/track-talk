@@ -29,13 +29,14 @@ import { Button } from "@/components/ui/button";
 import { UploadProgress } from "@/components/upload-progress";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { VideoUploadState, type VideoUploadStatus } from "@/components/video-upload-state";
+import { VideoFileInput } from "@/components/video-file-input";
 import { scrollToFirstProblem, type ProblemTarget } from "@/lib/form-scroll";
 import { apiFetch, apiErrorText, ApiRequestError } from "@/lib/api";
 import { loginPathFrom } from "@/lib/safe-next";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, needsVideoReadyWait, sendVideoToCloudinary, waitForVideoReady, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
-import { maxReviewSeconds, reviewEvents, reviewPayMethodLabels, sameVideoFile, videoDuration, videoLimitProblemText, videoLimitProblems } from "@/lib/review";
+import { isSupportedVideoFile, maxReviewSeconds, reviewEvents, reviewPayMethodLabels, sameVideoFile, videoDuration, videoLimitProblemText, videoLimitProblems } from "@/lib/review";
 import { couponCashPrice, couponCount, pricedCouponOptions, type CouponAccount } from "@/lib/coaching-coupons";
 import { formatYen, formatDisplayPrice } from "@/lib/format";
 import { maxPremiumGroups, maxPremiumVideos, premiumGroupInputLimits, premiumKindLabels, premiumKinds, premiumVideoInputLimits } from "@/lib/premium";
@@ -525,12 +526,18 @@ export function PremiumRequestForm() {
     if (!picked) return;
     // 種別（MIME）が動画でないファイルは、容量・長さを見る前に知らせる（本体 #1109）。
     // 理由はそのグループの中にファイル名付きで出し、無言で消えたように見せない（本体 #2089）。
-    if (!picked.type.startsWith("video/")) {
+    if (picked.type && !picked.type.startsWith("video/")) {
       setGroupVideoError({ groupKey, text: `${picked.name}${L("：")}${L("動画ファイルを選んでください")}` });
       return;
     }
+    // mp4・mov・webm 以外は、アップロード後に弾かれる前に理由を出す（本体 #2280）。
+    if (!isSupportedVideoFile(picked)) {
+      setGroupVideoError({ groupKey, text: `${picked.name}${L("：")}${L("mp4・mov・webmの動画を選んでください")}` });
+      return;
+    }
     if (videos.length >= maxPremiumVideos) {
-      setError(L("動画は全部で{max}本までです", { max: maxPremiumVideos }));
+      // 理由は選んだグループの中に出す（フォーム上部の汎用エラーでは気づけない。本体 #2280）。
+      setGroupVideoError({ groupKey, text: `${picked.name}${L("：")}${L("動画は全部で{max}本までです", { max: maxPremiumVideos })}` });
       return;
     }
     // 長さと容量の両方を見て、どちらに引っかかったか分かる文言を出す（本体 #2089）。
@@ -539,7 +546,8 @@ export function PremiumRequestForm() {
       setGroupVideoError({ groupKey, text: `${picked.name}${L("：")}${videoLimitProblemText(problems)}` });
       return;
     }
-    setGroupVideoError(null);
+    // 他グループの拒否理由は消さない（本体 #2280）。
+    setGroupVideoError((prev) => (prev?.groupKey === groupKey ? null : prev));
     setVideoErrors((prev) => prev.filter((key) => key !== groupKey));
     if (!groupsRef.current.some((group) => group.key === groupKey)) return;
     const key = nextKey.current++;
@@ -564,7 +572,7 @@ export function PremiumRequestForm() {
       });
     });
     if (!added) {
-      setError(L("動画は全部で{max}本までです", { max: maxPremiumVideos }));
+      setGroupVideoError({ groupKey, text: `${picked.name}${L("：")}${L("動画は全部で{max}本までです", { max: maxPremiumVideos })}` });
       return;
     }
     enqueueUpload(key, picked);
@@ -932,7 +940,7 @@ export function PremiumRequestForm() {
                         {duplicateVideoKeys.has(video.key) ? (
                           <p role="alert" className="text-sm text-amber-200">{L("同じ動画が複数入っています。意図したものでなければ、どちらかを外してください")}</p>
                         ) : null}
-                        <VideoUploadState status={video.upload_status} percent={video.upload_progress.percent} disabled={pending} onRetry={() => retryUpload(video.key)} testId="premium-video-upload-status" />
+                        <VideoUploadState status={video.upload_status} percent={video.upload_progress.percent} disabled={pending} onRetry={() => retryUpload(video.key)} testId="premium-video-upload-status" errorText={video.upload_error} />
                         {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直下・レース情報より上、全グループ種別で出す。 */}
                         <div className="space-y-1">
                           <label htmlFor={`premium-subject-${video.key}`} className="block text-xs font-semibold text-slate-300">
@@ -993,19 +1001,15 @@ export function PremiumRequestForm() {
                     {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("グループ{n}（{label}）", { n: groupIndex + 1, label: premiumKindLabels[group.kind] })}{L("：")}{L("このグループの説明を入力してください")}</span> : null}
                   </label>
                   {videoErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("グループ{n}（{label}）", { n: groupIndex + 1, label: premiumKindLabels[group.kind] })}{L("：")}{L("このグループに動画を追加してください")}</span> : null}
-                  {groupVideoError?.groupKey === group.key ? <span role="alert" className="block text-sm text-red-400">{groupVideoError.text}</span> : null}
                   {videos.length < maxPremiumVideos ? (
-                    <label className="block space-y-1">
-                      <span className="font-semibold">{L("このグループに動画を追加する")}</span>
-                      <input
-                        className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
-                        type="file"
-                        accept="video/mp4,video/quicktime,video/webm"
-                        value=""
-                        onChange={(e) => void addVideo(group.key, e.target.files?.[0] ?? null)}
-                        disabled={pending}
-                      />
-                    </label>
+                    <VideoFileInput
+                      label={L("このグループに動画を追加する")}
+                      error={groupVideoError?.groupKey === group.key ? groupVideoError.text : null}
+                      disabled={pending}
+                      onPick={(picked) => addVideo(group.key, picked)}
+                    />
+                  ) : groupVideoError?.groupKey === group.key ? (
+                    <span role="alert" className="block text-sm text-red-400">{groupVideoError.text}</span>
                   ) : null}
                 </li>
               );

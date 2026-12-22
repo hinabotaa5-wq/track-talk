@@ -207,6 +207,8 @@ it("返答フォームの項目名は4つ＋見本動画で改善点は1欄だ�
     expect(text).not.toContain(stale);
   }
   expect(form.querySelectorAll("textarea")).toHaveLength(4);
+  // 本体 #2279: id/name が無い入力欄は DevTools Issues に欄ごとに数えられる。
+  expect([...form.querySelectorAll("textarea")].map((t) => t.getAttribute("name"))).toEqual(["good_point", "fix_points", "drill", "hitokoto"]);
 });
 
 // 送信内容は改善点1つ・コーチなら明日から何をするか（hitokoto）1つで、成功すると完了バナーが出る。
@@ -625,6 +627,8 @@ it("プレミアム：グループごとに動画と意識・目的・レース�
   expect(labels).toEqual(["レース全体", "ミニハードル", "まとめ"]);
   expect(form.textContent).not.toContain("一言診断");
   const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  // 本体 #2279: id/name が無い入力欄は DevTools Issues に欄ごとに数えられる。
+  expect(areas.map((t) => t.getAttribute("name"))).toEqual(["sections.1", "sections.2", "summary"]);
   await fillTextarea(areas[0], "レースの回答");
   await fillTextarea(areas[1], "練習の回答");
   await fillTextarea(areas[2], "全体のまとめ");
