@@ -8,20 +8,28 @@ import type { PublicCoach } from "./types";
 // 取得に失敗したら失敗を呼び出し側へ伝え、結果は取り置かない（再試行で取り直す。本体 #1433）。
 // 特集が0人（正常な空）なら /coaching は準備中表示になる。
 let cached: Promise<string[]> | null = null;
+// 特集の一覧の応答に入っている各コーチの詳細（GET /v1/coaches/{id} と同じ形）。並び（ID の列）ごとに取り置く。
+// これがあれば詳細を1人ずつ取りに行かない（点検 2026-12-22 M2。以前はトップの表示が2往復待ちだった）。
+// 先読みと同じく次の表示で使い切る。2回目以降の表示は従来どおり詳細を取り直す（古い内容を出し続けない）。
+const embedded = new Map<string, PublicCoach[]>();
+
+type FeaturedResponse = { coach_ids: string[]; coaches?: PublicCoach[] };
+
+function rememberEmbedded(data: FeaturedResponse): string[] {
+  const ids = Array.isArray(data.coach_ids) ? data.coach_ids : [];
+  if (Array.isArray(data.coaches)) embedded.set(ids.join(","), data.coaches);
+  return ids;
+}
 let preloaded: Promise<{ ids: string[]; details: Promise<PublicCoach[] | null> } | null> | undefined;
 
 async function fetchFeaturedCoachIDs(): Promise<string[]> {
-  const data = await apiFetch<{ coach_ids: string[] }>("/v1/coaching/featured-coaches");
-  return Array.isArray(data.coach_ids) ? data.coach_ids : [];
+  return rememberEmbedded(await apiFetch<FeaturedResponse>("/v1/coaching/featured-coaches"));
 }
 
 // A15: 国別掲載順。US は JST 日次スナップショットの回転順を API が返す。
 // JP の既存取得 (モジュール共有キャッシュ) とは分けて毎回取り直す。
 export async function loadFeaturedCoachIDsForCountry(country: "JP" | "US"): Promise<string[]> {
-  const data = await apiFetch<{ coach_ids: string[] }>(
-    `/v1/coaching/featured-coaches?country=${country}`,
-  );
-  return Array.isArray(data.coach_ids) ? data.coach_ids : [];
+  return rememberEmbedded(await apiFetch<FeaturedResponse>(`/v1/coaching/featured-coaches?country=${country}`));
 }
 
 export function loadFeaturedCoachIDs(): Promise<string[]> {
@@ -41,6 +49,12 @@ export function loadFeaturedCoachIDs(): Promise<string[]> {
 
 // 公開されていない（404）コーチを除き、ほかの失敗は画面側に伝える。
 async function fetchFeaturedCoachDetails(ids: readonly string[]): Promise<PublicCoach[]> {
+  const key = ids.join(",");
+  const inline = embedded.get(key);
+  if (inline) {
+    embedded.delete(key);
+    return [...inline];
+  }
   const coaches = await Promise.all(ids.map(async (id) => {
     try {
       return await apiFetch<PublicCoach>(`/v1/coaches/${encodeURIComponent(id)}`);
@@ -65,6 +79,13 @@ export function preloadFeaturedCoachDetails(): () => void {
 }
 
 export async function loadFeaturedCoachDetails(ids: readonly string[]): Promise<PublicCoach[]> {
+  const key = ids.join(",");
+  const inline = embedded.get(key);
+  if (inline) {
+    embedded.delete(key);
+    preloaded = undefined;
+    return [...inline];
+  }
   const pending = preloaded;
   preloaded = undefined;
   if (pending) {
