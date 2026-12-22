@@ -916,7 +916,8 @@ func (s *Server) reviewUnits(ctx context.Context, rr db.ReviewRequest, pair tran
 		for _, g := range groups {
 			units = unit(units, fmt.Sprintf("group.%d.focus_note", g.Position), athleteDir, writerAthlete, derefString(g.FocusNote))
 			// グループのテーマ名は返却の見出しになる。テンプレのラベル（固定）は訳さず、自由記述のときだけ訳す（本体 #1565）。
-			if !isPremiumTemplateTitle(g.Kind, g.Title) {
+			// 動画単位（本体 #2285）の title（動画n）は表示見出しを画面側で作るため訳さない。
+			if premiumFormat(rr) != "video" && !isPremiumTemplateTitle(g.Kind, g.Title) {
 				units = unit(units, fmt.Sprintf("group.%d.title", g.Position), athleteDir, writerAthlete, g.Title)
 			}
 		}

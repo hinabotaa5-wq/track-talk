@@ -4,8 +4,8 @@
 //
 //   R1 全額返金（回答期限切れ）：A の単位の時計を49時間進める → tick → Stripe の返金 $50.00、単位・取引記録が refunded。2回目の tick で増えない。
 //   R2 全額返金（請求先の州の不一致）：B は Webhook の時点で依頼を作らず返金待ちになる（製品の流れのまま）→ tick → Stripe の返金 $50.00。
-//   P  部分返金（作った状態）：C のグループ1だけ時計を進める → tick → Stripe の返金はグループ1の配分額で総額より小さい（partially_refunded）。
-//      続けてまとめも進める → tick → 返金の合計が総額と一致し refunded。
+//   P  部分返金（作った状態）：C の動画1だけ時計を進める → tick → Stripe の返金は動画1の配分額で総額より小さい（partially_refunded）。
+//      続けて動画2も進める → tick → 返金の合計が総額と一致し refunded。
 //      米国の注文は全単位が同時に提出・回答されるので、単位ごとに期限を過ぎる状態は今の画面・処理からは起きない。ここでは時計を単位ごとに進めて作る。
 //   CB1 チャージバック（凍結と証拠提出）：D1 の異議が注文に結び付き、証拠（異議・不正判定）が記録される。期限を過ぎても返金されない（凍結）。
 //      運営の API（管理者・二段階認証済み）で同意の証拠を記録して提出し、Webhook で under_review になる。
@@ -187,11 +187,11 @@ async function main() {
   check("R2", "B は依頼を作らず返金待ち（請求先の州の不一致）",
     before.B.single === "refund_approved_awaiting_execution" && sql(`SELECT count(*) FROM review_requests WHERE id::text = ${lit(orders.B.id)}`) === "0",
     before.B.single);
-  check("P", "C はグループ1とまとめの2単位が回答待ち",
-    before.C["group:1"] === "awaiting_answer" && before.C.summary === "awaiting_answer" && Object.keys(before.C).length === 2,
+  check("P", "C は動画1と動画2の2単位が回答待ち",
+    before.C["group:1"] === "awaiting_answer" && before.C["group:2"] === "awaiting_answer" && Object.keys(before.C).length === 2,
     JSON.stringify(before.C));
 
-  // 2. 時計を進める：A の単位、C のグループ1だけ、D1 の単位。
+  // 2. 時計を進める：A の単位、C の動画1だけ、D1 の単位。
   shiftClock(orders.A.id, "single");
   shiftClock(orders.C.id, "group:1");
   shiftClock(orders.D1.id, "single");
@@ -214,12 +214,12 @@ async function main() {
   // P（1段目）
   const cRefunds1 = await refundsOf(orders.C.intent);
   const cUnits1 = units(orders.C.id);
-  check("P", "グループ1だけ返金：Stripe の返金1件・総額より小さい",
+  check("P", "動画1だけ返金：Stripe の返金1件・総額より小さい",
     cRefunds1.length === 1 && sum(cRefunds1) > 0 && sum(cRefunds1) < orders.C.total,
     `${cRefunds1.length}件 ${usd(sum(cRefunds1))} / 総額 ${usd(orders.C.total)}`);
-  check("P", "グループ1が refunded・まとめは回答待ち・取引記録が partially_refunded・記録額が一致",
-    cUnits1["group:1"] === "refunded" && cUnits1.summary === "awaiting_answer" && recordStatus(orders.C.id) === "partially_refunded" && recordRefundCents(orders.C.id) === sum(cRefunds1),
-    `${cUnits1["group:1"]}/${cUnits1.summary}/${recordStatus(orders.C.id)}`);
+  check("P", "動画1が refunded・動画2は回答待ち・取引記録が partially_refunded・記録額が一致",
+    cUnits1["group:1"] === "refunded" && cUnits1["group:2"] === "awaiting_answer" && recordStatus(orders.C.id) === "partially_refunded" && recordRefundCents(orders.C.id) === sum(cRefunds1),
+    `${cUnits1["group:1"]}/${cUnits1["group:2"]}/${recordStatus(orders.C.id)}`);
   // CB1（凍結）
   const d1Refunds = await refundsOf(orders.D1.intent);
   check("CB1", "異議の間は期限を過ぎても返金しない（凍結）", d1Refunds.length === 0 && units(orders.D1.id).single !== "refunded",
@@ -230,11 +230,11 @@ async function main() {
   const again = { A: (await refundsOf(orders.A.intent)).length, B: (await refundsOf(orders.B.intent)).length, C: (await refundsOf(orders.C.intent)).length, D1: (await refundsOf(orders.D1.intent)).length };
   check("R1", "2回目の tick で返金が増えない", again.A === 1 && again.B === 1 && again.C === 1 && again.D1 === 0, JSON.stringify(again));
 
-  // 4. P（2段目）：まとめも進める → 合計が総額と一致して refunded。
-  shiftClock(orders.C.id, "summary");
+  // 4. P（2段目）：動画2も進める → 合計が総額と一致して refunded。
+  shiftClock(orders.C.id, "group:2");
   await tick("3回目");
   const cRefunds2 = await refundsOf(orders.C.intent);
-  check("P", "まとめも返金：Stripe の返金2件・合計が総額と一致",
+  check("P", "動画2も返金：Stripe の返金2件・合計が総額と一致",
     cRefunds2.length === 2 && sum(cRefunds2) === orders.C.total, `${cRefunds2.length}件 ${usd(sum(cRefunds2))}（${cRefunds2.map((r) => usd(r.amount)).join("＋")}）`);
   check("P", "単位がすべて refunded・取引記録が refunded",
     Object.values(units(orders.C.id)).every((s) => s === "refunded") && recordStatus(orders.C.id) === "refunded" && recordRefundCents(orders.C.id) === orders.C.total,

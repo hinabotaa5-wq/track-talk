@@ -113,27 +113,21 @@ func TestAnswerMinLengthPremium(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 	words := func(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) }
-	englishShortSection := []map[string]any{{"group_position": 1, "body": words(99)}}
-	if code, raw := respond(map[string]any{"summary": words(50), "sections": englishShortSection}); code != 422 || !strings.Contains(raw, `"sections.1"`) {
-		t.Fatalf("section 99 words should fail: %d %s", code, raw)
+	// 動画単位（本体 #2285）：最低は動画ごと50 words／日本語100文字。まとめは無い。
+	englishShortSection := []map[string]any{{"group_position": 1, "body": words(49)}}
+	if code, raw := respond(map[string]any{"sections": englishShortSection}); code != 422 || !strings.Contains(raw, `"sections.1"`) {
+		t.Fatalf("section 49 words should fail: %d %s", code, raw)
 	}
-	englishExactSection := []map[string]any{{"group_position": 1, "body": words(100)}}
-	if code, raw := respond(map[string]any{"summary": words(49), "sections": englishExactSection}); code != 422 || !strings.Contains(raw, `"summary"`) {
-		t.Fatalf("summary 49 words should fail: %d %s", code, raw)
+	englishExactSection := []map[string]any{{"group_position": 1, "body": words(50)}}
+	if code, raw := respond(map[string]any{"summary": words(50), "sections": englishExactSection}); code != 422 || !strings.Contains(raw, `"summary"`) {
+		t.Fatalf("summary should be rejected: %d %s", code, raw)
 	}
-	shortSection := []map[string]any{{"group_position": 1, "body": longJP("あ", 199)}}
-	if code, raw := respond(map[string]any{"summary": longJP("ま", 100), "sections": shortSection}); code != 422 || !strings.Contains(raw, `"sections.1"`) {
-		t.Fatalf("section 199 should fail: %d %s", code, raw)
+	shortSection := []map[string]any{{"group_position": 1, "body": longJP("あ", 99)}}
+	if code, raw := respond(map[string]any{"sections": shortSection}); code != 422 || !strings.Contains(raw, `"sections.1"`) {
+		t.Fatalf("section 99 should fail: %d %s", code, raw)
 	}
-	exactSection := []map[string]any{{"group_position": 1, "body": longJP("あ", 200)}}
-	if code, raw := respond(map[string]any{"summary": longJP("ま", 99), "sections": exactSection}); code != 422 || !strings.Contains(raw, `"summary"`) {
-		t.Fatalf("summary 99 should fail: %d %s", code, raw)
-	}
-	// まとめは空欄不可（本体 #2093）。
-	if code, raw := respond(map[string]any{"summary": "", "sections": exactSection}); code != 422 || !strings.Contains(raw, `"summary"`) {
-		t.Fatalf("empty summary should fail: %d %s", code, raw)
-	}
-	if code, raw := respond(map[string]any{"summary": longJP("ま", 100), "sections": exactSection}); code != 200 {
+	exactSection := []map[string]any{{"group_position": 1, "body": longJP("あ", 100)}}
+	if code, raw := respond(map[string]any{"sections": exactSection}); code != 200 {
 		t.Fatalf("premium exact should pass: %d %s", code, raw)
 	}
 }

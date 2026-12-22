@@ -14,11 +14,11 @@ it("海外コーチ向けの英語の紹介ページ：確定原稿の金額・�
   expect(text).toContain("You set your own fee for each review — there is no standard fee. We confirm your fee with you before you start.");
   expect(text).toContain("For premium packages too, you set your own fee, confirmed with you before you start.");
   for (const old of ["$65", "$127", "$50", "$100", "you receive $", "starting figures"]) expect(text).not.toContain(old);
-  // プレミアムは合計5本・テーマごとのグループ・グループごとの記入＋まとめ（#1053 補足 2026-11-28）。
+  // プレミアムは合計5本・動画ごとの記入＋動画ごと回答（#2285）。
   expect(text).toContain("in two formats — a single video review, or a premium assessment covering five videos in total.");
   expect(text).toContain("2. Premium package (the deeper option)");
-  expect(text).toContain("The athlete sends five videos in total at once, grouped by theme (for example race, start or a practice drill — practice videos alone are fine) and with a note on what they are focusing on in each group.");
-  expect(text).toContain("You watch all of them and write freely for each group, citing the group by name, then finish with one overall summary — not a separate review of each video.");
+  expect(text).toContain("The athlete sends up to five videos in total at once, with a note on what they want you to look at for each video (practice videos alone are fine).");
+  expect(text).toContain("You watch all of them and write a separate response for each video.");
   expect(text).not.toContain("up to 10");
   // 月額パッケージの旧文言は残さない（C1）。
   for (const old of ["$380", "¥60,000", "$300", "20 videos", "one-month", "monthly packages", "36 hours", "revise it each week", "across a full month"]) expect(text).not.toContain(old);

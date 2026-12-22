@@ -73,6 +73,15 @@ export function Header() {
     if (history.current?.canGoBack(!!session) && !isCoachChildPage(previousPath) && !repeatsCoachDashboard) {
       return { path: previousPath || null, run: () => router.back() };
     }
+    // ログインを挟むと履歴が切れ、申込みフォームから戻るとカルーセル先頭になって
+    // 選び直しになっていた（本体 #2282）。指定コーチがあればそのスライドへ戻す。
+    if (pathname === "/coaching/new") {
+      const coach = new URLSearchParams(search).get("coach")?.trim();
+      if (coach) {
+        const path = `/coaching?coach=${encodeURIComponent(coach)}`;
+        return { path, run: () => router.replace(path) };
+      }
+    }
     const fallback = headerBackFallback(pathname, !!session);
     return { path: fallback, run: () => router.replace(fallback) };
   }
@@ -139,7 +148,10 @@ export function Header() {
             </Link>
           )}
         </div>
-        {backOnly ? null : (
+        {backOnly ? (
+          // 依頼詳細では通知ベルだけ出す（本体 #2282。完了直後に未読が分かる入口が無かった）。
+          session && /^\/coaching\/requests\/[^/]+$/.test(pathname) ? <NotificationBell /> : null
+        ) : (
           <div className="flex shrink-0 items-center gap-1">
             <nav className="hidden items-center gap-1 md:flex" aria-label={t(locale, "nav.main")} data-main-nav="">
               {mainTabs.map((tab) => {

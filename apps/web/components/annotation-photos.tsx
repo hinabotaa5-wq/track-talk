@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 
 // 注釈写真（本体 #2052）。コーチが選手動画を止めたコマを取り込み、ペン・直線・矢印・丸で描き込んで回答に添える。
 // 標準の Canvas と Pointer Events だけで作り、マウス・タッチ・ペンで動く。書き出しは JPEG で、API が中身を確かめて書き直す。
-// スタンダードは1回答に2枚まで、プレミアムはグループごとに2枚まで（まとめには付けない）。任意。
+// スタンダードは1回答に2枚まで、プレミアムは動画ごと（旧依頼はグループごと）に2枚まで。任意。
 
 export const maxAnnotationPhotos = 2;
 // 取り込んだコマの長辺。API の上限（2048px）より小さく、手書きの線が読める大きさ。

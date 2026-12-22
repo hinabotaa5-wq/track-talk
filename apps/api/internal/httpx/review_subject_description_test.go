@@ -126,21 +126,21 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 	for name, value := range map[string]any{"missing": nil, "empty": "", "symbols": "！！！", "spaces and symbols": " 、。・ "} {
 		t.Run(name, func(t *testing.T) {
 			body := premiumBody(t, h, tu, coach, g("race", 2), g("practice", 2), g("second_half", 1))
-			video := premiumGroupsOf(body)[1]["videos"].([]map[string]any)[1]
+			video := premiumUnitsOf(body)[3]
 			if value == nil {
 				delete(video, "subject_description")
 			} else {
 				video["subject_description"] = value
 			}
-			expect422(t, h, tu, body, "groups.1.videos.1.subject_description")
+			expect422(t, h, tu, body, "videos.3.subject_description")
 		})
 	}
 	other := premiumBody(t, h, tu, coach, g("second_half", 1))
-	premiumGroupsOf(other)[0]["videos"].([]map[string]any)[0]["subject_description"] = strings.Repeat("あ", 101)
-	expect422(t, h, tu, other, "groups.0.videos.0.subject_description")
+	premiumUnitsOf(other)[0]["subject_description"] = strings.Repeat("あ", 101)
+	expect422(t, h, tu, other, "videos.0.subject_description")
 	contact := premiumBody(t, h, tu, coach, g("start", 1))
-	premiumGroupsOf(contact)[0]["videos"].([]map[string]any)[0]["subject_description"] = "instagram.com/abc で連絡ください"
-	expect422(t, h, tu, contact, "groups.0.videos.0.subject_description")
+	premiumUnitsOf(contact)[0]["subject_description"] = "instagram.com/abc で連絡ください"
+	expect422(t, h, tu, contact, "videos.0.subject_description")
 	var count int
 	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE plan='premium'`, nil, &count)
 	if count != 0 {
@@ -171,7 +171,7 @@ func TestReviewSubjectDescriptionPremium(t *testing.T) {
 				got = append(got, video["subject_description"])
 			}
 		}
-		want := []any{"グループ1の1本目は3レーン", "グループ1の2本目は3レーン", "グループ2の1本目は3レーン", "グループ2の2本目は3レーン", "グループ3の1本目は3レーン"}
+		want := []any{"動画1は3レーン", "動画2は3レーン", "動画3は3レーン", "動画4は3レーン", "動画5は3レーン"}
 		if len(got) != len(want) {
 			t.Fatalf("videos %v", got)
 		}

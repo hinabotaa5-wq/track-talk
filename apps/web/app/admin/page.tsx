@@ -336,7 +336,7 @@ function CoachProbationAdmin({ token }: { token: string | null }) {
                   </p>
                   {r.plan === "premium" ? (
                     <>
-                      {/* プレミアムの返答は、グループごとの記入とまとめで出す（本体 #1288）。スタンダードの欄は null。 */}
+                      {/* プレミアムの返答は、動画ごと（旧依頼はグループごと）の記入で出す（本体 #1288、#2285）。スタンダードの欄は null。 */}
                       {(r.sections ?? []).map((sec) => (
                         <p key={sec.group_position} className="whitespace-pre-wrap">
                           {sec.title}: {sec.body}

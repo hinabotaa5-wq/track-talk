@@ -173,7 +173,11 @@ func (s *Server) reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.
 		if err != nil {
 			return workOrderTerms{}, err
 		}
-		work = fmt.Sprintf("プレミアム（%s）。%dグループ・動画%d本を見て、グループごとの回答と最後のまとめを文章で返却", rr.Event, len(groups), len(videos))
+		if premiumFormat(rr) == "video" {
+			work = fmt.Sprintf("プレミアム（%s）。動画%d本を見て、動画ごとの回答を文章で返却", rr.Event, len(videos))
+		} else {
+			work = fmt.Sprintf("プレミアム（%s）。%dグループ・動画%d本を見て、グループごとの回答と最後のまとめを文章で返却", rr.Event, len(groups), len(videos))
+		}
 	}
 	if rr.CoachID != nil {
 		countryCode, coachName, found := overseasCoachForWorkOrder(ctx, q, *rr.CoachID)
@@ -188,7 +192,11 @@ func (s *Server) reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.
 				if err != nil {
 					return workOrderTerms{}, err
 				}
-				englishWork = fmt.Sprintf("Premium (%s). Watch %d group(s), %d video(s) in total, and return written feedback for each group plus one overall summary.", rr.Event, len(groups), len(videos))
+				if premiumFormat(rr) == "video" {
+					englishWork = fmt.Sprintf("Premium (%s). Watch %d video(s) in total, and return written feedback for each video.", rr.Event, len(videos))
+				} else {
+					englishWork = fmt.Sprintf("Premium (%s). Watch %d group(s), %d video(s) in total, and return written feedback for each group plus one overall summary.", rr.Event, len(groups), len(videos))
+				}
 			} else if rr.VideoPublicID != nil {
 				englishWork = fmt.Sprintf("Single video review (%s). Watch the video and return written feedback.", rr.Event)
 			} else {

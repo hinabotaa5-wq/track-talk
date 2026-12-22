@@ -85,11 +85,13 @@ function useMyReferral(token: string | null | undefined) {
   return { loaded: state.loaded, referral: state.referral };
 }
 
-export function ReferralInput({ code, onChange, warning, checking = false, disabled, token }: {
+export function ReferralInput({ code, onChange, warning, checking = false, applied = false, disabled, token }: {
   code: string;
   onChange: (value: string) => void;
   warning: ReferralWarning;
   checking?: boolean;
+  // 使えると確認できたコードだけ true（本体 #2282）。成否が分かるよう適用済みを明示する。
+  applied?: boolean;
   disabled?: boolean;
   token?: string | null;
 }) {
@@ -109,6 +111,7 @@ export function ReferralInput({ code, onChange, warning, checking = false, disab
       : warning === "not_first_purchase" ? <p role="status" className="text-xs text-amber-300">{L("紹介コードの20%割引は初回購入だけ使えます。コードを外して定価で購入する場合は、もう一度確定してください。")}</p>
       : warning ? <p role="status" className="text-xs text-amber-300">{L("この紹介コードは使えません。コードを外して定価で購入する場合は、もう一度確定してください。")}</p> : null}
     {checking && !warning ? <p role="status" className="text-xs text-slate-300">{L("紹介コードを確認しています")}</p> : null}
+    {applied && !warning && !checking ? <p role="status" className="text-xs font-semibold text-emerald-300">{L("紹介コードを適用しました（20%OFF）")}</p> : null}
     {noOwnCode ? <p className="text-xs">{L("紹介コードを使って購入すると、この購入ではあなたの紹介コードは発行されません。")}</p> : null}
   </div>;
 }

@@ -124,7 +124,10 @@ export function translationNoticeText(state: TranslationState, locale: Locale = 
         ? "Machine-translated. Check the original if anything is unclear."
         : "自動翻訳です。気になるときは原文も確認してください。";
     case "pending":
-      return locale === "en" ? "Translation is being prepared." : "翻訳を準備中です。";
+      // 準備中は原文が主表示される。翻訳のように見せないよう、その旨を明記する（本体 #2286）。
+      return locale === "en"
+        ? "Translation is being prepared. The text shown is the original."
+        : "翻訳を準備中です。表示中の文は原文です。";
     case "failed":
       return locale === "en" ? "This part could not be machine-translated." : "この部分は自動翻訳できませんでした。";
     default:

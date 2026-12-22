@@ -28,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { VideoUploadState } from "@/components/video-upload-state";
+import { CharCounter, useTruncationNotice } from "@/components/text-length";
 import { VideoFileInput } from "@/components/video-file-input";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { useHeaderBackOverride } from "@/components/header-back-override";
@@ -87,6 +88,8 @@ const chip = (on: boolean) =>
     on ? "border-blue-400 bg-blue-500/30 text-white" : "border-white/25 bg-white/10 text-slate-200"
   }`;
 
+// 相談内容の上限（本体 #2287）。サーバーの上限と同じ。
+const maxQuestionChars = 1000;
 // 選手情報（任意）の上限と入力例（本体 #1013 補足）。サーバーの上限と同じ。
 const athleteInfoLimits: Record<ReviewAthleteInfoKey, number> = { focus_note: 300, pb: 100, goal_time: 100, wind_speed: 50 };
 function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
@@ -94,7 +97,7 @@ function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
     case "focus_note": return L("例：接地で地面を押すこと");
     case "pb": return L("例：11秒20（2025年）");
     case "goal_time": return L("例：10秒台");
-    case "wind_speed": return L("例：-1.2、向かい風で強い");
+    case "wind_speed": return L("例：-1.2（向かい風はマイナス）");
   }
 }
 
@@ -143,6 +146,9 @@ function StandardRequestPage() {
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [contactBlocked, setContactBlocked] = useState(false);
   const [questionEmpty, setQuestionEmpty] = useState(false);
+  // 貼り付け超過で切れた分の通知（本体 #2287）。相談内容と「意識していること」で使う。
+  const questionTruncation = useTruncationNotice(maxQuestionChars);
+  const focusTruncation = useTruncationNotice(athleteInfoLimits.focus_note);
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -668,7 +674,7 @@ function StandardRequestPage() {
             pendingLabel={cashPayment ? L("お支払い画面へ移動しています") : undefined}
             topContent={file ? <SelectedVideoPreview file={file} /> : null}
           >
-            {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} disabled={pending}
+            {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
               onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             {residenceCountry === "US" && coach ? (
@@ -701,6 +707,12 @@ function StandardRequestPage() {
       ) : (
         <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
           {coach ? <p className="text-sm font-semibold text-slate-100">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
+          {/* プランと金額も入力を始める前に分かるようにする（本体 #2282。コーチ名は #2274）。 */}
+          <p data-testid="standard-plan-price" className="text-sm text-slate-300">
+            {L("スタンダード")}
+            {coach && isUS && usPricePreview ? <span className="whitespace-nowrap"> {usPricePreview}</span> : null}
+            {coach && !isUS ? <span className="whitespace-nowrap"> {L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}</span> : null}
+          </p>
           {/* #2155: 最終段で止まる理由は、入力を始める前に知らせる（購入スイッチが閉じている告知は従来どおり送信欄だけ）。 */}
           {usOrderingClosed(residence) && residence.purchaseReason !== "us_purchase_disabled" ? <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} /> : null}
           <fieldset disabled={pending} className="space-y-2">
@@ -757,21 +769,26 @@ function StandardRequestPage() {
             <legend className="font-semibold">{L("選手情報（任意）")}</legend>
             {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
-                <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
+                <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}{key === "pb" || key === "goal_time" ? L("（秒）") : key === "wind_speed" ? L("（m/s）") : null}</span>
                 {reviewAthleteInfoMultilineKeys.includes(key) ? (
-                  <Textarea
-                    name={key}
-                    rows={2}
-                    value={athleteInfo[key] ?? ""}
-                    onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
-                    placeholder={athleteInfoPlaceholder(key)}
-                    maxLength={athleteInfoLimits[key]}
-                    aria-invalid={athleteInfoContact === key || undefined}
-                    disabled={pending}
-                  />
+                  <>
+                    <Textarea
+                      name={key}
+                      rows={2}
+                      value={athleteInfo[key] ?? ""}
+                      onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); focusTruncation.notifyChange(e.target.value); }}
+                      onPaste={focusTruncation.onPaste}
+                      placeholder={athleteInfoPlaceholder(key)}
+                      maxLength={athleteInfoLimits[key]}
+                      aria-invalid={athleteInfoContact === key || undefined}
+                      disabled={pending}
+                    />
+                    <CharCounter value={athleteInfo[key] ?? ""} max={athleteInfoLimits[key]} cut={focusTruncation.cut} />
+                  </>
                 ) : (
                   <Input
                     name={key}
+                    inputMode={key === "pb" || key === "goal_time" ? "decimal" : undefined}
                     value={athleteInfo[key] ?? ""}
                     onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
                     placeholder={athleteInfoPlaceholder(key)}
@@ -801,11 +818,12 @@ function StandardRequestPage() {
               id="review-question"
               name="question"
               value={question}
-              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); setQuestionEmpty(false); }}
+              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); setQuestionEmpty(false); questionTruncation.notifyChange(e.target.value); }}
+              onPaste={questionTruncation.onPaste}
               aria-invalid={contactBlocked || questionEmpty || undefined}
               aria-describedby={contactBlocked ? "review-question-contact-error" : questionEmpty ? "review-question-empty-error" : undefined}
               rows={4}
-              maxLength={1000}
+              maxLength={maxQuestionChars}
               required
               disabled={pending}
             />
@@ -817,7 +835,7 @@ function StandardRequestPage() {
             {questionEmpty ? (
               <span id="review-question-empty-error" role="alert" className="block text-sm text-red-400">{L("相談内容を記入してください")}</span>
             ) : null}
-            <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
+            <CharCounter value={question} max={maxQuestionChars} cut={questionTruncation.cut} />
             {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
             <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>
@@ -836,7 +854,7 @@ function StandardRequestPage() {
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
               <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={method === "card"} aria-label={isUS || !coach ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
+                <button type="button" aria-pressed={method === "card"} aria-label={isUS || !coach ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })} onClick={() => setMethod("card")} className={`${chip(method === "card")} [word-break:keep-all]`}>
                   {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : coach ? L("{v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) }) : L("価格は、依頼するコーチが決まると表示されます")}
                   {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
                 </button>

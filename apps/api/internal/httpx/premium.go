@@ -19,9 +19,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// プレミアム（本体 #1053、補足 7231984993・補足2 7231991592 の再設計）。選手が動画をテーマごとのグループに分けて
-// 申込全体で1〜5本を送り、コーチがグループごとの自由記入＋最後の「まとめ」で返す。制限は合計5本・5グループまでで、
-// グループごとの本数に制限はない（練習の動画だけ・1グループに5本全部でもよい）。上限は新規申込みのみで、既存の6本依頼の閲覧・回答は壊さない。
+// プレミアム（本体 #1053、補足 7231984993・補足2 7231991592 の再設計、本体 #2285 で動画単位化）。
+// 新規申込みは動画単位：動画1本ごとに選手記入欄1つ（500文字まで）を持ち、合計1〜5本を送る。
+// コーチは動画ごとに自由記入で返し、まとめは無い。テーマ／グループは廃止した。
+// 内部保存は既存テーブルを再利用し、新規依頼は1動画＝1グループ行（kind=other、title=動画n、
+// focus_note=選手記入）として保存する。新旧は answer_min_length_version で区別する
+// （新規プレミアムは版2、旧プレミアムは版1以下）。既存依頼は変換せず、旧グループ構造のまま
+// 表示・回答できる。上限は新規申込みのみで、既存の6本依頼の閲覧・回答は壊さない。
 // 決済・クーポン・未成年チェック・返却期限・対応中の扱いはスタンダードと同じ仕組みを通す。
 // プレミアムで申し込めるのは、プレミアム価格（価格申請制で有効になった価格）があるコーチだけ。
 
@@ -32,20 +36,19 @@ const (
 
 	maxPremiumVideos = 5
 	maxPremiumGroups = 5
-	// グループのテーマ名と、グループごとの「何を意識して取り組んでいるか・何が目的か」の上限。
+	// 旧グループのテーマ名と、旧グループごとの「何を意識して取り組んでいるか・何が目的か」の上限。
 	maxPremiumGroupTitleChars = 30
 	maxPremiumFocusNoteChars  = 300
+	// 動画単位（本体 #2285）の選手記入欄の上限。動画ごと500文字。
+	maxPremiumVideoNoteChars = 500
+	// 動画単位の新規プレミアム依頼の版。旧プレミアムは版1以下、スタンダードは版1。
+	premiumVideoFormatVersion = 2
 	// 返却のグループごとの記入と、最後のまとめの上限。
 	maxPremiumSectionChars = 2000
 	maxPremiumSummaryChars = 2000
 )
 
-// premiumKinds は、新しく選べるグループのテーマのテンプレ（レース／スタート／後半／トレーニング）。並びは選ぶ画面の順。
-// 全部を埋める義務はなく、同じテンプレのグループを何個作ってもよい。
-// 本体 #2053 で4枠にした。「その他」（other）は新しく選べないが、既存の依頼のグループは読めるようにラベルを残す。
-// 「トレーニング」の内部値は既存データと CHECK 制約（migration 000199）に合わせて practice のまま据え置く。
-var premiumKinds = []string{"race", "start", "second_half", "practice"}
-
+// 旧グループのテーマ名ラベル。既存依頼の表示と、テンプレ名かどうか（翻訳要否）の判定に使う。
 var premiumKindLabels = map[string]string{
 	"race": "レース", "start": "スタート", "second_half": "後半", "practice": "トレーニング", "other": "その他",
 }
@@ -56,10 +59,6 @@ var premiumKindLegacyLabels = map[string]string{"race": "レース全体", "prac
 // isPremiumTemplateTitle は、グループの title がテンプレの既定名（今の名前か #2053 より前の名前）のままか。
 func isPremiumTemplateTitle(kind, title string) bool {
 	return title == premiumKindLabels[kind] || (premiumKindLegacyLabels[kind] != "" && title == premiumKindLegacyLabels[kind])
-}
-
-func validPremiumKind(kind string) bool {
-	return oneOf(kind, premiumKinds)
 }
 
 func stringOrNil(p *string) any {
@@ -101,71 +100,57 @@ type premiumGroup struct {
 	videos      []premiumVideo
 }
 
-// validatePremiumGroups は、グループ（テンプレ・テーマ名・意識と目的）と動画（本数・ID・レースの入力）を確かめる。誤りは fields に入れる。
-func validatePremiumGroups(fields map[string]string, groups []premiumGroupReq) []premiumGroup {
-	total := 0
-	for _, g := range groups {
-		total += len(g.Videos)
+// premiumVideoUnitReq は、動画単位（本体 #2285）の申込みの動画1本と、その動画の選手記入欄。
+type premiumVideoUnitReq struct {
+	VideoPublicID      string  `json:"video_public_id"`
+	SubjectDescription *string `json:"subject_description"`
+	RaceTime           *string `json:"race_time"`
+	WindSpeed          *string `json:"wind_speed"`
+	Note               *string `json:"note"`
+}
+
+// premiumFormat は依頼の形。動画単位（本体 #2285）は "video"、旧グループ構造は "group"。
+func premiumFormat(rr db.ReviewRequest) string {
+	if rr.AnswerMinLengthVersion >= premiumVideoFormatVersion {
+		return "video"
 	}
+	return "group"
+}
+
+// validatePremiumVideos は、動画単位の申込み（1〜5本、動画ごとに記入欄500文字まで）を確かめ、
+// 内部保存の形（1動画＝1グループ行）に変換する。誤りは fields に videos.{i}.* で入れる。
+func validatePremiumVideos(fields map[string]string, units []premiumVideoUnitReq) []premiumGroup {
 	switch {
-	case len(groups) > maxPremiumGroups:
-		fields["groups"] = "グループは5つまでです"
-		return nil
-	case total == 0:
+	case len(units) == 0:
 		fields["videos"] = "動画を1本以上追加してください"
 		return nil
-	case total > maxPremiumVideos:
+	case len(units) > maxPremiumVideos:
 		fields["videos"] = fmt.Sprintf("動画は全部で%d本までです", maxPremiumVideos)
 		return nil
 	}
 	seenVideo := map[string]bool{}
-	seenTitle := map[string]bool{}
-	out := make([]premiumGroup, 0, len(groups))
-	for i, g := range groups {
-		key := fmt.Sprintf("groups.%d", i)
-		if !validPremiumKind(g.Kind) {
-			fields[key+".kind"] = "テーマを選んでください"
+	out := make([]premiumGroup, 0, len(units))
+	for i, u := range units {
+		key := fmt.Sprintf("videos.%d", i)
+		pg := premiumGroup{kind: "other", title: fmt.Sprintf("動画%d", i+1),
+			focusNote: requiredPremiumNote(fields, key+".note", u.Note, maxPremiumVideoNoteChars)}
+		if u.VideoPublicID == "" || !cloudinary.ValidCoachingPublicID(u.VideoPublicID) {
+			fields[key+".video_public_id"] = "動画を選んでください"
+			out = append(out, pg)
 			continue
 		}
-		if len(g.Videos) == 0 {
-			fields[key+".videos"] = "グループに動画を1本以上入れてください"
+		if seenVideo[u.VideoPublicID] {
+			fields[key+".video_public_id"] = "同じ動画は1回だけ追加できます"
+			out = append(out, pg)
 			continue
 		}
-		title := premiumKindLabels[g.Kind]
-		if g.Title != nil && strings.TrimSpace(*g.Title) != "" {
-			title = strings.TrimSpace(*g.Title)
-		}
-		switch {
-		case utf8.RuneCountInString(title) > maxPremiumGroupTitleChars:
-			fields[key+".title"] = fmt.Sprintf("テーマ名は%d文字以内で記入してください", maxPremiumGroupTitleChars)
-		case looksLikeContact(title):
-			fields[key+".title"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
-		}
-		seenTitle[title] = true
-		pg := premiumGroup{kind: g.Kind, title: title, focusNote: requiredPremiumFocusNote(fields, key+".focus_note", g.FocusNote)}
-		for j, v := range g.Videos {
-			vkey := fmt.Sprintf("%s.videos.%d", key, j)
-			if v.VideoPublicID == "" || !cloudinary.ValidCoachingPublicID(v.VideoPublicID) {
-				fields[vkey+".video_public_id"] = "動画を選んでください"
-				continue
-			}
-			if seenVideo[v.VideoPublicID] {
-				fields[vkey+".video_public_id"] = "同じ動画は1回だけ追加できます"
-				continue
-			}
-			seenVideo[v.VideoPublicID] = true
-			pv := premiumVideo{publicID: v.VideoPublicID, subjectDescription: requiredSubjectDescription(fields, vkey+".subject_description", v.SubjectDescription)}
-			if g.Kind == "race" {
-				pv.raceTime = optionalRequestText(fields, vkey+".race_time", v.RaceTime, 100)
-				pv.windSpeed = optionalRequestText(fields, vkey+".wind_speed", v.WindSpeed, 50)
-				pv.bodyCondition = optionalRequestText(fields, vkey+".body_condition", v.BodyCondition, 300)
-			} else if optionalRequestText(map[string]string{}, "", v.RaceTime, 100) != nil ||
-				optionalRequestText(map[string]string{}, "", v.WindSpeed, 50) != nil ||
-				optionalRequestText(map[string]string{}, "", v.BodyCondition, 300) != nil {
-				fields[vkey+".race_time"] = "この時のタイム・風速・コンディションは、レースのグループの動画にだけ書けます"
-			}
-			pg.videos = append(pg.videos, pv)
-		}
+		seenVideo[u.VideoPublicID] = true
+		pg.videos = append(pg.videos, premiumVideo{
+			publicID:           u.VideoPublicID,
+			subjectDescription: requiredSubjectDescription(fields, key+".subject_description", u.SubjectDescription),
+			raceTime:           optionalRequestText(fields, key+".race_time", u.RaceTime, 100),
+			windSpeed:          optionalRequestText(fields, key+".wind_speed", u.WindSpeed, 50),
+		})
 		out = append(out, pg)
 	}
 	return out
@@ -234,7 +219,10 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 	// 意識していること（focus_note）も申込全体には持たず、グループごとに持つ。
 	pb := optionalRequestText(fields, "pb", req.PB, 100)
 	goalTime := optionalRequestText(fields, "goal_time", req.GoalTime, 100)
-	groups := validatePremiumGroups(fields, req.Groups)
+	if len(req.Groups) > 0 {
+		fields["groups"] = "申込みの形が変わりました。画面を更新して、もう一度申し込んでください"
+	}
+	groups := validatePremiumVideos(fields, req.Videos)
 	videos := premiumVideoIDs(groups)
 	useCoupon := req.UseCoupon || req.CouponID != nil
 	if req.RequestedCoachID == nil {
@@ -428,6 +416,8 @@ func (s *Server) createPremiumReviewRequest(w http.ResponseWriter, r *http.Reque
 		DueAt:  due,
 		Status: map[bool]string{true: "awaiting_payment", false: "queued"}[payments],
 		Plan:   planPremium,
+		// 動画単位（本体 #2285）の新規プレミアムは版2。旧依頼・スタンダードは版1以下。
+		AnswerMinLengthVersion: premiumVideoFormatVersion,
 	})
 	if err != nil {
 		MapDBError(w, err)
@@ -521,7 +511,9 @@ func (s *Server) premiumGroupsJSON(groups []db.ReviewRequestVideoGroup, rows []d
 				item["video_url"] = s.coachingPlaybackURL(v.VideoPublicID)
 				item["thumbnail_url"] = s.coachingThumbnailURL(v.VideoPublicID)
 			}
-			if g.Kind == "race" {
+			// タイム・風速は、旧形式ではレースのグループの動画だけ、動画単位ではどの動画にも書ける。
+			// 値があるものだけ出す（旧データの表示は変わらない）。
+			if v.RaceTime != nil || v.WindSpeed != nil || v.BodyCondition != nil {
 				item["race_time"], item["wind_speed"], item["body_condition"] = v.RaceTime, v.WindSpeed, v.BodyCondition
 			}
 			items = append(items, item)
@@ -546,6 +538,7 @@ func (s *Server) withPremium(ctx context.Context, q *db.Queries, out map[string]
 		return err
 	}
 	out["premium_groups"] = s.premiumGroupsJSON(groups, rows, withVideo, rr.VideosPurgedAt != nil)
+	out["premium_format"] = premiumFormat(rr)
 	out["video_count"] = len(rows)
 	resp, ok := out["response"].(map[string]any)
 	if !ok || resp == nil || resp["hidden"] == true {
@@ -580,9 +573,15 @@ type premiumSection struct {
 	photos        []uuid.UUID
 }
 
-// validatePremiumSections は、返却のグループごとの記入を確かめる。動画があるグループすべてに1つずつ書き、
-// 無いグループには書けない。項目分けはしない自由記入（グループ名が見出し・引用単位）。
+// validatePremiumSections は、返却の記入を確かめる。動画単位（版2）は動画ごとに、旧形式はグループごとに
+// 1つずつ書き、無い位置には書けない。項目分けはしない自由記入。
+// 最低は版2が100文字／50 words、版1が200文字／100 words、版0は最低なし。
 func validatePremiumSections(fields map[string]string, sections []premiumSectionReq, groups []db.ReviewRequestVideoGroup, minLengthVersion int16, locale string) []premiumSection {
+	videoFormat := minLengthVersion >= premiumVideoFormatVersion
+	minJP, minEN, minMessage, minMessageEN := premiumSectionMinJP, premiumSectionMinEN, "このグループは200文字以上で入力してください", "このグループは100 words以上で入力してください"
+	if videoFormat {
+		minJP, minEN, minMessage, minMessageEN = premiumVideoMinJP, premiumVideoMinEN, "この動画は100文字以上で入力してください", "この動画は50 words以上で入力してください"
+	}
 	known := map[int16]string{}
 	for _, g := range groups {
 		known[g.Position] = g.Title
@@ -609,8 +608,8 @@ func validatePremiumSections(fields map[string]string, sections []premiumSection
 		default:
 			byGroup[sec.GroupPosition] = body
 			if minLengthVersion >= 1 {
-				validateAnswerMinLength(fields, "", "", 0, 0, locale, []answerMinField{
-					{key: key, message: "このグループは200文字以上で入力してください", value: body, minJP: premiumSectionMinJP, minEN: premiumSectionMinEN},
+				validateAnswerMinLength(fields, "", "", "", 0, 0, locale, []answerMinField{
+					{key: key, message: minMessage, messageEN: minMessageEN, value: body, minJP: minJP, minEN: minEN},
 				})
 			}
 		}
@@ -620,7 +619,11 @@ func validatePremiumSections(fields map[string]string, sections []premiumSection
 		key := fmt.Sprintf("sections.%d", g.Position)
 		if byGroup[g.Position] == "" {
 			if _, bad := fields[key]; !bad {
-				fields[key] = "「" + g.Title + "」を入力してください"
+				if videoFormat {
+					fields[key] = g.Title + "への回答を入力してください"
+				} else {
+					fields[key] = "「" + g.Title + "」を入力してください"
+				}
 			}
 			continue
 		}
@@ -665,23 +668,36 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	}
 	summary := strings.TrimSpace(req.Summary)
 	fields := map[string]string{}
-	switch {
-	case summary == "":
-		fields["summary"] = "まとめを入力してください"
-	case utf8.RuneCountInString(summary) > maxPremiumSummaryChars:
-		fields["summary"] = fmt.Sprintf("まとめは%d文字以内で入力してください", maxPremiumSummaryChars)
-	case looksLikeContact(summary):
-		fields["summary"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
+	videoFormat := current.AnswerMinLengthVersion >= premiumVideoFormatVersion
+	if videoFormat {
+		// 動画単位（本体 #2285）にまとめは無い。送られたら欄エラーで知らせる。
+		if summary != "" {
+			fields["summary"] = "この依頼にまとめはありません。動画ごとに回答してください"
+		}
+		summary = ""
+	} else {
+		switch {
+		case summary == "":
+			fields["summary"] = "まとめを入力してください"
+		case utf8.RuneCountInString(summary) > maxPremiumSummaryChars:
+			fields["summary"] = fmt.Sprintf("まとめは%d文字以内で入力してください", maxPremiumSummaryChars)
+		case looksLikeContact(summary):
+			fields["summary"] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
+		}
 	}
 	sections := validatePremiumSections(fields, req.Sections, groups, current.AnswerMinLengthVersion, p.Locale)
-	if current.AnswerMinLengthVersion >= 1 && summary != "" {
-		validateAnswerMinLength(fields, "", "", 0, 0, p.Locale, []answerMinField{
-			{key: "summary", message: "まとめは100文字以上で入力してください", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN},
+	if !videoFormat && current.AnswerMinLengthVersion >= 1 && summary != "" {
+		validateAnswerMinLength(fields, "", "", "", 0, 0, p.Locale, []answerMinField{
+			{key: "summary", message: "まとめは100文字以上で入力してください", messageEN: "まとめは50 words以上で入力してください", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN},
 		})
 	}
 	rejectDemoVideo(fields, req.DemoVideoPublicID, req.DemoVideoNote)
 	if len(req.AnnotationPhotoIDs) > 0 {
-		fields["annotation_photo_ids"] = "注釈写真はグループごとに付けてください（まとめには付けられません）"
+		if videoFormat {
+			fields["annotation_photo_ids"] = "注釈写真は動画ごとに付けてください"
+		} else {
+			fields["annotation_photo_ids"] = "注釈写真はグループごとに付けてください（まとめには付けられません）"
+		}
 	}
 	if len(fields) > 0 {
 		FieldError(w, fields)
@@ -703,8 +719,12 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		MapDBError(w, err)
 		return
 	}
+	var summaryPtr *string
+	if summary != "" {
+		summaryPtr = &summary
+	}
 	rs, err := q.CreatePremiumReviewResponse(r.Context(), db.CreatePremiumReviewResponseParams{
-		RequestID: rr.ID, CoachID: &p.ID, Summary: &summary,
+		RequestID: rr.ID, CoachID: &p.ID, Summary: summaryPtr,
 	})
 	if err != nil {
 		MapDBError(w, err)
@@ -752,6 +772,7 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	// 返却した回答（グループごとの記入とまとめ）を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
 	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
+	addCoachAthleteInfo(out, rr)
 	resp := s.reviewResponseJSON(rs)
 	if err := s.withAnnotationPhotos(r.Context(), s.pool, resp, rr.ID); err != nil {
 		MapDBError(w, err)
@@ -772,9 +793,14 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	JSON(w, http.StatusOK, out)
 }
 
-// requiredPremiumFocusNote は、グループの「何を意識して取り組んでいるか・何が目的か・何を見てほしいか」を必須で受ける（本体 #1269）。
-// 空白だけ・記号だけは未記入と同じに扱う。上限・連絡先ガードは任意だったときと同じ。
+// requiredPremiumFocusNote は、旧グループの「何を意識して取り組んでいるか・何が目的か・何を見てほしいか」を必須で受ける（本体 #1269）。
 func requiredPremiumFocusNote(fields map[string]string, key string, value *string) *string {
+	return requiredPremiumNote(fields, key, value, maxPremiumFocusNoteChars)
+}
+
+// requiredPremiumNote は、選手記入欄を必須で受ける。空白だけ・記号だけは未記入と同じに扱う。
+// 上限は旧グループが300文字、動画単位（本体 #2285）が500文字。
+func requiredPremiumNote(fields map[string]string, key string, value *string, maxChars int) *string {
 	v := ""
 	if value != nil {
 		v = strings.TrimSpace(*value)
@@ -782,8 +808,8 @@ func requiredPremiumFocusNote(fields map[string]string, key string, value *strin
 	switch {
 	case v == "" || meaningfulRunes(v) == 0:
 		fields[key] = "何を意識して取り組んでいるか・何が目的か・何を見てほしいかを記入してください"
-	case utf8.RuneCountInString(v) > maxPremiumFocusNoteChars:
-		fields[key] = fmt.Sprintf("%d文字以内で記入してください", maxPremiumFocusNoteChars)
+	case utf8.RuneCountInString(v) > maxChars:
+		fields[key] = fmt.Sprintf("%d文字以内で記入してください", maxChars)
 	case looksLikeContact(v):
 		fields[key] = "URL・メールアドレス・電話番号・SNS の ID など、連絡先らしきものは書けません"
 	}

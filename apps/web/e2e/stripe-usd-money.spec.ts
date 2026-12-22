@@ -5,7 +5,7 @@ import { checkUSConsents, completeFirstSignIn, payOnStripeCheckout, stubCloudina
 // ここでは画面から4件の注文を Stripe テストモードで支払うところまでを行う。支払いのあとの返金・異議の確認は
 // e2e/stripe/money-drill.mjs が、Stripe の API・使い捨ての DB・tick で行う（Web に鍵を渡さないため分けている）。
 //   B：スタンダード。Checkout の請求先をアイダホ州にする（申込みはオレゴン州）→ 製品の流れのまま全額返金になる。
-//   C：プレミアム（グループ1つ＋まとめ＝単位2つ）→ 部分返金の確認に使う。
+//   C：プレミアム（動画2本＝単位2つ）→ 部分返金の確認に使う。
 //   D1・D2：スタンダード。Stripe の「支払い後に異議申し立てになる」テストカードで払う → チャージバック演習に使う。
 // 実行は .github/workflows/e2e-stripe.yml の checkout-usd だけ（stripe-usd-payment.spec.ts と Check DB のあと）。
 test.skip(process.env.STRIPE_E2E !== "1", "Stripe テストモードの鍵と一緒に e2e-stripe.yml で実行する");
@@ -89,18 +89,22 @@ test("B：Checkout の請求先が申込みの州と違うスタンダードを�
   await buyStandard(page, coaches.mismatch, usTestCard, idaho);
 });
 
-test("C：プレミアム（グループ1つ）を支払う（部分返金の確認に使う）", async ({ page }) => {
+test("C：プレミアム（動画2本）を支払う（部分返金の確認に使う）", async ({ page }) => {
   test.setTimeout(240_000);
   await stubCloudinaryUpload(page);
   await signIn(page);
   await page.goto(`/coaching/new?coach=${coaches.premium}&plan=premium`);
   await expect(page.getByRole("heading", { name: "プレミアムを申し込む" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/\$80\.00/).first()).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("group", { name: "グループを追加する" }).getByRole("button", { name: "＋レース" }).click();
-  const group = page.getByTestId("premium-group").first();
-  await group.getByLabel("このグループに動画を追加する").setInputFiles({ name: "race.mp4", mimeType: "video/mp4", buffer: video });
-  await group.getByLabel("動画の中でどの選手か").fill("手前のレーン、白いシャツ");
-  await group.getByLabel("何を意識して取り組んでいるか・何が目的か・何を見てほしいか").fill("加速局面で前傾を保つことを意識している。接地の仕方を見てほしい。");
+  const unit1 = page.getByTestId("premium-unit").first();
+  await unit1.locator('input[type="file"]').setInputFiles({ name: "race.mp4", mimeType: "video/mp4", buffer: video });
+  await unit1.getByLabel("動画の中でどの選手か").fill("手前のレーン、白いシャツ");
+  await unit1.getByLabel("この動画について見てほしいこと").fill("加速局面で前傾を保つことを意識している。接地の仕方を見てほしい。");
+  await page.getByTestId("premium-add-unit").click();
+  const unit2 = page.getByTestId("premium-unit").nth(1);
+  await unit2.locator('input[type="file"]').setInputFiles({ name: "race2.mp4", mimeType: "video/mp4", buffer: video });
+  await unit2.getByLabel("動画の中でどの選手か").fill("手前のレーン、白いシャツ");
+  await unit2.getByLabel("この動画について見てほしいこと").fill("中盤の姿勢を見てほしい。");
   // 米国居住の選手が米国のコーチに申し込むときは、海外のコーチへのデータ提供の同意欄を出さない（2026-12-22 運営者決定）。
   await expect(page.getByRole("checkbox", { name: /このコーチへのデータ提供に同意します/ })).toHaveCount(0);
   // コーチの言語は登録国で決まる（本体 #2097）。米国コーチ（英語）×日本語表示の選手は言語が異なるため、翻訳同意も必須。

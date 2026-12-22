@@ -123,6 +123,39 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   expect(container.textContent).not.toContain("PayPay");
 });
 
+
+// 本体 #2287：相談内容と「意識していること」にカウンタ・接近警告・貼り付け超過の通知を付ける。
+it("#2287: 相談内容の貼り付け超過は切れた旨を出し、接近で警告色になる", async () => {
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  await render();
+  const setValue = async (el: HTMLTextAreaElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const question = container.querySelector<HTMLTextAreaElement>("#review-question")!;
+  await setValue(question, "あ".repeat(990));
+  expect(container.textContent).toContain("990/1000文字");
+  const counter = [...container.querySelectorAll("p")].find((p) => p.textContent === "990/1000文字")!;
+  expect(counter.className).toContain("text-amber-300");
+  question.focus();
+  question.setSelectionRange(990, 990);
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "い".repeat(30) } });
+  await act(async () => question.dispatchEvent(paste));
+  await setValue(question, "あ".repeat(990) + "い".repeat(10));
+  expect(container.textContent).toContain("上限1000文字を超えたため、貼り付けた文章のうち20文字は入力されませんでした");
+  await setValue(question, "あ".repeat(100));
+  expect(container.textContent).not.toContain("入力されませんでした");
+
+  const focus = container.querySelector<HTMLTextAreaElement>('textarea[name="focus_note"]')!;
+  expect(container.textContent).toContain("0/300文字");
+  await setValue(focus, "う".repeat(270));
+  const focusCounter = [...container.querySelectorAll("p")].find((p) => p.textContent === "270/300文字")!;
+  expect(focusCounter.className).toContain("text-amber-300");
+});
+
 it("「コーチを選ぶ」の見出しと選択ラジオを出さない", async () => {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
@@ -1069,6 +1102,9 @@ it("T10: 入力フォームは担当コーチ名→種目→動画→動画の�
   const coachName = paragraphExactly("担当：コーチc1");
   const eventFieldset = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "種目")!;
   expect(form.firstElementChild).toBe(coachName);
+  // 本体 #2282：プラン名と金額も上部に出す。
+  expect(container.querySelector('[data-testid="standard-plan-price"]')?.textContent).toContain("スタンダード");
+  expect(container.querySelector('[data-testid="standard-plan-price"]')?.textContent).toContain("（税込）");
   expectAfter(eventFieldset, coachName);
   const video = form.querySelector('input[type="file"]')?.closest("label");
   const question = form.querySelector("#review-question");
@@ -1268,7 +1304,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   const form = container.querySelector("form")!;
   const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
   // 「意識していること」は最後尾。補助文は表示しない（運営者決定 2026-12-15）。
-  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト", "風速", "目標タイム", "意識していること"]);
+  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト（秒）", "風速（m/s）", "目標タイム（秒）", "意識していること"]);
   expect(info.textContent).not.toContain("いま意識して取り組んでいること");
   expect(info.textContent).not.toContain("PB");
   expect(info.textContent).not.toContain("コンディション");
@@ -1281,6 +1317,9 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(inputs.map((i) => i.required)).toEqual([false, false, false, false]);
   expect(inputs.map((i) => i.maxLength)).toEqual([100, 50, 100, 300]);
   expect(inputs[0].getAttribute("placeholder")).toBe("例：11秒20（2025年）");
+  // 本体 #2282：自己ベスト・目標タイムは小数キーボード、風速はマイナスが要るので通常キーボード。
+  expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual(["decimal", null, "decimal", null]);
+  expect(inputs[1].getAttribute("placeholder")).toBe("例：-1.2（向かい風はマイナス）");
   expect(inputs[3].getAttribute("placeholder")).toBe("例：接地で地面を押すこと");
   const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     await act(async () => {
@@ -1753,9 +1792,10 @@ it.each(closedReasonCases.flatMap(([reason, at, ja, english]) => [["ja", reason,
     const notices = [...container.querySelectorAll('[data-testid="us-ordering-closed"]')];
     expect(notices.map((n) => n.textContent)).toEqual([text, text]);
     const form = container.querySelector("form");
-    // 本体 #2271: コーチ名が一番上で、その次に閉じた理由を出す。
+    // 本体 #2271: コーチ名が一番上。#2282: その次にプラン・金額、次に閉じた理由を出す。
     expect(form?.firstElementChild?.textContent).toBe(locale === "en" ? "Coach: コーチc1" : "担当：コーチc1");
-    expect(form?.children[1]?.getAttribute("data-testid")).toBe("us-ordering-closed");
+    expect(form?.children[1]?.getAttribute("data-testid")).toBe("standard-plan-price");
+    expect(form?.children[2]?.getAttribute("data-testid")).toBe("us-ordering-closed");
     expect(submitButton()).toBeNull();
     expect(container.querySelector('[data-testid="us-ordering-not-open"]')).toBeNull();
   },

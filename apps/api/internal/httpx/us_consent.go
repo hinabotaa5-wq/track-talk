@@ -57,7 +57,8 @@ const (
 	// （Web の lib/coach-terms.ts と一致させる）。
 	// 2026-12-18: 穴調査 11-4（1B. No medical advice を追加）。
 	// 2026-12-21: 本体 #2137（clause 7にコーチは18歳以上を追加）。
-	coachTermsVersion = "2026-12-21"
+	// 2026-12-23: 本体 #2285（プレミアムを動画単位に変更）。
+	coachTermsVersion = "2026-12-23"
 )
 
 // usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・

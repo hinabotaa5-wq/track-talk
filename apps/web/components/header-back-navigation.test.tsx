@@ -90,3 +90,17 @@ it("対象範囲外の画面では先読みを増やさないが、読み込み�
   expect(replace).toHaveBeenCalledWith("/coaching");
   expect(loader().className).toContain("flex");
 });
+
+it("申込みフォームで履歴が切れているときは、指定コーチのスライドへ戻る（本体 #2282）", async () => {
+  window.history.replaceState({}, "", "/coaching/new?coach=coach-1&pay=card");
+  await render("/coaching/new");
+  await act(async () => backButton().click());
+  expect(replace).toHaveBeenCalledWith("/coaching?coach=coach-1");
+  expect(back).not.toHaveBeenCalled();
+});
+
+it("依頼詳細では通知ベルを出す（本体 #2282）", async () => {
+  window.history.replaceState({}, "", "/coaching/requests/example");
+  await render("/coaching/requests/example");
+  expect(container.querySelector('button[aria-label="通知"]')).not.toBeNull();
+});

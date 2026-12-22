@@ -40,7 +40,7 @@ export default function ForCoachesPage() {
         <p>
           <strong>2. Premium package (the deeper option)</strong>
           <br />
-          The athlete sends five videos in total at once, grouped by theme (for example race, start or a practice drill — practice videos alone are fine) and with a note on what they are focusing on in each group. You watch all of them and write freely for each group, citing the group by name, then finish with one overall summary — not a separate review of each video.
+          The athlete sends up to five videos in total at once, with a note on what they want you to look at for each video (practice videos alone are fine). You watch all of them and write a separate response for each video.
         </p>
         <p>TrackTalk sells and supports both offers. Your part is the coaching itself. Athletes never contact you outside TrackTalk: if you need to ask a question about a request, it goes through TrackTalk&apos;s request flow, and we handle sales, payments, and support.</p>
       </Rule>

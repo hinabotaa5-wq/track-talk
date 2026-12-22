@@ -47,8 +47,8 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const fixed = ["良い点", "改善点", "おすすめのドリル", "コーチなら明日から何をするか"];
 const premiumTitles = [
   "動画5本まで見てもらえる",
-  "レース・スタート・後半・トレーニングのコメント",
-  "全体のまとめ",
+  "動画ごとにコメント",
+  "動画ごとに注釈写真2枚まで",
 ];
 const render = async (ids: string[] = [id]) => {
   await act(async () => root.render(<FeaturedCoachView coachIDs={ids} />));
@@ -218,7 +218,7 @@ it("#1242 N1（英語）：未設定のコーチでは英語表示でもプレ�
   expectNoPremium({
     heading: "What you get from this coach's diagnosis",
     premiumHeading: "Premium",
-    titles: ["Have up to 5 videos reviewed", "Comments on your race, start, second half, and training", "Overall summary"],
+    titles: ["Have up to 5 videos reviewed", "Comments on each video", "Up to 2 annotated photos per video"],
     standard: [en["良い点"], en["改善点"], en["おすすめのドリル"], en["コーチなら明日から何をするか"]],
   });
 });
@@ -282,7 +282,7 @@ it("#1204 T9：英語表示では見出し・小見出し・固定4項目・プ�
   expect(planTitles("standard").every((t) => t && !/[ぁ-んァ-ン一-龥]/.test(t))).toBe(true);
   expect(planTitles("premium")).toEqual([
     "Have up to 5 videos reviewed",
-    "Comments on your race, start, second half, and training",
-    "Overall summary",
+    "Comments on each video",
+    "Up to 2 annotated photos per video",
   ]);
 });

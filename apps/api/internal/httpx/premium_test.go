@@ -37,45 +37,41 @@ type premiumGroupSpec struct {
 
 func g(kind string, n int) premiumGroupSpec { return premiumGroupSpec{kind: kind, n: n} }
 
-// premiumBody は、プレミアムの申込の本文。グループごとに「意識・目的」を書き、レースのグループの動画にはタイム等を付ける。
-// 同じテンプレのグループが重なるときはテーマ名に番号を付ける。
+// premiumBody は、プレミアムの申込の本文（動画単位、本体 #2285）。spec の kind は
+// タイム・風速を付けるか（race のときだけ）の指定としてだけ使い、本数は動画の本数になる。
 func premiumBody(t *testing.T, h http.Handler, tok string, coach uuid.UUID, specs ...premiumGroupSpec) map[string]any {
 	t.Helper()
-	groups := make([]map[string]any, 0, len(specs))
-	seen := map[string]int{}
-	for gi, spec := range specs {
-		seen[spec.kind]++
-		videos := []map[string]any{}
+	videos := []map[string]any{}
+	n := 0
+	for _, spec := range specs {
 		for i := 0; i < spec.n; i++ {
-			v := map[string]any{"video_public_id": signedCoachingVideo(t, h, tok), "subject_description": fmt.Sprintf("グループ%dの%d本目は3レーン", gi+1, i+1)}
+			n++
+			v := map[string]any{
+				"video_public_id":     signedCoachingVideo(t, h, tok),
+				"subject_description": fmt.Sprintf("動画%dは3レーン", n),
+				"note":                fmt.Sprintf("動画%dでは接地の位置を意識", n),
+			}
 			if spec.kind == "race" {
-				v["race_time"], v["wind_speed"], v["body_condition"] = fmt.Sprintf("11秒%02d", i), "+1.2", "脚が少し張っていた"
+				v["race_time"], v["wind_speed"] = fmt.Sprintf("11秒%02d", i), "+1.2"
 			}
 			videos = append(videos, v)
 		}
-		group := map[string]any{"kind": spec.kind, "focus_note": fmt.Sprintf("グループ%dでは接地の位置を意識", gi+1), "videos": videos}
-		if seen[spec.kind] > 1 {
-			group["title"] = fmt.Sprintf("%s%d", spec.kind, seen[spec.kind])
-		}
-		groups = append(groups, group)
 	}
 	return map[string]any{
 		"guardian_permission": true, "plan": "premium", "tier": "coach", "event": "100m",
 		"requested_coach_id": coach, "pb": "10秒98", "goal_time": "10秒80",
-		"method": "card", "groups": groups,
+		"method": "card", "videos": videos,
 	}
 }
 
-func premiumGroupsOf(body map[string]any) []map[string]any {
-	return body["groups"].([]map[string]any)
+func premiumUnitsOf(body map[string]any) []map[string]any {
+	return body["videos"].([]map[string]any)
 }
 
 func premiumVideosOf(body map[string]any) []string {
 	out := []string{}
-	for _, g := range premiumGroupsOf(body) {
-		for _, v := range g["videos"].([]map[string]any) {
-			out = append(out, v["video_public_id"].(string))
-		}
+	for _, v := range premiumUnitsOf(body) {
+		out = append(out, v["video_public_id"].(string))
 	}
 	return out
 }
@@ -93,6 +89,7 @@ type premiumView struct {
 	CashPriceYen  int      `json:"cash_price_yen"`
 	CheckoutURL   string   `json:"checkout_url"`
 	VideoCount    int      `json:"video_count"`
+	PremiumFormat string   `json:"premium_format"`
 	PremiumGroups []struct {
 		Position  int     `json:"position"`
 		Kind      string  `json:"kind"`
@@ -142,11 +139,11 @@ func createPremium(t *testing.T, h http.Handler, tok string, body map[string]any
 	return created
 }
 
-// premiumSections は、グループの位置ごとの返却の記入。
+// premiumSections は、位置（動画単位では動画、旧形式ではグループ）ごとの返却の記入。
 func premiumSections(positions ...int) []map[string]any {
 	out := []map[string]any{}
 	for _, p := range positions {
-		out = append(out, map[string]any{"group_position": p, "body": longJP(fmt.Sprintf("グループ%dについて：接地が前に流れています。", p), 320)})
+		out = append(out, map[string]any{"group_position": p, "body": longJP(fmt.Sprintf("動画%dについて：接地が前に流れています。", p), 320)})
 	}
 	return out
 }
@@ -221,8 +218,8 @@ func TestPremiumListedOnlyForPricedCoaches(t *testing.T) {
 	}
 }
 
-// T2〜T5・T8・G1・G3：5本まで・5グループまで分けて申し込め、グループの意識・目的とレースの入力・PB・目標タイムが保存され、
-// 選手とコーチの詳細でグループごとに見える。6本・6グループ・0本・レース以外のタイム等・連絡先は弾く（本体 #1882）。
+// 本体 #2285：動画単位で5本まで申し込め、動画ごとの記入欄（500文字まで）とタイム・風速・PB・目標タイムが保存され、
+// 選手とコーチの詳細で動画ごとに見える。6本・0本・旧 groups 形式・連絡先・記入欄の未記入や超過は弾く。
 func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -231,45 +228,45 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	setPremiumPrice(t, coach, 8000)
 	_, tu := demoRequester(t, h, admin)
 
-	// T2：0本・6本・6グループは弾く。
+	// 0本・6本は弾く。
 	expect422(t, h, tu, premiumBody(t, h, tu, coach), "videos")
 	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("practice", 3), g("race", 3)), "videos")
-	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("second_half", 1), g("practice", 1), g("start", 1)), "groups")
-	// 本体 #2053：新規の枠はレース／スタート／後半／トレーニング（practice）の4つ。「その他」（other）は新しく作れない。
-	expect422(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1), g("other", 1)), "groups.1.kind")
-	// 動画のないグループは作れない。
-	empty := premiumBody(t, h, tu, coach, g("race", 1), g("start", 0))
-	expect422(t, h, tu, empty, "groups.1.videos")
-	// T3：レース以外のグループの動画にはタイム等を書けない。
-	wrong := premiumBody(t, h, tu, coach, g("start", 1))
-	premiumGroupsOf(wrong)[0]["videos"].([]map[string]any)[0]["race_time"] = "11秒00"
-	expect422(t, h, tu, wrong, "groups.0.videos.0.race_time")
-	// G3：意識・目的に連絡先らしき文字列は書けない（どのグループでも）。
+	// 旧 groups 形式の新規申込みは欄エラーで弾く（本体 #2285）。
+	legacy := premiumBody(t, h, tu, coach, g("race", 1))
+	legacy["groups"] = []map[string]any{{"kind": "race", "focus_note": "接地を見てほしい", "videos": []map[string]any{}}}
+	expect422(t, h, tu, legacy, "groups")
+	// 記入欄に連絡先らしき文字列は書けない（どの動画でも）。
 	contact := premiumBody(t, h, tu, coach, g("race", 1), g("second_half", 1))
-	premiumGroupsOf(contact)[1]["focus_note"] = "詳しくは example@example.com へ"
-	expect422(t, h, tu, contact, "groups.1.focus_note")
-	// 本体 #1269：意識・目的・見てほしいことは必須。未送信・空白だけ・記号だけは弾く。
+	premiumUnitsOf(contact)[1]["note"] = "詳しくは example@example.com へ"
+	expect422(t, h, tu, contact, "videos.1.note")
+	// 記入欄は必須。未送信・空白だけ・記号だけは弾く。
 	missing := premiumBody(t, h, tu, coach, g("race", 1), g("second_half", 1))
-	delete(premiumGroupsOf(missing)[0], "focus_note")
-	expect422(t, h, tu, missing, "groups.0.focus_note")
+	delete(premiumUnitsOf(missing)[0], "note")
+	expect422(t, h, tu, missing, "videos.0.note")
 	blank := premiumBody(t, h, tu, coach, g("race", 1), g("second_half", 1))
-	premiumGroupsOf(blank)[1]["focus_note"] = "   "
-	expect422(t, h, tu, blank, "groups.1.focus_note")
+	premiumUnitsOf(blank)[1]["note"] = "   "
+	expect422(t, h, tu, blank, "videos.1.note")
 	symbols := premiumBody(t, h, tu, coach, g("practice", 1))
-	premiumGroupsOf(symbols)[0]["focus_note"] = "・・・"
-	expect422(t, h, tu, symbols, "groups.0.focus_note")
-	// 本体 #1876：テーマ名は固定表示で、同じテーマのグループが複数あってもよい。
+	premiumUnitsOf(symbols)[0]["note"] = "・・・"
+	expect422(t, h, tu, symbols, "videos.0.note")
+	// 記入欄は500文字まで。501文字は弾く（500文字ちょうどは下の5本申込みで通す）。
+	over := premiumBody(t, h, tu, coach, g("practice", 1))
+	premiumUnitsOf(over)[0]["note"] = strings.Repeat("あ", 501)
+	expect422(t, h, tu, over, "videos.0.note")
 	var count int
 	queryRowArgs(t, `SELECT count(*) FROM review_requests WHERE plan='premium'`, nil, &count)
 	if count != 0 {
 		t.Fatalf("rejected requests created %d", count)
 	}
 
-	// T2・G1：5本ちょうど・5グループ（同じテンプレの2つ目も可）で申し込める。テーマ名は自由に付けられる。
+	// 5本ちょうどで申し込める。1本目の記入欄は500文字ちょうど。
 	// 旧形式（event のみ）でも申込でき、events は [event] に正規化される。
 	five := premiumBody(t, h, tu, coach, g("race", 1), g("start", 1), g("practice", 1), g("second_half", 1), g("practice", 1))
-	premiumGroupsOf(five)[3]["title"] = "腕振りドリル"
+	premiumUnitsOf(five)[0]["note"] = strings.Repeat("あ", 500)
 	created := createPremium(t, h, tu, five, "pi_card_premium_groups")
+	if created.PremiumFormat != "video" {
+		t.Fatalf("premium_format %q", created.PremiumFormat)
+	}
 	if created.Event != "100m" || !slices.Equal(created.Events, []string{"100m"}) {
 		t.Fatalf("legacy single event normalized to %+v", created.Events)
 	}
@@ -277,8 +274,8 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	queryRowArgs(t, `SELECT (SELECT count(*) FROM review_request_video_groups WHERE request_id=$1),
 		(SELECT count(focus_note) FROM review_request_video_groups WHERE request_id=$1),
 		(SELECT count(*) FROM review_request_videos WHERE request_id=$1),
-		(SELECT count(*) FROM review_request_videos v JOIN review_request_video_groups g ON g.request_id=v.request_id AND g.position=v.group_position
-		 WHERE v.request_id=$1 AND g.kind='race' AND v.race_time IS NOT NULL AND v.wind_speed IS NOT NULL AND v.body_condition IS NOT NULL)`,
+		(SELECT count(*) FROM review_request_videos v
+		 WHERE v.request_id=$1 AND v.race_time IS NOT NULL AND v.wind_speed IS NOT NULL)`,
 		[]any{created.ID}, &groups, &notes, &rows, &raceRows)
 	if groups != 5 || notes != 5 || rows != 5 || raceRows != 1 {
 		t.Fatalf("groups=%d notes=%d rows=%d race=%d", groups, notes, rows, raceRows)
@@ -294,7 +291,7 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 	mine := decodePremium(t, doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.Bytes())
 	assertPremiumGroups(t, mine)
 
-	// T8：コーチの詳細（着手後）でもグループごとに表示され、意識・目的とレースの入力、PB・目標タイムが見える。
+	// コーチの詳細（着手後）でも動画ごとに表示され、記入欄とタイム・風速、PB・目標タイムが見える。
 	premiumStart(t, h, tc, created.ID)
 	rec := doJSON(t, h, http.MethodGet, "/v1/coach/requests/"+created.ID, tc, nil)
 	theirs := decodePremium(t, rec.Body.Bytes())
@@ -315,35 +312,38 @@ func TestPremiumRequestGroupsAndInputs(t *testing.T) {
 
 func assertPremiumGroups(t *testing.T, v premiumView) {
 	t.Helper()
+	if v.PremiumFormat != "video" {
+		t.Fatalf("premium_format %q", v.PremiumFormat)
+	}
 	titles := []string{}
-	for _, g := range v.PremiumGroups {
+	for i, g := range v.PremiumGroups {
 		titles = append(titles, g.Title)
-		// G3・補足2：意識・目的は全グループにあり、どのグループでも見える。
-		if g.FocusNote == nil || !strings.Contains(*g.FocusNote, "接地の位置を意識") {
-			t.Fatalf("focus note on %s: %v", g.Title, g.FocusNote)
+		// 記入欄は全動画にあり、どの動画でも見える。1本目は500文字ちょうど。
+		if g.FocusNote == nil || (i == 0 && len([]rune(*g.FocusNote)) != 500) || (i > 0 && !strings.Contains(*g.FocusNote, "接地の位置を意識")) {
+			t.Fatalf("note on %s: %v", g.Title, g.FocusNote)
 		}
-		for _, item := range g.Videos {
-			race := item.RaceTime != nil && item.WindSpeed != nil && item.BodyCondition != nil
-			if (g.Kind == "race") != race {
-				t.Fatalf("race inputs on %s: %+v", g.Kind, item)
-			}
+		if len(g.Videos) != 1 {
+			t.Fatalf("videos per unit %s: %d", g.Title, len(g.Videos))
+		}
+		// タイム・風速は付けた動画（1本目）だけに出る。
+		item := g.Videos[0]
+		if (i == 0) != (item.RaceTime != nil && item.WindSpeed != nil) {
+			t.Fatalf("race inputs on %s: %+v", g.Title, item)
 		}
 	}
-	// グループは選手が作った順。テーマ名の既定はテンプレ名。
-	if !slices.Equal(titles, []string{"レース", "スタート", "トレーニング", "腕振りドリル", "practice2"}) {
-		t.Fatalf("groups %v", titles)
+	if !slices.Equal(titles, []string{"動画1", "動画2", "動画3", "動画4", "動画5"}) {
+		t.Fatalf("units %v", titles)
 	}
-	if v.VideoCount != 5 || len(v.PremiumGroups[0].Videos) != 1 {
-		t.Fatalf("count %d race %d", v.VideoCount, len(v.PremiumGroups[0].Videos))
+	if v.VideoCount != 5 {
+		t.Fatalf("count %d", v.VideoCount)
 	}
-	// 動画の通し番号は追加した順。
 	if v.PremiumGroups[1].Videos[0].Position != 2 || v.PremiumGroups[4].Videos[0].Position != 5 {
 		t.Fatalf("order %+v", v.PremiumGroups)
 	}
 }
 
 // T6：決済額はコーチのプレミアム有効価格。クーポン併用時は割引後を払い、報酬は割引前×70%。
-// T9：返却（動画があるグループごとの記入＋最後のまとめ）が保存・表示され、まとめは末尾（グループの記入の後）に出る。
+// T9：返却（動画ごとの記入、まとめ無し）が保存・表示される（本体 #2285）。
 func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, f := setupStripe(t)
@@ -381,38 +381,29 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, body)
 		return rec.Code, rec.Body.String()
 	}
-	// グループ（3つ）は全部書く。足りない・無いグループに書く・まとめなし・連絡先は弾く。
-	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 3)}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
+	// 動画（4本）は全部書く。足りない・無い動画に書く・まとめ付きは弾く（本体 #2285）。
+	if code, raw := respond(map[string]any{"sections": premiumSections(1, 3, 4)}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
 		t.Fatalf("missing section %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2, 3, 4)}); code != 422 || !strings.Contains(raw, `"sections.4"`) {
-		t.Fatalf("section without group %d %s", code, raw)
+	if code, raw := respond(map[string]any{"sections": premiumSections(1, 2, 3, 4, 5)}); code != 422 || !strings.Contains(raw, `"sections.5"`) {
+		t.Fatalf("section without video %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
-		t.Fatalf("no summary %d %s", code, raw)
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2, 3, 4)}); code != 422 || !strings.Contains(raw, `"summary"`) {
+		t.Fatalf("summary on video format %d %s", code, raw)
 	}
-	if code, raw := respond(map[string]any{"summary": "LINE: abc_123 で連絡ください", "sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
-		t.Fatalf("contact summary %d %s", code, raw)
-	}
-	// 本体 #1153：公開先の案内を解禁しても、連絡先そのもの（URL・メール・電話・@ID）はグループの記入・まとめとも従来どおり弾く。
+	// 本体 #1153：連絡先そのもの（URL・メール・電話・@ID）は動画ごとの記入でも従来どおり弾く。
 	for _, c := range []string{"https://instagram.com/coach_tt", "coach@example.com", "090-1234-5678", "@coach_tt"} {
-		sections := premiumSections(1, 2, 3)
+		sections := premiumSections(1, 2, 3, 4)
 		sections[1]["body"] = "続きは " + c + " で見られます"
-		if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": sections}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
+		if code, raw := respond(map[string]any{"sections": sections}); code != 422 || !strings.Contains(raw, `"sections.2"`) {
 			t.Fatalf("#1153 contact section %q: %d %s", c, code, raw)
 		}
-		if code, raw := respond(map[string]any{"summary": "個人レッスンもやっています。" + c, "sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
-			t.Fatalf("#1153 contact summary %q: %d %s", c, code, raw)
-		}
 	}
-	// 旧形の「全体の一言診断」だけではまとめにならない。スタンダードの型で送っても、プレミアムにはグループの記入が要る。
-	if code, raw := respond(map[string]any{"hitokoto": "全体は良い流れです", "sections": premiumSections(1, 2, 3)}); code != 422 || !strings.Contains(raw, `"summary"`) {
-		t.Fatalf("hitokoto as summary %d %s", code, raw)
-	}
+	// スタンダードの型で送っても、プレミアムには動画ごとの記入が要る。
 	if code, raw := respond(responseBody()); code != 422 || !strings.Contains(raw, `"sections.1"`) {
 		t.Fatalf("standard form on premium %d %s", code, raw)
 	}
-	code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(3, 1, 2)})
+	code, raw := respond(map[string]any{"sections": premiumSections(4, 2, 1, 3)})
 	if code != 200 {
 		t.Fatalf("return %d %s", code, raw)
 	}
@@ -424,7 +415,7 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	}
 	mineRaw := doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.String()
 	mine := decodePremium(t, []byte(mineRaw))
-	if mine.Response == nil || mine.Response.Summary == nil || !strings.HasPrefix(*mine.Response.Summary, "全体のまとめです") ||
+	if mine.Response == nil || mine.Response.Summary != nil ||
 		mine.Response.Hitokoto != nil || mine.Response.GoodPoint != nil {
 		t.Fatalf("response %s", mineRaw)
 	}
@@ -432,7 +423,7 @@ func TestPremiumPaymentCouponAndReturn(t *testing.T) {
 	for _, s := range mine.Response.Sections {
 		got = append(got, fmt.Sprintf("%d:%s", s.GroupPosition, s.Title))
 	}
-	if !slices.Equal(got, []string{"1:レース", "2:トレーニング", "3:スタート"}) {
+	if !slices.Equal(got, []string{"1:動画1", "2:動画2", "3:動画3", "4:動画4"}) {
 		t.Fatalf("sections %v", got)
 	}
 	// 報酬は tick で記録する。割引前 ¥8,000 × 70% = ¥5,600。
@@ -487,7 +478,7 @@ func TestPremiumCouponMinimumPrice(t *testing.T) {
 	}
 }
 
-// G2・G4：練習の動画だけ・1グループに5本全部でも申込と返却が成立する（グループごとの本数に制限はない）。
+// 練習の動画5本でも申込と返却が成立する（動画ごとに記入欄と回答欄）。
 func TestPremiumPracticeOnlySingleGroup(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -496,17 +487,16 @@ func TestPremiumPracticeOnlySingleGroup(t *testing.T) {
 	setPremiumPrice(t, coach, 8000)
 	_, tu := demoRequester(t, h, admin)
 	body := premiumBody(t, h, tu, coach, g("practice", 5))
-	premiumGroupsOf(body)[0]["title"] = "ミニハードル"
 	created := createPremium(t, h, tu, body, "pi_card_premium_practice")
 	premiumStart(t, h, tc, created.ID)
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc,
-		map[string]any{"summary": premiumSummary(), "sections": premiumSections(1)})
+		map[string]any{"sections": premiumSections(1, 2, 3, 4, 5)})
 	if rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	mine := decodePremium(t, doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.Bytes())
-	if len(mine.PremiumGroups) != 1 || mine.PremiumGroups[0].Title != "ミニハードル" || len(mine.PremiumGroups[0].Videos) != 5 ||
-		mine.Response == nil || len(mine.Response.Sections) != 1 || mine.Response.Sections[0].Title != "ミニハードル" {
+	if len(mine.PremiumGroups) != 5 || mine.PremiumGroups[0].Title != "動画1" || len(mine.PremiumGroups[0].Videos) != 1 ||
+		mine.Response == nil || mine.Response.Summary != nil || len(mine.Response.Sections) != 5 || mine.Response.Sections[4].Title != "動画5" {
 		t.Fatalf("practice only %+v", mine)
 	}
 }
@@ -598,12 +588,12 @@ func TestPremiumVideosPurgedWithRetentionAndWithdrawal(t *testing.T) {
 		}
 	}
 	premiumStart(t, h, tc, created.ID)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2)}); rec.Code != 200 {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"sections": premiumSections(1, 2)}); rec.Code != 200 {
 		t.Fatalf("return %d %s", rec.Code, rec.Body.String())
 	}
 	// 同じ動画は他の申込に使い回せない。
 	reuse := premiumBody(t, h, tu, coach, g("start", 1))
-	premiumGroupsOf(reuse)[0]["videos"].([]map[string]any)[0]["video_public_id"] = videos[0]
+	premiumUnitsOf(reuse)[0]["video_public_id"] = videos[0]
 	grantUpload(t, h, tu, videos[0])
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tu, reuse); rec.Code != http.StatusConflict {
 		t.Fatalf("reuse %d %s", rec.Code, rec.Body.String())
@@ -727,7 +717,7 @@ func TestPremiumGroupsMigrationRoundTrip(t *testing.T) {
 }
 
 // 本体 #1288：試用期間の一覧（運営用）にプレミアムの返答が入るときは、スタンダードの欄（null）ではなく
-// グループごとの記入（sections）とまとめ（summary）を返す。管理画面はこれで落ちずに中身を読める。
+// 動画ごとの記入（sections）を返す（まとめは動画単位では null）。管理画面はこれで落ちずに中身を読める。
 func TestProbationIncludesPremiumSections(t *testing.T) {
 	fakeCoachingCloudinary(t)
 	h, _ := setupStripe(t)
@@ -743,7 +733,7 @@ func TestProbationIncludesPremiumSections(t *testing.T) {
 	}
 	authorizeReview(t, h, created.ID, "pi_card_probation_premium")
 	premiumStart(t, h, tc, created.ID)
-	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2)}); rec.Code != 200 {
+	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, map[string]any{"sections": premiumSections(1, 2)}); rec.Code != 200 {
 		t.Fatalf("respond %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doJSON(t, h, http.MethodGet, "/v1/admin/coaching/probation", admin, nil)
@@ -773,11 +763,11 @@ func TestProbationIncludesPremiumSections(t *testing.T) {
 		if r.Plan != "premium" || r.FixPoints != nil {
 			t.Fatalf("probation premium row plan=%q fix_points=%v", r.Plan, r.FixPoints)
 		}
-		if r.Summary == nil || !strings.HasPrefix(*r.Summary, "全体のまとめです") {
+		if r.Summary != nil {
 			t.Fatalf("probation summary %v", r.Summary)
 		}
-		if len(r.Sections) != 2 || r.Sections[0].Title != "レース" || r.Sections[1].Title != "スタート" ||
-			!strings.Contains(r.Sections[0].Body, "グループ1について") || !strings.Contains(r.Sections[1].Body, "グループ2について") {
+		if len(r.Sections) != 2 || r.Sections[0].Title != "動画1" || r.Sections[1].Title != "動画2" ||
+			!strings.Contains(r.Sections[0].Body, "動画1について") || !strings.Contains(r.Sections[1].Body, "動画2について") {
 			t.Fatalf("probation sections %+v", r.Sections)
 		}
 		return
@@ -854,7 +844,7 @@ func TestPremiumMultiEventAndLegacySix(t *testing.T) {
 	}
 	premiumStart(t, h, tc, created.ID)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc,
-		map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2)}); rec.Code != 200 {
+		map[string]any{"sections": premiumSections(1, 2)}); rec.Code != 200 {
 		t.Fatalf("premium return %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := tick(t, h, "tick-secret"); rec.Code != 200 {
@@ -880,7 +870,54 @@ func TestPremiumMultiEventAndLegacySix(t *testing.T) {
 	}
 	premiumStart(t, h, tc, legacy.ID)
 	if rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+legacy.ID+"/response", tc,
-		map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2, 3, 4, 5, 6)}); rec.Code != 200 {
+		map[string]any{"sections": premiumSections(1, 2, 3, 4, 5, 6)}); rec.Code != 200 {
 		t.Fatalf("legacy six return %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// 本体 #2285：既存の旧グループ構造の依頼（版1）は変換せず、グループ表示のまま
+// まとめ必須・section最低200文字で回答できる。
+func TestPremiumLegacyGroupFormatCompat(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripe(t)
+	admin := adminToken(t, h)
+	coach, tc := onDutyCoach(t, h, admin)
+	setPremiumPrice(t, coach, 8000)
+	_, tu := demoRequester(t, h, admin)
+	created := createPremium(t, h, tu, premiumBody(t, h, tu, coach, g("race", 1), g("start", 1)), "pi_card_premium_legacy_group")
+	// デプロイ前の旧依頼の形に戻す：版1、グループの kind/title はテーマ名。
+	execSQLArgs(t, `UPDATE review_requests SET answer_min_length_version=1 WHERE id=$1`, created.ID)
+	execSQLArgs(t, `UPDATE review_request_video_groups SET kind='race', title='レース' WHERE request_id=$1 AND position=1`, created.ID)
+	execSQLArgs(t, `UPDATE review_request_video_groups SET kind='start', title='スタート' WHERE request_id=$1 AND position=2`, created.ID)
+
+	mine := decodePremium(t, doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.Bytes())
+	if mine.PremiumFormat != "group" || len(mine.PremiumGroups) != 2 ||
+		mine.PremiumGroups[0].Title != "レース" || mine.PremiumGroups[1].Title != "スタート" {
+		t.Fatalf("legacy view %+v", mine)
+	}
+	premiumStart(t, h, tc, created.ID)
+	respond := func(body map[string]any) (int, string) {
+		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests/"+created.ID+"/response", tc, body)
+		return rec.Code, rec.Body.String()
+	}
+	// まとめ無しは弾く。
+	if code, raw := respond(map[string]any{"sections": premiumSections(1, 2)}); code != 422 || !strings.Contains(raw, `"summary"`) {
+		t.Fatalf("legacy no summary %d %s", code, raw)
+	}
+	// section最低は200文字のまま（100文字では足りない）。
+	short := []map[string]any{
+		{"group_position": 1, "body": longJP("あ", 100)},
+		{"group_position": 2, "body": longJP("あ", 320)},
+	}
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": short}); code != 422 || !strings.Contains(raw, `"sections.1"`) {
+		t.Fatalf("legacy short section %d %s", code, raw)
+	}
+	if code, raw := respond(map[string]any{"summary": premiumSummary(), "sections": premiumSections(1, 2)}); code != 200 {
+		t.Fatalf("legacy return %d %s", code, raw)
+	}
+	mine = decodePremium(t, doJSON(t, h, http.MethodGet, "/v1/coaching/requests/"+created.ID, tu, nil).Body.Bytes())
+	if mine.Response == nil || mine.Response.Summary == nil || !strings.HasPrefix(*mine.Response.Summary, "全体のまとめです") ||
+		len(mine.Response.Sections) != 2 || mine.Response.Sections[0].Title != "レース" {
+		t.Fatalf("legacy response %+v", mine.Response)
 	}
 }

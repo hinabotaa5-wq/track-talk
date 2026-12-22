@@ -261,7 +261,7 @@ func TestStandardAnnotationPhotos(t *testing.T) {
 	}
 }
 
-// プレミアム：グループごとに2枚まで、別のグループなら足せる。まとめ（最上位）には付けられない。
+// プレミアム：動画ごとに2枚まで、別の動画なら足せる。最上位（動画ごとでない付け方）は付けられない（本体 #2285）。
 func TestPremiumAnnotationPhotos(t *testing.T) {
 	annotationCloud(t)
 	h, _ := setupStripe(t)
@@ -279,7 +279,7 @@ func TestPremiumAnnotationPhotos(t *testing.T) {
 		sections := premiumSections(1, 2)
 		sections[0]["annotation_photo_ids"] = first
 		sections[1]["annotation_photo_ids"] = second
-		body := map[string]any{"summary": premiumSummary(), "sections": sections}
+		body := map[string]any{"sections": sections}
 		if top != nil {
 			body["annotation_photo_ids"] = top
 		}
@@ -287,13 +287,13 @@ func TestPremiumAnnotationPhotos(t *testing.T) {
 		return rec.Code, rec.Body.String()
 	}
 	if code, raw := respond(nil, ids[:3], nil); code != 422 || !strings.Contains(raw, `"sections.1.annotation_photo_ids"`) {
-		t.Fatalf("three in one group %d %s", code, raw)
+		t.Fatalf("three on one video %d %s", code, raw)
 	}
-	if code, raw := respond(ids[4:5], nil, nil); code != 422 || !strings.Contains(raw, "まとめには付けられません") {
-		t.Fatalf("summary photo %d %s", code, raw)
+	if code, raw := respond(ids[4:5], nil, nil); code != 422 || !strings.Contains(raw, "注釈写真は動画ごとに付けてください") {
+		t.Fatalf("top-level photo %d %s", code, raw)
 	}
 	if code, raw := respond(nil, ids[:2], ids[2:4]); code != 200 {
-		t.Fatalf("two per group %d %s", code, raw)
+		t.Fatalf("two per video %d %s", code, raw)
 	}
 	got := readAnnotations(t, h, "/v1/coaching/requests/"+created.ID, tu).Response.AnnotationPhotos
 	if len(got) != 4 || got[0].GroupPosition == nil || *got[0].GroupPosition != 1 || got[3].GroupPosition == nil || *got[3].GroupPosition != 2 {
