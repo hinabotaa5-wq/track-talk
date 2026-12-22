@@ -609,8 +609,8 @@ func validatePremiumSections(fields map[string]string, sections []premiumSection
 		default:
 			byGroup[sec.GroupPosition] = body
 			if minLengthVersion >= 1 {
-				validateAnswerMinLength(fields, "", "", 0, 0, locale, []answerMinField{
-					{key: key, message: "このグループは200文字以上で入力してください", value: body, minJP: premiumSectionMinJP, minEN: premiumSectionMinEN},
+				validateAnswerMinLength(fields, "", "", "", 0, 0, locale, []answerMinField{
+					{key: key, message: "このグループは200文字以上で入力してください", messageEN: "このグループは100 words以上で入力してください", value: body, minJP: premiumSectionMinJP, minEN: premiumSectionMinEN},
 				})
 			}
 		}
@@ -675,8 +675,8 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	}
 	sections := validatePremiumSections(fields, req.Sections, groups, current.AnswerMinLengthVersion, p.Locale)
 	if current.AnswerMinLengthVersion >= 1 && summary != "" {
-		validateAnswerMinLength(fields, "", "", 0, 0, p.Locale, []answerMinField{
-			{key: "summary", message: "まとめは100文字以上で入力してください", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN},
+		validateAnswerMinLength(fields, "", "", "", 0, 0, p.Locale, []answerMinField{
+			{key: "summary", message: "まとめは100文字以上で入力してください", messageEN: "まとめは50 words以上で入力してください", value: summary, minJP: premiumSummaryMinJP, minEN: premiumSummaryMinEN},
 		})
 	}
 	rejectDemoVideo(fields, req.DemoVideoPublicID, req.DemoVideoNote)
@@ -752,6 +752,7 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 	// 返却した回答（グループごとの記入とまとめ）を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
 	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
+	addCoachAthleteInfo(out, rr)
 	resp := s.reviewResponseJSON(rs)
 	if err := s.withAnnotationPhotos(r.Context(), s.pool, resp, rr.ID); err != nil {
 		MapDBError(w, err)

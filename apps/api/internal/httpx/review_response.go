@@ -183,6 +183,15 @@ func (s *Server) notifyReview(ctx context.Context, to, requestID uuid.UUID, kind
 	s.pushQuietly(ctx, to, notifyReview, msg, 24*time.Hour)
 }
 
+// addCoachAthleteInfo は、申込で選手が任意で書いた選手情報をコーチ向け応答に足す。
+// 詳細取得と回答送信の応答で同じ項目を返す。送信応答に無いと、送信直後の画面で
+// PB・目標などが消えて見える（本体 #2286）。
+func addCoachAthleteInfo(out map[string]any, rr db.ReviewRequest) {
+	out["pb"], out["goal_time"], out["wind_speed"], out["body_condition"] = rr.Pb, rr.GoalTime, rr.WindSpeed, rr.BodyCondition
+	out["focus_note"] = rr.FocusNote                   // 意識していること（本体 #1093）
+	out["subject_description"] = rr.SubjectDescription // 動画の中でどの選手か（本体 #1175）。既存依頼は null
+}
+
 // getCoachReviewRequest は、引き受けたコーチに依頼と自分の返答を見せる。
 func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.requireApprovedReviewCoach(w, r)
@@ -199,10 +208,8 @@ func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
-	// 申込で選手が任意で書いた選手情報（本体 #1013 補足）。相談内容と並べて詳細でだけ見せる。未入力は null。
-	out["pb"], out["goal_time"], out["wind_speed"], out["body_condition"] = rr.Pb, rr.GoalTime, rr.WindSpeed, rr.BodyCondition
-	out["focus_note"] = rr.FocusNote                   // 意識していること（本体 #1093）
-	out["subject_description"] = rr.SubjectDescription // 動画の中でどの選手か（本体 #1175）。既存依頼は null
+	// 申込で選手が任意で書いた選手情報（本体 #1013 補足）。相談内容と並べて詳細で見せる。未入力は null。
+	addCoachAthleteInfo(out, rr)
 	if err := s.withResponse(r.Context(), out, rr.ID); err != nil {
 		MapDBError(w, err)
 		return
@@ -319,11 +326,11 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	}
 	// 文字数下限（本体 #1924）。版1以上の依頼にだけ掛ける。
 	if current.AnswerMinLengthVersion >= 1 {
-		validateAnswerMinLength(fields, "response_total", "回答全体で330文字以上で入力してください", standardTotalMinJP, standardTotalMinEN, p.Locale, []answerMinField{
-			{key: "good_point", message: "良い点は50文字以上で入力してください", value: good, minJP: standardGoodMinJP, minEN: standardGoodMinEN},
-			{key: "fix_points", message: "改善点は100文字以上で入力してください", value: strings.Join(fixes, "\n"), minJP: standardFixMinJP, minEN: standardFixMinEN},
-			{key: "drill", message: "ドリルは50文字以上で入力してください", value: drill, minJP: standardDrillMinJP, minEN: standardDrillMinEN},
-			{key: "hitokoto", message: "コーチなら明日から何をするかは50文字以上で入力してください", value: hitokoto, minJP: standardNextMinJP, minEN: standardNextMinEN},
+		validateAnswerMinLength(fields, "response_total", "回答全体で330文字以上で入力してください", "回答全体で170 words以上で入力してください", standardTotalMinJP, standardTotalMinEN, p.Locale, []answerMinField{
+			{key: "good_point", message: "良い点は50文字以上で入力してください", messageEN: "良い点は30 words以上で入力してください", value: good, minJP: standardGoodMinJP, minEN: standardGoodMinEN},
+			{key: "fix_points", message: "改善点は100文字以上で入力してください", messageEN: "改善点は55 words以上で入力してください", value: strings.Join(fixes, "\n"), minJP: standardFixMinJP, minEN: standardFixMinEN},
+			{key: "drill", message: "ドリルは50文字以上で入力してください", messageEN: "ドリルは30 words以上で入力してください", value: drill, minJP: standardDrillMinJP, minEN: standardDrillMinEN},
+			{key: "hitokoto", message: "コーチなら明日から何をするかは50文字以上で入力してください", messageEN: "コーチなら明日から何をするかは30 words以上で入力してください", value: hitokoto, minJP: standardNextMinJP, minEN: standardNextMinEN},
 		})
 	}
 	// キュー・成功の目安・次に撮る動画は任意（本体 #1067）。値があるときだけ従来どおり確かめる。
@@ -448,6 +455,7 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 	// 返却した回答を訳す（海外コーチのときだけ。失敗しても返却は成功のまま）。
 	s.translateReviewAfterWrite(r.Context(), rr)
 	out := s.coachRequestJSON(rr, true)
+	addCoachAthleteInfo(out, rr)
 	resp := s.reviewResponseJSON(rs)
 	resp["offer_items"] = responseItemsJSON(responseItems)
 	if err := s.withAnnotationPhotos(r.Context(), s.pool, resp, rr.ID); err != nil {

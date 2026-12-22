@@ -74,7 +74,7 @@ export function CoachWithdrawForm({
         <p className="text-xs text-slate-300">{L("動画を確認できない場合や、添削として扱えない依頼を終了し、お支払いを全額返金・取消します。割引クーポンは返還します。")}</p>
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("返却理由")}</span>
-          <select className="w-full rounded-md border border-white/25 bg-white/10 p-2" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)} required disabled={pending}>
+          <select name="reason_code" className="w-full rounded-md border border-white/25 bg-white/10 p-2" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)} required disabled={pending}>
             <option value="">{L("選んでください")}</option>
             {Object.entries(returnReasons).map(([code, label]) => <option key={code} value={code}>{L(label)}</option>)}
           </select>
@@ -82,6 +82,7 @@ export function CoachWithdrawForm({
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("依頼者へのひとこと（任意）")}</span>
           <Textarea
+            name="reason"
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}

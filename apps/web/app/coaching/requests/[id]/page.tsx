@@ -16,7 +16,7 @@ import { ReviewInfoHistory, ResubmitForm } from "@/components/review-info-reques
 import { ReviewWithdrawalNotice } from "@/components/review-withdraw";
 import { CoachingConsultations } from "@/components/coaching-consultations";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
-import { coachText } from "@/lib/coaching-display";
+import { eventListLabel, coachText } from "@/lib/coaching-display";
 import { ReviewResponseView } from "@/components/review-response";
 import { PremiumVideoGroups } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
@@ -325,7 +325,7 @@ function ReviewRequestView() {
             <h1 className="text-2xl font-bold">{L("スタンダード")}</h1>
           )}
           <p className="text-sm text-slate-300">{L("送った日時 {v0}", { v0: formatDateTime(request.created_at) })}</p>
-          {isPremium(request) ? <p className="text-sm text-slate-300">{L("種目: {v0}", { v0: (request.events?.length ? request.events : [request.event]).map((event) => coachEventLabels[event]).join(L("、")) })}</p> : null}
+          {isPremium(request) ? <p className="text-sm text-slate-300">{eventListLabel((request.events?.length ? request.events : [request.event]).map((event) => coachEventLabels[event]))}</p> : null}
           {/* 状態と期限は色に頼らずテキストで出す（CM-13、WCAG 2.2 AA 1.4.1）。 */}
           <p className="text-sm font-semibold text-slate-100">{L("状態: {v0}", { v0: request.canceled_at ? L("依頼をキャンセルしました") : request.withdrawal ? L("コーチの都合で終了しました") : request.status === "in_review" && !request.started_at ? L("着手待ち") : reviewStatusLabels[request.status] })}</p>
           {request.status === "in_review" ? (

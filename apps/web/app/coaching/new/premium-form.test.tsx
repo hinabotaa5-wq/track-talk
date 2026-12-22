@@ -175,6 +175,27 @@ it("#1269 T1: グループの記入欄のラベルと入力例に「何を見て
   expect(area.maxLength).toBe(300);
 });
 
+
+// 本体 #2287：グループ説明にカウンタ・接近警告・貼り付け超過の通知を付ける（上限300は現行のまま）。
+it("#2287: グループ説明のカウンタと貼り付け超過の通知", async () => {
+  await render();
+  await addGroup("トレーニング", null);
+  const area = groups()[0].querySelector('textarea[name="focus_note"]') as HTMLTextAreaElement;
+  expect(groups()[0].textContent).toContain("0/300文字");
+  await type(area, "あ".repeat(270));
+  const counter = [...groups()[0].querySelectorAll("p")].find((p) => p.textContent === "270/300文字")!;
+  expect(counter.className).toContain("text-amber-300");
+  area.focus();
+  area.setSelectionRange(270, 270);
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "い".repeat(50) } });
+  await act(async () => area.dispatchEvent(paste));
+  await type(area, "あ".repeat(270) + "い".repeat(30));
+  expect(groups()[0].textContent).toContain("上限300文字を超えたため、貼り付けた文章のうち20文字は入力されませんでした");
+  await type(area, "あ".repeat(100));
+  expect(groups()[0].textContent).not.toContain("入力されませんでした");
+});
+
 it("#1269: 記入欄は必須（必須の表示は出さない）。未記入・空白だけのグループがあると確認へ進めず、その欄に指摘が出る", async () => {
   await render();
   await addGroup("トレーニング", null);
@@ -477,7 +498,8 @@ it("PT5: 2本目だけ失敗した場合はその動画だけを再試行し、1
   await flush();
   expect([...groups()[0].querySelectorAll('[data-testid="premium-video-upload-status"]')].map((el) => el.textContent)).toEqual([
     "アップロード完了",
-    "アップロードに失敗しました再試行",
+    // 失敗理由もその場に出る（本体 #2280）。
+    "アップロードに失敗しました再試行failed",
   ]);
   await act(async () => button("申込み内容を確認する").click());
   await act(async () => button("確定してお支払いへ").click());
@@ -781,8 +803,9 @@ it("T4: 送信失敗・変換待ちの失敗（タイムアウト）があって
   await act(async () => readies.waits.get("coaching/v2")!.reject(new Error("動画の準備に時間がかかっています。しばらくしてからもう一度試してください")));
   await readies.finish("coaching/v3");
   expect(statuses()).toEqual([
-    "アップロードに失敗しました再試行",
-    "アップロードに失敗しました再試行",
+    // 失敗理由もその場に出る（本体 #2280）。
+    "アップロードに失敗しました再試行send failed",
+    "アップロードに失敗しました再試行動画の準備に時間がかかっています。しばらくしてからもう一度試してください",
     "アップロード完了",
   ]);
   // 失敗したまま確定 → 失敗分は再試行されるが、その再試行も失敗すれば POST は送らない。
@@ -1371,9 +1394,11 @@ it("#2089: 61秒はそのグループに長さ制限、60秒以内・100MB超は
   const group = groups()[0];
   duration.mockResolvedValueOnce(61);
   await addVideo(group, "long.mp4", null);
-  expect(group.textContent).toContain("long.mp4");
-  expect(group.textContent).toContain("60秒以内にしてください");
-  expect(group.textContent).not.toContain("100MB");
+  // 理由は入力欄直下の alert に出る（案内文の100MBと区別する。本体 #2280）。
+  const longAlert = group.querySelector('[role="alert"]')?.textContent ?? "";
+  expect(longAlert).toContain("long.mp4");
+  expect(longAlert).toContain("60秒以内にしてください");
+  expect(longAlert).not.toContain("100MB");
   expect(group.querySelectorAll('[data-testid="premium-video"]')).toHaveLength(0);
   const input = group.querySelector('input[type="file"]') as HTMLInputElement;
   const big = new File(["x"], "big.mp4", { type: "video/mp4" });
@@ -1382,9 +1407,10 @@ it("#2089: 61秒はそのグループに長さ制限、60秒以内・100MB超は
   Object.defineProperty(input, "files", { configurable: true, value: [big] });
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
   await flush();
-  expect(group.textContent).toContain("big.mp4");
-  expect(group.textContent).toContain("100MB以内の動画にしてください");
-  expect(group.textContent).not.toContain("60秒以内にしてください");
+  const bigAlert = group.querySelector('[role="alert"]')?.textContent ?? "";
+  expect(bigAlert).toContain("big.mp4");
+  expect(bigAlert).toContain("100MB以内の動画にしてください");
+  expect(bigAlert).not.toContain("60秒以内にしてください");
   expect(signCalls()).toBe(0);
 });
 
