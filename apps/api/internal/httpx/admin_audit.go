@@ -27,6 +27,8 @@ import (
 // どちらで記録するかは「その要求で requireAdmin が通ったか」で決まり、ルートの一覧を別に持たない。
 // 新しい運営の書き込みハンドラを足しても、requireAdmin を使う限り source=request で必ず残る。
 // リクエスト本文は残さない（お知らせ本文・問い合わせの回答などの文面や個人情報を履歴に複製しないため）。
+// 読み取り（GET）は、1件を開く詳細（URL に対象の ID がある）と書き出し（/export）だけを source=request で残す。
+// 一覧・集計の表示は残さない。書き出しのハンドラが自分で記録したときは重ねない。
 //
 // URL に対象の ID を持たない作成系（招待コード発行・デモコード発行・商品作成・お知らせ送信）と、
 // 対象を本文で受ける保全ホールドは、source=request では対象が NULL になり何を作ったか分からないため、
@@ -60,9 +62,12 @@ func markAdminActor(r *http.Request, actor uuid.UUID) {
 }
 
 // adminAudit は、運営の書き込みのうち、ハンドラが自分で記録しなかったものを応答のあとに記録する。
+// 読み取り（GET）は、1件を開く詳細（URL に対象の ID がある）と書き出し（/export）だけを同じ形で残す。
+// 一覧・集計の表示は残さない（画面の再読み込みで行が増え続け、誰の何を見たかの手がかりにもならないため）。
 func (s *Server) adminAudit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isWriteMethod(r.Method) {
+		read := r.Method == http.MethodGet
+		if !isWriteMethod(r.Method) && !read {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -75,6 +80,9 @@ func (s *Server) adminAudit(next http.Handler) http.Handler {
 		}
 		pattern, params := routeOf(r)
 		targetType, targetID := targetOfRoute(pattern, params)
+		if read && targetID == nil && !strings.HasSuffix(pattern, "/export") {
+			return
+		}
 		arg := db.InsertAdminActionParams{
 			ID:         uuid.New(),
 			ActorID:    *st.actor,
