@@ -94,6 +94,7 @@ export function CoachInfoRequestForm({
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("分からない点の種類（任意）")}</span>
           <select
+            name="reason"
             value={reason}
             onChange={(e) => setReason(e.target.value as ReviewInfoReason | "")}
             disabled={pending}
@@ -110,6 +111,7 @@ export function CoachInfoRequestForm({
         <label className="block space-y-1">
           <span className="text-xs text-slate-300">{L("どこが・何が分からないか（必須）")}</span>
           <Textarea
+            name="body"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={4}
@@ -217,12 +219,13 @@ export function ResubmitForm({ request, token, onChange }: { request: ReviewRequ
       <HealthInfoNotice />
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("相談内容")}</span>
-        <Textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={5} maxLength={1000} required disabled={pending} />
+        <Textarea name="question" value={question} onChange={(e) => setQuestion(e.target.value)} rows={5} maxLength={1000} required disabled={pending} />
         <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
       </label>
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("動画を差し替える（任意・{maxReviewSeconds}秒まで）", { maxReviewSeconds })}</span>
         <input
+          name="video"
           className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
           type="file"
           accept="video/mp4,video/quicktime,video/webm"

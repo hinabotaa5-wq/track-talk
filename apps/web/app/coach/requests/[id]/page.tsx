@@ -94,6 +94,7 @@ function Field({
     <label className="block space-y-1 text-sm">
       <span className="font-semibold">{label}</span>
       <Textarea
+        name={fieldKey}
         data-answer-field={fieldKey}
         rows={3}
         value={value}
@@ -475,7 +476,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
           ) : null}
           <label className="block space-y-1 text-sm">
             <span className="block break-words font-semibold">{translateStoredText(group.title)}</span>
-            <Textarea data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
+            <Textarea name={`sections.${group.position}`} data-answer-field={`sections.${group.position}`} rows={6} value={value} onChange={(e) => setSections((prev) => ({ ...prev, [group.position]: e.target.value }))} aria-invalid={Boolean(error) || over} />
             <span className="flex items-baseline justify-between text-xs">
               <span className="text-slate-300">{minLengthApplies ? remainingHint(sectionState(value)) : ""}</span>
               <span className={over ? "text-red-400" : "text-slate-300"}>{counterText(value, maxPremiumSectionChars, locale)}</span>
@@ -497,7 +498,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       })}
       <label className="block space-y-1 text-sm">
         <span className="font-semibold">{L("まとめ")}</span>
-        <Textarea data-answer-field="summary" rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
+        <Textarea name="summary" data-answer-field="summary" rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-invalid={Boolean(errors.summary) || summary.length > maxPremiumSummaryChars} />
         <span className="flex items-baseline justify-between text-xs">
           <span className="text-slate-300">{minLengthApplies ? remainingHint(summaryState) : ""}</span>
           <span className={summary.length > maxPremiumSummaryChars ? "text-red-400" : "text-slate-300"}>{counterText(summary, maxPremiumSummaryChars, locale)}</span>
