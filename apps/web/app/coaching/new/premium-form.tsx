@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { UploadProgress } from "@/components/upload-progress";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
+import { VideoUploadState, type VideoUploadStatus } from "@/components/video-upload-state";
 import { scrollToFirstProblem, type ProblemTarget } from "@/lib/form-scroll";
 import { apiFetch, apiErrorText, ApiRequestError } from "@/lib/api";
 import { loginPathFrom } from "@/lib/safe-next";
@@ -60,8 +61,6 @@ const chip = (on: boolean) =>
   `rounded-full border px-3 py-1.5 text-sm transition active:scale-[0.98] ${
     on ? "border-blue-400 bg-blue-500/30 text-white" : "border-white/25 bg-white/10 text-slate-200"
   }`;
-
-type VideoUploadStatus = "idle" | "uploading" | "processing" | "complete" | "failed";
 
 type DraftVideo = {
   key: number;
@@ -109,47 +108,6 @@ function raceInputs(): { key: VideoTextKey; label: string; placeholder: string; 
     { key: "race_time", label: L("この時のタイム"), placeholder: L("例：11秒02") },
     { key: "wind_speed", label: L("風速"), placeholder: L("例：-1.2、向かい風で強い") },
   ];
-}
-
-function VideoUploadState({ video, onRetry, disabled }: { video: DraftVideo; onRetry: () => void; disabled: boolean }) {
-  const percent = Math.min(99, Math.round(video.upload_progress.percent));
-  const label = video.upload_status === "idle"
-    ? L("アップロード待ち")
-    : video.upload_status === "uploading"
-      ? L("動画を読み込んでいます")
-      : video.upload_status === "processing"
-        ? L("取り込み中")
-        : video.upload_status === "complete"
-          ? L("アップロード完了")
-          : L("アップロードに失敗しました");
-  return (
-    <div className="space-y-1" data-testid="premium-video-upload-status">
-      <div className="flex items-center justify-between gap-2">
-        <p role="status" className={`text-xs ${video.upload_status === "failed" ? "text-red-300" : "text-slate-300"}`}>{label}</p>
-        {video.upload_status === "failed" ? (
-          <button type="button" className="shrink-0 text-xs text-blue-300 underline" disabled={disabled} onClick={onRetry}>{L("再試行")}</button>
-        ) : null}
-      </div>
-      {video.upload_status === "uploading" ? (
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-white/12"
-          role="progressbar"
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          aria-valuetext={L("{shown}パーセント", { shown: percent })}
-        >
-          <div className="h-full rounded-full bg-blue-600 transition-[width] duration-150 ease-out" style={{ width: `${percent}%` }} />
-        </div>
-      ) : null}
-      {video.upload_status === "processing" ? (
-        <div className="upload-indeterminate-track h-1.5 overflow-hidden rounded-full bg-white/12" role="progressbar" aria-label={label}>
-          <div className="upload-indeterminate h-full rounded-full bg-blue-600" />
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 // 送る形：グループの意識・目的・見てほしいことと、レースのグループの動画の入力だけを送る。空白だけ・未入力は null（サーバーも NULL で保存する）。
@@ -974,7 +932,7 @@ export function PremiumRequestForm() {
                         {duplicateVideoKeys.has(video.key) ? (
                           <p role="alert" className="text-sm text-amber-200">{L("同じ動画が複数入っています。意図したものでなければ、どちらかを外してください")}</p>
                         ) : null}
-                        <VideoUploadState video={video} disabled={pending} onRetry={() => retryUpload(video.key)} />
+                        <VideoUploadState status={video.upload_status} percent={video.upload_progress.percent} disabled={pending} onRetry={() => retryUpload(video.key)} testId="premium-video-upload-status" />
                         {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直下・レース情報より上、全グループ種別で出す。 */}
                         <div className="space-y-1">
                           <label htmlFor={`premium-subject-${video.key}`} className="block text-xs font-semibold text-slate-300">
