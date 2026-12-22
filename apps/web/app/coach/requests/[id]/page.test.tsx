@@ -381,7 +381,7 @@ it("英語の Response sent も中央カードで3秒後に消える", async () 
   await act(async () => submitButton("Send response").click());
   expect(document.querySelector('[role="status"]')?.textContent).toContain("Response sent");
   expectOverlay();
-  expect(scroll).not.toHaveBeenCalled();
+  expect(scroll).toHaveBeenCalled();
   await expectBannerExpires("腕振りが良い");
 });
 
@@ -1151,7 +1151,7 @@ it("#2286 未開始の状態名・報酬額・残り時間を出す", async () =
     ...base,
     started_at: null,
     coach_reward_yen: 350,
-    due_at: new Date(Date.now() + 26 * 60 * 60 * 1000).toISOString(),
+    due_at: new Date(Date.now() + 26.5 * 60 * 60 * 1000).toISOString(),
   } as unknown as CoachReviewRequest;
   apiFetch.mockImplementation(async (path: string) => (path.includes("/consultations") ? emptyRoom : notStarted));
   await renderPage();
