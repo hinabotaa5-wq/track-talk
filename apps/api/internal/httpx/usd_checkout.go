@@ -567,7 +567,8 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 		// 請求先住所を配送先として持つ Customer を作り、Checkout の配送先欄を事前入力させる（本体 #2248）。
 		// 同じ注文の再送では同じ冪等キーで同じ Customer が返る（Session 作成だけが失敗した再送も含む）。
 		customer, err := s.stripe.CreateUSCheckoutCustomer(ctx, stripe.USCustomerAddress{
-			Name: strings.TrimSpace(billing.Name), Line1: strings.TrimSpace(billing.Line1), City: strings.TrimSpace(billing.City),
+			Email: checkoutContactEmail(ctx, owner),
+			Name:  strings.TrimSpace(billing.Name), Line1: strings.TrimSpace(billing.Line1), City: strings.TrimSpace(billing.City),
 			State: row.BillingState, PostalCode: row.BillingZip,
 		}, map[string]string{"order_id": orderID, "kind": usdCheckoutKind}, "us-checkout-customer-"+orderID)
 		if err != nil {

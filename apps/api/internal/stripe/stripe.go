@@ -210,6 +210,9 @@ type CheckoutParams struct {
 	CaptureManual bool
 	// Locale は支払い画面の言語（"ja" / "en"。英語化 R-22）。空なら ja。
 	Locale string
+	// CustomerEmail は連絡先メールの事前入力（本体 #2283）。空なら付けない。
+	// USD で Customer を付けるときはそちらが連絡先を持つので、併用しない。
+	CustomerEmail string
 	// USD is set only on the USD Checkout path. Amount is in USD cents.
 	USD *USDCheckoutParams
 }
@@ -228,6 +231,8 @@ type USDCheckoutParams struct {
 // USCustomerAddress は、米国購入の確認画面で入力された請求先住所（本体 #2248）。
 // Stripe の Customer にだけ渡し、自前の DB・ログ・通知には出さない。
 type USCustomerAddress struct {
+	// Email は連絡先メールの事前入力（本体 #2283）。空なら付けない。
+	Email      string
 	Name       string
 	Line1      string
 	City       string
@@ -245,6 +250,9 @@ type Customer struct {
 func (c Client) CreateUSCheckoutCustomer(ctx context.Context, addr USCustomerAddress, metadata map[string]string, idempotencyKey string) (Customer, error) {
 	form := url.Values{}
 	form.Set("name", addr.Name)
+	if addr.Email != "" {
+		form.Set("email", addr.Email)
+	}
 	for _, prefix := range []string{"address", "shipping[address]"} {
 		form.Set(prefix+"[line1]", addr.Line1)
 		form.Set(prefix+"[city]", addr.City)
@@ -340,6 +348,9 @@ func (c Client) CreateCheckoutSession(ctx context.Context, p CheckoutParams) (Ch
 			form.Set("customer_update[shipping]", "auto")
 			form.Set("customer_update[address]", "auto")
 		}
+	}
+	if p.CustomerEmail != "" && (p.USD == nil || p.USD.Customer == "") {
+		form.Set("customer_email", p.CustomerEmail)
 	}
 	form.Set("line_items[0][price_data][product_data][name]", p.Name)
 	form.Set("success_url", p.SuccessURL)

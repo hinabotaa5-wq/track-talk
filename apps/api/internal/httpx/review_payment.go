@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -80,6 +81,17 @@ func reviewCheckoutName(plan, locale string) string {
 	return "スタンダード"
 }
 
+// checkoutContactEmail は、Stripe 決済の連絡先メールに事前入力するログイン中メールを返す（本体 #2283）。
+// 支払う本人がログインしている場合だけ使う。別人・未ログイン・メール無しでは空を返し、手入力に任せる。
+// 保護者が払う経路では呼ばない（支払う人のメールとログイン中メールが違うため）。
+func checkoutContactEmail(ctx context.Context, payer uuid.UUID) string {
+	identity, ok := userIdentity(ctx)
+	if !ok || identity.UserID != payer {
+		return ""
+	}
+	return strings.TrimSpace(identity.Email)
+}
+
 // reviewCheckoutURL は、依頼の支払い画面の URL を返す。まだ使える画面があればそれを、なければ新しく作る。
 // minor は、18歳未満の本人が自分で払う支払いか。支払いの行に印を付け、返金を後から集計できるようにする。
 func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.ReviewRequest, method string, code *string, minor bool) (string, error) {
@@ -110,6 +122,7 @@ func (s *Server) reviewCheckoutURL(ctx context.Context, q *db.Queries, rr db.Rev
 		Metadata:       withCoachMetadata(map[string]string{"kind": "review", "request_id": rr.ID.String(), "payment_id": id.String()}, paymentCoach(rr.CoachID, rr.RequestedCoachID), int64(rr.BasePriceYen)),
 		ExpiresAt:      time.Now().Add(checkoutMinLife),
 		IdempotencyKey: "checkout-" + id.String(),
+		CustomerEmail:  checkoutContactEmail(ctx, rr.RequesterID),
 	}
 	if method == "card" {
 		// Apple Pay・Google Pay はカードとして出る。
