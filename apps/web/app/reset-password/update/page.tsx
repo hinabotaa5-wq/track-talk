@@ -4,6 +4,7 @@ import { L } from "@/lib/i18n";
 import { PageLoading } from "@/components/page-loading";
 
 import { passwordAuthError, updatePassword } from "@/lib/password-auth-api";
+import { authUnavailableMessage } from "@/lib/auth-errors";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
 import { isPwnedPassword, pwnedPasswordMessage } from "@/lib/pwned-password";
@@ -48,6 +49,8 @@ export default function UpdatePasswordPage() {
     });
     void supabase.auth.getSession().then(({ data: { session } }) => {
       if (alive) setReady((current) => (current === "ok" || isRecentRecoverySession(session?.access_token) ? "ok" : "expired"));
+    }).catch(() => {
+      if (alive) setReady((current) => (current === "ok" ? "ok" : "expired"));
     });
     return () => {
       alive = false;
@@ -57,7 +60,15 @@ export default function UpdatePasswordPage() {
 
   async function onSubmit(values: z.infer<typeof newPasswordSchema>) {
     const supabase = createClient();
-    if (!supabase || ready !== "ok" || !acquire()) return;
+    if (!supabase) {
+      setMessage(authUnavailableMessage());
+      return;
+    }
+    if (ready !== "ok") {
+      setReady("expired");
+      return;
+    }
+    if (!acquire()) return;
     setMessage("");
     try {
       if (await isPwnedPassword(values.password)) {

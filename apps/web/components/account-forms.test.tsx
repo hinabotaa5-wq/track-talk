@@ -164,7 +164,7 @@ describe("EmailSection のメール変更（本体 #2068）", () => {
       // 戻り先はクッキーだけでなく emailRedirectTo 自体に含める（別ブラウザで開いても /me/email に戻る）。
       expect(h.updateUser).toHaveBeenCalledWith(
         { email: "new@example.com" },
-        { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/me/email")}` },
+        { emailRedirectTo: `${window.location.origin}/auth/callback?flow=email-change&next=${encodeURIComponent("/me/email")}` },
       );
       // 新しいメールアドレスの確認だけで確定する案内（旧アドレスの確認は案内しない）。
       expect(div.textContent).toContain("新しいメールアドレス宛てに確認メールを送りました。そのメール内のリンクを開くと、メールアドレスの変更が確定します。");
@@ -268,6 +268,8 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
       expect(view.div.textContent).toContain("他の端末ではログアウトされます");
       await view.sendCodeAndFill();
       expect(h.reauthenticate).toHaveBeenCalledTimes(1);
+      // コードを送っただけでは、メールアドレス変更へのリンクを出さない。
+      expect(view.div.querySelector("a[href='/me/email']")).toBeNull();
       await view.submit();
       expect(h.updateUser).toHaveBeenCalledWith({ password: "new-password-1", nonce: "123456" });
       expect(h.signOut).toHaveBeenCalledTimes(1);

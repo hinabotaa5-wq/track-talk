@@ -70,3 +70,49 @@ it("passes ja to the Turnstile widget in a Japanese browser", async () => {
   expect(renderOptions.current?.language).toBe("ja");
   await act(async () => root.unmount());
 });
+
+it("shows a message and resets the widget when the verification expires", async () => {
+  stubNavigatorLanguage("ja-JP");
+  const reset = vi.fn();
+  (window as { turnstile?: unknown }).turnstile = {
+    render: (_el: HTMLElement, options: Record<string, unknown>) => {
+      renderOptions.current = options;
+      return "widget-1";
+    },
+    reset,
+    remove: vi.fn(),
+  };
+  const { root, container } = await renderCaptcha();
+  await act(async () => {
+    (renderOptions.current?.["expired-callback"] as () => void)();
+  });
+  expect(container.textContent).toContain("有効期限が切れました");
+  expect(container.textContent).toContain("確認が終わるまで送信できません");
+  expect(reset).toHaveBeenCalledWith("widget-1");
+  await act(async () => root.unmount());
+});
+
+it("shows a message and a retry button when the verification fails", async () => {
+  stubNavigatorLanguage("ja-JP");
+  const reset = vi.fn();
+  (window as { turnstile?: unknown }).turnstile = {
+    render: (_el: HTMLElement, options: Record<string, unknown>) => {
+      renderOptions.current = options;
+      return "widget-1";
+    },
+    reset,
+    remove: vi.fn(),
+  };
+  const { root, container } = await renderCaptcha();
+  await act(async () => {
+    (renderOptions.current?.["error-callback"] as () => void)();
+  });
+  expect(container.textContent).toContain("確認」に失敗しました");
+  const retry = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "もう一度確認する");
+  expect(retry).toBeDefined();
+  await act(async () => {
+    retry!.click();
+  });
+  expect(reset).toHaveBeenCalledWith("widget-1");
+  await act(async () => root.unmount());
+});

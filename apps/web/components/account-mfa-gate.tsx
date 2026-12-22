@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { isTotpCode, mfaErrorMessage, mfaGateState, normalizeTotpCode, type AssuranceLevel } from "@/lib/account-security";
 import { useActionLock } from "@/lib/use-action-lock";
 import { signOutOnThisDevice } from "@/lib/sign-out";
+import { gateLoginPath } from "@/lib/safe-next";
+import { authUnavailableMessage } from "@/lib/auth-errors";
 import { useAuth } from "./auth-provider";
 
 type Levels = { current: AssuranceLevel; next: AssuranceLevel; token: string | null };
@@ -62,7 +64,11 @@ function MfaVerify() {
     }
     const { createClient } = await import("@/lib/supabase");
     const supabase = createClient();
-    if (!supabase || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     try {
       const { data: factors, error: listError } = await supabase.auth.mfa.listFactors();
@@ -81,6 +87,8 @@ function MfaVerify() {
       // 確認が済むとセッションが aal2 に変わり、onAuthStateChange でこの画面も外れる。
       await refreshProfile();
       router.refresh();
+    } catch {
+      setError(L("確認に失敗しました。もう一度試してください。"));
     } finally {
       release();
     }
@@ -89,13 +97,21 @@ function MfaVerify() {
   async function signOut() {
     const { createClient } = await import("@/lib/supabase");
     const supabase = createClient();
-    if (!supabase || !session || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!session) {
+      setError(L("ログインの有効期限が切れました。もう一度ログインしてください。"));
+      return;
+    }
+    if (!acquire()) return;
     try {
       await signOutOnThisDevice(session.user.id, async () => {
         const { error } = await supabase.auth.signOut({ scope: "local" });
         if (error && (await supabase.auth.getSession()).data.session) throw error;
       });
-      router.replace("/login");
+      router.replace(gateLoginPath(window.location));
     } catch {
       setError(L("ログアウトできませんでした。もう一度お試しください。"));
     } finally {
