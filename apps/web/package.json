@@ -17,7 +17,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.91.0",
-    "motion": "^14.14.0",
+    "motion": "^15.0.2",
     "next": "16.5.1",
     "posthog-js": "^1.459.2",
     "react": "19.3.1",
