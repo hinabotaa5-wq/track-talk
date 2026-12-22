@@ -147,8 +147,8 @@ function StandardRequestPage() {
   const [contactBlocked, setContactBlocked] = useState(false);
   const [questionEmpty, setQuestionEmpty] = useState(false);
   // 貼り付け超過で切れた分の通知（本体 #2287）。相談内容と「意識していること」で使う。
-  const questionTruncation = useTruncationNotice(maxQuestionChars);
-  const focusTruncation = useTruncationNotice(athleteInfoLimits.focus_note);
+  const { attach: attachQuestionTruncation, ...questionTruncation } = useTruncationNotice(maxQuestionChars);
+  const { attach: attachFocusTruncation, ...focusTruncation } = useTruncationNotice(athleteInfoLimits.focus_note);
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -778,6 +778,7 @@ function StandardRequestPage() {
                       value={athleteInfo[key] ?? ""}
                       onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); focusTruncation.notifyChange(e.target.value); }}
                       onPaste={focusTruncation.onPaste}
+                      ref={attachFocusTruncation}
                       placeholder={athleteInfoPlaceholder(key)}
                       maxLength={athleteInfoLimits[key]}
                       aria-invalid={athleteInfoContact === key || undefined}
@@ -820,6 +821,7 @@ function StandardRequestPage() {
               value={question}
               onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); setQuestionEmpty(false); questionTruncation.notifyChange(e.target.value); }}
               onPaste={questionTruncation.onPaste}
+              ref={attachQuestionTruncation}
               aria-invalid={contactBlocked || questionEmpty || undefined}
               aria-describedby={contactBlocked ? "review-question-contact-error" : questionEmpty ? "review-question-empty-error" : undefined}
               rows={4}

@@ -46,7 +46,8 @@
 | Stripe | `STRIPE_SECRET_KEY`・`STRIPE_WEBHOOK_SECRET`・`STRIPE_CONNECT_WEBHOOK_SECRET` | Stripe の開発者設定 | 交換の間は決済の作成・Webhook の受け取りが止まる。Webhook は再送で取り戻せる |
 | Cloudinary | `CLOUDINARY_API_SECRET`・`CLOUDINARY_AUTH_TOKEN_KEY` | Cloudinary の設定 | 発行済みの署名付き配信 URL が使えなくなる（API が新しい鍵で出し直す）。漏れた配信 URL を一斉に無効にする手段はこの交換 |
 | メール | `RESEND_API_KEY` または `SMTP_PASSWORD` | 送信サービスの設定 | 交換の間はメールが送れない |
-| Anthropic | `ANTHROPIC_API_KEY` | Anthropic のコンソール | 翻訳・要約が止まる |
+| Anthropic | `ANTHROPIC_API_KEY` | Anthropic のコンソール | 感覚メモのふりかえりが止まる |
+| OpenAI | `OPENAI_API_KEY` | OpenAI の管理画面 | 翻訳が止まる（未翻訳の項目は鍵を戻した後の遅延再生成で埋まる） |
 | Web Push | `VAPID_PRIVATE_KEY` | 再生成して API に入れる | 既存の購読が無効になり、通知の再許可が要る |
 | 身元専用サービス | `IDENTITY_*` のトークン、暗号鍵 | Secret Manager | トークンの交換は API と身元専用サービスの両方を揃えるまで照会が止まる。暗号鍵は保存済みの暗号文に関わるので、交換の手順は運営者が別に決める |
 | 定期ジョブ | `*_SECRET`（`REMINDER_SECRET`・`STORAGE_CLEANUP_SECRET` など） | Secret Manager と Cloud Scheduler のヘッダー | 両方を揃えるまでジョブが失敗する |

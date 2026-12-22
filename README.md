@@ -111,7 +111,8 @@ Webは `http://localhost:3000`、APIは `http://localhost:8080/health`。Makefil
 | `SENSE_SUMMARY_ENABLED` / `NEXT_PUBLIC_SENSE_SUMMARY_ENABLED` | 感覚メモのAI振り返りの公開設定 |
 | `SENSE_SUMMARY_DAILY_LIMIT` / `SENSE_SUMMARY_MINUTE_LIMIT` | 要約APIの全員合計の試行上限。既定は直近24時間400回・直近1分10回（失敗も含む）。[設定と根拠](docs/sense-summary-limits.md) |
 | `GEMINI_API_KEY` | 未使用（#549 で県別取り込みを廃止し、importcompetitions は使わない。感覚メモの要約は Claude を使う） |
-| `ANTHROPIC_API_KEY` / `SENSE_SUMMARY_MODEL` | 感覚メモのAI振り返り(Claude。既定は `claude-haiku-5-5`) |
+| `ANTHROPIC_API_KEY` / `SENSE_SUMMARY_MODEL` | 感覚メモのAI振り返り(Claude。既定は `claude-haiku-5-5`)。翻訳には使わない |
+| `OPENAI_API_KEY` / `TRANSLATION_MODEL` | 翻訳（海外コーチとのやり取り・コーチプロフィール。OpenAI、既定は `gpt-6.1-terra`）。キーは Secret Manager 参照で渡す。空なら翻訳は作らない。[設定と根拠](docs/translation-openai.md) |
 | `SMTP_*` / `RESEND_API_KEY` / `MAIL_FROM` | 提供中のメール送信 |
 | `REMINDER_SECRET` / `STORAGE_CLEANUP_SECRET` | 月1回のお知らせ・保存期限の毎日の整理を Cloud Scheduler から呼ぶときの秘密の値。`deploy/cloud-run/monthly-reminder.sh`・`storage-cleanup.sh` が作って入れる。空なら呼べない(404) |
 | `STAFF_MFA_REQUIRED` | `1` で管理者の API に二段階認証（認証アプリ）を求める。管理者全員が `/me/security` で設定してから立てる |

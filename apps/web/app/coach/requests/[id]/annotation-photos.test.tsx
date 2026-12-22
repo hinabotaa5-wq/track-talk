@@ -334,3 +334,49 @@ it("#2092 注釈写真が下書きで復元され、送信後に下書きが破�
   expect(posted[0].annotation_photo_ids).toHaveLength(1);
   expect(localStorage.getItem("coach-answer-draft:r1:standard")).toBeNull();
 });
+
+// レーンI：コマ選びに再生位置スクラバーとコマ送り。コーチが見る選手動画にはスロー再生・コマ送り。
+it("コマ選びにスクラバーとコマ送りが出て、スクラバーで再生位置が動き、再生に追従する。取り込んだコマはその位置", async () => {
+  serve(base);
+  await renderPage();
+  // コーチが見る選手動画（スタンダード）にスロー再生・コマ送りが付く。
+  const requestControls = container.querySelectorAll('[data-testid="video-step-controls"]');
+  expect(requestControls.length).toBe(1);
+  expect(requestControls[0].querySelector('button[aria-label="再生速度0.25倍"]')).not.toBeNull();
+
+  await click("動画のコマに描き込んで写真を付ける");
+  const editor = container.querySelector('[data-testid="annotation-editor"]')!;
+  const video = editor.querySelector("video") as HTMLVideoElement;
+  const slider = editor.querySelector('[data-testid="video-scrubber"]') as HTMLInputElement;
+  // 長さが分かるまでは無効。コマ選びではスロー切替は出さない。
+  expect(slider.disabled).toBe(true);
+  expect(editor.querySelector('button[aria-label="再生速度1倍"]')).toBeNull();
+
+  let time = 0;
+  Object.defineProperty(video, "duration", { configurable: true, get: () => 3 });
+  Object.defineProperty(video, "currentTime", { configurable: true, get: () => time, set: (v: number) => { time = v; } });
+  video.pause = () => {};
+  await act(async () => { video.dispatchEvent(new Event("loadedmetadata")); });
+  expect(slider.disabled).toBe(false);
+
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, "1.5");
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(time).toBe(1.5);
+  await act(async () => (editor.querySelector('button[aria-label="1コマ進む"]') as HTMLButtonElement).click());
+  expect(time).toBeCloseTo(1.5 + 1 / 30);
+  time = 2.25;
+  await act(async () => { video.dispatchEvent(new Event("timeupdate")); });
+  expect(Number(slider.value)).toBeCloseTo(2.25);
+
+  await captureFrame(editor);
+  expect(drawn).toContain("drawImage");
+});
+
+it("プレミアムの回答欄上の選手動画にもスロー再生・コマ送りが付く", async () => {
+  serve(premiumRequest);
+  await renderPage();
+  const context = container.querySelector('[data-testid="premium-form-context-1"]')!;
+  expect(context.querySelector('[data-testid="video-step-controls"]')).not.toBeNull();
+});
