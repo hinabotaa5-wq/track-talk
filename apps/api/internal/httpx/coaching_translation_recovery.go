@@ -354,7 +354,7 @@ func (s *Server) translationViewerFor(ctx context.Context, coachID, requesterID 
 }
 
 func (v translationViewer) generationOn(s *Server) bool {
-	return v.flagOn && v.consent && v.pair.target() && s.cfg.OpenAIAPIKey != ""
+	return v.flagOn && v.consent && v.pair.target() && s.cfg.AnthropicAPIKey != ""
 }
 
 // displayStateFor は1項目の表示状態と、訳を表示してよいかを返す。

@@ -332,7 +332,7 @@ func TestDefaultOnDutySuspendResumeAndSupportSettings(t *testing.T) {
 // T2（後半）：表記統一の migration（000215）で原文が変わったコーチは、source_hash の合わない訳が公開表示に使われず、
 // backfill（既存の再生成経路）で新しい原文の hash の訳に置き換わる。
 func TestWorldsWordingMigrationTranslationRegenerates(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)

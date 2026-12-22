@@ -4,9 +4,7 @@
 // 撤回機能は無い（設定画面の同意・撤回は撤去した）。
 import { currentLocale } from "@/lib/i18n";
 
-// translation-2026-12-23: 翻訳の委託先を Anthropic から OpenAI に変更（2026-12-23 運営者決定）。同意の条件（言語が異なる
-// コーチへの申込みでのみ表示・チェック必須・同じ言語では出さない・撤回なし）は変えない。
-export const translationConsentVersion = "translation-2026-12-23";
+export const translationConsentVersion = "translation-2026-12-18";
 export const translationConsentLabel = "上記を確認し、この申込みのやり取りを翻訳することに同意します";
 
 // translationConsentNeeded は、黄色枠を出してチェックを必須にするか。
