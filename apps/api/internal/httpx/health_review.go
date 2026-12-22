@@ -126,15 +126,16 @@ func scanPremiumHealthMode(groups []premiumGroup, pb, goalTime *string, mask boo
 	outcomes := []healthScanOutcome{
 		scan(map[string]*string{"pb": pb, "goal_time": goalTime}),
 	}
+	// 動画単位（本体 #2285）：内部のグループ行は動画1本分。検知の欄名は videos.{i}.* で返す。
 	for gi := range groups {
 		g := &groups[gi]
 		outcomes = append(outcomes, scan(map[string]*string{
-			fmt.Sprintf("groups.%d.title", gi):      &g.title,
-			fmt.Sprintf("groups.%d.focus_note", gi): g.focusNote,
+			fmt.Sprintf("videos.%d.note", gi): g.focusNote,
 		}))
 		for vi := range g.videos {
 			v := &g.videos[vi]
-			prefix := fmt.Sprintf("groups.%d.videos.%d.", gi, vi)
+			_ = vi
+			prefix := fmt.Sprintf("videos.%d.", gi)
 			outcomes = append(outcomes, scan(map[string]*string{
 				prefix + "subject_description": v.subjectDescription,
 				prefix + "race_time":           v.raceTime,

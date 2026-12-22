@@ -776,7 +776,7 @@ export type ReviewResponse =
       fix_points: string[];
       drill: string;
       hitokoto: string | null;
-      // プレミアムの返却（本体 #1053 補足）：グループごとの記入（グループの順）と最後のまとめ。スタンダードでは sections は無く summary は null。
+      // プレミアムの返却：動画ごとの記入（旧依頼はグループごとの記入と最後のまとめ）。スタンダードでは sections は無く summary は null。
       sections?: PremiumSection[];
       summary?: string | null;
       // 回答の新しい型の3欄（本体 #1013）。この型より前の返答は null で、表示では節ごと出さない。訳は付かない。
@@ -877,11 +877,13 @@ export type ReviewCoachOption = {
   locale?: string;
 };
 
-// プレミアム（本体 #1053 補足）。動画をテーマごとのグループに分けて送る。kind はテーマのテンプレ：レース／スタート／後半／トレーニング（practice）、既存の依頼だけ other（その他）がある（本体 #2053）。
+// プレミアム（本体 #1053、#2285 で動画単位）。新規は動画1本ごとに記入欄と回答欄を持つ。既存の旧依頼だけテーマごとのグループ構造で残る。kind は旧依頼のテーマのテンプレ：レース／スタート／後半／トレーニング（practice）／その他（other）。
 export type PremiumKind = "race" | "start" | "second_half" | "practice" | "other";
+// API が返すプレミアムの形（本体 #2285）。video は動画単位、group は既存の旧グループ構造。古い API では無い。
+export type PremiumFormat = "video" | "group";
 type ReviewPlan = "standard" | "premium";
 
-// プレミアムの動画1本。レースのグループの動画だけタイム・風速・コンディションが入る（未入力は null）。
+// プレミアムの動画1本。タイム・風速は任意入力で、コンディションは旧依頼だけに残る（未入力は null）。
 type PremiumVideo = {
   position: number;
   video_url: string | null;
@@ -901,7 +903,7 @@ type PremiumVideo = {
   body_condition_ja_translation_state?: TranslationState;
 };
 
-// 動画のグループ。title はテーマ名（返却の見出し・引用単位）、focus_note は何を意識して取り組んでいるか・何が目的か・何を見てほしいか（必須、本体 #1269）。
+// 動画単位では1動画分の入れ物、旧依頼では動画のグループ。title は見出し（動画単位では「動画n」、旧依頼ではテーマ名）、focus_note は選手の記入欄（必須）。
 export type PremiumVideoGroup = {
   position: number; kind: PremiumKind; title: string; focus_note: string | null; videos: PremiumVideo[];
   title_en?: string | null; title_ja?: string | null; focus_note_en?: string | null; focus_note_ja?: string | null;
@@ -909,7 +911,7 @@ export type PremiumVideoGroup = {
   focus_note_en_translation_state?: TranslationState; focus_note_ja_translation_state?: TranslationState;
 };
 
-// 返却のグループごとの記入。title はそのグループのテーマ名。
+// 返却の記入。動画単位では動画ごと、旧依頼ではグループごと。title はその見出し。
 export type PremiumSection = {
   group_position: number; title: string; body: string;
   title_en?: string | null; title_ja?: string | null; body_ja?: string | null; body_en?: string | null;
@@ -935,8 +937,9 @@ export type MyReviewRequestListItem = {
 export type ReviewRequest = {
   // スタンダード／プレミアム（本体 #1053）。古い API では無い（スタンダードとして扱う）。
   plan?: ReviewPlan;
-  // プレミアムの依頼にだけ入る、グループごとの動画と本数。
+  // プレミアムの依頼にだけ入る、動画（旧依頼ではグループ）ごとの入れ物と本数。
   premium_groups?: PremiumVideoGroup[];
+  premium_format?: PremiumFormat;
   video_count?: number;
   started_at?: string | null;
   canceled_at?: string | null;

@@ -39,17 +39,19 @@ type usdReviewCheckoutRequest struct {
 // The application carries validated fulfillment data. Tax evidence and money
 // are kept apart in the typed checkout columns.
 type usdReviewApplication struct {
-	Tier              string                 `json:"tier"`
-	Event             string                 `json:"event"`
-	Events            []string               `json:"events,omitempty"`
-	Standard          *standardReviewContent `json:"standard,omitempty"`
-	PB                *string                `json:"pb,omitempty"`
-	GoalTime          *string                `json:"goal_time,omitempty"`
-	Groups            []premiumGroupReq      `json:"groups,omitempty"`
-	HealthLevel       commerce.FilterLevel   `json:"health_level"`
-	HealthRedCount    int                    `json:"health_red_count,omitempty"`
-	HealthYellowCount int                    `json:"health_yellow_count,omitempty"`
-	Detections        []healthDetection      `json:"-"`
+	Tier     string                 `json:"tier"`
+	Event    string                 `json:"event"`
+	Events   []string               `json:"events,omitempty"`
+	Standard *standardReviewContent `json:"standard,omitempty"`
+	PB       *string                `json:"pb,omitempty"`
+	GoalTime *string                `json:"goal_time,omitempty"`
+	Groups   []premiumGroupReq      `json:"groups,omitempty"`
+	// PremiumFormat は "video"（動画単位、本体 #2285）か空（旧グループ形式のスナップショット）。
+	PremiumFormat     string               `json:"premium_format,omitempty"`
+	HealthLevel       commerce.FilterLevel `json:"health_level"`
+	HealthRedCount    int                  `json:"health_red_count,omitempty"`
+	HealthYellowCount int                  `json:"health_yellow_count,omitempty"`
+	Detections        []healthDetection    `json:"-"`
 }
 
 // detect records a detection for rewrite (#1891) and returns the original
@@ -105,11 +107,15 @@ func validatedUSDApplication(fields map[string]string, req reviewRequestReq) (us
 	}
 	app.PB = app.detect("pb", optionalRequestText(fields, "pb", req.PB, 100))
 	app.GoalTime = app.detect("goal_time", optionalRequestText(fields, "goal_time", req.GoalTime, 100))
+	if len(req.Groups) > 0 {
+		fields["groups"] = "申込みの形が変わりました。画面を更新して、もう一度申し込んでください"
+	}
+	app.PremiumFormat = "video"
 	var videos []string
-	for gi, group := range validatePremiumGroups(fields, req.Groups) {
-		item := premiumGroupReq{Kind: group.kind, Title: app.detect(fmt.Sprintf("groups.%d.title", gi), &group.title), FocusNote: app.detect(fmt.Sprintf("groups.%d.focus_note", gi), group.focusNote)}
-		for vi, video := range group.videos {
-			prefix := fmt.Sprintf("groups.%d.videos.%d.", gi, vi)
+	for gi, group := range validatePremiumVideos(fields, req.Videos) {
+		item := premiumGroupReq{Kind: group.kind, Title: &group.title, FocusNote: app.detect(fmt.Sprintf("videos.%d.note", gi), group.focusNote)}
+		for _, video := range group.videos {
+			prefix := fmt.Sprintf("videos.%d.", gi)
 			item.Videos = append(item.Videos, premiumVideoReq{
 				VideoPublicID: video.publicID, SubjectDescription: app.detect(prefix+"subject_description", video.subjectDescription),
 				RaceTime: app.detect(prefix+"race_time", video.raceTime), WindSpeed: app.detect(prefix+"wind_speed", video.windSpeed),
@@ -350,11 +356,11 @@ func (s *Server) prepareUSDCheckout(ctx context.Context, orderID, owner uuid.UUI
 		units := []commerceUnitInput{{UnitID: orderID.String() + ":single", Kind: commerce.UnitSingle}}
 		items := foreignProvisionStandardItems
 		if premium {
-			units = make([]commerceUnitInput, 0, len(req.Groups)+1)
-			for i := range req.Groups {
+			// 動画単位（本体 #2285）：回答単位は動画ごとで、まとめの単位は無い。
+			units = make([]commerceUnitInput, 0, len(req.Videos))
+			for i := range req.Videos {
 				units = append(units, commerceUnitInput{UnitID: fmt.Sprintf("%s:group:%d", orderID, i+1), Kind: commerce.UnitGroup})
 			}
-			units = append(units, commerceUnitInput{UnitID: orderID.String() + ":summary", Kind: commerce.UnitSummary})
 			items = foreignProvisionPremiumItems
 		}
 		// 露出カウンタ: 注文作成と同じtxで同期的に数える（本体 #1903）。

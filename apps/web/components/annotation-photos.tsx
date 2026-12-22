@@ -1,14 +1,15 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { VideoStepControls } from "@/components/video-step-controls";
 import { apiFetch, apiErrorText } from "@/lib/api";
 import { L } from "@/lib/i18n";
 import type { ReviewAnnotationPhoto } from "@/lib/types";
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 // 注釈写真（本体 #2052）。コーチが選手動画を止めたコマを取り込み、ペン・直線・矢印・丸で描き込んで回答に添える。
 // 標準の Canvas と Pointer Events だけで作り、マウス・タッチ・ペンで動く。書き出しは JPEG で、API が中身を確かめて書き直す。
-// スタンダードは1回答に2枚まで、プレミアムはグループごとに2枚まで（まとめには付けない）。任意。
+// スタンダードは1回答に2枚まで、プレミアムは動画ごと（旧依頼はグループごと）に2枚まで。任意。
 
 export const maxAnnotationPhotos = 2;
 // 取り込んだコマの長辺。API の上限（2048px）より小さく、手書きの線が読める大きさ。
@@ -104,7 +105,13 @@ export function AnnotationEditor({
   onCancel: () => void;
 }) {
   const [videoIndex, setVideoIndex] = useState(0);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  // スクラバー・コマ送りが動画のイベントを読めるよう、要素を state でも持つ。
+  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
+  const attachVideo = useCallback((node: HTMLVideoElement | null) => {
+    videoRef.current = node;
+    setVideoElement(node);
+  }, []);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<ImageData | null>(null);
   const [captured, setCaptured] = useState(false);
@@ -230,7 +237,14 @@ export function AnnotationEditor({
       <div className={captured ? "hidden" : "space-y-2"}>
         <p className="text-xs text-slate-300">{L("描き込みたいところで動画を止めて、「このコマに描き込む」を押してください。")}</p>
         {/* Canvas に取り込むので crossOrigin を付けて読む（CORS を許す配信元だけ書き出せる）。 */}
-        {video ? <video ref={videoRef} src={video.url} crossOrigin="anonymous" controls playsInline preload="metadata" className="mx-auto max-h-[60vh] w-full rounded-lg bg-black" /> : null}
+        {video ? (
+          <video
+            ref={attachVideo}
+            src={video.url} crossOrigin="anonymous" controls playsInline preload="metadata" className="mx-auto max-h-[60vh] w-full rounded-lg bg-black"
+          />
+        ) : null}
+        {/* 止めたいコマを探しやすいよう、再生位置スクラバーとコマ送りを動画の下に置く（長さが分かるまでスクラバーは無効）。 */}
+        {video ? <VideoStepControls video={videoElement} speed={false} scrubber /> : null}
         <Button type="button" className="w-full" onClick={capture} disabled={!video}>{L("このコマに描き込む")}</Button>
       </div>
       <canvas

@@ -16,15 +16,15 @@ import { ReviewInfoHistory, ResubmitForm } from "@/components/review-info-reques
 import { ReviewWithdrawalNotice } from "@/components/review-withdraw";
 import { CoachingConsultations } from "@/components/coaching-consultations";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
-import { coachText } from "@/lib/coaching-display";
+import { eventListLabel, coachText } from "@/lib/coaching-display";
 import { ReviewResponseView } from "@/components/review-response";
 import { PremiumVideoGroups } from "@/components/premium-review";
-import { isPremium } from "@/lib/premium";
+import { isPremium, isPremiumVideoFormat } from "@/lib/premium";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { PushPermissionGuide } from "@/components/push-permission-guide";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatLocalDateTime, formatTimeLeft } from "@/lib/format";
 import { ReviewOrderSummary } from "@/components/review-order-summary";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { availableReviewPayMethods, helpfulLabels, reviewQuestionText, reviewStatusLabels, reviewVideosPurgedNote } from "@/lib/review";
@@ -325,14 +325,14 @@ function ReviewRequestView() {
             <h1 className="text-2xl font-bold">{L("スタンダード")}</h1>
           )}
           <p className="text-sm text-slate-300">{L("送った日時 {v0}", { v0: formatDateTime(request.created_at) })}</p>
-          {isPremium(request) ? <p className="text-sm text-slate-300">{L("種目: {v0}", { v0: (request.events?.length ? request.events : [request.event]).map((event) => coachEventLabels[event]).join(L("、")) })}</p> : null}
+          {isPremium(request) ? <p className="text-sm text-slate-300">{eventListLabel((request.events?.length ? request.events : [request.event]).map((event) => coachEventLabels[event]))}</p> : null}
           {/* 状態と期限は色に頼らずテキストで出す（CM-13、WCAG 2.2 AA 1.4.1）。 */}
-          <p className="text-sm font-semibold text-slate-100">{L("状態: {v0}", { v0: request.canceled_at ? L("依頼をキャンセルしました") : request.withdrawal ? L("コーチの都合で終了しました") : reviewStatusLabels[request.status] })}</p>
+          <p className="text-sm font-semibold text-slate-100">{L("状態: {v0}", { v0: request.canceled_at ? L("依頼をキャンセルしました") : request.withdrawal ? L("コーチの都合で終了しました") : request.status === "in_review" && !request.started_at ? L("着手待ち") : reviewStatusLabels[request.status] })}</p>
           {request.status === "in_review" ? (
-            <p className="text-sm text-slate-300">{L("返却期限: {v0}", { v0: formatDateTime(request.due_at) })}</p>
+            <DeadlineLine text={L("回答期限: {v0}", { v0: formatDateTime(request.due_at) })} iso={request.due_at} now={now} />
           ) : null}
           {request.status === "needs_info" && request.info_request ? (
-            <p className="text-sm text-slate-300">{L("再提出期限: {v0}", { v0: formatDateTime(request.info_request.resubmit_by) })}</p>
+            <DeadlineLine text={L("再提出期限: {v0}", { v0: formatDateTime(request.info_request.resubmit_by) })} iso={request.info_request.resubmit_by} now={now} />
           ) : null}
           <ReviewOrderSummary request={request} />
         </div>
@@ -342,7 +342,12 @@ function ReviewRequestView() {
       {completedPayment ? <LoadedReferralCard token={token} variant="compact" /> : null}
 
       <TranslationConsentPromptBox prompt={request.translation_consent_prompt} coachName={request.coach?.name ?? request.requested_coach_name ?? L("名前なし")} kind={isPremium(request) ? "premium" : "standard"} />
-      {canCancel ? <Button type="button" variant="secondary" disabled={canceling} onClick={() => void cancelReview()}>{L("依頼をキャンセルする")}</Button> : null}
+      {canCancel ? (
+        <div className="space-y-1">
+          <Button type="button" variant="secondary" disabled={canceling} onClick={() => void cancelReview()}>{L("依頼をキャンセルする")}</Button>
+          <p className="text-xs text-slate-300">{request.status === "awaiting_payment" ? L("まだお支払いは済んでいません。") : L("コーチが着手する前はキャンセルできます。")}</p>
+        </div>
+      ) : null}
       {active && request.started_at ? (
         <p className="text-sm font-semibold text-red-400">{L("コーチが対応を始めたため、キャンセルできません。")}</p>
       ) : null}
@@ -367,7 +372,7 @@ function ReviewRequestView() {
         {isPremium(request) ? (
           <>
             <PremiumAthleteInfo request={request} />
-            <PremiumVideoGroups groups={request.premium_groups ?? []} purgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
+            <PremiumVideoGroups groups={request.premium_groups ?? []} purgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} format={isPremiumVideoFormat(request) ? "video" : "group"} />
           </>
         ) : request.video_url ? (
           <CoachingVideo
@@ -397,7 +402,7 @@ function ReviewRequestView() {
 
       {request.response ? (
         <>
-          <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} />
+          <ReviewResponseView response={request.response} viewer="requester" coach={request.coach} premiumGroups={isPremium(request) ? request.premium_groups ?? [] : undefined} premiumVideosPurgedNote={request.videos_purged ? reviewVideosPurgedNote() : null} premiumFormat={isPremiumVideoFormat(request) ? "video" : "group"} />
           {/* 担当コーチの SNS・ホームページ（本体 #1124）。コーチ詳細と同じ部品・同じリンク仕様。登録が無ければ欄ごと出さない。 */}
           {request.coach?.sns_urls?.length ? (
             <section aria-label={L("SNS・ホームページ")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4">
@@ -419,7 +424,8 @@ function ReviewRequestView() {
       <nav aria-label={L("取消・返金・品質・苦情について")} className="space-y-2 rounded-2xl border border-white/20 glass bg-white/5 p-4">
         <h2 className="text-sm font-semibold text-slate-300">{L("取消・返金・品質・苦情について")}</h2>
         <div className="flex flex-col gap-2">
-          <Link href="/me/contact" className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("取消・返金・苦情はお問い合わせください")}</Link>
+          <Link href="/me/coaching/requests" className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("自分の依頼一覧を見る")}</Link>
+          <Link href={`/me/contact?request=${encodeURIComponent(id)}`} className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("取消・返金・苦情はお問い合わせください")}</Link>
           <Link href={privacyHrefForResidence(residenceCountry)} className="flex min-h-11 items-center rounded-xl border border-white/25 bg-white/10 px-4 py-3 text-sm font-semibold text-blue-300 transition active:scale-[0.98]">{L("プライバシーについて")}</Link>
         </div>
       </nav>
@@ -452,5 +458,18 @@ export default function ReviewRequestPage() {
     <Suspense fallback={<PageLoading screen label={L("読み込み中...")} />}>
       <ReviewRequestView />
     </Suspense>
+  );
+}
+
+// 期限の行。日本時間を主に、端末が日本時間以外なら現地時刻を併記し、残り時間を付ける（#2294 F-4、コーチ側 #2286 と同じ形）。
+// 端末のタイムゾーンと「いま」に依存するので、useNow が入るまで（サーバー描画とハイドレーションの間）は日本時間だけを出す。
+function DeadlineLine({ text, iso, now }: { text: string; iso: string; now: number | null }) {
+  const local = now !== null ? formatLocalDateTime(iso) : null;
+  return (
+    <p className="text-sm text-slate-300">
+      {text}
+      {local ? <> · {L("あなたの現地時刻")}: {local}</> : null}
+      {now !== null ? <> · {formatTimeLeft(iso, now)}</> : null}
+    </p>
   );
 }

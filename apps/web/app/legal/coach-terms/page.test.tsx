@@ -22,7 +22,7 @@ it("海外コーチの業務委託条件：決定済みの金額・支払・相�
   expect(html).not.toContain("¥16,500 per athlete per month");
   expect(html).not.toContain("75% of the tax-inclusive athlete price of ¥22,000");
   expect(html).not.toContain("$12 per completed review");
-  expect(html).toContain("(a) premium packages — the athlete submits a total of five training and race videos, grouped by theme");
+  expect(html).toContain("(a) premium packages — the athlete submits up to five training and race videos in total, with a note on what they want the Coach to look at for each video; the Coach writes a separate response for each video");
   expect(html).toContain("within 48 hours from the time the paid request is shown in the Coach");
   expect(html).toContain("the 48-hour period runs from the athlete");
   expect(html).not.toContain("up to 6");
@@ -101,9 +101,9 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-21");
+  expect(coachTermsVersion).toBe("2026-12-23");
   const html = renderToStaticMarkup(<CoachTermsPage />);
-  expect(html).toContain("Version: 2026-12-21");
+  expect(html).toContain("Version: 2026-12-23");
   // #2137: コーチは18歳以上、招待コード発行時に確認する。
   expect(html).toContain("The Coach must be at least 18 years old (or the age of majority in the Coach&#x27;s place of residence, if higher). TrackTalk confirms this when issuing the invitation code for coach registration.");
 });

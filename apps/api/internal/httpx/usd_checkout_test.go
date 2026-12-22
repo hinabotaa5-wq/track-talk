@@ -67,7 +67,7 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 	}{
 		{"standard", "KY", true, false, 261, 4611, 1},
 		{"standard", "KY", true, true, 225, 3975, 1},
-		{"premium", "WV", false, false, 0, 20000, 3},
+		{"premium", "WV", false, false, 0, 20000, 5}, // 動画5本＝動画ごとの5ユニット（まとめ無し、本体 #2285）
 		{"standard", "PA", false, false, 0, 5000, 1},
 	} {
 		name := tc.plan + "-" + tc.state

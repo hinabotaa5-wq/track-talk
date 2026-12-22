@@ -194,6 +194,11 @@ func (s *Server) createUSDReviewRequest(ctx context.Context, q *db.Queries, orde
 		Focus: []string{}, DueAt: reviewDueAt(now), Status: "queued",
 		RequestedCoachID: &order.CoachID, RequestedCoachName: coachName,
 		BasePriceYen: basePriceYen, Plan: order.Product,
+		// 動画単位（本体 #2285）のスナップショットは版2。旧形式スナップショットとスタンダードは版1。
+		AnswerMinLengthVersion: 1,
+	}
+	if order.Product == planPremium && app.PremiumFormat == "video" {
+		params.AnswerMinLengthVersion = premiumVideoFormatVersion
 	}
 	if order.Product == planPremium {
 		params.Pb, params.GoalTime = app.PB, app.GoalTime

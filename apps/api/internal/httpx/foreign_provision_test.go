@@ -35,7 +35,7 @@ func withForeignConsent(body map[string]any) map[string]any {
 	// 海外コーチは登録国判定で英語（本体 #2097）なので、日本語の選手は翻訳同意も要る。
 	// 英語の選手では同言語ペアで記録は作られない。
 	body["translation_consent"] = true
-	body["translation_consent_version"] = "translation-2026-12-18"
+	body["translation_consent_version"] = "translation-2026-12-23"
 	return body
 }
 
@@ -128,7 +128,7 @@ func TestForeignProvisionStandardConsent(t *testing.T) {
 	}
 	r := recs[0]
 	wantItems := []string{"video", "event", "question_or_focus", "pb", "goal_time", "wind_speed",
-		"focus_note", "subject_description", "translation_via_anthropic"}
+		"focus_note", "subject_description", "translation_via_openai"}
 	if r.UserID != athleteID.String() || r.CoachID != coachID.String() || r.Country != "US" ||
 		r.RefType != "review" || r.ConsentVer != "foreign-coach-2026-12e" || r.ConsentLabel == "" ||
 		r.ConsentedBy != athleteID.String() || !slices.Equal(r.DataItems, wantItems) {
@@ -185,7 +185,7 @@ func TestForeignProvisionPremiumConsent(t *testing.T) {
 		t.Fatalf("records %+v", recs)
 	}
 	wantItems := []string{"video", "event", "pb", "goal_time", "group_theme_and_focus", "race_time",
-		"wind_speed", "practice_purpose", "subject_description", "translation_via_anthropic"}
+		"wind_speed", "practice_purpose", "subject_description", "translation_via_openai"}
 	if !slices.Equal(recs[0].DataItems, wantItems) || slices.Contains(recs[0].DataItems, "nickname") {
 		t.Fatalf("items %v", recs[0].DataItems)
 	}

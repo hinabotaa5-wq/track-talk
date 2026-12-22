@@ -19,6 +19,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/claude"
 	"github.com/hinata/track-talk/apps/api/internal/commerce"
 	"github.com/hinata/track-talk/apps/api/internal/db"
+	"github.com/hinata/track-talk/apps/api/internal/openai"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -51,8 +52,11 @@ import (
 const (
 	coachingTranslationTimeout  = 30 * time.Second
 	coachingTranslationMaxRunes = 30000
-	// メニュー（最大14日分）やチャット本文（最大2000字）の訳が切れないよう、出力の上限だけ広げる。モデルは s.ai の設定のまま。
+	// メニュー（最大14日分）やチャット本文（最大2000字）の訳が切れないよう、出力の上限だけ広げる。モデルは s.translator の設定のまま。
 	coachingTranslationMaxTokens = 8192
+	// translationMaxOutputTokens は翻訳クライアントの既定の出力上限（コーチプロフィールの訳など）。
+	// Anthropic 時代に要約と共有していた上限（4096）と同じ値にして、切り替えで上限を変えない。
+	translationMaxOutputTokens = 4096
 
 	// translationVersion は、プロンプト・用語集・モデルの版。原文返し（未翻訳）の
 	// 訳をreadyにしない検証を入れたため1つ上げる。既存行は生成権確保の条件
@@ -152,13 +156,13 @@ func classifyTranslationFailure(err error) failureKind {
 		return failureOther
 	case errors.Is(err, errTranslationBudget):
 		return failureBudget
-	case errors.Is(err, claude.ErrRateLimited):
+	case errors.Is(err, openai.ErrRateLimited), errors.Is(err, claude.ErrRateLimited):
 		return failureRateLimit
 	case errors.Is(err, context.DeadlineExceeded):
 		return failureTimeout
-	case errors.Is(err, claude.ErrRefusal):
+	case errors.Is(err, openai.ErrRefusal), errors.Is(err, claude.ErrRefusal):
 		return failureRefusal
-	case errors.Is(err, claude.ErrTruncated):
+	case errors.Is(err, openai.ErrTruncated), errors.Is(err, claude.ErrTruncated):
 		return failureTruncated
 	case errors.Is(err, errTranslationInvalidJSON):
 		return failureInvalidJSON
@@ -372,7 +376,7 @@ func (s *Server) translationPairFor(ctx context.Context, coachID, requesterID *u
 
 // coachingTranslationOn は、このペアのやり取りを訳すか。フラグ・API キー・両者の言語を見る。
 func (s *Server) coachingTranslationOn(ctx context.Context, coachID, requesterID *uuid.UUID) bool {
-	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || coachID == nil {
+	if !s.cfg.CoachingTranslationEnabled || s.cfg.OpenAIAPIKey == "" || coachID == nil {
 		return false
 	}
 	return s.translationPairFor(ctx, coachID, requesterID).target()
@@ -419,14 +423,11 @@ func (s *Server) callCoachingTranslation(ctx context.Context, prompt string, sch
 	}
 	callCtx, cancel := context.WithTimeout(ctx, coachingTranslationTimeout)
 	defer cancel()
-	ai := s.ai
-	if ai.MaxTokens < coachingTranslationMaxTokens {
-		ai.MaxTokens = coachingTranslationMaxTokens
+	tr := s.translator
+	if tr.MaxOutputTokens < coachingTranslationMaxTokens {
+		tr.MaxOutputTokens = coachingTranslationMaxTokens
 	}
-	raw, err := ai.GenerateJSONWithOptions(callCtx, prompt, schema, claude.GenerateOptions{
-		Model: s.coachingTranslationModel, Effort: s.coachingTranslationEffort,
-	})
-	return raw, err
+	return tr.GenerateJSON(callCtx, prompt, schema)
 }
 
 var (
@@ -915,7 +916,8 @@ func (s *Server) reviewUnits(ctx context.Context, rr db.ReviewRequest, pair tran
 		for _, g := range groups {
 			units = unit(units, fmt.Sprintf("group.%d.focus_note", g.Position), athleteDir, writerAthlete, derefString(g.FocusNote))
 			// グループのテーマ名は返却の見出しになる。テンプレのラベル（固定）は訳さず、自由記述のときだけ訳す（本体 #1565）。
-			if !isPremiumTemplateTitle(g.Kind, g.Title) {
+			// 動画単位（本体 #2285）の title（動画n）は表示見出しを画面側で作るため訳さない。
+			if premiumFormat(rr) != "video" && !isPremiumTemplateTitle(g.Kind, g.Title) {
 				units = unit(units, fmt.Sprintf("group.%d.title", g.Position), athleteDir, writerAthlete, g.Title)
 			}
 		}
@@ -976,7 +978,7 @@ func (s *Server) reviewUnits(ctx context.Context, rr db.ReviewRequest, pair tran
 func (s *Server) translateReviewAfterWrite(ctx context.Context, rr db.ReviewRequest) {
 	ctx = context.WithoutCancel(ctx)
 	pair := s.translationPairFor(ctx, rr.CoachID, &rr.RequesterID)
-	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || !pair.target() {
+	if !s.cfg.CoachingTranslationEnabled || s.cfg.OpenAIAPIKey == "" || !pair.target() {
 		return
 	}
 	units, err := s.reviewUnits(ctx, rr, pair)
@@ -994,7 +996,7 @@ func (s *Server) translateReviewAfterWrite(ctx context.Context, rr db.ReviewRequ
 // translateReviewByID は、割り当ての直後など手元の行が古いときに取り直して訳す。
 func (s *Server) translateReviewByID(ctx context.Context, id uuid.UUID) {
 	ctx = context.WithoutCancel(ctx)
-	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" {
+	if !s.cfg.CoachingTranslationEnabled || s.cfg.OpenAIAPIKey == "" {
 		return
 	}
 	rr, err := s.q.GetReviewRequest(ctx, id)
@@ -1250,7 +1252,7 @@ func (s *Server) translateConsultationAfterWrite(ctx context.Context, c db.Coach
 		return
 	}
 	pair := s.translationPairFor(ctx, c.CoachID, c.RequesterID)
-	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || !pair.target() {
+	if !s.cfg.CoachingTranslationEnabled || s.cfg.OpenAIAPIKey == "" || !pair.target() {
 		return
 	}
 	consented := hasTranslationConsent(ctx, s.q, c.RequesterID, consultationConsentRefs(c))
@@ -1378,7 +1380,7 @@ func messageUnits(m db.CoachingMessage, pair translationPair) []translationUnit 
 func (s *Server) translateCoachingMessageAfterWrite(ctx context.Context, ct db.CoachingContract, m db.CoachingMessage) {
 	ctx = context.WithoutCancel(ctx)
 	pair := s.translationPairFor(ctx, &ct.CoachID, &ct.RequesterID)
-	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || !pair.target() {
+	if !s.cfg.CoachingTranslationEnabled || s.cfg.OpenAIAPIKey == "" || !pair.target() {
 		return
 	}
 	consented := hasTranslationConsent(ctx, s.q, &ct.RequesterID, contractConsentRefs(ct.ID))
@@ -1393,7 +1395,7 @@ func (s *Server) translateCoachingMessageAfterWrite(ctx context.Context, ct db.C
 func (s *Server) translateContractMessagesAfterConsent(ctx context.Context, ct db.CoachingContract) {
 	ctx = context.WithoutCancel(ctx)
 	pair := s.translationPairFor(ctx, &ct.CoachID, &ct.RequesterID)
-	if !s.cfg.CoachingTranslationEnabled || s.cfg.AnthropicAPIKey == "" || !pair.target() {
+	if !s.cfg.CoachingTranslationEnabled || s.cfg.OpenAIAPIKey == "" || !pair.target() {
 		return
 	}
 	if !hasTranslationConsent(ctx, s.q, &ct.RequesterID, contractConsentRefs(ct.ID)) {
@@ -1592,7 +1594,7 @@ func (s *Server) backfillCoachingTranslations(w http.ResponseWriter, r *http.Req
 	}
 	var counts backfillCounts
 	failureKinds := map[string]int{}
-	enabled := s.cfg.CoachingTranslationEnabled && s.cfg.AnthropicAPIKey != ""
+	enabled := s.cfg.CoachingTranslationEnabled && s.cfg.OpenAIAPIKey != ""
 	ctx := r.Context()
 
 	var work []translationWork

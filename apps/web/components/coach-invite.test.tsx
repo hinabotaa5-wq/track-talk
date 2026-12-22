@@ -34,7 +34,7 @@ it("送信が成功すると、応答の application が親へ渡る", async () 
   expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({
     code: "ABCD1234",
     coach_terms_consent: true,
-    coach_terms_version: "2026-12-21",
+    coach_terms_version: "2026-12-23",
     coach_addendum_version: "coach-addendum-2026-12-17",
     coach_terms_language: expect.stringMatching(/^(ja|en)$/),
   });

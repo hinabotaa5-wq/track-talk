@@ -123,6 +123,46 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   expect(container.textContent).not.toContain("PayPay");
 });
 
+
+// 本体 #2287：相談内容と「意識していること」にカウンタ・接近警告・貼り付け超過の通知を付ける。
+it("#2287: 相談内容の貼り付け超過は切れた旨を出し、接近で警告色になる", async () => {
+  mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
+  await render();
+  const setValue = async (el: HTMLTextAreaElement, value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const question = container.querySelector<HTMLTextAreaElement>("#review-question")!;
+  await setValue(question, "あ".repeat(990));
+  expect(container.textContent).toContain("990/1000文字");
+  const counter = [...container.querySelectorAll("p")].find((p) => p.textContent === "990/1000文字")!;
+  expect(counter.className).toContain("text-amber-300");
+  question.focus();
+  question.setSelectionRange(990, 990);
+  const paste = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, "clipboardData", { value: { getData: () => "い".repeat(30) } });
+  await act(async () => question.dispatchEvent(paste));
+  await setValue(question, "あ".repeat(990) + "い".repeat(10));
+  expect(container.textContent).toContain("上限1000文字を超えたため、入力しようとした文章のうち20文字は入力されませんでした");
+  await setValue(question, "あ".repeat(100));
+  expect(container.textContent).not.toContain("入力されませんでした");
+  // 貼り付け以外（ドラッグ＆ドロップ）でも同じ通知を出す。
+  await setValue(question, "あ".repeat(995));
+  await act(async () => question.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertFromDrop", data: "え".repeat(12) })));
+  await setValue(question, "あ".repeat(995) + "え".repeat(5));
+  expect(container.textContent).toContain("上限1000文字を超えたため、入力しようとした文章のうち7文字は入力されませんでした");
+  await setValue(question, "あ".repeat(100));
+  expect(container.textContent).not.toContain("入力されませんでした");
+
+  const focus = container.querySelector<HTMLTextAreaElement>('textarea[name="focus_note"]')!;
+  expect(container.textContent).toContain("0/300文字");
+  await setValue(focus, "う".repeat(270));
+  const focusCounter = [...container.querySelectorAll("p")].find((p) => p.textContent === "270/300文字")!;
+  expect(focusCounter.className).toContain("text-amber-300");
+});
+
 it("「コーチを選ぶ」の見出しと選択ラジオを出さない", async () => {
   mocks.me = { review_open: true, birth_month: "1995-01", is_minor: false, guardian: null, push_devices: 0 };
   await render();
@@ -695,10 +735,12 @@ it("コーチ未選択では理由を表示し、コーチを選ぶと消える"
   expect(paragraphExactly("コーチを選んでください。")).toBeFalsy();
 });
 
-// 本体 #1033: ボタン下の未成年の理由文は出さない。チェックボックスと送信可否は従来どおり。
+// 本体 #1033: ボタン下の旧い未成年の理由文（下の minorReason）は出さない。チェックボックスと送信可否は従来どおり。
+// 2026-12-23 運営者指示（送信できない理由をボタンの近くに出す）で、コーチ選択後は「購入前の注意事項を確認して、
+// チェックを入れてください。」を理由として出す（下の「同意が未チェックの間は…」のテスト）。
 const minorReason = "未成年の方は、保護者の同意のチェックが必要です。";
 
-it("未成年宣言が必要で未チェックでは理由文を出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
+it("未成年宣言が必要で未チェックでは旧い理由文を出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -714,6 +756,7 @@ it("未成年宣言が必要で未チェックでは理由文を出さず、ボ�
   expect(container.textContent).not.toContain(minorReason);
   expect(submit.nextElementSibling?.getAttribute("role")).toBe("status");
   expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeFalsy();
+  expect(submit.nextElementSibling?.querySelector('[data-testid="submit-reason-minor-declaration"]')?.textContent).toBe("購入前の注意事項を確認して、チェックを入れてください。");
   await act(async () => { box.click(); });
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   expect(container.textContent).not.toContain(minorReason);
@@ -1039,7 +1082,7 @@ it("同じ File を再選択しても進行中・完了済みのアップロー�
   expect(mocks.upload).toHaveBeenCalledTimes(1);
 });
 
-it("動画の選択を解除すると進行中のアップロードを abort し、結果を破棄する", async () => {
+it("動画を選ばずに閉じても進行中のアップロードは止まらず、選んだ動画も消えない（本体 #2280）", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -1050,12 +1093,14 @@ it("動画の選択を解除すると進行中のアップロードを abort し
   });
   await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  await act(async () => input.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   Object.defineProperty(input, "files", { value: [], configurable: true });
   await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
-  expect(signal?.aborted).toBe(true);
+  expect(signal?.aborted).toBe(false);
   expect(signCalls()).toBe(1);
   expect(mocks.upload).toHaveBeenCalledTimes(1);
-  expect(container.querySelector('[role="progressbar"]')).toBeNull();
+  expect(container.querySelector('[role="progressbar"]')).not.toBeNull();
+  expect(container.textContent).toContain("動画は選ばれませんでした");
 });
 
 it("T10: 入力フォームは担当コーチ名→種目→動画→動画の中でどの選手か→相談内容→選手情報→支払い方法の順で、本数欄はない（本体 #2271）", async () => {
@@ -1067,6 +1112,9 @@ it("T10: 入力フォームは担当コーチ名→種目→動画→動画の�
   const coachName = paragraphExactly("担当：コーチc1");
   const eventFieldset = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "種目")!;
   expect(form.firstElementChild).toBe(coachName);
+  // 本体 #2282：プラン名と金額も上部に出す。
+  expect(container.querySelector('[data-testid="standard-plan-price"]')?.textContent).toContain("スタンダード");
+  expect(container.querySelector('[data-testid="standard-plan-price"]')?.textContent).toContain("（税込）");
   expectAfter(eventFieldset, coachName);
   const video = form.querySelector('input[type="file"]')?.closest("label");
   const question = form.querySelector("#review-question");
@@ -1266,7 +1314,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   const form = container.querySelector("form")!;
   const info = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
   // 「意識していること」は最後尾。補助文は表示しない（運営者決定 2026-12-15）。
-  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト", "風速", "目標タイム", "意識していること"]);
+  expect([...info.querySelectorAll("label > span")].map((s) => s.textContent)).toEqual(["自己ベスト（秒）", "風速（m/s）", "目標タイム（秒）", "意識していること"]);
   expect(info.textContent).not.toContain("いま意識して取り組んでいること");
   expect(info.textContent).not.toContain("PB");
   expect(info.textContent).not.toContain("コンディション");
@@ -1279,6 +1327,9 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   expect(inputs.map((i) => i.required)).toEqual([false, false, false, false]);
   expect(inputs.map((i) => i.maxLength)).toEqual([100, 50, 100, 300]);
   expect(inputs[0].getAttribute("placeholder")).toBe("例：11秒20（2025年）");
+  // 本体 #2282：自己ベスト・目標タイムは小数キーボード、風速はマイナスが要るので通常キーボード。
+  expect(inputs.map((i) => i.getAttribute("inputmode"))).toEqual(["decimal", null, "decimal", null]);
+  expect(inputs[1].getAttribute("placeholder")).toBe("例：-1.2（向かい風はマイナス）");
   expect(inputs[3].getAttribute("placeholder")).toBe("例：接地で地面を押すこと");
   const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
     await act(async () => {
@@ -1626,8 +1677,9 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
   expect(translationBox.textContent).toContain("I have read the above and agree to translation of the exchanges in this application");
   await act(async () => { translationBox.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
+  // 居住国モックは未申告なので、日本・米国両方を述べた中立文言が出る（レーンF）。
   expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe(
-    "Applications are open to residents of Japan. Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be canceled.",
+    "Applications are open to residents of Japan, or of the United States (45 states and Washington, DC, excluding WA, CT, NV, AK and CO). Japan residents must pay with a Japan-issued credit card. US residents can pay by credit card regardless of its country of issue.",
   );
   expect(en["申込みは、日本に居住する方を対象とします。"]).toBe("Applications are open to residents of Japan.");
   expect(en["お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。"]).toBe("Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be canceled.");
@@ -1750,9 +1802,10 @@ it.each(closedReasonCases.flatMap(([reason, at, ja, english]) => [["ja", reason,
     const notices = [...container.querySelectorAll('[data-testid="us-ordering-closed"]')];
     expect(notices.map((n) => n.textContent)).toEqual([text, text]);
     const form = container.querySelector("form");
-    // 本体 #2271: コーチ名が一番上で、その次に閉じた理由を出す。
+    // 本体 #2271: コーチ名が一番上。#2282: その次にプラン・金額、次に閉じた理由を出す。
     expect(form?.firstElementChild?.textContent).toBe(locale === "en" ? "Coach: コーチc1" : "担当：コーチc1");
-    expect(form?.children[1]?.getAttribute("data-testid")).toBe("us-ordering-closed");
+    expect(form?.children[1]?.getAttribute("data-testid")).toBe("standard-plan-price");
+    expect(form?.children[2]?.getAttribute("data-testid")).toBe("us-ordering-closed");
     expect(submitButton()).toBeNull();
     expect(container.querySelector('[data-testid="us-ordering-not-open"]')).toBeNull();
   },
@@ -1796,6 +1849,28 @@ async function openTranslationForm(locale: string | undefined, request: () => Pr
 const translationBox = () => container.querySelector('[data-testid="translation-consent"]');
 const tcSubmit = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 
+// 送信ボタンが無効な間は、その理由（未チェックの同意）をボタンの近くに出し、チェックすると消える。
+it("同意が未チェックの間は送信できない理由を出し、チェックすると消えて送信できる", async () => {
+  await openTranslationForm("en");
+  const reasons = () => container.querySelector('[data-testid="submit-disabled-reasons"]');
+  // ヘルパーは購入前の注意事項にチェック済み。外して未チェックに戻す。
+  const declaration = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    .find((b) => b.closest("label")?.textContent?.includes("保護者に許可をもらいました"))!;
+  await act(async () => { declaration.click(); });
+  expect(declaration.checked).toBe(false);
+  expect(tcSubmit().disabled).toBe(true);
+  expect(reasons()?.querySelector('[data-testid="submit-reason-minor-declaration"]')?.textContent).toBe("購入前の注意事項を確認して、チェックを入れてください。");
+  expect(reasons()?.querySelector('[data-testid="submit-reason-translation"]')?.textContent).toBe("翻訳への同意にチェックを入れてください。");
+  expect(reasons()?.querySelector('[data-testid="submit-reason-foreign-consent"]')).toBeNull();
+  expect(tcSubmit().compareDocumentPosition(reasons()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await act(async () => { declaration.click(); });
+  expect(reasons()?.querySelector('[data-testid="submit-reason-minor-declaration"]')).toBeNull();
+  expect(tcSubmit().disabled).toBe(true);
+  await act(async () => { translationBox()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  expect(reasons()).toBeNull();
+  expect(tcSubmit().disabled).toBe(false);
+});
+
 it("#2023 W1: 同じ言語のコーチでは黄色枠を出さず、送信を止めず、同意欄も送らない", async () => {
   await openTranslationForm("ja");
   expect(translationBox()).toBeNull();
@@ -1823,7 +1898,7 @@ it("#2023 W2・W3: 言語が異なるコーチでは黄色枠が未チェック�
   await act(async () => { tcSubmit().form!.requestSubmit(); });
   const body = await postedBody(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!, "確定してお支払いへ");
   expect(body.translation_consent).toBe(true);
-  expect(body.translation_consent_version).toBe("translation-2026-12-18");
+  expect(body.translation_consent_version).toBe("translation-2026-12-23");
 });
 
 it("#2023 W4: コーチの言語が欠けているときは安全側で黄色枠を出す", async () => {

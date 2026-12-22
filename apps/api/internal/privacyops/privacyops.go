@@ -91,7 +91,10 @@ func CurrentVendors() []Vendor {
 		{Name: "Stripe", Purpose: "支払いの処理とコーチへの報酬の送金", DPA: DPAAutoApplied, Disclosed: true},
 		// 個人の Gmail アカウントで送るため、Google の DPA が適用されるかは曖昧。Cloudinary と同じく曖昧さ受容として記録する。
 		{Name: "Google (Gmail)", Purpose: "登録確認・パスワードの再設定・通知などのメール送信", DPA: DPAAmbiguityAccepted, Disclosed: true},
-		{Name: "Anthropic", Purpose: "翻訳と感覚メモのふりかえりの作成", DPA: DPAAutoApplied, Disclosed: true},
+		{Name: "Anthropic", Purpose: "感覚メモのふりかえりの作成", DPA: DPAAutoApplied, Disclosed: true},
+		// 翻訳（2026-12-23 に Anthropic から変更）。store: false で送るが ZDR ではない。DPA の適用は
+		// 公式で未確認のため、運営者が確認するまで曖昧さ受容として記録する。
+		{Name: "OpenAI", Purpose: "言語の異なるコーチとのやりとりとコーチのプロフィールの翻訳", DPA: DPAAmbiguityAccepted, Disclosed: true},
 		{Name: "Wise", Purpose: "海外コーチへの委託費の送金", DPA: DPAAutoApplied, Disclosed: true},
 		// 以下3つは公開文書（日本向け・米国向け）に列挙済み。DPA の適用は確認できておらず、Gmail と同じく曖昧さ受容として記録する（2026-12-19）。
 		{Name: "Cloudflare Turnstile", Purpose: "登録・ログイン・パスワード再設定時のボット確認", DPA: DPAAmbiguityAccepted, Disclosed: true},

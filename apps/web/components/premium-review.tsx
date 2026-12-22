@@ -4,10 +4,11 @@ import { athleteText, coachText, originalTextClass, type DisplayedText } from "@
 import { TranslationNotices } from "@/components/translation-notice";
 import { AnnotationPhotoList } from "@/components/annotation-photos";
 import type { ReviewAnnotationPhoto } from "@/lib/types";
-import type { PremiumSection, PremiumVideoGroup } from "@/lib/types";
+import type { PremiumFormat, PremiumSection, PremiumVideoGroup } from "@/lib/types";
 
-// プレミアム（本体 #1053）の表示部品。選手・コーチの両方の画面で使う。
-// 選手が書いたテーマ名・意識・選手情報はコーチ画面で英訳を主に、コーチの記入は選手画面で和訳を主に出す（本体 #1567）。
+// プレミアム（本体 #1053、#2285 で動画単位）の表示部品。選手・コーチの両方の画面で使う。
+// 新規は動画ごとに、既存の旧依頼はグループごとに表示する。選手の記入はコーチ画面で英訳を主に、
+// コーチの記入は選手画面で和訳を主に出す（本体 #1567）。
 
 // 一覧・詳細で、その依頼がプレミアムだと分かる印。
 // スタンダードにも同じ形の印を出し、一覧では両プランが同じ形で並ぶ（本体 #2094）。
@@ -36,15 +37,18 @@ function Shown({ shown, className }: { shown: DisplayedText; className: string }
   );
 }
 
-// 動画をグループごとにまとめて出す（本体 #1053 補足）。テーマ名を見出しにし、グループの「意識していること・目的・見てほしいこと」を併記する。
-// レースのグループの動画には、この時のタイム・風速・コンディションを併記する。返却の根拠はテーマ名で引用するので、テーマ名をそのまま見出しにする。
+// 動画単位では動画ごとに、旧依頼ではグループごとに出す（本体 #2285）。
+// 動画単位の見出しは「動画n」で本数は添えず、記入欄のラベルも動画用にする。旧依頼は従来表示のまま。
 // viewer は見る人の役割。選手本人の文は原文だけ、コーチ画面では英訳があれば英訳を主に・原文を併記する。
-export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }: { groups: PremiumVideoGroup[]; purgedNote?: string | null; viewer?: "requester" | "coach" }) {
+export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester", format }: { groups: PremiumVideoGroup[]; purgedNote?: string | null; viewer?: "requester" | "coach"; format?: PremiumFormat }) {
+  const videoFormat = format === "video";
   const mine = viewer === "requester";
   return (
     <div data-testid="premium-video-groups" className="space-y-4">
       {groups.map((group) => {
-        const title = athleteText(group.title, group.title_en, group.title_ja, { mine, state: group.title_en_translation_state, altState: group.title_ja_translation_state });
+        const title = videoFormat
+          ? { text: L("動画{n}", { n: group.position }), original: null, originalLang: undefined, state: "not_applicable" as const }
+          : athleteText(group.title, group.title_en, group.title_ja, { mine, state: group.title_en_translation_state, altState: group.title_ja_translation_state });
         const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, group.focus_note_ja, { mine, state: group.focus_note_en_translation_state, altState: group.focus_note_ja_translation_state }) : null;
         const videoShown = group.videos.map((video) => ({
           subject: video.subject_description ? athleteText(video.subject_description, video.subject_description_en, video.subject_description_ja, { mine, state: video.subject_description_en_translation_state, altState: video.subject_description_ja_translation_state }) : null,
@@ -56,13 +60,13 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
         <section key={group.position} data-testid={`premium-group-${group.position}`} aria-label={group.title} className="space-y-2">
           <h3 className="break-words text-sm font-bold text-blue-300">
             {title.text}
-            <span className="ml-1 text-xs font-normal text-slate-300">{videoCountLabel(group.videos.length)}</span>
+            {videoFormat ? null : <span className="ml-1 text-xs font-normal text-slate-300">{videoCountLabel(group.videos.length)}</span>}
           </h3>
           {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
           <TranslationNotices states={states} />
           {focus ? (
             <div className="space-y-0.5">
-              <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
+              <p className="text-xs font-semibold text-slate-300">{videoFormat ? L("この動画について見てほしいこと") : L("意識していること・目的・見てほしいこと")}</p>
               <Shown shown={focus} className="whitespace-pre-wrap break-words text-sm" />
             </div>
           ) : null}
@@ -77,7 +81,7 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
               ];
               return (
                 <li key={video.position} className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
-                  <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>
+                  {videoFormat ? null : <p className="break-words text-xs font-semibold text-slate-300">{L("{slot}の動画{n}", { slot: title.text, n: i + 1 })}</p>}
                   {video.video_url ? (
                     <CoachingVideo
                       src={video.video_url}
@@ -86,6 +90,7 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
                       playsInline
                       preload="metadata"
                       className={viewer === "coach" ? "mx-auto w-full max-w-[180px] max-h-[220px] rounded-xl bg-black object-contain" : "mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"}
+                      stepControls={viewer === "coach"}
                     />
                   ) : purgedNote ? (
                     <p className="text-xs text-slate-300">{purgedNote}</p>
@@ -114,10 +119,11 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester" }:
   );
 }
 
-// 回答表示（選手側・コーチ本人の確認）で、グループごとの回答の直前に付ける質問文と動画（本体 #1882・#1893）。
-// 何の動画への回答か分かるよう、focus_note と動画を同じグループに束ねる。
+// 回答表示（選手側・コーチ本人の確認）で、各回答の直前に付ける質問文と動画（本体 #1882・#1893）。
+// 何の動画への回答か分かるよう、記入欄と動画を同じ入れ物に束ねる。
 // focus_note が無い旧データ、削除済み動画、既存6本・6グループでもそのまま出せる。
-function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: PremiumVideoGroup; purgedNote?: string | null; viewer: "requester" | "coach" }) {
+function PremiumAnswerGroupContext({ group, purgedNote, viewer, format }: { group: PremiumVideoGroup; purgedNote?: string | null; viewer: "requester" | "coach"; format?: PremiumFormat }) {
+  const videoFormat = format === "video";
   const mine = viewer === "requester";
   const title = athleteText(group.title, group.title_en, group.title_ja, { mine, state: group.title_en_translation_state, altState: group.title_ja_translation_state });
   const focus = group.focus_note ? athleteText(group.focus_note, group.focus_note_en, group.focus_note_ja, { mine, state: group.focus_note_en_translation_state, altState: group.focus_note_ja_translation_state }) : null;
@@ -132,7 +138,7 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: Premi
       <TranslationNotices states={states} />
       {focus ? (
         <div className="space-y-0.5">
-          <p className="text-xs font-semibold text-slate-300">{L("意識していること・目的・見てほしいこと")}</p>
+          <p className="text-xs font-semibold text-slate-300">{videoFormat ? L("この動画について見てほしいこと") : L("意識していること・目的・見てほしいこと")}</p>
           <Shown shown={focus} className="whitespace-pre-wrap break-words text-sm" />
         </div>
       ) : null}
@@ -156,6 +162,7 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: Premi
                   playsInline
                   preload="metadata"
                   className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"
+                  stepControls={viewer === "coach"}
                 />
               ) : purgedNote ? (
                 <p className="text-xs text-slate-300">{purgedNote}</p>
@@ -181,23 +188,26 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer }: { group: Premi
   );
 }
 
-// 返却のグループごとの記入。テーマ名を見出しにして、API が返した分だけ（動画があるグループの順に）出す。
-// テーマ名は選手の文（コーチ画面で英訳）、本文はコーチの文（選手画面で和訳）。
+// 返却の記入。動画単位では「動画n」、旧依頼ではテーマ名を見出しにして、API が返した分だけ出す。
+// 見出しは選手の文（コーチ画面で英訳）、本文はコーチの文（選手画面で和訳）。動画単位の見出しは訳さない。
 // groups を渡した表示（選手側・コーチ本人の確認）では、各回答の直前に同じ group_position の質問文と動画を付ける（本体 #1882・#1893）。
-export function PremiumSummarySections({ sections, viewer = "requester", groups, purgedNote, annotationPhotos = [] }: { sections: PremiumSection[]; viewer?: "requester" | "coach"; groups?: PremiumVideoGroup[]; purgedNote?: string | null; annotationPhotos?: ReviewAnnotationPhoto[] }) {
+export function PremiumSummarySections({ sections, viewer = "requester", groups, purgedNote, annotationPhotos = [], format }: { sections: PremiumSection[]; viewer?: "requester" | "coach"; groups?: PremiumVideoGroup[]; purgedNote?: string | null; annotationPhotos?: ReviewAnnotationPhoto[]; format?: PremiumFormat }) {
+  const videoFormat = format === "video";
   return (
     <>
       {sections.map((section) => {
-        const title = athleteText(section.title, section.title_en, section.title_ja, { mine: viewer === "requester", state: section.title_en_translation_state, altState: section.title_ja_translation_state });
+        const title = videoFormat
+          ? { text: L("動画{n}", { n: section.group_position }), original: null, originalLang: undefined }
+          : athleteText(section.title, section.title_en, section.title_ja, { mine: viewer === "requester", state: section.title_en_translation_state, altState: section.title_ja_translation_state });
         const body = coachText(section.body, section.body_ja, section.body_en, { mine: viewer === "coach", state: section.body_ja_translation_state, altState: section.body_en_translation_state });
         const group = groups?.find((item) => item.position === section.group_position);
         return (
           <section key={section.group_position} data-testid={`premium-section-${section.group_position}`} className="space-y-2 text-sm break-words">
             <h3 className="text-xs font-semibold text-blue-300">{title.text}</h3>
             {title.original !== null ? <p lang={title.originalLang} className={originalTextClass}>{title.original}</p> : null}
-            {group ? <PremiumAnswerGroupContext group={group} purgedNote={purgedNote} viewer={viewer} /> : null}
+            {group ? <PremiumAnswerGroupContext group={group} purgedNote={purgedNote} viewer={viewer} format={format} /> : null}
             <Shown shown={body} className="whitespace-pre-wrap text-slate-100" />
-            {/* グループの注釈写真（本体 #2052）。 */}
+            {/* 注釈写真（本体 #2052）。動画単位では動画ごと、旧依頼ではグループごと。 */}
             <AnnotationPhotoList photos={annotationPhotos.filter((photo) => photo.group_position === section.group_position)} />
           </section>
         );

@@ -41,7 +41,9 @@ func (s *Server) captureUSDOrderRecord(ctx context.Context, q *db.Queries, order
 		for _, group := range app.Groups {
 			weights = append(weights, int64(len(group.Videos)))
 		}
-		weights = append(weights, 1) // まとめ
+		if app.PremiumFormat != "video" {
+			weights = append(weights, 1) // 旧形式のまとめ（動画単位にまとめは無い、本体 #2285）
+		}
 	}
 	capture := orderrecord.Capture{
 		OrderID: order.OrderID, UserID: order.UserID.String(), CoachID: order.CoachID.String(),

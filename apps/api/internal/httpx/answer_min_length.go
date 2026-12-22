@@ -10,16 +10,20 @@ import (
 // 日本語は空白・改行・URLを除いた文字数、英語はURLを除いた単語数で数える。
 // 言語は回答本文で判定する（日本語文字の割合20%以上で日本語）。
 
-// 下限の値（本体 #2093）。プレミアム各グループ200文字／100 words、まとめ100文字／50 words。
+// 下限の値（本体 #2093、本体 #2285）。旧プレミアム各グループ200文字／100 words、まとめ100文字／50 words。
+// 動画単位プレミアム（版2）は動画ごと100文字／50 wordsで、まとめは無い。
 // スタンダードは各グループと同じ2/3の比例で下げ、切りよく丸めた：
 // 合計500→330文字／250→170 words、各項目80→50・150→100文字／45→30・80→55 words。
 // Web（lib/answer-min-length.ts の定数）と必ず揃える。
-// エラー文は日本語表示では文字数だけを示し、英語辞書（i18n-en.ts）で単語数だけの文に訳す。
+// エラー文は判定言語で出し分ける（本体 #2287）：日本語判定は文字数版、英語判定は単語数版の文面キーを返し、
+// Web の英語辞書（i18n-en.ts）でそれぞれ訳す。表示言語ではなく本文の言語に合わせる。
 const (
 	premiumSectionMinJP = 200
 	premiumSectionMinEN = 100
 	premiumSummaryMinJP = 100
 	premiumSummaryMinEN = 50
+	premiumVideoMinJP   = 100
+	premiumVideoMinEN   = 50
 	standardTotalMinJP  = 330
 	standardTotalMinEN  = 170
 	standardGoodMinJP   = 50
@@ -91,16 +95,17 @@ func answerIsJapanese(texts []string, fallbackLocale string) bool {
 }
 
 type answerMinField struct {
-	key     string
-	message string // 下限未達の固定文（英語辞書で訳す）
-	value   string
-	minJP   int
-	minEN   int
+	key       string
+	message   string // 日本語判定（文字数）の下限未達の固定文（英語辞書で訳す）
+	messageEN string // 英語判定（単語数）の下限未達の固定文（英語辞書で訳す）
+	value     string
+	minJP     int
+	minEN     int
 }
 
 // validateAnswerMinLength は欄ごとの下限と、totalKey が空でなければ合計の下限を fields へ入れる。
-// 既にエラーがある欄は上書きしない。
-func validateAnswerMinLength(fields map[string]string, totalKey, totalMessage string, totalMinJP, totalMinEN int, fallbackLocale string, items []answerMinField) {
+// 既にエラーがある欄は上書きしない。文面は判定言語で出し分ける（本体 #2287）。
+func validateAnswerMinLength(fields map[string]string, totalKey, totalMessage, totalMessageEN string, totalMinJP, totalMinEN int, fallbackLocale string, items []answerMinField) {
 	texts := make([]string, 0, len(items))
 	for _, it := range items {
 		texts = append(texts, it.value)
@@ -115,7 +120,11 @@ func validateAnswerMinLength(fields map[string]string, totalKey, totalMessage st
 		total += count
 		if count < min {
 			if _, bad := fields[it.key]; !bad {
-				fields[it.key] = it.message
+				if japanese {
+					fields[it.key] = it.message
+				} else {
+					fields[it.key] = it.messageEN
+				}
 			}
 		}
 	}
@@ -126,7 +135,11 @@ func validateAnswerMinLength(fields map[string]string, totalKey, totalMessage st
 		}
 		if total < min {
 			if _, bad := fields[totalKey]; !bad {
-				fields[totalKey] = totalMessage
+				if japanese {
+					fields[totalKey] = totalMessage
+				} else {
+					fields[totalKey] = totalMessageEN
+				}
 			}
 		}
 	}

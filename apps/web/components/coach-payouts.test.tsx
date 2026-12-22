@@ -149,7 +149,7 @@ it.each([
     expect(container.textContent).not.toContain("継続プランの受取額");
     expect(container.textContent).not.toContain("チケットで申し込んだスタンダードは1件700円");
     expect(container.textContent).not.toContain("スタンダードの報酬は1件700円");
-    expect(container.textContent).toContain("プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。グループごとの回答とまとめを返却した時に報酬が確定します。");
+    expect(container.textContent).toContain("プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。動画ごとの回答を返却した時に報酬が確定します。");
     expect(container.textContent?.match(/クーポンが使われた場合も、割引前の料金をもとに計算します。/g)).toHaveLength(2);
     expect(container.textContent).toContain("翌月15日にStripeを通じて登録済みの銀行口座へ振り込みます。");
     // 本体 #1501：繰り越しは1回まで（累積型から戻した）。

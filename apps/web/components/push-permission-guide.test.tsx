@@ -138,17 +138,23 @@ it("shows the home sheet again after seven days instead of only once ever", asyn
 });
 
 it("offers the review-specific sheet once per completed checkout, but not during the deferral", async () => {
+  vi.useFakeTimers();
+  try {
   const key = "tracktalk:push-guide:default:fixture:snoozed-until";
-  localStorage.setItem(key, String(Date.now() + 1000));
+  localStorage.setItem(key, String(Date.now() + 60_000));
 
   // 「あとで」の期間中は、申込み完了でも自動では出さない。
   await render(false, "first-review");
+  await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
   expect(container.querySelector("dialog")).toBeNull();
   expect(requestPermission).not.toHaveBeenCalled();
 
   localStorage.removeItem(key);
   await render();
   await render(false, "first-review");
+  // 完了直後は完了内容を読めるよう遅らせて出す（本体 #2282）。
+  expect(container.querySelector("dialog")).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
   expect(container.querySelector("dialog[open]")?.textContent).toContain("コーチが添削を返したら通知します。");
   await click("あとで");
   expect(Number(localStorage.getItem(key))).toBeGreaterThan(Date.now() + 6 * 24 * 60 * 60 * 1000);
@@ -157,9 +163,14 @@ it("offers the review-specific sheet once per completed checkout, but not during
   localStorage.removeItem(key);
   await render();
   await render(false, "first-review");
+  await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
   expect(container.querySelector("dialog[open]")).toBeNull();
   await render(false, "second-review");
+  await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
   expect(container.querySelector("dialog[open]")).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it.each([

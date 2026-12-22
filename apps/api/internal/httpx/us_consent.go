@@ -43,16 +43,22 @@ import (
 // 効力発生日を後ろへ移すこと。
 // us-terms-2026-12-21b: 本体 #2142（§4 紹介クーポンはコーチの回答返却時点で
 // 有効化し、48時間期限の経過待ちを廃止）。効力はデプロイ時から、ベル送信なし。
+// us-terms-2026-12-23・us-privacy-2026-12-23・chdpp-2026-12-23: 翻訳の委託先を Anthropic から
+// OpenAI に変更（2026-12-23 運営者決定。規約§8・プライバシー§2・§4・CHDPP§3）。Anthropic 固有の
+// 例外保持（2年・7年）の記述を削除し、OpenAI の学習不使用・不正利用監視の最長30日保持（法令等で必要な
+// 場合はそれ以上）を記載。ZDR は承認を得ていない前提。追加条項は本文を変えていないため版を上げない。
+// 通知＋継続利用（#1864）で、効力は掲載（デプロイ）時から。
 const (
-	usTermsVersion         = "us-terms-2026-12-21b"
-	usPrivacyVersion       = "us-privacy-2026-12-17b"
-	usCHDPPVersion         = "chdpp-2026-12-17"
+	usTermsVersion         = "us-terms-2026-12-23"
+	usPrivacyVersion       = "us-privacy-2026-12-23"
+	usCHDPPVersion         = "chdpp-2026-12-23"
 	usCoachAddendumVersion = "coach-addendum-2026-12-17"
 	// coachTermsVersion は海外コーチ向け Terms of Engagement の版
 	// （Web の lib/coach-terms.ts と一致させる）。
 	// 2026-12-18: 穴調査 11-4（1B. No medical advice を追加）。
 	// 2026-12-21: 本体 #2137（clause 7にコーチは18歳以上を追加）。
-	coachTermsVersion = "2026-12-21"
+	// 2026-12-23: 本体 #2285（プレミアムを動画単位に変更）。
+	coachTermsVersion = "2026-12-23"
 )
 
 // usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・

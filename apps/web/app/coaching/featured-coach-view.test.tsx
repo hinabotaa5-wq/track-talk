@@ -481,7 +481,9 @@ it("プレミアムボタンだけ黒グラデーション・金の枠・影に�
   await render();
   const [standard, premium] = [...(cta()?.querySelectorAll("a") ?? [])];
   expect(standard.className).toBe(standardCtaClassName);
-  expect(standard.children).toHaveLength(0);
+  // 本体 #2282：スタンダードも名称と価格を分け、価格（税込）を折り返さない。
+  expect(standard.children).toHaveLength(1);
+  expect(standard.innerHTML).toContain("[word-break:keep-all]");
   expect(premium.className).not.toContain("bg-[#EF442D]");
   for (const cls of ["bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)]", "border", "border-[#C9A227]", "shadow-[inset_0_1px_0_rgba(255,215,120,0.45),0_2px_8px_rgba(0,0,0,0.35)]",
     "min-h-11", "flex-1", "rounded-md", "px-3", "text-sm", "font-semibold", "active:scale-[0.98]"]) {
@@ -500,7 +502,7 @@ it("プレミアムボタンは名称を金、価格を白の別要素で描き�
   await render();
   const premium = cta()?.querySelectorAll("a")[1];
   expect(premium?.textContent).toBe("プレミアム ¥6,000（税込）");
-  expect(premiumParts(premium)).toEqual([["プレミアム", "tracking-[0.06em] text-[#E8C766]"], ["¥6,000（税込）", "text-pure-white"]]);
+  expect(premiumParts(premium)).toEqual([["プレミアム", "tracking-[0.06em] text-[#E8C766]"], ["¥6,000（税込）", "[word-break:keep-all] text-pure-white"]]);
 });
 
 // 本体 #2198：英語表示の見出しは画面幅に合わせて 15px → 16px（375px 以上）→ 18px（400px 以上）→ 20px（440px 以上）にし、2行に収める。
@@ -532,7 +534,7 @@ it("英語表示でもプレミアムボタンは名称 Premium を金、価格�
   const parts = premiumParts(premium);
   expect(parts).toHaveLength(2);
   expect(parts[0]).toEqual(["Premium", "tracking-[0.06em] text-[#E8C766]"]);
-  expect(parts[1][1]).toBe("text-pure-white");
+  expect(parts[1][1]).toBe("[word-break:keep-all] text-pure-white");
   expect(premium?.textContent).toBe(`Premium ${parts[1][0]}`);
 });
 
@@ -552,7 +554,9 @@ it("受付停止中のプレミアムは黒系背景と薄い金の枠で区別�
   expect([standard.tagName, premium.tagName]).toEqual(["SPAN", "SPAN"]);
   expect(standard.className).toBe("flex min-h-11 flex-1 cursor-not-allowed items-center justify-center rounded-md bg-white/10 px-3 text-sm font-semibold text-slate-400");
   expect(premium.textContent).toBe("プレミアム ¥6,000（税込）");
-  expect(premium.children).toHaveLength(0);
+  // 本体 #2282：価格（税込）を折り返さないため名称と価格を分ける。色分けはしない。
+  expect(premium.children).toHaveLength(1);
+  expect(premium.innerHTML).toContain("[word-break:keep-all]");
   for (const cls of ["bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)]", "border", "border-[#C9A227]/40", "text-slate-400", "cursor-not-allowed"]) {
     expect(premium.className.split(" ")).toContain(cls);
   }
@@ -2936,4 +2940,20 @@ it("#1825：読み込み中は FAQ が描かれるが読み込み表示と並び
   expect(container.querySelector(".page-loading-screen")).not.toBeNull();
   expect(container.querySelector("[data-coaching-faq]")).not.toBeNull();
   expect(slides()).toHaveLength(0);
+});
+
+// 本体 #2282：申込みフォームから戻ったとき（?coach=指定）はそのコーチから始める。
+it("?coach=指定ではそのコーチのスライドから始まり、不明なidでは先頭から始まる", async () => {
+  mockTwo(() => ({ ...second }));
+  window.history.replaceState(null, "", `/coaching?coach=${second.id}`);
+  await renderIDs(twoIDs);
+  expect(visibleName()).toBe("🇯🇵 テスト次郎");
+  expect(currentDot()).toBe(1);
+
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  window.history.replaceState(null, "", "/coaching?coach=unknown-id");
+  await renderIDs(twoIDs);
+  expect(visibleName()).toBe("🇯🇵 テスト太郎");
+  expect(currentDot()).toBe(0);
 });
