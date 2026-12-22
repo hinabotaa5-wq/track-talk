@@ -90,7 +90,7 @@ func TestGuardianConsentLinkIsSingleUseAndExpires(t *testing.T) {
 // 閾値を超えたときだけ 429 にする。ほかの公開 GET は数えない。
 func TestGuardianPublicGetRateLimit(t *testing.T) {
 	h := setup(t)
-	const gone = `{"error":{"code":"not_found","message":"このリンクは使えません。お子さんに頼んで、新しいリンクをメールで送ってもらってください"}}`
+	const gone = `{"error":{"code":"not_found","message":"このリンクは使えません（リンクの有効期限は発行から30日です）。お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください"}}`
 	for i := 0; i < 60; i++ {
 		path := "/v1/guardian/" + strings.Repeat("A", 43)
 		if i%2 == 1 {
@@ -156,5 +156,49 @@ func TestGuardianManageLinksAreRevokedOnReissueAndRevoke(t *testing.T) {
 	}
 	if rec := doJSON(t, h, "GET", "/v1/guardian/"+second, "", nil); rec.Code != 200 {
 		t.Fatalf("new manage link %d", rec.Code)
+	}
+}
+
+// 同意済みでも、本人が同じアドレスへ管理用リンクを送り直せる（期限切れ・紛失からの回復）。
+// 送り直しは同意のお願いではなく管理用リンクで、前の管理用リンクは失効し、別のアドレスへは送れない。
+func TestGuardianManageLinkCanBeResentAfterConsent(t *testing.T) {
+	h := setup(t)
+	minor, tm := demoUser(t, h, time.Date(time.Now().Year()-15, 1, 1, 0, 0, 0, 0, time.UTC))
+	email := guardianEmail()
+	gt := issueGuardianLink(t, h, tm, email)
+	consent := map[string]any{"guardian_name": "山田 太郎", "relationship": "father", "agree": true}
+	if rec := doJSON(t, h, "POST", "/v1/guardian/"+gt+"/consent", "", consent); rec.Code != 200 {
+		t.Fatalf("consent %d %s", rec.Code, rec.Body.String())
+	}
+	first := guardianLinkPattern.FindStringSubmatch(lastMailTo(t, email).Text)[1]
+	// 管理用リンクが期限切れになっても、同意済みのまま送り直せる。
+	execSQLArgs(t, `UPDATE guardian_manage_links SET expires_at = now() - interval '1 minute' WHERE minor_id = $1`, minor)
+	if rec := doJSON(t, h, "GET", "/v1/guardian/"+first, "", nil); rec.Code != 404 {
+		t.Fatalf("expired manage link %d", rec.Code)
+	}
+	if rec := doJSON(t, h, "POST", "/v1/me/guardian-link", tm, map[string]any{}); rec.Code != 201 {
+		t.Fatalf("resend after consent %d %s", rec.Code, rec.Body.String())
+	}
+	mail := lastMailTo(t, email)
+	if mail.Subject != "保護者のページのリンクを送り直しました" {
+		t.Fatalf("resend mail subject %q", mail.Subject)
+	}
+	if !strings.Contains(mail.Text, "リンクの有効期限は発行から30日です") || strings.Contains(mail.Text, "同意依頼が届いています") {
+		t.Fatalf("resend mail text:\n%s", mail.Text)
+	}
+	second := guardianLinkPattern.FindStringSubmatch(mail.Text)[1]
+	if second == first {
+		t.Fatal("新しい管理用リンクが出ていない")
+	}
+	if rec := doJSON(t, h, "GET", "/v1/guardian/"+first, "", nil); rec.Code != 404 {
+		t.Fatalf("old manage link after resend %d", rec.Code)
+	}
+	rec := doJSON(t, h, "GET", "/v1/guardian/"+second, "", nil)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":"consented"`) {
+		t.Fatalf("new manage link %d %s", rec.Code, rec.Body.String())
+	}
+	// 同意済みでも送り先は同じアドレスだけ。
+	if rec := doJSON(t, h, "POST", "/v1/me/guardian-link", tm, map[string]any{"guardian_email": guardianEmail()}); rec.Code != 409 {
+		t.Fatalf("resend to another address %d %s", rec.Code, rec.Body.String())
 	}
 }
