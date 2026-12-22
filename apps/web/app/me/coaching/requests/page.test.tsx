@@ -185,3 +185,34 @@ it("読み込みに失敗したらエラーと再試行を出し、再試行で�
   // 全73件中1件しか返っていない応答でも、打ち切りは隠さない。
   expect(container.textContent).toContain("最新1件を表示しています（全73件）");
 });
+
+it("50件を超えるときは「さらに前の依頼を見る」で次のページを足し、全件そろえばボタンを消す（点検 L3）", async () => {
+  const make = (n: number): MyReviewRequestListItem => ({ ...oneRequest, id: `req-${n}` });
+  mocks.api.mockImplementation(async (path: string) => (
+    path.includes("page=2")
+      ? { requests: [make(50), make(51), make(52)], meta: { page: 2, per_page: 50, total: 52 } }
+      : { requests: Array.from({ length: 50 }, (_, i) => make(i + 1)), meta: { page: 1, per_page: 50, total: 52 } }
+  ));
+  await render();
+  expect(container.querySelectorAll("li")).toHaveLength(50);
+  expect(container.textContent).toContain("最新50件を表示しています（全52件）");
+  const more = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "さらに前の依頼を見る");
+  expect(more).toBeTruthy();
+  await act(async () => more?.click());
+  expect(mocks.api).toHaveBeenLastCalledWith("/v1/me/coaching/requests?per_page=50&page=2", { token: "test" });
+  // 境目で重なった req-50 は1回だけ。
+  expect(container.querySelectorAll("li")).toHaveLength(52);
+  expect(container.textContent).not.toContain("さらに前の依頼を見る");
+  expect(container.textContent).not.toContain("最新");
+});
+
+it("次のページの取得に失敗したら一覧は残したまま、エラーを出してもう一度押せる", async () => {
+  mocks.api.mockResolvedValueOnce({ requests: [oneRequest], meta: { page: 1, per_page: 50, total: 60 } });
+  mocks.api.mockRejectedValueOnce(new Error("network"));
+  await render();
+  const more = () => Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "さらに前の依頼を見る");
+  await act(async () => more()?.click());
+  expect(container.querySelectorAll("li")).toHaveLength(1);
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("読み込みに失敗しました");
+  expect(more()?.disabled).toBe(false);
+});

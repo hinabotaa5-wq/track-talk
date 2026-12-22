@@ -2840,6 +2840,7 @@ export const en: Readonly<Record<string, string>> = {
   "添削中": "In review",
   "コーチが内容の確認を求めています": "The coach asked for clarification",
   "開封済み": "Opened",
+  "さらに前の依頼を見る": "Show earlier requests",
   "カード・Apple Pay・Google Pay": "Card, Apple Pay, Google Pay",
   "現在、お支払いはクレジットカードのみとなります。PayPayでのお支払いにも対応予定です（時期は未定です）。対応が整い次第、この画面でご案内します。": "Currently, only credit cards are accepted. We plan to support PayPay (timing TBD). We'll announce it on this screen once it's ready.",
   "用語がわからない": "I don't understand a term",
