@@ -26,8 +26,10 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 効力発生日を後ろへ移すこと。
 // us-terms-2026-12-21b: 本体 #2142（§4 紹介クーポンはコーチの回答返却時点で
 // 有効化し、48時間期限の経過待ちを廃止）。効力はデプロイ時から、ベル送信なし。
+// us-terms-2026-12-23: 本体 #2285（プレミアムを動画単位に変更。§2の説明を
+// 動画ごとの回答に合わせる。変更前の依頼は購入時の形のまま）。
 export const usLegalVersions = {
-  terms: "us-terms-2026-12-21b",
+  terms: "us-terms-2026-12-23",
   privacy: "us-privacy-2026-12-17b",
   consumerHealthData: "chdpp-2026-12-17",
   coachAddendum: "coach-addendum-2026-12-17",
@@ -95,7 +97,7 @@ export const usTermsSections: LegalSection[] = [
   {
     title: "2. The service",
     body: [
-      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos organized into theme groups, answered group by group with one overall summary. There is no subscription, no automatic renewal, no live or in-person coaching, no paid follow-up question product, and no free clarification question for new questions. If a clarification question was already sent before this change, the coach replies once within seven days of that question; if no reply arrives within that period, the exchange ends.",
+      "TrackTalk offers one-time video form reviews: a single review, and a premium review covering a total of up to five videos, answered separately for each video. There is no subscription, no automatic renewal, no live or in-person coaching, no paid follow-up question product, and no free clarification question for new questions. If a clarification question was already sent before this change, the coach replies once within seven days of that question; if no reply arrives within that period, the exchange ends.",
       "A form review (\"form diagnosis\") comments on running form and technique only. It is not a medical diagnosis, treatment, or rehabilitation instruction, and no result, record improvement, or medical effect is guaranteed.",
       "Whether to put any advice in an answer into practice is for you to decide based on your own physical condition and judgment. If you have pain or anything feels abnormal, do not keep training by following the advice; stop training and consult a medical professional. Where a guardian is the contracting party for a minor's use, the guardian must decide whether the advice is put into practice and supervise the training.",
     ],

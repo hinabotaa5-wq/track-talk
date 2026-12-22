@@ -30,7 +30,7 @@ export const coachingFaqItems = [
   },
   {
     question: "プレミアムとは何ですか？",
-    answer: "プレミアム価格を設定したコーチのみ利用できます。動画は合計5本までテーマ別に送り、グループごとの回答と全体のまとめが48時間以内に返ります。設定コーチがいない間は申し込めません。",
+    answer: "プレミアム価格を設定したコーチのみ利用できます。動画は合計5本まで送り、動画ごとに書いた内容への回答が48時間以内に返ります。設定コーチがいない間は申し込めません。",
   },
   {
     question: "未成年でも申し込めますか？",
@@ -71,7 +71,7 @@ export const coachingFaqItemsEn = [
   },
   {
     question: "What is Premium?",
-    answer: "Only with coaches who have set a Premium price. Send up to five videos grouped by theme and get feedback per group plus an overall summary within 48 hours. If no coach offers it, it cannot be booked.",
+    answer: "Only with coaches who have set a Premium price. Send up to five videos and get feedback on each video within 48 hours. If no coach offers it, it cannot be booked.",
   },
   {
     question: "Can minors request a review?",

@@ -77,7 +77,7 @@ export const coachPricePlanLabels: Record<CoachPricePlan, string> = {
 
 export const coachPricePlanDescriptions: Record<CoachPricePlan, string> = {
   get standard() { return L("動画1本への添削です。良い点・直す点・おすすめのドリル・コーチなら明日から何をするかを、48時間以内に文章で返します。価格は1回分の金額です。"); },
-  get premium() { return L("動画を合計5本まで、テーマ（スタートや練習内容など）ごとに分けて送ってもらいます。テーマごとに文章で回答し、最後に全体のまとめを返します。価格は5本分まとめての金額です。"); },
+  get premium() { return L("動画を合計5本まで送ってもらいます。動画ごとに書かれた内容へ、動画ごとに文章で回答します。価格は5本分まとめての金額です。"); },
 };
 
 // 金額の入力を円の整数に直す。空欄は null、読めない値は NaN。全角数字・カンマ・「円」は許す。

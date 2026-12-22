@@ -4,7 +4,7 @@ import { L } from "@/lib/i18n";
 import { athleteText, coachText, coachTexts, originalTextClass, type DisplayedText, type TranslationState } from "@/lib/coaching-display";
 import { TranslationNotices } from "@/components/translation-notice";
 import { clarifyReasonLabels } from "@/lib/review";
-import type { PremiumVideoGroup, ReviewResponse } from "@/lib/types";
+import type { PremiumFormat, PremiumVideoGroup, ReviewResponse } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { PremiumSummarySections } from "@/components/premium-review";
 import type { ReactNode } from "react";
@@ -17,19 +17,19 @@ export type ReviewResponseCoach = { name: string | null; photo_url: string } | n
 // 互換：2026-11-25 の型（本体 #1013）で書かれた返答のキュー・成功の目安・次に撮る動画は、値があるときだけ
 // 従来の見出しのまま 改善点の後（キュー）・ドリルの後（成功の目安→次に撮る動画）に出す。新しい返答では null なので出ない。
 // hitokoto が無い過去の返答は「コーチなら明日から何をするか」の節を出さない。
-// プレミアム（本体 #1053 補足）は型が別で、グループごとの記入を出し、最後（末尾）に「まとめ」を出す。
+// プレミアム（本体 #1053、#2285 で動画単位）は型が別で、動画ごとの記入を出す。旧依頼だけ最後（末尾）に「まとめ」も出す。
 // 1回プランは会話ではなく完結した回答なので、項目ごとの吹き出しに分けず1枚の回答ドキュメントとして出す（本体 #984）。
 // 海外コーチの回答は、和訳があれば和訳を主に・原文を直下に併記する（本体 #916）。
 // 表示状態（本体 #1567）に応じて自動翻訳ラベル・準備中・失敗を回答ブロックで1回だけ出す。
 // コーチ本人の画面（viewer="coach"）と対象外は原文だけ。
-export function ReviewResponseView({ response, viewer = "requester", coach, premiumGroups, premiumVideosPurgedNote }: { response: ReviewResponse; viewer?: "requester" | "coach"; coach?: ReviewResponseCoach; premiumGroups?: PremiumVideoGroup[]; premiumVideosPurgedNote?: string | null }) {
+export function ReviewResponseView({ response, viewer = "requester", coach, premiumGroups, premiumVideosPurgedNote, premiumFormat }: { response: ReviewResponse; viewer?: "requester" | "coach"; coach?: ReviewResponseCoach; premiumGroups?: PremiumVideoGroup[]; premiumVideosPurgedNote?: string | null; premiumFormat?: PremiumFormat }) {
   if (response.hidden) {
     return (
       <section className="rounded-xl border border-white/20 glass bg-white/10 p-3 text-sm text-slate-200">{L("この返答は運営が非表示にしました。")}</section>
     );
   }
   const mine = viewer === "coach";
-  // プレミアム（本体 #1053 補足）は、グループごとの記入と最後のまとめだけを出す（スタンダードの型の欄はない）。
+  // プレミアムは動画ごとの記入だけを出す（旧依頼はグループごとの記入とまとめ。スタンダードの型の欄はない）。
   const premium = Array.isArray(response.sections);
   const good = coachText(response.good_point ?? "", response.good_point_ja, response.good_point_en, { mine, state: response.good_point_ja_translation_state, altState: response.good_point_en_translation_state });
   const fixes = premium ? [] : coachTexts(response.fix_points, response.fix_points_ja, response.fix_points_en, { mine, state: response.fix_points_ja_translation_state, altState: response.fix_points_en_translation_state });
@@ -71,7 +71,7 @@ export function ReviewResponseView({ response, viewer = "requester", coach, prem
       </header>
       <TranslationNotices states={blockStates} />
       {premium ? (<>
-        <PremiumSummarySections sections={response.sections ?? []} viewer={viewer} groups={premiumGroups} purgedNote={premiumVideosPurgedNote} annotationPhotos={response.annotation_photos ?? []} />
+        <PremiumSummarySections sections={response.sections ?? []} viewer={viewer} groups={premiumGroups} purgedNote={premiumVideosPurgedNote} annotationPhotos={response.annotation_photos ?? []} format={premiumFormat} />
         {summary ? (
           <div data-testid="premium-summary">
             <DocSection title={L("まとめ")} tone="text-violet-300">

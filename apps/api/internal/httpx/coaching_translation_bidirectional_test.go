@@ -138,9 +138,8 @@ func TestCoachingTranslationJapaneseCoachEnglishAthletePremium(t *testing.T) {
 
 	videoID := premiumVideosOf(body)[0]
 	waitForItem(t, trReview, created.ID, "video."+videoID+".subject_description@ja", trDone)
-	waitForItem(t, trReview, created.ID, "video."+videoID+".body_condition@ja", trDone)
 	waitForItem(t, trReview, created.ID, "group.1.focus_note@ja", trDone)
-	// 固定ラベルのグループタイトルは訳されない（どちらのキーも作らない）。
+	// 動画単位の見出し（動画1）は訳されない（どちらのキーも作らない、本体 #2285）。
 	if n := countItems(t, trReview, created.ID, "group.1.title%", trDone); n != 0 {
 		t.Fatalf("fixed label title items %d", n)
 	}
@@ -159,7 +158,7 @@ func TestCoachingTranslationJapaneseCoachEnglishAthletePremium(t *testing.T) {
 		t.Fatalf("premium videos %+v", group)
 	}
 	video := videos[0].(map[string]any)
-	if video["subject_description_ja"] == nil || video["body_condition_ja"] == nil ||
+	if video["subject_description_ja"] == nil ||
 		video["subject_description_en"] != nil {
 		t.Fatalf("coach premium video %+v", video)
 	}
