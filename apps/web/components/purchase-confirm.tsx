@@ -49,6 +49,10 @@ export function PurchaseConfirm({ rows, confirmLabel, onConfirm, onBack, pending
     };
   }, [pending]);
 
+  // 総額／お支払い額の行があれば、固定欄にも同じ金額を出す（本体 #2282）。
+  // 確認項目が縦に長くても、価格と確定ボタンが見える位置に残るようにする。
+  const totalRow = rows.find((row) => row.label === L("お支払い額")) ?? rows.find((row) => row.label === L("総額"));
+
   return (
     <section ref={sectionRef} aria-labelledby="purchase-confirm-heading" className="space-y-3 rounded-xl border border-blue-400/40 bg-blue-500/10 p-4 text-sm">
       <h2 id="purchase-confirm-heading" className="font-bold">{L("お申込み内容の確認")}</h2>
@@ -62,7 +66,14 @@ export function PurchaseConfirm({ rows, confirmLabel, onConfirm, onBack, pending
         ))}
       </dl>
       {children}
-      <div className="flex flex-col gap-2">
+      {/* 価格とCTAは下部に固定する（本体 #2282）。下部ナビ（モバイル）の上に出し、重ねない。 */}
+      <div data-testid="purchase-confirm-sticky" className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 -mb-4 flex flex-col gap-2 border-t border-white/15 bg-slate-950/90 px-4 py-3 backdrop-blur md:bottom-0">
+        {totalRow ? (
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="text-xs font-semibold text-slate-300">{totalRow.label}</span>
+            <span className="whitespace-nowrap text-base font-bold text-slate-100">{totalRow.value}</span>
+          </p>
+        ) : null}
         <Button type="button" className="w-full" disabled={pending || confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
         <Button type="button" variant="secondary" className="w-full" disabled={pending} onClick={onBack}>{L("戻って直す")}</Button>
       </div>

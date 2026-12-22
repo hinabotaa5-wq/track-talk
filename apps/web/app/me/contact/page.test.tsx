@@ -7,7 +7,7 @@ import ContactPage from "./page";
 const mocks = vi.hoisted(() => ({ api: vi.fn(), router: { replace: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
 vi.mock("@/components/auth-provider", () => ({
-  useAuth: () => ({ session: { user: { id: "athlete" } }, token: "token", loading: false }),
+  useAuth: () => ({ session: { user: { id: "athlete", email: "athlete@example.com" } }, token: "token", loading: false }),
 }));
 vi.mock("@/lib/api", async (original) => ({
   ...await original<typeof import("@/lib/api")>(),
@@ -85,4 +85,29 @@ it("返信先を入力すると送信前に宛先を確認でき、送信後も�
   });
   expect(container.textContent).toContain("送信しました。返信は reply@example.com へ送ります。");
   expect(container.textContent).toContain("返信先: reply@example.com");
+});
+
+it("ログイン中メールと依頼IDを初期入力する（本体 #2282）", async () => {
+  mocks.api.mockResolvedValue({ inquiries: [], meta: { page: 1, per_page: 50, total: 0 } });
+  window.history.replaceState({}, "", "/me/contact?request=123e4567-e89b-12d3-a456-426614174000");
+  try {
+    await render();
+    expect(container.querySelector<HTMLInputElement>('input[type="email"]')?.value).toBe("athlete@example.com");
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="件名"]')?.value).toBe("依頼についての問い合わせ");
+    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="内容"]')?.value).toContain("対象の依頼ID: 123e4567-e89b-12d3-a456-426614174000");
+  } finally {
+    window.history.replaceState({}, "", "/me/contact");
+  }
+});
+
+it("UUIDでない依頼IDは初期入力しない（本体 #2282）", async () => {
+  mocks.api.mockResolvedValue({ inquiries: [], meta: { page: 1, per_page: 50, total: 0 } });
+  window.history.replaceState({}, "", "/me/contact?request=not-a-uuid");
+  try {
+    await render();
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="件名"]')?.value).toBe("");
+    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="内容"]')?.value).toBe("");
+  } finally {
+    window.history.replaceState({}, "", "/me/contact");
+  }
 });

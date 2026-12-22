@@ -4393,4 +4393,18 @@ export const en: Readonly<Record<string, string>> = {
   "このコーチはプレミアムプランを設定していません": "This coach has not set up a Premium plan.",
   "このコーチはスタンダードプランを設定していません": "This coach has not set up a Standard plan.",
   "このコーチは選んだ種目を受け付けていません": "This coach doesn't accept requests for the selected event.",
+  // 本体 #2282：選手側の流れ。
+  "紹介コードを適用しました（20%OFF）": "Referral code applied (20% OFF)",
+  "（秒）": " (sec)",
+  "（m/s）": " (m/s)",
+  "例：-1.2（向かい風はマイナス）": "e.g. -1.2 (headwind is negative)",
+  "仮押さえ中（回答が返った時に確定）": "On hold (charged when the answer is returned)",
+  "確定済み": "Charged",
+  "着手待ち": "Waiting for the coach to start",
+  "回答期限: {v0}": "Reply deadline: {v0}",
+  "自分の依頼一覧を見る": "See my requests",
+  "コーチが着手する前はキャンセルできます。": "You can cancel before the coach starts.",
+  "まだお支払いは済んでいません。": "You haven't paid yet.",
+  "依頼についての問い合わせ": "Question about my request",
+  "対象の依頼ID: {id}\n\n": "Request ID: {id}\n\n",
 };
