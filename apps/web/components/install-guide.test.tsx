@@ -289,3 +289,52 @@ it("固定バーがあるとバナーをその上に積み、バーが消える�
   });
   expect(banner()!.style.bottom).toBe("");
 });
+
+it("バナー表示中は本文側にバナー高さ分の余白を確保し、閉じると消える（#2278）", async () => {
+  localStorage.setItem(installGuideVisitCountStorageKey, "2");
+  await renderGuide();
+  const spacer = () => container.querySelector<HTMLElement>(".install-guide-banner-spacer");
+  const banner = container.querySelector<HTMLElement>(".install-guide-banner");
+  expect(banner).not.toBeNull();
+  expect(spacer()).not.toBeNull();
+
+  // jsdom にはレイアウトが無く offsetHeight は常に0のため、実測値を差し替えて測り直す。
+  Object.defineProperty(banner!, "offsetHeight", { configurable: true, get: () => 72 });
+  await act(async () => window.dispatchEvent(new Event("resize")));
+  // 下部ナビあり画面（/coaching）ではバナー高さ＋隙間0.5rem。
+  expect(spacer()!.style.height).toBe("calc(72px + 0.5rem)");
+
+  const closeButton = banner!.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]');
+  await act(async () => closeButton!.click());
+  expect(container.querySelector(".install-guide-banner")).toBeNull();
+  expect(spacer()).toBeNull();
+});
+
+it("固定バーに積む画面では余白を足さず、バーが消えると余白が戻る（#2278）", async () => {
+  localStorage.setItem(installGuideVisitCountStorageKey, "2");
+  await renderGuide();
+  const spacer = () => container.querySelector(".install-guide-banner-spacer");
+  expect(spacer()).not.toBeNull();
+
+  const bar = document.createElement("div");
+  bar.setAttribute("data-bottom-action-bar", "");
+  bar.style.bottom = "56px";
+  Object.defineProperty(bar, "offsetHeight", { configurable: true, get: () => 68 });
+  await act(async () => {
+    document.body.appendChild(bar);
+    await Promise.resolve();
+  });
+  expect(spacer()).toBeNull();
+
+  await act(async () => {
+    bar.remove();
+    await Promise.resolve();
+  });
+  expect(spacer()).not.toBeNull();
+});
+
+it("初回訪問ではバナーも余白も出さない（#2278）", async () => {
+  await renderGuide();
+  expect(container.querySelector(".install-guide-banner")).toBeNull();
+  expect(container.querySelector(".install-guide-banner-spacer")).toBeNull();
+});
