@@ -932,7 +932,13 @@ it("T1: 動画を選ぶと確定前に署名取得とアップロードを開始
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
   const progress = container.querySelector('[role="progressbar"]');
   expect(progress).not.toBeNull();
+  expect(container.querySelectorAll('[role="progressbar"]')).toHaveLength(1);
   expect(progress?.getAttribute("aria-label")).toBe("動画を読み込んでいます");
+  // プレミアムと同じ形：プレビュー＋ファイル名＋ラベル＋細いバー1本。大きい%・容量のカードは出さない。
+  expect(container.querySelector('[data-testid="selected-video-preview"]')?.textContent).toContain("run.mp4");
+  expect(container.querySelector('[data-testid="standard-video-upload-status"]')?.textContent).toBe("動画を読み込んでいます");
+  expect(progress?.className).toContain("h-1.5");
+  expect(container.textContent).not.toContain("0%");
   expect(container.textContent).not.toContain("動画を送っています");
   expectAfter(progress, container.querySelector('input[type="file"]')?.closest("label"));
   expectAfter(container.querySelector("#review-question"), progress);

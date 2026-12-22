@@ -27,7 +27,7 @@ import { HealthInfoNotice } from "@/components/health-info-notice";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { UploadProgress } from "@/components/upload-progress";
+import { VideoUploadState } from "@/components/video-upload-state";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { useHeaderBackOverride } from "@/components/header-back-override";
 import { scrollToFirstProblem, type ProblemTarget } from "@/lib/form-scroll";
@@ -165,7 +165,6 @@ function StandardRequestPage() {
   const [usHealthConsent, setUsHealthConsent] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usConsent && usHealthConsent);
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
-  const [uploadPhase, setUploadPhase] = useState<"upload" | "saving">("upload");
   const [estimate, setEstimate] = useState<ReviewEstimate | null>(null);
   const [couponAccount, setCouponAccount] = useState<CouponAccount | null>(null);
   // coupon は紹介特典のクーポンを使ってカードで差額を払う（本体 #1031）。
@@ -281,7 +280,6 @@ function StandardRequestPage() {
       }),
     };
     preparedVideoUpload.current = job;
-    setUploadPhase("upload");
     setUpload({ loaded: 0, total: video.size, percent: 0 });
     void job.promise.catch(() => undefined);
     return job;
@@ -586,7 +584,6 @@ function StandardRequestPage() {
         const payload = await job.promise;
         videoPublicID = payload.public_id;
       }
-      setUploadPhase("saving");
       const body = { tier, event, question: question.trim(), subject_description: subjectDescription.trim(), ...athleteInfoBody(athleteInfo), video_public_id: videoPublicID,
           method: method === "coupon" ? "card" : method, use_coupon: method === "coupon",
           coupon_id: !isUS && method === "coupon" ? selectedCoupon?.coupon.id ?? undefined : undefined,
@@ -721,7 +718,7 @@ function StandardRequestPage() {
           {videoError ? <p role="alert" className="text-sm text-red-400">{videoError}</p> : null}
           {file ? <SelectedVideoPreview file={file} /> : null}
           {upload ? (
-            <UploadProgress noun="動画" phase={uploadPhase} progress={upload} fileName={file?.name} fileSize={file?.size} uploadingWording="loading" />
+            <VideoUploadState status={upload.total > 0 && upload.loaded >= upload.total ? "processing" : "uploading"} percent={upload.percent} testId="standard-video-upload-status" />
           ) : null}
 
           {/* 動画の中でどの選手か（必須・本体 #1175）。動画の直後・相談内容の前に独立して置く（「選手情報（任意）」には入れない）。 */}
