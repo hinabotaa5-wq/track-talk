@@ -735,10 +735,12 @@ it("コーチ未選択では理由を表示し、コーチを選ぶと消える"
   expect(paragraphExactly("コーチを選んでください。")).toBeFalsy();
 });
 
-// 本体 #1033: ボタン下の未成年の理由文は出さない。チェックボックスと送信可否は従来どおり。
+// 本体 #1033: ボタン下の旧い未成年の理由文（下の minorReason）は出さない。チェックボックスと送信可否は従来どおり。
+// 2026-12-23 運営者指示（送信できない理由をボタンの近くに出す）で、コーチ選択後は「購入前の注意事項を確認して、
+// チェックを入れてください。」を理由として出す（下の「同意が未チェックの間は…」のテスト）。
 const minorReason = "未成年の方は、保護者の同意のチェックが必要です。";
 
-it("未成年宣言が必要で未チェックでは理由文を出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
+it("未成年宣言が必要で未チェックでは旧い理由文を出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -754,6 +756,7 @@ it("未成年宣言が必要で未チェックでは理由文を出さず、ボ�
   expect(container.textContent).not.toContain(minorReason);
   expect(submit.nextElementSibling?.getAttribute("role")).toBe("status");
   expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeFalsy();
+  expect(submit.nextElementSibling?.querySelector('[data-testid="submit-reason-minor-declaration"]')?.textContent).toBe("購入前の注意事項を確認して、チェックを入れてください。");
   await act(async () => { box.click(); });
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   expect(container.textContent).not.toContain(minorReason);
@@ -1845,6 +1848,28 @@ async function openTranslationForm(locale: string | undefined, request: () => Pr
 }
 const translationBox = () => container.querySelector('[data-testid="translation-consent"]');
 const tcSubmit = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+// 送信ボタンが無効な間は、その理由（未チェックの同意）をボタンの近くに出し、チェックすると消える。
+it("同意が未チェックの間は送信できない理由を出し、チェックすると消えて送信できる", async () => {
+  await openTranslationForm("en");
+  const reasons = () => container.querySelector('[data-testid="submit-disabled-reasons"]');
+  // ヘルパーは購入前の注意事項にチェック済み。外して未チェックに戻す。
+  const declaration = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    .find((b) => b.closest("label")?.textContent?.includes("保護者に許可をもらいました"))!;
+  await act(async () => { declaration.click(); });
+  expect(declaration.checked).toBe(false);
+  expect(tcSubmit().disabled).toBe(true);
+  expect(reasons()?.querySelector('[data-testid="submit-reason-minor-declaration"]')?.textContent).toBe("購入前の注意事項を確認して、チェックを入れてください。");
+  expect(reasons()?.querySelector('[data-testid="submit-reason-translation"]')?.textContent).toBe("翻訳への同意にチェックを入れてください。");
+  expect(reasons()?.querySelector('[data-testid="submit-reason-foreign-consent"]')).toBeNull();
+  expect(tcSubmit().compareDocumentPosition(reasons()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await act(async () => { declaration.click(); });
+  expect(reasons()?.querySelector('[data-testid="submit-reason-minor-declaration"]')).toBeNull();
+  expect(tcSubmit().disabled).toBe(true);
+  await act(async () => { translationBox()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  expect(reasons()).toBeNull();
+  expect(tcSubmit().disabled).toBe(false);
+});
 
 it("#2023 W1: 同じ言語のコーチでは黄色枠を出さず、送信を止めず、同意欄も送らない", async () => {
   await openTranslationForm("ja");

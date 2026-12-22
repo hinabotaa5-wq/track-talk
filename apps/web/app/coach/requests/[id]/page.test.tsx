@@ -1167,8 +1167,10 @@ it("#2092 プレミアム：案内文が無く、記入欄の上に質問文と�
   const videos1 = [...context1.querySelectorAll("video")];
   expect(videos1.map((v) => v.getAttribute("src"))).toEqual(["https://example.test/1.mp4"]);
   expect(videos1[0].controls).toBe(true);
-  expect(videos1[0].classList).toContain("w-[150px]");
-  expect(videos1[0].classList).toContain("max-h-[190px]");
+  // 依頼詳細の動画と同じ大きさ（幅180px・高さ220pxまで・全体が見える object-contain）。
+  expect(videos1[0].classList).toContain("w-[180px]");
+  expect(videos1[0].classList).toContain("max-h-[220px]");
+  expect(videos1[0].classList).toContain("object-contain");
   expect([...context2.querySelectorAll("video")].map((v) => v.getAttribute("src")))
     .toEqual(["https://example.test/2.mp4", "https://example.test/3.mp4"]);
   // 質問文と動画は、そのグループの記入欄より上にある。
@@ -1179,6 +1181,7 @@ it("#2092 プレミアム：案内文が無く、記入欄の上に質問文と�
   const detailVideo = container.querySelector('[data-testid="premium-group-1"] video')!;
   expect(detailVideo.classList).toContain("max-w-[180px]");
   expect(detailVideo.classList).toContain("max-h-[220px]");
+  expect(detailVideo.classList).toContain("object-contain");
 });
 
 // 本体 #2092：下部3つ（返却・取引条件・児童安全）の形と高さを揃える。

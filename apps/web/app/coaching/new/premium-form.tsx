@@ -72,6 +72,8 @@ type DraftVideo = {
   subject_description: string;
   race_time: string;
   wind_speed: string;
+  // 前の動画から引き継いだまま、まだ直していない欄。引き継いだことを欄の近くに出す（レース・練習ごとに違う値なので）。
+  inherited_inputs: VideoTextKey[];
   upload_status: VideoUploadStatus;
   upload_progress: CloudinaryUploadProgress;
   public_id: string | null;
@@ -103,6 +105,15 @@ type DraftUnit = {
 };
 
 type VideoTextKey = "race_time" | "wind_speed";
+
+// 2本目以降の「この時のタイム」「風速」の初期値。「どの選手か」（inheritedSubjectDescription）と同じく、
+// 追加の時点でフォーム内の並び順が最後の入力済みの値を1回だけ引き継ぐ。外した組の値は残っていないので引き継がない。
+function inheritedVideoText(videosInOrder: readonly Pick<DraftVideo, VideoTextKey>[], key: VideoTextKey): string {
+  for (let i = videosInOrder.length - 1; i >= 0; i--) {
+    if (videosInOrder[i][key].trim()) return videosInOrder[i][key];
+  }
+  return "";
+}
 
 // 動画ごとに出す任意入力。「その時の体のコンディション」は本体 #1201 で入力をやめた（API・DB・既存表示は休眠で残す）。
 function raceInputs(): { key: VideoTextKey; label: string; placeholder: string; multiline?: boolean; inputMode?: "decimal" }[] {
@@ -497,6 +508,13 @@ export function PremiumRequestForm() {
     updateUnits((prev) => prev.map((u) => (u.key === unitKey && u.video ? { ...u, video: { ...u.video, ...patch } } : u)));
   }
 
+  // タイム・風速を直したら、その欄は引き継ぎの表示をやめる（直した値は次に追加する動画へ引き継がれる）。
+  function editRaceInput(unitKey: number, key: VideoTextKey, value: string) {
+    updateUnits((prev) => prev.map((u) => (u.key === unitKey && u.video
+      ? { ...u, video: { ...u.video, [key]: value, inherited_inputs: u.video.inherited_inputs.filter((k) => k !== key) } }
+      : u)));
+  }
+
   // 削除は確認してから（本体 #2285）。動画だけ外すときは記入欄を残す。
   async function removeVideo(unitKey: number) {
     const unit = unitsRef.current.find((item) => item.key === unitKey);
@@ -545,11 +563,15 @@ export function PremiumRequestForm() {
     if (!current || current.video) return;
     const key = nextKey.current++;
     // 2本目以降は、フォーム内で並び順が最後の入力済みの値を初期値にする（本体 #1175 補足1）。
-    const inherited = inheritedSubjectDescription(unitsRef.current.flatMap((unit) => (unit.video ? [unit.video] : [])));
+    const existingVideos = unitsRef.current.flatMap((unit) => (unit.video ? [unit.video] : []));
+    const inherited = inheritedSubjectDescription(existingVideos);
+    const raceTime = inheritedVideoText(existingVideos, "race_time");
+    const windSpeed = inheritedVideoText(existingVideos, "wind_speed");
+    const inheritedInputs: VideoTextKey[] = [...(raceTime ? ["race_time" as const] : []), ...(windSpeed ? ["wind_speed" as const] : [])];
     updateUnits((prev) => prev.map((unit) => (unit.key === unitKey && !unit.video ? {
       ...unit,
       video: {
-        key, file: picked, subject_description: inherited, race_time: "", wind_speed: "",
+        key, file: picked, subject_description: inherited, race_time: raceTime, wind_speed: windSpeed, inherited_inputs: inheritedInputs,
         upload_status: "idle",
         upload_progress: { loaded: 0, total: picked.size, percent: 0 },
         public_id: null,
@@ -780,7 +802,7 @@ export function PremiumRequestForm() {
         <PurchaseConfirm
           rows={premiumConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined,
             priceYen, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coachDisplayText(coach.name, coach.name_en) ?? undefined, pb, goalTime,
-            videos: units.map((u) => ({ note: u.note, subject: u.video?.subject_description, fileName: u.video?.file.name })),
+            videos: units.map((u) => ({ note: u.note, subject: u.video?.subject_description, fileName: u.video?.file.name, raceTime: u.video?.race_time, windSpeed: u.video?.wind_speed })),
             usAmounts,
           })}
           confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
@@ -944,8 +966,13 @@ export function PremiumRequestForm() {
                           <label key={input.key} className="block space-y-1">
                             <span className="block text-xs font-semibold text-slate-300">{L("{label}（任意）", { label: input.label })}</span>
                             {input.multiline
-                              ? <Textarea rows={2} {...common} onChange={(e) => updateVideo(unit.key, { [input.key]: e.target.value })} />
-                              : <Input {...common} onChange={(e) => updateVideo(unit.key, { [input.key]: e.target.value })} />}
+                              ? <Textarea rows={2} {...common} onChange={(e) => editRaceInput(unit.key, input.key, e.target.value)} />
+                              : <Input {...common} onChange={(e) => editRaceInput(unit.key, input.key, e.target.value)} />}
+                            {video.inherited_inputs.includes(input.key) && video[input.key] ? (
+                              <span data-testid={`premium-inherited-${input.key}`} className="block text-xs text-amber-200">
+                                {L("前の動画の値を入れています。この動画と違う場合は直すか、消して空欄にしてください。")}
+                              </span>
+                            ) : null}
                             {contactFields.has(field) ? contactError : null}
                           </label>
                         );
@@ -1061,10 +1088,12 @@ export function PremiumRequestForm() {
           </Button>
         )}
         {!pending && (!estimate || (needsDeclaration && !declared) || (foreignConsentRequired(residenceCountry, coach?.country_code) && !foreignConsent) || !translationReady) ? (
-          <div role="status" className="space-y-1 text-xs text-slate-300">
+          <div role="status" data-testid="submit-disabled-reasons" className="space-y-1 text-xs text-slate-300">
             {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
-            {coach && !translationReady ? <p>{L("翻訳への同意にチェックを入れてください。")}</p> : null}
-                      </div>
+            {coach && foreignConsentRequired(residenceCountry, coach.country_code) && !foreignConsent ? <p data-testid="submit-reason-foreign-consent">{L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。")}</p> : null}
+            {coach && needsDeclaration && !declared ? <p data-testid="submit-reason-minor-declaration">{L("購入前の注意事項を確認して、チェックを入れてください。")}</p> : null}
+            {coach && !translationReady ? <p data-testid="submit-reason-translation">{L("翻訳への同意にチェックを入れてください。")}</p> : null}
+          </div>
         ) : null}
       </form>
     </div>

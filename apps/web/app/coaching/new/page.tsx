@@ -908,11 +908,13 @@ function StandardRequestPage() {
             </Button>
           )}
           {!pending && (!estimate || !coach || (needsDeclaration && !declared) || (foreignConsentRequired(residenceCountry, coach?.country_code) && !foreignConsent) || !translationReady) ? (
-            <div role="status" className="space-y-1 text-xs text-slate-300">
+            <div role="status" data-testid="submit-disabled-reasons" className="space-y-1 text-xs text-slate-300">
               {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
               {estimate && !coach ? <p>{L("コーチを選んでください。")}</p> : null}
-              {coach && !translationReady ? <p>{L("翻訳への同意にチェックを入れてください。")}</p> : null}
-                          </div>
+              {coach && foreignConsentRequired(residenceCountry, coach.country_code) && !foreignConsent ? <p data-testid="submit-reason-foreign-consent">{L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。")}</p> : null}
+              {coach && needsDeclaration && !declared ? <p data-testid="submit-reason-minor-declaration">{L("購入前の注意事項を確認して、チェックを入れてください。")}</p> : null}
+              {coach && !translationReady ? <p data-testid="submit-reason-translation">{L("翻訳への同意にチェックを入れてください。")}</p> : null}
+            </div>
           ) : null}
         </form>
       )}
