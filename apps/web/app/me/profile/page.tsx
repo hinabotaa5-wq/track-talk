@@ -54,11 +54,16 @@ export default function ProfilePage() {
     if (new URLSearchParams(window.location.search).has("onboarding")) router.replace("/me/profile");
   }, [loading, profile, leavingAfterOnboarding, router]);
 
+  // トークン更新などで profile が取り直されても、編集中の選択を上書きしない。
+  // 未編集のときだけサーバーの値へ合わせ、編集済みのときは利用者の選択を残す。
   useEffect(() => {
     if (!profile) return;
-    form.reset({
-      events: profileEvents(profile),
-    });
+    const saved = profileEvents(profile);
+    const current = form.getValues("events");
+    const same = current.length === saved.length && current.every((event, i) => event === saved[i]);
+    if (same) return;
+    if (form.formState.isDirty) return;
+    form.reset({ events: saved });
   }, [profile, form]);
 
   async function onSubmit(values: z.infer<typeof profileSchema>) {
@@ -91,6 +96,8 @@ export default function ProfilePage() {
         trackEvent("onboarding_completed");
         setLeavingAfterOnboarding(true);
       }
+      // 保存できた選択を基準に戻し、以降の profile 取り直しで未編集として扱えるようにする。
+      form.reset(values);
       await refreshProfile();
       if (firstTime) {
         router.replace(takePostOnboardingNext() ?? "/coaching");
@@ -142,6 +149,7 @@ export default function ProfilePage() {
                   aria-pressed={selected}
                   onClick={() => form.setValue("events", selected ? events.filter((event) => event !== value) : [...events, value], {
                     shouldValidate: form.formState.isSubmitted,
+                    shouldDirty: true,
                   })}
                   className={`rounded-full border px-3 py-1.5 text-sm transition active:scale-[0.98] ${
                     selected ? "border-blue-400 bg-blue-500/30 text-pure-white" : "border-white/25 bg-white/10 text-slate-200"

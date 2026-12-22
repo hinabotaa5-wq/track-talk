@@ -15,6 +15,10 @@ export const registrationStates = [
   ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
 ] as const;
 
+// 購入を受け付けていない5州（米国規約・米国プライバシー・申込みフォームの案内と同じ。変えるときは揃えて直す）。
+// 登録はできるが購入はできないことを、登録の時点で知らせるのに使う（本番点検 12/22）。
+export const usPurchasePausedStates: readonly string[] = ["WA", "CT", "NV", "AK", "CO"];
+
 export const registrationTerritories = [
   ["AS", "American Samoa"], ["GU", "Guam"], ["MP", "Northern Mariana Islands"],
   ["PR", "Puerto Rico"], ["VI", "U.S. Virgin Islands"],

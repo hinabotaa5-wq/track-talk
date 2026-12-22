@@ -355,7 +355,7 @@ func TestCoachProofAdmin(t *testing.T) {
 	// T6：コーチのプロフィール更新に proof 系を混ぜても変わらない（未知の項目として 400 で断られる）。
 	update := map[string]any{
 		"name": "テストコーチ", "events": []string{"100m"}, "best_record": "100m 10秒50", "achievements": "全国大会出場",
-		"sns_urls": []string{"https://example.com/coach"}, "hitokoto": "よろしく",
+		"sns_urls": []string{"https://www.instagram.com/example_coach/"}, "hitokoto": "よろしく",
 		"proof_url": "https://evil.example.com/", "proof_image_public_id": coachImg, "proof_image_url": "https://evil.example.com/x.png",
 	}
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", tc, update); rec.Code == http.StatusOK {

@@ -34,7 +34,7 @@ func coachApplicationBody() map[string]any {
 		"best_record":  "100m 10秒95（2025年）",
 		"achievements": "インターハイ 100m 準決勝",
 		"years":        8,
-		"sns_urls":     []string{"https://example-club.jp/"},
+		"sns_urls":     []string{"https://www.instagram.com/example_club/"},
 	}
 }
 
@@ -282,7 +282,7 @@ func TestCoachApplicationSnsUrls(t *testing.T) {
 	// 4件以上や300文字を超える項目は受け付けない。
 	for _, urls := range [][]string{
 		{strings.Repeat("あ", 301)},
-		{"https://example.com/1", "https://example.com/2", "https://example.com/3", "https://example.com/4"},
+		{"https://x.com/1", "https://x.com/2", "https://x.com/3", "https://x.com/4"},
 	} {
 		body := coachApplicationBody()
 		body["sns_urls"] = urls
@@ -314,10 +314,10 @@ func TestCoachApplicationSnsUrls(t *testing.T) {
 			t.Fatalf("apply without sns %d %s", rec.Code, rec.Body.String())
 		}
 	}
-	// クラブチームのホームページだけでも応募できる。
+	// 主要 SNS のアカウントだけでも応募できる（ホームページは本体 #2184 で対象外）。
 	rec = applyCoach(t, h, ta, coachApplicationBody())
 	if rec.Code != http.StatusOK {
-		t.Fatalf("apply with website %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("apply with sns account %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -339,6 +339,9 @@ func TestCoachApplicationSnsUrlsSchemeGate(t *testing.T) {
 		{"tel:+819012345678"},
 		{"https://user:pass@example.com/"},
 		{"https:///path"},
+		// 本体 #2184：主要 SNS 以外のドメインも断る。
+		{"http://example.com/page?x=1"},
+		{"example.com:8080"},
 	} {
 		body := coachApplicationBody()
 		body["sns_urls"] = urls
@@ -350,11 +353,10 @@ func TestCoachApplicationSnsUrlsSchemeGate(t *testing.T) {
 
 	for _, urls := range [][]string{
 		{"https://www.instagram.com/track.talk/"},
-		{"http://example.com/page?x=1"},
+		{"http://note.com/page?x=1"},
 		{"@tracktalk.office"},
 		{"youtube.com/@tracktalk"},
 		{"YouTube: チャンネルの紹介です"},
-		{"example.com:8080"},
 	} {
 		body := coachApplicationBody()
 		body["sns_urls"] = urls

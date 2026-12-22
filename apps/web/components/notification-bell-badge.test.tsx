@@ -333,3 +333,27 @@ describe("アプリアイコンバッジにコーチング未読を含める（�
     for (const call of badge.applyAppBadge.mock.calls) expect(call[0]).toBeUndefined();
   });
 });
+
+describe("通知一覧の読み込み失敗と打ち切り", () => {
+  it("失敗したらエラーと再試行を出し、再試行で取り直して打ち切りも出す", async () => {
+    let failList = true;
+    apiFetch.mockImplementation(async (path: string) => {
+      if (path.includes("per_page=20")) {
+        if (failList) throw new Error("network");
+        return { unread_count: 3, badge_count: 3, notifications: serverItems, meta: { page: 1, per_page: 20, total: 25 } };
+      }
+      return serverFeed();
+    });
+    await act(async () => root.render(<NotificationBell />));
+    await click(container.querySelector("button"));
+    await act(async () => {});
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe("通知を読み込めませんでした");
+    const retry = [...document.querySelectorAll("button")].find((b) => b.textContent === "もう一度読み込む");
+    expect(retry).toBeTruthy();
+    failList = false;
+    await click(retry ?? null);
+    await act(async () => {});
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(document.body.textContent).toContain("最新3件を表示しています（全25件）");
+  });
+});

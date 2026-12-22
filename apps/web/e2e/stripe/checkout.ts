@@ -83,24 +83,33 @@ export type CheckoutCard = {
   threeDSecure?: boolean;
   // 請求先住所を全部求められるとき（ドル決済の Checkout。run 49243188391 で確認）に入れる住所。州は2文字の記号。
   address?: { line1: string; city: string; state: string };
+  // 確認画面の請求先住所が Checkout に事前入力されているはずのとき（ドル決済、本体 #2248）。
+  // 住所は入れ直さず、事前入力・国 US・「請求先は配送先と同じ」を確かめてから、そのまま支払う。
+  // postal を省くと、上の postal（請求先の郵便番号）と同じとみなす。
+  prefilled?: { name: string; line1: string; city: string; state: string; postal?: string };
 };
 
-export async function payOnStripeCheckout(page: Page, { card, country, postal, threeDSecure = false, address }: CheckoutCard) {
+export async function payOnStripeCheckout(page: Page, { card, country, postal, threeDSecure = false, address, prefilled }: CheckoutCard) {
   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
   const form = await checkoutFormFrame(page);
-  await form.getByRole("textbox", { name: "メールアドレス" }).fill("runner@example.com");
+  const email = form.getByRole("textbox", { name: "メールアドレス" });
+  if (await email.isEditable().catch(() => false)) await email.fill("runner@example.com");
   await form.getByRole("textbox", { name: "カード番号" }).fill(card);
   await form.getByRole("textbox", { name: "有効期限 (月/年)" }).fill("12 / 34");
   await form.getByRole("textbox", { name: "セキュリティコード" }).fill("123");
-  const name = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
-  if (await name.count()) await name.fill("TrackTalk E2E");
-  const countrySelect = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
-  if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
+  if (prefilled) {
+    await expectPrefilledAddress(form, { ...prefilled, postal: prefilled.postal ?? postal });
+  } else {
+    const name = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
+    if (await name.count()) await name.fill("TrackTalk E2E");
+    const countrySelect = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
+    if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
+  }
   // Link（Stripe の情報保存）は最初からチェックが入っていて、電話番号を求められる。外して使わない。
   // 住所欄を開くための「支払う」より前に外す。run 49556545552 ではチェックが残ったまま
   // 「支払う」を押しても住所欄が開かなかったため、電話番号の未入力が先に止めた可能性を潰す。
   const save = form.getByRole("checkbox", { name: "次回以降のチェックアウトを迅速にするために情報を保存" });
-  if (await save.isChecked().catch(() => false)) await save.uncheck();
+  await uncheckLinkSave(form, save);
   const payButton = form.getByRole("button", { name: "支払う", exact: true });
   if (address) {
     // 住所は最初、候補を出す1つの欄（combobox「住所」）だけが出ていて、1行目・市区町村・州・郵便番号の欄は隠れている。
@@ -141,10 +150,66 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     await form.getByRole("textbox", { name: "市区町村" }).fill(address.city);
     await form.getByRole("combobox", { name: "州" }).selectOption({ value: address.state });
   }
-  const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ });
-  if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
+  if (!prefilled) {
+    const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ });
+    if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
+  }
+  // 支払いが進まないときの原因を CI のログで読めるように、Stripe の API が断った応答を記録する（テストモード、本体 #2248）。
+  page.on("response", async (res) => {
+    const host = new URL(res.url()).hostname;
+    if (res.status() < 400 || !(host === "stripe.com" || host.endsWith(".stripe.com"))) return;
+    const body = await res.text().catch(() => "");
+    console.log(`[stripe-response] ${res.status()} ${res.url().split("?")[0]} ${body.slice(0, 600)}`);
+  });
   await payButton.click();
-  if (threeDSecure) await completeTestThreeDSecure(page);
+  // 事前入力の画面（本体 #2248）では、カード欄の入力直後の1回目の「支払う」で何も起きないことがあった
+  // （run 50956991732・50958203236：Stripe の API へのエラー応答も無く、画面はそのまま）。
+  // 10秒たっても Checkout から離れず、3D セキュアの枠も出ず、ボタンが押せるままなら、もう一度だけ押す。
+  for (let retry = 0; retry < 2; retry++) {
+    const moved = await expect.poll(async () => !page.url().startsWith("https://checkout.stripe.com/") ||
+      page.frames().some((f) => /3ds|authenticate|three[-_]?d/i.test(f.url())) ||
+      !(await payButton.isEnabled().catch(() => false)), { timeout: 10_000 }).toBe(true).then(() => true, () => false);
+    if (moved) break;
+    console.log(`[stripe-pay-retry] ${retry + 1}`);
+    await payButton.click().catch(() => undefined);
+  }
+  if (threeDSecure) {
+    await completeTestThreeDSecure(page).catch(async (err) => {
+      console.log(`[stripe-stuck] frames=${page.frames().map((f) => f.url().split("?")[0]).join(" | ")}`);
+      console.log(`[stripe-stuck] form=${(await form.locator("body").innerText().catch(() => "")).replace(/\n+/g, " / ").slice(0, 3000)}`);
+      throw err;
+    });
+  }
+}
+
+// 本体 #2248：確認画面の請求先住所が、Checkout の「配送」と「請求詳細」の両方に入力済み（要約の表示と「変更」ボタン）で
+// 出ていて、請求先の入れ直しが要らないことを確かめる（run 50956441318 の実画面：どちらも氏名・1行目・「市, 州 ZIP US」の要約）。
+async function expectPrefilledAddress(form: Frame, want: { name: string; line1: string; city: string; state: string; postal: string }) {
+  const shipping = form.getByRole("group", { name: "配送", exact: true });
+  const billing = form.getByRole("group", { name: "請求詳細", exact: true });
+  // 画面の文言（配送欄の見出し・説明）を記録する（デジタル提供と矛盾しないかの確認用、本体 #2248 方針7）。住所はテスト用の架空のもの。
+  const text = await form.locator("body").innerText().catch(() => "");
+  console.log(`[stripe-checkout-prefill]\n${text}`);
+  for (const group of [shipping, billing]) {
+    await expect(group).toBeVisible({ timeout: 20_000 });
+    await expect(group.getByRole("heading", { name: want.name, exact: true })).toBeVisible();
+    await expect(group.getByText(want.line1, { exact: true })).toBeVisible();
+    await expect(group.getByText(`${want.city}, ${want.state} ${want.postal} US`, { exact: true })).toBeVisible();
+    await expect(group.getByRole("button", { name: "変更" })).toBeVisible();
+  }
+  // 請求先の入力欄（1行目）は開いていない＝入れ直しを求められていない。
+  await expect(form.getByRole("combobox", { name: "住所 (1 行目)" })).toHaveCount(0);
+}
+
+// Link の「情報を保存」を外す。Stripe の画面によっては、チェックボックス本体を押しても状態が変わらない
+// （run 50947195915：aria-checked=true のまま「Clicking the checkbox did not change its state」）。
+// そのときは横の文言（ラベル）を押して外す。どちらでも外れなければ、ここで分かるように失敗させる。
+async function uncheckLinkSave(form: Frame, save: ReturnType<Frame["getByRole"]>) {
+  if (!(await save.isChecked().catch(() => false))) return;
+  await save.uncheck({ timeout: 5_000 }).catch(() => undefined);
+  if (!(await save.isChecked().catch(() => false))) return;
+  await form.getByText("次回以降のチェックアウトを迅速にするために情報を保存", { exact: true }).click({ timeout: 5_000 }).catch(() => undefined);
+  await expect(save).not.toBeChecked({ timeout: 5_000 });
 }
 
 // テストモードの 3D セキュアの画面（入れ子の iframe）で「完了」を押す。

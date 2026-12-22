@@ -21,11 +21,15 @@ WITH price AS (
       AND updated_at <= now() - interval '72 hours'
     RETURNING 'coach_price_application'::text AS kind, id::text AS ref
 ), review AS (
-    UPDATE review_requests
+    UPDATE review_requests r
     SET operator_notice_sent_at = now()
-    WHERE operator_notice_sent_at IS NULL
-      AND created_at <= now() - interval '72 hours'
-    RETURNING 'review_request'::text AS kind, id::text AS ref
+    WHERE r.operator_notice_sent_at IS NULL
+      AND r.created_at <= now() - interval '72 hours'
+      AND EXISTS (
+          SELECT 1 FROM review_payments pay
+          WHERE pay.request_id = r.id
+            AND pay.status IN ('authorized', 'captured', 'partially_refunded'))
+    RETURNING 'review_request'::text AS kind, r.id::text AS ref
 ), dispute AS (
     UPDATE fraud_disputes
     SET operator_notice_sent_at = now()
@@ -275,14 +279,18 @@ func (q *Queries) ClaimDueDisputeOperatorNotices(ctx context.Context) ([]ClaimDu
 }
 
 const claimDueReviewOperatorNotices = `-- name: ClaimDueReviewOperatorNotices :many
-UPDATE review_requests
+UPDATE review_requests r
 SET operator_notice_sent_at = now()
-WHERE operator_notice_sent_at IS NULL
-  AND created_at <= now() - interval '1 hour'
-  AND created_at > now() - interval '72 hours'
-RETURNING id, plan, status, base_price_yen, coupon_discount_yen,
-          requested_coach_name, coach_id, requested_coach_id, created_at,
-          operator_notice_sent_at AS claimed_at
+WHERE r.operator_notice_sent_at IS NULL
+  AND r.created_at <= now() - interval '1 hour'
+  AND r.created_at > now() - interval '72 hours'
+  AND EXISTS (
+      SELECT 1 FROM review_payments pay
+      WHERE pay.request_id = r.id
+        AND pay.status IN ('authorized', 'captured', 'partially_refunded'))
+RETURNING r.id, r.plan, r.status, r.base_price_yen, r.coupon_discount_yen,
+          r.requested_coach_name, r.coach_id, r.requested_coach_id, r.created_at,
+          r.operator_notice_sent_at AS claimed_at
 `
 
 type ClaimDueReviewOperatorNoticesRow struct {
@@ -298,7 +306,10 @@ type ClaimDueReviewOperatorNoticesRow struct {
 	ClaimedAt          *time.Time `json:"claimed_at"`
 }
 
-// 申し込みから1時間たったもの。状態によらず1通送るため status では絞らない。
+// 申込から1時間たち、支払いが完了しているもの（運営者決定 2026-12-22）。
+// 未払いのまま消える申込は通知しない。支払い完了は review_payments の
+// authorized（カード仮押さえ）・captured・partially_refunded で判定する。
+// pending・canceled・refunded・refund_pending は支払い完了として数えない。
 // 判定は tick 側で30分ごとに行う。
 func (q *Queries) ClaimDueReviewOperatorNotices(ctx context.Context) ([]ClaimDueReviewOperatorNoticesRow, error) {
 	rows, err := q.db.Query(ctx, claimDueReviewOperatorNotices)

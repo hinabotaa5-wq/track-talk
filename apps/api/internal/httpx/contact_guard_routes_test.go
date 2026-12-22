@@ -46,6 +46,8 @@ var contactGuardedRoutes = map[string]string{
 	"POST /v1/coaching/requests/{id}/resubmit":                         "差し戻し後に直した相談内容",
 	"POST /v1/guardian/{token}/contracts/{id}/messages":                "保護者からのメッセージ",
 	"POST /v1/posts/{id}/practice/applications/{applicationID}/rating": "合同練習の評価コメント",
+	"POST /v1/posts/{id}/comments":                                     "大会実況スレッド（kind=meet）へのコメント（本体 #2193）",
+	"PATCH /v1/comments/{id}":                                          "大会実況スレッド（kind=meet）へのコメントの編集（本体 #2193）",
 	"POST /v1/support-consults":                                        "サポート相談の自由記述（大会名・けが・悩み・コーチへの質問）",
 	"POST /v1/support-consults/{id}/answer":                            "サポート相談への回答",
 	"POST /v1/support-consults/{id}/ask":                               "サポート相談のコーチからの質問",
@@ -156,7 +158,6 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/coaching/contracts/{id}/calls": "オンライン通話の参加 URL を渡す欄で、URL を書くこと自体が目的",
 	// 対面サポートの会場名・地域・集合方法。継続プランは提供終了（#1321）で新規の利用がなく、本 Issue ではガードの挙動を変えない
 	// 返却後の匿名の感想（本体 #911）。本 Issue ではガードの挙動を変えない
-	"PATCH /v1/comments/{id}":                                           noGuardOutsideCoaching,
 	"DELETE /v1/comments/{id}":                                          noGuardOutsideCoaching,
 	"POST /v1/injury/groups/{part}/join":                                noGuardOutsideCoaching,
 	"PATCH /v1/injury/groups/{part}/me":                                 noGuardOutsideCoaching,
@@ -175,7 +176,6 @@ var contactUnguardedWriteRoutes = map[string]string{
 	"POST /v1/posts/youtube":                                            noGuardOutsideCoaching,
 	"DELETE /v1/posts/{id}":                                             noGuardOutsideCoaching,
 	"PATCH /v1/posts/{id}":                                              noGuardOutsideCoaching,
-	"POST /v1/posts/{id}/comments":                                      noGuardOutsideCoaching,
 	"POST /v1/posts/{id}/injury/updates":                                noGuardOutsideCoaching,
 	"PATCH /v1/posts/{id}/injury/updates/{updateID}":                    noGuardOutsideCoaching,
 	"DELETE /v1/posts/{id}/injury/updates/{updateID}":                   noGuardOutsideCoaching,

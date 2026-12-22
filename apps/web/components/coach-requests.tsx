@@ -4,9 +4,10 @@ import { PremiumBadge, StandardBadge } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
 import { ReviewInfoHistory } from "@/components/review-info-request";
 import { apiFetch } from "@/lib/api";
+import { LoadError } from "@/components/load-error";
 import { formatDateTime } from "@/lib/format";
 import { t, type Locale } from "@/lib/i18n";
-import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
+import { coachEventLabels } from "@/lib/coach-recruit";
 import type { CoachRequests, CoachReviewRequest } from "@/lib/types";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -17,7 +18,7 @@ function RequestSummary({ request, locale }: { request: CoachReviewRequest; loca
   return (
     <div className="space-y-0.5">
       <p className="flex flex-wrap items-center gap-2 font-semibold text-white">
-        <span>{coachEventLabels[request.event]} · {coachTierLabels[request.tier]}</span>
+        <span>{coachEventLabels[request.event]}</span>
         {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
       </p>
       {request.status === "needs_info" ? null : <p className="text-xs text-slate-300">{t(locale, "coach.reviewing.due", { date: formatDateTime(request.due_at) })}</p>}
@@ -28,6 +29,7 @@ function RequestSummary({ request, locale }: { request: CoachReviewRequest; loca
 export function CoachRequestsSection({ token, locale }: { token: string | null; locale: Locale }) {
   const [data, setData] = useState<CoachRequests | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
 
   const fetchRequests = useCallback(() => apiFetch<CoachRequests>("/v1/coach/requests?scope=reviewing", { token }), [token]);
 
@@ -56,9 +58,9 @@ export function CoachRequestsSection({ token, locale }: { token: string | null; 
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [fetchRequests, locale]);
+  }, [fetchRequests, locale, attempt]);
 
-  if (!data) return loadError ? <p className="text-sm text-red-400">{loadError}</p> : null;
+  if (!data) return loadError ? <LoadError message={loadError} onRetry={() => { setLoadError(""); setAttempt((value) => value + 1); }} /> : null;
 
   return (
     <section className="space-y-2" id="reviewing">
@@ -77,7 +79,7 @@ export function CoachRequestsSection({ token, locale }: { token: string | null; 
           </li>
         ))}
       </ul>
-      {loadError ? <p className="text-sm text-red-400">{loadError}</p> : null}
+      {loadError ? <LoadError message={loadError} onRetry={() => { setLoadError(""); setAttempt((value) => value + 1); }} /> : null}
     </section>
   );
 }

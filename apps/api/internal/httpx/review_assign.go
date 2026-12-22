@@ -294,7 +294,7 @@ type coachingTickResult struct {
 	AgeIdentifierHashesPurged int `json:"age_identifier_hashes_purged"`
 	// 特集掲載の JST 日次スナップショット (A15)。
 	CoachListingSnapshots int `json:"coach_listing_snapshots"`
-	// 運営者通知メール: 申請から10分たった価格申請と、申し込みから1時間たった依頼。
+	// 運営者通知メール: 申請から10分たった価格申請と、申込から1時間たち支払いが完了した依頼。
 	OperatorPriceNoticesSent  int `json:"operator_price_notices_sent"`
 	OperatorReviewNoticesSent int `json:"operator_review_notices_sent"`
 	// 送れなかったチャージバック・口座登録完了の運営者通知の再送と、72時間での打ち切り（本体 #1992）。
@@ -447,7 +447,7 @@ func (s *Server) runCoachingTick(ctx context.Context) (coachingTickResult, []str
 		}},
 		// 運営者通知メール。72時間たっても送れていないものを先に打ち切り（本体 #1992）、
 		// 価格申請は申請から10分後を毎tick判定し、
-		// 申し込みは1時間後を30分ごと（分が00/30のtickだけ）判定する。
+		// 支払い完了は申込から1時間後を30分ごと（分が00/30のtickだけ）判定する。
 		{"operator_notice_abandon", func(ctx context.Context) (err error) {
 			out.OperatorNoticeRetriesAbandoned, err = s.abandonOperatorNoticeRetries(ctx)
 			return err

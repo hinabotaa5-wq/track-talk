@@ -17,7 +17,7 @@ import (
 )
 
 // 運営者通知の宛先。公開ページ掲載のサポート用アドレスで、実装側の定数と同じ。
-const operatorNoticeTo = "tracktalk.office@gmail.com"
+const operatorNoticeTo = testOperatorNoticeTo
 
 // operatorMailCount は、そのテストまでに運営者宛てに届いたメールの数。
 // testOutbox はテスト全体で共有されるため、差分で数える。
@@ -175,6 +175,64 @@ func TestOperatorNoticeFailureKeepsSaveWithoutLeak(t *testing.T) {
 	defer testMailDown.Store(false)
 	run(t, h)
 	testMailDown.Store(false)
+
+	// 宛先（OPERATOR_NOTICE_EMAIL）が未設定・設定例のままでも保存は成功し、送らずに失敗としてログに残す（本体 #2180）。
+	for _, to := range []string{"", "your-address@gmail.com"} {
+		h = setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = to })
+		run(t, h)
+	}
+}
+
+// 本体 #2180: 運営者通知の宛先は設定値で、コードの固定値ではない。設定した宛先にだけ届き、
+// 送信失敗のログ・応答に宛先の値は出ない。
+func TestOperatorNoticeRecipientFromConfig(t *testing.T) {
+	to := "operator-" + uuid.NewString() + "@example.com"
+	h := setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = "  " + to + " " })
+	user := uuid.New()
+	tu := tokenWithProfile(t, user, "合成利用者", true)
+	countTo := func(addr string) int {
+		testOutboxMu.Lock()
+		defer testOutboxMu.Unlock()
+		n := 0
+		for _, m := range testOutbox {
+			if len(m.To) == 1 && m.To[0] == addr {
+				n++
+			}
+		}
+		return n
+	}
+	beforeDefault := countTo(testOperatorNoticeTo)
+	rec := doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
+		"category": "bug", "subject": "宛先確認", "body": "本文", "source": "feedback",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	if n := countTo(to); n != 1 {
+		t.Fatalf("mails to configured recipient = %d, want 1", n)
+	}
+	if n := countTo(testOperatorNoticeTo) - beforeDefault; n != 0 {
+		t.Fatalf("mails to other recipient = %d, want 0", n)
+	}
+
+	logs := captureOperatorLogs(t)
+	testMailDown.Store(true)
+	// 問い合わせは集約窓に入るので、失敗の確認は新しいサーバー（集約窓が空）で行う。
+	h = setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = to })
+	tu = tokenWithProfile(t, uuid.New(), "合成利用者2", true)
+	rec = doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
+		"category": "bug", "subject": "宛先確認2", "body": "本文", "source": "feedback",
+	})
+	testMailDown.Store(false)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create on failure %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(logs.String(), "operator notice mail failed") {
+		t.Fatalf("no failure log: %q", logs.String())
+	}
+	if strings.Contains(logs.String(), to) || strings.Contains(rec.Body.String(), to) {
+		t.Fatalf("recipient leaked: log=%q body=%q", logs.String(), rec.Body.String())
+	}
 }
 
 // tickOperatorNotice は tick を1回回し、成功を確かめる。
@@ -282,8 +340,8 @@ func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
 	}
 }
 
-// 申し込みは1時間後、30分ごとの判定（分が00/30のtick）で運営者へ1通送る。
-// 状態によらず送り、相談文は入れない。
+// 支払い完了は申込から1時間後、30分ごとの判定（分が00/30のtick）で運営者へ1通送る。
+// 未払いの申込は送らず、相談文は入れない（運営者決定 2026-12-22）。
 func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 15, 0, 0, time.UTC)
 	h := setupConfig(t, func(cfg *config.Config) {
@@ -294,11 +352,16 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	created := time.Now().Add(-61 * time.Minute)
 	due := time.Now().Add(47 * time.Hour)
 	// premium: 指名あり・クーポン割引あり・返却済み。standard: 指名なし・未払い。
+	premiumID := uuid.New()
 	actionSeed(t, `INSERT INTO review_requests
 		(id, requester_id, tier, event, focus, question, due_at, status, created_at,
 		 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
-		VALUES (gen_random_uuid(), $1, 'coach', '100m', '{}', '相談文-入れてはいけない', $2, 'returned', $3,
-		 'premium', 5000, 1000, '指名コーチ')`, uuid.New(), due, created)
+		VALUES ($4, $1, 'coach', '100m', '{}', '相談文-入れてはいけない', $2, 'returned', $3,
+		 'premium', 5000, 1000, '指名コーチ')`, uuid.New(), due, created, premiumID)
+	// premium は支払い完了（captured）、standard は未払い（pending のみ）。
+	actionSeed(t, `INSERT INTO review_payments
+		(id, request_id, method, amount_yen, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, status, authorized_at, captured_at)
+		VALUES (gen_random_uuid(), $1, 'card', 4000, 'cs_paid_notice', 'https://test.invalid', now() + interval '1 hour', 'pi_paid_notice', 'captured', $2, $2)`, premiumID, created)
 	actionSeed(t, `INSERT INTO review_requests
 		(id, requester_id, tier, event, focus, question, due_at, status, created_at,
 		 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
@@ -310,20 +373,20 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	if got := operatorMailCount() - before; got != 0 {
 		t.Fatalf("mails at minute 15 = %d, want 0", got)
 	}
-	// 判定分のtickで2件とも1通ずつ送る。再tickで増えない。
+	// 判定分のtickで支払い完了の1件だけ送る。未払いは送らない。再tickで増えない。
 	now = time.Date(2026, 12, 17, 12, 30, 0, 0, time.UTC)
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 2 {
-		t.Fatalf("mails at minute 30 = %d, want 2", got)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails at minute 30 = %d, want 1", got)
 	}
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 2 {
-		t.Fatalf("mails after second tick = %d, want 2", got)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after second tick = %d, want 1", got)
 	}
 
 	testOutboxMu.Lock()
 	var recent []sentMail
-	for i := len(testOutbox) - 1; i >= 0 && len(recent) < 2; i-- {
+	for i := len(testOutbox) - 1; i >= 0 && len(recent) < 1; i-- {
 		if m := testOutbox[i]; len(m.To) == 1 && m.To[0] == operatorNoticeTo {
 			recent = append([]sentMail{m}, recent...)
 		}
@@ -331,14 +394,14 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	testOutboxMu.Unlock()
 	joined := ""
 	for _, m := range recent {
-		if m.Subject != "申し込みがありました" {
+		if m.Subject != "支払いが完了しました" {
 			t.Fatalf("subject %q", m.Subject)
 		}
 		joined += m.Text + "\n"
 	}
 	for _, want := range []string{
-		"プレミアム", "指名コーチ", "¥4,000", "価格 ¥5,000", "クーポン割引 -¥1,000", "状態：returned",
-		"スタンダード", "指名なし", "¥1,500", "状態：awaiting_payment", "JST", "/admin",
+		"支払いが完了しました。", "プレミアム", "指名コーチ", "¥4,000", "価格 ¥5,000", "クーポン割引 -¥1,000", "状態：支払い完了",
+		"JST", "/admin",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("mails missing %q: %q", want, joined)
@@ -346,6 +409,9 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	}
 	if strings.Contains(joined, "相談文-入れてはいけない") {
 		t.Fatalf("mail contains question text: %q", joined)
+	}
+	if strings.Contains(joined, "スタンダード") || strings.Contains(joined, "awaiting_payment") {
+		t.Fatalf("mail contains unpaid request: %q", joined)
 	}
 }
 

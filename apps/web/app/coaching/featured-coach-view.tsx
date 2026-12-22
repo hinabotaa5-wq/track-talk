@@ -1,4 +1,5 @@
 "use client";
+import { LegalResidenceContext } from "@/components/purchase-legal-links";
 import { formatQuote, formatQuoteNotice, formatUSDisplayPrice } from "@/lib/base-price";
 import { currentLocale, englishLoaded, L } from "@/lib/i18n";
 
@@ -67,7 +68,7 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
   const { profile, session, token, loading: authLoading } = useAuth();
   // 申込み・並びの国（country＝申告居住国）と、価格の表示通貨の国（priceCountry）。
   // 未ログインの英語表示は米国の見積もり（ドル）を見せる。表示だけで、申込み・請求の国は country のまま。
-  const { country, priceCountry } = usePriceCountries(token);
+  const { residence, country, priceCountry } = usePriceCountries(token);
   // 取得した結果（並びはまだ決めない）と、確定した結果を分けて持つ（本体 #1183）。
   const [fetched, setFetched] = useState<Loaded>();
   const [determined, setDetermined] = useState<{ source: Loaded; result: Loaded }>();
@@ -157,7 +158,9 @@ export function FeaturedCoachView({ coachIDs, children }: { coachIDs: readonly s
         {/* 特集ページの選手・コーチの円ボタンだけ 56px に大きくする。コーチ一覧は 44px のまま（本体 #1274）。 */}
         <CoachSelfButton large />
       </div>
-      <FeaturedContent result={result} country={country} priceCountry={priceCountry}>{children}</FeaturedContent>
+      <LegalResidenceContext.Provider value={residence.country}>
+        <FeaturedContent result={result} country={country} priceCountry={priceCountry}>{children}</FeaturedContent>
+      </LegalResidenceContext.Provider>
     </div>
   );
 }

@@ -636,10 +636,10 @@ function CoachesAdmin({ token }: { token: string | null }) {
             {a.hitokoto ? (
               <p className="whitespace-pre-wrap">ひとこと: {a.hitokoto}</p>
             ) : null}
-            {/* 応募フォームの希望価格（本体 #1052）。承認は「コーチの価格申請」で行う。 */}
+            {/* 応募フォームの希望価格（本体 #1052）。承認は「コーチの価格申請」で行う。いまの価格と取り違えないよう見出しで区別する（本番点検 12/22）。 */}
             {a.desired_standard_price_yen != null || a.desired_premium_price_yen != null ? (
               <p>
-                {L("希望価格: スタンダード {v0} ／ プレミアム {v1}", {
+                {L("応募時の希望価格（いまの価格ではありません）: スタンダード {v0} ／ プレミアム {v1}", {
                   v0: a.desired_standard_price_yen != null ? formatYen(a.desired_standard_price_yen) : L("未入力"),
                   v1: a.desired_premium_price_yen != null ? formatYen(a.desired_premium_price_yen) : L("未入力"),
                 })}
@@ -1138,7 +1138,7 @@ export default function AdminPage() {
       {tab === "products" ? <ProductsAdmin token={token} /> : null}
       {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink><AdminNavLink href="/admin/coaching/coach-matrix">コーチ判定マトリクス（米国）</AdminNavLink></div><CoachesAdmin token={token} /></> : null}
       {tab === "personal" ? <><CoachingContractsAdmin token={token} /><div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink><AdminNavLink href="/admin/privacy">プライバシー請求の管理</AdminNavLink></div></> : null}
-      {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/ops">運用監視</AdminNavLink><AdminNavLink href="/admin/coaching/health-review">健康情報の審査</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><PayoutsAdmin token={token} /></> : null}
+      {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/ops">運用監視</AdminNavLink><AdminNavLink href="/admin/coaching/health-review">健康情報の審査</AdminNavLink><AdminNavLink href="/admin/coaching/answer-similarity">回答の類似の記録</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><PayoutsAdmin token={token} /></> : null}
       {tab === "meets" ? <MeetSessionsAdmin token={token} /> : null}
       {tab === "stats" ? <AdminStatsView token={token} /> : null}
       {tab === "announce" ? <AnnouncementsAdmin token={token} /> : null}

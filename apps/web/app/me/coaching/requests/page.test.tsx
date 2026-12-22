@@ -171,3 +171,17 @@ it.each([
   expect(rows[1].textContent).toContain("回答済み");
   expect(rows[1].textContent).not.toContain("開封済み");
 });
+
+it("読み込みに失敗したらエラーと再試行を出し、再試行で一覧を取り直す", async () => {
+  mocks.api.mockRejectedValueOnce(new Error("network"));
+  mocks.api.mockResolvedValue({ requests: [oneRequest], meta: { page: 1, per_page: 50, total: 73 } });
+  await render();
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("読み込みに失敗しました");
+  const button = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "もう一度読み込む");
+  expect(button).toBeTruthy();
+  await act(async () => button?.click());
+  expect(mocks.api).toHaveBeenCalledTimes(2);
+  expect(container.querySelectorAll("li")).toHaveLength(1);
+  // 全73件中1件しか返っていない応答でも、打ち切りは隠さない。
+  expect(container.textContent).toContain("最新1件を表示しています（全73件）");
+});

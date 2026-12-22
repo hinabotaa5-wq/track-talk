@@ -209,3 +209,19 @@ it("sends the user to the gate when recording keeps failing", async () => {
     await act(async () => root.unmount());
   }
 });
+
+it("does not consume attempts or repost when the profile reload stays stale after recording", async () => {
+  auth.profile = completeProfile({ overseas_consent: false, documents_consent: false });
+  auth.session = metadataSession();
+  // 記録はできるが、読み直したプロフィールが古いまま返る。
+  auth.refreshProfile = vi.fn();
+  const root = await renderGate(8);
+  try {
+    const paths = apiFetch.mock.calls.map((call) => call[0]);
+    expect(paths.filter((path) => path === "/v1/me/consents/overseas")).toHaveLength(1);
+    expect(paths.filter((path) => path === "/v1/me/consents/documents")).toHaveLength(1);
+    expect(replace).not.toHaveBeenCalledWith(expect.stringContaining("/consent"));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

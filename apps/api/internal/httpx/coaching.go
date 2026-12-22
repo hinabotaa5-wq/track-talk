@@ -209,7 +209,9 @@ type guardianLinkReq struct {
 	GuardianEmail string `json:"guardian_email"`
 }
 
-// issueGuardianLink は、18歳未満の本人に頼まれて、保護者の同意のリンクを保護者のメールあてに送る。
+// issueGuardianLink は、18歳未満の本人に頼まれて、保護者のリンクを保護者のメールあてに送る。
+// 同意前は同意用のリンク、同意済みのときはプランへの同意・お支払いと同意の取り消しができる
+// 管理用リンク（guardianManageLinkMail）を送る。どちらも発行から30日有効。
 // 本人だけで同意を済ませられないよう、トークンは本人には返さない（メールの中にだけある）。
 // 送り直すと前のリンクは使えなくなる。保護者が一度答えたあとは、送り先は前と同じアドレスだけ。
 func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
@@ -309,7 +311,17 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := s.sendMailOnce(r.Context(), guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token, p.Locale), "guardian-link-"+hash); err != nil {
+		// 同意済みの送り直しは、同意のお願いではなく管理用リンクを送る。管理用リンクの
+		// 差し替えも同じトランザクションに入れ、メールを送れなかったら前のリンクを残す。
+		msg := guardianLinkMail(email, s.cfg.WebBaseURL+"/guardian/"+token, p.Locale)
+		if consent.Status == "consented" {
+			link, err := s.newGuardianManageLink(r.Context(), q, p.ID)
+			if err != nil {
+				return err
+			}
+			msg = guardianManageLinkMail(email, link, p.Locale)
+		}
+		if err := s.sendMailOnce(r.Context(), msg, "guardian-link-"+hash); err != nil {
 			slog.Warn("guardian link mail", "err", err)
 			return errMail
 		}
@@ -330,10 +342,14 @@ func (s *Server) issueGuardianLink(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	noticeKind := "consent_request"
+	if consent.Status == "consented" {
+		noticeKind = "consented"
+	}
 	if _, err := s.q.CreateGuardianNotice(r.Context(), db.CreateGuardianNoticeParams{
-		ID: uuid.New(), MinorID: p.ID, Kind: "consent_request", GuardianEmail: email, Status: "sent",
+		ID: uuid.New(), MinorID: p.ID, Kind: noticeKind, GuardianEmail: email, Status: "sent",
 	}); err != nil {
-		slog.Error("guardian notice", "kind", "consent_request", "err", err)
+		slog.Error("guardian notice", "kind", noticeKind, "err", err)
 	}
 	JSON(w, http.StatusCreated, guardianStatusJSON(consent))
 }
@@ -372,7 +388,7 @@ func guardianLinkMail(to, link, locale string) mail.Message {
 // guardianByToken は、保護者のリンクを確かめる。同意用のリンク（本人が送ったもの。出してから30日）か、
 // 上限の変更・撤回のためのリンク（保護者へのメールに入れたもの。作ってから30日）のどちらか。
 func (s *Server) guardianByToken(w http.ResponseWriter, r *http.Request) (guardianAccess, bool) {
-	const gone = "このリンクは使えません。お子さんに頼んで、新しいリンクをメールで送ってもらってください"
+	const gone = "このリンクは使えません（リンクの有効期限は発行から30日です）。お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください"
 	token := chi.URLParam(r, "token")
 	if len(token) != 43 {
 		Error(w, http.StatusNotFound, "not_found", gone)
@@ -499,7 +515,7 @@ func (s *Server) consentGuardian(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if current.ConsentTokenHash != nil && *current.ConsentTokenHash == a.hash {
-		Error(w, http.StatusConflict, "consent_link_used", "このリンクは同意に使用済みです。もう一度同意する場合は、お子さんに新しいリンクを送ってもらってください")
+		Error(w, http.StatusConflict, "consent_link_used", "このリンクは同意に使用済みです。もう一度同意する場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください")
 		return
 	}
 	var req guardianConsentReq
@@ -561,7 +577,7 @@ func (s *Server) consentGuardian(w http.ResponseWriter, r *http.Request) {
 		})
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusConflict, "consent_link_used", "このリンクでは同意できません。お子さんに新しいリンクを送ってもらってください")
+		Error(w, http.StatusConflict, "consent_link_used", "このリンクでは同意できません。お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください")
 		return
 	}
 	if err != nil {

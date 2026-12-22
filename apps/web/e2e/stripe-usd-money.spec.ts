@@ -40,14 +40,17 @@ async function signIn(page: Page) {
 }
 
 // 確認画面：請求先住所（申告どおりオレゴン州）を入れ、米国向けの同意をして、Stripe Checkout へ進む。
-async function confirmAndGoToCheckout(page: Page, total: string) {
+// 本体 #2248 以降、確認画面の請求先住所がそのまま Checkout に事前入力される。州の違う請求先（B）は、
+// 確認画面で申告州（オレゴン）と違う州の住所を入れて作る（Stripe の州＝請求先、申告州＝オレゴンで食い違う）。
+async function confirmAndGoToCheckout(page: Page, total: string, billing: typeof oregon = oregon) {
   const address = page.getByTestId("us-tax-quote-form");
   await expect(address).toBeVisible({ timeout: 30_000 });
   await address.getByLabel("氏名").fill("TrackTalk E2E");
-  await address.getByLabel("住所").fill(oregon.line1);
-  await address.getByLabel("市区町村").fill(oregon.city);
+  await address.getByLabel("住所").fill(billing.line1);
+  await address.getByLabel("市区町村").fill(billing.city);
   await expect(address.getByLabel("州")).toHaveValue("OR");
-  await address.getByLabel("ZIPコード").fill(oregon.postal);
+  if (billing.state !== "OR") await address.getByLabel("州").selectOption(billing.state);
+  await address.getByLabel("ZIPコード").fill(billing.postal);
   await checkUSConsents(page);
   const confirm = page.getByRole("button", { name: "確定してお支払いへ" });
   await expect(confirm).toBeEnabled({ timeout: 30_000 });
@@ -57,7 +60,8 @@ async function confirmAndGoToCheckout(page: Page, total: string) {
 
 async function pay(page: Page, card: string, billing: typeof oregon) {
   await payOnStripeCheckout(page, { card, country: "アメリカ合衆国", postal: billing.postal, threeDSecure: true,
-    address: { line1: billing.line1, city: billing.city, state: billing.state } });
+    // 確認画面の請求先住所が事前入力され、入れ直しなしで支払う（本体 #2248）。
+    prefilled: { name: "TrackTalk E2E", line1: billing.line1, city: billing.city, state: billing.state } });
   // 支払いのあとは決済状況のページに戻る。注文の確定（または返金の経路）は Webhook で決まるので、ここでは戻ったことだけを見る。
   await expect(page).toHaveURL(/\/coaching\/checkout\/[0-9a-f-]{36}$/, { timeout: 90_000 });
 }
@@ -75,7 +79,7 @@ async function buyStandard(page: Page, coachID: string, card: string, billing: t
   await page.getByRole("checkbox", { name: "上記を確認し、この申込みのやり取りを翻訳することに同意します" }).check();
   await expect(page.getByRole("button", { name: "申込み内容を確認する" })).toBeEnabled({ timeout: 30_000 });
   await page.getByRole("button", { name: "申込み内容を確認する" }).click();
-  await confirmAndGoToCheckout(page, "$50.00");
+  await confirmAndGoToCheckout(page, "$50.00", billing);
   await pay(page, card, billing);
 }
 

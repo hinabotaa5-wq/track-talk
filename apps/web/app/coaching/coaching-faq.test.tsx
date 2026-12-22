@@ -93,3 +93,11 @@ it("JSON-LD の英語 FAQ は画面の英訳辞書と一致する（英語化残
     approvedFaq.map(([question, answer]) => [en[question], en[answer]]),
   );
 });
+
+// 本番点検 12/22：未ログインの特集ページでも、申込みの前に規約類へ行けるようにする。
+it("よくある質問の下に利用規約・プライバシーポリシー・特商法のリンクを置く", () => {
+  const html = renderToStaticMarkup(<CoachingFaq />);
+  expect(html).toContain('href="/terms"');
+  expect(html).toContain('href="/privacy"');
+  expect(html).toContain('href="/legal/commerce"');
+});

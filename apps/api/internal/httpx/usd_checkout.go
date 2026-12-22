@@ -203,7 +203,8 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 		preparedApp.HealthLevel != "" && preparedApp.HealthLevel != commerce.FilterClear {
 		s.notifyAdminsHealthReview(r.Context(), preparedApp.HealthLevel)
 	}
-	session, err := s.openUSDCheckout(r.Context(), orderID.String(), p.ID, req.Plan)
+	// 検証済みの請求先住所は保存せず、このリクエストの中だけで Stripe の Customer に渡す（本体 #2248）。
+	session, err := s.openUSDCheckout(r.Context(), orderID.String(), p.ID, req.Plan, input.BillingAddress)
 	if err != nil {
 		writeUSDCheckoutError(w, err)
 		return
@@ -495,7 +496,9 @@ func reserveUSDReviewCoupon(ctx context.Context, q *db.Queries, owner uuid.UUID,
 	return est, usdDiscountSnapshot{kind: "coupon", percent: pct, gross: gross, offset: applied}, nil
 }
 
-func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid.UUID, plan string) (stripe.CheckoutSession, error) {
+// billing は確認画面で検証した請求先住所。DB・ログ・通知には出さず、Checkout の事前入力用の
+// Stripe Customer にだけ渡す（本体 #2248）。
+func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid.UUID, plan string, billing salestax.Address) (stripe.CheckoutSession, error) {
 	var session stripe.CheckoutSession
 	err := s.tx(ctx, func(q *db.Queries) error {
 		state, err := s.lockUSDCheckoutEligibility(ctx, q, owner)
@@ -507,6 +510,10 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 			return err
 		}
 		if row.DeclaredState != state {
+			return commerce.ErrConflict
+		}
+		// 再送で住所だけ差し替えられないように、注文に記録した州・ZIP と一致しなければ止める（request digest の照合と二重に守る）。
+		if billing.State != row.BillingState || billing.ZIP != row.BillingZip || billing.Country != "US" {
 			return commerce.ErrConflict
 		}
 		collect, err := purchaseState(ctx, q, row.BillingState)
@@ -552,6 +559,18 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 		if err != nil {
 			return err
 		}
+		// 請求先住所を配送先として持つ Customer を作り、Checkout の配送先欄を事前入力させる（本体 #2248）。
+		// 同じ注文の再送では同じ冪等キーで同じ Customer が返る（Session 作成だけが失敗した再送も含む）。
+		customer, err := s.stripe.CreateUSCheckoutCustomer(ctx, stripe.USCustomerAddress{
+			Name: strings.TrimSpace(billing.Name), Line1: strings.TrimSpace(billing.Line1), City: strings.TrimSpace(billing.City),
+			State: row.BillingState, PostalCode: row.BillingZip,
+		}, map[string]string{"order_id": orderID, "kind": usdCheckoutKind}, "us-checkout-customer-"+orderID)
+		if err != nil {
+			return fmt.Errorf("%w: %w", errStripe, err)
+		}
+		if customer.ID == "" {
+			return fmt.Errorf("%w: invalid Stripe customer response", errStripe)
+		}
 		page := s.cfg.WebBaseURL + "/coaching/checkout/" + orderID
 		session, err = s.stripe.CreateCheckoutSession(ctx, stripe.CheckoutParams{
 			Name: usdCheckoutName(plan, params.Locale), SuccessURL: page, CancelURL: page,
@@ -560,7 +579,7 @@ func (s *Server) openUSDCheckout(ctx context.Context, orderID string, owner uuid
 			// Stripe exposes Apple Pay and Google Pay as card wallets.
 			PaymentMethodTypes: []string{"card"},
 			USD: &stripe.USDCheckoutParams{AmountCents: params.AmountCents, Locale: params.Locale,
-				RequestThreeDSecure: params.RequestThreeDSecure},
+				RequestThreeDSecure: params.RequestThreeDSecure, Customer: customer.ID},
 		})
 		if err != nil {
 			return fmt.Errorf("%w: %w", errStripe, err)

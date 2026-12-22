@@ -7,7 +7,7 @@ import DeleteAccountPage from "./page";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
 
-const { state, signInWithPassword, apiFetch, signOut, replace } = vi.hoisted(() => ({
+const { state, signInWithPassword, apiFetch, signOut, getSession, replace } = vi.hoisted(() => ({
   state: {
     session: {
       user: { email: "runner@example.com", app_metadata: { provider: "email" } },
@@ -20,6 +20,7 @@ const { state, signInWithPassword, apiFetch, signOut, replace } = vi.hoisted(() 
   signInWithPassword: vi.fn(),
   apiFetch: vi.fn(),
   signOut: vi.fn(),
+  getSession: vi.fn(),
   replace: vi.fn(),
 }));
 
@@ -40,7 +41,7 @@ vi.mock("@/lib/api", () => ({
 
 vi.mock("@/lib/supabase", () => ({
   createClient: () => ({
-    auth: { signInWithPassword, signOut },
+    auth: { signInWithPassword, signOut, getSession },
   }),
 }));
 
@@ -79,6 +80,9 @@ describe("DeleteAccountPage", () => {
     signInWithPassword.mockReset();
     apiFetch.mockReset();
     signOut.mockReset();
+    signOut.mockResolvedValue({ error: null });
+    getSession.mockReset();
+    getSession.mockResolvedValue({ data: { session: null } });
     replace.mockReset();
     document.cookie = "tracktalk-next=; Path=/; Max-Age=0";
   });
@@ -100,7 +104,8 @@ describe("DeleteAccountPage", () => {
     });
     expect(signInWithPassword).not.toHaveBeenCalled();
     expect(apiFetch).toHaveBeenCalledWith("/v1/me", expect.objectContaining({ token: "old-token" }));
-    expect(signOut).toHaveBeenCalled();
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(getSession).toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith("/goodbye");
     await view.unmount();
   });
@@ -216,6 +221,62 @@ describe("DeleteAccountPage", () => {
     expect(view.div.querySelector('a[href="/coach/payouts"]')?.textContent).toBe("報酬・口座");
     expect(view.div.textContent).not.toContain("先にコーチをやめると");
     await view.unmount();
+  });
+
+  it("退会後のログアウト失敗は成功に見せず、再試行できる（M-9）", async () => {
+    apiFetch.mockResolvedValue({ auth_deleted: true });
+    signOut.mockResolvedValueOnce({ error: new Error("network") });
+    const view = await renderPage();
+    try {
+      await act(async () => {});
+      const phrase = view.div.querySelector("input") as HTMLInputElement;
+      await act(async () => { setInput(phrase, "退会する"); });
+      await act(async () => {
+        view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await act(async () => {});
+      expect(replace).not.toHaveBeenCalledWith("/goodbye");
+      expect(view.div.textContent).toContain("この端末からログアウトできませんでした");
+      expect(view.div.textContent).toContain("通知の設定で有効にし直してください");
+      const retry = Array.from(view.div.querySelectorAll("button")).find((b) => b.textContent?.includes("もう一度ログアウトする"));
+      await act(async () => { retry!.click(); });
+      await act(async () => {});
+      expect(signOut).toHaveBeenLastCalledWith({ scope: "local" });
+      expect(replace).toHaveBeenCalledWith("/goodbye");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("セッションが残っていたらログアウト失敗として出す（M-9）", async () => {
+    apiFetch.mockResolvedValue({ auth_deleted: true });
+    getSession.mockResolvedValue({ data: { session: { access_token: "still" } } });
+    const view = await renderPage();
+    try {
+      await act(async () => {});
+      const phrase = view.div.querySelector("input") as HTMLInputElement;
+      await act(async () => { setInput(phrase, "退会する"); });
+      await act(async () => {
+        view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await act(async () => {});
+      expect(replace).not.toHaveBeenCalledWith("/goodbye");
+      expect(view.div.textContent).toContain("この端末からログアウトできませんでした");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it("コーチ状態の前段取得失敗を表示する", async () => {
+    apiFetch.mockRejectedValue(new Error("network"));
+    const view = await renderPage();
+    try {
+      await act(async () => {});
+      expect(view.div.textContent).toContain("コーチの登録状態を読み込めませんでした");
+      expect(view.div.textContent).toContain("もう一度読み込む");
+    } finally {
+      await view.unmount();
+    }
   });
 
   it.each(["withdrawn", "ended", "suspended"])("shows the payout link for a %s coach", async (status) => {

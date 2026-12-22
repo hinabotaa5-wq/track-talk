@@ -37,23 +37,28 @@ func main() {
 	}
 	defer pool.Close()
 
-	if err := runImport(ctx, pool, time.Now(), competitions.FetchInternational); err != nil {
+	allowCountChange := os.Getenv(competitions.AllowCountChangeEnv) == "1"
+	if err := runImport(ctx, pool, time.Now(), competitions.FetchInternational, allowCountChange); err != nil {
 		log.Fatal(err)
 	}
 }
 
 type fetchFunc func(context.Context, time.Time) ([]competitions.Meet, error)
 
-func runImport(ctx context.Context, pool *pgxpool.Pool, now time.Time, fetch fetchFunc) error {
+// internationalCountRule は国際大会（2シーズン分）の通常範囲。世界陸連は区分ごとに最大300件まで読む。
+var internationalCountRule = competitions.ImportCountRule{Label: "国際大会", MinBaseline: 10, CheckDrop: true, Max: 2000}
+
+func runImport(ctx context.Context, pool *pgxpool.Pool, now time.Time, fetch fetchFunc, allowCountChange bool) error {
 	_, _, seasons := competitions.InternationalWindow(now)
 	first := int32(seasons[0])
 	// 英語原文のバックフィルが済んでいない場合は週次更新を待たない。
 	var due bool
 	var last *time.Time
+	var previous int
 	err := pool.QueryRow(ctx, `SELECT COALESCE(max(updated_at) <= $1, true)
  OR COALESCE(bool_or(btrim(name_en) = '' OR btrim(location_en) = ''), false)
-, max(updated_at) FROM competitions WHERE prefecture=$2 AND season_year BETWEEN $3 AND $4`,
-		now.Add(-competitions.InternationalRefreshAfter), competitions.InternationalPrefecture, first, seasons[1]).Scan(&due, &last)
+, max(updated_at), count(*) FROM competitions WHERE prefecture=$2 AND season_year BETWEEN $3 AND $4`,
+		now.Add(-competitions.InternationalRefreshAfter), competitions.InternationalPrefecture, first, seasons[1]).Scan(&due, &last, &previous)
 	if err != nil {
 		return err
 	}
@@ -73,6 +78,10 @@ func runImport(ctx context.Context, pool *pgxpool.Pool, now time.Time, fetch fet
 	}
 	if len(meets) == 0 {
 		return fmt.Errorf("国際大会がありません")
+	}
+	// 削除・置換の前に、前回の件数から大きく外れていないかを見る（#2195）。
+	if err := competitions.CheckImportCount(internationalCountRule, previous, len(meets), allowCountChange); err != nil {
+		return err
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {

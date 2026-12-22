@@ -129,7 +129,7 @@ func TestSignupRelayAndSanitization(t *testing.T) {
 				request["captcha_token"] = "test-captcha"
 			}
 			s.passwordAPI.HTTP = passwordTestHTTP(func(r *http.Request) (*http.Response, error) {
-				if r.Method != http.MethodPost || r.URL.Path != "/auth/v1/signup" || r.URL.Query().Get("redirect_to") != "https://web.example.test/auth/callback" ||
+				if r.Method != http.MethodPost || r.URL.Path != "/auth/v1/signup" || r.URL.Query().Get("redirect_to") != "https://web.example.test/auth/callback?flow=signup&next=%2Fme%2Fprofile%3Fonboarding%3D1" ||
 					r.Header.Get("Authorization") != "" || r.Header.Get("apikey") != "test-anon" {
 					t.Fatal("unexpected signup relay")
 				}
@@ -293,15 +293,23 @@ func TestPasswordUpdateGate(t *testing.T) {
 		status       int
 		lookup       bool
 		relay        bool
+		providers    []string
 	}{
-		{"success", "old-password", 0, 0, 200, 200, 204, true, true},
-		{"pwned", "old-password", 0, 2, 200, 200, 422, true, false},
-		{"unknown", "old-password", 0, -1, 200, 200, 503, true, false},
-		{"upstream error", "old-password", 0, 0, 200, 400, 422, true, true},
-		{"needs current", "", 0, 0, 200, 200, 422, false, false},
-		{"recent recovery", "", time.Minute, 0, 200, 200, 204, true, true},
-		{"old recovery", "", 2 * time.Hour, 0, 200, 200, 422, false, false},
-		{"revoked session", "old-password", 0, 0, 403, 200, 401, false, false},
+		{"success", "old-password", 0, 0, 200, 200, 204, true, true, nil},
+		{"pwned", "old-password", 0, 2, 200, 200, 422, true, false, nil},
+		{"unknown", "old-password", 0, -1, 200, 200, 503, true, false, nil},
+		{"upstream error", "old-password", 0, 0, 200, 400, 422, true, true, nil},
+		{"needs current", "", 0, 0, 200, 200, 422, false, false, nil},
+		{"recent recovery", "", time.Minute, 0, 200, 200, 204, true, true, nil},
+		{"old recovery", "", 2 * time.Hour, 0, 200, 200, 422, false, false, nil},
+		{"revoked session", "old-password", 0, 0, 403, 200, 401, false, false, nil},
+		// M-14: Google のみ（email 連携なし）の初めての設定は現在パスワード不要だが、
+		// 漏洩照合は API で fail-closed に行う。
+		{"google first password", "", 0, 0, 200, 200, 204, true, true, []string{"google"}},
+		{"google first password pwned", "", 0, 2, 200, 200, 422, true, false, []string{"google"}},
+		{"google first password unknown", "", 0, -1, 200, 200, 503, true, false, []string{"google"}},
+		// email 連携済みなら現在パスワードが要る。不明（providers なし）も要る。
+		{"google plus email needs current", "", 0, 0, 200, 200, 422, false, false, []string{"google", "email"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			s := passwordTestServer()
@@ -314,6 +322,9 @@ func TestPasswordUpdateGate(t *testing.T) {
 			claims := jwt.MapClaims{
 				"sub": uuid.NewString(), "session_id": uuid.NewString(), "aud": "authenticated",
 				"exp": time.Now().Add(time.Hour).Unix(),
+			}
+			if tt.providers != nil {
+				claims["app_metadata"] = map[string]any{"provider": tt.providers[0], "providers": tt.providers}
 			}
 			if tt.recoveryAge > 0 {
 				claims["amr"] = []map[string]any{{"method": "recovery", "timestamp": time.Now().Add(-tt.recoveryAge).Unix()}}

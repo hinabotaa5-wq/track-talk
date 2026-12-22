@@ -47,11 +47,16 @@ export default function GuardianPage() {
     if (next.relationship) setRelationship(next.relationship);
   }
 
+  const [reloadCount, setReloadCount] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
     apiFetch<GuardianPublic>(`/v1/guardian/${encodeURIComponent(token)}`)
       .then((data) => {
-        if (!cancelled) apply(data);
+        if (!cancelled) {
+          setLoadError("");
+          apply(data);
+        }
       })
       .catch((err) => {
         if (!cancelled) setLoadError(err instanceof ApiRequestError ? err.message : L("読み込みに失敗しました"));
@@ -59,7 +64,7 @@ export default function GuardianPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, reloadCount]);
 
   async function send(path: string, method: string, body?: unknown, done?: string) {
     if (!acquire()) return;
@@ -116,6 +121,10 @@ export default function GuardianPage() {
       <div className="mx-auto max-w-md space-y-3">
         <h1 className="text-2xl font-bold">{L("保護者の方へ")}</h1>
         <p className="text-sm text-slate-300">{loadError}</p>
+        <p className="text-sm text-slate-300">{L("リンクの有効期限（発行から30日）が過ぎている場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください。同意の取り消しも、新しいリンクから行えます。")}</p>
+        <Button type="button" className="w-full" onClick={() => setReloadCount((n) => n + 1)}>
+          {L("再読み込み")}
+        </Button>
       </div>
     );
   }
@@ -128,6 +137,7 @@ export default function GuardianPage() {
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{L("お子さまの継続プラン利用についての同意のお願い")}</h1>
         <p className="text-sm text-slate-300">{L("TrackTalkは、陸上競技の選手とコーチをつなぐサービスです。未成年（18歳未満）のお子さまが継続プラン（1ヶ月の継続サポート）を利用するには、保護者の方の同意が必要です。このページから同意いただくと、コーチが引き受けたお子さまのお申し込みについて、プランごとに内容を確認し、同意とお支払いができるようになります。")}</p>
+        <p className="text-sm text-slate-300">{L("このページのリンクは発行から30日間有効です。期限が過ぎた場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください。同意の取り消しも、新しいリンクから行えます。")}</p>
       </div>
 
       {/* 運営者の確定文面。変えたら API の guardianTermsVersion を上げる（同意した版は terms_version で記録する）。 */}
@@ -164,7 +174,7 @@ export default function GuardianPage() {
           <Button type="button" variant="ghost" className="w-full text-red-300" disabled={pending} onClick={onRevoke}>{L("同意を取り消す")}</Button>
         </form>
       ) : !consent.can_consent ? (
-        <p className="rounded-md border border-white/20 p-3 text-sm text-slate-200">{L("{v0}このリンクでは同意できません（同意に使えるのは、お子さまから届いた同意用のリンクで1回だけです）。もう一度同意する場合は、お子さまに新しいリンクをメールで送ってもらってください。", { v0: consent.status === "revoked" ? L("同意は取り消されています。") : null })}</p>
+        <p className="rounded-md border border-white/20 p-3 text-sm text-slate-200">{L("{v0}このリンクでは同意できません（同意に使えるのは、お子さまから届いた同意用のリンクで1回だけです）。もう一度同意する場合は、お子さまにTrackTalkへログインしてもらい、「継続プランの準備」ページ（/me/coaching）から新しいリンクをメールで送ってもらってください。", { v0: consent.status === "revoked" ? L("同意は取り消されています。") : null })}</p>
       ) : (
         <form onSubmit={onConsent} className="space-y-5">
           {consent.status === "declined" ? (

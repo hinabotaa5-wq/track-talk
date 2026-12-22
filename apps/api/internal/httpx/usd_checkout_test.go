@@ -3,6 +3,7 @@ package httpx_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -169,6 +170,10 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			if retry := confirm(); retry != orderID || len(f.sessions) != 1 {
 				t.Fatalf("retry order=%s original=%s sessions=%d", retry, orderID, len(f.sessions))
 			}
+			// 本体 #2248：既存の Session を開き直す再送では Customer を作らない。
+			if len(f.customers) != 1 || f.customerCalls != 1 {
+				t.Fatalf("customers=%d calls=%d after reopen", len(f.customers), f.customerCalls)
+			}
 			input := body["usd_checkout"].(map[string]any)
 			attemptID := input["attempt_id"]
 			input["attempt_id"] = uuid.NewString()
@@ -189,6 +194,9 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 				"payment_method_types[0]": "card", "automatic_tax[enabled]": "false", "adaptive_pricing[enabled]": "false",
 				"payment_method_options[card][request_three_d_secure]": "any", "locale": "en",
 				"metadata[kind]": "commerce_us", "client_reference_id": orderID,
+				// 本体 #2248：請求先住所は Customer の配送先として事前入力し、請求先は必須のまま。
+				"customer": "cus_test_1", "shipping_address_collection[allowed_countries][0]": "US",
+				"customer_update[shipping]": "auto", "customer_update[address]": "auto", "billing_address_collection": "required",
 			} {
 				if got := form.Get(key); got != want {
 					t.Errorf("Stripe %s = %q, want %q", key, got, want)
@@ -197,6 +205,7 @@ func TestUSDCheckoutUsesConfirmedAmounts(t *testing.T) {
 			if form.Has("payment_method_types[1]") || form.Has("payment_intent_data[capture_method]") {
 				t.Fatal("unexpected additional payment method or capture override")
 			}
+			assertUSCheckoutCustomer(t, f.customers[0], orderID, tc.state)
 			var price, coupon, tax, total int64
 			var application string
 			queryRowArgs(t, `SELECT price_cents,coupon_cents,tax_cents,total_cents,application::text
@@ -306,6 +315,101 @@ func TestUSDCheckoutPaymentReadiness(t *testing.T) {
 	check(false)
 	if len(f.sessions) != 1 {
 		t.Fatal("unexpected session count")
+	}
+}
+
+// assertUSCheckoutCustomer は、確認画面の請求先住所（usTaxQuoteBody）が Customer の住所・配送先に入ったことを確かめる。
+func assertUSCheckoutCustomer(t *testing.T, form url.Values, orderID, state string) {
+	t.Helper()
+	want := map[string]string{"name": "Test User", "shipping[name]": "Test User", "metadata[order_id]": orderID, "metadata[kind]": "commerce_us"}
+	for _, prefix := range []string{"address", "shipping[address]"} {
+		want[prefix+"[line1]"] = "100 Main St"
+		want[prefix+"[city]"] = "City"
+		want[prefix+"[state]"] = state
+		want[prefix+"[postal_code]"] = "10001"
+		want[prefix+"[country]"] = "US"
+	}
+	for k, v := range want {
+		if got := form.Get(k); got != v {
+			t.Errorf("Stripe customer %s = %q, want %q", k, got, v)
+		}
+	}
+	if len(form) != len(want) {
+		t.Errorf("Stripe customer has unexpected fields: %d, want %d", len(form), len(want))
+	}
+}
+
+// 本体 #2248：Customer → Session の順に作り、失敗した再送でも Customer を増やさない。
+// 注文に記録した州・ZIP と住所が食い違えば、Customer も Session も作らない。
+func TestUSDCheckoutCustomerPrefill(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, f := setupStripeConfigWithSalesTax(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true }, syntheticUSRates{})
+	admin := adminToken(t, h)
+	coach, _ := onDutyCoach(t, h, admin)
+	seedUSDCheckoutPrices(t, coach)
+	uid, tok := demoRequester(t, h, admin)
+	setTestResidence(t, uid, "US", "PA")
+	setTestAdultAssessment(t, uid, "PA")
+	seedUSConsents(t, uid)
+	body := addUSConsentBody(reviewBodyFor(t, h, tok))
+	body["body_condition"] = "synthetic condition"
+	body["method"] = "card"
+	q := attachUSDQuote(t, h, tok, body, coach, "standard", "PA", false)
+	post := func() (int, string) {
+		t.Helper()
+		rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
+		return rec.Code, rec.Body.String()
+	}
+	var orderID string
+	t.Cleanup(func() {
+		if orderID != "" {
+			execSQLArgs(t, `DELETE FROM commerce_us_checkouts WHERE order_id=$1`, orderID)
+			execSQLArgs(t, `DELETE FROM commerce_orders WHERE order_id=$1`, orderID)
+		}
+	})
+
+	// Customer の作成に失敗したら Session を作らない（送り直しの上限を超えて断らせる）。
+	f.failCustomers = 10
+	if code, raw := post(); code < 500 || len(f.sessions) != 0 || len(f.customers) != 0 {
+		t.Fatalf("customer failure %d %s (sessions=%d customers=%d)", code, raw, len(f.sessions), len(f.customers))
+	}
+	f.failCustomers = 0
+	calls := f.customerCalls
+	queryRowArgs(t, `SELECT o.order_id::text FROM commerce_orders o JOIN commerce_us_checkouts c USING (order_id) WHERE o.user_id=$1`, []any{uid}, &orderID)
+
+	// 注文の州・ZIP と食い違う住所では、Customer も Session も作らない。
+	execSQLArgs(t, `UPDATE commerce_us_checkouts SET billing_zip='99999' WHERE order_id=$1`, orderID)
+	if code, raw := post(); code != http.StatusConflict || !strings.Contains(raw, "usd_quote_changed") || f.customerCalls != calls || len(f.sessions) != 0 {
+		t.Fatalf("mismatched address %d %s (customer calls=%d sessions=%d)", code, raw, f.customerCalls, len(f.sessions))
+	}
+	execSQLArgs(t, `UPDATE commerce_us_checkouts SET billing_zip='10001' WHERE order_id=$1`, orderID)
+
+	// Customer の作成後に Session の作成が失敗した再送では、同じ冪等キーで同じ Customer を使う。
+	f.failSessions = 10
+	if code, raw := post(); code < 500 || len(f.customers) != 1 || len(f.sessions) != 0 {
+		t.Fatalf("session failure %d %s (customers=%d sessions=%d)", code, raw, len(f.customers), len(f.sessions))
+	}
+	f.failSessions = 0
+	calls = f.customerCalls
+	if code, raw := post(); code != http.StatusCreated || len(f.customers) != 1 || f.customerCalls != calls+1 || len(f.sessions) != 1 {
+		t.Fatalf("retry %d %s (customers=%d calls=%d sessions=%d)", code, raw, len(f.customers), f.customerCalls, len(f.sessions))
+	}
+	if got := f.sessions[0].Get("customer"); got != "cus_test_1" {
+		t.Fatalf("session customer %q", got)
+	}
+	if got := f.sessions[0].Get("line_items[0][price_data][unit_amount]"); got != strconv.FormatInt(q.TotalCents, 10) {
+		t.Fatalf("session amount %s, want %d", got, q.TotalCents)
+	}
+	assertUSCheckoutCustomer(t, f.customers[0], orderID, "PA")
+	// 開き直しでは Customer を作らない。
+	if code, raw := post(); code != http.StatusCreated || f.customerCalls != calls+1 || len(f.sessions) != 1 {
+		t.Fatalf("reopen %d %s (calls=%d sessions=%d)", code, raw, f.customerCalls, len(f.sessions))
+	}
+	// 住所の値は自前の DB に残さない（州と ZIP だけ）。
+	var leaked int
+	queryRowArgs(t, `SELECT count(*) FROM commerce_us_checkouts WHERE order_id=$1 AND (application::text LIKE '%100 Main St%' OR application::text LIKE '%Test User%')`, []any{orderID}, &leaked)
+	if leaked != 0 {
+		t.Fatal("billing address stored in the application")
 	}
 }
 
