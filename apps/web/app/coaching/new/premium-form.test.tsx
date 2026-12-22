@@ -1482,3 +1482,98 @@ it.each([
   expect(container.textContent).toContain(message);
   expect(container.querySelector('a[href="/coaching"]')).not.toBeNull();
 });
+
+// 2本目以降の「この時のタイム」「風速」は、入力済みの最後の値を初期値にし、引き継いだことを欄の近くに出す。
+// 直した値が送られ、直した値が次へ引き継がれ、消せば空欄（null）で送れる。外した組の値は引き継がない。
+it("タイム・風速は2本目以降に引き継ぎ、直した値・空欄がそのまま送られる", async () => {
+  await render();
+  await addVideo(groups()[0], "r1.mp4");
+  await type(groups()[0].querySelector('textarea[name="note"]') as HTMLTextAreaElement, defaultNote);
+  const field = (g: HTMLElement, name: string) => g.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+  expect(field(groups()[0], "race_time").value).toBe("");
+  expect(groups()[0].querySelector('[data-testid="premium-inherited-race_time"]')).toBeNull();
+  await type(field(groups()[0], "race_time"), "11秒02");
+  await type(field(groups()[0], "wind_speed"), "+1.0");
+  await addVideo(groups()[0], "r2.mp4");
+  const second = groups()[1];
+  expect(field(second, "race_time").value).toBe("11秒02");
+  expect(field(second, "wind_speed").value).toBe("+1.0");
+  expect(second.querySelector('[data-testid="premium-inherited-race_time"]')?.textContent).toBe("前の動画の値を入れています。この動画と違う場合は直すか、消して空欄にしてください。");
+  expect(second.querySelector('[data-testid="premium-inherited-wind_speed"]')).not.toBeNull();
+  // 直すと引き継ぎの表示が消え、直した値が次へ引き継がれる。風速は消して空欄にする。
+  await type(field(second, "race_time"), "11秒10");
+  await type(field(second, "wind_speed"), "");
+  expect(second.querySelector('[data-testid="premium-inherited-race_time"]')).toBeNull();
+  expect(second.querySelector('[data-testid="premium-inherited-wind_speed"]')).toBeNull();
+  // 1本目を直しても、引き継ぎ済みの2本目は連動しない。
+  await type(field(groups()[0], "race_time"), "11秒00");
+  expect(field(groups()[1], "race_time").value).toBe("11秒10");
+  await addVideo(groups()[0], "r3.mp4");
+  expect(field(groups()[2], "race_time").value).toBe("11秒10");
+  // 風速は最後の入力済み（1本目の +1.0）を引き継ぐ。
+  expect(field(groups()[2], "wind_speed").value).toBe("+1.0");
+  // 3本目の組を外して、改めて追加した4本目は、外した組の値を引き継がない（残っている組の最後の値）。
+  await type(field(groups()[2], "race_time"), "12秒00");
+  await act(async () => (groups()[2].querySelector("button") as HTMLButtonElement).click());
+  await flush();
+  expect(groups()).toHaveLength(2);
+  await addVideo(groups()[0], "r4.mp4");
+  expect(field(groups()[2], "race_time").value).toBe("11秒10");
+  await type(field(groups()[2], "race_time"), "");
+  await type(field(groups()[2], "wind_speed"), "");
+  await act(async () => button("申込み内容を確認する").click());
+  // 確認画面にも動画ごとのタイム・風速を出す（入力があるものだけ）。
+  expect(container.textContent).toContain("動画1のタイム");
+  expect(container.textContent).toContain("11秒00");
+  expect(container.textContent).toContain("動画2のタイム");
+  expect(container.textContent).toContain("11秒10");
+  expect(container.textContent).toContain("動画1の風速");
+  expect(container.textContent).not.toContain("動画2の風速");
+  expect(container.textContent).not.toContain("動画3のタイム");
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(created).toHaveLength(1);
+  expect((created[0].videos as Record<string, unknown>[]).map((v) => [v.race_time, v.wind_speed])).toEqual([
+    ["11秒00", "+1.0"],
+    ["11秒10", null],
+    [null, null],
+  ]);
+});
+
+// 送信ボタンが無効な間は、その理由（未チェックの同意）をボタンの近くに出し、チェックすると消える。
+it("同意が未チェックの間は送信できない理由を出し、チェックすると消えて送信できる", async () => {
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path.startsWith("/v1/coaching/nominees")) {
+      return { coaches: [{ id: "c1", name: "海外コーチ", photo_url: "", events: ["100m"], years: 1, best_record: "", achievements: "", locale: "en", country_code: "GB", premium_price_yen: 8000 }] };
+    }
+    return baseApi(path, options);
+  });
+  await render();
+  const submit = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const reasons = () => container.querySelector('[data-testid="submit-disabled-reasons"]');
+  expect(submit().disabled).toBe(true);
+  expect(reasons()?.querySelector('[data-testid="submit-reason-foreign-consent"]')?.textContent).toBe("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。");
+  expect(reasons()?.querySelector('[data-testid="submit-reason-translation"]')?.textContent).toBe("翻訳への同意にチェックを入れてください。");
+  expect(reasons()?.querySelector('[data-testid="submit-reason-minor-declaration"]')).toBeNull();
+  // 理由はボタンの直後にある。
+  expect(submit().compareDocumentPosition(reasons()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await act(async () => container.querySelector<HTMLInputElement>('[data-testid="foreign-coach-consent"] input[type="checkbox"]')!.click());
+  expect(reasons()?.querySelector('[data-testid="submit-reason-foreign-consent"]')).toBeNull();
+  expect(submit().disabled).toBe(true);
+  await act(async () => container.querySelector<HTMLInputElement>('[data-testid="translation-consent"] input[type="checkbox"]')!.click());
+  expect(reasons()).toBeNull();
+  expect(submit().disabled).toBe(false);
+});
+
+it("料金の確認中は同意が原因であるかのような理由を出さない", async () => {
+  const baseApi = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string; body?: string }) => {
+    if (path.startsWith("/v1/coaching/estimate")) return new Promise(() => {});
+    return baseApi(path, options);
+  });
+  await render();
+  expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+  const reasons = container.querySelector('[data-testid="submit-disabled-reasons"]')!;
+  expect(reasons.textContent).toBe("料金と受付状況を確認しています。表示されない場合はページを開き直してください。");
+});

@@ -627,6 +627,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
         return (
           <div key={group.position} className="space-y-2">
           {/* 記入欄の上に、その動画（旧依頼ではグループ）の質問文と小さい動画を付ける（本体 #2092）。 */}
+          {/* 動画の大きさは、同じ画面の依頼詳細の動画（幅180px・高さ220pxまで・object-contain）に揃える。 */}
           {focus || groupVideos.length > 0 ? (
             <div data-testid={`premium-form-context-${group.position}`} className="space-y-2 rounded-xl border border-white/15 bg-white/5 p-3">
               {focus ? (
@@ -648,7 +649,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
                         controls
                         playsInline
                         preload="metadata"
-                        className="w-[150px] max-w-full max-h-[190px] rounded-lg bg-black object-contain"
+                        className="w-[180px] max-w-full max-h-[220px] rounded-xl bg-black object-contain"
                       />
                     </li>
                   ))}

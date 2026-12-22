@@ -14,7 +14,8 @@ export type PremiumConfirmInput = {
   pb: string;
   goalTime: string;
   // 動画ごとの記入欄・選手特定・ファイル名（並びは選手が作った順）。取り違えに気づけるよう確認に出す。
-  videos: { note?: string; subject?: string; fileName?: string }[];
+  // タイム・風速は前の動画から引き継げるので、違う値のまま送らないよう確認にも出す（入力があるときだけ）。
+  videos: { note?: string; subject?: string; fileName?: string; raceTime?: string; windSpeed?: string }[];
   // 米国購入（US配線 A07）の P・C・T・A。スタンダードと同じ行を使う。
   usAmounts?: ReviewConfirmInput["usAmounts"];
 };
@@ -42,6 +43,8 @@ export function premiumConfirmRows({ priceCurrency, priceYen, couponYen = 0, dis
               : translateStoredText(video.subject.trim()),
           }]
         : []),
+      ...(video.raceTime?.trim() ? [{ label: L("動画{n}のタイム", { n: index + 1 }), value: video.raceTime.trim() }] : []),
+      ...(video.windSpeed?.trim() ? [{ label: L("動画{n}の風速", { n: index + 1 }), value: video.windSpeed.trim() }] : []),
     ]),
     // 米国購入では usConfirmRows 側の回答期限を使うため、ここでは出さない。
     ...(usAmounts ? [] : [{ label: L("回答期限"), value: L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます") }]),

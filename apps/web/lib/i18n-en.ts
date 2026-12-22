@@ -4426,6 +4426,9 @@ export const en: Readonly<Record<string, string>> = {
   "プレミアムの報酬も、その依頼の料金（割引前）の70%（税込）です。クーポンが使われた場合も、割引前の料金をもとに計算します。動画ごとの回答を返却した時に報酬が確定します。": "Earnings for a Premium request are also 70% of that request's price before any discount (tax included). If a coupon was used, earnings are still calculated on the price before the discount. Earnings are finalized when you return the response for each video.",
   "動画を合計5本まで送ってもらいます。動画ごとに書かれた内容へ、動画ごとに文章で回答します。価格は5本分まとめての金額です。": "Up to 5 videos in total. You reply in writing to each video, based on the note written for that video. The price covers all 5 videos together.",
   "動画{n}の説明": "Video {n} note",
+  "動画{n}のタイム": "Video {n} time",
+  "動画{n}の風速": "Video {n} wind",
+  "前の動画の値を入れています。この動画と違う場合は直すか、消して空欄にしてください。": "Filled in from the previous video. If it's different for this video, edit it or clear it.",
   // 本体 #2282：選手側の流れ。
   "紹介コードを適用しました（20%OFF）": "Referral code applied (20% OFF)",
   "（秒）": " (sec)",
