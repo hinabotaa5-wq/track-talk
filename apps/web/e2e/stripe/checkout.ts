@@ -102,6 +102,10 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     if (address) {
       // 申込みの州と違う請求先で支払う経路（全額返金の確かめ）だけ、「請求詳細」の「変更」から請求先を入れ直す。
       await billing.getByRole("button", { name: "変更" }).click();
+      // 「変更」のあとに開く欄の形を記録する（選択肢の長い一覧は省く）。
+      await form.waitForTimeout(1_500);
+      const tree = (await form.locator("body").ariaSnapshot().catch(() => "")).split("\n").filter((l) => !/- option "/.test(l)).join("\n");
+      console.log(`[stripe-billing-edit]\n${tree}`);
       const names = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
       if (await names.count()) await names.last().fill("TrackTalk E2E");
       const countries = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
@@ -125,8 +129,11 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     // 開かないときは、単一の住所欄に触れて手入力の導線（あれば）を押すか、住所を入れて候補を選ぶ。
     // 配送先欄（事前入力）と請求先欄の両方が出ているときは、後ろにある請求先欄を使う。
     const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" }).last();
-    // 「変更」で請求先の欄がもう開いているとき（事前入力のある経路）は押さない。入力済みの住所のまま支払いが通ってしまうため。
-    if (!(await line1.isVisible({ timeout: 3_000 }).catch(() => false))) await payButton.click();
+    if (!(await line1.isVisible({ timeout: 3_000 }).catch(() => false))) {
+      // 事前入力のある経路で押すと、入力済みの住所のまま支払いが通ってしまう。押さずに止める。
+      if (prefilled) throw new Error("請求詳細の「変更」のあとに住所の1行目の欄が出ませんでした");
+      await payButton.click();
+    }
     const expanded = await expect(line1).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
     if (!expanded) {
       const single = form.getByRole("combobox", { name: "住所", exact: true });
@@ -166,7 +173,8 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
   }
   // 支払いが進まないときの原因を CI のログで読めるように、Stripe の API が断った応答を記録する（テストモード、本体 #2248）。
   page.on("response", async (res) => {
-    if (res.status() < 400 || !/stripe\.com/.test(res.url())) return;
+    const host = new URL(res.url()).hostname;
+    if (res.status() < 400 || !(host === "stripe.com" || host.endsWith(".stripe.com"))) return;
     const body = await res.text().catch(() => "");
     console.log(`[stripe-response] ${res.status()} ${res.url().split("?")[0]} ${body.slice(0, 600)}`);
   });
