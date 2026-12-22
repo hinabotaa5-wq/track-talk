@@ -12,7 +12,9 @@ import { UploadProgress } from "@/components/upload-progress";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import { formatDateTime } from "@/lib/format";
-import { maxReviewSeconds, minInfoRequestChars, reviewInfoReasonLabels, tooLong, videoDuration } from "@/lib/review";
+import { maxInfoRequestChars, maxQuestionChars, maxReviewSeconds, minInfoRequestChars, reviewInfoReasonLabels, tooLong, videoDuration } from "@/lib/review";
+import { CharLimitCounter } from "@/components/char-limit-counter";
+import { charCount, isOverCharLimit } from "@/lib/text-limit";
 import type { CoachReviewRequest, ReviewInfoReason, ReviewInfoRequest, ReviewRequest } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useEffect, useState, type FormEvent } from "react";
@@ -61,10 +63,16 @@ export function CoachInfoRequestForm({
   const [body, setBody] = useState("");
   const [reason, setReason] = useState<ReviewInfoReason | "">("");
   const [error, setError] = useState("");
+  // 上限超過のエラーは入力を直したら消す（本体 #2289）。
+  const [bodyTooLong, setBodyTooLong] = useState(false);
   const { pending, acquire, release } = useActionLock();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (isOverCharLimit(body, maxInfoRequestChars, { trim: true })) {
+      setBodyTooLong(true);
+      return;
+    }
     if (meaningfulLength(body) < minInfoRequestChars) {
       setError(L("どこが・何が分からないかを具体的に書いてください（{minInfoRequestChars}文字以上）", { minInfoRequestChars }));
       return;
@@ -111,12 +119,14 @@ export function CoachInfoRequestForm({
           <span className="text-xs text-slate-300">{L("どこが・何が分からないか（必須）")}</span>
           <Textarea
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={(e) => { setBody(e.target.value); setBodyTooLong(false); }}
             rows={4}
-            maxLength={1000}
+            aria-invalid={bodyTooLong || isOverCharLimit(body, maxInfoRequestChars, { trim: true }) || undefined}
             disabled={pending}
             placeholder={L("例：動画のスタートと後半のどちらを見てほしいのかが分かりません。気になっている区間を教えてください。")}
           />
+          <CharLimitCounter count={charCount(body.trim())} max={maxInfoRequestChars} />
+          {bodyTooLong ? <span role="alert" className="block text-sm text-red-400">{L("1000文字以内で書いてください")}</span> : null}
         </label>
         {error ? <p className="text-sm text-red-400">{error}</p> : null}
         <Button type="submit" className="w-full" disabled={pending}>
@@ -158,6 +168,8 @@ export function ResubmitForm({ request, token, onChange }: { request: ReviewRequ
   const [question, setQuestion] = useState(request.question ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
+  // 上限超過のエラーは入力を直したら消す（本体 #2289）。
+  const [questionTooLong, setQuestionTooLong] = useState(false);
   const [upload, setUpload] = useState<CloudinaryUploadProgress | null>(null);
   const [phase, setPhase] = useState<"upload" | "saving">("upload");
   const { pending, acquire, release } = useActionLock();
@@ -176,6 +188,10 @@ export function ResubmitForm({ request, token, onChange }: { request: ReviewRequ
     e.preventDefault();
     if (!question.trim()) {
       setError(L("相談内容を記入してください"));
+      return;
+    }
+    if (isOverCharLimit(question, maxQuestionChars, { trim: true })) {
+      setQuestionTooLong(true);
       return;
     }
     if (file && file.size > maxBytes) {
@@ -217,8 +233,9 @@ export function ResubmitForm({ request, token, onChange }: { request: ReviewRequ
       <HealthInfoNotice />
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("相談内容")}</span>
-        <Textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={5} maxLength={1000} required disabled={pending} />
-        <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
+        <Textarea value={question} onChange={(e) => { setQuestion(e.target.value); setQuestionTooLong(false); }} rows={5} required disabled={pending} aria-invalid={questionTooLong || isOverCharLimit(question, maxQuestionChars, { trim: true }) || undefined} />
+        <CharLimitCounter count={charCount(question.trim())} max={maxQuestionChars} />
+        {questionTooLong ? <span role="alert" className="block text-sm text-red-400">{L("相談内容は1000文字以内にしてください")}</span> : null}
       </label>
       <label className="block space-y-1">
         <span className="text-xs text-slate-300">{L("動画を差し替える（任意・{maxReviewSeconds}秒まで）", { maxReviewSeconds })}</span>

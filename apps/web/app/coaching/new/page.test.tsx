@@ -1957,9 +1957,41 @@ it("#2089: 記入漏れが複数あるときは上から順に最初の箇所へ
   expect(scrolled).toEqual(["question"]);
   expect(container.textContent).toContain("相談内容を記入してください");
   // 相談内容の欄に結びつけて出す（本番点検 12/22）。
-  expect(container.querySelector("#review-question")?.getAttribute("aria-describedby")).toBe("review-question-empty-error");
+  expect(container.querySelector("#review-question")?.getAttribute("aria-describedby")?.split(" ")).toContain("review-question-empty-error");
   expect(container.querySelector("#review-question-empty-error")?.textContent).toBe("相談内容を記入してください");
   expect(document.activeElement).toBe(container.querySelector("#review-question"));
+});
+
+// 本体 #2289：相談内容は貼り付けても黙って切らない。上限超過はカウンターと文で示し、送信前に止めて欄へ移動する。直したらエラーは消える。
+it("#2289: 相談内容は1000文字を超えても切らず、超過を示して送信前に止める", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
+  mockReviewOpen([reviewCoach("c1")]);
+  await render();
+  await act(async () => {});
+  const textarea = container.querySelector<HTMLTextAreaElement>("#review-question")!;
+  expect(textarea.hasAttribute("maxlength")).toBe(false);
+  const setText = async (value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await setText("あ".repeat(1200));
+  expect(textarea.value).toHaveLength(1200);
+  const counter = container.querySelector("#review-question-counter")!;
+  expect(counter.textContent).toContain("1200/1000文字");
+  expect(counter.textContent).toContain("上限を200文字超えています。送信前に短くしてください");
+  expect(counter.getAttribute("data-char-limit")).toBe("over");
+  await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
+  await act(async () => fillSubject());
+  await act(async () => container.querySelector("form")!.requestSubmit());
+  expect(document.activeElement).toBe(container.querySelector("#review-question"));
+  expect(container.querySelector("#review-question-length-error")?.textContent).toBe("相談内容は1000文字以内にしてください");
+  expect(confirmSection()).toBeNull();
+  await setText("あ".repeat(950));
+  expect(container.querySelector("#review-question-length-error")).toBeNull();
+  expect(counter.getAttribute("data-char-limit")).toBe("near");
+  expect(counter.textContent).not.toContain("超えています");
 });
 
 // 本体 #2090：未成年×海外コーチは保護者許可チェックを出さず、理由を表示して止める。

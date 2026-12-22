@@ -25,6 +25,8 @@ import { applicationBlockMessage, applicationBlockReason, coachUnavailableMessag
 import { PurchaseConfirm } from "@/components/purchase-confirm";
 import { HealthInfoNotice } from "@/components/health-info-notice";
 import { Textarea } from "@/components/ui/textarea";
+import { CharLimitCounter } from "@/components/char-limit-counter";
+import { charCount, isOverCharLimit } from "@/lib/text-limit";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { VideoUploadState } from "@/components/video-upload-state";
@@ -37,6 +39,7 @@ import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import {
+  maxQuestionChars,
   maxReviewSeconds,
   maxVideoBytes,
   reviewEvents,
@@ -141,6 +144,7 @@ function StandardRequestPage() {
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [contactBlocked, setContactBlocked] = useState(false);
   const [questionEmpty, setQuestionEmpty] = useState(false);
+  const [questionTooLong, setQuestionTooLong] = useState(false);
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -453,6 +457,7 @@ function StandardRequestPage() {
 
     // 動画・相談内容の不足は、その欄のすぐ下に出す（本番点検 12/22：動画の不足が相談内容の下に出ていた）。
     setQuestionEmpty(false);
+    setQuestionTooLong(false);
     if (!file) {
       setVideoError(L("動画を選んでください"));
       problems.push({ scroll: form.querySelector('input[type="file"]') });
@@ -477,6 +482,9 @@ function StandardRequestPage() {
       problems.push({ scroll: field("question") });
     } else if (!question.trim()) {
       setQuestionEmpty(true);
+      problems.push({ scroll: field("question") });
+    } else if (isOverCharLimit(question, maxQuestionChars, { trim: true })) {
+      setQuestionTooLong(true);
       problems.push({ scroll: field("question") });
     }
     if (!estimate) problems.push({ scroll: area("estimate"), message: L("料金と受付状況を確認してから送信してください。") });
@@ -795,11 +803,10 @@ function StandardRequestPage() {
               id="review-question"
               name="question"
               value={question}
-              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); setQuestionEmpty(false); }}
-              aria-invalid={contactBlocked || questionEmpty || undefined}
-              aria-describedby={contactBlocked ? "review-question-contact-error" : questionEmpty ? "review-question-empty-error" : undefined}
+              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); setQuestionEmpty(false); setQuestionTooLong(false); }}
+              aria-invalid={contactBlocked || questionEmpty || questionTooLong || isOverCharLimit(question, maxQuestionChars, { trim: true }) || undefined}
+              aria-describedby={["review-question-counter", contactBlocked ? "review-question-contact-error" : questionEmpty ? "review-question-empty-error" : questionTooLong ? "review-question-length-error" : ""].filter(Boolean).join(" ")}
               rows={4}
-              maxLength={1000}
               required
               disabled={pending}
             />
@@ -811,7 +818,11 @@ function StandardRequestPage() {
             {questionEmpty ? (
               <span id="review-question-empty-error" role="alert" className="block text-sm text-red-400">{L("相談内容を記入してください")}</span>
             ) : null}
-            <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
+            {questionTooLong ? (
+              <span id="review-question-length-error" role="alert" className="block text-sm text-red-400">{L("相談内容は1000文字以内にしてください")}</span>
+            ) : null}
+            {/* 上限は入力中に見せ、貼り付けても黙って切らない（本体 #2289）。数え方は API と同じく前後の空白を除いた文字数。 */}
+            <CharLimitCounter id="review-question-counter" count={charCount(question.trim())} max={maxQuestionChars} />
             {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
             <p data-testid="review-info-request-notice" className="text-xs text-slate-300">{L("動画や相談内容だけでは分からない点がある場合、コーチから内容確認の質問が届くことがあります。届いたら24時間以内に答えると、その内容で添削が進みます。期限を過ぎると依頼は終了します。")}</p>
           </div>

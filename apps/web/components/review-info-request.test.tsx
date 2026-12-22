@@ -2,7 +2,8 @@
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SentBanner } from "./review-info-request";
+import { CoachInfoRequestForm, ResubmitForm, SentBanner } from "./review-info-request";
+import type { ReviewRequest } from "@/lib/types";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -56,4 +57,42 @@ it("画面中央のカードで出し、操作を止めない（本体 #2095）"
   expect(overlay.className).toContain("justify-center");
   expect(overlay.className).toContain("pointer-events-none");
   expect(overlay.className).not.toContain("top-4");
+});
+
+async function typeInto(textarea: HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, value);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+// 本体 #2289：再提出の相談内容は黙って切らず、超過を示して送信前に止め、直したらエラーを消す。
+it("#2289: 再提出の相談内容は1000文字を超えても切らず、送信前に止める", async () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const request = { id: "r1", question: "元の相談" } as unknown as ReviewRequest;
+  await act(async () => root.render(<ResubmitForm request={request} token="t" onChange={() => {}} />));
+  const textarea = container.querySelector("textarea")!;
+  expect(textarea.hasAttribute("maxlength")).toBe(false);
+  await typeInto(textarea, "あ".repeat(1001));
+  expect(textarea.value).toHaveLength(1001);
+  expect(container.textContent).toContain("1001/1000文字");
+  expect(container.textContent).toContain("上限を1文字超えています");
+  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(container.textContent).toContain("相談内容は1000文字以内にしてください");
+  expect(fetchSpy).not.toHaveBeenCalled();
+  await typeInto(textarea, "あ".repeat(1000));
+  expect(container.textContent).not.toContain("相談内容は1000文字以内にしてください");
+});
+
+it("#2289: コーチの差し戻し質問も1000文字超過は送信前に止める", async () => {
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  await act(async () => root.render(<CoachInfoRequestForm requestID="r1" token="t" onSent={() => {}} />));
+  const textarea = container.querySelector("textarea")!;
+  expect(textarea.hasAttribute("maxlength")).toBe(false);
+  await typeInto(textarea, "い".repeat(1001));
+  await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  expect(container.textContent).toContain("1000文字以内で書いてください");
+  expect(fetchSpy).not.toHaveBeenCalled();
+  await typeInto(textarea, "い".repeat(999));
+  expect(container.textContent).not.toContain("1000文字以内で書いてください");
 });

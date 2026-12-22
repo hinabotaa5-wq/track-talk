@@ -907,7 +907,8 @@ it("#2093: 日本語表示のスタンダードは文字数だけの案内・カ
   expect(posts).toEqual([]);
 });
 
-it("#2093: 英語表示のスタンダードは単語数だけの案内・カウンタで、文字数案内を出さない", async () => {
+// #2289 で改訂：上限は文字数で判定するので、英語表示でも各欄の「文字数/上限」を常に出す（12/22 録画で上限が送信後に初めて分かった）。
+it("#2093・#2289: 英語表示のスタンダードは単語数の案内に加え、各欄に語数と文字数/上限を出す", async () => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   const { en } = await import("@/lib/i18n-en");
   installEnglish(en);
@@ -919,21 +920,75 @@ it("#2093: 英語表示のスタンダードは単語数だけの案内・カウ
     );
     await renderPage();
     const form = [...container.querySelectorAll("form")].find((f) => f.textContent?.includes("170 words"))!;
-    expect(form.textContent).toContain("Write at least 170 words in total, aiming for about 230 words");
-    expect(form.textContent).not.toContain("characters");
-    expect(form.textContent).not.toContain("/1000");
+    expect(form.textContent).toContain("Write at least 170 words in total, aiming for about 230 words. Each section must also meet its minimum. Each section can be up to 1,000 characters.");
+    expect(form.textContent).toContain("0/1,000 characters");
     const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
     await fillTextarea(areas[0], "keep your hips tall");
-    expect(form.textContent).toContain("4 words");
+    expect(form.textContent).toContain("4 words · 19/1,000 characters");
+    expect(form.textContent).toContain("4 words in total · 166 more words in total.");
     await act(async () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(form.textContent).toContain("Enter the strong point in at least 30 words.");
     expect(form.textContent).toContain("Enter at least 170 words in total.");
-    expect(form.textContent).not.toContain("characters");
+    expect(form.textContent).not.toContain("over the limit");
   } finally {
     setActiveLocale("ja");
   }
+});
+
+// 本体 #2289：日本語の回答を英語表示で書いても、語数（「4 words」）ではなく文字数で出す（12/22 プレミアムコーチ録画）。
+it("#2289: 英語表示でも日本語の本文は語数を出さず文字数で数える", async () => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  const { en } = await import("@/lib/i18n-en");
+  installEnglish(en);
+  setActiveLocale("en");
+  localeState.value = "en";
+  try {
+    apiFetch.mockImplementation(async (path: string) =>
+      path.includes("/consultations") ? emptyRoom : { ...base, answer_min_length_version: 1 },
+    );
+    await renderPage();
+    const form = [...container.querySelectorAll("form")].find((f) => f.textContent?.includes("170 words"))!;
+    const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+    await fillTextarea(areas[0], "スタートの一歩目で腰が落ちています。".repeat(4));
+    expect(form.textContent).toContain("72/1,000 characters");
+    expect(form.textContent).not.toMatch(/\d+ words ·/);
+    expect(form.textContent).toContain("72 characters in total");
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
+// 本体 #2289：上限超過は送信前に止めて欄へ移動し、欄を直したら赤字のエラーを消す（12/22 録画では再送信まで残った）。
+it("#2289: 回答欄の1000文字超過は送信前に止まり、直すとエラーが消える", async () => {
+  const posts: unknown[] = [];
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (!options?.method && path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") posts.push(path);
+    return { ...base, answer_min_length_version: 1 };
+  });
+  await renderPage();
+  const form = responseForm();
+  expect(form.textContent).toContain("各項目は1000文字までです。");
+  const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
+  const scrolled: number[] = [];
+  areas.forEach((area, i) => { area.scrollIntoView = vi.fn(() => { scrolled.push(i); }); });
+  await fillTextarea(areas[0], "良".repeat(100));
+  await fillTextarea(areas[1], "改".repeat(1001));
+  await fillTextarea(areas[2], "ド".repeat(100));
+  await fillTextarea(areas[3], "明".repeat(100));
+  expect(form.textContent).toContain("1001/1000文字");
+  expect(form.textContent).toContain("上限を1文字超えています。送信前に短くしてください");
+  // 下限は満たしているので「下限クリア」は出るが、赤字は上限側だけ。
+  expect(form.querySelector('[data-char-limit="over"]')?.className).toContain("text-red-400");
+  await act(async () => submitButton("返答を送る").click());
+  expect(form.textContent).toContain("改善点は1000文字以内で入力してください");
+  expect(scrolled).toEqual([1]);
+  expect(posts).toEqual([]);
+  await fillTextarea(areas[1], "改".repeat(1000));
+  expect(form.textContent).not.toContain("改善点は1000文字以内で入力してください");
+  expect(form.textContent).not.toContain("超えています");
 });
 
 it("#2093: プレミアムのまとめは空欄不可で、100文字未満は送信前に止まる", async () => {
@@ -968,7 +1023,7 @@ it("#2093: プレミアムのまとめは空欄不可で、100文字未満は送
   expect(sent).toHaveLength(1);
 });
 
-it("#2093: 英語表示のプレミアムは単語数だけの案内・カウンタで、まとめ49 wordsは止まる", async () => {
+it("#2093・#2289: 英語表示のプレミアムは語数と文字数/上限を出し、まとめ49 wordsは止まる", async () => {
   const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
   const { en } = await import("@/lib/i18n-en");
   installEnglish(en);
@@ -989,8 +1044,7 @@ it("#2093: 英語表示のプレミアムは単語数だけの案内・カウン
     await renderPage();
     const form = container.querySelector('[data-testid="premium-response-form"]') as HTMLFormElement;
     expect(form.textContent).toContain("Write at least 100 words for each group and at least 50 words for the summary (the summary cannot be left blank).");
-    expect(form.textContent).not.toContain("characters");
-    expect(form.textContent).not.toContain("/2000");
+    expect(form.textContent).toContain("0/2,000 characters");
     const areas = [...form.querySelectorAll("textarea")] as HTMLTextAreaElement[];
     await fillTextarea(areas[0], words(99));
     await fillTextarea(areas[1], words(100));

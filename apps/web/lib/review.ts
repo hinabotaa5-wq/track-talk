@@ -50,6 +50,10 @@ export const reviewPayNotice: string | null = availableReviewPayMethods.includes
 // 確認質問への補足（本体 #1181、#1883 で新規質問は廃止し既存分のみ）。上限は API と同じ。
 export const reviewClarificationMaxChars = 1000;
 
+// スタンダードの相談内容（申込み・差し戻しの再提出）と、コーチの差し戻し質問の上限（API の review.go・review_info.go と同じ、本体 #2289）。
+export const maxQuestionChars = 1000;
+export const maxInfoRequestChars = 1000;
+
 // 廃止前（〜2026-11-13）の確認質問の理由。過去のデータの表示にだけ使う。
 // 本体 #1181 で復活した確認質問は自由記述だけで、理由は送らない。
 export const clarifyReasonLabels: Record<ClarifyReason, string> = {
