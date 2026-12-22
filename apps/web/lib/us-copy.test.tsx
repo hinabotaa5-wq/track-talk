@@ -50,7 +50,7 @@ it("確認画面にP・C・税・A・返金条件・48時間起算・年齢要�
   const text = rows.map((row) => `${row.label}: ${row.value}`).join("\n");
   expect(text).toContain("価格: $50.00");
   expect(text).toContain("クーポン: -$6.50");
-  expect(text).toContain("税: $2.61（別途徴収）");
+  expect(text).toContain("税: $2.61（価格に加算）");
   expect(text).toContain("総額: $46.11（表示額がそのまま請求額です）");
   expect(text).toContain("返金条件:");
   expect(text).toContain("全額を返金します");
