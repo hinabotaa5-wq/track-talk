@@ -142,9 +142,8 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     // 配送先欄（事前入力）と請求先欄の両方が出ているときは、後ろにある請求先欄を使う。
     const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" }).last();
     if (!(await line1.isVisible({ timeout: 3_000 }).catch(() => false))) {
-      // 事前入力のある経路で押すと、入力済みの住所のまま支払いが通ってしまう。押さずに止める。
-      if (prefilled) throw new Error("請求詳細の「変更」のあとに住所の1行目の欄が出ませんでした");
-      await payButton.click();
+      // 事前入力のある経路では押さない（入力済みの住所のまま支払いが通ってしまう）。
+      if (!prefilled) await payButton.click();
     }
     const expanded = await expect(line1).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
     if (!expanded) {
@@ -170,6 +169,7 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
         await single.press("Escape", { timeout: 3_000 }).catch(() => undefined);
       }
       if (!(await line1.isVisible().catch(() => false))) {
+        if (prefilled) throw new Error("請求詳細の「新しい住所」のあとに住所の1行目の欄が出ませんでした");
         await payButton.click().catch(() => undefined);
         await expect(line1).toBeVisible({ timeout: 15_000 });
       }
