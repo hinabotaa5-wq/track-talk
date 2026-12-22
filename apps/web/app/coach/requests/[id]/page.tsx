@@ -362,7 +362,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       return;
     }
     saveCoachAnswerDraft<PremiumAnswerDraft>(request.id, "premium", { sections, summary: videoFormat ? "" : summary, photos });
-  }, [dirty, sections, summary, photos, request.id]);
+  }, [dirty, sections, summary, photos, request.id, videoFormat]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { pending, acquire, release } = useActionLock();
   // 文字数下限（本体 #1924、#2285）。動画単位は動画ごと100文字／50 words。
