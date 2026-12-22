@@ -32,6 +32,8 @@ type SignupCaptcha struct {
 type PasswordUpdate struct {
 	Password        string `json:"password"`
 	CurrentPassword string `json:"current_password,omitempty"`
+	// Data は user_metadata への追加。パスワード設定済みの印に使う（#2267）。
+	Data map[string]any `json:"data,omitempty"`
 }
 
 func (a PasswordAPI) Signup(ctx context.Context, redirect string, params SignupParams, proof string) ([]byte, int, error) {

@@ -1355,6 +1355,7 @@ export const en: Readonly<Record<string, string>> = {
   "パスワードを設定しました。これからは {email} とパスワードでもログインできます。メールアドレスの変更もできるようになりました。他の端末ではログアウトされます。": "Your password is set. You can now also log in with {email} and your password, and you can change your email address. You'll be logged out on other devices.",
   "メールアドレスを変更する": "Change your email address",
   "いまは Google でログインしています。メールアドレスを変更するには、先にパスワードを設定してください。": "You're currently logged in with Google. To change your email address, set a password first.",
+  "パスワードを設定済みの方はこちら": "Already set a password? Continue here",
   "の変更": "Change ",
   "パスワードを忘れた方はこちら": "Forgot your password?",
   "いまのメールアドレスと同じです。": "This is your current email address.",

@@ -273,7 +273,9 @@ export function SetPasswordSection({ email }: { email: string }) {
         setError(L(pwned === "pwned" ? pwnedPasswordMessage : pwnedCheckUnavailableMessage));
         return;
       }
-      const { error: err } = await supabase.auth.updateUser({ password: values.password, nonce: code.trim() });
+      // Supabase はパスワードを設定しても email provider を追加しないため、
+      // 設定済みである印を user_metadata に付けて画面判定に使う（#2267）。
+      const { error: err } = await supabase.auth.updateUser({ password: values.password, nonce: code.trim(), data: { tt_password_set: true } });
       if (err) {
         setError(authErrorMessage(err));
         return;
@@ -341,7 +343,11 @@ export function AccountPageShell({ title, subject, path, children }: { title: st
 
   const email = session.user.email ?? "";
   const providers = session.user.app_metadata?.providers as string[] | undefined;
-  const hasPassword = providers ? providers.includes("email") : session.user.app_metadata?.provider === "email";
+  // Google起点の人がパスワードを設定しても providers に email は増えない（#2267）。
+  // 設定時に付けた印（user_metadata.tt_password_set）もパスワード有りとして扱う。
+  // 印は本人が書き換え可能なので、フォーム側のいまのパスワード確認は必須のままにする。
+  const hasPassword = (providers ? providers.includes("email") : session.user.app_metadata?.provider === "email")
+    || session.user.user_metadata?.tt_password_set === true;
 
   return (
     <div className="mx-auto max-w-md space-y-4">
