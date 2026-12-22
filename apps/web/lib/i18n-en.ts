@@ -4362,7 +4362,7 @@ export const en: Readonly<Record<string, string>> = {
   "{v0} words": "{v0} words",
   "{length}/{max}文字": "{length}/{max} characters",
   "（{length}/{max}文字）": "({length}/{max} characters)",
-  "上限{max}文字を超えたため、貼り付けた文章のうち{cut}文字は入力されませんでした": "The text you pasted was over the {max}-character limit, so {cut} characters were not entered.",
+  "上限{max}文字を超えたため、入力しようとした文章のうち{cut}文字は入力されませんでした": "The text was over the {max}-character limit, so {cut} characters were not entered.",
   "上限を{over}文字超えています。{over}文字以上減らしてください": "You are {over} characters over the limit. Please remove at least {over} characters.",
   "合計{total}/{min}字": "Total: {total}/{min} characters",
   "合計{total}/{min} words": "Total: {total}/{min} words",
