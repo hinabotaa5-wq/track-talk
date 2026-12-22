@@ -54,7 +54,7 @@ type fakeStripe struct {
 	customerKeys  map[string]string
 	failCustomers int
 	customerCalls int
-	accountReads     int
+	accountReads  int
 	// 返金に答えるまで待つ時間（同時に送ったときの確かめに使う）。
 	refundDelay time.Duration
 	// 返金の Idempotency-Key ごとの中身。Stripe と同じく、同じキーなら前の返金を返し、中身が違えば断る。
