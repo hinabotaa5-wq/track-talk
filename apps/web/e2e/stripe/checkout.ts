@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Frame, type Page } from "@playwright/test";
+import { expect, test, type Frame, type Page } from "@playwright/test";
 
 // 決済 E2E（e2e-stripe.yml）の円・ドルの両方の spec が使う手順。
 
@@ -83,19 +83,38 @@ export type CheckoutCard = {
   threeDSecure?: boolean;
   // 請求先住所を全部求められるとき（ドル決済の Checkout。run 49243188391 で確認）に入れる住所。州は2文字の記号。
   address?: { line1: string; city: string; state: string };
+  // 確認画面の請求先住所が Checkout に事前入力されているはずのとき（ドル決済、本体 #2248）。
+  // 住所は入れ直さず、事前入力・国 US・「請求先は配送先と同じ」を確かめてから、そのまま支払う。
+  // postal を省くと、上の postal（請求先の郵便番号）と同じとみなす。
+  prefilled?: { name: string; line1: string; city: string; state: string; postal?: string };
 };
 
-export async function payOnStripeCheckout(page: Page, { card, country, postal, threeDSecure = false, address }: CheckoutCard) {
+export async function payOnStripeCheckout(page: Page, { card, country, postal, threeDSecure = false, address, prefilled }: CheckoutCard) {
   await expect(page).toHaveURL(/^https:\/\/checkout\.stripe\.com\//, { timeout: 30_000 });
   const form = await checkoutFormFrame(page);
-  await form.getByRole("textbox", { name: "メールアドレス" }).fill("runner@example.com");
+  const email = form.getByRole("textbox", { name: "メールアドレス" });
+  if (await email.isEditable().catch(() => false)) await email.fill("runner@example.com");
   await form.getByRole("textbox", { name: "カード番号" }).fill(card);
   await form.getByRole("textbox", { name: "有効期限 (月/年)" }).fill("12 / 34");
   await form.getByRole("textbox", { name: "セキュリティコード" }).fill("123");
-  const name = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
-  if (await name.count()) await name.fill("TrackTalk E2E");
-  const countrySelect = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
-  if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
+  if (prefilled) {
+    const same = await expectPrefilledAddress(page, form, { ...prefilled, postal: prefilled.postal ?? postal });
+    if (address) {
+      // 申込みの州と違う請求先で支払う経路（全額返金の確かめ）だけ、「配送先と同じ」を外して請求先を入れ直す。
+      await same.uncheck({ timeout: 5_000 }).catch(() => undefined);
+      if (await same.isChecked().catch(() => false)) await same.click({ timeout: 5_000 }).catch(() => undefined);
+      await expect(same).not.toBeChecked({ timeout: 5_000 });
+      const names = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
+      if (await names.count()) await names.last().fill("TrackTalk E2E");
+      const countries = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
+      if (await countries.count()) await countries.last().selectOption({ label: country });
+    }
+  } else {
+    const name = form.getByRole("textbox", { name: /^(カードに記載された名前|氏名)$/ });
+    if (await name.count()) await name.fill("TrackTalk E2E");
+    const countrySelect = form.getByRole("combobox", { name: /^(国|国または地域)$/ });
+    if (await countrySelect.count()) await countrySelect.selectOption({ label: country });
+  }
   // Link（Stripe の情報保存）は最初からチェックが入っていて、電話番号を求められる。外して使わない。
   // 住所欄を開くための「支払う」より前に外す。run 49556545552 ではチェックが残ったまま
   // 「支払う」を押しても住所欄が開かなかったため、電話番号の未入力が先に止めた可能性を潰す。
@@ -106,7 +125,8 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     // 住所は最初、候補を出す1つの欄（combobox「住所」）だけが出ていて、1行目・市区町村・州・郵便番号の欄は隠れている。
     // 一度「支払う」を押すと、未入力の欄が全部開く（run 49243188391・49243748221 で確認）。開いてから入れる。
     // 開かないときは、単一の住所欄に触れて手入力の導線（あれば）を押すか、住所を入れて候補を選ぶ。
-    const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" });
+    // 配送先欄（事前入力）と請求先欄の両方が出ているときは、後ろにある請求先欄を使う。
+    const line1 = form.getByRole("combobox", { name: "住所 (1 行目)" }).last();
     await payButton.click();
     const expanded = await expect(line1).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
     if (!expanded) {
@@ -138,13 +158,33 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     }
     await line1.fill(address.line1);
     await line1.press("Escape");
-    await form.getByRole("textbox", { name: "市区町村" }).fill(address.city);
-    await form.getByRole("combobox", { name: "州" }).selectOption({ value: address.state });
+    await form.getByRole("textbox", { name: "市区町村" }).last().fill(address.city);
+    await form.getByRole("combobox", { name: "州" }).last().selectOption({ value: address.state });
   }
-  const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ });
-  if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
+  if (!prefilled || address) {
+    const postalBox = form.getByRole("textbox", { name: /郵便番号|ZIP/ }).last();
+    if (await postalBox.isVisible().catch(() => false)) await postalBox.fill(postal);
+  }
   await payButton.click();
   if (threeDSecure) await completeTestThreeDSecure(page);
+}
+
+// 本体 #2248：確認画面の請求先住所が、Checkout の配送先欄に事前入力されていることを確かめる。
+// 欄の表示名は Stripe の画面の版で変わりうるので、frame の中の入力欄の値の集まりで見る（住所はテスト用の架空のもの）。
+// 「請求先は配送先と同じ」のチェックが最初から入っていて、請求先の入れ直しが要らないことも確かめる。
+async function expectPrefilledAddress(page: Page, form: Frame, want: { name: string; line1: string; city: string; state: string; postal: string }) {
+  const values = async () => form.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select"))
+      .filter((el) => el.type !== "hidden")
+      .map((el) => el.value));
+  await expect.poll(values, { timeout: 20_000 }).toEqual(expect.arrayContaining([want.name, want.line1, want.city, want.state, want.postal, "US"]));
+  const same = form.getByRole("checkbox", { name: /請求.*同じ|同じ.*請求|same as shipping/i }).first();
+  // 画面の文言（配送先欄の見出し・説明）を記録する（デジタル提供と矛盾しないかの確認用、本体 #2248 方針7）。
+  const text = await form.locator("body").innerText().catch(() => "");
+  console.log(`[stripe-checkout-prefill] same-as-shipping checkboxes=${await same.count()} checked=${await same.isChecked().catch(() => "n/a")}\n${text}`);
+  await page.screenshot({ path: test.info().outputPath("checkout-prefilled.png"), fullPage: true }).catch(() => undefined);
+  await expect(same).toBeChecked({ timeout: 10_000 });
+  return same;
 }
 
 // Link の「情報を保存」を外す。Stripe の画面によっては、チェックボックス本体を押しても状態が変わらない

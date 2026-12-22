@@ -49,6 +49,11 @@ type fakeStripe struct {
 	// 支払い画面（Checkout Session）の作成を断らせるときの数（#2153）。
 	failSessions     int
 	failAccountReads bool
+	// 米国購入の Checkout 用に作った Customer（本体 #2248）。Idempotency-Key ごとに1つだけ作り、同じキーなら同じ ID を返す。
+	customers     []url.Values
+	customerKeys  map[string]string
+	failCustomers int
+	customerCalls int
 	accountReads     int
 	// 返金に答えるまで待つ時間（同時に送ったときの確かめに使う）。
 	refundDelay time.Duration
@@ -247,6 +252,25 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 				f.checkoutStates[id] = session
 			}
 			_ = json.NewEncoder(w).Encode(session)
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/customers":
+			f.customerCalls++
+			if f.failCustomers > 0 {
+				f.failCustomers--
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "api_error", "message": "synthetic failure"}})
+				return
+			}
+			if f.customerKeys == nil {
+				f.customerKeys = map[string]string{}
+			}
+			key := r.Header.Get("Idempotency-Key")
+			id, ok := f.customerKeys[key]
+			if !ok || key == "" {
+				f.customers = append(f.customers, r.PostForm)
+				id = fmt.Sprintf("cus_test_%d", len(f.customers))
+				f.customerKeys[key] = id
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": id})
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/accounts":
 			f.accounts = append(f.accounts, r.PostForm)
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "acct_" + r.PostForm.Get("metadata[profile_id]")})

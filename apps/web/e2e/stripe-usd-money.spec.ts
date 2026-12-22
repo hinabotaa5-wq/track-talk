@@ -57,7 +57,9 @@ async function confirmAndGoToCheckout(page: Page, total: string) {
 
 async function pay(page: Page, card: string, billing: typeof oregon) {
   await payOnStripeCheckout(page, { card, country: "アメリカ合衆国", postal: billing.postal, threeDSecure: true,
-    address: { line1: billing.line1, city: billing.city, state: billing.state } });
+    // 確認画面の請求先住所（オレゴン州）が事前入力される（本体 #2248）。州の違う請求先で払う経路だけ、Checkout で請求先を入れ直す。
+    prefilled: { name: "TrackTalk E2E", line1: oregon.line1, city: oregon.city, state: oregon.state, postal: oregon.postal },
+    address: billing === oregon ? undefined : { line1: billing.line1, city: billing.city, state: billing.state } });
   // 支払いのあとは決済状況のページに戻る。注文の確定（または返金の経路）は Webhook で決まるので、ここでは戻ったことだけを見る。
   await expect(page).toHaveURL(/\/coaching\/checkout\/[0-9a-f-]{36}$/, { timeout: 90_000 });
 }
