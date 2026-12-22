@@ -27,6 +27,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { UploadProgress } from "@/components/upload-progress";
+import { CharCounter } from "@/components/text-length";
+import { pasteCutCount } from "@/lib/text-length";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { VideoUploadState, type VideoUploadStatus } from "@/components/video-upload-state";
 import { VideoFileInput } from "@/components/video-file-input";
@@ -170,6 +172,8 @@ export function PremiumRequestForm() {
   const [subjectErrors, setSubjectErrors] = useState<Record<number, Exclude<SubjectDescriptionError, null>>>({});
   // 記入のないグループの key（本体 #1269：意識・目的・見てほしいことは必須）。
   const [noteErrors, setNoteErrors] = useState<number[]>([]);
+  // グループ説明へ貼り付けて切れた文字数（グループの key → 切れた数。本体 #2287）。
+  const [noteTruncation, setNoteTruncation] = useState<Record<number, number>>({});
   const [videoErrors, setVideoErrors] = useState<number[]>([]);
   // 動画の制限（長さ・容量）や種別で弾いた理由。グループごとにファイル名付きで出す（本体 #2089）。
   const [groupVideoError, setGroupVideoError] = useState<{ groupKey: number; text: string } | null>(null);
@@ -994,9 +998,23 @@ export function PremiumRequestForm() {
                   <label className="block space-y-1">
                     <span className="block text-xs font-semibold text-slate-300">{L("何を意識して取り組んでいるか・何が目的か・何を見てほしいか")}</span>
                     <Textarea rows={2} name="focus_note" data-note-key={group.key} data-contact-field={noteField} value={group.focus_note}
-                      onChange={(e) => { updateGroup(group.key, { focus_note: e.target.value }); setNoteErrors((prev) => prev.filter((k) => k !== group.key)); }}
+                      onChange={(e) => {
+                        updateGroup(group.key, { focus_note: e.target.value });
+                        setNoteErrors((prev) => prev.filter((k) => k !== group.key));
+                        if (e.target.value.length < premiumGroupInputLimits.focus_note) {
+                          setNoteTruncation((prev) => ({ ...prev, [group.key]: 0 }));
+                        }
+                      }}
+                      onPaste={(e) => {
+                        const el = e.currentTarget;
+                        setNoteTruncation((prev) => ({
+                          ...prev,
+                          [group.key]: pasteCutCount(el.value, el.selectionStart, el.selectionEnd, e.clipboardData.getData("text"), premiumGroupInputLimits.focus_note),
+                        }));
+                      }}
                       placeholder={L("例：加速局面で前傾を保つことを意識している。接地の仕方を見てほしい")} maxLength={premiumGroupInputLimits.focus_note}
                       aria-required aria-invalid={contactField === noteField || noteErrors.includes(group.key) || undefined} disabled={pending} />
+                    <CharCounter value={group.focus_note} max={premiumGroupInputLimits.focus_note} cut={noteTruncation[group.key] ?? 0} />
                     {contactField === noteField ? contactError : null}
                     {noteErrors.includes(group.key) ? <span role="alert" className="block text-sm text-red-400">{L("グループ{n}（{label}）", { n: groupIndex + 1, label: premiumKindLabels[group.kind] })}{L("：")}{L("このグループの説明を入力してください")}</span> : null}
                   </label>
