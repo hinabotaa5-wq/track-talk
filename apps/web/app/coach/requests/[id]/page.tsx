@@ -21,7 +21,7 @@ import { CoachingConsultations } from "@/components/coaching-consultations";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
+import { coachEventLabels } from "@/lib/coach-recruit";
 import { coachingMessagingEnabled } from "@/lib/features";
 import {
   answerMinState,
@@ -624,7 +624,7 @@ export default function CoachReviewRequestPage() {
     <div className="mx-auto max-w-md space-y-6">
       <div className="space-y-1">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
-          <span>{coachEventLabels[request.event]} · {coachTierLabels[request.tier]}</span>
+          <span>{coachEventLabels[request.event]}</span>
           {isPremium(request) ? <PremiumBadge /> : null}
         </h1>
         {request.status === "in_review" ? (

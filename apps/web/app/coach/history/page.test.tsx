@@ -88,7 +88,9 @@ it("添削を1件ずつ、見出し・プラン印・返却日時・詳細への
     expect(container.querySelector("h1")?.textContent).toBe("履歴");
     const items = rows(container);
     expect(items).toHaveLength(2);
-    expect(items[0].textContent).toContain("100m · コーチ");
+    expect(items[0].textContent).toContain("100m");
+    // ティアは1種類だけなので行に出さない（本番点検 12/22）。
+    expect(items[0].textContent).not.toContain("· コーチ");
     expect(items[0].querySelector('[data-testid="standard-badge"]')?.textContent).toBe("スタンダード");
     expect(items[0].textContent).not.toContain("スタートを見てください");
     expect(items[0].textContent).toContain(`回答 ${formatDateTime("2026-11-24T03:00:00Z")}`);

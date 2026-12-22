@@ -7,7 +7,7 @@ import { apiFetch } from "@/lib/api";
 import { LoadError } from "@/components/load-error";
 import { formatDateTime } from "@/lib/format";
 import { t, type Locale } from "@/lib/i18n";
-import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
+import { coachEventLabels } from "@/lib/coach-recruit";
 import type { CoachRequests, CoachReviewRequest } from "@/lib/types";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
@@ -18,7 +18,7 @@ function RequestSummary({ request, locale }: { request: CoachReviewRequest; loca
   return (
     <div className="space-y-0.5">
       <p className="flex flex-wrap items-center gap-2 font-semibold text-white">
-        <span>{coachEventLabels[request.event]} · {coachTierLabels[request.tier]}</span>
+        <span>{coachEventLabels[request.event]}</span>
         {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
       </p>
       {request.status === "needs_info" ? null : <p className="text-xs text-slate-300">{t(locale, "coach.reviewing.due", { date: formatDateTime(request.due_at) })}</p>}

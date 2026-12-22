@@ -1,5 +1,6 @@
 "use client";
 import { PurchaseLegalLinks } from "@/components/purchase-legal-links";
+import { coachDisplayText } from "@/lib/coach-display";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { TranslationConsent } from "@/components/translation-consent";
 import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
@@ -139,6 +140,7 @@ function StandardRequestPage() {
   const [referralCode, setReferralCode] = useState(typeof draft.referralCode === "string" ? draft.referralCode : "");
   const [referralWarning, setReferralWarning] = useState<ReferralWarning>(false);
   const [contactBlocked, setContactBlocked] = useState(false);
+  const [questionEmpty, setQuestionEmpty] = useState(false);
   const guard = useSolicitationGuard();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
@@ -451,8 +453,11 @@ function StandardRequestPage() {
     };
     const problems: ProblemTarget[] = [];
 
+    // 動画・相談内容の不足は、その欄のすぐ下に出す（本番点検 12/22：動画の不足が相談内容の下に出ていた）。
+    setQuestionEmpty(false);
     if (!file) {
-      problems.push({ scroll: form.querySelector('input[type="file"]'), message: L("動画を選んでください") });
+      setVideoError(L("動画を選んでください"));
+      problems.push({ scroll: form.querySelector('input[type="file"]') });
     } else if (file.size > maxVideoBytes) {
       setVideoError(`${file.name}${L("：")}${L("100MB以内の動画にしてください")}`);
       problems.push({ scroll: form.querySelector('input[type="file"]') });
@@ -473,7 +478,8 @@ function StandardRequestPage() {
       setContactBlocked(true);
       problems.push({ scroll: field("question") });
     } else if (!question.trim()) {
-      problems.push({ scroll: field("question"), message: L("相談内容を記入してください") });
+      setQuestionEmpty(true);
+      problems.push({ scroll: field("question") });
     }
     if (!estimate) problems.push({ scroll: area("estimate"), message: L("料金と受付状況を確認してから送信してください。") });
     if (coach && isForeignCoach(coach.country_code) && !foreignConsent) {
@@ -647,7 +653,7 @@ function StandardRequestPage() {
       ) : confirming ? (
         <div className="space-y-3">
           <PurchaseConfirm
-            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coach?.name ?? undefined, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
+            rows={reviewConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined, method: method === "coupon" ? "card" : method, priceYen: totalPrice, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", hasVideo: !!file, question, subjectDescription, eventLabel: coachEventLabels[event], videoFileName: file?.name ?? null, videoFileSizeBytes: file?.size ?? null, coachName: coachDisplayText(coach?.name, coach?.name_en) ?? undefined, athleteInfo, offerTitles: coach ? offerTitles(coachOfferExtrasHidden ? undefined : coach.offer_items) : undefined, usAmounts })}
             confirmLabel={method === "coupon" && !cashPayment ? L("確定してクーポンで送る") : L("確定してお支払いへ")}
             onConfirm={() => void send()}
             confirmDisabled={!usConsentReady || !usTaxReady}
@@ -791,9 +797,9 @@ function StandardRequestPage() {
               id="review-question"
               name="question"
               value={question}
-              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); }}
-              aria-invalid={contactBlocked || undefined}
-              aria-describedby={contactBlocked ? "review-question-contact-error" : undefined}
+              onChange={(e) => { setQuestion(e.target.value); setContactBlocked(false); setQuestionEmpty(false); }}
+              aria-invalid={contactBlocked || questionEmpty || undefined}
+              aria-describedby={contactBlocked ? "review-question-contact-error" : questionEmpty ? "review-question-empty-error" : undefined}
               rows={4}
               maxLength={1000}
               required
@@ -803,6 +809,9 @@ function StandardRequestPage() {
               <span id="review-question-contact-error" role="alert" className="block text-sm text-red-400">
                 {L("外部の連絡先（URL・メール・SNS IDなど）は送れません。")}
               </span>
+            ) : null}
+            {questionEmpty ? (
+              <span id="review-question-empty-error" role="alert" className="block text-sm text-red-400">{L("相談内容を記入してください")}</span>
             ) : null}
             <span className="block text-xs text-slate-300">{L("{length}/1000文字", { length: question.length })}</span>
             {/* 差し戻し（内容確認）があり得ることの事前の見通し（本体 #1178）。注意書きではなく地の文で常時出す。 */}
@@ -864,9 +873,9 @@ function StandardRequestPage() {
             </p>
           ) : null}
           {coachID ? <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p> : null}
-          {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
+          {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} countryCode={coach.country_code} kind="standard" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
           {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
-          {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coach.name ?? L("名前なし")} kind="standard" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
+          {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} kind="standard" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
           {usOrderingClosed(residence) ? (
             <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} />
           ) : (
