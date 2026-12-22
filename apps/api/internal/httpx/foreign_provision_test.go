@@ -245,6 +245,34 @@ func TestForeignProvisionAssignGuardWithoutConsent(t *testing.T) {
 	}
 }
 
+// 米国居住の申込者が米国のコーチに申し込む場合は特定同意を求めない（2026-12-22 運営者決定）ので、
+// 同意の記録が無くても割り当てる。英国のコーチには従来どおり記録が要る。
+func TestForeignProvisionAssignUSBuyerUSCoachWithoutConsent(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupCoachChoice(t)
+	admin := adminToken(t, h)
+	coachID, _ := foreignOnDutyCoach(t, h, admin, "US")
+	athleteID, athlete := demoRequester(t, h, admin)
+
+	b := withForeignConsent(standardBodyFor(t, h, athlete, coachID))
+	rec := createReviewWith(t, h, athlete, "card", b)
+	if rec.Code != 201 {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct{ ID string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	execSQLArgs(t, `DELETE FROM foreign_provision_records WHERE ref_id = $1`, created.ID)
+	// 割当の時点で申込者の申告居住国が米国なら、同意の記録が無くても割り当てる。
+	execSQLArgs(t, `INSERT INTO profile_residences (user_id, country, state) VALUES ($1, 'US', 'CA')
+		ON CONFLICT (user_id) DO UPDATE SET country = 'US', state = 'CA'`, athleteID)
+	payChosenReview(t, h, created.ID, "card")
+	var assignedCoach *string
+	queryRowArgs(t, `SELECT coach_id FROM review_requests WHERE id = $1`, []any{created.ID}, &assignedCoach)
+	if assignedCoach == nil || *assignedCoach != coachID.String() {
+		t.Fatalf("US buyer x US coach should be assigned without consent record: coach=%v", assignedCoach)
+	}
+}
+
 // T7：おまかせ割当の候補に海外コーチが入らない。
 func TestForeignProvisionRandomAssignExcludesForeign(t *testing.T) {
 	fakeCoachingCloudinary(t)

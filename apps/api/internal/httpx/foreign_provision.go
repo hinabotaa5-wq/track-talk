@@ -43,6 +43,16 @@ func isForeignCoach(countryCode string) bool {
 	return countryCode != "" && countryCode != "JP"
 }
 
+// foreignConsentRequired は、申込者の申告居住国とコーチの国から、特定同意と記録が要るかを決める。
+// 米国居住の方が米国のコーチに申し込むときは求めない（2026-12-22 運営者決定）。
+// Web の lib/foreign-coach-consent.ts の foreignConsentRequired と同じ判定にする。
+func foreignConsentRequired(buyerCountry, coachCountry string) bool {
+	if !isForeignCoach(coachCountry) {
+		return false
+	}
+	return !(buyerCountry == "US" && coachCountry == "US")
+}
+
 // foreignCoachCountrySupported は受付可能な海外コーチの国か。当面 US と GB のみで、
 // それ以外の国は28条の情報提供文を用意するまで fail closed にする。
 func foreignCoachCountrySupported(countryCode string) bool {
