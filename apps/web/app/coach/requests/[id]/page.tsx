@@ -647,7 +647,7 @@ export default function CoachReviewRequestPage() {
       if (document.visibilityState !== "visible") return;
       apiFetch<CoachReviewRequest>(`/v1/coach/requests/${id}`, { token })
         .then((d) => setRequest((prev) => (prev && prev.id === d.id ? { ...prev, ...d } : d)))
-        .catch(() => {});
+        .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
   }, [token, id, translationPending]);
