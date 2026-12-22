@@ -101,8 +101,10 @@ export async function payOnStripeCheckout(page: Page, { card, country, postal, t
     const billing = await expectPrefilledAddress(form, { ...prefilled, postal: prefilled.postal ?? postal });
     if (address) {
       // 申込みの州と違う請求先で支払う経路（全額返金の確かめ）だけ、「請求詳細」の「変更」から請求先を入れ直す。
+      // 「変更」で保存済みの住所の一覧と「新しい住所」が出る（run 50958792095）。「新しい住所」で入力欄を開く。
       await billing.getByRole("button", { name: "変更" }).click();
-      // 「変更」のあとに開く欄の形を記録する（選択肢の長い一覧は省く）。
+      await billing.getByRole("button", { name: "新しい住所" }).click();
+      // 開いた欄の形を記録する（選択肢の長い一覧は省く）。
       await form.waitForTimeout(1_500);
       const tree = (await form.locator("body").ariaSnapshot().catch(() => "")).split("\n").filter((l) => !/- option "/.test(l)).join("\n");
       console.log(`[stripe-billing-edit]\n${tree}`);
