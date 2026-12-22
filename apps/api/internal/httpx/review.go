@@ -34,6 +34,17 @@ const demoCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 // 添削を受け付ける種目。いまは100m・200m・400m（Web の reviewEvents と同じ種目・同じ並びにする）。
 var reviewEvents = []string{"100m", "200m", "400m"}
 
+// acceptsReviewEvent は、コーチの担当種目に添削を受け付ける種目が1つでも含まれるか。
+// 含まれないコーチには誰も申し込めないため、公開面（一覧・詳細・特集）に出さない（点検 2026-12-22 M3）。
+func acceptsReviewEvent(events []string) bool {
+	for _, e := range events {
+		if validReviewEvent(e) {
+			return true
+		}
+	}
+	return false
+}
+
 func validReviewEvent(event string) bool {
 	return oneOf(event, reviewEvents)
 }

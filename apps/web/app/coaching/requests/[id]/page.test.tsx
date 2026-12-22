@@ -954,6 +954,13 @@ it("Stripeからの支払い同期後も状態・支払い文は出さず、紹�
     expect(cancelButton(container)).toBeDefined();
     expect(container.textContent).toContain("あなたの紹介コード ABC123");
     expect(container.textContent).toContain("友達1人の購入ごとに20%OFFクーポン1枚");
+    // 点検 L4：支払い完了の知らせを先頭に、紹介の案内は状態・注文内容の後に出す。
+    const done = container.querySelector('[role="status"]');
+    expect(done?.textContent).toBe("お支払いが完了し、依頼を受け付けました。");
+    const h1 = container.querySelector("h1")!;
+    const referral = [...container.querySelectorAll("section")].find((el) => el.textContent?.includes("あなたの紹介コード ABC123"))!;
+    expect(done!.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(h1.compareDocumentPosition(referral) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector("section h2")?.classList).toContain("text-sm");
     for (const text of ["購入すると、紹介コードが発行されます。", "付与日", "有効期限 2027", "このコードは終了しました。"]) expect(container.textContent).not.toContain(text);
     // 本体 #1601：compact でも紹介条件（3,000円以上・有効期限6か月・本人のみ）は出す。

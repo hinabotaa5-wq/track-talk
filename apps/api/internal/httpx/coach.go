@@ -1178,21 +1178,50 @@ func (s *Server) getPublicCoach(w http.ResponseWriter, r *http.Request) {
 		publicCoachNotFound(w)
 		return
 	}
-	// 「このコーチの添削で得られるもの」と見本動画（本体 #1086）。詳細だけに出す（一覧カードには出さない）。
-	// 固定の4項目は Web が訳つきで並べ、ここではコーチの追加項目（原文のまま）と見本動画だけを返す。
-	offers, err := s.effectiveCoachOffers(r.Context(), s.q, []uuid.UUID{id})
-	if err != nil {
+	if err := s.addPublicCoachDetailFields(r.Context(), out); err != nil {
 		MapDBError(w, err)
 		return
 	}
-	out[0]["offer_items"] = offers[id].Items
-	out[0]["demo_videos"] = s.demoVideosJSON(offers[id].Videos, false)
-	// 追加項目・見本動画を非表示にしているあいだは、公開 API からも出さない（穴調査 5-2-8、本体 #2060）。
-	if coachOffersHidden {
-		out[0]["offer_items"] = []string{}
-		out[0]["demo_videos"] = []any{}
-	}
 	JSON(w, http.StatusOK, out[0])
+}
+
+// addPublicCoachDetailFields は、公開コーチ詳細だけに出す項目を足す（一覧カードには出さない）。
+// 「このコーチの添削で得られるもの」と見本動画（本体 #1086）。固定の4項目は Web が訳つきで並べ、
+// ここではコーチの追加項目（原文のまま）と見本動画だけを返す。
+// 詳細（GET /v1/coaches/{id}）と特集の一覧（GET /v1/coaching/featured-coaches の coaches）で同じ形にする。
+func (s *Server) addPublicCoachDetailFields(ctx context.Context, coaches []map[string]any) error {
+	ids := make([]uuid.UUID, 0, len(coaches))
+	for _, c := range coaches {
+		if id, ok := publicCoachID(c); ok {
+			ids = append(ids, id)
+		}
+	}
+	offers, err := s.effectiveCoachOffers(ctx, s.q, ids)
+	if err != nil {
+		return err
+	}
+	for _, c := range coaches {
+		id, _ := publicCoachID(c)
+		c["offer_items"] = offers[id].Items
+		c["demo_videos"] = s.demoVideosJSON(offers[id].Videos, false)
+		// 追加項目・見本動画を非表示にしているあいだは、公開 API からも出さない（穴調査 5-2-8、本体 #2060）。
+		if coachOffersHidden {
+			c["offer_items"] = []string{}
+			c["demo_videos"] = []any{}
+		}
+	}
+	return nil
+}
+
+func publicCoachID(c map[string]any) (uuid.UUID, bool) {
+	switch v := c["id"].(type) {
+	case uuid.UUID:
+		return v, true
+	case string:
+		id, err := uuid.Parse(v)
+		return id, err == nil
+	}
+	return uuid.UUID{}, false
 }
 
 // coachIsPublic は、コーチが公開コーチ詳細に出る条件（承認・公開価格・特集で隠れていない）を満たすか。
@@ -1227,6 +1256,9 @@ func (s *Server) publicCoaches(ctx context.Context, coachID *uuid.UUID) ([]map[s
 		return nil, err
 	}
 	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return featured.hidden(c.ProfileID) })
+	// 添削を受け付ける種目（100m・200m・400m）を1つも担当していないコーチは、申し込めないので公開面に出さない
+	// （点検 2026-12-22 M3。以前は特集・一覧に申込みボタン付きで出て、申込み画面で止まっていた）。
+	rows = slices.DeleteFunc(rows, func(c db.ListPublicCoachesRow) bool { return !acceptsReviewEvent(c.Events) })
 	// 公開表示には有効価格が要る（規約第5条「価格が承認され」、本体 #1895）。
 	// 価格未承認の承認済みコーチは一覧・詳細に出さない（詳細は coach_not_public）。
 	coachIDs := make([]uuid.UUID, 0, len(rows))

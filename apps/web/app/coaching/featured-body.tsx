@@ -20,6 +20,10 @@ export default function FeaturedBody({ children }: { children?: ReactNode }) {
   const [coachIDs, setCoachIDs] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // 表示部品の読み込みを、特集の一覧の取得と並べて始める（取得が終わってから読み込み始めると1段待ちが増える。点検 2026-12-22 M2）。
+  useEffect(() => {
+    void import("./featured-coach-view").catch(() => {});
+  }, []);
   useEffect(() => {
     let cancelled = false;
     loadFeaturedCoachIDs().then(

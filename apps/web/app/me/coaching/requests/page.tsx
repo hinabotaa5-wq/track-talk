@@ -20,6 +20,8 @@ import { Suspense, useEffect, useState } from "react";
 // 運営者決定（2026-12-05、本体 #1267）：?plan=premium ではプレミアムの依頼だけを「プレミアムの依頼」として、
 // それ以外（クエリなし・未知の値）ではプレミアム以外の依頼だけを「スタンダードの依頼」として出す。
 // 取得（per_page=50）は変えず、取得済みの一覧をクライアント側で絞り込む。
+// 50件を超える人は「さらに前の依頼を見る」で次の50件を足していく（点検 2026-12-22 L3。以前は古い依頼に辿り着けなかった）。
+const PER_PAGE = 50;
 function MyReviewRequestsPage() {
   const { session, token, loading } = useAuth();
   const router = useRouter();
@@ -29,6 +31,9 @@ function MyReviewRequestsPage() {
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [page, setPage] = useState(1);
+  const [moreLoading, setMoreLoading] = useState(false);
+  const [moreError, setMoreError] = useState("");
 
   useEffect(() => {
     if (!loading && !session) {
@@ -40,10 +45,12 @@ function MyReviewRequestsPage() {
   useEffect(() => {
     if (!token) return;
     let cancelled = false;
-    apiFetch<{ requests: MyReviewRequestListItem[]; meta: Meta }>("/v1/me/coaching/requests?per_page=50", { token })
+    apiFetch<{ requests: MyReviewRequestListItem[]; meta: Meta }>(`/v1/me/coaching/requests?per_page=${PER_PAGE}`, { token })
       .then((d) => {
         if (cancelled) return;
         setRequests(d.requests ?? []);
+        setPage(1);
+        setMoreError("");
         setTotal(typeof d.meta?.total === "number" ? d.meta.total : null);
         setError("");
       })
@@ -54,6 +61,27 @@ function MyReviewRequestsPage() {
       cancelled = true;
     };
   }, [token, attempt]);
+
+  async function loadMore() {
+    if (!token || moreLoading) return;
+    setMoreLoading(true);
+    setMoreError("");
+    try {
+      const next = page + 1;
+      const d = await apiFetch<{ requests: MyReviewRequestListItem[]; meta: Meta }>(`/v1/me/coaching/requests?per_page=${PER_PAGE}&page=${next}`, { token });
+      // 読み込みの間に新しい依頼が増えると境目の行が重なるので、ID で重複を除く。
+      setRequests((current) => {
+        const seen = new Set((current ?? []).map((r) => r.id));
+        return [...(current ?? []), ...(d.requests ?? []).filter((r) => !seen.has(r.id))];
+      });
+      if (typeof d.meta?.total === "number") setTotal(d.meta.total);
+      setPage(next);
+    } catch {
+      setMoreError(L("読み込みに失敗しました"));
+    } finally {
+      setMoreLoading(false);
+    }
+  }
 
   if (error && !requests) {
     return (
@@ -94,6 +122,14 @@ function MyReviewRequestsPage() {
           </li>
         ))}
       </ul>
+      {typeof total === "number" && requests.length < total ? (
+        <div className="space-y-2 text-center">
+          {moreError ? <p role="alert" className="text-sm text-red-300">{moreError}</p> : null}
+          <button type="button" onClick={() => void loadMore()} disabled={moreLoading} className="min-h-11 rounded-full border border-white/25 bg-white/10 px-4 text-sm text-white disabled:opacity-60">
+            {moreLoading ? L("読み込み中...") : L("さらに前の依頼を見る")}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -93,7 +93,7 @@ func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 	}
 	public := make(map[uuid.UUID]bool, len(rows))
 	for _, row := range rows {
-		if hasPublicPrice(prices[row.ProfileID]) {
+		if hasPublicPrice(prices[row.ProfileID]) && acceptsReviewEvent(row.Events) {
 			public[row.ProfileID] = true
 		}
 	}
@@ -103,7 +103,31 @@ func (s *Server) listFeaturedCoaches(w http.ResponseWriter, r *http.Request) {
 			out = append(out, id.String())
 		}
 	}
-	JSON(w, http.StatusOK, map[string]any{"coach_ids": out, "country": country, "capacity_full": capacityFull})
+	// 各コーチの詳細（GET /v1/coaches/{id} と同じ形）も並び順で返す。以前は Web が ID を受け取ってから
+	// 1人ずつ詳細を取りに行き、トップの表示が2往復待ちになっていた（点検 2026-12-22 M2）。
+	// 詳細の公開条件を満たさないコーチ（詳細が 404 になるコーチ）は coaches に入れない。
+	details, err := s.publicCoaches(r.Context(), nil)
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
+	byID := make(map[string]map[string]any, len(details))
+	for _, c := range details {
+		if id, ok := publicCoachID(c); ok {
+			byID[id.String()] = c
+		}
+	}
+	coaches := make([]map[string]any, 0, len(out))
+	for _, id := range out {
+		if c, ok := byID[id]; ok {
+			coaches = append(coaches, c)
+		}
+	}
+	if err := s.addPublicCoachDetailFields(r.Context(), coaches); err != nil {
+		MapDBError(w, err)
+		return
+	}
+	JSON(w, http.StatusOK, map[string]any{"coach_ids": out, "coaches": coaches, "country": country, "capacity_full": capacityFull})
 }
 
 var errTestCoachFeatured = errors.New("test coach cannot be featured")

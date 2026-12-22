@@ -78,3 +78,20 @@ it("ログアウト失敗で破棄した先読み結果を再利用しない", a
   await expect(featured.loadFeaturedCoachDetails(ids)).resolves.toEqual([coach]);
   expect(fetch.mock.calls).toEqual([[idsPath], [detailPath], [idsPath], [detailPath]]);
 });
+
+it("一覧の応答に詳細が入っていれば、最初の表示は詳細を取りに行かず、次の表示で取り直す（点検 M2）", async () => {
+  fetch.mockResolvedValueOnce({ coach_ids: [coach.id, "gone"], coaches: [coach] }).mockResolvedValue(coach);
+  const featured = await import("./featured-coaches");
+
+  const ids = await featured.loadFeaturedCoachIDs();
+  await expect(featured.loadFeaturedCoachDetails(ids)).resolves.toEqual([coach]);
+  expect(fetch.mock.calls).toEqual([[idsPath]]);
+
+  fetch.mockReset();
+  fetch.mockImplementation(async (path: string) => {
+    if (path === "/v1/coaches/gone") throw new (await import("./api")).ApiRequestError(404, "not found");
+    return coach;
+  });
+  await expect(featured.loadFeaturedCoachDetails(ids)).resolves.toEqual([coach]);
+  expect(fetch.mock.calls.map(([path]) => path)).toEqual([detailPath, "/v1/coaches/gone"]);
+});

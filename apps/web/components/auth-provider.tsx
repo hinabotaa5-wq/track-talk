@@ -271,6 +271,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // 保存領域が使えない端末では、消すものもない。
           }
         }
+        // 同じトークンでプロフィールを取得中・取得済みなら取り直さない。開いた直後は INITIAL_SESSION と
+        // SIGNED_IN が続けて届き、以前は毎回 /v1/me を2回取っていた（点検 2026-12-22 L1）。
+        // トークンが変わったとき（更新・別アカウント）は従来どおり取り直す。
+        const nextToken = next?.access_token ?? null;
+        if (nextToken && nextToken === tokenRef.current && next?.user?.id === userIdRef.current) {
+          if (profileInFlight.current) return;
+          if (profileRef.current) {
+            setLoading(false);
+            setSessionLoading(false);
+            return;
+          }
+        }
         const retryInitialUnauthorized = event === "INITIAL_SESSION" || event === "SIGNED_IN";
         void loadProfile(next?.access_token ?? null, next?.user?.id ?? null, retryInitialUnauthorized).finally(() => {
           if (active) {

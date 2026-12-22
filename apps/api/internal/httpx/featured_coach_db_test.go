@@ -305,3 +305,89 @@ func TestFeaturedPublicEndpointFiltersNonPublic(t *testing.T) {
 		t.Fatalf("want both ended coaches out, got %v", ids)
 	}
 }
+
+// 点検 2026-12-22 M2：特集の一覧は、各コーチの詳細（GET /v1/coaches/{id}）と同じ内容を並び順で coaches に入れて返す。
+// Web はこれで1往復で特集ページを描く。詳細が 404 になるコーチは coaches に入れない。
+func TestFeaturedPublicEndpointIncludesCoachDetails(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
+	admin := adminToken(t, h)
+	a, _ := onDutyCoach(t, h, admin)
+	b, _ := onDutyCoach(t, h, admin)
+	ended, _ := onDutyCoach(t, h, admin)
+	setFeaturedForTest(t, a, 2)
+	setFeaturedForTest(t, b, 1)
+	setFeaturedForTest(t, ended, 3)
+	execSQLArgs(t, `UPDATE coach_profiles SET status = 'ended', on_duty = false WHERE profile_id = $1`, ended)
+	rec := doJSON(t, h, http.MethodGet, "/v1/coaching/featured-coaches", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("featured endpoint %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		CoachIDs []string          `json:"coach_ids"`
+		Coaches  []json.RawMessage `json:"coaches"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Coaches) != 2 {
+		t.Fatalf("want 2 coaches (ended excluded), got %d: %s", len(out.Coaches), rec.Body.String())
+	}
+	for i, want := range []uuid.UUID{b, a} {
+		detail := doJSON(t, h, http.MethodGet, "/v1/coaches/"+want.String(), "", nil)
+		if detail.Code != http.StatusOK {
+			t.Fatalf("detail %d %s", detail.Code, detail.Body.String())
+		}
+		var got, exp map[string]any
+		if err := json.Unmarshal(out.Coaches[i], &got); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(detail.Body.Bytes(), &exp); err != nil {
+			t.Fatal(err)
+		}
+		gotJSON, _ := json.Marshal(got)
+		expJSON, _ := json.Marshal(exp)
+		if string(gotJSON) != string(expJSON) {
+			t.Fatalf("coaches[%d] differs from detail:\n got %s\nwant %s", i, gotJSON, expJSON)
+		}
+	}
+}
+
+// 点検 2026-12-22 M3：添削を受け付ける種目（100m・200m・400m）を1つも担当していないコーチは、
+// 申し込めないので特集・一覧・詳細に出さない。短距離を1つでも含めば出る。
+func TestPublicCoachesExcludeCoachesWithoutReviewEvent(t *testing.T) {
+	fakeCoachingCloudinary(t)
+	h, _ := setupStripeConfig(t, func(c *config.Config) { c.CoachingCoachList = true })
+	admin := adminToken(t, h)
+	jumper, _ := onDutyCoach(t, h, admin)
+	mixed, _ := onDutyCoach(t, h, admin)
+	setFeaturedForTest(t, jumper, 1)
+	setFeaturedForTest(t, mixed, 2)
+	execSQLArgs(t, `UPDATE coach_profiles SET events = ARRAY['long-jump'] WHERE profile_id = $1`, jumper)
+	execSQLArgs(t, `UPDATE coach_profiles SET events = ARRAY['long-jump','400m'] WHERE profile_id = $1`, mixed)
+	ids := featuredEndpointIDs(t, h, "")
+	has := func(want uuid.UUID) bool {
+		for _, id := range ids {
+			if id == want.String() {
+				return true
+			}
+		}
+		return false
+	}
+	if has(jumper) || !has(mixed) {
+		t.Fatalf("want long-jump-only coach out and 400m coach in, got %v", ids)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaches/"+jumper.String(), "", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("long-jump-only coach detail: want 404, got %d", rec.Code)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/v1/coaches/"+mixed.String(), "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("400m coach detail: want 200, got %d %s", rec.Code, rec.Body.String())
+	}
+	rec := doJSON(t, h, http.MethodGet, "/v1/coaches", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), jumper.String()) {
+		t.Fatalf("long-jump-only coach is listed: %s", rec.Body.String())
+	}
+}

@@ -110,7 +110,7 @@ it("支払い方法は単発だけを出し、PayPay の案内は出さない", 
   await render();
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  expect(choices).toEqual(["1,500円／回（税込）"]);
+  expect(choices).toEqual(["価格は、依頼するコーチが決まると表示されます"]);
   expect(payment?.querySelector("legend")?.textContent).toBe("お支払い方法");
   expect(container.textContent).not.toContain("販売者:");
   expect(container.querySelector('a[href="/terms"], a[href="/legal/commerce"]')).toBeNull();
@@ -170,7 +170,7 @@ it("クーポンがなければ単発のみで、チケットの選択肢は出�
   await render();
   const payment = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.startsWith("お支払い"));
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  expect(choices).toEqual(["1,500円／回（税込）"]);
+  expect(choices).toEqual(["価格は、依頼するコーチが決まると表示されます"]);
   expect(payment?.querySelector("a")).toBeNull();
   expect(container.textContent).not.toContain("チケット");
 });
@@ -203,7 +203,7 @@ it("お支払い方法にチケットの購入の入口を出さない（本体 
   await render();
   const payment = paymentFieldset();
   const choices = [...(payment?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
-  expect(choices).toEqual(["1,000円／回（税込）"]);
+  expect(choices).toEqual(["価格は、依頼するコーチが決まると表示されます"]);
   expect(payment?.querySelector("a")).toBeNull();
   expect(container.textContent).not.toContain("チケット（6枚）");
   expect(container.textContent).not.toContain("通常価格");
