@@ -2199,6 +2199,12 @@ const lightboxCounter = () => document.body.querySelector('[data-testid="coach-p
 const frames = async () => {
   await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
 };
+// jsdom 31.1 以降、requestAnimationFrame のスケジューラが setTimeout 方式になり、
+// 偽タイマーの間に要求されたフレームが useRealTimers で捨てられて二度と走らなくなる。
+// 閉じる遷移（250ms）は偽タイマーで進めず、実タイマーで待つ。
+const waitLightboxClose = async () => {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 260)); });
+};
 
 it("#1413 T8・T9：SNS 行は左詰めで、証拠リンクのあるコーチだけ先頭に「公式記録」ピルを出し、href は proof_url（別タブ・noopener）", async () => {
   withGallery({ proof_url: proofURL });
@@ -2322,35 +2328,25 @@ it("#1413 T11（補足3・4・5）：タップで拡大表示が滑らかに開�
   await act(async () => lightbox()?.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [] })));
   expect(lightboxCounter()).toBe("3/3");
   // Esc で閉じる：まず閉じた形へトランジションし、遷移の後で消える。
-  vi.useFakeTimers({ toFake: ["setTimeout"] });
-  try {
-    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
-    expect(lightbox()?.getAttribute("data-state")).toBe("closed");
-    expect(cls(lightbox())).toContain("opacity-0");
-    await act(async () => { vi.advanceTimersByTime(260); });
-    expect(lightbox()).toBeNull();
-  } finally {
-    vi.useRealTimers();
-  }
+  await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+  expect(lightbox()?.getAttribute("data-state")).toBe("closed");
+  expect(cls(lightbox())).toContain("opacity-0");
+  await waitLightboxClose();
+  expect(lightbox()).toBeNull();
   // 閉じるボタン・背景タップでも閉じる。
   for (const how of ["button", "backdrop"] as const) {
     await act(async () => (strip()?.querySelectorAll("button")[1] as HTMLButtonElement).click());
     await frames();
     expect(lightboxCounter()).toBe("2/3");
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
-    try {
-      if (how === "button") {
-        const close = [...(lightbox()?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === "閉じる") as HTMLButtonElement;
-        await act(async () => close.click());
-      } else {
-        const cell = lightbox()?.querySelector('[data-testid="coach-photo-lightbox-track"]')?.children[1] as HTMLElement;
-        await act(async () => cell.click());
-      }
-      await act(async () => { vi.advanceTimersByTime(260); });
-      expect(lightbox()).toBeNull();
-    } finally {
-      vi.useRealTimers();
+    if (how === "button") {
+      const close = [...(lightbox()?.querySelectorAll("button") ?? [])].find((b) => b.getAttribute("aria-label") === "閉じる") as HTMLButtonElement;
+      await act(async () => close.click());
+    } else {
+      const cell = lightbox()?.querySelector('[data-testid="coach-photo-lightbox-track"]')?.children[1] as HTMLElement;
+      await act(async () => cell.click());
     }
+    await waitLightboxClose();
+    expect(lightbox()).toBeNull();
   }
 });
 
@@ -2615,18 +2611,13 @@ it.each(["閉じる", "Escape"])("#1459 Z5：拡大中は背景で閉じず %s �
   expect(lightbox()!.getAttribute("data-state")).toBe("open");
   await act(async () => backdrop.click());
   expect(lightbox()!.getAttribute("data-state")).toBe("open");
-  vi.useFakeTimers({ toFake: ["setTimeout"] });
-  try {
-    await act(async () => {
-      if (how === "Escape") window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      else lightboxButton(how)!.click();
-    });
-    expect(lightbox()!.getAttribute("data-state")).toBe("closed");
-    await act(async () => { vi.advanceTimersByTime(260); });
-    expect(lightbox()).toBeNull();
-  } finally {
-    vi.useRealTimers();
-  }
+  await act(async () => {
+    if (how === "Escape") window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    else lightboxButton(how)!.click();
+  });
+  expect(lightbox()!.getAttribute("data-state")).toBe("closed");
+  await waitLightboxClose();
+  expect(lightbox()).toBeNull();
   const thumb = strip()!.querySelector("button")!;
   expect(document.activeElement).toBe(thumb);
   await act(async () => thumb.click());
@@ -2692,8 +2683,6 @@ async function release() {
 }
 
 describe("本体 #1502 下スワイプで閉じる", () => {
-  afterEach(() => vi.useRealTimers());
-
   it("D1：下へ120px引くと写真が追従し、離すと閉じて表示していた写真のサムネイルへフォーカスが戻る", async () => {
     await openZoomGallery({ profile_photo_urls: [photoURL(1), photoURL(2), photoURL(3)] });
     await act(async () => lightboxButton("次の画像")!.click());
@@ -2701,11 +2690,10 @@ describe("本体 #1502 下スワイプで閉じる", () => {
     await swipe([150, 160], [150, 220]);
     expect(zoomTrack().style.transform).toBe("translateX(calc(-100% + 0px)) translateY(120px)");
     expect(cls(zoomTrack())).not.toContain("transition-transform");
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
     await release();
     expect(lightbox()!.getAttribute("data-state")).toBe("closed");
     expect(lightboxCounter()).toBe("2/3");
-    await act(async () => { vi.advanceTimersByTime(260); });
+    await waitLightboxClose();
     expect(lightbox()).toBeNull();
     expect(document.activeElement).toBe(strip()!.querySelectorAll("button")[1]);
   });
@@ -2753,11 +2741,10 @@ describe("本体 #1502 下スワイプで閉じる", () => {
     expect(lightbox()!.getAttribute("data-state")).toBe("open");
     await swipe([170, 220]);
     expect(trackPull()).toBe("120");
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
     await release();
     expect(lightbox()!.getAttribute("data-state")).toBe("closed");
     expect(lightboxCounter()).toBe("2/2");
-    await act(async () => { vi.advanceTimersByTime(260); });
+    await waitLightboxClose();
     expect(lightbox()).toBeNull();
   });
 
@@ -2778,10 +2765,9 @@ describe("本体 #1502 下スワイプで閉じる", () => {
     expect(lightboxCounter()).toBe("1/1");
     expect(lightboxButton("次の画像")).toBeNull();
     await swipe([150, 220]);
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
     await release();
     expect(lightbox()!.getAttribute("data-state")).toBe("closed");
-    await act(async () => { vi.advanceTimersByTime(260); });
+    await waitLightboxClose();
     expect(lightbox()).toBeNull();
   });
 
@@ -2815,10 +2801,9 @@ describe("本体 #1502 下スワイプで閉じる", () => {
     const backdrop = zoomImage().parentElement!;
     await act(async () => backdrop.click());
     expect(lightbox()!.getAttribute("data-state")).toBe("open");
-    vi.useFakeTimers({ toFake: ["setTimeout"] });
     await act(async () => backdrop.click());
     expect(lightbox()!.getAttribute("data-state")).toBe("closed");
-    await act(async () => { vi.advanceTimersByTime(260); });
+    await waitLightboxClose();
     expect(lightbox()).toBeNull();
   });
 });
