@@ -24,7 +24,7 @@ import { coachEventLabels } from "@/lib/coach-recruit";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { PushPermissionGuide } from "@/components/push-permission-guide";
 import { apiFetch, ApiRequestError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatLocalDateTime, formatTimeLeft } from "@/lib/format";
 import { ReviewOrderSummary } from "@/components/review-order-summary";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { availableReviewPayMethods, helpfulLabels, reviewQuestionText, reviewStatusLabels, reviewVideosPurgedNote } from "@/lib/review";
@@ -329,10 +329,10 @@ function ReviewRequestView() {
           {/* 状態と期限は色に頼らずテキストで出す（CM-13、WCAG 2.2 AA 1.4.1）。 */}
           <p className="text-sm font-semibold text-slate-100">{L("状態: {v0}", { v0: request.canceled_at ? L("依頼をキャンセルしました") : request.withdrawal ? L("コーチの都合で終了しました") : request.status === "in_review" && !request.started_at ? L("着手待ち") : reviewStatusLabels[request.status] })}</p>
           {request.status === "in_review" ? (
-            <p className="text-sm text-slate-300">{L("回答期限: {v0}", { v0: formatDateTime(request.due_at) })}</p>
+            <DeadlineLine text={L("回答期限: {v0}", { v0: formatDateTime(request.due_at) })} iso={request.due_at} now={now} />
           ) : null}
           {request.status === "needs_info" && request.info_request ? (
-            <p className="text-sm text-slate-300">{L("再提出期限: {v0}", { v0: formatDateTime(request.info_request.resubmit_by) })}</p>
+            <DeadlineLine text={L("再提出期限: {v0}", { v0: formatDateTime(request.info_request.resubmit_by) })} iso={request.info_request.resubmit_by} now={now} />
           ) : null}
           <ReviewOrderSummary request={request} />
         </div>
@@ -458,5 +458,18 @@ export default function ReviewRequestPage() {
     <Suspense fallback={<PageLoading screen label={L("読み込み中...")} />}>
       <ReviewRequestView />
     </Suspense>
+  );
+}
+
+// 期限の行。日本時間を主に、端末が日本時間以外なら現地時刻を併記し、残り時間を付ける（#2294 F-4、コーチ側 #2286 と同じ形）。
+// 端末のタイムゾーンと「いま」に依存するので、useNow が入るまで（サーバー描画とハイドレーションの間）は日本時間だけを出す。
+function DeadlineLine({ text, iso, now }: { text: string; iso: string; now: number | null }) {
+  const local = now !== null ? formatLocalDateTime(iso) : null;
+  return (
+    <p className="text-sm text-slate-300">
+      {text}
+      {local ? <> · {L("あなたの現地時刻")}: {local}</> : null}
+      {now !== null ? <> · {formatTimeLeft(iso, now)}</> : null}
+    </p>
   );
 }

@@ -2,6 +2,8 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { installEnglish, setActiveLocale } from "@/lib/i18n";
+import { en } from "@/lib/i18n-en";
 
 // プレミアムの申込（本体 #1053、#2285 で動画単位）。動画1〜5本を送り、動画ごとに記入欄がある。
 // この時のタイム・風速は全動画に出る（コンディション欄は無い）。
@@ -71,6 +73,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  setActiveLocale("ja");
 });
 
 async function flush() {
@@ -225,12 +228,62 @@ it("#2285: 記入欄は必須（必須の表示は出さない）。未記入・
 
 // 本体 #1178 T2：プレミアムも差し戻しがあり得る（API にプランの制限なし）ので、動画・グループの入力欄の下に同じ案内文を常時出す。
 // 本体 #1201 T5：選手情報（任意）のラベルは「自己ベスト」（「PB（自己ベスト）」表記はやめた）。
+// スタンダードと揃えて単位「（秒）」を付ける（数字キーボード対応）。
 it("#1201 T5: 選手情報のラベルは「自己ベスト」と「目標タイム」", async () => {
   await render();
   const info = [...container.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
-  expect(info.querySelector('input[name="pb"]')!.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト");
+  expect(info.querySelector('input[name="pb"]')!.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト（秒）");
   expect(info.textContent).toContain("目標タイム");
   expect(container.textContent).not.toContain("PB（自己ベスト）");
+});
+
+// タイム欄はスタンダードと同じく数字キーボード（inputMode="decimal"）。type="number" にはせず、値は自由文のまま送る。風速は自由文なので付けない。
+it("タイム欄（自己ベスト・目標タイム・この時のタイム）は数字キーボードで、風速は付けない。ラベル・プレースホルダは数字の形", async () => {
+  await render();
+  await addVideo(groups()[0], "race.mp4");
+  const pb = container.querySelector('input[name="pb"]') as HTMLInputElement;
+  const goal = container.querySelector('input[name="goal_time"]') as HTMLInputElement;
+  const race = groups()[0].querySelector('input[name="race_time"]') as HTMLInputElement;
+  const wind = groups()[0].querySelector('input[name="wind_speed"]') as HTMLInputElement;
+  for (const input of [pb, goal, race]) {
+    expect(input.getAttribute("inputmode")).toBe("decimal");
+    expect(input.type).toBe("text");
+  }
+  expect(wind.getAttribute("inputmode")).toBeNull();
+  expect(wind.placeholder).toBe("例：-1.2、向かい風で強い");
+  expect(pb.closest("label")?.querySelector("span")?.textContent).toBe("自己ベスト（秒）");
+  expect(goal.closest("label")?.querySelector("span")?.textContent).toBe("目標タイム（秒）");
+  expect(race.closest("label")?.querySelector("span")?.textContent).toBe("この時のタイム（任意）");
+  expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["例：11.20", "例：10.90", "例：11.02"]);
+});
+
+it("英語表示でもタイム欄の単位とプレースホルダが英語で出て、日本語が残らない", async () => {
+  installEnglish(en);
+  setActiveLocale("en");
+  await render();
+  await addVideo(groups()[0], "race.mp4");
+  const pb = container.querySelector('input[name="pb"]') as HTMLInputElement;
+  const goal = container.querySelector('input[name="goal_time"]') as HTMLInputElement;
+  const race = groups()[0].querySelector('input[name="race_time"]') as HTMLInputElement;
+  const labels = [pb, goal, race].map((input) => input.closest("label")?.querySelector("span")?.textContent ?? "");
+  expect(labels.slice(0, 2)).toEqual(["Personal best (sec)", "Target time (sec)"]);
+  expect([pb.placeholder, goal.placeholder, race.placeholder]).toEqual(["e.g. 11.20", "e.g. 10.90", "e.g. 11.02"]);
+  for (const text of [...labels, pb.placeholder, goal.placeholder, race.placeholder]) expect(text).not.toMatch(/[\u3040-\u30ff\u4e00-\u9fff（）]/);
+  for (const input of [pb, goal, race]) expect(input.getAttribute("inputmode")).toBe("decimal");
+});
+
+it("自己ベスト・目標タイムは入力した文字列のまま送る（数字以外を含んでも変えない）", async () => {
+  await render();
+  await addGroup("レース");
+  await addVideo(groups()[0], "race.mp4");
+  await type(container.querySelector('input[name="pb"]') as HTMLInputElement, "11秒20（2025年）");
+  await type(container.querySelector('input[name="goal_time"]') as HTMLInputElement, "10.90");
+  await act(async () => button("申込み内容を確認する").click());
+  await act(async () => button("確定してお支払いへ").click());
+  await flush();
+  expect(created).toHaveLength(1);
+  expect(created[0].pb).toBe("11秒20（2025年）");
+  expect(created[0].goal_time).toBe("10.90");
 });
 
 it("T2: 内容確認の案内文を動画の組の下、お支払いの上に常時出す", async () => {

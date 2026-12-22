@@ -19,7 +19,7 @@ import (
 
 const postTranslationReply = `{"title_en":"Sprint video","body_en":"Start practice\n100m 10.95"}`
 
-func setupPostTranslation(t *testing.T, ai *fakeClaude, mutate func(*config.Config)) http.Handler {
+func setupPostTranslation(t *testing.T, ai *fakeOpenAI, mutate func(*config.Config)) http.Handler {
 	t.Helper()
 	endpoint := ai.serve(t)
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -30,8 +30,8 @@ func setupPostTranslation(t *testing.T, ai *fakeClaude, mutate func(*config.Conf
 	h := setupConfig(t, func(c *config.Config) {
 		c.PostTranslationEnabled = true
 		c.CoachProfileTranslationEnabled = false
-		c.AnthropicAPIKey = "synthetic-post-translation-key"
-		c.AnthropicEndpoint = endpoint
+		c.OpenAIAPIKey = "synthetic-post-translation-key"
+		c.OpenAIEndpoint = endpoint
 		c.CloudName = "demo"
 		c.CloudAPIKey = "key"
 		c.CloudAPISecret = "secret"
@@ -44,7 +44,7 @@ func setupPostTranslation(t *testing.T, ai *fakeClaude, mutate func(*config.Conf
 	return h
 }
 
-func postTranslationCalls(ai *fakeClaude) int {
+func postTranslationCalls(ai *fakeOpenAI) int {
 	ai.mu.Lock()
 	defer ai.mu.Unlock()
 	return len(ai.prompts)
@@ -90,7 +90,7 @@ func storedPostTranslation(t *testing.T, id string) (string, int) {
 
 // A1/A2/A5/A8/A11: write hooks, hash, deduplication, batch reads, prompt, stale fallback.
 func TestPostTranslationLifecycle(t *testing.T) {
-	ai := &fakeClaude{reply: postTranslationReply}
+	ai := &fakeOpenAI{reply: postTranslationReply}
 	h := setupPostTranslation(t, ai, nil)
 	tok := token(t, uuid.New())
 	p := createTranslationVideo(t, h, tok)
@@ -168,7 +168,7 @@ func TestPostTranslationFailures(t *testing.T) {
 		{"body limit", `{"title_en":"","body_en":"` + strings.Repeat("a", 30001) + `"}`, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ai := &fakeClaude{reply: tc.reply, status: tc.status}
+			ai := &fakeOpenAI{reply: tc.reply, status: tc.status}
 			h := setupPostTranslation(t, ai, nil)
 			tok := token(t, uuid.New())
 			p := createTranslationVideo(t, h, tok)
@@ -197,11 +197,11 @@ func TestPostTranslationFlags(t *testing.T) {
 		{"coach off", true, false, "test", 1}, {"coach on", true, true, "test", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ai := &fakeClaude{reply: postTranslationReply}
+			ai := &fakeOpenAI{reply: postTranslationReply}
 			h := setupPostTranslation(t, ai, func(c *config.Config) {
 				c.PostTranslationEnabled = tc.enabled
 				c.CoachProfileTranslationEnabled = tc.coach
-				c.AnthropicAPIKey = tc.key
+				c.OpenAIAPIKey = tc.key
 			})
 			tok := token(t, uuid.New())
 			p := createTranslationVideo(t, h, tok)
@@ -227,7 +227,7 @@ func TestPostTranslationBudget(t *testing.T) {
 		`INSERT INTO post_translation_attempts(attempted_at) SELECT clock_timestamp() FROM generate_series(1,10)`,
 	} {
 		t.Run(seed, func(t *testing.T) {
-			ai := &fakeClaude{reply: postTranslationReply}
+			ai := &fakeOpenAI{reply: postTranslationReply}
 			h := setupPostTranslation(t, ai, nil)
 			execSQLArgs(t, seed)
 			tok := token(t, uuid.New())
@@ -252,10 +252,10 @@ func TestPostTranslationBackfillScopeAndMigration(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"content":[{"type":"text","text":%q}],"stop_reason":"end_turn"}`, postTranslationReply)
+		_, _ = w.Write(openAICompleted("gpt-6.1-terra", postTranslationReply))
 	}))
 	defer endpoint.Close()
-	h := setupPostTranslation(t, &fakeClaude{}, func(c *config.Config) { c.AnthropicEndpoint = endpoint.URL })
+	h := setupPostTranslation(t, &fakeOpenAI{}, func(c *config.Config) { c.OpenAIEndpoint = endpoint.URL })
 	admin := uuid.New()
 	tok := token(t, admin)
 	postTranslationDecode(t, doJSON(t, h, "GET", "/v1/me", tok, nil), 200)
@@ -336,7 +336,7 @@ type postTranslationTransport func(*http.Request) (*http.Response, error)
 func (f postTranslationTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestPostTranslationExcludedWrites(t *testing.T) {
-	ai := &fakeClaude{reply: postTranslationReply}
+	ai := &fakeOpenAI{reply: postTranslationReply}
 	h := setupPostTranslation(t, ai, nil)
 	transport := http.DefaultTransport
 	http.DefaultTransport = postTranslationTransport(func(r *http.Request) (*http.Response, error) {
