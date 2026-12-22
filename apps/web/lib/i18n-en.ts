@@ -6,6 +6,7 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 export const en: Readonly<Record<string, string>> = {
   // コーチ側の流れ（本体 #2286）。
   "選手の依頼": "Athlete's request",
+  "翻訳を準備中です。表示中の文は原文です。": "Translation is being prepared. The text shown is the original.",
   "原文": "Original",
   "この依頼の報酬": "Your earnings for this request",
   "あなたの現地時刻": "Your local time",

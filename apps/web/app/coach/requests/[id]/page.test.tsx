@@ -286,7 +286,7 @@ it("B1: コーチ（en）には相談文が英語メイン＋日本語原文の�
   apiFetch.mockResolvedValue({ ...base, question_en: "My start is slow" });
   await renderPage();
   expect(container.textContent).toContain("My start is slow");
-  expect(container.querySelector("p[lang='ja']")?.textContent).toBe("Original: スタートが遅いです");
+  expect(container.querySelector("p[lang='ja']")?.textContent).toBe("原文: スタートが遅いです");
   expect(questionHeadings()).not.toContain("Your question");
   expect(questionHeadings()).not.toContain("相談内容");
 });
