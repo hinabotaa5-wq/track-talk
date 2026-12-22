@@ -86,6 +86,29 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
+func TestSecurityHeadersDefaultNoStoreAndHandlerOverride(t *testing.T) {
+	// handler が何も指定しなければ保存させない。
+	h := SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/me", nil))
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("default cache-control %q", got)
+	}
+
+	// 公開一覧のように handler が指定したら、それが残る（値は1つだけ）。
+	h = SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", publicListCache)
+		w.WriteHeader(http.StatusOK)
+	}))
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/products", nil))
+	if got := rec.Header().Values("Cache-Control"); len(got) != 1 || got[0] != publicListCache {
+		t.Fatalf("override cache-control %q", got)
+	}
+}
+
 func TestClientIPIgnoresSpoofedForwardedFor(t *testing.T) {
 	first := httptest.NewRequest(http.MethodPost, "/v1/posts", nil)
 	first.RemoteAddr = "203.0.113.10:54321"
