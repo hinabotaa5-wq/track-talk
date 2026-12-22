@@ -340,8 +340,8 @@ func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
 	}
 }
 
-// 申し込みは1時間後、30分ごとの判定（分が00/30のtick）で運営者へ1通送る。
-// 状態によらず送り、相談文は入れない。
+// 支払い完了は申込から1時間後、30分ごとの判定（分が00/30のtick）で運営者へ1通送る。
+// 未払いの申込は送らず、相談文は入れない（運営者決定 2026-12-22）。
 func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 15, 0, 0, time.UTC)
 	h := setupConfig(t, func(cfg *config.Config) {
@@ -352,11 +352,16 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	created := time.Now().Add(-61 * time.Minute)
 	due := time.Now().Add(47 * time.Hour)
 	// premium: 指名あり・クーポン割引あり・返却済み。standard: 指名なし・未払い。
+	premiumID := uuid.New()
 	actionSeed(t, `INSERT INTO review_requests
 		(id, requester_id, tier, event, focus, question, due_at, status, created_at,
 		 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
-		VALUES (gen_random_uuid(), $1, 'coach', '100m', '{}', '相談文-入れてはいけない', $2, 'returned', $3,
-		 'premium', 5000, 1000, '指名コーチ')`, uuid.New(), due, created)
+		VALUES ($4, $1, 'coach', '100m', '{}', '相談文-入れてはいけない', $2, 'returned', $3,
+		 'premium', 5000, 1000, '指名コーチ')`, uuid.New(), due, created, premiumID)
+	// premium は支払い完了（captured）、standard は未払い（pending のみ）。
+	actionSeed(t, `INSERT INTO review_payments
+		(id, request_id, method, amount_yen, checkout_session_id, checkout_url, session_expires_at, payment_intent_id, status, authorized_at, captured_at)
+		VALUES (gen_random_uuid(), $1, 'card', 4000, 'cs_paid_notice', 'https://test.invalid', now() + interval '1 hour', 'pi_paid_notice', 'captured', $2, $2)`, premiumID, created)
 	actionSeed(t, `INSERT INTO review_requests
 		(id, requester_id, tier, event, focus, question, due_at, status, created_at,
 		 plan, base_price_yen, coupon_discount_yen, requested_coach_name)
@@ -368,20 +373,20 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	if got := operatorMailCount() - before; got != 0 {
 		t.Fatalf("mails at minute 15 = %d, want 0", got)
 	}
-	// 判定分のtickで2件とも1通ずつ送る。再tickで増えない。
+	// 判定分のtickで支払い完了の1件だけ送る。未払いは送らない。再tickで増えない。
 	now = time.Date(2026, 12, 17, 12, 30, 0, 0, time.UTC)
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 2 {
-		t.Fatalf("mails at minute 30 = %d, want 2", got)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails at minute 30 = %d, want 1", got)
 	}
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 2 {
-		t.Fatalf("mails after second tick = %d, want 2", got)
+	if got := operatorMailCount() - before; got != 1 {
+		t.Fatalf("mails after second tick = %d, want 1", got)
 	}
 
 	testOutboxMu.Lock()
 	var recent []sentMail
-	for i := len(testOutbox) - 1; i >= 0 && len(recent) < 2; i-- {
+	for i := len(testOutbox) - 1; i >= 0 && len(recent) < 1; i-- {
 		if m := testOutbox[i]; len(m.To) == 1 && m.To[0] == operatorNoticeTo {
 			recent = append([]sentMail{m}, recent...)
 		}
@@ -389,14 +394,14 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	testOutboxMu.Unlock()
 	joined := ""
 	for _, m := range recent {
-		if m.Subject != "申し込みがありました" {
+		if m.Subject != "支払いが完了しました" {
 			t.Fatalf("subject %q", m.Subject)
 		}
 		joined += m.Text + "\n"
 	}
 	for _, want := range []string{
-		"プレミアム", "指名コーチ", "¥4,000", "価格 ¥5,000", "クーポン割引 -¥1,000", "状態：returned",
-		"スタンダード", "指名なし", "¥1,500", "状態：awaiting_payment", "JST", "/admin",
+		"支払いが完了しました。", "プレミアム", "指名コーチ", "¥4,000", "価格 ¥5,000", "クーポン割引 -¥1,000", "状態：支払い完了",
+		"JST", "/admin",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("mails missing %q: %q", want, joined)
@@ -404,6 +409,9 @@ func TestReviewOperatorNoticeAfter1HourEvery30Minutes(t *testing.T) {
 	}
 	if strings.Contains(joined, "相談文-入れてはいけない") {
 		t.Fatalf("mail contains question text: %q", joined)
+	}
+	if strings.Contains(joined, "スタンダード") || strings.Contains(joined, "awaiting_payment") {
+		t.Fatalf("mail contains unpaid request: %q", joined)
 	}
 }
 
