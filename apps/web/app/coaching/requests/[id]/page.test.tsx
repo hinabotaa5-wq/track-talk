@@ -792,11 +792,11 @@ it("英語辞書に「誰に見てもらうか」はなく、「相談内容」�
 
 
 // CM-13：状態・期限をテキストで出し、取消・返金・苦情・プライバシーの導線を常に出す。
-it("状態と返却期限をテキストで出し、サポート導線を出す", async () => {
+it("状態と回答期限をテキストで出し、サポート導線を出す", async () => {
   const { container, root } = await renderWith({ response: null, extra: { status: "in_review", due_at: new Date(Date.now() + 3600000).toISOString(), started_at: new Date().toISOString() } });
   try {
     expect(container.textContent).toContain("状態: 添削中");
-    expect(container.textContent).toContain("返却期限:");
+    expect(container.textContent).toContain("回答期限:");
     expect(container.textContent).toContain("コーチが対応を始めたため、キャンセルできません。");
     expect(container.textContent).not.toContain("この画面からは");
     expect(container.textContent).not.toContain("この依頼はいまキャンセルできません");
@@ -804,7 +804,7 @@ it("状態と返却期限をテキストで出し、サポート導線を出す"
     const nav = container.querySelector('nav[aria-label="取消・返金・品質・苦情について"]')!;
     expect(nav).not.toBeNull();
     const hrefs = [...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/me/contact", "/privacy"]);
+    expect(hrefs).toEqual(["/me/coaching/requests", "/me/contact?request=review-1", "/privacy"]);
   } finally {
     await teardown(root, container);
   }
@@ -926,9 +926,9 @@ it("対応中は依頼内容だけで空の回答ドキュメントを出さず�
     expect(container.querySelector("article")).toBeNull();
     expect(container.querySelector('nav[aria-label="次の依頼"]')).toBeNull();
     expect([...container.querySelectorAll("h3")].some((h) => h.textContent === "良い点")).toBe(false);
-    const deadline = [...container.querySelectorAll("p")].find((p) => p.textContent?.startsWith("返却期限:"))!;
-    // CM-13：送った日時と返却期限の間に状態行を出す。
-    expect(deadline.previousElementSibling?.textContent).toBe("状態: 添削中");
+    const deadline = [...container.querySelectorAll("p")].find((p) => p.textContent?.startsWith("回答期限:"))!;
+    // CM-13：送った日時と回答期限の間に状態行を出す。着手前は着手待ち（本体 #2282）。
+    expect(deadline.previousElementSibling?.textContent).toBe("状態: 着手待ち");
     expect(deadline.previousElementSibling?.previousElementSibling?.textContent).toMatch(/^送った日時 /);
     expect(deadline.parentElement?.querySelector("h1")?.textContent).toBe("スタンダード");
     expect(deadline.className).toBe(deadline.previousElementSibling?.previousElementSibling?.className);
@@ -985,9 +985,9 @@ payment: { method: "card", status, amount_yen: 500 },
       expect(heading.textContent).toBe("スタンダード");
       const sent = heading.nextElementSibling!;
       expect(sent.textContent).toBe("送った日時 2026/11/19 6:00");
-      // CM-13：状態をテキストで出し、その下に返却期限を出す。
-      expect(sent.nextElementSibling?.textContent).toBe("状態: 添削中");
-      expect(sent.nextElementSibling?.nextElementSibling?.textContent).toBe("返却期限: 2026/11/21 6:00");
+      // CM-13：状態をテキストで出し、その下に回答期限を出す。着手前は着手待ち（本体 #2282）。
+      expect(sent.nextElementSibling?.textContent).toBe(started ? "状態: 添削中" : "状態: 着手待ち");
+      expect(sent.nextElementSibling?.nextElementSibling?.textContent).toBe("回答期限: 2026/11/21 6:00");
       expect(sent.nextElementSibling?.nextElementSibling?.className).toBe(sent.className);
       expectRemovedSummary(container);
       if (started) expect(cancelButton(container)).toBeUndefined();
@@ -1003,7 +1003,7 @@ it("A4: 再提出期限は見出しと差し戻し履歴に出す", async () => 
   try {
     expectRemovedSummary(container);
     expect(container.textContent).not.toContain("再提出の期限:");
-    expect(container.textContent).not.toContain("返却期限:");
+    expect(container.textContent).not.toContain("回答期限:");
     expect(container.textContent).toContain("再提出の期限：2026/11/21 6:00（過ぎると依頼は終了し、お支払いは取り消し・返金されます）");
   } finally { await teardown(root, container); }
 });
@@ -1014,7 +1014,7 @@ it.each(["returned", "expired", "awaiting_payment"])("A5・A6・A8: %s の既存
   } });
   try {
     expectRemovedSummary(container);
-    expect(container.textContent).not.toContain("返却期限:");
+    expect(container.textContent).not.toContain("回答期限:");
     expect([...container.querySelectorAll("p")].some((p) => p.textContent === "返却済み")).toBe(false);
     if (status === "returned") expect(container.textContent).toContain("状態: 回答済み");
     if (status === "returned") {
@@ -1031,7 +1031,7 @@ it.each(["returned", "expired", "awaiting_payment"])("A5・A6・A8: %s の既存
   } finally { await teardown(root, container); }
 });
 
-it("B1: 英語でも既存キーの返却期限が送った日時の直下に出る", async () => {
+it("B1: 英語でも回答期限が送った日時の直下に出る", async () => {
   installEnglish(en);
   setActiveLocale("en");
   let rendered: Awaited<ReturnType<typeof renderWith>> | undefined;
@@ -1039,9 +1039,9 @@ it("B1: 英語でも既存キーの返却期限が送った日時の直下に出
     rendered = await renderWith({ response: null, extra: { status: "in_review", due_at: "2026-11-20T21:00:00Z" } });
     const sent = rendered.container.querySelector("h1")?.nextElementSibling;
     expect(sent?.textContent).toMatch(/^Sent /);
-    // CM-13：状態行の下に返却期限を出す。
-    expect(sent?.nextElementSibling?.textContent).toBe(en["状態: {v0}"].replace("{v0}", en["添削中"]));
-    expect(sent?.nextElementSibling?.nextElementSibling?.textContent).toBe(en["返却期限: {v0}"].replace("{v0}", "Nov 21, 2026, 06:00 JST"));
+    // CM-13：状態行の下に回答期限を出す。着手前は着手待ち（本体 #2282）。
+    expect(sent?.nextElementSibling?.textContent).toBe(en["状態: {v0}"].replace("{v0}", en["着手待ち"]));
+    expect(sent?.nextElementSibling?.nextElementSibling?.textContent).toBe(en["回答期限: {v0}"].replace("{v0}", "Nov 21, 2026, 06:00 JST"));
   } finally {
     setActiveLocale("ja");
     if (rendered) await teardown(rendered.root, rendered.container);
@@ -1354,7 +1354,7 @@ it("pageshow で詳細の再描画を促し、配置は元に戻す（本体 #20
     expect(detailRoot.style.transform).toBe("");
     // 下部リンク自体は従来どおり出す。
     const nav = container.querySelector('nav[aria-label="取消・返金・品質・苦情について"]')!;
-    expect([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/me/contact", "/privacy"]);
+    expect([...nav.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/me/coaching/requests", "/me/contact?request=review-1", "/privacy"]);
   } finally {
     await teardown(root, container);
   }

@@ -37,11 +37,25 @@ export default function ContactPage() {
   });
 
   // 特商法の表記のページから来たときは、開示請求を選んだ状態にする。
+  // 依頼詳細から来たときは、依頼IDを件名・本文に初期入力して紐づける（本体 #2282。
+  // UUID形式のときだけ受ける。編集・削除は自由）。
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("category") === "disclosure") {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("category") === "disclosure") {
       form.setValue("category", "disclosure");
     }
+    const requestID = params.get("request")?.trim() ?? "";
+    if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(requestID)) {
+      if (!form.getValues("subject")) form.setValue("subject", L("依頼についての問い合わせ"));
+      if (!form.getValues("body")) form.setValue("body", L("対象の依頼ID: {id}\n\n", { id: requestID }));
+    }
   }, [form]);
+
+  // 返信先はログイン中メールを初期入力する（本体 #2282。変更は自由）。
+  const sessionEmail = session?.user?.email ?? "";
+  useEffect(() => {
+    if (sessionEmail && !form.getValues("email")) form.setValue("email", sessionEmail);
+  }, [form, sessionEmail]);
 
   useEffect(() => {
     if (!loading && !session) {

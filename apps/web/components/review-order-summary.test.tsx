@@ -25,10 +25,12 @@ it("未払いの依頼に支払額・支払状態を出し、コーチ名は出�
   expect(text).toContain("お支払い: まだです");
 });
 
-it("支払い済みの依頼は「済み」", async () => {
+it("確定済みの依頼は「確定済み」、仮押さえ中はその旨を出す（本体 #2282）", async () => {
   const text = await render({ status: "in_review", base_price_yen: 1500, cash_price_yen: 1500, payment: { status: "captured" } as ReviewRequest["payment"] });
   expect(text).toContain("お支払い額: 1,500円（税込）");
-  expect(text).toContain("お支払い: 済み");
+  expect(text).toContain("お支払い: 確定済み");
+  const held = await render({ status: "in_review", base_price_yen: 1500, cash_price_yen: 1500, payment: { status: "authorized" } as ReviewRequest["payment"] });
+  expect(held).toContain("お支払い: 仮押さえ中（回答が返った時に確定）");
 });
 
 it("返金・取消済みの支払いを区別する", async () => {

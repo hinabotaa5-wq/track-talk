@@ -367,3 +367,13 @@ it("full の付与前カードに新しい紹介文を出す", async () => {
   await renderActive("full");
   expect(container.textContent).toContain(body);
 });
+
+// 本体 #2282：使えると確認できたときだけ適用済みを明示する。
+it("紹介コードの適用成否を出す", async () => {
+  mocks.api.mockResolvedValue({ referral: null });
+  await act(async () => root.render(<ReferralInput code="ABCDEF" onChange={() => {}} warning={false} applied />));
+  expect(container.textContent).toContain("紹介コードを適用しました（20%OFF）");
+  await act(async () => root.render(<ReferralInput code="ABCDEF" onChange={() => {}} warning={false} checking />));
+  expect(container.textContent).not.toContain("紹介コードを適用しました");
+  expect(container.textContent).toContain("紹介コードを確認しています");
+});

@@ -200,14 +200,35 @@ function PremiumCtaLabel({ label }: { label: string }) {
     <span>
       <span className="tracking-[0.06em] text-[#E8C766]">{label.slice(0, at)}</span>
       {" "}
-      <span className="text-pure-white">{label.slice(at + 1)}</span>
+      {/* 金額と（税込）の間で折り返さない（本体 #2282）。 */}
+      <span className="[word-break:keep-all] text-pure-white">{label.slice(at + 1)}</span>
+    </span>
+  );
+}
+
+// スタンダードも名称と価格を分け、価格側（金額＋（税込））は折り返さない（本体 #2282）。
+function StandardCtaLabel({ label }: { label: string }) {
+  const at = label.indexOf(" ");
+  if (at < 0) return <span>{label}</span>;
+  return (
+    <span>
+      <span>{label.slice(0, at)}</span>
+      {" "}
+      <span className="[word-break:keep-all]">{label.slice(at + 1)}</span>
     </span>
   );
 }
 
 function FeaturedContent({ result, country, priceCountry, children }: { result: Loaded; country: "JP" | "US"; priceCountry: "JP" | "US"; children?: ReactNode }) {
   // 表示中のコーチ。初期表示は回した並びの先頭（本体 #1169。前回の表示は保存・復元しない）。
-  const [index, setIndex] = useState(0);
+  // ただし申込みフォームから戻ったとき（?coach=指定）は、そのコーチから始める（本体 #2282。
+  // ログインを挟むと履歴が切れてカルーセル先頭に戻り、選び直しになっていた）。
+  const [index, setIndex] = useState(() => {
+    if (typeof window === "undefined" || "error" in result) return 0;
+    const requested = new URLSearchParams(window.location.search).get("coach")?.trim() ?? "";
+    const at = result.coaches.findIndex((coach) => coach.id === requested);
+    return at > 0 ? at : 0;
+  });
   // 取得失敗・0人でも FAQ（children）は表示する（#1825）。
   if ("error" in result) return (<><p role="alert" className="text-sm text-red-400">{L("読み込みに失敗しました")}</p>{children}</>);
   const coaches = result.coaches;
@@ -271,14 +292,15 @@ function FeaturedContent({ result, country, priceCountry, children }: { result: 
           <div className="flex gap-2">
             {ctas.map((item) => open && (item.premium || (standardAvailable && !capacityFull)) ? (
               <FeaturedCtaLink key={item.href} href={item.href} premium={item.premium}>
-                {item.premium ? <PremiumCtaLabel label={item.label} /> : item.label}
+                {item.premium ? <PremiumCtaLabel label={item.label} /> : <StandardCtaLabel label={item.label} />}
               </FeaturedCtaLink>
             ) : (
               // 停止中のプレミアムは黒系の背景と薄い金の枠でスタンダードと区別する。文字は灰色のまま色分けしない（本体 #1088）。
               <span key={item.href} aria-disabled="true" className={item.premium
                 ? "flex min-h-11 flex-1 cursor-not-allowed items-center justify-center rounded-md border border-[#C9A227]/40 bg-[linear-gradient(135deg,#0D0D0D,#2B2B2B)] px-3 text-sm font-semibold text-slate-400"
                 : "flex min-h-11 flex-1 cursor-not-allowed items-center justify-center rounded-md bg-white/10 px-3 text-sm font-semibold text-slate-400"}>
-                {item.label}
+                {/* 停止中は色分けせず、価格（税込）の折り返しだけ防ぐ（本体 #2282）。 */}
+                <StandardCtaLabel label={item.label} />
               </span>
             ))}
           </div>
@@ -506,6 +528,15 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
   // スクロール途中の位置で前のコーチへ巻き戻さない（クリック起点と位置起点の2系統が競合して 新→旧→新 と往復していた）。
   const target = useRef<number | null>(null);
   const moved = useRef(false);
+  // ?coach=指定で途中から始める場合（本体 #2282）は、描画前にそのスライドの位置へ合わせる。
+  const initialCurrent = useRef(current);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && initialCurrent.current > 0 && el.clientWidth) {
+      el.scrollLeft = initialCurrent.current * el.clientWidth;
+    }
+    // 初回だけ。後の移動は show() とスワイプが担う。
+  }, []);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // FAQ 複製の details 開閉状態（#1825）。1枚で開閉したら他スライドの同じ質問も揃える。
   const faqOpenStates = useRef<boolean[]>([]);

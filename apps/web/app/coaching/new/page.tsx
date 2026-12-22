@@ -92,7 +92,7 @@ function athleteInfoPlaceholder(key: ReviewAthleteInfoKey): string {
     case "focus_note": return L("例：接地で地面を押すこと");
     case "pb": return L("例：11秒20（2025年）");
     case "goal_time": return L("例：10秒台");
-    case "wind_speed": return L("例：-1.2、向かい風で強い");
+    case "wind_speed": return L("例：-1.2（向かい風はマイナス）");
   }
 }
 
@@ -659,7 +659,7 @@ function StandardRequestPage() {
             pendingLabel={cashPayment ? L("お支払い画面へ移動しています") : undefined}
             topContent={file ? <SelectedVideoPreview file={file} /> : null}
           >
-            {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} disabled={pending}
+            {referralEligible ? <ReferralInput token={token} code={referralCode} warning={referralWarning || referralWarningOf(referralStatus)} checking={referralStatus === "checking"} applied={referralStatus === "ok"} disabled={pending}
               onChange={(code) => { setReferralCode(code); setReferralWarning(false); }} /> : null}
             <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
             {residenceCountry === "US" && coach ? (
@@ -692,6 +692,12 @@ function StandardRequestPage() {
       ) : (
         <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
           {coach ? <p className="text-sm font-semibold text-slate-100">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
+          {/* プランと金額も入力を始める前に分かるようにする（本体 #2282。コーチ名は #2274）。 */}
+          <p data-testid="standard-plan-price" className="text-sm text-slate-300">
+            {L("スタンダード")}
+            {coach && isUS && usPricePreview ? <span className="whitespace-nowrap"> {usPricePreview}</span> : null}
+            {coach && !isUS ? <span className="whitespace-nowrap"> {L("{v0}／回（税込）", { v0: displayBilledPrice(totalPrice) })}</span> : null}
+          </p>
           {/* #2155: 最終段で止まる理由は、入力を始める前に知らせる（購入スイッチが閉じている告知は従来どおり送信欄だけ）。 */}
           {usOrderingClosed(residence) && residence.purchaseReason !== "us_purchase_disabled" ? <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} /> : null}
           <fieldset disabled={pending} className="space-y-2">
@@ -751,7 +757,7 @@ function StandardRequestPage() {
             <legend className="font-semibold">{L("選手情報（任意）")}</legend>
             {reviewAthleteInfoKeys.map((key) => (
               <label key={key} className="block space-y-1">
-                <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}</span>
+                <span className="block text-xs font-semibold text-slate-300">{reviewAthleteInfoLabel(key)}{key === "pb" || key === "goal_time" ? L("（秒）") : key === "wind_speed" ? L("（m/s）") : null}</span>
                 {reviewAthleteInfoMultilineKeys.includes(key) ? (
                   <Textarea
                     name={key}
@@ -766,6 +772,7 @@ function StandardRequestPage() {
                 ) : (
                   <Input
                     name={key}
+                    inputMode={key === "pb" || key === "goal_time" ? "decimal" : undefined}
                     value={athleteInfo[key] ?? ""}
                     onChange={(e) => { setAthleteInfo({ ...athleteInfo, [key]: e.target.value }); setAthleteInfoContact(null); }}
                     placeholder={athleteInfoPlaceholder(key)}
@@ -830,7 +837,7 @@ function StandardRequestPage() {
               <legend className="text-sm font-semibold">{L("お支払い方法")}</legend>
               <EligibilityCardNotice country={residenceCountry} cashPayment={cashPayment} />
               <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={method === "card"} aria-label={isUS || !coach ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })} onClick={() => setMethod("card")} className={chip(method === "card")}>
+                <button type="button" aria-pressed={method === "card"} aria-label={isUS || !coach ? undefined : L("カードで払う {v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) })} onClick={() => setMethod("card")} className={`${chip(method === "card")} [word-break:keep-all]`}>
                   {isUS ? (usPricePreview ?? L("価格未確定のため、このコーチには申し込めません")) : coach ? L("{v0}／回（税込）", { v0: displayBilledPrice(method === "card" ? cashPrice : totalPrice) }) : L("価格は、依頼するコーチが決まると表示されます")}
                   {!isUS && rateNotice ? <span className="block text-xs text-slate-300">{rateNotice}</span> : null}
                 </button>
