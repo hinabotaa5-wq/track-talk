@@ -89,8 +89,10 @@ function ConsentForm() {
     }
   }
 
-  // 居住国が分かるまで同意対象を出さない（米国居住者に日本語文書の同意を一瞬でも見せない）。
-  if (token && !residence.loaded) return <PageLoading screen label={L("読み込み中...")} />;
+  // ログイン状態と居住国が分かるまで同意対象を出さない（米国居住者に日本語文書の同意を一瞬でも見せない）。
+  // サーバー描画やログイン確認中（token がまだ無い間）にフォームを出すと、その間に入れたチェックが
+  // 確定後の描き直しで失われ、「同意して続ける」が押せないまま残る（#2247）。未ログインはログインへ移る。
+  if (loading || !token || !residence.loaded) return <PageLoading screen label={L("読み込み中...")} />;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
