@@ -33,6 +33,9 @@ it("確認してから理由を添えて辞退を送り、終わった依頼を�
   const onWithdrawn = vi.fn();
   await act(async () => root.render(<CoachWithdrawForm requestID="r1" token="tok" onWithdrawn={onWithdrawn} />));
   const select = container.querySelector("select")!;
+  // 本体 #2279: id/name が無い入力欄は DevTools Issues に欄ごとに数えられる。
+  expect(select.getAttribute("name")).toBe("reason_code");
+  expect(container.querySelector("textarea")!.getAttribute("name")).toBe("reason");
   await act(async () => {
     select.value = "other";
     select.dispatchEvent(new Event("change", { bubbles: true }));

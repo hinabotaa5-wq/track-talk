@@ -4,7 +4,7 @@
 // - 選手側（選手・保護者）が書いた文：表示言語が en で英訳、ja で和訳があるとき、訳を主に原文を併記。
 // - コーチが書いた文：表示言語が ja で和訳、en で英訳があるとき、訳を主に原文を併記。
 // - 自分の書いた文・対象外（not_applicable）は常に原文だけ。ラベルも出さない。
-import { currentLocale, translateStoredText, type Locale } from "./i18n";
+import { currentLocale, L, translateStoredText, type Locale } from "./i18n";
 import type { PlanMenu } from "./types";
 
 export type TranslationState = "ready" | "pending" | "failed" | "not_applicable";
@@ -109,6 +109,13 @@ export function coachMenu(menu: PlanMenu, ja: PlanMenu | null | undefined, en: P
   return { menu: shown, original: menu, state: state ?? "ready" };
 }
 
+// 種目の行。英語は1種目なら単数形（Event: 100m）、複数なら複数形（Events: …）。
+// 日本語はどちらも「種目: …」。
+export function eventListLabel(labels: string[]): string {
+  const joined = labels.join(L("、"));
+  return labels.length === 1 ? `${L("種目")}: ${joined}` : L("種目: {v0}", { v0: joined });
+}
+
 // 自動翻訳ラベル・準備中・失敗の文言（本体 #1567 で指定された文面そのまま）。
 export function translationNoticeText(state: TranslationState, locale: Locale = currentLocale()): string | null {
   switch (state) {
@@ -117,7 +124,10 @@ export function translationNoticeText(state: TranslationState, locale: Locale = 
         ? "Machine-translated. Check the original if anything is unclear."
         : "自動翻訳です。気になるときは原文も確認してください。";
     case "pending":
-      return locale === "en" ? "Translation is being prepared." : "翻訳を準備中です。";
+      // 準備中は原文が主表示される。翻訳のように見せないよう、その旨を明記する（本体 #2286）。
+      return locale === "en"
+        ? "Translation is being prepared. The text shown is the original."
+        : "翻訳を準備中です。表示中の文は原文です。";
     case "failed":
       return locale === "en" ? "This part could not be machine-translated." : "この部分は自動翻訳できませんでした。";
     default:

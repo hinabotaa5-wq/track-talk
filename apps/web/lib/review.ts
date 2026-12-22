@@ -31,6 +31,15 @@ export const reviewStatusLabels: Record<ReviewStatus, string> = {
   get expired() { return L("期限切れ"); },
 };
 
+// コーチ画面の状態名（本体 #2286）。選手向けの reviewStatusLabels と違い、
+// Start（添削をはじめる）前は「未開始」と出し、進行中に見せない。
+export function coachReviewStatusLabel(request: Pick<ReviewRequest, "status" | "started_at">): string {
+  if (request.status === "in_review" && !request.started_at) return L("未開始");
+  if (request.status === "needs_info") return L("差し戻し中");
+  if (request.status === "clarifying") return L("補足回答待ち");
+  return reviewStatusLabels[request.status];
+}
+
 export const reviewPayMethodLabels: Record<ReviewPayMethod, string> = {
   get card() { return L("カード・Apple Pay・Google Pay"); },
   paypay: "PayPay",
@@ -137,6 +146,16 @@ export function videoLimitProblemText(problems: readonly VideoLimitProblem[]): s
       ? L("動画は{maxReviewSeconds}秒以内にしてください", { maxReviewSeconds })
       : L("100MB以内の動画にしてください"))
     .join(" ");
+}
+
+// 受け付ける動画形式（サーバーの Cloudinary プリセット mov,mp4,webm と同じ。本体 #2280）。
+// avi 等はアップロード後に弾かれて理由が見えなくなるため、選んだ時点で知らせる。
+// 種別（MIME）が空の環境では拡張子で判定する。
+const supportedVideoTypes = new Set(["video/mp4", "video/quicktime", "video/webm"]);
+
+export function isSupportedVideoFile(file: Pick<File, "name" | "type">): boolean {
+  if (file.type) return supportedVideoTypes.has(file.type);
+  return /\.(mp4|mov|webm)$/i.test(file.name);
 }
 
 // 同じ動画ファイルかどうか（本体 #2089）。同じ File を選び直した場合と、

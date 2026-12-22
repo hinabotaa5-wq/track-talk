@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { VideoUploadState } from "@/components/video-upload-state";
 import { CharCounter, useTruncationNotice } from "@/components/text-length";
+import { VideoFileInput } from "@/components/video-file-input";
 import { SelectedVideoPreview } from "@/components/selected-video-preview";
 import { useHeaderBackOverride } from "@/components/header-back-override";
 import { scrollToFirstProblem, type ProblemTarget } from "@/lib/form-scroll";
@@ -38,6 +39,7 @@ import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { eagerVideoQuery, uploadVideoToCloudinary, type CloudinarySignature, type CloudinaryUploadProgress } from "@/lib/cloudinary-upload";
 import {
+  isSupportedVideoFile,
   maxReviewSeconds,
   maxVideoBytes,
   reviewEvents,
@@ -279,7 +281,8 @@ function StandardRequestPage() {
         if (preparedVideoUpload.current === job) {
           setUpload(null);
           if (!isAbortError(err)) {
-            setError(apiErrorText(err, err instanceof Error ? err.message : L("アップロードに失敗しました")));
+            // 失敗理由は動画欄の直下に出す（フォーム上部の汎用エラーでは気づけない。本体 #2280）。
+            setVideoError(`${video.name}${L("：")}${apiErrorText(err, err instanceof Error ? err.message : L("アップロードに失敗しました"))}`);
           }
         }
         throw err;
@@ -417,9 +420,15 @@ function StandardRequestPage() {
     }
     // 種別（MIME）が動画でないファイルは、長さを見る前に知らせる（本体 #1109）。
     // 弾くときは前に選んだ動画を消さず、理由を動画欄の直下にファイル名付きで出す（本体 #2089）。
-    if (!picked.type.startsWith("video/")) {
+    if (picked.type && !picked.type.startsWith("video/")) {
       setError("");
       setVideoError(`${picked.name}${L("：")}${L("動画ファイルを選んでください")}`);
+      return;
+    }
+    // mp4・mov・webm 以外は、アップロード後に弾かれる前に理由を出す（本体 #2280）。
+    if (!isSupportedVideoFile(picked)) {
+      setError("");
+      setVideoError(`${picked.name}${L("：")}${L("mp4・mov・webmの動画を選んでください")}`);
       return;
     }
     // 長さと容量の両方を見て、どちらに引っかかったか分かる文言を出す（本体 #2089）。
@@ -711,17 +720,14 @@ function StandardRequestPage() {
             </div>
           </fieldset>
 
-          <label className="block space-y-1 text-sm">
-            <span className="font-semibold">{L("動画（{maxReviewSeconds}秒まで）", { maxReviewSeconds })}</span>
-            <input
-              className="block w-full text-sm text-slate-300 file:mr-3 file:rounded-full file:border-0 file:bg-white/15 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-100"
-              type="file"
-              accept="video/mp4,video/quicktime,video/webm"
-              onChange={(e) => void onPickFile(e.target.files?.[0] ?? null)}
+          <div className="text-sm">
+            <VideoFileInput
+              label={L("動画（{maxReviewSeconds}秒まで）", { maxReviewSeconds })}
+              error={videoError || null}
               disabled={pending}
+              onPick={(picked) => onPickFile(picked)}
             />
-          </label>
-          {videoError ? <p role="alert" className="text-sm text-red-400">{videoError}</p> : null}
+          </div>
           {file ? <SelectedVideoPreview file={file} /> : null}
           {upload ? (
             <VideoUploadState status={upload.total > 0 && upload.loaded >= upload.total ? "processing" : "uploading"} percent={upload.percent} testId="standard-video-upload-status" />

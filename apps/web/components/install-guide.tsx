@@ -1,7 +1,7 @@
 "use client";
 import { L } from "@/lib/i18n";
 
-import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Download, X } from "lucide-react";
 import {
@@ -97,7 +97,12 @@ export function InstallGuide() {
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
   // 固定バー（申し込みボタン等）の上に積むときの bottom（px）。バーが無い画面では null（通常位置）。
-  const [stackedBottomPx, setStackedBottomPx] = useState<number | null>(null);
+  // 測った画面（pathname）と一緒に持ち、画面が変わったら古い値を当てない。
+  const [stacked, setStacked] = useState<{ pathname: string; bottomPx: number | null } | null>(null);
+  // バナーの実測高さ（px）。通常位置ではこの高さ分の余白を本文側に確保し、
+  // ページ最下部のボタン等がバナーの裏に隠れたままにならないようにする（本体 #2278）。
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  const [bannerHeightPx, setBannerHeightPx] = useState(0);
 
   useEffect(() => {
     function countVisit() {
@@ -186,6 +191,7 @@ export function InstallGuide() {
   const showBanner = platform !== null && platform !== "other" && !standalone && !dismissed && !open
     && pathname !== "/me/install" && isInstallGuideSecondVisitOrLater(visitCount);
   const navHidden = hidesBottomNav(pathname);
+  const stackedBottomPx = stacked?.pathname === pathname ? stacked.bottomPx : null;
 
   // 固定バー（data-bottom-action-bar）の出現・消滅・高さ変化に追随して、バナーをその上に積む（本体 #1614）。
   // バーが無い画面では null に戻し、従来のクラス指定の位置を使う。
@@ -217,7 +223,7 @@ export function InstallGuide() {
           visible: style.display !== "none",
         };
       }));
-      setStackedBottomPx((prev) => (prev === next ? prev : next));
+      setStacked((prev) => (prev?.pathname === pathname && prev.bottomPx === next ? prev : { pathname, bottomPx: next }));
     }
     // 出現・消滅は childList、コメント入力の開始・終了（bottom だけが変わる）は body の属性で拾う。
     // バナー自身の位置変更は style 属性なので監視対象に含まれず、自己発火しない。
@@ -238,14 +244,47 @@ export function InstallGuide() {
     };
   }, [showBanner, pathname]);
 
+  // バナー高さは言語・画面幅で変わる（文面の折り返し）ため実測する。
+  useEffect(() => {
+    if (!showBanner) return;
+    const el = bannerRef.current;
+    if (!el) return;
+    function measure() {
+      const next = el!.offsetHeight;
+      setBannerHeightPx((prev) => (prev === next ? prev : next));
+    }
+    const resizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    resizeObserver?.observe(el);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [showBanner, pathname]);
+
   if (platform === null || standalone) return null;
 
   const steps = stepsFor(platform);
 
   return (
     <>
+      {showBanner && stackedBottomPx === null ? (
+        // 通常位置のバナーは下部ナビの上に浮くため、本文側にバナー高さ＋隙間分の
+        // スクロール余地を足す。固定バーに積む画面ではバーの側で確保済みなので足さない。
+        <div
+          aria-hidden
+          className="install-guide-banner-spacer md:hidden [body[data-comment-typing]_&]:hidden"
+          style={{
+            height: navHidden
+              ? `calc(${bannerHeightPx}px + 0.75rem + env(safe-area-inset-bottom))`
+              : `calc(${bannerHeightPx}px + 0.5rem)`,
+          }}
+        />
+      ) : null}
       {showBanner ? (
         <div
+          ref={bannerRef}
           className={`install-guide-banner fixed inset-x-0 z-40 px-3 md:hidden [body[data-comment-typing]_&]:hidden ${navHidden
             ? "bottom-[calc(0.75rem+env(safe-area-inset-bottom))]"
             : "bottom-[calc(4rem+env(safe-area-inset-bottom))]"}`}
