@@ -770,6 +770,7 @@ export const en: Readonly<Record<string, string>> = {
   "利用規約": "Terms of Service",
   "プライバシーポリシー": "Privacy Policy",
   "特定商取引法に基づく表記": "Specified Commercial Transactions Act notice",
+  "規約と表記": "Terms and notices",
   // 申込み対象とカード発行国条件（本体 #1574、US配線 A03で居住国基準へ）。
   "申込みは、日本に居住する方を対象とします。": "Applications are open to residents of Japan.",
   "申込みは、米国（WA・CT・NV・AK・COの5州を除く45州とワシントンDC）に居住する方を対象とします。": "Applications are open to residents of the United States (the 45 states other than Washington, Connecticut, Nevada, Alaska and Colorado, and Washington, DC).",
