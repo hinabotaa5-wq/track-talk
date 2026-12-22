@@ -1,5 +1,5 @@
 // Package claude は、Anthropic の Claude API に文だけのプロンプトを送り、決めた形の JSON を受け取る。
-// 感覚メモのまとめに使う。有料の API なので、送った内容はモデルの学習に使われない。
+// 感覚メモのまとめに使う（翻訳は 2026-12-23 から internal/openai）。有料の API なので、送った内容はモデルの学習に使われない。
 package claude
 
 import (
