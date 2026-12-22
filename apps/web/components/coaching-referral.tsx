@@ -113,8 +113,8 @@ export function ReferralInput({ code, onChange, warning, checking = false, disab
   </div>;
 }
 
-// 共有ボタンで送る、紹介の流れの公開ページ（本体 #996）。
-const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/referral";
+// 共有ボタンで送るリンク先はコーチ特集（本体 #2272。紹介コードは共有文中で渡し、購入時に入力する）。
+const REFERRAL_SHARE_URL = "https://track-talk.netlify.app/coaching";
 
 // 新規付与の条件。付与済みの固定額は実際に発行した条件を表示する。
 const referralHeadline = () => L("友達もあなたも20%OFF！");
