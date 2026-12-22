@@ -18,7 +18,7 @@ import { CoachingConsultations } from "@/components/coaching-consultations";
 import { CoachSnsEntry } from "@/components/coach-sns-entry";
 import { coachText } from "@/lib/coaching-display";
 import { ReviewResponseView } from "@/components/review-response";
-import { PremiumBadge, PremiumVideoGroups } from "@/components/premium-review";
+import { PremiumVideoGroups } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
@@ -318,7 +318,7 @@ function ReviewRequestView() {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           {isPremium(request) ? (
-            <h1 className="flex items-center gap-2 text-2xl font-bold">{L("プレミアム")}<PremiumBadge /></h1>
+            <h1 className="text-2xl font-bold">{L("プレミアム")}</h1>
           ) : (
             <h1 className="text-2xl font-bold">{L("スタンダード")}</h1>
           )}

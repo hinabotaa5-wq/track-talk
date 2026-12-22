@@ -613,7 +613,6 @@ func chargebackObjectionNoticeMail(det chargebackDetermination, adminLink string
 		at = *det.ObjectedAt
 	}
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: chargebackObjectionMail,
 		Text: strings.Join([]string{
 			"コーチがチャージバックによる報酬の差引きに異議を申し立てました。異議の回答が済むまで、この差引きは適用しません。",

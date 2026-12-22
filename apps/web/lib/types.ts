@@ -863,6 +863,8 @@ type ReviewRating = {
 export type ReviewCoachOption = {
  prices?: import("@/lib/base-price").PriceQuotes;
   id: string; name: string | null; photo_url: string; events: CoachEvent[]; years: number; best_record: string; best_record_display?: BestRecordDisplay; achievements: string;
+  // 名前の英訳（本番点検 12/22。英語表示で coachDisplayText に渡す）。訳が無い・古い API では null か無い。
+  name_en?: string | null;
   // このコーチのいま有効なスタンダード価格（本体 #1052）。古い API では無い。
   price_yen?: number;
   // プレミアムの指名候補（?plan=premium）にだけ入る、そのコーチのプレミアム価格（本体 #1053）。

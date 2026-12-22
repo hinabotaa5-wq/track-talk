@@ -277,7 +277,9 @@ type coachApplicationReq struct {
 
 // normalizeCoachSnsEntries は、SNS・ホームページ欄の空行と重複を除く。
 // URL 形式の入力は http/https だけ許可する（表示側のリンク判定と揃えるための入力チェック）。
-func normalizeCoachSnsEntries(entries []string) ([]string, string) {
+// URL・ドメインは主要 SNS のものだけ許可する（本体 #2184、coachSnsHostError）。
+// keep は、いま保存されている値。保存済みの値と同じ項目は、許可外のドメインでもそのまま残せる（勝手に削除しない）。
+func normalizeCoachSnsEntries(entries []string, keep ...string) ([]string, string) {
 	out := make([]string, 0, len(entries))
 	seen := map[string]bool{}
 	for _, raw := range entries {
@@ -295,6 +297,9 @@ func normalizeCoachSnsEntries(entries []string) ([]string, string) {
 			return nil, "SNS・ホームページに使用できない文字が含まれています"
 		}
 		if e := coachSnsSchemeError(v); e != "" {
+			return nil, e
+		}
+		if e := coachSnsHostError(v); e != "" && !slices.Contains(keep, v) {
 			return nil, e
 		}
 		seen[v] = true
@@ -329,6 +334,82 @@ func coachSnsSchemeError(v string) string {
 		return ""
 	}
 	return schemeErr
+}
+
+// coachSnsAllowedHosts は、SNS 欄に入力できる URL・ドメインのホスト（本体 #2184）。
+// コーチ詳細の表示（apps/web/components/coach-sns-entry.tsx の platformPatterns）でブランド表示する8サービスと同じ範囲。
+var coachSnsAllowedHosts = map[string]bool{
+	"instagram.com": true, "www.instagram.com": true, "m.instagram.com": true,
+	"x.com": true, "www.x.com": true,
+	"twitter.com": true, "www.twitter.com": true,
+	"youtube.com": true, "www.youtube.com": true, "m.youtube.com": true, "youtu.be": true,
+	"tiktok.com": true, "www.tiktok.com": true,
+	"facebook.com": true, "www.facebook.com": true,
+	"line.me":  true,
+	"note.com": true, "www.note.com": true,
+	"threads.com": true, "www.threads.com": true, "threads.net": true, "www.threads.net": true,
+}
+
+const coachSnsHostErr = "SNS・ホームページの URL は Instagram・X・YouTube・TikTok・Facebook・LINE・note・Threads のものだけ入力できます"
+
+// coachSnsTokenTrim は、文中の URL の末尾に付いた句読点・閉じ括弧（表示側の判定と同じ）。
+const coachSnsTokenTrim = "。、）」』】).,;:!?"
+
+// coachSnsHostError は、項目の中の URL（http/https）とドメインらしい文字列が、すべて許可した SNS のものかを確かめる。
+// 「Instagram https://…」のような接頭辞つきの値も、中の URL で判定する（表示側はその URL をリンクにするため）。
+// URL・ドメインを含まない文字列（アカウント名・@ID・「所属クラブの公式アカウント」など）は従来どおり許可する。
+func coachSnsHostError(v string) string {
+	// 表示側（snsLabel）は文中の最初の http(s):// をリンクにする。ここでは文中の URL をすべて確かめる。
+	for _, m := range coachSnsURLPattern.FindAllString(v, -1) {
+		u, err := url.Parse(strings.TrimRight(m, coachSnsTokenTrim))
+		if err != nil || u.User != nil || u.Port() != "" || !coachSnsAllowedHosts[strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")] {
+			return coachSnsHostErr
+		}
+	}
+	rest := coachSnsURLPattern.ReplaceAllString(v, " ")
+	for _, token := range strings.Fields(rest) {
+		token = strings.Trim(token, coachSnsTokenTrim+"（「『【(")
+		if token == "" || strings.HasPrefix(token, "@") {
+			continue
+		}
+		if strings.Contains(token, "://") {
+			return coachSnsHostErr
+		}
+		u, err := url.Parse("https://" + token)
+		if err != nil {
+			continue
+		}
+		host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+		if !coachSnsLooksLikeDomain(host) {
+			continue
+		}
+		if u.User != nil || u.Port() != "" || !coachSnsAllowedHosts[host] {
+			return coachSnsHostErr
+		}
+	}
+	return ""
+}
+
+// coachSnsURLPattern は、文中の http(s) URL（表示側の snsLabel と同じ形）。
+var coachSnsURLPattern = regexp.MustCompile(`(?i)https?://\S+`)
+
+// coachSnsLooksLikeDomain は、scheme の無い文字列のホスト部分がドメインらしいか（最後のラベルが2文字以上の英字）。
+// 記録（10.52）や略記（No.1）はドメインとみなさない。
+func coachSnsLooksLikeDomain(host string) bool {
+	i := strings.LastIndex(host, ".")
+	if i <= 0 || i == len(host)-1 {
+		return false
+	}
+	tld := host[i+1:]
+	if len(tld) < 2 {
+		return false
+	}
+	for _, r := range tld {
+		if r < 'a' || r > 'z' {
+			return false
+		}
+	}
+	return true
 }
 
 // normalizeCoachHitokoto は、ひとこと専用欄（本体 #649）を確かめる。
@@ -556,7 +637,8 @@ func (s *Server) updateCoachProfile(w http.ResponseWriter, r *http.Request) {
 	if e := coachPublicTextError("成績や指導経験", req.Achievements, 500); e != "" {
 		fields["achievements"] = e
 	}
-	snsEntries, snsError := normalizeCoachSnsEntries(req.SnsUrls)
+	// 保存済みの値は、許可外のドメインでもそのまま残せる（本体 #2184、勝手に削除しない）。
+	snsEntries, snsError := normalizeCoachSnsEntries(req.SnsUrls, current.SnsUrls...)
 	if snsError != "" {
 		fields["sns_urls"] = snsError
 	}

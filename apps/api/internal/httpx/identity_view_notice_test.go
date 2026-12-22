@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const identityViewNoticeTo = "tracktalk.office@gmail.com"
+const identityViewNoticeTo = testOperatorNoticeTo
 
 // identityViewMails は、そのコーチの閲覧通知として届いたメール。
 func identityViewMails(coach uuid.UUID) []sentMail {

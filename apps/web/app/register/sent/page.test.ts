@@ -32,6 +32,7 @@ async function renderPage() {
 
 afterEach(() => {
   sessionStorage.clear();
+  document.cookie = "tracktalk-next=; Path=/; Max-Age=0";
   resend.mockReset();
 });
 
@@ -50,9 +51,19 @@ describe("RegisterSentPage", () => {
       await act(async () => {
         button!.click();
       });
-      expect(resend).toHaveBeenCalledWith(
-        expect.objectContaining({ type: "signup", email: "runner@example.com" }),
-      );
+      expect(resend).toHaveBeenCalledWith({
+        type: "signup",
+        email: "runner@example.com",
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/callback?flow=signup&next=${encodeURIComponent("/me/profile?onboarding=1")}`,
+          captchaToken: undefined,
+        },
+      });
+      // 再送でも戻り先クッキーを更新する。
+      expect(document.cookie).toContain(`tracktalk-next=${encodeURIComponent("/me/profile?onboarding=1")}`);
+      // 登録済みアドレスの案内と、同じブラウザで開く注意を出す。
+      expect(view.div.textContent).toContain("すでに登録済みのアドレスの場合は、確認メールは届きません");
+      expect(view.div.textContent).toContain("登録を申し込んだのと同じブラウザで開いてください");
       expect(view.div.textContent).toContain("もう一度送信しました");
     } finally {
       await view.unmount();

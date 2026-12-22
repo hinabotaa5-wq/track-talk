@@ -275,6 +275,9 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   expect(confirm?.textContent).not.toContain("返却期限");
   expect(confirm?.textContent).not.toContain("2026/11/06");
   expect(confirm?.querySelector('a[href="/legal/commerce"]')?.textContent).toBe("特定商取引法に基づく表記");
+  // 申込みの前に読めるよう、確認画面に利用規約・プライバシーポリシーも並べる（本番点検 12/22）。
+  expect(confirm?.querySelector('a[href="/terms"]')?.textContent).toBe("利用規約");
+  expect(confirm?.querySelector('a[href="/privacy"]')?.textContent).toBe("プライバシーポリシー");
   expect(confirm?.textContent).toContain("回答が返った時に確定します");
   expect(confirm?.textContent).not.toContain("返却時に確定します");
   expect(confirm?.textContent).not.toContain("確定のタイミング");
@@ -1182,6 +1185,9 @@ it.each([
   await act(async () => {});
   expect(confirmSection()).toBeNull();
   expect(container.textContent).toContain("動画を選んでください");
+  // 不足の知らせは動画欄のすぐ下に出す（本番点検 12/22）。
+  const fileLabel = container.querySelector('input[type="file"]')!.closest("label")!;
+  expect(fileLabel.nextElementSibling?.textContent).toBe("動画を選んでください");
   expect(mocks.api.mock.calls.some(([path]) => String(path).startsWith("/v1/uploads/coaching-video"))).toBe(false);
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
   // 動画を選べば従来どおり確認画面へ進める。
@@ -1937,6 +1943,9 @@ it("#2089: 記入漏れが複数あるときは上から順に最初の箇所へ
   await act(async () => container.querySelector("form")!.requestSubmit());
   expect(scrolled).toEqual(["question"]);
   expect(container.textContent).toContain("相談内容を記入してください");
+  // 相談内容の欄に結びつけて出す（本番点検 12/22）。
+  expect(container.querySelector("#review-question")?.getAttribute("aria-describedby")).toBe("review-question-empty-error");
+  expect(container.querySelector("#review-question-empty-error")?.textContent).toBe("相談内容を記入してください");
   expect(document.activeElement).toBe(container.querySelector("#review-question"));
 });
 
@@ -1985,4 +1994,45 @@ it("指定コーチが自己申込みのときはその理由を表示する", a
   await act(async () => {});
   expect(container.textContent).toContain("ご自身のコーチアカウントには申し込めません");
   expect(container.textContent).not.toContain("このコーチは現在、スタンダードを受け付けていません");
+});
+
+// 本番点検 12/22：無効な紹介コードでも確定前に −20% が出ていた。確かめてから割引を見せ、使えない理由は確定前に出す。
+async function typeReferral(code: string, check: () => unknown) {
+  await openReviewConfirm({});
+  const baseApi = mocks.api.getMockImplementation()!;
+  mocks.api.mockImplementation(async (path: string, options?: unknown) => {
+    if (path === "/v1/coaching/referrals/check") return check();
+    return baseApi(path, options);
+  });
+  const referralInput = confirmSection()!.querySelector<HTMLInputElement>('input[type="text"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, code);
+    referralInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return referralInput;
+}
+
+it("紹介コードは確かめ終わるまで割引を見せず、無効なら確定前に理由を出す（本番点検 12/22）", async () => {
+  await typeReferral("BAD123", () => ({ valid: false, reason: "invalid" }));
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).toContain("紹介コードを確認しています");
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).not.toContain("紹介コードを確認しています");
+  expect(confirmSection()?.textContent).toContain("この紹介コードは使えません。");
+});
+
+it("使える紹介コードは確かめたあとに割引を見せる（本番点検 12/22）", async () => {
+  await typeReferral("GOOD12", () => ({ valid: true }));
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  expect(confirmSection()?.textContent).toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
+});
+
+it("紹介コードを確かめる通信が失敗しても、割引も「使えません」も出さない（本番点検 12/22）", async () => {
+  await typeReferral("GOOD12", () => { throw new Error("network"); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 450)); });
+  expect(confirmSection()?.textContent).not.toContain("紹介コード割引（20%OFF）");
+  expect(confirmSection()?.textContent).not.toContain("この紹介コードは使えません。");
 });

@@ -41,13 +41,16 @@ export type UsConfirmInput = {
   // 割引 C の種類。紹介コード割引は日本の申込みと同じ「紹介コード割引（20%OFF）」の見出しで出す
   // （本体 #2172）。未指定はクーポン。金額（C）そのものはどちらでも同じ扱い。
   discountKind?: "coupon" | "referral";
+  // 割引がないとき（C=0）は割引の行を出さない（本番点検 12/22：「Coupon −$0.00」が常に出ていた）。未指定は出す。
+  hasDiscount?: boolean;
 };
 
-export function usConfirmRows({ price, coupon, tax, total, discountKind = "coupon" }: UsConfirmInput): ConfirmRow[] {
+export function usConfirmRows({ price, coupon, tax, total, discountKind = "coupon", hasDiscount = true }: UsConfirmInput): ConfirmRow[] {
   return [
     { label: L("価格"), value: price },
-    { label: discountKind === "referral" ? L("紹介コード割引（20%OFF）") : L("クーポン"), value: coupon },
-    { label: L("税"), value: L("{v0}（別途徴収）", { v0: tax }) },
+    ...(hasDiscount ? [{ label: discountKind === "referral" ? L("紹介コード割引（20%OFF）") : L("クーポン"), value: coupon }] : []),
+    // 税は価格に上乗せして総額に含める（A = P - C + T）。「別途徴収」は総額と別に払うように読めたので言い換える（本番点検 12/22）。
+    { label: L("税"), value: L("{v0}（価格に加算）", { v0: tax }) },
     { label: L("総額"), value: L("{v0}（表示額がそのまま請求額です）", { v0: total }) },
     { label: L("返金条件"), value: refundConditionNotice() },
     { label: L("回答期限"), value: answerWindowNotice() },
@@ -62,7 +65,23 @@ export function usTaxQuoteErrorMessage(code: string, reasons: readonly string[] 
   if (code === "sales_tax_state_suspended" && reasons.includes("health_data_state_suspended")) {
     return L("売上税と健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。");
   }
+  // 紹介コードが使えないときは税の問題ではないので、紹介コードのことだと分かる文にする（本番点検 12/22）。
+  // API のコードは referral_discount_unavailable:<理由>。
+  if (code.startsWith("referral_discount_unavailable")) {
+    switch (code.slice("referral_discount_unavailable:".length)) {
+      case "self":
+        return L("自分の紹介コードは使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+      case "not_first_purchase":
+        return L("紹介コードの20%割引は初回購入だけ使えます。紹介コード欄を空にすると、定価で税額を確認できます。");
+      case "already_counted":
+        return L("この紹介コードの紹介者には、あなたの購入がすでに数えられているため、割引は使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+      default:
+        return L("この紹介コードは使えません。紹介コード欄を空にすると、定価で税額を確認できます。");
+    }
+  }
   switch (code) {
+    case "discount_stacking_not_allowed":
+      return L("紹介コードの20%割引とクーポンは併用できません。どちらか1つを選んでください");
     case "health_data_state_suspended":
       return L("健康データ保護への対応が完了するまで、この州ではお申し込みいただけません。");
     case "sales_tax_state_suspended":

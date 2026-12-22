@@ -233,7 +233,6 @@ func aggregatedOperatorNoticeMail(kind operatorNoticeKind, count int, adminLink 
 		subject = reportNoticeSubject
 	}
 	return mail.Message{
-		To:      operatorNoticeTo,
 		Subject: subject,
 		Text: strings.Join([]string{
 			fmt.Sprintf("%sが他に%d件あります。管理画面で確認してください。", kind.label(), count),

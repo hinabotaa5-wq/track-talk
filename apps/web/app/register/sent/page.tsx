@@ -1,7 +1,8 @@
 "use client";
 import { L } from "@/lib/i18n";
 
-import { authErrorMessage } from "@/lib/auth-errors";
+import { authErrorMessage, authUnavailableMessage, captchaNotReadyMessage, genericAuthErrorMessage } from "@/lib/auth-errors";
+import { rememberNextPath } from "@/lib/safe-next";
 import { signupSentEmail } from "@/lib/signup-sent";
 import { createClient } from "@/lib/supabase";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -28,28 +29,45 @@ export default function RegisterSentPage() {
 
   async function resend() {
     const supabase = createClient();
-    if (!supabase || !email || !captcha.ready || !acquire()) return;
+    if (!supabase) {
+      setError(authUnavailableMessage());
+      return;
+    }
+    if (!email) {
+      setError(L("送信先のメールアドレスが分かりません。登録画面からやり直してください。"));
+      return;
+    }
+    if (!captcha.ready) {
+      setError(captchaNotReadyMessage());
+      return;
+    }
+    if (!acquire()) return;
     setError("");
     setMessage("");
-    const { error: err } = await supabase.auth
-      .resend({
+    try {
+      // 再送でも戻り先クッキーを更新し、確認リンクの URL 自体にも戻り先と導線を載せる。
+      rememberNextPath("/me/profile?onboarding=1", 86400);
+      const params = new URLSearchParams({ flow: "signup", next: "/me/profile?onboarding=1" });
+      const { error: err } = await supabase.auth.resend({
         type: "signup",
         email,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?${params.toString()}`,
           captchaToken: captcha.captchaToken,
         },
-      })
-      .finally(() => {
-        // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
-        captcha.reset();
-        release();
       });
-    if (err) {
-      setError(authErrorMessage(err));
-      return;
+      if (err) {
+        setError(authErrorMessage(err));
+        return;
+      }
+      setMessage(L("確認メールをもう一度送信しました。"));
+    } catch {
+      setError(genericAuthErrorMessage());
+    } finally {
+      // 確認のトークンは1回しか使えないので、成否にかかわらず取り直す。
+      captcha.reset();
+      release();
     }
-    setMessage(L("確認メールをもう一度送信しました。"));
   }
 
   return (
@@ -71,6 +89,8 @@ export default function RegisterSentPage() {
           <li>{L("数分ほど待ってから、もう一度受信箱を見てください。")}</li>
           <li>{L("迷惑メールのフォルダに入っていないか見てください。")}</li>
           <li>{L("アドレスに間違いがあるときは、登録画面からやり直してください。")}</li>
+          <li>{L("確認リンクには有効期限があります。届いたら早めに、登録を申し込んだのと同じブラウザで開いてください。メールアプリの中のブラウザや別の端末では、登録を完了できない場合があります。")}</li>
+          <li>{L("すでに登録済みのアドレスの場合は、確認メールは届きません。その場合はログインしてください。パスワードを忘れた場合は、パスワードの再設定からやり直せます。")}</li>
         </ul>
         {email ? (
           <div className="space-y-3 pt-2">

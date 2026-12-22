@@ -141,18 +141,85 @@ describe("auth callback redirect", () => {
     });
   });
 
+  describe("failure keeps the destination and matches the flow", () => {
+    it("keeps next when the Google exchange fails", async () => {
+      exchangeCodeForSession.mockResolvedValue({ error: new Error("invalid code") });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=google&next=%2Fcoaching%2Fnew"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("google");
+      expect(destination.searchParams.get("next")).toBe("/coaching/new");
+    });
+
+    it("keeps next and uses the signup message when a confirmation link expired", async () => {
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?error=access_denied&error_code=otp_expired&flow=signup&next=%2Fme%2Fprofile%3Fonboarding%3D1"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("signup-link-expired");
+      expect(destination.searchParams.get("next")).toBe("/me/profile?onboarding=1");
+    });
+
+    it("keeps next when the exchange throws instead of returning an error page", async () => {
+      exchangeCodeForSession.mockRejectedValue(new Error("network"));
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=signup&next=%2Fme%2Fprofile%3Fonboarding%3D1"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("signup-other-browser");
+      expect(destination.searchParams.get("next")).toBe("/me/profile?onboarding=1");
+    });
+
+    it("keeps next even when the auth settings are missing", async () => {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=google&next=%2Fme"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.searchParams.get("error")).toBe("config");
+      expect(destination.searchParams.get("next")).toBe("/me");
+    });
+
+    it("does not treat a Google return to /me/email as an email change", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "a@example.com" } }, error: null });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&flow=google&next=%2Fme%2Femail"));
+      expect(signOut).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe("/me/email");
+    });
+  });
+
   describe("email change (#2068)", () => {
     it("signs out other devices once the email change is confirmed", async () => {
       exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
       const response = await callback("/me/email");
       expect(signOut).toHaveBeenCalledWith({ scope: "others" });
-      expect(response.headers.get("location")).toBe("/me/email");
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed");
     });
 
-    it("keeps other devices while the change still waits for the other address", async () => {
+    it("keeps other devices while the change still waits for confirmation", async () => {
       exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "old@example.com", new_email: "new@example.com" } }, error: null });
-      await callback("/me/email");
+      const response = await callback("/me/email");
       expect(signOut).not.toHaveBeenCalled();
+      expect(response.headers.get("location")).toBe("/me/email?email-change=pending");
+    });
+
+    it("returns to /me/email from the next parameter even without the cookie", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&next=%2Fme%2Femail"));
+      expect(signOut).toHaveBeenCalledWith({ scope: "others" });
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed");
+      // セッション Cookie が差し替え後も保たれる。
+      expect(response.cookies.get("session")).toMatchObject({ value: "token" });
+    });
+
+    it("rejects an external next parameter", async () => {
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&next=https%3A%2F%2Fevil.example%2Fphishing"));
+      expect(response.headers.get("location")).toBe("/");
+    });
+
+    it("sends email-change failures to login with a retry message and next", async () => {
+      exchangeCodeForSession.mockResolvedValue({ error: new Error("invalid code") });
+      const response = await GET(new NextRequest("https://tracktalk.example/auth/callback?code=test-code&next=%2Fme%2Femail"));
+      const destination = new URL(response.headers.get("location")!, "https://tracktalk.example");
+      expect(destination.pathname).toBe("/login");
+      expect(destination.searchParams.get("error")).toBe("email-change-failed");
+      expect(destination.searchParams.get("next")).toBe("/me/email");
     });
 
     it("does not sign out other devices for other destinations", async () => {
@@ -161,12 +228,21 @@ describe("auth callback redirect", () => {
       expect(signOut).not.toHaveBeenCalled();
     });
 
-    it("still redirects when signing out other devices fails", async () => {
+    it("still redirects when signing out other devices fails, with a failure flag (M-3)", async () => {
       exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
       signOut.mockRejectedValue(new Error("network"));
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       const response = await callback("/me/email");
-      expect(response.headers.get("location")).toBe("/me/email");
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed&others_revoke=failed");
+      warn.mockRestore();
+    });
+
+    it("flags failure when signOut returns an error (M-3)", async () => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user: { id: "u1", email: "new@example.com" } }, error: null });
+      signOut.mockResolvedValue({ error: new Error("network") });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const response = await callback("/me/email");
+      expect(response.headers.get("location")).toBe("/me/email?email-change=confirmed&others_revoke=failed");
       warn.mockRestore();
     });
   });

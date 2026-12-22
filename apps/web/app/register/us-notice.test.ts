@@ -84,3 +84,33 @@ describe("登録画面の米国受付開始前の告知（#1991）", () => {
     expect(notice()?.textContent).toBe(enNotice);
   });
 });
+
+// 本番点検 12/22：受付中でも、購入できない5州を選んだ時点でそのことを知らせる。
+describe("登録画面の購入できない州の案内", () => {
+  beforeEach(() => {
+    apiFetch.mockReset();
+    apiFetch.mockResolvedValue({ us_purchase_open: true });
+    setActiveLocale("ja");
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    div.remove();
+    setActiveLocale("ja");
+  });
+  const paused = () => div.querySelector('[data-testid="us-state-purchase-paused"]');
+  async function chooseState(state: string) {
+    await act(async () => {
+      const select = div.querySelectorAll("select")[1]!;
+      select.value = state;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+
+  it("WA を選ぶと、購入できないが登録はできると出す。ほかの州では出さない", async () => {
+    await choose("US");
+    await chooseState("WA");
+    expect(paused()?.textContent).toBe("この州にお住まいの方は、現在お申し込み（購入）いただけません。登録はできます。");
+    await chooseState("TN");
+    expect(paused()).toBeNull();
+  });
+});

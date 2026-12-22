@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -292,5 +293,90 @@ func TestGetRetriesTransientFailures(t *testing.T) {
 	c2 := Client{Secret: "sk_test_x", APIBase: srv2.URL, RetryDelay: time.Millisecond}
 	if _, err := c2.GetCheckoutSession(context.Background(), "cs_1"); err == nil || calls != maxAttempts {
 		t.Fatalf("exhausted: %v calls=%d", err, calls)
+	}
+}
+
+// 本体 #2248：USD 経路だけ、Customer と配送先の収集を付けて請求先の入れ直しを無くす。JPY 経路には付けない。
+func TestCreateCheckoutSessionUSDPrefillsThroughCustomer(t *testing.T) {
+	var forms []url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		forms = append(forms, r.PostForm)
+		_, _ = w.Write([]byte(`{"id":"cs_1","url":"https://checkout.stripe.com/pay/cs_1"}`))
+	}))
+	defer srv.Close()
+	c := Client{Secret: "sk_test_x", APIBase: srv.URL, APIVersion: "2026-08-26.dahlia", RetryDelay: time.Millisecond}
+	base := CheckoutParams{Name: "Standard", AmountYen: 0, SuccessURL: "https://web.test/ok", CancelURL: "https://web.test/ok",
+		Reference: "ref-1", ExpiresAt: time.Unix(1700000000, 0), IdempotencyKey: "us-checkout-ref-1", PaymentMethodTypes: []string{"card"}}
+	usd := base
+	usd.USD = &USDCheckoutParams{AmountCents: 5000, Locale: "en", RequestThreeDSecure: "any", Customer: "cus_1"}
+	jpy := base
+	jpy.AmountYen = 1500
+	for _, p := range []CheckoutParams{usd, jpy} {
+		if _, err := c.CreateCheckoutSession(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prefill := map[string]string{
+		"customer": "cus_1", "shipping_address_collection[allowed_countries][0]": "US",
+		"customer_update[shipping]": "auto", "customer_update[address]": "auto",
+	}
+	for k, want := range prefill {
+		if got := forms[0].Get(k); got != want {
+			t.Errorf("USD %s = %q, want %q", k, got, want)
+		}
+		if forms[1].Has(k) {
+			t.Errorf("JPY form has %s", k)
+		}
+	}
+	for k, want := range map[string]string{"billing_address_collection": "required", "automatic_tax[enabled]": "false", "line_items[0][price_data][unit_amount]": "5000"} {
+		if got := forms[0].Get(k); got != want {
+			t.Errorf("USD %s = %q, want %q", k, got, want)
+		}
+	}
+	if forms[0].Has("shipping_address_collection[allowed_countries][1]") || forms[1].Has("billing_address_collection") {
+		t.Fatalf("unexpected fields: %v / %v", forms[0], forms[1])
+	}
+	// Customer の無い USD 経路（従来どおり）には付けない。
+	usd.USD.Customer = ""
+	if _, err := c.CreateCheckoutSession(context.Background(), usd); err != nil {
+		t.Fatal(err)
+	}
+	if forms[2].Has("customer") || forms[2].Has("shipping_address_collection[allowed_countries][0]") {
+		t.Fatalf("USD without customer: %v", forms[2])
+	}
+}
+
+func TestCreateUSCheckoutCustomer(t *testing.T) {
+	var form url.Values
+	var key, path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		form, key, path = r.PostForm, r.Header.Get("Idempotency-Key"), r.URL.Path
+		_, _ = w.Write([]byte(`{"id":"cus_1"}`))
+	}))
+	defer srv.Close()
+	c := Client{Secret: "sk_test_x", APIBase: srv.URL, RetryDelay: time.Millisecond}
+	cu, err := c.CreateUSCheckoutCustomer(context.Background(),
+		USCustomerAddress{Name: "Test Buyer", Line1: "1 SW Main St", City: "Portland", State: "OR", PostalCode: "97204"},
+		map[string]string{"order_id": "o-1", "kind": "commerce_us"}, "us-checkout-customer-o-1")
+	if err != nil || cu.ID != "cus_1" || path != "/v1/customers" || key != "us-checkout-customer-o-1" {
+		t.Fatalf("customer %+v %v path=%s key=%s", cu, err, path, key)
+	}
+	want := map[string]string{"name": "Test Buyer", "shipping[name]": "Test Buyer", "metadata[order_id]": "o-1", "metadata[kind]": "commerce_us"}
+	for _, prefix := range []string{"address", "shipping[address]"} {
+		want[prefix+"[line1]"] = "1 SW Main St"
+		want[prefix+"[city]"] = "Portland"
+		want[prefix+"[state]"] = "OR"
+		want[prefix+"[postal_code]"] = "97204"
+		want[prefix+"[country]"] = "US"
+	}
+	for k, v := range want {
+		if got := form.Get(k); got != v {
+			t.Errorf("%s = %q, want %q", k, got, v)
+		}
+	}
+	if len(form) != len(want) {
+		t.Fatalf("unexpected fields: %v", form)
 	}
 }
