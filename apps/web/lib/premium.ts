@@ -1,4 +1,4 @@
-import { L } from "@/lib/i18n";
+import { currentLocale, L } from "@/lib/i18n";
 import type { PremiumKind, ReviewRequest } from "./types";
 
 // プレミアム（本体 #1053、補足 7231984993・補足2 7231991592 の再設計）。動画をテーマごとのグループに分けて申込全体で1〜5本送り、
@@ -33,7 +33,8 @@ export function defaultGroupTitle(kind: PremiumKind, taken: string[]): string {
   const base = premiumKindLabels[kind];
   if (!taken.includes(base)) return base;
   for (let n = 2; ; n++) {
-    const title = `${base}${n}`;
+    // 英語表示は「Race 2」のように間を空ける（本番点検 12/22：「Race1」と詰まって見えた）。
+    const title = currentLocale() === "en" ? `${base} ${n}` : `${base}${n}`;
     if (!taken.includes(title)) return title;
   }
 }

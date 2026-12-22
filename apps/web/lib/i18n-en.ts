@@ -1042,7 +1042,7 @@ export const en: Readonly<Record<string, string>> = {
   "種類": "Type",
   "返信先のメールアドレス": "Reply-to email address",
   "件名": "Subject",
-  "内容": "Message",
+  "内容": "Details",
   "送信しました。": "Sent.",
   "送信": "Send",
   "送信履歴": "Sent messages",

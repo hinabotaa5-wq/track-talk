@@ -1,5 +1,6 @@
 "use client";
 import { PurchaseLegalLinks } from "@/components/purchase-legal-links";
+import { coachDisplayText } from "@/lib/coach-display";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
 import { TranslationConsent } from "@/components/translation-consent";
 import { isTranslationConsentFieldError, translationConsentBody, translationConsentNeeded } from "@/lib/translation-consent";
@@ -829,7 +830,7 @@ export function PremiumRequestForm() {
     <div className="space-y-2">
       <p className="inline-flex rounded-full border border-blue-400/40 bg-blue-500/15 px-2.5 py-0.5 text-xs font-semibold text-blue-300">{L("プレミアム")}</p>
       <h1 className="text-2xl font-bold">{L("プレミアムを申し込む")}</h1>
-      {coach ? <p className="text-sm text-slate-200">{L("担当：{name}", { name: coach.name ?? L("名前なし") })}</p> : null}
+      {coach ? <p className="text-sm text-slate-200">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
     </div>
   );
 
@@ -860,7 +861,7 @@ export function PremiumRequestForm() {
         {heading}
         <PurchaseConfirm
           rows={premiumConfirmRows({ priceCurrency: coach?.prices ? "JPY" : undefined,
-            priceYen, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coach.name ?? undefined, pb, goalTime,
+            priceYen, couponYen, discountKind: isUS ? usQuoteDiscountKind(usTaxQuote) : referralDiscountYen > 0 ? "referral" : "coupon", eventLabel: events.map((value) => coachEventLabels[value]).join(L("、")), coachName: coachDisplayText(coach.name, coach.name_en) ?? undefined, pb, goalTime,
             groups: groups.map((g) => ({ title: g.title.trim() || premiumKindLabels[g.kind], count: g.videos.length, focusNote: g.focus_note, subjects: g.videos.map((v) => v.subject_description), fileNames: g.videos.map((v) => v.file.name) })),
             usAmounts,
           })}
@@ -1133,9 +1134,9 @@ export function PremiumRequestForm() {
         ) : null}
         {estimate ? <p className="text-xs text-slate-300">{L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。")}</p> : null}
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
-        {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coach.name ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
+        {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} countryCode={coach.country_code} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
         {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
-        {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coach.name ?? L("名前なし")} kind="premium" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
+        {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} kind="premium" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
         {usOrderingClosed(residence) ? (
           <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} />
         ) : (

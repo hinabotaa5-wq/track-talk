@@ -1185,6 +1185,9 @@ it.each([
   await act(async () => {});
   expect(confirmSection()).toBeNull();
   expect(container.textContent).toContain("動画を選んでください");
+  // 不足の知らせは動画欄のすぐ下に出す（本番点検 12/22）。
+  const fileLabel = container.querySelector('input[type="file"]')!.closest("label")!;
+  expect(fileLabel.nextElementSibling?.textContent).toBe("動画を選んでください");
   expect(mocks.api.mock.calls.some(([path]) => String(path).startsWith("/v1/uploads/coaching-video"))).toBe(false);
   expect(mocks.api.mock.calls.some(([path]) => path === "/v1/coaching/requests")).toBe(false);
   // 動画を選べば従来どおり確認画面へ進める。
@@ -1940,6 +1943,9 @@ it("#2089: 記入漏れが複数あるときは上から順に最初の箇所へ
   await act(async () => container.querySelector("form")!.requestSubmit());
   expect(scrolled).toEqual(["question"]);
   expect(container.textContent).toContain("相談内容を記入してください");
+  // 相談内容の欄に結びつけて出す（本番点検 12/22）。
+  expect(container.querySelector("#review-question")?.getAttribute("aria-describedby")).toBe("review-question-empty-error");
+  expect(container.querySelector("#review-question-empty-error")?.textContent).toBe("相談内容を記入してください");
   expect(document.activeElement).toBe(container.querySelector("#review-question"));
 });
 
