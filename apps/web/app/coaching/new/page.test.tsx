@@ -1052,11 +1052,16 @@ it("動画の選択を解除すると進行中のアップロードを abort し
   expect(container.querySelector('[role="progressbar"]')).toBeNull();
 });
 
-it("T10: 入力フォームは種目→動画→動画の中でどの選手か→相談内容→選手情報→支払い方法の順で、本数欄はない", async () => {
+it("T10: 入力フォームは担当コーチ名→種目→動画→動画の中でどの選手か→相談内容→選手情報→支払い方法の順で、本数欄はない（本体 #2271）", async () => {
+  window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
+  await act(async () => {});
   const form = container.querySelector("form")!;
+  const coachName = paragraphExactly("担当：コーチc1");
   const eventFieldset = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "種目")!;
+  expect(form.firstElementChild).toBe(coachName);
+  expectAfter(eventFieldset, coachName);
   const video = form.querySelector('input[type="file"]')?.closest("label");
   const question = form.querySelector("#review-question");
   const athleteInfo = [...form.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent === "選手情報（任意）")!;
@@ -1739,7 +1744,9 @@ it.each(closedReasonCases.flatMap(([reason, at, ja, english]) => [["ja", reason,
     const notices = [...container.querySelectorAll('[data-testid="us-ordering-closed"]')];
     expect(notices.map((n) => n.textContent)).toEqual([text, text]);
     const form = container.querySelector("form");
-    expect(form?.firstElementChild?.getAttribute("data-testid")).toBe("us-ordering-closed");
+    // 本体 #2271: コーチ名が一番上で、その次に閉じた理由を出す。
+    expect(form?.firstElementChild?.textContent).toBe(locale === "en" ? "Coach: コーチc1" : "担当：コーチc1");
+    expect(form?.children[1]?.getAttribute("data-testid")).toBe("us-ordering-closed");
     expect(submitButton()).toBeNull();
     expect(container.querySelector('[data-testid="us-ordering-not-open"]')).toBeNull();
   },

@@ -694,6 +694,7 @@ function StandardRequestPage() {
         </div>
       ) : (
         <form ref={formRef} noValidate onSubmit={onSubmit} className="space-y-5">
+          {coach ? <p className="text-sm font-semibold text-slate-100">{L("担当：{name}", { name: coachDisplayText(coach.name, coach.name_en) ?? L("名前なし") })}</p> : null}
           {/* #2155: 最終段で止まる理由は、入力を始める前に知らせる（購入スイッチが閉じている告知は従来どおり送信欄だけ）。 */}
           {usOrderingClosed(residence) && residence.purchaseReason !== "us_purchase_disabled" ? <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} /> : null}
           <fieldset disabled={pending} className="space-y-2">
