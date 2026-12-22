@@ -167,7 +167,8 @@ export function AnnotationEditor({
   function onPointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
     if (!captured || sending) return;
     const at = point(event);
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    // 非アクティブなポインタでは例外になる（実ブラウザでも同様）ため、描画開始を止めない。
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* capture なしで描画を続ける */ }
     drawing.current = tool === "pen" ? { tool, color, points: [at] } : { tool, color, from: at, to: at };
     redraw(shapes, drawing.current);
   }
