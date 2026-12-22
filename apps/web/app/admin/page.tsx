@@ -636,10 +636,10 @@ function CoachesAdmin({ token }: { token: string | null }) {
             {a.hitokoto ? (
               <p className="whitespace-pre-wrap">ひとこと: {a.hitokoto}</p>
             ) : null}
-            {/* 応募フォームの希望価格（本体 #1052）。承認は「コーチの価格申請」で行う。 */}
+            {/* 応募フォームの希望価格（本体 #1052）。承認は「コーチの価格申請」で行う。いまの価格と取り違えないよう見出しで区別する（本番点検 12/22）。 */}
             {a.desired_standard_price_yen != null || a.desired_premium_price_yen != null ? (
               <p>
-                {L("希望価格: スタンダード {v0} ／ プレミアム {v1}", {
+                {L("応募時の希望価格（いまの価格ではありません）: スタンダード {v0} ／ プレミアム {v1}", {
                   v0: a.desired_standard_price_yen != null ? formatYen(a.desired_standard_price_yen) : L("未入力"),
                   v1: a.desired_premium_price_yen != null ? formatYen(a.desired_premium_price_yen) : L("未入力"),
                 })}

@@ -304,7 +304,8 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     const rows = reviewConfirmRows({ ...base, usAmounts: { priceCents: 5000 } });
     const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
     expect(byLabel["価格"]).toContain("$50.00");
-    expect(byLabel["クーポン"]).toContain("$0.00");
+    // 割引がないときは割引の行を出さない（本番点検 12/22）。
+    expect(byLabel["クーポン"]).toBeUndefined();
     expect(byLabel["税"]).toBe("住所入力後に計算");
     expect(byLabel["総額"]).toBe("住所入力後に計算");
   });
@@ -320,7 +321,7 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
       expect(labels.filter((l) => l === label)).toHaveLength(1);
     }
     const byLabel = Object.fromEntries(rows.map((r) => [r.label, r.value]));
-    expect(byLabel["税"]).toBe("$2.61（別途徴収）");
+    expect(byLabel["税"]).toBe("$2.61（価格に加算）");
     expect(byLabel["総額"]).toBe("$46.11（表示額がそのまま請求額です）");
     expect(byLabel["年齢要件"]).toContain("18歳以上");
     expect(byLabel["医療免責"]).toContain("医療上の診断ではありません");
@@ -342,4 +343,12 @@ describe("reviewConfirmRows の米国 P/C/T/A 表示（US配線 A07）", () => {
     expect(byLabel["お支払い額"]).toContain("6,400");
     expect(rows.some((r) => r.label === "クーポン" || r.label.includes("クーポンの戻り"))).toBe(false);
   });
+});
+
+// 本番点検 12/22：割引がない米国購入で「クーポン −$0.00」の行を出さない。
+it("米国購入で割引が0のときは割引の行を出さない", () => {
+  setActiveLocale("ja");
+  const rows = reviewConfirmRows({ method: "card", priceYen: 500, coachName: "テストコーチ", hasVideo: true, question: "相談", eventLabel: "100m", videoFileName: "run.mp4", videoFileSizeBytes: 1, usAmounts: { priceCents: 950, couponCents: 0, taxCents: 0, totalCents: 950 } });
+  expect(rows.some((r) => r.label === "クーポン" || r.label === "紹介コード割引（20%OFF）")).toBe(false);
+  expect(rows.find((r) => r.label === "税")?.value).toBe("$0.00（価格に加算）");
 });

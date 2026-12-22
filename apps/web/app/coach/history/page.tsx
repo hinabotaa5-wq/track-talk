@@ -9,7 +9,7 @@ import { CoachSubpageShell } from "@/components/coach-subpage";
 import { PageLoading } from "@/components/page-loading";
 import { ListTruncationNote, LoadError } from "@/components/load-error";
 import { apiFetch } from "@/lib/api";
-import { coachEventLabels, coachTierLabels } from "@/lib/coach-recruit";
+import { coachEventLabels } from "@/lib/coach-recruit";
 import { formatDateTime } from "@/lib/format";
 import type { CoachRequests, CoachReviewRequest } from "@/lib/types";
 import Link from "next/link";
@@ -63,7 +63,8 @@ export default function CoachHistoryPage() {
           <li key={request.id} className="space-y-3 rounded-xl border border-white/20 glass bg-white/10 p-3">
             <div className="space-y-0.5">
               <p className="flex flex-wrap items-center gap-2 font-semibold text-white">
-                <span>{coachEventLabels[request.event]} · {coachTierLabels[request.tier]}</span>
+                {/* ティアは「コーチ」1種類だけなので行には出さない（本番点検 12/22：「100m · Coach」と出ていた）。 */}
+                <span>{coachEventLabels[request.event]}</span>
                 {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
               </p>
               {request.returned_at ? (

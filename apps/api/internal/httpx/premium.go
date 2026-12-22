@@ -647,6 +647,8 @@ func (s *Server) premiumNomineesJSON(ctx context.Context, rows []db.ListReviewNo
 		}
 		out = append(out, map[string]any{"id": c.ProfileID, "name": c.Name, "photo_url": s.coachPhotoURL(c.PhotoPublicID),
 			"events": c.Events, "years": c.Years, "best_record": c.BestRecord, "achievements": c.Achievements, "premium_price_yen": *price, "prices": prices[c.ProfileID].Quotes, "country_code": c.CountryCode,
+			// 英語表示で名前を英訳で出す（本番点検 12/22。特集・一覧と同じ name_en、無ければ null）。
+			"name_en": s.coachNameEnFor(ctx, c.ProfileID),
 			// 翻訳同意の黄色枠を出すかの判定材料（本体 #2023）。
 			"locale": s.coachLocaleValue(ctx, c.ProfileID)})
 	}
