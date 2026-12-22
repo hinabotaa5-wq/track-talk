@@ -1628,8 +1628,9 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
   expect(translationBox.textContent).toContain("I have read the above and agree to translation of the exchanges in this application");
   await act(async () => { translationBox.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
   const confirm = await fillAndConfirm();
+  // 居住国モックは未申告なので、日本・米国両方を述べた中立文言が出る（レーンF）。
   expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')?.textContent).toBe(
-    "Applications are open to residents of Japan. Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be canceled.",
+    "Applications are open to residents of Japan, or of the United States (45 states and Washington, DC, excluding WA, CT, NV, AK and CO). Japan residents must pay with a Japan-issued credit card. US residents can pay by credit card regardless of its country of issue.",
   );
   expect(en["申込みは、日本に居住する方を対象とします。"]).toBe("Applications are open to residents of Japan.");
   expect(en["お支払いは日本で発行されたクレジットカードのみです。日本国外で発行されたカードでは受け付けず、代金の確保を取り消します。"]).toBe("Payment is by credit card issued in Japan only. Cards issued outside Japan are not accepted, and the authorization hold will be canceled.");

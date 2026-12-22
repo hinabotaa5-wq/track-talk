@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { athleteText, coachMenu, coachText, coachTexts, detectOriginalLang, translationBlockNotices, translationNoticeText } from "./coaching-display";
+import { athleteText, coachMenu, coachText, coachTexts, detectOriginalLang, eventListLabel, translationBlockNotices, translationNoticeText } from "./coaching-display";
 import { installEnglish, setActiveLocale, translateStoredText } from "./i18n";
 import { en } from "./i18n-en";
 import type { PlanMenu } from "./types";
@@ -165,5 +165,18 @@ describe("定型文の辞書フォールバック（#2096）", () => {
     expect(athleteText("3レーン、青いユニフォーム", null, null, { mine: false, locale: "en" }).text).toBe("3レーン、青いユニフォーム");
     expect(athleteText("後半", "Late race", null, { mine: false, locale: "en", state: "ready" }))
       .toEqual({ text: "Late race", original: "後半", originalLang: undefined, state: "ready" });
+  });
+});
+
+// レーンF: 種目は1つなら英語で単数形、複数なら複数形。日本語は同じ形。
+describe("eventListLabel（種目の単数・複数）", () => {
+  it("英語は Event / Events、日本語はどちらも種目", () => {
+    installEnglish(en);
+    setActiveLocale("en");
+    expect(eventListLabel(["100m"])).toBe("Event: 100m");
+    expect(eventListLabel(["100m", "200m"])).toBe("Events: 100m, 200m");
+    setActiveLocale("ja");
+    expect(eventListLabel(["100m"])).toBe("種目: 100m");
+    expect(eventListLabel(["100m", "200m"])).toBe("種目: 100m、200m");
   });
 });

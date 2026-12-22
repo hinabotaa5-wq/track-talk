@@ -66,12 +66,12 @@ it("スタンダード行は種目・プラン印・返却期限・「依頼を�
   expect(container.querySelector("video")).toBeNull();
 });
 
-it("英語では Standard・Due・Open request と出し、日本語を残さない", async () => {
+it("英語では Standard・Reply deadline・Open request と出し、日本語を残さない", async () => {
   installEnglish(en);
   setActiveLocale("en");
   await act(async () => root.render(<CoachRequestsSection token="t" locale="en" />));
   expect(container.querySelector('[data-testid="standard-badge"]')?.textContent).toBe("Standard");
-  expect(container.textContent).toContain("Due:");
+  expect(container.textContent).toContain("Reply deadline:");
   expect(container.querySelector("a")?.textContent).toBe("Open request");
   expect(container.textContent).not.toContain("スタートの姿勢について");
 });
