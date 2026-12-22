@@ -89,7 +89,7 @@ func parsePostTranslation(raw string) (postTranslationContent, error) {
 
 // Write paths only. An error never rolls back or fails the saved post.
 func (s *Server) ensurePostTranslation(ctx context.Context, id uuid.UUID, kind, title, body string) (translated, current bool, err error) {
-	if kind != "video" || !s.cfg.PostTranslationEnabled || s.cfg.AnthropicAPIKey == "" {
+	if kind != "video" || !s.cfg.PostTranslationEnabled || s.cfg.OpenAIAPIKey == "" {
 		return false, false, nil
 	}
 	hash := postSourceHash(title, body)
@@ -113,7 +113,7 @@ func (s *Server) ensurePostTranslation(ctx context.Context, id uuid.UUID, kind, 
 	titleF := splitWithheldField(title)
 	bodyF := splitWithheldField(body)
 	prompt := postTranslationPrompt(titleF.send, bodyF.send)
-	raw, err := s.ai.GenerateJSON(callCtx, prompt, postTranslationSchema)
+	raw, err := s.translator.GenerateJSON(callCtx, prompt, postTranslationSchema)
 	if err != nil {
 		return false, false, err
 	}

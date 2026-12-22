@@ -92,9 +92,13 @@ import (
 // 回答期限48時間の経過待ちを廃止）。利用者に有利な変更のため効力はデプロイ時から、
 // ベル送信はしない（運営者決定2026-12-21）。最終更新日は2026年12月21日。
 const (
-	termsDocumentVersion      = "terms-2026-12-21d"
+	// terms-2026-12-23・privacy-2026-12-23: 翻訳の委託先を Anthropic から OpenAI に変更（2026-12-23 運営者決定。
+	// 規約第6条の翻訳先の記述、プライバシー第3条・第7条・第8条の翻訳の委託先と保持・学習の記述）。感覚メモの
+	// ふりかえりは Anthropic のまま。#1864 の運用どおり通知＋継続利用で、再同意ゲートは出さない。効力は掲載
+	// （デプロイ）時から。最終更新日は2026年12月23日。ガイドラインは本文を変えていないため版を上げない。
+	termsDocumentVersion      = "terms-2026-12-23"
 	guidelinesDocumentVersion = "guidelines-2026-12-16b"
-	privacyDocumentVersion    = "privacy-2026-12-17b"
+	privacyDocumentVersion    = "privacy-2026-12-23"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

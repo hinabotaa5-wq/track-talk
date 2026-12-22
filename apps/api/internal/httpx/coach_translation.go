@@ -205,7 +205,7 @@ func validateCoachTranslation(c db.ListPublicCoachesRow, content coachTranslatio
 // ensureCoachProfileTranslation は訳を1件作る。fail-open 前提で、呼び出し側は error をログに残すだけにする。
 // translated は新規保存、current は保存済みが現行で API を呼ばなかったことを表す。
 func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPublicCoachesRow) (translated bool, current bool, err error) {
-	if !s.cfg.CoachProfileTranslationEnabled || s.cfg.AnthropicAPIKey == "" {
+	if !s.cfg.CoachProfileTranslationEnabled || s.cfg.OpenAIAPIKey == "" {
 		return false, false, nil
 	}
 	hash := coachProfileSourceHashOf(c)
@@ -246,7 +246,7 @@ func (s *Server) ensureCoachProfileTranslation(ctx context.Context, c db.ListPub
 	sendRow.Achievements = achievementsF.send
 	sendRow.BestRecord = bestRecordF.send
 	prompt := coachTranslationPrompt(sendRow)
-	raw, err := s.ai.GenerateJSON(callCtx, prompt, coachTranslationSchema)
+	raw, err := s.translator.GenerateJSON(callCtx, prompt, coachTranslationSchema)
 	if err != nil {
 		return false, false, err
 	}

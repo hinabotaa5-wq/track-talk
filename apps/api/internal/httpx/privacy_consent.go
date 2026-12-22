@@ -13,7 +13,8 @@ import (
 // 海外の委託先(米国の事業者)に個人情報を預けることへの同意(個人情報保護法28条)。
 // 説明の中身を変えたら版を上げ、全員にもう一度同意してもらう。
 const (
-	overseasConsentKind    = "overseas"
+	overseasConsentKind = "overseas"
+	// 2026-12-23: 説明文の翻訳の委託先を OpenAI に書き分けたが、預ける国（米国）は変わらないため版は上げない（運営者決定）。
 	overseasConsentVersion = "overseas-2026-12-14"
 )
 
