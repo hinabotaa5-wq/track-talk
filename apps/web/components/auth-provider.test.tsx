@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { AuthProvider, useAuth } from "./auth-provider";
+import { AuthProvider, sanitizeCachedProfile, useAuth } from "./auth-provider";
 
 const state = vi.hoisted(() => ({
   callback: null as null | ((event: string, session: unknown) => void),
@@ -97,4 +97,20 @@ it("表示言語（ブラウザ判定）と profiles.locale が違うときだ�
   } finally {
     await act(async () => root.unmount());
   }
+});
+
+it("cached profile does not flash past the coach/admin gates before reload", () => {
+  const cached = {
+    id: "user-1",
+    coach_email_login_code: true,
+    coach_email_verification_required: false,
+    is_admin: true,
+    mfa_required: false,
+  } as Parameters<typeof sanitizeCachedProfile>[0];
+  const sanitized = sanitizeCachedProfile(cached);
+  expect(sanitized.coach_email_verification_required).toBe(true);
+  expect(sanitized.mfa_required).toBe(true);
+  const plain = { id: "user-2" } as Parameters<typeof sanitizeCachedProfile>[0];
+  expect(sanitizeCachedProfile(plain).coach_email_verification_required).toBeUndefined();
+  expect(sanitizeCachedProfile(plain).mfa_required).toBeUndefined();
 });
