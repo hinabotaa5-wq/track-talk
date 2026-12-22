@@ -114,3 +114,33 @@ it("cached profile does not flash past the coach/admin gates before reload", () 
   expect(sanitizeCachedProfile(plain).coach_email_verification_required).toBeUndefined();
   expect(sanitizeCachedProfile(plain).mfa_required).toBeUndefined();
 });
+
+it("同じトークンで INITIAL_SESSION と SIGNED_IN が続けて届いても /v1/me は1回だけ取る（点検 L1）", async () => {
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
+  let finish!: (profile: unknown) => void;
+  state.fetch.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue({ id: "user-1", event: "100m" });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  function Page() {
+    const { loading, token, profile } = useAuth();
+    return <span>{`${loading}:${token}:${profile?.id ?? "none"}`}</span>;
+  }
+  const session = { user: { id: "user-1" }, access_token: "token-1" };
+  try {
+    await act(async () => root.render(<AuthProvider><Page /></AuthProvider>));
+    await act(async () => state.callback?.("INITIAL_SESSION", session));
+    // 取得中に同じトークンの SIGNED_IN が届く。
+    await act(async () => state.callback?.("SIGNED_IN", session));
+    await act(async () => finish({ id: "user-1", event: "100m" }));
+    expect(container.textContent).toBe("false:token-1:user-1");
+    // 取得済みのあとに同じトークンで届いても取り直さない。
+    await act(async () => state.callback?.("SIGNED_IN", session));
+    expect(state.fetch.mock.calls.filter(([path]) => path === "/v1/me")).toHaveLength(1);
+    // トークンが変わったら取り直す。
+    await act(async () => state.callback?.("TOKEN_REFRESHED", { ...session, access_token: "token-2" }));
+    expect(state.fetch.mock.calls.filter(([path]) => path === "/v1/me")).toHaveLength(2);
+    expect(container.textContent).toBe("false:token-2:user-1");
+  } finally { await act(async () => root.unmount()); }
+});
