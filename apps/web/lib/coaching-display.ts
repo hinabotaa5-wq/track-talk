@@ -4,7 +4,7 @@
 // - 選手側（選手・保護者）が書いた文：表示言語が en で英訳、ja で和訳があるとき、訳を主に原文を併記。
 // - コーチが書いた文：表示言語が ja で和訳、en で英訳があるとき、訳を主に原文を併記。
 // - 自分の書いた文・対象外（not_applicable）は常に原文だけ。ラベルも出さない。
-import { currentLocale, translateStoredText, type Locale } from "./i18n";
+import { currentLocale, L, translateStoredText, type Locale } from "./i18n";
 import type { PlanMenu } from "./types";
 
 export type TranslationState = "ready" | "pending" | "failed" | "not_applicable";
@@ -107,6 +107,13 @@ export function coachMenu(menu: PlanMenu, ja: PlanMenu | null | undefined, en: P
   if (!used) return { menu, original: null, state: state ?? "not_applicable" };
   // 一部成功でも訳を表示する。状態は API の集計（pending／failed が混ざればその旨も出す）。
   return { menu: shown, original: menu, state: state ?? "ready" };
+}
+
+// 種目の行。英語は1種目なら単数形（Event: 100m）、複数なら複数形（Events: …）。
+// 日本語はどちらも「種目: …」。
+export function eventListLabel(labels: string[]): string {
+  const joined = labels.join(L("、"));
+  return labels.length === 1 ? `${L("種目")}: ${joined}` : L("種目: {v0}", { v0: joined });
 }
 
 // 自動翻訳ラベル・準備中・失敗の文言（本体 #1567 で指定された文面そのまま）。
