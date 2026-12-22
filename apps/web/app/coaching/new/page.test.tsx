@@ -145,7 +145,14 @@ it("#2287: 相談内容の貼り付け超過は切れた旨を出し、接近で
   Object.defineProperty(paste, "clipboardData", { value: { getData: () => "い".repeat(30) } });
   await act(async () => question.dispatchEvent(paste));
   await setValue(question, "あ".repeat(990) + "い".repeat(10));
-  expect(container.textContent).toContain("上限1000文字を超えたため、貼り付けた文章のうち20文字は入力されませんでした");
+  expect(container.textContent).toContain("上限1000文字を超えたため、入力しようとした文章のうち20文字は入力されませんでした");
+  await setValue(question, "あ".repeat(100));
+  expect(container.textContent).not.toContain("入力されませんでした");
+  // 貼り付け以外（ドラッグ＆ドロップ）でも同じ通知を出す。
+  await setValue(question, "あ".repeat(995));
+  await act(async () => question.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertFromDrop", data: "え".repeat(12) })));
+  await setValue(question, "あ".repeat(995) + "え".repeat(5));
+  expect(container.textContent).toContain("上限1000文字を超えたため、入力しようとした文章のうち7文字は入力されませんでした");
   await setValue(question, "あ".repeat(100));
   expect(container.textContent).not.toContain("入力されませんでした");
 
