@@ -60,6 +60,27 @@ it("確認画面の対象・カード文言は居住国と表示言語で出し�
   expect(usNoCash).not.toContain("米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。");
 });
 
+it("居住国が分からないときは、英語表示で日米両方の対象・カード文言を出す（動画分析 2026-12-22 レーンF）", () => {
+  // 日本語表示では今どおり出さない。
+  expect(renderToStaticMarkup(<EligibilityCardNotice country="" cashPayment />)).toBe("");
+  installEnglish(en);
+  setActiveLocale("en");
+  const unknown = renderToStaticMarkup(<EligibilityCardNotice country="" cashPayment />);
+  expect(unknown).toContain("Applications are open to residents of Japan or the United States (the 45 states other than Washington, Connecticut, Nevada, Alaska and Colorado, and Washington, DC).");
+  expect(unknown).toContain("Japan residents must pay with a credit card issued in Japan. US residents can pay by credit card regardless of its country of issue.");
+  // 「日本居住者のみ」「日本発行カードのみ」とだけ読める文面は出さない。
+  expect(unknown).not.toContain("Applications are open to residents of Japan.");
+  expect(unknown).not.toContain("Payment is by credit card issued in Japan only.");
+  const unknownNoCash = renderToStaticMarkup(<EligibilityCardNotice country="" cashPayment={false} />);
+  expect(unknownNoCash).toContain("Applications are open to residents of Japan or the United States");
+  expect(unknownNoCash).not.toContain("Japan residents must pay");
+  // US 居住は英語表示でも米国向けのまま。
+  const usEn = renderToStaticMarkup(<EligibilityCardNotice country="US" cashPayment />);
+  expect(usEn).toContain("Applications are open to residents of the United States");
+  expect(usEn).not.toContain("residents of Japan");
+  setActiveLocale("ja");
+});
+
 it("健康データ同意は showHealthConsent=false で出さない（#1837）", () => {
   const html = renderToStaticMarkup(
     <UsLegalConsentCheckboxes

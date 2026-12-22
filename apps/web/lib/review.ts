@@ -1,4 +1,5 @@
-import { L } from "@/lib/i18n";
+import { currentLocale, englishLoaded, L } from "@/lib/i18n";
+import { coachEventLabels } from "./coach-recruit";
 import type { ClarifyReason, CoachEvent, HelpfulAnswer, ReviewFocus, ReviewInfoReason, ReviewPayMethod, ReviewRequest, ReviewStatus } from "./types";
 
 // 添削を受け付ける種目。いまは100m・200m・400m（API の reviewEvents と同じ種目・同じ並びにする）。
@@ -15,6 +16,16 @@ const reviewFocusLabels: Record<ReviewFocus, string> = {
   get rhythm() { return L("リズム"); },
   get other() { return L("その他"); },
 };
+
+// 依頼詳細の種目行。種目は1つだけ選ぶ形になった（本体 #2271）ので、英語は1つなら単数（辞書 "Event: 100m"）、
+// 複数を選べた頃の旧データだけ複数形（"Events: 100m, 200m"）にする。日本語はどちらも「種目: …」。
+// 日本語の鍵は1つしか持てないため、複数形は videoCountLabel と同じく英語表示のときだけここで組み立てる。
+export function requestEventsLine(request: Pick<ReviewRequest, "event" | "events">) {
+  const events = request.events?.length ? request.events : [request.event];
+  const v0 = events.map((event) => coachEventLabels[event]).join(L("、"));
+  if (events.length > 1 && currentLocale() === "en" && englishLoaded()) return `Events: ${v0}`;
+  return L("種目: {v0}", { v0 });
+}
 
 export function reviewQuestionText(request: Pick<ReviewRequest, "question" | "focus">) {
   return request.question || request.focus.map((focus) => reviewFocusLabels[focus]).join(L("、"));

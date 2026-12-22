@@ -20,14 +20,13 @@ import { coachText } from "@/lib/coaching-display";
 import { ReviewResponseView } from "@/components/review-response";
 import { PremiumVideoGroups } from "@/components/premium-review";
 import { isPremium } from "@/lib/premium";
-import { coachEventLabels } from "@/lib/coach-recruit";
 import { MinorPurchaseDeclaration } from "@/components/minor-purchase-declaration";
 import { PushPermissionGuide } from "@/components/push-permission-guide";
 import { apiFetch, ApiRequestError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { ReviewOrderSummary } from "@/components/review-order-summary";
 import { purchaseNoticeShown, useMinorDeclaration } from "@/lib/minor-purchase";
-import { availableReviewPayMethods, helpfulLabels, reviewQuestionText, reviewStatusLabels, reviewVideosPurgedNote } from "@/lib/review";
+import { availableReviewPayMethods, helpfulLabels, requestEventsLine, reviewQuestionText, reviewStatusLabels, reviewVideosPurgedNote } from "@/lib/review";
 import type { HelpfulAnswer, ReviewPayMethod, ReviewRequest } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
 import { useActionLock } from "@/lib/use-action-lock";
@@ -325,7 +324,7 @@ function ReviewRequestView() {
             <h1 className="text-2xl font-bold">{L("スタンダード")}</h1>
           )}
           <p className="text-sm text-slate-300">{L("送った日時 {v0}", { v0: formatDateTime(request.created_at) })}</p>
-          {isPremium(request) ? <p className="text-sm text-slate-300">{L("種目: {v0}", { v0: (request.events?.length ? request.events : [request.event]).map((event) => coachEventLabels[event]).join(L("、")) })}</p> : null}
+          {isPremium(request) ? <p className="text-sm text-slate-300">{requestEventsLine(request)}</p> : null}
           {/* 状態と期限は色に頼らずテキストで出す（CM-13、WCAG 2.2 AA 1.4.1）。 */}
           <p className="text-sm font-semibold text-slate-100">{L("状態: {v0}", { v0: request.canceled_at ? L("依頼をキャンセルしました") : request.withdrawal ? L("コーチの都合で終了しました") : reviewStatusLabels[request.status] })}</p>
           {request.status === "in_review" ? (

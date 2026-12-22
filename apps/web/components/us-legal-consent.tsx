@@ -74,7 +74,7 @@ export function useResidence(token: string | null): { country: string; state: st
         if (!cancelled) setResidence({ token, country: data.country ?? "", state: data.state ?? "", purchaseReason: data.purchase_reason ?? "", purchaseAvailableAt: data.purchase_available_at ?? "", loaded: true });
       })
       .catch(() => {
-        // 取得失敗時は日本向け表示のまま。同意・購入可否はサーバが判定する。
+        // 取得失敗時は居住国なし（申込み対象の文面は日米両方になる）。同意・購入可否はサーバが判定する。
         if (!cancelled) setResidence({ token, country: "", state: "", purchaseReason: "", purchaseAvailableAt: "", loaded: true });
       });
     return () => {
@@ -123,7 +123,7 @@ export function usConsentBody(country: string, termsPrivacyChecked: boolean, hea
 }
 
 // 購入確認画面の対象・カード発行国条件。申告居住国で出し分ける。
-// 未申告・取得前は日本向け文言（購入可否はサーバが判定する）。
+// 未申告・取得前・取得失敗は日米両方の文言（日本語表示では出さない。購入可否はサーバが判定する）。
 export function EligibilityCardNotice({ country, cashPayment }: { country: string; cashPayment: boolean }) {
   if (country === "US") {
     return (
@@ -136,6 +136,16 @@ export function EligibilityCardNotice({ country, cashPayment }: { country: strin
   // 日本向けの対象・カード文言は日本語表示では出さない（運営者決定 2026-12-15）。
   // 開示は規約・特商法・FAQに残る。日本語以外の表示でのみ出す。
   if (currentLocale() === "ja") return null;
+  // 居住国が分からない（未ログインの申込みフォーム・取得前・取得失敗）ときは、日米両方の条件を出す。
+  // 日本向けだけを出すと、英語表示の米国居住者が「日本居住者のみ」と読んでしまう（動画分析 2026-12-22 レーンF）。
+  if (country !== "JP") {
+    return (
+      <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
+        {L("申込みは、日本、または米国（WA・CT・NV・AK・COの5州を除く45州とワシントンDC）に居住する方を対象とします。")}
+        {cashPayment ? <>{" "}{L("日本に居住する方のお支払いは日本で発行されたクレジットカードのみです。米国に居住する方は、発行国を問わずクレジットカードをご利用いただけます。")}</> : null}
+      </p>
+    );
+  }
   return (
     <p data-testid="eligibility-card-notice" className="text-xs text-slate-300">
       {L("申込みは、日本に居住する方を対象とします。")}

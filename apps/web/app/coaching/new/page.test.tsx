@@ -1354,6 +1354,8 @@ async function renderCoupons(search: string, coupons: number, price = 8000, amou
   mocks.api.mockImplementation(async (path: string) => {
     if (path === "/v1/me/coaching") return mocks.me;
     if (path.startsWith("/v1/coaching/nominees")) return { coaches: [reviewCoach("c1")] };
+    // 日本居住の申告（取得できないと居住国なしの扱いになり、英語表示の対象文言が日米両方になる。レーンF）。
+    if (path === "/v1/me/residence") return { country: "JP", state: "" };
     if (path === "/v1/me/coaching/coupons") return {
       coupons: { available: coupons, next_expires_at: coupons ? "2027-05-14T09:00:00Z" : null, amount_yen: amount, items },
     };
