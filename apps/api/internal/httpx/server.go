@@ -17,6 +17,7 @@ import (
 	"github.com/hinata/track-talk/apps/api/internal/config"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/mail"
+	"github.com/hinata/track-talk/apps/api/internal/openai"
 	"github.com/hinata/track-talk/apps/api/internal/privacyops"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/pwned"
@@ -39,10 +40,11 @@ type Server struct {
 	push           push.Sender
 	stripe         stripe.Client
 	mail           mail.Client
-	ai             claude.Client
-	// 翻訳専用の設定。モデルは要約用と同じで、effort は一段上げて Medium（本体 #1567。翻訳版数は上げない）。
-	coachingTranslationModel  string
-	coachingTranslationEffort claude.Effort
+	// ai は感覚メモのまとめ（Anthropic）。翻訳には使わない。
+	ai claude.Client
+	// translator は翻訳（OpenAI、既定 gpt-6.1-terra・推論 none・store false、2026-12-23 運営者決定）。
+	// モデルは TRANSLATION_MODEL で、感覚メモのまとめ（SENSE_SUMMARY_MODEL）とは別に持つ。
+	translator openai.Client
 	// translationWG は非同期翻訳の完了待ち（テストと終了時の後始末用）。
 	translationWG sync.WaitGroup
 	mfa           *MFAEnrollment
@@ -146,10 +148,15 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			Model:     cfg.SenseSummaryModel,
 			Endpoint:  cfg.AnthropicEndpoint,
 		},
-		coachingTranslationModel:  cfg.SenseSummaryModel,
-		coachingTranslationEffort: claude.EffortMedium,
+		translator: openai.Client{
+			MaxOutputTokens: translationMaxOutputTokens,
+			Key:             cfg.OpenAIAPIKey,
+			Model:           cfg.TranslationModel,
+			Endpoint:        cfg.OpenAIEndpoint,
+		},
 	}
 	s.ai.OnUsage = s.recordClaudeUsage
+	s.translator.OnUsage = s.recordOpenAIUsage
 	if s.ttmRateProvider == nil && pool != nil {
 		s.ttmRateProvider = dbTTMProvider{s: s}
 	}

@@ -15,7 +15,7 @@ import (
 // 2026-12-18 運営者決定：翻訳同意は海外コーチへのデータ提供同意と同格の必須項目。
 // 言語が異なるコーチへの申込みは、申込みごとのチェック＋版が無いと作れず、申込単位の記録で翻訳を判定する。
 
-const translationConsentTestVersion = "translation-2026-12-18"
+const translationConsentTestVersion = "translation-2026-12-23"
 
 // translationRecord は申込単位の記録の中身。
 type translationRecord struct {

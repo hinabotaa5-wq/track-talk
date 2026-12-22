@@ -14,7 +14,7 @@ import (
 //
 // 対象は日本国外のコーチ全員（country_code <> 'JP'）。英国は同等水準国で法的義務はないが、
 // 運用統一のため同じ特定同意と記録を残す。国内コーチは委託であり第三者提供に当たらないため、
-// 特定同意も記録も作らない。Anthropic 等の委託先への送信にも記録は作らない（翻訳経由である
+// 特定同意も記録も作らない。OpenAI（翻訳）等の委託先への送信にも記録は作らない（翻訳経由である
 // ことは登録時同意（overseasConsentVersion）とプライバシーポリシー第7条・第8条に明記する）。
 // 翻訳するかどうかは、申込みごとの翻訳同意（translation_consent.go、本体 #2023）で別に決める。
 //
@@ -61,22 +61,25 @@ func foreignCoachCountrySupported(countryCode string) bool {
 
 // 提供データ項目の列挙（項目コードの固定集合）。コーチ画面の実表示に合わせる。
 // 選手の識別名はどの種別でも渡らないので項目に入れない。
+// 翻訳の経由先は translation_via_openai（2026-12-23 に Anthropic から変更）。項目コードは記録の作成時に
+// 固定されるため、変更前に作った記録は translation_via_anthropic のまま残る（書き換えない。集計で
+// 項目コードを数える処理は無く、管理画面の一覧はコードをそのまま返す）。
 var (
 	foreignProvisionStandardItems = []string{
 		"video", "event", "question_or_focus", "pb", "goal_time", "wind_speed",
-		"focus_note", "subject_description", "translation_via_anthropic",
+		"focus_note", "subject_description", "translation_via_openai",
 	}
 	// プレミアムは申込全体の PB・目標タイムもコーチ画面に出るため項目に含める。
 	foreignProvisionPremiumItems = []string{
 		"video", "event", "pb", "goal_time", "group_theme_and_focus", "race_time", "wind_speed",
-		"practice_purpose", "subject_description", "translation_via_anthropic",
+		"practice_purpose", "subject_description", "translation_via_openai",
 	}
 	foreignProvisionContractItems = []string{
 		"event", "goal", "current_record", "application_message", "minor_flag",
-		"chat_messages", "video", "service_details", "translation_via_anthropic",
+		"chat_messages", "video", "service_details", "translation_via_openai",
 	}
 	foreignProvisionConsultationItems = []string{
-		"question", "video", "clarify_text", "translation_via_anthropic",
+		"question", "video", "clarify_text", "translation_via_openai",
 	}
 )
 
