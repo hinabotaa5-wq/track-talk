@@ -59,3 +59,34 @@ func (c Client) findRefund(ctx context.Context, intent, operation, refundID stri
 		cursor = out.Data[len(out.Data)-1].ID
 	}
 }
+
+// ListPaymentIntentRefunds は、1つの支払い（PaymentIntent）の返金をすべて返す（状態を問わない）。
+// 見覚えのない返金の検知で、返金 ID の記録が無い返金を返金単位で突き合わせるのに使う（本体 #2346）。
+func (c Client) ListPaymentIntentRefunds(ctx context.Context, intent string) ([]Refund, error) {
+	if !c.Configured() {
+		return nil, ErrNotConfigured
+	}
+	var all []Refund
+	cursor := ""
+	for {
+		query := url.Values{"payment_intent": {intent}, "limit": {"100"}}
+		if cursor != "" {
+			query.Set("starting_after", cursor)
+		}
+		var out struct {
+			Data    []Refund `json:"data"`
+			HasMore bool     `json:"has_more"`
+		}
+		if err := c.get(ctx, "/v1/refunds?"+query.Encode(), &out); err != nil {
+			return nil, err
+		}
+		all = append(all, out.Data...)
+		if !out.HasMore {
+			return all, nil
+		}
+		if len(out.Data) == 0 || out.Data[len(out.Data)-1].ID == cursor {
+			return nil, fmt.Errorf("refund pagination did not advance")
+		}
+		cursor = out.Data[len(out.Data)-1].ID
+	}
+}

@@ -75,6 +75,24 @@ func (q *Queries) CoachEmailGateState(ctx context.Context, arg CoachEmailGateSta
 	return i, err
 }
 
+const deleteStaleCoachEmailCodes = `-- name: DeleteStaleCoachEmailCodes :execrows
+DELETE FROM coach_email_login_codes
+WHERE (verified_at IS NULL AND expires_at < now() - interval '7 days')
+   OR (verified_at IS NOT NULL AND verified_at < now() - interval '37 days')
+`
+
+// 役目を終えた発行を消す（日次の storage cleanup、実行プロンプト E）。保持は mail_sends と同じく「役目が切れてから7日」。
+// 未確認の発行（期限切れ・置き換え・送信失敗・試行上限を含む）は、有効期限（発行から10分）から7日を過ぎたもの。
+// 再送の制限は直近1時間の created_at しか数えないので、制限の結果は変わらない。有効期限内のコードは消さない。
+// 確認済みの発行は、そのセッションを確認済みと扱う間（CoachEmailGateState の30日）は消さず、30日＋7日を過ぎたもの。
+func (q *Queries) DeleteStaleCoachEmailCodes(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStaleCoachEmailCodes)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const failCoachEmailCode = `-- name: FailCoachEmailCode :one
 UPDATE coach_email_login_codes
 SET attempts = attempts + 1,

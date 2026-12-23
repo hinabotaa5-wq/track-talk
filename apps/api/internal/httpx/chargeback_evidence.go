@@ -37,6 +37,18 @@ type chargebackEvidenceReview struct {
 	VideosPurgedAt  *time.Time `json:"videos_purged_at"`
 }
 
+// chargebackEvidenceWithdrawnSummary は、退会で依頼行が消えた支払いに退会時に写した納品要約（本体 #2344）。
+// ID と区分と時刻だけで、文章・動画・氏名・連絡先は持たない。
+type chargebackEvidenceWithdrawnSummary struct {
+	RequestID       uuid.UUID  `json:"request_id"`
+	Product         string     `json:"product"`
+	RequestedAt     time.Time  `json:"requested_at"`
+	DeliveredAt     *time.Time `json:"delivered_at"`
+	AthleteOpenedAt *time.Time `json:"athlete_opened_at"`
+	CoachID         *uuid.UUID `json:"coach_id"`
+	WithdrawnAt     time.Time  `json:"withdrawn_at"`
+}
+
 type chargebackEvidencePayment struct {
 	Source     string     `json:"source"`
 	Status     string     `json:"status"`
@@ -55,19 +67,21 @@ type chargebackEvidenceDelivery struct {
 }
 
 type chargebackEvidencePack struct {
-	DisputeID       string                       `json:"dispute_id"`
-	DisputeStatus   string                       `json:"dispute_status"`
-	DisputeReason   string                       `json:"dispute_reason"`
-	DisputeAmount   int64                        `json:"dispute_amount_minor"`
-	DisputeCurrency string                       `json:"dispute_currency"`
-	EvidenceDueBy   *time.Time                   `json:"evidence_due_by"`
-	DisputedAt      time.Time                    `json:"disputed_at"`
-	Payments        []chargebackEvidencePayment  `json:"payments"`
-	Reviews         []chargebackEvidenceReview   `json:"reviews"`
-	Contracts       []uuid.UUID                  `json:"contracts"`
-	Deliveries      []chargebackEvidenceDelivery `json:"delivery_records"`
-	Recorded        []db.FraudEvidenceRecord     `json:"recorded_evidence"`
-	GeneratedAt     time.Time                    `json:"generated_at"`
+	DisputeID       string                      `json:"dispute_id"`
+	DisputeStatus   string                      `json:"dispute_status"`
+	DisputeReason   string                      `json:"dispute_reason"`
+	DisputeAmount   int64                       `json:"dispute_amount_minor"`
+	DisputeCurrency string                      `json:"dispute_currency"`
+	EvidenceDueBy   *time.Time                  `json:"evidence_due_by"`
+	DisputedAt      time.Time                   `json:"disputed_at"`
+	Payments        []chargebackEvidencePayment `json:"payments"`
+	Reviews         []chargebackEvidenceReview  `json:"reviews"`
+	// 退会で依頼行が消えた支払いの納品要約（本体 #2344）。依頼行が残っている依頼は Reviews に出し、ここには出さない。
+	WithdrawnSummaries []chargebackEvidenceWithdrawnSummary `json:"withdrawn_delivery_summaries"`
+	Contracts          []uuid.UUID                          `json:"contracts"`
+	Deliveries         []chargebackEvidenceDelivery         `json:"delivery_records"`
+	Recorded           []db.FraudEvidenceRecord             `json:"recorded_evidence"`
+	GeneratedAt        time.Time                            `json:"generated_at"`
 }
 
 // adminChargebackEvidencePack は GET /v1/admin/coaching/fraud/disputes/{id}/evidence-pack。
@@ -109,7 +123,8 @@ func buildChargebackEvidencePack(ctx context.Context, conn chargebackEvidenceQue
 		DisputeAmount: dispute.AmountMinor, DisputeCurrency: dispute.Currency, EvidenceDueBy: dispute.EvidenceDueBy,
 		DisputedAt: dispute.CreatedAt, GeneratedAt: now,
 		Payments: []chargebackEvidencePayment{}, Reviews: []chargebackEvidenceReview{}, Contracts: []uuid.UUID{},
-		Deliveries: []chargebackEvidenceDelivery{}, Recorded: []db.FraudEvidenceRecord{},
+		WithdrawnSummaries: []chargebackEvidenceWithdrawnSummary{},
+		Deliveries:         []chargebackEvidenceDelivery{}, Recorded: []db.FraudEvidenceRecord{},
 	}
 	intent := dispute.PaymentIntentID
 	rows, err := conn.Query(ctx, `SELECT 'review', status, 'JPY', amount_yen::bigint, captured_at, refunded_at FROM review_payments WHERE payment_intent_id = $1
@@ -175,6 +190,75 @@ func buildChargebackEvidencePack(ctx context.Context, conn chargebackEvidenceQue
 			Digest: digest, OccurredAt: v.ReturnedAt.UTC(),
 		})
 	}
+	// 退会で依頼行が消えた支払い（本体 #2344）は、退会時に写した納品要約から納品の記録を組み立てる。
+	// 依頼行が残っていればそちら（上の Reviews）を使い、要約では上書きしない。
+	rows, err = conn.Query(ctx, `SELECT s.request_id, s.product, s.requested_at, s.delivered_at, s.athlete_opened_at, s.coach_id, s.withdrawn_at
+ FROM withdraw_delivery_summaries s
+ LEFT JOIN review_payments p ON p.id = s.review_payment_id
+ LEFT JOIN order_records o ON o.order_id = s.order_id
+ WHERE (p.payment_intent_id = $1 OR o.payment_id = $1)
+   AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id = s.request_id)
+ ORDER BY s.requested_at, s.request_id`, intent)
+	if err != nil {
+		return pack, err
+	}
+	summaries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (chargebackEvidenceWithdrawnSummary, error) {
+		var v chargebackEvidenceWithdrawnSummary
+		err := row.Scan(&v.RequestID, &v.Product, &v.RequestedAt, &v.DeliveredAt, &v.AthleteOpenedAt, &v.CoachID, &v.WithdrawnAt)
+		return v, err
+	})
+	if err != nil {
+		return pack, err
+	}
+	pack.WithdrawnSummaries = append(pack.WithdrawnSummaries, summaries...)
+	for _, v := range summaries {
+		if v.DeliveredAt == nil {
+			continue
+		}
+		digest, err := chargebackWithdrawnSummaryDigest(v)
+		if err != nil {
+			return pack, err
+		}
+		pack.Deliveries = append(pack.Deliveries, chargebackEvidenceDelivery{
+			Kind: "delivery", OrderID: orderID, ReferenceID: "review_request:" + v.RequestID.String(),
+			Digest: digest, OccurredAt: v.DeliveredAt.UTC(),
+		})
+	}
+	// 追加相談の支払いで、元の依頼・契約が退会で消えたもの（本体 #2344）。相談の行は退会後も残る（依頼者が外れるだけ）ので、
+	// 相談の回答日時を納品の記録にする。元の依頼が残っていれば従来どおり元の依頼の返却を使い、ここでは足さない。
+	rows, err = conn.Query(ctx, `SELECT c.id, c.review_request_id, c.contract_id, c.paid_at, c.answered_at
+ FROM coaching_consultations c
+ WHERE c.payment_intent_id = $1 AND c.funding = 'cash' AND c.answered_at IS NOT NULL
+   AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id = c.review_request_id)
+   AND NOT EXISTS (SELECT 1 FROM coaching_contracts ct WHERE ct.id = c.contract_id)
+ ORDER BY c.answered_at, c.id`, intent)
+	if err != nil {
+		return pack, err
+	}
+	consultations, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (chargebackEvidenceConsultation, error) {
+		var v chargebackEvidenceConsultation
+		err := row.Scan(&v.ConsultationID, &v.ReviewRequestID, &v.ContractID, &v.PaidAt, &v.AnsweredAt)
+		// 指紋が接続のタイムゾーンで変わらないよう UTC にそろえる。
+		v.AnsweredAt = v.AnsweredAt.UTC()
+		if v.PaidAt != nil {
+			u := v.PaidAt.UTC()
+			v.PaidAt = &u
+		}
+		return v, err
+	})
+	if err != nil {
+		return pack, err
+	}
+	for _, v := range consultations {
+		digest, err := chargebackDigest(v)
+		if err != nil {
+			return pack, err
+		}
+		pack.Deliveries = append(pack.Deliveries, chargebackEvidenceDelivery{
+			Kind: "delivery", OrderID: orderID, ReferenceID: "coaching_consultation:" + v.ConsultationID.String(),
+			Digest: digest, OccurredAt: v.AnsweredAt.UTC(),
+		})
+	}
 	recorded, err := q.ListFraudEvidence(ctx, orderID)
 	if err != nil {
 		return pack, err
@@ -198,7 +282,36 @@ func chargebackEvidenceDigest(v chargebackEvidenceReview) (string, error) {
 	c.TimedOutAt, c.CanceledAt, c.WithdrawnAt = norm(v.TimedOutAt), norm(v.CanceledAt), norm(v.WithdrawnAt)
 	// 保全ホールド・動画削除は異議の後に変わるので、届けた事実の指紋には入れない。
 	c.RetentionHoldAt, c.VideosPurgedAt = nil, nil
-	b, err := json.Marshal(c)
+	return chargebackDigest(c)
+}
+
+// chargebackEvidenceConsultation は、元の依頼・契約が退会で消えた追加相談の、納品の指紋に入れる記録。
+type chargebackEvidenceConsultation struct {
+	ConsultationID  uuid.UUID  `json:"consultation_id"`
+	ReviewRequestID *uuid.UUID `json:"review_request_id"`
+	ContractID      *uuid.UUID `json:"contract_id"`
+	PaidAt          *time.Time `json:"paid_at"`
+	AnsweredAt      time.Time  `json:"answered_at"`
+}
+
+// chargebackWithdrawnSummaryDigest は、退会時に写した納品要約の SHA-256。退会日時（要約を写した時刻）は届けた事実ではないので入れない。
+func chargebackWithdrawnSummaryDigest(v chargebackEvidenceWithdrawnSummary) (string, error) {
+	norm := func(t *time.Time) *time.Time {
+		if t == nil {
+			return nil
+		}
+		u := t.UTC().Truncate(time.Microsecond)
+		return &u
+	}
+	c := v
+	c.RequestedAt = v.RequestedAt.UTC().Truncate(time.Microsecond)
+	c.DeliveredAt, c.AthleteOpenedAt = norm(v.DeliveredAt), norm(v.AthleteOpenedAt)
+	c.WithdrawnAt = time.Time{}
+	return chargebackDigest(c)
+}
+
+func chargebackDigest(v any) (string, error) {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return "", err
 	}
