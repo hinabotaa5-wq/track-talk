@@ -9,7 +9,7 @@ import { apiFetch, ApiRequestError } from "@/lib/api";
 import { coachStatusLabels } from "@/lib/coach-recruit";
 import { formatEarningsYen, formatYen } from "@/lib/format";
 import { payoutAccountStatus, payoutAccountStatusLabels } from "@/lib/payout-account-status";
-import type { AdminCoachPayout, AdminPayoutCoach, CoachEarnings, CoachPayoutStatus } from "@/lib/types";
+import type { AdminCoachPayout, AdminPayoutCoach, AdminWithdrawnUnpaid, CoachEarnings, CoachPayoutStatus } from "@/lib/types";
 import { useActionLock } from "@/lib/use-action-lock";
 import { useCallback, useEffect, useState } from "react";
 
@@ -174,6 +174,8 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
   const [payments, setPayments] = useState(true);
   const [coaches, setCoaches] = useState<AdminPayoutCoach[]>([]);
   const [payouts, setPayouts] = useState<AdminCoachPayout[]>([]);
+  const [withdrawn, setWithdrawn] = useState<AdminWithdrawnUnpaid | null>(null);
+  const [withdrawnRef, setWithdrawnRef] = useState("");
   const [message, setMessage] = useState("");
   // Wise の送金番号（コーチごと、必須。穴調査 4-7）。
   const [wiseRefs, setWiseRefs] = useState<Record<string, string>>({});
@@ -181,13 +183,14 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
 
   const load = useCallback(async () => {
     try {
-      const d = await apiFetch<{ payments: boolean; coaches: AdminPayoutCoach[]; payouts: AdminCoachPayout[] }>(
+      const d = await apiFetch<{ payments: boolean; coaches: AdminPayoutCoach[]; payouts: AdminCoachPayout[]; withdrawn_unpaid?: AdminWithdrawnUnpaid }>(
         "/v1/admin/coaching/payouts",
         { token },
       );
       setPayments(d.payments);
       setCoaches(d.coaches);
       setPayouts(d.payouts);
+      setWithdrawn(d.withdrawn_unpaid ?? null);
     } catch {
       setMessage(L("取得に失敗しました"));
     }
@@ -260,6 +263,38 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
     }
   }
 
+  async function recordWithdrawnPayout() {
+    if (!withdrawn) return;
+    const reference = withdrawnRef.trim();
+    if (!reference) {
+      setMessage(L("送金の参照番号を入力してください"));
+      return;
+    }
+    const amountYen = withdrawn.settleable_yen + withdrawn.open_payout_yen;
+    const confirmed = await confirmAction({
+      title: L("退会済みコーチへの送金を記録しますか？"),
+      body: L("外部で送金済みの {amount} を精算済みにします。送金番号：{ref}", { amount: formatYen(amountYen), ref: reference }),
+      confirmLabel: L("送金済みにする"),
+    });
+    if (!confirmed || !acquire()) return;
+    setMessage("");
+    try {
+      await apiFetch("/v1/admin/coaching/payouts/withdrawn-manual", {
+        method: "POST",
+        token,
+        body: JSON.stringify({ expected_unpaid_yen: amountYen, external_reference: reference }),
+      });
+      setMessage(L("退会済みコーチへの送金を記録しました"));
+      setWithdrawnRef("");
+      await load();
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.status === 409) await load();
+      setMessage(err instanceof ApiRequestError ? err.message : L("送金を記録できませんでした"));
+    } finally {
+      release();
+    }
+  }
+
   async function toggleTestFlag(coach: AdminPayoutCoach) {
     // テスト用にすると実送金から外れるので、名前と未送金額を出して確かめる（穴調査 8-5）。外すときは確認しない。
     if (!coach.is_test) {
@@ -298,6 +333,31 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
       >{L("前の月までの報酬を送金する")}</Button>
       <p className="text-xs text-slate-300">{L("毎月1日から14日のあいだに押してください。コーチの銀行口座への入金は毎月15日です。前の月までの分が3,000円に届かないコーチは翌月に1回だけ繰り越します（繰り越した翌月と、承認済みでなくなったコーチには、届かなくても送ります）。")}</p>
       {message ? <p role="status" className="text-sm text-slate-100">{message}</p> : null}
+
+      {withdrawn && withdrawn.unpaid_yen + withdrawn.open_payout_yen > 0 ? (
+        <section className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/15 p-3">
+          <h2 className="text-sm font-semibold">{L("退会済みコーチの未送金（要対応）")}</h2>
+          <p className="text-sm">{L("送金先情報が消えているため、通常の送金では払えません。まだ送金していない分: {amount}", { amount: formatYen(withdrawn.unpaid_yen + withdrawn.open_payout_yen) })}</p>
+          {withdrawn.oldest ? <p className="text-xs text-slate-200">{L("最も古い確定: {date}", { date: withdrawn.oldest })}</p> : null}
+          {withdrawn.settleable_yen + withdrawn.open_payout_yen > 0 ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="block text-xs text-slate-200">
+                {L("送金の参照番号（必須）")}
+                <input
+                  data-testid="withdrawn-reference"
+                  value={withdrawnRef}
+                  maxLength={200}
+                  onChange={(e) => setWithdrawnRef(e.target.value)}
+                  className="mt-1 block min-h-11 w-56 rounded-lg border border-white/20 bg-white/10 px-3 text-sm text-white"
+                />
+              </label>
+              <Button type="button" disabled={pending || !withdrawnRef.trim()} onClick={() => void recordWithdrawnPayout()} className="min-h-11">
+                {L("外部送金を記録する")}
+              </Button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
       <section className="space-y-2">
         <h2 className="text-sm font-semibold">{L("コーチ")}</h2>
         <ul className="space-y-2">
@@ -341,7 +401,7 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
         <ul className="space-y-2 text-sm">
           {payouts.map((p) => (
             <li key={p.id} className="rounded-xl border border-white/20 glass bg-white/10 p-3">
-              <p>{L("{v0} · {v1}まで · {v2} · {v3}", { v0: p.name ?? L("退会したコーチ"), v1: monthLabel(p.month), v2: formatYen(p.amount_yen), v3: payoutStatusLabels[p.status] })}{p.method === "wise" ? " · Wise" : ""}</p>
+              <p>{L("{v0} · {v1}まで · {v2} · {v3}", { v0: p.name ?? L("退会したコーチ"), v1: monthLabel(p.month), v2: formatYen(p.amount_yen), v3: payoutStatusLabels[p.status] })}{p.method === "wise" ? " · Wise" : p.method === "manual" ? L(" · 外部送金") : ""}</p>
               {p.failure ? <p className="text-xs text-red-300">{p.failure}</p> : null}
             </li>
           ))}

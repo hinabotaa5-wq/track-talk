@@ -11,7 +11,9 @@ import (
 
 // overduePayoutSummary は、支払期日を過ぎた未送金の報酬の集計（見回りの応答に載せる）。
 type overduePayoutSummary struct {
-	Domestic  bool  `json:"domestic"`
+	Domestic bool `json:"domestic"`
+	// Withdrawn はアカウント退会で送金先情報が消えた分。通常の期限超過と区別する。
+	Withdrawn bool  `json:"withdrawn"`
 	Coaches   int64 `json:"coaches"`
 	Earnings  int64 `json:"earnings"`
 	AmountYen int64 `json:"amount_yen"`
@@ -29,9 +31,11 @@ func (s *Server) checkOverduePayouts(ctx context.Context) ([]overduePayoutSummar
 	out := make([]overduePayoutSummary, 0, len(rows))
 	lines := []string{}
 	for _, r := range rows {
-		out = append(out, overduePayoutSummary{Domestic: r.Domestic, Coaches: r.Coaches, Earnings: r.Earnings, AmountYen: r.AmountYen})
+		out = append(out, overduePayoutSummary{Domestic: r.Domestic, Withdrawn: r.Withdrawn, Coaches: r.Coaches, Earnings: r.Earnings, AmountYen: r.AmountYen})
 		kind := "海外（Wise、確定から30日）"
-		if r.Domestic {
+		if r.Withdrawn {
+			kind = "退会済み（送金先情報なし・要対応、確定から30日）"
+		} else if r.Domestic {
 			kind = "国内（確定月の翌々月15日）"
 		}
 		lines = append(lines, fmt.Sprintf("%s: コーチ %d人・報酬 %d件・合計 %d円（最も古い確定 %s）",

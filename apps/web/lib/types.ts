@@ -515,12 +515,19 @@ export type AdminPayoutCoach = {
   unpaid_yen: number;
   settleable_yen: number;
 };
+export type AdminWithdrawnUnpaid = {
+  earnings: number;
+  unpaid_yen: number;
+  settleable_yen: number;
+  open_payout_yen: number;
+  oldest: string | null;
+};
 export type AdminCoachPayout = CoachPayout & {
   coach_id: string | null;
   name: string | null;
   failure: string | null;
   created_at: string;
-  method: "stripe" | "wise";
+  method: "stripe" | "wise" | "manual";
 };
 
 // パーソナル指導のプラン。period は2週間か1か月、single は7日以内に終わる単発、

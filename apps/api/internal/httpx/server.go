@@ -642,6 +642,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Get("/admin/coaching/payouts", s.adminCoachPayouts)
 				r.Post("/admin/coaching/payouts/run", s.adminRunCoachPayouts)
 				r.Post("/admin/coaching/payouts/manual", s.adminRecordWiseCoachPayout)
+				r.Post("/admin/coaching/payouts/withdrawn-manual", s.adminRecordWithdrawnManualPayout)
 				// 合意通貨報酬 (US配線 A13)。送金アダプタ未接続の間、send は拒否される。
 				r.Get("/admin/coaching/rewards", s.adminCoachRewards)
 				r.Post("/admin/coaching/rewards/accrue", s.adminAccrueCoachReward)
