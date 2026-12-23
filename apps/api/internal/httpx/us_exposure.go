@@ -57,12 +57,12 @@ var claudePrices = map[string]claudePrice{
 var unknownClaudePrice = claudePrice{input: 10, output: 50}
 
 var (
-	errUSExposureUserLimit  = errors.New("unpaid US exposure limit reached")
-	errUSExposureLimit      = errors.New("us exposure limit reached")
-	errUSExposureWindow     = errors.New("us exposure window ended")
-	errUSExposureNotStarted = errors.New("us exposure window not started")
-	errUSAutoCutoff         = errors.New("us auto cutoff active")
-	errTranslationCutoff    = errors.New("translation stopped by cost cutoff")
+	errUSExposureUserLimit      = errors.New("unpaid US exposure limit reached")
+	errUSExposureLimit          = errors.New("us exposure limit reached")
+	errUSExposureAlreadyStarted = errors.New("us exposure already started")
+	errUSExposureNotStarted     = errors.New("us exposure window not started")
+	errUSAutoCutoff             = errors.New("us auto cutoff active")
+	errTranslationCutoff        = errors.New("translation stopped by cost cutoff")
 )
 
 const usExposureUnpaidPerUser = 2
@@ -77,43 +77,48 @@ func (s *Server) claimUSExposureIntent(ctx context.Context, q *db.Queries, owner
 		return false, wrapUSExposureAggregation(err)
 	}
 	if state.StartedAt == nil {
-		return false, errUSExposureNotStarted
+		return false, &usExposureBlocked{cause: errUSExposureNotStarted, state: state}
 	}
-	if !now.Before(state.StartedAt.Add(usExposureWindow)) {
-		return false, errUSExposureWindow
-	}
+	since := now.Add(-usExposureWindow)
 	// 期間行のロック下で再送を除外し、利用者別、全体の順で数える。
 	exists, err := usExposureIntentExists(ctx, q, orderID)
 	if err != nil || exists {
 		return false, wrapUSExposureAggregation(err)
 	}
-	unpaid, err := q.CountUnpaidUSExposureIntentsForUser(ctx, owner)
+	unpaid, err := q.CountUnpaidUSExposureIntentsForUser(ctx, db.CountUnpaidUSExposureIntentsForUserParams{UserID: owner, Since: since})
 	if err != nil {
 		return false, wrapUSExposureAggregation(err)
 	}
 	if unpaid >= usExposureUnpaidPerUser {
 		return false, errUSExposureUserLimit
 	}
-	count, err := q.CountUSExposureIntents(ctx)
+	count, err := q.CountUSExposureIntents(ctx, since)
 	if err != nil {
 		return false, wrapUSExposureAggregation(err)
 	}
 	if count >= int64(state.LimitCount) {
-		return false, errUSExposureLimit
+		return false, &usExposureBlocked{cause: errUSExposureLimit, state: state}
 	}
-	inserted, err := q.InsertUSExposureIntent(ctx, orderID)
+	inserted, err := q.InsertUSExposureIntent(ctx, db.InsertUSExposureIntentParams{OrderID: orderID, CountedAt: now})
 	if err != nil {
 		return false, wrapUSExposureAggregation(err)
 	}
 	if inserted == 0 {
 		return false, nil
 	}
-	if count+1 >= usExposureWarnAt && state.WarnedAt == nil {
+	// ロック下で閾値をまたぐ注文だけが通知する。warned_at は最後の警告時刻。
+	if count+1 == usExposureWarnAt {
 		marked, err := q.MarkUSExposureWarned(ctx)
 		if err != nil {
 			return false, wrapUSExposureAggregation(err)
 		}
 		warn = marked > 0
+	}
+	// 上限に達するたびに停止メールの冪等キーを更新する。
+	if count+1 == int64(state.LimitCount) {
+		if err := q.MarkUSExposureLimitReached(ctx); err != nil {
+			return false, wrapUSExposureAggregation(err)
+		}
 	}
 	return warn, nil
 }
@@ -257,7 +262,8 @@ func (s *Server) adminUSExposure(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	count, err := s.q.CountUSExposureIntents(ctx)
+	since := s.now().Add(-usExposureWindow)
+	count, err := s.q.CountUSExposureIntents(ctx, since)
 	if err != nil {
 		MapDBError(w, err)
 		return
@@ -272,18 +278,14 @@ func (s *Server) adminUSExposure(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	users, err := s.q.ListUSExposureUsers(ctx)
+	users, err := s.q.ListUSExposureUsers(ctx, since)
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
 	total, _ := numericToFloat(sum)
-	var windowEndsAt any
-	if state.StartedAt != nil {
-		windowEndsAt = state.StartedAt.Add(usExposureWindow)
-	}
 	// 停止の有無・理由・解除の条件（実行プロンプト A）。集計障害はこのインスタンスで観測したもの。
-	haltReason := usExposureHaltState(state, count, s.now())
+	haltReason := usExposureHaltState(state, count)
 	var aggregationErrorSince any
 	if since, failing := s.usExposureAgg.failingSince(); failing {
 		aggregationErrorSince = since
@@ -292,7 +294,7 @@ func (s *Server) adminUSExposure(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	JSON(w, http.StatusOK, map[string]any{
-		"users": users, "started_at": state.StartedAt, "window_ends_at": windowEndsAt,
+		"users": users, "started_at": state.StartedAt,
 		"limit_count": state.LimitCount, "count": count, "warn_at": usExposureWarnAt,
 		"halted": haltReason != "", "halt_reason": haltReason,
 		"release_condition":       usExposureReleaseCondition(haltReason),
@@ -305,32 +307,40 @@ func (s *Server) adminUSExposure(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// adminStartUSExposure は露出期間を開始（再開始）し、件数を0に戻す。
+// adminStartUSExposure は初回のみ露出を開始する。
 func (s *Server) adminStartUSExposure(w http.ResponseWriter, r *http.Request) {
 	admin, ok := s.requireAdmin(w, r)
 	if !ok {
 		return
 	}
 	var state db.UsExposureState
+	var count int64
 	err := s.tx(r.Context(), func(q *db.Queries) error {
-		// 新規申込みと同じ順序で期間行をロックし、旧期間の意図の混入を防ぐ。
-		if _, err := q.GetUSExposureStateForUpdate(r.Context()); err != nil {
+		current, err := q.GetUSExposureStateForUpdate(r.Context())
+		if err != nil {
 			return err
 		}
-		if err := q.ClearUSExposureIntents(r.Context()); err != nil {
+		if current.StartedAt != nil {
+			return errUSExposureAlreadyStarted
+		}
+		count, err = q.CountUSExposureIntents(r.Context(), s.now().Add(-usExposureWindow))
+		if err != nil {
 			return err
 		}
-		var err error
 		state, err = q.StartUSExposure(r.Context(), admin.ID.String())
 		return err
 	})
+	if errors.Is(err, errUSExposureAlreadyStarted) {
+		Error(w, http.StatusConflict, "us_exposure_already_started", "米国露出は開始済みです。")
+		return
+	}
 	if err != nil {
 		MapDBError(w, err)
 		return
 	}
 	JSON(w, http.StatusOK, map[string]any{
-		"started_at": state.StartedAt, "window_ends_at": state.StartedAt.Add(usExposureWindow),
-		"limit_count": state.LimitCount, "count": 0,
+		"started_at":  state.StartedAt,
+		"limit_count": state.LimitCount, "count": count,
 	})
 }
 
