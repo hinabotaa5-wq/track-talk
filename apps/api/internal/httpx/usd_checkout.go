@@ -197,6 +197,8 @@ func (s *Server) createUSDReviewCheckout(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	warnExposure, err := s.prepareUSDCheckout(r.Context(), orderID, p.ID, req, digest[:], application, videos)
+	// 露出カウンタで止まったら運営者へ知らせる（同じ停止状態では繰り返さない、実行プロンプト A）。
+	s.noteUSExposureResult(r.Context(), err)
 	if err != nil {
 		writeUSDCheckoutError(w, err)
 		return
