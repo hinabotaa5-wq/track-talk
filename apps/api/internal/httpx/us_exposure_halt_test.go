@@ -24,7 +24,7 @@ func operatorMailsWithSubject(sub string) []sentMail {
 }
 
 // 実行プロンプト A（2026-12-23）：露出カウンタの10件到達で米国注文が止まったら、運営者へ1回だけ知らせ、
-// 管理画面の API で停止の有無・理由・解除の条件が分かる。期間を開始し直したあと再び止まれば新たに知らせる。
+// 管理画面の API で停止の有無・理由・解除の条件が分かる。窓から外れて再び止まれば新たに知らせる。
 // 日本の注文は影響を受けない。
 func TestUSExposureLimitHaltNotifiesOperatorOnce(t *testing.T) {
 	fakeCoachingCloudinary(t)
@@ -41,10 +41,14 @@ func TestUSExposureLimitHaltNotifiesOperatorOnce(t *testing.T) {
 		execSQLArgs(t, `UPDATE us_exposure_state SET started_at=now(), warned_at=NULL, limit_count=10000 WHERE id=1`)
 	})
 
+	execSQLArgs(t, "UPDATE us_exposure_state SET started_at=NULL WHERE id=1")
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/us-exposure/start", admin, nil); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "window_ends_at") {
+		t.Fatalf("start %d %s", rec.Code, rec.Body)
+	}
 	// 今の件数を上限にして、次の新規注文が10件到達と同じ扱いで止まるようにする（閾値の判定は変えない）。
 	execSQLArgs(t, `INSERT INTO us_exposure_intents (order_id) VALUES ($1)`, "halt-test-"+uuid.NewString())
-	execSQLArgs(t, `UPDATE us_exposure_state SET started_at=now(), warned_at=now(),
-		limit_count=(SELECT count(*) FROM us_exposure_intents) WHERE id=1`)
+	execSQLArgs(t, `UPDATE us_exposure_state SET started_at=now()-interval '30 days', warned_at=now(),
+		limit_count=(SELECT count(*) FROM us_exposure_intents WHERE counted_at > now()-interval '168 hours') WHERE id=1`)
 
 	const limitSubject = "米国露出が上限に達し"
 	before := len(operatorMailsWithSubject(limitSubject))
@@ -120,19 +124,36 @@ func TestUSExposureLimitHaltNotifiesOperatorOnce(t *testing.T) {
 		t.Fatalf("JP order while US halted: %d %s", rec.Code, rec.Body)
 	}
 
-	// 4: 運営者が期間を開始し直すと止まりが解け、再び上限で止まれば新たに通知される。
-	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/us-exposure/start", admin, nil); rec.Code != http.StatusOK {
+	if _, ok := got["window_ends_at"]; ok {
+		t.Fatal("unexpected window end")
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/us-exposure/start", admin, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "us_exposure_already_started") {
 		t.Fatalf("restart %d %s", rec.Code, rec.Body)
 	}
-	execSQLArgs(t, `UPDATE us_exposure_state SET limit_count=1, warned_at=now() WHERE id=1`)
+	after := status()
+	for _, k := range []string{"started_at", "warned_at", "count"} {
+		if after[k] != got[k] {
+			t.Fatalf("%s changed", k)
+		}
+	}
+	expectHalted()
+	execSQLArgs(t, "UPDATE us_exposure_intents SET counted_at=now()-interval '168 hours' WHERE order_id LIKE 'halt-test-%'")
+
 	if got := status(); got["halted"] != false || got["halt_reason"] != "" {
-		t.Fatalf("admin status after restart: %v", got)
+		t.Fatalf("admin status after expiry: %v", got)
 	}
 	if res := usOrder(); res.StatusCode != http.StatusCreated {
-		t.Fatalf("US order after restart: %d", res.StatusCode)
+		t.Fatalf("US order after expiry: %d", res.StatusCode)
 	}
 	expectHalted()
 	if n := len(operatorMailsWithSubject(limitSubject)); n != before+2 {
 		t.Fatalf("mails after re-halt=%d, want %d", n, before+2)
+	}
+	if got := status(); got["count"] != float64(1) || len(got["users"].([]any)) != 1 {
+		t.Fatalf("current users: %v", got)
+	}
+	execSQLArgs(t, "UPDATE us_exposure_intents SET counted_at=now()-interval '168 hours'")
+	if got := status(); got["count"] != float64(0) || (got["users"] != nil && len(got["users"].([]any)) != 0) {
+		t.Fatalf("expired users: %v", got)
 	}
 }

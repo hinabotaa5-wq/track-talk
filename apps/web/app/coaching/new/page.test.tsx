@@ -1806,8 +1806,8 @@ it("#1991: 他の理由や購入可のときは従来どおり申込みボタン
 
 // #2155: 最終段で止まる理由は、入力前（フォームの先頭）と送信欄の両方で閉じた表示にする（日英）。
 const closedReasonCases: [string, string | undefined, string, string][] = [
-  ["us_exposure_window", undefined, "米国居住の方のお申し込みは、現在受付期間外です。", "Ordering for US residents is outside the current ordering period."],
-  ["us_exposure_limit", undefined, "米国居住の方のお申し込みは、今回の受付件数の上限に達したため締め切りました。", "Ordering for US residents has closed because this period's order limit has been reached."],
+  ["us_exposure_window", undefined, "米国居住の方のお申し込みは、まだ受付を開始していません。", "Ordering for US residents has not started yet."],
+  ["us_exposure_limit", undefined, "米国居住の方のお申し込みは、受付件数の上限に達したため一時停止しています。", "Ordering for US residents is temporarily paused because the order limit has been reached."],
   ["us_sale_gate", undefined, "米国居住の方のお申し込みは、現在受け付けていません。", "Ordering for US residents is not open right now."],
   ["us_birth_data_underage", undefined, "ご利用いただけません", "This service is not available to you"],
   ["residence_recently_changed", "2026-12-22T03:00:00Z", "お住まいの地域を変更した直後のため、2026/12/22 12:00以降にお申し込みいただけます。", "Because you recently changed where you live, you can place an order from Dec 22, 2026, 12:00 JST."],

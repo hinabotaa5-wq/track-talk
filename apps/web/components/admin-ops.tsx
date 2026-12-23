@@ -96,9 +96,8 @@ export type USExposureStatus = {
   warn_at: number;
   warned_at: string | null;
   started_at: string | null;
-  window_ends_at: string | null;
   halted: boolean;
-  halt_reason: "" | "limit_reached" | "window_ended" | "not_started" | "aggregation_error";
+  halt_reason: "" | "limit_reached" | "not_started" | "aggregation_error";
   aggregation_error_since: string | null;
   cutoff_active: boolean;
   cutoff_trigger: string;
@@ -110,8 +109,6 @@ function usExposureHaltLabel(reason: USExposureStatus["halt_reason"]): string {
   switch (reason) {
     case "limit_reached":
       return L("10件到達");
-    case "window_ended":
-      return L("露出期間（168時間）の終了");
     case "not_started":
       return L("露出期間が未開始（起点が未記録）");
     case "aggregation_error":
@@ -124,9 +121,7 @@ function usExposureHaltLabel(reason: USExposureStatus["halt_reason"]): string {
 function usExposureReleaseText(reason: USExposureStatus["halt_reason"]): string {
   switch (reason) {
     case "limit_reached":
-      return L("支払い画面が失効した未払い分は自動で解放され、件数が上限を下回れば再開します。それ以外は、運営者が露出期間を開始し直す（件数を0に戻す）まで止まります。");
-    case "window_ended":
-      return L("自動では再開しません。運営者が露出期間を開始し直すまで止まります。");
+      return L("時間経過や支払い画面の失効で直近168時間の件数が上限を下回ると、自動で再開します。");
     case "not_started":
       return L("運営者が露出期間を開始するまで止まります。");
     case "aggregation_error":
@@ -140,19 +135,16 @@ export function USExposureStatusView({ data }: { data: USExposureStatus }) {
   return (
     <div className="space-y-1 text-sm" data-testid="us-exposure-status">
       <p>
-        {L("件数: {v0}／上限 {v1}件（{v2}件で警告{v3}）", {
+        {L("直近168時間の件数: {v0}／上限 {v1}件（{v2}件で警告{v3}）", {
           v0: data.count,
           v1: data.limit_count,
           v2: data.warn_at,
-          v3: data.warned_at ? L("・送信済み") : "",
+          v3: data.warned_at && data.count >= data.warn_at ? L("・送信済み") : "",
         })}
       </p>
       <p>
-        {data.started_at && data.window_ends_at
-          ? L("露出期間: {v0}〜{v1}", {
-              v0: formatDateTime(data.started_at),
-              v1: formatDateTime(data.window_ends_at),
-            })
+        {data.started_at
+          ? L("露出開始: {v0}", { v0: formatDateTime(data.started_at) })
           : L("露出期間: 未開始")}
       </p>
       {data.halted ? (

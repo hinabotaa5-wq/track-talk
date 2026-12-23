@@ -43,21 +43,13 @@ func (q *Queries) ActivateUSAutoCutoff(ctx context.Context, arg ActivateUSAutoCu
 	return i, err
 }
 
-const clearUSExposureIntents = `-- name: ClearUSExposureIntents :exec
-DELETE FROM us_exposure_intents
-`
-
-func (q *Queries) ClearUSExposureIntents(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, clearUSExposureIntents)
-	return err
-}
-
 const countUSExposureIntents = `-- name: CountUSExposureIntents :one
 SELECT count(*)::bigint FROM us_exposure_intents
+WHERE counted_at > $1::timestamptz
 `
 
-func (q *Queries) CountUSExposureIntents(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countUSExposureIntents)
+func (q *Queries) CountUSExposureIntents(ctx context.Context, since time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, countUSExposureIntents, since)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -67,10 +59,16 @@ const countUnpaidUSExposureIntentsForUser = `-- name: CountUnpaidUSExposureInten
 SELECT count(*)::bigint FROM us_exposure_intents i
 JOIN commerce_orders o USING (order_id)
 WHERE o.user_id = $1::uuid AND o.paid_at IS NULL
+  AND i.counted_at > $2::timestamptz
 `
 
-func (q *Queries) CountUnpaidUSExposureIntentsForUser(ctx context.Context, userID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countUnpaidUSExposureIntentsForUser, userID)
+type CountUnpaidUSExposureIntentsForUserParams struct {
+	UserID uuid.UUID `json:"user_id"`
+	Since  time.Time `json:"since"`
+}
+
+func (q *Queries) CountUnpaidUSExposureIntentsForUser(ctx context.Context, arg CountUnpaidUSExposureIntentsForUserParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countUnpaidUSExposureIntentsForUser, arg.UserID, arg.Since)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -163,12 +161,17 @@ func (q *Queries) InsertCostEvent(ctx context.Context, arg InsertCostEventParams
 }
 
 const insertUSExposureIntent = `-- name: InsertUSExposureIntent :execrows
-INSERT INTO us_exposure_intents (order_id) VALUES ($1::text)
+INSERT INTO us_exposure_intents (order_id, counted_at) VALUES ($1::text, $2::timestamptz)
 ON CONFLICT (order_id) DO NOTHING
 `
 
-func (q *Queries) InsertUSExposureIntent(ctx context.Context, orderID string) (int64, error) {
-	result, err := q.db.Exec(ctx, insertUSExposureIntent, orderID)
+type InsertUSExposureIntentParams struct {
+	OrderID   string    `json:"order_id"`
+	CountedAt time.Time `json:"counted_at"`
+}
+
+func (q *Queries) InsertUSExposureIntent(ctx context.Context, arg InsertUSExposureIntentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertUSExposureIntent, arg.OrderID, arg.CountedAt)
 	if err != nil {
 		return 0, err
 	}
@@ -179,6 +182,7 @@ const listUSExposureUsers = `-- name: ListUSExposureUsers :many
 SELECT o.user_id, count(*) FILTER (WHERE o.paid_at IS NULL)::bigint AS unpaid,
        count(*) FILTER (WHERE o.paid_at IS NOT NULL)::bigint AS paid
 FROM us_exposure_intents i JOIN commerce_orders o USING (order_id)
+WHERE i.counted_at > $1::timestamptz
 GROUP BY o.user_id ORDER BY unpaid DESC, o.user_id LIMIT 10
 `
 
@@ -188,8 +192,8 @@ type ListUSExposureUsersRow struct {
 	Paid   int64     `json:"paid"`
 }
 
-func (q *Queries) ListUSExposureUsers(ctx context.Context) ([]ListUSExposureUsersRow, error) {
-	rows, err := q.db.Query(ctx, listUSExposureUsers)
+func (q *Queries) ListUSExposureUsers(ctx context.Context, since time.Time) ([]ListUSExposureUsersRow, error) {
+	rows, err := q.db.Query(ctx, listUSExposureUsers, since)
 	if err != nil {
 		return nil, err
 	}
@@ -208,9 +212,18 @@ func (q *Queries) ListUSExposureUsers(ctx context.Context) ([]ListUSExposureUser
 	return items, nil
 }
 
+const markUSExposureLimitReached = `-- name: MarkUSExposureLimitReached :exec
+UPDATE us_exposure_state SET updated_at = clock_timestamp() WHERE id = 1
+`
+
+func (q *Queries) MarkUSExposureLimitReached(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, markUSExposureLimitReached)
+	return err
+}
+
 const markUSExposureWarned = `-- name: MarkUSExposureWarned :execrows
 UPDATE us_exposure_state SET warned_at = now(), updated_at = now()
-WHERE id = 1 AND warned_at IS NULL
+WHERE id = 1
 `
 
 func (q *Queries) MarkUSExposureWarned(ctx context.Context) (int64, error) {
@@ -247,7 +260,7 @@ func (q *Queries) ReleaseUSAutoCutoff(ctx context.Context, updatedBy string) (Us
 const startUSExposure = `-- name: StartUSExposure :one
 UPDATE us_exposure_state
 SET started_at = now(), warned_at = NULL, updated_by = $1::text, updated_at = now()
-WHERE id = 1
+WHERE id = 1 AND started_at IS NULL
 RETURNING id, started_at, limit_count, warned_at, updated_by, updated_at
 `
 

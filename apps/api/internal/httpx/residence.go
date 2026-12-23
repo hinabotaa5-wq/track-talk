@@ -152,10 +152,10 @@ func (s *Server) usPurchaseClosedReason(ctx context.Context, owner uuid.UUID, st
 	if err != nil {
 		return "", nil, err
 	}
-	if state.StartedAt == nil || !s.now().Before(state.StartedAt.Add(usExposureWindow)) {
+	if state.StartedAt == nil {
 		return "us_exposure_window", nil, nil
 	}
-	count, err := s.q.CountUSExposureIntents(ctx)
+	count, err := s.q.CountUSExposureIntents(ctx, s.now().Add(-usExposureWindow))
 	if err != nil {
 		return "", nil, err
 	}

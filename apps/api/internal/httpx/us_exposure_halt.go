@@ -13,21 +13,24 @@ import (
 )
 
 // 米国露出カウンタで米国注文が止まったことを運営者に見えるようにする（実行プロンプト A、2026-12-23）。
-// - カウンタ自体（8件警告・10件停止・期間・fail-closed）は変えない。ここは知らせると表示するだけ。
-// - 止まった理由は4つに分ける：10件到達（limit_reached）・露出期間の終了（window_ended）・
-//   露出期間の未開始（not_started）・集計障害（aggregation_error）。集計障害は10件到達と混同しない。
-// - 通知は同じ停止状態で繰り返し送らない。10件到達・期間終了は露出期間（started_at）ごとに1通で、
-//   mail_sends の冪等キーで重ねない。期間を開始し直すと新しいキーになり、再び止まれば新たに送る。
+// 上限到達時に記録した updated_at を使い、同じ停止の通知を1通にまとめる。
 // - 集計障害のときは DB を使えない前提なので、冪等キー（DB）を使わずプロセス内メモリで1回にまとめる。
 //   集計が成功したら障害の状態を戻し、次に障害になったら新たに送る（インスタンスごとに最大1通）。
-// - 解除の条件は変えない（自動再開の条件を緩めない・手動解除ボタンを作らない）。
 
 const (
 	usExposureHaltLimit       = "limit_reached"
-	usExposureHaltWindow      = "window_ended"
 	usExposureHaltNotStarted  = "not_started"
 	usExposureHaltAggregation = "aggregation_error"
 )
+
+// 判定時の行を通知に渡す。ロック解放後に別の停止が始まってもキーが混ざらない。
+type usExposureBlocked struct {
+	cause error
+	state db.UsExposureState
+}
+
+func (e *usExposureBlocked) Error() string { return e.cause.Error() }
+func (e *usExposureBlocked) Unwrap() error { return e.cause }
 
 // usExposureAggregationError は露出カウンタの集計（DB の読み書き）に失敗して米国注文を止めたことを表す。
 // 呼び出し側の応答は従来どおり（中身のエラーで判定する）で、通知と表示の区別にだけ使う。
@@ -97,8 +100,6 @@ func usExposureHaltReasonOf(err error) string {
 		return usExposureHaltAggregation
 	case errors.Is(err, errUSExposureLimit):
 		return usExposureHaltLimit
-	case errors.Is(err, errUSExposureWindow):
-		return usExposureHaltWindow
 	case errors.Is(err, errUSExposureNotStarted):
 		return usExposureHaltNotStarted
 	}
@@ -106,12 +107,10 @@ func usExposureHaltReasonOf(err error) string {
 }
 
 // usExposureHaltState は今の状態から露出カウンタの停止理由を返す（管理画面の表示用）。止まっていなければ ""。
-func usExposureHaltState(state db.UsExposureState, count int64, now time.Time) string {
+func usExposureHaltState(state db.UsExposureState, count int64) string {
 	switch {
 	case state.StartedAt == nil:
 		return usExposureHaltNotStarted
-	case !now.Before(state.StartedAt.Add(usExposureWindow)):
-		return usExposureHaltWindow
 	case count >= int64(state.LimitCount):
 		return usExposureHaltLimit
 	}
@@ -122,9 +121,7 @@ func usExposureHaltState(state db.UsExposureState, count int64, now time.Time) s
 func usExposureReleaseCondition(reason string) string {
 	switch reason {
 	case usExposureHaltLimit:
-		return "支払い画面が失効した未払い分は自動で解放され、件数が上限を下回れば再開します。それ以外は、運営者が露出期間を開始し直す（件数を0に戻す）まで止まります。"
-	case usExposureHaltWindow:
-		return "自動では再開しません。運営者が露出期間を開始し直すまで止まります。"
+		return "時間経過や支払い画面の失効で直近168時間の件数が上限を下回ると、自動で再開します。"
 	case usExposureHaltNotStarted:
 		return "運営者が露出期間を開始するまで止まります。"
 	case usExposureHaltAggregation:
@@ -152,30 +149,22 @@ func (s *Server) noteUSExposureResult(ctx context.Context, err error) {
 		s.noteUSExposureAggregationFailure(notifyCtx, err)
 		return
 	}
-	state, serr := s.q.GetUSExposureState(notifyCtx)
-	if serr != nil {
-		slog.Error("us exposure halt state", "reason", reason, "err", serr)
-		s.noteUSExposureAggregationFailure(notifyCtx, serr)
+	var blocked *usExposureBlocked
+	if !errors.As(err, &blocked) {
 		return
 	}
-	var key, subject, body string
+	state := blocked.state
+	var subject, body string
 	release := usExposureReleaseCondition(reason)
 	switch reason {
 	case usExposureHaltLimit:
 		subject = "米国露出が上限に達し、米国の注文を止めました"
-		body = fmt.Sprintf("停止理由：10件到達（露出上限 %d件／168時間）。新しい米国の注文を受け付けていません。%s", state.LimitCount, usExposureWindowText(state))
-	case usExposureHaltWindow:
-		subject = "米国露出の期間が終わり、米国の注文を止めました"
-		body = "停止理由：露出期間（168時間）の終了。新しい米国の注文を受け付けていません。" + usExposureWindowText(state)
+		body = fmt.Sprintf("停止理由：10件到達（直近168時間の露出上限 %d件）。新しい米国の注文を受け付けていません。", state.LimitCount)
 	case usExposureHaltNotStarted:
 		subject = "米国露出の期間が未開始のため、米国の注文を止めています"
 		body = "停止理由：露出期間の起点が未記録（fail-closed）。新しい米国の注文を受け付けていません。"
 	}
-	if state.StartedAt != nil {
-		key = "us-exposure-halt-" + reason + "-" + state.StartedAt.UTC().Format(time.RFC3339Nano)
-	} else {
-		key = "us-exposure-halt-" + reason + "-" + state.UpdatedAt.UTC().Format(time.RFC3339Nano)
-	}
+	key := "us-exposure-halt-" + reason + "-" + state.UpdatedAt.UTC().Format(time.RFC3339Nano)
 	slog.Warn("us exposure halted", "reason", reason)
 	msg := mail.Message{
 		Subject: "[TrackTalk] " + subject,
@@ -204,14 +193,4 @@ func (s *Server) noteUSExposureAggregationFailure(ctx context.Context, err error
 	if serr := s.notifyOperatorNotice(ctx, msg, "", "kind", "us_exposure_halt"); serr != nil {
 		s.usExposureAgg.sendFailed()
 	}
-}
-
-func usExposureWindowText(state db.UsExposureState) string {
-	if state.StartedAt == nil {
-		return ""
-	}
-	jst := time.FixedZone("JST", 9*60*60)
-	return fmt.Sprintf("露出期間：%s〜%s（日本時間）。",
-		state.StartedAt.In(jst).Format("2006-01-02 15:04"),
-		state.StartedAt.Add(usExposureWindow).In(jst).Format("2006-01-02 15:04"))
 }
