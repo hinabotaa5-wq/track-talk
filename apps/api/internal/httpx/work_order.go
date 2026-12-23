@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,7 +34,8 @@ import (
 // (米国居住顧客の依頼)の版を明記する行を追加し、運営者名にローマ字を併記した。
 // あわせて GB コーチの報酬行に英ポンド概算（表示レート ¥210 = £1、参考値）を追加した。
 // 国内・米ドル文面は不変。
-const workOrderTermsVersion = 13
+// 14: 割当日時、当事者名、回答要件、納品先、注文通貨での報酬計算と支払上限日を明示。
+const workOrderTermsVersion = 14
 
 // operatorName は Web の operatorName と同じ運営者名。両者を一致させること。
 const operatorName = "中窪日向"
@@ -47,11 +49,12 @@ type workOrderItem struct {
 }
 
 type workOrderTerms struct {
-	Items       []workOrderItem `json:"items"`
-	AmountYen   int32           `json:"amount_yen"`
-	DeliverBy   time.Time       `json:"deliver_by"`
-	PaymentDue  time.Time       `json:"payment_due"`
-	ConsignedAt time.Time       `json:"consigned_at"`
+	Items []workOrderItem `json:"items"`
+	// USD注文でも互換用に従来の円換算額を保持する。報酬額の正は表示文面。
+	AmountYen   int32     `json:"amount_yen"`
+	DeliverBy   time.Time `json:"deliver_by"`
+	PaymentDue  time.Time `json:"payment_due"`
+	ConsignedAt time.Time `json:"consigned_at"`
 }
 
 func jstDateTime(t time.Time) string {
@@ -76,26 +79,49 @@ func overseasPayoutDate(deliverBy time.Time) time.Time {
 	return nextMonth15
 }
 
-// workOrderPaymentShort は、3条の明示の「支払期日」と「支払方法」を1行にまとめた極短文面(本体 #625)。
-const workOrderPaymentShort = "月末締・翌月15日、¥3,000未満は繰越1回まで（翌々月15日に全額）。Stripe→登録口座、手数料運営負担。未登録分は登録後の支払日"
+func domesticPaymentDates(deadline time.Time) string {
+	due := payoutDate(deadline)
+	return fmt.Sprintf("%sまで（月末締・翌月15日。未払い合計が¥3,000未満なら繰越1回まで、翌々月15日（%s）に全額）", due.Format("2006年1月2日"), due.AddDate(0, 1, 0).Format("2006年1月2日"))
+}
 
-// buildWorkOrderTerms は、委託の内容から極短の8行を作る(本体 #625)。個人名は入れない。consignedAt は引き受けた時(打診中は今)。
-func buildWorkOrderTerms(work string, amount int32, deliverBy, consignedAt time.Time) workOrderTerms {
+type workFee struct {
+	priceYen, share int32
+	usd             *usdWorkFee
+	usdFallback     bool
+}
+
+func (f workFee) yen() int32 { return int32(int64(f.priceYen) * int64(f.share) / 100) }
+
+func buildWorkOrderTerms(work string, fee workFee, deliverBy, consignedAt time.Time, coachName string) workOrderTerms {
+	coachName = strings.TrimSpace(coachName)
+	if coachName == "" {
+		coachName = "担当コーチ"
+	}
+	reward := fmt.Sprintf("¥%d", fee.yen())
+	payment := domesticPaymentDates(deliverBy) + "。Stripe→登録口座、手数料運営負担。未登録分は登録後の支払日"
+	if fee.usd != nil || fee.usdFallback {
+		payment = "USD建て。" + payment
+	}
+	if fee.usd != nil {
+		reward = fee.usd.text(false)
+	} else if !fee.usdFallback {
+		reward += fmt.Sprintf("（料金¥%d（税込）の%d%%、1円未満切り捨て。紹介等の割引は運営負担で、割引前の料金で計算。源泉徴収なし）", fee.priceYen, fee.share)
+	}
 	due := payoutDate(deliverBy)
 	return workOrderTerms{
-		AmountYen:   amount,
+		AmountYen:   fee.yen(),
 		DeliverBy:   deliverBy,
 		PaymentDue:  due,
 		ConsignedAt: consignedAt,
 		Items: []workOrderItem{
-			{"委託", "TrackTalk運営者／受託: 担当コーチ"},
+			{"委託", operatorName + "（TrackTalk運営者）／受託: " + coachName},
 			{"日", jstDateTime(consignedAt)},
 			{"内容", work},
 			{"期限", jstDateTime(deliverBy)},
-			{"場所", "この画面"},
+			{"場所", "TrackTalk内のこの依頼画面へ回答を送信"},
 			{"検査", "なし（送信で受領）"},
-			{"報酬", fmt.Sprintf("¥%d", amount)},
-			{"支払", workOrderPaymentShort},
+			{"報酬", reward},
+			{"支払", payment},
 		},
 	}
 }
@@ -116,22 +142,30 @@ func overseasCoachForWorkOrder(ctx context.Context, q *db.Queries, coachID uuid.
 	return countryCode, coachName, true
 }
 
-func buildOverseasWorkOrderTerms(work string, amount int32, deliverBy, consignedAt time.Time, countryCode, coachName string) workOrderTerms {
+func buildOverseasWorkOrderTerms(work string, fee workFee, deliverBy, consignedAt time.Time, countryCode, coachName string) workOrderTerms {
 	currency := "USD"
-	if countryCode == "GB" {
+	if countryCode == "GB" && fee.usd == nil && !fee.usdFallback {
 		currency = "GBP"
 	}
 	payment := fmt.Sprintf("Via Wise to your own Wise account, in %s. Paid no later than the earlier of the 15th of the month following completion and 30 days after you submit your response. No minimum payout and no carry-over. Transfer fees are borne by TrackTalk. Submitting your response in the app is the submission of the completed services; no separate invoice is needed.", currency)
+	payment += " Payment is due no later than " + overseasPayoutDate(deliverBy).Format("2006-01-02") + " (JST)."
+	coachName = strings.TrimSpace(coachName)
 	if coachName == "" {
 		coachName = "Coach"
 	}
-	// 報酬額は円建てが正（R-16）。概算は表示レート（¥160 = US$1 / ¥210 = £1）での参考値。
-	fee := fmt.Sprintf("¥%d (approx. US$%.2f at ¥160 = US$1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/160)
-	if currency == "GBP" {
-		fee = fmt.Sprintf("¥%d (approx. £%.2f at ¥210 = £1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/210)
+	amount := fee.yen()
+	// 円注文の概算は表示レート（¥160 = US$1 / ¥210 = £1）での参考値。
+	reward := fmt.Sprintf("¥%d (approx. US$%.2f at ¥160 = US$1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/160)
+	if countryCode == "GB" {
+		reward = fmt.Sprintf("¥%d (approx. £%.2f at ¥210 = £1, for reference only; the fee is the yen amount, converted by Wise when paid)", amount, float64(amount)/210)
+	}
+	if fee.usd != nil {
+		reward = fee.usd.text(true)
+	} else if !fee.usdFallback {
+		reward += fmt.Sprintf(". %d%% of ¥%d (tax included), rounded down to whole yen. TrackTalk covers referral and other discounts. Calculated on the pre-discount price without deductions.", fee.share, fee.priceYen)
 	}
 	return workOrderTerms{
-		AmountYen:   amount,
+		AmountYen:   fee.yen(),
 		DeliverBy:   deliverBy,
 		PaymentDue:  overseasPayoutDate(deliverBy),
 		ConsignedAt: consignedAt,
@@ -140,100 +174,94 @@ func buildOverseasWorkOrderTerms(work string, amount int32, deliverBy, consigned
 			{"Date agreed", jstEnglishDateTime(consignedAt)},
 			{"Services", work},
 			{"Deadline", jstEnglishDateTime(deliverBy)},
-			{"Place", "In the TrackTalk app"},
+			{"Place", "Submit your response in this request screen in the TrackTalk app"},
 			{"Inspection", "None (submission is receipt)"},
-			{"Fee", fee},
+			{"Fee", reward},
 			{"Payment", payment},
 			{"Terms", fmt.Sprintf("Terms of Engagement for Overseas Coaches (version %s). For orders from customers residing in the United States, the Coach Contract Addendum (United States orders) (version %s) also applies; its English version is the official version.", coachTermsVersion, usCoachAddendumVersion)},
 		},
 	}
 }
 
-func (s *Server) buildWorkOrderTermsForCoach(ctx context.Context, q *db.Queries, work string, amount int32, deliverBy, consignedAt time.Time, coachID uuid.UUID) workOrderTerms {
-	countryCode, coachName, found := overseasCoachForWorkOrder(ctx, q, coachID)
-	if found && countryCode != "" && countryCode != "JP" {
-		return buildOverseasWorkOrderTerms(work, amount, deliverBy, consignedAt, countryCode, coachName)
+func reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.ReviewRequest, coach db.CoachProfile) (workOrderTerms, error) {
+	if rr.AssignedAt == nil || rr.CoachID == nil {
+		return workOrderTerms{}, errors.New("work order requires an assigned review")
 	}
-	return buildWorkOrderTerms(work, amount, deliverBy, consignedAt)
+	foreign := isForeignCoach(coach.CountryCode)
+	groups, videos := 0, 0
+	if rr.Plan == planPremium {
+		gs, err := q.ListReviewRequestVideoGroups(ctx, rr.ID)
+		if err != nil {
+			return workOrderTerms{}, err
+		}
+		vs, err := q.ListReviewRequestVideos(ctx, rr.ID)
+		if err != nil {
+			return workOrderTerms{}, err
+		}
+		groups, videos = len(gs), len(vs)
+	}
+	work := reviewServices(rr, foreign, groups, videos)
+	fee := workFee{priceYen: rr.BasePriceYen, share: reviewSharePercent}
+	fee.usd, fee.usdFallback = readUSDWorkFee(ctx, q, rr)
+	if foreign {
+		return buildOverseasWorkOrderTerms(work, fee, rr.DueAt, *rr.AssignedAt, coach.CountryCode, coach.Name), nil
+	}
+	return buildWorkOrderTerms(work, fee, rr.DueAt, *rr.AssignedAt, coach.Name), nil
 }
 
-// reviewWorkOrderTerms は、フォーム添削の依頼の通知。報酬は依頼のときに確定した割引前の価格と報酬率から出す。
-func (s *Server) reviewWorkOrderTerms(ctx context.Context, q *db.Queries, rr db.ReviewRequest, consignedAt time.Time) (workOrderTerms, error) {
-	price, share := rr.BasePriceYen, int32(reviewSharePercent)
-	work := fmt.Sprintf("スタンダード（%s）。競技に関する悩みに文章で回答", rr.Event)
-	if rr.VideoPublicID != nil {
-		work = fmt.Sprintf("動画1本の添削（%s）。相談に答えて文章で返却", rr.Event)
-	}
-	if rr.Plan == planPremium {
-		groups, err := q.ListReviewRequestVideoGroups(ctx, rr.ID)
-		if err != nil {
-			return workOrderTerms{}, err
-		}
-		videos, err := q.ListReviewRequestVideos(ctx, rr.ID)
-		if err != nil {
-			return workOrderTerms{}, err
-		}
-		if premiumFormat(rr) == "video" {
-			work = fmt.Sprintf("プレミアム（%s）。動画%d本を見て、動画ごとの回答を文章で返却", rr.Event, len(videos))
-		} else {
-			work = fmt.Sprintf("プレミアム（%s）。%dグループ・動画%d本を見て、グループごとの回答と最後のまとめを文章で返却", rr.Event, len(groups), len(videos))
-		}
-	}
-	if rr.CoachID != nil {
-		countryCode, coachName, found := overseasCoachForWorkOrder(ctx, q, *rr.CoachID)
-		if found && countryCode != "" && countryCode != "JP" {
-			var englishWork string
-			if rr.Plan == planPremium {
-				groups, err := q.ListReviewRequestVideoGroups(ctx, rr.ID)
-				if err != nil {
-					return workOrderTerms{}, err
-				}
-				videos, err := q.ListReviewRequestVideos(ctx, rr.ID)
-				if err != nil {
-					return workOrderTerms{}, err
-				}
-				if premiumFormat(rr) == "video" {
-					englishWork = fmt.Sprintf("Premium (%s). Watch %d video(s) in total, and return written feedback for each video.", rr.Event, len(videos))
-				} else {
-					englishWork = fmt.Sprintf("Premium (%s). Watch %d group(s), %d video(s) in total, and return written feedback for each group plus one overall summary.", rr.Event, len(groups), len(videos))
-				}
-			} else if rr.VideoPublicID != nil {
-				englishWork = fmt.Sprintf("Single video review (%s). Watch the video and return written feedback.", rr.Event)
-			} else {
-				englishWork = fmt.Sprintf("Standard (%s). Answer the athlete's question in writing.", rr.Event)
+func reviewServices(rr db.ReviewRequest, english bool, groups, videos int) string {
+	if rr.Plan != planPremium {
+		if english {
+			work := fmt.Sprintf("Standard (%s). ", rr.Event)
+			if rr.VideoPublicID != nil {
+				work += "Review one video. "
 			}
-			return buildOverseasWorkOrderTerms(englishWork, price*share/100, rr.DueAt, consignedAt, countryCode, coachName), nil
+			return work + fmt.Sprintf("Answer in writing with at least %d Japanese characters or %d English words in total.", standardTotalMinJP, standardTotalMinEN)
 		}
+		work := fmt.Sprintf("スタンダード（%s）。", rr.Event)
+		if rr.VideoPublicID != nil {
+			work += "動画1本の添削。"
+		}
+		return work + fmt.Sprintf("文章で回答（合計%d文字以上、英語は%d語以上）", standardTotalMinJP, standardTotalMinEN)
 	}
-	return buildWorkOrderTerms(work, price*share/100, rr.DueAt, consignedAt), nil
+	if premiumFormat(rr) == "video" {
+		if english {
+			return fmt.Sprintf("Premium (%s). Watch %d video(s). Give written feedback per video (at least %d Japanese characters or %d English words), with up to 2 annotated photos per video.", rr.Event, videos, premiumVideoMinJP, premiumVideoMinEN)
+		}
+		return fmt.Sprintf("プレミアム（%s）。動画%d本を見て、動画ごとの回答を文章で返却（各%d文字以上、英語は%d語以上）。注釈写真は動画ごとに2枚まで", rr.Event, videos, premiumVideoMinJP, premiumVideoMinEN)
+	}
+	if english {
+		return fmt.Sprintf("Premium (%s). Watch %d group(s), %d video(s) in total. Give written feedback for each group (at least %d Japanese characters or %d English words) and an overall summary (at least %d Japanese characters or %d English words).", rr.Event, groups, videos, premiumSectionMinJP, premiumSectionMinEN, premiumSummaryMinJP, premiumSummaryMinEN)
+	}
+	return fmt.Sprintf("プレミアム（%s）。%dグループ・動画%d本を見て、グループごとの回答（各%d文字以上、英語は%d語以上）とまとめ（%d文字以上、英語は%d語以上）を文章で返却", rr.Event, groups, videos, premiumSectionMinJP, premiumSectionMinEN, premiumSummaryMinJP, premiumSummaryMinEN)
 }
 
 // consultationWorkOrderTerms は、フォーム添削の追加質問の通知。回答の期限は引き受けてから12時間。
 // 内容行は現行差分のまま(補足1回の文は入れない。本体 #625)。
 func consultationWorkOrderTerms(c db.CoachingConsultation, consignedAt time.Time) workOrderTerms {
-	deliverBy := consignedAt.Add(12 * time.Hour)
-	if c.AnswerBy != nil {
-		deliverBy = *c.AnswerBy
-	}
-	work := "スタンダードの追加質問。利用者の質問1件に、文章（実践動画は任意）で1回答える"
-	return buildWorkOrderTerms(work, int32(int64(c.PriceYen)*int64(c.SharePercent)/100), deliverBy, consignedAt)
+	return consultationTerms(c, consignedAt, "", "")
 }
 
 func (s *Server) consultationWorkOrderTermsForCoach(ctx context.Context, q *db.Queries, c db.CoachingConsultation, consignedAt time.Time) workOrderTerms {
+	var country, name string
+	if c.CoachID != nil {
+		country, name, _ = overseasCoachForWorkOrder(ctx, q, *c.CoachID)
+	}
+	return consultationTerms(c, consignedAt, country, name)
+}
+
+func consultationTerms(c db.CoachingConsultation, consignedAt time.Time, country, name string) workOrderTerms {
 	deliverBy := consignedAt.Add(12 * time.Hour)
 	if c.AnswerBy != nil {
 		deliverBy = *c.AnswerBy
 	}
-	amount := int32(int64(c.PriceYen) * int64(c.SharePercent) / 100)
-	work := "スタンダードの追加質問。利用者の質問1件に、文章（実践動画は任意）で1回答える"
-	if c.CoachID != nil {
-		countryCode, coachName, found := overseasCoachForWorkOrder(ctx, q, *c.CoachID)
-		if found && countryCode != "" && countryCode != "JP" {
-			work = "Follow-up question to a standard review. Answer one question from the athlete in writing (a demonstration video is optional)."
-			return buildOverseasWorkOrderTerms(work, amount, deliverBy, consignedAt, countryCode, coachName)
-		}
+	fee := workFee{priceYen: c.PriceYen, share: int32(c.SharePercent)}
+	if isForeignCoach(country) {
+		work := "Follow-up question to a standard review. Answer one question from the athlete in writing (a demonstration video is optional)."
+		return buildOverseasWorkOrderTerms(work, fee, deliverBy, consignedAt, country, name)
 	}
-	return buildWorkOrderTerms(work, amount, deliverBy, consignedAt)
+	work := "スタンダードの追加質問。利用者の質問1件に、文章（実践動画は任意）で1回答える"
+	return buildWorkOrderTerms(work, fee, deliverBy, consignedAt, name)
 }
 
 // saveWorkOrder は、引き受けた案件の通知を書き留め、同じトランザクションでコーチへ宛先付きで届ける。

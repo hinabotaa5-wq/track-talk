@@ -80,7 +80,7 @@ func TestReviewCoachChoicePaymentAndReward(t *testing.T) {
 				t.Fatalf("duplicates requests=%d offers=%d payments=%d", requests, offerRows, payments)
 			}
 			list := doJSON(t, h, "GET", "/v1/coach/requests/"+id, tc, nil).Body.String()
-			if !strings.Contains(list, `"coach_reward_yen":700`) || !strings.Contains(list, `"label":"報酬","value":"¥700"`) {
+			if !strings.Contains(list, `"coach_reward_yen":700`) || !strings.Contains(list, `"label":"報酬","value":"¥700（料金¥1000（税込）の70%、1円未満切り捨て`) {
 				t.Fatalf("offer terms %s", list)
 			}
 			if r := doJSON(t, h, "POST", "/v1/coach/requests/"+offers[0].ID+"/start", tc, nil); r.Code != 200 {

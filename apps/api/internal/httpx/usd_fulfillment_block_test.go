@@ -32,11 +32,20 @@ type usdBlockFixture struct {
 // newUSDBlockFixture は KY 在住（申告2日前）の利用者の、未払いの USD 注文（クーポン付き）を作る。
 func newUSDBlockFixture(t *testing.T) usdBlockFixture {
 	t.Helper()
+	return usdStandardFixture(t, "", 5000)
+}
+
+func usdStandardFixture(t *testing.T, country string, cents int64) usdBlockFixture {
+	t.Helper()
 	fakeCoachingCloudinary(t)
 	h, fake := setupStripeConfigWithProviders(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true; cfg.CoachingEnabled = true }, syntheticUSRates{}, syntheticTTM{})
 	admin := adminToken(t, h)
 	coach, coachTok := onDutyCoach(t, h, admin)
 	seedUSDCheckoutPrices(t, coach)
+	if country != "" {
+		setCoachCountry(t, coach, country)
+	}
+	execSQLArgs(t, `UPDATE coach_base_prices SET amount_minor=$2 WHERE coach_id=$1 AND plan='standard'`, coach, cents)
 	uid, tok := demoRequester(t, h, admin)
 	registerTaxState(t, "KY")
 	setTestResidence(t, uid, "US", "KY")
@@ -51,6 +60,9 @@ func newUSDBlockFixture(t *testing.T) usdBlockFixture {
 	body := reviewBodyFor(t, h, tok)
 	body["method"] = "card"
 	body = addUSConsentBody(body)
+	if country != "" {
+		body = withForeignConsent(body)
+	}
 	q := attachUSDQuote(t, h, tok, body, coach, "standard", "KY", true)
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
 	var created struct {
