@@ -60,37 +60,38 @@ func TestCoachApplicationClosedSendsNoOperatorNotice(t *testing.T) {
 	h := setup(t)
 	applicant := uuid.New()
 	ta := token(t, applicant)
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 
 	rec := doJSON(t, h, http.MethodPost, "/v1/coach/applications", ta, coachApplicationBody())
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"coach_applications_closed"`) {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
 	}
-	if got := operatorMailCount() - before; got != 0 {
-		t.Fatalf("mails after closed apply = %d, want 0", got)
+	if got := bells.n(); got != 0 {
+		t.Fatalf("bells after closed apply = %d, want 0", got)
 	}
+	bells.assertNoMail()
 }
 
-// 問い合わせは送信元3種で各1通。本文に問い合わせ本文を含まず、連絡先は入力がある場合だけ載る。
+// 問い合わせは送信元3種で各1件、管理者へアプリ内通知で届く（本体 #2385）。メールは送らない。
+// 本文には送信元・種類だけを載せ、問い合わせの件名・本文・連絡先メール・送信者のユーザーIDは入れない。
 // 運営者通知は15分集約される（本体 #1963）ため、送信元ごとに新しいサーバーで確かめる。
 func TestInquiryNotifiesOperator(t *testing.T) {
 	cases := []struct {
-		source    string
-		category  string
-		subject   string
-		body      string
-		email     string
-		wantEmail bool
+		source   string
+		category string
+		subject  string
+		body     string
+		email    string
 	}{
-		{source: "contact", category: "bug", subject: "不具合の件名", body: "問い合わせ本文その1-含めてはいけない", email: "contact-user@example.com", wantEmail: true},
+		{source: "contact", category: "bug", subject: "不具合の件名", body: "問い合わせ本文その1-含めてはいけない", email: "contact-user@example.com"},
 		{source: "feedback", category: "request", subject: "要望の件名", body: "問い合わせ本文その2-含めてはいけない"},
 		{source: "product_request", category: "other", subject: "相談の件名", body: "問い合わせ本文その3-含めてはいけない"},
 	}
 	for _, tc := range cases {
 		h := setup(t)
+		bells := watchOperatorBells(t, h)
 		user := uuid.New()
 		tu := tokenWithProfile(t, user, "合成利用者", true)
-		before := operatorMailCount()
 		req := map[string]string{
 			"category": tc.category, "subject": tc.subject, "body": tc.body, "source": tc.source,
 		}
@@ -101,95 +102,75 @@ func TestInquiryNotifiesOperator(t *testing.T) {
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create %s %d %s", tc.source, rec.Code, rec.Body.String())
 		}
-		if got := operatorMailCount() - before; got != 1 {
-			t.Fatalf("source %s mails = %d, want 1", tc.source, got)
+		if got := bells.n(); got != 1 {
+			t.Fatalf("source %s bells = %d, want 1", tc.source, got)
 		}
-		m := lastOperatorMail(t)
-		if m.Subject != "お問い合わせがありました" {
-			t.Fatalf("source %s subject %q", tc.source, m.Subject)
+		m := bells.last()
+		if m.Title != "お問い合わせがありました" || m.URL != "/admin" {
+			t.Fatalf("source %s bell %+v", tc.source, m)
 		}
-		for _, want := range []string{tc.source, tc.category, tc.subject, "ユーザーID：" + user.String(), "JST", "/admin"} {
-			if !strings.Contains(m.Text, want) {
-				t.Fatalf("source %s mail missing %q: %q", tc.source, want, m.Text)
+		for _, want := range []string{"送信元：" + tc.source, "種類：" + tc.category, "JST"} {
+			if !strings.Contains(m.Body, want) {
+				t.Fatalf("source %s bell missing %q: %q", tc.source, want, m.Body)
 			}
 		}
-		if strings.Contains(m.Text, tc.body) {
-			t.Fatalf("source %s mail contains inquiry body: %q", tc.source, m.Text)
-		}
-		if tc.wantEmail {
-			if !strings.Contains(m.Text, tc.email) {
-				t.Fatalf("contact mail missing email: %q", m.Text)
+		for _, leak := range []string{tc.body, tc.subject, user.String(), "@"} {
+			if strings.Contains(m.Body, leak) {
+				t.Fatalf("source %s bell leaks %q: %q", tc.source, leak, m.Body)
 			}
-		} else if strings.Contains(m.Text, "@") {
-			t.Fatalf("source %s mail has unexpected email: %q", tc.source, m.Text)
 		}
+		bells.assertNoMail()
 	}
 }
 
-// メール未設定・送信失敗でも応募・問い合わせは成功し、ログに本文・連絡先が出ない。
+// 管理者が1人もいない（アプリ内通知を作れない）ときも応募・問い合わせは成功し、ERROR の定数ログが残る。
+// ログに本文・連絡先・実績文は出ず、メールへのフォールバックもしない（本体 #2385）。
+// メールの宛先未設定・送信障害は、アプリ内通知へ移した6種には関係しない。
 func TestOperatorNoticeFailureKeepsSaveWithoutLeak(t *testing.T) {
 	const contactEmail = "leak-check-624@example.com"
 	const inquiryBody = "漏えい確認の問い合わせ本文624"
 	const achievements = "漏えい確認の実績文624"
 
-	run := func(t *testing.T, h http.Handler) *bytes.Buffer {
-		t.Helper()
-		logs := captureOperatorLogs(t)
-		before := operatorMailCount()
-		applicant := uuid.New()
-		ta := token(t, applicant)
-		apply := coachApplicationBody()
-		apply["achievements"] = achievements
-		if rec := applyCoach(t, h, ta, apply); rec.Code != http.StatusOK {
-			t.Fatalf("apply %d %s", rec.Code, rec.Body.String())
-		}
-		user := uuid.New()
-		tu := tokenWithProfile(t, user, "漏えい確認利用者", true)
-		rec := doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
-			"category": "account", "subject": "漏えい確認の件名", "body": inquiryBody, "source": "contact", "email": contactEmail,
-		})
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("create %d %s", rec.Code, rec.Body.String())
-		}
-		if got := operatorMailCount() - before; got != 0 {
-			t.Fatalf("mails = %d, want 0", got)
-		}
-		if !strings.Contains(logs.String(), "operator notice mail failed") {
-			t.Fatalf("no failure warn in logs: %q", logs.String())
-		}
-		for _, leak := range []string{inquiryBody, achievements, contactEmail} {
-			if strings.Contains(logs.String(), leak) {
-				t.Fatalf("log leaks %q: %q", leak, logs.String())
-			}
-		}
-		return logs
+	var deleted []string
+	fakeInviteCloud(t, &deleted)
+	h := setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = "" })
+	tadmin := adminToken(t, h)
+	invite := inviteBody(signInvitePhoto(t, h, tadmin))
+	invite["achievements"] = achievements
+	code := createInvite(t, h, tadmin, invite)
+
+	logs := captureOperatorLogs(t)
+	before := operatorMailCount()
+	withoutAdmins(t)
+	if rec := useInvite(t, h, token(t, uuid.New()), code); rec.Code != http.StatusOK {
+		t.Fatalf("use invite %d %s", rec.Code, rec.Body.String())
 	}
-
-	// メール未設定でも保存は成功する。
-	h := setupConfig(t, func(cfg *config.Config) { cfg.ResendAPIKey = "" })
-	run(t, h)
-
-	// 送信に失敗しても保存は成功する。
-	h = setup(t)
-	testMailDown.Store(true)
-	defer testMailDown.Store(false)
-	run(t, h)
-	testMailDown.Store(false)
-
-	// 宛先（OPERATOR_NOTICE_EMAIL）が未設定・設定例のままでも保存は成功し、送らずに失敗としてログに残す（本体 #2180）。
-	for _, to := range []string{"", "your-address@gmail.com"} {
-		h = setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = to })
-		run(t, h)
+	tu := tokenWithProfile(t, uuid.New(), "漏えい確認利用者", true)
+	rec := doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
+		"category": "account", "subject": "漏えい確認の件名", "body": inquiryBody, "source": "contact", "email": contactEmail,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	if got := operatorMailCount() - before; got != 0 {
+		t.Fatalf("mails = %d, want 0", got)
+	}
+	if n := strings.Count(logs.String(), "operator notice mail failed"); n < 2 {
+		t.Fatalf("failure logs = %d, want 2: %q", n, logs.String())
+	}
+	for _, leak := range []string{inquiryBody, achievements, contactEmail, "漏えい確認の件名"} {
+		if strings.Contains(logs.String(), leak) {
+			t.Fatalf("log leaks %q: %q", leak, logs.String())
+		}
 	}
 }
 
-// 本体 #2180: 運営者通知の宛先は設定値で、コードの固定値ではない。設定した宛先にだけ届き、
-// 送信失敗のログ・応答に宛先の値は出ない。
+// 本体 #2180: メールに残る運営者通知（チャージバックなど）の宛先は設定値で、コードの固定値ではない。
+// 設定した宛先にだけ届き、送信失敗のログ・応答に宛先の値は出ない。
+// 問い合わせなどアプリ内通知へ移した6種は、宛先を設定していてもメールにしない（本体 #2385）。
 func TestOperatorNoticeRecipientFromConfig(t *testing.T) {
 	to := "operator-" + uuid.NewString() + "@example.com"
-	h := setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = "  " + to + " " })
-	user := uuid.New()
-	tu := tokenWithProfile(t, user, "合成利用者", true)
+	h, _ := setupStripeConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = "  " + to + " " })
 	countTo := func(addr string) int {
 		testOutboxMu.Lock()
 		defer testOutboxMu.Unlock()
@@ -201,38 +182,47 @@ func TestOperatorNoticeRecipientFromConfig(t *testing.T) {
 		}
 		return n
 	}
-	beforeDefault := countTo(testOperatorNoticeTo)
-	rec := doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
-		"category": "bug", "subject": "宛先確認", "body": "本文", "source": "feedback",
-	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	dispute := func(id string) {
+		t.Helper()
+		obj := map[string]any{
+			"id": id, "amount": 3000, "currency": "jpy", "reason": "fraudulent",
+			"payment_intent": "pi_" + id, "created": time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC).Unix(),
+		}
+		if rec := stripeWebhook(t, h, testWebhookSecret, "charge.dispute.created", obj); rec.Code != http.StatusOK {
+			t.Fatalf("dispute %s %d %s", id, rec.Code, rec.Body.String())
+		}
 	}
+	beforeDefault := countTo(testOperatorNoticeTo)
+	suffix := uuid.NewString()[:8]
+	dispute("dp_recipient_1_" + suffix)
 	if n := countTo(to); n != 1 {
 		t.Fatalf("mails to configured recipient = %d, want 1", n)
 	}
 	if n := countTo(testOperatorNoticeTo) - beforeDefault; n != 0 {
 		t.Fatalf("mails to other recipient = %d, want 0", n)
 	}
+	// アプリ内通知へ移した問い合わせは、設定した宛先にも送らない。
+	tu := tokenWithProfile(t, uuid.New(), "合成利用者", true)
+	if rec := doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
+		"category": "bug", "subject": "宛先確認", "body": "本文", "source": "feedback",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	if n := countTo(to); n != 1 {
+		t.Fatalf("mails to configured recipient after inquiry = %d, want 1", n)
+	}
 
 	logs := captureOperatorLogs(t)
 	testMailDown.Store(true)
-	// 問い合わせは集約窓に入るので、失敗の確認は新しいサーバー（集約窓が空）で行う。
-	h = setupConfig(t, func(cfg *config.Config) { cfg.OperatorNoticeEmail = to })
-	tu = tokenWithProfile(t, uuid.New(), "合成利用者2", true)
-	rec = doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
-		"category": "bug", "subject": "宛先確認2", "body": "本文", "source": "feedback",
-	})
+	dispute("dp_recipient_2_" + suffix)
 	testMailDown.Store(false)
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("create on failure %d %s", rec.Code, rec.Body.String())
-	}
 	if !strings.Contains(logs.String(), "operator notice mail failed") {
 		t.Fatalf("no failure log: %q", logs.String())
 	}
-	if strings.Contains(logs.String(), to) || strings.Contains(rec.Body.String(), to) {
-		t.Fatalf("recipient leaked: log=%q body=%q", logs.String(), rec.Body.String())
+	if strings.Contains(logs.String(), to) {
+		t.Fatalf("recipient leaked: log=%q", logs.String())
 	}
+	execSQLArgs(t, `DELETE FROM fraud_disputes WHERE dispute_id = ANY($1)`, []string{"dp_recipient_1_" + suffix, "dp_recipient_2_" + suffix})
 }
 
 // tickOperatorNotice は tick を1回回し、成功を確かめる。
@@ -243,13 +233,13 @@ func tickOperatorNotice(t *testing.T, h http.Handler) {
 	}
 }
 
-// 価格申請は申請から10分後に運営者へ1通送る。上書きでタイマーはリセットされ、
+// 価格申請は申請から10分後に管理者へアプリ内通知を1件送る（本体 #2385）。上書きでタイマーはリセットされ、
 // 承認・取下げ済みは送らない。非JPYは基準額と円換算を併記する。
 func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
 	h, _ := setupStripeConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
 	admin := adminToken(t, h)
 	coach, tc := onDutyCoach(t, h, admin)
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 
 	apply := func(plan string, body map[string]any) {
 		t.Helper()
@@ -266,41 +256,44 @@ func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
 	// 申請直後は送られない。10分経過後のtickで1通、再tickで増えない。
 	apply("standard", map[string]any{"price_yen": 1500})
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 0 {
+	if got := bells.n(); got != 0 {
 		t.Fatalf("mails right after apply = %d, want 0", got)
 	}
 	backdate("standard")
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after 10 minutes = %d, want 1", got)
 	}
-	m := lastOperatorMail(t)
-	if m.Subject != "コーチから価格申請がありました" {
-		t.Fatalf("subject %q", m.Subject)
+	m := bells.last()
+	if m.Title != "コーチから価格申請がありました" {
+		t.Fatalf("subject %q", m.Title)
 	}
-	for _, want := range []string{"テストコーチ", "スタンダード", "¥1,500", "/admin/coaching/prices", "JST"} {
-		if !strings.Contains(m.Text, want) {
-			t.Fatalf("mail missing %q: %q", want, m.Text)
+	if m.URL != "/admin/coaching/prices" {
+		t.Fatalf("url %q", m.URL)
+	}
+	for _, want := range []string{"テストコーチ", "スタンダード", "¥1,500", "JST"} {
+		if !strings.Contains(m.Body, want) {
+			t.Fatalf("mail missing %q: %q", want, m.Body)
 		}
 	}
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after second tick = %d, want 1", got)
 	}
 
 	// 上書き申請で印がリセットされ、再度10分たつと新しい金額でもう1通送る。
 	apply("standard", map[string]any{"price_yen": 2000})
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails right after overwrite = %d, want 1", got)
 	}
 	backdate("standard")
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 2 {
+	if got := bells.n(); got != 2 {
 		t.Fatalf("mails after overwrite + 10 minutes = %d, want 2", got)
 	}
-	if m := lastOperatorMail(t); !strings.Contains(m.Text, "¥2,000") {
-		t.Fatalf("overwrite mail missing new amount: %q", m.Text)
+	if m := bells.last(); !strings.Contains(m.Body, "¥2,000") {
+		t.Fatalf("overwrite mail missing new amount: %q", m.Body)
 	}
 
 	// 承認済み（pendingでない）申請は送らない。
@@ -308,7 +301,7 @@ func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
 	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes',
 		operator_notice_sent_at = NULL WHERE coach_id = $1 AND plan = 'standard'`, coach)
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 2 {
+	if got := bells.n(); got != 2 {
 		t.Fatalf("mails after approved application due = %d, want 2", got)
 	}
 
@@ -320,7 +313,7 @@ func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
 	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes'
 		WHERE coach_id = $1 AND plan = 'standard' AND status = 'withdrawn'`, coach)
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 2 {
+	if got := bells.n(); got != 2 {
 		t.Fatalf("mails after withdrawn application due = %d, want 2", got)
 	}
 
@@ -329,15 +322,16 @@ func TestCoachPriceOperatorNoticeAfter10Minutes(t *testing.T) {
 	apply("premium", map[string]any{"base_currency": "USD", "base_amount": "50"})
 	backdate("premium")
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 3 {
+	if got := bells.n(); got != 3 {
 		t.Fatalf("mails after USD application due = %d, want 3", got)
 	}
-	m = lastOperatorMail(t)
+	m = bells.last()
 	for _, want := range []string{"プレミアム", "$50.00", "円換算（申請時）¥8,000"} {
-		if !strings.Contains(m.Text, want) {
-			t.Fatalf("USD mail missing %q: %q", want, m.Text)
+		if !strings.Contains(m.Body, want) {
+			t.Fatalf("USD mail missing %q: %q", want, m.Body)
 		}
 	}
+	bells.assertNoMail()
 }
 
 // 支払い完了は申込から1時間後、30分ごとの判定（分が00/30のtick）で運営者へ1通送る。
@@ -426,30 +420,31 @@ func TestCoachInviteDesiredPricesInApplicationNotice(t *testing.T) {
 	body["desired_premium_price_yen"] = 5000
 	code := createInvite(t, h, tadmin, body)
 
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	user := uuid.New()
 	if rec := useInvite(t, h, token(t, user), code); rec.Code != http.StatusOK {
 		t.Fatalf("use invite %d %s", rec.Code, rec.Body.String())
 	}
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after invite use = %d, want 1", got)
 	}
-	m := lastOperatorMail(t)
-	if m.Subject != "コーチ応募がありました" {
-		t.Fatalf("subject %q", m.Subject)
+	m := bells.last()
+	if m.Title != "コーチ応募がありました" || m.URL != "/admin" {
+		t.Fatalf("subject %q", m.Title)
 	}
 	for _, want := range []string{"希望価格（スタンダード）：¥3,000", "希望価格（プレミアム）：¥5,000"} {
-		if !strings.Contains(m.Text, want) {
-			t.Fatalf("mail missing %q: %q", want, m.Text)
+		if !strings.Contains(m.Body, want) {
+			t.Fatalf("mail missing %q: %q", want, m.Body)
 		}
 	}
-	// 希望価格の申請（source='coach_apply'）は10分たっても別メールを送らない。
+	// 希望価格の申請（source='coach_apply'）は10分たっても別通知を送らない。
 	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes'
 		WHERE coach_id = $1`, user)
 	tickOperatorNotice(t, h)
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after coach_apply due = %d, want 1", got)
 	}
+	bells.assertNoMail()
 }
 
 // migration 000274 の backfill: 適用時点で既に期限を過ぎた既存行は通知済みとして埋まり、
@@ -572,8 +567,8 @@ func TestDisputeNotifiesOperatorByMail(t *testing.T) {
 	}
 }
 
-// 通報は運営者へメールで知らせる。通報本文・対象の中身は入れない。
-func TestReportNotifiesOperatorByMail(t *testing.T) {
+// 通報は管理者へアプリ内通知で知らせる（本体 #2385）。通報本文・対象の中身は入れない。
+func TestReportNotifiesOperatorInApp(t *testing.T) {
 	h := setup(t)
 	author := tokenWithProfile(t, uuid.New(), "通報者", true)
 	other := tokenWithProfile(t, uuid.New(), "投稿者", true)
@@ -589,36 +584,40 @@ func TestReportNotifiesOperatorByMail(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &post); err != nil {
 		t.Fatal(err)
 	}
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	rec = doJSON(t, h, http.MethodPost, "/v1/reports", author, map[string]any{
 		"target_type": "post", "target_id": post.ID, "reason": "spam", "detail": "通報の詳細本文シークレット",
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("report %d %s", rec.Code, rec.Body.String())
 	}
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after report = %d, want 1", got)
 	}
-	mail := lastOperatorMail(t)
-	if mail.Subject != "通報がありました" {
-		t.Fatalf("subject %q", mail.Subject)
+	mail := bells.last()
+	if mail.Title != "通報がありました" {
+		t.Fatalf("subject %q", mail.Title)
 	}
-	for _, want := range []string{"対象：投稿", "理由：spam", "/admin"} {
-		if !strings.Contains(mail.Text, want) {
-			t.Fatalf("body missing %q: %s", want, mail.Text)
+	if mail.URL != "/admin" {
+		t.Fatalf("url %q", mail.URL)
+	}
+	for _, want := range []string{"対象：投稿", "理由：spam"} {
+		if !strings.Contains(mail.Body, want) {
+			t.Fatalf("body missing %q: %s", want, mail.Body)
 		}
 	}
 	for _, leak := range []string{"通報の詳細本文シークレット", "対象の投稿タイトル", "対象の投稿本文です", "通報者", "投稿者"} {
-		if strings.Contains(mail.Text, leak) {
-			t.Fatalf("body leaks %q: %s", leak, mail.Text)
+		if strings.Contains(mail.Body, leak) {
+			t.Fatalf("body leaks %q: %s", leak, mail.Body)
 		}
 	}
+	bells.assertNoMail()
 }
 
-// 受け取り口座登録の完了は運営者へメールで知らせる。account.updated と
+// 受け取り口座登録の完了は管理者へアプリ内通知で知らせる（本体 #2385）。account.updated と
 // 画面側の確認（refresh）のどちらで遷移を拾っても1通だけ。再び受け取れなく
 // なってから完了し直したら、改めて1通送る。
-func TestCoachPayoutReadyNotifiesOperatorByMail(t *testing.T) {
+func TestCoachPayoutReadyNotifiesOperatorInApp(t *testing.T) {
 	h, f := setupStripe(t)
 	tadmin := adminToken(t, h)
 	id := uuid.New()
@@ -641,23 +640,23 @@ func TestCoachPayoutReadyNotifiesOperatorByMail(t *testing.T) {
 		}
 	}
 
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	f.setEnabled(account, true)
 	update(true)
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after payout ready = %d, want 1", got)
 	}
-	mail := lastOperatorMail(t)
-	if mail.Subject != "コーチの受け取り口座登録が完了しました" {
-		t.Fatalf("subject %q", mail.Subject)
+	mail := bells.last()
+	if mail.Title != "コーチの受け取り口座登録が完了しました" {
+		t.Fatalf("subject %q", mail.Title)
 	}
-	if !strings.Contains(mail.Text, "テストコーチ") || strings.Contains(mail.Text, account) {
-		t.Fatalf("body %s", mail.Text)
+	if !strings.Contains(mail.Body, "テストコーチ") || strings.Contains(mail.Body, account) {
+		t.Fatalf("body %s", mail.Body)
 	}
 	// 再送・画面側の確認では増えない。
 	update(true)
 	_ = coachEarnings(t, h, tc)
-	if got := operatorMailCount() - before; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after retry/refresh = %d, want 1", got)
 	}
 	// 受け取れなくなってから、画面側の確認で完了を拾ったら改めて1通。
@@ -665,14 +664,15 @@ func TestCoachPayoutReadyNotifiesOperatorByMail(t *testing.T) {
 	update(false)
 	f.setEnabled(account, true)
 	_ = coachEarnings(t, h, tc)
-	if got := operatorMailCount() - before; got != 2 {
+	if got := bells.n(); got != 2 {
 		t.Fatalf("mails after re-enable via refresh = %d, want 2", got)
 	}
 	_ = coachEarnings(t, h, tc)
 	update(true)
-	if got := operatorMailCount() - before; got != 2 {
+	if got := bells.n(); got != 2 {
 		t.Fatalf("mails after re-enable retry = %d, want 2", got)
 	}
+	bells.assertNoMail()
 }
 
 func TestNYOperatorNoticeCycle(t *testing.T) {

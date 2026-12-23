@@ -107,7 +107,8 @@ type Config struct {
 	DailyUsageSecret string
 	// OpsAlertEmail は、見覚えのないお金の動きや DB 接続などを運営へ知らせる宛先。秘密情報ではない。空ならメールは送らない。
 	OpsAlertEmail string
-	// OperatorNoticeEmail は、コーチ応募・問い合わせ・申し込み・通報・異議・身元情報の閲覧などの運営者通知の宛先（本体 #2180）。
+	// OperatorNoticeEmail は、メールに残る運営者通知（支払い完了・チャージバック・異議・身元情報の閲覧など）の宛先（本体 #2180）。
+	// 問い合わせ・通報・価格申請・コーチ応募・プロフィール変更・口座登録完了の6種は管理者へのアプリ内通知で、この宛先を使わない（本体 #2385）。
 	// 秘密情報ではないが、コードに固定しない。空なら運営者通知は送らず、送信失敗と同じ扱い（ERROR ログ・再送対象）にする。
 	OperatorNoticeEmail string
 	// AdminLoginNoticeOff が true なら、管理者のログイン通知（本体 #2183）を送らない。テスト用で、環境変数からは読まない

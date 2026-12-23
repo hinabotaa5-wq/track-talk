@@ -155,7 +155,7 @@ resource.labels.service_name="track-talk-api"
 (textPayload:"coaching tick stage failed" OR textPayload:"storage cleanup stage failed" OR textPayload:"job heartbeat stale" OR textPayload:"job heartbeat update failed")
 ```
 
-運営者通知メールの送信失敗・再送の打ち切り（`operator notice mail failed`・`operator notice retry abandoned`）のアラートは `docs/operator-notice-alert.md` に分けています（本体 #1992）。
+運営者通知の送信失敗・再送の打ち切り（`operator notice mail failed`・`operator notice retry abandoned`）のアラートは `docs/operator-notice-alert.md` に分けています（本体 #1992）。アプリ内通知へ移した6種（本体 #2385）の届け損ねも同じ定数メッセージ（`channel=in_app` 付き）で出るので、アラートの設定は変えなくてよいです。
 
 #### アラートが来たときの切り分け
 
