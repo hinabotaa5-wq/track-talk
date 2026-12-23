@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Rule } from "@/components/legal-prose";
-import { operatorName, operatorNameEn } from "@/lib/operator";
+import { operatorName, operatorNameEn, supportEmail } from "@/lib/operator";
 import { coachTermsVersion } from "@/lib/coach-terms";
 
 // 海外コーチとの業務委託の条件（英語、#531 項目1）。フリーランス法3条の明示に対応する文書1（2026-11-11 運営者決定を反映した草案）を、
@@ -23,6 +23,7 @@ export default function CoachTermsPage() {
         <p className="text-sm leading-7 text-slate-300">
           These Terms are issued by {operatorNameEn} (<span lang="ja">{operatorName}</span>), the operator of TrackTalk, an individual business in Japan (&quot;TrackTalk&quot;), to coaches who live outside Japan and provide services as independent contractors (&quot;Coach&quot;). The Coach&apos;s name, the date each order is agreed, and the details of each engagement are stated in the individual work order (clause 10).
         </p>
+        <p className="text-xs text-slate-300">The additions to clause 10 on paper copies, enquiries and reports take effect 14 days after they are posted on this page.</p>
         <p className="text-xs text-slate-300">Version: {coachTermsVersion}</p>
       </div>
 
@@ -96,6 +97,12 @@ export default function CoachTermsPage() {
         <p>
           Each engagement is confirmed in an individual work order (by email or addressed in-app message) stating: the names of both parties (TrackTalk&apos;s operator and the Coach); the date the order was agreed; an itemization of the services; the service period or delivery deadline; the fee and the currency and method of payment (clause 3); and the payment deadline or the mechanism by which it is determined (clause 3), under the version of these Terms identified in the order. Submitting the response in the TrackTalk app is the Coach&apos;s submission of the completed services; no separate invoice or list of services is required for payment to be made by the deadline. The Coach may request a paper copy of these Terms and of any work order through the{" "}
           <Link href="/contact" className="text-blue-300 underline">contact page</Link>, including after account closure, and TrackTalk will provide it without delay where required by applicable law. TrackTalk keeps a copy of these Terms (each version) and of each work order for at least six years.
+        </p>
+        <p>
+          For paper copies, questions or concerns about an engagement, the Coach may use the <Link href="/contact#coach" className="text-blue-300 underline">contact page</Link> or email <a href={`mailto:${supportEmail}`} className="text-blue-300 underline">{supportEmail}</a>. The Coach may report a violation directly to the authorities without contacting TrackTalk first.
+        </p>
+        <p>
+          Under Article 6(3) of Japan’s Act on Ensuring Proper Transactions Involving Specified Entrusted Business Operators, TrackTalk will not retaliate against the Coach for reporting a violation of the Act to the Japan Fair Trade Commission or the Commissioner of the Small and Medium Enterprise Agency. In particular, TrackTalk will not reduce the volume of work, stop doing business with the Coach or otherwise treat the Coach unfavourably because of the report.
         </p>
       </Rule>
 

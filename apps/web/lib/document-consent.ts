@@ -51,8 +51,9 @@ import { usLegalVersions } from "./us-legal";
 // terms-2026-12-23b・guidelines-2026-12-23・privacy-2026-12-23: 本体 #2316（2026-12-23 法務点検の確定範囲）。
 // 同日版 terms-2026-12-23 と区別するため規約は枝番。最終更新日は3文書とも2026年12月23日。
 // 周知はお知らせ＋継続利用で、再同意ゲートとベル送信はしない（API の document_consent.go と同じ）。
+// terms-2026-12-23c: #2337 第7条に書面交付・相談窓口と報復禁止を追記。規約ページ掲載のみで、掲載日から14日後に効力発生。
 export const documentConsentVersions = {
-  terms: "terms-2026-12-23b",
+  terms: "terms-2026-12-23c",
   guidelines: "guidelines-2026-12-23",
   privacy: "privacy-2026-12-23",
 } as const;

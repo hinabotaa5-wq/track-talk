@@ -96,7 +96,8 @@ const (
 	// terms-2026-12-23b・guidelines-2026-12-23・privacy-2026-12-23: 本体 #2316（2026-12-23 法務点検の確定範囲。規約の参照・項番・
 	// 未成年取消し時のクーポン・責任上限の書き方・変更手続き・合意管轄、ガイドラインの直接取引の対象にプレミアム、
 	// プライバシーの運営者名・外部送信・開示請求・解析の言い切り）。周知はお知らせ＋継続利用（#1864）で、再同意ゲートとベル送信はしない。
-	termsDocumentVersion      = "terms-2026-12-23b"
+	// terms-2026-12-23c: #2337 第7条に書面交付・相談窓口と報復禁止を追記。規約ページ掲載のみで、掲載日から14日後に効力発生。
+	termsDocumentVersion      = "terms-2026-12-23c"
 	guidelinesDocumentVersion = "guidelines-2026-12-23"
 	privacyDocumentVersion    = "privacy-2026-12-23"
 	// Provisional retention approved in #953; replace here after legal confirmation.

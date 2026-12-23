@@ -96,3 +96,24 @@ it("日英でログイン不要の児童安全窓口と証拠の注意を示す"
     expect(html).not.toMatch(/[ぁ-んァ-ン一-龯]/);
   } finally { setActiveLocale("ja"); }
 });
+
+it.each(["ja", "en"] as const)("shows coach contacts and verification after account closure in %s", (locale) => {
+  installEnglish(en);
+  setActiveLocale(locale);
+  try {
+    const html = renderToString(<ContactView />);
+    const coach = html.split('id="coach"')[1].split("</section>")[0];
+    expect(coach).toContain(`href="mailto:${supportEmail}">${supportEmail}</a>`);
+    expect(coach).toContain('href="/me/contact"');
+    const instructions = locale === "ja" ? [
+      "取引条件の書面交付", "業務委託に関する相談・申出", "依頼ID", "退会後も請求",
+      "登録メールアドレスでのやり取り", "ご本人と確認できた場合に限り", "第三者に渡すことはありません",
+    ] : [
+      "paper copy of your work order", "question or concern about an engagement", "request ID",
+      "after closing your account", "verify your identity", "registered email address", "third parties",
+    ];
+    for (const text of instructions) expect(coach).toContain(text);
+  } finally {
+    setActiveLocale("ja");
+  }
+});
