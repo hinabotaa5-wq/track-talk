@@ -365,8 +365,12 @@ LEFT JOIN review_requests r ON r.id = pay.request_id
 WHERE pay.status IN ('authorized', 'captured')
   AND r.health_hold_at IS NULL
   AND pay.authorized_at <= now() - interval '1 minute'
-  -- 依頼が消えたもの: 支払った人が退会して消えたもの（payer_id も NULL）は、返却済みで確定した代金なので返さない。
+  -- 依頼が消えたもの: 支払った人が残っているもの。支払った人も退会して消えたもの（payer_id も NULL）のうち、
+  -- 確定済み（captured）は返却済みで確定した代金なので返さない。
+  -- 仮押さえ（authorized）のまま payer_id も NULL のものは、仮押さえがあるあいだは退会できない（WithdrawBlockers）ので、
+  -- 退会後に支払い画面で払われた親のない仮押さえでしかない。納品のしようがないので取り消す（#2345）。
   AND ((r.id IS NULL AND pay.payer_id IS NOT NULL)
+       OR (r.id IS NULL AND pay.payer_id IS NULL AND pay.status = 'authorized')
        OR r.status IN ('expired', 'awaiting_payment')
        -- 二重の支払い: 返却のあとでも、最初の1本以外は返す。
        OR EXISTS (
@@ -624,6 +628,37 @@ func (q *Queries) StartPaidReviewRequest(ctx context.Context, id uuid.UUID) (Rev
 		&i.UnpaidCleanupAt,
 	)
 	return i, err
+}
+
+const syncReviewPaymentIntentCanceled = `-- name: SyncReviewPaymentIntentCanceled :many
+UPDATE review_payments
+SET status = 'canceled',
+    canceled_at = now(),
+    updated_at = now()
+WHERE payment_intent_id = $1::text AND status IN ('pending', 'authorized')
+RETURNING id
+`
+
+// Stripe 側で取り消された・失効した仮押さえ（payment_intent.canceled）を DB に写す（#2345）。
+// 確定（captured）以降には触れない。同じ知らせが何度届いても、2回目からは行が返らない。
+func (q *Queries) SyncReviewPaymentIntentCanceled(ctx context.Context, paymentIntentID string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, syncReviewPaymentIntentCanceled, paymentIntentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchReviewPayment = `-- name: TouchReviewPayment :exec

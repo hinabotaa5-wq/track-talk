@@ -315,7 +315,7 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		// 見覚えのない返金・送金の検知は、コーチングを止めている間も続ける。
 		switch ev.Type {
 		case "checkout.session.completed", "checkout.session.async_payment_succeeded", "checkout.session.expired", "checkout.session.async_payment_failed", "charge.dispute.created",
-			"charge.dispute.updated", "charge.dispute.closed", "charge.succeeded",
+			"charge.dispute.updated", "charge.dispute.closed", "charge.succeeded", "payment_intent.canceled",
 			"charge.refunded", "refund.created", "refund.updated", "refund.failed", "transfer.created", "transfer.reversed", "payout.created":
 		default:
 			Error(w, http.StatusNotFound, "not_found", "見つかりませんでした")
@@ -383,6 +383,18 @@ func (s *Server) stripeWebhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if hold.err != nil {
+			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
+			return
+		}
+	case "payment_intent.canceled":
+		// Stripe 側で取り消された・失効した円の添削の仮押さえを DB に写す（#2345）。USD の支払いには触れない。
+		var pi stripe.PaymentIntent
+		if err := json.Unmarshal(ev.Data.Object, &pi); err != nil {
+			Error(w, http.StatusBadRequest, "validation_error", "読めませんでした")
+			return
+		}
+		if err := s.syncReviewPaymentIntentCanceled(r.Context(), pi); err != nil {
+			slog.Error("stripe webhook payment intent canceled", "event", logval.String(ev.ID), "err", err)
 			Error(w, http.StatusInternalServerError, "internal_error", "処理できませんでした")
 			return
 		}
