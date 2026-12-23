@@ -227,6 +227,20 @@ func (s *Server) adminRefundConsultation(w http.ResponseWriter, r *http.Request)
 	JSON(w, 202, map[string]any{"accepted": true})
 }
 func (s *Server) purgeConsultations(ctx context.Context) (int, error) {
+	// 本文が消された相談に残る旧形式の訳を消す（デプロイ前に消された相談の分もここで回収する）。
+	// 失敗しても本文のパージは止めず、次回の実行で再試行する。
+	var legacyErr error
+	if n, err := s.q.PurgeLegacyConsultationTranslations(ctx); err != nil {
+		slog.Warn("legacy consultation translation purge failed; retry on next run", "err", err)
+		legacyErr = fmt.Errorf("legacy consultation translations: %w", err)
+	} else if n > 0 {
+		slog.Info("legacy consultation translations purged", "rows", n)
+	}
+	n, err := s.purgeConsultationBodies(ctx)
+	return n, errors.Join(legacyErr, err)
+}
+
+func (s *Server) purgeConsultationBodies(ctx context.Context) (int, error) {
 	rows, err := s.q.ListConsultationsToPurge(ctx)
 	if err != nil {
 		return 0, err

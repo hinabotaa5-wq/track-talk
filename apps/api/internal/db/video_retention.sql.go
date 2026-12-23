@@ -68,14 +68,14 @@ const listDisputeRetentionTargets = `-- name: ListDisputeRetentionTargets :many
 SELECT 'review'::text AS target, p.request_id::uuid AS id FROM review_payments p
 WHERE p.payment_intent_id = $1::text AND p.request_id IS NOT NULL
 UNION
-SELECT 'review'::text, c.review_request_id::uuid FROM coaching_consultations c
-WHERE c.payment_intent_id = $1::text AND c.review_request_id IS NOT NULL
+SELECT 'review'::text, r.id FROM coaching_consultations c JOIN review_requests r ON r.id = c.review_request_id
+WHERE c.payment_intent_id = $1::text
 UNION
 SELECT 'contract'::text, p.contract_id::uuid FROM coaching_payments p
 WHERE p.payment_intent_id = $1::text AND p.contract_id IS NOT NULL
 UNION
-SELECT 'contract'::text, c.contract_id::uuid FROM coaching_consultations c
-WHERE c.payment_intent_id = $1::text AND c.contract_id IS NOT NULL
+SELECT 'contract'::text, ct.id FROM coaching_consultations c JOIN coaching_contracts ct ON ct.id = c.contract_id
+WHERE c.payment_intent_id = $1::text
 UNION
 SELECT 'review'::text, r.id FROM order_records o JOIN review_requests r ON r.id::text = o.order_id
 WHERE o.payment_id = $1::text
@@ -92,6 +92,8 @@ type ListDisputeRetentionTargetsRow struct {
 // 追加相談の支払いは、相談の元の依頼か契約（追加相談の動画は元の依頼・契約のホールドで止まる）。
 // 米国（USD）の注文は、取引記録の支払いから注文と同じ ID の依頼（本体 #2077。依頼を作らずに返金へ回った注文は対象なし）。
 // 動画のない支払いは対象なし。
+// 追加相談の元の依頼・契約は外部キーが無く、元が退会で消えると ID だけ残るので、いま在る行だけを引く（本体 #2344。
+// 無い依頼にホールドを立てにいって異議の通知ごと失敗させない）。依頼が消えた円の支払いは request_id が NULL になり対象なし。
 func (q *Queries) ListDisputeRetentionTargets(ctx context.Context, paymentIntent string) ([]ListDisputeRetentionTargetsRow, error) {
 	rows, err := q.db.Query(ctx, listDisputeRetentionTargets, paymentIntent)
 	if err != nil {

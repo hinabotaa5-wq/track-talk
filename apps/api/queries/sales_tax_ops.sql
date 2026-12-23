@@ -95,3 +95,17 @@ FROM commerce_us_checkouts c
 JOIN commerce_orders o ON o.order_id = c.order_id
 WHERE NOT o.is_test AND o.paid_at IS NOT NULL
 ORDER BY o.paid_at, c.order_id;
+
+-- name: ListUSNexusRefundUnits :many
+-- nexus 集計から返金分を差し引くための単位一覧。返金済み単位が1つでもある
+-- 米国注文について全単位（配分の重みが要る）を返す。返金はアプリの単位返金
+-- （usd_refund.go が order_record_units を refunded にする）で確定したものだけ。
+SELECT u.order_id, u.unit_index, u.weight,
+    (u.status = 'refunded')::boolean AS refunded
+FROM order_record_units u
+JOIN commerce_us_checkouts c ON c.order_id = u.order_id
+JOIN commerce_orders o ON o.order_id = u.order_id
+WHERE NOT o.is_test AND o.paid_at IS NOT NULL
+  AND EXISTS (SELECT 1 FROM order_record_units r
+      WHERE r.order_id = u.order_id AND r.status = 'refunded')
+ORDER BY u.order_id, u.unit_index;

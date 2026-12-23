@@ -95,7 +95,13 @@ SELECT
     n.url,
     n.read_at,
     n.created_at,
-    p.title AS post_title
+    p.title AS post_title,
+    -- 行き先の契約が消えている（契約の相手の退会で契約ごと削除された）。url が無い行は false。通知の行は消さず残し、
+    -- ベル側でリンクを外して「相手は退会済み」と出す。契約は退会でしか消えない（account.sql）。
+    COALESCE(split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        AND NOT EXISTS (SELECT 1 FROM coaching_contracts gc
+            WHERE gc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END), false)::boolean AS link_gone
 FROM notifications n
 LEFT JOIN posts p ON p.id = n.post_id
 LEFT JOIN comments c ON c.id = n.comment_id
@@ -155,6 +161,12 @@ WHERE n.recipient_id = sqlc.arg('recipient_id')
     SELECT 1 FROM coach_profiles cp
     WHERE cp.profile_id = sqlc.arg('recipient_id') AND cp.status = 'approved'
   ))
+  -- 役割付きのコーチング通知は、行き先の画面を開いたときにだけ既読になる。行き先の契約が相手の退会で
+  -- 消えていると開けず既読にならないので数えない（ベルの行は押せば既読にできるので、ベルの未読数と揃えて数える）。
+  AND (n.coaching_role IS NULL OR NOT COALESCE(split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        AND NOT EXISTS (SELECT 1 FROM coaching_contracts gc
+            WHERE gc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END), false))
   AND p.deleted_at IS NULL
   AND p.hidden_at IS NULL
   AND (
