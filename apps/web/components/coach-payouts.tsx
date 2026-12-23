@@ -1,4 +1,5 @@
 "use client";
+import { WiseRewardsAdmin } from "./wise-rewards-admin";
 import { reasonLabel } from "@/app/admin/coaching/coach-matrix/reasons";
 import { L } from "@/lib/i18n";
 
@@ -324,6 +325,7 @@ export function PayoutsAdmin({ token }: { token: string | null }) {
 
   return (
     <div className="space-y-4">
+      {payments && token && <WiseRewardsAdmin key={token} token={token} />}
       {!payments ? <p className="text-sm text-slate-200">{L("いまは支払いのないデモ版なので、送金はありません。")}</p> : null}
       <Button
         type="button"

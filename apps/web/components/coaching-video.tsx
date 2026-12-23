@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type ComponentPropsWithoutRef } from "react";
-import { VideoStepControls } from "@/components/video-step-controls";
+import { useRef, useState, type ComponentPropsWithoutRef } from "react";
 import { L } from "@/lib/i18n";
 
 // 再生できなかった時だけ期限を確認する。通常の署名URLや通信障害を期限切れと表示しない。
@@ -17,18 +16,9 @@ const doubleTapWindowMs = 350;
 const doubleTapDistancePx = 48;
 const controlsBandPx = 56;
 
-// stepControls を付けた画面だけ、動画の下にスロー再生・コマ送りを出す（コーチが選手のフォームを見る画面など）。
-// 管理画面・一覧の小さい動画などでは付けない。wrapperClassName は、そのとき動画と操作をまとめる枠の幅に使う。
-type CoachingVideoProps = ComponentPropsWithoutRef<"video"> & { src?: string; stepControls?: boolean; wrapperClassName?: string };
-
-export function CoachingVideo({ src, onError, onDoubleClick, onTouchEnd, className, stepControls = false, wrapperClassName, ...props }: CoachingVideoProps) {
+export function CoachingVideo({ src, onError, onDoubleClick, onTouchEnd, className, ...props }: ComponentPropsWithoutRef<"video"> & { src?: string }) {
   const [expired, setExpired] = useState<string>();
-  const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const lastTap = useRef<{ time: number; x: number; y: number } | null>(null);
-  const videoRef = useCallback((node: HTMLVideoElement | null) => {
-    if (node?.error && src && expiredVideoLink(src)) setExpired(src);
-    setVideoElement(node);
-  }, [src]);
   if (src && src === expired) {
     return (
       <div role="alert" className="min-w-0 max-w-full space-y-2 rounded-lg border p-3 text-sm break-words">
@@ -39,12 +29,14 @@ export function CoachingVideo({ src, onError, onDoubleClick, onTouchEnd, classNa
       </div>
     );
   }
-  const video = (
+  return (
     <video
       {...props}
       src={src}
       className={`${className ?? ""} [touch-action:manipulation]`.trim()}
-      ref={videoRef}
+      ref={(node) => {
+        if (node?.error && src && expiredVideoLink(src)) setExpired(src);
+      }}
       onError={(event) => {
         if (src && expiredVideoLink(src)) setExpired(src);
         onError?.(event);
@@ -71,12 +63,5 @@ export function CoachingVideo({ src, onError, onDoubleClick, onTouchEnd, classNa
         onTouchEnd?.(event);
       }}
     />
-  );
-  if (!stepControls) return video;
-  return (
-    <div className={`min-w-0 space-y-1 ${wrapperClassName ?? ""}`.trim()}>
-      {video}
-      <VideoStepControls video={videoElement} />
-    </div>
   );
 }

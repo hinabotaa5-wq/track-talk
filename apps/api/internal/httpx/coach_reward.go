@@ -54,7 +54,24 @@ type coachRewardAccrualInput struct {
 // agreed currency. It is idempotent per (order, unit): a replay with the
 // same figures returns the existing record, a replay with different
 // figures is a conflict. Ineligible outcomes accrue nothing.
-func accrueCoachRewardQ(ctx context.Context, q *db.Queries, in coachRewardAccrualInput) (db.CoachRewardRecord, error) {
+func accrueCoachRewardQ(ctx context.Context, tx pgx.Tx, in coachRewardAccrualInput) (db.CoachRewardRecord, error) {
+	q := db.New(tx)
+	if in.BaseCurrency == "USD" {
+		if err := lockRewardOrder(ctx, tx, in.OrderID); err != nil {
+			return db.CoachRewardRecord{}, err
+		}
+	}
+	rec, err := insertCoachRewardQ(ctx, q, in)
+	if err != nil || in.BaseCurrency != "USD" {
+		return rec, err
+	}
+	if err = reconcileUSDRewards(ctx, tx, in.OrderID, in.UnitID); err != nil {
+		return db.CoachRewardRecord{}, err
+	}
+	return q.GetCoachRewardRecord(ctx, rec.ID)
+}
+
+func insertCoachRewardQ(ctx context.Context, q *db.Queries, in coachRewardAccrualInput) (db.CoachRewardRecord, error) {
 	if in.CoachID == uuid.Nil || in.OrderID == "" || in.UnitID == "" || in.CompletedAt.IsZero() {
 		return db.CoachRewardRecord{}, errRewardConflict
 	}
@@ -192,7 +209,7 @@ func (s *Server) adminAccrueCoachReward(w http.ResponseWriter, r *http.Request) 
 		req.CompletedAt = time.Now()
 	}
 	var rec db.CoachRewardRecord
-	err := s.tx(r.Context(), func(q *db.Queries) error {
+	err := s.txRaw(r.Context(), func(q *db.Queries, tx pgx.Tx) error {
 		// 実在しないコーチの報酬記録を作らない（穴調査 4-12、本体 #2060）。coach_id には FK が無い（000248）。
 		if _, err := q.GetCoachProfile(r.Context(), req.CoachID); errors.Is(err, pgx.ErrNoRows) {
 			return errRewardCoachNotFound
@@ -200,7 +217,7 @@ func (s *Server) adminAccrueCoachReward(w http.ResponseWriter, r *http.Request) 
 			return err
 		}
 		var err error
-		rec, err = accrueCoachRewardQ(r.Context(), q, coachRewardAccrualInput{
+		rec, err = accrueCoachRewardQ(r.Context(), tx, coachRewardAccrualInput{
 			CoachID: req.CoachID, OrderID: strings.TrimSpace(req.OrderID),
 			UnitID: strings.TrimSpace(req.UnitID), UnitKind: req.UnitKind,
 			Product: req.Product, BaseCurrency: req.BaseCurrency,
@@ -600,9 +617,26 @@ func (s *Server) adminSendCoachRemittance(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	ref, sendErr := s.rewardRemitter.Send(r.Context(), current)
 	var rem db.CoachRemittance
-	err = s.tx(r.Context(), func(q *db.Queries) error {
+	var ref string
+	var sendErr error
+	if current.Currency != "USD" {
+		ref, sendErr = s.rewardRemitter.Send(r.Context(), current)
+	}
+	err = s.txRaw(r.Context(), func(q *db.Queries, tx pgx.Tx) error {
+		if current.Currency == "USD" {
+			locked, err := q.GetCoachRemittance(r.Context(), id)
+			if err != nil {
+				return err
+			}
+			if locked.Status != current.Status || locked.AmountMinor != current.AmountMinor {
+				return errRewardConflict
+			}
+			if err = checkUSDRemittance(r.Context(), tx, locked); err != nil {
+				return err
+			}
+			ref, sendErr = s.rewardRemitter.Send(r.Context(), current)
+		}
 		var err error
 		if sendErr != nil {
 			rem, err = q.MarkCoachRemittanceFailed(r.Context(), db.MarkCoachRemittanceFailedParams{
@@ -629,6 +663,10 @@ func (s *Server) adminSendCoachRemittance(w http.ResponseWriter, r *http.Request
 		return recordAdminAction(r.Context(), q, r, admin.ID, "coach_remittance.send",
 			"coach_remittance", rem.ID, coachRemittanceJSON(current), coachRemittanceJSON(rem))
 	})
+	if errors.Is(err, errRewardConflict) {
+		Error(w, http.StatusConflict, "remittance_mismatch", "送金記録と現在の報酬残額が一致しません")
+		return
+	}
 	if err != nil {
 		MapDBError(w, err)
 		return

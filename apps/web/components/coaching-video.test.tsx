@@ -64,35 +64,19 @@ it("double tap and double click are swallowed so playback does not skip", async 
   }
 });
 
-// レーンI：stepControls を付けた画面だけスロー再生・コマ送りを出す。ダブルタップ抑止・期限切れ表示はそのまま。
-it("stepControls を付けた時だけ動画の下に操作を出し、期限切れ表示とダブルタップ抑止は変わらない", async () => {
+// #2383：動画の下の操作列（コマ送り・再生速度・全画面）は出さない。標準コントロールはそのまま。
+it("動画の下に操作列やボタンを出さず、標準コントロールは残る", async () => {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
     await act(() => root.render(<CoachingVideo src="https://example.test/v.mp4" controls />));
-    expect(host.querySelector('[data-testid="video-step-controls"]')).toBeNull();
-
-    await act(() => root.render(<CoachingVideo src="https://example.test/v.mp4" controls stepControls wrapperClassName="w-[150px]" />));
     const video = host.querySelector("video")!;
-    const controls = host.querySelector('[data-testid="video-step-controls"]')!;
-    expect(controls).not.toBeNull();
-    // 標準コントロールは残し、操作は動画の後（下）に置く。
     expect(video.controls).toBe(true);
-    expect(video.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(video.parentElement?.className).toContain("w-[150px]");
-    host.querySelector<HTMLButtonElement>('button[aria-label="再生速度0.5倍"]')!.click();
-    expect(video.playbackRate).toBe(0.5);
-
-    const dbl = new MouseEvent("dblclick", { bubbles: true, cancelable: true });
-    video.dispatchEvent(dbl);
-    expect(dbl.defaultPrevented).toBe(true);
-
-    const src = "https://example.test/demo/video/authenticated/video.mp4?__cld_token__=exp=100~acl=example~hmac=test";
-    await act(() => root.render(<CoachingVideo src={src} controls stepControls />));
-    await act(() => { host.querySelector("video")!.dispatchEvent(new Event("error")); });
-    expect(host.querySelector("[role=alert]")?.textContent).toContain("有効期限");
     expect(host.querySelector('[data-testid="video-step-controls"]')).toBeNull();
+    expect(host.querySelectorAll("button")).toHaveLength(0);
+    expect(host.children).toHaveLength(1);
+    expect(host.firstElementChild).toBe(video);
   } finally {
     await act(async () => root.unmount());
     host.remove();
