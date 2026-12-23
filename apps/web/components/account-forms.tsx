@@ -215,7 +215,8 @@ export function PasswordSection() {
 // ログイン済みセッションだけでは設定できないよう、設定前にメール宛ての確認コード
 // （Supabase の reauthenticate が送る nonce）で本人確認する。コードは updateUser にも渡すため、
 // Supabase 側で Secure password change が有効な場合はサーバーでも検証される。
-export function SetPasswordSection({ email }: { email: string }) {
+export function SetPasswordSection({ email, returnToEmail = false }: { email: string; returnToEmail?: boolean }) {
+  const router = useRouter();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
@@ -291,6 +292,10 @@ export function SetPasswordSection({ email }: { email: string }) {
       setCodeSent(false);
       setDone(true);
       setMessage(L("パスワードを設定しました。これからは {email} とパスワードでもログインできます。メールアドレスの変更もできるようになりました。他の端末ではログアウトされます。", { email }));
+      // メール変更のために設定した人は、パスワード変更フォームに留めず
+      // メール変更画面へ戻す。セッション更新でこの画面が切り替わった後でも
+      // 遷移できるよう、更新の後に呼ぶ。
+      if (returnToEmail) router.replace("/me/email?password-set=1");
     } catch {
       setError(genericAuthErrorMessage());
     } finally {
