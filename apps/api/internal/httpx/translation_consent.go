@@ -10,7 +10,7 @@ import (
 )
 
 // 翻訳同意（#1955 → 本体 #2023 で申込単位に変更）。言語が異なる相手とのやり取りを
-// 外部翻訳（OpenAI。2026-12-23 に Anthropic から変更）へ送ることへの同意を、規約・プライバシー同意とは分けて取る。
+// 外部翻訳（Anthropic）へ送ることへの同意を、規約・プライバシー同意とは分けて取る。
 //
 // 2026-12-18 運営者決定（#2023）：翻訳同意は海外コーチへのデータ提供同意と同格の必須項目。
 // - 言語が異なるコーチへの申込みでは、申込みごとに黄色枠のチェックを必須にし、申込作成と
@@ -29,13 +29,10 @@ import (
 // 移行（000291）で全体同意済みの利用者の既存申込みへ写した記録は migrated_from_global を持つ。
 //
 // 同意文の版とチェック文言は Web（lib/translation-consent.ts）と一致させる。文面を変えたら版を上げる。
-// translation-2026-12-23: 文面の翻訳先を Anthropic から OpenAI に変更。既存の申込みの記録は版を見ずに
-// 申込みの範囲で判定するため、旧版で同意した進行中の申込みも翻訳は続く（翻訳は委託で、委託先の変更は
-// プライバシーポリシーの改定で知らせる）。
 
 const (
 	translationConsentKind    = "translation"
-	translationConsentVersion = "translation-2026-12-23"
+	translationConsentVersion = "translation-2026-12-18"
 
 	translationRefReview       = "review"
 	translationRefContract     = "contract"

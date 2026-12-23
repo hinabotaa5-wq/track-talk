@@ -1,7 +1,7 @@
 package httpx
 
 // 添削翻訳と感覚メモ要約で共有する陸上用語と換算併記の規則。
-const coachingGlossaryToEnglish = `Glossary (Japanese -> English). When a source term is used in the sense shown, use this English term. If the source uses it in another sense, translate it naturally instead. Do not copy the notes in square brackets into the translation.
+const coachingGlossaryToEnglish = `Glossary (Japanese -> English). Use it to keep the technical meaning. When a source term is used in the sense shown, use this English term. For technical terms, body parts and drill names, use the term as given. For actions, sensations and coaching cues, the glossary gives the term; conjugate it and fit it into the sentence naturally (hips drop -> my hips just drop). Never force a glossary expression into a sentence if it changes the meaning or sounds unnatural; if the source uses a term in another sense, translate it naturally instead. Medical and injury terms must stay exact. Do not copy the notes in square brackets into the translation.
 スタート局面 -> start phase
 出だし [of a block start] -> first steps out of the blocks
 出だし [in general] -> first few steps
@@ -14,14 +14,14 @@ const coachingGlossaryToEnglish = `Glossary (Japanese -> English). When a source
 接地時間 -> ground contact time
 足の切り替え -> leg turnover
 局面の切り替え -> transition
-腰が落ちる -> sitting back [hips drop]
+腰が落ちる -> hips drop / sit back [choose by the movement]
 腰高 -> tall posture with high hips
 前傾 -> forward lean
 腕振り -> arm swing
 流し -> strides
-突っ張る [on ground contact] -> stiff braking ground contact
+突っ張る [the leg, on ground contact] -> stiffen up on landing / land with a stiff leg [not the same as braking]
 乗り込み -> getting the hips over the stance foot
-潰れる [on ground contact] -> collapsing on ground contact
+潰れる [on ground contact] -> buckle / collapse on landing
 潰れる [late in a race] -> tying up
 浮く -> bouncing too much
 バテる -> fading
@@ -71,7 +71,7 @@ Bスキップ -> B-skip
 追い風 -> tailwind
 向かい風 -> headwind`
 
-const coachingGlossaryToJapanese = `Glossary (English -> Japanese). When a source term is used in the sense shown, use this Japanese term. If the source uses it in another sense, translate it naturally instead. Do not copy the notes in square brackets into the translation.
+const coachingGlossaryToJapanese = `Glossary (English -> Japanese). Use it to keep the technical meaning. When a source term is used in the sense shown, use this Japanese term. For technical terms, body parts and drill names, use the term as given. For actions, sensations and coaching cues, the glossary gives the term; conjugate it and fit it into the sentence naturally (ブレーキがかかる／ブレーキになる). Never force a glossary expression into a sentence if it changes the meaning or sounds unnatural; if the source uses a term in another sense, translate it naturally instead. Medical and injury terms must stay exact. Do not copy the notes in square brackets into the translation.
 start phase -> スタート局面
 first steps out of the blocks -> 出だし
 block clearance -> ブロックからの飛び出し
@@ -84,7 +84,7 @@ speed endurance -> スピード持久力
 stride frequency / cadence -> ピッチ
 stride length -> ストライド
 strides [the drill: relaxed fast runs] -> 流し
-overstriding / reaching -> 足を体の前に着きすぎる
+overstriding / reaching [at ground contact] -> 足を前に出しすぎる
 ground contact -> 接地
 ground contact time / GCT -> 接地時間
 leg turnover -> 足の切り替え
@@ -92,7 +92,7 @@ hips drop / sitting back -> 腰が落ちる
 tall posture / high hips -> 腰高
 forward lean -> 前傾
 arm swing / arm action -> 腕振り
-braking [on ground contact] -> 突っ張る
+braking [on ground contact] -> 接地でブレーキがかかる [not the same as 突っ張る]
 frontside mechanics -> 体の前側での脚さばき
 backside mechanics -> 体の後ろ側での脚さばき
 pawback -> 接地前に脚を後ろへかき込む動き

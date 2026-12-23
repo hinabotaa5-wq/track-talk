@@ -638,5 +638,5 @@ it("#2103: 附則に効力発生日・経過措置・旧版の責任条項があ
   expect(a18).toContain("未成年者と海外コーチの間の購入は成立していません。そのため、この改定により既存の購入や進行中の依頼が影響を受けることはありません。");
   expect(documentConsentVersions.terms).toBe("terms-2026-12-23");
   expect(documentConsentVersions.guidelines).toBe("guidelines-2026-12-16b");
-  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-23");
+  expect(documentConsentVersions.privacy).toBe("privacy-2026-12-17b");
 });

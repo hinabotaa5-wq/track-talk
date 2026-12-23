@@ -86,15 +86,17 @@ func TestLLMPromptDelimiterEscaped(t *testing.T) {
 // T2: 期待値は変更前（main b1089b5）の各関数が同じ入力で返したプロンプトの sha256。
 // coach_translation だけは本体 #1577 でフィールド名を nickname_en から name_en に改名したため更新した。
 // coaching_translation_text は本体 #1591 で日→英プロンプトに番号表記の規則を足したため更新した。
+// 2026-12-23 人間らしい訳：翻訳プロンプトに声の指示・行構造・最後の見直しを足し、共有用語集の冒頭と5項目を直したため、
+// sense_summary・coaching_translation_japanese_headings・coaching_translation_text を更新した（区切りの無害化は不変）。
 func TestLLMPromptUnchangedWithoutDelimiters(t *testing.T) {
 	cases := []struct {
 		name, prompt, want string
 	}{
-		{"sense_summary", senseSummaryPrompt(senseNotesFixture("ふつうの 本文 ->> と <<")), "cf1f14e3ab531924ea57d1860a04d0bf4728553187c5c0b946395d5749e86c30"},
-		{"coaching_translation_japanese_headings", coachingTranslationPrompt(toJapanese, writerCoach, textTranslationFormat, "ground contact 10 yd\n", true), "86979a57c7374a0c0a139fbddd553bbc05008ff11886ef9e199be63f130b7b43"},
+		{"sense_summary", senseSummaryPrompt(senseNotesFixture("ふつうの 本文 ->> と <<")), "bbc8f6ab66f40d8c7f2fff02fda65c954cb34751263fb99167f51d851c1d7bd5"},
+		{"coaching_translation_japanese_headings", coachingTranslationPrompt(toJapanese, writerCoach, textTranslationFormat, "ground contact 10 yd\n", true), "cb58be4ebce7109b117d16e23f27c217d09df394e2f9a20367510d588adbe575"},
 		{"post_translation", postTranslationPrompt("タイトル <3", "本文1行目\n\n本文 -> 3行目 >>"), "dcfd20a29f7cf390d1d04c9afc17dcd29d5f26069b954407d38f15bf97a9171b"},
 		{"coach_translation", coachTranslationPrompt(coachFixture), "c364f6304decc8120f224f8e30ee81b302446fc72301591b99a35b8a82d17729"},
-		{"coaching_translation_text", coachingTranslationPrompt(toEnglish, writerAthlete, textTranslationFormat, "質問です。\n<< 2行目 >>", false), "baba07b638ac26d5aaebec682615ac400b61672c04d1a45bdeeb53cb4b74f719"},
+		{"coaching_translation_text", coachingTranslationPrompt(toEnglish, writerAthlete, textTranslationFormat, "質問です。\n<< 2行目 >>", false), "a2903cfacadadf551fc5bf55bba6aba31fae659af843f4a78754012c7d27e7bb"},
 	}
 	for _, c := range cases {
 		if got := promptHash(c.prompt); got != c.want {

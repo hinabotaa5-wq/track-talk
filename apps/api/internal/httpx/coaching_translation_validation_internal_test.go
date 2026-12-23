@@ -188,3 +188,112 @@ func TestTranslationStorageKey(t *testing.T) {
 		}
 	}
 }
+
+// 人間らしい訳（2026-12-23）：正確さの範囲を内容に限定する1行・行構造の固定・声の指示・最後の見直しが
+// 4組み合わせすべてに入り、用語集の後・JSON 出力指示の前に並ぶ。正確さの規則は残る。
+func TestCoachingTranslationPromptVoice(t *testing.T) {
+	cases := []struct {
+		name     string
+		dir      translationDir
+		writer   string
+		speaker  string
+		examples string
+		common   string
+		glossary string
+	}{
+		{"coach en->ja", toJapanese, writerCoach, coachingVoiceSpeakerCoachToJapanese, coachingVoiceExamplesCoachToJapanese, coachingVoiceToJapanese, "Glossary (English -> Japanese)."},
+		{"athlete en->ja", toJapanese, writerAthlete, coachingVoiceSpeakerAthleteToJapanese, coachingVoiceExamplesAthleteToJapanese, coachingVoiceToJapanese, "Glossary (English -> Japanese)."},
+		{"athlete ja->en", toEnglish, writerAthlete, coachingVoiceSpeakerAthleteToEnglish, coachingVoiceExamplesAthleteToEnglish, coachingVoiceToEnglish, "Glossary (Japanese -> English)."},
+		{"coach ja->en", toEnglish, writerCoach, coachingVoiceSpeakerCoachToEnglish, coachingVoiceExamplesCoachToEnglish, coachingVoiceToEnglish, "Glossary (Japanese -> English)."},
+	}
+	speakers := []string{coachingVoiceSpeakerCoachToJapanese, coachingVoiceSpeakerAthleteToJapanese, coachingVoiceSpeakerAthleteToEnglish, coachingVoiceSpeakerCoachToEnglish}
+	for _, tc := range cases {
+		for _, heading := range []bool{false, true} {
+			p := coachingTranslationPrompt(tc.dir, tc.writer, textTranslationFormat, "src", heading)
+			for _, want := range []string{
+				"Preserve the meaning exactly. Exact means the same content (facts, numbers, negation, conditions, who does what), not the same words, word order or grammar.",
+				"- Line structure is fixed: output line N translates source line N.",
+				"Pain and injury words:",
+				"soften any warning, stop condition or recommendation to see a doctor",
+				tc.speaker, tc.common, coachingVoiceExamplesIntro, tc.examples,
+				coachingTranslationFinalCheck,
+			} {
+				if !strings.Contains(p, want) {
+					t.Fatalf("%s heading=%v: prompt missing %q:\n%s", tc.name, heading, want, p)
+				}
+			}
+			for _, other := range speakers {
+				if other != tc.speaker && strings.Contains(p, other) {
+					t.Fatalf("%s: prompt has another writer's voice %q", tc.name, other)
+				}
+			}
+			order := []string{"Rules:", tc.glossary}
+			if heading {
+				order = append(order, "Heading glossary:")
+			}
+			order = append(order, coachingVoiceHeader, coachingTranslationFinalCheck, textTranslationFormat, coachingTranslationInjectionRule, "<<<\nsrc\n>>>")
+			if !inOrder(p, order) {
+				t.Fatalf("%s heading=%v: prompt order:\n%s", tc.name, heading, p)
+			}
+			if !heading && strings.Contains(p, "Heading glossary") {
+				t.Fatalf("%s: plain prompt has heading glossary", tc.name)
+			}
+		}
+	}
+	// 試訳の検証文は例文に入れない。
+	for _, held := range []string{"small brake", "You attack it"} {
+		for _, tc := range cases {
+			if strings.Contains(coachingTranslationVoice(tc.dir, tc.writer), held) {
+				t.Fatalf("%s: voice examples contain held-out sentence %q", tc.name, held)
+			}
+		}
+	}
+}
+
+func TestCoachingGlossaryNaturalTerms(t *testing.T) {
+	for _, want := range []string{
+		"the glossary gives the term; conjugate it and fit it into the sentence naturally",
+		"Medical and injury terms must stay exact.",
+		"腰が落ちる -> hips drop / sit back [choose by the movement]",
+		"突っ張る [the leg, on ground contact] -> stiffen up on landing / land with a stiff leg [not the same as braking]",
+		"潰れる [on ground contact] -> buckle / collapse on landing",
+	} {
+		if !strings.Contains(coachingGlossaryToEnglish, want) {
+			t.Fatalf("ja->en glossary missing %q", want)
+		}
+	}
+	for _, want := range []string{
+		"conjugate it and fit it into the sentence naturally (ブレーキがかかる／ブレーキになる)",
+		"braking [on ground contact] -> 接地でブレーキがかかる [not the same as 突っ張る]",
+		"overstriding / reaching [at ground contact] -> 足を前に出しすぎる",
+	} {
+		if !strings.Contains(coachingGlossaryToJapanese, want) {
+			t.Fatalf("en->ja glossary missing %q", want)
+		}
+	}
+	for _, gone := range []string{"stiff braking ground contact", "-> 突っ張る\n", "collapsing on ground contact", "-> 足を体の前に着きすぎる"} {
+		if strings.Contains(coachingGlossaryToEnglish+"\n"+coachingGlossaryToJapanese, gone) {
+			t.Fatalf("glossary still has %q", gone)
+		}
+	}
+}
+
+func TestTranslationLineCount(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want int
+	}{
+		{"", 0},
+		{"  \n ", 0},
+		{"one", 1},
+		{"one. two.", 1},
+		{"one\ntwo", 2},
+		{"one\n\nthree", 3},
+		{"\none\ntwo\n", 2},
+		{"one\r\ntwo", 2},
+	} {
+		if got := translationLineCount(tc.in); got != tc.want {
+			t.Errorf("translationLineCount(%q) = %d, want %d", tc.in, got, tc.want)
+		}
+	}
+}

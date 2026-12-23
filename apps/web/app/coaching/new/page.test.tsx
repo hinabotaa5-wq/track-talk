@@ -1898,7 +1898,7 @@ it("#2023 W2・W3: 言語が異なるコーチでは黄色枠が未チェック�
   await act(async () => { tcSubmit().form!.requestSubmit(); });
   const body = await postedBody(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!, "確定してお支払いへ");
   expect(body.translation_consent).toBe(true);
-  expect(body.translation_consent_version).toBe("translation-2026-12-23");
+  expect(body.translation_consent_version).toBe("translation-2026-12-18");
 });
 
 it("#2023 W4: コーチの言語が欠けているときは安全側で黄色枠を出す", async () => {

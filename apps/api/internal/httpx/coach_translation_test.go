@@ -20,13 +20,13 @@ func coachTranslationHash(name, hitokoto, achievements, bestRecord, nameKana str
 	return hex.EncodeToString(sum[:])
 }
 
-func setupCoachTranslation(t *testing.T, ai *fakeOpenAI) (http.Handler, string) {
+func setupCoachTranslation(t *testing.T, ai *fakeClaude) (http.Handler, string) {
 	t.Helper()
 	endpoint := ai.serve(t)
 	h := setupConfig(t, func(c *config.Config) {
 		c.CoachProfileTranslationEnabled = true
-		c.OpenAIAPIKey = "test"
-		c.OpenAIEndpoint = endpoint
+		c.AnthropicAPIKey = "test"
+		c.AnthropicEndpoint = endpoint
 	})
 	return h, endpoint
 }
@@ -50,7 +50,7 @@ func storedTranslation(t *testing.T, coach uuid.UUID) (hash, nameEn string, coun
 
 // 項目1・3・8: 承認時に訳と正しい source_hash が保存され、公開APIで返る。再実行ではAPIを呼ばない。
 func TestCoachTranslationOnApprove(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -79,7 +79,7 @@ func TestCoachTranslationOnApprove(t *testing.T) {
 	calls := len(ai.prompts)
 	ai.mu.Unlock()
 	if calls != 1 {
-		t.Fatalf("translator calls = %d, want 1", calls)
+		t.Fatalf("claude calls = %d, want 1", calls)
 	}
 	// backfill 再実行では API を呼ばず skipped になる（項目3・9の一部）。
 	rec = doJSON(t, h, http.MethodPost, "/v1/admin/coach-profile-translations/backfill", tadmin, nil)
@@ -90,13 +90,13 @@ func TestCoachTranslationOnApprove(t *testing.T) {
 	calls = len(ai.prompts)
 	ai.mu.Unlock()
 	if calls != 1 {
-		t.Fatalf("translator calls after backfill = %d, want 1", calls)
+		t.Fatalf("claude calls after backfill = %d, want 1", calls)
 	}
 }
 
 // 項目2: プロフィール変更で訳が再生成され source_hash が更新される。
 func TestCoachTranslationOnProfileUpdate(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -125,7 +125,7 @@ func TestCoachTranslationOnProfileUpdate(t *testing.T) {
 
 // 項目4・5: 生成失敗でも承認・保存は成功し、古い訳は公開されない。
 func TestCoachTranslationFailureFailOpen(t *testing.T) {
-	ai := &fakeOpenAI{status: http.StatusInternalServerError}
+	ai := &fakeClaude{status: http.StatusInternalServerError}
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -176,11 +176,11 @@ func TestCoachTranslationFailureFailOpen(t *testing.T) {
 
 // 項目6: フラグOFF・キー空では呼ばず null。
 func TestCoachTranslationFlagOffAndNoKey(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	endpoint := ai.serve(t)
 	h := setupConfig(t, func(c *config.Config) {
-		c.OpenAIAPIKey = "test"
-		c.OpenAIEndpoint = endpoint
+		c.AnthropicAPIKey = "test"
+		c.AnthropicEndpoint = endpoint
 	})
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -190,7 +190,7 @@ func TestCoachTranslationFlagOffAndNoKey(t *testing.T) {
 	}
 	h2 := setupConfig(t, func(c *config.Config) {
 		c.CoachProfileTranslationEnabled = true
-		c.OpenAIEndpoint = endpoint
+		c.AnthropicEndpoint = endpoint
 	})
 	applicant2 := uuid.New()
 	ta2 := token(t, applicant2)
@@ -199,13 +199,13 @@ func TestCoachTranslationFlagOffAndNoKey(t *testing.T) {
 	calls := len(ai.prompts)
 	ai.mu.Unlock()
 	if calls != 0 {
-		t.Fatalf("translator called %d times with flag off / no key", calls)
+		t.Fatalf("claude called %d times with flag off / no key", calls)
 	}
 }
 
 // 項目7: 予約上限を超えたら生成を諦め、承認は成功する。
 func TestCoachTranslationBudgetExhausted(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	execSQLArgs(t, `INSERT INTO coach_profile_translation_attempts (attempted_at) SELECT clock_timestamp() FROM generate_series(1,100)`)
 	applicant := uuid.New()
@@ -231,7 +231,7 @@ func TestCoachTranslationBudgetExhausted(t *testing.T) {
 
 // 項目8（サポート一覧・プラン詳細）・9（backfill認可と件数）。
 func TestCoachTranslationSupportAndPlanAndBackfill(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	consultID, _ := consultCoach(t, h)
 	_, _, planID := planCoach(t, h, 5)
@@ -272,7 +272,7 @@ func TestCoachTranslationSupportAndPlanAndBackfill(t *testing.T) {
 
 // 項目10: コーチのプロフィール行を消すと訳も消える（CASCADE）。
 func TestCoachTranslationCascade(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -305,7 +305,7 @@ func assertNoContactShape(t *testing.T, body string) {
 
 // 承認経路: 連絡先の形を含む項目だけが空で保存され、承認は成功し、公開APIにも出ない。
 func TestCoachTranslationContactLikeFieldsDroppedOnApprove(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationContactReply}
+	ai := &fakeClaude{reply: coachTranslationContactReply}
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -332,13 +332,13 @@ func TestCoachTranslationContactLikeFieldsDroppedOnApprove(t *testing.T) {
 	calls := len(ai.prompts)
 	ai.mu.Unlock()
 	if calls != 1 {
-		t.Fatalf("translator calls = %d, want 1", calls)
+		t.Fatalf("claude calls = %d, want 1", calls)
 	}
 }
 
 // プロフィール変更経路と backfill 経路: どちらも同じ判定が効き、source_hash は新しい原文のものになる。
 func TestCoachTranslationContactLikeFieldsDroppedOnUpdateAndBackfill(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -381,7 +381,7 @@ func TestCoachTranslationContactLikeFieldsDroppedOnUpdateAndBackfill(t *testing.
 
 // approveCoachForTranslation は申請から承認までを行い、承認後の AI 呼び出し回数を返す。
 // pre は承認前（コーチ ID が決まった後）に予約台帳へ行を足すための関数。
-func approveCoachForTranslation(t *testing.T, h http.Handler, ai *fakeOpenAI, pre func(coach uuid.UUID)) (uuid.UUID, int) {
+func approveCoachForTranslation(t *testing.T, h http.Handler, ai *fakeClaude, pre func(coach uuid.UUID)) (uuid.UUID, int) {
 	t.Helper()
 	applicant := uuid.New()
 	ta := token(t, applicant)
@@ -420,7 +420,7 @@ func TestCoachTranslationAttemptsHasCoachColumnAndIndex(t *testing.T) {
 
 // 細目2: 予約すると試行の行にコーチ ID が入る。失敗した試行も行（枠）として残る（細目5）。
 func TestCoachTranslationAttemptRecordsCoachIDEvenOnFailure(t *testing.T) {
-	ai := &fakeOpenAI{status: http.StatusInternalServerError}
+	ai := &fakeClaude{status: http.StatusInternalServerError}
 	h, _ := setupCoachTranslation(t, ai)
 	coach, _ := approveCoachForTranslation(t, h, ai, nil)
 	var n int
@@ -432,7 +432,7 @@ func TestCoachTranslationAttemptRecordsCoachIDEvenOnFailure(t *testing.T) {
 
 // 細目3・5: コーチ別の日上限（20）に達したコーチだけ止まり、他のコーチは通る。
 func TestCoachTranslationPerCoachDailyLimit(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	_, calls := approveCoachForTranslation(t, h, ai, func(c uuid.UUID) {
 		execSQLArgs(t, `INSERT INTO coach_profile_translation_attempts (attempted_at, coach_id) SELECT clock_timestamp() - interval '2 hours', $1 FROM generate_series(1,20)`, c)
@@ -449,7 +449,7 @@ func TestCoachTranslationPerCoachDailyLimit(t *testing.T) {
 
 // 細目3: コーチ別の分上限（5）。
 func TestCoachTranslationPerCoachMinuteLimit(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	_, calls := approveCoachForTranslation(t, h, ai, func(c uuid.UUID) {
 		execSQLArgs(t, `INSERT INTO coach_profile_translation_attempts (attempted_at, coach_id) SELECT clock_timestamp(), $1 FROM generate_series(1,5)`, c)
@@ -461,7 +461,7 @@ func TestCoachTranslationPerCoachMinuteLimit(t *testing.T) {
 
 // 細目4: 全体上限に達していれば、コーチ別枠が残っていても止まる。
 func TestCoachTranslationGlobalLimitStillApplies(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	// 日上限：他コーチ 10 人分で全体 100 件。
 	execSQLArgs(t, `INSERT INTO coach_profile_translation_attempts (attempted_at, coach_id) SELECT clock_timestamp() - interval '2 hours', gen_random_uuid() FROM generate_series(1,100)`)
@@ -478,7 +478,7 @@ func TestCoachTranslationGlobalLimitStillApplies(t *testing.T) {
 
 // 細目6: coach_id が NULL の既存行は全体にだけ数え、コーチ別には入らない。
 func TestCoachTranslationNullCoachRowsCountOnlyGlobally(t *testing.T) {
-	ai := &fakeOpenAI{reply: coachTranslationReply}
+	ai := &fakeClaude{reply: coachTranslationReply}
 	h, _ := setupCoachTranslation(t, ai)
 	execSQLArgs(t, `INSERT INTO coach_profile_translation_attempts (attempted_at) SELECT clock_timestamp() - interval '2 hours' FROM generate_series(1,50)`)
 	var nulls int
