@@ -7,7 +7,7 @@ import subprocess
 import sys
 import urllib.parse
 
-# Status enumerations as the code and migrations define them (checked through 000309).
+# Status enumerations as the code and migrations define them (checked through 000310).
 # test_counts.py が migrations の最新の CHECK 制約と全列の一致を確かめる（本体 #2348）。
 STATUS_COLUMNS = {
     ("review_payments", "status"): ("pending", "authorized", "captured", "canceled", "refund_pending", "partially_refunded", "refunded"),
@@ -20,6 +20,11 @@ STATUS_COLUMNS = {
     ("coach_payouts", "status"): ("pending", "paid", "failed"),
     # 国内の紹介クーポン（000192 で作成）。pending は返却で発行され、有効化を待つ正規の状態（000295 以降）。
     ("coaching_coupons", "status"): ("pending", "unused", "reserved", "used", "expired", "canceled"),
+    # USD（commerce）系（B-5）。000243・000244・000248 の CHECK のまま。状態の件数と想定外の値を出すだけで、異常には数えない。
+    ("commerce_orders", "state"): ("undeclared", "in_progress", "terminal", "canceled_awaiting_refund", "canceled_refunded"),
+    ("commerce_coupons", "status"): ("pending", "available", "reserved", "used", "expired", "canceled"),
+    ("coach_reward_records", "status"): ("accrued", "partially_cancelled", "cancelled", "paid"),
+    ("coach_remittances", "status"): ("pending", "sent", "failed"),
 }
 
 # 返金は正規の機能として動いている（本体 #2348）。返金の失敗は即時に異常とする。
@@ -82,6 +87,52 @@ ORPHANS = {
         "SELECT count(*) FROM coaching_consultations c WHERE c.status = 'answered' AND c.funding = 'cash' AND c.payment_state IN ('paid','partially_refunded') AND c.coach_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM coach_earnings e WHERE e.consultation_id = c.id)",
     "captured_refund_without_payment":
         "SELECT count(*) FROM captured_payment_refunds f WHERE NOT EXISTS (SELECT 1 FROM review_payments p WHERE f.source = 'review' AND p.id = f.payment_id) AND NOT EXISTS (SELECT 1 FROM coaching_consultations c WHERE f.source = 'consultation' AND c.id = f.payment_id)",
+    # ---- USD（commerce）系（B-5）。米国向け注文は review_payments を使わず、commerce_orders（注文）・commerce_us_checkouts
+    # （申込み内容）・order_records（取引記録）・coach_reward_records（合意通貨の報酬）・commerce_coupons（紹介クーポン）で記録する。
+    # これらの表には profiles への FK がなく、退会しても注文・取引記録・報酬・クーポンの行は残る（取引記録は保存期限まで
+    # order_records_retention_guard が削除を止める）。commerce_orders を消す経路はない。
+    # 支払い成立（Webhook の completeUSDCheckout と、資格外で依頼を作らない blockUSDFulfillment）は、paid_at の記録と
+    # order_records の作成（captureUSDOrderRecord）を同じトランザクションで行う。取引記録を作るのはこの2経路だけ。
+    "usd_order_paid_without_order_record":
+        "SELECT count(*) FROM commerce_orders o WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM order_records r WHERE r.order_id = o.order_id)",
+    # 逆向き。paid_at を消す更新はないので、支払い済みでない注文の取引記録、親の注文がない取引記録は不整合。
+    "order_record_without_paid_usd_order":
+        "SELECT count(*) FROM order_records r WHERE NOT EXISTS (SELECT 1 FROM commerce_orders o WHERE o.order_id = r.order_id AND o.paid_at IS NOT NULL)",
+    # 支払い成立で依頼（review_requests、id は注文 ID と同じ）を作った注文。依頼を作った経路だけが
+    # 理由 payment_completed の注文遷移を残す（資格外で止めた注文は依頼を作らず、別の理由で取消し待ちへ進む）。
+    # 依頼行は選手の退会（requester_id の ON DELETE CASCADE）で消える。USD の依頼は queued で作られ、
+    # 未払い依頼の掃除（awaiting_payment だけ）では消えない。注文者の profiles が残っているのに依頼がないものだけを数え、
+    # 退会で消えたものは INFO の usd_order_request_withdrawn に出す。
+    "usd_order_fulfilled_without_request":
+        "SELECT count(*) FROM commerce_orders o WHERE o.paid_at IS NOT NULL AND EXISTS (SELECT 1 FROM commerce_order_transitions t WHERE t.order_id = o.order_id AND t.reason_code = 'payment_completed') AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id::text = o.order_id) AND EXISTS (SELECT 1 FROM profiles pr WHERE pr.id = o.user_id)",
+    # USD プレミアムは返却と同じトランザクションで各単位の報酬を自動で記録する（本体 #2320、premiumRewardAutoAccrueTx）。
+    # 記録できなかったとき（確定条件の未登録など）は返却を止めずログだけ残し、運営が手動 accrue で回収する設計なので、
+    # 提供済みで報酬記録のない単位はコーチへの未記録の支払い義務として数える。
+    # 返金済み・返金承認済みの単位（refund_state <> 'none'）は、報酬の要否が返金・品質判定の扱いで変わるため数えない。
+    # USD スタンダードには自動記録の経路がない（手動 accrue だけ）ため、ここでは数えず INFO の
+    # usd_standard_provided_without_reward に出す。
+    "usd_premium_provided_unit_without_reward":
+        "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'premium' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
+    # 報酬を paid にするのは送金の成功（MarkCoachRewardsPaid、remittance_id で絞る）だけ。品質減額で paid が残るのも
+    # 元が paid の場合だけ。送金の紐づけがない paid は不整合。同じ注文・単位の二重記録は UNIQUE (order_id, unit_id) で起きない。
+    "coach_reward_paid_without_remittance":
+        "SELECT count(*) FROM coach_reward_records w WHERE w.status = 'paid' AND w.remittance_id IS NULL",
+    # 送金を sent にするのと、紐づいた報酬を paid にするのは同じトランザクション。sent の送金に未払いの報酬が残るのは不整合。
+    "coach_remittance_sent_with_unpaid_reward":
+        "SELECT count(*) FROM coach_reward_records w JOIN coach_remittances m ON m.id = w.remittance_id WHERE m.status = 'sent' AND w.status IN ('accrued','partially_cancelled')",
+    # 円の添削の報酬は国内経路（coach_earnings）が記録する（本体 #2320 の決定）。同じ依頼（注文 ID＝依頼 ID）に
+    # 合意通貨の報酬記録（手動 accrue）もあれば二重計上。全額取り消した記録（cancelled）は支払われないので数えない。
+    "coach_reward_duplicates_coach_earning":
+        "SELECT count(*) FROM coach_reward_records w WHERE w.status <> 'cancelled' AND EXISTS (SELECT 1 FROM coach_earnings e WHERE e.review_request_id::text = w.order_id)",
+    # クーポンを used にするのは支払い成立の2経路（Commit）だけで、同じトランザクションで coupon_id 付きの取引記録を作る。
+    # 返金で残高が戻ると used から available に戻る（取引記録は残る）。取引記録のない used は不整合。
+    # 所有者の退会では行が残るのが正規（owner_id に FK なし、本体 #2350）なので、所有者の有無は見ない。
+    "commerce_coupon_used_without_order_record":
+        "SELECT count(*) FROM commerce_coupons c WHERE c.status = 'used' AND NOT EXISTS (SELECT 1 FROM order_records r WHERE r.coupon_id = c.coupon_id)",
+    # 仮確保（reserved）は支払い成立で同じトランザクションのうちに消費される。申込みにこのクーポンを使った注文が
+    # 支払い済みなのに、そのクーポンがまだその注文の仮確保のままなら消費漏れ。
+    "commerce_coupon_reserved_for_paid_order":
+        "SELECT count(*) FROM commerce_coupons c WHERE c.status = 'reserved' AND EXISTS (SELECT 1 FROM commerce_us_checkouts k JOIN commerce_orders o ON o.order_id = k.order_id WHERE k.order_id = c.reserved_order_id AND k.coupon_id = c.coupon_id AND o.paid_at IS NOT NULL)",
 }
 
 # Informational only; not part of the gate.
@@ -110,6 +161,16 @@ INFO = {
     "consultation_refund_record_pending_within_24h": "SELECT count(*) FROM coaching_consultation_refunds f WHERE f.status = 'pending' AND f.created_at >= now() - interval '24 hours'",
     # Reviews answered with a demo video before #2052 retired it; their display is kept.
     "review_response_with_demo_video": "SELECT count(*) FROM review_responses rs WHERE rs.demo_video_public_id IS NOT NULL",
+    # ---- USD（commerce）系（B-5）。
+    # 依頼を作った注文のうち、注文者の退会で依頼行が消えたもの（正規。注文・取引記録は残る）。
+    "usd_order_request_withdrawn": "SELECT count(*) FROM commerce_orders o WHERE o.paid_at IS NOT NULL AND EXISTS (SELECT 1 FROM commerce_order_transitions t WHERE t.order_id = o.order_id AND t.reason_code = 'payment_completed') AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id::text = o.order_id) AND NOT EXISTS (SELECT 1 FROM profiles pr WHERE pr.id = o.user_id)",
+    # USD スタンダードの提供済み単位で報酬記録がないもの。自動記録の経路がなく運営の手動 accrue を待つ件数（異常には数えない）。
+    "usd_standard_provided_without_reward": "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'standard' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
+    # 注文・単位が commerce 側にない報酬記録（手動 accrue は注文 ID・単位 ID を自由入力で受ける）。
+    "coach_reward_without_commerce_unit": "SELECT count(*) FROM coach_reward_records w WHERE NOT EXISTS (SELECT 1 FROM commerce_units u WHERE u.order_id = w.order_id AND u.unit_id = w.unit_id)",
+    # TTM（為替）未取込で記録されなかった取引台帳イベント（ttm.ListMissingEvents と同じ条件の件数）。
+    # 運営の TTM 取込→再記録（管理画面の missing_events）で埋まる運用上の待ちなので、異常には数えない。
+    "order_record_events_missing_ttm": "SELECT count(*) FROM (SELECT r.order_id FROM order_records r WHERE r.currency <> 'JPY' AND r.payment_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM order_record_events e WHERE e.order_id = r.order_id AND e.kind = 'payment') UNION ALL SELECT u.order_id FROM order_record_units u JOIN order_records r ON r.order_id = u.order_id WHERE r.currency <> 'JPY' AND u.recognized_at IS NOT NULL AND u.status IN ('delivered','expired') AND NOT EXISTS (SELECT 1 FROM order_record_events e WHERE e.order_id = u.order_id AND e.unit_index = u.unit_index AND e.kind = CASE u.status WHEN 'delivered' THEN 'delivery' ELSE 'expiry' END)) x",
 }
 
 ROW_COUNT_TABLES = ("review_payment_earning_links", "captured_refund_earnings", "coach_refund_adjustments",
@@ -126,7 +187,18 @@ REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), (
                            ("coaching_consultations", "review_request_id"), ("coaching_consultations", "contract_id"), ("coaching_consultations", "requester_id"),
                            ("captured_payment_refunds", "source"), ("captured_payment_refunds", "created_at"), ("coaching_consultation_refunds", "created_at"),
                            ("review_requests", "id"),
-                           ("captured_payment_refunds", "payment_id")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
+                           ("captured_payment_refunds", "payment_id"),
+                           # USD（commerce）系（B-5）
+                           ("commerce_orders", "order_id"), ("commerce_orders", "paid_at"), ("commerce_orders", "product"), ("commerce_orders", "user_id"),
+                           ("commerce_order_transitions", "order_id"), ("commerce_order_transitions", "reason_code"),
+                           ("commerce_units", "order_id"), ("commerce_units", "unit_id"), ("commerce_units", "fulfillment_state"), ("commerce_units", "refund_state"),
+                           ("commerce_us_checkouts", "order_id"), ("commerce_us_checkouts", "coupon_id"),
+                           ("order_records", "order_id"), ("order_records", "coupon_id"), ("order_records", "currency"), ("order_records", "payment_id"),
+                           ("order_record_units", "order_id"), ("order_record_units", "unit_index"), ("order_record_units", "status"), ("order_record_units", "recognized_at"),
+                           ("order_record_events", "order_id"), ("order_record_events", "kind"), ("order_record_events", "unit_index"),
+                           ("coach_reward_records", "order_id"), ("coach_reward_records", "unit_id"), ("coach_reward_records", "remittance_id"),
+                           ("coach_remittances", "id"), ("commerce_coupons", "coupon_id"), ("commerce_coupons", "reserved_order_id"),
+                           ("profiles", "id")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
 # The schema version this image was built for. It is not written here by hand: the Dockerfile bakes the
 # largest migration number (scripts/latest-migration.sh) into expected_migration beside this file (#1977).
 EXPECTED_MIGRATION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "expected_migration")
@@ -134,6 +206,7 @@ EXPECTED_MIGRATION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)
 # row_security=off makes RLS raise an error instead of silently hiding rows from the count.
 BEGIN = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL row_security = off;\n"
 NAME = re.compile(r"[a-z][a-z0-9_]{0,62}")
+PAIRS_PER_OBJECT = 40
 COUNT_SQL = re.compile(r"SELECT count\(\*\) FROM [^;]+")
 
 
@@ -198,8 +271,11 @@ def counts_sql():
         parts.append(f"{literal('stale.' + table + '.' + column + '.' + value)}, ({checked(sql)})")
     for table in ROW_COUNT_TABLES:
         parts.append(f"{literal('rows.' + table)}, ({checked('SELECT count(*) FROM ' + table)})")
+    # PostgreSQL の関数引数は100個まで（json_build_object は名前と値で2個ずつ）。項目が増えても超えないよう、
+    # PAIRS_PER_OBJECT 組ずつの json_build_object を jsonb の || でつなぎ、1行の JSON にする（B-5）。
+    objects = ["json_build_object(" + ", ".join(parts[i:i + PAIRS_PER_OBJECT]) + ")::jsonb" for i in range(0, len(parts), PAIRS_PER_OBJECT)]
     return (BEGIN + "SELECT to_json(current_setting('transaction_read_only'));\n"
-            "SELECT json_build_object(" + ", ".join(parts) + ");\nROLLBACK;\n")
+            "SELECT (" + " || ".join(objects) + ")::json;\nROLLBACK;\n")
 
 
 def run_psql(env, sql):
