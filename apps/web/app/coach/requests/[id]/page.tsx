@@ -5,8 +5,7 @@ import { AnnotationPhotoPicker } from "@/components/annotation-photos";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useLeaveGuardOptional } from "@/components/leave-guard";
 import { clearCoachAnswerDraft, loadCoachAnswerDraft, saveCoachAnswerDraft, type PremiumAnswerDraft, type StandardAnswerDraft } from "@/lib/coach-answer-draft";
-import { useSolicitationGuard } from "@/components/contact-notice";
-import { coachResponseWarningText, looksLikePrivateSolicitation } from "@/lib/solicitation";
+import { useAnswerSafety } from "./medical-notice";
 import { WorkOrderView } from "@/components/work-order-terms";
 import { PageLoading } from "@/components/page-loading";
 
@@ -56,9 +55,6 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type TextareaHTMLAttributes } from "react";
 
 // 引き受けた依頼に返答を書くコーチの画面。
-
-// コーチの添削回答は、自分のレッスンや公開している SNS・ホームページへの案内を警告しない。私的な誘導だけ初回に止める（本体 #1153）。
-const coachResponseGuard = { detect: looksLikePrivateSolicitation, warningText: coachResponseWarningText };
 
 // 長さ起因の赤字エラー文（下限未達・上限超過・空欄）。直したら入力中に消す対象（本体 #2287）。
 // 連絡先など長さ以外のエラーはここに入れず、入力では消さない。
@@ -233,7 +229,6 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   // 下書き（本体 #2092）。この端末の localStorage から復元し、入力のたびに保存する。送信成功で破棄する。
   const [draft] = useState(() => loadCoachAnswerDraft<StandardAnswerDraft>(request.id, "standard"));
   const [good, setGood] = useState(() => draftString(draft?.good));
-  const guard = useSolicitationGuard(coachResponseGuard);
   const [fix1, setFix1] = useState(() => draftString(draft?.fix1));
   const [drill, setDrill] = useState(() => draftString(draft?.drill));
   const [hitokoto, setHitokoto] = useState(() => draftString(draft?.hitokoto));
@@ -243,6 +238,7 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   // 注釈写真（本体 #2052）。回答の見本動画・見どころの代わり。任意・2枚まで。
   const [photos, setPhotos] = useState<ReviewAnnotationPhoto[]>(() => draftPhotos(draft?.photos));
   const formRef = useRef<HTMLFormElement>(null);
+  const guard = useAnswerSafety(locale, formRef);
   const dirty = [good, fix1, drill, hitokoto, ...offerBodies].some((value) => value !== "") || photos.length > 0;
   const leaveGuard = useAnswerLeaveGuard(dirty, locale);
   useEffect(() => {
@@ -377,11 +373,19 @@ function ResponseForm({ request, token, onSent, locale }: { request: CoachReview
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
+    <form ref={formRef} onFocus={guard.onFocus} onInput={guard.onInput} onSubmit={onSubmit} className="space-y-4">
       <h2 className="font-bold">{t(locale, "coach.detail.responseTitle")}</h2>
       <p className="text-xs text-slate-300">
         {t(locale, "coach.detail.contactNote")}
       </p>
+      {guard.notice([
+        ...standardKeys.map((key, i) => ({
+          key, value: standardValues[i], limit: maxStandardResponseChars, update: (value: string) => updateStandard(i, value),
+        })),
+        ...offerBodies.map((value, i) => ({
+          key: `offer_items.${i}`, value, limit: maxResponseChars, update: (next: string) => updateOffer(i, next),
+        })),
+      ], 1)}
       <p className="text-xs text-slate-300">{L("入力中の回答は、この端末に下書きとして自動保存されます。")}</p>
       {guard.warning}
       {minLengthApplies ? (
@@ -446,7 +450,6 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   const confirmDialog = useConfirm();
   const groups = request.premium_groups ?? [];
   const videoFormat = isPremiumVideoFormat(request);
-  const guard = useSolicitationGuard(coachResponseGuard);
   // 下書き（本体 #2092）。この端末の localStorage から復元し、入力のたびに保存する。送信成功で破棄する。
   const [draft] = useState(() => loadCoachAnswerDraft<PremiumAnswerDraft>(request.id, "premium"));
   const [summary, setSummary] = useState(() => draftString(draft?.summary));
@@ -462,6 +465,7 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
       return list.length ? [[group.position, list]] : [];
     })));
   const formRef = useRef<HTMLFormElement>(null);
+  const guard = useAnswerSafety(locale, formRef);
   const dirty = (!videoFormat && summary !== "") || Object.values(sections).some((value) => value !== "")
     || Object.values(photos).some((list) => list.length > 0);
   const leaveGuard = useAnswerLeaveGuard(dirty, locale);
@@ -586,9 +590,16 @@ function PremiumResponseForm({ request, token, onSent, locale }: { request: Coac
   }
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="space-y-4" data-testid="premium-response-form">
+    <form ref={formRef} onFocus={guard.onFocus} onInput={guard.onInput} onSubmit={onSubmit} className="space-y-4" data-testid="premium-response-form">
       <h2 className="font-bold">{L("回答を書く")}</h2>
       <p className="text-xs text-slate-300">{t(locale, "coach.detail.contactNote")}</p>
+      {guard.notice([
+        ...groups.map((group) => ({
+          key: `sections.${group.position}`, value: sections[group.position] ?? "",
+          limit: maxPremiumSectionChars, update: (value: string) => updateSection(group, value),
+        })),
+        ...(videoFormat ? [] : [{ key: "summary", value: summary, limit: maxPremiumSummaryChars, update: updateSummary }]),
+      ])}
       <p className="text-xs text-slate-300">{L("入力中の回答は、この端末に下書きとして自動保存されます。")}</p>
       {videoFormat ? (
         <p className="text-xs text-slate-300">
