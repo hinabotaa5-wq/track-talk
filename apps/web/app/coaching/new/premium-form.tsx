@@ -183,8 +183,8 @@ export function PremiumRequestForm() {
   const confirmDialog = useConfirm();
   const formRef = useRef<HTMLFormElement>(null);
   const guard = useSolicitationGuard();
-  const declaration = useMinorDeclaration();
-  const declared = declaration.checked;
+  const declaration = useMinorDeclaration(session?.user?.email);
+  const declared = declaration.checked && !declaration.guardian.emailError;
   const [foreignConsent, setForeignConsent] = useState(false);
   // 翻訳同意（本体 #2023）はチェックしたコーチの id で持ち、コーチが変わったら未チェックに戻す。
   const [translationCheckedFor, setTranslationCheckedFor] = useState("");
@@ -732,7 +732,7 @@ export function PremiumRequestForm() {
           method: "card", use_coupon: method === "coupon",
           coupon_id: !isUS && method === "coupon" ? selectedCoupon?.coupon.id ?? undefined : undefined,
           referral_code: referralEligible ? referralCode : undefined,
-          referral_discount: referralEligible && !!referralCode.trim(), requested_coach_id: coach.id, ...declaration.body(needsDeclaration), ...foreignCoachConsentBody(foreignConsentRequired(residenceCountry, coach.country_code), foreignConsent), ...translationConsentBody(translationRequired, translationChecked), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()),
+          referral_discount: referralEligible && !!referralCode.trim(), requested_coach_id: coach.id, ...declaration.reviewBody(needsDeclaration), ...foreignCoachConsentBody(foreignConsentRequired(residenceCountry, coach.country_code), foreignConsent), ...translationConsentBody(translationRequired, translationChecked), ...usConsentBody(residenceCountry, usConsent, usHealthConsent, detectBrowserLocale()),
         };
       let usdCheckout;
       if (isUS) {
@@ -1078,7 +1078,7 @@ export function PremiumRequestForm() {
         {estimate ? <p className="text-xs text-slate-300">{L("依頼がコーチに届いた時刻から48時間以内に、回答が届きます。")}</p> : null}
         <p className="text-xs text-slate-300">{L("期限までに回答が届かなかった場合は、お支払いを取り消すか全額を返金します。割引クーポンは返還します。")}</p>
         {coach ? <div data-problem="foreign-consent"><ForeignCoachConsent coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} countryCode={coach.country_code} residenceCountry={residenceCountry} kind="premium" checked={foreignConsent} onChange={setForeignConsent} disabled={pending} /></div> : null}
-        {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration checked={declared} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
+        {needsDeclaration ? <div data-problem="minor-declaration"><MinorPurchaseDeclaration guardian={declaration.guardian} checked={declaration.checked} onChange={declaration.setChecked} onShown={declaration.markShown} disabled={pending} /></div> : null}
         {coach ? <div data-problem="translation-consent"><TranslationConsent show={translationRequired} coachName={coachDisplayText(coach.name, coach.name_en) ?? L("名前なし")} kind="premium" checked={translationChecked} onChange={(next) => setTranslationCheckedFor(next ? coach.id : "")} disabled={pending} /></div> : null}
         {usOrderingClosed(residence) ? (
           <UsOrderingClosedNotice reason={residence.purchaseReason} availableAt={residence.purchaseAvailableAt} />
@@ -1091,7 +1091,7 @@ export function PremiumRequestForm() {
           <div role="status" data-testid="submit-disabled-reasons" className="space-y-1 text-xs text-slate-300">
             {!estimate ? <p>{L("料金と受付状況を確認しています。表示されない場合はページを開き直してください。")}</p> : null}
             {coach && foreignConsentRequired(residenceCountry, coach.country_code) && !foreignConsent ? <p data-testid="submit-reason-foreign-consent">{L("海外のコーチへデータを渡すことへの同意が必要です。説明を確認して、チェックを入れてください。")}</p> : null}
-            {coach && needsDeclaration && !declared ? <p data-testid="submit-reason-minor-declaration">{L("購入前の注意事項を確認して、チェックを入れてください。")}</p> : null}
+            {coach && needsDeclaration && !declaration.checked ? <p data-testid="submit-reason-minor-declaration">{L("購入前の注意事項を確認して、チェックを入れてください。")}</p> : null}
             {coach && !translationReady ? <p data-testid="submit-reason-translation">{L("翻訳への同意にチェックを入れてください。")}</p> : null}
           </div>
         ) : null}

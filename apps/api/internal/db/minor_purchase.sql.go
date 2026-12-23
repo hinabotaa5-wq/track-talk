@@ -12,6 +12,47 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearExpiredGuardianEmails = `-- name: ClearExpiredGuardianEmails :execrows
+WITH contacts AS (
+    SELECT d.id, COALESCE(d.birth_month, p.birth_month, make_date(p.birth_year::int,12,1)) AS born,
+           COALESCE(d.last_transaction_at,d.declared_at) AS fallback
+    FROM minor_purchase_declarations d LEFT JOIN profiles p ON p.id=d.minor_id
+    WHERE d.guardian_email IS NOT NULL
+)
+UPDATE minor_purchase_declarations d SET guardian_email=NULL
+FROM contacts c WHERE c.id=d.id AND COALESCE(
+    (c.born + interval '23 years 1 month') AT TIME ZONE 'Asia/Tokyo',
+    c.fallback + interval '5 years'
+) <= $1::timestamptz
+`
+
+// 在籍中は現在のプロフィール、退会後は退会時に保存した生年月を使う。宣言自体は変更しない。
+func (q *Queries) ClearExpiredGuardianEmails(ctx context.Context, asOf time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, clearExpiredGuardianEmails, asOf)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const confirmGuardianPurchase = `-- name: ConfirmGuardianPurchase :exec
+UPDATE minor_purchase_declarations SET guardian_purchased_at=now(), guardian_coach_name=$1::text
+WHERE id=(SELECT d.id FROM minor_purchase_declarations d
+          WHERE d.guardian_payment_id=$2::uuid
+          ORDER BY d.declared_at DESC, d.id DESC LIMIT 1)
+`
+
+type ConfirmGuardianPurchaseParams struct {
+	Coach   string    `json:"coach"`
+	Payment uuid.UUID `json:"payment"`
+}
+
+// 同じ決済画面を再利用した場合は、成立時点の最後の宣言だけを通知対象にする。
+func (q *Queries) ConfirmGuardianPurchase(ctx context.Context, arg ConfirmGuardianPurchaseParams) error {
+	_, err := q.db.Exec(ctx, confirmGuardianPurchase, arg.Coach, arg.Payment)
+	return err
+}
+
 const deleteExpiredMinorPurchaseDeclarations = `-- name: DeleteExpiredMinorPurchaseDeclarations :execrows
 DELETE FROM minor_purchase_declarations d
 WHERE d.account_deleted_at IS NOT NULL
@@ -42,12 +83,42 @@ func (q *Queries) DeleteExpiredMinorPurchaseDeclarations(ctx context.Context, ar
 	return result.RowsAffected(), nil
 }
 
+const guardianPurchaseByPayment = `-- name: GuardianPurchaseByPayment :one
+SELECT id, ref_id, guardian_email::text AS email, guardian_purchased_at, guardian_coach_name, guardian_sent_at, amount_yen
+FROM minor_purchase_declarations WHERE guardian_payment_id=$1 AND guardian_purchased_at IS NOT NULL AND guardian_email IS NOT NULL
+`
+
+type GuardianPurchaseByPaymentRow struct {
+	ID                  uuid.UUID  `json:"id"`
+	RefID               uuid.UUID  `json:"ref_id"`
+	Email               string     `json:"email"`
+	GuardianPurchasedAt *time.Time `json:"guardian_purchased_at"`
+	GuardianCoachName   *string    `json:"guardian_coach_name"`
+	GuardianSentAt      *time.Time `json:"guardian_sent_at"`
+	AmountYen           *int32     `json:"amount_yen"`
+}
+
+func (q *Queries) GuardianPurchaseByPayment(ctx context.Context, guardianPaymentID *uuid.UUID) (GuardianPurchaseByPaymentRow, error) {
+	row := q.db.QueryRow(ctx, guardianPurchaseByPayment, guardianPaymentID)
+	var i GuardianPurchaseByPaymentRow
+	err := row.Scan(
+		&i.ID,
+		&i.RefID,
+		&i.Email,
+		&i.GuardianPurchasedAt,
+		&i.GuardianCoachName,
+		&i.GuardianSentAt,
+		&i.AmountYen,
+	)
+	return i, err
+}
+
 const insertMinorPurchaseDeclaration = `-- name: InsertMinorPurchaseDeclaration :exec
 INSERT INTO minor_purchase_declarations (
     id, minor_id, ref_type, ref_id, text_version, declaration_text, notice_text,
-    amount_yen, coach_id, declared_birth_month, client_shown_at, client_checked_at
+    amount_yen, coach_id, declared_birth_month, client_shown_at, client_checked_at, guardian_email, guardian_payment_id
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertMinorPurchaseDeclarationParams struct {
@@ -63,6 +134,8 @@ type InsertMinorPurchaseDeclarationParams struct {
 	DeclaredBirthMonth *time.Time `json:"declared_birth_month"`
 	ClientShownAt      *time.Time `json:"client_shown_at"`
 	ClientCheckedAt    *time.Time `json:"client_checked_at"`
+	GuardianEmail      *string    `json:"guardian_email"`
+	GuardianPaymentID  *uuid.UUID `json:"guardian_payment_id"`
 }
 
 // 18歳未満の本人が、購入の前に「保護者に許可をもらいました」にチェックしたことを残す。
@@ -81,6 +154,8 @@ func (q *Queries) InsertMinorPurchaseDeclaration(ctx context.Context, arg Insert
 		arg.DeclaredBirthMonth,
 		arg.ClientShownAt,
 		arg.ClientCheckedAt,
+		arg.GuardianEmail,
+		arg.GuardianPaymentID,
 	)
 	return err
 }
@@ -114,6 +189,15 @@ WHERE d.minor_id = $1 AND d.account_deleted_at IS NULL
 // 最後の完了した取引から数える（生まれた年月は写さない）。
 func (q *Queries) KeepMinorPurchaseDeclarationsOnWithdraw(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, keepMinorPurchaseDeclarationsOnWithdraw, userID)
+	return err
+}
+
+const markGuardianPurchaseSent = `-- name: MarkGuardianPurchaseSent :exec
+UPDATE minor_purchase_declarations SET guardian_sent_at=now() WHERE id=$1
+`
+
+func (q *Queries) MarkGuardianPurchaseSent(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markGuardianPurchaseSent, id)
 	return err
 }
 

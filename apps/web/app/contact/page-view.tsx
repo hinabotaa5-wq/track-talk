@@ -14,6 +14,15 @@ export function ContactView() {
       <div><dt className="font-semibold">{L("運営者")}</dt><dd className="mt-1 text-slate-300">{L("TrackTalk運営者")}</dd></div>
       <div><dt className="font-semibold">{L("メールアドレス")}</dt><dd className="mt-1"><a href={`mailto:${supportEmail}`} className="text-blue-300 underline">{supportEmail}</a></dd></div>
     </dl>
+    <section id="child-safety" className="space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm leading-6 text-slate-200">
+      <h2 className="text-base font-semibold text-white">{L("未成年の安全に関する通報・相談")}</h2>
+      <p className="font-semibold text-amber-100">{L("緊急時は、まず警察（110番）・児童相談所（189）に連絡してください。")}</p>
+      <p>{L("コーチからサービス外（SNSのDMなど）で直接連絡が来たり、連絡先を聞かれたりしたら、応じずに運営へお知らせください。")}</p>
+      <p>{L("選手本人や保護者を含め、アカウントがなくてもメールで通報できます。件名を「児童安全」としてください。")} <a className="text-blue-300 underline" href={`mailto:${supportEmail}?subject=${encodeURIComponent(L("児童安全"))}`}>{supportEmail}</a></p>
+      <p>{L("コーチ名、依頼の時期と依頼ID（分かる場合）、何がいつ起きたか、サービス外での連絡の有無をお書きください。")}</p>
+      <p>{L("未成年が関わる性的な画像は保存・転送しないでください。それ以外のスクリーンショットなどの証拠は削除せず保管してください。")}</p>
+      <p>{L("運営が内容を確認し、必要に応じて関係機関と連携する場合があります。")}</p>
+    </section>
     <p className="text-sm leading-7 text-slate-300">{L("ログインできない場合や、退会後のお問い合わせもメールで受け付けます。支払い・返金については、分かる範囲で購入日時や購入番号をお知らせください。パスワード、カード番号、保護者の同意ページのリンクは送らないでください。")}</p>
     <p className="text-sm leading-7 text-slate-300">{L("ログインしている場合は、マイページの")}<Link href="/me/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("も利用できます。")}</p>
     <section className="space-y-2">

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,6 +21,7 @@ import (
 // minorDeclarationReq は、購入の操作で一緒に送る宣言。ShownAt・CheckedAt は、画面に宣言を出した時刻と
 // チェックを入れた時刻（利用者の端末の時計）。証跡として残すだけで、有無や値で購入を止めない。
 type minorDeclarationReq struct {
+	GuardianEmail      string     `json:"guardian_email,omitempty"`
 	GuardianPermission bool       `json:"guardian_permission"`
 	ShownAt            *time.Time `json:"guardian_permission_shown_at,omitempty"`
 	CheckedAt          *time.Time `json:"guardian_permission_checked_at,omitempty"`
@@ -27,10 +29,11 @@ type minorDeclarationReq struct {
 
 // minorPurchase は、宣言の記録に写す取引の中身。
 type minorPurchase struct {
-	refType string
-	refID   uuid.UUID
-	amount  int32
-	coachID *uuid.UUID
+	paymentID *uuid.UUID
+	refType   string
+	refID     uuid.UUID
+	amount    int32
+	coachID   *uuid.UUID
 }
 
 // errMinorDeclarationRequired は、購入前チェックがないときの互換エラーコード。
@@ -341,8 +344,14 @@ func recordPurchaseNotice(ctx context.Context, q *db.Queries, account db.Profile
 	}
 	declarationText := "保護者に許可をもらいました"
 	noticeText := "未成年の方は、購入前に保護者の許可を取ってください。許可がない場合は購入できません。"
+	var email *string
+	if purchase.paymentID != nil {
+		address := strings.TrimSpace(decl.GuardianEmail)
+		email = &address
+	}
 	amount := purchase.amount
 	return q.InsertMinorPurchaseDeclaration(ctx, db.InsertMinorPurchaseDeclarationParams{
+		GuardianEmail: email, GuardianPaymentID: purchase.paymentID,
 		ID: uuid.New(), MinorID: account.ID, RefType: purchase.refType, RefID: purchase.refID, TextVersion: purchaseNoticeVersion,
 		DeclarationText: &declarationText, NoticeText: &noticeText, AmountYen: &amount, CoachID: purchase.coachID,
 		ClientShownAt: clientTime(decl.ShownAt, now), ClientCheckedAt: clientTime(decl.CheckedAt, now),

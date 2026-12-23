@@ -167,7 +167,7 @@ for (const supportList of [false, true]) {
     const { container, root } = await renderPage();
     try {
       expect(container.textContent).toContain("腕振り");
-      expect(container.querySelector("textarea")).toBeNull();
+      expect(container.querySelector("textarea:not(fieldset textarea)")).toBeNull();
       expect(container.textContent).not.toContain("質問する（");
       expect(container.textContent).not.toContain("追加質問");
       const next = container.querySelector('nav[aria-label="次の依頼"]')!;
@@ -354,11 +354,19 @@ it.each(["success", "conflict"])("通報の結果が %s ならその画面内で
   const { container, root } = await renderPage();
   try {
     const button = [...container.querySelectorAll("button")].find((b) => b.textContent === "この返答を通報する")!;
+    const select = container.querySelector("fieldset select")!;
+    const input = container.querySelector("fieldset textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "child_safety");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "DMが届いた");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await click(button);
     expect(apiFetch).toHaveBeenCalledWith("/v1/reports", expect.objectContaining({
       method: "POST",
       token: "token",
-      body: JSON.stringify({ target_type: "review_response", target_id: "review-1", reason: "other", detail: "" }),
+      body: JSON.stringify({ target_type: "review_response", target_id: "review-1", reason: "child_safety", detail: "DMが届いた" }),
     }));
     expect(container.textContent).not.toContain("この返答を通報する");
     expect(container.textContent).toContain("通報しました。運営が確認します。");
@@ -1460,4 +1468,12 @@ it("shows the removal notice after release", async () => {
   } finally {
     await teardown(root, container);
   }
+});
+
+it("返答前でも直接連絡を通報できる", async () => {
+  const { container, root } = await renderWith({ response: null, extra: { status: "in_review", due_at: new Date().toISOString() } });
+  try {
+    expect(container.querySelector('a[href="/contact#child-safety"]')).toBeTruthy();
+    expect(container.textContent).toContain("連絡先を聞かれたり");
+  } finally { await teardown(root, container); }
 });

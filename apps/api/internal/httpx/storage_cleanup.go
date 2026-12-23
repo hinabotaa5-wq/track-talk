@@ -31,6 +31,7 @@ type storageCleanupResult struct {
 	MajorHosts     int64 `json:"major_hosts_deleted"`
 	GuardianRecord int64 `json:"guardian_records_deleted"`
 	// 退会した未成年の、購入のたびの宣言の記録（保護者同意の記録と同じく、本人が23歳になる月の終わりまで）。
+	GuardianEmails   int64 `json:"guardian_emails_cleared"`
 	MinorDeclaration int64 `json:"minor_purchase_declarations_deleted"`
 	// 海外コーチへの提供記録のうち、最後の提供（未提供は同意）から3年を過ぎたもの（本体 #1557）。
 	ForeignProvision int64 `json:"foreign_provision_records_deleted"`
@@ -140,6 +141,7 @@ func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
 				KeepUntilAge: minorRecordRetentionAge, Now: now, Cutoff: legacyCutoff,
 			})
 		})},
+		{"guardian_emails", count(&out.GuardianEmails, func(ctx context.Context) (int64, error) { return s.q.ClearExpiredGuardianEmails(ctx, now) })},
 		{"minor_declarations", count(&out.MinorDeclaration, func(ctx context.Context) (int64, error) {
 			return s.q.DeleteExpiredMinorPurchaseDeclarations(ctx, db.DeleteExpiredMinorPurchaseDeclarationsParams{
 				KeepUntilAge: minorRecordRetentionAge, Now: now, Cutoff: legacyCutoff,

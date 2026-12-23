@@ -1456,7 +1456,8 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fields["target_id"] = "IDが不正です"
 	}
-	if e := ReportReason(req.Reason); e != "" {
+	reviewSafety := req.TargetType == "review_response" && (req.Reason == "child_safety" || req.Reason == "off_platform_contact")
+	if e := ReportReason(req.Reason); !reviewSafety && e != "" {
 		fields["reason"] = e
 	}
 	if e := ReportDetail(req.Detail); e != "" {

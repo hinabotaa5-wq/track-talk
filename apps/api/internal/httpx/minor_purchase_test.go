@@ -67,7 +67,7 @@ func TestMinorPurchaseNeedsDeclarationNotGuardianConsent(t *testing.T) {
 	if rec := doJSON(t, h, "POST", checkout, tm, map[string]any{"method": "card"}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "guardian_permission_required") {
 		t.Fatalf("reopen without declaration %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := doJSON(t, h, "POST", checkout, tm, map[string]any{"method": "paypay", "guardian_permission": true}); rec.Code != http.StatusOK {
+	if rec := doJSON(t, h, "POST", checkout, tm, map[string]any{"method": "paypay", "guardian_email": "parent@example.org", "guardian_permission": true}); rec.Code != http.StatusOK {
 		t.Fatalf("reopen %d %s", rec.Code, rec.Body.String())
 	}
 	if n, _ := declarationsFor(t, minor, "review", first); n != 2 {

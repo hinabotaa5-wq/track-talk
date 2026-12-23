@@ -884,6 +884,7 @@ export default function CoachReviewRequestPage() {
 
       <section aria-label={L("選手の依頼")} className="space-y-3 rounded-2xl border border-white/20 glass bg-white/5 p-4">
         <h2 className="text-sm font-semibold text-slate-300">{L("選手の依頼")}</h2>
+        {request.athlete_minor ? <p className="font-semibold text-amber-200">{L("選手（未成年）")}</p> : null}
         {/* プレミアムは動画ごとに記入欄とタイム・風速を併記する（旧依頼はグループごと。本体 #2285）。 */}
         {isPremium(request) ? (
           <>

@@ -1736,22 +1736,27 @@ type MenuContestVote struct {
 }
 
 type MinorPurchaseDeclaration struct {
-	ID                 uuid.UUID  `json:"id"`
-	MinorID            uuid.UUID  `json:"minor_id"`
-	RefType            string     `json:"ref_type"`
-	RefID              uuid.UUID  `json:"ref_id"`
-	TextVersion        string     `json:"text_version"`
-	DeclaredAt         time.Time  `json:"declared_at"`
-	AccountDeletedAt   *time.Time `json:"account_deleted_at"`
-	LastTransactionAt  *time.Time `json:"last_transaction_at"`
-	BirthMonth         *time.Time `json:"birth_month"`
-	DeclarationText    *string    `json:"declaration_text"`
-	NoticeText         *string    `json:"notice_text"`
-	AmountYen          *int32     `json:"amount_yen"`
-	CoachID            *uuid.UUID `json:"coach_id"`
-	DeclaredBirthMonth *time.Time `json:"declared_birth_month"`
-	ClientShownAt      *time.Time `json:"client_shown_at"`
-	ClientCheckedAt    *time.Time `json:"client_checked_at"`
+	ID                  uuid.UUID  `json:"id"`
+	MinorID             uuid.UUID  `json:"minor_id"`
+	RefType             string     `json:"ref_type"`
+	RefID               uuid.UUID  `json:"ref_id"`
+	TextVersion         string     `json:"text_version"`
+	DeclaredAt          time.Time  `json:"declared_at"`
+	AccountDeletedAt    *time.Time `json:"account_deleted_at"`
+	LastTransactionAt   *time.Time `json:"last_transaction_at"`
+	BirthMonth          *time.Time `json:"birth_month"`
+	DeclarationText     *string    `json:"declaration_text"`
+	NoticeText          *string    `json:"notice_text"`
+	AmountYen           *int32     `json:"amount_yen"`
+	CoachID             *uuid.UUID `json:"coach_id"`
+	DeclaredBirthMonth  *time.Time `json:"declared_birth_month"`
+	ClientShownAt       *time.Time `json:"client_shown_at"`
+	ClientCheckedAt     *time.Time `json:"client_checked_at"`
+	GuardianEmail       *string    `json:"guardian_email"`
+	GuardianPaymentID   *uuid.UUID `json:"guardian_payment_id"`
+	GuardianPurchasedAt *time.Time `json:"guardian_purchased_at"`
+	GuardianCoachName   *string    `json:"guardian_coach_name"`
+	GuardianSentAt      *time.Time `json:"guardian_sent_at"`
 }
 
 type MonthlyPriceRateRecord struct {

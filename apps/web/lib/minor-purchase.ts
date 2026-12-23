@@ -1,3 +1,4 @@
+import { L } from "./i18n";
 import { useCallback, useRef, useState } from "react";
 import type { Profile } from "./types";
 
@@ -38,7 +39,12 @@ export function minorDeclarationBody(required: boolean, checked: boolean, log: M
 
 // useMinorDeclaration は、宣言のチェックの状態と、表示した時刻・チェックを入れた時刻を持つ。
 // 表示した時刻は最初に出した時のまま、チェックの時刻は最後にチェックを入れた時にする（外したら消す）。
-export function useMinorDeclaration() {
+export function useMinorDeclaration(registeredEmail?: string) {
+  const [email, setEmail] = useState("");
+  const address = email.trim();
+  const emailError = !address ? L("保護者のメールアドレスを入力してください。")
+    : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254 ? L("保護者のメールアドレスの形式を確認してください。")
+    : address.toLowerCase() === registeredEmail?.trim().toLowerCase() ? L("本人の登録メールアドレスは使えません。保護者のメールアドレスを入力してください。") : "";
   const [checked, setCheckedState] = useState(false);
   const log = useRef<MinorDeclarationLog>({});
   const setChecked = useCallback((value: boolean) => {
@@ -49,9 +55,11 @@ export function useMinorDeclaration() {
     if (!log.current.shownAt) log.current = { ...log.current, shownAt: new Date().toISOString() };
   }, []);
   const reset = useCallback(() => {
+    setEmail("");
     setCheckedState(false);
     log.current = {};
   }, []);
   const body = useCallback((required: boolean) => minorDeclarationBody(required, checked, log.current), [checked]);
-  return { checked, setChecked, markShown, body, reset };
+  const reviewBody = (required: boolean) => required ? { ...body(true), guardian_email: address } : {};
+  return { checked, setChecked, markShown, body, reset, reviewBody, guardian: { email, setEmail, emailError } };
 }

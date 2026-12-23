@@ -215,6 +215,12 @@ func (s *Server) getCoachReviewRequest(w http.ResponseWriter, r *http.Request) {
 	out := s.coachRequestJSON(rr, coachSeesVideo(rr))
 	// 申込で選手が任意で書いた選手情報（本体 #1013 補足）。相談内容と並べて詳細で見せる。未入力は null。
 	addCoachAthleteInfo(out, rr)
+	athlete, err := s.q.GetProfileByID(r.Context(), rr.RequesterID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		MapDBError(w, err)
+		return
+	}
+	out["athlete_minor"] = purchaseNoticeRequired(athlete, time.Now())
 	if err := s.withResponse(r.Context(), out, rr.ID); err != nil {
 		MapDBError(w, err)
 		return

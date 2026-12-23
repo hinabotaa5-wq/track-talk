@@ -26,7 +26,7 @@ func TestMinorDeclarationRecordsEvidence(t *testing.T) {
 	shown := time.Now().Add(-2 * time.Minute).UTC().Truncate(time.Second)
 	checked := shown.Add(30 * time.Second)
 	rec := doJSON(t, h, "POST", "/v1/coaching/requests/"+id+"/checkout", tm, map[string]any{
-		"method": "paypay", "guardian_permission": true,
+		"method": "paypay", "guardian_email": "parent@example.org", "guardian_permission": true,
 		"guardian_permission_shown_at": shown.Format(time.RFC3339), "guardian_permission_checked_at": checked.Format(time.RFC3339),
 	})
 	if rec.Code != http.StatusOK {
@@ -34,7 +34,7 @@ func TestMinorDeclarationRecordsEvidence(t *testing.T) {
 	}
 	// 端末の時計が大きく狂っている時刻は残さない（宣言そのものは受け付ける）。
 	rec = doJSON(t, h, "POST", "/v1/coaching/requests/"+id+"/checkout", tm, map[string]any{
-		"method": "paypay", "guardian_permission": true,
+		"method": "paypay", "guardian_email": "parent@example.org", "guardian_permission": true,
 		"guardian_permission_shown_at": "2001-01-01T00:00:00Z", "guardian_permission_checked_at": time.Now().Add(time.Hour).Format(time.RFC3339),
 	})
 	if rec.Code != http.StatusOK {

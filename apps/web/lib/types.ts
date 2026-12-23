@@ -263,7 +263,7 @@ export type AdminReport = {
   id: string;
   target_type: "post" | "comment" | "injury_note" | "review_response" | "coaching_message" | "coaching_consultation" | "practice_rating";
   target_id: string;
-  reason: "spam" | "harassment" | "misinfo" | "other";
+  reason: "spam" | "harassment" | "misinfo" | "other" | "off_platform_contact" | "child_safety";
   detail: string;
   status: "open" | "reviewed" | "actioned" | "dismissed";
   created_at: string;
@@ -1095,6 +1095,7 @@ export type WorkOrderTerms = {
 export type WorkOrder = { id: string; terms_version: number; terms: WorkOrderTerms; created_at: string; delivered_at?: string };
 
 export type CoachReviewRequest = Omit<ReviewRequest, "video_url" | "thumbnail_url" | "rating"> & {
+  athlete_minor?: boolean;
   video_url?: string;
   thumbnail_url?: string;
   work_order?: WorkOrder;

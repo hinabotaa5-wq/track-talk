@@ -50,6 +50,18 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); setActiveLocale("ja"); });
 
 // 必須欄「動画の中でどの選手か」（本体 #1175）を埋める。相談内容を入れる既存のテストは、合わせてこの欄も埋める。
+function fillGuardian(email = "parent@example.org") {
+  const input = container.querySelector<HTMLInputElement>('input[type="email"]');
+  if (!input) return;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, email);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function acceptDeclaration() {
+  fillGuardian();
+  container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+}
+
 function fillSubject(value = "3レーン、青いユニフォーム") {
   const input = document.querySelector<HTMLInputElement>('input[name="subject_description"]');
   if (!input) return;
@@ -93,6 +105,7 @@ it("成人と確定できる人には購入前チェックを出さない。未�
   const guardianBox = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
     .find((b) => b.closest("label")?.textContent?.includes("保護者に許可をもらいました"));
   expect(guardianBox).toBeUndefined();
+  expect(container.querySelector('input[type="email"]')).toBeNull();
   expect(container.textContent).not.toContain("保護者に許可をもらいました");
   expect(container.textContent).not.toContain("未成年の方は、保護者の同意のチェックが必要です。");
   await act(async () => root.unmount());
@@ -279,7 +292,7 @@ it("動画は選択時にアップロードを始め、確認画面では進捗�
   Object.defineProperty(input, "files", { value: [file] });
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
   await act(async () => {});
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   expect(submit.textContent).toBe("申込み内容を確認する");
   const contactMessage = "外部の連絡先（URL・メール・SNS IDなど）は送れません。";
@@ -368,7 +381,7 @@ it("?coach= で受付中のコーチを初期選択する（本体 #643）", asy
   const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, "files", { value: [new File(["x"], "run.mp4", { type: "video/mp4" })] });
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
 });
 
@@ -509,7 +522,7 @@ it("W3: 200m を選んで最終確認へ進むと「種目」行が200mになり
   });
   // 申込の動画は必須（#1036）なので、動画を1本選んでから確認画面へ進む。
   await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   await act(async () => container.querySelector("form")!.requestSubmit());
   await act(async () => {});
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
@@ -689,7 +702,7 @@ it.each([true])("相談内容を必須にして申込を送る（動画あり=%s
     Object.defineProperty(input, "files", { value: [new File(["x"], "run.mp4", { type: "video/mp4" })] });
     await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
   }
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   const form = container.querySelector("form")!;
   const textarea = form.querySelector("#review-question")!;
   expect(form.checkValidity()).toBe(false);
@@ -740,7 +753,8 @@ it("コーチ未選択では理由を表示し、コーチを選ぶと消える"
 // チェックを入れてください。」を理由として出す（下の「同意が未チェックの間は…」のテスト）。
 const minorReason = "未成年の方は、保護者の同意のチェックが必要です。";
 
-it("未成年宣言が必要で未チェックでは旧い理由文を出さず、ボタンは無効のまま。チェックすると有効になる", async () => {
+it("未成年宣言が必要で未チェックでは旧い理由文を出さず、ボタンは無効のまま。チェックと保護者メールで有効になる", async () => {
+  mocks.auth.session = { user: { email: "player@example.org" } };
   window.history.replaceState(null, "", "/coaching/new?coach=c1");
   mockReviewOpen([reviewCoach("c1")]);
   await render();
@@ -758,6 +772,14 @@ it("未成年宣言が必要で未チェックでは旧い理由文を出さず�
   expect(paragraphExactly("上の同意・宣言にチェックを入れてください。")).toBeFalsy();
   expect(submit.nextElementSibling?.querySelector('[data-testid="submit-reason-minor-declaration"]')?.textContent).toBe("購入前の注意事項を確認して、チェックを入れてください。");
   await act(async () => { box.click(); });
+  expect(submit.disabled).toBe(true);
+  expect(container.textContent).toContain("保護者のメールアドレスを入力してください。");
+  await act(async () => fillGuardian("bad"));
+  expect(container.textContent).toContain("形式を確認");
+  await act(async () => fillGuardian("PLAYER@example.org"));
+  expect(container.textContent).toContain("本人の登録メールアドレスは使えません");
+  expect(submit.disabled).toBe(true);
+  await act(async () => fillGuardian());
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   expect(container.textContent).not.toContain(minorReason);
 });
@@ -786,7 +808,7 @@ it("条件が全てそろうと理由が表示されず、確認ボタンが有�
   mockReviewOpen([reviewCoach("c1")]);
   await render();
   await act(async () => {});
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
   expect(paragraphExactly("コーチを選んでください。")).toBeFalsy();
   expect(paragraphExactly(minorReason)).toBeFalsy();
@@ -846,7 +868,7 @@ async function openReviewConfirm({ usd = false, usdCoupon = false, video = new F
   });
   if (video) await pickVideo(video);
   if (usdCoupon) await act(async () => button("米ドルクーポンを使う")!.click());
-  if (!usd) await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  if (!usd) await act(async () => acceptDeclaration());
   await act(async () => container.querySelector("form")!.requestSubmit());
   await act(async () => {});
   expect(confirmSection()).not.toBeNull();
@@ -1061,7 +1083,7 @@ it("T5: バックグラウンドの失敗をフォーム側に知らせ、確定
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
     fillSubject();
   });
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   await act(async () => container.querySelector("form")!.requestSubmit());
   await act(async () => {});
   await pressConfirm();
@@ -1151,7 +1173,7 @@ it("T15: 離脱すると入力は消え、再訪後は通常どおり動画を�
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
     fillSubject();
   });
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   await act(async () => container.querySelector("form")!.requestSubmit());
   await act(async () => {});
   await pressConfirm();
@@ -1233,7 +1255,7 @@ it.each([
   await renderCoupons(search, coupons);
   expect(pressed(chip)).toBe("true");
   const declaration = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
-  if (declaration && !declaration.checked) await act(async () => declaration.click());
+  if (declaration && !declaration.checked) await act(async () => { fillGuardian(); declaration.click(); });
   const textarea = container.querySelector("#review-question")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "後半に失速します。");
@@ -1347,7 +1369,7 @@ it.each([true, false])("B4: 選手情報の任意4欄を確認画面と送信内
   }
   // 申込の動画は必須（#1036）。
   await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   await act(async () => form.requestSubmit());
   const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
   const labels = [...confirm.querySelectorAll("dt")].map((d) => d.textContent);
@@ -1392,7 +1414,7 @@ it("B4: 選手情報に連絡先らしき文字列があると確認画面に進
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(goal, "090-1234-5678");
     goal.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   await act(async () => form.requestSubmit());
   expect(container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')).toBeNull();
   expect(goal.closest("label")!.querySelector('[role="alert"]')?.textContent).toContain("外部の連絡先");
@@ -1460,7 +1482,7 @@ it("?pay=coupon はクーポンを初期選択し、確認画面に内訳を出�
   await renderCoupons("&pay=coupon", 1);
   expect(pressed("¥1,000クーポン")).toBe("true");
   // 差額をカードで払うので、購入ごとの確認のチェックが要る。
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   const confirm = await fillAndConfirm();
   const rows = confirm.textContent ?? "";
   expect(rows).toContain("価格8,000円（税込）");
@@ -1516,7 +1538,7 @@ it("金額がちょうど ¥3,000 なら固定額クーポンを選べて確認�
   expect(chipButton?.getAttribute("aria-pressed")).toBe("true");
   expect(paymentFieldset()?.textContent).not.toContain("クーポンは3,000円以上の申込みで使えます");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')?.textContent).toContain("価格 3,000円（税込） − クーポン 1,000円 ＝ お支払い 2,000円（税込）");
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   const confirm = await fillAndConfirm();
   expect(confirm.textContent).toContain("クーポン−1,000円（クーポン1枚）");
   expect(confirm.textContent).toContain("お支払い額2,000円（税込）");
@@ -1529,7 +1551,7 @@ it("?pay=coupon で開いても金額が ¥3,000 未満ならクーポンの選�
   expect(pressed("¥1,000クーポン")).toBe("false");
   expect(pressed("2,999円")).toBe("true");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')).toBeNull();
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   const confirm = await fillAndConfirm();
   expect(confirm.textContent).not.toContain("クーポン1枚");
   const body = await postedBody(confirm, "確定してお支払いへ");
@@ -1588,7 +1610,7 @@ async function openSubjectForm() {
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await pickVideo(new File(["x"], "run.mp4", { type: "video/mp4" }));
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => acceptDeclaration());
   return form;
 }
 const subjectInput = () => container.querySelector<HTMLInputElement>('input[name="subject_description"]')!;
@@ -1655,7 +1677,7 @@ it("T7: 連絡先らしき文字列では確認画面へ進めず、欄に連絡
 // 対象・カード文言は日本語表示では出さない（運営者決定 2026-12-15）。英語表示では出す。
 it("日本語表示の最終確認では対象・カード文言が出ない（クーポン一部利用＋現金払い）", async () => {
   await renderCoupons("&pay=coupon", 1);
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   const confirm = await fillAndConfirm();
   expect(confirm.querySelector('[data-testid="eligibility-card-notice"]')).toBeNull();
 });
@@ -1670,7 +1692,7 @@ it("#1574 T5: 英語表示では2文が空白で区切られて出て、APIエ�
   installEnglish(en);
   setActiveLocale("en");
   await renderCoupons("&pay=coupon", 1);
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   // 英語表示の選手 × 日本語のコーチは言語が異なるので、翻訳同意の黄色枠（英語）が出る（本体 #2023 T12・W8）。
   const translationBox = container.querySelector('[data-testid="translation-consent"]')!;
   expect(translationBox.textContent).toContain("About translation of your exchanges");
@@ -1742,7 +1764,7 @@ it("割合クーポンを最低利用額未満で選べ、固定額だけに理�
   expect(fixed?.disabled).toBe(true);
   expect(fixed?.textContent).toContain("クーポンは3,000円以上の申込みで使えます");
   expect(container.querySelector('[aria-label="クーポンの内訳"]')?.textContent).toContain("クーポン 375円 ＝ お支払い 1,125円");
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
   const confirm = await fillAndConfirm();
   expect(confirm.textContent).toContain("クーポン−375円（クーポン1枚）");
   expect(await postedBody(confirm, "確定してお支払いへ")).toMatchObject({ use_coupon: true, coupon_id: "percent" });
@@ -1844,7 +1866,7 @@ async function openTranslationForm(locale: string | undefined, request: () => Pr
   await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
   await act(async () => {});
   // 購入前の注意事項（最初のチェック）。
-  await act(async () => { container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click(); });
+  await act(async () => { acceptDeclaration(); });
 }
 const translationBox = () => container.querySelector('[data-testid="translation-consent"]');
 const tcSubmit = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;

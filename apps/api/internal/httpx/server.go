@@ -636,6 +636,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/coach/requests/{id}/start", s.startReviewWork)
 				// 運営のお金の動き（送金と返金）
 				r.Get("/admin/coaching/payments", s.adminCapturedPayments)
+				r.Get("/admin/coaching/payments/{id}/guardian", s.adminGuardianPurchase)
+				r.Post("/admin/coaching/payments/{id}/guardian", s.adminGuardianPurchase)
 				r.Post("/admin/coaching/payments/{id}/refund", s.adminCapturedRefund)
 				r.Get("/admin/coaching/payouts", s.adminCoachPayouts)
 				r.Post("/admin/coaching/payouts/run", s.adminRunCoachPayouts)
