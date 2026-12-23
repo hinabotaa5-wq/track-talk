@@ -112,8 +112,9 @@ function useAdminList<T>(path: string, key: "reports" | "inquiries", enabled: bo
 // タブの赤バッジに出す未対応数（本体 #2384）。GET /v1/admin/counts を管理者確定後に1回読む。
 // 一覧の meta.total（全件数）とは別物で、通報は status=open、問い合わせ系は未返信（responded_at が空）の件数。
 // 取得に失敗したらバッジを出さないだけで、画面は止めない。reload は対応操作のあとの読み直し用。
-type AdminCounts = { reports: number; feedback: number; contact: number; requests: number };
-const noAdminCounts: AdminCounts = { reports: 0, feedback: 0, contact: 0, requests: 0 };
+// coaches はコーチタブの要対応（本体 #2385）：審査待ちのコーチ応募数＋承認待ちの価格申請数（応募時の希望価格は含まない）。
+type AdminCounts = { reports: number; feedback: number; contact: number; requests: number; coaches: number };
+const noAdminCounts: AdminCounts = { reports: 0, feedback: 0, contact: 0, requests: 0, coaches: 0 };
 
 function badgeCount(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
@@ -133,6 +134,7 @@ function useAdminCounts(enabled: boolean, token: string | null) {
           feedback: badgeCount(d?.feedback_unresponded),
           contact: badgeCount(d?.contact_unresponded),
           requests: badgeCount(d?.requests_unresponded),
+          coaches: badgeCount(d?.coach_applications_pending) + badgeCount(d?.coach_prices_pending),
         });
       })
       .catch(() => {});
@@ -418,7 +420,7 @@ function CoachProbationAdmin({ token }: { token: string | null }) {
 }
 
 // コーチの応募の審査。審査中の応募を承認か見送りにし、承認済みのコーチを止めたり戻したりする。
-function CoachesAdmin({ token }: { token: string | null }) {
+function CoachesAdmin({ token, onReviewed }: { token: string | null; onReviewed?: () => void }) {
   const confirmDialog = useConfirm();
   const [status, setStatus] = useState<CoachStatus>("pending");
   const [items, setItems] = useState<AdminCoachApplication[]>([]);
@@ -452,6 +454,8 @@ function CoachesAdmin({ token }: { token: string | null }) {
     try {
       await apiFetch(`/v1/admin/coach-applications/${a.profile_id}/${action}`, { method: "POST", token });
       setMessage(`${label}にしました`);
+      // 審査待ちが減るので、コーチタブの赤バッジを読み直す（本体 #2385）。
+      onReviewed?.();
       await load();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : `${label}にできませんでした`);
@@ -1144,7 +1148,8 @@ export default function AdminPage() {
     { id: "contact", label: "お問い合わせ", badge: unhandled.contact, icon: Mail },
     { id: "requests", label: "商品リクエスト", badge: unhandled.requests, icon: FileText },
     { id: "products", label: "商品", icon: Box },
-    { id: "coaches", label: "コーチ", icon: UserRound },
+    // 応募の審査待ち＋価格申請の承認待ち（本体 #2385）。価格申請の承認は別ページなので、戻って開き直すと読み直される。
+    { id: "coaches", label: "コーチ", badge: unhandled.coaches, icon: UserRound },
     { id: "personal", label: "パーソナル", icon: PersonStanding },
     // 送金の API はコーチングを提供するまで 404 なので、タブも出さない。
     ...(coachingEnabled ? ([{ id: "payouts", label: "送金", icon: CreditCard }] as { id: Tab; label: string; icon: LucideIcon }[]) : []),
@@ -1178,7 +1183,7 @@ export default function AdminPage() {
         ))}
       </div>
       {tab === "products" ? <ProductsAdmin token={token} /> : null}
-      {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink><AdminNavLink href="/admin/coaching/coach-matrix">コーチ判定マトリクス（米国）</AdminNavLink></div><CoachesAdmin token={token} /></> : null}
+      {tab === "coaches" ? <><div className="space-y-2"><AdminNavLink href="/admin/coaching/prices">{L("コーチの価格申請")}</AdminNavLink><AdminNavLink href="/admin/coaching/invites">{L("コーチ招待コード")}</AdminNavLink><AdminNavLink href="/admin/coaching/coach-matrix">コーチ判定マトリクス（米国）</AdminNavLink></div><CoachesAdmin token={token} onReviewed={reloadCounts} /></> : null}
       {tab === "personal" ? <><CoachingContractsAdmin token={token} /><div className="space-y-2"><AdminNavLink href="/admin/coaching/reconciliation">コーチングの会計照合</AdminNavLink><AdminNavLink href="/admin/coaching/consultations">追加相談・返金管理</AdminNavLink><AdminNavLink href="/admin/coaching/identity">コーチの特商法の登録情報</AdminNavLink><AdminNavLink href="/admin/privacy">プライバシー請求の管理</AdminNavLink></div></> : null}
       {tab === "payouts" ? <><AdminNavLink href="/admin/coaching/payments">スタンダード・追加質問の返金管理</AdminNavLink><AdminNavLink href="/admin/ops">運用監視</AdminNavLink><AdminNavLink href="/admin/coaching/health-review">健康情報の審査</AdminNavLink><AdminNavLink href="/admin/coaching/answer-similarity">回答の類似の記録</AdminNavLink><AdminNavLink href="/admin/coaching/rewards">合意通貨の報酬明細</AdminNavLink><PayoutsAdmin token={token} /></> : null}
       {tab === "meets" ? <MeetSessionsAdmin token={token} /> : null}

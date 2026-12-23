@@ -1,6 +1,7 @@
 package httpx_test
 
 // 本体 #1992：運営者通知メールの送信に失敗したら印を戻して再送し、欠落をログで検知できるようにする。
+// アプリ内通知へ移した6種（本体 #2385）は、管理者がいない・ベルを作れないときを送信失敗として同じく扱う。
 
 import (
 	"net/http"
@@ -26,22 +27,24 @@ func expectOperatorMails(t *testing.T, before, want int, when string) {
 	}
 }
 
-// 価格申請：送信失敗で印が NULL に戻り、復旧後の tick で送られて印が付く。
-func TestCoachPriceOperatorNoticeRetriesAfterMailFailure(t *testing.T) {
+// 価格申請：管理者がいない（届けられない）と印が NULL に戻り、復旧後の tick で送られて印が付く。
+func TestCoachPriceOperatorNoticeRetriesAfterDeliveryFailure(t *testing.T) {
 	h, _ := setupStripeConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
 	admin := adminToken(t, h)
 	coach, tc := onDutyCoach(t, h, admin)
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/prices/standard", tc, map[string]any{"price_yen": 1500}); rec.Code != http.StatusOK {
 		t.Fatalf("apply %d %s", rec.Code, rec.Body)
 	}
 	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes'
 		WHERE coach_id = $1 AND status = 'pending'`, coach)
 	logs := captureOperatorLogs(t)
-	testMailDown.Store(true)
+	restore := withoutAdmins(t)
 	tickOperatorNotice(t, h)
-	testMailDown.Store(false)
-	expectOperatorMails(t, before, 0, "while mail is down")
+	restore()
+	if got := bells.n(); got != 0 {
+		t.Fatalf("bells without admins = %d, want 0", got)
+	}
 	if n := scalar(t, `SELECT count(*) FROM coach_price_applications WHERE coach_id=$1 AND status='pending' AND operator_notice_sent_at IS NULL`, coach); n != 1 {
 		t.Fatalf("mark not released: %d", n)
 	}
@@ -49,12 +52,17 @@ func TestCoachPriceOperatorNoticeRetriesAfterMailFailure(t *testing.T) {
 		t.Fatalf("no ERROR log: %s", logs)
 	}
 	tickOperatorNotice(t, h)
-	expectOperatorMails(t, before, 1, "after recovery")
+	if got := bells.n(); got != 1 {
+		t.Fatalf("bells after recovery = %d, want 1", got)
+	}
 	if n := scalar(t, `SELECT count(*) FROM coach_price_applications WHERE coach_id=$1 AND status='pending' AND operator_notice_sent_at IS NOT NULL`, coach); n != 1 {
 		t.Fatalf("mark not set after send: %d", n)
 	}
 	tickOperatorNotice(t, h)
-	expectOperatorMails(t, before, 1, "after second tick")
+	if got := bells.n(); got != 1 {
+		t.Fatalf("bells after second tick = %d, want 1", got)
+	}
+	bells.assertNoMail()
 }
 
 // 支払い完了：送信失敗で印が戻り、次の判定（00/30分）で送られる。
@@ -128,8 +136,8 @@ func TestDisputeOperatorNoticeRetriesFromStoredRecord(t *testing.T) {
 	expectOperatorMails(t, before, 1, "after resend")
 }
 
-// 口座登録完了：送信失敗で再送待ちになり、5分後の tick で送る。
-func TestCoachPayoutOperatorNoticeRetriesAfterMailFailure(t *testing.T) {
+// 口座登録完了：届けられないと再送待ちになり、5分後の tick で送る。
+func TestCoachPayoutOperatorNoticeRetriesAfterDeliveryFailure(t *testing.T) {
 	h, f := setupStripeConfig(t, func(cfg *config.Config) { cfg.CoachingTickSecret = "tick-secret" })
 	tadmin := adminToken(t, h)
 	id := uuid.New()
@@ -145,24 +153,33 @@ func TestCoachPayoutOperatorNoticeRetriesAfterMailFailure(t *testing.T) {
 		t.Fatalf("onboarding %d", rec.Code)
 	}
 	account := "acct_" + id.String()
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	f.setEnabled(account, true)
-	testMailDown.Store(true)
+	restore := withoutAdmins(t)
 	if rec := stripeWebhook(t, h, testConnectWebhookSecret, "account.updated", map[string]any{"id": account, "payouts_enabled": true}); rec.Code != http.StatusOK {
 		t.Fatalf("account.updated %d", rec.Code)
 	}
-	testMailDown.Store(false)
-	expectOperatorMails(t, before, 0, "while mail is down")
-	tickOperatorNotice(t, h)
-	expectOperatorMails(t, before, 0, "before 5 minutes")
-	execSQLArgs(t, `UPDATE coach_profiles SET updated_at = now() - interval '6 minutes' WHERE profile_id=$1`, id)
-	tickOperatorNotice(t, h)
-	expectOperatorMails(t, before, 1, "after 5 minutes")
-	if m := lastOperatorMail(t); m.Subject != "コーチの受け取り口座登録が完了しました" || !strings.Contains(m.Text, "テストコーチ") {
-		t.Fatalf("mail %q %s", m.Subject, m.Text)
+	restore()
+	if got := bells.n(); got != 0 {
+		t.Fatalf("bells without admins = %d, want 0", got)
 	}
 	tickOperatorNotice(t, h)
-	expectOperatorMails(t, before, 1, "after second tick")
+	if got := bells.n(); got != 0 {
+		t.Fatalf("bells before 5 minutes = %d, want 0", got)
+	}
+	execSQLArgs(t, `UPDATE coach_profiles SET updated_at = now() - interval '6 minutes' WHERE profile_id=$1`, id)
+	tickOperatorNotice(t, h)
+	if got := bells.n(); got != 1 {
+		t.Fatalf("bells after 5 minutes = %d, want 1", got)
+	}
+	if m := bells.last(); m.Title != "コーチの受け取り口座登録が完了しました" || !strings.Contains(m.Body, "テストコーチ") || m.URL != "/admin" {
+		t.Fatalf("bell %+v", m)
+	}
+	tickOperatorNotice(t, h)
+	if got := bells.n(); got != 1 {
+		t.Fatalf("bells after second tick = %d, want 1", got)
+	}
+	bells.assertNoMail()
 }
 
 // 72時間を過ぎた未送信は送らず、打ち切りの ERROR ログを1回だけ出す。
@@ -208,7 +225,7 @@ func TestOperatorNoticeConcurrentTicksSendOnce(t *testing.T) {
 	}
 	execSQLArgs(t, `UPDATE coach_price_applications SET updated_at = now() - interval '11 minutes'
 		WHERE coach_id = $1 AND status = 'pending'`, coach)
-	before := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	var wg sync.WaitGroup
 	for i := 0; i < 4; i++ {
 		wg.Add(1)
@@ -218,13 +235,19 @@ func TestOperatorNoticeConcurrentTicksSendOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	expectOperatorMails(t, before, 1, "after concurrent ticks")
+	if got := bells.n(); got != 1 {
+		t.Fatalf("bells after concurrent ticks = %d, want 1", got)
+	}
+	if n := scalar(t, `SELECT count(*) FROM notifications WHERE recipient_id = $1 AND title = 'コーチから価格申請がありました'`, bells.admin); n != 1 {
+		t.Fatalf("bell rows = %d, want 1", n)
+	}
+	bells.assertNoMail()
 }
 
-// 一回限りの通知（問い合わせ）は、送信に失敗しても保存は成功のまま、ERROR の定数ログが出る。
+// 即時の通知（脆弱性報告の問い合わせ）は、届けられなくても（管理者がいない）保存は成功のまま、ERROR の定数ログが出る。
 func TestOneShotOperatorNoticeFailureLogsError(t *testing.T) {
 	h := setup(t)
-	mailDown(t)
+	withoutAdmins(t)
 	logs := captureOperatorLogs(t)
 	tu := tokenWithProfile(t, uuid.New(), "一回限り確認", true)
 	rec := doJSON(t, h, http.MethodPost, "/v1/me/inquiries", tu, map[string]string{
