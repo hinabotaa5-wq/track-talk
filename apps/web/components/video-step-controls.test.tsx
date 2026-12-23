@@ -121,6 +121,29 @@ it("英語表示で日本語が残らない", async () => {
   const { video } = fakeVideo(5);
   await act(async () => root.render(<VideoStepControls video={video} scrubber />));
   const labels = [...host.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label") ?? "");
-  expect(labels).toEqual(expect.arrayContaining(["Playback position", "Back one frame", "Forward one frame", "Playback speed", "Playback speed 0.25x"]));
+  expect(labels).toEqual(expect.arrayContaining(["Playback position", "Back one frame", "Forward one frame", "Playback speed", "Playback speed 0.25x", "Full screen"]));
   expect(labels.join(" ")).not.toMatch(/[ぁ-んァ-ヶ一-龠]/);
+});
+
+it("全画面ボタンで requestFullscreen を呼び、無ければ webkitEnterFullscreen に落ちる", async () => {
+  const { video } = fakeVideo(5);
+  let standard = 0;
+  let webkit = 0;
+  Object.defineProperty(video, "requestFullscreen", { configurable: true, value: () => { standard += 1; return Promise.resolve(); } });
+  Object.defineProperty(video, "webkitEnterFullscreen", { configurable: true, value: () => { webkit += 1; } });
+  await act(async () => root.render(<VideoStepControls video={video} />));
+  await click("全画面表示");
+  expect(standard).toBe(1);
+  expect(webkit).toBe(0);
+
+  // 標準APIが無い環境（iPhone Safari相当）では webkit 側を使う。
+  Object.defineProperty(video, "requestFullscreen", { configurable: true, value: undefined });
+  await click("全画面表示");
+  expect(webkit).toBe(1);
+
+  // 標準APIが拒否されても落ちず、webkit 側を試す。
+  Object.defineProperty(video, "requestFullscreen", { configurable: true, value: () => Promise.reject(new Error("denied")) });
+  await click("全画面表示");
+  await act(async () => {});
+  expect(webkit).toBe(2);
 });
