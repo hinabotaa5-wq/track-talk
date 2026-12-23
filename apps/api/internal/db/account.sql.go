@@ -11,6 +11,45 @@ import (
 	"github.com/google/uuid"
 )
 
+const copyOrderDeliverySummaries = `-- name: CopyOrderDeliverySummaries :exec
+INSERT INTO withdraw_delivery_summaries (order_id, request_id, product, requested_at, delivered_at, athlete_opened_at, coach_id)
+SELECT o.order_id, r.id, r.plan, r.created_at, r.returned_at, r.athlete_opened_at, r.coach_id
+FROM order_records o
+JOIN review_requests r ON r.id::text = o.order_id
+WHERE (r.requester_id = $1 OR r.coach_id = $1)
+  AND o.payment_id IS NOT NULL
+ON CONFLICT (order_id) DO UPDATE SET
+    delivered_at = COALESCE(withdraw_delivery_summaries.delivered_at, EXCLUDED.delivered_at),
+    athlete_opened_at = COALESCE(withdraw_delivery_summaries.athlete_opened_at, EXCLUDED.athlete_opened_at),
+    coach_id = COALESCE(withdraw_delivery_summaries.coach_id, EXCLUDED.coach_id)
+`
+
+// 米国（USD）の注文は取引記録（order_records、注文 ID＝依頼 ID）が退会後も残るので、同じ要約をそちらへ写す（本体 #2344）。
+func (q *Queries) CopyOrderDeliverySummaries(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, copyOrderDeliverySummaries, userID)
+	return err
+}
+
+const copyReviewPaymentDeliverySummaries = `-- name: CopyReviewPaymentDeliverySummaries :exec
+INSERT INTO withdraw_delivery_summaries (review_payment_id, request_id, product, requested_at, delivered_at, athlete_opened_at, coach_id)
+SELECT p.id, r.id, r.plan, r.created_at, r.returned_at, r.athlete_opened_at, r.coach_id
+FROM review_payments p
+JOIN review_requests r ON r.id = p.request_id
+WHERE (r.requester_id = $1 OR r.coach_id = $1)
+  AND p.captured_at IS NOT NULL
+ON CONFLICT (review_payment_id) DO UPDATE SET
+    delivered_at = COALESCE(withdraw_delivery_summaries.delivered_at, EXCLUDED.delivered_at),
+    athlete_opened_at = COALESCE(withdraw_delivery_summaries.athlete_opened_at, EXCLUDED.athlete_opened_at),
+    coach_id = COALESCE(withdraw_delivery_summaries.coach_id, EXCLUDED.coach_id)
+`
+
+// 退会で依頼行が消える（選手）・担当が外れる（コーチ）前に、確定済み（capture 済み）の円の支払いへ納品要約を写す（本体 #2344）。
+// 写すのは元の依頼 ID・区分・申込み/返却/開封の時刻・コーチ ID だけ。既に写っていれば上書きせず、空いている項目だけ補う。
+func (q *Queries) CopyReviewPaymentDeliverySummaries(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, copyReviewPaymentDeliverySummaries, userID)
+	return err
+}
+
 const decrementCommentCountsForUser = `-- name: DecrementCommentCountsForUser :exec
 UPDATE posts AS p
 SET comment_count = GREATEST(p.comment_count - removed.n, 0),
@@ -361,7 +400,41 @@ SELECT
         WHERE o.user_id = $1
           AND o.paid_at IS NOT NULL AND o.provision_completed_at IS NULL
           AND o.state NOT IN ('terminal', 'canceled_refunded')
-    )::boolean AS open_usd_order
+    )::boolean AS open_usd_order,
+    -- 未解決の異議の申立て（チャージバック、本体 #2344）がある支払いの支払者は退会させない。依頼・回答・動画は証拠なので、
+    -- 退会で消させない。未解決の判定は HasOpenFraudDisputeForOrder と同じ状態の組（won・lost・warning_closed などは解決済み）。
+    -- 支払いと利用者は、添削の支払い（払った人・依頼者）、追加相談、サポート契約の支払い（依頼者・コーチ。退会で契約ごと消える）、
+    -- 取引記録（USD 注文）で結ぶ（HasLostChargeback と同じ結び方）。コーチの添削の依頼は退会しても消えないので、ここでは止めない。
+    EXISTS (
+        SELECT 1 FROM fraud_disputes d
+        WHERE d.status IN ('warning_needs_response', 'warning_under_review', 'needs_response', 'under_review')
+          AND (
+            EXISTS (SELECT 1 FROM review_payments p LEFT JOIN review_requests r ON r.id = p.request_id
+                    WHERE p.payment_intent_id = d.payment_intent_id
+                      AND (p.payer_id = $1 OR r.requester_id = $1))
+            OR EXISTS (SELECT 1 FROM coaching_consultations c
+                       WHERE c.payment_intent_id = d.payment_intent_id AND c.requester_id = $1)
+            OR EXISTS (SELECT 1 FROM coaching_payments p JOIN coaching_contracts ct ON ct.id = p.contract_id
+                       WHERE p.payment_intent_id = d.payment_intent_id
+                         AND (ct.requester_id = $1 OR ct.coach_id = $1))
+            OR EXISTS (SELECT 1 FROM coaching_consultations c JOIN coaching_contracts ct ON ct.id = c.contract_id
+                       WHERE c.payment_intent_id = d.payment_intent_id AND ct.coach_id = $1)
+            OR EXISTS (SELECT 1 FROM order_records o
+                       WHERE o.user_id = $1
+                         AND (o.payment_id = d.payment_intent_id OR o.order_id = d.order_id))
+          )
+    )::boolean AS open_dispute,
+    -- 保全ホールド（retention_hold_at、異議の自動ホールドと運営の手動ホールド）が立った自分の依頼・契約は、
+    -- 退会で消えると保全の意味がなくなるので、ホールドが外れるまで退会させない（本体 #2344）。
+    -- 依頼は選手の退会で消える（コーチの退会では担当が外れるだけで残る）ので依頼者側だけ。契約はどちらの退会でも消えるので両方。
+    (EXISTS (
+        SELECT 1 FROM review_requests r
+        WHERE r.requester_id = $1 AND r.retention_hold_at IS NOT NULL
+    ) OR EXISTS (
+        SELECT 1 FROM coaching_contracts ct
+        WHERE (ct.requester_id = $1 OR ct.coach_id = $1)
+          AND ct.retention_hold_at IS NOT NULL
+    ))::boolean AS retention_hold
 `
 
 type WithdrawBlockersRow struct {
@@ -371,6 +444,8 @@ type WithdrawBlockersRow struct {
 	OpenReview        bool `json:"open_review"`
 	OpenUsdCheckout   bool `json:"open_usd_checkout"`
 	OpenUsdOrder      bool `json:"open_usd_order"`
+	OpenDispute       bool `json:"open_dispute"`
+	RetentionHold     bool `json:"retention_hold"`
 }
 
 // 退会すると契約とやりとりが消えるので、進行中のパーソナル指導と、
@@ -385,6 +460,8 @@ func (q *Queries) WithdrawBlockers(ctx context.Context, userID uuid.UUID) (Withd
 		&i.OpenReview,
 		&i.OpenUsdCheckout,
 		&i.OpenUsdOrder,
+		&i.OpenDispute,
+		&i.RetentionHold,
 	)
 	return i, err
 }
