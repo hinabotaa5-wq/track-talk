@@ -46,6 +46,8 @@ type fakeStripe struct {
 	transfers []url.Values
 	// 送金を断らせるときの数。
 	failTransfers int
+	// 仮押さえの取り消しを一時的に断らせるときの数（#2345、Webhook で取り消せなかった分を tick が拾うことの確かめ）。
+	failCancels int
 	// 支払い画面（Checkout Session）の作成を断らせるときの数（#2153）。
 	failSessions     int
 	failAccountReads bool
@@ -178,6 +180,10 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 				return
 			}
 			status := "succeeded"
+			// pi_gone で始まるものは、Stripe 側で既に取り消し・失効した仮押さえとして答える（#2345）。
+			if strings.HasPrefix(id, "pi_gone") {
+				status = "canceled"
+			}
 			if strings.HasPrefix(id, "pi_card") || strings.HasPrefix(id, "pi_nonjp") || strings.HasPrefix(id, "pi_unknown") || strings.HasPrefix(id, "pi_gb") {
 				status = "requires_capture"
 			}
@@ -201,9 +207,16 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 		case strings.HasSuffix(r.URL.Path, "/cancel"):
 			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/payment_intents/"), "/cancel")
 			// pi_fail で始まるものは、Stripe が断り続ける仮押さえとして扱う。
-			if strings.HasPrefix(id, "pi_fail") {
+			// pi_gone で始まるものは、Stripe 側で既に取り消し済みなので断られる（#2345）。
+			if strings.HasPrefix(id, "pi_fail") || strings.HasPrefix(id, "pi_gone") {
 				w.WriteHeader(http.StatusBadRequest)
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "invalid_request_error", "message": "cannot cancel"}})
+				return
+			}
+			if f.failCancels > 0 {
+				f.failCancels--
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "invalid_request_error", "message": "synthetic cancel failure"}})
 				return
 			}
 			f.canceled = append(f.canceled, id)

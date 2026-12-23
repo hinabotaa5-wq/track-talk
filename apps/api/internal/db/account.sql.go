@@ -361,16 +361,25 @@ SELECT
         WHERE o.user_id = $1
           AND o.paid_at IS NOT NULL AND o.provision_completed_at IS NULL
           AND o.state NOT IN ('terminal', 'canceled_refunded')
-    )::boolean AS open_usd_order
+    )::boolean AS open_usd_order,
+    -- 支払い画面を開いたままの円の依頼（スタンダード・プレミアム、#2345）。退会で依頼は消えるが支払い画面は閉じないので、
+    -- 退会後に支払うと親のない仮押さえが残る。USD の open_usd_checkout と同じく、画面の有効期限（最大約30分）が
+    -- 過ぎるまで退会させない。session_expires_at は NOT NULL（000060）。期限切れの画面では支払えないので止めない。
+    EXISTS (
+        SELECT 1 FROM review_payments pay
+        WHERE pay.payer_id = $1
+          AND pay.status = 'pending' AND pay.session_expires_at > now()
+    )::boolean AS open_review_checkout
 `
 
 type WithdrawBlockersRow struct {
-	OpenContract      bool `json:"open_contract"`
-	OpenReport        bool `json:"open_report"`
-	OpenReviewPayment bool `json:"open_review_payment"`
-	OpenReview        bool `json:"open_review"`
-	OpenUsdCheckout   bool `json:"open_usd_checkout"`
-	OpenUsdOrder      bool `json:"open_usd_order"`
+	OpenContract       bool `json:"open_contract"`
+	OpenReport         bool `json:"open_report"`
+	OpenReviewPayment  bool `json:"open_review_payment"`
+	OpenReview         bool `json:"open_review"`
+	OpenUsdCheckout    bool `json:"open_usd_checkout"`
+	OpenUsdOrder       bool `json:"open_usd_order"`
+	OpenReviewCheckout bool `json:"open_review_checkout"`
 }
 
 // 退会すると契約とやりとりが消えるので、進行中のパーソナル指導と、
@@ -385,6 +394,7 @@ func (q *Queries) WithdrawBlockers(ctx context.Context, userID uuid.UUID) (Withd
 		&i.OpenReview,
 		&i.OpenUsdCheckout,
 		&i.OpenUsdOrder,
+		&i.OpenReviewCheckout,
 	)
 	return i, err
 }

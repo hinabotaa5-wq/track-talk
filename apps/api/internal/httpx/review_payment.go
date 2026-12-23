@@ -387,6 +387,8 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 			slog.Warn("minor monthly limit exceeded at payment completion", "payment", pay.ID)
 			return nil
 		}
+		// 依頼が消えている（支払い画面を開いたまま退会した等、#2345）なら、started が nil のまま
+		// 下の解放経路で仮押さえを取り消す（payer_id の有無は問わない）。
 		if pay.RequestID == nil {
 			return nil
 		}
@@ -440,7 +442,8 @@ func (s *Server) completeReviewCheckout(ctx context.Context, sess stripe.Checkou
 	}
 	if started == nil {
 		if err := s.releaseReviewPayment(ctx, pay); err != nil {
-			// 取り消せなかったものは tick が拾い直す。
+			// 取り消せなかったものは tick が拾い直す（ListReviewPaymentsToRelease。退会後に払われた親のない
+			// 仮押さえも対象、#2345）。Webhook を失敗にしても、再送時には pending でないので取り消しに進まない。
 			slog.Error("release unstarted review payment", "payment", pay.ID, "err", err)
 		}
 		return nil
@@ -525,6 +528,18 @@ func (s *Server) releaseReviewPayment(ctx context.Context, pay db.ReviewPayment)
 			canceled, err = s.stripe.CancelPaymentIntent(ctx, *pay.PaymentIntentID, "cancel-"+pay.ID.String())
 			if canceled.Status == "canceled" && canceled.ID == *pay.PaymentIntentID {
 				kind = "review_cancel"
+			}
+			if err != nil {
+				// Stripe 側で既に取り消し・失効していた仮押さえは取り消せずに断られる。そのときは DB も
+				// 取り消し済みに寄せ、tick が毎回同じ行で失敗し続けないようにする（#2345）。
+				// こちらが取り消したのではないので、取り消しの通知は出さない。
+				if pi, gerr := s.stripe.GetPaymentIntent(ctx, *pay.PaymentIntentID); gerr == nil && pi.ID == *pay.PaymentIntentID && pi.Status == "canceled" {
+					slog.Warn("review payment already canceled on stripe", "payment", pay.ID)
+					if _, err := q.MarkReviewPaymentReleased(ctx, pay.ID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+						return err
+					}
+					return nil
+				}
 			}
 		} else {
 			var refund stripe.Refund
@@ -612,6 +627,23 @@ func (s *Server) captureReturnedReview(ctx context.Context, requestID uuid.UUID)
 	if err := s.captureReviewPayment(ctx, pay); err != nil {
 		slog.Error("capture review payment", "payment", pay.ID, "err", err)
 	}
+}
+
+// syncReviewPaymentIntentCanceled は、Stripe 側で取り消された・失効した仮押さえ（payment_intent.canceled）を
+// 円の添削の支払いに写す（#2345）。これがないと、Stripe で仮押さえが失効しても DB は authorized のまま残る。
+// 確定（captured）以降は変えない。対応する行がない（USD・パーソナル指導などの支払い）ときは何もしない。
+func (s *Server) syncReviewPaymentIntentCanceled(ctx context.Context, pi stripe.PaymentIntent) error {
+	if pi.ID == "" || pi.Status != "canceled" {
+		return nil
+	}
+	ids, err := s.q.SyncReviewPaymentIntentCanceled(ctx, pi.ID)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		slog.Info("review payment canceled on stripe", "payment", id)
+	}
+	return nil
 }
 
 // touchReviewPayment は、Stripe で処理できなかった支払いを次の tick で後ろに回す。
