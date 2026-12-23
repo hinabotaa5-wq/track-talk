@@ -651,6 +651,8 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/admin/coaching/rewards/accrue", s.adminAccrueCoachReward)
 				r.Post("/admin/coaching/rewards/{id}/quality-cancel", s.adminQualityCancelCoachReward)
 				r.Post("/admin/coaching/remittances", s.adminCreateCoachRemittance)
+				r.Get("/admin/coaching/remittances/wise", s.adminWiseRewards)
+				r.Post("/admin/coaching/remittances/wise", s.adminRecordWiseUSD)
 				r.Post("/admin/coaching/remittances/{id}/send", s.adminSendCoachRemittance)
 				r.Put("/admin/coaching/coaches/{id}/tax-record", s.adminUpsertCoachTaxRecord)
 				r.Put("/admin/coaching/coaches/{id}/premium-terms", s.adminUpsertCoachPremiumTerms)

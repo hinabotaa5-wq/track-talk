@@ -109,8 +109,8 @@ ORPHANS = {
     # 記録できなかったとき（確定条件の未登録など）は返却を止めずログだけ残し、運営が手動 accrue で回収する設計なので、
     # 提供済みで報酬記録のない単位はコーチへの未記録の支払い義務として数える。
     # 返金済み・返金承認済みの単位（refund_state <> 'none'）は、報酬の要否が返金・品質判定の扱いで変わるため数えない。
-    # USD スタンダードには自動記録の経路がない（手動 accrue だけ）ため、ここでは数えず INFO の
-    # usd_standard_provided_without_reward に出す。
+    # スタンダードも同様に、提供済みの計上漏れは警告する。
+    "usd_standard_provided_without_reward": "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'standard' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
     "usd_premium_provided_unit_without_reward":
         "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'premium' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
     # #2373 未送金残額は全額取消し対象、または累計の必要減額に満たない場合だけ警告。
@@ -200,8 +200,6 @@ INFO = {
     # ---- USD（commerce）系（B-5）。
     # 依頼を作った注文のうち、注文者の退会で依頼行が消えたもの（正規。注文・取引記録は残る）。
     "usd_order_request_withdrawn": "SELECT count(*) FROM commerce_orders o WHERE o.paid_at IS NOT NULL AND EXISTS (SELECT 1 FROM commerce_order_transitions t WHERE t.order_id = o.order_id AND t.reason_code = 'payment_completed') AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id::text = o.order_id) AND NOT EXISTS (SELECT 1 FROM profiles pr WHERE pr.id = o.user_id)",
-    # USD スタンダードの提供済み単位で報酬記録がないもの。自動記録の経路がなく運営の手動 accrue を待つ件数（異常には数えない）。
-    "usd_standard_provided_without_reward": "SELECT count(*) FROM commerce_units u JOIN commerce_orders o ON o.order_id = u.order_id WHERE o.product = 'standard' AND u.fulfillment_state = 'provided' AND u.refund_state = 'none' AND NOT EXISTS (SELECT 1 FROM coach_reward_records w WHERE w.order_id = u.order_id AND w.unit_id = u.unit_id)",
     # 注文・単位が commerce 側にない報酬記録（手動 accrue は注文 ID・単位 ID を自由入力で受ける）。
     "coach_reward_without_commerce_unit": "SELECT count(*) FROM coach_reward_records w WHERE NOT EXISTS (SELECT 1 FROM commerce_units u WHERE u.order_id = w.order_id AND u.unit_id = w.unit_id)",
     # TTM（為替）未取込で記録されなかった取引台帳イベント（ttm.ListMissingEvents と同じ条件の件数）。
