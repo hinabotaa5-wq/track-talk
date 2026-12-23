@@ -114,8 +114,8 @@ async function fillTextarea(textarea: HTMLTextAreaElement, value: string) {
   });
 }
 
-// 完了バナーだけが3秒で消え、返答カードは残る。
-it("返答を送ると中央カードが出て3秒で消え、返答は残る", async () => {
+// 返答の完了表示は1回目の送信ボタンの下に出て、3秒では消えない。
+it("返答を送ると送信ボタンの下に完了表示が出て消えず、返答も残る", async () => {
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
     if (options?.method === "POST") return responded;
@@ -124,11 +124,18 @@ it("返答を送ると中央カードが出て3秒で消え、返答は残る", 
   await renderPage();
   expect(document.querySelector('[role="status"]')).toBeNull();
   await act(async () => submitButton("返答を送る").click());
-  expect(document.querySelector('[role="status"]')?.textContent).toContain("返答を送りました");
-  expectOverlay();
-  // 本体 #2286：送信後は「あなたの回答」見出しが見える位置へスクロールする。
+  const banner = document.querySelector('[role="status"]')!;
+  expect(banner.textContent).toContain("返答を送りました");
+  // 中央オーバーレイではなく本文内（送信ボタンの下）に出る。
+  expect(container.contains(banner)).toBe(true);
+  expect(banner.parentElement?.parentElement).not.toBe(document.body);
+  const sendButton = submitButton("返答を送る");
+  expect(sendButton.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(scroll).toHaveBeenCalled();
-  await expectBannerExpires("腕振りが良い");
+  // 3秒を過ぎても消えない。
+  await act(async () => vi.advanceTimersByTime(6000));
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("返答を送りました");
+  expect(container.textContent).toContain("腕振りが良い");
 });
 
 // 返答の送信に失敗したら、バナーは出さない。
@@ -372,7 +379,7 @@ async function expectBannerExpires(remainingText: string) {
   expect(container.textContent).toContain(remainingText);
 }
 
-it("英語の Response sent も中央カードで3秒後に消える", async () => {
+it("英語の Response sent も送信ボタンの下に出て消えない", async () => {
   localeState.value = "en";
   apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
     if (!options?.method && path.includes("/consultations")) return emptyRoom;
@@ -381,10 +388,14 @@ it("英語の Response sent も中央カードで3秒後に消える", async () 
   });
   await renderPage();
   await act(async () => submitButton("Send response").click());
-  expect(document.querySelector('[role="status"]')?.textContent).toContain("Response sent");
-  expectOverlay();
+  const banner = document.querySelector('[role="status"]')!;
+  expect(banner.textContent).toContain("Response sent");
+  expect(container.contains(banner)).toBe(true);
+  expect(submitButton("Send response").compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(scroll).toHaveBeenCalled();
-  await expectBannerExpires("腕振りが良い");
+  await act(async () => vi.advanceTimersByTime(6000));
+  expect(document.querySelector('[role="status"]')?.textContent).toContain("Response sent");
+  expect(container.textContent).toContain("腕振りが良い");
 });
 
 it("差し戻しの送信に失敗したらバナーは出ない", async () => {
