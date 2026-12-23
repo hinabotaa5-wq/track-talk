@@ -97,7 +97,8 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) (db.Profil
 		return db.Profile{}, false
 	}
 	// 管理者として認証が済んだ新しいログイン（セッション）を運営者へ知らせる（本体 #2183）。
-	s.noteAdminLogin(r.Context(), p.ID)
+	// 接続元IP は既存の clientIP（偽装した X-Forwarded-For は公開IP 直来では無視）で取り、通知本文にだけ使う（本体 #2340）。
+	s.noteAdminLogin(r.Context(), p.ID, clientIP(r))
 	// 書き込みと、1件の詳細・書き出しの読み取りなら、この要求の実行者として履歴に残す（本体 #1379、adminAudit）。
 	markAdminActor(r, p.ID)
 	return p, true
