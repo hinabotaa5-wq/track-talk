@@ -36,7 +36,7 @@ function itemsText(kind: ForeignCoachConsentKind): string {
 export function ForeignCoachConsent({ coachName, countryCode, residenceCountry, kind, checked, onChange, disabled }: {
   coachName: string;
   countryCode: string | null | undefined;
-  // 申込者の申告居住国。米国居住×米国コーチでは同意欄を出さない（2026-12-22 運営者決定）。
+  // 申込者の申告居住国。米国居住の方には、運営者が日本の事業者であることが分かる文面にする（#2316 X-01）。
   residenceCountry?: string | null;
   kind: ForeignCoachConsentKind;
   checked: boolean;
@@ -45,11 +45,15 @@ export function ForeignCoachConsent({ coachName, countryCode, residenceCountry, 
 }) {
   if (!foreignConsentRequired(residenceCountry, countryCode)) return null;
   const country = countryName(countryCode as string);
+  // 米国居住の方から見ると米国のコーチは「海外」ではないので、日本の運営者から日本国外のコーチへ渡す、と書く。
+  const usResident = residenceCountry === "US";
   return (
     <div className="space-y-2 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm" data-testid="foreign-coach-consent">
-      <p className="font-semibold text-slate-100">{L("海外のコーチへのデータの提供について")}</p>
+      <p className="font-semibold text-slate-100">{usResident ? L("日本国外のコーチへのデータの提供について") : L("海外のコーチへのデータの提供について")}</p>
       <p className="leading-6 text-slate-200">
-        {L("{name}さんは{country}に住んでいます。申込み内容（{items}）をこのコーチへ渡します。", { name: coachName, country, items: itemsText(kind) })}
+        {usResident
+          ? L("TrackTalkは日本の運営者が運営しています。{name}さんは{country}に住んでいます。申込み内容（{items}）を、日本の運営者から日本国外に住むこのコーチへ渡します。", { name: coachName, country, items: itemsText(kind) })
+          : L("{name}さんは{country}に住んでいます。申込み内容（{items}）をこのコーチへ渡します。", { name: coachName, country, items: itemsText(kind) })}
         {countryCode === "GB" ? L("英国は日本の個人情報保護法と同等水準の保護がある国として定められています。") : null}
       </p>
       {countryCode === "US" ? (

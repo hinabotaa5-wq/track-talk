@@ -52,10 +52,10 @@ export default function ForCoachesPage() {
       <Rule title="Pay">
         <ul className="list-disc space-y-2 pl-5">
           <li>
-            You set your own fee for each review — there is no standard fee. We confirm your fee with you before you start.
+            You set your own price for each review — there is no standard price. Your fee for a single review is 70% of that price. We confirm your price with you before you start.
           </li>
           <li>
-            For premium packages too, you set your own fee, confirmed with you before you start.
+            For premium packages too, you set your own price. Your fee for a premium package is the rate stated in the work order for that package, which we confirm with you before you start taking premium packages.
           </li>
           <li>
             Paid via <strong>Wise</strong>, in USD (in GBP if you are resident in the United Kingdom), no later than the earlier of the 15th of the month following completion and 30 days after you submit your response. There is no minimum payout and no carry-over — everything you earn is paid by its deadline, and we cover the Wise transfer fees. The exact deadline for each request is confirmed in its work order, as set out in the Terms of Engagement.

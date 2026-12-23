@@ -11,8 +11,9 @@ it("海外コーチ向けの英語の紹介ページ：確定原稿の金額・�
   expect(html).toContain('lang="en"');
   expect(text).toContain("Coach Japanese sprinters online — video reviews and premium assessments");
   // 価格申請制（#1126 運営者決定 2026-12-01）：料金はコーチが決め、開始前に確定する。固定額（$65／$50、$127／$100）と「starting figures」の但し書きは出さない。
-  expect(text).toContain("You set your own fee for each review — there is no standard fee. We confirm your fee with you before you start.");
-  expect(text).toContain("For premium packages too, you set your own fee, confirmed with you before you start.");
+  // 報酬率（#2316 X-02、2026-12-23 運営者決定）：スタンダードは価格の70%、プレミアムは work order の率。
+  expect(text).toContain("You set your own price for each review — there is no standard price. Your fee for a single review is 70% of that price. We confirm your price with you before you start.");
+  expect(text).toContain("For premium packages too, you set your own price. Your fee for a premium package is the rate stated in the work order for that package, which we confirm with you before you start taking premium packages.");
   for (const old of ["$65", "$127", "$50", "$100", "you receive $", "starting figures"]) expect(text).not.toContain(old);
   // プレミアムは合計5本・動画ごとの記入＋動画ごと回答（#2285）。
   expect(text).toContain("in two formats — a single video review, or a premium assessment covering five videos in total.");

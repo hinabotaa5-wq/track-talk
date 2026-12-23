@@ -474,18 +474,18 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/coaching/featured-coaches", s.listFeaturedCoaches)
 			// 保護者の同意のページ。ログインはいらず、リンクのトークンで本人を確かめる。
 			r.Get("/guardian/{token}", s.getGuardian)
-			r.Post("/guardian/{token}/consent", s.consentGuardian)
+			r.With(s.requireGuardianConsentOpen).Post("/guardian/{token}/consent", s.consentGuardian)
 			r.Patch("/guardian/{token}", s.updateGuardian)
 			r.Post("/guardian/{token}/decline", s.declineGuardian)
 			r.Post("/guardian/{token}/revoke", s.revokeGuardian)
 			r.Get("/guardian/{token}/contracts", s.listGuardianContracts)
 			r.Get("/guardian/{token}/contracts/{id}", s.getGuardianContract)
-			r.Post("/guardian/{token}/contracts/{id}/consent", s.consentGuardianContract)
+			r.With(s.requireGuardianConsentOpen).Post("/guardian/{token}/contracts/{id}/consent", s.consentGuardianContract)
 			r.Post("/guardian/{token}/contracts/{id}/decline", s.declineGuardianContract)
-			r.Post("/guardian/{token}/contracts/{id}/checkout", s.checkoutGuardianContract)
+			r.With(s.requireGuardianConsentOpen).Post("/guardian/{token}/contracts/{id}/checkout", s.checkoutGuardianContract)
 			r.Get("/guardian/{token}/support-consults", s.listGuardianSupportConsults)
 			r.Get("/guardian/{token}/support-consults/{id}", s.getGuardianSupportConsult)
-			r.Post("/guardian/{token}/support-consults/{id}/consent", s.consentGuardianSupportConsult)
+			r.With(s.requireGuardianConsentOpen).Post("/guardian/{token}/support-consults/{id}/consent", s.consentGuardianSupportConsult)
 			r.Post("/guardian/{token}/support-consults/{id}/decline", s.declineGuardianSupportConsult)
 			r.Get("/guardian/{token}/contracts/{id}/support", s.getCoachingSupport)
 			r.Get("/guardian/{token}/contracts/{id}/in-person", s.getInPerson)
@@ -499,7 +499,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 			r.Get("/guardian/{token}/consultation-reviews", s.listGuardianConsultationReviews)
 			r.Get("/guardian/{token}/contracts/{id}/consultations", s.listConsultationRoom)
 			r.Get("/guardian/{token}/reviews/{id}/consultations", s.listConsultationRoom)
-			r.With(s.requireNewAcceptance).Post("/guardian/{token}/consultations/{id}/checkout", s.checkoutConsultation)
+			r.With(s.requireGuardianConsentOpen, s.requireNewAcceptance).Post("/guardian/{token}/consultations/{id}/checkout", s.checkoutConsultation)
 			r.Post("/guardian/{token}/consultations/{id}/report", s.reportGuardianConsultation)
 
 			r.Group(func(r chi.Router) {
@@ -509,7 +509,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Get("/me/coaching", s.coachingMe)
 				r.Get("/me/coaching/action-counts", s.coachingActionCounts)
 				r.Put("/me/birth-month", s.setBirthMonth)
-				r.Post("/me/guardian-link", s.issueGuardianLink)
+				r.With(s.requireGuardianConsentOpen).Post("/me/guardian-link", s.issueGuardianLink)
 				r.Post("/uploads/coaching-video", s.signCoachingVideoUpload)
 				// パーソナル指導（利用者側）
 				r.With(s.requireNewAcceptance).Post("/coaching/contracts", s.createCoachingContract)
@@ -521,7 +521,7 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 				r.Post("/support-consults/{id}/answer", s.answerSupportConsult)
 				r.Post("/support-consults/{id}/withdraw", s.withdrawSupportConsult)
 				r.With(s.requireNewAcceptance).Post("/support-consults/{id}/accept", s.acceptSupportConsult)
-				r.Post("/support-consults/{id}/send-to-guardian", s.sendSupportConsultToGuardian)
+				r.With(s.requireGuardianConsentOpen).Post("/support-consults/{id}/send-to-guardian", s.sendSupportConsultToGuardian)
 				r.Get("/coach/me/support-consult", s.getMyConsultSettings)
 				r.Put("/coach/me/support-consult", s.saveMyConsultSettings)
 				r.Get("/coach/me/support-consults", s.listCoachSupportConsults)
@@ -654,6 +654,19 @@ func NewWithProviders(cfg config.Config, pool *pgxpool.Pool, v *auth.Verifier, p
 		})
 	})
 	return r
+}
+
+// requireGuardianConsentOpen は、継続プランの保護者の同意・支払いと保護者リンクの発行を止める（#2316 1H-05）。
+// 継続プランは提供を終了したので、既存のリンクで開いても新しい同意や支払いには進めない。
+// 閲覧・取消し（revoke）・辞退は止めない。
+func (s *Server) requireGuardianConsentOpen(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.cfg.GuardianConsentOpen {
+			Error(w, http.StatusGone, "guardian_consent_ended", "継続プランの提供は終了しました。保護者の同意とお支払いは受け付けていません")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // requireNewAcceptance は、新規受付を止めている間、新しい申し込み・購入だけを断る。

@@ -1,8 +1,12 @@
 /** @vitest-environment jsdom */
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import GuardianPage from "./page";
+
+// 休眠中の画面の中身は NEXT_PUBLIC_GUARDIAN_CONSENT_OPEN=1 で確かめる。既定（本番）は終了の案内（#2316）。
+beforeEach(() => vi.stubEnv("NEXT_PUBLIC_GUARDIAN_CONSENT_OPEN", "1"));
+afterEach(() => vi.unstubAllEnvs());
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useParams: () => ({ token: "consent-token" }) }));
@@ -51,6 +55,22 @@ it("失効したリンクでは、期限と送り直しの手順と再読み込�
     expect(text).toContain("リンクの有効期限（発行から30日）が過ぎている場合");
     expect(text).toContain("/me/coaching");
     expect([...container.querySelectorAll("button")].some((b) => b.textContent === "再読み込み")).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("既定（本番）では、既存リンクで開いても同意・支払いに進めず、提供終了の案内だけを出す（#2316 1H-05）", async () => {
+  vi.stubEnv("NEXT_PUBLIC_GUARDIAN_CONSENT_OPEN", "");
+  api.mockReset().mockResolvedValue({ status: "pending", can_consent: true, allow_publish: false });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<GuardianPage />));
+    expect(container.textContent).toContain("継続プラン（1ヶ月の継続サポート）の提供は終了しました");
+    expect(container.querySelector("form")).toBeNull();
+    expect(container.querySelector('button[type="submit"]')).toBeNull();
+    expect(api).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
   }

@@ -93,9 +93,12 @@ import (
 // ベル送信はしない（運営者決定2026-12-21）。最終更新日は2026年12月21日。
 const (
 	// terms-2026-12-23: 本体 #2285（プレミアムを動画単位に変更。変更前の依頼は購入時の形のまま）。
-	termsDocumentVersion      = "terms-2026-12-23"
-	guidelinesDocumentVersion = "guidelines-2026-12-16b"
-	privacyDocumentVersion    = "privacy-2026-12-17b"
+	// terms-2026-12-23b・guidelines-2026-12-23・privacy-2026-12-23: 本体 #2316（2026-12-23 法務点検の確定範囲。規約の参照・項番・
+	// 未成年取消し時のクーポン・責任上限の書き方・変更手続き・合意管轄、ガイドラインの直接取引の対象にプレミアム、
+	// プライバシーの運営者名・外部送信・開示請求・解析の言い切り）。周知はお知らせ＋継続利用（#1864）で、再同意ゲートとベル送信はしない。
+	termsDocumentVersion      = "terms-2026-12-23b"
+	guidelinesDocumentVersion = "guidelines-2026-12-23"
+	privacyDocumentVersion    = "privacy-2026-12-23"
 	// Provisional retention approved in #953; replace here after legal confirmation.
 	documentConsentRetentionYears = 5
 )

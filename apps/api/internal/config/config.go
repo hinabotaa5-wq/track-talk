@@ -59,6 +59,10 @@ type Config struct {
 	// CoachingNewAcceptance が false の間は、新しい申し込み・購入だけを止める。
 	// 既存の契約・会話・決済の処理は CoachingEnabled の側で続ける。
 	CoachingNewAcceptance bool
+	// GuardianConsentOpen は、継続プランの保護者ページでの新しい同意・支払いと、保護者リンクの発行を
+	// 受け付けるか。継続プランは提供を終了し既存契約も0件（2026-12-23 本番確認）なので、本番では
+	// 環境変数を読まずにつねに閉じる（#2316 1H-05）。休眠中の仕組みを確かめるテストだけが開ける。
+	GuardianConsentOpen bool
 	// CoachingMessaging が false の間は、有料の1対1のやりとり（契約のやりとり欄・追加相談・
 	// 添削の「わからなかった」と補足回答）の送信を止める。読む・通報・返金は止めない。
 	// 有料の1対1メッセージは電気通信事業の届出の対象なので、届出が受理されるまで本番では立てない。

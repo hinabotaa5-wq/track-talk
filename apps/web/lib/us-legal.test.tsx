@@ -72,7 +72,7 @@ it("規約に非専属・辞退自由・客観基準と通知弁明・返金条�
   expect(termsText).toContain("minimum price is $5");
   expect(termsText).toContain("total of up to five videos");
   expect(termsText).toContain("one 20% OFF coupon with no minimum purchase or discount cap");
-  expect(termsText).toContain("including the $20 minimum");
+  expect(termsText).not.toContain("$20 minimum");
   expect(termsText).toContain("six calendar months");
 });
 
@@ -173,16 +173,16 @@ it("US文書4点すべてに英語版が正式・優先する条項があり版�
     expect(text).toContain("this English version prevails");
   }
   expect(usLegalVersions).toEqual({
-    terms: "us-terms-2026-12-23",
-    privacy: "us-privacy-2026-12-17b",
-    consumerHealthData: "chdpp-2026-12-17",
-    coachAddendum: "coach-addendum-2026-12-17",
+    terms: "us-terms-2026-12-23b",
+    privacy: "us-privacy-2026-12-23",
+    consumerHealthData: "chdpp-2026-12-23",
+    coachAddendum: "coach-addendum-2026-12-23",
   });
 });
 
-it("CHDPPの同意の形は実装（単一チェック）に合い、追加条項の支払期限は完了30日目との早い方", () => {
+it("CHDPPの同意の形は実装（このポリシー専用のチェック）に合い、追加条項の支払期限は完了30日目との早い方", () => {
   const chdpp = JSON.stringify(consumerHealthDataSections);
-  expect(chdpp).toContain("single checkbox");
+  expect(chdpp).toContain("recorded through its own checkbox");
   expect(chdpp).not.toContain("separate checkboxes");
   expect(chdpp).not.toContain("valid for one year");
   const addendum = JSON.stringify(coachAddendumSections);
@@ -233,7 +233,7 @@ it("#2103: 米国版§2に助言実施の自己責任があり、§15に効力�
   const changes = usTermsSections.find((sec) => sec.title.startsWith("15."))!;
   const s15 = changes.body.join("\n");
   expect(s15).toContain("take effect at 12:00 a.m. Japan time on January 18, 2027");
-  expect(s15).toContain("different from the last updated date (December 20, 2026)");
+  expect(s15).toContain("different from the date of that revision (December 20, 2026)");
   expect(s15).toContain("governed by the version in effect at the time of purchase (us-terms-2026-12-17b)");
   expect(s15).toContain("do not apply retroactively");
   expect(s15).toContain("there was no monetary cap, no exclusion of indirect or consequential damages or lost profits");
@@ -245,11 +245,11 @@ it("#2103: 米国版§2に助言実施の自己責任があり、§15に効力�
   expect(s15).toContain("Transitional provision for the December 21, 2026 revision (age condition for coaches residing outside Japan)");
   expect(s15).toContain("no purchase by a minor from such a coach has been established");
   const html = renderToStaticMarkup(<UsTermsPage />);
-  expect(html).toContain("Last updated: December 21, 2026");
+  expect(html).toContain("Last updated: December 23, 2026");
   expect(html).toContain("take effect on January 18, 2027 (Japan time)");
-  expect(usLegalVersions.terms).toBe("us-terms-2026-12-23");
-  // 本文を変えていない文書の版は上げない。
-  expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-17b");
-  expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-17");
-  expect(usLegalVersions.coachAddendum).toBe("coach-addendum-2026-12-17");
+  expect(usLegalVersions.terms).toBe("us-terms-2026-12-23b");
+  // 法務点検（#2316）で本文を変えたため、米国向けの4文書はすべて版を上げた。
+  expect(usLegalVersions.privacy).toBe("us-privacy-2026-12-23");
+  expect(usLegalVersions.consumerHealthData).toBe("chdpp-2026-12-23");
+  expect(usLegalVersions.coachAddendum).toBe("coach-addendum-2026-12-23");
 });

@@ -70,9 +70,10 @@ it("B3: both current consents allow use without recording or redirecting",async(
 it("B1: reconsent records the updated documents and leaves current overseas consent in place",async()=>{
   await act(async()=>root.render(<ConsentPage />));
   expect(replace).not.toHaveBeenCalled();
-  const check=div.querySelector<HTMLInputElement>('input[type="checkbox"]');
-  if(!check)throw new Error("checkbox missing");
-  await act(async()=>check.click());
+  // 規約などと国外提供は別のチェック（#2316 1H-04）。両方入れる。
+  const checks=Array.from(div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+  expect(checks).toHaveLength(2);
+  for(const check of checks)await act(async()=>check.click());
   const button=Array.from(div.querySelectorAll("button")).find(b=>b.textContent?.includes("同意して続ける"));
   if(!button)throw new Error("consent button missing");
   await act(async()=>button.click());

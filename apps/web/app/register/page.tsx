@@ -14,7 +14,7 @@ import { loginSchema } from "@/lib/validators";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
-import { ServiceConsentText } from "@/components/service-consent-text";
+import { OverseasProvisionConsentText, ServiceConsentText } from "@/components/service-consent-text";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
 import { documentConsentMetadata, rememberDocumentConsent, rememberUsDocumentConsent, usDocumentConsentMetadata } from "@/lib/document-consent";
 import { UsLegalConsentCheckboxes } from "@/components/us-legal-consent";
@@ -33,8 +33,8 @@ import type { z } from "zod";
 // 利用規約などを読みに行って戻ってきても、入れたメールアドレス・パスワード・同意のチェックが消えないよう、
 // 画面を離れる間だけメモリに置いておく(パスワードを含むので、ブラウザの保存領域には書かない。再読み込みで消える)。
 type ResidenceCountry = "" | "JP" | "US" | "other";
-type Draft = { email: string; password: string; agreed: boolean; country: ResidenceCountry; state: string };
-const emptyDraft: Draft = { email: "", password: "", agreed: false, country: "", state: "" };
+type Draft = { email: string; password: string; agreed: boolean; overseasAgreed?: boolean; country: ResidenceCountry; state: string };
+const emptyDraft: Draft = { email: "", password: "", agreed: false, overseasAgreed: false, country: "", state: "" };
 let draft = emptyDraft;
 
 function saveDraft(next: Draft) {
@@ -47,6 +47,8 @@ export default function RegisterPage() {
   // 表示言語はブラウザ言語の自動判定（運営者決定 2026-11-13）。登録画面の言語選択は廃止。
   const shown = useLocale();
   const [agreed, setAgreed] = useState(draft.agreed);
+  // 国外への個人情報の提供は、規約などとは別のチェックで同意を取る（#2316 1H-04）。米国居住者はこれだけを出す。
+  const [overseasAgreed, setOverseasAgreed] = useState(draft.overseasAgreed ?? false);
   // 米国居住の登録では US 規約・プライバシーと CHDPP への同意も別々に取る。
   const [usAgreed, setUsAgreed] = useState(false);
   const [usHealthAgreed, setUsHealthAgreed] = useState(false);
@@ -66,6 +68,8 @@ export default function RegisterPage() {
   const usPurchaseOpen = useUSPurchaseOpen(country === "US");
   // 消費者健康データ同意は WA/NV 居住のときだけ出す（#1837。販売停止州でも登録自体は従来どおり）。
   const healthConsentRequired = country === "US" && (state === "WA" || state === "NV");
+  // 日本居住者は規約など（agreed）と国外提供（overseasAgreed）の両方、米国居住者は国外提供と米国向け文書への同意が要る。
+  const consentReady = overseasAgreed && (country === "US" ? usAgreed && (!healthConsentRequired || usHealthAgreed) : agreed);
   const unsupportedResidence = country === "other" || (country === "US" && state !== "" && !supportedUSState);
 
   useEffect(() => {
@@ -73,8 +77,8 @@ export default function RegisterPage() {
   }, []);
 
   useEffect(() => {
-    saveDraft({ email: email ?? "", password: password ?? "", agreed, country, state });
-  }, [email, password, agreed, country, state]);
+    saveDraft({ email: email ?? "", password: password ?? "", agreed, overseasAgreed, country, state });
+  }, [email, password, agreed, overseasAgreed, country, state]);
 
   function resetAgeCheck() {
     setAgeProof("");
@@ -103,7 +107,7 @@ export default function RegisterPage() {
       setError(L("居住国を選んでから登録してください。"));
       return;
     }
-    if (!agreed || (country === "US" && (!usAgreed || (healthConsentRequired && !usHealthAgreed)))) {
+    if (!consentReady) {
       setError(country === "US"
         ? L("登録には米国向け利用規約・米国向けプライバシーポリシーと、海外の事業者に預けることへの同意が必要です。")
         : L("登録には利用規約・ガイドライン・プライバシーポリシーと、海外の事業者に預けることへの同意が必要です。"));
@@ -253,14 +257,25 @@ export default function RegisterPage() {
           <summary className="cursor-pointer text-blue-300">{L("国外への個人情報の提供について")}</summary>
           <OverseasConsentNotice />
         </details>
+        {country !== "US" ? (
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 shrink-0 accent-blue-600"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+            />
+            <ServiceConsentText variant="jp" />
+          </label>
+        ) : null}
         <label className="flex cursor-pointer items-start gap-2 text-sm">
           <input
             type="checkbox"
             className="mt-1 size-4 shrink-0 accent-blue-600"
-            checked={agreed}
-            onChange={(e) => setAgreed(e.target.checked)}
+            checked={overseasAgreed}
+            onChange={(e) => setOverseasAgreed(e.target.checked)}
           />
-          <ServiceConsentText variant={country === "US" ? "us" : "jp"} />
+          <OverseasProvisionConsentText />
         </label>
         {country === "US" ? (
           <UsLegalConsentCheckboxes
@@ -273,7 +288,7 @@ export default function RegisterPage() {
           />
         ) : null}
         {captcha.widget}
-        <Button type="submit" className="w-full" disabled={pending || !agreed || (country === "US" && (!usAgreed || (healthConsentRequired && !usHealthAgreed))) || !captcha.ready}>
+        <Button type="submit" className="w-full" disabled={pending || !consentReady || !captcha.ready}>
           {t(shown, "register.submit")}
         </Button>
       </form>
@@ -282,7 +297,7 @@ export default function RegisterPage() {
         <GoogleSignInButton
           nextPath="/me/profile?onboarding=1"
           label={t(shown, "register.google")}
-          disabled={pending || !agreed}
+          disabled={pending || !consentReady}
           onStart={() => {
             rememberOverseasConsent();
             rememberDocumentConsent();

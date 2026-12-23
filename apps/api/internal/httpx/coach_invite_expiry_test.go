@@ -165,7 +165,7 @@ func useInviteFrom(t *testing.T, h http.Handler, tok, code, remote string) *http
 	t.Helper()
 	ensureAdultInviteUser(t, tok)
 	var buf bytes.Buffer
-	_ = json.NewEncoder(&buf).Encode(map[string]any{"code": code, "coach_terms_consent": true, "coach_terms_version": "2026-12-23", "coach_addendum_version": "coach-addendum-2026-12-17", "coach_terms_language": "en"})
+	_ = json.NewEncoder(&buf).Encode(map[string]any{"code": code, "coach_terms_consent": true, "coach_terms_version": "2026-12-23b", "coach_addendum_version": "coach-addendum-2026-12-23", "coach_terms_language": "en"})
 	req := httptest.NewRequest(http.MethodPost, "/v1/coach/invite", &buf)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+tok)

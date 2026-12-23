@@ -41,7 +41,8 @@ test("JP registration keeps email and Google and requires no date of birth", asy
     await expect(page.getByRole("button", { name: "Googleで登録" })).toBeVisible({ timeout: 1_000 });
   });
   await expect(page.getByLabel("生年月日")).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーと国外への個人情報の提供に同意する" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーに同意する。" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "国外への個人情報の提供に同意する", exact: true })).toBeVisible();
   await submitEmailRegistration(page);
   expect(submissions).toEqual([expect.objectContaining({ country: "JP" })]);
   expect(submissions[0]).not.toHaveProperty("date_of_birth");

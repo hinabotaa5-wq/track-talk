@@ -27,7 +27,7 @@ import (
 // 特定同意文の版。文面の正本は Web（components/foreign-coach-consent.tsx）に置き、
 // API は版とチェック有無だけを検証する（未成年購入宣言と同じ分担）。
 // 文面を変えたら版を上げ、Web 側の定数も合わせる。
-const foreignCoachConsentVersion = "foreign-coach-2026-12e"
+const foreignCoachConsentVersion = "foreign-coach-2026-12f"
 
 // consent_label に写すチェック文言。Web 側の表示文言と一致させる。
 const foreignCoachConsentLabel = "上記を確認し、このコーチへのデータ提供に同意します"
@@ -41,16 +41,6 @@ type foreignCoachConsentReq struct {
 // isForeignCoach は特定同意と記録の対象か（日本国外のコーチ全員）。
 func isForeignCoach(countryCode string) bool {
 	return countryCode != "" && countryCode != "JP"
-}
-
-// foreignConsentRequired は、申込者の申告居住国とコーチの国から、特定同意と記録が要るかを決める。
-// 米国居住の方が米国のコーチに申し込むときは求めない（2026-12-22 運営者決定）。
-// Web の lib/foreign-coach-consent.ts の foreignConsentRequired と同じ判定にする。
-func foreignConsentRequired(buyerCountry, coachCountry string) bool {
-	if !isForeignCoach(coachCountry) {
-		return false
-	}
-	return !(buyerCountry == "US" && coachCountry == "US")
 }
 
 // foreignCoachCountrySupported は受付可能な海外コーチの国か。当面 US と GB のみで、
