@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/hinata/track-talk/apps/api/internal/commerce"
 	"github.com/hinata/track-talk/apps/api/internal/db"
 	"github.com/hinata/track-talk/apps/api/internal/push"
 	"github.com/hinata/track-talk/apps/api/internal/salestax"
@@ -54,7 +55,9 @@ type salesTaxStateView struct {
 
 // assessNexusLevel is the pure threshold assessment. Gross sales (P) are
 // used for the ratio so monitoring stays conservative while the sales
-// definition is unconfirmed; net (P-C) is reported alongside.
+// definition is unconfirmed; net (P-C) is reported alongside. Both are
+// after executed refunds (see nexusRefundOf): a refunded sale is a
+// cancelled sale, not a sale counted toward the threshold.
 func assessNexusLevel(thresholdCents, txThreshold int64, mode string,
 	grossCents, txCount int64) (ratioBps int64, level string, exceeded bool) {
 	if thresholdCents <= 0 || mode == "none" || mode == "" {
@@ -190,21 +193,93 @@ func aggregateInWindow(records []salestax.SaleRecord, w nexusWindow) (map[string
 	return salestax.AggregateSales(filtered)
 }
 
+// nexusRefund is the executed refund of one US order, split on the same
+// bases as the nexus records: gross on P, net on P-C (cash excluding tax,
+// so the coupon is never deducted twice) and tax on T.
+type nexusRefund struct {
+	gross int64
+	net   int64
+	tax   int64
+	full  bool
+}
+
+// nexusRefundOf recomputes an order's executed refund from its refunded
+// units with the refund engine itself (CM-06 gross allocations and the
+// cumulative ledger), so the deduction equals what was actually refunded:
+// a fully refunded order deducts P / P-C / T exactly, a partial refund
+// only the refunded units' share. Refunds are attributed to the order's
+// paid date (the sale is cancelled, e.g. 61 Pa. Code §33.3), never to the
+// refund date, so no window goes negative and no window loses sales it
+// never counted.
+func nexusRefundOf(price, coupon, tax int64, units []db.ListUSNexusRefundUnitsRow) (nexusRefund, error) {
+	if len(units) == 0 {
+		return nexusRefund{}, nil
+	}
+	weights := make([]int64, len(units))
+	for i, u := range units {
+		weights[i] = u.Weight
+	}
+	alloc, err := commerce.GrossAllocations(price, weights)
+	if err != nil {
+		return nexusRefund{}, err
+	}
+	var gcum int64
+	for i, u := range units {
+		if u.Refunded {
+			gcum += alloc[i]
+		}
+	}
+	if gcum == 0 {
+		return nexusRefund{}, nil
+	}
+	ledger, err := commerce.NewRefundLedger(commerce.OrderAmounts{
+		Currency: "USD", Price: price, Coupon: coupon, Tax: tax,
+	}, commerce.USTaxAdjuster{})
+	if err != nil {
+		return nexusRefund{}, err
+	}
+	ledger, _, err = ledger.Apply("nexus-refund", gcum)
+	if err != nil {
+		return nexusRefund{}, err
+	}
+	return nexusRefund{
+		gross: ledger.Gcum, net: ledger.CashCum - ledger.TaxCum,
+		tax: ledger.TaxCum, full: ledger.FullyRefunded(),
+	}, nil
+}
+
 func (s *Server) salesTaxStateViews(ctx context.Context) ([]salesTaxStateView, error) {
 	return salesTaxViews(ctx, s.q, time.Now().UTC(), "")
 }
 
 // A purchase uses its own transaction and only needs the requested state.
 // Monitoring retains the largest gross window, including for PA.
+// Sales are net of executed refunds: a fully refunded order is dropped
+// (amount and transaction count), a partial refund reduces the amounts.
 func salesTaxViews(ctx context.Context, q *db.Queries, now time.Time, purchaseState string) ([]salesTaxStateView, error) {
 	sales, err := q.ListUSSalesForNexus(ctx)
 	if err != nil {
 		return nil, err
 	}
+	refundRows, err := q.ListUSNexusRefundUnits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	refundUnits := map[string][]db.ListUSNexusRefundUnitsRow{}
+	for _, u := range refundRows {
+		refundUnits[u.OrderID] = append(refundUnits[u.OrderID], u)
+	}
 	grossRecords := make([]salestax.SaleRecord, 0, len(sales))
 	netRecords := make([]salestax.SaleRecord, 0, len(sales))
 	for _, row := range sales {
 		if purchaseState != "" && row.DeclaredState != purchaseState && row.BillingState != purchaseState {
+			continue
+		}
+		refund, err := nexusRefundOf(row.PriceCents, row.CouponCents, row.TaxCents, refundUnits[row.OrderID])
+		if err != nil {
+			return nil, fmt.Errorf("nexus refund %s: %w", row.OrderID, err)
+		}
+		if refund.full {
 			continue
 		}
 		date := time.Time{}
@@ -213,14 +288,14 @@ func salesTaxViews(ctx context.Context, q *db.Queries, now time.Time, purchaseSt
 		}
 		grossRecords = append(grossRecords, salestax.SaleRecord{
 			OrderID: row.OrderID, DeclaredState: row.DeclaredState,
-			BillingState: row.BillingState, SalesCents: row.PriceCents,
-			TaxCents: row.TaxCents, Date: date,
+			BillingState: row.BillingState, SalesCents: row.PriceCents - refund.gross,
+			TaxCents: row.TaxCents - refund.tax, Date: date,
 		})
 		netRecords = append(netRecords, salestax.SaleRecord{
 			OrderID: row.OrderID, DeclaredState: row.DeclaredState,
 			BillingState: row.BillingState,
-			SalesCents:   row.PriceCents - row.CouponCents,
-			TaxCents:     row.TaxCents, Date: date,
+			SalesCents:   row.PriceCents - row.CouponCents - refund.net,
+			TaxCents:     row.TaxCents - refund.tax, Date: date,
 		})
 	}
 	// Aggregate per measurement window, cached by period label. Each
