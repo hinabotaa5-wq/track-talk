@@ -4,6 +4,20 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  "送金対象・金額・参照番号を確認してください": "Check the selected rewards, amount, and transfer reference.",
+  "この送金参照番号は記録済みです": "This transfer reference has already been recorded.",
+  "送金対象と金額を再確認してください": "Check the selected rewards and amount again.",
+  "未送金のUSD報酬を取得できませんでした": "Could not load unpaid USD rewards.",
+  "Wiseの送金実績を記録しますか？": "Record this completed Wise transfer?",
+  "{name} に送金済みの報酬 {count}件、合計 {amount} を記録します。参照番号：{ref}": "Record {count} rewards paid to {name}, totaling {amount}. Transfer reference: {ref}",
+  "USD報酬の送金を記録しました": "USD reward payment recorded.",
+  "USD報酬の送金記録": "USD reward payments",
+  "Wiseで送金した後に、手数料を除く報酬全額を記録します。この操作で送金は行いません。": "After sending funds through Wise, record the full rewards excluding transfer fees. This action does not transfer money.",
+  "未送金のUSD報酬を取得": "Load unpaid USD rewards",
+  "未送金のUSD報酬はありません": "There are no unpaid USD rewards.",
+  "{count}件": "{count} items",
+  "既存の送金分を一括選択": "Select the entire existing transfer",
+  "送金記録を確認する": "Review payment record",
   "運営が内容を確認しています": "Our team is reviewing this request.",
   "運営確認中": "Under review",
   "依頼の記入内容は運営により削除されました。": "Our team removed the text submitted with this request.",
