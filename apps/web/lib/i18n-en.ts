@@ -2234,6 +2234,7 @@ export const en: Readonly<Record<string, string>> = {
   "1コマ進む": "Forward one frame",
   "再生速度": "Playback speed",
   "再生速度{rate}倍": "Playback speed {rate}x",
+  "全画面表示": "Full screen",
   "注釈写真の描き込み": "Drawing area for the annotated photo",
   "道具": "Tools",
   "色": "Color",

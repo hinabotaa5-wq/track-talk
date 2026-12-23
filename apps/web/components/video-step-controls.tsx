@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { L } from "@/lib/i18n";
 
-// 動画の下に置く、スロー再生・コマ送り・再生位置スクラバー（フォームを細かく見るため）。
+// 動画の下に置く、スロー再生・コマ送り・再生位置スクラバー・全画面ボタン（フォームを細かく見るため）。
 // ブラウザ標準コントロールは置き換えず、その下に足す。動画の取得・署名・期限の仕組みには触らない。
 // 動画の「1コマ」は配信側で決まらない（端末・形式で異なる）ため、30fps 相当の 1/30 秒を1コマとして動かす。
 
@@ -26,6 +26,21 @@ function applyRate(video: HTMLVideoElement, rate: number) {
 
 function seekVideo(video: HTMLVideoElement, seconds: number) {
   video.currentTime = seconds;
+}
+
+// 全画面化。標準 Fullscreen API が使えない iPhone Safari では、動画専用の
+// webkitEnterFullscreen を使う。失敗しても画面はそのまま（標準メニューからは入れる）。
+export function enterVideoFullscreen(video: HTMLVideoElement) {
+  const webkit = (video as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen;
+  try {
+    if (typeof video.requestFullscreen === "function") {
+      void video.requestFullscreen().catch(() => {
+        try { webkit?.call(video); } catch { /* 全画面に入れなくても再生は続く */ }
+      });
+    } else {
+      webkit?.call(video);
+    }
+  } catch { /* 全画面に入れなくても再生は続く */ }
 }
 
 function formatTime(seconds: number) {
@@ -134,6 +149,9 @@ export function VideoStepControls({
             ))}
           </span>
         ) : null}
+        <button type="button" className={buttonClass} aria-label={L("全画面表示")} disabled={!video} onClick={() => video && enterVideoFullscreen(video)}>
+          <span aria-hidden="true">⛶</span>
+        </button>
       </div>
     </div>
   );
