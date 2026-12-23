@@ -4,6 +4,16 @@ import { retentionDisclosure } from "./video-retention-disclosure";
 // 英語を選んだ人だけが読み込む。漏れは lib/i18n-coverage.test.ts で検出する。
 // 文言を足したら、ここにも英語を足す（node --experimental-strip-types scripts/i18n-missing.mjs で漏れを一覧できる）。
 export const en: Readonly<Record<string, string>> = {
+  // OSSライセンス表記（本体 #2317）。注記3件は運営者確定の文面の英訳。
+  "OSSライセンス表記": "Open source licenses",
+  "TrackTalk は次のオープンソースソフトウェアを利用しています。各ソフトウェアは、それぞれのライセンス条件の下で提供されています。": "TrackTalk uses the following open source software. Each piece of software is provided under its own license terms.",
+  "注記": "Notes",
+  "画像処理に sharp および libvips（LGPL-3.0-or-later）を利用しています。改変せずに利用しており、libvips のソースコードは https://github.com/libvips/libvips 、sharp のソースコードは https://github.com/lovell/sharp で入手できます。": "We use sharp and libvips (LGPL-3.0-or-later) for image processing. We use them without modification. The source code of libvips is available at https://github.com/libvips/libvips , and the source code of sharp is available at https://github.com/lovell/sharp .",
+  "sharp と libvips は実行環境ごとに別のパッケージとして配布されているため、一覧には複数のプラットフォーム分（@img/sharp-*）が載っています。実際に配置されるのは、実行環境に合う1つ分です。": "Because sharp and libvips are distributed as a separate package for each runtime environment, the list includes packages for several platforms (@img/sharp-*). Only the one that matches the runtime environment is actually deployed.",
+  "caniuse-lite は CC-BY-4.0 の下で提供されています（https://github.com/browserslist/caniuse-lite ）。": "caniuse-lite is provided under CC-BY-4.0 (https://github.com/browserslist/caniuse-lite ).",
+  "dompurify は MPL-2.0 または Apache-2.0 のいずれかを選択できる条件で提供されており、TrackTalk では Apache-2.0 を選択します。": "dompurify is provided under terms that allow a choice of either MPL-2.0 or Apache-2.0, and TrackTalk chooses Apache-2.0.",
+  "Web（ブラウザ側）": "Web (browser side)",
+  "API（サーバー側）": "API (server side)",
   // コーチ側の流れ（本体 #2286）。
   "選手の依頼": "Athlete's request",
   "翻訳を準備中です。表示中の文は原文です。": "Translation is being prepared. The text shown is the original.",

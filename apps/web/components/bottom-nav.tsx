@@ -160,7 +160,7 @@ export function showsBackButton(pathname: string, search = "") {
   if (pathname === "/login") return new URLSearchParams(search).has("next");
   if (pathname === "/upload") return true;
   if (isMeSubPage(pathname)) return true;
-  if (pathname === "/guide" || pathname === "/guidelines" || pathname === "/terms" || pathname === "/privacy" || pathname === "/contact" || pathname === "/legal/commerce" || pathname === "/legal/platform" || pathname === "/legal/coach-privacy" || pathname === "/legal/coach-terms" || pathname === "/legal/coach-addendum" || pathname === "/legal/us-terms" || pathname === "/legal/us-privacy" || pathname === "/legal/consumer-health-data-privacy" || pathname === "/legal/japanese-documents" || pathname === "/for-coaches") return true;
+  if (pathname === "/guide" || pathname === "/guidelines" || pathname === "/terms" || pathname === "/privacy" || pathname === "/contact" || pathname === "/legal/commerce" || pathname === "/legal/platform" || pathname === "/legal/coach-privacy" || pathname === "/legal/coach-terms" || pathname === "/legal/coach-addendum" || pathname === "/legal/us-terms" || pathname === "/legal/us-privacy" || pathname === "/legal/consumer-health-data-privacy" || pathname === "/legal/japanese-documents" || pathname === "/legal/oss" || pathname === "/for-coaches") return true;
   if (pathname === "/competitions/major-hosts") return true;
   if (/^\/injury\/[^/]+\/(new|stage)$/.test(pathname)) return true;
   if (isInjuryGroupPath(pathname)) return true;

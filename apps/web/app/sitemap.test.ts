@@ -18,10 +18,10 @@ it("API が落ちても静的ページ（特商法・coaching 含む）に見直
   const entries = await sitemap();
   expect(revalidate).toBe(3600);
   expect(entries.length).toBeGreaterThan(6);
-  for (const path of ["", "/en", "/en/coaching", "/coaching", "/legal/commerce", "/terms", "/privacy", "/guidelines", "/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy", "/legal/coach-addendum"]) {
-    expect(entries).toContainEqual({ url: `https://track-talk.netlify.app${path}`, lastModified: "2026-12-17" });
+  for (const path of ["", "/en", "/en/coaching", "/coaching", "/legal/commerce", "/terms", "/privacy", "/guidelines", "/legal/us-terms", "/legal/us-privacy", "/legal/consumer-health-data-privacy", "/legal/coach-addendum", "/legal/oss"]) {
+    expect(entries).toContainEqual({ url: `https://track-talk.netlify.app${path}`, lastModified: "2026-12-23" });
   }
-  expect(entries.every((entry) => entry.lastModified === "2026-12-17")).toBe(true);
+  expect(entries.every((entry) => entry.lastModified === "2026-12-23")).toBe(true);
   expect(apiFetch).toHaveBeenCalledTimes(4);
 });
 
@@ -39,7 +39,7 @@ it("投稿の updated_at を維持し、ケガ投稿は載せない（#1710 T9�
     { url: "https://track-talk.netlify.app/posts/public-post", lastModified: updatedAt },
   ]);
   for (const entry of entries.filter((entry) => !entry.url.includes("/posts/"))) {
-    expect(entry.lastModified).toBe("2026-12-17");
+    expect(entry.lastModified).toBe("2026-12-23");
   }
 });
 
