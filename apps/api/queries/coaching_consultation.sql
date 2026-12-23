@@ -168,12 +168,23 @@ AND NOT EXISTS(SELECT 1 FROM reports r JOIN coaching_messages m ON m.id=r.target
 ORDER BY c.updated_at LIMIT 20;
 
 -- name: PurgeConsultation :exec
+-- 旧形式の訳（consultation_translations）も同じ時点で消す。相談の行は残る（論理削除）ため
+-- ON DELETE CASCADE が働かず、現行の項目行だけを消すと旧形式の訳が無期限に残っていた。
 WITH del_translations AS (
     DELETE FROM coaching_translation_items WHERE ref_type='consultation' AND ref_id=$1
+), del_legacy_translations AS (
+    DELETE FROM consultation_translations WHERE consultation_id=$1
 )
 UPDATE coaching_consultations SET question='',answer='',video_public_id=NULL,answer_video_public_id=NULL,
  clarify_body=NULL,clarification=NULL,purged_at=now(),status=CASE WHEN status='draft' THEN 'cancelled' ELSE status END,
  closed_at=COALESCE(closed_at,now()) WHERE id=$1;
+
+-- name: PurgeLegacyConsultationTranslations :execrows
+-- 旧形式の訳（000182、000230 で項目行へ移行済み）は現行コードに書込・読取経路が無い。
+-- 本文が既に消された相談（purged_at あり）に残っている分を、現行の訳と同じ保持期限で消す。
+DELETE FROM consultation_translations t
+USING coaching_consultations c
+WHERE c.id = t.consultation_id AND c.purged_at IS NOT NULL;
 
 -- name: HideConsultation :exec
 UPDATE coaching_consultations SET hidden_at=now(),updated_at=now() WHERE id=$1;
