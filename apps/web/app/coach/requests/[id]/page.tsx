@@ -791,9 +791,10 @@ export default function CoachReviewRequestPage() {
   const [error, setError] = useState("");
   const [startError, setStartError] = useState("");
   const { pending: starting, acquire: acquireStart, release: releaseStart } = useActionLock();
-  // 直前に送った種類。完了バナーを画面中央のカードで表示し、部品内のタイマーで3秒後に消す。
+  // 直前に送った種類。返答の完了表示は送信ボタンの下に消さずに出し、差し戻し・補足は画面中央のカードで3秒後に消す。
   const [sent, setSent] = useState<"response" | "info" | "clarification" | null>(null);
   const answerRef = useRef<HTMLDivElement>(null);
+  const sentBannerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!loading && !session) {
@@ -830,9 +831,9 @@ export default function CoachReviewRequestPage() {
     return () => window.clearInterval(timer);
   }, [token, id, translationPending]);
 
-  // 回答送信後は「あなたの回答」見出しが見える位置へ着地させる（本体 #2286）。
+  // 回答送信後は、送信ボタンの下の完了表示が見える位置へ着地させる（その下に「あなたの回答」が続く）。
   useEffect(() => {
-    if (sent === "response") answerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (sent === "response") sentBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [sent, request?.response]);
 
   async function start() {
@@ -918,6 +919,14 @@ export default function CoachReviewRequestPage() {
           : <ResponseForm request={request} token={token} onSent={(r) => { setSent("response"); setRequest((prev) => (prev ? { ...prev, ...r } : r)); }} locale={locale} />
       ) : null}
 
+      {/* 返答の完了表示は1回目の送信ボタン（返答を送る）の下に出し、3秒では消さない。
+          送信後はフォームが消えるため、フォームがあった位置の直下に残す。 */}
+      {sent === "response" && response ? (
+        <div ref={sentBannerRef} className="scroll-mt-4">
+          <SentBanner inline text={t(locale, "coach.detail.responseSent")} />
+        </div>
+      ) : null}
+
       {request.status === "in_review" && !request.info_request && coachingMessagingEnabled ? (
         <CoachInfoRequestForm requestID={request.id} token={token} onSent={(r) => { setSent("info"); setRequest(r); }} />
       ) : null}
@@ -925,8 +934,6 @@ export default function CoachReviewRequestPage() {
       {request.status === "in_review" || (request.status === "needs_info" && request.info_request?.from_status === "in_review") ? (
         <CoachWithdrawForm requestID={request.id} token={token} onWithdrawn={() => { clearCoachAnswerDraft(request.id); router.push("/coach/reviewing"); }} />
       ) : null}
-
-      {sent === "response" && response ? <SentBanner text={t(locale, "coach.detail.responseSent")} /> : null}
 
       {response ? (
         <div ref={answerRef} className="scroll-mt-4">

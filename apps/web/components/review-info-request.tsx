@@ -17,14 +17,24 @@ import type { CoachReviewRequest, ReviewInfoReason, ReviewInfoRequest, ReviewReq
 import { useActionLock } from "@/lib/use-action-lock";
 import { useEffect, useState, type FormEvent } from "react";
 
-// 送信直後の完了表示。チャットの配置・操作を変えず、画面の真ん中のカードで出して3秒で消す（本体 #2095）。
-export function SentBanner({ text }: { text: string }) {
+// 送信直後の完了表示。既定は画面の真ん中のカードで出して3秒で消す（本体 #2095）。
+// inline は送信ボタンの下に置く形で、タイマーでは消さない（返答送信の完了表示）。
+export function SentBanner({ text, inline = false }: { text: string; inline?: boolean }) {
   const [visible, setVisible] = useState(true);
   useEffect(() => {
+    if (inline) return;
     const timer = setTimeout(() => setVisible(false), 3000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [inline]);
   if (!visible) return null;
+  if (inline) {
+    return (
+      <div role="status" className="flex w-full items-center gap-2 rounded-2xl border border-emerald-500/60 bg-emerald-950/90 p-4">
+        <CircleCheck className="size-5 shrink-0 text-emerald-300" aria-hidden />
+        <p className="text-sm font-semibold text-emerald-200">{text}</p>
+      </div>
+    );
+  }
   // space-y の余白や祖先の重なり順に影響しないよう、本文の外に出す。
   // 操作は止めない（pointer-events-none）。カードは画面中央に置く。
   return createPortal(
