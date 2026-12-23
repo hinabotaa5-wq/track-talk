@@ -140,7 +140,7 @@ export function AnswerLengthCounter({
   return (
     <div className="space-y-0.5">
       <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className={minRemaining !== undefined && minRemaining > 0 ? "text-amber-300" : "text-slate-300"}>
+        <span className="text-slate-300">
           {minHint ?? ""}
         </span>
         <span className={counterColor(state.near, state.full || state.over)}>

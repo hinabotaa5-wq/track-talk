@@ -206,6 +206,9 @@ it("AnswerLengthCounter follows the body language, not the display language", as
       <AnswerLengthCounter value={"あ".repeat(120)} maxChars={2000} japanese minCount={120} min={200} minRemaining={80} />,
     );
     expect(jp.host.textContent).toContain("80 more characters to reach the minimum (120/200 characters)");
+    // 下限ヒントは警告色にせず、右側のカウンタと同じ通常色にする。
+    expect(jp.host.querySelector("span")?.className).toContain("text-slate-300");
+    expect(jp.host.querySelector("span")?.className).not.toContain("text-amber-300");
     expect(jp.host.textContent).toContain("120/2000 characters");
     expect(jp.host.textContent).not.toContain("words");
     await jp.unmount();
