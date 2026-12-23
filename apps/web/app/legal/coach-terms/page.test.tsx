@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { showsBackButton } from "@/components/bottom-nav";
-import { operatorName } from "@/lib/operator";
+import { operatorName, supportEmail } from "@/lib/operator";
 import CoachTermsPage, { coachTermsVersion } from "./page";
 vi.mock("next/link", () => ({ default: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => <a href={href} className={className}>{children}</a> }));
 
@@ -102,7 +102,7 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-23b");
+  expect(coachTermsVersion).toBe("2026-12-23c");
   const html = renderToStaticMarkup(<CoachTermsPage />);
   expect(html).toContain("Version: 2026-12-23");
   // #2137: コーチは18歳以上、招待コード発行時に確認する。
@@ -170,4 +170,18 @@ it("coach does not give medical diagnosis, treatment or rehabilitation instructi
   const html = renderToStaticMarkup(<CoachTermsPage />);
   expect(html).toContain("1B. No medical advice");
   expect(html).toContain("does not give medical diagnosis, treatment, or rehabilitation instructions");
+});
+
+it("clause 10 retains paper delivery and explains how coaches can raise concerns without retaliation", () => {
+  const html = renderToStaticMarkup(<CoachTermsPage />);
+  const clause = html.slice(html.indexOf("10. Work orders and written delivery"), html.indexOf("11. Athlete data"));
+  for (const text of [
+    "paper copy of these Terms and of any work order", "including after account closure",
+    "without delay where required by applicable law", "at least six years",
+    'href="/contact#coach"', `href="mailto:${supportEmail}"`, "questions or concerns about an engagement",
+    "will not retaliate", "Japan Fair Trade Commission", "Commissioner of the Small and Medium Enterprise Agency",
+    "without contacting TrackTalk first",
+  ]) expect(clause).toContain(text);
+  expect(html).toContain("14 days after they are posted on this page");
+  expect(html).toContain("(d) TrackTalk will not penalise the Coach for a good-faith report");
 });

@@ -5,6 +5,7 @@ import { retentionDisclosure } from "@/lib/video-retention-disclosure";
 import { VideoRetentionEnglish } from "@/components/video-retention-english";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { supportEmail } from "@/lib/operator";
 import { Article } from "@/components/legal-prose";
 
 export const metadata: Metadata = { title: "利用規約", description: "TrackTalkの利用条件と、コーチの登録に関する規約。" };
@@ -17,6 +18,7 @@ export default function TermsPage() {
         <h1 className="text-2xl font-bold">利用規約</h1>
         <p className="text-sm leading-7 text-slate-300">この規約は、個人が運営するTrackTalk（以下「本サービス」）の利用条件を定めます。登録時には、この規約とプライバシーポリシーを確認し、同意してください。</p>
         <p className="text-xs text-slate-300">最終更新日: 2026年12月23日</p>
+        <p className="text-xs text-slate-300">第7条の書面交付・申出・相談に関する追記は、このページへの掲載日から14日後に効力を生じます。</p>
         <p className="text-xs text-slate-300">責任限定に関する改定（第6条・第16条）および海外コーチの年齢条件に関する改定（第4条）の効力発生日: 2027年1月18日（附則）</p>
       </div>
 
@@ -116,6 +118,9 @@ export default function TermsPage() {
           <li>追加の項目と、コーチのページに表示する見本動画の変更は、コーチ画面からの申請と運営者の承認によって行います。承認されても、承認の時点で対応中の依頼がすべて終わるまでは切り替わらず、切り替わった後の新しい申込みから適用します。切り替わる前に申し込まれた依頼の項目を、後から減らすことはできません。</li>
           <li>報酬は、運営者が給与等の支払いをしない個人である間は、所得税の源泉徴収をせずに支払います。法令により源泉徴収が必要になった場合は、法令に従って報酬から源泉徴収し、その旨をあらかじめコーチに知らせます。コーチのマイナンバー（個人番号）の提供は求めません。報酬についての税務申告（確定申告など）は、コーチ本人が行います。</li>
           <li>コーチは、回答・やりとりの中で、医療上の診断・治療・リハビリテーションの指示をしません。依頼が医療判断を求めるものである場合や、ケガ・痛みへの対処の判断が必要な場合は、第6条のとおり理由を示して依頼を返却するか、回答の中で医療機関への相談を勧めます。</li>
+          <li>運営者は、依頼ごとに、依頼詳細画面の「取引条件」欄などで取引条件を電磁的方法により明示します。コーチは、退会後も、次項の窓口で、明示された取引条件を記載した書面の交付を請求できます。請求があった場合、運営者は、法令により交付が不要とされる場合を除き、遅滞なく交付します。</li>
+          <li>書面交付の請求や業務委託に関する相談・申出は、<Link href="/contact#coach" className="text-blue-300 underline">お問い合わせページ</Link>またはメール（<a href={`mailto:${supportEmail}`} className="break-all text-blue-300 underline">{supportEmail}</a>）で受け付けます。この窓口を通さず、直接、外部機関に申し出ることもできます。</li>
+          <li>フリーランス法第6条第3項に基づき、運営者は、コーチが同法違反の事実を公正取引委員会または中小企業庁長官に申し出たことを理由に、取引数量の削減、取引の停止その他の不利益な取扱いをしません。</li>
         </ol>
       </Article>
 

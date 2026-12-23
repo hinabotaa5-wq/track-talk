@@ -18,3 +18,13 @@ func TestUSConsentVersionsMatchWeb(t *testing.T) {
 		}
 	}
 }
+
+func TestCoachTermsVersionMatchesWeb(t *testing.T) {
+	src, err := os.ReadFile("../../../web/lib/coach-terms.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `export const coachTermsVersion = "`+coachTermsVersion+`"`) {
+		t.Fatalf("Web coach terms version differs from %s", coachTermsVersion)
+	}
+}

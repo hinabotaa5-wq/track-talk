@@ -50,6 +50,13 @@ export function ContactView() {
       <p>{L("パスワード・認証コード・カード番号は送らないでください。")}</p>
       <p>{L("個人情報の晒し、未成年者の安全に関わる問題、脅迫などで緊急の場合は、件名に「緊急」と併記してください。生命・身体に危険がある場合は、まず警察（110番）などに連絡してください。")}</p>
     </section>
+    <section id="coach" className="space-y-2 text-sm leading-7 text-slate-300">
+      <h2 className="text-base font-semibold text-slate-100">{L("コーチの方へ（書面交付の請求・業務委託の相談）")}</h2>
+      <p>{L("取引条件の書面交付の請求や業務委託に関する相談・申出は、次のメールアドレスで受け付けます。")} <a className="text-blue-300 underline" href={`mailto:${supportEmail}`}>{supportEmail}</a></p>
+      <p>{L("ログインしている場合は、マイページの")}<Link href="/me/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("も利用できます。")}</p>
+      <p>{L("書面を請求する際は、登録メールアドレスと、依頼IDなど対象の依頼が分かる情報をお知らせください。")}</p>
+      <p>{L("退会後も請求できます。退会後は、登録メールアドレスでのやり取りでご本人と確認できた場合に限り交付します。取引条件を第三者に渡すことはありません。")}</p>
+    </section>
     <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-blue-300 underline [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center"><Link href={termsHref()}>{L("利用規約")}</Link><Link href={privacyHref()}>{L("プライバシーポリシー")}</Link>{currentLocale() === "ja" ? <Link href="/legal/commerce">{L("特定商取引法に基づく表記")}</Link> : null}<Link href="/legal/oss">{L("OSSライセンス表記")}</Link></nav>
   </div>;
 }
