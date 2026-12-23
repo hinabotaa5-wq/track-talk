@@ -267,6 +267,8 @@ func TestOldDocumentConsentDoesNotBlockPurchaseButOverseasRenewalStillGates(t *t
 	if orders := countReviewRequests(t, id); orders != 1 || sessionCount(stripe) != 1 {
 		t.Fatalf("orders: %d, checkout sessions: %d", orders, sessionCount(stripe))
 	}
+	// 支払い画面を開いたままでは退会できない（#2345）ので、画面の期限を過ぎた扱いにしてから退会する。
+	execSQLArgs(t, `UPDATE review_payments SET session_expires_at = now() - interval '1 minute' WHERE payer_id = $1 AND status = 'pending'`, id)
 	if rec := doJSON(t, h, http.MethodDelete, "/v1/me", tok, map[string]string{"confirm": "退会する"}); rec.Code != http.StatusOK {
 		t.Fatalf("withdraw: %d %s", rec.Code, rec.Body.String())
 	}
