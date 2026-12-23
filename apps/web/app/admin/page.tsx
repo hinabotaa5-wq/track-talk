@@ -1031,7 +1031,9 @@ function ReportRow({ report: r, token, onClosed: onClosedProp }: { report: Admin
         <p className="text-sm text-slate-300">中身は、開くと記録が残る画面で確認します。</p>
       ) : r.target_body ? (
         <p className="line-clamp-4 whitespace-pre-wrap text-sm text-slate-300">{r.target_body}</p>
-      ) : r.target_title ? null : (
+      ) : r.target_title ? null : r.target_withdrawn ? (
+        <p className="text-sm text-slate-400">対象は退会に伴い削除されています（通報の記録は残しています）</p>
+      ) : (
         <p className="text-sm text-slate-400">対象は削除されています</p>
       )}
       {r.detail ? <p className="whitespace-pre-wrap text-sm">通報内容: {r.detail}</p> : null}

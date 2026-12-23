@@ -99,6 +99,7 @@ const ja = {
   "notify.retry": "もう一度読み込む",
   "notify.latestOnly": "最新{count}件を表示しています（全{total}件）",
   "notify.readError": "既読にできませんでした",
+  "notify.linkGone": "相手が退会したため、このページは表示できません",
   "notify.read": "既読",
   "notify.unreadLabel": "未読",
 
@@ -260,6 +261,7 @@ const en: Record<I18nKey, string> = {
   "notify.retry": "Reload",
   "notify.latestOnly": "Showing the latest {count} of {total}",
   "notify.readError": "Couldn't mark as read",
+  "notify.linkGone": "This page is no longer available because the other person deleted their account.",
   "notify.read": "Read",
   "notify.unreadLabel": "Unread",
 
