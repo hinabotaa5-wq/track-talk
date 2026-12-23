@@ -106,7 +106,7 @@ export function AnnotationEditor({
 }) {
   const [videoIndex, setVideoIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  // スクラバー・コマ送りが動画のイベントを読めるよう、要素を state でも持つ。
+  // スクラバーが動画のイベントを読めるよう、要素を state でも持つ。
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const attachVideo = useCallback((node: HTMLVideoElement | null) => {
     videoRef.current = node;
@@ -243,8 +243,8 @@ export function AnnotationEditor({
             src={video.url} crossOrigin="anonymous" controls playsInline preload="metadata" className="mx-auto max-h-[60vh] w-full rounded-lg bg-black"
           />
         ) : null}
-        {/* 止めたいコマを探しやすいよう、再生位置スクラバーとコマ送りを動画の下に置く（長さが分かるまでスクラバーは無効）。 */}
-        {video ? <VideoStepControls video={videoElement} speed={false} scrubber /> : null}
+        {/* 止めたいコマを探しやすいよう、再生位置スクラバーを動画の下に置く（長さが分かるまでスクラバーは無効）。 */}
+        {video ? <VideoStepControls video={videoElement} /> : null}
         <Button type="button" className="w-full" onClick={capture} disabled={!video}>{L("このコマに描き込む")}</Button>
       </div>
       <canvas
