@@ -68,7 +68,7 @@ func TestUSExposureCounter(t *testing.T) {
 		t.Fatalf("pre-start count=%d err=%v", count, err)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE us_exposure_state SET started_at=$1 WHERE id=1`, now); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE us_exposure_state SET started_at=$1 WHERE id=1`, now.Add(-30*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	warns := 0
@@ -94,12 +94,22 @@ func TestUSExposureCounter(t *testing.T) {
 	if _, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), "order-1", now); err != nil {
 		t.Fatalf("retry counted order: %v", err)
 	}
-	// 168時間経過後は新規を止める。
-	if _, err := pool.Exec(ctx, `TRUNCATE us_exposure_intents`); err != nil {
+	// 最初の3件が同時に窓を出る。境界の1μs前までは上限のまま。
+	if _, err := pool.Exec(ctx, "UPDATE us_exposure_intents SET counted_at=$1 WHERE order_id IN ('order-1','order-2','order-3')", now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), "order-late", now.Add(168*time.Hour)); !errors.Is(err, errUSExposureWindow) {
-		t.Fatalf("late err=%v, want window", err)
+	edge := now.Add(167 * time.Hour)
+	if _, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), "late", edge.Add(-time.Microsecond)); !errors.Is(err, errUSExposureLimit) {
+		t.Fatalf("before boundary: %v", err)
+	}
+	for i := 0; i < 3; i++ {
+		warn, err := s.claimUSExposureIntent(ctx, s.q, uuid.New(), fmt.Sprintf("late-%d", i), edge)
+		if err != nil || warn != (i == 0) {
+			t.Fatalf("re-entry %d warn=%v err=%v", i, warn, err)
+		}
+	}
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM us_exposure_intents").Scan(&count); err != nil || count != 13 {
+		t.Fatalf("history=%d err=%v", count, err)
 	}
 }
 
@@ -161,7 +171,7 @@ func TestUSExposurePerUser(t *testing.T) {
 	if w.Code != 409 || !strings.Contains(w.Body.String(), "us_exposure_user_limit") {
 		t.Fatal(w.Body.String())
 	}
-	if n, err := s.q.CountUSExposureIntents(ctx); err != nil || n != 2 {
+	if n, err := s.q.CountUSExposureIntents(ctx, now.Add(-usExposureWindow)); err != nil || n != 2 {
 		t.Fatalf("count=%d %v", n, err)
 	}
 	if _, err := s.claimUSExposureIntent(ctx, s.q, owner, a.String(), now); err != nil {
@@ -176,15 +186,13 @@ func TestUSExposurePerUser(t *testing.T) {
 	if err := claim(owner, c); err != nil {
 		t.Fatal(err)
 	}
-	users, err := s.q.ListUSExposureUsers(ctx)
+	users, err := s.q.ListUSExposureUsers(ctx, now.Add(-usExposureWindow))
 	if err != nil || len(users) != 2 || users[0].UserID != owner || users[0].Unpaid != 2 || users[0].Paid != 1 {
 		t.Fatalf("users %+v %v", users, err)
 	}
-	if err := s.q.ClearUSExposureIntents(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.q.StartUSExposure(ctx, "test"); err != nil {
-		t.Fatal(err)
+	now = now.Add(168 * time.Hour)
+	if users, err := s.q.ListUSExposureUsers(ctx, now.Add(-usExposureWindow)); err != nil || len(users) != 0 {
+		t.Fatalf("old users=%v err=%v", users, err)
 	}
 	if err := claim(owner, uuid.New()); err != nil {
 		t.Fatal(err)
@@ -201,7 +209,7 @@ func TestUSExposureConcurrentClaims(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	other := 0
+	other, warnings := 0, 0
 	for i := 0; i < 40; i++ {
 		wg.Add(1)
 		go func(i int) {
@@ -209,7 +217,12 @@ func TestUSExposureConcurrentClaims(t *testing.T) {
 			// 40件のうち10件は、先の注文と同じ注文番号の再送。
 			order := fmt.Sprintf("order-%d", i%30)
 			err := s.tx(ctx, func(q *db.Queries) error {
-				_, err := s.claimUSExposureIntent(ctx, q, uuid.New(), order, now)
+				warn, err := s.claimUSExposureIntent(ctx, q, uuid.New(), order, now)
+				if warn {
+					mu.Lock()
+					warnings++
+					mu.Unlock()
+				}
 				return err
 			})
 			if err != nil && !errors.Is(err, errUSExposureLimit) {
@@ -224,6 +237,9 @@ func TestUSExposureConcurrentClaims(t *testing.T) {
 	var n int64
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM us_exposure_intents`).Scan(&n); err != nil {
 		t.Fatal(err)
+	}
+	if warnings != 1 {
+		t.Fatalf("warnings=%d", warnings)
 	}
 	if n != 10 || other != 0 {
 		t.Fatalf("intents=%d unexpected errors=%d, want 10 and 0", n, other)
@@ -334,7 +350,7 @@ func TestUSExposureReleaseOnExpiry(t *testing.T) {
 		return id.String()
 	}
 	count := func() int64 {
-		n, err := s.q.CountUSExposureIntents(ctx)
+		n, err := s.q.CountUSExposureIntents(ctx, now.Add(-usExposureWindow))
 		if err != nil {
 			t.Fatal(err)
 		}

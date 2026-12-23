@@ -18,7 +18,6 @@ const base: USExposureStatus = {
   warn_at: 8,
   warned_at: null,
   started_at: "2026-12-20T15:01:45Z",
-  window_ends_at: "2026-12-27T15:01:45Z",
   halted: false,
   halt_reason: "",
   aggregation_error_since: null,
@@ -61,7 +60,7 @@ it("shows the 10-order stop with its release condition", async () => {
   const halt = container.querySelector("[data-halt-reason]");
   expect(halt?.getAttribute("data-halt-reason")).toBe("limit_reached");
   expect(halt?.textContent).toContain("停止理由: 10件到達");
-  expect(halt?.textContent).toContain("解除の条件: 支払い画面が失効した未払い分は自動で解放され");
+  expect(halt?.textContent).toContain("直近168時間の件数が上限を下回ると、自動で再開します");
   expect(container.textContent).toContain("8件で警告・送信済み");
 });
 
@@ -76,10 +75,10 @@ it("tells a counting failure apart from the 10-order limit", async () => {
   expect(container.textContent).toContain("集計障害を観測しています");
 });
 
-it("shows the window end as not resuming automatically", async () => {
-  await render(Promise.resolve({ ...base, halted: true, halt_reason: "window_ended" }));
-  expect(container.textContent).toContain("停止理由: 露出期間（168時間）の終了");
-  expect(container.textContent).toContain("自動では再開しません");
+it("shows the initial start without a deadline", async () => {
+  await render(Promise.resolve(base));
+  expect(container.textContent).toContain("露出開始:");
+  expect(container.textContent).toContain("直近168時間の件数:");
 });
 
 it("says the state cannot be read when the request fails", async () => {

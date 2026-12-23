@@ -1319,8 +1319,8 @@ it.each([
 });
 
 it.each([
-  ["us_exposure_window", undefined, "米国居住の方のお申し込みは、現在受付期間外です。"],
-  ["us_exposure_limit", undefined, "米国居住の方のお申し込みは、今回の受付件数の上限に達したため締め切りました。"],
+  ["us_exposure_window", undefined, "米国居住の方のお申し込みは、まだ受付を開始していません。"],
+  ["us_exposure_limit", undefined, "米国居住の方のお申し込みは、受付件数の上限に達したため一時停止しています。"],
   ["us_sale_gate", undefined, "米国居住の方のお申し込みは、現在受け付けていません。"],
   ["residence_recently_changed", "2026-12-22T03:00:00Z", "お住まいの地域を変更した直後のため、2026/12/22 12:00以降にお申し込みいただけます。"],
 ])("#2155: プレミアムの申込みも、最終段で止まる理由 %s は入力前から閉じた表示にする", async (reason, at, text) => {
@@ -1352,8 +1352,8 @@ it("#2155: プレミアムの英語表示でも理由ごとの案内を出す", 
     await render();
     const notices = [...container.querySelectorAll('[data-testid="us-ordering-closed"]')];
     expect(notices.map((n) => n.textContent)).toEqual([
-      "Ordering for US residents has closed because this period's order limit has been reached.",
-      "Ordering for US residents has closed because this period's order limit has been reached.",
+      "Ordering for US residents is temporarily paused because the order limit has been reached.",
+      "Ordering for US residents is temporarily paused because the order limit has been reached.",
     ]);
   } finally {
     setActiveLocale("ja");

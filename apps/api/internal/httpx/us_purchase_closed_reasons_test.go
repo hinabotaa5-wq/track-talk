@@ -73,9 +73,11 @@ func TestMyResidenceReportsUSClosedReasons(t *testing.T) {
 		t.Fatalf("after 24h: %v", got)
 	}
 
-	// 1: 露出期間の終了後・開始前。
+	// 1: 起点が古くても購入可。未開始なら購入不可。
 	execSQLArgs(t, `UPDATE us_exposure_state SET started_at=now()-interval '169 hours' WHERE id=1`)
-	expectClosed("us_exposure_window")
+	if got := residence(); got["purchase_allowed"] != true {
+		t.Fatalf("old start: %v", got)
+	}
 	execSQLArgs(t, `UPDATE us_exposure_state SET started_at=NULL WHERE id=1`)
 	expectClosed("us_exposure_window")
 	execSQLArgs(t, `UPDATE us_exposure_state SET started_at=now() WHERE id=1`)
@@ -86,6 +88,10 @@ func TestMyResidenceReportsUSClosedReasons(t *testing.T) {
 	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM us_exposure_intents WHERE order_id=$1`, marker) })
 	execSQLArgs(t, `UPDATE us_exposure_state SET limit_count=(SELECT count(*) FROM us_exposure_intents) WHERE id=1`)
 	expectClosed("us_exposure_limit")
+	execSQLArgs(t, "UPDATE us_exposure_intents SET counted_at=now()-interval '168 hours' WHERE order_id=$1", marker)
+	if got := residence(); got["purchase_allowed"] != true {
+		t.Fatalf("after expiry: %v", got)
+	}
 	execSQLArgs(t, `UPDATE us_exposure_state SET limit_count=10000 WHERE id=1`)
 
 	// 3: 自動停止中は販売ゲートの理由。期間・件数より先に判定する（最終段と同じ順）。

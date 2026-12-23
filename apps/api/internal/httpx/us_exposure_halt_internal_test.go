@@ -138,8 +138,8 @@ func TestUSExposureAggregationNoticeRetriesAfterSendFailure(t *testing.T) {
 	}
 }
 
-// 露出期間の終了・未開始でも止まったことを1回だけ知らせ、理由を分ける。カウンタ以外の失敗では送らない。
-func TestUSExposureWindowAndNotStartedNotify(t *testing.T) {
+// 未開始でも止まったことを1回だけ知らせ、理由を分ける。カウンタ以外の失敗では送らない。
+func TestUSExposureNotStartedNotify(t *testing.T) {
 	s, pool, sent := haltTestServer(t)
 	ctx := context.Background()
 
@@ -164,15 +164,9 @@ func TestUSExposureWindowAndNotStartedNotify(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = s.claimUSExposureIntent(ctx, s.q, uuid.New(), "order-late", time.Now())
-	if !errors.Is(err, errUSExposureWindow) {
-		t.Fatalf("err=%v, want window", err)
-	}
 	s.noteUSExposureResult(ctx, err)
-	s.noteUSExposureResult(ctx, err)
-	mails := sent()
-	if len(mails) != 2 || !strings.Contains(mails[1].Text, "停止理由：露出期間（168時間）の終了") ||
-		!strings.Contains(mails[1].Text, "自動では再開しません") {
-		t.Fatalf("window mails %+v", mails)
+	if err != nil || len(sent()) != 1 {
+		t.Fatalf("old start: err=%v mails=%v", err, sent())
 	}
 }
 
@@ -187,12 +181,12 @@ func TestUSExposureHaltState(t *testing.T) {
 		want  string
 	}{
 		{db.UsExposureState{LimitCount: 10}, 0, usExposureHaltNotStarted},
-		{db.UsExposureState{StartedAt: &ended, LimitCount: 10}, 0, usExposureHaltWindow},
+		{db.UsExposureState{StartedAt: &ended, LimitCount: 10}, 0, ""},
 		{db.UsExposureState{StartedAt: &started, LimitCount: 10}, 10, usExposureHaltLimit},
 		{db.UsExposureState{StartedAt: &started, LimitCount: 10}, 9, ""},
 		{db.UsExposureState{StartedAt: &started, LimitCount: 10}, 8, ""},
 	} {
-		if got := usExposureHaltState(tc.state, tc.count, now); got != tc.want {
+		if got := usExposureHaltState(tc.state, tc.count); got != tc.want {
 			t.Fatalf("state %+v count %d: got %q want %q", tc.state, tc.count, got, tc.want)
 		}
 		if (usExposureReleaseCondition(tc.want) == "") != (tc.want == "") {

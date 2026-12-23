@@ -20,8 +20,8 @@ export function UsOrderingNotOpenNotice() {
 
 // #2155: 最終段で止まる理由ごとの短い案内。購入スイッチが閉じているときは従来の告知のまま。
 export const usOrderingClosedTexts: Record<string, string> = {
-  us_exposure_window: "米国居住の方のお申し込みは、現在受付期間外です。",
-  us_exposure_limit: "米国居住の方のお申し込みは、今回の受付件数の上限に達したため締め切りました。",
+  us_exposure_window: "米国居住の方のお申し込みは、まだ受付を開始していません。",
+  us_exposure_limit: "米国居住の方のお申し込みは、受付件数の上限に達したため一時停止しています。",
   us_sale_gate: "米国居住の方のお申し込みは、現在受け付けていません。",
   // #2149 の理由。文言は API の既存文言を流用。
   us_birth_data_underage: "ご利用いただけません",
