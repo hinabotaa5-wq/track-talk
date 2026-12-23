@@ -358,6 +358,17 @@ SELECT
         WHERE r.coach_id = $1
           AND r.status IN ('in_review', 'needs_info', 'clarifying')
     )::boolean AS open_review,
+    -- 返却したのに代金の確定（capture）が Stripe の失敗で済んでいない、自分が担当の依頼（B-3）。退会で coach_id が外れると、
+    -- あとで capture できても InsertReviewEarnings（coach_id IS NOT NULL）が報酬を作れず、依頼者も退会すると
+    -- 確定済みでリンクのない支払い（review_payment_settled_unlinked）が残る。確定して報酬が記録されるか、仮押さえが
+    -- 取り消し・失効（canceled）で終わるまで退会させない。依頼者側は open_review_payment が authorized で既に止めている。
+    EXISTS (
+        SELECT 1 FROM review_requests r
+        JOIN review_payments pay ON pay.request_id = r.id
+        WHERE r.coach_id = $1
+          AND r.returned_at IS NOT NULL
+          AND pay.status = 'authorized'
+    )::boolean AS returned_review_uncaptured,
     -- 支払い画面を開いたままの USD 注文（本体 #1989）。退会後に支払うと提供も返金もされない注文が残るので、
     -- 支払い画面の有効期限（最大約30分）が過ぎるまで退会させない。期限切れ・支払い済み・閉じたものは止めない。
     EXISTS (
@@ -386,13 +397,14 @@ SELECT
 `
 
 type WithdrawBlockersRow struct {
-	OpenContract       bool `json:"open_contract"`
-	OpenReport         bool `json:"open_report"`
-	OpenReviewPayment  bool `json:"open_review_payment"`
-	OpenReview         bool `json:"open_review"`
-	OpenUsdCheckout    bool `json:"open_usd_checkout"`
-	OpenUsdOrder       bool `json:"open_usd_order"`
-	OpenReviewCheckout bool `json:"open_review_checkout"`
+	OpenContract             bool `json:"open_contract"`
+	OpenReport               bool `json:"open_report"`
+	OpenReviewPayment        bool `json:"open_review_payment"`
+	OpenReview               bool `json:"open_review"`
+	ReturnedReviewUncaptured bool `json:"returned_review_uncaptured"`
+	OpenUsdCheckout          bool `json:"open_usd_checkout"`
+	OpenUsdOrder             bool `json:"open_usd_order"`
+	OpenReviewCheckout       bool `json:"open_review_checkout"`
 }
 
 // 退会すると契約とやりとりが消えるので、進行中のパーソナル指導と、
@@ -405,6 +417,7 @@ func (q *Queries) WithdrawBlockers(ctx context.Context, userID uuid.UUID) (Withd
 		&i.OpenReport,
 		&i.OpenReviewPayment,
 		&i.OpenReview,
+		&i.ReturnedReviewUncaptured,
 		&i.OpenUsdCheckout,
 		&i.OpenUsdOrder,
 		&i.OpenReviewCheckout,
