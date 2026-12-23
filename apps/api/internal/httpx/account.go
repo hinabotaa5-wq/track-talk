@@ -313,6 +313,10 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		q.ArchiveWithdrawnCoachContractText,
 		q.EndWithdrawnAthleteConsultationTextRetention,
 		q.AnonymizeWithdrawnReviewCoachName,
+		// 退会するコーチ宛ての感想の本文を消す（実行プロンプト C）。依頼はコーチの退会では消えない
+		// （coach_id は SET NULL）ので、依頼の CASCADE に任せると読む人のいない本文が無期限に残る。
+		// 行は残す（選手側の「感想を送りました」表示と1添削1件の制限のため）。
+		q.ClearWithdrawnCoachFeedbackBodies,
 		q.DeleteCoachingContractsForCoach,
 		// コーチ行は profiles への ON DELETE CASCADE でも消えるが、CASCADE 任せにせず
 		// DeleteProfile の直前で明示的に消す（退会したコーチが一覧に残らないようにする）。

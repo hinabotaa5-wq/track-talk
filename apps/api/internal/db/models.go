@@ -2194,9 +2194,10 @@ type RetentionNotice struct {
 type ReviewFeedback struct {
 	ID        uuid.UUID `json:"id"`
 	RequestID uuid.UUID `json:"request_id"`
-	// 返却時の担当コーチ。感想は依頼の削除に従い、コーチの退会ではこの控えを消さない。
-	CoachID    uuid.UUID  `json:"coach_id"`
-	Body       string     `json:"body"`
+	// 返却時の担当コーチ。感想は依頼の削除に従い、コーチの退会ではこの控えを消さない（本文 body は退会時に NULL にする）。
+	CoachID uuid.UUID `json:"coach_id"`
+	// 感想の本文。宛先のコーチが退会したら NULL にする（読む人がいなくなるため）。行は依頼の削除まで残す。
+	Body       *string    `json:"body"`
 	CreatedAt  time.Time  `json:"created_at"`
 	VisibleAt  time.Time  `json:"visible_at"`
 	NotifiedAt *time.Time `json:"notified_at"`
