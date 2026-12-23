@@ -274,6 +274,8 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		// 海外コーチへの提供記録は退会後も最後の提供から3年残し、退会の印だけ付ける（本体 #1557）。
 		q.MarkForeignProvisionAccountDeleted,
 		q.RememberDeletedAccount,
+		// 居住国・州の申告は退会後に使い道がないので、退会の記録と同じトランザクションで消す（#2349）。
+		q.DeleteProfileResidenceForUser,
 		// コーチの契約が残っていると、DeleteCoachProfileForUser からの coaching_plans の
 		// CASCADE 削除が coaching_contracts.plan_id の ON DELETE RESTRICT に当たる（#730）。
 		// 契約は DeleteProfile 時の coach_id の CASCADE でも消えるものなので、消す順番だけを

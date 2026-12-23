@@ -141,6 +141,19 @@ func (q *Queries) DeleteProfile(ctx context.Context, userID uuid.UUID) error {
 	return err
 }
 
+const deleteProfileResidenceForUser = `-- name: DeleteProfileResidenceForUser :exec
+DELETE FROM profile_residences WHERE user_id = $1::uuid
+`
+
+// 退会で居住国・州の申告を消す（#2349）。申告は登録・購入時点の適格判定にだけ使い、
+// 取引時点の値は order_records・commerce_us_checkouts・age_assessments の declared_* に写してあるので、
+// 退会後に残す目的がない。profiles への FK は付けられない（登録フックが profiles 作成前に書く）ため、
+// 退会のトランザクションで明示的に消す。
+func (q *Queries) DeleteProfileResidenceForUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteProfileResidenceForUser, userID)
+	return err
+}
+
 const deleteReportsForUser = `-- name: DeleteReportsForUser :exec
 DELETE FROM reports
 WHERE reporter_id = $1::uuid
