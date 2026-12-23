@@ -126,8 +126,8 @@ func useInvite(t *testing.T, h http.Handler, tok, code string) *httptest.Respons
 	return doJSON(t, h, http.MethodPost, "/v1/coach/invite", tok, map[string]any{
 		"code":                   code,
 		"coach_terms_consent":    true,
-		"coach_terms_version":    "2026-12-23",
-		"coach_addendum_version": "coach-addendum-2026-12-17",
+		"coach_terms_version":    "2026-12-23b",
+		"coach_addendum_version": "coach-addendum-2026-12-23",
 		"coach_terms_language":   "en",
 	})
 }
@@ -184,7 +184,7 @@ func TestCoachInviteUseCreatesApprovedProfile(t *testing.T) {
 	var consentLogs int
 	queryRowArgs(t, `SELECT count(*) FROM consent_logs WHERE user_id=$1 AND language='en' AND (
 		(kind='coach_terms' AND version=$2) OR (kind='us_coach_addendum' AND version=$3))`,
-		[]any{user, "2026-12-23", "coach-addendum-2026-12-17"}, &consentLogs)
+		[]any{user, "2026-12-23b", "coach-addendum-2026-12-23"}, &consentLogs)
 	if consentLogs != 2 {
 		t.Fatalf("coach terms consent logs %d", consentLogs)
 	}
@@ -539,8 +539,8 @@ func TestCoachInviteUseRequiresAdult(t *testing.T) {
 		}
 		// useInvite は生年未登録の利用者を成人として扱うため、ここでは直接叩く。
 		rec := doJSON(t, h, http.MethodPost, "/v1/coach/invite", token(t, id), map[string]any{
-			"code": code, "coach_terms_consent": true, "coach_terms_version": "2026-12-23",
-			"coach_addendum_version": "coach-addendum-2026-12-17", "coach_terms_language": "en",
+			"code": code, "coach_terms_consent": true, "coach_terms_version": "2026-12-23b",
+			"coach_addendum_version": "coach-addendum-2026-12-23", "coach_terms_language": "en",
 		})
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"coach_adult_required"`) {
 			t.Fatalf("%s: %d %s", tc.name, rec.Code, rec.Body.String())

@@ -45,16 +45,18 @@ import (
 // 有効化し、48時間期限の経過待ちを廃止）。効力はデプロイ時から、ベル送信なし。
 const (
 	// us-terms-2026-12-23: 本体 #2285（プレミアムを動画単位に変更）。
-	usTermsVersion         = "us-terms-2026-12-23"
-	usPrivacyVersion       = "us-privacy-2026-12-17b"
-	usCHDPPVersion         = "chdpp-2026-12-17"
-	usCoachAddendumVersion = "coach-addendum-2026-12-17"
+	// us-terms-2026-12-23b／us-privacy-2026-12-23／chdpp-2026-12-23: 本体 #2316（法務点検の確定範囲）。
+	usTermsVersion         = "us-terms-2026-12-23b"
+	usPrivacyVersion       = "us-privacy-2026-12-23"
+	usCHDPPVersion         = "chdpp-2026-12-23"
+	usCoachAddendumVersion = "coach-addendum-2026-12-23"
 	// coachTermsVersion は海外コーチ向け Terms of Engagement の版
 	// （Web の lib/coach-terms.ts と一致させる）。
 	// 2026-12-18: 穴調査 11-4（1B. No medical advice を追加）。
 	// 2026-12-21: 本体 #2137（clause 7にコーチは18歳以上を追加）。
 	// 2026-12-23: 本体 #2285（プレミアムを動画単位に変更）。
-	coachTermsVersion = "2026-12-23"
+	// 2026-12-23b: 本体 #2316（健康情報の記述・写しの削除期限7日・追加質問の記述削除）。
+	coachTermsVersion = "2026-12-23b"
 )
 
 // usConsentDocuments は同意ログの区別と現行版の組。CHDPP は規約・

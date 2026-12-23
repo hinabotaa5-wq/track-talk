@@ -74,8 +74,8 @@ async function buyStandard(page: Page, coachID: string, card: string, billing: t
   await page.locator('input[type="file"]').setInputFiles({ name: "run.mp4", mimeType: "video/mp4", buffer: video });
   await page.getByLabel("動画の中でどの選手か").fill("手前のレーン、白いシャツ");
   await page.getByLabel("相談内容").fill("スタートの1歩目が詰まります。どこを直せばよいですか。");
-  // 米国居住の選手が米国のコーチに申し込むときは、海外のコーチへのデータ提供の同意欄を出さない（2026-12-22 運営者決定）。
-  await expect(page.getByRole("checkbox", { name: "上記を確認し、このコーチへのデータ提供に同意します" })).toHaveCount(0);
+  // 米国居住の選手が米国のコーチに申し込むときも、コーチへのデータ提供の同意を取る（#2316 X-01）。
+  await page.getByRole("checkbox", { name: "上記を確認し、このコーチへのデータ提供に同意します" }).check();
   // コーチの言語は登録国で決まる（本体 #2097）。米国コーチ（英語）×日本語表示の選手は言語が異なるため、翻訳同意も必須。
   await page.getByRole("checkbox", { name: "上記を確認し、この申込みのやり取りを翻訳することに同意します" }).check();
   await expect(page.getByRole("button", { name: "申込み内容を確認する" })).toBeEnabled({ timeout: 30_000 });
@@ -105,8 +105,8 @@ test("C：プレミアム（動画2本）を支払う（部分返金の確認に
   await unit2.locator('input[type="file"]').setInputFiles({ name: "race2.mp4", mimeType: "video/mp4", buffer: video });
   await unit2.getByLabel("動画の中でどの選手か").fill("手前のレーン、白いシャツ");
   await unit2.getByLabel("この動画について見てほしいこと").fill("中盤の姿勢を見てほしい。");
-  // 米国居住の選手が米国のコーチに申し込むときは、海外のコーチへのデータ提供の同意欄を出さない（2026-12-22 運営者決定）。
-  await expect(page.getByRole("checkbox", { name: /このコーチへのデータ提供に同意します/ })).toHaveCount(0);
+  // 米国居住の選手が米国のコーチに申し込むときも、コーチへのデータ提供の同意を取る（#2316 X-01）。
+  await page.getByRole("checkbox", { name: /このコーチへのデータ提供に同意します/ }).check();
   // コーチの言語は登録国で決まる（本体 #2097）。米国コーチ（英語）×日本語表示の選手は言語が異なるため、翻訳同意も必須。
   await page.getByRole("checkbox", { name: "上記を確認し、この申込みのやり取りを翻訳することに同意します" }).check();
   const next = page.getByRole("button", { name: "申込み内容を確認する" });

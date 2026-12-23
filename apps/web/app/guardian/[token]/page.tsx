@@ -50,6 +50,7 @@ export default function GuardianPage() {
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_GUARDIAN_CONSENT_OPEN !== "1") return;
     let cancelled = false;
     apiFetch<GuardianPublic>(`/v1/guardian/${encodeURIComponent(token)}`)
       .then((data) => {
@@ -116,6 +117,18 @@ export default function GuardianPage() {
     void send("/decline", "POST", undefined, L("「同意しない」を受け付けました。"));
   }
 
+  // 継続プランは提供を終了した（既存契約0件、2026-12-23 本番確認）。既存のリンクで開いても同意・支払いには
+  // 進めず、終了の案内だけを出す（#2316 1H-05）。API も同意・支払い・リンク発行を 410 で止めている。
+  // 休眠中の画面を確かめるテストだけが NEXT_PUBLIC_GUARDIAN_CONSENT_OPEN=1 で開ける。
+  if (process.env.NEXT_PUBLIC_GUARDIAN_CONSENT_OPEN !== "1") {
+    return (
+      <div className="mx-auto max-w-md space-y-3" data-testid="guardian-ended">
+        <h1 className="text-2xl font-bold">{L("保護者の方へ")}</h1>
+        <p className="text-sm text-slate-300">{L("継続プラン（1ヶ月の継続サポート）の提供は終了しました。このページからの保護者の方の同意とお支払いの受付は終了しています。")}</p>
+        <p className="text-sm text-slate-300">{L("ご不明な点は、お問い合わせ（/contact）からご連絡ください。")}</p>
+      </div>
+    );
+  }
   if (loadError) {
     return (
       <div className="mx-auto max-w-md space-y-3">

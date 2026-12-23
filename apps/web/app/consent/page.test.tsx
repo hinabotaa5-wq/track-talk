@@ -68,6 +68,11 @@ it("ログイン状態と居住国が分かるまで、同意フォームを出�
   if (!check) throw new Error("checkbox missing");
   expect(consentButton()?.disabled).toBe(true);
   await act(async () => check.click());
+  // 国外提供は別のチェック（#2316 1H-04）。両方入れるまで押せない。
+  expect(consentButton()?.disabled).toBe(true);
+  const checks = Array.from(div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+  expect(checks).toHaveLength(2);
+  await act(async () => checks[1].click());
   expect(consentButton()?.disabled).toBe(false);
   expect(replace).not.toHaveBeenCalled();
 });

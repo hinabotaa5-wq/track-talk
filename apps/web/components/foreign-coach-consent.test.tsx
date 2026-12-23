@@ -28,16 +28,22 @@ describe("ForeignCoachConsent", () => {
     }
   });
 
-  it("米国居住の方が米国のコーチに申し込むときは何も出さない（2026-12-22 運営者決定）", () => {
-    expect(renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode="US" residenceCountry="US" />)).toBe("");
+  it("米国居住の方が米国のコーチに申し込むときも同意欄を出し、日本の運営者から渡すと書く（#2316 X-01）", () => {
+    const us = renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode="US" residenceCountry="US" />);
+    expect(us).toContain("上記を確認し、このコーチへのデータ提供に同意します");
+    expect(us).toContain("日本国外のコーチへのデータの提供について");
+    expect(us).toContain("日本の運営者から日本国外に住むこのコーチへ渡します");
+    expect(us).not.toContain("海外のコーチへのデータの提供について");
     const gb = renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode="GB" residenceCountry="US" />);
     expect(gb).toContain("上記を確認し、このコーチへのデータ提供に同意します");
+    expect(gb).toContain("同等水準");
     const jp = renderToStaticMarkup(<ForeignCoachConsent {...base} countryCode="US" residenceCountry="JP" />);
-    expect(jp).toContain("上記を確認し、このコーチへのデータ提供に同意します");
+    expect(jp).toContain("海外のコーチへのデータの提供について");
+    expect(jp).not.toContain("日本の運営者から");
   });
 
-  it("foreignConsentRequired は国外コーチで、米国×米国だけを除く", () => {
-    expect(foreignConsentRequired("US", "US")).toBe(false);
+  it("foreignConsentRequired は居住国を問わず国外コーチなら true", () => {
+    expect(foreignConsentRequired("US", "US")).toBe(true);
     expect(foreignConsentRequired("US", "JP")).toBe(false);
     expect(foreignConsentRequired("JP", "JP")).toBe(false);
     expect(foreignConsentRequired("JP", "US")).toBe(true);
@@ -85,10 +91,10 @@ describe("ForeignCoachConsent", () => {
   });
 
   it("同意 body は版と真偽を送り、海外判定は JP 以外", () => {
-    expect(foreignCoachConsentVersion).toBe("foreign-coach-2026-12e");
+    expect(foreignCoachConsentVersion).toBe("foreign-coach-2026-12f");
     expect(foreignCoachConsentBody(true, true)).toEqual({
       foreign_coach_consent: true,
-      foreign_coach_consent_version: "foreign-coach-2026-12e",
+      foreign_coach_consent_version: "foreign-coach-2026-12f",
     });
     expect(foreignCoachConsentBody(false, true)).toEqual({});
     expect(isForeignCoach("US")).toBe(true);

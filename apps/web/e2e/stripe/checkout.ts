@@ -40,7 +40,8 @@ export async function completeFirstSignIn(page: Page, { usResident = false }: { 
     await page.getByRole("checkbox", { name: "国外への個人情報の提供に同意する", exact: true }).check();
     await checkUSConsents(page);
   } else {
-    await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーと国外への個人情報の提供に同意する" }).check();
+    await page.getByRole("checkbox", { name: "利用規約・コミュニティガイドライン・プライバシーポリシーに同意する。" }).check();
+    await page.getByRole("checkbox", { name: "国外への個人情報の提供に同意する", exact: true }).check();
   }
   await page.getByRole("button", { name: "同意して続ける" }).click();
   await expect(page.getByRole("heading", { name: "種目を決めよう" })).toBeVisible({ timeout: 20_000 });

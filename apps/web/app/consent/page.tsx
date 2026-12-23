@@ -9,7 +9,7 @@ import { PageLoading } from "@/components/page-loading";
 
 import { useAuth } from "@/components/auth-provider";
 import { OverseasConsentNotice } from "@/components/overseas-consent-notice";
-import { ServiceConsentText } from "@/components/service-consent-text";
+import { OverseasProvisionConsentText, ServiceConsentText } from "@/components/service-consent-text";
 import { GateSignOutButton } from "@/components/gate-sign-out-button";
 import { Button } from "@/components/ui/button";
 import { apiFetch, ApiRequestError } from "@/lib/api";
@@ -19,19 +19,22 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
-// 登録画面を通らずに入った人も、規約などと海外への提供を1回で同意する画面。
+// 登録画面を通らずに入った人も、規約などと海外への提供に同意する画面（国外提供は別のチェック、#2316 1H-04）。
 // 同意しない人は使い続けられないので、退会の画面へ案内する。
 function ConsentForm() {
   const { session, token, profile, loading, refreshProfile } = useAuth();
   const router = useRouter();
   const next = safeNextPath(useSearchParams().get("next"));
   const [checked, setChecked] = useState(false);
+  // 国外への個人情報の提供は別のチェックで同意を取る（#2316 1H-04）。米国居住者はこれだけを出す。
+  const [overseasChecked, setOverseasChecked] = useState(false);
   // 米国居住者は US 規約・プライバシーと CHDPP への同意も同じ画面で取る。
   const residence = useResidence(token);
   const residenceCountry = residence.country;
   const [usChecked, setUsChecked] = useState(false);
   const [usHealthChecked, setUsHealthChecked] = useState(false);
   const usConsentReady = residenceCountry !== "US" || (usChecked && usHealthChecked);
+  const consentReady = overseasChecked && (residenceCountry === "US" ? usConsentReady : checked);
   const [error, setError] = useState("");
   // undefined は取得中。文章保持の延長の期限がある人は、初回同意済みでも
   // この画面を任意で開いて同意を記録できる（#1864）。
@@ -54,7 +57,7 @@ function ConsentForm() {
   }, [token]);
 
   async function onConsent() {
-    if (!checked || !usConsentReady) {
+    if (!consentReady) {
       setError(L("同意のチェックを入れてから続けてください。"));
       return;
     }
@@ -102,14 +105,25 @@ function ConsentForm() {
         <summary className="cursor-pointer text-blue-300">{L("国外への個人情報の提供について")}</summary>
         <OverseasConsentNotice />
       </details>
+      {residenceCountry !== "US" ? (
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1 size-4 shrink-0 accent-blue-600"
+            checked={checked}
+            onChange={(e) => setChecked(e.target.checked)}
+          />
+          <ServiceConsentText variant="jp" />
+        </label>
+      ) : null}
       <label className="flex cursor-pointer items-start gap-2 text-sm">
         <input
           type="checkbox"
           className="mt-1 size-4 shrink-0 accent-blue-600"
-          checked={checked}
-          onChange={(e) => setChecked(e.target.checked)}
+          checked={overseasChecked}
+          onChange={(e) => setOverseasChecked(e.target.checked)}
         />
-        <ServiceConsentText variant={residenceCountry === "US" ? "us" : "jp"} />
+        <OverseasProvisionConsentText />
       </label>
       {residenceCountry === "US" ? (
         <UsLegalConsentCheckboxes
@@ -121,7 +135,7 @@ function ConsentForm() {
         />
       ) : null}
       {error ? <p className="text-sm text-red-400">{error}</p> : null}
-      <Button type="button" className="w-full" disabled={!checked || !usConsentReady || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
+      <Button type="button" className="w-full" disabled={!consentReady || pending || !session} onClick={onConsent}>{L("同意して続ける")}</Button>
       <p className="text-sm text-slate-300">{L("同意しない場合、本サービスを利用できません。退会の手続きとお問い合わせは、同意しなくても利用できます。すでに購入したサービスで保管しているデータは、購入時の条件に従って処理を終えます。")}</p>
       <p className="text-sm text-slate-300"><Link href="/me/delete" className="text-blue-300 underline">{L("退会の手続き")}</Link>{L("からアカウントとデータを削除できます。わからないことは")}<Link href="/contact" className="text-blue-300 underline">{L("お問い合わせ")}</Link>{L("ください。")}</p>
       {textDeadline ? <p className="text-sm text-slate-300">{L("契約・相談の文章の再同意期限は {date}（日本時間）です。", { date: formatDateTime(textDeadline) })}</p> : null}

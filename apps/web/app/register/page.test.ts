@@ -70,8 +70,10 @@ async function submitRegistration(div: HTMLElement) {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
-    const checkbox = div.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    if (!checkbox.checked) checkbox.click();
+    // 規約などと国外提供は別のチェック（#2316 1H-04）。両方入れる。
+    for (const checkbox of Array.from(div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+      if (!checkbox.checked) checkbox.click();
+    }
   });
   await act(async () => {
     div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -120,8 +122,15 @@ describe("RegisterPage", () => {
       expect(submit?.disabled).toBe(true);
       expect(google?.disabled).toBe(true);
 
+      // 規約などのチェックだけでは押せない。国外提供のチェックも要る（#2316 1H-04）。
+      const checks = Array.from(view.div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+      expect(checks).toHaveLength(2);
       await act(async () => {
-        (checkbox as HTMLInputElement).click();
+        checks[0].click();
+      });
+      expect(buttons(view.div).find((b) => b.textContent === "登録")?.disabled).toBe(true);
+      await act(async () => {
+        checks[1].click();
       });
 
       const after = buttons(view.div);
@@ -157,8 +166,10 @@ describe("RegisterPage", () => {
         setValue(view.div.querySelector('input[type="email"]') as HTMLInputElement, "runner@example.com");
         setValue(view.div.querySelector('input[type="password"]') as HTMLInputElement, "password1234");
         // 前のテストで付けたチェックは画面を離れても残るので、外れているときだけ付ける。
-        const checkbox = view.div.querySelector('input[type="checkbox"]') as HTMLInputElement;
-        if (!checkbox.checked) checkbox.click();
+        // 規約などと国外提供は別のチェック（#2316 1H-04）。両方入れる。
+        for (const checkbox of Array.from(view.div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+          if (!checkbox.checked) checkbox.click();
+        }
       });
       await act(async () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -233,8 +244,10 @@ describe("RegisterPage", () => {
       await act(async () => {
         setValue(view.div.querySelector('input[type="email"]') as HTMLInputElement, "leaked@example.com");
         setValue(view.div.querySelector('input[type="password"]') as HTMLInputElement, "password");
-        const checkbox = view.div.querySelector('input[type="checkbox"]') as HTMLInputElement;
-        if (!checkbox.checked) checkbox.click();
+        // 規約などと国外提供は別のチェック（#2316 1H-04）。両方入れる。
+        for (const checkbox of Array.from(view.div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+          if (!checkbox.checked) checkbox.click();
+        }
       });
       await act(async () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -273,8 +286,10 @@ describe("RegisterPage のフィールドエラー表示", () => {
       await act(async () => {
         setValue(view.div, "email", "not-an-email");
         setValue(view.div, "password", "password1234");
-        const checkbox = view.div.querySelector('input[type="checkbox"]') as HTMLInputElement;
-        if (!checkbox.checked) checkbox.click();
+        // 規約などと国外提供は別のチェック（#2316 1H-04）。両方入れる。
+        for (const checkbox of Array.from(view.div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+          if (!checkbox.checked) checkbox.click();
+        }
       });
       await act(async () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -297,8 +312,10 @@ describe("RegisterPage のフィールドエラー表示", () => {
       await act(async () => {
         setValue(view.div, "email", "runner@example.com");
         setValue(view.div, "password", "short12");
-        const checkbox = view.div.querySelector('input[type="checkbox"]') as HTMLInputElement;
-        if (!checkbox.checked) checkbox.click();
+        // 規約などと国外提供は別のチェック（#2316 1H-04）。両方入れる。
+        for (const checkbox of Array.from(view.div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+          if (!checkbox.checked) checkbox.click();
+        }
       });
       await act(async () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -319,8 +336,10 @@ describe("RegisterPage のフィールドエラー表示", () => {
       await act(async () => {
         setValue(view.div, "email", "runner@example.com");
         setValue(view.div, "password", "password1234");
-        const checkbox = view.div.querySelector('input[type="checkbox"]') as HTMLInputElement;
-        if (!checkbox.checked) checkbox.click();
+        // 規約などと国外提供は別のチェック（#2316 1H-04）。両方入れる。
+        for (const checkbox of Array.from(view.div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'))) {
+          if (!checkbox.checked) checkbox.click();
+        }
       });
       await act(async () => {
         view.div.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));

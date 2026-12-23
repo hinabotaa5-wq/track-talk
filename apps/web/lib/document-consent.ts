@@ -48,10 +48,13 @@ import { usLegalVersions } from "./us-legal";
 // terms-2026-12-23: 本体 #2285（プレミアムを動画単位に変更。テーマ／グループと
 // まとめを廃止し、動画ごとに記入欄と回答欄を持つ。変更前の依頼は購入時の形のまま）。
 // 最終更新日は2026年12月23日。
+// terms-2026-12-23b・guidelines-2026-12-23・privacy-2026-12-23: 本体 #2316（2026-12-23 法務点検の確定範囲）。
+// 同日版 terms-2026-12-23 と区別するため規約は枝番。最終更新日は3文書とも2026年12月23日。
+// 周知はお知らせ＋継続利用で、再同意ゲートとベル送信はしない（API の document_consent.go と同じ）。
 export const documentConsentVersions = {
-  terms: "terms-2026-12-23",
-  guidelines: "guidelines-2026-12-16b",
-  privacy: "privacy-2026-12-17b",
+  terms: "terms-2026-12-23b",
+  guidelines: "guidelines-2026-12-23",
+  privacy: "privacy-2026-12-23",
 } as const;
 
 export type DocumentConsentVersions = Record<keyof typeof documentConsentVersions, string>;

@@ -64,7 +64,8 @@ it("発注サービスだけに規約を適用し、料金はコーチの提案�
   container.innerHTML = renderToStaticMarkup(<CoachTermsPage />);
   const text = container.textContent ?? "";
   expect(text).toContain("The Coach provides only the services confirmed in an individual work order. Paragraphs (a) and (b) describe the services available under these Terms; neither paragraph obliges the Coach to provide, or TrackTalk to order, the other type of service, and a service type not stated in a work order is not part of that engagement.");
-  expect(text).toContain("The price for each review or premium package is set by the Coach through a price application in the currency the Coach applied in (the applied currency), approved by TrackTalk, and confirmed in the individual work order before the Coach starts work. The Coach's fee is determined from that price in the applied currency. There is no standard fee, and the Coach may propose a different fee for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
+  // 報酬率（#2316 X-02、2026-12-23 運営者決定）：単発は割引前の価格の70%、プレミアムは work order の率。
+  expect(text).toContain("The price for each review or premium package is set by the Coach through a price application in the currency the Coach applied in (the applied currency), approved by TrackTalk, and confirmed in the individual work order before the Coach starts work. The Coach's fee is determined from that price (before any coupon or referral discount) in the applied currency: for a single review, the fee is 70% of the price; for a premium package, the fee is the rate stated in the individual work order for that package, applied to the price. TrackTalk confirms the premium rate with the Coach and records it before the Coach accepts premium packages; the single-review rate of 70% is not applied to premium packages automatically. These rules apply in the same way to orders from customers residing in Japan and to orders from customers residing in the United States. There is no standard price, and the Coach may propose a different price for future work orders. Fees may be revised only by mutual agreement, and any revision applies only to services ordered after the revision is agreed (for a premium package, to packages ordered after the revision is agreed).");
   // 標準額を定める旧文は残さない（#1126 T2）。
   expect(text).not.toContain("standard fees");
   expect(text).not.toContain("instead of the standard fee");
@@ -101,7 +102,7 @@ it("実施国・居住国（米国に限定しない）、為替提案の効力�
 });
 
 it("export と表示の版を更新する", () => {
-  expect(coachTermsVersion).toBe("2026-12-23");
+  expect(coachTermsVersion).toBe("2026-12-23b");
   const html = renderToStaticMarkup(<CoachTermsPage />);
   expect(html).toContain("Version: 2026-12-23");
   // #2137: コーチは18歳以上、招待コード発行時に確認する。

@@ -2,7 +2,7 @@ package httpx
 
 // 本体 #1982：チャージバック（引戻し）確定時のコーチ報酬差引き。
 //
-// 規約第7条第7号（国内）・Coach Terms clause 5（海外）に合わせ、次の経路を作る。
+// 規約第7条第7項（国内）・Coach Terms clause 5（海外）に合わせ、次の経路を作る。
 //   - 運営者が lost（引戻し確定）の dispute について「コーチ起因か」と理由を入力する（判定）。
 //   - コーチ起因なら、対象報酬ごとに floor(報酬額 × min(引戻し額, 支払額) ÷ 支払額) を
 //     既存の相殺台帳（coach_refund_adjustments、kind='chargeback_offset'）に積む。手数料は含めない。

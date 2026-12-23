@@ -269,7 +269,7 @@ func setBrowserLocale(t *testing.T, id any, locale string) {
 // foreignCoachConsentBody は、海外コーチ指名の申込みで実クライアントが送る特定同意の欄。
 func foreignCoachConsentBody(body map[string]any) map[string]any {
 	body["foreign_coach_consent"] = true
-	body["foreign_coach_consent_version"] = "foreign-coach-2026-12e"
+	body["foreign_coach_consent_version"] = "foreign-coach-2026-12f"
 	return body
 }
 

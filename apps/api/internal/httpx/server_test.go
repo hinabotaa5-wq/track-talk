@@ -108,6 +108,8 @@ func setupConfigWithProviders(t *testing.T, mutate func(*config.Config), rates s
 		CommunityEnabled:      true,
 		CoachingNewAcceptance: true,
 		CoachingMessaging:     true,
+		// 継続プランの保護者の同意は本番では閉じている（#2316）。休眠中の仕組みを確かめるテストのために開けておき、閉じたときの動きは guardian_consent_ended_test.go で確かめる。
+		GuardianConsentOpen: true,
 		// 動画添削のあとの追加質問の送信も、確かめるテストが多いので開けておく。閉じたときの動きは coaching_consultation_test.go で確かめる。
 		CoachingConsultation: true,
 		// 1回プランの追加質問は販売終了（本番はつねに false）。購入済みの分の流れを確かめるテストが多いので、

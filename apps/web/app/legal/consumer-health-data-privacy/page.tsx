@@ -13,6 +13,7 @@ export default function ConsumerHealthDataPrivacyPage() {
     <UsLegalPage
       title="Consumer Health Data Privacy Policy (Washington and Nevada)"
       version={usLegalVersions.consumerHealthData}
+      updated="December 23, 2026"
       intro="This is a separate policy for Washington and Nevada residents, provided under its own link apart from the Privacy Policy."
       sections={consumerHealthDataSections}
     />

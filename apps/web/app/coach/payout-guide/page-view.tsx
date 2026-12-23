@@ -74,7 +74,7 @@ export function CoachPayoutGuideView() {
       </Step>
 
       <Step n={2} title={L("事業形態は「個人事業主」を選ぶ")}>
-        <p>{L("事業形態の選択では")}<strong className="text-white">{L("「個人事業主」")}</strong>{L("を選んで次へ進みます。法人・非営利組織の選択肢は選びません。")}</p>
+        <p>{L("事業形態の選択では")}<strong className="text-white">{L("「個人事業主」")}</strong>{L("を選んで次へ進みます。法人・非営利組織の選択肢は選びません。これは Stripe の区分の選択で、開業届など税務上の届出とは関係ありません。")}</p>
         <Figure label={L("模式図：事業形態の選択")}>
           <ul className="space-y-1 text-xs">
             <li className="rounded-md border border-blue-400 bg-blue-500/25 px-2 py-1.5 font-bold text-white">{L("● 個人事業主 ← これを選ぶ")}</li>
