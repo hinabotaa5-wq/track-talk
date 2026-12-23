@@ -334,6 +334,8 @@ type actionCountsView struct {
 	PlayerPremiumCount *int64 `json:"player_premium_count"`
 	// クーポン通知の分（本体 #2126）。
 	PlayerCouponCount *int64 `json:"player_coupon_count"`
+	// コーチ画面「感想」タイルの未読（本体 #2384）。
+	CoachFeedbackUnreadCount *int64 `json:"coach_feedback_unread_count"`
 }
 
 func actionSeed(t *testing.T, sql string, args ...any) {
@@ -624,11 +626,12 @@ func TestActionCountsNoCoachRowsAndAuth(t *testing.T) {
 	if code != http.StatusOK || got.PlayerCount == nil || got.CoachCount == nil || *got.PlayerCount != 1 || *got.CoachCount != 0 {
 		t.Fatalf("%d %+v", code, got)
 	}
-	// #1909 で player_ticket_count を撤去し6キー、#2126 で player_coupon_count を足して7キー。
-	if len(raw) != 7 {
+	// #1909 で player_ticket_count を撤去し6キー、#2126 で player_coupon_count を足して7キー、
+	// #2384 で coach_feedback_unread_count を足して8キー。
+	if len(raw) != 8 {
 		t.Fatalf("keys %v", raw)
 	}
-	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_premium_count", "player_coupon_count"} {
+	for _, k := range []string{"player_count", "coach_count", "player_one_time_count", "player_personal_count", "player_support_count", "player_premium_count", "player_coupon_count", "coach_feedback_unread_count"} {
 		v, ok := raw[k]
 		if !ok {
 			t.Fatalf("missing %s", k)
@@ -1112,4 +1115,54 @@ func TestPlayerTilesPremiumNotices(t *testing.T) {
 	if code != http.StatusOK || got.PlayerPremiumCount == nil || *got.PlayerPremiumCount != 0 {
 		t.Fatalf("after reading premium request %d %+v", code, got)
 	}
+}
+
+// ---- 本体 #2384：コーチ画面「感想」タイルの未読感想数 ----
+
+func wantCoachFeedbackUnread(t *testing.T, h http.Handler, tok string, want int64) {
+	t.Helper()
+	code, got, _ := getActionCounts(t, h, tok)
+	if code != http.StatusOK || got.CoachFeedbackUnreadCount == nil {
+		t.Fatalf("action-counts %d %+v", code, got)
+	}
+	if *got.CoachFeedbackUnreadCount != want {
+		t.Fatalf("coach_feedback_unread_count=%d, want %d", *got.CoachFeedbackUnreadCount, want)
+	}
+}
+
+// 本人宛て・coach 側・未読・行き先 /coach/feedback（# より前）だけを数え、感想一覧を開くと 0 になる。
+// coach_count（対応中の依頼数）には混ざらない。
+func TestCoachFeedbackUnreadCount(t *testing.T) {
+	h := setup(t)
+	coach, tc := approvedCoachWithServices(t, h, nil)
+	other, otherToken := approvedCoachWithServices(t, h, nil)
+	circleGet(t, h, tc, "/v1/coach/me")
+	circleGet(t, h, otherToken, "/v1/coach/me")
+	wantCoachFeedbackUnread(t, h, tc, 0)
+
+	// 数えないもの：他人宛て、選手側、他の行き先、既読、クエリ文字列付き（既読化の照合と同じく一致しない）。
+	circleNotice(t, other, "message", "coach", "/coach/feedback", nil)
+	circleNotice(t, coach, "message", "player", "/coach/feedback", nil)
+	circleNotice(t, coach, "message", "coach", "/coach/price", nil)
+	circleNotice(t, coach, "message", "coach", "/coach/feedback?x=1", nil)
+	read := circleNotice(t, coach, "message", "coach", "/coach/feedback", nil)
+	actionSeed(t, `UPDATE notifications SET read_at=now() WHERE id=$1`, read)
+	wantCoachFeedbackUnread(t, h, tc, 0)
+
+	// 数えるもの：本人宛ての未読2件（# 付きも既読化と同じく # より前で照合する）。
+	circleNotice(t, coach, "message", "coach", "/coach/feedback", nil)
+	circleNotice(t, coach, "message", "coach", "/coach/feedback#latest", nil)
+	wantCoachFeedbackUnread(t, h, tc, 2)
+	wantCoachFeedbackUnread(t, h, otherToken, 1)
+
+	// coach_count は対応中の依頼数のまま（未読感想を混ぜない）。player_count の 1 は上の選手側の未読。
+	seedActionReview(t, uuid.New(), coach, "in_review")
+	wantActionCounts(t, h, tc, 1, 1)
+	wantCoachFeedbackUnread(t, h, tc, 2)
+
+	// 感想一覧を開くと既読化され 0 になる。他人の分は残る。
+	circleGet(t, h, tc, "/v1/coach/feedback")
+	wantCoachFeedbackUnread(t, h, tc, 0)
+	wantCoachFeedbackUnread(t, h, otherToken, 1)
+	wantActionCounts(t, h, tc, 1, 1)
 }

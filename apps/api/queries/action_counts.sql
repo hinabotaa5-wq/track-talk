@@ -114,3 +114,15 @@ SELECT
      WHERE sc.athlete_id = sqlc.arg(profile_id)::uuid AND sc.status = 'proposed')
    + (SELECT count(*) FROM tiled WHERE tile = 'support'))::bigint AS player_support_count,
   (SELECT count(*) FROM tiled WHERE tile = 'coupon')::bigint AS player_coupon_count;
+
+-- name: CountCoachFeedbackUnread :one
+-- コーチ画面「感想」タイルの赤バッジ（本体 #2384）。感想が届いたときのコーチ宛てコーチング通知（行き先 /coach/feedback）の
+-- 未読数。感想一覧（GET /v1/coach/feedback）の既読化（MarkCoachingNotificationsRead、role=coach、urls=['/coach/feedback']、
+-- review_request_id なし）と同じ条件で数えるので、一覧を開けば 0 になる。URL は # より前で照合し、クエリ文字列付きは
+-- 既読化と同じく一致しない扱い。coach_count（対応中の依頼数）には混ぜない。
+SELECT count(*)::bigint AS coach_feedback_unread_count
+  FROM notifications
+ WHERE recipient_id = sqlc.arg(profile_id)::uuid
+   AND coaching_role = 'coach'
+   AND read_at IS NULL
+   AND split_part(url, '#', 1) = '/coach/feedback';
