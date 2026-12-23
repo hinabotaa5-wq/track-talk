@@ -3,6 +3,7 @@ package httpx_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -30,6 +31,31 @@ func adminLoginMails() []sentMail {
 	return out
 }
 
+// adminRequestFrom は、接続元（RemoteAddr）と X-Forwarded-For を指定して管理 API を呼ぶ（doJSON では設定できないため）。
+func adminRequestFrom(t *testing.T, h http.Handler, tok, remoteAddr, forwarded string) int {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/v1/admin/ops/monitoring", nil)
+	req.RemoteAddr = remoteAddr
+	if forwarded != "" {
+		req.Header.Set("X-Forwarded-For", forwarded)
+	}
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+// adminLoginMailsFor は、指定した管理者の通知だけを返す。
+func adminLoginMailsFor(admin uuid.UUID) []sentMail {
+	var out []sentMail
+	for _, m := range adminLoginMails() {
+		if strings.Contains(m.Text, admin.String()) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 // 本体 #2183: 管理者として認証が済んだ新しいログインで、運営者へ通知が1件出る。同じセッション・短時間の再ログインでは
 // 多発せず、一般利用者のログインでは出ない。通知文に認証情報・セッション情報は入らない。
 func TestAdminLoginNotice(t *testing.T) {
@@ -49,8 +75,9 @@ func TestAdminLoginNotice(t *testing.T) {
 		return doJSON(t, h, http.MethodGet, "/v1/admin/ops/monitoring", tok, nil).Code
 	}
 
-	// 1. 管理者の新しいログインで1件。
-	if code := monitor(ta); code != http.StatusOK {
+	// 1. 管理者の新しいログインで1件。信頼できる前段（プライベートの接続元）経由なので、X-Forwarded-For の末尾が
+	// 接続元IP として載り、偽装できる先頭側の値は載らない。国は判定手段が無いので「不明」（本体 #2340）。
+	if code := adminRequestFrom(t, h, ta, "10.1.2.3:44321", "203.0.113.66, 198.51.100.23"); code != http.StatusOK {
 		t.Fatalf("monitoring %d", code)
 	}
 	mails := adminLoginMails()[before:]
@@ -60,6 +87,19 @@ func TestAdminLoginNotice(t *testing.T) {
 	m := mails[0]
 	if !strings.Contains(m.Text, admin.String()) || !strings.Contains(m.Text, "JST") {
 		t.Fatalf("text = %q", m.Text)
+	}
+	if !strings.Contains(m.Text, "接続元IP：198.51.100.23／国：不明\n") {
+		t.Fatalf("ip/country line missing: %q", m.Text)
+	}
+	for _, bad := range []string{"203.0.113.66", "10.1.2.3"} {
+		if strings.Contains(m.Text, bad) {
+			t.Fatalf("notice contains %q: %q", bad, m.Text)
+		}
+	}
+	for _, keep := range []string{"心当たりがない場合は", "このメールに認証情報・セッション情報は含まれていません。"} {
+		if !strings.Contains(m.Text, keep) {
+			t.Fatalf("notice lost %q: %q", keep, m.Text)
+		}
 	}
 	for _, bad := range []string{sessionA, ta, "aal2", "Bearer"} {
 		if strings.Contains(m.Subject+m.Text, bad) {
@@ -72,6 +112,15 @@ func TestAdminLoginNotice(t *testing.T) {
 	}
 	if keyWithSession != 0 {
 		t.Fatal("session id stored in idempotency key")
+	}
+	// 接続元IP は冪等キー（mail_sends）にも残らない。
+	var keyWithIP int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM mail_sends WHERE starts_with(idempotency_key, $1) AND strpos(idempotency_key, '198.51.100.23') > 0`,
+		"admin-login-"+admin.String()+"-").Scan(&keyWithIP); err != nil {
+		t.Fatal(err)
+	}
+	if keyWithIP != 0 {
+		t.Fatal("client ip stored in idempotency key")
 	}
 
 	// 2. 同じセッションでの続く操作では出ない。
@@ -105,5 +154,50 @@ func TestAdminLoginNotice(t *testing.T) {
 	}
 	if n := len(adminLoginMails()) - before; n != 2 {
 		t.Fatalf("notices after user = %d, want 2", n)
+	}
+}
+
+// 本体 #2340: 公開IP から直接来て X-Forwarded-For を偽装しても、ヘッダーではなく接続元IP が載る。
+// 接続元が空・IP として解釈できない場合も通知は止めず、IP 欄は「不明」（改行などの文字列をそのまま入れない）。
+func TestAdminLoginNoticeClientIP(t *testing.T) {
+	h := setupConfig(t, func(c *config.Config) { c.AdminLoginNoticeOff = false })
+	cases := []struct {
+		name, remoteAddr, forwarded, wantLine string
+		absent                                []string
+	}{
+		{"public direct ignores spoofed header", "192.0.2.44:5555", "203.0.113.9", "接続元IP：192.0.2.44／国：不明\n", []string{"203.0.113.9"}},
+		{"ipv6 direct", "[2001:db8::1]:443", "", "接続元IP：2001:db8::1／国：不明\n", nil},
+		{"empty remote addr", "", "", "接続元IP：不明／国：不明\n", nil},
+		{"unparsable remote addr", "not-an-ip\r\nBcc: x@example.com", "", "接続元IP：不明／国：不明\n", []string{"not-an-ip", "Bcc"}},
+		{"trusted proxy with broken header falls back", "10.0.0.7:80", "garbage\nline", "接続元IP：10.0.0.7／国：不明\n", []string{"garbage"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			admin := uuid.New()
+			tok := adminSessionToken(t, admin, "session-ip-"+uuid.NewString())
+			if rec := doJSON(t, h, http.MethodGet, "/v1/me", tok, nil); rec.Code != http.StatusOK {
+				t.Fatalf("me %d", rec.Code)
+			}
+			setAdmin(t, admin)
+			if code := adminRequestFrom(t, h, tok, tc.remoteAddr, tc.forwarded); code != http.StatusOK {
+				t.Fatalf("monitoring %d", code)
+			}
+			mails := adminLoginMailsFor(admin)
+			if len(mails) != 1 {
+				t.Fatalf("notices = %d, want 1", len(mails))
+			}
+			text := mails[0].Text
+			if !strings.Contains(text, tc.wantLine) {
+				t.Fatalf("want %q in %q", tc.wantLine, text)
+			}
+			for _, bad := range tc.absent {
+				if strings.Contains(text, bad) {
+					t.Fatalf("notice contains %q: %q", bad, text)
+				}
+			}
+			if strings.Count(text, "\n") != 3 {
+				t.Fatalf("unexpected line count: %q", text)
+			}
+		})
 	}
 }
