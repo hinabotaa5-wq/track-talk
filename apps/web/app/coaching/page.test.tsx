@@ -302,3 +302,17 @@ it("#1825：初期 HTML 相当のサーバー描画に FAQ 質問文が含まれ
   expect(html).toContain("TrackTalkはどんなサービスですか？");
   expect(html).toContain("医療関係の診断はできますか？");
 });
+
+it.each([false, true])("remembers the source on the coaching landing page (English %s)", async english => {
+  flags.coaching = true;
+  const previous = window.location.href;
+  try {
+    history.replaceState(null, "", (english ? "/en" : "") + "/coaching?tt_src=share&utm_source=other");
+    await render(english);
+    const { purchaseSourceHeaders } = await import("@/lib/purchase-source");
+    expect(purchaseSourceHeaders()).toEqual({ "X-TrackTalk-Source": "share" });
+  } finally {
+    history.replaceState(null, "", previous);
+    sessionStorage.removeItem("tracktalk.purchase-source");
+  }
+});

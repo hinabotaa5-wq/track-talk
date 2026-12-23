@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { rememberPurchaseSource } from "@/lib/purchase-source";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -950,9 +951,12 @@ it("有効な紹介コードはそのまま申込に含め、通常どおり遷�
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(referralInput, "GOOD-ID");
     referralInput.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  rememberPurchaseSource(new URLSearchParams("tt_src=dm"));
   await pressConfirm();
   const post = mocks.api.mock.calls.find(([path, options]) => path === "/v1/coaching/requests" && (options as { method?: string })?.method === "POST")!;
   expect(JSON.parse(post[1].body).referral_code).toBe("GOOD-ID");
+  expect(post[1].headers).toEqual({ "X-TrackTalk-Source": "dm" });
+  sessionStorage.removeItem("tracktalk.purchase-source");
   expect(mocks.router.push).toHaveBeenCalledWith("/coaching/requests/r1");
 });
 

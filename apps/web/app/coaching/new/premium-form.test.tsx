@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { rememberPurchaseSource } from "@/lib/purchase-source";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -643,10 +644,13 @@ it("有効な紹介コードで checkout_url があればロックを保持し�
     const confirm = container.querySelector('section[aria-labelledby="purchase-confirm-heading"]')!;
     await type(confirm.querySelector<HTMLInputElement>('input[type="text"]')!, "GOOD-ID");
     vi.stubGlobal("location", { ...window.location, assign });
+    rememberPurchaseSource(new URLSearchParams("tt_src=dm"));
     await act(async () => button("確定してお支払いへ").click());
     await flush();
     const post = apiFetch.mock.calls.find(([path, options]) => path === "/v1/coaching/requests" && options?.method === "POST")!;
     expect(JSON.parse(post[1].body).referral_code).toBe("GOOD-ID");
+    expect(post[1].headers).toEqual({ "X-TrackTalk-Source": "dm" });
+    sessionStorage.removeItem("tracktalk.purchase-source");
     expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/test");
     expect(confirm.querySelector('[role="status"][aria-busy="true"]')).not.toBeNull();
     expect(button("確定してお支払いへ").disabled).toBe(true);

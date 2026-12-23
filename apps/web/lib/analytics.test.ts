@@ -39,8 +39,9 @@ describe("umamiBeforeSend", () => {
     for (const url of ["/EN/coaching", "/en//coaching", "/en/coaching%2Frequests", "//Admin/users", "/INJURY"]) {
       expect(send("event", { url })).toBe(false);
     }
+    expect(send("event", { url: "/coaching?tt_src=dm" })).toBe(false);
     expect(send("event", { url: "/COACHING?utm_source=ig" })).toBe(false);
-    expect(send("event", { url: "/coaching?utm_source=ig&x=1" })).toEqual({ website: undefined, hostname: undefined, url: "/coaching?utm_source=ig" });
+    expect(send("event", { url: "/coaching?utm_source=ig&x=1&tt_src=share" })).toEqual({ website: undefined, hostname: undefined, url: "/coaching?utm_source=ig" });
   });
 
   const token = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG";

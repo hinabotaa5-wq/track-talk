@@ -1,4 +1,5 @@
 "use client";
+import { purchaseSourceHeaders } from "@/lib/purchase-source";
 import { PurchaseLegalLinks } from "@/components/purchase-legal-links";
 import { coachDisplayText } from "@/lib/coach-display";
 import { VideoRetentionPurchaseNotice } from "@/components/video-retention";
@@ -745,6 +746,7 @@ export function PremiumRequestForm() {
       const created = await apiFetch<ReviewRequest>("/v1/coaching/requests", {
         method: "POST",
         token,
+        headers: purchaseSourceHeaders(),
         body: JSON.stringify({ ...body, usd_checkout: usdCheckout }),
       });
       if (created.checkout_url) {
