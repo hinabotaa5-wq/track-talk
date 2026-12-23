@@ -741,7 +741,8 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	// クーポンは返却で使用済にする（本体 #1031 と同じ）。
-	if err := s.markUSDOrderProvidedQ(r.Context(), q, rr.ID, time.Now().UTC(), p.ID); err != nil {
+	returnedAt := time.Now().UTC()
+	if err := s.markUSDOrderProvidedQ(r.Context(), q, rr.ID, returnedAt, p.ID); err != nil {
 		if errors.Is(err, commerce.ErrContract) {
 			Error(w, http.StatusConflict, "conflict", "この依頼は返金手続き中のため、回答を返却できません")
 		} else {
@@ -753,6 +754,8 @@ func (s *Server) submitPremiumReviewResponse(w http.ResponseWriter, r *http.Requ
 		MapDBError(w, err)
 		return
 	}
+	// USD 注文の報酬記録を同じトランザクションで自動計上する（本体 #2320）。計上できなくても返却は止めない。
+	s.premiumRewardAutoAccrueTx(r.Context(), tx, rr.ID, p.ID, returnedAt)
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
