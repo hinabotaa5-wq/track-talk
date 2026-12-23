@@ -78,9 +78,9 @@ it("公開文面に開発中の注記や販売を終えた追加相談を表示�
   expect(html).toContain("クーポンを使って申し込んだ場合はクーポンを戻します");
 });
 
-it("#1804: 海外パイロットは現在販売していないと表示し、現行商品としての表記を載せない", () => {
+it("#2336: 海外パイロットの例外表記や商品説明を表示しない", () => {
   const html = renderToStaticMarkup(<CommercePage />);
-  expect(html).toContain("海外コーチを対象とするパイロット運用の商品は、現在販売していません。");
+  expect(html).not.toContain("海外コーチを対象とするパイロット運用の商品は、現在販売していません。");
   expect(html).not.toContain("このパイロットは、始めています");
   expect(html).not.toContain("海外コーチ プレミアム（パイロット）");
   expect(html).not.toContain("海外コーチ スタンダード（パイロット）");
@@ -127,9 +127,14 @@ it("T2・T5: 役務の内容は表示項目で申込み時の表示が適用さ�
 });
 
 // 本体 #1098：運営者が販売する「プレミアム」（本体 #1053）の表記。商品名は「プレミアム」とし、「国内」の仕切りは出さない（補足 7232491277）。
-it("T1: プレミアムの対象説明があり、パイロット商品は現在販売していない", () => {
+it("T1: 冒頭にスタンダードとプレミアムの対象説明を順に表示する", () => {
   const html = renderToStaticMarkup(<CommercePage />);
-  expect(html).toContain("運営者が販売する「プレミアム」についての表記です。プレミアムは、プレミアム価格を設定しているコーチがいる場合に、そのコーチへ申し込めます。海外コーチを対象とするパイロット運用の商品は、現在販売していません。");
+  const page = document.createElement("template");
+  page.innerHTML = html;
+  expect(Array.from(page.content.querySelectorAll("h1 ~ p"), (p) => p.textContent)).toEqual([
+    "運営者が販売する「スタンダード（フォーム添削や競技に関する悩み）」についての表記です。",
+    "運営者が販売する「プレミアム」についての表記です。プレミアムは、プレミアム価格を設定しているコーチがいる場合に、そのコーチへ申し込めます。",
+  ]);
   expect(html).not.toContain("国内プレミアム");
   const premium = html.indexOf("運営者が販売する「プレミアム」");
   expect(premium).toBeGreaterThan(html.indexOf("運営者が販売する「スタンダード"));
@@ -172,10 +177,10 @@ it("役務の内容に、確認質問の新規廃止と経過措置を書く（#
   expect(html).toContain("スタンダードの追加質問は販売を終了しました。");
 });
 
-// 本体 #1321（監査 A-1／E-1）：冒頭の適用範囲の段落に、継続プランを提供していない旨を書く。
-it("冒頭の適用範囲の段落に継続プランを提供していない旨がある（#1321）", () => {
+it("#2336: 継続プランの受付と販売者に関する例外表記を表示しない", () => {
   const html = renderToStaticMarkup(<CommercePage />);
-  expect(html).toContain("継続プラン（1ヶ月の継続サポート）は現在提供しておらず、新規の申込みは受け付けていません。");
+  expect(html).not.toContain("継続プラン（1ヶ月の継続サポート）は現在提供しておらず、新規の申込みは受け付けていません。");
+  expect(html).not.toContain("提供終了前に成立した継続プランの契約は、プランを出した日本国内に住むコーチが販売者です。");
 });
 
 // 本体 #1574 T2：支払方法の欄の最後に、対象・日本発行カードのみの段落を置く。
