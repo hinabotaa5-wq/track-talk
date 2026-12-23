@@ -528,6 +528,11 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
+	withdrawn, err := s.q.AdminWithdrawnUnpaidSummary(r.Context())
+	if err != nil {
+		MapDBError(w, err)
+		return
+	}
 	type payoutCoach struct {
 		db.AdminListPayoutCoachesRow
 		Blockers []string `json:"payout_blockers"`
@@ -555,7 +560,17 @@ func (s *Server) adminCoachPayouts(w http.ResponseWriter, r *http.Request) {
 			"amount_yen": p.AmountYen, "status": p.Status, "failure": p.Failure, "paid_at": p.PaidAt, "created_at": p.CreatedAt, "method": p.Method,
 		})
 	}
-	JSON(w, http.StatusOK, map[string]any{"payments": s.stripe.Configured(), "coaches": list, "payouts": outPayouts})
+	var withdrawnOldest *string
+	if withdrawn.Oldest.Year() > 1970 {
+		v := withdrawn.Oldest.In(jst.Zone).Format("2006-01-02")
+		withdrawnOldest = &v
+	}
+	JSON(w, http.StatusOK, map[string]any{"payments": s.stripe.Configured(), "coaches": list, "payouts": outPayouts,
+		"withdrawn_unpaid": map[string]any{
+			"earnings": withdrawn.Earnings, "unpaid_yen": withdrawn.UnpaidYen,
+			"settleable_yen": withdrawn.SettleableYen, "open_payout_yen": withdrawn.OpenPayoutYen,
+			"oldest": withdrawnOldest,
+		}})
 }
 
 var errDomesticManualPayout = errors.New("manual payout requires an overseas coach")
@@ -653,6 +668,81 @@ func (s *Server) adminRecordWiseCoachPayout(w http.ResponseWriter, r *http.Reque
 		Error(w, http.StatusConflict, "wise_payout_overseas_only", "国内コーチへの報酬は Stripe で送金してください")
 	case errors.Is(err, errWiseConfirmation):
 		JSON(w, http.StatusConflict, map[string]any{"error": map[string]any{"code": "payout_confirmation_required", "message": "税務上の身分・就労地・本人確認が済んでいないため、報酬を記録できません。判定表と本人確認を更新してから記録してください", "reasons": blockers}})
+	case errors.Is(err, errWisePayoutAmountChanged):
+		Error(w, http.StatusConflict, "payout_amount_changed", "精算できる金額が変わったか、精算できる報酬がありません。一覧で最新の金額を確認してください")
+	case err != nil:
+		MapDBError(w, err)
+	default:
+		JSON(w, http.StatusCreated, map[string]any{"id": payoutID})
+	}
+}
+
+// adminRecordWithdrawnManualPayout records an external transfer to a coach whose
+// account was deleted (coach_id detached, payout destination gone). The reference
+// is required so unpaid rewards are never marked settled without evidence.
+func (s *Server) adminRecordWithdrawnManualPayout(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		ExpectedUnpaidYen int64   `json:"expected_unpaid_yen"`
+		ExternalReference *string `json:"external_reference"`
+	}
+	if err := DecodeJSON(r, &in); err != nil || in.ExpectedUnpaidYen <= 0 {
+		Error(w, http.StatusBadRequest, "bad_request", "0円より大きい精算金額を指定してください")
+		return
+	}
+	if in.ExternalReference != nil {
+		trimmed := strings.TrimSpace(*in.ExternalReference)
+		in.ExternalReference = &trimmed
+	}
+	if in.ExternalReference == nil || *in.ExternalReference == "" {
+		Error(w, http.StatusBadRequest, "bad_request", "送金の参照番号を入力してください")
+		return
+	}
+	if utf8.RuneCountInString(*in.ExternalReference) > 200 {
+		Error(w, http.StatusBadRequest, "bad_request", "送金の参照番号は200文字以内で入力してください")
+		return
+	}
+	ctx := r.Context()
+	var payoutID *uuid.UUID
+	err := s.refundTx(ctx, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if err := q.LockCoachPayouts(ctx); err != nil {
+			return err
+		}
+		summary, err := q.AdminWithdrawnUnpaidSummary(ctx)
+		if err != nil {
+			return err
+		}
+		if summary.SettleableYen+summary.OpenPayoutYen != in.ExpectedUnpaidYen {
+			return errWisePayoutAmountChanged
+		}
+		if summary.SettleableYen > 0 {
+			id, err := q.RecordWithdrawnManualPayout(ctx, db.RecordWithdrawnManualPayoutParams{
+				ID: uuid.New(), ExpectedUnpaidYen: int32(summary.SettleableYen), ExternalReference: in.ExternalReference,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errWisePayoutAmountChanged
+			}
+			if err != nil {
+				return err
+			}
+			payoutID = &id
+			if err := q.AttachCoachRefundApplicationsToPayout(ctx, &id); err != nil {
+				return err
+			}
+		}
+		if summary.OpenPayoutYen > 0 {
+			if _, err := q.MarkWithdrawnOpenPayoutsPaid(ctx, in.ExternalReference); err != nil {
+				return err
+			}
+		}
+		return recordAdminAction(ctx, q, r, admin.ID, "record_withdrawn_manual_payout", "coach_payout", uuid.Nil, nil,
+			map[string]any{"payout_id": payoutID, "amount_yen": in.ExpectedUnpaidYen, "method": "manual"})
+	})
+	switch {
 	case errors.Is(err, errWisePayoutAmountChanged):
 		Error(w, http.StatusConflict, "payout_amount_changed", "精算できる金額が変わったか、精算できる報酬がありません。一覧で最新の金額を確認してください")
 	case err != nil:

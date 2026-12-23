@@ -141,6 +141,50 @@ func (q *Queries) AdminListPayoutCoaches(ctx context.Context) ([]AdminListPayout
 	return items, nil
 }
 
+const adminWithdrawnUnpaidSummary = `-- name: AdminWithdrawnUnpaidSummary :one
+SELECT
+  count(*) FILTER (WHERE e.payout_id IS NULL)::bigint AS earnings,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NULL), 0)::bigint AS unpaid_yen,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NULL AND NOT e.held), 0)::bigint AS settleable_yen,
+  COALESCE(sum(e.net_yen) FILTER (WHERE e.payout_id IS NOT NULL), 0)::bigint AS open_payout_yen,
+  COALESCE(min(e.confirmed_at), 'epoch'::timestamptz)::timestamptz AS oldest
+FROM (
+    SELECT e.payout_id, e.confirmed_at,
+           e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen,
+           EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
+             OR EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id))) AS held
+    FROM coach_earnings e
+    LEFT JOIN coach_payouts po ON po.id = e.payout_id
+    WHERE e.coach_id IS NULL
+      AND (e.payout_id IS NULL OR po.status IN ('pending', 'failed'))
+      AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+) e
+`
+
+type AdminWithdrawnUnpaidSummaryRow struct {
+	Earnings      int64     `json:"earnings"`
+	UnpaidYen     int64     `json:"unpaid_yen"`
+	SettleableYen int64     `json:"settleable_yen"`
+	OpenPayoutYen int64     `json:"open_payout_yen"`
+	Oldest        time.Time `json:"oldest"`
+}
+
+// アカウント退会で coach_id が外れた未送金報酬の集計（管理画面用）。
+// settleable は異議・返金保留中でない分。open_payout は送金待ち・失敗の送金に
+// 紐づいた分で、再送経路が無いため精算対象に含める。
+func (q *Queries) AdminWithdrawnUnpaidSummary(ctx context.Context) (AdminWithdrawnUnpaidSummaryRow, error) {
+	row := q.db.QueryRow(ctx, adminWithdrawnUnpaidSummary)
+	var i AdminWithdrawnUnpaidSummaryRow
+	err := row.Scan(
+		&i.Earnings,
+		&i.UnpaidYen,
+		&i.SettleableYen,
+		&i.OpenPayoutYen,
+		&i.Oldest,
+	)
+	return i, err
+}
+
 const attachCoachRefundApplicationsToPayout = `-- name: AttachCoachRefundApplicationsToPayout :exec
 UPDATE coach_refund_applications a
 SET payout_id = $1
@@ -659,28 +703,48 @@ func (q *Queries) MarkCoachPayoutPaid(ctx context.Context, arg MarkCoachPayoutPa
 	return i, err
 }
 
+const markWithdrawnOpenPayoutsPaid = `-- name: MarkWithdrawnOpenPayoutsPaid :execrows
+UPDATE coach_payouts
+SET status = 'paid', method = 'manual', failure = NULL, paid_at = now(),
+    external_reference = $1
+WHERE coach_id IS NULL AND status IN ('pending', 'failed')
+`
+
+// 退会で再送経路が無くなった送金待ち・失敗の送金を、外部送金の記録で精算済みにする。
+func (q *Queries) MarkWithdrawnOpenPayoutsPaid(ctx context.Context, externalReference *string) (int64, error) {
+	result, err := q.db.Exec(ctx, markWithdrawnOpenPayoutsPaid, externalReference)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const overdueCoachEarnings = `-- name: OverdueCoachEarnings :many
-SELECT (cp.country_code = 'JP')::boolean AS domestic,
+SELECT COALESCE(cp.country_code = 'JP', false)::boolean AS domestic,
+       (e.coach_id IS NULL)::boolean AS withdrawn,
        count(*)::bigint AS earnings,
        count(DISTINCT e.coach_id)::bigint AS coaches,
        COALESCE(sum(e.amount_yen), 0)::bigint AS amount_yen,
        min(e.confirmed_at)::timestamptz AS oldest
 FROM coach_earnings e
-JOIN coach_profiles cp ON cp.profile_id = e.coach_id
-WHERE e.payout_id IS NULL AND NOT cp.is_test AND cp.status <> 'suspended'
+LEFT JOIN coach_profiles cp ON cp.profile_id = e.coach_id
+LEFT JOIN coach_payouts po ON po.id = e.payout_id
+WHERE (e.payout_id IS NULL OR (e.coach_id IS NULL AND po.status IN ('pending', 'failed')))
+  AND (cp.profile_id IS NULL OR (NOT cp.is_test AND cp.status <> 'suspended'))
   AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
   AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
   AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
   AND ((cp.country_code = 'JP'
         AND date_trunc('month', e.confirmed_at AT TIME ZONE 'Asia/Tokyo') + interval '2 months 15 days'
             <= $1::timestamptz AT TIME ZONE 'Asia/Tokyo')
-    OR (cp.country_code <> 'JP' AND e.confirmed_at <= $1::timestamptz - interval '30 days'))
-GROUP BY 1
-ORDER BY 1 DESC
+    OR (COALESCE(cp.country_code, '') <> 'JP' AND e.confirmed_at <= $1::timestamptz - interval '30 days'))
+GROUP BY 1, 2
+ORDER BY 2, 1 DESC
 `
 
 type OverdueCoachEarningsRow struct {
 	Domestic  bool      `json:"domestic"`
+	Withdrawn bool      `json:"withdrawn"`
 	Earnings  int64     `json:"earnings"`
 	Coaches   int64     `json:"coaches"`
 	AmountYen int64     `json:"amount_yen"`
@@ -690,6 +754,9 @@ type OverdueCoachEarningsRow struct {
 // 支払期日を過ぎた未送金の報酬（穴調査 4-6）。国内は確定月の翌々月15日（繰り越し1回まで＋翌々月15日に全額、本体 #1501）、
 // 海外（Wise）は確定から30日。ListPayableCoachEarnings と同じく、異議・返金の保留中、精算対象外、
 // 運営が止めている（suspended、留保）コーチ、テスト用コーチは除く。運営への知らせ用の集計で、送金はしない。
+// アカウント退会で coach_id が外れた報酬（coach_id IS NULL）は送金先情報も消えているため、
+// 通常の期限超過と分けて withdrawn として数える。期日は早い方の確定から30日で見る。
+// 退会済み分は、送金待ち・失敗の送金に紐づいたまま再送経路が無い分も含める。
 func (q *Queries) OverdueCoachEarnings(ctx context.Context, now time.Time) ([]OverdueCoachEarningsRow, error) {
 	rows, err := q.db.Query(ctx, overdueCoachEarnings, now)
 	if err != nil {
@@ -701,6 +768,7 @@ func (q *Queries) OverdueCoachEarnings(ctx context.Context, now time.Time) ([]Ov
 		var i OverdueCoachEarningsRow
 		if err := rows.Scan(
 			&i.Domestic,
+			&i.Withdrawn,
 			&i.Earnings,
 			&i.Coaches,
 			&i.AmountYen,
@@ -756,6 +824,45 @@ func (q *Queries) RecordWiseCoachPayout(ctx context.Context, arg RecordWiseCoach
 		arg.ExternalReference,
 		arg.ExpectedUnpaidYen,
 	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const recordWithdrawnManualPayout = `-- name: RecordWithdrawnManualPayout :one
+WITH eligible AS (
+    SELECT e.id, e.amount_yen - COALESCE((SELECT sum(a.amount_yen) FROM coach_refund_applications a WHERE a.earning_id=e.id AND NOT EXISTS(SELECT 1 FROM coach_refund_application_reversals v WHERE v.application_id=a.id)),0) AS net_yen
+    FROM coach_earnings e
+    WHERE e.coach_id IS NULL AND e.payout_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM chargeback_holds h WHERE h.earning_id=e.id)
+      AND NOT EXISTS (SELECT 1 FROM captured_payment_refunds rf WHERE rf.status='pending' AND rf.reason_category IS DISTINCT FROM 'other' AND ((rf.source='review' AND e.source='review' AND rf.payment_id IN (SELECT payment_id FROM review_payment_earning_links WHERE earning_id=e.id)) OR (rf.source='consultation' AND rf.payment_id=e.consultation_id)))
+      AND NOT EXISTS (SELECT 1 FROM captured_refund_earnings f WHERE f.earning_id=e.id AND f.excluded)
+), recorded AS (
+    INSERT INTO coach_payouts (id, coach_id, month, amount_yen, method, status, paid_at, external_reference)
+    SELECT $1, NULL, date_trunc('month', now() AT TIME ZONE 'Asia/Tokyo')::date,
+           sum(net_yen)::int, 'manual', 'paid', now(), $2
+    FROM eligible
+    HAVING sum(net_yen) = $3::int AND sum(net_yen) > 0
+    RETURNING id
+), attached AS (
+    UPDATE coach_earnings e SET payout_id = r.id
+    FROM recorded r, eligible x
+    WHERE e.id = x.id
+)
+SELECT id FROM recorded
+`
+
+type RecordWithdrawnManualPayoutParams struct {
+	ID                uuid.UUID `json:"id"`
+	ExternalReference *string   `json:"external_reference"`
+	ExpectedUnpaidYen int32     `json:"expected_unpaid_yen"`
+}
+
+// 退会済みコーチへの外部送金（銀行振込・Wise等）を運営が記録する。
+// LockCoachPayouts を取得してから実行する。精算対象（保留中でない未紐づけ報酬）の
+// 純額合計が expected と一致するときだけ送金行を作り、同じ文で紐づける。
+func (q *Queries) RecordWithdrawnManualPayout(ctx context.Context, arg RecordWithdrawnManualPayoutParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, recordWithdrawnManualPayout, arg.ID, arg.ExternalReference, arg.ExpectedUnpaidYen)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
