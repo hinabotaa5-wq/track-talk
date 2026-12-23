@@ -94,6 +94,12 @@ class CouponTest(unittest.TestCase):
         self.assertIn("NOT (e.platform_subsidy_yen > 0 AND e.platform_subsidy_yen >= e.gross_yen)", sql)
         self.assertIn(("coach_earnings", "platform_subsidy_yen"), counts.REQUIRED_COLUMNS)
 
+    def test_withdrawn_answered_consultation_is_not_an_orphan(self):
+        # 本体 #2341：退会で親が消えた回答済みの相談は孤児に数えない。回答前に閉じたもの・requester が残るものは数える。
+        sql = counts.ORPHANS["consultation_paid_without_parent"]
+        self.assertTrue(sql.endswith("AND NOT (c.requester_id IS NULL AND c.status = 'answered')"))
+        self.assertIn(("coaching_consultations", "requester_id"), counts.REQUIRED_COLUMNS)
+
     def test_coupon_status(self):
         self.assertEqual(counts.STATUS_COLUMNS[("coaching_coupons", "status")], ("unused", "reserved", "used", "expired", "canceled"))
 

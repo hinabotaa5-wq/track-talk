@@ -53,8 +53,13 @@ ORPHANS = {
     "coaching_payment_settled_without_contract":
         "SELECT count(*) FROM coaching_payments p WHERE p.status <> 'pending' AND p.contract_id IS NULL",
     # coaching_consultations has no foreign key to its parent request or contract.
+    # 退会起因は除外する（本体 #2341）。選手の退会（purgeAccount の DeleteProfile）で親の review_requests は
+    # requester_id の ON DELETE CASCADE で消え、相談は会計証憑として requester_id だけ SET NULL で残る。
+    # requester_id が NULL になるのは profiles の削除だけ（作成時は必ずログイン中の本人）で、profiles を消すのは退会だけ。
+    # 退会は対応中・返金中の相談があると 409 で止まるので、回答済み（answered）で残ったものは正規の終了状態。
+    # 回答前に閉じた支払済みの相談（declined／expired／cancelled）は返金の要否が残るため、親なしなら引き続き数える。
     "consultation_paid_without_parent":
-        "SELECT count(*) FROM coaching_consultations c WHERE c.funding = 'cash' AND c.payment_state <> 'unpaid' AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id = c.review_request_id) AND NOT EXISTS (SELECT 1 FROM coaching_contracts k WHERE k.id = c.contract_id)",
+        "SELECT count(*) FROM coaching_consultations c WHERE c.funding = 'cash' AND c.payment_state <> 'unpaid' AND NOT EXISTS (SELECT 1 FROM review_requests r WHERE r.id = c.review_request_id) AND NOT EXISTS (SELECT 1 FROM coaching_contracts k WHERE k.id = c.contract_id) AND NOT (c.requester_id IS NULL AND c.status = 'answered')",
     # queries/coaching_consultation.sql RecordConsultationEarnings conditions, but no earning.
     "consultation_answered_paid_without_earning":
         "SELECT count(*) FROM coaching_consultations c WHERE c.status = 'answered' AND c.funding = 'cash' AND c.payment_state IN ('paid','partially_refunded') AND c.coach_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM coach_earnings e WHERE e.consultation_id = c.id)",
@@ -88,7 +93,7 @@ REQUIRED_COLUMNS = sorted({*STATUS_COLUMNS, ("review_payments", "request_id"), (
                            ("review_payment_earning_links", "payment_id"), ("review_payment_earning_links", "earning_id"),
                            ("coaching_payments", "contract_id"), ("coaching_payments", "session_expires_at"),
                            ("coaching_consultations", "funding"), ("coaching_consultations", "status"), ("coaching_consultations", "coach_id"),
-                           ("coaching_consultations", "review_request_id"), ("coaching_consultations", "contract_id"),
+                           ("coaching_consultations", "review_request_id"), ("coaching_consultations", "contract_id"), ("coaching_consultations", "requester_id"),
                            ("captured_payment_refunds", "source"),
                            ("captured_payment_refunds", "payment_id")} | {(t, "earning_id" if t in ("review_payment_earning_links", "captured_refund_earnings") else "id") for t in ROW_COUNT_TABLES})
 # The schema version this image was built for. It is not written here by hand: the Dockerfile bakes the
