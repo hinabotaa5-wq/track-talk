@@ -72,6 +72,13 @@ WHERE author_id = sqlc.arg('user_id');
 INSERT INTO deleted_accounts (id) VALUES (sqlc.arg('user_id'))
 ON CONFLICT (id) DO NOTHING;
 
+-- name: DeleteProfileResidenceForUser :exec
+-- 退会で居住国・州の申告を消す（#2349）。申告は登録・購入時点の適格判定にだけ使い、
+-- 取引時点の値は order_records・commerce_us_checkouts・age_assessments の declared_* に写してあるので、
+-- 退会後に残す目的がない。profiles への FK は付けられない（登録フックが profiles 作成前に書く）ため、
+-- 退会のトランザクションで明示的に消す。
+DELETE FROM profile_residences WHERE user_id = sqlc.arg('user_id')::uuid;
+
 -- name: RetireCoachProfileForWithdraw :exec
 -- 退会の削除順の修正（#730）。契約の先行削除の前に、コーチの status を終了側へ
 -- 1回だけ動かし、契約がまだある状態で identity_retirement_status トリガーに
