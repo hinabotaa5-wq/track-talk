@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { ContactView } from "./page-view";
 import { installEnglish, setActiveLocale } from "@/lib/i18n";
 import { en } from "@/lib/i18n-en";
+import { supportEmail } from "@/lib/operator";
 
 describe("contact page vulnerability reporting", () => {
   it("shows the vulnerability reporting section with no-reward notice", () => {
@@ -24,6 +25,60 @@ describe("contact page OSS license link (#2317)", () => {
       const html = renderToString(<ContactView />);
       expect(html).toMatch(/<a [^>]*href="\/legal\/oss"[^>]*>Open source licenses<\/a>/);
       expect(html).not.toContain('href="/legal/commerce"');
+    } finally {
+      setActiveLocale("ja");
+    }
+  });
+});
+
+describe("contact page rights infringement claims", () => {
+  it.each(["ja", "en"] as const)("shows the public instructions and existing contacts in %s", (locale) => {
+    installEnglish(en);
+    setActiveLocale(locale);
+    try {
+      const html = renderToString(<ContactView />);
+      const ja = locale === "ja";
+      const heading = ja
+        ? "権利侵害・削除・発信者情報開示に関する申出"
+        : "Rights infringement claims, removal and disclosure of sender information";
+      const sections = [
+        ja ? "TrackTalk運営者" : "TrackTalk operator",
+        `href="mailto:${supportEmail}"`,
+        `>${supportEmail}</a>`,
+        'href="/me/contact"',
+        ja ? "アカウントを乗っ取られたかもしれないとき" : "If your account may have been taken over",
+        ja ? "脆弱性の報告" : "Reporting a security vulnerability",
+        `>${heading}</h2>`,
+        "<nav",
+        ja ? 'href="/terms"' : 'href="/legal/us-terms"',
+        ja ? 'href="/privacy"' : 'href="/legal/us-privacy"',
+        ...(ja ? ['href="/legal/commerce"'] : []),
+        'href="/legal/oss"',
+      ];
+      let previous = -1;
+      for (const part of sections) {
+        const position = html.indexOf(part);
+        expect(position, part).toBeGreaterThan(previous);
+        previous = position;
+      }
+
+      const notice = html.slice(html.indexOf(heading), html.indexOf("</section>", html.indexOf(heading)));
+      const instructions = ja ? [
+        "上のメールアドレス", "アカウントがなくても", "件名を「権利侵害申出」",
+        "お名前と返信可能なメールアドレス", "URL、コーチ名、画面名、日時、本文の引用",
+        "権利の種類", "侵害と考える理由と事実関係", "希望する措置（削除・非表示・発信者情報開示）",
+        "開示を求める情報の範囲", "正当な理由", "損害賠償請求や差止め", "本人確認資料",
+        "パスワード・認証コード・カード番号は送らない", "件名に「緊急」と併記", "まず警察（110番）",
+      ] : [
+        "email the address above", "You do not need an account", "“Rights infringement claim” as the subject line",
+        "Your name and an email address", "URL, coach’s name, screen title, date and time, or a quote",
+        "Which rights", "Why you believe", "facts of the case", "remove or hide the content, or disclose sender information",
+        "what information you need", "legitimate reason", "damages or an injunction", "proof of identity",
+        "Do not send passwords, verification codes or card numbers", "add “Urgent” to the subject line",
+        "contact local emergency services first",
+      ];
+      for (const instruction of instructions) expect(notice).toContain(instruction);
+      if (!ja) expect(html).not.toMatch(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u);
     } finally {
       setActiveLocale("ja");
     }
