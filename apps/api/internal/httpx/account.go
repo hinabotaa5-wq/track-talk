@@ -21,6 +21,9 @@ const withdrawAuthOrphanEvent = "withdraw_auth_orphan"
 
 const withdrawConfirm = "退会する"
 
+// returnedReviewUncapturedMessage は、返却済みの担当依頼の代金が未確定のあいだ退会を止めるときの文面（B-3、英語は Web の辞書 i18n-en.ts）。
+const returnedReviewUncapturedMessage = "返却した依頼の代金の確定が済んでいないあいだは退会できません。確定するまで数日お待ちいただくか、お問い合わせからご連絡ください"
+
 // withdrawDisputeMessage は、異議の申立て・保全ホールドの対応中に退会を止めるときの文面（英語は Web の辞書 i18n-en.ts）。
 const withdrawDisputeMessage = "お支払いへの異議の申立てなど、運営が記録を保全して対応しているあいだは退会できません。対応が終わってから退会するか、お問い合わせからご連絡ください"
 
@@ -88,6 +91,12 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	// コーチとして対応中の依頼は、退会で担当不在になるので、返却・終了まで退会させない。
 	if blockers.OpenReview {
 		Error(w, http.StatusConflict, "review_in_progress", "添削中の依頼があるあいだは退会できません。返却してから退会するか、お問い合わせからご連絡ください")
+		return
+	}
+	// 返却したのに代金の確定（capture）が Stripe の失敗で残っている担当の依頼（B-3）。退会で担当が外れると、あとで確定しても
+	// 報酬が作られず、依頼者も退会すると精算が孤児になる。確定（報酬の記録）か仮押さえの取り消し・失効で終わるまで止める。
+	if blockers.ReturnedReviewUncaptured {
+		Error(w, http.StatusConflict, "review_payment_unsettled", returnedReviewUncapturedMessage)
 		return
 	}
 	// 支払い済みで回答前の USD 申込み（#2156）。JPY の open_review_payment と同じコード・文言で止める。
