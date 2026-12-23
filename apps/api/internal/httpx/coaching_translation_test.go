@@ -1007,6 +1007,19 @@ func TestCoachingTranslationConsultation(t *testing.T) {
 	if rep := runBackfill(t, h, adminToken(t, h)); rep.Translated != 0 || rep.Skipped != 4 || rep.Failed != 0 || rep.None != 0 {
 		t.Fatalf("backfill %+v", rep)
 	}
+	// 旧形式の訳（consultation_translations）には書き込まれず、行があっても表示に使われない。
+	if n := legacyConsultationTranslationCount(t, c.ID); n != 0 {
+		t.Fatalf("legacy consultation translations written %d", n)
+	}
+	seedLegacyConsultationTranslation(t, c.ID)
+	for _, tok := range []string{owner, coach} {
+		if r := doJSON(t, h, http.MethodGet, path, tok, nil); r.Code != 200 || strings.Contains(r.Body.String(), "LEGACY") {
+			t.Fatalf("legacy translation read %d %s", r.Code, r.Body.String())
+		}
+	}
+	if rows = consultationRoomTranslations(t, h, coach, path); len(rows) != 1 || rows[0].QuestionEn == nil || *rows[0].QuestionEn != fakeEnglishTranslation(question) {
+		t.Fatalf("coach room view after legacy seed %+v", rows)
+	}
 }
 
 type messageTranslationView struct {

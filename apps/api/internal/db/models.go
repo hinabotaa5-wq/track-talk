@@ -2194,9 +2194,10 @@ type RetentionNotice struct {
 type ReviewFeedback struct {
 	ID        uuid.UUID `json:"id"`
 	RequestID uuid.UUID `json:"request_id"`
-	// 返却時の担当コーチ。感想は依頼の削除に従い、コーチの退会ではこの控えを消さない。
-	CoachID    uuid.UUID  `json:"coach_id"`
-	Body       string     `json:"body"`
+	// 返却時の担当コーチ。感想は依頼の削除に従い、コーチの退会ではこの控えを消さない（本文 body は退会時に NULL にする）。
+	CoachID uuid.UUID `json:"coach_id"`
+	// 感想の本文。宛先のコーチが退会したら NULL にする（読む人がいなくなるため）。行は依頼の削除まで残す。
+	Body       *string    `json:"body"`
 	CreatedAt  time.Time  `json:"created_at"`
 	VisibleAt  time.Time  `json:"visible_at"`
 	NotifiedAt *time.Time `json:"notified_at"`
@@ -2811,4 +2812,17 @@ type VideoScanState struct {
 	CheckedAt *time.Time `json:"checked_at"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+type WithdrawDeliverySummary struct {
+	ID              uuid.UUID  `json:"id"`
+	ReviewPaymentID *uuid.UUID `json:"review_payment_id"`
+	OrderID         *string    `json:"order_id"`
+	RequestID       uuid.UUID  `json:"request_id"`
+	Product         string     `json:"product"`
+	RequestedAt     time.Time  `json:"requested_at"`
+	DeliveredAt     *time.Time `json:"delivered_at"`
+	AthleteOpenedAt *time.Time `json:"athlete_opened_at"`
+	CoachID         *uuid.UUID `json:"coach_id"`
+	WithdrawnAt     time.Time  `json:"withdrawn_at"`
 }

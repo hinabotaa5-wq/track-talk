@@ -1293,15 +1293,35 @@ func (q *Queries) MarkConsultationPaid(ctx context.Context, arg MarkConsultation
 const purgeConsultation = `-- name: PurgeConsultation :exec
 WITH del_translations AS (
     DELETE FROM coaching_translation_items WHERE ref_type='consultation' AND ref_id=$1
+), del_legacy_translations AS (
+    DELETE FROM consultation_translations WHERE consultation_id=$1
 )
 UPDATE coaching_consultations SET question='',answer='',video_public_id=NULL,answer_video_public_id=NULL,
  clarify_body=NULL,clarification=NULL,purged_at=now(),status=CASE WHEN status='draft' THEN 'cancelled' ELSE status END,
  closed_at=COALESCE(closed_at,now()) WHERE id=$1
 `
 
+// 旧形式の訳（consultation_translations）も同じ時点で消す。相談の行は残る（論理削除）ため
+// ON DELETE CASCADE が働かず、現行の項目行だけを消すと旧形式の訳が無期限に残っていた。
 func (q *Queries) PurgeConsultation(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, purgeConsultation, id)
 	return err
+}
+
+const purgeLegacyConsultationTranslations = `-- name: PurgeLegacyConsultationTranslations :execrows
+DELETE FROM consultation_translations t
+USING coaching_consultations c
+WHERE c.id = t.consultation_id AND c.purged_at IS NOT NULL
+`
+
+// 旧形式の訳（000182、000230 で項目行へ移行済み）は現行コードに書込・読取経路が無い。
+// 本文が既に消された相談（purged_at あり）に残っている分を、現行の訳と同じ保持期限で消す。
+func (q *Queries) PurgeLegacyConsultationTranslations(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeLegacyConsultationTranslations)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const recordCashConsultationOffer = `-- name: RecordCashConsultationOffer :exec

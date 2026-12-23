@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"testing"
 	"time"
 
@@ -108,9 +109,7 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 
 	seedReview := func(status string, created, due time.Time, returned *time.Time) {
 		t.Helper()
-		actionSeed(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, question, due_at, status, created_at, returned_at)
-			VALUES (gen_random_uuid(), $1, 'coach', '100m', '{}', 'q', $2, $3, $4, $5)`,
-			uuid.New(), due, status, created, returned)
+		seedDailyUsageReview(t, status, created, due, returned)
 	}
 	at := func(day, hour, min, sec int) time.Time {
 		return time.Date(2026, 12, day, hour, min, sec, 0, jst.Zone)
@@ -131,6 +130,10 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 	seedReview("clarifying", at(10, 0, 0, 0), at(13, 0, 0, 0), &returnedNoon)
 	// 前日作成・期限切れ（作成には入り、未回答には入らない）。
 	seedReview("expired", at(11, 10, 0, 0), at(11, 20, 0, 0), nil)
+	// 内容確認の差し戻し中（未回答・期限超過には入らず、差し戻し中に入る）。
+	seedReview("needs_info", at(10, 0, 0, 0), at(11, 0, 0, 0), nil)
+	// 支払い待ち（未回答には入らず、支払い待ちに入る）。
+	seedReview("awaiting_payment", at(10, 0, 0, 0), at(12, 1, 0, 0), nil)
 
 	seedCoach := func(status string, onDuty bool, events string) {
 		t.Helper()
@@ -144,8 +147,8 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 	seedCoach("suspended", false, "{100m}") // 承認済みでなければ受付中に入らない（on_duty はDB制約で承認済みのみ）
 
 	body := dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary?date=2020-01-01")
-	if len(body) != 10 {
-		t.Fatalf("fields = %d, want 10 (%v)", len(body), body)
+	if len(body) != 16 {
+		t.Fatalf("fields = %d, want 16 (%v)", len(body), body)
 	}
 	want := map[string]any{
 		"date":                              "2026-12-11",
@@ -158,6 +161,12 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 		"review_due_within_12h":             float64(2),
 		"coach_applications_pending":        float64(2),
 		"coaches_on_duty":                   float64(1),
+		"review_awaiting_payment":           float64(1),
+		"review_needs_info":                 float64(1),
+		"review_clarifying":                 float64(1),
+		"review_closed":                     float64(2),
+		"review_status_unclassified":        float64(0),
+		"review_requests_total":             float64(9),
 	}
 	for k, v := range want {
 		if body[k] != v {
@@ -178,5 +187,127 @@ func TestDailyUsageSummaryCounts(t *testing.T) {
 	body = dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary")
 	if body["signups_yesterday"] != nil {
 		t.Errorf("signups before collection = %v, want null", body["signups_yesterday"])
+	}
+}
+
+// 依頼を1件入れる。needs_info はDB制約どおり差し戻しの列を埋め、returned・clarifying は返却時刻を入れる。
+func seedDailyUsageReview(t *testing.T, status string, created, due time.Time, returned *time.Time) {
+	t.Helper()
+	if returned == nil && (status == "returned" || status == "clarifying") {
+		returned = &created
+	}
+	actionSeed(t, `INSERT INTO review_requests (id, requester_id, tier, event, focus, question, due_at, status, created_at, returned_at,
+			info_request, info_requested_at, info_from_status, resubmit_by)
+		VALUES (gen_random_uuid(), $1, 'coach', '100m', '{}', 'q', $2, $3::text, $4, $5,
+			CASE WHEN $3::text = 'needs_info' THEN '質問' END,
+			CASE WHEN $3::text = 'needs_info' THEN $4::timestamptz END,
+			CASE WHEN $3::text = 'needs_info' THEN 'in_review' END,
+			CASE WHEN $3::text = 'needs_info' THEN $4::timestamptz + interval '24 hours' END)`,
+		uuid.New(), due, status, created, returned)
+}
+
+// 状態別の区分（依頼の現在の件数）。全状態がどれか1つに入り、合計が総数と一致する。
+var dailyUsageReviewBuckets = []string{
+	"review_awaiting_payment",
+	"review_pending",
+	"review_needs_info",
+	"review_clarifying",
+	"review_closed",
+	"review_status_unclassified",
+}
+
+func dailyUsageBucketSum(t *testing.T, body map[string]any) (sum, total float64) {
+	t.Helper()
+	for _, k := range dailyUsageReviewBuckets {
+		v, ok := body[k].(float64)
+		if !ok {
+			t.Fatalf("%s = %v, want number", k, body[k])
+		}
+		sum += v
+	}
+	total, ok := body["review_requests_total"].(float64)
+	if !ok {
+		t.Fatalf("review_requests_total = %v, want number", body["review_requests_total"])
+	}
+	return sum, total
+}
+
+// DB の状態制約に載っている全状態について、1件ずつ足すと区分のどれか1つだけが1増え、
+// 区分の合計が総数と一致する（漏れ・二重計上なし）。状態を足して区分を足し忘れると、
+// review_status_unclassified が増えるのでここで落ちる。
+func TestDailyUsageSummaryStatusBucketsCoverAllStatuses(t *testing.T) {
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, jst.Zone)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.DailyUsageSecret = "test-daily-usage-secret"
+		cfg.Clock = func() time.Time { return now }
+	})
+
+	var def string
+	queryRowArgs(t, `SELECT pg_get_constraintdef(oid) FROM pg_constraint
+		WHERE conrelid = 'review_requests'::regclass AND conname = 'review_requests_status_check'`, nil, &def)
+	var statuses []string
+	for _, m := range regexp.MustCompile(`'([a-z_]+)'`).FindAllStringSubmatch(def, -1) {
+		statuses = append(statuses, m[1])
+	}
+	if len(statuses) < 8 {
+		t.Fatalf("statuses from constraint = %v (%s), want at least 8", statuses, def)
+	}
+	// 区分の期待値。DB の状態を増やしたら、ここと DailyUsageSummary の区分を一緒に直す。
+	wantBucket := map[string]string{
+		"awaiting_payment": "review_awaiting_payment",
+		"queued":           "review_pending",
+		"offered":          "review_pending",
+		"in_review":        "review_pending",
+		"needs_info":       "review_needs_info",
+		"clarifying":       "review_clarifying",
+		"returned":         "review_closed",
+		"expired":          "review_closed",
+	}
+
+	created := time.Date(2026, 12, 10, 9, 0, 0, 0, jst.Zone)
+	due := time.Date(2026, 12, 13, 9, 0, 0, 0, jst.Zone)
+	prev := dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary")
+	for i, status := range statuses {
+		want, ok := wantBucket[status]
+		if !ok {
+			t.Errorf("status %q has no bucket in the daily summary", status)
+			continue
+		}
+		seedDailyUsageReview(t, status, created, due, nil)
+		body := dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary")
+		for _, k := range dailyUsageReviewBuckets {
+			delta := body[k].(float64) - prev[k].(float64)
+			wantDelta := 0.0
+			if k == want {
+				wantDelta = 1
+			}
+			if delta != wantDelta {
+				t.Errorf("status %q: %s changed by %v, want %v", status, k, delta, wantDelta)
+			}
+		}
+		sum, total := dailyUsageBucketSum(t, body)
+		if total != float64(i+1) || sum != total {
+			t.Errorf("after %q: bucket sum = %v, total = %v, want both %d", status, sum, total, i+1)
+		}
+		prev = body
+	}
+	if prev["review_status_unclassified"] != float64(0) {
+		t.Errorf("review_status_unclassified = %v, want 0", prev["review_status_unclassified"])
+	}
+}
+
+// 依頼が1件も無い日でもエラーにならず、区分はすべて0。
+func TestDailyUsageSummaryNoReviews(t *testing.T) {
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, jst.Zone)
+	h := setupConfig(t, func(cfg *config.Config) {
+		cfg.DailyUsageSecret = "test-daily-usage-secret"
+		cfg.Clock = func() time.Time { return now }
+	})
+	body := dailyUsageSummaryGet(t, h, "/internal/daily-usage-summary")
+	for _, k := range append([]string{"review_requests_total", "review_requests_created_yesterday",
+		"review_returned_yesterday", "review_overdue", "review_due_within_12h"}, dailyUsageReviewBuckets...) {
+		if body[k] != float64(0) {
+			t.Errorf("%s = %v, want 0", k, body[k])
+		}
 	}
 }

@@ -26,6 +26,8 @@ type refundNotice struct {
 	RefundID      string
 	PaymentIntent string
 	Amount        int
+	// Currency は返金の通貨（Stripe の小文字表記。usd・jpy など）。usd のときは USD 返金の記録とも照合する（本体 #2346）。
+	Currency string
 }
 
 type transferNotice struct {
@@ -42,6 +44,7 @@ func parseRefundObject(raw json.RawMessage) (refundNotice, error) {
 		Amount         int    `json:"amount"`
 		AmountRefunded int    `json:"amount_refunded"`
 		PaymentIntent  string `json:"payment_intent"`
+		Currency       string `json:"currency"`
 		Refunds        struct {
 			Data []struct {
 				ID     string `json:"id"`
@@ -52,7 +55,7 @@ func parseRefundObject(raw json.RawMessage) (refundNotice, error) {
 	if err := json.Unmarshal(raw, &o); err != nil {
 		return refundNotice{}, err
 	}
-	n := refundNotice{PaymentIntent: o.PaymentIntent, Amount: o.Amount}
+	n := refundNotice{PaymentIntent: o.PaymentIntent, Amount: o.Amount, Currency: o.Currency}
 	// Refund オブジェクトは id が re_ で始まる。Charge のときは累計額と先頭の返金を使う。
 	if len(o.ID) > 3 && o.ID[:3] == "re_" {
 		n.RefundID = o.ID
@@ -74,7 +77,14 @@ func parseTransferObject(raw json.RawMessage) (transferNotice, error) {
 
 // knownRefund は、アプリが出した返金の記録が DB にあるか。
 // 返金 ID が残るものは ID で、残らないものは支払い（payment_intent）に返金の記録があるかで確かめる。
+// USD の返金は、USD 返金の記録（実行台帳・取引記録）とも返金単位で照合する（本体 #2346、stripe_alert_usd.go）。
 func (s *Server) knownRefund(ctx context.Context, n refundNotice) (bool, error) {
+	if n.Currency == "usd" {
+		known, err := s.knownUSDRefund(ctx, n)
+		if err != nil || known {
+			return known, err
+		}
+	}
 	var byID, byPayment bool
 	err := s.pool.QueryRow(ctx, `
 		SELECT
@@ -333,7 +343,7 @@ func (s *Server) reconcileStripeMoney(ctx context.Context) error {
 			if synced {
 				continue
 			}
-			s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount}, s.now())
+			s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount, Currency: r.Currency}, s.now())
 			continue
 		}
 		synced, err := s.syncStripeRefund(ctx, r)
@@ -343,7 +353,7 @@ func (s *Server) reconcileStripeMoney(ctx context.Context) error {
 		if synced {
 			continue
 		}
-		s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount}, s.now())
+		s.alertUnknownRefund(ctx, refundNotice{RefundID: r.ID, PaymentIntent: r.PaymentIntent, Amount: r.Amount, Currency: r.Currency}, s.now())
 	}
 	transfers, err := s.stripe.ListTransfers(ctx, since)
 	if err != nil {
