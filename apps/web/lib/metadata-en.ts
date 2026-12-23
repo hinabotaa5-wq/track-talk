@@ -24,6 +24,8 @@ export const metadataDescriptionEn: Record<string, string> = {
   "TrackTalkの投稿・大会・メモの使い方とコーチ登録の案内。":
     "How to use TrackTalk posts, competitions and memos, and how to register as a coach.",
   "TrackTalk のコミュニティガイドライン": "TrackTalk Community Guidelines",
+  "TrackTalk が利用しているオープンソースソフトウェアと、それぞれのライセンスの一覧。":
+    "A list of the open source software TrackTalk uses and the license of each.",
   "TrackTalk の運営者が販売するスタンダード・プレミアムについての特定商取引法に基づく表記。":
     "Disclosure under Japan's Act on Specified Commercial Transactions for Standard and Premium reviews sold by the TrackTalk operator.",
   "TrackTalk の継続プランについて、運営者が取引デジタルプラットフォーム消費者保護法第3条に基づいて講じている措置。":

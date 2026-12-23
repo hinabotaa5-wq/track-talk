@@ -26,6 +26,6 @@ export function ContactView() {
       <p className="text-sm leading-7 text-slate-300">{L("TrackTalkのセキュリティ上の問題を見つけたときは、件名を「脆弱性報告」として、上のメールアドレスへお知らせください。日本語・英語のどちらでも受け付けます。見つけた日時、対象の画面や機能、再現の手順を書いていただけると確認が早くなります。")}</p>
       <p className="text-sm leading-7 text-slate-300">{L("報告への報奨金はお支払いしていません。他の利用者の個人情報や、パスワード・認証コードなどの認証情報は送らないでください。確認のため、ご登録のメールアドレスから送っていただけると助かります。")}</p>
     </section>
-    <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-blue-300 underline [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center"><Link href={termsHref()}>{L("利用規約")}</Link><Link href={privacyHref()}>{L("プライバシーポリシー")}</Link>{currentLocale() === "ja" ? <Link href="/legal/commerce">{L("特定商取引法に基づく表記")}</Link> : null}</nav>
+    <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-blue-300 underline [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center"><Link href={termsHref()}>{L("利用規約")}</Link><Link href={privacyHref()}>{L("プライバシーポリシー")}</Link>{currentLocale() === "ja" ? <Link href="/legal/commerce">{L("特定商取引法に基づく表記")}</Link> : null}<Link href="/legal/oss">{L("OSSライセンス表記")}</Link></nav>
   </div>;
 }
