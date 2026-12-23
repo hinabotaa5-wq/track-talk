@@ -26,6 +26,21 @@ export function ContactView() {
       <p className="text-sm leading-7 text-slate-300">{L("TrackTalkのセキュリティ上の問題を見つけたときは、件名を「脆弱性報告」として、上のメールアドレスへお知らせください。日本語・英語のどちらでも受け付けます。見つけた日時、対象の画面や機能、再現の手順を書いていただけると確認が早くなります。")}</p>
       <p className="text-sm leading-7 text-slate-300">{L("報告への報奨金はお支払いしていません。他の利用者の個人情報や、パスワード・認証コードなどの認証情報は送らないでください。確認のため、ご登録のメールアドレスから送っていただけると助かります。")}</p>
     </section>
+    <section className="space-y-2 text-sm leading-7 text-slate-300">
+      <h2 className="text-base font-semibold text-slate-100">{L("権利侵害・削除・発信者情報開示に関する申出")}</h2>
+      <p>{L("TrackTalk上の表示（コーチのプロフィールや実績など）やサービス内のやり取りが、名誉・プライバシー・著作権・肖像権などを侵害しているとお考えの場合は、上のメールアドレスで削除・非表示・発信者情報開示の申出を受け付けます。アカウントがなくても申出できます。")}</p>
+      <p>{L("件名を「権利侵害申出」とし、本文に次の項目をお書きください。")}</p>
+      <ul className="list-disc pl-5">
+        <li>{L("お名前と返信可能なメールアドレス")}</li>
+        <li>{L("対象を特定できる情報（URL、コーチ名、画面名、日時、本文の引用など）")}</li>
+        <li>{L("侵害されたと考える権利の種類")}</li>
+        <li>{L("侵害と考える理由と事実関係")}</li>
+        <li>{L("希望する措置（削除・非表示・発信者情報開示）")}</li>
+      </ul>
+      <p>{L("発信者情報の開示を求める場合は、開示を求める情報の範囲と、開示を求める正当な理由（損害賠償請求や差止めなどの目的）もお書きください。本人確認資料の提出をお願いする場合があります。")}</p>
+      <p>{L("パスワード・認証コード・カード番号は送らないでください。")}</p>
+      <p>{L("個人情報の晒し、未成年者の安全に関わる問題、脅迫などで緊急の場合は、件名に「緊急」と併記してください。生命・身体に危険がある場合は、まず警察（110番）などに連絡してください。")}</p>
+    </section>
     <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-blue-300 underline [&>a]:inline-flex [&>a]:min-h-6 [&>a]:items-center"><Link href={termsHref()}>{L("利用規約")}</Link><Link href={privacyHref()}>{L("プライバシーポリシー")}</Link>{currentLocale() === "ja" ? <Link href="/legal/commerce">{L("特定商取引法に基づく表記")}</Link> : null}<Link href="/legal/oss">{L("OSSライセンス表記")}</Link></nav>
   </div>;
 }
