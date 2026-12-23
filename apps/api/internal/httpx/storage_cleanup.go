@@ -25,11 +25,15 @@ type storageCleanupResult struct {
 	AgeAssessments int64 `json:"age_assessments_deleted"`
 	Notifications  int64 `json:"notifications_deleted"`
 	// メールの送信記録（冪等キー）のうち7日を過ぎたもの（本体 #1998）。
-	MailSends      int64 `json:"mail_sends_deleted"`
-	Competitions   int64 `json:"competitions_deleted"`
-	DomesticMajors int64 `json:"domestic_majors_deleted"`
-	MajorHosts     int64 `json:"major_hosts_deleted"`
-	GuardianRecord int64 `json:"guardian_records_deleted"`
+	MailSends int64 `json:"mail_sends_deleted"`
+	// コーチのログイン確認コードのうち役目を終えたもの（未確認は有効期限から7日、確認済みは確認から37日）（実行プロンプト E）。
+	CoachEmailCodes int64 `json:"coach_email_login_codes_deleted"`
+	// 動画の実体が消えてから7日を過ぎた検査状態（実行プロンプト E）。動画が残っている間の行は消さない。
+	VideoScanStates int64 `json:"video_scan_states_deleted"`
+	Competitions    int64 `json:"competitions_deleted"`
+	DomesticMajors  int64 `json:"domestic_majors_deleted"`
+	MajorHosts      int64 `json:"major_hosts_deleted"`
+	GuardianRecord  int64 `json:"guardian_records_deleted"`
 	// 退会した未成年の、購入のたびの宣言の記録（保護者同意の記録と同じく、本人が23歳になる月の終わりまで）。
 	GuardianEmails   int64 `json:"guardian_emails_cleared"`
 	MinorDeclaration int64 `json:"minor_purchase_declarations_deleted"`
@@ -131,6 +135,8 @@ func (s *Server) runStorageCleanup(ctx context.Context) storageCleanupResult {
 		{"translation_items", count(&out.TranslationItems, s.cleanupTranslationItems)},
 		{"notifications", count(&out.Notifications, s.q.DeleteOldNotifications)},
 		{"mail_sends", count(&out.MailSends, s.q.DeleteOldMailSends)},
+		{"coach_email_login_codes", count(&out.CoachEmailCodes, s.q.DeleteStaleCoachEmailCodes)},
+		{"video_scan_states", count(&out.VideoScanStates, s.q.DeleteStaleVideoScanStates)},
 		{"competitions", count(&out.Competitions, func(ctx context.Context) (int64, error) {
 			return s.q.DeletePastCompetitionSeasons(ctx, int32(season))
 		})},
