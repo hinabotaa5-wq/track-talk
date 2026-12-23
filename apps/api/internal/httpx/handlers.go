@@ -72,7 +72,9 @@ func (s *Server) requireProfile(w http.ResponseWriter, r *http.Request) (db.Prof
 		p, err = s.q.EnsureProfileWithLocale(r.Context(), db.EnsureProfileWithLocaleParams{ID: identity.UserID, Locale: locale})
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
-		Error(w, http.StatusUnauthorized, "unauthorized", "このアカウントは退会済みです")
+		// 退会済みは汎用の unauthorized と分け、別端末に残ったセッションを
+		// フロントが確実に破棄できるようにする（通常の401で誤ログアウトしない）。
+		Error(w, http.StatusUnauthorized, "account_deleted", "このアカウントは退会済みです")
 		return db.Profile{}, false
 	}
 	if err != nil {

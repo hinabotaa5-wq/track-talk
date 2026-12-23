@@ -63,6 +63,12 @@ function writeProfileCache(profile: Profile | null) {
   } catch { /* 保存領域が使えない端末ではキャッシュなしで動く。 */ }
 }
 
+// 退会済みアカウントの専用コード。通常の401・一時的な失敗ではセッションを捨てない。
+export function isAccountDeletedError(err: unknown) {
+  const e = err as { status?: unknown; code?: unknown } | null;
+  return e?.status === 401 && e?.code === "account_deleted";
+}
+
 function isTransientProfileError(err: unknown) {
   const status = (err as { status?: unknown } | null)?.status;
   if (typeof status !== "number") return true;
@@ -102,6 +108,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // 一時的な失敗で取り直しを使い切り、プロフィールが無いまま止まっている。
   const profileStalled = useRef(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // 退会済みを検知したときに、この端末のセッションだけを破棄するための参照。
+  const signOutLocalRef = useRef<(() => Promise<unknown>) | null>(null);
+  const lastProfileLoadAt = useRef(0);
   function applyProfile(next: Profile | null) {
     profileRef.current = next;
     setProfile(next);
@@ -135,6 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (cached) applyProfile(cached);
     }
     profileInFlight.current = true;
+    lastProfileLoadAt.current = Date.now();
     setProfileLoading(true);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), PROFILE_TIMEOUT_MS);
@@ -145,20 +155,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       applyProfile(me);
     } catch (err) {
       if (seq !== profileSeq.current) return;
-      // ログイン直後の未取得プロフィールに限り、最初の401を一度だけ取り直す。
-      const retryUnauthorized = retryInitialUnauthorized && attempt === 0 && !profileRef.current
-        && (err as { status?: unknown } | null)?.status === 401;
-      if (!retryUnauthorized && !isTransientProfileError(err)) {
+      if (isAccountDeletedError(err)) {
+        // 別端末で退会したあとも、この端末の古いセッションでログイン中に
+        // 見え続けないよう、プロフィールとセッションをここで破棄する。
+        // signOut の成否にかかわらず画面は未ログインにし、端末側の保存も消す。
         writeProfileCache(null);
         applyProfile(null);
-      } else if (attempt < PROFILE_RETRY_DELAYS_MS.length) {
-        // 取り直しの間は確認中のまま。同じアカウントの取得済みプロフィールは消さない。
-        retryTimer.current = setTimeout(() => {
-          if (seq === profileSeq.current) void load(token, userId, false, attempt + 1);
-        }, PROFILE_RETRY_DELAYS_MS[attempt]);
-        return;
+        tokenRef.current = null;
+        userIdRef.current = null;
+        setSession(null);
+        try { clearPersonalStorage(window.localStorage); } catch { /* 保存領域が使えない端末では消すものもない。 */ }
+        void signOutLocalRef.current?.().catch(() => { /* 画面は既に未ログイン。次回起動時にも再検知する。 */ });
       } else {
-        profileStalled.current = true;
+        // ログイン直後の未取得プロフィールに限り、最初の401を一度だけ取り直す。
+        const retryUnauthorized = retryInitialUnauthorized && attempt === 0 && !profileRef.current
+          && (err as { status?: unknown } | null)?.status === 401;
+        if (!retryUnauthorized && !isTransientProfileError(err)) {
+          writeProfileCache(null);
+          applyProfile(null);
+        } else if (attempt < PROFILE_RETRY_DELAYS_MS.length) {
+          // 取り直しの間は確認中のまま。同じアカウントの取得済みプロフィールは消さない。
+          retryTimer.current = setTimeout(() => {
+            if (seq === profileSeq.current) void load(token, userId, false, attempt + 1);
+          }, PROFILE_RETRY_DELAYS_MS[attempt]);
+          return;
+        } else {
+          profileStalled.current = true;
+        }
       }
     } finally {
       clearTimeout(timeout);
@@ -203,11 +226,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("languagechange", onLanguageChange);
   }, []);
 
-  // 一時的な失敗で取り直しを使い切ったあと、プロフィールが無いまま止まっているときだけ取り直す。
-  // 認証エラーなどは認証イベント(トークンの更新・再ログイン)で取り直すので、ここでは繰り返さない。
+  // 復帰時に取り直す。止まっている場合はすぐ、取得済みでも間隔をあけて再検証し、
+  // 別端末での退会を開きっぱなしの画面でも検知できるようにする。
   const ensureProfile = useCallback(() => {
     const token = tokenRef.current;
-    if (!token || profileInFlight.current || !profileStalled.current) return;
+    if (!token || profileInFlight.current) return;
+    if (!profileStalled.current && Date.now() - lastProfileLoadAt.current < 10_000) return;
     void loadProfile(token, userIdRef.current);
   }, [loadProfile]);
 
@@ -234,6 +258,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void import("@/lib/supabase").then(({ createClient }) => {
       if (!active) return;
       const supabase = createClient();
+      signOutLocalRef.current = supabase
+        ? () => supabase.auth.signOut({ scope: "local" })
+        : null;
       if (!supabase) {
         setLoading(false);
         setSessionLoading(false);
@@ -300,6 +327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     return () => {
       active = false;
+      signOutLocalRef.current = null;
       clearTimeout(pushSyncTimer);
       invalidateProfile();
       unsubscribe?.();
