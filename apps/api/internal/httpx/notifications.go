@@ -374,6 +374,8 @@ func notificationJSON(row db.ListMyNotificationsRow, locale string) map[string]a
 		"url":               row.Url,
 		"read":              row.ReadAt != nil,
 		"created_at":        row.CreatedAt,
+		// 行き先の契約が相手の退会で消えている。ベルはリンクを外し「相手は退会済み」と出す。
+		"link_gone": row.LinkGone,
 	}
 }
 func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {

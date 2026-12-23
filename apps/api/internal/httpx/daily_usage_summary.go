@@ -50,5 +50,14 @@ func (s *Server) dailyUsageSummary(w http.ResponseWriter, r *http.Request) {
 		"review_due_within_12h":             row.ReviewDueWithin12h,
 		"coach_applications_pending":        row.CoachApplicationsPending,
 		"coaches_on_duty":                   row.CoachesOnDuty,
+
+		// 依頼の状態別の区分（定義は queries/daily_usage.sql の DailyUsageSummary）。
+		// 既存の項目は意味を変えず、全状態がどれか1つに入るよう足している。
+		"review_awaiting_payment":    row.ReviewAwaitingPayment,
+		"review_needs_info":          row.ReviewNeedsInfo,
+		"review_clarifying":          row.ReviewClarifying,
+		"review_closed":              row.ReviewClosed,
+		"review_status_unclassified": row.ReviewStatusUnclassified,
+		"review_requests_total":      row.ReviewRequestsTotal,
 	})
 }

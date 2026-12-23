@@ -48,6 +48,8 @@ type fakeStripe struct {
 	failTransfers int
 	// 仮押さえの取り消しを一時的に断らせるときの数（#2345、Webhook で取り消せなかった分を tick が拾うことの確かめ）。
 	failCancels int
+	// 仮押さえの確定（capture）を断らせるときの数（B-3、返却後の capture 失敗の確かめ）。
+	failCaptures int
 	// 支払い画面（Checkout Session）の作成を断らせるときの数（#2153）。
 	failSessions     int
 	failAccountReads bool
@@ -202,6 +204,12 @@ func setupStripeConfigWithProviders(t *testing.T, mutate func(*config.Config), r
 			_ = json.NewEncoder(w).Encode(resp)
 		case strings.HasSuffix(r.URL.Path, "/capture"):
 			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/v1/payment_intents/"), "/capture")
+			if f.failCaptures > 0 {
+				f.failCaptures--
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"type": "invalid_request_error", "message": "synthetic capture failure"}})
+				return
+			}
 			f.captured = append(f.captured, id)
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "status": "succeeded"})
 		case strings.HasSuffix(r.URL.Path, "/cancel"):

@@ -252,26 +252,49 @@ export function NotificationBell() {
           ) : null}
           {items.length > 0 ? (
             <ul className="max-h-96 overflow-y-auto">
-              {items.map((item) => (
-                <li key={item.id} className={item.read ? "border-l-4 border-transparent bg-white/5" : "border-l-4 border-sky-300 bg-sky-400/20"}>
-                  <Link
-                    href={hrefFor(item)}
-                    onClick={() => {
-                      setOpenFor(null);
-                      if (!item.read) void markRead(item.id);
-                    }}
-                    className="block px-3 py-3 transition-colors hover:bg-white/16 active:bg-slate-500/15"
-                  >
+              {items.map((item) => {
+                const content = (
+                  <>
                     <p className={`text-sm ${item.read ? "font-normal text-slate-300" : "font-bold text-white"}`}>
                       <span className={`mr-2 inline-block rounded-full px-2 py-0.5 text-xs ${item.read ? "bg-white/10 text-slate-400" : "bg-sky-300 text-slate-950"}`}>{item.read ? t(locale, "notify.read") : t(locale, "notify.unreadLabel")}</span>
                       {labelFor(item, locale)}
                       {item.post_title && sanitizeNotificationText(item.post_title) ? `: ${sanitizeNotificationText(item.post_title)}` : ""}
                     </p>
                     {item.body && sanitizeNotificationText(item.body) ? <p className="mt-1 text-xs text-slate-300">{sanitizeNotificationText(item.body)}</p> : null}
+                    {item.link_gone ? <p className="mt-1 text-xs text-slate-400">{t(locale, "notify.linkGone")}</p> : null}
                     <p className="mt-1 text-xs text-slate-200">{formatRelativeTime(item.created_at)}</p>
-                  </Link>
-                </li>
-              ))}
+                  </>
+                );
+                return (
+                  <li key={item.id} className={item.read ? "border-l-4 border-transparent bg-white/5" : "border-l-4 border-sky-300 bg-sky-400/20"}>
+                    {item.link_gone ? (
+                      // 行き先の契約が相手の退会で消えている。開くとエラーになるのでリンクにせず、押したら既読にするだけ。
+                      // パネルは閉じない（その場で「既読」に変わるのを見せる）。
+                      <button
+                        type="button"
+                        data-testid="notification-link-gone"
+                        onClick={() => {
+                          if (!item.read) void markRead(item.id);
+                        }}
+                        className="block w-full px-3 py-3 text-left transition-colors hover:bg-white/16 active:bg-slate-500/15"
+                      >
+                        {content}
+                      </button>
+                    ) : (
+                      <Link
+                        href={hrefFor(item)}
+                        onClick={() => {
+                          setOpenFor(null);
+                          if (!item.read) void markRead(item.id);
+                        }}
+                        className="block px-3 py-3 transition-colors hover:bg-white/16 active:bg-slate-500/15"
+                      >
+                        {content}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
           {itemsTotal !== null && itemsTotal > items.length ? (

@@ -68,9 +68,13 @@ class StatementTest(unittest.TestCase):
             self.assertEqual(counts.checked(sql), sql)
 
     def test_json_build_object_stays_under_the_argument_limit(self):
-        # PostgreSQL の関数引数は100個まで（json_build_object は名前と値で2個ずつ）。
+        # PostgreSQL の関数引数は100個まで（json_build_object は名前と値で2個ずつ）。項目は PAIRS_PER_OBJECT 組ずつに分けて
+        # jsonb の || でつなぐ（B-5）。分けた1つずつが上限を超えず、全項目が1つの JSON に入ることを確かめる。
+        self.assertLessEqual(counts.PAIRS_PER_OBJECT * 2, 100)
         pairs = len(counts.STATUS_COLUMNS) + len(counts.ORPHANS) + len(counts.INFO) + len(counts.STALE_STATES) + len(counts.ROW_COUNT_TABLES)
-        self.assertLessEqual(pairs * 2, 100)
+        line = counts.counts_sql().splitlines()[3]
+        self.assertEqual(line.count("json_build_object("), -(-pairs // counts.PAIRS_PER_OBJECT))
+        self.assertTrue(line.startswith("SELECT (json_build_object(") and line.endswith(")::jsonb)::json;"), line)
 
     def test_counts_sql_is_read_only_and_rolled_back(self):
         sql = counts.counts_sql()
@@ -211,6 +215,58 @@ class FalsePositiveTest(unittest.TestCase):
     def test_withdrawn_refunded_closed_consultation_is_not_an_orphan(self):
         sql = counts.ORPHANS["consultation_paid_without_parent"]
         self.assertTrue(sql.endswith("AND NOT (c.requester_id IS NULL AND c.status IN ('declined','expired','cancelled') AND c.payment_state = 'refunded')"))
+
+
+class USDCoverageTest(unittest.TestCase):
+    """B-5：USD（commerce）系の注文・取引記録・報酬・送金・クーポンの不整合を数える。退会起因などの正規ケースは数えない。"""
+
+    GATED = ("usd_order_paid_without_order_record", "order_record_without_paid_usd_order", "usd_order_fulfilled_without_request",
+             "usd_premium_provided_unit_without_reward", "coach_reward_paid_without_remittance", "coach_remittance_sent_with_unpaid_reward",
+             "coach_reward_duplicates_coach_earning", "commerce_coupon_used_without_order_record", "commerce_coupon_reserved_for_paid_order")
+    INFORMATIONAL = ("usd_order_request_withdrawn", "usd_standard_provided_without_reward", "coach_reward_without_commerce_unit",
+                     "order_record_events_missing_ttm")
+
+    def test_each_usd_orphan_sets_attention(self):
+        for name in self.GATED:
+            with self.subTest(name=name):
+                self.assertIn(name, counts.ORPHANS)
+                report = counts.summarize(raw_counts(**{name: 1}))
+                self.assertEqual((report["orphans"][name], report["result"]), (1, "attention"))
+
+    def test_usd_info_does_not_set_attention(self):
+        for name in self.INFORMATIONAL:
+            with self.subTest(name=name):
+                self.assertNotIn(name, counts.ORPHANS)
+                report = counts.summarize(raw_counts(**{name: 2}))
+                self.assertEqual((report["info"][name], report["result"]), (2, "clear"))
+
+    def test_withdrawn_requester_is_info_not_orphan(self):
+        orphan = counts.ORPHANS["usd_order_fulfilled_without_request"]
+        info = counts.INFO["usd_order_request_withdrawn"]
+        self.assertTrue(orphan.endswith("AND EXISTS (SELECT 1 FROM profiles pr WHERE pr.id = o.user_id)"))
+        self.assertTrue(info.endswith("AND NOT EXISTS (SELECT 1 FROM profiles pr WHERE pr.id = o.user_id)"))
+        self.assertEqual(orphan.rsplit(" AND EXISTS (SELECT 1 FROM profiles", 1)[0], info.rsplit(" AND NOT EXISTS (SELECT 1 FROM profiles", 1)[0])
+        # 資格外で依頼を作らなかった注文（payment_completed の遷移なし）は数えない。
+        self.assertIn("t.reason_code = 'payment_completed'", orphan)
+
+    def test_premium_reward_gated_and_standard_info(self):
+        premium = counts.ORPHANS["usd_premium_provided_unit_without_reward"]
+        standard = counts.INFO["usd_standard_provided_without_reward"]
+        self.assertEqual(premium.replace("'premium'", "'standard'"), standard)
+        self.assertIn("u.refund_state = 'none'", premium)
+
+    def test_status_columns_cover_usd_tables(self):
+        for key in (("commerce_orders", "state"), ("commerce_coupons", "status"), ("coach_reward_records", "status"), ("coach_remittances", "status")):
+            self.assertIn(key, counts.STATUS_COLUMNS)
+            self.assertNotIn(key, counts.FLAGGED_STATES)
+        report = counts.summarize(raw_counts(**{"commerce_orders.state": {"in_progress": 3, "canceled_refunded": 1},
+                                                "commerce_coupons.status": {"used": 1, "available": 2}}))
+        self.assertEqual(report["result"], "clear")
+
+    def test_usd_columns_are_checked_before_counting(self):
+        for column in (("commerce_orders", "paid_at"), ("order_records", "coupon_id"), ("coach_reward_records", "remittance_id"),
+                       ("commerce_coupons", "reserved_order_id"), ("commerce_order_transitions", "reason_code"), ("profiles", "id")):
+            self.assertIn(column, counts.REQUIRED_COLUMNS)
 
 
 class ExpectedMigrationTest(unittest.TestCase):

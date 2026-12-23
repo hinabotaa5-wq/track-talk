@@ -4,6 +4,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch, ApiRequestError } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import { L } from "@/lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 
@@ -81,6 +82,135 @@ export function OpsMonitoringView({ data }: { data: OpsMonitoring }) {
         </ul>
       ) : (
         <p>{L("警告はありません。")}</p>
+      )}
+    </div>
+  );
+}
+
+// 実行プロンプト A（2026-12-23）: 米国露出カウンタ（8件警告・10件停止・168時間・fail-closed）の
+// 現在値・停止の有無・停止理由・解除の条件を運営者が確認できるようにする。表示だけで操作は置かない
+// （手動解除ボタンは作らない）。集計障害は10件到達と分けて出す。
+export type USExposureStatus = {
+  count: number;
+  limit_count: number;
+  warn_at: number;
+  warned_at: string | null;
+  started_at: string | null;
+  window_ends_at: string | null;
+  halted: boolean;
+  halt_reason: "" | "limit_reached" | "window_ended" | "not_started" | "aggregation_error";
+  aggregation_error_since: string | null;
+  cutoff_active: boolean;
+  cutoff_trigger: string;
+  cutoff_reason: string;
+  us_purchase_enabled: boolean;
+};
+
+function usExposureHaltLabel(reason: USExposureStatus["halt_reason"]): string {
+  switch (reason) {
+    case "limit_reached":
+      return L("10件到達");
+    case "window_ended":
+      return L("露出期間（168時間）の終了");
+    case "not_started":
+      return L("露出期間が未開始（起点が未記録）");
+    case "aggregation_error":
+      return L("集計障害（10件到達ではありません）");
+    default:
+      return "";
+  }
+}
+
+function usExposureReleaseText(reason: USExposureStatus["halt_reason"]): string {
+  switch (reason) {
+    case "limit_reached":
+      return L("支払い画面が失効した未払い分は自動で解放され、件数が上限を下回れば再開します。それ以外は、運営者が露出期間を開始し直す（件数を0に戻す）まで止まります。");
+    case "window_ended":
+      return L("自動では再開しません。運営者が露出期間を開始し直すまで止まります。");
+    case "not_started":
+      return L("運営者が露出期間を開始するまで止まります。");
+    case "aggregation_error":
+      return L("集計（データベースの読み書き）が回復すると自動で再開します。回復までは米国の注文を受け付けません（fail-closed）。");
+    default:
+      return "";
+  }
+}
+
+export function USExposureStatusView({ data }: { data: USExposureStatus }) {
+  return (
+    <div className="space-y-1 text-sm" data-testid="us-exposure-status">
+      <p>
+        {L("件数: {v0}／上限 {v1}件（{v2}件で警告{v3}）", {
+          v0: data.count,
+          v1: data.limit_count,
+          v2: data.warn_at,
+          v3: data.warned_at ? L("・送信済み") : "",
+        })}
+      </p>
+      <p>
+        {data.started_at && data.window_ends_at
+          ? L("露出期間: {v0}〜{v1}", {
+              v0: formatDateTime(data.started_at),
+              v1: formatDateTime(data.window_ends_at),
+            })
+          : L("露出期間: 未開始")}
+      </p>
+      {data.halted ? (
+        <div className="space-y-1 text-destructive" data-halt-reason={data.halt_reason}>
+          <p className="font-semibold">
+            {L("米国の新規注文を止めています（停止理由: {v0}）", { v0: usExposureHaltLabel(data.halt_reason) })}
+          </p>
+          <p>{L("解除の条件: {v0}", { v0: usExposureReleaseText(data.halt_reason) })}</p>
+        </div>
+      ) : (
+        <p>{L("露出カウンタによる停止はありません。")}</p>
+      )}
+      {data.aggregation_error_since ? (
+        <p className="text-destructive">
+          {L("集計障害を観測しています（{v0}から、このサーバーでの観測）。", {
+            v0: formatDateTime(data.aggregation_error_since),
+          })}
+        </p>
+      ) : null}
+      {data.cutoff_active ? (
+        <p className="text-destructive">
+          {L("自動遮断も作動中です（種類: {v0}）。", { v0: data.cutoff_trigger })}
+        </p>
+      ) : null}
+      {!data.us_purchase_enabled ? <p>{L("米国購入のスイッチは OFF です。")}</p> : null}
+    </div>
+  );
+}
+
+export function USExposureStatusPanel({ token }: { token: string }) {
+  const [data, setData] = useState<USExposureStatus | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<USExposureStatus>("/v1/admin/us-exposure", { token })
+      .then((got) => {
+        if (!cancelled) setData(got);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  return (
+    <div className="space-y-2">
+      <h2 className="font-semibold">{L("米国露出カウンタ")}</h2>
+      {failed ? (
+        <p className="text-sm text-destructive" role="alert">
+          {L("露出カウンタの状態を読めません。集計障害のときは米国の新規注文が止まります（fail-closed）。")}
+        </p>
+      ) : data === null ? (
+        <p className="text-sm text-muted-foreground">{L("読み込み中…")}</p>
+      ) : (
+        <USExposureStatusView data={data} />
       )}
     </div>
   );
@@ -262,6 +392,8 @@ export function AdminOps({ token }: { token: string }) {
       ) : (
         <OpsMonitoringView data={data} />
       )}
+
+      <USExposureStatusPanel token={token} />
 
       <div className="space-y-2">
         <h2 className="font-semibold">{L("注文記録の検索・出力")}</h2>
