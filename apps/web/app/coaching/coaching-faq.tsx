@@ -85,18 +85,18 @@ export const coachingFaqItemsEn = [
 
 // 質問（タイトル）だけを出し、説明は折り畳む（運営者指示 2026-12-13）。
 // details/summary なので初期 HTML に説明も残り、タップ・キーボードで開閉できる。
-export function CoachingFaq() {
+export function CoachingFaq({ english = false }: { english?: boolean } = {}) {
   return (
     // data-coaching-faq は、本体の読み込み中にこの節を隠すための印（globals.css）。
     <section aria-labelledby="coaching-faq" data-coaching-faq="" className="mx-auto max-w-md space-y-6 pb-32">
-      <h2 id="coaching-faq" className="text-xl font-bold"><CoachingFaqText text="よくある質問" /></h2>
-      {coachingFaqItems.map(({ question, answer }) => (
+      <h2 id="coaching-faq" className="text-xl font-bold">{english ? "Frequently asked questions" : <CoachingFaqText text="よくある質問" />}</h2>
+      {(english ? coachingFaqItemsEn : coachingFaqItems).map(({ question, answer }) => (
         <details key={question} className="group border-b border-white/10 pb-4">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
-            <h3 className="font-semibold"><CoachingFaqText text={question} /></h3>
+            <h3 className="font-semibold">{english ? question : <CoachingFaqText text={question} />}</h3>
             <ChevronDown className="size-5 shrink-0 text-slate-400 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
           </summary>
-          <p className="mt-2 text-sm leading-7 text-slate-300"><CoachingFaqText text={answer} /></p>
+          <p className="mt-2 text-sm leading-7 text-slate-300">{english ? answer : <CoachingFaqText text={answer} />}</p>
         </details>
       ))}
       {/* 未ログインでも読めるよう、申込みの前に規約類へのリンクを置く（本番点検 12/22）。 */}

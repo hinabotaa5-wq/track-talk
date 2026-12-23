@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { metadata } from "./page";
 
+vi.mock("./public-preview", () => ({ publicPreview: async () => null }));
 const apiFetch = vi.fn();
 const flags = vi.hoisted(() => ({ coaching: false, list: false, supportList: true }));
 const auth = vi.hoisted(() => ({
@@ -79,7 +80,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const mount = async (english = false) => {
   vi.resetModules();
   const Page = english ? (await import("../en/coaching/page")).default : (await import("./page")).default;
-  await act(async () => root.render(<Page />));
+  await act(async () => root.render(await Page()));
 };
 const render = async (english = false) => {
   await mount(english);
@@ -235,8 +236,9 @@ it("特集の取得に失敗したら準備中ではなく失敗と再試行を�
 it("/coaching のタイトル・canonical・OGP はフォーム診断の文案に揃える（#1710 T2）", () => {
   expect(metadata.title).toBe("動画で陸上フォーム診断");
   expect(metadata.alternates).toEqual({ canonical: "/coaching", languages: { ja: "/coaching", en: "/en/coaching", "x-default": "/coaching" } });
-  expect(metadata.twitter).toEqual({ card: "summary", title: "動画で陸上フォーム診断｜TrackTalk", description: metadata.description });
+  expect(metadata.twitter).toEqual({ card: "summary", images: ["/icons/tracktalk-512.png"], title: "動画で陸上フォーム診断｜TrackTalk", description: metadata.description });
   expect(metadata.openGraph).toEqual({
+    images: ["/icons/tracktalk-512.png"],
     locale: "ja_JP",
     alternateLocale: ["en_US"],
     url: "/coaching",

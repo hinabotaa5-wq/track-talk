@@ -4,8 +4,8 @@ import type { BestRecordDisplay, PublicCoach } from "./types";
 
 // 英語表示のときだけ、コーチプロフィールの訳文を使う共通ヘルパー（本体 #824）。
 // locale が en で、対応する *_en が空でない文字列のときだけ訳文。それ以外は原文。項目単位でフォールバックする。
-export function coachDisplayText(original: string | null | undefined, translated: string | null | undefined): string | null {
-  if (currentLocale() === "en" && typeof translated === "string" && translated !== "") {
+export function coachDisplayText(original: string | null | undefined, translated: string | null | undefined, locale = currentLocale()): string | null {
+  if (locale === "en" && typeof translated === "string" && translated !== "") {
     return translated;
   }
   return original ?? null;
@@ -14,9 +14,9 @@ export function coachDisplayText(original: string | null | undefined, translated
 // 名前以外の項目（ひとこと・実績・記録）。英語表示で訳が無く原文が日本語なら、
 // 日本語を残さず項目自体を出さない（英語化 R-15）。名前は固有名詞のため
 // coachDisplayText のまま原文を出す。
-export function coachDisplayFieldText(original: string | null | undefined, translated: string | null | undefined): string | null {
-  const text = coachDisplayText(original, translated);
-  if (currentLocale() === "en" && text !== null && /[぀-ヿ㐀-鿿]/.test(text)) return null;
+export function coachDisplayFieldText(original: string | null | undefined, translated: string | null | undefined, locale = currentLocale()): string | null {
+  const text = coachDisplayText(original, translated, locale);
+  if (locale === "en" && text !== null && /[぀-ヿ㐀-鿿]/.test(text)) return null;
   return text;
 }
 
