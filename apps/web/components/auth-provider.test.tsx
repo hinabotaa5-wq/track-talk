@@ -2,14 +2,16 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { AuthProvider, sanitizeCachedProfile, useAuth } from "./auth-provider";
+import { AuthProvider, isAccountDeletedError, sanitizeCachedProfile, useAuth } from "./auth-provider";
 
 const state = vi.hoisted(() => ({
   callback: null as null | ((event: string, session: unknown) => void),
   unsubscribe: vi.fn(),
+  signOut: vi.fn(async () => ({ error: null })),
   fetch: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => ({ createClient: () => ({ auth: {
+  signOut: state.signOut,
   onAuthStateChange: (callback: typeof state.callback) => {
     state.callback = callback;
     return { data: { subscription: { unsubscribe: state.unsubscribe } } };
@@ -142,5 +144,29 @@ it("同じトークンで INITIAL_SESSION と SIGNED_IN が続けて届いても
     await act(async () => state.callback?.("TOKEN_REFRESHED", { ...session, access_token: "token-2" }));
     expect(state.fetch.mock.calls.filter(([path]) => path === "/v1/me")).toHaveLength(2);
     expect(container.textContent).toBe("false:token-2:user-1");
+  } finally { await act(async () => root.unmount()); }
+});
+
+it("退会済み401ではこの端末のセッションを破棄し、通常の401では破棄しない", async () => {
+  expect(isAccountDeletedError({ status: 401, code: "account_deleted" })).toBe(true);
+  expect(isAccountDeletedError({ status: 401, code: "unauthorized" })).toBe(false);
+  expect(isAccountDeletedError({ status: 500, code: "account_deleted" })).toBe(false);
+  (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
+  state.fetch.mockRejectedValue(Object.assign(new Error("deleted"), { status: 401, code: "account_deleted" }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  function Page() {
+    const { token, profile } = useAuth();
+    return <span>{`${token}:${profile?.id ?? "guest"}`}</span>;
+  }
+  try {
+    await act(async () => root.render(<AuthProvider><Page /></AuthProvider>));
+    await act(async () => state.callback?.("INITIAL_SESSION", { user: { id: "user-1" }, access_token: "token-1" }));
+    expect(container.textContent).toBe("null:guest");
+    expect(state.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
+    // 退会済みは取り直さない。
+    expect(state.fetch.mock.calls.filter(([path]) => path === "/v1/me")).toHaveLength(1);
   } finally { await act(async () => root.unmount()); }
 });
