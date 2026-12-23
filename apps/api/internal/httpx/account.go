@@ -133,7 +133,14 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 			MapDBError(w, err)
 			return
 		}
-		if summary.UnpaidYen > 0 || payoutOpen {
+		// USD などの合意通貨の報酬は coach_reward_records、送金は coach_remittances にあり、
+		// どちらも退会後も残る（coach_id に FK なし、000248）。円と同じく送金が済むまで退会させない（本体 #2347）。
+		rewardOpen, err := q.HasUnpaidCoachRewardForWithdraw(r.Context(), uid)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if summary.UnpaidYen > 0 || payoutOpen || rewardOpen {
 			coach, err := q.GetCoachProfile(r.Context(), uid)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				MapDBError(w, err)
