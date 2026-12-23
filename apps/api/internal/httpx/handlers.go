@@ -1725,7 +1725,7 @@ func (s *Server) createInquiry(w http.ResponseWriter, r *http.Request) {
 		MapDBError(w, err)
 		return
 	}
-	s.notifyInquiry(r.Context(), row.ID.String(), source, row.Category, row.Subject, p.ID.String(), row.ContactEmail, row.CreatedAt)
+	s.notifyInquiry(r.Context(), row.ID.String(), source, row.Category, row.CreatedAt)
 	JSON(w, http.StatusCreated, row)
 }
 

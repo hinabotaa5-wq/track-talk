@@ -69,7 +69,7 @@ func TestCoachProfileUpdate(t *testing.T) {
 		t.Fatalf("pending update %d %s", rec.Code, rec.Body.String())
 	}
 
-	mails := operatorMailCount()
+	bells := watchOperatorBells(t, h)
 	rec = doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, profileUpdateBody())
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update %d %s", rec.Code, rec.Body.String())
@@ -91,22 +91,22 @@ func TestCoachProfileUpdate(t *testing.T) {
 	if after.Application.Status != "approved" || after.Application.AppliedAt != before.Application.AppliedAt {
 		t.Fatalf("status/applied_at changed: %+v", after.Application)
 	}
-	// 変更ありでは通知が1通だけ送られる。
-	if got := operatorMailCount() - mails; got != 1 {
+	// 変更ありでは管理者へのアプリ内通知が1件だけ届く（本体 #2385）。
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after update = %d, want 1", got)
 	}
-	m := lastOperatorMail(t)
-	if m.Subject != "コーチがプロフィールを変更しました" {
-		t.Fatalf("subject %q", m.Subject)
+	m := bells.last()
+	if m.Title != "コーチがプロフィールを変更しました" || m.URL != "/admin" {
+		t.Fatalf("bell %+v", m)
 	}
-	for _, want := range []string{"テストコーチ", "ひとこと", "JST", "/admin"} {
-		if !strings.Contains(m.Text, want) {
-			t.Fatalf("mail missing %q: %q", want, m.Text)
+	for _, want := range []string{"テストコーチ", "ひとこと", "JST"} {
+		if !strings.Contains(m.Body, want) {
+			t.Fatalf("mail missing %q: %q", want, m.Body)
 		}
 	}
 	for _, leak := range []string{"インターハイ 100m 準決勝", "100m 10秒95（2025年）", "よろしくお願いします"} {
-		if strings.Contains(m.Text, leak) {
-			t.Fatalf("mail contains profile prose %q: %q", leak, m.Text)
+		if strings.Contains(m.Body, leak) {
+			t.Fatalf("mail contains profile prose %q: %q", leak, m.Body)
 		}
 	}
 
@@ -126,7 +126,7 @@ func TestCoachProfileUpdate(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("no-change update %d %s", rec.Code, rec.Body.String())
 	}
-	if got := operatorMailCount() - mails; got != 1 {
+	if got := bells.n(); got != 1 {
 		t.Fatalf("mails after no-change update = %d, want 1", got)
 	}
 
@@ -136,18 +136,19 @@ func TestCoachProfileUpdate(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPut, "/v1/coach/me/profile", ta, edit); rec.Code != http.StatusOK {
 		t.Fatalf("hitokoto edit %d %s", rec.Code, rec.Body.String())
 	}
-	if got := operatorMailCount() - mails; got != 2 {
+	if got := bells.n(); got != 2 {
 		t.Fatalf("mails after hitokoto edit = %d, want 2", got)
 	}
-	m = lastOperatorMail(t)
-	if !strings.Contains(m.Text, "ひとこと") {
-		t.Fatalf("mail missing hitokoto field: %q", m.Text)
+	m = bells.last()
+	if !strings.Contains(m.Body, "ひとこと") {
+		t.Fatalf("mail missing hitokoto field: %q", m.Body)
 	}
 	for _, not := range []string{"名前", "担当種目", "記録", "成績や指導経験", "SNS"} {
-		if strings.Contains(m.Text, not) {
-			t.Fatalf("mail lists unchanged field %q: %q", not, m.Text)
+		if strings.Contains(m.Body, not) {
+			t.Fatalf("mail lists unchanged field %q: %q", not, m.Body)
 		}
 	}
+	bells.assertNoMail()
 
 	// 停止中のコーチは変えられない。
 	if rec := doJSON(t, h, http.MethodPost, "/v1/admin/coaching/coaches/"+applicant.String()+"/suspend", tadmin, nil); rec.Code != http.StatusOK {

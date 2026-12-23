@@ -286,6 +286,9 @@ func TestCoachEarningsAndMonthlyPayout(t *testing.T) {
 		t.Fatalf("response %d %s", rec.Code, rec.Body.String())
 	}
 
+	if len(rewardRows(t, reqID)) != 0 {
+		t.Fatal("duplicate USD reward for JPY order")
+	}
 	// パーソナル指導: 8,000円の期間が終わった。手数料は25%。
 	tu, tc, contractID := adultAccepted(t, h)
 	var personalCoach string

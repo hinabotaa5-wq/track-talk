@@ -3,6 +3,7 @@ import { siteDescriptionEn, siteTitleEn } from "./metadata-en";
 import { siteName, siteDescription, siteTitle } from "./site";
 
 export function shareMetadata(path: "/" | "/coaching", language: "ja" | "en", title: string, description: string): Metadata {
+  const images = ["/icons/tracktalk-512.png"];
   const en = path === "/" ? "/en" : "/en/coaching";
   const english = language === "en";
   const canonical = english ? en : path;
@@ -14,13 +15,14 @@ export function shareMetadata(path: "/" | "/coaching", language: "ja" | "en", ti
     alternates: { canonical, languages: { ja: path, en, "x-default": path } },
     openGraph: {
       ...(path === "/" ? { type: "website" as const, siteName } : {}),
+      images,
       title: socialTitle,
       description,
       url: canonical,
       locale: english ? "en_US" : "ja_JP",
       alternateLocale: [english ? "ja_JP" : "en_US"],
     },
-    twitter: { card: "summary", title: socialTitle, description },
+    twitter: { card: "summary", images, title: socialTitle, description },
   };
 }
 

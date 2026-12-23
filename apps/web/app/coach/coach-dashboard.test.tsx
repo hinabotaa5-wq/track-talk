@@ -621,3 +621,67 @@ it("受付中化エラーで身元情報画面へのリンクを出す（#1593�
   expect(container.textContent).toContain("/coach/commerce");
   expect(container.querySelector('a[href="/coach/commerce"]')).not.toBeNull();
 });
+
+// ---- 本体 #2384：「感想」タイルに未読の感想の赤バッジ ----
+
+function feedbackTile() {
+  return tileLinks().find((a) => a.getAttribute("href") === "/coach/feedback")!;
+}
+
+function mockFeedbackUnread(result: unknown) {
+  mockAll();
+  const base = apiFetch.getMockImplementation()!;
+  apiFetch.mockImplementation((path: string, init?: { method?: string }) => {
+    if (path === "/v1/me/coaching/action-counts") {
+      return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+    }
+    return base(path, init);
+  });
+}
+
+it("未読の感想があると「感想」タイルに件数の赤バッジを出し、件数を読み上げる（#2384）", async () => {
+  mockFeedbackUnread({ player_count: 0, coach_count: 7, coach_feedback_unread_count: 3 });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(apiFetch).toHaveBeenCalledWith("/v1/me/coaching/action-counts", { token: "test" });
+  const tile = feedbackTile();
+  expect(tile.getAttribute("aria-label")).toBe("感想（未読3件）");
+  expect(tile.querySelector('[data-testid="count-badge"]')?.textContent).toBe("3");
+  // バッジは「対応中」（従来の件数）と「感想」だけ。coach_count は対応中の件数に使わない（一覧の件数のまま）。
+  const badged = tileLinks().filter((a) => a.querySelector('[data-testid="count-badge"]'));
+  expect(badged.map((a) => a.getAttribute("href"))).toEqual(["/coach/reviewing", "/coach/feedback"]);
+  expect(tileLabels()).toContain("対応中（1件）");
+});
+
+it("未読が2桁以上でもバッジを出し、100件以上は 99+ にする（#2384）", async () => {
+  mockFeedbackUnread({ coach_feedback_unread_count: 12 });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(feedbackTile().querySelector('[data-testid="count-badge"]')?.textContent).toBe("12");
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  mockFeedbackUnread({ coach_feedback_unread_count: 150 });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(feedbackTile().querySelector('[data-testid="count-badge"]')?.textContent).toBe("99+");
+  expect(feedbackTile().getAttribute("aria-label")).toBe("感想（未読150件）");
+});
+
+it.each([
+  ["0件", { coach_feedback_unread_count: 0 }],
+  ["キーなし", { player_count: 0, coach_count: 0 }],
+  ["取得失敗", new Error("network")],
+])("未読の感想が%sなら「感想」タイルにバッジを出さず、画面はそのまま出る（#2384）", async (_name, result) => {
+  mockFeedbackUnread(result);
+  await act(async () => root.render(<CoachDashboard />));
+  const tile = feedbackTile();
+  expect(tile.getAttribute("aria-label")).toBe("感想");
+  expect(tile.querySelector('[data-testid="count-badge"]')).toBeNull();
+  expect(tileLabels()).toContain("対応中（1件）");
+});
+
+it("英語表示では未読の読み上げも英語になる（#2384）", async () => {
+  flags.locale = "en";
+  installEnglish(en);
+  setActiveLocale("en");
+  mockFeedbackUnread({ coach_feedback_unread_count: 2 });
+  await act(async () => root.render(<CoachDashboard />));
+  expect(feedbackTile().getAttribute("aria-label")).toBe("Feedback (2 unread)");
+});

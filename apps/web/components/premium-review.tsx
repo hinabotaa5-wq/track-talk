@@ -90,7 +90,6 @@ export function PremiumVideoGroups({ groups, purgedNote, viewer = "requester", f
                       playsInline
                       preload="metadata"
                       className={viewer === "coach" ? "mx-auto w-full max-w-[180px] max-h-[220px] rounded-xl bg-black object-contain" : "mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"}
-                      stepControls={viewer === "coach"}
                     />
                   ) : purgedNote ? (
                     <p className="text-xs text-slate-300">{purgedNote}</p>
@@ -162,7 +161,6 @@ function PremiumAnswerGroupContext({ group, purgedNote, viewer, format }: { grou
                   playsInline
                   preload="metadata"
                   className="mx-auto w-full max-w-[260px] max-h-[300px] rounded-xl bg-black"
-                  stepControls={viewer === "coach"}
                 />
               ) : purgedNote ? (
                 <p className="text-xs text-slate-300">{purgedNote}</p>
