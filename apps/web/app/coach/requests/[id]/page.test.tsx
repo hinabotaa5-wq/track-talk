@@ -1361,3 +1361,165 @@ it("#2286 翻訳準備中は自動更新される", async () => {
   expect(container.textContent).toContain("スタートが遅いです");
   expect(container.textContent).toContain("原文: My start is slow");
 });
+
+// #2329 医療境界。表示言語と回答本文の言語は独立。
+async function medicalForm(request: CoachReviewRequest) {
+  const post = vi.fn();
+  apiFetch.mockImplementation(async (path: string, options?: { method?: string }) => {
+    if (path.includes("/consultations")) return emptyRoom;
+    if (options?.method === "POST") {
+      post();
+      return responded;
+    }
+    return request;
+  });
+  await renderPage();
+  const fields = [...container.querySelectorAll<HTMLTextAreaElement>("textarea[data-answer-field]")];
+  const form = fields[0].form!;
+  const previews = [...form.querySelectorAll("details")];
+  async function insert(index = 0) {
+    const preview = previews[index];
+    if (!preview.open) await act(async () => preview.querySelector("summary")!.click());
+    await act(async () => preview.querySelector("button")!.click());
+  }
+  const submit = () => act(async () => form.requestSubmit());
+  return { form, fields, previews, insert, submit, post };
+}
+
+const approved = {
+  ja: {
+    notice: "回答は競技技術の指導です。診断・治療の指示、練習再開や試合出場の可否判断は書けません。痛みや症状の訴えには、下の定型文で医療機関への受診を勧めてください。",
+    templates: [
+      "痛みや症状については、動画だけでは原因や状態を判断できません。私は競技技術の指導を行う立場で、診断や治療、練習再開の可否判断はできません。痛みが続く場合や不安がある場合は、無理に練習を続けず、保護者や顧問の先生（成人の方はご自身の判断で）に相談のうえ、医療機関を受診してください。受診の結果、練習内容に制限がかかる場合は、その指示を優先してください。",
+      "書かれている症状は、技術指導の範囲を超えています。練習を中止し、すぐに医療機関を受診してください。強い症状がある場合は119番（救急）への連絡も検討してください。未成年の方は、保護者や顧問の先生へもすぐに伝えてください。",
+      "体調や気持ちの面でつらい状態が続いている場合は、競技指導の範囲では対応できません。保護者や顧問の先生、学校の相談窓口、医療機関など、身近な相談先へ早めに相談してください。無理に練習を続ける必要はありません。",
+      "健康面の情報ありがとうございます。診断や治療に関する助言はできませんので、ここではフォームの技術的な点についてお答えします。",
+    ],
+  },
+  en: {
+    notice: "Your review is technical coaching. Don't diagnose, prescribe treatment, or decide whether the athlete can return to training or competition. If they mention pain or symptoms, use a template below to recommend medical care.",
+    templates: [
+      "I can't determine the cause or severity of pain or symptoms from a video. As a coach, I provide technical guidance on form and training; I can't diagnose, treat, or decide whether you should return to training or competition. If pain continues or you're unsure, please don't push through it — consult a medical professional, and follow their guidance over anything in this review.",
+      "What you describe is beyond technical coaching. Please stop training and seek medical care right away. If symptoms are severe, contact your local emergency number. If you are a minor, tell a parent/guardian or your school coach immediately.",
+      "If you're struggling physically or mentally, that's beyond what coaching feedback can address. Please reach out early to a trusted adult, a school counselor, or a medical professional. You don't need to keep training through it.",
+      "Thanks for sharing that context. I can't give medical advice, so I'll focus my feedback on the technical side of your form.",
+    ],
+  },
+};
+
+for (const locale of ["ja", "en"] as const) {
+  it.each([base, premiumRequest])("#2329 " + locale + " 注意と確定文面を回答欄より前に表示する $plan", async (request) => {
+    localeState.value = locale;
+    const { form, previews, fields } = await medicalForm(request);
+    const notice = [...form.querySelectorAll("p")].find((p) => p.textContent === approved[locale].notice)!;
+    expect(notice.closest("details")).toBeNull();
+    expect(notice.compareDocumentPosition(fields[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(previews).toHaveLength(4);
+    for (const [index, preview] of previews.entries()) {
+      await act(async () => preview.querySelector("summary")!.click());
+      expect(preview.open).toBe(true);
+      expect(preview.querySelector("p")?.textContent).toBe(approved[locale].templates[index]);
+      expect(preview.querySelector("button")?.textContent).toBe(locale === "ja" ? "この文を挿入" : "Insert this text");
+    }
+  });
+}
+
+it("#2329 改善点に挿入し、最後に選んだ欄には空行を挟んで追記して下書き・合計を更新", async () => {
+  const { fields, insert, form } = await medicalForm({ ...base, answer_min_length_version: 1 });
+  const [care, urgent] = approved.ja.templates;
+  await insert();
+  expect(fields[1].value).toBe(care);
+  expect(document.activeElement).toBe(fields[1]);
+  fields[2].focus();
+  await fillTextarea(fields[2], "接地");
+  await insert(1);
+  expect(fields[2].value).toBe("接地\n\n" + urgent);
+  expect(document.activeElement).toBe(fields[2]);
+  expect(JSON.parse(localStorage.getItem("coach-answer-draft:r1:standard")!).drill).toBe(fields[2].value);
+  expect(form.querySelector('[data-testid="answer-total-count"]')?.textContent).toContain(`合計${care.length + urgent.length + 2}/330字`);
+});
+
+it.each([1, 2])("#2329 プレミアム版%d は先頭欄が初期値で、選択後は最後の欄を使う", async (version) => {
+  const { fields, insert } = await medicalForm({ ...premiumRequest, answer_min_length_version: version });
+  await insert();
+  expect(fields[0].value).toBe(approved.ja.templates[0]);
+  const last = fields.at(-1)!;
+  last.focus();
+  await insert(2);
+  expect(last.value).toBe(approved.ja.templates[2]);
+  expect(localStorage.getItem("coach-answer-draft:r1:premium")).toContain(last.value);
+});
+
+it.each([[base, 1000], [premiumRequest, 2000]] as const)("#2329 上限超過時は一部も追記しない $plan", async (request, limit) => {
+  const { form, fields, insert } = await medicalForm(request);
+  fields[0].focus();
+  const original = "あ".repeat(limit - 1);
+  await fillTextarea(fields[0], original);
+  await insert();
+  expect(form.querySelector('[role="alert"]')?.textContent).toContain("文字数上限");
+  expect(fields[0].value).toBe(original);
+});
+
+it("#2329 勧誘と医療の両警告を同時に確認し、同じ回答を再送できる", async () => {
+  const { form, submit, post } = await medicalForm(base);
+  await fillStandard("軽症です。DMください");
+  await submit();
+  expect(post).not.toHaveBeenCalled();
+  expect(form.querySelectorAll('[role="alert"]')).toHaveLength(2);
+  expect(form.textContent).toContain("外で個別に連絡");
+  expect(form.textContent).toContain("可否判断と読める表現");
+  await submit();
+  expect(post).toHaveBeenCalledOnce();
+});
+
+it("#2329 プレミアムは下限不足を先に出し、医療表現を修正すれば送れる", async () => {
+  localeState.value = "en";
+  const { form, fields, submit, post } = await medicalForm({ ...premiumRequest, answer_min_length_version: 2 });
+  await fillTextarea(fields[0], "軽症です");
+  await submit();
+  expect(form.textContent).toContain("この動画は100文字以上");
+  expect(form.textContent).not.toContain("This may read");
+  await fillTextarea(fields[0], "軽症です" + "あ".repeat(100));
+  await fillTextarea(fields[1], "あ".repeat(100));
+  await submit();
+  expect(post).not.toHaveBeenCalled();
+  expect(form.textContent).toContain("This may read as a diagnosis");
+  await fillTextarea(fields[0], "接地".repeat(50));
+  await submit();
+  expect(post).toHaveBeenCalledOnce();
+});
+
+it("#2329 定型文だけなら初回に送れる", async () => {
+  const { fields, insert, submit, post } = await medicalForm(base);
+  for (const [i, field] of fields.entries()) {
+    field.focus();
+    await insert(i);
+  }
+  await submit();
+  expect(post).toHaveBeenCalledOnce();
+});
+
+it("#2329 追加欄は300字の上限を使い、上限ちょうどなら挿入できる", async () => {
+  const { form, fields, insert } = await medicalForm({ ...base, offer_items: ["スタート"] });
+  const extra = fields[4];
+  extra.focus();
+  const prefix = "あ".repeat(300 - approved.ja.templates[0].length - 2);
+  await fillTextarea(extra, prefix);
+  await insert();
+  expect(extra.value).toHaveLength(300);
+  await insert();
+  expect(extra.value).toHaveLength(300);
+  expect(form.textContent).toContain("文字数上限");
+});
+
+it("#2329 医療警告後に別の断定に変更すると再び止まり、そのままなら送れる", async () => {
+  const { fields, submit, post } = await medicalForm(base);
+  await fillStandard("受診は不要です");
+  await submit();
+  expect(post).not.toHaveBeenCalled();
+  await fillTextarea(fields[3], "湿布を貼って");
+  await submit();
+  expect(post).not.toHaveBeenCalled();
+  await submit();
+  expect(post).toHaveBeenCalledOnce();
+});
