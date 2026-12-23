@@ -48,7 +48,15 @@ SELECT
     COALESCE(p.title, ''::text)::text AS target_title,
     COALESCE(p.body, c.body, n.note, rr.good_point, pr.comment, ''::text)::text AS target_body,
     (COALESCE(p.hidden_at, c.hidden_at, n.hidden_at, rr.hidden_at, pr.hidden_at) IS NOT NULL)::boolean AS target_hidden,
-    COALESCE(n.body_part, ''::text)::text AS injury_part
+    COALESCE(n.body_part, ''::text)::text AS injury_part,
+    -- 対象の行が無く、その種別が退会でしか消えないもの（投稿・コメント・練習の評価。本人の削除は deleted_at を
+    -- 付けるだけで行は残る）。管理画面で「退会に伴い削除」と分かるようにする。通報の記録自体は消さない。
+    (CASE r.target_type
+        WHEN 'post' THEN p.id IS NULL
+        WHEN 'comment' THEN c.id IS NULL
+        WHEN 'practice_rating' THEN pr.id IS NULL
+        ELSE false
+    END)::boolean AS target_withdrawn
 FROM recent r
 LEFT JOIN posts p ON r.target_type = 'post' AND p.id = r.target_id
 LEFT JOIN comments c ON r.target_type = 'comment' AND c.id = r.target_id

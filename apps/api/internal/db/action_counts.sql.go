@@ -53,7 +53,12 @@ SELECT (
             AND split_part(n.url, '#', 1) = '/coaching/support-consults/' || sc.id::text)
         AND NOT EXISTS (SELECT 1 FROM coaching_contracts cc
           WHERE cc.requester_id = $1::uuid AND cc.status = 'accepted'
-            AND split_part(n.url, '#', 1) = '/coaching/personal/' || cc.id::text))
+            AND split_part(n.url, '#', 1) = '/coaching/personal/' || cc.id::text)
+        -- 行き先の契約がコーチの退会で消えた未読は、開いて既読にする画面が無いので数えない。
+        AND NOT COALESCE(split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        AND NOT EXISTS (SELECT 1 FROM coaching_contracts gc
+            WHERE gc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END), false))
 )::bigint AS player_count
 `
 
@@ -87,6 +92,11 @@ WITH unread AS (
      AND NOT EXISTS (SELECT 1 FROM coaching_contracts cc
        WHERE cc.requester_id = $1::uuid AND cc.status = 'accepted'
          AND split_part(n.url, '#', 1) = '/coaching/personal/' || cc.id::text)
+     -- CountPlayerActionItems と同じく、行き先の契約がコーチの退会で消えた未読は数えない。
+     AND NOT COALESCE(split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        AND NOT EXISTS (SELECT 1 FROM coaching_contracts gc
+            WHERE gc.id = CASE WHEN split_part(n.url, '#', 1) ~ '^/coaching/personal/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                THEN substring(split_part(n.url, '#', 1) FROM 20)::uuid END), false)
     ) u
     LEFT JOIN review_requests rq ON rq.id = u.join_request_id
 ), tiled AS (

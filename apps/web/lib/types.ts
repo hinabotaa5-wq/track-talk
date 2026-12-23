@@ -234,6 +234,8 @@ export type AppNotification = {
   url: string | null;
   read: boolean;
   created_at: string;
+  // 行き先の契約が相手の退会で消えている。リンクを外して「相手は退会済み」と出す（旧 API では無い）。
+  link_gone?: boolean;
 };
 
 // 通知の種類ごとの受け取り設定。in_app はベルの一覧、push は通知をオンにした端末。
@@ -278,6 +280,8 @@ export type AdminReport = {
   target_hidden: boolean;
   // ケガ部の一言のとき、どのグループの一言か。
   injury_part: string;
+  // 対象（投稿・コメント・練習の評価）の行が無い。これらは退会でしか消えないので「退会に伴い削除」と出す（旧 API では無い）。
+  target_withdrawn?: boolean;
 };
 
 export type Profile = {
