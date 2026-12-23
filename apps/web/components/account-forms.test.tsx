@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   signOut: vi.fn(),
   refreshSession: vi.fn(),
   reauthenticate: vi.fn(),
+  routerReplace: vi.fn(),
   session: null as null | { user: { email: string; new_email?: string; app_metadata: { provider?: string; providers?: string[] }; user_metadata: Record<string, unknown> } },
 }));
 
@@ -30,7 +31,7 @@ vi.mock("@/lib/pwned-password", () => ({
 vi.mock("@/components/auth-provider", () => ({
   useAuth: () => ({ session: h.session, loading: false }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: h.routerReplace }) }));
 vi.mock("./auth-captcha", () => ({
   useCaptcha: () => ({ required: false, token: "", ready: true, captchaToken: undefined, reset: () => {}, widget: null }),
 }));
@@ -228,6 +229,7 @@ describe("EmailSection の変更待ち表示（本体 #2226）", () => {
 
 describe("SetPasswordSection のパスワード設定（Googleログインからの移行）", () => {
   beforeEach(() => {
+    h.routerReplace.mockReset();
     h.updateUser.mockReset();
     h.refreshSession.mockReset();
     h.refreshSession.mockResolvedValue({ data: { session: null }, error: null });
@@ -237,11 +239,11 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
     h.signOut.mockResolvedValue({ error: null });
   });
 
-  async function renderSet() {
+  async function renderSet(returnToEmail = false) {
     const div = document.createElement("div");
     document.body.appendChild(div);
     let root: Root | undefined;
-    await act(async () => { root = createRoot(div); root.render(<SetPasswordSection email="user@example.com" />); });
+    await act(async () => { root = createRoot(div); root.render(<SetPasswordSection email="user@example.com" returnToEmail={returnToEmail} />); });
     await act(async () => {
       const inputs = div.querySelectorAll("input[type='password']");
       setValue(inputs[0] as HTMLInputElement, "new-password-1");
@@ -289,6 +291,7 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
       expect(h.refreshSession).toHaveBeenCalledTimes(1);
       expect(view.div.textContent).toContain("パスワードを設定しました");
       expect(view.div.querySelector("a[href='/me/email']")).not.toBeNull();
+      expect(h.routerReplace).not.toHaveBeenCalled();
     } finally { await view.unmount(); }
   });
 
@@ -301,6 +304,27 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
       await view.submit();
       expect(h.signOut).toHaveBeenCalledTimes(1);
       expect(view.div.textContent).toContain("パスワードを設定しました");
+    } finally { await view.unmount(); }
+  });
+
+  it("メール変更から来た人は、設定が成功したらメール変更画面へ戻す", async () => {
+    h.updateUser.mockResolvedValue({ error: null });
+    const view = await renderSet(true);
+    try {
+      await view.sendCodeAndFill();
+      await view.submit();
+      expect(h.routerReplace).toHaveBeenCalledTimes(1);
+      expect(h.routerReplace).toHaveBeenCalledWith("/me/email?password-set=1");
+    } finally { await view.unmount(); }
+  });
+
+  it("メール変更から来た人でも、設定が失敗したらメール変更画面へ戻さない", async () => {
+    h.updateUser.mockResolvedValue({ error: { code: "weak_password", message: "weak" } });
+    const view = await renderSet(true);
+    try {
+      await view.sendCodeAndFill();
+      await view.submit();
+      expect(h.routerReplace).not.toHaveBeenCalled();
     } finally { await view.unmount(); }
   });
 
@@ -318,7 +342,11 @@ describe("SetPasswordSection のパスワード設定（Googleログインから
 });
 
 describe("パスワード設定済み判定（#2267）", () => {
-  beforeEach(() => { h.session = null; });
+  beforeEach(() => {
+    h.session = null;
+    h.routerReplace.mockReset();
+    window.history.replaceState(null, "", "/");
+  });
 
   async function renderPage(page: React.ReactNode) {
     const div = document.createElement("div");
@@ -342,9 +370,23 @@ describe("パスワード設定済み判定（#2267）", () => {
     const view = await renderPage(<EmailPage />);
     try {
       expect(view.div.textContent).toContain("先にパスワードを設定してください");
+      // 設定後はメール変更画面へ戻れるよう、戻り先を付けてパスワード画面へ送る。
+      expect(view.div.querySelector("a[href='/me/password?next=/me/email']")).not.toBeNull();
       const button = [...view.div.querySelectorAll("button")].find((b) => b.textContent?.includes("パスワードを設定済みの方はこちら"))!;
       await act(async () => { button.dispatchEvent(new Event("click", { bubbles: true })); });
       expect(view.div.querySelector("input[type='email']")).not.toBeNull();
+    } finally { await view.unmount(); }
+  });
+
+  it("パスワード設定直後（password-set=1）は印が無くてもメール変更フォームと成功案内が出る", async () => {
+    window.history.replaceState(null, "", "/me/email?password-set=1");
+    h.session = { user: { email: "user@example.com", app_metadata: { provider: "google", providers: ["google"] }, user_metadata: {} } };
+    const view = await renderPage(<EmailPage />);
+    try {
+      expect(view.div.textContent).toContain("パスワードを設定しました");
+      expect(view.div.querySelector("input[type='email']")).not.toBeNull();
+      // 成功の印はURLに残さない。
+      expect(window.location.search).not.toContain("password-set");
     } finally { await view.unmount(); }
   });
 
