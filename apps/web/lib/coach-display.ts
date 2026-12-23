@@ -61,3 +61,37 @@ export function coachIdentityVerified(verifier: PublicCoach["identity_verifier"]
   if (!identityVerifiedDisplayEnabled) return false;
   return verifier === "stripe" || verifier === "wise";
 }
+
+// 特集コーチの PB 行（Trophy＋記録全文）を1行に収める大きさ（本体 #2323・#2324）。
+// 記録の幅は呼び出し側が実際に描画されるフォント・太さ・言語で 18px のときの幅を実測して渡す（文字数換算はしない）。
+// 1. 18px で収まればそのまま（アイコン 20px・間隔 8px）。
+// 2. 収まらなければ、収まる最大の大きさまで文字だけを連続的に下げる（12px まで）。
+// 3. 12px でも収まらなければ、文字は 12px のままアイコンを 16px・間隔を 4px まで連動して詰める。
+// 4. それでも収まらなければ、アイコン 16px・間隔 4px のまま文字を 11px まで下げる。
+// 5. 11px でも収まらない極端に長い記録だけ、省略せずに折り返す（wrap: true）。
+// 文字の幅は大きさに比例するとみなす。丸めの誤差で溢れないよう、利用可能幅から少し余白を引いて計算する。
+export const coachRecordLineBase = { fontSize: 18, iconSize: 20, gap: 8 } as const;
+const coachRecordLineSafety = 2;
+
+export type CoachRecordLineFit = { fontSize: number; iconSize: number; gap: number; letterSpacing?: number; wrap: boolean };
+
+export function fitCoachRecordLine(textWidthAt18: number, available: number): CoachRecordLineFit {
+  const base = coachRecordLineBase;
+  if (!(textWidthAt18 > 0) || !(available > 0)) return { ...base, wrap: false };
+  const room = available - coachRecordLineSafety;
+  const widthAt = (fontSize: number) => (textWidthAt18 * fontSize) / base.fontSize;
+  const floorTenth = (value: number) => Math.floor(value * 10) / 10;
+  if (base.iconSize + base.gap + textWidthAt18 <= available) return { ...base, wrap: false };
+  const textRoom = room - base.iconSize - base.gap;
+  const fontAtFullIcon = floorTenth((textRoom / textWidthAt18) * base.fontSize);
+  if (fontAtFullIcon >= 12) return { ...base, fontSize: Math.min(base.fontSize, fontAtFullIcon), wrap: false };
+  // 12px の文字にして、アイコンと間隔を同じ量ずつ詰める（合計で最大 8px）。
+  const overflowAt12 = base.iconSize + base.gap + widthAt(12) - room;
+  if (overflowAt12 <= 8) {
+    const cut = Math.ceil((overflowAt12 / 2) * 10) / 10;
+    return { fontSize: 12, iconSize: base.iconSize - cut, gap: base.gap - cut, wrap: false };
+  }
+  const fontAtSmallIcon = floorTenth(((room - 16 - 4) / textWidthAt18) * base.fontSize);
+  if (fontAtSmallIcon >= 11) return { fontSize: Math.min(12, fontAtSmallIcon), iconSize: 16, gap: 4, wrap: false };
+  return { fontSize: 11, iconSize: 16, gap: 4, wrap: true };
+}

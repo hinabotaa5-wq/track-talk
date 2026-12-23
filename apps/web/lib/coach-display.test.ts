@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { coachDisplayText, countryFlagEmoji } from "./coach-display";
+import { coachDisplayText, countryFlagEmoji, fitCoachRecordLine } from "./coach-display";
 import { setActiveLocale } from "./i18n";
 
 afterEach(() => setActiveLocale("ja"));
@@ -80,4 +80,17 @@ it("coachKanaReading: 前後の空白は取り除く（T4）", async () => {
   setActiveLocale("ja");
   expect(coachKanaReading("  マツオ ユウキ ")).toBe("マツオ ユウキ");
   expect(coachKanaReading("\tグレン・スミス\n")).toBe("グレン・スミス");
+});
+
+it.each([
+  [180, 208, 18, 20, 8, false],
+  [360, 330, 15, 20, 8, false],
+  [360, 270, 12, 20, 8, false],
+  [360, 266, 12, 18, 6, false],
+  [360, 262, 12, 16, 4, false],
+  [360, 252, 11.5, 16, 4, false],
+  [360, 242, 11, 16, 4, false],
+  [360, 241, 11, 16, 4, true],
+] as const)("PB 幅 %i・表示幅 %i では文字、アイコンと間隔、文字下限の順に調整する", (width, available, fontSize, iconSize, gap, wrap) => {
+  expect(fitCoachRecordLine(width, available)).toEqual({ fontSize, iconSize, gap, wrap });
 });

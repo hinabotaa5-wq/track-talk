@@ -1411,7 +1411,8 @@ it("#1238 I2：プロフィール節で固定幅を持つのは写真（112px）
   const fixed = [...(about()?.querySelectorAll("[style]") ?? [])].filter((el) => /width/.test(el.getAttribute("style") ?? ""));
   expect(fixed).toHaveLength(1);
   expect(fixed[0].tagName).toBe("IMG");
-  expect(about()?.innerHTML).not.toMatch(/\bw-\[|\bmin-w-\[|\bwhitespace-nowrap\b|\boverflow-x-/);
+  expect(Array.from(about()!.querySelectorAll(".whitespace-nowrap"))).toEqual([recordBlock()?.querySelector("span")]);
+  expect(about()?.innerHTML).not.toMatch(/\bw-\[|\bmin-w-\[|\boverflow-x-/);
   for (const ul of about()?.querySelectorAll('ul[aria-label="担当種目"]') ?? []) {
     expect(ul.className.split(" ")).toContain("flex-wrap");
   }
@@ -1514,7 +1515,8 @@ it("#1248 H1：狭幅でも横スクロールを生まない構造（チップ�
   expect(cls(achievements)).toContain("max-w-full");
   for (const li of achievements?.querySelectorAll("li") ?? []) expect(cls(li)).toContain("break-words");
   expect(cls(hitokoto)).toContain("break-words");
-  expect(about()?.innerHTML).not.toMatch(/\bwhitespace-nowrap\b|\boverflow-x-|\bmin-w-\[/);
+  expect(Array.from(about()!.querySelectorAll(".whitespace-nowrap"))).toEqual([recordBlock()?.querySelector("span")]);
+  expect(about()?.innerHTML).not.toMatch(/\boverflow-x-|\bmin-w-\[/);
 });
 
 const dotShape = (index: number) => {
@@ -1777,6 +1779,7 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
   // テスト太郎 400px、テスト次郎 300px（最も短い）、テスト三郎 520px（最も高い）。
   const slideHeightsByName = new Map<string, number>();
   let observers: { callback: ResizeObserverCallback; targets: Element[] }[];
+  const observedSlides = () => observers.flatMap(({ targets }) => targets).filter((target) => target.matches('[data-testid="featured-slide"]'));
   const fireResize = async (targets?: Element[]) => {
     await act(async () => {
       for (const observer of observers) {
@@ -1786,6 +1789,7 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
     });
   };
   const viewportHeight = () => scroller().style.height;
+  let setWidth: (width: number) => void;
   let restoreSpies: (() => void)[] = [];
   beforeEach(() => {
     slideHeightsByName.clear();
@@ -1803,6 +1807,7 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
       return slideHeightsByName.get(this.querySelector("h2")?.textContent ?? "") ?? 0;
     });
     const clientWidth = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+    setWidth = (width) => clientWidth.mockReturnValue(width);
     restoreSpies = [() => offsetHeight.mockRestore(), () => clientWidth.mockRestore()];
     // ドット・矢印の切替は scrollTo でスクロールする。ここでは即時に位置を変えて scroll イベントを出す（スナップ確定後と同じ状態）。
     Object.defineProperty(HTMLElement.prototype, "scrollTo", {
@@ -1819,6 +1824,71 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
     delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
   });
 
+  // 表示幅は画面幅から左右16pxずつを除いた値。文字幅は18pxでの実測相当。
+  it.each([
+    ["100m 10.76", 288, 100, 18, "normal"],
+    ["100m 10.08 / 200m 20.21 / 60m 6.67", 361, 322, 18, "normal"],
+    ["100m 9.99 / 200m 20.30 / 走幅跳 8.39m", 361, 350, 17, "normal"],
+    ["100m 9.99 / 200m 20.30 / 走幅跳 8.39m", 328, 350, 15.3, "normal"],
+    ["100m 9.99 / 200m 20.30 / Long Jump 8.39m / 60m 6.60", 288, 486, 11, "compact"],
+    ["W".repeat(100), 288, 1600, 11, "wrap"],
+  ] as const)("#2324 %s（表示幅 %i）で全文・Trophy を保ち広げると元に戻る", async (record, available, width, size, mode) => {
+    const english = record.includes("Long Jump");
+    if (english) {
+      installEnglish(en);
+      setActiveLocale("en");
+    }
+    apiFetch.mockResolvedValue({ ...coach, best_record: english ? "日本語" : record, best_record_en: record });
+    setWidth(available);
+    const rect = vi.spyOn(HTMLSpanElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLSpanElement) {
+      const font = parseFloat(this.style.fontSize) || 18;
+      return new DOMRect(0, 0, width * font / 18 + (parseFloat(this.style.letterSpacing) || 0) * font * record.length, 28);
+    });
+    restoreSpies.push(() => rect.mockRestore());
+    await render();
+    const line = recordBlock() as HTMLElement;
+    const span = line.querySelector("span")!;
+    expect(line.textContent).toBe(record);
+    expect(line.querySelector("svg.lucide-trophy")?.getAttribute("aria-hidden")).toBe("true");
+    expect(line.dataset.fitFontSize).toBe(String(size));
+    expect(line.style.fontSize).toBe(size === 18 ? "" : `${size / 16}rem`);
+    expect(span.classList.contains("whitespace-nowrap")).toBe(mode !== "wrap");
+    expect(Boolean(span.style.letterSpacing)).toBe(mode === "compact");
+    setWidth(1800);
+    await fireResize([about()!]);
+    expect(line.style.fontSize).toBe("");
+    expect(span.style.letterSpacing).toBe("");
+    expect(span.classList.contains("whitespace-nowrap")).toBe(true);
+    setWidth(available);
+    await fireResize([about()!]);
+    expect(line.dataset.fitFontSize).toBe(String(size));
+    expect(line.dataset.fitWrap).toBe(String(mode === "wrap"));
+  });
+
+
+  it("#2324 文字拡大時の実幅を使い、フォント読込後に再計測する", async () => {
+    const fonts = new EventTarget();
+    const saved = Object.getOwnPropertyDescriptor(document, "fonts");
+    const html = document.documentElement;
+    const previousSize = html.style.fontSize;
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    html.style.fontSize = "20px";
+    setWidth(360);
+    const rect = vi.spyOn(HTMLSpanElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 350, 28));
+    restoreSpies.push(() => {
+      rect.mockRestore();
+      html.style.fontSize = previousSize;
+      if (saved) Object.defineProperty(document, "fonts", saved);
+      else Reflect.deleteProperty(document, "fonts");
+    });
+    await render();
+    const line = recordBlock() as HTMLElement;
+    expect(line.dataset.fitFontSize).toBe("16.5");
+    rect.mockReturnValue(new DOMRect(0, 0, 300, 28));
+    await act(async () => { fonts.dispatchEvent(new Event("loadingdone")); });
+    expect(line.dataset.fitFontSize).toBe("18");
+  });
+
   it("T1・T6：初期表示では領域の高さが最も高いスライドではなく表示中（先頭）のスライドの高さになり、縦ははみ出さない", async () => {
     mockThree();
     await renderIDs(threeIDs);
@@ -1832,7 +1902,7 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
     // スライド側には高さを指定しない（内容を切り取らない）。
     for (const slide of slides()) expect((slide as HTMLElement).style.height).toBe("");
     // 各スライド全体を ResizeObserver で見ている。
-    const targets = observers.flatMap((observer) => observer.targets);
+    const targets = observedSlides();
     expect(targets).toEqual(slides());
     for (const target of targets) {
       expect(target.querySelectorAll('[data-testid="featured-steps"]')).toHaveLength(1);
@@ -1960,7 +2030,7 @@ describe("本体 #1406：特集スライドの高さを表示中のコーチに�
     await render();
     expect(container.querySelector('[data-testid="featured-slides"]')).toBeNull();
     expect(container.querySelector('[role="region"]')).toBeNull();
-    expect(observers.flatMap((observer) => observer.targets)).toEqual([]);
+    expect(observers.flatMap(({ targets }) => targets)).toEqual([about()]);
     // プロフィール節とその親には高さを指定しない（写真の 112px 指定は従来からのもので対象外）。
     expect((about() as HTMLElement).style.height).toBe("");
     expect((about()?.parentElement as HTMLElement).style.height).toBe("");

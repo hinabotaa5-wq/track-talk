@@ -14,7 +14,7 @@ import { PageLoading } from "@/components/page-loading";
 import { CoachProofEntry, CoachSnsEntry } from "@/components/coach-sns-entry";
 import { CoachPhotoStrip } from "@/components/coach-photo-strip";
 import { loadFeaturedCoachDetails, loadFeaturedCoachIDsForCountry } from "@/lib/featured-coaches";
-import { coachDisplayFieldText, coachDisplayText, coachIdentityVerifiedText, coachKanaReading, coachRecordPillText, countryFlagEmoji } from "@/lib/coach-display";
+import { coachDisplayFieldText, coachDisplayText, coachIdentityVerifiedText, coachKanaReading, coachRecordLineBase, coachRecordPillText, countryFlagEmoji, fitCoachRecordLine, type CoachRecordLineFit } from "@/lib/coach-display";
 import { displayPriceAmount } from "@/lib/format";
 import { coachEventLabels } from "@/lib/coach-recruit";
 import { fixedOfferTitles } from "@/lib/coach-offer";
@@ -313,10 +313,10 @@ function FeaturedContent({ result, country, priceCountry, children }: { result: 
   );
 }
 
-function CoachPanel({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
+function CoachPanel({ coach, headingID, active = true }: { coach: PublicCoach; headingID: string; active?: boolean }) {
   return (
     <>
-      <CoachProfile coach={coach} headingID={headingID} />
+      <CoachProfile active={active} coach={coach} headingID={headingID} />
       <FeaturedSteps />
       <FeaturedOfferItems showPremium={typeof coach.premium_price_yen === "number"} />
     </>
@@ -424,7 +424,93 @@ function AchievementLine({ line }: { line: string }) {
   return <>{line}</>;
 }
 
-function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: string }) {
+// PB 行（本体 #1404 補足1、#2323・#2324）。Trophy＋記録全文を、利用可能幅の中で1行に収める。
+// 記録の 18px での幅を実際のフォントで実測し、fitCoachRecordLine で文字・アイコン・間隔の大きさを決める。
+// 収まる記録は従来どおり 18px（text-lg）のまま。11px でも収まらない極端な記録だけ省略せずに折り返す。
+// 計測は描画前（useLayoutEffect）に行うので、2行→1行の跳ねやはみ出しは画面に出ない。
+// 幅の変化（画面幅・回転・スライドの大きさ）・記録の変化・フォント読み込み完了で計り直し、広くなれば 18px に戻す。
+// 文字列は1つの span にそのまま入れ、分割や複製はしない（読み上げは全文1回、アイコンは装飾）。
+function CoachRecordLine({ record, active }: { record: string; active: boolean }) {
+  const lineRef = useRef<HTMLParagraphElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState<CoachRecordLineFit>({ ...coachRecordLineBase, wrap: false });
+
+  useLayoutEffect(() => {
+    const line = lineRef.current;
+    const text = textRef.current;
+    const container = line?.parentElement;
+    if (!line || !text || !container) return;
+    const measure = () => {
+      const style = getComputedStyle(container);
+      // text-lg、size-5、gap-2 は rem 指定。文字拡大時も同じ倍率で計測・描画する。
+      const scale = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+      const available = (container.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)) / scale;
+      // 18px・折り返しなし・縮まない状態に一時的にして記録の幅を計る（描画前に戻すので画面には出ない）。
+      const saved = { fontSize: text.style.fontSize, whiteSpace: text.style.whiteSpace, flexShrink: text.style.flexShrink, letterSpacing: text.style.letterSpacing };
+      text.style.fontSize = `${coachRecordLineBase.fontSize * scale}px`;
+      text.style.whiteSpace = "nowrap";
+      text.style.flexShrink = "0";
+      text.style.letterSpacing = "normal";
+      const width = () => text.getBoundingClientRect().width / scale;
+      const next = fitCoachRecordLine(width(), available);
+      // 320px の4種目では下限でも足りない場合がある。字間を詰めた実幅と比較し、
+      // 収まる分だけ詰める。限界を超える場合は通常の字間で全文を折り返す。
+      if (next.wrap && available > 0) {
+        text.style.fontSize = `${next.fontSize * scale}px`;
+        const room = available - next.iconSize - next.gap;
+        const natural = width();
+        const limit = -0.065;
+        text.style.letterSpacing = `${limit}em`;
+        const compact = width();
+        if (natural <= room) {
+          next.wrap = false;
+        } else if (compact <= room) {
+          const spacing = limit * Math.min(1, (natural - room + 1) / (natural - compact));
+          text.style.letterSpacing = `${spacing}em`;
+          next.letterSpacing = width() <= room ? spacing : limit;
+          next.wrap = false;
+        }
+      }
+      Object.assign(text.style, saved);
+      setFit((prev) => (prev.fontSize === next.fontSize && prev.iconSize === next.iconSize && prev.gap === next.gap && prev.letterSpacing === next.letterSpacing && prev.wrap === next.wrap ? prev : next));
+    };
+    measure();
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => measure());
+      observer.observe(container);
+    }
+    let alive = true;
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const onFonts = () => { if (alive) measure(); };
+    fonts?.ready?.then(onFonts, () => {});
+    fonts?.addEventListener?.("loadingdone", onFonts);
+    return () => {
+      alive = false;
+      observer?.disconnect();
+      fonts?.removeEventListener?.("loadingdone", onFonts);
+    };
+  }, [record, active]);
+
+  const shrunk = fit.fontSize !== coachRecordLineBase.fontSize;
+  const iconShrunk = fit.iconSize !== coachRecordLineBase.iconSize;
+  return (
+    <p
+      ref={lineRef}
+      data-testid="coach-record"
+      data-fit-font-size={fit.fontSize}
+      data-fit-wrap={fit.wrap ? "true" : "false"}
+      className="mx-auto flex w-fit max-w-full items-center justify-center gap-2 text-center text-lg font-bold text-white"
+      // 小さくしたときも行の高さは 18px のときと同じ 28px に保ち、スライドの高さを跳ねさせない。
+      style={shrunk || iconShrunk ? { fontSize: `${fit.fontSize / 16}rem`, lineHeight: "1.75rem", columnGap: `${fit.gap / 16}rem` } : undefined}
+    >
+      <Trophy className="size-5 shrink-0 text-amber-400" aria-hidden style={iconShrunk ? { width: `${fit.iconSize / 16}rem`, height: `${fit.iconSize / 16}rem` } : undefined} />
+      <span ref={textRef} style={fit.letterSpacing ? { letterSpacing: `${fit.letterSpacing}em` } : undefined} className={`min-w-0 break-words ${fit.wrap ? "" : "whitespace-nowrap"}`.trim()}>{record}</span>
+    </p>
+  );
+}
+
+function CoachProfile({ coach, headingID, active }: { coach: PublicCoach; headingID: string; active: boolean }) {
   const name = coachDisplayText(coach.name, coach.name_en);
   const kana = coachKanaReading(coach.name_kana);
   const flag = countryFlagEmoji(coach.country_code);
@@ -450,10 +536,7 @@ function CoachProfile({ coach, headingID }: { coach: PublicCoach; headingID: str
       </div>
       {/* 記録（または「現役コーチ」）は枠なしの Trophy＋太字で、全文を分けずに中央寄せで出す（本体 #1404 補足1、詳細の記録と同じ形）。 */}
       {record ? (
-        <p data-testid="coach-record" className="mx-auto flex w-fit max-w-full items-center justify-center gap-2 text-center text-lg font-bold text-white">
-          <Trophy className="size-5 shrink-0 text-amber-400" aria-hidden />
-          <span className="min-w-0 break-words">{record}</span>
-        </p>
+        <CoachRecordLine active={active} record={record} />
       ) : null}
       {achievements.length ? (
         <ul className="mx-auto w-fit max-w-full space-y-1.5" aria-label={L("成績や指導経験")}>
@@ -723,7 +806,7 @@ function CoachSlides({ coaches, current, onChange, children }: { coaches: Public
       >
         {coaches.map((coach, i) => (
           <div key={coach.id} ref={(node) => { slideEls.current[i] = node; }} data-testid="featured-slide" aria-hidden={i !== current} inert={i !== current} className={`${slideGutterClass} w-full shrink-0 snap-start snap-always space-y-6`}>
-            <CoachPanel coach={coach} headingID={i === 0 ? "featured-about" : `${baseID}-about-${i}`} />
+            <CoachPanel active={i === current} coach={coach} headingID={i === 0 ? "featured-about" : `${baseID}-about-${i}`} />
             {children}
           </div>
         ))}
