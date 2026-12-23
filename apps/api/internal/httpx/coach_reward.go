@@ -80,14 +80,7 @@ func accrueCoachRewardQ(ctx context.Context, q *db.Queries, in coachRewardAccrua
 		if terr != nil {
 			return db.CoachRewardRecord{}, terr
 		}
-		pt := coachreward.PremiumTerms{
-			Confirmed:           terms.ConfirmedAt != nil,
-			RateBasisPoints:     terms.RateBps,
-			UnitAllocationFixed: terms.UnitAllocationFixed,
-			ExpiryFixed:         terms.ExpiryFixed,
-			RefundFixed:         terms.RefundFixed,
-			QualityCancelFixed:  terms.QualityCancelFixed,
-		}
+		pt := premiumRewardTerms(terms)
 		rateBps = terms.RateBps
 		reward, err = coachreward.PremiumReward(base, pt)
 	default:
@@ -765,4 +758,15 @@ func (s *Server) adminUpsertCoachPremiumTerms(w http.ResponseWriter, r *http.Req
 		"refund_fixed": rec.RefundFixed, "quality_cancel_fixed": rec.QualityCancelFixed,
 		"confirmed_at": rec.ConfirmedAt,
 	}})
+}
+
+func premiumRewardTerms(terms db.CoachPremiumRewardTerm) coachreward.PremiumTerms {
+	return coachreward.PremiumTerms{
+		Confirmed:           terms.ConfirmedAt != nil,
+		RateBasisPoints:     terms.RateBps,
+		UnitAllocationFixed: terms.UnitAllocationFixed,
+		ExpiryFixed:         terms.ExpiryFixed,
+		RefundFixed:         terms.RefundFixed,
+		QualityCancelFixed:  terms.QualityCancelFixed,
+	}
 }

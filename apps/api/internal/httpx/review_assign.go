@@ -99,7 +99,7 @@ func (s *Server) assignReview(ctx context.Context, q *db.Queries, rr db.ReviewRe
 	}); err != nil {
 		return rr, err
 	}
-	terms, err := s.reviewWorkOrderTerms(ctx, q, assigned, rr.CreatedAt)
+	terms, err := reviewWorkOrderTerms(ctx, q, assigned, coachProfile)
 	if err != nil {
 		return rr, err
 	}

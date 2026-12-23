@@ -24,11 +24,20 @@ type usdPremiumRewardFixture struct {
 // 支払い完了まで進め、コーチが回答を始めたところで返す。
 func newUSDPremiumRewardFixture(t *testing.T) usdPremiumRewardFixture {
 	t.Helper()
+	return usdPremiumFixture(t, "", 20000, 0)
+}
+
+func usdPremiumFixture(t *testing.T, country string, cents int64, bps int) usdPremiumRewardFixture {
+	t.Helper()
 	fakeCoachingCloudinary(t)
 	h, fake := setupStripeConfigWithProviders(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true; cfg.CoachingEnabled = true }, syntheticUSRates{}, syntheticTTM{})
 	admin := adminToken(t, h)
 	coach, coachTok := onDutyCoach(t, h, admin)
 	seedUSDCheckoutPrices(t, coach)
+	if country != "" {
+		setCoachCountry(t, coach, country)
+	}
+	execSQLArgs(t, `UPDATE coach_base_prices SET amount_minor=$2 WHERE coach_id=$1 AND plan='premium'`, coach, cents)
 	uid, tok := demoRequester(t, h, admin)
 	registerTaxState(t, "KY")
 	setTestResidence(t, uid, "US", "KY")
@@ -41,8 +50,11 @@ func newUSDPremiumRewardFixture(t *testing.T) usdPremiumRewardFixture {
 		VALUES ($1, $2, 'USD', 650, 2000, 6, 650, 'available', now(), now(), now()+interval '6 months')`, couponID, uid)
 	t.Cleanup(func() { execSQLArgs(t, `DELETE FROM commerce_coupons WHERE coupon_id=$1`, couponID) })
 	body := addUSConsentBody(premiumBody(t, h, tok, coach, g("race", 1), g("start", 1)))
+	if country != "" {
+		body = withForeignConsent(body)
+	}
 	q := attachUSDQuote(t, h, tok, body, coach, "premium", "KY", true)
-	if q.PriceCents != 20000 || q.CouponCents != 650 {
+	if q.PriceCents != cents || q.CouponCents != 650 {
 		t.Fatalf("quote %+v", q)
 	}
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
@@ -63,6 +75,9 @@ func newUSDPremiumRewardFixture(t *testing.T) usdPremiumRewardFixture {
 	var session string
 	queryRowArgs(t, `SELECT checkout_id FROM commerce_us_checkouts WHERE order_id=$1`, []any{orderID}, &session)
 	x := usdPremiumRewardFixture{usdBlockFixture{h, fake, uid, tok, orderID, session, couponID, q.TotalCents, q.CouponCents, coach, coachTok, admin}}
+	if bps != 0 {
+		x.setTerms(t, bps)
+	}
 	x.complete(t, map[string]any{"country": "US", "state": "KY"})
 	if n := scalar(t, `SELECT count(*) FROM review_requests WHERE id=$1`, orderID); n != 1 {
 		t.Fatalf("request not created: %d", n)

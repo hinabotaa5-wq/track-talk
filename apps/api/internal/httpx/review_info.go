@@ -167,8 +167,8 @@ func (s *Server) requestReviewInfo(w http.ResponseWriter, r *http.Request) {
 		s.notifyAdminsHealthReview(r.Context(), healthOutcome.Level)
 	} else {
 		s.notifyReview(r.Context(), rr.RequesterID, rr.ID, "review_info_request", push.Message{
-		Title: "コーチから依頼内容の確認が届きました",
-		URL:   "/coaching/requests/" + rr.ID.String(),
+			Title: "コーチから依頼内容の確認が届きました",
+			URL:   "/coaching/requests/" + rr.ID.String(),
 			Tag:   "review-" + rr.ID.String(),
 		})
 	}
@@ -292,6 +292,20 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// 再明示は期限と支払日だけ。初回の取引条件・交付記録は変更しない。
+	var notice push.Message
+	if updated.CoachID != nil {
+		coach, err := q.GetCoachProfile(r.Context(), *updated.CoachID)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		notice = resubmissionNotice(updated, isForeignCoach(coach.CountryCode))
+		if err := q.InsertResubmissionNotice(r.Context(), *updated.CoachID, updated.ID, notice.Title, notice.Body, notice.URL); err != nil {
+			MapDBError(w, err)
+			return
+		}
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		MapDBError(w, err)
 		return
@@ -304,28 +318,25 @@ func (s *Server) resubmitReviewRequest(w http.ResponseWriter, r *http.Request) {
 		s.purgeCoachingVideos([]string{*rr.VideoPublicID})
 	}
 	if updated.CoachID != nil && !healthOutcome.detected() {
-		s.notifyResubmitted(r.Context(), updated)
+		s.pushQuietly(r.Context(), *updated.CoachID, notifyReview, notice, 24*time.Hour)
 		// 選手の補足（直した相談文）を訳し直す（海外コーチのときだけ。失敗しても再提出は成功のまま）。
 		s.translateReviewAfterWrite(r.Context(), updated)
 	}
 	s.writeRequesterReview(w, r, updated)
 }
 
-// notifyResubmitted は、差し戻した依頼が再提出されたことをコーチに知らせる。
-func (s *Server) notifyResubmitted(ctx context.Context, rr db.ReviewRequest) {
-	s.sendReviewResubmissionNotice(ctx, rr, "review_resubmitted_after_accept", push.Message{
+func resubmissionNotice(rr db.ReviewRequest, english bool) push.Message {
+	msg := push.Message{
 		Title: "差し戻した依頼が再提出されました",
-		Body:  "返却期限は" + reviewDeadlineText(rr.DueAt) + "です",
-		URL:   "/coach/requests/" + rr.ID.String(),
+		Body:  "変更後の返却期限は" + jstDateTime(rr.DueAt) + "（日本時間）。支払は" + domesticPaymentDates(rr.DueAt) + "。",
+		URL:   "/coach/requests/" + rr.ID.String() + "#work-order",
 		Tag:   "review-" + rr.ID.String(),
-	}, 24*time.Hour)
-}
-
-func (s *Server) sendReviewResubmissionNotice(ctx context.Context, rr db.ReviewRequest, kind string, msg push.Message, ttl time.Duration) {
-	if err := insertReviewNotificationWithURL(ctx, s.q, *rr.CoachID, kind, rr.ID, &msg.URL); err != nil {
-		slog.Warn("review resubmitted notification", "err", err)
 	}
-	s.pushQuietly(ctx, *rr.CoachID, kindCategory(kind), msg, ttl)
+	if english {
+		msg.Title = "Request resubmitted"
+		msg.Body = "New response deadline: " + jstEnglishDateTime(rr.DueAt) + ". Payment no later than " + overseasPayoutDate(rr.DueAt).Format("2006-01-02") + " (JST)."
+	}
+	return msg
 }
 
 // expireUnresubmittedReviews は、再提出期限を過ぎた差し戻しを終える。支払いの取り消し・返金は tick の既存の処理が行う。

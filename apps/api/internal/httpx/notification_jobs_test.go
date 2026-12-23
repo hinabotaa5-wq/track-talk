@@ -440,11 +440,11 @@ func TestReviewResubmissionNotificationMatchesPushSettingsAndDestination(t *test
 	for _, tc := range []struct {
 		name                string
 		accept, inApp, push bool
-		wantBell, wantPush  bool
+		wantPush            bool
 	}{
 		{name: "before_start_both_disabled"},
 		{name: "after_accept_both_disabled", accept: true},
-		{name: "after_accept_bell_only", accept: true, inApp: true, wantBell: true},
+		{name: "after_accept_bell_only", accept: true, inApp: true},
 		{name: "after_accept_push_only", accept: true, push: true, wantPush: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -471,7 +471,7 @@ func TestReviewResubmissionNotificationMatchesPushSettingsAndDestination(t *test
 			_, requester := demoRequester(t, h, admin)
 			id := chosenReview(t, h, requester, coach.String(), "card")
 			payChosenReview(t, h, id, "card")
-			kind, url := "review_resubmitted_after_accept", "/coach/requests/"+id
+			kind, url := "review_resubmitted_after_accept", "/coach/requests/"+id+"#work-order"
 			if tc.accept {
 				offers := coachRequests(t, h, coachToken).Reviewing
 				if len(offers) != 1 {
@@ -492,7 +492,7 @@ func TestReviewResubmissionNotificationMatchesPushSettingsAndDestination(t *test
 			var count int
 			var bellURL string
 			queryRowArgs(t, "SELECT count(*), coalesce(max(url), '') FROM notifications WHERE review_request_id = $1 AND recipient_id = $2 AND kind = $3", []any{id, coach, kind}, &count, &bellURL)
-			if (count == 1) != tc.wantBell || (tc.wantBell && bellURL != url) {
+			if count != 1 || bellURL != url {
 				t.Errorf("bell count %d, URL %q", count, bellURL)
 			}
 			if got := pushes.Load(); got > 1 || (got == 1) != tc.wantPush {

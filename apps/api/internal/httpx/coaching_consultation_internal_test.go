@@ -89,7 +89,7 @@ func TestOverseasWorkOrderTermsCurrencyAndParty(t *testing.T) {
 		{"US", "USD"},
 		{"GB", "GBP"},
 	} {
-		terms := buildOverseasWorkOrderTerms("Standard (100m). Answer the athlete's question in writing.", 700, deliverBy, now, tt.country, "Coach Alex")
+		terms := buildOverseasWorkOrderTerms("Standard (100m). Answer the athlete's question in writing.", workFee{priceYen: 1000, share: 70}, deliverBy, now, tt.country, "Coach Alex")
 		if len(terms.Items) != 9 {
 			t.Fatalf("country=%s items=%d", tt.country, len(terms.Items))
 		}
@@ -107,6 +107,47 @@ func TestOverseasWorkOrderTermsCurrencyAndParty(t *testing.T) {
 		}
 		if strings.Contains(payment, "Stripe") || strings.Contains(payment, "¥3,000") || strings.Contains(payment, "繰り越し") {
 			t.Fatalf("country=%s leaked domestic payment text: %q", tt.country, payment)
+		}
+	}
+}
+
+func TestWorkOrderCalendarAndFallbackName(t *testing.T) {
+	for _, tc := range []struct{ utc, normal, carry, overseas string }{
+		{"2026-12-31T14:59:00Z", "2027年1月15日", "2027年2月15日", "2027-01-15"},
+		{"2026-12-31T15:00:00Z", "2027年2月15日", "2027年3月15日", "2027-01-31"},
+		{"2028-02-29T01:00:00Z", "2028年3月15日", "2028年4月15日", "2028-03-15"},
+	} {
+		deadline, err := time.Parse(time.RFC3339, tc.utc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fee := workFee{priceYen: 1000, share: 70}
+		jp := buildWorkOrderTerms("test", fee, deadline, deadline.Add(-48*time.Hour), "  ")
+		if jp.Items[0].Value != "中窪日向（TrackTalk運営者）／受託: 担当コーチ" || jp.PaymentDue.Format("2006年1月2日") != tc.normal || !strings.Contains(jp.Items[7].Value, tc.normal) || !strings.Contains(jp.Items[7].Value, tc.carry) {
+			t.Fatal(jp)
+		}
+		en := buildOverseasWorkOrderTerms("test", fee, deadline, deadline.Add(-48*time.Hour), "GB", "Alex")
+		if en.PaymentDue.Format("2006-01-02") != tc.overseas || !strings.Contains(en.Items[7].Value, "no later than "+tc.overseas) {
+			t.Fatal(en)
+		}
+	}
+}
+
+func TestWorkOrderConsultationSavedShare(t *testing.T) {
+	c := db.CoachingConsultation{PriceYen: 501, SharePercent: 65}
+	for _, country := range []string{"JP", "US"} {
+		terms := consultationTerms(c, time.Now(), country, "Alex")
+		if terms.AmountYen != 325 || !strings.Contains(terms.Items[6].Value, "65%") || strings.Contains(terms.Items[6].Value, "70%") || strings.Contains(terms.Items[2].Value, "330") {
+			t.Fatal(terms)
+		}
+	}
+}
+
+func TestWorkOrderLegacyEnglish(t *testing.T) {
+	work := reviewServices(db.ReviewRequest{Plan: planPremium, AnswerMinLengthVersion: 1, Event: "100m"}, true, 2, 3)
+	for _, part := range []string{"2 group", "3 video", "200 Japanese characters", "100 English words", "summary", "100 Japanese characters", "50 English words"} {
+		if !strings.Contains(work, part) || strings.Contains(work, "photos") {
+			t.Fatal(work)
 		}
 	}
 }
