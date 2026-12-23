@@ -204,7 +204,7 @@ func (s *Server) executeUSDUnitRefund(ctx context.Context, orderID, unitID strin
 // （返金完了メールを二重に送らないため）。
 func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, refundID string, now time.Time) (bool, error) {
 	transitioned := false
-	err := s.tx(ctx, func(q *db.Queries) error {
+	err := s.txRaw(ctx, func(q *db.Queries, tx pgx.Tx) error {
 		unit, err := q.GetCommerceUnitForUpdate(ctx, plan.unitID)
 		if err != nil {
 			return err
@@ -303,6 +303,11 @@ func (s *Server) finalizeUSDUnitRefund(ctx context.Context, plan usdRefundPlan, 
 		}); err != nil {
 			return err
 		}
+		key := "refund:" + refundID
+		if refundID == "" {
+			key = usdRefundEventID(plan.unitID)
+		}
+		recordUSDRewardEvent(ctx, tx, usdRewardEvent{key: key, order: plan.orderID, unit: plan.unitID, kind: "unit", cash: plan.inc.Cash})
 		// 起点注文の全額返金が確定したら、紹介の周と未使用特典を取り消す（#1961）。
 		// 部分返金（単位単位）では取り消さない。
 		if plan.fully {
@@ -358,9 +363,18 @@ func (s *Server) syncUSDRefund(ctx context.Context, remote stripe.Refund) (bool,
 	if remote.Currency != "usd" || remote.PaymentIntent == "" || remote.ID == "" {
 		return false, nil
 	}
-	return s.knownUSDRefund(ctx, refundNotice{
+	known, err := s.knownUSDRefund(ctx, refundNotice{
 		RefundID: remote.ID, PaymentIntent: remote.PaymentIntent, Amount: remote.Amount, Currency: remote.Currency,
 	})
+	if err == nil && !known && remote.Status == "succeeded" && remote.Amount > 0 {
+		if saveErr := s.txRaw(ctx, func(_ *db.Queries, tx pgx.Tx) error {
+			recordUSDRewardEvent(ctx, tx, usdRewardEvent{key: "refund:" + remote.ID, payment: remote.PaymentIntent, kind: "refund", cash: int64(remote.Amount)})
+			return nil
+		}); saveErr != nil {
+			logRewardLoss("", "", "commit_error")
+		}
+	}
+	return known, err
 }
 
 // notifyUSDRefundIssuedForPlan は返金完了メール（A11 refundIssued）を送る。

@@ -82,7 +82,7 @@ func (s *Server) premiumRewardAutoAccrueTx(ctx context.Context, tx pgx.Tx, reque
 			logPremiumRewardSkip(orderID, u.UnitID, "error", err)
 			continue
 		}
-		_, err = accrueCoachRewardQ(ctx, s.q.WithTx(usp), coachRewardAccrualInput{
+		_, err = accrueCoachRewardQ(ctx, usp, coachRewardAccrualInput{
 			CoachID: coachID, OrderID: orderID, UnitID: u.UnitID, UnitKind: u.Kind,
 			Product: planPremium, BaseCurrency: "USD", BaseAmountMinor: gross[i],
 			Outcome: coachreward.OutcomeCompleted, CompletedAt: completedAt,
