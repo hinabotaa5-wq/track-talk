@@ -97,6 +97,11 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		Error(w, http.StatusConflict, "open_usd_checkout", "お支払い画面を開いたままのお申し込みがあります。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください")
 		return
 	}
+	// 支払い画面を開いたままの円の依頼（#2345）。退会後に払われて親のない仮押さえが残らないよう、USD と同じ文言で止める。
+	if blockers.OpenReviewCheckout {
+		Error(w, http.StatusConflict, "open_review_checkout", "お支払い画面を開いたままのお申し込みがあります。お支払い画面の有効期限（最大約30分）が過ぎてから、もう一度お試しください")
+		return
+	}
 	if blockers.OpenReport {
 		Error(w, http.StatusConflict, "report_in_progress", "パーソナル指導のやりとりへの通報を運営が確認しているあいだは退会できません。お問い合わせからご連絡ください")
 		return
@@ -128,7 +133,14 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 			MapDBError(w, err)
 			return
 		}
-		if summary.UnpaidYen > 0 || payoutOpen {
+		// USD などの合意通貨の報酬は coach_reward_records、送金は coach_remittances にあり、
+		// どちらも退会後も残る（coach_id に FK なし、000248）。円と同じく送金が済むまで退会させない（本体 #2347）。
+		rewardOpen, err := q.HasUnpaidCoachRewardForWithdraw(r.Context(), uid)
+		if err != nil {
+			MapDBError(w, err)
+			return
+		}
+		if summary.UnpaidYen > 0 || payoutOpen || rewardOpen {
 			coach, err := q.GetCoachProfile(r.Context(), uid)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				MapDBError(w, err)
@@ -274,6 +286,8 @@ func purgeAccount(ctx context.Context, q *db.Queries, userID uuid.UUID) error {
 		// 海外コーチへの提供記録は退会後も最後の提供から3年残し、退会の印だけ付ける（本体 #1557）。
 		q.MarkForeignProvisionAccountDeleted,
 		q.RememberDeletedAccount,
+		// 居住国・州の申告は退会後に使い道がないので、退会の記録と同じトランザクションで消す（#2349）。
+		q.DeleteProfileResidenceForUser,
 		// コーチの契約が残っていると、DeleteCoachProfileForUser からの coaching_plans の
 		// CASCADE 削除が coaching_contracts.plan_id の ON DELETE RESTRICT に当たる（#730）。
 		// 契約は DeleteProfile 時の coach_id の CASCADE でも消えるものなので、消す順番だけを

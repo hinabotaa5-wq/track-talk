@@ -307,6 +307,123 @@ func TestCommerceCouponClockStopExpiryAndReminders(t *testing.T) {
 	}
 }
 
+// #2350: 退会済み所有者（profiles 行なし）のクーポンが期限前通知の窓に入っても、
+// notifications の FK 違反で tick を止めず、通知は入れずに通知済み印だけ消費する。
+// 同じ tick の通常所有者への通知は従来どおり送られる。
+func TestCommerceCouponReminderSkipsWithdrawnOwner(t *testing.T) {
+	s := commerceTestServer(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	withdrawn, active := uuid.New(), uuid.New()
+	if _, err := s.pool.Exec(ctx, `INSERT INTO profiles (id) VALUES ($1), ($2)`, withdrawn, active); err != nil {
+		t.Fatal(err)
+	}
+	terms := usCouponTerms(t)
+	issue := func(owner uuid.UUID, prefix string, activateAt time.Time) commerce.Coupon {
+		t.Helper()
+		recordCount(t, s, owner, uuid.New(), prefix+"-c1", prefix+"-ord-1", now, now, terms)
+		pairKey := recordCount(t, s, owner, uuid.New(), prefix+"-c2", prefix+"-ord-2", now, now, terms)
+		outcomes := [2]commerce.OrderOutcome{
+			{OrderID: prefix + "-ord-1", ProvisionCompletedAt: now, ProvidedUnits: 1},
+			{OrderID: prefix + "-ord-2", ProvisionCompletedAt: now, ProvidedUnits: 1},
+		}
+		if _, err := s.evaluateCommerceCouponPair(ctx, pairKey, outcomes, activateAt, terms); err != nil {
+			t.Fatal(err)
+		}
+		coupons, err := s.listCommerceCoupons(ctx, owner, commerce.CurrencyUSD)
+		if err != nil || len(coupons) != 1 || coupons[0].Status != commerce.CouponAvailable {
+			t.Fatalf("issue %s: coupons=%+v err=%v", prefix, coupons, err)
+		}
+		return coupons[0]
+	}
+	activateAt := now.Add(commerce.QualityClaimWindow)
+	// 退会済み側の期限を早くし、同じ tick で先に処理される順にする。
+	gone := issue(withdrawn, "w", activateAt)
+	kept := issue(active, "a", activateAt.Add(48*time.Hour)) // 期限は日末に丸まるので日単位でずらす
+	if !gone.ExpiresAt.Before(kept.ExpiresAt) {
+		t.Fatalf("withdrawn expiry %v not before active %v", gone.ExpiresAt, kept.ExpiresAt)
+	}
+
+	// 退会: profiles 行を消す。owner_id に FK がないのでクーポン行は残る。
+	if _, err := s.pool.Exec(ctx, `DELETE FROM profiles WHERE id = $1`, withdrawn); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := s.listCommerceCoupons(ctx, withdrawn, commerce.CurrencyUSD); err != nil || len(left) != 1 {
+		t.Fatalf("withdrawn coupon row not kept: %d err=%v", len(left), err)
+	}
+
+	notifCount := func(owner uuid.UUID) int {
+		t.Helper()
+		var n int
+		// 期限前通知だけを数える（発行・有効化まわりの通知は対象外）。
+		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM notifications
+			WHERE recipient_id = $1 AND title LIKE '紹介特典クーポンの有効期限まで%'`, owner).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	couponState := func(id string) (status string, r30, r7 *time.Time) {
+		t.Helper()
+		if err := s.pool.QueryRow(ctx, `SELECT status, reminded_30d_at, reminded_7d_at FROM commerce_coupons WHERE coupon_id = $1`, id).
+			Scan(&status, &r30, &r7); err != nil {
+			t.Fatal(err)
+		}
+		return status, r30, r7
+	}
+
+	// 30日前窓: 両方が窓に入る時刻。
+	remind30 := kept.ExpiresAt.Add(-30 * 24 * time.Hour)
+	result, err := s.runCommerceCouponTick(ctx, remind30)
+	if err != nil || result.RemindersSent != 1 {
+		t.Fatalf("30d tick: %+v err=%v, want 1 reminder and no error", result, err)
+	}
+	if got := notifCount(active); got != 1 {
+		t.Fatalf("active owner notifications after 30d = %d, want 1", got)
+	}
+	if got := notifCount(withdrawn); got != 0 {
+		t.Fatalf("withdrawn owner notifications = %d, want 0", got)
+	}
+	status, r30, _ := couponState(gone.ID)
+	if status != "available" || r30 == nil {
+		t.Fatalf("withdrawn coupon after 30d: status=%s reminded_30d_at=%v", status, r30)
+	}
+	// 再実行: エラーなし・二重通知なし。
+	result, err = s.runCommerceCouponTick(ctx, remind30.Add(time.Hour))
+	if err != nil || result.RemindersSent != 0 {
+		t.Fatalf("30d rerun: %+v err=%v", result, err)
+	}
+	if notifCount(active) != 1 || notifCount(withdrawn) != 0 {
+		t.Fatalf("30d rerun double-sent: active=%d withdrawn=%d", notifCount(active), notifCount(withdrawn))
+	}
+
+	// 7日前窓でも同じ。
+	remind7 := kept.ExpiresAt.Add(-7 * 24 * time.Hour)
+	result, err = s.runCommerceCouponTick(ctx, remind7)
+	if err != nil || result.RemindersSent != 1 {
+		t.Fatalf("7d tick: %+v err=%v, want 1 reminder and no error", result, err)
+	}
+	if notifCount(active) != 2 || notifCount(withdrawn) != 0 {
+		t.Fatalf("7d notifications: active=%d withdrawn=%d, want 2/0", notifCount(active), notifCount(withdrawn))
+	}
+	status, _, r7 := couponState(gone.ID)
+	if status != "available" || r7 == nil {
+		t.Fatalf("withdrawn coupon after 7d: status=%s reminded_7d_at=%v", status, r7)
+	}
+	result, err = s.runCommerceCouponTick(ctx, remind7.Add(time.Hour))
+	if err != nil || result.RemindersSent != 0 {
+		t.Fatalf("7d rerun: %+v err=%v", result, err)
+	}
+
+	// クーポン行は削除・取消しされず、期限が来れば通常の tick 失効に乗る。
+	result, err = s.runCommerceCouponTick(ctx, gone.ExpiresAt.Add(time.Second))
+	if err != nil || result.CouponsExpired != 1 {
+		t.Fatalf("withdrawn coupon expiry: %+v err=%v", result, err)
+	}
+	if status, _, _ := couponState(gone.ID); status != "expired" {
+		t.Fatalf("withdrawn coupon status after expiry = %s, want expired", status)
+	}
+}
+
 func TestCommerceCouponPairDissolution(t *testing.T) {
 	s := commerceTestServer(t)
 	ctx := context.Background()
