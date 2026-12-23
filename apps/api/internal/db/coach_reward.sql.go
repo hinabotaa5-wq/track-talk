@@ -229,6 +229,34 @@ func (q *Queries) HasPayableUSDCoachReward(ctx context.Context, arg HasPayableUS
 	return exists, err
 }
 
+const hasUnpaidCoachRewardForWithdraw = `-- name: HasUnpaidCoachRewardForWithdraw :one
+SELECT (
+  EXISTS (
+    SELECT 1 FROM coach_reward_records
+    WHERE coach_id = $1::uuid
+      AND base_currency <> 'JPY'
+      AND status IN ('accrued', 'partially_cancelled')
+      AND remittance_id IS NULL
+      AND reward_amount_minor - cancellation_minor - offset_minor > 0
+  ) OR EXISTS (
+    SELECT 1 FROM coach_remittances
+    WHERE coach_id = $1::uuid
+      AND status IN ('pending', 'failed')
+  )
+)::boolean AS unpaid
+`
+
+// 退会の未送金チェック用（本体 #2347）。円は coach_earnings / coach_payouts で見るので、
+// ここでは合意通貨（JPY 以外）の未送金報酬と、通貨を問わず未完了の送金を見る。
+// 未送金報酬は送金候補（ListPayableCoachRewards・adminCreateCoachRemittance）と同じく純額が正のものだけ。
+// 純額0の行は送金に含まれないので、数えると退会が永久に止まる。
+func (q *Queries) HasUnpaidCoachRewardForWithdraw(ctx context.Context, coachID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasUnpaidCoachRewardForWithdraw, coachID)
+	var unpaid bool
+	err := row.Scan(&unpaid)
+	return unpaid, err
+}
+
 const insertCoachRemittance = `-- name: InsertCoachRemittance :one
 INSERT INTO coach_remittances (
     id, coach_id, currency, amount_minor, route, idempotency_key)
