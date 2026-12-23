@@ -437,7 +437,8 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		responseItems = append(responseItems, db.ReviewResponseItem{RequestID: rr.ID, Position: item.Position, Title: title, Body: item.Body})
 	}
 	// 確保していたクーポンを使用済にする（本体 #1031）。支払いが0円の依頼の報酬もここで記録する。
-	if err := s.markUSDOrderProvidedQ(r.Context(), q, rr.ID, time.Now().UTC(), p.ID); err != nil {
+	returnedAt := *rr.ReturnedAt
+	if err := s.markUSDOrderProvidedQ(r.Context(), q, rr.ID, returnedAt, p.ID); err != nil {
 		if errors.Is(err, commerce.ErrContract) {
 			Error(w, http.StatusConflict, "conflict", "この依頼は返金手続き中のため、回答を返却できません")
 		} else {
@@ -445,6 +446,7 @@ func (s *Server) submitReviewResponse(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	s.standardRewardAutoAccrueTx(r.Context(), tx, rr.ID, p.ID, returnedAt)
 	if err := consumeReviewCoupon(r.Context(), q, rr.ID); err != nil {
 		MapDBError(w, err)
 		return

@@ -37,6 +37,11 @@ func newUSDBlockFixture(t *testing.T) usdBlockFixture {
 
 func usdStandardFixture(t *testing.T, country string, cents int64) usdBlockFixture {
 	t.Helper()
+	return usdStandardFixtureCoupon(t, country, cents, true)
+}
+
+func usdStandardFixtureCoupon(t *testing.T, country string, cents int64, useCoupon bool) usdBlockFixture {
+	t.Helper()
 	fakeCoachingCloudinary(t)
 	h, fake := setupStripeConfigWithProviders(t, func(cfg *config.Config) { cfg.USPurchaseEnabled = true; cfg.CoachingEnabled = true }, syntheticUSRates{}, syntheticTTM{})
 	admin := adminToken(t, h)
@@ -63,7 +68,7 @@ func usdStandardFixture(t *testing.T, country string, cents int64) usdBlockFixtu
 	if country != "" {
 		body = withForeignConsent(body)
 	}
-	q := attachUSDQuote(t, h, tok, body, coach, "standard", "KY", true)
+	q := attachUSDQuote(t, h, tok, body, coach, "standard", "KY", useCoupon)
 	rec := doJSON(t, h, http.MethodPost, "/v1/coaching/requests", tok, body)
 	var created struct {
 		ID string `json:"id"`
