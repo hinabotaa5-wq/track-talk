@@ -388,6 +388,8 @@ type Refund struct {
 	PaymentIntent string            `json:"payment_intent"`
 	// Currency は返金の通貨（jpy など）。一覧・Webhook の返金オブジェクトにある。
 	Currency string `json:"currency"`
+	// Created は返金の作成時刻（Unix 秒）。同じ支払いの返金を作られた順に並べるのに使う（本体 #2346）。
+	Created int64 `json:"created"`
 }
 
 // CreateRefund は、支払いの一部か全部を返金する。
