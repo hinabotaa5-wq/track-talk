@@ -228,10 +228,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // 復帰時に取り直す。止まっている場合はすぐ、取得済みでも間隔をあけて再検証し、
   // 別端末での退会を開きっぱなしの画面でも検知できるようにする。
+  // プロフィールが無いまま認証エラーで打ち切った場合は、復帰のたびに繰り返さない。
   const ensureProfile = useCallback(() => {
     const token = tokenRef.current;
     if (!token || profileInFlight.current) return;
-    if (!profileStalled.current && Date.now() - lastProfileLoadAt.current < 10_000) return;
+    if (!profileStalled.current && (!profileRef.current || Date.now() - lastProfileLoadAt.current < 10_000)) return;
     void loadProfile(token, userIdRef.current);
   }, [loadProfile]);
 
