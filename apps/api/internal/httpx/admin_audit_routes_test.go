@@ -22,6 +22,7 @@ var adminWriteRoutesWithoutTarget = map[string]string{
 	"POST /v1/admin/products":                        "handler: product（作った商品の ID）",
 	"POST /v1/admin/announcements":                   "handler: announcement（本文の id）",
 	"POST /v1/admin/coaching/retention-hold":         "handler: review_request / coaching_contract（本文の id）",
+	"POST /v1/admin/coaching/health-hold":            "handler: review_request（本文の request_id）",
 	"POST /v1/admin/coaching/payouts/manual":         "handler: coach（本文の coach_id）",
 	"POST /v1/admin/ops/sales-stop":                  "handler: sales（Tier1停止、理由つき）",
 	"POST /v1/admin/ops/sales-resume":                "handler: sales（再開、チェックリストつき）",

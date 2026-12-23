@@ -95,7 +95,8 @@ func (q *Queries) DeleteAwaitingReviewRequest(ctx context.Context, id uuid.UUID)
 const deleteUnpaidReviewRequests = `-- name: DeleteUnpaidReviewRequests :many
 DELETE FROM review_requests r
 WHERE r.status = 'awaiting_payment'
-  AND r.created_at <= now() - interval '2 hours'
+  AND r.health_hold_at IS NULL
+  AND COALESCE(r.unpaid_cleanup_at, r.created_at + interval '2 hours') <= now()
   AND NOT EXISTS (SELECT 1 FROM review_payments pay WHERE pay.request_id = r.id AND pay.status IN ('authorized', 'captured', 'partially_refunded', 'refund_pending'))
 RETURNING r.id
 `
@@ -362,6 +363,7 @@ const listReviewPaymentsToRelease = `-- name: ListReviewPaymentsToRelease :many
 SELECT pay.id, pay.request_id, pay.payer_id, pay.method, pay.amount_yen, pay.checkout_session_id, pay.checkout_url, pay.session_expires_at, pay.payment_intent_id, pay.status, pay.authorized_at, pay.captured_at, pay.canceled_at, pay.refunded_at, pay.created_at, pay.updated_at, pay.minor, pay.referral_code, pay.refunded_yen FROM review_payments pay
 LEFT JOIN review_requests r ON r.id = pay.request_id
 WHERE pay.status IN ('authorized', 'captured')
+  AND r.health_hold_at IS NULL
   AND pay.authorized_at <= now() - interval '1 minute'
   -- 依頼が消えたもの: 支払った人が退会して消えたもの（payer_id も NULL）は、返却済みで確定した代金なので返さない。
   AND ((r.id IS NULL AND pay.payer_id IS NOT NULL)
@@ -540,8 +542,8 @@ UPDATE review_requests
 SET status = 'queued',
     due_at = now() + interval '48 hours',
     updated_at = now()
-WHERE id = $1 AND status = 'awaiting_payment' AND due_at > now()
-RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at
+WHERE id = $1 AND status = 'awaiting_payment' AND due_at > COALESCE(health_hold_at, now())
+RETURNING id, requester_id, tier, event, focus, video_public_id, status, due_at, coach_id, created_at, updated_at, returned_at, question, requested_coach_id, requested_coach_name, base_price_yen, use_tickets, info_request, info_reason, info_requested_at, info_from_status, resubmit_by, original_question, video_replaced, resubmitted_at, withdrawn_at, withdrawn_by, withdrawn_from_status, withdraw_reason, videos_purged_at, retention_hold_at, assigned_at, started_at, timed_out_at, canceled_at, return_reason, reminder_12h_at, reminder_4h_at, pb, goal_time, wind_speed, body_condition, coupon_discount_yen, plan, offer_items, focus_note, subject_description, retention_anchor_at, video_retention_until, coach_material_retention_until, retention_policy, retention_selection_deadline, video_deletion_requested_at, video_deletion_requested_by, retention_access_closed, retention_was_held, text_retention_policy, text_legacy_delete_at, text_retention_athlete_consent_at, text_retention_coach_consent_at, events, operator_notice_sent_at, answer_min_length_version, athlete_opened_at, health_hold_at, health_hold_by, health_hold_reason, health_masked_at, health_masked_by, clarification_deadline, unpaid_cleanup_at
 `
 
 // 支払い受付の期限内なら割り当てへ進む。添削期限はコーチへの割り当て時に設定する。
@@ -613,6 +615,13 @@ func (q *Queries) StartPaidReviewRequest(ctx context.Context, id uuid.UUID) (Rev
 		&i.OperatorNoticeSentAt,
 		&i.AnswerMinLengthVersion,
 		&i.AthleteOpenedAt,
+		&i.HealthHoldAt,
+		&i.HealthHoldBy,
+		&i.HealthHoldReason,
+		&i.HealthMaskedAt,
+		&i.HealthMaskedBy,
+		&i.ClarificationDeadline,
+		&i.UnpaidCleanupAt,
 	)
 	return i, err
 }

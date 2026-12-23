@@ -22,8 +22,8 @@ function RequestSummary({ request, locale }: { request: CoachReviewRequest; loca
         <span>{coachEventLabels[request.event]}</span>
         {isPremium(request) ? <PremiumBadge /> : <StandardBadge />}
       </p>
-      <p className="text-xs text-slate-300">{L("状態")}: {coachReviewStatusLabel(request)}</p>
-      {request.status === "needs_info" ? null : (
+      <p className="text-xs text-slate-300">{L("状態")}: {request.health_hold ? L("運営確認中") : coachReviewStatusLabel(request)}</p>
+      {request.health_hold || request.status === "needs_info" ? null : (
         <p className="text-xs text-slate-300">
           {t(locale, "coach.reviewing.due", { date: formatDateTime(request.due_at) })}
           {formatLocalDateTime(request.due_at) ? <> · {L("あなたの現地時刻")}: {formatLocalDateTime(request.due_at)}</> : null}
@@ -85,7 +85,7 @@ export function CoachRequestsSection({ token, locale }: { token: string | null; 
               href={`/coach/requests/${request.id}`}
               className="flex min-h-11 w-full items-center justify-center rounded-md bg-blue-600 px-4 text-sm font-semibold text-pure-white"
             >
-              {request.status === "clarifying" ? t(locale, "coach.reviewing.writeFollowup") : t(locale, "coach.reviewing.open")}
+              {!request.health_hold && request.status === "clarifying" ? t(locale, "coach.reviewing.writeFollowup") : t(locale, "coach.reviewing.open")}
             </Link>
           </li>
         ))}

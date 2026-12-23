@@ -836,7 +836,7 @@ export default function CoachReviewRequestPage() {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
       apiFetch<CoachReviewRequest>(`/v1/coach/requests/${id}`, { token })
-        .then((d) => setRequest((prev) => (prev && prev.id === d.id ? { ...prev, ...d } : d)))
+        .then((d) => setRequest((prev) => (prev && !d.health_hold && prev.id === d.id ? { ...prev, ...d } : d)))
         .catch(() => undefined);
     }, 5000);
     return () => window.clearInterval(timer);
@@ -861,6 +861,7 @@ export default function CoachReviewRequestPage() {
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
   if (loading || !session || !request) return <PageLoading screen label={t(locale, "common.loading")} />;
+  if (request.health_hold) return <p role="status" className="mx-auto max-w-md rounded-xl border p-4">{L("運営が内容を確認しています")}</p>;
 
   const response = request.response;
   // コーチ向けに、選手の相談文の訳があれば表示言語の訳を主に・原文を直下に併記する（本体 #916・#1912）。
@@ -868,6 +869,7 @@ export default function CoachReviewRequestPage() {
 
   return (
     <div className="mx-auto max-w-md space-y-6">
+      {request.health_masked ? <p role="status" className="rounded-xl border p-3 text-sm">{L("依頼の記入内容は運営により削除されました。")}</p> : null}
       <div className="space-y-1">
         <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
           <span>{coachEventLabels[request.event]}</span>

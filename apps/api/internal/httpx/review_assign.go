@@ -605,6 +605,9 @@ func (s *Server) reviewEstimate(w http.ResponseWriter, r *http.Request) {
 // coachRequestJSON は、コーチに見せる依頼。依頼した人がわかる情報は出さない。
 // 動画は引き受けたあとにだけ見られる。
 func (s *Server) coachRequestJSON(rr db.ReviewRequest, withVideo bool) map[string]any {
+	if rr.HealthHoldAt != nil {
+		return heldReviewJSON(rr)
+	}
 	out := map[string]any{
 		"id":                 rr.ID,
 		"plan":               rr.Plan, // standard／premium（本体 #1053）
@@ -634,7 +637,7 @@ func (s *Server) coachRequestJSON(rr db.ReviewRequest, withVideo bool) map[strin
 		out["video_url"] = reviewVideoURL(rr, s.coachingPlaybackURL)
 		out["thumbnail_url"] = reviewVideoURL(rr, s.coachingThumbnailURL)
 	}
-	return out
+	return reviewVisibility(out, rr)
 }
 
 // listCoachRequests は、コーチの対応中一覧と履歴。
@@ -646,6 +649,7 @@ func (s *Server) listCoachRequests(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	scope := r.URL.Query().Get("scope")
 	wantReviewing := scope != "completed"
 	wantCompleted := scope != "reviewing"

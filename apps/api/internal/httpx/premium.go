@@ -526,7 +526,7 @@ func (s *Server) premiumGroupsJSON(groups []db.ReviewRequestVideoGroup, rows []d
 // withPremium は、プレミアムの依頼の JSON にグループごとの動画（premium_groups）と、返却のグループごとの記入
 // （response.sections）・まとめ（response.summary）を足す。スタンダードの依頼には何も足さない（plan だけは呼び出し側の JSON に入っている）。
 func (s *Server) withPremium(ctx context.Context, q *db.Queries, out map[string]any, rr db.ReviewRequest, withVideo bool) error {
-	if rr.Plan != planPremium {
+	if rr.HealthHoldAt != nil || rr.Plan != planPremium {
 		return nil
 	}
 	groups, err := q.ListReviewRequestVideoGroups(ctx, rr.ID)

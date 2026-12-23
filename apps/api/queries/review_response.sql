@@ -10,6 +10,7 @@ SET status = 'returned',
     returned_at = now(),
     updated_at = now()
 WHERE id = $1
+  AND health_hold_at IS NULL
   AND coach_id = $2
   AND status = 'in_review'
   AND started_at IS NOT NULL
@@ -33,7 +34,7 @@ SET clarification = sqlc.arg(clarification)::text,
 WHERE request_id = sqlc.arg(request_id)
   AND clarify_requested_at IS NOT NULL
   AND clarification IS NULL
-  AND clarify_requested_at + interval '168 hours' > now()
+  AND COALESCE((SELECT r.clarification_deadline FROM review_requests r WHERE r.id = sqlc.arg(request_id)), clarify_requested_at + interval '168 hours') > now()
 RETURNING *;
 
 -- name: MarkReviewClarified :one
@@ -42,6 +43,7 @@ SET status = 'returned',
     updated_at = now()
 WHERE id = sqlc.arg(id)
   AND coach_id = sqlc.arg(coach_id)::uuid
+  AND health_hold_at IS NULL
   AND status = 'clarifying'
 RETURNING *;
 
@@ -121,7 +123,7 @@ FROM (
 JOIN review_responses rs ON rs.request_id = ranked.request_id
 JOIN review_requests r ON r.id = rs.request_id
 LEFT JOIN coach_profiles cp ON cp.profile_id = rs.coach_id
-WHERE ranked.n <= 10
+WHERE ranked.n <= 10 AND r.health_hold_at IS NULL
 ORDER BY rs.created_at DESC
 LIMIT 100;
 

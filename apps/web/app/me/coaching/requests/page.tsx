@@ -114,7 +114,7 @@ function MyReviewRequestsPage() {
                 <span className="block text-xs text-slate-300">{formatDateTime(r.created_at)}</span>
               </span>
               <span className="flex shrink-0 flex-col items-end gap-1">
-                <span className="text-xs text-blue-300">{r.canceled_at ? L("依頼をキャンセルしました") : r.withdrawal ? L("コーチの都合で終了しました") : reviewStatusLabels[r.status]}</span>
+                <span className="text-xs text-blue-300">{r.health_hold ? L("運営確認中") : r.canceled_at ? L("依頼をキャンセルしました") : r.withdrawal ? L("コーチの都合で終了しました") : reviewStatusLabels[r.status]}</span>
                 {/* 回答を開いたものには「開封済み」を付ける（本体 #2095、スタンダード・プレミアム共通）。 */}
                 {r.athlete_opened_at ? <span className="rounded-full border border-white/25 bg-white/10 px-2 py-0.5 text-xs text-slate-200">{L("開封済み")}</span> : null}
               </span>

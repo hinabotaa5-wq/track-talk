@@ -1437,3 +1437,27 @@ describe("期限の現地時刻と残り時間（#2294 F-4）", () => {
     } finally { await teardown(root, container); }
   });
 });
+
+it.each(["ja", "en"] as const)("hides held athlete requests (%s)", async (locale) => {
+  installEnglish(en);
+  setActiveLocale(locale);
+  apiFetch.mockResolvedValue(baseRequest({ extra: { health_hold: true, video_url: "https://example.com/held.mp4" } }));
+  const { container, root } = await renderPage();
+  try {
+    expect(container.textContent).toContain(locale === "ja" ? "運営が内容を確認しています" : "Our team is reviewing this request");
+    expect(container.textContent).not.toContain("スタートの姿勢について");
+    expect(container.querySelector("video")).toBeNull();
+  } finally {
+    await teardown(root, container);
+  }
+});
+
+it("shows the removal notice after release", async () => {
+  apiFetch.mockImplementation(async (path: string) => mockConsultationsEmpty(path) ?? baseRequest({ extra: { health_masked: true, question: "" } }));
+  const { container, root } = await renderPage();
+  try {
+    expect(container.textContent).toContain("依頼の記入内容は運営により削除されました");
+  } finally {
+    await teardown(root, container);
+  }
+});

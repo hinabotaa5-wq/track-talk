@@ -41,7 +41,7 @@ WHERE id = $1;
 -- 回答前（添削中など）の閲覧では付けない。最初の1回だけ入れる。
 UPDATE review_requests
 SET athlete_opened_at = now()
-WHERE id = $1 AND requester_id = $2
+WHERE id = $1 AND requester_id = $2 AND health_hold_at IS NULL
   AND status IN ('returned', 'clarifying')
   AND athlete_opened_at IS NULL;
 
@@ -54,7 +54,7 @@ SELECT pg_advisory_xact_lock(7351002);
 
 -- name: ListQueuedReviewRequests :many
 SELECT id FROM review_requests
-WHERE status = 'queued'
+WHERE status = 'queued' AND health_hold_at IS NULL
   AND due_at > now()
 ORDER BY created_at
 LIMIT 50;
@@ -62,7 +62,7 @@ LIMIT 50;
 -- name: LockQueuedReviewRequest :one
 SELECT * FROM review_requests
 WHERE id = $1
-  AND status = 'queued'
+  AND status = 'queued' AND health_hold_at IS NULL
   AND due_at > now()
 FOR UPDATE;
 
@@ -93,7 +93,7 @@ WHERE profile_id = $1;
 WITH target AS (
     SELECT id, status AS old_status
     FROM review_requests
-    WHERE status IN ('queued', 'offered', 'in_review')
+    WHERE status IN ('queued', 'offered', 'in_review') AND health_hold_at IS NULL
       AND due_at <= now()
     FOR UPDATE
 ), overdue AS (
@@ -177,6 +177,7 @@ SET status = 'needs_info',
     updated_at = now()
 WHERE id = sqlc.arg(id)
   AND coach_id = sqlc.arg(coach_id)::uuid
+  AND health_hold_at IS NULL
   AND status = 'in_review'
   AND info_requested_at IS NULL
   AND due_at > now()
@@ -198,6 +199,7 @@ SET status = 'in_review',
     updated_at = now()
 WHERE id = sqlc.arg(id)
   AND requester_id = sqlc.arg(requester_id)
+  AND health_hold_at IS NULL
   AND status = 'needs_info'
   AND resubmit_by > now()
 RETURNING *;
@@ -208,7 +210,7 @@ RETURNING *;
 WITH target AS (
     SELECT id, info_from_status
     FROM review_requests
-    WHERE status = 'needs_info'
+    WHERE status = 'needs_info' AND health_hold_at IS NULL
       AND resubmit_by <= now()
     FOR UPDATE
 ), ended AS (
@@ -242,6 +244,7 @@ SET status = 'expired',
     updated_at = now()
 WHERE id = sqlc.arg(id)
   AND coach_id = sqlc.arg(coach_id)::uuid
+  AND health_hold_at IS NULL
   AND (status = 'in_review' OR (status = 'needs_info' AND info_from_status = 'in_review'))
   AND returned_at IS NULL
   AND due_at > statement_timestamp()
@@ -255,7 +258,7 @@ SET status = 'in_review',
     assigned_at = statement_timestamp(),
     due_at = statement_timestamp() + interval '48 hours',
     updated_at = statement_timestamp()
-WHERE id = sqlc.arg(id) AND status = 'queued'
+WHERE id = sqlc.arg(id) AND status = 'queued' AND health_hold_at IS NULL
   AND EXISTS (
       SELECT 1 FROM coach_profiles c
       WHERE c.profile_id = sqlc.arg(coach_id)::uuid AND c.status = 'approved'
@@ -269,6 +272,7 @@ SET started_at = COALESCE(started_at, statement_timestamp()),
     updated_at = statement_timestamp()
 WHERE id = sqlc.arg(id)
   AND coach_id = sqlc.arg(coach_id)::uuid
+  AND health_hold_at IS NULL
   AND status = 'in_review'
   AND due_at > statement_timestamp()
 RETURNING *;
@@ -278,6 +282,7 @@ UPDATE review_requests
 SET status = 'expired', canceled_at = statement_timestamp(), updated_at = statement_timestamp()
 WHERE id = sqlc.arg(id)
   AND requester_id = sqlc.arg(requester_id)::uuid
+  AND health_hold_at IS NULL
   AND started_at IS NULL
   AND ((status = 'in_review' AND due_at > statement_timestamp())
     OR (status = 'needs_info' AND resubmit_by > statement_timestamp())
@@ -298,7 +303,7 @@ LIMIT 4;
 UPDATE review_requests
 SET reminder_12h_at = CASE WHEN sqlc.arg(hours_left)::int = 24 THEN now() ELSE reminder_12h_at END,
     reminder_4h_at = CASE WHEN sqlc.arg(hours_left)::int = 4 THEN now() ELSE reminder_4h_at END
-WHERE status = 'in_review' AND coach_id IS NOT NULL
+WHERE status = 'in_review' AND coach_id IS NOT NULL AND health_hold_at IS NULL
   AND due_at > now()
   AND due_at <= now() + make_interval(hours => sqlc.arg(hours_left)::int)
   AND CASE WHEN sqlc.arg(hours_left)::int = 24

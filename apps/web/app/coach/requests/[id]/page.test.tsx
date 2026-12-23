@@ -1523,3 +1523,26 @@ it("#2329 医療警告後に別の断定に変更すると再び止まり、そ�
   await submit();
   expect(post).toHaveBeenCalledOnce();
 });
+
+it.each(["ja", "en"] as const)("hides held coach requests (%s)", async (locale) => {
+  const { installEnglish, setActiveLocale } = await import("@/lib/i18n");
+  installEnglish((await import("@/lib/i18n-en")).en);
+  setActiveLocale(locale);
+  localeState.value = locale;
+  try {
+    apiFetch.mockResolvedValue({ ...base, health_hold: true, video_url: "https://example.com/held.mp4" });
+    await renderPage();
+    expect(container.textContent).toContain(locale === "ja" ? "運営が内容を確認しています" : "Our team is reviewing this request");
+    expect(container.textContent).not.toContain(base.question);
+    expect(container.querySelector("video,textarea")).toBeNull();
+  } finally {
+    setActiveLocale("ja");
+  }
+});
+
+it("allows answering after a masked request is released", async () => {
+  apiFetch.mockResolvedValue({ ...base, question: "", health_masked: true });
+  await renderPage();
+  expect(container.textContent).toContain("依頼の記入内容は運営により削除されました");
+  expect(container.querySelector("textarea")).not.toBeNull();
+});
