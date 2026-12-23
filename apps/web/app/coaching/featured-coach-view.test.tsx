@@ -597,7 +597,7 @@ it("受付中の固定 CTA は、href・色はそのままで、移動中表示�
   expect(a?.hasAttribute("data-screen-loader")).toBe(true);
   expect(a?.getAttribute("href")).toBe(ctaHref);
   expect(a?.textContent).toBe("スタンダード ¥1,000（税込）");
-  expect(a?.className).toBe("flex min-h-11 flex-1 items-center justify-center rounded-md bg-[#EF442D] px-3 text-sm font-semibold text-pure-white transition active:scale-[0.98]");
+  expect(a?.className).toBe("flex min-h-11 flex-1 items-center justify-center rounded-md bg-[#EF442D] px-3 py-2 text-sm font-semibold text-pure-white transition active:scale-[0.98]");
   expect(a?.hasAttribute("prefetch")).toBe(false);
 });
 
